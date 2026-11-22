@@ -25,7 +25,7 @@ OUT = os.path.join(HERE, 'worldbook_golden.json')
 
 def e(uid, keys=None, sec=None, content='', title='', enabled=True, constant=False,
       selective=False, logic=0, pos=1, depth=4, role=0, order=100, prob=100, use_prob=False):
-    """fixture 条目（字段名 = MineChat 领域模型 WorldBookEntry，Kotlin 侧照此解析）。"""
+    """fixture 条目（字段名 = Mio 领域模型 WorldBookEntry，Kotlin 侧照此解析）。"""
     return {
         'uid': uid, 'title': title, 'keys': keys or [], 'keysecondary': sec or [],
         'content': content, 'enabled': enabled, 'constant': constant,
@@ -134,7 +134,7 @@ CASES = [
          book('bk_g', 'global', [e('g1', constant=True, order=10, content='g1')])],
      'options': {'tieBreak': 'array_reverse', 'doActivation': False}},
 
-    # 书级开关已退役（MineChat 决策：ST lorebook JSON 无库级开关，enabled 为休眠
+    # 书级开关已退役（Mio 决策：ST lorebook JSON 无库级开关，enabled 为休眠
     # 字段，Collector 不过滤）——bk_off 照常进桶；本用例即防「书级过滤」复活的回归钉。
     {'id': 'book_level_switch',
      'books': [

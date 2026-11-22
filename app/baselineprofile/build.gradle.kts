@@ -10,7 +10,7 @@ plugins {
 }
 
 android {
-    namespace = "com.mine.minechat.baselineprofile"
+    namespace = "com.mine.mio.baselineprofile"
     compileSdk = 37
 
     compileOptions {

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="dark"><title>ComfyUI 工作流编辑器 · MineChat 交互原型</title>
+<meta name="color-scheme" content="dark"><title>ComfyUI 工作流编辑器 · Mio 交互原型</title>
 <style>
 :root{color-scheme:dark;--bg:#14191a;--surface:#212728;--line:#394243;--text:#ecf2ef;--muted:#a0afaa;--mint:#a3e7c8;--mono:"IBM Plex Mono",Consolas,monospace;font:15px/1.45 Inter,"Microsoft YaHei",system-ui,sans-serif;color:var(--text);background:var(--bg)}
 *{box-sizing:border-box}body{margin:0}button,input,textarea,select{font:inherit}button{color:inherit;background:none;border:0;cursor:pointer}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--mint);outline-offset:2px}[hidden]{display:none!important}
@@ -31,7 +31,7 @@ const types={
  EmptyLatentImage:['空潜空间','pic',[],['LATENT'],{width:512,height:512,batch_size:1}],
  KSampler:['采样器','sample',['model:MODEL','positive:CONDITIONING','negative:CONDITIONING','latent_image:LATENT'],['LATENT'],{steps:20,cfg:7,seed:123,sampler_name:'euler'}],
  VAEDecode:['VAE 解码','pic',['samples:LATENT','vae:VAE'],['IMAGE'],{}],
- SaveImage:['保存图片','save',['images:IMAGE'],[],{filename_prefix:'MineChat'}],
+ SaveImage:['保存图片','save',['images:IMAGE'],[],{filename_prefix:'Mio'}],
  LoadImage:['加载图片','pic',[],['IMAGE','MASK'],{image:'frame.png'}],
  VAEEncode:['VAE 编码','model',['pixels:IMAGE','vae:VAE'],['LATENT'],{}]
 };

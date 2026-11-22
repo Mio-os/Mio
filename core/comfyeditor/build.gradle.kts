@@ -7,7 +7,7 @@ plugins {
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 android {
-    namespace = "com.mine.minechat.core.comfyeditor"
+    namespace = "com.mine.mio.core.comfyeditor"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

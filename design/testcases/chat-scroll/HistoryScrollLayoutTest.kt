@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat.message
+package com.mine.mio.feature.chat.message
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.getValue
@@ -16,12 +16,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
-import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.model.ChatMessage
-import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.core.model.RegexPlacement
-import com.mine.minechat.core.model.RegexScript
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.RegexPlacement
+import com.mine.mio.core.model.RegexScript
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -257,7 +257,7 @@ class HistoryScrollLayoutTest {
             displaySkinHandle(listOf(script), sessionKey = null, DisplaySkinSnapshotStore(folder.root))
         } else null
         compose.setContent {
-            MineChatTheme {
+            MioTheme {
                 val livePart = when (phase) {
                     TailPhase.Text -> ChatMessagePart.Text(tail)
                     TailPhase.Thinking -> ChatMessagePart.Thinking(tail, createdAt = 1000L)

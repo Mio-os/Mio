@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat.message.parts.richtext
+package com.mine.mio.feature.chat.message.parts.richtext
 
 import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.html.HtmlGenerator

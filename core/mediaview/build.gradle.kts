@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.mine.minechat.core.mediaview"
+    namespace = "com.mine.mio.core.mediaview"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

@@ -1,0 +1,220 @@
+package com.mine.mio
+
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.os.Build
+import android.os.Bundle
+import android.os.StrictMode
+import android.util.Log
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.disk.DiskCache
+import coil3.disk.directory
+import coil3.memory.MemoryCache
+import coil3.gif.AnimatedImageDecoder
+import coil3.gif.GifDecoder
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.svg.SvgDecoder
+import com.mine.mio.core.backup.BackupPaths
+import com.mine.mio.core.backup.RestoreFiles
+import com.mine.mio.core.backup.RestoreReconciler
+import com.mine.mio.core.domain.debug.HttpCaptureGate
+import com.mine.mio.core.domain.repository.AttachmentRepository
+import com.mine.mio.core.domain.repository.DaylightRepository
+import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.model.RestorePhase
+import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.log.ProbeGate
+import com.mine.mio.core.repository.di.repositoryModule
+import com.mine.mio.di.appModule
+import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentMemoryGate
+import com.mine.mio.feature.logcat.LogcatRecorder
+import com.mine.mio.infra.BootstrapService
+import com.mine.mio.infra.CrashGuard
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import java.io.File
+import kotlin.jvm.Synchronized
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.GlobalContext
+import org.koin.core.context.startKoin
+
+class MioApp : Application() {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun attachBaseContext(base: Context?) {
+        super.attachBaseContext(base)
+        // 崩溃守护最早安装：此后任何未捕获异常都会留档，供下次启动兜底页消费
+        if (isMainProcess()) {
+            CrashGuard.install(this)
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        if (!isMainProcess()) return
+        // 只在 debuggable 构建装 StrictMode（release 零开销）：把主线程磁盘 IO/网络调用点连栈打出来
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            StrictMode.setThreadPolicy(
+                StrictMode.ThreadPolicy.Builder()
+                    .detectDiskReads()
+                    .detectDiskWrites()
+                    .detectNetwork()
+                    .penaltyLog()
+                    .build(),
+            )
+            StrictMode.setVmPolicy(
+                StrictMode.VmPolicy.Builder()
+                    .detectLeakedClosableObjects()
+                    .penaltyLog()
+                    .build(),
+            )
+        }
+        // 日志汇点最先装配（须在 startKoin 之前），未装配时日志静默丢弃
+        MineLog.install { level, tag, message, error ->
+            when (level) {
+                MineLog.Level.W ->
+                    if (error == null) Log.w(tag, message) else Log.w(tag, message, error)
+                MineLog.Level.E ->
+                    if (error == null) Log.e(tag, message) else Log.e(tag, message, error)
+            }
+            sinkToFile(level, tag, message, error)
+        }
+        // 取证探针发射闸：关闸时按标签静默取证探针全家（机械层由各探针内部判 ProbeGate.ON 自闸）
+        if (!ProbeGate.ON) {
+            listOf(
+                "RichRepro",  // 富内容卡 + 换版闪 + 点火 + 键换代 + B 系列 + Tailwind 标定……
+                "GeoProbe",   // 逐帧几何（含键盘窗）
+                "ThinkProbe", // 思考复现 + Gemini 思考增量
+                "RichPerf",   // 正文构建/富内容测量（BodyBuildProbe 汇总行）
+                "ChatScroll", // 滚动链路取证（列表手势/脱离/回归 + Pin 指令 + 预览尾钉，随闸静默）
+            ).forEach(MineLog::silence)
+        }
+        // 数据恢复对账：动活库的半换状态（APPLYING/ROLLBACK_READY）须在 Room 开库前同步完成；
+        // 只动副本的其余状态丢 IO 后台跑，不阻塞首帧
+        val restorePaths = BackupPaths(
+            filesDir = filesDir,
+            databasesDir = getDatabasePath(BackupPaths.MAIN_DB).parentFile
+                ?: File(filesDir.parentFile, "databases"),
+            sharedPrefsDir = File(filesDir.parentFile, "shared_prefs"),
+        )
+        val reconciler = RestoreReconciler(restorePaths)
+        when (RestoreFiles.readState(restorePaths)?.phase) {
+            RestorePhase.APPLYING, RestorePhase.ROLLBACK_READY ->
+                runCatching { reconciler.reconcile() }
+                    .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（同步回滚）", it) }
+            else -> appScope.launch {
+                runCatching { reconciler.reconcile() }
+                    .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（后台清理）", it) }
+            }
+        }
+        // Koin 先起：Coil 装配要按类型取共享 OkHttp 客户端（取不到就该启动时炸）
+        startKoin {
+            androidContext(this@MioApp)
+            modules(appModule, repositoryModule)
+        }
+        appScope.launch {
+            val koin = GlobalContext.get()
+            koin.get<com.mine.mio.core.domain.tool.TodoListStore>()
+            koin.get<com.mine.mio.core.runtime.AgentRuntime>().awaitReady()
+        }
+        appScope.launch {
+            com.mine.mio.generation.VideoQueue.run(this@MioApp, GlobalContext.get().get())
+        }
+        appScope.launch { GlobalContext.get().get<com.mine.mio.core.domain.generation.ComfyImageJobs>().run() }
+        val sharedHttp = GlobalContext.get().get<OkHttpClient>()
+        // 品牌 logo（assets/icons 下 SVG）经 Coil 解码；背景图 URL 经 OkHttp 网络加载
+        SingletonImageLoader.setSafe { context ->
+            ImageLoader.Builder(context)
+                .components {
+                    add(SvgDecoder.Factory())
+                    // 动态图须显式注册 + SDK 分支（R8 会裁掉 ServiceLoader 注册；AnimatedImageDecoder 需 API 28，低版本降级 GifDecoder）
+                    if (Build.VERSION.SDK_INT >= 28) {
+                        add(AnimatedImageDecoder.Factory())
+                    } else {
+                        add(GifDecoder.Factory())
+                    }
+                    // 共享 OkHttp：直接收下 core:network 的共享实例（图片请求也进抓包页可见）
+                    add(OkHttpNetworkFetcherFactory(sharedHttp))
+                }
+                // 缓存显式化：写明目录与上限（数值即默认值），不让缓存参数随库升级静默漂移
+                .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.25).build() }
+                .diskCache {
+                    DiskCache.Builder()
+                        .directory(context.cacheDir.resolve("image_cache"))
+                        .maxSizePercent(0.02)
+                        .build()
+                }
+                .build()
+        }
+        // 首次启动播种内置数据（幂等，异步不阻塞主线程）；先挂系统唤醒监听再启 TimeTriggerEngine
+        appScope.launch {
+            val koin = GlobalContext.get()
+            com.mine.mio.infra.AutomationWakeupScheduler.attach(this@MioApp, koin.get())
+            koin.get<BootstrapService>().run()
+        }
+        // 崩溃常开日志：开关开启则启动即录制（异步读设置，崩溃时自动留档）
+        appScope.launch {
+            val koin = GlobalContext.get()
+            if (koin.get<SettingsRepository>().crashAutoLogEnabled.first()) {
+                koin.get<LogcatRecorder>().start()
+            }
+        }
+        // 抓包闸同步：订阅偏好流把「记录 HTTP 响应体」灌进同步快照，拨动即时生效
+        appScope.launch {
+            val koin = GlobalContext.get()
+            val gate = koin.get<HttpCaptureGate>()
+            koin.get<SettingsRepository>().preferenceSettings.collect { gate.set(it.httpBody) }
+        }
+        // 附件垃圾回收：upload 真相目录按引用差集清扫，异步不阻塞首帧；年龄闸门保住编辑中的附件
+        appScope.launch {
+            val attachments = GlobalContext.get().get<AttachmentRepository>()
+            attachments.sweepOrphans()
+        }
+        // 昼夜时钟预热：已有粗定位权限时静默读缓存/按需刷新并重算当日日出日落，不弹权限框、不阻塞首帧
+        appScope.launch {
+            GlobalContext.get().get<DaylightRepository>().refreshIfNeeded(force = false)
+        }
+    }
+
+    // 主进程判定：:restart 进程不能初始化第二套 Koin/Room/DataStore
+    private fun isMainProcess(): Boolean {
+        val name = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            runCatching {
+                File("/proc/self/cmdline").readText().substringBefore('\u0000')
+            }.getOrNull()
+        }
+        return name == null || name == packageName
+    }
+
+    // 内存压力转发：转发给 feature:chat 的公共静态门（不解析 Koin，保惰性）
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        RichContentMemoryGate.onTrimMemory(level)
+    }
+
+    // 日志文件汇点：W/E 行另落 files/logs/mine.log（adb 直读，不经 logd）作取证旁路；4MB 帽循环回收
+    private val logSinkFile: File? by lazy {
+        val dir = getExternalFilesDir("logs") ?: return@lazy null
+        runCatching { File(dir, "mine.log").also { it.parentFile?.mkdirs() } }.getOrNull()
+    }
+
+    @Synchronized
+    private fun sinkToFile(level: MineLog.Level, tag: String, message: String, error: Throwable?) {
+        val file = logSinkFile ?: return
+        runCatching {
+            if (file.length() > 4_000_000L) file.delete()
+            file.appendText("${System.currentTimeMillis()} ${level.name} $tag: $message${error?.let { " | $it" } ?: ""}\n")
+        }
+    }
+}

@@ -32,7 +32,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
-        android:name=".MineChatApp"
+        android:name=".MioApp"
         android:allowBackup="false"
         android:requestLegacyExternalStorage="true"
         android:usesCleartextTraffic="true"
@@ -41,20 +41,20 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@style/Theme.MineChat">
+        android:theme="@style/Theme.Mio">
         <service android:name=".generation.VideoQueueJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".infra.AutomationWakeupJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".infra.AutomationWakeupReceiver" android:exported="false">
             <intent-filter>
-                <action android:name="com.mine.minechat.ACTION_AUTOMATION_WAKEUP" />
+                <action android:name="com.mine.mio.ACTION_AUTOMATION_WAKEUP" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="com.mine.minechat.fileprovider"
+            android:authorities="com.mine.mio.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
@@ -65,12 +65,12 @@
             android:name=".MainActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.MineChat.Starting">
+            android:theme="@style/Theme.Mio.Starting">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- 生成通知点击回跳（2026-09-25）：minechat://chat/{sid} → MainActivity.onNewIntent →
+            <!-- 生成通知点击回跳（2026-09-25）：mio://chat/{sid} → MainActivity.onNewIntent →
                  导航壳落聊天页并选中该会话。**不改 launchMode**：默认 standard + PendingIntent 的
                  SINGLE_TOP/CLEAR_TOP 即交付 onNewIntent（真机若不生效，备选 singleTask，在案）。 -->
             <intent-filter>
@@ -78,37 +78,37 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:scheme="minechat"
+                    android:scheme="mio"
                     android:host="chat" />
             </intent-filter>
-            <!-- MCP OAuth 2.1 PKCE 浏览器回跳：minechat://mcp-oauth/callback?code=...&state=... -->
+            <!-- MCP OAuth 2.1 PKCE 浏览器回跳：mio://mcp-oauth/callback?code=...&state=... -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
-                    android:scheme="minechat"
+                    android:scheme="mio"
                     android:host="mcp-oauth"
                     android:pathPrefix="/callback" />
             </intent-filter>
         </activity>
         <activity
-            android:name="com.mine.minechat.feature.pets.overlay.PetPanelActivity"
+            android:name="com.mine.mio.feature.pets.overlay.PetPanelActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:taskAffinity="${applicationId}.pet"
-            android:theme="@style/Theme.MineChat.PetPanel"
+            android:theme="@style/Theme.Mio.PetPanel"
             android:windowSoftInputMode="adjustResize" />
         <service
-            android:name="com.mine.minechat.feature.pets.overlay.PetOverlayService"
+            android:name="com.mine.mio.feature.pets.overlay.PetOverlayService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="User-started Live2D desktop pet overlay" />
         </service>
         <service
-            android:name=".assist.MineChatVoiceInteractionService"
+            android:name=".assist.MioVoiceInteractionService"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION"
             android:process=":assist">
@@ -117,15 +117,15 @@
             </intent-filter>
             <meta-data
                 android:name="android.voice_interaction"
-                android:resource="@xml/minechat_voice_interaction" />
+                android:resource="@xml/mio_voice_interaction" />
         </service>
         <service
-            android:name=".assist.MineChatVoiceSessionService"
+            android:name=".assist.MioVoiceSessionService"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION"
             android:process=":assist" />
         <service
-            android:name=".assist.MineChatRecognitionService"
+            android:name=".assist.MioRecognitionService"
             android:exported="true"
             android:permission="android.permission.BIND_SPEECH_RECOGNITION_SERVICE"
             android:process=":assist">
@@ -134,11 +134,11 @@
             </intent-filter>
             <meta-data
                 android:name="android.speech"
-                android:resource="@xml/minechat_recognition_service" />
+                android:resource="@xml/mio_recognition_service" />
         </service>
         <!-- P7 Phase D：AppFunctions 服务（跨 app 发现与调用内核；系统 AI / 语音助手 / 其他 app 可发现） -->
         <service
-            android:name="com.mine.minechat.appfunctions.MineChatKernelService"
+            android:name="com.mine.mio.appfunctions.MioKernelService"
             android:permission="android.permission.BIND_APP_FUNCTION_SERVICE"
             android:exported="true"
             tools:targetApi="36">

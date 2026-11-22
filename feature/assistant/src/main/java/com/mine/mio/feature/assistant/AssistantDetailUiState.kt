@@ -1,0 +1,12 @@
+package com.mine.mio.feature.assistant
+
+import com.mine.mio.core.model.Assistant
+
+// 助手详情中枢页状态：id 为空 = 尚未落库；assistant 是当前助手的实时镜像。
+data class AssistantDetailUiState(
+    val id: String? = null,
+    val assistant: Assistant? = null,
+) {
+    val name: String get() = assistant?.name.orEmpty()
+    val avatar: String get() = assistant?.avatar.orEmpty()
+}

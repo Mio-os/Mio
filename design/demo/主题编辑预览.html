@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>编辑主题 · MineChat</title>
+  <title>编辑主题 · Mio</title>
   <style>
     :root {
       font: 15px/1.45 "DM Sans", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
@@ -322,7 +322,7 @@
   </style>
 </head>
 <body>
-  <main class="phone" id="phone" data-mode="light" aria-label="MineChat 自定义主题编辑预览">
+  <main class="phone" id="phone" data-mode="light" aria-label="Mio 自定义主题编辑预览">
     <div class="app" id="app">
       <div class="view" id="editorView">
         <header class="topbar">
@@ -467,7 +467,7 @@
       light: Object.fromEntries(colors.map(([key, , light]) => [key, light])),
       dark: Object.fromEntries(colors.map(([key, , , dark]) => [key, dark]))
     };
-    const storageKey = "minechat-theme-editor-preview-v1";
+    const storageKey = "mio-theme-editor-preview-v1";
     const hexPattern = /^#[0-9a-f]{6}$/i;
     const byId = (id) => document.getElementById(id);
     const phone = byId("phone");

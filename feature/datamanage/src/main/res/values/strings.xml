@@ -64,7 +64,7 @@
     <string name="datamanage_estimate">约 %1$s</string>
     <string name="datamanage_last_report">上次恢复：%1$s</string>
     <string name="datamanage_last_report_none">无</string>
-    <string name="datamanage_backup_name">minechat-backup-%1$s.mcb</string>
+    <string name="datamanage_backup_name">mio-backup-%1$s.mcb</string>
     <string name="datamanage_passphrase_mismatch">两次输入的口令不一致</string>
     <string name="datamanage_passphrase_empty">口令不能为空</string>
     <string name="datamanage_cancel_failed">已取消，但未能删除半截文件</string>

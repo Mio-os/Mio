@@ -7,7 +7,7 @@ plugins {
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 android {
-    namespace = "com.mine.minechat.feature.globalconfig"
+    namespace = "com.mine.mio.feature.globalconfig"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

@@ -7,7 +7,7 @@ plugins {
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 android {
-    namespace = "com.mine.minechat.feature.workenv"
+    namespace = "com.mine.mio.feature.workenv"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

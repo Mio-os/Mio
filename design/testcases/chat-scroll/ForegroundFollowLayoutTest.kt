@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat.component
+package com.mine.mio.feature.chat.component
 
 import android.content.Context
 import androidx.compose.foundation.layout.Box
@@ -20,25 +20,25 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
-import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.domain.repository.SettingsRepository
-import com.mine.minechat.core.model.ChatMessage
-import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.core.repository.di.repositoryModule
-import com.mine.minechat.feature.chat.ChatUiState
-import com.mine.minechat.feature.chat.LiveGeneration
-import com.mine.minechat.feature.chat.LruMap
-import com.mine.minechat.feature.chat.R
-import com.mine.minechat.feature.chat.message.MessageDisplayConfig
-import com.mine.minechat.feature.chat.message.SavedScroll
-import com.mine.minechat.feature.chat.message.SavedScrollStore
-import com.mine.minechat.feature.chat.message.bottomAnchorPadding
-import com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownDiskStore
-import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
-import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
-import com.mine.minechat.feature.chat.withLive
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.repository.di.repositoryModule
+import com.mine.mio.feature.chat.ChatUiState
+import com.mine.mio.feature.chat.LiveGeneration
+import com.mine.mio.feature.chat.LruMap
+import com.mine.mio.feature.chat.R
+import com.mine.mio.feature.chat.message.MessageDisplayConfig
+import com.mine.mio.feature.chat.message.SavedScroll
+import com.mine.mio.feature.chat.message.SavedScrollStore
+import com.mine.mio.feature.chat.message.bottomAnchorPadding
+import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
+import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownDiskStore
+import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
+import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
+import com.mine.mio.feature.chat.withLive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -164,7 +164,7 @@ class ForegroundFollowLayoutTest {
             sessionId = "session", coldSessionRestore = savedAtBottom,
         )
         compose.setContent {
-            MineChatTheme {
+            MioTheme {
                 val view = LocalView.current as RootForTest
                 val bottom = with(LocalDensity.current) { bottomAnchorPadding(padding).roundToPx() }
                 SideEffect { root = view; gap = bottom }

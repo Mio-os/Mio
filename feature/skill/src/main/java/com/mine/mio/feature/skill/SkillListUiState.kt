@@ -1,0 +1,15 @@
+package com.mine.mio.feature.skill
+
+import com.mine.mio.core.model.SkillSummary
+
+// 技能列表页 UiState：摘要列表 + 弹窗瞬时态
+data class SkillListUiState(
+    val summaries: List<SkillSummary> = emptyList(),
+    val loading: Boolean = true,
+    val showCreateDialog: Boolean = false,
+    val createName: String = "",
+    val deleteTarget: SkillSummary? = null,
+    val error: String? = null,
+) {
+    val canCreate: Boolean get() = createName.isNotBlank()
+}

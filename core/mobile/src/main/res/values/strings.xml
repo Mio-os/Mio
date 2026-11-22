@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="mobile_service_label">MineChat 自动化操控</string>
+    <string name="mobile_service_label">Mio 自动化操控</string>
     <string name="mobile_service_description">让应用内的 AI 助手读取屏幕内容并代替你操作其他应用（点击、输入、滑动）。仅在你于对话中调用相关工具时工作。</string>
 </resources>

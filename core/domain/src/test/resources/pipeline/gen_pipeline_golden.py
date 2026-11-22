@@ -6,7 +6,7 @@ Kotlin PipelineGoldenTest 读 pipeline_golden.json 后用 PromptBuilder.build �
 同一条链逐字节断言。
 
 边界补丁（文档化）：WI.collect 的文件加载层（norm_card_entry / norm_lorebook_entry
-的字段怪癖）属**导入边界**，归阶段 G 卡解析；MineChat 管线消费的是库中已归一的
+的字段怪癖）属**导入边界**，归阶段 G 卡解析；Mio 管线消费的是库中已归一的
 领域书（WorldBook/WorldBookEntry）→ 本生成器把 WI.collect 换成「norm() 直建
 工作桶」（书级开关已退役：bookEnabled 休眠字段不过滤，与阶段 D golden 同一边界），
 下游 merge/override/激活/分桶/分组与 assembler 全部 13 步仍走权威实现。
@@ -41,7 +41,7 @@ import worldinfo as WI    # noqa: E402
 def e(uid, keys=None, sec=None, content='', title='', enabled=True, constant=False,
       selective=False, logic=0, pos=1, depth=4, role=0, order=100, prob=100,
       use_prob=False):
-    """世界书条目（字段名 = MineChat 领域模型 WorldBookEntry，Kotlin 侧照此解析）。"""
+    """世界书条目（字段名 = Mio 领域模型 WorldBookEntry，Kotlin 侧照此解析）。"""
     return {
         'uid': uid, 'title': title, 'keys': keys or [], 'keysecondary': sec or [],
         'content': content, 'enabled': enabled, 'constant': constant,

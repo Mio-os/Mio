@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat.message
+package com.mine.mio.feature.chat.message
 
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -10,13 +10,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.model.ChatMessage
-import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.core.model.NativeSearchReport
-import com.mine.minechat.core.model.NativeWebSearch
-import com.mine.minechat.feature.chat.StreamFrameCoalescer
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.NativeSearchReport
+import com.mine.mio.core.model.NativeWebSearch
+import com.mine.mio.feature.chat.StreamFrameCoalescer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -161,7 +161,7 @@ class ToolCompletionEntryReplayTest {
 
     private fun mount(slice: ReadBodySlice? = null) {
         compose.setContent {
-            MineChatTheme {
+            MioTheme {
                 list = rememberLazyListState()
                 val scope = rememberCoroutineScope()
                 val placement = remember { StreamTailPlacement(list, FollowState(64f, 48f), ListTouchFlag(), scope) }

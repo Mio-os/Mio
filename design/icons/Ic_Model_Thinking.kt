@@ -3,7 +3,7 @@
 // 做法：按原始 pathData 用 addPathNodes 解析，避免逐命令手抄（路径含大量 arc 命令）。
 // 注意：viewport=1024 与 HugeIcons 24×24 不符，同 Ic_Settings_Provider（960）保留原始视口；
 //       正式入 core/designsystem/icon/imagevector 时再决定统一 24×24 或保留。
-package com.mine.minechat.ui.icon.imagevector
+package com.mine.mio.ui.icon.imagevector
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor

@@ -7,7 +7,7 @@ plugins {
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 android {
-    namespace = "com.mine.minechat.feature.regex"
+    namespace = "com.mine.mio.feature.regex"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

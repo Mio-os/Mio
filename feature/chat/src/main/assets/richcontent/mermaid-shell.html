@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>MineChat Rich Shell</title>
+<title>Mio Rich Shell</title>
 <style>
     html, body { margin: 0; padding: 0; background: transparent; }
     #stage { position: absolute; left: -9999px; top: 0; width: auto; }
@@ -14,14 +14,14 @@
 <script>
 (function () {
     "use strict";
-    // MineChat A 类壳（app 自写可信页，方案 §3.4 / D9）：
+    // Mio A 类壳（app 自写可信页，方案 §3.4 / D9）：
     // - 图源只经 postMessage 数据通道进出（绝不做字符串拼接注入——字符串拼接注入路径即此废除）；
     // - mermaid securityLevel: strict（坑点 #13：SVG 出厂消毒）；
     // - 尺寸读 SVG 自身 width/height 属性（内在尺寸，与 WebView 布局无关——后台渲染时 WebView 无布局），
     //   兜底 viewBox、再兜底 getBoundingClientRect；
     // - 本页与宿主同源可信（appassets 域 + WebMessageListener allowedOriginRules），消息不带来源校验。
     function reply(obj) {
-        try { window.minechat.postMessage(JSON.stringify(obj)); } catch (e) { /* 壳通道未就绪：丢弃 */ }
+        try { window.mio.postMessage(JSON.stringify(obj)); } catch (e) { /* 壳通道未就绪：丢弃 */ }
     }
 
     function parseSize(value) {

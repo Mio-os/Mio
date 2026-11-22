@@ -1,0 +1,60 @@
+package com.mine.mio.core.domain.prompt.card
+
+import com.mine.mio.core.domain.prompt.regex.StRegexWriter
+import com.mine.mio.core.domain.prompt.worldbook.StLorebookWriter
+import com.mine.mio.core.model.Assistant
+import com.mine.mio.core.model.RegexScript
+import com.mine.mio.core.model.WorldBook
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+// ST 角色卡导出 writer：Assistant（+私有书/私有正则）→ 角色卡 V2 JSON，是 CharacterCardJsonParser 的反方向
+// 字段落位唯一出处 = AssistantCardMapper.toCardFields；内嵌资产只带私有项，空则不落键
+object CharacterCardWriter {
+
+    private val prettyJson = Json { prettyPrint = true }
+
+    // 完整 V2 卡 JSON 文本（prettyPrint）
+    fun toPrettyJson(
+        assistant: Assistant,
+        book: WorldBook? = null,
+        regexScripts: List<RegexScript> = emptyList(),
+    ): String = prettyJson.encodeToString(JsonObject.serializer(), toJson(assistant, book, regexScripts))
+
+    // 领域聚合 → V2 卡 JSON 树
+    fun toJson(
+        assistant: Assistant,
+        book: WorldBook? = null,
+        regexScripts: List<RegexScript> = emptyList(),
+    ): JsonObject = buildJsonObject {
+        put("spec", "chara_card_v2")
+        put("spec_version", "2.0")
+        put("data", dataOf(AssistantCardMapper.toCardFields(assistant), book, regexScripts))
+    }
+
+    private fun dataOf(fields: CharacterCardFields, book: WorldBook?, regexScripts: List<RegexScript>) =
+        buildJsonObject {
+            // 基础六项（name 即角色名）+ 备用开场白；系统指令/附加信息等九项已随卡字段退役（2026-11-11）
+            put("name", fields.name)
+            put("description", fields.description)
+            put("personality", fields.personality)
+            put("scenario", fields.scenario)
+            put("first_mes", fields.firstMessage)
+            put("mes_example", fields.mesExamples)
+            put("alternate_greetings", strArray(fields.alternateGreetings))
+            // 内嵌私有资产（空则不落键，与导入侧缺失语义对称）
+            book?.let { put("character_book", StLorebookWriter.toCardBookJson(it)) }
+            if (regexScripts.isNotEmpty()) {
+                put(
+                    "extensions",
+                    buildJsonObject { put("regex_scripts", StRegexWriter.toJsonArray(regexScripts)) },
+                )
+            }
+        }
+
+    private fun strArray(list: List<String>) = buildJsonArray { list.forEach { add(JsonPrimitive(it)) } }
+}

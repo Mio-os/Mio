@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.mine.minechat.core.mobile"
+    namespace = "com.mine.mio.core.mobile"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

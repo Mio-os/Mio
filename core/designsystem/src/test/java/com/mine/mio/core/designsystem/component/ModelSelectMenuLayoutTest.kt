@@ -1,0 +1,74 @@
+package com.mine.mio.core.designsystem.component
+
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.model.ModelInfo
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+// 模型锚定菜单冒烟（Robolectric / JVM）：菜单展开后能完成布局、模型名上屏。
+// 钉的回归点：M3 DropdownMenu 的内容挂 Modifier.width(IntrinsicSize.Max)，会向子节点索取固有宽度；
+// 菜单里一旦放 LazyColumn（SubcomposeLayout，答不出固有尺寸）就抛 IllegalStateException 当场闪退
+// （2026-11-06 真机连续两次崩溃）。故菜单列表必须是「普通 Column + verticalScroll」。
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class ModelSelectMenuLayoutTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun `展开菜单可完成布局且模型名上屏`() {
+        compose.setContent {
+            MioTheme {
+                ModelSelectMenu(
+                    models = listOf(
+                        ModelInfo(
+                            id = "m1",
+                            wireId = "deepseek-chat",
+                            name = "DeepSeek Chat",
+                            providerId = "p1",
+                            providerName = "DeepSeek",
+                        ),
+                        ModelInfo(
+                            id = "m2",
+                            wireId = "gpt-4o",
+                            name = "GPT-4o",
+                            providerId = "p2",
+                            providerName = "OpenAI",
+                        ),
+                    ),
+                    currentModelId = "m1",
+                    onSelect = {},
+                    onDismissRequest = {},
+                    expanded = true,
+                )
+            }
+        }
+        // ① 不抛（固有宽度测量若下探到 SubcomposeLayout，这里就炸）
+        compose.waitForIdle()
+        // ② 两个模型名都上屏（列表真的量出并渲染了）
+        listOf("DeepSeek Chat", "GPT-4o").forEach { name ->
+            val nodes = compose.onAllNodesWithText(name, substring = true).fetchSemanticsNodes()
+            assertTrue("模型名未上屏：$name", nodes.isNotEmpty())
+        }
+        // ③ 提供商分区段头也在（模型行缩进在段头之下，归属靠缩进差表达）
+        listOf("DeepSeek", "OpenAI").forEach { provider ->
+            val nodes = compose.onAllNodesWithText(provider, substring = true).fetchSemanticsNodes()
+            assertTrue("提供商段头未上屏：$provider", nodes.isNotEmpty())
+        }
+        // ③ 菜单窗有真实尺寸（零尺寸 = 布局没完成）。DropdownMenu 是独立子窗 ⇒ 语义树里有两个 root，
+        //    只要求其中存在一个有尺寸的（主窗 0×0、菜单窗 320×428）
+        val roots = compose.onAllNodes(isRoot()).fetchSemanticsNodes()
+        assertTrue(
+            "菜单窗未布局出尺寸：${roots.map { it.size }}",
+            roots.any { it.size.width > 0 && it.size.height > 0 },
+        )
+    }
+}

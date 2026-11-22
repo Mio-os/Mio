@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.mine.minechat.core.repository"
+    namespace = "com.mine.mio.core.repository"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
@@ -50,10 +50,10 @@ tasks.withType<Test>().configureEach {
 
 // The same loopback TLS fixture and sample MP4 exercise transport and durable recovery.
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().matching { it.name.endsWith("UnitTestKotlin") }.configureEach {
-    source(project(":core:network").file("src/test/java/com/mine/minechat/core/network/imagegen/advanced/ImageTestServer.kt"))
+    source(project(":core:network").file("src/test/java/com/mine/mio/core/network/imagegen/advanced/ImageTestServer.kt"))
 }
 tasks.withType<Test>().configureEach {
     val clip = project(":core:network").file("src/test/resources/seedance/sample.mp4")
     inputs.file(clip)
-    systemProperty("minechat.fixture.mp4", clip.absolutePath)
+    systemProperty("mio.fixture.mp4", clip.absolutePath)
 }

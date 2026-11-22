@@ -1,0 +1,115 @@
+package com.mine.mio.feature.creation.component
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import com.mine.mio.core.designsystem.R as DesignR
+import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
+import com.mine.mio.core.designsystem.component.EntityActionSheet
+import com.mine.mio.core.designsystem.component.SheetAction
+import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.solidStyle
+import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.domain.generation.VideoGenerationService
+import com.mine.mio.core.domain.generation.VideoTask
+import com.mine.mio.core.mediaview.MediaVideoPreview
+import com.mine.mio.core.mediaview.VideoThumbnail
+import com.mine.mio.feature.creation.R
+import kotlinx.coroutines.launch
+
+private const val defaultVideoAspect = 16f / 9f
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun VideoWorkCard(task: VideoTask, service: VideoGenerationService) {
+    val file = remember(task) { service.file(task) }
+    var play by rememberSaveable(task.id) { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable(task.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val aspect = remember(task.width, task.height) {
+        resolveCreationAspect(task.width, task.height, defaultVideoAspect)
+    }
+    val durationText = remember(task.durationMs) {
+        val sec = (task.durationMs / 1000L).coerceAtLeast(1L)
+        if (task.durationMs > 0L) "${sec}s" else "视频"
+    }
+    val shape = RoundedCornerShape(creationWorkCardCorner)
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .surface(solidStyle(SchemeColorSlot.SurfaceBright), shape),
+        shape = shape,
+        color = Color.Transparent,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(aspect)
+                .combinedClickable(
+                    onClick = { if (file != null) play = true },
+                    onLongClick = { showMenu = true },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (file != null) {
+                VideoThumbnail(file = file, modifier = Modifier.fillMaxSize())
+            } else {
+                Text(
+                    text = stringResource(R.string.creation_thumbnail_unavailable),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            WorkOverlay(
+                sourceBadge = task.profileName,
+                prompt = task.prompt,
+                trailingBadge = durationText,
+            )
+        }
+    }
+
+    if (play && file != null) MediaVideoPreview(file) { play = false }
+    if (showMenu) {
+        EntityActionSheet(
+            title = task.prompt.ifBlank { task.profileName },
+            actions = listOf(
+                SheetAction(
+                    icon = AppIcons.Settings_Delete,
+                    label = stringResource(DesignR.string.common_delete),
+                    destructive = true,
+                    onClick = { showMenu = false; confirmDelete = true },
+                ),
+            ),
+            onDismiss = { showMenu = false },
+        )
+    }
+    if (confirmDelete) {
+        ConfirmDeleteDialog(
+            title = "删除视频作品？",
+            message = "删除后本地视频文件无法恢复。",
+            onDismiss = { confirmDelete = false },
+            onConfirm = { confirmDelete = false; scope.launch { service.removeWork(task.id) } },
+        )
+    }
+}

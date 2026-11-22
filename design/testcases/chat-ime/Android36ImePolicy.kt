@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat
+package com.mine.mio.feature.chat
 
 import android.os.IBinder
 import android.view.View

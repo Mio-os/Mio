@@ -1,0 +1,251 @@
+package com.mine.mio.core.network.chat
+
+import com.mine.mio.core.model.BlockKind
+import com.mine.mio.core.model.ChatStreamEvent
+import com.mine.mio.core.model.ChatStreamRequest
+import com.mine.mio.core.model.NativeWebSearch
+import com.mine.mio.core.model.PromptMessage
+import com.mine.mio.core.model.ProviderType
+import com.mine.mio.core.model.TokenUsage
+import com.mine.mio.core.network.transport.Auth
+import com.mine.mio.core.network.transport.Endpoint
+import com.mine.mio.core.network.util.deepMerge
+import com.mine.mio.core.network.util.withoutReservedKeys
+import com.mine.mio.core.network.util.jsonObjectOrNull
+import com.mine.mio.core.network.util.jsonPrimitiveOrNull
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+// Claude 原生格式：POST {base}{path}（默认 /messages，SSE，message_stop 结束）
+internal object ClaudeStreamFormat : ChatStreamFormat {
+
+    // Anthropic max_tokens 必填：合并链全都没给时的最后兜底
+    private const val FALLBACK_MAX_TOKENS = 8192
+
+    override fun buildRequest(request: ChatStreamRequest): Request = Request.Builder()
+        .url(Endpoint.url(request.provider))
+        // 鉴权（x-api-key + anthropic-version）收口在 Auth
+        .apply { Auth.headers(request.provider).forEach { (k, v) -> addHeader(k, v) } }
+        // 思考类 beta 头按请求体字段配对发放，规则收口在 ClaudeBetaHeaders
+        .apply { ClaudeBetaHeaders.of(request.extraBody)?.let { addHeader("anthropic-beta", it) } }
+        .addHeader("Content-Type", "application/json")
+        .post(body(request).toRequestBody(jsonMediaType()))
+        .build()
+
+    // 组装 Claude 请求体（system 提到顶层、tools 用 input_schema、顶层自动提示词缓存）
+    private fun body(request: ChatStreamRequest): String = buildJsonObject {
+        put("model", request.modelId)
+        put("max_tokens", request.maxTokens ?: FALLBACK_MAX_TOKENS)
+        put("stream", true)
+        // Anthropic 顶层自动缓存：自动追踪并前推最长可缓存前缀，extraBody 可覆写 TTL 或置 null 关闭
+        put("cache_control", buildJsonObject { put("type", "ephemeral") })
+        request.temperature?.let { put("temperature", it) }
+        request.topP?.let { put("top_p", it) }
+        val system = request.messages.asSequence().filter { it.role == "system" }.joinToString("\n") { it.texts.joinToString("\n") }
+        if (system.isNotEmpty()) put("system", system)
+        val search = request.nativeWebSearch == NativeWebSearch.CLAUDE
+        if (request.tools.isNotEmpty() || search) {
+            put("tools", buildJsonArray {
+                if (search) add(buildJsonObject {
+                    put("type", "web_search_20250305")
+                    put("name", "web_search")
+                    put("max_uses", 3)
+                })
+                request.tools.forEach { tool ->
+                    add(buildJsonObject {
+                        put("name", tool.name)
+                        put("description", tool.description)
+                        put("input_schema", tool.inputSchema)
+                    })
+                }
+            })
+        }
+        val messages = request.messages.filter { it.role != "system" }
+        put("messages", messagesJson(if (search) messages else messages.map(::withoutSearchReplay)))
+    }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
+
+    // 归一消息 → Claude 消息数组（工具调用转 tool_use 块、连续 tool 结果合并成 tool_result 块）
+    private fun messagesJson(messages: List<PromptMessage>): JsonArray = buildJsonArray {
+        var i = 0
+        while (i < messages.size) {
+            val m = messages[i]
+            when {
+                m.toolCalls.isNotEmpty() -> add(buildJsonObject {
+                    put("role", "assistant")
+                    put("content", assistantContent(m))
+                })
+                m.role == "tool" -> {
+                    val results = buildList {
+                        while (i < messages.size && messages[i].role == "tool") { add(messages[i]); i++ }
+                    }
+                    i--
+                    add(buildJsonObject {
+                        put("role", "user")
+                        put("content", buildJsonArray {
+                            results.forEach { t ->
+                                add(buildJsonObject {
+                                    put("type", "tool_result")
+                                    put("tool_use_id", t.toolCallId ?: "")
+                                    put("content", t.texts.joinToString("\n"))
+                                })
+                            }
+                        })
+                    })
+                }
+                else -> add(textMessage(m))
+            }
+            i++
+        }
+    }
+
+    // assistant content 数组：按 blockOrder 原样回放块序列（实现见 claudeAssistantContent）
+    private fun assistantContent(m: PromptMessage): JsonArray = claudeAssistantContent(m)
+
+    // Claude 纯文本/图片消息（单文本走字符串 content，否则 content 数组）
+    private fun textMessage(m: PromptMessage): JsonObject = buildJsonObject {
+        put("role", m.role)
+        val images = encodeImages(m)
+        val natives = m.nativeBlocks.filter { it.protocol == ProviderType.Claude }
+        // 有专有块时走数组形态并按原序回放（官方不得重排）
+        if (images.isEmpty() && natives.isEmpty() && m.texts.size == 1) {
+            put("content", m.texts[0])
+        } else {
+            put("content", buildJsonArray {
+                // 带块的 assistant 走原序回放；user 消息正文在前、图片在后
+                if (natives.isEmpty()) {
+                    m.texts.forEach { text ->
+                        add(buildJsonObject { put("type", "text"); put("text", text) })
+                    }
+                } else {
+                    addAll(assistantContent(m))
+                }
+                images.forEach { img ->
+                    add(buildJsonObject {
+                        put("type", "image")
+                        put("source", buildJsonObject {
+                            put("type", "base64")
+                            put("media_type", img.mime)
+                            put("data", img.base64)
+                        })
+                    })
+                }
+            })
+        }
+    }
+
+    // 记录内容块原始顺序：content_block_start 的 index 即块位次（Claude 块序不得重排）
+    override fun accumulateBlockOrder(payload: String, order: MutableMap<Int, BlockKind>) {
+        val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return
+        if (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull != "content_block_start") return
+        val index = obj["index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
+        val block = obj["content_block"]?.jsonObjectOrNull ?: return
+        when (block["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+            "thinking", "redacted_thinking" -> order[index] = BlockKind.NATIVE
+            "tool_use" -> order[index] = BlockKind.TOOL
+            "text" -> order[index] = BlockKind.TEXT
+        }
+    }
+
+    // content_block_start(tool_use 给 id/name) + content_block_delta(input_json_delta 拼 arguments)
+    override fun accumulateToolCalls(payload: String, acc: MutableMap<Int, ToolCallAcc>) {
+        val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return
+        val index = obj["index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
+        when (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+            "content_block_start" -> {
+                val block = obj["content_block"]?.jsonObjectOrNull ?: return
+                if (block["type"]?.jsonPrimitiveOrNull?.contentOrNull != "tool_use") return
+                val slot = acc.getOrPut(index) { ToolCallAcc() }
+                block["id"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.id = it }
+                // 空名不覆盖，异常流不冲掉已收到的值
+                block["name"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { slot.name = it }
+            }
+            "content_block_delta" -> {
+                val delta = obj["delta"]?.jsonObjectOrNull ?: return
+                if (delta["type"]?.jsonPrimitiveOrNull?.contentOrNull != "input_json_delta") return
+                val slot = acc.getOrPut(index) { ToolCallAcc() }
+                delta["partial_json"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.arguments.append(it) }
+            }
+        }
+    }
+
+    // Claude thinking 块三段式累积（start 起块 → thinking_delta 拼文本 → signature_delta 给签名），流尾封块回传
+    override fun accumulateNativeBlocks(payload: String, acc: MutableMap<Int, NativeBlockAcc>) {
+        val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return
+        val index = obj["index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
+        when (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+            "content_block_start" -> {
+                val block = obj["content_block"]?.jsonObjectOrNull ?: return
+                val type = block["type"]?.jsonPrimitiveOrNull?.contentOrNull ?: return
+                if (type != "thinking" && type != "redacted_thinking") return
+                val slot = acc.getOrPut(index) { NativeBlockAcc() }
+                slot.type = type
+                // redacted_thinking 的密文在 start 事件里一次性给全
+                block["data"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.signature = it }
+                block["thinking"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.text.append(it) }
+                block["signature"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.signature = it }
+            }
+            "content_block_delta" -> {
+                val delta = obj["delta"]?.jsonObjectOrNull ?: return
+                // 先判类型再 getOrPut，只在思考类 delta 时才落槽
+                val dt = delta["type"]?.jsonPrimitiveOrNull?.contentOrNull
+                if (dt != "thinking_delta" && dt != "signature_delta") return
+                val slot = acc.getOrPut(index) { NativeBlockAcc() }
+                when (dt) {
+                    "thinking_delta" -> delta["thinking"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.text.append(it) }
+                    "signature_delta" -> delta["signature"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.signature = it }
+                }
+            }
+        }
+    }
+
+    override fun buildNativeBlock(acc: NativeBlockAcc) = claudeNativeBlockOf(acc)
+
+    // content_block_delta → text_delta/thinking_delta；message_stop → 结束；error → 失败
+    override fun parseDelta(payload: String): List<ChatStreamEvent> {
+        val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return emptyList()
+        return when (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+            "content_block_delta" -> {
+                val delta = obj["delta"]?.jsonObjectOrNull ?: return emptyList()
+                when (delta["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+                    "text_delta" -> delta["text"]?.jsonPrimitiveOrNull?.contentOrNull
+                        ?.let { listOf(ChatStreamEvent.TextDelta(it)) } ?: emptyList()
+                    "thinking_delta" -> delta["thinking"]?.jsonPrimitiveOrNull?.contentOrNull
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { listOf(ChatStreamEvent.ThinkingDelta(it)) } ?: emptyList()
+                    else -> emptyList()
+                }
+            }
+            "message_stop" -> listOf(ChatStreamEvent.Done())
+            "error" -> listOf(
+                ChatStreamEvent.Failed(
+                    obj["error"]?.jsonObjectOrNull?.get("message")?.jsonPrimitiveOrNull?.contentOrNull ?: "Claude 流式错误",
+                ),
+            )
+            else -> emptyList()
+        }
+    }
+
+    // usage 只在 message_delta 事件里携带
+    override fun parseUsage(payload: String): TokenUsage? {
+        val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return null
+        val u = when (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+            "message_start" -> obj["message"]?.jsonObjectOrNull?.get("usage")
+            "message_delta" -> obj["usage"]
+            else -> null
+        }?.jsonObjectOrNull ?: return null
+        return com.mine.mio.core.model.ReportedTokens(
+            input = u["input_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
+            output = u["output_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
+            read = u["cache_read_input_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
+            write = u["cache_creation_input_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
+            exclusiveInput = true,
+        ).usage()
+    }
+}

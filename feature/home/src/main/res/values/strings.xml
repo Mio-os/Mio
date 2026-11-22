@@ -7,7 +7,7 @@
     <string name="home_tab_settings">设置</string>
 
     <!-- 主页（Home）·品牌标题（品牌名，不可翻译） -->
-    <string name="home_title" translatable="false">MineChat</string>
+    <string name="home_title" translatable="false">Mio</string>
 
     <!-- 主页（Home）·统计面板 -->
     <string name="home_stats_today_usage">今日用量</string>

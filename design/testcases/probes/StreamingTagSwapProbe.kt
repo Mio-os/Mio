@@ -1,10 +1,10 @@
-package com.mine.minechat.feature.chat.message.parts.richtext
+package com.mine.mio.feature.chat.message.parts.richtext
 
-import com.mine.minechat.core.domain.prompt.regex.DisplayRegexTransformer
-import com.mine.minechat.core.domain.prompt.regex.StRegexMapper
-import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.core.model.RegexScript
+import com.mine.mio.core.domain.prompt.regex.DisplayRegexTransformer
+import com.mine.mio.core.domain.prompt.regex.StRegexMapper
+import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.RegexScript
 import kotlinx.serialization.json.Json
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 import org.intellij.markdown.html.HtmlGenerator

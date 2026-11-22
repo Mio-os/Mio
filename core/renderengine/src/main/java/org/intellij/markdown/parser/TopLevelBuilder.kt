@@ -1,4 +1,4 @@
-// [MineChat patch] vendored 上游缩进风格触发 SuspiciousIndentation（被注释掉的 if 留下的缩进）；不改上游布局。
+// [Mio patch] vendored 上游缩进风格触发 SuspiciousIndentation（被注释掉的 if 留下的缩进）；不改上游布局。
 @file:Suppress("SuspiciousIndentation")
 
 package org.intellij.markdown.parser

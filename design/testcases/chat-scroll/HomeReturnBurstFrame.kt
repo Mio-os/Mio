@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat.component
+package com.mine.mio.feature.chat.component
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.node.RootForTest

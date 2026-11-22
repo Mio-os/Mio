@@ -7,7 +7,7 @@ plugins {
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 android {
-    namespace = "com.mine.minechat.feature.voice"
+    namespace = "com.mine.mio.feature.voice"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

@@ -3,7 +3,7 @@
 > 代码语法高亮引擎：**自研轻量词法扫描器**（2026-10-05 起零 vendored 代码；前身的 vendored
 > 移植链与退役登记 = 本目录 `NOTICE.md` ②）。模块详述 = `design/claude/architecture.md`。
 
-1. **包名统一铁律**：本模块全部源码一律 `com.mine.minechat.core.highlight.*`
+1. **包名统一铁律**：本模块全部源码一律 `com.mine.mio.core.highlight.*`
    （子包 `…highlight.core` = 规则模型与引擎，`…highlight.languages` = 语言定义与注册表）。
    不开任何包名例外（2026-09-23 用户拍板，沿用）。
    **自研的配色与渲染一律不在本模块**，见第 4 条。

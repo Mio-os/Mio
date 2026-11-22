@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.mine.minechat.feature.pets"
+    namespace = "com.mine.mio.feature.pets"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

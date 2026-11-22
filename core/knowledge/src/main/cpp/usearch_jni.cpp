@@ -19,7 +19,7 @@ usearch_index_t index_at(jlong handle) {
 extern "C" {
 
 JNIEXPORT jlong JNICALL
-Java_com_mine_minechat_core_knowledge_search_ann_USearchJni_create(
+Java_com_mine_mio_core_knowledge_search_ann_USearchJni_create(
     JNIEnv* env, jclass, jint dimensions, jint capacity) {
     usearch_init_options_t options{};
     options.metric_kind = usearch_metric_cos_k;
@@ -39,7 +39,7 @@ Java_com_mine_minechat_core_knowledge_search_ann_USearchJni_create(
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_mine_minechat_core_knowledge_search_ann_USearchJni_open(
+Java_com_mine_mio_core_knowledge_search_ann_USearchJni_open(
     JNIEnv* env, jclass, jstring path, jint dimensions) {
     auto name = env->GetStringUTFChars(path, nullptr);
     if (!name) return 0;
@@ -58,7 +58,7 @@ Java_com_mine_minechat_core_knowledge_search_ann_USearchJni_open(
 }
 
 JNIEXPORT jint JNICALL
-Java_com_mine_minechat_core_knowledge_search_ann_USearchJni_size(
+Java_com_mine_mio_core_knowledge_search_ann_USearchJni_size(
     JNIEnv* env, jclass, jlong handle) {
     usearch_error_t error = nullptr;
     auto count = usearch_size(index_at(handle), &error);
@@ -66,7 +66,7 @@ Java_com_mine_minechat_core_knowledge_search_ann_USearchJni_size(
 }
 
 JNIEXPORT void JNICALL
-Java_com_mine_minechat_core_knowledge_search_ann_USearchJni_add(
+Java_com_mine_mio_core_knowledge_search_ann_USearchJni_add(
     JNIEnv* env, jclass, jlong handle, jlong key, jfloatArray vector) {
     auto values = env->GetFloatArrayElements(vector, nullptr);
     if (!values) return;
@@ -77,7 +77,7 @@ Java_com_mine_minechat_core_knowledge_search_ann_USearchJni_add(
 }
 
 JNIEXPORT jlongArray JNICALL
-Java_com_mine_minechat_core_knowledge_search_ann_USearchJni_search(
+Java_com_mine_mio_core_knowledge_search_ann_USearchJni_search(
     JNIEnv* env, jclass, jlong handle, jfloatArray query, jint limit) {
     std::vector<usearch_key_t> keys(limit);
     std::vector<usearch_distance_t> distances(limit);
@@ -98,7 +98,7 @@ Java_com_mine_minechat_core_knowledge_search_ann_USearchJni_search(
 }
 
 JNIEXPORT void JNICALL
-Java_com_mine_minechat_core_knowledge_search_ann_USearchJni_save(
+Java_com_mine_mio_core_knowledge_search_ann_USearchJni_save(
     JNIEnv* env, jclass, jlong handle, jstring path) {
     auto name = env->GetStringUTFChars(path, nullptr);
     if (!name) return;
@@ -109,7 +109,7 @@ Java_com_mine_minechat_core_knowledge_search_ann_USearchJni_save(
 }
 
 JNIEXPORT void JNICALL
-Java_com_mine_minechat_core_knowledge_search_ann_USearchJni_close(
+Java_com_mine_mio_core_knowledge_search_ann_USearchJni_close(
     JNIEnv* env, jclass, jlong handle) {
     usearch_error_t error = nullptr;
     usearch_free(index_at(handle), &error);

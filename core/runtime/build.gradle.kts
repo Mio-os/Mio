@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "com.mine.minechat.core.runtime"
+    namespace = "com.mine.mio.core.runtime"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

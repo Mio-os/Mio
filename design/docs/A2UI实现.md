@@ -56,7 +56,7 @@
 - **openUrl 已真开**：默认 `Functions(context)` 内置 `IntentUrlOpener`（ACTION_VIEW + CATEGORY_BROWSABLE 白名单）——M1 即生效，M2 验证收案。
 - **Tabs 横向滚动（2026-11-14 M2.9，唯一自研 catalog 组件）**：默认预设卡里 5 个 tab 的标题全被砍成「…」。
   - **病根（官方 alpha02 反汇编实证）**：官方 `MaterialA2uiBasicCatalogV1Tabs.TypedContent` 走**固定** `PrimaryTabRow`（`TabRowKt.TabRowWithSubcomposeImpl`）——把卡片可用宽**等分给每个 tab**；叠加标题 `maxLines=1 + softWrap=false + TextOverflow.Ellipsis`（`MaterialA2uiBasicCatalogV1Tabs.kt:74`）⇒ 窄卡每格只剩 ~45dp ≈ 3 个汉字，其余全成省略号。**卡宽本身没有被写死**（= 气泡可用宽），写死的是「等分 + 单行 + Ellipsis」三件套。
-  - **修法**：`A2uiTabs.kt` 自研 `MineChatA2uiTabs`（实现 `A2uiBasicCatalogV1.Tabs`），经 `basicCatalog(tabs = …)` 注入替换官方件（该注入点本就存在，媒体三桩同款）。只换容器：`PrimaryScrollableTabRow`（每 tab 取**自然宽**、总宽超出即**横向拖动**；`edgePadding = 0` 与卡内正文左缘对齐），标题仍单行但不再被等分挤扁。**纵向语义不动**——面板里的 Text/Column 照旧往下无限延伸。
+  - **修法**：`A2uiTabs.kt` 自研 `MioA2uiTabs`（实现 `A2uiBasicCatalogV1.Tabs`），经 `basicCatalog(tabs = …)` 注入替换官方件（该注入点本就存在，媒体三桩同款）。只换容器：`PrimaryScrollableTabRow`（每 tab 取**自然宽**、总宽超出即**横向拖动**；`edgePadding = 0` 与卡内正文左缘对齐），标题仍单行但不再被等分挤扁。**纵向语义不动**——面板里的 Text/Column 照旧往下无限延伸。
   - **官方 internal 不可跨模块**（踩坑记录）：`MaterialA2uiDefaults`（LoadingIndicator/ErrorFallback/transitionSpec）与 `a2uiAccessibility` 在 Kotlin 侧是 `internal`，javap 只看得到 public 字节码、编译仍报 `INVISIBLE_REFERENCE`——三态占位/转场/无障碍描述在自研件里自绘（定高转圈 120dp、220ms 淡入淡出、`contentDescription` 拼接 label+description），与官方观感对齐但不共享实现。
   - **`TypedContent` 是 context/扩展接收者签名**（Kotlin 2.2+）：实际形态 `context(scope) fun A2uiComponentScope.TypedContent(tabs, accessibility, modifier)`——覆盖时写成 `override fun A2uiComponentScope.TypedContent(...)`，别按 javap 的普通参数列表抄。
   - **选中态越界兜底**：`rememberSaveable` 保选中下标 + `a2uiTabIndex(raw, size)` 钳制（纯函数，`A2uiTabIndexTest` 4 例）——`updateComponents` 换面让 tabs 变短时不钳 = `tabs[index]` 直接 IndexOutOfBounds（画卡即崩）。

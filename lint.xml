@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  MineChat 全仓 Lint 配置（P1-3）：由根 build.gradle.kts 注入每个 Android 模块的 lint { lintConfig }。
+  Mio 全仓 Lint 配置（P1-3）：由根 build.gradle.kts 注入每个 Android 模块的 lint { lintConfig }。
 
   准则：只豁免「测试源集里的测试手法」，不豁免生产代码的正确性检查。
 -->

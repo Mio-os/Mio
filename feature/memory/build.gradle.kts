@@ -7,7 +7,7 @@ plugins {
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 android {
-    namespace = "com.mine.minechat.feature.memory"
+    namespace = "com.mine.mio.feature.memory"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

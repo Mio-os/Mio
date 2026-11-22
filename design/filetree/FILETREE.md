@@ -1,11 +1,11 @@
-MineChat/  (D:\Mine\MineChat)
+Mio/  (D:\Mine\MineChat)
 │
 ├── app/                            · ① 前端模块 (presentation)：UI + 交互 + 导航 + DI + 资源
 │   ├── baselineprofile/            · Baseline Profile 生成模块（已 include 进 settings 并被 :app 以 baselineProfile 依赖 + 消费方插件接线，日常构建零产物、只参与配置；真机采集门槛 API 33+ 或 rooted 28+，跑 :app:generateReleaseBaselineProfile，产物自动并入 :app release 的 art profile 合并链）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（com.android.test + androidx.baselineprofile 插件；targetProjectPath=":app"、useConnectedDevices；Kotlin 走 AGP 9 内置支持）
 │   │   └── src/main/
 │   │       ├── AndroidManifest.xml · 空壳 <manifest/>
-│   │       └── java/com/mine/minechat/baselineprofile/
+│   │       └── java/com/mine/mio/baselineprofile/
 │   │           ├── BaselineProfileGenerator.kt · profile 生成器（旅程：冷启动到首帧 + 消息列表上滑×2/下滑回尾的坐标式 swipe——覆盖 LazyColumn 组合、驻留分页窗口生长、Markdown/代码块/图片渲染热路径，不依赖 testTag；includeInStartupProfile=true 兼作 dex 布局优化；流式旅程需在线 provider、不可无头采集）
 │   │           └── StartupBenchmarks.kt · 冷启动基准（StartupMode.COLD ×10，对比无 profile CompilationMode.None vs Partial(BaselineProfileMode.Require)）
 │   ├── build.gradle.kts            · [构建配置·不展开]（baseline 构建型：依赖库回退 release、profileable + 不混淆不压缩 + debug 签名，仅供生成模块真机采集；debug 与 release 同签名——adb install -r 覆盖保数据，供 StrictMode/Perfetto 取证；packaging jniLibs useLegacyPackaging=true——core:workenv 伪装 lib*.so 安装期解压落盘才可 exec，条款 ops.md §1.5）
@@ -13,20 +13,20 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── proguard-rules.pro          · 混淆规则文件（release 走 baseline 构建型不混淆不压缩，规则按需补充，被 :app 的 proguardFiles 消费）；现存 = coil-gif 整包 keep（`-keep class coil3.gif.**`——动态图解码器靠显式注册，R8 会按分支求值把整包裁掉，裁后动态 WebP/GIF 只显示首帧＝只有出包才坏）+ **Rhino 整包 keep**（`-keep class org.mozilla.javascript.**`——解释器/Codegen 经 Kit.classOrNull 字符串反射按需加载，R8 树摇不可见即被裁，裁后装插件即 NPE 崩〔2026-11-09 真机定罪〕；伴 `-dontwarn java.beans.**` / `-dontwarn jdk.dynalink.**` 消桌面 JVM 缺席类告警）
 │   ├── src/debug/                  · Debug 变体源集（只进 debug 构建，release 不合并）
 │       ├── AndroidManifest.xml     · Debug 专属清单（2026-11-13 新建）：KernelDebugReceiver 注册自主清单迁此——release 面不再导出该组件（比「注册了再静默 return」更净，ExportedReceiver lint 债就地清偿不扩基线）；exported=true 是 `adb shell am broadcast` 的前提（shell 非 app 自身进程，非导出收不到）；debug 构建不外发 ⇒ tools:ignore=ExportedReceiver 点名静默
-│       └── java/com/mine/minechat/assist/AssistantProbeSettingsActivity.kt · 独立助理测试包的系统助理设置入口。
+│       └── java/com/mine/mio/assist/AssistantProbeSettingsActivity.kt · 独立助理测试包的系统助理设置入口。
 │   ├── src/main/                   · 主源集（代码 + 资源）
-│       ├── AndroidManifest.xml       · App 主清单（Application/Activity/权限/启动图标；`android:allowBackup="false"`——预览期关闭系统 Auto Backup，手动导出见数据管理页；深链 intent-filter = VIEW+BROWSABLE + scheme minechat host chat（通知点击入口走 onNewIntent）；launchMode 刻意保持默认 standard，通知侧自带 FLAG_ACTIVITY_NEW_TASK|SINGLE_TOP|CLEAR_TOP）；**2026-11-13：KernelDebugReceiver 注册迁 src/debug/AndroidManifest.xml（release 不再注册）+ QUERY_ALL_PACKAGES 挂 tools:ignore=QueryAllPackagesPermission（launch_app 包可见性预览期取舍，「上架前换 <queries>」待办不变）**
+│       ├── AndroidManifest.xml       · App 主清单（Application/Activity/权限/启动图标；`android:allowBackup="false"`——预览期关闭系统 Auto Backup，手动导出见数据管理页；深链 intent-filter = VIEW+BROWSABLE + scheme mio host chat（通知点击入口走 onNewIntent）；launchMode 刻意保持默认 standard，通知侧自带 FLAG_ACTIVITY_NEW_TASK|SINGLE_TOP|CLEAR_TOP）；**2026-11-13：KernelDebugReceiver 注册迁 src/debug/AndroidManifest.xml（release 不再注册）+ QUERY_ALL_PACKAGES 挂 tools:ignore=QueryAllPackagesPermission（launch_app 包可见性预览期取舍，「上架前换 <queries>」待办不变）**
 │       ├── baseline-prof.txt         · 随包 Baseline Profile（种子版，手写通配规则 HSP：应用壳/聊天首帧/启动数据链/设计系统/vendored markdown/jsoup 解析子集/koin+room+datastore；AGP expandArtProfileWildcards 按真实类展开、R8 依 mapping 重写，混淆无忧；真机生成产物与本文件取并集）
-│       ├── java/com/mine/minechat/    · 根包（包名 com.mine.minechat）
+│       ├── java/com/mine/mio/    · 根包（包名 com.mine.mio）
 │           ├── generation/VideoQueue.kt · 应用进程消费视频任务，系统持久 JobScheduler 在后台唤醒。
-│           ├── MineChatApp.kt         · Application 入口：CrashGuard → MineLog 汇点 → debug 装 StrictMode（FLAG_DEBUGGABLE 门控，release 零开销）→ 恢复对账（APPLYING/ROLLBACK_READY 同步且先于 Room；其余丢 IO）→ startKoin（先于 Coil）→ Coil setSafe + 抓包闸同步 + 附件回收 + onTrimMemory 转发 + mine.log 汇点（**v2：app_hidden 发射点已随事件退役——Activity 计数回调整体删除**）
+│           ├── MioApp.kt         · Application 入口：CrashGuard → MineLog 汇点 → debug 装 StrictMode（FLAG_DEBUGGABLE 门控，release 零开销）→ 恢复对账（APPLYING/ROLLBACK_READY 同步且先于 Room；其余丢 IO）→ startKoin（先于 Coil）→ Coil setSafe + 抓包闸同步 + 附件回收 + onTrimMemory 转发 + mine.log 汇点（**v2：app_hidden 发射点已随事件退役——Activity 计数回调整体删除**）
 │           ├── MainActivity.kt        · 唯一 Activity（启动入口）：installSplashScreen() 静态启动屏交接 → 检出崩溃标记直接承载崩溃兜底调试页；否则收集 themeSettings 定明暗/主题/动态颜色（同步镜像快照，首帧即真主题零闪变）+ **根层引擎 provide（rememberSurfaceEngine(玻璃关)——全树渲染派发底座，聊天页自带玻璃闸引擎覆盖）** + **AppSnackbarRoot 包住全部页面**（提示条全局唯一宿主，2026-10-26）+ 挂导航 + TTFD 信号 reportFullyDrawn（LaunchedEffect(Unit)+withFrameNanos 首内容帧后一次性上报，供 macrobenchmark/Baseline Profile 消费）；深链：handleDeepLink（校验 scheme/host）onCreate 于 setContent 前调一次 + onNewIntent 同路，deepLinkSessionId 一次性值传 AppNavHost（消费后置 null）
 │           ├── debug/                · **内核 Debug 广播（P7+P6，2026-11-02）**
 │           │   └── KernelDebugReceiver.kt · Debug 专属广播。运行查询和执行通过同一就绪门，外部发信通过 AgentCommands。
 │           ├── appfunctions/         · **P7 Phase D 跨 app 暴露（2026-11-02）**
-│           │   └── BaseMineChatKernelService.kt · 平台建会话、发送和取消适配，等待同一运行时就绪。
+│           │   └── BaseMioKernelService.kt · 平台建会话、发送和取消适配，等待同一运行时就绪。
 │           ├── assist/
-│           │   └── MineChatVoiceInteractionService.kt · 系统助理注册、唤起窗口与资格所需的识别服务。
+│           │   └── MioVoiceInteractionService.kt · 系统助理注册、唤起窗口与资格所需的识别服务。
 │           ├── di/                    · 装配层（Koin 依赖注入）
 │           │   ├── AppModules.kt · 应用 Koin 模块、平台能力和导航装配。
 │           │   └── AgentRuntimeModule.kt · 生产运行时、执行体、领域端口与文件账本装配，向子代理派遣端返回受理的执行 ID。
@@ -66,7 +66,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   ├── ic_launcher_background.xml · 启动图标纯矢量背景层（黑曜石底面 + 石墨银漫反射微光与玻璃倾角光泽）
 │           │   ├── ic_launcher_foreground.xml · 启动图标纯矢量前景层（液态磨砂玻璃折带 M + 悬浮珍珠白水滴圆点，多层 aapt 渐变与边沿高光）
 │           │   ├── ic_launcher_monochrome.xml · 启动图标纯矢量单色层（适配 Android 13+ 系统主题图标）
-│           │   └── ic_splash_wordmark.xml · 启动屏矢量文字标（288dp 画布 + 居中组 0.89×：All That Is , Mine + 所见皆属我 MineChat 转曲路径；标题同色描边加重字重 + 标题镜像倒影（scaleY=-1 + aapt:attr 线性渐变 30%→透明 + clip-path 镜像带）；色引 @color/splash_wordmark_*·splash_reflect_*）
+│           │   └── ic_splash_wordmark.xml · 启动屏矢量文字标（288dp 画布 + 居中组 0.89×：All That Is , Mine + 所见皆属我 Mio 转曲路径；标题同色描边加重字重 + 标题镜像倒影（scaleY=-1 + aapt:attr 线性渐变 30%→透明 + clip-path 镜像带）；色引 @color/splash_wordmark_*·splash_reflect_*）
 │           ├── mipmap-anydpi-v26/     · 只放启动图标
 │           │   └── ic_launcher.xml            · 自适应启动图标（background / foreground / monochrome 三层全矢量）
 │           ├── values/                · strings / themes / colors（启动期最少）
@@ -76,11 +76,11 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── values-night/          · 启动屏暗色（跟随系统深色模式）
 │           │   └── colors.xml         · 纯黑背景 + 纯白文字标 + 白色倒影渐变（色值单一来源，矢量不复制 drawable-night）
 │           └── xml/                   · FileProvider 路径与系统助理配置。
-│               ├── minechat_voice_interaction.xml · 系统助理会话和识别组件声明。
-│               ├── minechat_recognition_service.xml · 识别组件的系统选择策略。
+│               ├── mio_voice_interaction.xml · 系统助理会话和识别组件声明。
+│               ├── mio_recognition_service.xml · 识别组件的系统选择策略。
 │               └── file_paths.xml     · cache-path 两面：camera（.）+ rich_external（richcontent_external/ 单目录——富内容 B 类「外部浏览器打开」T7/T8b；宿主只留最新一枚可再生临时文件）
 │               └── file_paths.xml     · 相机拍照临时缓存路径
-│   ├── src/test/java/com/mine/minechat/
+│   ├── src/test/java/com/mine/mio/
 │   │   ├── navigation/            · 应用导航与提示注入布局测试。
 │   │   │   ├── AutomationScopeNavigationTest.kt · 验证一步与两步选择、返回、取消和失效目标。
 │   │   │   └── HomeReturnTimingTest.kt · 测量 Home 回程开始露出聊天与转场结束的时刻，覆盖进场中立即返回。
@@ -97,7 +97,7 @@ MineChat/  (D:\Mine\MineChat)
 ├── feature/                        · ② 功能模块层（19 页面各一 android-library，仅依赖 core:model + core:domain + core:designsystem；chat 另依赖 core:renderengine 渲染引擎 + core:highlight 语法高亮引擎）
 │   ├── browser/ · 固定网页视口的可移动等比浏览器浮窗
 │   │   ├── build.gradle.kts · Android 和 Compose 配置
-│   │   ├── src/main/java/com/mine/minechat/feature/browser/
+│   │   ├── src/main/java/com/mine/mio/feature/browser/
 │   │   │   ├── BrowserPane.kt · 浏览器会话订阅、目标引用回调和浮窗装配
 │   │   │   ├── BrowserFloatingWindow.kt · 全铺内容、页面逻辑像素避让、键盘投影与单实例宿主
 │   │   │   ├── BrowserScaledLayout.kt · 固定逻辑尺寸测量与等比显示变换
@@ -115,17 +115,17 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── BrowserWindowDimens.kt · 浮窗共享尺寸
 │   │   │   └── BrowserTargets.kt · 控件筛选、类型切换和目标列表
 │   │   ├── src/main/res/values/strings.xml · 浏览器界面文案
-│   │   └── src/test/java/com/mine/minechat/feature/browser/
+│   │   └── src/test/java/com/mine/mio/feature/browser/
 │   │       ├── BrowserWindowGeometryTest.kt · 等比缩放、30% 阈值与窗口状态回归
 │   │       ├── BrowserWindowPlacementTest.kt · 页面相对摆位、缩窗包含与胶囊安全区回归
 │   │       ├── BrowserCapsulePositionTest.kt · 胶囊双向拖动、四边约束与位置保持回归
 │   │       └── BrowserInputTransformTest.kt · 单指、多指与祖先变换的坐标映射
-│   ├── chat/                       · 聊天核心（namespace com.mine.minechat.feature.chat）
+│   ├── chat/                       · 聊天核心（namespace com.mine.mio.feature.chat）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/renderengine/highlight；显式 androidx.core.ktx；buildConfig=true——高频日志埋点经 BuildConfig.DEBUG 加闸，release 由 R8 移除；androidTest 基建 testInstrumentationRunner + junit 三件套；testImplementation junit5 + coroutines-test〔虚拟时钟，协调器测试专用，零 APK 影响〕；implementation androidx.webkit〔A 壳 WebViewAssetLoader + WebMessageListener〕+ coil-svg〔A 类快照矢量解码 D12，T6〕；testOptions.unitTests.isReturnDefaultValues=true〔2026-10-18 r2：JVM 单测踏进 groupMessageParts 的 debug 日志路径，桩返回默认值而非抛 not mocked——只影响单测进程〕）
 │   │   ├── AndroidManifest.xml     · 模块清单：POST_NOTIFICATIONS（API 33+ 运行时权限）+ WRITE_EXTERNAL_STORAGE maxSdkVersion=28（**富内容 FileProvider 归 app 主清单单一实例**——同类名双声明合并期冲突，T8b 实证修）+ **enableOnBackInvokedCallback=true（2026-10-23：predictive back 系统总开关——不开则手势返回恒走传统模式，nav3 的 seek/跟手链路整体不生效）**
 │   │   ├── NOTICE.md               · 外来源码与二进制溯源登记：**富内容本地资产台账**（2026-10-12 P0：tailwind-3.4.16.js / js-yaml-4.1.0.min.js / font-awesome-4.7.0.min.css / fontawesome-webfont.woff2 的来源 URL·许可证·sha256 全串·验证记录；FA 字体 SIL OFL 1.1 知情项；Google Fonts 刻意不本地化理由；Tailwind 版本钉死 + 换代须同步 VENDOR_VERSION）
 │   │   ├── src/main/
-│   │       ├── java/com/mine/minechat/feature/chat/
+│   │       ├── java/com/mine/mio/feature/chat/
 │   │       │   ├── ChatUiState.kt · 聊天状态、实时回复身份、双向分页进度与启动恢复会话槽。
 │   │       │   ├── ChatUiStateProjection.kt · 按当前会话合并历史消息、在飞回复与内核轮状态。历史和回复均未变化时复用已投影的消息列表。
 │   │       │   ├── ChatViewModel.kt · 聊天页门面（薄壳）：按 nav entry 创建随页面销毁，只转发不起协程不持生成态——构造器 internal 收 ChatGenerationHost（进程级单例），转发 uiState/errorEvents/noticeEvents/sessionScrolls + notifier（只维护在屏态）+ 16 个入口（发送/重生成/滑版本/删/编辑/loadOlder/思考档/压缩/会话选建新/取消等）；生成态与编排全在宿主 ⇒ 换页不断生成、VM 重建读同一 StateFlow 气泡不丢；**onA2uiAction（M2）：A2UI 卡片按钮回传 → programmaticTurns.submit(EXTERNAL)（生成中内核排队；空会话静默返回）**
@@ -285,7 +285,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MessagePartBlocksRenderer.kt · 思考/正文/附件分组渲染（2026-10-29 自 MessageBubble.kt **纯搬运**，该件加高度上报后 316 行撞 300 硬门）：`MessagePartBlocks` = 分组（remember renderParts）+ 块装箱接线（2026-11-04 DSH 对齐：流式恒不折全直显且 key 保块实例跨追加稳定 / 完成态全收只留最终正文 + 离场块 grace 350ms 缓收 + 取消即结算防悬挂双份 + **二十一拍首帧修复**：流式期 SideEffect 持续跟踪可见键集→完成拍组合期算全量 leavingKeys、盒子首帧 MutableTransitionState 入场、离场块与 inline 原序交叉渲染）+ 弹窗盒头卡懒渲染；**2026-11-08 起新渲染路径 BubbleParts 接管 MessageBubble（本件不再被主路径调用），保留待用户观感确认后统一退役**
 │   │       │   │   ├── RichPerfProbe.kt · Markdown 构建和富内容耗时的取证汇总。
 │   │       │   │   ├── BodyBuildProbe.kt · **P1 正文构建取证**（internal object，TODO(debug) 结案后删）：`buildAnnotatedString` 的专项账面 = 次数 / 合计 / 最大 + **形状**（节点·span·行内公式的累计与最大——一次 100 节点与一次 5 节点不是同一成本，只报均耗会掩盖）；独立于 RichPerfProbe（后者跨项留用，本类只服务 P1，且前者撞 300 行硬门）；产出即归零（与 flush 同拍）
-│   │       │   │   ├── ChatScrollProbe.kt · **贴底首滑取证探针**（internal，标签 ChatScroll，随全局 ProbeGate；MineChatApp 静默名单已有本标签）：冷启动贴底→首次上滑「动一下→顿/跳→继续」对拍时间线——事件行统一 t=<elapsedMillis>，与 jank 帧（Choreographer 逐帧差分 Δ>24ms）毫秒对齐；**发射走内存环形缓冲（4000 行帽）+ 后台线程 250ms 批量落 MineLog**（logcat + files/logs/mine.log）——主线程只入队零盘 IO（MineLog 文件汇点为调用线程同步写盘，逐帧直发自造卡顿污染测量）；挂点 = MessageList（restore 现场 + ML 重组标记 + 锚线 padding 变化 + fab onClick）/ MessageListBody（jank 心跳 ChatScrollJankTickerHost + Body 重组标记）/ FollowState（mode 翻转）/ ListTouchFlag（touch down/up/reset）/ MessageListScrollEffects（pass 逐帧行 + PIN + newMsg回底 + 预取）/ MessageListItems（item 首组合）
+│   │       │   │   ├── ChatScrollProbe.kt · **贴底首滑取证探针**（internal，标签 ChatScroll，随全局 ProbeGate；MioApp 静默名单已有本标签）：冷启动贴底→首次上滑「动一下→顿/跳→继续」对拍时间线——事件行统一 t=<elapsedMillis>，与 jank 帧（Choreographer 逐帧差分 Δ>24ms）毫秒对齐；**发射走内存环形缓冲（4000 行帽）+ 后台线程 250ms 批量落 MineLog**（logcat + files/logs/mine.log）——主线程只入队零盘 IO（MineLog 文件汇点为调用线程同步写盘，逐帧直发自造卡顿污染测量）；挂点 = MessageList（restore 现场 + ML 重组标记 + 锚线 padding 变化 + fab onClick）/ MessageListBody（jank 心跳 ChatScrollJankTickerHost + Body 重组标记）/ FollowState（mode 翻转）/ ListTouchFlag（touch down/up/reset）/ MessageListScrollEffects（pass 逐帧行 + PIN + newMsg回底 + 预取）/ MessageListItems（item 首组合）
 │   │       │   │   ├── SavedScroll.kt · 读位：消息 id、项内偏移、内容块、展开态、视口条件及相邻消息；Bottom 表示真实末尾。
 │   │       │   │   ├── BodyReadPosition.kt · 采集可见内容块位置和展开态。
 │   │       │   │   ├── BodyPagingEdges.kt · 按消息登记正文续页的实际布局位置并查找手势方向上的续页。
@@ -308,9 +308,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │       ├── ProcessFoldRow.kt · 过程标题与按需展开的步骤列表，同次工具调用回填时保留节点和展开状态。
 │   │       │   │       ├── ProcessFoldSteps.kt  · 思考与工具二级折叠，按需读取思考全文，异步解析工具 diff。
 │   │       │   │       ├── DeliverableBar.kt    · **交付栏（2026-11-08 拍板）**：气泡下方、正文与操作行之间的单行胶囊带——只装文件不装图片、仅一行不换行、多条 LazyRow 横滑、点击 FileProvider ACTION_VIEW 打开；空集零占位；表面随「显示消息气泡」门；旧消息流交付卡保留待统一退役
-│   │       │   │       ├── A2uiCardHost.kt · **A2UI 消息级渲染宿主（2026-11-12 M2 跨块编排根基）**：一条消息共享一个 processor（M2.1 修复：住 A2uiCardHostRegistry 进程级寄存表 messageId→host 访问序 LRU 32——出屏不销毁、回屏原样复用〔状态不回炉 + 首帧全高零弹跳〕；applicationContext 入宿主；collectOnce 闸已随 M2.7 退役——收集循环住宿主自己的进程级 scope（init 即启动，官方契约：collectMessages finally 会清空全部面，绝不能挂组合域）；LRU 逐出前 dispose() 释放）+ owner 归属账本（surfaceId→partIndex，各卡只画自己块建的面；**M2.5：值仍是当前绝对下标，各卡每次组合幂等重登记——下标漂移自愈**）+ fed/fedEnvelopes 投喂游标与快照 + rejected 降级账本（**M2.5：三者键 = A2ui 卡序号，不得用绝对 partIndex**——落库丢空白分片会让下标前移，旧账本对不上新下标 ⇒ 重复 createSurface 被拒 ⇒ 回 home/退出重进后卡消失）+ restartEpoch 段重启纪元；regenerate = 新版本行新 id = 新宿主自然重建；插话段重启 = 信封前缀对拍 → resetForRestart() 删旧面清账本全体重喂；拦截器 = A2uiActionInterceptor 官方点（点击 → A2uiActionBus）；basicCatalog 媒体三桩 + **tabs 换自研 `MineChatA2uiTabs`（M2.9 注入点本就存在）** + Functions(context)〔openUrl 已真开〕
-│   │       │   │       ├── A2uiTabs.kt       · **A2UI Tabs 渲染器（2026-11-14 M2.9，唯一自研 catalog 组件，`[MineChat patch]`）**：替换官方 `MaterialA2uiBasicCatalogV1Tabs`——**病根**（官方 alpha02 反汇编实证）= 官方走**固定** `PrimaryTabRow` 把卡片宽**等分给每个 tab**，叠标题 `maxLines=1 + softWrap=false + Ellipsis` ⇒ 窄卡每格 ~45dp、5 个标题全砍成「…」（卡宽本身没写死，= 气泡可用宽）；**修 = 只换容器** `PrimaryScrollableTabRow`（每 tab 自然宽 + 超宽**横向拖动**，`edgePadding=0` 与正文左缘对齐），标题仍单行但不再被等分挤扁，**面板内容照旧往下无限延伸（纵向零改动）**；选中态 rememberSaveable + `a2uiTabIndex(raw,size)` 越界钳制（换面 tabs 变短不钳 = IndexOutOfBounds）+ AnimatedContent 三态转场（220ms 淡入淡出）+ 自绘 Loading/Error 占位（官方 `MaterialA2uiDefaults`/`a2uiAccessibility` 是 Kotlin `internal`，跨模块不可用）；**`TypedContent` 是扩展接收者签名**（`override fun A2uiComponentScope.TypedContent(...)`，按 javap 普通参数抄必报 overrides nothing）；**淘汰条件 = 官方改可滚动即整删 + 撤 basicCatalog 那一行**
-│   │       │   │       ├── A2uiTextField.kt  · **A2UI TextField 渲染器（`[MineChat patch]`）**：替换官方 `MaterialA2uiBasicCatalogV1TextField`，卡内输入框派发公共 `EditorTextField`（单行/多行同一件、与全 App 同圆角同配色）；语义照官方：`variant` LongText→12 行封顶内滚 / Number→数字键盘 / Obscured→密码遮蔽，`checks` 与 `validationRegexp` → `isError`+`supportingText`（空串不跳 regexp）；`a2uiKeyboardType`/`a2uiFieldError` 为纯函数（JVM 8 例）；淘汰条件 = 官方开放 TextField 样式注入即整删 + 撤 basicCatalog 那一行
+│   │       │   │       ├── A2uiCardHost.kt · **A2UI 消息级渲染宿主（2026-11-12 M2 跨块编排根基）**：一条消息共享一个 processor（M2.1 修复：住 A2uiCardHostRegistry 进程级寄存表 messageId→host 访问序 LRU 32——出屏不销毁、回屏原样复用〔状态不回炉 + 首帧全高零弹跳〕；applicationContext 入宿主；collectOnce 闸已随 M2.7 退役——收集循环住宿主自己的进程级 scope（init 即启动，官方契约：collectMessages finally 会清空全部面，绝不能挂组合域）；LRU 逐出前 dispose() 释放）+ owner 归属账本（surfaceId→partIndex，各卡只画自己块建的面；**M2.5：值仍是当前绝对下标，各卡每次组合幂等重登记——下标漂移自愈**）+ fed/fedEnvelopes 投喂游标与快照 + rejected 降级账本（**M2.5：三者键 = A2ui 卡序号，不得用绝对 partIndex**——落库丢空白分片会让下标前移，旧账本对不上新下标 ⇒ 重复 createSurface 被拒 ⇒ 回 home/退出重进后卡消失）+ restartEpoch 段重启纪元；regenerate = 新版本行新 id = 新宿主自然重建；插话段重启 = 信封前缀对拍 → resetForRestart() 删旧面清账本全体重喂；拦截器 = A2uiActionInterceptor 官方点（点击 → A2uiActionBus）；basicCatalog 媒体三桩 + **tabs 换自研 `MioA2uiTabs`（M2.9 注入点本就存在）** + Functions(context)〔openUrl 已真开〕
+│   │       │   │       ├── A2uiTabs.kt       · **A2UI Tabs 渲染器（2026-11-14 M2.9，唯一自研 catalog 组件，`[Mio patch]`）**：替换官方 `MaterialA2uiBasicCatalogV1Tabs`——**病根**（官方 alpha02 反汇编实证）= 官方走**固定** `PrimaryTabRow` 把卡片宽**等分给每个 tab**，叠标题 `maxLines=1 + softWrap=false + Ellipsis` ⇒ 窄卡每格 ~45dp、5 个标题全砍成「…」（卡宽本身没写死，= 气泡可用宽）；**修 = 只换容器** `PrimaryScrollableTabRow`（每 tab 自然宽 + 超宽**横向拖动**，`edgePadding=0` 与正文左缘对齐），标题仍单行但不再被等分挤扁，**面板内容照旧往下无限延伸（纵向零改动）**；选中态 rememberSaveable + `a2uiTabIndex(raw,size)` 越界钳制（换面 tabs 变短不钳 = IndexOutOfBounds）+ AnimatedContent 三态转场（220ms 淡入淡出）+ 自绘 Loading/Error 占位（官方 `MaterialA2uiDefaults`/`a2uiAccessibility` 是 Kotlin `internal`，跨模块不可用）；**`TypedContent` 是扩展接收者签名**（`override fun A2uiComponentScope.TypedContent(...)`，按 javap 普通参数抄必报 overrides nothing）；**淘汰条件 = 官方改可滚动即整删 + 撤 basicCatalog 那一行**
+│   │       │   │       ├── A2uiTextField.kt  · **A2UI TextField 渲染器（`[Mio patch]`）**：替换官方 `MaterialA2uiBasicCatalogV1TextField`，卡内输入框派发公共 `EditorTextField`（单行/多行同一件、与全 App 同圆角同配色）；语义照官方：`variant` LongText→12 行封顶内滚 / Number→数字键盘 / Obscured→密码遮蔽，`checks` 与 `validationRegexp` → `isError`+`supportingText`（空串不跳 regexp）；`a2uiKeyboardType`/`a2uiFieldError` 为纯函数（JVM 8 例）；淘汰条件 = 官方开放 TextField 样式注入即整删 + 撤 basicCatalog 那一行
 │   │       │   │       ├── A2uiCard.kt        · 渐进投喂 A2UI 信封，按卡片归属渲染；不完整或解析失败的块显示原文与错误状态
 │   │       │   │       ├── A2uiEnvelopeMapper.kt · 信封（规范 JSON 串）→ 协议消息对象：渲染前最后一跳（androidx 的 A2uiJsonMessageParser 需自供 A2uiJsonReader 实现〔alpha02 无默认件〕，愈合器产物已是规范 JSON——kotlinx 解析直映更薄）；解析失败 = 该信封被拒（卡片降级）；{"path"} 绑定原样保留为 Map；**纵向 List → Column 映射改写（M2.3 崩溃终刀：官方 List(vertical)=LazyColumn 源码实证，children/align 同构、direction 剥除——零限高零崩全量平铺；横向不动）+ healChoicePicker 字面愈合（M2.4：纯字符串 options 升 {label,value}、单字符串 value 包数组——path 绑定不猜）**
 │   │       │   │       ├── ThinkingBlock.kt      · 思考块（隐藏步骤段显隐 = **RevealBox** 裁剪揭示〔2026-10-18 六拍换药：AnimatedVisibility 尺寸动画逐帧变约束重测是卡顿源，观感不变——展开被容器一寸寸露出、收起被挡掉、关完才不渲染〕；外观走表面风格槽 thinking；步骤分派私件 StepItem〔r2：按 ChainStep 分派——思考/工具〔带回显图传 ToolStep〕/无主图兜底 ImageAttachment〕；折叠窗口按 pairToolImages 渲染步计数〔图不渲染时间线行 ⇒ 不占步数，「再显示 N 步」与可见行严格一致〕；**流式展开取证挂点已拆**〔2026-10-18 十八拍结案〕；展开交互先上报读位意图〔2026-11-04 二十一拍改 rememberReadingToken：用户点开/收起成对 begin/end，观察器①②与意图④全让路；默认展开 autoCollapse=false 不误计〕）
@@ -395,7 +395,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │               ├── RichContentAssetMap.kt · Mermaid 壳域、HTML 虚拟域及本地 CDN 资产映射。
 │   │       │   │               └── RichContentActivationLayer.kt · 全屏 WebView 对话框，支持 HTML 原文和 Mermaid SVG。
 │   │       │   ├── notify/          · 生成通知（完成通知 + 流式进行中的进度条）
-│   │       │   │   ├── ChatGenerationNotifier.kt · 生成通知器（进程级单例）：双通道幂等：进度（固定 id 单条，仅生成中且非前台发）/ 完成（id 随 sid 变）；完成抑制 = 前台 && 在屏 && 会话选中（5s 宽限）；notifyFailure 失败通知（代替 Snackbar）；contentIntent 经 minechat://chat/<sid> 深链（⚠ 不点名 MainActivity——feature→app 红线）；发送闸门 = notificationsEnabled；全成员主线程约定 + **cancelForSession（删会话撤残留完成/失败通知，2026-10-31）**
+│   │       │   │   ├── ChatGenerationNotifier.kt · 生成通知器（进程级单例）：双通道幂等：进度（固定 id 单条，仅生成中且非前台发）/ 完成（id 随 sid 变）；完成抑制 = 前台 && 在屏 && 会话选中（5s 宽限）；notifyFailure 失败通知（代替 Snackbar）；contentIntent 经 mio://chat/<sid> 深链（⚠ 不点名 MainActivity——feature→app 红线）；发送闸门 = notificationsEnabled；全成员主线程约定 + **cancelForSession（删会话撤残留完成/失败通知，2026-10-31）**
 │   │       │   │   ├── AppForegroundTracker.kt · 进程前后台真值（internal，自带 ActivityLifecycleCallbacks、不引 lifecycle-process）：startedCount 计数（0→1 前台 / 1→0 后台）+ ⚠ 初始值以 ActivityManager.getMyMemoryState(IMPORTANCE_VISIBLE) 播种——本类懒单例可能在 onStart 后才创建，不播种会漏掉该次 start、真前台误发进度条
 │   │       │   │   └── ChatNotificationWiring.kt · 聊天页 ↔ 通知唯一接线点（internal @Composable rememberChatNotificationGate(notifier)，ChatScreen 只加 2 行）：① DisposableEffect 维护 uiAttached（进入组合 = 在屏，完成抑制判据之一）② RequestPermission 申请 POST_NOTIFICATIONS，时机 = 首次点发送（API 33+ 且未授权才弹，不记「已问过」——两拒后系统静默自动拒）
 │   │       │   ├── viewstate/       · 聊天页视图状态持久化口
@@ -421,10 +421,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │       ├── js-yaml-4.1.0.min.js · js-yaml 4.x（39,430 B；只认 4.x 与大版本浮动形，3.x API 不同〔safeLoad vs load〕不冒充）
 │   │       │       ├── css/font-awesome-4.7.0.min.css · Font Awesome 4.7.0 样式（31,000 B；图标 786 个，字体族依赖下方 woff2）
 │   │       │       └── fonts/fontawesome-webfont.woff2 · Font Awesome 字体（77,160 B；⚠ MIME 自决见 RichContentAssetMap.mimeOfAsset——WebViewAssetLoader 按扩展名猜的表有 woff 无 woff2，兜底 text/plain 会被 Chromium 拒收 ⇒ 图标全变叉框）
-│   │       ├── res/drawable/ic_chat_notification.xml · 通知小图标（单色白 24×24 矢量——setSmallIcon 只认单色剪影，彩色/alpha 渐变会被系统涂成白块）；⚠ 放 feature 不放 app：drawable 在 app 则引用 com.mine.minechat.R，feature→app 属红线（ops.md §1.1，例外理由见文件头注释）
+│   │       ├── res/drawable/ic_chat_notification.xml · 通知小图标（单色白 24×24 矢量——setSmallIcon 只认单色剪影，彩色/alpha 渐变会被系统涂成白块）；⚠ 放 feature 不放 app：drawable 在 app 则引用 com.mine.mio.R，feature→app 属红线（ops.md §1.1，例外理由见文件头注释）
 │   │       ├── res/values/strings.xml · 聊天、输入与附件、工具过程、事件卡、通知、会话配置、历史和消息操作文案，含子代理报告的同轮与另开轮标题。
 │   │   ├── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│   │   │   └── java/com/mine/minechat/feature/chat/
+│   │   │   └── java/com/mine/mio/feature/chat/
 │   │   │       ├── FlowExecutionProjectionTest.kt · 流程归档和终局的聊天投影。
 │   │   │       ├── ChatAnimationCompositionTest.kt · 用 Compose 帧时钟检查聊天动画通道与重组，逐帧核对头像角度并采样比较轮廓和字形。
 │   │   │       ├── SessionConfigRouteTest.kt · 子会话配置路由序列化。
@@ -510,7 +510,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │           │   └── CachedRichRenderEngineTest.kt · 验证 Mermaid SVG 命中时跳过渲染引擎。
 │   │   │           └── HtmlPassthroughProbeTest.kt · 定性探针（无断言）：验证 intellij-markdown GFM 对原生 HTML 的原样透传（行内/块级/混合/裸 < 转义 + 用户实测片段全文 DOM 树 dump），报告落 build/html-probe.txt 与 build/html-probe-user-fragment.txt
 │   │   ├── src/androidTest/          · 真机 Compose 渲染冒烟（JUnit4 AndroidJUnitRunner + createComposeRule；runner + androidTest 三件套在 build.gradle.kts 已配）
-│   │   │   └── java/com/mine/minechat/feature/chat/message/
+│   │   │   └── java/com/mine/mio/feature/chat/message/
 │   │   │       ├── parts/richtext/       · 富文本渲染测试（真机面：换行账本真渲染器验收）
 │   │   │           ├── MarkdownGapLedgerRenderTest.kt · 换行账本·**真渲染器**验收（3 例，台账 #33 问题三·二轮）：MarkdownText 放进真 Compose 布局量各段**行盒倍数**与相邻段顶差（链路 = 线上 parseToArtifactCached → 清洗 → 吸附式重分配）——病灶段（青草味 2 行盒 / 门后 3 行盒 = 两头寄生 br 各付 1 空 / 放眼 1 / 块间零空隙）、ST 域 4 换行逐字 3 空、markdown 单空行恰 1 空；此测试钉住模型与真渲染器一致
 │   │   │           └── richcontent/      · 富内容真机端到端（A 壳/B 类直载/崩溃恢复/全流程/内存阶梯/P0 验收）
@@ -529,7 +529,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   ├── src/main/
-│   │       ├── java/com/mine/minechat/feature/settings/
+│   │       ├── java/com/mine/mio/feature/settings/
 │   │       │   ├── ProviderHubScreen.kt · 提供商四个同级页签、三项滑动窗口及按当前页签分派的右上新建按钮。
 │   │       │   ├── SettingsUiState.kt · 设置 UI 状态，含主题、字体、渲染、消息及交互偏好。
 │   │       │   ├── SettingsViewModel.kt · 设置状态、全局选项、主题列表选择与删除、字体组管理。
@@ -588,7 +588,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   └── di/SettingsModule.kt · 注册设置、主题创建、主题编辑 ViewModel。
 │   │       └── res/values/strings.xml · 设置文案（settings_*：颜色模式/偏好分组（外观·聊天·通用·调试）+ 子标题（主题/字体/动效/内容渲染/消息展示/聊天行为/启动/网络）/自定义主题/desc 等；内容渲染五门 = settings_item_{markdown,latex,mermaid,html,rich_html}
 │   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│   │       └── java/com/mine/minechat/feature/settings/
+│   │       └── java/com/mine/mio/feature/settings/
 │   │           ├── ChatRenderPreferencesLayoutTest.kt · 本地 Compose 验证聊天渲染设置的开关集合。
 │   │           ├── ProviderHubTabTest.kt · 校验四页顺序、三项窗口上限及逐页新建目标。
 │   │           ├── SettingsViewModelTest.kt · 设置模型的主题删除、选中与字体组管理。
@@ -602,27 +602,27 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── videogen/                    · 独立视频配置模块
 │   │   ├── build.gradle.kts · Compose 与 Koin 配置模块。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
-│   │   ├── src/main/java/com/mine/minechat/feature/videogen/
+│   │   ├── src/main/java/com/mine/mio/feature/videogen/
 │   │   │   ├── VideoProfilesScreen.kt · 视频配置列表、外部三点删除菜单与模板弹层入口。
 │   │   │   ├── VideoProfilesViewModel.kt · 视频配置的创建、保存及删除。
 │   │   │   ├── VideoProfileEditScreen.kt · 视频配置编辑路由、顶栏保存入口及私有连接与参数表单（含可编辑请求路径）。
 │   │   │   ├── VideoProfileTemplate.kt · 方舟、阿里云和 ComfyUI 视频模板的默认名称、图标键与基础地址。
 │   │   │   └── component/VideoProfileTemplateSheet.kt · 完整展开的视频模板选择器（含品牌图标）。
-│   │   └── src/test/java/com/mine/minechat/feature/videogen/VideoProfilesViewModelTest.kt · 创建、取消、编辑和删除测试。
+│   │   └── src/test/java/com/mine/mio/feature/videogen/VideoProfilesViewModelTest.kt · 创建、取消、编辑和删除测试。
 │   ├── imagegen/                    · 高级图片配置，不枚举通用模型
 │   │   ├── build.gradle.kts · Android 配置模块装配。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
-│   │   ├── src/main/java/com/mine/minechat/feature/imagegen/
+│   │   ├── src/main/java/com/mine/mio/feature/imagegen/
 │   │   │   ├── AdvancedImageProfilesScreen.kt · 独立高级配置列表、外部三点删除菜单与模板选择弹层入口。
 │   │   │   ├── AdvancedImageProfileEditScreen.kt · 图片配置编辑路由、顶栏测试与保存入口及协议表单（含可编辑请求路径）。
 │   │   │   ├── AdvancedImageProfilesViewModel.kt · 图片配置读写、模板选择与测试，不访问通用提供商。
 │   │   │   ├── ImageProfileTemplate.kt · 独立生图模板的名称、图标键、请求路径、基础地址示例与表单提示。
 │   │   │   └── component/ImageProfileTemplateSheet.kt · 完整展开的高级图片模板底部选择弹层（含品牌图标）。
-│   │   └── src/test/java/com/mine/minechat/feature/imagegen/AdvancedImageProfilesViewModelTest.kt · 模板、草稿取消、编辑与删除测试。
+│   │   └── src/test/java/com/mine/mio/feature/imagegen/AdvancedImageProfilesViewModelTest.kt · 模板、草稿取消、编辑与删除测试。
 │   ├── creation/                    · 独立创作，不创建聊天
 │   │   ├── build.gradle.kts · Android 创作模块装配。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
-│   │   ├── src/main/java/com/mine/minechat/feature/creation/
+│   │   ├── src/main/java/com/mine/mio/feature/creation/
 │   │   │   ├── ComfyImageTaskList.kt · ComfyUI 异步生图进行中任务卡片。
 │   │   │   ├── VideoCreationModel.kt · 保存视频草稿与独立选源，接受一次提交操作。
 │   │   │   ├── VideoCreationPanel.kt · 视频创作输入卡、来源选择弹层与进行中任务卡片。
@@ -636,13 +636,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── VideoWorkCard.kt · 视频作品按真实画幅展示的两列瀑布流缩略图卡、时长角标、预览与长按删除。
 │   │   │       └── RecentCreationItem.kt · 作品按尺寸还原画幅的缩略图卡、角标与渐变提示词叠层。
 │   │   ├── src/main/res/values/strings.xml · 速写、选源与作品文案。
-│   │   ├── src/test/java/com/mine/minechat/feature/creation/VideoCreationModelTest.kt · 视频草稿、来源与重复点击测试。
-│   │   └── src/test/java/com/mine/minechat/feature/creation/CreationLibraryViewModelTest.kt · 草稿恢复、来源隔离、重复提交、发布与手动重试。
+│   │   ├── src/test/java/com/mine/mio/feature/creation/VideoCreationModelTest.kt · 视频草稿、来源与重复点击测试。
+│   │   └── src/test/java/com/mine/mio/feature/creation/CreationLibraryViewModelTest.kt · 草稿恢复、来源隔离、重复提交、发布与手动重试。
 │   ├── provider/                   · 提供商
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 reorderable 拖拽排序）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   ├── src/main/
-│   │       ├── java/com/mine/minechat/feature/provider/
+│   │       ├── java/com/mine/mio/feature/provider/
 │   │       │   ├── ProviderUiState.kt · 提供商列表、模板选择与删除确认状态
 │   │       │   ├── ProviderViewModel.kt · 提供商列表 VM，管理排序与删除，点模板按默认配置落库，成功后发布待打开详情
 │   │       │   ├── ProviderTemplate.kt · 官方渠道与通用 API 格式模板定义，集中配置名称、地址和图标
@@ -671,7 +671,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── res/values/media_input.xml · 模型图片 Base64 与 URL 优先的标签和降级说明。
 │   │       └── res/values/strings.xml · 提供商文案 + 模型表单/挑选器（provider_*（含 已禁用/启用提供商/启用思考回传（2026-11-10）/ 模型卡长按删除的确认标题·正文）/ model_* / settings_back 等）
 │   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│   │       └── java/com/mine/minechat/feature/provider/
+│   │       └── java/com/mine/mio/feature/provider/
 │   │           ├── ProviderViewModelTest.kt · 列表 VM 单测 6 例：拖拽排序纯内存换位（拖拽中回流被掩蔽、finish 才单次落库、未拖零写）/ 新建校验（空白拦截、trim、按格式回填默认地址路径、UUID id）/ 删除确认弹窗态机
 │   │           ├── ModelEditViewModelTest.kt · 模型编辑 VM 单测 13 例：新增空草稿戳 providerId / 编辑回填不脏 / 已删 missing 不回落新建 / 类型始终可改 / 空 ID·名不落库 / 新增保存戳 providerId 且 id 留给仓库 / 编辑保存保主键 / 脏判定（新增+编辑）/ 新增 ID→显示名镜像 / 人工改名脱钩 / 编辑态 ID 结构只读 / 模型级思考默认跟随协议 / 非 CHAT 忽略思考
 │   │           ├── component/ModelEditContentLayoutTest.kt · 模型编辑表单体布局冒烟 3 例：新增空草稿 / CHAT 编辑（窗口·输入模态·能力）/ IMAGE 编辑（CHAT 专属区隐藏）
@@ -683,7 +683,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── build.gradle.kts        · [构建配置·不展开]
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
-│           ├── java/com/mine/minechat/feature/assistant/
+│           ├── java/com/mine/mio/feature/assistant/
 │           │   ├── AssistantUiState.kt · 助手列表状态（AssistantListItem，含模型名）
 │           │   ├── AssistantViewModel.kt · 助手列表 VM（combine 助手 + 模型 → 解析模型名；导卡建助手/删助手 = 委托 core:domain AssistantCardImport/AssistantDeletion 级联用例〔模型 id 本机解析传入〕；导出 = 聚合助手+私有书+私有正则经 CharacterCardWriter 出 V2 JSON，两段式 pendingExportJson 暂存）
 │           │   ├── AssistantScreen.kt · 助手列表状态接线、新建对话框与角色卡导入结果
@@ -714,7 +714,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   └── di/AssistantModule.kt · 助手页面与卡片导入的 Koin 装配。
 │           └── res/values/strings.xml · 助手文案（assistant_*，含上下文压缩压缩模型/触发比例/保留比例/聊天模型未配置或已删除 四条可读提示 + 模型弹层长按取消选择三条 assistant_model_deselect*；**思考子页文案整链已删**）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│           └── java/com/mine/minechat/feature/assistant/
+│           └── java/com/mine/mio/feature/assistant/
 │               ├── AssistantViewModelTest.kt · 列表 VM 单测 4 例（真 AssistantCardImport/AssistantDeletion 用例 + fake 仓库，ChatSelection 用 fake SelectionStore/SessionRepository 垫底；Deletion 2026-11-03 增 SessionRepository/TodoListStore 垫片与同包 LayoutScheduleRepository 复用——delete() 不在测面）：模型名映射回退（悬空 id 回裸值、空显示名回 wireId）/ isDefault 仅默认助手 / onCreate·onCreateFromCard 模型回填 / onExport 命名
 │               ├── AssistantDetailViewModelTest.kt · 详情 VM 单测 4 例：load(null) 恰建一条「新助手」（首模型回填）/ 二调幂等 / 既有 id 零 upsert 且镜像随子页回写 / 空模型库回退 ""
 │               ├── AssistantEditViewModelListFieldsTest.kt · 编辑 VM 列表字段单测 2 例：备用开场白增改删与越界守卫（相等早退：内容不变零落库；cardTags/groupOnlyGreetings 两例已随卡字段退役 2026-11-11）
@@ -723,7 +723,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── build.gradle.kts        · [构建配置·不展开]
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
-│       │   ├── java/com/mine/minechat/feature/datadetails/
+│       │   ├── java/com/mine/mio/feature/datadetails/
 │       │   │   ├── DataDetailsUiState.kt · 数据详情状态（loading + StorageStats）+ formatBytes 字节格式化
 │       │   │   ├── DataDetailsViewModel.kt · 持续接收数据详情占用快照，图库在上层时继续更新。
 │       │   │   ├── DataDetailsScreen.kt · 占用圆环、分类统计、图库和助手用量入口。
@@ -738,7 +738,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   └── di/DataDetailsModule.kt · 数据详情、图库和助手用量 ViewModel 装配。
 │       │   ├── res/values/strings.xml · 数据详情文案（datadetails_*）
 │       │   └── res/values/image_gallery.xml · 图库加载、错误和空态文案。
-│       └── src/test/java/com/mine/minechat/feature/datadetails/
+│       └── src/test/java/com/mine/mio/feature/datadetails/
 │           ├── AssistantUsageScreenLayoutTest.kt · 助手占用页面的空态及数据布局测试。
 │           ├── DataDetailsLayoutFakes.kt · 数据详情与助手占用布局测试的仓库和 VM 装配替身。
 │           ├── DataDetailsScreenLayoutTest.kt · 数据详情加载、空态及数据布局测试。
@@ -747,11 +747,11 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── ImageGalleryTransitionDrawingTest.kt · Compose 逐帧验证文件名飞行、底栏遮挡关系和淡入淡出交接。
 │           ├── MediaPreviewPanelLayoutTest.kt · Compose 验证窄屏三行底栏、短哈希和保存的 Base64 文件。
 │           └── ImageGalleryRestartLayoutTest.kt · 真实图库仓库与 Compose 验证重进和重建后的长图首帧微光、解码前后尺寸与失败回退。
-│   ├── tools/                       · Tools 功能模块（本地工具 + MCP，namespace com.mine.minechat.feature.tools）
+│   ├── tools/                       · Tools 功能模块（本地工具 + MCP，namespace com.mine.mio.feature.tools）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + core:tools）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
-│           ├── java/com/mine/minechat/feature/tools/
+│           ├── java/com/mine/mio/feature/tools/
 │           │   ├── LocalToolsScreen.kt · 本地工具目录按共享顺序展示已注册工具组，工具组行进入详情。
 │   │   │   ├── ToolsHubScreen.kt · **工具集合**页（2026-10-29 用户裁定：本地工具 + MCP 合并；D11 三源同构）：`SettingsTabsPage` 底部药丸三段 = 本地工具（默认第一）/ MCP / 插件；MCP 段复刻独立页的新增/动作/删除三弹层；插件段 = 「+」二选一（zip 导入 / **从工作环境安装**——生成区扫描免 zip，导入全链 UI 收拢 PluginImportHost）；两段内容体 = LocalToolsContent / McpServersContent(embedded) / PluginContent
 │           │   ├── PluginContent.kt · 插件分区内容体（2026-11-10 对齐 MCP 列表同款公共件）：EntityCard 行 = **左侧 EntityIcon 图标 + 主标题 + 副标题（v版本 · N 工具 · 权限）+ 右侧三点（卸载入口，三点菜单 + 确认弹窗在 ToolsHubScreen）**；启停 Switch 收进详情页，列表不再带开关；点行直进详情；空态 = 公共 EmptyStateHint 双轴居中（MCP 页同款结构）
@@ -807,7 +807,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   └── di/ToolsModule.kt · 装配工具列表、详情、凭据设置、MCP、插件和常驻工具的 ViewModel。
 │           └── res/values/strings.xml · 本地工具分区、组名和副标题，以及助手工具、移动能力设置、MCP 与插件界面文案。
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│           └── java/com/mine/minechat/feature/tools/
+│           └── java/com/mine/mio/feature/tools/
 │               ├── WebSearchSettingsViewModelTest.kt · 服务开关即时回显、顺序写入与失败回退测试
 │               ├── VercelSettingsViewModelTest.kt · 校验密钥草稿、保存、清空和测试搜索的状态。
 │               ├── LocalToolsViewModelTest.kt · 本地工具列表单测 4 例（VM 无 viewModelScope 免 setMain）：LOCAL 源过滤 / 组聚合 id==group / 同组聚合 / 空目录
@@ -820,11 +820,11 @@ MineChat/  (D:\Mine\MineChat)
 │               ├── McpServerDetailViewModelTest.kt · 覆盖配置保存、启停、工具发现、记录已删除时拨动开关和删除操作。
 │               ├── HanimeSettingsViewModelTest.kt · Cookie 防抖单测 3 例（虚拟时钟 500ms）：回填 / 499ms 未落 / 连改只落末值
 │               └── ToolsLayoutTestFakes.kt · 布局测试共用假件（SessionRepository 含 sessionIdsOfAssistant 空表〔2026-11-03 接口成员〕/ SelectionStore / 各 VM 依赖替身 + 装配函数）
-│   ├── netcapture/                  · 网络抓包调试（namespace com.mine.minechat.feature.netcapture）
+│   ├── netcapture/                  · 网络抓包调试（namespace com.mine.mio.feature.netcapture）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 activity-compose：SAF 导出）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   └── src/main/
-│   │       ├── java/com/mine/minechat/feature/netcapture/
+│   │       ├── java/com/mine/mio/feature/netcapture/
 │   │       │   ├── NetworkCaptureViewModel.kt · 抓包页 VM（NetworkLogRepository.entries 流 + onClearClick 清空）
 │   │       │   ├── NetworkCaptureScreen.kt · 抓包页（SettingsPage 骨架 + 右上清空 + 请求气泡 forEach 列表 + **点气泡进详情子页**〔onEntryClick(id) → 路由〕）
 │   │       │   ├── NetworkLogDetailScreen.kt · 请求详情路由与加载期快照。
@@ -847,16 +847,16 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── navigation/NetworkCaptureRoute.kt · NetworkCaptureRoute（列表页 data object）+ **NetworkLogDetailRoute(entryId)**（详情子页，id 定位内存缓冲那一条）
 │   │       │   └── di/NetworkCaptureModule.kt · netcaptureModule：viewModelOf(NetworkCaptureViewModel + NetworkLogDetailViewModel)
 │   │       ├── res/values/strings.xml · 网络请求页签、正文与导出文案。
-│   │       ├── androidTest/java/com/mine/minechat/feature/netcapture/LargeRequestBodyTest.kt · 大正文真实设备非 UI 回归。
+│   │       ├── androidTest/java/com/mine/mio/feature/netcapture/LargeRequestBodyTest.kt · 大正文真实设备非 UI 回归。
 │   │       └── test/ · JVM 单测源集（jupiter 三件套 + useJUnitPlatform）
-│   │           ├── java/com/mine/minechat/feature/netcapture/NetworkCaptureScreenLayoutTest.kt · 列表页布局单测。
-│   │           ├── java/com/mine/minechat/feature/netcapture/component/RequestBodyDocumentTest.kt · 行索引、原文回退与 Unicode 分段回归。
-│   │           └── java/com/mine/minechat/feature/netcapture/component/SseChunksTest.kt · SSE 分块 8 例：OpenAI 三帧按序切开 / 多行 data 用 \n 连接 / event 事件名 / CRLF 分帧 / 末尾半帧照样成块 / 非 SSE 正文不分块（普通 JSON 换行不算帧）/ 注释与 id 行不污染载荷但计入块大小 / 体积格式化 B·KB·MB
-│   ├── logcat/                      · 系统日志抓取调试 + 崩溃兜底调试（namespace com.mine.minechat.feature.logcat）
+│   │           ├── java/com/mine/mio/feature/netcapture/NetworkCaptureScreenLayoutTest.kt · 列表页布局单测。
+│   │           ├── java/com/mine/mio/feature/netcapture/component/RequestBodyDocumentTest.kt · 行索引、原文回退与 Unicode 分段回归。
+│   │           └── java/com/mine/mio/feature/netcapture/component/SseChunksTest.kt · SSE 分块 8 例：OpenAI 三帧按序切开 / 多行 data 用 \n 连接 / event 事件名 / CRLF 分帧 / 末尾半帧照样成块 / 非 SSE 正文不分块（普通 JSON 换行不算帧）/ 注释与 id 行不污染载荷但计入块大小 / 体积格式化 B·KB·MB
+│   ├── logcat/                      · 系统日志抓取调试 + 崩溃兜底调试（namespace com.mine.mio.feature.logcat）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 activity-compose：SAF 导出）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   ├── src/main/
-│   │       ├── java/com/mine/minechat/feature/logcat/
+│   │       ├── java/com/mine/mio/feature/logcat/
 │   │       │   ├── LogcatUiState.kt · 录制状态枚举（Idle/Recording/Stopped）+ 页状态（UI 环形缓冲行/总行数/导出文件名）
 │   │       │   ├── LogcatReader.kt · 本进程 logcat 读取器（logcat -v time --pid -T 1，IO 阻塞逐行读，destroy 即停）
 │   │       │   ├── LogcatRecorder.kt · App 级录制引擎（Koin 单例·随进程存活：开始→缓存文件写盘+UI 3000 行环形缓冲批量刷 / 停止→收尾保文件 / SAF 导出——写结果经 onResult 回调回吐供 Screen 弹提示条；退出页面不停录，重录时清扫旧缓存）；磁盘侧经 LogFileTrimmer 闸门——超 MaxLines 按块回扫裁到末尾 3000~4000 行（松量 1000），裁剪走关流→裁→追加模式重开三段且全程持锁；故 SAF 导出与崩溃抢救的会话日志 = 末尾 ≤3000 行（logcat -d 转储兜底）
@@ -874,14 +874,14 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   └── di/LogcatModule.kt · logcatModule：single LogcatRecorder（app 级录制引擎）+ single CrashReportStore（崩溃留档）+ viewModelOf(LogcatViewModel / CrashFallbackViewModel)
 │   │       └── res/values/strings.xml · 系统日志（logcat_*）+ 崩溃兜底调试（crash_*）文案
 │   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│   │       └── java/com/mine/minechat/feature/logcat/
+│   │       └── java/com/mine/mio/feature/logcat/
 │   │           ├── LogcatRecorderTest.kt · 开启期间停止、跨批收尾和导出、重录及读取进程失败恢复
 │   │           └── LogFileTrimmerTest.kt · 尾部裁剪单测 11 例（@TempDir 真文件、不碰 android.content）：超限裁到 keepLines / 恰好达上限不重写（断 mtime 未变）/ 不足上限返回实际行数不动文件 / 无尾换行算一行 / 巨型单行裁成 1 行 / 跨多个 64KB 块裁剪 / 中文裁后无 U+FFFD（切点字符对齐实证）/ 空文件 0 / 不存在 -1 / keepLines≤0 返回 -1 原文件不动 / 连裁三次不残留 .trim 临时文件
-│   ├── preset/                      · 预设管理（全局入口：设置页「服务配置」；namespace com.mine.minechat.feature.preset）
+│   ├── preset/                      · 预设管理（全局入口：设置页「服务配置」；namespace com.mine.mio.feature.preset）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 reorderable：条目拖拽排序）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   ├── src/main/
-│   │       ├── java/com/mine/minechat/feature/preset/
+│   │       ├── java/com/mine/mio/feature/preset/
 │   │       │   ├── PresetUiState.kt · 列表页状态（PresetListItem：id/name/isDefault）
 │   │       │   ├── PresetViewModel.kt · 列表 VM（头字段流；新建=DefaultPresetFactory 默认 13 项结构播种〔2026-11-12 +genUi〕 / 导入=StPresetMapper+内置正则 mapPresetBuiltIn 落 PRESET 作用域 / 复制=整组聚合加「(副本)」+内置正则逐条换 id 随迁 / 导出=StPresetExporter 携 builtInRegex 序列化，JSON 暂存 VM 字段跨重建存活 + writePendingExport(resolver,uri) 写入 / 删除级联；**内置预设三道防线：本 VM 静默拒（BUILTIN_PRESET_IDS）+ UI 无删除入口 + 仓储层可读错误**）
 │   │       │   ├── PresetScreen.kt · 列表页薄壳（VM 注入 + SAF 导出 launcher—回调把 Uri 交回 VM 写入，成功/失败双回音 AppSnackbar（失败 = Error 红条）不静默 + 新建弹窗宿主接线—导入成功/失败均走提示条（失败 = Error 红条）；骨架在 component/PresetListContent）
@@ -903,15 +903,15 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   └── di/PresetModule.kt · presetModule：viewModelOf(PresetViewModel / PresetDetailViewModel / PresetEntryViewModel)
 │   │       └── res/values/strings.xml · 预设文案（preset_*）
 │   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│   │       └── java/com/mine/minechat/feature/preset/
+│   │       └── java/com/mine/mio/feature/preset/
 │   │           ├── PresetViewModelTest.kt · 列表 VM 单测 6 例：空白名新建播种 12 条默认序 / ST 导入非对象根拒绝零写 / 文件名 basename 回落预设名 + 内嵌正则逐条挂新预设 / 副本「X (副本)」+ 正则换新 id / 不存在 id 零写无回调 / 导出命名「X.json」
 │   │           ├── PresetDetailViewModelTest.kt · 详情 VM 单测 6 例：同 id 二载不清空·换 id 先重置 / 挂载归一（mounted·enabled·entries[0]·entryIndex 0..n-1）/ systemPrompt 守卫 / 挂载区内移动 / 新建条目 UUID + 尾部 / saveIfDirty 整组回写与 dirty 复位
 │   │           └── PresetEntryViewModelTest.kt · 条目 VM 单测 5 例：null 注入字段草稿回填（"4"/"100"/0）/ marker 零写 / 空白名保旧值 / 深度文本非数字·空白落 null / 单条替换其余原样恰一次 upsert
-│   ├── worldbook/                   · 世界书管理（列表页纯全局共享库；助手级=单内置书，导航层 ensure 后直达详情不经列表；namespace com.mine.minechat.feature.worldbook）
+│   ├── worldbook/                   · 世界书管理（列表页纯全局共享库；助手级=单内置书，导航层 ensure 后直达详情不经列表；namespace com.mine.mio.feature.worldbook）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 reorderable：条目拖拽排序）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   ├── src/main/
-│   │       ├── java/com/mine/minechat/feature/worldbook/
+│   │       ├── java/com/mine/mio/feature/worldbook/
 │   │       │   ├── WorldBookUiState.kt · 列表页状态（WorldBookListItem 仅 id/name，无书级 enabled）
 │   │       │   ├── WorldBookViewModel.kt · 列表 VM（纯全局 globalWorldBooks 单流；新建空书回传 id；onImport 走 StLorebookMapper 落全局书；onExport 走 getById 全量聚合（列表流只有书头）→ StLorebookWriter 独立面两段式暂存；删除级联；无书级启停）
 │   │       │   ├── WorldBookScreen.kt · 列表页（SettingsPage 骨架：contentScrollable 随列表空否（骨架已无 snackbarHost 槽），空态 = 公共 EmptyStateHint 双轴居中；主件只留弹层目标态；EntityCard 内置首字符图标、三点弹层=导出/删除、右上角 + 弹添加弹窗（名称+新建/导入文件）；导入/导出成败均走全局提示条（宿主 = app 根层 AppSnackbarRoot；失败 = Error 红条）；菜单弹层/删除确认私有子件）
@@ -930,15 +930,15 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   └── di/WorldBookModule.kt · worldBookModule：viewModelOf(WorldBookViewModel, WorldBookDetailViewModel, WorldBookEntryViewModel)
 │   │       └── res/values/strings.xml · 世界书文案（worldbook_*：列表/详情/条目编辑 + 八位注入位置 + 四逻辑 + 三角色）
 │   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│   │       └── java/com/mine/minechat/feature/worldbook/
+│   │       └── java/com/mine/mio/feature/worldbook/
 │   │           ├── WorldBookViewModelTest.kt · 列表 VM 单测 4 例（WhileSubscribed 订阅 helper）：空白名新建「新建世界书」/ 数组根拒绝零写 / 无书名导入回落「导入世界书」（真 StLorebookMapper 验 disable 反语义·comment→title）/ 导出命名与缺失零回调
 │   │           ├── WorldBookDetailViewModelTest.kt · 详情 VM 单测 6 例：sortOrder 升序展示（[5,1,3]→[1,3,5]）/ 新条目排序接续（max 105→106·空书 100）/ onMove 越界不动 / onDragFinished 下标重写与未变零写 / saveIfDirty / 条目启停删除全聚合不清空兄弟
 │   │           └── WorldBookEntryViewModelTest.kt · 条目 VM 单测 6 例：load 灌草稿（"a\nb"/"4"）/ keys trim 滤空行 / 深度非法保旧值 / 概率钳 0..100 / 未载·已删零写 / 只覆盖目标整组一次 upsert
-│   ├── regex/                       · 正则脚本管理（全局 / 助手级共用一套页面，路由参数区分；namespace com.mine.minechat.feature.regex）
+│   ├── regex/                       · 正则脚本管理（全局 / 助手级共用一套页面，路由参数区分；namespace com.mine.mio.feature.regex）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（无 reorderable：模型无排序字段，列表不拖拽）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   ├── src/main/
-│   │       ├── java/com/mine/minechat/feature/regex/
+│   │       ├── java/com/mine/mio/feature/regex/
 │   │       │   ├── RegexUiState.kt · 列表页状态（直接持完整 RegexScript·正则无明细子表 + RegexLevel 四入口枚举 GLOBAL/GROUP/ASSISTANT/PRESET + groupName 组详情标题）
 │   │       │   ├── RegexViewModel.kt · 列表 VM（Ownership 持有者 flatMapLatest 切 组详情/助手级/预设级/遗留全局 四数据源 + groupName combine；onCreate/onImport 归属随入口定 scope 与 groupId；启停 copy(disabled) 回写；删除逐 id 互不牵连）
 │   │       │   ├── RegexScreen.kt · 脚本列表页（组详情/助手级/预设级三入口共用；SettingsPage 骨架 contentScrollable=false——标题按 RegexLevel 四路分发，列表体自持 LazyColumn fillMaxSize；列表列 = RegexScriptList（SwipeDeleteCard 左滑删 + 卡片 Switch 启停），空态 = 公共 EmptyStateHint 双轴居中（RegexTopBar/RegexEmptyHint 已铲）；右上角 + 弹添加弹窗（名称+新建/导入文件），新建命名后进编辑器）
@@ -958,15 +958,15 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   └── di/RegexModule.kt · regexModule：viewModelOf(RegexViewModel, RegexGroupViewModel, RegexDetailViewModel)
 │   │       └── res/values/strings.xml · 正则文案（regex_*：列表/编辑器 + 五生效位置 + 四选项；regex_group_*：全局组列表/添加/重命名/删除/导入结果）
 │   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│   │       └── java/com/mine/minechat/feature/regex/
+│   │       └── java/com/mine/mio/feature/regex/
 │   │           ├── RegexViewModelTest.kt · 列表 VM 单测 6 例（WhileSubscribed 订阅 helper）：三入口路由（preset 压 group）/ 组名回填（getById null→空串）/ 三入口新建归属三键 scope / 导入 copy 当前 ownership / 启停取反回写·未知 id 零落库 / preset→group 换源 flatMapLatest 旧流不回流
 │   │           ├── RegexDetailViewModelTest.kt · 编辑 VM 单测 6 例：新建/已删两态 / canSave 守卫（findRegex 空 save 早退零落库）/ scope 随 owner + id 铸新 UUID / trimStrings 按行清洗 + placement 乱序点选按 code 升序落库 / 深度文本 null 语义 / 编辑模式四归属键全保留
 │   │           └── RegexGroupViewModelTest.kt · 组列表 VM 单测 5 例：空白名新建 / 全失败导入不建组 onResult(0,2) / 混合导入一次建组 3 upsert onResult(3,0) / 导出命名「G.json」 / 重命名空白回落「新正则组」
-│   ├── userprofile/                 · 用户资料（头像 / 用户名 / 用户设定，直接编辑·返回即保存；入口 = 聊天抽屉底部用户区整行点击，namespace com.mine.minechat.feature.userprofile）
+│   ├── userprofile/                 · 用户资料（头像 / 用户名 / 用户设定，直接编辑·返回即保存；入口 = 聊天抽屉底部用户区整行点击，namespace com.mine.mio.feature.userprofile）
 │       ├── build.gradle.kts        · [构建配置·不展开]（同 regex 小模块模板 + activity-compose 相册选图）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
-│           ├── java/com/mine/minechat/feature/userprofile/
+│           ├── java/com/mine/mio/feature/userprofile/
 │           │   ├── UserProfileUiState.kt · 资料页状态（name/persona 草稿 + avatar 已落盘值 + loaded/dirty；loaded = VM 内部首装标记、UI 不消费；无保存按钮返回即保存）
 │           │   ├── UserProfileViewModel.kt · 资料页 VM（初始态由 userProfileSnapshot() 镜像快照同步预填〔首帧即真头像，转场不飞兜底字母〕，userProfile 流首装仍灌草稿、回流只刷头像不冲草稿；saveIfDirty 冲刷名称+设定·空名回退「Mine」；头像即选即落盘）
 │           │   ├── UserProfileScreen.kt · 用户资料页（SettingsPage 骨架：居中大头像选图 + 用户名 + 用户设定多行框；头像经 UserProfileSharedKeys 与设置页签顶部用户头（feature/settings SettingsUserHeader）整元素配对飞行，名称不参与共享；顶栏·系统返回 = saveIfDirty 后出栈 + BackHandler）
@@ -975,14 +975,14 @@ MineChat/  (D:\Mine\MineChat)
 │           │   └── di/UserProfileModule.kt · userProfileModule：viewModelOf(UserProfileViewModel)
 │           └── res/values/strings.xml · 用户资料文案（user_profile_*：标题 / 换头像提示 / 用户名 / 用户设定 label+hint）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│           └── java/com/mine/minechat/feature/userprofile/
+│           └── java/com/mine/mio/feature/userprofile/
 │               └── UserProfileViewModelTest.kt · 资料页 VM 单测 6 例：快照同步镜像预填首帧（loaded=false 首帧窗口经冷 SharedFlow 模拟 DataStore 首读延迟）/ 首个权威发射灌满纠偏 / loaded 后回流只刷头像不冲草稿 / saveIfDirty 未脏零写 / 空名回退「Mine」/ trim 落盘
-│   ├── knowledge/                   · 知识库（RAG 形态 A 管理两页：多库 CRUD + txt/md 导入索引 + 检索配置五项；入口 = 设置页「功能配置」MCP 下方，namespace com.mine.minechat.feature.knowledge）
+│   ├── knowledge/                   · 知识库（RAG 形态 A 管理两页：多库 CRUD + txt/md 导入索引 + 检索配置五项；入口 = 设置页「功能配置」MCP 下方，namespace com.mine.mio.feature.knowledge）
 │   ├── flow/                        · 流程图资产列表与画布主编辑器；入口在设置页功能配置。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem；knowledge 同款模板）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
-│           ├── java/com/mine/minechat/feature/flow/
+│           ├── java/com/mine/mio/feature/flow/
 │           │   ├── FlowListUiState.kt · 列表页状态（flows + 创建弹窗草稿 canCreate + 删除目标）
 │           │   ├── FlowListViewModel.kt · 列表 VM（repo.flows 流；onCreateConfirm 建空图 id = UUID v4；删除经确认弹窗〔死引用由消费方读侧过滤〕）
 │           │   ├── FlowList.kt · 流程图页签的列表、空态、新建弹窗和删除确认，列表末端避让底部页签。
@@ -1008,14 +1008,14 @@ MineChat/  (D:\Mine\MineChat)
 │           │       └── FlowRoute.kt · 流程图列表恢复路由及携带流程图 ID 的画布编辑路由。
 │           └── res/values/strings.xml · 流程图列表、编辑、端口与节点配置文案。
 │       ├── src/test/              · 本地几何和 Compose 交互测试
-│           └── java/com/mine/minechat/feature/flow/component/
+│           └── java/com/mine/mio/feature/flow/component/
 │               ├── FlowCanvasJitterTest.kt · 校验节点水平微移时的标签、反向走廊与无连线卡片几何稳定性。
 │               ├── FlowEdgeRoutingTest.kt · 校验正向路径中点、右侧绕行和实际卡片尺寸。
 │               └── FlowCanvasPortsTest.kt · 本地 Compose 验证端口命中、连续点按、拖线吸附、取消与缩放。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem；SAF 导入走传递 activity-compose，同 assistant 先例；JVM 单测 jupiter 三件套——边路由几何测试，2026-11-13）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
-│           ├── java/com/mine/minechat/feature/knowledge/
+│           ├── java/com/mine/mio/feature/knowledge/
 │           │   ├── KnowledgeBaseUiState.kt · 列表页状态（KnowledgeSummary = 库 + 文档数/索引中数/失败数聚合（索引中 = INDEXING+PENDING）+ 创建弹窗草稿 canCreate + 删除目标）
 │           │   ├── KnowledgeBaseViewModel.kt · 列表 VM（knowledgeBases 流 flatMapLatest + 逐库 documents 流 combine 聚合计数（空表守卫）；onCreateConfirm 建库 id = 纯 UUID v4（档 B 统一，2026-10-10）；删除经确认弹窗（级联提示文档数））
 │           │   ├── KnowledgeBaseScreen.kt · 知识库列表页薄壳（SettingsPage 骨架（contentScrollable 随列表空否）+ 右上角加号 → 创建弹窗 + 空态 = 公共 EmptyStateHint 双轴居中 + 卡片三点 → 动作弹层（KnowledgeActionSheet，menuFor 局部态；删除转公共 ConfirmDeleteDialog 确认〔明示库名+文档数〕）+ knowledgeSummaryText 摘要私有助手；列表体 = KnowledgeBaseList、新建/删除两弹窗 = KnowledgeBaseDialogs（component/)）
@@ -1035,14 +1035,14 @@ MineChat/  (D:\Mine\MineChat)
 │           │   └── di/KnowledgeModule.kt · 装配知识库列表、详情和原文 ViewModel。
 │           └── res/values/strings.xml · 知识库列表、创建、删除、文件状态和配置文案。
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│           └── java/com/mine/minechat/feature/knowledge/
+│           └── java/com/mine/mio/feature/knowledge/
 │               ├── KnowledgeBaseViewModelTest.kt · 知识库列表 VM 单测 5 例：空列表 combine 守卫不挂 / 文档四态计数（docCount·indexingCount·failedCount）/ 空白名拦截弹窗保持 / 合法创建 trim+UUID v4+createdAt+弹窗复位 / 删除确认清目标
 │               └── KnowledgeDetailViewModelTest.kt · 知识库详情 VM 单测 6 例（虚拟时钟 300ms 防抖，299/301 越排他边界法 + advanceUntilIdle 收尾）：load 灌配置六项+docs 流+staleCount / kb 缺省默认整对象 / topK 取整钳位（0.4→1·25.6→20·10.4→10）/ 维度滤非数字与 persist null 语义 / 防抖合并 + 切页签先冲不双写 / 空名保原名 + 模型槽立即落库
-│   ├── workenv/                     · 工作环境（M1 文件面管理两页：多区 CRUD + 文件浏览/预览/导入/导出 + 能力档案；AI 侧八件套工具住 core:workenv，本 feature 只吃 domain 两接口**不依赖 core:workenv**；入口 = 设置页「功能配置」知识库下方（T8 接线）；**M4：容器层 UI（容器列表页/信息页/绑定选择器/添加弹窗）已整体删除**——容器归工作区（详情「配置」页签纯安装形态，一个工作区一个容器），本 feature 不再有容器子页，namespace com.mine.minechat.feature.workenv）
+│   ├── workenv/                     · 工作环境（M1 文件面管理两页：多区 CRUD + 文件浏览/预览/导入/导出 + 能力档案；AI 侧八件套工具住 core:workenv，本 feature 只吃 domain 两接口**不依赖 core:workenv**；入口 = 设置页「功能配置」知识库下方（T8 接线）；**M4：容器层 UI（容器列表页/信息页/绑定选择器/添加弹窗）已整体删除**——容器归工作区（详情「配置」页签纯安装形态，一个工作区一个容器），本 feature 不再有容器子页，namespace com.mine.mio.feature.workenv）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem；SAF 导入导出走传递 activity-compose，同 knowledge 先例）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
-│           ├── java/com/mine/minechat/feature/workenv/
+│           ├── java/com/mine/mio/feature/workenv/
 │           │   ├── WorkEnvUiState.kt · 工作区列表状态（工作区与体量快照、新建草稿、删除目标）
 │           │   ├── WorkEnvViewModel.kt · 列表 VM（workEnvs 流 flatMapLatest + 逐区 stats 快照 combine（空列表守卫防 combine 空参）；创建 id=UUID 仓库内铸；删除经确认弹窗明示名+文件数）
 │           │   ├── WorkEnvScreen.kt · 工作环境列表页薄壳（SettingsPage 骨架（contentScrollable 随列表空否）+ 顶栏**加号 → 创建弹窗**〔M4 已删「容器」图标入口〕+ 空态 EmptyStateHint 双轴居中 + EntityCard 副题「N 个文件 · 大小」、三点 → 动作弹层（WorkEnvActionSheet，menuFor 局部态，删除转确认——**删整区唯一入口**）；列表体 = WorkEnvList 私有件、弹层+两弹窗在 component/WorkEnvListDialogs；@Preview 空/列表两枚）
@@ -1071,7 +1071,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   └── di/WorkEnvModule.kt · workenvFeatureModule：viewModelOf(WorkEnvViewModel, WorkEnvDetailViewModel)（M4：容器两页 VM 已删）
 │           └── res/values/strings.xml · 工作环境文案（workenv_*：列表/创建/删除弹窗 + 详情两 TAB〔配置/文件〕面包屑根/文件空态 + 预览截断 + **详情弹层**〔基本信息/能力档案——检测项只报「正常/不正常」〕+ 四动作圆无障碍名〔详情/导出数据/返回上一级/新建〕〔新建弹窗文案已上提公共件 common_*，2026-11-11〕 + **配置页安装态七条**〔容器标题/有/没有/未装说明/安装/重装/卸载/已装明细/下载中/解压中/损坏/操作失败〕 + 导入导出结果与失败文案）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│           └── java/com/mine/minechat/feature/workenv/
+│           └── java/com/mine/mio/feature/workenv/
 │               ├── WorkEnvTestFakes.kt · 三仓库共享 fakes（FakeWorkEnvRepository / FakeLinuxEnvRepository〔状态流可推、装卸全记账 + startInstallAccepts/installError 可变〕/ FakeWorkEnvFileRepository〔createEntry 记账 CreateCall 四元 + createFail 名单〕；自 WorkEnvDetailViewModelTest 拆出守 300 硬门）
 │               ├── WorkEnvViewModelTest.kt · 列表 VM 单测 5 例：空列表不挂不崩 / stats 按序合并进摘要 / 空白名拦截弹窗保持 / trim 落库 / 删除确认删目标 id 弹窗复位
 │               ├── WorkEnvDetailViewModelTest.kt · 详情 VM 单测 8 例（虚拟时钟 300ms 防抖，299/+2 越排他边界法）：getById 未命中数据字段默认且短路不列目录 / 防抖静默单笔 + 切页签立即先冲 / 名字空白防抖到期零写 / readText 失败 + 消费清位 / 导入 3 中 1 败 onResult(2,1) / 导出命名与 null 回调 / 容器状态与路径投影·安装走后台受理 / 安装确认链接校验
@@ -1080,7 +1080,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + serialization 插件〔@Serializable 路由〕，同 knowledge 模板）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
-│           ├── java/com/mine/minechat/feature/memory/
+│           ├── java/com/mine/mio/feature/memory/
 │           │   ├── ScopedMemoryViewModel.kt · 按绑定范围订阅文件、处理新建、拖动排序与删除。
 │           │   ├── MemoryScreen.kt · 全局记忆文件列表与编辑入口。
 │           │   ├── AssistantMemoryScreen.kt · 绑定助手范围的记忆文件列表。
@@ -1097,17 +1097,17 @@ MineChat/  (D:\Mine\MineChat)
 │           │   └── di/MemoryFeatureModule.kt · 注册范围记忆与文件编辑 ViewModel。
 │           └── res/values/strings.xml · 记忆文件分类、新建、编辑和删除用语。
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│           └── java/com/mine/minechat/feature/memory/
+│           └── java/com/mine/mio/feature/memory/
 │               ├── ScopedMemoryViewModelTest.kt · 验证范围绑定、文件管理、版本冲突和分类展示。
 │               ├── ScopedMemoryViewModelDragTest.kt · 拖拽契约单测（对齐 ProviderViewModel：**非常驻项**连续换位同步累积在 dragOrder 自身不回读派生流并全量写回 / 拖拽中仓库回流被闸门挡住 / 无换位松手零写库不误吞回流；常驻开关用例已随开关移入编辑页退役〔2026-11-10〕）
 │               ├── ScopedMemoryTestFakes.kt · VM 测试假件（FakeMemoryRepository〔filesFlow 记域 + get/write/delete 记账 + reorder 记账；setPinned 随 VM 侧退役改空实现〕+ FakeSessionRepo〔沉淀会话两查询口记域 + emit 注入〕+ FakeScheduler〔statusFlow/organize 记域〕）
 │               └── MemoryFileEditViewModelTest.kt · 记忆文件编辑 VM 单测：文件不存在文案与已载不重查 / 装载（aliases joinToString(", ")、bytes、key）/ category·scope 解析 / 别名分词 "a, b，c,," → [a,b,c] / 改名迁移 key·saved 翻转 / 冲突·拒绝文案与 saving·loaded 守卫 / **常驻开关三例（2026-11-10：即写库走定位锚钉路由域不进 saved 语义；未 loaded 拦截；load·seed 回填 pinned）** / **seed 种入快照但 loaded 保持 false 且保存被拦 / seed 幂等且 load 到场以库真值接管（2026-11-10）**
-│   ├── skill/                     · 技能管理（设置→功能配置：知识库下方、记忆上方；#72 M6；namespace com.mine.minechat.feature.skill）
+│   ├── skill/                     · 技能管理（设置→功能配置：知识库下方、记忆上方；#72 M6；namespace com.mine.mio.feature.skill）
 │       ├── build.gradle.kts         · [构建配置·不展开]（knowledge 模板同款：core:model/domain/designsystem + Compose/lifecycle/navigation3/coroutines/serialization/Koin；jupiter 三件套 + coroutines-test）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       └── src/
 │           ├── main/
-│           │   ├── java/com/mine/minechat/feature/skill/
+│           │   ├── java/com/mine/mio/feature/skill/
 │           │   │   ├── SkillListScreen.kt · 列表页薄壳（SettingsPage + **右上角加号 → 新建技能弹窗**；EntityCard 列〔副题 = 描述 · N 个文件〕+ 三点 → EntityActionSheet 删除 → ConfirmDeleteDialog；空态 EmptyStateHint；@Preview 双帧）
 │           │   │   ├── SkillListViewModel.kt · 列表页 VM（扫描刷新制：init refresh + 每操作后重扫——文件系统即真相无流可订；弹窗态独立持有；**创建只收名称、失败回 errorMessage**）
 │           │   │   ├── SkillListUiState.kt · 列表 UiState（summaries + loading + 创建弹窗三件 + deleteTarget + error；canCreate = 名非空）
@@ -1121,14 +1121,14 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   └── di/SkillFeatureModule.kt · skillFeatureModule：viewModelOf 三 VM
 │           │   └── res/values/strings.xml · 技能文案（skill_*：标题/空态/摘要行/新建技能弹窗/删除确认×2/详情页「新建」钮与路径行/编辑页三键；详情页新建弹窗文案已随 SkillCreateEntryDialog 退役上提公共件，2026-11-11）
 │           └── src/test/
-│               └── java/com/mine/minechat/feature/skill/
+│               └── java/com/mine/mio/feature/skill/
 │                   ├── SkillListViewModelTest.kt · 列表 VM 契约 3 例（创建弹窗状态机全链〔只名称〕 / 创建失败回错误不关弹窗 / dismiss 复位 + 删除确认后重扫；FakeRepo 内存态）
 │                   └── SkillDetailViewModelTest.kt · 详情 VM 单测（面包屑回跳、新建文件和模板、新建文件夹刷新与空目录加载结束、删除刷新）
-│   ├── datamanage/                 · 数据管理（设置→应用数据第二行；导出/导入单页 + 口令/预览/进度/重启；namespace com.mine.minechat.feature.datamanage；SAF 两段式，VM 只收流不持 Uri）
+│   ├── datamanage/                 · 数据管理（设置→应用数据第二行；导出/导入单页 + 口令/预览/进度/重启；namespace com.mine.mio.feature.datamanage；SAF 两段式，VM 只收流不持 Uri）
 │       ├── build.gradle.kts         · [构建配置·不展开]（依赖 core:model/domain/designsystem + Compose/activity-compose/lifecycle/navigation3/coroutines/serialization/Koin）
 │       ├── AndroidManifest.xml      · 声明 `RestartActivity`：`:restart` 独立进程 / exported=false / 不透明主题 / 独立 taskAffinity
 │       ├── src/main/
-│           ├── java/com/mine/minechat/feature/datamanage/
+│           ├── java/com/mine/mio/feature/datamanage/
 │           │   ├── DataManageUiState.kt · 导出与恢复的模式、进度、估算、预览和操作提示。
 │           │   ├── DataManageViewModel.kt · 导出/导入编排（estimate/peek/inspect/export/import + SAF Uri→流；错口令回口令态；NeedsRestart 回重启态；取消转 repository.cancel；internal setModeForTest = JVM 单测进场口〔生产不调用〕，299 行贴线）
 │           │   ├── DataManageScreen.kt · 页面薄壳（CreateDocument/OpenDocument launcher + Snackbar/重启/进度/口令/预览弹窗；口令丢失不降级明文；133 行）
@@ -1140,12 +1140,12 @@ MineChat/  (D:\Mine\MineChat)
 │           │   └── di/DataManageModule.kt · dataManageModule：viewModelOf(DataManageViewModel)
 │           └── res/values/strings.xml · 数据管理文案（标题/两行/范围/版本/口令/进度/错误/重启/报告）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│           └── java/com/mine/minechat/feature/datamanage/
+│           └── java/com/mine/mio/feature/datamanage/
 │               └── DataManageViewModelTest.kt · 覆盖备份估算、错误、导入预览、取消操作及一次性提示。
 │   ├── pets/                       · 桌宠设置、全局悬浮窗、任务收发和语音交互。
 │   │   ├── build.gradle.kts         · 桌宠 Android Library 配置。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
-│   │   ├── src/main/java/com/mine/minechat/feature/pets/
+│   │   ├── src/main/java/com/mine/mio/feature/pets/
 │   │   │   ├── PetsRoute.kt · 桌宠页签启停、权限申请与授权返回。
 │   │   │   ├── PetsScreen.kt · 状态栏避让、桌宠设置入口和启停控制。
 │   │   │   ├── PetConfiguration.kt · 汇总绑定、会话和模型目录，协调模型导入、选用与删除。
@@ -1196,7 +1196,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── model/PetEgl.kt · 持久化 EGL 上下文、停泊 Pbuffer 与热替换窗口表面。
 │   │   │   ├── model/PetGlSession.kt · 进程唯一单线程 Live2D 渲染会话，跨宿主零重载切换。
 │   │   │   └── model/PetHostTextureView.kt · 应用内与悬浮窗共用的轻量 Live2D 渲染视图。
-│   │   └── src/test/java/com/mine/minechat/feature/pets/
+│   │   └── src/test/java/com/mine/mio/feature/pets/
 │   │       ├── PetBindingTest.kt · 验证固定会话、进程内助手会话、草稿和录音追加。
 │   │       ├── PetTasksTest.kt · 验证发送目标、结果归属、实时进度及排队投影。
 │   │       ├── PetTaskTraceTest.kt · 验证运行隔离、轨迹顺序、去重及保存消息回读。
@@ -1209,25 +1209,25 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + androidx.activity.compose 供 BackHandler）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       └── src/main/
-│           ├── java/com/mine/minechat/feature/home/
+│           ├── java/com/mine/mio/feature/home/
 │           │   ├── HomeUiState.kt   · 主页状态（data class：isLoading + todayTokens/totalTokens/todayMessages/totalMessages；isLoading 期间数字位显示占位 -- 不闪假 0）
 │           │   ├── HomeViewModel.kt · 主页 VM（注入 UsageStatsRepository，init 一次性 viewModelScope.launch 拉快照后 _uiState.update——刻意不取 Room Flow：流式期每 chunk 更新行会触发全表 SUM 反复重算；VM 随 nav entry 重建即重拉；已知边界：停主页期间后台流式不实时刷新）
 │           │   ├── HomeTab.kt      · 主页、桌宠、创作库、设置的页签及转场顺序。
 │           │   ├── HomeScreen.kt   · 内容区切换页签，共用悬浮底栏；app 注入桌宠、创作库及设置。非主页按返回先回主页。
 │           │   ├── HomeDimens.kt    · 悬浮底栏高 60dp 与底边距 14dp，合计 74dp；页签用此值计算末端内衬。
 │           │   ├── component/       · 主页私有子组件（§1 两次法则：暂无第二消费方，不上提 designsystem）
-│           │   │   ├── HomeDashboard.kt · 主页页签内容：顶部品牌标题 MineChat 与紧接上方的 HomeStatsPanel 用量看板。
+│           │   │   ├── HomeDashboard.kt · 主页页签内容：顶部品牌标题 Mio 与紧接上方的 HomeStatsPanel 用量看板。
 │           │   │   ├── HomeStatsPanel.kt · 主页居中用量看板：居中 Token 渐变主卡与双栏分割消息卡。
 │           │   │   ├── HomeBottomBar.kt · 圆角悬浮全条底栏：普通模式内置与 `SegmentTabRow` 同款的 `surfaceBright` 连续滑动选中胶囊 + 图标色插值 + 中央主色回聊天圆钮；玻璃模式分派 `HomeBottomBarGlass`。
 │           │   │   ├── HomeBottomBarGlass.kt · Home 底栏液态玻璃三层实现（底座+落点光晕 / `alpha=0` 主色图标采样层 / `rememberCombinedBackdrop` 顶层水滴折射透镜，共用 `rememberGlassLensLift` 与 `homeBarSlotGesture`，绝不瞬移）。
 │           │   │   └── HomeBottomBarMotion.kt · Home 底栏普通/玻璃双模式共用的 5 槽映射、连续滑块状态机与 `touchSlop` 弹簧拖拽手势。
 │           │   ├── navigation/HomeRoute.kt · HomeRoute（data object，主页路由；进出场 = nav3 一等路由页 SinglePane，⚠ 不可再当覆盖层渲染——同路由双用即「Key HomeRoute was used multiple times」崩溃；缩放/淡入由 app 壳 HomeZoomPane 按本页在场度演：自胶囊锚点 0.72 长出 + 快速淡入、离场镜像回放，锚点由 chat 胶囊经 LocalHomeZoomAnchor 上报）
 │           │   └── di/HomeModule.kt · homeModule：viewModelOf(HomeViewModel)（VM 的仓库构造参数由 Koin 自动解析，仓库注册在 RepositoryModule）
-│           └── res/values/strings.xml · 主页文案（home_tab_*：主页/新建/设置 + home_title「MineChat」品牌标题（translatable=false）+ home_stats_*：今日用量/tokens/累计/今日消息/累计消息/占位）
+│           └── res/values/strings.xml · 主页文案（home_tab_*：主页/新建/设置 + home_title「Mio」品牌标题（translatable=false）+ home_stats_*：今日用量/tokens/累计/今日消息/累计消息/占位）
 │   └── automation/                 · 自动化任务列表、配置表单与选择页，设有设置入口和按会话入口。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/automation + compose bom + nav3 runtime + **kotlin.serialization 插件〔@Serializable 路由——2026-11-08 崩溃修复补配，缺它 = 划掉应用保存返回栈即 FATAL〕**；JUnit5 + useJUnitPlatform）
 │       ├── src/main/
-│       │   ├── java/com/mine/minechat/feature/automation/
+│       │   ├── java/com/mine/mio/feature/automation/
 │       │   │   ├── AutomationScreen.kt · 会话自动化页和设置聚合页的自动化列表入口。
 │       │   │   ├── component/AutomationListContent.kt · 自动化列表、来源徽标与任务复制和删除菜单。
 │       │   │   ├── AutomationViewModel.kt · 共享规则热流、会话范围解析、任务复制和用户任务删除。
@@ -1260,7 +1260,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   ├── navigation/AutomationRoute.kt · 全局聚合页及会话自动化列表、任务表单、资源绑定、工具和范围选择路由。
 │       │   │   └── di/AutomationFeatureModule.kt · 自动化列表、表单、绑定与范围选择的 ViewModel 装配。
 │       │   └── res/values/strings.xml · 自动化表单、范围选择及运行设置文案。
-│       └── src/test/java/com/mine/minechat/feature/automation/
+│       └── src/test/java/com/mine/mio/feature/automation/
 │           ├── AutomationEditorViewModelTest.kt · 验证新建草稿、绑定与保存。
 │           ├── AutomationScopeSessionRowsTest.kt · 验证空标题、同名和会话 ID。
 │           ├── AutomationTestFakes.kt · 自动化 ViewModel 的仓库测试替身。
@@ -1271,7 +1271,7 @@ MineChat/  (D:\Mine\MineChat)
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + serialization 插件〔@Serializable 路由〕；JVM 单测 jupiter 三件套 + coroutines-test）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
-│       │   ├── java/com/mine/minechat/feature/globalconfig/
+│       │   ├── java/com/mine/mio/feature/globalconfig/
 │       │   │   ├── GlobalConfigUiState.kt · 全局配置和各类候选资产，含流程图。
 │       │   │   ├── GlobalConfigViewModel.kt · 七流三段 combine → uiState（WhileSubscribed 5s）；写口一律 copy 单键经 ConfigRepository.updateGlobal（**v2：onMemoryAutoChange/onMemoryModelSelect 两写口已退役**）（同值早退由仓库兜；世界书/正则写 listOf(id)、解绑写空列表；**onCompressModeSelect 存储派生**：切手动=触发档归零、切自动=关着落默认档 75、已开着保持原档；采样两写口已随键退役 #70 D11）；**onResetToFactory 已撤**（2026-10-27 用户令：种子即出厂默认，无重置语义）
 │       │   │   ├── GlobalConfigScreen.kt · 页面薄壳（koinViewModel + 弹层开启态）
@@ -1285,13 +1285,13 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   └── di/GlobalConfigModule.kt · globalConfigModule：viewModelOf(GlobalConfigViewModel)
 │       │   └── res/values/strings.xml · 全局配置文案（global_config_*：标题/说明/四分区/13 行/值与占位/弹层标题/恢复出厂三串）
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│           └── java/com/mine/minechat/feature/globalconfig/
+│           └── java/com/mine/mio/feature/globalconfig/
 │               └── GlobalConfigViewModelTest.kt · VM 契约 6 例：注入方式不碰其余键 / **压缩方式枚举与触发保留三键**（2026-10-27 改版：切自动落默认档 75、切手动归零、各键单写、再次切自动回落默认档）/ 世界书与正则单绑定与长按解绑（开关两列不碰）/ 全局默认聊天模型单键独立（2026-10-27 新键）/ 同值重拨零落库（采样例已随键退役 #70 D11）
 │   └── voice/                      · 云端 ASR、TTS 配置；对应提供商两个同级页签及各自的配置详情。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + serialization 插件〔@Serializable 路由〕）
 │       ├── AndroidManifest.xml     · 模块清单（空壳；不申请任何权限——录音权限与前台服务类型随录音功能落地时才加）
 │       ├── src/main/
-│       │   ├── java/com/mine/minechat/feature/voice/
+│       │   ├── java/com/mine/mio/feature/voice/
 │       │   │   ├── VoiceUiState.kt · TTS / ASR 列表、模板弹层与删除确认状态，详情状态持有配置草稿
 │       │   │   ├── VoiceViewModel.kt · 语音列表 VM。按方向预填模板名、地址、路径和模型，管理启用与删除。
 │       │   │   ├── VoiceDetailViewModel.kt · 单条语音配置的详情 VM。保存草稿后更新名称和语音参数，包括 TTS 播放方式。
@@ -1311,7 +1311,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │   │   ├── navigation/VoiceDetailRoute.kt · ASR 或 TTS 单条配置的详情路由。
 │       │   │   └── di/VoiceModule.kt · voiceModule：viewModelOf(VoiceViewModel / VoiceDetailViewModel)
 │       │   ├── res/values/strings.xml · 语音文案（voice_*：列表/两页签/新建云配置/详情各字段/TTS 专属/删除确认）
-│       │   └── src/test/java/com/mine/minechat/feature/voice/
+│       │   └── src/test/java/com/mine/mio/feature/voice/
 │       │       ├── VoiceViewModelTest.kt · 列表与创建逻辑测试，覆盖模板默认名、跳转、取消、启用和删除
 │       │       ├── GeminiVoiceLibraryTest.kt · 音色选择、迟到响应、重复创建与远端成功后的本地恢复。
 │       │       ├── VoiceSampleDraftTest.kt · 授权录音与样本分槽、导入取消与替换失败。
@@ -1324,7 +1324,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/assets/browser-content.js · 表格、长单元格与 JSON 正文的分页采集
 │   │   ├── src/main/assets/browser-frames.js · iframe 文档绑定、嵌套控件编号与逐层定位
 │   │   ├── src/main/assets/browser-use.js · 文档内控件编号、命中检测、目标指认和网页动作
-│   │   ├── src/main/java/com/mine/minechat/core/browser/
+│   │   ├── src/main/java/com/mine/mio/core/browser/
 │   │   │   ├── BrowserActionObservation.kt · 点击落点、导航完成、文档稳定性与动作后观察
 │   │   │   ├── BrowserBridge.kt · 隔离脚本消息、通道与控件重建请求
 │   │   │   ├── BrowserFrameRelay.kt · 按 WebView 的隔离通道转发 iframe 消息，核对待执行动作
@@ -1336,7 +1336,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── BrowserTextWait.kt · 等待动作后新出现的文字并返回确认状态
 │   │   │   ├── BrowserTools.kt · browser_open、browser_observe、browser_act
 │   │   │   └── BrowserWebView.kt · 网页导航、独立 Profile 和 WebView 配置
-│   │   └── src/test/java/com/mine/minechat/core/browser/
+│   │   └── src/test/java/com/mine/mio/core/browser/
 │   │       ├── BrowserActionObservationTest.kt · 重定向、页内导航、超时与文字证据的回归
 │   │       ├── BrowserFrameRelayTest.kt · 验证通道归属、来源、导航清理和过期动作
 │   │       ├── BrowserHistoryTraceTest.kt · 诊断回执关联原始调用、历史索引及重复 URL
@@ -1346,13 +1346,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │       └── BrowserTextWaitTest.kt · 初始匹配、延迟出现、超时和接管回归
 │   ├── comfy/ · 工作流文档、官方节点、导入导出和执行图编译（JVM）
 │   │   ├── build.gradle.kts
-│   │   ├── src/main/java/com/mine/minechat/core/comfy/CanvasExecution.kt
-│   │   ├── src/main/java/com/mine/minechat/core/comfy/ComfyNodes.kt
-│   │   ├── src/main/java/com/mine/minechat/core/comfy/ComfyWorkflow.kt
-│   │   ├── src/main/java/com/mine/minechat/core/comfy/WorkflowExport.kt
-│   │   ├── src/main/java/com/mine/minechat/core/comfy/WorkflowImport.kt
-│   │   ├── src/test/java/com/mine/minechat/core/comfy/OfficialWorkflowTest.kt
-│   │   ├── src/test/java/com/mine/minechat/core/comfy/WorkflowTest.kt
+│   │   ├── src/main/java/com/mine/mio/core/comfy/CanvasExecution.kt
+│   │   ├── src/main/java/com/mine/mio/core/comfy/ComfyNodes.kt
+│   │   ├── src/main/java/com/mine/mio/core/comfy/ComfyWorkflow.kt
+│   │   ├── src/main/java/com/mine/mio/core/comfy/WorkflowExport.kt
+│   │   ├── src/main/java/com/mine/mio/core/comfy/WorkflowImport.kt
+│   │   ├── src/test/java/com/mine/mio/core/comfy/OfficialWorkflowTest.kt
+│   │   ├── src/test/java/com/mine/mio/core/comfy/WorkflowTest.kt
 │   │   ├── src/test/resources/official/i2i-prompt.json
 │   │   ├── src/test/resources/official/i2i-workflow.json
 │   │   ├── src/test/resources/official/i2v-prompt.json
@@ -1363,19 +1363,19 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/test/resources/official/t2v-workflow.json
 │   ├── comfyeditor/ · 图片和视频共用的 Compose 画布、参数与测试表单
 │   │   ├── build.gradle.kts
-│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyArguments.kt
-│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyCanvas.kt
-│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyEditor.kt
-│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyInspector.kt
-│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyProfileEditorScreen.kt · 画布与设置双页签，顶栏放置测试与保存入口。
-│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyProfileDraft.kt · 配置编辑页草稿与实例节点定义。
-│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyGraphLayout.kt · 节点尺寸、真实端口、命中与 API 图排版。
-│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyNodeCard.kt · 原生节点卡、输入输出与端口标记。
-│   │   ├── src/main/java/com/mine/minechat/core/comfyeditor/ComfyEditorState.kt · 视口、选择、移动与连线草稿。
-│   │   ├── src/test/java/com/mine/minechat/core/comfyeditor/ComfyCanvasInteractionTest.kt · 端口、连线、排版与切页状态回归。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyArguments.kt
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyCanvas.kt
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyEditor.kt
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyInspector.kt
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyProfileEditorScreen.kt · 画布与设置双页签，顶栏放置测试与保存入口。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyProfileDraft.kt · 配置编辑页草稿与实例节点定义。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyGraphLayout.kt · 节点尺寸、真实端口、命中与 API 图排版。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyNodeCard.kt · 原生节点卡、输入输出与端口标记。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyEditorState.kt · 视口、选择、移动与连线草稿。
+│   │   ├── src/test/java/com/mine/mio/core/comfyeditor/ComfyCanvasInteractionTest.kt · 端口、连线、排版与切页状态回归。
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
-│   │   ├── src/main/java/com/mine/minechat/core/model/
+│   │   ├── src/main/java/com/mine/mio/core/model/
 │   │       ├── session/SessionEvent.kt · 会话事件信封（seq/ts/sessionId/type/payload + SessionEventDraft + SessionEventTypes 常量〔#65 M1 增 node/start·node/end·node/output 三 type——流程节点审计/重放通道〕+ TurnEndReason 三态；信封式 = 跨版本可读，见 design/功能/Agent运行时/方案.md）
 │   │       ├── ColorMode.kt        · 颜色模式枚举（System/Light/Dark）
 │   │       ├── CustomTheme.kt      · 自定义主题，包含生成参数与可编辑的明暗各 48 个 ARGB 色槽。
@@ -1455,7 +1455,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── log/MineLog.kt      · 进程级日志汇点（预期内失败唯一落点）：w/e 两级 + install(Sink) 装配；缺省空实现 ⇒ JVM 单测零副作用（全仓未开 returnDefaultValues），Android 侧由 app 壳装到 android.util.Log；热路径成功分支禁调
 │   │       ├── log/ProbeGate.kt    · 取证探针全局唯一开关（2026-10-16 用户令：全仓只此一闸、默认关）：ON 一值两层接入——发射层（app 壳按关态 MineLog.silence 静默 4 个取证标签：RichRepro/GeoProbe/ThinkProbe/RichPerf）+ 直连层（裸 Log.d 工具执行·latex 失败 + 混在契约标签下的反查零候选/B 系列读数行内判闸）；**机械层已退役**〔2026-10-18 十八拍结案：UI 帧滚动几何族整体拆除（StreamProbe/ThinkingProbe/ThinkingTimeline/FrameGeometryProbe+Host+Ime/FrameJankProbe 及全部挂点）；现役测量工具 = RichPerfProbe（P1 正文构建）+ BodyBuildProbe（大段 Text 测量），内部自闸 ON〕；契约失败收容/AppNav 哨兵/功能性探测量（RichVisualGate 视觉就绪探测、B 复量确认轮、REPAIR_VH_JS 兜底修复）不在管辖
 │   │       └── NetworkLogEntry.kt · 请求元数据、完整请求文件字节数与响应采集状态。
-│   │   └── src/test/java/com/mine/minechat/core/model/
+│   │   └── src/test/java/com/mine/mio/core/model/
 │   │       ├── ThinkingConfigTest.kt · 思考配置 JVM 单测（gradlew :core:model:test；JUnit5 17 例：关闭档→JsonNull / 非空档→字符串 / 任意 `$名称` 占位符 / 引号·反斜杠转义 / 非法模板·顶层非对象→null / 越界选中位容错 / 预览文本 / 嵌套对象模板 + **三协议默认**〔OpenAI 顶层 reasoning_effort 且默认关闭；Gemini 默认档不发 thinkingLevel 但恒带 includeThoughts、五档且无「关闭」档名、选中档出小写枚举值；Claude 空模板零注入〕 + **读取回退**〔缺键回落协议默认 / 有配置不回落 / 协议未知按 OpenAI 兜底〕）
 │   │       ├── FlowExecutionTest.kt · 旧流程默认值与运行快照 JSON 往返测试。
 │   │       ├── ProviderKindTest.kt · 提供商种类→模型类型单一判据 2 例（MODEL 只接 CHAT/EMBEDDING/IMAGE/RERANK、拒 TTS·ASR；VOICE 只接 TTS/ASR、拒 CHAT）——仓库守卫与模型编辑页候选集共用
@@ -1465,7 +1465,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       └── GenerationStatsCollectorTest.kt · 统计收集器 9 例（2026-10-17 统计栏改版）：请求数含重试轮 / TTFT 同轮幂等 / 逐轮各记 / 失败轮不进分母 / 模型·工具耗时各自累计 / token 三项跨轮求和 / 无回报保持零 / 快照只读
 │   ├── domain/                     · 业务引擎 + 仓库接口（纯 Kotlin · java-library · 依赖 core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
-│   │   ├── src/main/java/com/mine/minechat/core/domain/
+│   │   ├── src/main/java/com/mine/mio/core/domain/
 │   │   │   ├── workspace/
 │   │   │   │   ├── WorkspaceRun.kt · 执行会话工作区、目录作用域、读取快照与指令预算
 │   │   │   │   ├── ProjectInstructions.kt · 项目指令识别、相对引用及来源诊断
@@ -1574,14 +1574,14 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── automation/CompletedReplySource.kt · 成功回复才可触发结尾任务的协程信号。
 │   │   │   ├── automation/RoundAutomation.kt · 生成链前后置注入接口与结果。
 │   │   │   ├── automation/AutomationActions.kt · 按当前会话、助手与预设解析适用的生命周期动作。
-│   │   │   ├── debug/              · 运行时调试闸（包 com.mine.minechat.core.domain.debug；纯 Kotlin、零 Android 依赖）
+│   │   │   ├── debug/              · 运行时调试闸（包 com.mine.mio.core.domain.debug；纯 Kotlin、零 Android 依赖）
 │   │   │   │   └── HttpCaptureGate.kt · 「记录 HTTP 响应体」**同步快照**（@Volatile 布尔 + set）：app 启动订阅 preferenceSettings 写入，OkHttp 拦截器同步读（拦截器跑在同步栈上，读不了 suspend/Flow 设置；默认关 = 零采集）
 │   │   │   ├── ChatSelection.kt    · 「当前选中」三指针态：selectAssistant 存旧取新（寄存表不落盘）；三写点收敛私有 setSession；restoreXxx 仅 BootstrapService 纯内存回灌；构造期快照预填 ⇒ 首帧即目标会话；isStartupSession 识别显式选中前的启动恢复指针；selectSessionInAssistant = 深链唯一原子写入口；restoreAssistant 让位三态判据（2026-10-15 根治首启空助手卡死：空指针必灌/预填猜测可纠偏/用户确定意图不覆盖——selectionTouched 一刀切旧判据会把首启兜底也挡掉）；⚠ 去重基准与落盘队列住 SelectionWriter；单笔异常不终结循环不崩溃
 │   │   │   ├── SelectionWriter.kt · 通过单消费者队列持久化模型、助手和会话选择。在消费顺序内按最近成功写入去重。
-│   │   │   ├── chat/               · 会话历史读取窗口（包 com.mine.minechat.core.domain.chat；锚 id 原语，压缩与分页共用）
+│   │   │   ├── chat/               · 会话历史读取窗口（包 com.mine.mio.core.domain.chat；锚 id 原语，压缩与分页共用）
 │   │   │   │   ├── ChainPager.kt  · 消息时间线页界策略（object 纯函数；切片原语见 ChainWindow）：PAGE_SIZE=50 与 PAGE_CHAR_BUDGET=100k 先到者；单条超预算 ⇒ 独占一页（永不劈消息）；tailAnchor（整链一页装得下 ⇒ null = 全量驻留）/olderAnchor/startOf/normalizedAnchor（⚠ 陈锚归一化后必须回存）；⚠ 不做驱逐（链尾驱逐会静默改展示深度/{{lastMessage}} 宏/钉底语义）；详见 design/功能/消息分页/方案.md
 │   │   │   │   └── ChainWindow.kt · 选中分支上的完成轮次、压缩摘要边界及按消息锚截取的窗口。
-│   │   │   ├── session/             · 任意会话生成与结算（包 com.mine.minechat.core.domain.session；子代理 = 隐藏普通会话）
+│   │   │   ├── session/             · 任意会话生成与结算（包 com.mine.mio.core.domain.session；子代理 = 隐藏普通会话）
 │   │   │   │   ├── SessionTurnService.kt · 无头会话执行的受理、取消和结果回调接口。派遣端可取本次执行 ID，并为必需结果指定接收回执的父会话。
 │   │   │   │   ├── AgentCommands.kt · 会话命令、取消和待发输入合同，支持按预期 run 选择待发接手。
 │   │   │   │   ├── AgentQueries.kt · 按运行 ID 查询或等待并读取时间线。
@@ -1611,13 +1611,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── TraceReplyCoverage.kt · 识别已有助手步骤的回复，按运行关联和旧日志生成区间匹配历史版本。
 │   │   │   │   ├── SessionMetrics.kt · 按运行与步骤计算请求、并行工具、用量和计时。
 │   │   │   │   └── SessionLog.kt · 会话日志写入、重放、按游标分页、订阅及详情读口。
-│   │   │   ├── toolloop/            · 工具循环预算（包 com.mine.minechat.core.domain.toolloop；自 feature:chat 下沉，消费 task 压缩引擎 + 仓库设置接口 → design/功能/工具循环预算/方案.md）
+│   │   │   ├── toolloop/            · 工具循环预算（包 com.mine.mio.core.domain.toolloop；自 feature:chat 下沉，消费 task 压缩引擎 + 仓库设置接口 → design/功能/工具循环预算/方案.md）
 │   │   │   │   ├── ToolLoopBudget.kt · 轮间预算纯函数（object）：估算器（增量优先 = 上轮真实 prompt+completion + 新增结果折算；chars/3 兜底）+ 触发线（窗口×0.8）+ **纯 token 量纲（2026-10-28：KEEP_PAIRS=3 / TAIL_MESSAGES=8 两条「按条数」闸已退役）——RETAIN_RATIO=0.16（尾部逐字保留 = 窗口 16%，对齐 DSH compaction-basic）+ KEEP_LAST_TOOL_RESULT=1（协议安全底线，非内容预算）+ retainTokens / messageTokens** + 上下文超限错误关键词判别（三家文案并集）；动作编排在 feature:chat ChatGenerationRunner
 │   │   │   │   └── ToolLoopCompactor.kt · 轮间瘦身（宿主 runner lazy 内联装配 ContextCompressor 超时 120s）：shrinkIfNeeded 两段式编排（清旧 → 仍越线 → 前缀摘要压缩，失败降级只清不压绝不阻塞生成）+ **清旧改为按 token 预算逐级放开**（2026-10-28：先留最后一条结果，仍越线就再放掉一条，清到线下或无可清；守 MAX_CLEAR_ROUNDS=8 防病态链死循环）+ recoverFromOverflow（溢出恢复不判线直接清+压，需 windowTokens）+ 纯函数组 clearOldToolResults（只换 tool 结果文本为占位符，配对/nativeBlocks 一概不碰）/ splitForCompact（internal，**自链尾按 token 累加选边界**〔原按条数〕+ 保尾整对不切 + system 永不动）/ assembleCompacted；摘要模型 = 会话 config 快照（runner 显式传入）优先，否则聊天模型，**摘要目标经 CompressionPlanner.targetTokensFor(折叠区÷压缩比) 与会话级同源**（原自写 `?: 800` 缺省值已铲除）；in-loop 纯内存不动 DB；探针线经 MineLog（随迁移自直连 android.Log 换芯）
-│   │   │   ├── assistant/          · 助手生命周期用例（包 com.mine.minechat.core.domain.assistant；自 feature:assistant VM 下沉的可测级联）
+│   │   │   ├── assistant/          · 助手生命周期用例（包 com.mine.mio.core.domain.assistant；自 feature:assistant VM 下沉的可测级联）
 │   │   │   │   ├── AssistantCardImport.kt · 导卡建助手级联：AssistantCardMapper.fromCard 落助手（七字段 + 本机壳 id/modelId，2026-11-11 卡字段裁剪）→ 内嵌书非空才建私有书（enabled=true）→ 内嵌正则逐条私有化；书/脚本 id 一律本机重生成（卡内 id 是 ST 本地 uuid，跨卡撞主键）；返回新助手 id 供跳转
 │   │   │   │   └── AssistantDeletion.kt · 助手及其附属数据清理，生产装配在停住相关会话后执行级联。
-│   │   │   ├── greeting/           · 开场白播种域规则（包 com.mine.minechat.core.domain.greeting；懒播种两段式的域半段：自 feature:chat ChatGreetingSeeder 下沉的规则裁决，编排/投影/预热留 feature 侧）
+│   │   │   ├── greeting/           · 开场白播种域规则（包 com.mine.mio.core.domain.greeting；懒播种两段式的域半段：自 feature:chat ChatGreetingSeeder 下沉的规则裁决，编排/投影/预热留 feature 侧）
 │   │   │   │   ├── GreetingPreview.kt · 预览态值对象（不可变）：版本文本（首位 = 主开场白，其余 = 备用）+ 当前预览位；swiped 边界钳制 / edited 只改当前位，均返回新实例；空实例 = 无待发开场白（投影清气泡与落库拒播的统一判据）
 │   │   │   │   └── GreetingSeeder.kt · 播种域用例（settingsRepo + messageRepo）：resolveGreetings 候选裁决（主开场白空 → 整组不播，备用非空也不播；档案只在候选非空后取）+ 逐条独立宏解析（Default 纯 CPU，条内 setvar 不跨条污染；{{user}}/{{persona}} ← 档案，映射唯一出处 = AssistantCardMapper.macroContextOf）；persistPending 守卫先行（hasAnyMessage 旧会话拒播，先于错配重解析省一次解析）→ 错配按目标助手现场重解析 → seedGreeting 落库返回选中版本行 id（= 用户消息 parentId；selectedIndex 落库前钳界）
 │   │   │   ├── generation/VideoGeneration.kt · 提交、观察、恢复、发布及视频网络契约。
@@ -1625,25 +1625,25 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── generation/ComfyDefinitions.kt
 │   │   │   ├── generation/ComfyImageJobs.kt
 │   │   │   ├── generation/ImageGenerationServices.kt · 按不同 ID 和协议分别验证和执行简单、高级生图。
-│   │   │   ├── voice/              · 语音合成编排（包 com.mine.minechat.core.domain.voice；**业务规则层**——切几段/在哪切/要不要复用/失败怎么算，传输细节归 core:network）
+│   │   │   ├── voice/              · 语音合成编排（包 com.mine.mio.core.domain.voice；**业务规则层**——切几段/在哪切/要不要复用/失败怎么算，传输细节归 core:network）
 │   │   │   │   ├── SpeechService.kt · 按协议分段并顺序合成，整段交出文件路径，流式连续交出 PCM。
 │   │   │   │   ├── SpeechModels.kt · 数据模型：SpeechSegment（段序号+原文+音频字节；带 ByteArray 故手写 equals/hashCode，否则单测「内容相同应相等」假红）+ SpeechResult（段列表+总字符数，concatBytes 合并）+ SpeechProgress sealed（Segmented 已切好 N 段 / SegmentReady 第 i 段完成）
 │   │   │   │   ├── TextSegmenter.kt · 长文分段器（internal，纯函数）：四级退让 = 段落边界 `\n\n` → 句末标点（中英）→ 次级停顿（逗号等）→ 硬切；切点均**保留分隔符在段尾**（切掉会让朗读少了收尾语气）。三条不变量：每段 ≤ maxChars / 拼接后与原文完全一致 / 切点恒推进。**硬切避开代理对**——判据必须是**高**代理（窗口是 substring(0,maxChars)，切点落在代理对中间时留在窗口里的是高位），判低代理方向写反 ⇒ emoji 被劈两半、两段各得孤立代理符、渲染 U+FFFD、读出乱码音且**不报错**（本次实测抓到的真 bug）
 │   │   │   │   ├── SpeechCacheKey.kt · 按文本、配置身份、端点、模型、音色、风格与格式计算缓存键，不纳入 API Key。
 │   │   │   │   ├── SpeechSoundCache.kt · 朗读缓存端口，支持完整文件及可逐块读写的 PCM。
 │   │   │   │   └── VoiceProfileAsProvider.kt · VoiceProfile 到临时 Provider 的投影；传输协议由调用方显式传入。
-│   │   │   └── prompt/             · 提示词组装（ST 兼容语义；包 com.mine.minechat.core.domain.prompt）
+│   │   │   └── prompt/             · 提示词组装（ST 兼容语义；包 com.mine.mio.core.domain.prompt）
 │   │   │       ├── pipeline/       · ST 组装管线（对照 st_pipeline/assembler.py build() 十三步逐语义复刻，golden 单测 9 用例全链对 Python 逐字节验收；详见 design/功能/ST组装管线/方案.md）
 │   │   │       │   ├── PresetTextSlot.kt · 从生效预设放置显式插槽，再将文本按字面注入。
 │   │   │       │   ├── ChatPromptAssembler.kt · 按会话配置组装提示词，使用生效预设的插槽注入知识片段或当前分支的场景记忆。
 │   │   │       │   ├── PromptBuilder.kt · 按卡、预设、世界书、正则和宏将内容组装为注入消息，返回消息与展开诊断。
 │   │   │       │   ├── PromptRouteResolver.kt · 获取会话生效快照、解析预设绑定及内置默认预设。
 │   │   │       │   ├── PromptBuildSteps.kt · 管线低级步骤（build 与简单路线共用同一份实现，防宏接线漂移）：ROLE_* 角色常量 / HistLine（+reasoning/thinkingSignatures 思考回传载荷透传，2026-11-10）/ macroContextOf（宏上下文，含 memoryPools + skillCatalog 透传）/ cfOf（卡字段过宏）/ buildHist + wrap（聊天历史构造：nz → from_card 回落开场白 → strip 非空 → historyWrap；思考行不因正文空被丢）
-│   │   │       │   ├── ../memory/ · 记忆注入池（MineChat 原生扩展，`{{memory_*}}`/`{{profile_*}}` 六宏取值源）
+│   │   │       │   ├── ../memory/ · 记忆注入池（Mio 原生扩展，`{{memory_*}}`/`{{profile_*}}` 六宏取值源）
 │   │   │       │   ├── ../memory/StorySceneMemory.kt · 校验场景登记并沿当前消息祖先生成状态及经历。
 │   │   │       │   │       ├── MemoryPools.kt · 六池数据类（session/assistant/global + profileSession/Assistant/Global，全缺省空串 + EMPTY）；语义 = 该级「常驻开关开启」文件按 sortOrder 拼好的正文
 │   │   │       │   │       └── MemoryPoolBuilder.kt · 池装配（suspend，只依赖 MemoryRepository 接口）：六级各取「pinned 文件按 sortOrder 升序」→ **只放 body、不加标题/分隔标签**、多文件 `\n\n` 分隔、空正文跳过；住 domain 避免反向依赖；由 ChatPromptAssembler.assemble 调用
-│   │   │       │   └── ../skill/ · 技能目录池（MineChat 原生扩展，`{{skill}}` 宏取值源，#72 M6 L1）
+│   │   │       │   └── ../skill/ · 技能目录池（Mio 原生扩展，`{{skill}}` 宏取值源，#72 M6 L1）
 │   │   │       │       └── SkillCatalogBuilder.kt · 目录装配（suspend，只依赖 SkillRepository 接口）：技能「· 名字：描述」行按仓库扫描序拼接——**只承载分流描述不承载正文** + **只收 SKILL.md 在场的可加载技能（缺它进编目只会误导模型命中后调 skill 失败）**；空目录 = 空串（宏已注册不泄漏语法）；由 ChatPromptAssembler.assemble 调用
 │   │   │       │   ├── PipelineModels.kt · 提示词管线的卡、历史、消息、组装选项和结果。
 │   │   │       │   ├── PipelineWorldInfo.kt · 世界书子链（assembler 步骤 4 整段）：合并→位置覆盖→开关过滤→内容过宏→WORLD_INFO 正则（macroEval={eng.apply} 钩子 ≡ ST engine.js:444/:460）→递归激活→8 位分桶→BEFORE/AFTER 拼接→@深度分组→OUTLET 写宏引擎输出口
@@ -1675,18 +1675,18 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       │       ├── HumanizeDuration.kt · moment.duration().humanize() 移植（{{timeDiff}}/{{idleDuration}} 消费面）：各单位独立 Math.round（非链式取整）+ 阈值表照源码（w=null → 无周分支）+ number||1 兜底 + isFuture → pastFuture（'in %s'/'%s ago'）+ en relativeTime 替换；入参 null → 'Invalid date'
 │   │   │       │       ├── DiceRoll.kt · droll 移植（{{roll}} 消费面）：parse 正则（droll 原文照录）+ validate + roll（每骰 1+floor(random()*numSides)、total=Σrolls+modifier，false → null）；Math.random → 注入 Random（golden 固定种子）；骰数/面数超 Int 域 → parse 失败（文档化偏差——JS double 天文循环不可用）
 │   │   │       │       └── definitions/ · 内建宏定义层（ST definitions/ 7 文件 + macro-system.js 装配移植；UI 元数据 category/description/returns 等不移植；打桩：input/banned 副作用桩 ''、lastGenerationType env 注入缺省 ''、hasExtension 恒 'false'、isMobile 恒 'true'、firstIncluded/firstDisplayedMessageId 桩 ''）
-│   │   │       │           ├── MacroSystem.kt · 内建宏总装配（ST macro-system.js initRegisterMacros 移植）：registerBuiltinMacros(registry, random)，注册顺序 core→env→state→chat→time→variable→instruct 与 ST 逐一对应 + MineChat 扩展（memory 六宏 → **skill 目录宏，#72 M6 L1** → **tool 门禁宏，2026-11-14**）；全局单例注册 → 实例注入（测试隔离 + 门面装配）；random 注入 roll/random 随机源（{{pick}} 自有种子链不消费此参数）
+│   │   │       │           ├── MacroSystem.kt · 内建宏总装配（ST macro-system.js initRegisterMacros 移植）：registerBuiltinMacros(registry, random)，注册顺序 core→env→state→chat→time→variable→instruct 与 ST 逐一对应 + Mio 扩展（memory 六宏 → **skill 目录宏，#72 M6 L1** → **tool 门禁宏，2026-11-14**）；全局单例注册 → 实例注入（测试隔离 + 门面装配）；random 注入 roll/random 随机源（{{pick}} 自有种子链不消费此参数）
 │   │   │       │           ├── CoreMacros.kt · 核心内置宏（registerCoreMacros 移植）：space/newline 重复 count 次（jsRepeat 复刻 RangeError）；trim = 有作用域取内容否则取标记；input/banned 桩 ''；maxPrompt = maxContext − maxResponse；reverse 码点反转；roll = DiceRoll；random 每次重掷；pick 四元哈希种子链；outlet 查表空 → ''
 │   │   │       │           ├── IfElseMacros.kt · {{if}}/{{else}}（core-macros.js 移植）：handler 七步原序——! 取反 → resolve(condition)（未选中分支嵌套宏永不求值）→ 变量形态/零参宏名二次解析 → falsy = '' ∪ off/false/0（取反翻转）→ splitOnTopLevelElse 只解析选中支 → 无 # trimContent；else 切分 = 深度 0 首个 {{else}} 再解析
 │   │   │       │           ├── EnvMacros.kt · 环境/名称/角色卡宏（env-macros.js 移植，字段缺省 ''）：名称系五宏 = env.names；卡字段宏 charDescription/mesExamples（parseMesExamples 逐字节对拍）/charFirstMessage（index 选主/备用问候）等 = env.character（{{charPrompt}}/{{charInstruction}}/{{charCreatorNotes}}/{{charVersion}} 四宏已随卡字段退役 2026-11-11，不再注册）；model/original（one-shot 闭包）/isMobile 恒 'true'
-│   │   │       │           ├── StateMacros.kt · 运行态宏（state-macros.js 移植）：lastGenerationType = env.lastGenerationType 注入（缺省 ''，门面接线生成事件）/ hasExtension 恒 'false'（MineChat 无 ST 扩展机制，桩；参数 extensionName 照实声明）
+│   │   │       │           ├── StateMacros.kt · 运行态宏（state-macros.js 移植）：lastGenerationType = env.lastGenerationType 注入（缺省 ''，门面接线生成事件）/ hasExtension 恒 'false'（Mio 无 ST 扩展机制，桩；参数 extensionName 照实声明）
 │   │   │       │           ├── ChatMacros.kt · 聊天记录宏（chat-macros.js 移植；数据源 = MacroEnv.messages 注入——门面接线消息树）：lastMessage 系四宏共用 getLastMessageId 倒序扫描（swipes 越界跳过）+ chat[mid]?.mes ?? ''；firstIncluded 系 = 桩 ''；swipe 系三宏 + allChatRange（'0-N'，空聊天→''）
 │   │   │       │           ├── TimeMacros.kt · 时间宏（time-macros.js 移植；now 注入接真实时钟；老式语法由引擎 PRE 改写）：time（偏移默认 → LT；UTC 正则大小写敏感）/date/weekday/isotime/isodate/datetimeformat 等（moment token 逐字节含 Do）/idleDuration（倒扫末条用户消息 → humanize/'刚刚'）/timeDiff（带符号毫秒差非绝对值；非法 → 'Invalid date'）
 │   │   │       │           ├── VariableMacros.kt · 变量宏（variable-macros.js 移植）：局部七宏 setvar/addvar/getvar 等 + 全局七宏（global 前缀，别名逐字对照）；仓库 = MacroEnv.variables.local/global 注入；数值语义（缺失→''、数值串→Double 等）收敛于 MacroVariableStore；⚠ deletevar 系 = del + '' 无 warning（源码为准）
 │   │   │       │           └── InstructMacros.kt · Instruct/系统提示词宏（instruct-macros.js 移植）：registerSimple 壳逐字节；instruct 十五宏（instructEnabled 门控）+ defaultSystemPrompt + systemPrompt（prefer_character_prompt 分支已随卡字段退役 2026-11-11，sysprompt 开启时取设置内容）+ exampleSeparator/chatStart 恒启用；注册顺序照 ST
-│   │   │       │           ├── MemoryMacros.kt · **记忆注入六宏**（MineChat 原生扩展，ST 无对应物；三级 × 两栏）：memory_session/assistant/global（综合记忆池）+ profile_session/assistant/global（用户画像池），snake_case 主名 + camelCase 可见别名；handler 读 env.dynamicMacros（与 {{input}} 同款机制，管线在 suspend 侧查库预取），未注入时兜底空串 ⇒ 不泄漏宏语法原文；stringValue() 动态宏取值助手 internal 共用
-│   │   │       │           └── SkillMacros.kt · **技能目录宏 {{skill}}**（MineChat 原生扩展，#72 M6 L1）：全部技能的「· 名字：描述」目录行按序入池——**只承载分流描述不承载正文**（正文命中后 skill 工具按需加载）；handler 读 env.dynamicMacros["skill"] 兜底空串；**不摆位不注入 = 零隐式注入**（用户在预设里摆 {{skill}} 宏才生效，同记忆六宏纪律）
-│   │   │       │           └── ToolGateMacros.kt · **工具门禁宏 {{hasTool::名}}**（MineChat 原生扩展，2026-11-14）：与 ZCode `session_guidance` 的**查证式声明**对齐——值只出 `"true"`/`""`（布尔），**不承载任何工具名清单/schema/审批档位**（文本与摆位仍归预设，Agent形态 D7）；取值源 = `MacroEnv.toolNames`（当步真实工具表 = 常驻 ∪ search_tools 已揭示，由 ChatGenerationRunner 每步现取后经 PipelineConfig 下传），故**揭示那一刻门禁自动开闸**、组被关则整段塌空；注册名大小写不敏感（trim + lowercase，同注册表查找律）；空参数 / 未接线（空集）= 恒假，宁可不声明也不宣称一个没有的工具
+│   │   │       │           ├── MemoryMacros.kt · **记忆注入六宏**（Mio 原生扩展，ST 无对应物；三级 × 两栏）：memory_session/assistant/global（综合记忆池）+ profile_session/assistant/global（用户画像池），snake_case 主名 + camelCase 可见别名；handler 读 env.dynamicMacros（与 {{input}} 同款机制，管线在 suspend 侧查库预取），未注入时兜底空串 ⇒ 不泄漏宏语法原文；stringValue() 动态宏取值助手 internal 共用
+│   │   │       │           └── SkillMacros.kt · **技能目录宏 {{skill}}**（Mio 原生扩展，#72 M6 L1）：全部技能的「· 名字：描述」目录行按序入池——**只承载分流描述不承载正文**（正文命中后 skill 工具按需加载）；handler 读 env.dynamicMacros["skill"] 兜底空串；**不摆位不注入 = 零隐式注入**（用户在预设里摆 {{skill}} 宏才生效，同记忆六宏纪律）
+│   │   │       │           └── ToolGateMacros.kt · **工具门禁宏 {{hasTool::名}}**（Mio 原生扩展，2026-11-14）：与 ZCode `session_guidance` 的**查证式声明**对齐——值只出 `"true"`/`""`（布尔），**不承载任何工具名清单/schema/审批档位**（文本与摆位仍归预设，Agent形态 D7）；取值源 = `MacroEnv.toolNames`（当步真实工具表 = 常驻 ∪ search_tools 已揭示，由 ChatGenerationRunner 每步现取后经 PipelineConfig 下传），故**揭示那一刻门禁自动开闸**、组被关则整段塌空；注册名大小写不敏感（trim + lowercase，同注册表查找律）；空参数 / 未接线（空集）= 恒假，宁可不声明也不宣称一个没有的工具
 │   │   │       ├── regex/          · ST 正则引擎（执行语义权威源 = ST 前端源码 engine.js:391-465 + utils.js:1388-1403——正则宏求值全对齐 ST，Python 参照仅留 applied 记录格式；golden 混合基线 26 Python-一致 + 10 ST 重录；详见 design/功能/正则宏求值/方案.md + design/功能/显示正则通道/方案.md + design/功能/显示换肤通道v2/方案.md（预算/编译缓存/异步换肤）+ design/功能/编辑落库通道/方案.md）
 │   │   │       │   ├── RegexEngine.kt · run(text, scripts, placements?, onlyNames?, macroEval?, budget?) → RegexRunResult(text, applied, degraded)：runRegexScript 逐字节复刻——flag 白名单 gmixXsuUAJ；{{match}} → '$0'；单遍扫描占位符（$10 整体、无 Regex.replace）；args+groups、truthy 过 filterString、成品过 macroEval（null = 字面回放）；越界 $n 三态（no-op + why）；★ budget 非 null 时在**脚本之间**设检查点（显示通道用；null = 现行行为逐字节不变）；替换机件归 RegexReplacement.kt、编译产物归 RegexPatternCache.kt
 │   │   │       │   ├── RegexPatternCache.kt · 进程级正则编译缓存（有界 LRU 256，委托 core:model 的 SynchronizedLruCache 单锁）：键 = findRegex 原文即完备（解析/旗标/body 皆该串的纯函数）；只缓存**编译成功**产物（编译死每条只抛一次异常，不值当负缓存）；CompiledRegex = 正则 + g 旗标 + 命名组近似标志
@@ -1721,7 +1721,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │           ├── CharacterCardAssetMapper.kt · 内嵌资产归一：character_book → WorldBookEntry（norm_card_entry + position 怪癖：数字 0 判 AFTER、enabled 缺失 → true/null → false）+ regex_scripts → RegexScript（norm SCOPED、runOnEdit 缺省 false、placement 丢 0/4）；Python truthy 语义复刻
 │   │   │           └── CharacterCardWriter.kt · Assistant(+私有书+私有正则)→角色卡 V2 JSON 导出序列化器（CharacterCardJsonParser.mapFields 读取面逐字镜像；Assistant→卡字段映射唯一出处 = AssistantCardMapper.toCardFields）：toJson/toPrettyJson 出 {spec:chara_card_v2, spec_version:"2.0" 字符串——ST 原生卡实证, data:{…}}（spec 键写给 ST、自家 parser 不读）；data 七键（2026-11-11 卡字段裁剪：系统指令/附加信息等九键退役），头像不在 V2 JSON（ST 图在 PNG chunk，JSON-only 导出丢头像、PNG 属二期）；character_book=私有书卡内嵌面（委托 StLorebookWriter.toCardBookJson，无私书不写键）、extensions.regex_scripts=StRegexWriter 数组（空则整键不写）
 │   │   └── src/test/               · JVM 单测（gradlew :core:domain:test；JUnit5 + kotlin-test）
-│   │       ├── java/com/mine/minechat/core/domain/
+│   │       ├── java/com/mine/mio/core/domain/
 │   │       │   ├── workspace/
 │   │       │   │   └── WorkspacePromptTest.kt · 验证显式宏、去重、目录作用域和权限失效
 │   │       │   ├── session/
@@ -1744,19 +1744,19 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── schedule/
 │   │       │   │   └── ScheduleMathTest.kt · ScheduleMath 契约单测（ONCE/DAILY/WEEKLY 直算 + CRON 五字段子集解析；细目以文件为准）
 │   │       │   │   ├── ToolRevealRegistryTest.kt · #67 激活集契约 6 例：命中记入 / 跨 run 存活 / 会话隔离 / 空键不记 / 每会话名 LRU 封顶 / 会话 LRU 封顶 / clear 随清
-│   │       │   ├── assistant/       · 助手生命周期用例单测（包 com.mine.minechat.core.domain.assistant；fake 仓库最小实现，ChatSelection 装配同 ChatSelectionTest）
+│   │       │   ├── assistant/       · 助手生命周期用例单测（包 com.mine.mio.core.domain.assistant；fake 仓库最小实现，ChatSelection 装配同 ChatSelectionTest）
 │   │       │       ├── AssistantCardImportTest.kt · 导卡级联 3 例：完整级联（16 字段落位 + 书私有化 enabled + 双正则 id 全部本机重生成互异）/ 空条目书与 null 书都不建 / 无资产仅建助手
 │   │       │       ├── AssistantDeletionTest.kt · 删助手级联 5 例：删选中 → 记忆域清理 + 完整回落剩余第一个 / 删未选中指针不动 / 记忆清理失败不阻断删除与回落（runCatching 契约）/ 无回落指针原位留冷启兜底 / **会话级附属逐会话补删且只动本助手名下（memory 文件+进度 / 沉淀历史 + schedule + todo，2026-11-03）**。G2 钩子契约 2 例拆至 AssistantDeletionHooksTest
 │   │       │       └── AssistantDeletionHooksTest.kt · G2 内核钩子契约 2 例（2026-11-14 新建，自 AssistantDeletionTest 拆出守 300 硬门）：双钩子按「取消→级联→forget」顺序各一次且分别断言先于/晚于助手行删除（自带精简 fake 仓库六件）/ 无钩子 = 旧语义主链照常完成
-│   │       │   └── greeting/         · 开场白播种域规则单测（包 com.mine.minechat.core.domain.greeting；fake 仓库最小实现，未触达成员 TODO() 触达即抛）
+│   │       │   └── greeting/         · 开场白播种域规则单测（包 com.mine.mio.core.domain.greeting；fake 仓库最小实现，未触达成员 TODO() 触达即抛）
 │   │       │       ├── GreetingPreviewTest.kt · 值对象契约 4 例：切换钳在版本边界内 / 编辑只改当前位其余版本不动 / 空实例切换编辑原样 / current 读当前位且越界防御回落空串
 │   │       │       └── GreetingSeederTest.kt · 播种域规则 8 例：主开场白空整组不播（备用非空也不播；无候选不取档案零 DataStore 读）/ {{user}} 档案宏替换 / setvar 不跨条污染（逐条独立解析器）/ 旧会话拒播不落库（铁律「只影响新建会话」）/ 守卫先于错配重解析 / 正常播种返回选中版本行 id 且越界下标钳末位 / 错配按目标助手重解析落库 / 重解析后无开场白拒播
-│   │       ├── java/com/mine/minechat/core/domain/voice/
+│   │       ├── java/com/mine/mio/core/domain/voice/
 │   │       │   ├── SpeechCacheKeyTest.kt · 缓存键 11 例：同配置同文本同键 / 定长 16 hex 可当文件名 / 原文变一字换键 / 换提供商·模型·音色·风格指令·格式·分段上限各自换键（**少任一因子即静默出错**：少音色 ⇒ 换音色仍听旧声音；少指令 ⇒ 改了语气仍听旧音频；少格式 ⇒ mp3 与 wav 混用播放失败）/ 各因子分隔防拼接歧义（"ab"+"c" ≠ "a"+"bc"）/ 空音色合法
 │   │       │   ├── ProviderSpeechServiceTest.kt · 按协议分段、缓存文件复用与取消期间不写盘的回归测试。
 │   │       │   └── TextSegmenterTest.kt · 分段器 11 例（**失败模式全静默，故逐条钉**）：短文本不切 / 空白返空列表（空文本发服务端多 400）/ 上限非正数抛 / 每段不超限且拼回原文一致 / 优先段落边界 / 句末标点留段尾 / 超长退次级停顿 / 无标点硬切不丢字 / **硬切不劈代理对**（判据 = 段首不得是低位代理、段尾不得是高位代理；段内同时出现高低代理是正常内容不能误判）/ 切点恒推进不死循环 / 多语料×多上限拼回原文全等
-│   │       ├── java/com/mine/minechat/core/domain/prompt/
-│   │       │   ├── chat/             · （真实包名 com.mine.minechat.core.domain.chat，与上方 attachment/ 同属顶层包）
+│   │       ├── java/com/mine/mio/core/domain/prompt/
+│   │       │   ├── chat/             · （真实包名 com.mine.mio.core.domain.chat，与上方 attachment/ 同属顶层包）
 │   │       │   │   ├── ChainPagerTest.kt · ChainPager 契约单测 11 例（纯 JVM）：整链一页装得下则原链原样驻留（assertSame）/ 空链不炸 / 初始窗口 = 链尾一页 / 页长受条数与字符上限 / 翻到链首锚为 null 且窗口铺满 / ⚠ 单条超预算自成一面（劈消息 = key=message.id 的破口）/ 锚失效退化链尾一页 / 陈锚归一化 / 窗口首条含锚 / 分页窗口缩链会让 prompt 窗口跟着缩（回补全链唯一出口 = ChatSessionManager.chainForPrompt）
 │   │       │   │   └── ChainWindowTest.kt · ChainWindow 契约单测 14 例：无摘要折叠缝在链首 / 空链不炸 / 折叠缝取链上最新摘要行 / 套娃压缩取最外层摘要 / 摘要认定只看 part 类型不看时间戳 / 锚 id 窗口含锚且受 limit 截断 / limit 超长只到链尾 / 空锚从链首起 / ⚠ 锚不在链上返回空而不是回链首 / 非正 limit 返回空 / 越界起点返回空 / 无摘要时 prompt 窗口 = 原链（assertSame）/ 有摘要时自摘要起 / 重生成语义在保留段取最新摘要
 │   │       │   ├── macro/
@@ -1772,7 +1772,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MemoryMacrosInPipelineTest.kt · 记忆宏经管线注入单测（宏站位→展开→丢空全链；细目以文件为准）
 │   │       │   │   └── SkillMacrosInPipelineTest.kt · 技能宏经管线注入单测（同上链路；细目以文件为准）
 │   │       │   │   └── ToolGateMacrosInPipelineTest.kt · 门禁宏经真实组装管线 4 例：工具在场整句留、不在场塌空且不泄漏语法、`toolNames` 变化 = 揭示前后门禁开闸对照、无门禁行恒在（不依赖工具表）
-│   │       │   ├── task/               · （真实包名 com.mine.minechat.core.domain.task，与 chat/ attachment/ 同属顶层包）
+│   │       │   ├── task/               · （真实包名 com.mine.mio.core.domain.task，与 chat/ attachment/ 同属顶层包）
 │   │       │   │   ├── CompressionTestSupport.kt · 压缩单测共用装具（非测试类）：消息构造（user/assistant/summaryMsg/toolCallMsg〔未执行〕/toolDoneMsg〔已执行〕/shortChain）+ 四个假仓储（FakeModel/FakeProvider/FakeStream〔reply 可挂起，超时用例靠它；requests 记录开始 collect 序〕/ConcurrencyProbe〔在飞峰值探针〕）；全程 JVM 不碰 Android
 │   │       │   │   ├── CompressionPlannerSupport.kt · 规划器三册共用装具（非测试类，顶层 internal）：常量（TEST_WINDOW/PER_MESSAGE/BIG_TOKENS）+ 夹具（chainOf〔等长链，条数↔token 可换算〕/bigUser/bigAssistant/user/assistant/summaryMsg/toolCallMsg/toolDoneMsg）+ 断言糖（plannerConfig/plannerPlan/plannerSkip，返回已解包的 FoldPlan / SkipReason）+ 边界夹具 cfgKeeping（`window = 保留预算 × 100, keepPercent = 1` ⇒ rulerTokens 恰等预算，「保留链尾 N 条」一眼可读）；⚠ 判定口径详版 → design/功能/自动压缩/方案.md §4.1
 │   │       │   │   ├── CompressionPlannerTest.kt · 裁决契约单测 21 例 · **判定分册**（一把尺子口径）：未配压缩模型手动/自动都拦 / **未配分母（窗口 0）手动与自动都拦** / 自动档关闭不动作 / **rulerTokens 乘法在前**（128001×75 不截断、percent 0 ⇒ 0）/ 等于触发线算未越 / 手动档只豁免「开关 + 越线」（其余照拦）/ 保留段 = token 自链尾累加（条数是结果不是配置）+ 预算 0 仍保链尾 1 条 / 门禁③ 两形态（保留段吃掉整个窗口、**折叠区只剩上一条摘要**〔新口径真可达〕）/ 门禁④（自动档上限 = 触发线；新口径下折叠区非空即通过，仅极端保守档〔留 90% + 压缩比 2〕拦得住）/ effectiveRatio 解析口径（clamp 2–100）/ **targetTokensFor 五例**（30:1 = 30 万→1 万、3 万→1000 / 比例越小摘要越厚 / 向上取整 / 空折叠区返 0 且比例被夹 / 任意折叠区下 目标×比例 ≥ 折叠区 的守卫）；详版 → design/功能/自动压缩/方案.md
@@ -1780,10 +1780,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── CompressionBudgetTest.kt · 预算尺子单测 10 例：中文按字·英文 4 字符**向上取整** / 每条消息固定开销 / 工具结果计入 / 无锚点回落纯字符估算 / 有锚点 = 锚点 + 增量 + 输入 / ★ **压缩后老行与缝前旧锚点不进预算**（口径钉死）/ **附件计额 4 例（2026-11-13）：文本按大小粗估（300B→100+4）/ 视频按占位符定值 / 文件缺失与非本地按定值 / 超帽按内联帽封顶**
 │   │       │   │   ├── TaskModelResolverTest.kt · 分母/压缩模型单测 4 例：未手填回落默认 262000（含负数防御）/ 手填正数覆盖默认 / 模型行不存在仍为 0 / 会话快照压缩模型优先且空串不回退助手
 │   │       │   │   └── ContextCompressorTest.kt · 引擎契约单测 13 例：自建请求体与占位符替换（⚠ system 里不得再出现 {{ ⇒ 占位符不漏给模型）/ 模板不含 history 占位符 / **多块压缩经融合收口（4 块 + 1 融合、融合 user 带【分块 N】）/ 单块不触发融合 / 融合失败即整体失败 / 融合模板含六要素** / 并发受上限约束（在飞峰值恰 = 配置值） / 部分失败即整体失败 / 超时即失败降级 / 只收正文忽略思考流 / 模型或提供商缺失 / 空白产出、空折叠区不发请求 / renderHistory 形态（空正文保留、工具 part 不进文本）/ 计划里的目标 token 进占位符
-│   │       │   │   └─ agent/ · （真实包名 com.mine.minechat.core.domain.task.agent）
+│   │       │   │   └─ agent/ · （真实包名 com.mine.mio.core.domain.task.agent）
 │   │       │   │       ├── TaskAgentContextTest.kt · 任务代理向工具透传授权、配置与回复锚。
 │   │       │   │       └── TaskAgentRunnerTest.kt · 底座契约单测 10 例：单发请求体与终稿 / 单发忽略幻觉工具调用（工具集空 + 幻觉调用当没看见）/ 回环工具回填与 usage 求和（assistant 带 toolCalls、tool 带 id+函数名；两轮 usage 累加）/ 未知工具回填可读错误 / 流层失败事件原样返回 / 步数耗尽返回耗尽态（账本照出）/ 流层异常原样上抛 / 取消异常透传 / 进度事件序列（步始→**工具起跑**→工具结果→下轮步始，2026-10-22 补第三态）/ 无 usage 保持 null
-│   │       │   ├── toolloop/            · （真实包名 com.mine.minechat.core.domain.toolloop，与 chat/ task/ attachment/ 同属顶层包；自 feature:chat 测试随类迁移）
+│   │       │   ├── toolloop/            · （真实包名 com.mine.mio.core.domain.toolloop，与 chat/ task/ attachment/ 同属顶层包；自 feature:chat 测试随类迁移）
 │   │       │   │   ├── ToolLoopBudgetTest.kt · 轮间预算估算器单测 7 例：增量口径算术 / provider 未回报走兜底 / 兜底口径算术 / 触发线 = 窗口 × 0.8 / 三家上下文超限文案全认 / 普通失败（断流·超时·空响应）不误认 / chars↔token 同尺
 │   │       │   │   └── ToolLoopCompactorTest.kt · 轮间瘦身不变量单测 7 例：清旧只动文本（条数/配对/nativeBlocks 原样）/ nativeBlocks 不被清旧碰 / tool 消息不多于保留数恒等返回 / 切分 system 保住 + 尾部不切孤儿 / 边界落 tool 上前移吃进 assistant 伙伴 / body 不足不切 / 组装 = system + user 摘要行 + tail 原样
 │   │       │   ├── attachment/
@@ -1878,10 +1878,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │           └── card/
 │   │               ├── gen_card_golden.py · golden 基准生成器：合成真实 PNG（tEXt/zTXt/iTXt × ccv3 优先/坏块回落/IEND 后诱饵忽略）与 JSON（BOM/V1/V2/V3/dict 形 entries/position 怪癖）卡文件，调 st_pipeline/loader.load_card() 全链解析 + norm_card_entry + regex norm 产出期望（存储强转规则 = CharacterCardAssetMapper 镜像）（重新生成 = python 本文件）
 │   │               └── card_golden.json · golden 基准数据（Python 产出，含合成文件字节 base64，Kotlin 测试经 classpath 资源读取）
-│   │   └── src/test/java/com/mine/minechat/core/domain/session/SessionConfigWritesTest.kt · 会话配置更新规则合同。
+│   │   └── src/test/java/com/mine/mio/core/domain/session/SessionConfigWritesTest.kt · 会话配置更新规则合同。
 │   ├── session/                    · 会话事件日志（M0；Kotlin JVM · java-library，依赖 core:model + core:domain，零 Room/Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
-│   │   ├── src/main/java/com/mine/minechat/core/session/
+│   │   ├── src/main/java/com/mine/mio/core/session/
 │   │   │   ├── JsonlSessionLog.kt  · 写入实现：单写者（UNLIMITED Channel + 单消费者）+ seq 分配 + 行序=事实序 + 16MB 分段滚动（`<sid>.<n>.jsonl`，seq 不重置）+ 失败吞掉只记 W
 │   │   │   ├── ReverseLines.kt · 按块倒读已提交的 UTF-8 日志行。
 │   │   │   ├── SessionLogIndex.kt · 按分段与偏移读取会话日志尾页、旧页、增量和详情。
@@ -1889,13 +1889,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── PromptSnapshotStore.kt · prompt 快照内容寻址（sha256；>8KB 走 gzip；同内容幂等去重；读失败 null）；`prepare()` 纯 CPU 算引用、`writeAsync()` 专用 IO 作用域异步落盘（P1-1：发送链路不再主线程写盘，`put()` 保留同步语义给单测）
 │   │   │   ├── PromptCodec.kt      · List<PromptMessage> → 稳定 JSON（只抽协议无关列；编码稳定是 M0 重放等价判据）
 │   │   │   └── SessionRecorder.kt  · 事件表唯一入口（turn/step/prompt/tool/assistant 八法）+ Noop 空实现
-│   │   └── src/test/java/com/mine/minechat/core/session/
+│   │   └── src/test/java/com/mine/mio/core/session/
 │   │       ├── SessionLogIndexTest.kt · 验证跨段分页、实时追读及长行重开续号。
 │   │       ├── SessionLogTest.kt   · 11 例（顺序/多会话/坏行/滚动/续号/关闭后丢弃/快照往返/gzip/去重/缺快照/重放等价）
 │   │       └── RecorderTest.kt     · 4 例（编码稳定/事件序列/大结果不内联/Noop 零副作用）
 │   ├── agent/                      · Agent 主循环（M1；Kotlin JVM · java-library，依赖 core:model + core:domain + core:session，零 Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
-│   │   ├── src/main/java/com/mine/minechat/core/agent/
+│   │   ├── src/main/java/com/mine/mio/core/agent/
 │   │   │   ├── AgentLoop.kt        · 驱动模型步与工具批，按序交付插话和回执。显式依赖的子执行尚有结果未读时，在自然收口边界等候续步。
 │   │   │   ├── AgentLoopListener.kt · 回合/步边界上报口（T1.5）：onTurnStart/onStepStart/onStepEnd/onTools/onCompleted + 流式五件（TextDelta/ThinkingDelta/ToolCallStart/ToolCallResult/PartsSnapshot）+ **onLiveStats（2026-11-11 流式期实时统计快照——表盘实时跳动的事实源，不落库）** + onTurnFailed + **onTurnAborted（回合中断终局上报——AgentLoop 的 CancellationException 出口调它，内核转 TurnEnded(aborted)）** + **onNodeStarted/onNodeEnded（流程节点事件）** + **onFirstToken/onRoundAwaiting（#64 P6 轮相位事实——内核据此维护 KernelLive；与 Ports 的同名回调并存：那是消费方契约口，这是内核事实口）** + **onModelChanged（P8 T8.2 步边界换模事实——内核转 ModelChanged 事件）** + onSteerClaimed（轮内注入成功通知，落库归端口）+ **onRetry（2026-11-12 瞬态重试事实：第 attempt 次/上限/人话原因/退避时长——转圈旁「正在重试 n/m · 原因」的唯一来源）** + `None` 零成本默认；生产实现 = `core:kernel` 的 RunProgress
 │   │   │   ├── AgentInbox.kt       · 提供步边界的输入领取、确认和可取消等待；依赖由本次运行指定的回执 ID 唤醒。
@@ -1931,7 +1931,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── ReceiptDelivery.kt · 保存回执批次并构建首请求内容与回复锚点，回执独立开轮时为整批记录交付轮次标记。
 │   │   │       ├── FlowTurnPort.kt · 流程执行端口：接收发送请求、分派快照、事件监听和可选的重跑版本目标。
 │   │   │       └── TurnPipelines.kt · 内核分派：根据生效模式执行发送与重生成；流程重生成回取原用户消息及历史前缀。
-│   │   └── src/test/java/com/mine/minechat/core/agent/
+│   │   └── src/test/java/com/mine/mio/core/agent/
 │   │       ├── AgentLoopTest.kt    · 15 例（单步收口/工具回填/**收段回退（fake 端口不支持注入）**/followup 只入队不续跑/beforeNextStep/rewritten/assistant 原样/显式收口/取消/失败/步数闸 + **轮内注入：工具轮步首领取段1落库步2带插话** + **收口支插话：assistant 回填后继续** + **两段式领取：注入动作抛异常时插话留在档（2026-11-14 A1-steer 验收——未 confirm 不出队、异常原样上抛）**）
 │   │       ├── AgentInboxTest.kt   · 13 例（快照/撤回/FIFO 单条出队/**双档物理分开**/claim TURN 口径/**升级排队→立即**/改写原位/立即档优先/恢复按 kind 还原 + **两段式领取 3 例（2026-11-14）：peek 只读不出队 confirm 才移除 / confirm 幂等且只删命中 id / peek 过的条目仍可撤回**）
 │   │       ├── AgentLoopReassembleTest.kt · 4 例（**REQ 级重拼契约，2026-11-14**：每请求重组装且新前缀接回尾巴 / 轮间瘦身改写后冻结 / 溢出恢复改写后冻结 / 插话跨重拼只出现一次）
@@ -1944,7 +1944,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       └── orchestrate/        · SessionTaskResolverTest 5 例（显式命中不读归属 / 显式缺失即 Failed / 缺省回退归属 / 回退后缺失 / 会话缺失不查助手）+ ContextBudgetImplTest 5 例（手动档越线落摘要接缝 / 自动档未越线 Skipped / 引擎失败 / 引擎抛异常不外抛 / 会话行不在静默）
 │   ├── kernel/                     · Agent 内核调度（P1·T1.2；Kotlin JVM · 依赖 model+domain+session+agent，零 Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
-│   │   ├── src/main/java/com/mine/minechat/core/kernel/
+│   │   ├── src/main/java/com/mine/mio/core/kernel/
 │   │   │   ├── KernelApi.kt        · 内核三动词（**submit 只收 [TurnRequest] 数据** / cancel+cancelSession / observe StateFlow）+ runs() 排障 + `forget(sid)`（P2 会话清账）；P7 收官：LoopFactory 已随闭包退役——内核不执行代码，执行体 = 宿主注入的 TurnExecutor
 │   │   │   ├── KernelStore.kt · 内核运行、待发、目标持久化及终态与回复的原子提交契约。
 │   │   │   ├── FileKernelStore.kt · 持久化在途运行、收件箱和目标，冷启动时合并主库终态。
@@ -1970,7 +1970,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │       ├── AguiEventTypes.kt · AG-UI 1.0 type 字面量单一权威（宽容子集登记：强制面 5 型 + Text/Reasoning/ToolCall 三流式家族；STATE/SUBAGENT/ACTIVITY/RAW/CUSTOM 不登记不合成）+ outcome 取值常量（成功缺省不发、取消必须显式）
 │   │   │   │       └── AguiWire.kt · 纯函数翻译件（零网络零传输）：出向 translate(信封, 状态) → AG-UI 事件序列〔状态机合成 START/END 表现括号，内核只发事实；无 open run 的中间/终局事实丢弃（热订阅纪律）；failed 前后双发去重〕+ usage 会计翻译（input=全 prompt / output=全生成 / cached 子集 / total 桥内计算 / reasoning 缺席不编零）+ 入向 parseRunInput → TurnRequest.Send（最后一条 user 消息文本，EXTERNAL 源；垃圾形状 null）
 │   │   │   └── KernelTypes.kt · 运行和会话状态，在飞相位、输出类型与重试事实，以及包含会话视图和时间线的快照。
-│   │   └── src/test/java/com/mine/minechat/core/kernel/
+│   │   └── src/test/java/com/mine/mio/core/kernel/
 │   │       ├── KernelApiTest.kt    · 14 例（runId+RUNNING / **同会话第二次提交（2026-11-13 改断言：busy Send 入会话 inbox 而非内核队列）** / 排队项自动续跑 / 取消在飞 / **取消排队（改断言：inbox 路由项一并摘除）** / 未知 id / 跨会话并行 / turn+step 可见 / RunSource 透传到执行体 / 未装配 executor 可读失败 / **P6：replyId 气泡锚落进在飞态** / **P8：liveFor 回合相位随事实转移且随 run 终局清空（七相位全链）/ 步边界换模上报进内核事件流** / **重试态随事实亮灭（onRetry 落 KernelLive.retry、不改相位；首字到达即清）**；假执行体 = 可闸 TurnExecutor）
 │   │       ├── KernelDriverTest.kt · **驱动器续跑 8 例（2026-11-13 单队列改造验收 + 2026-11-14 C1 held 验收）**：busy Send 入 inbox 收口后按 FIFO 续跑不被并发提交插队（插话先于子代理回报 + 来源透传）/ inbox 空才轮到内核队列（Regenerate 不进 inbox）/ 立即档优先于排队档 / 停止当前轮后照常消费队列（程序化取消语义保留）/ await 对路由排队号在续跑完成后兑现 + **C1 三例：cancelSessionAndHold 挂起后收口不自动续跑且排队项留档 / 挂起后 submit 即显式继续恢复消费 / 普通取消（cancelSession）不挂起**——逐轮闸门假执行体记录请求文本与来源
 │   │       ├── RunContextBoundaryTest.kt · 兼容回执前缀、Stop 恢复握手及 wire/文件恢复授权隔离。
@@ -1991,11 +1991,11 @@ MineChat/  (D:\Mine\MineChat)
 │   │       └── wire/               · 协议契约门——KernelWireTest 10 例（事件 14 型往返逐型〔TurnEnded 含 usage 三态〕/ PartsSnapshot 八型 part 往返 / 未知 type·part·kind 容忍 / Send·Regenerate 往返 / Subagent 编码 null / 常量表锁 14 型）
 │   │           └── agui/
 │   │               └── AguiWireTest.kt · 桥契约门 12 例（逐内核型映射断言 = 方案 §3.2 期望值 / 括号配对与完整流首尾纪律 / 取消显式 outcome / failed 去重与补发 / usage 会计 / 无头事实丢弃 / 入向宽容解析）——方言冻结的机器门
-│   │   └── src/testFixtures/kotlin/com/mine/minechat/core/kernel/
+│   │   └── src/testFixtures/kotlin/com/mine/mio/core/kernel/
 │   │       └── ServiceTurnFakes.kt · 内核和生产运行时测试共享的仓库与模型流夹具。
 │   ├── flow/                       · 流程编排引擎（#65 M1；Kotlin JVM · 依赖 model+agent，零 Android——headless 可测）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
-│   │   ├── src/main/java/com/mine/minechat/core/flow/
+│   │   ├── src/main/java/com/mine/mio/core/flow/
 │   │   │   ├── FlowGraphValidator.kt · 装配期验证器（M3 终局卡后）：空图/重复 id/边端点存在/无边指 START/**无边离开 END**/保留字 id/START 出边恰一条/**终局边规则**（→END 必须是唯一出口 + 无路由标签）/**每节点必须有出口**/**至少一条终局边**/**分支节点规则**（出度>1：非空 route 标签唯一 + 至多一条默认边）/**环检测前置**（DFS 三色；环图常同时缺终局边，报环更准；条件环=M4）/孤岛拒收；失败 = FlowValidationException 可读文案
 │   │   │   ├── FlowGraphNormalizer.kt · 旧图兼容 + 特殊节点定位（M3）：`ensureTerminalEdges` 给「无出边的终端节点」补 →END 终局边（已有即跳过）；`ensureSpecialPositions` 首次把起点卡（默认 40,16）与终局卡（内容底部+160）位置写进 payload（已定过原样返回——系统永不自动移动，只有用户拖才变）；`ensureEnd` = 两者串联；纯函数不落库（载入 / mutate 各自调用）
 │   │   │   └── FlowEngine.kt · 流程引擎：节点链调度、路由选边、宏与信息结果注入；协作与历史读取由宿主提供。
@@ -2006,7 +2006,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── FlowTaskLive.kt · 并行任务实时进度投影。
 │   │   │       ├── FlowTurnService.kt · 生产 FLOW 执行体和结算。
 │   │   │       └── FlowUsageTotals.kt · 合并父流程内的模型用量。
-│   │   └── src/test/java/com/mine/minechat/core/flow/
+│   │   └── src/test/java/com/mine/mio/core/flow/
 │   │       ├── execution/VideoFlowOutputTest.kt · 视频提交回执传至下游节点。
 │   │       ├── FlowEngineTest.kt   · 执行链（headless）：顺序链全链（传递统一律+事件序+isFinal 唯一）/ 宏展开（登记簿+flow.input+未命中保留）/ 自定义输入槽覆盖信物 / 历史策略 NONE·FULL / **分支四例**（标记剥离进登记簿·全角冒号命中·无标记回落默认边·无默认边可读失败）
 │   │       ├── ParallelInfoStageTest.kt · 并行汇聚、限流、失败保留、取消、超时与结果格式测试。
@@ -2016,7 +2016,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │           └── FlowMainPromptTest.kt · 流程主节点提示词与历史回归。
 │   ├── runtime/                   · 无界面 Agent 用例装配模块
 │   │   ├── build.gradle.kts
-│   │   ├── src/main/java/com/mine/minechat/core/runtime/
+│   │   ├── src/main/java/com/mine/mio/core/runtime/
 │   │   │   ├── AgentRuntime.kt · 进程运行时和一次性恢复门。
 │   │   │   ├── AgentRuntimeFactory.kt · 内核、自由回复、FLOW、回执和工具边界装配。
 │   │   │   ├── RuntimeAgentCommands.kt · 会话执行、消息与待发用例。
@@ -2029,7 +2029,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── RuntimeTimeline.kt · 已提交时间线变化的进程投影。
 │   │   │   ├── SessionLifecycle.kt · 会话树停机与删除清理。
 │   │   │   └── WorkspaceBindingService.kt · 工作目录校验和工作区绑定切换。
-│   │   └── src/test/java/com/mine/minechat/core/runtime/
+│   │   └── src/test/java/com/mine/mio/core/runtime/
 │   │       ├── AgentRuntimeFactoryTest.kt · 生产工厂无头集成测试，覆盖 FLOW 节点与子任务的预设继承及回复落库。
 │   │       ├── InterventionRuntimeTest.kt · 验证两种主运行模式下的预设、模型、工具组、图片和单次提交。
 │   │       ├── RuntimeAutomationHistoryTest.kt · 在模型请求和子会话消息中核对 fork 历史的角色、顺序及用户输入。
@@ -2041,13 +2041,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │       └── RuntimeQueuedInputTest.kt · 普通输入在前轮收口前后送达及首条发送准备期间的顺序回归。
 │   ├── database/                   · Room 持久化（Android library · 依赖 Room + ksp）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（**无 androidTest / 不导出 schema**；无迁移链与 `schemas/`，清库重建是唯一升级路径）
-│   │   ├── src/test/java/com/mine/minechat/core/database/DaoBehaviorTest.kt · 消息树真库测试（7 例：pinned/updatedAt 排序、删会话级联、父删级联子树、版本选中切换、时间序、part_index 序、改名置顶）
-│   │   ├── src/test/java/com/mine/minechat/core/database/DaoCrudTest.kt · Room 真库验证表结构、资产级联、组边界、游标和复合配置主键。
+│   │   ├── src/test/java/com/mine/mio/core/database/DaoBehaviorTest.kt · 消息树真库测试（7 例：pinned/updatedAt 排序、删会话级联、父删级联子树、版本选中切换、时间序、part_index 序、改名置顶）
+│   │   ├── src/test/java/com/mine/mio/core/database/DaoCrudTest.kt · Room 真库验证表结构、资产级联、组边界、游标和复合配置主键。
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
-│   │   └── src/main/java/com/mine/minechat/core/database/
+│   │   └── src/main/java/com/mine/mio/core/database/
 │   │       ├── dao/AgentConfigDao.kt · 按复合所有者读写配置，清理无主行。
 │   │       ├── entity/AgentConfigEntity.kt · 按所有者保存基线、覆盖、来源与版本。
-│   │       ├── db/MineChatDatabase.kt · 主库 v61，包含消息、配置与运行终态表。
+│   │       ├── db/MioDatabase.kt · 主库 v61，包含消息、配置与运行终态表。
 │   │       ├── db/VideoDatabase.kt · 视频独立 Room 库、唯一操作索引及恢复调度 DAO。
 │   │       ├── db/FlowExecutionDatabase.kt · 流程运行独立 Room 库：运行快照与事件，按会话及 run 建索引。
 │   │       ├── entity/             · 16 实体
@@ -2086,7 +2086,7 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── datastore/                  · DataStore 设置（Android library · 依赖 core:model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
-│   │   ├── src/main/java/com/mine/minechat/core/datastore/
+│   │   ├── src/main/java/com/mine/mio/core/datastore/
 │   │   │   ├── SettingsDataStore.kt · 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON + 特效 5 键 + 用户档案 3 键 + 字体组 1 键 + 崩溃日志开关 1 键；偏好域 2026-10-14 拆至 PreferenceSettingsDataStore；themeSettings/userProfile 每次发射顺写各自 SP 镜像 + 同名 Snapshot() 首帧同步快照；effectSettings 顺写 effect 镜像 + effectSettingsSnapshot()——毛玻璃/涌动/侧边栏重进首帧不闪默认态）
 │   │   │   ├── CustomThemeStore.kt · 在同一 Preferences 事务内维护自定义主题列表及选中 ID。
 │   │   │   ├── PetSettingsDataStore.kt · 保存桌宠目标、模型、分辨率、TTS 绑定和开关。
@@ -2103,7 +2103,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── VideoProfileStore.kt · 视频专属 Preferences 文件。
 │   │   │   ├── AdvancedImageProfileStore.kt · 高级配置的独立 Preferences 文件。
 │   │   │   └── di/DataStoreModule.kt · 设置及专用 DataStore 装配，包含高级图片配置存储。
-│   │   └── src/test/java/com/mine/minechat/core/datastore/
+│   │   └── src/test/java/com/mine/mio/core/datastore/
 │   │       ├── AdvancedImageProfileStoreTest.kt · 多记录并发编辑、删除与恢复。
 │   │       ├── CustomThemeStoreTest.kt · 旧 JSON、单事务、并发写入及失败保留测试。
 │   │       └── PetSettingsDataStoreTest.kt · 验证旧绑定读取及模型、目标和运行配置独立保存。
@@ -2115,7 +2115,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/test/resources/seedance/sample.mp4 · 本地模拟下载和作品字节验证的 H.264 样本。
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
-│   │   ├── src/main/java/com/mine/minechat/core/network/
+│   │   ├── src/main/java/com/mine/mio/core/network/
 │   │   │   ├── util/JsonOrNull.kt  · null-safe JSON 取值助手（jsonObjectOrNull/jsonArrayOrNull/jsonPrimitiveOrNull）
 │   │   │   ├── util/MergeJson.kt   · JsonObject.deepMerge 深度合并（overlay 的 JsonNull 键=从基体摘除，**嵌套层递归摘除**：嵌套对象先自清一遍，清空后连父键一并摘〔`{"thinkingConfig":{}}` 无意义不发〕；两侧同为对象递归合并、标量覆盖；供三协议 wire 体注入 extraBody 思考配置（**2026-10-26 合并前先 `withoutReservedKeys` 封口**：`stream`/`stream_options`/`model`/`messages` 属请求骨架，用户模板不得改写——否则模板写 `stream:false` 会让 SSE 解析静默挂到看门狗判死；回归 `ExtraBodyReservedKeyTest`）——Gemini 默认档的 `thinkingLevel: null` 靠它整个不发）
 │   │   │   ├── chat/ChatRequestMedia.kt · 图片输入能力过滤与占位、请求级 MP4 容量限制、最新用户轮优先与 Base64 编码
@@ -2177,7 +2177,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │       ├── Auth.kt · 鉴权头唯一收口：OpenAI / OpenAIResponses→Bearer / Claude→x-api-key + anthropic-version（ANTHROPIC_VERSION 常量唯一权威）/ Google→x-goog-api-key；密钥一律 trim（未 trim 时官方回 401 且报错不提空白）。**不处理条件头**（Claude 的 anthropic-beta 取决于请求体，留 ClaudeBetaHeaders）、不管取消/超时/重试
 │   │   │       └── HttpFailure.kt · 非 2xx → 用户可读文案唯一落点（400/401/403/404/429/5xx 各给可行动提示，未知码回退「请求失败（码）」；原始响应体细节归抓包页——响应体采集接线后这句才真正成立）
 │   │   │   └── di/NetworkModule.kt · 绑定共享 HTTP 客户端、抓包仓库和聊天、模型、图像、语音、检索及 Vercel 的网络实现。
-│   │   └── src/test/java/com/mine/minechat/core/network/
+│   │   └── src/test/java/com/mine/mio/core/network/
 │   │       ├── chat/ChatMediaUrlsTest.kt · 图片出站 URL、Base64 降级、历史删除占位与请求体测试。
 │   │       ├── chat/ChatStreamCancelTest.kt · 停止按钮取消感知回归 2 例（本地 ServerSocket 假服务端）：零字节静默期取消→看门狗协程立即 call.cancel() 关 socket（服务端 3s 内观测断连；独立 SupervisorJob scope 防僵尸收流协程拖垮断言）/有心跳无 data 行取消→ensureActive 下一行即抛 CancellationException（修前无挂起点僵死到看门狗）
 │   │       ├── chat/ChatStreamTimeoutNarrowingTest.kt · **停滞阈值收窄**回归 1 例：宽 5s/窄 1s，服务端发一行后永久静默 ⇒ 断言耗时 <3.5s（收窄生效≈1s / 未生效≈5s）+ 必须抛 IOException。钉的是「首字节前宽、进流后收窄」这条无结构约束的状态机（漏写即退化为断流干等两分钟，而所有既有测试都在数据到达后立刻结束故不会红）。契约要点：静默超时**抛 IO 异常交上层中断**，不发 Failed（Failed 专用于「自然结束但缺标记」）
@@ -2227,7 +2227,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   ├── NOTICE.md               · 外来源码溯源登记：`src/main/assets/turndown.js`（HTML→Markdown，mixmark-io/turndown 浏览器构建，MIT，26,759 字节 + sha256 全串；未改源码，升级 = 整文件替换并更新表内哈希）
 │   │   ├── src/main/assets/turndown.js · Turndown 浏览器版单文件（url_content 的 markdown 档注入执行；只读一次进程内缓存；读取失败仅该档可读错误，html/text 不受影响）
-│   │   ├── src/main/java/com/mine/minechat/core/tools/
+│   │   ├── src/main/java/com/mine/mio/core/tools/
 │   │   │   ├── webview/WebViewRelease.kt · 网页抓取与浏览器共用的 WebView 释放逻辑
 │   │   │   ├── util/CancellableHttp.kt · **可取消阻塞 HTTP（2026-11-11 停止线）**：`Call.executeCancellable()`——OkHttp 不理线程中断，取消唯一手段 = call.cancel() 掐 socket；看门狗协程在调用方被取消时掐 call（挂 IO 池另一根线程，与 ChatStreamRepositoryImpl 的 SSE 看门狗同构）
 │   │   │   ├── local/MoegirlTools.kt · 萌娘百科本地工具（moegirl_search/page/sections 三子工具 + moegirlTools(base) 聚合 + MOEGIRL_TOOL_ID；OkHttp GET api.php **走 executeCancellable（2026-11-11 停止线）**；三子工具为 class 收共享客户端——工厂里 base.newBuilder() 派生一次爬页面客户端（connect 15s/read 15s）共用，不自建连接池）
@@ -2310,7 +2310,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── SessionToolPolicy.kt · 工具分类与三档准入矩阵
 │   │   │   ├── ToolDispatcherImpl.kt · 按声明和权限执行工具，传递运行能力并截断超长文本，保留工具真实返回的派遣依赖。
 │   │   │   └── di/ToolModule.kt · toolModule：McpOAuthCoordinator、McpToolRegistry、SessionPermissionController、ToolRevealRegistry 与 ToolDispatcher。
-│   │   └── src/test/java/com/mine/minechat/core/tools/
+│   │   └── src/test/java/com/mine/mio/core/tools/
 │   │       ├── SessionPermissionTest.kt · 档位、确认归属、后台边界与撤销测试
 │   │       ├── mcp/McpProtocolNegotiationTest.kt · 2026-07-28 无状态核心、Streamable HTTP 回退/404 重建/DELETE、分页/tasks 与 401 续票回归。
 │   │       ├── mcp/McpResultParserAndOAuthTest.kt · 多模态/结构化结果、annotations 与 OAuth 2.1 PKCE 全链单测。
@@ -2340,13 +2340,13 @@ MineChat/  (D:\Mine\MineChat)
 │   ├── plugin/                    · 插件引擎（Rhino 沙箱；Kotlin JVM · java-library · 依赖 core:domain + rhino 1.9.2 + serialization/coroutines；方案 → design/功能/插件生态/方案.md D2/D3——插件 = ToolSource.PLUGIN 进同一目录）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（rhino api + core:domain api + serialization 插件 + jupiter 三件套）
 │   │   └── src/
-│   │       ├── main/java/com/mine/minechat/core/plugin/
+│   │       ├── main/java/com/mine/mio/core/plugin/
 │   │       │   ├── PluginSandbox.kt · 执行 Rhino 插件，限制宿主类访问、指令数量和执行时间，提供白名单桥。
 │   │       │   ├── PluginManifest.kt · manifest.json 模型（id/name/version/permissions/tools——2026-11-09 pages/UI DSL 退役，旧 manifest 的 pages 键被 ignoreUnknownKeys 静默容忍）+ 解析校验（id·工具名只收小写字母数字下划线；未知权限 fail-closed 拒装；工具名查重）
 │   │       │   ├── PluginBridges.kt · 桥面：按 manifest 权限声明注册（未声明 = JS 侧 undefined）；http 桥 mc_http_get/mc_http_post（HttpURLConnection，15s 超时 + 1M 截断 + 只收 http/https——入口一道守卫）
 │   │       │   ├── PluginTool.kt · 插件工具（Tool 实现）：definition source=PLUGIN·group=插件 id·审批默认 ASK（第三方代码每调先过闸）；JS 契约 = main.js 定义与工具同名函数，invoke 一次求值「装载+调用」，IO 走 Dispatchers.IO
 │   │       │   └── PluginManager.kt · 插件管理器：pluginsDir/<id>/ 文件系统即真相 + state.json 启停态（损坏按全启用兜底）+ stageFromZip（zip-slip 守卫 + manifest 预检）+ installFrom 安装门（语法编译检查 + 工具函数在场干跑 + 撞现役名拒装 + 原子换位；removeSource=false = 生成区装后保留源目录）+ pluginTools()（enabled 插件工具面）+ **scanDevPlugins（2026-11-09 生成区扫描：各工作环境 /workspace 根与一级子目录里 manifest.json+main.js 齐备者，env 名宽容取 meta.json，坏 manifest 跳过不炸；runAction 已随 UI DSL 退役）**
-│   │       └── test/java/com/mine/minechat/core/plugin/
+│   │       └── test/java/com/mine/mio/core/plugin/
 │   │           ├── PluginSandboxExecuteTest.kt · 样例执行 6 例：字符串加工与函数定义 / JSON 解析序列化 / 桥白名单注册件可调且收参 / 未注册宿主能力 undefined / 脚本错误转可读异常 / undefined 归一 null
 │   │           ├── UnguardedRhino.kt · 沙箱回归测试使用的对照实现。
 │   │           ├── PluginSandboxEscapeTest.kt · 逃逸攻防 5 例（M0 守卫必要性活体证明）：无守卫时 Java 互操作可达（危险演示，守卫必要性的证据）/ 守卫在场 java 直取被拦 / Packages 绕路被拦 / Class 的 forName 绕路被拦 / 反射伪装被拦
@@ -2358,8 +2358,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：独立桶不碰主库/destructive 有意为之/唯一暴露面 search_knowledge 零隐式注入/形态 B 未实施须明令/工具不抛异常/依赖边界/单测门）
 │   │   ├── build.gradle.kts        · Room 与单测配置，NDK/CMake 构建 USearch JNI。
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
-│   │   ├── schemas/com.mine.minechat.core.knowledge.db.KnowledgeDatabase/1.json · Room schema 导出（version=1）
-│   │   ├── schemas/com.mine.minechat.core.knowledge.db.KnowledgeDatabase/2.json · Room schema 导出，包含原文分段表。
+│   │   ├── schemas/com.mine.mio.core.knowledge.db.KnowledgeDatabase/1.json · Room schema 导出（version=1）
+│   │   ├── schemas/com.mine.mio.core.knowledge.db.KnowledgeDatabase/2.json · Room schema 导出，包含原文分段表。
 │   │   ├── NOTICE.md               · USearch 源码、校验和、许可证及 Android 构建溯源。
 │   │   ├── consumer-rules.pro      · 保留 USearch JNI 绑定类与方法。
 │   │   ├── src/main/assets/LICENSES/USearch-Apache-2.0.txt · 随包的上游许可证。
@@ -2367,7 +2367,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── CMakeLists.txt      · 校验源码归档，编译 Android USearch 共享库。
 │   │   │   ├── usearch_jni.cpp     · USearch C 接口的 JNI 封装。
 │   │   │   └── vendor/usearch-2.26.6.zip · 固定版本的上游源码归档。
-│   │   ├── src/main/java/com/mine/minechat/core/knowledge/
+│   │   ├── src/main/java/com/mine/mio/core/knowledge/
 │   │   │   ├── entity/             · 库、文档、原文分段和索引块四实体。
 │   │   │   │   ├── KnowledgeBaseEntity.kt · 库实体（knowledge_base：id/name + 检索配置五列 embedding_model_id/rerank_model_id/top_k/threshold/dimensions(NULL=不传)/created_at；嵌入/排序模型为主库软引用 id）
 │   │   │   │   ├── KnowledgeDocumentEntity.kt · 文档元数据和索引状态，外键归属知识库。
@@ -2393,17 +2393,17 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── KnowledgeBaseRepositoryImpl.kt · 库配置读写，删库同步清除 ANN。
 │   │   │   ├── KnowledgeIndexRepositoryImpl.kt · 文档、原文、向量入库及检索。向量变化和文件删除同步清除 ANN。
 │   │   │   └── di/KnowledgeModule.kt · knowledgeModule：Room 实例（fallbackToDestructiveMigration）+ 3 DAO 单例 + KnowledgeBase/IndexRepository 两 domain 接口绑定（Embedding/Rerank 客户端在 core:network networkModule）
-│   │   └── src/test/java/com/mine/minechat/core/knowledge/
+│   │   └── src/test/java/com/mine/mio/core/knowledge/
 │   │       ├── chunk/ChunkerTest.kt · 切块单测 6 例（空白文本空表/短段落空行连接合并/段落边界封块/超长单段滑窗重叠（步长 8 三窗）/CRLF·CR 归一/不产空白块）
 │   │       ├── KnowledgeDocumentLifecycleTest.kt · Room 原文、精确分页、并发删除与索引清理回归。
 │   │       ├── search/AnnIndexStoreTest.kt · 缓存复用、失效期间取消构建及数据库替换回归。
 │   │       ├── search/SearchMathTest.kt · 检索数学、余弦相似度、编解码往返与 DocParser 校验单测。
 │   │       ├── search/HybridFusionAndDocxTest.kt · 双语分词提取、RRF 混合重排救回与 DOCX 抽取单测。
 │   │       └── search/QueryVectorCacheTest.kt · 查询向量缓存单测 5 例（未过期命中同一实例 / **键含问句全文而不是哈希** / 封顶后丢取得最早的一条 / 封顶时优先清过期项而不是丢活条目 / 默认上限与默认时长即声明值）——判据写错全是**静默**的（只表现为「多打一次网络」或「端上别的 query 的向量」），故值一条测试
-│   ├── automation/                 · 自动化任务引擎（2026-11-09 通用任务系统重构：统一自动化 = 通用任务系统，记忆沉淀只是注册的一条 SYSTEM 任务；Android library · namespace com.mine.minechat.core.automation · 依赖 core:model/domain + coroutines/serialization/Koin）
+│   ├── automation/                 · 自动化任务引擎（2026-11-09 通用任务系统重构：统一自动化 = 通用任务系统，记忆沉淀只是注册的一条 SYSTEM 任务；Android library · namespace com.mine.mio.core.automation · 依赖 core:model/domain + coroutines/serialization/Koin）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（compileSdk 37 / minSdk 26；JUnit5 + useJUnitPlatform）
 │   │   └── src/
-│   │       ├── main/java/com/mine/minechat/core/automation/
+│   │       ├── main/java/com/mine/mio/core/automation/
 │   │       │   ├── engine/
 │   │       │   │   ├── AutomationEventBus.kt · 触发事件和结果呈现通知，业务投递走领域端口。
 │   │       │   │   ├── AutomationChildEngine.kt · 复用自动化子会话执行框架，按触发锚派生并交回结果。
@@ -2416,18 +2416,18 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── CronExpression.kt · 严格解析五段数字表达式，按规则和时区计算下次匹配。
 │   │       │   │   └── TimeTriggerEngine.kt · 进程内定期扫描 + 互斥 tickNow 系统唤醒入口，持续回调最早下次触发时间。
 │   │       │   └── di/AutomationModule.kt · 装配事件总线、运行器、按时和按轮次派发及结果通知。
-│   │       └── test/java/com/mine/minechat/core/automation/
+│   │       └── test/java/com/mine/mio/core/automation/
 │   │           ├── engine/ConfiguredAutomationDispatchTest.kt · 验证分批取最近轮、重生成去重、无历史与摘要边界及子会话回传。
 │   │           ├── engine/AutomationDispatchTest.kt · 验证原会话唤醒、内置动作等价派发和缺预设跳过。
 │   │           ├── engine/AutomationEventBusTest.kt · 验证全部事件及其载荷到达订阅者。
 │   │           ├── engine/RoundAutomationEngineTest.kt · 覆盖轮次、重生成、定时回传和内置任务执行分流。
 │   │           └── trigger/TriggerSchedulerTest.kt · 验证时间触发器及 CRON 的严格校验、跨闰年和夏令时。
 │   │           └── trigger/TimeTriggerWakeupTest.kt · 验证 tickNow 唤醒时刻计算、回调与全停用清零。
-│   ├── backup/                     · 整机备份/覆盖恢复引擎（M1；Android library · namespace com.mine.minechat.core.backup · 依赖 core:model/domain/database/datastore/memory/knowledge + coroutines/serialization/Koin；方案 design/功能/数据管理/方案.md；对账零 Koin 在 app startKoin 前跑）
+│   ├── backup/                     · 整机备份/覆盖恢复引擎（M1；Android library · namespace com.mine.mio.core.backup · 依赖 core:model/domain/database/datastore/memory/knowledge + coroutines/serialization/Koin；方案 design/功能/数据管理/方案.md；对账零 Koin 在 app startKoin 前跑）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（compileSdk 37 / minSdk 26；JUnit5 + useJUnitPlatform）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   └── src/
-│   │       ├── main/java/com/mine/minechat/core/backup/
+│   │       ├── main/java/com/mine/mio/core/backup/
 │   │       │   ├── BackupPaths.kt · 数据库、偏好、媒体及恢复暂存目录清单。
 │   │       │   ├── BackupContainer.kt · `.mcb` 公开头（MINEBK/formatVersion/encrypted/headerLen/headerJson/headerSha256）编解码 + 长度上限
 │   │       │   ├── BackupCrypto.kt · PBKDF2-HMAC-SHA256 600k + AES-256-GCM 1MiB 分块编排；头校验、AAD 绑定、peek/open、明文直拷
@@ -2443,14 +2443,14 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── RestoreReconciler.kt · 启动对账：COMMITTED 清理并清 success 报告 / APPLYING·ROLLBACK_READY 回滚 / PREPARED 清暂存；无状态时清旧 success、保留 failure
 │   │       │   ├── DataBackupRepositoryImpl.kt · estimate/peek/inspect/exportTo/importFrom/cancel/lastRestoreReport；Mutex + MaintenanceGate；关库后失败一律 NeedsRestart
 │   │       │   └── di/DataBackupModule.kt · BackupPaths/SnapshotTaker/DataBackupRepository 绑定
-│   │       └── test/java/com/mine/minechat/core/backup/
+│   │       └── test/java/com/mine/mio/core/backup/
 │   │           ├── BackupCryptoTest.kt · 9 例（加密/明文/空载荷往返、错口令、篡改、截断、尾多余、头不一致、peek）
 │   │           ├── RestoredVideosTest.kt · 恢复数据库后的跟踪与已完成作品状态验证。
 │   │           ├── ZipGuardTest.kt · 5 例（合法解包、段/库哈希、路径穿越、重复条目）
 │   │           ├── RestoreStateMachineTest.kt · 5 例（apply/rollback/cleanupCommitted/cleanupPrepared/未完成状态拒绝二次 apply）
 │   │           └── RestoreReconcilerTest.kt · 5 例（COMMITTED 清 success / 无状态清旧 success / 保留 failure / APPLYING 经 reconciler 回滚 / PREPARED 只清暂存）
 │   ├── audio/                      · Android 录音、解码、语音交互、播放与响度采样。
-│   │   ├── src/main/java/com/mine/minechat/core/audio/
+│   │   ├── src/main/java/com/mine/mio/core/audio/
 │   │   │   ├── AudioSource.kt · 录音能力接口：`isRecording` / **`amplitude: StateFlow<Float>`**（0..1 归一化实时响度，录音期才有值 ~20Hz，非录音期恒 0）/ `start(scope)` / `stop(): ByteArray?` / `cancel()`。**语义约定**：start 幂等（已在录不产生第二条流）/ stop 返 WAV 字节、没录到东西返 null（调用方据 null 区分「太短」与「有音频」）/ 异常文案必须面向用户可读。抽接口的唯一目的是让 `VoiceInputController` 状态机可纯 JVM 测（构造真 AudioRecord 必须真机）
 │   │   │   ├── PlaybackLevels.kt · 按 PCM 分箱计算播放响度并按文件播放位置读取。
 │   │   │   ├── TtsPlaybackController.kt · 共用 TTS 播放和响度状态，支持全局默认及显式配置。
@@ -2460,7 +2460,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── VoiceSampleDecoder.kt · 从 Android 文件 URI 解码原始或压缩音轨。
 │   │   ├── VoiceSamplePcm.kt · 单声道混音、连续重采样、WAV 封装与时长约束。
 │   │   └── AudioRecorder.kt · 录制单声道 PCM16 WAV，采样率随调用指定，ASR 默认 16 kHz。
-│   │   └── src/test/java/com/mine/minechat/core/audio/
+│   │   └── src/test/java/com/mine/mio/core/audio/
 │   │       ├── PlaybackLevelsTest.kt · 验证实际样本分箱、静音及尾部测量。
 │   │       ├── VoiceSamplePcmTest.kt · 验证分块立体声、重采样后的时长和两种录音的时长边界。
 │   │       ├── WavWrapTest.kt · 8 例（总长度/四标记位置/采样率=16000 且与常量同源/声道位深/字节率与块对齐/两长度字段自洽/PCM 原样搬运/空 PCM 不崩）
@@ -2729,7 +2729,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（knowledge 模板去 room/ksp 加 kotlin.serialization；无 AndroidManifest——AGP 9 库模块自动生成；JVM 单测 jupiter 三件套；androidTest 基建 testInstrumentationRunner + androidx.junit/runner；packaging jniLibs useLegacyPackaging=true——**测试 APK 也解压真二进制**供 app-uid 探针冒烟〔app 侧同名配置不传播到 library 测试 APK〕）
 │   │   └── src/
 │   │       ├── main/jniLibs/arm64-v8a/ · 原生可执行二进制五件伪装 lib*.so（librg=ripgrep 15.2.0 musl 静态 / libbusybox=busybox 1.31.0 静态〔arm64 位为 AArch32 armv8l〕/ libjq=jq 1.8.2〔**glibc 静态**——app-uid 裸 exec 必被 zygote seccomp SIGSYS 杀（set_robust_list/rseq 不在白名单），唯一正当消费形态 = proot 容器内（SIGSYS 拦截仿真 -ENOSYS），探针 jq 腿经 proot，见 NOTICE ①〕 / libproot_exec+libproot_loader=proot 5.1.107.92 Termux 自包含两件套〔exec 动态仅依 libc/liblog + loader 纯静态，M2 shell 面消费〕；**单 ABI = 只留 arm64-v8a**——x86_64 原生 Android 真机绝迹，省压缩 ≈3.96MB，缺席机降级 = Probe 判缺回 Kotlin 引擎/shell 可读错误；封装条款 ops.md §1.5，app 侧 useLegacyPackaging=true 安装期解压才可 exec；溯源 sha256 验证 = NOTICE.md）
-│   │       ├── main/java/com/mine/minechat/core/workenv/
+│   │       ├── main/java/com/mine/mio/core/workenv/
 │   │       │   ├── filecore/       · L0 纯 Kotlin 文件沙箱
 │   │       │   │   ├── WorkEnvLimits.kt · 限额常量唯一权威（读 512K〔转发 core:model WORKENV_READ_MAX_BYTES——domain 接口默认参数引用它〕/写 2M〔**AI 侧 only**〕/**编辑器写 64M `EDITOR_WRITE_MAX_BYTES`——与 AI 写入是两把尺子：AI 几千字就够，用户改 10MB 日志是正常需求，用 2M 卡住等于"能打开不能存"**/列表 500/搜索 100/行 200 字/导入·导出 20M/grep 跳文件 512K/rg 超时 15s/探测 3s；改数字 = 改产品口径先过方案 §1 D6）
 │   │       │   │   ├── PathGuard.kt · 路径守卫（一切相对路径唯一闸：空串/绝对路径/前导斜杠拒、反斜杠归一、canonical + 前缀 + separator 校验——拒 .. 逃逸与同前缀兄弟目录欺骗；违规返回 null 不抛）
@@ -2746,7 +2746,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── RootfsMeta.kt · 容器 meta.json（`envs/<id>/rootfs/meta.json`）：@Serializable imageId/**displayName**〔M4 新增：登记表退役后唯一展示名来源〕/version/abi/sha256/sizeBytes/installedAt/sourceUrl/verified〔恒 false〕；读写 = 原子替换、损坏=null；toImageInfo 投影 displayName 空则回落 imageId
 │   │       │   │   ├── TarReader.kt · 低层 tar 流读取器（512B 块 + 头部校验和验证 + ustar prefix + GNU 'L'/'K' 长名 + PAX 'x' path·linkpath 两键〔'g' 全局跳过〕；base-256 拒收、扩展头 1MB 上限、半块 EOF=截断报错；TarEntry 头模型 + TarExtractException 可读异常）
 │   │       │   │   ├── TarGzExtractor.kt · .tar.gz 物化器（GZIPInputStream + TarReader；安检三闸 = normalizeTarPath 拒 ..·绝对路径〔抛可读异常〕/ safeResolve canonical 前缀〔复用 PathGuard〕/ symlink 目标解链校验逃逸拒收；绝对目标 symlink=chroot 语义以根树重锚并相对化落链〔Alpine 真镜像 306/335 条绝对形〕；hardlink 降级复制、FIFO/设备跳过；mode→owner rwx、mtime 落地；协作取消每条目一拍；返回落地条目数 + onEntry 进度回调）
-│   │       │   │   ├── RootfsPatcher.kt · 五修（幂等：DNS〔已有非回环解析器不动；symlink/缺失/只剩回环 → 重写默认三源含 223.5.5.5 + edns0〕/ hosts v4+v6 localhost 各查各补〔含 hostname 别名〕/ hostname 空缺才写 minechat / etc/default/locale LANG=C.UTF-8 / android_gid_<id> 组名映射〔/proc/self/status Groups，groupIds 注入缝供测试〕+ tmp·var/tmp 世界可写·root 收紧；etc/ 缺失静默）
+│   │       │   │   ├── RootfsPatcher.kt · 五修（幂等：DNS〔已有非回环解析器不动；symlink/缺失/只剩回环 → 重写默认三源含 223.5.5.5 + edns0〕/ hosts v4+v6 localhost 各查各补〔含 hostname 别名〕/ hostname 空缺才写 mio / etc/default/locale LANG=C.UTF-8 / android_gid_<id> 组名映射〔/proc/self/status Groups，groupIds 注入缝供测试〕+ tmp·var/tmp 世界可写·root 收紧；etc/ 缺失静默）
 │   │       │   │   ├── RootfsDoctor.kt · 落盘状态判定——**M4 env-keyed**：`envRootfsDir(envDir)` = `envs/<id>/rootfs/`、`envRootTree(envDir)` = 其下 `root/`、`check(envDir)` 静态三态（已装 = meta 在 + `root/bin/sh` isFile；缺腿 = Broken）；`imageDir/rootTree/rootfsDir`（M2/M3 共享按 imageId）**已退役**
 │   │       │   │   ├── RootfsDownloader.kt · 下载器接口（测试缝：dest 落件 + 边下边算 sha256 单遍返回十六进制全串 + onProgress + isActive 协作取消）+ HttpRootfsDownloader 实现（HttpURLConnection 30s 连接/60s 读超时、512KB 进度节拍、非 200 抛 IOException）
 │   │       │   │   ├── RootfsInstaller.kt · 安装链编排——**M4 env-keyed**（一区一容器）：per-envId Mutex/状态流〔同区拒双跑、异区并行〕；failover 逐源下载 → **sha256 一律不校验**〔首个可用源即收，实算值照记 meta 排查〕→ TarGzExtractor 解压 staging → 五修 → meta 写 staging → 目录 rename 原子换位〔旧树 .old-*，失败回滚〕→ Doctor 复检；**落点 = `envs/<id>/rootfs/`**（删工作区递归带走 = 同生共死）；uninstall 只删本区；`rootTreePath(envId)` 路径现取；`startInstall(envId)` 后台受理〔pendingStarts 去重 + 进程级作用域，失败进 failures 流〕；工作区不存在 = 前置可读错误
@@ -2789,7 +2789,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── WorkEnvRepositoryImpl.kt · WorkEnvRepository 实现（Store 阻塞文件操作统一包 Dispatchers.IO；setRootfsId/getRootfsId 容器绑定两腿同 IO 调度；**引擎惰性**：构造收 `() -> WorkEnvEngine` + by lazy，次构造直收引擎给单测）
 │   │       │   ├── WorkEnvFileRepositoryImpl.kt · WorkEnvFileRepository 实现（用户侧 null/false 契约唯一收敛点：io(op){}——CancellationException 先重抛、其余异常收敛 null/false 并落 MineLog.w（TAG=WorkEnvRepo + 操作名）；delete/createEntry 收敛 Boolean、stats 兜零值、capabilities suspend+IO 调度（首调真 exec 多枚））
 │   │       │   └── di/WorkEnvModule.kt · workenvModule：WorkEnvEngine(androidContext()) 单例 + 三 domain 接口绑定（WorkEnvRepository〔`WorkEnvRepositoryImpl { get() }` 引擎惰性〕/ WorkEnvFileRepository / LinuxEnvRepository〔engine.linuxEnv 门面〕）+ ToolApprovalGate 单例（WorkEnvApprovalGate，workenv_shell 与 T17 弹窗 UI 消费同一实例）+ BackgroundJobCenter 单例（#70，feature:chat 后台中心消费）；AI 工具面 workenvTools 在 app ToolCatalog 现场组——工具实例持运行期选择态，对齐 knowledgeTools 先例
-│   │       ├── test/java/com/mine/minechat/core/workenv/ · JVM 单测 28 文件 182 例（JUnit5 + @TempDir + 中文反引号名；含 BackgroundJobRegistryTest 13 例〔启动即回/完成落盘/失败可读/超时保留部分输出/未知 null/截断透传/取消转 cancelled/取消已结束幂等/取消未知 null/状态流快照 + 多作业全量 + onSettled 三终态回调（完成/失败/取消）〕+ BgResultTextTest 8 例 + WorkEnvBgRunToolTest 3 例〔终态→事件映射：完成投 FINISHED/失败投 FAILED/取消与运行不投〕+ ShellSessionManagerTest 忙会话不被 TTL 收割；动 filecore/probe/store/linuxenv/approval/tool 语义必须跑 :core:workenv:testDebugUnitTest）
+│   │       ├── test/java/com/mine/mio/core/workenv/ · JVM 单测 28 文件 182 例（JUnit5 + @TempDir + 中文反引号名；含 BackgroundJobRegistryTest 13 例〔启动即回/完成落盘/失败可读/超时保留部分输出/未知 null/截断透传/取消转 cancelled/取消已结束幂等/取消未知 null/状态流快照 + 多作业全量 + onSettled 三终态回调（完成/失败/取消）〕+ BgResultTextTest 8 例 + WorkEnvBgRunToolTest 3 例〔终态→事件映射：完成投 FINISHED/失败投 FAILED/取消与运行不投〕+ ShellSessionManagerTest 忙会话不被 TTL 收割；动 filecore/probe/store/linuxenv/approval/tool 语义必须跑 :core:workenv:testDebugUnitTest）
 │   │           ├── filecore/PathGuardTest.kt · 路径守卫 8 例（正常解析/嵌套不存在也可解析/.. 逃逸/绝对路径两形态/空串纯点/同前缀兄弟欺骗/反斜杠归一/符号链接逃逸——Windows 无权限即跳过，真机语义归红队验收）
 │   │           ├── filecore/GlobMatcherTest.kt · glob 翻译 6 例（basename 任意深度/含斜杠全路径/** 匹配零层/单星不跨段+问号恰一字符/花括号可读拒绝/空模式拒绝+正则元字符字面转义）
 │   │           ├── filecore/EditPatcherTest.kt · 精确替换 6 例（唯一替换/空 old_text 拒并指引 write_file/零匹配/多匹配报数 3/replaceAll 全替/不重叠计数 aa 在 aaa 只算一次）
@@ -2815,13 +2815,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │           ├── store/WorkEnvMetaTest.kt · 验证旧元数据兼容、共享挂载开关、授权撤销与工作区删除归属
 │   │           ├── tool/GrepPagesTest.kt · grep 后处理纯函数 6 例（M8 新增：分页跳过再截取/hasMore 两判据/content 行号开关与前缀回填/files 去重保序 + count 聚合/上下文行块现场读文件 + 块间 -- + 越界行缺失/文件缺失只剩命中行）
 │   │           └── tool/ShellResultTextTest.kt · shell 结果文本 6 例（成功结果行形态+尾空白裁剪/非零退出码原样回填不转失败/无输出占位/截断尾注限额明示/超时文本带部分输出供自纠/拒绝文本对方案契约+❌ 前缀归工具层）
-│   │       └── androidTest/java/com/mine/minechat/core/workenv/ · 真机冒烟 2 文件 6 例（T19 · 企业规定「UI 归用户自测、逻辑写成测试」落点；跑 :core:workenv:connectedDebugAndroidTest 或 am instrument 手动）
+│   │       └── androidTest/java/com/mine/mio/core/workenv/ · 真机冒烟 2 文件 6 例（T19 · 企业规定「UI 归用户自测、逻辑写成测试」落点；跑 :core:workenv:connectedDebugAndroidTest 或 am instrument 手动）
 │   │           ├── linuxenv/SymlinkSmokeTest.kt · symlink 冒烟 4 例（JVM 环境性跳过例〔Windows symlink 权限〕Android 真跑：HostBinFarm 幂等/错链重建走真 Os.symlink + TarGzExtractor 相对 symlink 落地穿链可读 + **绝对目标重锚相对化〔「安装永判损坏」根因〕**；tar 夹具 = TarTestUtil 同格式最小复刻〔androidTest 引不到单测源集〕）
 │   │           └── probe/CapabilityProbeSmokeTest.kt · app-uid 探针冒烟 2 例（常驻门：① 探针全形态真 exec + 裸 exec 明细存档〔jq-raw exit 159 = glibc 件 SIGSYS 语境〕，断言四枚全在场（jq 经 proot）；② proot 追踪双闸门 = 裸 ptrace 硬门〔**M2 shell 物理前提的应用内实证**〕+ jq 消费语境可用〔proot 追踪下版本横幅现形，env 三件走生产同款 ProotCommand.env〕）
 │   ├── memory/                     · 三层记忆引擎，包含文件、会话整理、工具和变更记录。
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（knowledge 模板同款：room runtime/ktx + ksp compiler；JVM 单测 jupiter 三件套）
 │   │   └── src/
-│   │       ├── main/java/com/mine/minechat/core/memory/
+│   │       ├── main/java/com/mine/mio/core/memory/
 │   │       │   ├── entity/         · 三实体（复合主键均为域语义键；run 行自增 id——历史追加语义）
 │   │       │   │   ├── MemoryChangeEntity.kt · 文件条目、操作、来源、来源时间及跨层沿革。
 │   │       │   │   ├── MemoryFileEntity.kt · 文件实体（memory_file：scope_type+scope_id+category+name 四元组主键——栏是一等列〔PROFILE/COMPREHENSIVE〕、name 即显示标题，无路径列；**pinned 常驻开关〔只管进不进注入池〕+ sort_order 全列列表序**〔常驻与否都参与排序；注入池按此序挑常驻项〕）
@@ -2848,21 +2848,21 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MemoryTools.kt · 记忆工具组装配，含三域文件读写和小说场景登记。
 │   │       │   │   └── StorySceneTool.kt · 在配置适用的主会话为本轮正文提交场景变化。
 │   │       │   └── di/MemoryModule.kt · 装配记忆数据库、文件工具和自动化事务批次。
-│   │       └── test/java/com/mine/minechat/core/memory/
+│   │       └── test/java/com/mine/mio/core/memory/
 │   │           ├── guard/MemoryContentGuardTest.kt · 护栏 8 例（身份证/卡号正反例〔含空格卡〕/SSN/手机号与流水号不误杀/干净文本直通）
 │   │           ├── store/ · 文件名、frontmatter、文件读写和历史测试。
 │   │           │   └── MemoryBatchTest.kt · Room 事务、跨层移动、冲突、遗忘和旧库重建。
 │   │           ├── tool/ · M2 域分流 7 例（缺省 assistant / global 显式 / 无助手可读错误 / 缺省读三段 / 同路径两域各读各的 / edit / delete）+ session 3 例（写 SESSION 域 / 读 session 域同路径不串 / 无会话语境可读错误）+ **MEMORY 溯源 2 例（2026-11-09 派发统一：会话路 write 落源会话 SESSION 域与源助手域 / 全局沉淀无父级两域全关只写 GLOBAL）——语境全部从 ToolCallContext 调用身份解析（FakeSessionRepo）**
 │   │           └── consolidate/ · 消息窗口、进度差集和三层整理预设测试。
-│   ├── mobile/                     · 手机自动化操控引擎（Mobile use M1+M2+M3；Android library · namespace com.mine.minechat.core.mobile · 依赖 core:model/domain + serialization/coroutines/Koin + shizuku api/provider；方案 → design/功能/MobileUse/方案.md——无障碍 + 视觉 + ADB 三通道操控其他 App，不进 workenv）
+│   ├── mobile/                     · 手机自动化操控引擎（Mobile use M1+M2+M3；Android library · namespace com.mine.mio.core.mobile · 依赖 core:model/domain + serialization/coroutines/Koin + shizuku api/provider；方案 → design/功能/MobileUse/方案.md——无障碍 + 视觉 + ADB 三通道操控其他 App，不进 workenv）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（workenv 模板同款 + shizuku 13.1.5 两件 + aidl 开关 + consumerProguardFiles）
 │   │   ├── consumer-rules.pro      · Shizuku UserService keep 规则（MobileShellService 按类名反射加载 + AIDL 按名匹配，R8 混淆即断链）
-│   │   ├── src/main/aidl/com/mine/minechat/core/mobile/IMobileShellService.aidl · UserService 接口（exec=1 / destroy=16777114——Shizuku 解绑终止事务固定码）
+│   │   ├── src/main/aidl/com/mine/mio/core/mobile/IMobileShellService.aidl · UserService 接口（exec=1 / destroy=16777114——Shizuku 解绑终止事务固定码）
 │   │   ├── AndroidManifest.xml     · 服务与入口声明（manifest merger 并入 app，app 壳零手写）：无障碍服务 exported=true 供系统设置发现 + MobileCaptureService（mediaProjection FGS）+ ShizukuProvider（authorities=${applicationId}.shizuku，AGP 自动注入）
 │   │   └── src/
 │   │       ├── main/res/xml/mobile_accessibility_service.xml · 服务配置（canRetrieveWindowContent + canPerformGestures + flagReportViewIds/RetrieveInteractiveWindows/IncludeNotImportantViews + 三事件 typeWindowStateChanged|typeWindowContentChanged|typeNotificationStateChanged，100ms 节流）
 │   │       ├── main/res/values/strings.xml · 服务 label/描述（系统无障碍设置页展示）
-│   │       ├── main/java/com/mine/minechat/core/mobile/
+│   │       ├── main/java/com/mine/mio/core/mobile/
 │   │       │   ├── MobileAccessibilityService.kt · 服务薄壳（系统创建/绑定）：onServiceConnected/onAccessibilityEvent/onDestroy 全转发桥（KoinComponent inject），零业务
 │   │       │   ├── MobileCapture.kt · 视觉通道单例（M2 + 旋转修复）：attach 建投影回调+初始采集面 + capture 取帧（**每次取帧前经 DisplayManager 现查屏幕真实尺寸〔display 级 getRealMetrics，不吃调用方锁屏方向影响〕，尺寸变化 = 旋转 ⇒ 保留投影重建虚拟屏与采集画布**；ImageReader 行跨度裁剪；静止回缓存帧/首帧 1.5s 等待）+ release + ready 状态流；MobileCaptureController.start = 授权启动口（app 壳调）
 │   │       │   ├── MobileCaptureService.kt · 视觉通道前台服务（M2）：onStartCommand 先 startForeground（Q+ 带 mediaProjection 类型）再 getMediaProjection（API 34+ 顺序铁律；33+ Type-Safe getParcelableExtra）；onDestroy release；进程死 = 授权失效重授
@@ -2883,35 +2883,35 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MobileAdbShellTool.kt · mobile_adb_shell（M3 危险模式）：裸 shell **approval=ASK 走分发管道审批卡** + approvalDisplay 覆写命令原文；非零 exit 原样回填供模型自纠
 │   │       │   │   └── MobileWaitTools.kt · wait_for 同步原语：等元素（多根）/等包名前台/固定等待，事件驱动非轮询，超时非错误
 │   │       │   └── di/MobileModule.kt · mobileModule：MobileBridge + MobileCapture + MobileAdb(androidContext()) 三 single + MobileStatusRepository 绑定（三依赖）
-│   │       └── test/java/com/mine/minechat/core/mobile/
+│   │       └── test/java/com/mine/mio/core/mobile/
 │   │           └── MobileUiTreeTest.kt · 序列化/裁剪单测 7 例（精简过滤+后代上提 / full 全保留 / 深度帽标记 / 文本帽 / 预算截断标记 / XML 转义 / bounds 与交互标志格式）；M2/M3 增量无纯函数（capture/pm/adb 均设备态），以编译+真机为准
 │   ├── skill/                     · 技能引擎（#72 M6 D8；Kotlin JVM · java-library · 依赖 core:domain api + core:model + serialization/coroutines；技能 = 全局文件资产 filesDir/skills/<name>/SKILL.md〔Agent Skills 开放标准宽容子集〕，文件系统即真相无 Room；设计定稿 = design/功能/工具补全/方案.md D8 增补版——全局目录 + 宿主直读 + workenv skills/ 第三根 + proot /skills bind 原地执行）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（core:domain api + core:model + serialization + coroutines；jupiter 三件套 + coroutines-test）
 │   │   └── src/
-│   │       ├── main/java/com/mine/minechat/core/skill/
+│   │       ├── main/java/com/mine/mio/core/skill/
 │   │       │   ├── SkillFrontmatter.kt · frontmatter 解析与模板（宽容子集：必填 name+description 单层 key: value，未知字段〔when_to_use/paths/license 等〕一律忽略；结构不符/缺必填 = 整条丢弃 null 绝不放行半残技能；description 1024 截断；template() 新建模板含引导正文；catalogLine 编目行）
 │   │       │   ├── ProjectSkills.kt · 发现项目 Skill 并解析其 YAML 目录字段
 │   │       │   ├── SkillRepositoryImpl.kt · 全局技能编目与文件操作（支持目录和单文件；按目录读取，目录优先名称排序；新建技能只建目录；文件路径校验与读取上限）
 │   │       │   └── tool/SkillTools.kt · skill_list（编目：name+description 分流表；**只列 SKILL.md 在场的可加载技能——缺它进编目只会误导模型命中后调 skill 失败**）+ skill(name)（SKILL.md 全文回传 = 显式注入零隐式管线；尾注指路 workenv skills/ 根读附属文件与 shell 跑脚本）+ skillTools(repo) 聚合口；组 = SKILL_TOOL_ID，审批默认 ALLOW（纯读；脚本执行走 workenv_shell 既有 ASK 闸）
-│   │       └── test/java/com/mine/minechat/core/skill/
+│   │       └── test/java/com/mine/mio/core/skill/
 │   │           ├── SkillFrontmatterTest.kt · 解析契约 8 例（标准含未知字段宽容/缺 description 拒/缺 name 拒/无 frontmatter null/未闭合 null/模板回环/超长截断/编目行格式）
 │   │           ├── SkillRepositoryImplTest.kt · 仓库契约 11 例（创建只建目录+SKILL.md 自建全链/模板含 frontmatter/读 SKILL.md/技能缺席 null/撞名拒/非法名拒/../越界全拒〔入口一道守卫〕/删条目拒删根+整删/平铺形态/坏 frontmatter 降级描述仍列出/digest 稳定且敏感；@TempDir 真盘）
 │   │           ├── ProjectSkillsTest.kt · 验证标准布局、YAML 和目录作用域
 │   │           └── tool/SkillToolsTest.kt · 工具契约 4 例（空目录可读/编目+全文回传含 workenv 指路/缺技能 ❌/缺参 ❌ + 组断言）
-│   ├── renderengine/               · 渲染引擎（Android library · markdown 侧 vendored JetBrains/markdown，原包名 org.intellij.markdown = 可对上游 rebase，改动带 [MineChat patch] 标记，清单见 NOTICE.md；公式侧 latex-renderer 直接依赖不 vendor，com.hrm.* 唯一接触点 = latex/LatexEngine.kt）
+│   ├── renderengine/               · 渲染引擎（Android library · markdown 侧 vendored JetBrains/markdown，原包名 org.intellij.markdown = 可对上游 rebase，改动带 [Mio patch] 标记，清单见 NOTICE.md；公式侧 latex-renderer 直接依赖不 vendor，com.hrm.* 唯一接触点 = latex/LatexEngine.kt）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   ├── LICENSE                 · Apache 2.0 全文（上游原件拷贝）
-│   │   ├── NOTICE.md               · vendor 溯源档案：来源/范围/改动清单（Apache 2.0 §4 声明，改动处行内 [MineChat patch] 标记）/rebase 上游流程/公式引擎落地记录（坐标·适配层·五项验证全绿·旧 jlatexmath 引擎铲除记录）
-│   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：原包名=vendored 可 rebase/com.mine.minechat.core.renderengine=自研/改动带 [MineChat patch] 标记/CommonDefs 重做合并/com.hrm.* 只准 latex 适配层/latex-renderer 单坐标伞包禁用/vendored 不受行数规范/回归门/rebase 流程）
+│   │   ├── NOTICE.md               · vendor 溯源档案：来源/范围/改动清单（Apache 2.0 §4 声明，改动处行内 [Mio patch] 标记）/rebase 上游流程/公式引擎落地记录（坐标·适配层·五项验证全绿·旧 jlatexmath 引擎铲除记录）
+│   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：原包名=vendored 可 rebase/com.mine.mio.core.renderengine=自研/改动带 [Mio patch] 标记/CommonDefs 重做合并/com.hrm.* 只准 latex 适配层/latex-renderer 单坐标伞包禁用/vendored 不受行数规范/回归门/rebase 流程）
 │   │   └── src/main/java/
-│   │       ├── com/mine/minechat/core/renderengine/latex/LatexEngine.kt · 公式适配层（自研）：latexConfig + LatexFormula 块级原语（LRU BlockLatexBitmapCache 8MB，命中同步直绘；未命中 BlockPlaceholder 占位异步回填）+ 测量通道 LocalLatexMeasurer/LatexInlineMeasurer；feature 层禁止 import com.hrm.*；内核 internal（见 NOTICE.md）
+│   │       ├── com/mine/mio/core/renderengine/latex/LatexEngine.kt · 公式适配层（自研）：latexConfig + LatexFormula 块级原语（LRU BlockLatexBitmapCache 8MB，命中同步直绘；未命中 BlockPlaceholder 占位异步回填）+ 测量通道 LocalLatexMeasurer/LatexInlineMeasurer；feature 层禁止 import com.hrm.*；内核 internal（见 NOTICE.md）
 │   │       └── org/intellij/markdown/ · vendored 上游源码树（96 .kt + 3 .flex 词法模板；vendored 不逐一列举——顶层 IElementType/MarkdownElementType(s)/MarkdownTokenTypes/MarkdownParsingException/ExperimentalApi + ast/ flavours/（commonmark·gfm·space）html/ lexer/ parser/ 五目录，改动清单见 NOTICE.md）
 │   ├── mediaview/                  · 聊天和图库共享的媒体预览、图片导出与实况照片解析。
 │   │   ├── build.gradle.kts        · Compose、Coil、媒体仓库端口与解析单测依赖。
 │   │   └── src/
 │   │       ├── main/
-│   │       │   ├── java/com/mine/minechat/core/mediaview/
+│   │       │   ├── java/com/mine/mio/core/mediaview/
 │   │       │   │   ├── MediaImagePreviewDialog.kt · 图库和聊天共用的全屏预览内容、底部操作与独立弹窗。
 │   │       │   │   ├── MediaImageState.kt · 统一的本机与云端图片解析及隔离加载器。
 │   │       │   │   ├── MediaVideoPreview.kt · 视频缩略图与基于 Media3 ExoPlayer + PlayerSurface 的 Compose 视频预览弹窗。
@@ -2922,13 +2922,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── MotionPhotoReader.kt · 解析 JPEG XMP，识别通用目录、旧偏移及 OPPO 视频范围。
 │   │       │   │   └── ZoomablePreviewImage.kt · 全屏等比预览、拖动和缩放。
 │   │       │   └── res/values/strings.xml · 共享图片预览文案。
-│   │       └── test/java/com/mine/minechat/core/mediaview/
+│   │       └── test/java/com/mine/mio/core/mediaview/
 │   │           └── MotionPhotoReaderTest.kt · 通用实况、OPPO 尾部、关闭与截断等解析回归。
 │   ├── editor/                     · **高级文本编辑器（2026-11-14 立项，面向工作区大文本）**：公共件，认识「文本」不认识任何业务实体；渲染模型 = **分块虚拟化**（LazyColumn 里每块独立 BasicTextField，屏幕外不组合 ⇒ 排版成本恒等于可见区，与文件大小/格式无关——这是大文件可编辑的数学基础，BasicTextField 自身不做布局虚拟化）；文本模型 = 间隙缓冲 + 行偏移 IntArray（增量维护，刻意不用 String/List&lt;String&gt;/全文快照撤销）；容量 = 动态上限 `min(堆×0.35÷2.2, 64MB)` 下限 8MB + 三档降级（可编辑→只读→外部打开）；回归门 = :core:editor:testDebugUnitTest
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（android-library + compose，api 暴露 core:model + core:highlight）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
 │   │   └── src/
-│   │       ├── main/java/com/mine/minechat/core/editor/
+│   │       ├── main/java/com/mine/mio/core/editor/
 │   │       │   ├── doc/TextBuffer.kt · 间隙缓冲（gap buffer）：一个 CharArray + 中间空洞，插入/删除都发生在洞上；不用 String 的理由 = 每次按键全量复制（10MB 文档一次几十 MB 分配）；indexOf 跨洞查询供行索引增量重建
 │   │       │   ├── doc/LineIndex.kt · 行起始偏移索引（单一 IntArray + 二分）：增量维护依据 = 编辑点之前的行不动、被删区间的行消失、之后的保留行统一平移 delta、新增行只可能落在新文本插入区间内；边界经 400 步随机对拍钉住
 │   │       │   ├── doc/EditorDocument.kt · 文档模型（唯一构造入口 `of()`）：行读/块切分/块回灌/撤销重做/脏标记/修订号；撤销存**操作增量**不存全文快照（否则十几步 OOM）且有界 UNDO_LIMIT=200（整块回灌下无界会撑成全文数十倍）；**块回灌绝不做 trimEnd+补换行归一化**——那会吞掉块尾多个空行（输入被吃）、并让「全选块内容删除」永远删不掉末尾换行
@@ -2947,21 +2947,21 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ui/EditorCursorFollow.kt · 分块编辑光标跟随：真实光标矩形与键盘高度联动外层列表
 │   │       │   ├── ui/EditableBlock.kt · 单块编辑面（10MB 能成立的关键单元）：只装 blockLines 行，块内编辑回灌文档为一次撤销单位
 │   │       │   └── ui/VisibleBlockHighlighter.kt · 可见块着色器（token → **不跨行**的样式区间）：跨 '\n' 的 addStyle 会着色不均/整段丢失（SyntaxMP 文档实证），故按行切分；只染可见块与染全文排版等价
-│   │       └── test/java/com/mine/minechat/core/editor/ · 回归门 65 例：TextBufferTest（7，含 500 步随机对拍）/ LineIndexTest（8，含 400 步随机对拍与全量重建逐项对拍）/ EditorDocumentTest（17，含 200 步随机对拍 + 块回灌不吞输入三例）/ FileKindResolverTest（7）/ EditorLimitsTest（8，含同文件跨堆降档）/ VisibleBlockHighlighterTest（7，含「区间不跨换行」不变量）
+│   │       └── test/java/com/mine/mio/core/editor/ · 回归门 65 例：TextBufferTest（7，含 500 步随机对拍）/ LineIndexTest（8，含 400 步随机对拍与全量重建逐项对拍）/ EditorDocumentTest（17，含 200 步随机对拍 + 块回灌不吞输入三例）/ FileKindResolverTest（7）/ EditorLimitsTest（8，含同文件跨堆降档）/ VisibleBlockHighlighterTest（7，含「区间不跨换行」不变量）
 ├── highlight/                  · 代码语法高亮（**自研轻量词法扫描器**，纯 Kotlin JVM 零依赖；全模块回归 300 行硬限；配色/渲染禁止回填本模块（归 designsystem/feature:chat）；5 门语言，加语言=加文件+注册一行；溯源登记 → NOTICE.md ②；回归门 = :core:highlight:test）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（纯 JVM 模板照 core:domain：kotlin.jvm + java-library，JVM 17，JUnit5）
 │   │   ├── NOTICE.md               · 模块档案：现行架构速览（公开 API / 规则模型 / 无状态引擎 / 注册表与规模）+ 外来源码溯源登记（移植链 · AGPL 途经 · 许可实况）+ 行为基线（已知退化：JS 正则字面量、`<style>` 内文等）+ 测试基线（方法与结构锁）+ 消费方表（色板/映射/缓存，均在模块外）
-│   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：包名一律 com.mine.minechat.core.highlight/纯 Kotlin JVM 零 Android·Compose·Koin/引擎不变式（无状态·无灾难回溯·规则顺序=优先级·拼回不变式）/加语言=加文件+注册一行（顺序无关，无自动检测）/配色与渲染禁止回填本模块/300 行硬限适用（无豁免）/退化是预期基线/回归门/唯一消费方 feature:chat 只走公开 API）
+│   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：包名一律 com.mine.mio.core.highlight/纯 Kotlin JVM 零 Android·Compose·Koin/引擎不变式（无状态·无灾难回溯·规则顺序=优先级·拼回不变式）/加语言=加文件+注册一行（顺序无关，无自动检测）/配色与渲染禁止回填本模块/300 行硬限适用（无豁免）/退化是预期基线/回归门/唯一消费方 feature:chat 只走公开 API）
 │   │   └── src/
-│   │       ├── main/java/com/mine/minechat/core/highlight/ · 自研引擎树（10 .kt；不逐一列举——顶层 HighlightToken.kt（Plain/Styled 两型 token）+ CodeHighlighter.kt（公开门面：highlight/supports，未收录语言退纯文本）+ core/（Syntax.kt 规则模型+DSL + HighlightEngine.kt 无状态线性扫描器，每次调用自建 Matcher）+ languages/（Languages.kt 注册表（名字/别名解析 + 内部语法表）+ 五语言一文件：PythonLanguage/JavaScriptLanguage/KotlinLanguage/JsonLanguage/XmlLanguage，各带私有内部语法（f-string / 模板串内文），Xml 的 `<script>` 内文结构性交 javascript 子语言））
-│   │       └── test/java/com/mine/minechat/core/highlight/ · 回归门 19 例（JUnit5）：Samples.kt（5 语言语料）+ LanguageGoldenTest.kt（6 例：逐语言 scope 断言 + roundtrip + token 计数结构锁 python31/xml15/json18/kotlin19/js20）+ CodeHighlighterTest.kt（13 例：空串/未知语言·plaintext 退化/别名覆盖/大小写·空白容错/别名唯一性/每语言逐前缀 roundtrip/截断词素/空白输入/多线程共享实例与串行一致/热并发 200 次稳定）
+│   │       ├── main/java/com/mine/mio/core/highlight/ · 自研引擎树（10 .kt；不逐一列举——顶层 HighlightToken.kt（Plain/Styled 两型 token）+ CodeHighlighter.kt（公开门面：highlight/supports，未收录语言退纯文本）+ core/（Syntax.kt 规则模型+DSL + HighlightEngine.kt 无状态线性扫描器，每次调用自建 Matcher）+ languages/（Languages.kt 注册表（名字/别名解析 + 内部语法表）+ 五语言一文件：PythonLanguage/JavaScriptLanguage/KotlinLanguage/JsonLanguage/XmlLanguage，各带私有内部语法（f-string / 模板串内文），Xml 的 `<script>` 内文结构性交 javascript 子语言））
+│   │       └── test/java/com/mine/mio/core/highlight/ · 回归门 19 例（JUnit5）：Samples.kt（5 语言语料）+ LanguageGoldenTest.kt（6 例：逐语言 scope 断言 + roundtrip + token 计数结构锁 python31/xml15/json18/kotlin19/js20）+ CodeHighlighterTest.kt（13 例：空串/未知语言·plaintext 退化/别名覆盖/大小写·空白容错/别名唯一性/每语言逐前缀 roundtrip/截断词素/空白输入/多线程共享实例与串行一致/热并发 200 次稳定）
 │   ├── a2ui/                     · **A2UI 愈合器（2026-11-12 迁入，方案档案 D3——自研独立可删位）**：纯 Kotlin JVM 零 Android 依赖（依赖 core:model 取协议常量 + kotlinx-serialization-json）；⚠ 替代关系写死：谷歌日后发布 Kotlin Agent SDK 时本模块整体删除换同接口 adapter——对外只暴露两个纯函数件（流分裂器 + 信封读取器）；回归门 = :core:a2ui:test 23 例
-│   │   ├── src/main/java/com/mine/minechat/core/a2ui/ · A2uiStreamSplitter.kt（模型文本流逐 chunk 喂入 → Prose/BlockOpened/BlockAppended/BlockClosed 四类事件：哨兵标签跨 chunk 劈半续扫〔真前缀尾巴扣住不放行〕+ 紧邻 markdown 栅栏双侧剥除 + 块内只认闭标签）+ A2uiEnvelopeReader.kt（块体 → 已闭合信封与整块解析完成状态：半截元素丢弃已闭合照收〔信封级渐进派生源〕+ 愈合〔尾逗号/字符串裸换行·Tab 按内容收下/弯引号拉直两段取优〕+ 元素级隔离烂元素截停 + blockBodyOf 剥标签；移植自官方 TS Agent SDK json-reader 语义）
-│   │   └── src/test/java/com/mine/minechat/core/a2ui/ · A2uiStreamSplitterTest 9 例（劈半不丢不裂/前缀扣住/栅栏剥除含跨 chunk/多块/假标签不误伤/收口语义）+ A2uiEnvelopeReaderTest 14 例（渐进闭合数递增/半截丢弃/愈合规则/嵌套保真/unicode/blockBodyOf）——TS 测试套件为移植验收底稿
+│   │   ├── src/main/java/com/mine/mio/core/a2ui/ · A2uiStreamSplitter.kt（模型文本流逐 chunk 喂入 → Prose/BlockOpened/BlockAppended/BlockClosed 四类事件：哨兵标签跨 chunk 劈半续扫〔真前缀尾巴扣住不放行〕+ 紧邻 markdown 栅栏双侧剥除 + 块内只认闭标签）+ A2uiEnvelopeReader.kt（块体 → 已闭合信封与整块解析完成状态：半截元素丢弃已闭合照收〔信封级渐进派生源〕+ 愈合〔尾逗号/字符串裸换行·Tab 按内容收下/弯引号拉直两段取优〕+ 元素级隔离烂元素截停 + blockBodyOf 剥标签；移植自官方 TS Agent SDK json-reader 语义）
+│   │   └── src/test/java/com/mine/mio/core/a2ui/ · A2uiStreamSplitterTest 9 例（劈半不丢不裂/前缀扣住/栅栏剥除含跨 chunk/多块/假标签不误伤/收口语义）+ A2uiEnvelopeReaderTest 14 例（渐进闭合数递增/半截丢弃/愈合规则/嵌套保真/unicode/blockBodyOf）——TS 测试套件为移植验收底稿
 │   ├── repository/                 · 实现层（Android library · 依赖 domain/model/database/datastore/network）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（单测显式声明 kotlinx-coroutines-core——往返测试直接依赖 runBlocking，不靠 testImplementation 继承）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
-│   │   ├── src/main/java/com/mine/minechat/core/repository/
+│   │   ├── src/main/java/com/mine/mio/core/repository/
 │   │       ├── Mappers.kt          · 提供商、助手、会话、消息和 MCP 服务的实体与领域模型映射。聊天消息接收独立于正文分片的回执轮次标记。
 │   │       ├── MappersModel.kt     · Model↔ModelEntity 映射（Mappers.kt 守 300 行硬门，Model 段独立成本文件；含 contextTokens + 采样双件 temperature/topP 双向直通〔#70 D11〕 + wire_id 空串防御回退主键 + modalities 逗号列表解析）
 │   │       ├── MappersCodec.kt     · 库列 JSON 编解码 codec（自 Mappers.kt 拆出守 300 硬门）：toJsonArrayString/fromJsonArrayString（列表列）+ **parseArgsColumn（mcp_server.args 宽容读：JSON 数组优先、旧逗号格式回退切分，2026-11-03——与 modalities 不同源：那是枚举 name 恒无逗号，参数是自由文本）**+ **toColumnString/configFromColumn（session.config 会话快照列：整包编码、坏 JSON 回退 null + 哨兵 W，行不丢）**；消费方 = Mappers.kt 与 TavernMappers.kt 同包 internal 互见
@@ -3032,7 +3032,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── MediaOutboundSettings.kt · 按已配置的模型和服务商绑定图片 URL 方式。
 │   │       ├── AttachmentRepositoryImpl.kt · 附件垃圾回收实现（Android library 侧唯一需 androidContext() 者）：clearPending 删 cacheDir/pending 全部文件 + 清 camera_* 残留；sweepOrphans = loadAllAttachmentPaths 经 localPathOf 解引用集 → 比 filesDir/upload 枚举，未引用且 mtime 早于 cutoff（年龄闸）者删；文件 IO 在 Dispatchers.IO
 │   │       └── di/RepositoryModule.kt · repositoryModule：绑定 domain 接口→实现 + includes(database/dataStore/network)；ApiKeyCipher 单例（Keystore），Provider/VoiceProfiles 两实现共用；SelectionStore 单例（ChatSelection 消费，启动指针 DataStore）；Assistant/Session/Message 三实现均注入 AttachmentRepository——五条 FK 级联删除路径事务后补 sweepOrphans；Message/Provider/Model 三实现均接 RoomTransactionRunner(get())（删除与软引用清扫必须同事务）；MessageRepositoryImpl 另注子代理孤儿扫除口（v36：{ get<SessionRepository>().sweepOrphanChildren() }）；AutomationRepository 绑定（taskDao/runDao 两参）；schedule 存档注册已退役（schedule_* 工具切 AutomationRepository）；**SessionForkRepository 绑定 SessionForker（2026-11-09 分叉/窗口 fork）**
-│   │   └── src/test/java/com/mine/minechat/core/repository/
+│   │   └── src/test/java/com/mine/mio/core/repository/
 │   │       ├── generation/PrivateVideoProfilesTest.kt · 视频私有密钥、编辑和删除隔离。
 │   │       ├── generation/VideoTaskRecoveryTest.kt · 磁盘 Room 重开、并发、方舟和阿里云任务的断点恢复。
 │   │       ├── generation/ComfyImageRecoveryTest.kt
@@ -3076,12 +3076,12 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── CapturingLogSink.kt · 测试用 MineLog 采集汇点（非测试类）：供上两条断言「该记的记了、不该记的没记」
 │   │       ├── StorageStatsAggTest.kt · 数据详情统计归纳测试，覆盖图库总量与消息引用分开取值及助手附件占用。
 │   │       └── GalleryImageStorageTest.kt · 仅云端图片、原件取回、本机文件去重及删除的占用回归。
-│   └── designsystem/               · 设计系统（Android library · namespace com.mine.minechat.core.designsystem · 依赖 core:model）
+│   └── designsystem/               · 设计系统（Android library · namespace com.mine.mio.core.designsystem · 依赖 core:model）
 │       ├── build.gradle.kts        · [构建配置·不展开]（含 androidTest 三件：testInstrumentationRunner + debugImplementation ui-test-manifest（createComposeRule 宿主 Activity）+ junit/test-runner/ui-test-junit4，版本由 Compose BoM 管）
 │       ├── AndroidManifest.xml     · 模块清单（Android library）
 │       ├── src/main/
 │           ├── assets/icons/       · 品牌 logo SVG（官方全彩/黑白；文件名可带 `-on-light`/`-on-dark` 明暗变体），只住 {provider,model,tools} 子目录——存量以目录为准，解析器也只扫这三目录，根目录不许放散件 [不逐一列举·见 design/claude/ops.md §1.4]
-│           ├── java/com/mine/minechat/core/designsystem/
+│           ├── java/com/mine/mio/core/designsystem/
 │           │   ├── format/         · UI 层共享格式化
 │           │   │   └── CompactNumber.kt · 数字缩写 k/m（<1000 原样、≥1000 用 k、≥100万用 m，四舍五入一位小数、尾数 .0 省略）；公开面 Long.compactNumber() + Int 宽化重载（免调用方 toLong()）；⚠ 同文件 Float.oneDecimal() 刻意不上提——仍只有 chat 一个消费方，两次法则不成立，留原文件 private
 │           │   │   └── CodeSpanStyles.kt · **语法 scope → SpanStyle 唯一映射表（2026-11-14 自 feature:chat 上提）**：出现第二个消费方（core:editor 编辑面）后触发两次法则，映射只能有一份否则配色必然漂移；codeSpanStyleFor 带层级逐层回退、耗尽落 fallback；配色与映射同处一地（色板本来就在本模块 theme/CodeHighlightColors.kt）
@@ -3294,7 +3294,7 @@ MineChat/  (D:\Mine\MineChat)
 │           ├── res/font/jetbrains_mono.ttf · 等宽代码字体（预设「等宽」字体组英文槽）
 │           ├── res/values/configuration_bindings.xml · 各配置层共用的绑定分区、行标题和用途说明。
 │           └── res/values/strings.xml · 公共组件文案。
-│       ├── src/test/java/com/mine/minechat/core/designsystem/theme/
+│       ├── src/test/java/com/mine/mio/core/designsystem/theme/
 │       │   ├── CustomTextFontsTest.kt · 自定义字体组单槽、双槽、缺字和空字形的选字回归。
 │       │   ├── TextColorsTest.kt · 文字角色派生契约 5 例（纯 JVM）：Brand/Claude 明暗四套映射直通 · tertiary 高对比原值直通/低对比钳 ≥3:1 · disabled=onSurface@38%（alpha 按 Color 8bit 量化容差 1/255）
 │       │   ├── ColorSchemeArgbTest.kt · 48 槽历史顺序、alpha 与双向转换回归。
@@ -3306,7 +3306,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │       └── SurfaceEnginePackTest.kt · 引擎解析契约 2 例（纯 JVM）：specFor 按玻璃闸索引内置包 · 全槽位一致索引（无配置层，Spec 只来自内置包）
 │       ├── src/test/resources/font-fixtures/LatinSlotFixture.ttf · 选字测试用 TrueType 字形样本。
 │       ├── src/test/resources/font-fixtures/CjkSlotFixture.otf · 选字测试用 OpenType 字形样本。
-│       ├── src/test/java/com/mine/minechat/core/designsystem/component/
+│       ├── src/test/java/com/mine/mio/core/designsystem/component/
 │       │   ├── AppSnackbarStateTest.kt · 堆叠上限、队列补位、定向关闭和红绿计时契约
 │       │   ├── SvgSilhouetteTest.kt · 剪影判定单测 7 例（JUnit5）：currentColor/无 fill 判剪影 · 写死黑白灰单色仍判剪影（#000 与 black 同色不裂两种）· 写死品牌色（粉/gold/rgb 彩色）不判剪影 · 真彩多色不判 · 黑白双色保守判真彩 · fill-opacity/stroke-width/fill-rule 不误当颜色 · 渐变看 stop-color、none/transparent 跳过
 │       │   ├── BrandIconResolverTest.kt · 提供商图标匹配/主题变体单测 8 例：`N`/`AI` 不命中 · 精确 slug · 腾讯云/腾讯云混元别名 · OpenAI Compatible/Claude/阿里云/百度别名 · 未知自由文本回退 null · `-on-light/-on-dark/-color-light` 解析同 slug · 主题变体优先/base 回退
@@ -3319,7 +3319,7 @@ MineChat/  (D:\Mine\MineChat)
 │       │   ├── ShortDoubleTapGestureLayerTest.kt · 胶囊三态手势回归测试（Robolectric / JVM，5 例）：极快双击（15ms 间隔）、常规双击（200ms）、第二下带滑动、单击、长按起止
 │       │   ├── LiquidGlassLensStateTest.kt · 液态玻璃水滴透镜抬落与 120Hz 连续拖动回归测试（Robolectric / JVM，2 例）：轻点切页保持鼓起滑完路程、8ms 高频连续更新目标时滑块持续前进绝不冻结且松手落平
 │       │   └── SettingsScrollLayoutTest.kt · 进阶公共骨架上下限滚动与大标题折叠回归测试（Robolectric / JVM，4 例）：折叠状态机边界、短单页/短页签页/空态页上滑收起大标题与下拉还原
-│       └── src/androidTest/java/com/mine/minechat/core/designsystem/component/
+│       └── src/androidTest/java/com/mine/mio/core/designsystem/component/
 │           └── SharedComponentsSmokeTest.kt · 共享件渲染冒烟 6 例（JUnit4）：EntityCard 渲染与「更多」不穿透 onClick · ModelCard · ModelSelectMenu **同名提供商不合并成组**（重名回归钉，2026-11-11 随组件统一自 ModelSelectSheet 版平移——计数「OpenAI」段头 = 2）· CursorFollowTextField snapshotFlow 上报 · EntityOptionRow 名称渲染与整行点击回调；口径 = 假状态渲染不崩 + 关键节点在，不测像素（视觉归 @Preview）
 │
 ├── gateway/                       · 独立 HTTP 服务
@@ -3506,7 +3506,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── 待发输入与ZCode对齐方案.md · 队列项立即发送、停止、失败与冷启动的行为对照和验收时序
 │   │   │   └── 待办清单.md        · Agent 内核实施台账，关联全局 #64 和 #81
 │   │   ├── 事件流方言桥/           · 内核事件流对外标准方言 AG-UI（方案.md ★ T1+T2 已落地：一流一真相〔wireEvents 唯一权威流 / session-log 落盘真相 / AG-UI 仅导出方言〕+ 内核只补事实不补表现〔TurnEnded 补 usage，session-log 信封不动；RunProgress 三出口发 TurnStarted/TurnEnded 括号事件〕+ 桥独立可删位 core/kernel/wire/agui 纯函数〔出向映射表钉死 + 状态机合成 START/END 表现括号 + 入向 RunAgentInput→TurnRequest.Send + usage 会计翻译；契约门 AguiWireTest 12 例〕+ 三不做：STATE 家族〔消息树单向投影立法〕/ SUBAGENT〔服务化 D4 印证〕/ M3 传输面〔#81 P11 触发锁未开〕；对外表述按 capabilities 措辞不宣称全兼容；待办清单.md = 分家台账 = 全局 #87）
-│   │   ├── Agent形态/             · 单 Agent 解剖定位（方案.md v1：「MineChat = 单 Agent 应用」——三件套〔ST 管线 = 提示词组装层 / rootfs 工作环境 = 沙盒 / 本地工具组 = 工具面〕+ 会话〔Agent 对话·树〕+ 助手〔会话之上的归属层，与 DSH workspace 反向包含：归属配置归助手、文件执行归 workenv〕；「Agent 能力全走本地工具通道」硬纪律；D6 修订〔异步 harness 全做，另立工具异步档案〕+ D7「以 Agent 运行器（harness）为核心、RP 是产出场景」〔2026-11-01 口径纠正〕〔提示词与工具面归用户〕+ D8 任务依据阶梯〔GLOBAL→ASSISTANT→SESSION→GENERATION + 五字段登记制：依据/锚/触发/产物/生命周期 + §5 全表〕；判断尺 = 新功能先答归位哪一层）
+│   │   ├── Agent形态/             · 单 Agent 解剖定位（方案.md v1：「Mio = 单 Agent 应用」——三件套〔ST 管线 = 提示词组装层 / rootfs 工作环境 = 沙盒 / 本地工具组 = 工具面〕+ 会话〔Agent 对话·树〕+ 助手〔会话之上的归属层，与 DSH workspace 反向包含：归属配置归助手、文件执行归 workenv〕；「Agent 能力全走本地工具通道」硬纪律；D6 修订〔异步 harness 全做，另立工具异步档案〕+ D7「以 Agent 运行器（harness）为核心、RP 是产出场景」〔2026-11-01 口径纠正〕〔提示词与工具面归用户〕+ D8 任务依据阶梯〔GLOBAL→ASSISTANT→SESSION→GENERATION + 五字段登记制：依据/锚/触发/产物/生命周期 + §5 全表〕；判断尺 = 新功能先答归位哪一层）
 │   │   ├── 子代理会话化/           · 子代理 = 隐藏普通会话（方案.md = 拍板 D1–D8：parentSessionId 普通会话 / 继承能力与配置快照但不继承父数据 / SessionTurnService 走主 PromptBuilder+ChatGenerationRunner / 终局只回直接父级 / 每父 5 条在飞、当前关闭嵌套 / 子页面可写；待办 = 全局 #56；**2026-11-09 起沉淀亦并入本口径，D12 权宜退役——续篇 = `功能/子代理派发统一/`**）
 │   │   ├── 子代理派发统一/           · **派发统一立法档案（2026-11-09，方案.md ★ 已落地）**：四律——一条生成管线（TaskAgentRunner 会话用途退役，仅存内部单发文本变换）/ 一个提示词来源（沉淀纪律住内置可编辑预设 builtin_memory·builtin_memory_global）/ 一套配置面（MEMORY 会话 config = 源会话 copy + preset 钉记忆预设 + localTools=[memory] 可编辑）/ 一个落库口径（普通消息树一轮一条）；真 fork 两形态（branchSession 全量分支含压缩前历史 / forkWindow 窗口拷贝）共用行重铸 id 唯一口径；工具语境从调用身份解析（RunSource.MEMORY + CallMemoryContextResolver）；`任务代理/方案.md` D12 退役、AUTO 任务 = 下一批收编对象
 │   │   ├── 流程编排/               · 双执行器之流程图引擎（方案.md：FlowGraph 纯数据资产〔主库 flow 表 payload 单列〕+ 会话级 RunMode FREE/FLOW **显式路由、永不从绑定推导** + FlowEngine 链调度复用内核协作机器；**D13 节点=完整 Agent 协作**〔工具模型自主调、会话勾组门控〕/ **D14 登记簿+宏引用** / **D15 五槽上下文配方**〔Dify 四槽同构+NODE:X 协作历史来源〕；拍板 D1–D15；M0 资产路由 ✅ → M1 引擎闭环 ✅（外部/AppFunctions/headless 路径；UI 主路径分派=M2）→ M2 分支/投影 → M3 并行/环 → **M4 画布已提前落地** ✅；ADK 只参照不引依赖（D10 实测）；待办清单.md = 分家台账 = 全局 #65）
@@ -3586,5 +3586,5 @@ MineChat/  (D:\Mine\MineChat)
 ├── CLAUDE.md                       · 产品总纲、开发铁律与权威文档路由
 │
 └── keystore/                       · 签名密钥 + 配置
-│   ├── minechat-release.jks        · 签名密钥库（PKCS12，别名 minechat）
+│   ├── minechat-release.jks        · 签名密钥库（PKCS12，别名 mio）
 │   └── keystore.properties         · release 签名配置（STORE_FILE/STORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD；缺失时回退 debug 签名）

@@ -2,7 +2,7 @@
 <!--
   生成通知的 smallIcon（2026-09-25 Phase 2）。
   ⚠ 归属例外：按 ops.md §1.1 编译期资源应进 app/src/main/res/，但 setSmallIcon 需要**本模块可解析的
-  资源 id**——放 app 就要求 feature 引 com.mine.minechat.R，而 feature → app 是架构红线。故留在本模块，
+  资源 id**——放 app 就要求 feature 引 com.mine.mio.R，而 feature → app 是架构红线。故留在本模块，
   已在 ChangeLogs 记账。
   形态：单色白剪影（系统会按通知栏配色染色，不能带彩色/渐变；view size 24dp）。
 -->

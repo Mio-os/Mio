@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat.component
+package com.mine.mio.feature.chat.component
 
 import android.content.Context
 import androidx.compose.foundation.layout.Box
@@ -26,25 +26,25 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
-import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.domain.repository.SettingsRepository
-import com.mine.minechat.core.model.ChatMessage
-import com.mine.minechat.core.model.ChatMessagePart
-import com.mine.minechat.core.model.ChatRole
-import com.mine.minechat.core.model.MessageSource
-import com.mine.minechat.core.model.ReceiptPlacement
-import com.mine.minechat.core.repository.di.repositoryModule
-import com.mine.minechat.feature.chat.ChatUiState
-import com.mine.minechat.feature.chat.LiveGeneration
-import com.mine.minechat.feature.chat.LruMap
-import com.mine.minechat.feature.chat.message.MessageDisplayConfig
-import com.mine.minechat.feature.chat.message.SavedScroll
-import com.mine.minechat.feature.chat.message.SavedScrollStore
-import com.mine.minechat.feature.chat.message.bottomAnchorPadding
-import com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownDiskStore
-import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentHost
-import com.mine.minechat.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.MessageSource
+import com.mine.mio.core.model.ReceiptPlacement
+import com.mine.mio.core.repository.di.repositoryModule
+import com.mine.mio.feature.chat.ChatUiState
+import com.mine.mio.feature.chat.LiveGeneration
+import com.mine.mio.feature.chat.LruMap
+import com.mine.mio.feature.chat.message.MessageDisplayConfig
+import com.mine.mio.feature.chat.message.SavedScroll
+import com.mine.mio.feature.chat.message.SavedScrollStore
+import com.mine.mio.feature.chat.message.bottomAnchorPadding
+import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
+import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownDiskStore
+import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
+import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -97,7 +97,7 @@ class HomeReturnBurstTest {
         }
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            MineChatTheme {
+            MioTheme {
                 val root = LocalView.current as RootForTest
                 val gap = with(LocalDensity.current) { bottomAnchorPadding(padding).roundToPx() }
                 val probe = remember(root, gap) { BurstFrameReader(root, gap) }
@@ -105,7 +105,7 @@ class HomeReturnBurstTest {
                 val holder = rememberSaveableStateHolder()
                 Box(Modifier.fillMaxSize()) {
                     if (mounted) holder.SaveableStateProvider(requireNotNull(projection.value.sessionId)) {
-                        CompositionLocalProvider(LocalLifecycleOwner provides owner, com.mine.minechat.core.designsystem.component.LocalNavForeground provides !covered) {
+                        CompositionLocalProvider(LocalLifecycleOwner provides owner, com.mine.mio.core.designsystem.component.LocalNavForeground provides !covered) {
                             val state by projection.collectAsStateWithLifecycle()
                             SideEffect { lastCollected = state }
                             Box(Modifier.fillMaxSize().testTag("main-chat")) {

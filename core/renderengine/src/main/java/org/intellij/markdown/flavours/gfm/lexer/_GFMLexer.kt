@@ -136,7 +136,7 @@ class _GFMLexer : GeneratedLexer {
         } else yytext().toString().substring(1)
 
     private fun isBlockTag(tagName: String): Boolean {
-        return HtmlHelper.BLOCK_TAGS.contains(tagName.lowercase()) // [MineChat patch] Kotlin 2.4: toLowerCase() 已错误级废弃，机械替换 lowercase()
+        return HtmlHelper.BLOCK_TAGS.contains(tagName.lowercase()) // [Mio patch] Kotlin 2.4: toLowerCase() 已错误级废弃，机械替换 lowercase()
     }
 
     private fun canInline(): Boolean {

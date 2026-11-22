@@ -1,0 +1,270 @@
+package com.mine.mio.feature.tools
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.repository.McpServerRepository
+import com.mine.mio.core.domain.repository.ToolDescriptionRepository
+import com.mine.mio.core.domain.repository.ToolSettingsRepository
+import com.mine.mio.core.domain.tool.McpConnectionState
+import com.mine.mio.core.domain.tool.McpOAuthCoordinator
+import com.mine.mio.core.domain.tool.McpOAuthResult
+import com.mine.mio.core.domain.tool.McpServerStatus
+import com.mine.mio.core.domain.tool.McpToolRegistry
+import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.model.McpServer
+import com.mine.mio.core.model.McpTransport
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+// MCP 服务器详情 VM（配置 + 工具两 tab）：load 回填配置并发现工具；支持协议诊断展示与 OAuth 2.1 授权闭环。
+class McpServerDetailViewModel(
+    private val mcpServerRepo: McpServerRepository,
+    private val registry: McpToolRegistry,
+    private val descriptionRepo: ToolDescriptionRepository,
+    private val toolSettingsRepo: ToolSettingsRepository,
+    private val oauth: McpOAuthCoordinator = McpOAuthCoordinator.Noop,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(McpServerDetailUiState())
+    val uiState: StateFlow<McpServerDetailUiState> = _uiState.asStateFlow()
+
+    private val _tools = MutableStateFlow<List<Tool>>(emptyList())
+    val tools: StateFlow<List<Tool>> = _tools.asStateFlow()
+
+    private val _connectionState = MutableStateFlow(McpConnectionState.Idle)
+    val connectionState: StateFlow<McpConnectionState> = _connectionState.asStateFlow()
+
+    private val _serverStatus = MutableStateFlow<McpServerStatus?>(null)
+    val serverStatus: StateFlow<McpServerStatus?> = _serverStatus.asStateFlow()
+
+    private val _overrides = MutableStateFlow<Map<String, String>>(emptyMap())
+    val overrides: StateFlow<Map<String, String>> = _overrides.asStateFlow()
+
+    private val _launchAuthUrl = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    val launchAuthUrl: SharedFlow<String> = _launchAuthUrl.asSharedFlow()
+
+    private var saveJob: Job? = null
+    private var seeded = false
+
+    init {
+        viewModelScope.launch {
+            registry.serverStatuses.collect { map ->
+                val id = _uiState.value.serverId
+                if (id.isNotBlank()) _serverStatus.value = map[id]
+            }
+        }
+        viewModelScope.launch {
+            oauth.authorizedServerIds.collect { ids ->
+                val id = _uiState.value.serverId
+                if (id.isNotBlank()) _uiState.update { it.copy(oauthAuthorized = id in ids) }
+            }
+        }
+        viewModelScope.launch {
+            oauth.results.collect { res ->
+                val id = _uiState.value.serverId
+                if (id.isBlank() || res.serverId != id) return@collect
+                when (res) {
+                    is McpOAuthResult.Success -> {
+                        _uiState.update { it.copy(oauthAuthorized = true, oauthBusy = false, oauthError = null) }
+                        forceRefreshTools()
+                    }
+                    is McpOAuthResult.Failed -> {
+                        _uiState.update { it.copy(oauthBusy = false, oauthError = res.message) }
+                    }
+                }
+            }
+        }
+    }
+
+    // 首帧兜底：列表页快照随路由送入、组合期一次种进（幂等）。
+    fun seed(server: McpServer) {
+        if (seeded || _uiState.value.serverId.isNotBlank()) return
+        seeded = true
+        _uiState.value = McpServerDetailUiState(
+            serverId = server.id,
+            name = server.name,
+            transport = server.transport,
+            url = server.url,
+            headersJson = server.headersJson,
+            enabled = server.enabled,
+            oauthAuthorized = server.id in oauth.authorizedServerIds.value,
+        )
+        _serverStatus.value = registry.serverStatuses.value[server.id]
+    }
+
+    fun load(serverId: String) {
+        viewModelScope.launch {
+            val server = mcpServerRepo.getById(serverId) ?: return@launch
+            _uiState.value = McpServerDetailUiState(
+                serverId = server.id,
+                name = server.name,
+                transport = server.transport,
+                url = server.url,
+                headersJson = server.headersJson,
+                enabled = server.enabled,
+                longTask = server.id in toolSettingsRepo.mcpLongTaskServerIds.first(),
+                oauthAuthorized = server.id in oauth.authorizedServerIds.value,
+            )
+            _serverStatus.value = registry.serverStatuses.value[server.id]
+            _overrides.value = descriptionRepo.overrides.first()
+            if (server.enabled) refreshTools()
+        }
+    }
+
+    fun refreshTools() {
+        val id = _uiState.value.serverId
+        if (id.isBlank()) return
+        viewModelScope.launch {
+            val server = mcpServerRepo.getById(id) ?: return@launch
+            if (!server.enabled) {
+                _tools.value = emptyList()
+                _connectionState.value = McpConnectionState.Idle
+                return@launch
+            }
+            _connectionState.value = McpConnectionState.Checking
+            runCatching { registry.listTools(server) }
+                .onSuccess {
+                    _tools.value = it
+                    _connectionState.value = McpConnectionState.Connected
+                    _serverStatus.value = registry.serverStatuses.value[id]
+                }
+                .onFailure { err ->
+                    _tools.value = emptyList()
+                    _connectionState.value = McpConnectionState.Failed
+                    _serverStatus.value = registry.serverStatuses.value[id]
+                        ?: McpServerStatus(errorMessage = err.message)
+                }
+        }
+    }
+
+    // 主动强制刷新：清缓存与旧会话后立即重连探测。
+    fun forceRefreshTools() {
+        val id = _uiState.value.serverId
+        if (id.isBlank()) return
+        registry.invalidate(id)
+        refreshTools()
+    }
+
+    fun onNameChange(value: String) = _uiState.update { it.copy(name = value) }
+    fun onTransportChange(transport: McpTransport) = _uiState.update { it.copy(transport = transport) }
+    fun onUrlChange(value: String) = _uiState.update { it.copy(url = value.singleLine()) }
+    fun onHeadersChange(value: String) = _uiState.update { it.copy(headersJson = value) }
+
+    fun onEnabledChange(enabled: Boolean) {
+        val id = _uiState.value.serverId
+        _uiState.update { it.copy(enabled = enabled) }
+        if (id.isBlank()) return
+        viewModelScope.launch {
+            val server = mcpServerRepo.getById(id) ?: return@launch
+            mcpServerRepo.upsert(server.copy(enabled = enabled))
+            registry.invalidate(id)
+            if (enabled) {
+                refreshTools()
+            } else {
+                _tools.value = emptyList()
+                _connectionState.value = McpConnectionState.Idle
+                _serverStatus.value = null
+            }
+        }
+    }
+
+    fun onLongTaskChange(enabled: Boolean) {
+        val id = _uiState.value.serverId
+        _uiState.update { it.copy(longTask = enabled) }
+        if (id.isBlank()) return
+        viewModelScope.launch { toolSettingsRepo.setMcpLongTask(id, enabled) }
+    }
+
+    fun onAuthorizeClick() {
+        val s = _uiState.value
+        if (s.serverId.isBlank() || s.url.isBlank() || s.oauthBusy) return
+        _uiState.update { it.copy(oauthBusy = true, oauthError = null) }
+        viewModelScope.launch {
+            val server = McpServer(
+                id = s.serverId,
+                name = s.name,
+                transport = s.transport,
+                url = s.url.trim(),
+                headersJson = s.headersJson,
+                enabled = s.enabled,
+            )
+            runCatching { oauth.startAuthorization(server, _serverStatus.value?.authChallenge) }
+                .onSuccess { authUrl ->
+                    _uiState.update { it.copy(oauthBusy = false, oauthError = null) }
+                    _launchAuthUrl.tryEmit(authUrl)
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(oauthBusy = false, oauthError = e.message ?: "发起 OAuth 失败") }
+                }
+        }
+    }
+
+    fun onClearAuthClick() {
+        val id = _uiState.value.serverId
+        if (id.isBlank()) return
+        viewModelScope.launch {
+            oauth.clearToken(id)
+            _uiState.update { it.copy(oauthAuthorized = false, oauthError = null) }
+            registry.invalidate(id)
+            if (_uiState.value.enabled) refreshTools()
+        }
+    }
+
+    // 保存配置；名称为空视为失败（不落库）。
+    fun onSave(): Boolean {
+        val s = _uiState.value
+        if (s.name.isBlank()) return false
+        viewModelScope.launch {
+            val server = McpServer(
+                id = s.serverId,
+                name = s.name,
+                transport = s.transport,
+                url = s.url,
+                headersJson = s.headersJson,
+                enabled = s.enabled,
+            )
+            mcpServerRepo.upsert(server)
+            registry.invalidate(s.serverId)
+            if (s.enabled) {
+                refreshTools()
+            } else {
+                _tools.value = emptyList()
+                _connectionState.value = McpConnectionState.Idle
+                _serverStatus.value = null
+            }
+        }
+        return true
+    }
+
+    fun onDelete() {
+        val id = _uiState.value.serverId
+        viewModelScope.launch {
+            mcpServerRepo.delete(id)
+            registry.invalidate(id)
+            if (id.isNotBlank()) {
+                toolSettingsRepo.setMcpLongTask(id, false)
+                oauth.clearToken(id)
+            }
+        }
+    }
+
+    fun onDescriptionChange(toolName: String, text: String) {
+        _overrides.update { it + (toolName to text) }
+        saveJob?.cancel()
+        saveJob = viewModelScope.launch {
+            delay(300)
+            descriptionRepo.setOverride(toolName, text)
+        }
+    }
+}
+
+private fun String.singleLine(): String = filterNot { it == '\n' || it == '\r' }

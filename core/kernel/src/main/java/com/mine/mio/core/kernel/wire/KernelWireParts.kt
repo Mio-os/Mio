@@ -1,0 +1,93 @@
+package com.mine.mio.core.kernel.wire
+
+import com.mine.mio.core.model.ChatMessagePart
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+
+// part 编解码（KernelWire 拆件，守 300 硬门）：ChatMessagePart 八型 ⇄ JsonObject；
+// 未知 part type 解码侧跳过（坏行跳过纪律，绝不炸）。小工具复用 KernelWire 的 internal 件。
+
+fun KernelWire.encodeParts(parts: List<ChatMessagePart>): JsonArray =
+    buildJsonArray { parts.forEach { add(encodePart(it)) } }
+
+fun KernelWire.decodeParts(element: kotlinx.serialization.json.JsonElement?): List<ChatMessagePart> =
+    element?.jsonArray?.mapNotNull { runCatching { decodePart(it.jsonObject) }.getOrNull() }.orEmpty()
+
+private fun KernelWire.encodePart(part: ChatMessagePart): JsonObject = when (part) {
+    is ChatMessagePart.Thinking -> obj {
+        put("type", "thinking")
+        put("content", part.content)
+        put("createdAt", part.createdAt)
+        part.finishedAt?.let { put("finishedAt", it) }
+        part.signature?.let { put("signature", it) }
+    }
+    is ChatMessagePart.Text -> obj { put("type", "text"); put("content", part.content) }
+    is ChatMessagePart.Tool -> obj {
+        put("type", "tool")
+        put("name", part.name)
+        put("content", part.content)
+        put("arguments", part.arguments)
+        put("running", part.running)
+        part.toolCallId?.let { put("toolCallId", it) }
+    }
+    is ChatMessagePart.Image -> obj { put("type", "image"); put("url", part.url) }
+    is ChatMessagePart.Document -> obj {
+        put("type", "document")
+        put("url", part.url)
+        put("fileName", part.fileName)
+    }
+    is ChatMessagePart.Summary -> obj {
+        put("type", "summary")
+        put("content", part.content)
+        put("foldedFromId", part.foldedFromId)
+        put("foldedToId", part.foldedToId)
+        put("createdAt", part.createdAt)
+    }
+    is ChatMessagePart.Deliverable -> obj {
+        put("type", "deliverable")
+        put("path", part.path)
+        put("description", part.description)
+    }
+    is ChatMessagePart.WebSearch -> obj {
+        put("type", "web_search")
+        put("report", Json.encodeToString(part.report.forStorage()))
+    }
+    is ChatMessagePart.A2ui -> obj {
+        put("type", "a2ui")
+        put("raw", part.raw)
+    }
+}
+
+private fun KernelWire.decodePart(json: JsonObject): ChatMessagePart? = when (str(json, "type")) {
+    "thinking" -> ChatMessagePart.Thinking(
+        content = str(json, "content"),
+        createdAt = long(json, "createdAt"),
+        finishedAt = optLong(json, "finishedAt"),
+        signature = opt(json, "signature"),
+    )
+    "text" -> ChatMessagePart.Text(str(json, "content"))
+    "tool" -> ChatMessagePart.Tool(
+        name = str(json, "name"),
+        content = str(json, "content"),
+        arguments = str(json, "arguments"),
+        running = bool(json, "running") ?: false,
+        toolCallId = opt(json, "toolCallId"),
+    )
+    "image" -> ChatMessagePart.Image(str(json, "url"))
+    "document" -> ChatMessagePart.Document(str(json, "url"), str(json, "fileName"))
+    "summary" -> ChatMessagePart.Summary(
+        content = str(json, "content"),
+        foldedFromId = str(json, "foldedFromId"),
+        foldedToId = str(json, "foldedToId"),
+        createdAt = long(json, "createdAt"),
+    )
+    "deliverable" -> ChatMessagePart.Deliverable(str(json, "path"), str(json, "description"))
+    "web_search" -> ChatMessagePart.WebSearch(Json.decodeFromString(str(json, "report")))
+    "a2ui" -> ChatMessagePart.A2ui(str(json, "raw"))
+    else -> null
+}

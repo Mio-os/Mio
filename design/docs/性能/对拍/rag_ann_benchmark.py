@@ -149,7 +149,7 @@ def timed_queries(queries, search, diagnostic_db=None):
 
 
 def benchmark(count, query_count, diagnostics):
-    with tempfile.TemporaryDirectory(prefix="minechat-ann-") as temp:
+    with tempfile.TemporaryDirectory(prefix="mio-ann-") as temp:
         root = Path(temp)
         db, queries = create_database(root / "knowledge.db", count, query_count)
         path = root / "ann.usearch"

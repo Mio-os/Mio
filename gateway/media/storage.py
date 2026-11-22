@@ -12,7 +12,7 @@ class S3Storage:
         if backend not in ("aws", "r2", "custom"):
             raise ValueError("MEDIA_BACKEND must be aws, r2 or custom")
         self.bucket = os.environ["MEDIA_BUCKET"]
-        self.prefix = os.environ.get("MEDIA_PREFIX", "minechat-media").strip("/")
+        self.prefix = os.environ.get("MEDIA_PREFIX", "mio-media").strip("/")
         if not self.prefix:
             raise ValueError("MEDIA_PREFIX must be non-empty")
         endpoint = os.environ.get("MEDIA_ENDPOINT") or None

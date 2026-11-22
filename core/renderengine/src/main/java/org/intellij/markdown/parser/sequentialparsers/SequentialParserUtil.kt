@@ -16,7 +16,7 @@ class SequentialParserUtil {
             return isPunctuation(info.charLookup(lookup))
         }
 
-        // [MineChat patch] CJK 字符判定（中日韩部首补充..统一表意文字 / 谚文音节 / 兼容表意文字）
+        // [Mio patch] CJK 字符判定（中日韩部首补充..统一表意文字 / 谚文音节 / 兼容表意文字）
         fun isCJK(info: TokensCache.Iterator, lookup: Int): Boolean {
             val char = info.charLookup(lookup)
             return char in '⺀'..'鿿' ||

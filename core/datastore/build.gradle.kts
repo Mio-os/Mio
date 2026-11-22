@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.mine.minechat.core.datastore"
+    namespace = "com.mine.mio.core.datastore"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

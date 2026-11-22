@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MineChat</string>
+    <string name="app_name">Mio</string>
     <string name="settings_prompt_injection">提示注入</string>
     <string name="prompt_add">新建</string>
     <string name="prompt_tab_preset">预设</string>
