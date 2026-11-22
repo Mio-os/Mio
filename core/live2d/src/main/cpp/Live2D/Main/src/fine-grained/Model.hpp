@@ -179,6 +179,11 @@ public:
     const int GetDrawableVertexIndexCount(int index);
     const unsigned short* GetDrawableIndices(int index);
 
+    /**
+     * 当前帧所有可见 drawable 在窗口像素坐标下的 AABB，扁平数组：[left, top, right, bottom] × N
+     */
+    std::vector<float> GetVisibleDrawableScreenBounds();
+
     void SetDrawableMultiColor(int index, float r, float g, float b, float a);
     void SetDrawableScreenColor(int index, float r, float g, float b, float a);
 

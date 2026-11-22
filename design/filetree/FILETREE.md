@@ -1173,20 +1173,34 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── overlay/PetOverlayIme.kt · 输入法目标区域、逐帧避让与首次显示时限。
 │   │   │   ├── overlay/PetOverlayOwners.kt · Compose 悬浮宿主的生命周期与保存状态。
 │   │   │   ├── overlay/PetOverlayPlacement.kt · 半轮盘、卡片落点和输入窗位置保留。
-│   │   │   ├── overlay/PetOverlayService.kt · 前台通知、权限撤销和悬浮窗渲染配置。
-│   │   │   ├── overlay/PetOverlayWindow.kt · 宠物渲染窗、拖动锚点和窗口外点按。
-│   │   │   ├── overlay/PetPanelActivity.kt · 录音、原位转写发送与文字输入兼容入口的局部 Activity。
+│   │   │   ├── overlay/PetOverlayService.kt · 后台悬浮窗前台服务、权限撤销监听与窗口挂载。
+│   │   │   ├── overlay/PetOverlayWindow.kt · 后台悬浮窗渲染视图、轮廓拖动与窗外注视。
+│   │   │   ├── overlay/PetPanelActivity.kt · 后台悬浮窗录音、原位转写发送与文字输入兼容入口的局部 Activity。
+│   │   │   ├── inapp/InAppPetOverlay.kt · 应用内最高级图层桌宠容器，含全屏无感注视与轮廓穿透。
+│   │   │   ├── inapp/InAppPetSurface.kt · 应用内 Live2D 表面托管、轮廓命中拖动与状态徽标。
+│   │   │   ├── inapp/InAppPetControls.kt · 应用内半轮盘、输入窗、原位录音与任务面板。
+│   │   │   ├── runtime/PetForegroundTracker.kt · 追踪 MainActivity 前后台、窗口焦点与离场时机。
+│   │   │   ├── runtime/PetHostMode.kt · 双宿主目标求解与防闪现交接状态机。
+│   │   │   ├── runtime/PetPositionStore.kt · 屏幕物理坐标持久化、显示区域与息屏监听。
+│   │   │   ├── runtime/PetRuntime.kt · 进程级桌宠双宿主运行时总控，协调前后台无缝切换。
 │   │   │   ├── model/PetModel.kt · 模型描述和包内资源校验。
 │   │   │   ├── model/PetModelStore.kt · 安装、列举、读取和删除用户导入的模型。
 │   │   │   ├── model/PetZip.kt · 有界解压单模型 ZIP。
-│   │   │   ├── model/PetEgl.kt · EGL surface 与上下文的生命周期。
-│   │   │   └── model/PetTextureView.kt · 在 GL 线程按所选分辨率渲染 Cubism 并更新口型。
+│   │   │   ├── model/PetEnvelope.kt · 10-float 动作包络与静止本体双框求解及缓存。
+│   │   │   ├── model/PetMotionMapper.kt · 裸模型动作与表情声明幂等补全。
+│   │   │   ├── model/PetGaze.kt · 屏幕坐标到 Live2D 注视方向的纯函数换算。
+│   │   │   ├── model/PetMotionScheduler.kt · 站桩定时随机动作、渐进回正、物理与口型驱动。
+│   │   │   ├── model/PetEgl.kt · 持久化 EGL 上下文、停泊 Pbuffer 与热替换窗口表面。
+│   │   │   ├── model/PetGlSession.kt · 进程唯一单线程 Live2D 渲染会话，跨宿主零重载切换。
+│   │   │   └── model/PetHostTextureView.kt · 应用内与悬浮窗共用的轻量 Live2D 渲染视图。
 │   │   └── src/test/java/com/mine/minechat/feature/pets/
 │   │       ├── PetBindingTest.kt · 验证固定会话、进程内助手会话、草稿和录音追加。
 │   │       ├── PetTasksTest.kt · 验证发送目标、结果归属、实时进度及排队投影。
 │   │       ├── PetTaskTraceTest.kt · 验证运行隔离、轨迹顺序、去重及保存消息回读。
 │   │       ├── PetSetupTest.kt · 验证绑定目标、当前模型、授权返回及启停状态。
 │   │       ├── model/PetArchiveTest.kt · 验证 ZIP 路径、模型定位、删除和口型映射。
+│   │       ├── model/PetEnvelopeAndGazeTest.kt · 验证动作包络双框、缓存失效、注视方向与分辨率缩放。
+│   │       ├── runtime/PetHostModeTest.kt · 验证双开关宿主路由、离场时机与零闪现交接。
 │   │       └── overlay/PetOverlayPlacementTest.kt · 验证四角菜单、紧凑排列、输入首帧与键盘避让。
 │   ├── home/                        · 主页、桌宠、创作库与设置共用的导航容器。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + androidx.activity.compose 供 BackHandler）

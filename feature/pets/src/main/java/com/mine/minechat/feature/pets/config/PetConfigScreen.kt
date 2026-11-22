@@ -3,6 +3,7 @@ package com.mine.minechat.feature.pets.config
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +33,8 @@ internal fun PetConfigScreen(
     onBack: () -> Unit,
     onBind: (String, String?) -> Unit,
     onResolution: (PetRenderResolution) -> Unit,
+    onShowInApp: (Boolean) -> Unit,
+    onShowOutsideApp: (Boolean) -> Unit,
     onBindTts: (String?) -> Unit,
     onAutoSpeak: (Boolean) -> Unit,
 ) {
@@ -40,7 +43,7 @@ internal fun PetConfigScreen(
     SettingsPage(title = "桌宠配置", onBack = onBack) {
         PetTargetGroup(state) { picker = TargetPicker.Assistant(it) }
         PetSpeechSection(state, onBindTts, onAutoSpeak)
-        PetOptionsGroup(state) { chooseResolution = true }
+        PetOptionsGroup(state, onShowInApp, onShowOutsideApp) { chooseResolution = true }
         state.error?.let { Text(it, color = MaterialTheme.textColors.danger) }
     }
     picker?.let { active ->
@@ -89,9 +92,29 @@ private fun PetTargetGroup(state: PetConfigUiState, onPick: (PetTargetMode) -> U
 }
 
 @Composable
-private fun PetOptionsGroup(state: PetConfigUiState, onResolution: () -> Unit) {
+private fun PetOptionsGroup(
+    state: PetConfigUiState,
+    onShowInApp: (Boolean) -> Unit,
+    onShowOutsideApp: (Boolean) -> Unit,
+    onResolution: () -> Unit,
+) {
     val settings = state.catalog.settings
+    val loaded = state.catalog.loaded
     CardGroup(title = { Text("运行配置") }) {
+        item(
+            headlineContent = { Text("应用内显示") },
+            supportingContent = { Text("在软件顶层显示，切到后台后隐藏") },
+            trailingContent = {
+                Switch(checked = settings.showInApp, onCheckedChange = onShowInApp, enabled = loaded)
+            },
+        )
+        item(
+            headlineContent = { Text("应用外显示") },
+            supportingContent = { Text("切到后台时转为系统悬浮窗") },
+            trailingContent = {
+                Switch(checked = settings.showOutsideApp, onCheckedChange = onShowOutsideApp, enabled = loaded)
+            },
+        )
         item(
             onClick = onResolution,
             headlineContent = { Text("渲染分辨率") },
@@ -133,5 +156,5 @@ private fun PetRenderResolution.label(): String = pixels?.let { "$it × $it" } ?
 @Preview
 @Composable
 private fun PetConfigPreview() {
-    MineChatTheme { PetConfigScreen(PetConfigUiState(), {}, { _, _ -> }, {}, {}, {}) }
+    MineChatTheme { PetConfigScreen(PetConfigUiState(), {}, { _, _ -> }, {}, {}, {}, {}, {}) }
 }

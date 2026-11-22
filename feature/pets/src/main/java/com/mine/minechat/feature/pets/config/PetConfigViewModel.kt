@@ -56,6 +56,10 @@ internal class PetConfigViewModel(
 
     fun resolution(value: PetRenderResolution) = save { preferences.setResolution(value) }
 
+    fun showInApp(enabled: Boolean) = save { preferences.setShowInApp(enabled) }
+
+    fun showOutsideApp(enabled: Boolean) = save { preferences.setShowOutsideApp(enabled) }
+
     fun bindTts(profileId: String?) = save { preferences.bindTts(profileId) }
 
     fun autoSpeak(enabled: Boolean) = save { preferences.setAutoSpeak(enabled) }

@@ -111,6 +111,8 @@ public class Live2DModel {
 
     private static native boolean nativeIsAnyDrawableHit(long handle, float x, float y);
 
+    private static native float[] nativeGetDrawableBounds(long handle);
+
     // Rendering
     private static native void nativeCreateRenderer(long handle, int maskBufferCount);
 
@@ -440,6 +442,10 @@ public class Live2DModel {
      */
     public boolean isAnyDrawableHit(float x, float y) {
         return nativeIsAnyDrawableHit(nativeHandle, x, y);
+    }
+
+    public float[] getDrawableBounds() {
+        return nativeGetDrawableBounds(nativeHandle);
     }
 
     public void createRenderer(int maskBufferCount) {

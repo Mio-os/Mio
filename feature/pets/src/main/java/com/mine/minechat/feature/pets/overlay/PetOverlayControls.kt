@@ -182,6 +182,10 @@ internal class PetOverlayControls(
         card = null
     }
 
+    fun hideBadge() {
+        badge.close()
+    }
+
     fun dispose() {
         dismiss()
         badge.close()

@@ -25,6 +25,8 @@ import com.mine.minechat.core.designsystem.theme.style.rememberSurfaceEngine
 import com.mine.minechat.feature.chat.ChatSessionNavigator
 import com.mine.minechat.feature.logcat.CrashFallbackScreen
 import com.mine.minechat.feature.logcat.CrashReportStore
+import com.mine.minechat.feature.pets.inapp.InAppPetHost
+import com.mine.minechat.feature.pets.runtime.PetForegroundTracker
 import com.mine.minechat.navigation.AppNavHost
 import com.mine.minechat.navigation.AppSnackbarRoot
 import com.mine.minechat.navigation.SelectionRepairEffect
@@ -34,6 +36,7 @@ import org.koin.android.ext.android.inject
 
 class MainActivity : ComponentActivity() {
     private val browser: BrowserSession by inject()
+    private val petForeground: PetForegroundTracker by inject()
 
     // 通知深链待办会话 id（minechat://chat/{sid}）：交导航壳消费后置空；读写全在主线程
     private val deepLinkSessionId = mutableStateOf<String?>(null)
@@ -100,10 +103,12 @@ class MainActivity : ComponentActivity() {
                                 },
                             )
                         } else {
-                            AppNavHost(
-                                deepLinkSessionId = deepLinkSessionId.value,
-                                onDeepLinkConsumed = { deepLinkSessionId.value = null },
-                            )
+                            InAppPetHost {
+                                AppNavHost(
+                                    deepLinkSessionId = deepLinkSessionId.value,
+                                    onDeepLinkConsumed = { deepLinkSessionId.value = null },
+                                )
+                            }
                         }
                     }
                 }
@@ -114,9 +119,26 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         browser.setForeground(this, true)
+        petForeground.onStart()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        petForeground.onResume()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        petForeground.onWindowFocusChanged(hasFocus)
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        petForeground.onUserLeaveHint()
     }
 
     override fun onStop() {
+        petForeground.onStop()
         browser.setForeground(this, false)
         super.onStop()
     }

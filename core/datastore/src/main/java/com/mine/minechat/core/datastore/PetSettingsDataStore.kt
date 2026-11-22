@@ -24,6 +24,8 @@ class PetSettingsDataStore internal constructor(private val store: DataStore<Pre
     private val resolution = stringPreferencesKey("render_resolution")
     private val ttsProfile = stringPreferencesKey("tts_profile")
     private val ttsAutoSpeak = booleanPreferencesKey("tts_auto_speak")
+    private val showInApp = booleanPreferencesKey("show_in_app")
+    private val showOutsideApp = booleanPreferencesKey("show_outside_app")
 
     val settings = store.data.map { prefs ->
         PetSettings(
@@ -32,6 +34,8 @@ class PetSettingsDataStore internal constructor(private val store: DataStore<Pre
             resolution = PetRenderResolution.entries.firstOrNull { it.name == prefs[resolution] }
                 ?: PetRenderResolution.Display,
             speech = PetSpeechSettings(prefs[ttsProfile], prefs[ttsAutoSpeak] == true),
+            showInApp = prefs[showInApp] ?: true,
+            showOutsideApp = prefs[showOutsideApp] ?: false,
         )
     }.distinctUntilChanged()
 
@@ -66,6 +70,14 @@ class PetSettingsDataStore internal constructor(private val store: DataStore<Pre
 
     suspend fun setResolution(value: PetRenderResolution) {
         store.edit { it[resolution] = value.name }
+    }
+
+    suspend fun setShowInApp(enabled: Boolean) {
+        store.edit { it[showInApp] = enabled }
+    }
+
+    suspend fun setShowOutsideApp(enabled: Boolean) {
+        store.edit { it[showOutsideApp] = enabled }
     }
 
 }

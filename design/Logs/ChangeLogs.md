@@ -1,3 +1,9 @@
+## 2026-11-23 · 桌宠融合 MineAvata 能力并升级为应用内顶层 + 后台悬浮窗双宿主无缝切换
+
+- **引擎与 MineAvata 融合**：同步 [core:live2d](../../core/live2d/NOTICE.md) 的 10-float 动作包络/静止本体框与可见部件边界（`getDrawableBounds`）；新增 [PetEnvelope.kt](../../feature/pets/src/main/java/com/mine/minechat/feature/pets/model/PetEnvelope.kt)、[PetMotionMapper.kt](../../feature/pets/src/main/java/com/mine/minechat/feature/pets/model/PetMotionMapper.kt)、[PetGaze.kt](../../feature/pets/src/main/java/com/mine/minechat/feature/pets/model/PetGaze.kt)、[PetMotionScheduler.kt](../../feature/pets/src/main/java/com/mine/minechat/feature/pets/model/PetMotionScheduler.kt)，保留定时 25~35 秒随机动作、指数渐进回正、呼吸/眨眼/注视/物理/口型与息屏停渲染，单击角色本体改为展开快捷任务轮盘。
+- **双宿主无缝切换**：将 EGL 上下文（1×1 Pbuffer 停泊面）与 Live2D 模型抽离至进程唯一 [PetGlSession.kt](../../feature/pets/src/main/java/com/mine/minechat/feature/pets/model/PetGlSession.kt) 与 [PetRuntime.kt](../../feature/pets/src/main/java/com/mine/minechat/feature/pets/runtime/PetRuntime.kt)，切换宿主仅热替换 `EGLSurface` 零重载；前台挂在 `MainActivity` 顶层 [InAppPetHost](../../feature/pets/src/main/java/com/mine/minechat/feature/pets/inapp/InAppPetOverlay.kt)（轮廓同步穿透、全屏无感注视、输入/语音/任务直连 Compose），切后台经 `onUserLeaveHint` / `onStop` 按同物理坐标先出帧再撤旧宿主平滑移交至 [PetOverlayService.kt](../../feature/pets/src/main/java/com/mine/minechat/feature/pets/overlay/PetOverlayService.kt)。
+- **应用内 / 应用外双开关**：[PetSettings.kt](../../core/model/src/main/java/com/mine/minechat/core/model/PetSettings.kt) 与 [PetConfigScreen.kt](../../feature/pets/src/main/java/com/mine/minechat/feature/pets/config/PetConfigScreen.kt) 新增「应用内显示」（默认开）与「应用外显示」（默认关）；仅开启应用外显示时按需申请悬浮窗权限并运行前台服务，双关时自动停止。同步 [首页桌宠实现.md](../docs/首页桌宠实现.md) 与 [FILETREE.md](../filetree/FILETREE.md)。
+
 ## 2026-11-22 · 运行干预合并为一份步骤列表
 
 - 助手和会话的「运行干预」统一从右上角「＋」新增步骤。执行时机在步骤详情选择，长按可跨时机排序，每一阶段按列表中的相对顺序执行。
