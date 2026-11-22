@@ -252,12 +252,12 @@ JNIEXPORT jfloatArray JNICALL
 Java_com_arkueid_alive2d_Live2DModel_nativeScanMotionEnvelope(JNIEnv *env, jclass clazz, jlong handle,
                                                               jfloat dt, jint max_steps,
                                                               jfloat margin) {
-    float result[6] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+    float result[10] = {0.0f};
     if (!GetModel(handle)->ScanMotionEnvelope(dt, max_steps, margin, result)) {
         return nullptr;
     }
-    jfloatArray envelope = env->NewFloatArray(6);
-    env->SetFloatArrayRegion(envelope, 0, 6, result);
+    jfloatArray envelope = env->NewFloatArray(10);
+    env->SetFloatArrayRegion(envelope, 0, 10, result);
     return envelope;
 }
 
@@ -448,6 +448,18 @@ JNIEXPORT jboolean JNICALL
 Java_com_arkueid_alive2d_Live2DModel_nativeIsAnyDrawableHit(JNIEnv *env, jclass clazz, jlong handle,
                                                             jfloat x, jfloat y) {
     return GetModel(handle)->IsAnyDrawableHit(x, y);
+}
+extern "C"
+JNIEXPORT jfloatArray JNICALL
+Java_com_arkueid_alive2d_Live2DModel_nativeGetDrawableBounds(JNIEnv *env, jclass clazz,
+                                                             jlong handle) {
+    std::vector<float> bounds = GetModel(handle)->GetVisibleDrawableScreenBounds();
+    const jsize n = static_cast<jsize>(bounds.size());
+    jfloatArray arr = env->NewFloatArray(n);
+    if (arr != nullptr && n > 0) {
+        env->SetFloatArrayRegion(arr, 0, n, bounds.data());
+    }
+    return arr;
 }
 extern "C"
 JNIEXPORT void JNICALL

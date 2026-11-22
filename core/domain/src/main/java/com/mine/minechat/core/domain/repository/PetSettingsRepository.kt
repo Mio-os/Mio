@@ -12,4 +12,6 @@ interface PetSettingsRepository {
     suspend fun setResolution(resolution: PetRenderResolution)
     suspend fun bindTts(profileId: String?)
     suspend fun setAutoSpeak(enabled: Boolean)
+    suspend fun setShowInApp(enabled: Boolean)
+    suspend fun setShowOutsideApp(enabled: Boolean)
 }

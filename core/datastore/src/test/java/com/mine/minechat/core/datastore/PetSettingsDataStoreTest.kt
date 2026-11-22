@@ -112,4 +112,18 @@ class PetSettingsDataStoreTest {
         reopened.bindTts(null)
         assertEquals(changed.copy(speech = PetSpeechSettings()), store.settings.first())
     }
+
+    @Test fun `in-app display defaults on and outside-app display defaults off and both persist`() = runBlocking {
+        val preferences = preferences()
+        val store = PetSettingsDataStore(preferences)
+        val initial = store.settings.first()
+        assertEquals(true, initial.showInApp)
+        assertEquals(false, initial.showOutsideApp)
+
+        store.setShowInApp(false)
+        store.setShowOutsideApp(true)
+        val reopened = PetSettingsDataStore(preferences).settings.first()
+        assertEquals(false, reopened.showInApp)
+        assertEquals(true, reopened.showOutsideApp)
+    }
 }

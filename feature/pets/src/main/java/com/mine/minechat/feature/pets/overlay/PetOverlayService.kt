@@ -14,51 +14,67 @@ import android.os.IBinder
 import android.provider.Settings
 import com.mine.minechat.core.domain.repository.SettingsRepository
 import com.mine.minechat.core.model.log.MineLog
-import com.mine.minechat.feature.pets.PetConfiguration
 import com.mine.minechat.feature.pets.PetInteraction
 import com.mine.minechat.feature.pets.PetTaskTraceReader
-import com.mine.minechat.feature.pets.model
-import com.mine.minechat.feature.pets.model.PetModelStore
-import kotlinx.coroutines.CancellationException
+import com.mine.minechat.feature.pets.runtime.PetHostMode
+import com.mine.minechat.feature.pets.runtime.PetHostRenderState
+import com.mine.minechat.feature.pets.runtime.PetRuntime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
+/**
+ * 后台系统悬浮窗前台服务：
+ * - 仅在开启「应用外显示」且具备悬浮窗权限时运行；
+ * - 前台期间待命不挂窗口，退至后台时按 [PetRuntime.renderState] 同步挂载并接管 Live2D 表面。
+ */
 class PetOverlayService : Service() {
+    private val runtime: PetRuntime by inject()
     private val controller: PetOverlayController by inject()
-    private val configuration: PetConfiguration by inject()
     private val interaction: PetInteraction by inject()
     private val traces: PetTaskTraceReader by inject()
-    private val models: PetModelStore by inject()
     private val settings: SettingsRepository by inject()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     private var observing: Job? = null
     private var window: PetOverlayWindow? = null
     private var controls: PetOverlayControls? = null
     private var owners: PetOverlayOwners? = null
     private var permissionMonitor: AppOpsManager? = null
+    private var wasOverlayMounted = false
+
     private val permissionListener = AppOpsManager.OnOpChangedListener { _, _ ->
-        scope.launch { if (!Settings.canDrawOverlays(this@PetOverlayService)) fail("悬浮窗权限已关闭") }
+        scope.launch {
+            if (!Settings.canDrawOverlays(this@PetOverlayService)) {
+                runtime.onOverlayPermissionRevoked()
+                stopSelf()
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == StopPetAction || !controller.state.value.active) {
+        if (intent?.action == StopPetAction) {
+            controller.stop()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (!controller.state.value.active) {
             stopSelf()
             return START_NOT_STICKY
         }
         if (observing != null) return START_NOT_STICKY
         if (!Settings.canDrawOverlays(this)) {
-            fail("需要悬浮窗权限")
+            runtime.onOverlayPermissionRevoked()
+            stopSelf()
             return START_NOT_STICKY
         }
         try {
@@ -66,72 +82,91 @@ class PetOverlayService : Service() {
             permissionMonitor = getSystemService(AppOpsManager::class.java)?.also {
                 it.startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, packageName, permissionListener)
             }
-            observeModel()
-            scope.launch { controller.activityVisible.filter { it }.collect { controls?.onActivityVisible() } }
+            observeRuntime()
         } catch (e: RuntimeException) {
-            fail("无法启动桌宠", e)
+            MineLog.w("Pets", "无法启动后台悬浮窗服务", e)
+            runtime.onOverlayPermissionRevoked()
+            stopSelf()
         }
         return START_NOT_STICKY
     }
 
-    private fun observeModel() {
+    private fun observeRuntime() {
         observing = scope.launch {
-            configuration.catalog.filter { it.loaded }
-                .map { catalog ->
-                    catalog.model?.path?.takeIf { catalog.binding != null }?.let { it to catalog.settings.resolution }
+            runtime.renderState.collect(::applyRenderState)
+        }
+        scope.launch {
+            controller.anchor.collect { anchor ->
+                if (anchor != null && runtime.renderState.value.overlayMounted) {
+                    controls?.onAnchor(anchor)
                 }
-                .distinctUntilChanged().collectLatest { selected ->
-                    try {
-                        val model = models.load(selected?.first)
-                        if (model == null || selected == null) {
-                            fail("请检查桌宠模型和绑定目标")
-                            return@collectLatest
-                        }
-                        if (!controller.state.value.active) return@collectLatest
-                        controller.loading()
-                        controller.renderedPath = selected.first
-                        val host = window ?: createWindow().also { window = it }
-                        host.show(model, selected.second.pixels, controller::running) { fail("模型无法显示，可在模型页更换模型") }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        fail("无法显示悬浮桌宠", e)
-                    }
-                }
+            }
+        }
+        scope.launch {
+            interaction.state.map { it.badge() }.distinctUntilChanged().collect { badge ->
+                if (runtime.renderState.value.overlayMounted) controls?.showStatus(badge)
+            }
+        }
+        scope.launch {
+            controller.activityVisible.filter { it }.collect { controls?.onActivityVisible() }
         }
     }
 
-    private fun createWindow(): PetOverlayWindow {
+    private fun applyRenderState(state: PetHostRenderState) {
+        val fit = state.windowFit
+        if (state.overlayMounted && fit != null) {
+            if (!Settings.canDrawOverlays(this)) {
+                runtime.onOverlayPermissionRevoked()
+                stopSelf()
+                return
+            }
+            val host = ensureWindow()
+            val reclaim = state.targetHost == PetHostMode.Overlay && wasOverlayMounted
+            try {
+                host.mount(fit, state.windowX, state.windowY, reclaimSurface = reclaim)
+                wasOverlayMounted = true
+                controller.anchor.value?.let { controls?.onAnchor(it) }
+                controls?.showStatus(interaction.state.value.badge())
+            } catch (e: RuntimeException) {
+                MineLog.w("Pets", "挂载悬浮桌宠窗口失败", e)
+                runtime.onOverlayPermissionRevoked()
+                stopSelf()
+            }
+        } else if (wasOverlayMounted) {
+            wasOverlayMounted = false
+            controls?.dismiss(keepKeyboard = true)
+            controls?.hideBadge()
+            window?.unmount()
+        }
+    }
+
+    private fun ensureWindow(): PetOverlayWindow {
+        window?.let { return it }
         val display = PetOverlayDisplay(this)
         val owner = PetOverlayOwners().also { owners = it }
-        val surface = PetOverlayControls(this, display, owner, controller, interaction, settings, traces).also { controls = it }
-        scope.launch { interaction.state.map { it.badge() }.distinctUntilChanged().collect(surface::showStatus) }
+        val surface = PetOverlayControls(this, display, owner, controller, interaction, settings, traces)
+            .also { controls = it }
         return PetOverlayWindow(
-            display, { interaction.volume },
+            display = display,
+            runtime = runtime,
             onClick = { if (controller.state.value.phase == PetOverlayPhase.Running) surface.onPetClick() },
             onDismiss = surface::onOutsideTouch,
-            onAnchor = surface::onAnchor,
-        )
+        ).also { window = it }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        window?.reposition()
-    }
-
-    private fun fail(message: String, cause: Throwable? = null) {
-        if (cause != null) MineLog.w("Pets", message, cause)
-        controller.stoppingWithError(message)
-        stopSelf()
+        runtime.refreshDisplayMetrics()
     }
 
     override fun onDestroy() {
         scope.cancel()
         permissionMonitor?.stopWatchingMode(permissionListener)
         controls?.dispose()
-        window?.close()
+        window?.unmount()
         owners?.close()
-        controller.stopped()
+        wasOverlayMounted = false
+        runtime.onOverlayServiceDestroyed()
         super.onDestroy()
     }
 
@@ -139,8 +174,10 @@ class PetOverlayService : Service() {
         val manager = requireNotNull(getSystemService(NotificationManager::class.java))
         manager.createNotificationChannel(NotificationChannel(PetChannel, "桌宠", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, petPanelIntent(this), PendingIntent.FLAG_IMMUTABLE)
-        val stop = PendingIntent.getService(this, 0, Intent(this, PetOverlayService::class.java).setAction(StopPetAction),
-            PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(
+            this, 0, Intent(this, PetOverlayService::class.java).setAction(StopPetAction),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
         val icon = android.R.drawable.ic_menu_view
         val notification = Notification.Builder(this, PetChannel)
             .setSmallIcon(icon)

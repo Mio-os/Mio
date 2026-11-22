@@ -5,9 +5,9 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.PetSettingsRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.log.MineLog
+import com.mine.minechat.feature.pets.model.PetGlSession
 import com.mine.minechat.feature.pets.model.PetModelEntry
 import com.mine.minechat.feature.pets.model.PetModelStore
-import com.mine.minechat.feature.pets.model.awaitPetGl
 import com.mine.minechat.feature.pets.model.selectedModel
 import com.mine.minechat.feature.pets.overlay.PetOverlayController
 import com.mine.minechat.feature.pets.overlay.PetOverlayPhase
@@ -32,6 +32,7 @@ internal class PetConfiguration(
     sessions: SessionRepository,
     private val store: PetModelStore,
     private val overlay: PetOverlayController,
+    private val glSession: PetGlSession,
 ) {
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val models = MutableStateFlow<List<PetModelEntry>?>(null)
@@ -85,7 +86,7 @@ internal class PetConfiguration(
                 overlay.stop()
                 overlay.state.first { it.phase == PetOverlayPhase.Stopped }
             }
-            if (selected || attached || overlay.state.value.active) awaitPetGl()
+            if (selected || attached || overlay.state.value.active) glSession.awaitIdle()
             try {
                 store.delete(entry)
                 if (selected) preferences.selectModel(null)

@@ -12,4 +12,6 @@ class PetSettingsRepositoryImpl(private val store: PetSettingsDataStore) : PetSe
     override suspend fun setResolution(resolution: PetRenderResolution) = store.setResolution(resolution)
     override suspend fun bindTts(profileId: String?) = store.bindTts(profileId)
     override suspend fun setAutoSpeak(enabled: Boolean) = store.setAutoSpeak(enabled)
+    override suspend fun setShowInApp(enabled: Boolean) = store.setShowInApp(enabled)
+    override suspend fun setShowOutsideApp(enabled: Boolean) = store.setShowOutsideApp(enabled)
 }

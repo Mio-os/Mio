@@ -1148,8 +1148,8 @@ bool Model::IsAnyDrawableHit(float x, float y)
     const csmInt32 drawableCount = _model->GetDrawableCount();
     for (csmInt32 i = 0; i < drawableCount; i++)
     {
-        // 不可见的 drawable（闭眼、隐藏配饰、opacity 淡出中）不参与命中
-        if (_model->GetDrawableOpacity(i) <= 0.01f)
+        // 与官方 CubismRenderer 一致：同时检查动态可见标志与不透明度，跳过隐藏/空网格部件
+        if (!_model->GetDrawableDynamicFlagIsVisible(i) || _model->GetDrawableOpacity(i) <= 0.01f)
         {
             continue;
         }
@@ -1157,7 +1157,7 @@ bool Model::IsAnyDrawableHit(float x, float y)
         const int indexCount = _model->GetDrawableVertexIndexCount(i);
         const csmVector2 *vertices = _model->GetDrawableVertexPositions(i);
         const csmUint16 *indices = _model->GetDrawableVertexIndices(i);
-        if (vertices == nullptr || indices == nullptr)
+        if (vertices == nullptr || indices == nullptr || indexCount < 3)
         {
             continue;
         }
@@ -1173,6 +1173,58 @@ bool Model::IsAnyDrawableHit(float x, float y)
         }
     }
     return false;
+}
+
+std::vector<float> Model::GetVisibleDrawableScreenBounds()
+{
+    std::vector<float> out;
+    if (_model == nullptr)
+    {
+        return out;
+    }
+
+    _matrixManager.GetMvp();
+    const MatrixManager::ModelToScreenXform xf = _matrixManager.GetModelToScreenXform();
+
+    const csmInt32 drawableCount = _model->GetDrawableCount();
+    out.reserve(static_cast<size_t>(drawableCount) * 4);
+
+    for (csmInt32 i = 0; i < drawableCount; i++)
+    {
+        if (!_model->GetDrawableDynamicFlagIsVisible(i) ||
+            _model->GetDrawableOpacity(i) <= 0.01f ||
+            _model->GetDrawableVertexIndexCount(i) < 3)
+        {
+            continue;
+        }
+        const float *vertices = _model->GetDrawableVertices(i);
+        const int vertexCount = _model->GetDrawableVertexCount(i);
+        if (vertices == nullptr || vertexCount <= 0)
+        {
+            continue;
+        }
+
+        float minX = FLT_MAX, minY = FLT_MAX, maxX = -FLT_MAX, maxY = -FLT_MAX;
+        for (int k = 0; k < vertexCount; k++)
+        {
+            float x = vertices[k * 2];
+            float y = vertices[k * 2 + 1];
+            xf.Apply(x, y);
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        if (maxX <= minX || maxY <= minY)
+        {
+            continue;
+        }
+        out.push_back(minX);
+        out.push_back(minY);
+        out.push_back(maxX);
+        out.push_back(maxY);
+    }
+    return out;
 }
 
 void Model::Drag(float x, float y)
@@ -1507,13 +1559,14 @@ bool Model::ScanMotionEnvelope(float dt, int maxSteps, float margin, float *out)
     float minX = FLT_MAX, minY = FLT_MAX, maxX = -FLT_MAX, maxY = -FLT_MAX;
     bool any = false;
 
-    auto accumulate = [&]()
+    auto accumulateInto = [&](float &oMinX, float &oMinY, float &oMaxX, float &oMaxY, bool &oAny)
     {
-        _model->Update(); // csmUpdateModel：重算顶点与不透明度
+        _model->Update(); // csmUpdateModel：重算顶点、动态可见标志与不透明度
         for (int i = 0; i < drawableCount; i++)
         {
-            // 完全不透明的部件才计入：跳过作者标记为 0 不透明度的 drawable
-            if (_model->GetDrawableOpacity(i) <= 0.001f)
+            if (!_model->GetDrawableDynamicFlagIsVisible(i) ||
+                _model->GetDrawableOpacity(i) <= 0.001f ||
+                _model->GetDrawableVertexIndexCount(i) < 3)
             {
                 continue;
             }
@@ -1527,14 +1580,38 @@ bool Model::ScanMotionEnvelope(float dt, int maxSteps, float margin, float *out)
             {
                 const float x = vertices[k * 2];
                 const float y = vertices[k * 2 + 1];
-                minX = std::min(minX, x);
-                maxX = std::max(maxX, x);
-                minY = std::min(minY, y);
-                maxY = std::max(maxY, y);
-                any = true;
+                oMinX = std::min(oMinX, x);
+                oMaxX = std::max(oMaxX, x);
+                oMinY = std::min(oMinY, y);
+                oMaxY = std::max(oMaxY, y);
+                oAny = true;
             }
         }
     };
+
+    auto accumulate = [&]()
+    {
+        accumulateInto(minX, minY, maxX, maxY, any);
+    };
+
+    // 0) 先测默认静止站姿的本体边界
+    StopAllMotions();
+    ResetAllParameters();
+    if (_pose != nullptr)
+    {
+        _pose->Reset(_model);
+    }
+    float bodyMinX = FLT_MAX, bodyMinY = FLT_MAX, bodyMaxX = -FLT_MAX, bodyMaxY = -FLT_MAX;
+    bool bodyAny = false;
+    accumulateInto(bodyMinX, bodyMinY, bodyMaxX, bodyMaxY, bodyAny);
+    if (bodyAny)
+    {
+        minX = std::min(minX, bodyMinX);
+        maxX = std::max(maxX, bodyMaxX);
+        minY = std::min(minY, bodyMinY);
+        maxY = std::max(maxY, bodyMaxY);
+        any = true;
+    }
 
     // 推进一帧。参数更新顺序与 Model::Update 保持一致（动作→眨眼→表情→拖拽→呼吸→物理→姿态）
     auto step = [&](float dragX, float dragY, bool withMotion)
@@ -1619,6 +1696,10 @@ bool Model::ScanMotionEnvelope(float dt, int maxSteps, float margin, float *out)
     // 复位：别把模型留在扫描中间态
     StopAllMotions();
     ResetAllParameters();
+    if (_pose != nullptr)
+    {
+        _pose->Reset(_model);
+    }
     // 扫描时用 PriorityForce 起动作，StartMotion 会把 _reservePriority 顶到 FORCE。
     // StopAllMotions 只清 _currentPriority，不清 _reservePriority，
     // 于是扫描之后所有 IDLE/NORMAL 动作都会被 ReserveMotion 判成"优先级太低"直接拒绝 ——
@@ -1638,8 +1719,12 @@ bool Model::ScanMotionEnvelope(float dt, int maxSteps, float margin, float *out)
     out[2] = maxX + padX;
     out[3] = maxY + padY;
     GetCanvasSize(out[4], out[5]);
-    Info("motion envelope: [%.3f, %.3f, %.3f, %.3f] canvas [%.3f, %.3f]",
-         out[0], out[1], out[2], out[3], out[4], out[5]);
+    out[6] = bodyAny ? bodyMinX : out[0];
+    out[7] = bodyAny ? bodyMinY : out[1];
+    out[8] = bodyAny ? bodyMaxX : out[2];
+    out[9] = bodyAny ? bodyMaxY : out[3];
+    Info("motion envelope: [%.3f, %.3f, %.3f, %.3f] body: [%.3f, %.3f, %.3f, %.3f] canvas [%.3f, %.3f]",
+         out[0], out[1], out[2], out[3], out[6], out[7], out[8], out[9], out[4], out[5]);
     return true;
 }
 
