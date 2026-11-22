@@ -1,3 +1,8 @@
+## 2026-11-23 · 启动图标换代：Mio 液态磨砂玻璃纯矢量自适应图标
+
+- **三层全矢量自适应图标（`app/src/main/res/`）**：本轮仅替换应用启动图标，零位图、零 PNG。新增纯矢量背景层 [ic_launcher_background.xml](../../app/src/main/res/drawable/ic_launcher_background.xml)（黑曜石底面 `#070709` + 径向石墨银漫反射微光与线性倾角光泽，底层引用 [colors.xml](../../app/src/main/res/values/colors.xml)）；重绘前景层 [ic_launcher_foreground.xml](../../app/src/main/res/drawable/ic_launcher_foreground.xml)（四段 S 形立体翻折液态磨砂玻璃 `M` + 悬浮珍珠白水滴圆点，通过多层 `aapt:attr` 线性/径向渐变与边沿镜面高光丝还原磨砂通透与立体景深，零 `clip-path`）；新增单色主题层 [ic_launcher_monochrome.xml](../../app/src/main/res/drawable/ic_launcher_monochrome.xml) 并接入 [ic_launcher.xml](../../app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml) 的 `<monochrome>` 槽以适配 Android 13+ 系统主题图标。
+- **验证与台账**：`:app:assembleRelease`（R8 + `lintVitalRelease` 零错误零告警，产物 `minechat-release-20261123-01-27.apk`）通过；已覆盖安装至 RMX3823（`ca772abf`，Android 16，数据保留，`lastUpdateTime=2026-11-23 01:29:56`）；同步 [FILETREE.md](../filetree/FILETREE.md)。
+
 ## 2026-11-23 · P1 技术栈升级：依赖转正、Responses 加密推理回放、RAG 混合检索、Media3 播放与自动化后台唤醒（跳过 Live 语音）
 
 - **依赖转正与 SDK 对齐（`gradle/libs.versions.toml` + 全仓 46 个库模块）**：Compose BOM 升至 `2026.11.01`（`material3 1.5.0`、`foundation 1.13.0` 与 `ui 1.13.0` 全部转正，移除 alpha/beta 独立版本覆写）、`androidx.appfunctions` 转正 `1.0.0`、`kotlinx.serialization` 升至 `1.13.0`、引入 Media3 `1.11.1`；全库模块 `compileSdk` 统一对齐至 `37.1`（与 `app` / `feature:chat` 一致，`targetSdk`/`minSdk` 不变）；`nav3Core` 维持 `1.3.0-alpha04`（规避 `alpha05` 传递拉升 `compose 1.14.0-alpha01` / `compileSdk 37.2` 要求）。
