@@ -18,18 +18,25 @@ fun AssistantBackground(
     modifier: Modifier = Modifier,
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
-    val a = assistant
+    val imagePath = assistant?.takeUnless { it.useGradientBackground }
+        ?.background?.takeIf { it.isNotBlank() }
+    val motionPhotoPath = imagePath?.takeIf(::isLocalJpegBackground)
     PageBackdrop(
         hazeState = hazeState,
         baseColor = backgroundColor,
         modifier = modifier,
-        gradientContent = if (a != null && a.useGradientBackground) {
+        gradientContent = if (assistant?.useGradientBackground == true) {
             { MeshGradientBackground(Modifier.fillMaxSize()) }
         } else {
             null
         },
-        imageModel = if (a != null && !a.useGradientBackground && a.background.isNotBlank()) a.background else null,
-        imageOpacity = a?.backgroundOpacity ?: 1f,
+        imageModel = imagePath,
+        imageOpacity = assistant?.backgroundOpacity ?: 1f,
+        imageContent = if (motionPhotoPath != null) {
+            { cover -> MotionPhotoBackground(motionPhotoPath, cover) }
+        } else {
+            null
+        },
     )
 }
 

@@ -236,8 +236,10 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   │   ├── AttachmentMetadata.kt · 文档附件字节数缓存。
 │   │       │   │   └── DraftImagePreviewScreen.kt · 全屏附件预览、共享元素键与首帧缩略图快照。
 │   │       │   ├── background/      · 聊天背景（毛玻璃 hazeSource 采样源）
-│   │       │   │   ├── AssistantBackground.kt · 助手背景层（**PageBackdrop 首个实例**，2026-11-08 P3 收编：MeshGradient 渐变/背景图 + 渐变蒙层/纯色兜底由助手配置驱动；hazeState 参数化传入，采样源与 LocalBackdrop provide 在 PageBackdrop 内）
-│   │       │   │   └── MeshGradientBackground.kt · 动态网格渐变背景（基础色 + 3 光斑漂移）
+│   │       │   │   ├── AssistantBackground.kt · 按助手配置装配渐变、图片与 JPG 实况背景。
+│   │       │   │   ├── MeshGradientBackground.kt · 动态网格渐变背景，基础色与漂移光斑。
+│   │       │   │   ├── MotionPhotoBackground.kt · 异步识别本地 JPG，按聊天生命周期切换封面与视频。
+│   │       │   │   └── MotionPhotoTextureView.kt · 播放内嵌视频字节范围，静音循环、等比裁剪并释放 Surface。
 │   │       │   ├── message/         · 消息渲染
 │   │       │   │   ├── LoadOlderChip.kt    · 「加载更早消息」浮条（internal）：TopCenter 胶囊（ContainedLoadingIndicator + chat_loading_older 文案 + surfaceVariant）叠列表顶·标题栏下，AnimatedVisibility 仅 loadingOlder 期间淡入；⚠ 走 overlay 不进 LazyColumn item——加 item 会平移全部下标，位置记忆（index+offset）与预取阈值都吃下标；尺寸私有集中文件顶；@Preview
 │   │       │   │   ├── FollowState.kt      · 跟随态机，使用 24 dp 脱离和 12 dp 复跟。手动展开按目标高度判定越带，保留用户回底意图。
@@ -2873,19 +2875,23 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/main/java/
 │   │       ├── com/mine/minechat/core/renderengine/latex/LatexEngine.kt · 公式适配层（自研）：latexConfig + LatexFormula 块级原语（LRU BlockLatexBitmapCache 8MB，命中同步直绘；未命中 BlockPlaceholder 占位异步回填）+ 测量通道 LocalLatexMeasurer/LatexInlineMeasurer；feature 层禁止 import com.hrm.*；内核 internal（见 NOTICE.md）
 │   │       └── org/intellij/markdown/ · vendored 上游源码树（96 .kt + 3 .flex 词法模板；vendored 不逐一列举——顶层 IElementType/MarkdownElementType(s)/MarkdownTokenTypes/MarkdownParsingException/ExperimentalApi + ast/ flavours/（commonmark·gfm·space）html/ lexer/ parser/ 五目录，改动清单见 NOTICE.md）
-│   ├── mediaview/                  · 聊天和图库共享的图片预览与导出组件。
-│   │   ├── build.gradle.kts        · Compose、Coil 和媒体仓库端口依赖。
-│   │   └── src/main/
-│   │       ├── java/com/mine/minechat/core/mediaview/
-│   │       │   ├── MediaImagePreviewDialog.kt · 图库和聊天共用的全屏预览内容、底部操作与独立弹窗。
-│   │       │   ├── MediaImageState.kt · 统一的本机与云端图片解析及隔离加载器。
-│   │       │   ├── MediaVideoPreview.kt · 视频缩略图、本地播放器和系统播放控制。
-│   │       │   ├── MediaImageThumbnail.kt · 共享缩略图、图片比例和预览首帧。
-│   │       │   ├── MediaPreviewPanel.kt · 预览底栏的文件名转场、背景和可滚动的两列详情。
-│   │       │   ├── MediaPreviewActions.kt · 公网 URL 状态与操作，以及详情、下载和导出按钮。
-│   │       │   ├── MediaFileButton.kt · 系统文件选择器和原图及 Base64 流式写入。
-│   │       │   └── ZoomablePreviewImage.kt · 全屏等比预览、拖动和缩放。
-│   │       └── res/values/strings.xml · 共享图片预览文案。
+│   ├── mediaview/                  · 聊天和图库共享的媒体预览、图片导出与实况照片解析。
+│   │   ├── build.gradle.kts        · Compose、Coil、媒体仓库端口与解析单测依赖。
+│   │   └── src/
+│   │       ├── main/
+│   │       │   ├── java/com/mine/minechat/core/mediaview/
+│   │       │   │   ├── MediaImagePreviewDialog.kt · 图库和聊天共用的全屏预览内容、底部操作与独立弹窗。
+│   │       │   │   ├── MediaImageState.kt · 统一的本机与云端图片解析及隔离加载器。
+│   │       │   │   ├── MediaVideoPreview.kt · 视频缩略图、本地播放器和系统播放控制。
+│   │       │   │   ├── MediaImageThumbnail.kt · 共享缩略图、图片比例和预览首帧。
+│   │       │   │   ├── MediaPreviewPanel.kt · 预览底栏的文件名转场、背景和可滚动的两列详情。
+│   │       │   │   ├── MediaPreviewActions.kt · 公网 URL 状态与操作，以及详情、下载和导出按钮。
+│   │       │   │   ├── MediaFileButton.kt · 系统文件选择器和原图及 Base64 流式写入。
+│   │       │   │   ├── MotionPhotoReader.kt · 解析 JPEG XMP，识别通用目录、旧偏移及 OPPO 视频范围。
+│   │       │   │   └── ZoomablePreviewImage.kt · 全屏等比预览、拖动和缩放。
+│   │       │   └── res/values/strings.xml · 共享图片预览文案。
+│   │       └── test/java/com/mine/minechat/core/mediaview/
+│   │           └── MotionPhotoReaderTest.kt · 通用实况、OPPO 尾部、关闭与截断等解析回归。
 │   ├── editor/                     · **高级文本编辑器（2026-11-14 立项，面向工作区大文本）**：公共件，认识「文本」不认识任何业务实体；渲染模型 = **分块虚拟化**（LazyColumn 里每块独立 BasicTextField，屏幕外不组合 ⇒ 排版成本恒等于可见区，与文件大小/格式无关——这是大文件可编辑的数学基础，BasicTextField 自身不做布局虚拟化）；文本模型 = 间隙缓冲 + 行偏移 IntArray（增量维护，刻意不用 String/List&lt;String&gt;/全文快照撤销）；容量 = 动态上限 `min(堆×0.35÷2.2, 64MB)` 下限 8MB + 三档降级（可编辑→只读→外部打开）；回归门 = :core:editor:testDebugUnitTest
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（android-library + compose，api 暴露 core:model + core:highlight）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）
@@ -3131,7 +3137,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── SegmentTabMath.kt · 分段页签条**位置→形状数学**（纯函数，JVM 可测，2026-10-31 elastic 定稿）：`emphasis(position, index)` = 1−|位置−该格|（夹 0..1，拖动连续变色）；`decelerate(u)` = sin(πu/2)（领先边 ease-out）；`stretchFactor(u)` = `decelerate(u) − u`（0..0.2071，两端归零、中途峰值）；`indicatorSpan(localPos, stridePx, slotPx, direction)` = 以线性位置为中心**对称张开** `[center − 半格 − δ, center + 半格 + δ]`，方向 `[-1,1]` 连续混合 ⇒ 换向不跳。与 Material `ElasticTabIndicatorInterpolator` / Flutter `TabIndicatorAnimation.elastic` 同源；生产与测试调用同一份实现（`TabFollowProgressTest` 11 例）
 │           │   │   ├── SegmentTabCell.kt · 分段页签**单段 + 行进方向**（2026-10-31 自 `SegmentTabRow.kt` 拆出守 300 行门）：`TabCell`〔requiredWidth 等宽格 + 36dp + 点击无涟漪（indication=null）+ 文字色按 `emphasis` 连续 lerp〕；`rememberTabDirection`〔位置差分归一化到 `[-1,1]` 再指数平滑，`DirectionEpsilon` 以下归零 ⇒ 静置不请求下一帧；连续权重让换向经过「张开量回落」而非硬切〕
 │           │   │   ├── TabContentTransition.kt · **页签内容切换动效词汇表**（2026-10-23 用户令「动画是公共的，骨架传入一个参数就能调用」）：enum **Slide〔默认，2026-10-23 用户令真·左右滑：整幅衔接推——进场自 +1 屏宽滑到 0、出场自 0 滑到 −1 屏宽，两条同一 spec 300ms FastOutSlowIn、无淡化、方向按页签字号增减自判；调用方必须 clipToBounds〕** / SharedAxisX〔Material 含蓄版：位移 1/4 宽 + 交叉淡化；用户已否，留可选〕/ FadeThrough〔同级无方向感：出 90ms 缩 0.92 淡出 + 15ms 空档 + 入 210ms 长回淡入〕/ Fade〔纯交叉 150ms〕/ None〔瞬切〕+ `AnimatedContentTransitionScope<Int>.tabContentTransform(kind)` 分发；页面只传枚举、不碰 animation API
-│           │   │   ├── PageBackdrop.kt     · 页面/容器背景公共件（D15）：纯色兜底 + 自定义层（渐变/动效）或图片 + 渐变压暗遮罩；自带 hazeSource 采样源并向子树 provide LocalBackdrop——任意页面/侧边栏可各自配背景（嵌套 depth+1，子树玻璃自动改采本层背景）；聊天页 AssistantBackground 是首个消费者
+│           │   │   ├── PageBackdrop.kt · 渐变或图片背景、图片内容插槽、遮罩和同窗毛玻璃采样。
 │           │   │   ├── SegmentTabAction.kt · 底部药丸两侧动作圆（2026-10-22）：44dp 圆 + surfaceContainerHigh + 3dp 投影；圆内 20dp 图标或转圈（loading）；enabled=false 降透明度；图标钮必带 contentDescription；转圈⇄图标交接走 Crossfade 200ms 交叉渐变（首次组合不补间 ⇒ 开页不闪）；`badgeCount > 0` 时图标右上角叠**无气泡裸数字**（共享件 `CornerCountBadge`：8sp 中心偏移骑缺口、不参与测量，色 = enabled secondary / 否则 disabled）；提供商详情与记忆页共用
 │           │   │   ├── CornerCountBadge.kt · 图标右上角裸数字角标（两次法则上提，SegmentTabAction 获取模型 + 聊天后台中心共用）：`BoxScope` 扩展、8sp Medium、中心偏移 6.5dp 外溢画不参与测量不撑盒、count ≤ 0 不显示、无气泡无底（不套 M3 Badge 容器）
 │           │   │   ├── SectionLabel.kt     · 列表分区组头（titleSmall 主色小标题；预设条目页「已挂载/未挂载」+ 世界书详情「条目」共用；零字符串资源）
