@@ -1,6 +1,12 @@
 <resources>
     <style name="Theme.MineChat" parent="android:Theme.Material.Light.NoActionBar" />
 
+    <style name="Theme.MineChat.PetPanel" parent="Theme.MineChat">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+
     <!-- 静态系统启动屏（无自定义 Activity）：纯色背景 + 居中矢量文字标（288dp 画布，内容收在 192dp 安全圆内）。
          设计稿原拟用 windowSplashScreenBrandingImage 把文字标放底部，但该槽位仅 Android 12/12L（API 31-32）生效
          （API 33+ 被系统忽略，API 30- 兼容层不模拟），故改放图标位，全版本呈现一致。

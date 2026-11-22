@@ -15,8 +15,24 @@ internal class PetModelStore(
 ) {
     constructor(context: Context) : this(File(context.filesDir, "pet_models"), context.contentResolver::openInputStream)
 
+    suspend fun installed(): List<PetModelEntry> = withContext(Dispatchers.IO) {
+        val modelRoot = root.canonicalFile
+        modelRoot.listFiles().orEmpty().filter { it.isDirectory && !it.name.startsWith('.') }.mapNotNull { dir ->
+            val manifest = dir.walkTopDown().filter { file ->
+                file.isFile && file.name.endsWith(".model3.json") &&
+                    !file.relativeTo(dir).invariantSeparatorsPath.startsWith("__MACOSX/")
+            }.singleOrNull() ?: return@mapNotNull null
+            val path = manifest.relativeTo(modelRoot).invariantSeparatorsPath
+            val model = loadInstalledModel(modelRoot, path) ?: return@mapNotNull null
+            PetModelEntry(path, model.manifest.name.removeSuffix(".model3.json"))
+        }.sortedWith(compareBy(PetModelEntry::name, PetModelEntry::path))
+    }
+
     suspend fun load(path: String?): PetModel? = withContext(Dispatchers.IO) {
-        if (path == null) return@withContext null
+        path?.let { loadInstalledModel(root, it) }
+    }
+
+    private fun loadInstalledModel(root: File, path: String): PetModel? =
         try {
             val modelRoot = root.canonicalFile
             val manifest = File(modelRoot, path).canonicalFile
@@ -26,7 +42,6 @@ internal class PetModelStore(
             MineLog.w("Pets", "无法读取已导入的桌宠模型", e)
             null
         }
-    }
 
     suspend fun import(uri: Uri): String = withContext(Dispatchers.IO) {
         val id = UUID.randomUUID().toString()
@@ -43,3 +58,10 @@ internal class PetModelStore(
         }
     }
 }
+
+internal data class PetModelEntry(val path: String, val name: String) {
+    val id get() = path.substringBefore('/')
+}
+
+internal fun List<PetModelEntry>.selectedModel(path: String?): PetModelEntry? =
+    path?.let { saved -> firstOrNull { it.id == saved.substringBefore('/') } }

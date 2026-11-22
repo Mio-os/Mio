@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import kotlinx.coroutines.flow.collect
@@ -42,6 +41,8 @@ import com.mine.minechat.feature.chat.navigation.SessionConfigRoute
 import com.mine.minechat.feature.chat.navigation.SubagentChatRoute
 import com.mine.minechat.feature.home.HomeScreen
 import com.mine.minechat.feature.pets.PetsRoute
+import com.mine.minechat.feature.pets.settings.PetSettingsDestination
+import com.mine.minechat.feature.pets.settings.PetSettingsRoute
 import com.mine.minechat.feature.home.navigation.HomeRoute
 import com.mine.minechat.feature.memory.SessionMemoryScreen
 import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
@@ -77,7 +78,6 @@ internal fun AppNavDisplay(
     val automationScope = rememberAutomationScopeNavigation(backStack)
     val slots = remember(automationScope) { DetailSnapshotSlots(automationScope) }
     val navigator: ChatSessionNavigator = koinInject()
-    val petsOwner = checkNotNull(LocalViewModelStoreOwner.current)
     val sessions: SessionRepository = koinInject()
     val navigationScope = rememberCoroutineScope()
     val openSessionAutomation: (String) -> Unit = { sessionId -> backStack.add(AutomationRoute(sessionId)) }
@@ -215,12 +215,10 @@ internal fun AppNavDisplay(
                     SharedTransitionBridge {
                         HomeScreen(
                             petsSlot = { inset, tabVisible ->
-                                PetsRoute(inset, tabVisible, petsOwner) { sessionId ->
-                                    navigationScope.launch {
-                                        if (backStack.lastOrNull() == HomeRoute && navigator.open(sessionId)) {
-                                            zoomNav.value = true
-                                            backStack.removeLastOrNull()
-                                        }
+                                PetsRoute(inset, tabVisible) { focusMissing ->
+                                    if (backStack.lastOrNull() == HomeRoute) {
+                                        zoomNav.value = false
+                                        backStack.add(PetSettingsDestination(focusMissing))
                                     }
                                 }
                             },
@@ -247,6 +245,9 @@ internal fun AppNavDisplay(
                         )
                     }
                 }
+            }
+            entry<PetSettingsDestination> { key ->
+                PetSettingsRoute(key.focusMissing, onBack = { backStack.removeLastOrNull() })
             }
             // 设置家族 + 助手全家族 + 酒馆三件套装配见同包独立文件
             settingsEntries(backStack, slots, editorSessions)

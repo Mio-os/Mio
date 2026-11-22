@@ -15,6 +15,7 @@ internal class PetTextureView(
     context: Context,
     private val model: PetModel,
     private val volume: () -> Float,
+    private val onReady: () -> Unit,
     private val onError: () -> Unit,
 ) : TextureView(context), TextureView.SurfaceTextureListener {
     private var renderer: PetRenderer? = null
@@ -25,8 +26,11 @@ internal class PetTextureView(
     }
 
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-        renderer = PetRenderer(model, volume) { post { if (isAttachedToWindow) onError() } }
-            .also { it.start(texture, width, height) }
+        renderer = PetRenderer(
+            model, volume,
+            onReady = { post { if (isAttachedToWindow) onReady() } },
+            onError = { post { if (isAttachedToWindow) onError() } },
+        ).also { it.start(texture, width, height) }
     }
 
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
@@ -52,6 +56,7 @@ private object PetGl {
 private class PetRenderer(
     private val asset: PetModel,
     private val volume: () -> Float,
+    private val onReady: () -> Unit,
     private val onError: () -> Unit,
 ) {
     private val egl = PetEgl()
@@ -79,6 +84,7 @@ private class PetRenderer(
                 resizeNow(width, height)
                 previousMillis = SystemClock.uptimeMillis()
                 renderFrame()
+                if (model != null) onReady()
             } catch (e: Exception) {
                 failed(e)
             } catch (e: LinkageError) {
