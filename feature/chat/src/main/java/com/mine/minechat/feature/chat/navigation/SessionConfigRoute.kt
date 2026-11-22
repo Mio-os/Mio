@@ -2,7 +2,8 @@ package com.mine.minechat.feature.chat.navigation
 
 import androidx.navigation3.runtime.NavKey
 import com.mine.minechat.core.domain.session.SessionConfigOwner
-import com.mine.minechat.core.model.RunPhase
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.JsonIgnoreUnknownKeys
 import kotlinx.serialization.Serializable
 
 // 配置盒整页路由的目标域
@@ -16,10 +17,11 @@ data class SessionConfigRoute(
     val owner: SessionConfigOwner = SessionConfigOwner(sessionId = null, assistantId = ""),
 ) : NavKey
 
+@OptIn(ExperimentalSerializationApi::class)
+@JsonIgnoreUnknownKeys
 @Serializable
 data class InterventionStepRoute(
     val owner: SessionConfigOwner,
-    val phase: RunPhase,
     val stepId: String,
     val tools: Boolean = false,
 ) : NavKey

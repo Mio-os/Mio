@@ -26,6 +26,7 @@ data class InterventionStep(
     val updateReply: Boolean = false,
     val messageCount: Int = 1,
     val toolGroups: List<String>? = null,
+    val listPosition: Int? = null,
 ) {
     // 旧步骤可能保存过更大的窗口，列表、滚轮与实际执行共用同一个条数。
     val effectiveMessageCount: Int get() = messageCount.coerceIn(INTERVENTION_MESSAGE_COUNTS)

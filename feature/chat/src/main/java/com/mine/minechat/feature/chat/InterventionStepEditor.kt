@@ -24,24 +24,25 @@ fun InterventionStepScreen(route: InterventionStepRoute, fallback: SessionConfig
     val config by vm.config.collectAsStateWithLifecycle(fallback)
     val choices by vm.choices.collectAsStateWithLifecycle(InterventionChoices())
     val error by vm.error.collectAsStateWithLifecycle()
-    val steps = config?.runInterventions?.find { it.phase == route.phase }?.steps
-    val step = steps?.find { it.id == route.stepId }
-    val removed = config != null && step == null
+    val steps = remember(config?.runInterventions) { config?.runInterventions.orEmpty().listedSteps() }
+    val index = steps.indexOfFirst { it.id == route.stepId }
+    val row = steps.getOrNull(index)
+    val removed = config != null && row == null
     LaunchedEffect(removed) { if (removed) onBack() }
-    val index = steps?.indexOfFirst { it.id == route.stepId } ?: -1
     val title = if (route.tools) "工具" else if (index >= 0) "步骤 ${index + 1}" else "步骤"
     SettingsPage(title, onBack) {
         val host = config ?: return@SettingsPage
-        if (step == null) return@SettingsPage
+        if (row == null) return@SettingsPage
+        val step = row.step
         if (route.tools) {
             toolsBody(step.enabledGroups(host.localTools, choices)) { group, checked ->
-                vm.updateStep(route.phase, step.id) { saved, current ->
+                vm.updateStep(step.id) { saved, current ->
                     saved.toggleGroup(group, checked, current.localTools, choices)
                 }
             }
         } else {
-            InterventionStepFields(route.phase, step, host, choices, { onOpenTools(host) }) { edit ->
-                vm.updateStep(route.phase, step.id) { saved, _ -> edit(saved) }
+            InterventionStepFields(row.phase, step, host, choices, { vm.changePhase(step.id, it) }, { onOpenTools(host) }) { edit ->
+                vm.updateStep(step.id) { saved, _ -> edit(saved) }
             }
             val trace by produceState<StepExecutionSummary?>(null, vm, step.id) { value = vm.lastExecution(step.id) }
             trace?.let { StepExecutionDetails(it, choices) }
@@ -67,12 +68,14 @@ internal fun InterventionStep.toggleGroup(group: String, checked: Boolean, inher
 
 @Composable
 private fun InterventionStepFields(phase: RunPhase, step: InterventionStep, host: SessionConfig?,
-    choices: InterventionChoices, tools: () -> Unit, change: ((InterventionStep) -> InterventionStep) -> Unit) {
+    choices: InterventionChoices, changePhase: (RunPhase) -> Unit, tools: () -> Unit, change: ((InterventionStep) -> InterventionStep) -> Unit) {
     var picker by rememberSaveable { mutableStateOf("") }
     val preset = step.presetId.ifEmpty { host?.presetId.orEmpty() }
     val model = step.modelId.ifEmpty { host?.chatModelId.orEmpty() }
     val modelName = choices.models.find { it.id == model }?.displayName
     CardGroup(title = { Text("执行配置") }) {
+        item(onClick = { picker = "phase" }, headlineContent = { Text("执行时机") },
+            supportingContent = { WideCapsule(phase.title, "") })
         item(onClick = { picker = "preset" }, onLongClick = {
             if (step.presetId.isNotEmpty()) change { it.copy(presetId = "") }
         }, headlineContent = { Text("预设") }, supportingContent = {
@@ -112,10 +115,14 @@ private fun InterventionStepFields(phase: RunPhase, step: InterventionStep, host
         Text(step.instruction)
         TextButton(onClick = { change { it.copy(instruction = "") } }) { Text("清除旧版指令") }
     }
+    if (picker == "phase") SingleOptionPickerDialog("执行时机", phaseOptions, phase.name,
+        { id -> changePhase(RunPhase.valueOf(id)) }, { picker = "" })
     if (picker == "preset") SingleOptionPickerDialog("预设", choices.presets, preset,
         { id -> change { it.copy(presetId = id) } }, { picker = "" }, emptyMessage = stringResource(R.string.chat_intervention_empty))
 }
 
+private val RunPhase.title get() = if (this == RunPhase.BEFORE_MAIN) "主任务开始前" else "主回复提交前"
+private val phaseOptions = RunPhase.entries.map { OptionPickerItem(it.name, it.title) }
 private val contextOptions = listOf(StepContext.BRANCH, StepContext.NONE, StepContext.MESSAGES)
 private val countLabels = INTERVENTION_MESSAGE_COUNTS.map { "$it 条" }
 
@@ -175,6 +182,6 @@ private fun StepExecutionDetails(trace: StepExecutionSummary, choices: Intervent
 private fun StepEditorPreview() {
     SettingsPage("步骤 1", {}) {
         InterventionStepFields(RunPhase.BEFORE_MAIN, InterventionStep("one", context = StepContext.BRANCH),
-            null, InterventionChoices(), {}, {})
+            null, InterventionChoices(), {}, {}, {})
     }
 }
