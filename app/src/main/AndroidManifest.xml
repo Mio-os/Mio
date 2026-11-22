@@ -44,6 +44,14 @@
         android:theme="@style/Theme.MineChat">
         <service android:name=".generation.VideoQueueJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".infra.AutomationWakeupJob" android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".infra.AutomationWakeupReceiver" android:exported="false">
+            <intent-filter>
+                <action android:name="com.mine.minechat.ACTION_AUTOMATION_WAKEUP" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="com.mine.minechat.fileprovider"

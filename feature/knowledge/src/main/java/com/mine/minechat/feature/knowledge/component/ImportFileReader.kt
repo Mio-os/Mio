@@ -9,8 +9,13 @@ import android.provider.OpenableColumns
 // SAF 读出的单个文件
 internal class ImportFile(val name: String, val mime: String, val bytes: ByteArray)
 
-// 文件选择器 mime 过滤：txt / md 及一切文本
-internal val importMimeTypes = arrayOf("text/plain", "text/markdown", "text/*")
+// 文件选择器 mime 过滤：txt / md / docx 及一切文本
+internal val importMimeTypes = arrayOf(
+    "text/plain",
+    "text/markdown",
+    "text/*",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+)
 
 // 读取 SAF Uri 为 ImportFile；打开失败 / 无权限返回 null
 internal fun Context.readImportFile(uri: Uri): ImportFile? = runCatching {

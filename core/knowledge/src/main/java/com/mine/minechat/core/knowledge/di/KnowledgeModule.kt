@@ -8,6 +8,7 @@ import com.mine.minechat.core.domain.repository.KnowledgeIndexRepository
 import com.mine.minechat.core.knowledge.KnowledgeBaseRepositoryImpl
 import com.mine.minechat.core.knowledge.KnowledgeIndexRepositoryImpl
 import com.mine.minechat.core.knowledge.db.KnowledgeDatabase
+import com.mine.minechat.core.knowledge.search.KnowledgeFtsIndex
 import com.mine.minechat.core.knowledge.search.ann.AnnIndexStore
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
@@ -19,6 +20,7 @@ val knowledgeModule = module {
     single {
         Room.databaseBuilder(androidContext(), KnowledgeDatabase::class.java, "knowledge.db")
             .fallbackToDestructiveMigration(dropAllTables = true)
+            .addCallback(KnowledgeFtsIndex.callback())
             .build()
     }
     single { get<KnowledgeDatabase>().knowledgeBaseDao() }

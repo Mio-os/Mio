@@ -15,11 +15,12 @@ import com.mine.minechat.core.knowledge.entity.KnowledgeChunkEntity
 import com.mine.minechat.core.knowledge.entity.KnowledgeDocumentEntity
 import com.mine.minechat.core.knowledge.entity.KnowledgeDocumentSourcePartEntity
 import com.mine.minechat.core.knowledge.search.EmbeddingCodec
+import com.mine.minechat.core.knowledge.search.HybridFusion
+import com.mine.minechat.core.knowledge.search.KnowledgeFtsIndex
 import com.mine.minechat.core.knowledge.search.QueryVectorCache
 import com.mine.minechat.core.knowledge.search.VectorCandidateSearch
 import com.mine.minechat.core.knowledge.search.ann.AnnIndexStore
 import com.mine.minechat.core.knowledge.search.ann.VectorBucket
-import com.mine.minechat.core.knowledge.search.topKByScore
 import com.mine.minechat.core.model.KnowledgeBase
 import com.mine.minechat.core.model.KnowledgeDocument
 import com.mine.minechat.core.model.KnowledgeDocumentStatus
@@ -210,8 +211,10 @@ internal class KnowledgeIndexRepositoryImpl(
         val queryVector = queryVector(kb, provider, model, query)
         val embeddedCount = chunkDao.countEmbedded(kb.id)
         val bucket = VectorBucket(kb.id, model.id, queryVector.size)
-        val rankedVectors = vectorSearch.rank(bucket, queryVector, kb.topK * COARSE_FACTOR, kb.threshold)
-        val coarse = rankedVectors.candidates
+        val coarseLimit = kb.topK * COARSE_FACTOR
+        val rankedVectors = vectorSearch.rank(bucket, queryVector, coarseLimit, kb.threshold)
+        val lexical = KnowledgeFtsIndex.search(db, kb.id, query, coarseLimit)
+        val coarse = HybridFusion.fuse(rankedVectors.candidates, lexical, coarseLimit, kb.threshold)
         if (coarse.isEmpty()) {
             return KnowledgeSearchResult(
                 embeddedCount = embeddedCount,
@@ -221,7 +224,7 @@ internal class KnowledgeIndexRepositoryImpl(
         }
         // 正文只为可能进结果集的块取一次：精排开 ⇒ 粗排池；关 ⇒ 终选 topK。
         val rerankOn = kb.rerankModelId.isNotBlank()
-        val pool = if (rerankOn) coarse else coarse.topKByScore(kb.topK)
+        val pool = if (rerankOn) coarse else coarse.take(kb.topK)
         val texts = textsById(pool.map { it.first })
         val ranked = if (rerankOn) rerankOrDegrade(kb, query, coarse, texts) else pool
         val docNames = docDao.getByKb(kb.id).associate { it.id to it.name }
@@ -269,12 +272,10 @@ internal class KnowledgeIndexRepositoryImpl(
         val sendable = coarse.filter { texts.containsKey(it.first) }
         rerankRepo.rerank(provider, model.wireId, query, sendable.map { texts.getValue(it.first).text }, kb.topK)
             .mapNotNull { hit -> sendable.getOrNull(hit.index)?.let { it.first to hit.relevanceScore } }
-            .ifEmpty { coarse.topKByScore(kb.topK) }
-    }.getOrElse { coarse.topKByScore(kb.topK) }
+            .ifEmpty { coarse.take(kb.topK) }
+    }.getOrElse { coarse.take(kb.topK) }
 
     // ── 公共小件 ─────────────────────────────────────────────────────
-
-    // 库配置 → (嵌入模型, 提供商)：任一环节缺失抛可读异常。
     private suspend fun resolveEmbedding(kb: KnowledgeBase): Pair<ModelInfo, Provider> {
         if (kb.embeddingModelId.isBlank()) error("知识库未配置嵌入模型")
         val model = modelRepo.getById(kb.embeddingModelId) ?: error("嵌入模型不存在（可能已删除），请在知识库配置中重选")
@@ -284,14 +285,8 @@ internal class KnowledgeIndexRepositoryImpl(
 
     companion object {
         private const val SOURCE_PART_BYTES = 64 * 1024
-
-        // /embeddings input 批量上限。
         private const val BATCH_SIZE = 64
-
-        // 粗排候选倍数：topK×4 进精排。
         private const val COARSE_FACTOR = 4
-
-        // IN (…) 单次变量上限（SQLite 默认 999，取 900 留余量）。
         private const val MAX_SQL_VARS = 900
     }
 }

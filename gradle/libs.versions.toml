@@ -5,12 +5,12 @@ coreKtx = "1.19.1"
 coreSplashscreen = "1.2.0"
 lifecycleRuntimeKtx = "2.11.0"
 activityCompose = "1.13.0"
-composeBom = "2026.09.00"
-composeFoundationCacheWindow = "1.13.0-alpha03"
+composeBom = "2026.11.01"
 coil = "3.6.3"
+media3 = "1.11.1"
 profileinstaller = "1.4.1"
 okhttp = "5.5.0"
-serializationJson = "1.11.0"
+serializationJson = "1.13.0"
 kotlinCoroutinesCore = "1.11.0"
 koin = "4.2.2"
 room = "2.8.5"
@@ -54,13 +54,13 @@ androidx-activity-compose = { group = "androidx.activity", name = "activity-comp
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-ui = { group = "androidx.compose.ui", name = "ui" }
 androidx-foundation = { group = "androidx.compose.foundation", name = "foundation" }
-androidx-compose-foundation-cache-window = { group = "androidx.compose.foundation", name = "foundation", version.ref = "composeFoundationCacheWindow" }
+androidx-compose-foundation-cache-window = { group = "androidx.compose.foundation", name = "foundation" }
 androidx-ui-graphics = { group = "androidx.compose.ui", name = "ui-graphics" }
 androidx-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 androidx-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
-androidx-material3 = { group = "androidx.compose.material3", name = "material3", version = "1.5.0-beta01" }
+androidx-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "nav3Core" }
 androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "nav3Core" }
 androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycleRuntimeKtx" }
@@ -107,8 +107,10 @@ robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "
 # JUnit5 平台要跑 JUnit4 测试（Robolectric 只有 JUnit4 runner）⇒ 必须挂 vintage 引擎；
 # 版本与 junitPlatform 同源，避免平台/引擎代际错配
 junit-vintage-engine = { group = "org.junit.vintage", name = "junit-vintage-engine", version.ref = "junitPlatform" }
-androidx-appfunctions = { group = "androidx.appfunctions", name = "appfunctions", version = "1.0.0-beta01" }
-androidx-appfunctions-compiler = { group = "androidx.appfunctions", name = "appfunctions-compiler", version = "1.0.0-beta01" }
+androidx-appfunctions = { group = "androidx.appfunctions", name = "appfunctions", version = "1.0.0" }
+androidx-appfunctions-compiler = { group = "androidx.appfunctions", name = "appfunctions-compiler", version = "1.0.0" }
+androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
+androidx-media3-ui-compose = { group = "androidx.media3", name = "media3-ui-compose", version.ref = "media3" }
 # A2UI 五工件（a2ui-spike 分支同款拓扑，alpha01→alpha02）：引擎/模型（协议解析+校验）+
 # compose 渲染两件 + material3 现成 Basic Catalog 渲染
 a2ui-compose-runtime = { group = "androidx.a2ui.compose", name = "compose-runtime", version.ref = "a2ui" }

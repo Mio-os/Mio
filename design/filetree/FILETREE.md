@@ -59,6 +59,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   └── TavernNavEntries.kt · EntryProviderScope<NavKey> 扩展：全局酒馆三件套 9 条 entry 装配（预设×3 / 世界书×3（列表纯全局；助手级单内置书直达详情见 AssistantNavEntries）/ 正则×3；正则全局入口 = RegexGroupRoute 组列表 → 点组进 RegexRoute(groupId)，助手级/预设级 ownerAssistantId/presetId 复用同套脚本 entry）
 │           └── infra/                 · 应用级基础设施（启动引导 + 崩溃守护）
 │               ├── BootstrapService.kt · 播种内置数据、恢复运行时、对账后启动后台调度。
+│               ├── AutomationWakeup.kt · 系统级定时唤醒（AlarmManager Doze 穿透 + 持久化 JobScheduler 跨重启兜底 + BroadcastReceiver/JobService）。
 │               └── CrashGuard.kt      · 全局未捕获异常钩子：垂死进程经 CrashReportStore 同步留档（堆栈+日志+标记）后交还系统默认处理器（自持 store 实例，不依赖 Koin 就绪）
 │       └── res/                       · 静态资源（只进 app/src/main/res/）
 │           ├── drawable/              · 图标 / 背景 / 分割线 / 选择器
@@ -1027,7 +1028,7 @@ MineChat/  (D:\Mine\MineChat)
 │           │   │   ├── KnowledgeFilesTab.kt · EntityCard 文件列表、索引状态与重建入口。管理重命名和删除确认。
 │           │   │   ├── KnowledgeDocumentMenu.kt · 文档三点锚定菜单，含重命名、按需重试及删除。
 │           │   │   ├── KnowledgeConfigTab.kt · 配置页签。名称、模型分组、检索滑条和向量维度。嵌入与排序共用一个 CardGroup，每项含标题、副标题和 ModelCapsule，点击打开类型对应的锚定菜单，排序可清除。
-│           │   │   └── ImportFileReader.kt · SAF 导入读取器（internal：importMimeTypes 白名单 text/plain·markdown·text/* + DISPLAY_NAME 查询（回落 lastPathSegment）+ getType ?: text/plain + readBytes → ImportFile(name,mime,bytes)，失败静默 null；ImportFile 为普通类避 ByteArray data class 警告）
+│           │   │   └── ImportFileReader.kt · SAF 导入读取器（internal：importMimeTypes 白名单 text/plain·markdown·text/*·docx + DISPLAY_NAME 查询（回落 lastPathSegment）+ getType ?: text/plain + readBytes → ImportFile(name,mime,bytes)，失败静默 null；ImportFile 为普通类避 ByteArray data class 警告）
 │           │   ├── navigation/KnowledgeRoute.kt · 知识库列表、详情、文档原文路由。
 │           │   └── di/KnowledgeModule.kt · 装配知识库列表、详情和原文 ViewModel。
 │           └── res/values/strings.xml · 知识库列表、创建、删除、文件状态和配置文案。
@@ -2120,7 +2121,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   ├── chat/DeltaContentParsers.kt · 各 wire 格式 delta 内容路由（思考+正文分流）**唯一权威源**（2026-11-06 自三 format 拆出，按接口格式分节；新变体 = 加一条探测 + 一条样本单测）——**Chat Completions**（openAiDeltaEvents）：reasoning_content→reasoning 兄弟字段按序探测 + content 形状分流（字符串=正文；数组=Mistral 块列表：thinking 块取 thinking[].text、text 块取 text、未知块跳过，过渡帧思考块与正文块同帧保序）；**Responses**（openAiResponsesThinkingDelta）：reasoning_summary_text/reasoning_text.delta 事件 type 收口，非思考事件返 null 交回格式侧继续分派；**Gemini**（geminiPartEvents）：part 级路由——thought 字符串形（3 系）即思考、thought 布尔形（2.5）text 即思考、无 thought 的 text 是正文；**Claude 不在本表**（思考是块通道，权威源在 ClaudeStreamFormat.accumulateNativeBlocks + claudeNativeBlockOf，签名须原样回传）；Gemini ThinkProbe 取证日志与辅助函数随路由迁入本文件（TODO(debug) 结案后删）
 │   │   │   ├── chat/ChatMediaUrls.kt · 按模型配置选择 HTTPS 图片 URL 或本机内联源。
 │   │   │   ├── chat/OpenAiStreamFormat.kt · OpenAI 兼容 SSE 实现（地址与鉴权走 `transport/Endpoint` + `transport/Auth`（Bearer）；请求体/tools function 包装/tool_calls 分片累积/usage 含缓存命中/finish_reason 结束哨兵 marksStreamEnd（正则匹配，不为热点路径加 JSON 解析）；**assistant 历史行思考回传开时带 reasoning_content（纯文本轮与工具轮两形态，2026-11-10）**；delta→事件委托 DeltaContentParsers（含 Mistral content 数组块）；请求体尾部 deepMerge extraBody）
-│   │   │   ├── chat/OpenAiResponsesStreamFormat.kt · OpenAI **Responses API**（`POST /responses`，2026-10-31）：请求体专有骨架（`input[]` 平铺项 / 扁平 tools（name 与 type 同级）/ `store:false` 无状态全量回放 / `max_output_tokens` / 顶部 `reasoning` 由思考模板注入）；input 映射——system·user 文本或 `input_text`+`input_image` 数组、assistant 文本独立消息项 + 每个工具调用拆成 `function_call` 项（call_id/name/arguments）、工具结果 `function_call_output`；流式——思考事件先走 DeltaContentParsers（`response.reasoning_summary_text.delta`/`reasoning_text.delta`→思考）、`response.output_text.delta`→正文、`response.completed`/`incomplete`→Done（无 `[DONE]` 哨兵）、`error`/`response.failed`→Failed；工具调用按 `output_index` 归并（output_item.added 起槽 → function_call_arguments.delta 拼参 → done 的整串覆盖分片）；usage 取 `response.usage.input_tokens/output_tokens/input_tokens_details.cached_tokens`
+│   │   │   ├── chat/OpenAiResponsesStreamFormat.kt · OpenAI Responses API 协议实现：POST /responses、store=false、include reasoning.encrypted_content、加密推理项原样收发回放、扁平 tools、input[] 映射、思考/正文/工具流式解析与 usage。
 │   │   │   ├── chat/ClaudeBetaHeaders.kt · Claude **思考类 beta 能力 ⇒ `anthropic-beta` 头**的配对推导（2026-10-13）。官方把「前缀绑定」与「进度更新摘要」做成**字段 + beta 头成对**（缺头即 400 `That setting requires the \`thinking-binding-controls-2026-08-01\` value in the \`anthropic-beta\` header.`），而本项目思考配置是**用户自由书写的 JSON 模板**、没有「头」这个编辑面 ⇒ 用户照文档写对字段也必 400；此处把配对一处收口：模板真用了 `thinking.block_binding`（且非 null）→ 加 `thinking-binding-controls-2026-08-01`，`thinking.display == "updates"` → 加 `thinking-display-updates-2026-08-18`，两者并存逗号合并，**都不需要则一个头都不发**（不改多数用户的请求形状）。⚠ 实测边界：Merge 网关**不透传该头**（用「必须带头否则 400」的 `display:"updates"` 判别：无头亦 200、bogus 值亦 200）⇒ 配对逻辑**只有文档依据、未能端到端验证**
 │   │   │   ├── chat/ClaudeStreamFormat.kt · Claude 原生 SSE 协议实现：鉴权走 transport/Auth、按需 anthropic-beta（ClaudeBetaHeaders）、顶层自动提示词缓存 cache_control（ephemeral，extraBody 可覆写/关闭）、system 顶层、tool_use/tool_result 块、thinking/redacted_thinking 块序保真往返与缓存 token 用量解析。
 │   │   │   ├── chat/NativeSearchStream.kt · 三家内置搜索活动与引用归一
@@ -2184,7 +2185,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── search/WebSearchClientTest.kt · 五家独立 API 请求和结果契约
 │   │       ├── vercel/VercelGatewayClientTest.kt · Gateway 路由、执行证据、取消和抓包遮蔽单测。
 │   │       ├── chat/RequestTimingTest.kt · 验证分片边界与分帧缓存用量。
-│   │       ├── chat/OpenAiResponsesStreamFormatTest.kt · Responses 协议契约 **15 例**（纯 JVM）：端点 /responses + Bearer trim / 请求体 identity（input 而非 messages、store=false、max_output_tokens、temperature）/ 纯文本与 system 消息映射 / assistant 文本+工具调用拆项 / 工具结果 function_call_output / 扁平工具声明 / 思考模板合并与默认档整键摘除 / 正文与思考事件 / completed 即结束 / 两种错误形态 / usage 字段 / 工具调用分片归并 / done 整串覆盖
+│   │       ├── chat/OpenAiResponsesStreamFormatTest.kt · Responses 协议契约单测（端点、骨架、input 映射、工具归并与语义事件）。
+│   │       ├── chat/OpenAiResponsesReasoningReplayTest.kt · Responses 无状态 reasoning.encrypted_content 收块与回放回归。
 │   │       ├── chat/DeltaContentParsersTest.kt · delta 内容路由注册表契约 **16 例**（2026-11-06 拆出配套）：CC 兄弟字段探测（reasoning_content 优先/reasoning 兜底/思考正文同帧思考先发）/content 字符串与空串/Mistral 三形（思考帧取 thinking[].text·过渡帧思考块与正文块同帧保序·未知块与非对象元素跳过）/content 缺省与 null/Responses 两思考事件与非思考事件返 null·空增量返空表/Gemini thought 字符串形·布尔形·false 形·text 缺省/两 format 整帧委托接线各 1 例
 │   │       ├── chat/ChatStreamTruncationTest.kt · **半路 EOF 截断**回归 2 例（互为对照，只差一个结束标记）：有正文+EOF+无标记 ⇒ 正文增量照常到达 + `Failed("…提前断开…")` + **不得有 Done**（补 Done 会让上层把半句话当完整回复落库、计入统计、继续下一轮）；同正文 + 一个 `finish_reason` 非空 chunk ⇒ `Done` 不报错。⚠ 夹具坑：裸 ServerSocket 写完立刻 close 发 **RST 而非 FIN**，客户端已读字节被内核丢弃（实测一个 TextDelta 都没有）⇒ 写完须留 300ms 再关
 │   │       ├── codec/stream/SseFrameDecoderTest.kt · SSE 帧解码纯函数单测 5 例（帧层的边缘情况不再需要 ServerSocket 重夹具）：标准 data 行解出载荷并 trim（含无空格/多余空白两种非标准输出）/ [DONE] 三种书写形态 / event: 与注释行 Ignore / 空载荷·空行·id:·retry: Ignore / **纯函数性连测**（连续解码不因前一帧类型改变后一帧结果，藏状态即红）
@@ -2375,11 +2377,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   └── KnowledgeChunkDao.kt · 切块与向量写入，按库、模型及维度计数，按 rowid 分页和回表。
 │   │   │   ├── db/KnowledgeDatabase.kt · 独立 knowledge.db。四表，文档级联删除原文和切块。
 │   │   │   ├── chunk/Chunker.kt · 文本切块（纯函数 JVM 可测，方案 §6.3：换行归一 CRLF/CR→LF → 空行切段 → 段落边界优先拼块（空行连接，800 字上限）→ 单段超长硬滑窗（窗宽 chunkSize/步长 chunkSize-overlap=640，重叠 160 保上下文）；空白文本空表）
-│   │   │   ├── chunk/DocParser.kt · UTF-8 解码与文件索引的空白内容校验。
+│   │   │   ├── chunk/DocParser.kt · UTF-8 纯文本/Markdown（去 BOM）与纯 JDK DOCX（word/document.xml）抽取及空白校验。
 │   │   │   ├── search/Cosine.kt · 余弦相似度（纯函数：维度不一致/空向量/零范数一律 0f 防御不抛）+ topKByScore 得分降序取前 k（万级块全排几十毫秒，零 ANN/零 native）+ norm(v)/similarityPrepared(a, aNorm, b)（查询范数每轮只算一次，单循环同求点积与候选范数，求和顺序与 similarity 逐字相同⇒浮点逐比特一致，SearchMathTest 以 toRawBits() 断言）
 │   │   │   ├── search/QueryVectorCache.kt · RAG 查询向量缓存（internal：TTL 600s/cap 16，时钟可注入纯 JVM 可测；⚠ 键必须含完整 query 全文、不得用哈希——碰撞会静默端上另一句 query 的向量，结果错且零报错；返回数组只读；过期即取即删、超帽先清过期再丢最早；core:network ModelListCache 的孪生件，两份 KDoc 互相指名、刻意不抽公共基类）
 │   │   │   ├── search/EmbeddingCodec.kt · 向量 ↔ BLOB 编解码（小端 4B/维，Room ByteArray 列进出各一次）
 │   │   │   ├── search/VectorCandidateSearch.kt · 同一快照下分批精确评分，或 ANN 召回后精确重排。
+│   │   │   ├── search/KnowledgeFtsIndex.kt · SQLite FTS4 辅助虚表（onOpen 建表与触发器、零升库清库）+ CJK 精确子串词法召回。
+│   │   │   ├── search/HybridFusion.kt · 双语分词提取与向量/词法 RRF（Reciprocal Rank Fusion）混合重排。
 │   │   │   ├── search/ann/AnnIndexStore.kt · 索引分组、后台构建、持久化、mmap 复用和写入失效。
 │   │   │   ├── search/ann/USearchJni.kt · USearch 引擎与索引句柄封装。
 │   │   │   ├── tool/KnowledgeTool.kt · search_knowledge 工具（RAG 唯一暴露面，方案 §8 契约：运行时经 resolveSessionRuntime（call.sessionId 显式传参）读本次生成所属会话 config.knowledgeBaseId → 库配置（无会话才回退助手），零管线改动；未绑定/库已删/未配嵌入模型/检索失败一律返回可读错误文本而非异常，空结果按诊断统计三分文案（无已向量块/全部陈旧待重建/低于阈值附最高分），模型可转述引导；R1 红线结果只走 Tool.invoke 文本通道回炉；knowledgeTools() 聚合供 app DI 与 moegirlTools 汇合）
@@ -2391,7 +2395,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── chunk/ChunkerTest.kt · 切块单测 6 例（空白文本空表/短段落空行连接合并/段落边界封块/超长单段滑窗重叠（步长 8 三窗）/CRLF·CR 归一/不产空白块）
 │   │       ├── KnowledgeDocumentLifecycleTest.kt · Room 原文、精确分页、并发删除与索引清理回归。
 │   │       ├── search/AnnIndexStoreTest.kt · 缓存复用、失效期间取消构建及数据库替换回归。
-│   │       ├── search/SearchMathTest.kt · 检索数学件单测 9 例（同向余弦 1·正交 0·反向 -1/维度不一致·空向量·零范数防御 0f/topK 降序截断/编解码往返无损/DocParser 去 BOM+空白抛可读异常/similarityPrepared 与 similarity 200 组随机 64 维向量逐比特相同（toRawBits()，非近似断言）/防御语义对齐/L2 范数值）
+│   │       ├── search/SearchMathTest.kt · 检索数学、余弦相似度、编解码往返与 DocParser 校验单测。
+│   │       ├── search/HybridFusionAndDocxTest.kt · 双语分词提取、RRF 混合重排救回与 DOCX 抽取单测。
 │   │       └── search/QueryVectorCacheTest.kt · 查询向量缓存单测 5 例（未过期命中同一实例 / **键含问句全文而不是哈希** / 封顶后丢取得最早的一条 / 封顶时优先清过期项而不是丢活条目 / 默认上限与默认时长即声明值）——判据写错全是**静默**的（只表现为「多打一次网络」或「端上别的 query 的向量」），故值一条测试
 │   ├── automation/                 · 自动化任务引擎（2026-11-09 通用任务系统重构：统一自动化 = 通用任务系统，记忆沉淀只是注册的一条 SYSTEM 任务；Android library · namespace com.mine.minechat.core.automation · 依赖 core:model/domain + coroutines/serialization/Koin）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（compileSdk 37 / minSdk 26；JUnit5 + useJUnitPlatform）
@@ -2407,7 +2412,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── trigger/
 │   │       │   │   ├── TriggerScheduler.kt · 时间五族下一次到期计算（At/After/Every/Daily/Weekly/Cron；**Rounds 恒 null 不参与时间面——轮次面由编排器事件评估**；After 锚定创建时刻秒口径、Every 间隔对齐、Daily/Weekly 墙钟 IANA 时区）
 │   │       │   │   ├── CronExpression.kt · 严格解析五段数字表达式，按规则和时区计算下次匹配。
-│   │       │   │   └── TimeTriggerEngine.kt · 进程内定期扫描，条件更新到期点后派发；错过的时点合并一次。
+│   │       │   │   └── TimeTriggerEngine.kt · 进程内定期扫描 + 互斥 tickNow 系统唤醒入口，持续回调最早下次触发时间。
 │   │       │   └── di/AutomationModule.kt · 装配事件总线、运行器、按时和按轮次派发及结果通知。
 │   │       └── test/java/com/mine/minechat/core/automation/
 │   │           ├── engine/ConfiguredAutomationDispatchTest.kt · 验证分批取最近轮、重生成去重、无历史与摘要边界及子会话回传。
@@ -2415,6 +2420,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │           ├── engine/AutomationEventBusTest.kt · 验证全部事件及其载荷到达订阅者。
 │   │           ├── engine/RoundAutomationEngineTest.kt · 覆盖轮次、重生成、定时回传和内置任务执行分流。
 │   │           └── trigger/TriggerSchedulerTest.kt · 验证时间触发器及 CRON 的严格校验、跨闰年和夏令时。
+│   │           └── trigger/TimeTriggerWakeupTest.kt · 验证 tickNow 唤醒时刻计算、回调与全停用清零。
 │   ├── backup/                     · 整机备份/覆盖恢复引擎（M1；Android library · namespace com.mine.minechat.core.backup · 依赖 core:model/domain/database/datastore/memory/knowledge + coroutines/serialization/Koin；方案 design/功能/数据管理/方案.md；对账零 Koin 在 app startKoin 前跑）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（compileSdk 37 / minSdk 26；JUnit5 + useJUnitPlatform）
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -2906,7 +2912,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── java/com/mine/minechat/core/mediaview/
 │   │       │   │   ├── MediaImagePreviewDialog.kt · 图库和聊天共用的全屏预览内容、底部操作与独立弹窗。
 │   │       │   │   ├── MediaImageState.kt · 统一的本机与云端图片解析及隔离加载器。
-│   │       │   │   ├── MediaVideoPreview.kt · 视频缩略图、本地播放器和系统播放控制。
+│   │       │   │   ├── MediaVideoPreview.kt · 视频缩略图与基于 Media3 ExoPlayer + PlayerSurface 的 Compose 视频预览弹窗。
 │   │       │   │   ├── MediaImageThumbnail.kt · 共享缩略图、图片比例和预览首帧。
 │   │       │   │   ├── MediaPreviewPanel.kt · 预览底栏的文件名转场、背景和可滚动的两列详情。
 │   │       │   │   ├── MediaPreviewActions.kt · 公网 URL 状态与操作，以及详情、下载和导出按钮。

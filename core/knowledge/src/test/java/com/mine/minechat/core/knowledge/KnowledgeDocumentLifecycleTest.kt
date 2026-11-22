@@ -156,6 +156,27 @@ class KnowledgeDocumentLifecycleTest {
         assertTrue(afterDelete.candidates.none { it.first == deletedChunk })
     }
 
+    @Test
+    fun hybridFts5AndCjkSearchRescuesExactHitsAndRespectsDeletion() = runBlocking {
+        db.knowledgeBaseDao().upsert(KnowledgeBaseEntity("kb", "测试库", embeddingModelId = model.id, threshold = 0.8f))
+        // 向量故意给正交分（不达阈值 0.8），验证纯词法（FTS5 英文错误码 + CJK 专有名词）经 RRF 救回且删库即净
+        val repo = repository { texts ->
+            texts.map { text -> if (text.contains("排查")) floatArrayOf(1f, 0f) else floatArrayOf(0f, 1f) }
+        }
+        repo.importFile("kb", "错误手册.txt", "text/plain", "网关异常 ERR_4042 对应无状态握手超时".encodeToByteArray())
+        repo.importFile("kb", "无关.txt", "text/plain", "普通日常说明文档".encodeToByteArray())
+
+        val hitByCode = repo.search("kb", "排查 ERR_4042")
+        assertEquals(listOf("错误手册.txt"), hitByCode.hits.map { it.docName })
+
+        val hitByCjk = repo.search("kb", "排查 无状态握手")
+        assertEquals(listOf("错误手册.txt"), hitByCjk.hits.map { it.docName })
+
+        val doc = db.knowledgeDocumentDao().getByKb("kb").single { it.name == "错误手册.txt" }
+        repo.deleteDocument(doc.id)
+        assertTrue(repo.search("kb", "排查 ERR_4042").hits.isEmpty())
+    }
+
     private fun repository(
         ann: AnnIndexStore? = null,
         embed: suspend (List<String>) -> List<FloatArray>,

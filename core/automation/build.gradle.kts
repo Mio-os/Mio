@@ -4,7 +4,9 @@ plugins {
 
 android {
     namespace = "com.mine.minechat.core.automation"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         minSdk = 26

@@ -155,9 +155,11 @@ class MineChatApp : Application() {
                 }
                 .build()
         }
-        // 首次启动播种内置数据（幂等，异步不阻塞主线程）
+        // 首次启动播种内置数据（幂等，异步不阻塞主线程）；先挂系统唤醒监听再启 TimeTriggerEngine
         appScope.launch {
-            GlobalContext.get().get<BootstrapService>().run()
+            val koin = GlobalContext.get()
+            com.mine.minechat.infra.AutomationWakeupScheduler.attach(this@MineChatApp, koin.get())
+            koin.get<BootstrapService>().run()
         }
         // 崩溃常开日志：开关开启则启动即录制（异步读设置，崩溃时自动留档）
         appScope.launch {

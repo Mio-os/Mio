@@ -5,7 +5,9 @@ plugins {
 
 android {
     namespace = "com.mine.minechat.core.mediaview"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
     defaultConfig { minSdk = 26 }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -24,6 +26,8 @@ dependencies {
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.ui.compose)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.junit.jupiter.api)
