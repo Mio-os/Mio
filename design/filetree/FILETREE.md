@@ -1155,7 +1155,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/minechat/feature/pets/
 │   │       ├── PetBindingTest.kt · 验证绑定映射、草稿隔离和中文录音追加。
 │   │       ├── PetTasksTest.kt · 验证发送目标、结果归属及排队投影。
-│   │       └── model/PetArchiveTest.kt · 验证 ZIP 与模型引用、口型映射。
+│   │       └── model/PetArchiveTest.kt · 验证 ZIP 路径、安装后定位、模型引用与口型映射。
 │   ├── home/                        · 主页、桌宠、创作库与设置共用的导航容器。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + androidx.activity.compose 供 BackHandler）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
