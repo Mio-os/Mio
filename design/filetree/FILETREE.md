@@ -1136,13 +1136,13 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
 │   │   ├── src/main/java/com/mine/minechat/feature/pets/
 │   │   │   ├── PetsRoute.kt · 桌宠页签生命周期、权限和模型导入入口。
-│   │   │   ├── PetsScreen.kt · 宠物、绑定状态和小窗的全页排布。
+│   │   │   ├── PetsScreen.kt · 避让系统状态栏的桌宠页顶栏、模型和任务状态。
 │   │   │   ├── PetsViewModel.kt · 草稿、绑定、运行投影与语音收发。
 │   │   │   ├── PetsUiState.kt · 桌宠绑定、任务和输入状态。
 │   │   │   ├── PetTasks.kt · 复用会话发送、运行历史和终态回复查询。
 │   │   │   ├── di/PetsModule.kt · 桌宠依赖注册。
 │   │   │   ├── component/PetBindingPicker.kt · 依次选择助手及主会话。
-│   │   │   ├── component/PetPanel.kt · 多行输入、语音和运行记录小窗。
+│   │   │   ├── component/PetPanel.kt · 显示绑定会话、多行输入、语音和运行记录的小窗。
 │   │   │   ├── model/PetModel.kt · 模型描述和包内资源校验。
 │   │   │   ├── model/PetModelStore.kt · 从文件提供方导入并定位选中模型。
 │   │   │   ├── model/PetZip.kt · 有界解压单模型 ZIP。
