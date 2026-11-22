@@ -34,7 +34,7 @@ private val BannerCorner = 12.dp
 
 // 标记条目只读横幅：tertiaryContainer 圆角底 + 提示文案
 @Composable
-internal fun ReadOnlyBanner(modifier: Modifier = Modifier) {
+private fun ReadOnlyBanner(modifier: Modifier = Modifier) {
     // 填充归 surface 收口（tertiaryContainer 纯色槽）
     val bannerShape = RoundedCornerShape(BannerCorner)
     Box(
@@ -67,6 +67,9 @@ internal fun EntryBasicTab(
             .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
+        if (uiState.marker) {
+            ReadOnlyBanner()
+        }
         EditorTextField(
             label = stringResource(R.string.preset_field_name),
             value = uiState.name,
@@ -112,6 +115,9 @@ internal fun EntryActivationTab(
             .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
+        if (uiState.marker) {
+            ReadOnlyBanner()
+        }
         EditorDropdownField(
             label = stringResource(R.string.preset_field_role),
             valueKey = uiState.role,

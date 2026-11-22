@@ -27,7 +27,6 @@ import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.PresetEntry
 import com.mine.minechat.feature.preset.component.EntryActivationTab
 import com.mine.minechat.feature.preset.component.EntryBasicTab
-import com.mine.minechat.feature.preset.component.ReadOnlyBanner
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
@@ -101,16 +100,6 @@ private fun PresetEntryContent(
         if (uiState.loaded && !uiState.exists) {
             EntryMissingHint()
         } else {
-            if (uiState.marker) {
-                ReadOnlyBanner(
-                    // 骨架无框：横幅水平边距自管
-                    modifier = Modifier.padding(
-                        start = Dimens.pageSideInset,
-                        end = Dimens.pageSideInset,
-                        bottom = Dimens.spacingM,
-                    ),
-                )
-            }
             when (animatedTab) {
                 0 -> EntryBasicTab(
                     uiState = uiState,

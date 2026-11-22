@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.assistant.component
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,13 +22,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.mine.minechat.core.designsystem.component.BindingBubble
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.component.EntityIcon
 import com.mine.minechat.core.designsystem.component.HollowThumbSlider
 import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.component.sharedElementTransition
-import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.feature.assistant.BackgroundPickerDialog
@@ -53,10 +55,14 @@ internal fun SettingsAvatarHeader(
             name = name.trim().take(1).ifBlank { "A" },
             image = avatar.takeIf { it.isNotBlank() },
             style = entityAvatarStyle(SettingsAvatarSize),
-            // 头像三页飞行（详情页 → 本页）：shared 在 clickable 之前
+            // 头像三页飞行（详情页 → 本页）：shared 在 clickable 之前；关闭点击涟漪
             modifier = Modifier
                 .sharedElementTransition(assistantAvatarSharedKey(avatarId))
-                .clickable { onPickImage() },
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onPickImage,
+                ),
         )
         Text(
             text = stringResource(R.string.assistant_avatar_hint),
@@ -89,24 +95,15 @@ internal fun BackgroundPickGroup(
     onPick: () -> Unit,
     onLongRemove: () -> Unit,
 ) {
-    CardGroup(title = { Text(stringResource(R.string.assistant_background_pick)) }) {
-        item(
-            onClick = onPick,
-            // 长按移除：仅已设背景时挂动作
-            onLongClick = if (background.isNotBlank()) {
-                { onLongRemove() }
-            } else {
-                null
-            },
-            headlineContent = { Text(stringResource(R.string.assistant_background_pick)) },
-            supportingContent = {
-                WideCapsule(
-                    text = background.fileNameOrNull(),
-                    noneText = stringResource(R.string.assistant_background_none),
-                )
-            },
-        )
-    }
+    BindingBubble(
+        title = stringResource(R.string.assistant_background_pick),
+        description = stringResource(R.string.assistant_background_pick_desc),
+        boundName = background.fileNameOrNull(),
+        noneText = stringResource(R.string.assistant_background_none),
+        onClick = onPick,
+        // 长按移除：仅已设背景时挂动作
+        onLongClick = if (background.isNotBlank()) onLongRemove else null,
+    )
 }
 
 // 选图后：图片全貌预览；背景为空不渲染。

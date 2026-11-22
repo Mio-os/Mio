@@ -2,6 +2,19 @@
 
 - 助手和会话的「运行干预」统一从右上角「＋」新增步骤。执行时机在步骤详情选择，长按可跨时机排序，每一阶段按列表中的相对顺序执行。
 
+## 2026-11-22 · 助手设定页背景图补充副标题并关闭头像点击涟漪
+
+- [BindingBubble.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/BindingBubble.kt) 新增可选 `description` 参数并透传至 `bindingItem`；[AssistantBackgroundSections.kt](../../feature/assistant/src/main/java/com/mine/minechat/feature/assistant/component/AssistantBackgroundSections.kt) 的 `BackgroundPickGroup` 复用 `BindingBubble`，展示副标题「选择以覆盖，长按以删除」。
+- `SettingsAvatarHeader` 头像点击改为 `indication = null`，关闭点击时的默认涟漪白光。
+
+## 2026-11-22 · Home 底栏点击改用干脆淡切跳过中间页（保留手势横滑推屏）
+
+- [HomeBottomBarMotion.kt](../../feature/home/src/main/java/com/mine/minechat/feature/home/component/HomeBottomBarMotion.kt) 新增 `rememberHomeTabSwitchState`，[HomeScreen.kt](../../feature/home/src/main/java/com/mine/minechat/feature/home/HomeScreen.kt) 将底栏点击与返回键回主页统一改为「80ms 淡出 → `scrollToPage` 直接落位跳过中间页 → 140ms 淡入」，底栏滑块/液态玻璃透镜由独立位置通道平滑滑向目标图标，避免从主页直点设置时中间桌宠/创作图片一闪而过；手指左右横滑页面立即接管 1:1 跟手推屏，外层底色与玻璃采样源不随内容淡出闪断。
+
+## 2026-11-22 · 修复进阶透明顶栏在空标题页面显示空标题胶囊
+
+- [SettingsFloatingTopBar.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsFloatingTopBar.kt) 为悬浮标题胶囊补充 `title.isNotBlank()` 门控，编辑无标题消息进入全局文本编辑器等空标题场景不再在返回钮右侧渲染空气泡。
+
 ## 2026-11-22 · 桌宠设置收回播报配置
 
 - TTS 绑定和自动播报移到「桌宠 › 设置 › 绑定」。配置只保存一份桌宠偏好，切换助手或会话时保留。
@@ -28,6 +41,10 @@
 - 桌宠上方按内核实时输出显示请求、思考、调用和回复，按会话事实显示排队、待确认与结束。独立进度窗跟随宠物并让触摸透过。
 - 单条任务在小窗按运行顺序展示聊天和工具记录，并保留工具结果摘要及完整会话入口。补充运行隔离、工具配对、重复请求和悬浮位置回归。
 - 同步桌宠成品说明、文件树和 #117 台账。
+
+## 2026-11-22 · 修复预设标记条目只读横幅在进阶导航模式下顶进状态栏
+
+- [PresetEntryScreen.kt](../../feature/preset/src/main/java/com/mine/minechat/feature/preset/PresetEntryScreen.kt) 移除游离在滚动容器外的 `ReadOnlyBanner`，改为收进 [PresetEntryTabs.kt](../../feature/preset/src/main/java/com/mine/minechat/feature/preset/component/PresetEntryTabs.kt) 的 `EntryBasicTab` 与 `EntryActivationTab` 内部首项，统一由 `LocalSettingsTabsTopInset` 让开透明悬浮顶栏与大标题并随内容滚动。
 
 ## 2026-11-22 · 修复桌宠输入窗首帧跳位
 

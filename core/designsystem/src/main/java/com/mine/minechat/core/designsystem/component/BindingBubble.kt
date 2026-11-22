@@ -12,7 +12,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
 
-// 绑定气泡：一条绑定 = 一个独立分区气泡（分区小标题 + 卡内标题行 + 绑定名宽胶囊）。
+// 绑定气泡：一条绑定 = 一个独立分区气泡（分区小标题 + 卡内标题行 + 可选副标题 + 绑定名宽胶囊）。
 // 点整行 = 打开选择弹层；长按 = 解绑（只在已绑定时挂）；noneText 为未绑定占位文字
 @Composable
 fun BindingBubble(
@@ -22,9 +22,17 @@ fun BindingBubble(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    description: String? = null,
 ) {
     CardGroup(modifier = modifier, title = { Text(title) }) {
-        bindingItem({ title }, boundName, { noneText }, onClick, onLongClick)
+        bindingItem(
+            title = { title },
+            boundName = boundName,
+            noneText = { noneText },
+            onClick = onClick,
+            onLongClick = onLongClick,
+            description = description?.let { text -> { text } },
+        )
     }
 }
 

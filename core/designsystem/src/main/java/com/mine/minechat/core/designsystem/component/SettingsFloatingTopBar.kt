@@ -103,7 +103,7 @@ internal fun SettingsFloatingTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SettingsFloatingBackButton(onBack = onBack, glassBackdrop = glassBackdrop)
-            if (pillAlpha > TitlePillVisibleEpsilon) {
+            if (title.isNotBlank() && pillAlpha > TitlePillVisibleEpsilon) {
                 SettingsFloatingTitleCapsule(
                     title = title,
                     alpha = pillAlpha,
