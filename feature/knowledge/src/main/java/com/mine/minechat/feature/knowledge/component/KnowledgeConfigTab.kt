@@ -14,10 +14,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -28,7 +27,6 @@ import com.mine.minechat.core.designsystem.component.AppPopover
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.CardGroupScope
 import com.mine.minechat.core.designsystem.component.EditorTextField
-import com.mine.minechat.core.designsystem.component.HollowThumbSlider
 import com.mine.minechat.core.designsystem.component.ModelCapsule
 import com.mine.minechat.core.designsystem.component.ModelSelectMenu
 import com.mine.minechat.core.designsystem.icon.AppIcons
@@ -208,16 +206,12 @@ private fun RetrievalSection(
         item(
             headlineContent = { SliderHeadline(stringResource(R.string.knowledge_config_topk), uiState.topK.toString()) },
             supportingContent = {
-                // 有状态滑条：rememberSliderState 持拖动位，uiState 外部变化经 LaunchedEffect 同步回
-                val topKState = rememberSliderState(uiState.topK.toFloat(), 18, 1f..20f)
-                LaunchedEffect(uiState.topK) {
-                    val target = uiState.topK.toFloat()
-                    if (topKState.value != target) topKState.value = target
-                }
-                HollowThumbSlider(
-                    state = topKState,
+                Slider(
+                    value = uiState.topK.toFloat(),
                     onValueChange = onTopKChange,
                     onValueChangeFinished = onTopKChangeFinished,
+                    valueRange = 1f..20f,
+                    steps = 18,
                 )
             },
         )
@@ -229,14 +223,11 @@ private fun RetrievalSection(
                 )
             },
             supportingContent = {
-                val thresholdState = rememberSliderState(uiState.threshold, 0, 0f..1f)
-                LaunchedEffect(uiState.threshold) {
-                    if (thresholdState.value != uiState.threshold) thresholdState.value = uiState.threshold
-                }
-                HollowThumbSlider(
-                    state = thresholdState,
+                Slider(
+                    value = uiState.threshold,
                     onValueChange = onThresholdChange,
                     onValueChangeFinished = onThresholdChangeFinished,
+                    valueRange = 0f..1f,
                 )
             },
         )

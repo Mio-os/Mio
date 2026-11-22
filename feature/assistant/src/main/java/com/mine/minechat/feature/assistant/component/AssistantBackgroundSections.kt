@@ -8,11 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,7 +25,6 @@ import com.mine.minechat.core.designsystem.component.BindingBubble
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.component.EntityIcon
-import com.mine.minechat.core.designsystem.component.HollowThumbSlider
 import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.component.sharedElementTransition
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -121,7 +119,7 @@ internal fun BackgroundPreviewImage(background: String) {
     }
 }
 
-// 选图后：不透明度气泡（背景为空不渲染）；滑条有状态、外部变化经 LaunchedEffect 同步回。
+// 选图后：不透明度气泡（背景为空不渲染）。
 @Composable
 internal fun BackgroundOpacityGroup(
     background: String,
@@ -134,17 +132,10 @@ internal fun BackgroundOpacityGroup(
                 headlineContent = { Text(stringResource(R.string.assistant_background_opacity)) },
                 supportingContent = { Text("${(opacity * 100).roundToInt()}%") },
                 trailingContent = {
-                    // 滑条持拖动位、经 onValueChange 回写 VM；外部变化再同步回 state
-                    val sliderState =
-                        rememberSliderState(value = opacity, trackRange = 0f..1f)
-                    LaunchedEffect(opacity) {
-                        if (sliderState.value != opacity) {
-                            sliderState.value = opacity
-                        }
-                    }
-                    HollowThumbSlider(
-                        state = sliderState,
+                    Slider(
+                        value = opacity,
                         onValueChange = onOpacityChange,
+                        valueRange = 0f..1f,
                         modifier = Modifier.width(140.dp),
                     )
                 },

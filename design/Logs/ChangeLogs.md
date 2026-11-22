@@ -2,6 +2,11 @@
 
 - 助手和会话的「运行干预」统一从右上角「＋」新增步骤。执行时机在步骤详情选择，长按可跨时机排序，每一阶段按列表中的相对顺序执行。
 
+## 2026-11-22 · 移除自绘空心环滑条并全仓统一回官方 M3 Slider
+
+- 删除 `HollowThumbSlider.kt` 与 `HollowSliderTrack.kt`；[ThinkingLevelSlider.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/ThinkingLevelSlider.kt)、[AssistantBackgroundSections.kt](../../feature/assistant/src/main/java/com/mine/minechat/feature/assistant/component/AssistantBackgroundSections.kt)（背景不透明度）与 [KnowledgeConfigTab.kt](../../feature/knowledge/src/main/java/com/mine/minechat/feature/knowledge/component/KnowledgeConfigTab.kt)（Top-K / 相似度阈值）统一改为官方 Material 3 `Slider(value = ..., onValueChange = ...)`，与 A2UI 卡片滑条保持一致。
+- 同步 [ui-rules.md](../claude/ui-rules.md) 滑条规范与 [FILETREE.md](../filetree/FILETREE.md)。
+
 ## 2026-11-22 · 统一公共设置页底座并放开短页/空态大标题滚动上限
 
 - [SettingsLayout.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsLayout.kt) 收拢 `SettingsPage` 与 `SettingsTabsPage` 共用的进阶透明悬浮顶栏底座（`SettingsFloatingScaffold` + `SettingsCollapsibleBody` + `CollapsibleTitleState`）：上滑通过 `onPreScroll` 优先收起大标题并同步收缩 `LocalSettingsTabsTopInset`，下滑回顶后由 `onPostScroll` 展开，多页底部避让保持不变。
