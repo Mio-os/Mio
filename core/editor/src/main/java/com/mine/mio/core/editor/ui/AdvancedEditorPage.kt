@@ -1,6 +1,7 @@
 package com.mine.mio.core.editor.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,11 +21,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -148,7 +151,7 @@ private fun RowScope.EditorTopBarActions(
     }
 }
 
-// 分块虚拟列表：只有可见块被组合与排版
+// 分块虚拟列表：只有可见块被组合与排版；点击末块下方空白区自动聚焦末块并将光标置于文末。
 @Composable
 private fun EditorBlocks(
     state: AdvancedEditorUiState,
@@ -160,13 +163,25 @@ private fun EditorBlocks(
         monospace = state.kind.monospace,
         fontSizeSp = if (state.kind.monospace) 13f else 15f,
     )
-    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+    var focusEndRequestId by remember(doc) { mutableIntStateOf(0) }
+    val lastBlock = doc.blockCount - 1
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(doc, state.readOnly) {
+                detectTapGestures {
+                    if (!state.readOnly && doc.blockCount > 0) focusEndRequestId++
+                }
+            },
+    ) {
         items(count = doc.blockCount, key = { it }) { block ->
             EditableBlock(
                 document = doc,
                 block = block,
                 textStyle = textStyle,
                 readOnly = state.readOnly,
+                focusEndRequestId = if (block == lastBlock) focusEndRequestId else 0,
                 onCommit = onCommitBlock,
             )
         }

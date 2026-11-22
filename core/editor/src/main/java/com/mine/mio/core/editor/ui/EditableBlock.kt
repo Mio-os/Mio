@@ -7,11 +7,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
@@ -34,6 +39,7 @@ internal fun EditableBlock(
     textStyle: TextStyle,
     readOnly: Boolean,
     modifier: Modifier = Modifier,
+    focusEndRequestId: Int = 0,
     // 块内容回灌文档（整块替换成一次撤销单位）
     onCommit: (fromLine: Int, toLine: Int, text: String) -> Unit,
 ) {
@@ -58,6 +64,16 @@ internal fun EditableBlock(
         }
     }
 
+    val focusRequester = remember { FocusRequester() }
+    BlockFocusEndEffect(
+        document = document,
+        block = block,
+        focusEndRequestId = focusEndRequestId,
+        readOnly = readOnly,
+        focusRequester = focusRequester,
+        onMoveToEnd = { fieldValue = fieldValue.copy(selection = TextRange(fieldValue.text.length)) },
+    )
+
     var textLayout by remember(document, block) { mutableStateOf<TextLayoutResult?>(null) }
     val cursorFollow = editorCursorFollow(fieldValue, textLayout)
 
@@ -67,12 +83,8 @@ internal fun EditableBlock(
             val textChanged = next.text != fieldValue.text
             fieldValue = next
             if (!textChanged) return@BasicTextField
-            // 每次输入都回灌：编辑语义归文档，块只是视图。
-            // 用「本块当前的最新行区间」而不是首帧捕获的区间——块内增删行会改变总行数。
             val liveRange = document.blockRange(block)
-            if (!liveRange.isEmpty()) {
-                onCommit(liveRange.first, liveRange.last, next.text)
-            }
+            if (!liveRange.isEmpty()) onCommit(liveRange.first, liveRange.last, next.text)
         },
         readOnly = readOnly,
         onTextLayout = { textLayout = it },
@@ -81,14 +93,34 @@ internal fun EditableBlock(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Dimens.spacingM)
+            .focusRequester(focusRequester)
             .then(cursorFollow),
         decorationBox = { innerTextField ->
-            // 无边框、无 label：编辑面就是纯文本区，装饰在页面级处理
-            androidx.compose.foundation.layout.Box {
-                innerTextField()
-            }
+            androidx.compose.foundation.layout.Box { innerTextField() }
         },
     )
+}
+
+// 响应末块下方空白区点击：光标移至文末、获取焦点并唤起键盘；初始组合已存在的请求号不触发。
+@Composable
+private fun BlockFocusEndEffect(
+    document: EditorDocument,
+    block: Int,
+    focusEndRequestId: Int,
+    readOnly: Boolean,
+    focusRequester: FocusRequester,
+    onMoveToEnd: () -> Unit,
+) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    var handledFocusEndId by remember(document, block) { mutableIntStateOf(focusEndRequestId) }
+    LaunchedEffect(focusEndRequestId) {
+        if (focusEndRequestId != handledFocusEndId && !readOnly) {
+            handledFocusEndId = focusEndRequestId
+            onMoveToEnd()
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
 }
 
 // 块内文本样式：代码类等宽、散文类比例字体（由 FileKind.monospace 决定）。

@@ -88,13 +88,7 @@ object Dimens {
     val compactFieldMinHeight = 36.dp
     val compactFieldPaddingH = 10.dp
 
-    // ── 公共光标跟随输入框（ui/component/CursorFollowTextField · 多行输入标准框）──
-    // 框内文本区边距估值：OutlinedTextField 左右各 16dp；label 浮起时文本区顶部约 24dp
-    val cursorFieldTextHPadding = 16.dp
-    val cursorFieldTextTopInset = 24.dp
-    // 光标行底安全边距（兜底顶部估值误差，宁可多滚一行）
-    val cursorFieldBottomMargin = 24.dp
-    // 圆角不再单列：多行框统一走 editorFieldCorner（与单行同口径，同字段卡内不得两档）
+    // 公共光标跟随输入框圆角统一走 editorFieldCorner（与单行同口径，同字段卡内不得两档）
 
     // ── 公共分段页签条──
     // 容器高 = segmentTabHeight + innerPadding×2 = 44 → corner 22 即全圆药丸

@@ -6,8 +6,11 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -22,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -44,7 +48,8 @@ private val CompactFieldShape = RoundedCornerShape(Dimens.compactFieldCorner)
 private val CompactFieldFontSize = 13.sp
 
 // 紧凑输入框（公共）：表格化「一行并排多个框」的场景用本件（36dp 高、无浮动 label、空值斜体占位）；
-// 表单式「一栏一个大框」用 EditorTextField。持焦时描边转 primary 并滚入可视区
+// 表单式「一栏一个大框」用 EditorTextField。持焦时描边转 primary 并滚入可视区；
+// 走 TextFieldState 单行重载，避免旧 CoreTextField 横滑点按时视口回跳文首。
 @Composable
 fun CompactTextField(
     value: String,
@@ -54,6 +59,8 @@ fun CompactTextField(
     monospace: Boolean = false,
     onFocus: () -> Unit = {},
 ) {
+    val state = rememberTextFieldState(initialText = value, initialSelection = TextRange.Zero)
+    val scrollState = rememberScrollState()
     var focused by remember { mutableStateOf(false) }
     val bringer = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
@@ -63,10 +70,18 @@ fun CompactTextField(
         color = MaterialTheme.colorScheme.onSurface,
     )
 
-    BasicTextField(
+    TextFieldValueSync(
+        state = state,
         value = value,
+        hasFocus = focused,
+        readOnly = false,
         onValueChange = onValueChange,
-        singleLine = true,
+    )
+
+    BasicTextField(
+        state = state,
+        lineLimits = TextFieldLineLimits.SingleLine,
+        scrollState = scrollState,
         textStyle = textStyle,
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         modifier = modifier
@@ -78,9 +93,9 @@ fun CompactTextField(
                     scope.launch { bringer.bringIntoView() }
                 }
             },
-        decorationBox = { innerTextField ->
+        decorator = { innerTextField ->
             CompactFieldDecoration(
-                focused = focused, value = value, placeholder = placeholder,
+                focused = focused, isEmpty = state.text.isEmpty(), placeholder = placeholder,
                 textStyle = textStyle, innerTextField = innerTextField,
             )
         },
@@ -91,7 +106,7 @@ fun CompactTextField(
 @Composable
 private fun CompactFieldDecoration(
     focused: Boolean,
-    value: String,
+    isEmpty: Boolean,
     placeholder: String,
     textStyle: TextStyle,
     innerTextField: @Composable () -> Unit,
@@ -113,7 +128,7 @@ private fun CompactFieldDecoration(
                 .padding(horizontal = Dimens.compactFieldPaddingH),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (value.isEmpty()) {
+            if (isEmpty) {
                 Text(
                     text = placeholder,
                     style = textStyle.copy(fontStyle = FontStyle.Italic),

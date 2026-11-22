@@ -2947,7 +2947,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── ui/EditorCursorFollow.kt · 分块编辑光标跟随：真实光标矩形与键盘高度联动外层列表
 │   │       │   ├── ui/EditableBlock.kt · 单块编辑面（10MB 能成立的关键单元）：只装 blockLines 行，块内编辑回灌文档为一次撤销单位
 │   │       │   └── ui/VisibleBlockHighlighter.kt · 可见块着色器（token → **不跨行**的样式区间）：跨 '\n' 的 addStyle 会着色不均/整段丢失（SyntaxMP 文档实证），故按行切分；只染可见块与染全文排版等价
-│   │       └── test/java/com/mine/mio/core/editor/ · 回归门 65 例：TextBufferTest（7，含 500 步随机对拍）/ LineIndexTest（8，含 400 步随机对拍与全量重建逐项对拍）/ EditorDocumentTest（17，含 200 步随机对拍 + 块回灌不吞输入三例）/ FileKindResolverTest（7）/ EditorLimitsTest（8，含同文件跨堆降档）/ VisibleBlockHighlighterTest（7，含「区间不跨换行」不变量）
+│   │       └── test/java/com/mine/mio/core/editor/ · 回归门 68 例：TextBufferTest（7，含 500 步随机对拍）/ LineIndexTest（8，含 400 步随机对拍与全量重建逐项对拍）/ EditorDocumentTest（17，含 200 步随机对拍 + 块回灌不吞输入三例）/ FileKindResolverTest（7）/ EditorLimitsTest（8，含同文件跨堆降档）/ VisibleBlockHighlighterTest（7，含「区间不跨换行」不变量）/ AdvancedEditorBlankTapTest（3，Robolectric 空白区点击落焦文末、空文档聚焦与只读态不抢焦）
 ├── highlight/                  · 代码语法高亮（**自研轻量词法扫描器**，纯 Kotlin JVM 零依赖；全模块回归 300 行硬限；配色/渲染禁止回填本模块（归 designsystem/feature:chat）；5 门语言，加语言=加文件+注册一行；溯源登记 → NOTICE.md ②；回归门 = :core:highlight:test）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（纯 JVM 模板照 core:domain：kotlin.jvm + java-library，JVM 17，JUnit5）
 │   │   ├── NOTICE.md               · 模块档案：现行架构速览（公开 API / 规则模型 / 无状态引擎 / 注册表与规模）+ 外来源码溯源登记（移植链 · AGPL 途经 · 许可实况）+ 行为基线（已知退化：JS 正则字面量、`<style>` 内文等）+ 测试基线（方法与结构锁）+ 消费方表（色板/映射/缓存，均在模块外）
@@ -3318,7 +3318,8 @@ Mio/  (D:\Mine\MineChat)
 │       │   ├── MorphPopupTest.kt · `MorphPopup` 同窗浮层生命周期测试（Robolectric / JVM）：页面切离前台（`LocalNavForeground` 转 false）时立即卸载浮层并收口展开态
 │       │   ├── ShortDoubleTapGestureLayerTest.kt · 胶囊三态手势回归测试（Robolectric / JVM，5 例）：极快双击（15ms 间隔）、常规双击（200ms）、第二下带滑动、单击、长按起止
 │       │   ├── LiquidGlassLensStateTest.kt · 液态玻璃水滴透镜抬落与 120Hz 连续拖动回归测试（Robolectric / JVM，2 例）：轻点切页保持鼓起滑完路程、8ms 高频连续更新目标时滑块持续前进绝不冻结且松手落平
-│       │   └── SettingsScrollLayoutTest.kt · 进阶公共骨架上下限滚动与大标题折叠回归测试（Robolectric / JVM，4 例）：折叠状态机边界、短单页/短页签页/空态页上滑收起大标题与下拉还原
+│       │   ├── SettingsScrollLayoutTest.kt · 进阶公共骨架上下限滚动与大标题折叠回归测试（Robolectric / JVM，4 例）：折叠状态机边界、短单页/短页签页/空态页上滑收起大标题与下拉还原
+│       │   └── TextFieldInteractionTest.kt · 单行/多行公共输入框交互回归测试（Robolectric / JVM，5 例）：单行横滑获焦保视口、密码掩码同步、CompactTextField 同步、多行框外层裁剪与列表出屏保选区
 │       └── src/androidTest/java/com/mine/mio/core/designsystem/component/
 │           └── SharedComponentsSmokeTest.kt · 共享件渲染冒烟 6 例（JUnit4）：EntityCard 渲染与「更多」不穿透 onClick · ModelCard · ModelSelectMenu **同名提供商不合并成组**（重名回归钉，2026-11-11 随组件统一自 ModelSelectSheet 版平移——计数「OpenAI」段头 = 2）· CursorFollowTextField snapshotFlow 上报 · EntityOptionRow 名称渲染与整行点击回调；口径 = 假状态渲染不崩 + 关键节点在，不测像素（视觉归 @Preview）
 │
