@@ -23,6 +23,15 @@ interface AgentLoopListener {
     // 终局产物：助手消息的 DB id（调用方据此查库取内容）。
     fun onResult(messageId: String?) {}
 
+    // 执行体提交最终回复的写入，内核在运行收口时与终态同事务提交。
+    suspend fun stageFinalReply(messageId: String, write: suspend () -> Unit) {
+        write()
+        onResult(messageId)
+    }
+
+    // 成功或失败已确定，由内核在持久化收尾后交付。
+    suspend fun afterTerminal(action: suspend (AgentStatus) -> Unit) = action(AgentStatus.COMPLETED)
+
     fun onReplyAnchor(replyId: String) {}
 
     // ---- 流式事件（内核转发到 Flow<KernelEvent>） ----

@@ -169,7 +169,7 @@ class SendTurnPipeline(
             presenter.remove(replyId)
         }
         // 收口后 goal 续跑检查（取消/失败也查——goal 可能还在，下轮继续）
-        onGoalCheck?.invoke(sessionId)
+        listener.afterTerminal { onGoalCheck?.invoke(sessionId) }
     }
 
     // 前段已落库。插话和回执各自保留来源、稳定行 ID，同一批输入沿选中链依次落地。

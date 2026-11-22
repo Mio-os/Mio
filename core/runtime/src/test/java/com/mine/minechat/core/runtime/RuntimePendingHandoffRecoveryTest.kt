@@ -157,6 +157,10 @@ class RuntimePendingHandoffRecoveryTest {
             if (cut == CrashAfter.RESERVATION && items.any { it.handoffRunId != null }) cutReached = true
         }
 
+        override suspend fun commitTerminal(record: RunRecord, reply: (suspend () -> Unit)?) {
+            if (!cutReached) disk.commitTerminal(record, reply)
+        }
+
         override fun saveRun(record: RunRecord) {
             if (cutReached) return
             disk.saveRun(record)

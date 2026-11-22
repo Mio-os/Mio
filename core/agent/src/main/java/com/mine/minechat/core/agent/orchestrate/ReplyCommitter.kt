@@ -3,6 +3,7 @@ package com.mine.minechat.core.agent.orchestrate
 import com.mine.minechat.core.domain.automation.CompletedReplySource
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.session.TurnPresenter
+import com.mine.minechat.core.domain.session.ReplyCommitActions
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.GenerationStats
 import com.mine.minechat.core.model.TokenUsage
@@ -22,7 +23,7 @@ class ReplyCommitter(
     ) {
         messages.appendAssistant(sessionId, replyId, parentId, parts, modelId, usage,
             lastUsage, stats, startedAt, finishedAt)
-        committed(sessionId, replyId, parts, coroutineContext[CompletedReplySource])
+        notifyCommitted(sessionId, replyId, parts)
     }
 
     override suspend fun persistRegenerate(
@@ -32,6 +33,13 @@ class ReplyCommitter(
     ) {
         messages.regenerate(existingId, replyId, parts, modelId, usage, lastUsage, stats,
             startedAt, finishedAt)
-        committed(sessionId, replyId, parts, coroutineContext[CompletedReplySource])
+        notifyCommitted(sessionId, replyId, parts)
+    }
+
+    private suspend fun notifyCommitted(sessionId: String, replyId: String, parts: List<ChatMessagePart>) {
+        val source = coroutineContext[CompletedReplySource]
+        val actions = coroutineContext[ReplyCommitActions]
+        if (actions == null) committed(sessionId, replyId, parts, source)
+        else actions.add { committed(sessionId, replyId, parts, source) }
     }
 }

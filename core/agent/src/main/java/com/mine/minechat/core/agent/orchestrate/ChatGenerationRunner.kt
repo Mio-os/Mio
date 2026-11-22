@@ -144,7 +144,11 @@ class ChatGenerationRunner(
                 persist(value, null, null, null, null, now, System.currentTimeMillis())
             }
             listener.onPartsSnapshot(value)
-            listener.onCompleted(com.mine.minechat.core.agent.AgentRunResult(com.mine.minechat.core.agent.AgentStatus.COMPLETED, 0))
+            listener.afterTerminal { status ->
+                if (status == com.mine.minechat.core.agent.AgentStatus.COMPLETED) {
+                    listener.onCompleted(com.mine.minechat.core.agent.AgentRunResult(status, 0))
+                }
+            }
             return
         }
         val modelId = scope?.modelId ?: sessionModelId?.takeIf(String::isNotBlank) ?: initial.chatModelId

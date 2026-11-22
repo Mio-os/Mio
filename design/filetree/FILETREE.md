@@ -1548,6 +1548,8 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── TurnPresenter.kt · 轮次表现层端口（#81 服务化 T9.3）：core 管道对 UI 的唯一缝——register（在飞气泡登记）/ persistReply / persistRegenerate（落库+表现层扇出）/ remove（幂等摘除）；实现 = feature:chat ChatTimelineWriter；流式内容不经本口（走 kernel.events）
 │   │   │   │   ├── RequestSnapshot.kt · 传递当前请求的提示词快照写口。
 │   │   │   │   ├── SessionTrace.kt · 运行时钟、事件关联、子作用域和操作区间。
+│   │   │   │   ├── ReplyCommitActions.kt · 事务成功后发布消息提交通知。
+│   │   │   │   ├── RunTerminalRepository.kt · 运行终态及最终回复的原子提交与读取契约。
 │   │   │   │   ├── SessionHistory.kt · 按会话读取消息摘要和历史运行的契约。
 │   │   │   │   ├── SessionHistoryQuery.kt · 合并日志、内核运行与消息，加载事件详情。
 │   │   │   │   ├── TraceRecord.kt · 按记录顺序投影轨迹，关联模型尝试、分步组装与请求阶段。
@@ -1889,8 +1891,9 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/minechat/core/kernel/
 │   │   │   ├── KernelApi.kt        · 内核三动词（**submit 只收 [TurnRequest] 数据** / cancel+cancelSession / observe StateFlow）+ runs() 排障 + `forget(sid)`（P2 会话清账）；P7 收官：LoopFactory 已随闭包退役——内核不执行代码，执行体 = 宿主注入的 TurnExecutor
-│   │   │   ├── KernelStore.kt      · P2 持久化契约：`load()` → KernelSnapshot（runs + inboxes）/ `saveRun` / `saveInbox` / `forgetSession`；Noop 默认实现；写口非阻塞纪律写在 KDoc
-│   │   │   ├── FileKernelStore.kt · 顺序持久化 run、收件箱和目标，并接管历史作用域账本。
+│   │   │   ├── KernelStore.kt · 内核运行、待发、目标持久化及终态与回复的原子提交契约。
+│   │   │   ├── FileKernelStore.kt · 持久化在途运行、收件箱和目标，冷启动时合并主库终态。
+│   │   │   ├── KernelStoreWire.kt · 统一编码收件箱及目标的文件快照。
 │   │   │   ├── KernelRecovery.kt · 共享内核启动恢复任务，按到达顺序在恢复后接纳普通输入。
 │   │   │   ├── KernelRunRecordWire.kt · 运行记录的兼容编解码。
 │   │   │   ├── KernelTurnRouting.kt · 普通待发出队、回执分批、发送预约和运行登记，按选中项交接执行权。
@@ -1988,7 +1991,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/main/java/com/mine/minechat/core/database/
 │   │       ├── dao/AgentConfigDao.kt · 按复合所有者读写配置，清理无主行。
 │   │       ├── entity/AgentConfigEntity.kt · 按所有者保存基线、覆盖、来源与版本。
-│   │       ├── db/MineChatDatabase.kt · 主库 v58，包含 18 张业务表。
+│   │       ├── db/MineChatDatabase.kt · 主库 v61，包含消息、配置与运行终态表。
 │   │       ├── db/VideoDatabase.kt · 视频独立 Room 库、唯一操作索引及恢复调度 DAO。
 │   │       ├── db/FlowExecutionDatabase.kt · 流程运行独立 Room 库：运行快照与事件，按会话及 run 建索引。
 │   │       ├── entity/             · 16 实体
@@ -1996,6 +1999,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ProviderEntity.kt  · 提供商实体（单份 base_url/path + type/apiKey/enabled/sort_order + **thinking_passback（2026-11-10 思考回传开关，默认 1）**——格式创建即定型；**api_key 列存密文 `enc:v1:`**，域模型由 ApiKeyCipher 解密；**provider_kind 列存 MODEL/VOICE**，默认 MODEL，语音仓显式写 VOICE）
 │   │       │   ├── ModelEntity.kt · 模型持久化，含温度、Top P、最大输出、思考和能力配置。
 │   │       │   ├── SessionEntity.kt · 会话身份、谱系、当前目录与工作区绑定代次。
+│   │       │   ├── RunTerminalEntity.kt · 按 run ID 保存终态，随所属会话级联删除。
 │   │       │   ├── MessageEntity.kt   · 消息（★树节点：parent/swipe/version；prompt/completion/cached 三列 2026-10-17 语义升级「末轮快照→本次生成累计」+ last_prompt/last_completion/last_cached 三列 = 最后一轮真实 usage〔2026-10-22 上下文环〕+ stats_* 五任务级统计列〔请求数/模型·工具耗时/TTFT 和与计数，v29〕+ **source 消息来源列**〔v48，2026-11-04：MessageSource 小写字面量，null=旧行→读侧回落 user〕）
 │   │       │   ├── MessagePartEntity.kt · Room 消息分片行，定义正文、摘要、工具和思考分片的存储字段，另用 receipt_placement 行保存回执的交付轮次。
 │   │       │   ├── McpServerEntity.kt · MCP 服务器实体（transport/url/command/args/headersJson/enabled/sort_order；**args = JSON 数组列**——参数自由文本可含逗号，旧逗号拼接读侧宽容兼容，2026-11-03）
@@ -2012,6 +2016,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       │   ├── ProviderDao.kt   · 提供商 DAO
 │   │       │   ├── ModelDao.kt      · 模型 DAO（含 findIdByWire：(provider_id, wire_id) 查重）
 │   │       │   ├── SessionDao.kt    · 会话 DAO（observeByAssistant 按 session_type='MAIN' 过滤侧边栏 / **observeAllMain（v2：全部主会话——自动化「指定会话」锚选择器）+ mainSessionIds（v2：Rounds 冷启补评逐会话扫描）** / **observeChildren 收口只列 SUBAGENT（2026-11-09 面板分家）** / **沉淀会话三查询：observeMemoryChildren（会话域）/ observeGlobalMemorySessions（全局域，builtin_system 名下）/ observeMemorySessionsOfAssistant（助手域源会话并集）** / childIds 按 parent_session_id + SUBAGENT / **idsByAssistant（2026-11-03 删助手前收集会话清单）** / sweepOrphanChildren 按 session_type='SUBAGENT' 扫锚悬空行 / upsert / touch / delete + **subtreeIds（WITH RECURSIVE 取根+全部后代，删会话连子代理/孙代一起删；parent_session_id 是软引用无 FK，2026-10-31）** / latestWithMessages（删除回退：EXISTS message 判真实对话 + 置顶/活跃序取首条））
+│   │       │   ├── RunTerminalDao.kt · 插入运行终态并支持启动和流程查账。
 │   │       │   ├── MessageDao.kt    · 消息 DAO（树·版本查询 + hasAnyInSession 会话空判定 + **insertAll 批量插入（2026-11-09 分叉/fork 事务体：整批新行一次落库，id 均为调用方重铸）** + loadHomeUsageSnapshot 主页统计单遍聚合（口径 → design/功能/主页统计/方案.md；⚠ role 过滤值由调用侧传 ChatRole.User.name 不写字面量）+ reparentChildren 孩子整体改挂（⚠ 只准在 newParentId 行尚不存在时调用，否则新行自环⇒下游从时间线静默消失）+ HomeUsageSnapshot 投影类）
 │   │       │   ├── MessagePartDao.kt · 读写消息分片，支持时间线分页、附件引用与回执标记删除。正文检索和用量统计排除回执展示元数据。
 │   │       │   ├── McpServerDao.kt  · MCP 服务器 DAO（observeAll/getById/upsert/delete）
@@ -2914,6 +2919,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── AutomationMessageReceipt.kt · 在宿主消息树中持久化定时任务的幂等回执。
 │   │       ├── RoomHistoryMessages.kt · 查询会话内各消息版本的时间、摘要及已有计量。
 │   │       ├── TraceMessage.kt · 在消息提交后记录消息 ID 和角色。
+│   │       ├── RunTerminalRepositoryImpl.kt · 在主库事务内一起保存最终回复和运行终态。
 │   │       ├── MessageRepositoryImpl.kt · 消息树的 Room 仓储，处理输入、回复、版本、摘要与分支清理，按回执消息 ID 在同一事务更新整批交付标记。
 │   │       ├── WebSearchSettingsRepositoryImpl.kt · 网页搜索集合与实例的 DataStore 事务
 │   │       ├── MessagePartMapping.kt · 读写消息正文分片和回执展示元数据。按消息 ID 汇集正文及交付标记，分别映射到 ChatMessage 的对应字段。
@@ -2990,6 +2996,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── MessagePartExtraColumnsRoundTripTest.kt · tool_call_id / signature 两列往返保真 6 例（2026-10-28 B 轮）：tool 行存原调用 id / thinking 行存签名、老行保持 null 不伪造、空白值不入库、两类列互不串味——跨任务原样回传的落库前提
 │   │       ├── ChatRoleMappingCoverageTest.kt · role 读侧完备性 2 例：每个 ChatRole 往返不落静默默认且零日志、未知 role 仍回落 Assistant 但恰好一行 W（带原始列值与 message.id）
 │   │       ├── MessageSourceRoundTripTest.kt · source 往返契约 2 例（2026-11-04 #68）：appendUser 六种 source 原样落列且读回一致、旧行 source=null 回落 USER（历史行语义不变）
+│   │       ├── RunTerminalRepositoryTest.kt · 使用 Room 文件库验证回复与终态一起提交及回滚。
 │   │       ├── ReceiptPlacementStorageTest.kt · 使用 Room 文件库验证关库重开后的回执归属、正文检索与统计，以及批量更新的重投与回滚。
 │   │       ├── TimelineWindowReaderTest.kt · 覆盖恢复、相邻页载荷范围和分支锚点。
 │   │       ├── CapturingLogSink.kt · 测试用 MineLog 采集汇点（非测试类）：供上两条断言「该记的记了、不该记的没记」

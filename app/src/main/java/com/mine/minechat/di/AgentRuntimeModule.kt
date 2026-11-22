@@ -43,7 +43,9 @@ private class RuntimeScope {
 
 internal val agentRuntimeModule = module {
     single { RuntimeScope() }
-    single<KernelStore> { FileKernelStore(File(androidContext().filesDir, "session-log"), get<RuntimeScope>().value) }
+    single<KernelStore> {
+        FileKernelStore(File(androidContext().filesDir, "session-log"), get<RuntimeScope>().value, terminals = get())
+    }
     single { RuntimeTimeline() }
     single<RuntimeTimelineUpdates> { get<RuntimeTimeline>() }
     single { GreetingSeeder(get(), get()) }

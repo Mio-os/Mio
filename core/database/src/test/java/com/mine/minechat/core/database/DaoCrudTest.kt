@@ -155,11 +155,11 @@ class DaoCrudTest {
     }
 
     @Test
-    fun v58SchemaHasOnlyTheExpectedBusinessTables() {
+    fun schemaHasOnlyTheExpectedBusinessTables() {
         val expected = setOf(
             "provider", "model", "assistant", "session", "agent_config", "message", "message_part", "mcp_server",
             "presets", "preset_entries", "world_books", "world_book_entries", "regex_scripts", "regex_groups",
-            "flow", "automation_tasks", "automation_runs", "automation_round_cursors",
+            "flow", "automation_tasks", "automation_runs", "automation_round_cursors", "run_terminal",
         )
         val database = db.openHelper.writableDatabase
         val tables = database.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->
