@@ -5,10 +5,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.model.DaylightSchedule
 import java.time.LocalTime
 import kotlin.math.floor
 
-// 昼夜时钟卡·昼夜段数学与星空：dayNightAt = 分钟数 → 昼/夜段 + 段内进度 + 星星层 alpha；
+// 昼夜时钟卡·昼夜段数学与星空：dayNightAt = 分钟数 + 日出/日落 → 昼/夜段 + 段内进度 + 星星层 alpha；
 // drawStars = 16 颗星光点（颜色由调用方给主题 onSurface 系）；星星窗口 21:00–05:00，白天零星星
 
 // 昼夜状态：是否夜段 + 段内进度 0..1（滑块位置）+ 星星层不透明度（窗口外为 0）
@@ -18,15 +19,11 @@ internal data class DayNightState(
     val starAlpha: Float,
 )
 
-// 日落 17:59（写死常量）
-internal const val SUNSET_MINUTE_OF_DAY = 1079f
-
-// 日出 05:54（写死常量）
-internal const val SUNRISE_MINUTE_OF_DAY = 354f
+// 无定位状态默认：日落 18:00 / 日出 06:00
+internal const val DEFAULT_SUNSET_MINUTE_OF_DAY = DaylightSchedule.DEFAULT_SUNSET_MINUTE
+internal const val DEFAULT_SUNRISE_MINUTE_OF_DAY = DaylightSchedule.DEFAULT_SUNRISE_MINUTE
 
 private const val MINUTES_OF_DAY = 1440f
-private val NIGHT_LENGTH = wrapDelta(SUNRISE_MINUTE_OF_DAY - SUNSET_MINUTE_OF_DAY) // 715
-private val DAY_LENGTH = wrapDelta(SUNSET_MINUTE_OF_DAY - SUNRISE_MINUTE_OF_DAY)   // 725
 
 // 星星窗口：21:00–21:30 淡入、21:30–04:30 全亮、04:30–05:00 淡出
 private const val STAR_RISE = 1260f      // 21:00 淡入起点
@@ -35,19 +32,36 @@ private const val STAR_FADE = 270f       // 04:30 淡出起点
 private const val STAR_END = 300f        // 05:00 归零
 private const val STAR_FADE_LEN = 30f
 
-private fun wrapDelta(delta: Float): Float {
-    val wrapped = ((delta % MINUTES_OF_DAY) + MINUTES_OF_DAY) % MINUTES_OF_DAY
+// 归一到 [0, 1440)：用于时刻与段内已走时长（0 保持 0，避免 00:00 溢出成 24:00）
+private fun wrapMinute(minute: Float): Float =
+    ((minute % MINUTES_OF_DAY) + MINUTES_OF_DAY) % MINUTES_OF_DAY
+
+// 段长专用：若起止重合退化为整日 1440 防除零
+private fun wrapLength(delta: Float): Float {
+    val wrapped = wrapMinute(delta)
     return if (wrapped == 0f) MINUTES_OF_DAY else wrapped
 }
 
-// 分钟数 → 昼夜状态（段进度口径：夜段自日落 715 分、日段自日出 725 分起算）
-internal fun dayNightAt(minuteOfDay: Float): DayNightState {
-    val m = wrapDelta(minuteOfDay)
-    val isNight = m >= SUNSET_MINUTE_OF_DAY || m < SUNRISE_MINUTE_OF_DAY
-    val progress = if (isNight) {
-        wrapDelta(m - SUNSET_MINUTE_OF_DAY) / NIGHT_LENGTH
+// 分钟数 → 昼夜状态（按传入日出/日落动态分段，默认 06:00 / 18:00）
+internal fun dayNightAt(
+    minuteOfDay: Float,
+    sunriseMinute: Float = DEFAULT_SUNRISE_MINUTE_OF_DAY,
+    sunsetMinute: Float = DEFAULT_SUNSET_MINUTE_OF_DAY,
+): DayNightState {
+    val m = wrapMinute(minuteOfDay)
+    val rise = wrapMinute(sunriseMinute)
+    val set = wrapMinute(sunsetMinute)
+    val nightLength = wrapLength(rise - set)
+    val dayLength = wrapLength(set - rise)
+    val isNight = if (rise < set) {
+        m >= set || m < rise
     } else {
-        wrapDelta(m - SUNRISE_MINUTE_OF_DAY) / DAY_LENGTH
+        m >= set && m < rise
+    }
+    val progress = if (isNight) {
+        wrapMinute(m - set) / nightLength
+    } else {
+        wrapMinute(m - rise) / dayLength
     }
     return DayNightState(isNight = isNight, progress = progress.coerceIn(0f, 1f), starAlpha = starAlphaAt(m))
 }
@@ -68,7 +82,7 @@ internal fun currentMinuteOfDay(): Float {
 
 // 日分钟数 → HH:MM（向下取整到分钟）
 internal fun formatHhMm(minuteOfDay: Float): String {
-    val m = wrapDelta(minuteOfDay)
+    val m = wrapMinute(minuteOfDay)
     return "%02d:%02d".format(floor(m / 60f).toInt(), floor(m % 60f).toInt())
 }
 

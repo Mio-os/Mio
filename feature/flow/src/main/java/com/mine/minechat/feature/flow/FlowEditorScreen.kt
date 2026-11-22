@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.flow
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -133,7 +134,7 @@ private fun FlowSettingsBody(
             .fillMaxSize()
             .padding(horizontal = Dimens.pageSideInset)
             .verticalScroll(rememberScrollState())
-            .padding(bottom = Dimens.segmentTabClearance),
+            .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
         EditorTextField(label = stringResource(R.string.flow_field_name), value = name, onValueChange = onNameChange)

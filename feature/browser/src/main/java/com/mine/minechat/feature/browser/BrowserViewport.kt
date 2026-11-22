@@ -25,6 +25,7 @@ internal fun BrowserViewport(view: WebView?, interactive: Boolean) {
                 host.updateTransform(BrowserInputTransform(x.x, y.x, x.y, y.y))
             },
             update = {
+                it.visibility = if (interactive) View.VISIBLE else View.INVISIBLE
                 it.alpha = if (interactive) 1f else 0f
                 it.importantForAccessibility = if (interactive) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                 else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS

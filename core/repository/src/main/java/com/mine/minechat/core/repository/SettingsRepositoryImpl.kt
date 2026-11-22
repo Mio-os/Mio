@@ -8,9 +8,10 @@ import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.FontSettings
+import com.mine.minechat.core.model.PageLayoutMode
 import com.mine.minechat.core.model.PreferenceSettings
-import com.mine.minechat.core.model.NavBarMode
 import com.mine.minechat.core.model.SidebarMode
+import com.mine.minechat.core.model.SurfaceStyleMode
 import com.mine.minechat.core.model.ThemeSettings
 import com.mine.minechat.core.model.UserProfile
 import com.mine.minechat.core.domain.repository.SettingsRepository
@@ -66,16 +67,16 @@ class SettingsRepositoryImpl(
         settingsDataStore.setMessageAnimation(enabled)
     }
 
-    override suspend fun setGlassBlur(enabled: Boolean) {
-        settingsDataStore.setGlassBlur(enabled)
-    }
-
-    override suspend fun setNavBarMode(mode: NavBarMode) {
-        settingsDataStore.setNavBarMode(mode)
+    override suspend fun setSurfaceStyleMode(mode: SurfaceStyleMode) {
+        settingsDataStore.setSurfaceStyleMode(mode)
     }
 
     override suspend fun setSidebarMode(mode: SidebarMode) {
         settingsDataStore.setSidebarMode(mode)
+    }
+
+    override suspend fun setPageLayoutMode(mode: PageLayoutMode) {
+        settingsDataStore.setPageLayoutMode(mode)
     }
 
     override suspend fun setScrollBounce(enabled: Boolean) {

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.AppSnackbarState
 import com.mine.minechat.core.designsystem.component.AppSnackbarType
@@ -89,14 +90,16 @@ internal fun chatMessageEditor(
 ): ((String, String) -> Unit)? {
     val editorSessions = LocalEditorSessions.current ?: return null
     val openEditor = onPushTextEditorRoute ?: return null
-    return { messageId, initialText ->
-        val sessionId = "message:$messageId"
-        val source = MessageTextEditorSource(
-            initialText = initialText,
-            onCommit = { text -> viewModel.onEditMessage(messageId, text) },
-            title = null,
-        )
-        editorSessions.register(sessionId = sessionId, source = source)
-        openEditor(sessionId)
+    return remember(editorSessions, openEditor, viewModel) {
+        { messageId, initialText ->
+            val sessionId = "message:$messageId"
+            val source = MessageTextEditorSource(
+                initialText = initialText,
+                onCommit = { text -> viewModel.onEditMessage(messageId, text) },
+                title = null,
+            )
+            editorSessions.register(sessionId = sessionId, source = source)
+            openEditor(sessionId)
+        }
     }
 }

@@ -1,14 +1,10 @@
 package com.mine.minechat.feature.settings
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -28,11 +24,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.AppPopoverState
 import com.mine.minechat.core.designsystem.component.rememberAppPopoverState
-import com.mine.minechat.core.designsystem.theme.LocalDarkMode
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.minechat.core.designsystem.theme.style.solidColor
-import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.designsystem.theme.preset.ClaudePreset
+import com.mine.minechat.core.designsystem.theme.preset.MacaronPreset
+import com.mine.minechat.core.designsystem.theme.preset.PineInkPreset
 import com.mine.minechat.core.designsystem.theme.toArgbList
 import com.mine.minechat.core.designsystem.theme.withBakedSchemes
 import com.mine.minechat.core.model.ThemeColorMode
@@ -134,69 +129,37 @@ class SettingsThemeConfigScreenLayoutTest {
     }
 
     @Test
-    fun `列表配色随同一条目恢复且新条目重新取色`() {
-        val dark = darkColorScheme(
-            surfaceContainer = Color(0xFF17191C),
-            surfaceBright = Color(0xFF2A2D33),
-            onSurface = Color(0xFFECEEF3),
-        )
-        val light = lightColorScheme(
-            surfaceContainer = Color(0xFFFFF0EC),
-            surfaceBright = Color(0xFFFFFBFF),
-            onSurface = Color(0xFF343136),
-        )
-        val upstreamScheme = mutableStateOf(dark)
-        val upstreamDark = mutableStateOf(true)
-        val entry = mutableStateOf<Int?>(1)
-        var displayedDark = false
-        var displayedColors = emptyList<Color>()
+    fun `主题配置页切换主题时页面配色实时跟随全局更新`() {
+        val currentThemeId = mutableStateOf(ClaudePreset.id)
+        var observedPrimary = Color.Unspecified
+        var observedSurfaceContainer = Color.Unspecified
         compose.setContent {
-            val holder = rememberSaveableStateHolder()
-            CompositionLocalProvider(LocalDarkMode provides upstreamDark.value) {
-                MaterialTheme(colorScheme = upstreamScheme.value) {
-                    entry.value?.let { id ->
-                        holder.SaveableStateProvider(id) {
-                            ThemeConfigPalette {
-                                val mode = LocalDarkMode.current
-                                val colors = listOf(
-                                    solidColor(SchemeColorSlot.SurfaceContainer),
-                                    solidColor(SchemeColorSlot.SurfaceBright),
-                                    MaterialTheme.textColors.primary,
-                                    LocalContentColor.current,
-                                )
-                                SideEffect {
-                                    displayedDark = mode
-                                    displayedColors = colors
-                                }
-                            }
-                        }
-                    }
+            MineChatTheme(themeId = currentThemeId.value, darkTheme = false) {
+                SettingsThemeConfigScreen(
+                    viewModel = settingsLayoutViewModel(theme = ThemeSettings(themeId = currentThemeId.value)),
+                    onBack = {},
+                )
+                val scheme = MaterialTheme.colorScheme
+                SideEffect {
+                    observedPrimary = scheme.primary
+                    observedSurfaceContainer = scheme.surfaceContainer
                 }
             }
         }
+        compose.waitForIdle()
+        assertEquals(ClaudePreset.standardLight.primary, observedPrimary)
 
-        val original = listOf(dark.surfaceContainer, dark.surfaceBright, dark.onSurface, dark.onSurface)
-        val next = listOf(light.surfaceContainer, light.surfaceBright, light.onSurface, light.onSurface)
-        compose.runOnIdle {
-            assertEquals(original, displayedColors)
-            upstreamScheme.value = light
-            upstreamDark.value = false
-        }
-        compose.runOnIdle {
-            assertEquals(original, displayedColors)
-            assertEquals(true, displayedDark)
-            entry.value = null
-        }
-        compose.runOnIdle { entry.value = 1 }
-        compose.runOnIdle {
-            assertEquals(original, displayedColors)
-            assertEquals(true, displayedDark)
-            entry.value = 2
-        }
-        compose.runOnIdle {
-            assertEquals(next, displayedColors)
-            assertEquals(false, displayedDark)
-        }
+        compose.runOnIdle { currentThemeId.value = MacaronPreset.id }
+        compose.mainClock.advanceTimeBy(500L)
+        compose.waitForIdle()
+        assertEquals(MacaronPreset.standardLight.primary, observedPrimary)
+        assertEquals(MacaronPreset.standardLight.surfaceContainer, observedSurfaceContainer)
+
+        compose.runOnIdle { currentThemeId.value = PineInkPreset.id }
+        compose.mainClock.advanceTimeBy(500L)
+        compose.waitForIdle()
+        assertEquals(PineInkPreset.standardLight.primary, observedPrimary)
+        assertEquals(PineInkPreset.standardLight.surfaceContainer, observedSurfaceContainer)
     }
 
     @Test

@@ -62,7 +62,7 @@ fun CreationLibraryScreen(inset: Dp, open: (String) -> Unit, vm: CreationLibrary
         videos = tasks,
         editField = vm::editField,
         imageTaskItem = { ComfyImageTaskCard(it, imageJobs) },
-        videoEditor = { VideoComposer(videos) },
+        videoEditor = { video, onVideoChange -> VideoComposer(videos, video, onVideoChange) },
         videoTaskItem = { VideoTaskCard(it, videos.service) },
         videoWorkItem = { VideoWorkCard(it, videos.service) },
     ) { entry ->
@@ -83,7 +83,7 @@ private fun CreationLibraryContent(
     videos: List<VideoTask> = emptyList(),
     editField: (String, String) -> Unit = { _, _ -> },
     imageTaskItem: @Composable (ImageJob) -> Unit = {},
-    videoEditor: @Composable () -> Unit = {},
+    videoEditor: @Composable (Boolean, (Boolean) -> Unit) -> Unit = { _, _ -> },
     videoTaskItem: @Composable (VideoTask) -> Unit = {},
     videoWorkItem: @Composable (VideoTask) -> Unit = {},
     work: @Composable (MediaImageEntry) -> Unit,
@@ -115,14 +115,16 @@ private fun CreationLibraryContent(
         verticalItemSpacing = Dimens.spacingM,
     ) {
         item(span = StaggeredGridItemSpan.FullLine) {
-            CreationHeaderRow(video = video, onVideoChange = { video = it })
+            CreationHeaderRow()
         }
         item(span = StaggeredGridItemSpan.FullLine) {
             if (video) {
-                videoEditor()
+                videoEditor(video) { video = it }
             } else {
                 SketchComposer(
                     state = state,
+                    video = video,
+                    onVideoChange = { video = it },
                     editPrompt = editPrompt,
                     openSources = { showSources = true },
                     generate = generate,

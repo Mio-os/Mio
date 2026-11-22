@@ -1,5 +1,16 @@
 package com.mine.minechat.feature.chat.component
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -8,35 +19,49 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import com.mine.minechat.core.domain.session.SessionConfigOwner
-import com.mine.minechat.feature.chat.composer.SessionView
-import com.mine.minechat.feature.chat.history.SessionHistoryPane
-import com.mine.minechat.feature.chat.navigation.LocalSessionDirectoryEditor
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.minechat.core.model.SessionConfig
+import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.core.designsystem.theme.style.rememberSurfaceEngine
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.minechat.core.domain.session.HistoryPage
+import com.mine.minechat.core.domain.session.SessionConfigOwner
+import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.ChatUiState
 import com.mine.minechat.feature.chat.LruMap
 import com.mine.minechat.feature.chat.composer.ComposerBar
 import com.mine.minechat.feature.chat.composer.ComposerBindings
 import com.mine.minechat.feature.chat.composer.ComposerGlass
 import com.mine.minechat.feature.chat.composer.LocalComposerGlass
+import com.mine.minechat.feature.chat.composer.SessionView
+import com.mine.minechat.feature.chat.history.SessionHistoryPane
 import com.mine.minechat.feature.chat.message.DisplaySkinHandle
 import com.mine.minechat.feature.chat.message.MessageDisplayConfig
 import com.mine.minechat.feature.chat.message.SavedScrollStore
+import com.mine.minechat.feature.chat.navigation.LocalSessionDirectoryEditor
+
+// 会话视图（对话 ↔ 轨迹 ↔ 统计）转场：与会话切换同频，先清场再轻量同向落位
+private const val viewExitMillis = 85
+private const val viewEnterDelayMillis = 45
+private const val viewEnterMillis = 165
+private const val composerExitSlideMillis = 110
+private const val composerEnterSlideDelayMillis = 35
+private const val composerEnterSlideMillis = 180
+private val viewSwitchShift = 14.dp
 
 // 聊天页内容骨架：Scaffold + 悬浮顶栏+ ComposerBar + 会话切换转场；无状态纯函数，状态与回调由 ChatScreen 壳层下发
 @Composable
@@ -70,11 +95,19 @@ internal fun ChatScaffoldContent(
     homeWindow: HomeChatWindow? = null,
     returning: HomeChatWindow.Window? = null,
 ) {
-    // 转场快照：按会话缓存（LruMap 加帽），跨 AnimatedContent 切换存活，供退出动画读旧内容
+    // 转场快照：按会话缓存（LruMap 加帽），跨 AnimatedContent 与视图切换存活，供退出/回切直出
     var view by rememberSaveable(configOwner) { mutableStateOf(SessionView.Chat) }
     var editDirectory by rememberSaveable(configOwner) { mutableStateOf(false) }
     var focusRun by rememberSaveable(configOwner) { mutableStateOf<String?>(null) }
     val contentCache = remember { LruMap<String, CachedContent>(contentCacheMax) }
+    val preparedCache = remember { LruMap<String, CachedPreparedChat>(contentCacheMax) }
+    val historyCache = remember { LruMap<String, HistoryPage>(contentCacheMax) }
+
+    // 切离对话视图时收起键盘，避免输入法压在轨迹/统计列表上
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(view) {
+        if (view != SessionView.Chat) keyboard?.hide()
+    }
 
     // 任务栏与输入框共用输入区表面配置。
     val composerGlass = remember(composer.hazeState) {
@@ -83,42 +116,81 @@ internal fun ChatScaffoldContent(
 
     CompositionLocalProvider(
         LocalComposerGlass provides composerGlass,
-        // 表面引擎：玻璃偏好页面级注入一次，消息树/输入栏/顶栏/菜单全树读 LocalSurfaceEngine
-        LocalSurfaceEngine provides rememberSurfaceEngine(composer.glassBlur),
+        // 表面引擎：全局三档材质模式页面级注入一次，消息树/输入栏/顶栏/菜单全树读 LocalSurfaceEngine
+        LocalSurfaceEngine provides rememberSurfaceEngine(composer.surfaceStyleMode),
     ) {
         Box {
             Scaffold(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets(0),
                 bottomBar = {
-                    if (view == SessionView.Chat) Column {
-                        taskBar()
-                        ComposerBar(
-                            draft = uiState.draft, attachments = uiState.attachments,
-                            generating = uiState.generating, awaitingFirstToken = uiState.awaitingFirstToken,
-                            bindings = composer,
-                        )
+                    AnimatedVisibility(
+                        visible = view == SessionView.Chat,
+                        enter = fadeIn(tween(viewEnterMillis, delayMillis = viewEnterDelayMillis, easing = FastOutSlowInEasing)) +
+                            slideInVertically(
+                                tween(composerEnterSlideMillis, delayMillis = composerEnterSlideDelayMillis, easing = FastOutSlowInEasing),
+                            ) { it / 2 },
+                        exit = fadeOut(tween(viewExitMillis, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(tween(composerExitSlideMillis, easing = FastOutSlowInEasing)) { it / 2 },
+                    ) {
+                        Column {
+                            taskBar()
+                            ComposerBar(
+                                draft = uiState.draft, attachments = uiState.attachments,
+                                generating = uiState.generating, awaitingFirstToken = uiState.awaitingFirstToken,
+                                bindings = composer,
+                            )
+                        }
                     }
                 },
             ) { innerPadding ->
                 // 简洁顶栏只改变首项位置，浏览器独立叠放，不参与聊天布局测量。
-                val statusBarTop = with(LocalDensity.current) { WindowInsets.statusBars.getTop(this).toDp() }
+                val density = LocalDensity.current
+                val statusBarTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
                 val floatingTopBarSpace = chatTopBarFloatingHeight + Dimens.spacingS
+                val viewShiftPx = with(density) { viewSwitchShift.roundToPx() }
                 Box {
-                    if (view == SessionView.Chat) ChatSessionSwitcher(
-                        homeWindow = homeWindow, returning = returning,
-                        uiState = uiState, contentCache = contentCache, displayConfig = displayConfig,
-                        skin = skin, skinReady = skinReady, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
-                        onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
-                        onDeleteMessage = onDeleteMessage, onEditMessage = onEditMessage,
-                        onExpandEdit = onExpandEdit,
-                        onLoadPage = onLoadPage, onWarmPages = onWarmPages, onJumpToLatest = onJumpToLatest,
-                        innerPadding = innerPadding,
-                        contentTopInset = statusBarTop + floatingTopBarSpace,
-                    )
-                    else androidx.compose.runtime.key(configOwner) {
-                        SessionHistoryPane(uiState.sessionId, view, statusBarTop + floatingTopBarSpace, focusRun) { run ->
-                            focusRun = run; view = SessionView.Trace
+                    AnimatedContent(
+                        targetState = view,
+                        modifier = Modifier.clipToBounds(),
+                        transitionSpec = {
+                            val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                            val enter = fadeIn(tween(viewEnterMillis, delayMillis = viewEnterDelayMillis, easing = FastOutSlowInEasing)) +
+                                slideInHorizontally(tween(viewEnterMillis, delayMillis = viewEnterDelayMillis, easing = FastOutSlowInEasing)) {
+                                    viewShiftPx * dir
+                                }
+                            val exit = fadeOut(tween(viewExitMillis, easing = FastOutSlowInEasing)) +
+                                slideOutHorizontally(tween(viewExitMillis, easing = FastOutSlowInEasing)) { -viewShiftPx * dir }
+                            (enter togetherWith exit) using null
+                        },
+                        label = "session-view-switch",
+                    ) { targetView ->
+                        if (targetView == SessionView.Chat) ChatSessionSwitcher(
+                            homeWindow = homeWindow, returning = returning,
+                            uiState = uiState, contentCache = contentCache, preparedCache = preparedCache,
+                            displayConfig = displayConfig,
+                            skin = skin, skinReady = skinReady, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
+                            onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
+                            onDeleteMessage = onDeleteMessage, onEditMessage = onEditMessage,
+                            onExpandEdit = onExpandEdit,
+                            onLoadPage = onLoadPage, onWarmPages = onWarmPages, onJumpToLatest = onJumpToLatest,
+                            innerPadding = innerPadding,
+                            contentTopInset = statusBarTop + floatingTopBarSpace,
+                        )
+                        else {
+                            var paneSessionId by remember { mutableStateOf(uiState.sessionId) }
+                            if (targetView == view) paneSessionId = uiState.sessionId
+                            SessionHistoryPane(
+                                sessionId = paneSessionId,
+                                view = targetView,
+                                top = statusBarTop + floatingTopBarSpace,
+                                focus = focusRun,
+                                cachedPage = paneSessionId?.let { historyCache[it] },
+                                onPageLoaded = { sid, page -> historyCache[sid] = page },
+                            ) { run ->
+                                focusRun = run
+                                view = SessionView.Trace
+                            }
                         }
                     }
                     // 简洁形态顶栏：叠在内容之上（零布局高度），命中区为侧栏按钮与右侧胶囊
@@ -142,7 +214,7 @@ internal fun ChatScaffoldContent(
     }
 }
 
-// 会话切换转场（覆盖淡入 + 无缓存首切两段式）拆独立文件 ChatSessionSwitcher.kt，CachedContent 快照随迁
+// 会话切换转场与快照定义在 ChatSessionSwitcher.kt，预热缓存定义在 PreparedChatContent.kt
 
 @Preview(showBackground = true)
 @Composable

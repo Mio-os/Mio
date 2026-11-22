@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.SwipeDeleteCard
@@ -129,7 +130,7 @@ private fun RegexScriptList(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = Dimens.spacingS),
+        contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current + Dimens.spacingS),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         items(scripts, key = { it.id }) { script ->

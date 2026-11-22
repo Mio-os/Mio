@@ -48,13 +48,17 @@
     <string name="settings_item_font_weight">字体粗细</string>
     <string name="settings_item_effect_avatar_surge">消息生成头像涌动</string>
     <string name="settings_item_effect_animation">消息生成周期动态动画</string>
-    <string name="settings_item_effect_glass">毛玻璃效果</string>
+    <string name="settings_item_effect_surface_style">页面材质</string>
+    <string name="settings_item_effect_surface_style_desc">影响气泡效果</string>
+    <string name="settings_item_surface_style_plain">纯色</string>
+    <string name="settings_item_surface_style_texture">质感</string>
+    <string name="settings_item_surface_style_glass">玻璃</string>
+    <string name="settings_item_layout_page_mode">导航模式</string>
+    <string name="settings_item_layout_page_mode_desc">简洁为折叠，进阶为透明</string>
+    <string name="settings_item_layout_page_mode_simple">简洁</string>
+    <string name="settings_item_layout_page_mode_advanced">进阶</string>
     <string name="settings_item_effect_scroll_bounce">滚动回弹</string>
-    <string name="settings_item_effect_scroll_bounce_desc">关闭 = 滚到头是硬边界，不弹；开启 = 有弹性回弹与拉伸光效</string>
-    <string name="settings_item_effect_nav_bar_mode">导航栏模式</string>
-    <string name="settings_item_effect_nav_bar_mode_desc">普通沿用现行外观；玻璃开启导航栏液态折射与高光</string>
-    <string name="settings_item_nav_bar_mode_normal">普通</string>
-    <string name="settings_item_nav_bar_mode_glass">玻璃</string>
+    <string name="settings_item_effect_scroll_bounce_desc">关闭等于硬边界，开启等于弹性回弹</string>
     <string name="settings_item_effect_sidebar_mode">侧边栏模式</string>
     <string name="settings_item_sidebar_mode_overlay">覆盖</string>
     <string name="settings_item_sidebar_mode_push">挤压</string>
@@ -298,7 +302,6 @@
     <string name="settings_item_font_weight_desc">消息正文的字体粗细</string>
     <string name="settings_item_effect_avatar_surge_desc">生成时助手头像进行涌动</string>
     <string name="settings_item_effect_animation_desc">生成时输入区胶囊动画</string>
-    <string name="settings_item_effect_glass_desc">主页面组件毛玻璃效果</string>
     <string name="settings_item_effect_sidebar_mode_desc">选择侧边栏行为</string>
     <string name="settings_item_markdown_desc">渲染 Markdown 格式</string>
     <string name="settings_item_latex_desc">渲染数学公式</string>

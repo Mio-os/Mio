@@ -2,6 +2,7 @@ package com.mine.minechat.core.memory.dao
 
 import androidx.room.Dao
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import com.mine.minechat.core.memory.entity.MemoryFileEntity
 import kotlinx.coroutines.flow.Flow
@@ -53,6 +54,14 @@ interface MemoryFileDao {
             "AND category = :category AND name = :name",
     )
     suspend fun setSortOrder(scopeType: String, scopeId: String, category: String, name: String, sortOrder: Int)
+
+    // 单事务原子重排：避免逐条 UPDATE 触发 Room 吐出重复 sort_order 的半成品序导致拖拽松手闪回。
+    @Transaction
+    suspend fun reorder(scopeType: String, scopeId: String, category: String, orderedNames: List<String>) {
+        orderedNames.forEachIndexed { index, name ->
+            setSortOrder(scopeType, scopeId, category, name, index)
+        }
+    }
 
     // 该级该栏现存最大 sort_order（新建文件排尾用；空栏回 null）。
     @Query(

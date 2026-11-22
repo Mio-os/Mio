@@ -206,7 +206,9 @@ fun MessageList(
     val flowRunsByMessage = remember(flowRuns, messages) {
         com.mine.minechat.feature.chat.component.flowRunsByMessage(flowRuns, messages)
     }
-    val flowInProgress = flowRunsByMessage.values.any { it.status == com.mine.minechat.core.model.FlowExecutionStatus.RUNNING }
+    val flowInProgress = remember(flowRunsByMessage) {
+        flowRunsByMessage.values.any { it.status == com.mine.minechat.core.model.FlowExecutionStatus.RUNNING }
+    }
     val awaiting = !suppressIndicator && (!flowInProgress || retrying != null) &&
         (awaitingFirstToken || awaitingRound || flowNode != null)
     val awaitingRetry = retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
@@ -214,10 +216,10 @@ fun MessageList(
     // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
     // 不再重建 itemProvider ⇒ 可见项零重组合；键判等同值即命中（值语义，compose_stability.conf 同口径）
     val listContent: LazyListScope.() -> Unit = remember(
-        messages, versions, generating, newerCount, rows,
+        messages, versions, generating, newerCount, rows, restoredPages, scope,
         config, skin, macroEvaluator, ttsController, ttsState,
-        onRegenerate, onSwipeVersion, onDelete, onEdit, foldHeld,
-        awaiting, flowNode, awaitingRetry, flowRunsByMessage, readOnly,
+        onRegenerate, onSwipeVersion, onDelete, onEdit, onExpandEdit, foldHeld,
+        awaiting, flowNode, awaitingRetry, probeSlot, flowRunsByMessage, readOnly,
     ) {
         {
             messageItems(

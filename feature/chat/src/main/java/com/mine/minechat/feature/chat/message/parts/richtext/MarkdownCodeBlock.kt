@@ -96,7 +96,7 @@ internal fun MarkdownCodeBlock(
     }
     val contour = MaterialTheme.shapes.large
     // 外观对齐色进风格槽（玻璃/纯色质感两族），填充/描边全由 surface 收口；
-    // 再经「显示消息气泡」门（LocalMessageSurfaceVisible）——关 = 颗粒态完全隐身 / 玻璃态无色玻璃
+    // 再经「显示消息气泡」门（LocalMessageSurfaceVisible）——关 = 三档材质统一完全隐身
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, hazeState).respectMessageSurface()
     Box(
         modifier = modifier

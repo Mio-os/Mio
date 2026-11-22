@@ -1,21 +1,51 @@
 package com.mine.minechat.core.designsystem.theme.style
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.mine.minechat.core.model.SurfaceStyleMode
+import dev.chrisbanes.haze.blur.HazeBlurStyle
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 材质系统 P1 契约：两内置包 13 槽全在册 + 关键配方逐值对拍 + 同配槽跨包一致
-// （同配槽断言 = 旧 surfaceStylePack(false)/snackbar 玻璃参数位迁移后观感不变的证明）
+// 三档内置材质包（Plain / Texture / Glass）13 槽契约测试
 class SurfaceSpecPackTest {
 
+    private val plain = minePlainSpecs()
+    private val texture = mineTextureSpecs()
     private val glass = mineGlassSpecs()
-    private val solid = mineSolidSpecs()
 
     @Test
-    fun `两包 13 槽全在册`() {
+    fun `三包 13 槽全在册`() {
         val all = SurfaceSlot.entries.toSet()
+        assertEquals(all, plain.slots.keys)
+        assertEquals(all, texture.slots.keys)
         assertEquals(all, glass.slots.keys)
-        assertEquals(all, solid.slots.keys)
+    }
+
+    @Test
+    fun `纯色包 - 零颗粒零描边`() {
+        val bubble = plain[SurfaceSlot.AssistantBubble]
+        assertTrue(bubble.effects.isEmpty())
+        assertNull(bubble.stroke)
+        val bar = plain[SurfaceSlot.BottomBar]
+        assertEquals(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh), (bar.fill as FillSpec.Solid).color)
+        assertTrue(bar.effects.isEmpty())
+        assertNull(bar.stroke)
+    }
+
+    @Test
+    fun `质感包 - 背景与 tint 调和底加 Grain 颗粒与发丝描边`() {
+        val bubble = texture[SurfaceSlot.AssistantBubble]
+        val blend = (bubble.fill as FillSpec.Solid).color as ColorSpec.Blend
+        assertEquals(ColorSpec.Scheme(SchemeColorSlot.Background), blend.base)
+        assertEquals(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh), blend.overlay)
+        val grain = bubble.effects.single() as EffectSpec.Grain
+        assertEquals(0.2f, grain.alpha)
+        assertEquals(GrainTextures.softNoise, grain.texture)
+        assertEquals(1f, bubble.stroke?.widthDp)
+        assertEquals(ColorSpec.GlassBorder, bubble.stroke?.color)
     }
 
     @Test
@@ -33,46 +63,35 @@ class SurfaceSpecPackTest {
     }
 
     @Test
-    fun `颗粒包 - 背景与 tint 调和底加 Grain 效果`() {
-        val bubble = solid[SurfaceSlot.AssistantBubble]
-        val blend = (bubble.fill as FillSpec.Solid).color as ColorSpec.Blend
-        assertEquals(ColorSpec.Scheme(SchemeColorSlot.Background), blend.base)
-        assertEquals(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh), blend.overlay)
-        val grain = bubble.effects.single() as EffectSpec.Grain
-        assertEquals(0.2f, grain.alpha)
-        assertEquals(GrainTextures.softNoise, grain.texture)
-    }
-
-    @Test
-    fun `同配槽跨包一致 - snackbar 底栏 弹窗外壳`() {
+    fun `质感与玻璃包同配槽一致 - snackbar 底栏 弹窗外壳`() {
         val sameSlots = listOf(
             SurfaceSlot.SnackbarSuccess, SurfaceSlot.SnackbarError,
             SurfaceSlot.BottomBar, SurfaceSlot.FoldedBoxDialog,
         )
         for (slot in sameSlots) {
-            assertEquals(glass[slot], solid[slot], "$slot 两包必须同配")
+            assertEquals(glass[slot], texture[slot], "$slot 质感与玻璃包必须同配")
         }
-    }
-
-    @Test
-    fun `底栏实底不调和`() {
-        val bar = solid[SurfaceSlot.BottomBar]
+        val bar = texture[SurfaceSlot.BottomBar]
         assertEquals(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer), (bar.fill as FillSpec.Solid).color)
     }
 
     @Test
-    fun `snackbar 语义双槽 - Extend 色源加描边加投影`() {
-        val success = solid[SurfaceSlot.SnackbarSuccess]
-        assertEquals(ColorSpec.Extend(ExtendColorSlot.Green1), (success.fill as FillSpec.Solid).color)
-        assertEquals(ColorSpec.Extend(ExtendColorSlot.Green2), success.stroke?.color)
-        assertTrue(success.elevationDp > 0f)
-        val error = solid[SurfaceSlot.SnackbarError]
-        assertEquals(ColorSpec.Extend(ExtendColorSlot.Red1), (error.fill as FillSpec.Solid).color)
+    fun `选择器 - 按三档模式翻包`() {
+        assertEquals(plain, surfaceSpecPack(SurfaceStyleMode.Plain))
+        assertEquals(texture, surfaceSpecPack(SurfaceStyleMode.Texture))
+        assertEquals(glass, surfaceSpecPack(SurfaceStyleMode.Glass))
     }
 
     @Test
-    fun `选择器 - useGlass 翻包`() {
-        assertEquals(glass, surfaceSpecPack(true))
-        assertEquals(solid, surfaceSpecPack(false))
+    fun `气泡关闭 untinted - 玻璃态与颗粒态均完全隐身无描边无模糊`() {
+        val glassStyle = SurfaceStyle(
+            fill = SurfaceFill.Glass(Color.White, 16.dp, HazeBlurStyle {}),
+            stroke = SurfaceStroke(1.dp, Color.Gray),
+            elevation = 3.dp,
+        )
+        val hidden = glassStyle.untinted()
+        assertEquals(SurfaceFill.Solid(Color.Transparent), hidden.fill)
+        assertNull(hidden.stroke)
+        assertEquals(0.dp, hidden.elevation)
     }
 }

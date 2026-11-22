@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.knowledge.component
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,7 +63,7 @@ internal fun KnowledgeConfigTab(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = Dimens.segmentTabClearance),
+            .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance),
     ) {
         EditorTextField(
             label = stringResource(R.string.knowledge_name_label),

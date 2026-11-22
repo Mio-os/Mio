@@ -15,7 +15,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
@@ -45,7 +44,7 @@ import com.mine.minechat.core.domain.generation.VideoTask
 import com.mine.minechat.core.model.generation.VideoProfile
 import com.mine.minechat.core.model.generation.VideoProtocol
 import com.mine.minechat.feature.creation.component.CreationComposerCard
-import com.mine.minechat.feature.creation.component.creationCardColor
+import com.mine.minechat.feature.creation.component.CreationSurfaceCard
 import kotlinx.coroutines.launch
 
 private val taskSpinnerSize = 18.dp
@@ -53,7 +52,11 @@ private val taskSpinnerStroke = 2.dp
 private val taskTextGap = 2.dp
 
 @Composable
-internal fun VideoComposer(vm: VideoCreationModel) {
+internal fun VideoComposer(
+    vm: VideoCreationModel,
+    video: Boolean,
+    onVideoChange: (Boolean) -> Unit,
+) {
     val prompt by vm.prompt.collectAsStateWithLifecycle()
     val source by vm.source.collectAsStateWithLifecycle()
     val profiles by vm.sources.collectAsStateWithLifecycle(emptyList())
@@ -89,6 +92,8 @@ internal fun VideoComposer(vm: VideoCreationModel) {
     }
 
     CreationComposerCard(
+        video = video,
+        onVideoChange = onVideoChange,
         sourceText = sourceLabel,
         sourceReady = selected != null,
         sourceMissing = sourceMissing,
@@ -96,10 +101,10 @@ internal fun VideoComposer(vm: VideoCreationModel) {
         showPrompt = showPrompt,
         prompt = prompt,
         onPromptChange = vm::edit,
-        placeholder = stringResource(R.string.creation_video_example),
+        placeholder = stringResource(R.string.creation_prompt_placeholder),
         paramTags = paramTags,
         feedbackText = feedbackText,
-        feedbackColor = MaterialTheme.colorScheme.error,
+        feedbackColor = MaterialTheme.textColors.danger,
         canSubmit = selected != null && (prompt.isNotBlank() || selected.workflow != null) && !busy,
         busy = busy,
         submitContentDescription = stringResource(if (busy) R.string.creation_generating else R.string.creation_generate_video),
@@ -179,10 +184,9 @@ internal fun VideoTaskCard(task: VideoTask, service: VideoGenerationService) {
     val inProgress = task.phase in setOf(VideoPhase.PENDING, VideoPhase.SUBMITTING, VideoPhase.QUEUED, VideoPhase.RUNNING, VideoPhase.DOWNLOADING)
     val terminalFailed = task.phase in setOf(VideoPhase.FAILED, VideoPhase.CANCELLED, VideoPhase.EXPIRED)
     val shape = RoundedCornerShape(Dimens.cardGroupCorner)
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
+    CreationSurfaceCard(
         shape = shape,
-        color = creationCardColor(),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(Dimens.spacingM),
@@ -205,7 +209,7 @@ internal fun VideoTaskCard(task: VideoTask, service: VideoGenerationService) {
                 Text(
                     text = sub,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (task.phase == VideoPhase.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.textColors.secondary,
+                    color = if (task.phase == VideoPhase.FAILED) MaterialTheme.textColors.danger else MaterialTheme.textColors.secondary,
                 )
             }
             if (task.phase == VideoPhase.PAUSED) {

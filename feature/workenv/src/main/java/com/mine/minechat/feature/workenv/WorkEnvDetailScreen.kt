@@ -2,6 +2,7 @@ package com.mine.minechat.feature.workenv
 
 import android.content.Intent
 import android.webkit.MimeTypeMap
+import androidx.activity.compose.BackHandler
 import androidx.core.content.FileProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +33,8 @@ fun WorkEnvDetailScreen(
     remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     LaunchedEffect(envId) { viewModel.load(envId) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // 文件页签系统返回：逐级退到容器根 → 回「配置」页签 → 配置页签不拦截直退列表；顶栏 ← 仍保留一键退出。
+    BackHandler(enabled = uiState.tab == 1) { viewModel.onSystemBack() }
     val snackbarState = rememberAppSnackbarState()
     val context = LocalContext.current
     // 一次性提示：errorText 只作触发键，展示后清位防重放

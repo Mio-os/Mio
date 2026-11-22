@@ -82,3 +82,67 @@ internal fun createBrowserView(activity: Activity, navigation: BrowserNavigation
         }
     }
 }
+
+/** Pause WebView rendering when backgrounded or minimized without an active Agent tool/page load. */
+internal class BrowserPauseGate<V : Any>(
+    private val pause: (V) -> Unit,
+    private val resume: (V) -> Unit,
+) {
+    private var target: V? = null
+    private var paused = false
+    private var foreground = false
+    private var panelVisible = true
+    private var toolInFlight = 0
+    private var loading = false
+
+    val isPaused: Boolean get() = paused
+
+    fun attach(view: V) {
+        target = view
+        paused = false
+        sync()
+    }
+
+    fun detach() {
+        target = null
+        paused = false
+        loading = false
+    }
+
+    fun setForeground(visible: Boolean) {
+        foreground = visible
+        sync()
+    }
+
+    fun setPanelVisible(visible: Boolean) {
+        panelVisible = visible
+        sync()
+    }
+
+    fun setLoading(active: Boolean) {
+        loading = active
+        sync()
+    }
+
+    fun beginTool() {
+        toolInFlight++
+        sync()
+    }
+
+    fun endTool() {
+        if (toolInFlight > 0) toolInFlight--
+        sync()
+    }
+
+    private fun sync() {
+        val view = target ?: return
+        val wantPaused = !foreground || (!panelVisible && toolInFlight == 0 && !loading)
+        if (wantPaused && !paused) {
+            paused = true
+            pause(view)
+        } else if (!wantPaused && paused) {
+            paused = false
+            resume(view)
+        }
+    }
+}

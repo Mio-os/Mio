@@ -2,8 +2,6 @@ package com.mine.minechat.feature.provider.component
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -22,7 +20,7 @@ import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.provider.ProviderDetailUiState
 import com.mine.minechat.feature.provider.R
 
-// 详情页骨架：SettingsTabsPage 两页签；配置页测试/保存在右上角顶栏，模型页获取/添加在底部动作圆。
+// 详情页骨架：SettingsTabsPage 两页签；底部动作圆随页签切换（配置页 = 测试/保存，模型页 = 获取/添加）。
 @Composable
 internal fun ProviderDetailContent(
     uiState: ProviderDetailUiState,
@@ -55,16 +53,10 @@ internal fun ProviderDetailContent(
         ),
         selectedTab = tab,
         onTabSelect = onTabSelect,
-        topBarActions = {
+        bottomBarLeading = {
             if (tab == 0) {
                 ProviderTestAction(uiState, onTestConnection)
-                TextButton(onClick = onSave) {
-                    Text(stringResource(R.string.provider_save))
-                }
-            }
-        },
-        bottomBarLeading = if (tab == 1) {
-            {
+            } else {
                 SegmentTabAction(
                     // 带缺口对号圆：缺口给数字角标让位
                     icon = AppIcons.Model_Get,
@@ -75,19 +67,21 @@ internal fun ProviderDetailContent(
                     badgeCount = uiState.availableModels.size,
                 )
             }
-        } else {
-            null
         },
-        bottomBarTrailing = if (tab == 1) {
-            {
+        bottomBarTrailing = {
+            if (tab == 0) {
+                SegmentTabAction(
+                    icon = AppIcons.Save,
+                    contentDescription = stringResource(R.string.provider_save),
+                    onClick = onSave,
+                )
+            } else {
                 SegmentTabAction(
                     icon = AppIcons.Add,
                     contentDescription = stringResource(R.string.provider_add_model),
                     onClick = onAddModelClick,
                 )
             }
-        } else {
-            null
         },
     ) { animatedTab ->
         when (animatedTab) {
@@ -128,12 +122,13 @@ private fun ProviderTestAction(uiState: ProviderDetailUiState, onTest: (String?)
     }
     val popover = rememberAppPopoverState()
     AppPopover(state = popover) {
-        TextButton(
+        SegmentTabAction(
+            icon = AppIcons.Model_Test,
+            contentDescription = stringResource(R.string.provider_test_connection),
             onClick = { if (models.isEmpty()) onTest(null) else popover.toggle() },
             enabled = !uiState.testing,
-        ) {
-            Text(stringResource(if (uiState.testing) R.string.provider_testing else R.string.provider_test))
-        }
+            loading = uiState.testing,
+        )
         if (models.isNotEmpty()) {
             ModelSelectMenu(
                 models = models,

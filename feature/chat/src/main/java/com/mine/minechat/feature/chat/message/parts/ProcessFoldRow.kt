@@ -105,6 +105,12 @@ internal fun ProcessFoldRow(
     rememberReadingToken(active = expanded && userToggled, listAnchor = LocalListAnchor.current, detachFollow = false)
     val revealFollow = rememberManualRevealFollow()
     val activity = remember(steps) { segmentActivityOf(steps) }
+    val videoTools = remember(steps) {
+        steps.filterIsInstance<ChatMessagePart.Tool>().filter { it.name == "generate_video" && !it.running }
+    }
+    val imageTools = remember(steps) {
+        steps.filterIsInstance<ChatMessagePart.Tool>().filter { it.name == "generate_image_advanced" && !it.running }
+    }
     Column(modifier = modifier.fillMaxWidth().trackReadBlock(-1)) {
         FoldHeader(
             activity = activity,
@@ -115,12 +121,8 @@ internal fun ProcessFoldRow(
                 expanded = !expanded
             },
         )
-        steps.filterIsInstance<ChatMessagePart.Tool>().filter { it.name == "generate_video" && !it.running }.forEach {
-            VideoTaskCard(it.content)
-        }
-        steps.filterIsInstance<ChatMessagePart.Tool>().filter { it.name == "generate_image_advanced" && !it.running }.forEach {
-            ComfyImageTaskCard(it.content)
-        }
+        videoTools.forEach { VideoTaskCard(it.content) }
+        imageTools.forEach { ComfyImageTaskCard(it.content) }
         RevealBox(visible = expanded, releaseWhenClosed = true, follow = revealFollow) {
             ProcessSteps(steps, hazeState)
         }

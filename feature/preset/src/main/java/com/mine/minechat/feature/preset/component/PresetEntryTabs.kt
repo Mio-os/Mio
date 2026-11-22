@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.preset.component
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,7 +64,7 @@ internal fun EntryBasicTab(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = Dimens.segmentTabClearance),
+            .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
         EditorTextField(
@@ -108,7 +109,7 @@ internal fun EntryActivationTab(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(bottom = Dimens.segmentTabClearance),
+            .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
         EditorDropdownField(

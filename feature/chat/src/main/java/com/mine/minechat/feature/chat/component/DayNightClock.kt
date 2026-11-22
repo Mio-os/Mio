@@ -5,6 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.designsystem.theme.textColors
+import com.mine.minechat.core.model.DaylightSchedule
 import com.mine.minechat.feature.chat.R
 import kotlinx.coroutines.delay
 
@@ -67,10 +70,12 @@ private val LabelTextStyle = TextStyle(
 )
 
 // 昼夜时钟卡：渲染当前真实时间所在昼/夜段的进度（滑轨滑块 + 底部两列边界字 + 星星窗口 21:00–05:00，白天无）
-// active = 抽屉开启：关闭时冻结 tick 与呼吸动画防空转；天空/星星在 DayNightSky，轨道滑块在 DayTrack
+// active = 抽屉开启：关闭时冻结 tick 与呼吸动画防空转；schedule 未定位时默认 06:00 / 18:00；点击触发授权或刷新
 @Composable
 internal fun DayNightClock(
     active: Boolean,
+    schedule: DaylightSchedule = DaylightSchedule.Default,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var minuteOfDay by remember { mutableFloatStateOf(currentMinuteOfDay()) }
@@ -81,21 +86,46 @@ internal fun DayNightClock(
             delay(TickMillis)
         }
     }
-    val state = remember(minuteOfDay) { dayNightAt(minuteOfDay) }
-    DayNightClockCard(state = state, nowText = formatHhMm(minuteOfDay), active = active, modifier = modifier)
+    val state = remember(minuteOfDay, schedule) {
+        dayNightAt(
+            minuteOfDay = minuteOfDay,
+            sunriseMinute = schedule.sunriseMinute,
+            sunsetMinute = schedule.sunsetMinute,
+        )
+    }
+    DayNightClockCard(
+        state = state,
+        schedule = schedule,
+        nowText = formatHhMm(minuteOfDay),
+        active = active,
+        onClick = onClick,
+        modifier = modifier,
+    )
 }
 
 @Composable
 private fun DayNightClockCard(
     state: DayNightState,
+    schedule: DaylightSchedule,
     nowText: String,
     active: Boolean,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val starColor = MaterialTheme.colorScheme.onSurface
+    val clickModifier = if (onClick != null) {
+        Modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onClick,
+        )
+    } else {
+        Modifier
+    }
     Box(
         modifier
             .fillMaxWidth()
+            .then(clickModifier)
             .drawBehind { drawStars(alpha = state.starAlpha, color = starColor) },
     ) {
         Column(Modifier.padding(CardPadding)) {
@@ -109,7 +139,7 @@ private fun DayNightClockCard(
                     .padding(horizontal = TrackSidePadding),
             )
             Spacer(Modifier.height(TrackBottomGap))
-            DayNightLabels(isNight = state.isNight)
+            DayNightLabels(isNight = state.isNight, schedule = schedule)
         }
     }
 }
@@ -118,11 +148,12 @@ private fun DayNightClockCard(
 @Composable
 private fun DayNightLabels(
     isNight: Boolean,
+    schedule: DaylightSchedule,
     modifier: Modifier = Modifier,
 ) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-        BoundaryColumn(leading = true, isNight = isNight)
-        BoundaryColumn(leading = false, isNight = isNight)
+        BoundaryColumn(leading = true, isNight = isNight, schedule = schedule)
+        BoundaryColumn(leading = false, isNight = isNight, schedule = schedule)
     }
 }
 
@@ -130,6 +161,7 @@ private fun DayNightLabels(
 private fun BoundaryColumn(
     leading: Boolean,
     isNight: Boolean,
+    schedule: DaylightSchedule,
     modifier: Modifier = Modifier,
 ) {
     AnimatedContent(
@@ -143,7 +175,7 @@ private fun BoundaryColumn(
         Column(horizontalAlignment = if (leading) Alignment.Start else Alignment.End) {
             LabelText(stringResource(if (startBoundary) R.string.drawer_clock_sunset else R.string.drawer_clock_sunrise))
             Spacer(Modifier.height(LabelTimeGap))
-            GlowTime(formatHhMm(if (startBoundary) SUNSET_MINUTE_OF_DAY else SUNRISE_MINUTE_OF_DAY))
+            GlowTime(formatHhMm(if (startBoundary) schedule.sunsetMinute else schedule.sunriseMinute))
         }
     }
 }
@@ -176,7 +208,8 @@ private fun GlowTime(text: String, modifier: Modifier = Modifier) {
 private fun DayNightClockNightPreview() {
     MineChatTheme {
         DayNightClockCard(
-            state = dayNightAt(22 * 60f + 17f), // 22:17 夜段 + 星星窗口内
+            state = dayNightAt(22 * 60f + 17f), // 22:17 夜段 + 星星窗口内（默认 06:00/18:00）
+            schedule = DaylightSchedule.Default,
             nowText = "22:17",
             active = false,
             modifier = Modifier.padding(16.dp),
@@ -189,7 +222,8 @@ private fun DayNightClockNightPreview() {
 private fun DayNightClockDayPreview() {
     MineChatTheme {
         DayNightClockCard(
-            state = dayNightAt(12 * 60f + 10f), // 12:10 日段，无星星
+            state = dayNightAt(12 * 60f + 10f), // 12:10 日段，无星星（默认 06:00/18:00）
+            schedule = DaylightSchedule.Default,
             nowText = "12:10",
             active = false,
             modifier = Modifier.padding(16.dp),

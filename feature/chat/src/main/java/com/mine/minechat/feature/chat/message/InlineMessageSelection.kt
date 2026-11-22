@@ -16,7 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -31,7 +31,7 @@ import com.mine.minechat.core.model.ChatMessage
 import kotlinx.coroutines.flow.first
 
 private const val StartTextId = "minechat.selection.startText"
-private val LocalSelectionStart = staticCompositionLocalOf<InlineSelectionStart?> { null }
+private val LocalSelectionStart = compositionLocalOf<InlineSelectionStart?> { null }
 
 internal class InlineSelectionStart(private val point: Offset) {
     var placed by mutableStateOf(false)

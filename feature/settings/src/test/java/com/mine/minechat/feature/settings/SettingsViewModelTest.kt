@@ -85,7 +85,6 @@ class SettingsViewModelTest {
         override suspend fun setColorMode(mode: ColorMode): Unit = TODO()
         override suspend fun setDynamicColor(enabled: Boolean): Unit = TODO()
         override suspend fun setMessageAnimation(enabled: Boolean): Unit = TODO()
-        override suspend fun setGlassBlur(enabled: Boolean): Unit = TODO()
         override suspend fun setSidebarMode(mode: SidebarMode): Unit = TODO()
         // 滚动回弹开关写入记账（断言真值靠流回流用）
         var lastScrollBounce: Boolean? = null

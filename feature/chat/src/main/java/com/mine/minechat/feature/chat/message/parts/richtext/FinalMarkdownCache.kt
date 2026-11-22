@@ -1,7 +1,6 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.staticCompositionLocalOf
 import com.mine.minechat.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
@@ -57,7 +56,7 @@ internal class PreparedMarkdown(
 }
 
 internal val LocalPreparedMarkdownWindow = compositionLocalOf<Map<String, PreparedMarkdown>> { emptyMap() }
-internal val LocalPreparedMarkdown = staticCompositionLocalOf<PreparedMarkdown?> { null }
+internal val LocalPreparedMarkdown = compositionLocalOf<PreparedMarkdown?> { null }
 
 internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
     private data class Write(val key: FinalMarkdownKey, val artifact: MarkdownArtifact, val session: String)

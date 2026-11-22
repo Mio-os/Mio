@@ -24,10 +24,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.mine.minechat.core.designsystem.component.LocalNavBarMode
 import com.mine.minechat.core.designsystem.component.LocalNavForeground
+import com.mine.minechat.core.designsystem.component.TabPagerScrollSpec
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.model.NavBarMode
+import com.mine.minechat.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.minechat.feature.home.component.HomeBottomBar
 import com.mine.minechat.feature.home.component.HomeDashboard
 import kotlinx.coroutines.launch
@@ -47,7 +47,7 @@ fun HomeScreen(
     val selectedTab = HomeTab.entries[pagerState.currentPage]
     // 非主页页签按返回先滑回主页；非栈顶（转场期）禁用，手势落回 nav3
     BackHandler(enabled = selectedTab != HomeTab.Home && LocalNavForeground.current) {
-        scope.launch { pagerState.animateScrollToPage(HomeTab.Home.ordinal) }
+        scope.launch { pagerState.animateScrollToPage(HomeTab.Home.ordinal, animationSpec = TabPagerScrollSpec) }
     }
     val pagerPosition = remember(pagerState) {
         derivedStateOf { pagerState.currentPage + pagerState.currentPageOffsetFraction }
@@ -57,7 +57,7 @@ fun HomeScreen(
         pagerState = pagerState,
         selectedTab = selectedTab,
         pagerPosition = { pagerPosition.value },
-        onTabSelect = { tab -> scope.launch { pagerState.animateScrollToPage(tab.ordinal) } },
+        onTabSelect = { tab -> scope.launch { pagerState.animateScrollToPage(tab.ordinal, animationSpec = TabPagerScrollSpec) } },
         onPlusClick = onPlusClick,
         petsSlot = petsSlot,
         settingsSlot = settingsSlot,
@@ -83,7 +83,7 @@ internal fun HomeFamilyContent(
     val bottomOverlayInset = homeBottomBarTotalInset +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val pageBg = MaterialTheme.colorScheme.surfaceContainerLow
-    val glassBackdrop = if (LocalNavBarMode.current == NavBarMode.Glass) {
+    val glassBackdrop = if (LocalSurfaceEngine.current.isGlass) {
         rememberLayerBackdrop {
             drawRect(pageBg)
             drawContent()

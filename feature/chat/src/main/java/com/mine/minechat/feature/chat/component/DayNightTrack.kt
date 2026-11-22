@@ -175,21 +175,19 @@ private fun DayThumb(
     active: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val glowScale: Float
-    val glowAlpha: Float
+    val scaleState: androidx.compose.runtime.State<Float>?
+    val alphaState: androidx.compose.runtime.State<Float>?
     if (active) {
         val breath = rememberInfiniteTransition(label = "dayNightBreath")
         val breathSpec = infiniteRepeatable<Float>(
             animation = tween(BreathHalfMillis, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         )
-        val scale by breath.animateFloat(1f, 1.35f, breathSpec, label = "breathScale")
-        val alpha by breath.animateFloat(0.85f, 0.25f, breathSpec, label = "breathAlpha")
-        glowScale = scale
-        glowAlpha = alpha
+        scaleState = breath.animateFloat(1f, 1.35f, breathSpec, label = "breathScale")
+        alphaState = breath.animateFloat(0.85f, 0.25f, breathSpec, label = "breathAlpha")
     } else {
-        glowScale = 1f
-        glowAlpha = 0.85f
+        scaleState = null
+        alphaState = null
     }
     val scheme = MaterialTheme.colorScheme
     Box(modifier.size(ThumbSize)) {
@@ -197,9 +195,10 @@ private fun DayThumb(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = glowScale
-                    scaleY = glowScale
-                    this.alpha = glowAlpha
+                    val s = scaleState?.value ?: 1f
+                    scaleX = s
+                    scaleY = s
+                    alpha = alphaState?.value ?: 0.85f
                 }
                 .drawBehind { drawThumbGlow(scheme.primary.copy(alpha = ThumbGlowAlpha)) },
         )

@@ -27,7 +27,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -102,10 +101,10 @@ fun MessageBubble(
     var fullBody by rememberSaveable(message.id) { mutableStateOf(false) }
     if (bodyStreaming && !fullBody) SideEffect { fullBody = true }
     val context = LocalContext.current
-    val copy = { copyTextToClipboard(context, message.parts.copyableText()) }
-    val retry = { onRegenerate(message.id) }
+    val copy = remember(context, message.parts) { { copyTextToClipboard(context, message.parts.copyableText()) } }
+    val retry = remember(onRegenerate, message.id) { { onRegenerate(message.id) } }
     val listenPhase = ttsPhase?.takeIf { message.parts.any { part -> part.hasCopyableText() } }
-    val listen = onListen?.let { play -> { play(message.parts.copyableText()) } }
+    val listen = remember(onListen, message.parts) { onListen?.let { play -> { play(message.parts.copyableText()) } } }
     // 显示正则临时皮肤：键含脚本指纹、深度与宏指纹，任一变即全列重换肤；
     // 组合期不跑正则，走 rememberDisplaySkinnedParts 异步入口，现算收尾 settle 记账落磁盘仓。
     val renderParts = LocalPreparedMarkdown.current?.parts ?: rememberDisplaySkinnedParts(
@@ -119,16 +118,18 @@ fun MessageBubble(
         markdownLatex = config.latexEnabled.takeIf { config.markdownEnabled && !bodyStreaming },
         freeze = finishing,
     )
-    val thinkingSkin: @Composable (ChatMessagePart.Thinking) -> String = { part ->
-        val rendered = rememberDisplaySkinnedParts(
-            messageId = "",
-            role = message.role,
-            parts = remember(part) { listOf(part) },
-            depth = depth,
-            skin = skin,
-            macroEvaluator = macroEvaluator,
-        )
-        (rendered.single() as ChatMessagePart.Thinking).content
+    val thinkingSkin: @Composable (ChatMessagePart.Thinking) -> String = remember(message.role, depth, skin, macroEvaluator) {
+        { part ->
+            val rendered = rememberDisplaySkinnedParts(
+                messageId = "",
+                role = message.role,
+                parts = remember(part) { listOf(part) },
+                depth = depth,
+                skin = skin,
+                macroEvaluator = macroEvaluator,
+            )
+            (rendered.single() as ChatMessagePart.Thinking).content
+        }
     }
     // 外层 Box = 气泡体，等待提示由消息列表叠在末条下方。
     Box(modifier = modifier.streamBlockEntry(blockEntry).fillMaxWidth()) {

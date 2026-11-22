@@ -67,7 +67,6 @@ class UserProfileScreenLayoutTest {
         override suspend fun updateCustomTheme(theme: CustomTheme): Boolean = false
         override suspend fun deleteCustomTheme(id: String) = Unit
         override suspend fun setMessageAnimation(enabled: Boolean) = Unit
-        override suspend fun setGlassBlur(enabled: Boolean) = Unit
         override suspend fun setSidebarMode(mode: SidebarMode) = Unit
         override suspend fun setScrollBounce(enabled: Boolean) = Unit
         override suspend fun setAvatarSurge(enabled: Boolean) = Unit

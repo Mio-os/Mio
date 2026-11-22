@@ -3,7 +3,7 @@ package com.mine.minechat.feature.chat.composer
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class ConfigBoxBindingRowsTest {
+class SessionViewMenuTest {
     @Test
     fun `workspace path keeps root and first level and abbreviates deeper directories`() {
         assertEquals("/", compactWorkspacePath("/"))

@@ -6,9 +6,10 @@ import com.mine.minechat.core.model.CustomFontGroup
 import com.mine.minechat.core.model.CustomTheme
 import com.mine.minechat.core.model.EffectSettings
 import com.mine.minechat.core.model.FontSettings
+import com.mine.minechat.core.model.PageLayoutMode
 import com.mine.minechat.core.model.PreferenceSettings
-import com.mine.minechat.core.model.NavBarMode
 import com.mine.minechat.core.model.SidebarMode
+import com.mine.minechat.core.model.SurfaceStyleMode
 import com.mine.minechat.core.model.ThemeSettings
 import com.mine.minechat.core.model.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -63,14 +64,14 @@ interface SettingsRepository {
     // 设置消息生成周期动态动画开关
     suspend fun setMessageAnimation(enabled: Boolean)
 
-    // 设置毛玻璃效果开关（全局一闸）
-    suspend fun setGlassBlur(enabled: Boolean)
-
-    // 设置导航栏模式（普通 Normal / 玻璃 Glass）
-    suspend fun setNavBarMode(mode: NavBarMode) = Unit
+    // 设置全局表面材质模式（纯色 / 质感 / 玻璃）
+    suspend fun setSurfaceStyleMode(mode: SurfaceStyleMode) = Unit
 
     // 设置侧边栏模式（覆盖 Overlay / 挤压 Push）
     suspend fun setSidebarMode(mode: SidebarMode)
+
+    // 设置公共骨架导航样式（简洁 Simple / 进阶 Advanced）
+    suspend fun setPageLayoutMode(mode: PageLayoutMode) = Unit
 
     // 滚动回弹开关（默认关 = 硬边界）
     suspend fun setScrollBounce(enabled: Boolean)

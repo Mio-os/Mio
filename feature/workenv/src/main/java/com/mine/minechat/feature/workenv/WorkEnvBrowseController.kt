@@ -4,6 +4,7 @@ import com.mine.minechat.core.domain.repository.WorkEnvFileRepository
 import com.mine.minechat.core.model.WorkEnvFileEntry
 import com.mine.minechat.feature.workenv.component.WorkEnvImportFile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 // 工作区详情「文件」动作控制器：目录导航（下钻/面包屑/返回上一级）+ 新建/删除/导入
@@ -14,12 +15,12 @@ internal class WorkEnvBrowseController(
     private val state: () -> WorkEnvDetailUiState,
     private val update: ((WorkEnvDetailUiState) -> WorkEnvDetailUiState) -> Unit,
 ) {
+    private var navJob: Job? = null
 
-    // 条目点击：目录下钻；文本进预览弹层，二进制发布「请外部打开」事件（导出与 ACTION_VIEW 由 Screen 做）。
+    // 条目点击：目录下钻（路径与列表同帧切换，配合 Shared Axis X 零闪旧内容）；文本进预览弹层，二进制外部打开。
     fun onEntryClick(entry: WorkEnvFileEntry) {
         if (entry.isDirectory) {
-            update { it.copy(currentPath = entry.relPath) }
-            scope.launch { refreshDir() }
+            navigateTo(entry.relPath)
         } else {
             scope.launch {
                 val text = fileRepo.readText(state().envId, entry.relPath)
@@ -49,17 +50,31 @@ internal class WorkEnvBrowseController(
     fun onBreadcrumbClick(index: Int) {
         val breadcrumb = state().breadcrumb
         val path = if (index < 0) "" else breadcrumb.take(index + 1).joinToString("/")
-        update { it.copy(currentPath = path) }
-        scope.launch { refreshDir() }
+        navigateTo(path)
     }
 
-    // 返回上一级（文件页左圆）：容器根无父不动；父 = 面包屑去尾拼接。
+    // 返回上一级（文件页左圆 / 系统返回）：容器根无父不动；父 = 面包屑去尾拼接。
     fun onNavigateUp() {
         val current = state()
         if (current.atContainerRoot) return
         val parent = current.breadcrumb.dropLast(1).joinToString("/")
-        update { it.copy(currentPath = parent) }
-        scope.launch { refreshDir() }
+        navigateTo(parent)
+    }
+
+    // 原子目录切换：先读出目标目录条目再同帧写入 currentPath + entries，避免转场动画播到一半闪旧列表。
+    private fun navigateTo(targetPath: String) {
+        navJob?.cancel()
+        val envId = state().envId
+        navJob = scope.launch {
+            val entries = fileRepo.listDir(envId, targetPath)
+            update {
+                if (entries == null) {
+                    it.copy(currentPath = targetPath, entries = emptyList(), errorText = R.string.workenv_list_failed)
+                } else {
+                    it.copy(currentPath = targetPath, entries = entries)
+                }
+            }
+        }
     }
 
     // 新建空文件/目录落位当前目录：失败 = 一次性提示；无论成败重列目录与统计。

@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.tools
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -157,7 +158,7 @@ internal fun McpServersBody(
     } else {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = Dimens.spacingL, bottom = Dimens.segmentTabClearance),
+            contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current + Dimens.spacingL, bottom = Dimens.segmentTabClearance),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             items(servers, key = { it.id }) { server ->

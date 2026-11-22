@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 // 提供商列表 VM：读 ProviderRepository，本地持有新建弹窗表单与拖拽排序。
@@ -23,11 +25,27 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
     // 拖拽排序期间的渲染源（内存序）；结束才一次性写回 Room。
     private val _providers = MutableStateFlow<List<Provider>>(emptyList())
     private var dragging = false
+    // 落库闸门：写库未提交或 Room 尚未吐出终序前，挡住可能仍在途的旧序回流，防止松手闪回原位。
+    private var pendingReorders = 0
+    private var pendingOrder: List<String>? = null
+    private val reorderLock = Mutex()
 
     init {
-        // Room 回流驱动内存序；拖拽中忽略回流，避免覆盖拖拽中的顺序。
+        // Room 回流驱动内存序；拖拽中/写库中忽略回流，等待终序确认（若发生增删则直接放行）。
         viewModelScope.launch {
-            providerRepo.providers.collect { if (!dragging) _providers.value = it }
+            providerRepo.providers.collect { incoming ->
+                if (dragging || pendingReorders > 0) return@collect
+                val expected = pendingOrder
+                if (expected != null) {
+                    val incomingIds = incoming.map { it.id }
+                    if (incomingIds == expected || incomingIds.toSet() != expected.toSet()) {
+                        pendingOrder = null
+                        _providers.value = incoming
+                    }
+                    return@collect
+                }
+                _providers.value = incoming
+            }
         }
     }
 
@@ -46,21 +64,34 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
 
     // 拖动换位：只改内存序，不写库。
     fun onMove(fromIndex: Int, toIndex: Int) {
+        val current = _providers.value
+        if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return
         dragging = true
         _providers.update { list ->
             val m = list.toMutableList()
-            if (fromIndex !in m.indices || toIndex !in 0..m.size) return@update list
+            if (fromIndex !in m.indices || toIndex !in m.indices) return@update list
             m.add(toIndex, m.removeAt(fromIndex))
             m
         }
     }
 
-    // 拖拽结束：最终顺序一次性写回 Room。
+    // 拖拽结束：最终顺序串行写回 Room，写完并收到终序回流前屏蔽旧序快照。
     fun onDragFinished() {
         if (!dragging) return
         dragging = false
         val ids = _providers.value.map { it.id }
-        viewModelScope.launch { providerRepo.reorder(ids) }
+        pendingOrder = ids
+        pendingReorders++
+        viewModelScope.launch {
+            try {
+                reorderLock.withLock { providerRepo.reorder(ids) }
+            } catch (e: Exception) {
+                if (pendingOrder == ids) pendingOrder = null
+                throw e
+            } finally {
+                pendingReorders--
+            }
+        }
     }
 
     // 三点弹层「删除」：打开确认弹窗并暂存目标 id/name。

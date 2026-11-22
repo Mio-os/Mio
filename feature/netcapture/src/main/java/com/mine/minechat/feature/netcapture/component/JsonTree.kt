@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.netcapture.component
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,7 +61,7 @@ private fun JsonTree(tree: RequestBodyState.Tree, onToggle: (Int) -> Unit) {
     SelectionContainer {
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.pageSideInset),
-            contentPadding = PaddingValues(bottom = Dimens.segmentTabClearance),
+            contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance),
         ) {
             items(
                 count = tree.visible.size,
@@ -89,7 +90,7 @@ private fun SegmentedBodyText(text: String) {
     SelectionContainer {
         LazyColumn(
             modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.pageSideInset),
-            contentPadding = PaddingValues(bottom = Dimens.segmentTabClearance),
+            contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance),
         ) {
             items(count = chunkCount(text), key = { it }) { index ->
                 Text(

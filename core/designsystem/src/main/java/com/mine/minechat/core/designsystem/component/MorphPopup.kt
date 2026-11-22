@@ -3,7 +3,6 @@ package com.mine.minechat.core.designsystem.component
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,7 +35,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
@@ -61,14 +59,10 @@ private val MorphPopupDefaultCorner = 20.dp
 private val MorphPopupMinWidth = 144.dp
 private val MorphPopupMaxWidth = 320.dp
 private val MorphPopupBorderWidth = 0.75.dp
-private const val OpenBoundsStiffness = 360f
-private const val OpenBoundsDamping = 0.78f
-private const val CloseBoundsStiffness = 500f
-private const val CloseBoundsDamping = 0.90f
 private const val FallbackBorderAlpha = 0.45f
 
 // 通用「触发态 ↔ 展示态」同窗流式变形弹窗：
-// 优先投递到全局 MorphOverlayHost（同窗零建窗延迟、支持同窗毛玻璃/颗粒/描边采样）；无宿主时自动回退 Popup。
+// 优先投递到页面级 MorphOverlayHost（同窗零建窗延迟、支持同窗毛玻璃/颗粒/描边采样）；无宿主时自动回退 Popup。
 // 完整遵守 ui-rules §3.12（无焦点 + 全屏防穿透拦截层 + BackHandler + toggle）。
 @Composable
 fun MorphPopup(
@@ -104,64 +98,63 @@ fun MorphPopup(
     menuContent: @Composable ColumnScope.() -> Unit,
 ) {
     val overlayHost = LocalMorphOverlay.current
+    val isForeground = LocalNavForeground.current
+    val preset = ContainerMorphPreset.Popup
     val overlayKey = remember { Any() }
-    var anchorInRoot by remember { mutableStateOf(Rect.Zero) }
+    var anchorInHost by remember { mutableStateOf(Rect.Zero) }
     var contentSize by remember { mutableStateOf(IntSize.Zero) }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
-    var mounted by remember { mutableStateOf(expanded) }
-    val progress = remember { Animatable(if (expanded) 1f else 0f) }
+    var mounted by remember { mutableStateOf(expanded && isForeground) }
+    val progress = remember { Animatable(if (expanded && isForeground) 1f else 0f, preset.visibilityThreshold) }
 
-    val resolvedAnchor = anchorRectOverride?.takeIf { it.width > 0f && it.height > 0f }
-        ?: if (anchorInRoot.width > 0f && anchorInRoot.height > 0f) anchorInRoot
-        else Rect(anchorInRoot.left, anchorInRoot.top, anchorInRoot.left + 1f, anchorInRoot.top + 1f)
-    val ready = mounted && contentSize.width > 0 && viewport.width > 0
+    val overlayVisible = mounted && isForeground
+    val ready = overlayVisible && contentSize.width > 0 && viewport.width > 0
 
-    // 就绪后再从 0f 点火动画：彻底杜绝「窗口未就绪动画已偷跑一半」导致的突兀闪现
-    LaunchedEffect(expanded) {
-        if (expanded) {
-            mounted = true
-        } else if (mounted) {
-            progress.animateTo(0f, spring(CloseBoundsDamping, CloseBoundsStiffness))
-            mounted = false
-            contentSize = IntSize.Zero
+    // 就绪后再从 0f 点火统一容器变形弹簧（无超调、亚像素收尾）；离开前台（路由跳转）时立刻卸载不播回缩动画
+    LaunchedEffect(expanded, isForeground) {
+        when {
+            !isForeground -> {
+                progress.snapTo(0f)
+                mounted = false
+                contentSize = IntSize.Zero
+                if (expanded) onDismiss()
+            }
+            expanded -> mounted = true
+            mounted -> {
+                progress.animateTo(0f, preset.closeSpec())
+                mounted = false
+                contentSize = IntSize.Zero
+            }
         }
     }
-    LaunchedEffect(expanded, ready) {
-        if (expanded && ready) {
-            progress.animateTo(1f, spring(OpenBoundsDamping, OpenBoundsStiffness))
+    LaunchedEffect(expanded, ready, isForeground) {
+        if (expanded && ready && isForeground) {
+            progress.animateTo(1f, preset.openSpec())
         }
     }
 
-    if (mounted && expanded && LocalOnBackPressedDispatcherOwner.current != null) {
+    if (overlayVisible && expanded && LocalOnBackPressedDispatcherOwner.current != null) {
         BackHandler(onBack = onDismiss)
     }
 
     val overlayComposable: @Composable () -> Unit = {
-        val origin = overlayHost?.hostOriginInRoot ?: androidx.compose.ui.geometry.Offset.Zero
-        val anchorInHost = remember(resolvedAnchor, origin) { resolvedAnchor.translate(-origin.x, -origin.y) }
+        val anchorForStage = when {
+            anchorRectOverride != null && anchorRectOverride.width > 0f && anchorRectOverride.height > 0f ->
+                overlayHost?.rootRectInHost(anchorRectOverride) ?: anchorRectOverride
+            anchorInHost.width > 0f && anchorInHost.height > 0f -> anchorInHost
+            else -> Rect(anchorInHost.left, anchorInHost.top, anchorInHost.left + 1f, anchorInHost.top + 1f)
+        }
         MorphOverlayStage(
-            ready = ready,
-            anchor = anchorInHost,
-            contentSize = contentSize,
-            viewport = viewport,
-            progress = progress,
-            alignment = alignment,
-            preferAbove = preferAbove,
-            targetCorner = cornerRadius,
-            surfaceStyle = surfaceStyle,
-            hazeState = hazeState,
-            hideAnchorWhileOpen = hideAnchorWhileOpen,
-            onViewportMeasured = { viewport = it },
-            onContentMeasured = { contentSize = it },
-            onDismiss = onDismiss,
-            trigger = anchor,
-            menuContent = menuContent,
+            ready, anchorForStage, contentSize, viewport, progress, alignment, preferAbove,
+            cornerRadius, surfaceStyle, hazeState, hideAnchorWhileOpen,
+            onViewportMeasured = { viewport = it }, onContentMeasured = { contentSize = it },
+            onDismiss = onDismiss, trigger = anchor, menuContent = menuContent,
         )
     }
 
     if (overlayHost != null) {
         SideEffect {
-            if (mounted) overlayHost.show(overlayKey, overlayComposable) else overlayHost.dismiss(overlayKey)
+            if (overlayVisible) overlayHost.show(overlayKey, overlayComposable) else overlayHost.dismiss(overlayKey)
         }
         DisposableEffect(overlayHost, overlayKey) {
             onDispose { overlayHost.dismiss(overlayKey) }
@@ -171,15 +164,17 @@ fun MorphPopup(
     Box(modifier = modifier) {
         Box(
             modifier = Modifier
-                .onGloballyPositioned { anchorInRoot = it.boundsInRoot() }
+                .onGloballyPositioned { coords ->
+                    anchorInHost = overlayHost?.anchorRectInHost(coords) ?: coords.boundsInRoot()
+                }
                 .graphicsLayer {
                     // 等变形层真正就绪并画出首帧后再隐藏原锚点，保证触发态交接零闪烁
-                    alpha = if (hideAnchorWhileOpen && ready && progress.value > 0.005f) 0f else 1f
+                    alpha = if (hideAnchorWhileOpen && overlayVisible && ready && progress.value > 0.005f) 0f else 1f
                 },
         ) {
             anchor()
         }
-        if (overlayHost == null && mounted) {
+        if (overlayHost == null && overlayVisible) {
             Popup(FullScreenPopupProvider, onDismissRequest = onDismiss, properties = FallbackPopupProperties) {
                 overlayComposable()
             }
@@ -213,6 +208,7 @@ private fun MorphOverlayStage(
     val targetCornerPx = with(density) { targetCorner.toPx() }
     val fallbackBg = MaterialTheme.colorScheme.surfaceBright
     val fallbackBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FallbackBorderAlpha)
+    val shadowColor = MaterialTheme.colorScheme.scrim
     val shadowMorphPath = remember { Path() }
     val shadowCutoutPath = remember { Path() }
     val shadowDrawPath = remember { Path() }
@@ -233,7 +229,7 @@ private fun MorphOverlayStage(
             .onSizeChanged(onViewportMeasured)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
             .drawBehind {
-                if (frame != null) drawMorphPopupOuterShadow(frame, shadowMorphPath, shadowCutoutPath, shadowDrawPath)
+                if (frame != null) drawMorphPopupOuterShadow(frame, shadowMorphPath, shadowCutoutPath, shadowDrawPath, shadowColor)
             },
     ) {
         if (frame != null) {

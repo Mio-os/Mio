@@ -1,21 +1,29 @@
 package com.mine.minechat.core.designsystem.component
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,14 +41,14 @@ import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.ModelType
 import com.mine.minechat.core.model.Modality
 
-// 模型行卡专属尺寸（私有集中）：竖内边距 12 / 名称→副标 2；横内边距与图标→文字间距走公共 EntityCard 标准
-private val ModelCardPaddingV = 12.dp
+// 模型行卡专属尺寸（私有集中）：竖内边距 9 / 名称→副标 2；横内边距与图标→文字间距走公共 EntityCard 标准
+private val ModelCardPaddingV = 9.dp
 private val ModelCardNameToSubtitleGap = 2.dp
 // 行尾「更多」按钮（三点，点击进设置/编辑）：尺寸 = 底部导航页签图标槽（24dp）；点击热区 = 按钮本身，不走 IconButton 48dp 扩张
 private val ModelCardSettingsSize = 24.dp
 
-// 模型行卡（单列通栏一行）：提供商模型列表 / 模型挑选器 / 聊天模型选择器共用。
-// 行首 EntityIcon 按 wire 名匹配品牌；selected 按 primaryContainer 高亮；单击抬手即回调
+// 模型行卡（单列通栏一行，对齐 CardGroup 20dp/4dp 拼合语言）：提供商模型列表 / 模型挑选器共用。
+// 首/末行外圆角 20dp、中间贴合边 4dp（按下浮起全圆角）；行首 EntityIcon 无底盘纯展示；selected 按 primaryContainer 高亮
 @Composable
 fun ModelCard(
     model: ModelInfo,
@@ -48,15 +56,35 @@ fun ModelCard(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    isFirst: Boolean = true,
+    isLast: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val topCorner by animateDpAsState(
+        targetValue = if (isPressed || isFirst) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
+        label = "ModelCardTopCorner",
+    )
+    val bottomCorner by animateDpAsState(
+        targetValue = if (isPressed || isLast) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
+        label = "ModelCardBottomCorner",
+    )
+    val shape = RoundedCornerShape(
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomStart = bottomCorner,
+        bottomEnd = bottomCorner,
+    )
     Card(
         // 填充归 surface 收口：选中态 = primaryContainer、常态 = surfaceBright（状态派发，D18）
+        shape = shape,
         modifier = modifier
             .fillMaxWidth()
             .surface(
                 solidStyle(if (selected) SchemeColorSlot.PrimaryContainer else SchemeColorSlot.SurfaceBright),
-                MaterialTheme.shapes.medium,
+                shape,
             ),
         colors = CardDefaults.cardColors(
             containerColor = Color.Transparent,
@@ -69,7 +97,13 @@ fun ModelCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .clip(shape)
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                )
                 .padding(horizontal = Dimens.entityCardPadding, vertical = ModelCardPaddingV),
             horizontalArrangement = Arrangement.spacedBy(Dimens.entityCardContentGap),
             verticalAlignment = Alignment.CenterVertically,
@@ -88,8 +122,10 @@ fun ModelCard(
                 )
                 ModelSubtitleText(model = model)
             }
-            // 行尾「更多」三点按钮（EntityCard 行尾同款 More_Vertical）：子级 clickable 先于外层 combinedClickable 消费点击，不会连带触发整卡 onClick
-            if (onOpenSettings != null) {
+            // 行尾插槽优先（如可用模型挑选器的 +/✓ 图标）；未提供时回落到三点设置钮
+            if (trailing != null) {
+                trailing()
+            } else if (onOpenSettings != null) {
                 Icon(
                     imageVector = AppIcons.More_Vertical,
                     contentDescription = stringResource(R.string.model_card_settings),
@@ -137,7 +173,7 @@ private fun ModelCardPreview() {
     MineChatTheme {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
         ) {
             ModelCard(
                 model = ModelInfo(
@@ -146,16 +182,22 @@ private fun ModelCardPreview() {
                 ),
                 selected = true,
                 onClick = {},
+                isFirst = true,
+                isLast = false,
             )
             ModelCard(
                 model = ModelInfo(id = "m2", wireId = "o1", name = "o1", providerId = "p1", providerName = "OpenAI"),
                 onClick = {},
                 onLongClick = {},
                 onOpenSettings = {},
+                isFirst = false,
+                isLast = false,
             )
             ModelCard(
                 model = ModelInfo(id = "m3", wireId = "text-embedding-3", name = "text-embedding-3-large", providerId = "p1", providerName = "OpenAI", type = ModelType.EMBEDDING),
                 onClick = {},
+                isFirst = false,
+                isLast = true,
             )
         }
     }

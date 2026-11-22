@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.automation.component
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -80,7 +81,7 @@ private fun TaskCardList(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = Dimens.spacingL, bottom = bottomPadding),
+        contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current + Dimens.spacingL, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         items(tasks, key = { it.id }) { task ->

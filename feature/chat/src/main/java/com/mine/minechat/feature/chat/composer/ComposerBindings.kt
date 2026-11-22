@@ -6,6 +6,7 @@ import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
+import com.mine.minechat.core.model.SurfaceStyleMode
 import com.mine.minechat.core.model.ThinkingConfig
 import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
 import dev.chrisbanes.haze.HazeState
@@ -17,8 +18,8 @@ data class ComposerBindings(
     val modelName: String = "",
     val permissions: PermissionControls? = null,
     val hazeState: HazeState? = null,
-    // 毛玻璃效果（全局一闸，与消息侧玻璃同开关）
-    val glassBlur: Boolean = false,
+    // 全局表面材质模式（纯色 / 质感 / 玻璃）
+    val surfaceStyleMode: SurfaceStyleMode = SurfaceStyleMode.Texture,
     val messageAnimation: Boolean = false,
     // 当前模型级思考配置（模型页拥有；聊天面板只读展示 + 快捷切档）。
     val thinking: ThinkingConfig = ThinkingConfig(),

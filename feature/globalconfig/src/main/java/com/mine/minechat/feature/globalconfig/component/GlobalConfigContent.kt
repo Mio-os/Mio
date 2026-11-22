@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.globalconfig.component
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -62,7 +63,7 @@ private fun ColumnScope.GlobalConfigTabPage(
             .padding(horizontal = Dimens.pageSideInset)
             .verticalScroll(rememberScrollState())
             .padding(top = Dimens.spacingS)
-            .padding(bottom = Dimens.segmentTabClearance),
+            .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
         when (page) {

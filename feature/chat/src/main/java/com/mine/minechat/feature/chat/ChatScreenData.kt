@@ -20,6 +20,7 @@ import com.mine.minechat.core.model.ModelInfo
 import com.mine.minechat.core.model.RunMode
 import com.mine.minechat.core.model.SessionConfig
 import com.mine.minechat.feature.chat.composer.ComposerBindings
+import com.mine.minechat.feature.chat.composer.PermissionControls
 import com.mine.minechat.feature.chat.navigation.SessionConfigTarget
 import com.mine.minechat.feature.chat.voice.VoiceInputWiring
 import com.mine.minechat.feature.chat.composer.ContextRingData
@@ -137,67 +138,68 @@ internal fun rememberChatDisplayBundles(
     return ChatDisplayBundles(displayConfig, macroEvaluator, currentAssistant, currentAssistantId)
 }
 
-// ComposerBindings 一次性装配（纯推导，无组合期读取故非 @Composable）；
-// notifyGate = 首次点发送时申请通知权限的门，发送前先过闸。
-internal fun buildComposerBindings(
+// ComposerBindings 记忆化装配：流式每帧重组期间，只要输入栏依赖的原子量与回调键未变，
+// 直接复用同一实例，使 ComposerBar / ChatTopBar 跳过无效重组。
+@Composable
+internal fun rememberComposerBindings(
     viewModel: ChatViewModel,
     notifyGate: () -> Unit,
     modelName: String,
-    // 当前模型的思考配置（模型页拥有；聊天面板只读展示）。
+    permissions: PermissionControls?,
     thinking: com.mine.minechat.core.model.ThinkingConfig,
-    // 发送按钮上下文环（最后一轮 usage + 生效窗口；null = 不画）。
     contextRing: ContextRingData?,
     hazeState: HazeState,
     effectSettings: EffectSettings,
-    // 当前显示会话 id（空 = 新聊天未落库态）；记忆整页路由参数源。
     sessionId: String,
-    // 双击胶囊 → 主页（app 壳接线）。
     onHomeClick: () -> Unit,
-    // 模型 chip 候选（CHAT 类型）与当前选中。
     chatModels: List<ModelInfo>,
     currentModelId: String,
-    // 模型选中写回（主聊天 = 会话级分流；子代理页覆写）。
     onModelSelect: (String) -> Unit,
-    // 配置盒整页路由 / 会话记忆整页路由；快照 = 点击瞬间生效配置（配置子页首帧兜底）。
     onOpenSessionConfig: (SessionConfigTarget, SessionConfig?) -> Unit,
     onOpenSessionMemory: (String) -> Unit,
     onOpenSessionAutomation: ((String) -> Unit)?,
-    // 语音输入接线（长按胶囊录音 → 松手识别 → 回填草稿）。
     voice: VoiceInputWiring,
     onRunModeSelect: (RunMode) -> Unit,
-): ComposerBindings = ComposerBindings(
-    modelName = modelName,
-    hazeState = hazeState,
-    glassBlur = effectSettings.glassBlur,
-    messageAnimation = effectSettings.messageAnimation,
-    thinking = thinking,
-    contextRing = contextRing,
-    onSendClick = {
-        notifyGate()
-        viewModel.onSendClick()
-    },
-    onCancelGenerate = viewModel::onCancelGenerate,
-    onCompressNow = { viewModel.onCompressNow(sessionId.ifBlank { null }) },
-    onPillDoubleClick = onHomeClick,
-    // 长按 = 语音输入起（按满 500ms 即开录），松手 = 停录并识别（见 ShortDoubleTapGestureLayer.onLongPressEnd）
-    onPillLongClick = voice.onLongPressStart,
-    onPillLongPressEnd = voice.onLongPressEnd,
-    voiceState = voice.state,
-    pillAmplitude = voice.amplitude,
-    onDraftChange = viewModel::onDraftChange,
-    onAddAttachments = viewModel::onAddAttachments,
-    onLargePaste = viewModel::onAddPastedText,
-    onRemoveAttachment = viewModel::onRemoveAttachment,
-    sessionId = sessionId,
-    chatModels = chatModels,
-    currentModelId = currentModelId,
-    onModelSelect = onModelSelect,
-    onThinkingLevelSelect = viewModel::onThinkingLevelSelect,
-    onRunModeSelect = onRunModeSelect,
-    onOpenSessionConfig = onOpenSessionConfig,
-    onOpenSessionMemory = onOpenSessionMemory,
-    onOpenSessionAutomation = onOpenSessionAutomation,
-)
+): ComposerBindings = remember(
+    viewModel, notifyGate, modelName, permissions, thinking, contextRing, hazeState,
+    effectSettings.surfaceStyleMode, effectSettings.messageAnimation, sessionId, onHomeClick,
+    chatModels, currentModelId, onModelSelect, onOpenSessionConfig, onOpenSessionMemory,
+    onOpenSessionAutomation, voice, onRunModeSelect,
+) {
+    ComposerBindings(
+        modelName = modelName,
+        permissions = permissions,
+        hazeState = hazeState,
+        surfaceStyleMode = effectSettings.surfaceStyleMode,
+        messageAnimation = effectSettings.messageAnimation,
+        thinking = thinking,
+        contextRing = contextRing,
+        onSendClick = {
+            notifyGate()
+            viewModel.onSendClick()
+        },
+        onCancelGenerate = viewModel::onCancelGenerate,
+        onCompressNow = { viewModel.onCompressNow(sessionId.ifBlank { null }) },
+        onPillDoubleClick = onHomeClick,
+        onPillLongClick = voice.onLongPressStart,
+        onPillLongPressEnd = voice.onLongPressEnd,
+        voiceState = voice.state,
+        pillAmplitude = voice.amplitude,
+        onDraftChange = viewModel::onDraftChange,
+        onAddAttachments = viewModel::onAddAttachments,
+        onLargePaste = viewModel::onAddPastedText,
+        onRemoveAttachment = viewModel::onRemoveAttachment,
+        sessionId = sessionId,
+        chatModels = chatModels,
+        currentModelId = currentModelId,
+        onModelSelect = onModelSelect,
+        onThinkingLevelSelect = viewModel::onThinkingLevelSelect,
+        onRunModeSelect = onRunModeSelect,
+        onOpenSessionConfig = onOpenSessionConfig,
+        onOpenSessionMemory = onOpenSessionMemory,
+        onOpenSessionAutomation = onOpenSessionAutomation,
+    )
+}
 
 // 提示条事件接线（宿主 = app 根层 AppSnackbarRoot 的唯一一处，本页只负责发条）：抢占式 AppSnackbar
 // （新提示立即顶掉旧条）；errorEvents 走红条（Error），noticeEvents 走默认绿条（Success）。

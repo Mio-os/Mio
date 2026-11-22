@@ -9,10 +9,11 @@ import java.util.concurrent.TimeUnit
 class HttpClients(
     debugInterceptor: NetworkDebugInterceptor,
 ) {
-    // 共享基座：连接池（5 条 / 5 分钟）+ 抓包拦截器 + 建连 30s / 写 30s；读超时 60s 只作兜底，使用点须显式覆写
+    // 共享基座：连接池（5 条 / 5 分钟）+ 应用层/网络层双段抓包拦截器 + 建连 30s / 写 30s；读超时 60s 只作兜底，使用点须显式覆写
     val base: OkHttpClient = OkHttpClient.Builder()
         .connectionPool(ConnectionPool(5, 5, TimeUnit.MINUTES))
         .addInterceptor(debugInterceptor)
+        .addNetworkInterceptor(debugInterceptor.wireHeadersInterceptor)
         .connectTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)

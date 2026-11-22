@@ -9,8 +9,6 @@ import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.ValuePill
 import com.mine.minechat.core.designsystem.theme.PresetFontGroups
 import com.mine.minechat.core.model.CustomFontGroup
-import com.mine.minechat.core.model.NavBarMode
-import com.mine.minechat.core.model.SidebarMode
 import com.mine.minechat.feature.settings.R
 
 // 偏好·外观子页的三个分区气泡（仅本模块消费）
@@ -75,20 +73,14 @@ internal fun VisualFontGroup(
     }
 }
 
-// 动效气泡：头像涌动 + 过渡动画 + 毛玻璃 + 滚动回弹 + 侧边栏模式
+// 动效气泡：头像涌动 + 过渡动画 + 滚动回弹（页面材质与侧边栏模式已移至「布局」页）
 @Composable
 internal fun VisualEffectGroup(
     avatarSurge: Boolean,
     messageAnimation: Boolean,
-    glassBlur: Boolean,
-    navBarMode: NavBarMode,
-    sidebarMode: SidebarMode,
     scrollBounce: Boolean,
     onAvatarSurgeToggle: (Boolean) -> Unit,
     onMessageAnimationToggle: (Boolean) -> Unit,
-    onGlassBlurToggle: (Boolean) -> Unit,
-    onNavBarModeSelect: (NavBarMode) -> Unit,
-    onSidebarModeSelect: (SidebarMode) -> Unit,
     onScrollBounceToggle: (Boolean) -> Unit,
 ) {
     CardGroup(title = { Text(stringResource(R.string.settings_sub_effect)) }) {
@@ -102,26 +94,11 @@ internal fun VisualEffectGroup(
             supportingContent = { Text(stringResource(R.string.settings_item_effect_animation_desc)) },
             trailingContent = { Switch(checked = messageAnimation, onCheckedChange = onMessageAnimationToggle) },
         )
-        item(
-            headlineContent = { Text(stringResource(R.string.settings_item_effect_glass)) },
-            supportingContent = { Text(stringResource(R.string.settings_item_effect_glass_desc)) },
-            trailingContent = { Switch(checked = glassBlur, onCheckedChange = onGlassBlurToggle) },
-        )
         // 滚动回弹：关（默认）= 硬边界；开 = 弹性回弹
         item(
             headlineContent = { Text(stringResource(R.string.settings_item_effect_scroll_bounce)) },
             supportingContent = { Text(stringResource(R.string.settings_item_effect_scroll_bounce_desc)) },
             trailingContent = { Switch(checked = scrollBounce, onCheckedChange = onScrollBounceToggle) },
-        )
-        item(
-            headlineContent = { Text(stringResource(R.string.settings_item_effect_nav_bar_mode)) },
-            supportingContent = { Text(stringResource(R.string.settings_item_effect_nav_bar_mode_desc)) },
-            trailingContent = { NavBarModeChip(current = navBarMode, onSelect = onNavBarModeSelect) },
-        )
-        item(
-            headlineContent = { Text(stringResource(R.string.settings_item_effect_sidebar_mode)) },
-            supportingContent = { Text(stringResource(R.string.settings_item_effect_sidebar_mode_desc)) },
-            trailingContent = { SidebarModeChip(current = sidebarMode, onSelect = onSidebarModeSelect) },
         )
     }
 }

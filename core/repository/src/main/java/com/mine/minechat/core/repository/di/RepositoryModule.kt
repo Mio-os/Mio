@@ -6,6 +6,7 @@ import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.AttachmentRepository
 import com.mine.minechat.core.domain.repository.AutomationRepository
 import com.mine.minechat.core.domain.repository.ConfigRepository
+import com.mine.minechat.core.domain.repository.DaylightRepository
 import com.mine.minechat.core.domain.repository.FlowRepository
 import com.mine.minechat.core.domain.repository.MessageRepository
 import com.mine.minechat.core.domain.repository.McpServerRepository
@@ -57,6 +58,9 @@ import java.io.File
 import com.mine.minechat.core.repository.security.ApiKeyCipher
 import com.mine.minechat.core.repository.security.KeystoreApiKeyCipher
 import com.mine.minechat.core.repository.AutomationRepositoryImpl
+import com.mine.minechat.core.repository.daylight.AndroidCoarseLocationSource
+import com.mine.minechat.core.repository.daylight.DaylightCacheStore
+import com.mine.minechat.core.repository.daylight.DaylightRepositoryImpl
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
@@ -141,4 +145,11 @@ val repositoryModule = module {
     single { AutomationRepositoryImpl(get(), get(), get(), get(), get(), get(), get()) }
     single<AutomationRepository> { get<AutomationRepositoryImpl>() }
     single<com.mine.minechat.core.domain.automation.AutomationDeliveryLedger> { get<AutomationRepositoryImpl>() }
+    // 昼夜日出日落仓库：原生粗定位 + cacheDir 派生缓存 + 本地 NOAA 天文计算
+    single<DaylightRepository> {
+        DaylightRepositoryImpl(
+            locationSource = AndroidCoarseLocationSource(androidContext()),
+            cacheStore = DaylightCacheStore(File(androidContext().cacheDir, "daylight_cache.json")),
+        )
+    }
 }

@@ -19,7 +19,10 @@ class PreferenceLayoutScreenLayoutTest {
     fun `布局偏好页能完成布局`() {
         compose.setContent {
             MineChatTheme {
-                PreferenceLayoutScreen()
+                PreferenceLayoutScreen(
+                    viewModel = settingsLayoutViewModel(),
+                    onBack = {},
+                )
             }
         }
         compose.waitForIdle()

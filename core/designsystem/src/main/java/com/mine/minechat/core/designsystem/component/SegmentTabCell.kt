@@ -2,8 +2,12 @@ package com.mine.minechat.core.designsystem.component
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.MaterialTheme
@@ -16,11 +20,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import com.mine.minechat.core.designsystem.theme.Dimens
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 // 方向平滑系数（0..1）：越大越跟手、越小越稳；每帧按此逼近瞬时方向
 private const val DirectionSmoothing = 0.35f
@@ -87,5 +96,41 @@ internal fun TabCell(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = Dimens.segmentTabTextPaddingH),
         )
+    }
+}
+
+@Composable
+internal fun SegmentLabelStrip(
+    tabs: List<String>,
+    pos: Float,
+    stripOffset: Float,
+    slotDp: Dp,
+    hitStart: Int,
+    visible: Int,
+    onSelect: ((Int) -> Unit)?,
+) {
+    Layout(
+        modifier = Modifier.fillMaxWidth().clipToBounds(),
+        content = {
+            Row(
+                modifier = Modifier
+                    .offset { IntOffset(x = -stripOffset.roundToInt(), y = 0) }
+                    .height(Dimens.segmentTabHeight),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabGap),
+            ) {
+                tabs.forEachIndexed { index, title ->
+                    TabCell(
+                        title = title,
+                        emphasis = SegmentTabMath.emphasis(pos, index),
+                        slotWidth = slotDp,
+                        enabled = index in hitStart until hitStart + visible,
+                        onClick = onSelect?.let { fn -> { fn(index) } },
+                    )
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val row = measurables.first().measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+        layout(constraints.maxWidth, row.height) { row.place(x = 0, y = 0) }
     }
 }

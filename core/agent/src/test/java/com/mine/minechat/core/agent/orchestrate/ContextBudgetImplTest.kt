@@ -123,7 +123,6 @@ class ContextBudgetImplTest {
         override suspend fun updateCustomTheme(theme: com.mine.minechat.core.model.CustomTheme): Boolean = TODO()
         override suspend fun deleteCustomTheme(id: String): Unit = TODO()
         override suspend fun setMessageAnimation(enabled: Boolean) = TODO()
-        override suspend fun setGlassBlur(enabled: Boolean) = TODO()
         override suspend fun setSidebarMode(mode: com.mine.minechat.core.model.SidebarMode) = TODO()
         override suspend fun setScrollBounce(enabled: Boolean) = TODO()
         override suspend fun setAvatarSurge(enabled: Boolean) = TODO()

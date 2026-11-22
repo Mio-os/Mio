@@ -11,7 +11,7 @@ class ModelIconMatchTest {
     // 与 assets/icons/model/ 现有文件同形（基名，已去 -color / 主题后缀）
     private val assets = setOf(
         "agnesai", "ai360", "claude", "deepseek", "doubao", "gemini", "gemma", "glm",
-        "grok", "hunyuan", "kimi", "ling", "llama", "longcat", "minimax", "mistral",
+        "grok", "hunyuan", "kimi", "ling", "llama", "longcat", "mimo", "minimax", "mistral",
         "muse", "nemotron", "openai", "qwen", "stepfun",
     )
 
@@ -122,6 +122,11 @@ class ModelIconMatchTest {
         assertEquals("qwen", hit("qwen3.7"))
         assertEquals("qwen", hit("qwen3.8"))
         assertEquals("qwen", hit("qwen4"))
+        // 小米 MiMo：裸 MIMO / 连字符型号 / 带网关前缀 / xiaomimimo 别名均命中 mimo
+        assertEquals("mimo", hit("MIMO"))
+        assertEquals("mimo", hit("mimo-v2-flash"))
+        assertEquals("mimo", hit("xiaomi/mimo-v2-pro"))
+        assertEquals("mimo", hit("xiaomimimo"))
         assertNull(hit("some-unknown-model"))
     }
 }

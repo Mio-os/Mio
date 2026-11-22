@@ -3,7 +3,6 @@ package com.mine.minechat.core.designsystem.component
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -26,10 +25,6 @@ import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.mine.minechat.core.designsystem.theme.LocalDarkMode
-import com.mine.minechat.core.model.NavBarMode
-
-// 全局导航栏模式下发（MainActivity 根层提供，默认 Normal 不开启液态玻璃）
-val LocalNavBarMode = compositionLocalOf { NavBarMode.Normal }
 
 private val DefaultGlassBlur = 8.dp
 private val DefaultRefractionHeight = 20.dp

@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.preset.component
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -191,7 +192,7 @@ fun PresetBody(
                     if (scrollable) {
                         Modifier
                             .verticalScroll(rememberScrollState())
-                            .padding(bottom = Dimens.segmentTabClearance)
+                            .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance)
                     } else {
                         Modifier
                     },

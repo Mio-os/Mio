@@ -13,6 +13,7 @@ import com.mine.minechat.core.model.ChatMessage
 import com.mine.minechat.core.model.ChatMessagePart
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.core.model.log.ProbeGate
+import com.mine.minechat.feature.chat.LruMap
 import com.mine.minechat.feature.chat.message.ChatScrollProbe
 import com.mine.minechat.feature.chat.message.SavedScroll
 import com.mine.minechat.feature.chat.message.parts.richtext.FinalMarkdownCache
@@ -34,6 +35,11 @@ internal data class PreparedChatContent(
     val sentImageSizes: Map<String, MediaImageSize> = emptyMap(),
 )
 
+internal data class CachedPreparedChat(
+    val inputs: MarkdownDisplayInputs,
+    val prepared: PreparedChatContent,
+)
+
 @Composable
 internal fun rememberPreparedChatContent(
     cache: FinalMarkdownCache?,
@@ -51,6 +57,7 @@ internal fun rememberPreparedChatContent(
     media: MediaRepository? = null,
     homeWindow: HomeChatWindow? = null,
     returning: HomeChatWindow.Window? = null,
+    preparedCache: LruMap<String, CachedPreparedChat>? = null,
 ): PreparedChatContent? {
     val source = content.messages
     val needsImageSizes = cache == null && media != null &&
@@ -60,18 +67,28 @@ internal fun rememberPreparedChatContent(
         if (active && !loading && session != null) SideEffect { homeWindow?.displayed(session, direct, false, inputs, media) }
         return direct
     }
-    var committed by remember(session, cache) {
-        mutableStateOf(if (active && !loading && returning?.session == session)
-            returning.restore(content, inputs, cache != null, saved, hasOlder, newerCount) else null)
-    }
-    val shownReplies = remember(session) { ShownReplies() }
     val live = source.lastOrNull()?.takeIf { it.id == content.liveReplyId && newerCount == 0 }
     val settled = if (live == null) source else source.dropLast(1)
+    var committed by remember(session, cache) {
+        val initial = when {
+            !active || loading -> null
+            returning?.session == session -> returning.restore(content, inputs, cache != null, saved, hasOlder, newerCount)
+            else -> preparedCache?.get(session)?.takeIf {
+                it.inputs == inputs &&
+                    it.prepared.messages == settled &&
+                    it.prepared.versions == content.versions &&
+                    it.prepared.hasOlder == hasOlder &&
+                    it.prepared.newerCount == newerCount
+            }?.prepared
+        }
+        mutableStateOf(initial)
+    }
+    val shownReplies = remember(session) { ShownReplies() }
     LaunchedEffect(cache, media, session, settled, content.versions, inputs, hasOlder, newerCount, loading, active, live != null) {
         if (loading || !active) return@LaunchedEffect
         val ready = committed?.bodies.orEmpty().toMutableMap()
         ready.keys.retainAll(settled.mapTo(mutableSetOf()) { it.id })
-        val imageSizes = mutableMapOf<String, MediaImageSize>()
+        val imageSizes = committed?.sentImageSizes.orEmpty().toMutableMap()
         val lookedUpImages = mutableSetOf<String>()
         suspend fun prepare(indices: Iterable<Int>) {
             if (media != null) {
@@ -122,7 +139,10 @@ internal fun rememberPreparedChatContent(
     val page = committed ?: return null
     val shown = page.withPresentedTail(content, live?.id, generating, shownReplies.messages, waitForSentImages = media != null)
     SideEffect {
-        if (active && !loading) homeWindow?.displayed(session, page, cache != null, inputs, media)
+        if (active && !loading) {
+            homeWindow?.displayed(session, page, cache != null, inputs, media)
+            if (page.tailReady) preparedCache?.set(session, CachedPreparedChat(inputs, page))
+        }
         val displayedLive = shown.messages.lastOrNull()?.takeIf { it.id == live?.id && it.parts.isNotEmpty() }
         shownReplies.messages.keys.removeAll { it != displayedLive?.id && it !in shown.finishingReplies }
         if (displayedLive != null) shownReplies.messages[displayedLive.id] = displayedLive

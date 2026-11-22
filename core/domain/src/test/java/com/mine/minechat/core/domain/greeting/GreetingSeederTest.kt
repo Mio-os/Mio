@@ -51,7 +51,6 @@ class GreetingSeederTest {
         override suspend fun updateCustomTheme(theme: CustomTheme): Boolean = TODO()
         override suspend fun deleteCustomTheme(id: String): Unit = TODO()
         override suspend fun setMessageAnimation(enabled: Boolean): Unit = TODO()
-        override suspend fun setGlassBlur(enabled: Boolean): Unit = TODO()
         override suspend fun setSidebarMode(mode: SidebarMode): Unit = TODO()
         override suspend fun setScrollBounce(enabled: Boolean): Unit = TODO()
         override suspend fun setAvatarSurge(enabled: Boolean): Unit = TODO()

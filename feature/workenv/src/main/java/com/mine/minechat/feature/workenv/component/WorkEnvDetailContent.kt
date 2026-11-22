@@ -1,6 +1,7 @@
 package com.mine.minechat.feature.workenv.component
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -101,8 +102,7 @@ internal fun WorkEnvDetailContent(
             // 骨架无框：水平边距自管
             tabModifier = Modifier
                 .weight(1f)
-                .padding(horizontal = Dimens.pageSideInset)
-                .padding(top = Dimens.spacingM),
+                .padding(horizontal = Dimens.pageSideInset),
             onEntryClick = onEntryClick,
             onBreadcrumbClick = onBreadcrumbClick,
             onEntryMore = { fileMenuFor = it },
@@ -156,7 +156,11 @@ internal fun WorkEnvDetailContent(
 private fun WorkEnvImportAction(visible: Boolean, onClick: () -> Unit) {
     if (visible) {
         IconButton(onClick = onClick) {
-            Icon(AppIcons.Datamanage_Import, contentDescription = stringResource(R.string.workenv_import_files))
+            Icon(
+                imageVector = AppIcons.Workenv_Import,
+                contentDescription = stringResource(R.string.workenv_import_files),
+                modifier = Modifier.size(Dimens.iconMedium),
+            )
         }
     }
 }

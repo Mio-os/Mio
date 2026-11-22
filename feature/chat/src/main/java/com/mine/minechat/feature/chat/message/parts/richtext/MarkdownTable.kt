@@ -70,10 +70,17 @@ internal fun buildTableModel(element: Element): TableModel? {
 // Markdown 表格（GFM pipe table）：shapes.small 圆角 + outlineVariant 边框、无内部网格线；单元格文本走 Paragraph。
 // 两阶段测量：先按内容量自然列宽（窄表均分填满视口、宽表横向滚动）→ 固定列宽重测拉齐行高；阶段一须按无界宽度量（单元格 fillMaxWidth 依赖）。
 @Composable
-internal fun MarkdownTable(element: Element, formulas: List<String>, modifier: Modifier = Modifier) {
-    val tables = LocalMarkdownArtifact.current?.tables
-    val model = if (tables != null && tables.containsKey(element)) tables[element]
+internal fun MarkdownTable(
+    element: Element,
+    formulas: List<String>,
+    modifier: Modifier = Modifier,
+    precomputedModel: TableModel? = null,
+) {
+    val model = precomputedModel ?: run {
+        val tables = LocalMarkdownArtifact.current?.tables
+        if (tables != null && tables.containsKey(element)) tables[element]
         else remember(element) { buildTableModel(element) }
+    }
     if (model == null) return
     val shape = MaterialTheme.shapes.small
     Box(

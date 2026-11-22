@@ -24,31 +24,27 @@ class BrowserSession {
     private var bridge: BrowserBridge? = null
     private var selectionSequence = 0L
     private val progress = BrowserNavigationProgress()
+    private val pauseGate = BrowserPauseGate<WebView>(WebView::onPause, WebView::onResume)
 
     fun setForeground(owner: Activity, visible: Boolean) {
-        if (visible && activity !== owner) {
-            release()
-            activity = owner
-        }
-        if (activity === owner) foreground = visible
+        if (visible && activity !== owner) { release(); activity = owner }
+        if (activity === owner) { foreground = visible; pauseGate.setForeground(visible) }
+    }
+
+    fun setPanelVisible(sessionId: String, visible: Boolean) {
+        if (mutableState.value?.sessionId == sessionId) pauseGate.setPanelVisible(visible)
     }
 
     fun destroy(owner: Activity) {
         if (activity !== owner) return
-        release()
-        activity = null
-        foreground = false
+        release(); activity = null; foreground = false
     }
 
-    fun close(sessionId: String) {
-        if (mutableState.value?.sessionId == sessionId) release()
-    }
+    fun close(sessionId: String) { if (mutableState.value?.sessionId == sessionId) release() }
 
     private fun release() {
         val view = mutableState.value?.view
-        mutableState.value = null
-        bridge?.close()
-        bridge = null
+        pauseGate.detach(); mutableState.value = null; bridge?.close(); bridge = null
         pageInvalidation = BrowserPageInvalidation()
         view?.let(::releaseWebView)
     }
@@ -216,6 +212,8 @@ class BrowserSession {
             }.also { it.install(view) }
         }
         mutableState.value = BrowserPanelState(sessionId, view, url)
+        pauseGate.setLoading(true)
+        pauseGate.attach(view)
         return view
     }
 
@@ -227,11 +225,13 @@ class BrowserSession {
         val next = panel.copy(url = snapshot.url, snapshot = snapshot, status = status,
             picking = panel.picking && !changedPage, selection = panel.selection.takeUnless { changedPage })
         mutableState.value = next
+        pauseGate.setLoading(next.status == BrowserStatus.Loading)
         if (changedPage) bridge?.display(next)
     }
 
     private fun mark(status: BrowserStatus) {
         mutableState.value = mutableState.value?.copy(status = status)
+        pauseGate.setLoading(status == BrowserStatus.Loading)
     }
 
     private fun applyPendingLoadFailure(view: WebView, url: String, finished: Boolean = false) {
@@ -273,8 +273,7 @@ class BrowserSession {
 
         override fun rendererGone(view: WebView) {
             val panel = mutableState.value?.takeIf { it.view === view } ?: return
-            bridge?.close()
-            bridge = null
+            pauseGate.detach(); bridge?.close(); bridge = null
             mutableState.value = panel.copy(view = null, snapshot = null, status = BrowserStatus.RendererGone, selection = null)
             releaseWebView(view)
         }
@@ -282,7 +281,12 @@ class BrowserSession {
 
     private suspend fun serialized(trace: BrowserTraceCall?, block: suspend () -> BrowserResult) = withContext(Dispatchers.Main.immediate) {
         operations.withLock {
-            if (trace == null) block() else trace.record({ state.value?.takeIf { it.sessionId == trace.sessionId }?.view }, block)
+            pauseGate.beginTool()
+            try {
+                if (trace == null) block() else trace.record({ state.value?.takeIf { it.sessionId == trace.sessionId }?.view }, block)
+            } finally {
+                pauseGate.setLoading(mutableState.value?.status == BrowserStatus.Loading); pauseGate.endTool()
+            }
         }
     }
 }

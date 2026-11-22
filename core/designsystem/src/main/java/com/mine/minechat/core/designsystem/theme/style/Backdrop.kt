@@ -8,7 +8,7 @@ import dev.chrisbanes.haze.HazeState
 // 页面背景 depth = 0；容器（侧边栏等）自带背景时嵌套 provide depth+1；
 // 玻璃表面解析取最近祖先各采各的——条目玻璃采侧边栏背景、侧边栏玻璃壳采页面背景。
 @Immutable
-class Backdrop(
+data class Backdrop(
     val hazeState: HazeState,
     val depth: Int = 0,
 )

@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.minechat.core.designsystem.component.CardGroup
 import com.mine.minechat.core.designsystem.component.EditorTextField
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.minechat.core.designsystem.component.WideCapsule
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
@@ -35,12 +36,13 @@ internal fun WorkEnvConfigTab(
     modifier: Modifier = Modifier,
     extensionActions: WorkEnvExtensionActions = WorkEnvExtensionActions(),
 ) {
+    val topInset = LocalSettingsTabsTopInset.current
     Column(
         modifier = modifier
             .fillMaxWidth()
-            // 滚动归各 tab 自持；底部留出悬浮药丸避让
+            // 滚动归各 tab 自持；顶/底部留出悬浮顶栏与悬浮药丸避让
             .verticalScroll(rememberScrollState())
-            .padding(bottom = Dimens.segmentTabClearance),
+            .padding(top = topInset + Dimens.spacingM, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
         CardGroup(title = { Text(stringResource(R.string.workenv_config_section)) }) {

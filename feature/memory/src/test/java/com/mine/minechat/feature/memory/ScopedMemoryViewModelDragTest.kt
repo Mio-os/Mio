@@ -3,6 +3,7 @@ package com.mine.minechat.feature.memory
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
@@ -117,5 +118,29 @@ class ScopedMemoryViewModelDragTest {
         assertTrue(repo.reorderCalls.isEmpty(), "无拖动零写")
         repo.emitFiles(MemoryScope.global(), listOf(mem("p1", 0).copy(updatedAt = 1L)))
         assertEquals(listOf(1L), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.updatedAt }, "未拖拽时回流照常进 UI")
+    }
+
+    @Test
+    fun `松手写库未完成及旧序回流不闪回终序到场后恢复`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repo = FakeMemoryRepository().apply { reorderGate = gate }
+        val vm = vm(repo)
+        subscribe(vm)
+        vm.bind(MemoryScope.global())
+        repo.emitFiles(MemoryScope.global(), listOf(mem("p1", 0), mem("p2", 1)))
+        vm.onMove(0, 1) // [p2, p1]
+        vm.onDragFinished()
+        // 写库未提交时旧序回流不得闪回
+        repo.emitFiles(MemoryScope.global(), listOf(mem("p1", 0).copy(updatedAt = 1L), mem("p2", 0)))
+        assertEquals(listOf("p2", "p1"), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name })
+        // 提交后迟到的旧序回流仍屏蔽
+        gate.complete(Unit)
+        assertEquals(listOf("p2", "p1"), repo.reorderCalls.single().third)
+        repo.emitFiles(MemoryScope.global(), listOf(mem("p1", 0).copy(updatedAt = 2L), mem("p2", 1)))
+        assertEquals(listOf("p2", "p1"), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name })
+        // 终序回流到场后解锁
+        repo.emitFiles(MemoryScope.global(), listOf(mem("p2", 0).copy(updatedAt = 3L), mem("p1", 1)))
+        assertEquals(listOf("p2", "p1"), vm.shownByCategory.value[MemoryCategory.PROFILE]?.map { it.name })
+        assertEquals(3L, vm.shownByCategory.value[MemoryCategory.PROFILE]?.first()?.updatedAt)
     }
 }

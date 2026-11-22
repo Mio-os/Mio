@@ -1,5 +1,8 @@
 package com.mine.minechat.feature.chat.component
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +39,7 @@ private val topBarCircleIconSize = 20.dp
 private val topBarCircleSideInset = 12.dp
 private val topBarCircleTopInset = 6.dp
 private val topBarPillCornerRadius = 20.dp
+private const val topBarViewIconFadeMillis = 150
 
 // 悬浮顶栏高度，用于计算消息首项的顶部内衬
 internal val chatTopBarFloatingHeight: Dp = topBarCircleSize + topBarCircleTopInset
@@ -69,7 +73,7 @@ internal fun ChatTopBar(
         Row(Modifier.height(topBarCircleSize).surface(surfaceStyle, RoundedCornerShape(topBarPillCornerRadius), hazeState)) {
             ChatTopBarPillButton(AppIcons.Chat_Menu, stringResource(R.string.chat_open_menu), onMenuClick)
             SessionViewMenu(view, select, composer, effectiveConfig, editDirectory) { open ->
-                ChatTopBarPillButton(AppIcons.Layout, "会话视图，当前${view.title}", open)
+                ChatTopBarViewButton(view = view, onClick = open)
             }
         }
         Row(
@@ -96,6 +100,35 @@ internal fun ChatTopBar(
                 icon = AppIcons.Chat_New,
                 contentDescription = stringResource(R.string.chat_new_chat),
                 onClick = onNewChatClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChatTopBarViewButton(
+    view: SessionView,
+    onClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(topBarCircleSize).clickable(onClick = onClick),
+    ) {
+        Crossfade(
+            targetState = view,
+            animationSpec = tween(topBarViewIconFadeMillis, easing = FastOutSlowInEasing),
+            label = "chat-top-bar-view-icon",
+        ) { current ->
+            val icon = when (current) {
+                SessionView.Chat -> AppIcons.Layout
+                SessionView.Trace -> AppIcons.History
+                SessionView.Stats -> AppIcons.Chat_Gauge
+            }
+            Icon(
+                imageVector = icon,
+                contentDescription = "会话视图，当前${current.title}",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(topBarCircleIconSize),
             )
         }
     }

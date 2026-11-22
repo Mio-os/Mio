@@ -73,6 +73,7 @@ object BrandIconResolver {
         "豆包语音" to "doubao",
         "小米" to "xiaomimimo",
         "小米mimo" to "xiaomimimo",
+        "mimo" to "xiaomimimo",
         "阶跃星辰" to "stepfun",
         "腾讯云" to "tencentcloud",
         "腾讯" to "tencentcloud",
@@ -178,6 +179,8 @@ object BrandIconResolver {
         "agnesai" to setOf("agnes"),
         // Qwen：版本号粘在品牌词上的命名族（qwen3/qwen3.5/qwen3.7/qwen3.8 剥完都是 qwen3；qwen 3.6 剥完是 qwen 本身）
         "qwen" to setOf("qwen3", "qwen4"),
+        // 小米 MiMo：基名 mimo 天然命中；兼容 xiaomimimo 写法
+        "mimo" to setOf("xiaomimimo"),
     )
 
     private fun cacheFor(context: Context): Map<BrandIconType, Map<String, AssetVariants>> =

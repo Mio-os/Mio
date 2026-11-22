@@ -21,6 +21,7 @@ import com.mine.minechat.core.designsystem.component.BrandIconType
 import com.mine.minechat.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.minechat.core.designsystem.component.EntityCard
 import com.mine.minechat.core.designsystem.component.EmptyStateHint
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
 import com.mine.minechat.core.model.Provider
@@ -28,6 +29,7 @@ import com.mine.minechat.core.model.ProviderType
 import com.mine.minechat.feature.provider.ProviderTemplate
 import com.mine.minechat.feature.provider.ProviderUiState
 import com.mine.minechat.feature.provider.R
+import kotlinx.coroutines.flow.drop
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -91,6 +93,7 @@ private fun ProviderReorderableList(
 
     LaunchedEffect(reorderableState) {
         snapshotFlow { reorderableState.isAnyItemDragging }
+            .drop(1)
             .collect { dragging ->
                 if (!dragging) onDragFinished()
             }
@@ -100,7 +103,7 @@ private fun ProviderReorderableList(
         state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = Dimens.pageSideInset, end = Dimens.pageSideInset,
-            top = Dimens.spacingL, bottom = Dimens.segmentTabClearance),
+            top = LocalSettingsTabsTopInset.current + Dimens.spacingL, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         items(providers, key = { it.id }) { provider ->

@@ -3,8 +3,10 @@ package com.mine.minechat.feature.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.ChatSelection
+import com.mine.minechat.core.domain.repository.DaylightRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.ChatSession
+import com.mine.minechat.core.model.DaylightSchedule
 import com.mine.minechat.feature.chat.viewstate.ChatViewStateStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -27,7 +29,10 @@ class ChatDrawerViewModel internal constructor(
     private val sessionRepo: SessionRepository,
     private val viewState: ChatViewStateStore,
     private val sessionDeletion: SessionDeletion,
+    private val daylightRepo: DaylightRepository,
 ) : ViewModel() {
+
+    val daylight: StateFlow<DaylightSchedule> = daylightRepo.schedule
 
     val items: StateFlow<List<SessionListItem>> = selection.currentAssistantId
         .flatMapLatest { id -> sessionRepo.observeByAssistant(id) }
@@ -71,6 +76,13 @@ class ChatDrawerViewModel internal constructor(
     // 多选删：同一用例，一次传整批。
     fun deleteSessions(ids: List<String>) {
         sessionDeletion.delete(ids)
+    }
+
+    fun hasLocationPermission(): Boolean = daylightRepo.hasLocationPermission()
+
+    // 抽屉展开按需刷新（force=false）或点击/授权后强制刷新（force=true）
+    fun refreshDaylight(force: Boolean = false) {
+        viewModelScope.launch { daylightRepo.refreshIfNeeded(force = force) }
     }
 
     // 入参已按 pinned DESC, updated_at DESC 排好：置顶块开头插置顶头；非置顶按 LocalDate 变化插日期头。

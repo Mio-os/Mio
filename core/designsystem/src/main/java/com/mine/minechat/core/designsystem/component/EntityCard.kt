@@ -1,22 +1,32 @@
 package com.mine.minechat.core.designsystem.component
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -30,7 +40,8 @@ import com.mine.minechat.core.designsystem.theme.style.surface
 import com.mine.minechat.core.designsystem.theme.textColors
 
 // 类/容器卡片（全项目列表气泡唯一标准，禁止私有变体）：行首图标 + 名称/副标题 + 可选徽标
-// + 可选尾部控件 + 「更多」三点，点卡片进详情；leading 非空时覆盖默认 EntityIcon
+// + 可选尾部控件 + 「更多」三点，点卡片进详情；leading 非空时覆盖默认 EntityIcon；
+// grouped = true 时按 isFirst / isLast 派发 CardGroup 同款 20dp/4dp 拼合圆角（按下浮起全圆角）
 @Composable
 fun EntityCard(
     title: String,
@@ -45,19 +56,26 @@ fun EntityCard(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     onMore: (() -> Unit)? = null,
+    grouped: Boolean = false,
+    isFirst: Boolean = true,
+    isLast: Boolean = true,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val cardShape = rememberEntityCardShape(grouped, isFirst, isLast, interactionSource)
     Card(
         // 填充归 surface 收口（surfaceBright 纯色槽），Card 只做壳与涟漪
+        shape = cardShape,
         modifier = modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceBright), MaterialTheme.shapes.medium),
+            .surface(solidStyle(SchemeColorSlot.SurfaceBright), cardShape),
         onClick = onClick,
+        interactionSource = interactionSource,
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(Dimens.entityCardPadding),
+                .padding(horizontal = Dimens.entityCardPadding, vertical = Dimens.entityCardPaddingV),
             horizontalArrangement = Arrangement.spacedBy(Dimens.entityCardContentGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -81,6 +99,32 @@ fun EntityCard(
             EntityCardMoreButton(onMore = onMore)
         }
     }
+}
+
+// 成组模式圆角派发：未成组走默认 medium(12dp)；成组走 CardGroup 同款 20dp 外圆角 / 4dp 内圆角（按下微扩全圆角）
+@Composable
+private fun rememberEntityCardShape(
+    grouped: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
+    interactionSource: MutableInteractionSource,
+): Shape {
+    if (!grouped) return MaterialTheme.shapes.medium
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val topCorner by animateDpAsState(
+        targetValue = if (isPressed || isFirst) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
+        label = "EntityCardTopCorner",
+    )
+    val bottomCorner by animateDpAsState(
+        targetValue = if (isPressed || isLast) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
+        label = "EntityCardBottomCorner",
+    )
+    return RoundedCornerShape(
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomStart = bottomCorner,
+        bottomEnd = bottomCorner,
+    )
 }
 
 // 行首图标：leading 逃生槽非空时整体覆盖，否则走内置 EntityIcon 分发
@@ -132,14 +176,21 @@ private fun EntityCardTitleColumn(
     }
 }
 
-// 右侧「更多」三点钮：onMore 为空则不渲染
+// 右侧「更多」三点钮：onMore 为空则不渲染；40dp 圆槽（与双行文字同高，单双行统一 64dp 且保留足够触控热区）
 @Composable
 private fun EntityCardMoreButton(onMore: (() -> Unit)?) {
     if (onMore == null) return
-    IconButton(onClick = onMore) {
+    Box(
+        modifier = Modifier
+            .size(Dimens.entityCardMoreSize)
+            .clip(CircleShape)
+            .clickable(onClick = onMore),
+        contentAlignment = Alignment.Center,
+    ) {
         Icon(
             imageVector = AppIcons.More_Vertical,
             contentDescription = stringResource(R.string.common_more),
+            modifier = Modifier.size(Dimens.iconMedium),
         )
     }
 }

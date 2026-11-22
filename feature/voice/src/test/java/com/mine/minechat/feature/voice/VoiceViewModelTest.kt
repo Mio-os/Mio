@@ -108,6 +108,28 @@ class VoiceViewModelTest {
     }
 
     @Test
+    fun `详情页启用并保存自动停用同方向其他条且不影响异方向`() = runTest(dispatcher) {
+        val a1 = profile("a1", VoiceKind.ASR).copy(baseUrl = "https://voice.test", path = "/asr", enabled = true)
+        val a2 = profile("a2", VoiceKind.ASR).copy(baseUrl = "https://voice.test", path = "/asr", enabled = false)
+        val t1 = profile("t1", VoiceKind.TTS).copy(baseUrl = "https://voice.test", path = "/tts", enabled = true)
+        val repo = FakeRepo(listOf(a1, a2, t1))
+        val detail = VoiceDetailViewModel(repo)
+        detail.load("a2")
+        advanceUntilIdle()
+        detail.onEnabledChange(true)
+        detail.save()
+        advanceUntilIdle()
+        assertFalse(repo.state.value.single { it.id == "a1" }.enabled, "同方向旧启用条自动关闭")
+        assertTrue(repo.state.value.single { it.id == "a2" }.enabled, "当前配置已启用")
+        assertTrue(repo.state.value.single { it.id == "t1" }.enabled, "异方向不受影响")
+        // 关闭当前配置再保存
+        detail.onEnabledChange(false)
+        detail.save()
+        advanceUntilIdle()
+        assertFalse(repo.state.value.single { it.id == "a2" }.enabled)
+    }
+
+    @Test
     fun `列表按方向分流到两个页签`() = runTest(dispatcher) {
         val repo = FakeRepo(listOf(profile("t1", VoiceKind.TTS), profile("a1", VoiceKind.ASR)))
         val s = state(VoiceViewModel(repo))

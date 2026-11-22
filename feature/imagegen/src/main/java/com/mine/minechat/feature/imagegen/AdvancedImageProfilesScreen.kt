@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.imagegen
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -80,7 +81,7 @@ private fun ProfileList(
     }
     LazyColumn(
         contentPadding = PaddingValues(start = Dimens.pageSideInset, end = Dimens.pageSideInset,
-            top = Dimens.spacingL, bottom = Dimens.segmentTabClearance),
+            top = LocalSettingsTabsTopInset.current + Dimens.spacingL, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         modifier = Modifier.fillMaxSize(),
     ) {

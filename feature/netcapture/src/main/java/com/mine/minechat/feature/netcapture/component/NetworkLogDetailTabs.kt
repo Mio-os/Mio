@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.netcapture.component
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,7 +56,7 @@ internal fun OverviewContent(entry: NetworkLogEntry) {
                 .padding(
                     start = SheetContentSideInset,
                     end = SheetContentSideInset,
-                    top = SheetContentTopInset,
+                    top = LocalSettingsTabsTopInset.current + SheetContentTopInset,
                     bottom = Dimens.segmentTabClearance,
                 ),
             verticalArrangement = Arrangement.spacedBy(SheetSectionSpacing),
@@ -103,7 +104,7 @@ internal fun HeadersContent(requestHeaders: Map<String, String>, responseHeaders
                 .padding(
                     start = SheetContentSideInset,
                     end = SheetContentSideInset,
-                    top = SheetContentTopInset,
+                    top = LocalSettingsTabsTopInset.current + SheetContentTopInset,
                     bottom = Dimens.segmentTabClearance,
                 ),
             verticalArrangement = Arrangement.spacedBy(SheetSectionSpacing),

@@ -1,9 +1,10 @@
 package com.mine.minechat.feature.chat.message.parts.richtext
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import com.mine.minechat.core.model.cache.SynchronizedLruCache
 import com.mine.minechat.core.model.log.MineLog
 import com.mine.minechat.feature.chat.message.RichPerfProbe
-import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -11,10 +12,28 @@ import kotlinx.coroutines.sync.withLock
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
+import org.jsoup.nodes.Node
 import java.util.IdentityHashMap
 
-// 单条消息的完整渲染前置产物：markdown 解析结果（html + 公式表）+ jsoup DOM（已清洗）+ 清洗报告。
-// DOM 下游全程只读可跨组合共享；nodeIndex = 节点身份序号表（记忆化键的"产物世代"来源），必须随产物一起被 LRU 逐出。
+// 顶层 Markdown 块的不可变稳定包装：按跨世代内容签名判等，使 Strong Skipping 在流式增量解析时
+// 直接跳过前序已闭合的块（0 重组/0 测量），同时随块携带预计算的代码/表格产物避免订阅高频 Local。
+@Immutable
+internal class StableMarkdownBlock(
+    val signature: String,
+    val node: Node,
+    val formulas: List<String>,
+    val codeSource: MarkdownCodeSource? = null,
+    val preOrdinal: Int? = null,
+    val tableModel: TableModel? = null,
+) {
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is StableMarkdownBlock && preOrdinal == other.preOrdinal && signature == other.signature)
+
+    override fun hashCode(): Int = 31 * signature.hashCode() + (preOrdinal ?: 0)
+}
+
+// 单条消息的完整渲染前置产物：markdown 解析结果（html + 公式表）+ jsoup DOM（已清洗）+ 块级稳定包装。
+// DOM 下游全程只读可跨组合共享。
 internal class MarkdownArtifact(
     val formulas: List<String>,
     val document: Document,
@@ -32,6 +51,7 @@ internal class MarkdownArtifact(
     val preOrdinals = IdentityHashMap<Element, Int>()
     val codeBlocks = IdentityHashMap<Element, MarkdownCodeSource>()
     val tables = IdentityHashMap<Element, TableModel?>()
+    val stableBlocks: List<StableMarkdownBlock>
 
     init {
         preElements.forEachIndexed { index, element ->
@@ -39,10 +59,21 @@ internal class MarkdownArtifact(
             codeBlocks[element] = markdownCodeSource(element)
         }
         document.select("table").forEach { tables[it] = buildTableModel(it) }
+        stableBlocks = blocks.map { node ->
+            val element = node as? Element
+            StableMarkdownBlock(
+                signature = blockContentSignature(node, formulas),
+                node = node,
+                formulas = formulas,
+                codeSource = element?.let(codeBlocks::get),
+                preOrdinal = element?.let(preOrdinals::get),
+                tableModel = element?.let(tables::get),
+            )
+        }
     }
 }
 
-internal val LocalMarkdownArtifact = staticCompositionLocalOf<MarkdownArtifact?> { null }
+internal val LocalMarkdownArtifact = compositionLocalOf<MarkdownArtifact?> { null }
 private val MarkdownDispatcher = Dispatchers.Default.limitedParallelism(2)
 private val MarkdownParseLocks = Array(32) { Mutex() }
 

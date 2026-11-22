@@ -170,9 +170,8 @@ class VoiceScreenLayoutTest {
             MineChatTheme {
                 VoiceContent(
                     kind = VoiceKind.ASR,
-                    profiles = listOf(profile(VoiceKind.ASR, VoiceProtocol.MiMo)),
+                    profiles = listOf(profile(VoiceKind.ASR, VoiceProtocol.MiMo).copy(enabled = true)),
                     onProfileClick = {},
-                    onToggleEnabled = {},
                     onDeleteRequest = {},
                 )
             }
@@ -189,7 +188,6 @@ class VoiceScreenLayoutTest {
                     kind = VoiceKind.TTS,
                     profiles = emptyList(),
                     onProfileClick = {},
-                    onToggleEnabled = {},
                     onDeleteRequest = {},
                 )
             }

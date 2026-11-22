@@ -5,8 +5,7 @@
     <string name="creation_tab_image">图片</string>
     <string name="creation_tab_video">视频</string>
     <string name="creation_prompt">画面描述</string>
-    <string name="creation_example">例如：傍晚的海岸，最后一束光落在潮线上。</string>
-    <string name="creation_video_example">例如：海浪拍打礁石，航拍镜头缓缓推进。</string>
+    <string name="creation_prompt_placeholder">输入提示词</string>
     <string name="creation_select_source">选择生成来源</string>
     <string name="creation_select_video_source">选择视频来源</string>
     <string name="creation_source_models">通用模型</string>
@@ -25,7 +24,7 @@
     <string name="creation_count">%1$d 件</string>
     <string name="creation_composer_hint">调用已选提供商直接出图</string>
     <string name="creation_video_composer_hint">调用已选视频配置异步生成</string>
-    <string name="creation_empty_works">暂无图片作品</string>
-    <string name="creation_empty_video_works">暂无视频作品</string>
+    <string name="creation_empty_works">暂无</string>
+    <string name="creation_empty_video_works">暂无</string>
     <string name="creation_thumbnail_unavailable">缩略图暂不可用</string>
 </resources>

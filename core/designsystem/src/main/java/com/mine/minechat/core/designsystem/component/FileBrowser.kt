@@ -1,5 +1,16 @@
 package com.mine.minechat.core.designsystem.component
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,8 +29,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
@@ -28,6 +41,14 @@ import com.mine.minechat.core.designsystem.theme.textColors
 
 private val entryIconSize = 20.dp
 private val noListBottomPadding = 0.dp
+// 目录切换 Shared Axis X 动效参数：220ms 轻横滑（1/5 宽）+ 淡入淡出，进深向右→左，回退反向
+private const val DirectoryAnimMillis = 220
+private const val DirectorySlideDivisor = 5
+
+private data class FileBrowserPage<T>(
+    val breadcrumb: List<String>,
+    val entries: List<T>,
+)
 
 // entrySizeBytes 返回 null 表示目录。面包屑回调的 -1 表示根目录。
 @Composable
@@ -44,22 +65,36 @@ fun <T> FileBrowser(
     modifier: Modifier = Modifier,
     listBottomPadding: Dp = noListBottomPadding,
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        FileBreadcrumb(rootLabel, breadcrumb, onBreadcrumbClick)
-        if (entries.isEmpty()) {
-            EmptyStateHint(text = emptyText, modifier = Modifier.fillMaxSize())
+    val topInset = LocalSettingsTabsTopInset.current
+    AnimatedContent(
+        targetState = FileBrowserPage(breadcrumb, entries),
+        contentKey = { it.breadcrumb },
+        transitionSpec = { directorySharedAxisX() },
+        modifier = modifier
+            .fillMaxWidth()
+            .clipToBounds(),
+        label = "FileBrowserDirectory",
+    ) { page ->
+        if (page.entries.isEmpty()) {
+            Column(modifier = Modifier.fillMaxSize().padding(top = topInset)) {
+                FileBreadcrumb(rootLabel, page.breadcrumb, onBreadcrumbClick)
+                EmptyStateHint(text = emptyText, modifier = Modifier.fillMaxSize())
+            }
         } else {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(bottom = listBottomPadding),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+                    .padding(top = topInset, bottom = listBottomPadding),
+                verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
             ) {
-                entries.forEach { entry ->
+                FileBreadcrumb(rootLabel, page.breadcrumb, onBreadcrumbClick)
+                page.entries.forEachIndexed { index, entry ->
                     FileBrowserCard(
                         name = entryName(entry),
                         sizeBytes = entrySizeBytes(entry),
+                        isFirst = index == 0,
+                        isLast = index == page.entries.lastIndex,
                         onClick = { onEntryClick(entry) },
                         onMore = { onEntryMore(entry) },
                     )
@@ -67,6 +102,16 @@ fun <T> FileBrowser(
             }
         }
     }
+}
+
+// Shared Axis X 目录切换转场：按面包屑深度判方向（进子目录正向、回上一级反向），同目录刷新不触发转场。
+private fun <T> AnimatedContentTransitionScope<FileBrowserPage<T>>.directorySharedAxisX(): ContentTransform {
+    val dir = if (targetState.breadcrumb.size >= initialState.breadcrumb.size) 1 else -1
+    val slideSpec = tween<IntOffset>(DirectoryAnimMillis, easing = FastOutSlowInEasing)
+    val fadeSpec = tween<Float>(DirectoryAnimMillis, easing = FastOutSlowInEasing)
+    return ((slideInHorizontally(slideSpec) { it / DirectorySlideDivisor * dir } + fadeIn(fadeSpec)) togetherWith
+        (slideOutHorizontally(slideSpec) { -it / DirectorySlideDivisor * dir } + fadeOut(fadeSpec)))
+        .using(SizeTransform(clip = false))
 }
 
 @Composable
@@ -107,12 +152,22 @@ private fun BreadcrumbSegment(label: String, isCurrent: Boolean, onClick: () -> 
 }
 
 @Composable
-private fun FileBrowserCard(name: String, sizeBytes: Long?, onClick: () -> Unit, onMore: () -> Unit) {
+private fun FileBrowserCard(
+    name: String,
+    sizeBytes: Long?,
+    isFirst: Boolean,
+    isLast: Boolean,
+    onClick: () -> Unit,
+    onMore: () -> Unit,
+) {
     EntityCard(
         title = name,
         subtitle = sizeBytes?.let(::formatFileSize),
         onClick = onClick,
         onMore = onMore,
+        grouped = true,
+        isFirst = isFirst,
+        isLast = isLast,
         leading = {
             Icon(
                 imageVector = if (sizeBytes == null) AppIcons.Workenv_Folder else AppIcons.Workenv_File,

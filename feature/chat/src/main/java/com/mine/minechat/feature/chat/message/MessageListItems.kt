@@ -144,10 +144,12 @@ internal fun LazyListScope.messageItems(
                 ttsPhase = ttsPhase,
                 flowRun = flowRun.takeIf { message.role == ChatRole.Assistant },
                 readOnly = readOnly,
-                onListen = if (ttsPhase != null && ttsController != null) {
-                    { text -> ttsController.toggle(message.id, text) }
-                } else {
-                    null
+                onListen = remember(ttsController, message.id, ttsPhase != null) {
+                    if (ttsPhase != null && ttsController != null) {
+                        { text: String -> ttsController.toggle(message.id, text) }
+                    } else {
+                        null
+                    }
                 },
             )
             if (flowRun != null && message.role == ChatRole.User) {

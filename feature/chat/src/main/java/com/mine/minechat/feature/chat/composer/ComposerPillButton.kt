@@ -9,6 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -17,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.component.LocalHomeZoomAnchor
 import com.mine.minechat.core.designsystem.component.ShortDoubleTapGestureLayer
 import com.mine.minechat.core.designsystem.component.rememberVibrator
@@ -41,6 +44,8 @@ internal fun ComposerDecorPill(
     // 语音输入状态/响度（null = 只读页不启用语音；Recording 期胶囊画波形）。
     voiceState: StateFlow<VoiceInputState>?,
     pillAmplitude: StateFlow<Float>?,
+    topTouchInset: Dp = 0.dp,
+    bottomTouchInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
     val vibrate = rememberVibrator()
@@ -72,39 +77,51 @@ internal fun ComposerDecorPill(
         pillBorderColorStops(extColors.pillGlowBlue, extColors.pillGlowRed, extColors.pillGlowYellow, extColors.pillGlowGreen)
     }
     val waveform = ComposerPillWaveform.rememberPillWaveform(voiceState, pillAmplitude)
-    ShortDoubleTapGestureLayer(
-        onTap = { vibrate(pillHapticMs); onAttachTap() },
-        onDoubleTap = { vibrate(pillHapticMs); onPillDoubleClick() },
-        onLongPress = {
-            vibrate(pillHapticMs)
-            onPillVoiceStart()
-        },
-        onLongPressEnd = onPillVoiceEnd,
-        modifier = modifier
-            .size(width = ComposerDimens.pillWidth, height = ComposerDimens.buttonSize)
-            // Container Transform：报整块矩形（bounds+圆角的 morph 起点），不再只报中心
-            .onGloballyPositioned {
-                homeAnchor?.pillRect = it.boundsInRoot()
+    Box(
+        modifier = modifier.size(
+            width = ComposerDimens.pillWidth,
+            height = ComposerDimens.buttonSize + topTouchInset + bottomTouchInset,
+        ),
+    ) {
+        ShortDoubleTapGestureLayer(
+            onTap = { vibrate(pillHapticMs); onAttachTap() },
+            onDoubleTap = { vibrate(pillHapticMs); onPillDoubleClick() },
+            onLongPress = {
+                vibrate(pillHapticMs)
+                onPillVoiceStart()
             },
-        content = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .drawWithCache {
-                        if (waveform != null) {
-                            onDrawBehind { drawPillWaveform(waveform, handleColor) }
-                        } else {
-                            drawDecorPillFace(
-                                handleColor = handleColor,
-                                borderStops = borderStops,
-                                borderAnimating = borderAnimating,
-                                awaitingFirstToken = awaitingFirstToken,
-                                pulseAlpha = { pulseAlphaState?.value ?: 1f },
-                                spinDeg = { spinDegState?.value ?: 0f },
-                            )
-                        }
-                    },
-            )
-        },
-    )
+            onLongPressEnd = onPillVoiceEnd,
+            modifier = Modifier.fillMaxSize(),
+            content = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = topTouchInset, bottom = bottomTouchInset)
+                        .drawWithCache {
+                            if (waveform != null) {
+                                onDrawBehind { drawPillWaveform(waveform, handleColor) }
+                            } else {
+                                drawDecorPillFace(
+                                    handleColor = handleColor,
+                                    borderStops = borderStops,
+                                    borderAnimating = borderAnimating,
+                                    awaitingFirstToken = awaitingFirstToken,
+                                    pulseAlpha = { pulseAlphaState?.value ?: 1f },
+                                    spinDeg = { spinDegState?.value ?: 0f },
+                                )
+                            }
+                        },
+                )
+            },
+        )
+        // Container Transform 锚点：无触控拦截、不受按压缩放污染，精确上报视觉 128dp×32dp 胶囊矩形
+        Box(
+            modifier = Modifier
+                .padding(top = topTouchInset, bottom = bottomTouchInset)
+                .size(width = ComposerDimens.pillWidth, height = ComposerDimens.buttonSize)
+                .onGloballyPositioned {
+                    homeAnchor?.pillRect = it.boundsInRoot()
+                },
+        )
+    }
 }

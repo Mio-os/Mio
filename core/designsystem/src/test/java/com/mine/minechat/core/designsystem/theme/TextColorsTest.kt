@@ -3,8 +3,10 @@ package com.mine.minechat.core.designsystem.theme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
-import com.mine.minechat.core.designsystem.theme.preset.BrandPreset
 import com.mine.minechat.core.designsystem.theme.preset.ClaudePreset
+import com.mine.minechat.core.designsystem.theme.preset.InkstonePreset
+import com.mine.minechat.core.designsystem.theme.preset.MacaronPreset
+import com.mine.minechat.core.designsystem.theme.preset.PineInkPreset
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -47,15 +49,26 @@ class TextColorsTest {
     }
 
     @Test
-    fun `Brand 明暗两套角色映射直通`() {
-        assertRoles(BrandPreset.standardLight, lightExtendColors())
-        assertRoles(BrandPreset.standardDark, darkExtendColors())
-    }
-
-    @Test
-    fun `Claude 明暗两套角色映射直通`() {
-        assertRoles(ClaudePreset.standardLight, lightExtendColors())
-        assertRoles(ClaudePreset.standardDark, darkExtendColors())
+    fun `全量内置预设明暗两套角色映射直通且关键文字对比度达标`() {
+        val presets = listOf(ClaudePreset, MacaronPreset, PineInkPreset, InkstonePreset)
+        assertEquals(presets.map { it.id }, PresetThemes.map { it.id })
+        presets.forEach { preset ->
+            assertRoles(preset.standardLight, lightExtendColors())
+            assertRoles(preset.standardDark, darkExtendColors())
+            listOf(preset.standardLight, preset.standardDark).forEach { s ->
+                assertTrue(contrast(s.onSurface, s.surface) >= 7.0, "${preset.id} onSurface/surface 对比度不足")
+                assertTrue(contrast(s.onSurfaceVariant, s.surface) >= 4.5, "${preset.id} onSurfaceVariant/surface 对比度不足")
+                val minPrimary = if (preset.id == ClaudePreset.id) 3.5 else 4.5
+                assertTrue(contrast(s.onPrimary, s.primary) >= minPrimary, "${preset.id} onPrimary/primary 对比度不足")
+                assertTrue(contrast(s.onPrimaryContainer, s.primaryContainer) >= 4.5, "${preset.id} onPrimaryContainer/primaryContainer 对比度不足")
+                assertTrue(contrast(s.onSecondaryContainer, s.secondaryContainer) >= 4.5, "${preset.id} onSecondaryContainer/secondaryContainer 对比度不足")
+                assertTrue(contrast(s.onTertiaryContainer, s.tertiaryContainer) >= 4.5, "${preset.id} onTertiaryContainer/tertiaryContainer 对比度不足")
+            }
+            assertTrue(
+                contrast(preset.standardDark.outline, preset.standardDark.surface) >= 3.0,
+                "${preset.id} 深色 outline/surface 对比度不足（输入框边框不明显）",
+            )
+        }
     }
 
     @Test
@@ -80,7 +93,7 @@ class TextColorsTest {
 
     @Test
     fun `disabled 为 onSurface 38%`() {
-        val roles = textColors(BrandPreset.standardLight, lightExtendColors())
-        assertEquals(BrandPreset.standardLight.onSurface.copy(alpha = TextDisabledAlpha), roles.disabled)
+        val roles = textColors(ClaudePreset.standardLight, lightExtendColors())
+        assertEquals(ClaudePreset.standardLight.onSurface.copy(alpha = TextDisabledAlpha), roles.disabled)
     }
 }

@@ -3,6 +3,7 @@ package com.mine.minechat.feature.provider
 import com.mine.minechat.core.domain.repository.ProviderRepository
 import com.mine.minechat.core.model.Provider
 import com.mine.minechat.core.model.ProviderType
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,10 +40,14 @@ class ProviderViewModelTest {
         val upserts = mutableListOf<Provider>()
         val deletes = mutableListOf<String>()
         val reorders = mutableListOf<List<String>>()
+        var reorderGate: CompletableDeferred<Unit>? = null
         override suspend fun getById(id: String): Provider? = null
         override suspend fun upsert(provider: Provider) { upserts += provider }
         override suspend fun delete(id: String) { deletes += id }
-        override suspend fun reorder(orderedIds: List<String>) { reorders += orderedIds }
+        override suspend fun reorder(orderedIds: List<String>) {
+            reorderGate?.await()
+            reorders += orderedIds
+        }
     }
 
     private fun p(id: String) = Provider(id = id, name = id, type = ProviderType.OpenAI)
@@ -99,6 +104,34 @@ class ProviderViewModelTest {
         vm.onDragFinished() // 连点 → 不重复写
         assertEquals(1, repo.reorders.size)
         assertEquals(listOf("c", "a", "b"), repo.reorders.single())
+    }
+
+    @Test
+    fun `松手写库未完成及旧序回流均不闪回终序到达后恢复`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val repo = FakeProviderRepository().apply {
+            providers.value = listOf(p("a"), p("b"), p("c"))
+            reorderGate = gate
+        }
+        val vm = ProviderViewModel(repo)
+        subscribe(vm)
+        vm.onMove(0, 1) // [b, a, c]
+        vm.onDragFinished()
+        // 写库尚未提交时 Room 吐出旧序/半成品序：不得覆盖内存终序
+        repo.providers.value = listOf(p("a").copy(name = "A-mid"), p("b"), p("c"))
+        assertEquals(listOf("b", "a", "c"), vm.uiState.value.providers.map { it.id })
+        // 写库提交后，若仍有在途旧序迟到：仍屏蔽
+        gate.complete(Unit)
+        assertEquals(listOf("b", "a", "c"), repo.reorders.single())
+        repo.providers.value = listOf(p("a").copy(name = "A-stale"), p("b"), p("c"))
+        assertEquals(listOf("b", "a", "c"), vm.uiState.value.providers.map { it.id })
+        // 终序回流到场：解除等待并采纳字段更新
+        repo.providers.value = listOf(p("b").copy(name = "B-new"), p("a"), p("c"))
+        assertEquals(listOf("b", "a", "c"), vm.uiState.value.providers.map { it.id })
+        assertEquals("B-new", vm.uiState.value.providers.first().name)
+        // 此后外部回流恢复正常驱动
+        repo.providers.value = listOf(p("c"), p("b"), p("a"))
+        assertEquals(listOf("c", "b", "a"), vm.uiState.value.providers.map { it.id })
     }
 
     @Test

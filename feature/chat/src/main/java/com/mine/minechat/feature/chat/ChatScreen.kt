@@ -93,53 +93,47 @@ fun ChatScreen(
     val expandEditCallback = chatMessageEditor(viewModel, onPushTextEditorRoute)
     // 通知接线：维护「聊天页在屏」+ 首次点发送时申请通知权限
     val notifyGate = rememberChatNotificationGate(viewModel.notifier)
-    // 输入栏胶囊显示名（唯一口径 ModelInfo.displayName：无名回退 wire 名）；id 是库主键（UUID）不可读
-    val modelName = models.firstOrNull { it.id == currentModelId }?.displayName.orEmpty()
-    // 当前生效协议：currentModelId → 模型 → 提供商 → 类型（与请求侧/助手思考子页同一解析口径）；null = 未选或已删 ⇒ 配置区按 OpenAI 兜底
-    val providerType = providerTypeOf(currentModelId, models, providers)
-    // 思考是模型资源属性：当前模型没配 = 跟随协议默认；面板显示并可弹窗快捷切档（写回模型）。
-    val thinking = models.firstOrNull { it.id == currentModelId }?.thinking
-        ?: providerType?.defaultThinking()
-        ?: com.mine.minechat.core.model.ThinkingConfig()
-    // 展示三合一（渲染配置/宏上下文/当前助手）+ 提示条 + 输入栏捆绑包
+    val chatModels = remember(models) { models.chatSelectable() }
+    val modelName = remember(models, currentModelId) { models.firstOrNull { it.id == currentModelId }?.displayName.orEmpty() }
+    val thinking = remember(models, providers, currentModelId) {
+        val providerType = providerTypeOf(currentModelId, models, providers)
+        models.firstOrNull { it.id == currentModelId }?.thinking
+            ?: providerType?.defaultThinking()
+            ?: com.mine.minechat.core.model.ThinkingConfig()
+    }
     val bundles = rememberChatDisplayBundles(settingsRepository, assistantRepo, selection, hazeState,
         effectSettings, uiState, models, currentModelId)
-    // 发送按钮上下文环：分母 = 当前生效聊天模型窗口（默认 262000）；分子 = 当前链最后一条
-    // 带「最后一轮 usage」的助手消息（不是任务累计）。窗口未知 → 不画。
-    val ringWindow = TaskModelResolver.chatWindowTokens(
-        models.firstOrNull { it.id == currentModelId.ifBlank { bundles.currentAssistant?.modelId.orEmpty() } },
-    )
-    val ringUsage = uiState.messages.lastOrNull { it.role == ChatRole.Assistant && it.lastUsage != null }?.lastUsage
-    val contextRing = if (ringWindow > 0) {
-        ContextRingData(
-            inputTokens = ringUsage?.promptTokens ?: 0,
-            outputTokens = ringUsage?.completionTokens ?: 0,
-            windowTokens = ringWindow,
+    val ringWindow = remember(models, currentModelId, bundles.currentAssistant?.modelId) {
+        TaskModelResolver.chatWindowTokens(
+            models.firstOrNull { it.id == currentModelId.ifBlank { bundles.currentAssistant?.modelId.orEmpty() } },
         )
-    } else {
-        null
     }
-    // 提示条：错误/通知只负责发条，宿主在 app 根层 AppSnackbarRoot（导航容器之外的唯一一处）——本页不往下传
+    val contextRing = remember(uiState.messages, ringWindow) {
+        if (ringWindow > 0) {
+            val ringUsage = uiState.messages.lastOrNull { it.role == ChatRole.Assistant && it.lastUsage != null }?.lastUsage
+            ContextRingData(ringUsage?.promptTokens ?: 0, ringUsage?.completionTokens ?: 0, ringWindow)
+        } else null
+    }
     val snackbarState = rememberChatSnackbar(viewModel)
-
-    // 语音输入：长按胶囊录音 → 松手识别 → 追加进草稿（权限闸在 wiring 里，见其 KDoc）
-    val voiceWiring = rememberVoiceInputWiring(
-        controller = viewModel.voiceInput,
-        snackbar = snackbarState,
-        onResult = viewModel::onVoiceResult,
-    )
-
+    val voiceWiring = rememberVoiceInputWiring(viewModel.voiceInput, snackbarState, viewModel::onVoiceResult)
     val selectedSessionId by selection.selectedSessionId.collectAsStateWithLifecycle()
-    val configOwner = SessionConfigOwner(uiState.sessionId ?: selectedSessionId, bundles.currentAssistantId)
+    val configOwner = remember(uiState.sessionId, selectedSessionId, bundles.currentAssistantId) {
+        SessionConfigOwner(uiState.sessionId ?: selectedSessionId, bundles.currentAssistantId)
+    }
     val effectiveConfig = rememberSessionConfig(configOwner)
     val configViewModel: SessionConfigViewModel = koinViewModel()
-    val composer = buildComposerBindings(viewModel, notifyGate, modelName, thinking, contextRing, hazeState,
-        effectSettings, configOwner.sessionId.orEmpty(), { viewModel.openHome(onHomeClick) },
-        models.chatSelectable(), currentModelId,
-        viewModel::onModelSelect,
-        { target, config -> onOpenSessionConfig(SessionConfigRoute(target, configOwner), config) },
-        onOpenSessionMemory, onOpenSessionAutomation, voiceWiring,
-        onRunModeSelect = { configViewModel.selectRunMode(configOwner, it) })
+    val permissions = ChatPermissions(uiState.sessionId.orEmpty(), enabled = onSessionSelect == null)
+    val openSessionConfig = remember(onOpenSessionConfig, configOwner) {
+        { target: com.mine.minechat.feature.chat.navigation.SessionConfigTarget, config: SessionConfig? ->
+            onOpenSessionConfig(SessionConfigRoute(target, configOwner), config)
+        }
+    }
+    val selectRunMode: (com.mine.minechat.core.model.RunMode) -> Unit = remember(configViewModel, configOwner) {
+        { mode -> configViewModel.selectRunMode(configOwner, mode); Unit }
+    }
+    val composer = rememberComposerBindings(viewModel, notifyGate, modelName, permissions, thinking, contextRing, hazeState,
+        effectSettings, configOwner.sessionId.orEmpty(), { viewModel.openHome(onHomeClick) }, chatModels, currentModelId,
+        viewModel::onModelSelect, openSessionConfig, onOpenSessionMemory, onOpenSessionAutomation, voiceWiring, selectRunMode)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App。
     // 栈顶门：push 配置子页转场期间若抽屉开着，以 LocalNavForeground 加门，非栈顶时禁用。
@@ -154,7 +148,13 @@ fun ChatScreen(
         }
     }
 
-    val permissions = ChatPermissions(uiState.sessionId.orEmpty(), enabled = onSessionSelect == null)
+    val onMenuClick = remember(scope, drawerState) { { scope.launch { drawerState.open() }; Unit } }
+    val browserSlot: (@Composable (Modifier) -> Unit)? = remember(browserPane, uiState.sessionId, viewModel) {
+        val sid = uiState.sessionId
+        if (browserPane != null && sid != null) {
+            { modifier -> browserPane(sid, modifier, viewModel::onBrowserTarget) }
+        } else null
+    }
     ChatScreenMounts(uiState, viewModel, bundles.displayConfig, snackbarState, settingsRepository.fontSettings) {
         ChatScreenFrame(
             currentAssistant = bundles.currentAssistant, hazeState = hazeState,
@@ -166,26 +166,20 @@ fun ChatScreen(
             },
         ) {
             ChatScaffoldContent(
-                uiState = uiState, composer = composer.copy(permissions = permissions),
+                uiState = uiState, composer = composer,
                 effectiveConfig = effectiveConfig, configOwner = configOwner,
                 displayConfig = bundles.displayConfig, skin = displaySkin,
                 skinReady = displayScripts != null, homeWindow = viewModel.homeWindow, returning = returning,
                 macroEvaluator = bundles.macroEvaluator, savedScroll = viewModel.sessionScrolls,
-                onMenuClick = { scope.launch { drawerState.open() } },
+                onMenuClick = onMenuClick,
                 onNewChatClick = onNewChatClick ?: viewModel::onNewChat, onRegenerate = viewModel::onRegenerate,
                 onSwipeVersion = viewModel::onSwipeVersion, onDeleteMessage = viewModel::onDeleteMessage,
                 onEditMessage = viewModel::onEditMessage,
                 onExpandEdit = expandEditCallback,
-                onLoadPage = viewModel::onLoadPage, onWarmPages = viewModel::onWarmPages, onJumpToLatest = { viewModel.onJumpToLatest() },
+                onLoadPage = viewModel::onLoadPage, onWarmPages = viewModel::onWarmPages, onJumpToLatest = viewModel::onJumpToLatest,
                 // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；原配置区入口已退役）
                 onOpenSubagent = onOpenSubagent,
-                browserPane = browserPane?.let { pane ->
-                    { modifier ->
-                        uiState.sessionId?.let { sessionId ->
-                            pane(sessionId, modifier) { target -> viewModel.onBrowserTarget(target) }
-                        }
-                    }
-                },
+                browserPane = browserSlot,
                 taskBar = {
                     uiState.sessionId?.takeIf { it.isNotBlank() }?.let { sid ->
                         ComposerTaskBar(sid, viewModel, uiState.activeRunId, canPromote = uiState.flowNode == null)

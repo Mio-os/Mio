@@ -34,7 +34,8 @@ fun PageBackdrop(
     imageOpacity: Float = 1f,
     content: @Composable () -> Unit = {},
 ) {
-    CompositionLocalProvider(LocalBackdrop provides Backdrop(hazeState, depth)) {
+    val backdrop = remember(hazeState, depth) { Backdrop(hazeState, depth) }
+    CompositionLocalProvider(LocalBackdrop provides backdrop) {
         // 采样源挂背景层外侧、底色画在内侧——底色与各内容层都进采样（与聊天页原链序一致）
         Box(modifier = modifier.hazeSource(hazeState).background(baseColor)) {
             if (gradientContent != null) {

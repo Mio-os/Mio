@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,7 +20,7 @@ import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.domain.generation.ComfyImageJobs
 import com.mine.minechat.core.domain.generation.ImageJob
-import com.mine.minechat.feature.creation.component.creationCardColor
+import com.mine.minechat.feature.creation.component.CreationSurfaceCard
 import kotlinx.coroutines.launch
 
 private val jobSpinnerSize = 16.dp
@@ -32,10 +31,9 @@ private val jobTextGap = 2.dp
 internal fun ComfyImageTaskCard(job: ImageJob, jobs: ComfyImageJobs) {
     val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(Dimens.cardGroupCorner)
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
+    CreationSurfaceCard(
         shape = shape,
-        color = creationCardColor(),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(Dimens.spacingM),

@@ -1,5 +1,10 @@
 package com.mine.minechat.core.designsystem.component
 
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.spring
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -13,6 +18,40 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+
+// 统一容器变形物理规格：同一套临界阻尼弹簧（无超调、亚像素收尾），按容器尺度分小浮层与全屏两档。
+// 局部门板（MorphPopup）与全屏路由（HomeZoomPane）共享同一套弹簧物理、时长推导与帧几何算法。
+enum class ContainerMorphPreset(
+    val openStiffness: Float,
+    val closeStiffness: Float,
+    val visibilityThreshold: Float,
+) {
+    /** 局部锚定浮层（后台中心 / 会话配置 / 附件菜单）：轻快利落。 */
+    Popup(openStiffness = 520f, closeStiffness = 650f, visibilityThreshold = 0.001f),
+
+    /** 全屏页面容器（Chat ↔ Home）：大面积舒展不冲，进约 0.42s / 回约 0.38s。 */
+    FullScreen(openStiffness = 340f, closeStiffness = 420f, visibilityThreshold = 0.003f),
+    ;
+
+    fun openSpec(): FiniteAnimationSpec<Float> =
+        spring(Spring.DampingRatioNoBouncy, openStiffness, visibilityThreshold)
+
+    fun closeSpec(): FiniteAnimationSpec<Float> =
+        spring(Spring.DampingRatioNoBouncy, closeStiffness, visibilityThreshold)
+
+    fun openDurationMillis(): Int = springDurationMillis(openSpec())
+
+    fun closeDurationMillis(): Int = springDurationMillis(closeSpec())
+}
+
+private fun springDurationMillis(spec: FiniteAnimationSpec<Float>): Int {
+    val nanos = spec.vectorize(Float.VectorConverter).getDurationNanos(
+        initialValue = AnimationVector1D(0f),
+        targetValue = AnimationVector1D(1f),
+        initialVelocity = AnimationVector1D(0f),
+    )
+    return ((nanos + 999_999L) / 1_000_000L).toInt().coerceAtLeast(1)
+}
 
 // 流式形态弹窗的锚点对齐偏好
 enum class MorphPopupAlignment {
@@ -44,7 +83,7 @@ data class MorphPopupFrame(
 }
 
 private const val MinMorphScale = 0.05f
-private const val MaxMorphScale = 1.12f
+private const val MaxMorphScale = 1f
 private const val SurfaceRevealEnd = 0.16f
 private const val TriggerFadeSpeed = 2.6f
 private const val ContentRevealStart = 0.14f
@@ -96,6 +135,9 @@ fun computeMorphPopupTargetRect(
     return Rect(left, top, left + w, top + h)
 }
 
+fun computeMorphContentAlpha(progress: Float): Float =
+    ((progress - ContentRevealStart) / ContentRevealSpan).coerceIn(0f, 1f)
+
 // 计算单帧 morph 几何：单一时钟同步外框与圆角（零错拍），内容按 min(宽比,高比) 完整等比缩放在圆角壳内
 fun computeMorphPopupFrame(
     anchor: Rect,
@@ -105,7 +147,7 @@ fun computeMorphPopupFrame(
     anchorCornerPx: Float,
     targetCornerPx: Float,
 ): MorphPopupFrame {
-    val p = progress.coerceIn(0f, 1.06f)
+    val p = progress.coerceIn(0f, 1f)
     val left = lerp(anchor.left, target.left, p)
     val top = lerp(anchor.top, target.top, p)
     val right = lerp(anchor.right, target.right, p)
@@ -114,7 +156,7 @@ fun computeMorphPopupFrame(
     val rectW = (right - left).coerceAtLeast(1f)
     val rectH = (bottom - top).coerceAtLeast(1f)
     val maxRadius = minOf(rectW, rectH) / 2f
-    val cornerRadius = lerp(anchorCornerPx, targetCornerPx, p.coerceIn(0f, 1f)).coerceIn(0f, maxRadius)
+    val cornerRadius = lerp(anchorCornerPx, targetCornerPx, p).coerceIn(0f, maxRadius)
 
     val contentW = contentSize.width.toFloat().coerceAtLeast(1f)
     val contentH = contentSize.height.toFloat().coerceAtLeast(1f)
@@ -126,7 +168,7 @@ fun computeMorphPopupFrame(
 
     val surfaceAlpha = (progress / SurfaceRevealEnd).coerceIn(0f, 1f)
     val triggerAlpha = (1f - progress * TriggerFadeSpeed).coerceIn(0f, 1f)
-    val contentAlpha = ((progress - ContentRevealStart) / ContentRevealSpan).coerceIn(0f, 1f)
+    val contentAlpha = computeMorphContentAlpha(progress)
     return MorphPopupFrame(
         left = left,
         top = top,
@@ -154,6 +196,7 @@ fun DrawScope.drawMorphPopupOuterShadow(
     morphPath: Path,
     cutoutPath: Path,
     shadowPath: Path,
+    shadowColor: Color,
 ) {
     if (frame.surfaceAlpha <= 0.01f) return
     val cr = frame.cornerRadius
@@ -172,10 +215,34 @@ fun DrawScope.drawMorphPopupOuterShadow(
     clipPath(cutoutPath) {
         shadowPath.rewind()
         shadowPath.addRoundRect(RoundRect(frame.left, frame.top + far, frame.right, frame.bottom + far, cr, cr))
-        drawPath(shadowPath, Color.Black.copy(alpha = ShadowAlphaFar * frame.surfaceAlpha))
+        drawPath(shadowPath, shadowColor.copy(alpha = ShadowAlphaFar * frame.surfaceAlpha))
         shadowPath.rewind()
         shadowPath.addRoundRect(RoundRect(frame.left, frame.top + near, frame.right, frame.bottom + near, cr, cr))
-        drawPath(shadowPath, Color.Black.copy(alpha = ShadowAlphaNear * frame.surfaceAlpha))
+        drawPath(shadowPath, shadowColor.copy(alpha = ShadowAlphaNear * frame.surfaceAlpha))
+    }
+}
+
+// 整页容器变形单帧绘制（与 MorphPopup 同构：EvenOdd 镂空外阴影 + 圆角裁剪 + 实底淡入 + 等比缩放内容）
+fun ContentDrawScope.drawMorphContainerFrame(
+    frame: MorphPopupFrame,
+    backgroundColor: Color,
+    shadowColor: Color,
+    morphPath: Path,
+    shadowMorphPath: Path,
+    shadowCutoutPath: Path,
+    shadowDrawPath: Path,
+) {
+    drawMorphPopupOuterShadow(frame, shadowMorphPath, shadowCutoutPath, shadowDrawPath, shadowColor)
+    morphPath.rewind()
+    morphPath.addRoundRect(RoundRect(frame.left, frame.top, frame.right, frame.bottom, frame.cornerRadius, frame.cornerRadius))
+    clipPath(morphPath) {
+        drawRect(backgroundColor.copy(alpha = frame.surfaceAlpha))
+        withTransform({
+            translate(left = frame.translateX, top = frame.translateY)
+            scale(scaleX = frame.scale, scaleY = frame.scale, pivot = Offset.Zero)
+        }) {
+            this@drawMorphContainerFrame.drawContent()
+        }
     }
 }
 

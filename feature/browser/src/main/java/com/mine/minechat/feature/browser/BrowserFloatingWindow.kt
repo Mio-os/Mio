@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -66,6 +67,7 @@ private fun BrowserWindowLayer(
     val title = stringResource(R.string.browser_title)
     val capsule = with(density) { BrowserWindowSize(BrowserWindowDimens.capsuleWidth.toPx(), BrowserTouchTarget.toPx()) }
     val minimized = window.geometry.mode == BrowserWindowMode.Minimized
+    LaunchedEffect(minimized) { actions.onVisibleChange(!minimized) }
     val pose = animatedBrowserPose(window, area, keyboardVisible)
     val viewport = window.geometry.viewport
     val update: (BrowserWindowGeometry) -> Unit = { next ->

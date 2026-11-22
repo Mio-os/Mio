@@ -181,4 +181,40 @@ class BrowserSnapshotTest {
             assertEquals(status, Json.parseToJsonElement(result.text).jsonObject.string("status"))
         }
     }
+
+    @Test
+    fun `pause gate pauses idle minimized view and resumes during agent tools loading or restore`() {
+        val events = mutableListOf<String>()
+        val gate = BrowserPauseGate<String>({ events += "pause:$it" }, { events += "resume:$it" })
+        gate.setForeground(true)
+        gate.attach("wv")
+        assertFalse(gate.isPaused)
+
+        // 最小化且非加载、无工具运行 → 暂停 WebView 渲染
+        gate.setPanelVisible(false)
+        assertTrue(gate.isPaused)
+        assertEquals(listOf("pause:wv"), events)
+
+        // Agent 发起工具调用 → 自动恢复；工具结束后仍最小化 → 重新暂停
+        gate.beginTool()
+        assertFalse(gate.isPaused)
+        gate.endTool()
+        assertTrue(gate.isPaused)
+
+        // 加载期间不暂停，加载完重新暂停
+        gate.setLoading(true)
+        assertFalse(gate.isPaused)
+        gate.setLoading(false)
+        assertTrue(gate.isPaused)
+
+        // 用户展开浮窗 → 立即恢复；App 切后台 → 暂停
+        gate.setPanelVisible(true)
+        assertFalse(gate.isPaused)
+        gate.setForeground(false)
+        assertTrue(gate.isPaused)
+        assertEquals(
+            listOf("pause:wv", "resume:wv", "pause:wv", "resume:wv", "pause:wv", "resume:wv", "pause:wv"),
+            events,
+        )
+    }
 }

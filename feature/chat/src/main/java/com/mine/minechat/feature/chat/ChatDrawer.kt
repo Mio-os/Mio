@@ -1,5 +1,8 @@
 package com.mine.minechat.feature.chat
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,6 +36,7 @@ import com.mine.minechat.core.domain.ChatSelection
 import com.mine.minechat.core.domain.repository.AssistantRepository
 import com.mine.minechat.core.domain.repository.SessionRepository
 import com.mine.minechat.core.model.Assistant
+import com.mine.minechat.core.model.DaylightSchedule
 import com.mine.minechat.feature.chat.R
 import com.mine.minechat.feature.chat.component.AssistantSwitcher
 import com.mine.minechat.feature.chat.component.DayNightClock
@@ -103,9 +108,13 @@ fun ChatDrawer(
                     onExit = { multiSelectMode = false; selectedIds = emptySet() },
                 )
             } else {
-                // 常态底部 = 昼夜时钟卡（active 门控 tick/呼吸动画）。
+                // 常态底部 = 昼夜时钟卡（active 门控 tick/呼吸动画 + 展开按需重算 + 点击授权/刷新粗定位）。
                 // navigationBarsPadding：edge-to-edge 下抬到可用区底边，防数字行被系统导航条压住。
-                DayNightClock(active = active, modifier = Modifier.navigationBarsPadding())
+                DrawerDayNightFooter(
+                    active = active,
+                    drawerViewModel = drawerViewModel,
+                    modifier = Modifier.navigationBarsPadding(),
+                )
             }
         }
     }
@@ -214,4 +223,34 @@ private fun MultiSelectActions(
             Text(text = stringResource(R.string.drawer_delete), color = MaterialTheme.textColors.danger)
         }
     }
+}
+
+// 抽屉底部昼夜时钟接线：打开抽屉按需刷新（跨天重算/24h 粗定位）；未授权点击时申请模糊定位权限，已授权点击即强制刷新。
+@Composable
+private fun DrawerDayNightFooter(
+    active: Boolean,
+    drawerViewModel: ChatDrawerViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val daylight: DaylightSchedule by drawerViewModel.daylight.collectAsStateWithLifecycle()
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) drawerViewModel.refreshDaylight(force = true)
+    }
+    LaunchedEffect(active) {
+        if (active) drawerViewModel.refreshDaylight(force = false)
+    }
+    DayNightClock(
+        active = active,
+        schedule = daylight,
+        onClick = {
+            if (drawerViewModel.hasLocationPermission()) {
+                drawerViewModel.refreshDaylight(force = true)
+            } else {
+                permissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+        },
+        modifier = modifier,
+    )
 }

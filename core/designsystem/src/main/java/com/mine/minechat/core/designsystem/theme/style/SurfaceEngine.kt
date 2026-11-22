@@ -15,6 +15,7 @@ import com.mine.minechat.core.designsystem.theme.glassBorderColor
 import com.mine.minechat.core.designsystem.theme.glassHazeStyle
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
+import com.mine.minechat.core.model.SurfaceStyleMode
 import dev.chrisbanes.haze.HazeState
 
 // 表面引擎：玻璃判据唯一居住地（glassEnabled × 采样源在位）+ 槽位寻址 + 单槽解析。
@@ -112,24 +113,31 @@ private fun resolveImageFill(spec: FillSpec.Image): SurfaceFill.Image {
     )
 }
 
-// 引擎本体：玻璃偏好由页面根注入（rememberSurfaceEngine），采样源逐调用点上报。
-// 颜色唯一来源 = 主题（SchemeColorSlot）；引擎输出四种填充（无色/纯色/渐变/图片），Spec 由代码声明（内置包/内联），无用户配置层
+// 引擎本体：全局材质模式由 Activity 根注入（rememberSurfaceEngine），采样源逐调用点上报。
+// Plain = 纯色无颗粒无描边；Texture = 颗粒+发丝描边；Glass = 有采样源走毛玻璃，无采样源落质感兜底。
 @Stable
 class SurfaceEngine(
-    val glassEnabled: Boolean,
+    val mode: SurfaceStyleMode,
 ) {
+    val isGlass: Boolean get() = mode == SurfaceStyleMode.Glass
 
-    // 槽位解析：内置包（玻璃闸控制）
-    internal fun specFor(slot: SurfaceSlot, useGlass: Boolean): SurfaceSpec =
-        surfaceSpecPack(useGlass)[slot]
+    // 槽位解析：按模式 + 采样源在位情况索引内置包
+    internal fun specFor(slot: SurfaceSlot, hasGlassBackdrop: Boolean): SurfaceSpec {
+        val resolved = when (mode) {
+            SurfaceStyleMode.Plain -> SurfaceStyleMode.Plain
+            SurfaceStyleMode.Texture -> SurfaceStyleMode.Texture
+            SurfaceStyleMode.Glass -> if (hasGlassBackdrop) SurfaceStyleMode.Glass else SurfaceStyleMode.Texture
+        }
+        return surfaceSpecPack(resolved)[slot]
+    }
 
-    // 槽位解析：玻璃开关 × 采样源在位 → 玻璃规格，否则颗粒规格；只解析本槽，不再整包重建
+    // 槽位解析：只解析本槽，不再整包重建
     @Composable
     fun surface(slot: SurfaceSlot, hazeState: HazeState?): SurfaceStyle =
-        resolveSurfaceStyle(specFor(slot, glassEnabled && hazeState != null))
+        resolveSurfaceStyle(specFor(slot, hasGlassBackdrop = hazeState != null))
 
     // 槽位解析（环境采样源，D15）：取最近祖先 Backdrop，各作用域各采各的；
-    // 深度超 D16 预算的作用域玻璃自动降颗粒
+    // 深度超 D16 预算的作用域玻璃自动降质感
     @Composable
     fun surface(slot: SurfaceSlot): SurfaceStyle =
         surface(slot, backdropHazeFor(LocalBackdrop.current))
@@ -146,11 +154,11 @@ fun solidStyle(slot: SchemeColorSlot, alpha: Float = 1f): SurfaceStyle =
 fun solidColor(slot: SchemeColorSlot): Color =
     (solidStyle(slot).fill as? SurfaceFill.Solid)?.color ?: Color.Transparent
 
-// 默认引擎 = 玻璃关（@Preview / 未注入页面 / 恒颗粒表面一律落颗粒包，与旧 surfaceStylePack(false) 同观感）
-private val DefaultEngine = SurfaceEngine(glassEnabled = false)
+// 默认引擎 = 质感档（@Preview / 未注入页面保持噪点颗粒 + 描边观感）
+private val DefaultEngine = SurfaceEngine(mode = SurfaceStyleMode.Texture)
 
 val LocalSurfaceEngine = staticCompositionLocalOf { DefaultEngine }
 
 @Composable
-fun rememberSurfaceEngine(glassEnabled: Boolean): SurfaceEngine =
-    remember(glassEnabled) { SurfaceEngine(glassEnabled) }
+fun rememberSurfaceEngine(mode: SurfaceStyleMode): SurfaceEngine =
+    remember(mode) { SurfaceEngine(mode) }

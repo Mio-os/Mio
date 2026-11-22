@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.worldbook
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -133,7 +134,7 @@ fun WorldBookBody(
                     if (scrollable) {
                         Modifier
                             .verticalScroll(rememberScrollState())
-                            .padding(bottom = Dimens.segmentTabClearance)
+                            .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance)
                     } else {
                         Modifier
                     },

@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.settings
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
@@ -111,7 +112,7 @@ private fun ColumnScope.ThemePalettePageContent(
         modifier = Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(
             start = Dimens.pageSideInset, end = Dimens.pageSideInset,
-            top = Dimens.spacingS, bottom = Dimens.segmentTabClearance,
+            top = LocalSettingsTabsTopInset.current + Dimens.spacingS, bottom = Dimens.segmentTabClearance,
         ),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {

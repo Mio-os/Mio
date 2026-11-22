@@ -1,5 +1,6 @@
 package com.mine.minechat.feature.chat
 
+import com.mine.minechat.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material3.*
@@ -97,7 +98,8 @@ private fun StepList(config: SessionConfig, choices: InterventionChoices, error:
         }
     }
     LazyColumn(state = list, modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = Dimens.pageSideInset, vertical = Dimens.spacingL),
+        contentPadding = PaddingValues(start = Dimens.pageSideInset, end = Dimens.pageSideInset,
+            top = LocalSettingsTabsTopInset.current + Dimens.spacingL, bottom = Dimens.spacingL),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
         stages.forEach { stage ->
             val phase = stage.phase

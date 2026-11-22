@@ -23,7 +23,6 @@ fun VoiceScreen(
         kind = kind,
         profiles = state.profilesOf(kind),
         onProfileClick = onOpenProfile,
-        onToggleEnabled = viewModel::onToggleEnabled,
         onDeleteRequest = viewModel::onDeleteRequest,
     )
 }
@@ -64,4 +63,4 @@ fun VoiceProfileDialogs(
 
 @Preview
 @Composable
-private fun VoiceTabPreview() = MineChatTheme { VoiceContent(VoiceKind.ASR, emptyList(), {}, {}, {}) }
+private fun VoiceTabPreview() = MineChatTheme { VoiceContent(VoiceKind.ASR, emptyList(), {}, {}) }

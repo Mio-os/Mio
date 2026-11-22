@@ -4,19 +4,152 @@
 - 普通前台跟随持续追到大段回复末尾。上滑阅读与 Home 回程继续保位。同步滚动实现和 UI 规则，补充发送、前台跟随与 Home 读位的 Compose 回归。
 - 补齐主线正文读位文件缺失的两处导入，恢复聊天模块编译。
 
+## 2026-11-22 · 底部胶囊三态手势改写为专用状态机并扩展纵向热区
+
+- [ShortDoubleTapGestureLayer.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/ShortDoubleTapGestureLayer.kt) 移除 `detectTapGestures`，改用专用 `awaitEachGesture` 三态机：消除系统 40ms `doubleTapMinTimeMillis` 盲区（0~270ms 完整接收双击），第二下落下立即触发双击（彻底避免第二下微滑取消并回退单击），首击采用 `1.5x touchSlop` 容差并保留 320ms 长按起止与内层 0.94x 按压缩放；新增 [ShortDoubleTapGestureLayerTest.kt](../../core/designsystem/src/test/java/com/mine/minechat/core/designsystem/component/ShortDoubleTapGestureLayerTest.kt) 5 项回归单测。
+- [ComposerBar.kt](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/composer/ComposerBar.kt)、[ComposerBottomRow.kt](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/composer/ComposerBottomRow.kt) 与 [ComposerPillButton.kt](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/composer/ComposerPillButton.kt) 由按钮行吸收上下留白（3dp + 32dp + 12dp = 47dp），在不改变视觉尺寸、挖孔几何及 `homeAnchor.pillRect` 锚点的前提下把胶囊纵向触控热区扩至 47dp；同步 [FILETREE.md](../filetree/FILETREE.md)。
+
+## 2026-11-22 · 消除主页「今日用量」渐变卡片色带条纹
+
+- [HomeStatsPanel.kt](../../feature/home/src/main/java/com/mine/minechat/feature/home/component/HomeStatsPanel.kt) 的 `HomeTokenHero` 将无抖动 `Brush.linearGradient` 替换为 `drawWithCache` + 原生 `LinearGradient`（预混合起点色至 `surfaceContainerLow` + 开启 `Paint.DITHER_FLAG` 硬件抖动），消除大跨度低色差渐变的 8-bit 斜向条纹感。
+
+## 2026-11-22 · 精简偏好设置布局与外观副标题文案
+
+- [strings.xml](../../feature/settings/src/main/res/values/strings.xml) 更新 3 条设置项副标题：页面材质 →「影响气泡效果」、导航模式 →「简洁为折叠，进阶为透明」、滚动回弹 →「关闭等于硬边界，开启等于弹性回弹」。
+
+## 2026-11-22 · 聊天页视图切换与会话切换转场重构
+
+- **对话 ↔ 轨迹 / 统计转场**（[ChatScaffoldContent.kt](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/component/ChatScaffoldContent.kt)、[ChatTopBar.kt](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/component/ChatTopBar.kt)、[SessionHistoryPane.kt](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/history/SessionHistoryPane.kt)、[SessionStatistics.kt](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/history/SessionStatistics.kt)）：主体由 `if/else` 硬切改为同向轻位移错峰淡入淡出（85ms 清场 + 45ms 错峰 + 165ms / 14dp 落位），底栏 `ComposerBar` 走无高度抖动的 `AnimatedVisibility` 淡出/下滑过渡并在切离对话时收起键盘；顶栏视图按钮图标按当前视图淡切（对话 / 轨迹 / 统计）；历史页接入按会话 LRU 快照缓存与 120ms 延迟进度条消除闪烁，并改为顶部全出血 `contentPadding` 滚入悬浮顶栏下。
+- **会话切换转场**（[ChatSessionSwitcher.kt](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/component/ChatSessionSwitcher.kt)、[PreparedChatContent.kt](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/component/PreparedChatContent.kt)）：由重叠双淡改为先清场后微幅上浮淡入（85ms 出 + 45ms 错峰 + 165ms / 8dp 入，`using null`），消除文字重影；新增按会话 LRU 预热快照 `CachedPreparedChat`，近期会话切换及从轨迹/统计回切对话首帧直出零骨架；冷会话加载改为 120ms 阈值后才显骨架并收紧揭示时长至 140ms。
+
 ## 2026-11-22 · 记忆沉淀统一走会话自动化
 
 - 主会话手动运行和每 6 轮触发共用派发、历史复制和回传规则。子代理列表可打开实际历史、用户输入和执行结果，静默任务的回执仅留在子会话。
 - 三层记忆公共页移除底部「历史记录」「沉淀」及专用调度和查询接口，保留文件新建、编辑、排序和删除。自动化历史范围第三项改为「全部上下文」。
+
+## 2026-11-22 · 修复玻璃模式下关闭消息气泡仍残留模糊与描边
+
+- [SurfaceStyle.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/theme/style/SurfaceStyle.kt) 的 `untinted()` 移除 `SurfaceFill.Glass` 无色玻璃特例，使纯色 / 质感 / 玻璃三档在关闭「显示消息气泡」时一律完全隐身（无填充、无毛玻璃模糊、无描边、无投影）；同步更新 [MessageSurfaceLocal.kt](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/message/parts/MessageSurfaceLocal.kt)、[MarkdownCodeBlock.kt](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/message/parts/richtext/MarkdownCodeBlock.kt) 注释并补齐 [SurfaceSpecPackTest.kt](../../core/designsystem/src/test/java/com/mine/minechat/core/designsystem/theme/style/SurfaceSpecPackTest.kt) 回归单测。
+
+## 2026-11-22 · 公共骨架拆分为「简洁 / 进阶」双模式并重整偏好外观与布局页
+
+- 新增 [PageLayoutMode.kt](../../core/model/src/main/java/com/mine/minechat/core/model/PageLayoutMode.kt)（`Simple` 简洁默认 / `Advanced` 进阶），落盘至 `SettingsDataStore` 与 `EffectMirror`，[MainActivity.kt](../../app/src/main/java/com/mine/minechat/MainActivity.kt) 根层通过 `LocalPageLayoutMode` 下发。
+- 新增 [SettingsClassicTopBar.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsClassicTopBar.kt) 保留原版简洁折叠顶栏骨架（下发 `LocalSettingsTabsTopInset = 0.dp`）；[SettingsPage.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsPage.kt) 与 [SettingsTabsPage.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsTabsPage.kt) 按 `LocalPageLayoutMode` 在简洁版与进阶版（透明悬浮顶栏 + 全出血）间一键分流。
+- 重整偏好设置：[PreferenceVisualScreen.kt](../../feature/settings/src/main/java/com/mine/minechat/feature/settings/PreferenceVisualScreen.kt) 动效分组仅保留 3 项（头像涌动、生成周期动画、滚动回弹）；[PreferenceLayoutScreen.kt](../../feature/settings/src/main/java/com/mine/minechat/feature/settings/PreferenceLayoutScreen.kt) 承载 3 项（页面材质、侧边栏模式、导航模式）；同步 [FILETREE.md](../filetree/FILETREE.md)。
+
+## 2026-11-22 · SettingsPage 骨架接入悬浮透明顶栏与全局三档材质
+
+- [SettingsLayout.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsLayout.kt) 移除旧实色挡板 `SettingsCollapsingTopBar`，改为承载 `SettingsPage` 与 `SettingsTabsPage` 共用的 `LocalSettingsTabsTopInset` 与 `rememberRealScrollTitleTracker`。
+- [SettingsPage.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsPage.kt) 升级为与 `SettingsTabsPage` 同款的透明悬浮顶栏（44dp 独立返回圆钮 + 独立交替标题胶囊 + 自适应操作胶囊，统一 3dp 投影与全局纯色/质感/玻璃三档材质）：`contentScrollable = true` 分支内置滚动与大标题占位（短页零多余滚动、长页全出血穿顶栏）；`contentScrollable = false && collapsible = true` 分支通过 `LocalSettingsTabsTopInset` + 真实滚动追踪器联动；`collapsible = false` 分支（编辑器/选择器）常驻标题胶囊并稳居顶栏下方。
+- 补齐 [ImageGalleryScreen.kt](../../feature/datadetails/src/main/java/com/mine/minechat/feature/datadetails/ImageGalleryScreen.kt)、[RegexScreen.kt](../../feature/regex/src/main/java/com/mine/minechat/feature/regex/RegexScreen.kt)、[LogcatLineList.kt](../../feature/logcat/src/main/java/com/mine/minechat/feature/logcat/component/LogcatLineList.kt) 消费 `LocalSettingsTabsTopInset`；同步 [FILETREE.md](../filetree/FILETREE.md)。
+
+## 2026-11-22 · 创作库子件描边接入全局三档界面材质
+
+- [CreationHeader.kt](../../feature/creation/src/main/java/com/mine/minechat/feature/creation/component/CreationHeader.kt) 的 `creationHairlineBorder()` 改为按 `LocalSurfaceEngine.current.mode` 判断：纯色（`Plain`）档返回 `null` 去除强制描边，质感/玻璃档保持 1dp `glassBorderColor()` 发丝线，覆盖图片/视频切换选中滑块、来源选择胶囊、参数标签与未激活生成按钮四处。
+
+## 2026-11-22 · 移除聊天配置菜单「绑定」下重复的「工作区」入口
+
+- [ConfigBoxMenu.kt](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/composer/ConfigBoxMenu.kt) 改为直接渲染单一「绑定」行，删除与「绑定」同跳转的重复「工作区」行（及原 `ConfigBoxBindingRows.kt` 与废弃文案 `chat_config_workspace` / `chat_workspace_unavailable`）；`compactWorkspacePath` 归位至 [SessionViewMenu.kt](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/composer/SessionViewMenu.kt)，工作目录入口保持在顶栏左侧会话视图菜单中代表当前会话。
+- 同步更新 [ConfigBoxMenusLayoutTest.kt](../../feature/chat/src/test/java/com/mine/minechat/feature/chat/composer/ConfigBoxMenusLayoutTest.kt)、[SessionViewMenuTest.kt](../../feature/chat/src/test/java/com/mine/minechat/feature/chat/composer/SessionViewMenuTest.kt)、[配置面板实现.md](../docs/配置面板实现.md) 与 [FILETREE.md](../filetree/FILETREE.md)。
+
+## 2026-11-22 · 修复 SettingsTabsPage 切页掉位与短页多余滚动空白
+
+- [SettingsTabsPage.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsTabsPage.kt) 移除外层强行压扁顶栏 `Spacer` 与 `ResetTopBarOnTabChange` 逻辑，改为通过 `LocalSettingsTabsTopInset` 向页签内部滚动容器下发顶部让位内衬，并用 `onPostScroll` 真实滚动追踪器 1:1 驱动悬浮大标题与顶部标题胶囊交替（`onPreScroll` 零拦截）：内容一屏放得下时不产生多余滚动与底部空白，超出一屏时真实全出血穿顶栏，切页签保持顶部标题状态且内容不往下掉。
+- [FileBrowser.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/FileBrowser.kt) 及全仓所有 `SettingsTabsPage` 页签滚动容器（工作环境、提供商、提示注入、工具集合、知识库、记忆、自动化与流程图、网络抓包详情、全局配置、主题编辑、运行干预、ComfyUI 编辑器）统一消费 `LocalSettingsTabsTopInset`。
+
+## 2026-11-22 · 全局界面材质统一为三档（纯色 / 质感 / 玻璃）
+
+- 新增 [SurfaceStyleMode.kt](../../core/model/src/main/java/com/mine/minechat/core/model/SurfaceStyleMode.kt)（`Plain` 纯色 / `Texture` 质感 / `Glass` 玻璃），移除旧 `NavBarMode` 与 `glassBlur` 双开关，合并为单一 `EffectSettings.surfaceStyleMode` 并在 [SettingsDataStore.kt](../../core/datastore/src/main/java/com/mine/minechat/core/datastore/SettingsDataStore.kt) / [EffectMirror.kt](../../core/datastore/src/main/java/com/mine/minechat/core/datastore/EffectMirror.kt) 保留旧键平滑读取兜底；偏好外观页 [PreferenceVisualGroups.kt](../../feature/settings/src/main/java/com/mine/minechat/feature/settings/component/PreferenceVisualGroups.kt) 收敛为三档滑动胶囊「界面材质」。
+- [SurfaceSpecPacks.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/theme/style/SurfaceSpecPacks.kt) 与 [SurfaceEngine.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/theme/style/SurfaceEngine.kt) 扩充为三套内置包（纯色零颗粒零描边 / 质感颗粒+发丝描边 / 玻璃毛玻璃+液态折射），[MainActivity.kt](../../app/src/main/java/com/mine/minechat/MainActivity.kt) 根层统一通过 `LocalSurfaceEngine` 下发。
+- 主聊天页（[ChatScaffoldContent.kt](../../feature/chat/src/main/java/com/mine/minechat/feature/chat/component/ChatScaffoldContent.kt)）、Home 导航栏（[HomeScreen.kt](../../feature/home/src/main/java/com/mine/minechat/feature/home/HomeScreen.kt) / `HomeBottomBar`）、底部页签药丸与左右动作圆（[SegmentTabRow.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SegmentTabRow.kt) / [SegmentTabAction.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SegmentTabAction.kt)）以及页签页悬浮顶栏（[SettingsFloatingTopBar.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsFloatingTopBar.kt) / [SettingsTabsPage.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsTabsPage.kt)）全部收口至 `LocalSurfaceEngine` 三档材质与统一 3dp 悬浮投影；同步 [FILETREE.md](../filetree/FILETREE.md) 与材质单测。
+
+## 2026-11-22 · SettingsTabsPage 顶栏改造为透明悬浮胶囊形态（接入导航栏玻璃/普通模式）
+
+- 新增 [SettingsFloatingTopBar.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsFloatingTopBar.kt)，改造 [SettingsTabsPage.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsTabsPage.kt) 去除顶部实色挡板：静止时保留大标题占位防空旷，上滑后大标题淡出并由独立交替标题胶囊接棒，内容继续全出血穿过透明顶栏；切页签时自动复位大标题防止短页/空页被顶栏遮挡。
+- 顶栏按钮尺寸严格对齐底部 `SegmentTabAction`（44dp 圆钮 / 20dp 图标），右侧操作区关闭 `LocalMinimumInteractiveComponentSize` 防撑大、无内容时不渲染底盘；顶底共享同一份液态玻璃 `backdrop`，普通模式沿用底栏 `SurfaceSlot.BottomBar` 同款配色、颗粒、发丝描边与投影；同步 [FILETREE.md](../filetree/FILETREE.md)。
+
+## 2026-11-22 · 补齐 ComfyUI / ElevenLabs / FishAudio 提供商图标与小米 MiMo 模型图标
+
+- 新增提供商图标：官方荧光黄彩色版 [comfyui-color.svg](../../core/designsystem/src/main/assets/icons/provider/comfyui-color.svg)（`#F0FF41` 原色渲染），以及单色剪影 SVG（`fill="currentColor"`，随主题 `onSurface` 着色）[elevenlabs.svg](../../core/designsystem/src/main/assets/icons/provider/elevenlabs.svg)（居中留白至 `y=4..20` 匹配邻近图标体量）、[fishaudio.svg](../../core/designsystem/src/main/assets/icons/provider/fishaudio.svg)。
+- 复制 [xiaomimimo.svg](../../core/designsystem/src/main/assets/icons/provider/xiaomimimo.svg) 至模型目录 [mimo.svg](../../core/designsystem/src/main/assets/icons/model/mimo.svg)，保持 `provider` 与 `model` 目录各自自洽。
+- [BrandIconResolver.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/BrandIconResolver.kt) 补齐 Provider 别名 `"mimo" → "xiaomimimo"` 与 Model 别名 `"mimo" ← "xiaomimimo"`；同步更新 [BrandIconResolverTest.kt](../../core/designsystem/src/test/java/com/mine/minechat/core/designsystem/component/BrandIconResolverTest.kt)、[ModelIconMatchTest.kt](../../core/designsystem/src/test/java/com/mine/minechat/core/designsystem/component/ModelIconMatchTest.kt)、[SvgSilhouetteTest.kt](../../core/designsystem/src/test/java/com/mine/minechat/core/designsystem/component/SvgSilhouetteTest.kt)。
+
+## 2026-11-22 · 技能文件编辑页接入全局高级文本编辑器（core:editor）
+
+- [feature/skill/build.gradle.kts](../../feature/skill/build.gradle.kts) 引入 `:core:editor`；[SkillFileEditScreen.kt](../../feature/skill/src/main/java/com/mine/minechat/feature/skill/SkillFileEditScreen.kt) 与 [SkillFileEditViewModel.kt](../../feature/skill/src/main/java/com/mine/minechat/feature/skill/SkillFileEditViewModel.kt) 移除 6 行窄输入框，改用与工作区文件编辑页同款的 `AdvancedEditorPage`（全屏、语法高亮、行号、统一保存提示），同步清理 [strings.xml](../../feature/skill/src/main/res/values/strings.xml) 并于 [SkillDetailViewModelTest.kt](../../feature/skill/src/test/java/com/mine/minechat/feature/skill/SkillDetailViewModelTest.kt) 补齐编辑保存单测。
+
+## 2026-11-22 · ASR / TTS 启停开关移入配置详情页，外部列表统一展示「启用中」徽标
+
+- [VoiceDetailContent.kt](../../feature/voice/src/main/java/com/mine/minechat/feature/voice/component/VoiceDetailContent.kt) + [VoiceDetailViewModel.kt](../../feature/voice/src/main/java/com/mine/minechat/feature/voice/VoiceDetailViewModel.kt) 新增「行为 · 启用」开关（对齐通用模型配置页 `PlainToggleRow`），保存启用时自动关闭同方向其他配置。
+- [VoiceContent.kt](../../feature/voice/src/main/java/com/mine/minechat/feature/voice/component/VoiceContent.kt) 移除卡片行尾 `Switch`，保持提供商五页签 `EntityCard` 视觉统一，启用中的配置通过 `badge` 显示「启用中」；[VoiceViewModelTest.kt](../../feature/voice/src/test/java/com/mine/minechat/feature/voice/VoiceViewModelTest.kt) 补齐详情页互斥启用单测。
+
+## 2026-11-22 · 通用模型与 ComfyUI 详情页双动作移回底部药丸两侧圆钮
+
+- [ProviderDetailContent.kt](../../feature/provider/src/main/java/com/mine/minechat/feature/provider/component/ProviderDetailContent.kt) 配置页签的「测试 / 保存」从顶栏移回底部页签药丸两侧圆钮（左 `Model_Test` 保留模型选择菜单与加载态、右 `Save`）。
+- [ComfyProfileEditorScreen.kt](../../core/comfyeditor/src/main/java/com/mine/minechat/core/comfyeditor/ComfyProfileEditorScreen.kt) 与 [ComfyEditor.kt](../../core/comfyeditor/src/main/java/com/mine/minechat/core/comfyeditor/ComfyEditor.kt)（图片/视频 ComfyUI 共用）将「画布」页签的「更多 / 保存」与「设置」页签的「测试 / 保存」移至底部药丸两侧圆钮（左 `More_Vertical` / `Model_Test`、右 `Save`）。无底部药丸的单页（ASR / TTS / 非 ComfyUI 生图与生视频）保持原状。
 
 ## 2026-11-22 · 自动化先 fork 会话历史再追加用户输入
 
 - 自动化任务统一使用「用户输入」与「历史范围」，支持无历史、最近 N 轮、全部有效上下文。子会话继承所选消息的角色、顺序和附件，再发送一条用户消息。
 - 内置记忆沉淀默认每 6 轮读取最近 6 轮。移除按未处理消息追赶及逐条写进度的逻辑，保留触发去重、原消息证据和工具事务恢复。已保存的旧模板按原选择迁移。
 
+## 2026-11-22 · 助手/预设/世界书/正则导出动作统一更换为落盘导出图标
+
+- 新增 [Ic_Export.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/icon/imagevector/Ic_Export.kt)（24×24 圆头线框落盘托盘图标，与 `Ic_Workenv_Import` 镜像成套），注册至 [AppIcons.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/icon/AppIcons.kt) 并替换 [AssistantListDialogs.kt](../../feature/assistant/src/main/java/com/mine/minechat/feature/assistant/AssistantListDialogs.kt)、[PresetDialogs.kt](../../feature/preset/src/main/java/com/mine/minechat/feature/preset/component/PresetDialogs.kt)、[WorldBookDialogs.kt](../../feature/worldbook/src/main/java/com/mine/minechat/feature/worldbook/component/WorldBookDialogs.kt)、[RegexGroupDialogs.kt](../../feature/regex/src/main/java/com/mine/minechat/feature/regex/component/RegexGroupDialogs.kt) 的导出图标；同步 [FILETREE.md](../filetree/FILETREE.md)。
+
+## 2026-11-22 · ASR / TTS 列表改用卡片行尾 Switch 开关切换启用
+
+- [VoiceContent.kt](../../feature/voice/src/main/java/com/mine/minechat/feature/voice/component/VoiceContent.kt) 在 `EntityCard` 的 `trailing` 放入标准 `Switch` 直接切换当前生效的 ASR / TTS（互斥单选），移除三点弹层里两态共用对勾的启停菜单项及副标题冗余「使用中」字样，同步清理 [strings.xml](../../feature/voice/src/main/res/values/strings.xml)。
+
+## 2026-11-22 · 工作环境文件页导入按钮更换为上传托盘图标
+
+- 新增 [Ic_Workenv_Import.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/icon/imagevector/Ic_Workenv_Import.kt)（24×24 圆头线框上传托盘图标），注册至 [AppIcons.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/icon/AppIcons.kt) 并替换 [WorkEnvDetailContent.kt](../../feature/workenv/src/main/java/com/mine/minechat/feature/workenv/component/WorkEnvDetailContent.kt) 顶栏右上角导入按钮；同步 [FILETREE.md](../filetree/FILETREE.md)。
+
+## 2026-11-22 · 文件浏览器目录切换新增 Shared Axis X 动效
+
+- [FileBrowser.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/FileBrowser.kt) 接入 `AnimatedContent`（以面包屑为 `contentKey`，按目录深度判正反方向，220ms 轻横滑 1/5 宽 + 淡入淡出，同目录增删刷新不误触发转场）。
+- [WorkEnvBrowseController.kt](../../feature/workenv/src/main/java/com/mine/minechat/feature/workenv/WorkEnvBrowseController.kt) 与 [SkillDetailViewModel.kt](../../feature/skill/src/main/java/com/mine/minechat/feature/skill/SkillDetailViewModel.kt) 改为读完目标目录后同帧原子切换 `currentPath + entries`，杜绝转场中途闪旧列表或空态。
+
+## 2026-11-22 · 工作环境与技能文件系统系统返回逐级回退
+
+- [WorkEnvDetailViewModel.kt](../../feature/workenv/src/main/java/com/mine/minechat/feature/workenv/WorkEnvDetailViewModel.kt) 与 [WorkEnvDetailScreen.kt](../../feature/workenv/src/main/java/com/mine/minechat/feature/workenv/WorkEnvDetailScreen.kt) 接入 `BackHandler`：文件页签系统侧滑按严格目录层逐级回退至容器根 `/`，容器根再返回切回「配置」页签，「配置」页签再返回退出至工作环境列表（顶栏返回钮保留一键退出）；补齐 [WorkEnvDetailBrowseTest.kt](../../feature/workenv/src/test/java/com/mine/minechat/feature/workenv/WorkEnvDetailBrowseTest.kt) 回归用例。
+- [SkillDetailScreen.kt](../../feature/skill/src/main/java/com/mine/minechat/feature/skill/SkillDetailScreen.kt) 同步接入子目录 `BackHandler` 逐级返回上一级。
+
+## 2026-11-22 · 文件浏览器（工作环境/技能文件列表）改为成组拼合形态
+
+- [EntityCard.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/EntityCard.kt) 新增可选成组模式（`grouped / isFirst / isLast`，复用 `CardGroup` 同款 `20dp` 外圆角 / `4dp` 内圆角与按压微扩动效；默认 `grouped = false` 保持一级卡片独立形态不变）。
+- [FileBrowser.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/FileBrowser.kt) 启用 `EntityCard` 成组模式并将行距收至 `Dimens.cardGroupItemSpacing`（`2dp`），工作环境文件系统与技能文件列表同步生效。
+
+## 2026-11-21 · 校准 Claude 深色预设 outline 与卡片亮面对比度
+
+- [ClaudePreset.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/theme/preset/ClaudePreset.kt) 深色模式调整 `outlineDark`（`#5A564C` → `#968F82`，对齐 MCU Tone ~60，对页面底对比度 `2.27 → 5.19:1`）、`outlineVariantDark`（`#3A372F` → `#4E4A41`，消除卡片内分割线反差倒挂）与 `surfaceBrightDark`（`#44423E` → `#3E3C37`，对齐 `surfaceContainerHighestDark`），解决深色输入框边框与占位符不明显的问题。
+- [TextColorsTest.kt](../../core/designsystem/src/test/java/com/mine/minechat/core/designsystem/theme/TextColorsTest.kt) 补齐全部内置预设深色 `outline / surface ≥ 3.0:1` 断言。
+
+## 2026-11-21 · 可用模型挑选器去掉选中底色改为行尾加号/对勾切换
+
+- [ModelCard.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/ModelCard.kt) 新增可选 `trailing` 行尾插槽；[ModelPickerSheet.kt](../../feature/provider/src/main/java/com/mine/minechat/feature/provider/component/ModelPickerSheet.kt) 移除整行选中底色高亮，改为行尾显示 `+`（`AppIcons.Add`），点击添加后切换为 `✓`（`AppIcons.Settings_Check`，`primary` 着色）。
+
+## 2026-11-21 · 抓包补齐 OkHttp 真实请求头、一级卡片降矮与模型列表拼合
+
+- **抓包补齐网络层真实请求头**：[NetworkDebugInterceptor.kt](../../core/network/src/main/java/com/mine/minechat/core/network/debug/NetworkDebugInterceptor.kt) 新增配套网络级拦截器 `wireHeadersInterceptor` 并挂载至 [HttpClients.kt](../../core/network/src/main/java/com/mine/minechat/core/network/http/HttpClients.kt)，在 `BridgeInterceptor` 之后按请求 `tag` 回填真实发出的完整请求头（含 `User-Agent` / `Host` / `Accept-Encoding` / `Content-Length` 等，敏感头照常打码），同步更新 [网络抓包实现.md](../docs/网络抓包实现.md) 与 [NetworkLogRetentionTest.kt](../../core/network/src/test/java/com/mine/minechat/core/network/debug/NetworkLogRetentionTest.kt)。
+- **一级公共卡片 `EntityCard` 降矮**：[EntityCard.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/EntityCard.kt) 与 [Dimens.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/theme/Dimens.kt) 将行尾三点由 48dp `IconButton` 改为 40dp 圆槽（与双行文字 40dp 同高，单/双行卡片统一 64dp）、竖向内边距收至 12dp（保留原 `entityCardPadding = 16dp` 不动私有组件）。
+- **模型列表 `ModelCard` 降矮并对齐 `CardGroup` 拼合样式**：[ModelCard.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/ModelCard.kt) 竖向内边距收至 9dp，按首/中/末位派发 20dp 外圆角 / 4dp 内圆角及按压微扩动效；[ProviderModelsContent.kt](../../feature/provider/src/main/java/com/mine/minechat/feature/provider/component/ProviderModelsContent.kt) 与 [ModelPickerSheet.kt](../../feature/provider/src/main/java/com/mine/minechat/feature/provider/component/ModelPickerSheet.kt) 共用并切换为 2dp 贴合缝隙。
+
+## 2026-11-21 · 修复拖拽排序松手概率闪回原位并全局清扫
+
+- **单事务原子落盘**：[ProviderRepositoryImpl.kt](../../core/repository/src/main/java/com/mine/minechat/core/repository/ProviderRepositoryImpl.kt) `reorder()` 包进 `tx.run`；[MemoryFileDao.kt](../../core/memory/src/main/java/com/mine/minechat/core/memory/dao/MemoryFileDao.kt) 新增 `@Transaction reorder()` 并由 [MemoryRepositoryImpl.kt](../../core/memory/src/main/java/com/mine/minechat/core/memory/store/MemoryRepositoryImpl.kt) 调用，消除逐条 `UPDATE` 期间 Room 吐出重复 `sort_order` 中间态的竞态。
+- **VM 落库闸门与串行化**：[ProviderViewModel.kt](../../feature/provider/src/main/java/com/mine/minechat/feature/provider/ProviderViewModel.kt) 与 [ScopedMemoryViewModel.kt](../../feature/memory/src/main/java/com/mine/minechat/feature/memory/ScopedMemoryViewModel.kt) 改为写库串行 + 等待 Room 回流确认终序（集合增删直接放行），屏蔽在途旧序快照；[ProviderListContent.kt](../../feature/provider/src/main/java/com/mine/minechat/feature/provider/component/ProviderListContent.kt) 与 [MemoryReorderableList.kt](../../feature/memory/src/main/java/com/mine/minechat/feature/memory/component/MemoryReorderableList.kt) 补齐 `drop(1)`；[WorldBookDetailViewModel.kt](../../feature/worldbook/src/main/java/com/mine/minechat/feature/worldbook/WorldBookDetailViewModel.kt) 串行化条目写库。其余两处拖拽列表（预设条目、运行干预步骤）复核无此竞态。
+- **单测补齐**：[ProviderViewModelTest.kt](../../feature/provider/src/test/java/com/mine/minechat/feature/provider/ProviderViewModelTest.kt) 与 [ScopedMemoryViewModelDragTest.kt](../../feature/memory/src/test/java/com/mine/minechat/feature/memory/ScopedMemoryViewModelDragTest.kt) 新增写库未提交及迟到旧序回流屏蔽回归用例。
+
 ## 2026-11-21 · 撤回工作区变更卡与按轮撤销
 
 移除工作区改动快照、消息变更卡和本轮文件撤销，撤销对应方案与待办。聊天沿用工具调用记录和原有的成品交付栏。
+
+## 2026-11-21 · 移除主题配置页进页锁色罩，恢复页内切换实时跟随全局配色
+
+- **拆除 `ThemeConfigPalette` 锁色罩**（[SettingsThemeConfigScreen.kt](../../feature/settings/src/main/java/com/mine/minechat/feature/settings/SettingsThemeConfigScreen.kt)）：主题配置页直接消费全局 `MineChatTheme`，在页内点选预设或自定义主题时页面背景、顶栏、按钮与卡片实时渐变切换；各预设圆块、自定义主题四色圆块及自定义编辑页色盘仍保持各自固定色，选中卡明度轻调与撞色内描边保留。
+- **单测与文档同步**：更新 [SettingsThemeConfigScreenLayoutTest.kt](../../feature/settings/src/test/java/com/mine/minechat/feature/settings/SettingsThemeConfigScreenLayoutTest.kt)（改为验证切换主题时实时跟随更新）、[自定义主题实现.md](../docs/自定义主题实现.md) 与 [FILETREE.md](../filetree/FILETREE.md)。
+- **验证与装机**：`:feature:settings:testDebugUnitTest`、`lineGate`、`popoverGate`、`:app:assembleRelease` 全绿，覆盖安装至 `RMX3823`（`ca772abf`，`lastUpdateTime=2026-11-21 03:14:49`，数据保留）。
 
 ## 2026-11-21 · 网络请求正文完整留存与按需查看
 
@@ -24,6 +157,15 @@
 - 请求体页首次选中才后台索引 JSON，详情内复用结果。折叠树与长字段按可见行或文本段排版，加载期间可切换页签。
 - RMX3823（Android 16）非 UI 压测连续三次通过。800 万字符、513 项、23,994,042 字节，索引用时 266–288 ms，加载中主线程 8 ms 定时回调最大间隔 10 ms，导出与发送字节的 SHA-256 相同。
 - 同步网络抓包、性能实现文档与 FILETREE。
+
+## 2026-11-21 · 重构内置预设主题为四套（Claude 默认 + 马卡龙 + 松烟绿 + 墨岩）并移除品牌蓝
+
+- **新增三套完整 48 色槽预设（明暗双态）**：
+  - [MacaronPreset.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/theme/preset/MacaronPreset.kt)（`马卡龙`）：取自马卡龙色系（樱花粉 `#F8C8DC` 主容器 + 海盐青 `#B5EAD7` 辅容器 + 薰衣草紫 `#D8B4E2` 点缀容器），前景同色相压深保 WCAG AA 对比度，底板走微粉奶白 / 丝绒莓炭。
+  - [PineInkPreset.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/theme/preset/PineInkPreset.kt)（`松烟绿`）：低饱和松墨青绿（`#2E6F5E` / `#84CEB8`）+ 青瓷浅纸 / 深松炭底，辅以浅苔与烟岚蓝点缀。
+  - [InkstonePreset.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/theme/preset/InkstonePreset.kt)（`墨岩`）：极简中性石墨黑白灰阶（`#22252A` / `#E4E6EB`），微冷银雾容器分级。
+- **移除品牌蓝并切换默认主题**：删除 `BrandPreset.kt` 与 `theme_name_brand`，更新 [PresetTheme.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/theme/PresetTheme.kt)、[strings.xml](../../core/designsystem/src/main/res/values/strings.xml)、[ThemeSettings.kt](../../core/model/src/main/java/com/mine/minechat/core/model/ThemeSettings.kt)（`DEFAULT_THEME_ID = "claude"`）、[PresetThemeButton.kt](../../feature/settings/src/main/java/com/mine/minechat/feature/settings/component/PresetThemeButton.kt) 及 [FILETREE.md](../filetree/FILETREE.md)。
+- **单测与构建**：[TextColorsTest.kt](../../core/designsystem/src/test/java/com/mine/minechat/core/designsystem/theme/TextColorsTest.kt) 扩充为全量 4 套预设明暗角色映射 + WCAG 对比度校验，同步更新 [SettingsViewModelTest.kt](../../feature/settings/src/test/java/com/mine/minechat/feature/settings/SettingsViewModelTest.kt)；`TextColorsTest`、`:feature:settings:testDebugUnitTest`、`:core:datastore:testDebugUnitTest`、`lineGate`、`popoverGate`、`:app:assembleRelease` 全绿（产物 `app/build/outputs/apk/release/minechat-release-20261121-02-51.apk`，当前 `RMX3823` 未接入 ADB 暂未装机）。
 
 ## 2026-11-21 · 会话轨迹按助手步骤回放
 
@@ -49,21 +191,84 @@ Debug、Release 编译、1270 项相关单测及三项门禁通过。本次未�
 
 - 对照 DSH 与 MineChat，登记会话轨迹、统计所需的现有数据和计时缺口，明确双按钮入口、工作目录归属与验收口径。[方案](../功能/主聊天会话视图/方案.md)
 
+## 2026-11-21 · 修复玻璃底栏快速连点/长滑后永久撑宽占满两侧间距及分页器拖动互打断
+
+- **根治 `GlassLensLiftState` 回落协程被杀与目标错位死锁**（[LiquidGlassLensState.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/LiquidGlassLensState.kt)、[SegmentTabRow.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SegmentTabRow.kt)、[HomeBottomBarMotion.kt](../../feature/home/src/main/java/com/mine/minechat/feature/home/component/HomeBottomBarMotion.kt)）：
+  - `pressProgress` 的抬起与回落统一收口到单子任务 `pressJob`（`triggerDrop()` 异步取消并启动下落动画），杜绝快速连点时 `Animatable` 互斥锁抛 `CancellationException` 永久杀死外层 `LaunchedEffect(state)` 观察循环的问题；
+  - 解除 `settledTarget` 同步对 `dropping` 的自锁，并增加 `450ms` 静止兜底落平观察，防止目标错位或手势取消后 `pressProgress` 永久卡在 `1f`（撑宽 `+12dp` 占住两侧 `8dp` 间隙）；
+  - `SegmentTabRow` 与 `HomeBottomBarMotion` 手势循环加 `try / finally` 兜底，确保协程取消时必触发 `onPressRelease()`。
+- **串行化 `SettingsTabsPage` 底栏拖动与松手吸附**（[SettingsTabsPager.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsTabsPager.kt)、[SettingsTabsPage.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/SettingsTabsPage.kt)）：
+  - 新增 `TabsDragCommand`（`Drag` / `Settle`）与单消费者 `consumeTabsDragCommands`，同帧合并连续拖动像素并在松手前按 FIFO 清空残留位移，外部打断 `MutatorMutex` 时按 `ensureActive()` 保活循环，杜绝快滑/长滑卡在两页中间或后续拖动失灵。
+- **回归单测与验证**：在 [LiquidGlassLensStateTest.kt](../../core/designsystem/src/test/java/com/mine/minechat/core/designsystem/component/LiquidGlassLensStateTest.kt) 补齐「回落中途连点打断」「目标错位静止兜底」「底栏快滑外部打断续滑」3 条回归测试；`LiquidGlassLensStateTest`、`SwipeTabSyncTest`、`:feature:workenv:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate`、`popoverGate` 全绿（按要求未出包）。
+
+## 2026-11-21 · 创作库输入卡与切换控件色槽/描边全面对齐主聊天页
+
+- **卡片底面与描边同源主聊天页**（[CreationHeader.kt](../../feature/creation/src/main/java/com/mine/minechat/feature/creation/component/CreationHeader.kt)、[SketchComposer.kt](../../feature/creation/src/main/java/com/mine/minechat/feature/creation/component/SketchComposer.kt)、[VideoCreationPanel.kt](../../feature/creation/src/main/java/com/mine/minechat/feature/creation/VideoCreationPanel.kt)、[ComfyImageTaskList.kt](../../feature/creation/src/main/java/com/mine/minechat/feature/creation/ComfyImageTaskList.kt)）：
+  - 新增 `CreationSurfaceCard` 与 `creationHairlineBorder()`，创作输入卡及图片/视频进行中任务卡统一走 `LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null)`（主聊天同款混色底 + 磨砂颗粒 + `1dp glassBorderColor()` 发丝描边），移除原先的 `SurfaceBright` 与 `outlineVariant@45%`。
+  - 「图片 / 视频」切换改包 `SurfaceSlot.BottomBar` 轨道胶囊（`SurfaceContainer` + 颗粒 + `1dp glassBorderColor()`），选中项改为 `PrimaryContainer` / `onPrimaryContainer` + `1dp glassBorderColor()`（与主聊天用户气泡/模型选中卡同槽），并改为紧凑 `Box + clickable` 避免 M3 48dp 纵向虚胖。
+  - 底部「生成来源」胶囊、参数标签与空闲发送圆钮均补齐 `solidColor(SchemeColorSlot.SurfaceContainerHigh)` + `1dp glassBorderColor()`，占位提示色同步主聊天 `textColors.secondary`。
+- **验证与装机**：`:feature:creation:testDebugUnitTest`、`lineGate`、`popoverGate`、`:app:assembleRelease` 全绿，覆盖安装至 `RMX3823`（`ca772abf`，`lastUpdateTime=2026-11-21 00:32:24`，数据保留）；同步更新 [FILETREE.md](../filetree/FILETREE.md)。
+
 ## 2026-11-21 · 聊天页统一使用悬浮顶栏
 
 - 移除普通顶栏、布局切换项及其 DataStore 和首帧镜像读写。布局页保留入口，内容区清空。
 - 聊天页保留侧栏、会话配置、后台中心与新建入口，消息首项继续为悬浮顶栏留出空间。
+
+## 2026-11-21 · 重构创作库生成卡片布局与统一卡片表面层次
+
+- **移除顶部冗余「图片/视频」导航栏，改收进生成卡内部**（`CreationHeader.kt`、`SketchComposer.kt`、`VideoCreationPanel.kt`、`CreationLibraryScreen.kt`、`strings.xml`）：
+  - 左上角改为「图片 / 视频」轻量枚举胶囊切换（同步联动下方提示词与最近作品筛选）；
+  - 中间提示词框消除双层横向缩进，与上下元素严格 `16dp` 左对齐，占位符精简为「输入提示词」，空作品态统一为「暂无」；
+  - 左下角放置「选择生成来源」胶囊与简短动态参数，右下角固定圆形生成发送按钮；
+  - `creationCardColor()` 弃用手写明暗分支，统一为全仓标准 `solidColor(SchemeColorSlot.SurfaceBright)` + `0.75dp` `outlineVariant` 细发丝描边（生成卡与任务卡同款），修复深色糊底与浅色无边界问题。
+- **验证**：`:feature:creation:testDebugUnitTest`、`lineGate`、`popoverGate`、`:app:assembleRelease` 全绿，覆盖安装至 `RMX3823`（`ca772abf`）。
 
 ## 2026-11-20 · 清理逐项审计确认的闲置代码
 
 - 清理 71 项闲置声明及其专属赋值、宿主接线和测试替身。旧子代理记录的状态枚举只由该记录引用，随记录一并删除。宏日志收集、插件对照类和消息路径转换移入测试源集。
 - MCP 开关回归覆盖详情页的实际入口。首页继续保留今日与累计缓存 Token 的统计查询和结果字段，供后续接入。
 
+## 2026-11-20 · 收紧 Home 底栏选中气泡横向内缩与高度比例
+
+- [HomeBottomBar.kt](../../feature/home/src/main/java/com/mine/minechat/feature/home/component/HomeBottomBar.kt) / [HomeBottomBarGlass.kt](../../feature/home/src/main/java/com/mine/minechat/feature/home/component/HomeBottomBarGlass.kt)：普通模式与玻璃模式统一采用 `homeIndicatorHeight = 44.dp`（与 `60.dp` 外框严格同心，上下各留 `8.dp`）与单侧 `homeIndicatorHorizontalInset = 6.dp`（居中收窄 `12.dp`，不低于圆径兜底），缓解 5 项底栏气泡左右顶满、偏挤的观感。
+- **验证**：`:feature:home:compileDebugKotlin`、`:app:compileDebugKotlin`、`lineGate` 全部通过（按要求未出包）。
+
+## 2026-11-20 · 修复 Home 底栏长按拖动因每帧重启 `animateTo` 冻结的问题
+
+- [LiquidGlassLensState.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/LiquidGlassLensState.kt) / [HomeBottomBarMotion.kt](../../feature/home/src/main/java/com/mine/minechat/feature/home/component/HomeBottomBarMotion.kt)：将拖动期跟手从「每帧 `cancel + animateTo`」改为不中断的 `rememberGlassDragFollower`（单一 `withFrameNanos` 循环 + 临界阻尼弹簧精确解析步进 `stepCriticallyDampedSpring`，`ACTION_MOVE` 只原地更新目标、到位自动休眠），根治 90/120Hz 连续拖动时首帧 `elapsed=0` 导致滑块冻在原地的问题。
+- **单测与验证**：在 [LiquidGlassLensStateTest.kt](../../core/designsystem/src/test/java/com/mine/minechat/core/designsystem/component/LiquidGlassLensStateTest.kt) 新增 120Hz（每 8ms 更新目标）连续拖动与松手落平回归测试（2/2 通过）；`SwipeTabSyncTest`、`:feature:home:compileDebugKotlin`、`:app:compileDebugKotlin`、`lineGate`、`popoverGate` 全绿（按要求未出包）。
+
+## 2026-11-20 · 统一全仓导航栏普通/玻璃双模式矩阵并消除液态玻璃底栏点击瞬移
+
+- **统一玻璃水滴透镜抬落物理**（`LiquidGlassLensState.kt`、`SegmentTabRow.kt`、`SegmentTabCell.kt`、`HomeBottomBarGlass.kt`）：
+  - 新增 `rememberGlassLensLift` 与 `GlassLensFollowSpring`（对齐 FlClash `NavigationDock` / iOS UIKit 语义）：按下原地鼓起绝不瞬移，轻点切页保持水滴鼓起随页面连续滑向目标槽位，抵达后再柔和落平；过 `touchSlop` 才进弹簧拖拽；
+  - 公共 `SegmentTabRow` 独立模式（创作库顶部）统一改用 `TabPagerScrollSpec`（320ms），与设置页底部药丸和 Home 底栏同频。
+- **统一普通模式滑块语义**（`HomeBottomBar.kt`、`HomeBottomBarMotion.kt`）：
+  - `NormalHomeBottomBar` 在单条底栏内补齐与 `SegmentTabRow` 同款的 `surfaceBright` 连续滑动选中胶囊、图标色连续插值与横拖切换，中央聊天球浮于滑块之上；抽取 `HomeBottomBarMotion.kt` 供普通/玻璃双模式共用，消除重复手势逻辑。
+- **验证**：`LiquidGlassLensStateTest`、`SwipeTabSyncTest`、`SegmentTabWindowTest`、`lineGate`、`popoverGate`、`:app:assembleRelease` 全绿，覆盖安装至 `RMX3823`（`ca772abf`）。
+
 ## 2026-11-20 · 清理已撤页面的接口与状态
 
 - 移除旧思考框偏好、数据管理页重复的恢复报告读取、旧记忆文件列表、聊天闲置回调与分页标记。
 - 移除自动化旧手动派发、按名订阅及历史列表接口。轮次和定时派发继续使用运行账本，记忆状态继续读取本域运行摘要。
 - 应用和聊天仪器测试源码编译通过。自动化、记忆、设置、备份等九个模块的 1,161 项单测通过。全仓 Debug Lint、lineGate 和 popoverGate 通过。
+
+## 2026-11-20 · 底部胶囊三态手势区间调整为人因甜区并补齐按压反馈
+
+- [ShortDoubleTapGestureLayer.kt](../../core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/ShortDoubleTapGestureLayer.kt)：双击窗口调整为 `250ms`（原 `200ms`）、长按触发调整为 `320ms`（原系统默认 `400ms`），按下时在内层施加 `0.94x` 临界阻尼即时缩放反馈（不污染外层锚点矩形 `pillRect`）。
+- **验证**：`:core:designsystem:compileDebugKotlin`、`:feature:chat:compileDebugKotlin`、`:app:compileDebugKotlin`、`lineGate` 全部通过（按要求未出包）。
+
+## 2026-11-20 · `MorphPopup` 与 `HomeZoomPane` 动画物理、绘制原语与内容淡入全链路统一
+
+- **统一容器变形引擎**（`MorphPopupMath.kt`、`MorphPopup.kt`、`HomeZoom.kt`、`NavTransitions.kt`）：
+  - 新增 `ContainerMorphPreset`（`Popup` `520f/650f`、`FullScreen` `340f/420f`），两处共用同一套临界阻尼无超调弹簧物理、内容淡入公式 `computeMorphContentAlpha` 与整页绘制原语 `drawMorphContainerFrame`；
+  - 移除 `HomeZoom.kt` 独立的 `CubicBezierEasing(0.22, 1, 0.36, 1)` 与硬编码 `300/240ms`，`NavTransitions.HomePush/HomePop` 载体时长直接由 `ContainerMorphPreset.FullScreen` 弹簧推导，解决全屏进出 Home 前半段过冲偏快的问题。
+- **验证**：`MorphPopupMathTest`（8/8）、`MorphPopupTest`（2/2）、`HomeReturnTimingTest`（实测返回 `settledMs=432`）、`lineGate`、`popoverGate`、`:app:assembleRelease` 全绿，覆盖安装至 `RMX3823`（`ca772abf`）。
+
+## 2026-11-20 · 统一左右页签翻页动画为 320ms 快出慢收
+
+- 在 `SettingsTabsPager.kt` 新增公共规格 `TabPagerScrollSpec`（`tween(320, FastOutSlowInEasing)`），接入全仓 4 处 `HorizontalPager.animateScrollToPage`（`SettingsTabsPager.kt`、`SettingsTabsPage.kt`、`HomeScreen.kt`），替代 Compose 默认 `spring(stiffness=1500f)`（~120ms 过快切页）。
+- **验证**：`:core:designsystem:compileDebugKotlin`、`:feature:home:compileDebugKotlin`、`:app:compileDebugKotlin`、`SwipeTabSyncTest`、`lineGate` 全部通过（按要求不出包）。
 
 ## 2026-11-20 · 运行干预逐条删除步骤
 
