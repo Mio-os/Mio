@@ -41,8 +41,10 @@ import com.mine.minechat.feature.chat.navigation.SessionConfigRoute
 import com.mine.minechat.feature.chat.navigation.SubagentChatRoute
 import com.mine.minechat.feature.home.HomeScreen
 import com.mine.minechat.feature.pets.PetsRoute
+import com.mine.minechat.feature.pets.config.PetConfigRoute
+import com.mine.minechat.feature.pets.models.PetModelsDestination
+import com.mine.minechat.feature.pets.models.PetModelsRoute
 import com.mine.minechat.feature.pets.settings.PetSettingsDestination
-import com.mine.minechat.feature.pets.settings.PetSettingsRoute
 import com.mine.minechat.feature.home.navigation.HomeRoute
 import com.mine.minechat.feature.memory.SessionMemoryScreen
 import com.mine.minechat.feature.memory.navigation.MemoryFileEditRoute
@@ -209,18 +211,23 @@ internal fun AppNavDisplay(
                 }
             }
             entry<HomeRoute> {
+                val openPetPage: (NavKey) -> Unit = { destination ->
+                    if (backStack.lastOrNull() == HomeRoute) {
+                        zoomNav.value = false
+                        backStack.add(destination)
+                    }
+                }
                 // home 缩放/淡入由 HomeZoomPane 自理，仅 chat ↔ home 演缩放；
                 // SharedTransitionBridge 服务设置页签用户头 ↔ 资料页飞行，对缩放编排零干扰
                 HomeZoomPane(visible = homeVisibility(zoomNav.value)) {
                     SharedTransitionBridge {
                         HomeScreen(
                             petsSlot = { inset, tabVisible ->
-                                PetsRoute(inset, tabVisible) { focusMissing ->
-                                    if (backStack.lastOrNull() == HomeRoute) {
-                                        zoomNav.value = false
-                                        backStack.add(PetSettingsDestination(focusMissing))
-                                    }
-                                }
+                                PetsRoute(
+                                    inset, tabVisible,
+                                    onModels = { openPetPage(PetModelsDestination) },
+                                    onConfig = { openPetPage(PetSettingsDestination()) },
+                                )
                             },
                             creationSlot = { inset -> CreationHomeSlot(inset) { key -> zoomNav.value = false; backStack.add(key) } },
                             // 设置主页降为 home 的一个页签，由 app 壳注入（两侧唯一接线点）；
@@ -246,9 +253,8 @@ internal fun AppNavDisplay(
                     }
                 }
             }
-            entry<PetSettingsDestination> { key ->
-                PetSettingsRoute(key.focusMissing, onBack = { backStack.removeLastOrNull() })
-            }
+            entry<PetModelsDestination> { PetModelsRoute { backStack.removeLastOrNull() } }
+            entry<PetSettingsDestination> { PetConfigRoute { backStack.removeLastOrNull() } }
             // 设置家族 + 助手全家族 + 酒馆三件套装配见同包独立文件
             settingsEntries(backStack, slots, editorSessions)
             assistantEntries(backStack, slots)

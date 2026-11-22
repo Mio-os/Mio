@@ -4,11 +4,11 @@ import com.mine.minechat.core.model.Assistant
 import com.mine.minechat.core.model.ChatSession
 import com.mine.minechat.core.model.PetBinding
 import com.mine.minechat.core.model.PetSettings
+import com.mine.minechat.feature.pets.config.PetConfigUiState
+import com.mine.minechat.feature.pets.config.PetTargetMode
 import com.mine.minechat.feature.pets.model.PetModelEntry
 import com.mine.minechat.feature.pets.overlay.PetOverlayController
 import com.mine.minechat.feature.pets.overlay.PetOverlayPhase
-import com.mine.minechat.feature.pets.settings.PetSettingsDraft
-import com.mine.minechat.feature.pets.settings.PetSettingsUiState
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -20,7 +20,7 @@ class PetSetupTest {
     private val modelPath = entry.path
     private val assistants = listOf("first", "second").map { Assistant(id = it, name = it, avatar = "", modelId = "") }
     private val catalog = PetsCatalog(
-        settings = PetSettings(PetBinding("first", "session"), modelPath = modelPath, bindingCode = "saved"),
+        settings = PetSettings(PetBinding("first", "session"), modelPath = modelPath),
         assistants = assistants,
         sessions = listOf(ChatSession(id = "session", assistantId = "first", title = "Session")),
         models = listOf(entry),
@@ -33,19 +33,20 @@ class PetSetupTest {
         assertFalse(shouldResumePetStart(requested, requested, foreground = true, granted = false))
         assertFalse(shouldResumePetStart(requested, requested, foreground = false, granted = true))
         assertFalse(shouldResumePetStart(null, requested, foreground = true, granted = true))
-        val updated = catalog.copy(settings = catalog.settings.copy(bindingCode = "other"))
+        val updated = catalog.copy(settings = catalog.settings.copy(binding = PetBinding("second", null)))
         assertFalse(shouldResumePetStart(requested, updated.launchKey(), foreground = true, granted = true))
     }
 
-    @Test fun `switching assistants clears the old session and the shown binding code`() {
-        val draft = PetSettingsDraft(modelPath, "first", "session")
-        val saved = PetSettingsUiState(catalog, draft)
-        assertEquals("saved", saved.bindingCode)
-        val changed = saved.copy(draft = draft.selectAssistant("second"))
-        assertEquals(PetBinding("second", null), changed.binding)
-        assertNull(changed.bindingCode)
-        assertTrue(changed.canSave)
-        assertFalse(changed.copy(draft = changed.draft?.copy(sessionId = "session")).canSave)
+    @Test fun `configuration shows the label of the saved target`() {
+        val saved = PetConfigUiState(catalog)
+        assertEquals(PetTargetMode.Session, saved.mode)
+        assertEquals("Session", saved.targetLabel)
+        val changed = PetConfigUiState(
+            catalog.copy(settings = catalog.settings.copy(binding = PetBinding("second", null))),
+        )
+        assertEquals(PetTargetMode.Assistant, changed.mode)
+        assertEquals("second", changed.targetLabel)
+        assertNull(saved.copy(catalog = catalog.copy(sessions = emptyList())).targetLabel)
     }
 
     @Test fun `legacy path resolves by installed directory and missing configuration cannot start`() {

@@ -14,14 +14,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -44,7 +41,6 @@ internal data class PetPanelActions(
     val send: () -> Unit = {},
     val microphone: () -> Unit = {},
     val listen: (PetReply) -> Unit = {},
-    val autoSpeak: (Boolean) -> Unit = {},
     val openSession: () -> Unit = {},
 )
 
@@ -77,7 +73,7 @@ private fun PetConversation(state: PetsUiState) {
         return
     }
     val assistant = catalog.assistant?.name?.ifBlank { "未命名助手" }
-    val session = catalog.session?.title?.ifBlank { "未命名会话" } ?: "新建桌宠会话"
+    val session = state.taskSession?.title?.ifBlank { "未命名会话" } ?: "新建桌宠会话"
     Text(
         text = listOfNotNull(assistant, session).joinToString(" · "),
         style = MaterialTheme.typography.bodySmall,
@@ -90,16 +86,11 @@ private fun PetConversation(state: PetsUiState) {
 private fun PetPanelHeader(state: PetsUiState, actions: PetPanelActions) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         val playing = when (state.playback.phase) {
-            TtsPlaybackPhase.Idle -> "自动播报"
+            TtsPlaybackPhase.Idle -> "桌宠任务"
             TtsPlaybackPhase.Loading -> "合成中"
             TtsPlaybackPhase.Playing -> "播报中"
         }
         Text(playing, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Switch(
-            checked = state.catalog.settings.autoSpeak,
-            onCheckedChange = actions.autoSpeak,
-            modifier = Modifier.semantics { contentDescription = "自动播报" },
-        )
         IconButton(onClick = actions.close) { Icon(AppIcons.Close, "关闭小窗", Modifier.size(CloseIconSize)) }
     }
 }
@@ -133,7 +124,7 @@ private fun PetComposer(state: PetsUiState, actions: PetPanelActions) {
 @Composable
 private fun PetTaskList(state: PetsUiState, actions: PetPanelActions) {
     petRunStatus(state.tasks)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-    if (state.catalog.session == null) return
+    if (state.taskSession == null) return
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("最近任务", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
         TextButton(onClick = actions.openSession) { Text("查看会话") }

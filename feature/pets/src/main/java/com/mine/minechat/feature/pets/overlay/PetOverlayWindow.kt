@@ -55,8 +55,8 @@ internal class PetOverlayWindow(
     private var startY = 0
     private var dragging = false
 
-    fun show(model: PetModel, ready: () -> Unit, failed: () -> Unit) {
-        val view = PetTextureView(context, model, volume, onReady = ready, onError = failed)
+    fun show(model: PetModel, resolution: Int?, ready: () -> Unit, failed: () -> Unit) {
+        val view = PetTextureView(context, model, volume, resolution, onReady = ready, onError = failed)
         texture?.let(frame::removeView)
         texture = view
         frame.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))

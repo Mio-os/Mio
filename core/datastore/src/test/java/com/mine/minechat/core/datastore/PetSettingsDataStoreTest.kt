@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.PreferencesSerializer
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mine.minechat.core.model.PetBinding
+import com.mine.minechat.core.model.PetRenderResolution
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,10 +18,7 @@ import okio.Path.Companion.toOkioPath
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
@@ -38,41 +36,46 @@ class PetSettingsDataStoreTest {
 
     @AfterEach fun close() { scope.cancel() }
 
-    @Test fun `legacy selection upgrades with a stable code and preserves first accepted session`() = runBlocking {
+    @Test fun `an existing fixed binding and model are preserved when configuration is opened again`() = runBlocking {
         val preferences = preferences()
         preferences.edit {
             it[stringPreferencesKey("assistant")] = "assistant"
+            it[stringPreferencesKey("session")] = "fixed-session"
             it[stringPreferencesKey("model_path")] = "one/model.model3.json"
+            it[stringPreferencesKey("binding_code")] = "old-code"
         }
         val store = PetSettingsDataStore(preferences)
         val legacy = store.settings.first()
-        assertNull(legacy.bindingCode)
-        val pending = PetBinding("assistant", null)
-        assertEquals(pending, legacy.binding)
-        val model = requireNotNull(legacy.modelPath)
+        assertEquals(PetBinding("assistant", "fixed-session"), legacy.binding)
+        assertEquals(PetRenderResolution.Display, legacy.resolution)
+        store.setAutoSpeak(false)
+        store.setResolution(PetRenderResolution.High)
+        val reopened = PetSettingsDataStore(preferences)
+        val fixed = reopened.settings.first()
+        assertEquals(legacy.binding, fixed.binding)
+        assertEquals(legacy.modelPath, fixed.modelPath)
+        assertFalse(fixed.autoSpeak)
+        assertEquals(PetRenderResolution.High, fixed.resolution)
 
-        store.bind(pending, model)
-        val code = store.settings.first().bindingCode
-        assertNotNull(code)
-        store.bind(pending, model)
-        assertEquals(code, store.settings.first().bindingCode)
-        assertTrue(store.saveSessionIfPending(pending, code, "accepted"))
-        assertFalse(store.saveSessionIfPending(pending, code, "duplicate"))
-        assertEquals(PetBinding("assistant", "accepted"), store.settings.first().binding)
-        assertEquals(code, store.settings.first().bindingCode)
+        val assistant = PetBinding("assistant", null)
+        reopened.bind(assistant)
+        assertEquals(fixed.copy(binding = assistant), store.settings.first())
     }
 
-    @Test fun `accepted old request cannot claim a newer binding for the same assistant`() = runBlocking {
+    @Test fun `changing or removing a model only affects its own preference`() = runBlocking {
         val store = PetSettingsDataStore(preferences())
-        val binding = PetBinding("assistant", null)
-        store.bind(binding, "old/model.model3.json")
-        val oldCode = store.settings.first().bindingCode
-        store.bind(binding, "new/model.model3.json")
+        val binding = PetBinding("assistant", "fixed-session")
+        store.bind(binding)
+        store.setAutoSpeak(false)
+        store.setResolution(PetRenderResolution.Low)
+        val configured = store.settings.first()
 
-        assertFalse(store.saveSessionIfPending(binding, oldCode, "old-session"))
-        val current = store.settings.first()
-        assertEquals(binding, current.binding)
-        assertEquals("new/model.model3.json", current.modelPath)
-        assertNotEquals(oldCode, current.bindingCode)
+        val path = "new/model.model3.json"
+        store.selectModel(path)
+        assertEquals(configured.copy(modelPath = path), store.settings.first())
+        store.selectModel(null)
+        val removed = store.settings.first()
+        assertNull(removed.modelPath)
+        assertEquals(configured, removed)
     }
 }

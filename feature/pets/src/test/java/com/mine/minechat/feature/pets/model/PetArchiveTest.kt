@@ -46,6 +46,26 @@ class PetArchiveTest {
     }
 
     @Test
+    fun `deleting a model removes its entire package and keeps other models`() = runTest {
+        val archive = zip(
+            "nested/avatar.model3.json" to validManifest,
+            "nested/avatar.moc3" to "MOC3",
+            "nested/textures/texture.png" to "texture",
+        )
+        for (id in listOf("keep", "remove")) {
+            val directory = File(temp, id).apply { mkdir() }
+            extractPetArchive(archive.inputStream(), directory)
+        }
+        val store = PetModelStore(temp) { error("Archive input is not used for installed models") }
+        val target = store.installed().single { it.id == "remove" }
+
+        store.delete(target)
+
+        assertFalse(File(temp, target.id).exists())
+        assertEquals(listOf("keep"), store.installed().map { it.id })
+    }
+
+    @Test
     fun `ZIP traversal is rejected before an external file is created`() = runTest {
         reject("../outside.txt" to "outside")
         assertFalse(File(temp.parentFile, "outside.txt").exists())

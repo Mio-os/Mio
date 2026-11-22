@@ -1141,30 +1141,34 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/java/com/mine/minechat/feature/pets/
 │   │   │   ├── PetsRoute.kt · 桌宠页签启停、权限申请与授权返回。
 │   │   │   ├── PetsScreen.kt · 状态栏避让、桌宠设置入口和启停控制。
-│   │   │   ├── PetConfiguration.kt · 汇总绑定、会话和已安装模型目录。
+│   │   │   ├── PetConfiguration.kt · 汇总绑定、会话和模型目录，协调模型导入、选用与删除。
 │   │   │   ├── PetInteraction.kt · 进程内的草稿、任务受理和语音收发。
+│   │   │   ├── PetProcessSessions.kt · 按助手记录当前进程受理的会话。
 │   │   │   ├── PetsUiState.kt · 桌宠绑定、任务和输入状态。
 │   │   │   ├── PetTasks.kt · 复用会话发送、运行历史和终态回复查询。
 │   │   │   ├── di/PetsModule.kt · 桌宠依赖注册。
 │   │   │   ├── component/PetPanel.kt · 显示绑定会话、多行输入、语音和运行记录的小窗。
-│   │   │   ├── settings/PetSettingsRoute.kt · 桌宠设置路由、ZIP 文件选择和绑定码复制。
-│   │   │   ├── settings/PetSettingsScreen.kt · 设置页骨架及模型、助手和会话的单选入口。
-│   │   │   ├── settings/PetSettingsUiState.kt · 配置草稿、绑定有效性和已保存状态。
-│   │   │   ├── settings/PetSettingsViewModel.kt · 模型导入与绑定保存。
-│   │   │   ├── overlay/PetOverlayController.kt · 悬浮服务的启动与停止状态。
-│   │   │   ├── overlay/PetOverlayService.kt · 前台通知、权限撤销和悬浮窗生命周期。
+│   │   │   ├── config/PetConfigRoute.kt · 桌宠配置路由与状态收集。
+│   │   │   ├── config/PetConfigScreen.kt · 绑定目标、完成后播报与分辨率设置。
+│   │   │   ├── config/PetConfigViewModel.kt · 配置页状态和设置保存。
+│   │   │   ├── models/PetModelsRoute.kt · 模型页路由和 ZIP 文件选择。
+│   │   │   ├── models/PetModelsScreen.kt · 公共模型列表、选用菜单和删除确认。
+│   │   │   ├── models/PetModelsViewModel.kt · 模型目录状态和导入、选用及删除操作。
+│   │   │   ├── settings/PetSettingsDestination.kt · 桌宠配置页的导航键。
+│   │   │   ├── overlay/PetOverlayController.kt · 悬浮服务状态和当前渲染模型。
+│   │   │   ├── overlay/PetOverlayService.kt · 前台通知、权限撤销和悬浮窗渲染配置。
 │   │   │   ├── overlay/PetOverlayWindow.kt · 系统悬浮窗、拖动边界和编辑时的停靠。
 │   │   │   ├── overlay/PetPanelActivity.kt · 透明任务小窗、麦克风权限与会话跳转。
 │   │   │   ├── model/PetModel.kt · 模型描述和包内资源校验。
-│   │   │   ├── model/PetModelStore.kt · 安装、列举和读取用户导入的模型。
+│   │   │   ├── model/PetModelStore.kt · 安装、列举、读取和删除用户导入的模型。
 │   │   │   ├── model/PetZip.kt · 有界解压单模型 ZIP。
 │   │   │   ├── model/PetEgl.kt · EGL surface 与上下文的生命周期。
-│   │   │   └── model/PetTextureView.kt · 在 GL 线程渲染 Cubism 并更新口型。
+│   │   │   └── model/PetTextureView.kt · 在 GL 线程按所选分辨率渲染 Cubism 并更新口型。
 │   │   └── src/test/java/com/mine/minechat/feature/pets/
-│   │       ├── PetBindingTest.kt · 验证绑定映射、草稿隔离和中文录音追加。
+│   │       ├── PetBindingTest.kt · 验证固定会话、进程内助手会话、草稿和录音追加。
 │   │       ├── PetTasksTest.kt · 验证发送目标、结果归属及排队投影。
-│   │       ├── PetSetupTest.kt · 验证当前模型、会话归属、授权返回及启停状态。
-│   │       └── model/PetArchiveTest.kt · 验证 ZIP 路径、安装后定位、模型引用与口型映射。
+│   │       ├── PetSetupTest.kt · 验证绑定目标、当前模型、授权返回及启停状态。
+│   │       └── model/PetArchiveTest.kt · 验证 ZIP 路径、模型定位、删除和口型映射。
 │   ├── home/                        · 主页、桌宠、创作库与设置共用的导航容器。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + androidx.activity.compose 供 BackHandler）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -1407,7 +1411,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │       ├── StorageStats.kt     · 数据占用快照（文本字节/图片·文件磁盘大小 + AssistantUsage 每助手聚合）；⚠ textCharCount 口径 = Unicode 码点（SQLite LENGTH 语义，astral 字符计 1）
 │   │       ├── UsageStats.kt       · 主页统计快照（今日/累计 token + 今日/累计用户消息数；一次性聚合非实时流，Long 防溢出）；token=SUM(prompt)+SUM(completion) 且 cached 不并入、不按 is_selected 过滤；消息数只算 role 用户且 is_selected；权威定义 → design/功能/主页统计/方案.md §4
 │   │       ├── GeminiPrebuiltVoices.kt · Gemini TTS 标准预置名称目录。
-│   │       ├── PetSettings.kt     · 桌宠助手、会话、模型选择、绑定码与自动播报设置。
+│   │       ├── PetSettings.kt     · 桌宠助手、会话、模型选择、播报和渲染分辨率设置。
 │   │       ├── VoiceProfile.kt     · 语音配置领域视图，按方向解析有效连接、模型及流式播放方式。
 │   │       ├── VoiceProtocol.kt    · 按语音方向声明端点与默认模型。支持流式播放的协议声明 PCM 格式。
 │   │       ├── Pcm16Format.kt · 原始 PCM 的采样率、声道数和每帧字节数。
@@ -1456,7 +1460,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   │   │   ├── ToolDescriptionRepository.kt · 工具描述覆盖接口：overrides Flow（工具名→描述）+ setOverride(toolName, description)
 │   │   │   │   ├── WebSearchRepository.kt · 搜索和连接配置的域契约
 │   │   │   │   ├── ToolSettingsRepository.kt · 工具配置读写，包含 Gateway Key、Hanime Cookie 和 MCP 长时任务配置。
-│   │   │   │   ├── PetSettingsRepository.kt · 桌宠绑定保存、首次受理写回与播报开关接口。
+│   │   │   │   ├── PetSettingsRepository.kt · 桌宠目标、模型、播报和分辨率的保存接口。
 │   │   │   │   ├── VoiceProfilesRepository.kt · 语音配置仓库接口：profiles Flow + save(整体覆盖)。**存储 = provider + model**（一条 VoiceProfile = 一个 provider 连接 + 一个 type=TTS/ASR 的 model；能力参数落 model.capability_config，密钥只住 provider.api_key）
 │   │   │   │   ├── PresetRepository.kt · 预设接口：presets Flow + getById/upsert/delete（ST 组装管线消费；身份定位一律 id，无默认预设概念——未绑定预设走原生简单路线）
 │   │   │   │   ├── WorldBookRepository.kt · 世界书接口：globalWorldBooks Flow + ensurePrivateBook（助手单内置书：有则取第一本/无则自动建）+ getById/getByIds/getPrivateForAssistant/upsert/delete（ST 组装管线，无 observeByOwner）
@@ -2047,7 +2051,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   ├── src/main/java/com/mine/minechat/core/datastore/
 │   │   │   ├── SettingsDataStore.kt · 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON + 特效 5 键 + 用户档案 3 键 + 字体组 1 键 + 崩溃日志开关 1 键；偏好域 2026-10-14 拆至 PreferenceSettingsDataStore；themeSettings/userProfile 每次发射顺写各自 SP 镜像 + 同名 Snapshot() 首帧同步快照；effectSettings 顺写 effect 镜像 + effectSettingsSnapshot()——毛玻璃/涌动/侧边栏重进首帧不闪默认态）
 │   │   │   ├── CustomThemeStore.kt · 在同一 Preferences 事务内维护自定义主题列表及选中 ID。
-│   │   │   ├── PetSettingsDataStore.kt · 原子保存桌宠助手、会话、模型、绑定码及播报开关。
+│   │   │   ├── PetSettingsDataStore.kt · 分别保存桌宠绑定、模型、播报和分辨率。
 │   │   │   ├── PreferenceSettingsDataStore.kt · 读写内容渲染、聊天显示、行为及调试偏好，更新首帧同步读取的镜像。
 │   │   │   ├── PreferenceMirror.kt · 同步读取的偏好镜像，供设置和聊天首帧使用。
 │   │   │   ├── EffectMirror.kt · 特效偏好的首帧同步快照，随 DataStore 特效流更新。
@@ -2064,7 +2068,7 @@ MineChat/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/minechat/core/datastore/
 │   │       ├── AdvancedImageProfileStoreTest.kt · 多记录并发编辑、删除与恢复。
 │   │       ├── CustomThemeStoreTest.kt · 旧 JSON、单事务、并发写入及失败保留测试。
-│   │       └── PetSettingsDataStoreTest.kt · 验证旧绑定、绑定码与首次受理的条件写回。
+│   │       └── PetSettingsDataStoreTest.kt · 验证旧绑定读取及模型、目标和运行配置独立保存。
 │   ├── network/                    · 网络（Android library · 依赖 core:domain + core:model）
 │   │   ├── src/test/resources/comfy/t2i.json
 │   │   ├── src/test/resources/comfy/i2i.json
