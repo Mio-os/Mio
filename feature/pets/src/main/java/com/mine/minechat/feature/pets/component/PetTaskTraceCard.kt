@@ -13,9 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.minechat.core.designsystem.icon.AppIcons
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.core.designsystem.theme.textColors
 import com.mine.minechat.core.model.ChatRole
 import com.mine.minechat.feature.pets.PetTraceRow
 import com.mine.minechat.feature.pets.PetTaskTrace
@@ -42,16 +41,16 @@ internal fun PetTaskTraceCard(
     fallbackFailure: String?,
     back: () -> Unit,
     close: () -> Unit,
-    openSession: () -> Unit,
 ) {
     PetCard("任务记录", close, Modifier.height(TraceHeight), scrollable = false, onBack = back) {
-        Text(status, style = MaterialTheme.typography.labelMedium)
+        Text(status, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.textColors.secondary)
         if (trace == null) {
             Text("读取中", style = MaterialTheme.typography.bodySmall)
         } else {
+            val failure = trace.failure ?: fallbackFailure
             LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-                if (trace.rows.isEmpty()) {
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                if (trace.rows.isEmpty() && failure == null) {
                     item { Text(trace.error ?: "暂无", style = MaterialTheme.typography.bodySmall) }
                 }
                 items(trace.rows, key = PetTraceRow::key) { row ->
@@ -60,11 +59,11 @@ internal fun PetTaskTraceCard(
                         is PetTraceRow.Tool -> PetTraceTool(row, running)
                     }
                 }
-                val failure = trace.failure ?: fallbackFailure
-                if (failure != null) item { Text(failure, style = MaterialTheme.typography.bodySmall) }
+                if (failure != null) item {
+                    Text(failure, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.textColors.danger)
+                }
             }
         }
-        TextButton(onClick = openSession) { Text(if (status == "待确认") "去会话确认" else "查看完整会话") }
     }
 }
 
@@ -72,18 +71,10 @@ private val TraceHeight = 362.dp
 
 @Composable
 private fun PetTraceMessage(row: PetTraceRow.Message) {
-    val user = row.role == ChatRole.User
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = if (user) colors.secondaryContainer else colors.surfaceContainer,
-        contentColor = if (user) colors.onSecondaryContainer else colors.onSurface,
-    ) {
-        Column(Modifier.padding(Dimens.spacingS), verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-            Text(if (user) "你" else "助手", style = MaterialTheme.typography.labelMedium)
-            Text(row.text, style = MaterialTheme.typography.bodyMedium)
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+        Text(if (row.role == ChatRole.User) "你" else "助手", style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.textColors.secondary)
+        Text(row.text, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -99,23 +90,21 @@ private fun PetTraceTool(row: PetTraceRow.Tool, running: Boolean) {
     }
     val resultText = result?.text.orEmpty()
     val canExpand = resultText.isNotBlank()
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.animateContentSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().then(if (canExpand) Modifier.clickable { expanded = !expanded } else Modifier)
-                    .padding(Dimens.spacingS),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
-            ) {
-                Text("工具 · ${row.name.ifBlank { "未命名" }}", Modifier.weight(1f),
-                    style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(state, style = MaterialTheme.typography.labelSmall)
-                if (canExpand) Icon(AppIcons.Chevron_Right, if (expanded) "收起结果" else "展开结果",
-                    Modifier.size(TraceChevronSize).rotate(if (expanded) 90f else 0f))
-            }
-            if (expanded && canExpand) {
-                Text(resultText, Modifier.padding(Dimens.spacingS), style = MaterialTheme.typography.bodySmall)
-            }
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().then(if (canExpand) Modifier.clickable { expanded = !expanded } else Modifier)
+                .padding(vertical = Dimens.spacingXs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+        ) {
+            Text("工具 · ${row.name.ifBlank { "未命名" }}", Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(state, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.textColors.secondary)
+            if (canExpand) Icon(AppIcons.Chevron_Right, if (expanded) "收起结果" else "展开结果",
+                Modifier.size(TraceChevronSize).rotate(if (expanded) 90f else 0f))
+        }
+        if (expanded && canExpand) {
+            Text(resultText, Modifier.padding(start = Dimens.spacingS), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -127,6 +116,6 @@ private val TraceChevronSize = 16.dp
 private fun PetTaskTracePreview() {
     MineChatTheme {
         PetTaskTraceCard(PetTaskTrace(listOf(PetTraceRow.Message("1", ChatRole.User, "看看这次任务"))),
-            "已完成", false, null, {}, {}, {})
+            "已完成", false, null, {}, {})
     }
 }

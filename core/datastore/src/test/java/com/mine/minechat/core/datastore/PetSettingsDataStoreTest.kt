@@ -3,10 +3,14 @@ package com.mine.minechat.core.datastore
 import androidx.datastore.core.okio.OkioStorage
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.PreferencesSerializer
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mine.minechat.core.model.PetBinding
 import com.mine.minechat.core.model.PetRenderResolution
+import com.mine.minechat.core.model.PetSpeechSettings
+import com.mine.minechat.core.model.VoiceKind
+import com.mine.minechat.core.model.VoiceProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,7 +21,6 @@ import okio.FileSystem
 import okio.Path.Companion.toOkioPath
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -43,18 +46,18 @@ class PetSettingsDataStoreTest {
             it[stringPreferencesKey("session")] = "fixed-session"
             it[stringPreferencesKey("model_path")] = "one/model.model3.json"
             it[stringPreferencesKey("binding_code")] = "old-code"
+            it[booleanPreferencesKey("auto_speak")] = true
         }
         val store = PetSettingsDataStore(preferences)
         val legacy = store.settings.first()
         assertEquals(PetBinding("assistant", "fixed-session"), legacy.binding)
         assertEquals(PetRenderResolution.Display, legacy.resolution)
-        store.setAutoSpeak(false)
         store.setResolution(PetRenderResolution.High)
         val reopened = PetSettingsDataStore(preferences)
         val fixed = reopened.settings.first()
         assertEquals(legacy.binding, fixed.binding)
         assertEquals(legacy.modelPath, fixed.modelPath)
-        assertFalse(fixed.autoSpeak)
+        assertEquals(PetSpeechSettings(), reopened.observeSpeech("assistant").first())
         assertEquals(PetRenderResolution.High, fixed.resolution)
 
         val assistant = PetBinding("assistant", null)
@@ -66,7 +69,6 @@ class PetSettingsDataStoreTest {
         val store = PetSettingsDataStore(preferences())
         val binding = PetBinding("assistant", "fixed-session")
         store.bind(binding)
-        store.setAutoSpeak(false)
         store.setResolution(PetRenderResolution.Low)
         val configured = store.settings.first()
 
@@ -77,5 +79,27 @@ class PetSettingsDataStoreTest {
         val removed = store.settings.first()
         assertNull(removed.modelPath)
         assertEquals(configured, removed)
+    }
+
+    @Test fun `assistant playback requires explicit binding and opt in with no global fallback`() = runBlocking {
+        val preferences = preferences()
+        val store = PetSettingsDataStore(preferences)
+        val global = VoiceProfile("global", model = "tts-1", enabled = true)
+        val bound = global.copy(id = "bound", enabled = false)
+        val profiles = listOf(global, bound)
+        store.setAutoSpeak("one", true)
+        store.bindTts("one", bound.id)
+        assertNull(store.observeSpeech("one").first().automaticProfile(profiles))
+
+        store.setAutoSpeak("one", true)
+        val reopened = PetSettingsDataStore(preferences)
+        val selected = reopened.observeSpeech("one").first()
+        assertEquals(bound, selected.automaticProfile(profiles))
+        assertNull(selected.automaticProfile(listOf(global)))
+        assertNull(selected.automaticProfile(listOf(bound.copy(kind = VoiceKind.ASR))))
+        assertNull(reopened.observeSpeech("two").first().automaticProfile(profiles))
+
+        reopened.bindTts("one", null)
+        assertEquals(PetSpeechSettings(), store.observeSpeech("one").first())
     }
 }

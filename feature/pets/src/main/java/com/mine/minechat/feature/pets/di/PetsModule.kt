@@ -21,7 +21,7 @@ val petsModule = module {
     }
     single { PetTaskTraceReader(get(), get(), get<MessageRepository>()::messageVersion) }
     single { PetConfiguration(get(), get(), get(), get(), get()) }
-    single { PetInteraction(get(), get(), get(), get(), get(), get()) }
+    single { PetInteraction(get(), get(), get(), get(), get(), get(), get()) }
     single { PetOverlayController(androidContext()) }
     viewModelOf(::PetConfigViewModel)
     viewModelOf(::PetModelsViewModel)

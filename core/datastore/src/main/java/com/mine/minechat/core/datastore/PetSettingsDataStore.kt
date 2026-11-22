@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.mine.minechat.core.model.PetBinding
 import com.mine.minechat.core.model.PetRenderResolution
 import com.mine.minechat.core.model.PetSettings
+import com.mine.minechat.core.model.PetSpeechSettings
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -19,14 +20,12 @@ class PetSettingsDataStore internal constructor(private val store: DataStore<Pre
     constructor(context: Context) : this(context.applicationContext.petSettings)
     private val assistant = stringPreferencesKey("assistant")
     private val session = stringPreferencesKey("session")
-    private val autoSpeak = booleanPreferencesKey("auto_speak")
     private val model = stringPreferencesKey("model_path")
     private val resolution = stringPreferencesKey("render_resolution")
 
     val settings = store.data.map { prefs ->
         PetSettings(
             binding = prefs[assistant]?.let { PetBinding(it, prefs[session]) },
-            autoSpeak = prefs[autoSpeak] ?: true,
             modelPath = prefs[model],
             resolution = PetRenderResolution.entries.firstOrNull { it.name == prefs[resolution] }
                 ?: PetRenderResolution.Display,
@@ -47,11 +46,31 @@ class PetSettingsDataStore internal constructor(private val store: DataStore<Pre
         }
     }
 
-    suspend fun setAutoSpeak(enabled: Boolean) {
-        store.edit { it[autoSpeak] = enabled }
+    fun observeSpeech(assistantId: String) = store.data.map { prefs ->
+        PetSpeechSettings(prefs[ttsKey(assistantId)], prefs[autoSpeakKey(assistantId)] == true)
+    }.distinctUntilChanged()
+
+    suspend fun bindTts(assistantId: String, profileId: String?) {
+        val key = ttsKey(assistantId)
+        store.edit { prefs ->
+            if (profileId == null) {
+                prefs.remove(key)
+                prefs.remove(autoSpeakKey(assistantId))
+            } else prefs[key] = profileId
+        }
+    }
+
+    suspend fun setAutoSpeak(assistantId: String, enabled: Boolean) {
+        store.edit { prefs ->
+            val key = autoSpeakKey(assistantId)
+            if (enabled && prefs[ttsKey(assistantId)] != null) prefs[key] = true else prefs.remove(key)
+        }
     }
 
     suspend fun setResolution(value: PetRenderResolution) {
         store.edit { it[resolution] = value.name }
     }
+
+    private fun ttsKey(assistantId: String) = stringPreferencesKey("tts_profile:$assistantId")
+    private fun autoSpeakKey(assistantId: String) = booleanPreferencesKey("auto_speak:$assistantId")
 }

@@ -26,11 +26,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.core.content.IntentCompat
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.mine.minechat.core.domain.repository.SettingsRepository
+import com.mine.minechat.core.model.PetBinding
 import com.mine.minechat.feature.pets.PetInteraction
+import com.mine.minechat.feature.pets.PetVoiceDraft
 import com.mine.minechat.feature.pets.component.PetInputCard
 import com.mine.minechat.feature.pets.component.PetTheme
 import com.mine.minechat.feature.pets.component.PetVoiceCard
@@ -43,13 +46,12 @@ class PetPanelActivity : ComponentActivity() {
     private val interaction: PetInteraction by inject()
     private val overlay: PetOverlayController by inject()
     private val settings: SettingsRepository by inject()
-    private val launchedForVoice get() = intent.getBooleanExtra(PetVoiceMode, false)
     private var voiceMode by mutableStateOf(false)
     private var voiceError by mutableStateOf<String?>(null)
-    private var autoRecord = false
-    private var microphoneRequested = false
+    private var transcript by mutableStateOf<PetVoiceDraft?>(null)
+    private var autoRecord by mutableStateOf(false)
+    private var microphoneRequested by mutableStateOf(false)
     private var recordingRequested by mutableStateOf(false)
-    private var resultCode = 0
     private var contentHeight = 0
     private var imeBottom = 0
     private var heightLimit by mutableIntStateOf(1)
@@ -67,8 +69,13 @@ class PetPanelActivity : ComponentActivity() {
             finish()
             return
         }
-        voiceMode = savedInstanceState?.getBoolean(PetVoiceMode) ?: launchedForVoice
-        autoRecord = launchedForVoice && savedInstanceState == null
+        voiceMode = savedInstanceState?.getBoolean(PetVoiceMode) ?: intent.getBooleanExtra(PetVoiceMode, false)
+        autoRecord = voiceMode && savedInstanceState == null
+        transcript = savedInstanceState?.getString(PetVoiceText)?.let { text ->
+            savedInstanceState.getString(PetVoiceAssistant)?.let { assistant ->
+                PetVoiceDraft(PetBinding(assistant, savedInstanceState.getString(PetVoiceSession)), text)
+            }
+        }
         configureWindow()
         lifecycleScope.launch { overlay.anchor.filterNotNull().collect { position() } }
         setContent {
@@ -85,8 +92,14 @@ class PetPanelActivity : ComponentActivity() {
                     }
                 }) {
                     if (voiceMode) {
-                        PetVoiceCard(state.voice, voiceError, recordingRequested, ::requestVoice,
-                            interaction::finishRecording, ::continueWithText, ::cancelVoice)
+                        val draft = transcript
+                        PetVoiceCard(
+                            state.voice, voiceError ?: state.controls.error,
+                            autoRecord || microphoneRequested || recordingRequested, draft?.text, state.busy,
+                            ::requestVoice, interaction::finishRecording,
+                            send = { draft?.let { interaction.sendVoice(it, ::finish) } },
+                            close = ::cancelVoice,
+                        )
                     } else {
                         PetInputCard(state, ::finish, interaction::onDraft, interaction::onSend, ::enterVoice)
                     }
@@ -120,19 +133,25 @@ class PetPanelActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean(PetVoiceMode, voiceMode)
+        transcript?.let {
+            outState.putString(PetVoiceText, it.text)
+            outState.putString(PetVoiceAssistant, it.binding.assistantId)
+            outState.putString(PetVoiceSession, it.binding.sessionId)
+        }
         super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         if (isFinishing) {
-            IntentCompat.getParcelableExtra(intent, PetPanelReceiver, ResultReceiver::class.java)?.send(resultCode, null)
+            IntentCompat.getParcelableExtra(intent, PetPanelReceiver, ResultReceiver::class.java)?.send(0, null)
         }
     }
 
     private fun enterVoice() {
-        ViewCompat.getWindowInsetsController(window.decorView)?.hide(WindowInsetsCompat.Type.ime())
         voiceMode = true
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime())
         requestVoice()
     }
 
@@ -148,41 +167,23 @@ class PetPanelActivity : ComponentActivity() {
     }
 
     private fun startRecording() {
-        recordingRequested = interaction.startRecording {
+        recordingRequested = interaction.startRecording { draft ->
+            transcript = draft
             recordingRequested = false
-            returnToText()
         }
-        if (!recordingRequested) voiceError = "暂时无法录音，请重试"
-    }
-
-    private fun closeVoice() {
-        autoRecord = false
-        interaction.cancelRecording()
-        recordingRequested = false
-        voiceError = null
-        voiceMode = false
-    }
-
-    private fun continueWithText() {
-        closeVoice()
-        returnToText()
-    }
-
-    private fun returnToText() {
-        voiceMode = false
-        if (launchedForVoice) {
-            resultCode = PetReturnToInput
-            finish()
-        }
+        if (recordingRequested) transcript = null else voiceError = "暂时无法录音，请重试"
     }
 
     private fun cancelVoice() {
-        closeVoice()
-        if (launchedForVoice) finish()
+        autoRecord = false
+        interaction.cancelRecording()
+        recordingRequested = false
+        finish()
     }
 
     @SuppressLint("RtlHardcoded")
     private fun configureWindow() {
+        if (voiceMode) window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
         window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
         window.attributes = window.attributes.apply {
             gravity = Gravity.TOP or Gravity.LEFT
@@ -201,7 +202,7 @@ class PetPanelActivity : ComponentActivity() {
 
     private fun position() {
         val at = overlay.anchor.value ?: return
-        val area = at.available(imeBottom)
+        val area = at.available(if (voiceMode) 0 else imeBottom)
         val margin = px(CardMarginDp).coerceAtMost((minOf(area.width, area.height) - 1).coerceAtLeast(0) / 2)
         val available = area.copy(left = area.left + margin, top = area.top + margin,
             right = area.right - margin, bottom = area.bottom - margin)
@@ -225,9 +226,12 @@ class PetPanelActivity : ComponentActivity() {
 internal fun petPanelIntent(context: Context, voice: Boolean = false): Intent =
     Intent(context, PetPanelActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        .apply { if (voice) addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION) }
         .putExtra(PetVoiceMode, voice)
 
 internal const val PetPanelReceiver = "pet_panel_receiver"
-internal const val PetReturnToInput = 1
 private const val PetVoiceMode = "pet_voice_mode"
+private const val PetVoiceText = "pet_voice_text"
+private const val PetVoiceAssistant = "pet_voice_assistant"
+private const val PetVoiceSession = "pet_voice_session"
 private const val InitialHeightDp = 170

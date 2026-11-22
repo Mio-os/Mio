@@ -22,6 +22,7 @@ import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.entityAvatarStyle
 import com.mine.minechat.core.designsystem.theme.Dimens
 import com.mine.minechat.core.designsystem.theme.MineChatTheme
+import com.mine.minechat.feature.assistant.component.AssistantPetSpeechSection
 import com.mine.minechat.feature.assistant.component.BackgroundGradientGroup
 import com.mine.minechat.feature.assistant.component.BackgroundOpacityGroup
 import com.mine.minechat.feature.assistant.component.BackgroundPickGroup
@@ -44,6 +45,7 @@ fun AssistantSettingsScreen(
     // 首帧兜底（先于 collect）：快照组合期一次种进 VM
     remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
     val assistant by viewModel.assistant.collectAsStateWithLifecycle()
+    val petSpeech by viewModel.petSpeech.collectAsStateWithLifecycle()
     LaunchedEffect(assistantId) { viewModel.load(assistantId) }
 
     val context = LocalContext.current
@@ -83,6 +85,7 @@ fun AssistantSettingsScreen(
                 opacity = a.backgroundOpacity,
                 onOpacityChange = viewModel::onBackgroundOpacityChange,
             )
+            AssistantPetSpeechSection(petSpeech, viewModel::bindPetTts, viewModel::setPetAutoSpeak)
         }
     }
 

@@ -9,6 +9,8 @@ class PetSettingsRepositoryImpl(private val store: PetSettingsDataStore) : PetSe
     override val settings = store.settings
     override suspend fun bind(binding: PetBinding) = store.bind(binding)
     override suspend fun selectModel(path: String?) = store.selectModel(path)
-    override suspend fun setAutoSpeak(enabled: Boolean) = store.setAutoSpeak(enabled)
     override suspend fun setResolution(resolution: PetRenderResolution) = store.setResolution(resolution)
+    override fun observeSpeech(assistantId: String) = store.observeSpeech(assistantId)
+    override suspend fun bindTts(assistantId: String, profileId: String?) = store.bindTts(assistantId, profileId)
+    override suspend fun setAutoSpeak(assistantId: String, enabled: Boolean) = store.setAutoSpeak(assistantId, enabled)
 }

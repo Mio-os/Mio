@@ -82,10 +82,4 @@ class PetBindingTest {
         assertEquals(accepted, PetProcessSessions().resolve(accepted) { error("Unexpected cache lookup") })
     }
 
-    @Test
-    fun `transcription adds a new line while preserving Chinese draft whitespace`() {
-        assertEquals("手打内容  \n转写内容", appendPetTranscript("手打内容  ", " 转写内容 "))
-        assertEquals("手打内容\n转写内容", appendPetTranscript("手打内容\n", "转写内容"))
-        assertEquals("转写内容", appendPetTranscript("", "转写内容"))
-    }
 }
