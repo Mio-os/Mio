@@ -92,7 +92,7 @@
     {
       "input": "{{mesExamples}}",
       "expected": "<START>\n示例对话\n",
-      "note": "R-27 parseMesExamples 格式化(script.js:3442):blockHeading 恒 '<START>\\n'(MineChat≡main_api openai 分支,EnvMacros.kt 头裁决)+块 trim+尾换行;活体 '***' 分支=ST main_api≠openai+example_separator 环境差异,非移植缺口"
+      "note": "R-27 parseMesExamples 格式化(script.js:3442):blockHeading 恒 '<START>\\n'(Mio≡main_api openai 分支,EnvMacros.kt 头裁决)+块 trim+尾换行;活体 '***' 分支=ST main_api≠openai+example_separator 环境差异,非移植缺口"
     },
     {
       "input": "{{mesExamplesRaw}}",
@@ -142,7 +142,7 @@
     {
       "input": "{{firstIncludedMessageId}}",
       "expected": "",
-      "note": "§10.6 桩:firstIncluded/firstDisplayedMessageId 恒 ''(MineChat 无 ST 消息包含窗口数据源;旧 Python 引擎输出索引 0 退役)"
+      "note": "§10.6 桩:firstIncluded/firstDisplayedMessageId 恒 ''(Mio 无 ST 消息包含窗口数据源;旧 Python 引擎输出索引 0 退役)"
     },
     {
       "input": "{{currentSwipeId}}",
@@ -289,7 +289,7 @@
     {
       "input": "{{isMobile}}",
       "expected": "true",
-      "note": "R-18/D11:MineChat=手机应用 → 恒 'true'(ST 按浏览器 UA;活体 headless 桌面 UA 输出 'false' 系环境差异,不推翻裁决)"
+      "note": "R-18/D11:Mio=手机应用 → 恒 'true'(ST 按浏览器 UA;活体 headless 桌面 UA 输出 'false' 系环境差异,不推翻裁决)"
     },
     {
       "input": "{{original}}",

@@ -21,7 +21,7 @@
 
 ### 交互客户端
 
-可信交互宿主通过 `AgentInteractions.attach` 取得根会话作用域客户端。批准与作答都使用该客户端的根会话核对请求，释放最后一个宿主时撤销仍在等待的交互。主聊天在恢复状态注册，离开时释放。无交互宿主的远程执行沿已有的不可交互错误路径结算。 [交互适配](../../core/runtime/src/main/java/com/mine/minechat/core/runtime/RuntimeInteractions.kt)
+可信交互宿主通过 `AgentInteractions.attach` 取得根会话作用域客户端。批准与作答都使用该客户端的根会话核对请求，释放最后一个宿主时撤销仍在等待的交互。主聊天在恢复状态注册，离开时释放。无交互宿主的远程执行沿已有的不可交互错误路径结算。 [交互适配](../../core/runtime/src/main/java/com/mine/mio/core/runtime/RuntimeInteractions.kt)
 
 ### 策略与资源执行
 

@@ -1,0 +1,88 @@
+package com.mine.mio.core.designsystem.theme.style
+
+import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.layout.ContentScale
+
+// 材质系统 Spec 层（配置态）：纯数据、可序列化；Painter/Brush/HazeBlurStyle 一律不进本层，
+// 只进 SurfaceEngine 解析出的 SurfaceStyle（渲染态）。渲染唯一收口仍是 Modifier.surface。
+
+// 色源：主题槽位 / 语义扩展色 / 玻璃发丝描边（派生）/ 两色调和 / 绝对值
+sealed interface ColorSpec {
+    @Immutable
+    data class Scheme(val slot: SchemeColorSlot) : ColorSpec
+
+    @Immutable
+    data class Extend(val slot: ExtendColorSlot) : ColorSpec
+
+    data object GlassBorder : ColorSpec
+
+    // 底色与叠色按 fraction 调和：MineSolid 混色配方（tint × 背景）的表达
+    @Immutable
+    data class Blend(val base: ColorSpec, val overlay: ColorSpec, val fraction: Float) : ColorSpec
+
+    @Immutable
+    data class Absolute(val argb: Long) : ColorSpec
+}
+
+enum class SchemeColorSlot {
+    Background, Surface, SurfaceBright, SurfaceVariant,
+    SurfaceContainer, SurfaceContainerLow, SurfaceContainerHigh, SurfaceContainerHighest,
+    PrimaryContainer, SecondaryContainer, TertiaryContainer, Error,
+}
+
+enum class ExtendColorSlot { Green1, Green2, Red1, Red2 }
+
+// 填充（互斥单选）：无色 / 纯色 / 渐变；Image 材质随 P4 落地再入册
+sealed interface FillSpec {
+    data object None : FillSpec
+
+    // alpha 容器级透明度（如分页浮条 0.92、骨架块 0.65），收在填充内、调用点不再 .copy
+    @Immutable
+    data class Solid(val color: ColorSpec, val alpha: Float = 1f) : FillSpec
+
+    // 渐变：色站序列 + 角度（CSS 语义：0° = 左→右、90° = 上→下）
+    @Immutable
+    data class Gradient(val colors: List<ColorSpec>, val stops: List<Float>, val angleDeg: Float) : FillSpec
+
+    // 图片贴图（P4）：来源（相册 URI / 打包资源，不存 Painter）+ 铺法 + 可读性遮罩强度
+    @Immutable
+    data class Image(
+        val source: ImageSource,
+        val fit: ContentScale = ContentScale.Crop,
+        val overlayAlpha: Float = 0f,
+    ) : FillSpec
+}
+
+// 图片来源（可序列化，绝不存 Painter / Bitmap）
+sealed interface ImageSource {
+    @Immutable
+    data class Uri(val value: String) : ImageSource
+
+    @Immutable
+    data class Resource(@DrawableRes val resId: Int) : ImageSource
+}
+
+// 效果（可组合叠加）：毛玻璃 / 磨砂颗粒；Lens 随 P6 落地再入册
+sealed interface EffectSpec {
+    // 毛玻璃：模糊半径 + tint 色源（渲染时按 GlassTintAlpha 叠色）
+    @Immutable
+    data class Glass(val blurDp: Float, val tint: ColorSpec) : EffectSpec
+
+    // 磨砂颗粒：softlight 噪点强度 + 贴图（resId 纯数据，可序列化）
+    @Immutable
+    data class Grain(val alpha: Float, val texture: GrainTexture) : EffectSpec
+}
+
+// 发丝描边：宽 + 色源
+@Immutable
+data class StrokeSpec(val widthDp: Float, val color: ColorSpec)
+
+// 单表面完整外观说明书（配置态）→ SurfaceEngine.resolve → SurfaceStyle（渲染态）
+@Immutable
+data class SurfaceSpec(
+    val fill: FillSpec = FillSpec.None,
+    val effects: List<EffectSpec> = emptyList(),
+    val stroke: StrokeSpec? = null,
+    val elevationDp: Float = 0f,
+)

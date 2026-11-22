@@ -1,4 +1,4 @@
-# MineChat UI 开发规范（权威详版）
+# Mio UI 开发规范（权威详版）
 
 > 本文件 = UI 组件放置 / 文件命名 / UI 层开发规范的**唯一权威详版**（原根 CLAUDE.md §5 + §6 + §7 拆出，2026-09-22）。
 > 根 `CLAUDE.md` 只留铁律摘要；新增或修改 UI / 页面 / 组件 / 路由 / 图标 / 尺寸前先读本文件。
@@ -21,11 +21,11 @@
 
 **列表气泡唯一标准 = `EntityCard`**（`core/designsystem/component/`，subtitle / badge / trailing 槽位）；**禁止私有列表卡变体**——第二个 feature 的列表卡必须复用它，而不是新造一个。
 
-**滑条纪律（2026-10-26 事故立规，2026-11-22 收口为原生 M3）**：全仓滑条统一使用谷歌官方 Material 3 `Slider(value = ..., onValueChange = ...)` 值重载（离散带刻度文字行复用公共 [ThinkingLevelSlider](core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/ThinkingLevelSlider.kt)，与 A2UI 卡片保持同一套视觉；旧自绘 `HollowThumbSlider` / `HollowSliderTrack` 已退役）。若特殊场景必须使用 `Slider(state = rememberSliderState(...), onValueChange = ...)` 重载，注意 M3 1.5 陷阱：传入 `onValueChange` 时内部**不会自己写 `state.value`**，调用方必须就地 `state.value = raw`，否则滑块拖动无效。
+**滑条纪律（2026-10-26 事故立规，2026-11-22 收口为原生 M3）**：全仓滑条统一使用谷歌官方 Material 3 `Slider(value = ..., onValueChange = ...)` 值重载（离散带刻度文字行复用公共 [ThinkingLevelSlider](core/designsystem/src/main/java/com/mine/mio/core/designsystem/component/ThinkingLevelSlider.kt)，与 A2UI 卡片保持同一套视觉；旧自绘 `HollowThumbSlider` / `HollowSliderTrack` 已退役）。若特殊场景必须使用 `Slider(state = rememberSliderState(...), onValueChange = ...)` 重载，注意 M3 1.5 陷阱：传入 `onValueChange` 时内部**不会自己写 `state.value`**，调用方必须就地 `state.value = raw`，否则滑块拖动无效。
 
 **输入框选件分家（2026-10-26 事故立规；2026-11-14 收敛为唯一入口）**：**表格化「一行并排多个框」= `CompactTextField`**（36dp 紧凑框、无浮动 label，整行 ≈52dp）；**其余一切表单/编辑器/弹窗的单行与多行输入 = `EditorTextField`**（单行 `minLines=1` 走 M3 `OutlinedTextField`，多行 `minLines>1` 内部转发 `CursorFollowTextField`）。两者都住 `component/`，**不得在 feature 内手搓输入框副本**，也**不得绕过 `EditorTextField` 直调 `CursorFollowTextField`**（同款曾散在助手 `LevelField.kt`，已删并入公共件）。教训：聊天「思考」详情页档位行误用 `EditorTextField` ⇒ 每行 72dp，同一功能在设置页是 52dp，用户一眼看出「差那么大、那么高」——**同一视觉语义跨页面必须同一件、同一尺寸**。
 
-**`EditorTextField` 参数面与三处例外**（2026-11-14 全量收敛）：能力面 = `label`（可空）/ `minLines` / `maxLines` / `placeholder` / `readOnly` / `enabled` / `keyboardType` / `labelStyle` / `textStyle` / `visualTransformation` / `isError` / `supportingText`，**单行与多行两分支同口径生效**（`visualTransformation` 除外，见下）。圆角统一 `editorFieldCorner`（12dp），多行同值。**唯一三处不并入**（刻意设计，其余一律不得例外）：① `CompactTextField`（一行多框分家口径）；② `ComposerBar` 的 `TextField`（5 行封顶 + 底部锚线 + 钉底协议绑定聊天列表滚动契约）；③ `core:editor` 的 `EditableBlock` `BasicTextField`（分块虚拟化，每块独立排版）。**A2UI 卡片内输入框同样归口**：`MineChatA2uiTextField` 渲染器把官方 catalog 的 `TextField` 转派 `EditorTextField`（见 `feature:chat/message/parts/A2uiTextField.kt`）。`visualTransformation` 只在单行分支生效——多行走的 `OutlinedTextField(state=)` 重载无此参数，项目内也无多行遮蔽场景；新增多行密码框须先解决该重载。
+**`EditorTextField` 参数面与三处例外**（2026-11-14 全量收敛）：能力面 = `label`（可空）/ `minLines` / `maxLines` / `placeholder` / `readOnly` / `enabled` / `keyboardType` / `labelStyle` / `textStyle` / `visualTransformation` / `isError` / `supportingText`，**单行与多行两分支同口径生效**（`visualTransformation` 除外，见下）。圆角统一 `editorFieldCorner`（12dp），多行同值。**唯一三处不并入**（刻意设计，其余一律不得例外）：① `CompactTextField`（一行多框分家口径）；② `ComposerBar` 的 `TextField`（5 行封顶 + 底部锚线 + 钉底协议绑定聊天列表滚动契约）；③ `core:editor` 的 `EditableBlock` `BasicTextField`（分块虚拟化，每块独立排版）。**A2UI 卡片内输入框同样归口**：`MioA2uiTextField` 渲染器把官方 catalog 的 `TextField` 转派 `EditorTextField`（见 `feature:chat/message/parts/A2uiTextField.kt`）。`visualTransformation` 只在单行分支生效——多行走的 `OutlinedTextField(state=)` 重载无此参数，项目内也无多行遮蔽场景；新增多行密码框须先解决该重载。
 
 **多行输入框的宿主禁令（2026-10-27 事故立规）**：`CursorFollowTextField` / `EditorTextField(minLines>1)` 这类**带框内滚动的可编辑框，禁止放进 `CardGroup.item(supportingContent = …)`**。那一格是 M3 `ListItem` 的 supporting 槽，不是自由容器：整行 `semantics(mergeDescendants = true)` 把可编辑框并进列表行语义、文本样式被 `ProvideTextStyleFromToken` 改写、高度走「intrinsic 预判 + 两/三行档 + `paddedLooseConstraints`」的非自由测量路径。症状极具误导性——**页面能滚、框内文字拖不动**，而同一个组件换个页面（角色卡 `CardField`）完全正常，容易误判成组件坏了。正确形态 = 自由容器 `Card { Column { 标题; 框 } }`，公共实现见 `feature:tools/component/ToolDescriptionCard`。同页其余纯文本 `supportingContent` 照用无妨，禁的只是**可编辑框**。
 
@@ -73,7 +73,7 @@
 | `XxxScreen.kt` 文件 | 200 行 | 长段 UI 拆进 `component/` |
 | 单个 .kt 文件（硬） | 300 行 | 必须拆文件 |
 
-> **例外**：vendored / 外来移植源码不受本表约束——名册（renderengine 上游树 / designsystem MCU 色彩树）与条款详版**唯一权威源在 `design/claude/ops.md` §4**。⚠ 外来移植文件包名也可能是 `com.mine.minechat.*`（MCU 即如此），**别按包名认自研**，认 ops.md §4 名册。（`core:highlight` 曾在名册内，2026-10-05 vendored 树退役后回归本表约束。）
+> **例外**：vendored / 外来移植源码不受本表约束——名册（renderengine 上游树 / designsystem MCU 色彩树）与条款详版**唯一权威源在 `design/claude/ops.md` §4**。⚠ 外来移植文件包名也可能是 `com.mine.mio.*`（MCU 即如此），**别按包名认自研**，认 ops.md §4 名册。（`core:highlight` 曾在名册内，2026-10-05 vendored 树退役后回归本表约束。）
 
 ### 3.4 页面骨架（每个页面照此写）
 
@@ -99,7 +99,7 @@
 **目录结构**：图标「原料」和「入口」分开，全项目只从入口引用。
 
 ```
-core/designsystem/src/main/java/com/mine/minechat/core/designsystem/icon/
+core/designsystem/src/main/java/com/mine/mio/core/designsystem/icon/
 ├── imagevector/            # 原料库：一个文件 = 一个图标（internal，绕不开入口）
 │   ├── Ic_Chat_CopyOutline.kt
 │   ├── Ic_Chat_Retry.kt
@@ -148,7 +148,7 @@ object AppIcons {
 
 **铁律**：
 
-1. 全项目**只** `import com.mine.minechat.core.designsystem.icon.AppIcons`，禁止直接 import `imagevector` 下的 `Ic_页面_作用`（`internal` 已是编译器强制）。
+1. 全项目**只** `import com.mine.mio.core.designsystem.icon.AppIcons`，禁止直接 import `imagevector` 下的 `Ic_页面_作用`（`internal` 已是编译器强制）。
 2. viewport 统一 **24×24**、default 统一 **`Dimens.iconMedium`（24dp）**，保持 1:1，避免 16/24 混用。
 3. 实际大小一律在嵌入处显式 `Modifier.size(...)` 写，不依赖 defaultWidth 兜底。
 4. 图标里填 `Color.Black` 即可，`Icon()` 会用 `tint` 覆盖成主题色（跟随明暗）。

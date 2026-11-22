@@ -7,7 +7,7 @@ plugins {
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 android {
-    namespace = "com.mine.minechat.feature.chat"
+    namespace = "com.mine.mio.feature.chat"
     // A2UI 渲染件（2026-11-12 正式迁入）：a2ui alpha 的 compileSdk 37.1 硬要求，仅本模块吃、不外溢
     compileSdk {
         version = release(37) { minorApiLevel = 1 }

@@ -116,7 +116,7 @@ bool Model::LoadModelJson(const char *filePath)
     LoadAssets(filePath, [&](csmByte *buffer, csmSizeInt size)
                { _modelSetting = new CubismModelSettingJson(buffer, size); });
 
-    // MineChat: a model from a user archive may fail Cubism's consistency check.
+    // Mio: a model from a user archive may fail Cubism's consistency check.
     if (_modelSetting == nullptr) return false;
     SetupModel();
     return _model != nullptr && _modelMatrix != nullptr;

@@ -103,7 +103,7 @@ abstract class DelimiterParser {
         return SequentialParserUtil.isPunctuation(info, lookup)
     }
 
-    // [MineChat patch] CJK 强调/加粗修复——flanking 规则中把 CJK 字符视作词边界
+    // [Mio patch] CJK 强调/加粗修复——flanking 规则中把 CJK 字符视作词边界
     // （CommonMark 规范把 CJK 归为标点，导致 **加粗** 紧贴中文标点时失效，见 commonmark-spec#650；中文应用此为刚需）
     open fun isCJK(info: TokensCache.Iterator, lookup: Int): Boolean {
         return SequentialParserUtil.isCJK(info, lookup)

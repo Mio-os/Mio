@@ -1,0 +1,74 @@
+package com.mine.mio.feature.workenv.component
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
+import com.mine.mio.core.designsystem.component.EntityActionSheet
+import com.mine.mio.core.designsystem.component.SheetAction
+import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.model.WorkEnvFileEntry
+import com.mine.mio.core.model.WorkEnvStats
+import com.mine.mio.feature.workenv.R
+import com.mine.mio.feature.workenv.WorkEnvDetailUiState
+
+// 文件条目三点动作弹层（委托公共 EntityActionSheet）：删除转确认弹窗。
+@Composable
+internal fun WorkEnvFileActionSheet(
+    entry: WorkEnvFileEntry,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    EntityActionSheet(
+        title = entry.name,
+        actions = listOf(
+            SheetAction(
+                icon = AppIcons.Settings_Delete,
+                label = stringResource(R.string.workenv_delete),
+                destructive = true,
+                onClick = onDelete,
+            ),
+        ),
+        onDismiss = onDismiss,
+    )
+}
+
+// 详情页删除确认弹窗（删文件/目录递归）。
+@Composable
+internal fun WorkEnvDetailDialogs(
+    uiState: WorkEnvDetailUiState,
+    onDialogDismiss: () -> Unit,
+    onDeleteFileConfirm: () -> Unit,
+) {
+    uiState.deleteFileTarget?.let { target ->
+        ConfirmDeleteDialog(
+            title = stringResource(R.string.workenv_delete_file_title),
+            message = stringResource(R.string.workenv_delete_file_message, target.name),
+            onDismiss = onDialogDismiss,
+            onConfirm = onDeleteFileConfirm,
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun WorkEnvDetailDialogsPreview() {
+    MioTheme {
+        WorkEnvDetailDialogs(
+            uiState = WorkEnvDetailUiState(
+                envId = "env1",
+                name = "测试区",
+                stats = WorkEnvStats(fileCount = 3, totalBytes = 45 * 1024),
+                deleteFileTarget = WorkEnvFileEntry(
+                    name = "大纲.md",
+                    relPath = "大纲.md",
+                    isDirectory = false,
+                    sizeBytes = 12 * 1024,
+                ),
+            ),
+            onDialogDismiss = {},
+            onDeleteFileConfirm = {},
+        )
+    }
+}

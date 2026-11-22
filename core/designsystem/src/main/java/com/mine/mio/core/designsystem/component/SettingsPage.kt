@@ -1,0 +1,183 @@
+package com.mine.mio.core.designsystem.component
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.model.PageLayoutMode
+
+// 设置页内容内大标题的额外左缩进（外层已含 pageSideInset 16dp，加 4dp 对齐 SettingsTabsPage 的 20dp）
+private val ScrollableLargeTitleExtraStart = 4.dp
+
+// 设置页统一骨架：按 LocalPageLayoutMode 在简洁（折叠顶栏）与进阶（透明悬浮顶栏）间分流。
+@Composable
+fun SettingsPage(
+    title: String,
+    onBack: () -> Unit,
+    bottomBar: (@Composable () -> Unit)? = null,
+    topBarActions: @Composable RowScope.() -> Unit = {},
+    contentScrollable: Boolean = true,
+    collapsible: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (LocalPageLayoutMode.current == PageLayoutMode.Simple) {
+        SimpleSettingsPage(title, onBack, bottomBar, topBarActions, contentScrollable, collapsible, content)
+        return
+    }
+    SettingsFloatingScaffold(
+        title = title,
+        onBack = onBack,
+        topBarActions = topBarActions,
+        bottomBar = bottomBar,
+    ) { topClearance, bottomInset, backdropMod ->
+        if (contentScrollable) {
+            ScrollableSettingsBody(
+                title = title,
+                collapsible = collapsible,
+                topClearance = topClearance,
+                bottomInset = bottomInset,
+                modifier = backdropMod,
+                content = content,
+            )
+        } else {
+            BoundedSettingsBody(
+                title = title,
+                collapsible = collapsible,
+                topClearance = topClearance,
+                bottomInset = bottomInset,
+                modifier = backdropMod,
+                content = content,
+            )
+        }
+    }
+}
+
+// 整页滚动分支：保底高度 = 视口高 + 大标题高，短页也能顺滑收起大标题并靠顶，长页继续全出血穿顶栏。
+@Composable
+private fun ScrollableSettingsBody(
+    title: String,
+    collapsible: Boolean,
+    topClearance: Dp,
+    bottomInset: Dp,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+): Float {
+    val scrollState = rememberScrollState()
+    val largeTitlePx = with(LocalDensity.current) { SettingsFloatingLargeTitleHeight.toPx() }.coerceAtLeast(1f)
+    val collapseProgress by remember(scrollState, collapsible, largeTitlePx) {
+        derivedStateOf {
+            if (!collapsible) 1f else (scrollState.value / largeTitlePx).coerceIn(0f, 1f)
+        }
+    }
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .imePadding(),
+    ) {
+        val minScrollableHeight = if (collapsible) {
+            maxHeight + SettingsFloatingLargeTitleHeight
+        } else {
+            maxHeight
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .heightIn(min = minScrollableHeight)
+                .padding(
+                    start = Dimens.pageSideInset,
+                    end = Dimens.pageSideInset,
+                    top = topClearance,
+                    bottom = bottomInset,
+                ),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+        ) {
+            if (collapsible) {
+                SettingsFloatingLargeTitle(
+                    title = title,
+                    collapseProgress = collapseProgress,
+                    startPadding = ScrollableLargeTitleExtraStart,
+                )
+            }
+            content()
+        }
+    }
+    return collapseProgress
+}
+
+// 高度有界分支：
+// · collapsible = true（自持列表/空态居中）：复用共享 SettingsCollapsibleBody，短页与空态均可推收大标题；
+// · collapsible = false（编辑器/选择器）：常驻标题胶囊，内容从 topClearance 下方起排。
+@Composable
+private fun BoundedSettingsBody(
+    title: String,
+    collapsible: Boolean,
+    topClearance: Dp,
+    bottomInset: Dp,
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+): Float {
+    if (!collapsible) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .imePadding()
+                .padding(
+                    start = Dimens.pageSideInset,
+                    end = Dimens.pageSideInset,
+                    top = topClearance,
+                    bottom = bottomInset,
+                ),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+            content = content,
+        )
+        return 1f
+    }
+    return SettingsCollapsibleBody(
+        title = title,
+        topClearance = topClearance,
+    ) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(
+                    start = Dimens.pageSideInset,
+                    end = Dimens.pageSideInset,
+                    bottom = bottomInset,
+                ),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+            content = content,
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SettingsPagePreview() {
+    MioTheme {
+        SettingsPage(title = "偏好设置", onBack = {}) {
+            CardGroup(title = { androidx.compose.material3.Text("示例分组") }) {
+                item(headlineContent = { androidx.compose.material3.Text("条目一") })
+                item(headlineContent = { androidx.compose.material3.Text("条目二") })
+            }
+        }
+    }
+}

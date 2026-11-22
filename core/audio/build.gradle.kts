@@ -5,7 +5,7 @@ plugins {
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 android {
-    namespace = "com.mine.minechat.core.audio"
+    namespace = "com.mine.mio.core.audio"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

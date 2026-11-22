@@ -1,0 +1,66 @@
+package com.mine.mio.feature.chat.composer
+
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.CardGroupScope
+import com.mine.mio.core.designsystem.component.OptionPickerItem
+import com.mine.mio.core.designsystem.component.SingleOptionPickerDialog
+import com.mine.mio.core.designsystem.component.ConfigurationBinding
+import com.mine.mio.core.designsystem.component.configurationBindingItem
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.model.FlowGraph
+import com.mine.mio.feature.chat.R
+
+@Composable
+internal fun rememberFlowBindingItem(flowId: String, flows: List<FlowGraph>, onSelect: (String) -> Unit): CardGroupScope.() -> Unit {
+    var showPicker by remember { mutableStateOf(false) }
+    val flowName = flowId.takeIf { it.isNotBlank() }?.let { id ->
+        flows.firstOrNull { it.id == id }?.name?.ifBlank { id } ?: stringResource(R.string.chat_flow_dangling)
+    }
+    if (showPicker) {
+        val dismiss = { showPicker = false }
+        val title = stringResource(ConfigurationBinding.Flow.title)
+        if (flows.isEmpty()) {
+            AlertDialog(
+                onDismissRequest = dismiss,
+                title = { Text(title) },
+                text = { Text(stringResource(R.string.chat_flow_empty_hint)) },
+                confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.chat_flow_cancel)) } },
+            )
+        } else {
+            SingleOptionPickerDialog(
+                title = title,
+                options = flows.map { OptionPickerItem(it.id, it.name.ifBlank { it.id }) },
+                selectedId = flowId,
+                onSelect = onSelect,
+                onDismiss = dismiss,
+            )
+        }
+    }
+    return {
+        configurationBindingItem(
+            binding = ConfigurationBinding.Flow,
+            value = flowName,
+            onClick = { showPicker = true },
+            onClear = if (flowId.isNotBlank()) ({ onSelect("") }) else null,
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 400)
+@Composable
+private fun FlowBindingRowPreview() {
+    MioTheme {
+        val flow = FlowGraph(id = "f1", name = "资料整理")
+        CardGroup(content = rememberFlowBindingItem(flow.id, listOf(flow)) {})
+    }
+}

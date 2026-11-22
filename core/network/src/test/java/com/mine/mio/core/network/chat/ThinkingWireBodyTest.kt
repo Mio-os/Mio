@@ -1,0 +1,121 @@
+package com.mine.mio.core.network.chat
+
+import com.mine.mio.core.model.ChatStreamRequest
+import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.ProviderType
+import com.mine.mio.core.model.PromptMessage
+import com.mine.mio.core.model.defaultThinking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+// 三协议思考注入的最终 HTTP 请求体回归：思考片段必须按协议取，不得把别协议的键漏进请求体
+class ThinkingWireBodyTest {
+
+    private val provider = Provider(
+        id = "p1",
+        name = "测试",
+        type = ProviderType.Google,
+        apiKey = "k",
+    )
+
+    private fun request(type: ProviderType, extraBody: JsonObject?) = ChatStreamRequest(
+        messages = listOf(PromptMessage(role = "user", texts = listOf("你好"))),
+        modelId = "gemini-3-pro",
+        provider = provider.copy(type = type),
+        extraBody = extraBody,
+    )
+
+    private fun bodyOf(type: ProviderType, extraBody: JsonObject?): JsonObject {
+        val format = when (type) {
+            ProviderType.OpenAI -> OpenAiStreamFormat
+            ProviderType.OpenAIResponses -> OpenAiResponsesStreamFormat
+            ProviderType.Google -> GeminiStreamFormat
+            ProviderType.Claude -> ClaudeStreamFormat
+        }
+        val raw = format.buildRequest(request(type, extraBody)).body!!.let { b ->
+            val buf = okio.Buffer()
+            b.writeTo(buf)
+            buf.readUtf8()
+        }
+        return streamJson.parseToJsonElement(raw).jsonObject
+    }
+
+    @Test
+    fun `模型级思考只给当前协议一份 Gemini 请求体不出现 reasoning_effort`() {
+        // 思考已下沉为模型资源属性，直接取该协议的配置
+        val fragment = ProviderType.Google.defaultThinking().buildExtraBody()
+        val body = bodyOf(ProviderType.Google, fragment)
+        assertFalse(body.containsKey("reasoning_effort"), "Gemini 请求体顶层不得出现 reasoning_effort")
+        assertTrue(body["generationConfig"]!!.jsonObject.containsKey("thinkingConfig"))
+    }
+
+    @Test
+    fun `合并层本身不拦跨协议键因此请求侧取对协议是唯一防线`() {
+        // 钉住 deepMerge 契约边界：它只做深度合并 + null 摘键，不认识协议——请求侧取对协议是唯一防线
+        val leaked = bodyOf(
+            ProviderType.Google,
+            ProviderType.OpenAI.defaultThinking().copy(selectedIndex = 3).buildExtraBody(),
+        )
+        assertTrue(leaked.containsKey("reasoning_effort"))
+    }
+
+    @Test
+    fun `Gemini 默认档不发 thinkingLevel 只发 includeThoughts`() {
+        val body = bodyOf(ProviderType.Google, ProviderType.Google.defaultThinking().buildExtraBody())
+        val thinking = body["generationConfig"]!!.jsonObject["thinkingConfig"]!!.jsonObject
+        // 「默认」档 = 不发强度键（proto-JSON 不接受 null 枚举值）
+        assertFalse(thinking.containsKey("thinkingLevel"), "默认档不得发送 thinkingLevel")
+        assertTrue(thinking["includeThoughts"]!!.jsonPrimitive.boolean)
+        // 采样参数块仍在（deepMerge 是合并不是覆盖）
+        assertTrue(body["generationConfig"]!!.jsonObject.isNotEmpty())
+    }
+
+    @Test
+    fun `Gemini 选中档位发出小写 thinkingLevel`() {
+        val cfg = ProviderType.Google.defaultThinking().copy(selectedIndex = 4)
+        val body = bodyOf(ProviderType.Google, cfg.buildExtraBody())
+        val thinking = body["generationConfig"]!!.jsonObject["thinkingConfig"]!!.jsonObject
+        assertEquals("high", thinking["thinkingLevel"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `OpenAI 请求体顶层带 reasoning_effort 且关闭档不发该键`() {
+        val on = bodyOf(ProviderType.OpenAI, ProviderType.OpenAI.defaultThinking().copy(selectedIndex = 3).buildExtraBody())
+        assertEquals("high", on["reasoning_effort"]!!.jsonPrimitive.content)
+        val off = bodyOf(ProviderType.OpenAI, ProviderType.OpenAI.defaultThinking().buildExtraBody())
+        assertFalse(off.containsKey("reasoning_effort"), "关闭档不得发送 reasoning_effort")
+    }
+
+    @Test
+    fun `Claude 默认注入 adaptive 且整个 output_config 被摘除`() {
+        // 默认档 effort = null ⇒ 递归清理后空对象连父键一并摘除
+        val body = bodyOf(ProviderType.Claude, ProviderType.Claude.defaultThinking().buildExtraBody())
+        assertFalse(body.containsKey("reasoning_effort"), "绝不把 OpenAI 的键喂给 Claude")
+        assertFalse(body.containsKey("generationConfig"), "绝不把 Gemini 的键喂给 Claude")
+        val thinking = body["thinking"]!!.jsonObject
+        assertEquals("adaptive", thinking["type"]!!.jsonPrimitive.content)
+        assertEquals("summarized", thinking["display"]!!.jsonPrimitive.content)
+        assertFalse(body.containsKey("output_config"), "默认档不得发送空 output_config")
+    }
+
+    @Test
+    fun `Claude 选中档位发送小写 effort`() {
+        val body = bodyOf(ProviderType.Claude, ProviderType.Claude.defaultThinking().copy(selectedIndex = 2).buildExtraBody())
+        assertEquals("medium", body["output_config"]!!.jsonObject["effort"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `模型未配置时按协议默认取片段`() {
+        // 模型 thinking = null ⇒ 请求侧回退 provider.type.defaultThinking()
+        val body = bodyOf(ProviderType.Google, ProviderType.Google.defaultThinking().buildExtraBody())
+        val thinking = body["generationConfig"]!!.jsonObject["thinkingConfig"]!!.jsonObject
+        assertFalse(thinking.containsKey("thinkingLevel"))
+        assertTrue(thinking["includeThoughts"]!!.jsonPrimitive.boolean)
+    }
+}

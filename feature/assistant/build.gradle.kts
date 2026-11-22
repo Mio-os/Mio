@@ -7,7 +7,7 @@ plugins {
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 android {
-    namespace = "com.mine.minechat.feature.assistant"
+    namespace = "com.mine.mio.feature.assistant"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

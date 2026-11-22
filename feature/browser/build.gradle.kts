@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.mine.minechat.feature.browser"
+    namespace = "com.mine.mio.feature.browser"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

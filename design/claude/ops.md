@@ -1,4 +1,4 @@
-# MineChat 资源 / 构建 / 运维规范（权威详版）
+# Mio 资源 / 构建 / 运维规范（权威详版）
 
 > 本文件 = 静态资源规则 + 构建签名 + 外来源码行数门豁免的**唯一权威详版**（原根 CLAUDE.md §4 + §8 + §9 拆出，2026-09-22）。
 > 文档规矩（FILETREE 镜像范围 / design 区列举档位 / 条目写体 / 例外清单、ChangeLogs 条目格式、待办与功能档案规则）的唯一权威源 = `design/claude/docs-rules.md`；本文件 §3 只留同步触发纪律。
@@ -47,7 +47,7 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 > 品牌 logo（DeepSeek / OpenAI / Claude / Qwen …）与模型图标，是**运行时按 `file:///android_asset` 加载的成品 SVG 文件**，走 `core/designsystem/src/main/assets/icons/`，**不进 res/、不做成 ImageVector/drawable**。
 
 - **目录**：`core/designsystem/src/main/assets/icons/{provider,model,tools}/`（按类别分子目录，解析只扫这三个；**根目录 `icons/` 下的历史遗留扁平文件不参与解析**）。一个品牌一个 base 文件；需要明暗两版时用 `slug-on-light.svg` / `slug-on-dark.svg`（也兼容 `-light` / `-dark`），**不是把同一张图复制到黑白两个目录**。
-- **加载**：Coil 3（`MineChatApp` 装 `SvgDecoder.Factory()`，`AsyncImage` 解码），按 `提供商名/模型名 → 文件名` 走 `BrandIconResolver` 的匹配链（提供商：精确→别名，**无正则/无模糊**；模型：有序正则→精确→别名，剔 `/` 前缀真实名）。
+- **加载**：Coil 3（`MioApp` 装 `SvgDecoder.Factory()`，`AsyncImage` 解码），按 `提供商名/模型名 → 文件名` 走 `BrandIconResolver` 的匹配链（提供商：精确→别名，**无正则/无模糊**；模型：有序正则→精确→别名，剔 `/` 前缀真实名）。
 - **着色（2026-09-24 落地，按\*\*文件内容\*\*自动分流，非文件名）**：
   - **剪影稿**（文件里只写 `currentColor`，或压根不写颜色 = 黑白灰单色）→ 运行时按**主题前景色 `onSurface`**着色（`ColorFilter` SrcIn，绘制期参数、不进 Coil 缓存键 → 明暗两态共用一份解码）。现存 18 个（`anthropic.svg` / `openai.svg` / `grok.svg` / `xai.svg` / `moonshot.svg` …）走这条，**暗色主题下不再黑成一团**。
   - **真彩稿**（文件里写死了品牌色）→ **原样固色**，一个像素不涂改。
@@ -87,7 +87,7 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
   - 真机生成器 = `app/baselineprofile/`（`com.android.test` + `androidx.baselineprofile` 插件）——**已激活**（settings 已 `include(":app:baselineprofile")` 且接线进 `:app` 依赖，产物并入 release 合并链）；真机 API 33+ 跑 `:app:baselineprofile:generateReleaseBaselineProfile`，产物与种子文件**取并集**回写；收益验证跑 `StartupBenchmarks`（CompilationMode.None vs Partial 对比）。
   - `baseline` build type（`app/build.gradle.kts`）继承 release。依赖库使用 release 变体。应用开启 profileable，关闭混淆和资源裁剪，使用 debug 签名，专供采集和基准任务使用，**不出包**。
 - **jniLibs 伪装二进制（2026-10-04，WorkEnv M1）**：`app/build.gradle.kts` 的 `packaging { jniLibs { useLegacyPackaging = true } }` 是原生可执行二进制能跑的前提，条款详版 → **§1.5**。
-- 包名统一 `com.mine.minechat`；模块包前缀速查见 `design/claude/architecture.md` §10。
+- 包名统一 `com.mine.mio`；模块包前缀速查见 `design/claude/architecture.md` §10。
 
 ---
 
@@ -110,7 +110,7 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 | 名册 | 路径 | 身份判据 |
 |---|---|---|
 | renderengine vendored | `core/renderengine/…/org/intellij/markdown/` | 保留上游原包名 |
-| **MCU 色彩移植树** | `core/designsystem/src/main/java/com/mine/minechat/core/designsystem/theme/color/`（整树 43 文件） | 每文件头带 Google LLC / Apache 2.0 版权块 = Google material-color-utilities Kotlin 移植，包名已改 `com.mine.minechat.*`，其余保持上游原样 |
+| **MCU 色彩移植树** | `core/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/`（整树 43 文件） | 每文件头带 Google LLC / Apache 2.0 版权块 = Google material-color-utilities Kotlin 移植，包名已改 `com.mine.mio.*`，其余保持上游原样 |
 
 > ✎ 曾有「highlight vendored（`core/highlight/` 全模块）」条目：2026-10-05 vendored 树整棵删除、替换为自研引擎（历史见 `core/highlight/NOTICE.md` ②），该模块回归 300 行硬限，名册条目同步摘除。
 
@@ -118,9 +118,9 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 
 - **不拆**。文件组织必须与上游 material-color-utilities **1:1 对应**——以后拉上游新版本时按文件整体 diff / 同步；拆小文件 = 上游同步成本爆炸。用户原话要旨：「不需要拆，以后方便去拉新的」。
 - 现超 300 行 8 件（全部合法，扫描器归 vendored 豁免桶；行数随上游同步漂移，以 `lineGate` 输出为准）：ColorSpec2025(2030) / ColorSpec2021(1291) / ColorSpec2026(793) / HctSolver(670) / DynamicScheme(414) / Cam16(366) / QuantizerWu(363) / TemperatureCache(302)。
-- **改动纪律**：与 vendored 同款——原则上只读不改；确需改动在改动处带 `[MineChat patch]` 标记（CLAUDE.md §3 同款约定），拉新版本时靠标记回收本地差异。
+- **改动纪律**：与 vendored 同款——原则上只读不改；确需改动在改动处带 `[Mio patch]` 标记（CLAUDE.md §3 同款约定），拉新版本时靠标记回收本地差异。
 - **边界**：豁免只针对**行数门**；架构铁律照旧（该树属 `core:designsystem`，依赖方向、禁反向依赖等一切照 CLAUDE.md §3 执行）。
-- ⚠ 判据教训：MCU 移植文件的**包名也是 `com.mine.minechat.*`**，「按包名认自研」会误伤——认豁免看**本节名册 + 文件头版权块**，不看包名。
+- ⚠ 判据教训：MCU 移植文件的**包名也是 `com.mine.mio.*`**，「按包名认自研」会误伤——认豁免看**本节名册 + 文件头版权块**，不看包名。
 
 ### 4.3 机械门（`./gradlew lineGate`）
 
@@ -155,7 +155,7 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 - **更新已装应用 = 一条命令**：`adb install -r <apk>`。同一包名**覆盖安装、数据保留**（不清库、不动 SD 数据），**不必先卸载、不必征求同意**，装完直接回报「已装机（数据保留）」。
 - **只有失败才需要人工决策**：`INSTALL_FAILED_UPDATE_INCOMPATIBLE`（签名不一致）/ `INSTALL_FAILED_VERSION_DOWNGRADE`（降级）——这两种才要卸载，而**卸载必清数据 = 破坏性操作**，按 CLAUDE.md §0.1 **事前预告 + 事后回报**，绝不静默执行；签名不一致时先问「是否换用 debug/另一签名包」，不要擅自卸载。
 - **UTP 装包偶发失败不是代码问题**：`connectedDebugAndroidTest` 出 `Failed to commit install session … Error: -99`（设备忙 / 前一轮刚跑完）时，**同一 APK `adb install -r -t <test-apk>` 手动装或直接重跑即绿**——先排除这一条再怀疑代码。
-- **回报口径以设备为准**：装机后取 `adb shell dumpsys package com.mine.minechat` 里的 `lastUpdateTime`（PowerShell：`… | Select-String lastUpdateTime`）作为「实际生效时间」，不凭构建时间推断。
+- **回报口径以设备为准**：装机后取 `adb shell dumpsys package com.mine.mio` 里的 `lastUpdateTime`（PowerShell：`… | Select-String lastUpdateTime`）作为「实际生效时间」，不凭构建时间推断。
 - **⚠ 装机必须点名设备序列号**（2026-10-31 用户明令）：同时连着多台机时，**禁止裸跑 `adb install -r`**（会报 more than one device，或更糟——选中错机）。**目标机 = Android 16 的 `RMX3823`（`ca772abf`）**；**Android 10 的 `PEFM00`（`ZSOVCETOU8RGSO69`）是专用调试机，别处任务在用，严禁往上面装**。每次装包前先 `adb devices -l` 核对，命令一律带 `-s <serial>`；装完回报里写明序列号与 Android 版本。
 - **测试包自清理**：`connectedAndroidTest` 跑完 UTP 会自行卸载 `<模块>.test` 包，别把「测试包不在了」当异常。
 

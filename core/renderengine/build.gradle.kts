@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.mine.minechat.core.renderengine"
+    namespace = "com.mine.mio.core.renderengine"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
@@ -24,7 +24,7 @@ android {
 }
 
 dependencies {
-    // ===== 公式引擎（自研适配层 com.mine.minechat.core.renderengine.latex，见 NOTICE.md）=====
+    // ===== 公式引擎（自研适配层 com.mine.mio.core.renderengine.latex，见 NOTICE.md）=====
     // huarangmeng/latex（MIT）：renderer 单坐标；latex-parser / latex-base 经其 api 传递暴露，不重复声明。
     // api 而非 implementation：适配层公开签名需要向 feature 层透传（feature 只 import 适配层，不碰 com.hrm.*）。
     api(libs.hrm.latex.renderer)

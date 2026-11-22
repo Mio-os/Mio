@@ -1,0 +1,221 @@
+package com.mine.mio.feature.home.component
+
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.solidStyle
+import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.feature.home.HomeTab
+import com.mine.mio.feature.home.R
+import com.mine.mio.feature.home.homeBottomBarBottomGap
+import com.mine.mio.feature.home.homeBottomBarHeight
+import kotlin.math.roundToInt
+
+private val barHorizontalMargin = 16.dp
+internal val homeBarInnerPadding = 8.dp
+private val barElevation = 6.dp
+internal val homeSlotIconSize = 23.dp
+internal val homeChatOrbSize = 46.dp
+internal val homeIndicatorHeight = 44.dp
+internal val homeIndicatorHorizontalInset = 6.dp
+private val chatOrbIconSize = 22.dp
+private const val pressScaleOrb = 0.86f
+private const val pressScaleTab = 0.88f
+
+@Composable
+internal fun HomeBottomBar(
+    selectedTab: HomeTab,
+    onHomeClick: () -> Unit,
+    onPetsClick: () -> Unit,
+    onPlusClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    onCreationClick: () -> Unit = {},
+    glassBackdrop: Backdrop? = null,
+    pagerPosition: (() -> Float)? = null,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(start = barHorizontalMargin, end = barHorizontalMargin, bottom = homeBottomBarBottomGap),
+    ) {
+        if (glassBackdrop != null) {
+            GlassHomeBottomBar(
+                selectedTab = selectedTab,
+                onHomeClick = onHomeClick,
+                onPetsClick = onPetsClick,
+                onPlusClick = onPlusClick,
+                onCreationClick = onCreationClick,
+                onSettingsClick = onSettingsClick,
+                glassBackdrop = glassBackdrop,
+                pagerPosition = pagerPosition,
+            )
+        } else {
+            NormalHomeBottomBar(
+                selectedTab = selectedTab,
+                onHomeClick = onHomeClick,
+                onPetsClick = onPetsClick,
+                onPlusClick = onPlusClick,
+                onCreationClick = onCreationClick,
+                onSettingsClick = onSettingsClick,
+                pagerPosition = pagerPosition,
+            )
+        }
+    }
+}
+
+// 普通模式底栏：单条底座内嵌与 SegmentTabRow 同款的 surfaceBright 选中滑块，
+// 点击/内容滑页/横拖均连续平滑滑动（绝不瞬切），中央聊天球浮在滑块之上。
+@Composable
+private fun NormalHomeBottomBar(
+    selectedTab: HomeTab,
+    onHomeClick: () -> Unit,
+    onPetsClick: () -> Unit,
+    onPlusClick: () -> Unit,
+    onCreationClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    pagerPosition: (() -> Float)?,
+) {
+    val barStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar, null)
+    val floatingStyle = barStyle.copy(elevation = maxOf(barStyle.elevation, barElevation))
+    val (motion, displaySlot) = rememberHomeBarSlotMotion(selectedTab, pagerPosition)
+    val selectSlot: (Int) -> Unit = { idx ->
+        when {
+            idx <= 0 -> onHomeClick()
+            idx == 1 -> onPetsClick()
+            idx == 3 -> onCreationClick()
+            idx >= 4 -> onSettingsClick()
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(homeBottomBarHeight)
+            .surface(floatingStyle, CircleShape)
+            .padding(horizontal = homeBarInnerPadding)
+            .homeBarSlotGesture(
+                motion = motion,
+                displaySlot = displaySlot,
+                selectedTab = selectedTab,
+                onSelectSlot = selectSlot,
+                handleTap = false,
+                pass = PointerEventPass.Initial,
+            ),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val slotWidth = maxWidth / homeTotalSlots
+        val indicatorWidth = (slotWidth - homeIndicatorHorizontalInset * 2).coerceAtLeast(homeIndicatorHeight)
+        val indicatorInset = (slotWidth - indicatorWidth) / 2f
+        Box(
+            modifier = Modifier
+                .offset { IntOffset((slotWidth.toPx() * displaySlot + indicatorInset.toPx()).roundToInt(), 0) }
+                .width(indicatorWidth)
+                .height(homeIndicatorHeight)
+                .clip(CircleShape)
+                .surface(solidStyle(SchemeColorSlot.SurfaceBright), CircleShape),
+        )
+        Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            NormalTabSlot(slotEmphasis(displaySlot, 0), onHomeClick, AppIcons.Home_Tab, stringResource(R.string.home_tab_home))
+            NormalTabSlot(slotEmphasis(displaySlot, 1), onPetsClick, AppIcons.Home_Pets, stringResource(R.string.home_tab_pets))
+            ChatOrb(onClick = onPlusClick, contentDescription = stringResource(R.string.home_chat_label))
+            NormalTabSlot(slotEmphasis(displaySlot, 3), onCreationClick, AppIcons.Home_Generation, stringResource(R.string.home_tab_creation))
+            NormalTabSlot(slotEmphasis(displaySlot, 4), onSettingsClick, AppIcons.Settings_Preference, stringResource(R.string.home_tab_settings))
+        }
+    }
+}
+
+@Composable
+internal fun RowScope.ChatOrb(onClick: () -> Unit, contentDescription: String) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressScaleOrb else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "chatOrbScale",
+    )
+    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .size(homeChatOrbSize)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary)
+                .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(AppIcons.Chat_Text, contentDescription = contentDescription, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(chatOrbIconSize))
+        }
+    }
+}
+
+@Composable
+private fun RowScope.NormalTabSlot(emphasis: Float, onClick: () -> Unit, icon: ImageVector, contentDescription: String) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressScaleTab else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "tabScale",
+    )
+    val tint = lerp(MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.primary, emphasis)
+    Box(
+        modifier = Modifier
+            .weight(1f)
+            .height(homeChatOrbSize)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(imageVector = icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(homeSlotIconSize))
+    }
+}
+
+@Preview(showBackground = true, widthDp = 400)
+@Composable
+private fun HomeBottomBarPreview() {
+    MioTheme {
+        HomeBottomBar(HomeTab.Home, {}, {}, {}, {})
+    }
+}

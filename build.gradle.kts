@@ -108,7 +108,7 @@ tasks.register("lineGate") {
         // ops.md §4.1 名册：renderengine vendored（保留上游原包名）
         "core/renderengine/src/main/java/org/intellij/markdown/",
         // ops.md §4.1 名册：MCU 色彩移植树（整树 43 文件，与上游 1:1 对应，不拆）
-        "core/designsystem/src/main/java/com/mine/minechat/core/designsystem/theme/color/",
+        "core/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
     )
     val fileLimit = 300
     val screenLimit = 200
@@ -165,7 +165,7 @@ tasks.register("popoverGate") {
     description = "浮层收口门：DropdownMenu 必须与 AppPopover 同文件（禁裸菜单绕过无焦点/拦截层/返回键口径）"
 
     val codeRoots = listOf("app", "feature", "core")
-    val exemptPrefixes = listOf("core/designsystem/src/main/java/com/mine/minechat/core/designsystem/component/")
+    val exemptPrefixes = listOf("core/designsystem/src/main/java/com/mine/mio/core/designsystem/component/")
     val menuRegex = Regex("(?<!Exposed)DropdownMenu\\(")
     val adopter = "AppPopover"
 
@@ -209,7 +209,7 @@ tasks.register("agentBoundaryGate") {
                 "无头装配依赖表示层 ${module.path}"
             }
             val production = module.fileTree("src/main") { include("**/*.kt", "**/*.java") }
-            val uiImport = Regex("""(?m)^\s*import\s+(androidx\.compose\.|androidx\.activity\.|android\.app\.Activity\b|com\.mine\.minechat\.feature\.)""")
+            val uiImport = Regex("""(?m)^\s*import\s+(androidx\.compose\.|androidx\.activity\.|android\.app\.Activity\b|com\.mine\.mio\.feature\.)""")
             for (file in production) {
                 check(!uiImport.containsMatchIn(file.readText())) {
                     "无头模块引用 UI ${file.relativeTo(rootDir)}"
@@ -221,7 +221,7 @@ tasks.register("agentBoundaryGate") {
                 .forEach { visit(project(it.path)) }
         }
         visit(project(":core:runtime"))
-        val executionReference = Regex("""\bcom\.mine\.minechat\.core\.(runtime|kernel|agent|flow\.execution)\.""")
+        val executionReference = Regex("""\bcom\.mine\.mio\.core\.(runtime|kernel|agent|flow\.execution)\.""")
         val features = subprojects.filter { it.path.startsWith(":feature:") }
         for (feature in features) {
             for (file in feature.fileTree("src/main") { include("**/*.kt", "**/*.java") }) {

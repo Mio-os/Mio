@@ -9,7 +9,7 @@
     <!-- 生成通知（2026-09-25）：API 33+ 为运行时权限，申请时机 = 首次点发送（见 notify/ChatNotificationWiring） -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- 富内容 B 类「外部浏览器打开」的 FileProvider 权威归属 **app 主清单**（com.mine.minechat.fileprovider
+    <!-- 富内容 B 类「外部浏览器打开」的 FileProvider 权威归属 **app 主清单**（com.mine.mio.fileprovider
          既有单实例——同类名双声明会在合并期冲突，T8b 实证修）；feature 侧仅运行时拼 authority 零编译依赖，
          cache-path 新条目在 app/res/xml/file_paths.xml（rich_external） -->
 </manifest>

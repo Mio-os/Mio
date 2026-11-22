@@ -1,0 +1,246 @@
+package com.mine.mio.core.workenv.filecore
+
+import com.mine.mio.core.domain.attachment.filekind.FileClassifier
+import com.mine.mio.core.domain.attachment.filekind.FileFormats
+import com.mine.mio.core.domain.attachment.filekind.FileKind
+import com.mine.mio.core.model.WorkEnvFileEntry
+import com.mine.mio.core.model.WorkEnvFileText
+import com.mine.mio.core.model.WorkEnvStats
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
+// 文件面操作原语：list / read / write / delete / move / import / stats。
+// 一切路径先过 PathGuard；失败一律抛可读异常，绝不返回半成品状态（写 = 临时文件 + 原子替换）。
+object FileOps {
+
+    // 列目录：目录优先 + 名称序，上限截断；relPath 空 = 根
+    fun list(root: File, relPath: String): List<WorkEnvFileEntry> {
+        val dir = resolveOrThrow(root, relPath)
+        if (!dir.exists()) throw WorkEnvFileException("路径不存在: $relPath")
+        if (!dir.isDirectory) throw WorkEnvFileException("不是目录: $relPath")
+        val children = dir.listFiles() ?: throw WorkEnvFileException("目录不可读: $relPath")
+        return children
+            .sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+            .take(WorkEnvLimits.LIST_MAX_ENTRIES)
+            .map { toEntry(root, it) }
+    }
+
+    // 读文本：超 maxBytes 头部截断（truncated=true，totalBytes 报全量）。
+    // 非文本（魔数/扩展名/内容归一化判定）抛可读异常——二进制乱码进上下文比拒绝更有害（2026-11-13 门）
+    fun readText(root: File, relPath: String, maxBytes: Int = WorkEnvLimits.READ_MAX_BYTES): WorkEnvFileText {
+        val file = resolveOrThrow(root, relPath)
+        if (!file.exists()) throw WorkEnvFileException("文件不存在: $relPath")
+        if (!file.isFile) throw WorkEnvFileException("不是文件: $relPath")
+        requireTextual(file, relPath)
+        val total = file.length()
+        if (total <= maxBytes) {
+            return WorkEnvFileText(text = file.readText(), truncated = false, totalBytes = total)
+        }
+        val head = file.inputStream().use { readUpTo(it, maxBytes) }
+        return WorkEnvFileText(text = String(head, Charsets.UTF_8), truncated = true, totalBytes = total)
+    }
+
+    // 按行区间读文本（offset 1 = 第一行；limit 缺省 = 读到 EOF）：逐行扫全文件计总行数，
+    // 收行累计字节超 maxBytes 即停（truncatedByBytes=true）；offset 超总行数抛可读异常
+    fun readTextRange(
+        root: File,
+        relPath: String,
+        offset: Int,
+        limit: Int,
+        maxBytes: Int = WorkEnvLimits.READ_MAX_BYTES,
+    ): TextRange {
+        val file = resolveOrThrow(root, relPath)
+        if (!file.exists()) throw WorkEnvFileException("文件不存在: $relPath")
+        if (!file.isFile) throw WorkEnvFileException("不是文件: $relPath")
+        requireTextual(file, relPath)
+        if (offset < 1) throw WorkEnvFileException("offset 必须 ≥ 1（1 = 第一行）")
+        if (limit < 1) throw WorkEnvFileException("limit 必须 ≥ 1")
+        val lines = mutableListOf<String>()
+        var totalLines = 0
+        var bytes = 0
+        var truncatedByBytes = false
+        file.useLines { seq ->
+            for (line in seq) {
+                totalLines++
+                if (totalLines < offset || lines.size >= limit) continue
+                val lineBytes = line.toByteArray(Charsets.UTF_8).size + 1
+                // 字节帽：只停收行，不停计数（尾注要报全量总行数）
+                if (bytes + lineBytes > maxBytes) {
+                    truncatedByBytes = true
+                } else {
+                    bytes += lineBytes
+                    lines += line
+                }
+            }
+        }
+        if (offset > totalLines) {
+            throw WorkEnvFileException("起始行 $offset 超出文件总行数 $totalLines${if (totalLines == 0) "（文件为空）" else ""}")
+        }
+        return TextRange(
+            lines = lines,
+            startLine = offset,
+            totalLines = totalLines,
+            truncatedByBytes = truncatedByBytes,
+        )
+    }
+
+    // 行区间读取结果（filecore 内部口径，不进 core:model——只有 workenv 工具消费）
+    data class TextRange(
+        val lines: List<String>,
+        val startLine: Int,
+        val totalLines: Int,
+        val truncatedByBytes: Boolean,
+    )
+
+    // 写文本：自动建父目录；超上限拒绝；临时文件 + 原子替换
+    fun write(root: File, relPath: String, content: String) {
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        if (bytes.size > WorkEnvLimits.WRITE_MAX_BYTES) {
+            throw WorkEnvFileException(
+                "内容过大：${bytes.size} 字节，超过上限 ${WorkEnvLimits.WRITE_MAX_BYTES} 字节，请拆分写入"
+            )
+        }
+        val target = resolveOrThrow(root, relPath)
+        if (target.exists() && target.isDirectory) throw WorkEnvFileException("目标是目录，不能写为文件: $relPath")
+        target.parentFile?.mkdirs()
+        val temp = File(target.parentFile, "${target.name}.tmp-${System.nanoTime()}")
+        try {
+            temp.writeBytes(bytes)
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } catch (e: Exception) {
+            temp.delete()
+            throw WorkEnvFileException("写入失败: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    // 删文件或目录（递归）；返回删除条目数；拒绝删根
+    fun delete(root: File, relPath: String): Int {
+        val target = resolveOrThrow(root, relPath)
+        if (target.canonicalFile == root.canonicalFile) throw WorkEnvFileException("不能删除工作区根目录")
+        if (!target.exists()) throw WorkEnvFileException("路径不存在: $relPath")
+        return if (target.isDirectory) {
+            val count = target.walkBottomUp().count { it.delete() }
+            count
+        } else {
+            if (!target.delete()) throw WorkEnvFileException("删除失败: $relPath")
+            1
+        }
+    }
+
+    // 移动/重命名：目标已存在拒绝（防误覆盖）；自动建目标父目录；拒绝搬动根本身
+    fun move(root: File, source: String, destination: String) {
+        val src = resolveOrThrow(root, source)
+        val dst = resolveOrThrow(root, destination)
+        val rootCanon = root.canonicalFile
+        if (src.canonicalFile == rootCanon || dst.canonicalFile == rootCanon) {
+            throw WorkEnvFileException("不能移动工作区根目录")
+        }
+        if (src.canonicalFile == dst.canonicalFile) throw WorkEnvFileException("源与目标相同")
+        if (!src.exists()) throw WorkEnvFileException("源不存在: $source")
+        if (dst.exists()) throw WorkEnvFileException("目标已存在（不覆盖）: $destination")
+        dst.parentFile?.mkdirs()
+        try {
+            Files.move(src.toPath(), dst.toPath())
+        } catch (e: Exception) {
+            // 同树内 rename 失败罕见（跨挂载点等）；目录退化为递归复制+删源，文件退化为复制
+            if (src.isDirectory) {
+                if (!src.copyRecursively(dst, overwrite = false)) {
+                    dst.deleteRecursively()
+                    throw WorkEnvFileException("移动失败: ${e.message ?: e.javaClass.simpleName}")
+                }
+                src.deleteRecursively()
+            } else {
+                try {
+                    src.copyTo(dst, overwrite = false)
+                    src.delete()
+                } catch (e2: Exception) {
+                    throw WorkEnvFileException("移动失败: ${e2.message ?: e2.javaClass.simpleName}")
+                }
+            }
+        }
+    }
+
+    // 用户侧导入落位（SAF 字节 → 工作区内新文件）：名称消毒取 basename、同名自动后缀、超限拒绝
+    fun importBytes(root: File, relDir: String, name: String, bytes: ByteArray): String {
+        val safeName = File(name).name.trim()
+        if (safeName.isEmpty() || safeName == "." || safeName == "..") {
+            throw WorkEnvFileException("文件名非法: $name")
+        }
+        if (bytes.size.toLong() > WorkEnvLimits.IMPORT_MAX_BYTES) {
+            throw WorkEnvFileException(
+                "文件过大：${bytes.size} 字节，超过导入上限 ${WorkEnvLimits.IMPORT_MAX_BYTES} 字节"
+            )
+        }
+        val dir = if (relDir.isBlank()) root.canonicalFile else resolveOrThrow(root, relDir)
+        if (dir.exists() && !dir.isDirectory) throw WorkEnvFileException("目标不是目录: $relDir")
+        dir.mkdirs()
+        val target = uniqueFile(dir, safeName)
+        target.writeBytes(bytes)
+        return PathGuard.relativeTo(root, target)
+    }
+
+    // 体量快照：递归实算文件数与字节和（目录不计入 fileCount）
+    fun stats(root: File): WorkEnvStats {
+        if (!root.isDirectory) return WorkEnvStats(0, 0L)
+        var count = 0
+        var bytes = 0L
+        root.walkTopDown().forEach {
+            if (it.isFile) { count++; bytes += it.length() }
+        }
+        return WorkEnvStats(count, bytes)
+    }
+
+    // ---- 内部 ----
+
+    // 文本通道准入门：归一化分类非 Text 即拒（可读错误带型名与大小）；Text 型自带 NUL 准入带，
+    // 改名的二进制（.txt 挂 mp4 内容）同样被拦。readText / readTextRange / edit 共用。
+    private fun requireTextual(file: File, relPath: String) {
+        val cls = FileClassifier.classify(file)
+        if (cls.kind != FileKind.Text) {
+            throw WorkEnvFileException(
+                "不是文本文件（${cls.kind.label}，${FileFormats.fmtBytes(file.length())}）: $relPath——二进制内容不支持文本读取",
+            )
+        }
+    }
+
+    // 相对路径 → 根内文件；空串 = 根本身；非法/越界抛可读异常
+    fun resolveOrThrow(root: File, relPath: String): File {
+        val normalized = relPath.trim().replace('\\', '/')
+        if (normalized.isEmpty() || normalized == ".") return root.canonicalFile
+        return PathGuard.resolve(root, normalized)
+            ?: throw WorkEnvFileException("路径非法或越界: $relPath")
+    }
+
+    private fun uniqueFile(dir: File, name: String): File {
+        val stem = name.substringBeforeLast('.')
+        val ext = if (name.contains('.')) name.substringAfterLast('.', "") else ""
+        var candidate = File(dir, name)
+        var n = 1
+        while (candidate.exists()) {
+            val suffix = if (ext.isNotEmpty()) "$stem ($n).$ext" else "$stem ($n)"
+            candidate = File(dir, suffix)
+            n++
+        }
+        return candidate
+    }
+
+    private fun toEntry(root: File, file: File) = WorkEnvFileEntry(
+        name = file.name,
+        relPath = PathGuard.relativeTo(root, file),
+        isDirectory = file.isDirectory,
+        sizeBytes = if (file.isFile) file.length() else 0L,
+        lastModified = file.lastModified(),
+    )
+
+    private fun readUpTo(stream: java.io.InputStream, maxBytes: Int): ByteArray {
+        val buffer = ByteArray(maxBytes)
+        var offset = 0
+        while (offset < buffer.size) {
+            val read = stream.read(buffer, offset, buffer.size - offset)
+            if (read < 0) break
+            offset += read
+        }
+        return if (offset == buffer.size) buffer else buffer.copyOf(offset)
+    }
+}

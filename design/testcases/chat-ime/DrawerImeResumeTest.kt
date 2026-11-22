@@ -1,4 +1,4 @@
-package com.mine.minechat.feature.chat
+package com.mine.mio.feature.chat
 
 import android.text.InputType
 import android.view.View
@@ -26,12 +26,12 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
-import com.mine.minechat.core.designsystem.theme.MineChatTheme
-import com.mine.minechat.core.model.ChatSession
-import com.mine.minechat.core.repository.di.repositoryModule
-import com.mine.minechat.feature.chat.component.AssistantSwitcher
-import com.mine.minechat.feature.chat.component.SessionDrawerList
-import com.mine.minechat.feature.chat.composer.ComposerBar
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.repository.di.repositoryModule
+import com.mine.mio.feature.chat.component.AssistantSwitcher
+import com.mine.mio.feature.chat.component.SessionDrawerList
+import com.mine.mio.feature.chat.composer.ComposerBar
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -73,7 +73,7 @@ class DrawerImeResumeTest {
             modules(repositoryModule)
         }
         compose.setContent {
-            MineChatTheme {
+            MioTheme {
                 focus = LocalFocusManager.current
                 inputMode = LocalInputModeManager.current
                 host = LocalView.current

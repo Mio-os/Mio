@@ -1,14 +1,14 @@
 # core:renderengine — 渲染引擎（vendored 源码模块）
 
-本模块是 MineChat 的富文本渲染引擎，收录**外来源码 vendor + 自研适配层**两类代码。
-模块规则（core/renderengine/CLAUDE.md）：**原包名 = 外来源码（可对上游 rebase），`com.mine.minechat.core.renderengine` 包名 = 自研适配层。**
+本模块是 Mio 的富文本渲染引擎，收录**外来源码 vendor + 自研适配层**两类代码。
+模块规则（core/renderengine/CLAUDE.md）：**原包名 = 外来源码（可对上游 rebase），`com.mine.mio.core.renderengine` 包名 = 自研适配层。**
 
 ## ① Markdown 引擎（已落地，2026-09-19）
 
 - **来源**：[JetBrains/markdown](https://github.com/JetBrains/markdown) @ `70b10b0`（v0.7.4），Apache License 2.0（全文见本目录 `LICENSE`）。
 - **vendor 范围**：上游 `src/commonMain/kotlin` 全树 96 文件，**保留原包名 `org.intellij.markdown.*`**（消费方 imports 不变，对上游 rebase 时只覆盖代码行）。
   上游的 buildSrc / 测试 / 其他平台源集（js/native/wasm）一律未收录。
-- **改动清单**（Apache 2.0 §4 改动声明，改动处均有 `[MineChat patch]` / `[MineChat vendored]` 行内标记）：
+- **改动清单**（Apache 2.0 §4 改动声明，改动处均有 `[Mio patch]` / `[Mio vendored]` 行内标记）：
   1. `html/CommonDefs.kt` — KMP expect/actual 机械合并为单文件 JVM 实现
      （上游 commonMain/CommonDefs.kt + jvmMain/CommonDefsImplJvm.kt 二合一，语义逐行一致）。
      ⚠ rebase 时此文件需按上游两份源文件**重做合并**，不能直接覆盖。
@@ -36,7 +36,7 @@
   Maven Central 坐标 `io.github.huarangmeng:latex-renderer:1.5.5`（单坐标；`latex-parser` / `latex-base`
   经其 `api` 传递暴露，不重复声明。⚠ 伞包 `io.github.huarangmeng:latex` 是 0.0.1 占位，**禁用**）。
   若将来必须打补丁才转 vendor（届时保留其原包名树 + MIT 版权头，规则同 ①）。
-- **自研适配层**：`com.mine.minechat.core.renderengine.latex.LatexEngine.kt`——
+- **自研适配层**：`com.mine.mio.core.renderengine.latex.LatexEngine.kt`——
   `LatexFormula`（块级渲染原语）+ `LatexInlineMeasurer` / `rememberLatexInlineMeasurer`（行内测量器，
   同步非 Composable 测量 + 内置 LRU 缓存，失败返回 null 由调用方降级字面量）。
   **`com.hrm.*` 类型只允许出现在适配层文件内**，feature 层零接触（换引擎收敛点）。

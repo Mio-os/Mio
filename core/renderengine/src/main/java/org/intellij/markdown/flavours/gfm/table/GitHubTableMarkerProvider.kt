@@ -35,7 +35,7 @@ class GitHubTableMarkerProvider : MarkerBlockProvider<MarkerProcessor.StateInfo>
         return emptyList()
     }
 
-    // [MineChat patch] 允许 GFM 表格打断段落
+    // [Mio patch] 允许 GFM 表格打断段落
     // （上游恒 false，表格紧贴正文时整块被吞成段落文本；AI 聊天里表格常与正文相邻，此修复为管线锁定行为）
     override fun interruptsParagraph(pos: LookaheadText.Position, constraints: MarkdownConstraints): Boolean {
         val currentLineFromPosition = pos.currentLineFromPosition

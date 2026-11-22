@@ -1,7 +1,7 @@
-# MineChat 混淆规则（骨架，后续按需补充）
+# Mio 混淆规则（骨架，后续按需补充）
 
 # ── coil-gif 动态图解码器（2026-10-23）────────────────────────────────────────
-# 显式注册在 MineChatApp 的 SingletonImageLoader 里，但 R8 会通过「分支求值 + 未使用字段
+# 显式注册在 MioApp 的 SingletonImageLoader 里，但 R8 会通过「分支求值 + 未使用字段
 # 剥离」把整包裁掉：AnimatedImageDecoder 的静态字段只在 decode 路径内被读，R8 认为
 # `ImageDecoder.decodeDrawable` 那条分支不可达（它看不到 `@RequiresApi(28)` 与
 # `Build.VERSION.SDK_INT` 的运行时语义）。

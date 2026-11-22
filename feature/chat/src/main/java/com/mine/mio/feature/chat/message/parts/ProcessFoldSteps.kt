@@ -1,0 +1,179 @@
+package com.mine.mio.feature.chat.message.parts
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.feature.chat.R
+import com.mine.mio.feature.chat.message.ListTouchFlag
+import com.mine.mio.feature.chat.message.LocalThinkingSkin
+import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+
+// 过程折叠行展开后的段内行（第二层折叠）：思考行点开看全文、工具行点开看参数/结果/diff/回显图。
+// 行骨架复用 ThinkingStepRow；工具详情从旧底部弹窗改为行内展开（内容组件全复用）。
+
+// 段内行分派：思考 → FoldThinkRow、工具 → FoldToolRow、无主图防御 → 独立图片
+@Composable
+internal fun FoldStepItem(step: ChainStep, hazeState: HazeState? = null) {
+    when (step) {
+        is ChainStep.Think -> FoldThinkRow(step.part)
+        is ChainStep.Tool -> FoldToolRow(step.part, step.images, hazeState)
+        is ChainStep.StandaloneImage -> ImageAttachment(step.part.url)
+    }
+}
+
+// 思考行：灯泡 + 耗时（运行中实时跳动）+ 点开思考全文
+@Composable
+private fun FoldThinkRow(part: ChatMessagePart.Thinking) {
+    val loading = part.finishedAt == null
+    var seconds by remember { mutableFloatStateOf(initialFoldSeconds(part)) }
+    LaunchedEffect(loading) {
+        if (loading) {
+            while (isActive) {
+                seconds = ((part.finishedAt ?: System.currentTimeMillis()) - part.createdAt)
+                    .coerceAtLeast(0) / 1000f
+                delay(50)
+            }
+        }
+    }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    ThinkingStepRow(
+        icon = {
+            Icon(
+                imageVector = AppIcons.Model_Thinking,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(ChatPartsDimens.stepIconSize),
+            )
+        },
+        label = {
+            Text(
+                text = stringResource(R.string.chat_thinking_seconds, seconds),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.textColors.tertiary,
+            )
+        },
+        extra = null,
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        contentVisible = expanded,
+        releaseWhenClosed = true,
+        content = {
+            ReasoningContent(
+                content = LocalThinkingSkin.current(part),
+                isPreview = false,
+                scrollState = rememberScrollState(),
+                touchFlag = remember { ListTouchFlag() },
+            )
+        },
+    )
+}
+
+// 工具行：MCP 图标 + 工具名（+ diff 徽章）+ 点开参数/结果/diff/回显图（行内，不开弹窗）
+@Composable
+private fun FoldToolRow(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image>, hazeState: HazeState?) {
+    val diff = if (isDiffTool(part.name)) {
+        key(part.name, part.arguments) {
+            produceState<ToolDiff?>(null) { value = loadToolDiff(part.name, part.arguments) }.value
+        }
+    } else {
+        null
+    }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    ThinkingStepRow(
+        icon = {
+            Icon(
+                imageVector = AppIcons.Settings_Mcp,
+                contentDescription = null,
+                tint = if (part.running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(ChatPartsDimens.stepIconSize),
+            )
+        },
+        label = {
+            Text(
+                text = stringResource(R.string.chat_tool_prefix, part.name),
+                style = MaterialTheme.typography.titleSmall,
+                color = if (part.running) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.secondary,
+            )
+        },
+        extra = if (diff != null) {
+            { ToolDiffBadge(diff) }
+        } else {
+            null
+        },
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        contentVisible = expanded,
+        releaseWhenClosed = true,
+        content = {
+            FoldToolDetail(part, diff, images, hazeState)
+        },
+    )
+}
+
+// 工具行内详情：diff 预览置顶 + 请求参数 + 响应内容 + 回显图（组件全复用旧弹窗同源）
+@Composable
+private fun FoldToolDetail(
+    part: ChatMessagePart.Tool,
+    diff: ToolDiff?,
+    images: List<ChatMessagePart.Image>,
+    hazeState: HazeState?,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        if (diff != null) {
+            ToolSection(title = stringResource(R.string.chat_tool_diff_title)) {
+                ToolDiffBlock(diff, hazeState = hazeState)
+            }
+        }
+        if (part.arguments.isNotBlank()) {
+            ToolJsonSection(title = stringResource(R.string.chat_tool_request), body = part.arguments, hazeState = hazeState)
+        }
+        if (part.content.isNotBlank()) {
+            ToolJsonSection(title = stringResource(R.string.chat_tool_response), body = part.content, hazeState = hazeState)
+        }
+        images.forEach { image -> ImageAttachment(image.url) }
+    }
+}
+
+// 思考耗时初值（createdAt 无效回 0）
+private fun initialFoldSeconds(part: ChatMessagePart.Thinking): Float {
+    if (part.createdAt <= 0L) return 0f
+    val end = part.finishedAt ?: System.currentTimeMillis()
+    return ((end - part.createdAt) / 1000f).coerceAtLeast(0f)
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun FoldStepItemPreview() {
+    MioTheme {
+        Column(Modifier.padding(12.dp)) {
+            FoldStepItem(ChainStep.Think(ChatMessagePart.Thinking("先拆解一下……", createdAt = 1L, finishedAt = 2L)))
+            FoldStepItem(ChainStep.Tool(ChatMessagePart.Tool("web_search", "结果……", arguments = "{\"q\":1}"), emptyList()))
+        }
+    }
+}

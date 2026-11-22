@@ -3,7 +3,7 @@
 // 已把 translateY 折算进所有绝对 Y 坐标；相对命令（v/l/m/q/t）不受 translate 影响。
 // 注意：此图标为「填充」风格且 viewport=960，与其余 HugeIcons 描边（stroke / 24×24）不同，
 //       正式入 ui/icon/imagevector 时需决定：统一成 24×24 视口、或换 HugeIcons 的描边 server 图标。
-package com.mine.minechat.ui.icon.imagevector
+package com.mine.mio.ui.icon.imagevector
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor

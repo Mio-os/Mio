@@ -1,4 +1,4 @@
-# MineChat 本地 git 忽略清单（政策详版 = design/claude/ops.md §2：纯本地仓库、每任务收尾一提交）
+# Mio 本地 git 忽略清单（政策详版 = design/claude/ops.md §2：纯本地仓库、每任务收尾一提交）
 # 只在仓库根维护这一份；改本文件 = 触碰 ops.md §2 政策条款，同任务同步。
 
 # ── Gradle / Kotlin 构建产物与缓存（约 1GB，全部可重建）──────────────

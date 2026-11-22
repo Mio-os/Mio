@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.mine.minechat.core.backup"
+    namespace = "com.mine.mio.core.backup"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }

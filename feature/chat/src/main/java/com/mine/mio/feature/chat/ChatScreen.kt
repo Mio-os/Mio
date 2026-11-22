@@ -1,0 +1,191 @@
+package com.mine.mio.feature.chat
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.domain.ChatSelection
+import com.mine.mio.core.domain.repository.AssistantRepository
+import com.mine.mio.core.domain.repository.ModelRepository
+import com.mine.mio.core.domain.repository.ProviderRepository
+import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.task.TaskModelResolver
+import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.SessionConfig
+import com.mine.mio.core.model.SidebarMode
+import com.mine.mio.core.model.chatSelectable
+import com.mine.mio.core.model.defaultThinking
+import com.mine.mio.core.model.providerTypeOf
+import com.mine.mio.feature.chat.component.ChatScaffoldContent
+import com.mine.mio.feature.chat.component.ChatScreenFrame
+import com.mine.mio.feature.chat.composer.ChatPermissions
+import com.mine.mio.feature.chat.composer.ContextRingData
+import com.mine.mio.feature.chat.composer.ComposerTaskBar
+import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
+import com.mine.mio.feature.chat.message.displaySkinHandle
+import com.mine.mio.feature.chat.navigation.SessionConfigRoute
+import com.mine.mio.core.domain.session.SessionConfigOwner
+import com.mine.mio.feature.chat.composer.SessionConfigViewModel
+import com.mine.mio.feature.chat.voice.rememberVoiceInputWiring
+import com.mine.mio.feature.chat.notify.rememberChatNotificationGate
+import dev.chrisbanes.haze.rememberHazeState
+import kotlinx.coroutines.launch
+import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
+
+// 聊天页薄壳：本壳只留 DI 收集与接线；展示三合一/输入栏捆绑包/提示条装配在 ChatScreenData.kt，
+// 抽屉宿主框 ChatScreenFrame 包内容骨架 ChatScaffoldContent；含 Shell 审批卡挂载。
+@Composable
+fun ChatScreen(
+    viewModel: ChatViewModel = koinViewModel(),
+    selection: ChatSelection = koinInject(),
+    modelRepo: ModelRepository = koinInject(),
+    providerRepo: ProviderRepository = koinInject(),
+    assistantRepo: AssistantRepository = koinInject(),
+    settingsRepository: SettingsRepository = koinInject(),
+    chatDisplayScripts: ChatDisplayScripts = koinInject(),
+    onHomeClick: () -> Unit = {},
+    onOpenSessionConfig: (SessionConfigRoute, SessionConfig?) -> Unit = { _, _ -> },
+    onOpenSessionMemory: (String) -> Unit = {},
+    onOpenSessionAutomation: ((String) -> Unit)? = null,
+    onOpenSubagent: (String) -> Unit = {},
+    onPushTextEditorRoute: ((String) -> Unit)? = null,
+    onSessionSelect: ((String) -> Unit)? = null,
+    onNewChatClick: (() -> Unit)? = null,
+    browserPane: (@Composable (String, Modifier, (String) -> Unit) -> Unit)? = null,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // 进程级接线（定时唤醒/事件喂回）懒启动：首个聊天页进场才构造宿主整张图，冷启动不再付。
+    LaunchedEffect(Unit) { ChatWiring.ensureStarted() }
+    // 首帧同步快照：冷启宏指纹的模型名分量不闪空
+    val models by modelRepo.models.collectAsStateWithLifecycle(initialValue = remember { modelRepo.modelsSnapshot() })
+    val providers by providerRepo.providers.collectAsStateWithLifecycle(initialValue = emptyList())
+    val currentModelId by selection.currentModelId.collectAsStateWithLifecycle()
+    // 显示端正则脚本（方案 B 临时换肤）：任一绑定脚本编辑/增删/启停 → Room Flow 重发射 → 列表即时重组
+    val displayScripts = chatDisplayScripts.currentFor(viewModel, uiState.sessionId)
+    val returning = remember(viewModel, uiState.sessionId) { viewModel.homeDeparture }
+    val foreground = LocalNavForeground.current
+    LaunchedEffect(foreground) { if (foreground) viewModel.finishHomeReturn() }
+    // 换肤上下文柄（快照层）：脚本表 + 全值指纹 + 快照仓 + 会话键；指纹是持久值 ⇒ Home 往返/重启命中缓存。
+    // 新聊天虚拟期（sessionId=null）用合成键 newchat 落盘：开场白皮肤冷启动不闪原文。
+    val skinStore: DisplaySkinSnapshotStore = koinInject()
+    val displaySkin = remember(displayScripts, uiState.sessionId, skinStore) {
+        displaySkinHandle(displayScripts.orEmpty(), uiState.sessionId ?: DisplaySkinSnapshotStore.NEW_CHAT_SESSION_KEY, skinStore)
+    }
+    val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(
+        // 首帧同步快照：重进首帧若以默认值起步，毛玻璃/涌动/侧边栏模式会闪一帧默认态再翻真值
+        initialValue = remember { settingsRepository.effectSettingsSnapshot() },
+    )
+    // 毛玻璃采样源：标在独立背景层 AssistantBackground 上（[ChatScreenFrame] 内），供输入框 / 气泡的 hazeBlur 采样
+    val hazeState = rememberHazeState()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val pushSidebar = effectSettings.sidebarMode == SidebarMode.Push
+    val scope = rememberCoroutineScope()
+    val expandEditCallback = chatMessageEditor(viewModel, onPushTextEditorRoute)
+    // 通知接线：维护「聊天页在屏」+ 首次点发送时申请通知权限
+    val notifyGate = rememberChatNotificationGate(viewModel.notifier)
+    val chatModels = remember(models) { models.chatSelectable() }
+    val modelName = remember(models, currentModelId) { models.firstOrNull { it.id == currentModelId }?.displayName.orEmpty() }
+    val thinking = remember(models, providers, currentModelId) {
+        val providerType = providerTypeOf(currentModelId, models, providers)
+        models.firstOrNull { it.id == currentModelId }?.thinking
+            ?: providerType?.defaultThinking()
+            ?: com.mine.mio.core.model.ThinkingConfig()
+    }
+    val bundles = rememberChatDisplayBundles(settingsRepository, assistantRepo, selection, hazeState,
+        effectSettings, uiState, models, currentModelId)
+    val ringWindow = remember(models, currentModelId, bundles.currentAssistant?.modelId) {
+        TaskModelResolver.chatWindowTokens(
+            models.firstOrNull { it.id == currentModelId.ifBlank { bundles.currentAssistant?.modelId.orEmpty() } },
+        )
+    }
+    val contextRing = remember(uiState.messages, ringWindow) {
+        if (ringWindow > 0) {
+            val ringUsage = uiState.messages.lastOrNull { it.role == ChatRole.Assistant && it.lastUsage != null }?.lastUsage
+            ContextRingData(ringUsage?.promptTokens ?: 0, ringUsage?.completionTokens ?: 0, ringWindow)
+        } else null
+    }
+    val snackbarState = rememberChatSnackbar(viewModel)
+    val voiceWiring = rememberVoiceInputWiring(viewModel.voiceInput, snackbarState, viewModel::onVoiceResult)
+    val selectedSessionId by selection.selectedSessionId.collectAsStateWithLifecycle()
+    val configOwner = remember(uiState.sessionId, selectedSessionId, bundles.currentAssistantId) {
+        SessionConfigOwner(uiState.sessionId ?: selectedSessionId, bundles.currentAssistantId)
+    }
+    val effectiveConfig = rememberSessionConfig(configOwner)
+    val configViewModel: SessionConfigViewModel = koinViewModel()
+    val permissions = ChatPermissions(uiState.sessionId.orEmpty(), enabled = onSessionSelect == null)
+    val openSessionConfig = remember(onOpenSessionConfig, configOwner) {
+        { target: com.mine.mio.feature.chat.navigation.SessionConfigTarget, config: SessionConfig? ->
+            onOpenSessionConfig(SessionConfigRoute(target, configOwner), config)
+        }
+    }
+    val selectRunMode: (com.mine.mio.core.model.RunMode) -> Unit = remember(configViewModel, configOwner) {
+        { mode -> configViewModel.selectRunMode(configOwner, mode); Unit }
+    }
+    val composer = rememberComposerBindings(viewModel, notifyGate, modelName, permissions, thinking, contextRing, hazeState,
+        effectSettings, configOwner.sessionId.orEmpty(), { viewModel.openHome(onHomeClick) }, chatModels, currentModelId,
+        viewModel::onModelSelect, openSessionConfig, onOpenSessionMemory, onOpenSessionAutomation, voiceWiring, selectRunMode)
+
+    // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App。
+    // 栈顶门：push 配置子页转场期间若抽屉开着，以 LocalNavForeground 加门，非栈顶时禁用。
+    BackHandler(enabled = drawerState.isOpen && LocalNavForeground.current) { scope.launch { drawerState.close() } }
+
+    // 抽屉打开（菜单钮或左缘手势）即收键盘：侧边栏是导航面，不该压在键盘底下继续显示；
+    // 输入框焦点保留（不 clearFocus），关抽屉后点输入框照常唤起。
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(drawerState) {
+        snapshotFlow { drawerState.targetValue }.collect { target ->
+            if (target == DrawerValue.Open) keyboard?.hide()
+        }
+    }
+
+    val onMenuClick = remember(scope, drawerState) { { scope.launch { drawerState.open() }; Unit } }
+    val browserSlot: (@Composable (Modifier) -> Unit)? = remember(browserPane, uiState.sessionId, viewModel) {
+        val sid = uiState.sessionId
+        if (browserPane != null && sid != null) {
+            { modifier -> browserPane(sid, modifier, viewModel::onBrowserTarget) }
+        } else null
+    }
+    ChatScreenMounts(uiState, viewModel, bundles.displayConfig, snackbarState, settingsRepository.fontSettings) {
+        ChatScreenFrame(
+            currentAssistant = bundles.currentAssistant, hazeState = hazeState,
+            drawerState = drawerState, pushSidebar = pushSidebar,
+            onSessionClick = { id ->
+                // 走 VM 入口而非直连 selection：切会话继续生成，入口统一收在宿主（重载/顶栏刷新由宿主收集器驱动）
+                if (onSessionSelect != null) onSessionSelect(id) else viewModel.onSessionSelect(id)
+                scope.launch { drawerState.close() }
+            },
+        ) {
+            ChatScaffoldContent(
+                uiState = uiState, composer = composer,
+                effectiveConfig = effectiveConfig, configOwner = configOwner,
+                displayConfig = bundles.displayConfig, skin = displaySkin,
+                skinReady = displayScripts != null, homeWindow = viewModel.homeWindow, returning = returning,
+                macroEvaluator = bundles.macroEvaluator, savedScroll = viewModel.sessionScrolls,
+                onMenuClick = onMenuClick,
+                onNewChatClick = onNewChatClick ?: viewModel::onNewChat, onRegenerate = viewModel::onRegenerate,
+                onSwipeVersion = viewModel::onSwipeVersion, onDeleteMessage = viewModel::onDeleteMessage,
+                onEditMessage = viewModel::onEditMessage,
+                onExpandEdit = expandEditCallback,
+                onLoadPage = viewModel::onLoadPage, onWarmPages = viewModel::onWarmPages, onJumpToLatest = viewModel::onJumpToLatest,
+                // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；原配置区入口已退役）
+                onOpenSubagent = onOpenSubagent,
+                browserPane = browserSlot,
+                taskBar = {
+                    uiState.sessionId?.takeIf { it.isNotBlank() }?.let { sid ->
+                        ComposerTaskBar(sid, viewModel, uiState.activeRunId, canPromote = uiState.flowNode == null)
+                    }
+                },
+            )
+        }
+    }
+}

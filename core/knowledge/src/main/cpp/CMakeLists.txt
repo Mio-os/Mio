@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(minechat_usearch LANGUAGES CXX)
+project(mio_usearch LANGUAGES CXX)
 
 set(USEARCH_ARCHIVE "${CMAKE_CURRENT_SOURCE_DIR}/vendor/usearch-2.26.6.zip")
 set(USEARCH_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/USearch-2.26.6")
@@ -10,8 +10,8 @@ if(NOT USEARCH_SHA STREQUAL "a7cafca63be305190fe65189132fffcaad98374d5391cbdd00e
 endif()
 file(ARCHIVE_EXTRACT INPUT "${USEARCH_ARCHIVE}" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
 
-add_library(minechat_usearch SHARED usearch_jni.cpp "${USEARCH_SOURCE}/c/lib.cpp")
-target_compile_features(minechat_usearch PRIVATE cxx_std_17)
-target_include_directories(minechat_usearch PRIVATE "${USEARCH_SOURCE}/c" "${USEARCH_SOURCE}/include")
-target_compile_options(minechat_usearch PRIVATE -O3 -fvisibility=hidden)
-target_compile_definitions(minechat_usearch PRIVATE NDEBUG USEARCH_USE_NUMKONG=0 USEARCH_USE_OPENMP=0)
+add_library(mio_usearch SHARED usearch_jni.cpp "${USEARCH_SOURCE}/c/lib.cpp")
+target_compile_features(mio_usearch PRIVATE cxx_std_17)
+target_include_directories(mio_usearch PRIVATE "${USEARCH_SOURCE}/c" "${USEARCH_SOURCE}/include")
+target_compile_options(mio_usearch PRIVATE -O3 -fvisibility=hidden)
+target_compile_definitions(mio_usearch PRIVATE NDEBUG USEARCH_USE_NUMKONG=0 USEARCH_USE_OPENMP=0)

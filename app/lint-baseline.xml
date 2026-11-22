@@ -51,7 +51,7 @@
         errorLine1="            progress.last()"
         errorLine2="            ~~~~~~~~">
         <location
-            file="src/main/java/com/mine/minechat/navigation/AppNavHost.kt"
+            file="src/main/java/com/mine/mio/navigation/AppNavHost.kt"
             line="285"
             column="13"/>
     </issue>

@@ -205,7 +205,7 @@
     <string name="tools_mobile_settings_accessibility_state_off">未启用</string>
     <string name="tools_mobile_settings_accessibility_desc">Mobile use 工具需要无障碍服务才能读取屏幕内容并代替你操作其他应用。去系统设置开启后返回本页，状态会自动更新；部分系统更新后可能需要重新开启。</string>
     <string name="tools_mobile_settings_accessibility_enable">去启用</string>
-    <string name="tools_mobile_settings_accessibility_enable_desc">跳转到系统无障碍设置，找到「MineChat 自动化操控」并开启</string>
+    <string name="tools_mobile_settings_accessibility_enable_desc">跳转到系统无障碍设置，找到「Mio 自动化操控」并开启</string>
 
     <!-- Mobile use 设置页（视觉通道，M2：MediaProjection 截图） -->
     <string name="tools_mobile_settings_capture_section">视觉通道</string>

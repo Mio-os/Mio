@@ -1,0 +1,299 @@
+package com.mine.mio.core.tools
+
+import com.mine.mio.core.domain.tool.PermissionEnvironment
+import com.mine.mio.core.domain.tool.PermissionEnvironmentSource
+import com.mine.mio.core.domain.tool.SessionPermissionStore
+import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.domain.tool.ToolCallContext
+import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.model.RunSource
+import com.mine.mio.core.model.SessionPermission
+import com.mine.mio.core.model.SessionStorageAccess
+import com.mine.mio.core.model.ToolAccess
+import com.mine.mio.core.model.ToolApprovalPolicy
+import com.mine.mio.core.model.ToolDefinition
+import com.mine.mio.core.model.ToolResultContent
+import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.tools.local.FakeSessionRepository
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class SessionPermissionTest {
+    @Test
+    fun `read only and autonomous preserve operation approval boundaries`() {
+        val policy = SessionToolPolicy
+        val read = definition(ToolAccess.READ)
+        val shell = definition(ToolAccess.SHELL, approval = ToolApprovalPolicy.ASK)
+        val write = definition(ToolAccess.WRITE)
+        val unknown = definition(ToolAccess.READ, source = ToolSource.MCP)
+        assertEquals(ToolAdmission.ALLOW, policy.decide(SessionPermission.PLAN, read))
+        assertEquals(ToolAdmission.DENY, policy.decide(SessionPermission.PLAN, write))
+        assertEquals(ToolAdmission.DENY, policy.decide(SessionPermission.PLAN, shell))
+        assertEquals(ToolAdmission.DENY, policy.decide(SessionPermission.PLAN, unknown))
+        assertEquals(ToolAdmission.ALLOW, policy.decide(SessionPermission.GUARDED, write))
+        assertEquals(ToolAdmission.ASK, policy.decide(SessionPermission.GUARDED, shell))
+        assertEquals(ToolAdmission.ASK, policy.decide(SessionPermission.GUARDED, unknown))
+        assertEquals(ToolAdmission.ASK, policy.decide(SessionPermission.GUARDED, definition(ToolAccess.NATIVE)))
+    }
+
+    @Test
+    fun `full access runs every offered eligible tool without another approval`() = fixture {
+        controller.attachApprovalHost("a").use {
+            grant("a")
+            val tools = ToolAccess.entries.map { definition(it, ToolApprovalPolicy.ASK) } +
+                listOf(definition(ToolAccess.READ, source = ToolSource.MCP), definition(ToolAccess.READ, source = ToolSource.PLUGIN))
+            val identity = com.mine.mio.core.domain.tool.TurnIdentity("a", runSource = RunSource.USER, context = com.mine.mio.core.model.RunContext.user("a"))
+            assertEquals(tools, controller.filterOffers(identity, tools))
+            for (definition in tools) {
+                val tool = object : Tool {
+                    override val definition = definition
+                    override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) = error("stub")
+                }
+                val call = ToolCallContext(tool, definition.name, JsonObject(emptyMap()), "a", runSource = RunSource.USER, context = com.mine.mio.core.model.RunContext.user("a"))
+                assertFalse(controller.execute(call) { ToolResultContent("ok") }.isError)
+            }
+            assertTrue(controller.pending("a").first().isEmpty())
+        }
+    }
+
+    @Test
+    fun `only current host can confirm and full access is scoped to a session`() = fixture {
+        val a = controller.attachApprovalHost("a")
+        controller.requestChange("a", SessionPermission.FULL)
+        val challenge = requireNotNull(controller.observe("a").first().challengeId)
+        controller.confirmChange("b", challenge)
+        assertEquals(SessionPermission.GUARDED, controller.observe("b").first().mode)
+        a.close()
+        controller.attachApprovalHost("a").use {
+            controller.confirmChange("a", challenge)
+            assertEquals(SessionPermission.GUARDED, controller.observe("a").first().mode)
+            grant("a")
+            assertEquals(SessionPermission.FULL, controller.observe("a").first().mode)
+            assertEquals(SessionPermission.GUARDED, controller.observe("b").first().mode)
+            assertNull(controller.observe("a").first().challengeId)
+        }
+    }
+
+    @Test
+    fun `headless and background calls cannot use an interactive grant`() = fixture {
+        controller.attachApprovalHost("a").use {
+            grant("a")
+            for (source in listOf(RunSource.SCHEDULE, RunSource.JOB, RunSource.SUBAGENT, RunSource.EXTERNAL)) {
+                val result = controller.execute(call(ToolAccess.SHELL, source)) { error("background call ran") }
+                assertTrue(result.isError)
+            }
+            assertFalse(controller.execute(call(ToolAccess.SHELL)) { ToolResultContent("ok") }.isError)
+        }
+    }
+
+    @Test
+    fun `revoking full access cancels an admitted call and switches to plan`() = fixture {
+        controller.attachApprovalHost("a").use {
+            grant("a")
+            val started = CompletableDeferred<Unit>()
+            val running = async {
+                controller.execute(call(ToolAccess.SHELL)) {
+                    started.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+            started.await()
+            controller.requestChange("a", SessionPermission.PLAN)
+            assertTrue(running.await().isError)
+            val state = controller.observe("a").first()
+            assertEquals(SessionPermission.PLAN, state.mode)
+            assertFalse(state.stopping)
+        }
+    }
+
+    @Test
+    fun `changing the work environment keeps the selected execution mode`() = fixture {
+        controller.attachApprovalHost("a").use {
+            grant("a")
+            environment.value = PermissionEnvironment(workspaceId = "other", storage = SessionStorageAccess.SHARED)
+            assertEquals(SessionPermission.FULL, controller.observe("a").first().mode)
+            assertFalse(controller.execute(call(ToolAccess.NATIVE)) { ToolResultContent("ok") }.isError)
+        }
+    }
+
+    @Test
+    fun `full access does not ask again for a cross session configuration call`() = fixture {
+        controller.attachApprovalHost("a").use {
+            controller.requestChange("b", SessionPermission.PLAN)
+            grant("a")
+            val update = call(ToolAccess.CHANGE).copy(
+                name = "session_config_update",
+                arguments = JsonObject(mapOf("session_id" to JsonPrimitive("b"))),
+            )
+            assertFalse(controller.execute(update) { ToolResultContent("ok") }.isError)
+        }
+    }
+
+    @Test
+    fun `a pending approval is scoped to its host and removed on downgrade`() = fixture {
+        controller.attachApprovalHost("a").use {
+            val pending = async {
+                controller.execute(call(ToolAccess.CHANGE)) { error("stale approval ran") }
+            }
+            val card = controller.pending("a").first { it.isNotEmpty() }.single()
+            controller.resolve("b", card.id, true)
+            assertFalse(pending.isCompleted)
+            controller.requestChange("a", SessionPermission.PLAN)
+            controller.resolve("a", card.id, true)
+            assertTrue(pending.await().isError)
+            assertTrue(controller.pending("a").first().isEmpty())
+        }
+    }
+
+    @Test
+    fun `only a child delegated by the current grant can use full permissions`() = fixture {
+        controller.attachApprovalHost("a").use {
+            grant("a")
+            var grant: String? = null
+            controller.execute(call(ToolAccess.READ)) {
+                grant = it.context.authority?.grantId
+                ToolResultContent("ok")
+            }
+            val child = call(ToolAccess.WRITE, RunSource.SUBAGENT).copy(
+                sessionId = "child", context = com.mine.mio.core.model.RunContext(com.mine.mio.core.model.RunAuthority("a", "chain", com.mine.mio.core.model.RunAuthority.Role.DELEGATED, requireNotNull(grant))),
+            )
+            controller.execute(child) {
+                assertEquals(SessionPermission.FULL, it.permission)
+                ToolResultContent("ok")
+            }
+            controller.requestChange("a", SessionPermission.GUARDED)
+            grant("a")
+            controller.execute(child) {
+                assertEquals(SessionPermission.GUARDED, it.permission)
+                ToolResultContent("ok")
+            }
+        }
+    }
+
+    @Test
+    fun `dispatcher rejects a stale declaration even when the tool exists`() = fixture {
+        val call = call(ToolAccess.WRITE)
+        val catalog = object : com.mine.mio.core.domain.tool.ToolCatalog {
+            override fun all() = listOf(call.tool)
+            override fun findByName(name: String) = all().singleOrNull { it.definition.name == name }
+            override suspend fun refreshMCP(serverIds: List<String>) = Unit
+        }
+        val dispatcher = ToolDispatcherImpl(catalog, permissions = controller)
+        val identity = com.mine.mio.core.domain.tool.TurnIdentity(
+            "a", runSource = RunSource.USER, context = com.mine.mio.core.model.RunContext.user("a"), offeredToolNames = emptySet(),
+        )
+        assertTrue(dispatcher.dispatch(call.name, call.arguments, identity).isError)
+        controller.requestChange("a", SessionPermission.PLAN)
+        assertTrue(dispatcher.filterOffers(identity, listOf(call.tool.definition)).isEmpty())
+        assertTrue(dispatcher.dispatch(call.name, call.arguments, identity.copy(offeredToolNames = setOf(call.name))).isError)
+    }
+
+    @Test
+    fun `dispatcher delegates hard denial to the session policy when installed`() = fixture {
+        val tool = object : Tool {
+            override val definition = definition(ToolAccess.READ, ToolApprovalPolicy.DENY)
+            override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent =
+                ToolResultContent("unexpected invocation")
+        }
+        val catalog = object : com.mine.mio.core.domain.tool.ToolCatalog {
+            override fun all() = listOf(tool)
+            override fun findByName(name: String) = tool.takeIf { it.definition.name == name }
+            override suspend fun refreshMCP(serverIds: List<String>) = Unit
+        }
+        val dispatcher = ToolDispatcherImpl(catalog, permissions = controller)
+        val name = tool.definition.name
+        val identity = com.mine.mio.core.domain.tool.TurnIdentity(
+            "a", runSource = RunSource.USER, context = com.mine.mio.core.model.RunContext.user("a"), offeredToolNames = setOf(name),
+        )
+
+        controller.attachApprovalHost("a").use {
+            grant("a")
+            assertTrue(dispatcher.filterOffers(identity, listOf(tool.definition)).isEmpty())
+            val result = dispatcher.dispatch(name, JsonObject(emptyMap()), identity)
+            assertTrue(result.isError)
+            assertEquals("PERMISSION_DENIED: 当前会话权限禁止此操作。", result.text)
+        }
+    }
+
+    @Test
+    fun `approving a call does not approve the next one`() = fixture {
+        controller.attachApprovalHost("a").use {
+            repeat(2) {
+                val running = async { controller.execute(call(ToolAccess.CHANGE)) { ToolResultContent("ok") } }
+                val card = controller.pending("a").first { it.isNotEmpty() }.single()
+                controller.resolve("a", card.id, it == 0)
+                assertEquals(it != 0, running.await().isError)
+            }
+        }
+    }
+
+    private fun fixture(block: suspend Fixture.() -> Unit) = runBlocking {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            withTimeout(5_000) { Fixture(this, scope).block() }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private class Fixture(calls: CoroutineScope, worker: CoroutineScope) : CoroutineScope by calls {
+        val environment = MutableStateFlow(PermissionEnvironment())
+        private val store = object : SessionPermissionStore {
+            override val planned = MutableStateFlow(emptySet<String>())
+            override suspend fun setPlanned(sessionId: String, planned: Boolean) {
+                this.planned.value = if (planned) this.planned.value + sessionId else this.planned.value - sessionId
+            }
+            override suspend fun retainSessions(sessionIds: Set<String>) {
+                planned.value = planned.value.intersect(sessionIds)
+            }
+        }
+        val controller = SessionPermissionController(
+            store,
+            object : PermissionEnvironmentSource {
+                override fun observe(sessionId: String) = environment
+                override suspend fun get(sessionId: String) = environment.value
+            },
+            FakeSessionRepository().apply {
+                add(ChatSession("a", "A"))
+                add(ChatSession("b", "B"))
+                add(ChatSession("child", "Child", parentSessionId = "a", sessionType = com.mine.mio.core.model.SessionType.SUBAGENT))
+            },
+            worker,
+        )
+
+        suspend fun grant(sessionId: String) {
+            controller.requestChange(sessionId, SessionPermission.FULL)
+            controller.confirmChange(sessionId, requireNotNull(controller.observe(sessionId).first().challengeId))
+        }
+    }
+
+    private fun call(access: ToolAccess, source: RunSource = RunSource.USER): ToolCallContext {
+        val arguments = JsonObject(emptyMap())
+        val tool = object : Tool {
+            override val definition = definition(access)
+            override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) = error("stub")
+        }
+        return ToolCallContext(tool, tool.definition.name, arguments, "a", runSource = source, context = if (source == RunSource.USER) com.mine.mio.core.model.RunContext.user("a") else com.mine.mio.core.model.RunContext())
+    }
+
+    private fun definition(
+        access: ToolAccess,
+        approval: ToolApprovalPolicy = ToolApprovalPolicy.ALLOW,
+        source: ToolSource = ToolSource.LOCAL,
+    ) = ToolDefinition("test_tool", "", JsonObject(emptyMap()), source, approval = approval, access = access)
+}

@@ -22,14 +22,14 @@ val releaseKeystoreProperties = Properties().apply {
 }
 
 android {
-    namespace = "com.mine.minechat"
+    namespace = "com.mine.mio"
     // 37.1（minorApiLevel=1）：a2ui alpha 工件的 minCompileSdk 硬要求（消费 feature:chat 传递面，2026-11-12 A2UI 迁入）
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
     }
 
     defaultConfig {
-        applicationId = "com.mine.minechat"
+        applicationId = "com.mine.mio"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -113,13 +113,13 @@ android {
     }
 }
 
-// APK 输出文件名：minechat-<类型>-<年月日>-<时>-<分>.apk（如 minechat-release-20260909-20-14.apk）
+// APK 输出文件名：mio-<类型>-<年月日>-<时>-<分>.apk（如 mio-release-20260909-20-14.apk）
 // 时间戳在配置阶段生成 = 本次构建启动时间（未开 configuration cache，每次构建都会刷新）
 androidComponents {
     onVariants { variant ->
         val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HH-mm"))
         variant.outputs.forEach { output ->
-            output.outputFileName.set("minechat-${variant.buildType}-$stamp.apk")
+            output.outputFileName.set("mio-${variant.buildType}-$stamp.apk")
         }
     }
 }
@@ -224,13 +224,13 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.withType<KotlinCompile>().matching { it.name.endsWith("UnitTestKotlin") }.configureEach {
-    source(project(":core:network").file("src/test/java/com/mine/minechat/core/network/imagegen/advanced/ImageTestServer.kt"))
+    source(project(":core:network").file("src/test/java/com/mine/mio/core/network/imagegen/advanced/ImageTestServer.kt"))
 }
 tasks.withType<Test>().configureEach {
     val clip = project(":core:network").file("src/test/resources/seedance/sample.mp4")
     inputs.file(clip)
     val comfy = rootProject.file("core/network/src/test/resources/comfy/t2v.json")
     inputs.file(comfy)
-    systemProperty("minechat.fixture.comfy", comfy.absolutePath)
-    systemProperty("minechat.fixture.mp4", clip.absolutePath)
+    systemProperty("mio.fixture.comfy", comfy.absolutePath)
+    systemProperty("mio.fixture.mp4", clip.absolutePath)
 }

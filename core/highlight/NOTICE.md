@@ -1,6 +1,6 @@
 # core:highlight — 代码语法高亮引擎（自研模块）
 
-本模块是 MineChat 的代码块语法高亮引擎：**自研轻量词法扫描器**（无状态、线性、一文件一语言）。
+本模块是 Mio 的代码块语法高亮引擎：**自研轻量词法扫描器**（无状态、线性、一文件一语言）。
 2026-10-05 之前本模块是 highlight.js 的 vendored Kotlin 移植（历史登记见 ②）；引擎换代时
 **vendored 树整棵删除**，本模块现已不含任何外来源码，目录 `LICENSE`（BSD-3）随之删除。
 模块规则（core/highlight/CLAUDE.md）：**本模块只放引擎；配色与渲染一律在本模块之外**
@@ -25,7 +25,7 @@
 
 ```
 highlight.js 11.11.1      BSD-3-Clause, © 2006 Ivan Sagalaev   ← 算法 / 语法 / scope 词表的真正来源
-   └─ MineChat   vendored 15 文件 3265 行（2026-09-23 收录；包名统一 + passLock 修复）
+   └─ Mio   vendored 15 文件 3265 行（2026-09-23 收录；包名统一 + passLock 修复）
                  → 2026-10-05 整棵删除，替换为自研引擎（本文件 ①）
 ```
 
@@ -60,7 +60,7 @@ highlight.js 11.11.1      BSD-3-Clause, © 2006 Ivan Sagalaev   ← 算法 / 语
 
 任一层退化都保证「拿到能直接渲染的文本」，最坏情况 = 纯文本样子。
 
-## ④ 测试基线（MineChat 自建）
+## ④ 测试基线（Mio 自建）
 
 | 文件 | 用例数 | 内容 |
 |---|---|---|

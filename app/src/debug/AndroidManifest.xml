@@ -12,17 +12,17 @@
             android:exported="true"
             tools:ignore="ExportedReceiver">
             <intent-filter>
-                <action android:name="com.mine.minechat.DEBUG_LIST_ASSISTANTS" />
-                <action android:name="com.mine.minechat.DEBUG_LIST_SESSIONS" />
-                <action android:name="com.mine.minechat.DEBUG_GET_TIMELINE" />
-                <action android:name="com.mine.minechat.DEBUG_CREATE_SESSION" />
-                <action android:name="com.mine.minechat.DEBUG_SEND_MESSAGE" />
-                <action android:name="com.mine.minechat.DEBUG_CANCEL" />
-                <action android:name="com.mine.minechat.DEBUG_STATUS" />
-                <action android:name="com.mine.minechat.DEBUG_RUNS" />
-                <action android:name="com.mine.minechat.DEBUG_DELETE_SESSION" />
-                <action android:name="com.mine.minechat.DEBUG_SET_GOAL" />
-                <action android:name="com.mine.minechat.DEBUG_SET_TEMPERATURE" />
+                <action android:name="com.mine.mio.DEBUG_LIST_ASSISTANTS" />
+                <action android:name="com.mine.mio.DEBUG_LIST_SESSIONS" />
+                <action android:name="com.mine.mio.DEBUG_GET_TIMELINE" />
+                <action android:name="com.mine.mio.DEBUG_CREATE_SESSION" />
+                <action android:name="com.mine.mio.DEBUG_SEND_MESSAGE" />
+                <action android:name="com.mine.mio.DEBUG_CANCEL" />
+                <action android:name="com.mine.mio.DEBUG_STATUS" />
+                <action android:name="com.mine.mio.DEBUG_RUNS" />
+                <action android:name="com.mine.mio.DEBUG_DELETE_SESSION" />
+                <action android:name="com.mine.mio.DEBUG_SET_GOAL" />
+                <action android:name="com.mine.mio.DEBUG_SET_TEMPERATURE" />
             </intent-filter>
         </receiver>
     </application>

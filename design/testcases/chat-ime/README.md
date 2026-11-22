@@ -8,7 +8,7 @@
 
 ## 复现结果
 
-Robolectric API 36，手机触控模式。用例装配聊天页的 `ComposerBar`、助手切换器和含一条会话的列表。抽屉使用项目依赖中的 Material 3 `ModalNavigationDrawer`，打开时按 `ChatScreen` 的原行为调用一次 `keyboard.hide()`。输入框先取得焦点，抽屉开稳后仍可通过 Compose 宿主创建 `InputConnection`，编辑器类型为 `0x28001`。[聊天页收键盘入口](../../../feature/chat/src/main/java/com/mine/minechat/feature/chat/ChatScreen.kt) · [本地测试](DrawerImeResumeTest.kt)
+Robolectric API 36，手机触控模式。用例装配聊天页的 `ComposerBar`、助手切换器和含一条会话的列表。抽屉使用项目依赖中的 Material 3 `ModalNavigationDrawer`，打开时按 `ChatScreen` 的原行为调用一次 `keyboard.hide()`。输入框先取得焦点，抽屉开稳后仍可通过 Compose 宿主创建 `InputConnection`，编辑器类型为 `0x28001`。[聊天页收键盘入口](../../../feature/chat/src/main/java/com/mine/mio/feature/chat/ChatScreen.kt) · [本地测试](DrawerImeResumeTest.kt)
 
 同一个测试 Activity 经历停止和恢复。分别在立即返回和虚拟时钟前进 107 秒后，读取实际宿主的编辑器状态，交给 Android 16 的 `ImeVisibilityStateComputer.computeState`。对每次返回分别传入两种窗口标记。窗口采用主 Activity 的 `adjustResize`，键盘已收起，窗口管理器在此实验中报告没有可恢复的键盘快照。[窗口配置](../../../app/src/main/AndroidManifest.xml) · [系统策略调用](Android36ImePolicy.kt) · [Android 16 策略源码](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-16.0.0_r1/services/core/java/com/android/server/inputmethod/ImeVisibilityStateComputer.java#L494-L504)
 
@@ -26,7 +26,7 @@ Robolectric API 36，手机触控模式。用例装配聊天页的 `ComposerBar`
 
 | 时间 | 事件 |
 |---|---|
-| 23:14:32.257 | MineChat 窗口收到 `HIDE_SOFT_INPUT`。 |
+| 23:14:32.257 | Mio 窗口收到 `HIDE_SOFT_INPUT`。 |
 | 23:14:35.847 | `MainActivity.onStop`。 |
 | 23:16:23.054 ～ 23:16:23.058 | 同一 PID、同一 Activity 实例依次收到 `onRestart`、`onResume`，距停止约 107 秒。 |
 | 23:16:23.154 | 窗口获得焦点，输入类型为 `0x28001`，窗口标记含 `ADJUST_RESIZE` 和 `IS_FORWARD_NAVIGATION`。系统发起 `SHOW_AUTO_EDITOR_FORWARD_NAV`。 |
