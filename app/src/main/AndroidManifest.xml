@@ -72,6 +72,35 @@
                     android:host="chat" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".assist.MineChatVoiceInteractionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            android:process=":assist">
+            <intent-filter>
+                <action android:name="android.service.voice.VoiceInteractionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.voice_interaction"
+                android:resource="@xml/minechat_voice_interaction" />
+        </service>
+        <service
+            android:name=".assist.MineChatVoiceSessionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VOICE_INTERACTION"
+            android:process=":assist" />
+        <service
+            android:name=".assist.MineChatRecognitionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SPEECH_RECOGNITION_SERVICE"
+            android:process=":assist">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/minechat_recognition_service" />
+        </service>
         <!-- P7 Phase D：AppFunctions 服务（跨 app 发现与调用内核；系统 AI / 语音助手 / 其他 app 可发现） -->
         <service
             android:name="com.mine.minechat.appfunctions.MineChatKernelService"
