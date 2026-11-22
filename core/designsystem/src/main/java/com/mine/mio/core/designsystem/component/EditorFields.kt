@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -114,22 +113,20 @@ fun EditorTextField(
             colors = resolvedColors,
         )
     } else {
-        OutlinedTextField(
+        SingleLineEditorTextField(
+            label = label,
             value = value,
-            onValueChange = if (readOnly) { _ -> } else onValueChange,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            placeholder = placeholder,
             readOnly = readOnly,
             enabled = enabled,
-            label = label?.let { l -> { if (labelStyle != null) Text(l, style = labelStyle) else Text(l) } },
-            placeholder = placeholder?.let { { Text(it) } },
-            modifier = modifier.fillMaxWidth(),
-            // singleLine=true 才是真单行：关软换行 + 回车转 IME 动作不插 \n
-            singleLine = true,
+            keyboardType = keyboardType,
+            visualTransformation = visualTransformation,
+            labelStyle = labelStyle,
             textStyle = textStyle ?: LocalTextStyle.current,
             isError = isError,
-            supportingText = supportingText?.let { { Text(it) } },
-            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            visualTransformation = visualTransformation,
-            shape = EditorFieldShape,
+            supportingText = supportingText,
             colors = resolvedColors,
         )
     }
