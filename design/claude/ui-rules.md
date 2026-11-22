@@ -312,6 +312,8 @@ object AppIcons {
 - **机械闸门**：`./gradlew popoverGate`——`app/`、`feature/`、`core/` 任一文件出现 `DropdownMenu(` 必须同文件出现 `AppPopover`（`core/designsystem/component/` 豁免），否则**构建失败**；已并入 `qualityCheck`。
 - **已知取舍**：整段手势归拦截层窗口（点按与拖动都不落到背后）⇒ 浮层开着时底层既不可滚也不会被误触，与 `FocuslessScrimDialog` 同口径；这是标准菜单语义，不算副作用。
 
+**跨应用桌宠**使用 `WindowManager` 的局部窗口。宠物窗口接收窗口外点按以关闭菜单，当前 App 正常处理该次点按。半轮盘和任务卡保持无焦点，只有输入窗接入 IME。应用内锚点菜单继续走 `AppPopover`。
+
 ---
 
 ### 3.15 文字颜色语义层门禁（2026-11-06 #74 P2 落地立规；方案与角色派生 → design/功能/文字颜色语义层/方案.md）

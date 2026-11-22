@@ -90,12 +90,12 @@ class PetTasksTest {
     }
 
     @Test
-    fun `projection includes external runs and counts queue beyond the five recent cards`() = runTest {
+    fun `projection includes external runs and counts queue beyond the three recent cards`() = runTest {
         val state = tasks.observe("bound").first()
 
         assertEquals(AgentLiveView.Phase.TOOL_EXECUTING, state.live)
         assertEquals(7, state.queued)
-        assertEquals(5, state.recent.size)
+        assertEquals(3, state.recent.size)
         assertEquals(PetReply("reply", "第一段\n第二段"), state.recent.first().reply)
     }
 
