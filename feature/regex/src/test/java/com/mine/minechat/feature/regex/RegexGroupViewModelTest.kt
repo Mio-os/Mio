@@ -118,6 +118,17 @@ class RegexGroupViewModelTest {
     }
 
     @Test
+    fun `非脚本 JSON 计为失败且不建空组`() = runTest {
+        val groupRepo = FakeRegexGroupRepository()
+        val vm = RegexGroupViewModel(groupRepo, FakeRegexRepository())
+        val roots = listOf(Json.parseToJsonElement("{}"), Json.parseToJsonElement("[]"))
+        var result: Pair<Int, Int>? = null
+        vm.onImport(roots, name = "导入", failedFiles = 1) { imported, failed -> result = imported to failed }
+        assertEquals(0 to 3, result)
+        assertTrue(groupRepo.creates.isEmpty())
+    }
+
+    @Test
     fun `导出回传组名文件名组不存在无回调`() = runTest {
         val groupRepo = FakeRegexGroupRepository().apply { stored["g1"] = RegexGroup(id = "g1", name = "G") }
         val regexRepo = FakeRegexRepository().apply { groupFlow("g1").value = listOf(script("s1")) }

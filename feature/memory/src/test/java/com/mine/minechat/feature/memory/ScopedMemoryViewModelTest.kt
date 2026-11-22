@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.memory
 
+import com.mine.minechat.core.designsystem.component.AppSnackbarNotice
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.model.MemoryCategory
 import com.mine.minechat.core.model.MemoryFile
 import com.mine.minechat.core.model.MemoryScope
@@ -102,7 +104,7 @@ class ScopedMemoryViewModelTest {
         val vm = vm(repo)
         vm.bind(MemoryScope.session("s1"))
         vm.createFile("  ")
-        assertEquals("文件名不能为空", vm.message.value)
+        assertEquals(AppSnackbarNotice("文件名不能为空", AppSnackbarType.Error), vm.message.value)
         assertTrue(repo.getFileCalls.isEmpty())
         assertTrue(repo.writeFileCalls.isEmpty())
     }
@@ -113,7 +115,7 @@ class ScopedMemoryViewModelTest {
         val vm = vm(repo)
         vm.bind(MemoryScope.assistant("a1"))
         vm.createFile("x")
-        assertEquals("已存在同名文件：x", vm.message.value)
+        assertEquals(AppSnackbarNotice("已存在同名文件：x", AppSnackbarType.Error), vm.message.value)
         assertEquals(MemoryScope.assistant("a1"), repo.getFileCalls.single().first, "查重走绑定域")
         assertTrue(repo.writeFileCalls.isEmpty())
     }
@@ -125,13 +127,13 @@ class ScopedMemoryViewModelTest {
         })
         vm.bind(MemoryScope.global())
         vm.createFile("x")
-        assertEquals("已存在同名文件：x", vm.message.value)
+        assertEquals(AppSnackbarNotice("已存在同名文件：x", AppSnackbarType.Error), vm.message.value)
         val vm2 = vm(FakeMemoryRepository().apply {
             writeFileResult = MemoryWriteResult.Rejected("敏感内容")
         })
         vm2.bind(MemoryScope.global())
         vm2.createFile("y")
-        assertEquals("写入被拒绝：y", vm2.message.value)
+        assertEquals(AppSnackbarNotice("写入被拒绝：y", AppSnackbarType.Error), vm2.message.value)
     }
 
     @Test
@@ -145,7 +147,7 @@ class ScopedMemoryViewModelTest {
         assertEquals(MemoryCategory.PROFILE, call.category, "栏随文件")
         assertEquals("x", call.name)
         assertNull(call.ifVersion, "UI 删除免版本校验（对齐编辑页分字段直写）")
-        assertEquals("已删除「x」", vm.message.value)
+        assertEquals(AppSnackbarNotice("已删除「x」", AppSnackbarType.Success), vm.message.value)
     }
 
     @Test
@@ -162,11 +164,11 @@ class ScopedMemoryViewModelTest {
         val vm = vm(FakeMemoryRepository().apply { deleteFileResult = MemoryWriteResult.Conflict(null) })
         vm.bind(MemoryScope.global())
         vm.deleteFile(file("x"))
-        assertEquals("文件已不存在，可能刚被删除：x", vm.message.value)
+        assertEquals(AppSnackbarNotice("文件已不存在，可能刚被删除：x", AppSnackbarType.Error), vm.message.value)
         val vm2 = vm(FakeMemoryRepository().apply { deleteFileResult = MemoryWriteResult.Rejected("名字非法") })
         vm2.bind(MemoryScope.global())
         vm2.deleteFile(file("y"))
-        assertEquals("名字非法", vm2.message.value, "拒绝透传仓库 reason")
+        assertEquals(AppSnackbarNotice("名字非法", AppSnackbarType.Error), vm2.message.value, "拒绝透传仓库 reason")
     }
 
     // 页签切换动效契约：两栏必须同时可寻址，不能只暴露「当前页签」的单投影。

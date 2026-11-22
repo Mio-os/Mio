@@ -93,9 +93,9 @@
     <string name="workenv_export_success">导出成功</string>
     <string name="workenv_export_failed">导出失败：工作区不存在或超过 20MB 上限</string>
     <string name="workenv_export_write_failed">导出失败：写入所选位置出错</string>
-    <string name="workenv_import_all_failed">导入失败：文件不可读或超过 20MB 上限</string>
+    <string name="workenv_import_all_failed">导入失败（%1$d 个文件）</string>
     <string name="workenv_import_result_ok">已导入 %1$d 个文件</string>
-    <string name="workenv_import_result_mixed">已导入 %1$d 个文件，%2$d 个失败（单文件须 ≤20MB）</string>
+    <string name="workenv_import_result_mixed">已导入 %1$d 个文件，%2$d 个失败</string>
 
     <!-- 容器列表页（M3 · 容器 = rootfs 镜像登记条目，装/重装/卸载/删登记） -->
     <string name="workenv_linux_title">容器</string>

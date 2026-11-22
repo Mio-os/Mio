@@ -33,7 +33,8 @@
     <string name="regex_group_delete_title">删除正则组</string>
     <string name="regex_group_delete_message">删除「%1$s」将同时删除组内 %2$d 条脚本，且不可恢复。</string>
     <string name="regex_group_import_result">已导入 %1$d 条脚本</string>
-    <string name="regex_group_import_result_failed">已导入 %1$d 条脚本，%2$d 个文件解析失败</string>
+    <string name="regex_group_import_result_failed">已导入 %1$d 条脚本，%2$d 个文件导入失败</string>
+    <string name="regex_group_import_empty">导入失败：未导入任何脚本</string>
 
     <!-- 正则·编辑器 -->
     <string name="regex_detail_title">脚本详情</string>

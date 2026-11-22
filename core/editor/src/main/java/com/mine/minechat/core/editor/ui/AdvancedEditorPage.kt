@@ -28,8 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.minechat.core.designsystem.component.AppSnackbarHost
-import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import com.mine.minechat.core.designsystem.component.ConfirmDialog
 import com.mine.minechat.core.designsystem.component.SettingsPage
 import com.mine.minechat.core.designsystem.component.rememberAppSnackbarState
@@ -62,7 +60,7 @@ fun AdvancedEditorPage(
     // 弹一次即上报消费：state.snackbar 是状态字段，不清掉会在后续每次重组时反复弹同一条
     LaunchedEffect(tip) {
         if (tip != null) {
-            snackbar.show(tip, AppSnackbarType.Success)
+            snackbar.show(tip)
             onSnackbarConsumed()
         }
     }
@@ -100,7 +98,6 @@ fun AdvancedEditorPage(
                     state.document == null -> EditorHint(stringResource(R.string.editor_empty))
                     else -> EditorBlocks(state = state, listState = listState, onCommitBlock = onCommitBlock)
                 }
-                AppSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
             }
             EditorStatusBar(state = state)
         }

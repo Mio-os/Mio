@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.imagegen
 
+import com.mine.minechat.core.designsystem.component.AppSnackbarNotice
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import java.util.UUID
 import com.mine.minechat.core.comfy.ComfyWorkflow
 import androidx.lifecycle.ViewModel
@@ -20,7 +22,7 @@ class AdvancedImageProfilesViewModel(private val repository: AdvancedImageProfil
     val profiles = repository.profiles
     private val choosing = MutableStateFlow(false)
     val choosingTemplate = choosing.asStateFlow()
-    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    private val _events = MutableSharedFlow<AppSnackbarNotice>(extraBufferCapacity = 4)
     val events = _events.asSharedFlow()
     fun openTemplates() { choosing.value = true }
     fun closeTemplates() { choosing.value = false }
@@ -133,18 +135,21 @@ class AdvancedImageProfilesViewModel(private val repository: AdvancedImageProfil
             try {
                 val msg = block()
                 operation.value = msg
-                if (notifySuccess && !msg.isNullOrBlank()) _events.tryEmit(msg)
+                if (notifySuccess && !msg.isNullOrBlank()) _events.tryEmit(AppSnackbarNotice(msg, AppSnackbarType.Success))
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: IllegalArgumentException) {
                 val msg = failure.message ?: "配置无效"
-                operation.value = msg; _events.tryEmit(msg)
+                operation.value = msg
+                _events.tryEmit(AppSnackbarNotice(msg, AppSnackbarType.Error))
             } catch (failure: ImageConfigurationError) {
                 val msg = failure.message ?: "配置无效"
-                operation.value = msg; _events.tryEmit(msg)
+                operation.value = msg
+                _events.tryEmit(AppSnackbarNotice(msg, AppSnackbarType.Error))
             } catch (failure: Exception) {
                 val msg = failure.message?.takeIf { it.isNotBlank() } ?: "操作失败，请重试"
-                operation.value = msg; _events.tryEmit(msg)
+                operation.value = msg
+                _events.tryEmit(AppSnackbarNotice(msg, AppSnackbarType.Error))
             } finally {
                 if (markTesting) _testing.value = false
                 working.value = false

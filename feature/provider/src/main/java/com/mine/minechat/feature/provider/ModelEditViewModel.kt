@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.provider
 
+import com.mine.minechat.core.designsystem.component.AppSnackbarNotice
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.MediaRepository
@@ -31,8 +33,8 @@ class ModelEditViewModel(
     val uiState: StateFlow<ModelEditUiState> = _uiState.asStateFlow()
 
     // 一次性回执，Screen 收进 Snackbar。
-    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val events: SharedFlow<String> = _events.asSharedFlow()
+    private val _events = MutableSharedFlow<AppSnackbarNotice>(extraBufferCapacity = 4)
+    val events: SharedFlow<AppSnackbarNotice> = _events.asSharedFlow()
 
     // 编辑态原值（脏判定基线）；新增态为 null。
     private var original: ModelInfo? = null
@@ -171,12 +173,12 @@ class ModelEditViewModel(
         val state = _uiState.value
         if (!state.loaded || state.missing || state.saving) return
         if (!state.canSave) {
-            _events.tryEmit("模型 ID 与显示名称不能为空")
+            _events.tryEmit(AppSnackbarNotice("模型 ID 与显示名称不能为空", AppSnackbarType.Error))
             return
         }
         // 种类守卫兜底：提供商只接受允许的模型类型
         if (!state.providerKind.allows(state.draft.type)) {
-            _events.tryEmit("该提供商不接受此模型类型")
+            _events.tryEmit(AppSnackbarNotice("该提供商不接受此模型类型", AppSnackbarType.Error))
             return
         }
         _uiState.update { it.copy(saving = true) }
@@ -190,12 +192,12 @@ class ModelEditViewModel(
                 }
             }
                 .onSuccess {
-                    _events.tryEmit(if (state.isEdit) "已保存" else "已添加")
+                    _events.tryEmit(AppSnackbarNotice(if (state.isEdit) "已保存" else "已添加", AppSnackbarType.Success))
                     onSaved()
                 }
                 .onFailure { error ->
                     _uiState.update { it.copy(saving = false) }
-                    _events.tryEmit("保存失败：${error.message ?: "未知错误"}")
+                    _events.tryEmit(AppSnackbarNotice("保存失败：${error.message ?: "未知错误"}", AppSnackbarType.Error))
                 }
         }
     }

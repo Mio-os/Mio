@@ -1,5 +1,6 @@
 package com.mine.minechat.core.editor.ui
 
+import com.mine.minechat.core.designsystem.component.AppSnackbarNotice
 import com.mine.minechat.core.editor.doc.EditorDocument
 import com.mine.minechat.core.editor.format.FileKind
 
@@ -39,7 +40,7 @@ data class AdvancedEditorUiState(
     // 是否正在保存
     val saving: Boolean = false,
     // 一次性提示（保存成功 / 失败原因）
-    val snackbar: String? = null,
+    val snackbar: AppSnackbarNotice? = null,
 
     // ── 由文档派生但必须显式存储的镜像字段（见类头说明）──
     // 行数 / 字符数（状态栏）

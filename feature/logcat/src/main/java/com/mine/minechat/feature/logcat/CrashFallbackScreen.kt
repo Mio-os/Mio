@@ -43,6 +43,7 @@ fun CrashFallbackScreen(
     ) { uri ->
         val file = pendingExport
         pendingExport = null
+        if (uri == null) return@rememberLauncherForActivityResult
         val echo = { ok: Boolean ->
             snackbarState.show(
                 context.getString(
@@ -51,7 +52,7 @@ fun CrashFallbackScreen(
                 if (ok) AppSnackbarType.Success else AppSnackbarType.Error,
             )
         }
-        if (uri != null && file != null) {
+        if (file != null) {
             viewModel.onExportUriReceived(uri, file, echo)
         } else {
             echo(false)

@@ -50,16 +50,16 @@ class DataManageViewModel(
     }
 
     fun onExportClick() {
-        _uiState.update { it.copy(mode = DataManageMode.ExportConfirm, error = null, message = null) }
+        _uiState.update { it.copy(mode = DataManageMode.ExportConfirm, error = null) }
     }
 
     fun onImportClick() {
-        _uiState.update { it.copy(error = null, message = null) }
+        _uiState.update { it.copy(error = null) }
     }
 
     fun dismissDialog() {
         if (_uiState.value.mode == DataManageMode.Progress) return
-        _uiState.update { it.copy(mode = DataManageMode.Idle, inspection = null, error = null, message = null) }
+        _uiState.update { it.copy(mode = DataManageMode.Idle, inspection = null, error = null) }
     }
 
     fun export(uri: Uri, resolver: ContentResolver, passphrase: String?, encryptRequested: Boolean = false) {
@@ -75,7 +75,6 @@ class DataManageViewModel(
                 operation = DataManageOperation.Export,
                 progress = null,
                 error = null,
-                message = null,
                 exportedBytes = null,
             )
         }
@@ -122,7 +121,6 @@ class DataManageViewModel(
                 operation = DataManageOperation.Import,
                 progress = null,
                 error = null,
-                message = null,
             )
         }
         operationJob = viewModelScope.launch {
@@ -207,13 +205,12 @@ class DataManageViewModel(
                 mode = DataManageMode.Idle,
                 operation = DataManageOperation.None,
                 progress = null,
-                message = "已取消",
             )
         }
     }
 
-    fun consumeMessage() {
-        _uiState.update { it.copy(message = null, exportedBytes = null) }
+    fun consumeExportedBytes() {
+        _uiState.update { it.copy(exportedBytes = null) }
     }
 
     fun consumeError() {

@@ -60,7 +60,7 @@ fun WorldBookListHost(
             val ok = runCatching { viewModel.writePendingExport(context.contentResolver, uri) }
                 .getOrDefault(false)
             if (ok) {
-                snackbarState.show(exportSuccessText)
+                snackbarState.show(exportSuccessText, AppSnackbarType.Success)
             } else {
                 snackbarState.show(exportFailedText, AppSnackbarType.Error)
             }

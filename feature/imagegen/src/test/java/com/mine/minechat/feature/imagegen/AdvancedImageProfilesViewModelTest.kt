@@ -1,12 +1,16 @@
 package com.mine.minechat.feature.imagegen
 
 import androidx.lifecycle.viewModelScope
+import com.mine.minechat.core.designsystem.component.AppSnackbarNotice
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
+import com.mine.minechat.core.domain.generation.ImageConfigurationError
 import com.mine.minechat.core.domain.attachment.ImageBytes
 import com.mine.minechat.core.domain.generation.AdvancedImageGenerationService
 import com.mine.minechat.core.domain.repository.*
 import com.mine.minechat.core.model.generation.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.DynamicTest
@@ -44,6 +48,34 @@ class AdvancedImageProfilesViewModelTest {
             ),
             ImageProfileTemplate.entries.associate { it.protocol to it.requestPath },
         )
+    }
+
+    @Test
+    fun httpFailureIsRedAndSaveIsGreen() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val records = MemoryProfiles()
+        val failingNetwork = object : AdvancedImageGenerationRepository {
+            override suspend fun <T> consume(
+                access: AdvancedImageAccess,
+                prompt: String,
+                aspectRatio: String,
+                deliver: suspend (ImageBytes) -> T,
+            ): T = throw ImageConfigurationError("HTTP 404")
+        }
+        val vm = AdvancedImageProfilesViewModel(records, AdvancedImageGenerationService(records, failingNetwork))
+        val protocol = AdvancedImageProtocol.DASHSCOPE_QWEN_IMAGE
+        try {
+            val test = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+            vm.testDraft(protocol, "profile", "千问", "https://image.test", protocol.defaultPath, "key", "model", "1:1")
+            assertEquals(AppSnackbarNotice("HTTP 404", AppSnackbarType.Error), test.await())
+
+            val save = async(start = CoroutineStart.UNDISPATCHED) { vm.events.first() }
+            vm.save(protocol, "profile", "千问", "https://image.test", "key", "model", "1:1") {}
+            assertEquals(AppSnackbarNotice("已保存", AppSnackbarType.Success), save.await())
+        } finally {
+            vm.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
     }
 
     @TestFactory fun newCancelEditAndDelete() = AdvancedImageProtocol.entries.map { protocol -> DynamicTest.dynamicTest(protocol.name) {

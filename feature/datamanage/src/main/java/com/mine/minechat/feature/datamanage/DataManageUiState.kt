@@ -25,7 +25,6 @@ data class DataManageUiState(
     val operation: DataManageOperation = DataManageOperation.None,
     val progress: DataBackupProgress? = null,
     val inspection: DataBackupInspection? = null,
-    val message: String? = null,
     val error: String? = null,
     val exportedBytes: Long? = null,
     val restartMessage: String? = null,

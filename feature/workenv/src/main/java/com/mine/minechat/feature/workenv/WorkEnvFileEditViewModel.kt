@@ -1,5 +1,7 @@
 package com.mine.minechat.feature.workenv
 
+import com.mine.minechat.core.designsystem.component.AppSnackbarNotice
+import com.mine.minechat.core.designsystem.component.AppSnackbarType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.minechat.core.domain.repository.WorkEnvFileRepository
@@ -210,7 +212,7 @@ class WorkEnvFileEditViewModel(
                 (current.sizeBytes != baseSize || current.lastModified != baseMtime)
             if (changed) {
                 MineLog.w(TAG, "保存中止：磁盘已变化 path=${state.relPath}")
-                _uiState.update { it.copy(saving = false, snackbar = "磁盘文件已被改动，请返回重新打开后再编辑") }
+                _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice("磁盘文件已被改动，请返回重新打开后再编辑", AppSnackbarType.Error)) }
                 return@launch
             }
             val ok = fileRepo.writeText(
@@ -228,10 +230,10 @@ class WorkEnvFileEditViewModel(
                     ?.firstOrNull { it.relPath == state.relPath }
                 loadedSize = after?.sizeBytes
                 loadedMtime = after?.lastModified
-                _uiState.update { it.copy(saving = false, snackbar = "已保存", dirty = false) }
+                _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice("已保存", AppSnackbarType.Success), dirty = false) }
             } else {
                 MineLog.w(TAG, "保存失败 path=${state.relPath}")
-                _uiState.update { it.copy(saving = false, snackbar = "保存失败（超出写入上限或无权限）") }
+                _uiState.update { it.copy(saving = false, snackbar = AppSnackbarNotice("保存失败（超出写入上限或无权限）", AppSnackbarType.Error)) }
             }
         }
     }

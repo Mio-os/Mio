@@ -1,98 +1,96 @@
 package com.mine.minechat.core.designsystem.component
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 提示条存活/固定/展开契约（纯 JVM）：红条不自动消失、点条身固定、固定条不被顶掉、展开即固定；
-// 失败模式全静默，故逐条钉死
+@OptIn(ExperimentalCoroutinesApi::class)
 class AppSnackbarStateTest {
-
-    private fun AppSnackbarState.showError(msg: String) = show(msg, AppSnackbarType.Error)
-
     @Test
-    fun `show 覆盖未固定条`() {
+    fun `前三条入栈 超出的等待并按顺序补位`() {
         val state = AppSnackbarState()
-        state.show("第一条")
-        state.show("第二条")
-        assertEquals("第二条", state.current?.message)
-        assertNull(state.queued)
+        for (message in listOf("第一条", "第二条", "第三条", "第四条")) {
+            state.show(message, AppSnackbarType.Success)
+        }
+        assertEquals(listOf("第一条", "第二条", "第三条"), (0..2).map { state.layerAt(it)?.notice?.message })
+        assertNull(state.layerAt(3))
+
+        state.dismiss(requireNotNull(state.current))
+        assertEquals(listOf("第二条", "第三条", "第四条"), (0..2).map { state.layerAt(it)?.notice?.message })
     }
 
     @Test
-    fun `固定条不被任何新提示顶掉 新提示排队并在关闭后补显`() {
+    fun `过期的回调不能关闭或展开下一条`() {
         val state = AppSnackbarState()
-        state.showError("失败：连接超时")
-        state.pin()
-        assertTrue(state.current!!.pinned)
+        state.show("HTTP 404", AppSnackbarType.Error)
+        val error = requireNotNull(state.current)
+        state.show("已保存", AppSnackbarType.Success)
+        val success = requireNotNull(state.layerAt(1))
 
-        state.show("已复制", AppSnackbarType.Success)
-        assertEquals("失败：连接超时", state.current?.message)
-        assertEquals("已复制", state.queued?.message)
+        state.toggleExpanded(error)
+        assertTrue(error.expanded)
+        assertSame(error, state.current)
 
-        state.dismiss()
-        assertEquals("已复制", state.current?.message)
-        assertNull(state.queued)
-        assertFalse(state.current!!.pinned)
-    }
-
-    @Test
-    fun `排队只留最新一条`() {
-        val state = AppSnackbarState()
-        state.showError("e1")
-        state.pin()
-        state.show("a")
-        state.show("b")
-        assertEquals("b", state.queued?.message)
-
-        state.dismiss()
-        assertEquals("b", state.current?.message)
-    }
-
-    @Test
-    fun `展开即固定 再点回落`() {
-        val state = AppSnackbarState()
-        state.show("导入成功")
-        state.toggleExpanded()
-        assertTrue(state.current!!.expanded)
-        assertTrue(state.current!!.pinned)
-
-        state.toggleExpanded()
-        assertFalse(state.current!!.expanded)
-        // 收起不回退固定：用户已经享受过常驻，不该因为收文字就突然被计时带走
-        assertTrue(state.current!!.pinned)
-    }
-
-    @Test
-    fun `无排队时 dismiss 清空`() {
-        val state = AppSnackbarState()
-        state.show("提示")
-        state.dismiss()
+        state.dismiss(error)
+        state.dismiss(error)
+        state.toggleExpanded(error)
+        assertSame(success, state.current)
+        assertFalse(success.expanded)
+        state.dismiss(success)
         assertNull(state.current)
-        assertNull(state.queued)
     }
 
     @Test
-    fun `存活策略 绿条计时 红条常驻 固定条常驻`() {
-        val success = entryOf("绿", AppSnackbarType.Success)
-        assertTrue(success.shouldAutoDismiss())
+    fun `红绿到期都自动关闭`() = runTest {
+        assertEquals(1_500L, AppSnackbarType.Success.durationMillis)
+        assertEquals(5_000L, AppSnackbarType.Error.durationMillis)
+        val expired = mutableListOf<AppSnackbarType>()
+        for (type in AppSnackbarType.entries) {
+            backgroundScope.launch {
+                runSnackbarCountdown(type.durationMillis, MutableStateFlow(false), { testScheduler.currentTime }) {
+                    expired += type
+                }
+            }
+        }
 
-        val error = entryOf("红", AppSnackbarType.Error)
-        assertFalse(error.shouldAutoDismiss())
-
-        error.pinned = true
-        assertFalse(error.shouldAutoDismiss())
-
-        val pinnedSuccess = entryOf("绿-固定", AppSnackbarType.Success)
-        pinnedSuccess.pinned = true
-        assertFalse(pinnedSuccess.shouldAutoDismiss())
+        advanceTimeBy(1_499)
+        assertTrue(expired.isEmpty())
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(listOf(AppSnackbarType.Success), expired)
+        advanceTimeBy(3_500)
+        runCurrent()
+        assertEquals(listOf(AppSnackbarType.Success, AppSnackbarType.Error), expired)
     }
 
-    private fun entryOf(message: String, type: AppSnackbarType): AppSnackbarEntry {
-        val state = AppSnackbarState()
-        state.show(message, type)
-        return state.current!!
+    @Test
+    fun `详情暂停计时 收起后继续剩余时间`() = runTest {
+        val expanded = MutableStateFlow(false)
+        var expirations = 0
+        backgroundScope.launch {
+            runSnackbarCountdown(5_000, expanded, { testScheduler.currentTime }) { expirations++ }
+        }
+        advanceTimeBy(2_000)
+        expanded.value = true
+        runCurrent()
+        advanceTimeBy(10_000)
+        assertEquals(0, expirations)
+
+        expanded.value = false
+        runCurrent()
+        advanceTimeBy(2_999)
+        assertEquals(0, expirations)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(1, expirations)
     }
 }
