@@ -18,8 +18,8 @@
 | 分级 | 安装弹窗展示 | 权限键 | 解锁能力 |
 |---|---|---|---|
 | **基础白名单（STANDARD）** | 常规展示 | `http` / `runtime` / `agent.send` | `mio.http.*` / `manifest.runtime` 后台驱动 / `mio.agent.send·stop·status` |
-| **隐私读取（PRIVACY）** | 醒目提示 | `sessions.read` / `messages.read` / `assistants.read` / `models.read` | 只读查询会话、消息、助手配置、脱敏模型摘要 |
-| **高危写入（HIGH_RISK）** | 红色强警告 | `sessions.write` / `messages.write` / `assistants.write` | 增删改会话、消息、助手 |
+| **隐私读取（PRIVACY）** | 醒目提示 | `sessions.read` / `messages.read` / `assistants.read` / `models.read` / `memory.read` / `knowledge.read` / `presets.read` | 只读查询会话、消息、助手配置、脱敏模型、记忆、知识库检索与预设/世界书/正则 |
+| **高危写入（HIGH_RISK）** | 红色强警告 | `sessions.write` / `messages.write` / `assistants.write` / `tools.invoke` / `memory.write` / `presets.write` | 增删改会话/消息/助手/记忆/预设资产，或直调内置与 MCP 工具（禁止递归调插件工具） |
 
 - 私有内置（无需声明、按 `pluginId` 隔离）：`mio.config`、`mio.kv`（含 `getJson`/`setJson`，512 KB 上限）、`mio.log`。
 - **运行时硬门禁**：`PluginHostBridges` 只向沙箱挂载已声明权限对应的底层桥与 ES5 方法；未声明权限在 JS 中一律 `undefined`。

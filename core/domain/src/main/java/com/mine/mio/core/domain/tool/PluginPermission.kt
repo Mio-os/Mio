@@ -60,6 +60,24 @@ enum class PluginPermission(
         title = "读取模型列表",
         description = "读取已配置模型摘要（不含 API 密钥）",
     ),
+    MEMORY_READ(
+        key = "memory.read",
+        tier = PluginPermissionTier.PRIVACY,
+        title = "读取记忆",
+        description = "读取会话、助手与全局记忆文件",
+    ),
+    KNOWLEDGE_READ(
+        key = "knowledge.read",
+        tier = PluginPermissionTier.PRIVACY,
+        title = "检索知识库",
+        description = "查看知识库列表并执行语义检索",
+    ),
+    PRESETS_READ(
+        key = "presets.read",
+        tier = PluginPermissionTier.PRIVACY,
+        title = "读取提示词资产",
+        description = "读取预设、世界书与正则脚本",
+    ),
     SESSIONS_WRITE(
         key = "sessions.write",
         tier = PluginPermissionTier.HIGH_RISK,
@@ -77,6 +95,24 @@ enum class PluginPermission(
         tier = PluginPermissionTier.HIGH_RISK,
         title = "修改助手配置",
         description = "创建、修改或删除助手",
+    ),
+    TOOLS_INVOKE(
+        key = "tools.invoke",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "调用内置与 MCP 工具",
+        description = "列出并直接执行 Mio 本地工具与 MCP 工具",
+    ),
+    MEMORY_WRITE(
+        key = "memory.write",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "修改记忆文件",
+        description = "写入、覆盖或删除记忆文件",
+    ),
+    PRESETS_WRITE(
+        key = "presets.write",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "修改提示词资产",
+        description = "创建、修改或删除预设、世界书与正则脚本",
     );
 
     companion object {

@@ -1556,8 +1556,9 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── AgentSessionContext.kt · 派发上下文（过渡期保留）：生成链已改走 TurnIdentity/ToolCallContext 显式实参，本元素只剩 CLI/直调/测试等非生成路径，生成入口不得再挂、工具体不得再读
 │   │   │   │   ├── SubagentLiveBus.kt · 子代理实时总线（真会话化 2026-10-22；修一/修三同日扩容）：live 按 subagentId 分槽（parts 步边界快照 + reasoning/text 增量缓冲 + **reasoningStartedAt 段起点**〔计时行〕+ **runningTool 执行中工具行**〔pushRunningTool：起跑 running / 结果原位转完成；步边界由快照接管〕）+ runningIds 运行集（面板状态行；手动续聊不占派发并发）；单测 SubagentLiveBusTest 4 例
 │   │   │   │   ├── BackgroundJobCenter.kt · 统一后台作业中心、JobKind / JobArtifact 与插件式 JobProvider 插槽接口。
-│   │   │   │   ├── PluginPermission.kt · 插件声明权限单一权威表与三档风险分级（STANDARD / PRIVACY / HIGH_RISK）。
+│   │   │   │   ├── PluginPermission.kt · 插件声明权限单一权威表与三档风险分级（STANDARD / PRIVACY / HIGH_RISK，覆盖一期+二期 16 项权限）。
 │   │   │   │   ├── PluginHostApi.kt · Mio 内部宿主 API 统一领域端口与脱敏摘要模型（会话/助手/模型/消息/Agent 控制）。
+│   │   │   │   ├── PluginHostExtendedApi.kt · 二期扩展宿主 API 端口（tools / memory / knowledge / presets / worldbooks / regex）。
 │   │   │   │   ├── PluginRuntime.kt · 后台插件运行描述符、宿主事件信封（turn.ended / turn.failed / session.deleted）、状态与保活控制接口。
 │   │   │   │   ├── QuestionBus.kt · 按会话和根归属的提问等待、作答与宿主撤销。
 │   │   │   │   ├── VercelGateway.kt · DeepSeek 搜索与网页读取的领域接口及结果类型。
@@ -2033,6 +2034,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── RuntimeAutomationTurns.kt · 关联运行标识的确认式自动化投递。
 │   │   │   ├── CompositeBackgroundJobCenter.kt · 聚合全部 JobProvider（Shell / MCP / Media）为单一后台作业中心。
 │   │   │   ├── PluginHostApiImpl.kt · Mio 内部宿主 API 实现：封装会话/助手/模型/消息仓库与 AgentRuntime，提供脱敏标准化领域能力。
+│   │   │   ├── PluginHostExtendedApiImpl.kt · 二期扩展宿主 API 实现：封装工具直调（禁插件递归）、记忆、知识库与预设/世界书/正则读写。
 │   │   │   ├── PluginDaemonRunner.kt · 精简插件后台调度器：驱动 onStart/onPoll、按最小权限隐私隔离派发宿主事件并联动前台保活。
 │   │   │   ├── RuntimeBackgroundDelivery.kt · 后台结果回报（支持 notify 静默策略与旁路多路广播至自动化总线）。
 │   │   │   ├── RuntimeInteractions.kt · 可信客户端交互处理与根会话待确认查询。
@@ -2049,6 +2051,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── RuntimeReceiptAttributionTest.kt · 通过生产运行时复现 21＋2 次请求与收口后回执开轮，对照主 run ID、回执归属、消息分段及模型收到的正文。
 │   │       ├── UnifiedAsyncPipelineTest.kt · 统一后台作业多源聚合与回执正文截断/产物格式化单测。
 │   │       ├── PluginHostApiAndDaemonTest.kt · PluginHostApiImpl 模型继承建会话与 PluginDaemonRunner 隐私隔离事件派发单测。
+│   │       ├── PluginHostExtendedApiTest.kt · 二期扩展宿主 API（tools 防递归拦截、memory、knowledge、presets/worldbooks/regex）单测。
 │   │       ├── RuntimeRequiredReceiptsTest.kt · 生产运行时验证分批回执、可选派遣、异归属插话与停止，核对模型超限重试时首次交付的回执仍逐份保留原文。
 │   │       ├── RuntimeStopAndSendPendingTest.kt · 复现取消收尾、待发接手和回执并发，核对实际模型输入、原附件、运行身份和队列顺序。
 │   │       ├── RuntimePendingHandoffRecoveryTest.kt · 使用文件账本检查交接期间重启时选中项的归属及其余待发的顺序。
@@ -2365,6 +2368,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── PluginManifest.kt · manifest.json 模型（含 settings 六类配置/绑定声明与 tools）、运行态视图（InstalledPlugin/StagedPlugin/DevPlugin/PluginSkillDir）与解析校验。
 │   │       │   ├── PluginStorage.kt · 插件私有持久化（.data/<id>/config.json 与 kv.json，512KB 上限，覆盖升级保留、卸载清理）。
 │   │       │   ├── PluginHostBridges.kt · 宿主内部 API 权限门控桥与 ES5 命名空间包装（未声明权限对应 mio.* 一律 undefined）。
+│   │       │   ├── PluginExtendedBridges.kt · 二期扩展宿主 API 权限门控桥与 ES5 命名空间包装（tools / memory / knowledge / presets / worldbooks / regex）。
 │   │       │   ├── PluginBridges.kt · 桥面与 mio.* ES5 包装：mio.config、mio.kv 与权限门控的 mio.http（可注入 PluginHttpClient，保留 mc_http_* 兼容）。
 │   │       │   ├── PluginTool.kt · 插件工具（Tool 实现）：definition source=PLUGIN·group=插件 id·审批默认 ASK（第三方代码每调先过闸）；JS 契约 = main.js 定义与工具同名函数，invoke 一次求值「装载+调用」，IO 走 Dispatchers.IO
 │   │       │   └── PluginManager.kt · 插件管理器：目录扫描、私有存储管理、zip 暂存、生成区扫描、覆盖升级自排除、随包 skills/ 暴露与启停卸载。
@@ -2377,6 +2381,7 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── PluginManifestTest.kt · manifest 与 settings 解析校验单测。
 │   │           ├── PluginBridgesTest.kt · mio.config / mio.kv / mio.http 权限门与结构化响应单测。
 │   │           ├── PluginHostAndRuntimeTest.kt · 宿主 API 权限门禁、未声明 API 不可见与 PluginRuntimeBridge 生命周期单测。
+│   │           ├── PluginExtendedBridgesTest.kt · 二期扩展宿主 API 读写权限分离与六大命名空间桥接单测。
 │   │           ├── TelegramBotPluginPackageTest.kt · 直接加载 telegram_bot.zip v2.0.0 验证 /start 立即建会话、命令自动注册、群聊缓冲与回合事件闭环。
 │   │           ├── PluginManagerTest.kt · 管理器契约 12 例：合法安装落地 / 缺工具函数拒装（干跑在场检查）/ 语法坏拒装 / 撞现役名拒装 / 停用下架且状态跨实例持久 / 卸载清场 / zip 暂存到授权安装 / zip-slip 条目拒收 / 生成区扫描收候选且带 env 名 / 生成区安装保留源目录（重装即升级）/ 生成区坏 manifest 跳过 / 无生成区根扫描恒空
 │   │           └── PluginToolTest.kt · 插件工具契约 6 例：JS 函数收参返回文本 / 定义面（PLUGIN 源 + ASK + group=插件 id）/ 声明 http 桥可见 / 未声明桥不可见 / 脚本错误转 ❌ / 无返回值占位文本

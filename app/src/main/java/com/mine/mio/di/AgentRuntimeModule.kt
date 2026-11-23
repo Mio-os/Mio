@@ -201,6 +201,20 @@ internal val agentRuntimeModule = module {
         )
     }
     single<com.mine.mio.core.domain.tool.PluginRuntimeStatusProvider> { get<com.mine.mio.core.runtime.PluginDaemonRunner>() }
+    single<com.mine.mio.core.domain.tool.PluginHostExtendedApi> {
+        val koin = getKoin()
+        com.mine.mio.core.runtime.PluginHostExtendedApiImpl(
+            sessions = get(),
+            memory = get(),
+            knowledgeBases = get(),
+            knowledgeIndex = get(),
+            presets = get(),
+            worldBooks = get(),
+            regexes = get(),
+            toolCatalog = lazy { koin.get() },
+            toolDispatcher = lazy { koin.get() },
+        )
+    }
     single<com.mine.mio.core.domain.tool.PluginHostApi> {
         val koin = getKoin()
         com.mine.mio.core.runtime.PluginHostApiImpl(
@@ -216,6 +230,7 @@ internal val agentRuntimeModule = module {
             onSessionDeleted = { sessionId ->
                 koin.get<com.mine.mio.core.runtime.PluginDaemonRunner>().notifySessionDeleted(sessionId)
             },
+            extended = get(),
         )
     }
     single<com.mine.mio.core.domain.tool.KeepAliveControl> {
