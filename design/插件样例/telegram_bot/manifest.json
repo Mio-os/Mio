@@ -1,8 +1,8 @@
 {
   "id": "telegram_bot",
   "name": "Telegram Bot",
-  "version": "2.0.0",
-  "description": "通过 Mio 宿主 API 连接 Telegram Bot：/start 与 /new 立即建真实会话、自动注册官方命令菜单、群聊缓冲与主动发消息。",
+  "version": "2.0.1",
+  "description": "通过 Mio 宿主 API 连接 Telegram Bot：/start 与 /new 立即建真实会话、自动注册官方命令菜单与群聊缓冲。",
   "permissions": [
     "http",
     "runtime",
@@ -51,31 +51,5 @@
       "session.deleted"
     ]
   },
-  "tools": [
-    {
-      "name": "telegram_send_message",
-      "description": "通过当前已配置的 Telegram Bot 向指定 chat_id（可选 thread_id 话题）主动发送文本消息",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "chat_id": {
-            "type": "string",
-            "description": "目标 Telegram chat_id（私聊用户 ID 或群组负数 ID）"
-          },
-          "text": {
-            "type": "string",
-            "description": "要发送的文本内容，超过 4000 字将自动分段发送"
-          },
-          "thread_id": {
-            "type": "string",
-            "description": "可选：论坛超级群的话题 message_thread_id"
-          }
-        },
-        "required": [
-          "chat_id",
-          "text"
-        ]
-      }
-    }
-  ]
+  "tools": []
 }

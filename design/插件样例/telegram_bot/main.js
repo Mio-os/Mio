@@ -399,15 +399,3 @@ function on_event(ev) {
     sendTelegramText(cfg, route.chatId, route.threadId, route.lastMessageId, replyText);
   }
 }
-
-// 可选 AI 工具：允许 Mio 助手主动向指定 Telegram chat_id 发消息
-function telegram_send_message(args) {
-  var cfg = getConfig();
-  var chatId = trimStr(args && args.chat_id);
-  var text = trimStr(args && args.text);
-  var threadId = trimStr(args && args.thread_id) || null;
-  if (!chatId) throw new Error("缺少 chat_id 参数");
-  if (!text) throw new Error("缺少 text 参数");
-  sendTelegramText(cfg, chatId, threadId, null, text);
-  return "已发送消息到 Telegram chat_id=" + chatId + (threadId ? (" (thread=" + threadId + ")") : "");
-}
