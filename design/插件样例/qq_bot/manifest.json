@@ -1,0 +1,74 @@
+{
+  "id": "qq_bot",
+  "name": "QQ 官方 Bot",
+  "version": "1.0.0",
+  "description": "通过 Mio 通用 WebSocket 宿主 API 连接腾讯 QQ 开放平台官方机器人（支持私聊与群聊 @ 触发）。",
+  "permissions": [
+    "http",
+    "ws",
+    "runtime",
+    "agent.send",
+    "sessions.read",
+    "sessions.write",
+    "assistants.read"
+  ],
+  "settings": [
+    {
+      "key": "app_id",
+      "label": "AppID",
+      "type": "text",
+      "description": "QQ 开放平台机器人管理页获取的 AppID",
+      "required": true
+    },
+    {
+      "key": "app_secret",
+      "label": "AppSecret",
+      "type": "secret",
+      "description": "QQ 开放平台机器人管理页获取的 AppSecret（ClientSecret）",
+      "required": true
+    },
+    {
+      "key": "assistant_id",
+      "label": "默认助手",
+      "type": "assistant",
+      "description": "首次私聊或群聊 @ 触发时自动创建并绑定的 Mio 助手",
+      "required": true
+    },
+    {
+      "key": "api_base",
+      "label": "API 地址（可选）",
+      "type": "text",
+      "description": "默认官方正式环境，可换为沙箱地址或固定 IP 反向代理",
+      "default": "https://api.sgroup.qq.com"
+    },
+    {
+      "key": "token_url",
+      "label": "鉴权地址（可选）",
+      "type": "text",
+      "description": "默认官方换取 AccessToken 地址，走反代时可一并替换",
+      "default": "https://bots.qq.com/app/getAppAccessToken"
+    },
+    {
+      "key": "allowed_openids",
+      "label": "允许的 OpenID 白名单（可选）",
+      "type": "text",
+      "description": "逗号分隔的用户/群 OpenID；留空放行全部，可发 /id 获取"
+    }
+  ],
+  "runtime": {
+    "onStart": "on_start",
+    "onPoll": "on_poll",
+    "pollIntervalMs": 5000,
+    "onEvent": "on_event",
+    "events": [
+      "ws.open",
+      "ws.message",
+      "ws.closed",
+      "ws.error",
+      "turn.ended",
+      "turn.failed",
+      "session.deleted"
+    ]
+  },
+  "tools": []
+}

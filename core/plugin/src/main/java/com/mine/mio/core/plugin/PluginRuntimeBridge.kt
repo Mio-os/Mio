@@ -1,11 +1,13 @@
 package com.mine.mio.core.plugin
 
+import com.mine.mio.core.domain.tool.PluginDirectedEvent
 import com.mine.mio.core.domain.tool.PluginRuntimeAdapter
 import com.mine.mio.core.domain.tool.PluginRuntimeDescriptor
 import com.mine.mio.core.domain.tool.PluginRuntimeEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -29,6 +31,12 @@ class PluginRuntimeBridge(
         combine(pluginManager.plugins, pluginManager.configVersion) { plugins, revision ->
             plugins.mapNotNull { toDescriptor(it, revision) }
         }.stateIn(scope, SharingStarted.Eagerly, buildDescriptors(pluginManager.plugins.value, pluginManager.configVersion.value))
+
+    override val directedEvents: Flow<PluginDirectedEvent> = pluginManager.webSocketHub.events
+
+    override fun stop(pluginId: String) {
+        pluginManager.webSocketHub.closeAllForPlugin(pluginId)
+    }
 
     override suspend fun start(pluginId: String) {
         val plugin = findEnabled(pluginId) ?: return

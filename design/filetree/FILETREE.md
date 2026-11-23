@@ -62,6 +62,7 @@ Mio/  (D:\Mine\MineChat)
 │               ├── BootstrapService.kt · 播种内置数据、恢复运行时、对账后启动后台调度。
 │               ├── AutomationWakeup.kt · 系统级定时唤醒（AlarmManager Doze 穿透 + 持久化 JobScheduler 跨重启兜底 + BroadcastReceiver/JobService）。
 │               ├── OkHttpPluginHttpClient.kt · 插件 HTTP 执行器，复用共享 OkHttpClient 支持自定义请求头、超时控制与协程中断取消。
+│               ├── OkHttpPluginWebSocketClient.kt · 插件通用 WebSocket 客户端，复用共享 OkHttpClient 维持 ws/wss 长连接并将帧与断连回调至 PluginWebSocketHub。
 │               ├── MioDaemonService.kt · 强力后台保活前台服务（specialUse + START_STICKY + onTaskRemoved 自恢复），托管活跃通道插件运行。
 │               ├── DaemonWatchdog.kt · 开机自启/覆盖更新/划卡自恢复广播（DaemonBootReceiver）与持久化 15 分钟周期巡检（DaemonWatchdogJob）。
 │               ├── KeepAliveControlImpl.kt · Android 后台保活控制实现（忽略电池优化与多厂商 ROM 自启动/关联启动权限页探测跳转，含 ColorOS `com.oplus.battery` 识别与系统设置路径提示兜底）。
@@ -2050,7 +2051,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── CompositeBackgroundJobCenter.kt · 聚合全部 JobProvider（Shell / MCP / Media）为单一后台作业中心。
 │   │   │   ├── PluginHostApiImpl.kt · Mio 内部宿主 API 实现：封装会话/助手/模型/消息仓库与 AgentRuntime，提供脱敏标准化领域能力。
 │   │   │   ├── PluginHostExtendedApiImpl.kt · 二期扩展宿主 API 实现：封装工具直调（禁插件递归）、记忆、知识库与预设/世界书/正则读写。
-│   │   │   ├── PluginDaemonRunner.kt · 精简插件后台调度器：驱动 onStart/onPoll、按最小权限隐私隔离派发宿主事件并联动前台保活。
+│   │   │   ├── PluginDaemonRunner.kt · 精简插件后台调度器：驱动 onStart/onPoll、按插件单通道 FIFO 派发内核与定向 WS 事件、按最小权限隔离并在停用/改配置时释放连接。
 │   │   │   ├── RuntimeBackgroundDelivery.kt · 后台结果回报（支持 notify 静默策略与旁路多路广播至自动化总线）。
 │   │   │   ├── RuntimeInteractions.kt · 可信客户端交互处理与根会话待确认查询。
 │   │   │   ├── RuntimePresentation.kt · 内核进度、待确认状态和事件的只读适配。
@@ -2065,7 +2066,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── RuntimeAutoCompressionTest.kt · 人工发送跨过压缩阈值时的模型请求、摘要历史、后续对话及压缩失败回退测试。
 │   │       ├── RuntimeReceiptAttributionTest.kt · 通过生产运行时复现 21＋2 次请求与收口后回执开轮，对照主 run ID、回执归属、消息分段及模型收到的正文。
 │   │       ├── UnifiedAsyncPipelineTest.kt · 统一后台作业多源聚合与回执正文截断/产物格式化单测。
-│   │       ├── PluginHostApiAndDaemonTest.kt · PluginHostApiImpl 模型继承建会话与 PluginDaemonRunner 隐私隔离事件派发单测。
+│   │       ├── PluginHostApiAndDaemonTest.kt · PluginHostApiImpl 模型继承建会话、PluginDaemonRunner 隐私隔离及定向 WS 事件顺序派发与停用释放单测。
 │   │       ├── PluginHostExtendedApiTest.kt · 二期扩展宿主 API（tools 防递归拦截、memory、knowledge、presets/worldbooks/regex）单测。
 │   │       ├── RuntimeRequiredReceiptsTest.kt · 生产运行时验证分批回执、可选派遣、异归属插话与停止，核对模型超限重试时首次交付的回执仍逐份保留原文。
 │   │       ├── RuntimeStopAndSendPendingTest.kt · 复现取消收尾、待发接手和回执并发，核对实际模型输入、原附件、运行身份和队列顺序。
@@ -2384,10 +2385,12 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── PluginStorage.kt · 插件私有持久化（.data/<id>/config.json 与 kv.json，512KB 上限，覆盖升级保留、卸载清理）。
 │   │       │   ├── PluginHostBridges.kt · 宿主内部 API 权限门控桥与 ES5 命名空间包装（未声明权限对应 mio.* 一律 undefined）。
 │   │       │   ├── PluginExtendedBridges.kt · 二期扩展宿主 API 权限门控桥与 ES5 命名空间包装（tools / memory / knowledge / presets / worldbooks / regex）。
-│   │       │   ├── PluginBridges.kt · 桥面与 mio.* ES5 包装：mio.config、mio.kv 与权限门控的 mio.http（可注入 PluginHttpClient，保留 mc_http_* 兼容）。
+│   │       │   ├── PluginBridges.kt · 桥面与 mio.* ES5 包装：mio.config、mio.kv 与权限门控的 mio.http / mio.ws（可注入 PluginHttpClient 与 PluginWebSocketHub）。
+│   │       │   ├── PluginWebSocket.kt · 通用插件 WebSocket 托管中心与客户端契约：按 (pluginId, connectionId) 隔离连接、代次令牌防旧回调串扰与单插件上限控制。
+│   │       │   ├── PluginWebSocketBridges.kt · WebSocket 权限门控 JS 桥与 ES5 mio.ws 命名空间包装（仅声明 ws 权限时挂载）。
 │   │       │   ├── PluginTool.kt · 插件工具（Tool 实现）：definition source=PLUGIN·group=插件 id·审批默认 ASK（第三方代码每调先过闸）；JS 契约 = main.js 定义与工具同名函数，invoke 一次求值「装载+调用」，IO 走 Dispatchers.IO
-│   │       │   └── PluginManager.kt · 插件管理器：目录扫描、私有存储管理、zip 暂存、生成区扫描、覆盖升级自排除、随包 skills/ 暴露与启停卸载。
-│   │       │   └── PluginRuntimeBridge.kt · 插件后台运行适配器（实现 PluginRuntimeAdapter）：沙箱内驱动 onStart / onPoll / onEvent。
+│   │       │   ├── PluginManager.kt · 插件管理器：目录扫描、私有存储与 WebSocketHub 管理、zip 暂存、生成区扫描、覆盖升级自排除、随包 skills/ 暴露与启停卸载。
+│   │       │   └── PluginRuntimeBridge.kt · 插件后台运行适配器（实现 PluginRuntimeAdapter）：沙箱内驱动 onStart / onPoll / onEvent、暴露定向事件流并在 stop 时释放长连接。
 │   │       └── test/java/com/mine/mio/core/plugin/
 │   │           ├── PluginSandboxExecuteTest.kt · 样例执行 6 例：字符串加工与函数定义 / JSON 解析序列化 / 桥白名单注册件可调且收参 / 未注册宿主能力 undefined / 脚本错误转可读异常 / undefined 归一 null
 │   │           ├── UnguardedRhino.kt · 沙箱回归测试使用的对照实现。
@@ -2397,7 +2400,9 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── PluginBridgesTest.kt · mio.config / mio.kv / mio.http 权限门与结构化响应单测。
 │   │           ├── PluginHostAndRuntimeTest.kt · 宿主 API 权限门禁、未声明 API 不可见与 PluginRuntimeBridge 生命周期单测。
 │   │           ├── PluginExtendedBridgesTest.kt · 二期扩展宿主 API 读写权限分离与六大命名空间桥接单测。
-│   │           ├── TelegramBotPluginPackageTest.kt · 直接加载 telegram_bot.zip v2.0.0 验证 /start 立即建会话、命令自动注册、群聊缓冲与回合事件闭环。
+│   │           ├── PluginWebSocketTest.kt · 通用 WebSocket 权限门禁、URL 校验、代次隔离、上限限制与停用释放单测。
+│   │           ├── TelegramBotPluginPackageTest.kt · 直接加载 telegram_bot.zip 验证 /start 立即建会话、命令自动注册、群聊缓冲与回合事件闭环。
+│   │           ├── QqBotPluginPackageTest.kt · 直接加载 qq_bot.zip 验证 QQ 官方 Bot Gateway 握手、私聊/群@收发、分段递增 msg_seq 与断线 Resume 闭环。
 │   │           ├── PluginManagerTest.kt · 管理器契约 12 例：合法安装落地 / 缺工具函数拒装（干跑在场检查）/ 语法坏拒装 / 撞现役名拒装 / 停用下架且状态跨实例持久 / 卸载清场 / zip 暂存到授权安装 / zip-slip 条目拒收 / 生成区扫描收候选且带 env 名 / 生成区安装保留源目录（重装即升级）/ 生成区坏 manifest 跳过 / 无生成区根扫描恒空
 │   │           ├── BrokenPluginCleanupTest.kt · 失效/不兼容旧插件显式进入 brokenPlugins 且 uninstall 连同 .data/<id> 一并清理单测。
 │   │           └── PluginToolTest.kt · 插件工具契约 6 例：JS 函数收参返回文本 / 定义面（PLUGIN 源 + ASK + group=插件 id）/ 声明 http 桥可见 / 未声明桥不可见 / 脚本错误转 ❌ / 无返回值占位文本

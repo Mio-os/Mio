@@ -203,5 +203,8 @@ object PluginManifestParser {
         if (rt.events.isNotEmpty() && rt.onEvent.isNullOrBlank()) {
             throw PluginException("runtime 声明了 events 订阅，但缺少 onEvent 回调函数")
         }
+        if (rt.events.any { it in PluginRuntimeEventTypes.WS_EVENTS } && PluginPermission.WEBSOCKET.key !in permissions) {
+            throw PluginException("订阅 ws.* 事件必须在 permissions 中包含 \"${PluginPermission.WEBSOCKET.key}\"")
+        }
     }
 }

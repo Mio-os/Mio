@@ -1,6 +1,7 @@
 package com.mine.mio.core.runtime
 
 import com.mine.mio.core.domain.repository.MessageRepository
+import com.mine.mio.core.domain.tool.PluginDirectedEvent
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginRuntimeAdapter
 import com.mine.mio.core.domain.tool.PluginRuntimeDescriptor
@@ -15,6 +16,7 @@ import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,12 +41,14 @@ class PluginDaemonRunner(
     override val statuses: StateFlow<Map<String, PluginRuntimeStatus>> = _statuses.asStateFlow()
 
     private val workerJobs = mutableMapOf<String, Pair<Long, Job>>()
+    private val eventQueues = ConcurrentHashMap<String, Pair<Channel<PluginRuntimeEvent>, Job>>()
     private val latestDescriptors = ConcurrentHashMap<String, PluginRuntimeDescriptor>()
     private val runOrigins = ConcurrentHashMap<String, String>()
     private val activeRunBySession = ConcurrentHashMap<String, String>()
 
     init {
         scope.launch { adapter.descriptors.collect(::reconcilePlugins) }
+        scope.launch { adapter.directedEvents.collect(::handleDirectedEvent) }
         scope.launch {
             val kernel = runtime.awaitReady()
             kernel.events.collect(::handleKernelEvent)
@@ -69,7 +73,7 @@ class PluginDaemonRunner(
     private fun reconcilePlugins(list: List<PluginRuntimeDescriptor>) {
         val currentIds = list.mapTo(hashSetOf()) { it.pluginId }
         workerJobs.keys.filter { it !in currentIds }.forEach { id ->
-            workerJobs.remove(id)?.second?.cancel()
+            stopPlugin(id)
             latestDescriptors.remove(id)
         }
         val nextStatuses = LinkedHashMap<String, PluginRuntimeStatus>()
@@ -79,11 +83,11 @@ class PluginDaemonRunner(
             latestDescriptors[desc.pluginId] = desc
             when {
                 !desc.enabled -> {
-                    workerJobs.remove(desc.pluginId)?.second?.cancel()
+                    stopPlugin(desc.pluginId)
                     nextStatuses[desc.pluginId] = PluginRuntimeStatus(desc.pluginId, PluginRuntimeStatus.State.IDLE, "已停用")
                 }
                 desc.missingRequiredSettings.isNotEmpty() -> {
-                    workerJobs.remove(desc.pluginId)?.second?.cancel()
+                    stopPlugin(desc.pluginId)
                     val detail = "缺少必填配置：${desc.missingRequiredSettings.joinToString("、")}"
                     nextStatuses[desc.pluginId] = PluginRuntimeStatus(desc.pluginId, PluginRuntimeStatus.State.MISSING_CONFIG, detail)
                 }
@@ -91,7 +95,7 @@ class PluginDaemonRunner(
                     runnableCount++
                     val existing = workerJobs[desc.pluginId]
                     if (existing == null || existing.first != desc.configRevision || !existing.second.isActive) {
-                        existing?.second?.cancel()
+                        if (existing != null) stopPlugin(desc.pluginId)
                         workerJobs[desc.pluginId] = desc.configRevision to launchWorker(desc)
                     }
                     nextStatuses[desc.pluginId] = _statuses.value[desc.pluginId]
@@ -101,6 +105,27 @@ class PluginDaemonRunner(
         }
         _statuses.value = nextStatuses
         onActivePluginsChanged(runnableCount)
+    }
+
+    private fun stopPlugin(pluginId: String) {
+        workerJobs.remove(pluginId)?.second?.cancel()
+        eventQueues.remove(pluginId)?.let { (ch, job) ->
+            ch.close()
+            job.cancel()
+        }
+        adapter.stop(pluginId)
+    }
+
+    private fun handleDirectedEvent(directed: PluginDirectedEvent) {
+        val desc = latestDescriptors[directed.pluginId] ?: return
+        val type = directed.event.type
+        if (!desc.enabled || desc.missingRequiredSettings.isNotEmpty() || !desc.hasOnEvent || type !in desc.subscribedEvents) {
+            return
+        }
+        if (type in PluginRuntimeEventTypes.WS_EVENTS && PluginPermission.WEBSOCKET.key !in desc.permissions) {
+            return
+        }
+        dispatchAsync(desc, directed.event)
     }
 
     private fun launchWorker(desc: PluginRuntimeDescriptor): Job = scope.launch {
@@ -211,18 +236,26 @@ class PluginDaemonRunner(
                 eventType in desc.subscribedEvents
         }
 
+    // 按插件单通道串行派发事件：保证 ws.open → ws.message → ws.closed 与 turn.ended 严格按到达顺序执行，避免 mio.kv 并发竞态。
     private fun dispatchAsync(desc: PluginRuntimeDescriptor, event: PluginRuntimeEvent) {
-        scope.launch {
-            try {
-                adapter.dispatchEvent(desc.pluginId, event)
-                updateStatus(desc.pluginId, PluginRuntimeStatus.State.RUNNING, "运行中", touched = true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                MineLog.w("PluginDaemon", "插件事件回调异常：${desc.pluginId} (${event.type})", e)
-                updateStatus(desc.pluginId, PluginRuntimeStatus.State.ERROR, "事件回调失败：${e.message ?: e.javaClass.simpleName}")
+        val pair = eventQueues.computeIfAbsent(desc.pluginId) { pluginId ->
+            val ch = Channel<PluginRuntimeEvent>(Channel.UNLIMITED)
+            val job = scope.launch {
+                for (ev in ch) {
+                    try {
+                        adapter.dispatchEvent(pluginId, ev)
+                        updateStatus(pluginId, PluginRuntimeStatus.State.RUNNING, "运行中", touched = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        MineLog.w("PluginDaemon", "插件事件回调异常：$pluginId (${ev.type})", e)
+                        updateStatus(pluginId, PluginRuntimeStatus.State.ERROR, "事件回调失败：${e.message ?: e.javaClass.simpleName}")
+                    }
+                }
             }
+            ch to job
         }
+        pair.first.trySend(event)
     }
 
     private fun updateStatus(pluginId: String, state: PluginRuntimeStatus.State, detail: String, touched: Boolean = false) {

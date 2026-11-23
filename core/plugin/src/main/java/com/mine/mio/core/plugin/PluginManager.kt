@@ -23,10 +23,12 @@ class PluginManager(
     private val devEnvsRoot: File? = null,
     private val httpClient: PluginHttpClient = PluginBridges.defaultHttpClient,
     private val hostApiProvider: () -> PluginHostApi? = { null },
+    webSocketClient: PluginWebSocketClient = PluginWebSocketHub.defaultClient,
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
     val storage: PluginStorage = PluginStorage(File(pluginsDir, DATA_DIR))
+    internal val webSocketHub: PluginWebSocketHub = PluginWebSocketHub(webSocketClient)
 
     @Serializable
     private data class PluginState(val enabled: Map<String, Boolean> = emptyMap())
@@ -99,7 +101,7 @@ class PluginManager(
     }
 
     internal fun bridgesFor(manifest: PluginManifest): Map<String, PluginBridge> =
-        PluginBridges.forPlugin(manifest, storage, httpClient, hostApiProvider())
+        PluginBridges.forPlugin(manifest, storage, httpClient, hostApiProvider(), webSocketHub)
 
     // zip → 暂存目录（.zip/.minepkg 导入第一步）：解压 + zip-slip 守卫 + manifest 预检；授权安装走 installFrom。
     fun stageFromZip(zipBytes: ByteArray, stagingRoot: File = File(pluginsDir.parentFile, "plugin-staging")): StagedPlugin {
@@ -254,6 +256,7 @@ class PluginManager(
     }
 
     fun uninstall(id: String) {
+        webSocketHub.closeAllForPlugin(id)
         File(pluginsDir, id).deleteRecursively()
         storage.deletePluginData(id)
         mutateState { it.copy(enabled = it.enabled - id) }
@@ -261,6 +264,7 @@ class PluginManager(
     }
 
     fun setEnabled(id: String, enabled: Boolean) {
+        if (!enabled) webSocketHub.closeAllForPlugin(id)
         mutateState { it.copy(enabled = it.enabled + (id to enabled)) }
         refresh()
     }
