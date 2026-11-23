@@ -17,6 +17,7 @@ import com.mine.mio.core.domain.tool.PluginHostApi
 import com.mine.mio.core.domain.tool.PluginHostExtendedApi
 import com.mine.mio.core.domain.tool.PluginMediaApi
 import com.mine.mio.core.domain.tool.PluginVoiceApi
+import com.mine.mio.core.domain.tool.PluginWorkspaceApi
 import com.mine.mio.core.domain.tool.PluginMessageSummary
 import com.mine.mio.core.domain.tool.PluginModelSummary
 import com.mine.mio.core.domain.tool.PluginSessionSummary
@@ -51,6 +52,7 @@ class PluginHostApiImpl(
     override val extended: PluginHostExtendedApi? = null,
     override val media: PluginMediaApi? = null,
     override val voice: PluginVoiceApi? = null,
+    override val workspace: PluginWorkspaceApi? = null,
 ) : PluginHostApi {
 
     override fun log(pluginId: String, level: String, message: String) {
@@ -279,19 +281,11 @@ class PluginHostApiImpl(
         images.forEach { if (it.isNotBlank()) add(ChatMessagePart.Image(it)) }
     }
 
-    private fun toSessionSummary(s: ChatSession) =
-        PluginSessionSummary(s.id, s.title, s.assistantId, s.modelId, s.pinned, s.createdAt, s.updatedAt)
-
-    private fun toAssistantSummary(a: Assistant) =
-        PluginAssistantSummary(a.id, a.name, a.description, a.modelId, a.presetId)
-
-    private fun toModelSummary(m: ModelInfo) =
-        PluginModelSummary(m.id, m.displayName, m.providerId, m.providerName, m.wireId)
-
+    private fun toSessionSummary(s: ChatSession) = PluginSessionSummary(s.id, s.title, s.assistantId, s.modelId, s.pinned, s.createdAt, s.updatedAt)
+    private fun toAssistantSummary(a: Assistant) = PluginAssistantSummary(a.id, a.name, a.description, a.modelId, a.presetId)
+    private fun toModelSummary(m: ModelInfo) = PluginModelSummary(m.id, m.displayName, m.providerId, m.providerName, m.wireId)
     private fun toMessageSummary(sessionId: String, m: ChatMessage) = PluginMessageSummary(
-        id = m.id,
-        sessionId = sessionId,
-        role = if (m.role == ChatRole.User) "user" else "assistant",
+        id = m.id, sessionId = sessionId, role = if (m.role == ChatRole.User) "user" else "assistant",
         text = m.parts.filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content },
         images = m.parts.filterIsInstance<ChatMessagePart.Image>().map { it.url }.filter { it.isNotBlank() },
         createdAt = m.createdAt,

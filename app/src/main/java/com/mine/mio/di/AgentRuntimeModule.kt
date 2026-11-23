@@ -221,6 +221,20 @@ internal val agentRuntimeModule = module {
     single<com.mine.mio.core.domain.tool.PluginVoiceApi> {
         com.mine.mio.core.runtime.PluginVoiceApiImpl(get(), get(), get())
     }
+    single<com.mine.mio.core.domain.tool.PluginWorkspaceApi> {
+        val koin = getKoin()
+        com.mine.mio.core.runtime.PluginWorkspaceApiImpl(
+            workEnvs = get(),
+            workEnvFiles = get(),
+            flows = get(),
+            flowExecutions = get(),
+            automations = get(),
+            skills = get(),
+            sessionForks = get(),
+            sessions = get(),
+            triggerTask = { taskId, sid -> koin.get<com.mine.mio.core.domain.automation.ManualAutomation>().start(taskId, sid) },
+        )
+    }
     single<com.mine.mio.core.domain.tool.PluginHostApi> {
         val koin = getKoin()
         com.mine.mio.core.runtime.PluginHostApiImpl(
@@ -242,6 +256,7 @@ internal val agentRuntimeModule = module {
             extended = get(),
             media = get(),
             voice = get(),
+            workspace = get(),
         )
     }
     single {
