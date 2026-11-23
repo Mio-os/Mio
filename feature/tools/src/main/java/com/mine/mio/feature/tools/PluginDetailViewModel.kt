@@ -7,6 +7,7 @@ import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.ToolDescriptionRepository
 import com.mine.mio.core.domain.tool.ChannelStatus
 import com.mine.mio.core.domain.tool.ChannelStatusProvider
+import com.mine.mio.core.domain.tool.DaemonState
 import com.mine.mio.core.domain.tool.KeepAliveControl
 import com.mine.mio.core.plugin.InstalledPlugin
 import com.mine.mio.core.plugin.PluginManager
@@ -41,6 +42,9 @@ class PluginDetailViewModel(
     val channelStatuses: StateFlow<Map<String, ChannelStatus>> =
         channelStatusProvider?.statuses ?: MutableStateFlow(emptyMap())
 
+    val daemonState: StateFlow<DaemonState> =
+        keepAliveControl?.daemonState ?: MutableStateFlow(DaemonState())
+
     private val _overrides = MutableStateFlow<Map<String, String>>(emptyMap())
     val overrides: StateFlow<Map<String, String>> = _overrides.asStateFlow()
 
@@ -56,8 +60,8 @@ class PluginDetailViewModel(
     private val _batteryIgnored = MutableStateFlow(false)
     val batteryIgnored: StateFlow<Boolean> = _batteryIgnored.asStateFlow()
 
-    private val _daemonRunning = MutableStateFlow(false)
-    val daemonRunning: StateFlow<Boolean> = _daemonRunning.asStateFlow()
+    private val _notificationAllowed = MutableStateFlow(true)
+    val notificationAllowed: StateFlow<Boolean> = _notificationAllowed.asStateFlow()
 
     private var saveJob: Job? = null
     private val settingSaveJobs = mutableMapOf<String, Job>()
@@ -93,11 +97,16 @@ class PluginDetailViewModel(
     fun refreshKeepAliveStatus() {
         val control = keepAliveControl ?: return
         _batteryIgnored.value = control.isBatteryOptimizationIgnored()
-        _daemonRunning.value = control.isDaemonRunning()
+        _notificationAllowed.value = control.isNotificationAllowed()
+        control.syncDaemonState()
     }
 
     fun onRequestBatteryOptimization() {
         keepAliveControl?.requestIgnoreBatteryOptimization()
+    }
+
+    fun onOpenNotificationSettings() {
+        keepAliveControl?.openNotificationSettings()
     }
 
     fun onOpenAutoStartSettings() {

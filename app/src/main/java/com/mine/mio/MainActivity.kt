@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         browser.setForeground(this, true)
         petForeground.onStart()
+        com.mine.mio.infra.MioDaemonService.ensureRunningIfNeeded(this)
     }
 
     override fun onResume() {

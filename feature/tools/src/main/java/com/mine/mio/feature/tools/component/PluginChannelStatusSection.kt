@@ -14,22 +14,31 @@ import com.mine.mio.core.designsystem.component.ReadOnlyFieldRow
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.tool.ChannelStatus
+import com.mine.mio.core.domain.tool.DaemonState
 import com.mine.mio.feature.tools.R
 
-// 通道插件运行态与强力保活权限区：展示通道当前状态、前台保活服务态、忽略电池优化与自启动入口。
+// 通道插件运行态与强力保活权限区：实时展示通道状态、前台保活服务态（含报错透出）、通知/电池优化/自启动入口。
 @Composable
 internal fun PluginChannelStatusSection(
     status: ChannelStatus?,
+    daemonState: DaemonState,
     batteryIgnored: Boolean,
-    daemonRunning: Boolean,
+    notificationAllowed: Boolean,
     onRequestBatteryOptimization: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
     onOpenAutoStartSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val statusText = formatChannelStatus(status)
     val daemonLabel = stringResource(R.string.tools_plugin_daemon_label)
-    val daemonValue = stringResource(
-        if (daemonRunning) R.string.tools_plugin_daemon_running else R.string.tools_plugin_daemon_idle,
+    val daemonValue = when {
+        daemonState.running -> stringResource(R.string.tools_plugin_daemon_running)
+        !daemonState.lastError.isNullOrBlank() -> daemonState.lastError!!
+        else -> stringResource(R.string.tools_plugin_daemon_idle)
+    }
+    val notifyTitle = stringResource(R.string.tools_plugin_notify_title)
+    val notifyDesc = stringResource(
+        if (notificationAllowed) R.string.tools_plugin_notify_granted else R.string.tools_plugin_notify_needed,
     )
     val batteryTitle = stringResource(R.string.tools_plugin_battery_title)
     val batteryDesc = stringResource(
@@ -51,6 +60,11 @@ internal fun PluginChannelStatusSection(
             value = daemonValue,
         )
         CardGroup(title = { Text(stringResource(R.string.tools_plugin_keepalive_section)) }) {
+            item(
+                onClick = onOpenNotificationSettings,
+                headlineContent = { Text(notifyTitle) },
+                supportingContent = { Text(notifyDesc) },
+            )
             item(
                 onClick = onRequestBatteryOptimization,
                 headlineContent = { Text(batteryTitle) },
@@ -87,9 +101,11 @@ private fun PluginChannelStatusSectionPreview() {
     MioTheme {
         PluginChannelStatusSection(
             status = ChannelStatus("tg", ChannelStatus.State.RUNNING, "运行中", activeRoutes = 2),
-            batteryIgnored = false,
-            daemonRunning = true,
+            daemonState = DaemonState(running = true),
+            batteryIgnored = true,
+            notificationAllowed = true,
             onRequestBatteryOptimization = {},
+            onOpenNotificationSettings = {},
             onOpenAutoStartSettings = {},
             modifier = Modifier.padding(Dimens.spacingL),
         )

@@ -1,7 +1,7 @@
 {
   "id": "telegram_bot",
   "name": "Telegram Bot",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "连接 Telegram Bot：支持私聊、群聊与话题路由、官方 / 命令自动注册、白名单过滤与主动发消息。",
   "permissions": [
     "http",

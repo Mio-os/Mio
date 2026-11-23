@@ -1,7 +1,7 @@
 // Mio Telegram Bot 扩展插件（100% 走公共 mio.* API，零宿主私有调用）
 // 兼容保守 ES5 语法，适配内置 Rhino 沙箱。
 
-var TG_COMMANDS_VERSION = "v1";
+var TG_COMMANDS_VERSION = "v2";
 var TG_MAX_TEXT_LEN = 4000;
 var TG_POLL_TIMEOUT_SEC = 25;
 var TG_POLL_HTTP_TIMEOUT_MS = 40000;
@@ -12,6 +12,7 @@ var PRIVATE_COMMANDS = [
   { command: "stop", description: "停止当前正在生成的回复" },
   { command: "id", description: "查看当前会话与话题 ID" },
   { command: "status", description: "查看机器人连接与权限状态" },
+  { command: "sync", description: "重新注册官方 / 命令菜单" },
   { command: "help", description: "查看可用命令与说明" }
 ];
 
@@ -74,6 +75,11 @@ function tgCall(method, payload, timeoutMs) {
 }
 
 function registerOfficialCommands() {
+  // 同时注册 default、私聊与群聊三个作用域，并显式点亮输入框左下角官方 Menu（commands）按钮。
+  tgCall("setMyCommands", {
+    commands: PRIVATE_COMMANDS,
+    scope: { type: "default" }
+  }, 15000);
   tgCall("setMyCommands", {
     commands: PRIVATE_COMMANDS,
     scope: { type: "all_private_chats" }
@@ -82,6 +88,13 @@ function registerOfficialCommands() {
     commands: GROUP_COMMANDS,
     scope: { type: "all_group_chats" }
   }, 15000);
+  try {
+    tgCall("setChatMenuButton", {
+      menu_button: { type: "commands" }
+    }, 15000);
+  } catch (e) {
+    // 忽略低版本兼容错误，不影响命令注册主流程
+  }
 }
 
 function ensureBootstrapped() {
@@ -323,6 +336,16 @@ function handleCommand(cmdInfo, ctx, bot) {
     sendPlainText(
       ctx.chatId,
       stopped ? "已停止当前生成。" : "当前没有正在进行的生成。",
+      ctx.threadId,
+      ctx.messageId
+    );
+    return true;
+  }
+  if (cmdInfo.cmd === "sync") {
+    registerOfficialCommands();
+    sendPlainText(
+      ctx.chatId,
+      "已重新同步官方 / 命令菜单（若客户端未刷新，退出本聊天再重新进入即可看到）。",
       ctx.threadId,
       ctx.messageId
     );
