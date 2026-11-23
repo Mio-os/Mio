@@ -66,6 +66,18 @@ class WorkspacePromptTest {
         assertEquals(emptyList(), files.reads)
     }
 
+    @Test
+    fun `combined runtimeContext collapses empty macros cleanly and omits when all empty`() = runTest {
+        val files = Files(mapOf("AGENTS.md" to "PROJECT RULE"))
+        val (prompt, messages) = prepare(files, listOf("{{executionEnvironment}}\n\n{{project_instructions}}\n\n{{skill}}"))
+        val rendered = prompt.render(messages, setOf("workenv_shell")).single().texts.single()
+        assertEquals("workenv_shell\n\n项目指令 AGENTS.md（适用目录 .；同层 AGENTS > CLAUDE > GEMINI，更深目录优先）\nPROJECT RULE", rendered)
+
+        val emptyFiles = Files(emptyMap())
+        val (emptyPrompt, emptyMessages) = prepare(emptyFiles, listOf("{{executionEnvironment}}\n\n{{project_instructions}}\n\n{{skill}}"))
+        assertTrue(emptyPrompt.render(emptyMessages, emptySet()).isEmpty())
+    }
+
     private fun prepare(files: Files, texts: List<String>, run: WorkspaceRun =
         WorkspaceRun(SessionConfig(workspaceContext = true), "/workspace", files),
     ): Pair<WorkspacePrompt, List<PromptMessage>> {

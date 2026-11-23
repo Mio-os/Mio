@@ -39,9 +39,9 @@ class ChatPromptAssemblerRouteTest {
         )
         val result = assembler(presets = builtinOnly()).assemble(assistant(presetId = ""),
             sessionConfig = SessionConfig(presetId = ""), modelWireId = "gpt", history = history, userInput = emptyList())
-        assertEquals(listOf("user", "assistant"), result.messages.map { it.role })
-        assertEquals("你好", result.messages[0].texts.single())
-        assertEquals("【并行信息提取结果】\n【资料】\n已收集的信息", result.messages[1].texts.single())
+        assertEquals(listOf("system", "user", "assistant"), result.messages.map { it.role })
+        assertEquals("你好", result.messages[1].texts.single())
+        assertEquals("【并行信息提取结果】\n【资料】\n已收集的信息", result.messages[2].texts.single())
     }
 
 
@@ -71,21 +71,22 @@ class ChatPromptAssemblerRouteTest {
     }
 
     @Test
-    fun `未绑回落内置地板`() = runBlocking {
-        // 内置地板：main 默认空 → 丢空；地板 = 世界书两槽 + 历史（零系统注入）
+    fun `未绑回落内置默认预设并启用常用槽位`() = runBlocking {
+        // 默认预设已开启 charDescription 等常用槽位，未绑预设时回落内置默认预设并注入角色描述
         val result = assembler(presets = builtinOnly())
             .assemble(assistant(presetId = ""), sessionConfig = SessionConfig(presetId = ""), modelWireId = "gpt", history = emptyList(), userInput = userInput)
-        assertEquals("user", result.messages.first().role)
-        assertEquals("你好", result.messages.first().texts.joinToString(""), "地板零系统注入：首条即用户输入")
-        assertTrue(result.messages.none { m -> m.texts.any { it.contains("角色描述正文") } }, "内置地板描述槽关 = 不注入")
+        assertTrue(result.messages.any { m -> m.role == "system" && m.texts.any { it.contains("角色描述正文") } }, "默认预设描述槽已开应注入角色描述")
+        assertEquals("user", result.messages.last().role)
+        assertEquals("你好", result.messages.last().texts.joinToString(""))
     }
 
     @Test
     fun `悬空下沉内置不报错`() = runBlocking {
-        // 快照绑定的预设已被删除（fake 库查不到 ghost）⇒ 视为未绑定，下沉内置
+        // 快照绑定的预设已被删除（fake 库查不到 ghost）⇒ 视为未绑定，下沉内置默认预设
         val result = assembler(presets = builtinOnly())
             .assemble(assistant(presetId = "ghost"), sessionConfig = SessionConfig(presetId = "ghost"), modelWireId = "gpt", history = emptyList(), userInput = userInput)
-        assertEquals("user", result.messages.first().role, "悬空引用下沉内置默认预设（地板零系统注入）")
+        assertEquals("user", result.messages.last().role, "悬空引用下沉内置默认预设且保留用户输入")
+        assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } })
     }
 
     @Test
