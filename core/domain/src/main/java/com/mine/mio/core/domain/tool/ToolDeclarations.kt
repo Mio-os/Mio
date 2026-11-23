@@ -3,10 +3,9 @@ package com.mine.mio.core.domain.tool
 import com.mine.mio.core.domain.repository.McpServerRepository
 import com.mine.mio.core.domain.repository.ToolDescriptionRepository
 import com.mine.mio.core.model.ModelInfo
-import com.mine.mio.core.model.NativeWebSearch
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ToolDefinition
-import com.mine.mio.core.model.resolveNativeWebSearch
+import com.mine.mio.core.model.allowsToolsWithNativeWebSearch
 import kotlinx.coroutines.flow.first
 
 class ToolDeclarations(
@@ -26,7 +25,7 @@ class ToolDeclarations(
         config: com.mine.mio.core.model.SessionConfig? = identity.workspaceConfig ?: identity.runtimeConfig,
         selectedNames: Set<String>? = null,
     ): List<ToolDefinition> {
-        if (!enabled || model.resolveNativeWebSearch(provider) == NativeWebSearch.GEMINI) return emptyList()
+        if (!enabled || !model.allowsToolsWithNativeWebSearch(provider)) return emptyList()
         val revealed = if (selectedNames == null) {
             reveals.revealed(identity.toolScopeId ?: identity.sessionId)
         } else {

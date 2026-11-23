@@ -80,4 +80,19 @@ class GeminiFunctionResponseTest {
         val fr = contentsOf(body)[0].jsonObject["parts"]!!.jsonArray[0].jsonObject["functionResponse"]!!.jsonObject
         assertEquals("", fr["name"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun `连续多个 tool 结果合并进同一 user 轮且 Gemini 3_4 透传配对 id`() {
+        val body = bodyOf(
+            listOf(
+                PromptMessage("tool", listOf("20C"), toolCallId = "fc_1", toolName = "get_weather"),
+                PromptMessage("tool", listOf("saved"), toolCallId = "fc_2", toolName = "save_note"),
+            ),
+        )
+        assertEquals(1, contentsOf(body).size)
+        val parts = contentsOf(body)[0].jsonObject["parts"]!!.jsonArray
+        assertEquals(2, parts.size)
+        assertEquals("fc_1", parts[0].jsonObject["functionResponse"]!!.jsonObject["id"]!!.jsonPrimitive.content)
+        assertEquals("fc_2", parts[1].jsonObject["functionResponse"]!!.jsonObject["id"]!!.jsonPrimitive.content)
+    }
 }

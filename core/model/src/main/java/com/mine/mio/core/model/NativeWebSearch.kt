@@ -11,6 +11,7 @@ enum class NativeWebSearch(val label: String) {
 
 private val openAiModels = Regex("(?:gpt-(?:4\\.1|5(?:\\.[0-9]+)?)(?:-(?:mini|nano|pro))?|gpt-(?:5\\.6|6(?:\\.1)?)-(?:astra|sol|terra|luna)|o3(?:-pro)?)(?:-20\\d\\d-\\d\\d-\\d\\d)?")
 private val geminiModels = Regex("gemini-(?:2\\.5-(?:pro|flash(?:-lite)?)|3(?:\\.[0-9]+)?-(?:pro|flash(?:-lite)?)(?:-preview)?|4-(?:carbon|argon|hydrogen))(?:-preview-\\d{2}-\\d{2})?")
+private val geminiMultiToolModels = Regex("^gemini-[34](?:\\.|-)", RegexOption.IGNORE_CASE)
 private val claudeModels = Regex("claude-(?:(?:opus|sonnet|haiku)-[45](?:-[0-9]+)?|3-7-sonnet|3-5-haiku)(?:-(?:20\\d{6}|latest))?")
 
 fun Provider.nativeWebSearch(modelId: String): NativeWebSearch? {
@@ -21,6 +22,12 @@ fun Provider.nativeWebSearch(modelId: String): NativeWebSearch? {
         ProviderType.Claude -> NativeWebSearch.CLAUDE.takeIf { claudeModels.matches(modelId) }
         ProviderType.OpenAI -> null
     }
+}
+
+// Gemini GenerateContent 仅 3/4 系列支持内置搜索与自定义函数混用（2.5 及之前需维持搜索独占）
+fun Provider.nativeWebSearchAllowsTools(modelId: String): Boolean = when (nativeWebSearch(modelId)) {
+    null, NativeWebSearch.OPENAI, NativeWebSearch.CLAUDE -> true
+    NativeWebSearch.GEMINI -> geminiMultiToolModels.containsMatchIn(modelId.removePrefix("models/"))
 }
 
 private const val NATIVE_SEARCH_CAPABILITY = "nativeWebSearch"
@@ -37,6 +44,9 @@ fun ModelInfo.withNativeWebSearchEnabled(enabled: Boolean): ModelInfo {
 
 fun ModelInfo.resolveNativeWebSearch(provider: Provider): NativeWebSearch? =
     if (type == ModelType.CHAT && nativeWebSearchEnabled) provider.nativeWebSearch(wireId) else null
+
+fun ModelInfo.allowsToolsWithNativeWebSearch(provider: Provider): Boolean =
+    resolveNativeWebSearch(provider) == null || provider.nativeWebSearchAllowsTools(wireId)
 
 @Serializable
 data class WebCitation(

@@ -124,18 +124,26 @@ internal class RoundStreamApplier(
     }
 
     private fun updateGeminiReport(report: NativeSearchReport) {
-        val index = searchPlaceholder ?: parts.size.also { searchPlaceholder = it }
         if (!report.running && !report.used && report.error == null) {
-            if (index < parts.size) parts.removeAt(index)
+            val idx = searchPlaceholder
+            searchPlaceholder = null
+            if (idx != null && idx < parts.size) parts.removeAt(idx)
             val text = groundedText.toString()
             if (text.isNotBlank()) {
                 texts.add(text)
-                applyA2ui(a2ui.feed(text))
+                if (idx != null && idx < parts.size && !text.contains(A2uiProtocol.OPEN_TAG)) {
+                    parts.add(idx, ChatMessagePart.Text(text))
+                } else {
+                    applyA2ui(a2ui.feed(text))
+                }
                 streamListener.onTextDelta(text)
             }
-            parts.add(ChatMessagePart.WebSearch(report))
+            if (toolCalls.isEmpty() && parts.none { it is ChatMessagePart.WebSearch && it.report.used }) {
+                parts.add(ChatMessagePart.WebSearch(report))
+            }
             return
         }
+        val index = searchPlaceholder ?: parts.size.also { searchPlaceholder = it }
         val part = ChatMessagePart.WebSearch(report.copy(answer = groundedText.toString()))
         if (index == parts.size) {
             closeOpenThinking(parts)

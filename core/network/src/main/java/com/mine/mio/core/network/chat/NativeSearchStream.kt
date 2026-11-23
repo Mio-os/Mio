@@ -10,6 +10,7 @@ import com.mine.mio.core.network.util.jsonPrimitiveOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -20,6 +21,8 @@ internal class NativeSearchStream(private val channel: NativeWebSearch) {
     private var suggestionsHtml: String? = null
     private val citations = linkedSetOf<WebCitation>()
     private val claude = if (channel == NativeWebSearch.CLAUDE) ClaudeSearchBlocks() else null
+    private val geminiParts = mutableListOf<JsonObject>()
+    private var hasGeminiServerTool = false
     var hasSearchActivity = false
         private set
     val paused: Boolean get() = claude?.paused == true
@@ -48,7 +51,15 @@ internal class NativeSearchStream(private val channel: NativeWebSearch) {
         )
     }
 
-    fun nativeBlocks(): List<NativeBlock> = claude?.completed().orEmpty().map { NativeBlock(ProviderType.Claude, it) }
+    fun nativeBlocks(): List<NativeBlock> = when (channel) {
+        NativeWebSearch.CLAUDE -> claude?.completed().orEmpty().map { NativeBlock(ProviderType.Claude, it) }
+        NativeWebSearch.GEMINI -> if (hasGeminiServerTool) {
+            geminiParts.map { NativeBlock(ProviderType.Google, it) }
+        } else {
+            emptyList()
+        }
+        NativeWebSearch.OPENAI -> emptyList()
+    }
 
     private fun acceptResponses(frame: JsonObject) {
         when (frame.string("type")) {
@@ -75,7 +86,16 @@ internal class NativeSearchStream(private val channel: NativeWebSearch) {
     }
 
     private fun acceptGemini(frame: JsonObject) {
-        val grounding = frame.objects("candidates").firstOrNull()?.obj("groundingMetadata") ?: return
+        val candidate = frame.objects("candidates").firstOrNull() ?: return
+        candidate.obj("content")?.objects("parts").orEmpty().forEach { part ->
+            recordGeminiPart(part)
+            if (part.obj("toolCall") != null || part.obj("toolResponse") != null) {
+                hasSearchActivity = true
+                used = true
+                hasGeminiServerTool = true
+            }
+        }
+        val grounding = candidate.obj("groundingMetadata") ?: return
         val chunks = grounding.objects("groundingChunks")
         used = used || chunks.isNotEmpty() || (grounding["webSearchQueries"] as? JsonArray)?.isNotEmpty() == true
         grounding.obj("searchEntryPoint")?.string("renderedContent")?.takeIf { it.length <= 60_000 }?.let { suggestionsHtml = it }
@@ -93,6 +113,40 @@ internal class NativeSearchStream(private val channel: NativeWebSearch) {
         chunks.forEachIndexed { index, chunk ->
             if (index !in referenced) chunk.obj("web")?.let { addCitation(it, "uri") }
         }
+    }
+
+    private fun recordGeminiPart(part: JsonObject) {
+        if (isUnsignedGeminiThought(part)) return
+        if (part.keys == setOf("text")) {
+            val text = part.string("text").orEmpty()
+            if (text.isEmpty()) return
+            val prev = geminiParts.lastOrNull()
+            if (prev != null && prev.keys == setOf("text")) {
+                geminiParts[geminiParts.lastIndex] = JsonObject(mapOf("text" to JsonPrimitive(prev.string("text").orEmpty() + text)))
+            } else {
+                geminiParts += part
+            }
+            return
+        }
+        if (part.keys == setOf("text", "thoughtSignature")) {
+            val prev = geminiParts.lastOrNull()
+            if (prev != null && prev.keys == setOf("text")) {
+                val merged = prev.string("text").orEmpty() + part.string("text").orEmpty()
+                geminiParts[geminiParts.lastIndex] = JsonObject(mapOf(
+                    "text" to JsonPrimitive(merged),
+                    "thoughtSignature" to part.getValue("thoughtSignature"),
+                ))
+                return
+            }
+        }
+        geminiParts += part
+    }
+
+    private fun isUnsignedGeminiThought(part: JsonObject): Boolean {
+        if (part.containsKey("thoughtSignature")) return false
+        if (part.obj("toolCall") != null || part.obj("toolResponse") != null || part.obj("functionCall") != null) return false
+        val thought = part["thought"]?.jsonPrimitiveOrNull ?: return false
+        return thought.booleanOrNull == true || thought.contentOrNull?.isNotBlank() == true
     }
 
     private fun addCitation(cite: JsonObject, urlKey: String = "url", quote: String? = null, start: Int? = null, end: Int? = null) {
