@@ -43,7 +43,9 @@ internal object GeminiStreamFormat : ChatStreamFormat {
 
     // 组装 Gemini 请求体（system→systemInstruction、tools→functionDeclarations、采样→generationConfig）
     private fun body(request: ChatStreamRequest): String = buildJsonObject {
-        val system = request.messages.asSequence().filter { it.role == "system" }.joinToString("\n") { it.texts.joinToString("\n") }
+        val system = request.messages.asSequence()
+            .filter { it.role == "system" || it.role == "developer" }
+            .joinToString("\n") { it.texts.joinToString("\n") }
         if (system.isNotEmpty()) {
             put("systemInstruction", buildJsonObject {
                 put("parts", buildJsonArray { add(buildJsonObject { put("text", system) }) })
@@ -69,7 +71,7 @@ internal object GeminiStreamFormat : ChatStreamFormat {
         val videos = request.encodeVideos(VideoInputFormat.GeminiInline)
         put("contents", buildJsonArray {
             request.messages.forEachIndexed { index, message ->
-                if (message.role == "system") return@forEachIndexed
+                if (message.role == "system" || message.role == "developer") return@forEachIndexed
                 when {
                     message.toolCalls.isNotEmpty() -> add(buildJsonObject {
                         put("role", "model")

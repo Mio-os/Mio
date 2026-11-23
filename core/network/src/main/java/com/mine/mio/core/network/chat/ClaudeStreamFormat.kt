@@ -48,7 +48,9 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
         put("cache_control", buildJsonObject { put("type", "ephemeral") })
         request.temperature?.let { put("temperature", it) }
         request.topP?.let { put("top_p", it) }
-        val system = request.messages.asSequence().filter { it.role == "system" }.joinToString("\n") { it.texts.joinToString("\n") }
+        val system = request.messages.asSequence()
+            .filter { it.role == "system" || it.role == "developer" }
+            .joinToString("\n") { it.texts.joinToString("\n") }
         if (system.isNotEmpty()) put("system", system)
         val search = request.nativeWebSearch == NativeWebSearch.CLAUDE
         if (request.tools.isNotEmpty() || search) {
@@ -67,7 +69,7 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                 }
             })
         }
-        val messages = request.messages.filter { it.role != "system" }
+        val messages = request.messages.filter { it.role != "system" && it.role != "developer" }
         put("messages", messagesJson(if (search) messages else messages.map(::withoutSearchReplay)))
     }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
 

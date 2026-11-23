@@ -156,21 +156,22 @@ object PromptBuilder {
         "worldInfoAfter" to wi.wiAfter,
     )
 
-    // squash：连续可合并 system 以 '\n' 并入上一条；结构化历史行永不并入（工具配对不可吞）。
+    // squash：连续可合并同角色 system/developer 以 '\n' 并入上一条；结构化历史行永不并入（工具配对不可吞）。
 
     private fun squash(msgs: List<PipelineMessage>): List<PipelineMessage> {
         val out = mutableListOf<PipelineMessage>()
         var last: PipelineMessage? = null
         for (m in msgs) {
-            if (m.role == ROLE_SYSTEM && m.content.isBlank()) continue
+            val isInstruction = m.role == ROLE_SYSTEM || m.role == ROLE_DEVELOPER
+            if (isInstruction && m.content.isBlank()) continue
             if (m.segments.isNotEmpty()) {
                 out += m
                 last = null
                 continue
             }
-            val can = m.role == ROLE_SYSTEM && m.slot !in SQUASH_EXCLUDE
+            val can = isInstruction && m.slot !in SQUASH_EXCLUDE
             val prev = last
-            if (can && prev != null) {
+            if (can && prev != null && prev.role == m.role) {
                 prev.content += "\n" + m.content
                 prev.slot += "+" + m.slot
             } else {

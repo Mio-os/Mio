@@ -15,6 +15,5 @@ interface PresetRepository {
     suspend fun upsert(preset: TavernPreset)
 
     // 删预设（FK 级联删其明细与内置正则）
-    suspend fun retireUnused(preset: TavernPreset) {}
     suspend fun delete(id: String)
 }

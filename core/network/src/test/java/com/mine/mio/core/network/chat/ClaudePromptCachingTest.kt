@@ -7,12 +7,14 @@ import com.mine.mio.core.model.ProviderType
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okio.Buffer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // Claude 自动提示词缓存回归：默认发顶层 cache_control，extraBody 可覆写 TTL 或置 null 关闭。
@@ -78,5 +80,52 @@ class ClaudePromptCachingTest {
         val usage = ClaudeStreamFormat.parseUsage(startPayload)!!
         assertEquals(2320, usage.promptTokens)
         assertEquals(1800, usage.cachedTokens)
+    }
+
+    @Test
+    fun `developer 角色在 OpenAI 原生透传并在 Claude 与 Gemini 归入顶层 system`() {
+        val msgs = listOf(
+            PromptMessage("system", listOf("sys")),
+            PromptMessage("developer", listOf("dev-rule")),
+            PromptMessage("user", listOf("hi")),
+        )
+        fun readJson(req: okhttp3.Request): JsonObject {
+            val buf = Buffer()
+            req.body!!.writeTo(buf)
+            return streamJson.parseToJsonElement(buf.readUtf8()).jsonObject
+        }
+
+        val openai = readJson(
+            OpenAiStreamFormat.buildRequest(
+                ChatStreamRequest(msgs, "gpt-5", Provider("p", "OpenAI", ProviderType.OpenAI, apiKey = "k")),
+            ),
+        )
+        assertEquals(
+            listOf("system", "developer", "user"),
+            openai["messages"]!!.jsonArray.map { it.jsonObject["role"]!!.jsonPrimitive.content },
+        )
+
+        val responses = readJson(
+            OpenAiResponsesStreamFormat.buildRequest(
+                ChatStreamRequest(msgs, "gpt-5", Provider("p", "Resp", ProviderType.OpenAIResponses, apiKey = "k")),
+            ),
+        )
+        assertEquals(
+            listOf("system", "developer", "user"),
+            responses["input"]!!.jsonArray.map { it.jsonObject["role"]!!.jsonPrimitive.content },
+        )
+
+        val claude = readJson(ClaudeStreamFormat.buildRequest(ChatStreamRequest(msgs, "claude-sonnet-4-6", provider)))
+        assertEquals("sys\ndev-rule", claude["system"]!!.jsonPrimitive.content)
+        assertEquals(listOf("user"), claude["messages"]!!.jsonArray.map { it.jsonObject["role"]!!.jsonPrimitive.content })
+
+        val gemini = readJson(
+            GeminiStreamFormat.buildRequest(
+                ChatStreamRequest(msgs, "gemini-2.5-pro", Provider("p", "Gemini", ProviderType.Google, apiKey = "k")),
+            ),
+        )
+        val sysText = gemini["systemInstruction"]!!.jsonObject["parts"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        assertEquals("sys\ndev-rule", sysText)
+        assertTrue(gemini["contents"]!!.jsonArray.size == 1)
     }
 }
