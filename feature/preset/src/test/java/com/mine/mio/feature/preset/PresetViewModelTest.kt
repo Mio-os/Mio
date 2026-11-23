@@ -106,7 +106,7 @@ class PresetViewModelTest {
     }
 
     @Test
-    fun `新建空白名回落默认名并按默认结构播种13项`() = runTest {
+    fun `新建空白名回落默认名并按默认结构播种14项`() = runTest {
         val repo = FakePresetRepository()
         val vm = PresetViewModel(repo, FakeRegexRepository())
         subscribe(vm)
@@ -114,13 +114,13 @@ class PresetViewModelTest {
         val saved = repo.upserts.single()
         assertEquals("新建预设", saved.name, "空白名回落「新建预设」")
         assertNotEquals(DefaultPresetFactory.DEFAULT_PRESET_ID, saved.id, "新建必须换新 id，不得撞内置默认预设的全零 id")
-        assertEquals(13, saved.entries.size, "默认结构 = 13 项（12 + genUi〔2026-11-12 A2UI 迁入〕）")
-        assertEquals(DefaultPresetFactory.DEFAULT_ORDER, saved.entries.map { it.identifier }, "13 项按 DEFAULT_ORDER 顺序播种")
-        assertTrue(saved.entries.all { it.systemPrompt }, "默认 13 项全部走系统提示词通道")
+        assertEquals(14, saved.entries.size, "默认结构 = 14 项（12 + genUi + pluginDev）")
+        assertEquals(DefaultPresetFactory.DEFAULT_ORDER, saved.entries.map { it.identifier }, "14 项按 DEFAULT_ORDER 顺序播种")
+        assertTrue(saved.entries.all { it.systemPrompt }, "默认 14 项全部走系统提示词通道")
         assertEquals(
-            listOf("enhanceDefinitions", "genUi"),
+            listOf("enhanceDefinitions", "genUi", "pluginDev"),
             saved.entries.filterNot { it.enabled }.map { it.identifier },
-            "仅 enhanceDefinitions 与 genUi 默认停用（其余 11 项启用）",
+            "仅 enhanceDefinitions、genUi 与 pluginDev 默认停用（其余 11 项启用）",
         )
     }
 

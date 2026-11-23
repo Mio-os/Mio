@@ -48,7 +48,7 @@ class WorkspacePrompt private constructor(
                         "skill" -> skillCatalog
                         else -> renderDocuments(documents, familyFor(name), paths, contents, reported)
                     }
-                }
+                }.replace(EXCESS_BLANK_LINES, "\n\n").trim()
             }
             if (texts.all(String::isBlank) && message.images.isEmpty() && message.videos.isEmpty() &&
                 message.toolCalls.isEmpty() && message.toolCallId == null &&
@@ -80,6 +80,7 @@ class WorkspacePrompt private constructor(
     }.joinToString("\n\n")
 
     companion object {
+        private val EXCESS_BLANK_LINES = Regex("""\n{3,}""")
         private val macro = Regex(
             """(?<!\\)\{\{\s*(project_instructions|project_agents|project_claude|project_gemini|cwd|executionEnvironment|skill)\s*\}\}""",
             RegexOption.IGNORE_CASE,

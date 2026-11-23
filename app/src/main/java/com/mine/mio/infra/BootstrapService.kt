@@ -2,9 +2,7 @@ package com.mine.mio.infra
 
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.BUILTIN_PRESET_ID
-import com.mine.mio.core.model.PLUGIN_DEV_PRESET_ID
 import com.mine.mio.core.model.DEFAULT_ASSISTANT_ID
-import com.mine.mio.core.model.MEMORY_GLOBAL_PRESET_ID
 import com.mine.mio.core.model.MEMORY_PRESET_ID
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
@@ -18,7 +16,6 @@ import com.mine.mio.core.domain.prompt.preset.DevPresets
 import com.mine.mio.core.domain.prompt.preset.MemoryPresets
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.AutomationRepository
-import com.mine.mio.core.model.STORY_PRESET_ID
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.SelectionStore
@@ -161,52 +158,11 @@ class BootstrapService(
         updatedAt = now,
     )
 
-    // 播种内置预设（默认 / ZCode / 插件开发 / 记忆整理等）：每次启动都查
-    // （默认预设的存在是单组装路线兜底的结构前提），幂等
+    // 播种三枚内置预设（默认预设 / Code / 整理记忆）：缺则播种，幂等。
     private suspend fun seedBuiltinPreset() {
-        seedPreset(BUILTIN_PRESET_ID, "默认预设") { DefaultPresetFactory.createMinimal() }
-        // gen-ui 条目自愈（2026-11-12 A2UI 迁入；M2.3 收口产品规范口径）：缺 → 追加工厂形状；
-        // 内容过期 → 整形为新工厂形状（gen-ui 内容 = 产品规范文档非用户个人内容——旧规范会继续教
-        // 模型已退役的规则，同插件开发预设「过期形状自愈」先例，启动即覆盖）；enabled 位是用户
-        // 选择不回写（开着就是开着）。
-        presetRepo.getById(BUILTIN_PRESET_ID)?.let { existing ->
-            val factoryContent = DefaultPresetFactory.genUiEntry(0).content
-            val entries = existing.entries
-            val refreshed = when {
-                entries.none { it.identifier == "genUi" } ->
-                    entries + DefaultPresetFactory.genUiEntry(entries.size)
-                entries.any { it.identifier == "genUi" && it.content != factoryContent } ->
-                    entries.map { e ->
-                        if (e.identifier == "genUi") e.copy(content = factoryContent) else e
-                    }
-                else -> entries
-            }
-            if (refreshed != entries) {
-                presetRepo.upsert(existing.copy(entries = refreshed))
-            }
-        }
+        seedPreset(BUILTIN_PRESET_ID, DefaultPresetFactory.DEFAULT_NAME) { DefaultPresetFactory.createMinimal() }
         seedPreset(ZCODE_PRESET_ID, DevPresets.ZCODE_NAME) { DevPresets.createZcode() }
-        presetRepo.getById(ZCODE_PRESET_ID)?.let { existing ->
-            val updated = DevPresets.addWorkspaceEntries(existing)
-            if (updated != existing) presetRepo.upsert(updated)
-        }
-        seedPreset(PLUGIN_DEV_PRESET_ID, DevPresets.PLUGIN_DEV_NAME) { DevPresets.createPluginDev() }
-        // 插件开发预设形状自愈（2026-11-09 插件收窄为纯工具源）：旧形状带 pluginPages 条目（UI DSL 已退役）
-        // = 过期规范会继续教模型写无效页面 ⇒ 整形为新工厂形状（该预设 = 产品规范文档，非用户个人内容）
-        val pluginDev = presetRepo.getById(PLUGIN_DEV_PRESET_ID)
-        if (pluginDev != null && pluginDev.entries.any { it.identifier == "pluginPages" }) {
-            presetRepo.upsert(DevPresets.createPluginDev().copy(id = PLUGIN_DEV_PRESET_ID, name = DevPresets.PLUGIN_DEV_NAME))
-        }
-        seedPreset(STORY_PRESET_ID, "小说写作") { MemoryPresets.createStory() }
-        val current = presetRepo.getById(MEMORY_PRESET_ID)
-        if (current == null || current.name == "记忆沉淀" && MemoryPresets.isPreviousFactory(current, global = false)) {
-            presetRepo.upsert(MemoryPresets.createConversation().copy(id = MEMORY_PRESET_ID, name = "整理记忆"))
-        }
-        presetRepo.getById(MEMORY_GLOBAL_PRESET_ID)?.let { old ->
-            if (old.name == "全局记忆沉淀" && MemoryPresets.isPreviousFactory(old, global = true)) {
-                presetRepo.retireUnused(old)
-            }
-        }
+        seedPreset(MEMORY_PRESET_ID, MemoryPresets.MEMORY_NAME) { MemoryPresets.createConversation() }
     }
 
     // 播种单枚内置预设：缺失补种 + 名称纠偏 + 形状自愈（marker 出结构槽 = 旧形状整形为新工厂形状）

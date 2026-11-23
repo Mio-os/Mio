@@ -51,7 +51,26 @@ class StorySceneMemoryTest {
 
     @Test
     fun `writing preset injects branch canon only when the scene automation is active`() = runBlocking {
-        val story = MemoryPresets.createStory().copy(id = STORY_PRESET_ID)
+        val story = com.mine.mio.core.model.TavernPreset(
+            id = STORY_PRESET_ID,
+            name = "故事测试预设",
+            entries = listOf(
+                com.mine.mio.core.model.PresetEntry(
+                    entryIndex = 0,
+                    identifier = "main",
+                    role = "system",
+                    content = "{{story_memory}}\n\n{{if::{{hasTool::memory_scene}}::每次写完正式场景调用 memory_scene 登记。}}",
+                    systemPrompt = true,
+                ),
+                com.mine.mio.core.model.PresetEntry(
+                    entryIndex = 1,
+                    identifier = "chatHistory",
+                    role = "system",
+                    systemPrompt = true,
+                    marker = true,
+                ),
+            ),
+        )
         val fixture = ChatPromptAssemblerRouteTest()
         val assembler = fixture.assembler(mapOf(story.id to story))
         val history = listOf(reply("scene", "林岚收好钥匙。", "获得钥匙", "林岚", "持有物", "钥匙"))
