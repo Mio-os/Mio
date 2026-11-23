@@ -54,6 +54,9 @@ class McpServerDetailViewModel(
 
     private var saveJob: Job? = null
     private var seeded = false
+    private var nextHeaderId = 1L
+
+    private fun allocateHeaderId(): Long = nextHeaderId++
 
     init {
         viewModelScope.launch {
@@ -95,6 +98,7 @@ class McpServerDetailViewModel(
             transport = server.transport,
             url = server.url,
             headersJson = server.headersJson,
+            headers = McpHeaderCodec.parse(server.headersJson, ::allocateHeaderId),
             enabled = server.enabled,
             oauthAuthorized = server.id in oauth.authorizedServerIds.value,
         )
@@ -110,6 +114,7 @@ class McpServerDetailViewModel(
                 transport = server.transport,
                 url = server.url,
                 headersJson = server.headersJson,
+                headers = McpHeaderCodec.parse(server.headersJson, ::allocateHeaderId),
                 enabled = server.enabled,
                 longTask = server.id in toolSettingsRepo.mcpLongTaskServerIds.first(),
                 oauthAuthorized = server.id in oauth.authorizedServerIds.value,
@@ -157,7 +162,30 @@ class McpServerDetailViewModel(
     fun onNameChange(value: String) = _uiState.update { it.copy(name = value) }
     fun onTransportChange(transport: McpTransport) = _uiState.update { it.copy(transport = transport) }
     fun onUrlChange(value: String) = _uiState.update { it.copy(url = value.singleLine()) }
-    fun onHeadersChange(value: String) = _uiState.update { it.copy(headersJson = value) }
+    fun onHeadersChange(value: String) = _uiState.update {
+        it.copy(headersJson = value, headers = McpHeaderCodec.parse(value, ::allocateHeaderId))
+    }
+
+    fun onAddHeader() = _uiState.update {
+        it.copy(headers = it.headers + McpHeaderEntry(id = allocateHeaderId()))
+    }
+
+    fun onHeaderKeyChange(id: Long, key: String) = updateHeaders { list ->
+        list.map { if (it.id == id) it.copy(key = key.singleLine()) else it }
+    }
+
+    fun onHeaderValueChange(id: Long, value: String) = updateHeaders { list ->
+        list.map { if (it.id == id) it.copy(value = value.singleLine()) else it }
+    }
+
+    fun onRemoveHeader(id: Long) = updateHeaders { list -> list.filterNot { it.id == id } }
+
+    private fun updateHeaders(transform: (List<McpHeaderEntry>) -> List<McpHeaderEntry>) {
+        _uiState.update { current ->
+            val updated = transform(current.headers)
+            current.copy(headers = updated, headersJson = McpHeaderCodec.encode(updated))
+        }
+    }
 
     fun onEnabledChange(enabled: Boolean) {
         val id = _uiState.value.serverId

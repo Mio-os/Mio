@@ -3,35 +3,43 @@ package com.mine.mio.feature.tools.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.solidStyle
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.tool.McpProtocolMode
 import com.mine.mio.core.domain.tool.McpServerStatus
 import com.mine.mio.core.model.McpTransport
+import com.mine.mio.feature.tools.McpHeaderEntry
 import com.mine.mio.feature.tools.McpServerDetailUiState
 import com.mine.mio.feature.tools.R
 
 // 传输方式二选一：HTTP 在前（优先 2026-07-28 无状态，自动兼容回退 Streamable HTTP），SSE 保留兼容。
 private val McpTransports = listOf(McpTransport.HTTP, McpTransport.SSE)
 
-// 配置页：传输方式 + 名称 + 地址 + 请求头 + 协议诊断/OAuth 授权 + 启用 + 长时任务运行。
+// 配置页：连接分组 + 请求头键值分组 + 运行与授权分组。
 @Composable
 fun McpServerConfigContent(
     uiState: McpServerDetailUiState,
@@ -39,7 +47,10 @@ fun McpServerConfigContent(
     onTransportChange: (McpTransport) -> Unit,
     onNameChange: (String) -> Unit,
     onUrlChange: (String) -> Unit,
-    onHeadersChange: (String) -> Unit,
+    onAddHeader: () -> Unit,
+    onHeaderKeyChange: (Long, String) -> Unit,
+    onHeaderValueChange: (Long, String) -> Unit,
+    onRemoveHeader: (Long) -> Unit,
     onEnabledChange: (Boolean) -> Unit,
     onLongTaskChange: (Boolean) -> Unit,
     onAuthorizeClick: () -> Unit,
@@ -57,57 +68,155 @@ fun McpServerConfigContent(
             ),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
-        SegmentedChoiceRow(
-            options = McpTransports,
-            selected = uiState.transport,
-            onSelect = onTransportChange,
-            label = { it.name },
+        McpConnectionCard(
+            uiState = uiState,
+            serverStatus = serverStatus,
+            onTransportChange = onTransportChange,
+            onNameChange = onNameChange,
+            onUrlChange = onUrlChange,
         )
-        McpServerTextFields(uiState, onNameChange, onUrlChange, onHeadersChange)
-        McpProtocolStatusLine(status = serverStatus)
-        if (uiState.oauthAuthorized || serverStatus?.authRequired == true || uiState.oauthError != null) {
-            McpOAuthRow(
-                authorized = uiState.oauthAuthorized,
-                busy = uiState.oauthBusy,
-                authRequired = serverStatus?.authRequired == true,
-                error = uiState.oauthError,
-                onAuthorizeClick = onAuthorizeClick,
-                onClearAuthClick = onClearAuthClick,
-            )
-        }
-        McpSwitchRow(
-            label = stringResource(R.string.tools_mcp_enabled),
-            checked = uiState.enabled,
-            onCheckedChange = onEnabledChange,
+        McpHeadersSection(
+            headers = uiState.headers,
+            onAddHeader = onAddHeader,
+            onHeaderKeyChange = onHeaderKeyChange,
+            onHeaderValueChange = onHeaderValueChange,
+            onRemoveHeader = onRemoveHeader,
         )
-        McpLongTaskRow(checked = uiState.longTask, onCheckedChange = onLongTaskChange)
+        McpRuntimeGroup(
+            uiState = uiState,
+            serverStatus = serverStatus,
+            onEnabledChange = onEnabledChange,
+            onLongTaskChange = onLongTaskChange,
+            onAuthorizeClick = onAuthorizeClick,
+            onClearAuthClick = onClearAuthClick,
+        )
     }
 }
 
 @Composable
-private fun McpServerTextFields(
+private fun McpConnectionCard(
     uiState: McpServerDetailUiState,
+    serverStatus: McpServerStatus?,
+    onTransportChange: (McpTransport) -> Unit,
     onNameChange: (String) -> Unit,
     onUrlChange: (String) -> Unit,
-    onHeadersChange: (String) -> Unit,
 ) {
-    EditorTextField(
-        label = stringResource(R.string.tools_mcp_name),
-        value = uiState.name,
-        onValueChange = onNameChange,
+    val shape = RoundedCornerShape(Dimens.cardGroupCorner)
+    Column {
+        Text(
+            text = stringResource(R.string.tools_mcp_section_connection),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = Dimens.cardGroupTitleStart, bottom = Dimens.cardGroupTitleVertical),
+        )
+        Surface(
+            shape = shape,
+            color = Color.Transparent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .surface(solidStyle(SchemeColorSlot.SurfaceContainerLow), shape),
+        ) {
+            Column(
+                modifier = Modifier.padding(Dimens.spacingL),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+            ) {
+                SegmentedChoiceRow(
+                    options = McpTransports,
+                    selected = uiState.transport,
+                    onSelect = onTransportChange,
+                    label = { it.name },
+                )
+                EditorTextField(
+                    label = stringResource(R.string.tools_mcp_name),
+                    value = uiState.name,
+                    onValueChange = onNameChange,
+                )
+                EditorTextField(
+                    label = stringResource(R.string.tools_mcp_url),
+                    value = uiState.url,
+                    onValueChange = onUrlChange,
+                )
+                McpProtocolStatusLine(status = serverStatus)
+            }
+        }
+    }
+}
+
+@Composable
+private fun McpRuntimeGroup(
+    uiState: McpServerDetailUiState,
+    serverStatus: McpServerStatus?,
+    onEnabledChange: (Boolean) -> Unit,
+    onLongTaskChange: (Boolean) -> Unit,
+    onAuthorizeClick: () -> Unit,
+    onClearAuthClick: () -> Unit,
+) {
+    val showOAuth = uiState.oauthAuthorized || serverStatus?.authRequired == true || uiState.oauthError != null
+    CardGroup(title = { Text(stringResource(R.string.tools_mcp_section_runtime)) }) {
+        item(
+            headlineContent = { Text(stringResource(R.string.tools_mcp_enabled)) },
+            trailingContent = { Switch(checked = uiState.enabled, onCheckedChange = onEnabledChange) },
+        )
+        item(
+            headlineContent = { Text(stringResource(R.string.tools_mcp_long_task)) },
+            trailingContent = { Switch(checked = uiState.longTask, onCheckedChange = onLongTaskChange) },
+        )
+        if (showOAuth) {
+            item(
+                headlineContent = { Text(stringResource(R.string.tools_mcp_oauth_label)) },
+                supportingContent = { McpOAuthSupporting(uiState, serverStatus?.authRequired == true) },
+                trailingContent = {
+                    McpOAuthTrailing(
+                        authorized = uiState.oauthAuthorized,
+                        busy = uiState.oauthBusy,
+                        onAuthorizeClick = onAuthorizeClick,
+                        onClearAuthClick = onClearAuthClick,
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun McpOAuthSupporting(uiState: McpServerDetailUiState, authRequired: Boolean) {
+    val (text, danger) = when {
+        !uiState.oauthError.isNullOrBlank() -> uiState.oauthError to true
+        uiState.oauthAuthorized -> stringResource(R.string.tools_mcp_oauth_authorized) to false
+        authRequired -> stringResource(R.string.tools_mcp_oauth_required) to true
+        else -> return
+    }
+    Text(
+        text = text,
+        color = if (danger) MaterialTheme.textColors.danger else MaterialTheme.textColors.secondary,
     )
-    EditorTextField(
-        label = stringResource(R.string.tools_mcp_url),
-        value = uiState.url,
-        onValueChange = onUrlChange,
-    )
-    EditorTextField(
-        label = stringResource(R.string.tools_mcp_headers),
-        value = uiState.headersJson,
-        onValueChange = onHeadersChange,
-        minLines = 3,
-        maxLines = Int.MAX_VALUE,
-    )
+}
+
+@Composable
+private fun McpOAuthTrailing(
+    authorized: Boolean,
+    busy: Boolean,
+    onAuthorizeClick: () -> Unit,
+    onClearAuthClick: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (authorized) {
+            TextButton(onClick = onClearAuthClick, enabled = !busy) {
+                Text(stringResource(R.string.tools_mcp_oauth_clear), color = MaterialTheme.textColors.danger)
+            }
+        }
+        TextButton(onClick = onAuthorizeClick, enabled = !busy) {
+            Text(
+                stringResource(
+                    when {
+                        busy -> R.string.tools_mcp_oauth_opening
+                        authorized -> R.string.tools_mcp_oauth_reauth
+                        else -> R.string.tools_mcp_oauth_action
+                    },
+                ),
+            )
+        }
+    }
 }
 
 // 运行时协商出的协议形态（仅已协商或存在可读错误时显示，无冗余占位）。
@@ -136,87 +245,30 @@ private fun McpProtocolStatusLine(status: McpServerStatus?) {
     )
 }
 
-// OAuth 2.1 授权行：按需出现（401 需授权或已授权），复用原生 TextButton。
+@Preview(showBackground = true)
 @Composable
-private fun McpOAuthRow(
-    authorized: Boolean,
-    busy: Boolean,
-    authRequired: Boolean,
-    error: String?,
-    onAuthorizeClick: () -> Unit,
-    onClearAuthClick: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.tools_mcp_oauth_label))
-                val stateText = when {
-                    authorized -> stringResource(R.string.tools_mcp_oauth_authorized)
-                    authRequired -> stringResource(R.string.tools_mcp_oauth_required)
-                    else -> null
-                }
-                if (stateText != null) {
-                    Text(
-                        text = stateText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (authorized) MaterialTheme.textColors.secondary else MaterialTheme.textColors.danger,
-                    )
-                }
-            }
-            if (authorized) {
-                TextButton(onClick = onClearAuthClick, enabled = !busy) {
-                    Text(stringResource(R.string.tools_mcp_oauth_clear), color = MaterialTheme.textColors.danger)
-                }
-            }
-            TextButton(onClick = onAuthorizeClick, enabled = !busy) {
-                Text(
-                    stringResource(
-                        when {
-                            busy -> R.string.tools_mcp_oauth_opening
-                            authorized -> R.string.tools_mcp_oauth_reauth
-                            else -> R.string.tools_mcp_oauth_action
-                        },
-                    ),
-                )
-            }
-        }
-        if (!error.isNullOrBlank()) {
-            Text(
-                text = error,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.textColors.danger,
-            )
-        }
-    }
-}
-
-@Composable
-private fun McpSwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label)
-        Spacer(Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-private fun McpLongTaskRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-        McpSwitchRow(
-            label = stringResource(R.string.tools_mcp_long_task),
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-        )
-        Text(
-            text = stringResource(R.string.tools_mcp_long_task_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.textColors.secondary,
+private fun McpServerConfigContentPreview() {
+    MioTheme {
+        McpServerConfigContent(
+            uiState = McpServerDetailUiState(
+                serverId = "1",
+                name = "文件系统",
+                url = "https://mcp.example.com/mcp",
+                headers = listOf(McpHeaderEntry(1L, "Authorization", "Bearer xxx")),
+                oauthAuthorized = true,
+            ),
+            serverStatus = McpServerStatus(mode = McpProtocolMode.STATELESS_HTTP, protocolVersion = "2026-07-28"),
+            onTransportChange = {},
+            onNameChange = {},
+            onUrlChange = {},
+            onAddHeader = {},
+            onHeaderKeyChange = { _, _ -> },
+            onHeaderValueChange = { _, _ -> },
+            onRemoveHeader = {},
+            onEnabledChange = {},
+            onLongTaskChange = {},
+            onAuthorizeClick = {},
+            onClearAuthClick = {},
         )
     }
 }
