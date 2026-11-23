@@ -14,6 +14,7 @@ import com.mine.mio.core.domain.tool.PluginAssistantSummary
 import com.mine.mio.core.domain.tool.PluginCreateAssistantInput
 import com.mine.mio.core.domain.tool.PluginCreateSessionInput
 import com.mine.mio.core.domain.tool.PluginHostApi
+import com.mine.mio.core.domain.tool.PluginHostExtendedApi
 import com.mine.mio.core.domain.tool.PluginMessageSummary
 import com.mine.mio.core.domain.tool.PluginModelSummary
 import com.mine.mio.core.domain.tool.PluginSessionSummary
@@ -44,6 +45,7 @@ class PluginHostApiImpl(
     private val fallbackModelId: () -> String? = { null },
     private val onRunSubmitted: (runId: String, sessionId: String, pluginId: String) -> Unit = { _, _, _ -> },
     private val onSessionDeleted: (sessionId: String) -> Unit = {},
+    override val extended: PluginHostExtendedApi? = null,
 ) : PluginHostApi {
 
     override fun log(pluginId: String, level: String, message: String) {

@@ -151,8 +151,8 @@ object DevPresets {
         - id, setting keys, and tool names: lowercase letters, digits, or underscores; must start with a letter; max 64 chars; unique within the plugin.
         - permissions (declare only what you need; undeclared APIs are undefined at runtime):
           - Standard: "http", "runtime" (background loop & host events), "agent.send" (send message / stop / status).
-          - Privacy read (shown with warning on install): "sessions.read", "messages.read", "assistants.read", "models.read".
-          - High-risk write (shown with strong warning on install): "sessions.write", "messages.write", "assistants.write".
+          - Privacy read (shown with warning on install): "sessions.read", "messages.read", "assistants.read", "models.read", "memory.read", "knowledge.read", "presets.read".
+          - High-risk write (shown with strong warning on install): "sessions.write", "messages.write", "assistants.write", "tools.invoke", "memory.write", "presets.write".
         - settings types: "text", "secret", "boolean", "select" (requires non-empty options), "assistant", "session". Only include real user inputs; keep internal logic inside main.js.
         - Optional runtime section (requires "runtime" permission): { "onStart": "on_start", "onPoll": "on_poll", "pollIntervalMs": 3000, "onEvent": "on_event", "events": ["turn.ended", "turn.failed", "session.deleted"] }.
         - tools are optional (may be empty []) and only needed when exposing functions for the AI model to invoke.
@@ -180,6 +180,12 @@ object DevPresets {
         - "messages.read": mio.messages.list(sessionId, { limit, role }) / get(sessionId, messageId).
         - "messages.write": mio.messages.append(sessionId, { role, text, images }) / delete(sessionId, messageId).
         - "agent.send": mio.agent.send(sessionId, { text, images }) -> { runId, sessionId } / stop(sessionId) / status(sessionId).
+        - "tools.invoke": mio.tools.list() / call(name, argsObj, sessionId?).
+        - "memory.read": mio.memory.list({ scopeType, scopeId }) / read({ scopeType, scopeId, category, name }).
+        - "memory.write": mio.memory.write({ scopeType, scopeId, category, name, content, ifVersion? }) / delete({ scopeType, scopeId, category, name, ifVersion? }).
+        - "knowledge.read": mio.knowledge.list() / search(kbId, query, topK?).
+        - "presets.read": mio.presets.list()/get(id), mio.worldbooks.list(assistantId?)/get(id), mio.regex.list({ assistantId?, presetId? })/get(id).
+        - "presets.write": mio.presets.upsert(obj)/delete(id), mio.worldbooks.upsert(obj)/delete(id), mio.regex.upsert(obj)/delete(id).
         - "runtime" onEvent(ev): receives { type, sessionId, runId, messageId, reason, text, images, error, initiatedBySelf }. Without "messages.read", only turns initiated by this plugin are delivered.
         Runtime is a sandboxed ES5 JS engine: no Java, Android, require, fs, or process. JSON.parse/JSON.stringify are available. Write conservative ES5-style JS.
 

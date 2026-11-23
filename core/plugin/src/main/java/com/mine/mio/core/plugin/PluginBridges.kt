@@ -271,5 +271,5 @@ object PluginBridges {
             }
           };
         }
-    """.trimIndent() + "\n" + PluginHostBridges.MIO_HOST_PREAMBLE
+    """.trimIndent() + "\n" + PluginHostBridges.MIO_HOST_PREAMBLE + "\n" + PluginExtendedBridges.MIO_EXTENDED_PREAMBLE
 }

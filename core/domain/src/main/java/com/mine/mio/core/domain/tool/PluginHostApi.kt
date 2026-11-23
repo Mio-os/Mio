@@ -109,6 +109,8 @@ data class PluginAgentStatus(
 // Mio 内部宿主 API 统一端口（core:runtime 实现，core:plugin 按 manifest.permissions 门控暴露给 JS 沙箱）。
 // 仅承载标准化领域能力，不替外部插件做任何具体业务决策。
 interface PluginHostApi {
+    val extended: PluginHostExtendedApi? get() = null
+
     fun log(pluginId: String, level: String, message: String)
 
     suspend fun listSessions(assistantId: String? = null, limit: Int = 50): List<PluginSessionSummary>
