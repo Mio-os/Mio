@@ -188,66 +188,64 @@ internal object PluginExtendedBridges {
     }
 
     val MIO_EXTENDED_PREAMBLE: String = """
-        (function() {
-          if (typeof __mio_tools_list === "function") {
+        (() => {
+          if (__mio_has("__mio_tools_list")) {
             mio.tools = {
-              list: function() { return JSON.parse(__mio_tools_list()); },
-              call: function(name, args, sessionId) {
-                return JSON.parse(__mio_tools_call(String(name || ""), JSON.stringify(args || {}), sessionId ? String(sessionId) : ""));
-              }
+              list: async () => JSON.parse(await __mio_call("__mio_tools_list", [])),
+              call: async (name, args, sessionId) => JSON.parse(await __mio_call("__mio_tools_call", [String(name ?? ""), JSON.stringify(args || {}), sessionId ? String(sessionId) : ""]))
             };
           }
-          var mem = {};
-          if (typeof __mio_memory_list === "function") {
-            mem.list = function(opts) { return JSON.parse(__mio_memory_list(JSON.stringify(opts || {}))); };
-            mem.read = function(opts) { return JSON.parse(__mio_memory_read(JSON.stringify(opts || {}))); };
+          const mem = {};
+          if (__mio_has("__mio_memory_list")) {
+            mem.list = async (opts) => JSON.parse(await __mio_call("__mio_memory_list", [JSON.stringify(opts || {})]));
+            mem.read = async (opts) => JSON.parse(await __mio_call("__mio_memory_read", [JSON.stringify(opts || {})]));
           }
-          if (typeof __mio_memory_write === "function") {
-            mem.write = function(opts) { return JSON.parse(__mio_memory_write(JSON.stringify(opts || {}))); };
-            mem.delete = function(opts) { return JSON.parse(__mio_memory_delete(JSON.stringify(opts || {}))); };
+          if (__mio_has("__mio_memory_write")) {
+            mem.write = async (opts) => JSON.parse(await __mio_call("__mio_memory_write", [JSON.stringify(opts || {})]));
+            mem.delete = async (opts) => JSON.parse(await __mio_call("__mio_memory_delete", [JSON.stringify(opts || {})]));
           }
           if (Object.keys(mem).length > 0) mio.memory = mem;
 
-          if (typeof __mio_knowledge_list === "function") {
+          if (__mio_has("__mio_knowledge_list")) {
             mio.knowledge = {
-              list: function() { return JSON.parse(__mio_knowledge_list()); },
-              search: function(kbId, query, topK) {
-                var req = { kbId: String(kbId || ""), query: String(query || "") };
+              list: async () => JSON.parse(await __mio_call("__mio_knowledge_list", [])),
+              search: async (kbId, query, topK) => {
+                const req = { kbId: String(kbId ?? ""), query: String(query ?? "") };
                 if (topK !== undefined && topK !== null) req.topK = Number(topK);
-                return JSON.parse(__mio_knowledge_search(JSON.stringify(req)));
+                return JSON.parse(await __mio_call("__mio_knowledge_search", [JSON.stringify(req)]));
               }
             };
           }
-          var p = {};
-          if (typeof __mio_presets_list === "function") {
-            p.list = function() { return JSON.parse(__mio_presets_list()); };
-            p.get = function(id) { return JSON.parse(__mio_presets_get(String(id || ""))); };
+          const p = {};
+          if (__mio_has("__mio_presets_list")) {
+            p.list = async () => JSON.parse(await __mio_call("__mio_presets_list", []));
+            p.get = async (id) => JSON.parse(await __mio_call("__mio_presets_get", [String(id ?? "")]));
           }
-          if (typeof __mio_presets_upsert === "function") {
-            p.upsert = function(obj) { return JSON.parse(__mio_presets_upsert(JSON.stringify(obj || {}))); };
-            p.delete = function(id) { return __mio_presets_delete(String(id || "")) === "true"; };
+          if (__mio_has("__mio_presets_upsert")) {
+            p.upsert = async (obj) => JSON.parse(await __mio_call("__mio_presets_upsert", [JSON.stringify(obj || {})]));
+            p.delete = async (id) => (await __mio_call("__mio_presets_delete", [String(id ?? "")])) === "true";
           }
           if (Object.keys(p).length > 0) mio.presets = p;
 
-          var wb = {};
-          if (typeof __mio_worldbooks_list === "function") {
-            wb.list = function(aid) { return JSON.parse(__mio_worldbooks_list(aid ? String(aid) : "")); };
-            wb.get = function(id) { return JSON.parse(__mio_worldbooks_get(String(id || ""))); };
+          const wb = {};
+          if (__mio_has("__mio_worldbooks_list")) {
+            wb.list = async (aid) => JSON.parse(await __mio_call("__mio_worldbooks_list", [aid ? String(aid) : ""]));
+            wb.get = async (id) => JSON.parse(await __mio_call("__mio_worldbooks_get", [String(id ?? "")]));
           }
-          if (typeof __mio_worldbooks_upsert === "function") {
-            wb.upsert = function(obj) { return JSON.parse(__mio_worldbooks_upsert(JSON.stringify(obj || {}))); };
-            wb.delete = function(id) { return __mio_worldbooks_delete(String(id || "")) === "true"; };
+          if (__mio_has("__mio_worldbooks_upsert")) {
+            wb.upsert = async (obj) => JSON.parse(await __mio_call("__mio_worldbooks_upsert", [JSON.stringify(obj || {})]));
+            wb.delete = async (id) => (await __mio_call("__mio_worldbooks_delete", [String(id ?? "")])) === "true";
           }
           if (Object.keys(wb).length > 0) mio.worldbooks = wb;
 
-          var rx = {};
-          if (typeof __mio_regex_list === "function") {
-            rx.list = function(opts) { return JSON.parse(__mio_regex_list(JSON.stringify(opts || {}))); };
-            rx.get = function(id) { return JSON.parse(__mio_regex_get(String(id || ""))); };
+          const rx = {};
+          if (__mio_has("__mio_regex_list")) {
+            rx.list = async (opts) => JSON.parse(await __mio_call("__mio_regex_list", [JSON.stringify(opts || {})]));
+            rx.get = async (id) => JSON.parse(await __mio_call("__mio_regex_get", [String(id ?? "")]));
           }
-          if (typeof __mio_regex_upsert === "function") {
-            rx.upsert = function(obj) { return JSON.parse(__mio_regex_upsert(JSON.stringify(obj || {}))); };
-            rx.delete = function(id) { return __mio_regex_delete(String(id || "")) === "true"; };
+          if (__mio_has("__mio_regex_upsert")) {
+            rx.upsert = async (obj) => JSON.parse(await __mio_call("__mio_regex_upsert", [JSON.stringify(obj || {})]));
+            rx.delete = async (id) => (await __mio_call("__mio_regex_delete", [String(id ?? "")])) === "true";
           }
           if (Object.keys(rx).length > 0) mio.regex = rx;
         })();

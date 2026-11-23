@@ -46,14 +46,14 @@ class PluginConfigBridgesTest {
         assertEquals(PluginPermissionTier.HIGH_RISK, PluginPermission.PROVIDERS_READ.tier)
         assertEquals(PluginPermissionTier.HIGH_RISK, PluginPermission.MCP_READ.tier)
         assertEquals(PluginPermissionTier.PRIVACY, PluginPermission.STATS_READ.tier)
-        val manager = PluginManager(tempDir("batch-c"), hostApiProvider = { FakeHost() })
+        val manager = PluginManager(tempDir("batch-c"), hostApiProvider = { FakeHost() }, jsEngine = NodeTestJsEngine())
 
         val s1 = tempDir("batch-c-ro")
         File(s1, "manifest.json").writeText(
             """{"id":"ro_c","name":"统计","version":"1.0.0","permissions":["stats.read"],"tools":[{"name":"probe_c","description":"探测"}]}""",
         )
         File(s1, "main.js").writeText(
-            """function probe_c() { return JSON.stringify({ u: mio.stats.usage().totalTokens, pr: typeof mio.providers, mc: typeof mio.mcp, st: typeof mio.settings }); }""",
+            """async function probe_c() { return JSON.stringify({ u: (await mio.stats.usage()).totalTokens, pr: typeof mio.providers, mc: typeof mio.mcp, st: typeof mio.settings }); }""",
         )
         manager.installFrom(s1, emptySet())
         val t1 = manager.pluginTools().first { it.definition.name == "probe_c" }
@@ -69,11 +69,11 @@ class PluginConfigBridgesTest {
         )
         File(s2, "main.js").writeText(
             """
-            function run_c() {
-              var prof = mio.settings.updateUserProfile({ name: "Alice" });
-              var providers = mio.providers.list();
-              var m = mio.models.upsert({ wireId: "gpt-5", providerId: "p1" });
-              var mcps = mio.mcp.list();
+            async function run_c() {
+              const prof = await mio.settings.updateUserProfile({ name: "Alice" });
+              const providers = await mio.providers.list();
+              const m = await mio.models.upsert({ wireId: "gpt-5", providerId: "p1" });
+              const mcps = await mio.mcp.list();
               return JSON.stringify({ name: prof.name, key: providers[0].apiKey, model: m.wireId, hdr: mcps[0].headersJson });
             }
             """.trimIndent(),

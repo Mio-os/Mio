@@ -37,14 +37,14 @@ class PluginWorkspaceBridgesTest {
 
     @Test
     fun `读写权限分离且声明全量 Batch B 权限后可正常调用`() = runBlocking {
-        val manager = PluginManager(tempDir("batch-b"), hostApiProvider = { FakeHost() })
+        val manager = PluginManager(tempDir("batch-b"), hostApiProvider = { FakeHost() }, jsEngine = NodeTestJsEngine())
 
         val sRo = tempDir("batch-b-ro")
         File(sRo, "manifest.json").writeText(
             """{"id":"ro_b","name":"只读B","version":"1.0.0","permissions":["workenv.read","flows.read","automation.read","skills.read"],"tools":[{"name":"probe_ro","description":"只读探测"}]}""",
         )
         File(sRo, "main.js").writeText(
-            """function probe_ro() { return JSON.stringify({ wWrite: typeof mio.workenv.writeText, fUpsert: typeof mio.flows.upsert, aTrig: typeof mio.automation.trigger, skDel: typeof mio.skills.delete, fork: typeof mio.sessions }); }""",
+            """async function probe_ro() { return JSON.stringify({ wWrite: typeof mio.workenv.writeText, fUpsert: typeof mio.flows.upsert, aTrig: typeof mio.automation.trigger, skDel: typeof mio.skills.delete, fork: typeof mio.sessions }); }""",
         )
         manager.installFrom(sRo, emptySet())
         val tRo = manager.pluginTools().first { it.definition.name == "probe_ro" }
@@ -61,18 +61,18 @@ class PluginWorkspaceBridgesTest {
         )
         File(sRw, "main.js").writeText(
             """
-            function run_b() {
-              var env = mio.workenv.create("demo");
-              var okW = mio.workenv.writeText(env.id, "a.txt", "hi");
-              var txt = mio.workenv.readText(env.id, "a.txt");
-              var fl = mio.flows.upsert({ name: "F1" });
-              var exs = mio.flows.executions("s1");
-              var au = mio.automation.upsert({ title: "T1" });
-              var trig = mio.automation.trigger(au.id, "s1");
-              var okSk = mio.skills.write("my-skill", "body");
-              var skBody = mio.skills.read("my-skill");
-              var forked = mio.sessions.fork("s1");
-              return JSON.stringify({ okW: okW, txt: txt.text, flowName: fl.name, exCount: exs.length, trig: trig, okSk: okSk, skBody: skBody, forkedId: forked.id });
+            async function run_b() {
+              const env = await mio.workenv.create("demo");
+              const okW = await mio.workenv.writeText(env.id, "a.txt", "hi");
+              const txt = await mio.workenv.readText(env.id, "a.txt");
+              const fl = await mio.flows.upsert({ name: "F1" });
+              const exs = await mio.flows.executions("s1");
+              const au = await mio.automation.upsert({ title: "T1" });
+              const trig = await mio.automation.trigger(au.id, "s1");
+              const okSk = await mio.skills.write("my-skill", "body");
+              const skBody = await mio.skills.read("my-skill");
+              const forked = await mio.sessions.fork("s1");
+              return JSON.stringify({ okW, txt: txt.text, flowName: fl.name, exCount: exs.length, trig, okSk, skBody, forkedId: forked.id });
             }
             """.trimIndent(),
         )

@@ -147,58 +147,58 @@ internal object PluginWorkspaceBridges {
     }
 
     val MIO_WORKSPACE_PREAMBLE: String = """
-        (function() {
-          var w = {};
-          if (typeof __mio_workenv_list === "function") {
-            w.list = function() { return JSON.parse(__mio_workenv_list()); };
-            w.listFiles = function(envId, path) { return JSON.parse(__mio_workenv_files(String(envId || ""), String(path || ""))); };
-            w.readText = function(envId, path) { return JSON.parse(__mio_workenv_read(String(envId || ""), String(path || ""))); };
+        (() => {
+          const w = {};
+          if (__mio_has("__mio_workenv_list")) {
+            w.list = async () => JSON.parse(await __mio_call("__mio_workenv_list", []));
+            w.listFiles = async (envId, path) => JSON.parse(await __mio_call("__mio_workenv_files", [String(envId ?? ""), String(path ?? "")]));
+            w.readText = async (envId, path) => JSON.parse(await __mio_call("__mio_workenv_read", [String(envId ?? ""), String(path ?? "")]));
           }
-          if (typeof __mio_workenv_create === "function") {
-            w.create = function(name) { return JSON.parse(__mio_workenv_create(String(name || ""))); };
-            w.writeText = function(envId, path, content) { return __mio_workenv_write(JSON.stringify({ envId: String(envId || ""), path: String(path || ""), content: String(content || "") })) === "true"; };
-            w.deleteFile = function(envId, path) { return __mio_workenv_delete(String(envId || ""), String(path || "")) === "true"; };
+          if (__mio_has("__mio_workenv_create")) {
+            w.create = async (name) => JSON.parse(await __mio_call("__mio_workenv_create", [String(name ?? "")]));
+            w.writeText = async (envId, path, content) => (await __mio_call("__mio_workenv_write", [JSON.stringify({ envId: String(envId ?? ""), path: String(path ?? ""), content: String(content ?? "") })])) === "true";
+            w.deleteFile = async (envId, path) => (await __mio_call("__mio_workenv_delete", [String(envId ?? ""), String(path ?? "")])) === "true";
           }
           if (Object.keys(w).length > 0) mio.workenv = w;
 
-          var f = {};
-          if (typeof __mio_flows_list === "function") {
-            f.list = function() { return JSON.parse(__mio_flows_list()); };
-            f.get = function(id) { return JSON.parse(__mio_flows_get(String(id || ""))); };
-            f.executions = function(sid) { return JSON.parse(__mio_flows_executions(String(sid || ""))); };
+          const f = {};
+          if (__mio_has("__mio_flows_list")) {
+            f.list = async () => JSON.parse(await __mio_call("__mio_flows_list", []));
+            f.get = async (id) => JSON.parse(await __mio_call("__mio_flows_get", [String(id ?? "")]));
+            f.executions = async (sid) => JSON.parse(await __mio_call("__mio_flows_executions", [String(sid ?? "")]));
           }
-          if (typeof __mio_flows_upsert === "function") {
-            f.upsert = function(obj) { return JSON.parse(__mio_flows_upsert(JSON.stringify(obj || {}))); };
-            f.delete = function(id) { return __mio_flows_delete(String(id || "")) === "true"; };
+          if (__mio_has("__mio_flows_upsert")) {
+            f.upsert = async (obj) => JSON.parse(await __mio_call("__mio_flows_upsert", [JSON.stringify(obj || {})]));
+            f.delete = async (id) => (await __mio_call("__mio_flows_delete", [String(id ?? "")])) === "true";
           }
           if (Object.keys(f).length > 0) mio.flows = f;
 
-          var au = {};
-          if (typeof __mio_auto_list === "function") {
-            au.list = function() { return JSON.parse(__mio_auto_list()); };
-            au.get = function(id) { return JSON.parse(__mio_auto_get(String(id || ""))); };
+          const au = {};
+          if (__mio_has("__mio_auto_list")) {
+            au.list = async () => JSON.parse(await __mio_call("__mio_auto_list", []));
+            au.get = async (id) => JSON.parse(await __mio_call("__mio_auto_get", [String(id ?? "")]));
           }
-          if (typeof __mio_auto_upsert === "function") {
-            au.upsert = function(obj) { return JSON.parse(__mio_auto_upsert(JSON.stringify(obj || {}))); };
-            au.delete = function(id) { return __mio_auto_delete(String(id || "")) === "true"; };
-            au.trigger = function(taskId, sid) { return __mio_auto_trigger(String(taskId || ""), String(sid || "")); };
+          if (__mio_has("__mio_auto_upsert")) {
+            au.upsert = async (obj) => JSON.parse(await __mio_call("__mio_auto_upsert", [JSON.stringify(obj || {})]));
+            au.delete = async (id) => (await __mio_call("__mio_auto_delete", [String(id ?? "")])) === "true";
+            au.trigger = async (taskId, sid) => await __mio_call("__mio_auto_trigger", [String(taskId ?? ""), String(sid ?? "")]);
           }
           if (Object.keys(au).length > 0) mio.automation = au;
 
-          var sk = {};
-          if (typeof __mio_skills_list === "function") {
-            sk.list = function() { return JSON.parse(__mio_skills_list()); };
-            sk.read = function(name, path) { return JSON.parse(__mio_skills_read(String(name || ""), path ? String(path) : "SKILL.md")); };
+          const sk = {};
+          if (__mio_has("__mio_skills_list")) {
+            sk.list = async () => JSON.parse(await __mio_call("__mio_skills_list", []));
+            sk.read = async (name, path) => JSON.parse(await __mio_call("__mio_skills_read", [String(name ?? ""), path ? String(path) : "SKILL.md"]));
           }
-          if (typeof __mio_skills_write === "function") {
-            sk.write = function(name, content, path) { return __mio_skills_write(JSON.stringify({ name: String(name || ""), path: path ? String(path) : "SKILL.md", content: String(content || "") })) === "true"; };
-            sk.delete = function(name) { return __mio_skills_delete(String(name || "")) === "true"; };
+          if (__mio_has("__mio_skills_write")) {
+            sk.write = async (name, content, path) => (await __mio_call("__mio_skills_write", [JSON.stringify({ name: String(name ?? ""), path: path ? String(path) : "SKILL.md", content: String(content ?? "") })])) === "true";
+            sk.delete = async (name) => (await __mio_call("__mio_skills_delete", [String(name ?? "")])) === "true";
           }
           if (Object.keys(sk).length > 0) mio.skills = sk;
 
-          if (typeof __mio_sessions_fork === "function") {
+          if (__mio_has("__mio_sessions_fork")) {
             if (!mio.sessions) mio.sessions = {};
-            mio.sessions.fork = function(sid) { return JSON.parse(__mio_sessions_fork(String(sid || ""))); };
+            mio.sessions.fork = async (sid) => JSON.parse(await __mio_call("__mio_sessions_fork", [String(sid ?? "")]));
           }
         })();
     """.trimIndent()

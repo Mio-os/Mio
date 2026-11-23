@@ -28,7 +28,7 @@ class PluginManagerTest {
         return dir
     }
 
-    private fun manager() = PluginManager(File(root, "plugins"))
+    private fun manager() = PluginManager(File(root, "plugins"), jsEngine = NodeTestJsEngine())
 
     // 生成区形态：workenv/envs/<id>/{meta.json, files/<插件id>/...}（files 根整区一插件也收）。
     private fun managerWithDevEnv(): PluginManager {
@@ -36,8 +36,8 @@ class PluginManagerTest {
         File(env, "meta.json").writeText("""{"id":"env1","name":"主工作区"}""")
         val ws = File(env, "files/weather").apply { mkdirs() }
         File(ws, "manifest.json").writeText(manifestText())
-        File(ws, "main.js").writeText("function weather_query(a) { return 'ok'; }")
-        return PluginManager(File(root, "plugins"), devEnvsRoot = File(root, "workenv/envs"))
+        File(ws, "main.js").writeText("async function weather_query(a) { return 'ok'; }")
+        return PluginManager(File(root, "plugins"), devEnvsRoot = File(root, "workenv/envs"), jsEngine = NodeTestJsEngine())
     }
 
     @Test

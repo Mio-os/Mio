@@ -39,15 +39,17 @@ class PluginBridgesTest {
         """.trimIndent(),
     )
 
+    private val engine = NodeTestJsEngine()
+
     @Test
     fun `mio config 读默认值并在保存后即时生效`() = runBlocking {
         val storage = PluginStorage(File(root, ".data"))
         val script = """
-            function run_demo(args) {
-              return mio.config.get("api_key") + "|" + mio.config.get("base_url");
+            async function run_demo(args) {
+              return (await mio.config.get("api_key")) + "|" + (await mio.config.get("base_url"));
             }
         """.trimIndent()
-        val tool = PluginTool(manifest, manifest.tools[0], script, PluginBridges.forPlugin(manifest, storage))
+        val tool = PluginTool(manifest, manifest.tools[0], script, PluginBridges.forPlugin(manifest, storage), engine)
         val first = invoke(tool)
         assertEquals("fallback-key|https://api.example.com", first.text)
 
@@ -60,15 +62,15 @@ class PluginBridgesTest {
     fun `mio kv 支持读写列举删除并守 512KB 上限`() = runBlocking {
         val storage = PluginStorage(File(root, ".data"))
         val script = """
-            function run_demo(args) {
-              var before = mio.kv.get("cursor");
-              mio.kv.set("cursor", "100");
-              mio.kv.set("temp", "x");
-              mio.kv.remove("temp");
-              return String(before) + ":" + mio.kv.get("cursor") + ":" + mio.kv.keys().join(",");
+            async function run_demo(args) {
+              const before = await mio.kv.get("cursor");
+              await mio.kv.set("cursor", "100");
+              await mio.kv.set("temp", "x");
+              await mio.kv.remove("temp");
+              return String(before) + ":" + (await mio.kv.get("cursor")) + ":" + (await mio.kv.keys()).join(",");
             }
         """.trimIndent()
-        val tool = PluginTool(manifest, manifest.tools[0], script, PluginBridges.forPlugin(manifest, storage))
+        val tool = PluginTool(manifest, manifest.tools[0], script, PluginBridges.forPlugin(manifest, storage), engine)
         val result = invoke(tool)
         assertFalse(result.isError)
         assertEquals("null:100:cursor", result.text)
@@ -89,17 +91,17 @@ class PluginBridgesTest {
             PluginHttpResponse(status = 201, ok = true, headers = mapOf("X-Req" to "ok"), body = """{"id":7}""")
         }
         val script = """
-            function run_demo(args) {
-              var res = mio.http.request({
+            async function run_demo(args) {
+              const res = await mio.http.request({
                 method: "POST",
                 url: "https://api.example.com/items",
-                headers: { "Authorization": "Bearer " + mio.config.get("api_key") },
+                headers: { "Authorization": "Bearer " + (await mio.config.get("api_key")) },
                 body: JSON.stringify({ q: args.q })
               });
               return res.status + ":" + res.ok + ":" + res.headers["X-Req"] + ":" + res.body;
             }
         """.trimIndent()
-        val tool = PluginTool(manifest, manifest.tools[0], script, PluginBridges.forPlugin(manifest, storage, fakeClient))
+        val tool = PluginTool(manifest, manifest.tools[0], script, PluginBridges.forPlugin(manifest, storage, fakeClient), engine)
         val res = invoke(tool, "hello\u2028world")
         assertFalse(res.isError, res.text)
         assertEquals("POST", captured?.method)
@@ -111,8 +113,9 @@ class PluginBridgesTest {
         val probeTool = PluginTool(
             noHttpManifest,
             noHttpManifest.tools[0],
-            "function run_demo(a) { return typeof mio.http; }",
+            "async function run_demo(a) { return typeof mio.http; }",
             PluginBridges.forPlugin(noHttpManifest, storage, fakeClient),
+            engine,
         )
         assertEquals("undefined", invoke(probeTool).text)
     }
@@ -142,9 +145,9 @@ class PluginBridgesTest {
             val base = "http://127.0.0.1:${server.address.port}"
             val storage = PluginStorage(File(root, ".data"))
             val script = """
-                function run_demo(args) {
-                  var dl = mio.http.request({ url: "$base/bin", method: "GET", responseType: "base64" });
-                  var up = mio.http.request({
+                async function run_demo(args) {
+                  const dl = await mio.http.request({ url: "$base/bin", method: "GET", responseType: "base64" });
+                  const up = await mio.http.request({
                     url: "$base/upload",
                     method: "POST",
                     multipart: [
@@ -155,7 +158,7 @@ class PluginBridgesTest {
                   return dl.body + "|" + up.ok + "|" + up.body;
                 }
             """.trimIndent()
-            val tool = PluginTool(manifest, manifest.tools[0], script, PluginBridges.forPlugin(manifest, storage))
+            val tool = PluginTool(manifest, manifest.tools[0], script, PluginBridges.forPlugin(manifest, storage), engine)
             val res = invoke(tool)
             assertFalse(res.isError, res.text)
             val parts = res.text.split("|")

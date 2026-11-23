@@ -10,7 +10,7 @@ Mio/  (D:\Mine\MineChat)
 │   │           └── StartupBenchmarks.kt · 冷启动基准（StartupMode.COLD ×10，对比无 profile CompilationMode.None vs Partial(BaselineProfileMode.Require)）
 │   ├── build.gradle.kts            · [构建配置·不展开]（baseline 构建型：依赖库回退 release、profileable + 不混淆不压缩 + debug 签名，仅供生成模块真机采集；debug 与 release 同签名——adb install -r 覆盖保数据，供 StrictMode/Perfetto 取证；packaging jniLibs useLegacyPackaging=true——core:workenv 伪装 lib*.so 安装期解压落盘才可 exec，条款 ops.md §1.5）
 │   ├── lint-baseline.xml           · Lint 存量基线（P1-3：13 条冻结；app 配 warningsAsErrors，只拦新增）
-│   ├── proguard-rules.pro          · 混淆规则文件（release 走 baseline 构建型不混淆不压缩，规则按需补充，被 :app 的 proguardFiles 消费）；现存 = coil-gif 整包 keep（`-keep class coil3.gif.**`——动态图解码器靠显式注册，R8 会按分支求值把整包裁掉，裁后动态 WebP/GIF 只显示首帧＝只有出包才坏）+ **Rhino 整包 keep**（`-keep class org.mozilla.javascript.**`——解释器/Codegen 经 Kit.classOrNull 字符串反射按需加载，R8 树摇不可见即被裁，裁后装插件即 NPE 崩〔2026-11-09 真机定罪〕；伴 `-dontwarn java.beans.**` / `-dontwarn jdk.dynalink.**` 消桌面 JVM 缺席类告警）
+│   ├── proguard-rules.pro          · 混淆规则文件（release 走 baseline 构建型不混淆不压缩，规则按需补充，被 :app 的 proguardFiles 消费）；现存 = coil-gif 整包 keep（`-keep class coil3.gif.**`——动态图解码器靠显式注册，R8 会按分支求值把整包裁掉，裁后动态 WebP/GIF 只显示首帧）
 │   ├── src/debug/                  · Debug 变体源集（只进 debug 构建，release 不合并）
 │       ├── AndroidManifest.xml     · Debug 专属清单（2026-11-13 新建）：KernelDebugReceiver 注册自主清单迁此——release 面不再导出该组件（比「注册了再静默 return」更净，ExportedReceiver lint 债就地清偿不扩基线）；exported=true 是 `adb shell am broadcast` 的前提（shell 非 app 自身进程，非导出收不到）；debug 构建不外发 ⇒ tools:ignore=ExportedReceiver 点名静默
 │       └── java/com/mine/mio/assist/AssistantProbeSettingsActivity.kt · 独立助理测试包的系统助理设置入口。
@@ -1744,7 +1744,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       │   ├── MemoryPresets.kt · 整理记忆预设工厂：三级记忆作用域（session / assistant / global）× 两栏（comprehensive / profile）判定与读写规范。
 │   │   │       │   ├── DefaultPresetFactory.kt · 默认预设与新建模板工厂（14 项结构：常用内置槽位默认开启，enhanceDefinitions / Gen-UI / 插件开发默认关闭）+ 宏站位映射与结构槽清单。
 │   │   │       │   ├── GenUiInstructions.kt · 内置 Gen-UI 提示词，定义 Direct JSON、同回复卡片 ID、可用组件、静态卡和表单提交示例。
-│   │   │       │   ├── PluginDevInstructions.kt · 内置插件开发提示词（归属默认预设，位于 Gen-UI 下方，默认关闭）：覆盖 manifest 契约、三档围栏、全量 mio.* API、ES5 Rhino 规范与交付流程。
+│   │   │       │   ├── PluginDevInstructions.kt · 内置插件开发提示词（归属默认预设，位于 Gen-UI 下方，默认关闭）：覆盖 manifest 契约、三档围栏、全量异步 mio.* API、跨进程 V8（ES2023+）规范与交付流程。
 │   │   │       │   ├── DevPresets.kt · Code 编码 Agent 预设工厂：主提示词、用户与角色、全门禁工程与工具纪律、单条目运行上下文（executionEnvironment + project_instructions + skill）与结构槽。
 │   │   │       │   └── StPresetExporter.kt · 导出预设注入条目及正则扩展。.
 │   │   │       └── card/           · SillyTavern 角色卡解析（容器层忠实 loader.py + 内嵌资产导入；CharX/BYAF/YAML 不在客户端范围）
@@ -2391,32 +2391,32 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── local/google/ · 谷歌纯逻辑单测（#83，25 例全 JVM 零 Android）：GoogleUrlTest 10 例（URL 拼装/关键词编码/site 拼进 q/tbs 映射/start 翻页/语言地区/条数页码钳制/tbm 通道/uploadbyurl 编码/时间过滤五档）+ GoogleJsonTest 8 例（SERP 与新闻格式化/来源时间行/空结果与坏 JSON 回 null/图搜双链/Lens 概览匹配商品/sorry 页与异常流量识别/raw 兜底字段/空 raw 文案）+ GoogleCacheTest 7 例（TTL 命中与过期/同键覆盖/冷却窗口/LRU 逐出/clear/fresh 标记）
 │   │       ├── local/webgrab/ · 网页抓取纯逻辑单测（65 例，全 JVM 零 Android）：WebGrabFilterTest 18 例（第 3 参 N/区间/开区间/越界夹紧/非法格式，第 4 参行区间/正则三种写法/捕获组/跨行/坏正则，先截取后脚本的语义顺序，tidyMarkdown 折叠空行·全角空格·围栏保护·列表缩进）+ WebGrabComposerTest 11 例（四参处理顺序、HTML 档逐字不清洗、头尾文案、空内容/无命中/坏正则的可读失败）+ WebGrabHeadersTest 11 例（UA 只剥 wv 保真实版本、带端口站点根、目标页带 Referer 与语言、预热不带 Referer、429/403/503 判拒绝且可重试、404/500 不重试）+ WebGrabRetryPolicyTest 7 例（正常页不重试、首次 429/403/503 预热重取、第二次仍拒则报错、预热完成复位、取不出站点根直接报错）+ WebGrabScriptTest 7 例（三档都写同一 buffer 并回长度、HTML 档无清洗标志物、Markdown 关 br 硬换行、turndown 缺失拒拼装、格式解析）+ WebGrabJsUnescapeTest 6 例（中文与转义还原、非字面量原样、不完整转义不吞字符、20 万字大串）+ WebGrabUrlTest 5 例（补 https、协议大小写归一、file/content/javascript/data 全拒）
 │   │       └── local/AgentToolTestSupport.kt · 子代理工具测试共用的模型流、会话、助手、消息和分叉仓库，以及返回受理执行 ID 的任务夹具。
-│   ├── plugin/                    · 插件引擎（Rhino 沙箱；Kotlin JVM · java-library · 依赖 core:domain + rhino 1.9.2 + serialization/coroutines；方案 → design/功能/插件生态/方案.md D2/D3——插件 = ToolSource.PLUGIN 进同一目录）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]（rhino api + core:domain api + serialization 插件 + jupiter 三件套）
+│   ├── plugin/                    · 插件引擎（Jetpack JavaScriptEngine 跨进程 V8 沙箱；android-library · 依赖 core:domain + androidx.javascriptengine + serialization/coroutines；插件 = ToolSource.PLUGIN 进同一目录）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]（androidx.javascriptengine api + core:domain api + serialization + JVM 单测与真机仪器测试）
 │   │   └── src/
 │   │       ├── main/java/com/mine/mio/core/plugin/
-│   │       │   ├── PluginSandbox.kt · 执行 Rhino 插件，限制宿主类访问、指令数量和执行时间，提供白名单桥。
+│   │       │   ├── PluginJsEngine.kt · 插件 JS 执行引擎抽象（PluginJsEngine / PluginBridge / PluginSandboxException）与桌面静态预检器。
+│   │       │   ├── AndroidJsSandboxEngine.kt · Jetpack JavaScriptEngine 跨进程 V8 沙箱实现（64MB 堆上限、超时强杀 Isolate、OOM/崩溃自动恢复与 MessagePort 异步双向 RPC 白名单桥）。
 │   │       │   ├── PluginManifest.kt · manifest.json 模型（含 settings 六类配置/绑定声明与 tools）、运行态视图（InstalledPlugin/StagedPlugin/DevPlugin/PluginSkillDir）与解析校验。
 │   │       │   ├── PluginStorage.kt · 插件私有持久化（.data/<id>/config.json 与 kv.json，512KB 上限，覆盖升级保留、卸载清理）。
-│   │       │   ├── PluginHostBridges.kt · 宿主内部 API 权限门控桥与 ES5 命名空间包装（未声明权限对应 mio.* 一律 undefined）。
-│   │       │   ├── PluginExtendedBridges.kt · 二期扩展宿主 API 权限门控桥与 ES5 命名空间包装（tools / memory / knowledge / presets / worldbooks / regex）。
-│   │       │   ├── PluginMediaBridges.kt · 媒体读写与视频导出权限门控 JS 桥与 ES5 mio.media 命名空间包装。
-│   │       │   ├── PluginVoiceBridges.kt · 语音权限门控 JS 桥与 ES5 mio.voice 命名空间包装（profiles / tts / asr）。
-│   │       │   ├── PluginWorkspaceBridges.kt · workenv / flows / automation / skills / sessions.fork 权限门控 JS 桥与 ES5 包装。
-│   │       │   ├── PluginConfigBridges.kt · settings / stats / providers / models.write / mcp 权限门控 JS 桥与 ES5 包装。
-│   │       │   ├── PluginSystemBridges.kt · backup / storage / debug / device 第三级系统权限门控 JS 桥与 ES5 包装。
+│   │       │   ├── PluginHostBridges.kt · 宿主内部 API 权限门控桥与异步 mio.* 命名空间包装（未声明权限对应 mio.* 一律 undefined）。
+│   │       │   ├── PluginExtendedBridges.kt · 二期扩展宿主 API 权限门控桥与异步 mio.* 命名空间包装（tools / memory / knowledge / presets / worldbooks / regex）。
+│   │       │   ├── PluginMediaBridges.kt · 媒体读写与视频导出权限门控 JS 桥与异步 mio.media 命名空间包装。
+│   │       │   ├── PluginVoiceBridges.kt · 语音权限门控 JS 桥与异步 mio.voice 命名空间包装（profiles / tts / asr）。
+│   │       │   ├── PluginWorkspaceBridges.kt · workenv / flows / automation / skills / sessions.fork 权限门控 JS 桥与异步包装。
+│   │       │   ├── PluginConfigBridges.kt · settings / stats / providers / models.write / mcp 权限门控 JS 桥与异步包装。
+│   │       │   ├── PluginSystemBridges.kt · backup / storage / debug / device 第三级系统权限门控 JS 桥与异步包装。
 │   │       │   ├── PluginHttp.kt · 通用 HTTP 请求解析、URL 校验、Base64 二进制响应、multipart/form-data 上传与默认 HttpURLConnection 执行器。
-│   │       │   ├── PluginBridges.kt · 桥面与 mio.* ES5 包装：mio.config、mio.kv 与权限门控的 mio.http / mio.ws（可注入 PluginHttpClient 与 PluginWebSocketHub）。
+│   │       │   ├── PluginBridges.kt · 桥面与异步 mio.* 包装：mio.config、mio.kv 与权限门控的 mio.http / mio.ws（可注入 PluginHttpClient 与 PluginWebSocketHub）。
 │   │       │   ├── PluginWebSocket.kt · 通用插件 WebSocket 托管中心与客户端契约：按 (pluginId, connectionId) 隔离连接、代次令牌防旧回调串扰与单插件上限控制。
-│   │       │   ├── PluginWebSocketBridges.kt · WebSocket 权限门控 JS 桥与 ES5 mio.ws 命名空间包装（仅声明 ws 权限时挂载）。
-│   │       │   ├── PluginTool.kt · 插件工具（Tool 实现）：definition source=PLUGIN·group=插件 id·审批默认 ASK（第三方代码每调先过闸）；JS 契约 = main.js 定义与工具同名函数，invoke 一次求值「装载+调用」，IO 走 Dispatchers.IO
-│   │       │   ├── PluginManager.kt · 插件管理器：目录扫描、私有存储与 WebSocketHub 管理、zip 暂存、生成区扫描、覆盖升级自排除、随包 skills/ 暴露与启停卸载。
-│   │       │   └── PluginRuntimeBridge.kt · 插件后台运行适配器（实现 PluginRuntimeAdapter）：沙箱内驱动 onStart / onPoll / onEvent、暴露定向事件流并在 stop 时释放长连接。
+│   │       │   ├── PluginWebSocketBridges.kt · WebSocket 权限门控 JS 桥与异步 mio.ws 命名空间包装（仅声明 ws 权限时挂载）。
+│   │       │   ├── PluginTool.kt · 插件工具（Tool 实现）：definition source=PLUGIN·group=插件 id·审批默认 ASK；JS 契约 = main.js 定义与工具同名函数（支持 async/sync），经 PluginJsEngine 隔离执行。
+│   │       │   ├── PluginManager.kt · 插件管理器：目录扫描、私有存储与 WebSocketHub 管理、zip 暂存、V8 干跑预检、生成区扫描、覆盖升级自排除、随包 skills/ 暴露与启停卸载。
+│   │       │   └── PluginRuntimeBridge.kt · 插件后台运行适配器（实现 PluginRuntimeAdapter）：V8 沙箱内驱动 async/sync onStart / onPoll / onEvent、暴露定向事件流并在 stop 时释放长连接。
+│   │       ├── androidTest/java/com/mine/mio/core/plugin/
+│   │       │   └── AndroidJsSandboxEngineInstrumentedTest.kt · USB 真机 V8 仪器测试（独立测试包名，不碰正式版数据）：验证 JavaScriptSandbox / ES2023+ / MessagePort 并发 / 死循环强杀 / OOM 隔离恢复 / 真实 qq_bot & telegram_bot zip。
 │   │       └── test/java/com/mine/mio/core/plugin/
-│   │           ├── PluginSandboxExecuteTest.kt · 样例执行 6 例：字符串加工与函数定义 / JSON 解析序列化 / 桥白名单注册件可调且收参 / 未注册宿主能力 undefined / 脚本错误转可读异常 / undefined 归一 null
-│   │           ├── UnguardedRhino.kt · 沙箱回归测试使用的对照实现。
-│   │           ├── PluginSandboxEscapeTest.kt · 逃逸攻防 5 例（M0 守卫必要性活体证明）：无守卫时 Java 互操作可达（危险演示，守卫必要性的证据）/ 守卫在场 java 直取被拦 / Packages 绕路被拦 / Class 的 forName 绕路被拦 / 反射伪装被拦
-│   │           ├── PluginSandboxResourceTest.kt · 资源防线 3 例：死循环被指令预算秒级掐断 / 墙钟超时毫秒级兜底 / 正常脚本零误伤（10 万循环预算内跑完）
+│   │           ├── NodeTestJsEngine.kt · 桌面 JVM 单测专用 V8（Node.js）异步 RPC 引擎替身（仅住 test 源集，不进 APK）。
 │   │           ├── PluginManifestTest.kt · manifest 与 settings 解析校验单测。
 │   │           ├── PluginBridgesTest.kt · mio.config / mio.kv / mio.http 权限门、Base64 二进制下载与 multipart 上传往返单测。
 │   │           ├── PluginHostAndRuntimeTest.kt · 宿主 API 权限门禁、未声明 API 不可见与 PluginRuntimeBridge 生命周期单测。
@@ -2427,11 +2427,11 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── PluginConfigBridgesTest.kt · settings / stats / providers / mcp 权限门控与第三级明文凭据交付单测。
 │   │           ├── PluginSystemBridgesTest.kt · backup / storage / debug / device 第三级权限门控与调用闭环单测。
 │   │           ├── PluginWebSocketTest.kt · 通用 WebSocket 权限门禁、URL 校验、代次隔离、上限限制与停用释放单测。
-│   │           ├── TelegramBotPluginPackageTest.kt · 直接加载 telegram_bot.zip 验证 /start 立即建会话、多模态收发（纯图/语音 ASR/文件）、AI 生图双通道回发与群聊缓冲闭环。
-│   │           ├── QqBotPluginPackageTest.kt · 直接加载 qq_bot.zip 验证 QQ 官方 Bot Gateway 握手、私聊/群@收发、分段递增 msg_seq 与断线 Resume 闭环。
-│   │           ├── PluginManagerTest.kt · 管理器契约 12 例：合法安装落地 / 缺工具函数拒装（干跑在场检查）/ 语法坏拒装 / 撞现役名拒装 / 停用下架且状态跨实例持久 / 卸载清场 / zip 暂存到授权安装 / zip-slip 条目拒收 / 生成区扫描收候选且带 env 名 / 生成区安装保留源目录（重装即升级）/ 生成区坏 manifest 跳过 / 无生成区根扫描恒空
+│   │           ├── TelegramBotPluginPackageTest.kt · 直接加载 telegram_bot.zip (v3.0.0) 验证 /start 立即建会话、多模态收发（纯图/语音 ASR/文件）、AI 生图双通道回发与群聊缓冲闭环。
+│   │           ├── QqBotPluginPackageTest.kt · 直接加载 qq_bot.zip (v2.0.0) 验证 QQ 官方 Bot Gateway 握手、私聊/群@收发、分段递增 msg_seq 与断线 Resume 闭环。
+│   │           ├── PluginManagerTest.kt · 管理器契约单测（安装落地、缺函数/坏语法拒装、撞名、启停持久、卸载、zip-slip、生成区、覆盖升级、随包 skills）。
 │   │           ├── BrokenPluginCleanupTest.kt · 失效/不兼容旧插件显式进入 brokenPlugins 且 uninstall 连同 .data/<id> 一并清理单测。
-│   │           └── PluginToolTest.kt · 插件工具契约 6 例：JS 函数收参返回文本 / 定义面（PLUGIN 源 + ASK + group=插件 id）/ 声明 http 桥可见 / 未声明桥不可见 / 脚本错误转 ❌ / 无返回值占位文本
+│   │           └── PluginToolTest.kt · 插件工具契约单测（收参返回文本、PLUGIN/ASK 定义面、http 权限门、脚本错误转 ❌、无返回值占位）。
 │   ├── knowledge/                   · 知识库引擎，Room 持有原文与向量，USearch 管理可重建 ANN 缓存。
 │   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：独立桶不碰主库/destructive 有意为之/唯一暴露面 search_knowledge 零隐式注入/形态 B 未实施须明令/工具不抛异常/依赖边界/单测门）
 │   │   ├── build.gradle.kts        · Room 与单测配置，NDK/CMake 构建 USearch JNI。

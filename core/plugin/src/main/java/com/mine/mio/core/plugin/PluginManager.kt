@@ -5,13 +5,12 @@ import com.mine.mio.core.domain.tool.Tool
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import org.mozilla.javascript.Context
-import org.mozilla.javascript.RhinoException
 import java.io.File
 import java.util.zip.ZipInputStream
 
@@ -24,6 +23,7 @@ class PluginManager(
     private val httpClient: PluginHttpClient = PluginBridges.defaultHttpClient,
     private val hostApiProvider: () -> PluginHostApi? = { null },
     webSocketClient: PluginWebSocketClient = PluginWebSocketHub.defaultClient,
+    private val jsEngine: PluginJsEngine? = null,
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -46,6 +46,9 @@ class PluginManager(
         pluginsDir.mkdirs()
         refresh()
     }
+
+    internal fun requireJsEngine(): PluginJsEngine =
+        jsEngine ?: throw PluginSandboxException("未配置插件 JS 运行引擎（需注入 AndroidJsSandboxEngine）")
 
     // 重扫目录并合成启停态（跳过隐藏目录如 .data 与安装临时目录 *.installing）；校验失败记入 brokenPlugins 供显式卸载。
     fun refresh() {
@@ -78,12 +81,15 @@ class PluginManager(
     }
 
     // 当前插件工具面（enabled 插件；每次现建——量小，resolveTurn 每步现取口径）。
-    fun pluginTools(): List<Tool> = _plugins.value
-        .filter { it.enabled }
-        .flatMap { p ->
-            val bridges = bridgesFor(p.manifest)
-            p.manifest.tools.map { spec -> PluginTool(p.manifest, spec, p.script, bridges) }
-        }
+    fun pluginTools(): List<Tool> {
+        val engine = jsEngine ?: return emptyList()
+        return _plugins.value
+            .filter { it.enabled }
+            .flatMap { p ->
+                val bridges = bridgesFor(p.manifest)
+                p.manifest.tools.map { spec -> PluginTool(p.manifest, spec, p.script, bridges, engine) }
+            }
+    }
 
     // 已启用且自带 skills/ 目录的插件列表（供 SkillRepositoryImpl 动态挂载，停用或卸载即刻消失）。
     fun enabledSkillDirs(): List<PluginSkillDir> = _plugins.value
@@ -207,7 +213,7 @@ class PluginManager(
         (json.parseToJsonElement(meta.readText()) as? JsonObject)?.get("name")?.let { (it as? JsonPrimitive)?.contentOrNull }
     }.getOrNull() ?: envDir.name
 
-    // 预检：manifest 解析校验 + main.js 语法编译检查 + 工具函数在场干跑（无桥执行零风险）。
+    // 预检：manifest 解析校验 + main.js 语法与函数在场干跑（生产走真 V8 无桥沙箱；无引擎单测走静态声明检查）。
     private fun precheck(dir: File): PluginManifest {
         val manifestFile = File(dir, MANIFEST_FILE)
         if (!manifestFile.exists()) throw PluginException("缺少 manifest.json")
@@ -215,7 +221,6 @@ class PluginManager(
         if (!scriptFile.exists()) throw PluginException("缺少 main.js")
         val manifest = PluginManifestParser.parse(manifestFile.readText())
         val script = scriptFile.readText()
-        compileCheck(script)
         val runtimeHooks = manifest.runtime?.let { rt ->
             listOfNotNull(
                 rt.onStart?.takeIf { it.isNotBlank() },
@@ -224,35 +229,13 @@ class PluginManager(
             ).map { it to false }
         }.orEmpty()
         val requiredFunctions = manifest.tools.map { it.name to true } + runtimeHooks
-        requiredFunctions.distinctBy { it.first }.forEach { (fnName, isTool) ->
-            val probe = "$script\n;typeof $fnName;"
-            val kind = try {
-                PluginSandbox().execute(
-                    script = probe,
-                    scriptName = "${manifest.id}/precheck.js",
-                    preamble = PluginBridges.MIO_BRIDGE_PREAMBLE,
-                )
-            } catch (e: PluginSandboxException) {
-                throw PluginException("安装干跑失败（脚本顶层执行出错）：${e.message}")
-            }
-            if (kind != "function") {
-                val label = if (isTool) "工具函数" else "运行钩子函数"
-                throw PluginException("main.js 缺少$label $fnName（JS 契约：须定义同名函数）")
-            }
+        val engine = jsEngine
+        if (engine != null) {
+            runBlocking { engine.precheck(script, manifest.id, requiredFunctions) }
+        } else {
+            PluginStaticScriptChecker.precheck(script, requiredFunctions)
         }
         return manifest
-    }
-
-    private fun compileCheck(script: String) {
-        val cx = Context.enter()
-        try {
-            cx.optimizationLevel = -1
-            cx.compileString(script, SCRIPT_FILE, 1, null)
-        } catch (e: RhinoException) {
-            throw PluginException("main.js 语法检查失败：${e.message}")
-        } finally {
-            Context.exit()
-        }
     }
 
     fun uninstall(id: String) {

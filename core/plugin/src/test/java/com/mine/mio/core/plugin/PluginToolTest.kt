@@ -23,12 +23,15 @@ class PluginToolTest {
         """.trimIndent(),
     )
 
-    private fun tool(permissions: List<String> = manifest.permissions, script: String = "function weather_query(a) { return '城市：' + a.city; }") =
+    private val engine = NodeTestJsEngine()
+
+    private fun tool(permissions: List<String> = manifest.permissions, script: String = "async function weather_query(a) { return `城市：\${a.city}`; }") =
         PluginTool(
             manifest = manifest,
             spec = manifest.tools[0],
             script = script,
             bridges = PluginBridges.forPermissions(permissions),
+            engine = engine,
         )
 
     private fun args(city: String = "东京"): JsonObject = buildJsonObject { put("city", city) }
@@ -52,27 +55,30 @@ class PluginToolTest {
     }
 
     @Test
-    fun `声明 http 权限时桥可见`() {
-        // 探桥在场性：脚本调 typeof（不真发网络）
-        val probe = PluginSandbox().execute(
-            "typeof mc_http_get;",
+    fun `声明 http 权限时 mio_http 可见`() = runBlocking {
+        val probe = engine.execute(
+            script = "",
             bridges = PluginBridges.forPermissions(listOf("http")),
+            preamble = PluginBridges.MIO_BRIDGE_PREAMBLE,
+            entryExpression = "typeof mio.http?.request",
         )
-        assertEquals("function", probe, "声明 http ⇒ mc_http_get 在场")
+        assertEquals("function", probe, "声明 http ⇒ mio.http.request 在场")
     }
 
     @Test
-    fun `未声明 http 权限时桥不可见`() {
-        val probe = PluginSandbox().execute(
-            "typeof mc_http_get;",
+    fun `未声明 http 权限时 mio_http 不可见`() = runBlocking {
+        val probe = engine.execute(
+            script = "",
             bridges = PluginBridges.forPermissions(emptyList()),
+            preamble = PluginBridges.MIO_BRIDGE_PREAMBLE,
+            entryExpression = "typeof mio.http",
         )
-        assertEquals("undefined", probe, "权限门：未声明 = 桥不存在")
+        assertEquals("undefined", probe, "权限门：未声明 = 命名空间不存在")
     }
 
     @Test
     fun `脚本抛错转可读失败不抛异常`() = runBlocking {
-        val t = tool(script = "function weather_query(a) { return missing_fn(); }")
+        val t = tool(script = "async function weather_query(a) { return missing_fn(); }")
         val result = invoke(t)
         assertTrue(result.isError)
         assertTrue(result.text.contains("执行失败"))
@@ -80,7 +86,7 @@ class PluginToolTest {
 
     @Test
     fun `无返回值给占位文本`() = runBlocking {
-        val t = tool(script = "function weather_query(a) { var x = 1; }")
+        val t = tool(script = "async function weather_query(a) { const x = 1; }")
         val result = invoke(t)
         assertFalse(result.isError)
         assertTrue(result.text.contains("无返回值"))

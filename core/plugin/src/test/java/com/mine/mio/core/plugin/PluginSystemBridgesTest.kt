@@ -45,14 +45,14 @@ class PluginSystemBridgesTest {
         assertEquals(PluginPermissionTier.HIGH_RISK, PluginPermission.STORAGE_CLEAN.tier)
         assertEquals(PluginPermissionTier.HIGH_RISK, PluginPermission.DEBUG_READ.tier)
         assertEquals(PluginPermissionTier.HIGH_RISK, PluginPermission.DEVICE_CONTROL.tier)
-        val manager = PluginManager(tempDir("batch-d"), hostApiProvider = { FakeHost() })
+        val manager = PluginManager(tempDir("batch-d"), hostApiProvider = { FakeHost() }, jsEngine = NodeTestJsEngine())
 
         val sDeny = tempDir("batch-d-deny")
         File(sDeny, "manifest.json").writeText(
             """{"id":"deny_d","name":"无权D","version":"1.0.0","permissions":["http"],"tools":[{"name":"probe_d","description":"探测"}]}""",
         )
         File(sDeny, "main.js").writeText(
-            """function probe_d() { return JSON.stringify({ b: typeof mio.backup, st: typeof mio.storage, db: typeof mio.debug, dv: typeof mio.device }); }""",
+            """async function probe_d() { return JSON.stringify({ b: typeof mio.backup, st: typeof mio.storage, db: typeof mio.debug, dv: typeof mio.device }); }""",
         )
         manager.installFrom(sDeny, emptySet())
         val tDeny = manager.pluginTools().first { it.definition.name == "probe_d" }
@@ -68,16 +68,16 @@ class PluginSystemBridgesTest {
         )
         File(sFull, "main.js").writeText(
             """
-            function run_d() {
-              var est = mio.backup.summary();
-              var exp = mio.backup.exportBackup({ fileName: "snap.mcb" });
-              var rep = mio.storage.scanOrphans();
-              var cln = mio.storage.cleanOrphans(["session_logs"]);
-              var logs = mio.debug.networkLogs(10);
-              var lc = mio.debug.logcat(5);
-              var perm = mio.device.permissions();
-              var mob = mio.device.mobileStatus();
-              var pet = mio.device.updatePetSettings({ showInApp: false, autoSpeak: true });
+            async function run_d() {
+              const est = await mio.backup.summary();
+              const exp = await mio.backup.exportBackup({ fileName: "snap.mcb" });
+              const rep = await mio.storage.scanOrphans();
+              const cln = await mio.storage.cleanOrphans(["session_logs"]);
+              const logs = await mio.debug.networkLogs(10);
+              const lc = await mio.debug.logcat(5);
+              const perm = await mio.device.permissions();
+              const mob = await mio.device.mobileStatus();
+              const pet = await mio.device.updatePetSettings({ showInApp: false, autoSpeak: true });
               return JSON.stringify({ estBytes: est.totalBytes, expOk: exp.ok, orphans: rep.totalCount, deleted: cln.deletedItems, netCount: logs.length, lcCount: lc.length, notif: perm.notificationAllowed, adb: mob.adbState, autoSpeak: pet.autoSpeak });
             }
             """.trimIndent(),

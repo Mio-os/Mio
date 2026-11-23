@@ -1,0 +1,177 @@
+package com.mine.mio.core.plugin
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+// 插件沙箱异常：可读中文失败态（超内存/超时/脚本错误/桥失败/环境不支持的统一出口）。
+class PluginSandboxException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
+
+// 白名单桥：宿主能力的唯一暴露面——JS 只能按权限列表经异步 RPC 调用注册过的桥函数，返回值只收字符串或 null。
+fun interface PluginBridge {
+    fun call(arguments: List<String>): String?
+}
+
+// 插件 JS 执行引擎抽象：生产环境由 AndroidJsSandboxEngine（Jetpack JavaScriptEngine / 跨进程 V8）实现，
+// 桌面 JVM 单测可按需注入替身引擎验证桥接、工具与生命周期契约。
+interface PluginJsEngine : AutoCloseable {
+
+    // 在隔离沙箱中加载 preamble + script，并执行目标表达式（支持同步或 async/Promise 返回值）。
+    // 返回 null 表示 JS 返回 undefined/null；其余值统一转字符串。
+    suspend fun execute(
+        script: String,
+        scriptName: String = "plugin.js",
+        bridges: Map<String, PluginBridge> = emptyMap(),
+        preamble: String? = null,
+        entryExpression: String,
+        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+    ): String?
+
+    // 安装门预检：在无桥隔离沙箱内验证 main.js 语法正确且所有声明的工具/钩子均为函数。
+    suspend fun precheck(
+        script: String,
+        pluginId: String,
+        requiredFunctions: List<Pair<String, Boolean>>,
+    )
+
+    override fun close() = Unit
+
+    companion object {
+        const val DEFAULT_TIMEOUT_MS = 10_000L
+        const val TOOL_TIMEOUT_MS = 65_000L
+        const val POLL_TIMEOUT_MS = 65_000L
+        const val HOOK_TIMEOUT_MS = 35_000L
+
+        // 将任意 Kotlin 字符串编码为安全 JS 字符串字面量（含转义 U+2028/U+2029 行分隔符）。
+        fun jsStringLiteral(value: String): String = buildString(value.length + 16) {
+            append('"')
+            value.forEach { ch ->
+                when (ch) {
+                    '\\' -> append("\\\\")
+                    '"' -> append("\\\"")
+                    '\n' -> append("\\n")
+                    '\r' -> append("\\r")
+                    '\t' -> append("\\t")
+                    '\b' -> append("\\b")
+                    '\u000C' -> append("\\f")
+                    '\u2028' -> append("\\u2028")
+                    '\u2029' -> append("\\u2029")
+                    else -> if (ch.code < 0x20) {
+                        append("\\u%04x".format(ch.code))
+                    } else {
+                        append(ch)
+                    }
+                }
+            }
+            append('"')
+        }
+    }
+}
+
+// 桌面 JVM 无 Android 引擎时的轻量静态预检（供非设备单测；生产环境一律走 AndroidJsSandboxEngine 真 V8 干跑）。
+internal object PluginStaticScriptChecker {
+    fun precheck(script: String, requiredFunctions: List<Pair<String, Boolean>>) {
+        if (script.isBlank()) throw PluginException("main.js 不能为空")
+        requiredFunctions.distinctBy { it.first }.forEach { (fnName, isTool) ->
+            val escaped = Regex.escape(fnName)
+            val pattern = Regex(
+                """(?:^|[\s;])(?:async\s+)?function\s+$escaped\s*\(|(?:^|[\s;])(?:var|let|const)\s+$escaped\s*=|(?:globalThis|this)\.$escaped\s*=""",
+            )
+            if (!pattern.containsMatchIn(script)) {
+                val label = if (isTool) "工具函数" else "运行钩子函数"
+                throw PluginException("main.js 缺少$label $fnName（JS 契约：须定义同名函数）")
+            }
+        }
+    }
+}
+
+// V8 Isolate 异步双向 RPC 协议编解码与脚本装配（供 AndroidJsSandboxEngine 复用，保持每文件 ≤ 300 行）。
+internal object PluginJsRpc {
+    const val BRIDGE_PORT_NAME = "mio_bridge"
+    const val NULL_SENTINEL = "__MIO_JS_NULL__"
+
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    @Serializable
+    data class Request(val id: Int, val name: String, val args: List<String> = emptyList())
+
+    @Serializable
+    data class Response(val id: Int, val ok: Boolean, val value: String? = null, val error: String? = null)
+
+    fun handle(raw: String, bridges: Map<String, PluginBridge>): String {
+        val req = try {
+            json.decodeFromString(Request.serializer(), raw)
+        } catch (e: Throwable) {
+            return json.encodeToString(Response.serializer(), Response(id = -1, ok = false, error = "非法桥请求：${e.message}"))
+        }
+        val bridge = bridges[req.name]
+            ?: return json.encodeToString(Response.serializer(), Response(id = req.id, ok = false, error = "未授权或未注册的宿主桥：${req.name}"))
+        return try {
+            json.encodeToString(Response.serializer(), Response(id = req.id, ok = true, value = bridge.call(req.args)))
+        } catch (e: Throwable) {
+            json.encodeToString(Response.serializer(), Response(id = req.id, ok = false, error = e.message ?: e.javaClass.simpleName))
+        }
+    }
+
+    fun buildEvaluationScript(
+        allowedBridges: Set<String>,
+        preamble: String?,
+        userScript: String,
+        entryExpression: String,
+    ): String {
+        val allowedArray = allowedBridges.joinToString(",") { PluginJsEngine.jsStringLiteral(it) }
+        return buildString {
+            append(ASYNC_RPC_BOOTSTRAP.replace("__ALLOWED_BRIDGES__", allowedArray))
+            append('\n')
+            if (!preamble.isNullOrBlank()) {
+                append(preamble)
+                append('\n')
+            }
+            append(userScript)
+            append('\n')
+            append(
+                """
+                (async () => {
+                  const __mio_out = await ($entryExpression);
+                  return (__mio_out === undefined || __mio_out === null) ? "$NULL_SENTINEL" : String(__mio_out);
+                })();
+                """.trimIndent(),
+            )
+        }
+    }
+
+    private const val ASYNC_RPC_BOOTSTRAP = """
+        const __mio_allowed = new Set([__ALLOWED_BRIDGES__]);
+        function __mio_has(name) { return __mio_allowed.has(name); }
+        let __mio_port_promise = null;
+        let __mio_req_seq = 1;
+        const __mio_pending = new Map();
+        async function __mio_get_port() {
+          if (!__mio_port_promise) {
+            __mio_port_promise = Promise.resolve(android.getNamedPort("$BRIDGE_PORT_NAME")).then((port) => {
+              port.onmessage = (ev) => {
+                const raw = typeof ev === "string" ? ev : (ev && ev.data !== undefined ? ev.data : "");
+                let resp;
+                try { resp = JSON.parse(String(raw)); } catch (_) { return; }
+                const item = __mio_pending.get(resp.id);
+                if (!item) return;
+                __mio_pending.delete(resp.id);
+                if (resp.ok) item.resolve(resp.value === undefined ? null : resp.value);
+                else item.reject(new Error(resp.error || "宿主桥调用失败"));
+              };
+              return port;
+            });
+          }
+          return __mio_port_promise;
+        }
+        async function __mio_call(name, args) {
+          if (!__mio_allowed.has(name)) throw new Error("未授权的宿主桥：" + name);
+          const port = await __mio_get_port();
+          const id = __mio_req_seq++;
+          const list = Array.isArray(args) ? args.map((v) => (v === undefined || v === null) ? "" : String(v)) : [];
+          return await new Promise((resolve, reject) => {
+            __mio_pending.set(id, { resolve, reject });
+            port.postMessage(JSON.stringify({ id, name, args: list }));
+          });
+        }
+    """
+}

@@ -1,36 +1,48 @@
 plugins {
-    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.serialization)
-    `java-library`
 }
 
-java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
-}
+android {
+    namespace = "com.mine.mio.core.plugin"
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
-kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    defaultConfig {
+        minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
 dependencies {
-    // JS 引擎：Maven Central 单坐标、零 NDK、纯 JVM 可单测（插件生态方案 D3）
-    api(libs.rhino)
+    // 谷歌官方 Jetpack JavaScriptEngine：基于系统 WebView V8 的跨进程隔离沙箱（零 NDK、支持 ES2023+ / MessagePort）
+    api(libs.androidx.javascriptengine)
     // Tool 接口与 ToolDefinition（插件工具以 ToolSource.PLUGIN 进目录）
     api(project(":core:domain"))
-    // manifest.json 解析
+    // manifest.json 解析与异步桥载荷编解码
     implementation(libs.kotlinx.serialization.json)
-    // StateFlow（插件清单流）
+    // StateFlow 与协程异步桥接
     implementation(libs.kotlinx.coroutines.core)
-    // 纯 JVM 单测：样例执行 / 沙箱逃逸攻防 / 指令预算与超时 / manifest·manager·tool 契约（不碰 Android）
+
+    // 桌面 JVM 单测：清单校验 / 存储 / WebSocket 托管 / 权限门控桥 / 管理器与工具契约
     testImplementation(libs.junit.jupiter.api)
     testImplementation(kotlin("test"))
+    testImplementation(libs.kotlinx.coroutines.test)
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
+
+    // 真机 USB 仪器测试：独立测试包名验证真实 V8 JavaScriptSandbox / MessagePort / OOM 隔离与样例包端到端
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
 }
 
-tasks.test {
+tasks.withType<Test>().configureEach {
     useJUnitPlatform()
 }

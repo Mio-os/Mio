@@ -45,7 +45,7 @@ class PluginVoiceAndMediaWriteBridgesTest {
     fun `voice 与 media_write 权限分级与按权挂载严格生效`() = runBlocking {
         assertEquals(PluginPermissionTier.PRIVACY, PluginPermission.VOICE.tier)
         assertEquals(PluginPermissionTier.HIGH_RISK, PluginPermission.MEDIA_WRITE.tier)
-        val manager = PluginManager(tempDir("batch-a"), hostApiProvider = { FakeHost() })
+        val manager = PluginManager(tempDir("batch-a"), hostApiProvider = { FakeHost() }, jsEngine = NodeTestJsEngine())
 
         // 1) 仅有 media.read：看不到 voice，也看不到 importImage/videoToBase64
         val s1 = tempDir("batch-a-ro")
@@ -53,7 +53,7 @@ class PluginVoiceAndMediaWriteBridgesTest {
             """{"id":"ro_only","name":"只读","version":"1.0.0","permissions":["media.read"],"tools":[{"name":"probe","description":"探测"}]}""",
         )
         File(s1, "main.js").writeText(
-            """function probe() { return JSON.stringify({ voice: typeof mio.voice, imp: typeof mio.media.importImage, info: typeof mio.media.info }); }""",
+            """async function probe() { return JSON.stringify({ voice: typeof mio.voice, imp: typeof mio.media.importImage, info: typeof mio.media.info }); }""",
         )
         manager.installFrom(s1, emptySet())
         val t1 = manager.pluginTools().first { it.definition.name == "probe" }
@@ -69,15 +69,15 @@ class PluginVoiceAndMediaWriteBridgesTest {
         )
         File(s2, "main.js").writeText(
             """
-            function run_a() {
-              var ps = mio.voice.profiles();
-              var tts = mio.voice.tts("你好", { voice: "alloy" });
-              var asr = mio.voice.asr("AQID", { fileName: "a.wav" });
-              var ref = mio.media.importImage("AQID", "cat.png");
-              var del = mio.media.delete([ref]);
-              var vi = mio.media.videoInfo("mio-video://v1/v1");
-              var vb = mio.media.videoToBase64("mio-video://v1/v1");
-              return JSON.stringify({ pCount: ps.length, ttsB64: tts.base64, asrText: asr.text, ref: ref, del: del, vw: vi.width, vb: vb.base64 });
+            async function run_a() {
+              const ps = await mio.voice.profiles();
+              const tts = await mio.voice.tts("你好", { voice: "alloy" });
+              const asr = await mio.voice.asr("AQID", { fileName: "a.wav" });
+              const ref = await mio.media.importImage("AQID", "cat.png");
+              const del = await mio.media.delete([ref]);
+              const vi = await mio.media.videoInfo("mio-video://v1/v1");
+              const vb = await mio.media.videoToBase64("mio-video://v1/v1");
+              return JSON.stringify({ pCount: ps.length, ttsB64: tts.base64, asrText: asr.text, ref, del, vw: vi.width, vb: vb.base64 });
             }
             """.trimIndent(),
         )

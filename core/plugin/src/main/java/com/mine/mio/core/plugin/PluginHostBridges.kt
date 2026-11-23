@@ -200,63 +200,63 @@ internal object PluginHostBridges {
         }
     }
 
-    // 按需装配 ES5 mio.* 宿主命名空间：只有当对应底层桥已按权限注册时才挂载，未授权方法一律为 undefined。
+    // 按需装配现代异步 mio.* 宿主命名空间：只有当对应底层桥已按权限注册时才挂载，未授权方法一律为 undefined。
     val MIO_HOST_PREAMBLE: String = """
         mio.log = {
-          info: function(msg) { if (typeof __mio_log === "function") __mio_log("info", String(msg || "")); },
-          warn: function(msg) { if (typeof __mio_log === "function") __mio_log("warn", String(msg || "")); },
-          error: function(msg) { if (typeof __mio_log === "function") __mio_log("error", String(msg || "")); }
+          info: (msg) => (__mio_has("__mio_log") ? __mio_call("__mio_log", ["info", String(msg ?? "")]) : Promise.resolve()),
+          warn: (msg) => (__mio_has("__mio_log") ? __mio_call("__mio_log", ["warn", String(msg ?? "")]) : Promise.resolve()),
+          error: (msg) => (__mio_has("__mio_log") ? __mio_call("__mio_log", ["error", String(msg ?? "")]) : Promise.resolve())
         };
-        (function() {
-          var s = {};
-          if (typeof __mio_sessions_list === "function") {
-            s.list = function(opts) { return JSON.parse(__mio_sessions_list(JSON.stringify(opts || {}))); };
-            s.get = function(id) { return JSON.parse(__mio_sessions_get(String(id || ""))); };
+        (() => {
+          const s = {};
+          if (__mio_has("__mio_sessions_list")) {
+            s.list = async (opts) => JSON.parse(await __mio_call("__mio_sessions_list", [JSON.stringify(opts || {})]));
+            s.get = async (id) => JSON.parse(await __mio_call("__mio_sessions_get", [String(id ?? "")]));
           }
-          if (typeof __mio_sessions_create === "function") {
-            s.create = function(opts) { return JSON.parse(__mio_sessions_create(JSON.stringify(opts || {}))); };
-            s.update = function(id, patch) { return JSON.parse(__mio_sessions_update(String(id || ""), JSON.stringify(patch || {}))); };
-            s.delete = function(id) { return __mio_sessions_delete(String(id || "")) === "true"; };
+          if (__mio_has("__mio_sessions_create")) {
+            s.create = async (opts) => JSON.parse(await __mio_call("__mio_sessions_create", [JSON.stringify(opts || {})]));
+            s.update = async (id, patch) => JSON.parse(await __mio_call("__mio_sessions_update", [String(id ?? ""), JSON.stringify(patch || {})]));
+            s.delete = async (id) => (await __mio_call("__mio_sessions_delete", [String(id ?? "")])) === "true";
           }
           if (Object.keys(s).length > 0) mio.sessions = s;
 
-          var a = {};
-          if (typeof __mio_assistants_list === "function") {
-            a.list = function() { return JSON.parse(__mio_assistants_list()); };
-            a.get = function(id) { return JSON.parse(__mio_assistants_get(String(id || ""))); };
-            a.getDefault = function() { return JSON.parse(__mio_assistants_default()); };
-            a.getConfig = function(id) { return JSON.parse(__mio_assistants_config(String(id || ""))); };
+          const a = {};
+          if (__mio_has("__mio_assistants_list")) {
+            a.list = async () => JSON.parse(await __mio_call("__mio_assistants_list", []));
+            a.get = async (id) => JSON.parse(await __mio_call("__mio_assistants_get", [String(id ?? "")]));
+            a.getDefault = async () => JSON.parse(await __mio_call("__mio_assistants_default", []));
+            a.getConfig = async (id) => JSON.parse(await __mio_call("__mio_assistants_config", [String(id ?? "")]));
           }
-          if (typeof __mio_assistants_create === "function") {
-            a.create = function(opts) { return JSON.parse(__mio_assistants_create(JSON.stringify(opts || {}))); };
-            a.update = function(id, patch) { return JSON.parse(__mio_assistants_update(String(id || ""), JSON.stringify(patch || {}))); };
-            a.delete = function(id) { return __mio_assistants_delete(String(id || "")) === "true"; };
+          if (__mio_has("__mio_assistants_create")) {
+            a.create = async (opts) => JSON.parse(await __mio_call("__mio_assistants_create", [JSON.stringify(opts || {})]));
+            a.update = async (id, patch) => JSON.parse(await __mio_call("__mio_assistants_update", [String(id ?? ""), JSON.stringify(patch || {})]));
+            a.delete = async (id) => (await __mio_call("__mio_assistants_delete", [String(id ?? "")])) === "true";
           }
           if (Object.keys(a).length > 0) mio.assistants = a;
 
-          if (typeof __mio_models_list === "function") {
+          if (__mio_has("__mio_models_list")) {
             mio.models = {
-              list: function() { return JSON.parse(__mio_models_list()); },
-              getDefault: function() { return JSON.parse(__mio_models_default()); }
+              list: async () => JSON.parse(await __mio_call("__mio_models_list", [])),
+              getDefault: async () => JSON.parse(await __mio_call("__mio_models_default", []))
             };
           }
 
-          var m = {};
-          if (typeof __mio_messages_list === "function") {
-            m.list = function(sid, opts) { return JSON.parse(__mio_messages_list(String(sid || ""), JSON.stringify(opts || {}))); };
-            m.get = function(sid, mid) { return JSON.parse(__mio_messages_get(String(sid || ""), String(mid || ""))); };
+          const m = {};
+          if (__mio_has("__mio_messages_list")) {
+            m.list = async (sid, opts) => JSON.parse(await __mio_call("__mio_messages_list", [String(sid ?? ""), JSON.stringify(opts || {})]));
+            m.get = async (sid, mid) => JSON.parse(await __mio_call("__mio_messages_get", [String(sid ?? ""), String(mid ?? "")]));
           }
-          if (typeof __mio_messages_append === "function") {
-            m.append = function(sid, opts) { return JSON.parse(__mio_messages_append(String(sid || ""), JSON.stringify(opts || {}))); };
-            m.delete = function(sid, mid) { return __mio_messages_delete(String(sid || ""), String(mid || "")) === "true"; };
+          if (__mio_has("__mio_messages_append")) {
+            m.append = async (sid, opts) => JSON.parse(await __mio_call("__mio_messages_append", [String(sid ?? ""), JSON.stringify(opts || {})]));
+            m.delete = async (sid, mid) => (await __mio_call("__mio_messages_delete", [String(sid ?? ""), String(mid ?? "")])) === "true";
           }
           if (Object.keys(m).length > 0) mio.messages = m;
 
-          if (typeof __mio_agent_send === "function") {
+          if (__mio_has("__mio_agent_send")) {
             mio.agent = {
-              send: function(sid, opts) { return JSON.parse(__mio_agent_send(String(sid || ""), JSON.stringify(opts || {}))); },
-              stop: function(sid) { return __mio_agent_stop(String(sid || "")) === "true"; },
-              status: function(sid) { return JSON.parse(__mio_agent_status(String(sid || ""))); }
+              send: async (sid, opts) => JSON.parse(await __mio_call("__mio_agent_send", [String(sid ?? ""), JSON.stringify(opts || {})])),
+              stop: async (sid) => (await __mio_call("__mio_agent_stop", [String(sid ?? "")])) === "true",
+              status: async (sid) => JSON.parse(await __mio_call("__mio_agent_status", [String(sid ?? "")]))
             };
           }
         })();

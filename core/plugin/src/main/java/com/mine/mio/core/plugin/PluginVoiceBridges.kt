@@ -38,20 +38,20 @@ internal object PluginVoiceBridges {
     }
 
     val MIO_VOICE_PREAMBLE: String = """
-        if (typeof __mio_voice_profiles === "function") {
+        if (__mio_has("__mio_voice_profiles")) {
           mio.voice = {
-            profiles: function() { return JSON.parse(__mio_voice_profiles()); },
-            tts: function(textOrOpts, opts) {
-              var req = typeof textOrOpts === "string"
-                ? { text: textOrOpts, profileId: (opts && opts.profileId) || null, voice: (opts && opts.voice) || null, format: (opts && opts.format) || null, instruction: (opts && opts.instruction) || null }
+            profiles: async () => JSON.parse(await __mio_call("__mio_voice_profiles", [])),
+            tts: async (textOrOpts, opts) => {
+              const req = typeof textOrOpts === "string"
+                ? { text: textOrOpts, profileId: opts?.profileId || null, voice: opts?.voice || null, format: opts?.format || null, instruction: opts?.instruction || null }
                 : (textOrOpts || {});
-              return JSON.parse(__mio_voice_tts(JSON.stringify(req)));
+              return JSON.parse(await __mio_call("__mio_voice_tts", [JSON.stringify(req)]));
             },
-            asr: function(b64OrOpts, opts) {
-              var req = typeof b64OrOpts === "string"
-                ? { audioBase64: b64OrOpts, fileName: (opts && opts.fileName) || "audio.wav", language: (opts && opts.language) || "", prompt: (opts && opts.prompt) || "", profileId: (opts && opts.profileId) || null }
+            asr: async (b64OrOpts, opts) => {
+              const req = typeof b64OrOpts === "string"
+                ? { audioBase64: b64OrOpts, fileName: opts?.fileName || "audio.wav", language: opts?.language || "", prompt: opts?.prompt || "", profileId: opts?.profileId || null }
                 : (b64OrOpts || {});
-              return JSON.parse(__mio_voice_asr(JSON.stringify(req)));
+              return JSON.parse(await __mio_call("__mio_voice_asr", [JSON.stringify(req)]));
             }
           };
         }

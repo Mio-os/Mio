@@ -52,30 +52,26 @@ internal object PluginWebSocketBridges {
     }
 
     val MIO_WS_PREAMBLE: String = """
-        if (typeof __mio_ws_connect === "function") {
+        if (__mio_has("__mio_ws_connect")) {
           mio.ws = {
-            connect: function(urlOrOpts, opts) {
-              var req = typeof urlOrOpts === "string"
-                ? { url: urlOrOpts, headers: (opts && opts.headers) || {}, connectionId: (opts && opts.connectionId) || "default" }
+            connect: async (urlOrOpts, opts) => {
+              const req = typeof urlOrOpts === "string"
+                ? { url: urlOrOpts, headers: opts?.headers || {}, connectionId: opts?.connectionId || "default" }
                 : (urlOrOpts || {});
-              return JSON.parse(__mio_ws_connect(JSON.stringify(req)));
+              return JSON.parse(await __mio_call("__mio_ws_connect", [JSON.stringify(req)]));
             },
-            send: function(data, connectionId) {
-              var payload = typeof data === "string" ? data : JSON.stringify(data === undefined ? "" : data);
-              return __mio_ws_send(String(connectionId || "default"), payload) === "true";
+            send: async (data, connectionId) => {
+              const payload = typeof data === "string" ? data : JSON.stringify(data === undefined ? "" : data);
+              return (await __mio_call("__mio_ws_send", [String(connectionId || "default"), payload])) === "true";
             },
-            close: function(codeOrOpts, reason, connectionId) {
-              var req = (codeOrOpts && typeof codeOrOpts === "object")
+            close: async (codeOrOpts, reason, connectionId) => {
+              const req = (codeOrOpts && typeof codeOrOpts === "object")
                 ? codeOrOpts
                 : { code: codeOrOpts || 1000, reason: reason || "", connectionId: connectionId || "default" };
-              return __mio_ws_close(JSON.stringify(req)) === "true";
+              return (await __mio_call("__mio_ws_close", [JSON.stringify(req)])) === "true";
             },
-            status: function(connectionId) {
-              return JSON.parse(__mio_ws_status(String(connectionId || "default")));
-            },
-            list: function() {
-              return JSON.parse(__mio_ws_list());
-            }
+            status: async (connectionId) => JSON.parse(await __mio_call("__mio_ws_status", [String(connectionId || "default")])),
+            list: async () => JSON.parse(await __mio_call("__mio_ws_list", []))
           };
         }
     """.trimIndent()

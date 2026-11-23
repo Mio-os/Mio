@@ -71,7 +71,7 @@ class PluginHostAndRuntimeTest {
         val dir = tempDir("rt-precheck")
         File(dir, "manifest.json").writeText(runtimeManifest())
         File(dir, "main.js").writeText("function on_start() {}\nfunction on_poll() {}")
-        val manager = PluginManager(tempDir("rt-plugins"))
+        val manager = PluginManager(tempDir("rt-plugins"), jsEngine = NodeTestJsEngine())
         val ex = assertThrows(PluginException::class.java) {
             manager.installFrom(dir, emptySet())
         }
@@ -81,7 +81,7 @@ class PluginHostAndRuntimeTest {
     @Test
     fun `未声明的内部 API 在沙箱中一律 undefined，已声明的正常调用`() = runBlocking {
         val fakeHost = FakeHostApi()
-        val manager = PluginManager(tempDir("perm-gate"), hostApiProvider = { fakeHost })
+        val manager = PluginManager(tempDir("perm-gate"), hostApiProvider = { fakeHost }, jsEngine = NodeTestJsEngine())
         val staging = tempDir("perm-stage")
         File(staging, "manifest.json").writeText(
             """
@@ -98,17 +98,17 @@ class PluginHostAndRuntimeTest {
         )
         File(staging, "main.js").writeText(
             """
-            function check_api() {
-              var sList = mio.sessions.list({});
-              var hasWrite = typeof mio.sessions.create;
-              var hasMessages = typeof mio.messages;
-              var hasModels = typeof mio.models;
-              var sendRes = mio.agent.send(sList[0].id, { text: "hello" });
+            async function check_api() {
+              const sList = await mio.sessions.list({});
+              const hasWrite = typeof mio.sessions.create;
+              const hasMessages = typeof mio.messages;
+              const hasModels = typeof mio.models;
+              const sendRes = await mio.agent.send(sList[0].id, { text: "hello" });
               return JSON.stringify({
                 count: sList.length,
-                hasWrite: hasWrite,
-                hasMessages: hasMessages,
-                hasModels: hasModels,
+                hasWrite,
+                hasMessages,
+                hasModels,
                 runId: sendRes.runId
               });
             }
@@ -128,21 +128,21 @@ class PluginHostAndRuntimeTest {
     @Test
     fun `PluginRuntimeBridge 正常驱动 onStart onPoll onEvent 并回写 kv`() = runBlocking {
         val fakeHost = FakeHostApi()
-        val manager = PluginManager(tempDir("rt-bridge"), hostApiProvider = { fakeHost })
+        val manager = PluginManager(tempDir("rt-bridge"), hostApiProvider = { fakeHost }, jsEngine = NodeTestJsEngine())
         val staging = tempDir("rt-stage")
         File(staging, "manifest.json").writeText(runtimeManifest())
         File(staging, "main.js").writeText(
             """
-            function on_start() {
-              mio.kv.set("started", "yes");
+            async function on_start() {
+              await mio.kv.set("started", "yes");
             }
-            function on_poll() {
-              var created = mio.sessions.create({ title: "来自轮询" });
-              mio.kv.set("created_sid", created.id);
-              mio.agent.send(created.id, { text: "ping" });
+            async function on_poll() {
+              const created = await mio.sessions.create({ title: "来自轮询" });
+              await mio.kv.set("created_sid", created.id);
+              await mio.agent.send(created.id, { text: "ping" });
             }
-            function on_event(ev) {
-              mio.kv.set("last_event", ev.type + ":" + ev.text);
+            async function on_event(ev) {
+              await mio.kv.set("last_event", ev.type + ":" + ev.text);
             }
             """.trimIndent(),
         )

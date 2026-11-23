@@ -37,14 +37,14 @@ class PluginMediaBridgesTest {
     fun `未声明 media_read 时 mio_media 为 undefined，声明后可正常读取信息与内容`() = runBlocking {
         assertEquals(PluginPermissionTier.PRIVACY, PluginPermission.MEDIA_READ.tier)
         val fakeHost = FakeMediaHost()
-        val manager = PluginManager(tempDir("media-plugins"), hostApiProvider = { fakeHost })
+        val manager = PluginManager(tempDir("media-plugins"), hostApiProvider = { fakeHost }, jsEngine = NodeTestJsEngine())
 
         // 1) 未声明 media.read
         val s1 = tempDir("media-deny")
         File(s1, "manifest.json").writeText(
             """{"id":"no_media","name":"无媒体","version":"1.0.0","permissions":["http"],"tools":[{"name":"probe","description":"探测"}]}""",
         )
-        File(s1, "main.js").writeText("""function probe() { return typeof mio.media; }""")
+        File(s1, "main.js").writeText("""async function probe() { return typeof mio.media; }""")
         manager.installFrom(s1, emptySet())
         val t1 = manager.pluginTools().first { it.definition.name == "probe" }
         val r1 = t1.invoke(JsonObject(emptyMap()), ToolCallContext(t1, "probe", JsonObject(emptyMap()), "s1"))
@@ -57,12 +57,12 @@ class PluginMediaBridgesTest {
         )
         File(s2, "main.js").writeText(
             """
-            function inspect() {
-              var info = mio.media.info("mio-image://v1/img-1");
-              var url = mio.media.outboundUrl("mio-image://v1/img-1");
-              var noUrl = mio.media.outboundUrl("mio-image://v1/local");
-              var b64 = mio.media.toBase64("mio-image://v1/local");
-              return JSON.stringify({ w: info.width, url: url, noUrl: noUrl, b64: b64.base64 });
+            async function inspect() {
+              const info = await mio.media.info("mio-image://v1/img-1");
+              const url = await mio.media.outboundUrl("mio-image://v1/img-1");
+              const noUrl = await mio.media.outboundUrl("mio-image://v1/local");
+              const b64 = await mio.media.toBase64("mio-image://v1/local");
+              return JSON.stringify({ w: info.width, url, noUrl, b64: b64.base64 });
             }
             """.trimIndent(),
         )

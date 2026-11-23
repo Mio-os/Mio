@@ -6,23 +6,21 @@ import com.mine.mio.core.domain.tool.PluginRuntimeDescriptor
 import com.mine.mio.core.domain.tool.PluginRuntimeEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.json.Json
 
 // 插件后台运行适配器（core:plugin 实现 PluginRuntimeAdapter）：
-// 仅负责把 manifest.runtime 映射为描述符并在 Rhino 沙箱内执行 onStart / onPoll / onEvent，零业务逻辑。
+// 仅负责把 manifest.runtime 映射为描述符并在隔离 V8 沙箱内执行 async/sync onStart / onPoll / onEvent，零业务逻辑。
 class PluginRuntimeBridge(
     private val pluginManager: PluginManager,
     scope: CoroutineScope,
-    private val startSandbox: PluginSandbox = PluginSandbox(timeoutMs = HOOK_TIMEOUT_MS),
-    private val pollSandbox: PluginSandbox = PluginSandbox(timeoutMs = POLL_TIMEOUT_MS),
-    private val eventSandbox: PluginSandbox = PluginSandbox(timeoutMs = HOOK_TIMEOUT_MS),
+    private val engine: PluginJsEngine? = null,
+    private val hookTimeoutMs: Long = PluginJsEngine.HOOK_TIMEOUT_MS,
+    private val pollTimeoutMs: Long = PluginJsEngine.POLL_TIMEOUT_MS,
 ) : PluginRuntimeAdapter {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -41,46 +39,39 @@ class PluginRuntimeBridge(
     override suspend fun start(pluginId: String) {
         val plugin = findEnabled(pluginId) ?: return
         val fn = plugin.manifest.runtime?.onStart?.takeIf { it.isNotBlank() } ?: return
-        runHook(plugin, fn, startSandbox, extraBridges = emptyMap(), callArgExpr = "")
+        runHook(plugin, fn, hookTimeoutMs, "$fn()")
     }
 
     override suspend fun poll(pluginId: String) {
         val plugin = findEnabled(pluginId) ?: return
         val fn = plugin.manifest.runtime?.onPoll?.takeIf { it.isNotBlank() } ?: return
-        runHook(plugin, fn, pollSandbox, extraBridges = emptyMap(), callArgExpr = "")
+        runHook(plugin, fn, pollTimeoutMs, "$fn()")
     }
 
     override suspend fun dispatchEvent(pluginId: String, event: PluginRuntimeEvent) {
         val plugin = findEnabled(pluginId) ?: return
         val fn = plugin.manifest.runtime?.onEvent?.takeIf { it.isNotBlank() } ?: return
-        val payload = json.encodeToString(PluginRuntimeEvent.serializer(), event)
-        runHook(
-            plugin = plugin,
-            fnName = fn,
-            sandbox = eventSandbox,
-            extraBridges = mapOf("__mio_runtime_event" to PluginBridge { payload }),
-            callArgExpr = "JSON.parse(__mio_runtime_event())",
-        )
+        val payloadLiteral = PluginJsEngine.jsStringLiteral(json.encodeToString(PluginRuntimeEvent.serializer(), event))
+        runHook(plugin, fn, hookTimeoutMs, "$fn(JSON.parse($payloadLiteral))")
     }
 
     private suspend fun runHook(
         plugin: InstalledPlugin,
         fnName: String,
-        sandbox: PluginSandbox,
-        extraBridges: Map<String, PluginBridge>,
-        callArgExpr: String,
+        timeoutMs: Long,
+        entryExpression: String,
     ) {
-        val bridges = pluginManager.bridgesFor(plugin.manifest) + extraBridges
+        val activeEngine = engine ?: pluginManager.requireJsEngine()
+        val bridges = pluginManager.bridgesFor(plugin.manifest)
         try {
-            runInterruptible(Dispatchers.IO) {
-                val callExpr = "${plugin.script}\n;$fnName($callArgExpr);"
-                sandbox.execute(
-                    script = callExpr,
-                    scriptName = "${plugin.manifest.id}/$fnName.js",
-                    bridges = bridges,
-                    preamble = PluginBridges.MIO_BRIDGE_PREAMBLE,
-                )
-            }
+            activeEngine.execute(
+                script = plugin.script,
+                scriptName = "${plugin.manifest.id}/$fnName.js",
+                bridges = bridges,
+                preamble = PluginBridges.MIO_BRIDGE_PREAMBLE,
+                entryExpression = entryExpression,
+                timeoutMs = timeoutMs,
+            )
         } catch (e: CancellationException) {
             throw e
         }
@@ -111,10 +102,5 @@ class PluginRuntimeBridge(
             missingRequiredSettings = missing,
             configRevision = revision,
         )
-    }
-
-    companion object {
-        const val POLL_TIMEOUT_MS = 65_000L
-        const val HOOK_TIMEOUT_MS = 35_000L
     }
 }

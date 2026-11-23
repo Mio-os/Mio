@@ -62,11 +62,11 @@ class QqBotPluginPackageTest {
         val fakeWs = PluginWebSocketClient { req, listener -> FakeWsSession(req, listener).also { wsSessions += it } }
         val host = FakeHost()
         val root = Files.createTempDirectory("qq-bot-test").toFile()
-        val manager = PluginManager(File(root, "plugins"), httpClient = fakeHttp, hostApiProvider = { host }, webSocketClient = fakeWs)
+        val manager = PluginManager(File(root, "plugins"), httpClient = fakeHttp, hostApiProvider = { host }, webSocketClient = fakeWs, jsEngine = NodeTestJsEngine())
 
         val staged = manager.stageFromZip(locateZip().readBytes(), File(root, "staging"))
         assertEquals("qq_bot", staged.manifest.id)
-        assertEquals("1.1.0", staged.manifest.version)
+        assertEquals("2.0.0", staged.manifest.version)
         assertTrue("ws" in staged.manifest.permissions && "media.read" in staged.manifest.permissions)
         assertEquals(listOf("qq_style"), staged.skillNames)
 

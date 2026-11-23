@@ -97,11 +97,11 @@ class TelegramBotPluginPackageTest {
 
         val host = FakeHost()
         val root = Files.createTempDirectory("tg-v21-test").toFile()
-        val manager = PluginManager(File(root, "plugins"), httpClient = fakeHttp, hostApiProvider = { host })
+        val manager = PluginManager(File(root, "plugins"), httpClient = fakeHttp, hostApiProvider = { host }, jsEngine = NodeTestJsEngine())
         val staged = manager.stageFromZip(locateZip().readBytes(), File(root, "staging"))
 
         assertEquals("telegram_bot", staged.manifest.id)
-        assertEquals("2.1.0", staged.manifest.version)
+        assertEquals("3.0.0", staged.manifest.version)
         assertEquals(4, staged.manifest.settings.size)
         assertTrue("media.read" in staged.manifest.permissions)
         assertTrue("voice" in staged.manifest.permissions)

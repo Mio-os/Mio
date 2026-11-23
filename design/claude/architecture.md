@@ -23,7 +23,7 @@
 - 同一权限决定归执行入口的一处策略。工具发现和实际调用可以复用该策略，执行器负责按授权解析真实目标、核对当前资源是否仍在同一工作区、处理失败与取消。等待期间授权或目标发生变化时，在产生副作用前核对有效性。新增限制须能指向具体的权限变化、资源边界或执行契约。
 - Harness 的会话档位负责工具调用的放行、拒绝和审批。文件只读放行只读调用，自主模式放行常规操作并对危险调用请求批准，完全访问一次授权后放行可用工具的调用。工作区和各能力模块各自决定资源范围、启用状态与系统权限。切换 Harness 档位只改变工具调用的决策。
 - 用户配置的定时、后台任务和子代理按自己的运行来源和授权范围执行。开发时由用户操作和验收 UI 的规定见 [ops.md](ops.md) §9，作用域是开发协作。App 内 Agent 的设备工具按产品授权执行。
-- **插件与宿主 API 三档围栏（无数据红线）**：凡用户可达的领域数据与能力（含高敏配置、凭据、备份、系统与设备能力）均可经标准 `mio.*` 宿主 API 开放，不设「永远不开放」的数据红线。风险判定集中在安装入口分三档完成：第一级（`STANDARD`）默认无警告放行；第二级（`PRIVACY`）安装弹窗提醒隐私范围；第三级（`HIGH_RISK`）在用户点安装后触发强制二次确认，逐项点名高敏数据与写入控制范围，确认后即按已授范围连续执行。JS 沙箱仅保留 `DenyAllShutter` 禁无审计 Java 反射，保证一切能力必经权限声明与安装围栏。详版 → [插件宿主 API 平台实现](../docs/插件宿主API实现.md)。
+- **插件与宿主 API 三档围栏（无数据红线）**：凡用户可达的领域数据与能力（含高敏配置、凭据、备份、系统与设备能力）均可经标准 `mio.*` 宿主 API 开放，不设「永远不开放」的数据红线。风险判定集中在安装入口分三档完成：第一级（`STANDARD`）默认无警告放行；第二级（`PRIVACY`）安装弹窗提醒隐私范围；第三级（`HIGH_RISK`）在用户点安装后触发强制二次确认，逐项点名高敏数据与写入控制范围，确认后即按已授范围连续执行。JS 运行于 Jetpack `JavaScriptEngine` 跨进程隔离 V8 沙箱，一切宿主能力必经白名单异步桥与权限门控暴露，无法绕过安装围栏。详版 → [插件宿主 API 平台实现](../docs/插件宿主API实现.md)。
 
 当前档位与逐次审批行为见 [Harness 会话权限实现](../docs/Harness会话权限实现.md)。旧版 ST 接入规则归 [历史方案档案](../功能/ST边界/方案.md)。
 
@@ -53,7 +53,7 @@ Mio/
     ├── datastore/      #   数据：DataStore 设置（依赖 model）
     ├── network/        #   数据：网络（SSE / 远端模型目录 / 嵌入·精排客户端，依赖 domain+model）
     ├── tools/          #   工具引擎：MCP 客户端 + 本地工具组（catalog/dispatcher 实现，依赖 domain+model）
-    ├── plugin/         #   插件引擎：Rhino 沙箱（ClassShutter 全拒 + 指令预算 + 墙钟超时 + 白名单桥；纯 JVM，见 §2.1）
+    ├── plugin/         #   插件引擎：Jetpack JavaScriptEngine 跨进程 V8 沙箱（独立进程 + 堆上限 + 超时强杀 + MessagePort 异步白名单桥；android-library，见 §2.1）
     ├── knowledge/      #   知识库引擎：RAG 形态 A（独立桶 knowledge.db + 切块/嵌入/余弦/精排/search_knowledge，见 §5）
     ├── workenv/        #   AI 工作环境引擎：L0 纯 Kotlin 文件沙箱 + L1 静态二进制（PathGuard / 双轨搜索 / envs 目录树即真相，见 §9）
     ├── audio/         #   录音能力：AudioSource 接口 + AudioRecorder（WAV 封装，纯协程零项目依赖）
@@ -86,7 +86,7 @@ Mio/
 | `core:audio` | Android 录音、WAV 封装、音频文件解码、ASR/TTS 交互及播放响度。通过域服务复用语音配置与合成。 | 持有界面与 Agent 任务状态 |
 | `core:live2d` | Cubism Android 原生库、Framework 与 alive2d JNI。 | 会话、语音、模型资产与界面状态 |
 | `core:automation` | 自动化引擎：处理任务启停、触发来源和派发，记录运行结果；系统任务经 TaskRunner 接入 | 放 UI、在编排器内实现任务业务 |
-| `core:plugin` | 插件引擎：Rhino 沙箱（互操作关死 + ClassShutter 全拒 + 指令预算 + 墙钟超时 + 白名单桥 = 宿主能力唯一暴露面）+ manifest 解析校验 + PluginManager 安装门（zip-slip 守卫/干跑/撞名拒装）+ 插件工具（ToolSource.PLUGIN，审批默认 ASK） | 碰 Android、开放 Java 互操作、生产路径使用无守卫形态（UnguardedRhino 仅测试引用）、绕过安装门直写 plugins 目录 |
+| `core:plugin` | 插件引擎：Jetpack `JavaScriptEngine` 跨进程 V8 沙箱（`AndroidJsSandboxEngine` + `PluginJsEngine` 抽象 + 堆内存上限 + 超时强杀 + `MessagePort` 异步白名单桥）+ manifest 解析校验 + `PluginManager` 安装门（zip-slip 守卫/V8 干跑/撞名拒装）+ 插件工具（`ToolSource.PLUGIN`，审批默认 `ASK`） | 放 UI、绕过权限白名单暴露未授权桥、绕过安装门直写 plugins 目录 |
 | `core:database` | Room 数据库/实体/DAO（实体为纯 Room + String） | 依赖 core:model、放 UI |
 | `core:datastore` | DataStore 设置底层读写（Settings/Selection） | 依赖 database/network、放 UI |
 | `core:network` | 网络请求：SSE 流式 + 远端模型目录 + 嵌入/精排 + 图像生成 + 语音 ASR/TTS 客户端 + 抓包采集（debug/：拦截器 + 响应体三通管 + 环形缓冲） | 依赖 repository、放 UI |
@@ -138,7 +138,7 @@ feature:pets ──→ core:audio + core:live2d （语音与本地 Live2D 渲染
 core:audio ──→ core:model + core:domain （音频设备、语音控制器及播放响度）
 core:live2d ──→ 无内部模块 （Android NDK / CMake + 既有 JNI ABI）
 core:automation ──→ core:model + core:domain （触发、派发与记录；任务体经 TaskRunner 接口接入）
-core:plugin ──→ core:domain （Rhino 沙箱 + manifest/manager/插件工具：纯 Kotlin JVM · java-library，外部坐标 org.mozilla:rhino + kotlinx-serialization/coroutines；方案 → design/功能/插件生态/方案.md）
+core:plugin ──→ core:domain （Jetpack JavaScriptEngine 跨进程 V8 沙箱 + manifest/manager/插件工具：android-library，外部坐标 androidx.javascriptengine:javascriptengine + kotlinx-serialization/coroutines；成品 → design/docs/插件宿主API实现.md）
 core:tools ──→ core:model + core:domain    （实现接口 + 用模型：MCP/本地工具引擎）
 core:browser ──→ core:model + core:domain + core:tools （Tool 契约、WebGrab URL 规范化和 WebView 释放；app 装配工具组和 Activity 宿主）
 core:knowledge ──→ core:model + core:domain （实现知识库两接口；Room 独立桶 knowledge.db 自持，不碰主库）
@@ -383,7 +383,7 @@ core/repository/src/main/java/com/mine/mio/core/repository/
 
 ## 6. 包结构：横向共享（`core:model` / `core:designsystem`）
 
-> `core` 拆 **24 个子模块**（数量以 `settings.gradle.kts` 为准，防漂移）：`model`（领域模型）、`domain`（业务 + 接口，见 §4）、`session`（会话事件日志，M0，见 §12）、`agent`（Agent 主循环，M1，见 §13）、`kernel`（运行调度壳，P1，见 §14）、`flow`（流程引擎）、`audio`（录音能力）、`automation`（自动化引擎）、`database` / `datastore` / `network`（数据叶子，见 §5）、`tools`（工具引擎：MCP + 本地工具）、`plugin`（插件引擎：Rhino 沙箱，方案 → design/功能/插件生态/方案.md）、`knowledge`（知识库引擎，见 §7）、`workenv`（AI 工作环境引擎，见 §9）、`memory`（记忆引擎）、`skill`（技能引擎：全局文件资产 + skill/skill_list 工具，成品 = design/docs/技能实现.md）、`mobile`（手机自动化操控引擎：无障碍/视觉/ADB 三通道 mobile_* 二十件，方案 → design/功能/MobileUse/方案.md）、`backup`（数据备份引擎，消费面 = feature:datamanage）、`renderengine`（渲染引擎，见 §8）、`highlight`（代码语法高亮，自研轻量引擎，历史溯源见其 NOTICE.md）、`a2ui`（A2UI 愈合器，自研独立可删位，见 §2.1）、`repository`（实现汇聚，见 §5.4）、`designsystem`（设计系统）。
+> `core` 拆 **24 个子模块**（数量以 `settings.gradle.kts` 为准，防漂移）：`model`（领域模型）、`domain`（业务 + 接口，见 §4）、`session`（会话事件日志，M0，见 §12）、`agent`（Agent 主循环，M1，见 §13）、`kernel`（运行调度壳，P1，见 §14）、`flow`（流程引擎）、`audio`（录音能力）、`automation`（自动化引擎）、`database` / `datastore` / `network`（数据叶子，见 §5）、`tools`（工具引擎：MCP + 本地工具）、`plugin`（插件引擎：Jetpack JavaScriptEngine 跨进程 V8 沙箱，成品 = design/docs/插件宿主API实现.md）、`knowledge`（知识库引擎，见 §7）、`workenv`（AI 工作环境引擎，见 §9）、`memory`（记忆引擎）、`skill`（技能引擎：全局文件资产 + skill/skill_list 工具，成品 = design/docs/技能实现.md）、`mobile`（手机自动化操控引擎：无障碍/视觉/ADB 三通道 mobile_* 二十件，方案 → design/功能/MobileUse/方案.md）、`backup`（数据备份引擎，消费面 = feature:datamanage）、`renderengine`（渲染引擎，见 §8）、`highlight`（代码语法高亮，自研轻量引擎，历史溯源见其 NOTICE.md）、`a2ui`（A2UI 愈合器，自研独立可删位，见 §2.1）、`repository`（实现汇聚，见 §5.4）、`designsystem`（设计系统）。
 
 ### 6.1 `core:model` — 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 
