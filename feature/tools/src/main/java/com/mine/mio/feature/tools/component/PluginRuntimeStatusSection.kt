@@ -1,93 +1,99 @@
 package com.mine.mio.feature.tools.component
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
-import com.mine.mio.core.designsystem.component.ReadOnlyFieldRow
-import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.tool.DaemonState
 import com.mine.mio.core.domain.tool.PluginRuntimeStatus
 import com.mine.mio.feature.tools.R
 
-// 后台插件运行态与强力保活权限区：展示运行态、前台保活服务态（含报错透出）与系统保活权限快捷入口。
+private val TrailingChevronSize = 18.dp
+
+// 插件运行与开关分组：启用开关 +（仅后台插件）运行状态、后台保活服务与系统权限入口。
 @Composable
 internal fun PluginRuntimeStatusSection(
+    enabled: Boolean,
+    hasRuntime: Boolean,
     status: PluginRuntimeStatus?,
     daemonState: DaemonState,
-    batteryIgnored: Boolean,
-    notificationAllowed: Boolean,
-    onRequestBatteryOptimization: () -> Unit,
-    onOpenNotificationSettings: () -> Unit,
-    onOpenAutoStartSettings: () -> Unit,
+    onEnabledChange: (Boolean) -> Unit,
+    onOpenPermissions: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val statusText = formatRuntimeStatus(status)
-    val daemonValue = when {
-        daemonState.running -> stringResource(R.string.tools_plugin_daemon_running)
-        !daemonState.lastError.isNullOrBlank() -> daemonState.lastError!!
-        else -> stringResource(R.string.tools_plugin_daemon_idle)
+    val (statusLabel, statusColor) = runtimeStatusStyle(status)
+    val statusDetail = runtimeStatusDetail(status)
+    val daemonLabel = stringResource(
+        if (daemonState.running) R.string.tools_plugin_daemon_running else R.string.tools_plugin_daemon_idle,
+    )
+    val daemonColor = when {
+        daemonState.running -> MaterialTheme.textColors.success
+        !daemonState.lastError.isNullOrBlank() -> MaterialTheme.textColors.danger
+        else -> MaterialTheme.textColors.secondary
     }
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-    ) {
-        ReadOnlyFieldRow(
-            label = stringResource(R.string.tools_plugin_runtime_status_label),
-            value = statusText,
+    CardGroup(modifier = modifier, title = { Text(stringResource(R.string.tools_plugin_section_runtime)) }) {
+        item(
+            headlineContent = { Text(stringResource(R.string.tools_plugin_enabled)) },
+            trailingContent = { Switch(checked = enabled, onCheckedChange = onEnabledChange) },
         )
-        ReadOnlyFieldRow(
-            label = stringResource(R.string.tools_plugin_daemon_label),
-            value = daemonValue,
-        )
-        CardGroup(title = { Text(stringResource(R.string.tools_plugin_keepalive_section)) }) {
+        if (hasRuntime) {
             item(
-                onClick = onOpenNotificationSettings,
-                headlineContent = { Text(stringResource(R.string.tools_plugin_notify_title)) },
-                supportingContent = {
-                    Text(
-                        stringResource(
-                            if (notificationAllowed) R.string.tools_plugin_notify_granted else R.string.tools_plugin_notify_needed,
-                        ),
-                    )
+                headlineContent = { Text(stringResource(R.string.tools_plugin_runtime_status_label)) },
+                supportingContent = statusDetail?.let { detail -> { Text(detail, color = statusColor) } },
+                trailingContent = { Text(statusLabel, color = statusColor) },
+            )
+            item(
+                headlineContent = { Text(stringResource(R.string.tools_plugin_daemon_label)) },
+                supportingContent = daemonState.lastError?.takeIf(String::isNotBlank)?.let { err ->
+                    { Text(err, color = MaterialTheme.textColors.danger) }
                 },
+                trailingContent = { Text(daemonLabel, color = daemonColor) },
             )
-            item(
-                onClick = onRequestBatteryOptimization,
-                headlineContent = { Text(stringResource(R.string.tools_plugin_battery_title)) },
-                supportingContent = {
-                    Text(
-                        stringResource(
-                            if (batteryIgnored) R.string.tools_plugin_battery_granted else R.string.tools_plugin_battery_needed,
-                        ),
-                    )
-                },
-            )
-            item(
-                onClick = onOpenAutoStartSettings,
-                headlineContent = { Text(stringResource(R.string.tools_plugin_autostart_title)) },
-                supportingContent = { Text(stringResource(R.string.tools_plugin_autostart_desc)) },
-            )
+            if (onOpenPermissions != null) {
+                item(
+                    onClick = onOpenPermissions,
+                    headlineContent = { Text(stringResource(R.string.tools_plugin_system_permissions)) },
+                    trailingContent = {
+                        Icon(
+                            imageVector = AppIcons.Chevron_Right,
+                            contentDescription = null,
+                            modifier = Modifier.size(TrailingChevronSize),
+                            tint = MaterialTheme.colorScheme.outline,
+                        )
+                    },
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun formatRuntimeStatus(status: PluginRuntimeStatus?): String {
-    if (status == null) return stringResource(R.string.tools_plugin_runtime_idle)
-    return when (status.state) {
-        PluginRuntimeStatus.State.RUNNING -> stringResource(R.string.tools_plugin_runtime_running)
-        PluginRuntimeStatus.State.MISSING_CONFIG -> status.detail.ifBlank { stringResource(R.string.tools_plugin_runtime_missing) }
-        PluginRuntimeStatus.State.ERROR -> status.detail.ifBlank { stringResource(R.string.tools_plugin_runtime_error) }
-        PluginRuntimeStatus.State.IDLE -> stringResource(R.string.tools_plugin_runtime_idle)
-    }
+private fun runtimeStatusStyle(status: PluginRuntimeStatus?): Pair<String, Color> = when (status?.state) {
+    PluginRuntimeStatus.State.RUNNING ->
+        stringResource(R.string.tools_plugin_runtime_running) to MaterialTheme.textColors.success
+    PluginRuntimeStatus.State.MISSING_CONFIG ->
+        stringResource(R.string.tools_plugin_runtime_missing) to MaterialTheme.textColors.warning
+    PluginRuntimeStatus.State.ERROR ->
+        stringResource(R.string.tools_plugin_runtime_error) to MaterialTheme.textColors.danger
+    PluginRuntimeStatus.State.IDLE, null ->
+        stringResource(R.string.tools_plugin_runtime_idle) to MaterialTheme.textColors.secondary
+}
+
+private fun runtimeStatusDetail(status: PluginRuntimeStatus?): String? {
+    val detail = status?.detail?.trim().orEmpty()
+    if (detail.isEmpty() || status?.state == PluginRuntimeStatus.State.RUNNING) return null
+    return detail
 }
 
 @Preview(showBackground = true, widthDp = 400)
@@ -95,14 +101,12 @@ private fun formatRuntimeStatus(status: PluginRuntimeStatus?): String {
 private fun PluginRuntimeStatusSectionPreview() {
     MioTheme {
         PluginRuntimeStatusSection(
-            status = PluginRuntimeStatus("tg", PluginRuntimeStatus.State.RUNNING, "运行中"),
+            enabled = true,
+            hasRuntime = true,
+            status = PluginRuntimeStatus("tg", PluginRuntimeStatus.State.RUNNING),
             daemonState = DaemonState(running = true),
-            batteryIgnored = true,
-            notificationAllowed = true,
-            onRequestBatteryOptimization = {},
-            onOpenNotificationSettings = {},
-            onOpenAutoStartSettings = {},
-            modifier = Modifier.padding(Dimens.spacingL),
+            onEnabledChange = {},
+            onOpenPermissions = {},
         )
     }
 }

@@ -11,6 +11,7 @@ import androidx.navigation3.runtime.NavKey
 import com.mine.mio.core.domain.tool.HANIME_TOOL_ID
 import com.mine.mio.core.domain.tool.VERCEL_GATEWAY_TOOL_ID
 import com.mine.mio.core.mobile.MobileCaptureController
+import com.mine.mio.feature.settings.navigation.PermissionsRoute
 import com.mine.mio.feature.tools.HanimeSettingsScreen
 import com.mine.mio.feature.tools.VercelSettingsScreen
 import com.mine.mio.feature.tools.WebSearchSettingsScreen
@@ -55,6 +56,7 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
         com.mine.mio.feature.tools.PluginDetailScreen(
             pluginId = key.pluginId,
             onBack = { backStack.removeLastOrNull() },
+            onOpenPermissions = { backStack.add(PermissionsRoute) },
         )
     }
     entry<LocalToolsRoute> {
