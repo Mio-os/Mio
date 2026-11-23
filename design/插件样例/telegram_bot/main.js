@@ -1,12 +1,14 @@
-// Telegram Bot 插件 v2.0.0（纯外部逻辑，基于 Mio 宿主 API）
-// 所有业务规则完全由本插件自主决定：
+// Telegram Bot 插件 v2.1.0（纯外部逻辑，基于 Mio 宿主 API）
 // - on_start：自动获取 Bot 身份并向 Telegram 注册官方 / 命令菜单
 // - /start 与 /new：立即调用 mio.sessions.create(...) 创建真实 Mio 会话并绑定
-// - 群聊缓冲与触发、命令处理、长文分段、NO_REPLY 与失败回发全在本插件内闭环
+// - 多模态收发：支持图片（photo / 原图 document / 静态贴纸）、文本与二进制文件、语音 ASR 转文字、AI 生图回发（优先 R2 公网 URL，未配 R2 时自动 multipart 上传本地图片）
 
 var MAX_TEXT_LEN = 4000;
 var GROUP_BUFFER_LIMIT = 30;
 var NO_REPLY_MARKER = "NO_REPLY";
+var TEXT_DOC_MAX_BYTES = 65536;
+var TEXT_DOC_EXCERPT_LEN = 8000;
+var TEXT_EXT_RE = /\.(txt|md|markdown|json|csv|tsv|log|py|js|ts|jsx|tsx|kt|kts|java|c|cpp|h|hpp|go|rs|xml|yaml|yml|toml|ini|conf|sh|sql|html|css)$/i;
 var KV_OFFSET = "tg_offset";
 var KV_BOT_USER = "tg_bot_username";
 var KV_CMD_SIG = "tg_cmd_sig";
@@ -68,6 +70,210 @@ function tgCall(cfg, method, payload, timeoutMs) {
     throw new Error("Telegram " + method + " 失败：" + desc);
   }
   return parsed.result;
+}
+
+function resolveTelegramFile(cfg, fileId) {
+  if (!fileId) return null;
+  try {
+    var info = tgCall(cfg, "getFile", { file_id: String(fileId) }, 15000);
+    if (!info || !info.file_path) return null;
+    return {
+      filePath: info.file_path,
+      fileSize: info.file_size || 0,
+      url: cfg.apiBase + "/file/bot" + cfg.token + "/" + info.file_path
+    };
+  } catch (e) {
+    mio.log.warn("getFile 失败：" + e.message);
+    return null;
+  }
+}
+
+function isImageMime(mime) {
+  return /^image\/(jpeg|jpg|png|webp|gif|bmp)$/i.test(String(mime || ""));
+}
+
+function isTextDocument(doc) {
+  if (!doc) return false;
+  if (doc.file_size && doc.file_size > TEXT_DOC_MAX_BYTES) return false;
+  var mime = String(doc.mime_type || "").toLowerCase();
+  if (mime.indexOf("text/") === 0) return true;
+  if (mime === "application/json" || mime === "application/xml" || mime === "application/javascript" || mime === "application/x-yaml") {
+    return true;
+  }
+  return TEXT_EXT_RE.test(String(doc.file_name || ""));
+}
+
+function extractMediaFromMessage(cfg, msg) {
+  var images = [];
+  var notes = [];
+
+  if (msg.photo && msg.photo.length > 0) {
+    var best = msg.photo[msg.photo.length - 1];
+    var photoFile = resolveTelegramFile(cfg, best && best.file_id);
+    if (photoFile && photoFile.url) {
+      images.push(photoFile.url);
+    } else {
+      notes.push("[图片下载链接获取失败]");
+    }
+  }
+
+  if (msg.document && msg.document.file_id) {
+    var doc = msg.document;
+    var docName = trimStr(doc.file_name) || "file";
+    var docMime = trimStr(doc.mime_type);
+    var docFile = resolveTelegramFile(cfg, doc.file_id);
+    if (isImageMime(docMime) && docFile && docFile.url) {
+      images.push(docFile.url);
+    } else if (docFile && docFile.url && isTextDocument(doc)) {
+      try {
+        var dl = mio.http.get(docFile.url);
+        if (dl && dl.ok && dl.body) {
+          var content = dl.body.length > TEXT_DOC_EXCERPT_LEN
+            ? (dl.body.slice(0, TEXT_DOC_EXCERPT_LEN) + "\n…（已截断）")
+            : dl.body;
+          notes.push("[文件内容 · " + docName + "]\n" + content);
+        } else {
+          notes.push("[文件 · " + docName + (docMime ? (" (" + docMime + ")") : "") + "] " + docFile.url);
+        }
+      } catch (e) {
+        mio.log.warn("读取文本文件失败：" + e.message);
+        notes.push("[文件 · " + docName + (docMime ? (" (" + docMime + ")") : "") + "] " + docFile.url);
+      }
+    } else {
+      var meta = docMime ? (" (" + docMime + ")") : "";
+      var sizeText = doc.file_size ? (", " + doc.file_size + "B") : "";
+      notes.push("[文件 · " + docName + meta + sizeText + "]" + (docFile && docFile.url ? (" " + docFile.url) : ""));
+    }
+  }
+
+  if (msg.voice && msg.voice.file_id) {
+    var voiceFile = resolveTelegramFile(cfg, msg.voice.file_id);
+    var voiceHandled = false;
+    if (voiceFile && voiceFile.url && typeof mio.voice === "object" && mio.voice && typeof mio.voice.asr === "function") {
+      try {
+        var audioRes = mio.http.request({
+          url: voiceFile.url,
+          method: "GET",
+          responseType: "base64",
+          timeoutMs: 30000
+        });
+        if (audioRes && audioRes.ok && audioRes.body) {
+          var asrRes = mio.voice.asr(audioRes.body, { fileName: "voice.ogg" });
+          var transcript = trimStr(asrRes && asrRes.text);
+          if (transcript) {
+            notes.push("[语音转文字] " + transcript);
+            voiceHandled = true;
+          }
+        }
+      } catch (e) {
+        mio.log.warn("语音识别失败，已降级为语音链接：" + e.message);
+      }
+    }
+    if (!voiceHandled) {
+      var dur = msg.voice.duration ? (" " + msg.voice.duration + "s") : "";
+      notes.push("[语音消息" + dur + "]" + (voiceFile && voiceFile.url ? (" " + voiceFile.url) : ""));
+    }
+  }
+
+  if (msg.video && msg.video.file_id) {
+    var videoFile = resolveTelegramFile(cfg, msg.video.file_id);
+    var vName = trimStr(msg.video.file_name);
+    var vDur = msg.video.duration ? (" " + msg.video.duration + "s") : "";
+    notes.push("[视频" + (vName ? (" · " + vName) : "") + vDur + "]" + (videoFile && videoFile.url ? (" " + videoFile.url) : ""));
+  }
+
+  if (msg.audio && msg.audio.file_id) {
+    var audioFile = resolveTelegramFile(cfg, msg.audio.file_id);
+    var aName = trimStr(msg.audio.file_name || msg.audio.title);
+    var aDur = msg.audio.duration ? (" " + msg.audio.duration + "s") : "";
+    notes.push("[音频" + (aName ? (" · " + aName) : "") + aDur + "]" + (audioFile && audioFile.url ? (" " + audioFile.url) : ""));
+  }
+
+  if (msg.sticker && msg.sticker.file_id) {
+    var emoji = trimStr(msg.sticker.emoji);
+    if (msg.sticker.is_animated || msg.sticker.is_video) {
+      notes.push("[动态贴纸" + (emoji ? (" " + emoji) : "") + "]");
+    } else {
+      var stFile = resolveTelegramFile(cfg, msg.sticker.file_id);
+      if (stFile && stFile.url) {
+        images.push(stFile.url);
+        if (emoji) notes.push("[贴纸 " + emoji + "]");
+      } else {
+        notes.push("[贴纸" + (emoji ? (" " + emoji) : "") + "]");
+      }
+    }
+  }
+
+  return { images: images, notes: notes };
+}
+
+function extFromMime(mime) {
+  var m = String(mime || "").toLowerCase();
+  if (m.indexOf("jpeg") >= 0 || m.indexOf("jpg") >= 0) return "jpg";
+  if (m.indexOf("webp") >= 0) return "webp";
+  if (m.indexOf("gif") >= 0) return "gif";
+  return "png";
+}
+
+function sendTelegramPhoto(cfg, chatId, threadId, replyToId, imageRef) {
+  var ref = trimStr(imageRef);
+  if (!ref) return false;
+  var publicUrl = null;
+  if (/^https?:\/\//i.test(ref)) {
+    publicUrl = ref;
+  } else if (typeof mio.media === "object" && mio.media && typeof mio.media.outboundUrl === "function") {
+    try {
+      publicUrl = mio.media.outboundUrl(ref);
+    } catch (e) {
+      mio.log.warn("outboundUrl 查询失败：" + e.message);
+    }
+  }
+
+  if (publicUrl) {
+    var payload = { chat_id: chatId, photo: publicUrl };
+    if (threadId) payload.message_thread_id = Number(threadId);
+    if (replyToId) {
+      payload.reply_parameters = { message_id: Number(replyToId), allow_sending_without_reply: true };
+    }
+    tgCall(cfg, "sendPhoto", payload, 30000);
+    return true;
+  }
+
+  if (typeof mio.media === "object" && mio.media && typeof mio.media.toBase64 === "function") {
+    var b64 = mio.media.toBase64(ref);
+    if (b64 && b64.base64) {
+      var mime = b64.mime || "image/png";
+      var parts = [{ name: "chat_id", value: String(chatId) }];
+      if (threadId) parts.push({ name: "message_thread_id", value: String(threadId) });
+      if (replyToId) {
+        parts.push({
+          name: "reply_parameters",
+          value: JSON.stringify({ message_id: Number(replyToId), allow_sending_without_reply: true })
+        });
+      }
+      parts.push({
+        name: "photo",
+        filename: "mio_image." + extFromMime(mime),
+        contentType: mime,
+        base64: b64.base64
+      });
+      var url = cfg.apiBase + "/bot" + cfg.token + "/sendPhoto";
+      var res = mio.http.request({
+        url: url,
+        method: "POST",
+        multipart: parts,
+        timeoutMs: 45000
+      });
+      var parsed = null;
+      try { parsed = JSON.parse(res.body); } catch (e) {}
+      if (!res.ok || !parsed || !parsed.ok) {
+        var desc = (parsed && parsed.description) ? parsed.description : ("HTTP " + res.status);
+        throw new Error("Telegram sendPhoto 上传失败：" + desc);
+      }
+      return true;
+    }
+  }
+  return false;
 }
 
 function ensureBotUsername(cfg) {
@@ -268,7 +474,7 @@ function handleCommand(cfg, cmd, msg, chatId, threadId, msgId) {
       ? ("已连接 Mio，并已为你创建新会话「" + bound.session.title + "」。")
       : ("已连接 Mio，当前绑定会话「" + bound.session.title + "」。");
     sendTelegramText(cfg, chatId, threadId, msgId,
-      statusText + "\n直接发送消息即可对话。\n\n常用指令：\n/new 新建会话\n/stop 停止当前回复\n/id 查看 Chat ID\n/help 查看说明");
+      statusText + "\n直接发送文字、图片、文件或语音即可对话。\n\n常用指令：\n/new 新建会话\n/stop 停止当前回复\n/id 查看 Chat ID\n/help 查看说明");
     return true;
   }
   if (cmd.name === "new") {
@@ -302,7 +508,7 @@ function handleCommand(cfg, cmd, msg, chatId, threadId, msgId) {
       "/stop - 停止当前正在生成的回复\n" +
       "/id - 查看当前 Chat ID 与话题 ID\n" +
       "/sync - 重新同步官方命令菜单\n" +
-      "群聊中 @机器人 或回复机器人消息即可触发对话。");
+      "支持文字、图片、文件与语音消息；群聊中 @机器人 或回复机器人消息即可触发。");
     return true;
   }
   return false;
@@ -342,20 +548,32 @@ function on_poll() {
 
     var threadId = msg.message_thread_id ? String(msg.message_thread_id) : null;
     var msgId = msg.message_id ? String(msg.message_id) : null;
-    var text = trimStr(msg.text || msg.caption || "");
-    if (!text) continue;
+    var rawText = trimStr(msg.text || msg.caption || "");
 
-    var cmd = parseCommand(text, botUsername);
-    if (cmd && handleCommand(cfg, cmd, msg, chatId, threadId, msgId)) continue;
+    if (rawText) {
+      var cmd = parseCommand(rawText, botUsername);
+      if (cmd && handleCommand(cfg, cmd, msg, chatId, threadId, msgId)) continue;
+    }
+
+    var media = extractMediaFromMessage(cfg, msg);
+    var parts = [];
+    if (rawText) parts.push(rawText);
+    for (var n = 0; n < media.notes.length; n++) {
+      parts.push(media.notes[n]);
+    }
+    var text = parts.join("\n\n");
+    var images = media.images;
+    if (!text && images.length === 0) continue;
 
     var isGroup = msg.chat.type === "group" || msg.chat.type === "supergroup";
     var rKey = routeKeyOf(chatId, threadId);
     var sender = senderDisplayName(msg);
 
     if (isGroup) {
-      var triggered = isMentioned(msg, text, botUsername) || isReplyToBot(msg, botUsername);
+      var triggered = isMentioned(msg, rawText, botUsername) || isReplyToBot(msg, botUsername);
       if (!triggered) {
-        pushGroupBuffer(rKey, "[" + sender + "] " + text);
+        var summary = text || ("[图片×" + images.length + "]");
+        pushGroupBuffer(rKey, "[" + sender + "] " + summary);
         continue;
       }
       var history = drainGroupBuffer(rKey);
@@ -363,13 +581,15 @@ function on_poll() {
       if (history.length > 0) {
         promptParts.push("[群聊近期上下文]\n" + history.join("\n"));
       }
-      promptParts.push("[当前群聊消息 · " + sender + "]\n" + text);
+      var curLabel = text || ("[发送了 " + images.length + " 张图片]");
+      promptParts.push("[当前群聊消息 · " + sender + "]\n" + curLabel);
       text = promptParts.join("\n\n");
     }
 
     var bound = ensureSession(cfg, chatId, threadId, chatDisplayTitle(msg), false);
     updateLastMessageId(chatId, threadId, msgId);
-    mio.agent.send(bound.session.id, { text: text });
+    var sendInput = images.length > 0 ? { text: text, images: images } : { text: text };
+    mio.agent.send(bound.session.id, sendInput);
   }
 
   if (nextOffset !== offset) mio.kv.set(KV_OFFSET, String(nextOffset));
@@ -395,7 +615,21 @@ function on_event(ev) {
   }
   if (ev.type === "turn.ended") {
     var replyText = trimStr(ev.text);
-    if (!replyText || replyText === NO_REPLY_MARKER) return;
-    sendTelegramText(cfg, route.chatId, route.threadId, route.lastMessageId, replyText);
+    var replyImages = (ev.images && ev.images.length) ? ev.images : [];
+    var hasText = !!(replyText && replyText !== NO_REPLY_MARKER);
+    if (!hasText && replyImages.length === 0) return;
+    var replied = false;
+    if (hasText) {
+      sendTelegramText(cfg, route.chatId, route.threadId, route.lastMessageId, replyText);
+      replied = true;
+    }
+    for (var i = 0; i < replyImages.length; i++) {
+      try {
+        sendTelegramPhoto(cfg, route.chatId, route.threadId, replied ? null : route.lastMessageId, replyImages[i]);
+        replied = true;
+      } catch (e) {
+        mio.log.warn("发送图片失败：" + e.message);
+      }
+    }
   }
 }

@@ -1,15 +1,17 @@
 {
   "id": "telegram_bot",
   "name": "Telegram Bot",
-  "version": "2.0.1",
-  "description": "通过 Mio 宿主 API 连接 Telegram Bot：/start 与 /new 立即建真实会话、自动注册官方命令菜单与群聊缓冲。",
+  "version": "2.1.0",
+  "description": "通过 Mio 宿主 API 连接 Telegram Bot：/start 与 /new 立即建真实会话、命令菜单、群聊缓冲、识图、文件与语音识别、AI 生图回发。",
   "permissions": [
     "http",
     "runtime",
     "agent.send",
     "sessions.read",
     "sessions.write",
-    "assistants.read"
+    "assistants.read",
+    "media.read",
+    "voice"
   ],
   "settings": [
     {

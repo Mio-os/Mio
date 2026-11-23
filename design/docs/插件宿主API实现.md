@@ -17,7 +17,7 @@
 
 | 围栏级别 | 安装交互（`PluginInstallDialog`） | 权限键 | 解锁能力（`mio.*`） |
 |---|---|---|---|
-| **第一级（`STANDARD`）** | 常规展示，无风险警告，一次安装 | `http` / `ws` / `runtime` / `agent.send` | `mio.http.*`、`mio.ws.*` 托管长连接、`manifest.runtime` 后台驱动、`mio.agent.send·stop·status` |
+| **第一级（`STANDARD`）** | 常规展示，无风险警告，一次安装 | `http` / `ws` / `runtime` / `agent.send` | `mio.http.*`（支持 `responseType: "base64"` 二进制下载与 `multipart/form-data` 上传）、`mio.ws.*` 托管长连接、`manifest.runtime` 后台驱动、`mio.agent.send·stop·status` |
 | **第二级（`PRIVACY`）** | 弹窗内醒目提醒读取范围，一次确认即安装 | `sessions.read` / `messages.read` / `assistants.read` / `models.read` / `memory.read` / `knowledge.read` / `presets.read` / `media.read` / `voice` / `workenv.read` / `flows.read` / `automation.read` / `skills.read` / `settings.read` / `stats.read` | 只读查询会话、消息、助手、脱敏模型、记忆、知识库、提示词资产、媒体库（元信息/R2 公网链接/Base64）、云端语音 TTS/ASR、工作区文件、流程与执行记录、自动化任务、技能、用户配置/选中态、用量与后台作业统计 |
 | **第三级（`HIGH_RISK`）** | 红色强警告 + **点「安装」后强制弹出二次确认框逐项点名** | `sessions.write` / `messages.write` / `assistants.write` / `tools.invoke` / `memory.write` / `presets.write` / `media.write` / `workenv.write` / `flows.write` / `automation.write` / `skills.write` / `sessions.fork` / `settings.write` / `providers.read` / `providers.write` / `mcp.read` / `mcp.write` / `backup.manage` / `storage.clean` / `debug.read` / `device.control` | 增删改核心资产、直调内置与 MCP 工具（禁插件递归）、导入/删图与导出本地视频、读写工作区/流程/自动化/技能、分叉会话、改配置与选中态、读写服务商（含明文 API Key）与模型、读写 MCP 配置（含请求头 JSON）、整机备份导出、孤儿存储扫描清理、读取网络抓包与 Logcat、读取系统权限/Mobile 状态与读写桌宠设置 |
 
