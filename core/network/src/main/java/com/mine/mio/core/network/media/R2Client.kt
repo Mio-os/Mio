@@ -2,6 +2,8 @@ package com.mine.mio.core.network.media
 
 import java.io.File
 import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
@@ -19,13 +21,20 @@ class R2Client {
         .followRedirects(false)
         .followSslRedirects(false)
         .retryOnConnectionFailure(false)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
         .callTimeout(120, TimeUnit.SECONDS)
         .build()
 
     fun checkBucket(signer: R2Signer) {
         val url = signer.sign("GET", "", 60, query = mapOf("list-type" to "2", "max-keys" to "1"))
         execute(Request.Builder().url(url).build()) { code ->
-            check(code in 200..299) { "R2 桶连接失败（HTTP $code）" }
+            when (code) {
+                in 200..299 -> Unit
+                403 -> error("R2 鉴权失败（HTTP 403），请检查密钥与桶权限")
+                404 -> error("R2 桶不存在（HTTP 404），请检查桶名")
+                else -> error("R2 桶连接失败（HTTP $code）")
+            }
         }
     }
 
@@ -56,8 +65,13 @@ class R2Client {
     private fun <T> execute(request: Request, handle: (Int) -> T): T =
         try {
             http.newCall(request).execute().use { handle(it.code) }
-        } catch (_: IOException) {
-            throw IOException("R2 请求连接失败")
+        } catch (e: SocketTimeoutException) {
+            throw IOException("R2 连接超时，请检查网络", e)
+        } catch (e: UnknownHostException) {
+            throw IOException("无法解析 R2 域名，请检查 Endpoint 或网络", e)
+        } catch (e: IOException) {
+            val detail = e.message?.takeIf(String::isNotBlank)
+            throw IOException(if (detail != null) "R2 请求连接失败：$detail" else "R2 请求连接失败", e)
         }
 }
 

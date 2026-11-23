@@ -1,23 +1,18 @@
 package com.mine.mio.feature.settings
 
-import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.Button
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.mio.core.designsystem.component.EditorTextField
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.domain.repository.MediaSettings
@@ -27,85 +22,112 @@ import org.koin.compose.koinInject
 
 @Composable
 fun MediaSettingsRouteContent(onBack: () -> Unit, repository: MediaRepository = koinInject()) {
-    val settings by repository.settings.collectAsState()
+    val settings by repository.settings.collectAsStateWithLifecycle()
+    val snackbar = rememberAppSnackbarState()
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var working by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<Boolean?>(null) }
-    fun perform(action: suspend () -> Unit) {
-        if (working) return
-        working = true
+    var activeAction by remember { mutableStateOf<MediaAction?>(null) }
+    var r2Error by remember { mutableStateOf<String?>(null) }
+    var gatewayError by remember { mutableStateOf<String?>(null) }
+
+    fun perform(
+        kind: MediaAction,
+        successMessage: () -> String,
+        onSuccess: () -> Unit = {},
+        action: suspend () -> Unit,
+    ) {
+        if (activeAction != null) return
+        activeAction = kind
+        if (kind == MediaAction.ConnectR2) r2Error = null else gatewayError = null
         scope.launch {
             try {
                 action()
-                result = true
+                onSuccess()
+                snackbar.show(successMessage(), AppSnackbarType.Success)
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (_: Exception) {
-                result = false
+            } catch (e: Exception) {
+                val message = e.message?.takeIf(String::isNotBlank)
+                    ?: context.getString(R.string.settings_media_failed)
+                if (kind == MediaAction.ConnectR2) r2Error = message else gatewayError = message
+                snackbar.show(message, AppSnackbarType.Error)
             } finally {
-                working = false
+                activeAction = null
             }
         }
     }
-    MediaSettingsScreen(settings, working, result, onBack,
+
+    MediaSettingsScreen(
+        settings = settings,
+        activeAction = activeAction,
+        r2Error = r2Error,
+        gatewayError = gatewayError,
+        onBack = onBack,
         onConnectR2 = { endpoint, bucket, accessKey, secret ->
-            perform { repository.connectR2(endpoint, bucket, accessKey, secret) }
+            perform(
+                MediaAction.ConnectR2,
+                successMessage = { context.getString(R.string.settings_media_r2_connected, bucket.trim()) },
+                onSuccess = { repository.settings.value.let { R2MediaDraft.onConnected(it.r2Endpoint, it.r2Bucket) } },
+            ) { repository.connectR2(endpoint, bucket, accessKey, secret) }
         },
-        onPair = { endpoint, code -> perform { repository.pair(endpoint, code) } },
-        onCloudOutput = { enabled -> perform { repository.setCloudOutput(enabled) } },
-        onTestConnection = { perform { repository.testConnection() } },
+        onPair = { endpoint, code ->
+            perform(MediaAction.PairGateway, { context.getString(R.string.settings_media_gateway_connected) }) {
+                repository.pair(endpoint, code)
+            }
+        },
+        onCloudOutput = { enabled ->
+            perform(MediaAction.CloudOutput, { context.getString(R.string.settings_media_success) }) {
+                repository.setCloudOutput(enabled)
+            }
+        },
+        onTestConnection = {
+            perform(MediaAction.TestConnection, { context.getString(R.string.settings_media_test_ok) }) {
+                repository.testConnection()
+            }
+        },
     )
 }
 
 @Composable
-private fun MediaSettingsScreen(
+internal fun MediaSettingsScreen(
     settings: MediaSettings,
-    working: Boolean,
-    result: Boolean?,
+    activeAction: MediaAction?,
+    r2Error: String?,
+    gatewayError: String?,
     onBack: () -> Unit,
     onConnectR2: (String, String, String, String) -> Unit,
     onPair: (String, String) -> Unit,
     onCloudOutput: (Boolean) -> Unit,
     onTestConnection: () -> Unit,
 ) {
+    val working = activeAction != null
     var gateway by remember(settings.gateway) { mutableStateOf(settings.gateway) }
     var code by remember { mutableStateOf("") }
     SettingsPage(title = stringResource(R.string.settings_media_title), onBack = onBack) {
-        R2MediaSettings(settings, working, onConnectR2)
-        EditorTextField(
-            label = stringResource(R.string.settings_media_gateway),
-            value = gateway,
-            onValueChange = { gateway = it },
-            enabled = !working,
+        R2MediaSettings(
+            settings = settings,
+            working = working,
+            connecting = activeAction == MediaAction.ConnectR2,
+            errorMessage = r2Error,
+            onConnect = onConnectR2,
         )
-        EditorTextField(
-            label = stringResource(R.string.settings_media_code),
-            value = code,
-            onValueChange = { code = it },
-            enabled = !working,
-            visualTransformation = PasswordVisualTransformation(),
+        GatewayMediaSection(
+            gateway = gateway,
+            code = code,
+            settings = settings,
+            activeAction = activeAction,
+            gatewayError = gatewayError,
+            onGatewayChange = { gateway = it },
+            onCodeChange = { code = it },
+            onPair = { onPair(gateway, code); code = "" },
+            onTestConnection = onTestConnection,
+            onCloudOutput = onCloudOutput,
         )
-        Button(onClick = { onPair(gateway, code); code = "" },
-            enabled = !working && gateway.isNotBlank() && code.isNotBlank()) {
-            Text(stringResource(R.string.settings_media_pair))
-        }
-        if (settings.connected) {
-            Button(onClick = onTestConnection, enabled = !working) {
-                Text(stringResource(R.string.media_test_connection))
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.media_store_cloud_copy), Modifier.weight(1f))
-            Switch(settings.cloudOutput, onCloudOutput, enabled = !working && settings.connected)
-        }
-        result?.let {
-            Text(stringResource(if (it) R.string.settings_media_success else R.string.settings_media_failed))
-        }
     }
 }
 
 @Preview
 @Composable
 private fun MediaSettingsPreview() {
-    MioTheme { MediaSettingsScreen(MediaSettings(), false, null, {}, { _, _, _, _ -> }, { _, _ -> }, {}, {}) }
+    MioTheme { MediaSettingsScreen(MediaSettings(), null, null, null, {}, { _, _, _, _ -> }, { _, _ -> }, {}, {}) }
 }
