@@ -533,8 +533,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── ProviderHubScreen.kt · 提供商四个同级页签、三项滑动窗口及按当前页签分派的右上新建按钮。
 │   │       │   ├── SettingsUiState.kt · 设置 UI 状态，含主题、字体、渲染、消息及交互偏好。
 │   │       │   ├── SettingsViewModel.kt · 设置状态、全局选项、主题列表选择与删除、字体组管理。
-│   │       │   ├── R2MediaSettings.kt · Cloudflare R2 直连/自有网关表单区块、加载态操作按钮与进程级 R2 草稿缓存（返回不丢、成功清明文密钥）。
-│   │       │   ├── MediaSettingsScreen.kt · 媒体中转页（R2 直连、网关配对、连接测试、云端副本开关及全局提示条/行内错误反馈）。
+│   │       │   ├── R2MediaSettings.kt · Cloudflare R2 直连表单、连接测试、云端副本开关、加载态操作按钮与进程级草稿缓存（返回不丢、成功清明文密钥并显已加密保存提示）。
+│   │       │   ├── MediaSettingsScreen.kt · 媒体中转页（Cloudflare R2 直连、连接测试、云端副本开关及全局提示条/行内错误反馈）。
 │   │       │   ├── SettingsScreen.kt · 首页设置页签，包含固定顶栏、用户头和五个配置分组。底栏避让取 bottomOverlayInset。
 │   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：五入口（外观/聊天/**布局**/通用/调试）融合成一个气泡 → 各自子页（布局 2026-10-24 新增，位置 = 聊天下方、通用上方，图标 AppIcons.Layout，副标题「组件的形式以及布局方式」；调试入口图标 = AppIcons.Settings_Developer，2026-10-24 起换源 developer_tiaoshi.svg）
 │   │       │   ├── PreferenceLayoutScreen.kt · 偏好设置的布局页，保留标题和返回入口，内容区为空。
@@ -746,7 +746,7 @@ Mio/  (D:\Mine\MineChat)
 │           ├── DataDetailsGalleryStatsLayoutTest.kt · 用真实图库和会话数据库验证数据详情的图片计数与占用同步。
 │           ├── ImageGalleryReturnLayoutTest.kt · Compose 测试覆盖全屏返回、导入入口、删除确认时的网格位置和预览占位。
 │           ├── ImageGalleryTransitionDrawingTest.kt · Compose 逐帧验证文件名飞行、底栏遮挡关系和淡入淡出交接。
-│           ├── MediaPreviewPanelLayoutTest.kt · Compose 验证窄屏三行底栏、短哈希和保存的 Base64 文件。
+│           ├── MediaPreviewPanelLayoutTest.kt · Compose 验证窄屏三行底栏、可横滑公网 URL 直显、生成公网 URL 无闪烁实时更新、短哈希与导出 Base64。
 │           └── ImageGalleryRestartLayoutTest.kt · 真实图库仓库与 Compose 验证重进和重建后的长图首帧微光、解码前后尺寸与失败回退。
 │   ├── tools/                       · Tools 功能模块（本地工具 + MCP，namespace com.mine.mio.feature.tools）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + core:tools）
@@ -2156,7 +2156,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── imagegen/advanced/GeneratedImageDownload.kt · 可取消的一次性请求、无密钥下载与限量暂存交付。
 │   │   │   ├── imagegen/StreamingImagePayload.kt · 增量读取生图 JSON 和解码流。
 │   │   │   ├── media/R2Client.kt · R2 SigV4 预签名、桶连接验证及条件上传。
-│   │   │   ├── media/MediaGatewayClient.kt · 版本 1 媒体网关的认证 HTTP 客户端。
+│   │   │   ├── media/MediaGatewayClient.kt · 媒体远程图片流式读取、对象存在性检查与限长输出工具。
 │   │   │   ├── imagegen/ImageGenerationRepositoryImpl.kt · 生图客户端（2026-10-18 图片生成 M1，POST {base}/images/generations：地址与鉴权走 `transport/Endpoint` + `transport/Auth`，私有 baseUrl 已删；请求体恒两键 {model,prompt}——最小请求=最大兼容不发 size/n/response_format；双形双载体解析 parseImagePayload 纯函数：OpenAI data[].b64_json|url + SiliconFlow images[].url，多张防御收首、b64 优先 url；url 载体经同一 client GET 下载为字节（签名 URL 有时效，拿到字节才算成功）；读超时 120s（生图 5~60s 常态）；非 2xx/缺字段/解码失败抛可读异常——错误文本会进模型可见面）
 │   │   │   ├── voice/TtsRepositoryImpl.kt · 语音合成 HTTP 客户端。MiMo SSE 逐块交付 PCM，取消时关闭请求。
 │   │   │   ├── voice/AsrRepositoryImpl.kt · 语音转写 HTTP 客户端，按协议构造请求并读取整段结果，可取消在途调用。
@@ -2918,7 +2918,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── MediaVideoPreview.kt · 视频缩略图与基于 Media3 ExoPlayer + PlayerSurface 的 Compose 视频预览弹窗。
 │   │       │   │   ├── MediaImageThumbnail.kt · 共享缩略图、图片比例和预览首帧。
 │   │       │   │   ├── MediaPreviewPanel.kt · 预览底栏的文件名转场、背景和可滚动的两列详情。
-│   │       │   │   ├── MediaPreviewActions.kt · 公网 URL 状态与操作，以及详情、下载和导出按钮。
+│   │       │   │   ├── MediaPreviewActions.kt · 公网 URL 行（有效地址走 ScrollableSingleLineText 单行横滑 + 复制；缺失/过期支持生成/刷新与进度文案）及详情、下载、导出按钮。
 │   │       │   │   ├── MediaFileButton.kt · 系统文件选择器和原图及 Base64 流式写入。
 │   │       │   │   ├── MotionPhotoReader.kt · 解析 JPEG XMP，识别通用目录、旧偏移及 OPPO 视频范围。
 │   │       │   │   └── ZoomablePreviewImage.kt · 全屏等比预览、拖动和缩放。
@@ -3028,7 +3028,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── MediaImageOwnership.kt · 图库登记、新图统一显示名、旧图尺寸回填、导入去重、待发转正、删除与本机占用统计。
 │   │       ├── MediaOutboundLinks.kt · 按存储作用域复用有效出站链接并在对象缺失时重建。
 │   │       ├── MediaOriginalFiles.kt · 本机原件、原始宽高及 EXIF 方向读取、历史云图索引。
-│   │       ├── MediaCloudObjects.kt · 网关及 R2 的云端原件与出站副本操作。
+│   │       ├── MediaCloudObjects.kt · R2 云端原件与出站副本的上传、租约签发和体积校验。
 │   │       ├── MediaShareLinks.kt · 设备私有分享链接与到期时间。
 │   │       ├── MediaOutboundSettings.kt · 按已配置的模型和服务商绑定图片 URL 方式。
 │   │       ├── AttachmentRepositoryImpl.kt · 附件垃圾回收实现（Android library 侧唯一需 androidContext() 者）：clearPending 删 cacheDir/pending 全部文件 + 清 camera_* 残留；sweepOrphans = loadAllAttachmentPaths 经 localPathOf 解引用集 → 比 filesDir/upload 枚举，未引用且 mtime 早于 cutoff（年龄闸）者删；文件 IO 在 Dispatchers.IO
@@ -3327,14 +3327,6 @@ Mio/  (D:\Mine\MineChat)
 │       └── src/androidTest/java/com/mine/mio/core/designsystem/component/
 │           └── SharedComponentsSmokeTest.kt · 共享件渲染冒烟 6 例（JUnit4）：EntityCard 渲染与「更多」不穿透 onClick · ModelCard · ModelSelectMenu **同名提供商不合并成组**（重名回归钉，2026-11-11 随组件统一自 ModelSelectSheet 版平移——计数「OpenAI」段头 = 2）· CursorFollowTextField snapshotFlow 上报 · EntityOptionRow 名称渲染与整行点击回调；口径 = 假状态渲染不崩 + 关键节点在，不测像素（视觉归 @Preview）
 │
-├── gateway/                       · 独立 HTTP 服务
-│   └── media/                     · 图片上传、短链签发和对象运营账本
-│       ├── Dockerfile             · 参考网关容器
-│       ├── requirements.txt       · ASGI 与 S3 SDK 依赖
-│       ├── gateway.py              · 网关协议、SQLite 账本和临时对象清理
-│       ├── storage.py              · R2、AWS S3 和自定义 S3 适配
-│       ├── probe.py                · 真实桶部署探针
-│       └── test_gateway.py         · 网关协议与三套预设的签名用例
 ├── design/                         · 文档与素材区（六文体分类与目录归属权威 = design/claude/docs-rules.md；根目录只许存量散件 svg_to_path.py，禁止新增散件；列举档位按 docs-rules.md §4.2，草稿区素材增删不触发同步）
 │   ├── claude/                     · 权威详版规则区（根 CLAUDE.md 只留铁律速览 + 按需读取路由；细节禁止回填根文件）
 │   │   ├── architecture.md         · 产品边界、模块职责与依赖、技术栈选型、任务和页面状态的归属。

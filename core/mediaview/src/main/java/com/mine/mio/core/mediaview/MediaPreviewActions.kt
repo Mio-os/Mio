@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.domain.repository.MediaImageInfo
@@ -41,12 +42,6 @@ internal fun MediaPreviewUrlRow(
     val url = currentLink?.url ?: info?.sourceUrl
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val status = when {
-        currentLink != null -> R.string.media_url_available
-        info?.sourceUrl != null -> R.string.media_url_expiry_unknown
-        link != null -> R.string.media_url_expired
-        else -> R.string.media_url_missing
-    }
     Row(
         Modifier.fillMaxWidth().heightIn(min = PreviewUrlMinHeight),
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
@@ -54,15 +49,33 @@ internal fun MediaPreviewUrlRow(
     ) {
         val style = MaterialTheme.typography.bodySmall
         Text(stringResource(R.string.media_public_url), style = style)
-        Text(stringResource(status), Modifier.weight(1f), style = style, color = MaterialTheme.extendColors.onScrim.copy(alpha = 0.76f))
-        when {
-            url != null -> MediaPreviewAction(R.string.media_copy_url, {
+        if (url != null) {
+            ScrollableSingleLineText(
+                text = url,
+                modifier = Modifier.weight(1f),
+                style = style,
+                color = MaterialTheme.extendColors.onScrim.copy(alpha = 0.88f),
+            )
+            MediaPreviewAction(R.string.media_copy_url, {
                 scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("URL", url))) }
             })
-            info?.hasCloudObject == true || connected && info?.localFile != null -> MediaPreviewAction(
-                if (link == null) R.string.media_create_url else R.string.media_refresh_url,
-                onRefresh, enabled = !working,
+        } else {
+            val status = if (link != null) R.string.media_url_expired else R.string.media_url_missing
+            Text(
+                stringResource(status),
+                Modifier.weight(1f),
+                style = style,
+                color = MaterialTheme.extendColors.onScrim.copy(alpha = 0.76f),
             )
+            if (info?.hasCloudObject == true || connected && info?.localFile != null) {
+                val actionLabel = when {
+                    working && link == null -> R.string.media_creating_url
+                    working -> R.string.media_refreshing_url
+                    link == null -> R.string.media_create_url
+                    else -> R.string.media_refresh_url
+                }
+                MediaPreviewAction(actionLabel, onRefresh, enabled = !working)
+            }
         }
     }
 }

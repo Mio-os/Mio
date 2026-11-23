@@ -286,7 +286,7 @@ class MediaImageLibraryTest {
         }
         fun library(storage: String = "", credentials: (String) -> Boolean = { true }): MediaImageLibrary {
             val client = MediaGatewayClient()
-            val cloud = MediaCloudObjects(client, R2MediaStore(), { error("unexpected R2") }, { error("unexpected gateway") })
+            val cloud = MediaCloudObjects(R2MediaStore()) { error("unexpected R2") }
             return MediaImageLibrary(context, parts, client, cloud, credentials) { storage }
         }
     }

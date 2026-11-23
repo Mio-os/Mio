@@ -27,8 +27,7 @@ fun MediaSettingsRouteContent(onBack: () -> Unit, repository: MediaRepository = 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var activeAction by remember { mutableStateOf<MediaAction?>(null) }
-    var r2Error by remember { mutableStateOf<String?>(null) }
-    var gatewayError by remember { mutableStateOf<String?>(null) }
+    var actionError by remember { mutableStateOf<String?>(null) }
 
     fun perform(
         kind: MediaAction,
@@ -38,7 +37,7 @@ fun MediaSettingsRouteContent(onBack: () -> Unit, repository: MediaRepository = 
     ) {
         if (activeAction != null) return
         activeAction = kind
-        if (kind == MediaAction.ConnectR2) r2Error = null else gatewayError = null
+        actionError = null
         scope.launch {
             try {
                 action()
@@ -49,7 +48,7 @@ fun MediaSettingsRouteContent(onBack: () -> Unit, repository: MediaRepository = 
             } catch (e: Exception) {
                 val message = e.message?.takeIf(String::isNotBlank)
                     ?: context.getString(R.string.settings_media_failed)
-                if (kind == MediaAction.ConnectR2) r2Error = message else gatewayError = message
+                actionError = message
                 snackbar.show(message, AppSnackbarType.Error)
             } finally {
                 activeAction = null
@@ -60,8 +59,7 @@ fun MediaSettingsRouteContent(onBack: () -> Unit, repository: MediaRepository = 
     MediaSettingsScreen(
         settings = settings,
         activeAction = activeAction,
-        r2Error = r2Error,
-        gatewayError = gatewayError,
+        actionError = actionError,
         onBack = onBack,
         onConnectR2 = { endpoint, bucket, accessKey, secret ->
             perform(
@@ -69,11 +67,6 @@ fun MediaSettingsRouteContent(onBack: () -> Unit, repository: MediaRepository = 
                 successMessage = { context.getString(R.string.settings_media_r2_connected, bucket.trim()) },
                 onSuccess = { repository.settings.value.let { R2MediaDraft.onConnected(it.r2Endpoint, it.r2Bucket) } },
             ) { repository.connectR2(endpoint, bucket, accessKey, secret) }
-        },
-        onPair = { endpoint, code ->
-            perform(MediaAction.PairGateway, { context.getString(R.string.settings_media_gateway_connected) }) {
-                repository.pair(endpoint, code)
-            }
         },
         onCloudOutput = { enabled ->
             perform(MediaAction.CloudOutput, { context.getString(R.string.settings_media_success) }) {
@@ -92,34 +85,18 @@ fun MediaSettingsRouteContent(onBack: () -> Unit, repository: MediaRepository = 
 internal fun MediaSettingsScreen(
     settings: MediaSettings,
     activeAction: MediaAction?,
-    r2Error: String?,
-    gatewayError: String?,
+    actionError: String?,
     onBack: () -> Unit,
     onConnectR2: (String, String, String, String) -> Unit,
-    onPair: (String, String) -> Unit,
     onCloudOutput: (Boolean) -> Unit,
     onTestConnection: () -> Unit,
 ) {
-    val working = activeAction != null
-    var gateway by remember(settings.gateway) { mutableStateOf(settings.gateway) }
-    var code by remember { mutableStateOf("") }
     SettingsPage(title = stringResource(R.string.settings_media_title), onBack = onBack) {
         R2MediaSettings(
             settings = settings,
-            working = working,
-            connecting = activeAction == MediaAction.ConnectR2,
-            errorMessage = r2Error,
-            onConnect = onConnectR2,
-        )
-        GatewayMediaSection(
-            gateway = gateway,
-            code = code,
-            settings = settings,
             activeAction = activeAction,
-            gatewayError = gatewayError,
-            onGatewayChange = { gateway = it },
-            onCodeChange = { code = it },
-            onPair = { onPair(gateway, code); code = "" },
+            errorMessage = actionError,
+            onConnect = onConnectR2,
             onTestConnection = onTestConnection,
             onCloudOutput = onCloudOutput,
         )
@@ -129,5 +106,5 @@ internal fun MediaSettingsScreen(
 @Preview
 @Composable
 private fun MediaSettingsPreview() {
-    MioTheme { MediaSettingsScreen(MediaSettings(), null, null, null, {}, { _, _, _, _ -> }, { _, _ -> }, {}, {}) }
+    MioTheme { MediaSettingsScreen(MediaSettings(), null, null, {}, { _, _, _, _ -> }, {}, {}) }
 }
