@@ -96,6 +96,30 @@ enum class PluginPermission(
         title = "语音识别与合成",
         description = "调用已配置的云端语音合成（TTS）与语音转文字（ASR）服务",
     ),
+    WORKENV_READ(
+        key = "workenv.read",
+        tier = PluginPermissionTier.PRIVACY,
+        title = "读取工作环境文件",
+        description = "查看工作区列表、浏览目录与读取工作区文本文件",
+    ),
+    FLOWS_READ(
+        key = "flows.read",
+        tier = PluginPermissionTier.PRIVACY,
+        title = "读取流程配置",
+        description = "查看流程图定义与会话流程执行记录",
+    ),
+    AUTOMATION_READ(
+        key = "automation.read",
+        tier = PluginPermissionTier.PRIVACY,
+        title = "读取自动化任务",
+        description = "查看已配置的定时与轮次自动化任务",
+    ),
+    SKILLS_READ(
+        key = "skills.read",
+        tier = PluginPermissionTier.PRIVACY,
+        title = "读取技能资产",
+        description = "查看全局及随包技能列表与技能正文文件",
+    ),
     SESSIONS_WRITE(
         key = "sessions.write",
         tier = PluginPermissionTier.HIGH_RISK,
@@ -137,6 +161,36 @@ enum class PluginPermission(
         tier = PluginPermissionTier.HIGH_RISK,
         title = "写入媒体与读取视频",
         description = "向 Mio 图库导入或删除图片，以及读取并导出本地视频作品",
+    ),
+    WORKENV_WRITE(
+        key = "workenv.write",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "修改工作环境文件",
+        description = "创建工作区以及新增、覆写或删除工作区文件",
+    ),
+    FLOWS_WRITE(
+        key = "flows.write",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "修改流程图资产",
+        description = "创建、修改或删除流程图定义",
+    ),
+    AUTOMATION_WRITE(
+        key = "automation.write",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "控制自动化任务",
+        description = "创建、修改、删除或手动触发自动化任务",
+    ),
+    SKILLS_WRITE(
+        key = "skills.write",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "修改技能资产",
+        description = "创建、编辑或删除全局技能目录与文件",
+    ),
+    SESSIONS_FORK(
+        key = "sessions.fork",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "分叉会话历史",
+        description = "完整拷贝现有会话及消息树以创建独立分支会话",
     );
 
     companion object {
