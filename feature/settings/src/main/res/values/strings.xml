@@ -335,6 +335,11 @@
     <string name="settings_media_r2_secret">Secret Access Key</string>
     <string name="settings_media_r2_connect">连接并使用 R2</string>
     <string name="settings_media_r2_active">当前云端存储：R2 · %1$s</string>
+    <string name="settings_media_r2_connected">已连接 R2：%1$s</string>
+    <string name="settings_media_gateway_connected">网关已连接</string>
+    <string name="settings_media_test_ok">连接正常</string>
+    <string name="settings_media_connecting">连接中…</string>
+    <string name="settings_media_testing">测试中…</string>
     <string name="provider_tab_video">视频生成</string>
     <string name="provider_add_video">添加视频配置</string>
 </resources>

@@ -13,7 +13,7 @@ class R2SignerTest {
     // Signatures generated independently with botocore S3SigV4QueryAuth using dummy credentials.
     @Test
     fun matchesReferenceSignaturesForGetPutAndBucketList() {
-        val prefix = "mio-media/r2/original/"
+        val prefix = "minechat-media/r2/original/" // golden vector input for botocore reference signatures below
         val get = signer.sign("GET", prefix + "abc +.png", 60, now = instant)
         assertEquals("https://$host/media-test/${prefix}abc%20%2B.png", get.substringBefore('?'))
         assertEquals("b1404edec6e22299bf246aeac0b9bd983206d06308f763747f176d05f6ae8a6d", get.substringAfterLast('='))

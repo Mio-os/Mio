@@ -46,11 +46,8 @@ internal class MediaRepositoryImpl(
 
     override suspend fun connectR2(endpoint: String, bucket: String, accessKey: String, secret: String) =
         withContext(Dispatchers.IO) {
-            val url = URI(endpoint.trim())
-            require(url.scheme == "https" && url.userInfo == null && url.port == -1 &&
-                url.rawQuery == null && url.rawFragment == null && url.path in listOf("", "/")) { "请输入 R2 S3 API Endpoint" }
-            val host = requireNotNull(url.host).lowercase()
             val name = bucket.trim()
+            val host = parseR2EndpointHost(endpoint, name)
             r2.verify(R2Signer(host, name, accessKey.trim(), secret.trim()))
             val storage = "r2-" + mediaHex(MessageDigest.getInstance("SHA-256").digest("$host/$name".toByteArray()))
             synchronized(credentials) {
@@ -175,4 +172,23 @@ internal class MediaRepositoryImpl(
     private fun loadCredentials(): JSONObject =
         if (credentials.baseFile.exists()) JSONObject(String(credentials.readFully(), Charsets.UTF_8)) else JSONObject()
 
+}
+
+// 规范化并校验 R2 S3 API Endpoint：自动补齐 https://，允许控制台复制自带的 /<桶名> 尾部路径。
+internal fun parseR2EndpointHost(endpoint: String, bucket: String): String {
+    val trimmed = endpoint.trim()
+    require(trimmed.isNotEmpty()) { "请输入 R2 S3 API Endpoint" }
+    val withScheme = if ("://" in trimmed) trimmed else "https://$trimmed"
+    val url = runCatching { URI(withScheme) }.getOrElse {
+        throw IllegalArgumentException("R2 Endpoint 格式无效")
+    }
+    require(url.scheme?.equals("https", ignoreCase = true) == true) { "R2 Endpoint 必须使用 https://" }
+    require(url.userInfo == null && url.port == -1 && url.rawQuery == null && url.rawFragment == null) {
+        "R2 Endpoint 不能包含端口或查询参数"
+    }
+    val host = url.host?.lowercase().orEmpty()
+    require(host.isNotEmpty()) { "请输入 R2 S3 API Endpoint" }
+    val path = url.path.orEmpty().trim('/')
+    require(path.isEmpty() || path == bucket) { "Endpoint 路径 /$path 与桶名 $bucket 不一致" }
+    return host
 }
