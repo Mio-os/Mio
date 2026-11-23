@@ -27,6 +27,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.AssistantUsage
 import com.mine.mio.core.model.StorageStats
 import com.mine.mio.feature.datadetails.component.PieSegment
+import com.mine.mio.feature.datadetails.component.StorageCleanupSection
 import com.mine.mio.feature.datadetails.component.StorageDonutChart
 import com.mine.mio.feature.datadetails.component.storageDocumentColor
 import com.mine.mio.feature.datadetails.component.storageImageColor
@@ -49,6 +50,8 @@ fun DataDetailsScreen(
         onBack = onBack,
         onAssistantUsageClick = onAssistantUsageClick,
         onImagesClick = onImagesClick,
+        onScanOrphans = viewModel::scanOrphans,
+        onCleanOrphans = viewModel::cleanOrphans,
     )
 }
 
@@ -59,6 +62,8 @@ private fun DataDetailsScreenContent(
     onBack: () -> Unit,
     onAssistantUsageClick: () -> Unit,
     onImagesClick: () -> Unit,
+    onScanOrphans: () -> Unit,
+    onCleanOrphans: () -> Unit,
 ) {
     SettingsPage(title = stringResource(R.string.datadetails_title), onBack = onBack) {
         val stats = uiState.stats
@@ -67,6 +72,14 @@ private fun DataDetailsScreenContent(
         } else {
             DataDonutSection(stats = stats)
             DataStatsGroup(stats = stats, onAssistantUsageClick = onAssistantUsageClick, onImagesClick = onImagesClick)
+            StorageCleanupSection(
+                scanning = uiState.scanning,
+                cleaning = uiState.cleaning,
+                report = uiState.scanReport,
+                lastResult = uiState.lastCleanResult,
+                onScan = onScanOrphans,
+                onClean = onCleanOrphans,
+            )
         }
     }
 }
@@ -180,6 +193,8 @@ private fun DataDetailsScreenPreview() {
             onBack = {},
             onAssistantUsageClick = {},
             onImagesClick = {},
+            onScanOrphans = {},
+            onCleanOrphans = {},
         )
     }
 }

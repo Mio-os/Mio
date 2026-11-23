@@ -20,6 +20,13 @@ data class InstalledPlugin(
     val skillNames: List<String> = emptyList(),
 )
 
+// 失效/不兼容的残留插件目录（扫描校验失败时显式展示，允许用户一键卸载连同 .data/<id> 一并清理）。
+data class BrokenPlugin(
+    val id: String,
+    val dir: File,
+    val reason: String,
+)
+
 // 暂存包（zip 导入后、授权安装前的待审视图）；keepSource = 安装后保留源目录（工作环境生成区，重装 = 升级）。
 data class StagedPlugin(
     val manifest: PluginManifest,

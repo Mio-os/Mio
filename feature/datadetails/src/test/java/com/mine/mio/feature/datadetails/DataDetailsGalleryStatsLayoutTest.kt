@@ -107,7 +107,7 @@ class DataDetailsGalleryStatsLayoutTest {
         media: MediaRepository,
         stack: MutableList<NavKey>,
     ) {
-        val detailsViewModel = DataDetailsViewModel(storage)
+        val detailsViewModel = DataDetailsViewModel(storage, noopStorageCleaner())
         // Exercise real metadata and mutations without a thumbnail decoder holding open files on Windows.
         val galleryMedia = object : MediaRepository by media {
             override suspend fun imageInfo(reference: String) = media.imageInfo(reference).copy(localFile = null)

@@ -3,6 +3,7 @@ package com.mine.mio.feature.tools
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.tool.ToolCatalog
+import com.mine.mio.core.plugin.BrokenPlugin
 import com.mine.mio.core.plugin.DevPlugin
 import com.mine.mio.core.plugin.InstalledPlugin
 import com.mine.mio.core.plugin.PluginException
@@ -25,6 +26,7 @@ class PluginViewModel(
 ) : ViewModel() {
 
     val plugins: StateFlow<List<InstalledPlugin>> = pluginManager.plugins
+    val brokenPlugins: StateFlow<List<BrokenPlugin>> = pluginManager.brokenPlugins
 
     // 暂存待授权包（导入 → 审视 → 用户确认安装，D6 安装门）
     private val _staged = MutableStateFlow<StagedPlugin?>(null)

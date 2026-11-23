@@ -40,6 +40,7 @@ class SessionForkOpsTest {
         override suspend fun rename(id: String, title: String) = error("unused")
         override suspend fun deleteByIds(ids: List<String>) = error("unused")
         override suspend fun derivedIdsExpiredBefore(cutoff: Long): List<String> = error("unused")
+        override suspend fun allSessionIds(): List<String> = rows.map { it.id }
         override fun observeAllMain(): Flow<List<SessionEntity>> = error("unused")
         override suspend fun mainSessionIds(): List<String> = error("unused")
     }

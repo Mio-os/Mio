@@ -738,6 +738,7 @@ Mio/  (D:\Mine\MineChat)
 │       │   │   ├── AssistantUsageViewModel.kt · 子页 VM（computeStats 取 assistantUsages）
 │       │   │   ├── AssistantUsageScreen.kt · 每助手占用子页（头像 + 名称 + 占用）
 │       │   │   ├── component/StorageDonutChart.kt · 通用圆环图（stroke 环+环心文字+入场展开动画，全零画灰空环；留缝几何方案 A〔2026-10-10 用户选定〕：单非零段 = 无缝闭合整圆（Butt 帽首尾同点）、多段 = 15° 端点角距 + 全圆帽〔圆帽凸出 ≈ 半环厚 6.4°/端，角距 <13° 即互咬；15° 剩 ≈3.5dp 真缝〕；**角度预算制**：小段先抬到 15° 保底跨度再全环归一 360（大段按比例让角）、豆子按归一后 span 判退化并居中于预算段、邻段从豆沿缩让——极端占比（如 0.07%）下豆与邻帽真缝不灭；绘制段下沉 DrawScope 私有扩展 drawEmptyRing/drawDonutSegments，环心文字分出 DonutCenterText；几何推演与四组对比 → design/demo/donut.html；@Preview 五枚〔三段/空环/单段/圆点/极端悬殊〕）
+│       │   │   ├── component/StorageCleanupSection.kt · 数据详情页「孤儿残留扫描」分区：手动扫描硬连接孤儿并按分类展示体积，二次确认后一键清理。
 │       │   │   ├── navigation/DataDetailsRoute.kt · 数据详情、图库、全屏图片和助手用量路由。
 │       │   │   └── di/DataDetailsModule.kt · 数据详情、图库和助手用量 ViewModel 装配。
 │       │   ├── res/values/strings.xml · 数据详情文案（datadetails_*）
@@ -1497,6 +1498,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── ChatStreamRepository.kt · 流式补全接口：stream(request) → Flow<ChatStreamEvent>
 │   │   │   │   ├── RemoteModelRepository.kt · 远端模型目录接口：listModels(provider, forceRefresh=false) → List<ModelInfo>；契约含进程内结果缓存——默认走缓存、forceRefresh 跳过并覆盖（UI 刷新按钮专用）、缓存键含格式/地址/密钥指纹 ⇒ 改配置即 miss、失败不回退过期值、返回值视为只读
 │   │   │   │   ├── StorageStatsRepository.kt · 实时占用快照及按需读取首个快照。
+│   │   │   │   ├── StorageCleanerRepository.kt · 数据详情页手动孤儿扫描与清理端口（七大硬连接孤儿与暂存分类，绝不碰软引用资产）。
 │   │   │   │   ├── UsageStatsRepository.kt · 主页用量统计接口：load() → UsageStats；⚠ 一次性快照非 Flow——流式期每 chunk 更新 message 行会让失效通知触发全表 SUM 反复重算（主页每次进入都是新 nav entry，VM 重建即重拉）；与 StorageStatsRepository 职责不同互不复用：那个算存储占用字节，本仓库算 token 用量与用户消息条数
 │   │   │   │   ├── McpServerRepository.kt · MCP 服务器接口：servers Flow + getById/upsert/delete
 │   │   │   │   ├── ToolDescriptionRepository.kt · 工具描述覆盖接口：overrides Flow（工具名→描述）+ setOverride(toolName, description)
@@ -1902,6 +1904,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/mio/core/session/
 │   │       ├── SessionLogIndexTest.kt · 验证跨段分页、实时追读及长行重开续号。
 │   │       ├── SessionLogTest.kt   · 11 例（顺序/多会话/坏行/滚动/续号/关闭后丢弃/快照往返/gzip/去重/缺快照/重放等价）
+│   │       ├── JsonlSessionLogDeleteTest.kt · 验证删会话硬连接同步清除活动日志与历史轮转段。
 │   │       └── RecorderTest.kt     · 4 例（编码稳定/事件序列/大结果不内联/Noop 零副作用）
 │   ├── agent/                      · Agent 主循环（M1；Kotlin JVM · java-library，依赖 core:model + core:domain + core:session，零 Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
@@ -2384,6 +2387,7 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── PluginExtendedBridgesTest.kt · 二期扩展宿主 API 读写权限分离与六大命名空间桥接单测。
 │   │           ├── TelegramBotPluginPackageTest.kt · 直接加载 telegram_bot.zip v2.0.0 验证 /start 立即建会话、命令自动注册、群聊缓冲与回合事件闭环。
 │   │           ├── PluginManagerTest.kt · 管理器契约 12 例：合法安装落地 / 缺工具函数拒装（干跑在场检查）/ 语法坏拒装 / 撞现役名拒装 / 停用下架且状态跨实例持久 / 卸载清场 / zip 暂存到授权安装 / zip-slip 条目拒收 / 生成区扫描收候选且带 env 名 / 生成区安装保留源目录（重装即升级）/ 生成区坏 manifest 跳过 / 无生成区根扫描恒空
+│   │           ├── BrokenPluginCleanupTest.kt · 失效/不兼容旧插件显式进入 brokenPlugins 且 uninstall 连同 .data/<id> 一并清理单测。
 │   │           └── PluginToolTest.kt · 插件工具契约 6 例：JS 函数收参返回文本 / 定义面（PLUGIN 源 + ASK + group=插件 id）/ 声明 http 桥可见 / 未声明桥不可见 / 脚本错误转 ❌ / 无返回值占位文本
 │   ├── knowledge/                   · 知识库引擎，Room 持有原文与向量，USearch 管理可重建 ANN 缓存。
 │   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：独立桶不碰主库/destructive 有意为之/唯一暴露面 search_knowledge 零隐式注入/形态 B 未实施须明令/工具不抛异常/依赖边界/单测门）
@@ -3034,6 +3038,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── MessageVersionOps.kt · 同轮新版本追加事务体（2026-11-03 自 MessageRepositoryImpl 拆出守 300 硬门，同 MessageSummaryOps 先例）：regenerate（继承 parent、max+1、清场置选中、stats/last_usage 全列）+ edit（role/modelId 继承原行、id 换新开新分支）；⚠ **version_index 在事务内取 max+1**——事务外计算并发撞号（护栏 = MessageWriteGuardTest）
 │   │       ├── TransactionRunner.kt · 事务边界注入缝：suspend fun <R> run(block) 把 RoomDatabase.withTransaction 挡在接口后，生产实现 RoomTransactionRunner（RepositoryModule 装配 RoomTransactionRunner(get())）；本模块单测跑纯 JVM 无 Android/Room，而最需测的恰是事务体，有此缝单测才能驱动真实仓储实现而非另抄等价逻辑
 │   │       ├── StorageStatsRepositoryImpl.kt · 会话数据库快照与图库数量、本机占用合流，按助手归因附件空间。
+│   │       ├── PrivateImageCleaner.kt · 硬连接私密图片实时清理器：删助手或换头像/背景时即时清理不再被引用的 avatars/backgrounds 旧文件。
+│   │       ├── StorageCleanerRepositoryImpl.kt · 手动孤儿残留扫描与清理实现（只清七类失主硬连接与过期暂存，绝不碰工作区/知识库/全局记忆等软引用）。
 │   │       ├── UsageStatsRepositoryImpl.kt · 主页用量统计实现（1 次 DAO 单遍聚合（loadHomeUsageSnapshot）；今日零点 = 设备本地时区换算 epoch millis 直比 created_at；token 在 impl 层相加 prompt+completion；userRole 由本层传 ChatRole.User.name——枚举只能在这一层读（core:database 不依赖 core:model），写侧同表达式契约闭合；有意不加结果缓存（one-shot 新鲜度承重））
 │   │       ├── McpServerRepositoryImpl.kt · MCP 服务器实现（委托 McpServerDao；upsert 保留 sort_order/created_at，servers Flow 映射）
 │   │       ├── FlowRepositoryImpl.kt · 流程图实现（#65 M0：委托 FlowDao；payload 整包 JSON 编解码〔ignoreUnknownKeys 容旧〕，坏 JSON 回 null 记 W 绝不静默换默认；save 保 created_at；含 toFlowGraph/toEntity 映射对）
@@ -3093,6 +3099,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── CreationOwnershipTest.kt · 同一原件的独立作品、恢复、引用保护和删除。
 │   │       ├── MediaImageLibraryTest.kt · 图库原件、尺寸方向校正与旧图回填、备份恢复和删除状态测试。
 │   │       ├── MediaOutboundLinksTest.kt · 出站链接有效期、并发续签、作用域和对象缺失测试。
+│   │       ├── StorageCleanerRepositoryTest.kt · PrivateImageCleaner 实时清理与 StorageCleanerRepositoryImpl 七类孤儿扫描/清理（含软引用保护）单测。
 │   │       ├── R2EndpointParseTest.kt · R2 Endpoint 规范化（补 `https://`、兼容 `/<bucket>`）与非法路径/协议/端口拒绝单测。
 │   │       ├── RepositoryTestSupport.kt · 仓储测试脚手架：内存版 MessageDao/MessagePartDao + StubAttachmentRepository + DirectExecutor；⚠ 第一原则 = 宁可过度忠实实现危险行为，也不为测试好过而阉割——FakeMessageDao.deleteById 复刻 SQLite ON DELETE CASCADE 递归级联删，简化成只删本行则「展开不删下游」永远为真（假绿比红更危险）；统计聚合三方法一律 error() 炸出不返回假数（引用守卫同律：FakeMessagePartDao.isAttachmentReferenced 亦 error()）
 │   │       ├── TimelineTestSupport.kt · 测试共用行构造器 testMsg（默认「自成一组、被选中」的最小 MessageEntity，四个测试文件共用）

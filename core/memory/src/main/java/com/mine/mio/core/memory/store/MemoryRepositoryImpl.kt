@@ -199,6 +199,15 @@ internal class MemoryRepositoryImpl(
         fileDao.deleteByScope("SESSION", sessionId)
     }
 
+    override suspend fun listNonGlobalScopes(): List<MemoryScope> =
+        fileDao.listNonGlobalScopes().mapNotNull { row ->
+            when (row.scope_type.uppercase()) {
+                "SESSION" -> MemoryScope.session(row.scope_id)
+                "ASSISTANT" -> MemoryScope.assistant(row.scope_id)
+                else -> null
+            }
+        }
+
     // ---- 沉淀历史（memory_runs，三域键各查各的）----
 
     // ---- 内部收口 ----

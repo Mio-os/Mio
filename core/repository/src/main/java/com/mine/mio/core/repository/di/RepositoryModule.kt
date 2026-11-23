@@ -84,11 +84,13 @@ val repositoryModule = module {
     single<AttachmentRepository> { AttachmentRepositoryImpl(androidContext(), get(), get()) }
     // 定时唤醒仓库：JSON 文件持久化 filesDir/schedule/schedules.json（独立于主库）
 // schedule 存档已退役（schedule_* 工具切 AutomationRepository）
-    single<SettingsRepository> { SettingsRepositoryImpl(get(), get()) }
+    // 硬连接私密图片实时清理器（avatars/backgrounds）与手动孤儿存储扫描器
+    single { com.mine.mio.core.repository.PrivateImageCleaner(androidContext().filesDir, get()) { get<com.mine.mio.core.datastore.SettingsDataStore>().userProfileSnapshot().avatar } }
+    single<SettingsRepository> { SettingsRepositoryImpl(get(), get(), get()) }
     // 删提供商/删模型都要同事务清助手侧悬空软引用 ⇒ 都吃 assistantDao + 事务边界
     single<ProviderRepository> { ProviderRepositoryImpl(get(), get(), RoomTransactionRunner(get()), get()) }
     single<ModelRepository> { ModelRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get())) }
-    single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get()) }
+    single<AssistantRepository> { AssistantRepositoryImpl(get(), get(), get(), get(), get()) }
     single<ConfigRepository> { ConfigRepositoryImpl(get(), RoomTransactionRunner(get())) }
     single<com.mine.mio.core.domain.tool.SessionPermissionStore> {
         com.mine.mio.core.repository.SessionPermissionStoreImpl(get())
@@ -103,6 +105,18 @@ val repositoryModule = module {
         com.mine.mio.core.repository.RunTerminalRepositoryImpl(get(), get(), get())
     }
     single<StorageStatsRepository> { StorageStatsRepositoryImpl(get(), get(), get()) }
+    single<com.mine.mio.core.domain.repository.StorageCleanerRepository> {
+        val media = get<com.mine.mio.core.domain.repository.MediaRepository>()
+        com.mine.mio.core.repository.StorageCleanerRepositoryImpl(
+            filesDir = androidContext().filesDir,
+            sessionDao = get(),
+            assistantDao = get(),
+            messagePartDao = get(),
+            memory = get(),
+            imageCleaner = get(),
+            isOwnedGalleryImage = { media.ownsLocalImage(it) },
+        )
+    }
     single<UsageStatsRepository> { UsageStatsRepositoryImpl(get()) }
     single<McpServerRepository> { McpServerRepositoryImpl(get()) }
     single<com.mine.mio.core.domain.repository.AdvancedImageProfileRepository> { com.mine.mio.core.repository.generation.AdvancedImageProfiles(get(), graphs =

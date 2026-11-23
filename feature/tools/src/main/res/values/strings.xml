@@ -52,7 +52,8 @@
     <string name="tools_plugin_dev_empty">工作环境里没有找到可安装的插件（需在工作区写好 manifest.json + main.js）</string>
     <string name="tools_plugin_empty">暂无插件</string>
     <string name="tools_plugin_uninstall">卸载</string>
-    <string name="tools_plugin_uninstall_confirm">卸载后「%1$s」的工具将全部下架，插件目录会被删除。确定卸载？</string>
+    <string name="tools_plugin_uninstall_confirm">卸载后「%1$s」的程序目录与配置数据将被彻底删除。确定卸载？</string>
+    <string name="tools_plugin_broken_subtitle">已失效 · %1$s（点击卸载清理）</string>
     <string name="tools_plugin_enabled">启用插件</string>
     <string name="tools_plugin_version_label">版本</string>
     <string name="tools_plugin_skills_label">随包技能</string>

@@ -7,9 +7,17 @@ import androidx.room.Upsert
 import com.mine.mio.core.memory.entity.MemoryFileEntity
 import kotlinx.coroutines.flow.Flow
 
+data class MemoryScopeRow(
+    val scope_type: String,
+    val scope_id: String,
+)
+
 // 记忆文件 DAO（三级同构文件库：四元组主键 scope+category+name）。
 @Dao
 interface MemoryFileDao {
+
+    @Query("SELECT DISTINCT scope_type, scope_id FROM memory_file WHERE scope_type != 'GLOBAL'")
+    suspend fun listNonGlobalScopes(): List<MemoryScopeRow>
 
     @Query("SELECT * FROM memory_file WHERE scope_type = :scopeType AND scope_id = :scopeId ORDER BY name")
     fun observeByScope(scopeType: String, scopeId: String): Flow<List<MemoryFileEntity>>
