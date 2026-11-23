@@ -46,14 +46,10 @@ fun McpServerDetailScreen(
     var selectedTab by rememberSaveable { mutableStateOf(0) }
 
     LaunchedEffect(serverId) { viewModel.load(serverId) }
-    LaunchedEffect(selectedTab) {
-        if (selectedTab == 1) viewModel.refreshTools()
-    }
+    LaunchedEffect(selectedTab) { if (selectedTab == 1) viewModel.refreshTools() }
     LaunchedEffect(viewModel) {
         viewModel.launchAuthUrl.collect { authUrl ->
-            runCatching {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)))
-            }
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl))) }
         }
     }
 
@@ -69,7 +65,10 @@ fun McpServerDetailScreen(
         onTransportChange = viewModel::onTransportChange,
         onNameChange = viewModel::onNameChange,
         onUrlChange = viewModel::onUrlChange,
-        onHeadersChange = viewModel::onHeadersChange,
+        onAddHeader = viewModel::onAddHeader,
+        onHeaderKeyChange = viewModel::onHeaderKeyChange,
+        onHeaderValueChange = viewModel::onHeaderValueChange,
+        onRemoveHeader = viewModel::onRemoveHeader,
         onEnabledChange = viewModel::onEnabledChange,
         onLongTaskChange = viewModel::onLongTaskChange,
         onAuthorizeClick = viewModel::onAuthorizeClick,
@@ -93,7 +92,10 @@ private fun McpServerDetailContent(
     onTransportChange: (McpTransport) -> Unit,
     onNameChange: (String) -> Unit,
     onUrlChange: (String) -> Unit,
-    onHeadersChange: (String) -> Unit,
+    onAddHeader: () -> Unit,
+    onHeaderKeyChange: (Long, String) -> Unit,
+    onHeaderValueChange: (Long, String) -> Unit,
+    onRemoveHeader: (Long) -> Unit,
     onEnabledChange: (Boolean) -> Unit,
     onLongTaskChange: (Boolean) -> Unit,
     onAuthorizeClick: () -> Unit,
@@ -105,17 +107,17 @@ private fun McpServerDetailContent(
     SettingsTabsPage(
         title = uiState.name.ifBlank { stringResource(R.string.tools_mcp_title) },
         onBack = onBack,
-        tabs = listOf(
-            stringResource(R.string.tools_mcp_tab_config),
-            stringResource(R.string.tools_mcp_tab_tools),
-        ),
+        tabs = listOf(stringResource(R.string.tools_mcp_tab_config), stringResource(R.string.tools_mcp_tab_tools)),
         selectedTab = selectedTab,
         onTabSelect = onTabSelect,
         topBarActions = {
             if (selectedTab == 0) {
                 TextButton(onClick = onSave) { Text(stringResource(R.string.tools_mcp_save)) }
             } else if (uiState.enabled) {
-                TextButton(onClick = onRefresh) { Text(stringResource(R.string.tools_mcp_refresh)) }
+                TextButton(
+                    onClick = onRefresh,
+                    enabled = connectionState != McpConnectionState.Checking,
+                ) { Text(stringResource(R.string.tools_mcp_refresh)) }
             }
         },
     ) { animatedTab ->
@@ -126,7 +128,10 @@ private fun McpServerDetailContent(
                 onTransportChange = onTransportChange,
                 onNameChange = onNameChange,
                 onUrlChange = onUrlChange,
-                onHeadersChange = onHeadersChange,
+                onAddHeader = onAddHeader,
+                onHeaderKeyChange = onHeaderKeyChange,
+                onHeaderValueChange = onHeaderValueChange,
+                onRemoveHeader = onRemoveHeader,
                 onEnabledChange = onEnabledChange,
                 onLongTaskChange = onLongTaskChange,
                 onAuthorizeClick = onAuthorizeClick,
@@ -168,7 +173,10 @@ private fun McpServerDetailPreview() {
             onTransportChange = {},
             onNameChange = {},
             onUrlChange = {},
-            onHeadersChange = {},
+            onAddHeader = {},
+            onHeaderKeyChange = { _, _ -> },
+            onHeaderValueChange = { _, _ -> },
+            onRemoveHeader = {},
             onEnabledChange = {},
             onLongTaskChange = {},
             onAuthorizeClick = {},

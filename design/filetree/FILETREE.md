@@ -809,8 +809,9 @@ Mio/  (D:\Mine\MineChat)
 │           │   ├── component/      · tools 私有子组件（MCP 列表页弹窗 + 编辑页两 tab + 两态图标 + 知识库/工作环境绑定弹窗与工作环境分区）
 │           │   │   ├── McpServerEditorDialog.kt · 服务器新建/编辑弹窗（传输二选 HTTP/SSE、名称、URL 与启用开关）。
 │           │   │   ├── McpStatusIcon.kt · MCP 两态图标（实心=已连/描边=未连；管理页 + 助手勾选页共用，两次法则自 McpServersScreen 抽出）
-│           │   │   ├── McpServerConfigContent.kt · 配置页（HTTP/SSE 切换、名/址/头编辑、协商协议诊断行、按需 OAuth 授权行、启用与长时开关）。
-│           │   │   ├── McpServerToolsContent.kt · 工具页（连接状态/具体错误与 401 去授权入口 + 每工具 ToolDescriptionCard）。
+│           │   │   ├── McpHeadersSection.kt · MCP 请求头键值分组（标题、添加按钮与 `CompactTextField` 键值行，空态显示「暂无」）。
+│           │   │   ├── McpServerConfigContent.kt · MCP 配置页（连接卡片 + 请求头键值分组 + 运行与授权 `CardGroup`，长时任务运行精简为纯开关）。
+│           │   │   ├── McpServerToolsContent.kt · MCP 工具页（加载中居中 `CircularProgressIndicator`、空态/错误居中 + 工具描述卡 `2dp` 间距对齐本地工具）。
 │           │   │   ├── ToolDescriptionCard.kt · 工具页「标题 + 长文本编辑」公共卡（本地工具详情 / MCP 工具清单 / Hanime Cookie 三处共用）：Card { Column { 标题; 可选说明; CursorFollowTextField } }；硬约束：多行可编辑框不许进 CardGroup supporting 槽
 │           │   │   ├── PluginSettingsSection.kt · 插件详情页配置分区：根据 manifest.settings 渲染文本、密文、开关、单选与助手/会话绑定器。
 │           │   │   ├── PluginRuntimeStatusSection.kt · 后台插件运行态、前台保活服务态及通知/电池优化/自启动权限入口组件。
@@ -833,6 +834,7 @@ Mio/  (D:\Mine\MineChat)
 │               ├── AssistantLocalToolsScreenLayoutTest.kt · 覆盖助手工具开关页的空态和有数据状态。
 │               ├── McpServersViewModelTest.kt · 覆盖服务器保存、缓存失效和刷新启用项。
 │               ├── McpServerDetailViewModelTest.kt · 覆盖配置保存、启停、工具发现、记录已删除时拨动开关和删除操作。
+│               ├── McpHeadersTest.kt · MCP 请求头 JSON/键值双向编解码与 VM 增改删同步单测。
 │               ├── HanimeSettingsViewModelTest.kt · Cookie 防抖单测 3 例（虚拟时钟 500ms）：回填 / 499ms 未落 / 连改只落末值
 │               └── ToolsLayoutTestFakes.kt · 布局测试共用假件（SessionRepository 含 sessionIdsOfAssistant 空表〔2026-11-03 接口成员〕/ SelectionStore / 各 VM 依赖替身 + 装配函数）
 │   ├── netcapture/                  · 网络抓包调试（namespace com.mine.mio.feature.netcapture）

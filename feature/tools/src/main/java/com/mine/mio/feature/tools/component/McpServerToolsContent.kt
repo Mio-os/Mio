@@ -1,24 +1,30 @@
 package com.mine.mio.feature.tools.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.tool.McpConnectionState
 import com.mine.mio.core.domain.tool.McpServerStatus
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.feature.tools.R
 
-// 工具页：展示服务器工具清单，失败时透出具体原因；401 需授权时就地提供「去授权」入口。
+// 工具页：加载中居中转圈；已就绪按 2dp 间距排列工具描述卡（对齐本地工具与插件详情页）。
 @Composable
 fun McpServerToolsContent(
     tools: List<Tool>,
@@ -29,6 +35,81 @@ fun McpServerToolsContent(
     serverStatus: McpServerStatus? = null,
     onAuthorizeClick: (() -> Unit)? = null,
 ) {
+    val topInset = LocalSettingsTabsTopInset.current
+    when {
+        !enabled -> CenteredToolsStatus(
+            text = stringResource(R.string.tools_mcp_tools_disabled),
+            topInset = topInset,
+        )
+        connectionState == McpConnectionState.Checking -> Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = topInset, bottom = Dimens.segmentTabClearance),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator()
+        }
+        connectionState == McpConnectionState.Failed -> CenteredToolsStatus(
+            text = serverStatus?.errorMessage?.takeIf { it.isNotBlank() }
+                ?: stringResource(R.string.tools_mcp_tools_failed),
+            topInset = topInset,
+            actionLabel = if (serverStatus?.authRequired == true && onAuthorizeClick != null) {
+                stringResource(R.string.tools_mcp_oauth_action)
+            } else {
+                null
+            },
+            onAction = onAuthorizeClick,
+        )
+        tools.isEmpty() -> CenteredToolsStatus(
+            text = stringResource(R.string.tools_mcp_tools_empty),
+            topInset = topInset,
+        )
+        else -> McpToolsCardList(
+            tools = tools,
+            overrides = overrides,
+            topInset = topInset,
+            onDescriptionChange = onDescriptionChange,
+        )
+    }
+}
+
+@Composable
+private fun CenteredToolsStatus(
+    text: String,
+    topInset: androidx.compose.ui.unit.Dp,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(
+                start = Dimens.pageSideInset,
+                end = Dimens.pageSideInset,
+                top = topInset,
+                bottom = Dimens.segmentTabClearance,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
+            EmptyStateHint(text = text)
+            if (actionLabel != null && onAction != null) {
+                TextButton(onClick = onAction) { Text(actionLabel) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun McpToolsCardList(
+    tools: List<Tool>,
+    overrides: Map<String, String>,
+    topInset: androidx.compose.ui.unit.Dp,
+    onDescriptionChange: (String, String) -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -36,37 +117,32 @@ fun McpServerToolsContent(
             .padding(
                 start = Dimens.pageSideInset,
                 end = Dimens.pageSideInset,
-                top = LocalSettingsTabsTopInset.current + Dimens.spacingL,
+                top = topInset + Dimens.spacingL,
                 bottom = Dimens.segmentTabClearance,
             ),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+        verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
     ) {
-        val hint = when {
-            !enabled -> stringResource(R.string.tools_mcp_tools_disabled)
-            connectionState == McpConnectionState.Failed ->
-                serverStatus?.errorMessage?.takeIf { it.isNotBlank() }
-                    ?: stringResource(R.string.tools_mcp_tools_failed)
-            connectionState == McpConnectionState.Checking && tools.isEmpty() ->
-                stringResource(R.string.tools_mcp_tools_checking)
-            tools.isEmpty() -> stringResource(R.string.tools_mcp_tools_empty)
-            else -> null
+        tools.forEach { tool ->
+            ToolDescriptionCard(
+                title = tool.definition.name,
+                value = overrides[tool.definition.name] ?: tool.definition.description,
+                onValueChange = { onDescriptionChange(tool.definition.name, it) },
+                label = stringResource(R.string.tools_local_tool_description_label),
+            )
         }
-        if (hint != null) {
-            Text(text = hint)
-            if (connectionState == McpConnectionState.Failed && serverStatus?.authRequired == true && onAuthorizeClick != null) {
-                TextButton(onClick = onAuthorizeClick) {
-                    Text(stringResource(R.string.tools_mcp_oauth_action))
-                }
-            }
-        } else {
-            tools.forEach { tool ->
-                ToolDescriptionCard(
-                    title = tool.definition.name,
-                    value = overrides[tool.definition.name] ?: tool.definition.description,
-                    onValueChange = { onDescriptionChange(tool.definition.name, it) },
-                    label = stringResource(R.string.tools_local_tool_description_label),
-                )
-            }
-        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun McpServerToolsLoadingPreview() {
+    MioTheme {
+        McpServerToolsContent(
+            tools = emptyList(),
+            overrides = emptyMap(),
+            connectionState = McpConnectionState.Checking,
+            enabled = true,
+            onDescriptionChange = { _, _ -> },
+        )
     }
 }

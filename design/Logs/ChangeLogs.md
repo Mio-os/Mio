@@ -1,3 +1,9 @@
+## 2026-11-23 · 整理 MCP 详情页：分组配置、键值请求头、精简长时开关、工具 2dp 间距与居中加载
+
+- **配置页重组与键值请求头（`feature:tools`）**：[McpServerDetailUiState.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/McpServerDetailUiState.kt) 与 [McpServerDetailViewModel.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/McpServerDetailViewModel.kt) 新增 `McpHeaderEntry` / `McpHeaderCodec`（与持久化 `headersJson` 双向兼容）；新增 [McpHeadersSection.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/component/McpHeadersSection.kt) 将原始 JSON 文本框替换为 `CompactTextField` 键值逐行增删列表；重构 [McpServerConfigContent.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/component/McpServerConfigContent.kt) 为「连接 / 请求头 / 运行与授权」三段分组，「长时任务运行」精简为纯开关行。
+- **工具页间距与居中加载（`feature:tools`）**：[McpServerToolsContent.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/component/McpServerToolsContent.kt) 与 [McpServerDetailScreen.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/McpServerDetailScreen.kt) 将工具卡片间距由 `16dp` 对齐至 `Dimens.cardGroupItemSpacing`（`2dp`），获取工具中直接居中显示 `CircularProgressIndicator`（移除「正在连接…」文本提示）。
+- **验证与台账（不出包）**：新增 [McpHeadersTest.kt](../../feature/tools/src/test/java/com/mine/mio/feature/tools/McpHeadersTest.kt)；`:feature:tools:testDebugUnitTest`、`:app:compileDebugKotlin`、Koin 门禁、`lineGate` 与 `agentBoundaryGate` 全通过，同步 [FILETREE.md](../filetree/FILETREE.md)。
+
 ## 2026-11-23 · 修复 MCP OAuth 回调新建主实例回主页（独立透明中转页）
 
 - **透明中转复用原任务栈（`app`）**：新增 [McpOAuthCallbackActivity.kt](../../app/src/main/java/com/mine/mio/McpOAuthCallbackActivity.kt) 并在 [AndroidManifest.xml](../../app/src/main/AndroidManifest.xml) 将 `mio://mcp-oauth/callback` `<intent-filter>` 从 `MainActivity` 迁入该中转页（`Theme.Translucent.NoTitleBar`、`excludeFromRecents="true"`、`noHistory="true"`、`taskAffinity=""`）；外部浏览器授权回跳时，中转页校验 URI 后以 `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TOP | FLAG_ACTIVITY_SINGLE_TOP` 唤回原任务栈的 `MainActivity` 走 `onNewIntent` 完成换 Token 并原地留在原 MCP 详情页，不再重建实例回主页。
