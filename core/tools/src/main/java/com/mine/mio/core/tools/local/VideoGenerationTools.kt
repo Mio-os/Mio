@@ -14,12 +14,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
 
 fun videoGenerationTools(selection: ChatSelection, assistants: AssistantRepository, sessions: SessionRepository,
-    service: VideoGenerationService, attachments: ComfyAttachments? = null): List<Tool> = listOf(
+    service: VideoGenerationService, attachments: ComfyAttachments? = null, mediaJobs: MediaJobProvider? = null): List<Tool> = listOf(
     object : Tool {
-        override val definition = ToolDefinition(name="generate_video", description="使用本次运行绑定的视频配置提交生成任务",
+        override val definition = ToolDefinition(name="generate_video", description="使用本次运行绑定的视频配置提交后台视频生成任务（默认完成后自动回流产物引用到本会话）。",
             inputSchema=buildJsonObject {
                 put("type","object"); put("additionalProperties",false)
-                putJsonObject("properties") { putJsonObject("prompt") { put("type","string") } }
+                putJsonObject("properties") {
+                    putJsonObject("prompt") { put("type","string") }
+                    putJsonObject("notify") { put("type","boolean"); put("description","完成后是否自动回流唤醒本会话，默认 true") }
+                }
                 putJsonArray("required") { add("prompt") }
             },source=ToolSource.LOCAL,group=VIDEO_TOOL_ID)
         override suspend fun definitionFor(config: SessionConfig?): ToolDefinition {
@@ -31,12 +34,16 @@ fun videoGenerationTools(selection: ChatSelection, assistants: AssistantReposito
             val runtime = requireNotNull(resolveSessionRuntime(call.sessionId,selection,sessions,assistants,call.workspaceConfig ?: call.runtimeConfig))
             val id = runtime.config.videoProfileId
             val prompt = (arguments["prompt"] as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+            val notify = (arguments["notify"] as? JsonPrimitive)?.content?.let {
+                !it.equals("false", ignoreCase = true)
+            } ?: !call.context.silentBackgroundJobs
             val graph = call.comfyOffer?.graph ?: service.workflow(id)
             val task = if (graph != null) service.submitBound(id,prompt,"session:"+call.sessionId,comfyOperation(call),attachments?.resolve(graph,arguments,call) ?: arguments,call.comfyOffer)
                 else {
-                    require(arguments.keys == setOf("prompt") && prompt.isNotBlank()) { "请填写 prompt" }
+                    require(arguments.keys.all { it in setOf("prompt", "notify") } && prompt.isNotBlank()) { "请填写 prompt" }
                     service.submit(id,prompt,"session:"+call.sessionId,comfyOperation(call))
                 }
+            mediaJobs?.trackSessionTask(task.id, call.context, notify)
             ToolResultContent(task.receipt())
         } catch (cancel: CancellationException) { throw cancel }
         catch (e: Exception) { ToolResultContent(e.message ?: "无法提交视频任务",isError=true) }

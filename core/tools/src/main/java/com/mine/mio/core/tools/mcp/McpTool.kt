@@ -1,21 +1,86 @@
 package com.mine.mio.core.tools.mcp
 
 import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+private const val ARG_BACKGROUND = "background"
+private const val ARG_NOTIFY = "notify"
 
 // MCP 工具：把远程 server 的一个工具包装成 domain Tool，invoke 转发 tools/call。
+// 当服务端支持 2026-07-28 tasks 且原 schema 未占用同名键时，补充可选 background/notify 参数（默认前台等待）。
 internal class McpTool(
     private val client: McpClient,
-    private val def: ToolDefinition,
+    private val rawDef: ToolDefinition,
+    private val supportsBackgroundTask: Boolean = false,
 ) : Tool {
-    override val definition: ToolDefinition get() = def
-    override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent =
-        client.callTool(def.name, coerceArguments(arguments, def.inputSchema))
+    private val rawProps: Set<String> = rawDef.inputSchema["properties"].obj()?.keys.orEmpty()
+    private val injectBackground: Boolean = supportsBackgroundTask && ARG_BACKGROUND !in rawProps
+    private val injectNotify: Boolean = supportsBackgroundTask && ARG_NOTIFY !in rawProps
+
+    override val definition: ToolDefinition = if (!injectBackground && !injectNotify) rawDef else {
+        rawDef.copy(inputSchema = augmentSchema(rawDef.inputSchema, injectBackground, injectNotify))
+    }
+
+    override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
+        val defaultNotify = !call.context.silentBackgroundJobs
+        val background = if (injectBackground) arguments[ARG_BACKGROUND].boolOrDefault(false) else false
+        val notify = if (injectNotify) arguments[ARG_NOTIFY].boolOrDefault(defaultNotify) else defaultNotify
+        val forwarded = if (injectBackground || injectNotify) {
+            JsonObject(arguments.filterKeys { k ->
+                !(injectBackground && k == ARG_BACKGROUND) && !(injectNotify && k == ARG_NOTIFY)
+            })
+        } else {
+            arguments
+        }
+        return client.callTool(
+            name = rawDef.name,
+            arguments = coerceArguments(forwarded, rawDef.inputSchema),
+            background = background,
+            notify = notify,
+            call = call,
+        )
+    }
+}
+
+private fun JsonElement?.boolOrDefault(default: Boolean): Boolean {
+    val prim = this as? JsonPrimitive ?: return default
+    return prim.booleanOrNull ?: when (prim.content.trim().lowercase()) {
+        "true" -> true
+        "false" -> false
+        else -> default
+    }
+}
+
+private fun augmentSchema(schema: JsonObject, addBackground: Boolean, addNotify: Boolean): JsonObject {
+    val origProps = schema["properties"].obj() ?: JsonObject(emptyMap())
+    val mergedProps = buildJsonObject {
+        origProps.forEach { (k, v) -> put(k, v) }
+        if (addBackground) {
+            put(ARG_BACKGROUND, buildJsonObject {
+                put("type", "boolean")
+                put("description", "设为 true 且服务端返回异步长任务时转入后台作业并立即返 job_id；默认 false 前台等待。")
+            })
+        }
+        if (addNotify) {
+            put(ARG_NOTIFY, buildJsonObject {
+                put("type", "boolean")
+                put("description", "仅 background=true 时生效：完成后是否自动发回执唤醒当前会话，默认 true。")
+            })
+        }
+    }
+    return buildJsonObject {
+        schema.forEach { (k, v) -> if (k != "properties") put(k, v) }
+        put("properties", mergedProps)
+    }
 }
 
 // 按 schema 声明类型强转模型参数（字符串↔数字/布尔）；仅顶层、转不动保留原样交 server 报错。
@@ -30,7 +95,6 @@ private fun coerceArguments(arguments: JsonObject, schema: JsonObject): JsonObje
     return JsonObject(coerced)
 }
 
-// 取参数声明的期望类型：优先顶层 "type"，否则取 oneOf/anyOf 第一个非 null 分支。
 private fun expectedType(propSchema: JsonObject?): String? {
     if (propSchema == null) return null
     propSchema["type"]?.str()?.let { return it }
@@ -43,9 +107,8 @@ private fun expectedType(propSchema: JsonObject?): String? {
     return null
 }
 
-// 单值转换：字符串→integer/number/boolean、数字|布尔→字符串；其余原样保留。
 private fun coerceValue(value: JsonElement, expected: String): JsonElement {
-    if (value !is JsonPrimitive || value is JsonNull) return value // object/array/null 不动
+    if (value !is JsonPrimitive || value is JsonNull) return value
     val text = value.content.trim()
     return if (value.isString) {
         when (expected) {
@@ -61,7 +124,6 @@ private fun coerceValue(value: JsonElement, expected: String): JsonElement {
             else -> value
         }
     } else {
-        // 反向：schema 要 string 而模型给了数字/布尔 → 转成字符串（严格 server 同样会拒类型不符）
         if (expected == "string") JsonPrimitive(text) else value
     }
 }

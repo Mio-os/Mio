@@ -25,6 +25,8 @@ data class RunContext(
     val overrideConfig: SessionConfig? = null,
     val automationTaskId: String? = null,
     val userInitiated: Boolean = false,
+    // true = 本次运行内派生的后台 Job 默认静默（notify=false），适用于静默运行后干预，不唤醒主会话烧 token。
+    val silentBackgroundJobs: Boolean = false,
 ) {
     fun continuation() = copy(userInitiated = false, authority = authority?.let {
         if (it.role == RunAuthority.Role.MAIN_INTERACTIVE) it.copy(grantId = null) else it

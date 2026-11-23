@@ -3,24 +3,42 @@ package com.mine.mio.core.runtime
 import com.mine.mio.core.agent.TurnRequest
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.tool.AgentEvent
+import com.mine.mio.core.domain.tool.BackgroundEventObserver
 import com.mine.mio.core.domain.tool.BackgroundResultSink
-import kotlinx.coroutines.channels.Channel
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class RuntimeBackgroundDelivery(
     runtime: AgentRuntime,
     sessions: SessionRepository,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
+    private val observers: List<BackgroundEventObserver> = emptyList(),
 ) : BackgroundResultSink {
     private val events = Channel<AgentEvent>(capacity = 64)
 
-    override suspend fun submit(event: AgentEvent) = events.send(event)
+    override suspend fun submit(event: AgentEvent) {
+        // 旁路多播：无论 notify 真假，观察者（如自动化 JOB_FINISHED 总线）都可感知终态。
+        for (observer in observers) {
+            scope.launch {
+                try {
+                    observer.onEvent(event)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w("BackgroundDelivery", "终态旁路观察者处理失败：${event.jobId}", e)
+                }
+            }
+        }
+        // notify=false 或无目标会话：静默结束，不唤醒内核。
+        if (!event.notify || event.sessionId.isBlank()) return
+        events.send(event)
+    }
 
     private val worker = scope.launch {
         val kernel = runtime.awaitReady()

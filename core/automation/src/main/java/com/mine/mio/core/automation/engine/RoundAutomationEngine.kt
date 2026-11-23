@@ -194,7 +194,7 @@ internal class RoundAutomationEngine(
         val workspace = assembler.value.openWorkspace(identity.sessionId, config, temporary = true)
         val toolScope = java.util.UUID.randomUUID().toString()
         val taskIdentity = identity.copy(workspace = workspace, workspaceConfig = config,
-            context = identity.context.copy(overrideConfig = config, automationTaskId = task.id), toolScopeId = toolScope)
+            context = identity.context.copy(overrideConfig = config, automationTaskId = task.id, silentBackgroundJobs = !task.returnResult), toolScopeId = toolScope)
         try {
             return runConfigured(task, taskIdentity, assistant, config, model, provider, history, input)
         } finally {

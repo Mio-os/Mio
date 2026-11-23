@@ -2,21 +2,26 @@ package com.mine.mio.core.workenv.tool
 
 import com.mine.mio.core.domain.tool.BackgroundJobCenter
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
+import com.mine.mio.core.domain.tool.JobArtifact
+import com.mine.mio.core.domain.tool.JobKind
+import com.mine.mio.core.domain.tool.JobProvider
 import com.mine.mio.core.workenv.WorkEnvEngine
 import com.mine.mio.core.workenv.linuxenv.BackgroundJobState
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 
-// 后台作业可见面实现：包装引擎注册表状态流（startedAt 降序），取消直通注册表。
-// 独立常驻作用域：UI 面板关闭后流仍活着，作业状态不丢订阅即不丢更新。
-internal class BackgroundJobCenterImpl(
+// 工作区 Shell 后台作业提供者（JobProvider SHELL 插槽实现），同步兼容 BackgroundJobCenter。
+class WorkEnvJobProvider(
     private val engine: WorkEnvEngine,
-) : BackgroundJobCenter {
+) : JobProvider, BackgroundJobCenter {
+
+    override val kind: JobKind = JobKind.SHELL
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -26,7 +31,7 @@ internal class BackgroundJobCenterImpl(
                 .sortedByDescending { it.startedAt }
                 .map { it.toSnapshot() }
         }
-        .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     override suspend fun readOutput(id: String): String = withContext(Dispatchers.IO) {
         engine.bgJobs.find(id)?.readOutput().orEmpty()
@@ -37,7 +42,6 @@ internal class BackgroundJobCenterImpl(
     }
 }
 
-// 枚举 → 快照 state 字符串（UI 与工具回话共用词表）
 private fun BackgroundJobState.toStateName(): String = when (this) {
     BackgroundJobState.RUNNING -> "running"
     BackgroundJobState.FINISHED -> "finished"
@@ -54,4 +58,8 @@ private fun com.mine.mio.core.workenv.linuxenv.BackgroundJob.toSnapshot() = Back
     finishedAt = finishedAt,
     exit = exit,
     error = error,
+    kind = JobKind.SHELL,
+    title = command,
+    summary = exit?.let { "exit=$it" }.orEmpty(),
+    artifacts = listOf(JobArtifact("log", "jobs/$id.log", "命令日志")),
 )

@@ -69,7 +69,15 @@ class WorkEnvBgRunTool(
                 val onSettled: (suspend (BackgroundJob) -> Unit)? =
                     if (events == null || sessionId.isBlank()) null else { job ->
                         settlementEvent(job, sessionId)?.let {
-                            events.submit(it.copy(workspaceBindingId = root.environment.bindingId, context = call.context.continuation()))
+                            events.submit(
+                                it.copy(
+                                    workspaceBindingId = root.environment.bindingId,
+                                    context = call.context.continuation(),
+                                    notify = !call.context.silentBackgroundJobs,
+                                    jobKind = com.mine.mio.core.domain.tool.JobKind.SHELL,
+                                    artifacts = listOf(com.mine.mio.core.domain.tool.JobArtifact("log", "jobs/${job.id}.log", "命令日志")),
+                                ),
+                            )
                         }
                     }
                 val job = ctx.engine.bgJobs.start(

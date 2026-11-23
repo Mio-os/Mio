@@ -25,6 +25,7 @@ class McpToolRegistryImpl(
     private val settings: ToolSettingsRepository,
     private val oauth: McpOAuthCoordinator = McpOAuthCoordinator.Noop,
     private val imageOutDir: File? = null,
+    private val backgroundTasks: McpBackgroundTaskManager? = null,
 ) : McpToolRegistry {
 
     private data class CachedTools(
@@ -54,11 +55,12 @@ class McpToolRegistryImpl(
         val now = System.currentTimeMillis()
         toolsCache[server.id]?.takeIf { !it.isExpired(now) }?.let { return it.tools }
         val client = clients.getOrPut(server.id) {
-            McpClient(http, json, server, longTaskOf(server.id), oauth, imageOutDir)
+            McpClient(http, json, server, longTaskOf(server.id), oauth, imageOutDir, backgroundTasks)
         }
         try {
             val snapshot = client.listTools()
-            val tools = snapshot.tools.map { McpTool(client, it) }
+            val supportsBg = backgroundTasks != null && snapshot.status.supportsTasks
+            val tools = snapshot.tools.map { McpTool(client, it, supportsBackgroundTask = supportsBg) }
             val expiresAt = snapshot.ttlMs?.let { now + it }
             toolsCache[server.id] = CachedTools(tools, expiresAt)
             _serverStatuses.update { it + (server.id to snapshot.status) }

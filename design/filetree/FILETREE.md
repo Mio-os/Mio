@@ -1539,7 +1539,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── ToolCatalog.kt · 工具目录接口（all/findByName/refreshMCP）+ **poolTools 池子**（#67 终版 + D2 + 2026-11-10 D7 退役：本地与插件工具 100% 入池——无入池开关，存在即可搜可调；MCP 按 enabled server id 过滤，refreshMCP 只收启用清单），distinctBy(name) 防撞名
 │   │   │   │   ├── ToolDeclarations.kt · 统一筛选每步声明的工具，覆盖用户描述并保留原始参数 Schema。
 │   │   │   │   ├── SessionPermissions.kt · 会话权限门面、存储和资源状态端口
-│   │   │   │   ├── BackgroundResultSink.kt · 后台作业结果回报接口及事件。
+│   │   │   │   ├── BackgroundResultSink.kt · 后台事件信封（含 notify、artifacts、jobKind）、多路观察者与统一回执截断格式。
 │   │   │   │   ├── RunContexts.kt · 会话根解析、可信输入上下文归一与工具准入查询接口。
 │   │   │   │   ├── TurnIdentity.kt · 当前生成段的会话、消息锚、授权和工具派发身份，标明执行面是否支持读取必需回执。
 │   │   │   │   ├── ToolCallContext.kt · 提供当前工具调用的身份、参数、授权与资源快照，以及当前任务是否支持等齐子执行。
@@ -1549,7 +1549,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── AgentHook.kt · P3 四闸契约：AgentHook（onPreStep/onRequest/onToolPreExecute/onToolPostExecute，默认放行）+ 三个决策 sealed（PreStep/Request/ToolGate）+ AgentHookBus（同步链、先拒绝者赢、post 首个替换生效、EMPTY 默认全放行）
 │   │   │   │   ├── AgentSessionContext.kt · 派发上下文（过渡期保留）：生成链已改走 TurnIdentity/ToolCallContext 显式实参，本元素只剩 CLI/直调/测试等非生成路径，生成入口不得再挂、工具体不得再读
 │   │   │   │   ├── SubagentLiveBus.kt · 子代理实时总线（真会话化 2026-10-22；修一/修三同日扩容）：live 按 subagentId 分槽（parts 步边界快照 + reasoning/text 增量缓冲 + **reasoningStartedAt 段起点**〔计时行〕+ **runningTool 执行中工具行**〔pushRunningTool：起跑 running / 结果原位转完成；步边界由快照接管〕）+ runningIds 运行集（面板状态行；手动续聊不占派发并发）；单测 SubagentLiveBusTest 4 例
-│   │   │   │   ├── BackgroundJobCenter.kt · 后台作业快照、日志读取和取消接口
+│   │   │   │   ├── BackgroundJobCenter.kt · 统一后台作业中心、JobKind / JobArtifact 与插件式 JobProvider 插槽接口。
 │   │   │   │   ├── QuestionBus.kt · 按会话和根归属的提问等待、作答与宿主撤销。
 │   │   │   │   ├── VercelGateway.kt · DeepSeek 搜索与网页读取的领域接口及结果类型。
 │   │   │   │   └── ToolGroups.kt   · 工具组 ID，作为工具注册和配置开关的键。
@@ -2022,7 +2022,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── RuntimeAgentCommands.kt · 会话执行、消息与待发用例。
 │   │   │   ├── RuntimeAgentQueries.kt · 执行状态、结果及时间线查询。
 │   │   │   ├── RuntimeAutomationTurns.kt · 关联运行标识的确认式自动化投递。
-│   │   │   ├── RuntimeBackgroundDelivery.kt · 工作线程可背压的后台结果回报。
+│   │   │   ├── CompositeBackgroundJobCenter.kt · 聚合全部 JobProvider（Shell / MCP / Media）为单一后台作业中心。
+│   │   │   ├── RuntimeBackgroundDelivery.kt · 后台结果回报（支持 notify 静默策略与旁路多路广播至自动化总线）。
 │   │   │   ├── RuntimeInteractions.kt · 可信客户端交互处理与根会话待确认查询。
 │   │   │   ├── RuntimePresentation.kt · 内核进度、待确认状态和事件的只读适配。
 │   │   │   ├── RuntimeSessionSend.kt · 人工发送、创建会话及提交。
@@ -2035,6 +2036,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── RuntimeAutomationHistoryTest.kt · 在模型请求和子会话消息中核对 fork 历史的角色、顺序及用户输入。
 │   │       ├── RuntimeAutoCompressionTest.kt · 人工发送跨过压缩阈值时的模型请求、摘要历史、后续对话及压缩失败回退测试。
 │   │       ├── RuntimeReceiptAttributionTest.kt · 通过生产运行时复现 21＋2 次请求与收口后回执开轮，对照主 run ID、回执归属、消息分段及模型收到的正文。
+│   │       ├── UnifiedAsyncPipelineTest.kt · 统一后台作业多源聚合与回执正文截断/产物格式化单测。
 │   │       ├── RuntimeRequiredReceiptsTest.kt · 生产运行时验证分批回执、可选派遣、异归属插话与停止，核对模型超限重试时首次交付的回执仍逐份保留原文。
 │   │       ├── RuntimeStopAndSendPendingTest.kt · 复现取消收尾、待发接手和回执并发，核对实际模型输入、原附件、运行身份和队列顺序。
 │   │       ├── RuntimePendingHandoffRecoveryTest.kt · 使用文件账本检查交接期间重启时选中项的归属及其余待发的顺序。
@@ -2289,7 +2291,9 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── local/ScheduleTools.kt · 定时唤醒四件套（T3，schedule 组）：create（五档之一 + message，回 id/下次时间；**v2：triggers = listOf(单触发)**）/ list（本会话、按时间排）/ update（message/时机/启停）/ delete（仅本会话）
 │   │   │   ├── local/PresentTool.kt · 交付工具（#72 M4，interaction 组）：present(path, description)——路径三形态复用 read_image 解析（basesFor 注入：上传目录 + read_image 缓存 + 工作区根按会话绑定解析）；产出 Deliverable part 走交付卡通道
 │   │   │   ├── local/AskUserTool.kt · 模型提问工具（#72 M4，interaction 组 + M8 对齐）：ask_user_question——`questions` 数组 1..4 题（每题 {question/header 可选/options 1..8/multi_select}，逐卡作答答案按题回填）；选项支持纯字符串或 {label, description} 富对象；**旧扁平写法（question/options/multi_select）兼容收单题**；挂起等用户拍板，答案作工具结果回模型
-│   │   │   ├── local/JobListTool.kt · 后台作业清单工具（#72 M5-B，job 组）：job_list 单件绑 BackgroundJobCenter（后台中心同一数据源，纯读；运行中计数 + 命令/状态/退出码行格式，上限 20 保最近）
+│   │   │   ├── local/JobListTool.kt · 后台作业清单工具（job 组）：绑统一 BackgroundJobCenter 展示全部家族状态与产物。
+│   │   │   ├── local/JobControlTools.kt · 后台作业通用分片读输出（job_output）与取消（job_cancel）工具。
+│   │   │   ├── local/MediaJobProvider.kt · 媒体后台作业提供者（内存态后台生图 + 会话级视频/ComfyUI 聚合与终态回流，隔离创作库）。
 │   │   │   ├── local/SessionSearchTool.kt · 会话检索工具（#72 M3，session 组）：session_search 单件——消息全文（跨会话，命中带会话标题/角色/分片类型/片段）+ 事件日志模式（in_events=true 翻本会话执行记录；缺省回退当前会话）；limit 1..30 缺省 10
 │   │   │   ├── local/SearchToolsTool.kt · 工具池搜索、统一准入过滤与会话级揭示激活。
 │   │   │   ├── local/AgentBackgroundJobs.kt · 管理父会话派遣容量、子会话创建与历史分叉，向派遣工具返回子会话 ID 及受理的执行 ID。
@@ -2299,6 +2303,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── SseMcpSession.kt · 旧式 2024-11-05 SSE 传输（GET 长流 + 多行 data 帧解析 + 动态鉴权头）。
 │   │   │   │   ├── McpResultParser.kt · 工具 annotations 解析与多模态/结构化结果解析（text/image 落盘/audio/resource/resource_link/structuredContent）。
 │   │   │   │   ├── McpTaskPoller.kt · io.modelcontextprotocol/tasks 扩展轮询（tasks/get 与取消时 tasks/cancel）。
+│   │   │   │   ├── McpBackgroundTaskManager.kt · MCP 长任务后台作业提供者（内存态托管显式 background=true 的 taskId 并终态回流）。
 │   │   │   │   ├── McpOAuthFlow.kt · OAuth 2.1 网络原语（RFC 9728 / RFC 8414 / RFC 7591 动态注册 / PKCE S256 换票与刷新）。
 │   │   │   │   ├── McpOAuthCoordinatorImpl.kt · McpOAuthCoordinator 实现（PKCE 状态表、深链回调换票与加密令牌持久化）。
 │   │   │   │   ├── McpClient.kt    · MCP 客户端门面（HTTP 自动协商、nextCursor 分页与 ttlMs、tasks 轮询、401 续票重试与超时收口）。
@@ -2313,6 +2318,9 @@ Mio/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/mio/core/tools/
 │   │       ├── SessionPermissionTest.kt · 档位、确认归属、后台边界与撤销测试
 │   │       ├── mcp/McpProtocolNegotiationTest.kt · 2026-07-28 无状态核心、Streamable HTTP 回退/404 重建/DELETE、分页/tasks 与 401 续票回归。
+│   │       ├── mcp/McpBackgroundTaskManagerTest.kt · MCP 后台任务回流、取消发 tasks/cancel 与 schema 注入单测。
+│   │       ├── local/JobControlToolsTest.kt · job_output 分片读取、job_cancel 取消与多家族 job_list 单测。
+│   │       ├── local/MediaJobProviderTest.kt · 会话视频/后台生图回流与创作库严格隔离单测。
 │   │       ├── mcp/McpResultParserAndOAuthTest.kt · 多模态/结构化结果、annotations 与 OAuth 2.1 PKCE 全链单测。
 │   │       ├── WebSearchServicesTest.kt · 多实例独立派发与开关生效测试
 │   │       ├── ToolIdentityTest.kt · 身份即数据回归（4 例）：dispatch 快照身份进 ToolCallContext / 空串哨兵照常进工具 / goal 工具空串可读拒且不落库 / 按身份会话落库
@@ -2781,7 +2789,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── WorkEnvNativeShellTools.kt · workenv_native_shell 第十四件（M6 原生 shell = 显式危险模式：仅「全文件已授权 + 全局 + 未限定子集」可开，子集模式禁用；/system/bin/sh -c 直跑宿主，审批独立键 envId:workenv_native_shell）；**取消线（2026-11-11 停止线）**：OneShotRunner 包 runInterruptible + 取消上抛——原 runCatching 连 CancellationException 一起吞，取消会假死到超时
 │   │       │   │   ├── WorkEnvBackgroundTools.kt · 后台作业启动、查状态、分页读输出、取消，作业结束后可发送会话事件
 │   │       │   │   ├── BgResultText.kt · 后台作业状态、结果通知与日志切片的工具文案
-│   │       │   │   ├── BackgroundJobCenterImpl.kt · 发布后台作业快照，读取作业日志并转发取消请求
+│   │       │   │   ├── BackgroundJobCenterImpl.kt · WorkEnvJobProvider：发布工作区 Shell 后台作业快照、读日志并转发取消请求。
 │   │       │   │   └── WorkEnvTools.kt · workenvTools(engine, selection, assistantRepo, sessionRepo, events) 聚合函数（app ToolCatalog 唯一装配口，照 knowledgeTools 先例；十四实例共享同一 ctx，events 透传 ctx 供 bg_run 终态投事件）
 │   │       │   ├── WorkEnvPermissionEnvironment.kt · 工作区范围及设备授权状态
 │   │       │   ├── WorkEnvEngine.kt · 工作区与容器执行门面，持有后台作业注册表和应用私有 jobs 目录

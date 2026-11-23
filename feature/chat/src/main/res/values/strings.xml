@@ -164,6 +164,12 @@
     <string name="chat_background_job_state_finished">已完成</string>
     <string name="chat_background_job_state_failed">失败</string>
     <string name="chat_background_job_state_cancelled">已取消</string>
+    <string name="chat_background_job_kind_shell">命令</string>
+    <string name="chat_background_job_kind_mcp">MCP</string>
+    <string name="chat_background_job_kind_media">媒体</string>
+    <string name="chat_background_job_artifacts">产物引用</string>
+    <string name="chat_background_automation_section">自动化运行中</string>
+    <string name="chat_background_automation_running">自动化 · 运行中</string>
 
     <!-- 任务清单（T2 进度卡 + 工具分区） -->
 

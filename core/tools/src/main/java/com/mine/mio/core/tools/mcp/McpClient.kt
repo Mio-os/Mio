@@ -35,6 +35,7 @@ internal class McpClient(
     private val longTask: suspend () -> Boolean = { false },
     private val oauth: McpOAuthCoordinator = McpOAuthCoordinator.Noop,
     private val imageOutDir: File? = null,
+    private val backgroundTasks: McpBackgroundTaskManager? = null,
 ) {
     @Volatile private var session: McpSession? = null
     @Volatile var status: McpServerStatus = McpServerStatus()
@@ -158,20 +159,37 @@ internal class McpClient(
         McpToolsSnapshot(tools = collected, ttlMs = minTtlMs, status = status)
     }
 
-    // 调工具：支持长时开关放宽超时、多模态/结构化结果解析、以及 io.modelcontextprotocol/tasks 异步轮询。
-    suspend fun callTool(name: String, arguments: JsonObject): ToolResultContent = withAuthRetry {
+    // 调工具：默认前台同步等待；当显式 background=true 且远端返回 2026-07-28 taskId 时转入后台作业立即返 job_id。
+    suspend fun callTool(
+        name: String,
+        arguments: JsonObject,
+        background: Boolean = false,
+        notify: Boolean = true,
+        call: com.mine.mio.core.domain.tool.ToolCallContext? = null,
+    ): ToolResultContent = withAuthRetry {
         val s = ensureSession()
         val timeoutMs = if (longTask()) LONG_TASK_CALL_TIMEOUT_MS else CALL_TIMEOUT_MS
-        val result = withDeadline(timeoutMs, "调用工具 $name") {
-            val initial = s.request(
+        val initial = withDeadline(timeoutMs, "调用工具 $name") {
+            s.request(
                 method = "tools/call",
                 params = buildJsonObject { put("name", name); put("arguments", arguments) },
                 callTimeoutMs = timeoutMs,
                 targetName = name,
             )
-            val obj = initial.obj()
-            val taskId = obj?.takeIf { it["resultType"]?.str() == "task" }?.get("taskId")?.str()
-            if (taskId != null) pollMcpTask(s, taskId, obj, timeoutMs) else initial
+        }
+        val obj = initial.obj()
+        val taskId = obj?.takeIf { it["resultType"]?.str() == "task" }?.get("taskId")?.str()
+        if (taskId != null && background && backgroundTasks != null && call != null) {
+            val serverLabel = status.serverName?.takeIf(String::isNotBlank) ?: server.name
+            val jobId = backgroundTasks.start(serverLabel, name, s, taskId, obj, timeoutMs, imageOutDir, call, notify)
+            val tail = if (notify) "完成后将自动回流结果到本会话；期间可用 job_list / job_output / job_cancel 查看或取消。"
+            else "已设为静默（不自动回流），可用 job_list / job_output 查看结果。"
+            return@withAuthRetry ToolResultContent("已转入后台 MCP 作业 job_id=$jobId（工具：$name，远端任务：$taskId）。$tail")
+        }
+        val result = if (taskId != null) {
+            withDeadline(timeoutMs, "调用工具 $name") { pollMcpTask(s, taskId, obj, timeoutMs) }
+        } else {
+            initial
         }
         McpResultParser.parseToolResult(result, imageOutDir)
     }

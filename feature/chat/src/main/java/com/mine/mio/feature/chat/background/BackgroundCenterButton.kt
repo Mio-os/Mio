@@ -68,6 +68,7 @@ internal fun BackgroundCenterPillSlot(
     val viewModel: BackgroundCenterViewModel = koinViewModel()
     val children by viewModel.children.collectAsStateWithLifecycle()
     val runningIds by viewModel.runningSubagentIds.collectAsStateWithLifecycle()
+    val automationRuns by viewModel.activeAutomationRuns.collectAsStateWithLifecycle()
     val jobs by viewModel.jobs.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<BackgroundDialog?>(null) }
     // 锚点浮层收口：菜单开合/拦截层/返回键归属统一走 AppPopover（二次点入口 = 收）
@@ -75,7 +76,7 @@ internal fun BackgroundCenterPillSlot(
     // 无焦点弹窗收不到返回键：开着时由本件兜「先关」（否则返回会直接 pop 聊天页）
     BackHandler(enabled = dialog != null) { dialog = null }
 
-    val runningSubagents = children.count { it.id in runningIds }
+    val runningSubagents = children.count { it.id in runningIds } + automationRuns.size
     val runningJobs = jobs.count { it.state == "running" }
     val flowRuns = com.mine.mio.feature.chat.component.LocalFlowRuns.current.value
     val runningFlows = flowRuns.count { it.status == com.mine.mio.core.model.FlowExecutionStatus.RUNNING }

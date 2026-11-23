@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.domain.session.ActiveBackgroundRun
 import com.mine.mio.core.domain.tool.BackgroundJobCenter
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
 import com.mine.mio.core.model.ChatSession
@@ -40,6 +41,13 @@ class BackgroundCenterViewModel internal constructor(
             presentation.running(id).map { running -> id.takeIf { running } }
         }) { running -> running.filterNotNull().toSet() }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    // 正在后台运行的非本会话子代理自动化 Run（消除静默自动化不可见盲区）
+    val activeAutomationRuns: StateFlow<List<ActiveBackgroundRun>> =
+        combine(presentation.activeAutomationRuns, children) { runs, childList ->
+            val childIds = childList.mapTo(hashSetOf()) { it.id }
+            runs.filter { it.sessionId !in childIds }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // 全部后台作业（新在前）
     val jobs: StateFlow<List<BackgroundJobSnapshot>> = jobCenter.jobs
