@@ -1,20 +1,20 @@
 package com.mine.mio.feature.chat.composer
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.updateTransition
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,19 +32,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -54,24 +56,32 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
-import com.mine.mio.core.domain.tool.TodoListStore
 import com.mine.mio.core.domain.session.AgentPresentation
+import com.mine.mio.core.domain.tool.TodoListStore
 import com.mine.mio.core.model.Goal
 import com.mine.mio.core.model.TodoStatus
 import com.mine.mio.feature.chat.ChatViewModel
 import com.mine.mio.feature.chat.R
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import org.koin.compose.koinInject
 
 private val chipMaxWidth = 148.dp
 private val chipHeight = 34.dp
+private val chipSelectedBorderWidth = 1.dp
 private val contentPadding = 12.dp
 private val headerVerticalPadding = 8.dp
 private val detailMaxHeight = 180.dp
 private const val detailHeightFraction = 0.34f
-private const val panelAnimationMs = 480
-private const val sharedAnimationMs = 360
+private const val panelExpandMs = 240
+private const val panelCollapseMs = 200
+private const val panelSwitchFadeInMs = 160
+private const val panelSwitchFadeOutMs = 110
+private const val panelSwitchSizeMs = 220
+private const val chipColorAnimMs = 160
+private const val surfaceFadeThreshold = 0.2f
+private const val contentFadeDelay = 0.15f
 
 @Composable
 internal fun ComposerTaskBar(sessionId: String, viewModel: ChatViewModel, activeRunId: String?, canPromote: Boolean) {
@@ -120,144 +130,145 @@ internal data class TaskItem(
 internal fun ComposerTaskBarContent(
     sessionId: String, tasks: List<TaskItem>, expandedKey: String?, onSelect: (String?) -> Unit,
 ) {
-    val expanded = tasks.firstOrNull { it.key == expandedKey }?.key
+    val activeTask = tasks.firstOrNull { it.key == expandedKey }
+    val expanded = activeTask?.key
     LaunchedEffect(expandedKey, expanded) {
         if (expandedKey != null && expanded == null) onSelect(null)
     }
-    val railPosition = remember { TaskRailPosition() }
-    val motion = updateTransition(expanded, label = "Task cards")
+    val railScroll = rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val density = LocalDensity.current
         val imeHeight = with(density) { WindowInsets.ime.getBottom(density).toDp() }
         val bodyHeight = ((maxHeight - imeHeight).coerceAtLeast(0.dp) * detailHeightFraction)
             .coerceAtMost(detailMaxHeight)
-        SharedTransitionLayout {
-            motion.AnimatedContent(
-                contentAlignment = Alignment.BottomStart,
-                transitionSpec = {
-                    (fadeIn(tween(sharedAnimationMs)) togetherWith fadeOut(tween(sharedAnimationMs)))
-                        .using(SizeTransform(clip = false) { _, _ -> tween(sharedAnimationMs, easing = LinearEasing) })
-                },
-            ) { layoutKey ->
-                TaskBarLayout(
-                    sessionId, tasks, layoutKey, bodyHeight, railPosition, this,
-                    isCurrent = layoutKey == motion.targetState,
-                    animatePanelChanges = motion.currentState == motion.targetState,
-                    onSelect = onSelect,
-                )
-            }
-        }
-    }
-}
-
-private class TaskRailPosition(var offset: Int = 0)
-
-@Composable
-private fun SharedTransitionScope.TaskBarLayout(
-    sessionId: String,
-    tasks: List<TaskItem>,
-    layoutKey: String?,
-    bodyHeight: Dp,
-    railPosition: TaskRailPosition,
-    visibility: AnimatedVisibilityScope,
-    isCurrent: Boolean,
-    animatePanelChanges: Boolean,
-    onSelect: (String?) -> Unit,
-) {
-    val latest = tasks.firstOrNull { it.key == layoutKey }
-    val memory = remember(layoutKey) { TaskPanelMemory(latest) }
-    if (latest != null) SideEffect { memory.item = latest }
-    val panel = latest ?: memory.item
-    val scroll = rememberScrollState(railPosition.offset)
-    LaunchedEffect(scroll, isCurrent) {
-        if (isCurrent) snapshotFlow { scroll.value.takeIf { scroll.isScrollInProgress } }.collect { offset ->
-            if (offset != null) railPosition.offset = offset
-        }
-    }
-    Column(Modifier.fillMaxWidth().padding(horizontal = ComposerDimens.barMargin)) {
-        if (panel != null) {
-            val bounds = taskBounds(sessionId, panel.key, visibility)
-            TaskPanel(panel, bounds, bodyHeight, animatePanelChanges, onClose = { onSelect(null) })
-        }
-        Row(Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(ComposerDimens.cardBottomGap)) {
-            tasks.forEach { task ->
-                if (task.key != layoutKey) key(task.key) {
-                    TaskChip(task.summary, taskBounds(sessionId, task.key, visibility)) { onSelect(task.key) }
+        Column(Modifier.fillMaxWidth().padding(horizontal = ComposerDimens.barMargin)) {
+            AnimatedTaskPanel(sessionId, activeTask, bodyHeight, onClose = { onSelect(null) })
+            if (tasks.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.padding(bottom = ComposerDimens.cardBottomGap).horizontalScroll(railScroll),
+                    horizontalArrangement = Arrangement.spacedBy(ComposerDimens.cardBottomGap),
+                ) {
+                    tasks.forEach { task ->
+                        key(task.key) {
+                            val isSelected = task.key == expanded
+                            TaskChip(task.summary, isSelected) { onSelect(if (isSelected) null else task.key) }
+                        }
+                    }
                 }
             }
         }
     }
 }
 
+// 独立满宽详情卡：高度动画放在圆角 Surface 内侧，展开/收起零宽度拉伸、零折行重排、四角圆角全程完整。
 @Composable
-private fun SharedTransitionScope.taskBounds(sessionId: String, taskKey: String, visibility: AnimatedVisibilityScope) =
-    Modifier.padding(bottom = ComposerDimens.cardBottomGap).sharedBounds(
-        rememberSharedContentState(sessionId to taskKey), visibility,
-        resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
-        boundsTransform = { _, _ -> tween(sharedAnimationMs, easing = LinearEasing) },
-    )
-
-private class TaskPanelMemory(var item: TaskItem?)
-
-@Composable
-private fun TaskPanel(
-    task: TaskItem, modifier: Modifier, bodyHeight: Dp, animateChanges: Boolean, onClose: () -> Unit,
+private fun AnimatedTaskPanel(
+    sessionId: String,
+    panel: TaskItem?,
+    bodyHeight: Dp,
+    onClose: () -> Unit,
 ) {
-    val contentSize = if (animateChanges) Modifier.animateContentSize(tween(panelAnimationMs, easing = LinearEasing))
-        else Modifier
-    TaskSurface(modifier.fillMaxWidth()) {
-        Column(contentSize) {
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClose)
-                    .padding(horizontal = contentPadding, vertical = headerVerticalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(task.title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                Text(stringResource(R.string.chat_task_collapse), style = MaterialTheme.typography.labelMedium)
+    var lastPanel by remember(sessionId) { mutableStateOf(panel) }
+    if (panel != null) lastPanel = panel
+
+    val progress by animateFloatAsState(
+        targetValue = if (panel != null) 1f else 0f,
+        animationSpec = tween(if (panel != null) panelExpandMs else panelCollapseMs, easing = FastOutSlowInEasing),
+        label = "taskPanelReveal",
+    )
+    val shown = panel ?: lastPanel
+    if (shown == null || progress <= 0f) return
+
+    val surfaceAlpha = (progress / surfaceFadeThreshold).coerceIn(0f, 1f)
+    val contentAlpha = ((progress - contentFadeDelay) / (1f - contentFadeDelay)).coerceIn(0f, 1f)
+    val settled = progress >= 0.999f
+
+    Box(Modifier.fillMaxWidth().padding(bottom = ComposerDimens.cardBottomGap * progress).graphicsLayer { alpha = surfaceAlpha }) {
+        TaskSurface(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().revealHeight(progress)) {
+                AnimatedContent(
+                    targetState = shown,
+                    contentKey = { it.key },
+                    transitionSpec = {
+                        (fadeIn(tween(panelSwitchFadeInMs, easing = FastOutSlowInEasing)) togetherWith
+                            fadeOut(tween(panelSwitchFadeOutMs, easing = FastOutSlowInEasing)))
+                            .using(SizeTransform(clip = true) { _, _ -> tween(panelSwitchSizeMs, easing = FastOutSlowInEasing) })
+                    },
+                    label = "taskPanelContent",
+                ) { current ->
+                    TaskPanelContent(current, bodyHeight, contentAlpha, settled, onClose)
+                }
             }
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = bodyHeight).verticalScroll(rememberScrollState())
-                    .padding(start = contentPadding, end = contentPadding, bottom = headerVerticalPadding),
-            ) { task.details() }
         }
     }
 }
 
+// 内部按完整高度测量，只把外报高度乘以 fraction，使外层圆角 Surface 逐帧绘制完整圆角与描边。
+private fun Modifier.revealHeight(fraction: Float): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val visibleHeight = (placeable.height * fraction).roundToInt().coerceAtLeast(0)
+    layout(placeable.width, visibleHeight) {
+        placeable.placeRelative(0, 0)
+    }
+}
+
 @Composable
-private fun TaskChip(label: String, modifier: Modifier, onClick: () -> Unit) {
-    TaskSurface(modifier.widthIn(max = chipMaxWidth)) {
+private fun TaskPanelContent(
+    task: TaskItem, bodyHeight: Dp, alpha: Float, animateChanges: Boolean, onClose: () -> Unit,
+) {
+    val sizeMod = if (animateChanges) {
+        Modifier.animateContentSize(tween(panelSwitchSizeMs, easing = FastOutSlowInEasing))
+    } else {
+        Modifier
+    }
+    Column(sizeMod.fillMaxWidth().graphicsLayer { this.alpha = alpha }) {
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClose)
+                .padding(horizontal = contentPadding, vertical = headerVerticalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(task.title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+            Text(stringResource(R.string.chat_task_collapse), style = MaterialTheme.typography.labelMedium)
+        }
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = bodyHeight).verticalScroll(rememberScrollState())
+                .padding(start = contentPadding, end = contentPadding, bottom = headerVerticalPadding),
+        ) { task.details() }
+    }
+}
+
+@Composable
+private fun TaskChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.72f) else Color.Transparent,
+        animationSpec = tween(chipColorAnimMs, easing = FastOutSlowInEasing),
+        label = "taskChipBorder",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        animationSpec = tween(chipColorAnimMs, easing = FastOutSlowInEasing),
+        label = "taskChipText",
+    )
+    TaskSurface(
+        modifier = Modifier.widthIn(max = chipMaxWidth).semantics { this.selected = selected },
+        border = BorderStroke(chipSelectedBorderWidth, borderColor).takeIf { borderColor.alpha > 0f },
+    ) {
         Row(
             Modifier.heightIn(min = chipHeight).clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = contentPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
-private fun TaskSurface(modifier: Modifier, content: @Composable () -> Unit) {
+private fun TaskSurface(modifier: Modifier, border: BorderStroke? = null, content: @Composable () -> Unit) {
     val glass = LocalComposerGlass.current
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, glass.hazeState)
     val shape = RoundedCornerShape(ComposerDimens.cardCorner)
-    Surface(modifier.surface(style, shape, glass.hazeState), shape = shape, color = Color.Transparent, content = content)
-}
-
-@Composable
-private fun GoalDetails(goal: Goal) {
-    val status = when (goal.status) {
-        Goal.Status.ACTIVE -> R.string.chat_goal_active
-        Goal.Status.COMPLETED -> R.string.chat_goal_completed
-        Goal.Status.STOPPED -> R.string.chat_goal_stopped
-        Goal.Status.EXHAUSTED -> R.string.chat_goal_exhausted
-    }
-    Text(goal.text, style = MaterialTheme.typography.bodyMedium)
-    Text(
-        stringResource(R.string.chat_goal_progress, stringResource(status), goal.turnCount.coerceAtMost(goal.maxTurns), goal.maxTurns),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Surface(modifier.surface(style, shape, glass.hazeState), shape = shape, color = Color.Transparent, border = border, content = content)
 }
 
 @Preview
