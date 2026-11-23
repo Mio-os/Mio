@@ -12,7 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
@@ -44,13 +43,12 @@ fun ReadOnlyFieldRow(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.textColors.secondary,
-            modifier = Modifier.weight(1f),
         )
-        Text(
+        ScrollableSingleLineText(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            contentAlignment = Alignment.CenterEnd,
+            modifier = Modifier.weight(1f),
         )
         if (onClick != null) {
             Icon(

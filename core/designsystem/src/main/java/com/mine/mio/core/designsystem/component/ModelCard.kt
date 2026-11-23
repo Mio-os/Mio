@@ -114,11 +114,10 @@ fun ModelCard(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(ModelCardNameToSubtitleGap),
             ) {
-                Text(
+                ScrollableSingleLineText(
                     text = model.name,
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 ModelSubtitleText(model = model)
             }

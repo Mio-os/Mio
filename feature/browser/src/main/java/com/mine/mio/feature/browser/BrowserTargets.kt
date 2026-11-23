@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserElement
 import com.mine.mio.core.browser.BrowserSnapshot
@@ -83,7 +84,10 @@ private fun BrowserTargetRow(element: BrowserElement, onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = horizontal, vertical = vertical),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("#${element.id}  ${element.name.ifBlank { type }}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        ScrollableSingleLineText(
+            text = "#${element.id}  ${element.name.ifBlank { type }}",
+            modifier = Modifier.fillMaxWidth(),
+        )
         Text(details, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

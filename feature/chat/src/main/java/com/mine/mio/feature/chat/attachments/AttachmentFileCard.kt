@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 import com.mine.mio.core.designsystem.component.formatFileSize
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -41,6 +42,7 @@ internal fun AttachmentFileCard(
     sizeBytes: Long?,
     modifier: Modifier = Modifier,
     showBackground: Boolean = true,
+    scrollableName: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(FileCardCorner)
@@ -59,13 +61,21 @@ internal fun AttachmentFileCard(
     ) {
         AttachmentFileIcon()
         Column(Modifier.weight(1f, fill = trailing != null)) {
-            Text(
-                text = fileName,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.textColors.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (scrollableName) {
+                ScrollableSingleLineText(
+                    text = fileName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.textColors.primary,
+                )
+            } else {
+                Text(
+                    text = fileName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.textColors.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
                 text = attachmentFileSubtitle(fileName, sizeBytes),
                 style = MaterialTheme.typography.bodySmall,
