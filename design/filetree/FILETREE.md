@@ -63,7 +63,8 @@ Mio/  (D:\Mine\MineChat)
 │               ├── OkHttpPluginHttpClient.kt · 插件 HTTP 执行器，复用共享 OkHttpClient 支持自定义请求头、超时控制与协程中断取消。
 │               ├── MioDaemonService.kt · 强力后台保活前台服务（specialUse + START_STICKY + onTaskRemoved 自恢复），托管活跃通道插件运行。
 │               ├── DaemonWatchdog.kt · 开机自启/覆盖更新/划卡自恢复广播（DaemonBootReceiver）与持久化 15 分钟周期巡检（DaemonWatchdogJob）。
-│               ├── KeepAliveControlImpl.kt · Android 后台保活控制实现（忽略电池优化与国产/国际 ROM 自启动权限页探测跳转）。
+│               ├── KeepAliveControlImpl.kt · Android 后台保活控制实现（忽略电池优化与多厂商 ROM 自启动/关联启动权限页探测跳转，含 ColorOS `com.oplus.battery` 识别与系统设置路径提示兜底）。
+│               ├── SystemPermissionGatewayImpl.kt · 全局系统权限查询与跳转实现（通知/电池优化/自启动/关联启动/悬浮窗/所有文件/无障碍/Shizuku/相机/麦克风/位置）。
 │               └── CrashGuard.kt      · 全局未捕获异常钩子：垂死进程经 CrashReportStore 同步留档（堆栈+日志+标记）后交还系统默认处理器（自持 store 实例，不依赖 Koin 就绪）
 │       └── res/                       · 静态资源（只进 app/src/main/res/）
 │           ├── drawable/              · 图标 / 背景 / 分割线 / 选择器
@@ -539,6 +540,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── SettingsViewModel.kt · 设置状态、全局选项、主题列表选择与删除、字体组管理。
 │   │       │   ├── R2MediaSettings.kt · Cloudflare R2 直连表单、连接测试、云端副本开关、加载态操作按钮与进程级草稿缓存（返回不丢、成功清明文密钥并显已加密保存提示）。
 │   │       │   ├── MediaSettingsScreen.kt · 媒体中转页（Cloudflare R2 直连、连接测试、云端副本开关及全局提示条/行内错误反馈）。
+│   │       │   ├── PermissionsUiState.kt · 全局权限页状态（合并系统权限快照与设备操控状态）。
+│   │       │   ├── PermissionsViewModel.kt · 全局权限页 VM（刷新与派发各项系统权限跳转及 Shizuku 授权/启动）。
+│   │       │   ├── PermissionsScreen.kt · 全局权限管理页（后台保活 / 窗口与存储 / 设备操控与 ADB / 常用运行时权限，套 SettingsPage）。
 │   │       │   ├── SettingsScreen.kt · 首页设置页签，包含固定顶栏、用户头和五个配置分组。底栏避让取 bottomOverlayInset。
 │   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：五入口（外观/聊天/**布局**/通用/调试）融合成一个气泡 → 各自子页（布局 2026-10-24 新增，位置 = 聊天下方、通用上方，图标 AppIcons.Layout，副标题「组件的形式以及布局方式」；调试入口图标 = AppIcons.Settings_Developer，2026-10-24 起换源 developer_tiaoshi.svg）
 │   │       │   ├── PreferenceLayoutScreen.kt · 偏好设置的布局页，保留标题和返回入口，内容区为空。
@@ -564,7 +568,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── ColorModeIcon.kt   · 颜色模式图标
 
 │   │       │   │   ├── SettingsServiceGroup.kt · 「服务配置」气泡：助手/提供商/预设/世界书/正则表达式五入口（无状态只发回调）
-│   │       │   │   ├── SettingsGroups.kt · 设置主页的通用、功能、应用数据和功能调试分组。功能配置含「自动化与流程图」入口。
+│   │       │   │   ├── SettingsGroups.kt · 设置主页的通用、功能、应用数据和功能调试分组。功能配置含「自动化与流程图」「工作环境」「权限」入口。
+│   │       │   │   ├── PermissionSections.kt · 全局权限页四个 CardGroup 分区（后台保活 / 窗口与存储 / 设备操控与 ADB / 常用权限）与状态行组件。
 │   │       │   │   ├── SettingsTabTopBar.kt · 设置主页钉死顶栏（56dp titleLarge 纯标题无返回箭头；surfaceContainerLow 底色盖状态栏，先 background 再 statusBarsPadding）
 │   │       │   │   ├── SettingsUserHeader.kt · 设置页顶部用户头：裸行，左 52dp EntityIcon（entityAvatarStyle）右名称 titleMedium（显式 onSurface：宿主链无 Surface），整行 clickable 进资料页；数据自取 SettingsRepository.userProfile（DataStore 流，首帧值走 userProfileSnapshot() 同步镜像快照而非默认值）；只有头像挂 UserProfileSharedKeys 整元素配对飞行（桥 = app 壳 SharedTransitionBridge，作用域缺失回退）
 │   │       │   │   ├── PresetThemeButton.kt · 预设主题按钮
@@ -588,14 +593,15 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── CustomThemeSection.kt · 自定义主题公共卡片，固定四色圆块、选中底色和三点删除菜单。
 │   │       │   │   ├── ThemeListColors.kt · 选中卡明度、撞色内描边及选中勾对比度计算。
 │   │       │   │   └── PreferencePlaceholder.kt · 偏好占位（SettingsPage/SettingsLayout 已上提 designsystem）
-│   │       │   ├── navigation/SettingsRoute.kt · 设置路由，主题创建带色数，编辑带主题 ID。
-│   │       │   └── di/SettingsModule.kt · 注册设置、主题创建、主题编辑 ViewModel。
+│   │       │   ├── navigation/SettingsRoute.kt · 设置路由（含全局权限、媒体中转、偏好与主题/字体子页）。
+│   │       │   └── di/SettingsModule.kt · 注册设置、权限、主题创建、主题编辑 ViewModel。
 │   │       └── res/values/strings.xml · 设置文案（settings_*：颜色模式/偏好分组（外观·聊天·通用·调试）+ 子标题（主题/字体/动效/内容渲染/消息展示/聊天行为/启动/网络）/自定义主题/desc 等；内容渲染五门 = settings_item_{markdown,latex,mermaid,html,rich_html}
 │   │   └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │   │       └── java/com/mine/mio/feature/settings/
 │   │           ├── ChatRenderPreferencesLayoutTest.kt · 本地 Compose 验证聊天渲染设置的开关集合。
 │   │           ├── MediaSettingsScreenTest.kt · 媒体中转 R2 连接中加载态、失败行内/全局提示与返回保草稿、成功规范化清密单测。
 │   │           ├── ProviderHubTabTest.kt · 校验四页顺序、三项窗口上限及逐页新建目标。
+│   │           ├── PermissionsViewModelTest.kt · 全局权限页 VM 单测（快照与设备操控流合并刷新、ADB 状态分流、网关跳转透传）。
 │   │           ├── SettingsViewModelTest.kt · 设置模型的主题删除、选中与字体组管理。
 │   │           ├── SettingsThemeCreateScreenLayoutTest.kt · 一、二、三色创建表单布局冒烟。
 │   │           ├── SettingsThemeConfigScreenLayoutTest.kt · 主题配置布局、实时换色跟随、选中尺寸及单项删除菜单。
@@ -1517,7 +1523,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── KnowledgeIndexRepository.kt · 文档列表、原文读取、重命名、导入与级联删除，及索引重试、重建和检索。
 │   │   │   │   ├── EmbeddingRepository.kt · 文本嵌入接口：embed(provider,modelName,texts,dimensions?) → List<FloatArray>（OpenAI 兼容 /embeddings，顺序一致；批量 ≤64 由调用方控制，实现见 core:network）
 │   │   │   │   ├── RerankRepository.kt · 排序精排接口：rerank(provider,modelName,query,documents,topN) → List<RerankHit> 降序（可选增强——失败调用方降级纯向量结果，实现见 core:network）
-│   │   │   │   └── MobileStatusRepository.kt · 无障碍状态口（Mobile use）：accessibilityEnabled Flow（服务生命周期 + 系统设置双源）+ captureReady Flow（M2 视觉通道）+ adbState Flow（M3 ADB/Shizuku 三态，MobileAdbState 枚举住本文件）+ requestAdbPermission() + suspend refresh()；实现在 core:mobile，唯一消费方 = feature:tools Mobile use 设置页
+│   │   │   │   └── MobileStatusRepository.kt · 无障碍、截图与 ADB（Shizuku）状态口（实现在 core:mobile，由 MobileUse 设置与全局权限页消费）。
+│   │   │   │   ├── SystemPermissionGateway.kt · 全局系统权限快照模型与跳转端口（AutoStartJumpResult / SystemPermissionSnapshot / SystemPermissionGateway）。
 │   │   │   │   ├── MediaRepository.kt · 媒体配置、图库索引、宽高批量读取、短链与原件读写端口。
 │   │   │   │   ├── AdvancedImageGenerationRepository.kt · 高级生图的流式传输端口。
 │   │   │   │   ├── VideoProfileRepository.kt · 视频配置的私有读写契约。

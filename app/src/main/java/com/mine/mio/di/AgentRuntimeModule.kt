@@ -236,11 +236,15 @@ internal val agentRuntimeModule = module {
             extended = get(),
         )
     }
-    single<com.mine.mio.core.domain.tool.KeepAliveControl> {
+    single {
         com.mine.mio.infra.KeepAliveControlImpl(androidContext()) {
             get<com.mine.mio.core.domain.tool.PluginRuntimeStatusProvider>()
                 .statuses.value.values.count { it.state == com.mine.mio.core.domain.tool.PluginRuntimeStatus.State.RUNNING }
         }
+    }
+    single<com.mine.mio.core.domain.tool.KeepAliveControl> { get<com.mine.mio.infra.KeepAliveControlImpl>() }
+    single<com.mine.mio.core.domain.repository.SystemPermissionGateway> {
+        com.mine.mio.infra.SystemPermissionGatewayImpl(androidContext(), get())
     }
     single<SessionTurnService> {
         val runtime = get<AgentRuntime>()

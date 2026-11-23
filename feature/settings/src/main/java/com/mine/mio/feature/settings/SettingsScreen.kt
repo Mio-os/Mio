@@ -47,6 +47,7 @@ fun SettingsScreen(
     onMemoryClick: () -> Unit = {},
     onWorkEnvClick: () -> Unit = {},
     onAutomationClick: () -> Unit = {},
+    onPermissionsClick: () -> Unit = {},
     onNetcaptureClick: () -> Unit = {},
     onLogcatClick: () -> Unit = {},
 ) {
@@ -71,6 +72,7 @@ fun SettingsScreen(
         onMemoryClick = onMemoryClick,
         onWorkEnvClick = onWorkEnvClick,
         onAutomationClick = onAutomationClick,
+        onPermissionsClick = onPermissionsClick,
         onNetcaptureClick = onNetcaptureClick,
         onLogcatClick = onLogcatClick,
     )
@@ -97,6 +99,7 @@ private fun SettingsScreenContent(
     onMemoryClick: () -> Unit,
     onWorkEnvClick: () -> Unit,
     onAutomationClick: () -> Unit,
+    onPermissionsClick: () -> Unit = {},
     onNetcaptureClick: () -> Unit,
     onLogcatClick: () -> Unit,
 ) {
@@ -133,6 +136,7 @@ private fun SettingsScreenContent(
                 onMemoryClick = onMemoryClick,
                 onWorkEnvClick = onWorkEnvClick,
                 onAutomationClick = onAutomationClick,
+                onPermissionsClick = onPermissionsClick,
             )
             SettingsDataGroup(
                 onDataUsageClick = onDataUsageClick,
