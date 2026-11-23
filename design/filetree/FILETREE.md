@@ -1571,10 +1571,11 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── AgentSessionContext.kt · 派发上下文（过渡期保留）：生成链已改走 TurnIdentity/ToolCallContext 显式实参，本元素只剩 CLI/直调/测试等非生成路径，生成入口不得再挂、工具体不得再读
 │   │   │   │   ├── SubagentLiveBus.kt · 子代理实时总线（真会话化 2026-10-22；修一/修三同日扩容）：live 按 subagentId 分槽（parts 步边界快照 + reasoning/text 增量缓冲 + **reasoningStartedAt 段起点**〔计时行〕+ **runningTool 执行中工具行**〔pushRunningTool：起跑 running / 结果原位转完成；步边界由快照接管〕）+ runningIds 运行集（面板状态行；手动续聊不占派发并发）；单测 SubagentLiveBusTest 4 例
 │   │   │   │   ├── BackgroundJobCenter.kt · 统一后台作业中心、JobKind / JobArtifact 与插件式 JobProvider 插槽接口。
-│   │   │   │   ├── PluginPermission.kt · 插件声明权限单一权威表与三档风险分级（STANDARD / PRIVACY / HIGH_RISK，覆盖一期+二期 16 项权限）。
+│   │   │   │   ├── PluginPermission.kt · 插件声明权限单一权威表与三档风险分级（STANDARD / PRIVACY / HIGH_RISK，以枚举项为准）。
 │   │   │   │   ├── PluginHostApi.kt · Mio 内部宿主 API 统一领域端口与脱敏摘要模型（会话/助手/模型/消息/Agent 控制）。
 │   │   │   │   ├── PluginHostExtendedApi.kt · 二期扩展宿主 API 端口（tools / memory / knowledge / presets / worldbooks / regex）。
-│   │   │   │   ├── PluginRuntime.kt · 后台插件运行描述符、宿主事件信封（turn.ended / turn.failed / session.deleted）、状态与保活控制接口。
+│   │   │   │   ├── PluginMediaApi.kt · 插件只读媒体宿主端口（media.read）：暴露媒体元信息、可复用公网链接与按需 Base64 DTO。
+│   │   │   │   ├── PluginRuntime.kt · 后台插件运行描述符、宿主事件信封（turn.* / session.deleted / ws.*）、定向事件流与保活控制接口。
 │   │   │   │   ├── QuestionBus.kt · 按会话和根归属的提问等待、作答与宿主撤销。
 │   │   │   │   ├── VercelGateway.kt · DeepSeek 搜索与网页读取的领域接口及结果类型。
 │   │   │   │   └── ToolGroups.kt   · 工具组 ID，作为工具注册和配置开关的键。
@@ -2051,6 +2052,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── CompositeBackgroundJobCenter.kt · 聚合全部 JobProvider（Shell / MCP / Media）为单一后台作业中心。
 │   │   │   ├── PluginHostApiImpl.kt · Mio 内部宿主 API 实现：封装会话/助手/模型/消息仓库与 AgentRuntime，提供脱敏标准化领域能力。
 │   │   │   ├── PluginHostExtendedApiImpl.kt · 二期扩展宿主 API 实现：封装工具直调（禁插件递归）、记忆、知识库与预设/世界书/正则读写。
+│   │   │   ├── PluginMediaApiImpl.kt · 插件只读媒体实现：直连 MediaRepository 提供图库元数据、可复用 R2 公网链接与上限保护的 Base64 导出。
 │   │   │   ├── PluginDaemonRunner.kt · 精简插件后台调度器：驱动 onStart/onPoll、按插件单通道 FIFO 派发内核与定向 WS 事件、按最小权限隔离并在停用/改配置时释放连接。
 │   │   │   ├── RuntimeBackgroundDelivery.kt · 后台结果回报（支持 notify 静默策略与旁路多路广播至自动化总线）。
 │   │   │   ├── RuntimeInteractions.kt · 可信客户端交互处理与根会话待确认查询。
@@ -2068,6 +2070,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── UnifiedAsyncPipelineTest.kt · 统一后台作业多源聚合与回执正文截断/产物格式化单测。
 │   │       ├── PluginHostApiAndDaemonTest.kt · PluginHostApiImpl 模型继承建会话、PluginDaemonRunner 隐私隔离及定向 WS 事件顺序派发与停用释放单测。
 │   │       ├── PluginHostExtendedApiTest.kt · 二期扩展宿主 API（tools 防递归拦截、memory、knowledge、presets/worldbooks/regex）单测。
+│   │       ├── PluginMediaApiImplTest.kt · PluginMediaApiImpl 元数据映射、R2 回落 null、Base64 导出与超限/已删保护单测。
 │   │       ├── RuntimeRequiredReceiptsTest.kt · 生产运行时验证分批回执、可选派遣、异归属插话与停止，核对模型超限重试时首次交付的回执仍逐份保留原文。
 │   │       ├── RuntimeStopAndSendPendingTest.kt · 复现取消收尾、待发接手和回执并发，核对实际模型输入、原附件、运行身份和队列顺序。
 │   │       ├── RuntimePendingHandoffRecoveryTest.kt · 使用文件账本检查交接期间重启时选中项的归属及其余待发的顺序。
@@ -2385,6 +2388,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── PluginStorage.kt · 插件私有持久化（.data/<id>/config.json 与 kv.json，512KB 上限，覆盖升级保留、卸载清理）。
 │   │       │   ├── PluginHostBridges.kt · 宿主内部 API 权限门控桥与 ES5 命名空间包装（未声明权限对应 mio.* 一律 undefined）。
 │   │       │   ├── PluginExtendedBridges.kt · 二期扩展宿主 API 权限门控桥与 ES5 命名空间包装（tools / memory / knowledge / presets / worldbooks / regex）。
+│   │       │   ├── PluginMediaBridges.kt · 媒体只读权限门控 JS 桥与 ES5 mio.media 命名空间包装（仅声明 media.read 时挂载）。
 │   │       │   ├── PluginBridges.kt · 桥面与 mio.* ES5 包装：mio.config、mio.kv 与权限门控的 mio.http / mio.ws（可注入 PluginHttpClient 与 PluginWebSocketHub）。
 │   │       │   ├── PluginWebSocket.kt · 通用插件 WebSocket 托管中心与客户端契约：按 (pluginId, connectionId) 隔离连接、代次令牌防旧回调串扰与单插件上限控制。
 │   │       │   ├── PluginWebSocketBridges.kt · WebSocket 权限门控 JS 桥与 ES5 mio.ws 命名空间包装（仅声明 ws 权限时挂载）。
@@ -2400,6 +2404,7 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── PluginBridgesTest.kt · mio.config / mio.kv / mio.http 权限门与结构化响应单测。
 │   │           ├── PluginHostAndRuntimeTest.kt · 宿主 API 权限门禁、未声明 API 不可见与 PluginRuntimeBridge 生命周期单测。
 │   │           ├── PluginExtendedBridgesTest.kt · 二期扩展宿主 API 读写权限分离与六大命名空间桥接单测。
+│   │           ├── PluginMediaBridgesTest.kt · media.read 权限门控与 mio.media 命名空间桥接单测。
 │   │           ├── PluginWebSocketTest.kt · 通用 WebSocket 权限门禁、URL 校验、代次隔离、上限限制与停用释放单测。
 │   │           ├── TelegramBotPluginPackageTest.kt · 直接加载 telegram_bot.zip 验证 /start 立即建会话、命令自动注册、群聊缓冲与回合事件闭环。
 │   │           ├── QqBotPluginPackageTest.kt · 直接加载 qq_bot.zip 验证 QQ 官方 Bot Gateway 握手、私聊/群@收发、分段递增 msg_seq 与断线 Resume 闭环。

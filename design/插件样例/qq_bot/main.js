@@ -1,6 +1,7 @@
-// QQ 官方 Bot 插件 v1.0.0（纯外部逻辑，基于 Mio 通用 WebSocket + HTTP 宿主 API）
+// QQ 官方 Bot 插件 v1.1.0（纯外部逻辑，基于 Mio 通用 WebSocket + HTTP + Media 宿主 API）
 // - on_start：换取 AccessToken → 请求 /gateway → 建立 mio.ws 长连接
-// - on_event：处理 QQ Gateway 握手（Hello/Identify/Resume/READY）、私聊与群聊 @ 消息、Mio 回合回复回发
+// - on_event：处理 QQ Gateway 握手（Hello/Identify/Resume/READY）、私聊/群聊 @/全量消息（含图片与附件）、
+//   好友与群生命周期事件，以及 Mio 回合文字与生成图片回发（优先 R2 公网 URL，未配 R2 自动回落 Base64）
 // - on_poll：定时发送 op=1 心跳、检测断连自动重连并刷新临期 AccessToken
 
 var INTENT_GROUP_AND_C2C = 33554432; // 1 << 25
@@ -73,7 +74,7 @@ function ensureAccessToken(cfg, forceRefresh) {
   return String(data.access_token);
 }
 
-function qqApiCall(cfg, method, path, payload) {
+function qqApiCall(cfg, method, path, payload, timeoutMs) {
   var token = ensureAccessToken(cfg, false);
   var res = mio.http.request({
     url: cfg.apiBase + path,
@@ -83,7 +84,7 @@ function qqApiCall(cfg, method, path, payload) {
       "Content-Type": "application/json"
     },
     body: payload !== undefined ? JSON.stringify(payload) : null,
-    timeoutMs: 20000
+    timeoutMs: timeoutMs || 20000
   });
   var parsed = null;
   try { parsed = JSON.parse(res.body); } catch (e) {}
@@ -144,11 +145,21 @@ function splitChunks(text, limit) {
   return chunks;
 }
 
+function messagePathOf(kind, targetId) {
+  return kind === "group"
+    ? ("/v2/groups/" + encodeURIComponent(targetId) + "/messages")
+    : ("/v2/users/" + encodeURIComponent(targetId) + "/messages");
+}
+
+function filesPathOf(kind, targetId) {
+  return kind === "group"
+    ? ("/v2/groups/" + encodeURIComponent(targetId) + "/files")
+    : ("/v2/users/" + encodeURIComponent(targetId) + "/files");
+}
+
 function sendQqText(cfg, route, text) {
   var chunks = splitChunks(text, MAX_TEXT_LEN);
-  var path = route.kind === "group"
-    ? ("/v2/groups/" + encodeURIComponent(route.targetId) + "/messages")
-    : ("/v2/users/" + encodeURIComponent(route.targetId) + "/messages");
+  var path = messagePathOf(route.kind, route.targetId);
   var seq = route.msgSeq || 0;
   for (var i = 0; i < chunks.length; i++) {
     seq += 1;
@@ -156,7 +167,70 @@ function sendQqText(cfg, route, text) {
     if (route.lastMessageId) body.msg_id = route.lastMessageId;
     qqApiCall(cfg, "POST", path, body);
   }
+  route.msgSeq = seq;
   updateRouteSeq(route.routeKey, seq);
+}
+
+function resolveUploadPayload(imgRef) {
+  var ref = trimStr(imgRef);
+  if (!ref) return null;
+  if (/^https:\/\//i.test(ref)) {
+    return { file_type: 1, url: ref, srv_send_msg: false };
+  }
+  if (typeof mio.media !== "object" || !mio.media) return null;
+  var pubUrl = null;
+  try {
+    pubUrl = mio.media.outboundUrl(ref);
+  } catch (e) {
+    mio.log.warn("读取公网图片链接失败，尝试 Base64 回落：" + e.message);
+  }
+  if (pubUrl) {
+    return { file_type: 1, url: pubUrl, srv_send_msg: false };
+  }
+  var b64 = mio.media.toBase64(ref);
+  if (!b64 || !b64.base64) return null;
+  return { file_type: 1, file_data: b64.base64, srv_send_msg: false };
+}
+
+function sendQqImages(cfg, route, images) {
+  if (!images || !images.length) return;
+  var uploadPath = filesPathOf(route.kind, route.targetId);
+  var msgPath = messagePathOf(route.kind, route.targetId);
+  var seq = route.msgSeq || 0;
+  for (var i = 0; i < images.length; i++) {
+    try {
+      var uploadPayload = resolveUploadPayload(images[i]);
+      if (!uploadPayload) continue;
+      var uploaded = qqApiCall(cfg, "POST", uploadPath, uploadPayload, 45000);
+      var fileInfo = trimStr(uploaded && uploaded.file_info);
+      if (!fileInfo) {
+        mio.log.warn("QQ 图片上传未返回 file_info：" + images[i]);
+        continue;
+      }
+      seq += 1;
+      var body = { msg_type: 7, media: { file_info: fileInfo }, msg_seq: seq };
+      if (route.lastMessageId) body.msg_id = route.lastMessageId;
+      qqApiCall(cfg, "POST", msgPath, body);
+    } catch (e) {
+      mio.log.warn("回发 QQ 图片失败：" + e.message);
+    }
+  }
+  route.msgSeq = seq;
+  updateRouteSeq(route.routeKey, seq);
+}
+
+function sendEventWelcome(cfg, kind, targetId, eventId, text) {
+  if (!targetId || !eventId) return;
+  try {
+    qqApiCall(cfg, "POST", messagePathOf(kind, targetId), {
+      content: text,
+      msg_type: 0,
+      event_id: eventId,
+      msg_seq: 1
+    });
+  } catch (e) {
+    mio.log.warn("发送 QQ 欢迎语跳过：" + e.message);
+  }
 }
 
 function isAllowed(cfg, targetId, senderId) {
@@ -186,6 +260,16 @@ function removeRouteBySession(sessionId) {
   if (rKey) {
     delete store.byRoute[rKey];
     delete store.bySession[sessionId];
+    saveRouteStore(store);
+  }
+}
+
+function removeRouteByKey(rKey) {
+  var store = loadRouteStore();
+  var rec = store.byRoute[rKey];
+  if (rec) {
+    if (rec.sessionId) delete store.bySession[rec.sessionId];
+    delete store.byRoute[rKey];
     saveRouteStore(store);
   }
 }
@@ -239,6 +323,40 @@ function cleanContent(raw) {
   return trimStr(String(raw || "").replace(/<@!?\d+>/g, ""));
 }
 
+function normalizeAttachmentUrl(rawUrl) {
+  var u = trimStr(rawUrl);
+  if (!u) return "";
+  if (u.indexOf("//") === 0) return "https:" + u;
+  if (!/^https?:\/\//i.test(u)) return "https://" + u;
+  return u;
+}
+
+function isImageAttachment(att) {
+  var ct = trimStr(att && att.content_type).toLowerCase();
+  if (ct.indexOf("image/") === 0) return true;
+  var name = trimStr(att && att.filename).toLowerCase();
+  return /\.(png|jpe?g|gif|webp|bmp)$/.test(name);
+}
+
+function extractAttachments(d) {
+  var list = (d && d.attachments && d.attachments.length) ? d.attachments : [];
+  var images = [];
+  var notes = [];
+  for (var i = 0; i < list.length; i++) {
+    var att = list[i];
+    var url = normalizeAttachmentUrl(att && att.url);
+    if (!url) continue;
+    if (isImageAttachment(att)) {
+      images.push(url);
+    } else {
+      var label = trimStr(att && att.filename) || trimStr(att && att.content_type) || "文件";
+      var ct = trimStr(att && att.content_type);
+      notes.push("[附件 · " + label + (ct ? (" (" + ct + ")") : "") + "] " + url);
+    }
+  }
+  return { images: images, notes: notes };
+}
+
 function handleCommand(cfg, text, kind, targetId, senderId, msgId) {
   var m = /^\/([a-zA-Z0-9_]+)(?:\s+([\s\S]*))?$/.exec(text);
   if (!m) return false;
@@ -267,6 +385,38 @@ function handleCommand(cfg, text, kind, targetId, senderId, msgId) {
   if (name === "help") {
     sendQqText(cfg, tempRoute,
       "QQ Bot × Mio 指令：\n/new 新建会话\n/stop 停止当前回复\n/id 查看 OpenID\n/help 查看说明");
+    return true;
+  }
+  return false;
+}
+
+function handleLifecycleEvent(cfg, t, d, eventId) {
+  if (t === "FRIEND_ADD") {
+    var openid = trimStr(d.openid);
+    if (openid && isAllowed(cfg, openid, openid)) {
+      sendEventWelcome(cfg, "c2c", openid, eventId, "你好，已连接 Mio，直接发消息或图片即可对话。");
+    }
+    return true;
+  }
+  if (t === "FRIEND_DEL") {
+    var delOpenid = trimStr(d.openid);
+    if (delOpenid) removeRouteByKey("qq:c2c:" + delOpenid);
+    return true;
+  }
+  if (t === "GROUP_ADD_ROBOT") {
+    var gid = trimStr(d.group_openid);
+    if (gid && isAllowed(cfg, gid, "")) {
+      sendEventWelcome(cfg, "group", gid, eventId, "已加入本群，@我 即可与 Mio 对话（支持文字与图片）。");
+    }
+    return true;
+  }
+  if (t === "GROUP_DEL_ROBOT") {
+    var delGid = trimStr(d.group_openid);
+    if (delGid) removeRouteByKey("qq:group:" + delGid);
+    return true;
+  }
+  if (t === "C2C_MSG_REJECT" || t === "C2C_MSG_RECEIVE" || t === "GROUP_MSG_REJECT" || t === "GROUP_MSG_RECEIVE") {
+    mio.log.info("QQ 推送开关变更：" + t + " " + trimStr(d.openid || d.group_openid));
     return true;
   }
   return false;
@@ -331,21 +481,30 @@ function handleGatewayMessage(cfg, rawText) {
     return;
   }
 
-  if (pkt.t === "C2C_MESSAGE_CREATE" || pkt.t === "GROUP_AT_MESSAGE_CREATE") {
-    var d = pkt.d || {};
-    var kind = pkt.t === "GROUP_AT_MESSAGE_CREATE" ? "group" : "c2c";
+  var d = pkt.d || {};
+  if (handleLifecycleEvent(cfg, pkt.t, d, trimStr(pkt.id))) return;
+
+  if (pkt.t === "C2C_MESSAGE_CREATE" || pkt.t === "GROUP_AT_MESSAGE_CREATE" || pkt.t === "GROUP_MESSAGE_CREATE") {
+    var kind = pkt.t === "C2C_MESSAGE_CREATE" ? "c2c" : "group";
     var author = d.author || {};
     var senderId = trimStr(author.user_openid || author.member_openid || author.id);
     var targetId = kind === "group" ? trimStr(d.group_openid) : senderId;
     var msgId = trimStr(d.id);
     var text = cleanContent(d.content);
-    if (!targetId || !text) return;
+    var parsedAtt = extractAttachments(d);
+    if (parsedAtt.notes.length > 0) {
+      text = text ? (text + "\n" + parsedAtt.notes.join("\n")) : parsedAtt.notes.join("\n");
+    }
+    if (!targetId || (!text && parsedAtt.images.length === 0)) return;
     if (!isAllowed(cfg, targetId, senderId)) return;
 
-    if (handleCommand(cfg, text, kind, targetId, senderId, msgId)) return;
+    if (text && parsedAtt.images.length === 0 && handleCommand(cfg, text, kind, targetId, senderId, msgId)) return;
     var bound = ensureSession(cfg, kind, targetId, msgId, false);
-    var promptText = kind === "group" ? ("[QQ群成员 · " + senderId.slice(0, 8) + "]\n" + text) : text;
-    mio.agent.send(bound.session.id, { text: promptText });
+    var promptText = text;
+    if (kind === "group") {
+      promptText = "[QQ群成员 · " + senderId.slice(0, 8) + "]" + (text ? ("\n" + text) : "");
+    }
+    mio.agent.send(bound.session.id, { text: promptText, images: parsedAtt.images });
   }
 }
 
@@ -405,7 +564,10 @@ function on_event(ev) {
   }
   if (ev.type === "turn.ended") {
     var replyText = trimStr(ev.text);
-    if (!replyText || replyText === NO_REPLY_MARKER) return;
-    sendQqText(cfg, route, replyText);
+    var replyImages = (ev.images && ev.images.length) ? ev.images : [];
+    if (replyText === NO_REPLY_MARKER) replyText = "";
+    if (!replyText && replyImages.length === 0) return;
+    if (replyText) sendQqText(cfg, route, replyText);
+    if (replyImages.length > 0) sendQqImages(cfg, route, replyImages);
   }
 }

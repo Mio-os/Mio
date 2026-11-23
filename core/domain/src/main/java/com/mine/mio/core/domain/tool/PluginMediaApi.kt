@@ -1,0 +1,36 @@
+package com.mine.mio.core.domain.tool
+
+import kotlinx.serialization.Serializable
+
+// 插件可见的媒体元信息摘要（由 MediaRepository 统一提供，屏蔽内部文件路径与云端凭据）。
+@Serializable
+data class PluginMediaInfoDto(
+    val reference: String,
+    val title: String = "",
+    val mime: String = "",
+    val sizeBytes: Long? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    val sha256: String? = null,
+    val hasLocal: Boolean = false,
+    val hasCloud: Boolean = false,
+    val sourceUrl: String? = null,
+    val deleted: Boolean = false,
+)
+
+// 插件按需导出的裸 Base64 载荷（受单图体积硬上限约束，防止大图撑爆 JS 沙箱）。
+@Serializable
+data class PluginMediaBase64Dto(
+    val reference: String,
+    val mime: String = "image/png",
+    val base64: String,
+    val sizeBytes: Int,
+    val sha256: String? = null,
+)
+
+// 插件只读媒体宿主端口（media.read 权限门控）：对接统一 MediaRepository，只解析 Mio 媒体引用，不开放任意磁盘路径读取。
+interface PluginMediaApi {
+    suspend fun getInfo(reference: String): PluginMediaInfoDto
+    suspend fun outboundUrl(reference: String): String?
+    suspend fun toBase64(reference: String): PluginMediaBase64Dto
+}

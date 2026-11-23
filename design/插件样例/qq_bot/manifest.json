@@ -1,8 +1,8 @@
 {
   "id": "qq_bot",
   "name": "QQ 官方 Bot",
-  "version": "1.0.0",
-  "description": "通过 Mio 通用 WebSocket 宿主 API 连接腾讯 QQ 开放平台官方机器人（支持私聊与群聊 @ 触发）。",
+  "version": "1.1.0",
+  "description": "通过 Mio 通用 WebSocket 与媒体宿主 API 连接腾讯 QQ 开放平台官方机器人（支持私聊/群聊 @、收发图片与好友群事件）。",
   "permissions": [
     "http",
     "ws",
@@ -10,7 +10,8 @@
     "agent.send",
     "sessions.read",
     "sessions.write",
-    "assistants.read"
+    "assistants.read",
+    "media.read"
   ],
   "settings": [
     {

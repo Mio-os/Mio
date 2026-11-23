@@ -84,6 +84,12 @@ enum class PluginPermission(
         title = "读取提示词资产",
         description = "读取预设、世界书与正则脚本",
     ),
+    MEDIA_READ(
+        key = "media.read",
+        tier = PluginPermissionTier.PRIVACY,
+        title = "读取媒体与图片",
+        description = "读取 Mio 媒体库图片信息、可复用公网链接与 Base64 内容",
+    ),
     SESSIONS_WRITE(
         key = "sessions.write",
         tier = PluginPermissionTier.HIGH_RISK,
