@@ -13,6 +13,7 @@ import com.mine.mio.core.domain.tool.PluginAssistantConfigSummary
 import com.mine.mio.core.domain.tool.PluginAssistantSummary
 import com.mine.mio.core.domain.tool.PluginCreateAssistantInput
 import com.mine.mio.core.domain.tool.PluginCreateSessionInput
+import com.mine.mio.core.domain.tool.PluginConfigAndProviderApi
 import com.mine.mio.core.domain.tool.PluginHostApi
 import com.mine.mio.core.domain.tool.PluginHostExtendedApi
 import com.mine.mio.core.domain.tool.PluginMediaApi
@@ -53,6 +54,7 @@ class PluginHostApiImpl(
     override val media: PluginMediaApi? = null,
     override val voice: PluginVoiceApi? = null,
     override val workspace: PluginWorkspaceApi? = null,
+    override val configAndProviders: PluginConfigAndProviderApi? = null,
 ) : PluginHostApi {
 
     override fun log(pluginId: String, level: String, message: String) {

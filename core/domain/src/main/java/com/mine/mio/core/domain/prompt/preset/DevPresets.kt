@@ -151,8 +151,8 @@ object DevPresets {
         - id, setting keys, and tool names: lowercase letters, digits, or underscores; must start with a letter; max 64 chars; unique within the plugin.
         - permissions (declare only what you need; undeclared APIs are undefined at runtime):
           - Standard: "http", "ws" (managed WebSocket connections), "runtime" (background loop & host events), "agent.send" (send message / stop / status).
-          - Privacy read (shown with warning on install): "sessions.read", "messages.read", "assistants.read", "models.read", "memory.read", "knowledge.read", "presets.read", "media.read", "voice", "workenv.read", "flows.read", "automation.read", "skills.read".
-          - High-risk write/sensitive (requires second confirmation on install): "sessions.write", "messages.write", "assistants.write", "tools.invoke", "memory.write", "presets.write", "media.write", "workenv.write", "flows.write", "automation.write", "skills.write", "sessions.fork".
+          - Privacy read (shown with warning on install): "sessions.read", "messages.read", "assistants.read", "models.read", "memory.read", "knowledge.read", "presets.read", "media.read", "voice", "workenv.read", "flows.read", "automation.read", "skills.read", "settings.read", "stats.read".
+          - High-risk write/sensitive (requires second confirmation on install): "sessions.write", "messages.write", "assistants.write", "tools.invoke", "memory.write", "presets.write", "media.write", "workenv.write", "flows.write", "automation.write", "skills.write", "sessions.fork", "settings.write", "providers.read", "providers.write", "mcp.read", "mcp.write".
         - settings types: "text", "secret", "boolean", "select" (requires non-empty options), "assistant", "session". Only include real user inputs; keep internal logic inside main.js.
         - Optional runtime section (requires "runtime" permission): { "onStart": "on_start", "onPoll": "on_poll", "pollIntervalMs": 3000, "onEvent": "on_event", "events": ["turn.ended", "turn.failed", "session.deleted", "ws.open", "ws.message", "ws.closed", "ws.error"] } (subscribing ws.* also requires "ws").
         - tools are optional (may be empty []) and only needed when exposing functions for the AI model to invoke.
@@ -195,6 +195,10 @@ object DevPresets {
         - "automation.read"/"automation.write": mio.automation.list()/get(id)/upsert(task)/delete(id)/trigger(taskId, sessionId).
         - "skills.read"/"skills.write": mio.skills.list()/read(name, path?)/write(name, content, path?)/delete(name).
         - "sessions.fork": mio.sessions.fork(sessionId).
+        - "settings.read"/"settings.write": mio.settings.userProfile()/globalConfig()/selection()/theme()/updateUserProfile(p)/updateGlobalConfig(p)/select(p).
+        - "stats.read": mio.stats.usage()/storage()/jobs().
+        - "providers.read"/"providers.write": mio.providers.list()/get(id)/upsert(p)/delete(id), mio.models.upsert(m)/delete(id) (includes plaintext apiKey).
+        - "mcp.read"/"mcp.write": mio.mcp.list()/get(id)/upsert(s)/delete(id) (includes headersJson).
         - "runtime" onEvent(ev): receives { type, sessionId, runId, messageId, reason, text, images, error, initiatedBySelf, connectionId, code }. Without "messages.read", only turns initiated by this plugin are delivered.
         Runtime is a sandboxed ES5 JS engine: no Java, Android, require, fs, or process. JSON.parse/JSON.stringify are available. Write conservative ES5-style JS.
 

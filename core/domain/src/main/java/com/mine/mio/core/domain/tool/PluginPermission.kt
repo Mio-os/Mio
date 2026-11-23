@@ -120,6 +120,18 @@ enum class PluginPermission(
         title = "读取技能资产",
         description = "查看全局及随包技能列表与技能正文文件",
     ),
+    SETTINGS_READ(
+        key = "settings.read",
+        tier = PluginPermissionTier.PRIVACY,
+        title = "读取用户配置与选中态",
+        description = "读取用户档案、主题外观、全局配置种子与当前选中项",
+    ),
+    STATS_READ(
+        key = "stats.read",
+        tier = PluginPermissionTier.PRIVACY,
+        title = "读取用量与作业统计",
+        description = "读取 Token 用量、存储空间统计与后台作业列表",
+    ),
     SESSIONS_WRITE(
         key = "sessions.write",
         tier = PluginPermissionTier.HIGH_RISK,
@@ -191,6 +203,36 @@ enum class PluginPermission(
         tier = PluginPermissionTier.HIGH_RISK,
         title = "分叉会话历史",
         description = "完整拷贝现有会话及消息树以创建独立分支会话",
+    ),
+    SETTINGS_WRITE(
+        key = "settings.write",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "修改用户配置与选中态",
+        description = "修改用户资料、全局默认配置或切换当前选中模型/助手/会话",
+    ),
+    PROVIDERS_READ(
+        key = "providers.read",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "读取模型服务商与 API Key",
+        description = "读取全部模型服务商连接地址与明文 API Key 凭据",
+    ),
+    PROVIDERS_WRITE(
+        key = "providers.write",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "修改服务商与模型配置",
+        description = "新增、修改或删除模型服务商及其挂载模型",
+    ),
+    MCP_READ(
+        key = "mcp.read",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "读取 MCP 配置与鉴权头",
+        description = "读取全部 MCP 服务器地址、自定义请求头与连接配置",
+    ),
+    MCP_WRITE(
+        key = "mcp.write",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "修改 MCP 服务器配置",
+        description = "新增、修改或删除 MCP 服务器连接配置",
     );
 
     companion object {

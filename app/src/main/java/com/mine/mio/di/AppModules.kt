@@ -259,6 +259,7 @@ val appModule = module {
         flowFeatureModule,
         automationModule,
         agentRuntimeModule,
+        pluginRuntimeModule,
         automationFeatureModule,
         skillFeatureModule,
     )

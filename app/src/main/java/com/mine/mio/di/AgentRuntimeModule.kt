@@ -37,7 +37,7 @@ import kotlinx.coroutines.SupervisorJob
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
-private class RuntimeScope {
+internal class RuntimeScope {
     val value = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 }
 
@@ -185,78 +185,6 @@ internal val agentRuntimeModule = module {
                 get<com.mine.mio.core.tools.local.MediaJobProvider>(),
             ),
             scope = get<RuntimeScope>().value,
-        )
-    }
-    single<com.mine.mio.core.domain.tool.PluginRuntimeAdapter> {
-        com.mine.mio.core.plugin.PluginRuntimeBridge(get(), get<RuntimeScope>().value)
-    }
-    single {
-        val appContext = androidContext()
-        com.mine.mio.core.runtime.PluginDaemonRunner(
-            adapter = get(),
-            runtime = get(),
-            messages = get(),
-            scope = get<RuntimeScope>().value,
-            onActivePluginsChanged = { count -> com.mine.mio.infra.MioDaemonService.sync(appContext, count) },
-        )
-    }
-    single<com.mine.mio.core.domain.tool.PluginRuntimeStatusProvider> { get<com.mine.mio.core.runtime.PluginDaemonRunner>() }
-    single<com.mine.mio.core.domain.tool.PluginHostExtendedApi> {
-        val koin = getKoin()
-        com.mine.mio.core.runtime.PluginHostExtendedApiImpl(
-            sessions = get(),
-            memory = get(),
-            knowledgeBases = get(),
-            knowledgeIndex = get(),
-            presets = get(),
-            worldBooks = get(),
-            regexes = get(),
-            toolCatalog = lazy { koin.get() },
-            toolDispatcher = lazy { koin.get() },
-        )
-    }
-    single<com.mine.mio.core.domain.tool.PluginMediaApi> {
-        com.mine.mio.core.runtime.PluginMediaApiImpl(get(), get())
-    }
-    single<com.mine.mio.core.domain.tool.PluginVoiceApi> {
-        com.mine.mio.core.runtime.PluginVoiceApiImpl(get(), get(), get())
-    }
-    single<com.mine.mio.core.domain.tool.PluginWorkspaceApi> {
-        val koin = getKoin()
-        com.mine.mio.core.runtime.PluginWorkspaceApiImpl(
-            workEnvs = get(),
-            workEnvFiles = get(),
-            flows = get(),
-            flowExecutions = get(),
-            automations = get(),
-            skills = get(),
-            sessionForks = get(),
-            sessions = get(),
-            triggerTask = { taskId, sid -> koin.get<com.mine.mio.core.domain.automation.ManualAutomation>().start(taskId, sid) },
-        )
-    }
-    single<com.mine.mio.core.domain.tool.PluginHostApi> {
-        val koin = getKoin()
-        com.mine.mio.core.runtime.PluginHostApiImpl(
-            sessions = get(),
-            assistants = get(),
-            messages = get(),
-            models = get(),
-            runtime = get(),
-            fallbackModelId = { koin.get<com.mine.mio.core.domain.ChatSelection>().currentModelId.value.ifBlank { null } },
-            onRunSubmitted = { runId, sessionId, pluginId ->
-                koin.get<com.mine.mio.core.runtime.PluginDaemonRunner>().registerPluginRun(runId, sessionId, pluginId)
-            },
-            onSessionDeleted = { sessionId ->
-                koin.get<com.mine.mio.core.runtime.PluginDaemonRunner>().notifySessionDeleted(sessionId)
-            },
-            deleteSessionCascade = { sessionId ->
-                koin.get<SessionLifecycleCommands>().deleteSessions(listOf(sessionId))
-            },
-            extended = get(),
-            media = get(),
-            voice = get(),
-            workspace = get(),
         )
     }
     single {
