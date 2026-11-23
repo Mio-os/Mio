@@ -30,6 +30,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission
+        android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
+        tools:ignore="BatteryLife" />
 
     <application
         android:name=".MioApp"
@@ -46,6 +51,29 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".infra.AutomationWakeupJob" android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name=".infra.MioDaemonService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Persistent background runtime for user-enabled automation and extension channel plugins" />
+        </service>
+        <service
+            android:name=".infra.DaemonWatchdogJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver
+            android:name=".infra.DaemonBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="com.mine.mio.ACTION_DAEMON_RESTART" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".infra.AutomationWakeupReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="com.mine.mio.ACTION_AUTOMATION_WAKEUP" />

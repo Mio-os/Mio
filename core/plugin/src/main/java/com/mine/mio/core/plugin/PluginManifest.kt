@@ -1,5 +1,7 @@
 package com.mine.mio.core.plugin
 
+import com.mine.mio.core.domain.tool.ChannelGroupTrigger
+import com.mine.mio.core.domain.tool.ChannelScope
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -77,6 +79,18 @@ data class PluginSettingSpec(
     val displayLabel: String get() = label.ifBlank { key }
 }
 
+// 通道声明（P2 公共契约）：声明 poll/send 回调、默认上下文隔离粒度与群聊触发策略。
+@Serializable
+data class PluginChannelSpec(
+    val poll: String,
+    val send: String,
+    val pollIntervalMs: Long = 3_000L,
+    val defaultScope: ChannelScope = ChannelScope.PER_CHAT,
+    val defaultGroupTrigger: ChannelGroupTrigger = ChannelGroupTrigger.MENTION,
+    val historyLimit: Int = 50,
+    val keywords: List<String> = emptyList(),
+)
+
 // manifest.json 数据模型（kotlinx-serialization 解析；未知键由 ignoreUnknownKeys 静默容忍）。
 @Serializable
 data class PluginManifest(
@@ -87,6 +101,7 @@ data class PluginManifest(
     val permissions: List<String> = emptyList(),
     val settings: List<PluginSettingSpec> = emptyList(),
     val tools: List<PluginToolSpec> = emptyList(),
+    val channel: PluginChannelSpec? = null,
 )
 
 // manifest 内单工具声明：name 即 main.js 里的同名函数（JS 契约）。
@@ -100,7 +115,7 @@ data class PluginToolSpec(
 // manifest 解析与校验：id/工具名/配置键只收小写字母数字下划线；权限只认已知集合（未知权限 = 拒装，fail-closed）。
 object PluginManifestParser {
     private val json = Json { ignoreUnknownKeys = true }
-    val KNOWN_PERMISSIONS = setOf(PluginBridges.PERMISSION_HTTP)
+    val KNOWN_PERMISSIONS = setOf(PluginBridges.PERMISSION_HTTP, PluginBridges.PERMISSION_CHANNEL)
     private val NAME_PATTERN = Regex("^[a-z][a-z0-9_]{0,63}$")
 
     fun parse(text: String): PluginManifest {
@@ -145,5 +160,23 @@ object PluginManifestParser {
         }
         val dup = manifest.tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
         if (dup.isNotEmpty()) throw PluginException("工具名重复：${dup.joinToString()}")
+
+        manifest.channel?.let { ch ->
+            if (PluginBridges.PERMISSION_CHANNEL !in manifest.permissions) {
+                throw PluginException("声明 channel 必须在 permissions 中包含 \"${PluginBridges.PERMISSION_CHANNEL}\"")
+            }
+            if (!NAME_PATTERN.matches(ch.poll)) {
+                throw PluginException("通道 poll 函数名非法（只收小写字母开头 + 数字/下划线）：${ch.poll}")
+            }
+            if (!NAME_PATTERN.matches(ch.send)) {
+                throw PluginException("通道 send 函数名非法（只收小写字母开头 + 数字/下划线）：${ch.send}")
+            }
+            if (ch.pollIntervalMs < 500L) {
+                throw PluginException("通道 pollIntervalMs 不能小于 500ms")
+            }
+            if (ch.historyLimit !in 0..200) {
+                throw PluginException("通道 historyLimit 必须在 0..200 之间")
+            }
+        }
     }
 }

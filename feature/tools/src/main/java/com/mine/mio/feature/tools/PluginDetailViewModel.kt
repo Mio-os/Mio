@@ -5,6 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.ToolDescriptionRepository
+import com.mine.mio.core.domain.tool.ChannelStatus
+import com.mine.mio.core.domain.tool.ChannelStatusProvider
+import com.mine.mio.core.domain.tool.KeepAliveControl
 import com.mine.mio.core.plugin.InstalledPlugin
 import com.mine.mio.core.plugin.PluginManager
 import kotlinx.coroutines.CoroutineDispatcher
@@ -21,17 +24,22 @@ import kotlinx.coroutines.withContext
 
 data class PluginPickerOption(val id: String, val label: String)
 
-// 插件详情 VM：清单流直通 + 工具描述覆盖防抖落盘 + 插件私有配置/密钥/实体绑定读写 + 启停直达管理器。
+// 插件详情 VM：清单流直通 + 工具描述覆盖防抖落盘 + 插件私有配置/密钥/实体绑定读写 + 通道状态与保活权限引导 + 启停。
 class PluginDetailViewModel(
     private val pluginManager: PluginManager,
     private val descriptionRepo: ToolDescriptionRepository,
     private val assistantRepo: AssistantRepository? = null,
     private val sessionRepo: SessionRepository? = null,
+    private val channelStatusProvider: ChannelStatusProvider? = null,
+    private val keepAliveControl: KeepAliveControl? = null,
     // IO 调度器可注入（测试落虚拟时钟；缺省真 IO——配置与启停是文件操作）
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
 
     val plugins: StateFlow<List<InstalledPlugin>> = pluginManager.plugins
+
+    val channelStatuses: StateFlow<Map<String, ChannelStatus>> =
+        channelStatusProvider?.statuses ?: MutableStateFlow(emptyMap())
 
     private val _overrides = MutableStateFlow<Map<String, String>>(emptyMap())
     val overrides: StateFlow<Map<String, String>> = _overrides.asStateFlow()
@@ -44,6 +52,12 @@ class PluginDetailViewModel(
 
     private val _sessions = MutableStateFlow<List<PluginPickerOption>>(emptyList())
     val sessions: StateFlow<List<PluginPickerOption>> = _sessions.asStateFlow()
+
+    private val _batteryIgnored = MutableStateFlow(false)
+    val batteryIgnored: StateFlow<Boolean> = _batteryIgnored.asStateFlow()
+
+    private val _daemonRunning = MutableStateFlow(false)
+    val daemonRunning: StateFlow<Boolean> = _daemonRunning.asStateFlow()
 
     private var saveJob: Job? = null
     private val settingSaveJobs = mutableMapOf<String, Job>()
@@ -66,12 +80,28 @@ class PluginDetailViewModel(
                 }
             }
         }
+        refreshKeepAliveStatus()
     }
 
     fun loadConfig(pluginId: String) {
         viewModelScope.launch {
             _configValues.value = withContext(io) { pluginManager.configValues(pluginId) }
         }
+        refreshKeepAliveStatus()
+    }
+
+    fun refreshKeepAliveStatus() {
+        val control = keepAliveControl ?: return
+        _batteryIgnored.value = control.isBatteryOptimizationIgnored()
+        _daemonRunning.value = control.isDaemonRunning()
+    }
+
+    fun onRequestBatteryOptimization() {
+        keepAliveControl?.requestIgnoreBatteryOptimization()
+    }
+
+    fun onOpenAutoStartSettings() {
+        keepAliveControl?.openAutoStartSettings()
     }
 
     fun onDescriptionChange(toolName: String, text: String) {
