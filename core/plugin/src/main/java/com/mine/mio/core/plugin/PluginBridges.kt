@@ -265,6 +265,12 @@ object PluginBridges {
           mio.channel = {
             emit: function(msg) {
               __mio_channel_emit(JSON.stringify(msg || {}));
+            },
+            resetSession: function(ref) {
+              return typeof __mio_channel_reset === "function" && __mio_channel_reset(JSON.stringify(ref || {})) === "true";
+            },
+            stop: function(ref) {
+              return typeof __mio_channel_stop === "function" && __mio_channel_stop(JSON.stringify(ref || {})) === "true";
             }
           };
         }

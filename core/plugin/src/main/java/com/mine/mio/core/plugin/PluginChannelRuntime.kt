@@ -3,6 +3,7 @@ package com.mine.mio.core.plugin
 import com.mine.mio.core.domain.tool.ChannelInboundMessage
 import com.mine.mio.core.domain.tool.ChannelOutboundMessage
 import com.mine.mio.core.domain.tool.ChannelPluginDescriptor
+import com.mine.mio.core.domain.tool.ChannelSessionRef
 import com.mine.mio.core.domain.tool.ChannelTargetBinding
 import com.mine.mio.core.domain.tool.PluginChannelAdapter
 import kotlinx.coroutines.CancellationException
@@ -31,18 +32,30 @@ class PluginChannelRuntime(
             plugins.mapNotNull { plugin -> toDescriptor(plugin, revision) }
         }.stateIn(scope, SharingStarted.Eagerly, buildDescriptors(pluginManager.plugins.value, pluginManager.configVersion.value))
 
-    override suspend fun poll(pluginId: String, onEmit: (ChannelInboundMessage) -> Unit) {
+    override suspend fun poll(
+        pluginId: String,
+        onEmit: (ChannelInboundMessage) -> Unit,
+        onResetSession: (ChannelSessionRef) -> Boolean,
+        onStop: (ChannelSessionRef) -> Boolean,
+    ) {
         val plugin = pluginManager.plugins.value.firstOrNull { it.manifest.id == pluginId && it.enabled } ?: return
         val channel = plugin.manifest.channel ?: return
         val baseBridges = pluginManager.bridgesFor(plugin.manifest)
-        val channelBridges = baseBridges + (
+        val channelBridges = baseBridges + mapOf(
             "__mio_channel_emit" to PluginBridge { args ->
-                val raw = args.getOrNull(0).orEmpty()
-                val msg = parseInbound(raw)
+                val msg = parseInbound(args.getOrNull(0).orEmpty())
                 onEmit(msg)
                 "ok"
-            }
-            )
+            },
+            "__mio_channel_reset" to PluginBridge { args ->
+                val ref = parseSessionRef(args.getOrNull(0).orEmpty())
+                if (onResetSession(ref)) "true" else "false"
+            },
+            "__mio_channel_stop" to PluginBridge { args ->
+                val ref = parseSessionRef(args.getOrNull(0).orEmpty())
+                if (onStop(ref)) "true" else "false"
+            },
+        )
         try {
             runInterruptible(Dispatchers.IO) {
                 val callExpr = "${plugin.script}\n;${channel.poll}();"
@@ -89,6 +102,17 @@ class PluginChannelRuntime(
         }
         if (msg.chatId.isBlank()) throw PluginException("mio.channel.emit 缺少 chatId")
         return msg
+    }
+
+    private fun parseSessionRef(rawJson: String): ChannelSessionRef {
+        if (rawJson.isBlank()) throw PluginException("mio.channel 会话定位参数不能为空")
+        val ref = try {
+            json.decodeFromString(ChannelSessionRef.serializer(), rawJson)
+        } catch (e: Throwable) {
+            throw PluginException("mio.channel 会话定位参数格式非法：${e.message ?: "JSON 错误"}")
+        }
+        if (ref.chatId.isBlank()) throw PluginException("mio.channel 会话定位缺少 chatId")
+        return ref
     }
 
     private fun buildDescriptors(plugins: List<InstalledPlugin>, revision: Long): List<ChannelPluginDescriptor> =

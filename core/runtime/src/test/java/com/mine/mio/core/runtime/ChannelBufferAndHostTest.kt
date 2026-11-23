@@ -105,7 +105,12 @@ class ChannelBufferAndHostTest {
             val descriptors = MutableStateFlow(listOf(descriptor()))
             val adapter = object : PluginChannelAdapter {
                 override val descriptors = descriptors
-                override suspend fun poll(pluginId: String, onEmit: (ChannelInboundMessage) -> Unit) = Unit
+                override suspend fun poll(
+                    pluginId: String,
+                    onEmit: (ChannelInboundMessage) -> Unit,
+                    onResetSession: (com.mine.mio.core.domain.tool.ChannelSessionRef) -> Boolean,
+                    onStop: (com.mine.mio.core.domain.tool.ChannelSessionRef) -> Boolean,
+                ) = Unit
                 override suspend fun send(pluginId: String, outbound: ChannelOutboundMessage) {
                     sent += outbound
                 }
@@ -155,6 +160,22 @@ class ChannelBufferAndHostTest {
             delay(250)
             assertEquals(1, sent.size, "NO_REPLY 不得回发外部平台")
             assertEquals(1, sessions.all().size, "同一 chat-1 复用同一个 Mio 会话")
+
+            // 3. resetSession 后，下条消息应开启全新 Mio 会话
+            val resetOk = host.handleResetSession(
+                descriptor(),
+                com.mine.mio.core.domain.tool.ChannelSessionRef(ChannelChatType.DM, "chat-1"),
+            )
+            assertTrue(resetOk, "已存在路由应被成功重置")
+            replyText = "新会话回复"
+            host.handleInbound(
+                descriptor(),
+                ChannelInboundMessage(ChannelChatType.DM, "chat-1", messageId = "m3", senderName = "Alice", text = "新话题"),
+            )
+            delay(250)
+            assertEquals(2, sessions.all().size, "resetSession 后自动建第二个新会话")
+            assertEquals(2, sent.size)
+            assertEquals("新会话回复", sent[1].text)
         } finally {
             scope.cancel()
         }

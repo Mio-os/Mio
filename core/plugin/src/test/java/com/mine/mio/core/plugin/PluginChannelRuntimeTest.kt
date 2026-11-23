@@ -109,7 +109,7 @@ class PluginChannelRuntimeTest {
             assertEquals(ChannelTargetBinding.Assistant("ast-1"), ready.targetBinding)
 
             val received = mutableListOf<ChannelInboundMessage>()
-            runtime.poll("echo_bot") { received += it }
+            runtime.poll("echo_bot", onEmit = { received += it })
             assertEquals(1, received.size)
             assertEquals(ChannelChatType.GROUP, received[0].chatType)
             assertEquals("-10099", received[0].chatId)

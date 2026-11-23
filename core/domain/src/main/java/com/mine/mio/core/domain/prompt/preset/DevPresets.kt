@@ -170,6 +170,8 @@ object DevPresets {
           - Legacy mc_http_get(url) / mc_http_post(url, jsonBody) remain supported.
         - When "channel" is in permissions (inside poll callback):
           - mio.channel.emit({ chatType: "dm"|"group"|"topic", chatId, threadId, messageId, senderId, senderName, text, images, mentioned, replyToBot }) — hands normalized inbound messages to Mio's router/buffer.
+          - mio.channel.resetSession({ chatType, chatId, threadId, senderId }) — unbinds the current Mio session mapping so the next message starts a fresh session.
+          - mio.channel.stop({ chatType, chatId, threadId, senderId }) — cancels an in-flight generation for that chat; returns true if a run was cancelled.
           - send(outbound) receives { chatId, threadId, replyToMessageId, text, images } after Mio finishes replying.
         Runtime is a sandboxed JS engine: no Java, Android, require, fs, or process. JSON.parse/JSON.stringify are available. Write conservative ES5-style JS.
 
