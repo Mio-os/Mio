@@ -32,6 +32,9 @@ class PluginManager(
     private val _plugins = MutableStateFlow<List<InstalledPlugin>>(emptyList())
     val plugins: StateFlow<List<InstalledPlugin>> = _plugins.asStateFlow()
 
+    private val _configVersion = MutableStateFlow(0L)
+    val configVersion: StateFlow<Long> = _configVersion.asStateFlow()
+
     init {
         pluginsDir.mkdirs()
         refresh()
@@ -83,7 +86,11 @@ class PluginManager(
 
     fun setConfigValue(pluginId: String, key: String, value: String) {
         storage.setConfigValue(pluginId, key, value)
+        _configVersion.value = _configVersion.value + 1L
     }
+
+    internal fun bridgesFor(manifest: PluginManifest): Map<String, PluginBridge> =
+        PluginBridges.forPlugin(manifest, storage, httpClient)
 
     // zip → 暂存目录（.zip/.minepkg 导入第一步）：解压 + zip-slip 守卫 + manifest 预检；授权安装走 installFrom。
     fun stageFromZip(zipBytes: ByteArray, stagingRoot: File = File(pluginsDir.parentFile, "plugin-staging")): StagedPlugin {
@@ -213,8 +220,10 @@ class PluginManager(
         val manifest = PluginManifestParser.parse(manifestFile.readText())
         val script = scriptFile.readText()
         compileCheck(script)
-        manifest.tools.forEach { spec ->
-            val probe = "$script\n;typeof ${spec.name};"
+        val requiredFunctions = manifest.tools.map { it.name to true } +
+            manifest.channel?.let { listOf(it.poll to false, it.send to false) }.orEmpty()
+        requiredFunctions.distinctBy { it.first }.forEach { (fnName, isTool) ->
+            val probe = "$script\n;typeof $fnName;"
             val kind = try {
                 PluginSandbox().execute(
                     script = probe,
@@ -225,7 +234,8 @@ class PluginManager(
                 throw PluginException("安装干跑失败（脚本顶层执行出错）：${e.message}")
             }
             if (kind != "function") {
-                throw PluginException("main.js 缺少工具函数 ${spec.name}（JS 契约：与工具同名的函数）")
+                val label = if (isTool) "工具函数" else "通道回调函数"
+                throw PluginException("main.js 缺少$label $fnName（JS 契约：须定义同名函数）")
             }
         }
         return manifest

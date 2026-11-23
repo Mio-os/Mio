@@ -149,8 +149,9 @@ object DevPresets {
         }
         Rules (violations are rejected at install time):
         - id, setting keys, and tool names: lowercase letters, digits, or underscores; must start with a letter; max 64 chars; unique within the plugin.
-        - permissions: only "http" is recognized; unknown permissions are rejected.
+        - permissions: "http" (HTTP requests) and "channel" (external messaging bridge); unknown permissions are rejected.
         - settings types: "text", "secret", "boolean", "select" (requires non-empty options), "assistant", "session".
+        - Optional channel section (requires "channel" permission): { "poll": "on_poll", "send": "on_send", "pollIntervalMs": 3000, "defaultScope": "per_chat|per_thread|per_user|shared", "defaultGroupTrigger": "mention|always", "historyLimit": 50, "keywords": [] }.
         - Optional bundled skills: put skills/<skill_name>/SKILL.md (with YAML frontmatter name & description) or skills/<skill_name>.md inside the plugin directory.
         - Every tool needs a description — search_tools matches on it, so write clear capability keywords.
     """.trimIndent()
@@ -167,6 +168,9 @@ object DevPresets {
           - mio.http.request({ url, method, headers, body, timeoutMs }) -> { status, ok, headers, body } (1 MB body cap, 1s-60s timeout).
           - mio.http.get(url, headers) / mio.http.post(url, body, headers) — convenience wrappers.
           - Legacy mc_http_get(url) / mc_http_post(url, jsonBody) remain supported.
+        - When "channel" is in permissions (inside poll callback):
+          - mio.channel.emit({ chatType: "dm"|"group"|"topic", chatId, threadId, messageId, senderId, senderName, text, images, mentioned, replyToBot }) — hands normalized inbound messages to Mio's router/buffer.
+          - send(outbound) receives { chatId, threadId, replyToMessageId, text, images } after Mio finishes replying.
         Runtime is a sandboxed JS engine: no Java, Android, require, fs, or process. JSON.parse/JSON.stringify are available. Write conservative ES5-style JS.
 
         function weather_query(args) {

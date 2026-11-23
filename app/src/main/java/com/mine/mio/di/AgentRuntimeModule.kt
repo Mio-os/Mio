@@ -187,6 +187,32 @@ internal val agentRuntimeModule = module {
             scope = get<RuntimeScope>().value,
         )
     }
+    single<com.mine.mio.core.domain.tool.PluginChannelAdapter> {
+        com.mine.mio.core.plugin.PluginChannelRuntime(get(), get<RuntimeScope>().value)
+    }
+    single {
+        com.mine.mio.core.runtime.ChannelRouteStore(File(androidContext().filesDir, "channel-routes.json"))
+    }
+    single {
+        val appContext = androidContext()
+        com.mine.mio.core.runtime.ChannelHost(
+            adapter = get(),
+            runtime = get(),
+            sessions = get(),
+            assistants = get(),
+            messages = get(),
+            routeStore = get(),
+            scope = get<RuntimeScope>().value,
+            onActiveChannelsChanged = { count -> com.mine.mio.infra.MioDaemonService.sync(appContext, count) },
+        )
+    }
+    single<com.mine.mio.core.domain.tool.ChannelStatusProvider> { get<com.mine.mio.core.runtime.ChannelHost>() }
+    single<com.mine.mio.core.domain.tool.KeepAliveControl> {
+        com.mine.mio.infra.KeepAliveControlImpl(androidContext()) {
+            get<com.mine.mio.core.domain.tool.ChannelStatusProvider>()
+                .statuses.value.values.count { it.state == com.mine.mio.core.domain.tool.ChannelStatus.State.RUNNING }
+        }
+    }
     single<SessionTurnService> {
         val runtime = get<AgentRuntime>()
         object : SessionTurnService {

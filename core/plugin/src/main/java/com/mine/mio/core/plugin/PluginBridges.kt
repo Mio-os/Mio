@@ -34,6 +34,7 @@ fun interface PluginHttpClient {
 // mio.config / mio.kv 仅访问插件自有沙箱空间，默认随插件实例注册。
 object PluginBridges {
     const val PERMISSION_HTTP = "http"
+    const val PERMISSION_CHANNEL = "channel"
     const val MAX_BODY_BYTES = 1_000_000
     const val DEFAULT_TIMEOUT_MS = 15_000
     const val MIN_TIMEOUT_MS = 1_000
@@ -257,6 +258,13 @@ object PluginBridges {
             post: function(url, body, headers) {
               var payload = typeof body === "string" ? body : JSON.stringify(body === undefined ? {} : body);
               return JSON.parse(__mio_http_request(JSON.stringify({ method: "POST", url: url, body: payload, headers: headers || {} })));
+            }
+          };
+        }
+        if (typeof __mio_channel_emit === "function") {
+          mio.channel = {
+            emit: function(msg) {
+              __mio_channel_emit(JSON.stringify(msg || {}));
             }
           };
         }

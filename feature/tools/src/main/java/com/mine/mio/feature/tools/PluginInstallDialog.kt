@@ -35,6 +35,9 @@ internal fun PluginInstallDialog(
                         m.permissions.joinToString(" / ").ifBlank { stringResource(R.string.tools_plugin_no_permission) },
                     ),
                 )
+                if (m.channel != null) {
+                    Text(stringResource(R.string.tools_plugin_install_channel))
+                }
                 if (m.settings.isNotEmpty()) {
                     Text(stringResource(R.string.tools_plugin_install_settings, m.settings.size))
                 }

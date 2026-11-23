@@ -57,6 +57,7 @@ internal fun PluginContent(
 // 摘要行：版本 · 工具 N 件 · 技能 M 件 · 权限（0 计数与空权限省略）。
 private fun pluginSummary(plugin: InstalledPlugin): String = buildList {
     add("v${plugin.manifest.version}")
+    if (plugin.manifest.channel != null) add("通道")
     if (plugin.manifest.tools.isNotEmpty()) add("${plugin.manifest.tools.size} 工具")
     if (plugin.skillNames.isNotEmpty()) add("${plugin.skillNames.size} 技能")
     val perms = plugin.manifest.permissions.joinToString(" / ")
