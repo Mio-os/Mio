@@ -141,7 +141,7 @@ internal val agentRuntimeModule = module {
     single<AgentKernel> { get<AgentRuntime>().kernel }
     single<SessionSendCommands> { RuntimeSessionSend(get(), get(), get()) }
     single<com.mine.mio.core.domain.session.AgentPresentation> {
-        com.mine.mio.core.runtime.RuntimePresentation(get(), get<com.mine.mio.core.runtime.RuntimeInteractions>()::awaitingConfirmation)
+        com.mine.mio.core.runtime.RuntimePresentation(get(), get<com.mine.mio.core.runtime.RuntimeInteractions>()::awaitingConfirmation, get<RuntimeAutomationTurns>().activeRuns)
     }
     single<com.mine.mio.core.domain.session.AgentCommands> {
         com.mine.mio.core.runtime.RuntimeAgentCommands(get(), get(), get(), get(), get(), get(), get(), get())
@@ -156,9 +156,37 @@ internal val agentRuntimeModule = module {
             withCascadeStopped = get<SessionLifecycle>()::withStoppedAssistantSessions)
     }
     single<WorkspaceRebinder> { WorkspaceBindingService(get(), get(), get(), get()) }
-    single<AutomationTurnPort> { RuntimeAutomationTurns(get()) }
+    single { RuntimeAutomationTurns(get()) }
+    single<AutomationTurnPort> { get<RuntimeAutomationTurns>() }
     single<BackgroundResultSink> { get<com.mine.mio.core.runtime.RuntimeBackgroundDelivery>() }
-    single { RuntimeBackgroundDelivery(get(), get(), get<RuntimeScope>().value) }
+    single {
+        val automationEvents = lazy { get<com.mine.mio.core.domain.automation.AutomationEventPort>() }
+        RuntimeBackgroundDelivery(
+            runtime = get(),
+            sessions = get(),
+            scope = get<RuntimeScope>().value,
+            observers = listOf(
+                com.mine.mio.core.domain.tool.BackgroundEventObserver { event ->
+                    if (event.source == com.mine.mio.core.domain.tool.AgentEvent.Source.BACKGROUND) {
+                        automationEvents.value.emit(
+                            com.mine.mio.core.model.AutomationEvent.JOB_FINISHED,
+                            event.sessionId.ifBlank { null },
+                        )
+                    }
+                },
+            ),
+        )
+    }
+    single<com.mine.mio.core.domain.tool.BackgroundJobCenter> {
+        com.mine.mio.core.runtime.CompositeBackgroundJobCenter(
+            providers = listOf(
+                get<com.mine.mio.core.workenv.tool.WorkEnvJobProvider>(),
+                get<com.mine.mio.core.tools.mcp.McpBackgroundTaskManager>(),
+                get<com.mine.mio.core.tools.local.MediaJobProvider>(),
+            ),
+            scope = get<RuntimeScope>().value,
+        )
+    }
     single<SessionTurnService> {
         val runtime = get<AgentRuntime>()
         object : SessionTurnService {

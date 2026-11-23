@@ -2,28 +2,44 @@ package com.mine.mio.core.domain.tool
 
 import kotlinx.coroutines.flow.StateFlow
 
-// 后台作业快照（UI 只读投影；state 字符串 = running/finished/failed/cancelled，与 workenv 引擎枚举同名）
-data class BackgroundJobSnapshot(
-    val id: String,
-    val envId: String,
-    val command: String,
-    val state: String,
-    val startedAt: Long,
-    val finishedAt: Long?,
-    val exit: Int?,
-    val error: String?,
+// 后台作业家族类型（JobProvider 扩展插槽的来源标识）
+enum class JobKind { SHELL, MCP, MEDIA }
+
+// 标准产物引用箱：上下游机器按结构接货，不靠正则猜自然语言文案。
+data class JobArtifact(
+    val kind: String,
+    val uri: String,
+    val label: String = "",
 )
 
-// 后台作业可见面：接口住 domain；实现 = core:workenv（包装 BackgroundJobRegistry 状态流）；
-// UI 消费 = feature:chat 后台中心。作业零持久化口径不变：进程重启即清空。
-interface BackgroundJobCenter {
+// 后台作业快照（UI 与模型侧统一只读投影；state = running/finished/failed/cancelled）
+data class BackgroundJobSnapshot(
+    val id: String,
+    val envId: String = "",
+    val command: String = "",
+    val state: String,
+    val startedAt: Long,
+    val finishedAt: Long? = null,
+    val exit: Int? = null,
+    val error: String? = null,
+    val kind: JobKind = JobKind.SHELL,
+    val title: String = command,
+    val sessionId: String? = null,
+    val summary: String = "",
+    val artifacts: List<JobArtifact> = emptyList(),
+)
 
-    // 全部作业（startedAt 降序，新作业在前）；进程内内存态。
+// 后台作业提供者插槽：每个异步家族实现一个 Provider，经 CompositeBackgroundJobCenter 自动汇入中心与工具面。
+interface JobProvider {
+    val kind: JobKind
     val jobs: StateFlow<List<BackgroundJobSnapshot>>
-
-    // 读取已结束作业的日志正文。
     suspend fun readOutput(id: String): String
+    fun cancel(id: String)
+}
 
-    // 取消运行中的作业；id 未知或已结束为幂等 no-op。
+// 后台作业统一可见面：聚合全部 JobProvider（startedAt 降序，新作业在前）。
+interface BackgroundJobCenter {
+    val jobs: StateFlow<List<BackgroundJobSnapshot>>
+    suspend fun readOutput(id: String): String
     fun cancel(id: String)
 }

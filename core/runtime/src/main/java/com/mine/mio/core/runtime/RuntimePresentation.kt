@@ -1,5 +1,6 @@
 package com.mine.mio.core.runtime
 
+import com.mine.mio.core.domain.session.ActiveBackgroundRun
 import com.mine.mio.core.domain.session.AgentDisplayEvent
 import com.mine.mio.core.domain.session.AgentLiveView
 import com.mine.mio.core.domain.session.AgentPresentation
@@ -7,6 +8,8 @@ import com.mine.mio.core.domain.session.AgentRetry
 import com.mine.mio.core.kernel.KernelEvent
 import com.mine.mio.core.kernel.SessionState
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
@@ -16,6 +19,7 @@ import kotlinx.coroutines.flow.mapNotNull
 class RuntimePresentation(
     runtime: AgentRuntime,
     private val awaitingConfirmation: (String) -> Flow<Boolean> = { flowOf(false) },
+    override val activeAutomationRuns: StateFlow<List<ActiveBackgroundRun>> = MutableStateFlow(emptyList()),
 ) : AgentPresentation {
     private val kernel = runtime.kernel
 

@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
+import com.mine.mio.core.domain.tool.JobKind
 import com.mine.mio.feature.chat.R
 import org.koin.androidx.compose.koinViewModel
 
@@ -83,8 +84,8 @@ private fun JobsSection(
         )
         rows.forEach { job ->
             BackgroundWorkRow(
-                title = job.command,
-                status = jobStateText(job.state),
+                title = job.title.ifBlank { job.command },
+                status = "${jobKindText(job.kind)} · ${jobStateText(job.state)}",
                 running = job.state == "running",
                 onClick = { onOpen(job) },
                 trailing = onCancel?.let { cancel ->
@@ -108,9 +109,9 @@ private fun BackgroundJobDetailDialog(
         onDismiss = onDismiss,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-            Text(job.command, style = MaterialTheme.typography.bodyMedium)
+            Text(job.title.ifBlank { job.command }, style = MaterialTheme.typography.bodyMedium)
             Text(
-                text = jobStateText(job.state) + " · " + formatElapsed(job),
+                text = "${jobKindText(job.kind)} · ${jobStateText(job.state)} · ${formatElapsed(job)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.textColors.secondary,
             )
@@ -138,6 +139,17 @@ private fun BackgroundJobDetailDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.textColors.danger,
                 )
+            }
+            if (job.artifacts.isNotEmpty()) {
+                Text(stringResource(R.string.chat_background_job_artifacts), style = MaterialTheme.typography.labelMedium)
+                SelectionContainer {
+                    Text(
+                        text = job.artifacts.joinToString("\n") { a ->
+                            if (a.label.isNotBlank()) "${a.label}：${a.uri}" else a.uri
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
             if (job.state != "running") {
                 JobOutput(job.id, readOutput)
@@ -173,6 +185,13 @@ private fun EmptyJobsLine() {
         color = MaterialTheme.textColors.secondary,
         modifier = Modifier.padding(top = Dimens.spacingS),
     )
+}
+
+@Composable
+private fun jobKindText(kind: JobKind): String = when (kind) {
+    JobKind.SHELL -> stringResource(R.string.chat_background_job_kind_shell)
+    JobKind.MCP -> stringResource(R.string.chat_background_job_kind_mcp)
+    JobKind.MEDIA -> stringResource(R.string.chat_background_job_kind_media)
 }
 
 // 作业状态词（与 workenv 引擎枚举同名同义）

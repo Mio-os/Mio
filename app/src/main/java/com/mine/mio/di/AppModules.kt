@@ -163,10 +163,10 @@ val appModule = module {
             hanimeTools(get(), get()) + vercelTools(get(), get()) + webGrabTools(androidContext()) + browserTools(get()) +
             knowledgeTools(get(), get(), get(), get(), get()) +
             workenvTools(get(), get(), get(), get(), get()) +
-            com.mine.mio.core.tools.local.videoGenerationTools(get(), get(), get(), get(), get()) +
-            listOf(com.mine.mio.core.tools.local.AdvancedImageGenTool(get(), get(), get(), get(), get(), get(), get()),
+            com.mine.mio.core.tools.local.videoGenerationTools(get(), get(), get(), get(), get(), get()) +
+            listOf(com.mine.mio.core.tools.local.AdvancedImageGenTool(get(), get(), get(), get(), get(), get(), get(), get()),
                 com.mine.mio.core.tools.local.ComfyImageQuery(get())) +
-            imageTools(get(), get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName), get()) +
+            imageTools(get(), get(), get(), get(), get(), get(), File(androidContext().filesDir, AttachmentRepository.UploadDirName), get(), get()) +
             // 视觉通道：read_image（相对路径按文件目录 + 上传目录解析；降采样产物落 cache）
             ReadImageTool(
                 bases = listOf(androidContext().filesDir, File(androidContext().filesDir, AttachmentRepository.UploadDirName)),
@@ -183,8 +183,8 @@ val appModule = module {
             agentControlTools(agentDeps) +
             // 会话检索：消息全文 + 事件日志（#72 M3）
             SessionSearchTool(get()) +
-            // 后台作业统一清单（#72 M5-B）：绑后台中心同一数据源，纯读
-            JobListTool(get()) +
+            // 后台作业统一三件套（job_list / job_output / job_cancel）：绑统一聚合中心
+            com.mine.mio.core.tools.local.backgroundJobTools(get()) +
             // 交互与交付：提问卡（挂起等用户拍板）+ 交付卡（#72 M4）
             AskUserTool(get()) +
             PresentTool(

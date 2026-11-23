@@ -5,7 +5,16 @@ import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.Goal
 import com.mine.mio.core.model.TokenUsage
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+
+// 后台正在运行的非当前会话自动化 Run 摘要（供后台中心展示与直达会话）。
+data class ActiveBackgroundRun(
+    val runId: String,
+    val sessionId: String,
+    val title: String,
+    val startedAt: Long,
+)
 
 data class AgentRetry(val attempt: Int, val maxAttempts: Int, val reason: String, val delayMs: Long)
 
@@ -37,6 +46,7 @@ sealed interface AgentDisplayEvent {
 
 interface AgentPresentation {
     val events: Flow<AgentDisplayEvent>
+    val activeAutomationRuns: StateFlow<List<ActiveBackgroundRun>> get() = MutableStateFlow(emptyList())
     fun running(sessionId: String): Flow<Boolean>
     fun live(sessionId: String): Flow<AgentLiveView?>
     fun observeGoal(sessionId: String): StateFlow<Goal?>

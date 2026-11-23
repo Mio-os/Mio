@@ -40,6 +40,7 @@ internal fun BackgroundSubagentsDialog(
     val viewModel: BackgroundCenterViewModel = koinViewModel()
     val children by viewModel.children.collectAsStateWithLifecycle()
     val runningIds by viewModel.runningSubagentIds.collectAsStateWithLifecycle()
+    val automationRuns by viewModel.activeAutomationRuns.collectAsStateWithLifecycle()
     // 长按菜单目标 / 待确认删除目标
     var menuTarget by remember { mutableStateOf<ChatSession?>(null) }
     var deleteTarget by remember { mutableStateOf<ChatSession?>(null) }
@@ -48,9 +49,24 @@ internal fun BackgroundSubagentsDialog(
         title = stringResource(R.string.chat_subagent_title),
         onDismiss = onDismiss,
     ) {
-        if (children.isEmpty()) {
+        if (children.isEmpty() && automationRuns.isEmpty()) {
             EmptyLine(text = stringResource(R.string.chat_subagent_empty))
         } else {
+            if (automationRuns.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.chat_background_automation_section),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                automationRuns.forEach { run ->
+                    BackgroundWorkRow(
+                        title = run.title,
+                        status = stringResource(R.string.chat_background_automation_running),
+                        running = true,
+                        onClick = { onDismiss(); onOpen(run.sessionId) },
+                    )
+                }
+            }
             children.forEach { session ->
                 SubagentRow(
                     session = session,

@@ -2,6 +2,7 @@ package com.mine.mio.core.tools.local
 
 import com.mine.mio.core.domain.tool.BackgroundJobCenter
 import com.mine.mio.core.domain.tool.JOB_TOOL_ID
+import com.mine.mio.core.domain.tool.JobKind
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.ToolDefinition
@@ -11,16 +12,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-// 后台作业清单工具 job_list（#72 M5-B）：绑 BackgroundJobCenter（#70 后台中心同一数据源）——
-// 模型侧的统一作业视图：容器后台命令等全部登记作业的状态一表可查。
-// v1 只读：作业详情/取消走各家族既有工具（workenv_bg_status/output/cancel 等）。
+// 后台作业统一清单工具 job_list：聚合 Shell / MCP / 媒体等全部 JobProvider 状态一表可查。
 class JobListTool(private val center: BackgroundJobCenter) : Tool {
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "列出当前进程内的全部后台作业及状态（running/finished/failed/cancelled，新作业在前）。" +
-            "适合确认自己起的后台命令跑完没有。作业状态不持久：进程重启即清空。" +
-            "容器作业的详情与取消用 workenv_bg_status / workenv_bg_output / workenv_bg_cancel。",
+        description = "列出当前全部后台作业及状态（running/finished/failed/cancelled，涵盖命令、MCP、媒体等，新作业在前）。" +
+            "读取详情输出用 job_output，取消运行中作业用 job_cancel。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {})
@@ -34,13 +32,22 @@ class JobListTool(private val center: BackgroundJobCenter) : Tool {
         if (jobs.isEmpty()) return ToolResultContent("当前没有后台作业。")
         val running = jobs.count { it.state == "running" }
         val lines = jobs.take(LIST_CAP).joinToString("\n") { j ->
+            val kind = when (j.kind) {
+                JobKind.SHELL -> "命令"
+                JobKind.MCP -> "MCP"
+                JobKind.MEDIA -> "媒体"
+            }
+            val title = j.title.ifBlank { j.command }.take(60)
             val err = j.error
             val tail = when {
-                err != null -> "（${err.take(60)}）"
+                !err.isNullOrBlank() -> "（${err.take(60)}）"
+                j.artifacts.isNotEmpty() && j.state == "finished" ->
+                    "（产物：${j.artifacts.joinToString(", ") { it.uri }.take(80)}）"
+                j.summary.isNotBlank() && j.state != "running" -> "（${j.summary.take(60)}）"
                 j.exit != null && j.state != "running" -> "（exit=${j.exit}）"
                 else -> ""
             }
-            "· ${j.id} [${j.state}] ${j.command.take(60)}$tail"
+            "· ${j.id} [${j.state}] ($kind) $title$tail"
         }
         val more = if (jobs.size > LIST_CAP) "\n（共 ${jobs.size} 个，仅列最近 $LIST_CAP 个）" else ""
         return ToolResultContent("后台作业 ${jobs.size} 个（运行中 $running）：\n$lines$more")

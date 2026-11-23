@@ -1,0 +1,121 @@
+package com.mine.mio.core.tools.local
+
+import com.mine.mio.core.domain.tool.BackgroundJobCenter
+import com.mine.mio.core.domain.tool.JOB_TOOL_ID
+import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.domain.tool.ToolCallContext
+import com.mine.mio.core.model.ToolDefinition
+import com.mine.mio.core.model.ToolResultContent
+import com.mine.mio.core.model.ToolSource
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.put
+
+private const val DEFAULT_OUTPUT_LIMIT = 8_000
+private const val MAX_OUTPUT_LIMIT = 20_000
+
+// 统一后台作业三件套：job_list + job_output + job_cancel
+fun backgroundJobTools(center: BackgroundJobCenter): List<Tool> = listOf(
+    JobListTool(center),
+    JobOutputTool(center),
+    JobCancelTool(center),
+)
+
+// 读取任意家族后台作业的输出正文（支持 offset/limit 分片读取，大回执不撑爆上下文）。
+class JobOutputTool(private val center: BackgroundJobCenter) : Tool {
+
+    override val definition = ToolDefinition(
+        name = TOOL_NAME,
+        description = "按 job_id 分片读取后台作业的完整输出或回执正文（支持 Shell / MCP / 媒体作业）。",
+        inputSchema = buildJsonObject {
+            put("type", "object")
+            put("properties", buildJsonObject {
+                put("job_id", buildJsonObject {
+                    put("type", "string")
+                    put("description", "后台作业 id（来自 job_list 或提交回执）")
+                })
+                put("offset", buildJsonObject {
+                    put("type", "integer")
+                    put("description", "字符起始偏移，默认 0")
+                })
+                put("limit", buildJsonObject {
+                    put("type", "integer")
+                    put("description", "本次最多读取字符数，默认 8000，上限 20000")
+                })
+            })
+            put("required", buildJsonArray { add(JsonPrimitive("job_id")) })
+        },
+        source = ToolSource.LOCAL,
+        group = JOB_TOOL_ID,
+    )
+
+    override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
+        val id = (arguments["job_id"] as? JsonPrimitive)?.content?.trim().orEmpty()
+        if (id.isEmpty()) return ToolResultContent("缺少参数 job_id。", isError = true)
+        val snapshot = center.jobs.value.firstOrNull { it.id == id }
+            ?: return ToolResultContent("未找到后台作业 $id（进程重启后内存作业会清空）。", isError = true)
+        val offset = ((arguments["offset"] as? JsonPrimitive)?.intOrNull ?: 0).coerceAtLeast(0)
+        val limit = ((arguments["limit"] as? JsonPrimitive)?.intOrNull ?: DEFAULT_OUTPUT_LIMIT)
+            .coerceIn(1, MAX_OUTPUT_LIMIT)
+        val full = center.readOutput(id)
+        if (full.isEmpty()) {
+            val hint = when {
+                snapshot.state == "running" -> "作业 $id 仍在运行中，暂无输出。"
+                !snapshot.error.isNullOrBlank() -> "作业 $id 已结束（${snapshot.state}）：${snapshot.error}"
+                snapshot.artifacts.isNotEmpty() ->
+                    "作业 $id 已完成，产物：${snapshot.artifacts.joinToString(", ") { it.uri }}"
+                else -> "作业 $id（${snapshot.state}）无正文输出。"
+            }
+            return ToolResultContent(hint)
+        }
+        val start = offset.coerceAtMost(full.length)
+        val end = (start + limit).coerceAtMost(full.length)
+        val slice = full.substring(start, end)
+        val footer = if (end < full.length) "\n\n（已读 $start..$end / 共 ${full.length} 字符，可传 offset=$end 续读）" else ""
+        return ToolResultContent(slice + footer)
+    }
+
+    companion object {
+        const val TOOL_NAME = "job_output"
+    }
+}
+
+// 取消任意家族运行中的后台作业（Shell 终止进程 / MCP 发 tasks/cancel / 媒体停止跟踪或取消请求）。
+class JobCancelTool(private val center: BackgroundJobCenter) : Tool {
+
+    override val definition = ToolDefinition(
+        name = TOOL_NAME,
+        description = "取消一个运行中的后台作业（覆盖 Shell / MCP / 媒体作业）。已结束的作业幂等返回当前状态。",
+        inputSchema = buildJsonObject {
+            put("type", "object")
+            put("properties", buildJsonObject {
+                put("job_id", buildJsonObject {
+                    put("type", "string")
+                    put("description", "后台作业 id")
+                })
+            })
+            put("required", buildJsonArray { add(JsonPrimitive("job_id")) })
+        },
+        source = ToolSource.LOCAL,
+        group = JOB_TOOL_ID,
+    )
+
+    override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
+        val id = (arguments["job_id"] as? JsonPrimitive)?.content?.trim().orEmpty()
+        if (id.isEmpty()) return ToolResultContent("缺少参数 job_id。", isError = true)
+        val snapshot = center.jobs.value.firstOrNull { it.id == id }
+            ?: return ToolResultContent("未找到后台作业 $id。", isError = true)
+        if (snapshot.state != "running") {
+            return ToolResultContent("作业 $id 已处于 ${snapshot.state}，无需取消。")
+        }
+        center.cancel(id)
+        return ToolResultContent("已请求取消后台作业 $id。")
+    }
+
+    companion object {
+        const val TOOL_NAME = "job_cancel"
+    }
+}
