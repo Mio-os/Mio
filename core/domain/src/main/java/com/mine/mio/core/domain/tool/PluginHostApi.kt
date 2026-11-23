@@ -113,6 +113,7 @@ interface PluginHostApi {
     val media: PluginMediaApi? get() = null
     val voice: PluginVoiceApi? get() = null
     val workspace: PluginWorkspaceApi? get() = null
+    val configAndProviders: PluginConfigAndProviderApi? get() = null
 
     fun log(pluginId: String, level: String, message: String)
 

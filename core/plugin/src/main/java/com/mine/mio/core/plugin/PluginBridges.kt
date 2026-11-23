@@ -273,5 +273,5 @@ object PluginBridges {
             }
           };
         }
-    """.trimIndent() + "\n" + PluginWebSocketBridges.MIO_WS_PREAMBLE + "\n" + PluginHostBridges.MIO_HOST_PREAMBLE + "\n" + PluginExtendedBridges.MIO_EXTENDED_PREAMBLE + "\n" + PluginMediaBridges.MIO_MEDIA_PREAMBLE + "\n" + PluginVoiceBridges.MIO_VOICE_PREAMBLE + "\n" + PluginWorkspaceBridges.MIO_WORKSPACE_PREAMBLE
+    """.trimIndent() + "\n" + PluginWebSocketBridges.MIO_WS_PREAMBLE + "\n" + PluginHostBridges.MIO_HOST_PREAMBLE + "\n" + PluginExtendedBridges.MIO_EXTENDED_PREAMBLE + "\n" + PluginMediaBridges.MIO_MEDIA_PREAMBLE + "\n" + PluginVoiceBridges.MIO_VOICE_PREAMBLE + "\n" + PluginWorkspaceBridges.MIO_WORKSPACE_PREAMBLE + "\n" + PluginConfigBridges.MIO_CONFIG_PREAMBLE
 }
