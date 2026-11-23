@@ -218,9 +218,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── ContextRing.kt       · 胶囊外沿上下文环（2026-10-25 自发送按钮迁出）：ContextRingData（输入/输出/窗口）+ contextRingSweep 角度夹取（合计 ≥100% 先保输入、输出吃剩余）+ ContextRingState/rememberContextRingState（两扫角 Animatable，值只在 draw 阶段读 ⇒ 扫弧只重绘）+ drawPillContextRing（在 1dp 缝正中按周长填「已用」段，无轨道、12 点起顺时针、平头；null = 不画）+ pillRingStrip（比例→体育场形周长分段：顶边右半/右半圆/底边/左半圆/顶边左半，inline 回调零分配，契约测试入口）
 │   │       │   │   ├── SessionConfigViewModel.kt · 提供绑定与流程候选，按指定会话归属写入模式、绑定及压缩参数。
 │   │       │   │   ├── RunModeDetailPage.kt · 会话执行模式选择及流程图绑定入口说明。
-│   │       │   │   ├── ComposerTaskBar.kt · 横滑任务小块、互斥展开与共享边界
+│   │       │   │   ├── ComposerTaskBar.kt · 横滑任务小块原地高亮与上方独立满宽详情卡纵向展开
 │   │       │   │   ├── QueueDetails.kt · 按来源展示待发和附件，用户队列按展开时的主 run 提供补充与切换操作。
-│   │       │   │   ├── TodoDetails.kt · 清单条目、进度与优先级标记
+│   │       │   │   ├── TodoDetails.kt · 清单条目、进度与优先级标记，以及目标详情展示
 │   │       │   │   ├── ComposerBottomRow.kt · 布局左侧模型入口、中间胶囊及附件菜单、右侧发送/停止键。
 │   │       │   │   ├── ComposerDecorPill.kt · 中央装饰胶囊绘制：DecorPillRingGeometry + decorPillRingGeometry() 解出胶囊外扩 1dp 的体育场缝几何（**缝与上下文环共用一份，禁止各算**）+ drawDecorPillHole 在气泡层剜 1dp 格线环（Clear 需气泡离屏合成；同时是上下文环的隐形轨道，必先于环执行）+ drawDecorPillFace 在胶囊节点层描白线柄与生成周期四色渐变环（等待闪动/接收旋转；经节点自绘才整节点飞）
 │   │       │   │   ├── ComposerPillButton.kt · 胶囊单击附件、双击 Home、长按录音；录音时仅画响度短柱，平时画白线与生成描边。
@@ -469,7 +469,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── composer/ComposerSelectionRegressionTest.kt · 附件取消/重选计数、压缩非法参数与异步保存确认回归。
 │   │   │       ├── composer/PillRingStripTest.kt · 胶囊周长分段单测 5 例（2026-10-25 环迁胶囊缝）：整圈 = 三直边 + 两半圆且顺时针顺序正确 / 半圈收在底边中点 / 段落在右半圆内只画一段弧 / 跨直边与圆角逐段截断 / 比例超界夹取 + 空段不画
 │   │   │       ├── composer/ModelChipMenuLayoutTest.kt · 模型 chip 全链冒烟 1 例（Robolectric，2026-11-06）：点 chip 出两叉 → 点「模型」开出选择菜单（钉 `DropdownMenu` 固有宽度 × LazyColumn 崩溃的整链）
-│   │   │       ├── composer/ComposerTaskBarLayoutTest.kt · 模拟展开与收起的逐帧栏高、卡片底边和输入框位置
+│   │   │       ├── composer/ComposerTaskBarLayoutTest.kt · 模拟展开与收起的逐帧栏高、恒定满宽、小块原地留位与底边钉住回归（3 例）
 │   │   │       ├── composer/SessionViewMenuTest.kt · 工作区根目录、一级目录和深层目录的简写规则。
 │   │   │       ├── composer/ConfigBoxMenusLayoutTest.kt · 配置菜单冒烟（Robolectric）：六行齐全、不重复列出工作区行、点「思考」弹旧版档位弹窗
 │   │   │       ├── background/BackgroundMenuRowLayoutTest.kt · 后台中心菜单行冒烟 3 例（Robolectric）：标题/状态双列渲染 + 整行点击回调 + 状态文案右边缘对齐成一条 + 状态空串不出状态列（入口本体依赖 Koin VM，归真机验收）
