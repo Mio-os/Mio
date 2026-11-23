@@ -1,3 +1,8 @@
+## 2026-11-23 · 数据详情页孤儿扫描清理并入主占用分组（取消独立分组）
+
+- **合并进主占用 `CardGroup`（`feature:datadetails`）**：重构 [StorageCleanupSection.kt](../../feature/datadetails/src/main/java/com/mine/mio/feature/datadetails/component/StorageCleanupSection.kt) 为 `CardGroupScope.orphanCleanupItem` 与确认弹窗，并入 [DataDetailsScreen.kt](../../feature/datadetails/src/main/java/com/mine/mio/feature/datadetails/DataDetailsScreen.kt) 文本/图片/文件/助手占用同一气泡的末行（不再单独开分组）；右侧提供「扫描」按钮，扫描发现残留后副标题展示数量与体积、右侧按钮切换为红色「删除」并弹二次确认。
+- **验证与台账（不出包）**：`:feature:datadetails:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate` 与 `agentBoundaryGate` 全通过，同步 [FILETREE.md](../filetree/FILETREE.md)。
+
 ## 2026-11-23 · 重整插件详情页分组排版、移除冗余保活权限并重打 Telegram Bot v2.0.1 zip
 
 - **插件详情页整体收口（`feature:tools` / `app`）**：重构 [PluginRuntimeStatusSection.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/component/PluginRuntimeStatusSection.kt) 为「运行与开关」`CardGroup`（启用插件 + 后台插件运行态/保活服务态 + 直达全局「权限」页单入口，移除重复的通知/电池/自启动三行，并清理 [PluginDetailViewModel.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/PluginDetailViewModel.kt) 冗余状态，[ToolsNavEntries.kt](../../app/src/main/java/com/mine/mio/navigation/ToolsNavEntries.kt) 接入 `PermissionsRoute`）；重构 [PluginSettingsSection.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/component/PluginSettingsSection.kt) 将文本/密文字段合并入单张配置卡、开关与选择器入统一 `CardGroup`；新增 [PluginInfoSection.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/component/PluginInfoSection.kt) 将版本/随包技能入 `CardGroup`，已声明权限改为三档语义着色 `FlowRow` 药丸标签卡，更新 [PluginDetailScreen.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/PluginDetailScreen.kt)。

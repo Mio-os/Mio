@@ -746,7 +746,7 @@ Mio/  (D:\Mine\MineChat)
 │       │   │   ├── AssistantUsageViewModel.kt · 子页 VM（computeStats 取 assistantUsages）
 │       │   │   ├── AssistantUsageScreen.kt · 每助手占用子页（头像 + 名称 + 占用）
 │       │   │   ├── component/StorageDonutChart.kt · 通用圆环图（stroke 环+环心文字+入场展开动画，全零画灰空环；留缝几何方案 A〔2026-10-10 用户选定〕：单非零段 = 无缝闭合整圆（Butt 帽首尾同点）、多段 = 15° 端点角距 + 全圆帽〔圆帽凸出 ≈ 半环厚 6.4°/端，角距 <13° 即互咬；15° 剩 ≈3.5dp 真缝〕；**角度预算制**：小段先抬到 15° 保底跨度再全环归一 360（大段按比例让角）、豆子按归一后 span 判退化并居中于预算段、邻段从豆沿缩让——极端占比（如 0.07%）下豆与邻帽真缝不灭；绘制段下沉 DrawScope 私有扩展 drawEmptyRing/drawDonutSegments，环心文字分出 DonutCenterText；几何推演与四组对比 → design/demo/donut.html；@Preview 五枚〔三段/空环/单段/圆点/极端悬殊〕）
-│       │   │   ├── component/StorageCleanupSection.kt · 数据详情页「孤儿残留扫描」分区：手动扫描硬连接孤儿并按分类展示体积，二次确认后一键清理。
+│       │   │   ├── component/StorageCleanupSection.kt · 并入数据详情主 `CardGroup` 的「残留文件」行（右侧「扫描」按钮，扫出残留后副标题显数量与体积且按钮切「删除」，含二次确认弹窗）。
 │       │   │   ├── navigation/DataDetailsRoute.kt · 数据详情、图库、全屏图片和助手用量路由。
 │       │   │   └── di/DataDetailsModule.kt · 数据详情、图库和助手用量 ViewModel 装配。
 │       │   ├── res/values/strings.xml · 数据详情文案（datadetails_*）

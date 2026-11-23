@@ -2,18 +2,19 @@ package com.mine.mio.feature.datadetails.component
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.CardGroupScope
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
+import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.repository.OrphanCategory
@@ -23,109 +24,127 @@ import com.mine.mio.core.domain.repository.OrphanScanReport
 import com.mine.mio.feature.datadetails.R
 import com.mine.mio.feature.datadetails.formatBytes
 
-// 数据详情页「存储清理」分区：手动扫描无关联硬连接残留，列出分类与体积，用户二次确认后一键清理。
-@Composable
-internal fun StorageCleanupSection(
+private val CleanupProgressSize = 20.dp
+private val CleanupProgressStroke = 2.dp
+
+// 合并进数据详情主 CardGroup 的孤儿残留行：右侧「扫描」→ 扫出残留后副标题展示数量且按钮切「删除」。
+internal fun CardGroupScope.orphanCleanupItem(
     scanning: Boolean,
     cleaning: Boolean,
     report: OrphanScanReport?,
     lastResult: OrphanCleanResult?,
     onScan: () -> Unit,
-    onClean: () -> Unit,
+    onRequestClean: () -> Unit,
 ) {
-    var confirmClean by remember { mutableStateOf(false) }
+    val busy = scanning || cleaning
+    val hasOrphans = report != null && !report.isEmpty
+    item(
+        leadingContent = {
+            Icon(
+                imageVector = AppIcons.Clean,
+                contentDescription = null,
+                modifier = Modifier.size(Dimens.iconMedium),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        headlineContent = { Text(stringResource(R.string.datadetails_cleanup_title)) },
+        supportingContent = {
+            Text(cleanupRowSubtitle(scanning, cleaning, report, lastResult))
+        },
+        trailingContent = {
+            CleanupTrailingAction(
+                busy = busy,
+                hasOrphans = hasOrphans,
+                onScan = onScan,
+                onRequestClean = onRequestClean,
+            )
+        },
+    )
+}
 
-    CardGroup(title = { Text(stringResource(R.string.datadetails_cleanup_section)) }) {
-        item(
-            onClick = if (scanning || cleaning) null else onScan,
-            headlineContent = {
-                Text(
-                    stringResource(
-                        when {
-                            scanning -> R.string.datadetails_cleanup_scanning
-                            cleaning -> R.string.datadetails_cleanup_cleaning
-                            report == null -> R.string.datadetails_cleanup_scan_action
-                            else -> R.string.datadetails_cleanup_rescan_action
-                        },
-                    ),
-                )
-            },
-            supportingContent = {
-                Text(cleanupSummaryText(report, lastResult))
-            },
-            trailingContent = if (scanning || cleaning) {
-                { CircularProgressIndicator(modifier = Modifier.size(Dimens.iconMedium)) }
-            } else null,
+@Composable
+internal fun OrphanCleanConfirmDialog(
+    report: OrphanScanReport,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    ConfirmDeleteDialog(
+        title = stringResource(R.string.datadetails_cleanup_confirm_title),
+        message = stringResource(
+            R.string.datadetails_cleanup_confirm_message,
+            report.totalCount,
+            formatBytes(report.totalBytes),
+        ),
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+    )
+}
+
+@Composable
+private fun CleanupTrailingAction(
+    busy: Boolean,
+    hasOrphans: Boolean,
+    onScan: () -> Unit,
+    onRequestClean: () -> Unit,
+) {
+    when {
+        busy -> CircularProgressIndicator(
+            modifier = Modifier.size(CleanupProgressSize),
+            strokeWidth = CleanupProgressStroke,
         )
-        if (report != null && !report.isEmpty && !scanning && !cleaning) {
-            report.categories.forEach { cat ->
-                item(
-                    headlineContent = { Text(cat.category.title) },
-                    supportingContent = { Text(stringResource(R.string.datadetails_cleanup_item_count, cat.itemCount)) },
-                    trailingContent = { Text(formatBytes(cat.bytes)) },
-                )
-            }
-            item(
-                onClick = { confirmClean = true },
-                headlineContent = {
-                    Text(
-                        text = stringResource(
-                            R.string.datadetails_cleanup_clean_action,
-                            report.totalCount,
-                            formatBytes(report.totalBytes),
-                        ),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                },
+        hasOrphans -> TextButton(onClick = onRequestClean) {
+            Text(
+                text = stringResource(R.string.datadetails_cleanup_delete_button),
+                color = MaterialTheme.colorScheme.error,
             )
         }
-    }
-
-    if (confirmClean && report != null) {
-        ConfirmDeleteDialog(
-            title = stringResource(R.string.datadetails_cleanup_confirm_title),
-            message = stringResource(
-                R.string.datadetails_cleanup_confirm_message,
-                report.totalCount,
-                formatBytes(report.totalBytes),
-            ),
-            onDismiss = { confirmClean = false },
-            onConfirm = {
-                confirmClean = false
-                onClean()
-            },
-        )
+        else -> TextButton(onClick = onScan) {
+            Text(stringResource(R.string.datadetails_cleanup_scan_button))
+        }
     }
 }
 
 @Composable
-private fun cleanupSummaryText(report: OrphanScanReport?, lastResult: OrphanCleanResult?): String = when {
+private fun cleanupRowSubtitle(
+    scanning: Boolean,
+    cleaning: Boolean,
+    report: OrphanScanReport?,
+    lastResult: OrphanCleanResult?,
+): String = when {
+    scanning -> stringResource(R.string.datadetails_cleanup_scanning)
+    cleaning -> stringResource(R.string.datadetails_cleanup_cleaning)
+    report != null && !report.isEmpty -> stringResource(
+        R.string.datadetails_cleanup_found,
+        report.totalCount,
+        formatBytes(report.totalBytes),
+    )
     lastResult != null -> stringResource(
         R.string.datadetails_cleanup_done,
         lastResult.deletedItems,
         formatBytes(lastResult.freedBytes),
     )
-    report == null -> stringResource(R.string.datadetails_cleanup_scan_hint)
-    report.isEmpty -> stringResource(R.string.datadetails_cleanup_clean_state)
-    else -> stringResource(R.string.datadetails_cleanup_found, report.totalCount, formatBytes(report.totalBytes))
+    report != null -> stringResource(R.string.datadetails_cleanup_empty)
+    else -> stringResource(R.string.datadetails_cleanup_unscanned)
 }
 
 @Preview(showBackground = true)
 @Composable
-private fun StorageCleanupSectionPreview() {
+private fun OrphanCleanupItemPreview() {
     MioTheme {
-        StorageCleanupSection(
-            scanning = false,
-            cleaning = false,
-            report = OrphanScanReport(
-                categories = listOf(
-                    OrphanCategoryReport(OrphanCategory.SESSION_LOGS, 4, 240_000L),
-                    OrphanCategoryReport(OrphanCategory.MEDIA_HARD_LINKS, 2, 1_500_000L),
+        CardGroup {
+            orphanCleanupItem(
+                scanning = false,
+                cleaning = false,
+                report = OrphanScanReport(
+                    categories = listOf(
+                        OrphanCategoryReport(OrphanCategory.SESSION_LOGS, 4, 240_000L),
+                        OrphanCategoryReport(OrphanCategory.MEDIA_HARD_LINKS, 2, 1_500_000L),
+                    ),
                 ),
-            ),
-            lastResult = null,
-            onScan = {},
-            onClean = {},
-        )
+                lastResult = null,
+                onScan = {},
+                onRequestClean = {},
+            )
+        }
     }
 }
