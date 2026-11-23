@@ -203,6 +203,7 @@ internal val agentRuntimeModule = module {
             messages = get(),
             routeStore = get(),
             scope = get<RuntimeScope>().value,
+            fallbackModelId = { get<com.mine.mio.core.domain.ChatSelection>().currentModelId.value.ifBlank { null } },
             onActiveChannelsChanged = { count -> com.mine.mio.infra.MioDaemonService.sync(appContext, count) },
         )
     }
