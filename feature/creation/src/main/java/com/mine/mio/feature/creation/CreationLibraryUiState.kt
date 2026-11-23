@@ -7,6 +7,7 @@ import com.mine.mio.core.model.generation.ImageCreationSource
 data class CreationSourceRef(val mode: ImageCreationMode, val id: String)
 
 sealed interface CreationFeedback {
+    data class Progress(val label: String) : CreationFeedback
     data object Saved : CreationFeedback
     data class Failure(val reason: String? = null) : CreationFeedback
 }

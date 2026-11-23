@@ -62,8 +62,9 @@ internal fun SketchComposer(
 ) {
     val showPrompt = state.workflow?.parameters?.none { it.key == "prompt" && it.type == "string" } != true
     val (feedbackText, feedbackColor) = when (val fb = state.feedback) {
+        is CreationFeedback.Progress -> fb.label to MaterialTheme.textColors.secondary
         CreationFeedback.Saved -> stringResource(R.string.creation_saved) to MaterialTheme.textColors.success
-        is CreationFeedback.Failure -> (fb.reason ?: stringResource(R.string.creation_failed)) to MaterialTheme.textColors.danger
+        is CreationFeedback.Failure -> (fb.reason?.takeIf(String::isNotBlank) ?: stringResource(R.string.creation_failed)) to MaterialTheme.textColors.danger
         null -> null to MaterialTheme.textColors.secondary
     }
     val params = buildList {
@@ -152,7 +153,7 @@ internal fun CreationComposerCard(
                     text = feedbackText,
                     style = MaterialTheme.typography.bodySmall,
                     color = feedbackColor,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = composerPaddingH),
                 )

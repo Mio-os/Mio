@@ -43,7 +43,7 @@ internal object HappyHorseAdapter : VideoTaskApi {
             "RUNNING" -> RemoteVideo(VideoPhase.RUNNING)
             "CANCELED" -> RemoteVideo(VideoPhase.CANCELLED)
             "UNKNOWN" -> RemoteVideo(VideoPhase.EXPIRED, errorCode = "远端任务不存在或已过期")
-            "FAILED" -> RemoteVideo(VideoPhase.FAILED, errorCode = output.errorCode())
+            "FAILED" -> RemoteVideo(VideoPhase.FAILED, errorCode = output.errorDetail())
             "SUCCEEDED" -> RemoteVideo(VideoPhase.DOWNLOADING, output.getValue("video_url").jsonPrimitive.content)
             else -> throw IOException("无法识别阿里云任务状态")
         }

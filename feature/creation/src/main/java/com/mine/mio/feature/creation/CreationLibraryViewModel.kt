@@ -22,6 +22,7 @@ import kotlinx.coroutines.launch
 private const val PromptKey = "creation.prompt"
 private const val SourceModeKey = "creation.sourceMode"
 private const val SourceIdKey = "creation.sourceId"
+private val ComfyTerminalStates = setOf("已保存", "失败", "已暂停")
 
 class CreationLibraryViewModel(
     models: ModelRepository,
@@ -40,6 +41,8 @@ class CreationLibraryViewModel(
     ))
     val state = current.asStateFlow()
 
+    private var trackedImageJobId: String? = null
+
     init {
         viewModelScope.launch {
             models.models.collect { rows ->
@@ -57,6 +60,27 @@ class CreationLibraryViewModel(
             media.images().collect { entries ->
                 val works = entries.filter { it.creation != null }
                 current.update { it.copy(works = works, worksLoaded = true) }
+            }
+        }
+        imageJobs?.let { jobs ->
+            viewModelScope.launch {
+                jobs.jobs.collect { all ->
+                    val libraryJobs = all.filter { it.owner == "library" }
+                    val active = libraryJobs.firstOrNull { it.id == trackedImageJobId && it.state !in ComfyTerminalStates }
+                        ?: libraryJobs.firstOrNull { it.state !in ComfyTerminalStates }
+                    if (active != null) {
+                        trackedImageJobId = active.id
+                        current.update { it.copy(busy = true, feedback = CreationFeedback.Progress(active.state)) }
+                    } else {
+                        val tracked = trackedImageJobId?.let { id -> libraryJobs.firstOrNull { it.id == id } }
+                        if (tracked != null) {
+                            trackedImageJobId = null
+                            val fb = if (tracked.state == "已保存") CreationFeedback.Saved
+                            else CreationFeedback.Failure(tracked.detail.ifBlank { tracked.state })
+                            current.update { it.copy(busy = false, feedback = fb) }
+                        }
+                    }
+                }
             }
         }
     }
@@ -83,8 +107,9 @@ class CreationLibraryViewModel(
             val feedback = try {
                 val graph = draft.workflow
                 if (graph != null) {
-                    requireNotNull(imageJobs).submit(work,graph.formArguments(work.prompt,draft.fields),"library",java.util.UUID.randomUUID().toString())
-                    current.update { it.copy(busy=false,feedback=null) }
+                    val job = requireNotNull(imageJobs).submit(work,graph.formArguments(work.prompt,draft.fields),"library",java.util.UUID.randomUUID().toString())
+                    trackedImageJobId = job.id
+                    current.update { it.copy(busy = true, feedback = CreationFeedback.Progress(job.state)) }
                     return@launch
                 }
                 when (source.mode) {
