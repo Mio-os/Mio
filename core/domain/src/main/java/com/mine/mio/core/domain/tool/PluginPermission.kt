@@ -24,6 +24,12 @@ enum class PluginPermission(
         title = "网络请求",
         description = "发起外部 HTTP/HTTPS 网络请求",
     ),
+    WEBSOCKET(
+        key = "ws",
+        tier = PluginPermissionTier.STANDARD,
+        title = "WebSocket 长连接",
+        description = "建立并维持外部 WebSocket/WSS 长连接以实时收发消息",
+    ),
     RUNTIME(
         key = "runtime",
         tier = PluginPermissionTier.STANDARD,

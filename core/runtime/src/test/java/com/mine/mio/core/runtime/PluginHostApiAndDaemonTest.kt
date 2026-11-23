@@ -8,6 +8,7 @@ import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.tool.PluginAgentSendInput
 import com.mine.mio.core.domain.tool.PluginCreateSessionInput
+import com.mine.mio.core.domain.tool.PluginDirectedEvent
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginRuntimeAdapter
 import com.mine.mio.core.domain.tool.PluginRuntimeDescriptor
@@ -30,6 +31,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -143,6 +145,53 @@ class PluginHostApiAndDaemonTest {
             delay(150)
             assertTrue(receivedByPlugin["auditor"].orEmpty().any { it.type == PluginRuntimeEventTypes.SESSION_DELETED && it.sessionId == tgSession.id })
             assertTrue(activeCounts.last() == 2)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `PluginDaemonRunner 按顺序派发定向 WS 事件、拦截无权限插件并在停用时调用 stop`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val kernel = AgentKernel(scope = scope, store = KernelStore.Noop).apply {
+                executor = TurnExecutor { _, _ -> Unit }
+            }
+            val runtime = AgentRuntime(kernel)
+            val directedFlow = MutableSharedFlow<PluginDirectedEvent>(extraBufferCapacity = 32)
+            val received = mutableMapOf<String, MutableList<String>>()
+            val stopped = mutableListOf<String>()
+            val descriptors = MutableStateFlow(
+                listOf(
+                    descriptor("ws_ok", setOf(PluginPermission.RUNTIME.key, PluginPermission.WEBSOCKET.key)),
+                    descriptor("ws_denied", setOf(PluginPermission.RUNTIME.key)),
+                ),
+            )
+            val adapter = object : PluginRuntimeAdapter {
+                override val descriptors = descriptors
+                override val directedEvents = directedFlow
+                override suspend fun start(pluginId: String) = Unit
+                override suspend fun poll(pluginId: String) = Unit
+                override suspend fun dispatchEvent(pluginId: String, event: PluginRuntimeEvent) {
+                    received.getOrPut(pluginId) { mutableListOf() }.add("${event.type}:${event.text}")
+                }
+                override fun stop(pluginId: String) { stopped += pluginId }
+            }
+            PluginDaemonRunner(adapter = adapter, runtime = runtime, messages = FakeMessages(), scope = scope)
+            delay(100)
+
+            directedFlow.tryEmit(PluginDirectedEvent("ws_ok", PluginRuntimeEvent(PluginRuntimeEventTypes.WS_OPEN, connectionId = "c1")))
+            directedFlow.tryEmit(PluginDirectedEvent("ws_ok", PluginRuntimeEvent(PluginRuntimeEventTypes.WS_MESSAGE, connectionId = "c1", text = "first")))
+            directedFlow.tryEmit(PluginDirectedEvent("ws_ok", PluginRuntimeEvent(PluginRuntimeEventTypes.WS_MESSAGE, connectionId = "c1", text = "second")))
+            directedFlow.tryEmit(PluginDirectedEvent("ws_denied", PluginRuntimeEvent(PluginRuntimeEventTypes.WS_MESSAGE, connectionId = "c1", text = "blocked")))
+            delay(150)
+
+            assertEquals(listOf("ws.open:", "ws.message:first", "ws.message:second"), received["ws_ok"])
+            assertTrue(received["ws_denied"].orEmpty().isEmpty())
+
+            descriptors.value = descriptors.value.map { if (it.pluginId == "ws_ok") it.copy(enabled = false) else it }
+            delay(100)
+            assertTrue("ws_ok" in stopped)
         } finally {
             scope.cancel()
         }

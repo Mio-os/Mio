@@ -1,6 +1,8 @@
 package com.mine.mio.core.domain.tool
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.serialization.Serializable
 
 // 宿主可向插件派发的标准事件类型。
@@ -8,8 +10,21 @@ object PluginRuntimeEventTypes {
     const val TURN_ENDED = "turn.ended"
     const val TURN_FAILED = "turn.failed"
     const val SESSION_DELETED = "session.deleted"
+    const val WS_OPEN = "ws.open"
+    const val WS_MESSAGE = "ws.message"
+    const val WS_CLOSED = "ws.closed"
+    const val WS_ERROR = "ws.error"
 
-    val ALL: Set<String> = setOf(TURN_ENDED, TURN_FAILED, SESSION_DELETED)
+    val WS_EVENTS: Set<String> = setOf(WS_OPEN, WS_MESSAGE, WS_CLOSED, WS_ERROR)
+    val ALL: Set<String> = setOf(
+        TURN_ENDED,
+        TURN_FAILED,
+        SESSION_DELETED,
+        WS_OPEN,
+        WS_MESSAGE,
+        WS_CLOSED,
+        WS_ERROR,
+    )
 }
 
 // 宿主发给插件 onEvent(event) 的标准事件信封。
@@ -17,7 +32,7 @@ object PluginRuntimeEventTypes {
 @Serializable
 data class PluginRuntimeEvent(
     val type: String,
-    val sessionId: String,
+    val sessionId: String = "",
     val runId: String? = null,
     val messageId: String? = null,
     val reason: String? = null,
@@ -25,6 +40,14 @@ data class PluginRuntimeEvent(
     val images: List<String> = emptyList(),
     val error: String? = null,
     val initiatedBySelf: Boolean = false,
+    val connectionId: String? = null,
+    val code: Int? = null,
+)
+
+// 定向发往单个插件的宿主事件（如该插件自有 WebSocket 长连接的开/收/关/错回调）。
+data class PluginDirectedEvent(
+    val pluginId: String,
+    val event: PluginRuntimeEvent,
 )
 
 // 后台运行时描述符（core:plugin 产出，core:runtime 消费——保持单向依赖）。
@@ -45,9 +68,11 @@ data class PluginRuntimeDescriptor(
 // 插件后台运行适配器（core:plugin 实现沙箱调用，core:runtime 负责纯调度与事件分发）。
 interface PluginRuntimeAdapter {
     val descriptors: StateFlow<List<PluginRuntimeDescriptor>>
+    val directedEvents: Flow<PluginDirectedEvent> get() = emptyFlow()
     suspend fun start(pluginId: String)
     suspend fun poll(pluginId: String)
     suspend fun dispatchEvent(pluginId: String, event: PluginRuntimeEvent)
+    fun stop(pluginId: String) {}
 }
 
 // 单个后台插件的实时运行状态（供详情页只读展示）。

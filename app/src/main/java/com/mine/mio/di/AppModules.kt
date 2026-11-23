@@ -227,6 +227,7 @@ val appModule = module {
             devEnvsRoot = File(androidContext().filesDir, "workenv/envs"),
             httpClient = com.mine.mio.infra.OkHttpPluginHttpClient(get()),
             hostApiProvider = { koin.get<com.mine.mio.core.domain.tool.PluginHostApi>() },
+            webSocketClient = com.mine.mio.infra.OkHttpPluginWebSocketClient(get()),
         )
     }
     // 技能仓库：filesDir/skills 文件系统即真相 + 已启用插件随包 skills/ 动态挂载（停用/卸载自动下架）

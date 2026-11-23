@@ -150,11 +150,11 @@ object DevPresets {
         Rules (violations are rejected at install time):
         - id, setting keys, and tool names: lowercase letters, digits, or underscores; must start with a letter; max 64 chars; unique within the plugin.
         - permissions (declare only what you need; undeclared APIs are undefined at runtime):
-          - Standard: "http", "runtime" (background loop & host events), "agent.send" (send message / stop / status).
+          - Standard: "http", "ws" (managed WebSocket connections), "runtime" (background loop & host events), "agent.send" (send message / stop / status).
           - Privacy read (shown with warning on install): "sessions.read", "messages.read", "assistants.read", "models.read", "memory.read", "knowledge.read", "presets.read".
           - High-risk write (shown with strong warning on install): "sessions.write", "messages.write", "assistants.write", "tools.invoke", "memory.write", "presets.write".
         - settings types: "text", "secret", "boolean", "select" (requires non-empty options), "assistant", "session". Only include real user inputs; keep internal logic inside main.js.
-        - Optional runtime section (requires "runtime" permission): { "onStart": "on_start", "onPoll": "on_poll", "pollIntervalMs": 3000, "onEvent": "on_event", "events": ["turn.ended", "turn.failed", "session.deleted"] }.
+        - Optional runtime section (requires "runtime" permission): { "onStart": "on_start", "onPoll": "on_poll", "pollIntervalMs": 3000, "onEvent": "on_event", "events": ["turn.ended", "turn.failed", "session.deleted", "ws.open", "ws.message", "ws.closed", "ws.error"] } (subscribing ws.* also requires "ws").
         - tools are optional (may be empty []) and only needed when exposing functions for the AI model to invoke.
         - Optional bundled skills: put skills/<skill_name>/SKILL.md (with YAML frontmatter name & description) or skills/<skill_name>.md inside the plugin directory.
         - Every tool needs a description — search_tools matches on it, so write clear capability keywords.
@@ -172,6 +172,7 @@ object DevPresets {
 
         Permission-gated Mio Host APIs (undefined unless declared in permissions):
         - "http": mio.http.request({ url, method, headers, body, timeoutMs }) / get(url, headers) / post(url, body, headers).
+        - "ws": mio.ws.connect(url, { connectionId?, headers? }) / send(textOrObj, connectionId?) / close(code?, reason?, connectionId?) / status(connectionId?) / list() (host-managed WSS, frames delivered via onEvent ws.*).
         - "sessions.read": mio.sessions.list({ assistantId, limit }) / get(sessionId).
         - "sessions.write": mio.sessions.create({ assistantId, title, modelId }) / update(sessionId, { title, modelId }) / delete(sessionId).
         - "assistants.read": mio.assistants.list() / get(id) / getDefault() / getConfig(id).
@@ -186,7 +187,7 @@ object DevPresets {
         - "knowledge.read": mio.knowledge.list() / search(kbId, query, topK?).
         - "presets.read": mio.presets.list()/get(id), mio.worldbooks.list(assistantId?)/get(id), mio.regex.list({ assistantId?, presetId? })/get(id).
         - "presets.write": mio.presets.upsert(obj)/delete(id), mio.worldbooks.upsert(obj)/delete(id), mio.regex.upsert(obj)/delete(id).
-        - "runtime" onEvent(ev): receives { type, sessionId, runId, messageId, reason, text, images, error, initiatedBySelf }. Without "messages.read", only turns initiated by this plugin are delivered.
+        - "runtime" onEvent(ev): receives { type, sessionId, runId, messageId, reason, text, images, error, initiatedBySelf, connectionId, code }. Without "messages.read", only turns initiated by this plugin are delivered.
         Runtime is a sandboxed ES5 JS engine: no Java, Android, require, fs, or process. JSON.parse/JSON.stringify are available. Write conservative ES5-style JS.
 
         function weather_query(args) {

@@ -58,12 +58,13 @@ object PluginBridges {
         }
     }
 
-    // 完整插件桥表：私有 config + kv（始终可用）+ HTTP（按权限）+ 宿主领域 API（按权限）。
+    // 完整插件桥表：私有 config + kv（始终可用）+ HTTP/WS（按权限）+ 宿主领域 API（按权限）。
     fun forPlugin(
         manifest: PluginManifest,
         storage: PluginStorage,
         httpClient: PluginHttpClient = defaultHttpClient,
         hostApi: PluginHostApi? = null,
+        webSocketHub: PluginWebSocketHub? = null,
     ): Map<String, PluginBridge> = buildMap {
         put("__mio_config_get", PluginBridge { args ->
             val key = args.getOrNull(0).orEmpty()
@@ -89,6 +90,7 @@ object PluginBridges {
         if (PERMISSION_HTTP in manifest.permissions) {
             putHttpBridges(this, httpClient)
         }
+        putAll(PluginWebSocketBridges.forPlugin(manifest, webSocketHub))
         putAll(PluginHostBridges.forPlugin(manifest, hostApi))
     }
 
@@ -271,5 +273,5 @@ object PluginBridges {
             }
           };
         }
-    """.trimIndent() + "\n" + PluginHostBridges.MIO_HOST_PREAMBLE + "\n" + PluginExtendedBridges.MIO_EXTENDED_PREAMBLE
+    """.trimIndent() + "\n" + PluginWebSocketBridges.MIO_WS_PREAMBLE + "\n" + PluginHostBridges.MIO_HOST_PREAMBLE + "\n" + PluginExtendedBridges.MIO_EXTENDED_PREAMBLE
 }
