@@ -1,0 +1,241 @@
+package com.mine.mio.core.plugin
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URI
+import java.util.Base64
+import java.util.UUID
+
+@Serializable
+data class PluginHttpMultipartPart(
+    val name: String,
+    val value: String? = null,
+    val filename: String? = null,
+    val contentType: String? = null,
+    val base64: String? = null,
+)
+
+@Serializable
+data class PluginHttpRequest(
+    val url: String,
+    val method: String = "GET",
+    val headers: Map<String, String> = emptyMap(),
+    val body: String? = null,
+    val timeoutMs: Int = PluginHttp.DEFAULT_TIMEOUT_MS,
+    val responseType: String = PluginHttp.RESPONSE_TEXT,
+    val multipart: List<PluginHttpMultipartPart> = emptyList(),
+)
+
+@Serializable
+data class PluginHttpResponse(
+    val status: Int,
+    val ok: Boolean,
+    val headers: Map<String, String> = emptyMap(),
+    val body: String = "",
+)
+
+// 插件 HTTP 执行口：core:plugin 内置轻量默认实现（纯 JVM 可单测），app 装配面可注入共享 OkHttpClient 支持取消。
+fun interface PluginHttpClient {
+    fun execute(request: PluginHttpRequest): PluginHttpResponse
+}
+
+// 通用 HTTP 协议解析、安全校验、Base64 二进制响应与 multipart/form-data 编码。
+object PluginHttp {
+    const val MAX_BODY_BYTES = 1_000_000
+    const val MAX_BINARY_BYTES = 10 * 1024 * 1024
+    const val RESPONSE_TEXT = "text"
+    const val RESPONSE_BASE64 = "base64"
+    const val DEFAULT_TIMEOUT_MS = 15_000
+    const val MIN_TIMEOUT_MS = 1_000
+    const val MAX_TIMEOUT_MS = 60_000
+
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val allowedMethods = setOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
+
+    val defaultHttpClient: PluginHttpClient = PluginHttpClient { req -> executeWithUrlConnection(req) }
+
+    fun isBase64Response(request: PluginHttpRequest): Boolean =
+        request.responseType.equals(RESPONSE_BASE64, ignoreCase = true)
+
+    fun parseHttpRequest(rawJson: String): PluginHttpRequest {
+        if (rawJson.isBlank()) throw PluginException("mio.http.request 缺少请求参数")
+        val req = try {
+            json.decodeFromString(PluginHttpRequest.serializer(), rawJson)
+        } catch (e: Throwable) {
+            throw PluginException("mio.http.request 参数格式非法：${e.message ?: "JSON 错误"}")
+        }
+        if (req.url.isBlank()) throw PluginException("mio.http.request 缺少 url")
+        val method = req.method.trim().uppercase().ifEmpty { "GET" }
+        if (method !in allowedMethods) throw PluginException("不支持的 HTTP 方法：$method")
+        val respType = req.responseType.trim().lowercase().ifEmpty { RESPONSE_TEXT }
+        if (respType != RESPONSE_TEXT && respType != RESPONSE_BASE64) {
+            throw PluginException("不支持的 responseType：$respType（仅支持 text / base64）")
+        }
+        if (req.multipart.isNotEmpty() && (method == "GET" || method == "HEAD")) {
+            throw PluginException("$method 请求不支持 multipart 上传")
+        }
+        req.multipart.forEach { part ->
+            if (part.name.isBlank()) throw PluginException("multipart 字段缺少 name")
+        }
+        return req.copy(
+            method = method,
+            responseType = respType,
+            timeoutMs = req.timeoutMs.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS),
+        )
+    }
+
+    fun validateHttpUrl(url: String): URI {
+        val uri = try {
+            URI(url)
+        } catch (_: Throwable) {
+            throw PluginException("URL 非法：$url")
+        }
+        if (uri.scheme != "http" && uri.scheme != "https") {
+            throw PluginException("桥只允许 http/https，拒绝：${uri.scheme ?: "无协议"}")
+        }
+        return uri
+    }
+
+    fun truncateBody(text: String): String =
+        if (text.length > MAX_BODY_BYTES) {
+            text.take(MAX_BODY_BYTES) + "\n（超 ${MAX_BODY_BYTES / 1000}K 字符已截断）"
+        } else {
+            text
+        }
+
+    fun decodeBase64Part(part: PluginHttpMultipartPart): ByteArray {
+        val raw = part.base64.orEmpty().trim()
+        val pure = raw.substringAfter("base64,", raw).replace(Regex("\\s+"), "")
+        val bytes = try {
+            Base64.getDecoder().decode(pure)
+        } catch (_: Throwable) {
+            throw PluginException("multipart 字段 ${part.name} 的 base64 内容非法")
+        }
+        if (bytes.size > MAX_BINARY_BYTES) {
+            throw PluginException("multipart 字段 ${part.name} 超过 ${MAX_BINARY_BYTES / (1024 * 1024)} MB 上限")
+        }
+        return bytes
+    }
+
+    fun readBytesCapped(stream: InputStream, maxBytes: Int = MAX_BINARY_BYTES): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = stream.read(buf)
+            if (read < 0) break
+            total += read
+            if (total > maxBytes) {
+                throw PluginException("二进制响应体超过 ${maxBytes / (1024 * 1024)} MB 上限")
+            }
+            out.write(buf, 0, read)
+        }
+        return out.toByteArray()
+    }
+
+    fun executeChecked(request: PluginHttpRequest, httpClient: PluginHttpClient): PluginHttpResponse {
+        validateHttpUrl(request.url)
+        val clamped = request.copy(timeoutMs = request.timeoutMs.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS))
+        val resp = try {
+            httpClient.execute(clamped)
+        } catch (e: PluginException) {
+            throw e
+        } catch (e: Throwable) {
+            throw PluginException("网络请求失败：${e.message ?: e.javaClass.simpleName}")
+        }
+        if (isBase64Response(clamped) && resp.ok) {
+            val maxB64Chars = MAX_BINARY_BYTES * 4 / 3 + 128
+            if (resp.body.length > maxB64Chars) {
+                throw PluginException("Base64 响应体超过上限")
+            }
+            return resp
+        }
+        return resp.copy(body = truncateBody(resp.body))
+    }
+
+    private fun executeWithUrlConnection(request: PluginHttpRequest): PluginHttpResponse {
+        val uri = validateHttpUrl(request.url)
+        val hasMultipart = request.multipart.isNotEmpty()
+        val hasBody = request.body != null && request.method != "GET" && request.method != "HEAD"
+        val boundary = if (hasMultipart) "----MioBoundary${UUID.randomUUID().toString().replace("-", "")}" else ""
+
+        val conn = (uri.toURL().openConnection() as HttpURLConnection).apply {
+            requestMethod = request.method
+            connectTimeout = request.timeoutMs
+            readTimeout = request.timeoutMs
+            request.headers.forEach { (k, v) ->
+                if (!hasMultipart || !k.equals("Content-Type", ignoreCase = true)) {
+                    setRequestProperty(k, v)
+                }
+            }
+            if (hasMultipart) {
+                doOutput = true
+                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            } else if (hasBody) {
+                doOutput = true
+                if (request.headers.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
+                    setRequestProperty("Content-Type", "application/json")
+                }
+            }
+        }
+        try {
+            if (hasMultipart) {
+                conn.outputStream.use { os -> writeMultipart(os, boundary, request.multipart) }
+            } else if (hasBody) {
+                conn.outputStream.use { os -> os.write(request.body!!.toByteArray(Charsets.UTF_8)) }
+            }
+            val code = conn.responseCode
+            val ok = code in 200..299
+            val stream = if (ok) conn.inputStream else conn.errorStream
+            val bodyText = if (isBase64Response(request) && ok) {
+                val bytes = stream?.use { readBytesCapped(it) } ?: ByteArray(0)
+                Base64.getEncoder().encodeToString(bytes)
+            } else {
+                truncateBody(stream?.use { String(it.readBytes(), Charsets.UTF_8) } ?: "HTTP $code（无响应体）")
+            }
+            val respHeaders = buildMap {
+                conn.headerFields?.forEach { (k, vals) ->
+                    if (!k.isNullOrBlank() && !vals.isNullOrEmpty()) put(k, vals.joinToString(", "))
+                }
+            }
+            return PluginHttpResponse(status = code, ok = ok, headers = respHeaders, body = bodyText)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun writeMultipart(
+        out: java.io.OutputStream,
+        boundary: String,
+        parts: List<PluginHttpMultipartPart>,
+    ) {
+        for (part in parts) {
+            val safeName = part.name.replace("\"", "_")
+            out.write("--$boundary\r\n".toByteArray(Charsets.UTF_8))
+            if (part.base64 != null) {
+                val bytes = decodeBase64Part(part)
+                val filename = (part.filename?.takeIf { it.isNotBlank() } ?: "file.bin").replace("\"", "_")
+                val mime = part.contentType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+                out.write("Content-Disposition: form-data; name=\"$safeName\"; filename=\"$filename\"\r\n".toByteArray(Charsets.UTF_8))
+                out.write("Content-Type: $mime\r\n\r\n".toByteArray(Charsets.UTF_8))
+                out.write(bytes)
+                out.write("\r\n".toByteArray(Charsets.UTF_8))
+            } else if (!part.filename.isNullOrBlank()) {
+                val filename = part.filename.replace("\"", "_")
+                val mime = part.contentType?.takeIf { it.isNotBlank() } ?: "text/plain; charset=utf-8"
+                out.write("Content-Disposition: form-data; name=\"$safeName\"; filename=\"$filename\"\r\n".toByteArray(Charsets.UTF_8))
+                out.write("Content-Type: $mime\r\n\r\n".toByteArray(Charsets.UTF_8))
+                out.write((part.value ?: "").toByteArray(Charsets.UTF_8))
+                out.write("\r\n".toByteArray(Charsets.UTF_8))
+            } else {
+                out.write("Content-Disposition: form-data; name=\"$safeName\"\r\n\r\n".toByteArray(Charsets.UTF_8))
+                out.write((part.value ?: "").toByteArray(Charsets.UTF_8))
+                out.write("\r\n".toByteArray(Charsets.UTF_8))
+            }
+        }
+        out.write("--$boundary--\r\n".toByteArray(Charsets.UTF_8))
+    }
+}

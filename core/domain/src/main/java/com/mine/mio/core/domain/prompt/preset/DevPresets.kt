@@ -171,7 +171,7 @@ object DevPresets {
         - mio.log.info(msg) / warn(msg) / error(msg) — write plugin logs.
 
         Permission-gated Mio Host APIs (undefined unless declared in permissions):
-        - "http": mio.http.request({ url, method, headers, body, timeoutMs }) / get(url, headers) / post(url, body, headers).
+        - "http": mio.http.request({ url, method, headers, body, timeoutMs, responseType?: "text"|"base64", multipart?: [{ name, value?, filename?, contentType?, base64? }] }) / get(url, headers) / post(url, body, headers).
         - "ws": mio.ws.connect(url, { connectionId?, headers? }) / send(textOrObj, connectionId?) / close(code?, reason?, connectionId?) / status(connectionId?) / list() (host-managed WSS, frames delivered via onEvent ws.*).
         - "sessions.read": mio.sessions.list({ assistantId, limit }) / get(sessionId).
         - "sessions.write": mio.sessions.create({ assistantId, title, modelId }) / update(sessionId, { title, modelId }) / delete(sessionId).

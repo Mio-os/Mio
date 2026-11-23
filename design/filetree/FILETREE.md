@@ -62,7 +62,7 @@ Mio/  (D:\Mine\MineChat)
 │           └── infra/                 · 应用级基础设施（启动引导 + 崩溃守护）
 │               ├── BootstrapService.kt · 播种内置数据、恢复运行时、对账后启动后台调度。
 │               ├── AutomationWakeup.kt · 系统级定时唤醒（AlarmManager Doze 穿透 + 持久化 JobScheduler 跨重启兜底 + BroadcastReceiver/JobService）。
-│               ├── OkHttpPluginHttpClient.kt · 插件 HTTP 执行器，复用共享 OkHttpClient 支持自定义请求头、超时控制与协程中断取消。
+│               ├── OkHttpPluginHttpClient.kt · 插件 HTTP 执行器，复用共享 OkHttpClient 支持自定义请求头、multipart 上传、Base64 二进制响应、超时控制与协程中断取消。
 │               ├── OkHttpPluginWebSocketClient.kt · 插件通用 WebSocket 客户端，复用共享 OkHttpClient 维持 ws/wss 长连接并将帧与断连回调至 PluginWebSocketHub。
 │               ├── MioDaemonService.kt · 强力后台保活前台服务（specialUse + START_STICKY + onTaskRemoved 自恢复），托管活跃通道插件运行。
 │               ├── DaemonWatchdog.kt · 开机自启/覆盖更新/划卡自恢复广播（DaemonBootReceiver）与持久化 15 分钟周期巡检（DaemonWatchdogJob）。
@@ -2404,6 +2404,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── PluginWorkspaceBridges.kt · workenv / flows / automation / skills / sessions.fork 权限门控 JS 桥与 ES5 包装。
 │   │       │   ├── PluginConfigBridges.kt · settings / stats / providers / models.write / mcp 权限门控 JS 桥与 ES5 包装。
 │   │       │   ├── PluginSystemBridges.kt · backup / storage / debug / device 第三级系统权限门控 JS 桥与 ES5 包装。
+│   │       │   ├── PluginHttp.kt · 通用 HTTP 请求解析、URL 校验、Base64 二进制响应、multipart/form-data 上传与默认 HttpURLConnection 执行器。
 │   │       │   ├── PluginBridges.kt · 桥面与 mio.* ES5 包装：mio.config、mio.kv 与权限门控的 mio.http / mio.ws（可注入 PluginHttpClient 与 PluginWebSocketHub）。
 │   │       │   ├── PluginWebSocket.kt · 通用插件 WebSocket 托管中心与客户端契约：按 (pluginId, connectionId) 隔离连接、代次令牌防旧回调串扰与单插件上限控制。
 │   │       │   ├── PluginWebSocketBridges.kt · WebSocket 权限门控 JS 桥与 ES5 mio.ws 命名空间包装（仅声明 ws 权限时挂载）。
@@ -2416,7 +2417,7 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── PluginSandboxEscapeTest.kt · 逃逸攻防 5 例（M0 守卫必要性活体证明）：无守卫时 Java 互操作可达（危险演示，守卫必要性的证据）/ 守卫在场 java 直取被拦 / Packages 绕路被拦 / Class 的 forName 绕路被拦 / 反射伪装被拦
 │   │           ├── PluginSandboxResourceTest.kt · 资源防线 3 例：死循环被指令预算秒级掐断 / 墙钟超时毫秒级兜底 / 正常脚本零误伤（10 万循环预算内跑完）
 │   │           ├── PluginManifestTest.kt · manifest 与 settings 解析校验单测。
-│   │           ├── PluginBridgesTest.kt · mio.config / mio.kv / mio.http 权限门与结构化响应单测。
+│   │           ├── PluginBridgesTest.kt · mio.config / mio.kv / mio.http 权限门、Base64 二进制下载与 multipart 上传往返单测。
 │   │           ├── PluginHostAndRuntimeTest.kt · 宿主 API 权限门禁、未声明 API 不可见与 PluginRuntimeBridge 生命周期单测。
 │   │           ├── PluginExtendedBridgesTest.kt · 二期扩展宿主 API 读写权限分离与六大命名空间桥接单测。
 │   │           ├── PluginMediaBridgesTest.kt · media.read 权限门控与 mio.media 命名空间桥接单测。
@@ -2425,7 +2426,7 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── PluginConfigBridgesTest.kt · settings / stats / providers / mcp 权限门控与第三级明文凭据交付单测。
 │   │           ├── PluginSystemBridgesTest.kt · backup / storage / debug / device 第三级权限门控与调用闭环单测。
 │   │           ├── PluginWebSocketTest.kt · 通用 WebSocket 权限门禁、URL 校验、代次隔离、上限限制与停用释放单测。
-│   │           ├── TelegramBotPluginPackageTest.kt · 直接加载 telegram_bot.zip 验证 /start 立即建会话、命令自动注册、群聊缓冲与回合事件闭环。
+│   │           ├── TelegramBotPluginPackageTest.kt · 直接加载 telegram_bot.zip 验证 /start 立即建会话、多模态收发（纯图/语音 ASR/文件）、AI 生图双通道回发与群聊缓冲闭环。
 │   │           ├── QqBotPluginPackageTest.kt · 直接加载 qq_bot.zip 验证 QQ 官方 Bot Gateway 握手、私聊/群@收发、分段递增 msg_seq 与断线 Resume 闭环。
 │   │           ├── PluginManagerTest.kt · 管理器契约 12 例：合法安装落地 / 缺工具函数拒装（干跑在场检查）/ 语法坏拒装 / 撞现役名拒装 / 停用下架且状态跨实例持久 / 卸载清场 / zip 暂存到授权安装 / zip-slip 条目拒收 / 生成区扫描收候选且带 env 名 / 生成区安装保留源目录（重装即升级）/ 生成区坏 manifest 跳过 / 无生成区根扫描恒空
 │   │           ├── BrokenPluginCleanupTest.kt · 失效/不兼容旧插件显式进入 brokenPlugins 且 uninstall 连同 .data/<id> 一并清理单测。
