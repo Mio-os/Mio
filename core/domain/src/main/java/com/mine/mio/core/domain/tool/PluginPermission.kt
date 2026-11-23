@@ -233,6 +233,30 @@ enum class PluginPermission(
         tier = PluginPermissionTier.HIGH_RISK,
         title = "修改 MCP 服务器配置",
         description = "新增、修改或删除 MCP 服务器连接配置",
+    ),
+    BACKUP_MANAGE(
+        key = "backup.manage",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "管理整机数据备份",
+        description = "估算应用数据体量并触发整机数据备份导出",
+    ),
+    STORAGE_CLEAN(
+        key = "storage.clean",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "扫描与清理孤儿存储",
+        description = "扫描并清理已失效会话日志、附件及孤儿残留数据",
+    ),
+    DEBUG_READ(
+        key = "debug.read",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "读取网络抓包与调试日志",
+        description = "读取应用内 HTTP 抓包记录与最近系统日志",
+    ),
+    DEVICE_CONTROL(
+        key = "device.control",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "读取系统权限与设备状态",
+        description = "查询系统权限授予状态、Mobile Use 通道状态及读写桌宠设置",
     );
 
     companion object {

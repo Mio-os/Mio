@@ -53,6 +53,7 @@ internal object PluginHostBridges {
             putAll(PluginVoiceBridges.forPlugin(manifest, hostApi.voice))
             putAll(PluginWorkspaceBridges.forPlugin(manifest, hostApi.workspace))
             putAll(PluginConfigBridges.forPlugin(manifest, hostApi.configAndProviders))
+            putAll(PluginSystemBridges.forPlugin(manifest, hostApi.system))
         }
     }
 

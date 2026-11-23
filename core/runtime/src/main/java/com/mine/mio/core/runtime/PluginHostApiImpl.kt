@@ -17,6 +17,7 @@ import com.mine.mio.core.domain.tool.PluginConfigAndProviderApi
 import com.mine.mio.core.domain.tool.PluginHostApi
 import com.mine.mio.core.domain.tool.PluginHostExtendedApi
 import com.mine.mio.core.domain.tool.PluginMediaApi
+import com.mine.mio.core.domain.tool.PluginSystemApi
 import com.mine.mio.core.domain.tool.PluginVoiceApi
 import com.mine.mio.core.domain.tool.PluginWorkspaceApi
 import com.mine.mio.core.domain.tool.PluginMessageSummary
@@ -55,6 +56,7 @@ class PluginHostApiImpl(
     override val voice: PluginVoiceApi? = null,
     override val workspace: PluginWorkspaceApi? = null,
     override val configAndProviders: PluginConfigAndProviderApi? = null,
+    override val system: PluginSystemApi? = null,
 ) : PluginHostApi {
 
     override fun log(pluginId: String, level: String, message: String) {

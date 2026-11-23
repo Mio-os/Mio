@@ -114,6 +114,7 @@ interface PluginHostApi {
     val voice: PluginVoiceApi? get() = null
     val workspace: PluginWorkspaceApi? get() = null
     val configAndProviders: PluginConfigAndProviderApi? get() = null
+    val system: PluginSystemApi? get() = null
 
     fun log(pluginId: String, level: String, message: String)
 

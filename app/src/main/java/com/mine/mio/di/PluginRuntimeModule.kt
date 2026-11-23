@@ -9,6 +9,7 @@ import com.mine.mio.core.domain.tool.PluginHostExtendedApi
 import com.mine.mio.core.domain.tool.PluginMediaApi
 import com.mine.mio.core.domain.tool.PluginRuntimeAdapter
 import com.mine.mio.core.domain.tool.PluginRuntimeStatusProvider
+import com.mine.mio.core.domain.tool.PluginSystemApi
 import com.mine.mio.core.domain.tool.PluginVoiceApi
 import com.mine.mio.core.domain.tool.PluginWorkspaceApi
 import com.mine.mio.core.plugin.PluginRuntimeBridge
@@ -17,12 +18,13 @@ import com.mine.mio.core.runtime.PluginDaemonRunner
 import com.mine.mio.core.runtime.PluginHostApiImpl
 import com.mine.mio.core.runtime.PluginHostExtendedApiImpl
 import com.mine.mio.core.runtime.PluginMediaApiImpl
+import com.mine.mio.core.runtime.PluginSystemApiImpl
 import com.mine.mio.core.runtime.PluginVoiceApiImpl
 import com.mine.mio.core.runtime.PluginWorkspaceApiImpl
 import com.mine.mio.infra.MioDaemonService
-import kotlinx.coroutines.CoroutineScope
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
+import java.io.File
 
 // 插件宿主 API 与后台调度 Koin 装配模块（自 AgentRuntimeModule 拆出，集中管理全域 mio.* 端口装配）。
 internal val pluginRuntimeModule = module {
@@ -81,6 +83,17 @@ internal val pluginRuntimeModule = module {
             mcpServers = get(),
         )
     }
+    single<PluginSystemApi> {
+        PluginSystemApiImpl(
+            backup = get(),
+            backupDir = File(androidContext().filesDir, "plugin-backups"),
+            storageCleaner = get(),
+            networkLogs = get(),
+            systemPermissions = get(),
+            mobileStatus = get(),
+            petSettings = get(),
+        )
+    }
     single<PluginHostApi> {
         val koin = getKoin()
         PluginHostApiImpl(
@@ -104,6 +117,7 @@ internal val pluginRuntimeModule = module {
             voice = get(),
             workspace = get(),
             configAndProviders = get(),
+            system = get(),
         )
     }
 }

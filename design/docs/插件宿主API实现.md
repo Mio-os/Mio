@@ -1,29 +1,29 @@
 # 插件宿主 API 平台实现
 
-> 范围：`core:domain`（权限与宿主端口）+ `core:plugin`（清单校验、Rhino 沙箱权限门控桥、后台运行适配）+ `core:runtime`（`PluginHostApiImpl`、`PluginDaemonRunner`）+ `feature:tools`（三档权限安装弹窗与详情运行态）+ `app`（DI 与保活联动）。
+> 截至 2026-11-24。范围：`core:domain`（三档权限与全域宿主端口）+ `core:plugin`（清单校验、Rhino 沙箱权限门控桥、WebSocket 托管与后台运行适配）+ `core:runtime`（全域宿主 API 实现与 `PluginDaemonRunner`）+ `feature:tools`（三档围栏安装弹窗含第三级二次确认、运行态与详情页）+ `app`（`PluginRuntimeModule` DI 装配、`OkHttpPluginHttpClient` / `OkHttpPluginWebSocketClient` 与 `MioDaemonService` 保活联动）。
 
 ---
 
 ## 1. 架构边界（内部宿主 vs. 外部插件）
 
-- **内部（Mio 宿主）**：只提供标准化领域 API（`mio.*`）、三档权限门禁、后台生命周期驱动与宿主事件派发；**不内置任何具体外部平台路由、群聊缓冲或自动建会话策略**。
-- **外部（插件）**：独立的业务逻辑层，按自身需求调用 `mio.*` API。`manifest.tools` 仅用于向大模型暴露工具（可为空 `[]`）；`manifest.settings` 仅声明必须由用户填写的参数。
+- **内部（Mio 宿主）**：提供标准化全域领域 API（`mio.*`）、三档 Harness 围栏门禁、通用 HTTP/WebSocket 传输、后台生命周期驱动与宿主事件派发；**不内置任何具体外部平台路由、群聊缓冲或自动建会话策略**。
+- **外部（插件）**：独立的业务逻辑层，按自身需求声明权限并调用 `mio.*` API。`manifest.tools` 仅用于向大模型暴露工具（可为空 `[]`）；`manifest.settings` 仅声明必须由用户填写的参数。
 
 ---
 
-## 2. 权限分级与运行时门禁
+## 2. 无数据红线、三档 Harness 围栏与全量权限表
 
-唯一权威源：`core/domain/src/main/java/com/mine/mio/core/domain/tool/PluginPermission.kt`。
+唯一权威源：[PluginPermission.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/tool/PluginPermission.kt)。
 
-| 分级 | 安装弹窗展示 | 权限键 | 解锁能力 |
+| 围栏级别 | 安装交互（`PluginInstallDialog`） | 权限键 | 解锁能力（`mio.*`） |
 |---|---|---|---|
-| **基础白名单（STANDARD）** | 常规展示 | `http` / `ws` / `runtime` / `agent.send` | `mio.http.*` / `mio.ws.*` 托管长连接 / `manifest.runtime` 后台驱动 / `mio.agent.send·stop·status` |
-| **隐私读取（PRIVACY）** | 醒目提示 | `sessions.read` / `messages.read` / `assistants.read` / `models.read` / `memory.read` / `knowledge.read` / `presets.read` / `media.read` | 只读查询会话、消息、助手配置、脱敏模型、记忆、知识库检索、预设/世界书/正则与媒体库元信息/公网链接/Base64（受单图 9MB 上限约束） |
-| **高危写入与高敏控制（HIGH_RISK）** | 红色强警告 + 安装二次确认 | `sessions.write` / `messages.write` / `assistants.write` / `tools.invoke` / `memory.write` / `presets.write`（及后续全域开放的高敏/写入权限） | 增删改核心资产、直调内置与 MCP 工具、访问高敏凭据或系统级能力（安装时点「安装」后强制再弹一次二次确认） |
+| **第一级（`STANDARD`）** | 常规展示，无风险警告，一次安装 | `http` / `ws` / `runtime` / `agent.send` | `mio.http.*`、`mio.ws.*` 托管长连接、`manifest.runtime` 后台驱动、`mio.agent.send·stop·status` |
+| **第二级（`PRIVACY`）** | 弹窗内醒目提醒读取范围，一次确认即安装 | `sessions.read` / `messages.read` / `assistants.read` / `models.read` / `memory.read` / `knowledge.read` / `presets.read` / `media.read` / `voice` / `workenv.read` / `flows.read` / `automation.read` / `skills.read` / `settings.read` / `stats.read` | 只读查询会话、消息、助手、脱敏模型、记忆、知识库、提示词资产、媒体库（元信息/R2 公网链接/Base64）、云端语音 TTS/ASR、工作区文件、流程与执行记录、自动化任务、技能、用户配置/选中态、用量与后台作业统计 |
+| **第三级（`HIGH_RISK`）** | 红色强警告 + **点「安装」后强制弹出二次确认框逐项点名** | `sessions.write` / `messages.write` / `assistants.write` / `tools.invoke` / `memory.write` / `presets.write` / `media.write` / `workenv.write` / `flows.write` / `automation.write` / `skills.write` / `sessions.fork` / `settings.write` / `providers.read` / `providers.write` / `mcp.read` / `mcp.write` / `backup.manage` / `storage.clean` / `debug.read` / `device.control` | 增删改核心资产、直调内置与 MCP 工具（禁插件递归）、导入/删图与导出本地视频、读写工作区/流程/自动化/技能、分叉会话、改配置与选中态、读写服务商（含明文 API Key）与模型、读写 MCP 配置（含请求头 JSON）、整机备份导出、孤儿存储扫描清理、读取网络抓包与 Logcat、读取系统权限/Mobile 状态与读写桌宠设置 |
 
-- 私有内置（无需声明、按 `pluginId` 隔离）：`mio.config`、`mio.kv`（含 `getJson`/`setJson`，512 KB 上限）、`mio.log`。
-- **无数据红线，只设三档围栏**：凡用户可达的数据与能力均可经标准 `mio.*` 宿主 API 开放，按风险归入上述三档；授权在安装期集中判定，运行期按已授范围连续执行。
-- **必经围栏出口与运行时硬门禁**：`PluginHostBridges` / `PluginWebSocketBridges` / `PluginMediaBridges` 只向沙箱挂载已声明权限对应的底层桥与 ES5 方法，未声明权限在 JS 中一律 `undefined`；引擎层保持 `DenyAllShutter` 禁无审计 Java 反射，确保任何插件无法绕过权限声明与安装围栏。
+- **私有内置**（无需声明、按 `pluginId` 隔离）：`mio.config`、`mio.kv`（含 `getJson`/`setJson`，512 KB 上限）、`mio.log`。
+- **无数据红线，只设三档围栏**：凡用户可达的数据与能力均可经标准 `mio.*` 宿主 API 开放；第三级高敏权限经安装二次确认后按交付范围诚实交付完整数据，运行期连续执行不反复打断。
+- **必经围栏出口与运行时硬门禁**：各分域门控桥（`PluginHostBridges` / `PluginExtendedBridges` / `PluginWebSocketBridges` / `PluginMediaBridges` / `PluginVoiceBridges` / `PluginWorkspaceBridges` / `PluginConfigBridges` / `PluginSystemBridges`）仅向沙箱挂载已声明权限对应的底层桥与 ES5 方法，未声明权限在 JS 中一律 `undefined`；引擎层保持 `DenyAllShutter` 禁无审计 Java 反射，确保任何插件无法绕过权限声明与安装围栏。
 
 ---
 

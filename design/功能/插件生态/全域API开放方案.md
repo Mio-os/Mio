@@ -110,6 +110,10 @@
 
 ---
 
-## §6 实施记录
+## §6 实施记录（已完工冻结）
 
-- 2026-11-24：方案立项；同步修订 `CLAUDE.md` §0.0④、`design/claude/architecture.md` §1.2 与 `design/docs/插件宿主API实现.md` §2，废除“数据红线”旧口径，确立“无数据红线、三档 Harness 围栏”统一原则；待办登记至分家台账 T11–T14，待用户确认首批范围后开工。
+- 2026-11-24：方案立项；同步修订 `CLAUDE.md` §0.0④、`design/claude/architecture.md` §1.2 与 `design/docs/插件宿主API实现.md` §2。
+- 2026-11-24 · **Batch A（T11，`c0b210257`）**：落地 `PluginInstallDialog` 第三级强制二次确认围栏（含 Compose UI 单测）、`mio.voice`（`voice`）与 `media.write`（导入/删图与视频导出），全门禁绿。
+- 2026-11-24 · **Batch B（T12，`ec5e1f398`）**：落地 `mio.workenv`、`mio.flows`、`mio.automation`、`mio.skills` 与 `mio.sessions.fork`，全门禁绿。
+- 2026-11-24 · **Batch C（T13，`b12a18c12`）**：拆出独立 Koin 装配模块 `PluginRuntimeModule.kt` 守住 300 行硬门，落地 `mio.settings`、`mio.stats`、`mio.providers`（含明文 API Key）、`mio.models.upsert/delete` 与 `mio.mcp`（含请求头 JSON），全门禁绿。
+- 2026-11-24 · **Batch D（T14）**：落地 `mio.backup`、`mio.storage`、`mio.debug` 与 `mio.device` 四项第三级系统 API，同步 `DevPresets.kt`、`design/docs/插件宿主API实现.md`、`FILETREE.md` 与分家台账，全套单测、`:app:compileDebugKotlin`、`lineGate` 与 `agentBoundaryGate` 全绿；本方案完工冻结。
