@@ -268,7 +268,6 @@ internal class GalleryMedia(private val countGate: CompletableDeferred<Unit>? = 
     }
 
     override suspend fun connectR2(endpoint: String, bucket: String, accessKey: String, secret: String) = unused()
-    override suspend fun pair(gateway: String, code: String) = unused()
     override suspend fun testConnection() = unused()
     override suspend fun setCloudOutput(enabled: Boolean) = unused()
     override suspend fun usesImageUrls(provider: Provider, modelKey: String, wireId: String) = unused()

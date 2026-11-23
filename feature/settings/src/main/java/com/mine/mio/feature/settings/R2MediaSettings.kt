@@ -27,7 +27,7 @@ import com.mine.mio.core.domain.repository.MediaSettings
 private val ActionSpinnerSize = 16.dp
 private val ActionSpinnerStroke = 2.dp
 
-internal enum class MediaAction { ConnectR2, PairGateway, TestConnection, CloudOutput }
+internal enum class MediaAction { ConnectR2, TestConnection, CloudOutput }
 
 // 进程内草稿：返回设置页再进入时保留尚未连接成功的输入内容；连接成功后仅回填规范化端点/桶名并清掉明文密钥。
 internal object R2MediaDraft {
@@ -59,11 +59,14 @@ internal object R2MediaDraft {
 @Composable
 internal fun R2MediaSettings(
     settings: MediaSettings,
-    working: Boolean,
-    connecting: Boolean,
+    activeAction: MediaAction?,
     errorMessage: String?,
     onConnect: (String, String, String, String) -> Unit,
+    onTestConnection: () -> Unit,
+    onCloudOutput: (Boolean) -> Unit,
 ) {
+    val working = activeAction != null
+    val replaceHint = if (settings.connected) stringResource(R.string.settings_media_r2_replace_hint) else null
     LaunchedEffect(settings.r2Endpoint, settings.r2Bucket) {
         R2MediaDraft.seedIfBlank(settings.r2Endpoint, settings.r2Bucket)
     }
@@ -81,18 +84,33 @@ internal fun R2MediaSettings(
         enabled = !working,
     )
     EditorTextField(
-        label = stringResource(R.string.settings_media_r2_access),
+        label = stringResource(if (settings.connected) R.string.settings_media_r2_access_saved else R.string.settings_media_r2_access),
         value = R2MediaDraft.accessKey,
         onValueChange = { R2MediaDraft.accessKey = it },
+        placeholder = replaceHint,
         enabled = !working,
     )
     EditorTextField(
-        label = stringResource(R.string.settings_media_r2_secret),
+        label = stringResource(if (settings.connected) R.string.settings_media_r2_secret_saved else R.string.settings_media_r2_secret),
         value = R2MediaDraft.secret,
         onValueChange = { R2MediaDraft.secret = it },
+        placeholder = replaceHint,
         enabled = !working,
         visualTransformation = PasswordVisualTransformation(),
     )
+    R2ConnectionFooter(settings, activeAction, errorMessage, onConnect, onTestConnection, onCloudOutput)
+}
+
+@Composable
+private fun R2ConnectionFooter(
+    settings: MediaSettings,
+    activeAction: MediaAction?,
+    errorMessage: String?,
+    onConnect: (String, String, String, String) -> Unit,
+    onTestConnection: () -> Unit,
+    onCloudOutput: (Boolean) -> Unit,
+) {
+    val working = activeAction != null
     val canSubmit = !working && listOf(
         R2MediaDraft.endpoint,
         R2MediaDraft.bucket,
@@ -102,57 +120,19 @@ internal fun R2MediaSettings(
     MediaActionButton(
         idleText = stringResource(R.string.settings_media_r2_connect),
         busyText = stringResource(R.string.settings_media_connecting),
-        busy = connecting,
+        busy = activeAction == MediaAction.ConnectR2,
         enabled = canSubmit,
         onClick = { onConnect(R2MediaDraft.endpoint, R2MediaDraft.bucket, R2MediaDraft.accessKey, R2MediaDraft.secret) },
     )
     if (errorMessage != null) {
         Text(errorMessage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.textColors.danger)
     }
-    if (settings.r2Bucket.isNotEmpty()) {
+    if (settings.connected) {
         Text(
             text = stringResource(R.string.settings_media_r2_active, settings.r2Bucket),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.primary,
         )
-    }
-}
-
-@Composable
-internal fun GatewayMediaSection(
-    gateway: String,
-    code: String,
-    settings: MediaSettings,
-    activeAction: MediaAction?,
-    gatewayError: String?,
-    onGatewayChange: (String) -> Unit,
-    onCodeChange: (String) -> Unit,
-    onPair: () -> Unit,
-    onTestConnection: () -> Unit,
-    onCloudOutput: (Boolean) -> Unit,
-) {
-    val working = activeAction != null
-    EditorTextField(
-        label = stringResource(R.string.settings_media_gateway),
-        value = gateway,
-        onValueChange = onGatewayChange,
-        enabled = !working,
-    )
-    EditorTextField(
-        label = stringResource(R.string.settings_media_code),
-        value = code,
-        onValueChange = onCodeChange,
-        enabled = !working,
-        visualTransformation = PasswordVisualTransformation(),
-    )
-    MediaActionButton(
-        idleText = stringResource(R.string.settings_media_pair),
-        busyText = stringResource(R.string.settings_media_connecting),
-        busy = activeAction == MediaAction.PairGateway,
-        enabled = !working && gateway.isNotBlank() && code.isNotBlank(),
-        onClick = onPair,
-    )
-    if (settings.connected) {
         MediaActionButton(
             idleText = stringResource(R.string.media_test_connection),
             busyText = stringResource(R.string.settings_media_testing),
@@ -160,9 +140,6 @@ internal fun GatewayMediaSection(
             enabled = !working,
             onClick = onTestConnection,
         )
-    }
-    if (gatewayError != null) {
-        Text(gatewayError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.textColors.danger)
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.media_store_cloud_copy), Modifier.weight(1f))

@@ -9,7 +9,9 @@
     <string name="media_public_url">公网 URL</string>
     <string name="media_copy_url">复制</string>
     <string name="media_create_url">生成</string>
+    <string name="media_creating_url">生成中…</string>
     <string name="media_refresh_url">刷新</string>
+    <string name="media_refreshing_url">刷新中…</string>
     <string name="media_save_local">保留本机原件</string>
     <string name="media_retry">重试</string>
     <string name="media_image_unavailable">暂时无法读取图片</string>
@@ -27,9 +29,7 @@
     <string name="media_local_present">已有原件</string>
     <string name="media_local_absent">暂无原件</string>
     <string name="media_url_missing">未生成</string>
-    <string name="media_url_available">已有链接</string>
     <string name="media_url_expired">已过期</string>
-    <string name="media_url_expiry_unknown">有效期未知</string>
     <string name="media_expiration">链接到期时间</string>
     <string name="media_description">图片说明</string>
     <string name="media_original_missing">云端原件已丢失，本机没有可重传的副本</string>

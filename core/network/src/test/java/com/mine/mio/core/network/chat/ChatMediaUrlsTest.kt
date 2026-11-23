@@ -165,7 +165,6 @@ class ChatMediaUrlsTest {
         override suspend fun isImageDeleted(reference: String) = reference in deleted
         override suspend fun saveLocal(reference: String): File = localFile.also { downloads.add(reference) }
         override suspend fun connectR2(endpoint: String, bucket: String, accessKey: String, secret: String) = unused()
-        override suspend fun pair(gateway: String, code: String) = unused()
         override suspend fun testConnection() = unused()
         override suspend fun setCloudOutput(enabled: Boolean) = unused()
         override suspend fun setImageUrls(provider: Provider, modelKey: String, wireId: String, enabled: Boolean) = unused()

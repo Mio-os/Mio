@@ -9,12 +9,11 @@ import java.io.OutputStream
 import java.time.Instant
 
 data class MediaSettings(
-    val gateway: String = "",
     val cloudOutput: Boolean = false,
     val r2Endpoint: String = "",
     val r2Bucket: String = "",
 ) {
-    val connected: Boolean get() = gateway.isNotBlank() || r2Bucket.isNotBlank()
+    val connected: Boolean get() = r2Bucket.isNotBlank()
 }
 
 data class MediaImageSize(val width: Int, val height: Int) {
@@ -72,7 +71,6 @@ data class StoredMediaImage(val reference: String, val file: File)
 interface MediaRepository {
     val settings: StateFlow<MediaSettings>
     suspend fun connectR2(endpoint: String, bucket: String, accessKey: String, secret: String)
-    suspend fun pair(gateway: String, code: String)
     suspend fun testConnection()
     suspend fun setCloudOutput(enabled: Boolean)
     suspend fun usesImageUrls(provider: Provider, modelKey: String, wireId: String): Boolean

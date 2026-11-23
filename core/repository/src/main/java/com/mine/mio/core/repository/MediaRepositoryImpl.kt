@@ -10,7 +10,6 @@ import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.network.media.MediaGatewayClient
-import com.mine.mio.core.network.media.MediaGatewayClient.Companion.field
 import com.mine.mio.core.network.media.R2Signer
 import com.mine.mio.core.repository.security.ApiKeyCipher
 import java.net.URI
@@ -34,13 +33,13 @@ internal class MediaRepositoryImpl(
     private val r2 = R2MediaStore()
     private val preferences = context.getSharedPreferences("media_settings", Context.MODE_PRIVATE)
     private val credentials = AtomicFile(File(context.noBackupFilesDir, "media-credentials.json"))
-    private val cloud = MediaCloudObjects(client, r2, ::r2Signer, ::connection)
+    private val cloud = MediaCloudObjects(r2, ::r2Signer)
     private val library = MediaImageLibrary(context, messageParts, client, cloud, ::hasStorageCredentials, ::activeStorage)
     private val outbound = MediaOutboundSettings(preferences, providers, models)
     private val mutable = MutableStateFlow(MediaSettings(
-        preferences.getString("gateway", "").orEmpty().takeUnless { activeStorage().startsWith("r2-") }.orEmpty(),
-        preferences.getBoolean("cloud", false),
-        preferences.getString("r2Endpoint", "").orEmpty(), preferences.getString("r2Bucket", "").orEmpty(),
+        cloudOutput = preferences.getBoolean("cloud", false),
+        r2Endpoint = preferences.getString("r2Endpoint", "").orEmpty(),
+        r2Bucket = preferences.getString("r2Bucket", "").orEmpty(),
     ))
     override val settings = mutable.asStateFlow()
 
@@ -55,25 +54,9 @@ internal class MediaRepositoryImpl(
                     .put("access", encrypt(accessKey.trim())).put("secret", encrypt(secret.trim())))
                 check(preferences.edit().putString("storage", storage).putString("r2Endpoint", "https://$host")
                     .putString("r2Bucket", name).remove("gateway").commit())
-                mutable.value = mutable.value.copy(gateway = "", r2Endpoint = "https://$host", r2Bucket = name)
+                mutable.value = mutable.value.copy(r2Endpoint = "https://$host", r2Bucket = name)
             }
         }
-
-    override suspend fun pair(gateway: String, code: String) = withContext(Dispatchers.IO) {
-        val endpoint = client.endpoint(gateway)
-        val paired = client.pair(endpoint, code.trim())
-        val token = paired.field("token")
-        val storage = paired.field("storageId")
-        val capabilities = client.capabilities(endpoint, token)
-        check(token.isNotEmpty() && validMediaId(storage) && capabilities.field("version") == "1" &&
-            capabilities.field("storageId") == storage) { "网关协议不兼容" }
-        synchronized(credentials) {
-            saveCredential(storage, JSONObject().put("gateway", endpoint).put("token", encrypt(token)))
-            check(preferences.edit().putString("gateway", endpoint).putString("storage", storage)
-                .remove("r2Endpoint").remove("r2Bucket").commit())
-            mutable.value = mutable.value.copy(gateway = endpoint, r2Endpoint = "", r2Bucket = "")
-        }
-    }
 
     override suspend fun setCloudOutput(enabled: Boolean) = withContext(Dispatchers.IO) {
         synchronized(credentials) {
@@ -85,14 +68,8 @@ internal class MediaRepositoryImpl(
 
     override suspend fun testConnection() = withContext(Dispatchers.IO) {
         val storage = activeStorage()
-        if (storage.startsWith("r2-")) r2.verify(r2Signer(storage))
-        else {
-            val (gateway, token) = connection(storage)
-            val capabilities = client.capabilities(gateway, token)
-            check(capabilities.field("storageId") == storage && capabilities.field("version") == "1") {
-                "媒体网关连接无效"
-            }
-        }
+        require(storage.startsWith("r2-")) { "请先连接 Cloudflare R2" }
+        r2.verify(r2Signer(storage))
     }
 
     override suspend fun usesImageUrls(provider: Provider, modelKey: String, wireId: String) =
@@ -131,7 +108,8 @@ internal class MediaRepositoryImpl(
 
     private fun verifyActiveStorage() {
         val storage = activeStorage()
-        if (storage.startsWith("r2-")) r2Signer(storage) else connection(storage)
+        require(storage.startsWith("r2-")) { "请先连接 Cloudflare R2" }
+        r2Signer(storage)
     }
 
     private fun r2Signer(storage: String): R2Signer = synchronized(credentials) {
@@ -159,14 +137,7 @@ internal class MediaRepositoryImpl(
     private fun activeStorage() = preferences.getString("storage", "").orEmpty()
 
     private fun hasStorageCredentials(storage: String): Boolean = synchronized(credentials) {
-        loadCredentials().has(storage)
-    }
-
-    private fun connection(storage: String): Pair<String, String> = synchronized(credentials) {
-        val record = loadCredentials().optJSONObject(storage) ?: error("请先配对媒体网关")
-        val token = cipher.decrypt(record.getString("token"))
-        check(token.isNotBlank()) { "请重新配对媒体网关" }
-        record.getString("gateway") to token
+        storage.startsWith("r2-") && loadCredentials().has(storage)
     }
 
     private fun loadCredentials(): JSONObject =

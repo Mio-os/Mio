@@ -320,10 +320,7 @@
 
     <!-- 材质编辑器（P5） -->
     <string name="settings_media_title">媒体中转</string>
-    <string name="settings_media_desc">配置媒体存储、连接测试和云端副本</string>
-    <string name="settings_media_gateway">网关 HTTPS 地址</string>
-    <string name="settings_media_code">一次性配对码</string>
-    <string name="settings_media_pair">连接网关</string>
+    <string name="settings_media_desc">配置 R2 存储、连接测试和云端副本</string>
     <string name="media_store_cloud_copy">生成图片同时保存云端副本</string>
     <string name="media_test_connection">测试当前连接</string>
     <string name="settings_media_success">设置已保存</string>
@@ -332,11 +329,13 @@
     <string name="settings_media_r2_endpoint">R2 S3 API Endpoint</string>
     <string name="settings_media_r2_bucket">R2 桶名</string>
     <string name="settings_media_r2_access">Access Key ID</string>
+    <string name="settings_media_r2_access_saved">Access Key ID（已加密保存）</string>
     <string name="settings_media_r2_secret">Secret Access Key</string>
+    <string name="settings_media_r2_secret_saved">Secret Access Key（已加密保存）</string>
+    <string name="settings_media_r2_replace_hint">更换时重新输入</string>
     <string name="settings_media_r2_connect">连接并使用 R2</string>
     <string name="settings_media_r2_active">当前云端存储：R2 · %1$s</string>
     <string name="settings_media_r2_connected">已连接 R2：%1$s</string>
-    <string name="settings_media_gateway_connected">网关已连接</string>
     <string name="settings_media_test_ok">连接正常</string>
     <string name="settings_media_connecting">连接中…</string>
     <string name="settings_media_testing">测试中…</string>

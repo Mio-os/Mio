@@ -59,8 +59,9 @@ class MediaPreviewPanelLayoutTest {
         compose.onNodeWithText("已过期").assertIsDisplayed()
         compose.onNodeWithText("刷新").assertIsDisplayed()
         compose.runOnIdle { repository.links.value = MediaLink(Url) }
-        compose.onNodeWithText("已有链接").assertIsDisplayed()
+        compose.onNodeWithText(Url).assertIsDisplayed()
         compose.onNodeWithText("复制").assertIsDisplayed()
+        compose.onNodeWithText("已有链接").assertDoesNotExist()
 
         compose.onNodeWithText("图片详情").performClick()
         assertActionRow("收起详情")
@@ -70,10 +71,32 @@ class MediaPreviewPanelLayoutTest {
         compose.onNodeWithText("a3f8c192…").assertIsDisplayed()
         assertTrue(center("SHA-256").y > center("导出 Base64").y)
         compose.onNodeWithText(Hash, substring = true).assertDoesNotExist()
-        compose.onNodeWithText(Url, substring = true).assertDoesNotExist()
         compose.onNodeWithText("收起详情").performClick()
         compose.onNodeWithText("SHA-256").assertDoesNotExist()
         assertActionRow("图片详情")
+    }
+
+    @Test fun creatingPublicUrlTransitionsDirectlyToScrollableUrlWithoutExpiredFlash() {
+        val gate = CompletableDeferred<MediaLink>()
+        val repository = PreviewMedia(originalFile(), onRefresh = { gate.await() })
+        compose.mainClock.autoAdvance = false
+        showPreview(repository, autoAdvance = false)
+        compose.onNodeWithText("图片详情").performClick()
+        compose.mainClock.advanceTimeBy(300L)
+
+        compose.onNodeWithText("生成").performClick()
+        compose.mainClock.advanceTimeBy(50L)
+        compose.onNodeWithText("生成中…").assertIsDisplayed()
+
+        val generated = MediaLink(Url, Instant.now().plusSeconds(900))
+        gate.complete(generated)
+        compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeByFrame()
+
+        compose.onNodeWithText("已过期").assertDoesNotExist()
+        compose.onNodeWithText(Url).assertIsDisplayed()
+        compose.onNodeWithText("复制").assertIsDisplayed()
+        compose.onNodeWithText("链接到期时间").assertIsDisplayed()
     }
 
     @Test fun exportRequestsADocumentAndSavesDecodableBase64() {
@@ -95,7 +118,11 @@ class MediaPreviewPanelLayoutTest {
         assertArrayEquals(original.readBytes(), Base64.getDecoder().decode(destination.readBytes()))
     }
 
-    private fun showPreview(repository: PreviewMedia, registry: SaveRequestRegistry? = null) {
+    private fun showPreview(
+        repository: PreviewMedia,
+        registry: SaveRequestRegistry? = null,
+        autoAdvance: Boolean = true,
+    ) {
         compose.setContent {
             MioTheme {
                 if (registry == null) {
@@ -107,6 +134,7 @@ class MediaPreviewPanelLayoutTest {
                 }
             }
         }
+        if (!autoAdvance) compose.mainClock.advanceTimeBy(200L)
         compose.onNodeWithText(Title).assertIsDisplayed()
     }
 
@@ -126,12 +154,18 @@ class MediaPreviewPanelLayoutTest {
         writeBytes(Base64.getDecoder().decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"))
     }
 
-    private class PreviewMedia(private val original: File) : MediaRepository by GalleryMedia() {
-        override val settings = MutableStateFlow(MediaSettings(gateway = "https://relay.example"))
+    private class PreviewMedia(
+        private val original: File,
+        private val onRefresh: (suspend () -> MediaLink)? = null,
+    ) : MediaRepository by GalleryMedia() {
+        override val settings = MutableStateFlow(MediaSettings(r2Bucket = "mio-media"))
         val links = MutableStateFlow<MediaLink?>(null)
         override fun imageLink(reference: String) = links
+        override suspend fun refreshImageLink(reference: String): MediaLink =
+            requireNotNull(onRefresh).invoke().also { links.value = it }
         override suspend fun imageInfo(reference: String) = MediaImageInfo(
-            Title, original, sha256 = Hash, mime = "image/gif", width = 1, height = 1, originalFileName = original.name,
+            Title, original, sha256 = Hash, mime = "image/gif", width = 1, height = 1,
+            hasCloudObject = links.value != null, originalFileName = original.name,
         )
         override suspend fun saveLocal(reference: String) = original
         override suspend fun exportBase64(reference: String, destination: OutputStream) {

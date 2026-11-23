@@ -15,11 +15,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -84,10 +84,17 @@ fun MediaImagePreviewContent(
     val image = initialImage?.takeIf {
         it.source != null && loaded.source == null && !loaded.failed && !loaded.deleted
     } ?: loaded
-    val link by remember(repository, reference) { repository.imageLink(reference) }.collectAsState(initial = null)
+    val flowLink by remember(repository, reference) { repository.imageLink(reference) }.collectAsState(initial = null)
+    var refreshedLink by remember(reference) { mutableStateOf<MediaLink?>(null) }
+    LaunchedEffect(flowLink, refreshedLink) {
+        if (refreshedLink != null && flowLink == refreshedLink) refreshedLink = null
+    }
+    val link = refreshedLink ?: flowLink
     val settings by repository.settings.collectAsState()
     val valid = rememberLinkValidity(link)
-    val isolated = reference.startsWith(MediaReferencePrefix) || image.info?.hasCloudObject == true
+    val previewSource = localFile ?: image.source
+    // 本地文件不走网络隔离 ImageLoader，避免生成云端链接后 hasCloudObject 变 true 导致整图与模糊底栏重解码闪烁。
+    val isolated = previewSource !is File && (reference.startsWith(MediaReferencePrefix) || image.info?.hasCloudObject == true)
     fun perform(action: suspend () -> Unit) {
         if (working) return
         working = true
@@ -112,7 +119,7 @@ fun MediaImagePreviewContent(
         if (image.deleted) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.media_image_deleted), color = MaterialTheme.extendColors.onScrim)
         } else {
-            MediaPreviewPicture(localFile ?: image.source, isolated, onDismiss, imageModifier,
+            MediaPreviewPicture(previewSource, isolated, onDismiss, imageModifier,
                 (loaded.info?.size ?: initialImageSize)?.aspectRatio, imagePlaceholder)
         }
     }) {
@@ -125,7 +132,7 @@ fun MediaImagePreviewContent(
             problem = problem,
             url = {
                 MediaPreviewUrlRow(image.info, link, valid, settings.connected, working) {
-                    perform { repository.refreshImageLink(reference) }
+                    perform { refreshedLink = repository.refreshImageLink(reference) }
                 }
             },
             actions = {
@@ -219,12 +226,12 @@ private fun MediaPreviewFrame(
 
 @Composable
 fun rememberLinkValidity(link: MediaLink?): Boolean {
-    val valid by produceState(link != null && link.isCurrent(), link) {
-        value = link != null && link.isCurrent()
-        val expiration = link?.expiresAt ?: return@produceState
+    var expired by remember(link) { mutableStateOf(false) }
+    LaunchedEffect(link) {
+        val expiration = link?.expiresAt ?: return@LaunchedEffect
         val remaining = expiration.toEpochMilli() - Instant.now().toEpochMilli()
         if (remaining > 0) delay(remaining)
-        value = false
+        expired = true
     }
-    return valid
+    return link != null && !expired && link.isCurrent()
 }

@@ -144,6 +144,11 @@ class MediaSettingsScreenTest {
         assertEquals("", R2MediaDraft.accessKey)
         assertEquals("", R2MediaDraft.secret)
         compose.onNodeWithText("当前云端存储：R2 · mio-media").assertIsDisplayed()
+        compose.onNodeWithText("测试当前连接").assertIsDisplayed()
+        compose.onNodeWithText("生成图片同时保存云端副本").assertIsDisplayed()
+        compose.onNodeWithText("Access Key ID（已加密保存）").assertIsDisplayed()
+        compose.onNodeWithText("Secret Access Key（已加密保存）").assertIsDisplayed()
+        compose.onNodeWithText("连接网关").assertDoesNotExist()
     }
 
     private class FakeMediaRepository(
@@ -153,7 +158,6 @@ class MediaSettingsScreenTest {
         override val settings: StateFlow<MediaSettings> = settingsState
         override suspend fun connectR2(endpoint: String, bucket: String, accessKey: String, secret: String) =
             onConnect(endpoint, bucket, accessKey, secret)
-        override suspend fun pair(gateway: String, code: String) = Unit
         override suspend fun testConnection() = Unit
         override suspend fun setCloudOutput(enabled: Boolean) = Unit
         override suspend fun usesImageUrls(provider: Provider, modelKey: String, wireId: String): Boolean = false
