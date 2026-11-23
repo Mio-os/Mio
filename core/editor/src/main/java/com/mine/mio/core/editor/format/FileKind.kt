@@ -14,7 +14,7 @@ enum class FileKind(val syntax: String?) {
     Html("xml"),
     Css("css"),
     Javascript("javascript"),
-    Typescript("javascript"),
+    Typescript("typescript"),
     Kotlin("kotlin"),
     Java("java"),
     Python("python"),

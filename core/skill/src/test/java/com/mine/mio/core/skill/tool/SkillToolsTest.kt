@@ -1,8 +1,17 @@
 package com.mine.mio.core.skill.tool
 
+import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCallContext
+import com.mine.mio.core.domain.tool.ToolCatalog
+import com.mine.mio.core.domain.tool.ToolOfferPolicy
+import com.mine.mio.core.domain.tool.ToolRevealRegistry
+import com.mine.mio.core.domain.tool.TurnIdentity
+import com.mine.mio.core.model.ToolDefinition
+import com.mine.mio.core.model.ToolResultContent
+import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.skill.SkillRepositoryImpl
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.nio.file.Files
@@ -73,5 +82,59 @@ class SkillToolsTest {
         assertTrue(result.isError)
         assertEquals(2, tools.size)
         assertTrue(tools.all { it.definition.group == "skill" })
+    }
+
+    @Test
+    fun loadSkillRevealsMatchingEligibleAllowedToolsOnly() = runTest {
+        assertTrue(repo.create("coder"))
+        assertTrue(
+            repo.writeText(
+                "coder",
+                "SKILL.md",
+                """
+                ---
+                name: coder
+                description: 读写代码并执行检查
+                allowed-tools: workenv_read workenv_shell(git:*) blocked_tool UnknownExternal
+                ---
+                请按步骤检查代码。
+                """.trimIndent(),
+            ),
+        )
+        val fakeCatalog = object : ToolCatalog {
+            private val items = listOf(
+                fakeTool("workenv_read", "workenv"),
+                fakeTool("workenv_shell", "workenv"),
+                fakeTool("blocked_tool", "danger"),
+            )
+            override fun all() = items
+            override fun findByName(name: String) = items.firstOrNull { it.definition.name == name }
+            override suspend fun refreshMCP(serverIds: List<String>) = Unit
+        }
+        val admissions = object : ToolOfferPolicy {
+            override suspend fun filterOffers(identity: TurnIdentity, tools: List<ToolDefinition>) =
+                tools.filterNot { it.name == "blocked_tool" }
+        }
+        val registry = ToolRevealRegistry()
+        val tools = skillTools(
+            repo = repo,
+            catalog = lazyOf(fakeCatalog),
+            revealRegistry = registry,
+            admissions = admissions,
+        )
+        val skillTool = tools.first { it.definition.name == "skill" }
+        val result = skillTool.invoke(
+            buildJsonObject { put("name", "coder") },
+            ToolCallContext(tool = skillTool, name = "skill", arguments = buildJsonObject { }, sessionId = "s-1"),
+        )
+        assertFalse(result.isError)
+        assertEquals(setOf("workenv_read", "workenv_shell"), registry.revealed("s-1"))
+        assertTrue(result.text.contains("已为本会话揭示：workenv_read, workenv_shell"))
+        assertFalse(result.text.contains("已为本会话揭示：blocked_tool"))
+    }
+
+    private fun fakeTool(name: String, group: String): Tool = object : Tool {
+        override val definition = ToolDefinition(name, "desc", buildJsonObject { }, ToolSource.LOCAL, group)
+        override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) = ToolResultContent("ok")
     }
 }

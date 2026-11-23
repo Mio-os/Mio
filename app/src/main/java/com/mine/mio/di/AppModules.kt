@@ -173,8 +173,15 @@ val appModule = module {
                 outDir = File(androidContext().cacheDir, "read_image"),
             ) +
             memoryTools(get(), get(), get()) +
-            // 技能两件套（#72 M6 D8）：skill_list 编目 + skill 全文回传；附属文件走 workenv skills/ 根
-            skillTools(get(), get()) +
+            // 技能两件套（#72 M6 D8）：skill_list 编目 + skill 全文回传（支持 allowed-tools 按策略揭示）；附属文件走 workenv skills/ 根
+            skillTools(
+                repo = get(),
+                project = get(),
+                catalog = lazy { get<ToolCatalog>() },
+                mcpServerRepo = get(),
+                revealRegistry = get(),
+                admissions = get(),
+            ) +
             // Mobile use 二十件（#82 M1+M2+M3）：无障碍通道 + 视觉通道 + ADB 通道（截图经 cacheDir 落盘回传模型；
             // 手势被拦截时 ADB input 兜底；adb_shell 危险模式走审批卡）
             mobileTools(get(), get(), get(), File(androidContext().cacheDir, "mobile_screenshot")) +

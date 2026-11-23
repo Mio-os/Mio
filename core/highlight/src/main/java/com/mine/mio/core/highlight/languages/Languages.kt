@@ -14,15 +14,26 @@ internal object Languages {
                 put(key, syntax)
             }
         }
+        register(BASH)
+        register(CPP)
+        register(CSS)
+        register(GO)
+        register(JAVA)
         register(JAVASCRIPT)
         register(JSON)
         register(KOTLIN)
+        register(MARKDOWN)
         register(PYTHON)
+        register(RUST)
+        register(SQL)
+        register(TYPESCRIPT)
         register(XML)
+        register(YAML)
     }
 
     // 内部子语法（名字不出现在 byAlias，不对外部调用方可见）。
     private val internalSyntaxes: Map<String, Syntax> = mapOf(
+        "bash-string" to BASH_STRING,
         "python-fstring" to PYTHON_FSTRING,
         "js-template" to JS_TEMPLATE,
         "kotlin-template" to KOTLIN_TEMPLATE,

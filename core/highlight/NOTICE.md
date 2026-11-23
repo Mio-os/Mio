@@ -14,8 +14,8 @@
   发射方式（整段单 scope / 按捕获组拆段 / 交子语言递归分词）。
 - `core/HighlightEngine.kt` = 无状态线性扫描器：逐位置锚定试规则，命中发 token 并跳过命中段，
   全不命中并入纯文本段。**每次调用自建 Matcher，零共享可变状态**——并发安全靠构造不靠锁。
-- `languages/` = 一文件一语言（Python / JavaScript / Kotlin / Json / Xml）+ `Languages.kt` 注册表
-  （名字/别名 → 语法；另有内部语法表登记模板串 / f-string 内文这类不出现在注册表的子语法）。
+- `languages/` = 一文件一语言（Python / JavaScript / TypeScript / Kotlin / Java / C-C++ / Go / Rust / SQL / JSON / YAML / XML-HTML / CSS / Markdown / Bash）+ `Languages.kt` 注册表
+  （名字/别名 → 语法；另有内部语法表登记模板串 / f-string / Bash 双引号内文这类不出现在注册表的子语法）。
 - 规模：**主体 10 个文件 383 行**（规则模型 57 + 引擎 97 + 门面 16 + token 模型 11 + 五语言 168 + 注册表 34）。
 
 ## ② 历史登记：vendored 时代与退役（2026-09-23 ~ 2026-10-05）
@@ -48,15 +48,13 @@ highlight.js 11.11.1      BSD-3-Clause, © 2006 Ivan Sagalaev   ← 算法 / 语
 
 ## ③ 行为基线 / 已知退化（**预期基线，不是 bug**）
 
-只收录 5 门语法（`json / javascript / xml / kotlin / python`）；加语言是受支持的一等操作
-（见 CLAUDE.md 第 5 条），但**默认不加**。当前退化登记：
+现收录 15 门常用语法（`json / javascript / typescript / xml(html) / css / kotlin / java / python / cpp(c) / go / rust / sql / yaml / markdown / bash`）；加语言是一等操作（见 `CLAUDE.md` 第 5 条）。当前退化登记：
 
 | 位置 | 退化表现 |
 |---|---|
-| `XmlLanguage.kt` `<style>` | 内文不着色（css 未收录，未设子语言规则；与旧引擎基线一致） |
-| `XmlLanguage.kt` `<script>` | **结构性**交 `JAVASCRIPT` 子语言（不做旧引擎的 relevance 竞争）；流式期未闭合时整块按普通标签着色，闭合后内文才按 JS 着色 |
-| `JavaScriptLanguage.kt` | 正则字面量 `/…/` 不着色——与除法运算无法在不解析语法树的前提下区分，误判代价高于漏判（**自研引擎的有意取舍**，替代旧引擎的 graphql 模板串退化） |
-| 全部语言 | 流式期未闭合的字符串 / 注释 / 标签落回纯文本，闭合后自然着色（线性扫描的自然性质，非特判） |
+| `XmlLanguage.kt` `<script>` / `<style>` | **结构性**分别交 `JAVASCRIPT` / `CSS` 子语言；流式期未闭合时整块按普通标签着色，闭合后内文才按子语言着色 |
+| `JavaScriptLanguage.kt` / `TypeScriptLanguage.kt` | 正则字面量 `/…/` 不着色——与除法运算无法在不解析语法树的前提下区分，误判代价高于漏判（**自研引擎的有意取舍**） |
+| 全部语言 | 流式期未闭合的字符串 / 注释 / 标签 / 围栏落回纯文本，闭合后自然着色（线性扫描的自然性质，非特判） |
 
 任一层退化都保证「拿到能直接渲染的文本」，最坏情况 = 纯文本样子。
 
@@ -64,17 +62,14 @@ highlight.js 11.11.1      BSD-3-Clause, © 2006 Ivan Sagalaev   ← 算法 / 语
 
 | 文件 | 用例数 | 内容 |
 |---|---|---|
-| `Samples.kt` | — | 5 个语法各一段样例句（golden 与 API 用例共用，避免两处漂移） |
-| `LanguageGoldenTest.kt` | 6 | 语法分词 golden + 全语法 roundtrip 不变式 + 结构锁（token 数：python 31 / xml 15 / json 18 / kotlin 19 / javascript 20） |
-| `CodeHighlighterTest.kt` | 13 | API 边界（空串 / 未知语言 / 别名 / 大小写与空白）+ 前缀截断鲁棒性 + 并发守卫 |
+| `Samples.kt` | — | 15 个语法各一段样例句（golden 与 API / 并发用例共用，避免两处漂移） |
+| `LanguageGoldenTest.kt` | 6 | 原 5 门语法分词 golden + roundtrip 不变式 + 结构锁（python 31 / xml 15 / json 18 / kotlin 19 / javascript 20） |
+| `ExtendedLanguageGoldenTest.kt` | 6 | 新增 10 门语言 + HTML `<style>` 子语言语义 scope 与 roundtrip 回归 |
+| `CodeHighlighterTest.kt` | 13 | API 边界（空串 / 未知语言 / 15 门别名 / 大小写与空白）+ 全部 15 语言前缀截断鲁棒性 + 并发守卫 |
 
-**方法**：golden 断言是人工核对过的语义期望（2026-10-05 引擎换代时重立的新基线），配合两条
-廉价不变式——roundtrip（token 拼回原文）与 token 数结构锁。**改规则顺序 / 增删规则 /
-改 `Samples.kt` = 改基线**：先临时打印实际分词人工复核，再更新预期，不许看着失败信息照抄。
+**方法**：golden 断言是人工核对过的语义期望，配合两条廉价不变式——roundtrip（token 拼回原文）与 token 数结构锁。**改规则顺序 / 增删规则 / 改 `Samples.kt` 原五语言 = 改基线**：先临时打印实际分词人工复核，再更新预期，不许看着失败信息照抄。
 
-**回归门**：`./gradlew :core:highlight:test`（19 例）。动引擎或语言文件后必须跑；消费侧补
-`:feature:chat:test`。并发用例（共享实例多线程 + 热态 200 次重复）锁「引擎无共享可变状态」
-这一设计性质，**不得删**。
+**回归门**：`./gradlew :core:highlight:test`（25 例）。动引擎或语言文件后必须跑；消费侧补 `:feature:chat:testDebugUnitTest` 与 `:core:editor:testDebugUnitTest`。并发用例（共享实例多线程 + 热态 200 次重复）锁「引擎无共享可变状态」这一设计性质，**不得删**。
 
 ## ⑤ 消费方（自研，不在本模块）
 

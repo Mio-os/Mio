@@ -25,8 +25,8 @@ class CodeHighlighterTest {
 
     @Test
     fun `未知语言退化为单个纯文本 token`() {
-        val code = "fn main() { println!(\"hi\"); }"
-        assertEquals(listOf(HighlightToken.Plain(code)), highlighter.highlight(code, "rust"))
+        val code = "DISPLAY 'HI'."
+        assertEquals(listOf(HighlightToken.Plain(code)), highlighter.highlight(code, "cobol"))
     }
 
     @Test
@@ -45,20 +45,29 @@ class CodeHighlighterTest {
 
     @Test
     fun `支持的内建语言与别名`() {
-        // 五个内建语法的全部别名。
+        // 十五门内建语法的全部别名。
         listOf(
             "python", "py", "gyp", "ipython",
-            "xml", "html", "xhtml", "rss", "atom", "xjb", "xsd", "xsl", "plist", "wsf", "svg",
+            "xml", "html", "htm", "xhtml", "rss", "atom", "xjb", "xsd", "xsl", "plist", "wsf", "svg",
             "json", "jsonc", "json5",
             "kotlin", "kt", "kts",
             "javascript", "js", "jsx", "mjs", "cjs",
+            "typescript", "ts", "tsx", "mts", "cts",
+            "markdown", "md", "mkdown", "mkd",
+            "bash", "sh", "shell", "zsh",
+            "java", "jsp",
+            "cpp", "c", "cc", "cxx", "c++", "h", "hh", "hpp", "hxx",
+            "go", "golang",
+            "rust", "rs",
+            "sql", "sqlite", "postgres", "postgresql", "mysql",
+            "yaml", "yml",
+            "css", "scss", "less",
         ).forEach { assertTrue(highlighter.supports(it), "应支持别名 $it") }
     }
 
     @Test
     fun `未收录的语言不支持`() {
-        // rust / css 等语法未收录。
-        listOf("rust", "css", "graphql", "handlebars", "java", "swift", "plaintext", "")
+        listOf("cobol", "graphql", "handlebars", "swift", "plaintext", "")
             .forEach { assertFalse(highlighter.supports(it), "不应支持 $it") }
     }
 
