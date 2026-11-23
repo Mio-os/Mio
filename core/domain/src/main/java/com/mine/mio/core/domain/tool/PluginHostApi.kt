@@ -110,6 +110,7 @@ data class PluginAgentStatus(
 // 仅承载标准化领域能力，不替外部插件做任何具体业务决策。
 interface PluginHostApi {
     val extended: PluginHostExtendedApi? get() = null
+    val media: PluginMediaApi? get() = null
 
     fun log(pluginId: String, level: String, message: String)
 

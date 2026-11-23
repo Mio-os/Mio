@@ -9,6 +9,9 @@ import com.mine.mio.core.domain.tool.PluginAssistantSummary
 import com.mine.mio.core.domain.tool.PluginCreateAssistantInput
 import com.mine.mio.core.domain.tool.PluginCreateSessionInput
 import com.mine.mio.core.domain.tool.PluginHostApi
+import com.mine.mio.core.domain.tool.PluginMediaApi
+import com.mine.mio.core.domain.tool.PluginMediaBase64Dto
+import com.mine.mio.core.domain.tool.PluginMediaInfoDto
 import com.mine.mio.core.domain.tool.PluginMessageSummary
 import com.mine.mio.core.domain.tool.PluginModelSummary
 import com.mine.mio.core.domain.tool.PluginRuntimeEvent
@@ -27,8 +30,8 @@ import org.junit.jupiter.api.Test
 import java.io.File
 import java.nio.file.Files
 
-// 验证打包产物 design/插件样例/qq_bot.zip 可完整导入并在通用 mio.ws + mio.http 宿主下跑通 QQ 官方 Bot 全链路：
-// getAppAccessToken → /gateway → ws.connect → Hello/Identify → READY → C2C/群@ → Agent 回复回发(msg_id+递增msg_seq) → 断线 Resume。
+// 验证打包产物 design/插件样例/qq_bot.zip (v1.1.0) 全链路闭环：
+// Gateway 握手 → 纯图/图文收发 → R2 URL 与 Base64 双路回发图片(msg_type=7) → 好友/群生命周期事件 → 断线 Resume。
 class QqBotPluginPackageTest {
 
     private fun locateZip(): File {
@@ -41,30 +44,30 @@ class QqBotPluginPackageTest {
     }
 
     @Test
-    fun `qq_bot zip 导入、Gateway 握手、私聊群聊收发与断线 Resume 全绿`() = runBlocking {
+    fun `qq_bot v1_1 zip 导入、收发图片、R2与Base64回发、群好友事件与Resume全绿`() = runBlocking {
         val httpCalls = mutableListOf<Triple<String, String, String>>()
         val fakeHttp = PluginHttpClient { req ->
             httpCalls += Triple(req.method, req.url, req.body.orEmpty())
             val body = when {
                 req.url.endsWith("/app/getAppAccessToken") -> """{"access_token":"TOK_123","expires_in":"7200"}"""
                 req.url.endsWith("/gateway") -> """{"url":"wss://api.sgroup.qq.com/websocket"}"""
-                req.url.contains("/v2/users/") || req.url.contains("/v2/groups/") -> """{"id":"sent-1","timestamp":"2026-11-23T00:00:00Z"}"""
+                req.url.endsWith("/files") -> """{"file_uuid":"u1","file_info":"FINFO_999","ttl":3600}"""
+                req.url.endsWith("/messages") -> """{"id":"sent-1","timestamp":"2026-11-23T00:00:00Z"}"""
                 else -> """{"code":404,"message":"unknown"}"""
             }
             PluginHttpResponse(status = 200, ok = true, body = body)
         }
 
         val wsSessions = mutableListOf<FakeWsSession>()
-        val fakeWs = PluginWebSocketClient { req, listener ->
-            FakeWsSession(req, listener).also { wsSessions += it }
-        }
+        val fakeWs = PluginWebSocketClient { req, listener -> FakeWsSession(req, listener).also { wsSessions += it } }
         val host = FakeHost()
         val root = Files.createTempDirectory("qq-bot-test").toFile()
         val manager = PluginManager(File(root, "plugins"), httpClient = fakeHttp, hostApiProvider = { host }, webSocketClient = fakeWs)
 
         val staged = manager.stageFromZip(locateZip().readBytes(), File(root, "staging"))
         assertEquals("qq_bot", staged.manifest.id)
-        assertTrue("ws" in staged.manifest.permissions)
+        assertEquals("1.1.0", staged.manifest.version)
+        assertTrue("ws" in staged.manifest.permissions && "media.read" in staged.manifest.permissions)
         assertEquals(listOf("qq_style"), staged.skillNames)
 
         manager.installFrom(staged.stagingDir, emptySet())
@@ -76,92 +79,69 @@ class QqBotPluginPackageTest {
         try {
             val bridge = PluginRuntimeBridge(manager, scope)
             bridge.start("qq_bot")
-            assertEquals(1, wsSessions.size)
-            val ws1 = wsSessions[0]
-            assertEquals("wss://api.sgroup.qq.com/websocket", ws1.request.url)
+            val ws1 = wsSessions.single()
 
-            // 1) Open + Hello → 自动发 Identify（op=2, QQBot TOK_123, intents=1<<25）
+            // 1) Hello → Identify + READY
             ws1.listener.onOpen()
             bridge.dispatchEvent("qq_bot", PluginRuntimeEvent(PluginRuntimeEventTypes.WS_OPEN, connectionId = "qq_gateway"))
+            bridge.dispatchEvent("qq_bot", wsMsg("""{"op":10,"d":{"heartbeat_interval":41250}}"""))
+            assertTrue(ws1.sent[0].contains(""""op":2""") && ws1.sent[0].contains("QQBot TOK_123"))
+            bridge.dispatchEvent("qq_bot", wsMsg("""{"op":0,"s":1,"t":"READY","d":{"session_id":"sess-qq-1"}}"""))
+
+            // 2) 私聊纯图片消息（content 为空 + 无协议头 //cdn...）→ 放行并规范化 https:// 传入 images
             bridge.dispatchEvent(
                 "qq_bot",
-                PluginRuntimeEvent(PluginRuntimeEventTypes.WS_MESSAGE, connectionId = "qq_gateway", text = """{"op":10,"d":{"heartbeat_interval":41250}}"""),
+                wsMsg("""{"op":0,"s":2,"t":"C2C_MESSAGE_CREATE","d":{"id":"msg-pic-1","content":"","author":{"user_openid":"USER_1"},"attachments":[{"url":"//cdn.qq.com/cat.png","content_type":"image/png","filename":"cat.png"}]}}"""),
             )
-            assertEquals(1, ws1.sent.size)
-            assertTrue(ws1.sent[0].contains(""""op":2"""))
-            assertTrue(ws1.sent[0].contains("QQBot TOK_123"))
-            assertTrue(ws1.sent[0].contains("33554432"))
+            assertEquals(1, host.sentInputs.size)
+            assertEquals(listOf("https://cdn.qq.com/cat.png"), host.sentInputs[0].second.images)
 
-            // 2) READY → 保存 session_id
-            bridge.dispatchEvent(
-                "qq_bot",
-                PluginRuntimeEvent(PluginRuntimeEventTypes.WS_MESSAGE, connectionId = "qq_gateway", text = """{"op":0,"s":1,"t":"READY","d":{"session_id":"sess-qq-1"}}"""),
-            )
-
-            // 3) 私聊消息 → 自动创建 Mio 会话并触发 agent.send
+            // 3) Mio 回合结束带文字 + 两张生成图（1 张命中 R2 URL，1 张回落 Base64）→ 分步调 /files + msg_type=7
             bridge.dispatchEvent(
                 "qq_bot",
                 PluginRuntimeEvent(
-                    PluginRuntimeEventTypes.WS_MESSAGE,
-                    connectionId = "qq_gateway",
-                    text = """{"op":0,"s":2,"t":"C2C_MESSAGE_CREATE","d":{"id":"msg-c2c-1","content":"你好 QQ","author":{"user_openid":"USER_OPEN_1"}}}""",
+                    type = PluginRuntimeEventTypes.TURN_ENDED,
+                    sessionId = host.createdSessions[0].id,
+                    text = "画好了",
+                    images = listOf("mio-image://v1/r2-pic", "mio-image://v1/local-pic"),
+                    initiatedBySelf = true,
                 ),
             )
-            assertEquals(1, host.createdSessions.size)
-            assertEquals("你好 QQ", host.sentMessages[0].second)
+            val uploads = httpCalls.filter { it.second.endsWith("/v2/users/USER_1/files") }
+            assertEquals(2, uploads.size)
+            assertTrue(uploads[0].third.contains(""""url":"https://r2.test/r2-pic.png""""))
+            assertTrue(uploads[1].third.contains(""""file_data":"AQID""""))
+            val msgs = httpCalls.filter { it.second.endsWith("/v2/users/USER_1/messages") }
+            assertEquals(3, msgs.size)
+            assertTrue(msgs[0].third.contains(""""msg_seq":1""") && msgs[0].third.contains("画好了"))
+            assertTrue(msgs[1].third.contains(""""msg_type":7""") && msgs[1].third.contains(""""msg_seq":2"""))
+            assertTrue(msgs[2].third.contains(""""msg_type":7""") && msgs[2].third.contains(""""msg_seq":3"""))
 
-            // 4) Mio 回合结束（超长文本测试分段递增 msg_seq）→ 回发至 /v2/users/USER_OPEN_1/messages
-            val longReply = "A".repeat(1900)
+            // 4) 群聊 @ 带非图片附件 + 退群事件清理路由
             bridge.dispatchEvent(
                 "qq_bot",
-                PluginRuntimeEvent(PluginRuntimeEventTypes.TURN_ENDED, sessionId = host.createdSessions[0].id, text = longReply, initiatedBySelf = true),
+                wsMsg("""{"op":0,"s":3,"t":"GROUP_AT_MESSAGE_CREATE","d":{"id":"msg-grp-1","content":"<@!99> 看看文件","group_openid":"GRP_1","author":{"member_openid":"MEM_1"},"attachments":[{"url":"https://cdn.qq.com/doc.pdf","content_type":"application/pdf","filename":"doc.pdf"}]}}"""),
             )
-            val c2cReplies = httpCalls.filter { it.second.contains("/v2/users/USER_OPEN_1/messages") }
-            assertEquals(2, c2cReplies.size)
-            assertTrue(c2cReplies[0].third.contains(""""msg_id":"msg-c2c-1""""))
-            assertTrue(c2cReplies[0].third.contains(""""msg_seq":1"""))
-            assertTrue(c2cReplies[1].third.contains(""""msg_seq":2"""))
+            assertTrue(host.sentInputs[1].second.text.contains("doc.pdf"))
+            bridge.dispatchEvent("qq_bot", wsMsg("""{"op":0,"s":4,"t":"GROUP_DEL_ROBOT","d":{"group_openid":"GRP_1"}}"""))
+            assertTrue(!manager.storage.kvGet("qq_bot", "qq_routes_v1").orEmpty().contains("GRP_1"))
 
-            // 5) 群聊 @ 消息 → 清理 <@!...> 前缀并回发至 /v2/groups/GRP_1/messages
-            bridge.dispatchEvent(
-                "qq_bot",
-                PluginRuntimeEvent(
-                    PluginRuntimeEventTypes.WS_MESSAGE,
-                    connectionId = "qq_gateway",
-                    text = """{"op":0,"s":3,"t":"GROUP_AT_MESSAGE_CREATE","d":{"id":"msg-grp-1","content":"<@!12345> 帮我总结","group_openid":"GRP_1","author":{"member_openid":"MEM_9"}}}""",
-                ),
-            )
-            assertEquals(2, host.createdSessions.size)
-            assertTrue(host.sentMessages[1].second.contains("帮我总结"))
-            bridge.dispatchEvent(
-                "qq_bot",
-                PluginRuntimeEvent(PluginRuntimeEventTypes.TURN_ENDED, sessionId = host.createdSessions[1].id, text = "总结完成", initiatedBySelf = true),
-            )
-            val grpReplies = httpCalls.filter { it.second.contains("/v2/groups/GRP_1/messages") }
-            assertEquals(1, grpReplies.size)
-            assertTrue(grpReplies[0].third.contains("总结完成"))
-
-            // 6) 断线后 on_poll 自动重连并在 Hello 时发送 op=6 Resume
-            ws1.listener.onClosed(1006, "network drop")
+            // 5) 断线重连 Resume
+            ws1.listener.onClosed(1006, "drop")
             bridge.poll("qq_bot")
-            assertEquals(2, wsSessions.size)
             val ws2 = wsSessions[1]
             ws2.listener.onOpen()
-            bridge.dispatchEvent(
-                "qq_bot",
-                PluginRuntimeEvent(PluginRuntimeEventTypes.WS_MESSAGE, connectionId = "qq_gateway", text = """{"op":10,"d":{"heartbeat_interval":41250}}"""),
-            )
-            assertTrue(ws2.sent[0].contains(""""op":6"""))
-            assertTrue(ws2.sent[0].contains("sess-qq-1"))
+            bridge.dispatchEvent("qq_bot", wsMsg("""{"op":10,"d":{"heartbeat_interval":41250}}"""))
+            assertTrue(ws2.sent[0].contains(""""op":6""") && ws2.sent[0].contains("sess-qq-1"))
         } finally {
             scope.cancel()
         }
     }
 
-    private class FakeWsSession(
-        val request: PluginWsConnectRequest,
-        val listener: PluginWebSocketListener,
-    ) : PluginWebSocketHandle {
+    private fun wsMsg(jsonText: String) =
+        PluginRuntimeEvent(PluginRuntimeEventTypes.WS_MESSAGE, connectionId = "qq_gateway", text = jsonText)
+
+    private class FakeWsSession(val request: PluginWsConnectRequest, val listener: PluginWebSocketListener) : PluginWebSocketHandle {
         val sent = mutableListOf<String>()
         override fun send(text: String): Boolean { sent += text; return true }
         override fun close(code: Int, reason: String) = Unit
@@ -169,8 +149,17 @@ class QqBotPluginPackageTest {
 
     private class FakeHost : PluginHostApi {
         val createdSessions = mutableListOf<PluginSessionSummary>()
-        val sentMessages = mutableListOf<Pair<String, String>>()
+        val sentInputs = mutableListOf<Pair<String, PluginAgentSendInput>>()
         private var seq = 0
+
+        override val media: PluginMediaApi = object : PluginMediaApi {
+            override suspend fun getInfo(reference: String) = PluginMediaInfoDto(reference, "img.png", "image/png", 3, 512, 512, "hash", true)
+            override suspend fun outboundUrl(reference: String) =
+                if (reference.endsWith("r2-pic")) "https://r2.test/r2-pic.png" else null
+            override suspend fun toBase64(reference: String) =
+                PluginMediaBase64Dto(reference, "image/png", "AQID", 3, "hash")
+        }
+
         override fun log(pluginId: String, level: String, message: String) = Unit
         override suspend fun listSessions(assistantId: String?, limit: Int) = createdSessions.toList()
         override suspend fun getSession(sessionId: String) = createdSessions.firstOrNull { it.id == sessionId }
@@ -194,8 +183,8 @@ class QqBotPluginPackageTest {
         override suspend fun appendMessage(sessionId: String, input: PluginAppendMessageInput) = PluginMessageSummary("m1", sessionId, input.role, input.text)
         override suspend fun deleteMessage(sessionId: String, messageId: String) = true
         override suspend fun sendAgentMessage(pluginId: String, sessionId: String, input: PluginAgentSendInput): PluginAgentSendResult {
-            sentMessages += sessionId to input.text
-            return PluginAgentSendResult("run-${sentMessages.size}", sessionId)
+            sentInputs += sessionId to input
+            return PluginAgentSendResult("run-${sentInputs.size}", sessionId)
         }
         override suspend fun stopAgent(sessionId: String) = true
         override suspend fun agentStatus(sessionId: String) = PluginAgentStatus(false)

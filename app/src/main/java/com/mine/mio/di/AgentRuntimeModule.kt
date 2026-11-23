@@ -215,6 +215,9 @@ internal val agentRuntimeModule = module {
             toolDispatcher = lazy { koin.get() },
         )
     }
+    single<com.mine.mio.core.domain.tool.PluginMediaApi> {
+        com.mine.mio.core.runtime.PluginMediaApiImpl(get())
+    }
     single<com.mine.mio.core.domain.tool.PluginHostApi> {
         val koin = getKoin()
         com.mine.mio.core.runtime.PluginHostApiImpl(
@@ -234,6 +237,7 @@ internal val agentRuntimeModule = module {
                 koin.get<SessionLifecycleCommands>().deleteSessions(listOf(sessionId))
             },
             extended = get(),
+            media = get(),
         )
     }
     single {
