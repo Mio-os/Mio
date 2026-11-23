@@ -112,51 +112,51 @@ internal object PluginConfigBridges {
     }
 
     val MIO_CONFIG_PREAMBLE: String = """
-        (function() {
-          var st = {};
-          if (typeof __mio_settings_profile === "function") {
-            st.userProfile = function() { return JSON.parse(__mio_settings_profile()); };
-            st.globalConfig = function() { return JSON.parse(__mio_settings_global()); };
-            st.selection = function() { return JSON.parse(__mio_settings_selection()); };
-            st.theme = function() { return JSON.parse(__mio_settings_theme()); };
+        (() => {
+          const st = {};
+          if (__mio_has("__mio_settings_profile")) {
+            st.userProfile = async () => JSON.parse(await __mio_call("__mio_settings_profile", []));
+            st.globalConfig = async () => JSON.parse(await __mio_call("__mio_settings_global", []));
+            st.selection = async () => JSON.parse(await __mio_call("__mio_settings_selection", []));
+            st.theme = async () => JSON.parse(await __mio_call("__mio_settings_theme", []));
           }
-          if (typeof __mio_settings_update_profile === "function") {
-            st.updateUserProfile = function(p) { return JSON.parse(__mio_settings_update_profile(JSON.stringify(p || {}))); };
-            st.updateGlobalConfig = function(p) { return JSON.parse(__mio_settings_update_global(JSON.stringify(p || {}))); };
-            st.select = function(p) { return JSON.parse(__mio_settings_select(JSON.stringify(p || {}))); };
+          if (__mio_has("__mio_settings_update_profile")) {
+            st.updateUserProfile = async (p) => JSON.parse(await __mio_call("__mio_settings_update_profile", [JSON.stringify(p || {})]));
+            st.updateGlobalConfig = async (p) => JSON.parse(await __mio_call("__mio_settings_update_global", [JSON.stringify(p || {})]));
+            st.select = async (p) => JSON.parse(await __mio_call("__mio_settings_select", [JSON.stringify(p || {})]));
           }
           if (Object.keys(st).length > 0) mio.settings = st;
 
-          if (typeof __mio_stats_usage === "function") {
+          if (__mio_has("__mio_stats_usage")) {
             mio.stats = {
-              usage: function() { return JSON.parse(__mio_stats_usage()); },
-              storage: function() { return JSON.parse(__mio_stats_storage()); },
-              jobs: function() { return JSON.parse(__mio_stats_jobs()); }
+              usage: async () => JSON.parse(await __mio_call("__mio_stats_usage", [])),
+              storage: async () => JSON.parse(await __mio_call("__mio_stats_storage", [])),
+              jobs: async () => JSON.parse(await __mio_call("__mio_stats_jobs", []))
             };
           }
 
-          var pr = {};
-          if (typeof __mio_providers_list === "function") {
-            pr.list = function() { return JSON.parse(__mio_providers_list()); };
-            pr.get = function(id) { return JSON.parse(__mio_providers_get(String(id || ""))); };
+          const pr = {};
+          if (__mio_has("__mio_providers_list")) {
+            pr.list = async () => JSON.parse(await __mio_call("__mio_providers_list", []));
+            pr.get = async (id) => JSON.parse(await __mio_call("__mio_providers_get", [String(id ?? "")]));
           }
-          if (typeof __mio_providers_upsert === "function") {
-            pr.upsert = function(obj) { return JSON.parse(__mio_providers_upsert(JSON.stringify(obj || {}))); };
-            pr.delete = function(id) { return __mio_providers_delete(String(id || "")) === "true"; };
+          if (__mio_has("__mio_providers_upsert")) {
+            pr.upsert = async (obj) => JSON.parse(await __mio_call("__mio_providers_upsert", [JSON.stringify(obj || {})]));
+            pr.delete = async (id) => (await __mio_call("__mio_providers_delete", [String(id ?? "")])) === "true";
             if (!mio.models) mio.models = {};
-            mio.models.upsert = function(obj) { return JSON.parse(__mio_models_upsert(JSON.stringify(obj || {}))); };
-            mio.models.delete = function(id) { return __mio_models_delete(String(id || "")) === "true"; };
+            mio.models.upsert = async (obj) => JSON.parse(await __mio_call("__mio_models_upsert", [JSON.stringify(obj || {})]));
+            mio.models.delete = async (id) => (await __mio_call("__mio_models_delete", [String(id ?? "")])) === "true";
           }
           if (Object.keys(pr).length > 0) mio.providers = pr;
 
-          var mc = {};
-          if (typeof __mio_mcp_list === "function") {
-            mc.list = function() { return JSON.parse(__mio_mcp_list()); };
-            mc.get = function(id) { return JSON.parse(__mio_mcp_get(String(id || ""))); };
+          const mc = {};
+          if (__mio_has("__mio_mcp_list")) {
+            mc.list = async () => JSON.parse(await __mio_call("__mio_mcp_list", []));
+            mc.get = async (id) => JSON.parse(await __mio_call("__mio_mcp_get", [String(id ?? "")]));
           }
-          if (typeof __mio_mcp_upsert === "function") {
-            mc.upsert = function(obj) { return JSON.parse(__mio_mcp_upsert(JSON.stringify(obj || {}))); };
-            mc.delete = function(id) { return __mio_mcp_delete(String(id || "")) === "true"; };
+          if (__mio_has("__mio_mcp_upsert")) {
+            mc.upsert = async (obj) => JSON.parse(await __mio_call("__mio_mcp_upsert", [JSON.stringify(obj || {})]));
+            mc.delete = async (id) => (await __mio_call("__mio_mcp_delete", [String(id ?? "")])) === "true";
           }
           if (Object.keys(mc).length > 0) mio.mcp = mc;
         })();

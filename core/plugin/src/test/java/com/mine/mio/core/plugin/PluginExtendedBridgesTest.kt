@@ -42,7 +42,7 @@ class PluginExtendedBridgesTest {
 
     @Test
     fun `只读权限只挂读方法，未声明的写方法与工具调用一律 undefined`() = runBlocking {
-        val manager = PluginManager(tempDir("p3-ro"), hostApiProvider = { StubHost(FakeExtended()) })
+        val manager = PluginManager(tempDir("p3-ro"), hostApiProvider = { StubHost(FakeExtended()) }, jsEngine = NodeTestJsEngine())
         val staging = tempDir("p3-ro-stage")
         File(staging, "manifest.json").writeText(
             """
@@ -57,7 +57,7 @@ class PluginExtendedBridgesTest {
         )
         File(staging, "main.js").writeText(
             """
-            function probe() {
+            async function probe() {
               return JSON.stringify({
                 memRead: typeof mio.memory.list,
                 memWrite: typeof mio.memory.write,
@@ -84,7 +84,7 @@ class PluginExtendedBridgesTest {
     @Test
     fun `声明全部二期扩展权限时 tools memory knowledge presets worldbooks regex 全通`() = runBlocking {
         val ext = FakeExtended()
-        val manager = PluginManager(tempDir("p3-full"), hostApiProvider = { StubHost(ext) })
+        val manager = PluginManager(tempDir("p3-full"), hostApiProvider = { StubHost(ext) }, jsEngine = NodeTestJsEngine())
         val staging = tempDir("p3-full-stage")
         File(staging, "manifest.json").writeText(
             """
@@ -99,15 +99,15 @@ class PluginExtendedBridgesTest {
         )
         File(staging, "main.js").writeText(
             """
-            function run_all() {
-              var tools = mio.tools.list();
-              var callRes = mio.tools.call("web_search", { q: "mio" });
-              var wMem = mio.memory.write({ scopeType: "global", category: "profile", name: "prefs", content: "likes kotlin" });
-              var rMem = mio.memory.read({ scopeType: "global", category: "profile", name: "prefs" });
-              var kbHit = mio.knowledge.search("kb-1", "架构", 2);
-              var preset = mio.presets.upsert({ name: "默认预设", entries: [] });
-              var wb = mio.worldbooks.upsert({ name: "设定书", entries: [] });
-              var rx = mio.regex.upsert({ name: "去空行", findRegex: "\\n\\n", replaceString: "\\n" });
+            async function run_all() {
+              const tools = await mio.tools.list();
+              const callRes = await mio.tools.call("web_search", { q: "mio" });
+              const wMem = await mio.memory.write({ scopeType: "global", category: "profile", name: "prefs", content: "likes kotlin" });
+              const rMem = await mio.memory.read({ scopeType: "global", category: "profile", name: "prefs" });
+              const kbHit = await mio.knowledge.search("kb-1", "架构", 2);
+              const preset = await mio.presets.upsert({ name: "默认预设", entries: [] });
+              const wb = await mio.worldbooks.upsert({ name: "设定书", entries: [] });
+              const rx = await mio.regex.upsert({ name: "去空行", findRegex: "\\n\\n", replaceString: "\\n" });
               return JSON.stringify({
                 toolCount: tools.length,
                 callText: callRes.text,

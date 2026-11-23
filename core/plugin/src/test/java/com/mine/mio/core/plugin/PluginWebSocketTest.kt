@@ -47,7 +47,7 @@ class PluginWebSocketTest {
 
     @Test
     fun `未声明 ws 权限时沙箱内 mio_ws 为 undefined`() {
-        val manager = PluginManager(tempDir("ws-gate"))
+        val manager = PluginManager(tempDir("ws-gate"), jsEngine = NodeTestJsEngine())
         val staging = tempDir("ws-gate-stage")
         File(staging, "manifest.json").writeText(
             """
@@ -60,7 +60,7 @@ class PluginWebSocketTest {
             }
             """.trimIndent(),
         )
-        File(staging, "main.js").writeText("""function probe() { return typeof mio.ws; }""")
+        File(staging, "main.js").writeText("""async function probe() { return typeof mio.ws; }""")
         manager.installFrom(staging, emptySet())
         val tool = manager.pluginTools().single()
         val res = runBlocking {
@@ -75,7 +75,7 @@ class PluginWebSocketTest {
     @Test
     fun `连接收发、代次隔离、上限限制与停用释放全绿`() = runBlocking {
         val fakeClient = FakeWsClient()
-        val manager = PluginManager(tempDir("ws-hub"), webSocketClient = fakeClient)
+        val manager = PluginManager(tempDir("ws-hub"), webSocketClient = fakeClient, jsEngine = NodeTestJsEngine())
         val staging = tempDir("ws-hub-stage")
         File(staging, "manifest.json").writeText(
             """
@@ -94,14 +94,14 @@ class PluginWebSocketTest {
         )
         File(staging, "main.js").writeText(
             """
-            function on_start() {
-              mio.ws.connect("wss://example.test/gw", { connectionId: "main", headers: { "X-Test": "1" } });
+            async function on_start() {
+              await mio.ws.connect("wss://example.test/gw", { connectionId: "main", headers: { "X-Test": "1" } });
             }
-            function on_event(ev) {
+            async function on_event(ev) {
               if (ev.type === "ws.open") {
-                mio.ws.send({ ping: 1 }, ev.connectionId);
+                await mio.ws.send({ ping: 1 }, ev.connectionId);
               } else if (ev.type === "ws.message") {
-                mio.kv.set("last_msg", ev.text);
+                await mio.kv.set("last_msg", ev.text);
               }
             }
             """.trimIndent(),

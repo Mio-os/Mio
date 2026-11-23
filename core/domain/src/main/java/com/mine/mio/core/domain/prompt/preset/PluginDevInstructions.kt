@@ -48,24 +48,25 @@ Declare only the permissions actually needed (undeclared namespaces are `undefin
 - **Tier 3 (High-risk write/sensitive, forced second confirmation on install)**: `sessions.write`, `messages.write`, `assistants.write`, `tools.invoke`, `memory.write`, `presets.write`, `media.write`, `workenv.write`, `flows.write`, `automation.write`, `skills.write`, `sessions.fork`, `settings.write`, `providers.read`, `providers.write`, `mcp.read`, `mcp.write`, `backup.manage`, `storage.clean`, `debug.read`, `device.control`.
 
 ### 3. main.js Runtime & Mio Host APIs
-Runtime is a sandboxed **ES5 Rhino** engine: use `var` and `function` only — **no** `const`/`let`, arrow functions, template literals, `Promise`, `async`/`await`, `fetch`, `require`, `fs`, Java, or Android classes. `JSON.parse`/`JSON.stringify` are available.
+Runtime is Google Jetpack **JavaScriptEngine** (out-of-process isolated **V8**, ES2023+): `const`/`let`, arrow functions, template literals, `Promise`, `async`/`await`, `Promise.all`, `JSON`, `Map`/`Set`, `ArrayBuffer` are all natively supported; no DOM, `fetch`, `require`, `fs`, Java, or Android classes.
+- **Important**: Every `mio.*` host API is **asynchronous** (returns a `Promise`). Declare tool functions and runtime hooks as `async function` and `await` all `mio.*` calls (use `Promise.all(...)` when issuing independent concurrent HTTP/host calls).
 - **Always available (plugin-isolated)**:
-  - `mio.config.get(key)` / `mio.config.all()`
-  - `mio.kv.get(key)` / `set(key, val)` / `remove(key)` / `keys()` / `getJson(key, fallback)` / `setJson(key, obj)` (512 KB cap)
-  - `mio.log.info(msg)` / `warn(msg)` / `error(msg)`
-- **Permission-gated APIs**:
-  - `http`: `mio.http.request({ url, method, headers, body, timeoutMs, responseType?: "text"|"base64", multipart?: [{ name, value?, filename?, contentType?, base64? }] })` / `get(url, headers)` / `post(url, body, headers)`.
-  - `ws`: `mio.ws.connect(url, { connectionId?, headers? })` / `send(textOrObj, connectionId?)` / `close(code?, reason?, connectionId?)` / `status(connectionId?)` / `list()` (frames delivered via `onEvent` `ws.open`/`ws.message`/`ws.closed`/`ws.error`).
+  - `await mio.config.get(key)` / `await mio.config.all()`
+  - `await mio.kv.get(key)` / `set(key, val)` / `remove(key)` / `keys()` / `getJson(key, fallback)` / `setJson(key, obj)` (512 KB cap)
+  - `mio.log.info(msg)` / `warn(msg)` / `error(msg)` (returns Promise; may be awaited or fire-and-forget)
+- **Permission-gated async APIs**:
+  - `http`: `await mio.http.request({ url, method, headers, body, timeoutMs, responseType?: "text"|"base64", multipart?: [{ name, value?, filename?, contentType?, base64? }] })` / `get(url, headers)` / `post(url, body, headers)`.
+  - `ws`: `await mio.ws.connect(url, { connectionId?, headers? })` / `send(textOrObj, connectionId?)` / `close(code?, reason?, connectionId?)` / `status(connectionId?)` / `list()` (frames delivered via `onEvent` `ws.open`/`ws.message`/`ws.closed`/`ws.error`).
   - `sessions.*` / `assistants.*` / `models.*` / `messages.*`: `list`, `get`, `create`, `update`, `delete`, `append`, `fork`.
-  - `agent.send`: `mio.agent.send(sessionId, { text, images })` -> `{ runId, sessionId }`, `stop(sessionId)`, `status(sessionId)`.
-  - `tools.invoke`: `mio.tools.list()` / `call(name, argsObj, sessionId?)`.
+  - `agent.send`: `await mio.agent.send(sessionId, { text, images })` -> `{ runId, sessionId }`, `stop(sessionId)`, `status(sessionId)`.
+  - `tools.invoke`: `await mio.tools.list()` / `call(name, argsObj, sessionId?)`.
   - `memory.*`: `list`, `read`, `write`, `delete`. `knowledge.read`: `list()`, `search(kbId, query, topK?)`.
   - `presets.*`: `mio.presets` / `mio.worldbooks` / `mio.regex` (`list`, `get`, `upsert`, `delete`).
-  - `media.read`/`write`: `mio.media.info(ref)` / `outboundUrl(ref)` (R2 HTTPS URL or `null`) / `toBase64(ref)` / `importImage(base64, name?)` / `delete(refs)` / `videoInfo(ref)` / `videoToBase64(ref)`. For outbound images, prefer `outboundUrl(ref)` and fall back to `toBase64(ref)` + `multipart` upload.
-  - `voice`: `mio.voice.profiles()` / `tts(text, opts?)` / `asr(audioBase64, { fileName?, language?, prompt?, profileId? })`.
+  - `media.read`/`write`: `await mio.media.info(ref)` / `outboundUrl(ref)` (R2 HTTPS URL or `null`) / `toBase64(ref)` / `importImage(base64, name?)` / `delete(refs)` / `videoInfo(ref)` / `videoToBase64(ref)`. For outbound images, prefer `outboundUrl(ref)` and fall back to `toBase64(ref)` + `multipart` upload.
+  - `voice`: `await mio.voice.profiles()` / `tts(text, opts?)` / `asr(audioBase64, { fileName?, language?, prompt?, profileId? })`.
   - `workenv.*` / `flows.*` / `automation.*` / `skills.*`: full CRUD + `automation.trigger(taskId, sessionId)`.
   - `settings.*` / `stats.read` / `providers.*` / `mcp.*` / `backup.manage` / `storage.clean` / `debug.read` / `device.control`: host config, usage/storage/jobs, providers (with plaintext `apiKey`), MCP (`headersJson`), backup export, orphan cleanup, network/logcat debug, and device/pet control.
-- **Event privacy (`onEvent(ev)`)**: receives `{ type, sessionId, runId, messageId, reason, text, images, error, initiatedBySelf, connectionId, code }`. Without `messages.read`, only turns initiated by this plugin (`initiatedBySelf === true`) are delivered.
+- **Event privacy (`async function on_event(ev)`)**: receives `{ type, sessionId, runId, messageId, reason, text, images, error, initiatedBySelf, connectionId, code }`. Without `messages.read`, only turns initiated by this plugin (`initiatedBySelf === true`) are delivered.
 
 ### 4. Delivery Flow
 Write files into `/workspace/<plugin-id>/manifest.json` and `/workspace/<plugin-id>/main.js` (never write into the app's internal plugins directory). When complete, tell the user to install or upgrade via `设置 → 工具集合 → 插件 → + → 从工作环境安装`.

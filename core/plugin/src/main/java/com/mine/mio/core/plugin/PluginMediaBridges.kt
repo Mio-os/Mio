@@ -71,24 +71,24 @@ internal object PluginMediaBridges {
     }
 
     val MIO_MEDIA_PREAMBLE: String = """
-        (function() {
-          var md = {};
-          if (typeof __mio_media_info === "function") {
-            md.info = function(ref) { return JSON.parse(__mio_media_info(String(ref || ""))); };
-            md.outboundUrl = function(ref) { return JSON.parse(__mio_media_outbound_url(String(ref || ""))); };
-            md.toBase64 = function(ref) { return JSON.parse(__mio_media_to_base64(String(ref || ""))); };
+        (() => {
+          const md = {};
+          if (__mio_has("__mio_media_info")) {
+            md.info = async (ref) => JSON.parse(await __mio_call("__mio_media_info", [String(ref ?? "")]));
+            md.outboundUrl = async (ref) => JSON.parse(await __mio_call("__mio_media_outbound_url", [String(ref ?? "")]));
+            md.toBase64 = async (ref) => JSON.parse(await __mio_call("__mio_media_to_base64", [String(ref ?? "")]));
           }
-          if (typeof __mio_media_import_image === "function") {
-            md.importImage = function(base64, name) {
-              var req = (base64 && typeof base64 === "object") ? base64 : { base64: String(base64 || ""), name: name ? String(name) : "plugin.png" };
-              return __mio_media_import_image(JSON.stringify(req));
+          if (__mio_has("__mio_media_import_image")) {
+            md.importImage = async (base64, name) => {
+              const req = (base64 && typeof base64 === "object") ? base64 : { base64: String(base64 ?? ""), name: name ? String(name) : "plugin.png" };
+              return await __mio_call("__mio_media_import_image", [JSON.stringify(req)]);
             };
-            md.delete = function(refs) {
-              var arr = Array.isArray(refs) ? refs : [String(refs || "")];
-              return Number(__mio_media_delete(JSON.stringify(arr)));
+            md.delete = async (refs) => {
+              const arr = Array.isArray(refs) ? refs : [String(refs ?? "")];
+              return Number(await __mio_call("__mio_media_delete", [JSON.stringify(arr)]));
             };
-            md.videoInfo = function(ref) { return JSON.parse(__mio_media_video_info(String(ref || ""))); };
-            md.videoToBase64 = function(ref) { return JSON.parse(__mio_media_video_to_base64(String(ref || ""))); };
+            md.videoInfo = async (ref) => JSON.parse(await __mio_call("__mio_media_video_info", [String(ref ?? "")]));
+            md.videoToBase64 = async (ref) => JSON.parse(await __mio_call("__mio_media_video_to_base64", [String(ref ?? "")]));
           }
           if (Object.keys(md).length > 0) mio.media = md;
         })();

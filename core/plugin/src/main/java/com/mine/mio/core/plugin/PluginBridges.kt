@@ -118,53 +118,43 @@ object PluginBridges {
         return url
     }
 
-    // 注入进 JS 沙箱的 ES5 命名空间包装：将原始字符串桥组装为标准 mio.* 对象。
+    // 注入进 V8 沙箱的现代异步 ES2023+ 命名空间包装：按权限白名单挂载标准 mio.* 异步方法。
     val MIO_BRIDGE_PREAMBLE: String = """
-        var mio = {
+        const mio = {
           config: {
-            get: function(key) {
-              return typeof __mio_config_get === "function" ? __mio_config_get(String(key || "")) : "";
-            },
-            all: function() {
-              return typeof __mio_config_all === "function" ? JSON.parse(__mio_config_all()) : {};
-            }
+            get: async (key) => (__mio_has("__mio_config_get") ? ((await __mio_call("__mio_config_get", [String(key ?? "")])) ?? "") : ""),
+            all: async () => (__mio_has("__mio_config_all") ? JSON.parse((await __mio_call("__mio_config_all", [])) || "{}") : {})
           },
           kv: {
-            get: function(key) {
-              if (typeof __mio_kv_get !== "function") return null;
-              var v = __mio_kv_get(String(key || ""));
+            get: async (key) => {
+              if (!__mio_has("__mio_kv_get")) return null;
+              const v = await __mio_call("__mio_kv_get", [String(key ?? "")]);
               return v === undefined ? null : v;
             },
-            set: function(key, value) {
-              if (typeof __mio_kv_set === "function") __mio_kv_set(String(key || ""), String(value));
+            set: async (key, value) => {
+              if (__mio_has("__mio_kv_set")) await __mio_call("__mio_kv_set", [String(key ?? ""), String(value)]);
             },
-            remove: function(key) {
-              if (typeof __mio_kv_remove === "function") __mio_kv_remove(String(key || ""));
+            remove: async (key) => {
+              if (__mio_has("__mio_kv_remove")) await __mio_call("__mio_kv_remove", [String(key ?? "")]);
             },
-            keys: function() {
-              return typeof __mio_kv_keys === "function" ? JSON.parse(__mio_kv_keys()) : [];
+            keys: async () => (__mio_has("__mio_kv_keys") ? JSON.parse((await __mio_call("__mio_kv_keys", [])) || "[]") : []),
+            getJson: async (key, fallback = null) => {
+              const raw = await mio.kv.get(key);
+              if (raw === null || raw === "") return fallback;
+              try { return JSON.parse(raw); } catch (_) { return fallback; }
             },
-            getJson: function(key, fallback) {
-              var raw = mio.kv.get(key);
-              if (raw === null || raw === "") return fallback === undefined ? null : fallback;
-              try { return JSON.parse(raw); } catch (e) { return fallback === undefined ? null : fallback; }
-            },
-            setJson: function(key, value) {
-              mio.kv.set(key, JSON.stringify(value === undefined ? null : value));
+            setJson: async (key, value) => {
+              await mio.kv.set(key, JSON.stringify(value === undefined ? null : value));
             }
           }
         };
-        if (typeof __mio_http_request === "function") {
+        if (__mio_has("__mio_http_request")) {
           mio.http = {
-            request: function(opts) {
-              return JSON.parse(__mio_http_request(JSON.stringify(opts || {})));
-            },
-            get: function(url, headers) {
-              return JSON.parse(__mio_http_request(JSON.stringify({ method: "GET", url: url, headers: headers || {} })));
-            },
-            post: function(url, body, headers) {
-              var payload = typeof body === "string" ? body : JSON.stringify(body === undefined ? {} : body);
-              return JSON.parse(__mio_http_request(JSON.stringify({ method: "POST", url: url, body: payload, headers: headers || {} })));
+            request: async (opts) => JSON.parse(await __mio_call("__mio_http_request", [JSON.stringify(opts || {})])),
+            get: async (url, headers) => JSON.parse(await __mio_call("__mio_http_request", [JSON.stringify({ method: "GET", url, headers: headers || {} })])),
+            post: async (url, body, headers) => {
+              const payload = typeof body === "string" ? body : JSON.stringify(body === undefined ? {} : body);
+              return JSON.parse(await __mio_call("__mio_http_request", [JSON.stringify({ method: "POST", url, body: payload, headers: headers || {} })]));
             }
           };
         }

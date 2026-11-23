@@ -86,32 +86,32 @@ internal object PluginSystemBridges {
     }
 
     val MIO_SYSTEM_PREAMBLE: String = """
-        (function() {
-          if (typeof __mio_backup_summary === "function") {
+        (() => {
+          if (__mio_has("__mio_backup_summary")) {
             mio.backup = {
-              summary: function() { return JSON.parse(__mio_backup_summary()); },
-              exportBackup: function(opts) { return JSON.parse(__mio_backup_export(JSON.stringify(opts || {}))); }
+              summary: async () => JSON.parse(await __mio_call("__mio_backup_summary", [])),
+              exportBackup: async (opts) => JSON.parse(await __mio_call("__mio_backup_export", [JSON.stringify(opts || {})]))
             };
           }
-          if (typeof __mio_storage_scan === "function") {
+          if (__mio_has("__mio_storage_scan")) {
             mio.storage = {
-              scanOrphans: function() { return JSON.parse(__mio_storage_scan()); },
-              cleanOrphans: function(categories) { return JSON.parse(__mio_storage_clean(JSON.stringify(categories || []))); }
+              scanOrphans: async () => JSON.parse(await __mio_call("__mio_storage_scan", [])),
+              cleanOrphans: async (categories) => JSON.parse(await __mio_call("__mio_storage_clean", [JSON.stringify(categories || [])]))
             };
           }
-          if (typeof __mio_debug_netlogs === "function") {
+          if (__mio_has("__mio_debug_netlogs")) {
             mio.debug = {
-              networkLogs: function(limit) { return JSON.parse(__mio_debug_netlogs(limit ? String(limit) : "50")); },
-              clearNetworkLogs: function() { return __mio_debug_clear_netlogs() === "true"; },
-              logcat: function(limit) { return JSON.parse(__mio_debug_logcat(limit ? String(limit) : "200")); }
+              networkLogs: async (limit) => JSON.parse(await __mio_call("__mio_debug_netlogs", [limit ? String(limit) : "50"])),
+              clearNetworkLogs: async () => (await __mio_call("__mio_debug_clear_netlogs", [])) === "true",
+              logcat: async (limit) => JSON.parse(await __mio_call("__mio_debug_logcat", [limit ? String(limit) : "200"]))
             };
           }
-          if (typeof __mio_device_permissions === "function") {
+          if (__mio_has("__mio_device_permissions")) {
             mio.device = {
-              permissions: function() { return JSON.parse(__mio_device_permissions()); },
-              mobileStatus: function() { return JSON.parse(__mio_device_mobile()); },
-              petSettings: function() { return JSON.parse(__mio_device_pet()); },
-              updatePetSettings: function(patch) { return JSON.parse(__mio_device_update_pet(JSON.stringify(patch || {}))); }
+              permissions: async () => JSON.parse(await __mio_call("__mio_device_permissions", [])),
+              mobileStatus: async () => JSON.parse(await __mio_call("__mio_device_mobile", [])),
+              petSettings: async () => JSON.parse(await __mio_call("__mio_device_pet", [])),
+              updatePetSettings: async (patch) => JSON.parse(await __mio_call("__mio_device_update_pet", [JSON.stringify(patch || {})]))
             };
           }
         })();

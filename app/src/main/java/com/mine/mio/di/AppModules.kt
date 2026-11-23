@@ -218,8 +218,11 @@ val appModule = module {
             configuredTools = webSearch::registered,
         )
     }
-    // 插件管理器：filesDir/plugins 文件系统即真相；工具面经 ToolCatalog 的 pluginTools 源并入（D2 不另起系统）；
-    // HTTP 桥复用共享 OkHttpClient 支持请求头与协程取消；devEnvsRoot 供「从工作环境安装」扫描 AI 写好的插件目录。
+    // 插件引擎与管理器：Jetpack JavaScriptEngine 跨进程 V8 沙箱 + filesDir/plugins 文件系统即真相；
+    // 工具面经 ToolCatalog 的 pluginTools 源并入；devEnvsRoot 供「从工作环境安装」扫描 AI 写好的插件目录。
+    single<com.mine.mio.core.plugin.PluginJsEngine> {
+        com.mine.mio.core.plugin.AndroidJsSandboxEngine(androidContext())
+    }
     single {
         val koin = getKoin()
         PluginManager(
@@ -228,6 +231,7 @@ val appModule = module {
             httpClient = com.mine.mio.infra.OkHttpPluginHttpClient(get()),
             hostApiProvider = { koin.get<com.mine.mio.core.domain.tool.PluginHostApi>() },
             webSocketClient = com.mine.mio.infra.OkHttpPluginWebSocketClient(get()),
+            jsEngine = get(),
         )
     }
     // 技能仓库：filesDir/skills 文件系统即真相 + 已启用插件随包 skills/ 动态挂载（停用/卸载自动下架）
