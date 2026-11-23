@@ -1,36 +1,35 @@
 package com.mine.mio.feature.tools
 
-import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.EntityIcon
-import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.plugin.BrokenPlugin
 import com.mine.mio.core.plugin.InstalledPlugin
 import com.mine.mio.core.plugin.PluginManifest
 import com.mine.mio.core.plugin.PluginToolSpec
 
-// 插件分区内容体（2026-11-10 对齐 MCP 列表同款公共件）：
-// 行 = 左侧图标 + 主标题 + 副标题（版本 · 工具数 · 权限）+ 右侧三点（卸载入口）；
-// 点行直进详情（工具描述卡 + 配置区）；启停开关收进详情页，列表不再带 Switch；纯工具源无 UI DSL。
+// 插件分区内容体：正常插件点行进详情、三点卸载；失效/不兼容旧插件显式展示，点击或三点均可一键彻底卸载清理。
 @Composable
 internal fun PluginContent(
     plugins: List<InstalledPlugin>,
     onOpenPlugin: (InstalledPlugin) -> Unit,
     onMoreClick: (InstalledPlugin) -> Unit,
+    brokenPlugins: List<BrokenPlugin> = emptyList(),
+    onUninstallBroken: (BrokenPlugin) -> Unit = {},
 ) {
-    if (plugins.isEmpty()) {
-        // 空态 = 公共 EmptyStateHint 双轴居中（MCP 页同款标准）；脱离滚动容器渲染——scroll 内 fillMaxSize 会退化成 wrap 高度
+    if (plugins.isEmpty() && brokenPlugins.isEmpty()) {
         EmptyStateHint(
             text = stringResource(R.string.tools_plugin_empty),
             modifier = Modifier.fillMaxSize(),
@@ -50,11 +49,19 @@ internal fun PluginContent(
                     onMore = { onMoreClick(plugin) },
                 )
             }
+            items(brokenPlugins, key = { "broken:${it.id}" }) { broken ->
+                EntityCard(
+                    title = broken.id,
+                    subtitle = stringResource(R.string.tools_plugin_broken_subtitle, broken.reason),
+                    onClick = { onUninstallBroken(broken) },
+                    leading = { EntityIcon(name = broken.id) },
+                    onMore = { onUninstallBroken(broken) },
+                )
+            }
         }
     }
 }
 
-// 摘要行：版本 · 后台运行 · 工具 N 件 · 技能 M 件 · 权限数（0 计数省略）。
 private fun pluginSummary(plugin: InstalledPlugin): String = buildList {
     add("v${plugin.manifest.version}")
     if (plugin.manifest.runtime != null) add("后台运行")
@@ -71,19 +78,17 @@ private fun PluginContentPreview() {
             plugins = listOf(
                 InstalledPlugin(
                     manifest = PluginManifest(
-                        id = "weather",
-                        name = "天气",
-                        version = "1.0.0",
+                        id = "weather", name = "天气", version = "1.0.0",
                         permissions = listOf("http"),
                         tools = listOf(PluginToolSpec(name = "weather_query", description = "查天气")),
                     ),
-                    script = "",
-                    enabled = true,
-                    dir = java.io.File("."),
+                    script = "", enabled = true, dir = java.io.File("."),
                 ),
             ),
+            brokenPlugins = listOf(BrokenPlugin("legacy_bot", java.io.File("."), "未知权限「channel」")),
             onOpenPlugin = {},
             onMoreClick = {},
+            onUninstallBroken = {},
         )
     }
 }

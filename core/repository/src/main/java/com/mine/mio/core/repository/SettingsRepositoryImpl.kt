@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 class SettingsRepositoryImpl(
     private val settingsDataStore: SettingsDataStore,
     private val preferenceDataStore: PreferenceSettingsDataStore,
+    private val imageCleaner: PrivateImageCleaner? = null,
 ) : SettingsRepository {
 
     override val themeSettings: Flow<ThemeSettings> = settingsDataStore.themeSettings
@@ -119,7 +120,13 @@ class SettingsRepositoryImpl(
 
     override suspend fun setProfileName(name: String) { settingsDataStore.setProfileName(name) }
 
-    override suspend fun setProfileAvatar(avatar: String) { settingsDataStore.setProfileAvatar(avatar) }
+    override suspend fun setProfileAvatar(avatar: String) {
+        val oldAvatar = settingsDataStore.userProfileSnapshot().avatar
+        settingsDataStore.setProfileAvatar(avatar)
+        if (oldAvatar.isNotBlank() && oldAvatar != avatar) {
+            imageCleaner?.deleteIfUnreferenced(oldAvatar)
+        }
+    }
 
     override suspend fun setProfilePersona(persona: String) { settingsDataStore.setProfilePersona(persona) }
 

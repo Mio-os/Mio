@@ -77,4 +77,7 @@ interface MemoryRepository {
 
     // 会话记忆清理：删 SESSION 域全部文件（会话删除联动）
     suspend fun deleteSessionMemory(sessionId: String)
+
+    // 列出所有非 GLOBAL 的记忆域（SESSION / ASSISTANT），供手动孤儿扫描对账；绝不含 GLOBAL。
+    suspend fun listNonGlobalScopes(): List<MemoryScope> = emptyList()
 }

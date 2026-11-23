@@ -34,6 +34,9 @@ class PluginManager(
     private val _plugins = MutableStateFlow<List<InstalledPlugin>>(emptyList())
     val plugins: StateFlow<List<InstalledPlugin>> = _plugins.asStateFlow()
 
+    private val _brokenPlugins = MutableStateFlow<List<BrokenPlugin>>(emptyList())
+    val brokenPlugins: StateFlow<List<BrokenPlugin>> = _brokenPlugins.asStateFlow()
+
     private val _configVersion = MutableStateFlow(0L)
     val configVersion: StateFlow<Long> = _configVersion.asStateFlow()
 
@@ -42,30 +45,34 @@ class PluginManager(
         refresh()
     }
 
-    // 重扫目录并合成启停态（跳过隐藏目录如 .data 与安装临时目录 *.installing）。
+    // 重扫目录并合成启停态（跳过隐藏目录如 .data 与安装临时目录 *.installing）；校验失败记入 brokenPlugins 供显式卸载。
     fun refresh() {
         val state = readState()
-        _plugins.value = pluginsDir.listFiles { f ->
+        val valid = mutableListOf<InstalledPlugin>()
+        val broken = mutableListOf<BrokenPlugin>()
+        pluginsDir.listFiles { f ->
             f.isDirectory && !f.name.startsWith(".") && !f.name.endsWith(".installing")
-        }
-            ?.mapNotNull { dir ->
-                val manifestFile = File(dir, MANIFEST_FILE)
-                val scriptFile = File(dir, SCRIPT_FILE)
-                if (!manifestFile.exists() || !scriptFile.exists()) return@mapNotNull null
-                try {
-                    InstalledPlugin(
-                        manifest = PluginManifestParser.parse(manifestFile.readText()),
-                        script = scriptFile.readText(),
-                        enabled = state.enabled[dir.name] ?: true,
-                        dir = dir,
-                        skillNames = scanSkillNames(dir),
-                    )
-                } catch (_: PluginException) {
-                    null
-                }
+        }?.forEach { dir ->
+            val manifestFile = File(dir, MANIFEST_FILE)
+            val scriptFile = File(dir, SCRIPT_FILE)
+            if (!manifestFile.exists() || !scriptFile.exists()) {
+                broken += BrokenPlugin(dir.name, dir, "缺少 manifest.json 或 main.js")
+                return@forEach
             }
-            ?.sortedBy { it.manifest.name }
-            ?: emptyList()
+            try {
+                valid += InstalledPlugin(
+                    manifest = PluginManifestParser.parse(manifestFile.readText()),
+                    script = scriptFile.readText(),
+                    enabled = state.enabled[dir.name] ?: true,
+                    dir = dir,
+                    skillNames = scanSkillNames(dir),
+                )
+            } catch (e: PluginException) {
+                broken += BrokenPlugin(dir.name, dir, e.message ?: "清单不兼容")
+            }
+        }
+        _plugins.value = valid.sortedBy { it.manifest.name }
+        _brokenPlugins.value = broken.sortedBy { it.id }
     }
 
     // 当前插件工具面（enabled 插件；每次现建——量小，resolveTurn 每步现取口径）。
@@ -173,45 +180,30 @@ class PluginManager(
 
     private fun candidateDirs(workspace: File): List<File> {
         if (!workspace.isDirectory) return emptyList()
-        val result = mutableListOf<File>()
-        if (looksLikePlugin(workspace)) result.add(workspace)
-        workspace.listFiles { f -> f.isDirectory }.orEmpty()
-            .filter { looksLikePlugin(it) }
-            .forEach { result.add(it) }
-        return result.filter { dir ->
-            runCatching { PluginManifestParser.parse(File(dir, MANIFEST_FILE).readText()) }.isSuccess
+        val dirs = buildList {
+            if (looksLikePlugin(workspace)) add(workspace)
+            workspace.listFiles { f -> f.isDirectory && looksLikePlugin(f) }?.let(::addAll)
         }
+        return dirs.filter { runCatching { PluginManifestParser.parse(File(it, MANIFEST_FILE).readText()) }.isSuccess }
     }
 
     private fun looksLikePlugin(dir: File) = File(dir, MANIFEST_FILE).isFile && File(dir, SCRIPT_FILE).isFile
 
-    private fun scanSkillNames(pluginDir: File): List<String> {
-        val skillsDir = File(pluginDir, SKILLS_DIR)
-        if (!skillsDir.isDirectory) return emptyList()
-        return skillsDir.listFiles().orEmpty()
+    private fun scanSkillNames(pluginDir: File): List<String> =
+        File(pluginDir, SKILLS_DIR).takeIf { it.isDirectory }?.listFiles().orEmpty()
             .sortedBy { it.name.lowercase() }
-            .mapNotNull { entry ->
+            .mapNotNull { e ->
                 when {
-                    entry.isDirectory && File(entry, "SKILL.md").isFile -> entry.name
-                    entry.isFile && entry.name.endsWith(".md") -> entry.nameWithoutExtension
+                    e.isDirectory && File(e, "SKILL.md").isFile -> e.name
+                    e.isFile && e.name.endsWith(".md") -> e.nameWithoutExtension
                     else -> null
                 }
             }
-    }
 
-    private fun readEnvName(envDir: File): String = try {
-        val meta = File(envDir, "meta.json")
-        if (!meta.isFile) envDir.name else envNameOrNull(meta.readText()) ?: envDir.name
-    } catch (_: Throwable) {
-        envDir.name
-    }
-
-    private fun envNameOrNull(text: String): String? = try {
-        (json.parseToJsonElement(text) as? JsonObject)
-            ?.get("name")?.let { (it as? JsonPrimitive)?.contentOrNull }
-    } catch (_: Throwable) {
-        null
-    }
+    private fun readEnvName(envDir: File): String = runCatching {
+        val meta = File(envDir, "meta.json").takeIf { it.isFile } ?: return envDir.name
+        (json.parseToJsonElement(meta.readText()) as? JsonObject)?.get("name")?.let { (it as? JsonPrimitive)?.contentOrNull }
+    }.getOrNull() ?: envDir.name
 
     // 预检：manifest 解析校验 + main.js 语法编译检查 + 工具函数在场干跑（无桥执行零风险）。
     private fun precheck(dir: File): PluginManifest {

@@ -1,6 +1,7 @@
 package com.mine.mio.core.memory.store
 
 import com.mine.mio.core.memory.dao.MemoryFileDao
+import com.mine.mio.core.memory.dao.MemoryScopeRow
 import com.mine.mio.core.memory.entity.MemoryFileEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -8,6 +9,11 @@ import kotlinx.coroutines.flow.flow
 // 测试用内存 DAO（语义镜像 Room SQL；键 = scope+category+name 四元组）。
 class FakeMemoryFileDao : MemoryFileDao {
     val files = mutableMapOf<QuadrupleKey, MemoryFileEntity>()
+
+    override suspend fun listNonGlobalScopes(): List<MemoryScopeRow> =
+        files.values.filter { it.scopeType != "GLOBAL" }
+            .map { MemoryScopeRow(it.scopeType, it.scopeId) }
+            .distinct()
 
     override fun observeByScope(scopeType: String, scopeId: String): Flow<List<MemoryFileEntity>> =
         flow { emit(getByScope(scopeType, scopeId)) }

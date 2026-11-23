@@ -37,6 +37,9 @@ interface SessionRecorder {
     // 通用事件口：type 自由（如 node/start 等），默认 no-op
     fun custom(sessionId: String, type: String, payload: kotlinx.serialization.json.JsonObject) {}
 
+    // 硬连接清理：删会话时移除对应事件日志。
+    fun deleteSession(sessionId: String) {}
+
     // 未装配日志时的空实现（默认）
     object Noop : SessionRecorder {
         override fun turnStart(sessionId: String, assistantId: String, modelWireId: String) = Unit
@@ -68,6 +71,8 @@ class JsonlSessionRecorder(
     }.getOrNull()
 
     override fun scoped(session: String, fields: () -> JsonObject) = JsonlSessionRecorder(sink, snapshots, session, fields)
+
+    override fun deleteSession(sessionId: String) = sink.deleteSession(sessionId)
 
 
     override fun turnStart(sessionId: String, assistantId: String, modelWireId: String) = emit(

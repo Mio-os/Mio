@@ -11,6 +11,9 @@ interface SessionLogSink {
 
     // 尽力把已入队事件刷到磁盘（退出/切会话/调试时显式调）。
     fun flush()
+
+    // 硬连接清理：删除指定会话的全部事件日志文件（含轮转段）。
+    fun deleteSession(sessionId: String) {}
 }
 
 // 会话事件日志读口：供重放/审计/调试读取事件流与 prompt 快照。

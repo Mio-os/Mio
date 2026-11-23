@@ -1,6 +1,10 @@
 package com.mine.mio.feature.datadetails
 
 import android.os.Looper
+import com.mine.mio.core.domain.repository.OrphanCategory
+import com.mine.mio.core.domain.repository.OrphanCleanResult
+import com.mine.mio.core.domain.repository.OrphanScanReport
+import com.mine.mio.core.domain.repository.StorageCleanerRepository
 import com.mine.mio.core.domain.repository.StorageStatsRepository
 import com.mine.mio.core.model.StorageStats
 import kotlinx.coroutines.awaitCancellation
@@ -22,16 +26,21 @@ internal fun pendingStatsRepository(): StorageStatsRepository = object : Storage
     override fun observeStats() = flow<StorageStats> { awaitCancellation() }
 }
 
+internal fun noopStorageCleaner(): StorageCleanerRepository = object : StorageCleanerRepository {
+    override suspend fun scanOrphans() = OrphanScanReport(emptyList())
+    override suspend fun cleanOrphans(categories: Set<OrphanCategory>) = OrphanCleanResult(0, 0L)
+}
+
 // 造一个已载入数据的 VM（构造返回时即非 loading，首帧渲染主体布局）
 internal fun layoutDataDetailsViewModel(
     stats: StorageStats = StorageStats(),
 ): DataDetailsViewModel =
-    DataDetailsViewModel(LayoutStorageStatsRepository(stats))
+    DataDetailsViewModel(LayoutStorageStatsRepository(stats), noopStorageCleaner())
         .also { shadowOf(Looper.getMainLooper()).idle() }
 
 // 同上，但停在 loading 分支
 internal fun loadingDataDetailsViewModel(): DataDetailsViewModel =
-    DataDetailsViewModel(pendingStatsRepository())
+    DataDetailsViewModel(pendingStatsRepository(), noopStorageCleaner())
         .also { shadowOf(Looper.getMainLooper()).idle() }
 
 // 已载入助手占用列表的 VM（默认空列表走空态）

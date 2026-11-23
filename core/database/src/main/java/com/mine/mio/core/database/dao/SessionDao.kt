@@ -36,6 +36,10 @@ interface SessionDao {
     @Query("SELECT id FROM session WHERE session_type = 'MAIN'")
     suspend fun mainSessionIds(): List<String>
 
+    // 全部现存会话 id（含主会话与子会话，供存储孤儿手动扫描核对真值）。
+    @Query("SELECT id FROM session")
+    suspend fun allSessionIds(): List<String>
+
     // 会话子树 id（含根）：删会话连子代理会话一起删（parent_session_id 是软引用无 FK）。
     @Query(
         "WITH RECURSIVE subtree(id) AS (" +

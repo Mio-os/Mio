@@ -45,6 +45,7 @@ class PluginHostApiImpl(
     private val fallbackModelId: () -> String? = { null },
     private val onRunSubmitted: (runId: String, sessionId: String, pluginId: String) -> Unit = { _, _, _ -> },
     private val onSessionDeleted: (sessionId: String) -> Unit = {},
+    private val deleteSessionCascade: (suspend (String) -> Unit)? = null,
     override val extended: PluginHostExtendedApi? = null,
 ) : PluginHostApi {
 
@@ -121,8 +122,12 @@ class PluginHostApiImpl(
 
     override suspend fun deleteSession(sessionId: String): Boolean {
         if (sessions.getById(sessionId) == null) return false
-        runtime.kernel.cancelSession(sessionId)
-        sessions.delete(sessionId)
+        if (deleteSessionCascade != null) {
+            deleteSessionCascade.invoke(sessionId)
+        } else {
+            runtime.kernel.cancelSession(sessionId)
+            sessions.delete(sessionId)
+        }
         onSessionDeleted(sessionId)
         return true
     }

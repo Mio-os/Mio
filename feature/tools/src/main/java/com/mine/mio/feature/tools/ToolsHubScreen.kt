@@ -49,13 +49,14 @@ fun ToolsHubScreen(
     val connectionStates by mcpViewModel.connectionStates.collectAsStateWithLifecycle()
     val serverStatuses by mcpViewModel.serverStatuses.collectAsStateWithLifecycle()
     val plugins by pluginViewModel.plugins.collectAsStateWithLifecycle()
+    val brokenPlugins by pluginViewModel.brokenPlugins.collectAsStateWithLifecycle()
     var showCreate by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<McpServer?>(null) }
     var deleteTarget by remember { mutableStateOf<McpServer?>(null) }
     var showPluginImport by remember { mutableStateOf(false) }
-    // 插件三点动作目标（卸载走列表三点，详情页不再持卸载口）
+    // 插件三点动作目标与待确认卸载目标（id to 名称，兼容正常与已失效插件）
     var pluginMenuFor by remember { mutableStateOf<InstalledPlugin?>(null) }
-    var pluginDeleteTarget by remember { mutableStateOf<InstalledPlugin?>(null) }
+    var pluginDeleteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     LaunchedEffect(Unit) { mcpViewModel.refresh() }
 
@@ -103,8 +104,10 @@ fun ToolsHubScreen(
                 )
                 else -> PluginContent(
                     plugins = plugins,
+                    brokenPlugins = brokenPlugins,
                     onOpenPlugin = { onOpenPlugin(it.manifest.id) },
                     onMoreClick = { pluginMenuFor = it },
+                    onUninstallBroken = { pluginDeleteTarget = it.id to it.id },
                 )
             }
         }
@@ -168,7 +171,7 @@ fun ToolsHubScreen(
                     label = stringResource(R.string.tools_plugin_uninstall),
                     destructive = true,
                     onClick = {
-                        pluginDeleteTarget = plugin
+                        pluginDeleteTarget = plugin.manifest.id to plugin.manifest.name
                         pluginMenuFor = null
                     },
                 ),
@@ -176,13 +179,13 @@ fun ToolsHubScreen(
             onDismiss = { pluginMenuFor = null },
         )
     }
-    pluginDeleteTarget?.let { plugin ->
+    pluginDeleteTarget?.let { (id, name) ->
         ConfirmDeleteDialog(
             title = stringResource(R.string.tools_plugin_uninstall),
-            message = stringResource(R.string.tools_plugin_uninstall_confirm, plugin.manifest.name),
+            message = stringResource(R.string.tools_plugin_uninstall_confirm, name),
             onDismiss = { pluginDeleteTarget = null },
             onConfirm = {
-                pluginViewModel.uninstall(plugin.manifest.id)
+                pluginViewModel.uninstall(id)
                 pluginDeleteTarget = null
             },
         )

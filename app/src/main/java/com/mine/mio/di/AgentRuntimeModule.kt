@@ -149,7 +149,7 @@ internal val agentRuntimeModule = module {
     single<com.mine.mio.core.domain.session.AgentQueries> { com.mine.mio.core.runtime.RuntimeAgentQueries(get()) }
     single { com.mine.mio.core.runtime.RuntimeInteractions(get(), get(), get()) }
     single<com.mine.mio.core.domain.session.AgentInteractions> { get<com.mine.mio.core.runtime.RuntimeInteractions>() }
-    single { SessionLifecycle(get(), get(), get(), get(), get(), get(), get()) }
+    single { SessionLifecycle(get(), get(), get(), get(), get(), get(), get(), get()) }
     single<SessionLifecycleCommands> { get<SessionLifecycle>() }
     single {
         com.mine.mio.core.domain.assistant.AssistantDeletion(get(), get(), get(), get(), get(), get(),
@@ -229,6 +229,9 @@ internal val agentRuntimeModule = module {
             },
             onSessionDeleted = { sessionId ->
                 koin.get<com.mine.mio.core.runtime.PluginDaemonRunner>().notifySessionDeleted(sessionId)
+            },
+            deleteSessionCascade = { sessionId ->
+                koin.get<SessionLifecycleCommands>().deleteSessions(listOf(sessionId))
             },
             extended = get(),
         )

@@ -27,7 +27,12 @@ class JsonlSessionLog(
         encodeDefaults = true
     }
 
-    private val queue = Channel<SessionEventDraft>(Channel.UNLIMITED)
+    private sealed interface LogOp {
+        data class Append(val draft: SessionEventDraft) : LogOp
+        data class Delete(val sessionId: String) : LogOp
+    }
+
+    private val queue = Channel<LogOp>(Channel.UNLIMITED)
     private val files = ConcurrentHashMap<String, SessionFile>()
 
     init {
@@ -36,8 +41,16 @@ class JsonlSessionLog(
     }
 
     override fun append(draft: SessionEventDraft) {
-        val r = queue.trySend(draft)
+        val r = queue.trySend(LogOp.Append(draft))
         if (r.isFailure) MineLog.w(TAG, "事件入队失败（日志已关闭？）：${draft.type}")
+    }
+
+    override fun deleteSession(sessionId: String) {
+        if (sessionId.isBlank()) return
+        val r = queue.trySend(LogOp.Delete(sessionId))
+        if (r.isFailure) {
+            runCatching { removeSessionFiles(sessionId) }
+        }
     }
 
     override fun flush() {
@@ -51,15 +64,30 @@ class JsonlSessionLog(
 
     private suspend fun drain() {
         try {
-            for (draft in queue) {
-                runCatching { writeOne(draft) }
-                    .onFailure { MineLog.w(TAG, "事件落盘失败：${draft.type} · ${it.message}") }
+            for (op in queue) {
+                when (op) {
+                    is LogOp.Append -> runCatching { writeOne(op.draft) }
+                        .onFailure { MineLog.w(TAG, "事件落盘失败：${op.draft.type} · ${it.message}") }
+                    is LogOp.Delete -> runCatching { removeSessionFiles(op.sessionId) }
+                        .onFailure { MineLog.w(TAG, "删除会话日志失败：${op.sessionId} · ${it.message}") }
+                }
             }
         } catch (t: Throwable) {
             MineLog.w(TAG, "事件日志消费者退出：${t.message}")
         } finally {
             files.values.forEach { runCatching { it.writer.close() } }
             files.clear()
+        }
+    }
+
+    private fun removeSessionFiles(sessionId: String) {
+        synchronized(SessionLogChanges) {
+            files.remove(sessionId)?.let { sf -> runCatching { sf.writer.close() } }
+            val active = File(root, "$sessionId.jsonl")
+            (segments(sessionId) + active).forEach { file ->
+                if (file.exists()) runCatching { file.delete() }
+            }
+            SessionLogChanges.changed(active)
         }
     }
 
