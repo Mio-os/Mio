@@ -9,6 +9,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -22,7 +26,8 @@ import com.mine.mio.core.plugin.PluginRuntimeSpec
 import com.mine.mio.core.plugin.PluginToolSpec
 import com.mine.mio.core.plugin.StagedPlugin
 
-// 授权安装弹窗（D6 安装门）：按三档风险分级展示权限提醒（高危写入 / 隐私读取 / 基础白名单），用户确认才落地。
+// 授权安装弹窗（D6 安装门 + 三档 Harness 围栏）：
+// 一级无警告一次安装；二级显式提醒一次安装；含任意三级（HIGH_RISK）权限时，点「安装」后强制弹二次确认。
 @Composable
 internal fun PluginInstallDialog(
     staged: StagedPlugin,
@@ -30,6 +35,52 @@ internal fun PluginInstallDialog(
     onCancel: () -> Unit,
 ) {
     val m = staged.manifest
+    val highRisk = remember(m.permissions) {
+        PluginPermission.resolveAll(m.permissions).filter { it.tier == PluginPermissionTier.HIGH_RISK }
+    }
+    var confirmingHighRisk by remember(m.id, staged.stagingDir) { mutableStateOf(false) }
+
+    if (confirmingHighRisk && highRisk.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { confirmingHighRisk = false },
+            title = {
+                Text(
+                    text = stringResource(R.string.tools_plugin_high_risk_confirm_title),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+                ) {
+                    Text(stringResource(R.string.tools_plugin_high_risk_confirm_intro, m.name))
+                    highRisk.forEach { perm ->
+                        Text(
+                            text = "· ${perm.title}：${perm.description}",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = onConfirm) {
+                    Text(
+                        text = stringResource(R.string.tools_plugin_high_risk_confirm_action),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingHighRisk = false }) {
+                    Text(stringResource(R.string.tools_plugin_cancel))
+                }
+            },
+        )
+        return
+    }
+
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.tools_plugin_install_title, m.name)) },
@@ -37,7 +88,11 @@ internal fun PluginInstallDialog(
             PluginInstallDialogContent(staged = staged)
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text(stringResource(R.string.tools_plugin_install_confirm)) }
+            TextButton(
+                onClick = {
+                    if (highRisk.isNotEmpty()) confirmingHighRisk = true else onConfirm()
+                },
+            ) { Text(stringResource(R.string.tools_plugin_install_confirm)) }
         },
         dismissButton = {
             TextButton(onClick = onCancel) { Text(stringResource(R.string.tools_plugin_cancel)) }

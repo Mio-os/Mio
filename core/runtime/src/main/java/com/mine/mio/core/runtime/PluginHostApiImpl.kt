@@ -16,6 +16,7 @@ import com.mine.mio.core.domain.tool.PluginCreateSessionInput
 import com.mine.mio.core.domain.tool.PluginHostApi
 import com.mine.mio.core.domain.tool.PluginHostExtendedApi
 import com.mine.mio.core.domain.tool.PluginMediaApi
+import com.mine.mio.core.domain.tool.PluginVoiceApi
 import com.mine.mio.core.domain.tool.PluginMessageSummary
 import com.mine.mio.core.domain.tool.PluginModelSummary
 import com.mine.mio.core.domain.tool.PluginSessionSummary
@@ -49,6 +50,7 @@ class PluginHostApiImpl(
     private val deleteSessionCascade: (suspend (String) -> Unit)? = null,
     override val extended: PluginHostExtendedApi? = null,
     override val media: PluginMediaApi? = null,
+    override val voice: PluginVoiceApi? = null,
 ) : PluginHostApi {
 
     override fun log(pluginId: String, level: String, message: String) {

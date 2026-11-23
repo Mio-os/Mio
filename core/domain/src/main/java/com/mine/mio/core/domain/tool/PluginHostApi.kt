@@ -111,6 +111,7 @@ data class PluginAgentStatus(
 interface PluginHostApi {
     val extended: PluginHostExtendedApi? get() = null
     val media: PluginMediaApi? get() = null
+    val voice: PluginVoiceApi? get() = null
 
     fun log(pluginId: String, level: String, message: String)
 

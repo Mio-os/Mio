@@ -50,6 +50,7 @@ internal object PluginHostBridges {
             if (PluginPermission.AGENT_SEND.key in perms) putAgentSend(manifest.id, hostApi)
             putAll(PluginExtendedBridges.forPlugin(manifest, hostApi.extended))
             putAll(PluginMediaBridges.forPlugin(manifest, hostApi.media))
+            putAll(PluginVoiceBridges.forPlugin(manifest, hostApi.voice))
         }
     }
 

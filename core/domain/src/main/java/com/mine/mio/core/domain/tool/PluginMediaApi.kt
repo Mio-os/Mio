@@ -28,9 +28,36 @@ data class PluginMediaBase64Dto(
     val sha256: String? = null,
 )
 
-// 插件只读媒体宿主端口（media.read 权限门控）：对接统一 MediaRepository，只解析 Mio 媒体引用，不开放任意磁盘路径读取。
+// 视频作品摘要（mio-video://v1/{id}）。
+@Serializable
+data class PluginVideoInfoDto(
+    val id: String,
+    val reference: String,
+    val prompt: String = "",
+    val profileName: String = "",
+    val phase: String = "",
+    val durationMs: Long = 0L,
+    val width: Int = 0,
+    val height: Int = 0,
+    val sizeBytes: Long? = null,
+    val hasLocal: Boolean = false,
+)
+
+@Serializable
+data class PluginVideoBase64Dto(
+    val reference: String,
+    val mime: String = "video/mp4",
+    val base64: String,
+    val sizeBytes: Int,
+)
+
+// 插件媒体宿主端口（media.read / media.write 权限门控）：对接 MediaRepository 与 VideoGenerationService。
 interface PluginMediaApi {
     suspend fun getInfo(reference: String): PluginMediaInfoDto
     suspend fun outboundUrl(reference: String): String?
     suspend fun toBase64(reference: String): PluginMediaBase64Dto
+    suspend fun importImage(base64: String, name: String = "plugin.png"): String = error("媒体写入不可用")
+    suspend fun deleteImages(references: List<String>): Int = error("媒体写入不可用")
+    suspend fun getVideoInfo(reference: String): PluginVideoInfoDto? = null
+    suspend fun videoToBase64(reference: String): PluginVideoBase64Dto = error("视频读取不可用")
 }
