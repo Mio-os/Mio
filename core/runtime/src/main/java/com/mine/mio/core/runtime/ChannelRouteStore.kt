@@ -51,6 +51,12 @@ class ChannelRouteStore(private val file: File) {
         persistLocked()
     }
 
+    fun removeBySessionKey(sessionKey: String): Boolean = synchronized(lock) {
+        val removed = byKey.remove(sessionKey) != null
+        if (removed) persistLocked()
+        removed
+    }
+
     fun removeByPlugin(pluginId: String) = synchronized(lock) {
         val removed = byKey.entries.removeAll { it.value.pluginId == pluginId }
         if (removed) persistLocked()

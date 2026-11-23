@@ -71,6 +71,12 @@ class ChannelBuffer(
         )
     }
 
+    fun clearChat(pluginId: String, chatId: String, threadId: String? = null) = synchronized(lock) {
+        val thread = threadId?.takeIf { it.isNotBlank() }
+        val key = if (thread != null) "$pluginId:$chatId:$thread" else "$pluginId:$chatId"
+        pendingGroups.remove(key)
+    }
+
     fun clearPlugin(pluginId: String) = synchronized(lock) {
         seenIds.remove(pluginId)
         val prefix = "$pluginId:"

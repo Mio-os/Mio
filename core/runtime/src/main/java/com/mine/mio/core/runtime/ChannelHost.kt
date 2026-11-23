@@ -7,6 +7,7 @@ import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.tool.ChannelInboundMessage
 import com.mine.mio.core.domain.tool.ChannelOutboundMessage
 import com.mine.mio.core.domain.tool.ChannelPluginDescriptor
+import com.mine.mio.core.domain.tool.ChannelSessionRef
 import com.mine.mio.core.domain.tool.ChannelStatus
 import com.mine.mio.core.domain.tool.ChannelStatusProvider
 import com.mine.mio.core.domain.tool.ChannelTargetBinding
@@ -31,7 +32,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 // 宿主私有通道宿主（插件不可见）：
-// 统一托管通道插件轮询生命周期、群聊缓冲、确定性路由、AgentKernel 入站投递与回复完成自动出站回发。
+// 统一托管通道插件轮询生命周期、群聊缓冲、确定性路由、AgentKernel 入站投递、重置/停止控制与回复完成自动出站回发。
 class ChannelHost(
     private val adapter: PluginChannelAdapter,
     private val runtime: AgentRuntime,
@@ -51,19 +52,7 @@ class ChannelHost(
     private val latestDescriptors = mutableMapOf<String, ChannelPluginDescriptor>()
 
     init {
-        startDescriptorObserver()
-        startOutboundObserver()
-    }
-
-    private fun startDescriptorObserver() {
-        scope.launch {
-            adapter.descriptors.collect { list ->
-                reconcilePlugins(list)
-            }
-        }
-    }
-
-    private fun startOutboundObserver() {
+        scope.launch { adapter.descriptors.collect(::reconcilePlugins) }
         scope.launch {
             val kernel = runtime.awaitReady()
             kernel.events.collect { event ->
@@ -76,8 +65,7 @@ class ChannelHost(
 
     private fun reconcilePlugins(list: List<ChannelPluginDescriptor>) {
         val currentIds = list.mapTo(hashSetOf()) { it.pluginId }
-        val removed = pollJobs.keys.filter { it !in currentIds }
-        removed.forEach { id ->
+        pollJobs.keys.filter { it !in currentIds }.forEach { id ->
             pollJobs.remove(id)?.second?.cancel()
             latestDescriptors.remove(id)
             buffer.clearPlugin(id)
@@ -88,20 +76,16 @@ class ChannelHost(
 
         list.forEach { desc ->
             latestDescriptors[desc.pluginId] = desc
-            val activeRoutes = routeStore.countByPlugin(desc.pluginId)
+            val routes = routeStore.countByPlugin(desc.pluginId)
             when {
                 !desc.enabled -> {
                     pollJobs.remove(desc.pluginId)?.second?.cancel()
-                    nextStatuses[desc.pluginId] = ChannelStatus(desc.pluginId, ChannelStatus.State.IDLE, "已停用", activeRoutes)
+                    nextStatuses[desc.pluginId] = ChannelStatus(desc.pluginId, ChannelStatus.State.IDLE, "已停用", routes)
                 }
                 desc.missingRequiredSettings.isNotEmpty() -> {
                     pollJobs.remove(desc.pluginId)?.second?.cancel()
-                    nextStatuses[desc.pluginId] = ChannelStatus(
-                        pluginId = desc.pluginId,
-                        state = ChannelStatus.State.MISSING_CONFIG,
-                        detail = "缺少必填配置：${desc.missingRequiredSettings.joinToString("、")}",
-                        activeRoutes = activeRoutes,
-                    )
+                    val detail = "缺少必填配置：${desc.missingRequiredSettings.joinToString("、")}"
+                    nextStatuses[desc.pluginId] = ChannelStatus(desc.pluginId, ChannelStatus.State.MISSING_CONFIG, detail, routes)
                 }
                 else -> {
                     runnableCount++
@@ -110,9 +94,8 @@ class ChannelHost(
                         existing?.second?.cancel()
                         pollJobs[desc.pluginId] = desc.configRevision to launchPoller(desc)
                     }
-                    val prev = _statuses.value[desc.pluginId]
-                    nextStatuses[desc.pluginId] = prev?.copy(activeRoutes = activeRoutes)
-                        ?: ChannelStatus(desc.pluginId, ChannelStatus.State.RUNNING, "运行中", activeRoutes)
+                    nextStatuses[desc.pluginId] = _statuses.value[desc.pluginId]?.copy(activeRoutes = routes)
+                        ?: ChannelStatus(desc.pluginId, ChannelStatus.State.RUNNING, "运行中", routes)
                 }
             }
         }
@@ -125,12 +108,15 @@ class ChannelHost(
         while (isActive) {
             try {
                 val pending = mutableListOf<ChannelInboundMessage>()
-                adapter.poll(desc.pluginId) { msg -> pending += msg }
+                adapter.poll(
+                    pluginId = desc.pluginId,
+                    onEmit = { pending += it },
+                    onResetSession = { ref -> handleResetSession(desc, ref) },
+                    onStop = { ref -> handleStop(desc, ref) },
+                )
                 backoffMs = desc.pollIntervalMs.coerceAtLeast(500L)
                 updateStatus(desc.pluginId, ChannelStatus.State.RUNNING, "运行中")
-                for (msg in pending) {
-                    handleInbound(desc, msg)
-                }
+                for (msg in pending) handleInbound(desc, msg)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -161,8 +147,7 @@ class ChannelHost(
             turn.images.forEach { url -> if (url.isNotBlank()) add(ChatMessagePart.Image(url)) }
         }
         if (parts.isEmpty()) return
-        val kernel = runtime.awaitReady()
-        kernel.submit(
+        runtime.awaitReady().submit(
             TurnRequest.Send(
                 sessionId = sessionId,
                 input = parts,
@@ -173,26 +158,38 @@ class ChannelHost(
         updateStatus(desc.pluginId, ChannelStatus.State.RUNNING, "运行中", touched = true)
     }
 
-    private suspend fun resolveSessionId(
-        desc: ChannelPluginDescriptor,
-        sessionKey: String,
-        msg: ChannelInboundMessage,
-    ): String? {
+    internal fun handleResetSession(desc: ChannelPluginDescriptor, ref: ChannelSessionRef): Boolean {
+        val key = sessionKeyFor(desc, ref)
+        buffer.clearChat(desc.pluginId, ref.chatId, ref.threadId)
+        val removed = routeStore.removeBySessionKey(key)
+        updateStatus(desc.pluginId, ChannelStatus.State.RUNNING, "运行中")
+        return removed
+    }
+
+    internal fun handleStop(desc: ChannelPluginDescriptor, ref: ChannelSessionRef): Boolean {
+        val sessionId = when (val target = desc.targetBinding) {
+            is ChannelTargetBinding.Session -> target.sessionId
+            else -> routeStore.bySessionKey(sessionKeyFor(desc, ref))?.sessionId
+        } ?: return false
+        return runtime.kernel.cancelSession(sessionId) != null
+    }
+
+    private fun sessionKeyFor(desc: ChannelPluginDescriptor, ref: ChannelSessionRef): String =
+        ChannelBuffer.computeSessionKey(
+            desc.pluginId,
+            desc.defaultScope,
+            ChannelInboundMessage(chatType = ref.chatType, chatId = ref.chatId, threadId = ref.threadId, senderId = ref.senderId),
+        )
+
+    private suspend fun resolveSessionId(desc: ChannelPluginDescriptor, sessionKey: String, msg: ChannelInboundMessage): String? =
         when (val target = desc.targetBinding) {
             is ChannelTargetBinding.Session -> {
-                if (sessions.getById(target.sessionId) != null) return target.sessionId
-                updateStatus(desc.pluginId, ChannelStatus.State.ERROR, "绑定的目标会话不存在")
-                return null
+                if (sessions.getById(target.sessionId) != null) target.sessionId
+                else null.also { updateStatus(desc.pluginId, ChannelStatus.State.ERROR, "绑定的目标会话不存在") }
             }
-            is ChannelTargetBinding.Assistant -> {
-                return resolveOrCreateForAssistant(desc, sessionKey, target.assistantId, msg)
-            }
-            null -> {
-                val fallback = assistants.assistantsNow().firstOrNull() ?: return null
-                return resolveOrCreateForAssistant(desc, sessionKey, fallback.id, msg)
-            }
+            is ChannelTargetBinding.Assistant -> resolveOrCreateForAssistant(desc, sessionKey, target.assistantId, msg)
+            null -> assistants.assistantsNow().firstOrNull()?.let { resolveOrCreateForAssistant(desc, sessionKey, it.id, msg) }
         }
-    }
 
     private suspend fun resolveOrCreateForAssistant(
         desc: ChannelPluginDescriptor,
@@ -201,9 +198,7 @@ class ChannelHost(
         msg: ChannelInboundMessage,
     ): String? {
         val existing = routeStore.bySessionKey(sessionKey)
-        if (existing != null && sessions.getById(existing.sessionId) != null) {
-            return existing.sessionId
-        }
+        if (existing != null && sessions.getById(existing.sessionId) != null) return existing.sessionId
         val assistant = assistants.getById(assistantId) ?: run {
             updateStatus(desc.pluginId, ChannelStatus.State.ERROR, "绑定的目标助手不存在")
             return null
@@ -230,26 +225,13 @@ class ChannelHost(
         val assistantMsg = messageId?.let { id -> timeline.firstOrNull { it.id == id } }
             ?: timeline.lastOrNull { it.role == ChatRole.Assistant }
             ?: return
-        val text = assistantMsg.parts
-            .filterIsInstance<ChatMessagePart.Text>()
-            .joinToString("\n") { it.content }
-            .trim()
-        val images = assistantMsg.parts
-            .filterIsInstance<ChatMessagePart.Image>()
-            .map { it.url }
-            .filter { it.isNotBlank() }
-        if (text == NO_REPLY_MARKER && images.isEmpty()) return
-        if (text.isEmpty() && images.isEmpty()) return
+        val text = assistantMsg.parts.filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content }.trim()
+        val images = assistantMsg.parts.filterIsInstance<ChatMessagePart.Image>().map { it.url }.filter { it.isNotBlank() }
+        if ((text == NO_REPLY_MARKER && images.isEmpty()) || (text.isEmpty() && images.isEmpty())) return
         try {
             adapter.send(
                 desc.pluginId,
-                ChannelOutboundMessage(
-                    chatId = route.chatId,
-                    threadId = route.threadId,
-                    replyToMessageId = route.lastMessageId,
-                    text = text,
-                    images = images,
-                ),
+                ChannelOutboundMessage(route.chatId, route.threadId, route.lastMessageId, text, images),
             )
             updateStatus(desc.pluginId, ChannelStatus.State.RUNNING, "运行中", touched = true)
         } catch (e: CancellationException) {
@@ -264,15 +246,8 @@ class ChannelHost(
         val routes = routeStore.countByPlugin(pluginId)
         _statuses.update { map ->
             val prev = map[pluginId]
-            map + (
-                pluginId to ChannelStatus(
-                    pluginId = pluginId,
-                    state = state,
-                    detail = detail,
-                    activeRoutes = routes,
-                    lastActivityAt = if (touched) System.currentTimeMillis() else (prev?.lastActivityAt ?: 0L),
-                )
-                )
+            val at = if (touched) System.currentTimeMillis() else (prev?.lastActivityAt ?: 0L)
+            map + (pluginId to ChannelStatus(pluginId, state, detail, routes, at))
         }
     }
 

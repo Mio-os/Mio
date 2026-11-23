@@ -1,0 +1,97 @@
+{
+  "id": "telegram_bot",
+  "name": "Telegram Bot",
+  "version": "1.0.0",
+  "description": "连接 Telegram Bot：支持私聊、群聊与话题路由、官方 / 命令自动注册、白名单过滤与主动发消息。",
+  "permissions": [
+    "http",
+    "channel"
+  ],
+  "settings": [
+    {
+      "key": "bot_token",
+      "label": "Bot Token",
+      "type": "secret",
+      "description": "在 Telegram 找 @BotFather 创建机器人后获取的 Token",
+      "required": true
+    },
+    {
+      "key": "api_base",
+      "label": "API 地址",
+      "type": "text",
+      "description": "默认官方地址，可替换为自建反向代理地址",
+      "default": "https://api.telegram.org"
+    },
+    {
+      "key": "assistant_id",
+      "label": "默认助手",
+      "type": "assistant",
+      "description": "收到外部消息后由该助手回复；未指定会话时按私聊/群/话题自动建独立会话",
+      "required": true
+    },
+    {
+      "key": "session_id",
+      "label": "指定会话（可选）",
+      "type": "session",
+      "description": "留空则按聊天自动建独立会话；指定后所有放行消息统一归入该会话"
+    },
+    {
+      "key": "allowed_chat_ids",
+      "label": "允许的 Chat ID 白名单（可选）",
+      "type": "text",
+      "description": "逗号分隔；留空放行全部，建议先留空发 /id 获取 ID 后再填入以防陌生人调用"
+    },
+    {
+      "key": "register_commands",
+      "label": "自动注册官方 / 命令菜单",
+      "type": "boolean",
+      "description": "启动时自动调用 Telegram setMyCommands 注册私聊与群聊菜单",
+      "default": "true"
+    }
+  ],
+  "channel": {
+    "poll": "on_poll",
+    "send": "on_send",
+    "pollIntervalMs": 1000,
+    "defaultScope": "per_thread",
+    "defaultGroupTrigger": "mention",
+    "historyLimit": 50,
+    "keywords": []
+  },
+  "tools": [
+    {
+      "name": "telegram_send_message",
+      "description": "通过当前已配置的 Telegram Bot 向指定 chat_id（可选 thread_id 话题）主动发送文本消息",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chat_id": {
+            "type": "string",
+            "description": "目标 Telegram chat_id（私聊用户 ID 或群组负数 ID）"
+          },
+          "text": {
+            "type": "string",
+            "description": "要发送的文本内容，超过 4000 字将自动分段发送"
+          },
+          "thread_id": {
+            "type": "string",
+            "description": "可选：论坛超级群的话题 message_thread_id"
+          }
+        },
+        "required": [
+          "chat_id",
+          "text"
+        ]
+      }
+    },
+    {
+      "name": "telegram_sync_commands",
+      "description": "立即向 Telegram 官方重新同步注册本机器人的 / 命令菜单（私聊与群聊分组）",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "required": []
+      }
+    }
+  ]
+}

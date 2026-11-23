@@ -89,10 +89,24 @@ data class ChannelPluginDescriptor(
     val configRevision: Long,
 )
 
+// 公共通道会话定位引用（用于 resetSession / stop 等通道控制操作）。
+@Serializable
+data class ChannelSessionRef(
+    val chatType: ChannelChatType = ChannelChatType.DM,
+    val chatId: String,
+    val threadId: String? = null,
+    val senderId: String = "",
+)
+
 // 插件执行适配器（core:plugin 实现，core:runtime 消费——保持模块单向依赖）。
 interface PluginChannelAdapter {
     val descriptors: StateFlow<List<ChannelPluginDescriptor>>
-    suspend fun poll(pluginId: String, onEmit: (ChannelInboundMessage) -> Unit)
+    suspend fun poll(
+        pluginId: String,
+        onEmit: (ChannelInboundMessage) -> Unit,
+        onResetSession: (ChannelSessionRef) -> Boolean = { false },
+        onStop: (ChannelSessionRef) -> Boolean = { false },
+    )
     suspend fun send(pluginId: String, outbound: ChannelOutboundMessage)
 }
 
