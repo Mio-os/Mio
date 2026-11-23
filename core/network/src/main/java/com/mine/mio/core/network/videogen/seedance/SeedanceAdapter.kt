@@ -32,7 +32,7 @@ internal object SeedanceAdapter : VideoTaskApi {
             "running" -> RemoteVideo(VideoPhase.RUNNING)
             "cancelled" -> RemoteVideo(VideoPhase.CANCELLED)
             "expired" -> RemoteVideo(VideoPhase.EXPIRED)
-            "failed" -> RemoteVideo(VideoPhase.FAILED, errorCode = (response["error"] as? JsonObject)?.errorCode().orEmpty())
+            "failed" -> RemoteVideo(VideoPhase.FAILED, errorCode = (response["error"] as? JsonObject)?.errorDetail().orEmpty())
             "succeeded" -> RemoteVideo(VideoPhase.DOWNLOADING, response.getValue("content").jsonObject.getValue("video_url").jsonPrimitive.content)
             else -> throw IOException("无法识别方舟任务状态")
         }

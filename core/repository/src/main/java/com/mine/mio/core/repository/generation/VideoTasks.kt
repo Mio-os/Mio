@@ -122,7 +122,7 @@ class VideoTasks internal constructor(
             catch (cancel: CancellationException) { throw cancel }
             catch (e: Exception) {
                 when {
-                    e is VideoHttpFailure && e.status in setOf(401, 403) -> save(row, VideoPhase.PAUSED, "请修复视频配置凭据")
+                    e is VideoHttpFailure && e.status in setOf(401, 403) -> save(row, VideoPhase.PAUSED, e.detail.ifBlank { "请修复视频配置凭据（HTTP ${e.status}）" })
                     e is VideoHttpFailure && e.status in 400..499 && e.status != 408 -> save(row, VideoPhase.FAILED, e.detail.ifBlank { "服务商拒绝提交（HTTP ${e.status}）" })
                     comfy -> save(posting, VideoPhase.QUEUED, delay = 10000)
                     else -> save(row, VideoPhase.UNKNOWN, "提交结果待核实，请检查服务商记录")
@@ -136,9 +136,9 @@ class VideoTasks internal constructor(
         catch (cancel: CancellationException) { throw cancel }
         catch (e: Exception) {
             when {
-                e is VideoHttpFailure && e.status in setOf(401, 403) -> save(row, VideoPhase.PAUSED, "请修复视频配置凭据")
+                e is VideoHttpFailure && e.status in setOf(401, 403) -> save(row, VideoPhase.PAUSED, e.detail.ifBlank { "请修复视频配置凭据（HTTP ${e.status}）" })
                 e is VideoHttpFailure && e.status == 404 -> save(row, VideoPhase.EXPIRED, "服务商已无法找到原任务")
-                e is VideoHttpFailure && e.status in 400..499 && e.status !in setOf(408, 429) -> save(row, VideoPhase.FAILED, "查询被拒绝（HTTP ${e.status}）")
+                e is VideoHttpFailure && e.status in 400..499 && e.status !in setOf(408, 429) -> save(row, VideoPhase.FAILED, e.detail.ifBlank { "查询被拒绝（HTTP ${e.status}）" })
                 else -> retry(row, "查询暂未成功")
             }
             return

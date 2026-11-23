@@ -26,8 +26,6 @@ import com.mine.mio.core.comfyeditor.ComfyArguments
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.domain.generation.ComfyImageJobs
-import com.mine.mio.core.domain.generation.ImageJob
 import com.mine.mio.core.domain.generation.VideoPhase
 import com.mine.mio.core.domain.generation.VideoTask
 import com.mine.mio.core.domain.repository.MediaImageEntry
@@ -48,8 +46,6 @@ private val emptyWorksPaddingV = 36.dp
 fun CreationLibraryScreen(inset: Dp, open: (String) -> Unit, vm: CreationLibraryViewModel = koinViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val media = koinInject<MediaRepository>()
-    val imageJobs = koinInject<ComfyImageJobs>()
-    val rawImageJobs by imageJobs.jobs.collectAsStateWithLifecycle(emptyList())
     val videos = koinViewModel<VideoCreationModel>()
     val tasks by videos.service.tasks.collectAsStateWithLifecycle(emptyList())
     CreationLibraryContent(
@@ -58,12 +54,9 @@ fun CreationLibraryScreen(inset: Dp, open: (String) -> Unit, vm: CreationLibrary
         editPrompt = vm::editPrompt,
         selectSource = vm::selectSource,
         generate = vm::generate,
-        imageJobs = rawImageJobs,
         videos = tasks,
         editField = vm::editField,
-        imageTaskItem = { ComfyImageTaskCard(it, imageJobs) },
         videoEditor = { video, onVideoChange -> VideoComposer(videos, video, onVideoChange) },
-        videoTaskItem = { VideoTaskCard(it, videos.service) },
         videoWorkItem = { VideoWorkCard(it, videos.service) },
     ) { entry ->
         val creation = requireNotNull(entry.creation)
@@ -79,23 +72,14 @@ private fun CreationLibraryContent(
     editPrompt: (String) -> Unit,
     selectSource: (CreationSourceRef) -> Unit,
     generate: () -> Unit,
-    imageJobs: List<ImageJob> = emptyList(),
     videos: List<VideoTask> = emptyList(),
     editField: (String, String) -> Unit = { _, _ -> },
-    imageTaskItem: @Composable (ImageJob) -> Unit = {},
     videoEditor: @Composable (Boolean, (Boolean) -> Unit) -> Unit = { _, _ -> },
-    videoTaskItem: @Composable (VideoTask) -> Unit = {},
     videoWorkItem: @Composable (VideoTask) -> Unit = {},
     work: @Composable (MediaImageEntry) -> Unit,
 ) {
     var video by rememberSaveable { mutableStateOf(false) }
     var showSources by remember { mutableStateOf(false) }
-    val activeImages = remember(imageJobs) {
-        imageJobs.filter { it.owner == "library" && it.state != "已保存" }
-    }
-    val activeVideos = remember(videos) {
-        videos.filter { it.phase != VideoPhase.DONE && it.phase != VideoPhase.DELETING && it.phase != VideoPhase.DELETED }
-    }
     val recent = remember(state.works, videos, video) {
         (if (video) videos.filter { it.phase == VideoPhase.DONE }.map { RecentWork(it.updated, it.id, video = it) }
         else state.works.map { RecentWork(it.time ?: 0L, it.reference, image = it) })
@@ -130,15 +114,6 @@ private fun CreationLibraryContent(
                     generate = generate,
                     extraFields = state.workflow?.let { graph -> { ComfyArguments(graph, state.fields, editField) } },
                 )
-            }
-        }
-        if (!video) {
-            items(activeImages, key = { "imgTask:${it.id}" }, span = { StaggeredGridItemSpan.FullLine }) {
-                imageTaskItem(it)
-            }
-        } else {
-            items(activeVideos, key = { "task:${it.id}" }, span = { StaggeredGridItemSpan.FullLine }) {
-                videoTaskItem(it)
             }
         }
         item(span = StaggeredGridItemSpan.FullLine) {

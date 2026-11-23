@@ -1,35 +1,22 @@
 package com.mine.mio.feature.creation
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.comfyeditor.ComfyArguments
 import com.mine.mio.core.designsystem.component.EmptyStateHint
@@ -38,18 +25,9 @@ import com.mine.mio.core.designsystem.component.providerBrandIconSpec
 import com.mine.mio.core.designsystem.component.resolveProviderIconName
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.domain.generation.VideoGenerationService
-import com.mine.mio.core.domain.generation.VideoPhase
-import com.mine.mio.core.domain.generation.VideoTask
 import com.mine.mio.core.model.generation.VideoProfile
 import com.mine.mio.core.model.generation.VideoProtocol
 import com.mine.mio.feature.creation.component.CreationComposerCard
-import com.mine.mio.feature.creation.component.CreationSurfaceCard
-import kotlinx.coroutines.launch
-
-private val taskSpinnerSize = 18.dp
-private val taskSpinnerStroke = 2.dp
-private val taskTextGap = 2.dp
 
 @Composable
 internal fun VideoComposer(
@@ -61,7 +39,7 @@ internal fun VideoComposer(
     val source by vm.source.collectAsStateWithLifecycle()
     val profiles by vm.sources.collectAsStateWithLifecycle(emptyList())
     val busy by vm.busy.collectAsStateWithLifecycle()
-    val error by vm.error.collectAsStateWithLifecycle()
+    val feedback by vm.feedback.collectAsStateWithLifecycle()
     val fields by vm.fields.collectAsStateWithLifecycle()
     var choosing by rememberSaveable { mutableStateOf(false) }
 
@@ -77,7 +55,12 @@ internal fun VideoComposer(
         else -> stringResource(R.string.creation_select_video_source)
     }
     val showPrompt = selected?.workflow?.parameters?.none { it.key == "prompt" && it.type == "string" } != true
-    val feedbackText = error.takeIf { it.isNotBlank() }
+    val (feedbackText, feedbackColor) = when (val fb = feedback) {
+        is CreationFeedback.Progress -> fb.label to MaterialTheme.textColors.secondary
+        CreationFeedback.Saved -> stringResource(R.string.creation_saved) to MaterialTheme.textColors.success
+        is CreationFeedback.Failure -> (fb.reason?.takeIf(String::isNotBlank) ?: stringResource(R.string.creation_failed)) to MaterialTheme.textColors.danger
+        null -> null to MaterialTheme.textColors.secondary
+    }
     val paramTags = buildList {
         if (selected != null) {
             if (selected.protocol == VideoProtocol.COMFYUI) {
@@ -104,7 +87,7 @@ internal fun VideoComposer(
         placeholder = stringResource(R.string.creation_prompt_placeholder),
         paramTags = paramTags,
         feedbackText = feedbackText,
-        feedbackColor = MaterialTheme.textColors.danger,
+        feedbackColor = feedbackColor,
         canSubmit = selected != null && (prompt.isNotBlank() || selected.workflow != null) && !busy,
         busy = busy,
         submitContentDescription = stringResource(if (busy) R.string.creation_generating else R.string.creation_generate_video),
@@ -143,6 +126,7 @@ private fun VideoSourceSheet(
                 top = Dimens.spacingS,
                 bottom = Dimens.spacingXl,
             ),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             item { Text(stringResource(R.string.creation_select_video_source), style = MaterialTheme.typography.titleMedium) }
             if (profiles.isEmpty()) {
@@ -174,63 +158,5 @@ private fun VideoSourceSheet(
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun VideoTaskCard(task: VideoTask, service: VideoGenerationService) {
-    var stop by rememberSaveable(task.id) { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val inProgress = task.phase in setOf(VideoPhase.PENDING, VideoPhase.SUBMITTING, VideoPhase.QUEUED, VideoPhase.RUNNING, VideoPhase.DOWNLOADING)
-    val terminalFailed = task.phase in setOf(VideoPhase.FAILED, VideoPhase.CANCELLED, VideoPhase.EXPIRED)
-    val shape = RoundedCornerShape(Dimens.cardGroupCorner)
-    CreationSurfaceCard(
-        shape = shape,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(Dimens.spacingM),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
-        ) {
-            if (inProgress) {
-                CircularProgressIndicator(modifier = Modifier.size(taskSpinnerSize), strokeWidth = taskSpinnerStroke)
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(taskTextGap)) {
-                Text(
-                    text = task.prompt.ifBlank { task.profileName },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.textColors.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val sub = listOf("${task.profileName} · ${task.phase.label}", task.detail)
-                    .filter { it.isNotBlank() }.joinToString(" · ")
-                Text(
-                    text = sub,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (task.phase == VideoPhase.FAILED) MaterialTheme.textColors.danger else MaterialTheme.textColors.secondary,
-                )
-            }
-            if (task.phase == VideoPhase.PAUSED) {
-                TextButton(onClick = { scope.launch { service.resume(task.id) } }) { Text("继续") }
-            }
-            if (inProgress) {
-                TextButton(onClick = { stop = true }) { Text("停止") }
-            } else if (terminalFailed) {
-                TextButton(onClick = { scope.launch { service.removeWork(task.id) } }) { Text("移除") }
-            }
-        }
-    }
-    if (stop) {
-        AlertDialog(
-            onDismissRequest = { stop = false },
-            title = { Text("停止本地跟踪？") },
-            text = { Text("服务商可能继续执行已提交的任务并计费。") },
-            confirmButton = {
-                TextButton(onClick = { stop = false; scope.launch { service.stopTracking(task.id) } }) { Text("停止跟踪") }
-            },
-            dismissButton = { TextButton(onClick = { stop = false }) { Text("取消") } },
-        )
     }
 }

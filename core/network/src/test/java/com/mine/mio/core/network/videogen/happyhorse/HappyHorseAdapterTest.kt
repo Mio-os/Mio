@@ -45,8 +45,24 @@ class HappyHorseAdapterTest {
             val results = List(6) { gateway.query(profile, "sample", id) }
             assertEquals(listOf(VideoPhase.QUEUED, VideoPhase.RUNNING, VideoPhase.DOWNLOADING, VideoPhase.FAILED,
                 VideoPhase.CANCELLED, VideoPhase.EXPIRED), results.map { it.phase })
-            assertEquals("InvalidParameter", results[3].errorCode)
+            assertEquals("InvalidParameter：The parameter is invalid.", results[3].errorCode)
             assertEquals("https://cdn.example/video.mp4?Expires=fixture", results[2].download)
+        }
+    }
+
+    @Test fun surfacesProviderCodeAndMessageOnHttpFailure() = runBlocking {
+        val bodies = ArrayDeque(listOf(
+            """{"code":"DataInspectionFailed","message":"Input data may contain inappropriate content."}""",
+            """{"error":{"code":"InvalidParameter","message":"Unsupported resolution"}}""",
+        ))
+        ImageTestServer { it.reply(400, bodies.removeFirst().toByteArray()) }.use { server ->
+            val p = profile(server.url)
+            val aliyun = assertThrows(VideoHttpFailure::class.java) { runBlocking { gateway.create(p, "k", "测试") } }
+            assertEquals(400, aliyun.status)
+            assertEquals("DataInspectionFailed：Input data may contain inappropriate content.", aliyun.detail)
+            val nested = assertThrows(VideoHttpFailure::class.java) { runBlocking { gateway.create(p, "k", "测试") } }
+            assertEquals(400, nested.status)
+            assertEquals("InvalidParameter：Unsupported resolution", nested.detail)
         }
     }
 

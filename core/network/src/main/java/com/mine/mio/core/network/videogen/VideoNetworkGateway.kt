@@ -31,7 +31,38 @@ internal fun videoPost(url: HttpUrl, body: JsonObject) = Request.Builder().url(u
 
 internal fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
 
-internal fun JsonObject.errorCode() = string("code").orEmpty().takeIf { it.matches(Regex("[A-Za-z0-9._-]{1,100}")) }.orEmpty()
+internal fun JsonObject.errorDetail(): String {
+    val code = string("code").orEmpty().trim()
+    val message = (string("message") ?: string("msg") ?: string("detail")).orEmpty().trim()
+    return when {
+        code.isNotEmpty() && message.isNotEmpty() && !message.startsWith(code) -> "$code：$message"
+        message.isNotEmpty() -> message
+        else -> code
+    }.take(MaxVideoErrorLength)
+}
+
+internal fun extractVideoErrorDetail(body: String): String {
+    val trimmed = body.trim()
+    if (trimmed.isEmpty()) return ""
+    val json = runCatching { Json.parseToJsonElement(trimmed) as? JsonObject }.getOrNull()
+    if (json != null) {
+        val candidates = listOfNotNull(
+            json["error"] as? JsonObject,
+            json["output"] as? JsonObject,
+            json,
+        )
+        for (obj in candidates) {
+            val detail = obj.errorDetail()
+            if (detail.isNotEmpty()) return detail
+        }
+        val plainError = json.string("error").orEmpty().trim()
+        if (plainError.isNotEmpty()) return plainError.take(MaxVideoErrorLength)
+    }
+    if (trimmed.startsWith("<")) return ""
+    return trimmed.replace(Regex("\\s+"), " ").take(MaxVideoErrorLength)
+}
+
+private const val MaxVideoErrorLength = 240
 
 class VideoNetworkGateway(base: OkHttpClient, private val comfy: com.mine.mio.core.network.comfy.ComfyClient =
     com.mine.mio.core.network.comfy.ComfyClient(base)) : VideoGateway {
@@ -85,9 +116,10 @@ class VideoNetworkGateway(base: OkHttpClient, private val comfy: com.mine.mio.co
         adapter.parse(json(request), remoteId)
     }
 
-    private fun json(request: Request): JsonObject = client.newCall(request).execute().use {
-        if (!it.isSuccessful) throw VideoHttpFailure(it.code)
-        Json.parseToJsonElement(it.body.string()).jsonObject
+    private fun json(request: Request): JsonObject = client.newCall(request).execute().use { response ->
+        val text = response.body.string()
+        if (!response.isSuccessful) throw VideoHttpFailure(response.code, extractVideoErrorDetail(text))
+        Json.parseToJsonElement(text).jsonObject
     }
 
     override suspend fun download(url: String, destination: File): Unit = withContext(Dispatchers.IO) {
