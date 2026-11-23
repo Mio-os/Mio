@@ -14,38 +14,17 @@ import org.mozilla.javascript.RhinoException
 import java.io.File
 import java.util.zip.ZipInputStream
 
-// 已装插件运行时视图（扫描产物）。
-data class InstalledPlugin(
-    val manifest: PluginManifest,
-    val script: String,
-    val enabled: Boolean,
-    val dir: File,
-)
-
-// 暂存包（zip 导入后、授权安装前的待审视图）；keepSource = 安装后保留源目录（工作环境生成区，重装 = 升级）。
-data class StagedPlugin(
-    val manifest: PluginManifest,
-    val stagingDir: File,
-    val keepSource: Boolean = false,
-)
-
-// 生成区候选（AI 在工作环境 /workspace 写完的插件，待用户一键安装）。
-data class DevPlugin(
-    val manifest: PluginManifest,
-    val dir: File,
-    val envName: String,
-)
-
-// 插件管理器：目录扫描 / staging 安装门 / 启停卸载 / zip 暂存 / 生成区扫描。
-// 存储 = pluginsDir/<id>/{manifest.json, main.js} 文件系统即真相（无表无迁移，同 workenv 口径）；
-// 启停态 = pluginsDir/state.json（派生便利非安全边界——损坏按全启用兜底；真正的门 = 安装授权 + 卸载）。
-// devEnvsRoot = 工作环境 envs 根（filesDir/workenv/envs，app 装配面注入；null = 无生成区扫描面）。
+// 插件管理器：目录扫描 / staging 安装门 / 启停卸载 / zip 暂存 / 生成区扫描 / 私有配置与 KV。
+// 存储 = pluginsDir/<id>/{manifest.json, main.js, skills/} 文件系统即真相；
+// 私有数据 = pluginsDir/.data/<id>/{config.json, kv.json}（覆盖升级不丢配置，卸载时清理）。
 class PluginManager(
     private val pluginsDir: File,
     private val devEnvsRoot: File? = null,
+    private val httpClient: PluginHttpClient = PluginBridges.defaultHttpClient,
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
+    val storage: PluginStorage = PluginStorage(File(pluginsDir, DATA_DIR))
 
     @Serializable
     private data class PluginState(val enabled: Map<String, Boolean> = emptyMap())
@@ -58,10 +37,12 @@ class PluginManager(
         refresh()
     }
 
-    // 重扫目录并合成启停态。
+    // 重扫目录并合成启停态（跳过隐藏目录如 .data 与安装临时目录 *.installing）。
     fun refresh() {
         val state = readState()
-        _plugins.value = pluginsDir.listFiles { f -> f.isDirectory }
+        _plugins.value = pluginsDir.listFiles { f ->
+            f.isDirectory && !f.name.startsWith(".") && !f.name.endsWith(".installing")
+        }
             ?.mapNotNull { dir ->
                 val manifestFile = File(dir, MANIFEST_FILE)
                 val scriptFile = File(dir, SCRIPT_FILE)
@@ -72,9 +53,10 @@ class PluginManager(
                         script = scriptFile.readText(),
                         enabled = state.enabled[dir.name] ?: true,
                         dir = dir,
+                        skillNames = scanSkillNames(dir),
                     )
-                } catch (e: PluginException) {
-                    null // 坏插件跳过不炸扫描（可读失败留待管理页展示重装/卸载）
+                } catch (_: PluginException) {
+                    null
                 }
             }
             ?.sortedBy { it.manifest.name }
@@ -85,12 +67,25 @@ class PluginManager(
     fun pluginTools(): List<Tool> = _plugins.value
         .filter { it.enabled }
         .flatMap { p ->
-            val bridges = PluginBridges.forPermissions(p.manifest.permissions)
+            val bridges = PluginBridges.forPlugin(p.manifest, storage, httpClient)
             p.manifest.tools.map { spec -> PluginTool(p.manifest, spec, p.script, bridges) }
         }
 
-    // zip → 暂存目录（T4 .minepkg 导入第一步）：解压 + zip-slip 守卫 + manifest 预检；授权安装走 installFrom。
-    // stagingRoot 缺省 = pluginsDir 同级 plugin-staging（filesDir 下，卸载/清缓存语义清晰）。
+    // 已启用且自带 skills/ 目录的插件列表（供 SkillRepositoryImpl 动态挂载，停用或卸载即刻消失）。
+    fun enabledSkillDirs(): List<PluginSkillDir> = _plugins.value
+        .filter { it.enabled }
+        .mapNotNull { p ->
+            val skillsDir = File(p.dir, SKILLS_DIR)
+            if (skillsDir.isDirectory) PluginSkillDir(p.manifest.id, p.manifest.name, skillsDir) else null
+        }
+
+    fun configValues(pluginId: String): Map<String, String> = storage.configValues(pluginId)
+
+    fun setConfigValue(pluginId: String, key: String, value: String) {
+        storage.setConfigValue(pluginId, key, value)
+    }
+
+    // zip → 暂存目录（.zip/.minepkg 导入第一步）：解压 + zip-slip 守卫 + manifest 预检；授权安装走 installFrom。
     fun stageFromZip(zipBytes: ByteArray, stagingRoot: File = File(pluginsDir.parentFile, "plugin-staging")): StagedPlugin {
         val stagingDir = File(stagingRoot, "stage-${System.currentTimeMillis()}")
         stagingDir.mkdirs()
@@ -122,15 +117,17 @@ class PluginManager(
             stagingDir.deleteRecursively()
             throw e
         }
-        return StagedPlugin(manifest, stagingDir)
+        return StagedPlugin(manifest, stagingDir, skillNames = scanSkillNames(stagingDir))
     }
 
-    // 授权安装（D6 安装门后的落地）：预检 → 原子换位 → 重扫。existingToolNames = 现役工具名（撞名拒装）。
-    // removeSource = 安装后删源目录（zip 暂存默认删；工作环境生成区保留 = 源码真相，重装 = 升级）。
+    // 授权安装（D6 安装门后的落地）：预检 → 原子换位 → 重扫。
+    // existingToolNames = 现役工具名；同名插件覆盖升级时自动排除旧版本自身的工具名，但仍拦截与其他工具撞名。
     fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean = true): PluginManifest {
         val manifest = precheck(stagingDir)
+        val ownOldTools = _plugins.value.firstOrNull { it.manifest.id == manifest.id }
+            ?.manifest?.tools?.map { it.name }?.toSet().orEmpty()
         val incoming = manifest.tools.map { it.name }.toSet()
-        val clash = incoming.intersect(existingToolNames)
+        val clash = incoming.intersect(existingToolNames - ownOldTools)
         if (clash.isNotEmpty()) throw PluginException("工具名与现役工具撞名，拒装：${clash.joinToString()}")
         val target = File(pluginsDir, manifest.id)
         val tmp = File(pluginsDir, "${manifest.id}.installing")
@@ -147,7 +144,6 @@ class PluginManager(
     }
 
     // 生成区扫描：各工作环境 /workspace（= envs/<id>/files）根与其一级子目录里「manifest.json + main.js」齐备的目录。
-    // 坏 manifest 跳过不炸（列表只展示能装的）；env 名取 meta.json 的 name，缺失回落 env id。
     fun scanDevPlugins(): List<DevPlugin> {
         val envsRoot = devEnvsRoot ?: return emptyList()
         return envsRoot.listFiles { f -> f.isDirectory }.orEmpty()
@@ -156,12 +152,16 @@ class PluginManager(
                 val envName = readEnvName(envDir)
                 val workspace = File(envDir, "files")
                 candidateDirs(workspace).map { dir ->
-                    DevPlugin(manifest = PluginManifestParser.parse(File(dir, MANIFEST_FILE).readText()), dir = dir, envName = envName)
+                    DevPlugin(
+                        manifest = PluginManifestParser.parse(File(dir, MANIFEST_FILE).readText()),
+                        dir = dir,
+                        envName = envName,
+                        skillNames = scanSkillNames(dir),
+                    )
                 }
             }
     }
 
-    // 候选目录 = workspace 根（整个工作区就是一个插件）+ 一级子目录（一插件一目录）。
     private fun candidateDirs(workspace: File): List<File> {
         if (!workspace.isDirectory) return emptyList()
         val result = mutableListOf<File>()
@@ -170,25 +170,37 @@ class PluginManager(
             .filter { looksLikePlugin(it) }
             .forEach { result.add(it) }
         return result.filter { dir ->
-            // 坏 manifest 不进候选（parse 抛 = 跳过）
             runCatching { PluginManifestParser.parse(File(dir, MANIFEST_FILE).readText()) }.isSuccess
         }
     }
 
     private fun looksLikePlugin(dir: File) = File(dir, MANIFEST_FILE).isFile && File(dir, SCRIPT_FILE).isFile
 
-    // env 显示名：meta.json 的 name 字段（宽容读取，损坏/缺失回落 env 目录名）。
+    private fun scanSkillNames(pluginDir: File): List<String> {
+        val skillsDir = File(pluginDir, SKILLS_DIR)
+        if (!skillsDir.isDirectory) return emptyList()
+        return skillsDir.listFiles().orEmpty()
+            .sortedBy { it.name.lowercase() }
+            .mapNotNull { entry ->
+                when {
+                    entry.isDirectory && File(entry, "SKILL.md").isFile -> entry.name
+                    entry.isFile && entry.name.endsWith(".md") -> entry.nameWithoutExtension
+                    else -> null
+                }
+            }
+    }
+
     private fun readEnvName(envDir: File): String = try {
         val meta = File(envDir, "meta.json")
         if (!meta.isFile) envDir.name else envNameOrNull(meta.readText()) ?: envDir.name
-    } catch (e: Throwable) {
+    } catch (_: Throwable) {
         envDir.name
     }
 
     private fun envNameOrNull(text: String): String? = try {
         (json.parseToJsonElement(text) as? JsonObject)
             ?.get("name")?.let { (it as? JsonPrimitive)?.contentOrNull }
-    } catch (e: Throwable) {
+    } catch (_: Throwable) {
         null
     }
 
@@ -204,16 +216,21 @@ class PluginManager(
         manifest.tools.forEach { spec ->
             val probe = "$script\n;typeof ${spec.name};"
             val kind = try {
-                PluginSandbox().execute(probe, scriptName = "${manifest.id}/precheck.js")
+                PluginSandbox().execute(
+                    script = probe,
+                    scriptName = "${manifest.id}/precheck.js",
+                    preamble = PluginBridges.MIO_BRIDGE_PREAMBLE,
+                )
             } catch (e: PluginSandboxException) {
                 throw PluginException("安装干跑失败（脚本顶层执行出错）：${e.message}")
             }
-            if (kind != "function") throw PluginException("main.js 缺少工具函数 ${spec.name}（JS 契约：与工具同名的函数）")
+            if (kind != "function") {
+                throw PluginException("main.js 缺少工具函数 ${spec.name}（JS 契约：与工具同名的函数）")
+            }
         }
         return manifest
     }
 
-    // 语法编译检查：只编译不执行（裸 Context 安全——compileString 不跑代码）。
     private fun compileCheck(script: String) {
         val cx = Context.enter()
         try {
@@ -228,6 +245,7 @@ class PluginManager(
 
     fun uninstall(id: String) {
         File(pluginsDir, id).deleteRecursively()
+        storage.deletePluginData(id)
         mutateState { it.copy(enabled = it.enabled - id) }
         refresh()
     }
@@ -240,7 +258,7 @@ class PluginManager(
     private fun readState(): PluginState = try {
         val f = File(pluginsDir, STATE_FILE)
         if (f.exists()) json.decodeFromString<PluginState>(f.readText()) else PluginState()
-    } catch (e: Throwable) {
+    } catch (_: Throwable) {
         PluginState()
     }
 
@@ -253,5 +271,7 @@ class PluginManager(
         const val MANIFEST_FILE = "manifest.json"
         const val SCRIPT_FILE = "main.js"
         const val STATE_FILE = "state.json"
+        const val SKILLS_DIR = "skills"
+        const val DATA_DIR = ".data"
     }
 }

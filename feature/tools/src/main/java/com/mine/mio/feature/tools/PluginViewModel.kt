@@ -58,10 +58,10 @@ class PluginViewModel(
 
     // 生成区候选送审：走同一授权弹窗（keepSource = 装后保留源目录，重装 = 升级）。
     fun stageDev(dev: DevPlugin) {
-        _staged.value = StagedPlugin(dev.manifest, dev.dir, keepSource = true)
+        _staged.value = StagedPlugin(dev.manifest, dev.dir, keepSource = true, skillNames = dev.skillNames)
     }
 
-    // 授权安装（D6 门的最后一下 = 用户点了确认）：撞现役工具名在安装门内 fail-closed。
+    // 授权安装（D6 门的最后一下 = 用户点了确认）：撞现役工具名在安装门内 fail-closed（覆盖升级同名插件会自动排除自身旧工具）。
     fun confirmInstall() {
         val staged = _staged.value ?: return
         viewModelScope.launch {
@@ -82,7 +82,10 @@ class PluginViewModel(
     }
 
     fun cancelInstall() {
-        _staged.value?.stagingDir?.deleteRecursively()
+        val staged = _staged.value
+        if (staged != null && !staged.keepSource) {
+            staged.stagingDir.deleteRecursively()
+        }
         _staged.value = null
     }
 

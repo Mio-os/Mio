@@ -85,4 +85,23 @@ class PluginDetailViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf("weather_query" to "查城市天气"), repo.setCalls, "300ms 后落盘一笔（与本地工具同一张覆盖表）")
     }
+
+    @Test
+    fun `插件配置编辑即时回显并支持防抖与立即落盘`() = runTest(mainDispatcher) {
+        val manager = installedManager()
+        val vm = PluginDetailViewModel(manager, FakeDescriptionRepo(), io = mainDispatcher)
+        vm.loadConfig("weather")
+        advanceUntilIdle()
+
+        vm.onSettingChange("weather", "api_key", "sk-1", immediate = false)
+        assertEquals("sk-1", vm.configValues.value["api_key"])
+        advanceTimeBy(299)
+        assertTrue(manager.configValues("weather").isEmpty(), "防抖窗口未满不落盘")
+        advanceUntilIdle()
+        assertEquals("sk-1", manager.configValues("weather")["api_key"])
+
+        vm.onSettingChange("weather", "auto_sync", "true", immediate = true)
+        advanceUntilIdle()
+        assertEquals("true", manager.configValues("weather")["auto_sync"])
+    }
 }

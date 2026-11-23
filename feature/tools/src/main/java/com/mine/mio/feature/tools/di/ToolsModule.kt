@@ -38,5 +38,5 @@ val toolsModule = module {
     // PluginDetailViewModel 多传一个 get() 去解析 CoroutineDispatcher，全图无此定义，进页即崩）；
     // KoinReflectionInjectionGateTest 门禁会拦截此形态）
     viewModel { PluginViewModel(get(), get()) }
-    viewModel { PluginDetailViewModel(get(), get()) }
+    viewModel { PluginDetailViewModel(get(), get(), get(), get()) }
 }

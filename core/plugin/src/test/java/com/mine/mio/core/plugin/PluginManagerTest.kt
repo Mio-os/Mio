@@ -147,6 +147,49 @@ class PluginManagerTest {
         assertTrue(e.message!!.contains("越界"))
     }
 
+    @Test
+    fun `同名插件覆盖升级不自撞名且保留配置与KV`() {
+        val m = manager()
+        m.installFrom(staging(), existingToolNames = emptySet(), removeSource = false)
+        m.setConfigValue("weather", "api_key", "secret-123")
+        m.storage.kvSet("weather", "offset", "42")
+
+        val v2 = File(root, "staging/weather-v2").apply { mkdirs() }
+        File(v2, "manifest.json").writeText(
+            """{"id":"weather","name":"天气","version":"2.0.0","permissions":["http"],"tools":[{"name":"weather_query","description":"查询天气v2"}]}""",
+        )
+        File(v2, "main.js").writeText("function weather_query(a) { return 'v2'; }")
+
+        // existingToolNames 含自身现役工具名 weather_query 时仍可顺利升级
+        val upgraded = m.installFrom(v2, existingToolNames = setOf("weather_query", "other_tool"))
+        assertEquals("2.0.0", upgraded.version)
+        assertEquals("secret-123", m.configValues("weather")["api_key"], "覆盖升级不得冲掉用户配置")
+        assertEquals("42", m.storage.kvGet("weather", "offset"), "覆盖升级不得冲掉插件 KV")
+
+        // 卸载后私有数据一并清理
+        m.uninstall("weather")
+        assertTrue(m.configValues("weather").isEmpty())
+        assertEquals(null, m.storage.kvGet("weather", "offset"))
+    }
+
+    @Test
+    fun `随包 skills 目录随启停与卸载动态生效`() {
+        val dir = staging()
+        val skillDir = File(dir, "skills/weather_style").apply { mkdirs() }
+        File(skillDir, "SKILL.md").writeText("---\nname: weather_style\ndescription: 天气播报风格\n---\n简洁输出")
+
+        val m = manager()
+        m.installFrom(dir, existingToolNames = emptySet())
+        assertEquals(listOf("weather_style"), m.plugins.value.first().skillNames)
+        assertEquals(1, m.enabledSkillDirs().size)
+
+        m.setEnabled("weather", false)
+        assertTrue(m.enabledSkillDirs().isEmpty(), "停用后随包技能下架")
+
+        m.setEnabled("weather", true)
+        assertEquals(1, m.enabledSkillDirs().size)
+    }
+
     private fun manifestText() =
         """{"id":"weather","name":"天气","version":"1.0.0","tools":[{"name":"weather_query","description":"查询天气"}]}"""
 

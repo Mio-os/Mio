@@ -60,6 +60,7 @@ Mio/  (D:\Mine\MineChat)
 │           └── infra/                 · 应用级基础设施（启动引导 + 崩溃守护）
 │               ├── BootstrapService.kt · 播种内置数据、恢复运行时、对账后启动后台调度。
 │               ├── AutomationWakeup.kt · 系统级定时唤醒（AlarmManager Doze 穿透 + 持久化 JobScheduler 跨重启兜底 + BroadcastReceiver/JobService）。
+│               ├── OkHttpPluginHttpClient.kt · 插件 HTTP 执行器，复用共享 OkHttpClient 支持自定义请求头、超时控制与协程中断取消。
 │               └── CrashGuard.kt      · 全局未捕获异常钩子：垂死进程经 CrashReportStore 同步留档（堆栈+日志+标记）后交还系统默认处理器（自持 store 实例，不依赖 Koin 就绪）
 │       └── res/                       · 静态资源（只进 app/src/main/res/）
 │           ├── drawable/              · 图标 / 背景 / 分割线 / 选择器
@@ -754,11 +755,11 @@ Mio/  (D:\Mine\MineChat)
 │           ├── java/com/mine/mio/feature/tools/
 │           │   ├── LocalToolsScreen.kt · 本地工具目录按共享顺序展示已注册工具组，工具组行进入详情。
 │   │   │   ├── ToolsHubScreen.kt · **工具集合**页（2026-10-29 用户裁定：本地工具 + MCP 合并；D11 三源同构）：`SettingsTabsPage` 底部药丸三段 = 本地工具（默认第一）/ MCP / 插件；MCP 段复刻独立页的新增/动作/删除三弹层；插件段 = 「+」二选一（zip 导入 / **从工作环境安装**——生成区扫描免 zip，导入全链 UI 收拢 PluginImportHost）；两段内容体 = LocalToolsContent / McpServersContent(embedded) / PluginContent
-│           │   ├── PluginContent.kt · 插件分区内容体（2026-11-10 对齐 MCP 列表同款公共件）：EntityCard 行 = **左侧 EntityIcon 图标 + 主标题 + 副标题（v版本 · N 工具 · 权限）+ 右侧三点（卸载入口，三点菜单 + 确认弹窗在 ToolsHubScreen）**；启停 Switch 收进详情页，列表不再带开关；点行直进详情；空态 = 公共 EmptyStateHint 双轴居中（MCP 页同款结构）
-│           │   ├── PluginDetailScreen.kt · 插件详情页（2026-11-10 收口，纯工具源无 UI DSL）：**第一分区 = 工具**（一工具一张可编辑「给模型的描述」卡，卡间 2dp 与本地工具同口径）；**最下方 = 配置区**（启用插件裸行 PlainToggleRow 同提供商详情 + 版本/权限 ReadOnlyFieldRow 只显示）；**卸载不在本页——收进列表行三点菜单**
-│           │   ├── PluginDetailViewModel.kt · 插件详情 VM（2026-11-10 对齐本地工具详情）：清单流直通（页内按 id 现取）+ **工具描述覆盖（防抖 300ms 落盘，同本地工具一张覆盖表）**+ 启停直达管理器（IO 可注入；卸载口已删——归列表三点）
-│           │   ├── PluginViewModel.kt · 插件分区 VM：清单流（PluginManager.plugins）+ importZip（暂存预检，IO 调度器可注入）+ **scanDevPlugins/stageDev（生成区扫描→送审，keepSource = 装后保留源目录重装即升级）**+ confirmInstall（授权后落地，撞名在安装门拒）+ 启停/卸载/错误流
-│           │   ├── PluginInstallDialog.kt · 授权安装弹窗（D6 安装门 = 提示注入自产插件威胁的最后闸）：manifest 摘要（版本/权限/工具清单）→ 用户确认才落地
+│           │   ├── PluginContent.kt · 插件分区内容体：EntityCard 行展示名称、版本、工具数、技能数与权限摘要，三点卸载，空态居中。
+│           │   ├── PluginDetailScreen.kt · 插件详情页：渲染 manifest.settings 配置与助手/会话绑定区、工具描述编辑卡、随包技能摘要、启用开关与版本/权限只读行。
+│           │   ├── PluginDetailViewModel.kt · 插件详情 VM：清单流直通、工具描述覆盖防抖落盘、插件私有配置与实体绑定读写、启停直达管理器。
+│           │   ├── PluginViewModel.kt · 插件分区 VM：清单流、zip 暂存导入、生成区扫描送审（取消时尊重 keepSource 不删源码）、授权安装与启停/卸载。
+│           │   ├── PluginInstallDialog.kt · 授权安装弹窗：展示版本、权限、配置项数、随包技能与工具清单，用户确认后落地。
 │           │   ├── PluginImportHost.kt · 插件导入宿主（2026-11-09 收窄改形）：「+」二选一动作面板（zip 导入 / 从工作环境安装）+ 生成区候选选择弹窗（空 = 可读提示「去工作区写 manifest.json + main.js」）+ 授权安装弹窗 + 导入失败提示——插件导入全链 UI 收拢一处，ToolsHubScreen 只留开关
 │           │   ├── LocalToolsDetailScreen.kt · 本地工具组详情，编辑给模型的描述并显示支持配置的工具组设置入口。
 │           │   ├── LocalToolsDetailViewModel.kt · 工具集详情 VM：load(groupId) 载入 → 防抖写覆盖描述（300ms；D7 禁用/常驻两开关已于 2026-11-10 退役，构造只剩 catalog + descriptionRepo）
@@ -799,6 +800,7 @@ Mio/  (D:\Mine\MineChat)
 │           │   │   ├── McpServerConfigContent.kt · 配置页（HTTP/SSE 切换、名/址/头编辑、协商协议诊断行、按需 OAuth 授权行、启用与长时开关）。
 │           │   │   ├── McpServerToolsContent.kt · 工具页（连接状态/具体错误与 401 去授权入口 + 每工具 ToolDescriptionCard）。
 │           │   │   ├── ToolDescriptionCard.kt · 工具页「标题 + 长文本编辑」公共卡（本地工具详情 / MCP 工具清单 / Hanime Cookie 三处共用）：Card { Column { 标题; 可选说明; CursorFollowTextField } }；硬约束：多行可编辑框不许进 CardGroup supporting 槽
+│           │   │   ├── PluginSettingsSection.kt · 插件详情页配置分区：根据 manifest.settings 渲染文本、密文、开关、单选与助手/会话绑定器。
 │           │   │   ├── KnowledgeBindDialog.kt · 助手和会话的知识库选择器。
 │           │   │   ├── WorkEnvBindDialog.kt · 工作区选择及会话项目上下文配置。
 │           │   │   ├── WorkspaceSourcesDialog.kt · 项目规则、技能来源和发现诊断
@@ -2350,16 +2352,18 @@ Mio/  (D:\Mine\MineChat)
 │   │   └── src/
 │   │       ├── main/java/com/mine/mio/core/plugin/
 │   │       │   ├── PluginSandbox.kt · 执行 Rhino 插件，限制宿主类访问、指令数量和执行时间，提供白名单桥。
-│   │       │   ├── PluginManifest.kt · manifest.json 模型（id/name/version/permissions/tools——2026-11-09 pages/UI DSL 退役，旧 manifest 的 pages 键被 ignoreUnknownKeys 静默容忍）+ 解析校验（id·工具名只收小写字母数字下划线；未知权限 fail-closed 拒装；工具名查重）
-│   │       │   ├── PluginBridges.kt · 桥面：按 manifest 权限声明注册（未声明 = JS 侧 undefined）；http 桥 mc_http_get/mc_http_post（HttpURLConnection，15s 超时 + 1M 截断 + 只收 http/https——入口一道守卫）
+│   │       │   ├── PluginManifest.kt · manifest.json 模型（含 settings 六类配置/绑定声明与 tools）、运行态视图（InstalledPlugin/StagedPlugin/DevPlugin/PluginSkillDir）与解析校验。
+│   │       │   ├── PluginStorage.kt · 插件私有持久化（.data/<id>/config.json 与 kv.json，512KB 上限，覆盖升级保留、卸载清理）。
+│   │       │   ├── PluginBridges.kt · 桥面与 mio.* ES5 包装：mio.config、mio.kv 与权限门控的 mio.http（可注入 PluginHttpClient，保留 mc_http_* 兼容）。
 │   │       │   ├── PluginTool.kt · 插件工具（Tool 实现）：definition source=PLUGIN·group=插件 id·审批默认 ASK（第三方代码每调先过闸）；JS 契约 = main.js 定义与工具同名函数，invoke 一次求值「装载+调用」，IO 走 Dispatchers.IO
-│   │       │   └── PluginManager.kt · 插件管理器：pluginsDir/<id>/ 文件系统即真相 + state.json 启停态（损坏按全启用兜底）+ stageFromZip（zip-slip 守卫 + manifest 预检）+ installFrom 安装门（语法编译检查 + 工具函数在场干跑 + 撞现役名拒装 + 原子换位；removeSource=false = 生成区装后保留源目录）+ pluginTools()（enabled 插件工具面）+ **scanDevPlugins（2026-11-09 生成区扫描：各工作环境 /workspace 根与一级子目录里 manifest.json+main.js 齐备者，env 名宽容取 meta.json，坏 manifest 跳过不炸；runAction 已随 UI DSL 退役）**
+│   │       │   └── PluginManager.kt · 插件管理器：目录扫描、私有存储管理、zip 暂存、生成区扫描、覆盖升级自排除、随包 skills/ 暴露与启停卸载。
 │   │       └── test/java/com/mine/mio/core/plugin/
 │   │           ├── PluginSandboxExecuteTest.kt · 样例执行 6 例：字符串加工与函数定义 / JSON 解析序列化 / 桥白名单注册件可调且收参 / 未注册宿主能力 undefined / 脚本错误转可读异常 / undefined 归一 null
 │   │           ├── UnguardedRhino.kt · 沙箱回归测试使用的对照实现。
 │   │           ├── PluginSandboxEscapeTest.kt · 逃逸攻防 5 例（M0 守卫必要性活体证明）：无守卫时 Java 互操作可达（危险演示，守卫必要性的证据）/ 守卫在场 java 直取被拦 / Packages 绕路被拦 / Class 的 forName 绕路被拦 / 反射伪装被拦
 │   │           ├── PluginSandboxResourceTest.kt · 资源防线 3 例：死循环被指令预算秒级掐断 / 墙钟超时毫秒级兜底 / 正常脚本零误伤（10 万循环预算内跑完）
-│   │           ├── PluginManifestTest.kt · manifest 契约 8 例：合法全字段 / 未知字段容忍 / id 非法拒 / 未知权限拒装 / 工具名非法缺描述拒 / 工具名重复拒 / 坏 JSON 可读 / inputSchema 透传
+│   │           ├── PluginManifestTest.kt · manifest 与 settings 解析校验单测。
+│   │           ├── PluginBridgesTest.kt · mio.config / mio.kv / mio.http 权限门与结构化响应单测。
 │   │           ├── PluginManagerTest.kt · 管理器契约 12 例：合法安装落地 / 缺工具函数拒装（干跑在场检查）/ 语法坏拒装 / 撞现役名拒装 / 停用下架且状态跨实例持久 / 卸载清场 / zip 暂存到授权安装 / zip-slip 条目拒收 / 生成区扫描收候选且带 env 名 / 生成区安装保留源目录（重装即升级）/ 生成区坏 manifest 跳过 / 无生成区根扫描恒空
 │   │           └── PluginToolTest.kt · 插件工具契约 6 例：JS 函数收参返回文本 / 定义面（PLUGIN 源 + ASK + group=插件 id）/ 声明 http 桥可见 / 未声明桥不可见 / 脚本错误转 ❌ / 无返回值占位文本
 │   ├── knowledge/                   · 知识库引擎，Room 持有原文与向量，USearch 管理可重建 ANN 缓存。
@@ -2899,12 +2903,14 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── main/java/com/mine/mio/core/skill/
 │   │       │   ├── SkillFrontmatter.kt · frontmatter 解析与模板（宽容子集：必填 name+description 单层 key: value，未知字段〔when_to_use/paths/license 等〕一律忽略；结构不符/缺必填 = 整条丢弃 null 绝不放行半残技能；description 1024 截断；template() 新建模板含引导正文；catalogLine 编目行）
 │   │       │   ├── ProjectSkills.kt · 发现项目 Skill 并解析其 YAML 目录字段
+│   │       │   ├── BundledSkillScanner.kt · 扫描与安全读取只读随包技能目录（如已启用插件的 skills/）。
 │   │       │   ├── SkillRepositoryImpl.kt · 全局技能编目与文件操作（支持目录和单文件；按目录读取，目录优先名称排序；新建技能只建目录；文件路径校验与读取上限）
 │   │       │   └── tool/SkillTools.kt · skill_list（编目：name+description 分流表；**只列 SKILL.md 在场的可加载技能——缺它进编目只会误导模型命中后调 skill 失败**）+ skill(name)（SKILL.md 全文回传 = 显式注入零隐式管线；尾注指路 workenv skills/ 根读附属文件与 shell 跑脚本）+ skillTools(repo) 聚合口；组 = SKILL_TOOL_ID，审批默认 ALLOW（纯读；脚本执行走 workenv_shell 既有 ASK 闸）
 │   │       └── test/java/com/mine/mio/core/skill/
 │   │           ├── SkillFrontmatterTest.kt · 解析契约 8 例（标准含未知字段宽容/缺 description 拒/缺 name 拒/无 frontmatter null/未闭合 null/模板回环/超长截断/编目行格式）
 │   │           ├── SkillRepositoryImplTest.kt · 仓库契约 11 例（创建只建目录+SKILL.md 自建全链/模板含 frontmatter/读 SKILL.md/技能缺席 null/撞名拒/非法名拒/../越界全拒〔入口一道守卫〕/删条目拒删根+整删/平铺形态/坏 frontmatter 降级描述仍列出/digest 稳定且敏感；@TempDir 真盘）
 │   │           ├── ProjectSkillsTest.kt · 验证标准布局、YAML 和目录作用域
+│   │           ├── BundledSkillTest.kt · 验证随包技能编目、按裸名与 plugin: 前缀加载及停用下架。
 │   │           └── tool/SkillToolsTest.kt · 工具契约 4 例（空目录可读/编目+全文回传含 workenv 指路/缺技能 ❌/缺参 ❌ + 组断言）
 │   ├── renderengine/               · 渲染引擎（Android library · markdown 侧 vendored JetBrains/markdown，原包名 org.intellij.markdown = 可对上游 rebase，改动带 [Mio patch] 标记，清单见 NOTICE.md；公式侧 latex-renderer 直接依赖不 vendor，com.hrm.* 唯一接触点 = latex/LatexEngine.kt）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]

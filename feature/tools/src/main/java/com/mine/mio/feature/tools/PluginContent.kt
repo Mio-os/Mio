@@ -54,12 +54,14 @@ internal fun PluginContent(
     }
 }
 
-// 摘要行：版本 · 工具 N 件 · 权限（无权限则省略）。
-private fun pluginSummary(plugin: InstalledPlugin): String {
+// 摘要行：版本 · 工具 N 件 · 技能 M 件 · 权限（0 计数与空权限省略）。
+private fun pluginSummary(plugin: InstalledPlugin): String = buildList {
+    add("v${plugin.manifest.version}")
+    if (plugin.manifest.tools.isNotEmpty()) add("${plugin.manifest.tools.size} 工具")
+    if (plugin.skillNames.isNotEmpty()) add("${plugin.skillNames.size} 技能")
     val perms = plugin.manifest.permissions.joinToString(" / ")
-    val base = "v${plugin.manifest.version} · ${plugin.manifest.tools.size} 工具"
-    return if (perms.isBlank()) base else "$base · $perms"
-}
+    if (perms.isNotBlank()) add(perms)
+}.joinToString(" · ")
 
 @Preview(showBackground = true)
 @Composable

@@ -94,4 +94,45 @@ class PluginManifestTest {
         assertEquals(setOf("type"), m.tools[0].inputSchema.keys)
         assertEquals("\"object\"", m.tools[0].inputSchema["type"].toString())
     }
+
+    @Test
+    fun `settings 解析六种类型与默认值`() {
+        val m = PluginManifestParser.parse(
+            """
+            {
+              "id": "tg",
+              "name": "Telegram",
+              "version": "1.0.0",
+              "settings": [
+                {"key": "bot_token", "label": "Bot Token", "type": "secret", "required": true},
+                {"key": "assistant_id", "type": "assistant"},
+                {"key": "session_id", "type": "session"},
+                {"key": "mode", "type": "select", "default": "mention", "options": ["mention", "all"]},
+                {"key": "enabled_flag", "type": "boolean", "default": "true"}
+              ]
+            }
+            """.trimIndent(),
+        )
+        assertEquals(5, m.settings.size)
+        assertEquals(PluginSettingType.SECRET, m.settings[0].type)
+        assertEquals("Bot Token", m.settings[0].displayLabel)
+        assertEquals("assistant_id", m.settings[1].displayLabel)
+        assertEquals(PluginSettingType.ASSISTANT, m.settings[1].type)
+        assertEquals(PluginSettingType.SESSION, m.settings[2].type)
+        assertEquals(PluginSettingType.SELECT, m.settings[3].type)
+        assertEquals(PluginSettingType.BOOLEAN, m.settings[4].type)
+    }
+
+    @Test
+    fun `settings 键非法重复或 select 缺 options 均拒`() {
+        assertFailsWith<PluginException> {
+            PluginManifestParser.parse("""{"id":"p","name":"P","version":"1","settings":[{"key":"BadKey"}]}""")
+        }
+        assertFailsWith<PluginException> {
+            PluginManifestParser.parse("""{"id":"p","name":"P","version":"1","settings":[{"key":"k"},{"key":"k"}]}""")
+        }
+        assertFailsWith<PluginException> {
+            PluginManifestParser.parse("""{"id":"p","name":"P","version":"1","settings":[{"key":"m","type":"select"}]}""")
+        }
+    }
 }

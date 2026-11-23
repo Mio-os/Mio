@@ -35,8 +35,16 @@ internal fun PluginInstallDialog(
                         m.permissions.joinToString(" / ").ifBlank { stringResource(R.string.tools_plugin_no_permission) },
                     ),
                 )
-                Text(stringResource(R.string.tools_plugin_install_tools))
-                m.tools.forEach { Text("· ${it.name}：${it.description}") }
+                if (m.settings.isNotEmpty()) {
+                    Text(stringResource(R.string.tools_plugin_install_settings, m.settings.size))
+                }
+                if (staged.skillNames.isNotEmpty()) {
+                    Text(stringResource(R.string.tools_plugin_install_skills, staged.skillNames.joinToString(" · ")))
+                }
+                if (m.tools.isNotEmpty()) {
+                    Text(stringResource(R.string.tools_plugin_install_tools))
+                    m.tools.forEach { Text("· ${it.name}：${it.description}") }
+                }
             }
         },
         confirmButton = {

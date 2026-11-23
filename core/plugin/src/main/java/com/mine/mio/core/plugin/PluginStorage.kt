@@ -1,0 +1,102 @@
+package com.mine.mio.core.plugin
+
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import java.io.File
+
+// 插件私有持久化数据（配置值 + 轻量 KV）：
+// 存储在 pluginsDir/.data/<pluginId>/，与插件代码目录物理隔离——覆盖升级不丢配置与游标，卸载时一并清理。
+class PluginStorage(private val dataRoot: File) {
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val mapSerializer = MapSerializer(String.serializer(), String.serializer())
+    private val lock = Any()
+
+    // 读取原始已保存配置（不含默认值）。
+    fun configValues(pluginId: String): Map<String, String> = synchronized(lock) {
+        readMap(fileFor(pluginId, CONFIG_FILE))
+    }
+
+    // 读取解析后的完整配置（未保存键回落 manifest.settings 的 default）。
+    fun resolvedConfig(manifest: PluginManifest): Map<String, String> {
+        val saved = configValues(manifest.id)
+        return buildMap {
+            manifest.settings.forEach { spec ->
+                val value = saved[spec.key]
+                put(spec.key, if (value.isNullOrEmpty()) spec.default else value)
+            }
+            saved.forEach { (k, v) -> if (k !in this && v.isNotEmpty()) put(k, v) }
+        }
+    }
+
+    // 写入单个配置项（空串即清除覆盖，回到默认值）。
+    fun setConfigValue(pluginId: String, key: String, value: String) = synchronized(lock) {
+        val file = fileFor(pluginId, CONFIG_FILE)
+        val current = readMap(file).toMutableMap()
+        if (value.isEmpty()) current.remove(key) else current[key] = value
+        writeMap(file, current)
+    }
+
+    // ---- 插件私有 KV（游标、映射表、轻量缓存；单插件 512KB 上限） ----
+
+    fun kvGet(pluginId: String, key: String): String? = synchronized(lock) {
+        readMap(fileFor(pluginId, KV_FILE))[key]
+    }
+
+    fun kvSet(pluginId: String, key: String, value: String) = synchronized(lock) {
+        if (key.isBlank()) throw PluginException("kv key 不能为空")
+        val file = fileFor(pluginId, KV_FILE)
+        val current = readMap(file).toMutableMap()
+        current[key] = value
+        val encoded = json.encodeToString(mapSerializer, current)
+        if (encoded.toByteArray(Charsets.UTF_8).size > MAX_KV_BYTES) {
+            throw PluginException("插件 $pluginId 的 KV 存储超过 ${MAX_KV_BYTES / 1024}KB 上限")
+        }
+        writeTextAtomically(file, encoded)
+    }
+
+    fun kvRemove(pluginId: String, key: String) = synchronized(lock) {
+        val file = fileFor(pluginId, KV_FILE)
+        val current = readMap(file).toMutableMap()
+        if (current.remove(key) != null) writeMap(file, current)
+    }
+
+    fun kvKeys(pluginId: String): List<String> = synchronized(lock) {
+        readMap(fileFor(pluginId, KV_FILE)).keys.sorted()
+    }
+
+    fun deletePluginData(pluginId: String) = synchronized(lock) {
+        pluginDir(pluginId).deleteRecursively()
+    }
+
+    private fun pluginDir(pluginId: String): File = File(dataRoot, pluginId)
+
+    private fun fileFor(pluginId: String, name: String): File = File(pluginDir(pluginId), name)
+
+    private fun readMap(file: File): Map<String, String> {
+        if (!file.isFile) return emptyMap()
+        return runCatching { json.decodeFromString(mapSerializer, file.readText()) }.getOrDefault(emptyMap())
+    }
+
+    private fun writeMap(file: File, map: Map<String, String>) {
+        writeTextAtomically(file, json.encodeToString(mapSerializer, map))
+    }
+
+    private fun writeTextAtomically(file: File, text: String) {
+        file.parentFile?.mkdirs()
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(text)
+        if (file.exists()) file.delete()
+        if (!tmp.renameTo(file)) {
+            file.writeText(text)
+            tmp.delete()
+        }
+    }
+
+    companion object {
+        private const val CONFIG_FILE = "config.json"
+        private const val KV_FILE = "kv.json"
+        const val MAX_KV_BYTES = 512 * 1024
+    }
+}
