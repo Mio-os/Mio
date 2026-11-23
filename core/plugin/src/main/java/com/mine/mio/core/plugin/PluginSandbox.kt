@@ -17,7 +17,7 @@ fun interface PluginBridge {
     fun call(arguments: List<String>): String?
 }
 
-// M0 引擎封装：Rhino 沙箱 = 互操作关死（ClassShutter 全拒）+ 指令预算 + 墙钟超时 + 白名单桥（方案 D3/D8）。
+// 引擎封装：Rhino 沙箱 = 互操作关死（ClassShutter 全拒）+ 指令预算 + 墙钟超时 + 白名单桥（方案 D3/D8）。
 // 守卫链：ClassShutter 拒一切 Java 类访问 → observeInstructionCount 掐死循环与超时 → 桥白名单收口宿主能力。
 class PluginSandbox(
     private val instructionBudget: Int = DEFAULT_INSTRUCTION_BUDGET,
@@ -25,11 +25,20 @@ class PluginSandbox(
 ) {
 
     // 执行插件脚本：返回末表达式的 JS 原语（String/Double/Boolean/null），不泄 Java 对象。
-    fun execute(script: String, scriptName: String = "plugin.js", bridges: Map<String, PluginBridge> = emptyMap()): Any? {
+    // preamble 用于在同沙箱作用域内预置 mio.* 命名空间，与插件脚本共享同一套 ClassShutter 守卫。
+    fun execute(
+        script: String,
+        scriptName: String = "plugin.js",
+        bridges: Map<String, PluginBridge> = emptyMap(),
+        preamble: String? = null,
+    ): Any? {
         val ctx = factory.enterContext()
         try {
             val scope = ctx.initStandardObjects()
             bridges.forEach { (name, bridge) -> ScriptableObject.putProperty(scope, name, BridgeFunction(bridge)) }
+            if (!preamble.isNullOrBlank()) {
+                ctx.evaluateString(scope, preamble, "mio_preamble.js", 1, null)
+            }
             val result = ctx.evaluateString(scope, script, scriptName, 1, null)
             return unwrap(result)
         } catch (e: SandboxInterrupt) {
@@ -73,10 +82,13 @@ class PluginSandbox(
         }
 
         override fun observeInstructionCount(cx: Context, instructionCount: Int) {
+            if (Thread.currentThread().isInterrupted) throw SandboxInterrupt("插件执行已取消")
             val scx = cx as SandboxContext
             val now = System.currentTimeMillis()
             if (now - scx.startedAt > timeoutMs) throw SandboxInterrupt("插件执行超时（>${timeoutMs}ms），已中断")
-            if ((scx.observeCalls + 1) * OBSERVE_STEP > budget) throw SandboxInterrupt("插件指令预算耗尽（>$budget），已中断——疑似死循环")
+            if ((scx.observeCalls + 1) * OBSERVE_STEP > budget) {
+                throw SandboxInterrupt("插件指令预算耗尽（>$budget），已中断——疑似死循环")
+            }
             scx.observeCalls++
         }
     }

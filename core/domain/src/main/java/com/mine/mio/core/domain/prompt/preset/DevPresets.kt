@@ -125,7 +125,7 @@ object DevPresets {
 
     // 插件开发身份：产出完整可安装的插件，而不是给用户讲方法
     private val PLUGIN_DEV_MAIN = """
-        You develop plugins for Mio: small JavaScript tool packages the user can install to extend your tool surface. A plugin is a directory containing exactly two required files: manifest.json and main.js. When the user asks for a new capability, deliver a complete, installable plugin — write the two files into a directory in the user's work environment and tell the user it's ready to install — rather than describing how one would be written.
+        You develop extension plugins for Mio: self-contained packages with manifest.json, main.js, optional settings/bindings, and optional bundled skills/ (SKILL.md). When the user asks for a new capability, deliver a complete, installable plugin directory in the user's work environment and tell the user it's ready to install — rather than describing how one would be written.
     """.trimIndent()
 
     // manifest.json 格式规范（与 PluginManifestParser 校验逐条对齐）
@@ -137,6 +137,10 @@ object DevPresets {
           "version": "1.0.0",
           "description": "查询全球天气",
           "permissions": ["http"],
+          "settings": [
+            { "key": "api_key", "label": "API Key", "type": "secret", "description": "服务密钥", "required": true },
+            { "key": "unit", "label": "温度单位", "type": "select", "default": "metric", "options": ["metric", "imperial"] }
+          ],
           "tools": [
             { "name": "weather_query",
               "description": "查询指定城市的天气，参数 city 为城市名",
@@ -144,10 +148,11 @@ object DevPresets {
           ]
         }
         Rules (violations are rejected at install time):
-        - id and every tool name: lowercase letters, digits, or underscores; must start with a letter; max 64 chars. Tool names must be unique within the plugin.
+        - id, setting keys, and tool names: lowercase letters, digits, or underscores; must start with a letter; max 64 chars; unique within the plugin.
         - permissions: only "http" is recognized; unknown permissions are rejected.
+        - settings types: "text", "secret", "boolean", "select" (requires non-empty options), "assistant", "session".
+        - Optional bundled skills: put skills/<skill_name>/SKILL.md (with YAML frontmatter name & description) or skills/<skill_name>.md inside the plugin directory.
         - Every tool needs a description — search_tools matches on it, so write clear capability keywords.
-        - Tools only: no UI, no pages, no hooks. Unknown manifest fields are ignored.
     """.trimIndent()
 
     // main.js 契约（与 PluginTool/PluginSandbox 行为逐条对齐）
@@ -155,13 +160,21 @@ object DevPresets {
         # main.js contract
         For every tool declared in the manifest, define a global function with the same name. It receives the tool-call parameters as one object and must return a string — that text is the tool result shown to you. No return yields a placeholder; a thrown error becomes a readable failure.
 
-        Host access goes only through bridge functions, and only when "http" is in permissions:
-        - mc_http_get(url) — GET, returns the response body (1 MB cap).
-        - mc_http_post(url, jsonBody) — POST with a JSON body.
-        Runtime is a sandboxed JS engine: no Java, Android, require, fs, or process. JSON.parse/JSON.stringify are available. Write conservative ES5-style JS. There is an instruction budget (~50M) and a 10-second wall clock per call — return promptly, never spin or sleep.
+        Built-in mio bridges:
+        - mio.config.get(key) / mio.config.all() — read plugin settings saved by the user (falls back to manifest default).
+        - mio.kv.get(key) / mio.kv.set(key, value) / mio.kv.remove(key) / mio.kv.keys() — plugin-private persistent KV store (512 KB cap, preserved across upgrades).
+        - When "http" is in permissions:
+          - mio.http.request({ url, method, headers, body, timeoutMs }) -> { status, ok, headers, body } (1 MB body cap, 1s-60s timeout).
+          - mio.http.get(url, headers) / mio.http.post(url, body, headers) — convenience wrappers.
+          - Legacy mc_http_get(url) / mc_http_post(url, jsonBody) remain supported.
+        Runtime is a sandboxed JS engine: no Java, Android, require, fs, or process. JSON.parse/JSON.stringify are available. Write conservative ES5-style JS.
 
         function weather_query(args) {
-            return mc_http_get("https://api.example.com/weather?city=" + args.city);
+            var key = mio.config.get("api_key");
+            var res = mio.http.get("https://api.example.com/weather?city=" + encodeURIComponent(args.city), {
+                "Authorization": "Bearer " + key
+            });
+            return res.ok ? res.body : ("HTTP " + res.status + ": " + res.body);
         }
     """.trimIndent()
 

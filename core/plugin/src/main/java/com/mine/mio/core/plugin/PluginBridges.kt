@@ -1,35 +1,135 @@
 package com.mine.mio.core.plugin
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import java.net.HttpURLConnection
 import java.net.URI
 
-// 桥面：宿主能力按 manifest 权限声明注册（D6/D8 第二层）——声明过才可见，未声明一律 undefined。
+@Serializable
+data class PluginHttpRequest(
+    val url: String,
+    val method: String = "GET",
+    val headers: Map<String, String> = emptyMap(),
+    val body: String? = null,
+    val timeoutMs: Int = PluginBridges.DEFAULT_TIMEOUT_MS,
+)
+
+@Serializable
+data class PluginHttpResponse(
+    val status: Int,
+    val ok: Boolean,
+    val headers: Map<String, String> = emptyMap(),
+    val body: String = "",
+)
+
+// 插件 HTTP 执行口：core:plugin 内置轻量默认实现（纯 JVM 可单测），app 装配面可注入共享 OkHttpClient 支持取消。
+fun interface PluginHttpClient {
+    fun execute(request: PluginHttpRequest): PluginHttpResponse
+}
+
+// 桥面：宿主能力按 manifest 权限声明注册——未声明 http 则 mio.http 与 mc_http_* 一律 undefined；
+// mio.config / mio.kv 仅访问插件自有沙箱空间，默认随插件实例注册。
 object PluginBridges {
     const val PERMISSION_HTTP = "http"
     const val MAX_BODY_BYTES = 1_000_000
-    private const val TIMEOUT_MS = 15_000
+    const val DEFAULT_TIMEOUT_MS = 15_000
+    const val MIN_TIMEOUT_MS = 1_000
+    const val MAX_TIMEOUT_MS = 60_000
 
-    // 按 manifest 权限集构建桥表；未声明 http 则 JS 侧 mc_http_* 全 undefined。
-    fun forPermissions(permissions: Collection<String>): Map<String, PluginBridge> = buildMap {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val mapSerializer = MapSerializer(String.serializer(), String.serializer())
+    private val listSerializer = ListSerializer(String.serializer())
+    private val allowedMethods = setOf("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD")
+
+    val defaultHttpClient: PluginHttpClient = PluginHttpClient { req -> executeWithUrlConnection(req) }
+
+    // 兼容旧调用与单测：仅按权限集构建 HTTP 桥表。
+    fun forPermissions(
+        permissions: Collection<String>,
+        httpClient: PluginHttpClient = defaultHttpClient,
+    ): Map<String, PluginBridge> = buildMap {
         if (PERMISSION_HTTP in permissions) {
-            put("mc_http_get", PluginBridge { args -> httpGet(requireUrl(args, 0, "mc_http_get")) })
-            put("mc_http_post", PluginBridge { args -> httpPost(requireUrl(args, 0, "mc_http_post"), args.getOrElse(1) { "" }) })
+            putHttpBridges(this, httpClient)
         }
     }
 
-    private fun requireUrl(args: List<String>, index: Int, bridge: String): String {
-        val url = args.getOrNull(index).orEmpty()
-        if (url.isBlank()) throw PluginException("桥 $bridge 缺少 url 参数")
-        return url
+    // 完整插件桥表：config + kv（始终可用）+ 权限门控能力（http）。
+    fun forPlugin(
+        manifest: PluginManifest,
+        storage: PluginStorage,
+        httpClient: PluginHttpClient = defaultHttpClient,
+    ): Map<String, PluginBridge> = buildMap {
+        put("__mio_config_get", PluginBridge { args ->
+            val key = args.getOrNull(0).orEmpty()
+            storage.resolvedConfig(manifest)[key] ?: ""
+        })
+        put("__mio_config_all", PluginBridge { _ ->
+            json.encodeToString(mapSerializer, storage.resolvedConfig(manifest))
+        })
+        put("__mio_kv_get", PluginBridge { args ->
+            val key = args.getOrNull(0).orEmpty()
+            storage.kvGet(manifest.id, key)
+        })
+        put("__mio_kv_set", PluginBridge { args ->
+            storage.kvSet(manifest.id, args.getOrNull(0).orEmpty(), args.getOrNull(1).orEmpty())
+            "ok"
+        })
+        put("__mio_kv_remove", PluginBridge { args ->
+            storage.kvRemove(manifest.id, args.getOrNull(0).orEmpty())
+            "ok"
+        })
+        put("__mio_kv_keys", PluginBridge { _ ->
+            json.encodeToString(listSerializer, storage.kvKeys(manifest.id))
+        })
+        if (PERMISSION_HTTP in manifest.permissions) {
+            putHttpBridges(this, httpClient)
+        }
     }
 
-    // GET：只收 http/https（拒 file/ftp 等——入口一道守卫）；读满上限即断，返回原文。
-    fun httpGet(url: String): String? = exchange(url, "GET", null)
+    private fun putHttpBridges(map: MutableMap<String, PluginBridge>, httpClient: PluginHttpClient) {
+        map["__mio_http_request"] = PluginBridge { args ->
+            val raw = args.getOrNull(0).orEmpty()
+            val req = parseHttpRequest(raw)
+            val resp = executeChecked(req, httpClient)
+            json.encodeToString(PluginHttpResponse.serializer(), resp)
+        }
+        map["mc_http_get"] = PluginBridge { args ->
+            val url = requireUrl(args, 0, "mc_http_get")
+            executeChecked(PluginHttpRequest(url = url, method = "GET"), httpClient).body
+        }
+        map["mc_http_post"] = PluginBridge { args ->
+            val url = requireUrl(args, 0, "mc_http_post")
+            val body = args.getOrElse(1) { "" }
+            val req = PluginHttpRequest(
+                url = url,
+                method = "POST",
+                headers = mapOf("Content-Type" to "application/json"),
+                body = body,
+            )
+            executeChecked(req, httpClient).body
+        }
+    }
 
-    // POST：body 原样发送（JSON 串由插件自己拼）。
-    fun httpPost(url: String, body: String): String? = exchange(url, "POST", body)
+    fun parseHttpRequest(rawJson: String): PluginHttpRequest {
+        if (rawJson.isBlank()) throw PluginException("mio.http.request 缺少请求参数")
+        val req = try {
+            json.decodeFromString(PluginHttpRequest.serializer(), rawJson)
+        } catch (e: Throwable) {
+            throw PluginException("mio.http.request 参数格式非法：${e.message ?: "JSON 错误"}")
+        }
+        if (req.url.isBlank()) throw PluginException("mio.http.request 缺少 url")
+        val method = req.method.trim().uppercase().ifEmpty { "GET" }
+        if (method !in allowedMethods) throw PluginException("不支持的 HTTP 方法：$method")
+        return req.copy(
+            method = method,
+            timeoutMs = req.timeoutMs.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS),
+        )
+    }
 
-    private fun exchange(url: String, method: String, body: String?): String? {
+    fun validateHttpUrl(url: String): URI {
         val uri = try {
             URI(url)
         } catch (e: Throwable) {
@@ -38,30 +138,127 @@ object PluginBridges {
         if (uri.scheme != "http" && uri.scheme != "https") {
             throw PluginException("桥只允许 http/https，拒绝：${uri.scheme ?: "无协议"}")
         }
-        val conn = (uri.toURL().openConnection() as HttpURLConnection).apply {
-            requestMethod = method
-            connectTimeout = TIMEOUT_MS
-            readTimeout = TIMEOUT_MS
-            if (body != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-            }
+        return uri
+    }
+
+    fun truncateBody(text: String): String =
+        if (text.length > MAX_BODY_BYTES) {
+            text.take(MAX_BODY_BYTES) + "\n（超 ${MAX_BODY_BYTES / 1000}K 字符已截断）"
+        } else {
+            text
         }
-        try {
-            if (body != null) {
-                conn.outputStream.use { os -> os.write(body.toByteArray()) }
-            }
-            val code = conn.responseCode
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream ?: return "HTTP $code（无响应体）"
-            val bytes = stream.use { it.readBytes() }
-            val text = String(bytes, Charsets.UTF_8)
-            return if (text.length > MAX_BODY_BYTES) text.take(MAX_BODY_BYTES) + "\n（超 ${MAX_BODY_BYTES / 1000}K 字符已截断）" else text
+
+    fun httpGet(url: String): String =
+        executeChecked(PluginHttpRequest(url = url, method = "GET"), defaultHttpClient).body
+
+    fun httpPost(url: String, body: String): String =
+        executeChecked(
+            PluginHttpRequest(
+                url = url,
+                method = "POST",
+                headers = mapOf("Content-Type" to "application/json"),
+                body = body,
+            ),
+            defaultHttpClient,
+        ).body
+
+    private fun executeChecked(request: PluginHttpRequest, httpClient: PluginHttpClient): PluginHttpResponse {
+        validateHttpUrl(request.url)
+        val clamped = request.copy(timeoutMs = request.timeoutMs.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS))
+        val resp = try {
+            httpClient.execute(clamped)
         } catch (e: PluginException) {
             throw e
         } catch (e: Throwable) {
             throw PluginException("网络请求失败：${e.message ?: e.javaClass.simpleName}")
+        }
+        return resp.copy(body = truncateBody(resp.body))
+    }
+
+    private fun requireUrl(args: List<String>, index: Int, bridge: String): String {
+        val url = args.getOrNull(index).orEmpty()
+        if (url.isBlank()) throw PluginException("桥 $bridge 缺少 url 参数")
+        return url
+    }
+
+    private fun executeWithUrlConnection(request: PluginHttpRequest): PluginHttpResponse {
+        val uri = validateHttpUrl(request.url)
+        val conn = (uri.toURL().openConnection() as HttpURLConnection).apply {
+            requestMethod = request.method
+            connectTimeout = request.timeoutMs
+            readTimeout = request.timeoutMs
+            request.headers.forEach { (k, v) -> setRequestProperty(k, v) }
+            if (request.body != null && request.method != "GET" && request.method != "HEAD") {
+                doOutput = true
+                if (request.headers.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
+                    setRequestProperty("Content-Type", "application/json")
+                }
+            }
+        }
+        try {
+            if (request.body != null && request.method != "GET" && request.method != "HEAD") {
+                conn.outputStream.use { os -> os.write(request.body.toByteArray(Charsets.UTF_8)) }
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use { String(it.readBytes(), Charsets.UTF_8) } ?: "HTTP $code（无响应体）"
+            val respHeaders = buildMap {
+                conn.headerFields?.forEach { (k, vals) ->
+                    if (!k.isNullOrBlank() && !vals.isNullOrEmpty()) put(k, vals.joinToString(", "))
+                }
+            }
+            return PluginHttpResponse(
+                status = code,
+                ok = code in 200..299,
+                headers = respHeaders,
+                body = truncateBody(text),
+            )
         } finally {
             conn.disconnect()
         }
     }
+
+    // 注入进 JS 沙箱的 ES5 命名空间包装：将原始字符串桥组装为标准 mio.config / mio.kv / mio.http 对象。
+    val MIO_BRIDGE_PREAMBLE: String = """
+        var mio = {
+          config: {
+            get: function(key) {
+              return typeof __mio_config_get === "function" ? __mio_config_get(String(key || "")) : "";
+            },
+            all: function() {
+              return typeof __mio_config_all === "function" ? JSON.parse(__mio_config_all()) : {};
+            }
+          },
+          kv: {
+            get: function(key) {
+              if (typeof __mio_kv_get !== "function") return null;
+              var v = __mio_kv_get(String(key || ""));
+              return v === undefined ? null : v;
+            },
+            set: function(key, value) {
+              if (typeof __mio_kv_set === "function") __mio_kv_set(String(key || ""), String(value));
+            },
+            remove: function(key) {
+              if (typeof __mio_kv_remove === "function") __mio_kv_remove(String(key || ""));
+            },
+            keys: function() {
+              return typeof __mio_kv_keys === "function" ? JSON.parse(__mio_kv_keys()) : [];
+            }
+          }
+        };
+        if (typeof __mio_http_request === "function") {
+          mio.http = {
+            request: function(opts) {
+              return JSON.parse(__mio_http_request(JSON.stringify(opts || {})));
+            },
+            get: function(url, headers) {
+              return JSON.parse(__mio_http_request(JSON.stringify({ method: "GET", url: url, headers: headers || {} })));
+            },
+            post: function(url, body, headers) {
+              var payload = typeof body === "string" ? body : JSON.stringify(body === undefined ? {} : body);
+              return JSON.parse(__mio_http_request(JSON.stringify({ method: "POST", url: url, body: payload, headers: headers || {} })));
+            }
+          };
+        }
+    """.trimIndent()
 }

@@ -36,7 +36,21 @@ interface SkillRepository {
 
     // 错误文本（最近一次操作的失败原因；操作成功即清空）
     val errorMessage: String?
+
+    // 只读随包技能（如已启用插件自带的 skills/）：不进入用户全局编辑列表，自动并入 {{skill}} 目录与 skill 工具。
+    suspend fun listBundled(): List<BundledSkill> = emptyList()
+
+    // 按 id 读取随包技能 SKILL.md 全文；null = 不存在或已停用。
+    suspend fun readBundled(id: String): String? = null
 }
+
+// 随包技能摘要（来源可为已启用插件包等只读资产）。
+data class BundledSkill(
+    val id: String,
+    val name: String,
+    val description: String,
+    val sourceLabel: String,
+)
 
 // 列表结果：摘要 + 最近一次扫描错误（目录不可读等）
 data class ListSkillResult(

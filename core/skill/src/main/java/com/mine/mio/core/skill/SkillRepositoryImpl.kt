@@ -1,5 +1,6 @@
 package com.mine.mio.core.skill
 
+import com.mine.mio.core.domain.repository.BundledSkill
 import com.mine.mio.core.domain.repository.ListSkillResult
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.model.SkillFileEntry
@@ -13,6 +14,7 @@ import java.security.MessageDigest
 // 失败态一律 null/false + errorMessage，绝不抛；路径守卫 = canonical 前缀校验（拒 ../ 越界与绝对路径）。
 class SkillRepositoryImpl(
     private val skillsDir: File,
+    private val bundledRoots: () -> List<BundledSkillRoot> = { emptyList() },
 ) : SkillRepository {
 
     // 读上限（1MB）：技能指令正文远小于此，超限多半是拿错文件
@@ -136,6 +138,14 @@ class SkillRepositoryImpl(
         }
         val target = resolve(name, relPath) ?: return@withContext false
         if (target.isDirectory) target.deleteRecursively() else target.delete()
+    }
+
+    override suspend fun listBundled(): List<BundledSkill> = withContext(Dispatchers.IO) {
+        BundledSkillScanner.list(bundledRoots())
+    }
+
+    override suspend fun readBundled(id: String): String? = withContext(Dispatchers.IO) {
+        BundledSkillScanner.read(bundledRoots(), id, readMaxBytes)
     }
 
     // ---- 内部：路径与扫描 ----

@@ -151,6 +151,48 @@ class PluginViewModelTest {
         assertTrue(env.exists(), "生成区源目录保留（重装 = 升级）")
     }
 
+    @Test
+    fun `取消生成区安装绝不误删工作区源码`() = runTest(mainDispatcher) {
+        val env = File(root, "workenv/envs/env1/files/weather").apply { mkdirs() }
+        File(env, "manifest.json").writeText(
+            """{"id":"weather","name":"天气","version":"1.0.0","tools":[{"name":"weather_query","description":"查询天气"}]}""",
+        )
+        File(env, "main.js").writeText("function weather_query(a) { return 'ok'; }")
+        val vm = PluginViewModel(
+            PluginManager(File(root, "plugins"), File(root, "workenv/envs")),
+            FakeCatalog(emptyList()),
+            io = mainDispatcher,
+        )
+        vm.scanDevPlugins()
+        advanceUntilIdle()
+        vm.stageDev(vm.devPlugins.value.first())
+        vm.cancelInstall()
+        advanceUntilIdle()
+        assertNull(vm.staged.value)
+        assertTrue(env.exists(), "keepSource=true 时取消安装不得删除工作区源码目录")
+    }
+
+    @Test
+    fun `已启用同名插件重装升级不自撞名`() = runTest(mainDispatcher) {
+        val manager = PluginManager(File(root, "plugins"))
+        val vm = PluginViewModel(manager, FakeCatalog(listOf("weather_query")), io = mainDispatcher)
+        // 先直接安装 v1，使 weather 已在册
+        val v1Dir = File(root, "seed").apply { mkdirs() }
+        File(v1Dir, "manifest.json").writeText(
+            """{"id":"weather","name":"天气","version":"1.0.0","tools":[{"name":"weather_query","description":"查询天气"}]}""",
+        )
+        File(v1Dir, "main.js").writeText("function weather_query(a) { return 'v1'; }")
+        manager.installFrom(v1Dir, existingToolNames = emptySet())
+
+        // 用新 zip 重装同名插件（catalog 里已有 weather_query）
+        vm.importZip(pluginZip("weather"))
+        advanceUntilIdle()
+        vm.confirmInstall()
+        advanceUntilIdle()
+        assertNull(vm.error.value, "同名插件覆盖升级不应报自撞名错误")
+        assertEquals(1, vm.plugins.value.size)
+    }
+
     private class FakeCatalog(existing: List<String>) : ToolCatalog {
         private val tool = object : Tool {
             override val definition = ToolDefinition(

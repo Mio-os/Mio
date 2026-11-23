@@ -89,7 +89,7 @@ class SkillTool(private val repo: SkillRepository, private val projectSkills: Wo
         val name = arguments["name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (name.isEmpty()) return ToolResultContent("❌ 缺少参数 name。", isError = true)
         val run = call.workspace
-        if (run != null && !name.startsWith("global:")) {
+        if (run != null && !name.startsWith("global:") && !name.startsWith("plugin:")) {
             val candidates = projectSkills?.list(run).orEmpty().filter { it.id == name || it.name == name }
             val first = candidates.firstOrNull()
             if (first != null) {
@@ -108,18 +108,40 @@ class SkillTool(private val repo: SkillRepository, private val projectSkills: Wo
             }
         }
         if (name.startsWith("project:")) return ToolResultContent("项目技能不可用：$name", isError = true)
-        val globalName = name.removePrefix("global:")
-        val text = runCatching { repo.readText(globalName, SkillFrontmatter.FILE_NAME) }.getOrElse { e ->
+        if (!name.startsWith("plugin:")) {
+            val globalName = name.removePrefix("global:")
+            val text = runCatching { repo.readText(globalName, SkillFrontmatter.FILE_NAME) }.getOrElse { e ->
+                if (e is CancellationException) throw e
+                return ToolResultContent("❌ 技能加载失败：${e.message ?: e.javaClass.simpleName}", isError = true)
+            }
+            if (text != null) {
+                return ToolResultContent(
+                    "已加载技能「$name」的指令全文：\n\n$text\n\n" +
+                        "（附属资料在 skills/$globalName/ 下可用 workenv 文件工具读取；脚本可用 workenv_shell 运行）",
+                )
+            }
+            if (name.startsWith("global:")) {
+                return ToolResultContent("❌ 没有叫「$name」的全局技能（或缺 SKILL.md）。先用 skill_list 查看可用技能。", isError = true)
+            }
+        }
+        val bundledMatches = runCatching { repo.listBundled() }.getOrElse { e ->
             if (e is CancellationException) throw e
-            return ToolResultContent("❌ 技能加载失败：${e.message ?: e.javaClass.simpleName}", isError = true)
+            emptyList()
+        }.filter { it.id == name || it.name == name }
+        if (bundledMatches.size > 1) {
+            return ToolResultContent("同名随包技能来自多个插件，请指定：${bundledMatches.joinToString { it.id }}", isError = true)
         }
-        if (text == null) {
-            return ToolResultContent("❌ 没有叫「$name」的技能（或缺 SKILL.md）。先用 skill_list 查看可用技能。", isError = true)
+        val hit = bundledMatches.firstOrNull()
+        if (hit != null) {
+            val text = runCatching { repo.readBundled(hit.id) }.getOrElse { e ->
+                if (e is CancellationException) throw e
+                return ToolResultContent("❌ 随包技能加载失败：${e.message ?: e.javaClass.simpleName}", isError = true)
+            }
+            if (text != null) {
+                return ToolResultContent("已加载技能「${hit.name}」（来源：${hit.sourceLabel}）：\n\n$text")
+            }
         }
-        return ToolResultContent(
-            "已加载技能「$name」的指令全文：\n\n$text\n\n" +
-                "（附属资料在 skills/$globalName/ 下可用 workenv 文件工具读取；脚本可用 workenv_shell 运行）",
-        )
+        return ToolResultContent("❌ 没有叫「$name」的技能（或缺 SKILL.md）。先用 skill_list 查看可用技能。", isError = true)
     }
 }
 
