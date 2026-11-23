@@ -1,3 +1,8 @@
+## 2026-11-23 · 立项《统一异步流水线方案》（#119，M1–M5 顺序施工方案成稿）
+
+- **新增功能方案与分家台账**：新建 [方案.md](../功能/统一异步流水线/方案.md) 与 [待办清单.md](../功能/统一异步流水线/待办清单.md)，固化三层正交架构（模型/自动化与运行干预/人同级驱动源、`Run` vs `Job` 两类执行原语、统一 `notify` 回执策略）与 5 个可扩展插槽（触发源、阶段拦截器、`JobProvider` 聚合、终态多路消费槽、标准 `JobArtifact` 产物箱），拆分为 M1（`Job` 统一底座与 `job_*` 三件套）→ M2（`notify` 与多路终态回流）→ M3（MCP 2026-07-28 `tasks` 后台化）→ M4（媒体工具后台化与回流）→ M5（后台中心补齐静默自动化 `Run` 与运行后干预直派静默 `Job`）五阶段顺序方案，零代码改动。
+- **台账同步**：全局台账 [待办清单.md](../docs/待办清单.md) 登记 #119；同步 [FILETREE.md](../filetree/FILETREE.md)。
+
 ## 2026-11-23 · 透出视频服务商真实报错并统一创作库图片与视频生成体验
 
 - **视频服务商真实错误透出（`core:network` / `core:repository`）**：[VideoNetworkGateway.kt](../../core/network/src/main/java/com/mine/mio/core/network/videogen/VideoNetworkGateway.kt) 新增 `extractVideoErrorDetail` / `errorDetail()`，非 2xx HTTP 响应不再丢弃响应体，自动提取阿里云 DashScope（顶层 `code`/`message`）、方舟 Seedance（嵌套 `error.code`/`error.message`）等服务商真实错误原因传入 `VideoHttpFailure(status, detail)`；[HappyHorseAdapter.kt](../../core/network/src/main/java/com/mine/mio/core/network/videogen/happyhorse/HappyHorseAdapter.kt) 与 [SeedanceAdapter.kt](../../core/network/src/main/java/com/mine/mio/core/network/videogen/seedance/SeedanceAdapter.kt) 异步终态 `FAILED` 同样拼出完整 `code：message`；[VideoTasks.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/generation/VideoTasks.kt) 在 401/403 与 4xx 查询拒绝时优先保留 `e.detail`。
