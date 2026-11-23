@@ -216,7 +216,10 @@ internal val agentRuntimeModule = module {
         )
     }
     single<com.mine.mio.core.domain.tool.PluginMediaApi> {
-        com.mine.mio.core.runtime.PluginMediaApiImpl(get())
+        com.mine.mio.core.runtime.PluginMediaApiImpl(get(), get())
+    }
+    single<com.mine.mio.core.domain.tool.PluginVoiceApi> {
+        com.mine.mio.core.runtime.PluginVoiceApiImpl(get(), get(), get())
     }
     single<com.mine.mio.core.domain.tool.PluginHostApi> {
         val koin = getKoin()
@@ -238,6 +241,7 @@ internal val agentRuntimeModule = module {
             },
             extended = get(),
             media = get(),
+            voice = get(),
         )
     }
     single {

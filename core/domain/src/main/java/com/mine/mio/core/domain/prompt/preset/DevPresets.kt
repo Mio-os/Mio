@@ -151,8 +151,8 @@ object DevPresets {
         - id, setting keys, and tool names: lowercase letters, digits, or underscores; must start with a letter; max 64 chars; unique within the plugin.
         - permissions (declare only what you need; undeclared APIs are undefined at runtime):
           - Standard: "http", "ws" (managed WebSocket connections), "runtime" (background loop & host events), "agent.send" (send message / stop / status).
-          - Privacy read (shown with warning on install): "sessions.read", "messages.read", "assistants.read", "models.read", "memory.read", "knowledge.read", "presets.read", "media.read".
-          - High-risk write (shown with strong warning on install): "sessions.write", "messages.write", "assistants.write", "tools.invoke", "memory.write", "presets.write".
+          - Privacy read (shown with warning on install): "sessions.read", "messages.read", "assistants.read", "models.read", "memory.read", "knowledge.read", "presets.read", "media.read", "voice".
+          - High-risk write/sensitive (requires second confirmation on install): "sessions.write", "messages.write", "assistants.write", "tools.invoke", "memory.write", "presets.write", "media.write".
         - settings types: "text", "secret", "boolean", "select" (requires non-empty options), "assistant", "session". Only include real user inputs; keep internal logic inside main.js.
         - Optional runtime section (requires "runtime" permission): { "onStart": "on_start", "onPoll": "on_poll", "pollIntervalMs": 3000, "onEvent": "on_event", "events": ["turn.ended", "turn.failed", "session.deleted", "ws.open", "ws.message", "ws.closed", "ws.error"] } (subscribing ws.* also requires "ws").
         - tools are optional (may be empty []) and only needed when exposing functions for the AI model to invoke.
@@ -188,6 +188,8 @@ object DevPresets {
         - "presets.read": mio.presets.list()/get(id), mio.worldbooks.list(assistantId?)/get(id), mio.regex.list({ assistantId?, presetId? })/get(id).
         - "presets.write": mio.presets.upsert(obj)/delete(id), mio.worldbooks.upsert(obj)/delete(id), mio.regex.upsert(obj)/delete(id).
         - "media.read": mio.media.info(ref) / outboundUrl(ref) (R2 signed HTTPS URL or null) / toBase64(ref) -> { mime, base64, sizeBytes, sha256 }.
+        - "media.write": mio.media.importImage(base64, name?) / delete(refs) / videoInfo(ref) / videoToBase64(ref).
+        - "voice": mio.voice.profiles() / tts(text, { profileId?, voice?, format?, instruction? }) / asr(audioBase64, { fileName?, language?, prompt?, profileId? }).
         - "runtime" onEvent(ev): receives { type, sessionId, runId, messageId, reason, text, images, error, initiatedBySelf, connectionId, code }. Without "messages.read", only turns initiated by this plugin are delivered.
         Runtime is a sandboxed ES5 JS engine: no Java, Android, require, fs, or process. JSON.parse/JSON.stringify are available. Write conservative ES5-style JS.
 

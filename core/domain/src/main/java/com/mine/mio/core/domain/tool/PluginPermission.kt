@@ -90,6 +90,12 @@ enum class PluginPermission(
         title = "读取媒体与图片",
         description = "读取 Mio 媒体库图片信息、可复用公网链接与 Base64 内容",
     ),
+    VOICE(
+        key = "voice",
+        tier = PluginPermissionTier.PRIVACY,
+        title = "语音识别与合成",
+        description = "调用已配置的云端语音合成（TTS）与语音转文字（ASR）服务",
+    ),
     SESSIONS_WRITE(
         key = "sessions.write",
         tier = PluginPermissionTier.HIGH_RISK,
@@ -125,6 +131,12 @@ enum class PluginPermission(
         tier = PluginPermissionTier.HIGH_RISK,
         title = "修改提示词资产",
         description = "创建、修改或删除预设、世界书与正则脚本",
+    ),
+    MEDIA_WRITE(
+        key = "media.write",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "写入媒体与读取视频",
+        description = "向 Mio 图库导入或删除图片，以及读取并导出本地视频作品",
     );
 
     companion object {
