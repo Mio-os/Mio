@@ -20,7 +20,8 @@ Mio/  (D:\Mine\MineChat)
 │       ├── java/com/mine/mio/    · 根包（包名 com.mine.mio）
 │           ├── generation/VideoQueue.kt · 应用进程消费视频任务，系统持久 JobScheduler 在后台唤醒。
 │           ├── MioApp.kt         · Application 入口：CrashGuard → MineLog 汇点 → debug 装 StrictMode（FLAG_DEBUGGABLE 门控，release 零开销）→ 恢复对账（APPLYING/ROLLBACK_READY 同步且先于 Room；其余丢 IO）→ startKoin（先于 Coil）→ Coil setSafe + 抓包闸同步 + 附件回收 + onTrimMemory 转发 + mine.log 汇点（**v2：app_hidden 发射点已随事件退役——Activity 计数回调整体删除**）
-│           ├── MainActivity.kt        · 唯一 Activity（启动入口）：installSplashScreen() 静态启动屏交接 → 检出崩溃标记直接承载崩溃兜底调试页；否则收集 themeSettings 定明暗/主题/动态颜色（同步镜像快照，首帧即真主题零闪变）+ **根层引擎 provide（rememberSurfaceEngine(玻璃关)——全树渲染派发底座，聊天页自带玻璃闸引擎覆盖）** + **AppSnackbarRoot 包住全部页面**（提示条全局唯一宿主，2026-10-26）+ 挂导航 + TTFD 信号 reportFullyDrawn（LaunchedEffect(Unit)+withFrameNanos 首内容帧后一次性上报，供 macrobenchmark/Baseline Profile 消费）；深链：handleDeepLink（校验 scheme/host）onCreate 于 setContent 前调一次 + onNewIntent 同路，deepLinkSessionId 一次性值传 AppNavHost（消费后置 null）
+│           ├── MainActivity.kt        · 主 Activity（启动入口）：installSplashScreen() 静态启动屏交接 → 崩溃兜底页或正常导航（MioTheme / SurfaceEngine / AppSnackbarRoot / InAppPetHost / AppNavHost）+ 深链 handleDeepLink（mio://chat 与经中转转发的 mio://mcp-oauth/callback）。
+│           ├── McpOAuthCallbackActivity.kt · MCP OAuth 2.1 外部浏览器回调透明中转页（空 taskAffinity，校验 mio://mcp-oauth/callback 后以 NEW_TASK | CLEAR_TOP | SINGLE_TOP 唤回原任务栈 MainActivity 并立即退出）。
 │           ├── debug/                · **内核 Debug 广播（P7+P6，2026-11-02）**
 │           │   └── KernelDebugReceiver.kt · Debug 专属广播。运行查询和执行通过同一就绪门，外部发信通过 AgentCommands。
 │           ├── appfunctions/         · **P7 Phase D 跨 app 暴露（2026-11-02）**
@@ -90,6 +91,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── AutomationScopeNavigationTest.kt · 验证一步与两步选择、返回、取消和失效目标。
 │   │   │   └── HomeReturnTimingTest.kt · 测量 Home 回程开始露出聊天与转场结束的时刻，覆盖进场中立即返回。
 │   │   ├── generation/ComfyImageEntrypointsTest.kt
+│   │   ├── McpOAuthCallbackActivityTest.kt · 校验 MCP OAuth 回调 URI 过滤与复原主任务栈转发标记。
 │   │   ├── generation/VideoEntrypointsTest.kt · Chat、流程和创作库经生产仓储和模拟方舟交付视频。
 │   │   └── di/                    · Koin 装配验证
 │   │       ├── KoinGraphVerifyTest.kt · 验证应用依赖图和导航提供的会话归属、主题色数与主题 ID。
