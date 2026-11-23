@@ -4,6 +4,8 @@ import com.mine.mio.core.domain.repository.McpServerRepository
 import com.mine.mio.core.domain.tool.McpToolRegistry
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCatalog
+import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.CancellationException
 
 // 工具目录实现：本地工具（静态）+ 插件工具（PluginManager 现取——装/卸/停即变）+ MCP 工具（经 McpToolRegistry 按需发现后并入）。
 class ToolCatalogImpl(
@@ -41,7 +43,14 @@ class ToolCatalogImpl(
         for (id in serverIds.distinct()) {
             val server = mcpServerRepo.getById(id) ?: continue
             if (!server.enabled) continue
-            registry.listTools(server) // 注册表按 serverId 缓存，重复调用即读缓存
+            try {
+                registry.listTools(server) // 注册表按 serverId 缓存，重复调用即读缓存
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // 单台 MCP 鉴权失效/断网/超时仅隔离跳过（诊断状态已写入 registry.serverStatuses），绝不阻断正常对话或其他工具。
+                MineLog.w("McpCatalog", "跳过 MCP 服务器「${server.name}」(${server.id}) 刷新：${e.message}")
+            }
         }
     }
 }

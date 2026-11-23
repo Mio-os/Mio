@@ -47,7 +47,11 @@ internal class McpClient(
         val custom = runCatching {
             if (server.headersJson.isBlank()) emptyMap()
             else json.parseToJsonElement(server.headersJson).obj()
-                ?.entries?.associate { (k, v) -> k to (v.str() ?: v.toString()) }
+                ?.entries?.mapNotNull { (k, v) ->
+                    val key = k.trim()
+                    val value = (v.str() ?: v.toString()).trim()
+                    if (key.isBlank() || value.isBlank()) null else key to value
+                }?.toMap()
                 ?: emptyMap()
         }.getOrDefault(emptyMap())
         val hasManualAuth = custom.keys.any { it.equals("Authorization", ignoreCase = true) }

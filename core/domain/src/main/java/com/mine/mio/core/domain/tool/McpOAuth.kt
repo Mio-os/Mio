@@ -16,6 +16,7 @@ data class McpOAuthToken(
     val tokenEndpoint: String = "",
     val clientId: String = "",
     val scope: String? = null,
+    val resource: String? = null,
 )
 
 // OAuth 回调结算结果（供详情页即时刷新连接状态或展示错误）。
