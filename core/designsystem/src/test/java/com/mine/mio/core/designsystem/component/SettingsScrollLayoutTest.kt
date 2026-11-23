@@ -1,15 +1,23 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -131,6 +139,67 @@ class SettingsScrollLayoutTest {
         assertTrue(
             "空态页下拉后大标题应恢复展开（collapsed=$collapsedTitleTop, restored=$restoredTitleTop）",
             restoredTitleTop > collapsedTitleTop + 20.dp,
+        )
+    }
+
+    @Test
+    fun `进阶页签页滑到底部进子页再返回保持折叠态且列表不下移`() {
+        var route by mutableStateOf("detail")
+        val rows = (0 until 30).toList()
+        setAdvancedContent {
+            val holder = rememberSaveableStateHolder()
+            holder.SaveableStateProvider(route) {
+                if (route == "detail") {
+                    val listState = rememberLazyListState()
+                    SettingsTabsPage(
+                        title = "预设详情",
+                        onBack = {},
+                        tabs = listOf("条目", "配置"),
+                        selectedTab = 0,
+                    ) { page ->
+                        if (page == 0) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.weight(1f).fillMaxSize().testTag("preset_list"),
+                                contentPadding = PaddingValues(
+                                    top = LocalSettingsTabsTopInset.current,
+                                    bottom = Dimens.segmentTabClearance,
+                                ),
+                            ) {
+                                items(rows, key = { it }) { i ->
+                                    Text("条目 $i", modifier = Modifier.fillMaxWidth().height(72.dp).testTag("row_$i"))
+                                }
+                            }
+                        } else {
+                            Text("配置页", modifier = Modifier.weight(1f).fillMaxSize())
+                        }
+                    }
+                } else {
+                    Text("子页", modifier = Modifier.fillMaxSize().testTag("subpage"))
+                }
+            }
+        }
+        repeat(4) {
+            compose.onNodeWithTag("preset_list").performTouchInput { swipeUp() }
+            compose.waitForIdle()
+        }
+        val anchorRow = (29 downTo 0).first { i ->
+            runCatching { compose.onNodeWithTag("row_$i").getUnclippedBoundsInRoot() }.isSuccess
+        }
+        val beforeReturnTop = nodeTop("row_$anchorRow")
+
+        // 模拟 Nav3 push 子页再 pop 返回（SaveableStateHolder 保留 rememberSaveable）
+        route = "subpage"
+        compose.waitForIdle()
+        route = "detail"
+        compose.waitForIdle()
+
+        val afterReturnTop = nodeTop("row_$anchorRow")
+        assertEquals(
+            "返回详情页后大标题应维持折叠态，列表不可向下位移（before=$beforeReturnTop, after=$afterReturnTop）",
+            beforeReturnTop.value,
+            afterReturnTop.value,
+            1.5f,
         )
     }
 
