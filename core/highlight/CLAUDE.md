@@ -34,10 +34,8 @@
    登记在同一文件的 `internalSyntaxes` 表。
 6. **行数规范**：本模块全部文件受 300 行硬限约束（自研模块无豁免——vendored 时代的豁免
    随树退役，`ops.md` §4 豁免名册已同步删除本模块条目）。
-7. **退化是预期基线，不是 bug**：只收录 5 门语言 + 若干有意取舍（JS 正则字面量不着色、
-   `<style>` 内文不着色等），见 `NOTICE.md` ③。不得顺手「修掉」，要动先重新决策。
-8. **回归门**：`./gradlew :core:highlight:test`（19 例：golden 6 + API/并发 13）。动引擎或
-   语言文件后必须跑；改 `Samples.kt` = 改基线，须同步复核预期。消费侧回归 `:feature:chat:test`。
+7. **退化是预期基线，不是 bug**：现收录 15 门常用语言（详见 `NOTICE.md` ③）+ 若干有意取舍（JS 正则字面量不着色、流式未闭合结构落回纯文本等）。不得顺手改既定取舍，要动先重新决策。
+8. **回归门**：`./gradlew :core:highlight:test`（25 例：原 5 语言 golden 6 + 扩展 10 语言与 `<style>` 6 + API/并发 13）。动引擎或语言文件后必须跑；改 `Samples.kt` 原 5 语言 = 改基线，须同步复核预期。消费侧回归 `:feature:chat:testDebugUnitTest` 与 `:core:editor:testDebugUnitTest`。
 9. 消费方 = `feature:chat`（richtext 管线的代码块渲染）+ **`core:editor`（高级文本编辑器可见块着色，2026-11-14 新增）**。
    其他模块要复用先过「两次法则」，且**只准经 `CodeHighlighter` 公开 API**（`highlight` / `supports`），不得伸手进 `core/` 内部类型。
    - ⚠ 第二个消费方出现后，`token → SpanStyle` 映射已**上提到 `core:designsystem/format/CodeSpanStyles.kt`**（唯一一份）——加新 scope 去那里加，**不要在各消费方各写一张表**（必然漂移）。

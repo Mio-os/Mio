@@ -1,9 +1,16 @@
 package com.mine.mio.core.skill.tool
 
+import com.mine.mio.core.domain.repository.McpServerRepository
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.domain.tool.SKILL_TOOL_ID
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCallContext
+import com.mine.mio.core.domain.tool.ToolCatalog
+import com.mine.mio.core.domain.tool.ToolOfferPolicy
+import com.mine.mio.core.domain.tool.ToolRevealRegistry
+import com.mine.mio.core.domain.tool.TurnIdentity
+import com.mine.mio.core.domain.tool.modelVisibleTool
+import com.mine.mio.core.domain.tool.poolTools
 import com.mine.mio.core.domain.prompt.skill.SkillCatalogBuilder
 import com.mine.mio.core.domain.workspace.WorkspaceSkillSource
 import com.mine.mio.core.domain.workspace.PROJECT_SKILL_RESULT_PREFIX
@@ -11,15 +18,16 @@ import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.skill.SkillFrontmatter
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlinx.coroutines.CancellationException
 
 // 技能工具两件套（工具补全 M6 D8）：skill_list = 编目（name + description 分流表）；
 // skill(name) = 命中后加载 SKILL.md 全文回传（显式注入，零隐式管线）。
@@ -58,7 +66,14 @@ class SkillListTool(private val repo: SkillRepository, private val projectSkills
     }
 }
 
-class SkillTool(private val repo: SkillRepository, private val projectSkills: WorkspaceSkillSource? = null) : Tool {
+class SkillTool(
+    private val repo: SkillRepository,
+    private val projectSkills: WorkspaceSkillSource? = null,
+    private val catalog: Lazy<ToolCatalog>? = null,
+    private val mcpServerRepo: McpServerRepository? = null,
+    private val revealRegistry: ToolRevealRegistry? = null,
+    private val admissions: ToolOfferPolicy? = null,
+) : Tool {
 
     override val definition = ToolDefinition(
         name = "skill",
@@ -101,9 +116,10 @@ class SkillTool(private val repo: SkillRepository, private val projectSkills: Wo
                 val file = run.files.read(first.manifest, 64 * 1024)
                 if (file == null || !run.files.isCurrent()) return ToolResultContent("项目技能已失效。", isError = true)
                 val location = run.virtualPath(first.id.removePrefix("project:"))
+                val note = revealAllowedTools(file.content, call)
                 return ToolResultContent(
                     "$PROJECT_SKILL_RESULT_PREFIX${first.id}\n\n${file.content}\n\n" +
-                        "附属文件：$location/ · Shell 路径：/$location/",
+                        "附属文件：$location/ · Shell 路径：/$location/$note",
                 )
             }
         }
@@ -115,9 +131,10 @@ class SkillTool(private val repo: SkillRepository, private val projectSkills: Wo
                 return ToolResultContent("❌ 技能加载失败：${e.message ?: e.javaClass.simpleName}", isError = true)
             }
             if (text != null) {
+                val note = revealAllowedTools(text, call)
                 return ToolResultContent(
                     "已加载技能「$name」的指令全文：\n\n$text\n\n" +
-                        "（附属资料在 skills/$globalName/ 下可用 workenv 文件工具读取；脚本可用 workenv_shell 运行）",
+                        "（附属资料在 skills/$globalName/ 下可用 workenv 文件工具读取；脚本可用 workenv_shell 运行）$note",
                 )
             }
             if (name.startsWith("global:")) {
@@ -138,13 +155,62 @@ class SkillTool(private val repo: SkillRepository, private val projectSkills: Wo
                 return ToolResultContent("❌ 随包技能加载失败：${e.message ?: e.javaClass.simpleName}", isError = true)
             }
             if (text != null) {
-                return ToolResultContent("已加载技能「${hit.name}」（来源：${hit.sourceLabel}）：\n\n$text")
+                val note = revealAllowedTools(text, call)
+                return ToolResultContent("已加载技能「${hit.name}」（来源：${hit.sourceLabel}）：\n\n$text$note")
             }
         }
         return ToolResultContent("❌ 没有叫「$name」的技能（或缺 SKILL.md）。先用 skill_list 查看可用技能。", isError = true)
     }
+
+    // 按 SKILL.md 的 allowed-tools 揭示本会话匹配且合法的 Mio 工具（绝不绕过可见性、禁用状态或既有审批闸）
+    private suspend fun revealAllowedTools(skillText: String, call: ToolCallContext): String {
+        val declared = SkillFrontmatter.parse(skillText)?.allowedTools.orEmpty()
+        if (declared.isEmpty()) return ""
+        val wantedLower = declared.map { SkillFrontmatter.toolNameOf(it).lowercase() }.filter { it.isNotEmpty() }.toSet()
+        val revealed = resolveAndReveal(wantedLower, call)
+        return if (revealed.isNotEmpty()) {
+            "\n\n声明允许工具：${declared.joinToString(", ")}（已为本会话揭示：${revealed.joinToString(", ")}；仍遵守既有审批与权限规则）"
+        } else {
+            "\n\n声明允许工具：${declared.joinToString(", ")}（供参考，以本会话实际可用工具与审批规则为准）"
+        }
+    }
+
+    private suspend fun resolveAndReveal(wantedLower: Set<String>, call: ToolCallContext): List<String> {
+        val cat = catalog?.value ?: return emptyList()
+        val registry = revealRegistry ?: return emptyList()
+        val sid = (call.toolScopeId ?: call.sessionId).takeIf { it.isNotBlank() } ?: return emptyList()
+        val identity = TurnIdentity(call.sessionId, runSource = call.runSource, context = call.context)
+        val basePool = cat.all().filter { modelVisibleTool(it.definition, identity) }
+        val baseMatches = basePool.filter { it.definition.name.lowercase() in wantedLower }
+        val missing = wantedLower - baseMatches.mapTo(hashSetOf()) { it.definition.name.lowercase() }
+        val pool = if (missing.isNotEmpty() && mcpServerRepo != null) {
+            val serverIds = mcpServerRepo.servers.first().filter { it.enabled }.map { it.id }
+            if (serverIds.isNotEmpty()) {
+                cat.poolTools(serverIds).filter { modelVisibleTool(it.definition, identity) }
+            } else {
+                basePool
+            }
+        } else {
+            basePool
+        }
+        val candidates = pool.filter { it.definition.name.lowercase() in wantedLower }
+        if (candidates.isEmpty()) return emptyList()
+        val offered = admissions?.filterOffers(identity, candidates.map { it.definition })?.mapTo(hashSetOf()) { it.name }
+        val eligible = candidates.map { it.definition.name }.filter { offered == null || it in offered }.distinct()
+        if (eligible.isNotEmpty()) registry.reveal(sid, eligible)
+        return eligible
+    }
 }
 
 // 聚合口（app ToolCatalog 唯一装配点）
-fun skillTools(repo: SkillRepository, project: WorkspaceSkillSource? = null): List<Tool> =
-    listOf(SkillListTool(repo, project), SkillTool(repo, project))
+fun skillTools(
+    repo: SkillRepository,
+    project: WorkspaceSkillSource? = null,
+    catalog: Lazy<ToolCatalog>? = null,
+    mcpServerRepo: McpServerRepository? = null,
+    revealRegistry: ToolRevealRegistry? = null,
+    admissions: ToolOfferPolicy? = null,
+): List<Tool> = listOf(
+    SkillListTool(repo, project),
+    SkillTool(repo, project, catalog, mcpServerRepo, revealRegistry, admissions),
+)

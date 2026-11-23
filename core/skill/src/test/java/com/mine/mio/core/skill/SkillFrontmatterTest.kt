@@ -68,4 +68,90 @@ class SkillFrontmatterTest {
     fun catalogLineFormat() {
         assertEquals("a：描述", SkillFrontmatter.catalogLine("a", "描述"))
     }
+
+    @Test
+    fun parseYamlMultilineLiteralAndFoldedDescriptions() {
+        val literal = """
+            ---
+            name: release-check
+            description: |
+              第一行说明
+              第二行说明
+            ---
+            正文
+        """.trimIndent()
+        val parsedLiteral = SkillFrontmatter.parse(literal)
+        assertEquals("release-check", parsedLiteral?.name)
+        assertEquals("第一行说明\n第二行说明", parsedLiteral?.description)
+
+        val folded = """
+            ---
+            name: folded-skill
+            description: >-
+              用于审查代码
+              并输出精简报告
+            ---
+            正文
+        """.trimIndent()
+        val parsedFolded = SkillFrontmatter.parse(folded)
+        assertEquals("folded-skill", parsedFolded?.name)
+        assertEquals("用于审查代码 并输出精简报告", parsedFolded?.description)
+    }
+
+    @Test
+    fun parseAllowedToolsAllFormatsAndBaseNameExtraction() {
+        val spaceSeparated = """
+            ---
+            name: git-flow
+            description: Git 提交流程
+            allowed-tools: workenv_read workenv_shell(git diff:*) workenv_glob
+            ---
+            正文
+        """.trimIndent()
+        assertEquals(
+            listOf("workenv_read", "workenv_shell(git diff:*)", "workenv_glob"),
+            SkillFrontmatter.parse(spaceSeparated)?.allowedTools,
+        )
+        assertEquals("workenv_shell", SkillFrontmatter.toolNameOf("workenv_shell(git diff:*)"))
+
+        val blockList = """
+            ---
+            name: list-skill
+            description: 列表格式
+            allowed-tools:
+              - workenv_read
+              - workenv_grep
+            ---
+            正文
+        """.trimIndent()
+        assertEquals(listOf("workenv_read", "workenv_grep"), SkillFrontmatter.parse(blockList)?.allowedTools)
+
+        val flowList = """
+            ---
+            name: flow-skill
+            description: 行内数组
+            allowed_tools: [workenv_read, workenv_write]
+            ---
+            正文
+        """.trimIndent()
+        assertEquals(listOf("workenv_read", "workenv_write"), SkillFrontmatter.parse(flowList)?.allowedTools)
+    }
+
+    @Test
+    fun parseTolerantFallbackWhenDescriptionContainsUnquotedColon() {
+        val text = """
+            ---
+            name: cn-skill
+            description: 场景: 遇到构建失败时按步骤排查
+            allowed-tools:
+              - workenv_read
+            ---
+            正文内容
+        """.trimIndent()
+        val parsed = SkillFrontmatter.parse(text)
+        assertEquals("cn-skill", parsed?.name)
+        assertEquals("场景: 遇到构建失败时按步骤排查", parsed?.description)
+        assertEquals(listOf("workenv_read"), parsed?.allowedTools)
+        assertEquals("正文内容", parsed?.body)
+    }
 }

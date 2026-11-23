@@ -2967,13 +2967,13 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（core:domain api + core:model + serialization + coroutines；jupiter 三件套 + coroutines-test）
 │   │   └── src/
 │   │       ├── main/java/com/mine/mio/core/skill/
-│   │       │   ├── SkillFrontmatter.kt · frontmatter 解析与模板（宽容子集：必填 name+description 单层 key: value，未知字段〔when_to_use/paths/license 等〕一律忽略；结构不符/缺必填 = 整条丢弃 null 绝不放行半残技能；description 1024 截断；template() 新建模板含引导正文；catalogLine 编目行）
+│   │       │   ├── SkillFrontmatter.kt · frontmatter 解析与模板（SnakeYAML SafeConstructor + 非严格中文冒号宽容回退；支持 YAML 多行 `|`/`>`/续行/引号与 `allowed-tools` 四形态及 `toolNameOf` 基础名抽取；缺必填 = 整条丢弃 null；description 1024 截断）
 │   │       │   ├── ProjectSkills.kt · 发现项目 Skill 并解析其 YAML 目录字段
 │   │       │   ├── BundledSkillScanner.kt · 扫描与安全读取只读随包技能目录（如已启用插件的 skills/）。
 │   │       │   ├── SkillRepositoryImpl.kt · 全局技能编目与文件操作（支持目录和单文件；按目录读取，目录优先名称排序；新建技能只建目录；文件路径校验与读取上限）
-│   │       │   └── tool/SkillTools.kt · skill_list（编目：name+description 分流表；**只列 SKILL.md 在场的可加载技能——缺它进编目只会误导模型命中后调 skill 失败**）+ skill(name)（SKILL.md 全文回传 = 显式注入零隐式管线；尾注指路 workenv skills/ 根读附属文件与 shell 跑脚本）+ skillTools(repo) 聚合口；组 = SKILL_TOOL_ID，审批默认 ALLOW（纯读；脚本执行走 workenv_shell 既有 ASK 闸）
+│   │       │   └── tool/SkillTools.kt · skill_list（编目：只列 SKILL.md 在场的可加载技能）+ skill(name)（SKILL.md 全文回传；加载时按 `allowed-tools` 在可见性与 `ToolOfferPolicy` 约束下自动揭示匹配工具进 `ToolRevealRegistry`，不绕过审批闸）+ skillTools 聚合口；组 = SKILL_TOOL_ID
 │   │       └── test/java/com/mine/mio/core/skill/
-│   │           ├── SkillFrontmatterTest.kt · 解析契约 8 例（标准含未知字段宽容/缺 description 拒/缺 name 拒/无 frontmatter null/未闭合 null/模板回环/超长截断/编目行格式）
+│   │           ├── SkillFrontmatterTest.kt · 解析契约 11 例（标准/缺必填/无闭合/模板回环/超长截断/多行 `|` 与 `>-`/`allowed-tools` 四形态/中文冒号回退）
 │   │           ├── SkillRepositoryImplTest.kt · 仓库契约 11 例（创建只建目录+SKILL.md 自建全链/模板含 frontmatter/读 SKILL.md/技能缺席 null/撞名拒/非法名拒/../越界全拒〔入口一道守卫〕/删条目拒删根+整删/平铺形态/坏 frontmatter 降级描述仍列出/digest 稳定且敏感；@TempDir 真盘）
 │   │           ├── ProjectSkillsTest.kt · 验证标准布局、YAML 和目录作用域
 │   │           ├── BundledSkillTest.kt · 验证随包技能编目、按裸名与 plugin: 前缀加载及停用下架。
@@ -3028,13 +3028,13 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── ui/EditableBlock.kt · 单块编辑面（10MB 能成立的关键单元）：只装 blockLines 行，块内编辑回灌文档为一次撤销单位
 │   │       │   └── ui/VisibleBlockHighlighter.kt · 可见块着色器（token → **不跨行**的样式区间）：跨 '\n' 的 addStyle 会着色不均/整段丢失（SyntaxMP 文档实证），故按行切分；只染可见块与染全文排版等价
 │   │       └── test/java/com/mine/mio/core/editor/ · 回归门 68 例：TextBufferTest（7，含 500 步随机对拍）/ LineIndexTest（8，含 400 步随机对拍与全量重建逐项对拍）/ EditorDocumentTest（17，含 200 步随机对拍 + 块回灌不吞输入三例）/ FileKindResolverTest（7）/ EditorLimitsTest（8，含同文件跨堆降档）/ VisibleBlockHighlighterTest（7，含「区间不跨换行」不变量）/ AdvancedEditorBlankTapTest（3，Robolectric 空白区点击落焦文末、空文档聚焦与只读态不抢焦）
-├── highlight/                  · 代码语法高亮（**自研轻量词法扫描器**，纯 Kotlin JVM 零依赖；全模块回归 300 行硬限；配色/渲染禁止回填本模块（归 designsystem/feature:chat）；5 门语言，加语言=加文件+注册一行；溯源登记 → NOTICE.md ②；回归门 = :core:highlight:test）
+├── highlight/                  · 代码语法高亮（**自研轻量词法扫描器**，纯 Kotlin JVM 零依赖；全模块回归 300 行硬限；配色/渲染禁止回填本模块（归 designsystem/feature:chat/core:editor）；15 门常用语言，加语言=加文件+注册一行；溯源登记 → NOTICE.md ②；回归门 = :core:highlight:test）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（纯 JVM 模板照 core:domain：kotlin.jvm + java-library，JVM 17，JUnit5）
-│   │   ├── NOTICE.md               · 模块档案：现行架构速览（公开 API / 规则模型 / 无状态引擎 / 注册表与规模）+ 外来源码溯源登记（移植链 · AGPL 途经 · 许可实况）+ 行为基线（已知退化：JS 正则字面量、`<style>` 内文等）+ 测试基线（方法与结构锁）+ 消费方表（色板/映射/缓存，均在模块外）
-│   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：包名一律 com.mine.mio.core.highlight/纯 Kotlin JVM 零 Android·Compose·Koin/引擎不变式（无状态·无灾难回溯·规则顺序=优先级·拼回不变式）/加语言=加文件+注册一行（顺序无关，无自动检测）/配色与渲染禁止回填本模块/300 行硬限适用（无豁免）/退化是预期基线/回归门/唯一消费方 feature:chat 只走公开 API）
+│   │   ├── NOTICE.md               · 模块档案：现行架构速览（公开 API / 规则模型 / 无状态引擎 / 15 语言注册表）+ 外来源码溯源登记 + 行为基线 + 测试基线 + 消费方表
+│   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件：包名 com.mine.mio.core.highlight / 纯 Kotlin JVM / 引擎不变式 / 加语言=加文件+注册一行 / 配色与渲染归模块外 / 300 行硬限 / 回归门）
 │   │   └── src/
-│   │       ├── main/java/com/mine/mio/core/highlight/ · 自研引擎树（10 .kt；不逐一列举——顶层 HighlightToken.kt（Plain/Styled 两型 token）+ CodeHighlighter.kt（公开门面：highlight/supports，未收录语言退纯文本）+ core/（Syntax.kt 规则模型+DSL + HighlightEngine.kt 无状态线性扫描器，每次调用自建 Matcher）+ languages/（Languages.kt 注册表（名字/别名解析 + 内部语法表）+ 五语言一文件：PythonLanguage/JavaScriptLanguage/KotlinLanguage/JsonLanguage/XmlLanguage，各带私有内部语法（f-string / 模板串内文），Xml 的 `<script>` 内文结构性交 javascript 子语言））
-│   │       └── test/java/com/mine/mio/core/highlight/ · 回归门 19 例（JUnit5）：Samples.kt（5 语言语料）+ LanguageGoldenTest.kt（6 例：逐语言 scope 断言 + roundtrip + token 计数结构锁 python31/xml15/json18/kotlin19/js20）+ CodeHighlighterTest.kt（13 例：空串/未知语言·plaintext 退化/别名覆盖/大小写·空白容错/别名唯一性/每语言逐前缀 roundtrip/截断词素/空白输入/多线程共享实例与串行一致/热并发 200 次稳定）
+│   │       ├── main/java/com/mine/mio/core/highlight/ · 自研引擎树（20 .kt：HighlightToken + CodeHighlighter + core/{Syntax,HighlightEngine} + languages/{Languages,BashLanguage,CppLanguage,CssLanguage,GoLanguage,JavaLanguage,JavaScriptLanguage,JsonLanguage,KotlinLanguage,MarkdownLanguage,PythonLanguage,RustLanguage,SqlLanguage,TypeScriptLanguage,XmlLanguage,YamlLanguage}；Xml 内 `<script>` 交 javascript、`<style>` 交 css）
+│   │       └── test/java/com/mine/mio/core/highlight/ · 回归门 25 例（JUnit5）：Samples.kt（15 语言语料）+ LanguageGoldenTest.kt（6 例原 5 语言结构锁）+ ExtendedLanguageGoldenTest.kt（6 例新 10 语言与 HTML `<style>` 回归）+ CodeHighlighterTest.kt（13 例边界/别名/全 15 语言前缀截断/并发守卫）
 │   ├── a2ui/                     · **A2UI 愈合器（2026-11-12 迁入，方案档案 D3——自研独立可删位）**：纯 Kotlin JVM 零 Android 依赖（依赖 core:model 取协议常量 + kotlinx-serialization-json）；⚠ 替代关系写死：谷歌日后发布 Kotlin Agent SDK 时本模块整体删除换同接口 adapter——对外只暴露两个纯函数件（流分裂器 + 信封读取器）；回归门 = :core:a2ui:test 23 例
 │   │   ├── src/main/java/com/mine/mio/core/a2ui/ · A2uiStreamSplitter.kt（模型文本流逐 chunk 喂入 → Prose/BlockOpened/BlockAppended/BlockClosed 四类事件：哨兵标签跨 chunk 劈半续扫〔真前缀尾巴扣住不放行〕+ 紧邻 markdown 栅栏双侧剥除 + 块内只认闭标签）+ A2uiEnvelopeReader.kt（块体 → 已闭合信封与整块解析完成状态：半截元素丢弃已闭合照收〔信封级渐进派生源〕+ 愈合〔尾逗号/字符串裸换行·Tab 按内容收下/弯引号拉直两段取优〕+ 元素级隔离烂元素截停 + blockBodyOf 剥标签；移植自官方 TS Agent SDK json-reader 语义）
 │   │   └── src/test/java/com/mine/mio/core/a2ui/ · A2uiStreamSplitterTest 9 例（劈半不丢不裂/前缀扣住/栅栏剥除含跨 chunk/多块/假标签不误伤/收口语义）+ A2uiEnvelopeReaderTest 14 例（渐进闭合数递增/半截丢弃/愈合规则/嵌套保真/unicode/blockBodyOf）——TS 测试套件为移植验收底稿
