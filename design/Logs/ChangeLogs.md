@@ -1,3 +1,8 @@
+## 2026-11-23 · 修复 MCP OAuth 回调新建主实例回主页（独立透明中转页）
+
+- **透明中转复用原任务栈（`app`）**：新增 [McpOAuthCallbackActivity.kt](../../app/src/main/java/com/mine/mio/McpOAuthCallbackActivity.kt) 并在 [AndroidManifest.xml](../../app/src/main/AndroidManifest.xml) 将 `mio://mcp-oauth/callback` `<intent-filter>` 从 `MainActivity` 迁入该中转页（`Theme.Translucent.NoTitleBar`、`excludeFromRecents="true"`、`noHistory="true"`、`taskAffinity=""`）；外部浏览器授权回跳时，中转页校验 URI 后以 `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TOP | FLAG_ACTIVITY_SINGLE_TOP` 唤回原任务栈的 `MainActivity` 走 `onNewIntent` 完成换 Token 并原地留在原 MCP 详情页，不再重建实例回主页。
+- **验证与台账（不出包）**：新增 [McpOAuthCallbackActivityTest.kt](../../app/src/test/java/com/mine/mio/McpOAuthCallbackActivityTest.kt)；`:app:compileDebugKotlin`、单测、Koin 门禁、`lineGate` 与 `agentBoundaryGate` 全通过，同步 [FILETREE.md](../filetree/FILETREE.md)。
+
 ## 2026-11-23 · 设置页「功能配置」新增全局「权限」管理页并修复 ColorOS 自启动跳转
 
 - **全局系统权限端口与多厂商自启动修复（`core:domain` / `app`）**：新增 [SystemPermissionGateway.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/repository/SystemPermissionGateway.kt) 与 [SystemPermissionGatewayImpl.kt](../../app/src/main/java/com/mine/mio/infra/SystemPermissionGatewayImpl.kt)，聚合通知、忽略电池优化、自启动/关联启动、悬浮窗、所有文件访问、无障碍、Shizuku 与相机/麦克风/位置等现有已声明系统权限；更新 [KeepAliveControlImpl.kt](../../app/src/main/java/com/mine/mio/infra/KeepAliveControlImpl.kt) 补齐 ColorOS 13–16 的 `com.oplus.battery`（`StartupAppListActivity` / `AssociateStartActivity`）及多厂商自启动探测清单，并增加 `activityInfo.permission` 校验——当系统签名锁拦截第三方直达时，不再错跳无自启动入口的应用详情页，改为打开系统设置主页并透出精准路径提示（`设置 → 应用 → 应用自启动 / 关联启动`）；完成 [AgentRuntimeModule.kt](../../app/src/main/java/com/mine/mio/di/AgentRuntimeModule.kt) Koin 装配。

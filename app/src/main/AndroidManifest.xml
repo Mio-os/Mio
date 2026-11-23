@@ -109,7 +109,15 @@
                     android:scheme="mio"
                     android:host="chat" />
             </intent-filter>
-            <!-- MCP OAuth 2.1 PKCE 浏览器回跳：mio://mcp-oauth/callback?code=...&state=... -->
+        </activity>
+        <!-- MCP OAuth 2.1 PKCE 浏览器回跳透明中转：接住 mio://mcp-oauth/callback 并复用原任务栈 MainActivity，避免新建实例回主页 -->
+        <activity
+            android:name=".McpOAuthCallbackActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
