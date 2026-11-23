@@ -83,10 +83,10 @@ class TelegramBotPluginPackageTest {
         val staged = manager.stageFromZip(locateZip().readBytes(), File(root, "staging"))
 
         assertEquals("telegram_bot", staged.manifest.id)
-        assertEquals("2.0.0", staged.manifest.version)
+        assertEquals("2.0.1", staged.manifest.version)
         assertEquals(4, staged.manifest.settings.size)
         assertFalse("messages.read" in staged.manifest.permissions)
-        assertEquals(listOf("telegram_send_message"), staged.manifest.tools.map { it.name })
+        assertTrue(staged.manifest.tools.isEmpty())
         assertEquals(listOf("telegram_style"), staged.skillNames)
 
         manager.installFrom(staged.stagingDir, existingToolNames = emptySet())
@@ -127,18 +127,7 @@ class TelegramBotPluginPackageTest {
             val groupSent = host.sentMessages.last()
             assertTrue(groupSent.second.contains("刚才在讨论方案"))
             assertTrue(groupSent.second.contains("@mio_test_bot 总结一下"))
-
-            // 主动发送 AI 工具
-            val tool = manager.pluginTools().single()
-            val toolArgs = buildJsonObject {
-                put("chat_id", "1001")
-                put("text", "定时提醒")
-            }
-            val toolOut = tool.invoke(
-                toolArgs,
-                ToolCallContext(tool = tool, name = tool.definition.name, arguments = toolArgs, sessionId = "s1"),
-            )
-            assertFalse(toolOut.isError)
+            assertTrue(manager.pluginTools().isEmpty())
         } finally {
             scope.cancel()
         }

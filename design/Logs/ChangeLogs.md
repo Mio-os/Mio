@@ -1,3 +1,7 @@
+## 2026-11-23 · 精简 Telegram Bot 插件至 v2.0.1（移除冗余 `telegram_send_message` 工具项）
+
+- [manifest.json](../插件样例/telegram_bot/manifest.json) 与 [main.js](../插件样例/telegram_bot/main.js) 移除 `telegram_send_message` AI 工具声明（`tools: []`），重打并推送 [telegram_bot.zip](../插件样例/telegram_bot.zip)，同步更新 [TelegramBotPluginPackageTest.kt](../../core/plugin/src/test/java/com/mine/mio/core/plugin/TelegramBotPluginPackageTest.kt)。
+
 ## 2026-11-23 · 落地插件宿主 API 平台 Phase 3：开放 `tools / memory / knowledge / presets / worldbooks / regex`
 
 - **二期权限与扩展端口（`core:domain`）**：[PluginPermission.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/tool/PluginPermission.kt) 增补 6 项权限（隐私读取 `memory.read` / `knowledge.read` / `presets.read`；高危写入/控制 `tools.invoke` / `memory.write` / `presets.write`）；新增 [PluginHostExtendedApi.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/tool/PluginHostExtendedApi.kt) 并挂载至 [PluginHostApi.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/tool/PluginHostApi.kt)；同步更新 [DevPresets.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/prompt/preset/DevPresets.kt)。
