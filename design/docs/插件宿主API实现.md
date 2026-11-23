@@ -19,11 +19,11 @@
 |---|---|---|---|
 | **基础白名单（STANDARD）** | 常规展示 | `http` / `ws` / `runtime` / `agent.send` | `mio.http.*` / `mio.ws.*` 托管长连接 / `manifest.runtime` 后台驱动 / `mio.agent.send·stop·status` |
 | **隐私读取（PRIVACY）** | 醒目提示 | `sessions.read` / `messages.read` / `assistants.read` / `models.read` / `memory.read` / `knowledge.read` / `presets.read` / `media.read` | 只读查询会话、消息、助手配置、脱敏模型、记忆、知识库检索、预设/世界书/正则与媒体库元信息/公网链接/Base64（受单图 9MB 上限约束） |
-| **高危写入（HIGH_RISK）** | 红色强警告 | `sessions.write` / `messages.write` / `assistants.write` / `tools.invoke` / `memory.write` / `presets.write` | 增删改会话/消息/助手/记忆/预设资产，或直调内置与 MCP 工具（禁止递归调插件工具） |
+| **高危写入与高敏控制（HIGH_RISK）** | 红色强警告 + 安装二次确认 | `sessions.write` / `messages.write` / `assistants.write` / `tools.invoke` / `memory.write` / `presets.write`（及后续全域开放的高敏/写入权限） | 增删改核心资产、直调内置与 MCP 工具、访问高敏凭据或系统级能力（安装时点「安装」后强制再弹一次二次确认） |
 
 - 私有内置（无需声明、按 `pluginId` 隔离）：`mio.config`、`mio.kv`（含 `getJson`/`setJson`，512 KB 上限）、`mio.log`。
-- **运行时硬门禁**：`PluginHostBridges` / `PluginWebSocketBridges` 只向沙箱挂载已声明权限对应的底层桥与 ES5 方法；未声明权限在 JS 中一律 `undefined`。
-- **绝不开放**：Raw SQLite/DAO、Provider API Key、跨插件私有存储、Java 类反射（`DenyAllShutter` 永久全拒）。
+- **无数据红线，只设三档围栏**：凡用户可达的数据与能力均可经标准 `mio.*` 宿主 API 开放，按风险归入上述三档；授权在安装期集中判定，运行期按已授范围连续执行。
+- **必经围栏出口与运行时硬门禁**：`PluginHostBridges` / `PluginWebSocketBridges` / `PluginMediaBridges` 只向沙箱挂载已声明权限对应的底层桥与 ES5 方法，未声明权限在 JS 中一律 `undefined`；引擎层保持 `DenyAllShutter` 禁无审计 Java 反射，确保任何插件无法绕过权限声明与安装围栏。
 
 ---
 

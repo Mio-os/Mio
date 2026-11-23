@@ -3589,7 +3589,10 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── 统一异步流水线/        · 三层正交异步架构与 M1–M5 顺序方案
 │   │   │   ├── 方案.md           · 驱动源、Run/Job 原语、notify 回执、5 扩展插槽与分期设计
 │   │   │   └── 待办清单.md       · 全局 #119 分家台账
-│   │   ├── 插件生态/              · 可扩展工具平台（方案.md：JS 插件〔引擎倾向 Rhino、M0 对拍实验终裁 D3；互操作关死 + ClassShutter 白名单 + 桥面〕以 ToolSource.PLUGIN 进 ToolCatalog〔同一审批/三态暴露/search_tools 揭示，不另起系统〕+ staging 安装授权门〔Agent 可写不可直装，防提示注入自产插件〕+ 插件 UI DSL→Compose 静态渲染器〔数据驱动，一组件一文件守 300 门〕+ 管理面 = feature:tools 工具集合页第三分区〔D11：本地工具/MCP/插件三源同构〕+ D7 补 #67 两缺口〔per-tool 禁用 + 注入粒度细化〕、临时授权维持会话级；D1–D11 + §2 十条实测；分期 M0 对拍→M1 闭环→M2 UI→M3 生态；待办清单.md = 分家台账 = 全局 #75；方案成稿零代码）
+│   │   ├── 插件生态/              · 可扩展插件平台（全局 #75）
+│   │   │   ├── 方案.md           · Rhino 沙箱、插件管理、安装门与基础平台方案档案
+│   │   │   ├── 全域API开放方案.md · 无数据红线三档 Harness 围栏（三级强制二次确认）与四批全域 mio.* API 开放方案
+│   │   │   └── 待办清单.md       · 全局 #75 分家台账（含 T11–T14 全域 API 排期）
 │   │   ├── 插话轮内注入/           · 立即插话 DSH 语义（方案.md = 2026-11-07 拍板，取代 Agent运行时 11-04 收段语义：步首领取 → finishSegment 落段1 + landSteerSegment 落插话 user 行换锚 → append 进 messages 同轮继续；收口支有插话不收口；PendingInput.parts 全链透传修附件退化；drain 兜底收口瞬窗+排队档〔parts 保真+失败回队〕；四条丢失路径结构性消除；regenerate 刻意回退收段；headless inbox 恒空零影响；已落地：core:agent 14 例 + 全链编译 + lineGate 绿）
 │   │   ├── CLI终端/               · 内核的第二个调用方（方案.md = 拍板 D1–D9〔分期 M0 管理面命令引擎 → M1 对话面+快照回滚 → M2 外部进程独立立项〕+ §2 现状核实六条 + §3.3 命令→接口全表；feature:terminal 新模块不依赖 feature:chat；跨面策略走「core:domain 定接口、feature:chat 绑实现」端口模式；回滚 = 快照复用 core:backup 机芯、只回滚本地；待办清单.md = 分家台账 T0–T3 = 全局 #66；方案成稿待拍板，零代码改动）
 │   │   ├── MobileUse/ · 手机自动化方案与分家待办。入口为 Auto use 分区下的 Mobile use 工具。
