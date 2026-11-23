@@ -1,6 +1,7 @@
 package com.mine.mio.feature.settings.di
 
 import com.mine.mio.core.model.ThemeColorMode
+import com.mine.mio.feature.settings.PermissionsViewModel
 import com.mine.mio.feature.settings.SettingsThemeCreateViewModel
 import com.mine.mio.feature.settings.SettingsThemeEditViewModel
 import com.mine.mio.feature.settings.SettingsViewModel
@@ -10,6 +11,7 @@ import org.koin.dsl.module
 
 val settingsModule = module {
     viewModelOf(::SettingsViewModel)
+    viewModelOf(::PermissionsViewModel)
     viewModel { (colorMode: ThemeColorMode) -> SettingsThemeCreateViewModel(get(), colorMode) }
     viewModel { (themeId: String) -> SettingsThemeEditViewModel(get(), themeId) }
 }

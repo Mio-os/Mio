@@ -1,8 +1,13 @@
 package com.mine.mio.navigation
 
+import android.app.Activity
+import android.media.projection.MediaProjectionManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.EntryProviderScope
@@ -10,6 +15,7 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.mine.mio.core.editor.source.EditorSessionRegistry
 import com.mine.mio.core.editor.ui.EditorSourcePage
+import com.mine.mio.core.mobile.MobileCaptureController
 import com.mine.mio.feature.assistant.navigation.AssistantRoute
 import com.mine.mio.feature.datadetails.AssistantUsageScreen
 import com.mine.mio.feature.datadetails.DataDetailsScreen
@@ -45,7 +51,9 @@ import com.mine.mio.feature.netcapture.navigation.NetworkLogDetailRoute
 import com.mine.mio.feature.preset.navigation.PresetDetailRoute
 import com.mine.mio.feature.provider.navigation.ProviderRoute
 import com.mine.mio.feature.regex.navigation.RegexRoute
+import com.mine.mio.feature.settings.PermissionsScreen
 import com.mine.mio.feature.settings.SettingsScreen
+import com.mine.mio.feature.settings.navigation.PermissionsRoute
 import com.mine.mio.feature.settings.navigation.SettingsPreferencesRoute
 import com.mine.mio.feature.skill.navigation.SkillRoute
 import com.mine.mio.feature.tools.navigation.ToolsHubRoute
@@ -184,6 +192,23 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
     }
     imageGalleryEntries(backStack, slots)
     entry<MediaSettingsRoute> { MediaSettingsRouteContent(onBack = { backStack.removeLastOrNull() }) }
+    entry<PermissionsRoute> {
+        val context = LocalContext.current
+        val captureLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.StartActivityForResult(),
+        ) { result ->
+            if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+                MobileCaptureController.start(context, result.resultCode, result.data!!)
+            }
+        }
+        PermissionsScreen(
+            onBack = { backStack.removeLastOrNull() },
+            onEnableCaptureClick = {
+                context.getSystemService(MediaProjectionManager::class.java)
+                    ?.let { captureLauncher.launch(it.createScreenCaptureIntent()) }
+            },
+        )
+    }
     entry<DataManageRoute> {
         DataManageScreen(onBack = { backStack.removeLastOrNull() })
     }
@@ -239,6 +264,7 @@ internal fun HomeSettingsSlot(
         onMemoryClick = { pushSubPage(MemoryRoute) },
         onWorkEnvClick = { pushSubPage(WorkEnvRoute) },
         onAutomationClick = { pushSubPage(AutomationRoute()) },
+        onPermissionsClick = { pushSubPage(PermissionsRoute) },
         onNetcaptureClick = { pushSubPage(NetworkCaptureRoute) },
         onLogcatClick = { pushSubPage(LogcatRoute) },
     )

@@ -50,7 +50,7 @@ internal fun SettingsGeneralGroup(
     }
 }
 
-// 功能配置气泡：工具集合 / 知识库 / 技能 / 记忆 / 自动化与流程图 / 工作环境 / 语音
+// 功能配置气泡：工具集合 / 知识库 / 技能 / 记忆 / 自动化与流程图 / 工作环境 / 权限
 @Composable
 internal fun SettingsFeatureGroup(
     // 「工具集合」聚合页（本地工具 + MCP）
@@ -60,6 +60,7 @@ internal fun SettingsFeatureGroup(
     onMemoryClick: () -> Unit,
     onWorkEnvClick: () -> Unit,
     onAutomationClick: () -> Unit = {},
+    onPermissionsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_feature)) }) {
@@ -99,6 +100,12 @@ internal fun SettingsFeatureGroup(
             icon = AppIcons.Settings_WorkEnv,
             headlineRes = R.string.settings_workenv,
             supportingRes = R.string.settings_workenv_desc,
+        )
+        settingsEntryItem(
+            onClick = onPermissionsClick,
+            icon = AppIcons.Chat_Permission,
+            headlineRes = R.string.settings_permissions,
+            supportingRes = R.string.settings_permissions_desc,
         )
     }
 }
