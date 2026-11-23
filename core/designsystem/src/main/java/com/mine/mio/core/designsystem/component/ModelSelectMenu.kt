@@ -189,12 +189,10 @@ private fun ModelMenuRow(
         // 品牌 logo 匹配用 wire 名（"gpt-4o"），id 已是 UUID 无品牌信息
         EntityIcon(name = model.wireId, type = BrandIconType.Model)
         Spacer(Modifier.width(ModelRowIconGap))
-        Text(
+        ScrollableSingleLineText(
             text = model.name,
             style = MaterialTheme.typography.bodyLarge,
             color = if (selected) MaterialTheme.textColors.link else MaterialTheme.textColors.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
         if (selected) {

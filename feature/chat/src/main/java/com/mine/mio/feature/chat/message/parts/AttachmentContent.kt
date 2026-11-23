@@ -141,6 +141,7 @@ internal fun DocumentAttachment(url: String, fileName: String) {
         fileName = fileName,
         sizeBytes = size,
         showBackground = LocalMessageSurfaceVisible.current,
+        scrollableName = true,
         modifier = Modifier.layout { measurable, constraints ->
             val maxWidth = minOf(
                 (constraints.maxWidth * UserAttachmentWidthFraction).roundToInt(),

@@ -3177,7 +3177,8 @@ Mio/  (D:\Mine\MineChat)
 │           │   │   ├── ThinkingLevelSlider.kt · 思考档位滑条（聊天思考弹窗与模型思考配置共用）：原生 M3 Slider 离散吸附（steps = 档数 - 2）+ 下方对齐刻度的档位名标签行（激活 	extColors.link 加粗，空名显「—」，档位 < 2 不渲染）。
 │           │   │   ├── WheelSheet.kt       · 通用「密码锁式」滚轮底部弹层（LazyColumn + SnapFlingBehavior；字号/字重 / 温度 / Top-p 共用，到达即停）
 │           │   │   ├── SheetDetailSection.kt · 详情页分区（小标题 + 右动作 + surfaceBright 圆角卡；**2026-11-05 SheetDetailPage 退役后仍存**——netcapture 请求/响应头分区与会话配置压缩页消费）
-│           │   │   ├── WideCapsule.kt     · 通用宽胶囊及配置项共用的简介、胶囊布局。
+│           │   │   ├── WideCapsule.kt     · 通用宽胶囊及配置项共用的简介、胶囊布局（文本走 `ScrollableSingleLineText` 支持超宽横滑查看路径/镜像名）。
+│           │   │   ├── ScrollableSingleLineText.kt · 单行可横滑文本（公共）：内容未超宽静止零离屏开销，超宽时左右横滑并按可滚侧叠加 DstIn 边缘渐隐；供模型卡、选模型菜单、宽胶囊、只读值行、消息附件文件名、字体文件及浏览器地址消费。
 │           │   │   ├── ValuePill.kt       · 值胶囊（固定高 32dp / 左右 12dp 内衬的圆形小气泡，单行值文字；尺寸 = `Dimens.valuePill*`）——**设置类行尾「当前值」唯一件**（助手模型配置页 + 偏好外观页 + 全局配置页三处同件同尺寸；两处私有副本已并）
 │           │   │   ├── BindingBubble.kt · 独立绑定卡和组内绑定行，支持宽胶囊及可选副标题。
 │           │   │   ├── ConfigurationBinding.kt · 四层绑定页共用分区、资源标题与副标题，以及资源选择行。
@@ -3319,7 +3320,8 @@ Mio/  (D:\Mine\MineChat)
 │       │   ├── ShortDoubleTapGestureLayerTest.kt · 胶囊三态手势回归测试（Robolectric / JVM，5 例）：极快双击（15ms 间隔）、常规双击（200ms）、第二下带滑动、单击、长按起止
 │       │   ├── LiquidGlassLensStateTest.kt · 液态玻璃水滴透镜抬落与 120Hz 连续拖动回归测试（Robolectric / JVM，2 例）：轻点切页保持鼓起滑完路程、8ms 高频连续更新目标时滑块持续前进绝不冻结且松手落平
 │       │   ├── SettingsScrollLayoutTest.kt · 进阶公共骨架上下限滚动与大标题折叠回归测试（Robolectric / JVM，4 例）：折叠状态机边界、短单页/短页签页/空态页上滑收起大标题与下拉还原
-│       │   └── TextFieldInteractionTest.kt · 单行/多行公共输入框交互回归测试（Robolectric / JVM，5 例）：单行横滑获焦保视口、密码掩码同步、CompactTextField 同步、多行框外层裁剪与列表出屏保选区
+│       │   ├── TextFieldInteractionTest.kt · 单行/多行公共输入框交互回归测试（Robolectric / JVM，5 例）：单行横滑获焦保视口、密码掩码同步、CompactTextField 同步、多行框外层裁剪与列表出屏保选区
+│       │   └── ScrollableSingleLineTextTest.kt · 单行可横滑文本集成回归测试（Robolectric / NATIVE，2 例）：ModelCard 超宽横滑不误触点击且轻点正常选中、WideCapsule 与 ReadOnlyFieldRow 超长路径不挤扁标签
 │       └── src/androidTest/java/com/mine/mio/core/designsystem/component/
 │           └── SharedComponentsSmokeTest.kt · 共享件渲染冒烟 6 例（JUnit4）：EntityCard 渲染与「更多」不穿透 onClick · ModelCard · ModelSelectMenu **同名提供商不合并成组**（重名回归钉，2026-11-11 随组件统一自 ModelSelectSheet 版平移——计数「OpenAI」段头 = 2）· CursorFollowTextField snapshotFlow 上报 · EntityOptionRow 名称渲染与整行点击回调；口径 = 假状态渲染不崩 + 关键节点在，不测像素（视觉归 @Preview）
 │

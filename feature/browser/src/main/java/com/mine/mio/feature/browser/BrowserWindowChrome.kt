@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserPanelState
 import com.mine.mio.core.browser.BrowserStatus
+import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 
 private val fullScreenCorner = 0.dp
 
@@ -74,8 +75,11 @@ private fun BrowserWindowSite(state: BrowserPanelState, window: BrowserWindowSta
     Row(Modifier.fillMaxWidth().padding(horizontal = BrowserWindowDimens.edge),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BrowserWindowDimens.edge)) {
         Column(Modifier.weight(1f)) {
-            Text(Uri.parse(state.url).host.orEmpty(), style = MaterialTheme.typography.labelMedium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ScrollableSingleLineText(
+                text = Uri.parse(state.url).host.orEmpty(),
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.fillMaxWidth(),
+            )
             Text(stringResource(browserStatusLabel(state.status)),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall,
