@@ -18,6 +18,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,8 +51,11 @@ val LocalSettingsTabsTopInset = compositionLocalOf { 0.dp }
 // 上滑在 onPreScroll 优先收起大标题（短页、空态、长页均可顺滑推到顶栏下方）；
 // 下滑待子滚动容器回顶后，由 onPostScroll 用剩余下拉量平滑展开大标题。
 @Stable
-internal class CollapsibleTitleState(val largeTitlePx: Float) {
-    var scrollPx by mutableFloatStateOf(0f)
+internal class CollapsibleTitleState(
+    val largeTitlePx: Float,
+    initialScrollPx: Float = 0f,
+) {
+    var scrollPx by mutableFloatStateOf(initialScrollPx.coerceIn(0f, largeTitlePx))
         private set
 
     val collapseProgress: Float
@@ -90,8 +95,20 @@ internal class CollapsibleTitleState(val largeTitlePx: Float) {
 }
 
 @Composable
-internal fun rememberCollapsibleTitleState(largeTitlePx: Float): CollapsibleTitleState =
-    remember(largeTitlePx) { CollapsibleTitleState(largeTitlePx.coerceAtLeast(1f)) }
+internal fun rememberCollapsibleTitleState(largeTitlePx: Float): CollapsibleTitleState {
+    val safeLimit = largeTitlePx.coerceAtLeast(1f)
+    return rememberSaveable(
+        safeLimit,
+        saver = Saver(
+            save = { it.collapseProgress },
+            restore = { savedProgress ->
+                CollapsibleTitleState(safeLimit, savedProgress.coerceIn(0f, 1f) * safeLimit)
+            },
+        ),
+    ) {
+        CollapsibleTitleState(safeLimit)
+    }
+}
 
 // 进阶透明顶栏公共底座（SettingsPage 与 SettingsTabsPage 唯一共享壳）：
 // 统一底色、玻璃采样层、状态栏/导航栏安全区、悬浮顶栏与可选悬浮覆盖层（如底部页签条）。

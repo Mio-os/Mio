@@ -1,3 +1,9 @@
+## 2026-11-24 · 修复进阶顶栏子页返回列表下移 44dp 与预设添加条目闪跳
+
+- **进阶顶栏大标题折叠态持久化（`core:designsystem`）**：[SettingsLayout.kt](../../core/designsystem/src/main/java/com/mine/mio/core/designsystem/component/SettingsLayout.kt) 将 `rememberCollapsibleTitleState` 由 `remember` 改为 `rememberSaveable`（保存 `collapseProgress` 并按当前大标题高度还原），修复所有使用进阶透明悬浮顶栏的设置/页签页滑到底部进子页再返回后大标题重置展开、导致列表凭空下移 `44dp` 的问题。
+- **预设添加条目温和入镜（`feature:preset`）**：[PresetDetailContent.kt](../../feature/preset/src/main/java/com/mine/mio/feature/preset/component/PresetDetailContent.kt) 移除点击 `+` 当帧抢跑 `animateScrollToItem(mountedCount + 1)`，改为等待新条目完成重组并进入 `LazyColumn` 布局后调用 `revealItemGently`（目标已在可视区完整露出则静止不动；贴底/离屏时温和滚至底边刚好露全，不强行顶到视口顶部）；[PresetEntriesTab.kt](../../feature/preset/src/main/java/com/mine/mio/feature/preset/component/PresetEntriesTab.kt) 同步记忆分组列表与 `rememberUpdatedState` 避免拖拽闭包陈旧。
+- **验证与台账（不出包）**：扩展 [SettingsScrollLayoutTest.kt](../../core/designsystem/src/test/java/com/mine/mio/core/designsystem/component/SettingsScrollLayoutTest.kt)（`SaveableStateHolder` 进出子页零下移回归）与 [PresetDetailContentLayoutTest.kt](../../feature/preset/src/test/java/com/mine/mio/feature/preset/component/PresetDetailContentLayoutTest.kt)（短列表零跳动与长列表离屏温和落位回归）；`:core:designsystem:testDebugUnitTest`、`:feature:preset:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate` 与 `agentBoundaryGate` 全通过。
+
 ## 2026-11-24 · 修复未开工具仍触发 MCP 校验并因单台 401 阻断聊天的致命问题
 
 - **按需解析 MCP（`core:domain` / `core:agent`）**：[ToolDeclarations.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/tool/ToolDeclarations.kt) 在未勾选常驻工具组、无已揭示工具且未显式点名工具时直接返回空，且仅在 `selectedNames != null || revealed.isNotEmpty()` 时才解析/刷新 MCP 服务器池（同步收口 [ToolCatalog.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/tool/ToolCatalog.kt) 空列表短路与 [InterventionActions.kt](../../core/agent/src/main/java/com/mine/mio/core/agent/orchestrate/InterventionActions.kt)）。

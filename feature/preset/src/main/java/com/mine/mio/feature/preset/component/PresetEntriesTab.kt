@@ -12,6 +12,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -44,14 +47,15 @@ internal fun PresetEntriesTab(
     onMoveEntry: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val mounted = entries.filter { it.mounted }
-    val unmounted = entries.filterNot { it.mounted }
-    val mountedKeys = mounted.map { it.identifier }
+    val mounted = remember(entries) { entries.filter { it.mounted } }
+    val unmounted = remember(entries) { entries.filterNot { it.mounted } }
+    val latestMountedKeys by rememberUpdatedState(remember(mounted) { mounted.map { it.identifier } })
+    val latestOnMove by rememberUpdatedState(onMoveEntry)
 
     val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
-        val fromIndex = mountedKeys.indexOf(from.key)
-        val toIndex = mountedKeys.indexOf(to.key)
-        if (fromIndex != -1 && toIndex != -1) onMoveEntry(fromIndex, toIndex)
+        val fromIndex = latestMountedKeys.indexOf(from.key)
+        val toIndex = latestMountedKeys.indexOf(to.key)
+        if (fromIndex != -1 && toIndex != -1) latestOnMove(fromIndex, toIndex)
     }
 
     LazyColumn(
