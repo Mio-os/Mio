@@ -60,6 +60,7 @@
     <string name="preset_field_content">注入内容</string>
     <string name="preset_field_role">注入角色</string>
     <string name="preset_role_system">系统</string>
+    <string name="preset_role_developer">开发者</string>
     <string name="preset_role_user">用户</string>
     <string name="preset_role_assistant">助手</string>
     <string name="preset_field_position">注入位置</string>

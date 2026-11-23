@@ -99,6 +99,7 @@ internal fun EntryActivationTab(
 ) {
     val roleOptions = listOf(
         "system" to stringResource(R.string.preset_role_system),
+        "developer" to stringResource(R.string.preset_role_developer),
         "user" to stringResource(R.string.preset_role_user),
         "assistant" to stringResource(R.string.preset_role_assistant),
     )

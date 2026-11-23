@@ -165,7 +165,7 @@ class BootstrapService(
         seedPreset(MEMORY_PRESET_ID, MemoryPresets.MEMORY_NAME) { MemoryPresets.createConversation() }
     }
 
-    // 播种单枚内置预设：缺失补种 + 名称纠偏 + 形状自愈（marker 出结构槽 = 旧形状整形为新工厂形状）
+    // 播种单枚内置预设：缺则播种，名称不一致时纠偏。
     private suspend fun seedPreset(
         id: String,
         name: String,
@@ -177,9 +177,6 @@ class BootstrapService(
             return
         }
         if (existing.name != name) presetRepo.upsert(existing.copy(name = name))
-        if (existing.entries.any { it.marker && it.identifier !in DefaultPresetFactory.STRUCTURAL_MARKERS }) {
-            presetRepo.upsert(build().copy(id = id, name = name))
-        }
     }
 }
 

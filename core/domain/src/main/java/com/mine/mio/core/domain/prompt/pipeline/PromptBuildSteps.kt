@@ -9,6 +9,7 @@ import com.mine.mio.core.model.PromptVideo
 
 // 消息角色（管线内部字面量；不是 ST 角色枚举，也不做本地化）。
 internal const val ROLE_SYSTEM = "system"
+internal const val ROLE_DEVELOPER = "developer"
 internal const val ROLE_USER = "user"
 internal const val ROLE_ASSISTANT = "assistant"
 
