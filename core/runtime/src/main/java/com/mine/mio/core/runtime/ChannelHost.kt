@@ -42,6 +42,7 @@ class ChannelHost(
     private val routeStore: ChannelRouteStore,
     private val scope: CoroutineScope,
     private val buffer: ChannelBuffer = ChannelBuffer(),
+    private val fallbackModelId: () -> String? = { null },
     private val onActiveChannelsChanged: (Int) -> Unit = {},
 ) : ChannelStatusProvider {
 
@@ -205,16 +206,26 @@ class ChannelHost(
         }
         val now = System.currentTimeMillis()
         val label = msg.senderName.ifBlank { msg.chatId }.take(24)
+        val baseConfig = assistants.assistantConfig(assistant.id)
+        val resolvedModelId = assistant.modelId
+            .ifBlank { baseConfig.chatModelId }
+            .ifBlank { fallbackModelId().orEmpty() }
+            .ifBlank { null }
         val newSession = ChatSession(
             id = UUID.randomUUID().toString(),
             title = "${desc.pluginName} · $label",
             assistantId = assistant.id,
-            modelId = assistant.modelId,
+            modelId = resolvedModelId,
             createdAt = now,
             updatedAt = now,
         )
-        val baseConfig = assistants.assistantConfig(assistant.id)
-        sessions.createSession(newSession) { baseConfig }
+        sessions.createSession(newSession) {
+            if (resolvedModelId != null && baseConfig.chatModelId.isBlank()) {
+                baseConfig.copy(chatModelId = resolvedModelId)
+            } else {
+                baseConfig
+            }
+        }
         return newSession.id
     }
 

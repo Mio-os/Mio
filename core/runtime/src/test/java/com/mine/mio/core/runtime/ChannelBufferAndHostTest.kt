@@ -103,18 +103,7 @@ class ChannelBufferAndHostTest {
             val messages = FakeMessages()
             val sent = mutableListOf<ChannelOutboundMessage>()
             val descriptors = MutableStateFlow(listOf(descriptor()))
-            val adapter = object : PluginChannelAdapter {
-                override val descriptors = descriptors
-                override suspend fun poll(
-                    pluginId: String,
-                    onEmit: (ChannelInboundMessage) -> Unit,
-                    onResetSession: (com.mine.mio.core.domain.tool.ChannelSessionRef) -> Boolean,
-                    onStop: (com.mine.mio.core.domain.tool.ChannelSessionRef) -> Boolean,
-                ) = Unit
-                override suspend fun send(pluginId: String, outbound: ChannelOutboundMessage) {
-                    sent += outbound
-                }
-            }
+            val adapter = noopAdapter(descriptors) { sent += it }
             var replyText = "你好，已收到！"
             val kernel = AgentKernel(scope)
             kernel.executor = TurnExecutor { req, listener ->
@@ -181,8 +170,58 @@ class ChannelBufferAndHostTest {
         }
     }
 
-    private class FakeAssistants : AssistantRepository {
-        private val item = Assistant(id = "a1", name = "默认助手", avatar = "", modelId = "m1")
+    @Test
+    fun `助手未配默认模型时自动建会话不覆写空串且继承全局或兜底模型`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val sessions = FakeSessions()
+            val assistants = FakeAssistants(modelId = "", configModelId = "")
+            val messages = FakeMessages()
+            val descriptors = MutableStateFlow(listOf(descriptor()))
+            val adapter = noopAdapter(descriptors) {}
+            val kernel = AgentKernel(scope)
+            kernel.executor = TurnExecutor { _, listener -> listener.onResult(null) }
+            val host = ChannelHost(
+                adapter = adapter,
+                runtime = AgentRuntime(kernel),
+                sessions = sessions,
+                assistants = assistants,
+                messages = messages,
+                routeStore = ChannelRouteStore(File(root, "routes-fallback.json")),
+                scope = scope,
+                fallbackModelId = { "global-fallback-model" },
+            )
+            host.handleInbound(
+                descriptor(),
+                ChannelInboundMessage(ChannelChatType.DM, "chat-9", messageId = "m9", senderName = "Bob", text = "hello"),
+            )
+            val created = sessions.all().single()
+            assertEquals("global-fallback-model", created.modelId)
+            assertEquals("global-fallback-model", created.config?.chatModelId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun noopAdapter(
+        descriptors: MutableStateFlow<List<ChannelPluginDescriptor>>,
+        onSend: (ChannelOutboundMessage) -> Unit,
+    ) = object : PluginChannelAdapter {
+        override val descriptors = descriptors
+        override suspend fun poll(
+            pluginId: String,
+            onEmit: (ChannelInboundMessage) -> Unit,
+            onResetSession: (com.mine.mio.core.domain.tool.ChannelSessionRef) -> Boolean,
+            onStop: (com.mine.mio.core.domain.tool.ChannelSessionRef) -> Boolean,
+        ) = Unit
+        override suspend fun send(pluginId: String, outbound: ChannelOutboundMessage) = onSend(outbound)
+    }
+
+    private class FakeAssistants(
+        modelId: String = "m1",
+        private val configModelId: String = "",
+    ) : AssistantRepository {
+        private val item = Assistant(id = "a1", name = "默认助手", avatar = "", modelId = modelId)
         override val assistants: Flow<List<Assistant>> = flowOf(listOf(item))
         override fun assistantsSnapshot(): List<Assistant> = listOf(item)
         override suspend fun assistantsNow(): List<Assistant> = listOf(item)
@@ -190,7 +229,7 @@ class ChannelBufferAndHostTest {
         override suspend fun upsert(assistant: Assistant) = Unit
         override suspend fun delete(id: String) = Unit
         override suspend fun copy(id: String): Assistant? = null
-        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig()
+        override suspend fun assistantConfig(id: String): SessionConfig = SessionConfig(chatModelId = configModelId)
         override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
     }
 
