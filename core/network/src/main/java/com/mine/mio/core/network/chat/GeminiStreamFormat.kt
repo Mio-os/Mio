@@ -3,8 +3,10 @@ package com.mine.mio.core.network.chat
 import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.ChatStreamRequest
 import com.mine.mio.core.model.NativeWebSearch
+import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.VideoInputFormat
+import com.mine.mio.core.model.nativeWebSearchAllowsTools
 import com.mine.mio.core.network.transport.Auth
 import com.mine.mio.core.network.transport.Endpoint
 import com.mine.mio.core.network.util.deepMerge
@@ -26,8 +28,8 @@ private val FinishReasonPattern = Regex("\"finishReason\"\\s*:\\s*\"")
 // 签名兜底占位值：Gemini 3 必带签名的 functionCall 缺真签名时顶上，避免 400
 private const val SkipSignatureValidator = "skip_thought_signature_validator"
 
-// 是否 Gemini 3 系（签名强制校验只对 3 系生效）
-private val Gemini3Pattern = Regex("gemini-3", RegexOption.IGNORE_CASE)
+// 是否 Gemini 3/4 系（签名校验、functionCall.id 映射与搜索/工具混用仅对 3+ 生效）
+private val Gemini3PlusPattern = Regex("gemini-[34]", RegexOption.IGNORE_CASE)
 
 // Gemini 原生格式：POST {base}{path}/{model}:streamGenerateContent?alt=sse（流自然结束）
 internal object GeminiStreamFormat : ChatStreamFormat {
@@ -51,11 +53,13 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                 put("parts", buildJsonArray { add(buildJsonObject { put("text", system) }) })
             })
         }
-        if (request.nativeWebSearch == NativeWebSearch.GEMINI) {
-            put("tools", buildJsonArray { add(buildJsonObject { put("google_search", buildJsonObject {}) }) })
-        } else if (request.tools.isNotEmpty()) {
+        val useSearch = request.nativeWebSearch == NativeWebSearch.GEMINI
+        val allowTools = !useSearch || request.provider.nativeWebSearchAllowsTools(request.modelId)
+        val hasTools = allowTools && request.tools.isNotEmpty()
+        if (useSearch || hasTools) {
             put("tools", buildJsonArray {
-                add(buildJsonObject {
+                if (useSearch) add(buildJsonObject { put("google_search", buildJsonObject {}) })
+                if (hasTools) add(buildJsonObject {
                     put("functionDeclarations", buildJsonArray {
                         request.tools.forEach { tool ->
                             add(buildJsonObject {
@@ -68,54 +72,88 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                 })
             })
         }
+        if (useSearch && hasTools) {
+            put("toolConfig", buildJsonObject {
+                put("includeServerSideToolInvocations", true)
+            })
+        }
+        val isGemini3Plus = Gemini3PlusPattern.containsMatchIn(request.modelId)
         val videos = request.encodeVideos(VideoInputFormat.GeminiInline)
         put("contents", buildJsonArray {
-            request.messages.forEachIndexed { index, message ->
-                if (message.role == "system" || message.role == "developer") return@forEachIndexed
+            var i = 0
+            while (i < request.messages.size) {
+                val message = request.messages[i]
+                if (message.role == "system" || message.role == "developer") {
+                    i++
+                    continue
+                }
+                val googleBlocks = if (useSearch) {
+                    message.nativeBlocks.filter { it.protocol == ProviderType.Google }
+                } else {
+                    emptyList()
+                }
                 when {
+                    googleBlocks.isNotEmpty() -> add(buildJsonObject {
+                        put("role", "model")
+                        put("parts", buildJsonArray { googleBlocks.forEach { add(it.payload) } })
+                    })
                     message.toolCalls.isNotEmpty() -> add(buildJsonObject {
                         put("role", "model")
-                        // Gemini 3 强制：每 step 首个 functionCall 必带签名，缺真签名时顶占位值
-                        val needsFallback = Gemini3Pattern.containsMatchIn(request.modelId) &&
-                            message.toolCalls.first().thoughtSignature == null
+                        // Gemini 3+ 强制：每 step 首个 functionCall 必带签名，缺真签名时顶占位值
+                        val needsFallback = isGemini3Plus && message.toolCalls.first().thoughtSignature == null
                         put("parts", buildJsonArray {
                             // 模型同轮正文按原序回填在 FC 之前
                             message.texts.forEach { add(buildJsonObject { put("text", it) }) }
-                            message.toolCalls.forEachIndexed { index, tc ->
+                            message.toolCalls.forEachIndexed { callIndex, tc ->
                                 add(buildJsonObject {
                                     put("functionCall", buildJsonObject {
+                                        if (isGemini3Plus && tc.id.isNotBlank() && tc.id != tc.name) put("id", tc.id)
                                         put("name", tc.name)
                                         put("args", tc.arguments)
                                     })
                                     // 签名须原样回到它当初所在的 part（并行时只有第一个带）
                                     when {
                                         tc.thoughtSignature != null -> put("thoughtSignature", tc.thoughtSignature)
-                                        needsFallback && index == 0 -> put("thoughtSignature", SkipSignatureValidator)
+                                        needsFallback && callIndex == 0 -> put("thoughtSignature", SkipSignatureValidator)
                                     }
                                 })
                             }
                         })
                     })
-                    message.role == "tool" -> add(buildJsonObject {
-                        // role 必须是 "user"（Gemini 不认 "function"）
-                        put("role", "user")
-                        put("parts", buildJsonArray {
-                            add(buildJsonObject {
-                                put("functionResponse", buildJsonObject {
-                                    // name 必须是函数名（不能拿 toolCallId 充数）
-                                    put("name", message.toolName ?: "")
-                                    put("response", buildJsonObject { put("result", message.texts.joinToString("\n")) })
-                                })
+                    message.role == "tool" -> {
+                        val results = buildList {
+                            while (i < request.messages.size && request.messages[i].role == "tool") {
+                                add(request.messages[i])
+                                i++
+                            }
+                        }
+                        i--
+                        add(buildJsonObject {
+                            // role 必须是 "user"（Gemini 不认 "function"）
+                            put("role", "user")
+                            put("parts", buildJsonArray {
+                                results.forEach { t ->
+                                    add(buildJsonObject {
+                                        put("functionResponse", buildJsonObject {
+                                            // name 必须是函数名（不能拿 toolCallId 充数）；Gemini 3+ 透传配对 id
+                                            val name = t.toolName ?: ""
+                                            val callId = t.toolCallId
+                                            if (isGemini3Plus && !callId.isNullOrBlank() && callId != name) put("id", callId)
+                                            put("name", name)
+                                            put("response", buildJsonObject { put("result", t.texts.joinToString("\n")) })
+                                        })
+                                    })
+                                }
                             })
                         })
-                    })
+                    }
                     else -> add(buildJsonObject {
                         put("role", if (message.role == "assistant") "model" else "user")
                         put("parts", buildJsonArray {
                             message.texts.forEach { text ->
                                 add(buildJsonObject { put("text", text) })
                             }
-                            videos[index].orEmpty().forEach { data ->
+                            videos[i].orEmpty().forEach { data ->
                                 add(buildJsonObject {
                                     put("inlineData", buildJsonObject {
                                         put("mimeType", "video/mp4")
@@ -134,6 +172,7 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                         })
                     })
                 }
+                i++
             }
         })
         put("generationConfig", buildJsonObject {
@@ -148,21 +187,24 @@ internal object GeminiStreamFormat : ChatStreamFormat {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return
         val parts = obj["candidates"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull
             ?.get("content")?.jsonObjectOrNull?.get("parts")?.jsonArrayOrNull ?: return
-        // ① 孤儿签名：出现在不含 functionCall 的部件上
+        // ① 孤儿签名：出现在不含 functionCall / 服务端 toolCall / toolResponse 的部件上
         var orphanSignature: String? = null
         for (part in parts) {
             val p = part.jsonObjectOrNull ?: continue
-            if (p["functionCall"]?.jsonObjectOrNull != null) continue
+            if (p["functionCall"]?.jsonObjectOrNull != null ||
+                p["toolCall"]?.jsonObjectOrNull != null ||
+                p["toolResponse"]?.jsonObjectOrNull != null
+            ) continue
             p["thoughtSignature"]?.jsonPrimitiveOrNull?.contentOrNull?.let { orphanSignature = it }
         }
-        // ② FC 槽位：部件内联签名就地归属（并行时只有第一个带）
+        // ② FC 槽位：只收客户端 functionCall（服务端 toolCall 留由 Gemini 自执行）；保留 3+ 返回的 id
         var inlineSignatureSeen = false
         for (part in parts) {
             val p = part.jsonObjectOrNull ?: continue
             val fc = p["functionCall"]?.jsonObjectOrNull ?: continue
             val name = fc["name"]?.jsonPrimitiveOrNull?.contentOrNull ?: continue
             val slot = acc.getOrPut(acc.size) { ToolCallAcc() }
-            slot.id = name
+            slot.id = fc["id"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotBlank() } ?: name
             slot.name = name
             slot.arguments.append(fc["args"]?.jsonObjectOrNull?.toString() ?: "{}")
             p["thoughtSignature"]?.jsonPrimitiveOrNull?.contentOrNull?.let {

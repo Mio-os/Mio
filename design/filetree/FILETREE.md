@@ -1974,7 +1974,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── FakeAgentPorts.kt  · 生成循环的脚本端口夹具，记录模型请求、组装和分段结果，模拟插话落库、工具回填和溢出恢复。
 │   │       ├── RecordingRecorder.kt · 测试装具：只记事件类型序列与终局原因（自 AgentLoopTest 拆出守硬门）
 │   │       ├── orchestrate/GenerationErrorTextTest.kt · 按错误类型映射提示。
-│   │       ├── runtime/            · 运行时测试（自 feature:chat 随迁）：RealPortsTest 6 例（真端口单步/工具轮/失败不落库 + 快照覆盖两例 + **P8：步边界换模第二步上报一次（派发器内翻转模型，首步基线不上报）**）+ ToolImageChannelTest 3 例（视觉通道回填协议：modelImages 转紧随 user 图片消息 / 无 modelImages 不注入 / 多图按序）+ FinalParts/AppendToolImages/ToolBatch/ToolSelection 共 18 例
+│   │       ├── runtime/            · 运行时测试：RealPortsTest 6 例 + GeminiMultiToolRoundTest 2 例（Gemini 混用工具轮流式展示收口）+ ToolImageChannelTest 3 例 + FinalParts/AppendToolImages/ToolBatch/ToolSelection 共 18 例
 │   │       └── orchestrate/        · SessionTaskResolverTest 5 例（显式命中不读归属 / 显式缺失即 Failed / 缺省回退归属 / 回退后缺失 / 会话缺失不查助手）+ ContextBudgetImplTest 5 例（手动档越线落摘要接缝 / 自动档未越线 Skipped / 引擎失败 / 引擎抛异常不外抛 / 会话行不在静默）
 │   ├── kernel/                     · Agent 内核调度（P1·T1.2；Kotlin JVM · 依赖 model+domain+session+agent，零 Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]

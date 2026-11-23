@@ -8,6 +8,7 @@ import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.model.nativeWebSearch
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -19,7 +20,7 @@ import org.junit.jupiter.api.Test
 
 class NativeWebSearchTest {
     @Test
-    fun `官方三协议分别声明且 Gemini 独占`() {
+    fun `官方三协议分别声明且 Gemini 3_4 支持搜索与工具混用而 2_5 维持独占`() {
         val openAi = Provider("a", "OpenAI", ProviderType.OpenAIResponses)
         val gemini = Provider("g", "Google", ProviderType.Google)
         val claude = Provider("c", "Claude", ProviderType.Claude)
@@ -31,9 +32,25 @@ class NativeWebSearchTest {
         assertEquals(NativeWebSearch.OPENAI, o.nativeWebSearch)
         assertEquals(listOf("web_search", "function"), body(OpenAiResponsesStreamFormat.buildRequest(o)).getValue("tools")
             .jsonArray.map { it.jsonObject.getValue("type").jsonPrimitive.content })
-        val g = request(gemini, "gemini-2.5-flash")
-        assertEquals(NativeWebSearch.GEMINI, g.nativeWebSearch)
-        assertEquals(setOf("google_search"), body(GeminiStreamFormat.buildRequest(g)).getValue("tools").jsonArray.single().jsonObject.keys)
+
+        val g25 = request(gemini, "gemini-2.5-flash")
+        assertEquals(NativeWebSearch.GEMINI, g25.nativeWebSearch)
+        val g25Body = body(GeminiStreamFormat.buildRequest(g25))
+        assertEquals(setOf("google_search"), g25Body.getValue("tools").jsonArray.single().jsonObject.keys)
+        assertFalse(g25Body.containsKey("toolConfig"))
+
+        val g3 = request(gemini, "gemini-3-flash-preview")
+        assertEquals(NativeWebSearch.GEMINI, g3.nativeWebSearch)
+        val g3Body = body(GeminiStreamFormat.buildRequest(g3))
+        val g3Tools = g3Body.getValue("tools").jsonArray
+        assertEquals(listOf(setOf("google_search"), setOf("functionDeclarations")), g3Tools.map { it.jsonObject.keys })
+        assertTrue(g3Body.getValue("toolConfig").jsonObject.getValue("includeServerSideToolInvocations").jsonPrimitive.boolean)
+
+        val g4 = request(gemini, "gemini-4-hydrogen")
+        val g4Body = body(GeminiStreamFormat.buildRequest(g4))
+        assertEquals(2, g4Body.getValue("tools").jsonArray.size)
+        assertTrue(g4Body.getValue("toolConfig").jsonObject.getValue("includeServerSideToolInvocations").jsonPrimitive.boolean)
+
         val c = request(claude, "claude-sonnet-4-6")
         assertEquals(NativeWebSearch.CLAUDE, c.nativeWebSearch)
         val claudeTools = body(ClaudeStreamFormat.buildRequest(c)).getValue("tools").jsonArray
@@ -82,6 +99,62 @@ class NativeWebSearchTest {
         val wire = claudeAssistantContent(PromptMessage("assistant", emptyList(), nativeBlocks = raw))
         assertEquals(raw.map { it.payload }, wire.toList())
         assertEquals("weather", wire[0].jsonObject.getValue("input").jsonObject.getValue("query").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `Gemini 混用保留服务端 toolCall 与 toolResponse 且只调度客户端 functionCall`() {
+        val stream = NativeSearchStream(NativeWebSearch.GEMINI)
+        val calls = mutableMapOf<Int, ToolCallAcc>()
+        val frames = listOf(
+            """{"candidates":[{"content":{"role":"model","parts":[{"thought":true,"text":"先搜索再查天气"}]}}]}""",
+            """{"candidates":[{"content":{"role":"model","parts":[{"toolCall":{"toolType":"GOOGLE_SEARCH_WEB","id":"srv_1","args":{"queries":["northernmost US city"]}},"thoughtSignature":"SIG_SRV"}]}}]}""",
+            """{"candidates":[{"content":{"role":"model","parts":[{"toolResponse":{"toolType":"GOOGLE_SEARCH_WEB","id":"srv_1","response":{"output":"Utqiagvik, Alaska"}},"thoughtSignature":"SIG_RES"}]}}]}""",
+            """{"candidates":[{"content":{"role":"model","parts":[{"text":"我查到城市了，"},{"text":"再查天气。"}]}}]}""",
+            """{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"fc_42","name":"get_weather","args":{"city":"Utqiagvik"}},"thoughtSignature":"SIG_FC"}]}}]}""",
+        )
+        frames.forEach {
+            stream.accept(it)
+            GeminiStreamFormat.accumulateToolCalls(it, calls)
+        }
+        assertTrue(stream.hasSearchActivity)
+        assertTrue(stream.report().used)
+        // 服务端 toolCall 绝不进本地调用槽，只保留客户端 functionCall 及原样 id/签名
+        assertEquals(1, calls.size)
+        val fc = calls.values.single()
+        assertEquals("fc_42", fc.id)
+        assertEquals("get_weather", fc.name)
+        assertEquals("SIG_FC", fc.thoughtSignature)
+
+        // 原生块按序保留 toolCall → toolResponse → 合并后的 text → functionCall，并过滤无签名思考
+        val raw = stream.nativeBlocks()
+        assertEquals(4, raw.size)
+        assertTrue(raw[0].payload.containsKey("toolCall"))
+        assertTrue(raw[1].payload.containsKey("toolResponse"))
+        assertEquals("我查到城市了，再查天气。", raw[2].payload.getValue("text").jsonPrimitive.content)
+        assertTrue(raw[3].payload.containsKey("functionCall"))
+
+        // 下一轮请求体：model 轮按原序回传服务端+客户端 parts，user 轮用配对 id 回填 functionResponse
+        val gemini = Provider("g", "Google", ProviderType.Google)
+        val local = ToolDefinition("get_weather", "local", buildJsonObject {}, ToolSource.LOCAL)
+        val nextReq = ChatStreamRequest(
+            messages = listOf(
+                PromptMessage("user", listOf("美国最北城市今天天气？")),
+                PromptMessage("assistant", listOf("我查到城市了，再查天气。"), nativeBlocks = raw),
+                PromptMessage("tool", listOf("-5C"), toolCallId = "fc_42", toolName = "get_weather"),
+            ),
+            modelId = "gemini-3-flash-preview",
+            provider = gemini,
+            tools = listOf(local),
+            nativeWebSearch = NativeWebSearch.GEMINI,
+        )
+        val contents = body(GeminiStreamFormat.buildRequest(nextReq)).getValue("contents").jsonArray
+        assertEquals(3, contents.size)
+        val modelParts = contents[1].jsonObject.getValue("parts").jsonArray
+        assertEquals(raw.map { it.payload }, modelParts.toList())
+        val fr = contents[2].jsonObject.getValue("parts").jsonArray.single().jsonObject.getValue("functionResponse").jsonObject
+        assertEquals("fc_42", fr.getValue("id").jsonPrimitive.content)
+        assertEquals("get_weather", fr.getValue("name").jsonPrimitive.content)
+        assertEquals("-5C", fr.getValue("response").jsonObject.getValue("result").jsonPrimitive.content)
     }
 
     private fun body(request: Request) =

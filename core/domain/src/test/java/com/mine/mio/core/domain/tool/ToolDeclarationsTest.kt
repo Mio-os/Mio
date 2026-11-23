@@ -8,6 +8,7 @@ import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.model.withNativeWebSearchEnabled
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
@@ -124,6 +125,40 @@ class ToolDeclarationsTest {
             context = user.context.copy(automationTaskId = "task"))))
         assertEquals(false, modelVisibleTool(definition.copy(
             name = com.mine.mio.core.domain.prompt.memory.StorySceneMemory.TOOL), user))
+    }
+
+    @Test
+    fun `Gemini 3 and 4 allow tools with native web search while Gemini 2_5 stays search-only`() = runBlocking {
+        val local = tool("read", "workspace", ToolSource.LOCAL)
+        val catalog = object : ToolCatalog {
+            override fun all() = listOf(local)
+            override fun findByName(name: String) = all().firstOrNull { it.definition.name == name }
+            override suspend fun refreshMCP(serverIds: List<String>) = Unit
+        }
+        val servers = object : McpServerRepository {
+            override val servers = MutableStateFlow<List<McpServer>>(emptyList())
+            override suspend fun getById(id: String) = null
+            override suspend fun upsert(server: McpServer) = error("unused")
+            override suspend fun delete(id: String) = error("unused")
+        }
+        val descriptions = object : ToolDescriptionRepository {
+            override val overrides = MutableStateFlow<Map<String, String>>(emptyMap())
+            override suspend fun setOverride(toolName: String, description: String) = error("unused")
+        }
+        val dispatcher = object : ToolDispatcher {
+            override suspend fun filterOffers(identity: TurnIdentity, definitions: List<ToolDefinition>) = definitions
+            override suspend fun dispatch(name: String, arguments: JsonObject, identity: TurnIdentity, callId: String?) = error("unused")
+        }
+        val resolver = ToolDeclarations(catalog, dispatcher, descriptions, servers, ToolRevealRegistry())
+        val google = Provider("g", "Google", ProviderType.Google)
+        val session = TurnIdentity("s-gemini")
+        val g25 = ModelInfo("m25", "gemini-2.5-flash", "2.5", google.id).withNativeWebSearchEnabled(true)
+        val g3 = ModelInfo("m3", "gemini-3-flash-preview", "3", google.id).withNativeWebSearchEnabled(true)
+        val g4 = ModelInfo("m4", "gemini-4-hydrogen", "4", google.id).withNativeWebSearchEnabled(true)
+
+        assertEquals(emptyList(), resolver.resolve(session, listOf("workspace"), g25, google))
+        assertEquals(listOf("read"), resolver.resolve(session, listOf("workspace"), g3, google).map { it.name })
+        assertEquals(listOf("read"), resolver.resolve(session, listOf("workspace"), g4, google).map { it.name })
     }
 
     private fun tool(name: String, group: String, source: ToolSource): Tool = object : Tool {
