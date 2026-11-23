@@ -154,7 +154,7 @@ internal object McpOAuthFlow {
             .header("Accept", JSON_MEDIA)
             .post(form)
             .build()
-        parseToken(executeJson(http, json, req), tokenEndpoint, clientId)
+        parseToken(executeJson(http, json, req), tokenEndpoint, clientId, resource)
     }
 
     suspend fun refreshToken(
@@ -167,12 +167,15 @@ internal object McpOAuthFlow {
             .add("grant_type", "refresh_token")
             .add("client_id", token.clientId)
             .add("refresh_token", rt)
+            .apply {
+                token.resource?.takeIf { it.isNotBlank() }?.let { add("resource", it) }
+            }
             .build()
         val req = Request.Builder().url(token.tokenEndpoint)
             .header("Accept", JSON_MEDIA)
             .post(form)
             .build()
-        val fresh = parseToken(executeJson(http, json, req), token.tokenEndpoint, token.clientId)
+        val fresh = parseToken(executeJson(http, json, req), token.tokenEndpoint, token.clientId, token.resource)
         if (fresh.refreshToken.isNullOrBlank()) fresh.copy(refreshToken = rt) else fresh
     }
 
@@ -212,7 +215,7 @@ internal object McpOAuthFlow {
         }
     }
 
-    private fun parseToken(obj: JsonObject, tokenEndpoint: String, clientId: String): McpOAuthToken {
+    private fun parseToken(obj: JsonObject, tokenEndpoint: String, clientId: String, resource: String? = null): McpOAuthToken {
         val access = obj["access_token"]?.str()?.takeIf { it.isNotBlank() }
             ?: error("OAuth 响应缺少 access_token")
         val expiresInSec = obj["expires_in"]?.num()
@@ -224,6 +227,7 @@ internal object McpOAuthFlow {
             tokenEndpoint = tokenEndpoint,
             clientId = clientId,
             scope = obj["scope"]?.str(),
+            resource = resource?.takeIf { it.isNotBlank() },
         )
     }
 

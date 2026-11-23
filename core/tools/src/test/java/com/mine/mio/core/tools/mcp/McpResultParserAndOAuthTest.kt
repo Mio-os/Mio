@@ -1,11 +1,21 @@
 package com.mine.mio.core.tools.mcp
 
+import com.mine.mio.core.domain.repository.McpServerRepository
 import com.mine.mio.core.domain.repository.ToolSettingsRepository
+import com.mine.mio.core.domain.tool.McpConnectionState
 import com.mine.mio.core.domain.tool.McpOAuthCoordinator
 import com.mine.mio.core.domain.tool.McpOAuthResult
+import com.mine.mio.core.domain.tool.McpServerStatus
+import com.mine.mio.core.domain.tool.McpToolRegistry
+import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.McpTransport
 import com.mine.mio.core.model.ToolAccess
+import com.mine.mio.core.model.ToolDefinition
+import com.mine.mio.core.model.ToolResultContent
+import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.tools.ToolCatalogImpl
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -13,10 +23,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import okhttp3.OkHttpClient
@@ -141,9 +153,59 @@ class McpResultParserAndOAuthTest {
             assertEquals("tok-abc", coordinator.validAccessToken("srv-1"))
             val res = resultEvent.await()
             assertTrue(res is McpOAuthResult.Success && res.serverId == "srv-1")
+
+            // 续票时携带 resource 参数
+            var refreshedForm = ""
+            server.removeContext("/token")
+            server.createContext("/token") { ex ->
+                refreshedForm = ex.requestBody.bufferedReader().readText()
+                val body = """{"access_token":"tok-refreshed","expires_in":3600}""".toByteArray()
+                ex.responseHeaders.add("Content-Type", "application/json")
+                ex.sendResponseHeaders(200, body.size.toLong())
+                ex.responseBody.use { it.write(body) }
+            }
+            assertEquals("tok-refreshed", coordinator.refreshAccessToken("srv-1"))
+            assertTrue(refreshedForm.contains("grant_type=refresh_token"))
+            assertTrue(refreshedForm.contains("resource="))
             coordScope.cancel()
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun `refreshMCP 隔离单台 401 故障不阻断其他正常 MCP 服务器`() = runBlocking {
+        val goodTool = object : Tool {
+            override val definition = ToolDefinition("ok_tool", "ok", JsonObject(emptyMap()), ToolSource.MCP, group = "srv-ok")
+            override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) = ToolResultContent("ok")
+        }
+        val cached = mutableListOf<Tool>()
+        val registry = object : McpToolRegistry {
+            override val connectionStates: StateFlow<Map<String, McpConnectionState>> = MutableStateFlow(emptyMap())
+            override val serverStatuses: StateFlow<Map<String, McpServerStatus>> = MutableStateFlow(emptyMap())
+            override suspend fun listTools(server: McpServer): List<Tool> {
+                if (server.id == "srv-401") throw McpException(401, "HTTP 401: Unauthorized", httpStatus = 401)
+                cached += goodTool
+                return listOf(goodTool)
+            }
+            override fun cachedTools() = cached.toList()
+            override fun cachedToolCounts() = emptyMap<String, Int>()
+            override suspend fun check(server: McpServer) = Unit
+            override fun invalidate(serverId: String) = Unit
+        }
+        val repo = object : McpServerRepository {
+            override val servers = MutableStateFlow(
+                listOf(
+                    McpServer("srv-401", "Broken", enabled = true),
+                    McpServer("srv-ok", "Healthy", enabled = true),
+                ),
+            )
+            override suspend fun getById(id: String) = servers.value.firstOrNull { it.id == id }
+            override suspend fun upsert(server: McpServer) = error("unused")
+            override suspend fun delete(id: String) = error("unused")
+        }
+        val catalog = ToolCatalogImpl(emptyList(), registry, repo)
+        catalog.refreshMCP(listOf("srv-401", "srv-ok"))
+        assertEquals(listOf("ok_tool"), catalog.all().map { it.definition.name })
     }
 }

@@ -43,9 +43,9 @@ internal class InterventionActions(
                 }
                 ActionValue.parts(listOf(ChatMessagePart.Text(result)))
             } else {
-                val serverIds = servers.servers.first().filter { it.enabled }.map { it.id }
-                val tools = residentToolsWithRevealed(catalog.poolTools(serverIds), config.localTools,
-                    reveals.revealed(identity.toolScopeId ?: identity.sessionId))
+                val revealed = reveals.revealed(identity.toolScopeId ?: identity.sessionId)
+                val serverIds = if (revealed.isNotEmpty()) servers.servers.first().filter { it.enabled }.map { it.id } else emptyList()
+                val tools = residentToolsWithRevealed(catalog.poolTools(serverIds), config.localTools, revealed)
                 val offers = tools.map { it.definitionFor(config) }.filter { modelVisibleTool(it, identity) }
                 val names = dispatcher.filterOffers(identity, offers).map { it.name }.toSet()
                 require(binding.action in names) { "本轮未启用工具：${binding.action}" }

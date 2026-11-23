@@ -22,7 +22,7 @@ interface ToolCatalog {
 suspend fun ToolCatalog.poolTools(
     mcpServerIds: List<String>,
 ): List<Tool> {
-    refreshMCP(mcpServerIds)
+    if (mcpServerIds.isNotEmpty()) refreshMCP(mcpServerIds)
     return currentTools().filter { it.isAvailable() }
         .filter {
             it.definition.source == ToolSource.LOCAL ||

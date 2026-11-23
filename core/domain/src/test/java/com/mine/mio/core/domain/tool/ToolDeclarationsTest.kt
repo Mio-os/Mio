@@ -70,6 +70,52 @@ class ToolDeclarationsTest {
     }
 
     @Test
+    fun `no tools or unrevealed session never refreshes enabled MCP servers`() = runBlocking {
+        val local = tool("read", "workspace", ToolSource.LOCAL)
+        val mcp = tool("mcp", "server", ToolSource.MCP)
+        val refreshed = mutableListOf<List<String>>()
+        val catalog = object : ToolCatalog {
+            override fun all() = listOf(local, mcp)
+            override fun findByName(name: String) = all().firstOrNull { it.definition.name == name }
+            override suspend fun refreshMCP(serverIds: List<String>) {
+                refreshed += serverIds
+            }
+        }
+        val servers = object : McpServerRepository {
+            override val servers = MutableStateFlow(listOf(McpServer("server", "test", enabled = true)))
+            override suspend fun getById(id: String) = servers.value.firstOrNull { it.id == id }
+            override suspend fun upsert(server: McpServer) = error("unused")
+            override suspend fun delete(id: String) = error("unused")
+        }
+        val descriptions = object : ToolDescriptionRepository {
+            override val overrides = MutableStateFlow<Map<String, String>>(emptyMap())
+            override suspend fun setOverride(toolName: String, description: String) = error("unused")
+        }
+        val dispatcher = object : ToolDispatcher {
+            override suspend fun filterOffers(identity: TurnIdentity, definitions: List<ToolDefinition>) = definitions
+            override suspend fun dispatch(name: String, arguments: JsonObject, identity: TurnIdentity, callId: String?) = error("unused")
+        }
+        val reveal = ToolRevealRegistry()
+        val resolver = ToolDeclarations(catalog, dispatcher, descriptions, servers, reveal)
+        val provider = Provider("p", "test", ProviderType.OpenAI)
+        val model = ModelInfo("m", "wire", "test", provider.id)
+        val session = TurnIdentity("s-no-tools")
+
+        // 无任何工具组且未揭示时：直接返回空，绝不刷新 MCP
+        assertEquals(emptyList(), resolver.resolve(session, emptyList(), model, provider))
+        assertEquals(emptyList(), refreshed)
+
+        // 仅勾选本地常驻组、尚未通过 search_tools 揭示隐藏工具时：同样不刷新 MCP
+        assertEquals(listOf("read"), resolver.resolve(session, listOf("workspace"), model, provider).map { it.name })
+        assertEquals(emptyList(), refreshed)
+
+        // 揭示 MCP 工具后才触发 refreshMCP
+        reveal.reveal("s-no-tools", listOf("mcp"))
+        assertEquals(listOf("read", "mcp"), resolver.resolve(session, listOf("workspace"), model, provider).map { it.name })
+        assertEquals(listOf(listOf("server")), refreshed)
+    }
+
+    @Test
     fun `search and declarations share automation and internal tool visibility`() {
         val definition = tool("schedule_create", SCHEDULE_TOOL_ID, ToolSource.LOCAL).definition
         val user = TurnIdentity("s", context = com.mine.mio.core.model.RunContext.user("s"))
