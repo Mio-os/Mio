@@ -1,20 +1,26 @@
 package com.mine.mio.infra
 
 import android.annotation.SuppressLint
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import com.mine.mio.core.domain.tool.DaemonState
 import com.mine.mio.core.domain.tool.KeepAliveControl
 import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.flow.StateFlow
 
 // Android 后台保活与系统权限引导实现（app/infra，供 feature:tools 通过 KeepAliveControl 消费）。
 class KeepAliveControlImpl(
     private val context: Context,
     private val activeChannelCount: () -> Int,
 ) : KeepAliveControl {
+
+    override val daemonState: StateFlow<DaemonState> = MioDaemonService.state
 
     override fun isBatteryOptimizationIgnored(): Boolean {
         val pm = context.getSystemService(PowerManager::class.java) ?: return false
@@ -34,6 +40,28 @@ class KeepAliveControlImpl(
         tryStart(fallback)
     }
 
+    override fun isNotificationAllowed(): Boolean {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return true
+        return nm.areNotificationsEnabled()
+    }
+
+    override fun openNotificationSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:${context.packageName}")
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+        }
+        if (!tryStart(intent)) {
+            openAppDetails()
+        }
+    }
+
     override fun openAutoStartSettings() {
         for ((pkg, cls) in OEM_AUTOSTART_TARGETS) {
             val intent = Intent().apply {
@@ -42,18 +70,19 @@ class KeepAliveControlImpl(
             }
             if (tryStart(intent)) return
         }
-        // 兜底跳系统应用详情页（可在「耗电管理 / 自启动 / 后台运行」中放行）。
+        openAppDetails()
+    }
+
+    override fun syncDaemonState() {
+        MioDaemonService.sync(context, activeChannelCount())
+    }
+
+    private fun openAppDetails() {
         val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.parse("package:${context.packageName}")
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
         tryStart(details)
-    }
-
-    override fun isDaemonRunning(): Boolean = MioDaemonService.isRunning
-
-    override fun syncDaemonState() {
-        MioDaemonService.sync(context, activeChannelCount())
     }
 
     private fun tryStart(intent: Intent): Boolean = runCatching {

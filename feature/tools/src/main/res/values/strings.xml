@@ -75,6 +75,9 @@
     <string name="tools_plugin_daemon_running">运行中</string>
     <string name="tools_plugin_daemon_idle">未启动</string>
     <string name="tools_plugin_keepalive_section">后台保活权限</string>
+    <string name="tools_plugin_notify_title">常驻通知权限</string>
+    <string name="tools_plugin_notify_granted">已开启，状态栏可展示后台保活通知</string>
+    <string name="tools_plugin_notify_needed">未开启，点击前往开启通知以维持前台保活服务</string>
     <string name="tools_plugin_battery_title">忽略电池优化</string>
     <string name="tools_plugin_battery_granted">已放行</string>
     <string name="tools_plugin_battery_needed">未放行，点击前往系统设置允许无限制后台运行</string>

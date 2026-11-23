@@ -17,6 +17,7 @@ import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.tool.ChannelStatus
+import com.mine.mio.core.domain.tool.DaemonState
 import com.mine.mio.core.plugin.InstalledPlugin
 import com.mine.mio.core.plugin.PluginManifest
 import com.mine.mio.core.plugin.PluginSettingSpec
@@ -27,7 +28,7 @@ import com.mine.mio.feature.tools.component.PluginSettingsSection
 import com.mine.mio.feature.tools.component.ToolDescriptionCard
 import org.koin.androidx.compose.koinViewModel
 
-// 插件详情页：配置与绑定（manifest.settings）+ 通道运行与保活态 + 工具描述卡 + 随包技能摘要 + 启停与元信息。
+// 插件详情页：通道运行与保活态 + 配置与绑定（manifest.settings）+ 工具描述卡 + 随包技能摘要 + 启停与元信息。
 @Composable
 fun PluginDetailScreen(
     pluginId: String,
@@ -40,8 +41,9 @@ fun PluginDetailScreen(
     val assistants by viewModel.assistants.collectAsStateWithLifecycle()
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
     val channelStatuses by viewModel.channelStatuses.collectAsStateWithLifecycle()
+    val daemonState by viewModel.daemonState.collectAsStateWithLifecycle()
     val batteryIgnored by viewModel.batteryIgnored.collectAsStateWithLifecycle()
-    val daemonRunning by viewModel.daemonRunning.collectAsStateWithLifecycle()
+    val notificationAllowed by viewModel.notificationAllowed.collectAsStateWithLifecycle()
     val plugin = plugins.firstOrNull { it.manifest.id == pluginId }
 
     LaunchedEffect(pluginId) { viewModel.loadConfig(pluginId) }
@@ -62,14 +64,16 @@ fun PluginDetailScreen(
             assistants = assistants,
             sessions = sessions,
             channelStatus = channelStatuses[p.manifest.id],
+            daemonState = daemonState,
             batteryIgnored = batteryIgnored,
-            daemonRunning = daemonRunning,
+            notificationAllowed = notificationAllowed,
             onDescriptionChange = viewModel::onDescriptionChange,
             onSettingChange = { key, value, immediate ->
                 viewModel.onSettingChange(p.manifest.id, key, value, immediate)
             },
             onEnabledChange = { viewModel.setEnabled(p.manifest.id, it) },
             onRequestBatteryOptimization = viewModel::onRequestBatteryOptimization,
+            onOpenNotificationSettings = viewModel::onOpenNotificationSettings,
             onOpenAutoStartSettings = viewModel::onOpenAutoStartSettings,
         )
     }
@@ -83,12 +87,14 @@ private fun PluginDetailBody(
     assistants: List<PluginPickerOption>,
     sessions: List<PluginPickerOption>,
     channelStatus: ChannelStatus?,
+    daemonState: DaemonState,
     batteryIgnored: Boolean,
-    daemonRunning: Boolean,
+    notificationAllowed: Boolean,
     onDescriptionChange: (String, String) -> Unit,
     onSettingChange: (String, String, Boolean) -> Unit,
     onEnabledChange: (Boolean) -> Unit,
     onRequestBatteryOptimization: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
     onOpenAutoStartSettings: () -> Unit,
 ) {
     val versionLabel = stringResource(R.string.tools_plugin_version_label)
@@ -104,9 +110,11 @@ private fun PluginDetailBody(
         if (plugin.manifest.channel != null) {
             PluginChannelStatusSection(
                 status = channelStatus,
+                daemonState = daemonState,
                 batteryIgnored = batteryIgnored,
-                daemonRunning = daemonRunning,
+                notificationAllowed = notificationAllowed,
                 onRequestBatteryOptimization = onRequestBatteryOptimization,
+                onOpenNotificationSettings = onOpenNotificationSettings,
                 onOpenAutoStartSettings = onOpenAutoStartSettings,
             )
         }
@@ -171,12 +179,14 @@ private fun PluginDetailScreenPreview() {
                 assistants = emptyList(),
                 sessions = emptyList(),
                 channelStatus = null,
+                daemonState = DaemonState(),
                 batteryIgnored = false,
-                daemonRunning = false,
+                notificationAllowed = true,
                 onDescriptionChange = { _, _ -> },
                 onSettingChange = { _, _, _ -> },
                 onEnabledChange = {},
                 onRequestBatteryOptimization = {},
+                onOpenNotificationSettings = {},
                 onOpenAutoStartSettings = {},
             )
         }

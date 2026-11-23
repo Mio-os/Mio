@@ -144,11 +144,13 @@ class TelegramBotPluginPackageTest {
                 onStop = { stops += it; true },
             )
 
-            // 验证官方 setMyCommands 分别按私聊和群聊注册
+            // 验证官方 setMyCommands 分别按 default、私聊和群聊注册，并显式设置菜单按钮
             val cmdBodies = calls.filter { it.first == "setMyCommands" }.map { it.second }
-            assertEquals(2, cmdBodies.size)
-            assertTrue(cmdBodies.any { it.contains("all_private_chats") && it.contains("\"start\"") })
+            assertEquals(3, cmdBodies.size)
+            assertTrue(cmdBodies.any { it.contains("\"default\"") && it.contains("\"start\"") })
+            assertTrue(cmdBodies.any { it.contains("all_private_chats") && it.contains("\"sync\"") })
             assertTrue(cmdBodies.any { it.contains("all_group_chats") && it.contains("\"ask\"") })
+            assertTrue(calls.any { it.first == "setChatMenuButton" && it.second.contains("\"commands\"") })
 
             // 验证 /new 和 /stop 触发宿主公共通道控制回调
             assertEquals(1, resets.size)

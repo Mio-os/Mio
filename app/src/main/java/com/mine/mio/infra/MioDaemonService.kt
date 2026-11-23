@@ -11,27 +11,30 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import com.mine.mio.MainActivity
 import com.mine.mio.R
+import com.mine.mio.core.domain.tool.DaemonState
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.runtime.ChannelHost
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.koin.core.context.GlobalContext
 
 // 强力后台保活前台服务：
-// 当存在已启用的通道扩展插件时拉起（START_STICKY + stopWithTask=false + onTaskRemoved 自恢复 + Watchdog 巡检），
-// 划掉前台卡片后仍维持后台运行，直至所有通道关闭或用户强行停止应用。
+// 当存在已启用的通道扩展插件时拉起（specialUse 前台服务 + 单色矢量小图标 + PARTIAL_WAKE_LOCK + START_STICKY +
+// stopWithTask=false + onTaskRemoved 自恢复 + Watchdog 巡检），防止退后台/息屏后被 Android 15/16 Cached App Freezer 冻结断网。
 class MioDaemonService : Service() {
+
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onCreate() {
-        super.onCreate()
-        isRunning = true
-    }
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            isRunning = false
+            releaseWakeLock()
+            _state.value = DaemonState(running = false)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -39,18 +42,21 @@ class MioDaemonService : Service() {
         val activeCount = intent?.getIntExtra(EXTRA_ACTIVE_COUNT, lastActiveCount) ?: lastActiveCount
         lastActiveCount = activeCount
         if (!shouldKeepAlive(this) && activeCount <= 0) {
-            isRunning = false
+            releaseWakeLock()
+            _state.value = DaemonState(running = false)
             stopSelf()
             return START_NOT_STICKY
         }
         try {
             publishNotification(activeCount.coerceAtLeast(1))
-            isRunning = true
-            // 确保进程冷启拉起服务时通道宿主已完成惰性初始化。
+            acquireWakeLock()
+            _state.value = DaemonState(running = true, lastError = null)
             GlobalContext.getOrNull()?.get<ChannelHost>()
         } catch (e: Throwable) {
-            MineLog.w("MioDaemon", "启动后台保活通知失败", e)
-            isRunning = false
+            val msg = "${e.javaClass.simpleName}: ${e.message ?: "启动失败"}"
+            MineLog.w("MioDaemon", "启动后台保活通知失败：$msg", e)
+            releaseWakeLock()
+            _state.value = DaemonState(running = false, lastError = msg)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -60,14 +66,35 @@ class MioDaemonService : Service() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         if (!shouldKeepAlive(this)) return
-        // 前台卡片被划掉时主动预约 2 秒后兜底拉活，配合 START_STICKY 与 Watchdog 保持后台运行。
         scheduleRestartAlarm(applicationContext)
         DaemonWatchdogScheduler.schedule(applicationContext)
     }
 
     override fun onDestroy() {
-        isRunning = false
+        releaseWakeLock()
+        if (_state.value.running) {
+            _state.value = DaemonState(running = false, lastError = _state.value.lastError)
+        }
         super.onDestroy()
+    }
+
+    private fun acquireWakeLock() {
+        val current = wakeLock
+        if (current != null && current.isHeld) return
+        val pm = getSystemService(PowerManager::class.java) ?: return
+        runCatching {
+            val lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Mio:ChannelDaemonWakeLock")
+            lock.setReferenceCounted(false)
+            lock.acquire()
+            wakeLock = lock
+        }.onFailure { MineLog.w("MioDaemon", "申请 PARTIAL_WAKE_LOCK 失败", it) }
+    }
+
+    private fun releaseWakeLock() {
+        runCatching {
+            wakeLock?.takeIf { it.isHeld }?.release()
+        }
+        wakeLock = null
     }
 
     private fun publishNotification(activeCount: Int) {
@@ -92,8 +119,9 @@ class MioDaemonService : Service() {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        // 必须用单色扁平矢量资源（ic_launcher_monochrome），禁止传 adaptive-icon mipmap（Android 14+ 会导致通知构建失败）。
         val notification = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("Mio 后台服务运行中")
             .setContentText("已托管 $activeCount 个后台扩展通道")
             .setOngoing(true)
@@ -118,9 +146,10 @@ class MioDaemonService : Service() {
         private const val KEY_ACTIVE_COUNT = "active_count"
         private const val RESTART_ALARM_REQ = 0x4D4950
 
-        @Volatile
-        var isRunning: Boolean = false
-            private set
+        private val _state = MutableStateFlow(DaemonState())
+        val state: StateFlow<DaemonState> = _state.asStateFlow()
+
+        val isRunning: Boolean get() = _state.value.running
 
         @Volatile
         var lastActiveCount: Int = 0
@@ -135,6 +164,12 @@ class MioDaemonService : Service() {
             context.applicationContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getInt(KEY_ACTIVE_COUNT, 0)
+
+        fun ensureRunningIfNeeded(context: Context) {
+            if (shouldKeepAlive(context) && !isRunning) {
+                startSafe(context, savedActiveCount(context).coerceAtLeast(1))
+            }
+        }
 
         fun sync(context: Context, activeCount: Int) {
             val app = context.applicationContext
@@ -170,7 +205,9 @@ class MioDaemonService : Service() {
                     app.startService(intent)
                 }
             }.onFailure { e ->
-                MineLog.w("MioDaemon", "拉起后台保活服务受系统限制，待 Watchdog 重试", e)
+                val msg = "${e.javaClass.simpleName}: ${e.message ?: "启动受限"}"
+                MineLog.w("MioDaemon", "拉起后台保活服务受系统限制：$msg", e)
+                _state.value = DaemonState(running = false, lastError = msg)
             }
         }
 
