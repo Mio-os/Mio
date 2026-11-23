@@ -149,9 +149,13 @@ object DevPresets {
         }
         Rules (violations are rejected at install time):
         - id, setting keys, and tool names: lowercase letters, digits, or underscores; must start with a letter; max 64 chars; unique within the plugin.
-        - permissions: "http" (HTTP requests) and "channel" (external messaging bridge); unknown permissions are rejected.
-        - settings types: "text", "secret", "boolean", "select" (requires non-empty options), "assistant", "session".
-        - Optional channel section (requires "channel" permission): { "poll": "on_poll", "send": "on_send", "pollIntervalMs": 3000, "defaultScope": "per_chat|per_thread|per_user|shared", "defaultGroupTrigger": "mention|always", "historyLimit": 50, "keywords": [] }.
+        - permissions (declare only what you need; undeclared APIs are undefined at runtime):
+          - Standard: "http", "runtime" (background loop & host events), "agent.send" (send message / stop / status).
+          - Privacy read (shown with warning on install): "sessions.read", "messages.read", "assistants.read", "models.read".
+          - High-risk write (shown with strong warning on install): "sessions.write", "messages.write", "assistants.write".
+        - settings types: "text", "secret", "boolean", "select" (requires non-empty options), "assistant", "session". Only include real user inputs; keep internal logic inside main.js.
+        - Optional runtime section (requires "runtime" permission): { "onStart": "on_start", "onPoll": "on_poll", "pollIntervalMs": 3000, "onEvent": "on_event", "events": ["turn.ended", "turn.failed", "session.deleted"] }.
+        - tools are optional (may be empty []) and only needed when exposing functions for the AI model to invoke.
         - Optional bundled skills: put skills/<skill_name>/SKILL.md (with YAML frontmatter name & description) or skills/<skill_name>.md inside the plugin directory.
         - Every tool needs a description — search_tools matches on it, so write clear capability keywords.
     """.trimIndent()
@@ -159,21 +163,25 @@ object DevPresets {
     // main.js 契约（与 PluginTool/PluginSandbox 行为逐条对齐）
     private val PLUGIN_DEV_JS = """
         # main.js contract
-        For every tool declared in the manifest, define a global function with the same name. It receives the tool-call parameters as one object and must return a string — that text is the tool result shown to you. No return yields a placeholder; a thrown error becomes a readable failure.
+        Define global functions matching manifest.tools and/or manifest.runtime (onStart / onPoll / onEvent). Tool functions receive one parsed JSON object and return a string. Runtime hooks receive no args (onStart/onPoll) or an event object (onEvent).
 
-        Built-in mio bridges:
-        - mio.config.get(key) / mio.config.all() — read plugin settings saved by the user (falls back to manifest default).
-        - mio.kv.get(key) / mio.kv.set(key, value) / mio.kv.remove(key) / mio.kv.keys() — plugin-private persistent KV store (512 KB cap, preserved across upgrades).
-        - When "http" is in permissions:
-          - mio.http.request({ url, method, headers, body, timeoutMs }) -> { status, ok, headers, body } (1 MB body cap, 1s-60s timeout).
-          - mio.http.get(url, headers) / mio.http.post(url, body, headers) — convenience wrappers.
-          - Legacy mc_http_get(url) / mc_http_post(url, jsonBody) remain supported.
-        - When "channel" is in permissions (inside poll callback):
-          - mio.channel.emit({ chatType: "dm"|"group"|"topic", chatId, threadId, messageId, senderId, senderName, text, images, mentioned, replyToBot }) — hands normalized inbound messages to Mio's router/buffer.
-          - mio.channel.resetSession({ chatType, chatId, threadId, senderId }) — unbinds the current Mio session mapping so the next message starts a fresh session.
-          - mio.channel.stop({ chatType, chatId, threadId, senderId }) — cancels an in-flight generation for that chat; returns true if a run was cancelled.
-          - send(outbound) receives { chatId, threadId, replyToMessageId, text, images } after Mio finishes replying.
-        Runtime is a sandboxed JS engine: no Java, Android, require, fs, or process. JSON.parse/JSON.stringify are available. Write conservative ES5-style JS.
+        Built-in mio bridges (always available, plugin-isolated):
+        - mio.config.get(key) / mio.config.all() — read user-configured settings.
+        - mio.kv.get(key) / set(key, value) / remove(key) / keys() / getJson(key, fallback) / setJson(key, obj) — plugin-private persistent KV store (512 KB cap).
+        - mio.log.info(msg) / warn(msg) / error(msg) — write plugin logs.
+
+        Permission-gated Mio Host APIs (undefined unless declared in permissions):
+        - "http": mio.http.request({ url, method, headers, body, timeoutMs }) / get(url, headers) / post(url, body, headers).
+        - "sessions.read": mio.sessions.list({ assistantId, limit }) / get(sessionId).
+        - "sessions.write": mio.sessions.create({ assistantId, title, modelId }) / update(sessionId, { title, modelId }) / delete(sessionId).
+        - "assistants.read": mio.assistants.list() / get(id) / getDefault() / getConfig(id).
+        - "assistants.write": mio.assistants.create({ name, systemPrompt, modelId }) / update(id, patch) / delete(id).
+        - "models.read": mio.models.list() / getDefault() (sanitized, no API keys).
+        - "messages.read": mio.messages.list(sessionId, { limit, role }) / get(sessionId, messageId).
+        - "messages.write": mio.messages.append(sessionId, { role, text, images }) / delete(sessionId, messageId).
+        - "agent.send": mio.agent.send(sessionId, { text, images }) -> { runId, sessionId } / stop(sessionId) / status(sessionId).
+        - "runtime" onEvent(ev): receives { type, sessionId, runId, messageId, reason, text, images, error, initiatedBySelf }. Without "messages.read", only turns initiated by this plugin are delivered.
+        Runtime is a sandboxed ES5 JS engine: no Java, Android, require, fs, or process. JSON.parse/JSON.stringify are available. Write conservative ES5-style JS.
 
         function weather_query(args) {
             var key = mio.config.get("api_key");

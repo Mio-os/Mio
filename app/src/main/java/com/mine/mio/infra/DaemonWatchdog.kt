@@ -10,7 +10,7 @@ import android.content.Context
 import android.content.Intent
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.runtime.AgentRuntime
-import com.mine.mio.core.runtime.ChannelHost
+import com.mine.mio.core.runtime.PluginDaemonRunner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,7 +55,7 @@ class DaemonBootReceiver : BroadcastReceiver() {
                 withTimeoutOrNull(30_000L) {
                     val koin = GlobalContext.getOrNull() ?: return@withTimeoutOrNull
                     koin.get<AgentRuntime>().awaitReady()
-                    koin.get<ChannelHost>()
+                    koin.get<PluginDaemonRunner>()
                 }
             } catch (e: Throwable) {
                 MineLog.w("MioDaemon", "开机/自恢复拉起异常：$action", e)
@@ -92,7 +92,7 @@ class DaemonWatchdogJob : JobService() {
                 withTimeoutOrNull(30_000L) {
                     val koin = GlobalContext.getOrNull() ?: return@withTimeoutOrNull
                     koin.get<AgentRuntime>().awaitReady()
-                    koin.get<ChannelHost>()
+                    koin.get<PluginDaemonRunner>()
                 }
             } catch (e: Throwable) {
                 MineLog.w("MioDaemon", "Watchdog 巡检异常", e)

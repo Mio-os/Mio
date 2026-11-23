@@ -759,10 +759,10 @@ Mio/  (D:\Mine\MineChat)
 │           │   ├── LocalToolsScreen.kt · 本地工具目录按共享顺序展示已注册工具组，工具组行进入详情。
 │   │   │   ├── ToolsHubScreen.kt · **工具集合**页（2026-10-29 用户裁定：本地工具 + MCP 合并；D11 三源同构）：`SettingsTabsPage` 底部药丸三段 = 本地工具（默认第一）/ MCP / 插件；MCP 段复刻独立页的新增/动作/删除三弹层；插件段 = 「+」二选一（zip 导入 / **从工作环境安装**——生成区扫描免 zip，导入全链 UI 收拢 PluginImportHost）；两段内容体 = LocalToolsContent / McpServersContent(embedded) / PluginContent
 │           │   ├── PluginContent.kt · 插件分区内容体：EntityCard 行展示名称、版本、工具数、技能数与权限摘要，三点卸载，空态居中。
-│           │   ├── PluginDetailScreen.kt · 插件详情页：渲染 manifest.settings 配置与助手/会话绑定区、工具描述编辑卡、随包技能摘要、启用开关与版本/权限只读行。
+│           │   ├── PluginDetailScreen.kt · 插件详情页：渲染后台运行与保活区、manifest.settings 配置表单、AI 工具描述卡、随包技能摘要、启用开关与权限风险分级只读行。
 │           │   ├── PluginDetailViewModel.kt · 插件详情 VM：清单流直通、工具描述覆盖防抖落盘、插件私有配置与实体绑定读写、启停直达管理器。
 │           │   ├── PluginViewModel.kt · 插件分区 VM：清单流、zip 暂存导入、生成区扫描送审（取消时尊重 keepSource 不删源码）、授权安装与启停/卸载。
-│           │   ├── PluginInstallDialog.kt · 授权安装弹窗：展示版本、权限、配置项数、随包技能与工具清单，用户确认后落地。
+│           │   ├── PluginInstallDialog.kt · 授权安装弹窗：按基础白名单 / 隐私读取 / 高危写入三档分级展示权限提醒，用户确认后落地。
 │           │   ├── PluginImportHost.kt · 插件导入宿主（2026-11-09 收窄改形）：「+」二选一动作面板（zip 导入 / 从工作环境安装）+ 生成区候选选择弹窗（空 = 可读提示「去工作区写 manifest.json + main.js」）+ 授权安装弹窗 + 导入失败提示——插件导入全链 UI 收拢一处，ToolsHubScreen 只留开关
 │           │   ├── LocalToolsDetailScreen.kt · 本地工具组详情，编辑给模型的描述并显示支持配置的工具组设置入口。
 │           │   ├── LocalToolsDetailViewModel.kt · 工具集详情 VM：load(groupId) 载入 → 防抖写覆盖描述（300ms；D7 禁用/常驻两开关已于 2026-11-10 退役，构造只剩 catalog + descriptionRepo）
@@ -804,7 +804,7 @@ Mio/  (D:\Mine\MineChat)
 │           │   │   ├── McpServerToolsContent.kt · 工具页（连接状态/具体错误与 401 去授权入口 + 每工具 ToolDescriptionCard）。
 │           │   │   ├── ToolDescriptionCard.kt · 工具页「标题 + 长文本编辑」公共卡（本地工具详情 / MCP 工具清单 / Hanime Cookie 三处共用）：Card { Column { 标题; 可选说明; CursorFollowTextField } }；硬约束：多行可编辑框不许进 CardGroup supporting 槽
 │           │   │   ├── PluginSettingsSection.kt · 插件详情页配置分区：根据 manifest.settings 渲染文本、密文、开关、单选与助手/会话绑定器。
-│           │   │   ├── PluginChannelStatusSection.kt · 通道插件运行态、后台保活服务态及电池优化/自启动权限入口组件。
+│           │   │   ├── PluginRuntimeStatusSection.kt · 后台插件运行态、前台保活服务态及通知/电池优化/自启动权限入口组件。
 │           │   │   ├── KnowledgeBindDialog.kt · 助手和会话的知识库选择器。
 │           │   │   ├── WorkEnvBindDialog.kt · 工作区选择及会话项目上下文配置。
 │           │   │   ├── WorkspaceSourcesDialog.kt · 项目规则、技能来源和发现诊断
@@ -1556,7 +1556,9 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── AgentSessionContext.kt · 派发上下文（过渡期保留）：生成链已改走 TurnIdentity/ToolCallContext 显式实参，本元素只剩 CLI/直调/测试等非生成路径，生成入口不得再挂、工具体不得再读
 │   │   │   │   ├── SubagentLiveBus.kt · 子代理实时总线（真会话化 2026-10-22；修一/修三同日扩容）：live 按 subagentId 分槽（parts 步边界快照 + reasoning/text 增量缓冲 + **reasoningStartedAt 段起点**〔计时行〕+ **runningTool 执行中工具行**〔pushRunningTool：起跑 running / 结果原位转完成；步边界由快照接管〕）+ runningIds 运行集（面板状态行；手动续聊不占派发并发）；单测 SubagentLiveBusTest 4 例
 │   │   │   │   ├── BackgroundJobCenter.kt · 统一后台作业中心、JobKind / JobArtifact 与插件式 JobProvider 插槽接口。
-│   │   │   │   ├── PluginChannel.kt · 扩展插件通道公共信封（ChannelInboundMessage / ChannelOutboundMessage）、隔离粒度、状态与保活控制接口。
+│   │   │   │   ├── PluginPermission.kt · 插件声明权限单一权威表与三档风险分级（STANDARD / PRIVACY / HIGH_RISK）。
+│   │   │   │   ├── PluginHostApi.kt · Mio 内部宿主 API 统一领域端口与脱敏摘要模型（会话/助手/模型/消息/Agent 控制）。
+│   │   │   │   ├── PluginRuntime.kt · 后台插件运行描述符、宿主事件信封（turn.ended / turn.failed / session.deleted）、状态与保活控制接口。
 │   │   │   │   ├── QuestionBus.kt · 按会话和根归属的提问等待、作答与宿主撤销。
 │   │   │   │   ├── VercelGateway.kt · DeepSeek 搜索与网页读取的领域接口及结果类型。
 │   │   │   │   └── ToolGroups.kt   · 工具组 ID，作为工具注册和配置开关的键。
@@ -2030,9 +2032,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── RuntimeAgentQueries.kt · 执行状态、结果及时间线查询。
 │   │   │   ├── RuntimeAutomationTurns.kt · 关联运行标识的确认式自动化投递。
 │   │   │   ├── CompositeBackgroundJobCenter.kt · 聚合全部 JobProvider（Shell / MCP / Media）为单一后台作业中心。
-│   │   │   ├── ChannelBuffer.kt · 宿主私有通道去重、群聊旁路环形缓冲、触发闸与确定性 SessionKey 计算。
-│   │   │   ├── ChannelRouteStore.kt · 宿主私有路由表（channel-routes.json），维护 SessionKey 与 Mio 会话双向持久化映射。
-│   │   │   ├── ChannelHost.kt · 宿主私有通道托管器：轮询生命周期、入站投递 AgentKernel 与回复终态自动出站回发（支持 NO_REPLY 静默）。
+│   │   │   ├── PluginHostApiImpl.kt · Mio 内部宿主 API 实现：封装会话/助手/模型/消息仓库与 AgentRuntime，提供脱敏标准化领域能力。
+│   │   │   ├── PluginDaemonRunner.kt · 精简插件后台调度器：驱动 onStart/onPoll、按最小权限隐私隔离派发宿主事件并联动前台保活。
 │   │   │   ├── RuntimeBackgroundDelivery.kt · 后台结果回报（支持 notify 静默策略与旁路多路广播至自动化总线）。
 │   │   │   ├── RuntimeInteractions.kt · 可信客户端交互处理与根会话待确认查询。
 │   │   │   ├── RuntimePresentation.kt · 内核进度、待确认状态和事件的只读适配。
@@ -2047,7 +2048,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── RuntimeAutoCompressionTest.kt · 人工发送跨过压缩阈值时的模型请求、摘要历史、后续对话及压缩失败回退测试。
 │   │       ├── RuntimeReceiptAttributionTest.kt · 通过生产运行时复现 21＋2 次请求与收口后回执开轮，对照主 run ID、回执归属、消息分段及模型收到的正文。
 │   │       ├── UnifiedAsyncPipelineTest.kt · 统一后台作业多源聚合与回执正文截断/产物格式化单测。
-│   │       ├── ChannelBufferAndHostTest.kt · 宿主私有群聊缓冲、去重、SessionKey 与 ChannelHost 入站/出站闭环单测。
+│   │       ├── PluginHostApiAndDaemonTest.kt · PluginHostApiImpl 模型继承建会话与 PluginDaemonRunner 隐私隔离事件派发单测。
 │   │       ├── RuntimeRequiredReceiptsTest.kt · 生产运行时验证分批回执、可选派遣、异归属插话与停止，核对模型超限重试时首次交付的回执仍逐份保留原文。
 │   │       ├── RuntimeStopAndSendPendingTest.kt · 复现取消收尾、待发接手和回执并发，核对实际模型输入、原附件、运行身份和队列顺序。
 │   │       ├── RuntimePendingHandoffRecoveryTest.kt · 使用文件账本检查交接期间重启时选中项的归属及其余待发的顺序。
@@ -2363,10 +2364,11 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── PluginSandbox.kt · 执行 Rhino 插件，限制宿主类访问、指令数量和执行时间，提供白名单桥。
 │   │       │   ├── PluginManifest.kt · manifest.json 模型（含 settings 六类配置/绑定声明与 tools）、运行态视图（InstalledPlugin/StagedPlugin/DevPlugin/PluginSkillDir）与解析校验。
 │   │       │   ├── PluginStorage.kt · 插件私有持久化（.data/<id>/config.json 与 kv.json，512KB 上限，覆盖升级保留、卸载清理）。
+│   │       │   ├── PluginHostBridges.kt · 宿主内部 API 权限门控桥与 ES5 命名空间包装（未声明权限对应 mio.* 一律 undefined）。
 │   │       │   ├── PluginBridges.kt · 桥面与 mio.* ES5 包装：mio.config、mio.kv 与权限门控的 mio.http（可注入 PluginHttpClient，保留 mc_http_* 兼容）。
 │   │       │   ├── PluginTool.kt · 插件工具（Tool 实现）：definition source=PLUGIN·group=插件 id·审批默认 ASK（第三方代码每调先过闸）；JS 契约 = main.js 定义与工具同名函数，invoke 一次求值「装载+调用」，IO 走 Dispatchers.IO
 │   │       │   └── PluginManager.kt · 插件管理器：目录扫描、私有存储管理、zip 暂存、生成区扫描、覆盖升级自排除、随包 skills/ 暴露与启停卸载。
-│   │       │   └── PluginChannelRuntime.kt · 插件通道运行时适配（实现 PluginChannelAdapter）：沙箱内驱动 poll/send 与 mio.channel.emit。
+│   │       │   └── PluginRuntimeBridge.kt · 插件后台运行适配器（实现 PluginRuntimeAdapter）：沙箱内驱动 onStart / onPoll / onEvent。
 │   │       └── test/java/com/mine/mio/core/plugin/
 │   │           ├── PluginSandboxExecuteTest.kt · 样例执行 6 例：字符串加工与函数定义 / JSON 解析序列化 / 桥白名单注册件可调且收参 / 未注册宿主能力 undefined / 脚本错误转可读异常 / undefined 归一 null
 │   │           ├── UnguardedRhino.kt · 沙箱回归测试使用的对照实现。
@@ -2374,8 +2376,8 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── PluginSandboxResourceTest.kt · 资源防线 3 例：死循环被指令预算秒级掐断 / 墙钟超时毫秒级兜底 / 正常脚本零误伤（10 万循环预算内跑完）
 │   │           ├── PluginManifestTest.kt · manifest 与 settings 解析校验单测。
 │   │           ├── PluginBridgesTest.kt · mio.config / mio.kv / mio.http 权限门与结构化响应单测。
-│   │           ├── PluginChannelRuntimeTest.kt · P2 公共通道权限门、干跑函数检查与 poll/send 契约单测。
-│   │           ├── TelegramBotPluginPackageTest.kt · 直接加载 telegram_bot.zip 验证安装门、官方命令注册、长轮询、分段回发与主动工具。
+│   │           ├── PluginHostAndRuntimeTest.kt · 宿主 API 权限门禁、未声明 API 不可见与 PluginRuntimeBridge 生命周期单测。
+│   │           ├── TelegramBotPluginPackageTest.kt · 直接加载 telegram_bot.zip v2.0.0 验证 /start 立即建会话、命令自动注册、群聊缓冲与回合事件闭环。
 │   │           ├── PluginManagerTest.kt · 管理器契约 12 例：合法安装落地 / 缺工具函数拒装（干跑在场检查）/ 语法坏拒装 / 撞现役名拒装 / 停用下架且状态跨实例持久 / 卸载清场 / zip 暂存到授权安装 / zip-slip 条目拒收 / 生成区扫描收候选且带 env 名 / 生成区安装保留源目录（重装即升级）/ 生成区坏 manifest 跳过 / 无生成区根扫描恒空
 │   │           └── PluginToolTest.kt · 插件工具契约 6 例：JS 函数收参返回文本 / 定义面（PLUGIN 源 + ASK + group=插件 id）/ 声明 http 桥可见 / 未声明桥不可见 / 脚本错误转 ❌ / 无返回值占位文本
 │   ├── knowledge/                   · 知识库引擎，Room 持有原文与向量，USearch 管理可重建 ANN 缓存。
@@ -3388,6 +3390,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── 公共媒体转换实现.md     · 图片媒体层实现、网关部署合同和用户验收清单。
 │   │   ├── 工作环境实现.md           · 项目文件与挂载、每区 rootfs、Shell 工具和工作区绑定
 │   │   ├── 技能实现.md               · ★ Skill 成品实现（2026-11-10：全局文件资产 filesDir/skills + Agent Skills 开放标准宽容子集 / 三条通道——skill 工具宿主直读 L2、workenv skills/ 第三根 L3 读写、proot /skills bind 脚本原地执行 / 模块与接线 / 安全模型〔审批+围栏，技能无安装门与插件分界〕/ 后续增量 T6.4）
+│   │   ├── 插件宿主API实现.md         · 插件宿主 API 平台实现（三档权限分级、mio.* 权限门控桥、精简后台驱动与事件隐私隔离）。
 │   │   ├── 子代理会话实现.md         · ★ 子代理成品实现（隐藏普通会话 + parentSessionId / 能力与配置继承但不继承父数据 / SessionTurnService·HeadlessTurnRunner 走主 PromptBuilder+ChatGenerationRunner / 终局只结算直接父级 / 每父 5 条在飞 / 子页面可写现状与待办 / **外派轮实时观察面（2026-11-13：ObservedTurnLive，派发轮在子代理页与主会话同构可见可停）**）
 │   │   ├── 全局配置页实现.md         · ★ 全局配置成品实现（三层配置 GLOBAL 层种子页：生效时机=新建助手物化一次 / 四分区 13 行与各自落库键 / SettingsPage 结构 / 只读候选与名字读时解析 / 写路径 = updateGlobal / 五把滚轮取值域 / 图标归一化参数 / 已知边界）
 │   │   ├── 知识库配置实现.md · 库配置、文档操作与原文及索引的存储生命周期。

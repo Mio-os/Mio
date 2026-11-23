@@ -125,7 +125,7 @@ class MioApp : Application() {
             val koin = GlobalContext.get()
             koin.get<com.mine.mio.core.domain.tool.TodoListStore>()
             koin.get<com.mine.mio.core.runtime.AgentRuntime>().awaitReady()
-            koin.get<com.mine.mio.core.runtime.ChannelHost>()
+            koin.get<com.mine.mio.core.runtime.PluginDaemonRunner>()
         }
         appScope.launch {
             com.mine.mio.generation.VideoQueue.run(this@MioApp, GlobalContext.get().get())

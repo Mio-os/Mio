@@ -16,7 +16,7 @@ import com.mine.mio.MainActivity
 import com.mine.mio.R
 import com.mine.mio.core.domain.tool.DaemonState
 import com.mine.mio.core.model.log.MineLog
-import com.mine.mio.core.runtime.ChannelHost
+import com.mine.mio.core.runtime.PluginDaemonRunner
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,7 +51,7 @@ class MioDaemonService : Service() {
             publishNotification(activeCount.coerceAtLeast(1))
             acquireWakeLock()
             _state.value = DaemonState(running = true, lastError = null)
-            GlobalContext.getOrNull()?.get<ChannelHost>()
+            GlobalContext.getOrNull()?.get<PluginDaemonRunner>()
         } catch (e: Throwable) {
             val msg = "${e.javaClass.simpleName}: ${e.message ?: "启动失败"}"
             MineLog.w("MioDaemon", "启动后台保活通知失败：$msg", e)

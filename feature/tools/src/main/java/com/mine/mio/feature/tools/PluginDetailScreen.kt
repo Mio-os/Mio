@@ -16,19 +16,21 @@ import com.mine.mio.core.designsystem.component.ReadOnlyFieldRow
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.domain.tool.ChannelStatus
 import com.mine.mio.core.domain.tool.DaemonState
+import com.mine.mio.core.domain.tool.PluginPermission
+import com.mine.mio.core.domain.tool.PluginPermissionTier
+import com.mine.mio.core.domain.tool.PluginRuntimeStatus
 import com.mine.mio.core.plugin.InstalledPlugin
 import com.mine.mio.core.plugin.PluginManifest
 import com.mine.mio.core.plugin.PluginSettingSpec
 import com.mine.mio.core.plugin.PluginSettingType
 import com.mine.mio.core.plugin.PluginToolSpec
-import com.mine.mio.feature.tools.component.PluginChannelStatusSection
+import com.mine.mio.feature.tools.component.PluginRuntimeStatusSection
 import com.mine.mio.feature.tools.component.PluginSettingsSection
 import com.mine.mio.feature.tools.component.ToolDescriptionCard
 import org.koin.androidx.compose.koinViewModel
 
-// 插件详情页：通道运行与保活态 + 配置与绑定（manifest.settings）+ 工具描述卡 + 随包技能摘要 + 启停与元信息。
+// 插件详情页：后台运行与保活态 + 配置表单（manifest.settings）+ AI 工具描述卡 + 随包技能与权限分级摘要 + 启停。
 @Composable
 fun PluginDetailScreen(
     pluginId: String,
@@ -40,7 +42,7 @@ fun PluginDetailScreen(
     val configValues by viewModel.configValues.collectAsStateWithLifecycle()
     val assistants by viewModel.assistants.collectAsStateWithLifecycle()
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
-    val channelStatuses by viewModel.channelStatuses.collectAsStateWithLifecycle()
+    val runtimeStatuses by viewModel.runtimeStatuses.collectAsStateWithLifecycle()
     val daemonState by viewModel.daemonState.collectAsStateWithLifecycle()
     val batteryIgnored by viewModel.batteryIgnored.collectAsStateWithLifecycle()
     val notificationAllowed by viewModel.notificationAllowed.collectAsStateWithLifecycle()
@@ -63,7 +65,7 @@ fun PluginDetailScreen(
             configValues = configValues,
             assistants = assistants,
             sessions = sessions,
-            channelStatus = channelStatuses[p.manifest.id],
+            runtimeStatus = runtimeStatuses[p.manifest.id],
             daemonState = daemonState,
             batteryIgnored = batteryIgnored,
             notificationAllowed = notificationAllowed,
@@ -86,7 +88,7 @@ private fun PluginDetailBody(
     configValues: Map<String, String>,
     assistants: List<PluginPickerOption>,
     sessions: List<PluginPickerOption>,
-    channelStatus: ChannelStatus?,
+    runtimeStatus: PluginRuntimeStatus?,
     daemonState: DaemonState,
     batteryIgnored: Boolean,
     notificationAllowed: Boolean,
@@ -97,19 +99,14 @@ private fun PluginDetailBody(
     onOpenNotificationSettings: () -> Unit,
     onOpenAutoStartSettings: () -> Unit,
 ) {
-    val versionLabel = stringResource(R.string.tools_plugin_version_label)
-    val permissionsLabel = stringResource(R.string.tools_plugin_install_permissions_label)
-    val skillsLabel = stringResource(R.string.tools_plugin_skills_label)
     val noPermission = stringResource(R.string.tools_plugin_no_permission)
-    val enabledLabel = stringResource(R.string.tools_plugin_enabled)
-
     Column(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
         modifier = Modifier.padding(bottom = Dimens.spacingL),
     ) {
-        if (plugin.manifest.channel != null) {
-            PluginChannelStatusSection(
-                status = channelStatus,
+        if (plugin.manifest.runtime != null) {
+            PluginRuntimeStatusSection(
+                status = runtimeStatus,
                 daemonState = daemonState,
                 batteryIgnored = batteryIgnored,
                 notificationAllowed = notificationAllowed,
@@ -140,18 +137,27 @@ private fun PluginDetailBody(
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-            PlainToggleRow(label = enabledLabel, checked = plugin.enabled, onCheckedChange = onEnabledChange)
+            PlainToggleRow(stringResource(R.string.tools_plugin_enabled), plugin.enabled, onEnabledChange)
             if (plugin.skillNames.isNotEmpty()) {
-                ReadOnlyFieldRow(label = skillsLabel, value = plugin.skillNames.joinToString(" · "))
+                ReadOnlyFieldRow(stringResource(R.string.tools_plugin_skills_label), plugin.skillNames.joinToString(" · "))
             }
-            ReadOnlyFieldRow(label = versionLabel, value = "v${plugin.manifest.version}")
+            ReadOnlyFieldRow(stringResource(R.string.tools_plugin_version_label), "v${plugin.manifest.version}")
             ReadOnlyFieldRow(
-                label = permissionsLabel,
-                value = plugin.manifest.permissions.joinToString(" / ").ifBlank { noPermission },
+                stringResource(R.string.tools_plugin_install_permissions_label),
+                formatPermissions(plugin.manifest.permissions).ifBlank { noPermission },
             )
         }
     }
 }
+
+private fun formatPermissions(keys: List<String>): String =
+    PluginPermission.resolveAll(keys).joinToString(" · ") { p ->
+        when (p.tier) {
+            PluginPermissionTier.HIGH_RISK -> "${p.title}（高危）"
+            PluginPermissionTier.PRIVACY -> "${p.title}（隐私）"
+            PluginPermissionTier.STANDARD -> p.title
+        }
+    }
 
 @Preview(showBackground = true)
 @Composable
@@ -159,35 +165,17 @@ private fun PluginDetailScreenPreview() {
     MioTheme {
         val p = InstalledPlugin(
             manifest = PluginManifest(
-                id = "weather",
-                name = "天气查询",
-                version = "1.0.0",
-                permissions = listOf("http"),
+                id = "weather", name = "天气查询", version = "1.0.0",
+                permissions = listOf("http", "sessions.read"),
                 settings = listOf(PluginSettingSpec(key = "api_key", label = "API Key", type = PluginSettingType.SECRET)),
                 tools = listOf(PluginToolSpec(name = "weather_query", description = "查询指定城市的天气")),
             ),
-            script = "",
-            enabled = true,
-            dir = java.io.File("."),
-            skillNames = listOf("weather_report"),
+            script = "", enabled = true, dir = java.io.File("."), skillNames = listOf("weather_report"),
         )
         SettingsPage(title = p.manifest.name, onBack = {}) {
             PluginDetailBody(
-                plugin = p,
-                overrides = emptyMap(),
-                configValues = emptyMap(),
-                assistants = emptyList(),
-                sessions = emptyList(),
-                channelStatus = null,
-                daemonState = DaemonState(),
-                batteryIgnored = false,
-                notificationAllowed = true,
-                onDescriptionChange = { _, _ -> },
-                onSettingChange = { _, _, _ -> },
-                onEnabledChange = {},
-                onRequestBatteryOptimization = {},
-                onOpenNotificationSettings = {},
-                onOpenAutoStartSettings = {},
+                p, emptyMap(), emptyMap(), emptyList(), emptyList(), null, DaemonState(), false, true,
+                { _, _ -> }, { _, _, _ -> }, {}, {}, {}, {},
             )
         }
     }

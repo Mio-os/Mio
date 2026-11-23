@@ -187,31 +187,41 @@ internal val agentRuntimeModule = module {
             scope = get<RuntimeScope>().value,
         )
     }
-    single<com.mine.mio.core.domain.tool.PluginChannelAdapter> {
-        com.mine.mio.core.plugin.PluginChannelRuntime(get(), get<RuntimeScope>().value)
-    }
-    single {
-        com.mine.mio.core.runtime.ChannelRouteStore(File(androidContext().filesDir, "channel-routes.json"))
+    single<com.mine.mio.core.domain.tool.PluginRuntimeAdapter> {
+        com.mine.mio.core.plugin.PluginRuntimeBridge(get(), get<RuntimeScope>().value)
     }
     single {
         val appContext = androidContext()
-        com.mine.mio.core.runtime.ChannelHost(
+        com.mine.mio.core.runtime.PluginDaemonRunner(
             adapter = get(),
             runtime = get(),
+            messages = get(),
+            scope = get<RuntimeScope>().value,
+            onActivePluginsChanged = { count -> com.mine.mio.infra.MioDaemonService.sync(appContext, count) },
+        )
+    }
+    single<com.mine.mio.core.domain.tool.PluginRuntimeStatusProvider> { get<com.mine.mio.core.runtime.PluginDaemonRunner>() }
+    single<com.mine.mio.core.domain.tool.PluginHostApi> {
+        val koin = getKoin()
+        com.mine.mio.core.runtime.PluginHostApiImpl(
             sessions = get(),
             assistants = get(),
             messages = get(),
-            routeStore = get(),
-            scope = get<RuntimeScope>().value,
-            fallbackModelId = { get<com.mine.mio.core.domain.ChatSelection>().currentModelId.value.ifBlank { null } },
-            onActiveChannelsChanged = { count -> com.mine.mio.infra.MioDaemonService.sync(appContext, count) },
+            models = get(),
+            runtime = get(),
+            fallbackModelId = { koin.get<com.mine.mio.core.domain.ChatSelection>().currentModelId.value.ifBlank { null } },
+            onRunSubmitted = { runId, sessionId, pluginId ->
+                koin.get<com.mine.mio.core.runtime.PluginDaemonRunner>().registerPluginRun(runId, sessionId, pluginId)
+            },
+            onSessionDeleted = { sessionId ->
+                koin.get<com.mine.mio.core.runtime.PluginDaemonRunner>().notifySessionDeleted(sessionId)
+            },
         )
     }
-    single<com.mine.mio.core.domain.tool.ChannelStatusProvider> { get<com.mine.mio.core.runtime.ChannelHost>() }
     single<com.mine.mio.core.domain.tool.KeepAliveControl> {
         com.mine.mio.infra.KeepAliveControlImpl(androidContext()) {
-            get<com.mine.mio.core.domain.tool.ChannelStatusProvider>()
-                .statuses.value.values.count { it.state == com.mine.mio.core.domain.tool.ChannelStatus.State.RUNNING }
+            get<com.mine.mio.core.domain.tool.PluginRuntimeStatusProvider>()
+                .statuses.value.values.count { it.state == com.mine.mio.core.domain.tool.PluginRuntimeStatus.State.RUNNING }
         }
     }
     single<SessionTurnService> {

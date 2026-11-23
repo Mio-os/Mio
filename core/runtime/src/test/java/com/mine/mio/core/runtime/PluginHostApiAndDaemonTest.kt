@@ -1,0 +1,243 @@
+package com.mine.mio.core.runtime
+
+import com.mine.mio.core.agent.TurnExecutor
+import com.mine.mio.core.agent.TurnRequest
+import com.mine.mio.core.domain.repository.AssistantRepository
+import com.mine.mio.core.domain.repository.MessageRepository
+import com.mine.mio.core.domain.repository.ModelRepository
+import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.domain.tool.PluginAgentSendInput
+import com.mine.mio.core.domain.tool.PluginCreateSessionInput
+import com.mine.mio.core.domain.tool.PluginPermission
+import com.mine.mio.core.domain.tool.PluginRuntimeAdapter
+import com.mine.mio.core.domain.tool.PluginRuntimeDescriptor
+import com.mine.mio.core.domain.tool.PluginRuntimeEvent
+import com.mine.mio.core.domain.tool.PluginRuntimeEventTypes
+import com.mine.mio.core.kernel.AgentKernel
+import com.mine.mio.core.kernel.KernelStore
+import com.mine.mio.core.model.Assistant
+import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.model.ModelInfo
+import com.mine.mio.core.model.RunSource
+import com.mine.mio.core.model.SessionConfig
+import com.mine.mio.core.model.SessionTimeline
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+// PluginHostApiImpl + PluginDaemonRunner 单测：
+// 1) createSession 立即真落库并沿用助手/全局默认模型兜底；
+// 2) 未获批 messages.read 的插件仅收到自己触发回合的 turn.ended，绝不窃听普通用户聊天；
+// 3) 获批 messages.read 的插件可接收全会话事件；deleteSession 广播 session.deleted。
+class PluginHostApiAndDaemonTest {
+
+    @Test
+    fun `createSession 立即建真会话且按助手与全局兜底解析模型`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val sessions = FakeSessions()
+            val assistants = FakeAssistants(modelId = "", configModelId = "")
+            val messages = FakeMessages()
+            val models = FakeModels()
+            val runtime = AgentRuntime(AgentKernel(scope, KernelStore.Noop).apply { executor = TurnExecutor { _, _ -> Unit } })
+            val api = PluginHostApiImpl(
+                sessions = sessions,
+                assistants = assistants,
+                messages = messages,
+                models = models,
+                runtime = runtime,
+                fallbackModelId = { "global-model-1" },
+            )
+            val created = api.createSession(PluginCreateSessionInput(assistantId = "a1", title = "Telegram · 小明"))
+            assertEquals("global-model-1", created.modelId)
+            assertEquals("global-model-1", sessions.getById(created.id)?.config?.chatModelId)
+            assertEquals("global-model-1", api.getDefaultModel()?.id)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `PluginDaemonRunner 严格隔离未授权插件的回合事件并正确投递自有回合`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val sessions = FakeSessions()
+            val assistants = FakeAssistants(modelId = "m1")
+            val messages = FakeMessages()
+            val models = FakeModels()
+            val kernel = AgentKernel(scope = scope, store = KernelStore.Noop).apply {
+                executor = TurnExecutor { req, listener ->
+                    val mid = "reply-${req.sessionId}-${System.nanoTime()}"
+                    messages.add(req.sessionId, ChatMessage(id = mid, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text("回复:${req.sessionId}"))))
+                    listener.onResult(mid)
+                }
+            }
+            val runtime = AgentRuntime(kernel)
+            val receivedByPlugin = mutableMapOf<String, MutableList<PluginRuntimeEvent>>()
+            val descriptors = MutableStateFlow(
+                listOf(
+                    descriptor("tg_private", setOf(PluginPermission.RUNTIME.key, PluginPermission.AGENT_SEND.key)),
+                    descriptor("auditor", setOf(PluginPermission.RUNTIME.key, PluginPermission.MESSAGES_READ.key, PluginPermission.SESSIONS_READ.key)),
+                ),
+            )
+            val adapter = object : PluginRuntimeAdapter {
+                override val descriptors = descriptors
+                override suspend fun start(pluginId: String) = Unit
+                override suspend fun poll(pluginId: String) = Unit
+                override suspend fun dispatchEvent(pluginId: String, event: PluginRuntimeEvent) {
+                    receivedByPlugin.getOrPut(pluginId) { mutableListOf() }.add(event)
+                }
+            }
+            val activeCounts = mutableListOf<Int>()
+            val daemon = PluginDaemonRunner(
+                adapter = adapter,
+                runtime = runtime,
+                messages = messages,
+                scope = scope,
+                onActivePluginsChanged = { activeCounts += it },
+            )
+            val api = PluginHostApiImpl(
+                sessions = sessions,
+                assistants = assistants,
+                messages = messages,
+                models = models,
+                runtime = runtime,
+                onRunSubmitted = daemon::registerPluginRun,
+                onSessionDeleted = daemon::notifySessionDeleted,
+            )
+            delay(100)
+
+            // 1) 普通用户在 App 内发起的会话回合：未声明 messages.read 的 tg_private 绝不能收到
+            val userSession = api.createSession(PluginCreateSessionInput(title = "私人聊天"))
+            kernel.submit(TurnRequest.Send(userSession.id, listOf(ChatMessagePart.Text("秘密")), RunSource.USER))
+            delay(200)
+            assertTrue(receivedByPlugin["tg_private"].orEmpty().isEmpty())
+            assertEquals(1, receivedByPlugin["auditor"].orEmpty().size)
+            assertFalse(receivedByPlugin["auditor"]!!.single().initiatedBySelf)
+
+            // 2) tg_private 自己发起的回合：tg_private 能收到且 initiatedBySelf=true
+            val tgSession = api.createSession(PluginCreateSessionInput(title = "TG 会话"))
+            api.sendAgentMessage("tg_private", tgSession.id, PluginAgentSendInput(text = "你好"))
+            delay(200)
+            val tgEvents = receivedByPlugin["tg_private"].orEmpty()
+            assertEquals(1, tgEvents.size)
+            assertEquals(PluginRuntimeEventTypes.TURN_ENDED, tgEvents[0].type)
+            assertTrue(tgEvents[0].initiatedBySelf)
+            assertEquals("回复:${tgSession.id}", tgEvents[0].text)
+
+            // 3) 删会话事件只推给具备 sessions.read 的订阅者
+            api.deleteSession(tgSession.id)
+            delay(150)
+            assertTrue(receivedByPlugin["auditor"].orEmpty().any { it.type == PluginRuntimeEventTypes.SESSION_DELETED && it.sessionId == tgSession.id })
+            assertTrue(activeCounts.last() == 2)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    private fun descriptor(id: String, perms: Set<String>) = PluginRuntimeDescriptor(
+        pluginId = id,
+        pluginName = id,
+        enabled = true,
+        hasOnStart = false,
+        hasOnPoll = false,
+        hasOnEvent = true,
+        pollIntervalMs = 5_000L,
+        subscribedEvents = PluginRuntimeEventTypes.ALL,
+        permissions = perms,
+        missingRequiredSettings = emptyList(),
+        configRevision = 0L,
+    )
+
+    private class FakeAssistants(modelId: String = "m1", private val configModelId: String = "") : AssistantRepository {
+        private val map = linkedMapOf("a1" to Assistant(id = "a1", name = "默认助手", avatar = "", modelId = modelId))
+        override val assistants: Flow<List<Assistant>> = flowOf(map.values.toList())
+        override fun assistantsSnapshot() = map.values.toList()
+        override suspend fun assistantsNow() = map.values.toList()
+        override suspend fun getById(id: String) = map[id]
+        override suspend fun upsert(assistant: Assistant) { map[assistant.id] = assistant }
+        override suspend fun delete(id: String) { map.remove(id) }
+        override suspend fun copy(id: String) = null
+        override suspend fun assistantConfig(id: String) = SessionConfig(chatModelId = configModelId)
+        override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) = Unit
+    }
+
+    private class FakeModels : ModelRepository {
+        private val item = ModelInfo(id = "global-model-1", wireId = "gpt-test", name = "TestModel", providerId = "p1")
+        override val models: Flow<List<ModelInfo>> = flowOf(listOf(item))
+        override fun modelsSnapshot() = listOf(item)
+        override suspend fun getById(id: String) = item.takeIf { it.id == id }
+        override suspend fun getByProvider(providerId: String) = listOf(item)
+        override suspend fun upsert(model: ModelInfo) = Unit
+        override suspend fun delete(id: String) = Unit
+    }
+
+    private class FakeSessions : SessionRepository {
+        private val map = linkedMapOf<String, ChatSession>()
+        override fun observeByAssistant(assistantId: String) = flowOf(map.values.filter { it.assistantId == assistantId })
+        override fun observeMainSessions() = flowOf(map.values.toList())
+        override fun observeChildren(parentSessionId: String) = flowOf(emptyList<ChatSession>())
+        override suspend fun sessionIdsOfAssistant(assistantId: String) = map.keys.toList()
+        override suspend fun mainSessionIds() = map.keys.toList()
+        override suspend fun getById(id: String) = map[id]
+        override fun observeById(id: String) = flowOf(map[id])
+        override suspend fun latestWithMessages(assistantId: String) = null
+        override suspend fun upsert(session: ChatSession) { map[session.id] = session }
+        override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) {
+            map[sessionId]?.let { map[sessionId] = it.copy(config = transform(it.config)) }
+        }
+        override suspend fun delete(id: String) { map.remove(id) }
+        override suspend fun delete(ids: List<String>) { ids.forEach(map::remove) }
+        override suspend fun setPinned(id: String, pinned: Boolean) = Unit
+        override suspend fun setPinned(ids: List<String>, pinned: Boolean) = Unit
+        override suspend fun sweepOrphanChildren() = Unit
+        override suspend fun sweepDerivedSessions(cutoff: Long) = 0
+        override suspend fun sweepEmptySessions(keep: Collection<String>, graceMs: Long) = Unit
+        override suspend fun rename(id: String, title: String) = Unit
+        override suspend fun touch(id: String) = Unit
+    }
+
+    private class FakeMessages : MessageRepository {
+        private val bySession = mutableMapOf<String, MutableList<ChatMessage>>()
+        fun add(sessionId: String, msg: ChatMessage) { bySession.getOrPut(sessionId) { mutableListOf() }.add(msg) }
+        override suspend fun getTimeline(sessionId: String) = SessionTimeline(bySession[sessionId].orEmpty(), emptyMap())
+        override suspend fun getWindow(sessionId: String, request: com.mine.mio.core.model.TimelineWindowRequest) = error("unused")
+        override suspend fun hasAnyMessage(sessionId: String) = !bySession[sessionId].isNullOrEmpty()
+        override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String) =
+            ChatMessage(id = id, role = ChatRole.User, parts = parts).also { add(sessionId, it) }
+        override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: com.mine.mio.core.model.ReceiptPlacement?) = Unit
+        override suspend fun seedGreeting(sessionId: String, groupId: String, texts: List<String>, selectedIndex: Int, createdAt: Long) =
+            ChatMessage(id = groupId, role = ChatRole.Assistant, parts = emptyList())
+        override suspend fun appendAssistant(
+            sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>,
+            modelId: String?, usage: com.mine.mio.core.model.TokenUsage?, lastUsage: com.mine.mio.core.model.TokenUsage?,
+            stats: com.mine.mio.core.model.GenerationStats?, createdAt: Long, finishedAt: Long?,
+        ) = ChatMessage(id = id, role = ChatRole.Assistant, parts = parts).also { add(sessionId, it) }
+        override suspend fun regenerate(
+            existingId: String, id: String, parts: List<ChatMessagePart>,
+            modelId: String?, usage: com.mine.mio.core.model.TokenUsage?, lastUsage: com.mine.mio.core.model.TokenUsage?,
+            stats: com.mine.mio.core.model.GenerationStats?, createdAt: Long, finishedAt: Long?,
+        ) = ChatMessage(id = id, role = ChatRole.Assistant, parts = parts)
+        override suspend fun insertSummary(sessionId: String, id: String, content: String, foldedFromId: String, foldedToId: String, modelId: String?) =
+            ChatMessage(id = id, role = ChatRole.Assistant, parts = emptyList())
+        override suspend fun unfoldSummary(summaryId: String) = Unit
+        override suspend fun versionsOf(messageId: String) = emptyList<ChatMessage>()
+        override suspend fun selectVersion(messageId: String) = Unit
+        override suspend fun delete(messageId: String) = Unit
+        override suspend fun editMessage(messageId: String, parts: List<ChatMessagePart>) = ChatMessage(id = messageId, role = ChatRole.User, parts = parts)
+        override suspend fun resetAfter(messageId: String) = Unit
+    }
+}
