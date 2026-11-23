@@ -57,12 +57,6 @@ class PluginDetailViewModel(
     private val _sessions = MutableStateFlow<List<PluginPickerOption>>(emptyList())
     val sessions: StateFlow<List<PluginPickerOption>> = _sessions.asStateFlow()
 
-    private val _batteryIgnored = MutableStateFlow(false)
-    val batteryIgnored: StateFlow<Boolean> = _batteryIgnored.asStateFlow()
-
-    private val _notificationAllowed = MutableStateFlow(true)
-    val notificationAllowed: StateFlow<Boolean> = _notificationAllowed.asStateFlow()
-
     private var saveJob: Job? = null
     private val settingSaveJobs = mutableMapOf<String, Job>()
 
@@ -95,22 +89,7 @@ class PluginDetailViewModel(
     }
 
     fun refreshKeepAliveStatus() {
-        val control = keepAliveControl ?: return
-        _batteryIgnored.value = control.isBatteryOptimizationIgnored()
-        _notificationAllowed.value = control.isNotificationAllowed()
-        control.syncDaemonState()
-    }
-
-    fun onRequestBatteryOptimization() {
-        keepAliveControl?.requestIgnoreBatteryOptimization()
-    }
-
-    fun onOpenNotificationSettings() {
-        keepAliveControl?.openNotificationSettings()
-    }
-
-    fun onOpenAutoStartSettings() {
-        keepAliveControl?.openAutoStartSettings()
+        keepAliveControl?.syncDaemonState()
     }
 
     fun onDescriptionChange(toolName: String, text: String) {

@@ -70,6 +70,11 @@
     <string name="tools_plugin_perm_tier_high_risk">⚠ 高危写入权限（将修改数据）</string>
     <string name="tools_plugin_perm_tier_privacy">注意 · 隐私读取权限</string>
     <string name="tools_plugin_perm_tier_standard">基础权限</string>
+    <string name="tools_plugin_section_runtime">运行与开关</string>
+    <string name="tools_plugin_section_config">配置</string>
+    <string name="tools_plugin_section_tools">工具</string>
+    <string name="tools_plugin_section_info">信息</string>
+    <string name="tools_plugin_system_permissions">系统权限</string>
     <string name="tools_plugin_runtime_status_label">运行状态</string>
     <string name="tools_plugin_runtime_running">运行中</string>
     <string name="tools_plugin_runtime_idle">未运行</string>
@@ -78,15 +83,6 @@
     <string name="tools_plugin_daemon_label">后台保活服务</string>
     <string name="tools_plugin_daemon_running">运行中</string>
     <string name="tools_plugin_daemon_idle">未启动</string>
-    <string name="tools_plugin_keepalive_section">后台保活权限</string>
-    <string name="tools_plugin_notify_title">常驻通知权限</string>
-    <string name="tools_plugin_notify_granted">已开启，状态栏可展示后台保活通知</string>
-    <string name="tools_plugin_notify_needed">未开启，点击前往开启通知以维持前台保活服务</string>
-    <string name="tools_plugin_battery_title">忽略电池优化</string>
-    <string name="tools_plugin_battery_granted">已放行</string>
-    <string name="tools_plugin_battery_needed">未放行，点击前往系统设置允许无限制后台运行</string>
-    <string name="tools_plugin_autostart_title">后台自启动设置</string>
-    <string name="tools_plugin_autostart_desc">前往系统权限页开启自启动与关联启动</string>
     <string name="tools_plugin_no_permission">无</string>
     <string name="tools_plugin_install_tools">将注册以下工具：</string>
     <string name="tools_plugin_install_confirm">安装</string>

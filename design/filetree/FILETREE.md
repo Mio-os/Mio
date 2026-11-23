@@ -813,8 +813,9 @@ Mio/  (D:\Mine\MineChat)
 │           │   │   ├── McpServerConfigContent.kt · MCP 配置页（连接卡片 + 请求头键值分组 + 运行与授权 `CardGroup`，长时任务运行精简为纯开关）。
 │           │   │   ├── McpServerToolsContent.kt · MCP 工具页（加载中居中 `CircularProgressIndicator`、空态/错误居中 + 工具描述卡 `2dp` 间距对齐本地工具）。
 │           │   │   ├── ToolDescriptionCard.kt · 工具页「标题 + 长文本编辑」公共卡（本地工具详情 / MCP 工具清单 / Hanime Cookie 三处共用）：Card { Column { 标题; 可选说明; CursorFollowTextField } }；硬约束：多行可编辑框不许进 CardGroup supporting 槽
-│           │   │   ├── PluginSettingsSection.kt · 插件详情页配置分区：根据 manifest.settings 渲染文本、密文、开关、单选与助手/会话绑定器。
-│           │   │   ├── PluginRuntimeStatusSection.kt · 后台插件运行态、前台保活服务态及通知/电池优化/自启动权限入口组件。
+│           │   │   ├── PluginSettingsSection.kt · 插件详情页配置分区（文本/密文字段合并入单张配置卡，开关与绑定项入统一 `CardGroup`）。
+│           │   │   ├── PluginRuntimeStatusSection.kt · 插件运行与开关分组（启用开关 + 后台插件运行状态/保活服务态/全局系统权限快捷入口）。
+│           │   │   ├── PluginInfoSection.kt · 插件元数据分组（版本、随包技能 + 三档语义着色 `FlowRow` 权限标签卡）。
 │           │   │   ├── KnowledgeBindDialog.kt · 助手和会话的知识库选择器。
 │           │   │   ├── WorkEnvBindDialog.kt · 工作区选择及会话项目上下文配置。
 │           │   │   ├── WorkspaceSourcesDialog.kt · 项目规则、技能来源和发现诊断
