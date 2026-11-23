@@ -1,5 +1,6 @@
 package com.mine.mio.core.plugin
 
+import com.mine.mio.core.domain.tool.PluginHostApi
 import com.mine.mio.core.domain.tool.Tool
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +22,7 @@ class PluginManager(
     private val pluginsDir: File,
     private val devEnvsRoot: File? = null,
     private val httpClient: PluginHttpClient = PluginBridges.defaultHttpClient,
+    private val hostApiProvider: () -> PluginHostApi? = { null },
 ) {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -70,7 +72,7 @@ class PluginManager(
     fun pluginTools(): List<Tool> = _plugins.value
         .filter { it.enabled }
         .flatMap { p ->
-            val bridges = PluginBridges.forPlugin(p.manifest, storage, httpClient)
+            val bridges = bridgesFor(p.manifest)
             p.manifest.tools.map { spec -> PluginTool(p.manifest, spec, p.script, bridges) }
         }
 
@@ -90,7 +92,7 @@ class PluginManager(
     }
 
     internal fun bridgesFor(manifest: PluginManifest): Map<String, PluginBridge> =
-        PluginBridges.forPlugin(manifest, storage, httpClient)
+        PluginBridges.forPlugin(manifest, storage, httpClient, hostApiProvider())
 
     // zip → 暂存目录（.zip/.minepkg 导入第一步）：解压 + zip-slip 守卫 + manifest 预检；授权安装走 installFrom。
     fun stageFromZip(zipBytes: ByteArray, stagingRoot: File = File(pluginsDir.parentFile, "plugin-staging")): StagedPlugin {
@@ -220,8 +222,14 @@ class PluginManager(
         val manifest = PluginManifestParser.parse(manifestFile.readText())
         val script = scriptFile.readText()
         compileCheck(script)
-        val requiredFunctions = manifest.tools.map { it.name to true } +
-            manifest.channel?.let { listOf(it.poll to false, it.send to false) }.orEmpty()
+        val runtimeHooks = manifest.runtime?.let { rt ->
+            listOfNotNull(
+                rt.onStart?.takeIf { it.isNotBlank() },
+                rt.onPoll?.takeIf { it.isNotBlank() },
+                rt.onEvent?.takeIf { it.isNotBlank() },
+            ).map { it to false }
+        }.orEmpty()
+        val requiredFunctions = manifest.tools.map { it.name to true } + runtimeHooks
         requiredFunctions.distinctBy { it.first }.forEach { (fnName, isTool) ->
             val probe = "$script\n;typeof $fnName;"
             val kind = try {
@@ -234,7 +242,7 @@ class PluginManager(
                 throw PluginException("安装干跑失败（脚本顶层执行出错）：${e.message}")
             }
             if (kind != "function") {
-                val label = if (isTool) "工具函数" else "通道回调函数"
+                val label = if (isTool) "工具函数" else "运行钩子函数"
                 throw PluginException("main.js 缺少$label $fnName（JS 契约：须定义同名函数）")
             }
         }

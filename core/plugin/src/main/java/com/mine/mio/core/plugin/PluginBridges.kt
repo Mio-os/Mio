@@ -1,5 +1,7 @@
 package com.mine.mio.core.plugin
 
+import com.mine.mio.core.domain.tool.PluginHostApi
+import com.mine.mio.core.domain.tool.PluginPermission
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
@@ -30,11 +32,10 @@ fun interface PluginHttpClient {
     fun execute(request: PluginHttpRequest): PluginHttpResponse
 }
 
-// 桥面：宿主能力按 manifest 权限声明注册——未声明 http 则 mio.http 与 mc_http_* 一律 undefined；
-// mio.config / mio.kv 仅访问插件自有沙箱空间，默认随插件实例注册。
+// 桥面：宿主能力按 manifest.permissions 严格门控注册——未声明权限对应命名空间一律 undefined；
+// mio.config / mio.kv / mio.log 仅访问插件自有沙箱空间，默认随插件实例注册。
 object PluginBridges {
-    const val PERMISSION_HTTP = "http"
-    const val PERMISSION_CHANNEL = "channel"
+    val PERMISSION_HTTP: String = PluginPermission.HTTP.key
     const val MAX_BODY_BYTES = 1_000_000
     const val DEFAULT_TIMEOUT_MS = 15_000
     const val MIN_TIMEOUT_MS = 1_000
@@ -47,7 +48,7 @@ object PluginBridges {
 
     val defaultHttpClient: PluginHttpClient = PluginHttpClient { req -> executeWithUrlConnection(req) }
 
-    // 兼容旧调用与单测：仅按权限集构建 HTTP 桥表。
+    // 仅按权限集构建 HTTP 桥表（供独立沙箱单测使用）。
     fun forPermissions(
         permissions: Collection<String>,
         httpClient: PluginHttpClient = defaultHttpClient,
@@ -57,22 +58,22 @@ object PluginBridges {
         }
     }
 
-    // 完整插件桥表：config + kv（始终可用）+ 权限门控能力（http）。
+    // 完整插件桥表：私有 config + kv（始终可用）+ HTTP（按权限）+ 宿主领域 API（按权限）。
     fun forPlugin(
         manifest: PluginManifest,
         storage: PluginStorage,
         httpClient: PluginHttpClient = defaultHttpClient,
+        hostApi: PluginHostApi? = null,
     ): Map<String, PluginBridge> = buildMap {
         put("__mio_config_get", PluginBridge { args ->
             val key = args.getOrNull(0).orEmpty()
             storage.resolvedConfig(manifest)[key] ?: ""
         })
-        put("__mio_config_all", PluginBridge { _ ->
+        put("__mio_config_all", PluginBridge {
             json.encodeToString(mapSerializer, storage.resolvedConfig(manifest))
         })
         put("__mio_kv_get", PluginBridge { args ->
-            val key = args.getOrNull(0).orEmpty()
-            storage.kvGet(manifest.id, key)
+            storage.kvGet(manifest.id, args.getOrNull(0).orEmpty())
         })
         put("__mio_kv_set", PluginBridge { args ->
             storage.kvSet(manifest.id, args.getOrNull(0).orEmpty(), args.getOrNull(1).orEmpty())
@@ -82,12 +83,13 @@ object PluginBridges {
             storage.kvRemove(manifest.id, args.getOrNull(0).orEmpty())
             "ok"
         })
-        put("__mio_kv_keys", PluginBridge { _ ->
+        put("__mio_kv_keys", PluginBridge {
             json.encodeToString(listSerializer, storage.kvKeys(manifest.id))
         })
         if (PERMISSION_HTTP in manifest.permissions) {
             putHttpBridges(this, httpClient)
         }
+        putAll(PluginHostBridges.forPlugin(manifest, hostApi))
     }
 
     private fun putHttpBridges(map: MutableMap<String, PluginBridge>, httpClient: PluginHttpClient) {
@@ -219,7 +221,7 @@ object PluginBridges {
         }
     }
 
-    // 注入进 JS 沙箱的 ES5 命名空间包装：将原始字符串桥组装为标准 mio.config / mio.kv / mio.http 对象。
+    // 注入进 JS 沙箱的 ES5 命名空间包装：将原始字符串桥组装为标准 mio.* 对象。
     val MIO_BRIDGE_PREAMBLE: String = """
         var mio = {
           config: {
@@ -244,6 +246,14 @@ object PluginBridges {
             },
             keys: function() {
               return typeof __mio_kv_keys === "function" ? JSON.parse(__mio_kv_keys()) : [];
+            },
+            getJson: function(key, fallback) {
+              var raw = mio.kv.get(key);
+              if (raw === null || raw === "") return fallback === undefined ? null : fallback;
+              try { return JSON.parse(raw); } catch (e) { return fallback === undefined ? null : fallback; }
+            },
+            setJson: function(key, value) {
+              mio.kv.set(key, JSON.stringify(value === undefined ? null : value));
             }
           }
         };
@@ -261,18 +271,5 @@ object PluginBridges {
             }
           };
         }
-        if (typeof __mio_channel_emit === "function") {
-          mio.channel = {
-            emit: function(msg) {
-              __mio_channel_emit(JSON.stringify(msg || {}));
-            },
-            resetSession: function(ref) {
-              return typeof __mio_channel_reset === "function" && __mio_channel_reset(JSON.stringify(ref || {})) === "true";
-            },
-            stop: function(ref) {
-              return typeof __mio_channel_stop === "function" && __mio_channel_stop(JSON.stringify(ref || {})) === "true";
-            }
-          };
-        }
-    """.trimIndent()
+    """.trimIndent() + "\n" + PluginHostBridges.MIO_HOST_PREAMBLE
 }

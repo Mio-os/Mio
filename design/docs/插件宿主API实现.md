@@ -1,0 +1,36 @@
+# 插件宿主 API 平台实现
+
+> 范围：`core:domain`（权限与宿主端口）+ `core:plugin`（清单校验、Rhino 沙箱权限门控桥、后台运行适配）+ `core:runtime`（`PluginHostApiImpl`、`PluginDaemonRunner`）+ `feature:tools`（三档权限安装弹窗与详情运行态）+ `app`（DI 与保活联动）。
+
+---
+
+## 1. 架构边界（内部宿主 vs. 外部插件）
+
+- **内部（Mio 宿主）**：只提供标准化领域 API（`mio.*`）、三档权限门禁、后台生命周期驱动与宿主事件派发；**不内置任何具体外部平台路由、群聊缓冲或自动建会话策略**。
+- **外部（插件）**：独立的业务逻辑层，按自身需求调用 `mio.*` API。`manifest.tools` 仅用于向大模型暴露工具（可为空 `[]`）；`manifest.settings` 仅声明必须由用户填写的参数。
+
+---
+
+## 2. 权限分级与运行时门禁
+
+唯一权威源：`core/domain/src/main/java/com/mine/mio/core/domain/tool/PluginPermission.kt`。
+
+| 分级 | 安装弹窗展示 | 权限键 | 解锁能力 |
+|---|---|---|---|
+| **基础白名单（STANDARD）** | 常规展示 | `http` / `runtime` / `agent.send` | `mio.http.*` / `manifest.runtime` 后台驱动 / `mio.agent.send·stop·status` |
+| **隐私读取（PRIVACY）** | 醒目提示 | `sessions.read` / `messages.read` / `assistants.read` / `models.read` | 只读查询会话、消息、助手配置、脱敏模型摘要 |
+| **高危写入（HIGH_RISK）** | 红色强警告 | `sessions.write` / `messages.write` / `assistants.write` | 增删改会话、消息、助手 |
+
+- 私有内置（无需声明、按 `pluginId` 隔离）：`mio.config`、`mio.kv`（含 `getJson`/`setJson`，512 KB 上限）、`mio.log`。
+- **运行时硬门禁**：`PluginHostBridges` 只向沙箱挂载已声明权限对应的底层桥与 ES5 方法；未声明权限在 JS 中一律 `undefined`。
+- **绝不开放**：Raw SQLite/DAO、Provider API Key、跨插件私有存储、Java 类反射（`DenyAllShutter` 永久全拒）。
+
+---
+
+## 3. 后台驱动与事件隐私隔离
+
+- 清单声明 `manifest.runtime`（需 `"runtime"` 权限）：`onStart`（可选初始化）、`onPoll` + `pollIntervalMs >= 500`（可选轮询）、`onEvent` + `events`（`turn.ended` / `turn.failed` / `session.deleted`）。
+- **事件隐私隔离**（`PluginDaemonRunner`）：
+  - 未获批 `messages.read` 的插件，仅接收 `initiatedBySelf == true` 的 `turn.ended` / `turn.failed`（即该插件自己通过 `mio.agent.send` 发起的回合），绝不广播普通聊天内容。
+  - `session.deleted` 仅派发给具备 `sessions.read` 或 `sessions.write` 的订阅插件。
+- 存在活跃的 `runtime` 插件时，`PluginDaemonRunner` 自动同步 `MioDaemonService` 前台保活服务；全部停用时自动释放。

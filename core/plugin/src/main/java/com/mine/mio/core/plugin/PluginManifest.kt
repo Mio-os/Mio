@@ -1,9 +1,9 @@
 package com.mine.mio.core.plugin
 
-import com.mine.mio.core.domain.tool.ChannelGroupTrigger
-import com.mine.mio.core.domain.tool.ChannelScope
-import kotlinx.serialization.SerialName
+import com.mine.mio.core.domain.tool.PluginPermission
+import com.mine.mio.core.domain.tool.PluginRuntimeEventTypes
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import java.io.File
@@ -65,7 +65,7 @@ enum class PluginSettingType {
     SESSION,
 }
 
-// 插件配置项声明：供详情页渲染配置/密钥/绑定表单，并在运行期提供默认值兜底。
+// 插件配置项声明：只放需要用户填写的真实输入项，不暴露开发者内部开关。
 @Serializable
 data class PluginSettingSpec(
     val key: String,
@@ -79,16 +79,14 @@ data class PluginSettingSpec(
     val displayLabel: String get() = label.ifBlank { key }
 }
 
-// 通道声明（P2 公共契约）：声明 poll/send 回调、默认上下文隔离粒度与群聊触发策略。
+// 通用后台运行声明：仅定义启动初始化、周期轮询与宿主事件回调，不绑定任何具体业务规则。
 @Serializable
-data class PluginChannelSpec(
-    val poll: String,
-    val send: String,
+data class PluginRuntimeSpec(
+    val onStart: String? = null,
+    val onPoll: String? = null,
     val pollIntervalMs: Long = 3_000L,
-    val defaultScope: ChannelScope = ChannelScope.PER_CHAT,
-    val defaultGroupTrigger: ChannelGroupTrigger = ChannelGroupTrigger.MENTION,
-    val historyLimit: Int = 50,
-    val keywords: List<String> = emptyList(),
+    val onEvent: String? = null,
+    val events: List<String> = emptyList(),
 )
 
 // manifest.json 数据模型（kotlinx-serialization 解析；未知键由 ignoreUnknownKeys 静默容忍）。
@@ -101,10 +99,10 @@ data class PluginManifest(
     val permissions: List<String> = emptyList(),
     val settings: List<PluginSettingSpec> = emptyList(),
     val tools: List<PluginToolSpec> = emptyList(),
-    val channel: PluginChannelSpec? = null,
+    val runtime: PluginRuntimeSpec? = null,
 )
 
-// manifest 内单工具声明：name 即 main.js 里的同名函数（JS 契约）。
+// manifest 内单工具声明：name 即 main.js 里的同名函数（仅在需要向大模型暴露工具时声明）。
 @Serializable
 data class PluginToolSpec(
     val name: String,
@@ -115,7 +113,7 @@ data class PluginToolSpec(
 // manifest 解析与校验：id/工具名/配置键只收小写字母数字下划线；权限只认已知集合（未知权限 = 拒装，fail-closed）。
 object PluginManifestParser {
     private val json = Json { ignoreUnknownKeys = true }
-    val KNOWN_PERMISSIONS = setOf(PluginBridges.PERMISSION_HTTP, PluginBridges.PERMISSION_CHANNEL)
+    val KNOWN_PERMISSIONS: Set<String> = PluginPermission.KNOWN_KEYS
     private val NAME_PATTERN = Regex("^[a-z][a-z0-9_]{0,63}$")
 
     fun parse(text: String): PluginManifest {
@@ -136,10 +134,16 @@ object PluginManifestParser {
         if (manifest.version.isBlank()) throw PluginException("插件 version 不能为空")
         manifest.permissions.forEach { p ->
             if (p !in KNOWN_PERMISSIONS) {
-                throw PluginException("未知权限「$p」——已知权限：${KNOWN_PERMISSIONS.joinToString(" / ")}")
+                throw PluginException("未知权限「$p」——已知权限：${KNOWN_PERMISSIONS.sorted().joinToString(" / ")}")
             }
         }
-        manifest.settings.forEach { s ->
+        validateSettings(manifest.settings)
+        validateTools(manifest.tools)
+        manifest.runtime?.let { validateRuntime(manifest.permissions, it) }
+    }
+
+    private fun validateSettings(settings: List<PluginSettingSpec>) {
+        settings.forEach { s ->
             if (!NAME_PATTERN.matches(s.key)) {
                 throw PluginException("配置项 key 非法（只收小写字母开头 + 数字/下划线）：${s.key}")
             }
@@ -147,10 +151,12 @@ object PluginManifestParser {
                 throw PluginException("配置项 ${s.key} 类型为 select，但缺少 options 候选项")
             }
         }
-        val dupSettings = manifest.settings.groupBy { it.key }.filterValues { it.size > 1 }.keys
-        if (dupSettings.isNotEmpty()) throw PluginException("配置项 key 重复：${dupSettings.joinToString()}")
+        val dup = settings.groupBy { it.key }.filterValues { it.size > 1 }.keys
+        if (dup.isNotEmpty()) throw PluginException("配置项 key 重复：${dup.joinToString()}")
+    }
 
-        manifest.tools.forEach { t ->
+    private fun validateTools(tools: List<PluginToolSpec>) {
+        tools.forEach { t ->
             if (!NAME_PATTERN.matches(t.name)) {
                 throw PluginException("工具名非法（只收小写字母开头 + 数字/下划线）：${t.name}")
             }
@@ -158,25 +164,37 @@ object PluginManifestParser {
                 throw PluginException("工具 ${t.name} 缺 description（搜索器靠它检索）")
             }
         }
-        val dup = manifest.tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
+        val dup = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys
         if (dup.isNotEmpty()) throw PluginException("工具名重复：${dup.joinToString()}")
+    }
 
-        manifest.channel?.let { ch ->
-            if (PluginBridges.PERMISSION_CHANNEL !in manifest.permissions) {
-                throw PluginException("声明 channel 必须在 permissions 中包含 \"${PluginBridges.PERMISSION_CHANNEL}\"")
+    private fun validateRuntime(permissions: List<String>, rt: PluginRuntimeSpec) {
+        if (PluginPermission.RUNTIME.key !in permissions) {
+            throw PluginException("声明 runtime 必须在 permissions 中包含 \"${PluginPermission.RUNTIME.key}\"")
+        }
+        val hooks = listOfNotNull(
+            rt.onStart?.takeIf { it.isNotBlank() }?.let { "onStart" to it },
+            rt.onPoll?.takeIf { it.isNotBlank() }?.let { "onPoll" to it },
+            rt.onEvent?.takeIf { it.isNotBlank() }?.let { "onEvent" to it },
+        )
+        if (hooks.isEmpty()) {
+            throw PluginException("runtime 至少须声明 onStart / onPoll / onEvent 之一")
+        }
+        hooks.forEach { (field, fn) ->
+            if (!NAME_PATTERN.matches(fn)) {
+                throw PluginException("runtime.$field 函数名非法（只收小写字母开头 + 数字/下划线）：$fn")
             }
-            if (!NAME_PATTERN.matches(ch.poll)) {
-                throw PluginException("通道 poll 函数名非法（只收小写字母开头 + 数字/下划线）：${ch.poll}")
+        }
+        if (!rt.onPoll.isNullOrBlank() && rt.pollIntervalMs < 500L) {
+            throw PluginException("runtime.pollIntervalMs 不能小于 500ms")
+        }
+        rt.events.forEach { ev ->
+            if (ev !in PluginRuntimeEventTypes.ALL) {
+                throw PluginException("未知 runtime 事件「$ev」——支持：${PluginRuntimeEventTypes.ALL.sorted().joinToString(" / ")}")
             }
-            if (!NAME_PATTERN.matches(ch.send)) {
-                throw PluginException("通道 send 函数名非法（只收小写字母开头 + 数字/下划线）：${ch.send}")
-            }
-            if (ch.pollIntervalMs < 500L) {
-                throw PluginException("通道 pollIntervalMs 不能小于 500ms")
-            }
-            if (ch.historyLimit !in 0..200) {
-                throw PluginException("通道 historyLimit 必须在 0..200 之间")
-            }
+        }
+        if (rt.events.isNotEmpty() && rt.onEvent.isNullOrBlank()) {
+            throw PluginException("runtime 声明了 events 订阅，但缺少 onEvent 回调函数")
         }
     }
 }

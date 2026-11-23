@@ -1,11 +1,15 @@
 {
   "id": "telegram_bot",
   "name": "Telegram Bot",
-  "version": "1.0.1",
-  "description": "连接 Telegram Bot：支持私聊、群聊与话题路由、官方 / 命令自动注册、白名单过滤与主动发消息。",
+  "version": "2.0.0",
+  "description": "通过 Mio 宿主 API 连接 Telegram Bot：/start 与 /new 立即建真实会话、自动注册官方命令菜单、群聊缓冲与主动发消息。",
   "permissions": [
     "http",
-    "channel"
+    "runtime",
+    "agent.send",
+    "sessions.read",
+    "sessions.write",
+    "assistants.read"
   ],
   "settings": [
     {
@@ -26,37 +30,26 @@
       "key": "assistant_id",
       "label": "默认助手",
       "type": "assistant",
-      "description": "收到外部消息后由该助手回复；未指定会话时按私聊/群/话题自动建独立会话",
+      "description": "新会话绑定的 Mio 助手（/start 或首次发消息时自动创建真实会话）",
       "required": true
-    },
-    {
-      "key": "session_id",
-      "label": "指定会话（可选）",
-      "type": "session",
-      "description": "留空则按聊天自动建独立会话；指定后所有放行消息统一归入该会话"
     },
     {
       "key": "allowed_chat_ids",
       "label": "允许的 Chat ID 白名单（可选）",
       "type": "text",
-      "description": "逗号分隔；留空放行全部，建议先留空发 /id 获取 ID 后再填入以防陌生人调用"
-    },
-    {
-      "key": "register_commands",
-      "label": "自动注册官方 / 命令菜单",
-      "type": "boolean",
-      "description": "启动时自动调用 Telegram setMyCommands 注册私聊与群聊菜单",
-      "default": "true"
+      "description": "逗号分隔；留空放行全部，建议先发 /id 获取后填入以防陌生人调用"
     }
   ],
-  "channel": {
-    "poll": "on_poll",
-    "send": "on_send",
+  "runtime": {
+    "onStart": "on_start",
+    "onPoll": "on_poll",
     "pollIntervalMs": 1000,
-    "defaultScope": "per_thread",
-    "defaultGroupTrigger": "mention",
-    "historyLimit": 50,
-    "keywords": []
+    "onEvent": "on_event",
+    "events": [
+      "turn.ended",
+      "turn.failed",
+      "session.deleted"
+    ]
   },
   "tools": [
     {
@@ -82,15 +75,6 @@
           "chat_id",
           "text"
         ]
-      }
-    },
-    {
-      "name": "telegram_sync_commands",
-      "description": "立即向 Telegram 官方重新同步注册本机器人的 / 命令菜单（私聊与群聊分组）",
-      "inputSchema": {
-        "type": "object",
-        "properties": {},
-        "required": []
       }
     }
   ]

@@ -221,10 +221,12 @@ val appModule = module {
     // 插件管理器：filesDir/plugins 文件系统即真相；工具面经 ToolCatalog 的 pluginTools 源并入（D2 不另起系统）；
     // HTTP 桥复用共享 OkHttpClient 支持请求头与协程取消；devEnvsRoot 供「从工作环境安装」扫描 AI 写好的插件目录。
     single {
+        val koin = getKoin()
         PluginManager(
             pluginsDir = File(androidContext().filesDir, "plugins"),
             devEnvsRoot = File(androidContext().filesDir, "workenv/envs"),
             httpClient = com.mine.mio.infra.OkHttpPluginHttpClient(get()),
+            hostApiProvider = { koin.get<com.mine.mio.core.domain.tool.PluginHostApi>() },
         )
     }
     // 技能仓库：filesDir/skills 文件系统即真相 + 已启用插件随包 skills/ 动态挂载（停用/卸载自动下架）
