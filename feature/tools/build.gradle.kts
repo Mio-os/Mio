@@ -36,6 +36,7 @@ dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:tools"))
     implementation(project(":core:plugin"))
+    implementation(project(":core:websandbox"))
     implementation(project(":core:designsystem"))
 
     implementation(platform(libs.androidx.compose.bom))

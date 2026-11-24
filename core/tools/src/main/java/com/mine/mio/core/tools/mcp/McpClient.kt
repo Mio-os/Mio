@@ -1,8 +1,10 @@
 package com.mine.mio.core.tools.mcp
 
+import com.mine.mio.core.domain.tool.McpAppResource
 import com.mine.mio.core.domain.tool.McpOAuthCoordinator
 import com.mine.mio.core.domain.tool.McpProtocolMode
 import com.mine.mio.core.domain.tool.McpServerStatus
+import com.mine.mio.core.model.McpAppUiMeta
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.McpTransport
 import com.mine.mio.core.model.ToolDefinition
@@ -12,6 +14,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -170,16 +173,12 @@ internal class McpClient(
         background: Boolean = false,
         notify: Boolean = true,
         call: com.mine.mio.core.domain.tool.ToolCallContext? = null,
+        mcpUi: McpAppUiMeta? = null,
     ): ToolResultContent = withAuthRetry {
         val s = ensureSession()
         val timeoutMs = if (longTask()) LONG_TASK_CALL_TIMEOUT_MS else CALL_TIMEOUT_MS
         val initial = withDeadline(timeoutMs, "调用工具 $name") {
-            s.request(
-                method = "tools/call",
-                params = buildJsonObject { put("name", name); put("arguments", arguments) },
-                callTimeoutMs = timeoutMs,
-                targetName = name,
-            )
+            s.request("tools/call", buildJsonObject { put("name", name); put("arguments", arguments) }, timeoutMs, name)
         }
         val obj = initial.obj()
         val taskId = obj?.takeIf { it["resultType"]?.str() == "task" }?.get("taskId")?.str()
@@ -190,12 +189,31 @@ internal class McpClient(
             else "已设为静默（不自动回流），可用 job_list / job_output 查看结果。"
             return@withAuthRetry ToolResultContent("已转入后台 MCP 作业 job_id=$jobId（工具：$name，远端任务：$taskId）。$tail")
         }
-        val result = if (taskId != null) {
-            withDeadline(timeoutMs, "调用工具 $name") { pollMcpTask(s, taskId, obj, timeoutMs) }
-        } else {
-            initial
+        val result = if (taskId != null) withDeadline(timeoutMs, "调用工具 $name") { pollMcpTask(s, taskId, obj, timeoutMs) } else initial
+        val parsed = McpResultParser.parseToolResult(result, imageOutDir)
+        val appPart = McpResultParser.parseMcpAppPart(server.id, name, mcpUi, arguments, result, parsed)
+        if (appPart != null) parsed.copy(mcpApp = appPart) else parsed
+    }
+
+    // 读取 MCP App 资源（ui://），返回 HTML 与 CSP 放行域名。
+    suspend fun readResource(uri: String): McpAppResource = withAuthRetry {
+        val s = ensureSession()
+        val res = withDeadline(INIT_TIMEOUT_MS, "读取资源 $uri") {
+            s.request("resources/read", buildJsonObject { put("uri", uri) }, INIT_TIMEOUT_MS, uri)
         }
-        McpResultParser.parseToolResult(result, imageOutDir)
+        McpResultParser.parseResourceRead(uri, res)
+    }
+
+    // 代 MCP App 页面发起 tools/call，返回原始 JSON-RPC result（供页面内回调）。
+    suspend fun callToolRaw(name: String, arguments: JsonObject): JsonElement = withAuthRetry {
+        val s = ensureSession()
+        val timeoutMs = if (longTask()) LONG_TASK_CALL_TIMEOUT_MS else CALL_TIMEOUT_MS
+        val initial = withDeadline(timeoutMs, "调用工具 $name") {
+            s.request("tools/call", buildJsonObject { put("name", name); put("arguments", arguments) }, timeoutMs, name)
+        }
+        val obj = initial.obj()
+        val taskId = obj?.takeIf { it["resultType"]?.str() == "task" }?.get("taskId")?.str()
+        if (taskId != null) withDeadline(timeoutMs, "调用工具 $name") { pollMcpTask(s, taskId, obj, timeoutMs) } else initial
     }
 
     fun close() {

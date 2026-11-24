@@ -40,6 +40,7 @@ Validation rules (violations fail at install time):
   - **Background channel / daemon plugin**: set `"tools": []` and declare `"runtime": { "onStart": "on_start", "onPoll": "on_poll", "pollIntervalMs": 1000, "onEvent": "on_event", "events": [...] }` (requires `"runtime"` permission; subscribing `ws.*` also requires `"ws"`).
 - `settings` types: `"text"`, `"secret"`, `"boolean"`, `"select"` (non-empty `options`), `"assistant"`, `"session"`. Expose only genuine user inputs — never put internal toggles, constants, or routing logic into `settings`.
 - Optional bundled skills: `skills/<skill_name>/SKILL.md` (YAML frontmatter `name` & `description`) or `skills/<skill_name>.md`.
+- Optional standalone UI page (lightweight mini-app): add `"ui": { "title": "控制台", "entry": "ui/index.html" }` (relative path inside the plugin package; offline sandbox with Mio CSS variables `--mio-bg`, `--mio-surface`, `--mio-primary`, `--mio-on-surface`, etc.). The page has zero direct permissions and calls exported `async function`s in `main.js` via `await window.mioApp.invoke("fn_name", { ...args })`, which executes inside the plugin's V8 sandbox under the same declared permissions.
 
 ### 2. Three-Tier Harness Guardrails (No Data Redlines)
 Declare only the permissions actually needed (undeclared namespaces are `undefined` at runtime):

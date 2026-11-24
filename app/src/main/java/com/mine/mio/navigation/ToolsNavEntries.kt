@@ -33,7 +33,9 @@ import com.mine.mio.feature.tools.navigation.LocalToolsRoute
 import com.mine.mio.feature.tools.navigation.MobileSettingsRoute
 import com.mine.mio.feature.tools.navigation.McpServerDetailRoute
 import com.mine.mio.feature.tools.navigation.McpServersRoute
+import com.mine.mio.feature.tools.PluginUiScreen
 import com.mine.mio.feature.tools.navigation.PluginPageRoute
+import com.mine.mio.feature.tools.navigation.PluginUiRoute
 import com.mine.mio.feature.tools.navigation.ToolsHubRoute
 
 // 工具家族 entry 装配（工具集合/插件/本地工具/组详情/组设置/MCP）——自 SettingsNavEntries 拆出守 300 硬门。
@@ -57,6 +59,13 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
             pluginId = key.pluginId,
             onBack = { backStack.removeLastOrNull() },
             onOpenPermissions = { backStack.add(PermissionsRoute) },
+            onOpenUi = { id -> backStack.add(PluginUiRoute(id)) },
+        )
+    }
+    entry<PluginUiRoute> { key ->
+        PluginUiScreen(
+            pluginId = key.pluginId,
+            onBack = { backStack.removeLastOrNull() },
         )
     }
     entry<LocalToolsRoute> {

@@ -1,18 +1,26 @@
 package com.mine.mio.core.tools.mcp
 
+import com.mine.mio.core.domain.tool.McpAppResource
+import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.McpAppUiMeta
 import com.mine.mio.core.model.ToolAccess
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
+import java.net.URI
 import java.util.Base64
 import java.util.Locale
 
-// MCP 工具声明与调用结果解析器：支持 annotations 映射、多模态内容块（text/image/audio/resource/resource_link）与 structuredContent。
+private const val MAX_MCP_APP_PAYLOAD_CHARS = 128 * 1024
+
+// MCP 工具声明、调用结果与 MCP Apps 资源解析器：支持 annotations 映射、_meta.ui 元数据、
+// 多模态内容块（text/image/audio/resource/resource_link）与 structuredContent。
 internal object McpResultParser {
 
     fun parseToolDefinitions(serverId: String, toolsArray: List<JsonElement>): List<ToolDefinition> =
@@ -21,6 +29,7 @@ internal object McpResultParser {
             val name = o["name"]?.str()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val annotations = o["annotations"].obj()
             val access = deriveAccess(annotations)
+            val mcpUi = parseMcpUiMeta(o, annotations)
             ToolDefinition(
                 name = name,
                 description = o["description"]?.str().orEmpty(),
@@ -28,8 +37,87 @@ internal object McpResultParser {
                 source = ToolSource.MCP,
                 group = serverId,
                 access = access,
+                mcpUi = mcpUi,
             )
         }
+
+    fun parseMcpAppPart(
+        serverId: String,
+        toolName: String,
+        mcpUi: McpAppUiMeta?,
+        arguments: JsonObject,
+        rawResult: JsonElement,
+        parsed: ToolResultContent,
+    ): ChatMessagePart.McpApp? {
+        if (mcpUi == null || !mcpUi.hasUiResource || parsed.isError) return null
+        val rawArgs = arguments.toString().let { if (it.length <= MAX_MCP_APP_PAYLOAD_CHARS) it else "{}" }
+        val rawRes = rawResult.toString()
+        val safeRes = if (rawRes.length <= MAX_MCP_APP_PAYLOAD_CHARS) rawRes else buildJsonObject {
+            put("content", buildJsonArray {
+                add(buildJsonObject {
+                    put("type", "text")
+                    put("text", parsed.text.take(MAX_MCP_APP_PAYLOAD_CHARS - 256))
+                })
+            })
+        }.toString()
+        return ChatMessagePart.McpApp(
+            serverId = serverId,
+            toolName = toolName,
+            resourceUri = mcpUi.resourceUri,
+            title = mcpUi.title.ifBlank { toolName },
+            arguments = rawArgs,
+            resultJson = safeRes,
+        )
+    }
+
+    // 解析 resources/read 结果，提取 MCP App HTML 正文与 _meta.ui.csp 放行域名集合。
+    fun parseResourceRead(uri: String, result: JsonElement): McpAppResource {
+        val obj = result.obj() ?: throw McpException(-1, "resources/read 返回为空：$uri")
+        val item = obj["contents"]?.arr()?.firstOrNull { it.obj() != null }?.obj()
+            ?: throw McpException(-1, "resources/read 缺少 contents：$uri")
+        val html = item["text"]?.str() ?: item["blob"]?.str()?.let { b64 ->
+            runCatching { String(Base64.getDecoder().decode(b64), Charsets.UTF_8) }.getOrNull()
+        } ?: throw McpException(-1, "MCP App 资源缺少 HTML 正文：$uri")
+        val mimeType = item["mimeType"]?.str()?.takeIf { it.isNotBlank() } ?: McpJsonRpc.MCP_APP_MIME
+        val csp = item["_meta"]?.obj()?.get("ui")?.obj()?.get("csp")?.obj()
+            ?: obj["_meta"]?.obj()?.get("ui")?.obj()?.get("csp")?.obj()
+        return McpAppResource(
+            uri = item["uri"]?.str()?.takeIf { it.isNotBlank() } ?: uri,
+            html = html,
+            mimeType = mimeType,
+            connectDomains = extractCspHosts(csp?.get("connectDomains")),
+            resourceDomains = extractCspHosts(csp?.get("resourceDomains")),
+        )
+    }
+
+    private fun parseMcpUiMeta(toolObj: JsonObject, annotations: JsonObject?): McpAppUiMeta? {
+        val meta = toolObj["_meta"].obj() ?: return null
+        val uiObj = meta["ui"].obj()
+        val uri = uiObj?.get("resourceUri")?.str()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: meta["ui/resourceUri"]?.str()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: ""
+        val visibility = uiObj?.get("visibility")?.arr()
+            ?.mapNotNull { it.str()?.trim()?.lowercase(Locale.ROOT)?.takeIf { v -> v.isNotEmpty() } }
+            ?.toSet()
+            .orEmpty()
+        if (uri.isEmpty() && visibility.isEmpty()) return null
+        val title = toolObj["title"]?.str()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: annotations?.get("title")?.str()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: ""
+        return McpAppUiMeta(resourceUri = uri, visibility = visibility, title = title)
+    }
+
+    private fun extractCspHosts(element: JsonElement?): Set<String> =
+        element?.arr()?.mapNotNull { item ->
+            val raw = item.str()?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            normalizeCspHost(raw)
+        }?.toSet().orEmpty()
+
+    private fun normalizeCspHost(raw: String): String? {
+        if (raw.contains('*')) return null
+        val candidate = if (raw.contains("://")) raw else "https://$raw"
+        return runCatching { URI(candidate).host?.lowercase(Locale.ROOT)?.takeIf { it.isNotBlank() } }.getOrNull()
+    }
 
     // 解析 tools/call 结果（兼容常规结果与 tasks 完成后的内联 result）。
     fun parseToolResult(result: JsonElement, imageOutDir: File? = null): ToolResultContent {

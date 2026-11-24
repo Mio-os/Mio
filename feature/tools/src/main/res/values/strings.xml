@@ -74,6 +74,11 @@
     <string name="tools_plugin_high_risk_confirm_intro">「%1$s」申请了以下高敏数据或写入控制权限，确认后运行期将直接放行：</string>
     <string name="tools_plugin_high_risk_confirm_action">确认授权并安装</string>
     <string name="tools_plugin_section_runtime">运行与开关</string>
+    <string name="tools_plugin_section_ui">插件页面</string>
+    <string name="tools_plugin_ui_enable">启用页面</string>
+    <string name="tools_plugin_ui_open">打开页面</string>
+    <string name="tools_plugin_ui_disabled">请先启用插件与页面</string>
+    <string name="tools_plugin_ui_reload">刷新</string>
     <string name="tools_plugin_section_config">配置</string>
     <string name="tools_plugin_section_tools">工具</string>
     <string name="tools_plugin_section_info">信息</string>

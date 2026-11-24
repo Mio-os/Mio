@@ -22,6 +22,7 @@ internal fun MessagePartEntity.toPart(): ChatMessagePart? = when (type) {
     MessagePartType.DELIVERABLE -> ChatMessagePart.Deliverable(content, name.orEmpty())
     MessagePartType.WEB_SEARCH -> ChatMessagePart.WebSearch(Json.decodeFromString(content))
     MessagePartType.A2UI -> ChatMessagePart.A2ui(content)
+    MessagePartType.MCP_APP -> Json.decodeFromString<ChatMessagePart.McpApp>(content)
     MessagePartType.SUMMARY -> ChatMessagePart.Summary(
         content = content,
         foldedFromId = foldedFromId.orEmpty(),
@@ -62,6 +63,7 @@ internal fun ChatMessagePart.toPartEntity(id: String, messageId: String, index: 
     is ChatMessagePart.Deliverable -> MessagePartEntity(id, messageId, MessagePartType.DELIVERABLE, index, path, description)
     is ChatMessagePart.WebSearch -> MessagePartEntity(id, messageId, MessagePartType.WEB_SEARCH, index, Json.encodeToString(report.forStorage()))
     is ChatMessagePart.A2ui -> MessagePartEntity(id, messageId, MessagePartType.A2UI, index, raw)
+    is ChatMessagePart.McpApp -> MessagePartEntity(id, messageId, MessagePartType.MCP_APP, index, Json.encodeToString(this))
     is ChatMessagePart.Summary -> MessagePartEntity(
         id = id,
         messageId = messageId,

@@ -26,16 +26,18 @@ import com.mine.mio.core.plugin.PluginToolSpec
 import com.mine.mio.feature.tools.component.PluginInfoSection
 import com.mine.mio.feature.tools.component.PluginRuntimeStatusSection
 import com.mine.mio.feature.tools.component.PluginSettingsSection
+import com.mine.mio.feature.tools.component.PluginUiSection
 import com.mine.mio.feature.tools.component.ToolDescriptionCard
 import org.koin.androidx.compose.koinViewModel
 
-// 插件详情页：运行与开关 + 配置分组 + AI 工具描述卡 + 版本/技能/权限标签。
+// 插件详情页：运行与开关 + 独立页开关入口 + 配置分组 + AI 工具描述卡 + 版本/技能/权限标签。
 @Composable
 fun PluginDetailScreen(
     pluginId: String,
     viewModel: PluginDetailViewModel = koinViewModel(),
     onBack: () -> Unit = {},
     onOpenPermissions: (() -> Unit)? = null,
+    onOpenUi: (String) -> Unit = {},
 ) {
     val plugins by viewModel.plugins.collectAsStateWithLifecycle()
     val overrides by viewModel.overrides.collectAsStateWithLifecycle()
@@ -70,6 +72,8 @@ fun PluginDetailScreen(
                 viewModel.onSettingChange(p.manifest.id, key, value, immediate)
             },
             onEnabledChange = { viewModel.setEnabled(p.manifest.id, it) },
+            onUiEnabledChange = { viewModel.setUiEnabled(p.manifest.id, it) },
+            onOpenUi = { onOpenUi(p.manifest.id) },
             onOpenPermissions = onOpenPermissions,
         )
     }
@@ -87,6 +91,8 @@ private fun PluginDetailBody(
     onDescriptionChange: (String, String) -> Unit,
     onSettingChange: (String, String, Boolean) -> Unit,
     onEnabledChange: (Boolean) -> Unit,
+    onUiEnabledChange: (Boolean) -> Unit,
+    onOpenUi: () -> Unit,
     onOpenPermissions: (() -> Unit)?,
 ) {
     Column(
@@ -101,6 +107,15 @@ private fun PluginDetailBody(
             onEnabledChange = onEnabledChange,
             onOpenPermissions = onOpenPermissions,
         )
+        plugin.manifest.ui?.let { uiSpec ->
+            PluginUiSection(
+                title = uiSpec.title,
+                pluginEnabled = plugin.enabled,
+                uiEnabled = plugin.uiEnabled,
+                onUiEnabledChange = onUiEnabledChange,
+                onOpenUi = onOpenUi,
+            )
+        }
         if (plugin.manifest.settings.isNotEmpty()) {
             PluginSettingsSection(
                 settings = plugin.manifest.settings,
@@ -161,7 +176,7 @@ private fun PluginDetailScreenPreview() {
         SettingsPage(title = p.manifest.name, onBack = {}) {
             PluginDetailBody(
                 p, emptyMap(), emptyMap(), emptyList(), emptyList(), null, DaemonState(),
-                { _, _ -> }, { _, _, _ -> }, {}, {},
+                { _, _ -> }, { _, _, _ -> }, {}, {}, {}, {},
             )
         }
     }

@@ -48,7 +48,10 @@ data class McpServerDetailRoute(val serverId: String) : NavKey
 @Serializable
 data class AssistantLocalToolsRoute(val assistantId: String) : NavKey
 
-// 插件详情页（参数化单 entry，2026-11-09 复刻：点插件条目直进，页内 = 工具清单 + 权限 + 卸载，
-// 同本地工具/MCP 详情待遇；纯工具源，无 UI DSL）。
+// 插件详情页（参数化单 entry：点插件条目直进，页内 = 运行开关 + 独立页入口 + 配置 + 工具清单 + 权限）。
 @Serializable
 data class PluginPageRoute(val pluginId: String) : NavKey
+
+// 插件独立沙箱页（由插件 manifest.ui 声明，走 core:websandbox 离线容器与 mioApp.invoke 桥）。
+@Serializable
+data class PluginUiRoute(val pluginId: String) : NavKey

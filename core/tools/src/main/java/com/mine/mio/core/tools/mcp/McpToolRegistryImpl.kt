@@ -1,6 +1,7 @@
 package com.mine.mio.core.tools.mcp
 
 import com.mine.mio.core.domain.repository.ToolSettingsRepository
+import com.mine.mio.core.domain.tool.McpAppResource
 import com.mine.mio.core.domain.tool.McpConnectionState
 import com.mine.mio.core.domain.tool.McpOAuthCoordinator
 import com.mine.mio.core.domain.tool.McpServerStatus
@@ -13,6 +14,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -54,13 +57,14 @@ class McpToolRegistryImpl(
     override suspend fun listTools(server: McpServer): List<Tool> {
         val now = System.currentTimeMillis()
         toolsCache[server.id]?.takeIf { !it.isExpired(now) }?.let { return it.tools }
-        val client = clients.getOrPut(server.id) {
-            McpClient(http, json, server, longTaskOf(server.id), oauth, imageOutDir, backgroundTasks)
-        }
+        val client = clientFor(server)
         try {
             val snapshot = client.listTools()
             val supportsBg = backgroundTasks != null && snapshot.status.supportsTasks
-            val tools = snapshot.tools.map { McpTool(client, it, supportsBackgroundTask = supportsBg) }
+            // visibility=["app"] 的工具仅向 MCP App 页面开放，不暴露给模型工具清单。
+            val tools = snapshot.tools
+                .filter { it.mcpUi?.visibleToModel != false }
+                .map { McpTool(client, it, supportsBackgroundTask = supportsBg) }
             val expiresAt = snapshot.ttlMs?.let { now + it }
             toolsCache[server.id] = CachedTools(tools, expiresAt)
             _serverStatuses.update { it + (server.id to snapshot.status) }
@@ -75,6 +79,16 @@ class McpToolRegistryImpl(
             throw e
         }
     }
+
+    private fun clientFor(server: McpServer): McpClient = clients.getOrPut(server.id) {
+        McpClient(http, json, server, longTaskOf(server.id), oauth, imageOutDir, backgroundTasks)
+    }
+
+    override suspend fun readResource(server: McpServer, uri: String): McpAppResource =
+        clientFor(server).readResource(uri)
+
+    override suspend fun callAppTool(server: McpServer, name: String, arguments: JsonObject): JsonElement =
+        clientFor(server).callToolRaw(name, arguments)
 
     private fun longTaskOf(serverId: String): suspend () -> Boolean =
         { serverId in settings.mcpLongTaskServerIds.first() }

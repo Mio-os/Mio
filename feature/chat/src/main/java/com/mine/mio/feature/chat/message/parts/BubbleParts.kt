@@ -232,6 +232,7 @@ private fun AssistantContentBlock(
             is ChatMessagePart.Summary -> SummaryBlock(part, config)
             is ChatMessagePart.WebSearch -> NativeSearchSources(part.report)
             is ChatMessagePart.Deliverable -> Unit
+            is ChatMessagePart.McpApp -> McpAppCard(part)
             // A2UI 卡片（M2：partIndex 标渲染归属、ordinal 标账本身份；宿主由 BubbleParts 按消息建——含 A2ui part 必非空）
             is ChatMessagePart.A2ui if a2uiHost != null ->
                 A2uiCard(part, block.partIndex, a2uiOrdinal, a2uiHost, config.hazeState)
