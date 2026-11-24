@@ -386,20 +386,16 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │               ├── RichSnapshotFaces.kt · 以 Coil SVG 解码显示 Mermaid 快照。
 │   │       │   │               ├── RichContentCoordinator.kt · Mermaid 快照串行队列、去抖、代次检查及磁盘恢复。
 │   │       │   │               ├── RichContentPreheat.kt · 沿普通正文就绪窗口恢复 Mermaid SVG 快照和宽高比。
-│   │       │   │               ├── RichShellProtocol.kt · A 壳数据通道协议编解码（§3.4/D9，kotlinx.serialization 纯 JVM）：请求 {kind:render, reqId, source, theme, themeVariables} / 回执三形态（shell-ready〔壳加载即报 D11〕· rendered{svg,width,height} · error）；坏 JSON → null 丢弃不炸；reqId = 回执配对键——作废/超时后迟到回执按未知 reqId 丢（引擎侧第二道闸）
-│   │       │   │               ├── RichBridgeProtocol.kt · **T12 公用桥协议**（§3.6 二轮裁定：传输层/命令集分层——「随便谁都可以用」）：页面⇄宿主 reqId 配对 JSON 面（bridge-call / bridge-reply〔ok+result | code+error〕；与 A 壳协议同款先例）；错误码七档（malformed/unknown-command/bad-args/scope-unsupported/bridge-not-mounted/write-target-pinned/engine-rejected/internal）；**异步诚实项**——JSR `_` 函数族同步语义过进程边界不可保 ⇒ 面板按 reqId 配对 await；编解码永不抛
-│   │       │   │               ├── RichBridgeDispatcher.kt · **T12 桥分发器**（公用白名单边界）：命令注册表（fun interface + 注册期快照无锁）+ dispatch（未注册 = unknown-command；RichBridgeException 按携带码折算；意外异常兜底 internal 不静默）；新命令面 = 再写一组命令类 registerInto，本层零改动
-│   │       │   │               ├── RichBridgeMount.kt · 在激活面板上挂载 WebView 消息监听，验证来源，向命令分发器转交请求并返回回执。
-│   │       │   │               ├── MermaidThemeVariables.kt · ColorScheme → mermaid themeVariables 映射（33 键槽位——primary/secondary/tertiary 三族 + node/cluster/actor/task/error 槽位；主题底 dark?dark:default；CSS hex #RRGGBBAA alpha 在尾；主题变更失效走 spec.themeStamp 代次，本映射只管值）
+│   │       │   │               ├── RichShellProtocol.kt · A 壳数据通道协议编解码（kotlinx.serialization 纯 JVM）：请求与三态回执
+│   │       │   │               ├── MermaidThemeVariables.kt · ColorScheme → mermaid themeVariables 映射
 │   │       │   │               ├── MermaidShellEngine.kt · 通过离线 WebView 壳加载 Mermaid 并返回 SVG。
-│   │       │   │               ├── RichAspectIndex.kt · 快照**宽高比内存索引**（2026-11-14 冷启动首帧占位真值）：language|sourceHash → 宽/高，进程级 object、`@Volatile` 整表发布/无锁读；仓在**索引载入（loadedIndex）/写索引（writeIndex）/清仓（clear）**三处 publish ⇒ 组合期 `aspectFor` 同步可读、零 IO；同键多条目按 timestampMs 升序覆写留最新（与 latestKeyFor 同裁决）；键刻意不含宽桶/主题戳（截高 = 一屏时比值 = 1/屏幕比、不足一屏同比缩放 ⇒ 宽度无关）；非正比值视为坏条目返 null。治的缺陷 = 冷启动首帧只能硬编码 4:3 占位 ⇒ 真高到达一帧硬切（整块掉落 + 下方文字下移 + 跟随态误判回底）
+│   │       │   │               ├── RichAspectIndex.kt · 快照宽高比内存索引（language|sourceHash → 宽/高，无锁读）
 │   │       │   │               ├── RichContentSnapshotStore.kt · Mermaid SVG、尺寸和索引缓存。已有缓存文件沿用磁盘预算清扫。
 │   │       │   │               ├── CachedRichRenderEngine.kt · SVG 快照缓存装饰，命中即返回，未命中委托引擎。
-│   │       │   │               ├── RichContentHost.kt · 共享 WebView、Mermaid 快照和按需全屏查看的会话宿主。
-│   │       │   │               ├── RichViewportContract.kt · **视口契约唯一住处**（2026-10-11 建 · **2026-10-15 根因改判**）：**vh=0 病根因 = WebView wrap_content 布局模式致 Chromium 把排版视口高强制置 0**（视口单位按 layoutSize 解析、innerHeight 跟可见侧 ⇒ 两数分叉即签名；**布局级非设备级**，离屏快照路 measure(EXACTLY) 从来正常）+ 真机 A/B 证据表（LP `-2x-2`⇒vh=0 选项消失 / LP `-1x-1`⇒vh=764.667 正常；**触发面是 LP 不是 MeasureSpec**）+ ensureViewportMeta 供源补 meta + injectIntoHead + pinBodyHeightAtSource 供源钉像素高（含 resize 更新器；**降格为真·异常兜底**）+ CALIBRATE_VH_JS 每进程校准 + **REPAIR_VH_JS 判据改判 = 直接探 vh 通道**（旧「只看 body 高 h<24」是间接代理且根本不触发——vh=0 时 bodyH 仍 764 被钉高掩盖）+ VIEWPORT_CHANNEL_BATTERY_JS 隔离电池探针 + evalWebViewJs 挂起包装 + calibrateVhChannel（2026-10-11 自宿主迁入收口）+ **assertNotWrapContentHeight 布局模式绊线**（2026-10-15：LP.height=WRAP_CONTENT 即 `MineLog.e` 报警带归属 owner——已知唯一触发面且静默〔可见侧照常正常〕，工厂创建期 + 装载前各校一次，将来谁踩回来第一现场定罪，不必重走 A/B）+ TAG_VIEWPORT
+│   │       │   │               ├── RichContentHost.kt · 共享 WebView、Mermaid 快照和按需全屏查看的会话宿主（复用 core:websandbox 桥/视口/释放）。
 │   │       │   │               ├── RichActivationSession.kt · 全屏窗口装载时序、视觉就绪、刷新、错误重试和关闭结算。
-│   │       │   │               ├── RichContentWebViewClient.kt · 全屏 HTML 虚拟路径、APK 内资产、导航和 WebView 事件。
-│   │       │   │               ├── RichContentWebViewFactory.kt · 共享实例工厂（2026-10-11 自 RichContentHost.kt 拆出）：WebSettings 基线 = js 开·file/content 四关·LOAD_NO_CACHE·**DomStorage 开**（AI 交互页 localStorage 存状态，关=首次访问 SecurityError 初始化链死——真机实证）·缩放开 + 下载一律拒；**建实例即显式 `layoutParams = MATCH_PARENT×MATCH_PARENT`**（**2026-10-15 根治「激活层 vh=0 致选项列表塌 0」**：wrap_content 布局模式 ⇒ Chromium 强制零排版视口高 ⇒ vh/vmin=0；⚠ Compose 的 `Modifier.fillMaxSize()` 只给测量约束**不给子 View 的 LP**，故必须显式写）+ openHtmlInExternalBrowser（源码落 cache 临时文件→FileProvider content://→系统浏览器，失败不炸）
+│   │       │   │               ├── RichContentWebViewClient.kt · 基于 `SandboxWebViewClient` 的双虚拟域与本地 CDN 资产拦截适配。
+│   │       │   │               ├── RichContentWebViewFactory.kt · 委托 `createSandboxWebView` 的实例包装与外部浏览器临时导出。
 │   │       │   │               ├── RichContentWebViewWiring.kt · 共享 WebView 装配、资产域及全屏 HTML 供源。
 │   │       │   │               ├── RichContentAssetMap.kt · Mermaid 壳域、HTML 虚拟域及本地 CDN 资产映射。
 │   │       │   │               └── RichContentActivationLayer.kt · 全屏 WebView 对话框，支持 HTML 原文和 Mermaid SVG。
@@ -514,8 +510,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │           │   ├── RichContentAssetMapTest.kt · 富内容本地资产映射及 WebView 渲染壳与卡片域隔离测试。
 │   │   │           │   ├── RichContentSnapshotStoreTest.kt · SVG 落盘恢复、缓存键及磁盘预算回归。
 │   │   │           │   ├── RichAspectIndexTest.kt · 宽高比内存索引 6 例（2026-11-14）：落仓即发布 / 同键跨宽度主题取最新 / 冷启动新实例 warmUp 可读 / 清仓后读口归零 / 语言与源码哈希都参与键 / 非正比值不当真值
-│   │   │           │   ├── RichContentPolishTest.kt · 打磨件 4 例：宽度桶边界/同桶跨桶/上取整守恒 + isIdle 生命周期对账（当前时刻到期任务先 runCurrent）+ 仓 clear 再生回写
-│   │   │           │   ├── RichBridgeTest.kt · **T12 桥协议/分发器 10 例**：调用解码（合法/缺 args/坏 JSON 五形态不抛）/ 回执编码字段齐 / 截断包 reqId 正则抠取 / 分发器白名单拒（unknown-command）/ 结果透传 / 桥异常按码折算 / 意外异常兜底 internal / 协议全链字符串闭环（模拟 mount 三步拼）
+│   │   │           │   ├── RichContentPolishTest.kt · 打磨件 4 例：宽度桶边界/同桶跨桶/上取整守恒 + isIdle 生命周期对账 + 仓 clear 再生回写
 │   │   │           │   └── CachedRichRenderEngineTest.kt · 验证 Mermaid SVG 命中时跳过渲染引擎。
 │   │   │           └── HtmlPassthroughProbeTest.kt · 定性探针（无断言）：验证 intellij-markdown GFM 对原生 HTML 的原样透传（行内/块级/混合/裸 < 转义 + 用户实测片段全文 DOM 树 dump），报告落 build/html-probe.txt 与 build/html-probe-user-fragment.txt
 │   │   ├── src/androidTest/          · 真机 Compose 渲染冒烟（JUnit4 AndroidJUnitRunner + createComposeRule；runner + androidTest 三件套在 build.gradle.kts 已配）
@@ -3007,6 +3002,21 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   └── res/values/strings.xml · 共享图片预览文案。
 │   │       └── test/java/com/mine/mio/core/mediaview/
 │   │           └── MotionPhotoReaderTest.kt · 通用实况、OPPO 尾部、关闭与截断等解析回归。
+│   ├── websandbox/                 · 公共受控 WebView 沙箱底座（供聊天富内容、插件独立页与 MCP Apps 复用，独立 `MioSandbox` Profile 与 `MioBrowser` Cookie 物理隔离）。
+│   │   ├── build.gradle.kts        · Compose、androidx.webkit、serialization 与 JUnit5 单测依赖。
+│   │   └── src/
+│   │       ├── main/java/com/mine/mio/core/websandbox/
+│   │       │   ├── SandboxWebViewFactory.kt · 安全 WebView 工厂（`MioSandbox` Profile、MATCH_PARENT、file/content 四关、禁下载）与安全释放。
+│   │       │   ├── SandboxViewportContract.kt · 视口防塌契约（`assertNotWrapContentHeight` / `ensureViewportMeta` / `injectIntoHead` / `pinBodyHeightAtSource` / `calibrateVhChannel`）。
+│   │       │   ├── SandboxWebViewClient.kt · 虚拟域与外网策略门控（`Offline` / `AllowHttpsHosts`）、外链外抛、MIME/CORS 辅助与崩溃回调。
+│   │       │   ├── SandboxThemeCss.kt · Material3 ColorScheme → `--mio-*` CSS 变量表与热更新脚本。
+│   │       │   ├── SandboxBridgeProtocol.kt · 纯 JVM reqId 双向 JSON 桥编解码协议。
+│   │       │   ├── SandboxBridgeDispatcher.kt · 纯 JVM 命令注册表与白名单分发器。
+│   │       │   ├── SandboxBridgeMount.kt · `SandboxMessageMount`（原始 WebMessageListener，供 MCP Apps 等自定义协议）与 `SandboxBridgeMount`（命令分发桥挂载器）。
+│   │       │   └── SandboxWebViewContainer.kt · Compose 通用沙箱 WebView 容器壳（生命周期释放、主题同步、渲染进程崩溃兜底重载）。
+│   │       └── test/java/com/mine/mio/core/websandbox/
+│   │           ├── SandboxBridgeTest.kt · 通用桥协议与分发器 10 例单测。
+│   │           └── SandboxContractTest.kt · Profile 隔离、外网策略、视口契约与主题 CSS 变量 4 例单测。
 │   ├── editor/                     · **高级文本编辑器（2026-11-14 立项，面向工作区大文本）**：公共件，认识「文本」不认识任何业务实体；渲染模型 = **分块虚拟化**（LazyColumn 里每块独立 BasicTextField，屏幕外不组合 ⇒ 排版成本恒等于可见区，与文件大小/格式无关——这是大文件可编辑的数学基础，BasicTextField 自身不做布局虚拟化）；文本模型 = 间隙缓冲 + 行偏移 IntArray（增量维护，刻意不用 String/List&lt;String&gt;/全文快照撤销）；容量 = 动态上限 `min(堆×0.35÷2.2, 64MB)` 下限 8MB + 三档降级（可编辑→只读→外部打开）；回归门 = :core:editor:testDebugUnitTest
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（android-library + compose，api 暴露 core:model + core:highlight）
 │   │   ├── AndroidManifest.xml     · 模块清单（Android library）

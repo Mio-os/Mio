@@ -1,11 +1,20 @@
 package com.mine.mio.feature.chat.message.parts.richtext.richcontent
 
 import android.content.Context
-import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.material3.ColorScheme
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.log.ProbeGate
+import com.mine.mio.core.websandbox.REPAIR_VH_JS
+import com.mine.mio.core.websandbox.SandboxBridgeDispatcher
+import com.mine.mio.core.websandbox.SandboxBridgeMount
+import com.mine.mio.core.websandbox.VIEWPORT_CHANNEL_BATTERY_JS
+import com.mine.mio.core.websandbox.assertNotWrapContentHeight
+import com.mine.mio.core.websandbox.calibrateVhChannel
+import com.mine.mio.core.websandbox.ensureViewportMeta
+import com.mine.mio.core.websandbox.evalWebViewJs
+import com.mine.mio.core.websandbox.pinBodyHeightAtSource
+import com.mine.mio.core.websandbox.releaseSandboxWebView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -49,10 +58,11 @@ internal class RichContentHost(
         load = ::loadActivationContent,
     )
 
-    private val bridgeMount: RichBridgeMount = RichBridgeMount(
-        scope,
-        RichBridgeDispatcher(), // 命令集空置：新命令面注册进分发器即可
-        setOf(SHELL_ORIGIN, RichContentAssetMap.CARD_ORIGIN), // 真源门（A 壳 + 卡片域；安全边界 = 命令白名单）
+    private val bridgeMount: SandboxBridgeMount = SandboxBridgeMount(
+        scope = scope,
+        dispatcher = SandboxBridgeDispatcher(), // 命令集空置：新命令面注册进分发器即可
+        allowedOriginRules = setOf(SHELL_ORIGIN, RichContentAssetMap.CARD_ORIGIN), // 真源门（A 壳 + 卡片域；安全边界 = 命令白名单）
+        logTag = "RichBridgeMount",
     )
 
     private var vhBroken: Boolean? = null // 进程级校准：本机 WebView 的 vh 通道坏否（见 RichViewportContract）
@@ -115,7 +125,7 @@ internal class RichContentHost(
     }
 
     private fun destroySharedWebView() {
-        webView?.let { (it.parent as? ViewGroup)?.removeView(it); runCatching { it.destroy() } }
+        webView?.let(::releaseSandboxWebView)
         webView = null
     }
 
