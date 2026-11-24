@@ -200,13 +200,80 @@
         return describe(entry.node).key === entry.key ? entry.node : null;
     }
 
+    function matchesNeedle(candidate, needle, exact) {
+        const a = text(candidate, 500).toLowerCase();
+        const b = text(needle, 500).toLowerCase();
+        if (!b) return true;
+        return exact ? a === b : a.includes(b);
+    }
+
+    function locatorScope(within) {
+        if (!within) return document;
+        try {
+            const el = document.querySelector(within);
+            if (el) return el;
+        } catch (_) {}
+        return document;
+    }
+
+    function resolveLocator(loc) {
+        if (!loc || typeof loc !== 'object') return null;
+        const by = (loc.by || '').toLowerCase();
+        const needle = loc.value ?? '';
+        const exact = !!loc.exact;
+        const index = Math.max(0, Number(loc.index) || 0);
+        const root = locatorScope(loc.within);
+        const withinRegion = loc.within && root === document ? loc.within.toLowerCase() : '';
+        const inRegion = node => !withinRegion || region(node).toLowerCase().includes(withinRegion);
+        let matches = [];
+        if (by === 'css') {
+            try {
+                matches = Array.from(root.querySelectorAll(needle)).filter(n => bounds(n) && inRegion(n));
+            } catch (_) { return null; }
+        } else if (by === 'role') {
+            const wantRole = (loc.role || '').toLowerCase();
+            for (const node of root.querySelectorAll(selector)) {
+                if (!bounds(node) || !inRegion(node)) continue;
+                const info = describe(node);
+                const explicit = (node.getAttribute('role') || '').toLowerCase();
+                const roleMatch = !wantRole || explicit === wantRole || info.kind === wantRole || info.toggleType === wantRole ||
+                    (wantRole === 'textbox' && info.kind === 'input');
+                if (roleMatch && matchesNeedle(info.name, needle, exact)) matches.push(node);
+            }
+        } else if (by === 'label') {
+            for (const node of root.querySelectorAll(selector)) {
+                if (!bounds(node) || !inRegion(node)) continue;
+                if (matchesNeedle(label(node), needle, exact)) matches.push(node);
+            }
+        } else if (by === 'placeholder') {
+            for (const node of root.querySelectorAll('input,textarea,[placeholder]')) {
+                if (!bounds(node) || !inRegion(node)) continue;
+                const ph = node.getAttribute('placeholder') || '';
+                if (ph && matchesNeedle(ph, needle, exact)) matches.push(node);
+            }
+        } else if (by === 'text') {
+            const controls = Array.from(root.querySelectorAll(selector))
+                .filter(n => bounds(n) && inRegion(n) && matchesNeedle(describe(n).name || n.innerText || n.textContent, needle, exact));
+            if (controls.length) {
+                matches = controls;
+            } else {
+                const all = Array.from(root.querySelectorAll('a,button,label,span,div,p,li,h1,h2,h3,h4,h5,h6,td,th'))
+                    .filter(n => bounds(n) && inRegion(n) && matchesNeedle(n.innerText ?? n.textContent, needle, exact));
+                // 优先取最内层叶子元素，避免命中整页容器 div。
+                matches = all.filter(n => !all.some(other => other !== n && n.contains(other)));
+            }
+        }
+        return matches[index] || null;
+    }
+
     async function verifyFormValue(node, command, expected, read) {
         node.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
         node.dispatchEvent(new Event('change', { bubbles: true }));
         // Read on the next task so synchronous handlers and their microtasks have run.
         await new Promise(done => setTimeout(done, 0));
         syncTargets();
-        if (resolve(command) !== node) return { status: 'result_unconfirmed' };
+        const stillValid = command.locator ? node.isConnected : resolve(command) === node;
+        if (!stillValid) return { status: 'result_unconfirmed' };
         return { status: 'dispatched', form: read(node, expected) };
     }
 
@@ -270,7 +337,9 @@
         const source = documentId, before = scrollPosition();
         const start = performance.now();
         let last = before, changedAt = start;
-        window.scrollBy({ top: innerHeight * .8 * (direction === 'up' ? -1 : 1) });
+        if (direction === 'top') window.scrollTo({ top: 0 });
+        else if (direction === 'bottom') window.scrollTo({ top: Math.max(before.max, (document.scrollingElement || document.documentElement).scrollHeight) });
+        else window.scrollBy({ top: innerHeight * .8 * (direction === 'up' ? -1 : 1) });
         // The page may use smooth scrolling, snapping, or grow as it scrolls.
         // Sample the visible position and extent together without dispatching a second scroll.
         for (;;) {
@@ -293,11 +362,22 @@
     async function act(command) {
         syncTargets();
         if (command.action === 'scroll') return scrollPage(command.direction);
-        if (frames.has(command.id)) return frames.act(command);
-        const node = resolve(command);
-        if (!node) return { status: 'stale_target' };
+        if (command.action === 'scroll_to' && !command.id && !command.locator) return scrollPage(command.direction || 'top');
+        if (!command.locator && frames.has(command.id)) return frames.act(command);
+        const node = command.locator ? resolveLocator(command.locator) : resolve(command);
+        if (!node) return { status: command.locator ? 'locator_not_found' : 'stale_target' };
+        if (command.action === 'scroll_to') {
+            const source = documentId, before = scrollPosition();
+            node.scrollIntoView({ block: 'center', inline: 'nearest' });
+            await new Promise(done => setTimeout(done, 60));
+            const current = scrollPosition();
+            return { status: 'dispatched', scrollDocument: source, scroll_result: {
+                unit: 'css_px', before_y: before.y, after_y: current.y, delta_y: current.y - before.y,
+                max_y: current.max, at_top: current.y <= 0, at_bottom: current.max - current.y < 1, settled: true,
+            } };
+        }
         if (disabled(node)) return { status: 'disabled' };
-        if (describe(node).manual) return { status: 'needs_user' };
+        if (command.action !== 'hover' && describe(node).manual) return { status: 'needs_user' };
         let rect = bounds(node);
         if (!rect) return { status: 'hidden' };
         if (geometry(node, rect, viewport()).visibility === 'offscreen') node.scrollIntoView({ block: 'center', inline: 'nearest' });
@@ -311,6 +391,15 @@
             const front = document.elementFromPoint(u * innerWidth, v * innerHeight);
             if (!front || (!node.contains(front) && front.closest('label')?.control !== node)) return { status: 'covered' };
         }
+        if (command.action === 'hover') {
+            const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+            const init = { bubbles: true, cancelable: true, clientX: cx, clientY: cy };
+            for (const type of ['pointerover', 'pointerenter', 'mouseover', 'mouseenter', 'mousemove']) {
+                try { node.dispatchEvent(new MouseEvent(type, init)); } catch (_) {}
+            }
+            return { status: 'dispatched' };
+        }
+        if (command.action === 'clear') return fill(node, { ...command, value: '' });
         if (command.action === 'click') {
             if (typeof node.click !== 'function') return { status: 'needs_user' };
             // A link can repaint the outgoing document before WebView receives its first navigation callback.
@@ -448,7 +537,34 @@
             const present = command.frameWait ? await frames.wait(command.frameWait, command.waitText) : waitTextPresent(command.waitText);
             publish(true);
             const content = command.content ? globalThis.mineBrowserContent(command.content, bounds) : {};
-            post({ event: 'reply', request: command.request, documentId, result: { text: pageText(), waitTextPresent: present, ...content } });
+            const fullText = pageText();
+            const textOffset = Math.max(0, Number(command.textOffset) || 0);
+            const textWindow = command.textOffset != null ? fullText.slice(textOffset, textOffset + 3600) : fullText;
+            const nextTextOffset = command.textOffset != null && textOffset + 3600 < fullText.length ? textOffset + 3600 : undefined;
+            post({ event: 'reply', request: command.request, documentId, result: {
+                text: textWindow,
+                text_total: fullText.length,
+                ...(nextTextOffset != null ? { next_text_offset: nextTextOffset } : {}),
+                waitTextPresent: present,
+                ...content,
+            } });
+        } else if (command.op === 'wait_check') {
+            const cond = command.condition;
+            const val = command.value || '';
+            let matched = false;
+            if (cond === 'text_appear') matched = !!waitTextPresent(val);
+            else if (cond === 'text_disappear') matched = !waitTextPresent(val);
+            else if (cond === 'selector_appear' || cond === 'selector_disappear') {
+                let exists = false;
+                try {
+                    const el = document.querySelector(val);
+                    exists = !!(el && getComputedStyle(el).display !== 'none');
+                } catch (_) {}
+                matched = cond === 'selector_appear' ? exists : !exists;
+            } else if (cond === 'url_contains') {
+                matched = location.href.toLowerCase().includes(val.toLowerCase());
+            }
+            post({ event: 'reply', request: command.request, documentId, result: { matched, url: location.href } });
         } else if (command.op === 'act') {
             let result, presentBefore;
             try {

@@ -1346,18 +1346,26 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── src/main/assets/browser-use.js · 文档内控件编号、命中检测、目标指认和网页动作
 │   │   ├── src/main/java/com/mine/mio/core/browser/
 │   │   │   ├── BrowserActionObservation.kt · 点击落点、导航完成、文档稳定性与动作后观察
+│   │   │   ├── BrowserActionTools.kt · browser_act（含 Playwright locator）、browser_touch、browser_eval、browser_cookies
 │   │   │   ├── BrowserBridge.kt · 隔离脚本消息、通道与控件重建请求
+│   │   │   ├── BrowserEvalAndCookies.kt · 主世界 JS/Promise 受控求值与 MioBrowser 专属单站 Cookie 诊断/清理
 │   │   │   ├── BrowserFrameRelay.kt · 按 WebView 的隔离通道转发 iframe 消息，核对待执行动作
 │   │   │   ├── BrowserHistoryTrace.kt · 导航调用与前后原生历史、索引和跳过条目的对照
+│   │   │   ├── BrowserInteractiveOps.kt · 等待、活页深读、截屏、按键/原生触控、JS 求值与 Cookie 会话操作
 │   │   │   ├── BrowserLoadFailure.kt · 主框架失败的类别、请求地址、错误码及说明
-│   │   │   ├── BrowserNativeInput.kt · WebView 原生 MotionEvent 触控点击派发与命中回退（isTrusted=true / User Activation）
+│   │   │   ├── BrowserNativeInput.kt · WebView 原生 MotionEvent（tap/double_tap/long_press/swipe）与 KeyEvent 派发
 │   │   │   ├── BrowserPageNavigation.kt · 历史动作、尾斜杠归一、导航提交与 SPA 稳定快照确认
+│   │   │   ├── BrowserReadEngine.kt · 活页只读 cloneNode 去噪深读（Markdown/HTML/Text 分块回读，复用 WebGrabTextPipeline）
+│   │   │   ├── BrowserReadTools.kt · browser_observe、browser_read、browser_screenshot、browser_wait
+│   │   │   ├── BrowserScreenshot.kt · WebView 可视区截屏（可选 0..1000 网格）与缓存滚动清理
 │   │   │   ├── BrowserSession.kt · Activity 多标签浏览器会话、用户手动控制与 Agent 工具动作执行
 │   │   │   ├── BrowserSessionCoordinator.kt · 多标签页生命周期、暂停门与 WebView/WebChromeClient 导航回调协调器
+│   │   │   ├── BrowserSessionOps.kt · 全局实例启停/关闭、多标签池操作、增强打开与人工交接
+│   │   │   ├── BrowserSessionTools.kt · browser_session、browser_tabs、browser_open、browser_handoff
 │   │   │   ├── BrowserTabRuntime.kt · 单标签运行时状态、地址栏输入解析与去 `; wv` UA 工具函数
 │   │   │   ├── BrowserState.kt · 控件快照、多标签摘要、面板状态与表单校验回执
 │   │   │   ├── BrowserTextWait.kt · 等待动作后新出现的文字并返回确认状态
-│   │   │   ├── BrowserTools.kt · browser_open、browser_observe、browser_act
+│   │   │   ├── BrowserTools.kt · 统一 Browser use 12 工具装配入口、Schema 构造与公共回执协议
 │   │   │   └── BrowserWebView.kt · 网页导航、独立 MioBrowser Profile、WebChromeClient 多窗口与 UA 配置
 │   │   └── src/test/java/com/mine/mio/core/browser/
 │   │       ├── BrowserActionObservationTest.kt · 重定向、页内导航、超时与文字证据的回归
@@ -1365,7 +1373,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── BrowserFrameRelayTest.kt · 验证通道归属、来源、导航清理和过期动作
 │   │       ├── BrowserHistoryTraceTest.kt · 诊断回执关联原始调用、历史索引及重复 URL
 │   │       ├── BrowserLoadFailureTest.kt · HTTP、网络及证书失败、迟到回调与重新导航
-│   │       ├── BrowserPageNavigationTest.kt · 历史导航、旧引用失效和手动交回回归
+│   │       ├── BrowserM3ToolsTest.kt · M3 统一 12 工具组、Playwright locator、坐标/按键、Cookie 脱敏与共享文本管线单测
+│   │       ├── BrowserPageNavigationTest.kt · 历史导航、尾斜杠归一、SPA 稳定等待与手动交回回归
 │   │       ├── BrowserSnapshotTest.kt · 筛选、来源、文档引用、表单回执与分页正文
 │   │       └── BrowserTextWaitTest.kt · 初始匹配、延迟出现、超时和接管回归
 │   ├── comfy/ · 工作流文档、官方节点、导入导出和执行图编译（JVM）
@@ -2307,6 +2316,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── SessionConfigTools.kt · 配置层两件（**M3**）：session_config_update（写本会话快照 = UI 聊天面板同一口，**当前会话下一步即生效**，是「让助手级绑定改动当轮生效」的唯一合法途径）/ global_config_update（写全局种子 = 设置›全局配置页同一口，只影响之后新建助手）；引用存在性校验共用
 │   │   │   │   └── JsonArgs.kt · 入参取值宽容层（类型不符 = 未提供；空数组 ≠ 缺键；数字不悄悄转 id）
 │   │   │   │   ├── WebGrabTools.kt · 工具壳（url_content 定义四参 url/format/slice/script + 四参解析 + 委派组装 + fail 统一 ❌ 前缀；webGrabTools(context) 聚合；loadTurndown 从 assets 读 26KB 一次并 AtomicReference 缓存）
+│   │   │   │   ├── WebGrabTextPipeline.kt · 对外公开的网页正文格式/Turndown 资产加载/Markdown 修正/slice/行号与正则筛选共享门面（供 core:browser 的 browser_read 零复制复用）
 │   │   │   │   ├── WebGrabEngine.kt · 引擎门面（串行闸 = 模块级 SHARED_GATE——**与谷歌工具组共用同一把 Mutex，跨装配实例也互斥（#83）** + 常量真源：加载 20s / 判稳 250ms×16 / 分块 10 万字符 / 上限 2M / 视口宽=屏宽高=3 屏；UA 常量已删——一律取系统真实值，见 WebGrabHeaders）
 │   │   │   │   ├── WebGrabSession.kt · 单次抓取状态机（全主线程 Handler 推进）：建 detached WebView → loadUrl（带 Referer/Accept-Language）→ onPageFinished（只认首次）→ 伪造 visibilityState=visible → 轮询 textContent.length 判稳 → 注入格式脚本 → 分块读回 → 销毁；finished 单终态（超时/页面事件/JS 回执/取消一律丢弃）
 │   │   │   │   ├── WebGrabViewFactory.kt · 抓取用 WebView 的建视图与销毁（Events 回调接口把页面事件回给会话）：MATCH_PARENT LP + 真实 UA（只剥 `; wv`，**禁止伪造版本号**——与 Sec-CH-UA 矛盾是 429 直接成因）+ 关图片媒体 file/content + LOAD_DEFAULT；layoutViewport 造 3 屏视口；destroy 先摘回调再销毁
