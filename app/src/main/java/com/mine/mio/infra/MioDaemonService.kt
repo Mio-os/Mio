@@ -12,6 +12,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import androidx.core.content.edit
 import com.mine.mio.MainActivity
 import com.mine.mio.R
 import com.mine.mio.core.domain.tool.DaemonState
@@ -80,12 +81,15 @@ class MioDaemonService : Service() {
 
     private fun acquireWakeLock() {
         val current = wakeLock
-        if (current != null && current.isHeld) return
+        if (current != null && current.isHeld) {
+            runCatching { current.acquire(WAKELOCK_TIMEOUT_MS) }
+            return
+        }
         val pm = getSystemService(PowerManager::class.java) ?: return
         runCatching {
             val lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Mio:ChannelDaemonWakeLock")
             lock.setReferenceCounted(false)
-            lock.acquire()
+            lock.acquire(WAKELOCK_TIMEOUT_MS)
             wakeLock = lock
         }.onFailure { MineLog.w("MioDaemon", "申请 PARTIAL_WAKE_LOCK 失败", it) }
     }
@@ -99,17 +103,15 @@ class MioDaemonService : Service() {
 
     private fun publishNotification(activeCount: Int) {
         val manager = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "后台通道与保活服务",
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = "维持已启用的扩展插件通道与后台任务运行"
-                setShowBadge(false)
-            }
-            manager?.createNotificationChannel(channel)
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            "后台通道与保活服务",
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = "维持已启用的扩展插件通道与后台任务运行"
+            setShowBadge(false)
         }
+        manager?.createNotificationChannel(channel)
         val openIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -145,6 +147,7 @@ class MioDaemonService : Service() {
         private const val KEY_SHOULD_RUN = "should_run"
         private const val KEY_ACTIVE_COUNT = "active_count"
         private const val RESTART_ALARM_REQ = 0x4D4950
+        private const val WAKELOCK_TIMEOUT_MS = 12L * 60 * 60 * 1000
 
         private val _state = MutableStateFlow(DaemonState())
         val state: StateFlow<DaemonState> = _state.asStateFlow()
@@ -175,11 +178,10 @@ class MioDaemonService : Service() {
             val app = context.applicationContext
             lastActiveCount = activeCount
             val shouldRun = activeCount > 0
-            app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(KEY_SHOULD_RUN, shouldRun)
-                .putInt(KEY_ACTIVE_COUNT, activeCount)
-                .apply()
+            app.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit {
+                putBoolean(KEY_SHOULD_RUN, shouldRun)
+                putInt(KEY_ACTIVE_COUNT, activeCount)
+            }
 
             if (shouldRun) {
                 startSafe(app, activeCount)
@@ -199,11 +201,7 @@ class MioDaemonService : Service() {
             val intent = Intent(app, MioDaemonService::class.java)
                 .putExtra(EXTRA_ACTIVE_COUNT, activeCount)
             runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    app.startForegroundService(intent)
-                } else {
-                    app.startService(intent)
-                }
+                app.startForegroundService(intent)
             }.onFailure { e ->
                 val msg = "${e.javaClass.simpleName}: ${e.message ?: "启动受限"}"
                 MineLog.w("MioDaemon", "拉起后台保活服务受系统限制：$msg", e)
