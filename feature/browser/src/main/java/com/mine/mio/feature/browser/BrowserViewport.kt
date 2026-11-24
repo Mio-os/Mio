@@ -1,44 +1,43 @@
 package com.mine.mio.feature.browser
 
 import android.view.View
-import android.view.ViewGroup
 import android.webkit.WebView
-import android.widget.FrameLayout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.viewinterop.AndroidView
 
-// 真实窗口尺寸承载 WebView：直接按窗口实际宽高排布（文字清晰、原生触摸零逆矩阵偏差）。
+// 固定逻辑视口承载 WebView：外层等比缩放时通过 BrowserTouchHost 逆矩阵修正触摸坐标，支持多指缩放与滚动。
 @Composable
 internal fun BrowserViewport(view: WebView?, interactive: Boolean, modifier: Modifier = Modifier) {
     if (view == null) return
     key(view) {
+        val host = remember(view) { BrowserTouchHost(view.context, view) }
         AndroidView(
-            factory = { ctx ->
-                (view.parent as? ViewGroup)?.removeView(view)
-                FrameLayout(ctx).apply {
-                    addView(
-                        view,
-                        FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                        ),
-                    )
-                }
+            factory = { host },
+            modifier = modifier.fillMaxSize().onGloballyPositioned { coordinates ->
+                val origin = coordinates.localToRoot(Offset.Zero)
+                val x = coordinates.localToRoot(Offset(1f, 0f)) - origin
+                val y = coordinates.localToRoot(Offset(0f, 1f)) - origin
+                host.updateTransform(BrowserInputTransform(x.x, y.x, x.y, y.y))
             },
-            modifier = modifier.fillMaxSize(),
-            update = { host ->
-                host.visibility = if (interactive) View.VISIBLE else View.INVISIBLE
-                host.alpha = if (interactive) 1f else 0f
-                host.importantForAccessibility = if (interactive) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            update = {
+                it.visibility = if (interactive) View.VISIBLE else View.INVISIBLE
+                it.alpha = if (interactive) 1f else 0f
+                it.importantForAccessibility = if (interactive) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
                 else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                 if (!interactive && view.hasFocus()) view.clearFocus()
                 view.isFocusableInTouchMode = interactive
                 view.isFocusable = interactive
+                it.setOnTouchListener(if (interactive) null else ignoreTouch)
             },
-            onRelease = { host -> host.removeView(view) },
+            onRelease = { it.removeView(view) },
         )
     }
 }
+
+private val ignoreTouch = View.OnTouchListener { _, _ -> true }

@@ -105,26 +105,31 @@ Mio/  (D:\Mine\MineChat)
 │       └── startup-prof.txt          · 启动子集 profile（startup dex 布局优化专用）
 │
 ├── feature/                        · ② 功能模块层（19 页面各一 android-library，仅依赖 core:model + core:domain + core:designsystem；chat 另依赖 core:renderengine 渲染引擎 + core:highlight 语法高亮引擎）
-│   ├── browser/ · 真浏览器多标签与独立比例浮窗 UI
+│   ├── browser/ · 两层封装浏览器（内层浏览器外壳 + 外层整窗等比自由小窗）
 │   │   ├── build.gradle.kts · Android 和 Compose 配置
 │   │   ├── src/main/java/com/mine/mio/feature/browser/
 │   │   │   ├── BrowserPane.kt · 浏览器会话订阅、目标引用回调和浮窗动作装配
-│   │   │   ├── BrowserFloatingWindow.kt · 真实尺寸窗口宿主、最小化零触区保活与返回键网页后退
-│   │   │   ├── BrowserViewport.kt · 真实尺寸 WebView 挂载与焦点控制
-│   │   │   ├── BrowserTopBar.kt · 可编辑地址栏、2dp 加载进度条、刷新/停止与顶栏拖窗
-│   │   │   ├── BrowserBottomBar.kt · 底部 5 键导航栏（后退/前进/新建/窗口数/更多）与小窗缩放柄
+│   │   │   ├── BrowserFloatingWindow.kt · 外层自由小窗宿主（非缩放顶边拖柄、整条底边与左右下角缩放带、右上角默认停靠与保活收胶囊）
+│   │   │   ├── BrowserScaledLayout.kt · 固定逻辑视口测量一次、外层 graphicsLayer 整窗等比缩放与最小化 0×0 保活
+│   │   │   ├── BrowserTouchHost.kt · 原生 AndroidView 触摸边界逆矩阵变换（覆盖多指缩放与历史采样点）
+│   │   │   ├── BrowserInputTransform.kt · 2×2 局部坐标轴缩放/旋转求逆纯函数
+│   │   │   ├── BrowserViewport.kt · 固定逻辑视口 WebView 挂载与 BrowserTouchHost 坐标同步
+│   │   │   ├── BrowserTopBar.kt · 内层顶栏（可编辑地址/搜索框、2dp 加载进度条、刷新/停止、最小化与全屏切换）
+│   │   │   ├── BrowserBottomBar.kt · 内层底栏 5 键均分（后退/前进/新建/标签数/更多），随整窗等比缩放永不挤出
+│   │   │   ├── BrowserHomeTab.kt · 空白新标签主页（居中大号网址/搜索输入框）
 │   │   │   ├── BrowserTabSwitcher.kt · 多标签页管理面板（新建/切换/单个关闭）
-│   │   │   ├── BrowserWindowGeometry.kt · 全屏/小窗/胶囊几何与独立 9:16、3:4、16:9 小窗比例
+│   │   │   ├── BrowserWindowGeometry.kt · 固定逻辑视口 + 等比缩放几何、默认右上角停靠、底边/下角缩放与多逻辑屏比例切换
 │   │   │   ├── BrowserWindowState.kt · 可保存的显示状态、地址编辑态与窗内子页选择
-│   │   │   ├── BrowserWindowMotion.kt · 按钮驱动的位置与尺寸平滑动效
-│   │   │   ├── BrowserWindowGestures.kt · 顶栏、角部缩放柄和胶囊共用的直接拖动手势
-│   │   │   ├── BrowserWindowChrome.kt · 完整浏览器外壳、空白新标签页与工具/比例/Agent 协作面板
+│   │   │   ├── BrowserWindowMotion.kt · 按钮驱动的位置与缩放比例平滑动效
+│   │   │   ├── BrowserWindowGestures.kt · 顶边拖柄、底边/角部缩放带和胶囊共用的直接拖动手势
+│   │   │   ├── BrowserWindowChrome.kt · 内层浏览器外壳装配（顶栏 + 内容/主页/标签/工具/控件筛选 + 底栏）
 │   │   │   ├── BrowserWindowCapsule.kt · 最小化胶囊（站点/标签数/状态）、还原与双向自由拖动
-│   │   │   ├── BrowserWindowDimens.kt · 浏览器顶底栏与浮窗共享尺寸
+│   │   │   ├── BrowserWindowDimens.kt · 浏览器内外层共享尺寸
 │   │   │   └── BrowserTargets.kt · 控件筛选、类型切换和目标列表
 │   │   ├── src/main/res/values/strings.xml · 浏览器界面文案
 │   │   └── src/test/java/com/mine/mio/feature/browser/
-│   │       ├── BrowserWindowGeometryTest.kt · 独立小窗比例、真实重排、阈值收起与键盘投影回归
+│   │       ├── BrowserInputTransformTest.kt · 等比小窗触摸逆矩阵、双指与祖先变换回归
+│   │       ├── BrowserWindowGeometryTest.kt · 固定逻辑视口、底边/下角等比缩放、阈值收起与键盘投影回归
 │   │       └── BrowserCapsulePositionTest.kt · 胶囊双向拖动、四边约束与位置保持回归
 │   ├── chat/                       · 聊天核心（namespace com.mine.mio.feature.chat）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/renderengine/highlight；显式 androidx.core.ktx；buildConfig=true——高频日志埋点经 BuildConfig.DEBUG 加闸，release 由 R8 移除；androidTest 基建 testInstrumentationRunner + junit 三件套；testImplementation junit5 + coroutines-test〔虚拟时钟，协调器测试专用，零 APK 影响〕；implementation androidx.webkit〔A 壳 WebViewAssetLoader + WebMessageListener〕+ coil-svg〔A 类快照矢量解码 D12，T6〕；testOptions.unitTests.isReturnDefaultValues=true〔2026-10-18 r2：JVM 单测踏进 groupMessageParts 的 debug 日志路径，桩返回默认值而非抛 not mocked——只影响单测进程〕）

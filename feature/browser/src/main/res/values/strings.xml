@@ -35,7 +35,8 @@
     <string name="browser_needs_user">需手动操作</string>
     <string name="browser_selected">已指定 #%1$s</string>
     <string name="browser_window_capsule">轻点还原浏览器，按住自由移动</string>
-    <string name="browser_window_resize">拖动缩放窗口</string>
+    <string name="browser_window_drag">按住拖动浮窗</string>
+    <string name="browser_window_resize">拖动底边或下角缩放窗口</string>
     <string name="browser_window_minimize">最小化</string>
     <string name="browser_window_maximize">最大化</string>
     <string name="browser_window_restore">小窗</string>
