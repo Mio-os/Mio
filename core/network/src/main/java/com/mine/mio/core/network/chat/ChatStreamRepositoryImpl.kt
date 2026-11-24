@@ -240,33 +240,32 @@ class ChatStreamRepositoryImpl(
                             break
                         }
                     }
-                    // 流尾收齐本轮全部工具调用，先于 Done 发出；名字没收全的调用直接丢弃
-                    val pendingCalls = toolCallsAcc.entries.mapNotNull { (index, acc) ->
-                        val name = acc.name.orEmpty()
-                        if (name.isBlank()) return@mapNotNull null
-                        val arguments = acc.arguments.toString()
-                            .takeIf { it.isNotBlank() }
-                            ?.let { runCatching { streamJson.parseToJsonElement(it).jsonObjectOrNull }.getOrNull() }
-                            ?: buildJsonObject { }
-                        ToolCall(acc.id ?: "call_$index", name, arguments, acc.thoughtSignature)
-                    }
-                    if (pendingCalls.isNotEmpty()) deliver(ChatStreamEvent.ToolCalls(pendingCalls))
-                    // 块序列按 index 升序还原位次，先于 Done 发出
-                    if (blockOrder.isNotEmpty()) {
-                        deliver(ChatStreamEvent.ContentOrder(blockOrder.toSortedMap().values.toList()))
-                    }
-                    // 协议专有块封块回传，先于 Done 发出；无签名的块丢弃
-                    nativeBlocksAcc.values.forEach { acc ->
-                        format.buildNativeBlock(acc)?.let { deliver(ChatStreamEvent.NativeBlockReceived(it)) }
-                    }
+                    // 流尾仅在收到结束标记且所有非空工具参数合法 JSON 时放行工具执行；截断/畸形直接报错。
+                    val streamCompleted = parserDone || sawEndSentinel
+                    var malformedToolCall: String? = null
+                    val pendingCalls = if (streamCompleted) {
+                        toolCallsAcc.entries.mapNotNull { (index, acc) ->
+                            val name = acc.name.orEmpty()
+                            if (name.isBlank()) return@mapNotNull null
+                            val rawArgs = acc.arguments.toString()
+                            val arguments = if (rawArgs.isBlank()) buildJsonObject { } else {
+                                runCatching { streamJson.parseToJsonElement(rawArgs).jsonObjectOrNull }.getOrNull()
+                                    ?: run { malformedToolCall = name; return@mapNotNull null }
+                            }
+                            ToolCall(acc.id ?: "call_$index", name, arguments, acc.thoughtSignature)
+                        }
+                    } else emptyList()
                     when {
-                        parserDone || sawEndSentinel || (!endedByParser && pendingCalls.isNotEmpty()) -> {
+                        malformedToolCall != null -> deliver(ChatStreamEvent.Failed("工具调用「$malformedToolCall」参数 JSON 不完整或格式错误"))
+                        streamCompleted -> {
+                            if (pendingCalls.isNotEmpty()) deliver(ChatStreamEvent.ToolCalls(pendingCalls))
+                            if (blockOrder.isNotEmpty()) deliver(ChatStreamEvent.ContentOrder(blockOrder.toSortedMap().values.toList()))
+                            nativeBlocksAcc.values.forEach { acc -> format.buildNativeBlock(acc)?.let { deliver(ChatStreamEvent.NativeBlockReceived(it)) } }
                             search?.nativeBlocks()?.forEach { deliver(ChatStreamEvent.NativeBlockReceived(it)) }
                             search?.report()?.let { deliver(ChatStreamEvent.SearchReport(it)) }
                             deliver(ChatStreamEvent.Done(usage, paused = search?.paused == true))
                         }
                         endedByParser -> Unit
-                        // 流被提前掐断：出声报截断，不静默当成功
                         else -> deliver(ChatStreamEvent.Failed("连接提前断开，未收到生成结束标记"))
                     }
                 }

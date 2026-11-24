@@ -80,6 +80,9 @@ internal val agentRuntimeModule = module {
         object : com.mine.mio.core.domain.tool.GoalAccess {
             private fun access(sessionId: String) = get<com.mine.mio.core.kernel.AgentKernel>().goalFor(sessionId)
             override fun get(sessionId: String) = access(sessionId).get(sessionId)
+            override fun context(sessionId: String) = access(sessionId).context(sessionId)
+            override fun set(sessionId: String, goal: com.mine.mio.core.model.Goal?, context: com.mine.mio.core.model.RunContext) =
+                access(sessionId).set(sessionId, goal, context)
             override fun set(sessionId: String, goal: com.mine.mio.core.model.Goal?) = access(sessionId).set(sessionId, goal)
             override fun compareAndSet(sessionId: String, expected: com.mine.mio.core.model.Goal, updated: com.mine.mio.core.model.Goal) =
                 access(sessionId).compareAndSet(sessionId, expected, updated)

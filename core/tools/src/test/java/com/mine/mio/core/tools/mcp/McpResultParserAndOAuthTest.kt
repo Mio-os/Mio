@@ -16,6 +16,7 @@ import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.tools.ToolCatalogImpl
+import com.mine.mio.core.tools.util.executeCancellable
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -31,6 +32,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -207,5 +209,67 @@ class McpResultParserAndOAuthTest {
         val catalog = ToolCatalogImpl(emptyList(), registry, repo)
         catalog.refreshMCP(listOf("srv-401", "srv-ok"))
         assertEquals(listOf("ok_tool"), catalog.all().map { it.definition.name })
+    }
+
+    @Test
+    fun `executeCancellable 正常返回响应头后不取消活连接，可完整读出慢速正文`() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/slow") { ex ->
+            ex.responseHeaders.add("Content-Type", "text/plain")
+            ex.sendResponseHeaders(200, 0)
+            ex.responseBody.use { out ->
+                out.write("part-1-".toByteArray()); out.flush(); Thread.sleep(120)
+                out.write("part-2".toByteArray()); out.flush()
+            }
+        }
+        server.start()
+        try {
+            val req = okhttp3.Request.Builder().url("http://127.0.0.1:${server.address.port}/slow").build()
+            val body = OkHttpClient().newCall(req).executeCancellable().use { it.body.string() }
+            assertEquals("part-1-part-2", body)
+        } finally { server.stop(0) }
+    }
+
+    @Test
+    fun `MCP 轮询遇 401 续票后继续原 taskId 不重复创建任务`() = runBlocking {
+        val createdTasks = mutableListOf<String>()
+        var token = "tok-old"; var refreshes = 0; var getCalls = 0
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/mcp") { ex ->
+            val auth = ex.requestHeaders.getFirst("Authorization")
+            val reqJson = Json.parseToJsonElement(ex.requestBody.bufferedReader().readText()).jsonObject
+            val id = reqJson["id"]?.jsonPrimitive?.content ?: "1"
+            fun reply(code: Int, payload: String) {
+                val bytes = payload.toByteArray()
+                ex.responseHeaders.add("Content-Type", "application/json")
+                ex.sendResponseHeaders(code, bytes.size.toLong())
+                ex.responseBody.use { it.write(bytes) }
+            }
+            when (reqJson["method"]?.jsonPrimitive?.content.orEmpty()) {
+                "server/discover" -> reply(200, """{"jsonrpc":"2.0","id":$id,"result":{"protocolVersions":["2026-07-28"],"capabilities":{"tasks":{}}}}""")
+                "tools/call" -> {
+                    val tid = "task-${createdTasks.size + 1}"; createdTasks += tid
+                    reply(200, """{"jsonrpc":"2.0","id":$id,"result":{"resultType":"task","taskId":"$tid","status":"working","pollIntervalMs":50}}""")
+                }
+                "tasks/get" -> {
+                    getCalls++
+                    if (auth != "Bearer tok-new") reply(401, """{"error":"expired"}""")
+                    else reply(200, """{"jsonrpc":"2.0","id":$id,"result":{"status":"completed","result":{"content":[{"type":"text","text":"done-once"}]}}}""")
+                }
+                else -> reply(404, "{}")
+            }
+        }
+        server.start()
+        try {
+            val oauth = object : McpOAuthCoordinator by McpOAuthCoordinator.Noop {
+                override suspend fun validAccessToken(serverId: String) = token
+                override suspend fun refreshAccessToken(serverId: String): String { refreshes++; token = "tok-new"; return token }
+            }
+            val client = McpClient(OkHttpClient(), Json { ignoreUnknownKeys = true },
+                McpServer("s1", "srv", url = "http://127.0.0.1:${server.address.port}/mcp", enabled = true), oauth = oauth)
+            assertEquals("done-once", client.callTool("create_job", JsonObject(emptyMap())).text)
+            assertEquals(listOf("task-1"), createdTasks, "401 续票后只能续查原任务，不得重复 tools/call")
+            assertEquals(1, refreshes); assertTrue(getCalls >= 2)
+        } finally { server.stop(0) }
     }
 }

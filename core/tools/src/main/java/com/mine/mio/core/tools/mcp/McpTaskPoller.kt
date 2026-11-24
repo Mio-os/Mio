@@ -24,6 +24,15 @@ internal suspend fun pollMcpTask(
     taskId: String,
     initial: JsonObject,
     timeoutMs: Long,
+): JsonElement = pollMcpTask(taskId, initial, timeoutMs) { method, params, rpcTimeoutMs ->
+    session.request(method, params, rpcTimeoutMs)
+}
+
+internal suspend fun pollMcpTask(
+    taskId: String,
+    initial: JsonObject,
+    timeoutMs: Long,
+    request: suspend (method: String, params: JsonObject?, callTimeoutMs: Long) -> JsonElement,
 ): JsonElement {
     var current = initial
     try {
@@ -43,17 +52,17 @@ internal suspend fun pollMcpTask(
             val pollMs = (current["pollIntervalMs"]?.num() ?: TASK_DEFAULT_POLL_MS)
                 .coerceIn(TASK_MIN_POLL_MS, TASK_MAX_POLL_MS)
             delay(pollMs)
-            current = session.request(
-                method = "tasks/get",
-                params = buildJsonObject { put("taskId", taskId) },
-                callTimeoutMs = minOf(timeoutMs, TASK_POLL_RPC_CAP_MS),
+            current = request(
+                "tasks/get",
+                buildJsonObject { put("taskId", taskId) },
+                minOf(timeoutMs, TASK_POLL_RPC_CAP_MS),
             ).obj() ?: throw McpException(-1, "tasks/get 返回非对象")
         }
     } catch (e: CancellationException) {
         withContext(NonCancellable) {
             runCatching {
                 withTimeout(TASK_CANCEL_TIMEOUT_MS) {
-                    session.request("tasks/cancel", buildJsonObject { put("taskId", taskId) }, TASK_CANCEL_TIMEOUT_MS)
+                    request("tasks/cancel", buildJsonObject { put("taskId", taskId) }, TASK_CANCEL_TIMEOUT_MS)
                 }
             }
         }

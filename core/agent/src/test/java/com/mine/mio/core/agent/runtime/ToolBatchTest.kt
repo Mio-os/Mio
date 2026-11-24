@@ -6,6 +6,7 @@ import com.mine.mio.core.model.ToolResultContent
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -76,5 +77,34 @@ class ChatToolBatchTest {
 
         // 当前契约：异常沿 awaitAll 上抛（调用方/分发层统一兜底），不静默吞掉
         assertTrue(error is IllegalStateException)
+    }
+
+    @Test
+    fun `后续工具取消时已成功工具回执已落入 parts 不被覆写为未完成`() = runBlocking {
+        val secondStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val dispatcher = object : ToolDispatcher {
+            override suspend fun dispatch(
+                name: String, arguments: JsonObject, identity: com.mine.mio.core.domain.tool.TurnIdentity, callId: String?,
+            ): ToolResultContent {
+                if (name == "workenv_write_file") return ToolResultContent("written once")
+                secondStarted.complete(Unit)
+                kotlinx.coroutines.awaitCancellation()
+            }
+        }
+        val calls = listOf(call("workenv_write_file"), call("wait_for_job"))
+        val parts = calls.map { com.mine.mio.core.model.ChatMessagePart.Tool(it.name, running = true) }
+            .toMutableList<com.mine.mio.core.model.ChatMessagePart>()
+        val job = launch {
+            runToolRound(dispatcher, calls, com.mine.mio.core.domain.tool.TurnIdentity("s-test"), parts,
+                com.mine.mio.core.model.GenerationStatsCollector(), 1, {})
+        }
+        secondStarted.await()
+        job.cancel()
+        job.join()
+
+        val saved = finalParts(markInterruptedTools(parts)).filterIsInstance<com.mine.mio.core.model.ChatMessagePart.Tool>()
+        assertEquals("written once", saved[0].content)
+        assertEquals("c-workenv_write_file", saved[0].toolCallId)
+        assertEquals(INTERRUPTED_TOOL_RESULT, saved[1].content)
     }
 }

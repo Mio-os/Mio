@@ -167,6 +167,7 @@ internal class McpClient(
     }
 
     // 调工具：默认前台同步等待；当显式 background=true 且远端返回 2026-07-28 taskId 时转入后台作业立即返 job_id。
+    // tools/call 与 tasks/get 分段鉴权重试：已创建远端任务后续票只继续轮询，绝不重复创建任务。
     suspend fun callTool(
         name: String,
         arguments: JsonObject,
@@ -174,11 +175,14 @@ internal class McpClient(
         notify: Boolean = true,
         call: com.mine.mio.core.domain.tool.ToolCallContext? = null,
         mcpUi: McpAppUiMeta? = null,
-    ): ToolResultContent = withAuthRetry {
-        val s = ensureSession()
+    ): ToolResultContent {
         val timeoutMs = if (longTask()) LONG_TASK_CALL_TIMEOUT_MS else CALL_TIMEOUT_MS
-        val initial = withDeadline(timeoutMs, "调用工具 $name") {
-            s.request("tools/call", buildJsonObject { put("name", name); put("arguments", arguments) }, timeoutMs, name)
+        val (s, initial) = withAuthRetry {
+            val session = ensureSession()
+            val resp = withDeadline(timeoutMs, "调用工具 $name") {
+                session.request("tools/call", buildJsonObject { put("name", name); put("arguments", arguments) }, timeoutMs, name)
+            }
+            session to resp
         }
         val obj = initial.obj()
         val taskId = obj?.takeIf { it["resultType"]?.str() == "task" }?.get("taskId")?.str()
@@ -187,12 +191,12 @@ internal class McpClient(
             val jobId = backgroundTasks.start(serverLabel, name, s, taskId, obj, timeoutMs, imageOutDir, call, notify)
             val tail = if (notify) "完成后将自动回流结果到本会话；期间可用 job_list / job_output / job_cancel 查看或取消。"
             else "已设为静默（不自动回流），可用 job_list / job_output 查看结果。"
-            return@withAuthRetry ToolResultContent("已转入后台 MCP 作业 job_id=$jobId（工具：$name，远端任务：$taskId）。$tail")
+            return ToolResultContent("已转入后台 MCP 作业 job_id=$jobId（工具：$name，远端任务：$taskId）。$tail")
         }
-        val result = if (taskId != null) withDeadline(timeoutMs, "调用工具 $name") { pollMcpTask(s, taskId, obj, timeoutMs) } else initial
+        val result = if (taskId != null) withDeadline(timeoutMs, "调用工具 $name") { pollMcpTaskWithAuth(taskId, obj, timeoutMs) } else initial
         val parsed = McpResultParser.parseToolResult(result, imageOutDir)
         val appPart = McpResultParser.parseMcpAppPart(server.id, name, mcpUi, arguments, result, parsed)
-        if (appPart != null) parsed.copy(mcpApp = appPart) else parsed
+        return if (appPart != null) parsed.copy(mcpApp = appPart) else parsed
     }
 
     // 读取 MCP App 资源（ui://），返回 HTML 与 CSP 放行域名。
@@ -205,16 +209,23 @@ internal class McpClient(
     }
 
     // 代 MCP App 页面发起 tools/call，返回原始 JSON-RPC result（供页面内回调）。
-    suspend fun callToolRaw(name: String, arguments: JsonObject): JsonElement = withAuthRetry {
-        val s = ensureSession()
+    suspend fun callToolRaw(name: String, arguments: JsonObject): JsonElement {
         val timeoutMs = if (longTask()) LONG_TASK_CALL_TIMEOUT_MS else CALL_TIMEOUT_MS
-        val initial = withDeadline(timeoutMs, "调用工具 $name") {
-            s.request("tools/call", buildJsonObject { put("name", name); put("arguments", arguments) }, timeoutMs, name)
+        val initial = withAuthRetry {
+            val s = ensureSession()
+            withDeadline(timeoutMs, "调用工具 $name") {
+                s.request("tools/call", buildJsonObject { put("name", name); put("arguments", arguments) }, timeoutMs, name)
+            }
         }
         val obj = initial.obj()
         val taskId = obj?.takeIf { it["resultType"]?.str() == "task" }?.get("taskId")?.str()
-        if (taskId != null) withDeadline(timeoutMs, "调用工具 $name") { pollMcpTask(s, taskId, obj, timeoutMs) } else initial
+        return if (taskId != null) withDeadline(timeoutMs, "调用工具 $name") { pollMcpTaskWithAuth(taskId, obj, timeoutMs) } else initial
     }
+
+    private suspend fun pollMcpTaskWithAuth(taskId: String, initial: JsonObject, timeoutMs: Long): JsonElement =
+        pollMcpTask(taskId, initial, timeoutMs) { method, params, rpcTimeoutMs ->
+            withAuthRetry { ensureSession().request(method, params, rpcTimeoutMs) }
+        }
 
     fun close() {
         session?.close()
