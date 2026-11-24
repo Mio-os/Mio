@@ -61,20 +61,24 @@ internal fun BrowserTopBar(
     state: BrowserPanelState,
     window: BrowserWindowState,
     area: BrowserWindowSize,
-    chromeHeight: Float,
-    scale: Float,
     maximized: Boolean,
     onNavigate: (String) -> Unit,
     onReloadOrStop: () -> Unit,
     onMinimize: () -> Unit,
     onToggleMaximize: () -> Unit,
-    onMove: (Float, Float) -> Unit,
+    onMoveFrom: (BrowserWindowGeometry, Float, Float) -> Unit,
 ) {
     val isLoading = state.status == BrowserStatus.Loading && state.progress in 1..99
-    val dragMod = if (window.editingUrl) Modifier else Modifier.browserWindowDrag(
+    val dragMod = if (window.editingUrl) Modifier else Modifier.browserRootDrag(
         window = window,
-        onStart = { window.geometry = window.geometry.beginMove(area, chromeHeight) },
-    ) { delta -> onMove(delta.x * scale, delta.y * scale) }
+        key = "top",
+        onStart = {
+            val next = window.geometry.beginMove(area)
+            window.geometry = next
+            next
+        },
+        onDrag = { anchor, total -> onMoveFrom(anchor, total.x, total.y) },
+    )
 
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(modifier = Modifier.fillMaxWidth().then(if (maximized) Modifier.statusBarsPadding() else Modifier).then(dragMod)) {
@@ -245,14 +249,12 @@ private fun BrowserTopBarPreview() {
             state = state,
             window = win,
             area = BrowserWindowSize(400f, 800f),
-            chromeHeight = 0f,
-            scale = 1f,
             maximized = false,
             onNavigate = {},
             onReloadOrStop = {},
             onMinimize = {},
             onToggleMaximize = {},
-            onMove = { _, _ -> },
+            onMoveFrom = { _, _, _ -> },
         )
     }
 }

@@ -39,11 +39,9 @@ internal fun BrowserWindowContent(
     actions: BrowserWindowActions,
     area: BrowserWindowSize,
     host: BrowserWindowSize,
-    chromeHeight: Float,
-    scale: Float,
     visible: Boolean,
     onMinimize: () -> Unit,
-    onMove: (Float, Float) -> Unit,
+    onMoveFrom: (BrowserWindowGeometry, Float, Float) -> Unit,
 ) {
     val maximized = window.geometry.mode == BrowserWindowMode.Maximized
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
@@ -52,14 +50,12 @@ internal fun BrowserWindowContent(
                 state = state,
                 window = window,
                 area = area,
-                chromeHeight = chromeHeight,
-                scale = scale,
                 maximized = maximized,
                 onNavigate = actions.onNavigate,
                 onReloadOrStop = actions.onReloadOrStop,
                 onMinimize = onMinimize,
                 onToggleMaximize = { window.geometry = window.geometry.toggleMaximized() },
-                onMove = onMove,
+                onMoveFrom = onMoveFrom,
             )
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val showWeb = visible && window.page == BrowserWindowPage.Web && state.url.isNotBlank()
@@ -91,7 +87,6 @@ internal fun BrowserWindowContent(
                         window = window,
                         actions = actions,
                         host = host,
-                        chromeHeight = chromeHeight,
                     )
                     BrowserWindowPage.Targets -> BrowserTargets(
                         snapshot = state.snapshot,
@@ -126,7 +121,6 @@ private fun BrowserWindowTools(
     window: BrowserWindowState,
     actions: BrowserWindowActions,
     host: BrowserWindowSize,
-    chromeHeight: Float,
 ) {
     val context = LocalContext.current
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -148,7 +142,7 @@ private fun BrowserWindowTools(
                         FilterChip(
                             selected = window.geometry.aspect == aspect,
                             onClick = {
-                                window.geometry = window.geometry.setAspect(aspect, host, chromeHeight)
+                                window.geometry = window.geometry.setAspect(aspect, host)
                                 window.page = BrowserWindowPage.Web
                             },
                             label = { Text(aspect.label) },
@@ -221,6 +215,6 @@ private fun BrowserWindowToolsPreview() {
     MioTheme {
         val state = BrowserPanelState("s1", null, "https://github.com/octocat/Hello-World", desktopMode = true)
         val win = BrowserWindowState(BrowserWindowGeometry.initial(BrowserWindowSize(400f, 800f)))
-        BrowserWindowTools(state, win, BrowserWindowActions(), BrowserWindowSize(400f, 800f), 0f)
+        BrowserWindowTools(state, win, BrowserWindowActions(), BrowserWindowSize(400f, 800f))
     }
 }
