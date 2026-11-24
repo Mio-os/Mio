@@ -202,10 +202,10 @@ internal val agentRuntimeModule = module {
         object : SessionTurnService {
             override fun startExecution(request: SessionTurnRequest): String? {
                 if (request.input.isEmpty()) return null
-                return runtime.kernel.submitIfIdle(TurnRequest.Subagent(request.sessionId, request))?.value
+                return runtime.kernel.tryStartIfIdle(TurnRequest.Subagent(request.sessionId, request))?.value
             }
 
-            override fun isRunning(sessionId: String) = runtime.kernel.observe(sessionId).value.state == com.mine.mio.core.kernel.SessionState.RUNNING
+            override fun isRunning(sessionId: String) = runtime.kernel.observe(sessionId).value.isBusy
 
             override fun cancel(sessionId: String) {
                 runtime.kernel.cancelSession(sessionId)

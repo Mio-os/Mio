@@ -1,46 +1,42 @@
 package com.mine.mio.core.kernel
-import java.util.ArrayDeque
-import java.util.concurrent.ConcurrentHashMap
+
 import com.mine.mio.core.agent.SessionInbox
 import com.mine.mio.core.agent.TurnExecutor
 import com.mine.mio.core.agent.TurnRequest
 import com.mine.mio.core.domain.session.SubagentSettlement
 import com.mine.mio.core.domain.tool.AgentEvent
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.RunSource
+import com.mine.mio.core.model.Goal
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.put
+import kotlinx.coroutines.isActive
+
 class AgentKernel(
-    private val scope: CoroutineScope,
-    private val store: KernelStore = KernelStore.Noop,
-    nowMs: () -> Long = System::currentTimeMillis,
+    internal val scope: CoroutineScope,
+    internal val store: KernelStore = KernelStore.Noop,
+    internal val nowMs: () -> Long = System::currentTimeMillis,
 ) : KernelApi {
 
     var sessionRecorder: com.mine.mio.core.session.SessionRecorder = com.mine.mio.core.session.SessionRecorder.Noop
     var executor: TurnExecutor? = null
 
-    private val lock = Any()
-    private val views = ConcurrentHashMap<String, MutableStateFlow<SessionView>>()
-    private val records = ConcurrentHashMap<RunId, RunRecord>()
-    private val queues = ConcurrentHashMap<String, ArrayDeque<Pair<RunId, TurnRequest>>>()
-    private val active = ConcurrentHashMap<String, RunId>()
-    private val jobs = ConcurrentHashMap<RunId, Job>()
-    private val done = ConcurrentHashMap<RunId, CompletableDeferred<Unit>>()
-    private val liveRuns = KernelLiveRegistry()
-    private val routing = KernelTurnRouting(records, done, active, queues, ::inboxFor, store, ::now, ::publish, { record, type -> traceState(record, type) })
-    private val inboxes = ConcurrentHashMap<String, SessionInbox>()
-    private val interrupted = ConcurrentHashMap<String, RunId>()
-    private val goalStore = KernelGoalStore(store, scope, nowMs)
-    private val recovery = KernelRecovery(scope) { restore(store.load()) }
-    private val signals = KernelRunSignals()
+    internal val lock = Any()
+    internal val slots = ConcurrentHashMap<String, SessionSlot>()
+    internal val views = ConcurrentHashMap<String, MutableStateFlow<SessionView>>()
+    internal val records = ConcurrentHashMap<RunId, RunRecord>()
+    internal val jobs = ConcurrentHashMap<RunId, Job>()
+    internal val done = ConcurrentHashMap<RunId, CompletableDeferred<Unit>>()
+    internal val inboxes = ConcurrentHashMap<String, SessionInbox>()
+    internal val liveRuns = KernelLiveRegistry()
+    internal val routing = KernelTurnRouting(slots, records, done, inboxes, ::inboxFor, store, nowMs, ::publish, { record, type -> traceState(record, type) })
+    internal val goalStore = KernelGoalStore(store, scope, nowMs)
+    private val recovery = KernelRecovery(scope) { restoreSnapshot(store.load()) }
+    internal val signals = KernelRunSignals()
     val events = signals.events
     val wireEvents = signals.wireEvents
 
@@ -48,79 +44,90 @@ class AgentKernel(
         inboxes.getOrPut(sessionId) { SessionInbox { items -> store.saveInbox(sessionId, items) } }
 
     override fun goalFor(sessionId: String): com.mine.mio.core.domain.tool.GoalAccess = goalStore.access(sessionId)
-    fun observeGoal(sessionId: String): StateFlow<com.mine.mio.core.model.Goal?> = goalStore.observe(sessionId)
+    fun observeGoal(sessionId: String): StateFlow<Goal?> = goalStore.observe(sessionId)
 
     internal val hostPorts = KernelHostPorts(cancelAndForget = { sid -> cancelSession(sid); forget(sid) })
     var createSessionFn: (suspend (String) -> String?)? by hostPorts::createSessionFn
     var deleteSessionFn: (suspend (String) -> Unit)? by hostPorts::deleteSessionFn
-    suspend fun createSession(assistantId: String): String? = hostPorts.createSession(assistantId)
-    suspend fun deleteSession(sessionId: String) = hostPorts.deleteSession(sessionId)
     var listAssistantsFn: (suspend () -> List<com.mine.mio.core.model.Assistant>)? by hostPorts::listAssistantsFn
     var listSessionsFn: (suspend (String?) -> List<com.mine.mio.core.model.ChatSession>)? by hostPorts::listSessionsFn
     var getTimelineFn: (suspend (String) -> List<com.mine.mio.core.model.ChatMessage>)? by hostPorts::getTimelineFn
+    suspend fun createSession(assistantId: String): String? = hostPorts.createSession(assistantId)
+    suspend fun deleteSession(sessionId: String) = hostPorts.deleteSession(sessionId)
     suspend fun listAssistants() = hostPorts.listAssistants()
     suspend fun listSessions(assistantId: String? = null) = hostPorts.listSessions(assistantId)
     suspend fun getTimeline(sessionId: String) = hostPorts.getTimeline(sessionId)
-    private val reconfiguring = mutableSetOf<String>()
+
+    override suspend fun runInteractive(sessionId: String, token: String, prepare: suspend () -> TurnRequest?): InteractiveResult =
+        executeInteractive(sessionId, token, prepare)
+
     override fun submit(request: TurnRequest): RunId = submit(request, null)
+
     fun submit(request: TurnRequest, reservedRun: RunId?): RunId = synchronized(lock) {
         if (reservedRun != null && records.containsKey(reservedRun)) return@synchronized reservedRun
         val exec = checkNotNull(executor) { "TurnExecutor not configured" }
         val sid = request.sessionId
-        check(sid !in reconfiguring) { "正在切换工作区，请稍后重试。" }
-        val resuming = routing.isHeld(sid) || interrupted.containsKey(sid)
-        val ownedSlot = routing.admit(request)
-        val defer = routing.reserved(sid) || routing.isHeld(sid)
-        if (request is TurnRequest.Send && request.persistedUserId == null && request.workspaceBindingId == null &&
+        val s = routing.slot(sid)
+        check(!s.isSuspended) { "正在切换工作区，请稍后重试。" }
+        check(!s.isDestroyed) { "会话已删除。" }
+        val wasCrashRecovered = s.mode == SessionMode.STOPPED && s.stopReason == StopReason.CRASH_RECOVERED
+        val (ownedSlot, resumedStop) = routing.admit(request)
+        val resuming = resumedStop || wasCrashRecovered
+        val defer = s.isReserved || s.isHardStopped
+        if (request is TurnRequest.Send && request.persistedUserId == null &&
             (defer || routing.busy(sid, includeQueued = !ownedSlot))
         ) return@synchronized routing.routeBusySend(request, reservedRun)
         val runId = routing.registerQueued(sid, request.source, reservedRun)
-        if (active[sid] != null || defer) {
-            queues.getOrPut(sid) { ArrayDeque() }.add(runId to request)
+        if (s.activeRunId != null || defer) {
+            s.deferredNonSend.add(runId to request)
             publish(sid)
         } else startLocked(runId, if (resuming) routing.prepareResume(request) else request, exec)
         runId
     }
 
-    fun submitIfIdle(request: TurnRequest): RunId? = synchronized(lock) {
-        val sid = request.sessionId
-        if (sid in reconfiguring || sessionIdView(sid).state != SessionState.IDLE ||
-            routing.isHeld(sid) || routing.reserved(sid)) null
-        else submit(request)
+    override fun tryStartIfIdle(request: TurnRequest): RunId? = synchronized(lock) {
+        val s = routing.slot(request.sessionId)
+        if (!s.canAutoDrain || s.deferredNonSend.isNotEmpty()) null else submit(request)
     }
+
+    fun submitIfIdle(request: TurnRequest): RunId? = tryStartIfIdle(request)
 
     suspend fun enqueueUserInput(sessionId: String, parts: List<ChatMessagePart>): Boolean {
         if (parts.isEmpty()) return false
         recovery.admitInput { synchronized(lock) { continueLocked(sessionId, parts) } }
         return true
     }
+
     fun postSubagentReceipt(event: AgentEvent, executionId: String) = synchronized(lock) {
         val sid = event.sessionId
+        if (slots[sid]?.isDestroyed == true) return@synchronized
         inboxFor(sid).offerReceipt(SubagentSettlement.receiptId(event.jobId, executionId), listOf(ChatMessagePart.Text(event.text)), event.context)
         continueLocked(sid)
     }
 
     fun reserveUserSend(sessionId: String, token: String): Boolean = synchronized(lock) {
-        sessionId !in reconfiguring && routing.reserveSend(sessionId, token)
+        routing.slot(sessionId).beginPreparing(token).also { if (it) publish(sessionId) }
     }
 
     fun submitReservedSend(request: TurnRequest, token: String): RunId? = synchronized(lock) {
-        if (request.replyId == token && routing.ownsSend(request.sessionId, token)) submit(request) else null
+        if (request.replyId == token && routing.slot(request.sessionId).ownsPreparing(token)) submit(request) else null
     }
 
-    fun isSendHeld(sessionId: String): Boolean = routing.isHeld(sessionId)
+    fun isSendHeld(sessionId: String): Boolean = synchronized(lock) { slots[sessionId]?.isHardStopped == true }
 
     suspend fun awaitSendingSlot(sessionId: String, token: String): Boolean {
-        synchronized(lock) { active[sessionId]?.let { done[it] } }?.await()
-        return synchronized(lock) { routing.ownsSend(sessionId, token) }
+        synchronized(lock) { slots[sessionId]?.activeRunId?.let { done[it] } }?.await()
+        return synchronized(lock) { slots[sessionId]?.ownsPreparing(token) == true }
     }
 
     fun releaseUserSend(sessionId: String, token: String) = synchronized(lock) {
-        if (routing.releaseSend(sessionId, token)) continueLocked(sessionId)
+        val s = slots[sessionId] ?: return@synchronized
+        if (s.abortPreparing(token)) continueLocked(sessionId) else publish(sessionId)
     }
 
     fun submitWorkspaceEvent(request: TurnRequest.Send): Boolean = synchronized(lock) {
-        if (request.sessionId in reconfiguring) false else { submit(request); true }
+        val s = routing.slot(request.sessionId)
+        if (s.isSuspended || s.isDestroyed) false else { submit(request); true }
     }
 
     override fun cancel(runId: RunId): Boolean = synchronized(lock) {
@@ -130,170 +137,72 @@ class AgentKernel(
         true
     }
 
-    fun stopAndSendPending(sessionId: String, expectedRunId: RunId, pendingId: String): Boolean = synchronized(lock) {
+    override fun interruptAndRunPending(sessionId: String, expectedRunId: RunId, pendingId: String): Boolean = synchronized(lock) {
         val job = jobs[expectedRunId] ?: return false
-        if (active[sessionId] != expectedRunId || job.isCompleted || job.isCancelled ||
-            executor == null || !scope.isActive || sessionId in reconfiguring) return false
+        val s = slots[sessionId] ?: return false
+        if (s.activeRunId != expectedRunId || job.isCompleted || job.isCancelled ||
+            executor == null || !scope.isActive || s.isSuspended || s.isDestroyed) return false
         if (!routing.reserveHandoff(sessionId, expectedRunId, pendingId)) return false
+        publish(sessionId)
         cancel(expectedRunId)
         true
     }
 
+    fun stopAndSendPending(sessionId: String, expectedRunId: RunId, pendingId: String): Boolean =
+        interruptAndRunPending(sessionId, expectedRunId, pendingId)
+
     override fun cancelSession(sessionId: String): RunId? {
-        val running = synchronized(lock) { active[sessionId] }
+        val running = synchronized(lock) { slots[sessionId]?.activeRunId }
         return running?.takeIf { cancel(it) }
     }
 
-    suspend fun reconfigureSessions(ids: Set<String>, change: suspend () -> Unit) {
-        val runs = synchronized(lock) {
-            check(ids.none { it in reconfiguring }) { "正在切换工作区。" }
-            reconfiguring.addAll(ids)
-            ids.mapNotNull { id ->
-                routing.hold(id)
-                active[id]?.also { cancel(it) }
-            }
-        }
-        try {
-            check(kotlinx.coroutines.withTimeoutOrNull(5_000) { runs.forEach { await(it) }; true } == true) { "等待会话停止超时" }
-            change()
-        } finally {
-            synchronized(lock) { reconfiguring.removeAll(ids) }
-        }
+    override fun stopSession(sessionId: String): RunId? = synchronized(lock) {
+        val s = routing.slot(sessionId)
+        s.onUserStop { routing.finishHandoff(sessionId, it, started = false) }
+        publish(sessionId)
+        s.activeRunId?.takeIf { cancel(it) }
     }
 
-    fun cancelSessionAndHold(sessionId: String): RunId? = synchronized(lock) {
-        routing.hold(sessionId)
-        routing.cancelReservedSend(sessionId)
-        cancelSession(sessionId)
+    fun cancelSessionAndHold(sessionId: String): RunId? = stopSession(sessionId)
+
+    override fun resumeSession(sessionId: String) = synchronized(lock) {
+        if (slots[sessionId]?.resume() == true) continueLocked(sessionId)
+    }
+
+    override suspend fun withSessionSuspended(
+        sessionIds: Set<String>,
+        staleBindingFilter: ((String) -> String?)?,
+        block: suspend () -> Unit,
+    ) = runSuspended(sessionIds, staleBindingFilter, block)
+
+    suspend fun reconfigureSessions(ids: Set<String>, change: suspend () -> Unit) =
+        withSessionSuspended(ids, block = change)
+
+    override suspend fun destroySessions(sessionIds: Set<String>, afterStopped: suspend () -> Unit) {
+        if (sessionIds.isEmpty()) return
+        withSessionSuspended(sessionIds) {
+            afterStopped()
+            synchronized(lock) { sessionIds.forEach(::purgeSessionLocked) }
+        }
     }
 
     override fun observe(sessionId: String): StateFlow<SessionView> =
-        views.getOrPut(sessionId) { MutableStateFlow(sessionIdView(sessionId)) }.asStateFlow()
+        views.getOrPut(sessionId) { MutableStateFlow(routing.view(sessionId)) }.asStateFlow()
 
     suspend fun snapshot(sessionId: String): SessionSnapshot = SessionSnapshot(
         view = observe(sessionId).value,
         live = liveRuns.liveFor(sessionId).value,
         timeline = getTimelineFn?.invoke(sessionId) ?: emptyList(),
     )
+
     fun liveFor(sessionId: String): StateFlow<KernelLive?> = liveRuns.liveFor(sessionId)
-    override suspend fun await(runId: RunId) {
-        done[runId]?.await()
-    }
+    override suspend fun await(runId: RunId) { done[runId]?.await() }
     override fun runs(): List<RunRecord> = records.values.toList()
     override fun getRun(runId: RunId) = records[runId]
     suspend fun recover() = recovery.await()
-    private fun restore(snapshot: KernelSnapshot) {
-        val fixed = mutableListOf<RunRecord>()
-        synchronized(lock) {
-            snapshot.runs.forEach { rec ->
-                if (records.containsKey(rec.runId)) return@forEach
-                val state = if (rec.state == RunState.RUNNING || rec.state == RunState.QUEUED) RunState.INTERRUPTED else rec.state
-                val restored = rec.copy(state = state)
-                records[rec.runId] = restored
-                if (rec.state != state) fixed += restored
-            }
-            snapshot.inboxes.forEach { (sid, items) -> routing.restoreInbox(sid, items) }
-            snapshot.goals.forEach { (sid, goal) -> goalStore.restore(sid, goal) }
-            snapshot.runs.groupBy { it.sessionId }.forEach { (sid, runs) ->
-                val latest = runs.maxBy { it.startedAt }.runId
-                if (active[sid] == null && records[latest]?.state == RunState.INTERRUPTED) interrupted[sid] = latest
-                publish(sid)
-            }
-        }
-        fixed.forEach { store.saveRun(it); traceState(it, "run/recovered") }
+    override fun forget(sessionId: String) = synchronized(lock) { purgeSessionLocked(sessionId) }
+
+    internal fun publish(sessionId: String) {
+        views[sessionId]?.value = routing.view(sessionId)
     }
-    override fun forget(sessionId: String) {
-        synchronized(lock) {
-            records.values.removeIf { rec ->
-                (rec.sessionId == sessionId).also { if (it) done.remove(rec.runId)?.complete(Unit) }
-            }
-            queues.remove(sessionId)
-            interrupted.remove(sessionId)
-            routing.clearHeld(sessionId)
-            goalStore.remove(sessionId)
-            liveRuns.forget(sessionId)
-        }
-        inboxes.remove(sessionId)
-        store.forgetSession(sessionId)
-        publish(sessionId)
-    }
-    private fun startLocked(runId: RunId, request: TurnRequest, exec: TurnExecutor, handoffId: String? = null) {
-        if (request.context.userInitiated) goalStore.bind(request.sessionId, request.context.continuation())
-        active[request.sessionId] = runId
-        interrupted.remove(request.sessionId)
-        records[runId] = records.getValue(runId).copy(state = RunState.RUNNING, startedAt = now(), handoffInputId = handoffId)
-        store.saveRun(records.getValue(runId))
-        val progress = runProgress(runId, request.sessionId, request.replyId)
-        progress.trace.event("run/start") { put("source", request.source.name) }
-        val job = scope.launch(progress.trace + com.mine.mio.core.domain.session.RequestSnapshot(sessionRecorder::snapshot), start = CoroutineStart.LAZY) { progress.execute(request, exec) }
-        jobs[runId] = job
-        if (handoffId != null) routing.finishHandoff(request.sessionId, started = true)
-        liveRuns.start(request.sessionId, runId, request.replyId)
-        publish(request.sessionId)
-        progress.finishAfter(job, scope) { cause ->
-            try {
-                val state = finish(request.sessionId, runId, progress.finalState(cause), progress)
-                progress.settleRequiredChild(request, state, cause, ::postSubagentReceipt)
-            } finally {
-                done.remove(runId)?.complete(Unit)
-            }
-        }
-        job.start()
-    }
-    private fun runProgress(runId: RunId, sessionId: String, replyId: String?) = RunProgress(
-        runId = runId,
-        sessionId = sessionId,
-        replyAnchor = replyId,
-        traceEvent = sessionRecorder::custom,
-        lock = lock,
-        records = records,
-        store = store,
-        liveRuns = liveRuns,
-        emit = signals::emit,
-        receiptsPersisted = {
-            if (active[sessionId] == runId) inboxFor(sessionId).finishReceipts(persisted = true)
-        },
-        publish = { publish(it) },
-    )
-    private suspend fun finish(sessionId: String, runId: RunId, state: RunState, progress: RunProgress): RunState {
-        val terminal = synchronized(lock) {
-            jobs.remove(runId)
-            if (active[sessionId] != runId) return state
-            // 写入失败保留回执，等待显式继续，避免同一批无限重试。
-            val returned = inboxes[sessionId]?.finishReceipts(persisted = false) == true
-            val unconfirmed = returned && !(state == RunState.CANCELLED && routing.selectedInput(sessionId, runId) != null)
-            if (unconfirmed) routing.hold(sessionId)
-            progress.terminalRecord(records.getValue(runId), state, unconfirmed)
-        }
-        val saved = progress.commit(terminal)
-        synchronized(lock) {
-            if (!active.remove(sessionId, runId)) return saved.state
-            records[runId] = saved
-            progress.emitTerminal(saved)
-            liveRuns.end(sessionId, runId)
-            val exec = executor
-            val selected = routing.selectedInput(sessionId, runId)
-            if (selected == null) continueLocked(sessionId)
-            else if (exec == null || !scope.isActive) {
-                routing.finishHandoff(sessionId, started = false)
-                publish(sessionId)
-            } else {
-                val (id, request) = routing.runForInput(sessionId, selected)
-                startLocked(id, request, exec, selected.id)
-            }
-        }
-        return saved.state
-    }
-    private fun continueLocked(sessionId: String, userInput: List<ChatMessagePart>? = null) {
-        val exec = executor
-        val available = exec != null && active[sessionId] == null && !interrupted.containsKey(sessionId) &&
-            !routing.isHeld(sessionId) && !routing.reserved(sessionId)
-        val next = routing.nextRun(sessionId, available, userInput)
-        if (next != null && exec != null) startLocked(next.first, next.second, exec) else publish(sessionId)
-    }
-    private fun publish(sessionId: String) {
-        views.getOrPut(sessionId) { MutableStateFlow(sessionIdView(sessionId)) }.value = sessionIdView(sessionId)
-    }
-    private fun sessionIdView(id: String): SessionView = routing.view(id, interrupted.containsKey(id))
-    private fun now(): Long = System.currentTimeMillis()
 }

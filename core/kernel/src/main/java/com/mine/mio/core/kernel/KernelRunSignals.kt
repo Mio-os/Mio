@@ -20,4 +20,8 @@ internal class KernelRunSignals {
             event = event,
         ))
     }
+
+    fun forget(sessionId: String) {
+        sequences.remove(sessionId)
+    }
 }

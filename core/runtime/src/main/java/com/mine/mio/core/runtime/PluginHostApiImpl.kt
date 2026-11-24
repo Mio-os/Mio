@@ -26,7 +26,7 @@ import com.mine.mio.core.domain.tool.PluginSessionSummary
 import com.mine.mio.core.domain.tool.PluginUpdateAssistantInput
 import com.mine.mio.core.domain.tool.PluginUpdateSessionInput
 import com.mine.mio.core.domain.tool.userRunContext
-import com.mine.mio.core.kernel.SessionState
+import com.mine.mio.core.kernel.SessionMode
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -275,7 +275,7 @@ class PluginHostApiImpl(
     override suspend fun agentStatus(sessionId: String): PluginAgentStatus {
         val snap = runtime.kernel.observe(sessionId).value
         return PluginAgentStatus(
-            running = snap.state == SessionState.RUNNING,
+            running = snap.mode == SessionMode.RUNNING || snap.mode == SessionMode.STOPPING,
             runId = snap.activeRunId?.value,
         )
     }

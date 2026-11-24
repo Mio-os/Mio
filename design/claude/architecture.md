@@ -527,9 +527,9 @@ core/knowledge/src/main/java/com/mine/mio/core/knowledge/
 内核拥有运行提交、排队、取消与终态。进程级运行时装配 `TurnExecutor`，执行体通过监听接口报告回复身份、相位与终局结果。
 
 - **形态**：Kotlin JVM `java-library`，依赖 `core:model` + `core:domain` + `core:session` + `core:agent`，零 Android / 零 Room。
-- **`KernelApi`** 接受 `TurnRequest` 并返回 `RunId`。运行可查询、等待或取消，会话可订阅投影。终态保存已提交的回复 ID 和失败原因。
-- **`AgentKernel`** 串行执行同一会话，跨会话可并行。收口时剩余的回执按返回顺序分兼容批次独立开轮，优先于逐条送达的普通用户待发。回执写入消息链后才确认出队。手动停止后保留队列，用户恢复发送时为其准备阶段保留执行权。`SessionView` 提供运行态，状态迁移由内核的会话临界区收口。
+- **`KernelApi`** 提供正交的实时交互（`runInteractive`）、空闲直跑（`tryStartIfIdle`）、延迟提交（`submit`）、停止/恢复/交接（`stopSession`/`resumeSession`/`interruptAndRunPending`）、临时维护（`withSessionSuspended`）、原子销毁（`destroySessions`）与状态观察接口。
+- **`AgentKernel`** 串行执行同一会话，跨会话可并行。每会话全部调度态收敛至单对象 `SessionSlot`（`SessionMode`：`IDLE`/`PREPARING`/`RUNNING`/`STOPPING`/`STOPPED`/`SUSPENDED`/`DESTROYED`），与 `RunState`、`TurnPhase` 构成三套正交状态机。所有忙/停止期 `Send`（含带 `workspaceBindingId` 的后台回投）统一进入 `SessionInbox`，切工作区/改目录维护态退出时还原先前模式并按需丢弃陈旧绑定回投、保留用户排队；UI 与命令门卫共用 `SessionView.isBusy`。实时用户交互（发消息/重试/交互卡片）统一走 `runInteractive` 解锁 `STOPPED`，编辑用户消息仅建新分支不自动发送。
 - **`RunSource`** 记录唤醒事实（枚举以代码为准）。宿主授权上下文以 `RunAuthority/RunContext` 沿运行链显式传递，权限不从来源字段或消息正文推导。回执、Goal、插话与独立任务边界见 [运行身份与授权续接实现](../docs/运行身份与授权续接实现.md)。
 - **turn/step 可见（T1.5，2026-11-02）**：`AgentLoop` 经 `AgentLoopListener` 在回合/步边界上报，内核把 `activeTurn/activeStep` 写进 `SessionView` 与 `RunRecord`；这是 P2 落盘 in-flight 轮次的唯一数据源。
-- **运行态持久化**：`FileKernelStore` 管在途账本、收件箱与目标，`RunTerminalRepository` 在主库同事务提交最终回复和 run 终态。内核提交后发布结果。冷启动用主库终态覆盖文件快照的同一 run，把没有终态的在途运行结算为中断。执行边界见 [发送请求生命周期](../docs/发送请求生命周期.md#运行终态与冷启动恢复)。
+- **运行态持久化**：`FileKernelStore` 以单一 `Mutex` 串行化冷启动 `load()` 与后台 `drain()` 写盘，管在途账本、收件箱与目标，`RunTerminalRepository` 在主库同事务提交最终回复和 run 终态。内核提交后发布结果。冷启动用主库终态覆盖文件快照的同一 run，把没有终态的在途运行结算为中断并置 `STOPPED(CRASH_RECOVERED)`。执行边界见 [发送请求生命周期](../docs/发送请求生命周期.md#运行终态与冷启动恢复)。
 - **已知边界**：per-agent 工具作用域未开（P4）、UI 尚未消费 `SessionView.interrupted`（仅 KernelDebugReceiver 调试打点）。已落地：P3 事件面四闸（AgentHookBus，循环内执行 preStep/request）、P6 UI 投影（`kernel.observe` 消费）；事件面经 #81 T10.1–T10.3 信封化 + wire 编解码 + 快照基线订阅，#87 补齐 run 括号事件与 AG-UI 方言桥（`wire/agui/`）。

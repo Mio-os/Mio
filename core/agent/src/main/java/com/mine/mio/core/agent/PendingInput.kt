@@ -41,6 +41,8 @@ data class PendingInput(
     val preparedRequest: TurnRequest.Send? = null,
     // 换任务预约。新 run 登记前条目仍按原顺序落盘。
     val handoffRunId: String? = null,
+    // 后台工作区回投绑定号：用于切工作区/改目录后精准丢弃陈旧回投，不误伤用户排队消息。
+    val workspaceBindingId: String? = null,
 ) {
     fun hasContent() = !parts.isNullOrEmpty() || message.texts.isNotEmpty() || message.images.isNotEmpty()
 }

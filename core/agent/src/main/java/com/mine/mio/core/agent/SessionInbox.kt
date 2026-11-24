@@ -58,7 +58,8 @@ class SessionInbox(
         context: com.mine.mio.core.model.RunContext = com.mine.mio.core.model.RunContext(),
         useFrozenAutomationConfig: Boolean = false,
         preparedRequest: TurnRequest.Send? = null,
-    ): String = offer(PendingKind.TURN, nextTurn, message, preview, parts, source, runId, automationTaskId, context, useFrozenAutomationConfig, preparedRequest)
+        workspaceBindingId: String? = null,
+    ): String = offer(PendingKind.TURN, nextTurn, message, preview, parts, source, runId, automationTaskId, context, useFrozenAutomationConfig, preparedRequest, workspaceBindingId)
 
     @Synchronized
     private fun offer(
@@ -73,9 +74,10 @@ class SessionInbox(
         context: com.mine.mio.core.model.RunContext = com.mine.mio.core.model.RunContext(),
         useFrozenAutomationConfig: Boolean = false,
         preparedRequest: TurnRequest.Send? = null,
+        workspaceBindingId: String? = null,
     ): String {
         val id = (if (kind == PendingKind.STEER) "s" else "t") + seq.incrementAndGet()
-        target.add(PendingInput(id, kind, preview, message, parts, source, runId, automationTaskId, context, useFrozenAutomationConfig, preparedRequest))
+        target.add(PendingInput(id, kind, preview, message, parts, source, runId, automationTaskId, context, useFrozenAutomationConfig, preparedRequest, workspaceBindingId = workspaceBindingId))
         publish()
         return id
     }
@@ -213,6 +215,16 @@ class SessionInbox(
         val item = list.removeAt(index)
         publish()
         return item
+    }
+
+    @Synchronized
+    fun dropIf(predicate: (PendingInput) -> Boolean): List<PendingInput> {
+        val dropped = nextTurn.filter { it.handoffRunId == null && predicate(it) }
+        if (dropped.isNotEmpty()) {
+            nextTurn.removeAll(dropped.toSet())
+            publish()
+        }
+        return dropped
     }
 
     // 是否还有任一档待发。
