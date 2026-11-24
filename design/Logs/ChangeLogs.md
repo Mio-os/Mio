@@ -1,3 +1,10 @@
+## 2026-11-24 · Agent 逻辑层全模块协作审计与独立故障复现
+
+- 新增 [Agent逻辑层协作审计.md](../docs/Agent逻辑层协作审计.md)：核对 11-22 至 11-24 历史及 25 个 core 模块、app 装配和聊天逻辑入口，确认 21 组缺陷（P1 13 / P2 8），覆盖 Goal 续跑、工作区继承/恢复、插件生命周期、自动化调度、工具回执、压缩与多模态输入；明确记忆内容永久禁写与三档围栏契约冲突。未修改生产实现。
+- 新增 [独立复现套件](../testcases/agent-logic-audit/README.md)：17 类、25 项正确行为断言全部复现失败；按需注入测试源集，不污染常规测试入口。保存逐例失败消息、模块计数与运行方法；真实外部服务/设备 UI 未操作。
+- 验证：既有基线 2665 项（2657 通过、2 失败、6 跳过），两个失败分别为记忆预设旧文案断言及 Windows Comfy 临时文件替换异常，未混入新增缺陷；Comfy 单例复核受本机构建目录占用阻断。app 编译、lineGate 硬门、agentBoundaryGate 通过，lineGate 9 个既有软提示单列。
+- 同步全局台账 #122、FILETREE 与旧评估入口；生产修复仍为后续任务。
+
 ## 2026-11-24 · 浏览器顶部三点改无气泡动态随动、全屏/过小隐藏、静止长按触发与 4 键取消栏
 
 - **无气泡动态三点与尺寸阈值显隐（`feature:browser`）**：[BrowserTopControlPill.kt](../../feature/browser/src/main/java/com/mine/mio/feature/browser/BrowserTopControlPill.kt) 移除未展开态的外层 `Surface` 气泡、边框与阴影，改为透明热区内直接 `Canvas` 绘制带轻对比外晕的裸三点；新增纯函数 `browserTopHandleVisual` 控制动态显隐与随动：**全屏态完全隐藏**、浮窗 `scale < 0.48` 渐隐且禁止弹菜单（保留顶部透明拖窗区）、放大后渐显并随 `scale` 平滑变化点径与间距，拖动时拉宽舒展、静止长按蓄力时聚拢放大、AI 工作中中点呼吸提示；拆分 [BrowserAddressOverlay.kt](../../feature/browser/src/main/java/com/mine/mio/feature/browser/BrowserAddressOverlay.kt) 守住 300 行硬门。
