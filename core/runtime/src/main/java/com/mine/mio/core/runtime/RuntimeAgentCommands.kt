@@ -56,13 +56,19 @@ class RuntimeAgentCommands(
 
     override suspend fun regenerate(sessionId: String, messageId: String, replyId: String): String? {
         runtime.awaitReady()
-        val session = sessions.getById(sessionId) ?: return null
-        val chain = messages.getTimeline(sessionId).messages
-        if (chain.none { it.id == messageId }) return null
-        val request = TurnRequest.Regenerate(sessionId, messageId, replyId = replyId,
-            assistantId = session.assistantId, promptHistory = chain.takeWhile { it.id != messageId },
-            context = sessions.userRunContext(sessionId))
-        return kernel.submitIfIdle(request)?.value
+        if (replyId.isBlank() || !kernel.reserveUserSend(sessionId, replyId)) return null
+        return try {
+            if (!kernel.awaitSendingSlot(sessionId, replyId)) return null
+            val session = sessions.getById(sessionId) ?: return null
+            val chain = messages.getTimeline(sessionId).messages
+            if (chain.none { it.id == messageId }) return null
+            val request = TurnRequest.Regenerate(sessionId, messageId, replyId = replyId,
+                assistantId = session.assistantId, promptHistory = chain.takeWhile { it.id != messageId },
+                context = sessions.userRunContext(sessionId))
+            kernel.submitReservedSend(request, replyId)?.value
+        } finally {
+            kernel.releaseUserSend(sessionId, replyId)
+        }
     }
 
     override suspend fun edit(sessionId: String, messageId: String, text: String) {

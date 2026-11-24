@@ -1,3 +1,9 @@
+## 2026-11-24 · 修复立即停止后编辑用户消息/重试被内核挂起位锁死不发送
+
+- **运行时重生成接入受信发送预约（`core:runtime`）**：[RuntimeAgentCommands.kt](../../core/runtime/src/main/java/com/mine/mio/core/runtime/RuntimeAgentCommands.kt) 的 `regenerate` 改走 `kernel.reserveUserSend` + `awaitSendingSlot` + `submitReservedSend`（`finally` 释放槽位），使停止会话（`cancelSessionAndHold` 置 `drainHeld`）后的编辑重发与手动重试能正常解除停止挂起并立即发起生成。
+- **内核 `submitIfIdle` 收紧 `held` / `reserved` 边界（`core:kernel`）**：[AgentKernel.kt](../../core/kernel/src/main/java/com/mine/mio/core/kernel/AgentKernel.kt) 的 `submitIfIdle` 统一在 `routing.isHeld(sid) || routing.reserved(sid)` 时直接返回 `null`（不再仅限必需子代理），防止未预约请求被静默塞入 `queues` 导致会话永久卡死在 `SessionState.QUEUED`。
+- **验证（不出包）**：扩展 [ServiceTurnFakes.kt](../../core/kernel/src/testFixtures/kotlin/com/mine/mio/core/kernel/ServiceTurnFakes.kt)、[RunContextBoundaryTest.kt](../../core/kernel/src/test/java/com/mine/mio/core/kernel/RunContextBoundaryTest.kt) 与 [RuntimeQueuedInputTest.kt](../../core/runtime/src/test/java/com/mine/mio/core/runtime/RuntimeQueuedInputTest.kt)；`:core:kernel:test`、`:core:runtime:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate` 与 `agentBoundaryGate` 全通过。
+
 ## 2026-11-24 · `core:skill` 补全 YAML 多行与 `allowed-tools` 揭示联动、`core:highlight` 扩充至 15 门常用语言并出包覆盖装机
 
 - **Skill Frontmatter 多行 YAML 与 `allowed-tools` 自动揭示（`core:skill` / `app`）**：[SkillFrontmatter.kt](../../core/skill/src/main/java/com/mine/mio/core/skill/SkillFrontmatter.kt) 接入 SnakeYAML `SafeConstructor`（带安全限额）并保留非严格中文冒号宽容回退，完整支持 YAML 多行标量（`|`/`|-`/`|+`/`>`/`>-`/`>+`/折行/引号）及四种 `allowed-tools` / `allowed_tools` 写法（空格、逗号、行内数组、块列表，保留括号内空格并提供 `toolNameOf` 抽取基础工具名）；[SkillTools.kt](../../core/skill/src/main/java/com/mine/mio/core/skill/tool/SkillTools.kt) 与 [AppModules.kt](../../app/src/main/java/com/mine/mio/di/AppModules.kt) 在 `skill(name)` 加载项目 / 全局 / 随包技能时，按 `modelVisibleTool` 与 `ToolOfferPolicy` 约束将匹配且合法的 Mio 工具揭示进当前会话 `ToolRevealRegistry`（不绕过既有禁用与审批闸），并在返回文本附上声明说明。

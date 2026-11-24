@@ -84,9 +84,8 @@ class AgentKernel(
 
     fun submitIfIdle(request: TurnRequest): RunId? = synchronized(lock) {
         val sid = request.sessionId
-        val required = request is TurnRequest.Subagent && request.spec.requiredParentSessionId != null
         if (sid in reconfiguring || sessionIdView(sid).state != SessionState.IDLE ||
-            (required && (routing.isHeld(sid) || routing.reserved(sid)))) null
+            routing.isHeld(sid) || routing.reserved(sid)) null
         else submit(request)
     }
 

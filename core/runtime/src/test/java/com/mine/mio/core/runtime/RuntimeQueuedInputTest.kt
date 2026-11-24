@@ -107,6 +107,40 @@ class RuntimeQueuedInputTest {
         assertFalse(f.runtime.kernel.inboxFor("s").hasPending())
     }
 
+    @Test
+    fun `editing and retrying first user message after immediate stop releases hold and sends`() = runTest {
+        val f = Fixture(backgroundScope, answers("stopped reply", "edited reply", "retried reply"))
+        f.stream.onRequest = { step ->
+            if (step == 1) f.commands.stopSession("s")
+        }
+        val first = f.send.send(SendChat("s", NewChat("a", "m"), parts("初版消息"), "send-1", null)) as SendChatResult.Accepted
+        testScheduler.runCurrent()
+        assertEquals(RunState.CANCELLED, f.runtime.kernel.getRun(com.mine.mio.core.kernel.RunId(first.runId))?.state)
+        assertTrue(f.commands.held("s"))
+        assertFalse(f.commands.busy("s"))
+        val firstUserId = f.messages.rows.single { it.role == ChatRole.User }.id
+
+        f.commands.edit("s", firstUserId, "修改后消息")
+        testScheduler.runCurrent()
+        assertFalse(f.commands.held("s"))
+        assertFalse(f.commands.busy("s"))
+        assertEquals(2, f.stream.calls)
+        val editedUser = f.messages.rows.single { it.role == ChatRole.User }
+        assertEquals(parts("修改后消息"), editedUser.parts)
+        assertEquals(1, editedUser.versionIndex)
+        assertEquals(parts("edited reply"), f.messages.rows.last().parts)
+
+        f.commands.stopSession("s")
+        assertTrue(f.commands.held("s"))
+        val retryRun = f.commands.regenerate("s", editedUser.id, "retry-after-stop")
+        testScheduler.runCurrent()
+        assertTrue(retryRun != null)
+        assertFalse(f.commands.held("s"))
+        assertFalse(f.commands.busy("s"))
+        assertEquals(3, f.stream.calls)
+        assertEquals(parts("retried reply"), f.messages.rows.last().parts)
+    }
+
     private fun Fixture.userTexts() = messages.rows.filter { it.role == ChatRole.User }
         .flatMap { row -> row.parts.filterIsInstance<ChatMessagePart.Text>().map { it.content } }
 }
