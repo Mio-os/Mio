@@ -131,6 +131,64 @@
       "task": ":core:workenv:testDebugUnitTest",
       "className": "com.mine.mio.core.workenv.linuxenv.BackgroundJobCancellationAuditTest",
       "source": "sources/core-workenv/BackgroundJobCancellationAuditTest.kt"
+    },
+    {
+      "module": ":core:automation",
+      "task": ":core:automation:testDebugUnitTest",
+      "className": "com.mine.mio.core.automation.trigger.ScheduledClaimCancellationAuditTest",
+      "source": "sources/core-automation/ScheduledClaimCancellationAuditTest.kt"
+    },
+    {
+      "module": ":core:domain",
+      "task": ":core:domain:test",
+      "className": "com.mine.mio.core.domain.task.InterruptedToolBudgetAuditTest",
+      "source": "sources/core-domain/InterruptedToolBudgetAuditTest.kt"
+    },
+    {
+      "module": ":core:network",
+      "task": ":core:network:testDebugUnitTest",
+      "className": "com.mine.mio.core.network.chat.EmptyToolArgumentsLimitAuditTest",
+      "source": "sources/core-network/EmptyToolArgumentsLimitAuditTest.kt"
+    },
+    {
+      "module": ":core:repository",
+      "task": ":core:repository:testDebugUnitTest",
+      "className": "com.mine.mio.core.repository.generation.ComfyImageStatusLockAuditTest",
+      "source": "sources/core-repository/ComfyImageStatusLockAuditTest.kt"
+    },
+    {
+      "module": ":core:runtime",
+      "task": ":core:runtime:testDebugUnitTest",
+      "className": "com.mine.mio.core.runtime.GoalCompletionEntryAuditTest",
+      "source": "sources/core-runtime/GoalCompletionEntryAuditTest.kt"
+    },
+    {
+      "module": ":core:skill",
+      "task": ":core:skill:test",
+      "className": "com.mine.mio.core.skill.FlatSkillEditAuditTest",
+      "source": "sources/core-skill/FlatSkillEditAuditTest.kt"
+    },
+    {
+      "module": ":core:tools",
+      "task": ":core:tools:testDebugUnitTest",
+      "className": "com.mine.mio.core.tools.util.HttpBodyCancellationAuditTest",
+      "source": "sources/core-tools/HttpBodyCancellationAuditTest.kt"
+    },
+    {
+      "module": ":core:tools",
+      "task": ":core:tools:testDebugUnitTest",
+      "className": "com.mine.mio.core.tools.local.GeneratedImageDeletionAuditTest",
+      "source": "sources/core-tools/GeneratedImageDeletionAuditTest.kt"
+    },
+    {
+      "module": ":core:tools",
+      "task": ":core:tools:testDebugUnitTest",
+      "className": "com.mine.mio.core.tools.mcp.McpInvalidationRaceAuditTest",
+      "source": "sources/core-tools/McpInvalidationRaceAuditTest.kt"
     }
+  ],
+  "reviewedCommit": "ce8bbc1a6",
+  "nodeReproductions": [
+    "sources/core-plugin/QqCurrentStateRecheck.cjs"
   ]
 }
