@@ -7,12 +7,13 @@
     let indexedUrl = location.href, indexedEntry = window.navigation?.currentEntry?.key;
     const selector = 'button,a[href],input:not([type=hidden]),textarea,select,[contenteditable]:not([contenteditable=false]),[role=button],[role=link],[role=textbox],[role=searchbox],[role=checkbox],[role=radio],[role=switch],[role=combobox],[role=tab],[role=menuitem]';
     const regions = 'dialog,[role=dialog],form,header,nav,main,section,article,aside,footer,[role=region]';
-    const pageTextSelector = 'h1,h2,h3,p,legend,[role=status],[role=alert]';
+    const pageTextSelector = 'h1,h2,h3,h4,h5,h6,p,pre,blockquote,li,dt,dd,legend,[role=status],[role=alert],[role=code],.react-code-line-contents';
+    const readonlyCodeSelector = 'textarea[readonly],textarea#read-only-cursor-text-area,textarea[data-testid="read-only-cursor-text-area"],textarea[aria-label*="file content" i]';
     const toggleRoles = ['checkbox', 'radio', 'switch'];
     const text = (value, size = 110) => (value || '').replace(/\s+/g, ' ').trim().slice(0, size);
     const byId = new Map();
     let identity = new WeakMap();
-    let next = 0, revision = 0, dirty = true, timer, candidates = [];
+    let next = 0, revision = 0, dirty = true, timer, zeroViewportRetries = 0, candidates = [];
     let selecting = false, showNumbers = false, manual = false, selected = 0, highlight, previous = '';
 
     function syncTargets(force = false) {
@@ -85,7 +86,9 @@
     function viewport() {
         const view = window.visualViewport;
         const left = view?.offsetLeft ?? 0, top = view?.offsetTop ?? 0;
-        return { left, top, right: left + (view?.width ?? innerWidth), bottom: top + (view?.height ?? innerHeight) };
+        const width = (view?.width || 0) || innerWidth || document.documentElement?.clientWidth || 0;
+        const height = (view?.height || 0) || innerHeight || document.documentElement?.clientHeight || 0;
+        return { left, top, right: left + width, bottom: top + height };
     }
 
     function geometry(node, rect, view, includePoints) {
@@ -127,8 +130,15 @@
     function publish(force = false) {
         if (!document.body) return;
         syncTargets();
-        if (dirty) scan();
         const view = viewport();
+        // Android WebView 首帧尚未完成布局时视口为 0x0，延后重试避免将首屏元素全部误标为 offscreen。
+        if (frames.root && (view.right - view.left <= 0 || view.bottom - view.top <= 0) && zeroViewportRetries < 10) {
+            zeroViewportRetries++;
+            if (!timer) timer = setTimeout(() => { timer = null; publish(force); }, 80);
+            return;
+        }
+        zeroViewportRetries = 0;
+        if (dirty) scan();
         const visible = [], loaded = [];
         for (const node of candidates) {
             const rect = bounds(node);
@@ -292,7 +302,8 @@
         if (!rect) return { status: 'hidden' };
         if (geometry(node, rect, viewport()).visibility === 'offscreen') node.scrollIntoView({ block: 'center', inline: 'nearest' });
         rect = bounds(node);
-        if (!rect || geometry(node, rect, viewport()).visibility !== 'visible') {
+        const geo = rect ? geometry(node, rect, viewport(), true) : null;
+        if (!rect || geo.visibility !== 'visible') {
             return { status: document.hidden ? 'needs_visible_page' : 'covered' };
         }
         if (command.point) {
@@ -309,6 +320,10 @@
                 (frames.root && (target.toLowerCase() === '_self' || target === window.name));
             const followsLink = link && topTarget && !link.hasAttribute('download') &&
                 ['http:', 'https:'].includes(link.protocol) && link.href !== location.href;
+            // 顶层可见点击优先交由 Android 原生 MotionEvent 派发，获得 isTrusted=true 与真实 User Activation（防历史干预跳过）。
+            if (command.nativeTap && frames.root && !document.hidden && geo.points.length) {
+                return { status: 'native_tap_ready', point: geo.points[0], topNavigationExpected: !!followsLink };
+            }
             let clickEvent, navigationEvent;
             const captureClick = event => { if (event.target === node) clickEvent = event; };
             const captureNavigation = event => { navigationEvent = event; };
@@ -329,18 +344,75 @@
 
     const isReadableText = node => !node.isContentEditable && !node.querySelector('[contenteditable]') && bounds(node);
 
+    function standalonePlainText() {
+        const body = document.body;
+        if (!body) return null;
+        const mime = (document.contentType || '').toLowerCase().split(';')[0].trim();
+        const isPlainMime = mime && mime !== 'text/html' && mime !== 'application/xhtml+xml' &&
+            (mime.startsWith('text/') || mime === 'application/javascript' || mime === 'application/xml');
+        const pre = body.querySelector(':scope > pre');
+        if (pre) {
+            const hasOtherVisible = [...body.childNodes].some(node => node !== pre && (
+                node.nodeType === Node.TEXT_NODE ? /\S/u.test(node.data) :
+                node.nodeType === Node.ELEMENT_NODE && !node.matches('script,style,noscript,template') && bounds(node)
+            ));
+            if (isPlainMime || !hasOtherVisible) {
+                const raw = pre.textContent || '';
+                if (raw.trim()) return raw.slice(0, 12000);
+            }
+        } else if (isPlainMime && !body.firstElementChild) {
+            const raw = body.textContent || '';
+            if (raw.trim()) return raw.slice(0, 12000);
+        }
+        return null;
+    }
+
+    function readonlyCodeText() {
+        const chunks = [];
+        for (const area of document.querySelectorAll(readonlyCodeSelector)) {
+            if (area.type === 'password') continue;
+            const raw = (area.value || '').trim();
+            if (raw) chunks.push(raw);
+        }
+        return chunks.join('\n').slice(0, 8000);
+    }
+
     function pageText() {
-        return Array.from(document.querySelectorAll(pageTextSelector)).slice(0, 90)
-            .filter(isReadableText)
-            .map(node => text(node.innerText, 280)).filter(Boolean).join('\n').slice(0, 3700);
+        const plain = standalonePlainText();
+        if (plain !== null) return plain;
+        const matched = Array.from(document.querySelectorAll(pageTextSelector));
+        const seen = new Set(matched);
+        const lines = [];
+        for (const node of matched) {
+            if (lines.length >= 160) break;
+            if (!isReadableText(node)) continue;
+            // 跳过祖先已被同一选择器命中的子节点，避免 <li><p>...</p></li> 重复拼接。
+            let p = node.parentElement, dup = false;
+            while (p) { if (seen.has(p)) { dup = true; break; } p = p.parentElement; }
+            if (dup) continue;
+            const content = node.localName === 'pre'
+                ? (node.textContent || '').trim().slice(0, 4000)
+                : text(node.innerText ?? node.textContent, 360);
+            if (content) lines.push(content);
+        }
+        let combined = lines.join('\n').slice(0, 8000);
+        const code = readonlyCodeText();
+        if (code && !combined.includes(code.slice(0, Math.min(80, code.length)))) {
+            combined = (combined ? `${combined}\n\n[File content]\n${code}` : code).slice(0, 10000);
+        }
+        return combined;
     }
 
     function waitTextPresent(phrase) {
         if (!phrase || !document.body) return undefined;
         const needle = text(phrase, Infinity).toLowerCase();
+        const plain = standalonePlainText();
+        if (plain !== null && text(plain, Infinity).toLowerCase().includes(needle)) return true;
         for (const node of document.querySelectorAll(pageTextSelector)) {
-            if (isReadableText(node) && text(node.innerText, Infinity).toLowerCase().includes(needle)) return true;
+            if (isReadableText(node) && text(node.innerText ?? node.textContent, Infinity).toLowerCase().includes(needle)) return true;
         }
+        const code = readonlyCodeText();
+        if (code && text(code, Infinity).toLowerCase().includes(needle)) return true;
         return false;
     }
 
@@ -388,7 +460,10 @@
             post({ event: 'reply', request: command.request, documentId, result: { waitTextPresentBefore: presentBefore, ...result } });
             schedule();
         } else if (command.op === 'reindex') {
-            if (command.documentId === documentId) syncTargets(true);
+            if (!command.documentId || command.documentId === documentId) syncTargets(true);
+            publish(true);
+        } else if (command.op === 'snapshot') {
+            dirty = true;
             publish(true);
         } else if (command.op === 'display' && command.documentId === documentId) {
             showNumbers = command.numbers;
@@ -430,7 +505,9 @@
             'aria-labelledby', 'placeholder', 'open', 'id', 'name'],
     });
     frames.start();
-    document.addEventListener('DOMContentLoaded', () => publish(true), { once: true });
+    if (document.readyState !== 'loading') publish(true);
+    else document.addEventListener('DOMContentLoaded', () => publish(true), { once: true });
+    window.addEventListener('load', () => { dirty = true; publish(true); });
     window.addEventListener('pageshow', event => {
         if (event.persisted) {
             syncTargets(true);

@@ -214,9 +214,18 @@ internal class BrowserSessionCoordinator(
             applyPendingFailure(tab, url, finished = true)
             tab.loadProgress = 100
             if (tab.status == BrowserStatus.Failed) { publishState(); return }
-            tab.progress.finished(url, view.url)
-            if (tab.bridge == null) markTab(tab, BrowserStatus.Unavailable)
-            else publishState()
+            val finalUrl = view.url?.takeIf { it.isNotBlank() } ?: url
+            tab.url = finalUrl
+            tab.progress.finished(url, finalUrl)
+            // 部分纯文本页（如 raw.githubusercontent.com）或缓存重定向不触发 doUpdateVisitedHistory，
+            // onPageFinished 时兜底提交目标 URL 并催采一次快照，根治一直卡 page_loading。
+            tab.invalidation.commit(finalUrl)?.let { onTabSnapshot(tab, it) }
+            if (tab.bridge == null) {
+                markTab(tab, BrowserStatus.Unavailable)
+            } else {
+                if (tab.snapshot == null) tab.bridge?.requestSnapshot()
+                publishState()
+            }
         }
 
         override fun rendererGone(view: WebView) {

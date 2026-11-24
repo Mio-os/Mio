@@ -90,4 +90,35 @@ class BrowserPageNavigationTest {
         panels.value = BrowserPageInvalidation().failed(loading, error)
         assertEquals(error.toResult(), panels.awaitBrowserPage(owner, "navigation_observed") { true })
     }
+
+    @Test
+    fun `samePageUrl 归一化根路径尾部斜杠且保留路径与 hash 差异`() {
+        assertTrue(samePageUrl("https://example.com", "https://example.com/"))
+        assertTrue(samePageUrl("https://raw.githubusercontent.com/a/b/README", "https://raw.githubusercontent.com/a/b/README"))
+        assertFalse(samePageUrl("https://example.com/form", "https://example.com/form#other"))
+        assertFalse(samePageUrl("https://example.com/a", "https://example.com/b"))
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun `awaitBrowserPage 在快照先到但 progress 小于 100 时短等加载完成再返最终快照`() = runTest {
+        val loadingOwner = owner.copy(snapshot = null, progress = 30, status = BrowserStatus.Loading)
+        val panels = MutableStateFlow<BrowserPanelState?>(loadingOwner)
+        var result: BrowserResult? = null
+        launch { result = panels.awaitBrowserPage(loadingOwner, "ready") { true } }
+        runCurrent()
+
+        val shellSnap = BrowserSnapshot("doc1", url, "GitHub", listOf(BrowserElement(1, "link", "Sign in", "nav", "visible", false, false)), 0)
+        panels.value = loadingOwner.copy(snapshot = shellSnap, progress = 60, status = BrowserStatus.Ready)
+        runCurrent()
+        assertNull(result, "progress < 100 时应短暂等待页面水合完成，不提前返残缺壳")
+
+        val fullSnap = shellSnap.copy(
+            elements = shellSnap.elements + BrowserElement(2, "button", "Star", "main", "visible", false, false),
+            revision = 2,
+        )
+        panels.value = loadingOwner.copy(snapshot = fullSnap, progress = 100, status = BrowserStatus.Ready)
+        runCurrent()
+        assertEquals(BrowserResult("ready", fullSnap), result)
+    }
 }

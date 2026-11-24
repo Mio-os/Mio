@@ -1350,7 +1350,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── BrowserFrameRelay.kt · 按 WebView 的隔离通道转发 iframe 消息，核对待执行动作
 │   │   │   ├── BrowserHistoryTrace.kt · 导航调用与前后原生历史、索引和跳过条目的对照
 │   │   │   ├── BrowserLoadFailure.kt · 主框架失败的类别、请求地址、错误码及说明
-│   │   │   ├── BrowserPageNavigation.kt · 历史动作、导航提交与新快照确认
+│   │   │   ├── BrowserNativeInput.kt · WebView 原生 MotionEvent 触控点击派发与命中回退（isTrusted=true / User Activation）
+│   │   │   ├── BrowserPageNavigation.kt · 历史动作、尾斜杠归一、导航提交与 SPA 稳定快照确认
 │   │   │   ├── BrowserSession.kt · Activity 多标签浏览器会话、用户手动控制与 Agent 工具动作执行
 │   │   │   ├── BrowserSessionCoordinator.kt · 多标签页生命周期、暂停门与 WebView/WebChromeClient 导航回调协调器
 │   │   │   ├── BrowserTabRuntime.kt · 单标签运行时状态、地址栏输入解析与去 `; wv` UA 工具函数

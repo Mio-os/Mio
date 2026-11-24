@@ -205,13 +205,17 @@ class BrowserSession {
         tab.status = BrowserStatus.Working
         core.publishState()
         try {
-            val request = if (waitText.isEmpty()) command else buildJsonObject {
+            val click = command.string("action") == "click"
+            val request = buildJsonObject {
                 command.forEach { (key, value) -> put(key, value) }
-                put("waitText", waitText)
+                if (waitText.isNotEmpty()) put("waitText", waitText)
+                if (click) put("nativeTap", true)
             }
             val receipt = tab.bridge?.request(request)
-            val ack = receipt?.string("status")
-            val click = command.string("action") == "click"
+            val rawAck = receipt?.string("status")
+            val ack = if (rawAck == "native_tap_ready") {
+                completeNativeTapOrFallback(tab.view, tab.bridge, receipt, command, waitText)
+            } else rawAck
             if (ack != null && ack != "dispatched" && !(click && ack == "result_unconfirmed")) {
                 val content = readPage(tab)
                 if (ack == "needs_visible_page") core.markTab(tab, BrowserStatus.NeedsVisiblePage)

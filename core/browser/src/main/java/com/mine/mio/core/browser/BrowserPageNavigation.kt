@@ -83,7 +83,7 @@ internal class BrowserPageInvalidation {
 
     fun accepts(snapshot: BrowserSnapshot): Boolean {
         if (snapshot.documentId == invalidatedId) return false
-        if (awaitingCommit && snapshot.url != committedUrl) {
+        if (awaitingCommit && !samePageUrl(snapshot.url, committedUrl)) {
             candidate = snapshot
             return false
         }
@@ -95,8 +95,26 @@ internal class BrowserPageInvalidation {
     fun commit(url: String): BrowserSnapshot? {
         if (!awaitingCommit) return null
         committedUrl = url
-        return candidate?.takeIf { it.url == url }
+        return candidate?.takeIf { samePageUrl(it.url, url) }
     }
+}
+
+// 比较页面 URL：归一化纯主机尾部斜杠差异（https://example.com 与 https://example.com/ 视为同页），保留路径/查询/hash 精确性。
+internal fun samePageUrl(a: String?, b: String?): Boolean {
+    if (a == null || b == null) return false
+    if (a == b) return true
+    return normalizeComparableUrl(a) == normalizeComparableUrl(b)
+}
+
+private fun normalizeComparableUrl(raw: String): String {
+    val schemeEnd = raw.indexOf("://")
+    if (schemeEnd < 0) return raw
+    val rest = raw.substring(schemeEnd + 3)
+    val slash = rest.indexOf('/')
+    val q = rest.indexOf('?')
+    val h = rest.indexOf('#')
+    if (slash < 0 && q < 0 && h < 0) return "$raw/"
+    return raw
 }
 
 internal suspend fun StateFlow<BrowserPanelState?>.awaitBrowserPage(
@@ -104,16 +122,28 @@ internal suspend fun StateFlow<BrowserPanelState?>.awaitBrowserPage(
     success: String,
     foreground: () -> Boolean,
 ): BrowserResult {
-    fun belongs(panel: BrowserPanelState?) = panel?.sessionId == owner.sessionId && panel.view === owner.view
+    fun belongs(panel: BrowserPanelState?) = panel?.view === owner.view
     withTimeoutOrNull(9_000) {
         first { panel ->
             !belongs(panel) || !foreground() || panel?.manual == true ||
                 panel?.loadFailure != null || panel?.snapshot != null
         }
+        // 首帧快照刚到达但页面仍在加载（如 SPA 水合或资源拉取未完），短等加载完成再放行，避免首访仅返 1~4 个壳控件。
+        val arrived = value
+        if (arrived != null && belongs(arrived) && arrived.loadFailure == null && !arrived.manual &&
+            arrived.snapshot != null && arrived.progress < 100
+        ) {
+            withTimeoutOrNull(1_500) {
+                first { panel ->
+                    !belongs(panel) || !foreground() || panel?.manual == true ||
+                        panel?.loadFailure != null || (panel?.snapshot != null && panel.progress >= 100)
+                }
+            }
+        }
     }
     val current = value
     if (!foreground()) return BrowserResult("needs_foreground")
-    if (current?.sessionId == owner.sessionId && current.status == BrowserStatus.RendererGone) {
+    if (current != null && current.status == BrowserStatus.RendererGone) {
         return BrowserResult("renderer_gone")
     }
     if (current == null || !belongs(current)) return BrowserResult("result_unconfirmed")
