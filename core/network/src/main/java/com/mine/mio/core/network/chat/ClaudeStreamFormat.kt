@@ -87,6 +87,10 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                     val results = buildList {
                         while (i < messages.size && messages[i].role == "tool") { add(messages[i]); i++ }
                     }
+                    // 紧随 tool 之后的 user 消息（如工具视觉通道图片回填）并入同一条 role="user"，避免连续两条 user 触发 Claude 400。
+                    val trailingUsers = buildList {
+                        while (i < messages.size && messages[i].role == "user") { add(messages[i]); i++ }
+                    }
                     i--
                     add(buildJsonObject {
                         put("role", "user")
@@ -97,6 +101,21 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                                     put("tool_use_id", t.toolCallId ?: "")
                                     put("content", t.texts.joinToString("\n"))
                                 })
+                            }
+                            trailingUsers.forEach { u ->
+                                u.texts.forEach { text ->
+                                    add(buildJsonObject { put("type", "text"); put("text", text) })
+                                }
+                                encodeImages(u).forEach { img ->
+                                    add(buildJsonObject {
+                                        put("type", "image")
+                                        put("source", buildJsonObject {
+                                            put("type", "base64")
+                                            put("media_type", img.mime)
+                                            put("data", img.base64)
+                                        })
+                                    })
+                                }
                             }
                         })
                     })

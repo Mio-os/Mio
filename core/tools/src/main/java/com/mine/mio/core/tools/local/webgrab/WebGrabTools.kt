@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.ByteArrayOutputStream
@@ -115,7 +116,7 @@ private class UrlContentTool(
 }
 
 private fun jsonStr(json: JsonElement?, default: String = ""): String =
-    runCatching { json?.jsonPrimitive?.content }.getOrNull() ?: default
+    runCatching { json?.jsonPrimitive?.contentOrNull }.getOrNull() ?: default
 
 // 网页抓取工具组 id（存进 Assistant.localTools，勾选后该组工具全部可用）。
 

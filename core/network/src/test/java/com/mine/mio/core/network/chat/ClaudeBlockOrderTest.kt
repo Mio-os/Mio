@@ -243,4 +243,22 @@ class ClaudeBlockOrderTest {
             order.toSortedMap().values.toList(),
         )
     }
+
+    @Test
+    fun `工具结果后紧跟视觉通道user消息时合并为单条user避免连续user报400`() {
+        val body = bodyOf(
+            listOf(
+                PromptMessage("tool", listOf("shot"), toolCallId = "t1", toolName = "browser_screenshot"),
+                PromptMessage("tool", listOf("tabs"), toolCallId = "t2", toolName = "browser_tabs"),
+                PromptMessage("user", listOf("（browser_screenshot 返回的图片）")),
+            ),
+        )
+        val messages = body["messages"]!!.jsonArray
+        assertEquals(1, messages.size, "两条 tool_result 与紧随的 user 提示必须合并进同一条 user 消息")
+        assertEquals("user", messages[0].jsonObject["role"]!!.jsonPrimitive.content)
+        val types = messages[0].jsonObject["content"]!!.jsonArray.map {
+            it.jsonObject["type"]!!.jsonPrimitive.content
+        }
+        assertEquals(listOf("tool_result", "tool_result", "text"), types)
+    }
 }

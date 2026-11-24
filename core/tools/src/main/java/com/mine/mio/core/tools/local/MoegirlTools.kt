@@ -16,6 +16,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
@@ -64,8 +65,8 @@ private fun extractHeadings(text: String): String {
     return sb.toString()
 }
 
-private fun jsonInt(json: JsonElement?, default: Int = 0): Int = json?.jsonPrimitive?.content?.toIntOrNull() ?: default
-private fun jsonStr(json: JsonElement?, default: String = ""): String = json?.jsonPrimitive?.content ?: default
+private fun jsonInt(json: JsonElement?, default: Int = 0): Int = json?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: default
+private fun jsonStr(json: JsonElement?, default: String = ""): String = json?.jsonPrimitive?.contentOrNull ?: default
 
 // 1. moegirl_search
 private class MoegirlSearchTool(private val http: OkHttpClient) : Tool {
@@ -204,8 +205,8 @@ private class MoegirlSectionsTool(private val http: OkHttpClient) : Tool {
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val pageid = jsonInt(arguments["pageid"])
         val title = jsonStr(arguments["title"])
-        val sectionTitles = arguments["section_titles"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
-        val templateNames = arguments["template_names"]?.jsonArray?.map { it.jsonPrimitive.content } ?: emptyList()
+        val sectionTitles = arguments["section_titles"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
+        val templateNames = arguments["template_names"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
         val maxLen = if (jsonInt(arguments["max_length"]) == 0) 5000 else jsonInt(arguments["max_length"], 5000)
 
         if (sectionTitles.isEmpty() && templateNames.isEmpty()) {

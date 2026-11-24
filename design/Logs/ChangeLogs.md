@@ -1,3 +1,9 @@
+## 2026-11-24 · 全局扫描收口：Claude/Gemini 工具视觉回填连续 user 合并 + 5 处本地工具 JsonNull 修复
+
+- **Claude / Gemini 协议防连续 `role="user"` 报 400（`core:network`）**：[ClaudeStreamFormat.kt](../../core/network/src/main/java/com/mine/mio/core/network/chat/ClaudeStreamFormat.kt) 与 [GeminiStreamFormat.kt](../../core/network/src/main/java/com/mine/mio/core/network/chat/GeminiStreamFormat.kt) 在汇总连续 `role="tool"` 回执时，将紧随其后的 `role="user"` 消息（如 `browser_screenshot` / `read_image` / `mobile_screenshot` / MCP 视觉通道回填图片）并入同一条 `user` 消息的 `content` / `parts` 末尾，严格维持 `user` / `assistant(model)` 交替；[ClaudeBlockOrderTest.kt](../../core/network/src/test/java/com/mine/mio/core/network/chat/ClaudeBlockOrderTest.kt) 与 [GeminiFunctionResponseTest.kt](../../core/network/src/test/java/com/mine/mio/core/network/chat/GeminiFunctionResponseTest.kt) 补齐回归单测。
+- **消除全仓本地工具 `JsonNull` 变字面 `"null"` 陷阱（`core:tools`）**：扫描全仓 2,147 个源码文件，修复 [WebGrabTools.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/local/webgrab/WebGrabTools.kt)、[GoogleTools.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/local/google/GoogleTools.kt)、[MoegirlTools.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/local/MoegirlTools.kt)、[HanimeTools.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/local/HanimeTools.kt) 与 [AgentRunTool.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/local/AgentRunTool.kt) 中 `.jsonPrimitive.content` 误将 JSON `null` 转成 `"null"` 字符串的问题（统一改用 `.contentOrNull`）。
+- **验证与台账（不出包）**：`:core:network:testDebugUnitTest`、`:core:tools:testDebugUnitTest`、`:core:domain:test`、`:core:agent:test`、`:core:browser:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate`、`agentBoundaryGate`、`popoverGate` 全绿。
+
 ## 2026-11-24 · 全链路收口：Agent 循环内工具错误一律回传模型自纠（含前置步骤与 TaskAgentRunner）
 
 - **工具错误不中断循环（`core:agent` / `core:domain`）**：

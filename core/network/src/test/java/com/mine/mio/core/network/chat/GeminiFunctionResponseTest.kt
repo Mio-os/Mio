@@ -95,4 +95,21 @@ class GeminiFunctionResponseTest {
         assertEquals("fc_1", parts[0].jsonObject["functionResponse"]!!.jsonObject["id"]!!.jsonPrimitive.content)
         assertEquals("fc_2", parts[1].jsonObject["functionResponse"]!!.jsonObject["id"]!!.jsonPrimitive.content)
     }
+
+    @Test
+    fun `工具结果后紧跟视觉通道user消息时合并进同一user轮避免连续user报400`() {
+        val body = bodyOf(
+            listOf(
+                PromptMessage("tool", listOf("shot"), toolCallId = "fc_1", toolName = "browser_screenshot"),
+                PromptMessage("tool", listOf("tabs"), toolCallId = "fc_2", toolName = "browser_tabs"),
+                PromptMessage("user", listOf("（browser_screenshot 返回的图片）")),
+            ),
+        )
+        assertEquals(1, contentsOf(body).size, "functionResponse 与紧随的 user 提示必须合并进同一条 user 轮")
+        val parts = contentsOf(body)[0].jsonObject["parts"]!!.jsonArray
+        assertEquals(3, parts.size)
+        assertEquals("browser_screenshot", parts[0].jsonObject["functionResponse"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        assertEquals("browser_tabs", parts[1].jsonObject["functionResponse"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+        assertEquals("（browser_screenshot 返回的图片）", parts[2].jsonObject["text"]!!.jsonPrimitive.content)
+    }
 }
