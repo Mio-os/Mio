@@ -11,6 +11,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+// 全局共享浏览器会话：全 App 唯一多标签浏览器实例与 MioBrowser Cookie 池，所有会话共享查看与操作，
+// 仅在工具执行期按 operations 互斥串行，不再按单会话锁死。
 class BrowserSession {
     private val mutableState = MutableStateFlow<BrowserPanelState?>(null)
     val state = mutableState.asStateFlow()
@@ -22,31 +24,29 @@ class BrowserSession {
         if (core.activity === owner) { core.foreground = visible; core.pauseGate.setForeground(visible) }
     }
 
-    fun setPanelVisible(sessionId: String, visible: Boolean) {
-        if (core.ownerSessionId == sessionId) core.pauseGate.setPanelVisible(visible)
-    }
+    fun setPanelVisible(visible: Boolean) = core.pauseGate.setPanelVisible(visible)
 
     fun destroy(owner: Activity) {
         if (core.activity !== owner) return
         core.release(); core.activity = null; core.foreground = false
     }
 
-    fun close(sessionId: String) { if (core.ownerSessionId == sessionId) core.release() }
+    fun close() = core.release()
 
-    fun setNumbers(sessionId: String, enabled: Boolean) {
-        if (core.ownerSessionId != sessionId) return
+    fun setNumbers(enabled: Boolean) {
+        if (core.tabs.isEmpty()) return
         core.numbers = enabled
         core.publishState(pushDisplay = true)
     }
 
-    fun setPicking(sessionId: String, enabled: Boolean) {
-        if (core.ownerSessionId != sessionId) return
+    fun setPicking(enabled: Boolean) {
+        if (core.tabs.isEmpty()) return
         core.picking = enabled
         core.publishState(pushDisplay = true)
     }
 
-    fun setManual(sessionId: String, enabled: Boolean) {
-        if (core.ownerSessionId != sessionId || core.manual == enabled) return
+    fun setManual(enabled: Boolean) {
+        if (core.manual == enabled) return
         val tab = core.activeTab() ?: return
         core.manual = enabled; core.picking = false; core.selection = null
         val documentId = tab.snapshot?.documentId
@@ -61,37 +61,32 @@ class BrowserSession {
         }
     }
 
-    fun select(sessionId: String, id: Int) {
-        if (core.ownerSessionId != sessionId) return
+    fun select(id: Int) {
         val tab = core.activeTab() ?: return
         val snapshot = tab.snapshot ?: return
         core.pick(tab, snapshot.documentId, id)
         mutableState.value?.let { tab.bridge?.display(it, id) }
     }
 
-    // ---- 真浏览器用户操作面（地址栏、导航、多标签、桌面版 UA、手动开启） ----
+    // ---- 全局共享真浏览器用户操作面（从右上角后台中心或浏览器壳直达） ----
 
-    fun openManual(sessionId: String, rawUrl: String = "") {
+    fun openManual(sessionId: String = "", rawUrl: String = "") {
         val owner = core.activity ?: return
-        if (core.ownerSessionId != null && core.ownerSessionId != sessionId) {
-            if (core.activeTab()?.status == BrowserStatus.Working) return
-            core.ownerSessionId = sessionId
-        }
-        if (core.ownerSessionId == null) core.ownerSessionId = sessionId
+        if (sessionId.isNotBlank()) core.ownerSessionId = sessionId
         val targetUrl = resolveAddressInput(rawUrl).orEmpty()
+        core.revealSequence++
         if (core.tabs.isEmpty()) {
             val tab = core.createTab(owner, targetUrl)
             core.activateTab(tab)
             if (targetUrl.isNotBlank()) tab.view?.loadUrl(targetUrl)
         } else if (targetUrl.isNotBlank()) {
-            navigateUser(sessionId, targetUrl)
+            navigateUser(targetUrl)
         } else {
             core.publishState()
         }
     }
 
-    fun navigateUser(sessionId: String, rawInput: String) {
-        if (core.ownerSessionId != sessionId) return
+    fun navigateUser(rawInput: String) {
         val targetUrl = resolveAddressInput(rawInput) ?: return
         val owner = core.activity ?: return
         val tab = core.activeTab() ?: core.createTab(owner, targetUrl).also(core::activateTab)
@@ -105,8 +100,7 @@ class BrowserSession {
         view.loadUrl(targetUrl)
     }
 
-    fun goBackUser(sessionId: String) {
-        if (core.ownerSessionId != sessionId) return
+    fun goBackUser() {
         val tab = core.activeTab() ?: return
         val view = tab.view ?: return
         if (!view.canGoBack()) return
@@ -114,8 +108,7 @@ class BrowserSession {
         view.goBack()
     }
 
-    fun goForwardUser(sessionId: String) {
-        if (core.ownerSessionId != sessionId) return
+    fun goForwardUser() {
         val tab = core.activeTab() ?: return
         val view = tab.view ?: return
         if (!view.canGoForward()) return
@@ -123,8 +116,7 @@ class BrowserSession {
         view.goForward()
     }
 
-    fun reloadOrStopUser(sessionId: String) {
-        if (core.ownerSessionId != sessionId) return
+    fun reloadOrStopUser() {
         val tab = core.activeTab() ?: return
         val view = tab.view ?: return
         if (tab.status == BrowserStatus.Loading && tab.loadProgress in 1..99) {
@@ -139,8 +131,7 @@ class BrowserSession {
         }
     }
 
-    fun newTabUser(sessionId: String, rawUrl: String = "") {
-        if (core.ownerSessionId != sessionId) return
+    fun newTabUser(rawUrl: String = "") {
         val owner = core.activity ?: return
         val targetUrl = resolveAddressInput(rawUrl).orEmpty()
         val tab = core.createTab(owner, targetUrl)
@@ -148,22 +139,21 @@ class BrowserSession {
         if (targetUrl.isNotBlank()) tab.view?.loadUrl(targetUrl)
     }
 
-    fun switchTabUser(sessionId: String, tabId: String) {
-        if (core.ownerSessionId != sessionId || core.activeTabId == tabId) return
+    fun switchTabUser(tabId: String) {
+        if (core.activeTabId == tabId) return
         val target = core.tabs.firstOrNull { it.id == tabId } ?: return
         core.activateTab(target)
     }
 
-    fun closeTabUser(sessionId: String, tabId: String) = core.closeTab(sessionId, tabId)
+    fun closeTabUser(tabId: String) = core.closeTab(tabId)
 
-    fun toggleDesktopMode(sessionId: String) = core.toggleDesktopMode(sessionId)
+    fun toggleDesktopMode() = core.toggleDesktopMode()
 
-    // ---- Agent 工具执行面（保持既有契约 100% 兼容） ----
+    // ---- Agent 工具执行面（全局共享，按 operations 互斥串行） ----
 
     internal suspend fun open(sessionId: String, raw: String, trace: BrowserTraceCall? = null): BrowserResult = serialized(trace) {
         val url = browserUrl(raw) ?: return@serialized BrowserResult("invalid_url")
         val owner = core.activity?.takeIf { core.foreground } ?: return@serialized BrowserResult("needs_foreground")
-        if (core.ownerSessionId != null && core.ownerSessionId != sessionId) return@serialized BrowserResult("other_session")
         if (core.manual) return@serialized BrowserResult("manual_control")
         core.ownerSessionId = sessionId
         val tab = core.activeTab() ?: core.createTab(owner, url).also(core::activateTab)
@@ -180,8 +170,9 @@ class BrowserSession {
     }
 
     internal suspend fun navigate(sessionId: String, action: BrowserHistoryAction, trace: BrowserTraceCall? = null): BrowserResult = serialized(trace) {
-        val reason = unavailable(sessionId, action = true, needsSnapshot = false)
+        val reason = unavailable(action = true, needsSnapshot = false)
         if (reason != null) return@serialized reason
+        core.ownerSessionId = sessionId
         val tab = checkNotNull(core.activeTab())
         val view = checkNotNull(tab.view)
         if (!action.available(view)) return@serialized BrowserResult("no_history", tab.snapshot, url = tab.url)
@@ -193,8 +184,9 @@ class BrowserSession {
     }
 
     internal suspend fun observe(sessionId: String, arguments: JsonObject, trace: BrowserTraceCall? = null): BrowserResult = serialized(trace) {
-        val reason = unavailable(sessionId, action = false)
+        val reason = unavailable(action = false)
         if (reason != null) return@serialized reason
+        core.ownerSessionId = sessionId
         val tab = checkNotNull(core.activeTab())
         val document = tab.snapshot?.documentId
         val response = tab.bridge?.request(observeContentCommand(arguments))
@@ -202,8 +194,9 @@ class BrowserSession {
     }
 
     internal suspend fun act(sessionId: String, command: JsonObject, waitText: String, trace: BrowserTraceCall? = null): BrowserResult = serialized(trace) {
-        val reason = unavailable(sessionId, action = true)
+        val reason = unavailable(action = true)
         if (reason != null) return@serialized reason
+        core.ownerSessionId = sessionId
         val starting = mutableState.value ?: return@serialized BrowserResult("no_page")
         val tab = core.activeTab() ?: return@serialized BrowserResult("no_page")
         val previous = tab.snapshot ?: return@serialized BrowserResult("page_loading")
@@ -250,22 +243,20 @@ class BrowserSession {
 
     private suspend fun confirmActionText(starting: BrowserPanelState, tab: BrowserTabRuntime, waitText: String, receipt: JsonObject?) =
         tab.bridge.confirmBrowserText(waitText, receipt, active = { isActive(starting) }) {
-            mutableState.value?.takeIf { it.view === starting.view && it.sessionId == starting.sessionId }
+            mutableState.value?.takeIf { it.view === starting.view }
         }
 
     private fun isActive(starting: BrowserPanelState): Boolean {
-        val panel = mutableState.value
-        return core.foreground && panel?.sessionId == starting.sessionId && panel.view === starting.view && !panel.manual && !panel.picking
+        val panel = mutableState.value ?: return false
+        return core.foreground && panel.view === starting.view && !panel.manual && !panel.picking
     }
 
     private suspend fun readPage(tab: BrowserTabRuntime): String? =
         tab.bridge?.request(buildJsonObject { put("op", "observe") })?.string("text")
 
-    private fun unavailable(sessionId: String, action: Boolean, needsSnapshot: Boolean = true): BrowserResult? {
-        val panel = mutableState.value ?: return BrowserResult("no_page")
+    private fun unavailable(action: Boolean, needsSnapshot: Boolean = true): BrowserResult? {
         val tab = core.activeTab() ?: return BrowserResult("no_page")
         return when {
-            panel.sessionId != sessionId -> "other_session"
             !core.foreground -> "needs_foreground"
             tab.view == null -> "renderer_gone"
             tab.bridge == null -> "manual_only"

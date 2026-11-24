@@ -42,8 +42,18 @@ internal fun BrowserFloatingWindow(
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val full = BrowserWindowSize(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
         if (full.width < 1f || full.height < 1f) return@BoxWithConstraints
-        val window = rememberSaveable(state.sessionId, saver = BrowserWindowState.Saver) {
+        val window = rememberSaveable(saver = BrowserWindowState.Saver) {
             BrowserWindowState(BrowserWindowGeometry.initial(full))
+        }
+        // 从右上角后台中心点「浏览器」唤出：若当前处于最小化则立即展开并直达当前活跃页；空白新标签自动聚焦地址栏。
+        LaunchedEffect(state.revealSequence) {
+            if (state.revealSequence > 0L) {
+                if (window.geometry.mode == BrowserWindowMode.Minimized) {
+                    window.geometry = window.geometry.restore()
+                }
+                window.page = BrowserWindowPage.Web
+                if (state.url.isBlank()) window.editingUrl = true
+            }
         }
         val area = full.copy(height = (full.height - keyboard).coerceAtLeast(1f))
         val safe = browserSafeBounds(

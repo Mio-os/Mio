@@ -36,6 +36,7 @@ Mio/  (D:\Mine\MineChat)
 │           │   ├── SelectionRepair.kt · 选中助手自愈：ChatSelection.currentAssistantId 悬空（清库/助手重建）⇒ 一切 effectiveConfig 派生面全 null，本效应观察助手清单并把选中重指到第一个（2026-10-26 工具页空白的根因）
 │           │   ├── AppNavHost.kt · nav3 导航宿主：backStack + entryProvider 聚合（chat/子代理/会话配置整页/会话记忆/assistant/settings/tools/mcp/memory/home/userprofile/深链）；聊天与子代理页接线整页路由回调（SessionConfigRoute/SessionMemoryRoute/ProviderRoute），工具内容 slot 注入 SessionConfigScreen；configFallback = 配置子页首帧兜底快照（配置盒点击瞬间随回调写值，push 前先写）；**slots = DetailSnapshotSlots 详情页首帧兜底快照槽（2026-11-10 全局铺开，见该文件）——settingsEntries/assistantEntries/tavernEntries 三装配同收**；转场空窗手势拦截 = `PredictiveBackHandler(enabled = morphActive)` 等手势流结束再 pop（**必须 `lastOrNull()` 不能 `last()`**：空流时 last 抛 NoSuchElementException 且逃出 CancellationException 捕获 → 主线程 FATAL，2026-11-12 真机切后台回前台复现）
 │           │   ├── AppNavDisplay.kt · 装配导航入口与过渡。配置页接收来源路由及同一路由的首帧快照。
+│           │   ├── ProvideGlobalBrowser.kt · 全局共享浏览器壳桥接：向聊天页注入浮窗槽与右上角后台中心「浏览器 · N 页」入口。
 │           │   ├── TextEditorRoute.kt · **通用文本编辑路由**（输入框放大 → 全屏编辑器）：只带可序列化 `sessionId`，真实 `EditorSource` 住 `EditorSessionRegistry`
 │           │   ├── EditorSessionNavDecorator.kt · **编辑会话清理装饰器**：用 `NavEntryDecorator.onPop` —— 触发条件 = 已离 Composition **且** 已不在 backStack（宿主被遮挡不清，真正 Pop 才清）；编辑器 Entry → `remove(sessionId)`，宿主 Entry → `removeByHost`
 │           │   ├── SessionToolsSlot.kt · 按来源会话装配工具、资源绑定和工作目录编辑器。
