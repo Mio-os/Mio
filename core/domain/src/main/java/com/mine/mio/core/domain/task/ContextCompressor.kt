@@ -171,18 +171,36 @@ class ContextCompressor(
     }
 }
 
-// 待折叠文本的渲染：每条一行 `[角色]: 正文`，只取 Text / Summary part，工具调用与结果不进文本
+private const val TOOL_ARGS_MAX_CHARS = 240
+private const val TOOL_RESULT_MAX_CHARS = 1_200
+
+// 待折叠文本的渲染：每条一行 `[角色]: 正文`，保留 Text / Summary 与 Tool 执行事实（大入参/大输出按预算裁剪）。
 internal fun renderHistory(messages: List<ChatMessage>): String =
     messages.joinToString("\n\n") { message ->
         val body = message.parts
             .mapNotNull { part ->
                 when (part) {
-                    is ChatMessagePart.Text -> part.content
-                    is ChatMessagePart.Summary -> part.content
+                    is ChatMessagePart.Text -> part.content.takeIf { it.isNotBlank() }
+                    is ChatMessagePart.Summary -> part.content.takeIf { it.isNotBlank() }
+                    is ChatMessagePart.Tool -> renderToolPart(part)
                     else -> null
                 }
             }
-            .filter { it.isNotBlank() }
             .joinToString("\n")
         "[${message.role.name}]: $body"
     }
+
+private fun renderToolPart(part: ChatMessagePart.Tool): String {
+    val args = part.arguments.trim().let { raw ->
+        if (raw.length <= TOOL_ARGS_MAX_CHARS) raw else raw.take(TOOL_ARGS_MAX_CHARS) + "…"
+    }
+    val result = part.content.trim().let { raw ->
+        when {
+            raw.isEmpty() -> if (part.running) "(执行中)" else "(无输出)"
+            raw.length <= TOOL_RESULT_MAX_CHARS -> raw
+            else -> raw.take(TOOL_RESULT_MAX_CHARS) + "…(已裁剪)"
+        }
+    }
+    val header = if (args.isBlank() || args == "{}") "[Tool ${part.name}]" else "[Tool ${part.name}($args)]"
+    return "$header => $result"
+}

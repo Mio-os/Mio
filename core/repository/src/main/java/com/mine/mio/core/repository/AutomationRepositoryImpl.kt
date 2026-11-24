@@ -38,7 +38,7 @@ class AutomationRepositoryImpl(
 ) : AutomationRepository, com.mine.mio.core.domain.automation.AutomationDeliveryLedger {
 
     private val json = Json { ignoreUnknownKeys = true }
-    private val bases = AutomationConfigBases(configs)
+    private val bases = AutomationConfigBases(configs, sessions)
     override val tasks: Flow<List<AutomationTask>> = combine(
         taskDao.observeAll(),
         configs.observeByScope(ConfigScope.AUTOMATION.name),
