@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -155,9 +156,10 @@ private fun ComposerBubbleColumn(
     contextRing: ContextRingState?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // 键盘贴合形变跟 imeH 连续联动：底距与底角半径随 inset 线性归零，避免布尔开关的瞬变硬跳
+    // 键盘贴合形变跟 imeH 连续联动；仅当聊天输入区持焦点时跟随 IME，防止点浮窗浏览器输入框时把底层主聊天框误顶起。
+    var composerFocused by remember { mutableStateOf(false) }
     val density = LocalDensity.current
-    val imeBottomPx = WindowInsets.ime.getBottom(density)
+    val imeBottomPx = if (composerFocused) WindowInsets.ime.getBottom(density) else 0
     val barMarginPx = with(density) { ComposerDimens.barMargin.toPx() }
     val cornerPx = with(density) { composerBarCornerRadius.toPx() }
     val bottomMargin = with(density) {
@@ -180,8 +182,9 @@ private fun ComposerBubbleColumn(
     // 生成周期动态动画（呼吸/旋转）已随胶囊面视觉下移 ComposerBottomRow 胶囊节点（共享元素端点自持动画）
     Column(
         modifier = modifier
+            .onFocusChanged { composerFocused = it.hasFocus }
             .navigationBarsPadding()
-            .imePadding()
+            .then(if (composerFocused) Modifier.imePadding() else Modifier)
             .padding(
                 start = ComposerDimens.barMargin,
                 end = ComposerDimens.barMargin,

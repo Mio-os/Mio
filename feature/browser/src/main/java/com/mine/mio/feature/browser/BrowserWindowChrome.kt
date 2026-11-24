@@ -9,17 +9,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -30,41 +33,25 @@ import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 
-// 内层浏览器外壳（第一层封装）：封装顶栏地址/搜索框 + WebView/空白搜索首页/多标签/工具/控件筛选 + 底部导航栏。
-// 只按固定逻辑视口排版，不知外层缩放比例；外层浮窗负责整体等比缩放与边框拖放。
+// 内层浏览器外壳（第一层封装）：无顶部实体杠，网页直通顶沿 + 2dp 细进度条 + 底部 5 键导航；
+// 顶部窗口控制交由外层漂浮三点胶囊，网址输入走 1:1 非缩放浮层。
 @Composable
 internal fun BrowserWindowContent(
     state: BrowserPanelState,
     window: BrowserWindowState,
     actions: BrowserWindowActions,
-    area: BrowserWindowSize,
     host: BrowserWindowSize,
     visible: Boolean,
-    onMinimize: () -> Unit,
-    onMoveFrom: (BrowserWindowGeometry, Float, Float) -> Unit,
 ) {
     val maximized = window.geometry.mode == BrowserWindowMode.Maximized
+    val isLoading = state.status == BrowserStatus.Loading && state.progress in 1..99
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            BrowserTopBar(
-                state = state,
-                window = window,
-                area = area,
-                maximized = maximized,
-                onNavigate = actions.onNavigate,
-                onReloadOrStop = actions.onReloadOrStop,
-                onMinimize = onMinimize,
-                onToggleMaximize = { window.geometry = window.geometry.toggleMaximized() },
-                onMoveFrom = onMoveFrom,
-            )
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val showWeb = visible && window.page == BrowserWindowPage.Web && state.url.isNotBlank()
                 BrowserViewport(state.view, interactive = showWeb)
                 if (window.page == BrowserWindowPage.Web && state.url.isBlank()) {
-                    BrowserBlankTab(onSubmit = { query ->
-                        window.editingUrl = false
-                        actions.onNavigate(query)
-                    })
+                    BrowserBlankTab(onOpenAddress = { window.editingUrl = true })
                 }
                 when (window.page) {
                     BrowserWindowPage.Web -> Unit
@@ -97,6 +84,15 @@ internal fun BrowserWindowContent(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
+                if (isLoading) {
+                    LinearProgressIndicator(
+                        progress = { (state.progress / 100f).coerceIn(0.05f, 1f) },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(BrowserWindowDimens.progressHeight),
+                    )
+                }
             }
             BrowserBottomBar(
                 state = state,
@@ -123,6 +119,8 @@ private fun BrowserWindowTools(
     host: BrowserWindowSize,
 ) {
     val context = LocalContext.current
+    val isLoading = state.status == BrowserStatus.Loading && state.progress in 1..99
+    val displayUrl = formatDisplayAddress(state.url)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Column(
             modifier = Modifier
@@ -152,10 +150,14 @@ private fun BrowserWindowTools(
             }
             CardGroup(title = { Text(stringResource(R.string.browser_section_browse)) }) {
                 item(
-                    headlineContent = { Text(stringResource(R.string.browser_desktop_mode)) },
-                    trailingContent = { Switch(checked = state.desktopMode, onCheckedChange = { actions.onToggleDesktop() }) },
+                    onClick = { window.page = BrowserWindowPage.Web; window.editingUrl = true },
+                    headlineContent = { Text(displayUrl.ifBlank { stringResource(R.string.browser_address_hint) }) },
                 )
                 if (state.url.isNotBlank()) {
+                    item(
+                        onClick = { actions.onReloadOrStop(); window.page = BrowserWindowPage.Web },
+                        headlineContent = { Text(stringResource(if (isLoading) R.string.browser_stop else R.string.browser_reload)) },
+                    )
                     item(
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -165,6 +167,10 @@ private fun BrowserWindowTools(
                         headlineContent = { Text(stringResource(R.string.browser_copy_url)) },
                     )
                 }
+                item(
+                    headlineContent = { Text(stringResource(R.string.browser_desktop_mode)) },
+                    trailingContent = { Switch(checked = state.desktopMode, onCheckedChange = { actions.onToggleDesktop() }) },
+                )
             }
             CardGroup(title = { Text(stringResource(R.string.browser_section_agent)) }) {
                 item(

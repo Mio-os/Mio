@@ -62,6 +62,27 @@ internal data class BrowserWindowGeometry(
         }
     }
 
+    // 智能键盘避让：小窗底边若本就高于键盘顶边，则原地一动不动不缩放；只有真被键盘挡住时才上移刚好避开的最小距离。
+    fun displayedForKeyboard(full: BrowserWindowSize, keyboardPx: Float, safeTop: Float = 0f): BrowserWindowPlacementState {
+        if (keyboardPx <= 0f) return displayed(full)
+        val availH = (full.height - keyboardPx).coerceAtLeast(1f)
+        if (mode == BrowserWindowMode.Maximized) {
+            return BrowserWindowPlacementState(0f, 0f, BrowserWindowSize(full.width.coerceAtLeast(1f), availH), 1f)
+        }
+        val base = displayed(full)
+        if (base.y + base.height <= availH) return base
+        val topBound = safeTop.coerceIn(0f, max(0f, availH - 1f))
+        val maxFitH = (availH - topBound).coerceAtLeast(1f)
+        if (base.height <= maxFitH) {
+            return base.copy(y = (availH - base.height).coerceAtLeast(topBound))
+        }
+        val fitScale = min(full.width / viewport.width, maxFitH / viewport.height).coerceAtLeast(.05f)
+        val w = viewport.width * fitScale
+        val h = viewport.height * fitScale
+        val clampedX = base.x.coerceIn(0f, max(0f, full.width - w))
+        return BrowserWindowPlacementState(clampedX, (availH - h).coerceAtLeast(0f), viewport, fitScale)
+    }
+
     // 基于按下快照的根坐标总位移移动小窗（零增量漂移、1:1 跟手）。
     fun moveFrom(totalDx: Float, totalDy: Float, area: BrowserWindowSize): BrowserWindowGeometry {
         val cur = displayed(area)
