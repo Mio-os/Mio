@@ -4,10 +4,10 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import androidx.core.net.toUri
 import com.mine.mio.core.domain.repository.AutoStartJumpResult
 import com.mine.mio.core.domain.repository.SystemPermissionGateway
 import com.mine.mio.core.domain.repository.SystemPermissionSnapshot
@@ -47,13 +47,13 @@ class SystemPermissionGatewayImpl(
     override fun openOverlaySettings() {
         val intent = Intent(
             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            Uri.parse("package:${context.packageName}"),
+            "package:${context.packageName}".toUri(),
         ).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }
         if (!tryStart(intent)) keepAlive.openAppDetails()
     }
 
     override fun openAllFilesSettings() {
-        val packageUri = Uri.parse("package:${context.packageName}")
+        val packageUri = "package:${context.packageName}".toUri()
         val candidates = buildList {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 add(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, packageUri))

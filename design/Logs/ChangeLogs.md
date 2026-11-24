@@ -1,3 +1,12 @@
+## 2026-11-25 · 修复 P3 Comfy 状态文件锁与 Android Lint 错误清零（Batch 6；6 批审计缺陷修复收官）
+
+- **Comfy 状态文件读写统一加锁防 Windows 替换冲突（`core:repository`）**：[ComfyImageJobsImpl.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/generation/ComfyImageJobsImpl.kt) 将 `jobs` 订阅流、`get()` 与 `run()` 中的 `records()`/`read()` 纳入 `gate.withLock`，消除并发读盘与 `Files.move(ATOMIC_MOVE, REPLACE_EXISTING)` 竞态引发的 `AccessDeniedException`。
+- **Android Lint 13 条 Error 清零与 V8 特性守卫（`app` / `core:plugin`）**：
+  - [MioDaemonService.kt](../../app/src/main/java/com/mine/mio/infra/MioDaemonService.kt)：`PARTIAL_WAKE_LOCK` 改为有限租约 `acquire(12h)` 并在保活续启时续期（清 `WakelockTimeout`）、`SharedPreferences.edit { ... }`（清 `UseKtx`）、移除 2 处冗余 `SDK_INT >= O` 分支（清 `ObsoleteSdkInt`）。
+  - [KeepAliveControlImpl.kt](../../app/src/main/java/com/mine/mio/infra/KeepAliveControlImpl.kt) 与 [SystemPermissionGatewayImpl.kt](../../app/src/main/java/com/mine/mio/infra/SystemPermissionGatewayImpl.kt)：`Uri.parse(...)` 全量切 KTX `toUri()`（清 8 处 `UseKtx`），移除 1 处冗余 `SDK_INT >= O` 分支（清 `ObsoleteSdkInt`）。
+  - [AndroidJsSandboxEngine.kt](../../core/plugin/src/main/java/com/mine/mio/core/plugin/AndroidJsSandboxEngine.kt)：`setMaxEvaluationReturnSizeBytes` 补 `JS_FEATURE_EVALUATE_WITHOUT_TRANSACTION_LIMIT` 特性探测守卫（清 `RequiresFeature`）。
+- **验证与台账（不出包）**：`:app:testDebugUnitTest --tests "*ComfyImageEntrypointsTest*"` 连续 3 轮零失败、`:core:repository:testDebugUnitTest`（`ComfyImageRecoveryTest`）、`:core:plugin:testDebugUnitTest`、`:app:lintDebug`（0 新错误）、`:core:plugin:lintDebug`、`lineGate` 硬门、`popoverGate`、`agentBoundaryGate` 全绿；同步全局台账 `#122` 全部 6 批闭环（#26/#27 UI 项待出包装机由用户验收）。
+
 ## 2026-11-24 · 修复 Agent 逻辑层与聊天 UI P2 十一项缺陷（Batch 5：冷恢复/MCP/多模态/资源闭环/WebView/按住松手跟随）
 
 - **冷恢复保留工作区绑定代际（`core:kernel`）**：[KernelStoreWire.kt](../../core/kernel/src/main/java/com/mine/mio/core/kernel/KernelStoreWire.kt) 与 [FileKernelStore.kt](../../core/kernel/src/main/java/com/mine/mio/core/kernel/FileKernelStore.kt) 补齐 `PendingInput.workspaceBindingId` 序列化与反序列化，重启后切换工作区不再误交付旧绑定回执；补充 [FileKernelStoreTest.kt](../../core/kernel/src/test/java/com/mine/mio/core/kernel/FileKernelStoreTest.kt) 往返回归用例。

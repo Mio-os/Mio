@@ -26,8 +26,10 @@ internal class ComfyImageJobsImpl(private val root: File, private val profiles: 
     private fun records() = root.listFiles { f -> f.extension == "json" }.orEmpty().map { Json.decodeFromString<ImageRecord>(it.readText()) }
     private fun read(id: String): ImageRecord? = root.resolve(UUID.fromString(id).toString()+".json").takeIf(File::exists)
         ?.let { Json.decodeFromString(it.readText()) }
-    override val jobs = revision.map { records().map(ImageRecord::job) }.flowOn(Dispatchers.IO)
-    override suspend fun get(id: String,owner: String) = withContext(Dispatchers.IO) { read(id)?.job?.takeIf { it.owner == owner } }
+    override val jobs = revision.map { gate.withLock { records() }.map(ImageRecord::job) }.flowOn(Dispatchers.IO)
+    override suspend fun get(id: String,owner: String) = withContext(Dispatchers.IO) {
+        gate.withLock { read(id) }?.job?.takeIf { it.owner == owner }
+    }
     private fun save(record: ImageRecord) {
         root.mkdirs()
         val target = root.resolve(record.job.id+".json")
@@ -60,7 +62,7 @@ internal class ComfyImageJobsImpl(private val root: File, private val profiles: 
     override suspend fun run(): Unit = withContext(Dispatchers.IO) {
         while (currentCoroutineContext().isActive) {
             val version = revision.value
-            val pending = records().filter { it.job.state in setOf("待提交","生成中") }.minByOrNull { it.next }
+            val pending = gate.withLock { records() }.filter { it.job.state in setOf("待提交","生成中") }.minByOrNull { it.next }
             if (pending == null) { revision.first { it != version }; continue }
             val wait = pending.next - System.currentTimeMillis()
             if (wait > 0) { withTimeoutOrNull(wait) { revision.first { it != version } }; continue }

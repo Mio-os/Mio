@@ -204,7 +204,9 @@ class AndroidJsSandboxEngine(
             if (sb.isFeatureSupported(JavaScriptSandbox.JS_FEATURE_ISOLATE_MAX_HEAP_SIZE)) {
                 setMaxHeapSizeBytes(maxHeapSizeBytes)
             }
-            setMaxEvaluationReturnSizeBytes(maxReturnSizeBytes)
+            if (sb.isFeatureSupported(JavaScriptSandbox.JS_FEATURE_EVALUATE_WITHOUT_TRANSACTION_LIMIT)) {
+                setMaxEvaluationReturnSizeBytes(maxReturnSizeBytes)
+            }
         }
         return sb.createIsolate(params)
     }
