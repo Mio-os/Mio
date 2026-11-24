@@ -165,7 +165,7 @@ internal class StreamTailPlacement(
     }
 
     private fun anchorIndex(batch: List<StreamBlockNode>): Int? {
-        if (!follow.isFollowing || follow.isExpanding || touch.touching) return null
+        if (!follow.isFollowing || touch.touching) return null
         val layout = list.layoutInfo
         val last = layout.visibleItemsInfo.lastOrNull() ?: return null
         return last.index.takeIf { index ->

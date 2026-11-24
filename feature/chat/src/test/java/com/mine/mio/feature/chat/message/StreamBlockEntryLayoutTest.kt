@@ -161,7 +161,7 @@ class StreamBlockEntryLayoutTest {
                 Box(Modifier.fillMaxSize()) {
                     MessageListScrollEffects(
                         listState = list, followState = follow, touchFlag = touch, sid = name,
-                        savedScroll = null, probeSlot = 0, bottomPaddingPx = bottomPadding,
+                        savedScroll = null, probeSlot = 0, bottomPaddingPx = bottomPadding, generating = true, reading = false,
                         sentMessageId = null, hasNewer = false,
                         positions = positions, messages = messages, rows = rows,
                     )

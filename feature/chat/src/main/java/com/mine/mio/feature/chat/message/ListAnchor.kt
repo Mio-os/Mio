@@ -18,7 +18,6 @@ internal class ListAnchor(
     private val onReadingStart: (Any, Boolean) -> Unit = { _, _ -> },
     private val onReadingEnd: (Any) -> Unit = {},
     private val onIsReading: () -> Boolean = { false },
-    private val onExpansionStart: (Int) -> FollowState.Expansion? = { null },
 ) {
 
     // 外层显式滚动世代（内层预览恢复跟尾的信号源）。
@@ -33,8 +32,6 @@ internal class ListAnchor(
         onReadingStart(token, detachFollow)
         return token
     }
-
-    fun beginExpansion(currentHeightPx: Int): FollowState.Expansion? = onExpansionStart(currentHeightPx)
 
     // 结束读位：幂等；token 未登记时无副作用。
     fun endReading(token: Any) {

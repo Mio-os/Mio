@@ -100,75 +100,13 @@ class FollowStateTest {
     }
 
     @Test
-    fun shortExpansionUsesFreeSpaceAndKeepsFollowingAtTheBoundary() {
+    fun collapsingContentBackWithinAttachBandRestoresFollowingWithoutUserScroll() {
         val s = state()
-        val expansion = checkNotNull(s.beginExpansion(overhangPx = -48f, currentHeightPx = 0))
-        assertTrue(s.isExpanding)
-
-        expansion.measure(open = true, fullHeightPx = 120, heightPx = 0)
-        assertTrue(s.isFollowing)
-        assertTrue(s.isExpanding)
-
-        expansion.measure(open = true, fullHeightPx = 120, heightPx = 120)
-        assertTrue(s.isFollowing)
-        assertFalse(s.isExpanding)
-    }
-
-    @Test
-    fun longExpansionDetachesBeforeGrowthAndRequiresIntentToReattach() {
-        val s = state()
-        val expansion = checkNotNull(s.beginExpansion(overhangPx = -48f, currentHeightPx = 0))
-
-        expansion.measure(open = true, fullHeightPx = 121, heightPx = 0)
+        // 模拟展开长思考把底边推出脱离带，再收起回到不足一屏（非手势滚动）
+        s.onOverhang(600f, fromUserScroll = false)
         assertFalse(s.isFollowing)
-        expansion.measure(open = true, fullHeightPx = 121, heightPx = 121)
-        assertFalse(s.isExpanding)
-
-        s.onOverhang(0f)
-        s.onOverhang(37f, fromUserScroll = true)
-        assertFalse(s.isFollowing)
-        s.onOverhang(36f, fromUserScroll = true)
+        s.onOverhang(-200f, fromUserScroll = false)
         assertTrue(s.isFollowing)
-    }
-
-    @Test
-    fun overlappingOpeningsUseTheirCombinedHeight() {
-        val s = state()
-        val first = checkNotNull(s.beginExpansion(overhangPx = -100f, currentHeightPx = 0))
-        first.measure(open = true, fullHeightPx = 100, heightPx = 80)
-        val second = checkNotNull(s.beginExpansion(overhangPx = -20f, currentHeightPx = 0))
-        second.measure(open = true, fullHeightPx = 80, heightPx = 0)
-
-        assertFalse(s.isFollowing)
-        first.finish(100)
-        assertTrue(s.isExpanding)
-        second.finish(80)
-        assertFalse(s.isExpanding)
-    }
-
-    @Test
-    fun reversingOrDisposingAnOpeningReleasesItsHold() {
-        val s = state()
-        val expansion = checkNotNull(s.beginExpansion(overhangPx = 0f, currentHeightPx = 0))
-        expansion.measure(open = true, fullHeightPx = 60, heightPx = 30)
-
-        expansion.measure(open = false, fullHeightPx = 60, heightPx = 0)
-
-        assertTrue(s.isFollowing)
-        assertFalse(s.isExpanding)
-    }
-
-    @Test
-    fun explicitReturnToBottomOverridesAnOpening() {
-        val s = state()
-        val expansion = checkNotNull(s.beginExpansion(overhangPx = 0f, currentHeightPx = 0))
-        expansion.measure(open = true, fullHeightPx = 200, heightPx = 0)
-
-        s.follow()
-        expansion.measure(open = true, fullHeightPx = 200, heightPx = 120)
-
-        assertTrue(s.isFollowing)
-        assertFalse(s.isExpanding)
     }
 
     @Test

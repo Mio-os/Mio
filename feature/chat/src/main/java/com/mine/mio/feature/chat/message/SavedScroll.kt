@@ -34,8 +34,8 @@ internal fun initialMessageListPosition(
     coldTail: Boolean,
 ): InitialMessageListPosition = when {
     readIndex != null -> InitialMessageListPosition(readIndex, readOffset)
-    coldTail && itemCount > 0 -> InitialMessageListPosition(itemCount - 1, TailScrollOffset)
-    else -> InitialMessageListPosition(itemCount + 1, 0)
+    itemCount > 0 -> InitialMessageListPosition(itemCount - 1, TailScrollOffset)
+    else -> InitialMessageListPosition(0, 0)
 }
 
 data class SavedBodyBlock(

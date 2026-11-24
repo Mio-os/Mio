@@ -103,7 +103,6 @@ internal fun ProcessFoldRow(
     // 只有用户点过才算读位（saveable 恢复的展开不阻塞流式跟随）
     var userToggled by remember { mutableStateOf(false) }
     rememberReadingToken(active = expanded && userToggled, listAnchor = LocalListAnchor.current, detachFollow = false)
-    val revealFollow = rememberManualRevealFollow()
     val activity = remember(steps) { segmentActivityOf(steps) }
     val videoTools = remember(steps) {
         steps.filterIsInstance<ChatMessagePart.Tool>().filter { it.name == "generate_video" && !it.running }
@@ -116,14 +115,13 @@ internal fun ProcessFoldRow(
             activity = activity,
             expanded = expanded,
             onToggle = {
-                if (!expanded) revealFollow.open()
                 userToggled = true
                 expanded = !expanded
             },
         )
         videoTools.forEach { VideoTaskCard(it.content) }
         imageTools.forEach { ComfyImageTaskCard(it.content) }
-        RevealBox(visible = expanded, releaseWhenClosed = true, follow = revealFollow) {
+        RevealBox(visible = expanded, releaseWhenClosed = true) {
             ProcessSteps(steps, hazeState)
         }
     }
