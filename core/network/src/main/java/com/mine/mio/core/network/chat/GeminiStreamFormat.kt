@@ -127,6 +127,13 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                                 i++
                             }
                         }
+                        // 紧随 tool 之后的 user 消息（如工具视觉通道图片回填）并入同一条 user 轮，避免连续两条 role=user 触发 Gemini 400。
+                        val trailingUsers = buildList {
+                            while (i < request.messages.size && request.messages[i].role == "user") {
+                                add(i to request.messages[i])
+                                i++
+                            }
+                        }
                         i--
                         add(buildJsonObject {
                             // role 必须是 "user"（Gemini 不认 "function"）
@@ -143,6 +150,25 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                                             put("response", buildJsonObject { put("result", t.texts.joinToString("\n")) })
                                         })
                                     })
+                                }
+                                trailingUsers.forEach { (idx, u) ->
+                                    u.texts.forEach { text -> add(buildJsonObject { put("text", text) }) }
+                                    videos[idx].orEmpty().forEach { data ->
+                                        add(buildJsonObject {
+                                            put("inlineData", buildJsonObject {
+                                                put("mimeType", "video/mp4")
+                                                put("data", data)
+                                            })
+                                        })
+                                    }
+                                    encodeImages(u).forEach { img ->
+                                        add(buildJsonObject {
+                                            put("inlineData", buildJsonObject {
+                                                put("mimeType", img.mime)
+                                                put("data", img.base64)
+                                            })
+                                        })
+                                    }
                                 }
                             })
                         })

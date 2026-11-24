@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
@@ -66,8 +67,8 @@ private suspend fun hanimeGet(url: String, cookie: String, http: OkHttpClient): 
     Fetch.Fail(e.message ?: e.javaClass.simpleName)
 }
 
-private fun jsonStr(json: JsonElement?, default: String = ""): String = json?.jsonPrimitive?.content ?: default
-private fun jsonInt(json: JsonElement?, default: Int = 0): Int = json?.jsonPrimitive?.content?.toIntOrNull() ?: default
+private fun jsonStr(json: JsonElement?, default: String = ""): String = json?.jsonPrimitive?.contentOrNull ?: default
+private fun jsonInt(json: JsonElement?, default: Int = 0): Int = json?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: default
 
 // 枚举参数：「全部」或非法值归一为空串（= 不限）。
 private fun enumArg(arguments: JsonObject, key: String, options: List<String>): String {

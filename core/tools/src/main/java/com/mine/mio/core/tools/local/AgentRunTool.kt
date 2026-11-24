@@ -76,7 +76,7 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
-        val task = arguments["task"]?.let { runCatching { it.jsonPrimitive.content }.getOrNull() }
+        val task = arguments["task"]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }
             ?.trim().orEmpty()
         if (task.isEmpty()) return ToolResultContent("❌ 子代理任务为空（task 必填）。", isError = true)
         val requireResult = arguments["require_result"]?.let { value ->

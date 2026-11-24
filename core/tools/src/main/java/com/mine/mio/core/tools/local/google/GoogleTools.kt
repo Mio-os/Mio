@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
@@ -73,12 +74,12 @@ internal class GoogleGrabber(
     }
 }
 
-// 入参读取助手（JsonObject → 基本类型，缺失/类型不符回默认值）。
+// 入参读取助手（JsonObject → 基本类型，缺失/JsonNull/类型不符回默认值）。
 internal fun jsonStr(json: JsonElement?, default: String = ""): String =
-    runCatching { json?.jsonPrimitive?.content }.getOrNull() ?: default
+    runCatching { json?.jsonPrimitive?.contentOrNull }.getOrNull() ?: default
 
 internal fun jsonInt(json: JsonElement?, default: Int): Int =
-    runCatching { json?.jsonPrimitive?.content?.toIntOrNull() }.getOrNull() ?: default
+    runCatching { json?.jsonPrimitive?.contentOrNull?.toIntOrNull() }.getOrNull() ?: default
 
 // 谷歌工具组装配：与 url_content 同一把共享串行闸（WebGrabEngine.SHARED_GATE），
 // Custom 档复用同一条判稳/分块读回链路；turndownJs 由 webgrab 侧自持，本组不用 Markdown 档。
