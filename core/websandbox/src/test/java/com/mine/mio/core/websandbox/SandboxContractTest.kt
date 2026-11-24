@@ -41,13 +41,16 @@ class SandboxContractTest {
     }
 
     @Test
-    fun `主题 CSS 变量生成合法明暗色块与注入脚本`() {
-        val lightVars = SandboxThemeCss.variables(lightColorScheme(), dark = false)
-        val darkVars = SandboxThemeCss.variables(darkColorScheme(), dark = true)
-        assertEquals("light", lightVars["--mio-color-scheme"])
-        assertEquals("dark", darkVars["--mio-color-scheme"])
-        assertTrue(Regex("^#[0-9A-F]{6}$").matches(lightVars.getValue("--mio-primary")))
+    fun `主题 CSS 变量严格对齐官方 MCP Apps 标准键并生成注入脚本`() {
+        val lightVars = SandboxThemeCss.variables(lightColorScheme())
+        val darkVars = SandboxThemeCss.variables(darkColorScheme())
+        assertTrue(lightVars.keys.none { it.startsWith("--mio-") }, "不得输出私有 --mio-* 键，须全量落在官方 McpUiStyleVariableKey 白名单内")
+        assertTrue(Regex("^#[0-9A-F]{6}$").matches(lightVars.getValue("--color-background-primary")))
+        assertTrue(Regex("^#[0-9A-F]{6}$").matches(darkVars.getValue("--color-text-primary")))
+        assertTrue(Regex("^#[0-9A-F]{6}$").matches(lightVars.getValue("--color-ring-primary")))
+        assertEquals("12px", lightVars["--border-radius-md"])
+        assertNotEquals(lightVars["--color-background-primary"], darkVars["--color-background-primary"])
         assertTrue(SandboxThemeCss.styleTag(darkColorScheme(), dark = true).contains("color-scheme:dark"))
-        assertTrue(SandboxThemeCss.applyScript(lightColorScheme(), dark = false).contains("setProperty('--mio-bg'"))
+        assertTrue(SandboxThemeCss.applyScript(lightColorScheme(), dark = false).contains("setProperty('--color-background-primary'"))
     }
 }

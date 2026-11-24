@@ -28,7 +28,7 @@ class McpAppProtocolTest {
 
     private val ctx = McpAppProtocol.HostContext(
         dark = true,
-        cssVariables = mapOf("--mio-bg" to "#111111"),
+        cssVariables = mapOf("--color-background-primary" to "#111111"),
     )
 
     @Test
@@ -45,7 +45,7 @@ class McpAppProtocolTest {
         val result = obj["result"]!!.jsonObject
         assertEquals(McpAppProtocol.PROTOCOL_VERSION, result["protocolVersion"]?.jsonPrimitive?.content)
         assertEquals("dark", result["hostContext"]!!.jsonObject["theme"]?.jsonPrimitive?.content)
-        assertEquals("#111111", result["hostContext"]!!.jsonObject["styles"]!!.jsonObject["variables"]!!.jsonObject["--mio-bg"]?.jsonPrimitive?.content)
+        assertEquals("#111111", result["hostContext"]!!.jsonObject["styles"]!!.jsonObject["variables"]!!.jsonObject["--color-background-primary"]?.jsonPrimitive?.content)
     }
 
     @Test
