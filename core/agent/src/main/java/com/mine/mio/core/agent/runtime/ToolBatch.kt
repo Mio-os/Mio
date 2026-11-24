@@ -48,6 +48,7 @@ suspend fun runToolCalls(
     identity: TurnIdentity,
     concurrency: Int = 3,
     configuredReads: Set<String> = emptySet(),
+    onOutcome: (ToolOutcome) -> Unit = {},
 ): List<ToolOutcome> = coroutineScope {
     if (calls.isEmpty()) return@coroutineScope emptyList()
     val allReadOnly = calls.all { it.name in READ_ONLY_TOOLS || it.name in configuredReads }
@@ -64,7 +65,14 @@ suspend fun runToolCalls(
         }
         ToolOutcome(call, result, (System.nanoTime() - start) / 1_000_000)
     }
-    if (!allReadOnly) return@coroutineScope calls.map { dispatch(it) }
+    if (!allReadOnly) return@coroutineScope calls.map { dispatch(it).also(onOutcome) }
     val semaphore = Semaphore(concurrency)
-    calls.map { call -> async { semaphore.withPermit { dispatch(call) } } }.awaitAll()
+    val lock = Any()
+    calls.map { call ->
+        async {
+            semaphore.withPermit {
+                dispatch(call).also { outcome -> synchronized(lock) { onOutcome(outcome) } }
+            }
+        }
+    }.awaitAll()
 }

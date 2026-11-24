@@ -1,25 +1,31 @@
 package com.mine.mio.core.tools.util
 
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.launch
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import okhttp3.Call
 import okhttp3.Response
 
-// 可取消的阻塞 HTTP（工具层共用）：OkHttp 不理线程中断，取消唯一手段 = call.cancel() 掐 socket——
-// 看门狗协程在调用方被取消时掐 call，唤醒阻塞中的 execute（与 ChatStreamRepositoryImpl 的
-// SSE 看门狗同构：watchdog 挂在 IO 池的另一根线程上，不占阻塞中的这根）。
-suspend fun Call.executeCancellable(): Response = coroutineScope {
-    val watchdog = launch {
-        try {
-            awaitCancellation()
-        } finally {
-            runCatching { cancel() }
-        }
+// 可取消的阻塞 HTTP（工具层共用）：OkHttp 不理线程中断，取消唯一手段 = call.cancel() 掐 socket；
+// 仅在调用协程真正取消时触发 cancel()，正常收到响应头后释放监听，避免把待读正文连接掐断。
+suspend fun Call.executeCancellable(): Response {
+    val job = currentCoroutineContext().job
+    val handle = job.invokeOnCompletion { cause ->
+        if (cause != null) runCatching { cancel() }
     }
-    try {
-        execute()
+    return try {
+        val response = execute()
+        if (!job.isActive) {
+            runCatching { response.close() }
+            job.ensureActive()
+        }
+        response
+    } catch (e: IOException) {
+        if (!job.isActive) throw CancellationException("HTTP call cancelled", e)
+        throw e
     } finally {
-        watchdog.cancel()
+        handle.dispose()
     }
 }

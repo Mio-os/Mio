@@ -107,4 +107,16 @@ data: [DONE]
         assertTrue(events.any { it is ChatStreamEvent.Done }) { "有结束标记必须正常收尾，实际事件：$events" }
         assertTrue(events.none { it is ChatStreamEvent.Failed }) { "有结束标记不得报截断，实际事件：$events" }
     }
+
+    @Test
+    fun `截断或畸形工具参数不得转为合法空对象执行`() = runBlocking {
+        val partialTool = "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"workenv_shell\",\"arguments\":\"{\\\"command\\\":\\\"ls\"}}]}}]}\n\n"
+        val eofEvents = collectAgainst(partialTool)
+        assertTrue(eofEvents.none { it is ChatStreamEvent.ToolCalls }, "EOF 截断不得发出 ToolCalls：$eofEvents")
+        assertTrue(eofEvents.any { it is ChatStreamEvent.Failed }, "EOF 截断必须报错：$eofEvents")
+
+        val lengthEvents = collectAgainst(partialTool + "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\n")
+        assertTrue(lengthEvents.none { it is ChatStreamEvent.ToolCalls }, "length 截断畸形参数不得发出 ToolCalls：$lengthEvents")
+        assertTrue(lengthEvents.any { it is ChatStreamEvent.Failed }, "length 截断畸形参数必须报错：$lengthEvents")
+    }
 }

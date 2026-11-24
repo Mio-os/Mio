@@ -1,3 +1,12 @@
+## 2026-11-24 · 修复 Agent 逻辑层 P1 核心执行与网络/MCP 五项缺陷（Batch 2）
+
+- **HTTP 正常响应不再自毁连接（`core:tools`）**：[CancellableHttp.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/util/CancellableHttp.kt) 将 `executeCancellable()` 改用 `job.invokeOnCompletion { if (cause != null) cancel() }` + `finally { handle.dispose() }`，仅在外层协程真正取消时掐断 `Call`，根治收到响应头后退出 `finally` 误取消活连接导致读正文 `Socket closed`。
+- **Goal 生产 DI 接线完整转发上下文（`app`）**：[AgentRuntimeModule.kt](../../app/src/main/java/com/mine/mio/di/AgentRuntimeModule.kt) 补齐 `GoalAccess` 匿名代理的 `context(sessionId)` 与三参 `set(sessionId, goal, context)` 覆写，修复 `goal_set` 成功后续跑上下文丢失、永不自动续跑的问题。
+- **工具批次逐项即时回填回执（`core:agent`）**：[ToolBatch.kt](../../core/agent/src/main/java/com/mine/mio/core/agent/runtime/ToolBatch.kt) 增加每项完成即刻回调 `onOutcome`（并发分支加锁串行回填，结果列表仍保原调用序）；[PartFlow.kt](../../core/agent/src/main/java/com/mine/mio/core/agent/runtime/PartFlow.kt) 每项工具完成即刻更新 `parts` 并推送 `onDelta`，后续项取消时已成功工具保留真实回执，不再被 `markInterruptedTools` 覆写为“未产生结果”。
+- **截断/非法工具参数严禁回落 `{}` 执行（`core:network`）**：[ChatStreamRepositoryImpl.kt](../../core/network/src/main/java/com/mine/mio/core/network/chat/ChatStreamRepositoryImpl.kt) 仅在收到结束标记（`parserDone || sawEndSentinel`）且非空工具参数成功解析为 `JsonObject` 时放行 `ToolCalls` + `Done`；EOF 截断或 `length`/畸形 JSON 直接发 `ChatStreamEvent.Failed`。
+- **MCP 轮询 401 续票分段隔离，不再重复建任务（`core:tools`）**：[McpTaskPoller.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/mcp/McpTaskPoller.kt) 抽取请求回调重载，[McpClient.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/mcp/McpClient.kt) 将 `callTool` / `callToolRaw` 拆为「`tools/call`」与「`pollMcpTaskWithAuth`」两段鉴权重试，拿到 `taskId` 后轮询遇 401 只续票并继续 `tasks/get(taskId)`。
+- **回归单测、门禁与台账（不出包）**：新增 4 组常规回归单测（[ToolBatchTest.kt](../../core/agent/src/test/java/com/mine/mio/core/agent/runtime/ToolBatchTest.kt)、[ChatStreamTruncationTest.kt](../../core/network/src/test/java/com/mine/mio/core/network/chat/ChatStreamTruncationTest.kt)、[McpResultParserAndOAuthTest.kt](../../core/tools/src/test/java/com/mine/mio/core/tools/mcp/McpResultParserAndOAuthTest.kt)）；`:core:tools:testDebugUnitTest`、`:core:agent:test`、`:core:network:testDebugUnitTest`、审计复现 K1/A1/A2 四项断言、`:app:compileDebugKotlin`、`lineGate` 硬门与 `agentBoundaryGate` 全绿；同步全局台账 `#122`。
+
 ## 2026-11-24 · 修复 Agent 逻辑层 P0 缺陷三项（Batch 1：排队 ID 碰撞 / 记忆改名丢文件 / 技能路径穿越）
 
 - **排队消息 ID 全局唯一（`core:agent`）**：[SessionInbox.kt](../../core/agent/src/main/java/com/mine/mio/core/agent/SessionInbox.kt) 将 `offer()` 条目 ID 由会话内自增 `seq`（`t1`/`s1`）改为 `UUID`（`t_<uuid>` / `s_<uuid>`），保留 `inboxRowId()` 重投幂等语义并根治跨会话及重启后写入 `message` 主键 `q_t1` 碰撞覆盖旧用户消息的问题。

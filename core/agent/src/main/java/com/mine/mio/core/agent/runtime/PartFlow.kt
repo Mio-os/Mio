@@ -82,11 +82,13 @@ suspend fun runToolRound(
     // 否则在两条 tool 之间插 user 图片消息会触发 OpenAI/Claude/Gemini 400。
     val pendingImageMessages = mutableListOf<PromptMessage>()
     val outcomes = mutableListOf<AgentToolOutcome>()
-    for ((call, result, elapsed) in runToolCalls(toolDispatcher, toolCalls, identity.copy(toolRound = round), configuredReads = configuredReads)) {
-        outcomes += AgentToolOutcome(call.id, result.isError, result.text, result.requiredReceiptId)
+    val completed = runToolCalls(
+        toolDispatcher,
+        toolCalls,
+        identity.copy(toolRound = round),
+        configuredReads = configuredReads,
+    ) { (call, result, elapsed) ->
         stats.onToolRun(elapsed)
-        roundResultChars += result.text.length
-        // 工具执行留痕（取证面，接全局 ProbeGate）
         if (ProbeGate.ON) {
             MineLog.w("Mio", "[工具执行] round=$round name=${call.name} args=${call.arguments} result.len=${result.text.length} isError=${result.isError}")
         }
@@ -107,16 +109,18 @@ suspend fun runToolRound(
             closeOpenThinking(parts)
             parts.add(donePart)
         }
-        // 工具结果带回显 URI → 逐个追加 Image part（图上屏 + 随消息落库，不进 prompt）
+        // 每项工具一完成即刻落回执与派生件：后续项取消时已成功结果不再丢失。
         appendToolImages(parts, result.images)
-        // 交付卡通道：present 宣告的成品 → Deliverable part（展示+落库）
         appendToolDeliverables(parts, result.deliverables)
-        // MCP Apps 视图通道：声明 _meta.ui.resourceUri 的工具结果 → McpApp 入口卡（展示+落库，不进 prompt）
         result.mcpApp?.let { parts.add(it) }
+        onDelta(parts.toList())
+    }
+    for ((call, result, _) in completed) {
+        outcomes += AgentToolOutcome(call.id, result.isError, result.text, result.requiredReceiptId)
+        roundResultChars += result.text.length
         // 错误结果同样回填 tool 消息并继续：让模型看到错误文本自纠重试；
         // toolName 单列：Gemini 的 functionResponse.name 要函数名而非调用 id
         toolMessages += PromptMessage("tool", listOf(result.text), toolCallId = call.id, toolName = call.name)
-        // 视觉通道：工具结果的模型可见图片 → 攒到本轮全部 tool 消息排完后再追加 user 图片消息（三协议通吃且不打断 tool_calls 配对）
         if (result.modelImages.isNotEmpty()) {
             pendingImageMessages += PromptMessage(
                 role = "user",
@@ -124,7 +128,6 @@ suspend fun runToolRound(
                 images = result.modelImages.map { PromptImage(it) },
             )
         }
-        onDelta(parts.toList())
     }
     toolMessages += pendingImageMessages
     return ToolRoundOutput(toolMessages, roundResultChars, outcomes)
