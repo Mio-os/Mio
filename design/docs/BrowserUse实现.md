@@ -12,7 +12,7 @@
   - **多标签页管理（`BrowserTabSwitcher`）**：`BrowserSession` 内部维护多标签池（共用 `"MioBrowser"` 独立 Profile，Cookie 跨标签共享），支持手动新建/切换/单关标签页，并经 `WebChromeClient.onCreateWindow` 自动承接网页 `target="_blank"` / `window.open()` 新开窗口；默认剥离 `; wv)` UA 并支持切换「桌面版网站」。
   - **返回键语义**：系统返回键按「退出地址栏编辑 → 退出标签/工具/筛选面板 → `webView.goBack()` 网页后退 → 退出全屏 → 最小化收胶囊」顺序响应。
 - **独立小窗比例与真实重排（替代旧整屏硬缩放）**：
-  - 全屏态直角铺满宿主并避让系统栏与键盘；小窗态采用**独立于手机屏幕的比例**（支持在工具面板一键切换 **`9:16`（默认）/ `3:4` / `16:9`**），WebView 按小窗真实宽高重排，文字清晰且原生触摸零坐标偏差；向内缩破阈值自动收成胶囊，最小化时 WebView 保活挂载但不占底层聊天触区。
+  - 首次打开默认以 **`9:16` 独立小窗浮层**展示（不覆盖底层聊天消息流与停止按钮），一键可切换全屏直角铺满；小窗态采用**独立于手机屏幕的比例**（支持在工具面板一键切换 **`9:16`（默认）/ `3:4` / `16:9`**），WebView 按小窗真实宽高重排，文字清晰且原生触摸零坐标偏差；向内缩破阈值自动收成胶囊，最小化时 WebView 保活挂载但不占底层聊天触区。`ProvideGlobalBrowser` 以稳定 `StateFlow` 句柄注入后台中心，仅由叶节点订阅状态，浏览器加载进度刷新不再触发整页 `ChatScreen` 重组。
 - **Agent 协作操作**（在「更多」工具面板中）：
   - 「筛选控件」支持名称、区域、编号、控件类型和已加载屏外元素。
   - 「指定给 Agent」拦下下一次网页控件点击并将 `[Browser target: 文档:编号]` 追加到聊天草稿。
@@ -28,8 +28,8 @@
 | `browser_tabs` | `action`（`list`/`new`/`switch`/`close`）、`tab_id`、`url`、`desktop` | 标签页池列表、新建/切换/关闭后的活跃页与快照 |
 | `browser_open` | `url`、`new_tab`、`desktop` | 当前地址、标题和首批候选（未启动自动懒启动） |
 | `browser_wait` | `condition`（`text_appear`/`text_disappear`/`selector_appear`/`selector_disappear`/`url_contains`/`ms`）、`value`、`timeout_ms` | `condition_met` 或 `timeout`、耗时及当前页地址 |
-| `browser_observe` | `query`、`kind`、`region`、`scope`、`offset`、`text_offset`，以及表格、JSON 游标 | 当前网页摘要/分段正文、表格或 JSON 正文、候选总数和每页至多 30 个控件 |
-| `browser_read` | `format`（`markdown`/`html`/`text`）、`selector`、`slice`、`script`（`line:` / `/正则/` / `regex:`）、`max_chars` | 活页深读正文（在 `cloneNode(true)` 上清洗去噪，绝不破坏当前页 DOM，复用 `core:tools` `WebGrabTextPipeline`） |
+| `browser_observe` | `query`、`kind`、`region`、`scope`、`offset`、`text_offset`，以及表格、JSON 游标 | 当前网页摘要/分段正文、表格或 JSON 正文、候选总数和每页至多 30 个控件；未显式锁定 `scope="viewport"` 且首屏无候选时自动回退已加载控件（保留 `visibility:"offscreen"`） |
+| `browser_read` | `format`（`markdown`/`html`/`text`）、`selector`、`slice`、`script`（`line:` / `/正则/` / `regex:`）、`max_chars` | 活页深读正文（在 `cloneNode(true)` 上清洗去噪，绝不破坏当前页 DOM，复用 `core:tools` `WebGrabTextPipeline`）；自动忽略 `"null"`/`"none"`/`body` 等整页占位，浅层穿透开放 Shadow DOM，未命中时自动回退读取整页并附带 `selector_fallback: true` |
 | `browser_screenshot` | `grid`（叠加 `0..1000` 网格）、`numbers`、`quality` | 视口尺寸元数据 + 经 `modelImages` 回填给视觉模型的截图 |
 | `browser_act` | `action`（`click`/`fill`/`select`/`clear`/`hover`/`press_key`/`scroll`/`scroll_to`/`back`/`forward`/`reload`）、`target` 或 Playwright `locator`、`value`、`direction`、`wait_text` | 动作状态、候选和可观察页面变化；`locator` 免先 `observe`，支持 `role`/`text`/`label`/`placeholder`/`css` |
 | `browser_touch` | `action`（`tap`/`double_tap`/`long_press`/`swipe`）、`0..1000` 归一化坐标、`duration_ms` | 真机级 Android `MotionEvent` 触控派发结果与是否触发导航 |

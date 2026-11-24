@@ -67,4 +67,27 @@ class ToolImageChannelTest {
             "多图并列同一条图片消息",
         )
     }
+
+    @Test
+    fun `并发多工具时_全部tool消息连续排完后再追加user图片消息`() = runBlocking {
+        val dispatcher = object : ToolDispatcher {
+            override suspend fun dispatch(
+                name: String,
+                arguments: JsonObject,
+                identity: TurnIdentity,
+                callId: String?,
+            ) = when (name) {
+                "browser_screenshot" -> ToolResultContent("""{"status":"ready"}""", modelImages = listOf("file:///shot.jpg"))
+                else -> ToolResultContent("""{"status":"ready","tabs":[]}""")
+            }
+        }
+        val calls = listOf(call("browser_screenshot"), call("browser_tabs"))
+        val parts = mutableListOf<com.mine.mio.core.model.ChatMessagePart>()
+        val out = runToolRound(dispatcher, calls, identity, parts, GenerationStatsCollector(), 1, {})
+
+        assertEquals(listOf("tool", "tool", "user"), out.messages.map { it.role }, "两条 tool 必须连续，图片 user 消息排在最后")
+        assertEquals("c-browser_screenshot", out.messages[0].toolCallId)
+        assertEquals("c-browser_tabs", out.messages[1].toolCallId)
+        assertEquals(listOf(PromptImage("file:///shot.jpg")), out.messages[2].images)
+    }
 }

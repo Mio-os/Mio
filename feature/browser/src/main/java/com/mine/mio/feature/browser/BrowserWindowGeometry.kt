@@ -23,8 +23,8 @@ internal enum class BrowserWindowAspect(val label: String, val ratio: Float) {
 internal data class BrowserWindowGeometry(
     val floating: BrowserWindowBounds,
     val aspect: BrowserWindowAspect = BrowserWindowAspect.Portrait9x16,
-    val mode: BrowserWindowMode = BrowserWindowMode.Maximized,
-    val resumeMode: BrowserWindowMode = BrowserWindowMode.Maximized,
+    val mode: BrowserWindowMode = BrowserWindowMode.Floating,
+    val resumeMode: BrowserWindowMode = BrowserWindowMode.Floating,
     val capsulePosition: BrowserWindowPosition? = null,
 ) {
     fun displayed(area: BrowserWindowSize): BrowserWindowBounds = when (mode) {
@@ -149,8 +149,8 @@ internal data class BrowserWindowGeometry(
             return BrowserWindowGeometry(
                 floating = buildFloatingBounds(area, aspect),
                 aspect = aspect,
-                mode = BrowserWindowMode.Maximized,
-                resumeMode = BrowserWindowMode.Maximized,
+                mode = BrowserWindowMode.Floating,
+                resumeMode = BrowserWindowMode.Floating,
             )
         }
     }

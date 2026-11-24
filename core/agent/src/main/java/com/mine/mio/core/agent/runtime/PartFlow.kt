@@ -78,6 +78,9 @@ suspend fun runToolRound(
 ): ToolRoundOutput {
     var roundResultChars = 0
     val toolMessages = mutableListOf<PromptMessage>()
+    // 视觉通道延迟追尾：同一轮多工具并发时，全部 tool 结果必须紧挨着 assistant(tool_calls) 连续排完，
+    // 否则在两条 tool 之间插 user 图片消息会触发 OpenAI/Claude/Gemini 400。
+    val pendingImageMessages = mutableListOf<PromptMessage>()
     val outcomes = mutableListOf<AgentToolOutcome>()
     for ((call, result, elapsed) in runToolCalls(toolDispatcher, toolCalls, identity.copy(toolRound = round), configuredReads = configuredReads)) {
         outcomes += AgentToolOutcome(call.id, result.isError, result.text, result.requiredReceiptId)
@@ -113,9 +116,9 @@ suspend fun runToolRound(
         // 错误结果同样回填 tool 消息并继续：让模型看到错误文本自纠重试；
         // toolName 单列：Gemini 的 functionResponse.name 要函数名而非调用 id
         toolMessages += PromptMessage("tool", listOf(result.text), toolCallId = call.id, toolName = call.name)
-        // 视觉通道：工具结果的模型可见图片 → 紧随的 user 图片消息（tool 消息带不了图，三协议通吃的回退形态）
+        // 视觉通道：工具结果的模型可见图片 → 攒到本轮全部 tool 消息排完后再追加 user 图片消息（三协议通吃且不打断 tool_calls 配对）
         if (result.modelImages.isNotEmpty()) {
-            toolMessages += PromptMessage(
+            pendingImageMessages += PromptMessage(
                 role = "user",
                 texts = listOf("（${call.name} 返回的图片）"),
                 images = result.modelImages.map { PromptImage(it) },
@@ -123,6 +126,7 @@ suspend fun runToolRound(
         }
         onDelta(parts.toList())
     }
+    toolMessages += pendingImageMessages
     return ToolRoundOutput(toolMessages, roundResultChars, outcomes)
 }
 
