@@ -59,6 +59,8 @@ class StreamBlockEntryLayoutTest {
     @Test fun multiScreenFirstMarkdownBlock() = replay("large-md", LargeBody, markdown = true)
     @Test fun multiScreenFirstPlainBlock() = replay("large-plain", LargeBody, markdown = false, split = true)
     @Test fun multiScreenAppendToMarkdown() = replay("append-md", Body, markdown = true, append = LargeBody)
+    @Test fun largeMarkdownCompletionKeepsItsSourcePrefix() = replay("finish-md", LargeBody, markdown = true, finish = true)
+    @Test fun largePlainCompletionKeepsItsSourcePrefix() = replay("finish-plain", LargeBody, markdown = false, finish = true)
     @Test fun multiScreenAppendToPlainText() = replay("append-plain", Body, markdown = false, append = LargeBody)
 
     private fun replay(
@@ -67,7 +69,7 @@ class StreamBlockEntryLayoutTest {
         markdown: Boolean,
         split: Boolean = false,
         document: Boolean = false,
-        append: String = "",
+        append: String = "", finish: Boolean = false,
     ) {
         val history = List(48) { index ->
             ChatMessage(
@@ -79,11 +81,12 @@ class StreamBlockEntryLayoutTest {
         val tool = ChatMessagePart.Tool("fixture_tool", content = "Tool already complete", toolCallId = "fixture-call")
         val padding = PaddingValues(bottom = 80.dp)
         val config = MessageDisplayConfig(markdownEnabled = markdown, latexEnabled = false, avatarSurge = false)
+        var generating by mutableStateOf(true)
         var awaiting by mutableStateOf(true)
         var body by mutableStateOf("")
-        lateinit var sample: () -> Sample
-        val draws = mutableListOf<Sample>()
-        val layouts = mutableListOf<LayoutSample>()
+        lateinit var sample: () -> StreamEntrySample
+        val draws = mutableListOf<StreamEntrySample>()
+        val layouts = mutableListOf<StreamEntryLayout>()
         var listTop = Float.NaN
         var inputTop = Float.NaN
         var record = false
@@ -118,7 +121,7 @@ class StreamBlockEntryLayoutTest {
                     val tail = info.visibleItemsInfo.lastOrNull { it.key == "tail" }
                     // A new slot can be measured one frame before its children are placed.
                     val nodes = semantics.unmergedRootSemanticsNode.flatten().filter { it.layoutInfo.isPlaced }
-                    val bodyNode = nodes.firstOrNull { it.hasText("BODY_START") }
+                    val bodyNode = nodes.firstOrNull { it.hasText("BODY") }
                     val process = nodes.firstOrNull { it.hasText("1 个工具") }
                     val textLayout = mutableListOf<TextLayoutResult>()
                     bodyNode?.config?.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(textLayout)
@@ -127,8 +130,9 @@ class StreamBlockEntryLayoutTest {
                     val scaleY = coordinates?.let {
                         (it.localToRoot(Offset(0f, 100f)).y - it.localToRoot(Offset.Zero).y) / 100f
                     }
-                    Sample(
+                    StreamEntrySample(
                         compose.mainClock.currentTime, textLayout.firstOrNull()?.lineCount ?: 0,
+                        bodyNode?.config?.getOrNull(SemanticsProperties.Text)?.sumOf { it.text.length } ?: 0,
                         process?.positionInRoot?.y, tail?.size, tailBottom, inputTop,
                         info.lastItemOverhangPx(bottomPadding), follow.isFollowing, list.canScrollBackward,
                         nodes.any { it.hasText(DocumentName) }, scaleY,
@@ -140,7 +144,7 @@ class StreamBlockEntryLayoutTest {
                         if (record && Looper.myLooper() == Looper.getMainLooper()) {
                             val info = list.layoutInfo
                             val tail = info.visibleItemsInfo.lastOrNull { it.key == "tail" }
-                            val layout = LayoutSample(
+                            val layout = StreamEntryLayout(
                                 compose.mainClock.currentTime, tail?.size,
                                 tail?.let { listTop + info.beforeContentPadding + it.offset + it.size },
                                 info.lastItemOverhangPx(bottomPadding), follow.isFollowing,
@@ -161,7 +165,7 @@ class StreamBlockEntryLayoutTest {
                 Box(Modifier.fillMaxSize()) {
                     MessageListScrollEffects(
                         listState = list, followState = follow, touchFlag = touch, sid = name,
-                        savedScroll = null, probeSlot = 0, bottomPaddingPx = bottomPadding, generating = true, reading = false,
+                        savedScroll = null, probeSlot = 0, bottomPaddingPx = bottomPadding, generating = generating, reading = false,
                         sentMessageId = null, hasNewer = false,
                         positions = positions, messages = messages, rows = rows,
                     )
@@ -172,7 +176,7 @@ class StreamBlockEntryLayoutTest {
                         positions = positions, rows = rows, pageMotion = pageMotion, pagePending = false, coldTail = false,
                     ) {
                         messageItems(
-                            messages, emptyMap(), generating = true, config = config, skin = null, macroEvaluator = null,
+                            messages, emptyMap(), generating = generating, config = config, skin = null, macroEvaluator = null,
                             onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
                             awaiting = awaiting, awaitingNode = "WAIT_MARKER", rows = rows, pageScope = scope,
                         )
@@ -194,31 +198,36 @@ class StreamBlockEntryLayoutTest {
                 awaiting = false
                 if (!split) body = firstBody
             }
-            repeat(40) { index ->
-                compose.mainClock.advanceTimeByFrame()
-                compose.waitForIdle()
-                val frame = compose.runOnUiThread { sample() }
-                if (index < 4) println("STEP|$name|${index + 1}|$frame")
-                if (split && index == 1) compose.runOnUiThread { body = firstBody }
+            if (split) {
+                repeat(2) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
+                compose.runOnUiThread { body = firstBody }
             }
+            if (finish) {
+                repeat(8) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
+                compose.runOnUiThread { generating = false }
+                compose.mainClock.advanceTimeByFrame(); compose.waitForIdle()
+                assertTrue("Completion flushed the source", compose.runOnUiThread { sample().characters < firstBody.length })
+            }
+            val frames = awaitBody(firstBody.length, sample)
+            println("ENTRY|$name|frames=$frames")
+            assertTrue("Source delivery took $frames frames", frames <= 1100)
         } finally {
             compose.mainClock.autoAdvance = true
         }
         val (after, captured) = compose.runOnIdle { sample() to draws.toList() }
-        captured.forEachIndexed { index, draw -> println("DRAW|$name|${index + 1}|$draw") }
+        (captured.take(4) + captured.takeLast(4)).forEachIndexed { index, draw -> println("DRAW|$name|${index + 1}|$draw") }
         val measured = compose.runOnIdle { layouts.toList() }
         measured.filter { it.time <= before.time + 112 }.forEachIndexed { index, layout -> println("LAYOUT|$name|${index + 1}|$layout") }
         println("FINAL|$name|$after")
         assertTrue("Steady state must retain following and zero overhang: $after", after.following && after.overhang == 0f)
         assertTrue("Expected initial body to produce actual text: $after", firstBody.isEmpty() || after.lines >= 2)
-        assertTrue("A committed layout must preserve bottom alignment: $measured",
-            measured.isNotEmpty() && measured.all { it.overhang == 0f && it.following })
+        assertTrue("A drawn frame must preserve bottom alignment",
+            captured.isNotEmpty() && captured.all { it.overhang == 0f && it.following })
         if (firstBody.isNotEmpty()) {
             val firstDraw = checkNotNull(captured.firstOrNull { it.lines >= 2 })
-            assertTrue("The staged slot must be placed at its natural height",
-                firstDraw.tailHeight == after.tailHeight && firstDraw.bodyScaleY == 1f)
-            assertTrue("Only one layout should introduce the new blocks: $measured",
-                measured.map { it.tailHeight }.distinct() == listOf(before.tailHeight, after.tailHeight))
+            assertTrue("Text must retain its natural scale", captured.filter { it.characters > 0 }.all { it.bodyScaleY == 1f })
+            if (!document && !finish) assertGrowthBudget(name, before, captured)
+            if (firstBody.length > 512) assertTrue("Large source was revealed as a complete block", firstDraw.characters < firstBody.length)
             if (document) {
                 assertTrue("The document and body must first appear together", firstDraw.documentVisible)
                 assertTrue("The document must not appear on its own", captured.none { it.documentVisible && it.lines == 0 })
@@ -232,22 +241,16 @@ class StreamBlockEntryLayoutTest {
                     layouts.clear()
                     body += append
                 }
-                compose.waitUntil(8000) {
-                    compose.mainClock.advanceTimeByFrame()
-                    compose.waitForIdle()
-                    compose.runOnUiThread { sample().lines > after.lines + 100 }
-                }
-                repeat(80) {
-                    compose.mainClock.advanceTimeByFrame()
-                    compose.waitForIdle()
-                }
+                val frames = awaitBody(firstBody.length + append.length, sample)
+                assertTrue("Append source delivery took $frames frames", frames <= 1100)
                 compose.runOnUiThread {
                     val final = sample()
                     val maxDraw = draws.mapNotNull { it.overhang }.maxOrNull()
                     val maxLayout = layouts.mapNotNull { it.overhang }.maxOrNull()
                     val maxInput = draws.mapNotNull { frame -> frame.tailBottom?.minus(frame.inputTop) }.maxOrNull()
                     val maxStep = (listOf(after) + draws).mapNotNull { it.tailHeight }.zipWithNext { a, b -> b - a }.maxOrNull()
-                    println("APPEND|$name|draws=${draws.size}|maxDraw=$maxDraw|maxLayout=$maxLayout|maxInput=$maxInput|maxStep=$maxStep|final=$final")
+                    println("APPEND|$name|draws=${draws.size}|maxDraw=$maxDraw|maxLayout=$maxLayout|maxInput=$maxInput|maxStep=$maxStep|frames=$frames|final=$final")
+                    assertGrowthBudget(name, after, draws)
                     assertTrue("Append must grow by multiple viewports: $after -> $final",
                         checkNotNull(final.tailHeight) - checkNotNull(after.tailHeight) > 2 * final.inputTop)
                     assertTrue("Final bottom after append: $final", final.following && final.overhang == 0f)
@@ -259,6 +262,22 @@ class StreamBlockEntryLayoutTest {
         }
     }
 
+    private fun awaitBody(characters: Int, sample: () -> StreamEntrySample): Int {
+        var frames = 0
+        compose.waitUntil(30000) {
+            compose.mainClock.advanceTimeByFrame(); compose.waitForIdle(); frames++
+            compose.runOnUiThread { sample().characters == characters }
+        }
+        repeat(8) { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
+        return frames
+    }
+
+    private fun assertGrowthBudget(name: String, before: StreamEntrySample, draws: List<StreamEntrySample>) {
+        val max = (listOf(before) + draws).mapNotNull { it.tailHeight }.zipWithNext { a, b -> b - a }.maxOrNull() ?: 0
+        println("BUDGET|$name|maxStep=$max")
+        assertTrue("Drawn source growth $max px exceeds budget", max <= LiveTextGrowthPerFramePx)
+    }
+
     private fun SemanticsNode.flatten(): Sequence<SemanticsNode> = sequence {
         yield(this@flatten)
         children.forEach { yieldAll(it.flatten()) }
@@ -266,16 +285,6 @@ class StreamBlockEntryLayoutTest {
 
     private fun SemanticsNode.hasText(value: String): Boolean =
         config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains(value) } == true
-
-    private data class Sample(
-        val time: Long, val lines: Int, val processY: Float?, val tailHeight: Int?,
-        val tailBottom: Float?, val inputTop: Float, val overhang: Float?,
-        val following: Boolean, val historyAbove: Boolean, val documentVisible: Boolean, val bodyScaleY: Float?,
-    )
-
-    private data class LayoutSample(
-        val time: Long, val tailHeight: Int?, val tailBottom: Float?, val overhang: Float?, val following: Boolean,
-    )
 
     private companion object {
         const val DocumentName = "fixture-document.pdf"

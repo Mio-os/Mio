@@ -119,9 +119,12 @@ class HistoryScrollLayoutTest {
 
     private fun holdAndRelease(markdown: Boolean, copies: Int = 80) {
         mount(markdown, atBottom = true, running = true)
-        fun tailBottom(): Float {
-            val node = compose.onNodeWithText("Tail start", substring = true, useUnmergedTree = true).fetchSemanticsNode()
-            return node.positionInRoot.y + node.size.height
+        fun sample() = compose.onNodeWithText("Tail start", substring = true, useUnmergedTree = true)
+            .fetchSemanticsNode().historySourceFrame()
+        fun tailBottom() = sample().naturalBottom
+        fun awaitSource() {
+            val ready = HistorySourceReadiness(tail)
+            compose.waitUntil(30_000) { frame(); ready.accept(sample()) }
         }
         val before = tailBottom()
         val list = compose.onNode(hasScrollAction())
@@ -134,6 +137,8 @@ class HistoryScrollLayoutTest {
                 tailBottom() > before + 1600
             }
             repeat(80) { frame() }
+            println(sample().record("held-80", markdown, copies, tail.length))
+            awaitSource()
             val held = tailBottom()
             list.performTouchInput { up() }
             val released = List(60) { frame(); tailBottom() }
@@ -142,6 +147,9 @@ class HistoryScrollLayoutTest {
             append()
             compose.waitUntil(8000) { frame(); kotlin.math.abs(tailBottom() - before) <= 1f }
             repeat(80) { frame() }
+            println(sample().record("next-80", markdown, copies, tail.length))
+            awaitSource()
+            println(sample().record("next-settled", markdown, copies, tail.length))
             assertEquals("Follow after next chunk", before, tailBottom(), 1f)
             assertEquals("No drag: release must restore following without waiting for the next chunk",
                 before, released.last(), 1f)

@@ -35,6 +35,7 @@
   - 帧与生命周期事件经 `PluginRuntimeAdapter.directedEvents` 汇入 `PluginDaemonRunner`，按插件单通道严格串行（FIFO）派发至 `onEvent`，避免同插件并发读写 `mio.kv`；插件停用、改配置、缺少必填项或卸载时自动断开其全部长连接。
 - **事件隐私隔离**（`PluginDaemonRunner`）：
   - 未获批 `messages.read` 的插件，仅接收 `initiatedBySelf == true` 的 `turn.ended` / `turn.failed`（即该插件自己通过 `mio.agent.send` 发起的回合），绝不广播普通聊天内容。
+  - `mio.agent.send` 在提交前登记 run ID 与发起插件。失败事件由内核 `RunProgress` 携带真实 run ID，派发方据此判断归属；立即失败、排队后在模型检查阶段失败都不依赖 `TurnStarted` 是否已出现。终态后清理来源登记。旧 wire 失败记录可缺 run ID，回读保留未知身份，不按会话猜测发起方。
   - `session.deleted` 仅派发给具备 `sessions.read` 或 `sessions.write` 的订阅插件；`ws.*` 仅定向派发给持该连接且声明 `"ws"` 权限的所属插件。
 - 存在活跃的 `runtime` 插件时，`PluginDaemonRunner` 自动同步 `MioDaemonService` 前台保活服务；全部停用时自动释放。
 

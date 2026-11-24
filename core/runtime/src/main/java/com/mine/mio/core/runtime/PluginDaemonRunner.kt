@@ -44,7 +44,6 @@ class PluginDaemonRunner(
     private val eventQueues = ConcurrentHashMap<String, Pair<Channel<PluginRuntimeEvent>, Job>>()
     private val latestDescriptors = ConcurrentHashMap<String, PluginRuntimeDescriptor>()
     private val runOrigins = ConcurrentHashMap<String, String>()
-    private val activeRunBySession = ConcurrentHashMap<String, String>()
 
     init {
         scope.launch { adapter.descriptors.collect(::reconcilePlugins) }
@@ -57,7 +56,6 @@ class PluginDaemonRunner(
 
     fun registerPluginRun(runId: String, sessionId: String, pluginId: String) {
         runOrigins[runId] = pluginId
-        activeRunBySession.putIfAbsent(sessionId, runId)
         if (runOrigins.size > MAX_TRACKED_RUNS) {
             runOrigins.keys.take(runOrigins.size - MAX_TRACKED_RUNS).forEach { runOrigins.remove(it) }
         }
@@ -65,7 +63,6 @@ class PluginDaemonRunner(
 
     fun unregisterPluginRun(runId: String, sessionId: String) {
         runOrigins.remove(runId)
-        activeRunBySession.remove(sessionId, runId)
     }
 
     fun notifySessionDeleted(sessionId: String) {
@@ -168,7 +165,6 @@ class PluginDaemonRunner(
 
     private suspend fun handleKernelEvent(event: KernelEvent) {
         when (event) {
-            is KernelEvent.TurnStarted -> activeRunBySession[event.sessionId] = event.runId.value
             is KernelEvent.TurnFailed -> handleTurnFailed(event)
             is KernelEvent.TurnEnded -> handleTurnEnded(event)
             else -> Unit
@@ -176,7 +172,7 @@ class PluginDaemonRunner(
     }
 
     private fun handleTurnFailed(event: KernelEvent.TurnFailed) {
-        val runId = activeRunBySession[event.sessionId]
+        val runId = event.runId?.value
         val originPluginId = runId?.let { runOrigins[it] }
         val subscribers = runnableSubscribers(PluginRuntimeEventTypes.TURN_FAILED)
         subscribers.forEach { desc ->
@@ -198,7 +194,6 @@ class PluginDaemonRunner(
     private suspend fun handleTurnEnded(event: KernelEvent.TurnEnded) {
         val runId = event.runId.value
         val originPluginId = runOrigins.remove(runId)
-        activeRunBySession.remove(event.sessionId, runId)
         if (event.reason != "completed") return
 
         val subscribers = runnableSubscribers(PluginRuntimeEventTypes.TURN_ENDED).filter { desc ->

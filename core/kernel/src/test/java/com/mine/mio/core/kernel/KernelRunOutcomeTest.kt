@@ -6,7 +6,6 @@ import com.mine.mio.core.model.ChatMessagePart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -42,8 +41,12 @@ class KernelRunOutcomeTest {
     fun `reported failure and skipped work are distinct from a committed reply`() = runTest {
         val kernel = AgentKernel(backgroundScope)
         val ended = mutableListOf<KernelEvent.TurnEnded>()
+        val failures = mutableListOf<KernelEvent.TurnFailed>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            kernel.events.filterIsInstance<KernelEvent.TurnEnded>().collect { ended += it }
+            kernel.events.collect { event ->
+                if (event is KernelEvent.TurnEnded) ended += event
+                if (event is KernelEvent.TurnFailed) failures += event
+            }
         }
         kernel.executor = TurnExecutor { request, listener ->
             when (request.sessionId) {
@@ -57,10 +60,13 @@ class KernelRunOutcomeTest {
             kernel.submit(TurnRequest.Send(sessionId, listOf(ChatMessagePart.Text("request")))),
         )!!
 
-        assertEquals(RunState.FAILED, run("failed").state)
+        val failed = run("failed")
+        assertEquals(RunState.FAILED, failed.state)
+        assertEquals(failed.runId, failures.single().runId)
         val skipped = run("skipped")
         assertEquals(RunState.SKIPPED, skipped.state)
         assertEquals("WORKSPACE_CHANGED", skipped.failureCode)
+        assertEquals(skipped.runId, failures.last().runId)
         val completed = run("completed")
         assertEquals(RunState.COMPLETED, completed.state)
         assertEquals("reply", completed.resultMessageId)

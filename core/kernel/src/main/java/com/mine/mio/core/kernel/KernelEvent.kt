@@ -11,8 +11,8 @@ sealed class KernelEvent {
     data class ThinkingDelta(override val sessionId: String, val text: String) : KernelEvent()
     data class ToolCallStarted(override val sessionId: String, val name: String, val arguments: String) : KernelEvent()
     data class ToolCallResult(override val sessionId: String, val name: String, val isError: Boolean, val result: String) : KernelEvent()
-    // 失败也是内核事实：从事件流出去，消费者自主决定怎么展示。
-    data class TurnFailed(override val sessionId: String, val message: String) : KernelEvent()
+    // 失败身份由 RunProgress 提供，即使尚未 onTurnStart；null 仅供旧 wire 记录回读。
+    data class TurnFailed(override val sessionId: String, val message: String, val runId: RunId? = null) : KernelEvent()
     // 完整 parts 快照（投影层据此渲染流式内容）。
     data class PartsSnapshot(override val sessionId: String, val parts: List<com.mine.mio.core.model.ChatMessagePart>, val replyId: String? = null) : KernelEvent()
     // 流式期实时统计快照（表盘实时跳动）：usage 含当前轮输出估算，stats 模型用时含在飞轮活体段。

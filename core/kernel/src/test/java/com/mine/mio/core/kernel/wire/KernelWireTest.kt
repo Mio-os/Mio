@@ -42,7 +42,7 @@ class KernelWireTest {
         assertRoundtrip(KernelEvent.ThinkingDelta(sid, "思考"))
         assertRoundtrip(KernelEvent.ToolCallStarted(sid, "read_file", """{"a":1}"""))
         assertRoundtrip(KernelEvent.ToolCallResult(sid, "read_file", true, "炸了"))
-        assertRoundtrip(KernelEvent.TurnFailed(sid, "网络坏了"))
+        assertRoundtrip(KernelEvent.TurnFailed(sid, "网络坏了", runId))
         assertRoundtrip(KernelEvent.StepEnded(sid, 7))
         assertRoundtrip(KernelEvent.NodeStarted(sid, "节点甲"))
         assertRoundtrip(KernelEvent.NodeEnded(sid, "节点甲"))
@@ -62,6 +62,15 @@ class KernelWireTest {
                 com.mine.mio.core.model.GenerationStats(requestCount = 2, modelTimeMs = 9100, toolTimeMs = 800, ttftSumMs = 1400, ttftCount = 2),
             ),
         )
+    }
+
+    @Test
+    fun `失败事件显式携带运行身份且旧无身份载荷仍可回读`() {
+        val encoded = KernelWire.encode(envelope(KernelEvent.TurnFailed(sid, "模型已删除", runId)))
+        assertEquals(runId.value, encoded.runId)
+        assertEquals(KernelEvent.TurnFailed(sid, "模型已删除"), KernelWire.decode(encoded.copy(
+            runId = null, payload = buildJsonObject { put("message", "模型已删除") },
+        )))
     }
 
     @Test

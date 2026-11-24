@@ -64,8 +64,8 @@ internal fun MessageListBody(
     }
     val latexMeasurer = rememberLatexInlineMeasurer()
     val scope = rememberCoroutineScope()
-    val streamPlacement = remember(listState, followState, touchFlag, scope) {
-        StreamTailPlacement(listState, followState, touchFlag, scope)
+    val streamPlacement = remember(listState, followState, touchFlag, scope, listAnchor) {
+        StreamTailPlacement(listState, followState, touchFlag, scope, listAnchor::isReading)
     }
     // 取证（随全局 ProbeGate）：jank 心跳 + Body 重组标记（判「content lambda 是否换新实例」）
     ChatScrollJankTickerHost(probeSlot)
@@ -86,6 +86,7 @@ internal fun MessageListBody(
                     cacheWindow = cacheWindow,
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(streamPlacement.measureModifier)
                         // 纯被动触摸标志：手指在屏时程序钉底一律不发（Initial pass、零消费，不抢手势）
                         .trackListTouch(touchFlag)
                         .nestedScroll(paging)

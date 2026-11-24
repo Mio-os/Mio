@@ -12,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -27,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -75,6 +77,26 @@ internal fun Modifier.observeTailHeight(change: TailChange?, placement: StreamTa
  * filled, the remaining source is handed to the ordinary renderer in one pass. */
 @Composable
 internal fun ReadTailText(text: String, render: @Composable (String, Modifier) -> Unit) {
+    val sourcePart = LocalReadPart.current
+    val epoch = LocalStreamForeground.current?.value
+    val baseline = remember(sourcePart, epoch) { LiveTextDelivery() }
+    var observedLiveSource by remember(sourcePart, epoch) { mutableStateOf(false) }
+    val protectedReturn = LocalStreamTailPlacement.current?.protectsHomeRead == true
+    val liveSource = LocalStreamBlockEntry.current?.isCurrent == true && !protectedReturn
+    // The host's Home-return flag can outlive recovery. Once this part has a verified live
+    // append, retain that source route through completion within the same observation epoch.
+    if (observedLiveSource || liveSource || !LocalHomeReturnPresentation.current && !protectedReturn) {
+        if (liveSource && !observedLiveSource) SideEffect { observedLiveSource = true }
+        LiveTextSource(text, baseline, render)
+        return
+    }
+    CompositionLocalProvider(LocalLiveTextSource provides remember(baseline) { LiveTextWindow(baseline, null) }) {
+        Box(Modifier.onSizeChanged { baseline.height = it.height }) { RestoringTailText(text, render) }
+    }
+}
+
+@Composable
+private fun RestoringTailText(text: String, render: @Composable (String, Modifier) -> Unit) {
     val part = LocalReadPart.current
     val atTail = part != null && LocalMainTailId.current == part.message
     val startedAtTail = remember(part) { atTail }

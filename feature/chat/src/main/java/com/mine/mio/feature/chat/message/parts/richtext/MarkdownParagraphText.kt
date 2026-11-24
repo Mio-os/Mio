@@ -32,6 +32,7 @@ import com.mine.mio.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
 import com.mine.mio.feature.chat.message.BodyBuildProbe
 import com.mine.mio.feature.chat.message.inlineSelectionText
+import com.mine.mio.feature.chat.message.LocalLiveTextSource
 import com.mine.mio.feature.chat.message.traceLargeTextMeasure
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
@@ -92,6 +93,7 @@ internal fun InlineParagraphText(
         // 大段 Text 挂测量计时
         val measureTrace = if (rendered.text.length > 4096) Modifier.traceLargeTextMeasure() else Modifier
         val selection = inlineSelectionText(rendered.text)
+        val source = LocalLiveTextSource.current
         Text(
             text = selection?.text ?: rendered.text,
             style = if (rendered.hasInlineMath) textStyle.copy(lineHeight = TextUnit.Unspecified) else textStyle,
@@ -102,7 +104,7 @@ internal fun InlineParagraphText(
             // 不再 fillMaxWidth：段落随内容自然撑开，用户/助手气泡短消息同款收窄
             //（满宽由长文换行或块级组件自身顶满；AssistantBodyBubble 2026-10-29 起不再强制满宽）
             modifier = modifier.then(measureTrace).then(selection?.modifier ?: Modifier),
-            onTextLayout = selection?.onTextLayout ?: {},
+            onTextLayout = { layout -> selection?.onTextLayout?.invoke(layout); source?.measuredText(layout) },
         )
     }
 }
