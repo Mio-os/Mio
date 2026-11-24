@@ -1,3 +1,8 @@
+## 2026-11-24 · Browser Use v2 M3 完整 12 工具方案落盘（纯文档，#121）
+
+- **工具契约与架构定稿（纯文档零源码改动）**：新建 [design/功能/BrowserUse升级/M3方案.md](../功能/BrowserUse升级/M3方案.md)，完整定义单一 `Browser use` 组内 12 个工具的 Schema、返回值、错误码、模块拆分（守 ≤ 300 行）与 M3-A/B/C 三批实施路线：实例生命周期 `browser_session`（单全局实例 + 懒启动 + 预留 `browser_id` 多实例扩展）、多标签 `browser_tabs`、导航升级 `browser_open`、显式等待 `browser_wait`、结构扫描 `browser_observe`（补 `text_offset`）、活页深读 `browser_read`（复用 `core:tools` `url_content` Turndown/切片/行号与正则筛选并在 `cloneNode(true)` 上只读清洗）、视觉截屏 `browser_screenshot`（`0..1000` 网格 + `modelImages`）、Playwright 风格 `browser_act`（`locator` + `press_key`/`hover`/`clear`/`scroll_to`）、真机原生触控 `browser_touch`、主世界 JS 求值 `browser_eval`、`"MioBrowser"` 单站 Cookie `browser_cookies` 与人工交接 `browser_handoff`。
+- **台账同步**：更新 [BrowserUse升级/方案.md](../功能/BrowserUse升级/方案.md)、[待办清单.md](../功能/BrowserUse升级/待办清单.md)、全局 [待办清单.md](../docs/待办清单.md) 与 [FILETREE.md](../filetree/FILETREE.md)。
+
 ## 2026-11-24 · Browser Use v2 M2：代码/纯文本正文提取、`raw` 加载、`offscreen` 误判与后退历史跳过根治（#121）
 
 - **纯文本与代码正文采集（`core:browser/assets/browser-use.js`）**：新增 `standalonePlainText()`（保留换行直读 `text/plain` 与独立 `<pre>` 如 `raw.githubusercontent.com`、`cdn.jsdelivr.net`）、`readonlyCodeText()`（提取 GitHub `blob` 只读代码 `<textarea>` 如 `#read-only-cursor-text-area` / `textarea[readonly]` / `aria-label*="file content"`），并扩展 `pageTextSelector`（补齐 `h4..h6`、`pre`、`blockquote`、`li`、`dt`、`dd`、`.react-code-line-contents`、`[role=code]` 与父子去重）及 `waitTextPresent()`。
