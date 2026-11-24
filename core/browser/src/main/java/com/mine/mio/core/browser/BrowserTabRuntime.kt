@@ -39,6 +39,7 @@ internal class BrowserTabRuntime(
         numbers: Boolean,
         manual: Boolean,
         selection: BrowserSelection?,
+        revealSequence: Long = 0L,
     ): BrowserPanelState = BrowserPanelState(
         sessionId = sessionId,
         view = view,
@@ -57,6 +58,7 @@ internal class BrowserTabRuntime(
         desktopMode = desktopMode,
         activeTabId = id,
         tabs = tabs,
+        revealSequence = revealSequence,
     )
 
     fun applyPanelOverlay(panel: BrowserPanelState) {

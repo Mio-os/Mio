@@ -70,6 +70,7 @@ data class BrowserPanelState(
     val desktopMode: Boolean = false,
     val activeTabId: String = "",
     val tabs: List<BrowserTabInfo> = emptyList(),
+    val revealSequence: Long = 0L,
 )
 
 data class BrowserSelection(val reference: String, val sequence: Long)

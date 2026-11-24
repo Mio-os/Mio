@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +44,15 @@ import org.koin.androidx.compose.koinViewModel
 
 // 后台中心二级弹窗路由
 internal enum class BackgroundDialog { Subagents, Jobs, Flows }
+
+// 全局共享浏览器入口槽（app 壳注入；feature:chat 不依赖 feature:browser / core:browser）。
+data class GlobalBrowserEntry(
+    val pageCount: Int = 0,
+    val working: Boolean = false,
+    val onOpen: () -> Unit = {},
+)
+
+val LocalGlobalBrowserEntry = compositionLocalOf<GlobalBrowserEntry?> { null }
 
 // 胶囊单槽尺寸：与顶栏圆按钮同径（40dp 槽 + 20dp 图标），由宿主胶囊提供底盘
 private val pillSlotSize = 40.dp
@@ -80,7 +91,8 @@ internal fun BackgroundCenterPillSlot(
     val runningJobs = jobs.count { it.state == "running" }
     val flowRuns = com.mine.mio.feature.chat.component.LocalFlowRuns.current.value
     val runningFlows = flowRuns.count { it.status == com.mine.mio.core.model.FlowExecutionStatus.RUNNING }
-    val activeCount = runningSubagents + runningJobs + runningFlows
+    val browserEntry = LocalGlobalBrowserEntry.current
+    val activeCount = runningSubagents + runningJobs + runningFlows + if (browserEntry?.working == true) 1 else 0
 
     // 保留原毛玻璃 / 噪声颗粒 / 发丝描边材质：同窗 Overlay 下直接采样聊天背景，零跨窗错位
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
@@ -132,6 +144,17 @@ internal fun BackgroundCenterPillSlot(
                 title = stringResource(R.string.chat_flow_runs),
                 status = subagentMenuLine(flowRuns.size, runningFlows),
             ) { popover.dismiss(); dialog = BackgroundDialog.Flows }
+            if (browserEntry != null) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = MenuRowStartPadding),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f),
+                )
+                MenuRow(
+                    icon = AppIcons.Open_External,
+                    title = stringResource(R.string.chat_background_browser),
+                    status = browserMenuLine(browserEntry.pageCount, browserEntry.working),
+                ) { popover.dismiss(); browserEntry.onOpen() }
+            }
         }
     }
 
@@ -205,6 +228,13 @@ private fun jobsMenuLine(total: Int, running: Int): String = when {
     total == 0 -> stringResource(R.string.chat_background_none)
     running > 0 -> stringResource(R.string.chat_background_jobs_line, total, running)
     else -> stringResource(R.string.chat_background_total_count, total)
+}
+
+@Composable
+private fun browserMenuLine(pageCount: Int, working: Boolean): String = when {
+    pageCount <= 0 -> stringResource(R.string.chat_background_none)
+    working -> stringResource(R.string.chat_background_browser_working, pageCount)
+    else -> stringResource(R.string.chat_background_browser_pages, pageCount)
 }
 
 // 菜单行预览（明/暗双版）：暗色版专盯标题色——裸 Text 若漏取 onSurface 会回落到默认黑，

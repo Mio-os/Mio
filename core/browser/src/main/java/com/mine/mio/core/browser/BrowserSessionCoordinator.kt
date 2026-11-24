@@ -23,6 +23,7 @@ internal class BrowserSessionCoordinator(
     var manual = false
     var selection: BrowserSelection? = null
     private var selectionSequence = 0L
+    var revealSequence = 0L
     val pauseGate = BrowserPauseGate<WebView>(WebView::onPause, WebView::onResume)
 
     fun activeTab(): BrowserTabRuntime? = tabs.firstOrNull { it.id == activeTabId } ?: tabs.lastOrNull()
@@ -122,15 +123,21 @@ internal class BrowserSessionCoordinator(
     }
 
     fun publishState(pushDisplay: Boolean = false) {
-        val sid = ownerSessionId ?: run { mutableState.value = null; return }
         val active = activeTab() ?: run { mutableState.value = null; return }
-        val panel = active.toPanelState(sid, tabs.map { it.toTabInfo() }, picking, numbers, manual, selection)
+        val panel = active.toPanelState(
+            sessionId = ownerSessionId.orEmpty(),
+            tabs = tabs.map { it.toTabInfo() },
+            picking = picking,
+            numbers = numbers,
+            manual = manual,
+            selection = selection,
+            revealSequence = revealSequence,
+        )
         mutableState.value = panel
         if (pushDisplay) active.bridge?.display(panel)
     }
 
-    fun closeTab(sessionId: String, tabId: String) {
-        if (ownerSessionId != sessionId) return
+    fun closeTab(tabId: String) {
         val index = tabs.indexOfFirst { it.id == tabId }
         if (index < 0) return
         val removed = tabs.removeAt(index)
@@ -147,8 +154,7 @@ internal class BrowserSessionCoordinator(
         }
     }
 
-    fun toggleDesktopMode(sessionId: String) {
-        if (ownerSessionId != sessionId) return
+    fun toggleDesktopMode() {
         val tab = activeTab() ?: return
         val view = tab.view ?: return
         tab.desktopMode = !tab.desktopMode
@@ -247,8 +253,7 @@ internal class BrowserSessionCoordinator(
         }
 
         override fun closeWindow(view: WebView) {
-            val sid = ownerSessionId ?: return
-            tabFor(view)?.let { closeTab(sid, it.id) }
+            tabFor(view)?.let { closeTab(it.id) }
         }
     }
 }

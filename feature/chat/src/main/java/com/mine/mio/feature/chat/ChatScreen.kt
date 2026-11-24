@@ -150,8 +150,8 @@ fun ChatScreen(
 
     val onMenuClick = remember(scope, drawerState) { { scope.launch { drawerState.open() }; Unit } }
     val browserSlot: (@Composable (Modifier) -> Unit)? = remember(browserPane, uiState.sessionId, viewModel) {
-        val sid = uiState.sessionId
-        if (browserPane != null && sid != null) {
+        val sid = uiState.sessionId.orEmpty()
+        if (browserPane != null) {
             { modifier -> browserPane(sid, modifier, viewModel::onBrowserTarget) }
         } else null
     }

@@ -19,40 +19,40 @@ fun BrowserPane(
     modifier: Modifier = Modifier,
     onTarget: (String) -> Unit,
 ) {
-    val current by session.state.collectAsStateWithLifecycle()
-    val state = current?.takeIf { it.sessionId == sessionId } ?: return
+    val state by session.state.collectAsStateWithLifecycle()
+    val current = state ?: return
     var handled by rememberSaveable(sessionId) { mutableLongStateOf(0L) }
-    val selection = state.selection
+    val selection = current.selection
     LaunchedEffect(selection?.sequence) {
         if (selection != null && selection.sequence > handled) {
             handled = selection.sequence
             onTarget(selection.reference)
         }
     }
-    DisposableEffect(session, sessionId) {
+    DisposableEffect(session) {
         onDispose {
-            session.setPicking(sessionId, false)
-            session.setPanelVisible(sessionId, false)
+            session.setPicking(false)
+            session.setPanelVisible(false)
         }
     }
     BrowserFloatingWindow(
-        state = state,
+        state = current,
         actions = BrowserWindowActions(
-            onClose = { session.close(sessionId) },
-            onNumbers = { session.setNumbers(sessionId, !state.numbers) },
-            onPick = { session.setPicking(sessionId, !state.picking) },
-            onManual = { session.setManual(sessionId, !state.manual) },
-            onSelect = { session.select(sessionId, it) },
-            onStopPicking = { session.setPicking(sessionId, false) },
-            onVisibleChange = { session.setPanelVisible(sessionId, it) },
-            onNavigate = { session.navigateUser(sessionId, it) },
-            onBack = { session.goBackUser(sessionId) },
-            onForward = { session.goForwardUser(sessionId) },
-            onReloadOrStop = { session.reloadOrStopUser(sessionId) },
-            onNewTab = { session.newTabUser(sessionId) },
-            onSwitchTab = { session.switchTabUser(sessionId, it) },
-            onCloseTab = { session.closeTabUser(sessionId, it) },
-            onToggleDesktop = { session.toggleDesktopMode(sessionId) },
+            onClose = { session.close() },
+            onNumbers = { session.setNumbers(!current.numbers) },
+            onPick = { session.setPicking(!current.picking) },
+            onManual = { session.setManual(!current.manual) },
+            onSelect = { session.select(it) },
+            onStopPicking = { session.setPicking(false) },
+            onVisibleChange = { session.setPanelVisible(it) },
+            onNavigate = { session.navigateUser(it) },
+            onBack = { session.goBackUser() },
+            onForward = { session.goForwardUser() },
+            onReloadOrStop = { session.reloadOrStopUser() },
+            onNewTab = { session.newTabUser() },
+            onSwitchTab = { session.switchTabUser(it) },
+            onCloseTab = { session.closeTabUser(it) },
+            onToggleDesktop = { session.toggleDesktopMode() },
         ),
         modifier = modifier,
     )

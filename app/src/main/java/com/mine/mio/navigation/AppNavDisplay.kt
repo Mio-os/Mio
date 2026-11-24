@@ -1,9 +1,5 @@
 package com.mine.mio.navigation
 
-import com.mine.mio.core.browser.BrowserSession
-import com.mine.mio.feature.browser.BrowserPane
-import org.koin.compose.koinInject
-
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,9 +60,6 @@ internal fun AppNavDisplay(
     deepLinkSessionId: String?,
     onDeepLinkConsumed: () -> Unit,
 ) {
-    val browserPane: @Composable (String, Modifier, (String) -> Unit) -> Unit = { sessionId, modifier, onTarget ->
-        BrowserPane(koinInject<BrowserSession>(), sessionId, modifier, onTarget)
-    }
     // 「缩放转场对」闸门：chat ↔ home 才是缩放对，其余必须完全在场；
     // 全部 5 个写点每处都先写值再动栈，转场首帧才拿到正确判定
     val zoomNav = remember { mutableStateOf(false) }
@@ -143,46 +136,50 @@ internal fun AppNavDisplay(
                     visible = chatVisibility(),
                     onMorphActiveChanged = { morphActive = it },
                 ) {
-                    DraftImageSourceBridge(backStack, ChatRoute, slots) {
-                        ChatScreen(
-                            browserPane = browserPane,
-                            // 双击居中胶囊 → 主页（chat 不认识别家路由，app 壳接线）
-                            onHomeClick = {
-                                if (backStack.none { it == HomeRoute }) {
-                                    zoomNav.value = true   // 进 home 属缩放对
-                                    backStack.add(HomeRoute)
-                                }
-                            },
-                            // 配置盒整页路由（chat 家族）+ 会话记忆（memory）
-                            onOpenSessionConfig = openSessionConfig,
-                            onOpenSessionMemory = openSessionMemory,
-                            onOpenSessionAutomation = openSessionAutomation,
-                            onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
-                            // 消息「编辑」→ 全屏编辑器（独立路由页，与工作区文件编辑同形态）。
-                            // 本页已自行注册编辑源（写口 = 本页 VM），app 只把路由压栈。
-                            onPushTextEditorRoute = { sessionId -> backStack.add(TextEditorRoute(sessionId)) },
-                        )
+                    ProvideGlobalBrowser { browserPane ->
+                        DraftImageSourceBridge(backStack, ChatRoute, slots) {
+                            ChatScreen(
+                                browserPane = browserPane,
+                                // 双击居中胶囊 → 主页（chat 不认识别家路由，app 壳接线）
+                                onHomeClick = {
+                                    if (backStack.none { it == HomeRoute }) {
+                                        zoomNav.value = true   // 进 home 属缩放对
+                                        backStack.add(HomeRoute)
+                                    }
+                                },
+                                // 配置盒整页路由（chat 家族）+ 会话记忆（memory）
+                                onOpenSessionConfig = openSessionConfig,
+                                onOpenSessionMemory = openSessionMemory,
+                                onOpenSessionAutomation = openSessionAutomation,
+                                onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
+                                // 消息「编辑」→ 全屏编辑器（独立路由页，与工作区文件编辑同形态）。
+                                // 本页已自行注册编辑源（写口 = 本页 VM），app 只把路由压栈。
+                                onPushTextEditorRoute = { sessionId -> backStack.add(TextEditorRoute(sessionId)) },
+                            )
+                        }
                     }
                 }
             }
             // 子代理会话页：与主聊天同一页面壳
             entry<SubagentChatRoute> { key ->
-                DraftImageSourceBridge(backStack, key, slots) {
-                    SubagentChatScreen(
-                        subagentId = key.subagentId,
-                        browserPane = browserPane,
-                        onBack = { backStack.removeLastOrNull() },
-                        onHomeClick = {
-                            if (backStack.none { it == HomeRoute }) {
-                                zoomNav.value = true
-                                backStack.add(HomeRoute)
-                            }
-                        },
-                        onOpenSessionConfig = openSessionConfig,
-                        onOpenSessionMemory = openSessionMemory,
-                        onOpenSessionAutomation = openSessionAutomation,
-                        onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
-                    )
+                ProvideGlobalBrowser { browserPane ->
+                    DraftImageSourceBridge(backStack, key, slots) {
+                        SubagentChatScreen(
+                            subagentId = key.subagentId,
+                            browserPane = browserPane,
+                            onBack = { backStack.removeLastOrNull() },
+                            onHomeClick = {
+                                if (backStack.none { it == HomeRoute }) {
+                                    zoomNav.value = true
+                                    backStack.add(HomeRoute)
+                                }
+                            },
+                            onOpenSessionConfig = openSessionConfig,
+                            onOpenSessionMemory = openSessionMemory,
+                            onOpenSessionAutomation = openSessionAutomation,
+                            onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
+                        )
+                    }
                 }
             }
             sessionConfigEntries(backStack, configFallback, slots)

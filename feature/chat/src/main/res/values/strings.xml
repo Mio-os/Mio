@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_session_automation">自动化</string>
+    <string name="chat_background_browser">浏览器</string>
+    <string name="chat_background_browser_pages">%1$d 页</string>
+    <string name="chat_background_browser_working">操作中 · %1$d 页</string>
     <string name="chat_mcp_app_open">打开</string>
     <string name="chat_mcp_app_close">关闭</string>
     <string name="chat_mcp_app_reload">刷新</string>
