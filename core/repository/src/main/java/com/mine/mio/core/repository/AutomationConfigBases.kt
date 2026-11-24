@@ -1,7 +1,9 @@
 package com.mine.mio.core.repository
 
 import com.mine.mio.core.database.dao.AgentConfigDao
+import com.mine.mio.core.database.dao.SessionDao
 import com.mine.mio.core.database.entity.AgentConfigEntity
+import com.mine.mio.core.database.entity.SessionEntity
 import com.mine.mio.core.domain.session.AgentConfigResolver
 import com.mine.mio.core.model.AgentConfigBaseline
 import com.mine.mio.core.model.AgentConfigOverrides
@@ -13,16 +15,24 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-internal class AutomationConfigBases(private val configs: AgentConfigDao) {
+internal class AutomationConfigBases(
+    private val configs: AgentConfigDao,
+    private val sessions: SessionDao,
+) {
     private val global = configs.observe(ConfigScope.GLOBAL.name, "").map { it.globalConfig() }
 
     val observed = combine(
         global,
         configs.observeByScope(ConfigScope.ASSISTANT.name),
         configs.observeAutomationSessionConfigs(),
-    ) { shared, assistants, sessions ->
-        Snapshot(shared, assistants.associate { it.ownerId to it.resolve(shared) },
-            sessions.associate { it.ownerId to it.frozenSession() })
+        sessions.observeAllMain(),
+    ) { shared, assistants, sessionConfigs, sessionRows ->
+        val byId = sessionRows.associateBy { it.id }
+        Snapshot(
+            shared,
+            assistants.associate { it.ownerId to it.resolve(shared) },
+            sessionConfigs.associate { it.ownerId to it.frozenSession().withSessionRuntime(byId[it.ownerId]) },
+        )
     }
 
     fun observe(type: String, id: String) = when (type) {
@@ -30,16 +40,27 @@ internal class AutomationConfigBases(private val configs: AgentConfigDao) {
         "ASSISTANT" -> combine(global, configs.observe(ConfigScope.ASSISTANT.name, id)) { shared, row ->
             row?.resolve(shared) ?: shared
         }
-        "SESSION" -> configs.observe(ConfigScope.SESSION.name, id).map { it?.frozenSession() }
+        "SESSION" -> combine(
+            configs.observe(ConfigScope.SESSION.name, id),
+            sessions.observeById(id),
+        ) { row, session -> row?.frozenSession()?.withSessionRuntime(session) }
         else -> flowOf(null)
     }
 
     suspend fun read(type: String, id: String): AgentConfigBaseline? = when (type) {
         "GLOBAL" -> configs.get(ConfigScope.GLOBAL.name, "").globalConfig()
         "ASSISTANT" -> configs.assistantBaseline(id)
-        "SESSION" -> configs.get(ConfigScope.SESSION.name, id)?.frozenSession()
+        "SESSION" -> configs.get(ConfigScope.SESSION.name, id)?.frozenSession()?.withSessionRuntime(sessions.getById(id))
         else -> error("未知自动化范围 $type")
     }
+
+    private fun AgentConfigBaseline.withSessionRuntime(session: SessionEntity?): AgentConfigBaseline =
+        if (session == null) this else copy(
+            values = values.copy(
+                workspaceCwd = session.workspaceCwd,
+                workspaceBindingId = session.workspaceBindingId,
+            ),
+        )
 
     data class Snapshot(
         val global: AgentConfigBaseline,

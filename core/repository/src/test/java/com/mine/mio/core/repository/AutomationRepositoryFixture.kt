@@ -115,9 +115,15 @@ internal class AutomationRepositoryFixture {
             }
         },
         sessions = dao<SessionDao> { method, args ->
-            if (method != "getById") error(method)
-            check(inTransaction)
-            sessions[args[0] as String]
+            when (method) {
+                "getById" -> {
+                    check(inTransaction)
+                    sessions[args[0] as String]
+                }
+                "observeAllMain" -> flow { emit(sessions.values.toList()) }
+                "observeById" -> flow { emit(sessions[args[0] as String]) }
+                else -> error(method)
+            }
         },
         tx = object : TransactionRunner {
             override suspend fun <R> run(block: suspend () -> R): R {

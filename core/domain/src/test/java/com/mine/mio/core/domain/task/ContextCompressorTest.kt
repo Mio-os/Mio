@@ -219,11 +219,12 @@ class ContextCompressorTest {
         assertFalse(system.contains("1000"), "不得残留出厂缺省值")
     }
 
-    // 待折叠文本渲染形态：摘要正文计入、空正文保留、工具 part 不进文本
+    // 待折叠文本渲染形态：摘要正文与工具执行事实均保留，超长工具输出按预算裁剪
     @Test
     fun `待折叠文本渲染形态`() {
         assertEquals("[User]: 你好\n\n[Assistant]: 世界", renderHistory(listOf(user("u0", "你好"), assistant("a1", "世界"))))
         assertEquals("[Assistant]: 摘要文本", renderHistory(listOf(summaryMsg("s0", "摘要文本", "a", "b"))))
-        assertEquals("[Assistant]: ", renderHistory(listOf(toolCallMsg("x0"))))
+        val toolRendered = renderHistory(listOf(toolDoneMsg("x0", "workenv_shell", "created /workspace/a.csv")))
+        assertTrue("workenv_shell" in toolRendered && "created /workspace/a.csv" in toolRendered)
     }
 }

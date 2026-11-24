@@ -51,15 +51,19 @@ class CompressionBudgetTest {
         assertEquals(13, CompressionBudget.historyTokens(chain, pendingInput = "hi")) // + ceil(2/4) = 1
     }
 
-    // 有锚点 ⇒ 锚点真实 promptTokens + 锚点之后的增量 + 本轮输入。
+    // 有锚点 ⇒ 锚点真实 promptTokens + 锚点自身输出 + 锚点之后的增量 + 本轮输入。
     @Test
-    fun `有锚点时锚点加增量加输入`() {
-        val chain = listOf(user("u0", "你好"), assistant("a1", "世界", TokenUsage(promptTokens = 5000)), user("u2", "在吗"))
-        assertEquals(5006, CompressionBudget.historyTokens(chain))
-        assertEquals(5008, CompressionBudget.historyTokens(chain, pendingInput = "在吗"))
+    fun `有锚点时锚点加输出加增量加输入`() {
+        val chain = listOf(
+            user("u0", "你好"),
+            assistant("a1", "世界", TokenUsage(promptTokens = 5000, completionTokens = 200)),
+            user("u2", "在吗"),
+        )
+        assertEquals(5206, CompressionBudget.historyTokens(chain))
+        assertEquals(5208, CompressionBudget.historyTokens(chain, pendingInput = "在吗"))
     }
 
-    // 锚点必须取末轮 lastUsage，不是本次生成累计的 usage。
+    // 锚点必须取末轮 lastUsage（含其 completionTokens），不是本次生成累计的 usage。
     @Test
     fun `锚点取末轮 lastUsage 而不是累计 usage`() {
         val chain = listOf(
@@ -71,15 +75,15 @@ class CompressionBudgetTest {
                 lastUsage = TokenUsage(promptTokens = 2_000, completionTokens = 500), // 末轮真实值
             ),
         )
-        // 锚点 = lastUsage.promptTokens = 2000 ⇒ 预算 2000（旧实现会给出 10000）
-        assertEquals(2_000, CompressionBudget.historyTokens(chain))
+        // 锚点 = lastUsage.promptTokens + lastUsage.completionTokens = 2500（旧累计为 12500）
+        assertEquals(2_500, CompressionBudget.historyTokens(chain))
     }
 
-    // 无 lastUsage（老库/网关）⇒ 回落 usage，再没有就回落纯字符估算。
+    // 无 lastUsage（老库/网关）⇒ 回落 usage；completionTokens 缺失时按正文补估不漏算上轮输出。
     @Test
-    fun `无 lastUsage 时回落 usage`() {
+    fun `无 lastUsage 时回落 usage 并补估输出`() {
         val chain = listOf(user("u0", "你好"), assistant("a1", "世界", usage = TokenUsage(promptTokens = 7_000)))
-        assertEquals(7_000, CompressionBudget.historyTokens(chain))
+        assertEquals(7_002, CompressionBudget.historyTokens(chain))
     }
 
     // 锚点优先取 lastUsage：即便 usage 更大也不得被它污染。
@@ -89,8 +93,8 @@ class CompressionBudgetTest {
             assistant("a1", "甲", usage = TokenUsage(promptTokens = 9_999), lastUsage = TokenUsage(promptTokens = 111)),
             user("u2", "乙"),
         )
-        // 111 + (1 字 + 4 固定开销) = 116
-        assertEquals(116, CompressionBudget.historyTokens(chain))
+        // 111 + 1（"甲"补估）+ (1 字 + 4 固定开销) = 117
+        assertEquals(117, CompressionBudget.historyTokens(chain))
     }
 
     // 压缩后：折叠缝之前的老行与旧锚点都不进预算。

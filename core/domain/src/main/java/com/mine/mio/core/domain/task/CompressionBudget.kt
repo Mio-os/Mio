@@ -53,17 +53,38 @@ object CompressionBudget {
         return (minOf(size, DocumentPromptText.INLINE_CAP_BYTES.toLong()) / BYTES_PER_TOKEN_ROUGH).toInt()
     }
 
-    // 当前发送窗口的历史规模：锚点 = 窗口内最近一条带 usage 的消息，其后与输入用字符估算补齐
+    // 当前发送窗口的历史规模：锚点 = 窗口内最近一条带 usage 的消息（含其自身输出），其后与输入用字符估算补齐
     fun historyTokens(chain: List<ChatMessage>, pendingInput: String = ""): Int {
         val window = chain.subList(ChainWindow.foldStartIndex(chain), chain.size)
         val anchor = window.indexOfLast { ((it.lastUsage ?: it.usage)?.promptTokens ?: 0) > 0 }
         val anchorTokens = if (anchor < 0) {
             0
         } else {
-            window[anchor].lastUsage?.promptTokens ?: window[anchor].usage?.promptTokens ?: 0
+            val anchorMsg = window[anchor]
+            val anchorUsage = anchorMsg.lastUsage ?: anchorMsg.usage
+            val prompt = anchorUsage?.promptTokens ?: 0
+            // 下一次请求会回放上一轮助手的最终输出：优先用末轮真实 completionTokens，未报则估算末尾文本防低估且不重复计已进 prompt 的工具段。
+            val output = anchorUsage?.completionTokens?.takeIf { it > 0 }
+                ?: estimateTokens(trailingOutputText(anchorMsg))
+            prompt + output
         }
         val tail = if (anchor < 0) window else window.subList(anchor + 1, window.size)
         return anchorTokens + estimateMessagesTokens(tail) + estimateTokens(pendingInput)
+    }
+
+    // 锚定消息末段输出文本（最后一个 Tool 之后的正文，用于网关未报 completionTokens 时补估而不与 lastUsage.promptTokens 重复计量）
+    private fun trailingOutputText(message: ChatMessage): String {
+        val lastTool = message.parts.indexOfLast { it is ChatMessagePart.Tool }
+        val slice = if (lastTool < 0) message.parts else message.parts.subList(lastTool + 1, message.parts.size)
+        return buildString {
+            for (part in slice) {
+                when (part) {
+                    is ChatMessagePart.Text -> append(part.content)
+                    is ChatMessagePart.Summary -> append(part.content)
+                    else -> Unit
+                }
+            }
+        }
     }
 
     // 参与计量的文本：正文 / 摘要正文 / 工具入参与结果
