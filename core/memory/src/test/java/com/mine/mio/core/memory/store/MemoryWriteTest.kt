@@ -163,6 +163,16 @@ class MemoryWriteTest {
         assertTrue((result as MemoryWriteResult.Rejected).reason.contains("同名"))
     }
 
+    @Test
+    fun `重命名正文超限被拒时保留原文件`() = suspendTest {
+        val (fakes, repo) = repo()
+        createFood(fakes)
+        val result = repo.updateFileFields(global, food, "饮食", "饮食偏好", "忌口", emptyList(), "x".repeat(MemoryFile.MAX_BYTES + 1))
+        assertTrue(result is MemoryWriteResult.Rejected)
+        assertNotNull(repo.getFile(global, food, "饮食"), "校验被拒后原文件不得被删除")
+        assertNull(repo.getFile(global, food, "饮食偏好"))
+    }
+
     private suspend fun createFood2(fakes: Fakes) {
         MemoryRepositoryImpl(fakes.file)
             .writeFile(global, food, "口味", "- y", "new")

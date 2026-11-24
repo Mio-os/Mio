@@ -33,4 +33,9 @@ internal class MemoryDraftFiles(private val live: MemoryFileDao) : MemoryFileDao
     override suspend fun delete(scopeType: String, scopeId: String, category: String, name: String) {
         writes[FileKey(scopeType, scopeId, category, name)] = null
     }
+
+    override suspend fun replaceRenamed(oldName: String, entity: MemoryFileEntity) {
+        upsert(entity)
+        delete(entity.scopeType, entity.scopeId, entity.category, oldName)
+    }
 }

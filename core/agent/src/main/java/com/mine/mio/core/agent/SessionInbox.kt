@@ -3,8 +3,8 @@ package com.mine.mio.core.agent
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.model.RunSource
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,7 +23,6 @@ class SessionInbox(
     private val nextTurn = CopyOnWriteArrayList<PendingInput>()
 
     private var claimedReceipts = emptyList<PendingInput>()
-    private val seq = AtomicLong(0)
     private val _steers = MutableStateFlow<List<InboxSteer>>(emptyList())
     private val _turns = MutableStateFlow<List<InboxTurn>>(emptyList())
     private val _pending = MutableStateFlow<List<PendingInput>>(emptyList())
@@ -76,7 +75,7 @@ class SessionInbox(
         preparedRequest: TurnRequest.Send? = null,
         workspaceBindingId: String? = null,
     ): String {
-        val id = (if (kind == PendingKind.STEER) "s" else "t") + seq.incrementAndGet()
+        val id = (if (kind == PendingKind.STEER) "s_" else "t_") + UUID.randomUUID().toString()
         target.add(PendingInput(id, kind, preview, message, parts, source, runId, automationTaskId, context, useFrozenAutomationConfig, preparedRequest, workspaceBindingId = workspaceBindingId))
         publish()
         return id
@@ -234,13 +233,11 @@ class SessionInbox(
 
     fun hasTurn(): Boolean = nextTurn.isNotEmpty()
 
-    // 启动恢复：按 kind 放回原档位，并把 seq 抬到已恢复 id 之后防撞车。
+    // 启动恢复：按 kind 放回原档位，保留原条目 id 以维持重启后重投幂等。
     @Synchronized
     fun restore(items: List<PendingInput>, handoffStarted: (PendingInput) -> Boolean = { false }) {
         if (items.isEmpty()) return
         items.forEach { saved ->
-            val n = saved.id.drop(1).toLongOrNull()
-            if (n != null) seq.updateAndGet { current -> maxOf(current, n) }
             val item = if (saved.handoffRunId != null) {
                 if (handoffStarted(saved)) return@forEach
                 saved.copy(handoffRunId = null)

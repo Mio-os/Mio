@@ -40,6 +40,13 @@ interface MemoryFileDao {
     )
     suspend fun delete(scopeType: String, scopeId: String, category: String, name: String)
 
+    // 原子重命名：单事务内写新删旧，异常时整体回滚不丢原文件。
+    @Transaction
+    suspend fun replaceRenamed(oldName: String, entity: MemoryFileEntity) {
+        upsert(entity)
+        delete(entity.scopeType, entity.scopeId, entity.category, oldName)
+    }
+
     @Query("DELETE FROM memory_file WHERE scope_type = :scopeType AND scope_id = :scopeId")
     suspend fun deleteByScope(scopeType: String, scopeId: String)
 

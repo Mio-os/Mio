@@ -150,16 +150,23 @@ internal class MemoryRepositoryImpl(
             body = body,
             extra = extra,
         )
-        // 重命名 = 写新删旧一次完成（同栏同名冲突先查），
+        // 重命名 = 先校冲突与正文、再单事务写新删旧；
         // 常驻/顺序从 current 继承：置顶状态跟着改名走，不随写新删旧丢失。
         if (target != normalized) {
             val existing = fileDao.getFile(type, id, category.toColumn(), target)
             if (existing != null) {
                 return@withLock MemoryWriteResult.Rejected("已存在同名文件「$target」，无法重命名。")
             }
-            fileDao.delete(type, id, category.toColumn(), normalized)
         }
-        upsertContent(type, id, category, target, content, current)
+        upsertContent(
+            type = type,
+            id = id,
+            category = category,
+            normalized = target,
+            content = content,
+            current = current,
+            replaceOldName = normalized.takeIf { it != target },
+        )
     }
 
     override suspend fun deleteScopeFiles(scope: MemoryScope) = fileLock.withLock {
@@ -221,6 +228,7 @@ internal class MemoryRepositoryImpl(
         normalized: String,
         content: String,
         current: MemoryFileEntity?,
+        replaceOldName: String? = null,
     ): MemoryWriteResult {
         findForbiddenMemoryContent(content)?.let {
             return MemoryWriteResult.Rejected("内容疑似包含 $it，已拒绝写入记忆。")
@@ -235,7 +243,11 @@ internal class MemoryRepositoryImpl(
             pinned = current?.pinned ?: false,
             sortOrder = current?.sortOrder ?: (fileDao.maxSortOrder(type, id, category.toColumn()) ?: -1) + 1,
         )
-        fileDao.upsert(entity)
+        if (replaceOldName != null && replaceOldName != normalized) {
+            fileDao.replaceRenamed(replaceOldName, entity)
+        } else {
+            fileDao.upsert(entity)
+        }
         return MemoryWriteResult.Success(entity.toDomain())
     }
 
