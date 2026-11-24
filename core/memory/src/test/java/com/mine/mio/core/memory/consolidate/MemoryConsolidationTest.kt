@@ -31,7 +31,7 @@ class MemoryConsolidationTest {
     @Test
     fun `同一预设覆盖三层且提示词证据编号对应源消息`() {
         val main = MemoryPresets.createConversation().entries.single { it.identifier == "main" }.content
-        for (part in listOf("session", "assistant", "global", "例外", "forget=true", "source")) {
+        for (part in listOf("session", "assistant", "global", "数据边界", "forget=true", "source")) {
             assertTrue(part in main, part)
         }
     }

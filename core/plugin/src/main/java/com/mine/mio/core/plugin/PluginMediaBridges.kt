@@ -6,7 +6,6 @@ import com.mine.mio.core.domain.tool.PluginMediaInfoDto
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginVideoBase64Dto
 import com.mine.mio.core.domain.tool.PluginVideoInfoDto
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
@@ -28,15 +27,15 @@ internal object PluginMediaBridges {
             if (PluginPermission.MEDIA_READ.key in perms) {
                 put("__mio_media_info", PluginBridge { args ->
                     val ref = requireRef(args, "mio.media.info")
-                    json.encodeToString(PluginMediaInfoDto.serializer(), runBlocking { api.getInfo(ref) })
+                    json.encodeToString(PluginMediaInfoDto.serializer(), api.getInfo(ref))
                 })
                 put("__mio_media_outbound_url", PluginBridge { args ->
                     val ref = requireRef(args, "mio.media.outboundUrl")
-                    json.encodeToString(String.serializer().nullable, runBlocking { api.outboundUrl(ref) })
+                    json.encodeToString(String.serializer().nullable, api.outboundUrl(ref))
                 })
                 put("__mio_media_to_base64", PluginBridge { args ->
                     val ref = requireRef(args, "mio.media.toBase64")
-                    json.encodeToString(PluginMediaBase64Dto.serializer(), runBlocking { api.toBase64(ref) })
+                    json.encodeToString(PluginMediaBase64Dto.serializer(), api.toBase64(ref))
                 })
             }
             if (PluginPermission.MEDIA_WRITE.key in perms) {
@@ -44,21 +43,21 @@ internal object PluginMediaBridges {
                     val raw = args.getOrNull(0).orEmpty()
                     val input = runCatching { json.decodeFromString(ImportImageArgs.serializer(), raw) }
                         .getOrElse { throw PluginException("mio.media.importImage 参数非法：${it.message}") }
-                    runBlocking { api.importImage(input.base64, input.name) }
+                    api.importImage(input.base64, input.name)
                 })
                 put("__mio_media_delete", PluginBridge { args ->
                     val raw = args.getOrNull(0).orEmpty()
                     val refs = runCatching { json.decodeFromString(strListSerializer, raw) }
                         .getOrElse { throw PluginException("mio.media.delete 参数必须为字符串数组") }
-                    runBlocking { api.deleteImages(refs) }.toString()
+                    api.deleteImages(refs).toString()
                 })
                 put("__mio_media_video_info", PluginBridge { args ->
                     val ref = requireRef(args, "mio.media.videoInfo")
-                    json.encodeToString(PluginVideoInfoDto.serializer().nullable, runBlocking { api.getVideoInfo(ref) })
+                    json.encodeToString(PluginVideoInfoDto.serializer().nullable, api.getVideoInfo(ref))
                 })
                 put("__mio_media_video_to_base64", PluginBridge { args ->
                     val ref = requireRef(args, "mio.media.videoToBase64")
-                    json.encodeToString(PluginVideoBase64Dto.serializer(), runBlocking { api.videoToBase64(ref) })
+                    json.encodeToString(PluginVideoBase64Dto.serializer(), api.videoToBase64(ref))
                 })
             }
         }

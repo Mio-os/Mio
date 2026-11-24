@@ -2936,7 +2936,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── MemoryFileDao.kt · 文件 DAO（四元组键 CRUD：getFile/delete 带 category+name；域整删 deleteByScope；**排序三方法**：setPinned〔只改 pinned 一列〕/ setSortOrder〔全列顺序写回〕/ maxSortOrder〔新建排尾用〕；getPinned 已删〔拼池走 getFiles+filter〕）
 │   │       │   │   └── MemoryRunDao.kt · 自动化事务提交凭据、旧运行记录过期回收。
 │   │       │   ├── db/MemoryDatabase.kt · 独立 Room 记忆库 v7，保存文件、变更、提交凭据与运行摘要。
-│   │       │   ├── guard/MemoryContentGuard.kt · 写前兜底拦截（internal 纯 JVM）：中国身份证 18 位加权校验码 + 银行卡 Luhn + SSN——校验码验证防误杀普通长数字串；命中返回类别描述
 │   │       │   ├── store/           · 仓库、文件格式和批次事务
 │   │       │   │   ├── MemoryPaths.kt · 文件名规范化 normalizeMemoryName（平名字 ≤40 字禁分隔符/控制字符/点开头；非法 null → Rejected）
 │   │       │   │   ├── MemoryMappers.kt · 文件、运行摘要、作用域映射及会话进度写入。
@@ -2953,7 +2952,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   └── StorySceneTool.kt · 在配置适用的主会话为本轮正文提交场景变化。
 │   │       │   └── di/MemoryModule.kt · 装配记忆数据库、文件工具和自动化事务批次。
 │   │       └── test/java/com/mine/mio/core/memory/
-│   │           ├── guard/MemoryContentGuardTest.kt · 护栏 8 例（身份证/卡号正反例〔含空格卡〕/SSN/手机号与流水号不误杀/干净文本直通）
 │   │           ├── store/ · 文件名、frontmatter、文件读写和历史测试。
 │   │           │   └── MemoryBatchTest.kt · Room 事务、跨层移动、冲突、遗忘和旧库重建。
 │   │           ├── tool/ · M2 域分流 7 例（缺省 assistant / global 显式 / 无助手可读错误 / 缺省读三段 / 同路径两域各读各的 / edit / delete）+ session 3 例（写 SESSION 域 / 读 session 域同路径不串 / 无会话语境可读错误）+ **MEMORY 溯源 2 例（2026-11-09 派发统一：会话路 write 落源会话 SESSION 域与源助手域 / 全局沉淀无父级两域全关只写 GLOBAL）——语境全部从 ToolCallContext 调用身份解析（FakeSessionRepo）**

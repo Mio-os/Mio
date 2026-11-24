@@ -10,7 +10,6 @@ import com.mine.mio.core.domain.tool.PluginWorkEnvFileTextDto
 import com.mine.mio.core.domain.tool.PluginWorkEnvSummary
 import com.mine.mio.core.domain.tool.PluginWorkspaceApi
 import com.mine.mio.core.model.FlowGraph
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
@@ -33,105 +32,105 @@ internal object PluginWorkspaceBridges {
         return buildMap {
             if (PluginPermission.WORKENV_READ.key in perms) {
                 put("__mio_workenv_list", PluginBridge {
-                    json.encodeToString(ListSerializer(PluginWorkEnvSummary.serializer()), runBlocking { api.listWorkEnvs() })
+                    json.encodeToString(ListSerializer(PluginWorkEnvSummary.serializer()), api.listWorkEnvs())
                 })
                 put("__mio_workenv_files", PluginBridge { args ->
                     val envId = req(args, 0, "mio.workenv.listFiles", "envId")
                     val rel = args.getOrNull(1).orEmpty()
-                    json.encodeToString(ListSerializer(PluginWorkEnvFileEntryDto.serializer()).nullable, runBlocking { api.listWorkEnvFiles(envId, rel) })
+                    json.encodeToString(ListSerializer(PluginWorkEnvFileEntryDto.serializer()).nullable, api.listWorkEnvFiles(envId, rel))
                 })
                 put("__mio_workenv_read", PluginBridge { args ->
                     val envId = req(args, 0, "mio.workenv.readText", "envId")
                     val path = req(args, 1, "mio.workenv.readText", "path")
-                    json.encodeToString(PluginWorkEnvFileTextDto.serializer().nullable, runBlocking { api.readWorkEnvText(envId, path) })
+                    json.encodeToString(PluginWorkEnvFileTextDto.serializer().nullable, api.readWorkEnvText(envId, path))
                 })
             }
             if (PluginPermission.WORKENV_WRITE.key in perms) {
                 put("__mio_workenv_create", PluginBridge { args ->
                     val name = req(args, 0, "mio.workenv.create", "name")
-                    json.encodeToString(PluginWorkEnvSummary.serializer(), runBlocking { api.createWorkEnv(name) })
+                    json.encodeToString(PluginWorkEnvSummary.serializer(), api.createWorkEnv(name))
                 })
                 put("__mio_workenv_write", PluginBridge { args ->
                     val input = decodeReq<WorkEnvWriteArgs>(args.getOrNull(0), "mio.workenv.writeText")
-                    if (runBlocking { api.writeWorkEnvText(input.envId, input.path, input.content) }) "true" else "false"
+                    if (api.writeWorkEnvText(input.envId, input.path, input.content)) "true" else "false"
                 })
                 put("__mio_workenv_delete", PluginBridge { args ->
                     val envId = req(args, 0, "mio.workenv.deleteFile", "envId")
                     val path = req(args, 1, "mio.workenv.deleteFile", "path")
-                    if (runBlocking { api.deleteWorkEnvFile(envId, path) }) "true" else "false"
+                    if (api.deleteWorkEnvFile(envId, path)) "true" else "false"
                 })
             }
             if (PluginPermission.FLOWS_READ.key in perms) {
                 put("__mio_flows_list", PluginBridge {
-                    json.encodeToString(ListSerializer(FlowGraph.serializer()), runBlocking { api.listFlows() })
+                    json.encodeToString(ListSerializer(FlowGraph.serializer()), api.listFlows())
                 })
                 put("__mio_flows_get", PluginBridge { args ->
                     val id = req(args, 0, "mio.flows.get", "id")
-                    json.encodeToString(FlowGraph.serializer().nullable, runBlocking { api.getFlow(id) })
+                    json.encodeToString(FlowGraph.serializer().nullable, api.getFlow(id))
                 })
                 put("__mio_flows_executions", PluginBridge { args ->
                     val sid = req(args, 0, "mio.flows.executions", "sessionId")
-                    json.encodeToString(ListSerializer(PluginFlowExecutionSummary.serializer()), runBlocking { api.listFlowExecutions(sid) })
+                    json.encodeToString(ListSerializer(PluginFlowExecutionSummary.serializer()), api.listFlowExecutions(sid))
                 })
             }
             if (PluginPermission.FLOWS_WRITE.key in perms) {
                 put("__mio_flows_upsert", PluginBridge { args ->
                     val g = decodeReq<FlowGraph>(args.getOrNull(0), "mio.flows.upsert")
-                    json.encodeToString(FlowGraph.serializer(), runBlocking { api.saveFlow(g) })
+                    json.encodeToString(FlowGraph.serializer(), api.saveFlow(g))
                 })
                 put("__mio_flows_delete", PluginBridge { args ->
                     val id = req(args, 0, "mio.flows.delete", "id")
-                    if (runBlocking { api.deleteFlow(id) }) "true" else "false"
+                    if (api.deleteFlow(id)) "true" else "false"
                 })
             }
             if (PluginPermission.AUTOMATION_READ.key in perms) {
                 put("__mio_auto_list", PluginBridge {
-                    json.encodeToString(ListSerializer(PluginAutomationTaskDto.serializer()), runBlocking { api.listAutomations() })
+                    json.encodeToString(ListSerializer(PluginAutomationTaskDto.serializer()), api.listAutomations())
                 })
                 put("__mio_auto_get", PluginBridge { args ->
                     val id = req(args, 0, "mio.automation.get", "id")
-                    json.encodeToString(PluginAutomationTaskDto.serializer().nullable, runBlocking { api.getAutomation(id) })
+                    json.encodeToString(PluginAutomationTaskDto.serializer().nullable, api.getAutomation(id))
                 })
             }
             if (PluginPermission.AUTOMATION_WRITE.key in perms) {
                 put("__mio_auto_upsert", PluginBridge { args ->
                     val t = decodeReq<PluginAutomationTaskDto>(args.getOrNull(0), "mio.automation.upsert")
-                    json.encodeToString(PluginAutomationTaskDto.serializer(), runBlocking { api.upsertAutomation(t) })
+                    json.encodeToString(PluginAutomationTaskDto.serializer(), api.upsertAutomation(t))
                 })
                 put("__mio_auto_delete", PluginBridge { args ->
                     val id = req(args, 0, "mio.automation.delete", "id")
-                    if (runBlocking { api.deleteAutomation(id) }) "true" else "false"
+                    if (api.deleteAutomation(id)) "true" else "false"
                 })
                 put("__mio_auto_trigger", PluginBridge { args ->
                     val taskId = req(args, 0, "mio.automation.trigger", "taskId")
                     val sid = req(args, 1, "mio.automation.trigger", "sessionId")
-                    runBlocking { api.triggerAutomation(taskId, sid) }
+                    api.triggerAutomation(taskId, sid)
                 })
             }
             if (PluginPermission.SKILLS_READ.key in perms) {
                 put("__mio_skills_list", PluginBridge {
-                    json.encodeToString(ListSerializer(PluginSkillSummaryDto.serializer()), runBlocking { api.listSkills() })
+                    json.encodeToString(ListSerializer(PluginSkillSummaryDto.serializer()), api.listSkills())
                 })
                 put("__mio_skills_read", PluginBridge { args ->
                     val name = req(args, 0, "mio.skills.read", "name")
                     val path = args.getOrNull(1)?.trim().orEmpty().ifEmpty { "SKILL.md" }
-                    json.encodeToString(String.serializer().nullable, runBlocking { api.readSkill(name, path) })
+                    json.encodeToString(String.serializer().nullable, api.readSkill(name, path))
                 })
             }
             if (PluginPermission.SKILLS_WRITE.key in perms) {
                 put("__mio_skills_write", PluginBridge { args ->
                     val input = decodeReq<SkillWriteArgs>(args.getOrNull(0), "mio.skills.write")
-                    if (runBlocking { api.writeSkill(input.name, input.path, input.content) }) "true" else "false"
+                    if (api.writeSkill(input.name, input.path, input.content)) "true" else "false"
                 })
                 put("__mio_skills_delete", PluginBridge { args ->
                     val name = req(args, 0, "mio.skills.delete", "name")
-                    if (runBlocking { api.deleteSkill(name) }) "true" else "false"
+                    if (api.deleteSkill(name)) "true" else "false"
                 })
             }
             if (PluginPermission.SESSIONS_FORK.key in perms) {
                 put("__mio_sessions_fork", PluginBridge { args ->
                     val sid = req(args, 0, "mio.sessions.fork", "sessionId")
-                    json.encodeToString(PluginSessionSummary.serializer().nullable, runBlocking { api.forkSession(sid) })
+                    json.encodeToString(PluginSessionSummary.serializer().nullable, api.forkSession(sid))
                 })
             }
         }

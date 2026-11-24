@@ -12,7 +12,6 @@ import com.mine.mio.core.domain.tool.PluginRegexDto
 import com.mine.mio.core.domain.tool.PluginToolCallResult
 import com.mine.mio.core.domain.tool.PluginToolSummary
 import com.mine.mio.core.domain.tool.PluginWorldBookDto
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
@@ -54,7 +53,7 @@ internal object PluginExtendedBridges {
 
     private fun MutableMap<String, PluginBridge>.putTools(api: PluginHostExtendedApi) {
         put("__mio_tools_list", PluginBridge {
-            json.encodeToString(ListSerializer(PluginToolSummary.serializer()), runBlocking { api.listTools() })
+            json.encodeToString(ListSerializer(PluginToolSummary.serializer()), api.listTools())
         })
         put("__mio_tools_call", PluginBridge { args ->
             val name = requireArg(args, 0, "mio.tools.call", "name")
@@ -66,7 +65,7 @@ internal object PluginExtendedBridges {
                     ?: throw PluginException("mio.tools.call 参数必须是 JSON 对象")
             }
             val sid = args.getOrNull(2)?.trim()?.ifBlank { null }
-            val result = runBlocking { api.callTool(name, parsedArgs, sid) }
+            val result = api.callTool(name, parsedArgs, sid)
             json.encodeToString(PluginToolCallResult.serializer(), result)
         })
     }
@@ -74,13 +73,13 @@ internal object PluginExtendedBridges {
     private fun MutableMap<String, PluginBridge>.putMemoryRead(api: PluginHostExtendedApi) {
         put("__mio_memory_list", PluginBridge { args ->
             val q = decodeOrDefault(args.getOrNull(0), MemoryQuery())
-            val list = runBlocking { api.listMemory(q.scopeType, q.scopeId) }
+            val list = api.listMemory(q.scopeType, q.scopeId)
             json.encodeToString(ListSerializer(PluginMemoryFileSummary.serializer()), list)
         })
         put("__mio_memory_read", PluginBridge { args ->
             val q = decodeRequired<MemoryQuery>(args.getOrNull(0), "mio.memory.read")
             if (q.name.isBlank()) throw PluginException("mio.memory.read 缺少 name")
-            val file = runBlocking { api.readMemory(q.scopeType, q.scopeId, q.category, q.name) }
+            val file = api.readMemory(q.scopeType, q.scopeId, q.category, q.name)
             json.encodeToString(PluginMemoryFileSummary.serializer().nullable, file)
         })
     }
@@ -88,80 +87,80 @@ internal object PluginExtendedBridges {
     private fun MutableMap<String, PluginBridge>.putMemoryWrite(api: PluginHostExtendedApi) {
         put("__mio_memory_write", PluginBridge { args ->
             val input = decodeRequired<PluginMemoryWriteInput>(args.getOrNull(0), "mio.memory.write")
-            val res = runBlocking { api.writeMemory(input) }
+            val res = api.writeMemory(input)
             json.encodeToString(PluginMemoryWriteOutcome.serializer(), res)
         })
         put("__mio_memory_delete", PluginBridge { args ->
             val q = decodeRequired<MemoryQuery>(args.getOrNull(0), "mio.memory.delete")
             if (q.name.isBlank()) throw PluginException("mio.memory.delete 缺少 name")
-            val res = runBlocking { api.deleteMemory(q.scopeType, q.scopeId, q.category, q.name, q.ifVersion) }
+            val res = api.deleteMemory(q.scopeType, q.scopeId, q.category, q.name, q.ifVersion)
             json.encodeToString(PluginMemoryWriteOutcome.serializer(), res)
         })
     }
 
     private fun MutableMap<String, PluginBridge>.putKnowledgeRead(api: PluginHostExtendedApi) {
         put("__mio_knowledge_list", PluginBridge {
-            json.encodeToString(ListSerializer(PluginKnowledgeBaseSummary.serializer()), runBlocking { api.listKnowledgeBases() })
+            json.encodeToString(ListSerializer(PluginKnowledgeBaseSummary.serializer()), api.listKnowledgeBases())
         })
         put("__mio_knowledge_search", PluginBridge { args ->
             val q = decodeRequired<KnowledgeSearchArgs>(args.getOrNull(0), "mio.knowledge.search")
             if (q.kbId.isBlank() || q.query.isBlank()) throw PluginException("mio.knowledge.search 缺少 kbId 或 query")
-            val res = runBlocking { api.searchKnowledge(q.kbId, q.query, q.topK) }
+            val res = api.searchKnowledge(q.kbId, q.query, q.topK)
             json.encodeToString(PluginKnowledgeSearchSummary.serializer(), res)
         })
     }
 
     private fun MutableMap<String, PluginBridge>.putPresetsRead(api: PluginHostExtendedApi) {
         put("__mio_presets_list", PluginBridge {
-            json.encodeToString(ListSerializer(PluginPresetDto.serializer()), runBlocking { api.listPresets() })
+            json.encodeToString(ListSerializer(PluginPresetDto.serializer()), api.listPresets())
         })
         put("__mio_presets_get", PluginBridge { args ->
             val id = requireArg(args, 0, "mio.presets.get", "id")
-            json.encodeToString(PluginPresetDto.serializer().nullable, runBlocking { api.getPreset(id) })
+            json.encodeToString(PluginPresetDto.serializer().nullable, api.getPreset(id))
         })
         put("__mio_worldbooks_list", PluginBridge { args ->
             val aid = args.getOrNull(0)?.trim()?.ifBlank { null }
-            json.encodeToString(ListSerializer(PluginWorldBookDto.serializer()), runBlocking { api.listWorldBooks(aid) })
+            json.encodeToString(ListSerializer(PluginWorldBookDto.serializer()), api.listWorldBooks(aid))
         })
         put("__mio_worldbooks_get", PluginBridge { args ->
             val id = requireArg(args, 0, "mio.worldbooks.get", "id")
-            json.encodeToString(PluginWorldBookDto.serializer().nullable, runBlocking { api.getWorldBook(id) })
+            json.encodeToString(PluginWorldBookDto.serializer().nullable, api.getWorldBook(id))
         })
         put("__mio_regex_list", PluginBridge { args ->
             val q = decodeOrDefault(args.getOrNull(0), RegexListArgs())
-            val list = runBlocking { api.listRegex(q.assistantId?.ifBlank { null }, q.presetId?.ifBlank { null }) }
+            val list = api.listRegex(q.assistantId?.ifBlank { null }, q.presetId?.ifBlank { null })
             json.encodeToString(ListSerializer(PluginRegexDto.serializer()), list)
         })
         put("__mio_regex_get", PluginBridge { args ->
             val id = requireArg(args, 0, "mio.regex.get", "id")
-            json.encodeToString(PluginRegexDto.serializer().nullable, runBlocking { api.getRegex(id) })
+            json.encodeToString(PluginRegexDto.serializer().nullable, api.getRegex(id))
         })
     }
 
     private fun MutableMap<String, PluginBridge>.putPresetsWrite(api: PluginHostExtendedApi) {
         put("__mio_presets_upsert", PluginBridge { args ->
             val dto = decodeRequired<PluginPresetDto>(args.getOrNull(0), "mio.presets.upsert")
-            json.encodeToString(PluginPresetDto.serializer(), runBlocking { api.upsertPreset(dto) })
+            json.encodeToString(PluginPresetDto.serializer(), api.upsertPreset(dto))
         })
         put("__mio_presets_delete", PluginBridge { args ->
             val id = requireArg(args, 0, "mio.presets.delete", "id")
-            if (runBlocking { api.deletePreset(id) }) "true" else "false"
+            if (api.deletePreset(id)) "true" else "false"
         })
         put("__mio_worldbooks_upsert", PluginBridge { args ->
             val dto = decodeRequired<PluginWorldBookDto>(args.getOrNull(0), "mio.worldbooks.upsert")
-            json.encodeToString(PluginWorldBookDto.serializer(), runBlocking { api.upsertWorldBook(dto) })
+            json.encodeToString(PluginWorldBookDto.serializer(), api.upsertWorldBook(dto))
         })
         put("__mio_worldbooks_delete", PluginBridge { args ->
             val id = requireArg(args, 0, "mio.worldbooks.delete", "id")
-            if (runBlocking { api.deleteWorldBook(id) }) "true" else "false"
+            if (api.deleteWorldBook(id)) "true" else "false"
         })
         put("__mio_regex_upsert", PluginBridge { args ->
             val dto = decodeRequired<PluginRegexDto>(args.getOrNull(0), "mio.regex.upsert")
-            json.encodeToString(PluginRegexDto.serializer(), runBlocking { api.upsertRegex(dto) })
+            json.encodeToString(PluginRegexDto.serializer(), api.upsertRegex(dto))
         })
         put("__mio_regex_delete", PluginBridge { args ->
             val id = requireArg(args, 0, "mio.regex.delete", "id")
-            if (runBlocking { api.deleteRegex(id) }) "true" else "false"
+            if (api.deleteRegex(id)) "true" else "false"
         })
     }
 

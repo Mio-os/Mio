@@ -1,5 +1,6 @@
 package com.mine.mio.core.plugin
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -7,8 +8,9 @@ import kotlinx.serialization.json.Json
 class PluginSandboxException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
 
 // 白名单桥：宿主能力的唯一暴露面——JS 只能按权限列表经异步 RPC 调用注册过的桥函数，返回值只收字符串或 null。
+// suspend 契约使宿主异步调用直接继承 RPC 协程取消链，避免 runBlocking 脱离取消域。
 fun interface PluginBridge {
-    fun call(arguments: List<String>): String?
+    suspend fun call(arguments: List<String>): String?
 }
 
 // 插件 JS 执行引擎抽象：生产环境由 AndroidJsSandboxEngine（Jetpack JavaScriptEngine / 跨进程 V8）实现，
@@ -97,7 +99,7 @@ internal object PluginJsRpc {
     @Serializable
     data class Response(val id: Int, val ok: Boolean, val value: String? = null, val error: String? = null)
 
-    fun handle(raw: String, bridges: Map<String, PluginBridge>): String {
+    suspend fun handle(raw: String, bridges: Map<String, PluginBridge>): String {
         val req = try {
             json.decodeFromString(Request.serializer(), raw)
         } catch (e: Throwable) {
@@ -107,6 +109,8 @@ internal object PluginJsRpc {
             ?: return json.encodeToString(Response.serializer(), Response(id = req.id, ok = false, error = "未授权或未注册的宿主桥：${req.name}"))
         return try {
             json.encodeToString(Response.serializer(), Response(id = req.id, ok = true, value = bridge.call(req.args)))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
             json.encodeToString(Response.serializer(), Response(id = req.id, ok = false, error = e.message ?: e.javaClass.simpleName))
         }

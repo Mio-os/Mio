@@ -157,7 +157,7 @@ internal class NodeTestJsEngine : PluginJsEngine {
         val bridge = bridges[req.name]
             ?: return json.encodeToString(RpcResponse.serializer(), RpcResponse(req.id, false, error = "未授权或未注册的宿主桥：${req.name}"))
         return try {
-            val value = bridge.call(req.args)
+            val value = kotlinx.coroutines.runBlocking { bridge.call(req.args) }
             json.encodeToString(RpcResponse.serializer(), RpcResponse(req.id, true, value = value))
         } catch (e: Throwable) {
             json.encodeToString(RpcResponse.serializer(), RpcResponse(req.id, false, error = e.message ?: e.javaClass.simpleName))
