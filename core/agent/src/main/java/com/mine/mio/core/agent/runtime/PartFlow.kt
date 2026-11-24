@@ -108,6 +108,8 @@ suspend fun runToolRound(
         appendToolImages(parts, result.images)
         // 交付卡通道：present 宣告的成品 → Deliverable part（展示+落库）
         appendToolDeliverables(parts, result.deliverables)
+        // MCP Apps 视图通道：声明 _meta.ui.resourceUri 的工具结果 → McpApp 入口卡（展示+落库，不进 prompt）
+        result.mcpApp?.let { parts.add(it) }
         // 错误结果同样回填 tool 消息并继续：让模型看到错误文本自纠重试；
         // toolName 单列：Gemini 的 functionResponse.name 要函数名而非调用 id
         toolMessages += PromptMessage("tool", listOf(result.text), toolCallId = call.id, toolName = call.name)

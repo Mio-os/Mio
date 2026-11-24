@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="chat_session_automation">自动化</string>
+    <string name="chat_mcp_app_open">打开</string>
+    <string name="chat_mcp_app_close">关闭</string>
+    <string name="chat_mcp_app_reload">刷新</string>
+    <string name="chat_mcp_app_retry">重试</string>
     <!-- 聊天（Chat） -->
     <string name="chat_task_queue">我的待发 %1$d</string>
     <string name="chat_task_receipts">子代理回执 %1$d</string>

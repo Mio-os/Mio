@@ -37,3 +37,11 @@
   - 未获批 `messages.read` 的插件，仅接收 `initiatedBySelf == true` 的 `turn.ended` / `turn.failed`（即该插件自己通过 `mio.agent.send` 发起的回合），绝不广播普通聊天内容。
   - `session.deleted` 仅派发给具备 `sessions.read` 或 `sessions.write` 的订阅插件；`ws.*` 仅定向派发给持该连接且声明 `"ws"` 权限的所属插件。
 - 存在活跃的 `runtime` 插件时，`PluginDaemonRunner` 自动同步 `MioDaemonService` 前台保活服务；全部停用时自动释放。
+
+---
+
+## 4. 插件独立层级页（轻 App）
+
+- 清单可选声明 `"ui": { "title": "页面标题", "entry": "ui/index.html" }`（不写即纯工具/后台插件）；安装门校验 `entry` 为插件目录内相对路径且文件真实存在（拦截 `..`、前导 `/`、反斜杠、控制字符与 `.data`）。
+- 插件详情页提供「插件页面」分组（`uiEnabled` 持久化于 `state.json`，启用插件且启用页面时显示打开入口），经 Nav3 路由 `PluginUiRoute(pluginId)` 进入全屏 `PluginUiScreen`。
+- 页面运行于 `core:websandbox` 离线沙箱（`https://plugin-<id>.mio.local/`，`MioSandbox` 独立 Profile，全断外网、禁访问 `.data/`），自动注入 Mio 明暗主题 CSS 变量（`--mio-*`）与单一调用桥 `await window.mioApp.invoke(fn, args)`；调用转发至 `PluginManager.invokeUiAction`，完全复用跨进程 V8 沙箱与既有三档 Harness 围栏，零新增权限规则。

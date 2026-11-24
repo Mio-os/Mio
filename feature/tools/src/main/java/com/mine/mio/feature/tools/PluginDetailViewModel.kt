@@ -115,4 +115,8 @@ class PluginDetailViewModel(
     fun setEnabled(id: String, enabled: Boolean) {
         viewModelScope.launch { withContext(io) { pluginManager.setEnabled(id, enabled) } }
     }
+
+    fun setUiEnabled(id: String, enabled: Boolean) {
+        viewModelScope.launch { withContext(io) { pluginManager.setUiEnabled(id, enabled) } }
+    }
 }

@@ -47,6 +47,7 @@ internal class McpTool(
             background = background,
             notify = notify,
             call = call,
+            mcpUi = rawDef.mcpUi,
         )
     }
 }

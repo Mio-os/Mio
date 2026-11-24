@@ -311,6 +311,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │       ├── NativeSearchSources.kt · 内置搜索来源和 Gemini 现场结果展示
 │   │       │   │       ├── InlineSearchCitations.kt · OpenAI 引用的显示态行内投影
 │   │       │   │       ├── BubbleParts.kt · 助手气泡按顺序渲染过程段、正文、附件和卡片。流式新块与间距在气泡内原位增长。
+│   │       │   │       ├── McpAppProtocol.kt · MCP Apps（SEP-1865）纯 JVM JSON-RPC 2.0 宿主协议引擎与跨源沙箱 iframe 宿主薄壳生成。
+│   │       │   │       ├── McpAppCard.kt · MCP Apps 聊天固定高度入口卡，点击打开全屏沙箱交互容器。
+│   │       │   │       ├── McpAppDialog.kt · MCP Apps 全屏沙箱弹窗：按 `resources/read` 拉取 `ui://` HTML、按 `_meta.ui.csp` 放行 HTTPS 域并运行 JSON-RPC 2.0 双向桥。
 │   │       │   │       ├── FlowProcessRow.kt · 回复内默认折叠的流程过程与子代理状态。
 │   │       │   │       ├── VideoTaskCard.kt · 订阅视频工具回执，展示状态及本地播放。
 │   │       │   │       ├── ComfyImageTaskCard.kt
@@ -466,6 +469,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/parts/ToolImagePairTest.kt · 工具回媒体配对单测（10 例，2026-10-18 r2「图收进工具行」）：分组层——运行中到达的图收进折叠盒不再独立成块 / 工具后连多图全收 / 用户消息图照旧独立成块〔存量行为不许动〕/ 裸图独立成块 / 图后正文各归其位；配对层——图配给紧随其前的工具 / 两工具各吞并自己的连续图 / 图不占折叠窗口步数 / 无主图兜底独立渲染不静默吞 / 无图工具零变化
 │   │   │       ├── message/parts/InlineSearchCitationsTest.kt · 内置引用定位与歧义回退测试
 │   │   │       ├── message/parts/A2uiOrdinalTest.kt · A2UI 卡序号契约单测（4 例，M2.5）：卡序号按 A2ui 分片出现次序编号 / **空白正文被落库丢弃后卡序号不变（病根回归：绝对下标 1→0 漂移而序号恒 0）** / 多卡消息丢空白分片后各卡序号一一对应 / 无卡消息返回空表
+│   │   │       ├── message/parts/McpAppProtocolTest.kt · MCP Apps 宿主 JSON-RPC 2.0 握手、通知推送、`tools/call`、`ui/open-link` 与跨源沙箱 iframe 壳单测。
 │   │   │       ├── message/parts/A2uiTabIndexTest.kt · Tabs 选中下标钳制契约单测（4 例，M2.9）：合法下标原样 / **卡片换面后 tabs 变短 → 钳回末位（崩溃回归：不钳 = `tabs[index]` IndexOutOfBounds 画卡即崩）** / 负下标钳 0 / 空表返 0 不抛
 │   │   │       ├── message/parts/A2uiTextFieldTest.kt · A2UI TextField 渲染器纯函数契约单测（8 例）：variant→键盘类型（Number/Obscured/ShortText/LongText）+ `checks` 首条失败优先于 regexp + 空串不判 regexp + 合法值两道全过
 │   │   │       ├── message/parts/ToolDiffTest.kt · 工具 diff 解析单测（10 例，2026-10-19 → design/功能/工具diff预览/方案.md）：edit 多行红前绿后 / 空 new_text 纯删除（徽章零值省略）/ write 全绿带覆盖标注 / delete 单行红 / move 红一行绿一行 / 超 50 行截断但徽章计数取截断前真值 / 单行超 500 字加省略号 / CRLF 归一 / 坏 JSON 与空参回退 null / 白名单外与缺参与非字符串原语回退 null
@@ -765,7 +769,8 @@ Mio/  (D:\Mine\MineChat)
 │           │   ├── LocalToolsScreen.kt · 本地工具目录按共享顺序展示已注册工具组，工具组行进入详情。
 │   │   │   ├── ToolsHubScreen.kt · **工具集合**页（2026-10-29 用户裁定：本地工具 + MCP 合并；D11 三源同构）：`SettingsTabsPage` 底部药丸三段 = 本地工具（默认第一）/ MCP / 插件；MCP 段复刻独立页的新增/动作/删除三弹层；插件段 = 「+」二选一（zip 导入 / **从工作环境安装**——生成区扫描免 zip，导入全链 UI 收拢 PluginImportHost）；两段内容体 = LocalToolsContent / McpServersContent(embedded) / PluginContent
 │           │   ├── PluginContent.kt · 插件分区内容体：EntityCard 行展示名称、版本、工具数、技能数与权限摘要，三点卸载，空态居中。
-│           │   ├── PluginDetailScreen.kt · 插件详情页：渲染后台运行与保活区、manifest.settings 配置表单、AI 工具描述卡、随包技能摘要、启用开关与权限风险分级只读行。
+│           │   ├── PluginDetailScreen.kt · 插件详情页：渲染后台运行与保活区、插件独立页面开关入口、manifest.settings 配置表单、AI 工具描述卡、随包技能摘要、启用开关与权限风险分级只读行。
+│           │   ├── PluginUiScreen.kt · 插件独立页面薄壳：顶栏（返回/标题/刷新）、禁用兜底与沙箱主体。
 │           │   ├── PluginDetailViewModel.kt · 插件详情 VM：清单流直通、工具描述覆盖防抖落盘、插件私有配置与实体绑定读写、启停直达管理器。
 │           │   ├── PluginViewModel.kt · 插件分区 VM：清单流、zip 暂存导入、生成区扫描送审（取消时尊重 keepSource 不删源码）、授权安装与启停/卸载。
 │           │   ├── PluginInstallDialog.kt · 授权安装弹窗：按基础白名单 / 隐私读取 / 高危写入三档分级展示权限提醒，用户确认后落地。
@@ -812,6 +817,8 @@ Mio/  (D:\Mine\MineChat)
 │           │   │   ├── ToolDescriptionCard.kt · 工具页「标题 + 长文本编辑」公共卡（本地工具详情 / MCP 工具清单 / Hanime Cookie 三处共用）：Card { Column { 标题; 可选说明; CursorFollowTextField } }；硬约束：多行可编辑框不许进 CardGroup supporting 槽
 │           │   │   ├── PluginSettingsSection.kt · 插件详情页配置分区（文本/密文字段合并入单张配置卡，开关与绑定项入统一 `CardGroup`）。
 │           │   │   ├── PluginRuntimeStatusSection.kt · 插件运行与开关分组（启用开关 + 后台插件运行状态/保活服务态/全局系统权限快捷入口）。
+│           │   │   ├── PluginUiSection.kt · 插件独立页面分组（启用页面开关 + 打开页面入口）。
+│           │   │   ├── PluginUiSandboxBody.kt · 插件独立页离线 WebView 沙箱体（虚拟域静态资产拦截 + Mio 主题注入 + `window.mioApp.invoke` 转发 V8 沙箱）。
 │           │   │   ├── PluginInfoSection.kt · 插件元数据分组（版本、随包技能 + 三档语义着色 `FlowRow` 权限标签卡）。
 │           │   │   ├── KnowledgeBindDialog.kt · 助手和会话的知识库选择器。
 │           │   │   ├── WorkEnvBindDialog.kt · 工作区选择及会话项目上下文配置。
@@ -2366,6 +2373,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── local/JobControlToolsTest.kt · job_output 分片读取、job_cancel 取消与多家族 job_list 单测。
 │   │       ├── local/MediaJobProviderTest.kt · 会话视频/后台生图回流与创作库严格隔离单测。
 │   │       ├── mcp/McpResultParserAndOAuthTest.kt · 多模态/结构化结果、annotations 与 OAuth 2.1 PKCE 全链单测。
+│   │       ├── mcp/McpAppsProtocolTest.kt · MCP Apps UI 能力宣告、`_meta.ui` 与可见性过滤、`resources/read` + CSP 归一化及 `McpApp` 分片封装单测。
 │   │       ├── WebSearchServicesTest.kt · 多实例独立派发与开关生效测试
 │   │       ├── ToolIdentityTest.kt · 身份即数据回归（4 例）：dispatch 快照身份进 ToolCallContext / 空串哨兵照常进工具 / goal 工具空串可读拒且不落库 / 按身份会话落库
 │   │       ├── ContinuationRuntimeFixture.kt · 真实调度、生成、权限和分发集成装具，使用内存仓库与脚本模型。
@@ -2409,7 +2417,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── PluginWebSocket.kt · 通用插件 WebSocket 托管中心与客户端契约：按 (pluginId, connectionId) 隔离连接、代次令牌防旧回调串扰与单插件上限控制。
 │   │       │   ├── PluginWebSocketBridges.kt · WebSocket 权限门控 JS 桥与异步 mio.ws 命名空间包装（仅声明 ws 权限时挂载）。
 │   │       │   ├── PluginTool.kt · 插件工具（Tool 实现）：definition source=PLUGIN·group=插件 id·审批默认 ASK；JS 契约 = main.js 定义与工具同名函数（支持 async/sync），经 PluginJsEngine 隔离执行。
-│   │       │   ├── PluginManager.kt · 插件管理器：目录扫描、私有存储与 WebSocketHub 管理、zip 暂存、V8 干跑预检、生成区扫描、覆盖升级自排除、随包 skills/ 暴露与启停卸载。
+│   │       │   ├── PluginManager.kt · 插件管理器：目录扫描、私有存储与 WebSocketHub 管理、zip 暂存、V8 干跑预检、生成区扫描、覆盖升级自排除、随包 skills/ 暴露、页面开关持久化与启停卸载。
+│   │       │   ├── PluginUiRuntime.kt · 插件独立页运行时：入口存在性校验、越界与 `.data` 资产守卫及 `invokeUiAction` V8 执行包装。
 │   │       │   └── PluginRuntimeBridge.kt · 插件后台运行适配器（实现 PluginRuntimeAdapter）：V8 沙箱内驱动 async/sync onStart / onPoll / onEvent、暴露定向事件流并在 stop 时释放长连接。
 │   │       ├── androidTest/java/com/mine/mio/core/plugin/
 │   │       │   └── AndroidJsSandboxEngineInstrumentedTest.kt · USB 真机 V8 仪器测试（独立测试包名，不碰正式版数据）：验证 JavaScriptSandbox / ES2023+ / MessagePort 并发 / 死循环强杀 / OOM 隔离恢复 / 真实 qq_bot & telegram_bot zip。
@@ -2429,6 +2438,7 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── QqBotPluginPackageTest.kt · 直接加载 qq_bot.zip (v2.0.0) 验证 QQ 官方 Bot Gateway 握手、私聊/群@收发、分段递增 msg_seq 与断线 Resume 闭环。
 │   │           ├── PluginManagerTest.kt · 管理器契约单测（安装落地、缺函数/坏语法拒装、撞名、启停持久、卸载、zip-slip、生成区、覆盖升级、随包 skills）。
 │   │           ├── BrokenPluginCleanupTest.kt · 失效/不兼容旧插件显式进入 brokenPlugins 且 uninstall 连同 .data/<id> 一并清理单测。
+│   │           ├── PluginUiTest.kt · 插件独立页 `manifest.ui` 校验、入口预检、`uiEnabled` 持久化、资产越界守卫与真 V8 `invokeUiAction` 权限门控单测。
 │   │           └── PluginToolTest.kt · 插件工具契约单测（收参返回文本、PLUGIN/ASK 定义面、http 权限门、脚本错误转 ❌、无返回值占位）。
 │   ├── knowledge/                   · 知识库引擎，Room 持有原文与向量，USearch 管理可重建 ANN 缓存。
 │   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：独立桶不碰主库/destructive 有意为之/唯一暴露面 search_knowledge 零隐式注入/形态 B 未实施须明令/工具不抛异常/依赖边界/单测门）

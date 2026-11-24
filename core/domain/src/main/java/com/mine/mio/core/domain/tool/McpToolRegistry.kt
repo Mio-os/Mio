@@ -3,6 +3,17 @@ package com.mine.mio.core.domain.tool
 import com.mine.mio.core.model.McpServer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
+// MCP Apps 资源快照（resources/read 结果）：携带 HTML 正文与资源声明的 CSP 放行域名。
+data class McpAppResource(
+    val uri: String,
+    val html: String,
+    val mimeType: String = "text/html;profile=mcp-app",
+    val connectDomains: Set<String> = emptySet(),
+    val resourceDomains: Set<String> = emptySet(),
+)
 
 // MCP 服务器连接状态（运行时内存态，不落库）。
 enum class McpConnectionState { Idle, Checking, Connected, Failed }
@@ -47,4 +58,12 @@ interface McpToolRegistry {
 
     // 失效某服务器的缓存与会话（服务器被删/禁用/改配置时调用）。
     fun invalidate(serverId: String)
+
+    // 读取 MCP App 资源（ui://）；未实现时抛出不支持异常。
+    suspend fun readResource(server: McpServer, uri: String): McpAppResource =
+        throw UnsupportedOperationException("当前注册表不支持读取 MCP 资源：$uri")
+
+    // 代 MCP App 页面向同服务器发起 tools/call，返回原始 JSON-RPC result（供页面按 MCP Apps 协议接收）。
+    suspend fun callAppTool(server: McpServer, name: String, arguments: JsonObject): JsonElement =
+        throw UnsupportedOperationException("当前注册表不支持应用内工具调用：$name")
 }

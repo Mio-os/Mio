@@ -75,4 +75,17 @@ sealed interface ChatMessagePart {
     data class A2ui(val raw: String) : ChatMessagePart {
         val closed: Boolean get() = raw.endsWith(A2uiProtocol.CLOSE_TAG)
     }
+
+    // MCP Apps 交互视图块（#120 M3）：由声明 _meta.ui.resourceUri 的 MCP 工具结果附加；
+    // 聊天内渲染为固定高度入口卡、点击进全屏沙箱容器，不进任何 prompt 通道。
+    @Serializable
+    @SerialName("mcp_app")
+    data class McpApp(
+        val serverId: String,
+        val toolName: String,
+        val resourceUri: String,
+        val title: String = "",
+        val arguments: String = "",
+        val resultJson: String = "",
+    ) : ChatMessagePart
 }

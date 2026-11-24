@@ -17,4 +17,7 @@ internal object MessagePartType {
 
     // A2UI 卡片分片的 type 值（content = 标签全文 raw，closed 由尾标签推导不落列）
     const val A2UI = "a2ui"
+
+    // MCP Apps 视图入口卡分片的 type 值（content = ChatMessagePart.McpApp JSON，零库迁移）
+    const val MCP_APP = "mcp_app"
 }

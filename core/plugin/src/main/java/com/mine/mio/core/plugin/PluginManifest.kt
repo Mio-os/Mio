@@ -18,6 +18,7 @@ data class InstalledPlugin(
     val enabled: Boolean,
     val dir: File,
     val skillNames: List<String> = emptyList(),
+    val uiEnabled: Boolean = true,
 )
 
 // 失效/不兼容的残留插件目录（扫描校验失败时显式展示，允许用户一键卸载连同 .data/<id> 一并清理）。
@@ -96,6 +97,13 @@ data class PluginRuntimeSpec(
     val events: List<String> = emptyList(),
 )
 
+// 独立层级页声明：可选；entry 仅限插件包内相对路径（如 "ui/index.html"），页面零直接权限，通过 mioBridge 调 main.js。
+@Serializable
+data class PluginUiSpec(
+    val title: String = "",
+    val entry: String = "ui/index.html",
+)
+
 // manifest.json 数据模型（kotlinx-serialization 解析；未知键由 ignoreUnknownKeys 静默容忍）。
 @Serializable
 data class PluginManifest(
@@ -107,6 +115,7 @@ data class PluginManifest(
     val settings: List<PluginSettingSpec> = emptyList(),
     val tools: List<PluginToolSpec> = emptyList(),
     val runtime: PluginRuntimeSpec? = null,
+    val ui: PluginUiSpec? = null,
 )
 
 // manifest 内单工具声明：name 即 main.js 里的同名函数（仅在需要向大模型暴露工具时声明）。
@@ -147,6 +156,19 @@ object PluginManifestParser {
         validateSettings(manifest.settings)
         validateTools(manifest.tools)
         manifest.runtime?.let { validateRuntime(manifest.permissions, it) }
+        manifest.ui?.let(::validateUi)
+    }
+
+    private fun validateUi(ui: PluginUiSpec) {
+        val entry = ui.entry.trim()
+        if (entry.isEmpty()) throw PluginException("ui.entry 不能为空")
+        if (entry.startsWith("/") || entry.contains("\\") || entry.any { it.code < 0x20 }) {
+            throw PluginException("ui.entry 必须是插件包内相对路径（如 ui/index.html）：$entry")
+        }
+        val segments = entry.split('/')
+        if (segments.any { it.isEmpty() || it == "." || it == ".." || it == PluginManager.DATA_DIR }) {
+            throw PluginException("ui.entry 包含非法路径段：$entry")
+        }
     }
 
     private fun validateSettings(settings: List<PluginSettingSpec>) {

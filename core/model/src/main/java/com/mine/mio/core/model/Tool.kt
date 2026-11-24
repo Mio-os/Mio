@@ -1,5 +1,6 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 
 // 工具来源：本地（进程内实现）、MCP（转发远程 MCP server）或插件（跨进程 V8 沙箱执行 JS）
@@ -7,6 +8,18 @@ enum class ToolSource { LOCAL, MCP, PLUGIN }
 
 // 审批策略：工具声明所属档位，由分发管道统一执行；ALLOW=放行，ASK=须过审批闸，DENY=一律拒绝
 enum class ToolApprovalPolicy { ALLOW, ASK, DENY }
+
+// MCP Apps 工具 UI 元数据（_meta.ui）：resourceUri 指向 ui:// HTML 资源；visibility 控制对模型/应用可见性。
+@Serializable
+data class McpAppUiMeta(
+    val resourceUri: String = "",
+    val visibility: Set<String> = emptySet(),
+    val title: String = "",
+) {
+    val hasUiResource: Boolean get() = resourceUri.isNotBlank()
+    val visibleToModel: Boolean get() = visibility.isEmpty() || "model" in visibility
+    val visibleToApp: Boolean get() = visibility.isEmpty() || "app" in visibility
+}
 
 // 工具声明：给 LLM 看的 name / description / JSON Schema；本地与 MCP 统一成这一份
 data class ToolDefinition(
@@ -21,6 +34,7 @@ data class ToolDefinition(
     val approval: ToolApprovalPolicy = ToolApprovalPolicy.ALLOW,
     val access: ToolAccess = ToolAccess.UNKNOWN,
     val comfyOffer: com.mine.mio.core.comfy.ComfyOffer? = null,
+    val mcpUi: McpAppUiMeta? = null,
 )
 
 // 工具执行结果：回传模型的文本 + 是否出错 + 回显用户的图片（file:// URI，仅展示通道，不回传模型）。
@@ -32,6 +46,8 @@ data class ToolResultContent(
     val modelImages: List<String> = emptyList(),
     // 交付卡通道（#72 M4）：present 宣告的成品文件，回填时追加为 Deliverable part（展示+落库，不进 prompt）
     val deliverables: List<ChatMessagePart.Deliverable> = emptyList(),
+    // MCP Apps 交互视图通道（#120 M3）：展示+落库，不进 prompt
+    val mcpApp: ChatMessagePart.McpApp? = null,
     // 已派出的必需子执行对应的收件箱回执 ID，只供本轮完成条件消费。
     val requiredReceiptId: String? = null,
 )

@@ -98,6 +98,17 @@ class MessagePartTypeCoverageTest {
                 row = { id -> MessagePartEntity(id, "m1", MessagePartType.A2UI, 0, "<a2ui-json>[1]</a2ui-json>") },
                 domain = ChatMessagePart.A2ui("<a2ui-json>[1]</a2ui-json>"),
             ),
+            TypeSample(
+                constantName = "MCP_APP",
+                literal = MessagePartType.MCP_APP,
+                row = { id ->
+                    MessagePartEntity(
+                        id, "m1", MessagePartType.MCP_APP, 0,
+                        """{"serverId":"s1","toolName":"create_view","resourceUri":"ui://excalidraw/mcp-app.html","title":"画板","arguments":"{}","resultJson":"{}"}""",
+                    )
+                },
+                domain = ChatMessagePart.McpApp("s1", "create_view", "ui://excalidraw/mcp-app.html", "画板", "{}", "{}"),
+            ),
         )
 
         // MessagePartType 的常量（object 的 const val = 类上的 static final String 字段）

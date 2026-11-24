@@ -61,6 +61,15 @@ private fun KernelWire.encodePart(part: ChatMessagePart): JsonObject = when (par
         put("type", "a2ui")
         put("raw", part.raw)
     }
+    is ChatMessagePart.McpApp -> obj {
+        put("type", "mcp_app")
+        put("serverId", part.serverId)
+        put("toolName", part.toolName)
+        put("resourceUri", part.resourceUri)
+        put("title", part.title)
+        put("arguments", part.arguments)
+        put("resultJson", part.resultJson)
+    }
 }
 
 private fun KernelWire.decodePart(json: JsonObject): ChatMessagePart? = when (str(json, "type")) {
@@ -89,5 +98,13 @@ private fun KernelWire.decodePart(json: JsonObject): ChatMessagePart? = when (st
     "deliverable" -> ChatMessagePart.Deliverable(str(json, "path"), str(json, "description"))
     "web_search" -> ChatMessagePart.WebSearch(Json.decodeFromString(str(json, "report")))
     "a2ui" -> ChatMessagePart.A2ui(str(json, "raw"))
+    "mcp_app" -> ChatMessagePart.McpApp(
+        serverId = str(json, "serverId"),
+        toolName = str(json, "toolName"),
+        resourceUri = str(json, "resourceUri"),
+        title = str(json, "title"),
+        arguments = str(json, "arguments"),
+        resultJson = str(json, "resultJson"),
+    )
     else -> null
 }

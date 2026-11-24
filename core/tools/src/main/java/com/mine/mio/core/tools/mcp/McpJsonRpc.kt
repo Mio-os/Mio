@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
@@ -47,6 +48,8 @@ internal object McpJsonRpc {
     const val META_CLIENT_INFO = "io.modelcontextprotocol/clientInfo"
     const val META_CLIENT_CAPABILITIES = "io.modelcontextprotocol/clientCapabilities"
     const val EXT_TASKS = "io.modelcontextprotocol/tasks"
+    const val EXT_UI = "io.modelcontextprotocol/ui"
+    const val MCP_APP_MIME = "text/html;profile=mcp-app"
 
     fun request(id: Long, method: String, params: JsonObject? = null): JsonObject = buildJsonObject {
         put("jsonrpc", "2.0")
@@ -83,7 +86,11 @@ internal object McpJsonRpc {
 
     fun initializeParams(protocolVersion: String): JsonObject = buildJsonObject {
         put("protocolVersion", protocolVersion)
-        put("capabilities", buildJsonObject { })
+        put("capabilities", buildJsonObject {
+            put("extensions", buildJsonObject {
+                put(EXT_UI, uiExtensionCapability())
+            })
+        })
         put("clientInfo", clientInfo())
     }
 
@@ -93,11 +100,14 @@ internal object McpJsonRpc {
     }
 
     private fun statelessCapabilities(enableTasks: Boolean): JsonObject = buildJsonObject {
-        if (enableTasks) {
-            put("extensions", buildJsonObject {
-                put(EXT_TASKS, buildJsonObject { })
-            })
-        }
+        put("extensions", buildJsonObject {
+            if (enableTasks) put(EXT_TASKS, buildJsonObject { })
+            put(EXT_UI, uiExtensionCapability())
+        })
+    }
+
+    private fun uiExtensionCapability(): JsonObject = buildJsonObject {
+        put("mimeTypes", buildJsonArray { add(JsonPrimitive(MCP_APP_MIME)) })
     }
 
     // 从响应对象取 result；含 error 则抛 McpException；无 result 回退 JsonNull。

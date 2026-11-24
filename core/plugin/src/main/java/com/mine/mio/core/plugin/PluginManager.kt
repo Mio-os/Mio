@@ -31,7 +31,10 @@ class PluginManager(
     internal val webSocketHub: PluginWebSocketHub = PluginWebSocketHub(webSocketClient)
 
     @Serializable
-    private data class PluginState(val enabled: Map<String, Boolean> = emptyMap())
+    private data class PluginState(
+        val enabled: Map<String, Boolean> = emptyMap(),
+        val uiEnabled: Map<String, Boolean> = emptyMap(),
+    )
 
     private val _plugins = MutableStateFlow<List<InstalledPlugin>>(emptyList())
     val plugins: StateFlow<List<InstalledPlugin>> = _plugins.asStateFlow()
@@ -71,6 +74,7 @@ class PluginManager(
                     enabled = state.enabled[dir.name] ?: true,
                     dir = dir,
                     skillNames = scanSkillNames(dir),
+                    uiEnabled = state.uiEnabled[dir.name] ?: true,
                 )
             } catch (e: PluginException) {
                 broken += BrokenPlugin(dir.name, dir, e.message ?: "清单不兼容")
@@ -220,6 +224,7 @@ class PluginManager(
         val scriptFile = File(dir, SCRIPT_FILE)
         if (!scriptFile.exists()) throw PluginException("缺少 main.js")
         val manifest = PluginManifestParser.parse(manifestFile.readText())
+        manifest.ui?.let { ui -> verifyUiEntryExists(dir, ui.entry) }
         val script = scriptFile.readText()
         val runtimeHooks = manifest.runtime?.let { rt ->
             listOfNotNull(
@@ -242,7 +247,7 @@ class PluginManager(
         webSocketHub.closeAllForPlugin(id)
         File(pluginsDir, id).deleteRecursively()
         storage.deletePluginData(id)
-        mutateState { it.copy(enabled = it.enabled - id) }
+        mutateState { it.copy(enabled = it.enabled - id, uiEnabled = it.uiEnabled - id) }
         refresh()
     }
 
@@ -251,6 +256,17 @@ class PluginManager(
         mutateState { it.copy(enabled = it.enabled + (id to enabled)) }
         refresh()
     }
+
+    fun setUiEnabled(id: String, enabled: Boolean) {
+        mutateState { it.copy(uiEnabled = it.uiEnabled + (id to enabled)) }
+        refresh()
+    }
+
+    fun resolveUiAsset(pluginId: String, relativePath: String): File? =
+        resolvePluginUiAsset(_plugins.value.firstOrNull { it.manifest.id == pluginId }, relativePath)
+
+    suspend fun invokeUiAction(pluginId: String, fn: String, args: JsonObject): kotlinx.serialization.json.JsonElement =
+        invokePluginUiAction(this, _plugins.value.firstOrNull { it.manifest.id == pluginId }, fn, args)
 
     private fun readState(): PluginState = try {
         val f = File(pluginsDir, STATE_FILE)
