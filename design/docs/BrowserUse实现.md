@@ -1,6 +1,6 @@
 # Browser Use 实现
 
-> 截至 2026-11-24（v2 M1 真浏览器 UI 与多标签底座已落地）。
+> 截至 2026-11-24（v2 M1 真浏览器多标签 UI / 全局共享入口与 M2 内容采集及实测 Bug 根治已落地）。
 
 ## 使用入口与真浏览器外壳
 
@@ -30,7 +30,11 @@
 
 `browser_act` 的 `back`、`forward`、`reload` 使用当前 WebView 的原生历史与刷新能力，不传 `target` 或 `wait_text`。无可返回或前进的记录时回 `no_history`。导航派发前清掉出发页的控件和已选引用，等 WebView 提交目标地址且新控件快照到达后，才回 `navigation_observed` 和新 `target`。超过 9 秒仍在等待时回 `page_loading`，可继续观察。失败回 `load_failed`，可继续尝试返回或刷新。[Android WebView 导航](https://developer.android.com/reference/android/webkit/WebView#goBackOrForward(int)) · [Chromium 导航回调](https://chromium.googlesource.com/chromium/src.git/+/refs/heads/main/android_webview/java/src/org/chromium/android_webview/AwWebContentsObserver.java)
 
-点击引发顶层导航时，回执用 WebView 实际完成的地址和对应的新文档快照确认落点。连续跳转会更新候选落点，稳定后才回 `url`。普通按钮在短观察窗中检查是否留在本页；已识别的链接跳转或已开始的加载最多观察 9 秒。到期仍在加载时回 `page_loading`，只有跳转意图而没有可确认落点时回 `result_unconfirmed`。这两种情形均省略最终地址，可用 `browser_observe` 继续核对。页内历史切换使用新快照确认，`wait_text` 的文字证据须属于最终文档。
+点击引发顶层导航时，顶层可见元素的 `click` 优先由网页脚本返回命中点并经 `BrowserNativeInput.dispatchNativeTap` 派发原生 Android `MotionEvent`（`ACTION_DOWN` → 28ms → `ACTION_UP`，`SOURCE_TOUCHSCREEN`），为网页提供真实 `isTrusted=true` 与 Chromium User Activation（避免纯 JS 合成点击触发历史篡改干预导致后续 `back` 报 `no_history`）；视图尚未完成布局时自动回退 JS 点击。回执用 WebView 实际完成的地址和对应的新文档快照确认落点。连续跳转会更新候选落点，稳定后才回 `url`。普通按钮在短观察窗中检查是否留在本页；已识别的链接跳转或已开始的加载最多观察 9 秒。到期仍在加载时回 `page_loading`，只有跳转意图而没有可确认落点时回 `result_unconfirmed`。这两种情形均省略最终地址，可用 `browser_observe` 继续核对。页内历史切换使用新快照确认，`wait_text` 的文字证据须属于最终文档。
+
+网页内容采集与快照时序策略（M2 根治）：
+- **纯文本与代码页正文**：独立 `text/plain` / 单 `<pre>` 文档（如 `raw.githubusercontent.com`、`cdn.jsdelivr.net`）由 `standalonePlainText()` 保留原始换行直读；GitHub `blob` 等只读代码编辑器由 `readonlyCodeText()` 提取只读代码 `<textarea>`（`#read-only-cursor-text-area`、`textarea[readonly]`、`aria-label*="file content"`）；常规 HTML 正文覆盖 `h1..h6`、`p`、`pre`、`blockquote`、`li`、`dt`、`dd`、`.react-code-line-contents`、`[role=code]` 等块级节点并做父子去重，`wait_text` 同步复用同一正文域。
+- **加载就绪与防 `0×0` 误判**：`browser-use.js` 在 `document.readyState !== 'loading'` 时立即发布快照、监听 `window.load` 并支持 `op === 'snapshot'` 主动拉取；`onPageFinished` 自动补齐尾斜杠归一的 `commit(finalUrl)` 并在无快照时主动触发 `requestSnapshot()`，防止纯文本页卡在 `page_loading`。首帧视口仍为 `0×0` 时以 80ms 间隔延迟重试（至多 10 次），避免未布局瞬间将可见元素误判为 `visibility: offscreen`；`awaitBrowserPage` 在首批快照到达但 `loadProgress < 100` 时额外等待至多 1,500ms 稳定期，提升 React/SPA 首屏控件识别完整度。
 
 主框架加载失败时，`url` 为失败的请求地址，`error.kind`、`error.code`、`error.description` 给出类别、错误码和说明。`http` 返回 HTTP 状态码（如 404），`network` 返回 WebView 网络错误码和描述，`tls` 返回主页面证书校验错误及原因。观察失败页面会读到同一原因，重新打开、返回或刷新会重新判断。图片或 iframe 单独加载失败时，顶层页面仍可使用。
 
@@ -80,7 +84,7 @@
 
 ## 机器侧验证
 
-浏览器核心 JVM 用例覆盖分页、消息路由、点击与重定向、加载失败、历史索引及工具回执。在能加载 jsdom 的 Node 环境中，从仓库根目录执行 `node --test design/testcases/BrowserUse/content.test.cjs design/testcases/BrowserUse/frames.test.cjs design/testcases/BrowserUse/scroll.test.cjs`，可运行表格、JSON、iframe、点击派发及滚动测量回归。这些测试在内存 DOM 中执行实际网页脚本。设备上的 WebView 互通和触摸由下列真机用例验收。
+浏览器核心 JVM 用例覆盖分页、消息路由、点击与重定向、加载失败、尾斜杠 URL 归一与 SPA 稳定等待、历史索引及工具回执。在能加载 jsdom 的 Node 环境中，从仓库根目录执行 `node --test design/testcases/BrowserUse/content.test.cjs design/testcases/BrowserUse/frames.test.cjs design/testcases/BrowserUse/scroll.test.cjs design/testcases/BrowserUse/m2_fixes.test.cjs`，可运行表格、JSON、iframe、点击派发、滚动测量、只读代码正文、独立 `<pre>`、`0×0` 视口延迟与原生点击命中点回归。这些测试在内存 DOM 中执行实际网页脚本。设备上的 WebView 互通和触摸由下列真机用例验收。
 
 `feature:browser` 有纯 JVM 几何、控件摆位、胶囊位置与触摸逆矩阵测试，覆盖内容全铺而控件避让、30% 边界和跨阈值恢复、不同尺寸设备、双向胶囊移动与全屏往返保持、两种位置独立保存、键盘临时避让、窄区域和随机连续操作。`core:browser` 有观察契约单测。没有为浮窗建立设备端 UI 自动化测试，窗口观感、实际触摸命中和输入法交互按项目分工由用户验收。
 

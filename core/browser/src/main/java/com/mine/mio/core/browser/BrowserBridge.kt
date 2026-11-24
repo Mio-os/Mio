@@ -114,6 +114,13 @@ internal class BrowserBridge(
         }.toString())
     }
 
+    // onPageFinished 兜底触发：若纯文本页（如 raw.githubusercontent.com）错过初始快照，主动催采一次。
+    fun requestSnapshot() {
+        channel?.proxy?.postMessage(buildJsonObject {
+            put("op", "snapshot")
+        }.toString())
+    }
+
     fun reset() {
         channel?.let { retiredChannels.add(it.id) }
         channel = null
