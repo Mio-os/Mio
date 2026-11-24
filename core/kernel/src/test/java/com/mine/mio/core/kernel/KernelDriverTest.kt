@@ -91,7 +91,7 @@ class KernelDriverTest {
         val queued = kernel.submit(TurnRequest.Regenerate(sessionId = "s1", targetMessageId = "m1", replyId = "r9", assistantId = "a1"))
         val inboxItem = kernel.submit(send("s1", "插话"))
         runCurrent()
-        assertEquals(1, kernel.observe("s1").value.queued, "Regenerate 走内核队列")
+        assertEquals(2, kernel.observe("s1").value.pendingCount, "统一待送达计数包含邮箱与非 Send 排队项")
 
         finishRound(exec) // 收口：inbox 有货 → 插话先跑
         runCurrent()

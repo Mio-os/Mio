@@ -10,27 +10,59 @@ import com.mine.mio.core.model.RunSource
 @JvmInline
 value class RunId(val value: String)
 
-// 会话级状态（内核视角；QUEUED = 有活但前面还有一轮在跑）。
+// 会话级状态（兼容视图；新代码优先读 SessionMode / SessionView.isBusy）。
 enum class SessionState { IDLE, RUNNING, QUEUED }
+
+// 会话调度状态机（唯一真相）：把「用户停止」「临时维护」「销毁」与「运行/准备」正交拆开。
+enum class SessionMode { IDLE, PREPARING, RUNNING, STOPPING, STOPPED, SUSPENDED, DESTROYED }
+
+// 会话进入 STOPPED（冻结自动续跑）的原因。
+enum class StopReason { USER_STOP, CRASH_RECOVERED, RECEIPT_COMMIT_FAILED }
+
+// 实时交互入口（runInteractive）的确定性结果。
+sealed interface InteractiveResult {
+    data class Started(val runId: RunId) : InteractiveResult
+    data class Rejected(val reason: RejectReason) : InteractiveResult
+}
+
+enum class RejectReason { BUSY, SUSPENDED, DESTROYED, CANCELLED_BY_STOP, NOTHING_TO_RUN }
 
 // 运行级状态（INTERRUPTED = 进程死时未收尾，启动对账补记）。
 enum class RunState { RUNNING, COMPLETED, FAILED, CANCELLED, QUEUED, INTERRUPTED, SKIPPED }
 
-// UI 读口：某会话此刻的状态快照。
+// UI 与运行时共用读口：某会话此刻的状态快照。
 data class SessionView(
     val sessionId: String,
-    val state: SessionState = SessionState.IDLE,
+    val mode: SessionMode = SessionMode.IDLE,
+    val stopReason: StopReason? = null,
     val activeRunId: RunId? = null,
-    val queued: Int = 0,
+    val pendingCount: Int = 0,
     // 在飞回合号（0 = 无在飞）
     val activeTurn: Int = 0,
     // 在飞步号（0 = 尚未进入第一步）
     val activeStep: Int = 0,
-    // 在飞 run 的唤醒源（IDLE 时为 null）
+    // 在飞 run 的唤醒源（无活跃 run 时为 null）
     val activeSource: RunSource? = null,
-    // 该会话上一轮是否进程中断（UI 据此提示；新一轮 submit 即清除）
-    val interrupted: Boolean = false,
-)
+) {
+    /** UI 与命令门卫唯一共享的忙判据（不再把 STOPPED/邮箱待发误判为忙）。 */
+    val isBusy: Boolean get() = mode == SessionMode.PREPARING ||
+        mode == SessionMode.RUNNING || mode == SessionMode.STOPPING || mode == SessionMode.SUSPENDED
+
+    /** 是否处于冻结态（允许编辑/重试/删除，但暂停自动续跑延迟任务）。 */
+    val isStopped: Boolean get() = mode == SessionMode.STOPPED
+
+    /** 该会话上一轮是否进程中断（等价于 STOPPED + CRASH_RECOVERED）。 */
+    val interrupted: Boolean get() = mode == SessionMode.STOPPED && stopReason == StopReason.CRASH_RECOVERED
+
+    /** 兼容状态投影：仅 RUNNING/STOPPING 为 RUNNING，其余回 IDLE（退役假死态 QUEUED）。 */
+    val state: SessionState get() = when (mode) {
+        SessionMode.RUNNING, SessionMode.STOPPING -> SessionState.RUNNING
+        else -> SessionState.IDLE
+    }
+
+    /** 兼容字段：待送达延迟项数量（统一邮箱 + 少量非 Send 排队项）。 */
+    val queued: Int get() = pendingCount
+}
 
 // 单次运行的记录（进程内 + 落盘）。
 data class RunRecord(

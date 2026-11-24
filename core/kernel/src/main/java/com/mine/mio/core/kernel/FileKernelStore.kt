@@ -17,6 +17,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -44,6 +46,7 @@ class FileKernelStore(
     private val goals = ConcurrentHashMap<String, com.mine.mio.core.model.Goal?>()
     private val goalDir = File(root, "goals")
     private val writes = Channel<Write>(Channel.UNLIMITED)
+    private val ioLock = Mutex()
 
     @Volatile
     private var lines = 0
@@ -58,14 +61,16 @@ class FileKernelStore(
     }
 
     override suspend fun load(): KernelSnapshot = withContext(io) {
-        loadRuns()
-        loadInboxes()
-        loadGoals()
-        importScoped()
-        discardScheduledInboxes()
-        val committed = terminals?.load().orEmpty().map { checkNotNull(parseRunRecord(it.payload)) }
-        val recovered = records + committed.associateBy { it.runId }
-        KernelSnapshot(recovered.values.toList(), inboxes.toMap(), goals.filterValues { it != null }.mapValues { it.value!! })
+        ioLock.withLock {
+            loadRuns()
+            loadInboxes()
+            loadGoals()
+            importScoped()
+            discardScheduledInboxes()
+            val committed = terminals?.load().orEmpty().map { checkNotNull(parseRunRecord(it.payload)) }
+            val recovered = records + committed.associateBy { it.runId }
+            KernelSnapshot(recovered.values.toList(), inboxes.toMap(), goals.filterValues { it != null }.mapValues { it.value!! })
+        }
     }
 
     override suspend fun commitTerminal(record: RunRecord, reply: (suspend () -> Unit)?) {
@@ -126,10 +131,12 @@ class FileKernelStore(
     private fun loadRuns() {
         if (!runsFile.isFile) return
         var read = 0
+        val disk = linkedMapOf<RunId, RunRecord>()
         runsFile.forEachLine { line ->
             read++
-            parseRunRecord(line)?.let { records[it.runId] = it }
+            parseRunRecord(line)?.let { disk[it.runId] = it }
         }
+        disk.forEach { (id, rec) -> records.putIfAbsent(id, rec) }
         lines = read
         if (read > records.size * 4 + 16) rewriteRuns()
     }
@@ -198,8 +205,10 @@ class FileKernelStore(
 
     private suspend fun drain() {
         for (write in writes) {
-            runCatching { apply(write) }
-                .onFailure { MineLog.w(TAG, "内核持久化写失败（忽略）：${it.message}") }
+            ioLock.withLock {
+                runCatching { apply(write) }
+                    .onFailure { MineLog.w(TAG, "内核持久化写失败（忽略）：${it.message}") }
+            }
         }
     }
 

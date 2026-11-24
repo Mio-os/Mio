@@ -9,18 +9,16 @@ import com.mine.mio.core.agent.pendingInputPreview
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.RunContext
 import com.mine.mio.core.model.RunSource
-import java.util.ArrayDeque
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 
-// 忙会话的待发输入进入会话收件箱。队首选择、运行登记与启动共用内核锁。
+// 会话调度路由与统一邮箱取件（AgentKernel 内部件；全部状态收敛到 SessionSlot，由内核临界区锁保护）。
 internal class KernelTurnRouting(
+    private val slots: ConcurrentHashMap<String, SessionSlot>,
     private val records: ConcurrentHashMap<RunId, RunRecord>,
     private val done: ConcurrentHashMap<RunId, CompletableDeferred<Unit>>,
-    private val active: ConcurrentHashMap<String, RunId>,
-    private val queues: ConcurrentHashMap<String, ArrayDeque<Pair<RunId, TurnRequest>>>,
-    // 内核会话级 inbox 取值口（与 AgentKernel.inboxFor 同一份——落盘/恢复同源）。
+    private val inboxes: ConcurrentHashMap<String, SessionInbox>,
     private val inboxFor: (String) -> SessionInbox,
     private val store: KernelStore,
     private val now: () -> Long,
@@ -28,79 +26,35 @@ internal class KernelTurnRouting(
     private val wire: (RunRecord, String) -> Unit = { _, _ -> },
 ) {
 
-    // Stop 或进程恢复后的显式发信保留恢复交接；普通排队发送各自开轮。
+    fun slot(sessionId: String): SessionSlot = slots.getOrPut(sessionId) { SessionSlot(sessionId) }
+
+    // 停止或崩溃恢复后的用户显式续发携带滞留回执；普通排队发送各自开轮。
     fun prepareResume(request: TurnRequest): TurnRequest = if (request is TurnRequest.Send && request.context.userInitiated) {
         request.copy(receipts = inboxFor(request.sessionId).claimReceipts(all = true))
     } else request
 
-    fun busy(sessionId: String, includeQueued: Boolean = true): Boolean =
-        active[sessionId] != null || (includeQueued && queues[sessionId]?.isNotEmpty() == true)
-
-    // ---- 待发队列挂起位（C1，ZCode held 语义：用户停止 ⇒ 队列保留等显式继续） ----
-
-    // 解除 Stop 必须来自这次受信发送预约，来源字段与回执身份均不具备恢复发送权。
-    fun admit(request: TurnRequest): Boolean {
-        val preparedHere = request is TurnRequest.Send && request.prepareUser != null
-        val ownedSlot = releaseSend(request.sessionId, request.replyId)
-        if (request.context.userInitiated && (preparedHere || ownedSlot)) release(request.sessionId)
-        return ownedSlot
+    fun busy(sessionId: String, includeQueued: Boolean = true): Boolean {
+        val s = slots[sessionId] ?: return false
+        return s.activeRunId != null || (includeQueued && s.deferredNonSend.isNotEmpty())
     }
 
-    private val reservedSends = mutableMapOf<String, String>()
-    private data class Handoff(val owner: RunId, val input: PendingInput)
-    private val handoffs = mutableMapOf<String, Handoff>()
-
-    fun reserveSend(sessionId: String, token: String): Boolean =
-        sessionId !in handoffs && (!busy(sessionId) || isHeld(sessionId)) && reservedSends.putIfAbsent(sessionId, token) == null
-
-    fun reserved(sessionId: String): Boolean = sessionId in reservedSends || sessionId in handoffs
+    // 仅持有预约槽的请求可消费预约，且原为停止态时须 userInitiated=true 才解除停止态（彻底移除 preparedHere 后门）。
+    fun admit(request: TurnRequest): Pair<Boolean, Boolean> =
+        slot(request.sessionId).consumePreparing(request.replyId, request.context.userInitiated)
 
     fun reserveHandoff(sessionId: String, owner: RunId, pendingId: String): Boolean {
-        if (reserved(sessionId) || isHeld(sessionId)) return false
+        val s = slot(sessionId)
+        if (s.mode != SessionMode.RUNNING || s.activeRunId != owner || s.isReserved || s.isSuspended) return false
         return inboxFor(sessionId).reserveUserTurn(pendingId, UUID.randomUUID().toString()) {
-            handoffs[sessionId] = Handoff(owner, it)
+            s.reserveHandoff(owner, it)
         }
     }
 
-    fun selectedInput(sessionId: String, owner: RunId) = handoffs[sessionId]?.takeIf { it.owner == owner }?.input
-
-    fun finishHandoff(sessionId: String, started: Boolean) {
-        val handoff = handoffs.remove(sessionId) ?: return
-        inboxFor(sessionId).finishUserTurn(handoff.input, started)
+    fun finishHandoff(sessionId: String, input: PendingInput, started: Boolean) {
+        inboxFor(sessionId).finishUserTurn(input, started)
     }
 
-    fun ownsSend(sessionId: String, token: String): Boolean = reservedSends[sessionId] == token
-
-    fun cancelReservedSend(sessionId: String) { reservedSends.remove(sessionId) }
-
-    fun releaseSend(sessionId: String, token: String?): Boolean =
-        token != null && reservedSends.remove(sessionId, token)
-
-    private val drainHeld: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-
-    // 用户停止时置位：驱动器收口不再自动续跑（finish 里读）。
-    fun hold(sessionId: String) {
-        drainHeld.add(sessionId)
-        finishHandoff(sessionId, started = false)
-    }
-
-    // 该会话当前是否挂起（finish 续跑闸门）。
-    fun isHeld(sessionId: String): Boolean = drainHeld.contains(sessionId)
-
-    // 用户再动作（submit）= 显式继续：解除挂起。
-    fun release(sessionId: String) {
-        drainHeld.remove(sessionId)
-    }
-
-    // 会话删除清场。
-    fun clearHeld(sessionId: String) {
-        drainHeld.remove(sessionId)
-        reservedSends.remove(sessionId)
-        finishHandoff(sessionId, started = false)
-    }
-
-    // busy 时 Send → 会话 inbox：盖排队号（QUEUED 记录 + await 句柄），驱动续跑按入队序接上。
-    // UI 姿态的 Send（persistedUserId 非空 = 用户行已落库）不路由——那条链路语义由内核队列保留。
+    // 忙/停止态下的 Send（含 workspaceBindingId 后台回投）统一进入会话邮箱，不再伪造 QUEUED 忙态。
     fun routeBusySend(request: TurnRequest.Send, reservedRun: RunId?): RunId {
         val runId = registerQueued(request.sessionId, request.source, reservedRun)
         inboxFor(request.sessionId).offerTurn(
@@ -113,13 +67,30 @@ internal class KernelTurnRouting(
             useFrozenAutomationConfig = request.useFrozenAutomationConfig,
             preparedRequest = request.takeIf { it.prepareUser != null },
             context = request.context,
+            workspaceBindingId = request.workspaceBindingId,
         )
         publish(request.sessionId)
         return runId
     }
 
-    // 普通输入到达和前轮收口共用取件顺序。可立即开轮且没有在先的收件时，直接启动用户输入。
-    fun nextRun(sessionId: String, available: Boolean, userInput: List<ChatMessagePart>?): Pair<RunId, TurnRequest>? {
+    // 丢弃旧工作区绑定号对应的后台回投，保留全部用户排队消息；并结算被丢弃项的 RunRecord/await。
+    fun dropStaleWorkspaceItems(sessionId: String, currentBindingId: String?) {
+        val inbox = inboxes[sessionId] ?: return
+        val dropped = inbox.dropIf { it.workspaceBindingId != null && it.workspaceBindingId != currentBindingId }
+        if (dropped.isEmpty()) return
+        dropped.forEach { item ->
+            item.runId?.let { settleCancelledQueued(RunId(it)) }
+        }
+        publish(sessionId)
+    }
+
+    // 普通输入到达和前轮收口共用取件顺序；出队前经 canRunItem 过滤失效项（如已完结的 Goal 续跑）。
+    fun nextRun(
+        sessionId: String,
+        available: Boolean,
+        userInput: List<ChatMessagePart>?,
+        canRunItem: (PendingInput) -> Boolean = { true },
+    ): Pair<RunId, TurnRequest>? {
         if (userInput != null) {
             val inbox = inboxFor(sessionId)
             val context = RunContext.user(sessionId)
@@ -130,20 +101,23 @@ internal class KernelTurnRouting(
             inbox.offerTurn(pendingInputMessage(userInput), pendingInputPreview(userInput), userInput, context = context)
         }
         if (!available) return null
-        return takeInboxNext(sessionId) ?: queues[sessionId]?.pollFirst()
+        return takeInboxNext(sessionId, canRunItem) ?: slots[sessionId]?.deferredNonSend?.pollFirst()
     }
 
-    private fun takeInboxNext(sessionId: String): Pair<RunId, TurnRequest.Send>? {
-        val inbox = inboxFor(sessionId)
-        var delivery = inbox.takeNextForRun() ?: return null
-        while (delivery.receipts.isEmpty() && !delivery.input.hasContent()) {
-            delivery = inbox.takeNextForRun() ?: return null
+    private fun takeInboxNext(sessionId: String, canRunItem: (PendingInput) -> Boolean): Pair<RunId, TurnRequest.Send>? {
+        val inbox = inboxes[sessionId] ?: return null
+        while (true) {
+            val delivery = inbox.takeNextForRun() ?: return null
+            if (delivery.receipts.isNotEmpty()) {
+                return registerQueued(sessionId, RunSource.SUBAGENT) to
+                    TurnRequest.Send(sessionId, emptyList(), RunSource.SUBAGENT, receipts = delivery.receipts, context = delivery.input.context.continuation())
+            }
+            if (!delivery.input.hasContent() || !canRunItem(delivery.input)) {
+                delivery.input.runId?.let { settleCancelledQueued(RunId(it)) }
+                continue
+            }
+            return runForInput(sessionId, delivery.input)
         }
-        if (delivery.receipts.isNotEmpty()) {
-            return registerQueued(sessionId, RunSource.SUBAGENT) to
-                TurnRequest.Send(sessionId, emptyList(), RunSource.SUBAGENT, receipts = delivery.receipts, context = delivery.input.context.continuation())
-        }
-        return runForInput(sessionId, delivery.input)
     }
 
     fun runForInput(sessionId: String, item: PendingInput): Pair<RunId, TurnRequest.Send> {
@@ -155,10 +129,10 @@ internal class KernelTurnRouting(
             sessionId = sessionId,
             input = item.parts ?: rebuildParts(item),
             source = item.source,
-            // 排队和上提使用相同的稳定行 ID，供恢复投递复用。
             inboxUserId = inboxRowId(item.id),
             automationTaskId = item.automationTaskId,
             useFrozenAutomationConfig = item.useFrozenAutomationConfig,
+            workspaceBindingId = item.workspaceBindingId,
             context = item.context,
         )
     }
@@ -167,14 +141,22 @@ internal class KernelTurnRouting(
     fun cancelQueued(runId: RunId): Boolean {
         val rec = records[runId] ?: return false
         if (rec.state != RunState.QUEUED) return false
-        if (inboxFor(rec.sessionId).removeByRunId(runId.value) == null &&
-            queues[rec.sessionId]?.removeIf { it.first == runId } != true) return false
-        records[runId] = rec.copy(state = RunState.CANCELLED)
-        wire(records.getValue(runId), "run/end")
-        store.saveRun(records.getValue(runId))
-        done.remove(runId)?.complete(Unit)
+        val removedFromInbox = inboxes[rec.sessionId]?.removeByRunId(runId.value) != null
+        val removedFromSlot = slots[rec.sessionId]?.deferredNonSend?.removeIf { it.first == runId } == true
+        if (!removedFromInbox && !removedFromSlot) return false
+        settleCancelledQueued(runId)
         publish(rec.sessionId)
         return true
+    }
+
+    fun settleCancelledQueued(runId: RunId) {
+        val rec = records[runId] ?: return
+        if (rec.state != RunState.QUEUED) return
+        val cancelled = rec.copy(state = RunState.CANCELLED)
+        records[runId] = cancelled
+        wire(cancelled, "run/end")
+        store.saveRun(cancelled)
+        done.remove(runId)?.complete(Unit)
     }
 
     fun restoreInbox(sessionId: String, items: List<PendingInput>) {
@@ -194,27 +176,24 @@ internal class KernelTurnRouting(
         done[runId] = CompletableDeferred()
     }
 
-    // 兜底重建：原始 parts 缺失（重启恢复的存量项）时由 PromptMessage 还原（Text+Image）。
     private fun rebuildParts(item: PendingInput): List<ChatMessagePart> =
         item.message.texts.map { ChatMessagePart.Text(it) } +
             item.message.images.map { ChatMessagePart.Image(it.url) }
-    fun view(sessionId: String, interrupted: Boolean): SessionView {
-        val running = active[sessionId]
-        val queued = queues[sessionId]?.size ?: 0
+
+    fun view(sessionId: String): SessionView {
+        val s = slots[sessionId]
+        val running = s?.activeRunId
         val rec = running?.let { records[it] }
+        val pendingCount = (inboxes[sessionId]?.pending?.value?.size ?: 0) + (s?.deferredNonSend?.size ?: 0)
         return SessionView(
             sessionId = sessionId,
-            state = when {
-                running != null -> SessionState.RUNNING
-                queued > 0 -> SessionState.QUEUED
-                else -> SessionState.IDLE
-            },
+            mode = s?.mode ?: SessionMode.IDLE,
+            stopReason = s?.stopReason,
             activeRunId = running,
-            queued = queued,
+            pendingCount = pendingCount,
             activeTurn = rec?.turn ?: 0,
             activeStep = rec?.step ?: 0,
             activeSource = rec?.source,
-            interrupted = running == null && interrupted,
         )
     }
 }

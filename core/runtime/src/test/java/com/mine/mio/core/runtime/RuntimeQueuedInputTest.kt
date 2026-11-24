@@ -108,8 +108,8 @@ class RuntimeQueuedInputTest {
     }
 
     @Test
-    fun `editing and retrying first user message after immediate stop releases hold and sends`() = runTest {
-        val f = Fixture(backgroundScope, answers("stopped reply", "edited reply", "retried reply"))
+    fun `editing creates branch without auto-sending and manual retry releases stop`() = runTest {
+        val f = Fixture(backgroundScope, answers("stopped reply", "retried reply", "card reply"))
         f.stream.onRequest = { step ->
             if (step == 1) f.commands.stopSession("s")
         }
@@ -120,25 +120,59 @@ class RuntimeQueuedInputTest {
         assertFalse(f.commands.busy("s"))
         val firstUserId = f.messages.rows.single { it.role == ChatRole.User }.id
 
+        // 编辑用户消息：只建新分支，不自动发送
         f.commands.edit("s", firstUserId, "修改后消息")
         testScheduler.runCurrent()
-        assertFalse(f.commands.held("s"))
+        assertTrue(f.commands.held("s"))
         assertFalse(f.commands.busy("s"))
-        assertEquals(2, f.stream.calls)
+        assertEquals(1, f.stream.calls)
         val editedUser = f.messages.rows.single { it.role == ChatRole.User }
         assertEquals(parts("修改后消息"), editedUser.parts)
         assertEquals(1, editedUser.versionIndex)
-        assertEquals(parts("edited reply"), f.messages.rows.last().parts)
 
-        f.commands.stopSession("s")
-        assertTrue(f.commands.held("s"))
+        // 手动点重试：解除停止态并立即发送
         val retryRun = f.commands.regenerate("s", editedUser.id, "retry-after-stop")
         testScheduler.runCurrent()
         assertTrue(retryRun != null)
         assertFalse(f.commands.held("s"))
         assertFalse(f.commands.busy("s"))
-        assertEquals(3, f.stream.calls)
+        assertEquals(2, f.stream.calls)
         assertEquals(parts("retried reply"), f.messages.rows.last().parts)
+
+        // 停止后点击 A2UI 交互卡片：同样通过实时交互入口解挂发送
+        f.commands.stopSession("s")
+        assertTrue(f.commands.held("s"))
+        f.commands.submitCard("s", "卡片动作")
+        testScheduler.runCurrent()
+        assertFalse(f.commands.held("s"))
+        assertEquals(3, f.stream.calls)
+        assertEquals(parts("card reply"), f.messages.rows.last().parts)
+    }
+
+    @Test
+    fun `second stop while send is preparing rejects instead of overriding stop`() = runTest {
+        val f = Fixture(backgroundScope, answers("should not send"))
+        val gate = CompletableDeferred<Unit>()
+        val original = f.sessions.rows.getValue("s")
+        // 占位：等待 recover 期间二次停止
+        val disk = object : KernelStore by KernelStore.Noop {
+            override suspend fun load(): KernelSnapshot {
+                gate.await()
+                return KernelSnapshot(emptyList(), emptyMap())
+            }
+        }
+        val f2 = Fixture(backgroundScope, answers("should not send"), store = disk)
+        f2.sessions.rows["s"] = original
+        val sendDeferred = async(start = CoroutineStart.UNDISPATCHED) {
+            f2.send.send(SendChat("s", NewChat("a", "m"), parts("待发消息"), "req-stop", null))
+        }
+        f2.commands.stopSession("s")
+        gate.complete(Unit)
+        val result = sendDeferred.await()
+        testScheduler.runCurrent()
+        assertTrue(result is SendChatResult.Rejected)
+        assertTrue(f2.commands.held("s"))
+        assertEquals(0, f2.stream.calls)
     }
 
     private fun Fixture.userTexts() = messages.rows.filter { it.role == ChatRole.User }

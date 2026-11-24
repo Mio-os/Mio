@@ -93,7 +93,7 @@ class KernelApiTest {
         assertEquals(1, gate.requests, "第二个不应并发执行")
         // 有在飞 = RUNNING；busy 的 Send 不进内核队列、改入会话 inbox（2026-11-13 单队列路由）
         assertEquals(SessionState.RUNNING, kernel.observe("s1").value.state)
-        assertEquals(0, kernel.observe("s1").value.queued, "内核队列不收 busy Send")
+        assertEquals(1, kernel.observe("s1").value.pendingCount, "统一待送达计数包含邮箱中的 busy Send")
         assertTrue(kernel.inboxFor("s1").hasPending(), "busy Send 应入会话 inbox")
         assertEquals(RunState.QUEUED, kernel.runs().first { it.runId == second }.state)
     }

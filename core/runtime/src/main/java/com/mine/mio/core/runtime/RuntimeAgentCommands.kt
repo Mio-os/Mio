@@ -12,10 +12,10 @@ import com.mine.mio.core.domain.session.SessionResolution
 import com.mine.mio.core.domain.session.SessionTaskResolver
 import com.mine.mio.core.domain.task.Trigger
 import com.mine.mio.core.domain.tool.userRunContext
+import com.mine.mio.core.kernel.InteractiveResult
+import com.mine.mio.core.kernel.RejectReason
 import com.mine.mio.core.kernel.RunId
-import com.mine.mio.core.kernel.SessionState
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.RunSource
 import java.util.UUID
 import kotlinx.serialization.json.put
@@ -42,33 +42,37 @@ class RuntimeAgentCommands(
     override suspend fun submitCard(sessionId: String, text: String) {
         runtime.awaitReady()
         if (text.isBlank() || sessions.getById(sessionId) == null) return
-        kernel.submit(TurnRequest.Send(sessionId, listOf(ChatMessagePart.Text(text)), RunSource.EXTERNAL,
-            context = sessions.userRunContext(sessionId)))
+        val token = UUID.randomUUID().toString()
+        val result = kernel.runInteractive(sessionId, token) {
+            if (sessions.getById(sessionId) == null) return@runInteractive null
+            TurnRequest.Send(sessionId, listOf(ChatMessagePart.Text(text)), RunSource.EXTERNAL,
+                replyId = token, context = sessions.userRunContext(sessionId))
+        }
+        if (result is InteractiveResult.Rejected && result.reason == RejectReason.BUSY) {
+            kernel.submit(TurnRequest.Send(sessionId, listOf(ChatMessagePart.Text(text)), RunSource.EXTERNAL,
+                context = sessions.userRunContext(sessionId)))
+        }
     }
 
     override suspend fun cancelRun(runId: String): Boolean = runtime.awaitReady().cancel(RunId(runId))
     override suspend fun cancelSession(sessionId: String): Boolean = runtime.awaitReady().cancelSession(sessionId) != null
-    override fun stopSession(sessionId: String) { kernel.cancelSessionAndHold(sessionId) }
+    override fun stopSession(sessionId: String) { kernel.stopSession(sessionId) }
     override fun stopAndSendPending(sessionId: String, expectedRunId: String, pendingId: String): Boolean =
-        kernel.stopAndSendPending(sessionId, RunId(expectedRunId), pendingId)
+        kernel.interruptAndRunPending(sessionId, RunId(expectedRunId), pendingId)
     override fun held(sessionId: String) = kernel.isSendHeld(sessionId)
-    override fun busy(sessionId: String) = kernel.observe(sessionId).value.state != SessionState.IDLE
+    override fun busy(sessionId: String) = kernel.observe(sessionId).value.isBusy
 
     override suspend fun regenerate(sessionId: String, messageId: String, replyId: String): String? {
         runtime.awaitReady()
-        if (replyId.isBlank() || !kernel.reserveUserSend(sessionId, replyId)) return null
-        return try {
-            if (!kernel.awaitSendingSlot(sessionId, replyId)) return null
-            val session = sessions.getById(sessionId) ?: return null
+        val result = kernel.runInteractive(sessionId, replyId) {
+            val session = sessions.getById(sessionId) ?: return@runInteractive null
             val chain = messages.getTimeline(sessionId).messages
-            if (chain.none { it.id == messageId }) return null
-            val request = TurnRequest.Regenerate(sessionId, messageId, replyId = replyId,
+            if (chain.none { it.id == messageId }) return@runInteractive null
+            TurnRequest.Regenerate(sessionId, messageId, replyId = replyId,
                 assistantId = session.assistantId, promptHistory = chain.takeWhile { it.id != messageId },
                 context = sessions.userRunContext(sessionId))
-            kernel.submitReservedSend(request, replyId)?.value
-        } finally {
-            kernel.releaseUserSend(sessionId, replyId)
         }
+        return (result as? InteractiveResult.Started)?.runId?.value
     }
 
     override suspend fun edit(sessionId: String, messageId: String, text: String) {
@@ -79,9 +83,8 @@ class RuntimeAgentCommands(
         val target = chain.find { it.id == messageId } ?: return
         val assistant = assistants.getById(session.assistantId)
         val parts = assembler.applyEditReceipt(assistant, session.modelId.orEmpty(), sessionId, chain, target.parts, text)
-        val edited = messages.editMessage(messageId, parts)
+        messages.editMessage(messageId, parts)
         timeline.changed(sessionId)
-        if (target.role == ChatRole.User) regenerate(sessionId, edited.id, UUID.randomUUID().toString())
     }
 
     override suspend fun deleteMessage(sessionId: String, messageId: String) {

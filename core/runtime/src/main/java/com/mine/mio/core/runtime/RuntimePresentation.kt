@@ -6,7 +6,7 @@ import com.mine.mio.core.domain.session.AgentLiveView
 import com.mine.mio.core.domain.session.AgentPresentation
 import com.mine.mio.core.domain.session.AgentRetry
 import com.mine.mio.core.kernel.KernelEvent
-import com.mine.mio.core.kernel.SessionState
+import com.mine.mio.core.kernel.SessionMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +36,7 @@ class RuntimePresentation(
     }
 
     override fun running(sessionId: String) =
-        kernel.observe(sessionId).map { it.state == SessionState.RUNNING }.distinctUntilChanged()
+        kernel.observe(sessionId).map { it.mode == SessionMode.RUNNING || it.mode == SessionMode.STOPPING }.distinctUntilChanged()
 
     override fun live(sessionId: String) = combine(kernel.liveFor(sessionId), awaitingConfirmation(sessionId)) { value, waiting ->
         value?.let {

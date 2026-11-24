@@ -19,14 +19,22 @@ class WorkspaceBindingService(
         val inherited = session.config ?: assistants.getById(session.assistantId)?.let(SessionConfig::of) ?: SessionConfig()
         val enabled = workspaceId.isNotBlank() && projectContext
         if (inherited.workenvId == workspaceId && inherited.workspaceContext == enabled) return
-        holdSessionTree(runtime.awaitReady(), sessions, setOf(sessionId)) {
+        var currentBinding: String? = null
+        holdSessionTree(
+            runtime.awaitReady(),
+            sessions,
+            setOf(sessionId),
+            staleBindingFilter = { id -> if (id == sessionId) currentBinding else null },
+        ) {
             sessions.updateConfig(sessionId) { config ->
                 val current = config ?: inherited
+                val nextBinding = UUID.randomUUID().toString()
+                currentBinding = nextBinding
                 current.copy(
                     workenvId = workspaceId,
                     workspaceCwd = if (current.workenvId == workspaceId) current.workspaceCwd else DEFAULT_WORKSPACE_CWD,
                     workspaceContext = enabled,
-                    workspaceBindingId = UUID.randomUUID().toString(),
+                    workspaceBindingId = nextBinding,
                 )
             }
         }
@@ -39,7 +47,12 @@ class WorkspaceBindingService(
         val directory = workEnvs.resolveWorkDirectory(workspaceId, path) ?: return false
         if (inherited.workspaceCwd == directory) return true
         var updated = false
-        holdSessionTree(runtime.awaitReady(), sessions, setOf(sessionId)) {
+        holdSessionTree(
+            runtime.awaitReady(),
+            sessions,
+            setOf(sessionId),
+            staleBindingFilter = { id -> if (id == sessionId) inherited.workspaceBindingId else null },
+        ) {
             sessions.updateConfig(sessionId) { config ->
                 val current = config ?: inherited
                 if (current.workenvId != workspaceId || current.workspaceBindingId != inherited.workspaceBindingId) current

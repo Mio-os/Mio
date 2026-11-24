@@ -1979,14 +1979,16 @@ Mio/  (D:\Mine\MineChat)
 │   ├── kernel/                     · Agent 内核调度（P1·T1.2；Kotlin JVM · 依赖 model+domain+session+agent，零 Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/mio/core/kernel/
-│   │   │   ├── KernelApi.kt        · 内核三动词（**submit 只收 [TurnRequest] 数据** / cancel+cancelSession / observe StateFlow）+ runs() 排障 + `forget(sid)`（P2 会话清账）；P7 收官：LoopFactory 已随闭包退役——内核不执行代码，执行体 = 宿主注入的 TurnExecutor
+│   │   │   ├── KernelApi.kt        · 内核收敛接口：实时交互 runInteractive、空闲直跑 tryStartIfIdle、通用提交 submit、停止/恢复/交接、临时维护 withSessionSuspended、原子销毁 destroySessions 及状态观察。
 │   │   │   ├── KernelStore.kt · 内核运行、待发、目标持久化及终态与回复的原子提交契约。
-│   │   │   ├── FileKernelStore.kt · 持久化在途运行、收件箱和目标，冷启动时合并主库终态。
+│   │   │   ├── FileKernelStore.kt · 持久化在途运行、收件箱和目标（Mutex 串行化 load 与后台 drain 写盘），冷启动时合并主库终态。
 │   │   │   ├── KernelStoreWire.kt · 统一编码收件箱及目标的文件快照。
 │   │   │   ├── KernelRecovery.kt · 共享内核启动恢复任务，按到达顺序在恢复后接纳普通输入。
 │   │   │   ├── KernelRunRecordWire.kt · 运行记录的兼容编解码。
-│   │   │   ├── KernelTurnRouting.kt · 普通待发出队、回执分批、发送预约和运行登记，按选中项交接执行权。
-│   │   │   ├── AgentKernel.kt      · 按会话串行调度，处理停止、指定待发接手和恢复执行，必需子执行在终态向父会话结算。
+│   │   │   ├── SessionSlot.kt · 单会话调度状态槽：收敛 SessionMode 七态（IDLE/PREPARING/RUNNING/STOPPING/STOPPED/SUSPENDED/DESTROYED）及全部状态迁移。
+│   │   │   ├── KernelTurnRouting.kt · 统一邮箱路由（含 workspaceBindingId 后台回投）、陈旧绑定清理、Goal 失效过滤与交接取件。
+│   │   │   ├── AgentKernel.kt      · 按会话串行调度器与 KernelApi 实现，所有状态经 SessionSlot 收口。
+│   │   │   ├── AgentKernelOps.kt   · AgentKernel 内部交互编排、维护态、快照恢复、清场与执行收尾逻辑。
 │   │   │   ├── KernelHistoryRuns.kt · 投影当前会话的内核运行记录与来源。
 │   │   │   ├── RunProgress.kt · 上报运行相位、当前输出类型、回复锚点与终态，汇总必需子执行的产出。
 │   │   │   ├── KernelRunSignals.kt · 发布原始内核事件与带每会话序号的信封
@@ -2003,8 +2005,9 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   └── agui/          · AG-UI 方言桥（独立可删位：官方出 Kotlin Agent SDK 即整删换 adapter；方案 = design/功能/事件流方言桥/方案.md）
 │   │   │   │       ├── AguiEventTypes.kt · AG-UI 1.0 type 字面量单一权威（宽容子集登记：强制面 5 型 + Text/Reasoning/ToolCall 三流式家族；STATE/SUBAGENT/ACTIVITY/RAW/CUSTOM 不登记不合成）+ outcome 取值常量（成功缺省不发、取消必须显式）
 │   │   │   │       └── AguiWire.kt · 纯函数翻译件（零网络零传输）：出向 translate(信封, 状态) → AG-UI 事件序列〔状态机合成 START/END 表现括号，内核只发事实；无 open run 的中间/终局事实丢弃（热订阅纪律）；failed 前后双发去重〕+ usage 会计翻译（input=全 prompt / output=全生成 / cached 子集 / total 桥内计算 / reasoning 缺席不编零）+ 入向 parseRunInput → TurnRequest.Send（最后一条 user 消息文本，EXTERNAL 源；垃圾形状 null）
-│   │   │   └── KernelTypes.kt · 运行和会话状态，在飞相位、输出类型与重试事实，以及包含会话视图和时间线的快照。
+│   │   │   └── KernelTypes.kt · 会话调度模式（SessionMode/StopReason/InteractiveResult）、运行状态、在飞相位与会话快照视图（统一 isBusy/isStopped/pendingCount）。
 │   │   └── src/test/java/com/mine/mio/core/kernel/
+│   │       ├── KernelConvergenceTest.kt · 内核收敛回归：维护态还原、后台回投统一邮箱不锁忙、二次停止取消交互、活跃销毁零崩与失效 Goal 跳过。
 │   │       ├── KernelApiTest.kt    · 14 例（runId+RUNNING / **同会话第二次提交（2026-11-13 改断言：busy Send 入会话 inbox 而非内核队列）** / 排队项自动续跑 / 取消在飞 / **取消排队（改断言：inbox 路由项一并摘除）** / 未知 id / 跨会话并行 / turn+step 可见 / RunSource 透传到执行体 / 未装配 executor 可读失败 / **P6：replyId 气泡锚落进在飞态** / **P8：liveFor 回合相位随事实转移且随 run 终局清空（七相位全链）/ 步边界换模上报进内核事件流** / **重试态随事实亮灭（onRetry 落 KernelLive.retry、不改相位；首字到达即清）**；假执行体 = 可闸 TurnExecutor）
 │   │       ├── KernelDriverTest.kt · **驱动器续跑 8 例（2026-11-13 单队列改造验收 + 2026-11-14 C1 held 验收）**：busy Send 入 inbox 收口后按 FIFO 续跑不被并发提交插队（插话先于子代理回报 + 来源透传）/ inbox 空才轮到内核队列（Regenerate 不进 inbox）/ 立即档优先于排队档 / 停止当前轮后照常消费队列（程序化取消语义保留）/ await 对路由排队号在续跑完成后兑现 + **C1 三例：cancelSessionAndHold 挂起后收口不自动续跑且排队项留档 / 挂起后 submit 即显式继续恢复消费 / 普通取消（cancelSession）不挂起**——逐轮闸门假执行体记录请求文本与来源
 │   │       ├── RunContextBoundaryTest.kt · 兼容回执前缀、Stop 恢复握手及 wire/文件恢复授权隔离。

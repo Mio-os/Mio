@@ -58,6 +58,7 @@ internal suspend fun holdSessionTree(
     kernel: AgentKernel,
     sessions: SessionRepository,
     roots: Set<String>,
+    staleBindingFilter: ((String) -> String?)? = null,
     change: suspend (Set<String>) -> Unit,
 ) {
     val seen = linkedSetOf<String>()
@@ -67,7 +68,7 @@ internal suspend fun holdSessionTree(
             change(seen)
             return
         }
-        kernel.reconfigureSessions(current) {
+        kernel.withSessionSuspended(current, staleBindingFilter) {
             val children = current.flatMap { id ->
                 sessions.observeChildren(id).first()
             }
