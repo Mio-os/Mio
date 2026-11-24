@@ -9,6 +9,7 @@ import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.model.ToolCall
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.TokenUsage
+import kotlinx.coroutines.CancellationException
 
 // 任务代理唯一运行时：把一个 LLM 任务跑完（单发与带工具回环共用），只管「怎么跑」，
 // 「跑什么」全在消费者的 Spec；异常不吞，原样上抛由消费者壳裁定。
@@ -80,12 +81,14 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                 reasoning = reasoning.toString().takeIf { it.isNotEmpty() && spec.provider.thinkingPassback } ?: "",
             )
             val identity = spec.toolIdentity
+            // 视觉通道延迟追尾：同一轮并发多工具时，必须把全部 role="tool" 回执连续排完后再追加 user 图片消息，防 OpenAI/Claude/Gemini 400。
+            val pendingImageMessages = mutableListOf<PromptMessage>()
             for (call in calls) {
                 val tool = tools.find { it.definition.name == call.name }
                 // 工具起跑事件：名到、结果未回，供消费方即显「执行中」行
                 spec.onProgress?.invoke(TaskAgentProgress(step = step, toolName = call.name, resultText = null))
                 val toolStart = System.currentTimeMillis()
-                // 身份即数据：调用身份从 spec 快照构造，随实参进工具体
+                // 身份即数据：调用身份从 spec 快照构造，随实参进工具体；非取消异常一律转为错误回执交回模型自纠。
                 val result = tool?.let { t ->
                     val callCtx = ToolCallContext(
                         tool = t,
@@ -102,7 +105,13 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                         workspaceConfig = identity?.workspaceConfig,
                         context = identity?.context ?: com.mine.mio.core.model.RunContext(),
                     )
-                    t.invoke(call.arguments, callCtx)
+                    try {
+                        t.invoke(call.arguments, callCtx)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        ToolResultContent("工具执行失败：${e.message ?: e::class.simpleName}", isError = true)
+                    }
                 } ?: ToolResultContent("❌ 未知工具 ${call.name}。", isError = true)
                 spec.onToolResult?.invoke(result)
                 spec.stats?.onToolRun(System.currentTimeMillis() - toolStart)
@@ -116,9 +125,14 @@ class TaskAgentRunner(private val streams: ChatStreamRepository) {
                     toolName = call.name,
                 )
                 if (Modality.IMAGE in spec.model.inputModalities && result.modelImages.isNotEmpty()) {
-                    history += PromptMessage("user", emptyList(), result.modelImages.map { com.mine.mio.core.model.PromptImage(it) })
+                    pendingImageMessages += PromptMessage(
+                        role = "user",
+                        texts = listOf("（${call.name} 返回的图片）"),
+                        images = result.modelImages.map { com.mine.mio.core.model.PromptImage(it) },
+                    )
                 }
             }
+            history += pendingImageMessages
         }
         return TaskAgentOutcome.StepsExhausted(
             TaskAgentResult(text = "", usage = usageTotal, steps = step),

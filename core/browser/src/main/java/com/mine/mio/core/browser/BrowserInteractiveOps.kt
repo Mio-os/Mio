@@ -192,9 +192,15 @@ internal suspend fun BrowserSession.evalJs(sessionId: String, expression: String
 
 internal suspend fun BrowserSession.cookies(sessionId: String, action: String, domain: String?): JsonObject = runSerialized {
     core.ownerSessionId = sessionId
-    val resolvedDomain = domain?.takeIf { it.isNotBlank() }
-        ?: core.activeTab()?.url?.let { runCatching { URI(it).host }.getOrNull() }
-        ?: return@runSerialized browserErrorPayload("domain_required")
+    val tab = core.activeTab()
+    val resolvedDomain = domain?.let(BrowserEvalAndCookies::normalizeCookieDomain)
+        ?: tab?.url?.let { runCatching { URI(it).host }.getOrNull() }?.let(BrowserEvalAndCookies::normalizeCookieDomain)
+        ?: tab?.snapshot?.url?.let { runCatching { URI(it).host }.getOrNull() }?.let(BrowserEvalAndCookies::normalizeCookieDomain)
+        ?: return@runSerialized buildJsonObject {
+            put("status", "domain_required")
+            put("browser_id", DEFAULT_BROWSER_ID)
+            put("error", "当前无可用活跃页域名，请显式传入 domain（如 github.com）或先打开目标网页。")
+        }
     when (action) {
         "list" -> BrowserEvalAndCookies.listCookies(resolvedDomain)
         "clear_domain" -> BrowserEvalAndCookies.clearDomainCookies(resolvedDomain)

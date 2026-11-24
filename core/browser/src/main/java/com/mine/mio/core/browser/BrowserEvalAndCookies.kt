@@ -153,11 +153,13 @@ internal object BrowserEvalAndCookies {
 
     internal fun normalizeCookieDomain(raw: String): String? {
         val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return null
+        if (trimmed.isEmpty() || trimmed.lowercase() in PLACEHOLDER_DOMAINS) return null
         val host = if (trimmed.contains("://")) runCatching { URI(trimmed).host }.getOrNull()
         else trimmed.substringBefore('/').substringBefore(':')
-        return host?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && !it.contains(' ') }
+        return host?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && !it.contains(' ') && it !in PLACEHOLDER_DOMAINS }
     }
+
+    private val PLACEHOLDER_DOMAINS = setOf("null", "none", "undefined", "about:blank")
 
     internal fun maskCookieValue(value: String): String = when {
         value.length <= 6 -> "***"

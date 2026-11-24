@@ -1,3 +1,11 @@
+## 2026-11-24 · 全链路收口：Agent 循环内工具错误一律回传模型自纠（含前置步骤与 TaskAgentRunner）
+
+- **工具错误不中断循环（`core:agent` / `core:domain`）**：
+  - [InterventionStepRunner.kt](../../core/agent/src/main/java/com/mine/mio/core/agent/orchestrate/InterventionStepRunner.kt) 移除 `check(!result.isError)`，前置/后置步骤内工具返回错误时一律按 `role="tool"` 回传模型自纠重试（仅在 `!result.isError` 时收集附件），根治旧会话前置步骤因单次工具报错直接打死整轮导致「对话无助手回复、仅轨迹留痕」的问题。
+  - [TaskAgentRunner.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/task/agent/TaskAgentRunner.kt) 为工具调用补齐非取消异常捕获（转 `isError=true` 回执交回模型，仅模型请求失败或取消才中止），并同步修复并发多工具 `modelImages` 延迟追尾（全部 `role="tool"` 连续排完后再追加 `user` 图片消息，防 OpenAI/Claude/Gemini 400）。
+- **`browser_cookies` 域名占位清洗与兜底（`core:browser`）**：[BrowserEvalAndCookies.kt](../../core/browser/src/main/java/com/mine/mio/core/browser/BrowserEvalAndCookies.kt) 拒绝 `"null"`/`"none"`/`"undefined"`/`"about:blank"` 占位域名；[BrowserInteractiveOps.kt](../../core/browser/src/main/java/com/mine/mio/core/browser/BrowserInteractiveOps.kt) 优先取清洗后的入参、再依次回退当前活跃标签 `url` 与 `snapshot.url` 的 host，缺失时附带可读提示供模型自纠。
+- **验证与台账（不出包）**：[TaskAgentRunnerTest.kt](../../core/domain/src/test/java/com/mine/mio/core/domain/task/agent/TaskAgentRunnerTest.kt) 与 [BrowserM3ToolsTest.kt](../../core/browser/src/test/java/com/mine/mio/core/browser/BrowserM3ToolsTest.kt) 补齐工具错误/异常自纠、并发图顺序与 Cookie 占位域名单测；`:core:domain:test`、`:core:agent:test`、`:core:browser:testDebugUnitTest`、`:app:compileDebugKotlin`、`KoinGraphVerifyTest`、`lineGate`、`agentBoundaryGate`、`popoverGate` 全绿；同步 [自动化任务实现.md](../docs/自动化任务实现.md)。
+
 ## 2026-11-24 · 修复并发工具图片插队 400、browser_read 选择器硬错、浏览器默认全屏遮挡与整页重组
 
 - **并发工具视觉回填排序（`core:agent`）**：[PartFlow.kt](../../core/agent/src/main/java/com/mine/mio/core/agent/runtime/PartFlow.kt) 在 `runToolRound` 中将 `modelImages` 合成的 `user` 图片消息延迟攒到本轮全部 `role="tool"` 回执排完后再追加，避免并发调用（如 `browser_screenshot` + `browser_tabs`）在两条 `tool` 消息间插队 `user` 触发 OpenAI/Claude/Gemini HTTP 400；[ToolImageChannelTest.kt](../../core/agent/src/test/java/com/mine/mio/core/agent/runtime/ToolImageChannelTest.kt) 补齐并发回归单测。
