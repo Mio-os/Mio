@@ -96,5 +96,8 @@ class GeneratedImageDeletionAuditTest {
         val args = buildJsonObject { put("path", removed) }
         val result = reader.invoke(args, ToolCallContext(reader, reader.definition.name, args, "s"))
         assertTrue("The media repository rejected this deleted work identity, but read_image revived it from its process map", result.isError)
+        val retainedArgs = buildJsonObject { put("path", retained) }
+        val available = reader.invoke(retainedArgs, ToolCallContext(reader, reader.definition.name, retainedArgs, "s"))
+        assertFalse("Deleting one work must preserve the other work's shared file: ${available.text}", available.isError)
     }
 }

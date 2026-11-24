@@ -32,14 +32,14 @@ internal interface ChatStreamFormat {
     // 按协议累积内容块原始顺序（index → kind 映射；Claude 必须实现，块序不得重排）
     fun accumulateBlockOrder(payload: String, order: MutableMap<Int, BlockKind>) = Unit
 
-    // 单条 SSE data 片段 → 归一增量事件（未知/无关片段返回空列表）
+    // 单条 SSE data → 增量与协议终态：Done 只表示成功，截断/拒绝/错误必须 Failed。
     fun parseDelta(payload: String): List<ChatStreamEvent>
 
     // 单条 SSE data 片段 → token 用量（不回 usage 的 chunk 返回 null）
     fun parseUsage(payload: String): TokenUsage?
 
-    // 该片段是否携带本轮结束标记；主干只记标志，流到尾仍无标记则报截断
-    fun marksStreamEnd(payload: String): Boolean = false
+    // OpenAI / Gemini 成功终态之后仍可能携带独立用量帧；失败立即收流。
+    val readsPastCompletion: Boolean get() = false
 }
 
 // 流式 tool_calls 的单次调用累积器（id/name 一次性、arguments 分片拼接）

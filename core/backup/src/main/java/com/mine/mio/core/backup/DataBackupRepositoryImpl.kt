@@ -171,25 +171,27 @@ class DataBackupRepositoryImpl(
                 // 关键：先关库，再替换文件；DataStore 在进程退出前不再写。
                 // 从这一行起无论成败都不能再返回普通 Failed —— Room 已关闭，必须重启。
                 com.mine.mio.core.domain.generation.VideoMaintenance.lock.withLock {
-                    dbsClosed = true
-                    videoDb.close()
-                    mainDb.close()
-                    memoryDb.close()
-                    knowledgeDb.close()
-                    val applied = runCatching { stateMachine.apply(staging) }
-                    if (applied.isSuccess) {
-                        DataBackupResult.NeedsRestart()
-                    } else {
-                        val phase = RestoreFiles.readState(paths)?.phase
-                        val rolledBack = phase == com.mine.mio.core.model.RestorePhase.COMMITTED ||
-                            runCatching { stateMachine.rollback() }.isSuccess
-                        DataBackupResult.NeedsRestart(
-                            message = if (rolledBack) {
-                                "恢复失败，已回滚到恢复前数据；请重新打开应用"
-                            } else {
-                                "恢复失败且回滚未完成；请重新打开应用检查数据"
-                            },
-                        )
+                    com.mine.mio.core.domain.generation.VideoMaintenance.imageRecords.withLock {
+                        dbsClosed = true
+                        videoDb.close()
+                        mainDb.close()
+                        memoryDb.close()
+                        knowledgeDb.close()
+                        val applied = runCatching { stateMachine.apply(staging) }
+                        if (applied.isSuccess) {
+                            DataBackupResult.NeedsRestart()
+                        } else {
+                            val phase = RestoreFiles.readState(paths)?.phase
+                            val rolledBack = phase == com.mine.mio.core.model.RestorePhase.COMMITTED ||
+                                runCatching { stateMachine.rollback() }.isSuccess
+                            DataBackupResult.NeedsRestart(
+                                message = if (rolledBack) {
+                                    "恢复失败，已回滚到恢复前数据；请重新打开应用"
+                                } else {
+                                    "恢复失败且回滚未完成；请重新打开应用检查数据"
+                                },
+                            )
+                        }
                     }
                 }
             } catch (e: Exception) {

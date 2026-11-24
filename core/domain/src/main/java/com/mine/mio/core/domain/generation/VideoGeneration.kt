@@ -48,4 +48,8 @@ interface VideoGateway {
 
 
 /** Serializes video file/index transitions with full-device snapshots and restores. */
-object VideoMaintenance { val lock = kotlinx.coroutines.sync.Mutex() }
+object VideoMaintenance {
+    val lock = kotlinx.coroutines.sync.Mutex()
+    // 文件读写与恢复替换共用短锁；查询不等待生成网络请求。写入锁序固定为 lock → imageRecords。
+    val imageRecords = kotlinx.coroutines.sync.Mutex()
+}

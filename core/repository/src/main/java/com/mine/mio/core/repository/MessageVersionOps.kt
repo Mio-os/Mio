@@ -73,8 +73,8 @@ internal class MessageVersionOps(
             )
             messageDao.clearSelectedOfGroup(groupId)
             messageDao.upsert(entity)
-            messagePartDao.persistParts(id, parts)
-            entity.toDomain(parts)
+            messagePartDao.persistParts(id, parts, stats?.contextBudget)
+            entity.toDomain(parts, contextBudget = stats?.contextBudget)
         }.recordCommitted(existing.sessionId)
     }
 

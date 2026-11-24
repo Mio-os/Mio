@@ -49,8 +49,6 @@ class SendTurnPipeline(
     private val reload: suspend (String) -> Unit,
     // 生成失败文案（宿主注入 UI 文案映射；core 只带事实不带文案）。
     private val errorText: (Throwable) -> String,
-    // 收口后 goal 续跑检查（宿主注入；null = 不检查）。
-    private val onGoalCheck: ((String) -> Unit)? = null,
     private val automationTasks: com.mine.mio.core.domain.repository.AutomationRepository? = null,
     private val automationPresets: com.mine.mio.core.domain.repository.PresetRepository? = null,
 ) {
@@ -168,8 +166,6 @@ class SendTurnPipeline(
             // 取消/失败时清掉可能残留的在飞态（成功路径已由 persistReply 摘除，幂等）
             presenter.remove(replyId)
         }
-        // 收口后 goal 续跑检查（取消/失败也查——goal 可能还在，下轮继续）
-        listener.afterTerminal { onGoalCheck?.invoke(sessionId) }
     }
 
     // 前段已落库。插话和回执各自保留来源、稳定行 ID，同一批输入沿选中链依次落地。

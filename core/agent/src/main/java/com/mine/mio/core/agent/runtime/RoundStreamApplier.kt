@@ -80,7 +80,13 @@ internal class RoundStreamApplier(
                 // 工具占位帧必须进投影（否则工具行不出现、思考块计时不停）
                 streamListener.onPartsSnapshot(parts.toList())
             }
-            is ChatStreamEvent.ToolCalls -> toolCalls.addAll(event.calls)
+            is ChatStreamEvent.ToolCalls -> {
+                onContent()
+                toolCalls.addAll(event.calls)
+                bindToolCalls(parts, event.calls)
+                onDelta(parts.toList())
+                streamListener.onPartsSnapshot(parts.toList())
+            }
             is ChatStreamEvent.NativeBlockReceived -> {
                 nativeBlocks.add(event.block)
                 attachThinkingSignature(parts, event.block)

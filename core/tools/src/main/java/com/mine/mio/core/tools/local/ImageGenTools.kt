@@ -95,7 +95,6 @@ class ImageGenTool(
             simple.generate(runtime.config.imageModelId, prompt) { image ->
                 val stored = media?.publishCreation(image, ImageCreationSource(ImageCreationMode.SIMPLE,
                     runtime.config.imageModelId, ImageCreationOrigin.TOOLCALL, prompt, call.sessionId.takeIf { it.isNotBlank() }))
-                if (stored != null) ReadImageTool.registerGeneratedArtifact(stored.reference, stored.file)
                 val file = stored?.file ?: saveGeneratedMedia(dir, image)
                 val uri = "file://${file.toURI().rawPath}"
                 ToolResultContent(

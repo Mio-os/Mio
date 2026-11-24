@@ -273,7 +273,7 @@ class ChatGenerationRunner(
         suspend fun persistPartial(): Boolean = withContext(NonCancellable) {
             val final = StorySceneMemory.forPersistence(finalParts(markInterruptedTools(parts.toList())), completed = false)
             if (final.isEmpty()) return@withContext false
-            persist(final, model.id, stats.usage(), ports.lastRoundUsage, stats.stats().copy(interrupted = true), ports.segmentStartedAt, System.currentTimeMillis())
+            persist(final, model.id, stats.usage(), ports.lastRoundUsage, ports.persistenceStats().copy(interrupted = true), ports.segmentStartedAt, System.currentTimeMillis())
             true
         }
         try {

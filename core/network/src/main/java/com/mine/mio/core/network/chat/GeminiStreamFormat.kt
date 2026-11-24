@@ -22,8 +22,7 @@ import kotlinx.serialization.json.put
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-// "finishReason":"…" 出现即本轮语义结束；正文里转义的同名字样不命中
-private val FinishReasonPattern = Regex("\"finishReason\"\\s*:\\s*\"")
+private val SuccessfulFinishReasons = setOf("STOP")
 
 // 签名兜底占位值：Gemini 3 必带签名的 functionCall 缺真签名时顶上，避免 400
 private const val SkipSignatureValidator = "skip_thought_signature_validator"
@@ -33,6 +32,7 @@ private val Gemini3PlusPattern = Regex("gemini-[34]", RegexOption.IGNORE_CASE)
 
 // Gemini 原生格式：POST {base}{path}/{model}:streamGenerateContent?alt=sse（流自然结束）
 internal object GeminiStreamFormat : ChatStreamFormat {
+    override val readsPastCompletion = true
 
     override fun buildRequest(request: ChatStreamRequest): Request = Request.Builder()
         // 模型名进路径段 + ?alt=sse 是协议开关，能力专有拼法留在能力侧
@@ -249,11 +249,16 @@ internal object GeminiStreamFormat : ChatStreamFormat {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return emptyList()
         val blockReason = obj["promptFeedback"]?.jsonObjectOrNull?.get("blockReason")?.jsonPrimitiveOrNull?.contentOrNull
         if (blockReason != null) return listOf(ChatStreamEvent.Failed("内容被拦截：$blockReason"))
+        obj["error"]?.jsonObjectOrNull?.let { error ->
+            return listOf(ChatStreamEvent.Failed(error["message"]?.jsonPrimitiveOrNull?.contentOrNull ?: "生成失败"))
+        }
         val candidates = obj["candidates"]?.jsonArrayOrNull ?: return emptyList()
         if (candidates.isEmpty()) return emptyList()
-        val content = candidates.first().jsonObjectOrNull?.get("content")?.jsonObjectOrNull ?: return emptyList()
-        val parts = content["parts"]?.jsonArrayOrNull ?: return emptyList()
-        return parts.flatMap { part -> part.jsonObjectOrNull?.let { geminiPartEvents(it) } ?: emptyList() }
+        val candidate = candidates.first().jsonObjectOrNull ?: return emptyList()
+        val parts = candidate["content"]?.jsonObjectOrNull?.get("parts")?.jsonArrayOrNull
+        val end = streamEnd(candidate["finishReason"]?.jsonPrimitiveOrNull?.contentOrNull, SuccessfulFinishReasons)
+        val events = parts.orEmpty().flatMap { part -> part.jsonObjectOrNull?.let { geminiPartEvents(it) }.orEmpty() }
+        return if (end == null) events else events + end
     }
 
     // usageMetadata 直接挂在 chunk 顶层
@@ -267,6 +272,4 @@ internal object GeminiStreamFormat : ChatStreamFormat {
         ).usage()
     }
 
-    // candidates[].finishReason 非空 = 本轮语义结束（Gemini 从不发 [DONE]）
-    override fun marksStreamEnd(payload: String): Boolean = FinishReasonPattern.containsMatchIn(payload)
 }

@@ -207,9 +207,9 @@ class MessageRepositoryImpl(
         )
         tx.run {
             messageDao.upsert(entity)
-            messagePartDao.persistParts(id, parts)
+            messagePartDao.persistParts(id, parts, stats?.contextBudget)
         }
-        return entity.toDomain(parts).recordCommitted(sessionId)
+        return entity.toDomain(parts, contextBudget = stats?.contextBudget).recordCommitted(sessionId)
     }
 
     override suspend fun regenerate(

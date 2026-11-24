@@ -19,6 +19,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -40,9 +42,9 @@ class GoalCompletionEntryAuditTest {
             as SendChatResult.Accepted
         assertEquals(AgentRunView.State.COMPLETED, f.queries.awaitRun(first.runId)?.state)
         testScheduler.runCurrent()
-        assertNotNull(f.runtime.kernel.goalFor("s").context("s"), "The tool retained real run authority")
         assertEquals(1, f.runtime.kernel.runs().count { it.source == RunSource.GOAL },
             "The FLOW terminal path must drive the active goal after its final reply commits")
+        assertEquals(Goal.Status.EXHAUSTED, f.runtime.kernel.goalFor("s").get("s")?.status)
     }
 
     @Test
@@ -55,12 +57,68 @@ class GoalCompletionEntryAuditTest {
         val retry = checkNotNull(f.commands.regenerate("s", original, "retry"))
         assertEquals(AgentRunView.State.COMPLETED, f.queries.awaitRun(retry)?.state)
         testScheduler.runCurrent()
-        assertNotNull(f.runtime.kernel.goalFor("s").context("s"), "The tool retained real run authority")
         assertEquals(1, f.runtime.kernel.runs().count { it.source == RunSource.GOAL },
             "The regeneration terminal path must drive the active goal after its reply commits")
     }
 
-    private fun fixture(scope: CoroutineScope, scripts: List<List<ChatStreamEvent>>, mode: RunMode): Fixture {
+    @Test
+    fun `each successful FREE or FLOW turn consumes exactly one continuation budget`() = runTest {
+        for (mode in RunMode.entries) {
+            val f = fixture(backgroundScope, listOf(goalCall()) + answers("first", "second", "third"), mode, maxTurns = 2)
+            val first = f.send.send(SendChat("s", NewChat("a", "m"), parts("finish work"), "first", null))
+                as SendChatResult.Accepted
+            assertEquals(AgentRunView.State.COMPLETED, f.queries.awaitRun(first.runId)?.state)
+            testScheduler.runCurrent()
+            assertEquals(2, f.runtime.kernel.runs().count { it.source == RunSource.GOAL }, mode.name)
+            assertEquals(4, f.stream.calls, mode.name)
+            assertEquals(Goal.Status.EXHAUSTED, f.runtime.kernel.goalFor("s").get("s")?.status)
+        }
+    }
+
+    @Test
+    fun `failed FREE and FLOW turns keep the goal without automatically replaying work`() = runTest {
+        for (mode in RunMode.entries) {
+            val f = fixture(backgroundScope, listOf(goalCall(), listOf(ChatStreamEvent.Failed("rejected", 400))), mode)
+            val first = f.send.send(SendChat("s", NewChat("a", "m"), parts("finish work"), "first", null))
+                as SendChatResult.Accepted
+            assertEquals(AgentRunView.State.FAILED, f.queries.awaitRun(first.runId)?.state)
+            testScheduler.runCurrent()
+            assertEquals(Goal.Status.ACTIVE, f.runtime.kernel.goalFor("s").get("s")?.status)
+            assertEquals(0, f.runtime.kernel.runs().count { it.source == RunSource.GOAL }, mode.name)
+        }
+    }
+
+    @Test
+    fun `stopping FREE or FLOW after goal creation prevents a continuation`() = runTest {
+        for (mode in RunMode.entries) {
+            val f = fixture(backgroundScope, listOf(goalCall()) + answers("never complete"), mode)
+            f.stream.onRequest = { step -> if (step == 2) f.commands.stopSession("s") }
+            val first = f.send.send(SendChat("s", NewChat("a", "m"), parts("finish work"), "first", null))
+                as SendChatResult.Accepted
+            assertEquals(AgentRunView.State.CANCELLED, f.queries.awaitRun(first.runId)?.state)
+            testScheduler.runCurrent()
+            assertEquals(0, f.runtime.kernel.runs().count { it.source == RunSource.GOAL }, mode.name)
+        }
+    }
+
+    @Test
+    fun `external goal continuation does not acquire interactive authority`() = runTest {
+        val f = fixture(backgroundScope, listOf(goalCall()) + answers("unfinished", "continued"), RunMode.FREE)
+        var continuationObserved = false
+        f.stream.onRequest = { step -> if (step == 3) {
+            val context = checkNotNull(f.runtime.kernel.goalFor("s").context("s"))
+            assertNull(context.authority)
+            assertFalse(context.userInitiated)
+            continuationObserved = true
+        } }
+        val first = f.commands.submitExternal("s", parts("finish work"))
+        assertEquals(AgentRunView.State.COMPLETED, f.queries.awaitRun(first)?.state)
+        testScheduler.runCurrent()
+        assertEquals(true, continuationObserved)
+        assertEquals(1, f.runtime.kernel.runs().count { it.source == RunSource.GOAL })
+    }
+
+    private fun fixture(scope: CoroutineScope, scripts: List<List<ChatStreamEvent>>, mode: RunMode, maxTurns: Int = 1): Fixture {
         val declaration = object : Tool {
             override val definition = ToolDefinition("goal_set", "Set a goal", JsonObject(emptyMap()),
                 ToolSource.LOCAL, GOAL_TOOL_ID)
@@ -71,7 +129,9 @@ class GoalCompletionEntryAuditTest {
             check(name == "goal_set")
             // The real GoalSetTool's state mutation, using the production identity and GoalAccess.
             f.runtime.kernel.goalFor(identity.sessionId).set(identity.sessionId,
-                Goal("Finish work", maxTurns = 1), identity.context.continuation())
+                Goal("Finish work", maxTurns = maxTurns), identity.context.continuation())
+            assertNotNull(f.runtime.kernel.goalFor(identity.sessionId).context(identity.sessionId),
+                "Goal creation retains its actual run context until completion or exhaustion")
             ToolResultContent("Goal set; this unfinished task will continue after the current turn.")
         }
         f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(config = SessionConfig(

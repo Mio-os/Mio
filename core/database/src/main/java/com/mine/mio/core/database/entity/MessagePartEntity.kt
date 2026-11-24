@@ -42,5 +42,6 @@ data class MessagePartEntity(
     companion object {
         // 回执交付边界是聊天展示元数据，全文检索与正文统计应跳过。
         const val RECEIPT_PLACEMENT = "receipt_placement"
+        const val CONTEXT_BUDGET = "context_budget"
     }
 }

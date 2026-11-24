@@ -94,7 +94,7 @@ class AgentRuntimeFactory(
             sessionRepo = sessions, resolver = resolver, modelRepo = models, messageRepo = messages,
             budget = budget, presenter = committer, runner = { generation },
             nextId = ::nextId, reload = { timeline.changed(it) }, errorText = ::generationErrorText,
-            onGoalCheck = goal::check, automationTasks = automationTasks, automationPresets = presets,
+            automationTasks = automationTasks, automationPresets = presets,
         )
         val flow = FlowTurnService(
             { generation }, sessions, models, messages, flowRepo,
@@ -106,7 +106,7 @@ class AgentRuntimeFactory(
             presenter = committer, sessionRepo = sessions, resolver = resolver, messageRepo = messages,
             reload = { timeline.changed(it) }, errorText = ::generationErrorText, onFailure = { _, _ -> },
             prepareUser = com.mine.mio.core.agent.orchestrate.UserTurnPreparation(messages, sessions, budget, greetings, timeline::changed),
-            onPreparedSendFinished = goal::check,
+            onConversationCompleted = goal::check,
         )
         kernel.createSessionFn = { id ->
             assistants.getById(id)?.let { assistant ->

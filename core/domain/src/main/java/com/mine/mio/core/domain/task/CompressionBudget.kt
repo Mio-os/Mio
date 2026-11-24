@@ -56,20 +56,41 @@ object CompressionBudget {
     // 当前发送窗口的历史规模：锚点 = 窗口内最近一条带 usage 的消息（含其自身输出），其后与输入用字符估算补齐
     fun historyTokens(chain: List<ChatMessage>, pendingInput: String = ""): Int {
         val window = chain.subList(ChainWindow.foldStartIndex(chain), chain.size)
-        val anchor = window.indexOfLast { ((it.lastUsage ?: it.usage)?.promptTokens ?: 0) > 0 }
+        val anchor = window.indexOfLast {
+            (it.stats?.contextBudget?.promptTokens ?: (it.lastUsage ?: it.usage)?.promptTokens ?: 0) > 0
+        }
         val anchorTokens = if (anchor < 0) {
             0
         } else {
             val anchorMsg = window[anchor]
-            val anchorUsage = anchorMsg.lastUsage ?: anchorMsg.usage
-            val prompt = anchorUsage?.promptTokens ?: 0
-            // 下一次请求会回放上一轮助手的最终输出：优先用末轮真实 completionTokens，未报则估算末尾文本防低估且不重复计已进 prompt 的工具段。
-            val output = anchorUsage?.completionTokens?.takeIf { it > 0 }
-                ?: estimateTokens(trailingOutputText(anchorMsg))
-            prompt + output
+            val checkpoint = anchorMsg.stats?.contextBudget
+            if (checkpoint != null) {
+                checkpoint.promptTokens + checkpoint.completionTokens +
+                    (replayTokens(anchorMsg.parts) - checkpoint.coveredReplyTokens).coerceAtLeast(0)
+            } else {
+                val anchorUsage = anchorMsg.lastUsage ?: anchorMsg.usage
+                val prompt = anchorUsage?.promptTokens ?: 0
+                val output = anchorUsage?.completionTokens?.takeIf { it > 0 }
+                    ?: estimateTokens(trailingOutputText(anchorMsg))
+                // 旧消息没有请求覆盖位置，不能推断工具结果已被哪轮消费；仅旧记录保守补计结果。
+                prompt + output + anchorMsg.parts.filterIsInstance<ChatMessagePart.Tool>().sumOf { estimateTokens(it.content) }
+            }
         }
         val tail = if (anchor < 0) window else window.subList(anchor + 1, window.size)
         return anchorTokens + estimateMessagesTokens(tail) + estimateTokens(pendingInput)
+    }
+
+    /** 当前回复会再次回放的内容；按分片计量，追加结果不受相邻正文合并/空白过滤影响。 */
+    fun replayTokens(parts: List<ChatMessagePart>): Int = parts.sumOf { part ->
+        when (part) {
+            is ChatMessagePart.Text -> estimateTokens(part.content.takeIf { it.isNotBlank() }.orEmpty())
+            is ChatMessagePart.Summary -> estimateTokens(part.content)
+            is ChatMessagePart.Tool -> if (com.mine.mio.core.domain.prompt.memory.StorySceneMemory.isSubmission(part)) 0
+                else estimateTokens(part.arguments) + estimateTokens(part.content)
+            is ChatMessagePart.A2ui -> estimateTokens(part.raw)
+            is ChatMessagePart.Document -> attachmentTokens(part)
+            else -> 0
+        }
     }
 
     // 锚定消息末段输出文本（最后一个 Tool 之后的正文，用于网关未报 completionTokens 时补估而不与 lastUsage.promptTokens 重复计量）

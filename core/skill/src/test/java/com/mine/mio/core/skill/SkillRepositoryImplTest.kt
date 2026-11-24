@@ -136,6 +136,17 @@ class SkillRepositoryImplTest {
     }
 
     @Test
+    fun `带 md 后缀的目录技能不冒充另一个平铺技能`() = runTest {
+        val (repo, _) = newRepo()
+        assertTrue(repo.create("report.md"))
+        assertTrue(repo.writeText("report.md", "SKILL.md", "保留正文"))
+        assertNull(repo.tree("report", ""))
+        assertFalse(repo.writeText("report", "SKILL.md", "覆盖"))
+        assertFalse(repo.delete("report"))
+        assertEquals("保留正文", repo.readText("report.md", "SKILL.md"))
+    }
+
+    @Test
     fun brokenSkillMdStillListedWithFallbackDescription() = runTest {
         val (repo, dir) = newRepo()
         val skillDir = File(dir, "broken").apply { mkdirs() }
@@ -159,13 +170,19 @@ class SkillRepositoryImplTest {
     }
 
     @Test
-    fun `平铺单文件技能可读可删且拒绝越界`() = runTest {
+    fun `平铺单文件技能可浏览读写删除且拒绝越界`() = runTest {
         val (repo, dir) = newRepo()
         File(dir, "flat-demo.md").writeText("---\nname: flat-demo\ndescription: 平铺技能\n---\n执行步骤正文")
         val listed = repo.list().summaries
         assertTrue(listed.any { it.name == "flat-demo" && it.hasSkillMd })
         val content = repo.readText("flat-demo", SkillFrontmatter.FILE_NAME)
         assertTrue(content != null && "执行步骤正文" in content)
+        assertEquals(listOf("SKILL.md"), repo.tree("flat-demo", "")!!.map { it.relPath })
+        assertTrue(repo.writeText("flat-demo", "SKILL.md", "更新后的正文"))
+        assertEquals("更新后的正文", File(dir, "flat-demo.md").readText())
+        assertEquals("更新后的正文", repo.readText("flat-demo", "SKILL.md"))
+        assertFalse(repo.writeText("flat-demo", "../outside.md", "越界"))
+        assertFalse(repo.writeText("flat-demo", "other.txt", "平铺不存在附属目录"))
         assertNull(repo.readText("flat-demo", "other.txt"))
         assertTrue(repo.delete("flat-demo"))
         assertFalse(File(dir, "flat-demo.md").exists())

@@ -64,7 +64,7 @@ interface MessagePartDao {
         JOIN message m ON m.id = mp.message_id
         JOIN session s ON s.id = m.session_id
         JOIN assistant a ON a.id = s.assistant_id
-        WHERE mp.type != '${MessagePartEntity.RECEIPT_PLACEMENT}'
+        WHERE mp.type NOT IN ('${MessagePartEntity.RECEIPT_PLACEMENT}', '${MessagePartEntity.CONTEXT_BUDGET}')
         GROUP BY mp.type, a.id, a.name, a.avatar
         ORDER BY MIN(mp.rowid)
         """
@@ -129,7 +129,7 @@ interface MessagePartDao {
         FROM message_part mp
         INNER JOIN message m ON m.id = mp.message_id
         WHERE mp.content LIKE :pattern ESCAPE '\'
-          AND mp.type != '${MessagePartEntity.RECEIPT_PLACEMENT}'
+          AND mp.type NOT IN ('${MessagePartEntity.RECEIPT_PLACEMENT}', '${MessagePartEntity.CONTEXT_BUDGET}')
           AND (:sessionId IS NULL OR m.session_id = :sessionId)
         ORDER BY m.created_at DESC
         LIMIT :limit

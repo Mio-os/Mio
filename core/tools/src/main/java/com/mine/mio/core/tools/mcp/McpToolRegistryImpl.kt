@@ -7,22 +7,24 @@ import com.mine.mio.core.domain.tool.McpOAuthCoordinator
 import com.mine.mio.core.domain.tool.McpServerStatus
 import com.mine.mio.core.domain.tool.McpToolRegistry
 import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.McpServer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
-// McpToolRegistry 实现：按 serverId 持有 client/session/工具缓存（支持 2026-07-28 ttlMs 缓存过期），
-// 暴露连接状态流与协议/鉴权诊断流。
+// 每个服务器的 Entry 是一次连接代次：客户端、工具缓存及诊断只能由当前代次发布。
+// 失效立即撤下目录；已接纳的调用仍用原客户端完成，最后一个调用退出后关闭原会话。
 class McpToolRegistryImpl(
     base: OkHttpClient,
     private val settings: ToolSettingsRepository,
@@ -30,114 +32,178 @@ class McpToolRegistryImpl(
     private val imageOutDir: File? = null,
     private val backgroundTasks: McpBackgroundTaskManager? = null,
 ) : McpToolRegistry {
+    private data class CachedTools(val tools: List<Tool>, val expiresAtMs: Long?)
 
-    private data class CachedTools(
-        val signature: String,
-        val tools: List<Tool>,
-        val expiresAtMs: Long? = null,
-    ) {
-        fun isExpired(nowMs: Long): Boolean = expiresAtMs != null && nowMs >= expiresAtMs
+    private class Entry(val id: String, val signature: String, val client: McpClient) {
+        val discovery = Mutex()
+        var cached: CachedTools? = null
+        var status: McpServerStatus? = null
+        var connection: McpConnectionState? = null
+        var users = 0
+        var retired = false
     }
 
-    private data class ClientEntry(val signature: String, val client: McpClient)
-
-    // 共享连接池；读超时 0 给旧式 SSE 长连接用，HTTP POST 超时由 McpClient 打到 Call.timeout()。
-    private val http = base.newBuilder()
-        .readTimeout(0, TimeUnit.MILLISECONDS)
-        .build()
-
+    private val http = base.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
     private val json = Json { ignoreUnknownKeys = true }
-
-    private val clients = ConcurrentHashMap<String, ClientEntry>()
-    private val toolsCache = ConcurrentHashMap<String, CachedTools>()
-
+    private val gate = Any()
+    private val entries = mutableMapOf<String, Entry>()
     private val _connectionStates = MutableStateFlow<Map<String, McpConnectionState>>(emptyMap())
     override val connectionStates: StateFlow<Map<String, McpConnectionState>> = _connectionStates.asStateFlow()
-
     private val _serverStatuses = MutableStateFlow<Map<String, McpServerStatus>>(emptyMap())
     override val serverStatuses: StateFlow<Map<String, McpServerStatus>> = _serverStatuses.asStateFlow()
 
-    override suspend fun listTools(server: McpServer): List<Tool> {
-        val now = System.currentTimeMillis()
-        val sig = server.connectionSignature()
-        toolsCache[server.id]?.takeIf { it.signature == sig && !it.isExpired(now) }?.let { return it.tools }
-        val client = clientFor(server)
-        try {
-            val snapshot = client.listTools()
-            val supportsBg = backgroundTasks != null && snapshot.status.supportsTasks
-            // visibility=["app"] 的工具仅向 MCP App 页面开放，不暴露给模型工具清单。
-            val tools = snapshot.tools
-                .filter { it.mcpUi?.visibleToModel != false }
-                .map { McpTool(client, it, supportsBackgroundTask = supportsBg) }
-            val expiresAt = snapshot.ttlMs?.let { now + it }
-            toolsCache[server.id] = CachedTools(sig, tools, expiresAt)
-            _serverStatuses.update { it + (server.id to snapshot.status) }
-            return tools
-        } catch (e: Exception) {
-            val status = if (e is McpException && e.isAuthRequired) {
-                McpServerStatus(authRequired = true, authChallenge = e.wwwAuthenticate, errorMessage = e.message)
-            } else {
-                client.status.copy(errorMessage = e.message ?: "连接失败")
+    override suspend fun listTools(server: McpServer): List<Tool> = discover(entryFor(server))
+
+    private suspend fun discover(entry: Entry): List<Tool> = useEntry(entry) {
+        entry.discovery.withLock {
+            val now = System.currentTimeMillis()
+            val cached = synchronized(gate) {
+                requireCurrent(entry)
+                entry.cached?.takeIf { it.expiresAtMs == null || now < it.expiresAtMs }
             }
-            _serverStatuses.update { it + (server.id to status) }
-            throw e
+            if (cached != null) return@withLock cached.tools
+            try {
+                val snapshot = entry.client.listTools()
+                val supportsBg = backgroundTasks != null && snapshot.status.supportsTasks
+                val tools = snapshot.tools.filter { it.mcpUi?.visibleToModel != false }.map { definition ->
+                    val delegate = McpTool(entry.client, definition, supportsBackgroundTask = supportsBg)
+                    object : Tool {
+                        override val definition = delegate.definition
+                        override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) =
+                            useEntry(entry) { delegate.invoke(arguments, call) }
+                    }
+                }
+                synchronized(gate) {
+                    requireCurrent(entry)
+                    entry.cached = CachedTools(tools, snapshot.ttlMs?.let { now + it })
+                    entry.status = snapshot.status
+                    publishLocked()
+                }
+                tools
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                synchronized(gate) {
+                    if (entries[entry.id] === entry) {
+                        entry.status = if (e is McpException && e.isAuthRequired) {
+                            McpServerStatus(authRequired = true, authChallenge = e.wwwAuthenticate, errorMessage = e.message)
+                        } else entry.client.status.copy(errorMessage = e.message ?: "连接失败")
+                        publishLocked()
+                    }
+                }
+                throw e
+            }
         }
     }
 
-    private fun clientFor(server: McpServer): McpClient {
-        val sig = server.connectionSignature()
-        val existing = clients[server.id]
-        if (existing != null && existing.signature == sig) return existing.client
-        val created = ClientEntry(sig, McpClient(http, json, server, longTaskOf(server.id), oauth, imageOutDir, backgroundTasks))
-        clients.put(server.id, created)?.client?.close()
-        toolsCache.remove(server.id)
-        return created.client
+    private fun entryFor(server: McpServer): Entry = synchronized(gate) {
+        val signature = server.connectionSignature()
+        entries[server.id]?.takeIf { it.signature == signature }?.let { return@synchronized it }
+        val entry = Entry(server.id, signature,
+            McpClient(http, json, server, longTaskOf(server.id), oauth, imageOutDir, backgroundTasks))
+        entries.put(server.id, entry)?.let(::retireLocked)
+        publishLocked()
+        entry
+    }
+
+    private suspend fun <T> useEntry(entry: Entry, block: suspend () -> T): T {
+        synchronized(gate) { requireCurrent(entry); entry.users++ }
+        return try { block() } finally {
+            synchronized(gate) {
+                entry.users--
+                if (entry.retired && entry.users == 0) entry.client.close()
+            }
+        }
+    }
+
+    private fun requireCurrent(entry: Entry) {
+        if (entries[entry.id] !== entry) throw McpException(-1, "MCP 服务器配置已变更，请重新发现工具")
+    }
+
+    private fun retireLocked(entry: Entry) {
+        entry.retired = true
+        if (entry.users == 0) entry.client.close()
+    }
+
+    private fun publishLocked() {
+        _connectionStates.value = entries.mapNotNull { (id, e) -> e.connection?.let { id to it } }.toMap()
+        _serverStatuses.value = entries.mapNotNull { (id, e) -> e.status?.let { id to it } }.toMap()
     }
 
     private fun McpServer.connectionSignature(): String =
         "${transport.name}\u0000$url\u0000$command\u0000${args.joinToString("\u0001")}\u0000$headersJson"
 
-    override suspend fun readResource(server: McpServer, uri: String): McpAppResource =
-        clientFor(server).readResource(uri)
+    override suspend fun readResource(server: McpServer, uri: String): McpAppResource {
+        val entry = entryFor(server)
+        return useEntry(entry) { entry.client.readResource(uri) }
+    }
 
-    override suspend fun callAppTool(server: McpServer, name: String, arguments: JsonObject): JsonElement =
-        clientFor(server).callToolRaw(name, arguments)
+    override suspend fun callAppTool(server: McpServer, name: String, arguments: JsonObject): JsonElement {
+        val entry = entryFor(server)
+        return useEntry(entry) { entry.client.callToolRaw(name, arguments) }
+    }
 
     private fun longTaskOf(serverId: String): suspend () -> Boolean =
         { serverId in settings.mcpLongTaskServerIds.first() }
 
-    override fun cachedTools(): List<Tool> = toolsCache.values.flatMap { it.tools }
+    override fun cachedTools(): List<Tool> = synchronized(gate) {
+        entries.values.flatMap { it.cached?.tools.orEmpty() }
+    }
 
-    override fun cachedToolCounts(): Map<String, Int> = toolsCache.mapValues { it.value.tools.size }
+    override fun cachedToolCounts(): Map<String, Int> = synchronized(gate) {
+        entries.mapNotNull { (id, e) -> e.cached?.let { id to it.tools.size } }.toMap()
+    }
 
     override suspend fun check(server: McpServer) {
-        _connectionStates.update { it + (server.id to McpConnectionState.Checking) }
+        val entry = entryFor(server)
+        synchronized(gate) {
+            if (entries[entry.id] !== entry) return
+            entry.connection = McpConnectionState.Checking
+            publishLocked()
+        }
         if (server.url.isBlank()) {
-            invalidate(server.id)
-            _connectionStates.update { it + (server.id to McpConnectionState.Failed) }
-            _serverStatuses.update { it + (server.id to McpServerStatus(errorMessage = "请填写服务器地址")) }
+            synchronized(gate) {
+                if (entries[entry.id] === entry) {
+                    entry.connection = McpConnectionState.Failed
+                    entry.status = McpServerStatus(errorMessage = "请填写服务器地址")
+                    publishLocked()
+                }
+            }
             return
         }
         try {
-            listTools(server)
-            _connectionStates.update { it + (server.id to McpConnectionState.Connected) }
-        } catch (e: Exception) {
-            val lastStatus = _serverStatuses.value[server.id]
-            invalidate(server.id)
-            _connectionStates.update { it + (server.id to McpConnectionState.Failed) }
-            if (lastStatus != null) {
-                _serverStatuses.update { it + (server.id to lastStatus) }
+            discover(entry)
+            synchronized(gate) {
+                if (entries[entry.id] === entry) {
+                    entry.connection = McpConnectionState.Connected
+                    publishLocked()
+                }
+            }
+        } catch (e: CancellationException) {
+            synchronized(gate) {
+                if (entries[entry.id] === entry) {
+                    entry.connection = McpConnectionState.Idle
+                    publishLocked()
+                }
+            }
+            throw e
+        } catch (_: Exception) {
+            synchronized(gate) {
+                if (entries[entry.id] === entry) {
+                    entry.cached = null
+                    entry.connection = McpConnectionState.Failed
+                    publishLocked()
+                }
             }
         }
     }
 
-    // 供 UI 发起 OAuth 时携带上次 401 响应的 WWW-Authenticate 头（若有）。
-    internal fun lastWwwAuthenticate(serverId: String): String? = clients[serverId]?.client?.lastWwwAuthenticate
+    internal fun lastWwwAuthenticate(serverId: String): String? = synchronized(gate) {
+        entries[serverId]?.client?.lastWwwAuthenticate
+    }
 
-    override fun invalidate(serverId: String) {
-        clients.remove(serverId)?.client?.close()
-        toolsCache.remove(serverId)
-        _connectionStates.update { it - serverId }
-        _serverStatuses.update { it - serverId }
+    override fun invalidate(serverId: String) = synchronized(gate) {
+        entries.remove(serverId)?.let(::retireLocked)
+        publishLocked()
     }
 }

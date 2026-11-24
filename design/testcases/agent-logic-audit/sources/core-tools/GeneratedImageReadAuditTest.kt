@@ -58,9 +58,12 @@ class GeneratedImageReadAuditTest {
             override suspend fun <T> consume(access: AdvancedImageAccess, prompt: String,
                 aspectRatio: String, deliver: suspend (ImageBytes) -> T): T = deliver(ImageBytes { it.write(original.readBytes()) })
         }
-        val media = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(MediaRepository::class.java)) { _, method, _ ->
-            check(method.name == "publishCreation")
-            StoredMediaImage(reference, original)
+        val media = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(MediaRepository::class.java)) { _, method, args ->
+            when (method.name) {
+                "publishCreation" -> StoredMediaImage(reference, original)
+                "localCopy" -> original.takeIf { args[0] == reference }
+                else -> error("Unexpected media operation: ${method.name}")
+            }
         } as MediaRepository
         val generator = AdvancedImageGenTool(selection, assistants, sessions,
             AdvancedImageGenerationService(profiles, transport), media)
@@ -71,7 +74,7 @@ class GeneratedImageReadAuditTest {
         assertEquals(reference, generated.images.single())
         assertTrue(original.isFile)
 
-        val reader = ReadImageTool(listOf(directory), directory.resolve("read-cache"))
+        val reader = ReadImageTool(listOf(directory), directory.resolve("read-cache"), media)
         val readArgs = buildJsonObject { put("path", generated.images.single()) }
         val read = reader.invoke(readArgs, ToolCallContext(reader, reader.definition.name, readArgs, "s"))
         assertFalse(read.isError, "A generated, locally present artifact should resolve for inspection: ${read.text}")

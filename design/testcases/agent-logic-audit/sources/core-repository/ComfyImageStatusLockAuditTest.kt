@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -30,6 +31,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
@@ -73,7 +75,12 @@ class ComfyImageStatusLockAuditTest {
                 // A local status lookup must not depend on that remote request completing.
                 val disk = Json.parseToJsonElement(dir.resolve("journal/${job.id}.json").readText()).jsonObject
                 assertEquals("生成中", disk.getValue("job").jsonObject.getValue("state").jsonPrimitive.content)
-                withTimeoutOrNull(750) { repository.get(job.id, "session:s") }
+                withTimeoutOrNull(750) {
+                    val current = repository.get(job.id, "session:s")
+                    assertNull(repository.get(job.id, "session:other"))
+                    assertEquals("生成中", repository.jobs.first().single().state)
+                    current
+                }
             } finally {
                 release.countDown()
                 worker.cancelAndJoin()

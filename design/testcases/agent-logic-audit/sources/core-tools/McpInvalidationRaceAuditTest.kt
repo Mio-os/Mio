@@ -19,6 +19,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class McpInvalidationRaceAuditTest {
@@ -52,14 +53,16 @@ class McpInvalidationRaceAuditTest {
         val registry = McpToolRegistryImpl(OkHttpClient(), Settings())
         try {
             val oldConfig = McpServer("server", "Service", url = "http://127.0.0.1:${server.address.port}/old")
-            val discovery = async { registry.listTools(oldConfig) }
+            val discovery = async { runCatching { registry.listTools(oldConfig) } }
             withTimeout(5000) { oldListEntered.await() }
             // Production mio.mcp.upsert persists the new config and invokes this invalidation.
             registry.invalidate(oldConfig.id)
             val updated = oldConfig.copy(url = "http://127.0.0.1:${server.address.port}/new")
             registry.listTools(updated)
             releaseOldList.countDown()
-            withTimeout(5000) { discovery.await() }
+            val obsolete = withTimeout(5000) { discovery.await() }
+            assertTrue(obsolete.exceptionOrNull() is McpException,
+                "Discovery admitted with the old configuration must explicitly fail after invalidation")
 
             // ToolCatalog.resolveTool/currentTools consume this cache without another discovery.
             val tool = registry.cachedTools().single()

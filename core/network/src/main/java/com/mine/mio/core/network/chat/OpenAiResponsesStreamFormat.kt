@@ -199,7 +199,11 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
                 obj.string("delta")?.takeIf { it.isNotEmpty() }?.let { listOf(ChatStreamEvent.TextDelta(it)) }.orEmpty()
 
             // 无 [DONE] 哨兵：completed 就是本轮结束信号
-            "response.completed", "response.incomplete" -> listOf(ChatStreamEvent.Done())
+            "response.completed" -> listOf(ChatStreamEvent.Done())
+            "response.incomplete" -> listOf(incompleteStream(
+                obj["response"]?.jsonObjectOrNull?.get("incomplete_details")?.jsonObjectOrNull?.string("reason")
+                    ?: "response.incomplete",
+            ))
 
             "response.failed" -> listOf(ChatStreamEvent.Failed(failureMessage(obj) ?: "生成失败"))
 
