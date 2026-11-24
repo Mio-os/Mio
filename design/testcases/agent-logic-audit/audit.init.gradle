@@ -1,0 +1,64 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.gradle.api.tasks.testing.Test
+
+def auditRelative = 'design/testcases/agent-logic-audit'
+def suiteFor = { root -> new JsonSlurper().parse(new File(root, auditRelative + '/suite.json')) }
+
+gradle.beforeProject { p ->
+    if (p.findProperty('agentAuditMode') != 'Repro') return
+    def entries = suiteFor(p.rootDir).reproductions.findAll { it.module == p.path }
+    if (entries.isEmpty()) return
+    def sourceDir = new File(p.rootDir, auditRelative + '/sources/' + p.path.substring(1).replace(':', '-'))
+    p.pluginManager.withPlugin('org.jetbrains.kotlin.jvm') {
+        p.extensions.getByName('kotlin').sourceSets.getByName('test').kotlin.srcDir(sourceDir)
+    }
+    def addAndroid = {
+        p.extensions.getByName('android').sourceSets.getByName('test').kotlin.srcDir(sourceDir)
+    }
+    p.pluginManager.withPlugin('com.android.library') { addAndroid() }
+    p.pluginManager.withPlugin('com.android.application') { addAndroid() }
+}
+
+// AGP configures test report destinations late; finish audit configuration after its tasks exist.
+gradle.taskGraph.whenReady { graph ->
+    graph.allTasks.findAll { it instanceof Test }.each { Test t ->
+        def p = t.project
+        def suite = suiteFor(p.rootDir)
+        def mode = p.findProperty('agentAuditMode') ?: 'Repro'
+        def output = new File(p.findProperty('agentAuditOutput').toString(),
+            p.path.substring(1).replace(':', '-') + '/' + t.name)
+        output.mkdirs()
+        def casesFile = new File(output, 'cases.jsonl')
+        casesFile.text = ''
+        t.outputs.upToDateWhen { false }
+        t.reports.junitXml.outputLocation.set(new File(output, 'xml'))
+        t.reports.html.outputLocation.set(new File(output, 'html'))
+        t.binaryResultsDirectory.set(new File(output, 'binary'))
+        if (mode == 'Repro') {
+            suite.reproductions.findAll { it.module == p.path }.each { item ->
+                t.filter.includeTestsMatching(item.className)
+            }
+        } else if (p.path == ':app') {
+            t.filter.includeTestsMatching('com.mine.mio.di.*')
+            t.filter.includeTestsMatching('com.mine.mio.generation.*')
+        } else if (p.path == ':feature:chat') {
+            ['ChatSendLifecycleTest', 'FlowExecutionProjectionTest', 'SessionConfigRouteTest',
+             'VoiceInputConfigTest'].each { t.filter.includeTestsMatching('*' + it) }
+        }
+        t.afterTest { descriptor, result ->
+            def record = [className: descriptor.className, name: descriptor.name,
+                result: result.resultType.toString(),
+                failures: result.exceptions.collect { [type: it.class.name, message: it.message] }]
+            synchronized (casesFile) { casesFile.append(JsonOutput.toJson(record) + '\n', 'UTF-8') }
+        }
+        t.afterSuite { descriptor, result ->
+            if (descriptor.parent == null) {
+                def summary = [task: t.path, tests: result.testCount, failed: result.failedTestCount,
+                    skipped: result.skippedTestCount, passed: result.successfulTestCount]
+                new File(output, 'summary.json').setText(JsonOutput.prettyPrint(JsonOutput.toJson(summary)), 'UTF-8')
+                println('AUDIT_RESULT ' + JsonOutput.toJson(summary))
+            }
+        }
+    }
+}

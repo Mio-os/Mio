@@ -2,7 +2,7 @@
 
 2026-11-17 · 源码基线 `5d4d3fcf`。评估范围是 Android 宿主、Agent 业务运行时及 core 能力协作。判断依据包括 Gradle 依赖、生产入口和失败路径、现有单测、JVM 投递实验以及公开基准。评估以项目要求的严格两层架构为准。 [项目架构规则](../claude/architecture.md) · [主聊天与项目架构总览](主聊天与项目架构总览.md)
 
-当前实施及验证见 [P12 台账](../功能/Agent内核/待办清单.md#p12--严格两层架构与无头运行)。下文保留原审计基线。
+当前实施及验证见 [P12 台账](../功能/Agent内核/待办清单.md#p12--严格两层架构与无头运行)；2026-11-24 源码协作缺陷与复现见 [Agent 逻辑层协作审计](Agent逻辑层协作审计.md)。下文保留原审计基线。
 
 **Mio 已经具备可独立测试的 Agent 调度器和执行循环。完整生产运行时仍未通过严格两层验收。** AppFunctions 可以经 Android 服务调用内核，但执行装配依赖聊天宿主。部分自动化和后台反馈进一步依赖聊天页面启动订阅。最严重的后果是交叉会话自动化可以记录完成，却没有内核受理该轮。其中两条总线的冷订阅丢失已用编译后的生产类复现。 [外部服务](../../app/src/main/java/com/mine/mio/appfunctions/BaseMioKernelService.kt#L19) · [宿主接线](../../feature/chat/src/main/java/com/mine/mio/feature/chat/di/ChatModule.kt#L77) · [自动化投递](../../core/automation/src/main/java/com/mine/mio/core/automation/engine/AutomationOrchestrator.kt#L194)
 

@@ -1,0 +1,136 @@
+{
+  "baselineCommit": "000ce03e5",
+  "baselineTasks": [
+    ":core:model:test",
+    ":core:domain:test",
+    ":core:session:test",
+    ":core:agent:test",
+    ":core:kernel:test",
+    ":core:runtime:testDebugUnitTest",
+    ":core:flow:test",
+    ":core:database:testDebugUnitTest",
+    ":core:datastore:testDebugUnitTest",
+    ":core:network:testDebugUnitTest",
+    ":core:tools:testDebugUnitTest",
+    ":core:plugin:testDebugUnitTest",
+    ":core:browser:testDebugUnitTest",
+    ":core:knowledge:testDebugUnitTest",
+    ":core:workenv:testDebugUnitTest",
+    ":core:audio:testDebugUnitTest",
+    ":core:memory:testDebugUnitTest",
+    ":core:skill:test",
+    ":core:mobile:testDebugUnitTest",
+    ":core:automation:testDebugUnitTest",
+    ":core:repository:testDebugUnitTest",
+    ":core:backup:testDebugUnitTest",
+    ":core:comfy:test",
+    ":core:a2ui:test",
+    ":core:websandbox:testDebugUnitTest",
+    ":app:testDebugUnitTest",
+    ":feature:chat:testDebugUnitTest"
+  ],
+  "reproductions": [
+    {
+      "module": ":app",
+      "task": ":app:testDebugUnitTest",
+      "className": "com.mine.mio.di.GoalAuthorityWiringReproTest",
+      "source": "sources/app/GoalAuthorityWiringReproTest.kt"
+    },
+    {
+      "module": ":core:agent",
+      "task": ":core:agent:test",
+      "className": "com.mine.mio.core.agent.runtime.ToolBatchCancellationAuditTest",
+      "source": "sources/core-agent/ToolBatchCancellationAuditTest.kt"
+    },
+    {
+      "module": ":core:automation",
+      "task": ":core:automation:testDebugUnitTest",
+      "className": "com.mine.mio.core.automation.trigger.ScheduledDeliveryBlockingReproTest",
+      "source": "sources/core-automation/ScheduledDeliveryBlockingReproTest.kt"
+    },
+    {
+      "module": ":core:domain",
+      "task": ":core:domain:test",
+      "className": "com.mine.mio.core.domain.prompt.pipeline.ImageTurnAttributionAuditTest",
+      "source": "sources/core-domain/ImageTurnAttributionAuditTest.kt"
+    },
+    {
+      "module": ":core:domain",
+      "task": ":core:domain:test",
+      "className": "com.mine.mio.core.domain.task.AgentCompressionContextAuditTest",
+      "source": "sources/core-domain/AgentCompressionContextAuditTest.kt"
+    },
+    {
+      "module": ":core:kernel",
+      "task": ":core:kernel:test",
+      "className": "com.mine.mio.core.kernel.WorkspaceInboxRecoveryReproTest",
+      "source": "sources/core-kernel/WorkspaceInboxRecoveryReproTest.kt"
+    },
+    {
+      "module": ":core:memory",
+      "task": ":core:memory:testDebugUnitTest",
+      "className": "com.mine.mio.core.memory.store.MemoryResourceContractAuditTest",
+      "source": "sources/core-memory/MemoryResourceContractAuditTest.kt"
+    },
+    {
+      "module": ":core:network",
+      "task": ":core:network:testDebugUnitTest",
+      "className": "com.mine.mio.core.network.chat.TruncatedToolArgumentsAuditTest",
+      "source": "sources/core-network/TruncatedToolArgumentsAuditTest.kt"
+    },
+    {
+      "module": ":core:plugin",
+      "task": ":core:plugin:testDebugUnitTest",
+      "className": "com.mine.mio.core.plugin.PluginBridgeCancellationAuditTest",
+      "source": "sources/core-plugin/PluginBridgeCancellationAuditTest.kt"
+    },
+    {
+      "module": ":core:repository",
+      "task": ":core:repository:testDebugUnitTest",
+      "className": "com.mine.mio.core.repository.AutomationWorkspaceInheritanceAuditTest",
+      "source": "sources/core-repository/AutomationWorkspaceInheritanceAuditTest.kt"
+    },
+    {
+      "module": ":core:runtime",
+      "task": ":core:runtime:testDebugUnitTest",
+      "className": "com.mine.mio.core.runtime.FlowAttachmentDeliveryReproTest",
+      "source": "sources/core-runtime/FlowAttachmentDeliveryReproTest.kt"
+    },
+    {
+      "module": ":core:runtime",
+      "task": ":core:runtime:testDebugUnitTest",
+      "className": "com.mine.mio.core.runtime.PluginAssistantDeletionAuditTest",
+      "source": "sources/core-runtime/PluginAssistantDeletionAuditTest.kt"
+    },
+    {
+      "module": ":core:runtime",
+      "task": ":core:runtime:testDebugUnitTest",
+      "className": "com.mine.mio.core.runtime.PluginDaemonAuditTest",
+      "source": "sources/core-runtime/PluginDaemonAuditTest.kt"
+    },
+    {
+      "module": ":core:skill",
+      "task": ":core:skill:test",
+      "className": "com.mine.mio.core.skill.SkillResourceContractAuditTest",
+      "source": "sources/core-skill/SkillResourceContractAuditTest.kt"
+    },
+    {
+      "module": ":core:tools",
+      "task": ":core:tools:testDebugUnitTest",
+      "className": "com.mine.mio.core.tools.local.GeneratedImageReadAuditTest",
+      "source": "sources/core-tools/GeneratedImageReadAuditTest.kt"
+    },
+    {
+      "module": ":core:tools",
+      "task": ":core:tools:testDebugUnitTest",
+      "className": "com.mine.mio.core.tools.mcp.McpConfigRefreshAuditTest",
+      "source": "sources/core-tools/McpConfigRefreshAuditTest.kt"
+    },
+    {
+      "module": ":core:workenv",
+      "task": ":core:workenv:testDebugUnitTest",
+      "className": "com.mine.mio.core.workenv.linuxenv.BackgroundJobCancellationAuditTest",
+      "source": "sources/core-workenv/BackgroundJobCancellationAuditTest.kt"
+    }
+  ]
+}
