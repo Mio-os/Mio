@@ -35,15 +35,27 @@ fun BrowserPane(
             session.setPanelVisible(sessionId, false)
         }
     }
-    BrowserFloatingWindow(state, BrowserWindowActions(
-        onClose = { session.close(sessionId) },
-        onNumbers = { session.setNumbers(sessionId, !state.numbers) },
-        onPick = { session.setPicking(sessionId, !state.picking) },
-        onManual = { session.setManual(sessionId, !state.manual) },
-        onSelect = { session.select(sessionId, it) },
-        onStopPicking = { session.setPicking(sessionId, false) },
-        onVisibleChange = { session.setPanelVisible(sessionId, it) },
-    ), modifier)
+    BrowserFloatingWindow(
+        state = state,
+        actions = BrowserWindowActions(
+            onClose = { session.close(sessionId) },
+            onNumbers = { session.setNumbers(sessionId, !state.numbers) },
+            onPick = { session.setPicking(sessionId, !state.picking) },
+            onManual = { session.setManual(sessionId, !state.manual) },
+            onSelect = { session.select(sessionId, it) },
+            onStopPicking = { session.setPicking(sessionId, false) },
+            onVisibleChange = { session.setPanelVisible(sessionId, it) },
+            onNavigate = { session.navigateUser(sessionId, it) },
+            onBack = { session.goBackUser(sessionId) },
+            onForward = { session.goForwardUser(sessionId) },
+            onReloadOrStop = { session.reloadOrStopUser(sessionId) },
+            onNewTab = { session.newTabUser(sessionId) },
+            onSwitchTab = { session.switchTabUser(sessionId, it) },
+            onCloseTab = { session.closeTabUser(sessionId, it) },
+            onToggleDesktop = { session.toggleDesktopMode(sessionId) },
+        ),
+        modifier = modifier,
+    )
 }
 
 internal data class BrowserWindowActions(
@@ -54,4 +66,12 @@ internal data class BrowserWindowActions(
     val onSelect: (Int) -> Unit = {},
     val onStopPicking: () -> Unit = {},
     val onVisibleChange: (Boolean) -> Unit = {},
+    val onNavigate: (String) -> Unit = {},
+    val onBack: () -> Unit = {},
+    val onForward: () -> Unit = {},
+    val onReloadOrStop: () -> Unit = {},
+    val onNewTab: () -> Unit = {},
+    val onSwitchTab: (String) -> Unit = {},
+    val onCloseTab: (String) -> Unit = {},
+    val onToggleDesktop: () -> Unit = {},
 )

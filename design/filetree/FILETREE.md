@@ -104,31 +104,27 @@ Mio/  (D:\Mine\MineChat)
 │       └── startup-prof.txt          · 启动子集 profile（startup dex 布局优化专用）
 │
 ├── feature/                        · ② 功能模块层（19 页面各一 android-library，仅依赖 core:model + core:domain + core:designsystem；chat 另依赖 core:renderengine 渲染引擎 + core:highlight 语法高亮引擎）
-│   ├── browser/ · 固定网页视口的可移动等比浏览器浮窗
+│   ├── browser/ · 真浏览器多标签与独立比例浮窗 UI
 │   │   ├── build.gradle.kts · Android 和 Compose 配置
 │   │   ├── src/main/java/com/mine/mio/feature/browser/
-│   │   │   ├── BrowserPane.kt · 浏览器会话订阅、目标引用回调和浮窗装配
-│   │   │   ├── BrowserFloatingWindow.kt · 全铺内容、页面逻辑像素避让、键盘投影与单实例宿主
-│   │   │   ├── BrowserScaledLayout.kt · 固定逻辑尺寸测量与等比显示变换
-│   │   │   ├── BrowserViewport.kt · WebView 挂载、输入焦点与坐标轴接线
-│   │   │   ├── BrowserTouchHost.kt · 原生触摸和多指采样的逆变换入口
-│   │   │   ├── BrowserInputTransform.kt · 显示坐标轴与逆矩阵
-│   │   │   ├── BrowserWindowGeometry.kt · 默认全屏、30% 自动收起阈值、双向胶囊位置与窗口状态
-│   │   │   ├── BrowserWindowPlacement.kt · 页面相对控件行摆位与胶囊宿主安全区
-│   │   │   ├── BrowserWindowState.kt · 可保存的显示状态与窗内工具页选择
-│   │   │   ├── BrowserWindowMotion.kt · 按钮驱动的位置与比例动画
-│   │   │   ├── BrowserWindowGestures.kt · 三点、角部和胶囊共用的直接拖动手势
-│   │   │   ├── BrowserWindowControls.kt · 页面内半透明控件底座，随页面等比缩放
-│   │   │   ├── BrowserWindowChrome.kt · 铺满窗口的网页、站点状态与工具操作页
-│   │   │   ├── BrowserWindowCapsule.kt · 最小化胶囊、还原与双向自由拖动
-│   │   │   ├── BrowserWindowDimens.kt · 浮窗共享尺寸
+│   │   │   ├── BrowserPane.kt · 浏览器会话订阅、目标引用回调和浮窗动作装配
+│   │   │   ├── BrowserFloatingWindow.kt · 真实尺寸窗口宿主、最小化零触区保活与返回键网页后退
+│   │   │   ├── BrowserViewport.kt · 真实尺寸 WebView 挂载与焦点控制
+│   │   │   ├── BrowserTopBar.kt · 可编辑地址栏、2dp 加载进度条、刷新/停止与顶栏拖窗
+│   │   │   ├── BrowserBottomBar.kt · 底部 5 键导航栏（后退/前进/新建/窗口数/更多）与小窗缩放柄
+│   │   │   ├── BrowserTabSwitcher.kt · 多标签页管理面板（新建/切换/单个关闭）
+│   │   │   ├── BrowserWindowGeometry.kt · 全屏/小窗/胶囊几何与独立 9:16、3:4、16:9 小窗比例
+│   │   │   ├── BrowserWindowState.kt · 可保存的显示状态、地址编辑态与窗内子页选择
+│   │   │   ├── BrowserWindowMotion.kt · 按钮驱动的位置与尺寸平滑动效
+│   │   │   ├── BrowserWindowGestures.kt · 顶栏、角部缩放柄和胶囊共用的直接拖动手势
+│   │   │   ├── BrowserWindowChrome.kt · 完整浏览器外壳、空白新标签页与工具/比例/Agent 协作面板
+│   │   │   ├── BrowserWindowCapsule.kt · 最小化胶囊（站点/标签数/状态）、还原与双向自由拖动
+│   │   │   ├── BrowserWindowDimens.kt · 浏览器顶底栏与浮窗共享尺寸
 │   │   │   └── BrowserTargets.kt · 控件筛选、类型切换和目标列表
 │   │   ├── src/main/res/values/strings.xml · 浏览器界面文案
 │   │   └── src/test/java/com/mine/mio/feature/browser/
-│   │       ├── BrowserWindowGeometryTest.kt · 等比缩放、30% 阈值与窗口状态回归
-│   │       ├── BrowserWindowPlacementTest.kt · 页面相对摆位、缩窗包含与胶囊安全区回归
-│   │       ├── BrowserCapsulePositionTest.kt · 胶囊双向拖动、四边约束与位置保持回归
-│   │       └── BrowserInputTransformTest.kt · 单指、多指与祖先变换的坐标映射
+│   │       ├── BrowserWindowGeometryTest.kt · 独立小窗比例、真实重排、阈值收起与键盘投影回归
+│   │       └── BrowserCapsulePositionTest.kt · 胶囊双向拖动、四边约束与位置保持回归
 │   ├── chat/                       · 聊天核心（namespace com.mine.mio.feature.chat）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/renderengine/highlight；显式 androidx.core.ktx；buildConfig=true——高频日志埋点经 BuildConfig.DEBUG 加闸，release 由 R8 移除；androidTest 基建 testInstrumentationRunner + junit 三件套；testImplementation junit5 + coroutines-test〔虚拟时钟，协调器测试专用，零 APK 影响〕；implementation androidx.webkit〔A 壳 WebViewAssetLoader + WebMessageListener〕+ coil-svg〔A 类快照矢量解码 D12，T6〕；testOptions.unitTests.isReturnDefaultValues=true〔2026-10-18 r2：JVM 单测踏进 groupMessageParts 的 debug 日志路径，桩返回默认值而非抛 not mocked——只影响单测进程〕）
 │   │   ├── AndroidManifest.xml     · 模块清单：POST_NOTIFICATIONS（API 33+ 运行时权限）+ WRITE_EXTERNAL_STORAGE maxSdkVersion=28（**富内容 FileProvider 归 app 主清单单一实例**——同类名双声明合并期冲突，T8b 实证修）+ **enableOnBackInvokedCallback=true（2026-10-23：predictive back 系统总开关——不开则手势返回恒走传统模式，nav3 的 seek/跟手链路整体不生效）**
@@ -1354,13 +1350,16 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── BrowserHistoryTrace.kt · 导航调用与前后原生历史、索引和跳过条目的对照
 │   │   │   ├── BrowserLoadFailure.kt · 主框架失败的类别、请求地址、错误码及说明
 │   │   │   ├── BrowserPageNavigation.kt · 历史动作、导航提交与新快照确认
-│   │   │   ├── BrowserSession.kt · Activity 浏览器会话、动作和结果观察
-│   │   │   ├── BrowserState.kt · 控件快照、筛选、面板状态与表单校验回执
+│   │   │   ├── BrowserSession.kt · Activity 多标签浏览器会话、用户手动控制与 Agent 工具动作执行
+│   │   │   ├── BrowserSessionCoordinator.kt · 多标签页生命周期、暂停门与 WebView/WebChromeClient 导航回调协调器
+│   │   │   ├── BrowserTabRuntime.kt · 单标签运行时状态、地址栏输入解析与去 `; wv` UA 工具函数
+│   │   │   ├── BrowserState.kt · 控件快照、多标签摘要、面板状态与表单校验回执
 │   │   │   ├── BrowserTextWait.kt · 等待动作后新出现的文字并返回确认状态
 │   │   │   ├── BrowserTools.kt · browser_open、browser_observe、browser_act
-│   │   │   └── BrowserWebView.kt · 网页导航、独立 Profile 和 WebView 配置
+│   │   │   └── BrowserWebView.kt · 网页导航、独立 MioBrowser Profile、WebChromeClient 多窗口与 UA 配置
 │   │   └── src/test/java/com/mine/mio/core/browser/
 │   │       ├── BrowserActionObservationTest.kt · 重定向、页内导航、超时与文字证据的回归
+│   │       ├── BrowserAddressAndUaTest.kt · 地址栏 URL/域名/搜索解析与 `; wv` UA 剥离单测
 │   │       ├── BrowserFrameRelayTest.kt · 验证通道归属、来源、导航清理和过期动作
 │   │       ├── BrowserHistoryTraceTest.kt · 诊断回执关联原始调用、历史索引及重复 URL
 │   │       ├── BrowserLoadFailureTest.kt · HTTP、网络及证书失败、迟到回调与重新导航
@@ -3630,6 +3629,9 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── 方案.md           · 异步工具设计
 │   │   │   ├── 任务清单工具反馈修订方案.md · Todo 错误反馈、保存说明与验收边界
 │   │   │   └── 待办清单.md       · 全局 #50 分家台账
+│   │   ├── BrowserUse升级/        · 真浏览器多标签 UI、实测根因修复与统一高/低双层工具集（全局 #121）
+│   │   │   ├── 方案.md           · D1–D4 拍板与 M1–M3 分期方案
+│   │   │   └── 待办清单.md       · 全局 #121 分家台账
 │   │   ├── 沙箱微应用底座/        · `core:websandbox` 公共沙箱底座、插件独立页与 MCP Apps（全局 #120）
 │   │   │   ├── 方案.md           · D1–D8 拍板、隔离红线与 M1–M3 分期设计
 │   │   │   └── 待办清单.md       · 全局 #120 分家台账

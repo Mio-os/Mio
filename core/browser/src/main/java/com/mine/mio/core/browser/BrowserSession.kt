@@ -1,9 +1,6 @@
 package com.mine.mio.core.browser
 
 import android.app.Activity
-import android.webkit.WebView
-import androidx.webkit.WebViewFeature
-import com.mine.mio.core.tools.webview.releaseWebView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,113 +15,189 @@ class BrowserSession {
     private val mutableState = MutableStateFlow<BrowserPanelState?>(null)
     val state = mutableState.asStateFlow()
     private val operations = Mutex()
-    private var pageInvalidation = BrowserPageInvalidation()
-    private var activity: Activity? = null
-    private var foreground = false
-    private var bridge: BrowserBridge? = null
-    private var selectionSequence = 0L
-    private val progress = BrowserNavigationProgress()
-    private val pauseGate = BrowserPauseGate<WebView>(WebView::onPause, WebView::onResume)
+    private val core = BrowserSessionCoordinator(mutableState)
 
     fun setForeground(owner: Activity, visible: Boolean) {
-        if (visible && activity !== owner) { release(); activity = owner }
-        if (activity === owner) { foreground = visible; pauseGate.setForeground(visible) }
+        if (visible && core.activity !== owner) { core.release(); core.activity = owner }
+        if (core.activity === owner) { core.foreground = visible; core.pauseGate.setForeground(visible) }
     }
 
     fun setPanelVisible(sessionId: String, visible: Boolean) {
-        if (mutableState.value?.sessionId == sessionId) pauseGate.setPanelVisible(visible)
+        if (core.ownerSessionId == sessionId) core.pauseGate.setPanelVisible(visible)
     }
 
     fun destroy(owner: Activity) {
-        if (activity !== owner) return
-        release(); activity = null; foreground = false
+        if (core.activity !== owner) return
+        core.release(); core.activity = null; core.foreground = false
     }
 
-    fun close(sessionId: String) { if (mutableState.value?.sessionId == sessionId) release() }
+    fun close(sessionId: String) { if (core.ownerSessionId == sessionId) core.release() }
 
-    private fun release() {
-        val view = mutableState.value?.view
-        pauseGate.detach(); mutableState.value = null; bridge?.close(); bridge = null
-        pageInvalidation = BrowserPageInvalidation()
-        view?.let(::releaseWebView)
+    fun setNumbers(sessionId: String, enabled: Boolean) {
+        if (core.ownerSessionId != sessionId) return
+        core.numbers = enabled
+        core.publishState(pushDisplay = true)
     }
 
-    fun setNumbers(sessionId: String, enabled: Boolean) = updatePanel(sessionId) { it.copy(numbers = enabled) }
-
-    fun setPicking(sessionId: String, enabled: Boolean) = updatePanel(sessionId) { it.copy(picking = enabled) }
+    fun setPicking(sessionId: String, enabled: Boolean) {
+        if (core.ownerSessionId != sessionId) return
+        core.picking = enabled
+        core.publishState(pushDisplay = true)
+    }
 
     fun setManual(sessionId: String, enabled: Boolean) {
-        val panel = mutableState.value?.takeIf { it.sessionId == sessionId && it.manual != enabled } ?: return
-        val changed = panel.copy(manual = enabled, picking = false, selection = null)
-        val documentId = panel.snapshot?.documentId
-        val channel = bridge
+        if (core.ownerSessionId != sessionId || core.manual == enabled) return
+        val tab = core.activeTab() ?: return
+        core.manual = enabled; core.picking = false; core.selection = null
+        val documentId = tab.snapshot?.documentId
         when {
-            enabled -> mutableState.value = changed.copy(status = BrowserStatus.Manual).also { channel?.display(it) }
-            panel.view == null -> mutableState.value = changed.copy(status = BrowserStatus.RendererGone)
-            channel == null -> mutableState.value = changed.copy(status = BrowserStatus.Unavailable)
+            enabled -> { tab.status = BrowserStatus.Manual; core.publishState(pushDisplay = true) }
+            tab.view == null -> { tab.status = BrowserStatus.RendererGone; core.publishState() }
+            tab.bridge == null -> { tab.status = BrowserStatus.Unavailable; core.publishState() }
             else -> {
-                mutableState.value = pageInvalidation.invalidate(changed)
-                if (documentId != null) channel.reindex(documentId)
+                core.invalidateTab(tab, tab.url, navigation = false)
+                if (documentId != null) tab.bridge?.reindex(documentId)
             }
         }
     }
 
     fun select(sessionId: String, id: Int) {
-        val panel = mutableState.value?.takeIf { it.sessionId == sessionId } ?: return
-        val snapshot = panel.snapshot ?: return
-        pick(snapshot.documentId, id)
-        bridge?.display(mutableState.value ?: return, id)
+        if (core.ownerSessionId != sessionId) return
+        val tab = core.activeTab() ?: return
+        val snapshot = tab.snapshot ?: return
+        core.pick(tab, snapshot.documentId, id)
+        mutableState.value?.let { tab.bridge?.display(it, id) }
     }
 
-    private fun updatePanel(sessionId: String, update: (BrowserPanelState) -> BrowserPanelState) {
-        val current = mutableState.value?.takeIf { it.sessionId == sessionId } ?: return
-        val updated = update(current)
-        mutableState.value = updated
-        bridge?.display(updated)
+    // ---- 真浏览器用户操作面（地址栏、导航、多标签、桌面版 UA、手动开启） ----
+
+    fun openManual(sessionId: String, rawUrl: String = "") {
+        val owner = core.activity ?: return
+        if (core.ownerSessionId != null && core.ownerSessionId != sessionId) {
+            if (core.activeTab()?.status == BrowserStatus.Working) return
+            core.ownerSessionId = sessionId
+        }
+        if (core.ownerSessionId == null) core.ownerSessionId = sessionId
+        val targetUrl = resolveAddressInput(rawUrl).orEmpty()
+        if (core.tabs.isEmpty()) {
+            val tab = core.createTab(owner, targetUrl)
+            core.activateTab(tab)
+            if (targetUrl.isNotBlank()) tab.view?.loadUrl(targetUrl)
+        } else if (targetUrl.isNotBlank()) {
+            navigateUser(sessionId, targetUrl)
+        } else {
+            core.publishState()
+        }
     }
 
-    private fun pick(documentId: String, id: Int) {
-        val panel = mutableState.value ?: return
-        val snapshot = panel.snapshot?.takeIf { it.documentId == documentId } ?: return
-        if (snapshot.elements.none { it.id == id }) return
-        mutableState.value = panel.copy(
-            picking = false,
-            selection = BrowserSelection(snapshot.reference(id), ++selectionSequence),
-        )
+    fun navigateUser(sessionId: String, rawInput: String) {
+        if (core.ownerSessionId != sessionId) return
+        val targetUrl = resolveAddressInput(rawInput) ?: return
+        val owner = core.activity ?: return
+        val tab = core.activeTab() ?: core.createTab(owner, targetUrl).also(core::activateTab)
+        val view = tab.view ?: createBrowserView(owner, core.navigation, tab.desktopMode).also { created ->
+            tab.view = created
+            tab.bridge = core.attachBridge(tab, created)
+            core.pauseGate.attach(created)
+        }
+        tab.loadProgress = 10
+        core.invalidateTab(tab, targetUrl, navigation = true)
+        view.loadUrl(targetUrl)
     }
+
+    fun goBackUser(sessionId: String) {
+        if (core.ownerSessionId != sessionId) return
+        val tab = core.activeTab() ?: return
+        val view = tab.view ?: return
+        if (!view.canGoBack()) return
+        core.invalidateTab(tab, tab.url, navigation = true)
+        view.goBack()
+    }
+
+    fun goForwardUser(sessionId: String) {
+        if (core.ownerSessionId != sessionId) return
+        val tab = core.activeTab() ?: return
+        val view = tab.view ?: return
+        if (!view.canGoForward()) return
+        core.invalidateTab(tab, tab.url, navigation = true)
+        view.goForward()
+    }
+
+    fun reloadOrStopUser(sessionId: String) {
+        if (core.ownerSessionId != sessionId) return
+        val tab = core.activeTab() ?: return
+        val view = tab.view ?: return
+        if (tab.status == BrowserStatus.Loading && tab.loadProgress in 1..99) {
+            view.stopLoading()
+            tab.loadProgress = 100
+            tab.status = if (core.manual) BrowserStatus.Manual else BrowserStatus.Ready
+            core.publishState()
+        } else if (tab.url.isNotBlank()) {
+            tab.loadProgress = 10
+            core.invalidateTab(tab, tab.url, navigation = true)
+            view.reload()
+        }
+    }
+
+    fun newTabUser(sessionId: String, rawUrl: String = "") {
+        if (core.ownerSessionId != sessionId) return
+        val owner = core.activity ?: return
+        val targetUrl = resolveAddressInput(rawUrl).orEmpty()
+        val tab = core.createTab(owner, targetUrl)
+        core.activateTab(tab)
+        if (targetUrl.isNotBlank()) tab.view?.loadUrl(targetUrl)
+    }
+
+    fun switchTabUser(sessionId: String, tabId: String) {
+        if (core.ownerSessionId != sessionId || core.activeTabId == tabId) return
+        val target = core.tabs.firstOrNull { it.id == tabId } ?: return
+        core.activateTab(target)
+    }
+
+    fun closeTabUser(sessionId: String, tabId: String) = core.closeTab(sessionId, tabId)
+
+    fun toggleDesktopMode(sessionId: String) = core.toggleDesktopMode(sessionId)
+
+    // ---- Agent 工具执行面（保持既有契约 100% 兼容） ----
 
     internal suspend fun open(sessionId: String, raw: String, trace: BrowserTraceCall? = null): BrowserResult = serialized(trace) {
         val url = browserUrl(raw) ?: return@serialized BrowserResult("invalid_url")
-        val owner = activity?.takeIf { foreground } ?: return@serialized BrowserResult("needs_foreground")
-        val existing = mutableState.value
-        if (existing != null && existing.sessionId != sessionId) return@serialized BrowserResult("other_session")
-        if (existing?.manual == true) return@serialized BrowserResult("manual_control")
-        val previous = existing?.snapshot
-        if (previous?.url == url) return@serialized BrowserResult("ready", previous)
-        val view = existing?.view ?: create(owner, sessionId, url)
-        val panel = checkNotNull(mutableState.value)
-        mutableState.value = pageInvalidation.invalidate(panel, url, navigation = true)
+        val owner = core.activity?.takeIf { core.foreground } ?: return@serialized BrowserResult("needs_foreground")
+        if (core.ownerSessionId != null && core.ownerSessionId != sessionId) return@serialized BrowserResult("other_session")
+        if (core.manual) return@serialized BrowserResult("manual_control")
+        core.ownerSessionId = sessionId
+        val tab = core.activeTab() ?: core.createTab(owner, url).also(core::activateTab)
+        if (tab.snapshot?.url == url) return@serialized BrowserResult("ready", tab.snapshot)
+        val view = tab.view ?: createBrowserView(owner, core.navigation, tab.desktopMode).also {
+            tab.view = it; tab.bridge = core.attachBridge(tab, it); core.pauseGate.attach(it)
+        }
+        val before = checkNotNull(mutableState.value)
+        tab.loadProgress = 10
+        core.invalidateTab(tab, url, navigation = true)
         view.loadUrl(url)
-        if (bridge == null) return@serialized BrowserResult("manual_only", url = url)
-        state.awaitBrowserPage(panel, "ready") { foreground }
+        if (tab.bridge == null) return@serialized BrowserResult("manual_only", url = url)
+        state.awaitBrowserPage(before, "ready") { core.foreground }
     }
 
     internal suspend fun navigate(sessionId: String, action: BrowserHistoryAction, trace: BrowserTraceCall? = null): BrowserResult = serialized(trace) {
         val reason = unavailable(sessionId, action = true, needsSnapshot = false)
         if (reason != null) return@serialized reason
-        val panel = checkNotNull(mutableState.value)
-        val view = checkNotNull(panel.view)
-        if (!action.available(view)) return@serialized BrowserResult("no_history", panel.snapshot, url = panel.url)
-        mutableState.value = pageInvalidation.invalidate(panel, navigation = true)
+        val tab = checkNotNull(core.activeTab())
+        val view = checkNotNull(tab.view)
+        if (!action.available(view)) return@serialized BrowserResult("no_history", tab.snapshot, url = tab.url)
+        val before = checkNotNull(mutableState.value)
+        tab.loadProgress = 10
+        core.invalidateTab(tab, tab.url, navigation = true)
         action.dispatch(view)
-        state.awaitBrowserPage(panel, "navigation_observed") { foreground }
+        state.awaitBrowserPage(before, "navigation_observed") { core.foreground }
     }
 
     internal suspend fun observe(sessionId: String, arguments: JsonObject, trace: BrowserTraceCall? = null): BrowserResult = serialized(trace) {
         val reason = unavailable(sessionId, action = false)
         if (reason != null) return@serialized reason
-        val document = mutableState.value?.snapshot?.documentId
-        val response = bridge?.request(observeContentCommand(arguments))
+        val tab = checkNotNull(core.activeTab())
+        val document = tab.snapshot?.documentId
+        val response = tab.bridge?.request(observeContentCommand(arguments))
         mutableState.value.observationResult(document, response)
     }
 
@@ -132,160 +205,84 @@ class BrowserSession {
         val reason = unavailable(sessionId, action = true)
         if (reason != null) return@serialized reason
         val starting = mutableState.value ?: return@serialized BrowserResult("no_page")
-        val previous = starting.snapshot ?: return@serialized BrowserResult("page_loading")
-        val startNavigation = progress.generation
-        val startRequest = progress.requests
-        mutableState.value = starting.copy(status = BrowserStatus.Working)
+        val tab = core.activeTab() ?: return@serialized BrowserResult("no_page")
+        val previous = tab.snapshot ?: return@serialized BrowserResult("page_loading")
+        val startNavigation = tab.progress.generation
+        val startRequest = tab.progress.requests
+        tab.status = BrowserStatus.Working
+        core.publishState()
         try {
             val request = if (waitText.isEmpty()) command else buildJsonObject {
                 command.forEach { (key, value) -> put(key, value) }
                 put("waitText", waitText)
             }
-            val receipt = bridge?.request(request)
+            val receipt = tab.bridge?.request(request)
             val ack = receipt?.string("status")
             val click = command.string("action") == "click"
             if (ack != null && ack != "dispatched" && !(click && ack == "result_unconfirmed")) {
-                val content = readPage()
-                if (ack == "needs_visible_page") mark(BrowserStatus.NeedsVisiblePage)
-                return@serialized BrowserResult(ack, mutableState.value?.snapshot, content)
+                val content = readPage(tab)
+                if (ack == "needs_visible_page") core.markTab(tab, BrowserStatus.NeedsVisiblePage)
+                return@serialized BrowserResult(ack, tab.snapshot, content)
             }
             val form = receipt?.formVerification()
-            if (form != null && (!isActive(starting) || mutableState.value?.snapshot?.documentId != previous.documentId)) {
+            if (form != null && (!isActive(starting) || tab.snapshot?.documentId != previous.documentId)) {
                 return@serialized BrowserResult("result_unconfirmed")
             }
             val result = if (form != null && (waitText.isEmpty() || !form.verified)) {
-                BrowserResult(form.status, mutableState.value?.snapshot, form = form)
+                BrowserResult(form.status, tab.snapshot, form = form)
             } else if (click || waitText.isEmpty()) {
-                val evidence = if (waitText.isEmpty()) null else confirmActionText(starting, waitText, receipt)
-                observeBrowserAction(previous, startNavigation, ack == "dispatched", click,
+                val evidence = if (waitText.isEmpty()) null else confirmActionText(starting, tab, waitText, receipt)
+                observeBrowserAction(
+                    previous, startNavigation, ack == "dispatched", click,
                     receipt?.boolean("topNavigationExpected") == true,
-                    sample = { progress.sample(mutableState.value?.takeIf { isActive(starting) }, startRequest) },
-                    readText = ::readPage,
-                    measuredScroll = receipt?.string("scrollDocument") == previous.documentId).withClickText(evidence)
+                    sample = { tab.progress.sample(mutableState.value?.takeIf { isActive(starting) }, startRequest) },
+                    readText = { readPage(tab) },
+                    measuredScroll = receipt?.string("scrollDocument") == previous.documentId,
+                ).withClickText(evidence)
             } else {
-                confirmActionText(starting, waitText, receipt).copy(form = form)
+                confirmActionText(starting, tab, waitText, receipt).copy(form = form)
             }
-            mutableState.value?.loadFailure?.toResult() ?: result.withScrollMeasurement(previous, receipt)
+            tab.loadFailure?.toResult() ?: result.withScrollMeasurement(previous, receipt)
         } finally {
-            if (mutableState.value?.status == BrowserStatus.Working) mark(BrowserStatus.Ready)
+            if (tab.status == BrowserStatus.Working) core.markTab(tab, BrowserStatus.Ready)
         }
     }
 
-    private suspend fun confirmActionText(
-        starting: BrowserPanelState,
-        waitText: String,
-        receipt: JsonObject?,
-    ) = bridge.confirmBrowserText(waitText, receipt, active = { isActive(starting) }) {
-        mutableState.value?.takeIf { it.view === starting.view && it.sessionId == starting.sessionId }
-    }
+    private suspend fun confirmActionText(starting: BrowserPanelState, tab: BrowserTabRuntime, waitText: String, receipt: JsonObject?) =
+        tab.bridge.confirmBrowserText(waitText, receipt, active = { isActive(starting) }) {
+            mutableState.value?.takeIf { it.view === starting.view && it.sessionId == starting.sessionId }
+        }
 
     private fun isActive(starting: BrowserPanelState): Boolean {
         val panel = mutableState.value
-        return foreground && panel?.sessionId == starting.sessionId && panel.view === starting.view &&
-            !panel.manual && !panel.picking
+        return core.foreground && panel?.sessionId == starting.sessionId && panel.view === starting.view && !panel.manual && !panel.picking
     }
 
-    private suspend fun readPage(): String? = bridge?.request(buildJsonObject { put("op", "observe") })?.string("text")
+    private suspend fun readPage(tab: BrowserTabRuntime): String? =
+        tab.bridge?.request(buildJsonObject { put("op", "observe") })?.string("text")
 
     private fun unavailable(sessionId: String, action: Boolean, needsSnapshot: Boolean = true): BrowserResult? {
         val panel = mutableState.value ?: return BrowserResult("no_page")
+        val tab = core.activeTab() ?: return BrowserResult("no_page")
         return when {
             panel.sessionId != sessionId -> "other_session"
-            !foreground -> "needs_foreground"
-            panel.view == null -> "renderer_gone"
-            bridge == null -> "manual_only"
-            action && (panel.manual || panel.picking) -> "manual_control"
-            needsSnapshot && panel.loadFailure != null -> return panel.loadFailure.toResult()
-            needsSnapshot && panel.snapshot == null -> "page_loading"
+            !core.foreground -> "needs_foreground"
+            tab.view == null -> "renderer_gone"
+            tab.bridge == null -> "manual_only"
+            action && (core.manual || core.picking) -> "manual_control"
+            needsSnapshot && tab.loadFailure != null -> return tab.loadFailure!!.toResult()
+            needsSnapshot && tab.snapshot == null -> "page_loading"
             else -> null
         }?.let { BrowserResult(it) }
     }
 
-    private fun create(owner: Activity, sessionId: String, url: String): WebView {
-        val view = createBrowserView(owner, navigation)
-        val compatible = WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD) &&
-            WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
-        if (compatible) {
-            bridge = BrowserBridge(::snapshot, ::pick) {
-                val panel = mutableState.value
-                foreground && panel?.view === view && panel.status == BrowserStatus.Working && !panel.picking && !panel.manual
-            }.also { it.install(view) }
-        }
-        mutableState.value = BrowserPanelState(sessionId, view, url)
-        pauseGate.setLoading(true)
-        pauseGate.attach(view)
-        return view
-    }
-
-    private fun snapshot(snapshot: BrowserSnapshot) {
-        val panel = mutableState.value ?: return
-        if (panel.loadFailure != null || !pageInvalidation.accepts(snapshot)) return
-        val changedPage = panel.snapshot?.documentId != snapshot.documentId
-        val status = if (panel.status == BrowserStatus.Loading) BrowserStatus.Ready else panel.status
-        val next = panel.copy(url = snapshot.url, snapshot = snapshot, status = status,
-            picking = panel.picking && !changedPage, selection = panel.selection.takeUnless { changedPage })
-        mutableState.value = next
-        pauseGate.setLoading(next.status == BrowserStatus.Loading)
-        if (changedPage) bridge?.display(next)
-    }
-
-    private fun mark(status: BrowserStatus) {
-        mutableState.value = mutableState.value?.copy(status = status)
-        pauseGate.setLoading(status == BrowserStatus.Loading)
-    }
-
-    private fun applyPendingLoadFailure(view: WebView, url: String, finished: Boolean = false) {
-        val panel = mutableState.value?.takeIf { it.view === view } ?: return
-        pageInvalidation.failureAt(panel, url, finished)?.let { mutableState.value = it }
-    }
-
-    private val navigation = object : BrowserNavigation {
-        override fun requested(view: WebView) {
-            val panel = mutableState.value?.takeIf { it.view === view } ?: return
-            progress.requested(panel.snapshot?.documentId, view.url ?: panel.url)
-        }
-
-        override fun started(view: WebView, url: String) {
-            val panel = mutableState.value?.takeIf { it.view === view } ?: return
-            progress.started()
-            bridge?.reset()
-            mutableState.value = pageInvalidation.started(panel, url)
-        }
-
-        override fun committed(view: WebView, url: String) {
-            if (mutableState.value?.view !== view) return
-            progress.committed(url)
-            applyPendingLoadFailure(view, url)
-            pageInvalidation.commit(url)?.let(::snapshot)
-        }
-
-        override fun failed(view: WebView, failure: BrowserLoadFailure) {
-            val panel = mutableState.value?.takeIf { it.view === view } ?: return
-            pageInvalidation.failed(panel, failure)?.let { mutableState.value = it }
-        }
-
-        override fun finished(view: WebView, url: String) {
-            applyPendingLoadFailure(view, url, finished = true)
-            if (mutableState.value?.view !== view || mutableState.value?.status == BrowserStatus.Failed) return
-            progress.finished(url, view.url)
-            if (bridge == null) mark(BrowserStatus.Unavailable)
-        }
-
-        override fun rendererGone(view: WebView) {
-            val panel = mutableState.value?.takeIf { it.view === view } ?: return
-            pauseGate.detach(); bridge?.close(); bridge = null
-            mutableState.value = panel.copy(view = null, snapshot = null, status = BrowserStatus.RendererGone, selection = null)
-            releaseWebView(view)
-        }
-    }
-
     private suspend fun serialized(trace: BrowserTraceCall?, block: suspend () -> BrowserResult) = withContext(Dispatchers.Main.immediate) {
         operations.withLock {
-            pauseGate.beginTool()
+            core.pauseGate.beginTool()
             try {
-                if (trace == null) block() else trace.record({ state.value?.takeIf { it.sessionId == trace.sessionId }?.view }, block)
+                if (trace == null) block() else trace.record({ core.activeTab()?.view }, block)
             } finally {
-                pauseGate.setLoading(mutableState.value?.status == BrowserStatus.Loading); pauseGate.endTool()
+                core.pauseGate.setLoading(core.activeTab()?.status == BrowserStatus.Loading); core.pauseGate.endTool()
             }
         }
     }
