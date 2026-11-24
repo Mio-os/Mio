@@ -1,91 +1,96 @@
 package com.mine.mio.feature.browser
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.random.Random
 
-// 两层封装外层自由小窗几何契约测试：固定逻辑视口永不随拖放缩放重排，全屏/小窗/底边缩放/下角缩放与键盘避让。
+// 紧凑默认比例、根坐标 1:1 跟手缩放、缩到最小不松手继续拉大不失控、松手结算收胶囊与全屏回归。
 class BrowserWindowGeometryTest {
     private val phone = BrowserWindowSize(400f, 890f)
-    private val chromeH = 34f
     private val initial = BrowserWindowGeometry.initial(phone, topMargin = 80f, endMargin = 12f)
 
-    @Test fun `首次打开默认右上角等比小窗，逻辑视口保持完整手机尺寸，切全屏零重排铺满`() {
+    @Test fun `首次打开默认紧凑 2 比 3 右上角小窗而非细长 20 比 9，全屏铺满整屏`() {
         assertEquals(BrowserWindowMode.Floating, initial.mode)
-        assertEquals(phone, initial.viewport)
-        assertEquals(BrowserWindowGeometry.initialFloatingScale, initial.scale, .001f)
-        val placed = initial.displayed(phone, chromeH)
-        assertTrue(placed.x > phone.width * .35f, "默认靠右停靠，不遮挡左侧聊天主区")
-        assertInside(placed, phone, chromeH)
+        assertEquals(BrowserWindowAspect.Compact2x3, initial.aspect)
+        val placed = initial.displayed(phone)
+        assertEquals(1.5f, placed.height / placed.width, .01f, "高宽比应接近 1.5:1 系统小窗比例")
+        assertTrue(placed.x > phone.width * .30f, "默认靠右停靠，不遮挡左侧聊天主区")
+        assertInside(placed, phone)
 
         val maximized = initial.toggleMaximized()
         assertEquals(BrowserWindowMode.Maximized, maximized.mode)
-        assertEquals(phone, maximized.viewport, "全屏与小窗共用固定逻辑视口，零重排")
-        val fullPlaced = maximized.displayed(phone, 0f)
+        val fullPlaced = maximized.displayed(phone)
         assertEquals(1f, fullPlaced.scale, .001f)
         assertEquals(BrowserWindowBounds(0f, 0f, phone.width, phone.height), fullPlaced.bounds)
     }
 
-    @Test fun `拖动底边缩放只改变比例且逻辑视口严格不变，宽按中心对称缩放`() {
-        val before = initial.displayed(phone, chromeH)
-        val beforeCenterX = before.x + before.width / 2f
-        val grown = initial.resizeBottom(120f, phone, chromeH)
-        assertEquals(initial.viewport, grown.viewport, "拖动缩放不得改逻辑视口（防止网页重排）")
-        val after = grown.displayed(phone, chromeH)
-        assertTrue(after.scale > before.scale)
+    @Test fun `底边根坐标总位移 1 比 1 精确跟手且不改逻辑视口`() {
+        val before = initial.displayed(phone)
+        val grown = initial.resizeBottomFrom(120f, phone)
+        assertEquals(initial.viewport, grown.viewport, "拖放缩放不得改逻辑视口（防止网页重排）")
+        val after = grown.displayed(phone)
+        assertEquals(before.height + 120f, after.height, .5f, "底边下移 120px 窗口高度必须精确增加 120px（1:1 跟手）")
         assertEquals(before.width / before.height, after.width / after.height, .005f)
-        assertInside(after, phone, chromeH)
-        assertTrue(kotlin.math.abs((after.x + after.width / 2f) - beforeCenterX) <= phone.width * .2f)
+        assertInside(after, phone)
+    }
+
+    @Test fun `缩破下限不松手继续往下拉顺滑放大不切最小化，松手才收胶囊`() {
+        val shrunk = initial.resizeBottomFrom(-10_000f, phone)
+        assertEquals(BrowserWindowMode.Floating, shrunk.mode, "拖动途中不强切最小化，防止手势中断")
+        assertTrue(shrunk.pendingCollapse, "低于 30% 阈值进入待收起视觉反馈态")
+
+        // 手指不松开直接往下滑回 +80px：从同一按下快照恢复大尺寸
+        val recovered = initial.resizeBottomFrom(80f, phone)
+        assertEquals(BrowserWindowMode.Floating, recovered.mode)
+        assertFalse(recovered.pendingCollapse)
+        assertEquals(initial.displayed(phone).height + 80f, recovered.displayed(phone).height, .5f)
+
+        // 若在低于阈值时松手：结算收成胶囊，还原保持可用 30% 比例
+        val settled = shrunk.settleResize(phone)
+        assertEquals(BrowserWindowMode.Minimized, settled.mode)
+        val restored = settled.restore()
+        assertEquals(BrowserWindowMode.Floating, restored.mode)
+        assertEquals(BrowserWindowGeometry.collapseScale, restored.scale, .001f)
+        assertInside(restored.displayed(phone), phone)
     }
 
     @Test fun `拖动左下角与右下角均按等比缩放并落在宿主内`() {
-        val leftGrown = initial.resizeCorner(-40f, 80f, fromLeft = true, phone, chromeH)
+        val leftGrown = initial.resizeCornerFrom(-40f, 80f, fromLeft = true, phone)
         assertEquals(initial.viewport, leftGrown.viewport)
         assertTrue(leftGrown.scale > initial.scale)
-        assertInside(leftGrown.displayed(phone, chromeH), phone, chromeH)
+        assertInside(leftGrown.displayed(phone), phone)
 
-        val rightShrunk = leftGrown.resizeCorner(-30f, -60f, fromLeft = false, phone, chromeH)
+        val rightShrunk = leftGrown.resizeCornerFrom(-30f, -60f, fromLeft = false, phone)
         assertEquals(initial.viewport, rightShrunk.viewport)
         assertTrue(rightShrunk.scale < leftGrown.scale)
-        assertInside(rightShrunk.displayed(phone, chromeH), phone, chromeH)
+        assertInside(rightShrunk.displayed(phone), phone)
     }
 
-    @Test fun `缩破下限阈值自动收成胶囊，还原保持最小可用比例且逻辑视口不变`() {
-        val collapsed = initial.resizeBottom(-10_000f, phone, chromeH)
-        assertEquals(BrowserWindowMode.Minimized, collapsed.mode)
-        val restored = collapsed.restore()
-        assertEquals(BrowserWindowMode.Floating, restored.mode)
-        assertEquals(BrowserWindowGeometry.collapseScale, restored.scale, .001f)
-        assertEquals(initial.viewport, restored.viewport)
-        assertInside(restored.displayed(phone, chromeH), phone, chromeH)
-    }
-
-    @Test fun `切换逻辑屏比例 手机、9 比 16、3 比 4、16 比 9 均合法且不越界`() {
+    @Test fun `切换逻辑屏比例 2 比 3、3 比 4、9 比 16、16 比 9 均精确且不越界`() {
         var win = initial
         for (aspect in BrowserWindowAspect.entries) {
-            win = win.setAspect(aspect, phone, chromeH)
+            win = win.setAspect(aspect, phone)
             assertEquals(BrowserWindowMode.Floating, win.mode)
             assertEquals(aspect, win.aspect)
-            aspect.ratio?.let { expected ->
-                assertEquals(expected, win.viewport.width / win.viewport.height, .01f)
-            }
-            assertInside(win.displayed(phone, chromeH), phone, chromeH)
+            assertEquals(aspect.ratio, win.viewport.width / win.viewport.height, .01f)
+            assertInside(win.displayed(phone), phone)
         }
     }
 
     @Test fun `键盘弹起仅临时投影避让，不覆盖用户保存的小窗位姿与比例`() {
-        val before = initial.displayed(phone, chromeH)
+        val before = initial.displayed(phone)
         val keyboardArea = phone.copy(height = 360f)
-        val projected = initial.displayed(keyboardArea, chromeH)
-        assertInside(projected, keyboardArea, chromeH)
-        assertEquals(before, initial.displayed(phone, chromeH))
+        val projected = initial.displayed(keyboardArea)
+        assertInside(projected, keyboardArea)
+        assertEquals(before, initial.displayed(phone))
     }
 
     @Test fun `全屏拖动顶栏立即退回小窗并落在宿主内`() {
-        val moved = initial.toggleMaximized().beginMove(phone, chromeH)
+        val moved = initial.toggleMaximized().beginMove(phone)
         assertEquals(BrowserWindowMode.Floating, moved.mode)
-        assertInside(moved.displayed(phone, chromeH), phone, chromeH)
+        assertInside(moved.displayed(phone), phone)
     }
 
     @Test fun `随机拖拽底边和角部缩放始终保合法尺寸并落在宿主内`() {
@@ -94,21 +99,21 @@ class BrowserWindowGeometryTest {
         repeat(400) {
             val host = BrowserWindowSize(random.nextInt(220, 1200).toFloat(), random.nextInt(260, 2000).toFloat())
             if (win.mode == BrowserWindowMode.Minimized) win = win.restore()
-            if (it % 15 == 0) win = win.setAspect(BrowserWindowAspect.entries[it % BrowserWindowAspect.entries.size], host, chromeH)
-            win = win.move(random.nextFloat() * 1200f - 600f, random.nextFloat() * 1200f - 600f, host, chromeH)
+            if (it % 15 == 0) win = win.setAspect(BrowserWindowAspect.entries[it % BrowserWindowAspect.entries.size], host)
+            win = win.moveFrom(random.nextFloat() * 1200f - 600f, random.nextFloat() * 1200f - 600f, host)
             win = when (it % 3) {
-                0 -> win.resizeBottom(random.nextFloat() * 600f - 300f, host, chromeH)
-                1 -> win.resizeCorner(random.nextFloat() * 400f - 200f, random.nextFloat() * 400f - 200f, true, host, chromeH)
-                else -> win.resizeCorner(random.nextFloat() * 400f - 200f, random.nextFloat() * 400f - 200f, false, host, chromeH)
+                0 -> win.resizeBottomFrom(random.nextFloat() * 600f - 300f, host).settleResize(host)
+                1 -> win.resizeCornerFrom(random.nextFloat() * 400f - 200f, random.nextFloat() * 400f - 200f, true, host).settleResize(host)
+                else -> win.resizeCornerFrom(random.nextFloat() * 400f - 200f, random.nextFloat() * 400f - 200f, false, host).settleResize(host)
             }
-            assertInside(win.displayed(host, chromeH), host, chromeH)
+            assertInside(win.displayed(host), host)
         }
     }
 
-    private fun assertInside(placed: BrowserWindowPlacementState, host: BrowserWindowSize, chromeHeight: Float) {
+    private fun assertInside(placed: BrowserWindowPlacementState, host: BrowserWindowSize) {
         assertTrue(placed.width > 0f && placed.height > 0f)
         assertTrue(placed.x >= -0.01f && placed.y >= -0.01f)
         assertTrue(placed.x + placed.width <= host.width + 0.5f)
-        assertTrue(placed.y + placed.height + chromeHeight <= host.height + 0.5f)
+        assertTrue(placed.y + placed.height <= host.height + 0.5f)
     }
 }

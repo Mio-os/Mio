@@ -23,101 +23,108 @@ internal data class BrowserWindowPlacementState(
 
 internal enum class BrowserWindowMode { Floating, Maximized, Minimized }
 
-// 浏览器逻辑屏比例档位（仅影响内层固定逻辑视口形状；日常拖大拖小一律整窗等比缩放，不触发重排）。
-internal enum class BrowserWindowAspect(val label: String, val ratio: Float?) {
-    Screen("手机", null),
-    Portrait9x16("9:16", 9f / 16f),
+// 小窗逻辑屏比例档位：默认紧凑 2:3（高宽比 1.5:1，对齐系统浮窗与 TestAPK），全屏时自动铺满宿主屏幕。
+internal enum class BrowserWindowAspect(val label: String, val ratio: Float) {
+    Compact2x3("默认", 2f / 3f),
     Compact3x4("3:4", 3f / 4f),
+    Portrait9x16("9:16", 9f / 16f),
     Landscape16x9("16:9", 16f / 9f),
 }
 
-// 外层自由小窗几何（两层封装）：内层恒以固定逻辑视口排版，外层按 scale 等比缩放整窗并管理位置与三态。
+// 外层自由小窗几何：内层按固定逻辑视口排版、外层等比缩放（零额外外框高度）；
+// 移动/缩放统一基于「按下快照 + 根坐标总位移」计算，1:1 绝对跟手，拖动途中不强切最小化（松手才结算收胶囊）。
 internal data class BrowserWindowGeometry(
     val viewport: BrowserWindowSize,
     val position: BrowserWindowPosition,
     val scale: Float = initialFloatingScale,
-    val aspect: BrowserWindowAspect = BrowserWindowAspect.Screen,
+    val aspect: BrowserWindowAspect = BrowserWindowAspect.Compact2x3,
     val mode: BrowserWindowMode = BrowserWindowMode.Floating,
     val resumeMode: BrowserWindowMode = BrowserWindowMode.Floating,
     val capsulePosition: BrowserWindowPosition? = null,
 ) {
-    // 计算当前实际投影（x, y, 逻辑视口, 缩放比）；chromeHeight = 外层上下手势条占用的非缩放高度（全屏为 0）。
-    fun displayed(area: BrowserWindowSize, chromeHeight: Float = 0f): BrowserWindowPlacementState = when (mode) {
-        BrowserWindowMode.Maximized -> {
-            val s = min(area.width / viewport.width, area.height / viewport.height).coerceAtLeast(.05f)
+    // 拖动缩破收起阈值时的视觉提示标记（松手即收胶囊，不松手拉回即恢复）。
+    val pendingCollapse: Boolean get() = mode == BrowserWindowMode.Floating && scale < collapseScale
+
+    fun displayed(area: BrowserWindowSize): BrowserWindowPlacementState = when (mode) {
+        BrowserWindowMode.Maximized -> BrowserWindowPlacementState(
+            x = 0f,
+            y = 0f,
+            viewport = BrowserWindowSize(area.width.coerceAtLeast(1f), area.height.coerceAtLeast(1f)),
+            scale = 1f,
+        )
+        BrowserWindowMode.Floating, BrowserWindowMode.Minimized -> {
+            val fitMax = min(area.width / viewport.width, area.height / viewport.height).coerceAtLeast(.05f)
+            val s = scale.coerceAtMost(fitMax)
             val w = viewport.width * s
             val h = viewport.height * s
-            BrowserWindowPlacementState(
-                x = ((area.width - w) / 2f).coerceAtLeast(0f),
-                y = ((area.height - h) / 2f).coerceAtLeast(0f),
-                viewport = viewport,
-                scale = s,
-            )
-        }
-        BrowserWindowMode.Floating, BrowserWindowMode.Minimized -> {
-            val availH = (area.height - chromeHeight).coerceAtLeast(1f)
-            val fitMax = min(area.width / viewport.width, availH / viewport.height).coerceAtLeast(.05f)
-            val s = scale.coerceAtMost(fitMax)
-            val totalW = viewport.width * s
-            val totalH = viewport.height * s + chromeHeight
-            val clamped = clampPosition(position, totalW, totalH, area)
+            val clamped = clampPosition(position, w, h, area)
             BrowserWindowPlacementState(clamped.x, clamped.y, viewport, s)
         }
     }
 
-    fun move(dx: Float, dy: Float, area: BrowserWindowSize, chromeHeight: Float = 0f): BrowserWindowGeometry {
-        val cur = displayed(area, chromeHeight)
-        val totalH = cur.height + chromeHeight
-        val next = clampPosition(BrowserWindowPosition(cur.x + dx, cur.y + dy), cur.width, totalH, area)
+    // 基于按下快照的根坐标总位移移动小窗（零增量漂移、1:1 跟手）。
+    fun moveFrom(totalDx: Float, totalDy: Float, area: BrowserWindowSize): BrowserWindowGeometry {
+        val cur = displayed(area)
+        val next = clampPosition(BrowserWindowPosition(cur.x + totalDx, cur.y + totalDy), cur.width, cur.height, area)
         return copy(mode = BrowserWindowMode.Floating, position = next)
     }
 
-    fun beginMove(area: BrowserWindowSize, chromeHeight: Float = 0f): BrowserWindowGeometry {
+    fun beginMove(area: BrowserWindowSize): BrowserWindowGeometry {
         if (mode != BrowserWindowMode.Maximized) return this
-        val target = copy(mode = BrowserWindowMode.Floating).displayed(area, chromeHeight)
-        val totalH = target.height + chromeHeight
+        val target = copy(mode = BrowserWindowMode.Floating).displayed(area)
         val centered = clampPosition(
             BrowserWindowPosition((area.width - target.width) / 2f, target.y.coerceAtMost(area.height * .08f)),
             target.width,
-            totalH,
+            target.height,
             area,
         )
         return copy(mode = BrowserWindowMode.Floating, position = centered)
     }
 
-    // 拖动整条底边：以水平中心为锚点，按纵向位移 dy 等比缩放（对齐 TestAPK 手感），缩破下限自动收胶囊。
-    fun resizeBottom(dy: Float, area: BrowserWindowSize, chromeHeight: Float = 0f): BrowserWindowGeometry {
-        val cur = displayed(area, chromeHeight)
+    // 基于按下快照拖动底边：以水平中心为锚点、按根坐标总位移 totalDy 精确 1:1 等比缩放，途中绝不中断手势。
+    fun resizeBottomFrom(totalDy: Float, area: BrowserWindowSize): BrowserWindowGeometry {
+        val cur = displayed(area)
         val cx = cur.x + cur.width / 2f
-        val requested = (cur.height + dy) / viewport.height
-        return applyScale(requested, area, chromeHeight) { nextW -> cx - nextW / 2f }
+        val requested = (cur.height + totalDy) / viewport.height
+        return applyScaleFrom(cur, requested, area) { nextW -> cx - nextW / 2f }
     }
 
-    // 拖动左下或右下角：按对角投影等比缩放并锁住对侧上角，缩破下限自动收胶囊。
-    fun resizeCorner(dx: Float, dy: Float, fromLeft: Boolean, area: BrowserWindowSize, chromeHeight: Float = 0f): BrowserWindowGeometry {
-        val cur = displayed(area, chromeHeight)
-        val signedDx = if (fromLeft) -dx else dx
+    // 基于按下快照拖动左下/右下角：锁住对侧上角，按根坐标总位移 1:1 等比缩放，途中绝不中断手势。
+    fun resizeCornerFrom(totalDx: Float, totalDy: Float, fromLeft: Boolean, area: BrowserWindowSize): BrowserWindowGeometry {
+        val cur = displayed(area)
+        val signedDx = if (fromLeft) -totalDx else totalDx
         val r = viewport.width / viewport.height
-        val deltaH = (signedDx * r + dy) / (r * r + 1f)
+        val deltaH = (signedDx * r + totalDy) / (r * r + 1f)
         val requested = (cur.height + deltaH) / viewport.height
         val anchorRight = cur.x + cur.width
-        return applyScale(requested, area, chromeHeight) { nextW ->
+        return applyScaleFrom(cur, requested, area) { nextW ->
             if (fromLeft) anchorRight - nextW else cur.x
         }
     }
 
-    // 切换内层逻辑屏比例（手机/9:16/3:4/16:9）：只改逻辑视口一次，保持小窗中心不跑偏。
-    fun setAspect(nextAspect: BrowserWindowAspect, host: BrowserWindowSize, chromeHeight: Float = 0f): BrowserWindowGeometry {
-        val cur = displayed(host, chromeHeight)
+    // 松手结算：若最终比例低于 collapseScale，则以可用最小比例保存并收成胶囊。
+    fun settleResize(area: BrowserWindowSize): BrowserWindowGeometry {
+        if (mode != BrowserWindowMode.Floating || scale >= collapseScale) return this
+        val cur = displayed(area)
         val cx = cur.x + cur.width / 2f
-        val cy = cur.y + (cur.height + chromeHeight) / 2f
+        val maxS = min(area.width / viewport.width, area.height / viewport.height).coerceAtLeast(.05f)
+        val safeS = collapseScale.coerceAtMost(maxS)
+        val safeW = viewport.width * safeS
+        val safeH = viewport.height * safeS
+        val restoredPos = clampPosition(BrowserWindowPosition(cx - safeW / 2f, cur.y), safeW, safeH, area)
+        return copy(mode = BrowserWindowMode.Floating, scale = safeS, position = restoredPos).minimize(area)
+    }
+
+    fun setAspect(nextAspect: BrowserWindowAspect, host: BrowserWindowSize): BrowserWindowGeometry {
+        val cur = displayed(host)
+        val cx = cur.x + cur.width / 2f
+        val cy = cur.y + cur.height / 2f
         val nextVp = logicalViewport(host, nextAspect)
-        val availH = (host.height - chromeHeight).coerceAtLeast(1f)
-        val maxS = min(host.width * maxFloatingFraction / nextVp.width, availH * maxFloatingFraction / nextVp.height)
+        val maxS = min(host.width * maxFloatingFraction / nextVp.width, host.height * maxFloatingFraction / nextVp.height)
         val nextScale = scale.coerceIn(collapseScale.coerceAtMost(maxS), maxS.coerceAtLeast(collapseScale))
         val nextW = nextVp.width * nextScale
-        val nextTotalH = nextVp.height * nextScale + chromeHeight
-        val placed = clampPosition(BrowserWindowPosition(cx - nextW / 2f, cy - nextTotalH / 2f), nextW, nextTotalH, host)
+        val nextH = nextVp.height * nextScale
+        val placed = clampPosition(BrowserWindowPosition(cx - nextW / 2f, cy - nextH / 2f), nextW, nextH, host)
         return copy(
             viewport = nextVp,
             aspect = nextAspect,
@@ -131,10 +138,10 @@ internal data class BrowserWindowGeometry(
         mode = if (mode == BrowserWindowMode.Maximized) BrowserWindowMode.Floating else BrowserWindowMode.Maximized,
     )
 
-    fun minimize(area: BrowserWindowSize, chromeHeight: Float = 0f): BrowserWindowGeometry = copy(
+    fun minimize(area: BrowserWindowSize): BrowserWindowGeometry = copy(
         mode = BrowserWindowMode.Minimized,
         resumeMode = mode,
-        capsulePosition = capsulePosition ?: displayed(area, chromeHeight).let { BrowserWindowPosition(it.x, it.y) },
+        capsulePosition = capsulePosition ?: displayed(area).let { BrowserWindowPosition(it.x, it.y) },
     )
 
     fun restore(): BrowserWindowGeometry = copy(mode = resumeMode)
@@ -161,26 +168,20 @@ internal data class BrowserWindowGeometry(
         )
     }
 
-    private fun applyScale(
+    private fun applyScaleFrom(
+        anchor: BrowserWindowPlacementState,
         requested: Float,
         area: BrowserWindowSize,
-        chromeHeight: Float,
         nextX: (Float) -> Float,
     ): BrowserWindowGeometry {
-        val cur = displayed(area, chromeHeight)
-        val availH = (area.height - chromeHeight).coerceAtLeast(1f)
-        val maxS = min(area.width / viewport.width, availH / viewport.height).coerceAtLeast(.05f)
-        val minS = collapseScale.coerceAtMost(maxS)
-        if (requested < cur.scale && requested < minS) {
-            val safeW = viewport.width * minS
-            val safeTotalH = viewport.height * minS + chromeHeight
-            val restoredPos = clampPosition(BrowserWindowPosition(nextX(safeW), cur.y), safeW, safeTotalH, area)
-            return copy(mode = BrowserWindowMode.Floating, scale = minS, position = restoredPos).minimize(area, chromeHeight)
-        }
+        val maxS = min(area.width / viewport.width, (area.height - anchor.y).coerceAtLeast(1f) / viewport.height)
+            .coerceAtMost(min(area.width / viewport.width, area.height / viewport.height))
+            .coerceAtLeast(.05f)
+        val minS = minDragScale.coerceAtMost(maxS)
         val clampedScale = requested.coerceIn(minS, maxS)
         val nextW = viewport.width * clampedScale
-        val nextTotalH = viewport.height * clampedScale + chromeHeight
-        val placed = clampPosition(BrowserWindowPosition(nextX(nextW), cur.y), nextW, nextTotalH, area)
+        val nextH = viewport.height * clampedScale
+        val placed = clampPosition(BrowserWindowPosition(nextX(nextW), anchor.y), nextW, nextH, area)
         return copy(mode = BrowserWindowMode.Floating, scale = clampedScale, position = placed)
     }
 
@@ -196,29 +197,29 @@ internal data class BrowserWindowGeometry(
 
     companion object {
         const val collapseScale = .30f
-        const val initialFloatingScale = .54f
+        const val minDragScale = .22f
+        const val initialFloatingScale = .62f
         private const val maxFloatingFraction = .94f
 
         fun logicalViewport(host: BrowserWindowSize, aspect: BrowserWindowAspect): BrowserWindowSize {
-            val ratio = aspect.ratio ?: return BrowserWindowSize(host.width.coerceAtLeast(1f), host.height.coerceAtLeast(1f))
-            // 以宿主宽为逻辑基准构造独立比例屏，保证横竖屏与手机屏字号舒适一致。
             val w = host.width.coerceAtLeast(1f)
-            val h = (w / ratio).coerceAtMost(host.height.coerceAtLeast(1f) * 1.15f).coerceAtLeast(1f)
-            val finalW = (h * ratio).coerceAtLeast(1f)
+            val h = (w / aspect.ratio).coerceAtMost(host.height.coerceAtLeast(1f)).coerceAtLeast(1f)
+            val finalW = (h * aspect.ratio).coerceAtLeast(1f)
             return BrowserWindowSize(finalW, h)
         }
 
-        // 首次打开：默认右上角悬浮小窗（像手机系统自由小窗，不遮挡底层聊天消息流与停止按钮）。
+        // 首次打开：紧凑 2:3 比例右上角浮窗（宽约 62%、高约 1.5 倍宽，对齐系统小窗与 TestAPK，不细长不遮挡聊天）。
         fun initial(host: BrowserWindowSize, topMargin: Float = 0f, endMargin: Float = 0f): BrowserWindowGeometry {
-            val vp = logicalViewport(host, BrowserWindowAspect.Screen)
+            val vp = logicalViewport(host, BrowserWindowAspect.Compact2x3)
             val w = vp.width * initialFloatingScale
+            val h = vp.height * initialFloatingScale
             val x = (host.width - w - endMargin).coerceAtLeast(0f)
-            val y = topMargin.coerceIn(0f, max(0f, host.height - vp.height * initialFloatingScale))
+            val y = topMargin.coerceIn(0f, max(0f, host.height - h))
             return BrowserWindowGeometry(
                 viewport = vp,
                 position = BrowserWindowPosition(x, y),
                 scale = initialFloatingScale,
-                aspect = BrowserWindowAspect.Screen,
+                aspect = BrowserWindowAspect.Compact2x3,
                 mode = BrowserWindowMode.Floating,
                 resumeMode = BrowserWindowMode.Floating,
             )

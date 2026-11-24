@@ -5,18 +5,18 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -49,8 +49,10 @@ import kotlin.math.roundToInt
 private val TopDockOffset = 56.dp
 private val EndDockOffset = 12.dp
 private val FullScreenCorner = 0.dp
+private const val PendingCollapseAlpha = .72f
 
-// 外层自由小窗宿主（第二层封装）：按固定逻辑视口等比缩放内层浏览器整窗，外挂非缩放顶边拖柄与底边/下角缩放带。
+// 外层自由小窗宿主（第二层封装）：零额外上下实体框，直接对内层浏览器整窗等比缩放；
+// 底部与左右下角叠透明边缘缩放带，全走根坐标快照拖动（1:1 绝对跟手），松手才结算收胶囊。
 @Composable
 internal fun BrowserFloatingWindow(
     state: BrowserPanelState,
@@ -103,14 +105,12 @@ private fun BrowserWindowLayer(
     val density = LocalDensity.current
     val title = stringResource(R.string.browser_title)
     val capsule = with(density) { BrowserWindowSize(BrowserWindowDimens.capsuleWidth.toPx(), BrowserTouchTarget.toPx()) }
+    val overhangPx = with(density) { BrowserWindowDimens.resizeOuterOverhang.toPx() }
     val maximized = window.geometry.mode == BrowserWindowMode.Maximized
     val minimized = window.geometry.mode == BrowserWindowMode.Minimized
-    val chromeHeight = if (maximized) 0f else with(density) {
-        (BrowserWindowDimens.outerDragBarHeight + BrowserWindowDimens.outerResizeBarHeight).toPx()
-    }
     LaunchedEffect(minimized) { actions.onVisibleChange(!minimized) }
 
-    val placement = animatedBrowserPlacement(window, area, chromeHeight, keyboardVisible)
+    val placement = animatedBrowserPlacement(window, area, keyboardVisible)
     val update: (BrowserWindowGeometry) -> Unit = { next ->
         window.geometry = next
         if (next.mode == BrowserWindowMode.Minimized) {
@@ -120,12 +120,8 @@ private fun BrowserWindowLayer(
             actions.onStopPicking()
         }
     }
-    val minimize = { update(window.geometry.minimize(area, chromeHeight)) }
-    val moveBy: (Float, Float) -> Unit = { dx, dy -> update(window.geometry.move(dx, dy, area, chromeHeight)) }
-    val resizeBottom: (Float) -> Unit = { dy -> update(window.geometry.resizeBottom(dy, area, chromeHeight)) }
-    val resizeCorner: (Float, Float, Boolean) -> Unit = { dx, dy, left ->
-        update(window.geometry.resizeCorner(dx, dy, left, area, chromeHeight))
-    }
+    val minimize = { update(window.geometry.minimize(area)) }
+    val settleResize = { update(window.geometry.settleResize(area)) }
 
     BackHandler(!minimized && LocalNavForeground.current && !keyboardVisible) {
         when {
@@ -139,14 +135,15 @@ private fun BrowserWindowLayer(
 
     OuterFloatingFrame(
         placement = placement,
-        chromeHeight = chromeHeight,
+        overhangPx = if (maximized) 0f else overhangPx,
         maximized = maximized,
         visible = !minimized,
+        pendingCollapse = window.geometry.pendingCollapse,
         title = title,
         window = window,
-        onMove = moveBy,
-        onResizeBottom = resizeBottom,
-        onResizeCorner = resizeCorner,
+        onResizeBottom = { anchor, totalDy -> update(anchor.resizeBottomFrom(totalDy, area)) },
+        onResizeCorner = { anchor, dx, dy, left -> update(anchor.resizeCornerFrom(dx, dy, left, area)) },
+        onResizeEnd = settleResize,
     ) {
         BrowserScaledLayout(
             viewport = placement.viewport,
@@ -159,37 +156,40 @@ private fun BrowserWindowLayer(
                 actions = actions,
                 area = area,
                 host = host,
-                chromeHeight = chromeHeight,
-                scale = placement.scale,
                 visible = !minimized,
                 onMinimize = minimize,
-                onMove = moveBy,
+                onMoveFrom = { anchor, dx, dy -> update(anchor.moveFrom(dx, dy, area)) },
             )
         }
     }
     if (minimized) BrowserWindowCapsule(state, window, safe, capsule)
 }
 
+// 零额外视觉高度的浮窗外框：卡片本身严守 placement.width × placement.height；
+// 小窗底边向下透明外扩 10dp 承载边缘缩放触区，不新增任何实体底栏、不遮挡内层底栏 5 键。
 @Composable
 private fun OuterFloatingFrame(
     placement: BrowserWindowPlacementState,
-    chromeHeight: Float,
+    overhangPx: Float,
     maximized: Boolean,
     visible: Boolean,
+    pendingCollapse: Boolean,
     title: String,
     window: BrowserWindowState,
-    onMove: (Float, Float) -> Unit,
-    onResizeBottom: (Float) -> Unit,
-    onResizeCorner: (Float, Float, Boolean) -> Unit,
+    onResizeBottom: (BrowserWindowGeometry, Float) -> Unit,
+    onResizeCorner: (BrowserWindowGeometry, Float, Float, Boolean) -> Unit,
+    onResizeEnd: () -> Unit,
     scaledContent: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(if (maximized) FullScreenCorner else BrowserWindowDimens.corner)
     val border = if (maximized) null else BorderStroke(BrowserWindowDimens.border, MaterialTheme.colorScheme.outlineVariant)
-    val outerW = placement.width.roundToInt().coerceAtLeast(1)
-    val outerH = (placement.height + if (maximized) 0f else chromeHeight).roundToInt().coerceAtLeast(1)
+    val cardW = placement.width.roundToInt().coerceAtLeast(1)
+    val cardH = placement.height.roundToInt().coerceAtLeast(1)
+    val totalH = (cardH + overhangPx.roundToInt()).coerceAtLeast(cardH)
     val hostMod = if (visible) {
         Modifier
             .offset { IntOffset(placement.x.roundToInt(), placement.y.roundToInt()) }
+            .graphicsLayer { alpha = if (pendingCollapse) PendingCollapseAlpha else 1f }
             .semantics { paneTitle = title }
     } else {
         Modifier
@@ -201,59 +201,52 @@ private fun OuterFloatingFrame(
         content = {
             Surface(
                 shape = shape,
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                color = MaterialTheme.colorScheme.surface,
                 border = border,
                 shadowElevation = if (maximized) 0.dp else BrowserWindowDimens.shadow,
-                modifier = Modifier.fillMaxSize(),
             ) {
-                Column(Modifier.fillMaxSize()) {
-                    if (!maximized) OuterDragBar(window, onMove)
-                    Box(Modifier.weight(1f).fillMaxWidth()) { scaledContent() }
-                    if (!maximized) OuterResizeBar(window, onResizeBottom, onResizeCorner)
+                Box(Modifier.fillMaxSize()) {
+                    scaledContent()
+                    if (!maximized) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 3.dp)
+                                .size(BrowserWindowDimens.topGripWidth, BrowserWindowDimens.topGripHeight)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .32f)),
+                        )
+                    }
                 }
+            }
+            if (!maximized) {
+                BottomResizeOverlay(window, onResizeBottom, onResizeCorner, onResizeEnd)
             }
         },
     ) { measurables, _ ->
-        val placeable = measurables.single().measure(Constraints.fixed(outerW, outerH))
-        layout(if (visible) outerW else 0, if (visible) outerH else 0) {
-            placeable.place(0, 0)
+        val card = measurables[0].measure(Constraints.fixed(cardW, cardH))
+        val strip = measurables.getOrNull(1)?.measure(Constraints.fixed(cardW, BrowserWindowDimens.resizeStripHeight.roundToPx()))
+        layout(if (visible) cardW else 0, if (visible) totalH else 0) {
+            card.place(0, 0)
+            strip?.place(0, totalH - strip.height)
         }
     }
 }
 
-// 顶边独立拖柄（非缩放屏像素）：按住自由移动整个浮窗，永不与地址栏冲突。
+// 透明边缘缩放覆盖层（非缩放屏像素，跨卡片底缘 8dp + 卡片外沿下方 10dp）：
+// 全部采用 browserRootDrag（根坐标总位移），拖动途中绝不中断手势、缩到最小不松手往下滑立刻丝滑放大。
 @Composable
-private fun OuterDragBar(window: BrowserWindowState, onMove: (Float, Float) -> Unit) {
-    val desc = stringResource(R.string.browser_window_drag)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(BrowserWindowDimens.outerDragBarHeight)
-            .browserWindowDrag(window) { delta -> onMove(delta.x, delta.y) }
-            .semantics { contentDescription = desc },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .size(BrowserWindowDimens.handlePillWidth, BrowserWindowDimens.handlePillHeight)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .36f)),
-        )
-    }
-}
-
-// 底边独立缩放带（非缩放屏像素，含左右下角 + 整条底边）：无论缩多小都完整可摸，永不被底栏按钮挤出。
-@Composable
-private fun OuterResizeBar(
+private fun BottomResizeOverlay(
     window: BrowserWindowState,
-    onResizeBottom: (Float) -> Unit,
-    onResizeCorner: (Float, Float, Boolean) -> Unit,
+    onResizeBottom: (BrowserWindowGeometry, Float) -> Unit,
+    onResizeCorner: (BrowserWindowGeometry, Float, Float, Boolean) -> Unit,
+    onResizeEnd: () -> Unit,
 ) {
     val desc = stringResource(R.string.browser_window_resize)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(BrowserWindowDimens.outerResizeBarHeight)
+            .height(BrowserWindowDimens.resizeStripHeight)
             .semantics { contentDescription = desc },
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -261,27 +254,34 @@ private fun OuterResizeBar(
             Modifier
                 .width(BrowserWindowDimens.cornerResizeWidth)
                 .fillMaxHeight()
-                .browserWindowDrag(window) { delta -> onResizeCorner(delta.x, delta.y, true) },
+                .browserRootDrag(
+                    window = window,
+                    key = "bl",
+                    onDrag = { anchor, total -> onResizeCorner(anchor, total.x, total.y, true) },
+                    onEnd = onResizeEnd,
+                ),
         )
         Box(
-            modifier = Modifier
+            Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .browserWindowDrag(window) { delta -> onResizeBottom(delta.y) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier
-                    .size(BrowserWindowDimens.handlePillWidth, 3.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .28f)),
-            )
-        }
+                .browserRootDrag(
+                    window = window,
+                    key = "b",
+                    onDrag = { anchor, total -> onResizeBottom(anchor, total.y) },
+                    onEnd = onResizeEnd,
+                ),
+        )
         Box(
             Modifier
                 .width(BrowserWindowDimens.cornerResizeWidth)
                 .fillMaxHeight()
-                .browserWindowDrag(window) { delta -> onResizeCorner(delta.x, delta.y, false) },
+                .browserRootDrag(
+                    window = window,
+                    key = "br",
+                    onDrag = { anchor, total -> onResizeCorner(anchor, total.x, total.y, false) },
+                    onEnd = onResizeEnd,
+                ),
         )
     }
 }

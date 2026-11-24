@@ -34,7 +34,7 @@ internal class BrowserWindowState(initial: BrowserWindowGeometry) {
                         viewport = BrowserWindowSize(it[0] as Float, it[1] as Float),
                         position = BrowserWindowPosition(it[2] as Float, it[3] as Float),
                         scale = it[4] as Float,
-                        aspect = runCatching { BrowserWindowAspect.valueOf(it[5] as String) }.getOrDefault(BrowserWindowAspect.Screen),
+                        aspect = runCatching { BrowserWindowAspect.valueOf(it[5] as String) }.getOrDefault(BrowserWindowAspect.Compact2x3),
                         mode = BrowserWindowMode.valueOf(it[6] as String),
                         resumeMode = BrowserWindowMode.valueOf(it[7] as String),
                         capsulePosition = (it[8] as Float?)?.let { x -> BrowserWindowPosition(x, it[9] as Float) },
