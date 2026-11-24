@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
@@ -8,7 +9,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -104,5 +108,46 @@ class ScrollableSingleLineTextTest {
             "左侧标签宽度不应被超长右侧值挤扁（width=${labelBounds.right - labelBounds.left}）",
             labelBounds.right - labelBounds.left > 20.dp,
         )
+    }
+
+    @Test
+    fun `横滑中间态左右边缘淡出不捅穿胶囊底色发黑`() {
+        val longPath = "/data/user/0/com.mine.mio/files/workenv/envs/project-alpha/rootfs/home/user/workspace/long-suffix"
+        compose.setContent {
+            MioTheme(darkTheme = false) {
+                Box(
+                    modifier = Modifier
+                        .width(240.dp)
+                        .background(Color.White),
+                ) {
+                    WideCapsule(
+                        text = longPath,
+                        noneText = "未创建",
+                        modifier = Modifier.testTag("capsule"),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // 滑到中间位置，让左右两侧淡出同时生效
+        compose.onNodeWithTag("capsule").performTouchInput {
+            down(Offset(width * 0.8f, height * 0.5f))
+            moveBy(Offset(-width * 0.45f, 0f), delayMillis = 150)
+            up()
+        }
+        compose.waitForIdle()
+
+        val bmp = compose.onNodeWithTag("capsule").captureToImage().asAndroidBitmap()
+        // 采样左右两侧淡出区内的顶部内边距行（无文字笔画，理应保持胶囊亮底色，不得被 DstIn 捅穿变黑）
+        val sampleY = (bmp.height * 0.18f).toInt().coerceIn(0, bmp.height - 1)
+        val leftX = (bmp.width * 0.10f).toInt().coerceIn(0, bmp.width - 1)
+        val rightX = (bmp.width * 0.90f).toInt().coerceIn(0, bmp.width - 1)
+        val leftPixel = bmp.getPixel(leftX, sampleY)
+        val rightPixel = bmp.getPixel(rightX, sampleY)
+        val leftLuma = (android.graphics.Color.red(leftPixel) + android.graphics.Color.green(leftPixel) + android.graphics.Color.blue(leftPixel)) / 3
+        val rightLuma = (android.graphics.Color.red(rightPixel) + android.graphics.Color.green(rightPixel) + android.graphics.Color.blue(rightPixel)) / 3
+        assertTrue("左侧边缘淡出区底色发黑（luma=$leftLuma, argb=${leftPixel.toUInt().toString(16)}）", leftLuma > 180)
+        assertTrue("右侧边缘淡出区底色发黑（luma=$rightLuma, argb=${rightPixel.toUInt().toString(16)}）", rightLuma > 180)
     }
 }
