@@ -81,6 +81,7 @@ internal val pluginRuntimeModule = module {
             providers = get(),
             models = get(),
             mcpServers = get(),
+            onMcpServerChanged = { id -> get<com.mine.mio.core.domain.tool.McpToolRegistry>().invalidate(id) },
         )
     }
     single<PluginSystemApi> {

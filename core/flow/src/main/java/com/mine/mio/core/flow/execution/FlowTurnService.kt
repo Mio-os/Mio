@@ -85,7 +85,8 @@ class FlowTurnService(
         val executor = FlowNodeExecutor(generation, executions, messageRepo, sessionRepo,
             runId, identity, assistant, config, modelId, receipts?.parentId ?: userId, replyId,
             intervention = active, retainContext = graph.nodes.any { it.parallelTasks.isNotEmpty() },
-            replaceReplyId = replay?.replaceReplyId, flowLive = flowLive, receiptMessages = receipts?.messages.orEmpty())
+            replaceReplyId = replay?.replaceReplyId, flowLive = flowLive, receiptMessages = receipts?.messages.orEmpty(),
+            initialAttachments = request.input.filterNot { it is ChatMessagePart.Text })
         val engine = FlowEngine(
             collab = FlowCollabRunner { node, nodeHistory, input, isFinal, routeHint, l, results ->
                 executor.main(node, nodeHistory, input, isFinal, routeHint, l, results)

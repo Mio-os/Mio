@@ -24,6 +24,7 @@ internal fun inboxToJson(sessionId: String, items: List<PendingInput>): String =
                 put("source", JsonPrimitive(item.source.name))
                 item.handoffRunId?.let { put("handoffRunId", JsonPrimitive(it)) }
                 item.automationTaskId?.let { put("automationTaskId", JsonPrimitive(it)) }
+                item.workspaceBindingId?.let { put("workspaceBindingId", JsonPrimitive(it)) }
                 if (item.source == RunSource.SCHEDULE) {
                     item.runId?.let { put("runId", JsonPrimitive(it)) }
                 }

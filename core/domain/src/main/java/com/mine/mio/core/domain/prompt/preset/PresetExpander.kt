@@ -1,5 +1,6 @@
 package com.mine.mio.core.domain.prompt.preset
 
+import com.mine.mio.core.model.PromptImage
 import com.mine.mio.core.model.PromptVideo
 import com.mine.mio.core.domain.prompt.pipeline.HistorySegment
 import com.mine.mio.core.domain.prompt.worldbook.DepthGroup
@@ -23,6 +24,7 @@ object PresetExpander {
         val segments: List<HistorySegment> = emptyList(),
         val reasoning: String = "",
         val thinkingSignatures: List<String> = emptyList(),
+        val images: List<PromptImage> = emptyList(),
         val videos: List<PromptVideo> = emptyList(),
     )
 
@@ -38,6 +40,7 @@ object PresetExpander {
         val segments: List<HistorySegment> = emptyList(),
         val reasoning: String = "",
         val thinkingSignatures: List<String> = emptyList(),
+        val images: List<PromptImage> = emptyList(),
         val videos: List<PromptVideo> = emptyList(),
     )
 
@@ -105,7 +108,7 @@ object PresetExpander {
             if (k < history.size) {
                 val h = history[k]
                 // 结构化行原样带 segments 过展开器（预设不感知、不改写；见 [ChatHistoryLine]）
-                msgs += PresetMsg(h.role, h.content, "chatHistory·${h.role}", h.segments, h.reasoning, h.thinkingSignatures, h.videos)
+                msgs += PresetMsg(h.role, h.content, "chatHistory·${h.role}", h.segments, h.reasoning, h.thinkingSignatures, h.images, h.videos)
                 trace += PresetTrace(
                     e.entryIndex, e.identifier, "展开·${h.role} ${h.content.length}字符")
             }

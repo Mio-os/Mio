@@ -171,6 +171,7 @@ val appModule = module {
             ReadImageTool(
                 bases = listOf(androidContext().filesDir, File(androidContext().filesDir, AttachmentRepository.UploadDirName)),
                 outDir = File(androidContext().cacheDir, "read_image"),
+                media = get(),
             ) +
             memoryTools(get(), get(), get()) +
             // 技能两件套（#72 M6 D8）：skill_list 编目 + skill 全文回传（支持 allowed-tools 按策略揭示）；附属文件走 workenv skills/ 根

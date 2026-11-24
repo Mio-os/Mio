@@ -20,10 +20,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class RuntimeAutoCompressionTest {
-    private fun answer(text: String, promptTokens: Int) =
-        listOf(ChatStreamEvent.TextDelta(text), ChatStreamEvent.Done(TokenUsage(promptTokens = promptTokens)))
+    private fun answer(text: String, promptTokens: Int, completionTokens: Int = 0) =
+        listOf(ChatStreamEvent.TextDelta(text), ChatStreamEvent.Done(TokenUsage(promptTokens = promptTokens, completionTokens = completionTokens)))
 
-    // 上轮用量 749，触发线 750。每条历史有独立标记，可在两个模型的请求里逐条核对。
+    // 上轮总用量 749（prompt 700 + completion 49），触发线 750。每条历史有独立标记，可在两个模型的请求里逐条核对。
     private fun Fixture.withHistory(): List<String> {
         val chat = models.rows.getValue("m")
         models.rows["m"] = chat.copy(contextTokens = 1000)
@@ -36,7 +36,7 @@ class RuntimeAutoCompressionTest {
             val text = "记录[$index]" + "文".repeat(90)
             val role = if (index % 2 == 0) ChatRole.User else ChatRole.Assistant
             messages.rows += ChatMessage("old-$index", role, parts(text), parentId = messages.rows.lastOrNull()?.id,
-                lastUsage = if (index == 7) TokenUsage(promptTokens = 749) else null)
+                lastUsage = if (index == 7) TokenUsage(promptTokens = 700, completionTokens = 49) else null)
             text
         }
     }
@@ -55,7 +55,7 @@ class RuntimeAutoCompressionTest {
     @Test
     fun `人工发送等于阈值时直发 越线时生成摘要 本轮和下一轮都用折叠后的历史`() = runTest {
         val f = Fixture(backgroundScope, listOf(
-            answer("边界回复", 749), answer("压缩后的摘要", 50), answer("越线回复", 300), answer("后续回复", 310),
+            answer("边界回复", 745, 4), answer("压缩后的摘要", 50), answer("越线回复", 300), answer("后续回复", 310),
         ))
         val history = f.withHistory()
         f.sendAndCheck("at-line", "甲", "边界回复")

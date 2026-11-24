@@ -158,5 +158,18 @@ class SkillRepositoryImplTest {
         assertTrue(d1 != d3) // 目录变化必变
     }
 
+    @Test
+    fun `平铺单文件技能可读可删且拒绝越界`() = runTest {
+        val (repo, dir) = newRepo()
+        File(dir, "flat-demo.md").writeText("---\nname: flat-demo\ndescription: 平铺技能\n---\n执行步骤正文")
+        val listed = repo.list().summaries
+        assertTrue(listed.any { it.name == "flat-demo" && it.hasSkillMd })
+        val content = repo.readText("flat-demo", SkillFrontmatter.FILE_NAME)
+        assertTrue(content != null && "执行步骤正文" in content)
+        assertNull(repo.readText("flat-demo", "other.txt"))
+        assertTrue(repo.delete("flat-demo"))
+        assertFalse(File(dir, "flat-demo.md").exists())
+    }
+
     private fun File(parent: java.io.File, child: String) = java.io.File(parent, child)
 }

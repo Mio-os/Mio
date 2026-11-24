@@ -2,6 +2,8 @@ package com.mine.mio.core.tools.local
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
+import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.domain.tool.READ_IMAGE_TOOL_ID
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCallContext
@@ -11,6 +13,7 @@ import com.mine.mio.core.model.ToolSource
 import java.io.File
 import java.net.URI
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -29,6 +32,8 @@ class ReadImageTool(
     private val bases: List<File>,
     // 降采样产物落盘目录
     private val outDir: File,
+    // 图库媒体仓库（解析 mio-image://v1/... 引用）
+    private val media: MediaRepository? = null,
 ) : Tool {
 
     override val definition = ToolDefinition(
@@ -44,7 +49,7 @@ class ReadImageTool(
                         "path",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "图片位置：file:// URI 或绝对路径；相对路径按应用文件目录（含上传目录）解析")
+                            put("description", "图片位置：mio-image:// 图库引用、file:// URI 或绝对路径；相对路径按应用文件目录（含上传目录）解析")
                         },
                     )
                 },
@@ -58,8 +63,8 @@ class ReadImageTool(
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val raw = arguments["path"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (raw.isEmpty()) return@withContext ToolResultContent("❌ 缺少参数 path。", isError = true)
-        val file = resolvePermittedImage(raw, bases, call)
-            ?: return@withContext ToolResultContent("❌ 图片不存在：$raw（支持 file:// URI、绝对路径、应用目录相对路径）", isError = true)
+        val file = resolveMediaReference(raw) ?: resolvePermittedImage(raw, bases, call)
+            ?: return@withContext ToolResultContent("❌ 图片不存在：$raw（支持 mio-image:// 引用、file:// URI、绝对路径、应用目录相对路径）", isError = true)
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
@@ -104,10 +109,23 @@ class ReadImageTool(
         return file
     }
 
+    private suspend fun resolveMediaReference(raw: String): File? {
+        if (!raw.startsWith(LibraryImageReferencePrefix)) return null
+        return media?.localCopy(raw)?.takeIf { it.isFile }
+            ?: generatedArtifacts[raw]?.takeIf { it.isFile }
+    }
+
     companion object {
         const val TOOL_NAME = "read_image"
         const val MAX_EDGE = 2048
         const val JPEG_QUALITY = 90
+        private val generatedArtifacts = ConcurrentHashMap<String, File>()
+
+        internal fun registerGeneratedArtifact(reference: String, file: File) {
+            if (reference.startsWith(LibraryImageReferencePrefix) && file.isFile) {
+                generatedArtifacts[reference] = file
+            }
+        }
     }
 }
 

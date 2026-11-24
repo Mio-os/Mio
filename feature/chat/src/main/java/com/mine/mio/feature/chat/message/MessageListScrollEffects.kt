@@ -41,6 +41,13 @@ private const val PinThresholdPx = 0.5f
 // 流式收尾宽限期（ms）：覆盖生成结束瞬间快捷栏/统计行 220ms 展开入场，过后即退出自动追底白名单
 private const val PostStreamPinGraceMs = 400L
 
+private data class FollowTick(
+    val layout: LazyListLayoutInfo,
+    val newer: Boolean,
+    val padPx: Float,
+    val touching: Boolean,
+)
+
 // 程序滚动统一口：用户手势持有滚动锁时让位（只吞本次），effect 本体被销毁时照常向上抛
 internal suspend fun LazyListState.scrollOrYield(block: suspend LazyListState.() -> Unit) {
     try {
@@ -91,7 +98,8 @@ internal fun MessageListScrollEffects(
     probeSlot: Int,
     bottomPaddingPx: Float,
     generating: Boolean,
-    reading: Boolean,
+    reading: Boolean = false,
+    isReading: () -> Boolean = { reading },
     sentMessageId: String?,
     hasNewer: Boolean,
     positions: BodyReadPositions,
@@ -102,7 +110,7 @@ internal fun MessageListScrollEffects(
     val latestFollow by rememberUpdatedState(followState)
     val latestPadding by rememberUpdatedState(bottomPaddingPx)
     val latestGenerating by rememberUpdatedState(generating)
-    val latestReading by rememberUpdatedState(reading)
+    val latestReading by rememberUpdatedState(isReading)
     val latestHasNewer by rememberUpdatedState(hasNewer)
     val latestMessages by rememberUpdatedState(messages)
     val latestSendId by rememberUpdatedState(sentMessageId)
@@ -181,7 +189,8 @@ internal fun MessageListScrollEffects(
         var previousViewport = -1
         var previousPadding = -1
         var previousBottomPaddingPx = -1f
-        snapshotFlow { Triple(listState.layoutInfo, latestHasNewer, latestPadding) }.collect { (layout, newer, padPx) ->
+        snapshotFlow { FollowTick(listState.layoutInfo, latestHasNewer, latestPadding, touchFlag.touching) }
+            .collect { (layout, newer, padPx, touching) ->
             if (newer) {
                 previousItemCount = layout.totalItemsCount
                 previousBottomPaddingPx = padPx
@@ -198,7 +207,6 @@ internal fun MessageListScrollEffects(
             }
             // 取证：每段滚动收尾吐一次正文构建/富内容账面（flush 内部空账早退，闸关零成本）
             val scrolling = listState.isScrollInProgress
-            val touching = touchFlag.touching
             if (wasScrolling && !scrolling) RichPerfProbe.flush("滚动停")
             wasScrolling = scrolling
             userScroll = scrolling && (touching || userScroll)
@@ -230,7 +238,7 @@ internal fun MessageListScrollEffects(
             previousViewport = layout.viewportSize.height
             previousPadding = layout.afterContentPadding
             previousBottomPaddingPx = padPx
-            val streamingActive = (latestGenerating || latestStreamSettling || latestFollow.visibleWriters > 0) && !latestReading
+            val streamingActive = (latestGenerating || latestStreamSettling || latestFollow.visibleWriters > 0) && !latestReading()
             val appended = oldItemCount > 0 && layout.totalItemsCount > oldItemCount
             val canPin = latestFollow.isFollowing && !touching && !scrolling
             val allowAutoPin = streamingActive || imeGrowing || appended

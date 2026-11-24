@@ -186,7 +186,7 @@ fun MessageList(
         listState = listState, followState = followState, touchFlag = touchFlag,
         sid = sid, savedScroll = savedScroll, probeSlot = probeSlot,
         bottomPaddingPx = bottomPaddingPx,
-        generating = generating, reading = readingState.isReading,
+        generating = generating, reading = readingState.isReading, isReading = { readingState.isReading },
         sentMessageId = sentMessageId,
         hasNewer = newerCount > 0 || pageWindow.hasRemainingNewerRows, positions = positions, messages = messages, rows = rows, restoredPosition = saved,
     )

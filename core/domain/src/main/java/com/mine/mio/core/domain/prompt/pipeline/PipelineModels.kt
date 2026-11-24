@@ -1,5 +1,6 @@
 package com.mine.mio.core.domain.prompt.pipeline
 
+import com.mine.mio.core.model.PromptImage
 import com.mine.mio.core.model.PromptVideo
 import com.mine.mio.core.domain.prompt.memory.MemoryPools
 import com.mine.mio.core.domain.prompt.preset.PresetExpander
@@ -81,6 +82,7 @@ data class PipelineHistoryMessage(
     val segments: List<HistorySegment> = emptyList(),
     val reasoning: String = "",
     val thinkingSignatures: List<String> = emptyList(),
+    val images: List<PromptImage> = emptyList(),
     val videos: List<PromptVideo> = emptyList(),
 )
 
@@ -94,6 +96,7 @@ data class PipelineMessage(
     val segments: List<HistorySegment> = emptyList(),
     val reasoning: String = "",
     val thinkingSignatures: List<String> = emptyList(),
+    val images: List<PromptImage> = emptyList(),
     val videos: List<PromptVideo> = emptyList(),
 )
 

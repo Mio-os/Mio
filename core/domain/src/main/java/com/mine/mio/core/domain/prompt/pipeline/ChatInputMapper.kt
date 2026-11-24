@@ -34,15 +34,17 @@ object ChatInputMapper {
                 segments = segmentsOf(it, thinkingPassback),
                 reasoning = if (collect) reasoningOf(it.parts) else "",
                 thinkingSignatures = if (collect) thinkingSignaturesOf(it.parts) else emptyList(),
+                images = if (role == "user") imagesOf(it.parts) else emptyList(),
                 videos = if (role == "user") videosOf(it.parts) else emptyList(),
             )
         }
 
     // 本轮用户输入 → (文本, 图片)。文本 = 各 Text/Document 块按序 '\n' 拼接。
-    fun userInputOf(parts: List<ChatMessagePart>): Pair<String, List<PromptImage>> {
-        val images = parts.filterIsInstance<ChatMessagePart.Image>().map { PromptImage(it.url) }
-        return textOf(parts) to images
-    }
+    fun userInputOf(parts: List<ChatMessagePart>): Pair<String, List<PromptImage>> =
+        textOf(parts) to imagesOf(parts)
+
+    fun imagesOf(parts: List<ChatMessagePart>): List<PromptImage> =
+        parts.filterIsInstance<ChatMessagePart.Image>().map { PromptImage(it.url) }
 
     fun videosOf(parts: List<ChatMessagePart>): List<PromptVideo> =
         parts.filterIsInstance<ChatMessagePart.Document>().mapNotNull { part ->
@@ -60,7 +62,8 @@ object ChatInputMapper {
                 listOf(
                     PromptMessage(
                         m.role,
-                        listOf(m.content),
+                        if (m.content.isNotEmpty() || (m.images.isEmpty() && m.videos.isEmpty())) listOf(m.content) else emptyList(),
+                        images = m.images,
                         reasoning = m.reasoning,
                         nativeBlocks = claudeSignatureBlocks(m.thinkingSignatures),
                         videos = m.videos,
@@ -91,7 +94,7 @@ object ChatInputMapper {
         }.toMutableList()
         if (images.isEmpty()) return out
         val idx = out.indexOfLast { it.role == "user" }
-        if (idx >= 0) out[idx] = out[idx].copy(images = images)
+        if (idx >= 0) out[idx] = out[idx].copy(images = out[idx].images + images)
         else out += PromptMessage("user", emptyList(), images)
         return out
     }

@@ -92,11 +92,12 @@ class ChatPromptAssembler(
         requireSelectedPreset: Boolean = false,
     ): AssembledPrompt {
         val (inputText, images) = ChatInputMapper.userInputOf(userInput)
+        val videos = ChatInputMapper.videosOf(userInput)
         // 折叠窗口（阶段 4）：历史只送 ChainWindow.promptWindow 段（压缩后 = 最新摘要行起），老行不删、只是不进 prompt
         val hist = buildList {
             addAll(ChatInputMapper.historyOf(ChainWindow.promptWindow(history), thinkingPassback))
-            if (inputText.isNotBlank()) {
-                add(PipelineHistoryMessage("user", inputText, videos = ChatInputMapper.videosOf(userInput)))
+            if (inputText.isNotBlank() || images.isNotEmpty() || videos.isNotEmpty()) {
+                add(PipelineHistoryMessage("user", inputText, images = images, videos = videos))
             }
         }
 
@@ -157,7 +158,7 @@ class ChatPromptAssembler(
         val withStory = storyMacro?.expand(messages) {
             if (storyAction == null) "" else StorySceneMemory.context(history, knowledgeQuery)
         } ?: messages
-        val mapped = ChatInputMapper.toPromptMessages(withStory, images).map { message ->
+        val mapped = ChatInputMapper.toPromptMessages(withStory).map { message ->
             if (message.toolName == "skill" && message.texts.any { it.startsWith(PROJECT_SKILL_RESULT_PREFIX) }) {
                 message.copy(texts = listOf("项目 Skill 正文只用于激活它的运行。"))
             } else message

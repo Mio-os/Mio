@@ -1,7 +1,11 @@
 package com.mine.mio.core.tools.mcp
 
 import com.mine.mio.core.domain.tool.McpProtocolMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -192,27 +196,38 @@ internal suspend fun executePost(
 ): Pair<String, String> {
     val call = http.newCall(req)
     call.timeout().timeout(callTimeoutMs, TimeUnit.MILLISECONDS)
-    call.awaitResponse().use { resp ->
-        onSessionHeader?.invoke(resp.header(McpJsonRpc.HEADER_SESSION_ID))
-        if (resp.code >= 400) {
-            val msg = runCatching { resp.body?.string() }.getOrNull().orEmpty().take(240)
-            throw McpException(
-                code = resp.code,
-                message = "HTTP ${resp.code}${if (msg.isNotBlank()) ": $msg" else ""}",
-                httpStatus = resp.code,
-                wwwAuthenticate = resp.header("WWW-Authenticate"),
-            )
+    val parentJob = currentCoroutineContext().job
+    // 子 Job 在父协程进入 Cancelling 时立刻到达 Cancelled，避免阻塞读正文期间 invokeOnCompletion 不触发。
+    val cancelSignal = Job(parentJob)
+    cancelSignal.invokeOnCompletion { cause -> if (cause != null) runCatching { call.cancel() } }
+    try {
+        call.awaitResponse().use { resp ->
+            onSessionHeader?.invoke(resp.header(McpJsonRpc.HEADER_SESSION_ID))
+            if (resp.code >= 400) {
+                val msg = runCatching { resp.body.string() }.getOrNull().orEmpty().take(240)
+                throw McpException(
+                    code = resp.code,
+                    message = "HTTP ${resp.code}${if (msg.isNotBlank()) ": $msg" else ""}",
+                    httpStatus = resp.code,
+                    wwwAuthenticate = resp.header("WWW-Authenticate"),
+                )
+            }
+            val ct = resp.header("Content-Type").orEmpty()
+            val body = if (resp.code == 202 || resp.code == 204) {
+                runCatching { resp.body.string() }.getOrNull().orEmpty()
+            } else {
+                resp.body.string()
+            }
+            if (!allowEmptyBody && body.isBlank() && resp.code == 202) {
+                throw McpException(-1, "服务端返回 202 空响应（分离 SSE 推送通道暂未建立）", httpStatus = 202)
+            }
+            return ct to body
         }
-        val ct = resp.header("Content-Type").orEmpty()
-        val body = if (resp.code == 202 || resp.code == 204) {
-            runCatching { resp.body?.string() }.getOrNull().orEmpty()
-        } else {
-            resp.body?.string().orEmpty()
-        }
-        if (!allowEmptyBody && body.isBlank() && resp.code == 202) {
-            throw McpException(-1, "服务端返回 202 空响应（分离 SSE 推送通道暂未建立）", httpStatus = 202)
-        }
-        return ct to body
+    } catch (e: IOException) {
+        if (!parentJob.isActive) throw CancellationException("MCP HTTP request cancelled", e)
+        throw e
+    } finally {
+        cancelSignal.complete()
     }
 }
 

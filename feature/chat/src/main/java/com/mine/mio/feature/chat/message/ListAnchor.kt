@@ -2,13 +2,11 @@ package com.mine.mio.feature.chat.message
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 
 // 列表交互上报通道：followEpoch = 外层显式滚动世代（供内层预览恢复跟尾）；
@@ -47,23 +45,15 @@ internal val LocalListAnchor: ProvidableCompositionLocal<ListAnchor?> = composit
 @Composable
 internal fun rememberReadingToken(active: Boolean, listAnchor: ListAnchor?, detachFollow: Boolean = true): Any? {
     var token by remember(listAnchor) { mutableStateOf<Any?>(null) }
-    val currentToken by rememberUpdatedState(token)
-    DisposableEffect(listAnchor) {
+    DisposableEffect(active, listAnchor, detachFollow) {
+        val current = if (active) listAnchor?.beginReading(detachFollow) else null
+        token = current
         onDispose {
-            val stale = currentToken
-            if (stale != null) listAnchor?.endReading(stale)
+            if (current != null) {
+                listAnchor?.endReading(current)
+                if (token === current) token = null
+            }
         }
-    }
-    LaunchedEffect(active, listAnchor) {
-        if (active && token == null) {
-            token = listAnchor?.beginReading(detachFollow)
-        } else if (!active && token != null) {
-            listAnchor?.endReading(token!!)
-            token = null
-        }
-    }
-    DisposableEffect(listAnchor, token) {
-        onDispose { token?.let { listAnchor?.endReading(it) } }
     }
     return token
 }
