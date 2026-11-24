@@ -166,7 +166,7 @@ private fun McpAppSandboxSurface(
     val scope = rememberCoroutineScope()
     val colorScheme = MaterialTheme.colorScheme
     val dark = LocalDarkMode.current
-    val cssVars = remember(colorScheme, dark) { SandboxThemeCss.variables(colorScheme, dark) }
+    val cssVars = remember(colorScheme) { SandboxThemeCss.variables(colorScheme) }
     val themeTag = remember(colorScheme, dark) { SandboxThemeCss.styleTag(colorScheme, dark) }
     val hostHtml = remember { McpAppProtocol.buildHostShellHtml() }
     val guestHtml = remember(resource.html, themeTag) { injectIntoHead(ensureViewportMeta(resource.html), themeTag) }
