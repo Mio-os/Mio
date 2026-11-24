@@ -244,4 +244,26 @@ class FileKernelStoreTest {
         assertEquals(null, item.parts, "存量行 parts 缺席 = null（兜底重建路径）")
         assertEquals("旧格式", item.preview)
     }
+
+    @Test
+    fun `inbox workspaceBindingId 往返不丢失`() = runTest {
+        val io = UnconfinedTestDispatcher(testScheduler)
+        val store = FileKernelStore(dir, backgroundScope, io)
+        store.saveInbox(
+            "s1",
+            listOf(
+                PendingInput(
+                    id = "r1",
+                    kind = PendingKind.RECEIPT,
+                    preview = "后台作业完成",
+                    message = PromptMessage("user", listOf("done")),
+                    workspaceBindingId = "ws-bind-42",
+                ),
+            ),
+        )
+        runCurrent()
+
+        val item = FileKernelStore(dir, backgroundScope, io).load().inboxes.getValue("s1").single()
+        assertEquals("ws-bind-42", item.workspaceBindingId)
+    }
 }

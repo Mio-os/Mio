@@ -204,4 +204,25 @@ class BackgroundJobRegistryTest {
         assertEquals(BackgroundJobState.CANCELLED, done.state)
         assertEquals(job.id, done.id)
     }
+
+    @Test
+    fun `协程未起跑前取消仍落 cancelled 并触发一次终态回调`() {
+        val queue = ArrayDeque<Runnable>()
+        val dispatcher = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+                queue.addLast(block)
+            }
+        }
+        val reg = BackgroundJobRegistry(scope = CoroutineScope(SupervisorJob() + dispatcher), now = { 2_000L })
+        val callbacks = java.util.concurrent.atomic.AtomicInteger(0)
+        val job = reg.start("e1", "never-run", ::outputFor, onSettled = { callbacks.incrementAndGet() }) {
+            ok("unreachable")
+        }
+        reg.cancel(job.id)
+        while (queue.isNotEmpty()) queue.removeFirst().run()
+
+        assertEquals(BackgroundJobState.CANCELLED, reg.find(job.id)?.state)
+        assertEquals(BackgroundJobState.CANCELLED, reg.snapshots.value[job.id]?.state)
+        assertEquals(1, callbacks.get())
+    }
 }

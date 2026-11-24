@@ -34,6 +34,7 @@ internal class FlowNodeExecutor(
     private val replaceReplyId: String?,
     private val flowLive: FlowTaskLive,
     private val receiptMessages: List<PromptMessage>,
+    private val initialAttachments: List<ChatMessagePart> = emptyList(),
 ) {
     var finalReply: (suspend () -> Unit)? = null
         private set
@@ -41,6 +42,7 @@ internal class FlowNodeExecutor(
     private val mainHistory = mutableListOf<ChatMessage>()
     private val totals = FlowUsageTotals()
     private val flowStartedAt = System.currentTimeMillis()
+    private var mainStageCount = 0
     // 分支查询历史策略不同，但主链已经发生的输入/正文/工具块始终保留。
     private fun context(history: List<ChatMessage>) = history + mainHistory.toList()
 
@@ -53,7 +55,7 @@ internal class FlowNodeExecutor(
         runner.generate(
             identity = identity.copy(replyId = id, toolScopeId = id, flowTaskId = id), assistant = assistant,
             sessionConfig = AgentConfigResolver.forFlowNode(config, task.presetId),
-            history = context(history), userInput = listOf(ChatMessagePart.Text(input)),
+            history = context(history), userInput = listOf(ChatMessagePart.Text(input)) + if (mainStageCount == 0) initialAttachments else emptyList(),
             flowInterventionMaterials = intervention?.materials.orEmpty(),
             onFirstToken = {}, onRoundAwaiting = {}, onDelta = {},
             persist = { parts, _, usage, _, stats, _, _ ->
@@ -75,8 +77,9 @@ internal class FlowNodeExecutor(
         routeHint: String?, listener: AgentLoopListener, infoResults: List<FlowTaskExecution>,
     ): String {
         val id = "$runId/${node.id}/main"
-        val inputText = input?.takeIf { it.isNotBlank() } ?: "（上游无输出）"
-        val prompt = flowMainPrompt(id, context(history), inputText, infoResults)
+        val attachments = if (mainStageCount++ == 0) initialAttachments else emptyList()
+        val inputText = input?.takeIf { it.isNotBlank() } ?: if (attachments.isNotEmpty()) "" else "（上游无输出）"
+        val prompt = flowMainPrompt(id, context(history), inputText, infoResults, attachments)
         var row = FlowTaskExecution(id, node.id, node.name, inputText)
         var captured = emptyList<ChatMessagePart>()
         executions.task(runId, row)

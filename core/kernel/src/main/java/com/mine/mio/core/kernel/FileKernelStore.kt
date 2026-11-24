@@ -177,6 +177,7 @@ class FileKernelStore(
             // 缺席（存量文件）= null ⇒ 送达方走现行兜底重建。
             runId = o["runId"]?.jsonPrimitive?.contentOrNull,
             handoffRunId = o["handoffRunId"]?.jsonPrimitive?.contentOrNull,
+            workspaceBindingId = o["workspaceBindingId"]?.jsonPrimitive?.contentOrNull,
             parts = parts,
         )
     }.getOrNull()

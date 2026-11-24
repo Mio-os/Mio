@@ -32,11 +32,14 @@ class McpToolRegistryImpl(
 ) : McpToolRegistry {
 
     private data class CachedTools(
+        val signature: String,
         val tools: List<Tool>,
         val expiresAtMs: Long? = null,
     ) {
         fun isExpired(nowMs: Long): Boolean = expiresAtMs != null && nowMs >= expiresAtMs
     }
+
+    private data class ClientEntry(val signature: String, val client: McpClient)
 
     // 共享连接池；读超时 0 给旧式 SSE 长连接用，HTTP POST 超时由 McpClient 打到 Call.timeout()。
     private val http = base.newBuilder()
@@ -45,7 +48,7 @@ class McpToolRegistryImpl(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private val clients = ConcurrentHashMap<String, McpClient>()
+    private val clients = ConcurrentHashMap<String, ClientEntry>()
     private val toolsCache = ConcurrentHashMap<String, CachedTools>()
 
     private val _connectionStates = MutableStateFlow<Map<String, McpConnectionState>>(emptyMap())
@@ -56,7 +59,8 @@ class McpToolRegistryImpl(
 
     override suspend fun listTools(server: McpServer): List<Tool> {
         val now = System.currentTimeMillis()
-        toolsCache[server.id]?.takeIf { !it.isExpired(now) }?.let { return it.tools }
+        val sig = server.connectionSignature()
+        toolsCache[server.id]?.takeIf { it.signature == sig && !it.isExpired(now) }?.let { return it.tools }
         val client = clientFor(server)
         try {
             val snapshot = client.listTools()
@@ -66,7 +70,7 @@ class McpToolRegistryImpl(
                 .filter { it.mcpUi?.visibleToModel != false }
                 .map { McpTool(client, it, supportsBackgroundTask = supportsBg) }
             val expiresAt = snapshot.ttlMs?.let { now + it }
-            toolsCache[server.id] = CachedTools(tools, expiresAt)
+            toolsCache[server.id] = CachedTools(sig, tools, expiresAt)
             _serverStatuses.update { it + (server.id to snapshot.status) }
             return tools
         } catch (e: Exception) {
@@ -80,9 +84,18 @@ class McpToolRegistryImpl(
         }
     }
 
-    private fun clientFor(server: McpServer): McpClient = clients.getOrPut(server.id) {
-        McpClient(http, json, server, longTaskOf(server.id), oauth, imageOutDir, backgroundTasks)
+    private fun clientFor(server: McpServer): McpClient {
+        val sig = server.connectionSignature()
+        val existing = clients[server.id]
+        if (existing != null && existing.signature == sig) return existing.client
+        val created = ClientEntry(sig, McpClient(http, json, server, longTaskOf(server.id), oauth, imageOutDir, backgroundTasks))
+        clients.put(server.id, created)?.client?.close()
+        toolsCache.remove(server.id)
+        return created.client
     }
+
+    private fun McpServer.connectionSignature(): String =
+        "${transport.name}\u0000$url\u0000$command\u0000${args.joinToString("\u0001")}\u0000$headersJson"
 
     override suspend fun readResource(server: McpServer, uri: String): McpAppResource =
         clientFor(server).readResource(uri)
@@ -119,10 +132,10 @@ class McpToolRegistryImpl(
     }
 
     // 供 UI 发起 OAuth 时携带上次 401 响应的 WWW-Authenticate 头（若有）。
-    internal fun lastWwwAuthenticate(serverId: String): String? = clients[serverId]?.lastWwwAuthenticate
+    internal fun lastWwwAuthenticate(serverId: String): String? = clients[serverId]?.client?.lastWwwAuthenticate
 
     override fun invalidate(serverId: String) {
-        clients.remove(serverId)?.close()
+        clients.remove(serverId)?.client?.close()
         toolsCache.remove(serverId)
         _connectionStates.update { it - serverId }
         _serverStatuses.update { it - serverId }

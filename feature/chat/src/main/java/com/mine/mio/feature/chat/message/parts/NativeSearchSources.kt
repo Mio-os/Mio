@@ -2,6 +2,8 @@ package com.mine.mio.feature.chat.message.parts
 
 import androidx.compose.animation.animateContentSize
 
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -33,6 +35,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.NativeWebSearch
 import com.mine.mio.core.model.WebCitation
+import com.mine.mio.core.model.log.MineLog
 
 private val SuggestionsHeight = 72.dp
 
@@ -92,6 +95,13 @@ private fun SearchSuggestions(html: String) {
                         ) {
                             runCatching { uriHandler.openUri(url.toString()) }
                         }
+                        return true
+                    }
+
+                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail?): Boolean {
+                        MineLog.w("NativeSearch", "搜索建议 WebView 渲染进程退出（didCrash=${detail?.didCrash() == true}）")
+                        (view.parent as? ViewGroup)?.removeView(view)
+                        view.destroy()
                         return true
                     }
                 }

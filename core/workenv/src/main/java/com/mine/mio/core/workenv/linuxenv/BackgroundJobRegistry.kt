@@ -4,15 +4,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 // 后台作业状态：RUNNING / FINISHED / FAILED / CANCELLED（cancel 或超时都落到非 RUNNING）
 enum class BackgroundJobState { RUNNING, FINISHED, FAILED, CANCELLED }
@@ -88,7 +91,14 @@ class BackgroundJobRegistry(
         )
         jobs[id] = job
         publish()
-        running[id] = scope.launch {
+        val settled = AtomicBoolean(false)
+        suspend fun settle(next: BackgroundJob) {
+            if (!settled.compareAndSet(false, true)) return
+            jobs[id] = next
+            publish()
+            notifySettled(onSettled, next)
+        }
+        val launched = scope.launch {
             val next = try {
                 val result = execute()
                 writeOutput(file, result.output)
@@ -110,15 +120,12 @@ class BackgroundJobRegistry(
                 }
             } catch (e: CancellationException) {
                 // cancel 或作用域销毁：状态转 CANCELLED
-                job.copy(
+                val cancelled = job.copy(
                     state = BackgroundJobState.CANCELLED,
                     finishedAt = now(),
                     error = "已取消",
-                ).also {
-                    jobs[id] = it
-                    publish()
-                    notifySettled(onSettled, it)
-                }
+                )
+                withContext(NonCancellable) { settle(cancelled) }
                 throw e
             } catch (e: Exception) {
                 job.copy(
@@ -129,9 +136,24 @@ class BackgroundJobRegistry(
             } finally {
                 running.remove(id)
             }
-            jobs[id] = next
-            publish()
-            notifySettled(onSettled, next)
+            settle(next)
+        }
+        running[id] = launched
+        // 协程尚未调度起跑就被取消时，协程体不会执行；兜底在完成回调里提交 CANCELLED 终态。
+        launched.invokeOnCompletion { cause ->
+            running.remove(id)
+            if (cause != null && settled.compareAndSet(false, true)) {
+                val cancelled = job.copy(
+                    state = BackgroundJobState.CANCELLED,
+                    finishedAt = now(),
+                    error = "已取消",
+                )
+                jobs[id] = cancelled
+                publish()
+                if (onSettled != null) {
+                    scope.launch { notifySettled(onSettled, cancelled) }
+                }
+            }
         }
         return job
     }

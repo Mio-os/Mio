@@ -8,9 +8,16 @@ import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.McpTransport
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -247,6 +254,37 @@ class McpProtocolNegotiationTest {
             assertNotNull(registry.serverStatuses.value["s3"])
             assertFalse(registry.serverStatuses.value["s3"]!!.authRequired)
             assertNull(registry.serverStatuses.value["s3"]!!.errorMessage)
+        }
+    }
+
+    @Test
+    fun `MCP 正文流式读取期间取消协程应立即中止`() {
+        val headersSent = CompletableDeferred<Unit>()
+        val releaseServer = CompletableDeferred<Unit>()
+        withServer({ ex ->
+            ex.responseHeaders.add("Content-Type", "application/json")
+            ex.sendResponseHeaders(200, 1024)
+            ex.responseBody.write("""{"jsonrpc":"2.0","id":1""".toByteArray())
+            ex.responseBody.flush()
+            headersSent.complete(Unit)
+            runBlocking { runCatching { withTimeout(10_000) { releaseServer.await() } } }
+            runCatching { ex.close() }
+        }) { url ->
+            coroutineScope {
+                val client = McpClient(http, json, McpServer("s4", "SlowBody", McpTransport.HTTP, url))
+                var caughtCancel = false
+                val job = launch(Dispatchers.IO) {
+                    try {
+                        client.listTools()
+                    } catch (_: CancellationException) {
+                        caughtCancel = true
+                    }
+                }
+                withTimeout(3_000) { headersSent.await() }
+                withTimeout(2_000) { job.cancelAndJoin() }
+                releaseServer.complete(Unit)
+                assertTrue(caughtCancel, "正文读取期间取消协程应及时中止并抛出 CancellationException")
+            }
         }
     }
 }

@@ -15,9 +15,16 @@ internal data class FlowMainPrompt(
 // 顺序严格为原历史 → 当前用户输入 → 一条助手汇聚消息。
 // 并行结果已在历史中，传空 userInput，防止组装器再在助手消息后追加一次用户输入。
 internal fun flowMainPrompt(
-    id: String, history: List<ChatMessage>, input: String, results: List<FlowTaskExecution>,
+    id: String,
+    history: List<ChatMessage>,
+    input: String,
+    results: List<FlowTaskExecution>,
+    attachments: List<ChatMessagePart> = emptyList(),
 ): FlowMainPrompt {
-    val userParts = listOf(ChatMessagePart.Text(input))
+    val userParts = buildList {
+        if (input.isNotBlank() || attachments.isEmpty()) add(ChatMessagePart.Text(input))
+        addAll(attachments)
+    }
     val additions = buildList {
         add(ChatMessage("$id/input", ChatRole.User, userParts))
         if (results.isNotEmpty()) add(ChatMessage("$id/info", ChatRole.Assistant,

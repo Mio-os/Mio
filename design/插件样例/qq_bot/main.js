@@ -9,6 +9,8 @@ const MAX_TEXT_LEN = 1800;
 const NO_REPLY_MARKER = "NO_REPLY";
 const KV_TOKEN = "qq_token_v1";
 const KV_WS_STATE = "qq_ws_state_v1";
+const KV_WS_SEQ = "qq_ws_seq_v1";
+const KV_WS_HEARTBEAT = "qq_ws_heartbeat_v1";
 const KV_ROUTES = "qq_routes_v1";
 
 const trimStr = (v) => (v === undefined || v === null ? "" : String(v).trim());
@@ -80,21 +82,46 @@ async function qqApiCall(cfg, method, path, payload, timeoutMs) {
   return parsed || {};
 }
 
+async function loadLastSeq() {
+  const raw = await mio.kv.getJson(KV_WS_SEQ, null);
+  return typeof raw === "number" ? raw : null;
+}
+
+async function saveLastSeq(seq) {
+  await mio.kv.setJson(KV_WS_SEQ, typeof seq === "number" ? seq : null);
+}
+
+async function loadLastHeartbeatAt() {
+  const raw = await mio.kv.getJson(KV_WS_HEARTBEAT, null);
+  return typeof raw === "number" ? raw : 0;
+}
+
+async function saveLastHeartbeatAt(ts) {
+  await mio.kv.setJson(KV_WS_HEARTBEAT, typeof ts === "number" ? ts : 0);
+}
+
 async function loadWsState() {
   const raw = await mio.kv.getJson(KV_WS_STATE, null);
   const st = raw && typeof raw === "object" ? raw : {};
+  const seq = await loadLastSeq();
+  const hbAt = await loadLastHeartbeatAt();
   return {
     gatewayUrl: st.gatewayUrl || "",
     sessionId: st.sessionId || "",
-    lastSeq: typeof st.lastSeq === "number" ? st.lastSeq : null,
+    lastSeq: seq !== null ? seq : (typeof st.lastSeq === "number" ? st.lastSeq : null),
     heartbeatIntervalMs: typeof st.heartbeatIntervalMs === "number" ? st.heartbeatIntervalMs : 41250,
-    lastHeartbeatAt: typeof st.lastHeartbeatAt === "number" ? st.lastHeartbeatAt : 0,
+    lastHeartbeatAt: hbAt > 0 ? hbAt : (typeof st.lastHeartbeatAt === "number" ? st.lastHeartbeatAt : 0),
     canResume: Boolean(st.canResume),
   };
 }
 
 async function saveWsState(st) {
-  await mio.kv.setJson(KV_WS_STATE, st);
+  await mio.kv.setJson(KV_WS_STATE, {
+    gatewayUrl: st.gatewayUrl || "",
+    sessionId: st.sessionId || "",
+    heartbeatIntervalMs: typeof st.heartbeatIntervalMs === "number" ? st.heartbeatIntervalMs : 41250,
+    canResume: Boolean(st.canResume),
+  });
 }
 
 async function connectGateway(cfg, keepSession) {
@@ -107,9 +134,12 @@ async function connectGateway(cfg, keepSession) {
   if (!keepSession) {
     st.sessionId = "";
     st.lastSeq = null;
+    await saveLastSeq(null);
   }
-  st.lastHeartbeatAt = nowMs();
+  const now = nowMs();
+  st.lastHeartbeatAt = now;
   await saveWsState(st);
+  await saveLastHeartbeatAt(now);
   await mio.ws.connect(wssUrl, { connectionId: "qq_gateway" });
 }
 
@@ -409,14 +439,16 @@ async function handleGatewayMessage(cfg, rawText) {
   const st = await loadWsState();
   if (typeof pkt.s === "number") {
     st.lastSeq = pkt.s;
-    await saveWsState(st);
+    await saveLastSeq(pkt.s);
   }
 
   if (pkt.op === 10) {
     const hb = typeof pkt.d?.heartbeat_interval === "number" ? pkt.d.heartbeat_interval : 41250;
     st.heartbeatIntervalMs = hb;
-    st.lastHeartbeatAt = nowMs();
+    const now = nowMs();
+    st.lastHeartbeatAt = now;
     await saveWsState(st);
+    await saveLastHeartbeatAt(now);
     const token = await ensureAccessToken(cfg, false);
     if (st.canResume && st.sessionId) {
       await mio.ws.send(
@@ -508,10 +540,10 @@ async function on_poll() {
   const st = await loadWsState();
   const elapsed = nowMs() - st.lastHeartbeatAt;
   if (elapsed >= Math.max(5000, st.heartbeatIntervalMs - 5000)) {
-    const ok = await mio.ws.send({ op: 1, d: st.lastSeq }, "qq_gateway");
+    const seq = await loadLastSeq();
+    const ok = await mio.ws.send({ op: 1, d: seq !== null ? seq : st.lastSeq }, "qq_gateway");
     if (ok) {
-      st.lastHeartbeatAt = nowMs();
-      await saveWsState(st);
+      await saveLastHeartbeatAt(nowMs());
     }
   }
 }

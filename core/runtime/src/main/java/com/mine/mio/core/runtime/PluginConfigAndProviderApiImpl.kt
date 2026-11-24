@@ -41,6 +41,7 @@ class PluginConfigAndProviderApiImpl(
     private val providers: ProviderRepository,
     private val models: ModelRepository,
     private val mcpServers: McpServerRepository,
+    private val onMcpServerChanged: (String) -> Unit = {},
 ) : PluginConfigAndProviderApi {
 
     override suspend fun getUserProfile(): PluginUserProfileDto {
@@ -202,6 +203,7 @@ class PluginConfigAndProviderApiImpl(
             enabled = dto.enabled,
         )
         mcpServers.upsert(server)
+        onMcpServerChanged(id)
         return toMcpDto(server)
     }
 
@@ -209,6 +211,7 @@ class PluginConfigAndProviderApiImpl(
         val key = id.trim()
         if (mcpServers.getById(key) == null) return false
         mcpServers.delete(key)
+        onMcpServerChanged(key)
         return true
     }
 

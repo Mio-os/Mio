@@ -49,7 +49,7 @@ class SkillRepositoryImpl(
             return@withContext false
         }
         val dir = File(skillsDir, safeName)
-        if (dir.exists()) {
+        if (dir.exists() || File(skillsDir, "$safeName.md").exists()) {
             lastError = "已有同名技能"
             return@withContext false
         }
@@ -66,8 +66,11 @@ class SkillRepositoryImpl(
 
     override suspend fun delete(name: String): Boolean = withContext(Dispatchers.IO) {
         lastError = null
-        val dir = skillDir(name) ?: return@withContext false
-        dir.deleteRecursively()
+        val dir = skillDir(name)
+        if (dir != null) return@withContext dir.deleteRecursively()
+        val flat = flatSkillFile(name) ?: return@withContext false
+        lastError = null
+        flat.delete()
     }
 
     override suspend fun tree(name: String, relPath: String): List<SkillFileEntry>? = withContext(Dispatchers.IO) {
@@ -92,7 +95,10 @@ class SkillRepositoryImpl(
 
     override suspend fun readText(name: String, relPath: String): String? = withContext(Dispatchers.IO) {
         lastError = null
-        val file = resolve(name, relPath) ?: return@withContext null
+        val rel = relPath.trim().replace('\\', '/')
+        val file = resolve(name, relPath)
+            ?: (if (rel == SkillFrontmatter.FILE_NAME) flatSkillFile(name)?.also { lastError = null } else null)
+            ?: return@withContext null
         if (!file.isFile) {
             lastError = "文件不存在"
             return@withContext null
@@ -163,6 +169,21 @@ class SkillRepositoryImpl(
             return null
         }
         return dir.takeIf { it.isDirectory }
+    }
+
+    // 技能根（平铺单文件形态 <name>.md）：与目录形态共享同一套名称净化与 canonical 前缀校验。
+    private fun flatSkillFile(name: String): File? {
+        val safeName = sanitizeName(name) ?: run {
+            lastError = "技能名非法"
+            return null
+        }
+        val root = runCatching { skillsDir.canonicalFile }.getOrNull() ?: return null
+        val file = runCatching { File(root, "$safeName.md").canonicalFile }.getOrNull() ?: return null
+        if (!file.path.startsWith(root.path + File.separator)) {
+            lastError = "路径越界"
+            return null
+        }
+        return file.takeIf { it.isFile }
     }
 
     // 技能内路径解析：canonical 前缀守卫（防 ../ 越界逃逸）；allowMissing = 目标可不存在（新建用）
