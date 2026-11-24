@@ -100,6 +100,26 @@ class BrowserWindowGeometryTest {
         assertInside(moved.displayed(phone), phone)
     }
 
+    @Test fun `顶部三点全屏隐藏_缩太小渐隐禁菜单_放大后随比例动态增长`() {
+        val full = browserTopHandleVisual(scale = 1f, maximized = true)
+        assertEquals(0f, full.alpha, 0.001f)
+        assertFalse(full.menuAllowed)
+
+        val mini = browserTopHandleVisual(scale = .36f, maximized = false)
+        assertEquals(0f, mini.alpha, 0.001f)
+        assertFalse(mini.menuAllowed)
+
+        val mid = browserTopHandleVisual(scale = .50f, maximized = false)
+        assertTrue(mid.alpha in 0.5f..0.9f)
+        assertTrue(mid.menuAllowed)
+
+        val large = browserTopHandleVisual(scale = .90f, maximized = false)
+        assertEquals(1f, large.alpha, 0.001f)
+        assertTrue(large.menuAllowed)
+        assertTrue(large.dotRadiusDp > mid.dotRadiusDp)
+        assertTrue(large.dotGapDp > mid.dotGapDp)
+    }
+
     @Test fun `随机拖拽底边和角部缩放始终保合法尺寸并落在宿主内`() {
         val random = Random(42)
         var win = initial
