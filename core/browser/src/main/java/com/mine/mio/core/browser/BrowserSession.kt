@@ -14,10 +14,10 @@ import kotlinx.serialization.json.put
 // 全局共享浏览器会话：全 App 唯一多标签浏览器实例与 MioBrowser Cookie 池，所有会话共享查看与操作，
 // 仅在工具执行期按 operations 互斥串行，不再按单会话锁死。
 class BrowserSession {
-    private val mutableState = MutableStateFlow<BrowserPanelState?>(null)
+    internal val mutableState = MutableStateFlow<BrowserPanelState?>(null)
     val state = mutableState.asStateFlow()
     private val operations = Mutex()
-    private val core = BrowserSessionCoordinator(mutableState)
+    internal val core = BrowserSessionCoordinator(mutableState)
 
     fun setForeground(owner: Activity, visible: Boolean) {
         if (visible && core.activity !== owner) { core.release(); core.activity = owner }
@@ -258,7 +258,7 @@ class BrowserSession {
     private suspend fun readPage(tab: BrowserTabRuntime): String? =
         tab.bridge?.request(buildJsonObject { put("op", "observe") })?.string("text")
 
-    private fun unavailable(action: Boolean, needsSnapshot: Boolean = true): BrowserResult? {
+    internal fun unavailable(action: Boolean, needsSnapshot: Boolean = true): BrowserResult? {
         val tab = core.activeTab() ?: return BrowserResult("no_page")
         return when {
             !core.foreground -> "needs_foreground"
@@ -271,14 +271,18 @@ class BrowserSession {
         }?.let { BrowserResult(it) }
     }
 
-    private suspend fun serialized(trace: BrowserTraceCall?, block: suspend () -> BrowserResult) = withContext(Dispatchers.Main.immediate) {
+    internal suspend fun <T> runSerialized(block: suspend () -> T): T = withContext(Dispatchers.Main.immediate) {
         operations.withLock {
             core.pauseGate.beginTool()
             try {
-                if (trace == null) block() else trace.record({ core.activeTab()?.view }, block)
+                block()
             } finally {
                 core.pauseGate.setLoading(core.activeTab()?.status == BrowserStatus.Loading); core.pauseGate.endTool()
             }
         }
+    }
+
+    private suspend fun serialized(trace: BrowserTraceCall?, block: suspend () -> BrowserResult) = runSerialized {
+        if (trace == null) block() else trace.record({ core.activeTab()?.view }, block)
     }
 }

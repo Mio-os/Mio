@@ -1,6 +1,6 @@
 # Browser Use 实现
 
-> 截至 2026-11-24（v2 M1 真浏览器多标签 UI / 全局共享入口与 M2 内容采集及实测 Bug 根治已落地）。
+> 截至 2026-11-24（v2 M1 真浏览器多标签 UI / 全局共享入口、M2 内容采集及实测 Bug 根治与 M3 统一 12 工具链已全量落地）。
 
 ## 使用入口与真浏览器外壳
 
@@ -24,9 +24,18 @@
 
 | 工具 | 输入 | 回执 |
 | --- | --- | --- |
-| `browser_open` | `url` | 当前地址、标题和首批候选 |
-| `browser_observe` | `query`、`kind`、`region`、`scope`、`offset`，以及下述表格、JSON 游标 | 当前网页文字片段、表格或 JSON 正文、候选总数和每页至多 30 个控件 |
-| `browser_act` | `action`、`target`、`value`、`direction`、`wait_text` | 动作状态、候选和可观察的页面变化。按目标操作需完整引用 |
+| `browser_session` | `action`（`start`/`status`/`close`）、`url`、`desktop`、`reveal` | 全局实例状态、标签摘要、`browser_id`（默认 `"default"`，预留多实例扩展）；`close` 释放全部 WebView 内存且保留 `"MioBrowser"` Cookie |
+| `browser_tabs` | `action`（`list`/`new`/`switch`/`close`）、`tab_id`、`url`、`desktop` | 标签页池列表、新建/切换/关闭后的活跃页与快照 |
+| `browser_open` | `url`、`new_tab`、`desktop` | 当前地址、标题和首批候选（未启动自动懒启动） |
+| `browser_wait` | `condition`（`text_appear`/`text_disappear`/`selector_appear`/`selector_disappear`/`url_contains`/`ms`）、`value`、`timeout_ms` | `condition_met` 或 `timeout`、耗时及当前页地址 |
+| `browser_observe` | `query`、`kind`、`region`、`scope`、`offset`、`text_offset`，以及表格、JSON 游标 | 当前网页摘要/分段正文、表格或 JSON 正文、候选总数和每页至多 30 个控件 |
+| `browser_read` | `format`（`markdown`/`html`/`text`）、`selector`、`slice`、`script`（`line:` / `/正则/` / `regex:`）、`max_chars` | 活页深读正文（在 `cloneNode(true)` 上清洗去噪，绝不破坏当前页 DOM，复用 `core:tools` `WebGrabTextPipeline`） |
+| `browser_screenshot` | `grid`（叠加 `0..1000` 网格）、`numbers`、`quality` | 视口尺寸元数据 + 经 `modelImages` 回填给视觉模型的截图 |
+| `browser_act` | `action`（`click`/`fill`/`select`/`clear`/`hover`/`press_key`/`scroll`/`scroll_to`/`back`/`forward`/`reload`）、`target` 或 Playwright `locator`、`value`、`direction`、`wait_text` | 动作状态、候选和可观察页面变化；`locator` 免先 `observe`，支持 `role`/`text`/`label`/`placeholder`/`css` |
+| `browser_touch` | `action`（`tap`/`double_tap`/`long_press`/`swipe`）、`0..1000` 归一化坐标、`duration_ms` | 真机级 Android `MotionEvent` 触控派发结果与是否触发导航 |
+| `browser_eval` | `expression`、`timeout_ms` | 主 JS 世界同步/Promise 表达式的 JSON 序列化结果（上限 32,000 字符） |
+| `browser_cookies` | `action`（`list`/`clear_domain`）、`domain` | `"MioBrowser"` 独立 Profile 下指定站点的脱敏 Cookie 摘要或单站清理数（绝不误清全局） |
+| `browser_handoff` | `reason`、`kind`（`login`/`captcha`/`payment`/`permission`/`other`） | 自动切手动模式并展开浏览器窗口交由用户操作 |
 
 `browser_act` 的 `back`、`forward`、`reload` 使用当前 WebView 的原生历史与刷新能力，不传 `target` 或 `wait_text`。无可返回或前进的记录时回 `no_history`。导航派发前清掉出发页的控件和已选引用，等 WebView 提交目标地址且新控件快照到达后，才回 `navigation_observed` 和新 `target`。超过 9 秒仍在等待时回 `page_loading`，可继续观察。失败回 `load_failed`，可继续尝试返回或刷新。[Android WebView 导航](https://developer.android.com/reference/android/webkit/WebView#goBackOrForward(int)) · [Chromium 导航回调](https://chromium.googlesource.com/chromium/src.git/+/refs/heads/main/android_webview/java/src/org/chromium/android_webview/AwWebContentsObserver.java)
 

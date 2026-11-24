@@ -160,7 +160,7 @@ val appModule = module {
                 androidContext(),
                 bases = listOf(androidContext().filesDir, File(androidContext().filesDir, AttachmentRepository.UploadDirName)),
             ) +
-            hanimeTools(get(), get()) + vercelTools(get(), get()) + webGrabTools(androidContext()) + browserTools(get()) +
+            hanimeTools(get(), get()) + vercelTools(get(), get()) + webGrabTools(androidContext()) + browserTools(get(), androidContext()) +
             knowledgeTools(get(), get(), get(), get(), get()) +
             workenvTools(get(), get(), get(), get(), get()) +
             com.mine.mio.core.tools.local.videoGenerationTools(get(), get(), get(), get(), get(), get()) +
