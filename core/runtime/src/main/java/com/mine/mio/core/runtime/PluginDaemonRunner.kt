@@ -63,6 +63,11 @@ class PluginDaemonRunner(
         }
     }
 
+    fun unregisterPluginRun(runId: String, sessionId: String) {
+        runOrigins.remove(runId)
+        activeRunBySession.remove(sessionId, runId)
+    }
+
     fun notifySessionDeleted(sessionId: String) {
         val event = PluginRuntimeEvent(type = PluginRuntimeEventTypes.SESSION_DELETED, sessionId = sessionId)
         runnableSubscribers(PluginRuntimeEventTypes.SESSION_DELETED)

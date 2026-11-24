@@ -5,7 +5,9 @@ import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.AutomationTrigger
 import com.mine.mio.core.model.isSupportedSetup
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -29,6 +31,7 @@ class TimeTriggerEngine(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val tickMutex = Mutex()
+    private val inFlight = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var wakeupListener: ((Long?) -> Unit)? = null
     @Volatile private var started = false
 
@@ -54,16 +57,21 @@ class TimeTriggerEngine(
         }
     }
 
-    // 单次互斥扫描（进程内定时与系统唤醒共用）：返回全部启用任务中最早的下一次到期时间戳（无则 null）。
-    suspend fun tickNow(): Long? = tickMutex.withLock {
-        tickLocked()
+    // 单次互斥扫描（进程内定时与系统唤醒共用）：锁内只做快速到期判定与排期推进，长派发在锁外并发启动。
+    suspend fun tickNow(): Long? {
+        val pending = mutableListOf<suspend () -> Unit>()
+        val earliest = tickMutex.withLock { tickLocked(pending) }
+        pending.forEach { dispatch ->
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { runCatching { dispatch() } }
+        }
+        return earliest
     }
 
     internal suspend fun tick() {
         tickNow()
     }
 
-    private suspend fun tickLocked(): Long? {
+    private suspend fun tickLocked(pending: MutableList<suspend () -> Unit>): Long? {
         val now = System.currentTimeMillis()
         val tasks = taskRepo.tasks.first()
         var earliest: Long? = null
@@ -81,9 +89,17 @@ class TimeTriggerEngine(
                 }
                 if (next == null && nextFire == null) continue
                 if (onDeliveryDue != null && firedAt != null && (task.recipe != null || task.execution == com.mine.mio.core.model.ExecutionKind.SESSION_WAKE)) {
-                    onDeliveryDue.invoke(task, next, firedAt)
+                    if (inFlight.add(task.id)) {
+                        pending += {
+                            try {
+                                onDeliveryDue.invoke(task, next, firedAt)
+                            } finally {
+                                inFlight.remove(task.id)
+                            }
+                        }
+                    }
                 } else if (taskRepo.advanceSchedule(task, next, firedAt) && firedAt != null) {
-                    onFire(task)
+                    pending += { onFire(task) }
                 }
                 if (next != null) earliest = earliest?.let { minOf(it, next) } ?: next
             } else {

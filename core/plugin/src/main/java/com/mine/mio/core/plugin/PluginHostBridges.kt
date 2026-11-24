@@ -15,7 +15,6 @@ import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginSessionSummary
 import com.mine.mio.core.domain.tool.PluginUpdateAssistantInput
 import com.mine.mio.core.domain.tool.PluginUpdateSessionInput
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
@@ -60,12 +59,12 @@ internal object PluginHostBridges {
     private fun MutableMap<String, PluginBridge>.putSessionRead(api: PluginHostApi) {
         put("__mio_sessions_list", PluginBridge { args ->
             val q = decodeOrDefault(args.getOrNull(0), ListSessionsArgs())
-            val list = runBlocking { api.listSessions(q.assistantId?.ifBlank { null }, q.limit.coerceIn(1, 200)) }
+            val list = api.listSessions(q.assistantId?.ifBlank { null }, q.limit.coerceIn(1, 200))
             json.encodeToString(ListSerializer(PluginSessionSummary.serializer()), list)
         })
         put("__mio_sessions_get", PluginBridge { args ->
             val id = requireArg(args, 0, "mio.sessions.get", "sessionId")
-            val item = runBlocking { api.getSession(id) }
+            val item = api.getSession(id)
             json.encodeToString(PluginSessionSummary.serializer().nullable, item)
         })
     }
@@ -73,60 +72,60 @@ internal object PluginHostBridges {
     private fun MutableMap<String, PluginBridge>.putSessionWrite(api: PluginHostApi) {
         put("__mio_sessions_create", PluginBridge { args ->
             val input = decodeOrDefault(args.getOrNull(0), PluginCreateSessionInput())
-            val created = runBlocking { api.createSession(input) }
+            val created = api.createSession(input)
             json.encodeToString(PluginSessionSummary.serializer(), created)
         })
         put("__mio_sessions_update", PluginBridge { args ->
             val id = requireArg(args, 0, "mio.sessions.update", "sessionId")
             val patch = decodeOrDefault(args.getOrNull(1), PluginUpdateSessionInput())
-            val updated = runBlocking { api.updateSession(id, patch) }
+            val updated = api.updateSession(id, patch)
             json.encodeToString(PluginSessionSummary.serializer(), updated)
         })
         put("__mio_sessions_delete", PluginBridge { args ->
             val id = requireArg(args, 0, "mio.sessions.delete", "sessionId")
-            if (runBlocking { api.deleteSession(id) }) "true" else "false"
+            if (api.deleteSession(id)) "true" else "false"
         })
     }
 
     private fun MutableMap<String, PluginBridge>.putAssistantRead(api: PluginHostApi) {
         put("__mio_assistants_list", PluginBridge {
-            json.encodeToString(ListSerializer(PluginAssistantSummary.serializer()), runBlocking { api.listAssistants() })
+            json.encodeToString(ListSerializer(PluginAssistantSummary.serializer()), api.listAssistants())
         })
         put("__mio_assistants_get", PluginBridge { args ->
             val id = requireArg(args, 0, "mio.assistants.get", "assistantId")
-            json.encodeToString(PluginAssistantSummary.serializer().nullable, runBlocking { api.getAssistant(id) })
+            json.encodeToString(PluginAssistantSummary.serializer().nullable, api.getAssistant(id))
         })
         put("__mio_assistants_default", PluginBridge {
-            json.encodeToString(PluginAssistantSummary.serializer().nullable, runBlocking { api.getDefaultAssistant() })
+            json.encodeToString(PluginAssistantSummary.serializer().nullable, api.getDefaultAssistant())
         })
         put("__mio_assistants_config", PluginBridge { args ->
             val id = requireArg(args, 0, "mio.assistants.getConfig", "assistantId")
-            json.encodeToString(PluginAssistantConfigSummary.serializer().nullable, runBlocking { api.getAssistantConfig(id) })
+            json.encodeToString(PluginAssistantConfigSummary.serializer().nullable, api.getAssistantConfig(id))
         })
     }
 
     private fun MutableMap<String, PluginBridge>.putAssistantWrite(api: PluginHostApi) {
         put("__mio_assistants_create", PluginBridge { args ->
             val input = decodeRequired<PluginCreateAssistantInput>(args.getOrNull(0), "mio.assistants.create")
-            json.encodeToString(PluginAssistantSummary.serializer(), runBlocking { api.createAssistant(input) })
+            json.encodeToString(PluginAssistantSummary.serializer(), api.createAssistant(input))
         })
         put("__mio_assistants_update", PluginBridge { args ->
             val id = requireArg(args, 0, "mio.assistants.update", "assistantId")
             val patch = decodeOrDefault(args.getOrNull(1), PluginUpdateAssistantInput())
-            json.encodeToString(PluginAssistantSummary.serializer(), runBlocking { api.updateAssistant(id, patch) })
+            json.encodeToString(PluginAssistantSummary.serializer(), api.updateAssistant(id, patch))
         })
         put("__mio_assistants_delete", PluginBridge { args ->
             val id = requireArg(args, 0, "mio.assistants.delete", "assistantId")
-            if (runBlocking { api.deleteAssistant(id) }) "true" else "false"
+            if (api.deleteAssistant(id)) "true" else "false"
         })
     }
 
     private fun MutableMap<String, PluginBridge>.putModelRead(api: PluginHostApi) {
         put("__mio_models_list", PluginBridge {
-            json.encodeToString(ListSerializer(PluginModelSummary.serializer()), runBlocking { api.listModels() })
+            json.encodeToString(ListSerializer(PluginModelSummary.serializer()), api.listModels())
         })
         put("__mio_models_default", PluginBridge {
-            json.encodeToString(PluginModelSummary.serializer().nullable, runBlocking { api.getDefaultModel() })
+            json.encodeToString(PluginModelSummary.serializer().nullable, api.getDefaultModel())
         })
     }
 
@@ -134,13 +133,13 @@ internal object PluginHostBridges {
         put("__mio_messages_list", PluginBridge { args ->
             val sessionId = requireArg(args, 0, "mio.messages.list", "sessionId")
             val q = decodeOrDefault(args.getOrNull(1), ListMessagesArgs())
-            val list = runBlocking { api.listMessages(sessionId, q.limit.coerceIn(1, 200), q.role?.ifBlank { null }) }
+            val list = api.listMessages(sessionId, q.limit.coerceIn(1, 200), q.role?.ifBlank { null })
             json.encodeToString(ListSerializer(PluginMessageSummary.serializer()), list)
         })
         put("__mio_messages_get", PluginBridge { args ->
             val sessionId = requireArg(args, 0, "mio.messages.get", "sessionId")
             val messageId = requireArg(args, 1, "mio.messages.get", "messageId")
-            json.encodeToString(PluginMessageSummary.serializer().nullable, runBlocking { api.getMessage(sessionId, messageId) })
+            json.encodeToString(PluginMessageSummary.serializer().nullable, api.getMessage(sessionId, messageId))
         })
     }
 
@@ -148,12 +147,12 @@ internal object PluginHostBridges {
         put("__mio_messages_append", PluginBridge { args ->
             val sessionId = requireArg(args, 0, "mio.messages.append", "sessionId")
             val input = decodeRequired<PluginAppendMessageInput>(args.getOrNull(1), "mio.messages.append")
-            json.encodeToString(PluginMessageSummary.serializer(), runBlocking { api.appendMessage(sessionId, input) })
+            json.encodeToString(PluginMessageSummary.serializer(), api.appendMessage(sessionId, input))
         })
         put("__mio_messages_delete", PluginBridge { args ->
             val sessionId = requireArg(args, 0, "mio.messages.delete", "sessionId")
             val messageId = requireArg(args, 1, "mio.messages.delete", "messageId")
-            if (runBlocking { api.deleteMessage(sessionId, messageId) }) "true" else "false"
+            if (api.deleteMessage(sessionId, messageId)) "true" else "false"
         })
     }
 
@@ -161,16 +160,16 @@ internal object PluginHostBridges {
         put("__mio_agent_send", PluginBridge { args ->
             val sessionId = requireArg(args, 0, "mio.agent.send", "sessionId")
             val input = decodeRequired<PluginAgentSendInput>(args.getOrNull(1), "mio.agent.send")
-            val res = runBlocking { api.sendAgentMessage(pluginId, sessionId, input) }
+            val res = api.sendAgentMessage(pluginId, sessionId, input)
             json.encodeToString(PluginAgentSendResult.serializer(), res)
         })
         put("__mio_agent_stop", PluginBridge { args ->
             val sessionId = requireArg(args, 0, "mio.agent.stop", "sessionId")
-            if (runBlocking { api.stopAgent(sessionId) }) "true" else "false"
+            if (api.stopAgent(sessionId)) "true" else "false"
         })
         put("__mio_agent_status", PluginBridge { args ->
             val sessionId = requireArg(args, 0, "mio.agent.status", "sessionId")
-            json.encodeToString(PluginAgentStatus.serializer(), runBlocking { api.agentStatus(sessionId) })
+            json.encodeToString(PluginAgentStatus.serializer(), api.agentStatus(sessionId))
         })
     }
 

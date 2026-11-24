@@ -2,7 +2,6 @@ package com.mine.mio.core.memory.store
 
 import com.mine.mio.core.memory.dao.MemoryFileDao
 import com.mine.mio.core.memory.entity.MemoryFileEntity
-import com.mine.mio.core.memory.guard.findForbiddenMemoryContent
 import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryFile
@@ -219,7 +218,8 @@ internal class MemoryRepositoryImpl(
 
     // ---- 内部收口 ----
 
-    // 内容两道闸（敏感护栏 + 48KB）通过后落库；常驻/顺序必须从 current 继承（@Upsert 整行替换，漏带即被默认值清零）；
+    // 48KB 体积上限校验通过后落库（无永久内容禁区，数据访问由三档安装围栏统一判定）；
+    // 常驻/顺序必须从 current 继承（@Upsert 整行替换，漏带即被默认值清零）；
     // 新文件（current 空）排到该级该栏全列末尾（max sort_order + 1），常驻与否不影响排位。
     private suspend fun upsertContent(
         type: String,
@@ -230,9 +230,6 @@ internal class MemoryRepositoryImpl(
         current: MemoryFileEntity?,
         replaceOldName: String? = null,
     ): MemoryWriteResult {
-        findForbiddenMemoryContent(content)?.let {
-            return MemoryWriteResult.Rejected("内容疑似包含 $it，已拒绝写入记忆。")
-        }
         if (content.toByteArray().size > MemoryFile.MAX_BYTES) {
             return MemoryWriteResult.Rejected(
                 "文件将超过 ${MemoryFile.MAX_BYTES / 1024}KB 上限，请合并重复条目、淘汰过时细节。",

@@ -26,6 +26,7 @@ import com.mine.mio.core.domain.tool.PluginSessionSummary
 import com.mine.mio.core.domain.tool.PluginUpdateAssistantInput
 import com.mine.mio.core.domain.tool.PluginUpdateSessionInput
 import com.mine.mio.core.domain.tool.userRunContext
+import com.mine.mio.core.kernel.RunId
 import com.mine.mio.core.kernel.SessionMode
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
@@ -49,8 +50,10 @@ class PluginHostApiImpl(
     private val runtime: AgentRuntime,
     private val fallbackModelId: () -> String? = { null },
     private val onRunSubmitted: (runId: String, sessionId: String, pluginId: String) -> Unit = { _, _, _ -> },
+    private val onRunSubmitFailed: (runId: String, sessionId: String) -> Unit = { _, _ -> },
     private val onSessionDeleted: (sessionId: String) -> Unit = {},
     private val deleteSessionCascade: (suspend (String) -> Unit)? = null,
+    private val deleteAssistantCascade: (suspend (String) -> Unit)? = null,
     override val extended: PluginHostExtendedApi? = null,
     override val media: PluginMediaApi? = null,
     override val voice: PluginVoiceApi? = null,
@@ -93,20 +96,10 @@ class PluginHostApiImpl(
             .ifBlank { null }
         val now = System.currentTimeMillis()
         val created = sessions.createSession(
-            ChatSession(
-                id = UUID.randomUUID().toString(),
-                title = input.title.trim().ifBlank { assistant.name.ifBlank { "新会话" } },
-                assistantId = assistant.id,
-                modelId = resolvedModelId,
-                createdAt = now,
-                updatedAt = now,
-            ),
+            ChatSession(UUID.randomUUID().toString(), input.title.trim().ifBlank { assistant.name.ifBlank { "新会话" } },
+                assistant.id, resolvedModelId, createdAt = now, updatedAt = now),
         ) {
-            if (resolvedModelId != null && baseConfig.chatModelId.isBlank()) {
-                baseConfig.copy(chatModelId = resolvedModelId)
-            } else {
-                baseConfig
-            }
+            if (resolvedModelId != null && baseConfig.chatModelId.isBlank()) baseConfig.copy(chatModelId = resolvedModelId) else baseConfig
         }
         return toSessionSummary(created)
     }
@@ -116,11 +109,7 @@ class PluginHostApiImpl(
         val nextTitle = input.title?.trim()?.takeIf { it.isNotEmpty() } ?: existing.title
         val rawModelId = input.modelId
         val nextModelId = if (rawModelId != null) rawModelId.trim().ifBlank { null } else existing.modelId
-        val updated = existing.copy(
-            title = nextTitle,
-            modelId = nextModelId,
-            updatedAt = System.currentTimeMillis(),
-        )
+        val updated = existing.copy(title = nextTitle, modelId = nextModelId, updatedAt = System.currentTimeMillis())
         sessions.upsert(updated)
         if (rawModelId != null) {
             sessions.updateConfig(sessionId) { cfg ->
@@ -132,48 +121,26 @@ class PluginHostApiImpl(
 
     override suspend fun deleteSession(sessionId: String): Boolean {
         if (sessions.getById(sessionId) == null) return false
-        if (deleteSessionCascade != null) {
-            deleteSessionCascade.invoke(sessionId)
-        } else {
-            runtime.kernel.cancelSession(sessionId)
-            sessions.delete(sessionId)
-        }
+        if (deleteSessionCascade != null) deleteSessionCascade.invoke(sessionId)
+        else { runtime.kernel.cancelSession(sessionId); sessions.delete(sessionId) }
         onSessionDeleted(sessionId)
         return true
     }
 
-    override suspend fun listAssistants(): List<PluginAssistantSummary> =
-        assistants.assistantsNow().map(::toAssistantSummary)
-
-    override suspend fun getAssistant(assistantId: String): PluginAssistantSummary? =
-        assistants.getById(assistantId)?.let(::toAssistantSummary)
-
-    override suspend fun getDefaultAssistant(): PluginAssistantSummary? =
-        assistants.assistantsNow().firstOrNull()?.let(::toAssistantSummary)
+    override suspend fun listAssistants(): List<PluginAssistantSummary> = assistants.assistantsNow().map(::toAssistantSummary)
+    override suspend fun getAssistant(assistantId: String): PluginAssistantSummary? = assistants.getById(assistantId)?.let(::toAssistantSummary)
+    override suspend fun getDefaultAssistant(): PluginAssistantSummary? = assistants.assistantsNow().firstOrNull()?.let(::toAssistantSummary)
 
     override suspend fun getAssistantConfig(assistantId: String): PluginAssistantConfigSummary? {
         if (assistants.getById(assistantId) == null) return null
         val cfg = assistants.assistantConfig(assistantId)
-        return PluginAssistantConfigSummary(
-            chatModelId = cfg.chatModelId,
-            presetId = cfg.presetId,
-            workenvId = cfg.workenvId,
-            knowledgeBaseId = cfg.knowledgeBaseId,
-            localTools = cfg.localTools,
-        )
+        return PluginAssistantConfigSummary(cfg.chatModelId, cfg.presetId, cfg.workenvId, cfg.knowledgeBaseId, cfg.localTools)
     }
 
     override suspend fun createAssistant(input: PluginCreateAssistantInput): PluginAssistantSummary {
         val name = input.name.trim()
         if (name.isBlank()) throw IllegalArgumentException("助手名称不能为空")
-        val assistant = Assistant(
-            id = UUID.randomUUID().toString(),
-            name = name,
-            avatar = "",
-            modelId = input.modelId.trim(),
-            description = input.description,
-            presetId = input.presetId.trim(),
-        )
+        val assistant = Assistant(UUID.randomUUID().toString(), name, "", input.modelId.trim(), input.description, presetId = input.presetId.trim())
         assistants.upsert(assistant)
         return toAssistantSummary(assistant)
     }
@@ -192,7 +159,17 @@ class PluginHostApiImpl(
 
     override suspend fun deleteAssistant(assistantId: String): Boolean {
         if (assistants.getById(assistantId) == null) return false
-        assistants.delete(assistantId)
+        val sessionIds = sessions.sessionIdsOfAssistant(assistantId)
+        if (deleteAssistantCascade != null) {
+            deleteAssistantCascade.invoke(assistantId)
+        } else {
+            val kernel = runtime.awaitReady()
+            holdSessionTree(kernel, sessions, sessionIds.toSet()) { affected ->
+                assistants.delete(assistantId)
+                affected.forEach { sid -> if (sessions.getById(sid) == null) kernel.forget(sid) }
+            }
+        }
+        sessionIds.forEach(onSessionDeleted)
         return true
     }
 
@@ -257,15 +234,22 @@ class PluginHostApiImpl(
         if (sessions.getById(sessionId) == null) throw IllegalArgumentException("会话不存在：$sessionId")
         val parts = buildParts(input.text, input.images)
         if (parts.isEmpty()) throw IllegalArgumentException("发送内容不能为空")
-        val runId = runtime.awaitReady().submit(
-            TurnRequest.Send(
-                sessionId = sessionId,
-                input = parts,
-                source = RunSource.EXTERNAL,
-                context = sessions.userRunContext(sessionId),
-            ),
-        )
-        onRunSubmitted(runId.value, sessionId, pluginId)
+        val reserved = RunId(UUID.randomUUID().toString())
+        onRunSubmitted(reserved.value, sessionId, pluginId)
+        val runId = try {
+            runtime.awaitReady().submit(
+                TurnRequest.Send(
+                    sessionId = sessionId,
+                    input = parts,
+                    source = RunSource.EXTERNAL,
+                    context = sessions.userRunContext(sessionId),
+                ),
+                reservedRun = reserved,
+            )
+        } catch (e: Throwable) {
+            onRunSubmitFailed(reserved.value, sessionId)
+            throw e
+        }
         return PluginAgentSendResult(runId = runId.value, sessionId = sessionId)
     }
 

@@ -7,7 +7,6 @@ import com.mine.mio.core.domain.tool.PluginTtsInput
 import com.mine.mio.core.domain.tool.PluginTtsResult
 import com.mine.mio.core.domain.tool.PluginVoiceApi
 import com.mine.mio.core.domain.tool.PluginVoiceProfileSummary
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
@@ -20,19 +19,19 @@ internal object PluginVoiceBridges {
         if (api == null || PluginPermission.VOICE.key !in manifest.permissions) return emptyMap()
         return mapOf(
             "__mio_voice_profiles" to PluginBridge {
-                json.encodeToString(profileListSerializer, runBlocking { api.listProfiles() })
+                json.encodeToString(profileListSerializer, api.listProfiles())
             },
             "__mio_voice_tts" to PluginBridge { args ->
                 val raw = args.getOrNull(0).orEmpty()
                 val input = runCatching { json.decodeFromString(PluginTtsInput.serializer(), raw) }
                     .getOrElse { throw PluginException("mio.voice.tts 参数非法：${it.message}") }
-                json.encodeToString(PluginTtsResult.serializer(), runBlocking { api.synthesize(input) })
+                json.encodeToString(PluginTtsResult.serializer(), api.synthesize(input))
             },
             "__mio_voice_asr" to PluginBridge { args ->
                 val raw = args.getOrNull(0).orEmpty()
                 val input = runCatching { json.decodeFromString(PluginAsrInput.serializer(), raw) }
                     .getOrElse { throw PluginException("mio.voice.asr 参数非法：${it.message}") }
-                json.encodeToString(PluginAsrResult.serializer(), runBlocking { api.transcribe(input) })
+                json.encodeToString(PluginAsrResult.serializer(), api.transcribe(input))
             },
         )
     }

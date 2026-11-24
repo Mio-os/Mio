@@ -106,11 +106,17 @@ internal val pluginRuntimeModule = module {
             onRunSubmitted = { runId, sessionId, pluginId ->
                 koin.get<PluginDaemonRunner>().registerPluginRun(runId, sessionId, pluginId)
             },
+            onRunSubmitFailed = { runId, sessionId ->
+                koin.get<PluginDaemonRunner>().unregisterPluginRun(runId, sessionId)
+            },
             onSessionDeleted = { sessionId ->
                 koin.get<PluginDaemonRunner>().notifySessionDeleted(sessionId)
             },
             deleteSessionCascade = { sessionId ->
                 koin.get<SessionLifecycleCommands>().deleteSessions(listOf(sessionId))
+            },
+            deleteAssistantCascade = { assistantId ->
+                koin.get<com.mine.mio.core.domain.assistant.AssistantDeletion>().delete(assistantId)
             },
             extended = get(),
             media = get(),

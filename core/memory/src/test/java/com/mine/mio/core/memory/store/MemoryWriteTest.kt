@@ -94,11 +94,11 @@ class MemoryWriteTest {
     }
 
     @Test
-    fun `敏感内容拒写（护栏前置于乐观锁）`() = suspendTest {
+    fun `已授权范围内的数字串与资料正常落盘（仓库不设永久内容禁区）`() = suspendTest {
         val (_, repo) = repo()
-        val result = repo.writeFile(global, food, "证件", "证件 11010519491231002X", "new")
-        val rejected = result as MemoryWriteResult.Rejected
-        assertTrue(rejected.reason.contains("拒绝写入"))
+        val result = repo.writeFile(global, food, "证件", "测试号 4111111111111111", "new")
+        assertTrue(result is MemoryWriteResult.Success)
+        assertEquals("测试号 4111111111111111", repo.getFile(global, food, "证件")?.content)
     }
 
     @Test

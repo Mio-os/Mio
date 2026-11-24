@@ -10,7 +10,6 @@ import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginPetSettingsDto
 import com.mine.mio.core.domain.tool.PluginSystemApi
 import com.mine.mio.core.domain.tool.PluginSystemPermissionsDto
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -30,56 +29,56 @@ internal object PluginSystemBridges {
         return buildMap {
             if (PluginPermission.BACKUP_MANAGE.key in perms) {
                 put("__mio_backup_summary", PluginBridge {
-                    json.encodeToString(PluginBackupEstimateDto.serializer(), runBlocking { api.estimateBackup() })
+                    json.encodeToString(PluginBackupEstimateDto.serializer(), api.estimateBackup())
                 })
                 put("__mio_backup_export", PluginBridge { args ->
                     val raw = args.getOrNull(0).orEmpty()
                     val req = if (raw.isBlank() || raw == "undefined") BackupExportArgs() else runCatching {
                         json.decodeFromString(BackupExportArgs.serializer(), raw)
                     }.getOrElse { throw PluginException("mio.backup.export 参数非法：${it.message}") }
-                    json.encodeToString(PluginBackupExportResultDto.serializer(), runBlocking { api.exportBackup(req.fileName, req.passphrase) })
+                    json.encodeToString(PluginBackupExportResultDto.serializer(), api.exportBackup(req.fileName, req.passphrase))
                 })
             }
             if (PluginPermission.STORAGE_CLEAN.key in perms) {
                 put("__mio_storage_scan", PluginBridge {
-                    json.encodeToString(PluginOrphanReportDto.serializer(), runBlocking { api.scanOrphans() })
+                    json.encodeToString(PluginOrphanReportDto.serializer(), api.scanOrphans())
                 })
                 put("__mio_storage_clean", PluginBridge { args ->
                     val raw = args.getOrNull(0).orEmpty()
                     val cats = if (raw.isBlank() || raw == "undefined" || raw == "null") emptyList() else runCatching {
                         json.decodeFromString(strList, raw)
                     }.getOrElse { throw PluginException("mio.storage.cleanOrphans 参数须为分类名数组") }
-                    json.encodeToString(PluginOrphanCleanResultDto.serializer(), runBlocking { api.cleanOrphans(cats) })
+                    json.encodeToString(PluginOrphanCleanResultDto.serializer(), api.cleanOrphans(cats))
                 })
             }
             if (PluginPermission.DEBUG_READ.key in perms) {
                 put("__mio_debug_netlogs", PluginBridge { args ->
                     val limit = args.getOrNull(0)?.toIntOrNull()?.coerceIn(1, 200) ?: 50
-                    json.encodeToString(ListSerializer(PluginNetworkLogDto.serializer()), runBlocking { api.listNetworkLogs(limit) })
+                    json.encodeToString(ListSerializer(PluginNetworkLogDto.serializer()), api.listNetworkLogs(limit))
                 })
                 put("__mio_debug_clear_netlogs", PluginBridge {
-                    if (runBlocking { api.clearNetworkLogs() }) "true" else "false"
+                    if (api.clearNetworkLogs()) "true" else "false"
                 })
                 put("__mio_debug_logcat", PluginBridge { args ->
                     val limit = args.getOrNull(0)?.toIntOrNull()?.coerceIn(1, 500) ?: 200
-                    json.encodeToString(strList, runBlocking { api.readRecentLogcat(limit) })
+                    json.encodeToString(strList, api.readRecentLogcat(limit))
                 })
             }
             if (PluginPermission.DEVICE_CONTROL.key in perms) {
                 put("__mio_device_permissions", PluginBridge {
-                    json.encodeToString(PluginSystemPermissionsDto.serializer(), runBlocking { api.getSystemPermissions() })
+                    json.encodeToString(PluginSystemPermissionsDto.serializer(), api.getSystemPermissions())
                 })
                 put("__mio_device_mobile", PluginBridge {
-                    json.encodeToString(PluginMobileStatusDto.serializer(), runBlocking { api.getMobileStatus() })
+                    json.encodeToString(PluginMobileStatusDto.serializer(), api.getMobileStatus())
                 })
                 put("__mio_device_pet", PluginBridge {
-                    json.encodeToString(PluginPetSettingsDto.serializer(), runBlocking { api.getPetSettings() })
+                    json.encodeToString(PluginPetSettingsDto.serializer(), api.getPetSettings())
                 })
                 put("__mio_device_update_pet", PluginBridge { args ->
                     val raw = args.getOrNull(0).orEmpty()
                     val patch = runCatching { json.decodeFromString(PluginPetSettingsDto.serializer(), raw) }
                         .getOrElse { throw PluginException("mio.device.updatePetSettings 参数非法：${it.message}") }
-                    json.encodeToString(PluginPetSettingsDto.serializer(), runBlocking { api.updatePetSettings(patch) })
+                    json.encodeToString(PluginPetSettingsDto.serializer(), api.updatePetSettings(patch))
                 })
             }
         }
