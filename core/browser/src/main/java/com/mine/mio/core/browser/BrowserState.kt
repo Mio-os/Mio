@@ -41,6 +41,17 @@ data class BrowserSnapshot(
 private fun BrowserElement.matchesRegion(value: String) =
     region.contains(value, ignoreCase = true) || frameOrigin?.contains(value, ignoreCase = true) == true
 
+data class BrowserTabInfo(
+    val id: String,
+    val url: String,
+    val title: String = "",
+    val progress: Int = 100,
+    val status: BrowserStatus = BrowserStatus.Ready,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+    val desktopMode: Boolean = false,
+)
+
 data class BrowserPanelState(
     val sessionId: String,
     val view: WebView?,
@@ -52,6 +63,13 @@ data class BrowserPanelState(
     val manual: Boolean = false,
     val selection: BrowserSelection? = null,
     val loadFailure: BrowserLoadFailure? = null,
+    val title: String = "",
+    val progress: Int = 100,
+    val canGoBack: Boolean = false,
+    val canGoForward: Boolean = false,
+    val desktopMode: Boolean = false,
+    val activeTabId: String = "",
+    val tabs: List<BrowserTabInfo> = emptyList(),
 )
 
 data class BrowserSelection(val reference: String, val sequence: Long)

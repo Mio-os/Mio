@@ -5,8 +5,10 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Message
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -28,14 +30,28 @@ internal interface BrowserNavigation {
     fun failed(view: WebView, failure: BrowserLoadFailure)
     fun finished(view: WebView, url: String)
     fun rendererGone(view: WebView)
+    fun progress(view: WebView, progress: Int) {}
+    fun title(view: WebView, title: String) {}
+    fun createWindow(source: WebView, resultMsg: Message?): Boolean = false
+    fun closeWindow(view: WebView) {}
+}
+
+internal fun applyBrowserUserAgent(settings: WebSettings, desktopMode: Boolean, defaultUa: String) {
+    settings.userAgentString = if (desktopMode) DESKTOP_CHROME_UA else stripWebViewUa(defaultUa)
 }
 
 @SuppressLint("SetJavaScriptEnabled")
-internal fun createBrowserView(activity: Activity, navigation: BrowserNavigation): WebView = WebView(activity).apply {
+internal fun createBrowserView(
+    activity: Activity,
+    navigation: BrowserNavigation,
+    desktopMode: Boolean = false,
+): WebView = WebView(activity).apply {
     if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
         WebViewCompat.setProfile(this, "MioBrowser")
     }
     settings.apply {
+        val defaultUa = userAgentString.orEmpty()
+        applyBrowserUserAgent(this, desktopMode, defaultUa)
         javaScriptEnabled = true
         domStorageEnabled = true
         allowFileAccess = false
@@ -45,6 +61,24 @@ internal fun createBrowserView(activity: Activity, navigation: BrowserNavigation
         loadWithOverviewMode = true
         builtInZoomControls = true
         displayZoomControls = false
+        setSupportMultipleWindows(true)
+        javaScriptCanOpenWindowsAutomatically = true
+    }
+    webChromeClient = object : WebChromeClient() {
+        override fun onProgressChanged(view: WebView, newProgress: Int) = navigation.progress(view, newProgress)
+
+        override fun onReceivedTitle(view: WebView, title: String?) {
+            if (!title.isNullOrBlank()) navigation.title(view, title)
+        }
+
+        override fun onCreateWindow(
+            view: WebView,
+            isDialog: Boolean,
+            isUserGesture: Boolean,
+            resultMsg: Message?,
+        ): Boolean = navigation.createWindow(view, resultMsg)
+
+        override fun onCloseWindow(window: WebView) = navigation.closeWindow(window)
     }
     webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -61,13 +95,17 @@ internal fun createBrowserView(activity: Activity, navigation: BrowserNavigation
         override fun onPageFinished(view: WebView, url: String) = navigation.finished(view, url)
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-            if (request.isForMainFrame) navigation.failed(view,
-                BrowserLoadFailure.network(request.url.toString(), error.errorCode, error.description))
+            if (request.isForMainFrame) navigation.failed(
+                view,
+                BrowserLoadFailure.network(request.url.toString(), error.errorCode, error.description),
+            )
         }
 
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-            if (request.isForMainFrame) navigation.failed(view,
-                BrowserLoadFailure.http(request.url.toString(), response.statusCode, response.reasonPhrase))
+            if (request.isForMainFrame) navigation.failed(
+                view,
+                BrowserLoadFailure.http(request.url.toString(), response.statusCode, response.reasonPhrase),
+            )
         }
 
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {

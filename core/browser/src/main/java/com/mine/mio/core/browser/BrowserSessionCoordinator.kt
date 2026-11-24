@@ -1,0 +1,254 @@
+package com.mine.mio.core.browser
+
+import android.app.Activity
+import android.os.Message
+import android.webkit.WebSettings
+import android.webkit.WebView
+import androidx.webkit.WebViewFeature
+import com.mine.mio.core.tools.webview.releaseWebView
+import kotlinx.coroutines.flow.MutableStateFlow
+
+// 多标签页生命周期与用户控制协调器：承载标签池、暂停门、桥挂载与 WebView 导航回调（自 BrowserSession 拆出守 300 行硬门）。
+internal class BrowserSessionCoordinator(
+    private val mutableState: MutableStateFlow<BrowserPanelState?>,
+) {
+    var ownerSessionId: String? = null
+    val tabs = mutableListOf<BrowserTabRuntime>()
+    var activeTabId: String? = null
+    private var nextTabSeq = 0
+    var activity: Activity? = null
+    var foreground = false
+    var picking = false
+    var numbers = false
+    var manual = false
+    var selection: BrowserSelection? = null
+    private var selectionSequence = 0L
+    val pauseGate = BrowserPauseGate<WebView>(WebView::onPause, WebView::onResume)
+
+    fun activeTab(): BrowserTabRuntime? = tabs.firstOrNull { it.id == activeTabId } ?: tabs.lastOrNull()
+    fun tabFor(view: WebView): BrowserTabRuntime? = tabs.firstOrNull { it.view === view }
+
+    fun release() {
+        pauseGate.detach()
+        tabs.forEach { tab ->
+            tab.bridge?.close()
+            tab.view?.let(::releaseWebView)
+        }
+        tabs.clear()
+        activeTabId = null
+        ownerSessionId = null
+        picking = false; numbers = false; manual = false; selection = null
+        mutableState.value = null
+    }
+
+    fun createTab(owner: Activity, url: String, desktopMode: Boolean = false): BrowserTabRuntime {
+        val view = createBrowserView(owner, navigation, desktopMode)
+        val tab = BrowserTabRuntime(
+            id = "tab-${++nextTabSeq}",
+            view = view,
+            bridge = null,
+            url = url,
+            desktopMode = desktopMode,
+        )
+        tab.bridge = attachBridge(tab, view)
+        tabs += tab
+        return tab
+    }
+
+    fun attachBridge(tab: BrowserTabRuntime, view: WebView): BrowserBridge? {
+        val compatible = WebViewFeature.isFeatureSupported(WebViewFeature.JS_INJECTION_IN_FRAME_AND_WORLD) &&
+            WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
+        if (!compatible) return null
+        return BrowserBridge(
+            onSnapshot = { snap -> onTabSnapshot(tab, snap) },
+            onPicked = { doc, id -> pick(tab, doc, id) },
+            canDispatchFrameAction = { foreground && activeTab() === tab && tab.view === view && tab.status == BrowserStatus.Working && !picking && !manual },
+        ).also { it.install(view) }
+    }
+
+    fun activateTab(tab: BrowserTabRuntime) {
+        val previous = activeTab()
+        if (previous != null && previous !== tab) previous.view?.onPause()
+        activeTabId = tab.id
+        picking = false; selection = null
+        tab.view?.let { view ->
+            pauseGate.setLoading(tab.status == BrowserStatus.Loading)
+            pauseGate.attach(view)
+            if (foreground) view.onResume()
+        }
+        publishState(pushDisplay = true)
+    }
+
+    fun invalidateTab(tab: BrowserTabRuntime, url: String, navigation: Boolean) {
+        val current = tab.toPanelState(ownerSessionId.orEmpty(), emptyList(), picking, numbers, manual, selection)
+        val updated = tab.invalidation.invalidate(current, url, navigation)
+        tab.applyPanelOverlay(updated)
+        if (activeTab() === tab) {
+            picking = false; selection = null
+            pauseGate.setLoading(tab.status == BrowserStatus.Loading)
+            publishState()
+        }
+    }
+
+    fun onTabSnapshot(tab: BrowserTabRuntime, snapshot: BrowserSnapshot) {
+        if (tab.loadFailure != null || !tab.invalidation.accepts(snapshot)) return
+        val changedPage = tab.snapshot?.documentId != snapshot.documentId
+        tab.url = snapshot.url
+        if (snapshot.title.isNotBlank()) tab.title = snapshot.title
+        tab.snapshot = snapshot
+        if (tab.status == BrowserStatus.Loading) tab.status = if (manual) BrowserStatus.Manual else BrowserStatus.Ready
+        if (activeTab() === tab) {
+            if (changedPage) { picking = false; selection = null }
+            pauseGate.setLoading(tab.status == BrowserStatus.Loading)
+            publishState(pushDisplay = changedPage)
+        } else {
+            publishState()
+        }
+    }
+
+    fun pick(tab: BrowserTabRuntime, documentId: String, id: Int) {
+        if (activeTab() !== tab) return
+        val snapshot = tab.snapshot?.takeIf { it.documentId == documentId } ?: return
+        if (snapshot.elements.none { it.id == id }) return
+        picking = false
+        selection = BrowserSelection(snapshot.reference(id), ++selectionSequence)
+        publishState()
+    }
+
+    fun markTab(tab: BrowserTabRuntime, status: BrowserStatus) {
+        tab.status = status
+        if (activeTab() === tab) pauseGate.setLoading(status == BrowserStatus.Loading)
+        publishState()
+    }
+
+    fun publishState(pushDisplay: Boolean = false) {
+        val sid = ownerSessionId ?: run { mutableState.value = null; return }
+        val active = activeTab() ?: run { mutableState.value = null; return }
+        val panel = active.toPanelState(sid, tabs.map { it.toTabInfo() }, picking, numbers, manual, selection)
+        mutableState.value = panel
+        if (pushDisplay) active.bridge?.display(panel)
+    }
+
+    fun closeTab(sessionId: String, tabId: String) {
+        if (ownerSessionId != sessionId) return
+        val index = tabs.indexOfFirst { it.id == tabId }
+        if (index < 0) return
+        val removed = tabs.removeAt(index)
+        val wasActive = removed.id == activeTabId
+        if (wasActive) pauseGate.detach()
+        removed.bridge?.close()
+        removed.view?.let(::releaseWebView)
+        if (tabs.isEmpty()) {
+            release()
+        } else if (wasActive) {
+            activateTab(tabs[index.coerceAtMost(tabs.lastIndex)])
+        } else {
+            publishState()
+        }
+    }
+
+    fun toggleDesktopMode(sessionId: String) {
+        if (ownerSessionId != sessionId) return
+        val tab = activeTab() ?: return
+        val view = tab.view ?: return
+        tab.desktopMode = !tab.desktopMode
+        val defaultUa = runCatching { WebSettings.getDefaultUserAgent(view.context) }
+            .getOrDefault(view.settings.userAgentString.orEmpty())
+        applyBrowserUserAgent(view.settings, tab.desktopMode, defaultUa)
+        if (tab.url.isNotBlank()) {
+            tab.loadProgress = 10
+            invalidateTab(tab, tab.url, navigation = true)
+            view.reload()
+        } else {
+            publishState()
+        }
+    }
+
+    private fun applyPendingFailure(tab: BrowserTabRuntime, url: String, finished: Boolean) {
+        val panel = tab.toPanelState(ownerSessionId.orEmpty(), emptyList(), picking, numbers, manual, selection)
+        tab.invalidation.failureAt(panel, url, finished)?.let { tab.applyPanelOverlay(it) }
+    }
+
+    val navigation: BrowserNavigation = object : BrowserNavigation {
+        override fun requested(view: WebView) {
+            val tab = tabFor(view) ?: return
+            tab.progress.requested(tab.snapshot?.documentId, view.url ?: tab.url)
+        }
+
+        override fun started(view: WebView, url: String) {
+            val tab = tabFor(view) ?: return
+            tab.progress.started()
+            tab.bridge?.reset()
+            val panel = tab.toPanelState(ownerSessionId.orEmpty(), emptyList(), picking, numbers, manual, selection)
+            tab.applyPanelOverlay(tab.invalidation.started(panel, url))
+            tab.loadProgress = 15
+            publishState()
+        }
+
+        override fun committed(view: WebView, url: String) {
+            val tab = tabFor(view) ?: return
+            tab.progress.committed(url)
+            tab.url = url
+            applyPendingFailure(tab, url, finished = false)
+            tab.invalidation.commit(url)?.let { onTabSnapshot(tab, it) } ?: publishState()
+        }
+
+        override fun failed(view: WebView, failure: BrowserLoadFailure) {
+            val tab = tabFor(view) ?: return
+            val panel = tab.toPanelState(ownerSessionId.orEmpty(), emptyList(), picking, numbers, manual, selection)
+            tab.invalidation.failed(panel, failure)?.let {
+                tab.applyPanelOverlay(it)
+                tab.loadProgress = 100
+                publishState()
+            }
+        }
+
+        override fun finished(view: WebView, url: String) {
+            val tab = tabFor(view) ?: return
+            applyPendingFailure(tab, url, finished = true)
+            tab.loadProgress = 100
+            if (tab.status == BrowserStatus.Failed) { publishState(); return }
+            tab.progress.finished(url, view.url)
+            if (tab.bridge == null) markTab(tab, BrowserStatus.Unavailable)
+            else publishState()
+        }
+
+        override fun rendererGone(view: WebView) {
+            val tab = tabFor(view) ?: return
+            if (activeTab() === tab) pauseGate.detach()
+            tab.bridge?.close(); tab.bridge = null; tab.view = null; tab.snapshot = null
+            tab.status = BrowserStatus.RendererGone; selection = null
+            publishState()
+            releaseWebView(view)
+        }
+
+        override fun progress(view: WebView, progress: Int) {
+            val tab = tabFor(view) ?: return
+            tab.loadProgress = progress.coerceIn(0, 100)
+            if (activeTab() === tab) publishState()
+        }
+
+        override fun title(view: WebView, title: String) {
+            val tab = tabFor(view) ?: return
+            tab.title = title
+            publishState()
+        }
+
+        override fun createWindow(source: WebView, resultMsg: Message?): Boolean {
+            val owner = activity ?: return false
+            val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+            val newTab = createTab(owner, url = "", desktopMode = tabFor(source)?.desktopMode == true)
+            newTab.loadProgress = 10
+            newTab.status = BrowserStatus.Loading
+            activateTab(newTab)
+            transport.webView = newTab.view
+            resultMsg.sendToTarget()
+            return true
+        }
+
+        override fun closeWindow(view: WebView) {
+            val sid = ownerSessionId ?: return
+            tabFor(view)?.let { closeTab(sid, it.id) }
+        }
+    }
+}
