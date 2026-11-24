@@ -1,5 +1,7 @@
 package com.mine.mio.feature.browser
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -22,6 +24,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 // 胶囊等静态增量拖动。
 @Composable
@@ -85,6 +90,97 @@ internal fun Modifier.browserRootDrag(
             val base = anchor ?: return@detectDragGestures
             val nowRoot = coords?.takeIf { it.isAttached }?.localToRoot(change.position) ?: change.position
             currentDrag(base, nowRoot - startRoot)
+        }
+    }
+}
+
+// 顶部裸三点单通道手势：位移超过 touchSlop 立刻进入 1:1 根坐标拖窗并取消长按（绝不弹菜单）；
+// 保持静止不移动并达到系统长按时长才触发菜单，短按松手无动作防误触。
+@Composable
+internal fun Modifier.browserTopHandleGesture(
+    window: BrowserWindowState,
+    menuAllowed: Boolean,
+    onDragStart: () -> BrowserWindowGeometry,
+    onDrag: (anchor: BrowserWindowGeometry, totalDelta: Offset) -> Unit,
+    onDragStateChange: (Boolean) -> Unit,
+    onHoldProgress: (Float) -> Unit,
+    onLongPress: () -> Unit,
+): Modifier {
+    val currentAllowed by rememberUpdatedState(menuAllowed)
+    val currentDragStart by rememberUpdatedState(onDragStart)
+    val currentDrag by rememberUpdatedState(onDrag)
+    val currentDragState by rememberUpdatedState(onDragStateChange)
+    val currentHold by rememberUpdatedState(onHoldProgress)
+    val currentLongPress by rememberUpdatedState(onLongPress)
+    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    return onGloballyPositioned { coords = it }.pointerInput(window) {
+        coroutineScope {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = true)
+                val downLocal = down.position
+                val startRoot = coords?.takeIf { it.isAttached }?.localToRoot(downLocal) ?: downLocal
+                val slop = viewConfiguration.touchSlop
+                val timeoutMs = viewConfiguration.longPressTimeoutMillis.coerceAtLeast(200L)
+                var dragging = false
+                var triggered = false
+                var anchor: BrowserWindowGeometry? = null
+                val holdJob = if (currentAllowed) {
+                    launch {
+                        val graceMs = 60L
+                        delay(graceMs)
+                        val startNs = System.nanoTime()
+                        val rampMs = (timeoutMs - graceMs).coerceAtLeast(1L)
+                        while (true) {
+                            val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                            val p = (elapsedMs.toFloat() / rampMs).coerceIn(0f, 1f)
+                            currentHold(p)
+                            if (elapsedMs >= rampMs) break
+                            delay(16L)
+                        }
+                        if (!dragging) {
+                            triggered = true
+                            currentHold(0f)
+                            currentLongPress()
+                        }
+                    }
+                } else null
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                        if (triggered) {
+                            change.consume()
+                            continue
+                        }
+                        val nowRoot = coords?.takeIf { it.isAttached }?.localToRoot(change.position) ?: change.position
+                        val totalRoot = nowRoot - startRoot
+                        if (!dragging) {
+                            val moved = maxOf((change.position - downLocal).getDistance(), totalRoot.getDistance())
+                            if (moved > slop) {
+                                holdJob?.cancel()
+                                currentHold(0f)
+                                dragging = true
+                                window.manipulating = true
+                                currentDragState(true)
+                                anchor = currentDragStart()
+                                change.consume()
+                                anchor?.let { currentDrag(it, totalRoot) }
+                            }
+                        } else {
+                            change.consume()
+                            anchor?.let { currentDrag(it, totalRoot) }
+                        }
+                    }
+                } finally {
+                    holdJob?.cancel()
+                    currentHold(0f)
+                    if (dragging) {
+                        window.manipulating = false
+                        currentDragState(false)
+                    }
+                }
+            }
         }
     }
 }

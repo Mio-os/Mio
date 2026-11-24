@@ -1,3 +1,9 @@
+## 2026-11-24 · 浏览器顶部三点改无气泡动态随动、全屏/过小隐藏、静止长按触发与 4 键取消栏
+
+- **无气泡动态三点与尺寸阈值显隐（`feature:browser`）**：[BrowserTopControlPill.kt](../../feature/browser/src/main/java/com/mine/mio/feature/browser/BrowserTopControlPill.kt) 移除未展开态的外层 `Surface` 气泡、边框与阴影，改为透明热区内直接 `Canvas` 绘制带轻对比外晕的裸三点；新增纯函数 `browserTopHandleVisual` 控制动态显隐与随动：**全屏态完全隐藏**、浮窗 `scale < 0.48` 渐隐且禁止弹菜单（保留顶部透明拖窗区）、放大后渐显并随 `scale` 平滑变化点径与间距，拖动时拉宽舒展、静止长按蓄力时聚拢放大、AI 工作中中点呼吸提示；拆分 [BrowserAddressOverlay.kt](../../feature/browser/src/main/java/com/mine/mio/feature/browser/BrowserAddressOverlay.kt) 守住 300 行硬门。
+- **单通道手势分流 + 4 键取消操作条（`feature:browser`）**：[BrowserWindowGestures.kt](../../feature/browser/src/main/java/com/mine/mio/feature/browser/BrowserWindowGestures.kt) 新增 `browserTopHandleGesture`，手指位移超过 `touchSlop` 立即切入 1:1 根坐标拖窗并取消长按（绝不误触菜单），仅保持静止长按达系统阈值才轻震展开操作条；操作条新增明确「取消」按钮（全屏 / 最小化 / 关闭 / 取消），并在 [BrowserFloatingWindow.kt](../../feature/browser/src/main/java/com/mine/mio/feature/browser/BrowserFloatingWindow.kt) 补齐点击外部透明区域自动收起。
+- **验证与台账（不出包）**：[BrowserWindowGeometryTest.kt](../../feature/browser/src/test/java/com/mine/mio/feature/browser/BrowserWindowGeometryTest.kt) 新增三点尺寸显隐与动态增长单测；`:feature:browser:testDebugUnitTest`、`:app:compileDebugKotlin`、`lineGate`、`agentBoundaryGate`、`popoverGate` 全绿；同步 [BrowserUse实现.md](../docs/BrowserUse实现.md) 与 [FILETREE.md](../filetree/FILETREE.md)。
+
 ## 2026-11-24 · 修复可横滑单行文本左右黑渐变并全局排查离屏遮罩隐患
 
 - **边缘淡出改用显式 `saveLayer` 离屏隔离（`core:designsystem`）**：[ScrollableSingleLineText.kt](../../core/designsystem/src/main/java/com/mine/mio/core/designsystem/component/ScrollableSingleLineText.kt) 移除 `.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)`，改在 `drawWithCache` 内于 `onDrawWithContent` 显式执行 `canvas.saveLayer(Rect(Offset.Zero, size), layerPaint)` → `drawContent()` → `BlendMode.DstIn` → `canvas.restore()`，根治 `RenderNode` 离屏层在嵌套 `GraphicsLayer` / HWUI 下扁平化导致 `DstIn` 捅穿底色发黑的问题（同步消除 `WideCapsule`、模型卡、下拉菜单、只读行、附件卡、字体列表等全部 9 处消费面黑边，且滚动读状态留在绘制期零重组）。

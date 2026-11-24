@@ -1,25 +1,22 @@
 package com.mine.mio.feature.browser
 
-import android.net.Uri
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,24 +26,19 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserPanelState
@@ -56,18 +48,44 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 
-private val PillHeight = 28.dp
-private val PillWidth = 54.dp
-private val MenuActionSize = 36.dp
-private val StatusDotSize = 6.dp
-private val AddressCardHeight = 48.dp
+private val HandleTouchWidth = 60.dp
+private val HandleTouchHeight = 28.dp
+private val MenuActionSize = 34.dp
 
-// 顶部悬浮三点控制胶囊（非缩放 1:1 屏像素）：按住直接拖窗，轻点原地展开 3 项窗口动作（全屏/小窗、最小化、关闭）。
+internal const val TopHandleFadeStartScale = .42f
+internal const val TopHandleMenuMinScale = .48f
+internal const val TopHandleFullVisibleScale = .54f
+private const val TopHandleMaxVisualScale = .94f
+
+internal data class BrowserTopHandleVisual(
+    val alpha: Float,
+    val dotRadiusDp: Float,
+    val dotGapDp: Float,
+    val menuAllowed: Boolean,
+)
+
+// 顶部三点动态视觉：全屏不显示；缩太小时渐隐且禁长按菜单；放大超过阈值后渐显并随窗口尺寸平滑变化。
+internal fun browserTopHandleVisual(scale: Float, maximized: Boolean): BrowserTopHandleVisual {
+    if (maximized) return BrowserTopHandleVisual(0f, 0f, 0f, menuAllowed = false)
+    val alpha = ((scale - TopHandleFadeStartScale) / (TopHandleFullVisibleScale - TopHandleFadeStartScale))
+        .coerceIn(0f, 1f)
+    val growth = ((scale - TopHandleFadeStartScale) / (TopHandleMaxVisualScale - TopHandleFadeStartScale))
+        .coerceIn(0f, 1f)
+    return BrowserTopHandleVisual(
+        alpha = alpha,
+        dotRadiusDp = 1.9f + .8f * growth,
+        dotGapDp = 3.8f + 2.6f * growth,
+        menuAllowed = scale >= TopHandleMenuMinScale,
+    )
+}
+
+// 顶部悬浮无气泡裸三点控制区：拖动直接 1:1 移窗不触发菜单，静止长按触发 4 键菜单（全屏、最小化、关闭、取消）。
 @Composable
 internal fun BrowserTopControlPill(
     state: BrowserPanelState,
     window: BrowserWindowState,
     area: BrowserWindowSize,
+    scale: Float,
     maximized: Boolean,
     onToggleMaximize: () -> Unit,
     onMinimize: () -> Unit,
@@ -75,185 +93,135 @@ internal fun BrowserTopControlPill(
     onMoveFrom: (BrowserWindowGeometry, Float, Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val dotColor = when (state.status) {
-        BrowserStatus.Working -> MaterialTheme.colorScheme.primary
-        BrowserStatus.Manual -> MaterialTheme.textColors.warning
-        BrowserStatus.Failed, BrowserStatus.RendererGone -> MaterialTheme.textColors.danger
-        else -> null
+    val visual = browserTopHandleVisual(scale, maximized)
+    LaunchedEffect(maximized, visual.menuAllowed) {
+        if (maximized || !visual.menuAllowed) window.topMenuExpanded = false
     }
+    if (maximized) return
+
+    val haptic = LocalHapticFeedback.current
+    var dragging by remember { mutableStateOf(false) }
+    var holdProgress by remember { mutableFloatStateOf(0f) }
     val dragDesc = stringResource(R.string.browser_window_drag)
-    val dragMod = Modifier.browserRootDrag(
+    val gestureMod = Modifier.browserTopHandleGesture(
         window = window,
-        key = "top-pill",
-        onStart = {
+        menuAllowed = visual.menuAllowed,
+        onDragStart = {
             window.topMenuExpanded = false
             val next = window.geometry.beginMove(area)
             window.geometry = next
             next
         },
         onDrag = { anchor, total -> onMoveFrom(anchor, total.x, total.y) },
+        onDragStateChange = { dragging = it },
+        onHoldProgress = { holdProgress = it },
+        onLongPress = {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            window.topMenuExpanded = true
+        },
     )
 
+    Box(modifier = modifier.padding(top = Dimens.spacingXs)) {
+        AnimatedContent(targetState = window.topMenuExpanded, label = "Browser top handle") { expanded ->
+            if (!expanded) {
+                FramelessThreeDots(
+                    state = state,
+                    visual = visual,
+                    dragging = dragging,
+                    holdProgress = holdProgress,
+                    modifier = gestureMod.semantics { contentDescription = dragDesc },
+                )
+            } else {
+                BrowserTopActionBar(
+                    onMaximize = { window.topMenuExpanded = false; onToggleMaximize() },
+                    onMinimize = { window.topMenuExpanded = false; onMinimize() },
+                    onClose = { window.topMenuExpanded = false; onClose() },
+                    onCancel = { window.topMenuExpanded = false },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FramelessThreeDots(
+    state: BrowserPanelState,
+    visual: BrowserTopHandleVisual,
+    dragging: Boolean,
+    holdProgress: Float,
+    modifier: Modifier = Modifier,
+) {
+    val animatedAlpha by animateFloatAsState(visual.alpha, tween(160), label = "Dots alpha")
+    val dragSpread by animateFloatAsState(if (dragging) 1f else 0f, tween(140), label = "Dots spread")
+    val working = state.status == BrowserStatus.Working
+    val pulse = if (working) {
+        val t = rememberInfiniteTransition(label = "Working dot")
+        t.animateFloat(.55f, 1f, infiniteRepeatable(tween(750), RepeatMode.Reverse), label = "Working alpha").value
+    } else 1f
+    val accent = when (state.status) {
+        BrowserStatus.Working -> MaterialTheme.colorScheme.primary
+        BrowserStatus.Manual -> MaterialTheme.textColors.warning
+        BrowserStatus.Failed, BrowserStatus.RendererGone -> MaterialTheme.textColors.danger
+        else -> null
+    }
+    Box(modifier = modifier.size(HandleTouchWidth, HandleTouchHeight), contentAlignment = Alignment.Center) {
+        if (animatedAlpha > .01f) {
+            Canvas(Modifier.fillMaxSize()) {
+                val baseR = visual.dotRadiusDp.dp.toPx() * (1f + .32f * holdProgress)
+                val gap = (visual.dotGapDp.dp.toPx() + 2.4.dp.toPx() * dragSpread - 1.dp.toPx() * holdProgress)
+                    .coerceAtLeast(2.dp.toPx())
+                val step = baseR * 2f + gap
+                val cy = size.height / 2f
+                val cx = size.width / 2f
+                val halo = Color.Black.copy(alpha = (.32f + .12f * dragSpread) * animatedAlpha)
+                val core = Color.White.copy(alpha = .94f * animatedAlpha)
+                val haloExtra = 1.1.dp.toPx()
+                for (i in -1..1) {
+                    val x = cx + i * step
+                    val dotColor = if (i == 0 && accent != null) accent.copy(alpha = animatedAlpha * pulse) else core
+                    drawCircle(halo, radius = baseR + haloExtra, center = Offset(x, cy))
+                    drawCircle(dotColor, radius = baseR, center = Offset(x, cy))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowserTopActionBar(
+    onMaximize: () -> Unit,
+    onMinimize: () -> Unit,
+    onClose: () -> Unit,
+    onCancel: () -> Unit,
+) {
     Surface(
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .92f),
-        border = BorderStroke(BrowserWindowDimens.border, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .7f)),
-        shadowElevation = 4.dp,
-        modifier = modifier
-            .then(if (maximized) Modifier.statusBarsPadding() else Modifier)
-            .padding(top = Dimens.spacingS)
-            .then(dragMod),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .94f),
+        border = BorderStroke(BrowserWindowDimens.border, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .75f)),
+        shadowElevation = 6.dp,
     ) {
-        AnimatedContent(targetState = window.topMenuExpanded, label = "Browser top pill") { expanded ->
-            if (!expanded) {
-                Row(
-                    modifier = Modifier
-                        .size(PillWidth, PillHeight)
-                        .clickable(role = Role.Button) { window.topMenuExpanded = true }
-                        .semantics { contentDescription = dragDesc },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                ) {
-                    if (dotColor != null) {
-                        Box(Modifier.size(StatusDotSize).clip(CircleShape).background(dotColor))
-                    }
-                    Icon(
-                        imageVector = AppIcons.Chat_More,
-                        contentDescription = stringResource(R.string.browser_more),
-                        modifier = Modifier.size(BrowserWindowDimens.smallIcon),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            } else {
-                Row(
-                    modifier = Modifier.padding(horizontal = Dimens.spacingXs),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(
-                        onClick = { window.topMenuExpanded = false; onToggleMaximize() },
-                        modifier = Modifier.size(MenuActionSize),
-                    ) {
-                        Icon(
-                            imageVector = if (maximized) AppIcons.Browser_Restore else AppIcons.Chat_Expand,
-                            contentDescription = stringResource(if (maximized) R.string.browser_window_restore else R.string.browser_window_maximize),
-                            modifier = Modifier.size(BrowserWindowDimens.smallIcon),
-                        )
-                    }
-                    IconButton(
-                        onClick = { window.topMenuExpanded = false; onMinimize() },
-                        modifier = Modifier.size(MenuActionSize),
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Browser_Minimize,
-                            contentDescription = stringResource(R.string.browser_window_minimize),
-                            modifier = Modifier.size(BrowserWindowDimens.smallIcon),
-                        )
-                    }
-                    IconButton(
-                        onClick = { window.topMenuExpanded = false; onClose() },
-                        modifier = Modifier.size(MenuActionSize),
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Close,
-                            contentDescription = stringResource(R.string.browser_close),
-                            modifier = Modifier.size(BrowserWindowDimens.smallIcon),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-// 1:1 非缩放网址/搜索输入浮层：脱离小窗缩放层独立呈现，字号/光标/视口恒与系统正常输入一致，绝不被小窗缩成小字。
-@Composable
-internal fun BrowserAddressOverlay(
-    initialUrl: String,
-    onSubmit: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val requester = remember { FocusRequester() }
-    var draft by remember(initialUrl) {
-        mutableStateOf(TextFieldValue(initialUrl, TextRange(0, initialUrl.length)))
-    }
-    LaunchedEffect(Unit) { requester.requestFocus() }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = .28f))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            )
-            .statusBarsPadding()
-            .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Surface(
-            shape = RoundedCornerShape(BrowserWindowDimens.corner),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(BrowserWindowDimens.border, MaterialTheme.colorScheme.outlineVariant),
-            shadowElevation = 8.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(AddressCardHeight)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                ),
+        Row(
+            modifier = Modifier.padding(horizontal = Dimens.spacingXs),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxSize().padding(start = Dimens.spacingM, end = Dimens.spacingXs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+            IconButton(onClick = onMaximize, modifier = Modifier.size(MenuActionSize)) {
+                Icon(AppIcons.Chat_Expand, stringResource(R.string.browser_window_maximize), Modifier.size(BrowserWindowDimens.smallIcon))
+            }
+            IconButton(onClick = onMinimize, modifier = Modifier.size(MenuActionSize)) {
+                Icon(AppIcons.Browser_Minimize, stringResource(R.string.browser_window_minimize), Modifier.size(BrowserWindowDimens.smallIcon))
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(MenuActionSize)) {
+                Icon(AppIcons.Close, stringResource(R.string.browser_close), Modifier.size(BrowserWindowDimens.smallIcon), tint = MaterialTheme.colorScheme.error)
+            }
+            TextButton(
+                onClick = onCancel,
+                contentPadding = PaddingValues(horizontal = Dimens.spacingS, vertical = 0.dp),
+                modifier = Modifier.height(MenuActionSize),
             ) {
-                Icon(
-                    imageVector = AppIcons.Search,
-                    contentDescription = null,
-                    modifier = Modifier.size(BrowserWindowDimens.smallIcon),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                BasicTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { if (draft.text.isNotBlank()) onSubmit(draft.text) }),
-                    modifier = Modifier.weight(1f).focusRequester(requester),
-                    decorationBox = { inner ->
-                        if (draft.text.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.browser_address_hint),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        inner()
-                    },
-                )
-                if (draft.text.isNotEmpty()) {
-                    IconButton(onClick = { draft = TextFieldValue("") }, modifier = Modifier.size(32.dp)) {
-                        Icon(AppIcons.Close, stringResource(R.string.browser_clear), Modifier.size(16.dp))
-                    }
-                }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.browser_cancel)) }
+                Text(stringResource(R.string.browser_cancel), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
-}
-
-internal fun formatDisplayAddress(url: String): String {
-    if (url.isBlank()) return ""
-    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return url
-    val host = uri.host?.takeIf { it.isNotBlank() } ?: return url
-    val path = uri.path?.takeIf { it.isNotBlank() && it != "/" }.orEmpty()
-    return if (path.isEmpty()) host else "$host$path"
 }
 
 @Preview(showBackground = true)
@@ -262,6 +230,6 @@ private fun BrowserTopControlPillPreview() {
     MioTheme {
         val state = BrowserPanelState("s1", null, "https://github.com", status = BrowserStatus.Working)
         val win = BrowserWindowState(BrowserWindowGeometry.initial(BrowserWindowSize(400f, 800f)))
-        BrowserTopControlPill(state, win, BrowserWindowSize(400f, 800f), false, {}, {}, {}, { _, _, _ -> })
+        BrowserTopControlPill(state, win, BrowserWindowSize(400f, 800f), .62f, false, {}, {}, {}, { _, _, _ -> })
     }
 }

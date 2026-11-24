@@ -109,19 +109,20 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts · Android 和 Compose 配置
 │   │   ├── src/main/java/com/mine/mio/feature/browser/
 │   │   │   ├── BrowserPane.kt · 浏览器会话订阅、目标引用回调和浮窗动作装配
-│   │   │   ├── BrowserFloatingWindow.kt · 外层自由小窗宿主（顶部悬浮三点胶囊、透明底边/下角缩放带、1:1 网址输入浮层与保活收胶囊）
+│   │   │   ├── BrowserFloatingWindow.kt · 外层自由小窗宿主（顶部无气泡动态三点、透明底边/下角缩放带、1:1 网址输入浮层与保活收胶囊）
 │   │   │   ├── BrowserScaledLayout.kt · 固定逻辑视口测量一次、外层 graphicsLayer 整窗等比缩放与最小化 0×0 保活
 │   │   │   ├── BrowserTouchHost.kt · 原生 AndroidView 触摸边界逆矩阵变换（覆盖多指缩放与历史采样点）
 │   │   │   ├── BrowserInputTransform.kt · 2×2 局部坐标轴缩放/旋转求逆纯函数
 │   │   │   ├── BrowserViewport.kt · 固定逻辑视口 WebView 挂载与 BrowserTouchHost 坐标同步
-│   │   │   ├── BrowserTopControlPill.kt · 顶部漂浮三点控制胶囊（拖窗 + 轻点仅控全屏/最小化/关闭）与 1:1 非缩放网址输入浮层
+│   │   │   ├── BrowserTopControlPill.kt · 顶部无气泡动态三点（全屏隐藏/缩过小渐隐/拖动移窗不触发/静止长按弹 4 键含取消）
+│   │   │   ├── BrowserAddressOverlay.kt · 独立 1:1 非缩放网址/搜索输入浮层与地址格式化
 │   │   │   ├── BrowserBottomBar.kt · 内层底栏 5 键均分（后退/前进/新建/标签数/更多），随整窗等比缩放永不挤出
 │   │   │   ├── BrowserHomeTab.kt · 空白新标签主页（点击居中搜索框打开 1:1 非缩放网址输入浮层）
 │   │   │   ├── BrowserTabSwitcher.kt · 多标签页管理面板（新建/切换/单个关闭）
 │   │   │   ├── BrowserWindowGeometry.kt · 固定逻辑视口 + 等比缩放几何、默认 2:3 右上角停靠、底边/下角 1:1 缩放与智能键盘避让
 │   │   │   ├── BrowserWindowState.kt · 可保存的显示状态、三点展开态、地址编辑态与窗内子页选择
 │   │   │   ├── BrowserWindowMotion.kt · 按钮驱动的位置与缩放比例平滑动效
-│   │   │   ├── BrowserWindowGestures.kt · 根坐标锚定拖放（1:1 跟手）与底边/下角透明缩放覆盖层
+│   │   │   ├── BrowserWindowGestures.kt · 顶部三点拖动/静止长按单通道手势、根坐标 1:1 拖放与底边/下角透明缩放覆盖层
 │   │   │   ├── BrowserWindowChrome.kt · 内层浏览器外壳装配（无顶部实体杠、2dp 顶部加载条 + 网页/主页/标签/工具/控件筛选 + 底栏）
 │   │   │   ├── BrowserWindowCapsule.kt · 最小化胶囊（站点/标签数/状态）、还原与双向自由拖动
 │   │   │   ├── BrowserWindowDimens.kt · 浏览器内外层共享尺寸
