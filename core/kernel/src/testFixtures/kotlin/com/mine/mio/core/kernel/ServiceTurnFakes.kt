@@ -141,7 +141,16 @@ class FakeMessages : MessageRepository {
     override suspend fun versionsOf(messageId: String): List<ChatMessage> = emptyList()
     override suspend fun selectVersion(messageId: String) = Unit
     override suspend fun delete(messageId: String) { rows.removeAll { it.id == messageId } }
-    override suspend fun editMessage(messageId: String, parts: List<ChatMessagePart>): ChatMessage = error("unused")
+    override suspend fun editMessage(messageId: String, parts: List<ChatMessagePart>): ChatMessage {
+        val idx = rows.indexOfFirst { it.id == messageId }
+        check(idx >= 0) { "目标行不存在" }
+        val existing = rows[idx]
+        val edited = existing.copy(id = java.util.UUID.randomUUID().toString(), parts = parts,
+            swipeGroupId = existing.swipeGroupId ?: existing.id, versionIndex = existing.versionIndex + 1)
+        rows[idx] = edited
+        rows.subList(idx + 1, rows.size).clear()
+        return edited
+    }
     override suspend fun resetAfter(messageId: String) {
         resetAfterCalled = messageId
         val idx = rows.indexOfFirst { it.id == messageId }

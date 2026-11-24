@@ -106,5 +106,27 @@ class RunContextBoundaryTest {
         assertFalse(decoded.context.userInitiated)
     }
 
+    @Test
+    fun `unreserved submitIfIdle rejects held session without queuing and reserved regenerate releases Stop`() = runTest {
+        var calls = 0
+        val kernel = AgentKernel(backgroundScope).apply {
+            executor = TurnExecutor { _, _ -> calls++ }
+        }
+        kernel.cancelSessionAndHold("s")
+        val regen = TurnRequest.Regenerate("s", "u1", replyId = "r1", assistantId = "a", context = RunContext.user("s"))
+        assertNull(kernel.submitIfIdle(regen))
+        assertEquals(SessionState.IDLE, kernel.observe("s").value.state)
+        assertTrue(kernel.isSendHeld("s"))
+        assertEquals(0, calls)
+
+        assertTrue(kernel.reserveUserSend("s", "r2"))
+        val run = checkNotNull(kernel.submitReservedSend(regen.copy(replyId = "r2"), "r2"))
+        runCurrent()
+        assertFalse(kernel.isSendHeld("s"))
+        assertEquals(RunState.COMPLETED, kernel.getRun(run)?.state)
+        assertEquals(SessionState.IDLE, kernel.observe("s").value.state)
+        assertEquals(1, calls)
+    }
+
     private fun send(text: String, context: RunContext) = TurnRequest.Send("s", listOf(ChatMessagePart.Text(text)), context = context)
 }
