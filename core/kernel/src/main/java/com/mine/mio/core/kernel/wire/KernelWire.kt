@@ -58,7 +58,7 @@ object KernelWire {
                 put("isError", e.isError)
                 put("result", e.result)
             }
-            is KernelEvent.TurnFailed -> obj { put("message", e.message) }
+            is KernelEvent.TurnFailed -> obj { put("message", e.message); e.runId?.let { put("runId", it.value) } }
             is KernelEvent.PartsSnapshot -> obj { put("parts", encodeParts(e.parts)); e.replyId?.let { put("replyId", it) } }
             is KernelEvent.LiveStats -> obj {
                 put("usage", KernelWireStatsCodec.encodeUsage(e.usage))
@@ -87,6 +87,7 @@ object KernelWire {
             runId = when (e) {
                 is KernelEvent.TurnStarted -> e.runId.value
                 is KernelEvent.TurnEnded -> e.runId.value
+                is KernelEvent.TurnFailed -> e.runId?.value
                 else -> null
             },
             type = when (e) {
@@ -119,7 +120,9 @@ object KernelWire {
             KernelEventTypes.THINKING_DELTA -> KernelEvent.ThinkingDelta(env.sessionId, str(p, "text"))
             KernelEventTypes.TOOL_CALL_STARTED -> KernelEvent.ToolCallStarted(env.sessionId, str(p, "name"), str(p, "arguments"))
             KernelEventTypes.TOOL_CALL_RESULT -> KernelEvent.ToolCallResult(env.sessionId, str(p, "name"), bool(p, "isError") ?: false, str(p, "result"))
-            KernelEventTypes.TURN_FAILED -> KernelEvent.TurnFailed(env.sessionId, str(p, "message"))
+            KernelEventTypes.TURN_FAILED -> KernelEvent.TurnFailed(
+                env.sessionId, str(p, "message"), (opt(p, "runId") ?: env.runId)?.let(::RunId),
+            )
             KernelEventTypes.PARTS_SNAPSHOT -> KernelEvent.PartsSnapshot(env.sessionId, decodeParts(p["parts"]), opt(p, "replyId"))
             KernelEventTypes.LIVE_STATS -> KernelEvent.LiveStats(
                 env.sessionId,

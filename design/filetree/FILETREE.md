@@ -274,9 +274,10 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── InlineMessageSelection.kt · 原气泡正文登记、按点命中字词、选区建立和退出回收。
 │   │       │   │   ├── NativeMessageSelection.kt · Compose 选择容器及原生全选、剪贴板的整条正文接线。
 │   │       │   │   ├── MessageTextSelection.kt · 只读消息选择适配、选中文字拼接与思考分隔符恢复。
-│   │       │   │   ├── ReadTailContent.kt · 主聊天末段正文的自然高度、屏内增量呈现和批量追加判定。
+│   │       │   │   ├── ReadTailContent.kt · 主聊天末段正文的实时准入、Home恢复和批量追加判定。
+│   │       │   │   ├── LiveTextSource.kt · 当前前台正文的源前缀交付、测量回执与逐帧高度预算。
 │   │       │   │   ├── StreamContentMotion.kt · 共享列表的前台观察基线，正文和思考连续增量的尺寸过渡。
-│   │       │   │   ├── StreamBlockEntry.kt · 前台末条新块分批落位，贴底时在同一滚动事务中重测到尾。
+│   │       │   │   ├── StreamBlockEntry.kt · 前台末条新块分批落位；源高度提交、同步重测和相对跟随在同一滚动事务完成。
 │   │       │   │   ├── MessageBodyBubble.kt · 用户正文气泡，首帧以完整正文布局。
 │   │       │   │   ├── DisplaySkin.kt      · 异步显示换肤，思考全文按展开请求。正文换肤后预热解析产物，滚动窗口按显示键补热。
 │   │       │   │   ├── DisplayRegexPartCache.kt · 逐 part 缓存显示脚本结果，可跳过折叠思考和不可换肤分片。
@@ -346,6 +347,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │       ├── ChatPartsDimens.kt    · 内容块共享尺寸
 │   │       │   │       └── richtext/            · 富文本渲染
 │   │       │   │           ├── MarkdownText.kt       · 渲染普通正文，合并流式增量并维持交接期间的可见范围。纯文本路径对整段应用所选字体组。
+│   │       │   │           ├── MarkdownSourcePrefix.kt · 复用完整解析产物，仅投影当前可交付的文本和Markdown块。
+│   │       │   │           ├── StreamingMarkdownArtifact.kt · 合并流式解析，携带产物对应源码并保留恢复快照。
 │   │       │   │           ├── BodyPaging.kt         · 超长正文按块分页，每页按块数和字符预算推进。
 │   │       │   │           ├── RestoredMarkdownSection.kt · 渲染指定范围的 Markdown 块，保持句段间距。
 │   │       │   │           ├── BodyLoadMoreRow.kt     · 正文点击续页入口，工具长输出支持自动续载。
@@ -456,7 +459,11 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/MessageSelectionBoundaryTest.kt · JVM 验证原位起选、恢复读位的跨项选区、消息隔离及原生全选复制。
 │   │   │       ├── message/MessageTextSelectionTest.kt · 验证选中复制、软换行和 CRLF 分隔符。
 │   │   │       ├── message/BackgroundBubbleResumeTest.kt · 逐帧验证后台累积、持续收集、完成交接及恢复读位。
-│   │   │       ├── message/StreamBlockEntryLayoutTest.kt · 逐帧验证等待退出、同批首现、多屏正文入场及续写的布局与绘制前底边。
+│   │   │       ├── message/StreamBlockEntryLayoutTest.kt · 验证等待退出、正文首包、追加与完成交接的源前缀、自然字号、逐帧增长预算和底边。
+│   │   │       ├── message/StreamBlockEntrySamples.kt · 正文逐帧布局与绘制采样数据。
+│   │   │       ├── message/LiveTextSourceLayoutTest.kt · 正文完成、恢复、空白和连续追加的Compose布局回归。
+│   │   │       ├── message/LiveTextDeliveryTest.kt · 源码版本推进与测量回执契约回归。
+│   │   │       ├── message/parts/richtext/MarkdownSourcePrefixTest.kt · 稳定块复用及Unicode、公式占位边界测试。
 │   │   │       ├── message/FollowStateTest.kt · 覆盖真实末项判定、跟随滞回、收起复跟和显式回底。
 │   │   │       ├── message/ThinkingExpandScrollLayoutTest.kt · Robolectric 复现与回归：近一屏展开思考零上跳、长思考展开收起后不卡离底且键盘贴底一致。
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
@@ -2021,7 +2028,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── KernelEvent.kt     · 内核事件流 sealed 家族（14 型，含 **LiveStats（流式期实时统计快照）**；**TurnEnded 载荷 = runId + reason 三态 + messageId? + usage?（回合计账快照 = 最近 LiveStats 用量，缺席 = 未上报不得编零）**）+ **KernelEventEnvelope（seq/ts 盖章信封——第二消费者订阅 wireEvents 拿信封，原始 events 流 UI 消费零改动）** + **KernelEventTypes（14 型 type 常量表单一权威，wire 信封 type 字面量以此为准）**
 │   │   │   ├── GoalContinuation.kt · 绑定授权上下文的目标续轮调度与预算更新。
 │   │   │   ├── wire/              · wire 协议层（#81 T10.2）：传输层（进程内/AppFunctions/ADB/未来 WS）共用的编解码面
-│   │   │   │   ├── KernelWire.kt · WireEnvelope（seq/ts/sessionId/runId?/type/payload）+ KernelWire 编解码器——事件 14 型全编解码（未知 type → null 容忍；**TurnEnded 载荷含 usage 可选字段**）、part 编解码拆至 KernelWireParts.kt（未知型解码侧跳过）、请求 Send/Regenerate ⇄ JsonObject（Subagent 不跨 wire〔进程内回调〕；Send 预办字段不跨 wire〔跨进程一律自持姿态〕）；纯手工 JsonObject 与 FileKernelStore 同款风格；小工具（obj/str/opt/int/long/optLong/bool）internal 供同包拆件复用
+│   │   │   │   ├── KernelWire.kt · 内核请求与事件编解码；失败事件携带运行ID，兼容未携带ID的历史载荷。
 │   │   │   │   ├── KernelWireParts.kt · part 编解码（2026-11-12 自 KernelWire 拆出守 300 硬门；八型含 a2ui）：encodeParts/decodeParts 扩展件 + encodePart/decodePart 私有件；未知 part type 解码侧跳过（坏行跳过纪律）
 │   │   │   │   ├── KernelWireStatsCodec.kt · 实时统计 wire 编解码（自 KernelWire 拆出守 300 硬门）：usage 三项 + stats 五项全编解码；坏载荷 → null 解码侧回退全零件（容忍不炸）
 │   │   │   │   └── agui/          · AG-UI 方言桥（独立可删位：官方出 Kotlin Agent SDK 即整删换 adapter；方案 = design/功能/事件流方言桥/方案.md）
@@ -2039,7 +2046,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── TurnMachineTest.kt · **P8 T8.1：8 例**（转移表穷举对拍 / 完整回合走查 / FLOW 终态重臂 / 失败重臂 / 非法事实不转移 / 自指返回 false / 工具执行中直达 FAILED / 步0插话回退收段直达 COMPLETED）
 │   │       ├── MessageSourceContractTest.kt · RunSource↔MessageSource 镜像契约 2 例（2026-11-04 #68）：每个 RunSource.name.lowercase() 都是合法 MessageSource 字面量 / 每个 MessageSource 常量都有 RunSource 来源——写入侧换算改名即红，杜绝落库字面量与 UI 映射静默失配
 │   │       ├── FileKernelStoreTest.kt · 运行账、旧格式收件箱、作用域接管和删除回归。
-│   │       ├── KernelRunOutcomeTest.kt · 取消、跳过和失败终态回归。
+│   │       ├── KernelRunOutcomeTest.kt · 取消、跳过、失败终态及失败运行ID归属回归。
 │   │       ├── KernelTaskProgressTest.kt · 模型输出类型、重复请求与跨运行隔离回归。
 │   │       ├── KernelRecoveryTest.kt · 3 例（未收尾标中断且不起执行 / inbox 只恢复一次 / 新一轮 submit 清中断标记）
 │   │       ├── KernelGoalTest.kt · 目标读写、续轮、完成期限与持久化恢复测试
@@ -2089,7 +2096,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── PluginWorkspaceApiImpl.kt · 插件工作区与资产实现：直连 WorkEnv、Flow、Automation、Skill 与 SessionFork 仓库。
 │   │   │   ├── PluginConfigAndProviderApiImpl.kt · 插件配置与凭据实现：直连 Settings、Config、ChatSelection、Stats、Provider、Model 与 McpServer 仓库。
 │   │   │   ├── PluginSystemApiImpl.kt · 插件系统与运维实现：直连 Backup、StorageCleaner、NetworkLog、SystemPermission、MobileStatus 与 PetSettings 仓库。
-│   │   │   ├── PluginDaemonRunner.kt · 精简插件后台调度器：驱动 onStart/onPoll、按插件单通道 FIFO 派发内核与定向 WS 事件、按最小权限隔离并在停用/改配置时释放连接。
+│   │   │   ├── PluginDaemonRunner.kt · 插件后台调度、单通道FIFO事件派发；按实际runId识别发起方并按权限分发事件。
 │   │   │   ├── RuntimeBackgroundDelivery.kt · 后台结果回报（支持 notify 静默策略与旁路多路广播至自动化总线）。
 │   │   │   ├── RuntimeInteractions.kt · 可信客户端交互处理与根会话待确认查询。
 │   │   │   ├── RuntimePresentation.kt · 内核进度、待确认状态和事件的只读适配。
@@ -2105,6 +2112,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── RuntimeReceiptAttributionTest.kt · 通过生产运行时复现 21＋2 次请求与收口后回执开轮，对照主 run ID、回执归属、消息分段及模型收到的正文。
 │   │       ├── UnifiedAsyncPipelineTest.kt · 统一后台作业多源聚合与回执正文截断/产物格式化单测。
 │   │       ├── PluginHostApiAndDaemonTest.kt · PluginHostApiImpl 模型继承建会话、PluginDaemonRunner 隐私隔离及定向 WS 事件顺序派发与停用释放单测。
+│   │       ├── PluginRunFailureDeliveryTest.kt · 生产运行时的即时及排队提前失败通知、runId归属与插件权限隔离回归。
 │   │       ├── PluginHostExtendedApiTest.kt · 二期扩展宿主 API（tools 防递归拦截、memory、knowledge、presets/worldbooks/regex）单测。
 │   │       ├── PluginMediaApiImplTest.kt · PluginMediaApiImpl 元数据映射、R2 回落 null、Base64 导出与超限/已删保护单测。
 │   │       ├── PluginVoiceApiImplTest.kt · PluginVoiceApiImpl 自动选取启用配置完成 TTS 合成与 ASR 转写单测。
@@ -3691,6 +3699,7 @@ Mio/  (D:\Mine\MineChat)
 │   └── 网络传输层模块化/           · core:network 四层重构（方案.md = 四层职责 Transport/Codec/Capability/Persistence + 19 文件归属表 + 无中心网关的调用链 + L1/L2/L3 三级扩展模型〔硅基流动/MiniMax/火山 三次演练〕+ B1–B6 批次与验收 + §9 实施记录〔B1–B3 已落地：transport 三件 + 全量迁移 + 双写消除〕；明确排除 RetryPolicy / RequestContext / 全局 provider 层 / 统一响应体生命周期）
 │   ├── testcases/                   · 项目测试材料、提示词推算和专项复现入口
 │   │   ├── agent-logic-audit/ · Agent 逻辑协作的独立故障复现、Gradle 运行入口与验证证据
+│   │   ├── project-regression/ · 项目修复三组回归报告、历史UI覆盖映射和证据刷新入口
 │   │   ├── BrowserUse/ · 表单、表格、JSON、嵌套 iframe 验收样例及点击和滚动 DOM 回归
 │   │   ├── chat-ime/ · 聊天侧栏隐藏键盘后，同一 Activity 恢复时的 Compose 输入连接与 Android 16 自动显示策略复现
 │   │   ├── chat-scroll/ · 聊天手势、长内容跟随、Home 回程大段正文、历史思考展开与工具完成空帧的本地 Compose 测试和报告

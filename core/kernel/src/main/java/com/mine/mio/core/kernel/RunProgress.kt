@@ -151,7 +151,7 @@ internal class RunProgress(
         outcome = RunState.SKIPPED
         failureCode = code
         if (machine.onFailed()) publishPhase()
-        emit(KernelEvent.TurnFailed(sessionId, message))
+        emit(KernelEvent.TurnFailed(sessionId, message, runId))
     }
 
     private val machine = TurnMachine()
@@ -223,7 +223,7 @@ internal class RunProgress(
         failureMessage = message
         failureCode = "TURN_FAILED"
         if (machine.onFailed()) publishPhase()
-        emit(KernelEvent.TurnFailed(sessionId, message))
+        emit(KernelEvent.TurnFailed(sessionId, message, runId))
     }
 
     // 回合中断终局（AgentLoop 的 CancellationException 出口调这里）：取消不是错误，尾事件照发。

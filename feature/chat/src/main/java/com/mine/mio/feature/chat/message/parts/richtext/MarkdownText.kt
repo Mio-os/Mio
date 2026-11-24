@@ -8,7 +8,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -16,8 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +30,7 @@ import com.mine.mio.feature.chat.message.LocalReadBodySlice
 import com.mine.mio.feature.chat.message.ReadSlice
 import com.mine.mio.feature.chat.message.LocalReadPart
 import com.mine.mio.feature.chat.message.ReadPart
+import com.mine.mio.feature.chat.message.LocalLiveTextSource
 import com.mine.mio.feature.chat.message.LocalReadOrdinal
 import com.mine.mio.feature.chat.message.inlineSelectionText
 import com.mine.mio.feature.chat.message.trackReadBlock
@@ -41,7 +39,6 @@ import com.mine.mio.feature.chat.message.parts.LocalFinishingReply
 import com.mine.mio.feature.chat.message.parts.LocalFullReplyBody
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichBlockOrdinals
 import dev.chrisbanes.haze.HazeState
-import kotlinx.coroutines.flow.conflate
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
@@ -75,7 +72,7 @@ fun MarkdownText(
         if (!markdownEnabled) {
             // Markdown 渲染关闭：整段退化为纯文本（不解析，公式/粗体/列表/代码块一律按原文换行显示）
             PlainMarkdownText(
-                text = content,
+                text = presentedPlainText(content),
                 style = style,
                 color = color,
                 overflow = TextOverflow.Visible,
@@ -84,15 +81,19 @@ fun MarkdownText(
         } else {
             val part = LocalReadPart.current
             val slice = LocalReadBodySlice.current?.takeIf { it.section == ReadSlice.Body && part?.part == it.part }
-            val artifact = slice?.artifact ?: LocalPreparedMarkdown.current?.artifact(part?.part, content, latexEnabled)
+            val prepared = slice?.artifact ?: LocalPreparedMarkdown.current?.artifact(part?.part, content, latexEnabled)
+            val displayed = prepared?.let { DisplayedMarkdown(content, it) }
                 ?: rememberMarkdownArtifact(content, latexEnabled, bodyStreaming, parseInBackground, finishing, part)
+            val artifact = displayed?.artifact
             if (artifact == null) {
                 val text = if (paginate && !bodyStreaming) content.take(UncachedBodyPreviewChars) else content
                 if (slice == null || slice.range.first == 0) {
-                    PlainMarkdownText(text = text, color = color, style = style, modifier = modifier)
+                    PlainMarkdownText(text = presentedPlainText(text), color = color, style = style, modifier = modifier)
                 }
                 return@ProvideTextStyle
             }
+            val displayedBlocks = presentedMarkdownBlocks(checkNotNull(displayed).source, artifact)
+            val liveSource = LocalLiveTextSource.current
             // #40 HTML 空白语义：块距全走样式（12dp ≈ 半行高），空白行字符不再供给间距；纯空白节点不产出组合件。
             Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(MarkdownBlockGap)) {
                 CompositionLocalProvider(
@@ -100,7 +101,7 @@ fun MarkdownText(
                     LocalRichNodeIndex provides artifact.nodeIndex,
                     LocalMarkdownArtifact provides artifact,
                 ) {
-                    val blocks = artifact.blocks
+                    val blocks = displayedBlocks
                     if (slice != null) {
                         RestoredMarkdownSection(artifact, slice, hazeState, htmlEnabled)
                         return@CompositionLocalProvider
@@ -121,7 +122,9 @@ fun MarkdownText(
                     val stagePages = inChatList && part != null && usePages
                     val visibleEnd = if (stagePages) stagedBodyEnd(artifact, requestedEnd) else requestedEnd
                     for (index in 0 until visibleEnd) {
-                        ReadableMarkdownBlock(artifact.stableBlocks[index], index, hazeState, htmlEnabled)
+                        CompositionLocalProvider(LocalLiveTextSource provides liveSource?.takeIf { index == visibleEnd - 1 }) {
+                            ReadableMarkdownBlock(blocks[index], index, hazeState, htmlEnabled)
+                        }
                     }
                     if (visibleEnd < blocks.size) {
                         BodyLoadMoreRow(
@@ -189,51 +192,6 @@ private fun stagedBodyEnd(artifact: MarkdownArtifact, requested: Int): Int {
     return visible.coerceAtMost(requested)
 }
 
-// 历史列表首绑读缓存，未命中时后台解析；流式中间稿不回写共享 LRU，收尾定稿原位转正入库防闪烁。
-@Composable
-private fun rememberMarkdownArtifact(
-    content: String,
-    latex: Boolean,
-    streaming: Boolean,
-    parseInBackground: Boolean,
-    finishing: Boolean,
-    part: ReadPart?,
-): MarkdownArtifact? {
-    val previous = remember(part, latex) { PresentedStreamArtifact(latex) }
-    if (!streaming) {
-        val settled = remember(previous, content) {
-            previous.get(content)?.also { MarkdownParseCache.put(content, latex, it) }
-        }
-        if (!parseInBackground) return remember(content, latex) { settled ?: parseToArtifactCached(content, latex) }
-        var cached by remember(content, latex) { mutableStateOf(settled ?: MarkdownParseCache.get(content, latex)) }
-        LaunchedEffect(content, latex) {
-            if (cached == null) cached = loadMarkdownArtifact(content, latex)
-        }
-        return cached
-    }
-    var loaded by remember(previous) {
-        val initial = previous.get(content) ?: if (parseInBackground) {
-            MarkdownParseCache.get(content, latex)
-        } else {
-            parseToArtifactCached(content, latex, cacheResult = false)
-        }
-        mutableStateOf(initial?.also { previous.set(content, it) })
-    }
-    if (part != null) DisposableEffect(previous) {
-        previous.mount(part)
-        onDispose { previous.unmount(part) }
-    }
-    val latestContent by rememberUpdatedState(content)
-    LaunchedEffect(previous, finishing) {
-        if (finishing) return@LaunchedEffect
-        snapshotFlow { latestContent }.conflate().collect { text ->
-            loaded = previous.get(text) ?: loadMarkdownArtifact(text, latex, cacheResult = false)
-                .also { previous.set(text, it) }
-        }
-    }
-    return loaded
-}
-
 // 块级分派薄壳：文本节点直出；元素节点交 MarkdownTagBlock（单图检测 + 块级 style 继承 + 标签分派，见 MarkdownBlocks.kt）。
 @Composable
 internal fun MarkdownBlock(
@@ -265,11 +223,14 @@ private fun PlainMarkdownText(
     val styled = if (fonts === CustomTextFonts.System) null else fonts.rememberText(text)
     val selection = if (styled == null) inlineSelectionText(text) else inlineSelectionText(styled)
     val annotated = selection?.text ?: styled
+    val source = LocalLiveTextSource.current
     if (annotated == null) {
-        Text(text, modifier, color = color, style = style, overflow = overflow)
+        Text(text, modifier, color = color, style = style, overflow = overflow,
+            onTextLayout = { source?.measuredText(it) })
     } else {
         Text(annotated, modifier.then(selection?.modifier ?: Modifier), color = color,
-            style = style, overflow = overflow, onTextLayout = selection?.onTextLayout ?: {})
+            style = style, overflow = overflow,
+            onTextLayout = { selection?.onTextLayout?.invoke(it); source?.measuredText(it) })
     }
 }
 
