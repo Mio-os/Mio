@@ -1,0 +1,806 @@
+{
+  "date": "2026-11-25",
+  "timezone": "Asia/Shanghai",
+  "sourceBaseline": "ce8bbc1a65f57fa51bd5abedb8bf4f36cd091180",
+  "productionChanged": false,
+  "findings": [
+    {
+      "id": "V1",
+      "priority": "P1",
+      "testClass": "GoalCompletionEntryAuditTest"
+    },
+    {
+      "id": "V2",
+      "priority": "P1",
+      "testClass": "ScheduledClaimCancellationAuditTest"
+    },
+    {
+      "id": "V3",
+      "priority": "P1",
+      "testClass": "HttpBodyCancellationAuditTest"
+    },
+    {
+      "id": "V4",
+      "priority": "P1",
+      "testClass": "InterruptedToolBudgetAuditTest"
+    },
+    {
+      "id": "V5",
+      "priority": "P2",
+      "testClass": "McpInvalidationRaceAuditTest"
+    },
+    {
+      "id": "V6",
+      "priority": "P2",
+      "testClass": "ComfyImageStatusLockAuditTest"
+    },
+    {
+      "id": "V7",
+      "priority": "P2",
+      "testClass": "GeneratedImageDeletionAuditTest"
+    },
+    {
+      "id": "V8",
+      "priority": "P2",
+      "testClass": "FlatSkillEditAuditTest"
+    },
+    {
+      "id": "V9",
+      "priority": "P2",
+      "testClass": "EmptyToolArgumentsLimitAuditTest"
+    }
+  ],
+  "baseline": {
+    "output": "out/agent-logic-audit/20261125-002809-Baseline",
+    "tests": 2668,
+    "passed": 2662,
+    "failed": 0,
+    "skipped": 6,
+    "tasks": [
+      {
+        "task": ":app:testDebugUnitTest",
+        "tests": 8,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 8
+      },
+      {
+        "task": ":core:a2ui:test",
+        "tests": 25,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 25
+      },
+      {
+        "task": ":core:agent:test",
+        "tests": 103,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 103
+      },
+      {
+        "task": ":core:audio:testDebugUnitTest",
+        "tests": 22,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 22
+      },
+      {
+        "task": ":core:automation:testDebugUnitTest",
+        "tests": 32,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 32
+      },
+      {
+        "task": ":core:backup:testDebugUnitTest",
+        "tests": 26,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 26
+      },
+      {
+        "task": ":core:browser:testDebugUnitTest",
+        "tests": 60,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 60
+      },
+      {
+        "task": ":core:comfy:test",
+        "tests": 8,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 8
+      },
+      {
+        "task": ":core:database:testDebugUnitTest",
+        "tests": 20,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 20
+      },
+      {
+        "task": ":core:datastore:testDebugUnitTest",
+        "tests": 8,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 8
+      },
+      {
+        "task": ":core:domain:test",
+        "tests": 765,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 765
+      },
+      {
+        "task": ":core:flow:test",
+        "tests": 27,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 27
+      },
+      {
+        "task": ":core:kernel:test",
+        "tests": 134,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 134
+      },
+      {
+        "task": ":core:knowledge:testDebugUnitTest",
+        "tests": 32,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 32
+      },
+      {
+        "task": ":core:memory:testDebugUnitTest",
+        "tests": 57,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 57
+      },
+      {
+        "task": ":core:mobile:testDebugUnitTest",
+        "tests": 7,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 7
+      },
+      {
+        "task": ":core:model:test",
+        "tests": 67,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 67
+      },
+      {
+        "task": ":core:network:testDebugUnitTest",
+        "tests": 411,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 411
+      },
+      {
+        "task": ":core:plugin:testDebugUnitTest",
+        "tests": 53,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 53
+      },
+      {
+        "task": ":core:repository:testDebugUnitTest",
+        "tests": 193,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 193
+      },
+      {
+        "task": ":core:runtime:testDebugUnitTest",
+        "tests": 46,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 46
+      },
+      {
+        "task": ":core:session:test",
+        "tests": 18,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 18
+      },
+      {
+        "task": ":core:skill:test",
+        "tests": 31,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 31
+      },
+      {
+        "task": ":core:tools:testDebugUnitTest",
+        "tests": 284,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 284
+      },
+      {
+        "task": ":core:websandbox:testDebugUnitTest",
+        "tests": 14,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 14
+      },
+      {
+        "task": ":core:workenv:testDebugUnitTest",
+        "tests": 192,
+        "failed": 0,
+        "skipped": 6,
+        "passed": 186
+      },
+      {
+        "task": ":feature:chat:testDebugUnitTest",
+        "tests": 25,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 25
+      }
+    ],
+    "skipReason": "6 Windows symbolic-link cases in core:workenv",
+    "checks": {
+      "appCompileDebugKotlin": "passed",
+      "lineGate": "hard gate passed; 9 existing Screen soft warnings",
+      "agentBoundaryGate": "passed"
+    },
+    "lint": "not rerun in this review"
+  },
+  "originalSuiteRerun": {
+    "output": "out/agent-logic-audit/20261125-002641-Repro",
+    "tests": 25,
+    "passed": 24,
+    "failed": 1,
+    "skipped": 0,
+    "interpretation": "24 current production cases passed; the one failure hard-coded the old QQ state algorithm. It was replaced by execution of current main.js, not counted as a current product defect.",
+    "cases": [
+      {
+        "className": "com.mine.mio.di.GoalAuthorityWiringReproTest",
+        "name": "production goal access keeps authority so a newly set goal continues()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.agent.runtime.ToolBatchCancellationAuditTest",
+        "name": "completed write remains completed when the next tool is cancelled()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.automation.trigger.ScheduledDeliveryBlockingReproTest",
+        "name": "a running scheduled recipe must not block another sessions due delivery()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.domain.prompt.pipeline.ImageTurnAttributionAuditTest",
+        "name": "new image-only input belongs after the previous assistant reply()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.domain.prompt.pipeline.ImageTurnAttributionAuditTest",
+        "name": "regeneration retains the original user image()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.domain.task.AgentCompressionContextAuditTest",
+        "name": "compression input retains the execution result needed to continue a task()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.domain.task.AgentCompressionContextAuditTest",
+        "name": "next turn budget includes the last completed assistant output()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.kernel.WorkspaceInboxRecoveryReproTest",
+        "name": "cold recovered workspace completion is discarded when binding changes(File)",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.memory.store.MemoryResourceContractAuditTest",
+        "name": "rejected rename leaves the original memory file intact()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.memory.store.MemoryResourceContractAuditTest",
+        "name": "approved data has no permanent content based refusal in the storage layer()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.TruncatedToolArgumentsAuditTest",
+        "name": "length stop during tool arguments cannot authorize an empty object call()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.TruncatedToolArgumentsAuditTest",
+        "name": "EOF during tool arguments cannot authorize an empty object call()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.plugin.PluginBridgeCancellationAuditTest",
+        "name": "cancelling RPC scope cancels pending host mutation()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.repository.AutomationWorkspaceInheritanceAuditTest",
+        "name": "session scoped task inherits the active directory and binding generation()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.repository.AutomationWorkspaceInheritanceAuditTest",
+        "name": "configured automation dispatch observes the active session directory()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.runtime.FlowAttachmentDeliveryReproTest",
+        "name": "flow first model request receives the image attached to its user input()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.runtime.PluginAssistantDeletionAuditTest",
+        "name": "deleting an assistant through host API cancels its active agent before removing sessions()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.runtime.PluginDaemonAuditTest",
+        "name": "fast plugin run retains origin before terminal event is consumed()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.runtime.PluginDaemonAuditTest",
+        "name": "poll and event preserve both updates to shared plugin state()",
+        "result": "FAILURE",
+        "failures": [
+          {
+            "type": "org.gradle.internal.serialize.PlaceholderAssertionError",
+            "message": "The QQ heartbeat poll must not overwrite a sequence update from onEvent ==> expected: <{seq=2, heartbeat=1}> but was: <{seq=1, heartbeat=1}>"
+          }
+        ]
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillResourceContractAuditTest",
+        "name": "deleting a skill cannot delete the sibling workspace resource()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillResourceContractAuditTest",
+        "name": "every listed flat skill can be loaded by the agent skill tool()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillResourceContractAuditTest",
+        "name": "skill reads resolve their name inside the skill resource root()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.tools.local.GeneratedImageReadAuditTest",
+        "name": "advanced image artifact can be opened by the Agent image reader",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.tools.mcp.McpConfigRefreshAuditTest",
+        "name": "refresh after MCP config write invokes the updated endpoint()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.workenv.linuxenv.BackgroundJobCancellationAuditTest",
+        "name": "cancelling before execution starts still publishes a terminal state()",
+        "result": "SUCCESS",
+        "failures": []
+      }
+    ]
+  },
+  "expandedSuite": {
+    "output": "out/agent-logic-audit/20261125-003336-Repro",
+    "tests": 36,
+    "passed": 26,
+    "failed": 10,
+    "skipped": 0,
+    "classes": 26,
+    "cases": [
+      {
+        "className": "com.mine.mio.di.GoalAuthorityWiringReproTest",
+        "name": "production goal access keeps authority so a newly set goal continues()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/app/GoalAuthorityWiringReproTest.kt",
+        "module": ":app"
+      },
+      {
+        "className": "com.mine.mio.core.agent.runtime.ToolBatchCancellationAuditTest",
+        "name": "completed write remains completed when the next tool is cancelled()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-agent/ToolBatchCancellationAuditTest.kt",
+        "module": ":core:agent"
+      },
+      {
+        "className": "com.mine.mio.core.automation.trigger.ScheduledClaimCancellationAuditTest",
+        "name": "cancelled scan does not permanently reserve an undispatched recipe()",
+        "result": "FAILURE",
+        "failures": [
+          {
+            "type": "org.gradle.internal.serialize.PlaceholderAssertionError",
+            "message": "A later scan must retry the due recipe; cancelled pre-dispatch reservations must be released ==> expected: <1> but was: <0>"
+          }
+        ],
+        "source": "sources/core-automation/ScheduledClaimCancellationAuditTest.kt",
+        "module": ":core:automation",
+        "finding": "V2"
+      },
+      {
+        "className": "com.mine.mio.core.automation.trigger.ScheduledDeliveryBlockingReproTest",
+        "name": "a running scheduled recipe must not block another sessions due delivery()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-automation/ScheduledDeliveryBlockingReproTest.kt",
+        "module": ":core:automation"
+      },
+      {
+        "className": "com.mine.mio.core.domain.prompt.pipeline.ImageTurnAttributionAuditTest",
+        "name": "new image-only input belongs after the previous assistant reply()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-domain/ImageTurnAttributionAuditTest.kt",
+        "module": ":core:domain"
+      },
+      {
+        "className": "com.mine.mio.core.domain.prompt.pipeline.ImageTurnAttributionAuditTest",
+        "name": "regeneration retains the original user image()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-domain/ImageTurnAttributionAuditTest.kt",
+        "module": ":core:domain"
+      },
+      {
+        "className": "com.mine.mio.core.domain.task.AgentCompressionContextAuditTest",
+        "name": "compression input retains the execution result needed to continue a task()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-domain/AgentCompressionContextAuditTest.kt",
+        "module": ":core:domain"
+      },
+      {
+        "className": "com.mine.mio.core.domain.task.AgentCompressionContextAuditTest",
+        "name": "next turn budget includes the last completed assistant output()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-domain/AgentCompressionContextAuditTest.kt",
+        "module": ":core:domain"
+      },
+      {
+        "className": "com.mine.mio.core.domain.task.InterruptedToolBudgetAuditTest",
+        "name": "next turn budget includes a completed tool result that has not reached the next model request()",
+        "result": "FAILURE",
+        "failures": [
+          {
+            "type": "org.gradle.internal.serialize.PlaceholderAssertionError",
+            "message": "The last prompt and completion predate the tool result, so it must be counted too; actual=734"
+          }
+        ],
+        "source": "sources/core-domain/InterruptedToolBudgetAuditTest.kt",
+        "module": ":core:domain",
+        "finding": "V4"
+      },
+      {
+        "className": "com.mine.mio.core.kernel.WorkspaceInboxRecoveryReproTest",
+        "name": "cold recovered workspace completion is discarded when binding changes(File)",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-kernel/WorkspaceInboxRecoveryReproTest.kt",
+        "module": ":core:kernel"
+      },
+      {
+        "className": "com.mine.mio.core.memory.store.MemoryResourceContractAuditTest",
+        "name": "rejected rename leaves the original memory file intact()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-memory/MemoryResourceContractAuditTest.kt",
+        "module": ":core:memory"
+      },
+      {
+        "className": "com.mine.mio.core.memory.store.MemoryResourceContractAuditTest",
+        "name": "approved data has no permanent content based refusal in the storage layer()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-memory/MemoryResourceContractAuditTest.kt",
+        "module": ":core:memory"
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.EmptyToolArgumentsLimitAuditTest",
+        "name": "length stop before arguments does not execute a fabricated empty call()",
+        "result": "FAILURE",
+        "failures": [
+          {
+            "type": "org.gradle.internal.serialize.PlaceholderAssertionError",
+            "message": "A length-truncated call with no argument bytes is still incomplete: [ToolCallStart(name=workenv_shell), ToolCalls(calls=[ToolCall(id=limit-call, name=workenv_shell, arguments={}, thoughtSignature=null)]), Done(usage=null, paused=false)] ==> expected: <true> but was: <false>"
+          }
+        ],
+        "source": "sources/core-network/EmptyToolArgumentsLimitAuditTest.kt",
+        "module": ":core:network",
+        "finding": "V9"
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.EmptyToolArgumentsLimitAuditTest",
+        "name": "normally completed explicit empty object remains a valid call()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-network/EmptyToolArgumentsLimitAuditTest.kt",
+        "module": ":core:network",
+        "finding": "V9"
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.TruncatedToolArgumentsAuditTest",
+        "name": "length stop during tool arguments cannot authorize an empty object call()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-network/TruncatedToolArgumentsAuditTest.kt",
+        "module": ":core:network"
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.TruncatedToolArgumentsAuditTest",
+        "name": "EOF during tool arguments cannot authorize an empty object call()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-network/TruncatedToolArgumentsAuditTest.kt",
+        "module": ":core:network"
+      },
+      {
+        "className": "com.mine.mio.core.plugin.PluginBridgeCancellationAuditTest",
+        "name": "cancelling RPC scope cancels pending host mutation()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-plugin/PluginBridgeCancellationAuditTest.kt",
+        "module": ":core:plugin"
+      },
+      {
+        "className": "com.mine.mio.core.repository.AutomationWorkspaceInheritanceAuditTest",
+        "name": "session scoped task inherits the active directory and binding generation()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-repository/AutomationWorkspaceInheritanceAuditTest.kt",
+        "module": ":core:repository"
+      },
+      {
+        "className": "com.mine.mio.core.repository.AutomationWorkspaceInheritanceAuditTest",
+        "name": "configured automation dispatch observes the active session directory()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-repository/AutomationWorkspaceInheritanceAuditTest.kt",
+        "module": ":core:repository"
+      },
+      {
+        "className": "com.mine.mio.core.repository.generation.ComfyImageStatusLockAuditTest",
+        "name": "durable task status remains readable while remote submission is waiting()",
+        "result": "FAILURE",
+        "failures": [
+          {
+            "type": "org.gradle.internal.serialize.PlaceholderAssertionError",
+            "message": "get_image_task is blocked behind the remote HTTP request while its state exists on disk ==> expected: not <null>"
+          }
+        ],
+        "source": "sources/core-repository/ComfyImageStatusLockAuditTest.kt",
+        "module": ":core:repository",
+        "finding": "V6"
+      },
+      {
+        "className": "com.mine.mio.core.runtime.FlowAttachmentDeliveryReproTest",
+        "name": "flow first model request receives the image attached to its user input()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-runtime/FlowAttachmentDeliveryReproTest.kt",
+        "module": ":core:runtime"
+      },
+      {
+        "className": "com.mine.mio.core.runtime.GoalCompletionEntryAuditTest",
+        "name": "assistant regeneration drives a goal set during regeneration()",
+        "result": "FAILURE",
+        "failures": [
+          {
+            "type": "org.gradle.internal.serialize.PlaceholderAssertionError",
+            "message": "The regeneration terminal path must drive the active goal after its reply commits ==> expected: <1> but was: <0>"
+          }
+        ],
+        "source": "sources/core-runtime/GoalCompletionEntryAuditTest.kt",
+        "module": ":core:runtime",
+        "finding": "V1"
+      },
+      {
+        "className": "com.mine.mio.core.runtime.GoalCompletionEntryAuditTest",
+        "name": "FREE ordinary send remains a positive goal continuation control()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-runtime/GoalCompletionEntryAuditTest.kt",
+        "module": ":core:runtime",
+        "finding": "V1"
+      },
+      {
+        "className": "com.mine.mio.core.runtime.GoalCompletionEntryAuditTest",
+        "name": "FLOW completion drives a goal set by its main node()",
+        "result": "FAILURE",
+        "failures": [
+          {
+            "type": "org.gradle.internal.serialize.PlaceholderAssertionError",
+            "message": "The FLOW terminal path must drive the active goal after its final reply commits ==> expected: <1> but was: <0>"
+          }
+        ],
+        "source": "sources/core-runtime/GoalCompletionEntryAuditTest.kt",
+        "module": ":core:runtime",
+        "finding": "V1"
+      },
+      {
+        "className": "com.mine.mio.core.runtime.PluginAssistantDeletionAuditTest",
+        "name": "deleting an assistant through host API cancels its active agent before removing sessions()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-runtime/PluginAssistantDeletionAuditTest.kt",
+        "module": ":core:runtime"
+      },
+      {
+        "className": "com.mine.mio.core.runtime.PluginDaemonAuditTest",
+        "name": "fast plugin run retains origin before terminal event is consumed()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-runtime/PluginDaemonAuditTest.kt",
+        "module": ":core:runtime"
+      },
+      {
+        "className": "com.mine.mio.core.skill.FlatSkillEditAuditTest",
+        "name": "an existing flat skill can be updated through the public skill write path()",
+        "result": "FAILURE",
+        "failures": [
+          {
+            "type": "org.gradle.internal.serialize.PlaceholderAssertionError",
+            "message": "A listed, readable user skill must remain writable: 技能不存在"
+          }
+        ],
+        "source": "sources/core-skill/FlatSkillEditAuditTest.kt",
+        "module": ":core:skill",
+        "finding": "V8"
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillResourceContractAuditTest",
+        "name": "deleting a skill cannot delete the sibling workspace resource()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-skill/SkillResourceContractAuditTest.kt",
+        "module": ":core:skill"
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillResourceContractAuditTest",
+        "name": "every listed flat skill can be loaded by the agent skill tool()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-skill/SkillResourceContractAuditTest.kt",
+        "module": ":core:skill"
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillResourceContractAuditTest",
+        "name": "skill reads resolve their name inside the skill resource root()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-skill/SkillResourceContractAuditTest.kt",
+        "module": ":core:skill"
+      },
+      {
+        "className": "com.mine.mio.core.tools.local.GeneratedImageDeletionAuditTest",
+        "name": "deleted generated reference cannot reuse another live works shared file",
+        "result": "FAILURE",
+        "failures": [
+          {
+            "type": "java.lang.AssertionError",
+            "message": "The media repository rejected this deleted work identity, but read_image revived it from its process map"
+          }
+        ],
+        "source": "sources/core-tools/GeneratedImageDeletionAuditTest.kt",
+        "module": ":core:tools",
+        "finding": "V7"
+      },
+      {
+        "className": "com.mine.mio.core.tools.local.GeneratedImageReadAuditTest",
+        "name": "advanced image artifact can be opened by the Agent image reader",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-tools/GeneratedImageReadAuditTest.kt",
+        "module": ":core:tools"
+      },
+      {
+        "className": "com.mine.mio.core.tools.mcp.McpConfigRefreshAuditTest",
+        "name": "refresh after MCP config write invokes the updated endpoint()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-tools/McpConfigRefreshAuditTest.kt",
+        "module": ":core:tools"
+      },
+      {
+        "className": "com.mine.mio.core.tools.mcp.McpInvalidationRaceAuditTest",
+        "name": "old discovery cannot repopulate cache after configuration invalidation()",
+        "result": "FAILURE",
+        "failures": [
+          {
+            "type": "org.gradle.internal.serialize.PlaceholderAssertionError",
+            "message": "An old in-flight discovery restored the invalidated endpoint into the live tool catalog ==> expected: <new> but was: <old>"
+          }
+        ],
+        "source": "sources/core-tools/McpInvalidationRaceAuditTest.kt",
+        "module": ":core:tools",
+        "finding": "V5"
+      },
+      {
+        "className": "com.mine.mio.core.tools.util.HttpBodyCancellationAuditTest",
+        "name": "cancelling while response body stalls closes the call before peer resumes()",
+        "result": "FAILURE",
+        "failures": [
+          {
+            "type": "org.gradle.internal.serialize.PlaceholderAssertionError",
+            "message": "Cancellation after headers must interrupt the stalled body; the helper detaches its cancellation Job too early ==> expected: <true> but was: <false>"
+          }
+        ],
+        "source": "sources/core-tools/HttpBodyCancellationAuditTest.kt",
+        "module": ":core:tools",
+        "finding": "V3"
+      },
+      {
+        "className": "com.mine.mio.core.workenv.linuxenv.BackgroundJobCancellationAuditTest",
+        "name": "cancelling before execution starts still publishes a terminal state()",
+        "result": "SUCCESS",
+        "failures": [],
+        "source": "sources/core-workenv/BackgroundJobCancellationAuditTest.kt",
+        "module": ":core:workenv"
+      }
+    ],
+    "failureInterpretation": "10 behavior assertion failures in 9 groups; no compile/setup failures or skipped tests. Positive controls FREE goal continuation and normally completed explicit empty arguments passed."
+  },
+  "currentQqSource": {
+    "output": "out/agent-logic-audit/20261125-003336-Repro/QqCurrentStateRecheck.jsonl",
+    "tests": 2,
+    "passed": 2,
+    "failed": 0,
+    "cases": [
+      {
+        "name": "current QQ source: split-key state poll/event interleaving",
+        "result": "SUCCESS"
+      },
+      {
+        "name": "current QQ source: legacy state poll/event interleaving",
+        "result": "SUCCESS"
+      }
+    ]
+  },
+  "limits": [
+    "No UI operations, real device interaction, real Android V8 execution, or external paid services.",
+    "Local HTTP and temporary files; model and selected repository/platform ports are test doubles.",
+    "Media deletion double follows source-verified shared-file ownership semantics.",
+    "Plugin self-delete cancellation is source-reviewed but not reproduced; excluded from confirmed count."
+  ]
+}

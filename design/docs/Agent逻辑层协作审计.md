@@ -1,5 +1,7 @@
 # Agent 逻辑层协作审计
 
+> 本页保留首轮审计基线；当前修复状态与遗留项见 [Agent 逻辑层修复复审](Agent逻辑层修复复审.md)。
+
 > 截至 2026-11-24；源码基线 `000ce03e5`；审查近期历史为 11-22 至 11-24。生产实现未修改。
 > 定位依据：[architecture.md](../claude/architecture.md)。Mio 是 Android Agent Harness；数据与能力按用户交付范围经围栏开放，不以数据类别设置永久禁区。
 

@@ -1,3 +1,10 @@
+## 2026-11-25 · Agent 六批修复独立复审与邻接回归取证
+
+- 新增 [修复复审报告](../docs/Agent逻辑层修复复审.md)，逐项核对原 21 组缺陷及 Batch 1–6 生产接线：原 24 个生产用例通过，旧 QQ 算法模拟替换为直接执行当前源码的 2 项交错测试并通过。首轮证据保留。
+- 新增 9 个专项测试类，扩展到 36 个 JVM 用例（26 通过、10 个行为断言失败），确认 9 组遗漏/回归（P1 4 / P2 5）：Goal 多入口、扫描取消认领、HTTP 正文取消、工具结果预算、MCP 在途缓存、Comfy 状态读锁、媒体删除引用、平铺技能编辑、空参数截断。未修改生产实现，未操作 UI。
+- 广域基线 2668 项：2662 通过、0 失败、6 个 Windows 符号链接跳过；app 编译、lineGate 硬门、agentBoundaryGate 通过，9 个既有 Screen 软提示保留。旧记忆断言和 Comfy 文件替换用例本轮通过。
+- [审计套件](../testcases/agent-logic-audit/README.md) 保存本轮逐例/逐模块证据并接入 Node 运行；同步全局台账 #122、首轮报告入口与 FILETREE。
+
 ## 2026-11-25 · 修复 P3 Comfy 状态文件锁与 Android Lint 错误清零（Batch 6；6 批审计缺陷修复收官）
 
 - **Comfy 状态文件读写统一加锁防 Windows 替换冲突（`core:repository`）**：[ComfyImageJobsImpl.kt](../../core/repository/src/main/java/com/mine/mio/core/repository/generation/ComfyImageJobsImpl.kt) 将 `jobs` 订阅流、`get()` 与 `run()` 中的 `records()`/`read()` 纳入 `gate.withLock`，消除并发读盘与 `Files.move(ATOMIC_MOVE, REPLACE_EXISTING)` 竞态引发的 `AccessDeniedException`。

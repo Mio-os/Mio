@@ -19,6 +19,13 @@ Push-Location $repoRoot
 try {
     & .\gradlew.bat @arguments 2>&1 | Tee-Object -FilePath (Join-Path $resultRoot 'gradle.log')
     $gradleExit = $LASTEXITCODE
+    if ($Mode -eq 'Repro') {
+        foreach ($script in $suite.nodeReproductions) {
+            $nodeLog = Join-Path $resultRoot ([IO.Path]::GetFileNameWithoutExtension($script) + '.jsonl')
+            & node (Join-Path $PSScriptRoot $script) 2>&1 | Tee-Object -FilePath $nodeLog
+            if ($LASTEXITCODE -ne 0) { $gradleExit = 1 }
+        }
+    }
     $summary = foreach ($item in Get-ChildItem -LiteralPath $resultRoot -Filter 'summary.json' -Recurse) {
         Get-Content -LiteralPath $item.FullName -Raw | ConvertFrom-Json
     }

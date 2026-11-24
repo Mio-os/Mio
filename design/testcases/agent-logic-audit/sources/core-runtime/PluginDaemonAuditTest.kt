@@ -16,7 +16,6 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.ChatSession
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -51,35 +50,6 @@ class PluginDaemonAuditTest {
 
         assertEquals(1, adapter.received.size, "An admitted plugin run must deliver its own completion even when it finishes immediately")
         assertTrue(adapter.received.single().initiatedBySelf)
-    }
-
-    @Test
-    fun `poll and event preserve both updates to shared plugin state`() = runTest {
-        val pollRead = CompletableDeferred<Unit>()
-        val releasePoll = CompletableDeferred<Unit>()
-        var state = mapOf("seq" to 1, "heartbeat" to 0)
-        val adapter = object : Adapter(hasPoll = true) {
-            override suspend fun poll(pluginId: String) {
-                val snapshot = state
-                pollRead.complete(Unit)
-                releasePoll.await()
-                state = snapshot + ("heartbeat" to 1)
-            }
-            override suspend fun dispatchEvent(pluginId: String, event: PluginRuntimeEvent) {
-                state = state + ("seq" to 2)
-            }
-        }
-        val kernel = AgentKernel(backgroundScope).apply { executor = TurnExecutor { _, _ -> Unit } }
-        PluginDaemonRunner(adapter, AgentRuntime(kernel), FakeMessages(), backgroundScope)
-        testScheduler.runCurrent()
-        assertTrue(pollRead.isCompleted)
-        adapter.events.emit(PluginDirectedEvent("bot", PluginRuntimeEvent(PluginRuntimeEventTypes.WS_MESSAGE, text = "seq=2")))
-        testScheduler.runCurrent()
-        releasePoll.complete(Unit)
-        testScheduler.runCurrent()
-
-        assertEquals(mapOf("seq" to 2, "heartbeat" to 1), state,
-            "The QQ heartbeat poll must not overwrite a sequence update from onEvent")
     }
 
     private open class Adapter(hasPoll: Boolean = false) : PluginRuntimeAdapter {
