@@ -37,7 +37,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 private val NavButtonSize = 40.dp
 private val TabBadgeBorder = 1.5.dp
 
-// 浏览器底部导航栏：后退 / 前进 / 新建窗口 / 标签页数切换 / 更多工具；小窗态最右侧带自由缩放拖柄。
+// 内层浏览器底部导航栏：固定逻辑宽下均分 5 键（后退 / 前进 / 新建 / 标签数 / 更多），随整窗等比缩放永不被挤出。
 @Composable
 internal fun BrowserBottomBar(
     state: BrowserPanelState,
@@ -48,9 +48,7 @@ internal fun BrowserBottomBar(
     onNewTab: () -> Unit,
     onToggleTabs: () -> Unit,
     onToggleTools: () -> Unit,
-    onResize: (Float, Float) -> Unit,
 ) {
-    val barHeight = if (maximized) BrowserWindowDimens.bottomBarHeight else BrowserWindowDimens.floatingBottomBarHeight
     val tabCount = state.tabs.size.coerceAtLeast(1)
 
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -59,7 +57,7 @@ internal fun BrowserBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(barHeight)
+                    .height(BrowserWindowDimens.bottomBarHeight)
                     .padding(horizontal = Dimens.spacingXs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -85,23 +83,6 @@ internal fun BrowserBottomBar(
                         modifier = Modifier.size(BrowserWindowDimens.icon),
                         tint = if (window.page == BrowserWindowPage.Tools) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     )
-                }
-                if (!maximized) {
-                    val resizeDesc = stringResource(R.string.browser_window_resize)
-                    Box(
-                        modifier = Modifier
-                            .size(NavButtonSize)
-                            .browserWindowDrag(window) { delta -> onResize(delta.x, delta.y) }
-                            .semantics { contentDescription = resizeDesc },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.Browser_Resize,
-                            contentDescription = null,
-                            modifier = Modifier.size(BrowserWindowDimens.smallIcon),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
             }
         }
@@ -151,6 +132,6 @@ private fun BrowserBottomBarPreview() {
             tabs = listOf(BrowserTabInfo("t1", "https://github.com"), BrowserTabInfo("t2", "https://example.com")),
         )
         val win = BrowserWindowState(BrowserWindowGeometry.initial(BrowserWindowSize(400f, 800f)))
-        BrowserBottomBar(state, win, maximized = false, {}, {}, {}, {}, {}, { _, _ -> })
+        BrowserBottomBar(state, win, maximized = false, {}, {}, {}, {}, {})
     }
 }

@@ -22,7 +22,8 @@ internal class BrowserWindowState(initial: BrowserWindowGeometry) {
             save = {
                 val g = it.geometry
                 listOf(
-                    g.floating.x, g.floating.y, g.floating.width, g.floating.height,
+                    g.viewport.width, g.viewport.height,
+                    g.position.x, g.position.y, g.scale,
                     g.aspect.name, g.mode.name, g.resumeMode.name,
                     g.capsulePosition?.x, g.capsulePosition?.y,
                 )
@@ -30,11 +31,13 @@ internal class BrowserWindowState(initial: BrowserWindowGeometry) {
             restore = {
                 BrowserWindowState(
                     BrowserWindowGeometry(
-                        floating = BrowserWindowBounds(it[0] as Float, it[1] as Float, it[2] as Float, it[3] as Float),
-                        aspect = runCatching { BrowserWindowAspect.valueOf(it[4] as String) }.getOrDefault(BrowserWindowAspect.Portrait9x16),
-                        mode = BrowserWindowMode.valueOf(it[5] as String),
-                        resumeMode = BrowserWindowMode.valueOf(it[6] as String),
-                        capsulePosition = (it[7] as Float?)?.let { x -> BrowserWindowPosition(x, it[8] as Float) },
+                        viewport = BrowserWindowSize(it[0] as Float, it[1] as Float),
+                        position = BrowserWindowPosition(it[2] as Float, it[3] as Float),
+                        scale = it[4] as Float,
+                        aspect = runCatching { BrowserWindowAspect.valueOf(it[5] as String) }.getOrDefault(BrowserWindowAspect.Screen),
+                        mode = BrowserWindowMode.valueOf(it[6] as String),
+                        resumeMode = BrowserWindowMode.valueOf(it[7] as String),
+                        capsulePosition = (it[8] as Float?)?.let { x -> BrowserWindowPosition(x, it[9] as Float) },
                     ),
                 )
             },

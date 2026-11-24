@@ -61,25 +61,27 @@ internal fun BrowserTopBar(
     state: BrowserPanelState,
     window: BrowserWindowState,
     area: BrowserWindowSize,
+    chromeHeight: Float,
+    scale: Float,
     maximized: Boolean,
     onNavigate: (String) -> Unit,
     onReloadOrStop: () -> Unit,
     onMinimize: () -> Unit,
     onToggleMaximize: () -> Unit,
+    onMove: (Float, Float) -> Unit,
 ) {
     val isLoading = state.status == BrowserStatus.Loading && state.progress in 1..99
-    val barHeight = if (maximized) BrowserWindowDimens.topBarHeight else BrowserWindowDimens.floatingTopBarHeight
     val dragMod = if (window.editingUrl) Modifier else Modifier.browserWindowDrag(
         window = window,
-        onStart = { window.geometry = window.geometry.beginMove(area) },
-    ) { delta -> window.geometry = window.geometry.move(delta.x, delta.y, area) }
+        onStart = { window.geometry = window.geometry.beginMove(area, chromeHeight) },
+    ) { delta -> onMove(delta.x * scale, delta.y * scale) }
 
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(modifier = Modifier.fillMaxWidth().then(if (maximized) Modifier.statusBarsPadding() else Modifier).then(dragMod)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(barHeight)
+                    .height(BrowserWindowDimens.topBarHeight)
                     .padding(horizontal = Dimens.spacingS),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
@@ -239,6 +241,18 @@ private fun BrowserTopBarPreview() {
     MioTheme {
         val state = BrowserPanelState("s1", null, "https://github.com/octocat/Hello-World", status = BrowserStatus.Loading, progress = 60)
         val win = BrowserWindowState(BrowserWindowGeometry.initial(BrowserWindowSize(400f, 800f)))
-        BrowserTopBar(state, win, BrowserWindowSize(400f, 800f), maximized = false, {}, {}, {}, {})
+        BrowserTopBar(
+            state = state,
+            window = win,
+            area = BrowserWindowSize(400f, 800f),
+            chromeHeight = 0f,
+            scale = 1f,
+            maximized = false,
+            onNavigate = {},
+            onReloadOrStop = {},
+            onMinimize = {},
+            onToggleMaximize = {},
+            onMove = { _, _ -> },
+        )
     }
 }

@@ -3,7 +3,6 @@ package com.mine.mio.feature.browser
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -22,58 +20,55 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserPanelState
 import com.mine.mio.core.browser.BrowserStatus
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 
-private val FullScreenCorner = 0.dp
-
-// 浏览器完整外壳：顶栏地址栏 + 正文/新标签/多窗口/工具/控件筛选视图 + 底部导航栏。
+// 内层浏览器外壳（第一层封装）：封装顶栏地址/搜索框 + WebView/空白搜索首页/多标签/工具/控件筛选 + 底部导航栏。
+// 只按固定逻辑视口排版，不知外层缩放比例；外层浮窗负责整体等比缩放与边框拖放。
 @Composable
 internal fun BrowserWindowContent(
     state: BrowserPanelState,
     window: BrowserWindowState,
     actions: BrowserWindowActions,
     area: BrowserWindowSize,
+    host: BrowserWindowSize,
+    chromeHeight: Float,
+    scale: Float,
     visible: Boolean,
     onMinimize: () -> Unit,
-    onResize: (Float, Float) -> Unit,
+    onMove: (Float, Float) -> Unit,
 ) {
     val maximized = window.geometry.mode == BrowserWindowMode.Maximized
-    val shape = RoundedCornerShape(if (maximized) FullScreenCorner else BrowserWindowDimens.corner)
-    val border = if (maximized) null else BorderStroke(BrowserWindowDimens.border, MaterialTheme.colorScheme.outlineVariant)
-
-    Surface(
-        shape = shape,
-        color = MaterialTheme.colorScheme.surface,
-        border = border,
-        shadowElevation = if (maximized) 0.dp else BrowserWindowDimens.shadow,
-        modifier = Modifier.fillMaxSize(),
-    ) {
+    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             BrowserTopBar(
                 state = state,
                 window = window,
                 area = area,
+                chromeHeight = chromeHeight,
+                scale = scale,
                 maximized = maximized,
                 onNavigate = actions.onNavigate,
                 onReloadOrStop = actions.onReloadOrStop,
                 onMinimize = onMinimize,
                 onToggleMaximize = { window.geometry = window.geometry.toggleMaximized() },
+                onMove = onMove,
             )
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val showWeb = visible && window.page == BrowserWindowPage.Web && state.url.isNotBlank()
                 BrowserViewport(state.view, interactive = showWeb)
                 if (window.page == BrowserWindowPage.Web && state.url.isBlank()) {
-                    BrowserBlankTab(onFocusAddress = { window.editingUrl = true })
+                    BrowserBlankTab(onSubmit = { query ->
+                        window.editingUrl = false
+                        actions.onNavigate(query)
+                    })
                 }
                 when (window.page) {
                     BrowserWindowPage.Web -> Unit
@@ -88,7 +83,6 @@ internal fun BrowserWindowContent(
                         onNewTab = {
                             actions.onNewTab()
                             window.page = BrowserWindowPage.Web
-                            window.editingUrl = true
                         },
                         onDone = { window.page = BrowserWindowPage.Web },
                     )
@@ -96,7 +90,8 @@ internal fun BrowserWindowContent(
                         state = state,
                         window = window,
                         actions = actions,
-                        area = area,
+                        host = host,
+                        chromeHeight = chromeHeight,
                     )
                     BrowserWindowPage.Targets -> BrowserTargets(
                         snapshot = state.snapshot,
@@ -117,24 +112,10 @@ internal fun BrowserWindowContent(
                 onNewTab = {
                     actions.onNewTab()
                     window.page = BrowserWindowPage.Web
-                    window.editingUrl = true
                 },
                 onToggleTabs = { window.togglePage(BrowserWindowPage.Tabs) },
                 onToggleTools = { window.togglePage(BrowserWindowPage.Tools) },
-                onResize = onResize,
             )
-        }
-    }
-}
-
-@Composable
-private fun BrowserBlankTab(onFocusAddress: () -> Unit) {
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                Text(stringResource(R.string.browser_blank_title), style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = onFocusAddress) { Text(stringResource(R.string.browser_address_hint)) }
-            }
         }
     }
 }
@@ -144,7 +125,8 @@ private fun BrowserWindowTools(
     state: BrowserPanelState,
     window: BrowserWindowState,
     actions: BrowserWindowActions,
-    area: BrowserWindowSize,
+    host: BrowserWindowSize,
+    chromeHeight: Float,
 ) {
     val context = LocalContext.current
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -164,9 +146,9 @@ private fun BrowserWindowTools(
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     BrowserWindowAspect.entries.forEach { aspect ->
                         FilterChip(
-                            selected = window.geometry.aspect == aspect && window.geometry.mode == BrowserWindowMode.Floating,
+                            selected = window.geometry.aspect == aspect,
                             onClick = {
-                                window.geometry = window.geometry.setAspect(aspect, area)
+                                window.geometry = window.geometry.setAspect(aspect, host, chromeHeight)
                                 window.page = BrowserWindowPage.Web
                             },
                             label = { Text(aspect.label) },
@@ -177,9 +159,7 @@ private fun BrowserWindowTools(
             CardGroup(title = { Text(stringResource(R.string.browser_section_browse)) }) {
                 item(
                     headlineContent = { Text(stringResource(R.string.browser_desktop_mode)) },
-                    trailingContent = {
-                        Switch(checked = state.desktopMode, onCheckedChange = { actions.onToggleDesktop() })
-                    },
+                    trailingContent = { Switch(checked = state.desktopMode, onCheckedChange = { actions.onToggleDesktop() }) },
                 )
                 if (state.url.isNotBlank()) {
                     item(
@@ -198,10 +178,7 @@ private fun BrowserWindowTools(
                     headlineContent = { Text(stringResource(if (state.manual) R.string.browser_release_control else R.string.browser_take_over)) },
                 )
                 if (state.snapshot != null) {
-                    item(
-                        onClick = { window.page = BrowserWindowPage.Targets },
-                        headlineContent = { Text(stringResource(R.string.browser_targets)) },
-                    )
+                    item(onClick = { window.page = BrowserWindowPage.Targets }, headlineContent = { Text(stringResource(R.string.browser_targets)) })
                 }
                 if (!state.manual && state.snapshot != null) {
                     item(
@@ -244,6 +221,6 @@ private fun BrowserWindowToolsPreview() {
     MioTheme {
         val state = BrowserPanelState("s1", null, "https://github.com/octocat/Hello-World", desktopMode = true)
         val win = BrowserWindowState(BrowserWindowGeometry.initial(BrowserWindowSize(400f, 800f)))
-        BrowserWindowTools(state, win, BrowserWindowActions(), BrowserWindowSize(400f, 800f))
+        BrowserWindowTools(state, win, BrowserWindowActions(), BrowserWindowSize(400f, 800f), 0f)
     }
 }
