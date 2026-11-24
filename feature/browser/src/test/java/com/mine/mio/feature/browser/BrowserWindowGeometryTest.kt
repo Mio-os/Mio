@@ -79,12 +79,19 @@ class BrowserWindowGeometryTest {
         }
     }
 
-    @Test fun `键盘弹起仅临时投影避让，不覆盖用户保存的小窗位姿与比例`() {
+    @Test fun `键盘弹起时若小窗已在键盘上方则原地不动，被挡住才上移最小距离且不覆盖保存位姿`() {
         val before = initial.displayed(phone)
-        val keyboardArea = phone.copy(height = 360f)
-        val projected = initial.displayed(keyboardArea)
-        assertInside(projected, keyboardArea)
-        assertEquals(before, initial.displayed(phone))
+        // 小窗 bottom ≈ 80 + 372 = 452，键盘 300px 后可用高 590 > 452 → 必须原地一动不动
+        val clear = initial.displayedForKeyboard(phone, keyboardPx = 300f, safeTop = 40f)
+        assertEquals(before, clear, "小窗远高于键盘时不得被顶起或缩放")
+
+        // 把小窗移到靠近底部被键盘挡住：只上移刚好避开键盘的最小距离，不缩小比例
+        val low = initial.moveFrom(0f, 400f, phone)
+        val lowBefore = low.displayed(phone)
+        val shifted = low.displayedForKeyboard(phone, keyboardPx = 300f, safeTop = 40f)
+        assertEquals(lowBefore.scale, shifted.scale, .001f, "上移能避开时不得缩小比例")
+        assertEquals(phone.height - 300f, shifted.y + shifted.height, .5f)
+        assertEquals(lowBefore, low.displayed(phone), "键盘收起后原保存位姿完好无损")
     }
 
     @Test fun `全屏拖动顶栏立即退回小窗并落在宿主内`() {

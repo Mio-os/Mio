@@ -10,10 +10,12 @@ internal class BrowserWindowState(initial: BrowserWindowGeometry) {
     var geometry by mutableStateOf(initial)
     var page by mutableStateOf(BrowserWindowPage.Web)
     var editingUrl by mutableStateOf(false)
+    var topMenuExpanded by mutableStateOf(false)
     var manipulating by mutableStateOf(false)
 
     fun togglePage(target: BrowserWindowPage) {
         editingUrl = false
+        topMenuExpanded = false
         page = if (page == target) BrowserWindowPage.Web else target
     }
 
