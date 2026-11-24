@@ -32,7 +32,7 @@ internal class RichContentWebViewWiring(private val appContext: Context) {
         onProcessGone: (WebView) -> Boolean,
     ): WebView = createRichWebView(
         appContext,
-        RichContentWebViewClient(
+        createRichContentWebViewClient(
             panelSource = { panelSource },
             assetLoader = shellAssetLoader,
             cardAssetLoader = cardAssetLoader,

@@ -104,6 +104,7 @@ Mio/
 | `core:repository` | 仓库「实现」（impl 数随 domain 接口面增长、以目录为准 + Mappers，汇聚 database/datastore/network） | 依赖 app、放 UI |
 | `core:designsystem` | 设计系统：theme（主题/字体/尺寸/形状）+ component（公共组件）+ icon（自绘 ImageVector）+ assets（品牌 logo SVG） | 依赖 app 或业务/数据模块、碰 DB/网络、写业务规则 |
 | `core:mediaview` | 聊天、数据详情与创作库共用的媒体呈现层，提供缩略图、全屏图片预览、元数据面板与文件导出，经 `core:domain` 媒体端口读写 | 依赖 app、功能模块或仓库实现 |
+| `core:websandbox` | 聊天富内容、插件独立页与 MCP Apps 共用的受控 WebView 沙箱底座（`MioSandbox` 独立 Profile、视口契约、虚拟域与外网策略、主题 CSS 变量、`WebMessageListener` 双向桥协议/分发/挂载与 Compose 容器壳） | 依赖 app/feature 或业务仓库实现、触碰 `MioBrowser` Profile 或清理全局 Cookie |
 | `core:a2ui` | A2UI 协议愈合器（自研独立可删位）：A2uiStreamSplitter 流分裂 + A2uiEnvelopeReader 信封读取（哨兵常量住 core:model）；官方出 Kotlin Agent SDK 时整删换 adapter | 依赖 core:model 以外的内部模块、碰 Android、放 UI |
 
 ### 2.2 依赖方向（禁止反向 / 循环）
@@ -122,6 +123,7 @@ feature/chat ──→ core:renderengine （vendored markdown 渲染引擎，唯
 feature/chat ──→ core:highlight    （聊天代码语法高亮）
 feature/browser ──→ core:browser + core:designsystem （固定网页视口的等比浮窗与筛选，app 装配聊天上层插槽）
 feature/chat、feature/datadetails、feature/creation ──→ core:mediaview ──→ core:domain + core:designsystem
+feature/chat（及后续插件独立页 / MCP Apps）──→ core:websandbox ──→ core:model + core:designsystem
 app / feature:chat / feature:workenv ──→ core:editor （公共文本编辑器）
 core:editor ──→ core:model + core:highlight + core:designsystem
 feature/chat ──→ core:a2ui         （A2UI 愈合器）；执行、投影、交互与流程进度走 core:domain 端口

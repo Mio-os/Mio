@@ -45,6 +45,7 @@ include(":core:repository")
 include(":core:backup")
 include(":core:designsystem")
 include(":core:mediaview")
+include(":core:websandbox") // 公共受控 WebView 沙箱底座（供富内容 / 插件独立页 / MCP Apps 共用，与 MioBrowser 严格隔离）
 include(":core:renderengine")
 include(":core:highlight")
 include(":core:editor") // 高级文本编辑器（分块虚拟化 + 编码层 + 格式识别；面向工作区大文本）
