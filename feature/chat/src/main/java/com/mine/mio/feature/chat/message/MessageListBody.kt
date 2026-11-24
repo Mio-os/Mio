@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -128,6 +130,7 @@ internal fun MessageListBody(
 
         // 回底 FAB：右下角悬浮于输入栏上方，点击 = 显式回原点（含内层预览恢复跟尾）
         FollowFab(
+            listState = listState,
             followState = followState,
             onClick = onJumpToBottom,
             modifier = Modifier
@@ -140,14 +143,15 @@ internal fun MessageListBody(
     }
 }
 
-// FAB 显隐跟随态读点收口：isFollowing 的组合读只住本壳——跟随翻转只重组 FAB 一角，
-// MessageList/Body/LazyColumn/content 全不受牵连（可见项零重组合零重测量）。
-// 注：2026-11-11 A/B 实证（压制 FAB 顿感仍在）FAB 浮现已排除出顿感成因，维持原显隐语义。
+// FAB 显隐跟随态读点收口：isFollowing 与 canScrollForward 的组合读只住本壳；
+// 物理不变量（!canScrollForward，含不足一屏）兜底：无法继续往下滚时绝不显示回底按钮。
 @Composable
 private fun FollowFab(
+    listState: LazyListState,
     followState: FollowState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    JumpToBottomFab(visible = !followState.isFollowing, onClick = onClick, modifier = modifier)
+    val canScrollDown by remember(listState) { derivedStateOf { listState.canScrollForward } }
+    JumpToBottomFab(visible = !followState.isFollowing && canScrollDown, onClick = onClick, modifier = modifier)
 }

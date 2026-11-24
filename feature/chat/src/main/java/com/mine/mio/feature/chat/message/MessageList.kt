@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -154,22 +153,16 @@ fun MessageList(
         if (jumpPending && newerCount == 0) {
             jumpPending = false
             followState.follow()
-            listState.scrollOrYield { scrollToItem(listState.layoutInfo.totalItemsCount) }
+            listState.scrollOrYield { val last = listState.layoutInfo.totalItemsCount - 1; if (last >= 0) scrollToItem(last, TailScrollOffset) }
         }
     }
     val bottomPaddingPx = with(density) { bottomAnchorPadding(innerPadding).toPx() }
-    val latestBottomPaddingPx by rememberUpdatedState(bottomPaddingPx)
-    val listAnchor = remember(listState, followState) {
+    val listAnchor = remember(readingState) {
         ListAnchor(
             onFollowEpoch = { followEpoch },
             onReadingStart = readingState::add,
             onReadingEnd = { readingState.remove(it) },
             onIsReading = { readingState.isReading },
-            onExpansionStart = { currentHeightPx ->
-                listState.layoutInfo.lastItemOverhangPx(latestBottomPaddingPx)?.let { overhang ->
-                    followState.beginExpansion(overhang, currentHeightPx)
-                }
-            },
         )
     }
 
@@ -193,6 +186,7 @@ fun MessageList(
         listState = listState, followState = followState, touchFlag = touchFlag,
         sid = sid, savedScroll = savedScroll, probeSlot = probeSlot,
         bottomPaddingPx = bottomPaddingPx,
+        generating = generating, reading = readingState.isReading,
         sentMessageId = sentMessageId,
         hasNewer = newerCount > 0 || pageWindow.hasRemainingNewerRows, positions = positions, messages = messages, rows = rows, restoredPosition = saved,
     )
@@ -261,7 +255,7 @@ fun MessageList(
                 if (newerCount > 0) {
                     jumpPending = true
                     onJumpToLatest()
-                } else listState.scrollOrYield { scrollToItem(listState.layoutInfo.totalItemsCount) }
+                } else listState.scrollOrYield { val last = listState.layoutInfo.totalItemsCount - 1; if (last >= 0) scrollToItem(last, TailScrollOffset) }
             }
         },
         modifier = modifier,

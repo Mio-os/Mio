@@ -258,12 +258,12 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   └── MotionPhotoTextureView.kt · 播放内嵌视频字节范围，静音循环、等比裁剪并释放 Surface。
 │   │       │   ├── message/         · 消息渲染
 │   │       │   │   ├── LoadOlderChip.kt    · 「加载更早消息」浮条（internal）：TopCenter 胶囊（ContainedLoadingIndicator + chat_loading_older 文案 + surfaceVariant）叠列表顶·标题栏下，AnimatedVisibility 仅 loadingOlder 期间淡入；⚠ 走 overlay 不进 LazyColumn item——加 item 会平移全部下标，位置记忆（index+offset）与预取阈值都吃下标；尺寸私有集中文件顶；@Preview
-│   │       │   │   ├── FollowState.kt      · 跟随态机，使用 24 dp 脱离和 12 dp 复跟。手动展开按目标高度判定越带，保留用户回底意图。
+│   │       │   │   ├── FollowState.kt      · 两态跟随态机（Following/Detached，24 dp 脱离 / 12 dp 复跟）与 Home 回程保位。
 │   │       │   │   ├── MessageList.kt      · 以消息与正文行定位首帧，装配读位、跟随、正文预热、分页与会话域消息交互。
 │   │       │   │   ├── MessageListItems.kt · 正序消息与连续正文气泡，按稳定键组合正文行。
 │   │       │   │   ├── MessageListBody.kt · 正向 LazyColumn、首测与缓存、触摸与读位、回底按钮及列表级原位选字宿主。
 │   │       │   │   ├── SessionLoadingSkeleton.kt · 会话装载骨架（2026-10-16 方案 A，Discord/Lody「shape without text」模式）：无缓存首切空窗的形状占位——几枚模拟对话节奏的灰底圆角条（surfaceContainerHigh 65% 主题槽随明暗、无文字无动效不闪）；内容到达由 ChatSessionSwitcher 替换（冷启动恢复直接呈现，应用内切换交叉渐显）；缓存命中永不进（渐进管首次、缓存管回滚，§3.9 两环分工）；2026-10-24 增 contentTopInset（静态骨架不滚动，直接让开悬浮顶栏整条）
-│   │       │   │   ├── MessageListScrollEffects.kt · 记录消息和可见块读位、跟随真实末项及显式回底。
+│   │       │   │   ├── MessageListScrollEffects.kt · 记录消息和可见块读位、白名单自动追底（流式/IME/追加）与显式回底。
 │   │       │   │   ├── MessagePageScroll.kt · 会话边界预取、正文页接入及原生选柄边缘接页，复用滚动接入预算。
 │   │       │   │   ├── PageRowWindow.kt · 会话页从接缝按最多 32 个渲染行接入，以布局键和手势位移确认稳定。
 │   │       │   │   ├── EventTriggerCard.kt · 事件消息折叠卡，显示来源、时间和可展开正文。子代理报告按交付归属显示「同一轮继续」或「本批另起一轮」，未标记的报告沿用通用标题。
@@ -309,7 +309,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │       ├── MessagePartBlocks.kt · 消息块分组和入场序号、工具回显图配对及卡序号映射。
 │   │       │   │       ├── MessageFold.kt     · 块装箱折叠策略（2026-10-17 三拍立项 → 方案.md〔冻结〕；**2026-11-04 DSH turn-process 语义对齐修订**，用户拍板「该删就删」——块数阈值全撤）：纯派生态不落库——**流式态恒不折**（过程块全直显 = DSH 详细档活轮行为）+ **完成态全收只保最终正文**〔= DSH 的 answer：无 tool-call 的最终内容步；无正文不保底，纯链/中断任务照收，气泡只剩盒头卡〕+ 粘性块〔Image/Document/Summary〕永不进盒保序 + 无块数门槛（单思考链也折，唯一免折 = 盒空）；FoldResult 盒/内联/boxAt 插位/三项计数 + foldKey 稳定键（链块取首步身份、流式尾步增长不变）；9 例单测
 │   │       │   │       ├── FoldedBoxCard.kt   · 盒头卡 + 弹窗（块装箱 UI）：一行摘要卡「已收起 N 块 · 思考 a · 工具 b · 正文 c」点击开 Dialog——项头轻渲染、**点开项才组合真内容**（渲染级懒加载，复用 ThinkingBlock/AssistantBodyBubble）；盒头卡走 surface 收口（foldedBox 槽，玻璃闸开 = 真·毛玻璃）；弹窗 = 独立窗口，壳与内部全部噪点颗粒（foldedBoxDialog 槽 + 局部 config 掐 hazeState，**窗口层不采样**——跨窗 haze 采样降级观感错位，ui-rules §3.11 事实注）；弹窗高度动态（`heightIn(max=屏高×0.78)`+Column+verticalScroll；**窗口解耦**：Dialog 窗口恒为封顶高度（透明区不占视觉）+ 圆角卡窗口内自适应——逐帧 ViewRootImpl.relayoutWindow 根治，动态高度观感保留）；头列表弃 Lazy 回收换普通 Column——LazyColumn 有界约束只会撑满 max；PartBlockItem 共享块渲染器（内联/弹窗/grace 离场三处同源）
-│   │       │   │       ├── RevealBox.kt        · 折叠高度动画，向跟随态机提供手动展开的完整测量高度。
+│   │       │   │       ├── RevealBox.kt        · 纯裁剪折叠高度动画容器（无状态机耦合）。
 │   │       │   │       ├── TextPart.kt           · 正文块的 Markdown、LaTeX、HTML 与分页参数接线。
 │   │       │   │       ├── NativeSearchSources.kt · 内置搜索来源和 Gemini 现场结果展示
 │   │       │   │       ├── InlineSearchCitations.kt · OpenAI 引用的显示态行内投影
@@ -457,7 +457,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/MessageTextSelectionTest.kt · 验证选中复制、软换行和 CRLF 分隔符。
 │   │   │       ├── message/BackgroundBubbleResumeTest.kt · 逐帧验证后台累积、持续收集、完成交接及恢复读位。
 │   │   │       ├── message/StreamBlockEntryLayoutTest.kt · 逐帧验证等待退出、同批首现、多屏正文入场及续写的布局与绘制前底边。
-│   │   │       ├── message/FollowStateTest.kt · 覆盖真实末项判定、跟随滞回、展开高度阈值、连续展开和回底。
+│   │   │       ├── message/FollowStateTest.kt · 覆盖真实末项判定、跟随滞回、收起复跟和显式回底。
+│   │   │       ├── message/ThinkingExpandScrollLayoutTest.kt · Robolectric 复现与回归：近一屏展开思考零上跳、长思考展开收起后不卡离底且键盘贴底一致。
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
 │   │   │       ├── component/HomeChatWindowTest.kt · 验证回程记录的会话归属、版本失效和读位覆盖范围。
 │   │   │       ├── component/HomeReturnLayoutTest.kt · 交叉验证 Home 停留时长、任务状态与读位，逐帧检查已放置正文。
