@@ -74,10 +74,12 @@ internal class InterventionStepRunner(
                     override val definition = offer
                     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
                         val result = dispatcher.dispatch(offer.name, arguments, scope, call.callId)
-                        check(!result.isError) { "${offer.name}：${result.text}" }
+                        // 工具错误一律回传模型自纠重试，禁止在步骤内直接抛错中止 Agent 循环（只有模型请求失败或取消才停止）。
                         used(offer.name)
-                        attachments += result.images.map { ChatMessagePart.Image(it) }
-                        attachments += result.deliverables
+                        if (!result.isError) {
+                            attachments += result.images.map { ChatMessagePart.Image(it) }
+                            attachments += result.deliverables
+                        }
                         return result
                     }
                 }

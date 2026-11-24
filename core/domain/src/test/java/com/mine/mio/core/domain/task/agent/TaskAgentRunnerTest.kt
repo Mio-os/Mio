@@ -219,4 +219,60 @@ class TaskAgentRunnerTest {
 
         assertNull(assertIs<TaskAgentOutcome.Success>(outcome).result.usage)
     }
+
+    // 工具返回错误或抛非取消异常时均不中止循环，作为 role=tool 回执交回模型自纠。
+    @Test
+    fun `工具错误与工具异常均回传模型自纠不中断循环`() = runBlocking {
+        val errTool = FakeTool("err_tool", ToolResultContent("{\"status\":\"domain_required\"}", isError = true))
+        val throwingTool = object : Tool {
+            override val definition = ToolDefinition("boom_tool", "", JsonObject(emptyMap()), ToolSource.LOCAL)
+            override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent {
+                error("临时故障")
+            }
+        }
+        val repo = FakeStreamRepository { _, nth ->
+            if (nth == 1) {
+                listOf(
+                    ChatStreamEvent.ToolCalls(listOf(call("c1", "err_tool"), call("c2", "boom_tool"))),
+                    ChatStreamEvent.Done(),
+                )
+            } else {
+                listOf(ChatStreamEvent.TextDelta("已自纠完成"), ChatStreamEvent.Done())
+            }
+        }
+        val outcome = TaskAgentRunner(repo).run(spec(tools = listOf(errTool, throwingTool), maxSteps = 4))
+
+        val success = assertIs<TaskAgentOutcome.Success>(outcome)
+        assertEquals("已自纠完成", success.result.text)
+        val round2 = repo.requests[1].messages
+        assertEquals(listOf("system", "user", "assistant", "tool", "tool"), round2.map { it.role })
+        assertEquals("{\"status\":\"domain_required\"}", round2[3].texts.single())
+        assertTrue(round2[4].texts.single().contains("临时故障"))
+    }
+
+    // 并发多工具含 modelImages 时，全部 role=tool 必须连续排完后再追加 user 图片消息，防止 400。
+    @Test
+    fun `并发多工具视觉回填排在全部tool消息之后`() = runBlocking {
+        val shotTool = FakeTool("browser_screenshot", ToolResultContent("ok", modelImages = listOf("file:///shot.jpg")))
+        val tabsTool = FakeTool("browser_tabs", ToolResultContent("tabs"))
+        val repo = FakeStreamRepository { _, nth ->
+            if (nth == 1) {
+                listOf(
+                    ChatStreamEvent.ToolCalls(listOf(call("c1", "browser_screenshot"), call("c2", "browser_tabs"))),
+                    ChatStreamEvent.Done(),
+                )
+            } else {
+                listOf(ChatStreamEvent.TextDelta("done"), ChatStreamEvent.Done())
+            }
+        }
+        val visionModel = spec().model.copy(inputModalities = setOf(com.mine.mio.core.model.Modality.TEXT, com.mine.mio.core.model.Modality.IMAGE))
+        val outcome = TaskAgentRunner(repo).run(spec(tools = listOf(shotTool, tabsTool), maxSteps = 4).copy(model = visionModel))
+
+        assertIs<TaskAgentOutcome.Success>(outcome)
+        val round2 = repo.requests[1].messages
+        assertEquals(listOf("system", "user", "assistant", "tool", "tool", "user"), round2.map { it.role })
+        assertEquals("c1", round2[3].toolCallId)
+        assertEquals("c2", round2[4].toolCallId)
+        assertEquals(listOf(com.mine.mio.core.model.PromptImage("file:///shot.jpg")), round2[5].images)
+    }
 }
