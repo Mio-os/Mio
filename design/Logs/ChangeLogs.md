@@ -1,3 +1,8 @@
+## 2026-11-24 · 沙箱微应用底座（`core:websandbox` + 插件独立页 + MCP Apps）设计立项（全局 #120）
+
+- **纯文档立项（零源码改动）**：新建 [design/功能/沙箱微应用底座/方案.md](../功能/沙箱微应用底座/方案.md)（D1–D8 拍板：明确公网 `Browser` `MioBrowser` Profile Cookie 隔离红线、新建极薄 `core:websandbox` 底座、三期顺序 M1 抽出与富内容迁移 → M2 插件独立页轻 App → M3 MCP Apps 官方 `ui://` 与 JSON-RPC 2.0 桥接）与 [待办清单.md](../功能/沙箱微应用底座/待办清单.md)。
+- **台账与结构树同步**：全局 [待办清单.md](../docs/待办清单.md) 登记 #120，[FILETREE.md](../filetree/FILETREE.md) 同步登记目录节点。
+
 ## 2026-11-24 · 修复立即停止后编辑用户消息/重试被内核挂起位锁死不发送
 
 - **运行时重生成接入受信发送预约（`core:runtime`）**：[RuntimeAgentCommands.kt](../../core/runtime/src/main/java/com/mine/mio/core/runtime/RuntimeAgentCommands.kt) 的 `regenerate` 改走 `kernel.reserveUserSend` + `awaitSendingSlot` + `submitReservedSend`（`finally` 释放槽位），使停止会话（`cancelSessionAndHold` 置 `drainHeld`）后的编辑重发与手动重试能正常解除停止挂起并立即发起生成。
