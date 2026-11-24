@@ -150,16 +150,25 @@ class SkillRepositoryImpl(
 
     // ---- 内部：路径与扫描 ----
 
-    // 技能根（目录形态）；不存在 = null
+    // 技能根（目录形态）：入口先净化名称并校验 canonical 前缀，杜绝 ../ 跨目录选中兄弟资源。
     private fun skillDir(name: String): File? {
-        val dir = File(skillsDir, name.trim())
+        val safeName = sanitizeName(name) ?: run {
+            lastError = "技能名非法"
+            return null
+        }
+        val root = runCatching { skillsDir.canonicalFile }.getOrNull() ?: return null
+        val dir = runCatching { File(root, safeName).canonicalFile }.getOrNull() ?: return null
+        if (!dir.path.startsWith(root.path + File.separator)) {
+            lastError = "路径越界"
+            return null
+        }
         return dir.takeIf { it.isDirectory }
     }
 
     // 技能内路径解析：canonical 前缀守卫（防 ../ 越界逃逸）；allowMissing = 目标可不存在（新建用）
     private fun resolve(name: String, relPath: String, allowMissing: Boolean = false): File? {
-        val dir = skillDir(name)?.canonicalFile ?: run {
-            lastError = "技能不存在"
+        val dir = skillDir(name) ?: run {
+            if (lastError == null) lastError = "技能不存在"
             return null
         }
         val rel = relPath.trim().replace('\\', '/')

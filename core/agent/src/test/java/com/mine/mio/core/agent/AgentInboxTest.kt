@@ -198,4 +198,20 @@ class AgentInboxTest {
         assertTrue(inbox.removeSteer(id), "peek 过的条目仍可撤回")
         assertTrue(inbox.steers.value.isEmpty())
     }
+
+    @Test
+    fun `跨会话及重启重建后排队行 ID 全局唯一不碰撞`() {
+        val sessionA = SessionInbox()
+        val sessionB = SessionInbox()
+        val idA = sessionA.offerTurn(msg("A"), "A")
+        val idB = sessionB.offerTurn(msg("B"), "B")
+        val steerA = sessionA.offerSteer(msg("SA"), "SA")
+        val steerB = sessionB.offerSteer(msg("SB"), "SB")
+
+        val afterRestart = SessionInbox()
+        val idRestart = afterRestart.offerTurn(msg("重启后"), "重启后")
+
+        val rowIds = setOf(inboxRowId(idA), inboxRowId(idB), inboxRowId(steerA), inboxRowId(steerB), inboxRowId(idRestart))
+        assertEquals(5, rowIds.size, "不同会话或重启后的 inboxRowId 不得碰撞：$rowIds")
+    }
 }

@@ -100,6 +100,21 @@ class SkillRepositoryImplTest {
     }
 
     @Test
+    fun skillNameTraversalCannotAccessOrDeleteSiblingDir() = runTest {
+        val parent = Files.createTempDirectory("app-root").toFile()
+        val skillsDir = File(parent, "skills").also { it.mkdirs() }
+        val sibling = File(parent, "workenv").also { it.mkdirs() }
+        val keep = File(sibling, "SKILL.md").also { it.writeText("keep") }
+        val repo = SkillRepositoryImpl(skillsDir)
+
+        assertNull(repo.readText("../workenv", "SKILL.md"))
+        assertNull(repo.tree("../workenv", ""))
+        assertFalse(repo.writeText("../workenv", "pwn.txt", "x"))
+        assertFalse(repo.delete("../workenv"))
+        assertTrue(keep.exists())
+    }
+
+    @Test
     fun deleteEntryAndDeleteSkill() = runTest {
         val (repo, _) = newRepo()
         assertTrue(repo.create("a"))
