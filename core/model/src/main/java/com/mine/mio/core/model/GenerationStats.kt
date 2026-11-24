@@ -13,6 +13,8 @@ data class GenerationStats(
     // 出现过首 token 的轮数（失败/空轮不进 TTFT 分母）
     val ttftCount: Int = 0,
     val interrupted: Boolean = false,
+    // 随消息分片元数据持久化，不参与任务用量合计或统计栏展示。
+    val contextBudget: ReplyContextBudget? = null,
 )
 
 // GenerationStats 的纯函数收集器，另做 token 三项求和落库

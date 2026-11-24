@@ -4,10 +4,12 @@ import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.AutomationTrigger
 import com.mine.mio.core.model.isSupportedSetup
+import com.mine.mio.core.model.log.MineLog
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -57,12 +59,22 @@ class TimeTriggerEngine(
         }
     }
 
-    // 单次互斥扫描（进程内定时与系统唤醒共用）：锁内只做快速到期判定与排期推进，长派发在锁外并发启动。
+    // 扫描只计算到期项；认领和执行由独立协程一起拥有，不留下未启动的占位或已推进却未交付的排期。
     suspend fun tickNow(): Long? {
-        val pending = mutableListOf<suspend () -> Unit>()
+        val pending = mutableListOf<Pair<String, suspend () -> Unit>>()
         val earliest = tickMutex.withLock { tickLocked(pending) }
-        pending.forEach { dispatch ->
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { runCatching { dispatch() } }
+        pending.forEach { (taskId, dispatch) ->
+            if (inFlight.add(taskId)) {
+                scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        dispatch()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        MineLog.w("TimeTriggerEngine", "定时派发失败：$taskId", failure)
+                    }
+                }.invokeOnCompletion { inFlight.remove(taskId) }
+            }
         }
         return earliest
     }
@@ -71,7 +83,7 @@ class TimeTriggerEngine(
         tickNow()
     }
 
-    private suspend fun tickLocked(pending: MutableList<suspend () -> Unit>): Long? {
+    private suspend fun tickLocked(pending: MutableList<Pair<String, suspend () -> Unit>>): Long? {
         val now = System.currentTimeMillis()
         val tasks = taskRepo.tasks.first()
         var earliest: Long? = null
@@ -88,18 +100,13 @@ class TimeTriggerEngine(
                     }
                 }
                 if (next == null && nextFire == null) continue
-                if (onDeliveryDue != null && firedAt != null && (task.recipe != null || task.execution == com.mine.mio.core.model.ExecutionKind.SESSION_WAKE)) {
-                    if (inFlight.add(task.id)) {
-                        pending += {
-                            try {
-                                onDeliveryDue.invoke(task, next, firedAt)
-                            } finally {
-                                inFlight.remove(task.id)
-                            }
-                        }
+                pending += task.id to suspend {
+                    if (onDeliveryDue != null && firedAt != null &&
+                        (task.recipe != null || task.execution == com.mine.mio.core.model.ExecutionKind.SESSION_WAKE)) {
+                        onDeliveryDue.invoke(task, next, firedAt)
+                    } else if (taskRepo.advanceSchedule(task, next, firedAt) && firedAt != null) {
+                        onFire(task)
                     }
-                } else if (taskRepo.advanceSchedule(task, next, firedAt) && firedAt != null) {
-                    pending += { onFire(task) }
                 }
                 if (next != null) earliest = earliest?.let { minOf(it, next) } ?: next
             } else {

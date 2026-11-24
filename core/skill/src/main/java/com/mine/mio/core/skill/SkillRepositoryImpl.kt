@@ -66,16 +66,16 @@ class SkillRepositoryImpl(
 
     override suspend fun delete(name: String): Boolean = withContext(Dispatchers.IO) {
         lastError = null
-        val dir = skillDir(name)
-        if (dir != null) return@withContext dir.deleteRecursively()
-        val flat = flatSkillFile(name) ?: return@withContext false
-        lastError = null
-        flat.delete()
+        val resource = skillResource(name) ?: return@withContext false
+        if (resource.isDirectory) resource.deleteRecursively() else resource.delete()
     }
 
     override suspend fun tree(name: String, relPath: String): List<SkillFileEntry>? = withContext(Dispatchers.IO) {
         lastError = null
         val base = resolve(name, relPath) ?: return@withContext null
+        if (base.isFile && relPath.isBlank()) return@withContext listOf(
+            SkillFileEntry(SkillFrontmatter.FILE_NAME, SkillFrontmatter.FILE_NAME, false, base.length()),
+        )
         if (!base.isDirectory) return@withContext null
         val files = base.listFiles()
         if (files == null) {
@@ -95,10 +95,7 @@ class SkillRepositoryImpl(
 
     override suspend fun readText(name: String, relPath: String): String? = withContext(Dispatchers.IO) {
         lastError = null
-        val rel = relPath.trim().replace('\\', '/')
-        val file = resolve(name, relPath)
-            ?: (if (rel == SkillFrontmatter.FILE_NAME) flatSkillFile(name)?.also { lastError = null } else null)
-            ?: return@withContext null
+        val file = resolve(name, relPath) ?: return@withContext null
         if (!file.isFile) {
             lastError = "文件不存在"
             return@withContext null
@@ -156,45 +153,37 @@ class SkillRepositoryImpl(
 
     // ---- 内部：路径与扫描 ----
 
-    // 技能根（目录形态）：入口先净化名称并校验 canonical 前缀，杜绝 ../ 跨目录选中兄弟资源。
-    private fun skillDir(name: String): File? {
+    // 两种技能形态共享资源定位与根归属校验；平铺文件在公共 API 中呈现为仅含 SKILL.md 的技能根。
+    private fun skillResource(name: String): File? {
         val safeName = sanitizeName(name) ?: run {
             lastError = "技能名非法"
             return null
         }
         val root = runCatching { skillsDir.canonicalFile }.getOrNull() ?: return null
-        val dir = runCatching { File(root, safeName).canonicalFile }.getOrNull() ?: return null
-        if (!dir.path.startsWith(root.path + File.separator)) {
+        val directory = File(root, safeName).takeIf { it.isDirectory }
+        val candidate = directory ?: File(root, "$safeName.md")
+        val resource = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
+        if (!resource.path.startsWith(root.path + File.separator)) {
             lastError = "路径越界"
             return null
         }
-        return dir.takeIf { it.isDirectory }
-    }
-
-    // 技能根（平铺单文件形态 <name>.md）：与目录形态共享同一套名称净化与 canonical 前缀校验。
-    private fun flatSkillFile(name: String): File? {
-        val safeName = sanitizeName(name) ?: run {
-            lastError = "技能名非法"
-            return null
-        }
-        val root = runCatching { skillsDir.canonicalFile }.getOrNull() ?: return null
-        val file = runCatching { File(root, "$safeName.md").canonicalFile }.getOrNull() ?: return null
-        if (!file.path.startsWith(root.path + File.separator)) {
-            lastError = "路径越界"
-            return null
-        }
-        return file.takeIf { it.isFile }
+        return resource.takeIf { if (directory != null) it.isDirectory else it.isFile }
     }
 
     // 技能内路径解析：canonical 前缀守卫（防 ../ 越界逃逸）；allowMissing = 目标可不存在（新建用）
     private fun resolve(name: String, relPath: String, allowMissing: Boolean = false): File? {
-        val dir = skillDir(name) ?: run {
+        val dir = skillResource(name) ?: run {
             if (lastError == null) lastError = "技能不存在"
             return null
         }
         val rel = relPath.trim().replace('\\', '/')
         if (rel.startsWith("/") || rel.startsWith("..")) {
             lastError = "路径非法"
+            return null
+        }
+        if (dir.isFile) {
+            if (rel.isEmpty() || rel == SkillFrontmatter.FILE_NAME) return dir
+            lastError = "平铺技能仅包含 SKILL.md"
             return null
         }
         val target = if (rel.isEmpty()) dir else File(dir, rel)

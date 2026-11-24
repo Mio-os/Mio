@@ -41,7 +41,7 @@ class TurnPipelines(
     // 失败回音（宿主注入：看得见 → Snackbar；看不见 → 失败通知）。
     private val onFailure: (sessionId: String, text: String) -> Unit,
     private val prepareUser: UserTurnPreparation? = null,
-    private val onPreparedSendFinished: (String) -> Unit = {},
+    private val onConversationCompleted: (String) -> Unit = {},
 ) : TurnExecutor {
 
     override suspend fun execute(request: TurnRequest, listener: AgentLoopListener) {
@@ -67,6 +67,11 @@ class TurnPipelines(
             val message = errorText(e)
             listener.onTurnFailed(message)
             onFailure(request.sessionId, message)
+        }
+        // 会话回合共用一个提交后出口：FREE/FLOW、重生成与程序化续轮都只检查一次。
+        // Subagent 由其任务所有者结算；失败、取消与跳过不自动重放任务。
+        if (request !is TurnRequest.Subagent) listener.afterTerminal { status ->
+            if (status == com.mine.mio.core.agent.AgentStatus.COMPLETED) onConversationCompleted(request.sessionId)
         }
     }
 
@@ -129,9 +134,6 @@ class TurnPipelines(
                 sendPipeline.landInputs(request.sessionId, assistant.id.orEmpty(), inputs)
             },
         )
-        listener.afterTerminal { status ->
-            if (status == com.mine.mio.core.agent.AgentStatus.COMPLETED) onPreparedSendFinished(request.sessionId)
-        }
     }
 
     // Regenerate 管道（T9.3 随分派层入住 core）：目标行角色分派——

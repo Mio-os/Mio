@@ -63,8 +63,21 @@ fun attachThinkingSignature(parts: MutableList<ChatMessagePart>, block: NativeBl
     parts[idx] = (parts[idx] as ChatMessagePart.Thinking).copy(signature = sig)
 }
 
+// 完整调用抵达即绑定参数和 ID；随后任何阶段取消都能回放已完成的模型输出。
+internal fun bindToolCalls(parts: MutableList<ChatMessagePart>, calls: List<ToolCall>) {
+    closeOpenThinking(parts)
+    for (call in calls) {
+        val index = parts.indexOfFirst {
+            it is ChatMessagePart.Tool && it.running && it.toolCallId == null && it.name == call.name
+        }.takeIf { it >= 0 } ?: parts.indexOfFirst {
+            it is ChatMessagePart.Tool && it.running && it.toolCallId == null
+        }
+        val bound = ChatMessagePart.Tool(call.name, arguments = call.arguments.toString(), running = true, toolCallId = call.id)
+        if (index >= 0) parts[index] = bound else parts.add(bound)
+    }
+}
+
 // 执行本轮全部工具调用并回填：落 Tool part 供展示、追加配对 tool 消息供下一轮。
-// 占位行先按名字找 running 占位、再退到首个 running 占位（非标准网关分片流式发 name，只能按位置兜底）。
 // @return 回填的 tool 消息、结果字符总量、逐调用结果
 suspend fun runToolRound(
     toolDispatcher: ToolDispatcher,
@@ -99,9 +112,11 @@ suspend fun runToolRound(
             // 服务商原样调用 id：跨任务回传时 tool_use↔tool_result 的配对键
             toolCallId = call.id,
         )
-        val placeholderIndex = parts.indexOfFirst { it is ChatMessagePart.Tool && it.name == call.name && it.running }
+        val placeholderIndex = parts.indexOfFirst { it is ChatMessagePart.Tool && it.toolCallId == call.id && it.running }
             .takeIf { it >= 0 }
-            ?: parts.indexOfFirst { it is ChatMessagePart.Tool && it.running }
+            ?: parts.indexOfFirst { it is ChatMessagePart.Tool && it.toolCallId == null && it.name == call.name && it.running }
+                .takeIf { it >= 0 }
+            ?: parts.indexOfFirst { it is ChatMessagePart.Tool && it.toolCallId == null && it.running }
         if (placeholderIndex >= 0) {
             parts[placeholderIndex] = donePart
         } else {

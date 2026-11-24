@@ -72,7 +72,6 @@ class AdvancedImageGenTool(private val selection: ChatSelection, private val ass
                 service.generate(binding, prompt, ratio) { bytes ->
                     val stored = media.publishCreation(bytes, ImageCreationSource(ImageCreationMode.ADVANCED,
                         binding, ImageCreationOrigin.TOOLCALL, prompt, call.sessionId.takeIf { it.isNotBlank() }))
-                    ReadImageTool.registerGeneratedArtifact(stored.reference, stored.file)
                     ToolResultContent("✅ 高级图片已生成（引用：${stored.reference}）。", images = listOf(stored.reference))
                 }
             } catch (cancel: CancellationException) { throw cancel }

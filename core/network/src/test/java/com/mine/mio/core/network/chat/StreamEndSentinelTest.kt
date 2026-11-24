@@ -1,42 +1,66 @@
 package com.mine.mio.core.network.chat
 
-import org.junit.jupiter.api.Assertions.assertFalse
+import com.mine.mio.core.model.ChatStreamEvent
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// marksStreamEnd 单测：finish_reason/finishReason 非空即结束标记，null 与正文转义字样不误判
 class StreamEndSentinelTest {
-
     @Test
-    fun `OpenAI finish_reason 非空即结束标记`() {
-        assertTrue(OpenAiStreamFormat.marksStreamEnd("""{"choices":[{"delta":{},"finish_reason":"stop"}]}"""))
-        assertTrue(OpenAiStreamFormat.marksStreamEnd("""{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}"""))
-        // 容忍美化空格（个别网关非紧凑输出）
-        assertTrue(OpenAiStreamFormat.marksStreamEnd("""{"choices":[{"finish_reason": "length"}]}"""))
+    fun `OpenAI 区分成功与异常终止原因`() {
+        for (reason in listOf("stop", "tool_calls", "function_call")) {
+            assertTrue(openAi(reason).single() is ChatStreamEvent.Done)
+        }
+        for (reason in listOf("length", "content_filter", "unknown_reason")) {
+            assertTrue(openAi(reason).single() is ChatStreamEvent.Failed)
+        }
     }
 
     @Test
-    fun `finish_reason 为 null 或正文同名字样不误判`() {
-        assertFalse(OpenAiStreamFormat.marksStreamEnd("""{"choices":[{"delta":{"content":"你好"},"finish_reason":null}]}"""))
-        // 模型正文里出现 `"finish_reason":"stop"` 字样：JSON 转义后引号前多了反斜杠，不得命中
-        assertFalse(OpenAiStreamFormat.marksStreamEnd("""{"choices":[{"delta":{"content":"\"finish_reason\":\"stop\""}}]}"""))
-        // 普通增量 chunk / usage chunk / 非 JSON 片段
-        assertFalse(OpenAiStreamFormat.marksStreamEnd("""{"choices":[{"delta":{"content":"hi"}}]}"""))
-        assertFalse(OpenAiStreamFormat.marksStreamEnd("""{"usage":{"prompt_tokens":1}}"""))
-        assertFalse(OpenAiStreamFormat.marksStreamEnd("[DONE]"))
+    fun `空终止原因和正文同名字样不产生终态`() {
+        val frames = listOf(
+            """{"choices":[{"delta":{"content":"你好"},"finish_reason":null}]}""",
+            """{"choices":[{"delta":{"content":"\"finish_reason\":\"stop\""}}]}""",
+            """{"usage":{"prompt_tokens":1}}""", "[DONE]",
+        )
+        for (frame in frames) {
+            assertTrue(OpenAiStreamFormat.parseDelta(frame).none { it is ChatStreamEvent.Done || it is ChatStreamEvent.Failed })
+        }
     }
 
     @Test
-    fun `Gemini finishReason 即结束标记`() {
-        assertTrue(GeminiStreamFormat.marksStreamEnd("""{"candidates":[{"content":{"parts":[{"text":"完"}]},"finishReason":"STOP"}]}"""))
-        assertTrue(GeminiStreamFormat.marksStreamEnd("""{"candidates":[{"finishReason":"MAX_TOKENS"}]}"""))
-        assertFalse(GeminiStreamFormat.marksStreamEnd("""{"candidates":[{"content":{"parts":[{"text":"hi"}]}}]}"""))
-        assertFalse(GeminiStreamFormat.marksStreamEnd("""{"usageMetadata":{"promptTokenCount":3}}"""))
+    fun `Gemini 只把 STOP 视为成功`() {
+        assertTrue(gemini("STOP").single() is ChatStreamEvent.Done)
+        for (reason in listOf("MAX_TOKENS", "SAFETY", "MALFORMED_FUNCTION_CALL")) {
+            assertTrue(gemini(reason).single() is ChatStreamEvent.Failed)
+        }
+        assertTrue(GeminiStreamFormat.parseDelta("""{"usageMetadata":{"promptTokenCount":3}}""").isEmpty())
     }
 
     @Test
-    fun `Claude 不走结束标记（message_stop 直接发 Done）`() {
-        assertFalse(ClaudeStreamFormat.marksStreamEnd("""{"type":"message_stop"}"""))
-        assertFalse(ClaudeStreamFormat.marksStreamEnd("""{"type":"content_block_delta","delta":{"text":"hi"}}"""))
+    fun `Claude 异常原因立即失败且成功原因等待 message_stop`() {
+        for (reason in listOf("max_tokens", "model_context_window_exceeded", "refusal")) {
+            assertTrue(claude(reason).single() is ChatStreamEvent.Failed)
+        }
+        for (reason in listOf("end_turn", "stop_sequence", "tool_use", "pause_turn")) {
+            assertTrue(claude(reason).isEmpty())
+        }
+        assertTrue(ClaudeStreamFormat.parseDelta("""{"type":"message_stop"}""").single() is ChatStreamEvent.Done)
     }
+
+    @Test
+    fun `Responses 未完成事件不是成功`() {
+        assertTrue(OpenAiResponsesStreamFormat.parseDelta(
+            """{"type":"response.incomplete","response":{"incomplete_details":{"reason":"max_output_tokens"}}}""",
+        ).single() is ChatStreamEvent.Failed)
+    }
+
+    private fun openAi(reason: String) = OpenAiStreamFormat.parseDelta(
+        """{"choices":[{"delta":{},"finish_reason":"$reason"}]}""",
+    )
+    private fun gemini(reason: String) = GeminiStreamFormat.parseDelta(
+        """{"candidates":[{"finishReason":"$reason"}]}""",
+    )
+    private fun claude(reason: String) = ClaudeStreamFormat.parseDelta(
+        """{"type":"message_delta","delta":{"stop_reason":"$reason"}}""",
+    )
 }

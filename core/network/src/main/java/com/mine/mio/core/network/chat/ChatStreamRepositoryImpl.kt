@@ -7,12 +7,10 @@ import com.mine.mio.core.model.ChatStreamRequest
 import com.mine.mio.core.model.NativeBlock
 import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.TokenUsage
-import com.mine.mio.core.model.ToolCall
 import com.mine.mio.core.network.codec.stream.SseFrame
 import com.mine.mio.core.network.codec.stream.SseFrameDecoder
 import com.mine.mio.core.network.http.HttpClients
 import com.mine.mio.core.network.transport.HttpFailure
-import com.mine.mio.core.network.util.jsonObjectOrNull
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -31,7 +29,6 @@ import com.mine.mio.core.model.nativeWebSearch
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -178,11 +175,8 @@ class ChatStreamRepositoryImpl(
                     // 首字节前用宽松阈值，读到任意一行即收窄为间隔阈值
                     source.timeout().timeout(idleTimeoutBeforeFirstByteSeconds, TimeUnit.SECONDS)
                     var sawFirstLine = false
-                    var endedByParser = false
-                    var parserDone = false
+                    var terminal: ChatStreamEvent? = null
                     var searchStarted = false
-                    // 语义结束标记：流到尾仍为 false = 被提前掐断
-                    var sawEndSentinel = false
                     var usage: TokenUsage? = null
                     val toolCallsAcc = mutableMapOf<Int, ToolCallAcc>()
                     // 协议专有块（Claude thinking），回传用，不参与渲染
@@ -200,7 +194,7 @@ class ChatStreamRepositoryImpl(
                         // 帧级解码（纯函数，住 codec/stream）；读行/超时收窄/取消检查留在本循环
                         val payload = when (val frame = SseFrameDecoder.decode(line)) {
                             SseFrame.Ignore -> continue
-                            SseFrame.Done -> { sawEndSentinel = true; break } // OpenAI 兼容结束哨兵
+                            SseFrame.Done -> { terminal = terminal ?: ChatStreamEvent.Done(); break }
                             is SseFrame.Data -> frame.payload
                         }
                         // 先积累用量（一般在流的最后一个 chunk），再解析增量
@@ -208,8 +202,6 @@ class ChatStreamRepositoryImpl(
                             usage = next.reported?.let { usage?.reported?.merge(it)?.usage() } ?: next
                             timing?.usage(usage?.reported)
                         }
-                        // 语义结束标记只记标志、不就地收流（其后可能还有 usage chunk）
-                        if (format.marksStreamEnd(payload)) sawEndSentinel = true
                         // tool_calls 按 index 分片归并；工具名一到先发 ToolCallStart
                         val previousArgs = if (timing == null) 0 else toolCallsAcc.values.sumOf { it.arguments.length }
                         format.accumulateToolCalls(payload, toolCallsAcc)
@@ -232,40 +224,31 @@ class ChatStreamRepositoryImpl(
                                 deliver(ChatStreamEvent.ToolCallStart(name))
                             }
                         }
-                        if (events.isEmpty()) continue
-                        events.filterNot { it is ChatStreamEvent.Done }.forEach { deliver(it) }
-                        if (events.any { it is ChatStreamEvent.Done }) parserDone = true
-                        if (events.any { it is ChatStreamEvent.Done || it is ChatStreamEvent.Failed }) {
-                            endedByParser = true
-                            break
-                        }
-                    }
-                    // 流尾仅在收到结束标记且所有非空工具参数合法 JSON 时放行工具执行；截断/畸形直接报错。
-                    val streamCompleted = parserDone || sawEndSentinel
-                    var malformedToolCall: String? = null
-                    val pendingCalls = if (streamCompleted) {
-                        toolCallsAcc.entries.mapNotNull { (index, acc) ->
-                            val name = acc.name.orEmpty()
-                            if (name.isBlank()) return@mapNotNull null
-                            val rawArgs = acc.arguments.toString()
-                            val arguments = if (rawArgs.isBlank()) buildJsonObject { } else {
-                                runCatching { streamJson.parseToJsonElement(rawArgs).jsonObjectOrNull }.getOrNull()
-                                    ?: run { malformedToolCall = name; return@mapNotNull null }
+                        events.forEach { event ->
+                            when (event) {
+                                is ChatStreamEvent.Failed -> terminal = event
+                                is ChatStreamEvent.Done -> if (terminal !is ChatStreamEvent.Failed) terminal = event
+                                else -> deliver(event)
                             }
-                            ToolCall(acc.id ?: "call_$index", name, arguments, acc.thoughtSignature)
                         }
-                    } else emptyList()
-                    when {
-                        malformedToolCall != null -> deliver(ChatStreamEvent.Failed("工具调用「$malformedToolCall」参数 JSON 不完整或格式错误"))
-                        streamCompleted -> {
+                        if (terminal is ChatStreamEvent.Failed ||
+                            (terminal is ChatStreamEvent.Done && !format.readsPastCompletion)) break
+                    }
+                    // 只在协议成功结束后整批校验工具参数；失败/EOF 不发工具，也不补 Done。
+                    when (val end = terminal) {
+                        is ChatStreamEvent.Failed -> deliver(end)
+                        is ChatStreamEvent.Done -> {
+                            val pendingCalls = completedToolCalls(toolCallsAcc).getOrElse {
+                                deliver(ChatStreamEvent.Failed(it.message.orEmpty()))
+                                return@use
+                            }
                             if (pendingCalls.isNotEmpty()) deliver(ChatStreamEvent.ToolCalls(pendingCalls))
                             if (blockOrder.isNotEmpty()) deliver(ChatStreamEvent.ContentOrder(blockOrder.toSortedMap().values.toList()))
                             nativeBlocksAcc.values.forEach { acc -> format.buildNativeBlock(acc)?.let { deliver(ChatStreamEvent.NativeBlockReceived(it)) } }
                             search?.nativeBlocks()?.forEach { deliver(ChatStreamEvent.NativeBlockReceived(it)) }
                             search?.report()?.let { deliver(ChatStreamEvent.SearchReport(it)) }
-                            deliver(ChatStreamEvent.Done(usage, paused = search?.paused == true))
+                            deliver(end.copy(usage = usage, paused = search?.paused == true))
                         }
-                        endedByParser -> Unit
                         else -> deliver(ChatStreamEvent.Failed("连接提前断开，未收到生成结束标记"))
                     }
                 }

@@ -22,15 +22,16 @@ import kotlinx.serialization.json.*
 internal class ComfyImageJobsImpl(private val root: File, private val profiles: AdvancedImageProfileRepository,
     private val client: ComfyClient, private val media: MediaRepository) : ComfyImageJobs {
     private val gate = VideoMaintenance.lock
+    private val journal = VideoMaintenance.imageRecords
     private val revision = MutableStateFlow(0L)
     private fun records() = root.listFiles { f -> f.extension == "json" }.orEmpty().map { Json.decodeFromString<ImageRecord>(it.readText()) }
     private fun read(id: String): ImageRecord? = root.resolve(UUID.fromString(id).toString()+".json").takeIf(File::exists)
         ?.let { Json.decodeFromString(it.readText()) }
-    override val jobs = revision.map { gate.withLock { records() }.map(ImageRecord::job) }.flowOn(Dispatchers.IO)
+    override val jobs = revision.map { journal.withLock { records() }.map(ImageRecord::job) }.flowOn(Dispatchers.IO)
     override suspend fun get(id: String,owner: String) = withContext(Dispatchers.IO) {
-        gate.withLock { read(id) }?.job?.takeIf { it.owner == owner }
+        journal.withLock { read(id) }?.job?.takeIf { it.owner == owner }
     }
-    private fun save(record: ImageRecord) {
+    private suspend fun save(record: ImageRecord) = journal.withLock {
         root.mkdirs()
         val target = root.resolve(record.job.id+".json")
         val stage = root.resolve(record.job.id+".tmp")
@@ -41,7 +42,7 @@ internal class ComfyImageJobsImpl(private val root: File, private val profiles: 
     override suspend fun submit(source: ImageCreationSource, args: JsonObject, owner: String, operation: String, offer: com.mine.mio.core.comfy.ComfyOffer?): ImageJob =
         withContext(Dispatchers.IO) { gate.withLock {
             val id = UUID.nameUUIDFromBytes(("$owner\u0000$operation").toByteArray()).toString()
-            read(id)?.let { return@withLock it.job }
+            journal.withLock { read(id) }?.let { return@withLock it.job }
             val profile = requireNotNull(profiles.access(source.bindingId)).profile
             require(profile.baseUrl.isNotBlank()) { "请填写此图片配置的实例地址" }
             require(offer == null || (offer.profileId == profile.id && offer.baseUrl == profile.baseUrl && profile.protocol == AdvancedImageProtocol.COMFYUI)) { "图片实例已更换，请重新选择配置" }
@@ -53,7 +54,7 @@ internal class ComfyImageJobsImpl(private val root: File, private val profiles: 
         } }
     override suspend fun resume(id: String,owner: String) = withContext(Dispatchers.IO) {
         gate.withLock {
-            val r = read(id)
+            val r = journal.withLock { read(id) }
             if (r != null && r.job.owner == owner && r.job.state == "已暂停")
                 save(r.copy(job=r.job.copy(state=if (r.remote.isBlank()) "待提交" else "生成中",detail=""),next=0))
         }
@@ -62,11 +63,15 @@ internal class ComfyImageJobsImpl(private val root: File, private val profiles: 
     override suspend fun run(): Unit = withContext(Dispatchers.IO) {
         while (currentCoroutineContext().isActive) {
             val version = revision.value
-            val pending = gate.withLock { records() }.filter { it.job.state in setOf("待提交","生成中") }.minByOrNull { it.next }
+            val pending = journal.withLock { records() }.filter { it.job.state in setOf("待提交","生成中") }.minByOrNull { it.next }
             if (pending == null) { revision.first { it != version }; continue }
             val wait = pending.next - System.currentTimeMillis()
             if (wait > 0) { withTimeoutOrNull(wait) { revision.first { it != version } }; continue }
-            gate.withLock { read(pending.job.id)?.let { process(it) } }
+            gate.withLock {
+                journal.withLock { read(pending.job.id) }
+                    ?.takeIf { it.job.state in setOf("待提交", "生成中") && it.next <= System.currentTimeMillis() }
+                    ?.let { process(it) }
+            }
         }
     }
 
@@ -74,7 +79,7 @@ internal class ComfyImageJobsImpl(private val root: File, private val profiles: 
         val profile = r.profile
         val flow = requireNotNull(profile.workflow)
         val access = profiles.access(profile.id)
-        fun update(state: String, detail: String = "", remote: String = r.remote, image: String? = null, delay: Long = 0) {
+        suspend fun update(state: String, detail: String = "", remote: String = r.remote, image: String? = null, delay: Long = 0) {
             save(r.copy(job=r.job.copy(state=state,detail=detail,image=image),remote=remote,next=System.currentTimeMillis()+delay))
         }
         if (access == null || access.profile.baseUrl != profile.baseUrl) {

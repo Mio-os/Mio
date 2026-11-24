@@ -23,6 +23,8 @@ import kotlinx.serialization.json.put
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
+private val SuccessfulStopReasons = setOf("end_turn", "stop_sequence", "tool_use", "pause_turn")
+
 // Claude 原生格式：POST {base}{path}（默认 /messages，SSE，message_stop 结束）
 internal object ClaudeStreamFormat : ChatStreamFormat {
 
@@ -228,7 +230,7 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
 
     override fun buildNativeBlock(acc: NativeBlockAcc) = claudeNativeBlockOf(acc)
 
-    // content_block_delta → text_delta/thinking_delta；message_stop → 结束；error → 失败
+    // message_delta 先判截断/拒绝；成功原因等待 message_stop，不把 EOF 当正常收口。
     override fun parseDelta(payload: String): List<ChatStreamEvent> {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return emptyList()
         return when (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
@@ -243,6 +245,10 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                     else -> emptyList()
                 }
             }
+            "message_delta" -> listOfNotNull(
+                streamEnd(obj["delta"]?.jsonObjectOrNull?.get("stop_reason")?.jsonPrimitiveOrNull?.contentOrNull,
+                    SuccessfulStopReasons) as? ChatStreamEvent.Failed,
+            )
             "message_stop" -> listOf(ChatStreamEvent.Done())
             "error" -> listOf(
                 ChatStreamEvent.Failed(

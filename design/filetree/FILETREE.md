@@ -1465,7 +1465,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── ChatVideoInput.kt   · 阿里云与火山方舟连接模板、官方端点和模型视频能力判定、绑定 URL 的模型覆盖设置
 │   │       ├── ChatStream.kt · 协议共用的补全请求、消息、工具调用与流式事件。ModelInfo.chatRequest 统一构造模型请求。
 │   │       ├── TokenUsage.kt       · 补全 token 用量（输入/缓存/输出，各 provider 归一）
-│   │       ├── GenerationStats.kt  · 任务级生成统计（2026-10-17 统计栏改版）：GenerationStats（请求数/模型·工具耗时/TTFT 和与计数，气泡两块统计栏数据源）+ GenerationStatsCollector 纯函数收集器（轮边界打点：onRoundStart/onFirstToken 同轮幂等/onRoundEnd/onToolRun/onUsage → stats()/usage() 快照；token 求和写 usage 列「累计」新语义；**reset()（2026-11-07）：插话段切换时全归零，新段从零累积**；**实时面（2026-11-11）**：onStreamDelta（流式期每内容 delta 计 1 = 当前轮输出 token 估算）+ usageLive()（已完轮真实值 + 当前轮估算；onUsage 落地即清估算防双算）+ statsLive(now)（模型用时含在飞轮活体段）——表盘实时跳动的事实源，不落库）
+│   │       ├── GenerationStats.kt · 任务级生成统计、用量收集器与回复预算元数据入口。
+│   │       ├── ReplyContextBudget.kt · 已报告用量对应的回复覆盖位置。
 │   │       ├── McpServer.kt        · MCP 服务器模型（id/name/transport·HTTP·SSE·STDIO，默认 HTTP/url/command/args/headersJson/enabled）
 │   │       ├── Tool.kt             · 工具声明、审批策略与调用结果；结果可携带文本、展示图片、模型可见图片、交付卡和本次派遣的必需回执 ID。
 │   │       ├── RunAuthority.kt · 宿主任务授权归属、委托代次与进程内运行配置上下文。
@@ -1608,7 +1609,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── task/               · 任务基建（非聊天任务：模型解析 + 定义 + 压缩引擎；纯 JVM，零 Room/Context）
 │   │   │   │   ├── TaskModelResolver.kt · 任务级模型取值唯一入口（object）：compressModelId(assistant, globalDefault) = assistant.compressModelId.ifBlank { globalDefault }；chatWindowTokens(model) = **压缩分母**（★ 铁律：一切调用点走本入口，禁止直读 assistant.compressModelId / 就地映射 modelId→窗口）：模型存在且手填正数取用户值、未手填回落 `DEFAULT_CONTEXT_TOKENS` 262000、模型行不存在为 0（仅此时压缩不可用；手动自动都拦），不回落聊天模型；详见 design/docs/上下文压缩实现.md
 │   │   │   │   ├── TaskDefinitions.kt · 任务内置常量一处收口：压缩提示词模板（[system]+[user: 历史文本]；⚠ 占位符只有 {{target_tokens}}/{{locale}} 与 {{user}}/{{char}}，不得含 {{history}} 字面量——它属 user 消息、不是模板）+ **FUSION_PROMPT_TEMPLATE**（多块融合模板，T3：六要素 + 去重合并 + 冲突以更晚为准 + 关键事实原样保留；占位符 target_tokens/locale 字面替换、不跑宏）+ SUMMARY_TARGET_TOKENS 出厂缺省（生效值经 CompressionPlanner 解析）+ 分块 256/下限 200/并发 4/超时 60s
-│   │   │   │   ├── CompressionBudget.kt · 预算尺子（纯函数）：estimateTokens（CJK≈1 字/token、其余 4 字符/token）/estimateMessagesTokens（可计量文本 + 固定开销 + **附件计额**：2026-11-13 起 Document 不再零计——Text 型按 min(文件大小, 内联帽)/3 字节粗估、其余按占位符定值 32、未知后缀按文本方向估〔宁过额触发压缩不漏计撑爆〕）/historyTokens = 主尺子（锚点 promptTokens + 锚后增量 + 本轮输入）；★ 口径 = 发送窗口非完整链——按 ChainWindow.foldStartIndex 切窗口（完整链会把已折叠历史重复计入 ⇒ 滞回退化）；★ **锚点取 lastUsage（末轮），无则回落 usage**（2026-10-28 修：读 usage = 多轮工具循环累计 ⇒ 预算虚高数倍，与读末轮的上下文环对不上账）；⚠ promptTokens 含系统提示/世界书/角色卡固定开销 ⇒ 偏早触发；消费点 = 触发线比较与门禁 ④
+│   │   │   │   ├── CompressionBudget.kt · 上下文预算尺子：真实请求覆盖锚点加未覆盖回放增量，旧消息保守估算，含文件附件计额。
 │   │   │   │   ├── CompressionDecision.kt · 判定产物词汇表（只有枚举与数据类，判定算术不在此册）：Trigger（Auto/Manual，差别只在门禁）/ SkipReason 六值 / FoldPlan（折叠区 + 保留段 + 模型主键 + 生效摘要目标；applyTo 按 keepMessages.size 反推接缝并 require 接缝 id==foldedToId）/ Decision（sealed：Skip / Compress）
 │   │   │   │   ├── CompressionPlanner.kt · 折叠规划器（口径 → design/功能/自动压缩/方案.md §3.3）：decide → Decision（见 CompressionDecision.kt）；顺序=契约：算边界→对齐→门禁③→④；rulerTokens(窗口,%) = 触发线/保留预算唯一算术入口；四门禁 = 未配压缩模型 / 未配分母 / 折叠区无真消息③ / 折了不值④；Manual 只豁免自动档开关与越线；三参口径 = 触发比例（×窗口）/ 保留比例（×**实际上下文**，2026-10-29 换分母）/ 压缩比（折叠区÷本值=摘要，clamp 2–100，默认 30）；effectiveRatio + targetTokensFor(ratio, folded) 为唯一解析点，decide 与 ToolLoopCompactor 同源；keepStartIndex 取**离预算最近的一侧**（可往少走，链尾那条无条件保留）；接缝不匹配抛 ⇒ 降级
 │   │   │   │   ├── ContextCompressor.kt · 压缩引擎（编排 + 查表 + 模板）：FoldPlan → 查表取模型（不回落聊天模型）→ 分块并发 + awaitAll；**多块路径 = 各块摘要 → 一次融合调用收口成一段最终摘要（T3，替代生拼；单块零增量；融合失败 = 整体失败）**；单块执行 = TaskAgentRunner 单发退化形态（红线 2/3 住 runner）；每块目标 = chunkTargetTokens（与折叠目标同源）；Semaphore(4) + 60s 整体超时（块 + 融合同包）；renderHistory（工具 part 不进文本）+ CompressionOutcome
@@ -1671,7 +1672,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── greeting/           · 开场白播种域规则（包 com.mine.mio.core.domain.greeting；懒播种两段式的域半段：自 feature:chat ChatGreetingSeeder 下沉的规则裁决，编排/投影/预热留 feature 侧）
 │   │   │   │   ├── GreetingPreview.kt · 预览态值对象（不可变）：版本文本（首位 = 主开场白，其余 = 备用）+ 当前预览位；swiped 边界钳制 / edited 只改当前位，均返回新实例；空实例 = 无待发开场白（投影清气泡与落库拒播的统一判据）
 │   │   │   │   └── GreetingSeeder.kt · 播种域用例（settingsRepo + messageRepo）：resolveGreetings 候选裁决（主开场白空 → 整组不播，备用非空也不播；档案只在候选非空后取）+ 逐条独立宏解析（Default 纯 CPU，条内 setvar 不跨条污染；{{user}}/{{persona}} ← 档案，映射唯一出处 = AssistantCardMapper.macroContextOf）；persistPending 守卫先行（hasAnyMessage 旧会话拒播，先于错配重解析省一次解析）→ 错配按目标助手现场重解析 → seedGreeting 落库返回选中版本行 id（= 用户消息 parentId；selectedIndex 落库前钳界）
-│   │   │   ├── generation/VideoGeneration.kt · 提交、观察、恢复、发布及视频网络契约。
+│   │   │   ├── generation/VideoGeneration.kt · 视频任务与网络契约，生成维护及图片日志短锁。
 │   │   │   ├── generation/VideoReceipt.kt · 工具回执的编码与任务 ID 提取。
 │   │   │   ├── generation/ComfyDefinitions.kt
 │   │   │   ├── generation/ComfyImageJobs.kt
@@ -1959,11 +1960,12 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── runtime/            · 运行时实现（T1.1 自 feature:chat 搬入，2026-11-02；纯 JVM 零 Android/Compose）
 │   │   │       ├── GenerationIdentity.kt · 生成内当前段的统一身份快照，在安全步边界切换。
 │   │   │       ├── ChatAgentPorts.kt · 生成端口适配，处理模型调用、工具派发、压缩和回复落库，并按当前段的配置判断回执和插话能否交付。
+│   │   │       ├── ReplyBudgetTracker.kt · 跟踪真实请求覆盖的回复位置，在压缩和中断时保存可回放预算锚点。
 │   │   │       ├── LlmRetryPolicy.kt · **LLM 请求重试纯决策（2026-11-11 立）**：4xx 致错直接停；429/408/5xx 与 IOException 瞬断梯度重试（1s×2^n + 70%~130% 抖动，Retry-After 优先，上限 30s，MAX_RETRIES=3 ⇒ 总尝试 4）；已发出内容一律不重试；**2026-11-12 补 reasonOf(e)**：重试人话原因（429 请求过频 / 408 请求超时 / 服务端错误 5xx / 请求超时 / 无法连接服务器 / 网络断开 / 网络瞬断）——UI「正在重试 n/m · 原因」的原料；13+2 例单测
-│   │   │       ├── PartFlow.kt     · 整理思考与正文分片，按工具调用回填结果、图片和交付卡，把真实派遣返回的必需回执 ID 交给循环。
+│   │   │       ├── PartFlow.kt · 回复分片整理、调用身份绑定、工具结果及媒体回填，取消时保留已完成产物。
 │   │   │       ├── ToolBatch.kt    · 工具批派发（T5 并行）：只读白名单并发（上限 3）、写独占串行、结果按原序回填；identity 随每次派发下传
 │   │   │       ├── ResolvedTurn.kt · **P8 拆出（守 300 硬门）：逐请求解析产物**——模型+服务商+会话配置+工具表 + windowTokens/toolDefsChars 派生值（一并派生不冻结；原 ChatAgentPorts 嵌套类上提顶层）
-│   │   │       ├── RoundStreamApplier.kt · **一轮流式事件应用器（2026-11-11 自 ChatAgentPorts 拆出守 300 硬门）**：逐 SSE 事件落 parts、累积轮内文本/思考/工具调用/原生块/块序/usage，并上报实时统计（emitLiveStats 顶层函数 ports 与本件共用）；sawRoundContent/markStreamStarted 是 ports 的跨重试状态，经 onContent 回调上交；**A2UI 分裂器接线（2026-11-12 迁入）**：TextDelta 经 A2uiStreamSplitter（core:a2ui）分派——块外正文照旧落 Text part、<a2ui-json> 块落 A2ui part（raw 含标签全文，BlockOpened 占位起步 / BlockAppended 增长 / Done 收口放行扣尾）；texts 原样累积不受影响（轮内历史含块原文）
+│   │   │       ├── RoundStreamApplier.kt · 应用流式内容、原生块和用量，完整工具调用抵达时绑定参数与调用 ID。
 │   │   │       └── GenerationScope.kt · 无头生成作用域：sessionId/modelId/**localTools（本地工具组勾选 = 常驻组；#67：不勾 = 沉池子靠 search_tools 揭示；MCP 无按助手/会话解析——enabledMcpTools 退役）** + resolveLocalTools（scope > 会话快照 > 助手）+ resolveModelId 解析序（采样垫底 resolveSampling 已删——#70 D11 采样归模型级，ChatAgentPorts 直读 cur.model）
 │   │   │   └── orchestrate/        · 会话引擎编排（#81 服务化方案：T9.3 四管道搬家目的地；纯 JVM）
 │   │   │       ├── SessionTaskResolverImpl.kt · 会话任务解析实现：会话 → 助手（显式 id 优先，回退会话归属）；仓库接口注入（SessionRepository + AssistantRepository）
@@ -1988,6 +1990,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── AgentLoopTest.kt    · 15 例（单步收口/工具回填/**收段回退（fake 端口不支持注入）**/followup 只入队不续跑/beforeNextStep/rewritten/assistant 原样/显式收口/取消/失败/步数闸 + **轮内注入：工具轮步首领取段1落库步2带插话** + **收口支插话：assistant 回填后继续** + **两段式领取：注入动作抛异常时插话留在档（2026-11-14 A1-steer 验收——未 confirm 不出队、异常原样上抛）**）
 │   │       ├── AgentInboxTest.kt   · 13 例（快照/撤回/FIFO 单条出队/**双档物理分开**/claim TURN 口径/**升级排队→立即**/改写原位/立即档优先/恢复按 kind 还原 + **两段式领取 3 例（2026-11-14）：peek 只读不出队 confirm 才移除 / confirm 幂等且只删命中 id / peek 过的条目仍可撤回**）
 │   │       ├── AgentLoopReassembleTest.kt · 4 例（**REQ 级重拼契约，2026-11-14**：每请求重组装且新前缀接回尾巴 / 轮间瘦身改写后冻结 / 溢出恢复改写后冻结 / 插话跨重拼只出现一次）
+│   │       ├── runtime/ReplyBudgetRuntimeTest.kt · 真实生成端口的工具回放、多轮计量和中断预算回归。
 │   │       ├── orchestrate/MainRunInterventionTest.kt · 验证同一轮的具名材料、两个阶段与无效引用。
 │   │       ├── AgentLoopHookTest.kt · 验证生成前置钩子和请求钩子能阻断模型调用，空钩子总线放行。
 │   │       ├── FakeAgentPorts.kt  · 生成循环的脚本端口夹具，记录模型请求、组装和分段结果，模拟插话落库、工具回填和溢出恢复。
@@ -2189,21 +2192,22 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── util/JsonOrNull.kt  · null-safe JSON 取值助手（jsonObjectOrNull/jsonArrayOrNull/jsonPrimitiveOrNull）
 │   │   │   ├── util/MergeJson.kt   · JsonObject.deepMerge 深度合并（overlay 的 JsonNull 键=从基体摘除，**嵌套层递归摘除**：嵌套对象先自清一遍，清空后连父键一并摘〔`{"thinkingConfig":{}}` 无意义不发〕；两侧同为对象递归合并、标量覆盖；供三协议 wire 体注入 extraBody 思考配置（**2026-10-26 合并前先 `withoutReservedKeys` 封口**：`stream`/`stream_options`/`model`/`messages` 属请求骨架，用户模板不得改写——否则模板写 `stream:false` 会让 SSE 解析静默挂到看门狗判死；回归 `ExtraBodyReservedKeyTest`）——Gemini 默认档的 `thinkingLevel: null` 靠它整个不发）
 │   │   │   ├── chat/ChatRequestMedia.kt · 图片输入能力过滤与占位、请求级 MP4 容量限制、最新用户轮优先与 Base64 编码
-│   │   │   ├── chat/ChatStreamFormat.kt · 流式协议抽象（internal interface：buildRequest/accumulateToolCalls/parseDelta/parseUsage/marksStreamEnd（本轮语义结束哨兵，默认 false——Claude 走 message_stop 不需实现）+ 共享助手 streamJson/ToolCallAcc 累加器（含 **thoughtSignature** 槽——Gemini part 级签名，其余协议恒 null）/图片编码/URL 拼接）
+│   │   │   ├── chat/ChatStreamFormat.kt · 模型流式协议契约、增量累积器与协议成功/失败终态。
+│   │   │   ├── chat/StreamCompletion.kt · 协议终止原因归一与成功工具批次参数解析。
 │   │   │   ├── chat/DeltaContentParsers.kt · 各 wire 格式 delta 内容路由（思考+正文分流）**唯一权威源**（2026-11-06 自三 format 拆出，按接口格式分节；新变体 = 加一条探测 + 一条样本单测）——**Chat Completions**（openAiDeltaEvents）：reasoning_content→reasoning 兄弟字段按序探测 + content 形状分流（字符串=正文；数组=Mistral 块列表：thinking 块取 thinking[].text、text 块取 text、未知块跳过，过渡帧思考块与正文块同帧保序）；**Responses**（openAiResponsesThinkingDelta）：reasoning_summary_text/reasoning_text.delta 事件 type 收口，非思考事件返 null 交回格式侧继续分派；**Gemini**（geminiPartEvents）：part 级路由——thought 字符串形（3 系）即思考、thought 布尔形（2.5）text 即思考、无 thought 的 text 是正文；**Claude 不在本表**（思考是块通道，权威源在 ClaudeStreamFormat.accumulateNativeBlocks + claudeNativeBlockOf，签名须原样回传）；Gemini ThinkProbe 取证日志与辅助函数随路由迁入本文件（TODO(debug) 结案后删）
 │   │   │   ├── chat/ChatMediaUrls.kt · 按模型配置选择 HTTPS 图片 URL 或本机内联源。
-│   │   │   ├── chat/OpenAiStreamFormat.kt · OpenAI 兼容 SSE 实现（地址与鉴权走 `transport/Endpoint` + `transport/Auth`（Bearer）；请求体/tools function 包装/tool_calls 分片累积/usage 含缓存命中/finish_reason 结束哨兵 marksStreamEnd（正则匹配，不为热点路径加 JSON 解析）；**assistant 历史行思考回传开时带 reasoning_content（纯文本轮与工具轮两形态，2026-11-10）**；delta→事件委托 DeltaContentParsers（含 Mistral content 数组块）；请求体尾部 deepMerge extraBody）
-│   │   │   ├── chat/OpenAiResponsesStreamFormat.kt · OpenAI Responses API 协议实现：POST /responses、store=false、include reasoning.encrypted_content、加密推理项原样收发回放、扁平 tools、input[] 映射、思考/正文/工具流式解析与 usage。
+│   │   │   ├── chat/OpenAiStreamFormat.kt · OpenAI 兼容请求、增量和工具片段解析，区分完成原因并继续读取尾部用量。
+│   │   │   ├── chat/OpenAiResponsesStreamFormat.kt · Responses 请求及加密推理回放，区分 completed、incomplete 与 failed。
 │   │   │   ├── chat/ClaudeBetaHeaders.kt · Claude **思考类 beta 能力 ⇒ `anthropic-beta` 头**的配对推导（2026-10-13）。官方把「前缀绑定」与「进度更新摘要」做成**字段 + beta 头成对**（缺头即 400 `That setting requires the \`thinking-binding-controls-2026-08-01\` value in the \`anthropic-beta\` header.`），而本项目思考配置是**用户自由书写的 JSON 模板**、没有「头」这个编辑面 ⇒ 用户照文档写对字段也必 400；此处把配对一处收口：模板真用了 `thinking.block_binding`（且非 null）→ 加 `thinking-binding-controls-2026-08-01`，`thinking.display == "updates"` → 加 `thinking-display-updates-2026-08-18`，两者并存逗号合并，**都不需要则一个头都不发**（不改多数用户的请求形状）。⚠ 实测边界：Merge 网关**不透传该头**（用「必须带头否则 400」的 `display:"updates"` 判别：无头亦 200、bogus 值亦 200）⇒ 配对逻辑**只有文档依据、未能端到端验证**
-│   │   │   ├── chat/ClaudeStreamFormat.kt · Claude 原生 SSE 协议实现：鉴权走 transport/Auth、按需 anthropic-beta（ClaudeBetaHeaders）、顶层自动提示词缓存 cache_control（ephemeral，extraBody 可覆写/关闭）、system 顶层、tool_use/tool_result 块、thinking/redacted_thinking 块序保真往返与缓存 token 用量解析。
+│   │   │   ├── chat/ClaudeStreamFormat.kt · Claude 原生消息及工具、思考块解析，结合 stop_reason 与 message_stop 收口。
 │   │   │   ├── chat/NativeSearchStream.kt · 三家内置搜索活动与引用归一
 │   │   │   ├── chat/ClaudeSearchBlocks.kt · Claude 搜索原生块累积与暂停判定
 │   │   │   ├── search/WebSearchClient.kt · 五家独立搜索 API 网络适配
 │   │   │   ├── vercel/VercelGatewayClient.kt · 读取 Gateway 密钥，执行可取消 HTTP 调用并处理失败。
 │   │   │   ├── vercel/VercelGatewayProtocol.kt · DeepSeek 两种服务端工具的请求编码与回执解析。
-│   │   │   ├── chat/GeminiStreamFormat.kt · Gemini SSE 实现（端点 = `transport/Endpoint` 的 baseUrl/path 再拼 `/{model}:streamGenerateContent?alt=sse`——模型名进路径与 alt 开关属协议语义留本能力；鉴权走 `transport/Auth` 的 x-goog-api-key/functionCall·functionResponse/thought 思考解析（2.5 标志位·3 字符串，part 路由委托 DeltaContentParsers）/**thoughtSignature 往返 + 占位值兜底**（与 functionCall 同级挂 part 上，Gemini 3 对当前 turn 内每个 FC 强制校验、漏传 400；**真机实证并行时仅第一个 FC 带签名、第二个无**——收侧两遍扫描：先摘无 FC 部件捎带的孤儿签名〔**真机实证流式末行形态即 `{"text":"","thoughtSignature":"…"}`**，签名确实落在空 text 部件上〕，再建 FC 槽位内联归属，孤儿只在无内联签名时回填首个缺签名者，防并行错配；发侧原样写回该 part；**gemini-3 系真签名缺失时给首个 FC 补 `skip_thought_signature_validator`**〔官方跳过校验魔法串，照 ST prompt-converters.js:574；**真机实证：缺签名 400、换占位值 200**；且乱填非 base64 串同样 400（`Base64 decoding failed`），该魔法串本身合法 base64 故可用；2.5 系签名可选故不补，后续并行 FC 不补——不越界伪造〕；带工具调用的 model 消息**先回填同轮正文 text part 再排 FC**，原先正文被静默丢弃）/usageMetadata/finishReason 结束哨兵 marksStreamEnd（Gemini 从不发 [DONE]；**真机实证流式含 finishReason、不含 [DONE]**）；**工具结果消息 role 必须是 `user`**（真机实证：写 `function` 即 400 `Role 'function' is not supported`），`functionResponse.name` 必须是**函数名**（真机实证：空名即 400 `function_response.name: Name cannot be empty.`；不能拿调用 id 充数，故读 `PromptMessage.toolName` 而非 toolCallId）；尾部 deepMerge extraBody——Gemini 那份模板注入 `generationConfig.thinkingConfig.{thinkingLevel,includeThoughts}`，默认档的 null 由递归摘键吃掉；⚠ 顶层出现未定义字段即被 proto-JSON 解析器 400 硬拒，故请求侧必须按协议取配置）
+│   │   │   ├── chat/GeminiStreamFormat.kt · Gemini 原生请求、内容及工具签名解析，区分成功与中断终态。
 │   │   │   ├── chat/RequestTiming.kt · 记录实际请求、首末有效分片、服务商用量与终态。
-│   │   │   ├── chat/ChatStreamRepositoryImpl.kt · 流式客户端主干（OkHttp + data: 行循环 + formatOf(ProviderType) 四协议归一 + 非 2xx→可读文案委托 `transport/HttpFailure`（保留本包 internal 别名 httpFailureMessage，主干与既有测试零改动）；**停滞阈值可注入**（构造两参数 `idleTimeoutBeforeFirstByteSeconds`/`idleTimeoutStreamingSeconds`，默认 120s/60s = 生产值，零变化；注入小值才可在单测里验证「首字节前宽、进流后收窄」的状态机）；取消感知：看门狗协程 awaitCancellation→finally call.cancel()（invokeOnCompletion(onCancelling) 是 Internal API 被拒），阻塞读被唤醒抛的 IOException 在 Job 已取消时收敛为 CancellationException，循环内 ensureActive 兜心跳行无挂起点；停滞看门狗：读超时=字节间隔语义，首字节前 120s、首行后 60s，超时经 InterruptedIOException 中断收尾（**抛异常交上层中断，不发 Failed**）；sawEndSentinel 记 [DONE]/marksStreamEnd，只记不收流；流尾三分：解析器已结/哨兵或工具齐→补 Done/都无→Failed；**流尾还发协议专有块与块序**——accumulateNativeBlocks 收齐后经 claudeNativeBlockOf 封块发 NativeBlockReceived（**无签名者丢弃**〔回传无意义且会 400〕），accumulateBlockOrder 按 **index 升序**还原块位次发 ContentOrder；两者都**先于 Done** 发出，以便下一轮已持有块与序）
+│   │   │   ├── chat/ChatStreamRepositoryImpl.kt · 流式读取、超时与取消、尾部用量收集；仅成功终态后整批校验并交付工具调用。
 │   │   │   ├── chat/ClaudeContentBlocks.kt · Claude assistant content 组装（自 ClaudeStreamFormat 拆出，2026-10-13）。**块序保真**（claudeAssistantContent）：按 `PromptMessage.blockOrder` 原样回放块序列，**禁止按类型分组输出**——`text, thinking, tool_use` 这类交错回合下分组会改写成 `thinking, text, tool_use`，即官方明禁的「rearrange」⇒ 400；blockOrder 为空（历史消息/非流式/OpenAI·Gemini 侧构造）时退回「专有块→正文→工具」（Claude 典型产出序，先思考再说话再调工具）；回放用**按类游标**推进（同类块相对序由各自列表追加序天然保序，故粗粒度 kind 序列足以精确还原）；**兜底：顺序表未覆盖的尾块仍发出**（否则即「partially drop」，同样违规）。**封块**（claudeNativeBlockOf）：收→存→发链路中间那一环，单独成函数才可测（收侧字段对、发侧透传对，但中间重建 payload 写错键名/漏字段，两头测试都发现不了）；两种块形态不可混用——`thinking`→`{type,thinking,signature}`、`redacted_thinking`→`{type,data}`（密文在 data，无 signature/thinking 键）；无签名返回 null
 │   │   │   ├── chat/ImageEncoder.kt · 图片→base64（GIF 原样，其余 Exif 归一 + JPEG q85，maxDimension 10000/maxPixels 16M；GIF 判定改走统一判定层 FileMagic〔2026-11-13 私有 guessMimeType 退役，魔数表单一权威〕；urlToFile 经 AttachmentPaths.localPathOf 解码——裸剥前缀会让转义扩展名图片静默不进请求）
 │   │   │   ├── model/RemoteModelRepositoryImpl.kt · 远端模型目录（/models 四协议解析；**OpenAI 与 OpenAIResponses 共用同一目录****鉴权走 `transport/Auth`（OpenAI/Claude/Gemini 三套头收口，原与 chat 侧双写的 anthropic-version 已归一）**；产未持久化形态 ModelInfo：id=''、wireId=wire 名、type=按 wire 名启发式定型〔含 embed→嵌入 / rerank→重排 / image→生图 / 其余→聊天，大小写不敏感，catalogModel 单点〕，主键由 upsert 查重铸造；带 ModelListCache 结果缓存（TTL 300s/cap 8，键=提供商+配置指纹），forceRefresh 只给 UI 刷新按钮；失败不写缓存不回退过期值）
@@ -2263,7 +2267,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── chat/ChatStreamTruncationTest.kt · **半路 EOF 截断**回归 2 例（互为对照，只差一个结束标记）：有正文+EOF+无标记 ⇒ 正文增量照常到达 + `Failed("…提前断开…")` + **不得有 Done**（补 Done 会让上层把半句话当完整回复落库、计入统计、继续下一轮）；同正文 + 一个 `finish_reason` 非空 chunk ⇒ `Done` 不报错。⚠ 夹具坑：裸 ServerSocket 写完立刻 close 发 **RST 而非 FIN**，客户端已读字节被内核丢弃（实测一个 TextDelta 都没有）⇒ 写完须留 300ms 再关
 │   │       ├── codec/stream/SseFrameDecoderTest.kt · SSE 帧解码纯函数单测 5 例（帧层的边缘情况不再需要 ServerSocket 重夹具）：标准 data 行解出载荷并 trim（含无空格/多余空白两种非标准输出）/ [DONE] 三种书写形态 / event: 与注释行 Ignore / 空载荷·空行·id:·retry: Ignore / **纯函数性连测**（连续解码不因前一帧类型改变后一帧结果，藏状态即红）
 │   │       ├── chat/HttpFailureMessageTest.kt · HTTP 非 2xx → 用户可读文案映射单测（3 例）：401·403·404 认证权限接口 / 429·5xx 限流服务端 / 其余状态码回退「请求失败（码）」（build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
-│   │       ├── chat/StreamEndSentinelTest.kt · 结束哨兵单测 4 例：OpenAI finish_reason 非空即结束（stop/tool_calls/美化空格）/null·usage chunk·[DONE] 与正文转义同名字样（\"finish_reason\":）均不误判/Gemini finishReason（STOP·MAX_TOKENS）/Claude 不开此口（message_stop 直接发 Done）
+│   │       ├── chat/StreamEndSentinelTest.kt · 协议成功、截断、错误及原生搜索暂停终态归一测试。
+│   │       ├── chat/ChatStreamTerminalToolTest.kt · 本机 SSE 经真实任务执行器验证四种协议终态与工具执行。
 │   │       ├── chat/ThinkingWireBodyTest.kt · 三协议思考注入**请求体**回归 7 例（读 `buildRequest().body` 最终字节，非中间片段）：助手只配 OpenAI 档位时 Gemini 体顶层不出现 reasoning_effort（原 400 事故的防线 = 请求侧按协议取配置）/合并层本身不认识协议故请求侧取对协议是唯一防线（反向钉住，防有人退回裸 buildExtraBody）/Gemini 默认档不发 thinkingLevel 只发 includeThoughts 且采样块仍在/Gemini 选中档出小写枚举值/OpenAI 顶层带 reasoning_effort 且关闭档不发/Claude 默认零注入/空 Map 缺配置时回落协议默认
 │   │       ├── chat/ReasoningPassbackWireTest.kt · 思考回传**请求体**回归 5 例（2026-11-10）：OpenAI 纯文本 assistant 行带 reasoning_content/OpenAI 工具轮 reasoning_content 与 tool_calls 并存/无载荷不出现空键/Claude 纯文本轮 thinking 签名块先于正文/Gemini 不消费 reasoning（思考原文不得混进 contents）
 │   │       ├── chat/ClaudeBetaHeaderTest.kt · Claude `anthropic-beta` **头推导**回归 8 例（2026-10-13 前缀绑定立项）。官方把前缀绑定/进度更新做成**字段 + beta 头成对**，缺头即 400，而本方思考配置只有 JSON 模板没有「头」编辑面 ⇒ 配对必须在代码里补。用例（一律读 `buildRequest()` 真头，非测内部函数）：未注入片段不发头 / **默认思考模板不发头**（多数用户请求形状不得被本特性改变）/ 仅 thinking 不发头 / `block_binding:null` 不发头（该键会被 deepMerge 摘掉 = 等价没写）/ 配 `block_binding` 发前缀绑定头 / `display:"updates"` 发进度更新头 / 两者并存按逗号合并 / 取 `error`（官方默认值）同样发头（字段缺头即 400，与取值无关）
@@ -2299,7 +2304,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── src/main/assets/turndown.js · Turndown 浏览器版单文件（url_content 的 markdown 档注入执行；只读一次进程内缓存；读取失败仅该档可读错误，html/text 不受影响）
 │   │   ├── src/main/java/com/mine/mio/core/tools/
 │   │   │   ├── webview/WebViewRelease.kt · 网页抓取与浏览器共用的 WebView 释放逻辑
-│   │   │   ├── util/CancellableHttp.kt · **可取消阻塞 HTTP（2026-11-11 停止线）**：`Call.executeCancellable()`——OkHttp 不理线程中断，取消唯一手段 = call.cancel() 掐 socket；看门狗协程在调用方被取消时掐 call（挂 IO 池另一根线程，与 ChatStreamRepositoryImpl 的 SSE 看门狗同构）
+│   │   │   ├── util/CancellableHttp.kt · 可取消阻塞 HTTP，取消关联覆盖响应头与正文，EOF、关闭或异常释放。
 │   │   │   ├── local/MoegirlTools.kt · 萌娘百科本地工具（moegirl_search/page/sections 三子工具 + moegirlTools(base) 聚合 + MOEGIRL_TOOL_ID；OkHttp GET api.php **走 executeCancellable（2026-11-11 停止线）**；三子工具为 class 收共享客户端——工厂里 base.newBuilder() 派生一次爬页面客户端（connect 15s/read 15s）共用，不自建连接池）
 │   │   │   ├── local/WebSearchTool.kt · 按服务实例注册网页搜索工具并执行批查询
 │   │   │   ├── local/VercelTools.kt · 定义两项 DeepSeek 工具，校验实参、密钥可用性与回填结果。
@@ -2377,7 +2382,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── McpOAuthCoordinatorImpl.kt · McpOAuthCoordinator 实现（PKCE 状态表、深链回调换票与加密令牌持久化）。
 │   │   │   │   ├── McpClient.kt    · MCP 客户端门面（HTTP 自动协商、nextCursor 分页与 ttlMs、tasks 轮询、401 续票重试与超时收口）。
 │   │   │   │   ├── McpTool.kt      · 单个 MCP 工具（invoke → 按 inputSchema 对参数做类型强转后 client.callTool；字符串↔整数/数字/布尔双向，期望类型兼容 oneOf/anyOf 联合（FastMCP/Gradio 的 Optional[int] 形态，只认扁平 type 会整类漏转），转不动原样保留交 server 报错回炉）
-│   │   │   │   └── McpToolRegistryImpl.kt · McpToolRegistry 实现（ttlMs 缓存过期、connectionStates 与 serverStatuses 诊断流、OAuth 与图像输出接线）。
+│   │   │   │   └── McpToolRegistryImpl.kt · 按连接代次统一持有客户端、缓存和诊断；当前代次发布发现结果，失效保留在途调用直至结束。
 │   │   │   ├── ToolCatalogImpl.kt  · 工具目录实现（本地 + **插件（PluginManager 现取——装/卸/停即变）**+ 缓存 MCP 工具 → all/findByName/refreshMCP）
 │   │   │   ├── SessionApprovalQueue.kt · 根会话单次审批队列与前台宿主
 │   │   │   ├── SessionPermissionController.kt · 会话授权、确认与在飞执行撤销
@@ -2388,6 +2393,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── SessionPermissionTest.kt · 档位、确认归属、后台边界与撤销测试
 │   │       ├── mcp/McpProtocolNegotiationTest.kt · 2026-07-28 无状态核心、Streamable HTTP 回退/404 重建/DELETE、分页/tasks 与 401 续票回归。
 │   │       ├── mcp/McpBackgroundTaskManagerTest.kt · MCP 后台任务回流、取消发 tasks/cancel 与 schema 注入单测。
+│   │       ├── mcp/McpRegistryGenerationTest.kt · MCP 并发发现、配置失效与旧代在途调用回归。
+│   │       ├── util/CancellableHttpTest.kt · HTTP 正文取消、关闭、EOF 和异常的生命周期回归。
 │   │       ├── local/JobControlToolsTest.kt · job_output 分片读取、job_cancel 取消与多家族 job_list 单测。
 │   │       ├── local/MediaJobProviderTest.kt · 会话视频/后台生图回流与创作库严格隔离单测。
 │   │       ├── mcp/McpResultParserAndOAuthTest.kt · 多模态/结构化结果、annotations 与 OAuth 2.1 PKCE 全链单测。
@@ -2994,7 +3001,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── SkillFrontmatter.kt · frontmatter 解析与模板（SnakeYAML SafeConstructor + 非严格中文冒号宽容回退；支持 YAML 多行 `|`/`>`/续行/引号与 `allowed-tools` 四形态及 `toolNameOf` 基础名抽取；缺必填 = 整条丢弃 null；description 1024 截断）
 │   │       │   ├── ProjectSkills.kt · 发现项目 Skill 并解析其 YAML 目录字段
 │   │       │   ├── BundledSkillScanner.kt · 扫描与安全读取只读随包技能目录（如已启用插件的 skills/）。
-│   │       │   ├── SkillRepositoryImpl.kt · 全局技能编目与文件操作（支持目录和单文件；按目录读取，目录优先名称排序；新建技能只建目录；文件路径校验与读取上限）
+│   │       │   ├── SkillRepositoryImpl.kt · 全局技能编目与文件操作，目录与单文件统一呈现为技能根，集中校验资源归属。
 │   │       │   └── tool/SkillTools.kt · skill_list（编目：只列 SKILL.md 在场的可加载技能）+ skill(name)（SKILL.md 全文回传；加载时按 `allowed-tools` 在可见性与 `ToolOfferPolicy` 约束下自动揭示匹配工具进 `ToolRevealRegistry`，不绕过审批闸）+ skillTools 聚合口；组 = SKILL_TOOL_ID
 │   │       └── test/java/com/mine/mio/core/skill/
 │   │           ├── SkillFrontmatterTest.kt · 解析契约 11 例（标准/缺必填/无闭合/模板回环/超长截断/多行 `|` 与 `>-`/`allowed-tools` 四形态/中文冒号回退）
@@ -3128,7 +3135,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── FlowExecutionRepositoryImpl.kt · 运行快照与事件事务保存、并发合并、启动中断标记。
 │   │       ├── generation/VideoProfileKeys.kt · 视频专用 Keystore 密钥和逐记录加密。
 │   │       ├── generation/VideoProfiles.kt · 视频私有记录的持久化。
-│   │       ├── generation/ComfyImageJobsImpl.kt
+│   │       ├── generation/ComfyImageJobsImpl.kt · 持久图片队列与按操作标识恢复，网络执行与状态文件短锁分离。
 │   │       ├── generation/ComfyWorkflowStore.kt
 │   │       ├── generation/VideoTasks.kt · 持久任务状态机、轮询、去重、恢复与作品索引。
 │   │       ├── generation/VideoWorkFiles.kt · 临时文件、视频轨校验、原子发布与删除。
@@ -3157,6 +3164,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── generation/PrivateVideoProfilesTest.kt · 视频私有密钥、编辑和删除隔离。
 │   │       ├── generation/VideoTaskRecoveryTest.kt · 磁盘 Room 重开、并发、方舟和阿里云任务的断点恢复。
 │   │       ├── generation/ComfyImageRecoveryTest.kt
+│   │       ├── generation/ComfyImageStatusConcurrencyTest.kt · 提交、查询、下载等待中的状态读取及双消费者发布去重回归。
 │   │       ├── generation/PrivateImageProfilesTest.kt · 私有地址与密钥隔离、旧记录断开、加密失败与换机补填回归。
 │   │       ├── AutomationBindingsRepositoryTest.kt · 验证任务绑定、范围、复制及触发认领的事务行为。
 │   │       ├── AutomationRepositoryFixture.kt · 自动化仓库单测共用的内存 DAO 与事务替身。
@@ -3169,6 +3177,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── PcmWavCacheTest.kt · 验证 WAV 成功发布、分块读取和取消清理。
 │   │       ├── McpArgsMappingTest.kt · mcp_server.args 列编解码契约 4 例（2026-11-03）：含逗号参数整存整取 / 落库形态 = JSON 数组（旧逗号拼接停写）/ 旧逗号行宽容读回切分 / 空参与空串往返空表
 │   │       ├── MessageLastUsageRoundTripTest.kt · 最后一轮 usage 三列往返保真 2 例（三列真值 / 全空为 null）：上下文环的分子来源，漏列不编译错但环会永远只剩轨道
+│   │       ├── ReplyBudgetRoundTripTest.kt · 回复预算元数据的消息追加、重生成、编辑及读取往返测试。
 │   │       ├── AssistantCompressPercentsRoundTripTest.kt · 压缩两比例往返保真 4 例（关闭档 0 / 真值 75 与 35 / 取值域上界不被夹掉 / 同批压缩列一并往返〔compressModelId、compressTargetTokens〕）：守的是与上一条同源的**静默丢失**——漏一列不编译错，拨好的触发比例读回变 0（= 关闭自动）或默认 30%，界面看着像「我没开过」；口径 = design/功能/自动压缩/方案.md §3.1
 │   │       ├── PromptModeRoundTripTest.kt · assistant.prompt_mode 列往返保真 4 例（SIMPLE 默认 / PRESET 真值 / 库列脏值回退 SIMPLE 不崩 / 同批绑定列防串位）：守映射两侧不漏列不串位——拨好的档位读回变 SIMPLE = 「ST 没生效了」静默丢失；会话侧（config 快照）的守门 = SessionConfigRoundTripTest；口径 = design/功能/提示词模式路由/方案.md
 │   │       ├── SessionConfigRoundTripTest.kt · session.config 快照列（v38）往返保真 + 创建定型契约 6 例（null 往返 / **整包 16 键真值往返不丢不串** / 坏 JSON 回退 null 行不丢 / 同批列防串位 + `SessionConfig.of` **全键拷入定型**〔漏键 = 哨兵回退 = 快照制被静默打穿〕+ 定型后助手再改不影响快照）：口径 = design/功能/会话配置快照化/方案.md

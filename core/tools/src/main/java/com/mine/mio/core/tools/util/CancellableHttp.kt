@@ -8,9 +8,13 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import okhttp3.Call
 import okhttp3.Response
+import okhttp3.ResponseBody
+import okio.Buffer
+import okio.ForwardingSource
+import okio.buffer
 
 // 可取消的阻塞 HTTP（工具层共用）：OkHttp 不理线程中断，取消唯一手段 = call.cancel() 掐 socket；
-// 子 Job 在父协程进入 Cancelling 时立即触发 cancel()，正常收到响应头后 complete() 释放监听，避免把待读正文连接掐断。
+// 取消监听一直保留到正文 EOF/close；响应仍由调用方 use 关闭，收到响应头不代表消费结束。
 suspend fun Call.executeCancellable(): Response {
     val job = currentCoroutineContext().job
     val cancelSignal = Job(job)
@@ -23,11 +27,32 @@ suspend fun Call.executeCancellable(): Response {
             runCatching { response.close() }
             job.ensureActive()
         }
-        response
+        val body = response.body
+        val source = object : ForwardingSource(body.source()) {
+            override fun read(sink: Buffer, byteCount: Long): Long = try {
+                job.ensureActive()
+                super.read(sink, byteCount).also { if (it == -1L) cancelSignal.complete() }
+            } catch (e: IOException) {
+                cancelSignal.complete()
+                if (!job.isActive) throw CancellationException("HTTP body cancelled", e)
+                throw e
+            }
+
+            override fun close() {
+                try { super.close() } finally { cancelSignal.complete() }
+            }
+        }.buffer()
+        response.newBuilder().body(object : ResponseBody() {
+            override fun contentType() = body.contentType()
+            override fun contentLength() = body.contentLength()
+            override fun source() = source
+        }).build()
     } catch (e: IOException) {
+        cancelSignal.complete()
         if (!job.isActive) throw CancellationException("HTTP call cancelled", e)
         throw e
-    } finally {
+    } catch (e: Throwable) {
         cancelSignal.complete()
+        throw e
     }
 }

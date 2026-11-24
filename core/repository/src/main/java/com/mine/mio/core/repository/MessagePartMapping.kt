@@ -7,6 +7,7 @@ import com.mine.mio.core.domain.chat.ChainPager
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ReceiptPlacement
+import com.mine.mio.core.model.ReplyContextBudget
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.serialization.json.Json
 
@@ -77,10 +78,14 @@ internal fun ChatMessagePart.toPartEntity(id: String, messageId: String, index: 
 }
 
 // 全量分片落库：先清该消息旧分片再插入
-internal suspend fun MessagePartDao.persistParts(messageId: String, parts: List<ChatMessagePart>) {
+internal suspend fun MessagePartDao.persistParts(
+    messageId: String, parts: List<ChatMessagePart>, contextBudget: ReplyContextBudget? = null,
+) {
     deleteByMessage(messageId)
-    if (parts.isEmpty()) return
-    insertAll(parts.mapIndexed { i, p -> p.toPartEntity("${messageId}_p$i", messageId, i) })
+    val rows = parts.mapIndexed { i, p -> p.toPartEntity("${messageId}_p$i", messageId, i) }.toMutableList()
+    if (contextBudget != null) rows += MessagePartEntity("${messageId}_budget", messageId,
+        MessagePartEntity.CONTEXT_BUDGET, -2, Json.encodeToString(contextBudget))
+    if (rows.isNotEmpty()) insertAll(rows)
 }
 
 internal suspend fun MessagePartDao.writeReceiptPlacements(ids: List<String>, placement: ReceiptPlacement?) {
@@ -95,18 +100,21 @@ internal suspend fun MessagePartDao.writeReceiptPlacements(ids: List<String>, pl
 internal class StoredMessageParts(rows: List<MessagePartEntity>, sizeHint: Int) {
     private val partsById = HashMap<String, MutableList<ChatMessagePart>>(sizeHint)
     private val placements = mutableMapOf<String, ReceiptPlacement>()
+    private val budgets = mutableMapOf<String, ReplyContextBudget>()
 
     init {
         for (row in rows) {
             if (row.type == MessagePartEntity.RECEIPT_PLACEMENT) {
                 placements[row.messageId] = ReceiptPlacement.valueOf(row.content)
+            } else if (row.type == MessagePartEntity.CONTEXT_BUDGET) {
+                budgets[row.messageId] = Json.decodeFromString<ReplyContextBudget>(row.content)
             } else {
                 row.toPart()?.let { partsById.getOrPut(row.messageId) { ArrayList(2) }.add(it) }
             }
         }
     }
 
-    fun read(row: MessageEntity): ChatMessage = row.toDomain(partsById[row.id].orEmpty(), placements[row.id])
+    fun read(row: MessageEntity): ChatMessage = row.toDomain(partsById[row.id].orEmpty(), placements[row.id], budgets[row.id])
 }
 
 // 正文冗余列 message.content 的来源：正文分片按序换行拼接

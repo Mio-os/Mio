@@ -169,7 +169,6 @@ internal fun buildTurnStack(
         nextId = { java.util.UUID.randomUUID().toString() },
         reload = {},
         errorText = { e -> e.message ?: e.javaClass.simpleName },
-        onGoalCheck = null,
         automationTasks = automationTask?.let(::SingleAutomationTask),
         automationPresets = FakePresets(preset),
     )

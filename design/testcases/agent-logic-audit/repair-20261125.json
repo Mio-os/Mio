@@ -1,0 +1,1037 @@
+{
+  "date": "2026-11-25",
+  "timezone": "Asia/Shanghai",
+  "sourceBase": "4855187259f9ccb1b2618513f18b147458340987",
+  "sourceState": "main 工作区；包含并行任务已稳定的 kernel/plugin 协作修改，UI 未操作。",
+  "findings": [
+    {
+      "id": "V1",
+      "priority": "P1",
+      "status": "fixed",
+      "change": "FREE / FLOW / 重生成共用一次成功终态检查，保留原续跑身份；失败和取消不续跑。",
+      "tests": "GoalCompletionEntryAuditTest"
+    },
+    {
+      "id": "V2",
+      "priority": "P1",
+      "status": "fixed",
+      "change": "扫描只计算到期项，独立派发协程拥有认领、排期推进与执行，完成出口释放占位。",
+      "tests": "ScheduledClaimCancellationAuditTest"
+    },
+    {
+      "id": "V3",
+      "priority": "P1",
+      "status": "fixed",
+      "change": "响应正文持有取消关联至 EOF、关闭或 IO 错误；取消打断同一个 Call，正常慢正文继续读取。",
+      "tests": "HttpBodyCancellationAuditTest / CancellableHttpTest"
+    },
+    {
+      "id": "V4",
+      "priority": "P1",
+      "status": "fixed",
+      "change": "有效 usage 对应回复覆盖位置以 JSON 元数据落库，只补未消费增量；完整工具参数和 ID 先入账，同名并发按 ID 回填。",
+      "tests": "InterruptedToolBudgetAuditTest / ReplyBudgetRuntimeTest / ReplyBudgetRoundTripTest"
+    },
+    {
+      "id": "V5",
+      "priority": "P2",
+      "status": "fixed",
+      "change": "客户端、工具缓存和诊断属于同一代次；旧发现晚到不得覆盖新代，已接纳调用沿原端点完成。",
+      "tests": "McpInvalidationRaceAuditTest / McpRegistryGenerationTest"
+    },
+    {
+      "id": "V6",
+      "priority": "P2",
+      "status": "fixed",
+      "change": "查询不等待网络，文件读写仍互斥；恢复按维护锁→文件锁加锁，执行前重读状态防止旧快照重复处理。",
+      "tests": "ComfyImageStatusLockAuditTest / ComfyImageStatusConcurrencyTest / ComfyImageRecoveryTest"
+    },
+    {
+      "id": "V7",
+      "priority": "P2",
+      "status": "fixed",
+      "change": "移除生成图片的进程旁路缓存；删除引用后读取失败，共享原件的其他有效作品仍可读取。",
+      "tests": "GeneratedImageReadAuditTest / GeneratedImageDeletionAuditTest"
+    },
+    {
+      "id": "V8",
+      "priority": "P2",
+      "status": "fixed",
+      "change": "目录和单文件共用资源定位；单文件呈现为 SKILL.md，插件读写落到原文件，保持目录兼容及根归属围栏。",
+      "tests": "FlatSkillEditAuditTest / SkillRepositoryImplTest"
+    },
+    {
+      "id": "V9",
+      "priority": "P2",
+      "status": "fixed",
+      "change": "四种协议区分成功和未完成，截断、限额或错误不执行累积工具；正常无参调用和尾部用量保留。",
+      "tests": "EmptyToolArgumentsLimitAuditTest / ChatStreamTerminalToolTest / StreamEndSentinelTest"
+    }
+  ],
+  "reproductions": {
+    "output": "out/agent-logic-audit/20261125-012218-Repro",
+    "tests": 43,
+    "passed": 43,
+    "failed": 0,
+    "skipped": 0,
+    "tasks": [
+      {
+        "task": ":app:testDebugUnitTest",
+        "tests": 1,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 1
+      },
+      {
+        "task": ":core:agent:test",
+        "tests": 1,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 1
+      },
+      {
+        "task": ":core:automation:testDebugUnitTest",
+        "tests": 5,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 5
+      },
+      {
+        "task": ":core:domain:test",
+        "tests": 5,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 5
+      },
+      {
+        "task": ":core:kernel:test",
+        "tests": 1,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 1
+      },
+      {
+        "task": ":core:memory:testDebugUnitTest",
+        "tests": 2,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 2
+      },
+      {
+        "task": ":core:network:testDebugUnitTest",
+        "tests": 4,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 4
+      },
+      {
+        "task": ":core:plugin:testDebugUnitTest",
+        "tests": 1,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 1
+      },
+      {
+        "task": ":core:repository:testDebugUnitTest",
+        "tests": 3,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 3
+      },
+      {
+        "task": ":core:runtime:testDebugUnitTest",
+        "tests": 10,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 10
+      },
+      {
+        "task": ":core:skill:test",
+        "tests": 4,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 4
+      },
+      {
+        "task": ":core:tools:testDebugUnitTest",
+        "tests": 5,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 5
+      },
+      {
+        "task": ":core:workenv:testDebugUnitTest",
+        "tests": 1,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 1
+      }
+    ],
+    "cases": [
+      {
+        "className": "com.mine.mio.core.workenv.linuxenv.BackgroundJobCancellationAuditTest",
+        "name": "cancelling before execution starts still publishes a terminal state()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.tools.local.GeneratedImageDeletionAuditTest",
+        "name": "deleted generated reference cannot reuse another live works shared file",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.tools.local.GeneratedImageReadAuditTest",
+        "name": "advanced image artifact can be opened by the Agent image reader",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.tools.mcp.McpConfigRefreshAuditTest",
+        "name": "refresh after MCP config write invokes the updated endpoint()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.tools.mcp.McpInvalidationRaceAuditTest",
+        "name": "old discovery cannot repopulate cache after configuration invalidation()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.tools.util.HttpBodyCancellationAuditTest",
+        "name": "cancelling while response body stalls closes the call before peer resumes()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.FlatSkillEditAuditTest",
+        "name": "an existing flat skill can be updated through the public skill write path()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillResourceContractAuditTest",
+        "name": "deleting a skill cannot delete the sibling workspace resource()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillResourceContractAuditTest",
+        "name": "every listed flat skill can be loaded by the agent skill tool()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillResourceContractAuditTest",
+        "name": "skill reads resolve their name inside the skill resource root()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.runtime.FlowAttachmentDeliveryReproTest",
+        "name": "flow first model request receives the image attached to its user input()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.runtime.GoalCompletionEntryAuditTest",
+        "name": "external goal continuation does not acquire interactive authority()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.runtime.GoalCompletionEntryAuditTest",
+        "name": "failed FREE and FLOW turns keep the goal without automatically replaying work()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.runtime.GoalCompletionEntryAuditTest",
+        "name": "assistant regeneration drives a goal set during regeneration()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.runtime.GoalCompletionEntryAuditTest",
+        "name": "each successful FREE or FLOW turn consumes exactly one continuation budget()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.runtime.GoalCompletionEntryAuditTest",
+        "name": "FREE ordinary send remains a positive goal continuation control()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.runtime.GoalCompletionEntryAuditTest",
+        "name": "FLOW completion drives a goal set by its main node()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.runtime.GoalCompletionEntryAuditTest",
+        "name": "stopping FREE or FLOW after goal creation prevents a continuation()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.runtime.PluginAssistantDeletionAuditTest",
+        "name": "deleting an assistant through host API cancels its active agent before removing sessions()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.runtime.PluginDaemonAuditTest",
+        "name": "fast plugin run retains origin before terminal event is consumed()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.repository.AutomationWorkspaceInheritanceAuditTest",
+        "name": "session scoped task inherits the active directory and binding generation()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.repository.AutomationWorkspaceInheritanceAuditTest",
+        "name": "configured automation dispatch observes the active session directory()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.repository.generation.ComfyImageStatusLockAuditTest",
+        "name": "durable task status remains readable while remote submission is waiting()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.plugin.PluginBridgeCancellationAuditTest",
+        "name": "cancelling RPC scope cancels pending host mutation()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.EmptyToolArgumentsLimitAuditTest",
+        "name": "length stop before arguments does not execute a fabricated empty call()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.EmptyToolArgumentsLimitAuditTest",
+        "name": "normally completed explicit empty object remains a valid call()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.TruncatedToolArgumentsAuditTest",
+        "name": "length stop during tool arguments cannot authorize an empty object call()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.TruncatedToolArgumentsAuditTest",
+        "name": "EOF during tool arguments cannot authorize an empty object call()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.memory.store.MemoryResourceContractAuditTest",
+        "name": "rejected rename leaves the original memory file intact()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.memory.store.MemoryResourceContractAuditTest",
+        "name": "approved data has no permanent content based refusal in the storage layer()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.kernel.WorkspaceInboxRecoveryReproTest",
+        "name": "cold recovered workspace completion is discarded when binding changes(File)",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.domain.prompt.pipeline.ImageTurnAttributionAuditTest",
+        "name": "new image-only input belongs after the previous assistant reply()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.domain.prompt.pipeline.ImageTurnAttributionAuditTest",
+        "name": "regeneration retains the original user image()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.domain.task.AgentCompressionContextAuditTest",
+        "name": "compression input retains the execution result needed to continue a task()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.domain.task.AgentCompressionContextAuditTest",
+        "name": "next turn budget includes the last completed assistant output()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.domain.task.InterruptedToolBudgetAuditTest",
+        "name": "next turn budget includes a completed tool result that has not reached the next model request()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.automation.trigger.ScheduledClaimCancellationAuditTest",
+        "name": "caller cancellation cannot lose delivery ownership or duplicate an in flight recipe()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.automation.trigger.ScheduledClaimCancellationAuditTest",
+        "name": "cancelled snapshot read leaves the due task retryable()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.automation.trigger.ScheduledClaimCancellationAuditTest",
+        "name": "legacy schedule claim and fire share ownership across caller cancellation()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.automation.trigger.ScheduledClaimCancellationAuditTest",
+        "name": "failed or cancelled delivery releases its slot for a later retry()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.automation.trigger.ScheduledDeliveryBlockingReproTest",
+        "name": "a running scheduled recipe must not block another sessions due delivery()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.agent.runtime.ToolBatchCancellationAuditTest",
+        "name": "completed write remains completed when the next tool is cancelled()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.di.GoalAuthorityWiringReproTest",
+        "name": "production goal access keeps authority so a newly set goal continues()",
+        "result": "SUCCESS",
+        "failures": []
+      }
+    ],
+    "nodeCases": [
+      {
+        "name": "current QQ source: split-key state poll/event interleaving",
+        "result": "SUCCESS"
+      },
+      {
+        "name": "current QQ source: legacy state poll/event interleaving",
+        "result": "SUCCESS"
+      }
+    ]
+  },
+  "baseline": {
+    "output": "out/agent-logic-audit/20261125-012318-Baseline",
+    "tests": 2704,
+    "passed": 2698,
+    "failed": 0,
+    "skipped": 6,
+    "tasks": [
+      {
+        "task": ":app:testDebugUnitTest",
+        "tests": 8,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 8
+      },
+      {
+        "task": ":core:a2ui:test",
+        "tests": 25,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 25
+      },
+      {
+        "task": ":core:agent:test",
+        "tests": 112,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 112
+      },
+      {
+        "task": ":core:audio:testDebugUnitTest",
+        "tests": 22,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 22
+      },
+      {
+        "task": ":core:automation:testDebugUnitTest",
+        "tests": 32,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 32
+      },
+      {
+        "task": ":core:backup:testDebugUnitTest",
+        "tests": 26,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 26
+      },
+      {
+        "task": ":core:browser:testDebugUnitTest",
+        "tests": 60,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 60
+      },
+      {
+        "task": ":core:comfy:test",
+        "tests": 8,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 8
+      },
+      {
+        "task": ":core:database:testDebugUnitTest",
+        "tests": 20,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 20
+      },
+      {
+        "task": ":core:datastore:testDebugUnitTest",
+        "tests": 8,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 8
+      },
+      {
+        "task": ":core:domain:test",
+        "tests": 765,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 765
+      },
+      {
+        "task": ":core:flow:test",
+        "tests": 27,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 27
+      },
+      {
+        "task": ":core:kernel:test",
+        "tests": 135,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 135
+      },
+      {
+        "task": ":core:knowledge:testDebugUnitTest",
+        "tests": 32,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 32
+      },
+      {
+        "task": ":core:memory:testDebugUnitTest",
+        "tests": 57,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 57
+      },
+      {
+        "task": ":core:mobile:testDebugUnitTest",
+        "tests": 7,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 7
+      },
+      {
+        "task": ":core:model:test",
+        "tests": 67,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 67
+      },
+      {
+        "task": ":core:network:testDebugUnitTest",
+        "tests": 419,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 419
+      },
+      {
+        "task": ":core:plugin:testDebugUnitTest",
+        "tests": 53,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 53
+      },
+      {
+        "task": ":core:repository:testDebugUnitTest",
+        "tests": 200,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 200
+      },
+      {
+        "task": ":core:runtime:testDebugUnitTest",
+        "tests": 48,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 48
+      },
+      {
+        "task": ":core:session:test",
+        "tests": 18,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 18
+      },
+      {
+        "task": ":core:skill:test",
+        "tests": 32,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 32
+      },
+      {
+        "task": ":core:tools:testDebugUnitTest",
+        "tests": 292,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 292
+      },
+      {
+        "task": ":core:websandbox:testDebugUnitTest",
+        "tests": 14,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 14
+      },
+      {
+        "task": ":core:workenv:testDebugUnitTest",
+        "tests": 192,
+        "failed": 0,
+        "skipped": 6,
+        "passed": 186
+      },
+      {
+        "task": ":feature:chat:testDebugUnitTest",
+        "tests": 25,
+        "failed": 0,
+        "skipped": 0,
+        "passed": 25
+      }
+    ],
+    "targetedCases": [
+      {
+        "className": "com.mine.mio.core.tools.mcp.McpRegistryGenerationTest",
+        "name": "old failed probe cannot invalidate a new successful discovery()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.tools.mcp.McpRegistryGenerationTest",
+        "name": "old successful probe cannot overwrite the new failed diagnostic()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.tools.mcp.McpRegistryGenerationTest",
+        "name": "concurrent discovery shares the current client and cache()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.tools.mcp.McpRegistryGenerationTest",
+        "name": "inflight call keeps its endpoint while retired tool cannot start another call()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.tools.util.CancellableHttpTest",
+        "name": "body IO failure releases its parent before response cleanup()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.tools.util.CancellableHttpTest",
+        "name": "body EOF releases the cancellation child even before explicit response close()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.tools.util.CancellableHttpTest",
+        "name": "closing a partial body releases its parent without cancelling normal execution()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.tools.util.CancellableHttpTest",
+        "name": "body cancellation interrupts the socket and retains cancellation semantics()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillRepositoryImplTest",
+        "name": "skillMdTemplateCarriesFrontmatter()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillRepositoryImplTest",
+        "name": "带 md 后缀的目录技能不冒充另一个平铺技能()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillRepositoryImplTest",
+        "name": "catalogDigestStableAndSensitive()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillRepositoryImplTest",
+        "name": "skillNameTraversalCannotAccessOrDeleteSiblingDir()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillRepositoryImplTest",
+        "name": "createIllegalNameRejected()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillRepositoryImplTest",
+        "name": "readTextReturnsSkillMd()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillRepositoryImplTest",
+        "name": "deleteEntryAndDeleteSkill()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillRepositoryImplTest",
+        "name": "pathEscapeRejected()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillRepositoryImplTest",
+        "name": "createThenListAndTree()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillRepositoryImplTest",
+        "name": "brokenSkillMdStillListedWithFallbackDescription()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillRepositoryImplTest",
+        "name": "flatFileSkillListed()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillRepositoryImplTest",
+        "name": "missingSkillReadsNull()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillRepositoryImplTest",
+        "name": "平铺单文件技能可浏览读写删除且拒绝越界()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.skill.SkillRepositoryImplTest",
+        "name": "createDuplicateRejected()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.repository.ReplyBudgetRoundTripTest",
+        "name": "append persists budget independently from replay parts and restores interruption estimate()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.repository.ReplyBudgetRoundTripTest",
+        "name": "legacy messages remain readable and conservatively include untracked tool output()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.repository.ReplyBudgetRoundTripTest",
+        "name": "regeneration retains its own checkpoint while editing starts without stale usage()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.repository.generation.ComfyImageRecoveryTest",
+        "name": "restartPollsOriginalJobAndPublishesOnceToOriginalOwner()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.repository.generation.ComfyImageStatusConcurrencyTest",
+        "name": "concurrent workers publish once and never process the completed task again()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.repository.generation.ComfyImageStatusConcurrencyTest",
+        "name": "get and jobs remain readable while submission waits()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.repository.generation.ComfyImageStatusConcurrencyTest",
+        "name": "get and jobs remain readable while status request waits()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.repository.generation.ComfyImageStatusConcurrencyTest",
+        "name": "get and jobs remain readable while download waits()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.ChatStreamTerminalToolTest",
+        "name": "服务端错误覆盖先前成功标记且不被 DONE 冲掉()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.ChatStreamTerminalToolTest",
+        "name": "Gemini MAX_TOKENS 阻止同帧工具而 STOP 正常执行()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.ChatStreamTerminalToolTest",
+        "name": "正常终止允许合法无参工具且保留尾部用量()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.ChatStreamTerminalToolTest",
+        "name": "length 不放行完整 JSON 或尚未生成的参数()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.ChatStreamTerminalToolTest",
+        "name": "Claude 截断不能被 message_stop 放行而 tool_use 正常执行()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.ChatStreamTerminalToolTest",
+        "name": "Responses incomplete 阻止执行而 completed 正常执行()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.ChatStreamTerminalToolTest",
+        "name": "同帧异常终止保留正文但不执行工具()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.StreamEndSentinelTest",
+        "name": "空终止原因和正文同名字样不产生终态()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.StreamEndSentinelTest",
+        "name": "Responses 未完成事件不是成功()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.StreamEndSentinelTest",
+        "name": "OpenAI 区分成功与异常终止原因()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.StreamEndSentinelTest",
+        "name": "Gemini 只把 STOP 视为成功()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.network.chat.StreamEndSentinelTest",
+        "name": "Claude 异常原因立即失败且成功原因等待 message_stop()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.agent.runtime.ReplyBudgetRuntimeTest",
+        "name": "cancellation during the next response preserves the last proven checkpoint()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.agent.runtime.ReplyBudgetRuntimeTest",
+        "name": "missing usage does not overwrite a valid checkpoint()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.agent.runtime.ReplyBudgetRuntimeTest",
+        "name": "request rewriting retains the previous full replay anchor()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.agent.runtime.ReplyBudgetRuntimeTest",
+        "name": "multiple tool rounds only add results after the most recent usage checkpoint()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.agent.runtime.ReplyBudgetRuntimeTest",
+        "name": "cancellation after tool usage but before execution preserves arguments and pairing()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.agent.runtime.ReplyBudgetRuntimeTest",
+        "name": "parallel incomplete large arguments cannot offset a completed result()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.agent.runtime.ReplyBudgetRuntimeTest",
+        "name": "completed tool results are counted until the next model request consumes them()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.agent.runtime.ReplyBudgetRuntimeTest",
+        "name": "plain completed output uses the provider completion once()",
+        "result": "SUCCESS",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.agent.runtime.ReplyBudgetRuntimeTest",
+        "name": "reported usage is recorded before a streaming flow returns or is cancelled()",
+        "result": "SUCCESS",
+        "failures": []
+      }
+    ],
+    "skippedCases": [
+      {
+        "className": "com.mine.mio.core.workenv.linuxenv.HostBinFarmTest",
+        "name": "旧链接指错目标_删了重建()",
+        "result": "SKIPPED",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.workenv.linuxenv.HostBinFarmTest",
+        "name": "幂等_既有正确链接不重建()",
+        "result": "SKIPPED",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.workenv.linuxenv.TarGzExtractorTest",
+        "name": "绝对目标树内 symlink 相对化落地且穿链可读()",
+        "result": "SKIPPED",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.workenv.linuxenv.TarGzExtractorTest",
+        "name": "绝对目标 proc 类条目落为悬空相对链不炸全包()",
+        "result": "SKIPPED",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.workenv.linuxenv.TarGzExtractorTest",
+        "name": "相对 symlink 正常落地()",
+        "result": "SKIPPED",
+        "failures": []
+      },
+      {
+        "className": "com.mine.mio.core.workenv.linuxenv.TarGzExtractorTest",
+        "name": "绝对目标跨目录 symlink 相对化带上跳段()",
+        "result": "SKIPPED",
+        "failures": []
+      }
+    ]
+  },
+  "checks": {
+    "appCompile": "passed",
+    "lineGate": "hard gate passed; 9 existing Screen soft-limit warnings",
+    "agentBoundaryGate": "passed",
+    "uiOperated": false,
+    "destructiveSchemaChange": false,
+    "permanentDataRestrictionsAdded": false
+  },
+  "initialValidation": {
+    "repro": "首轮其余42例通过，agent新夹具漏modelId致测试编译失败；补参后完整43例通过。",
+    "http": "并行任务发现短正文HttpServer夹具未关闭TCP；改为明确关闭socket，保留2秒上限，最终4例通过。"
+  },
+  "sourceSha256": {
+    "core/agent/src/main/java/com/mine/mio/core/agent/orchestrate/ChatGenerationRunner.kt": "93d6f71da54478be519643977b3c2640d691437bc1f83f2a944bc74e165de53d",
+    "core/agent/src/main/java/com/mine/mio/core/agent/orchestrate/SendTurnPipeline.kt": "ca1d3c92e16c52edeac8df06e6ac6594e5f9c475ca347b247c5cd717c75d8b11",
+    "core/agent/src/main/java/com/mine/mio/core/agent/orchestrate/TurnPipelines.kt": "58f69732cec257e860890aabff73d6cd7916cd1ac7612b04c4ede13ddc6fe519",
+    "core/agent/src/main/java/com/mine/mio/core/agent/runtime/ChatAgentPorts.kt": "86350d65ac29246608e7e74b6ed3e5f553be5d4879917bfb65707a8862a43d74",
+    "core/agent/src/main/java/com/mine/mio/core/agent/runtime/PartFlow.kt": "895735f1e5e1387729e2f67ee6b801d59f8bea65f6eee633d3873fbe23d2a050",
+    "core/agent/src/main/java/com/mine/mio/core/agent/runtime/ReplyBudgetTracker.kt": "e92d1b357c5b3ebe25e4d19a6eb86b29411f4619a197f79250313ab22a66ae6e",
+    "core/agent/src/main/java/com/mine/mio/core/agent/runtime/RoundStreamApplier.kt": "2174cd1d5c9f6427f4be69149fbfb22e4e2508ccdeae5d37f3ee98c377484e7a",
+    "core/automation/src/main/java/com/mine/mio/core/automation/trigger/TimeTriggerEngine.kt": "c6a029d86236a4d21c55d6ce2b3f5908ab48e87829a8827a924957aab24d9e6c",
+    "core/backup/src/main/java/com/mine/mio/core/backup/DataBackupRepositoryImpl.kt": "2128789d224cf16dc732e48df581285b6b8cb808ec088246b68b99c6a5f29cac",
+    "core/database/src/main/java/com/mine/mio/core/database/dao/MessagePartDao.kt": "2d888219affd4388a24b2f6f893368e77b4fc9e2e9950cc39f695354d9e5e8e3",
+    "core/database/src/main/java/com/mine/mio/core/database/entity/MessagePartEntity.kt": "2aee377ae829d23785d5c87698a14708f52f412a14b037c5f0df0c9998841e09",
+    "core/domain/src/main/java/com/mine/mio/core/domain/generation/VideoGeneration.kt": "dcb06edf4d86d3bc40e696acaf3fbb0c77b29ae3a28604f6521cf4d1df92297d",
+    "core/domain/src/main/java/com/mine/mio/core/domain/task/CompressionBudget.kt": "41079b763301c2185ace37d0b5d268ac5d95bd1feb52ad3a3ca9aac6cd073b4e",
+    "core/kernel/src/main/java/com/mine/mio/core/kernel/KernelEvent.kt": "182b1b44164848adc64bddbdd8acadb143905d4d339b9987fe1b7185ae0077ea",
+    "core/kernel/src/main/java/com/mine/mio/core/kernel/RunProgress.kt": "014114267563b5a9a56a85f144ee3bacff67079cd196e417b89e0413e0509eff",
+    "core/kernel/src/main/java/com/mine/mio/core/kernel/wire/KernelWire.kt": "2b0e85ded07d27781d7fc29c275287cae32c23d2a471f8a446f37374d9732eff",
+    "core/model/src/main/java/com/mine/mio/core/model/GenerationStats.kt": "a91f1ebd2c522d189f6d1c554de0661acb1b067b8c1aea03fe1369f010cb8be4",
+    "core/model/src/main/java/com/mine/mio/core/model/ReplyContextBudget.kt": "2f309e691dc40a33ca3a6694a4888b0cbe91999aea8bb361161ca8e85580a5b5",
+    "core/network/src/main/java/com/mine/mio/core/network/chat/ChatStreamFormat.kt": "f6f7b9d3d8ece54aa290f5873be3f1b2c22f17e9d94cc6e3ccc7237a4dcca462",
+    "core/network/src/main/java/com/mine/mio/core/network/chat/ChatStreamRepositoryImpl.kt": "c845568d7b706dc8ee70646c431aa3e987c69b2479d8edb164b4d6c4e2aaa054",
+    "core/network/src/main/java/com/mine/mio/core/network/chat/ClaudeStreamFormat.kt": "9e1191b84d6bbefee63e5fadd9816a59d2ab7e0ce4176a96d8cc5aacfe2fd31a",
+    "core/network/src/main/java/com/mine/mio/core/network/chat/GeminiStreamFormat.kt": "7e2b47d9a704c1d9f8af4121e31b5734089619fdd33522867883cd856e87d231",
+    "core/network/src/main/java/com/mine/mio/core/network/chat/OpenAiResponsesStreamFormat.kt": "ed97b36abe24902949103f4c28e0f0911f7a216c8229331442a858647dbaaf2d",
+    "core/network/src/main/java/com/mine/mio/core/network/chat/OpenAiStreamFormat.kt": "073afab1e51fadd295fd9d84f121402eb8f44f951081d602ca4e54838806c9aa",
+    "core/network/src/main/java/com/mine/mio/core/network/chat/StreamCompletion.kt": "fe2ad931b9344ae6a6cc2d71b756c4da168f82a48178827af26f6d7904da3918",
+    "core/repository/src/main/java/com/mine/mio/core/repository/Mappers.kt": "a9d917553e5c7a273fe90b7991a6f0efc05292a08e5aabcb8bbc0f24ba4abfe9",
+    "core/repository/src/main/java/com/mine/mio/core/repository/MessagePartMapping.kt": "c927987000a62f52e712a018f81769b0a302a414aea9bce01a027c5eb637338d",
+    "core/repository/src/main/java/com/mine/mio/core/repository/MessageRepositoryImpl.kt": "9a05a953b3900712acd1caba2e01f05995fdc987aea301147eed3a00b980a317",
+    "core/repository/src/main/java/com/mine/mio/core/repository/MessageVersionOps.kt": "fdd62b23f90a7759c4b93e7c6dd837e4e3023d9ff478b8884b818af440bc6da0",
+    "core/repository/src/main/java/com/mine/mio/core/repository/generation/ComfyImageJobsImpl.kt": "fbecf216bc83f1655c2d7bde44fd70195eee052b1831481645796edca639a2bc",
+    "core/runtime/src/main/java/com/mine/mio/core/runtime/AgentRuntimeFactory.kt": "080bdc08896dd7fbf2258d8a1a9a4d7f5784aaa8cd2c83224720b13bf87eacf6",
+    "core/runtime/src/main/java/com/mine/mio/core/runtime/PluginDaemonRunner.kt": "8978b3d35a1065206d7e41f4da02a244e2a8ded611677f7a73a328c63cf9273f",
+    "core/skill/src/main/java/com/mine/mio/core/skill/SkillRepositoryImpl.kt": "47a3b8a1914064f3b379d4bfd00d07a0449f241235b9618f127fa68efa0d386c",
+    "core/tools/src/main/java/com/mine/mio/core/tools/local/AdvancedImageGenTools.kt": "f1da09fdd39bd9e6cbfe4edae2a896bff7c3caf0464564286987c43c27abf080",
+    "core/tools/src/main/java/com/mine/mio/core/tools/local/ImageGenTools.kt": "ff3fb400b69e1fcd668abd3a1de7e56e559015c9912c8f13c79b255fe9cbb7ae",
+    "core/tools/src/main/java/com/mine/mio/core/tools/local/ReadImageTool.kt": "57a43892c369e1a40dad6bd32a9e5049d99ac3ee92b4c9704250c64200800791",
+    "core/tools/src/main/java/com/mine/mio/core/tools/mcp/McpToolRegistryImpl.kt": "cf5088e81a4fcacb069a47262c3fc8cff72ba8a17e1b159845c47a603fab8cc4",
+    "core/tools/src/main/java/com/mine/mio/core/tools/util/CancellableHttp.kt": "cfa87fc744775af4149e0941df8c12cfa6c8e21be04496e1f2f8647aedbbbefd"
+  }
+}

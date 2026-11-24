@@ -19,11 +19,11 @@ import kotlinx.serialization.json.put
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 
-// "finish_reason":"…"（非 null）出现即本轮语义结束；null 与正文转义字样不命中
-private val FinishReasonPattern = Regex("\"finish_reason\"\\s*:\\s*\"")
+private val SuccessfulFinishReasons = setOf("stop", "tool_calls", "function_call")
 
 // OpenAI / DeepSeek 及一切 OpenAI 兼容网关：POST {base}{path}（SSE，[DONE] 哨兵在主干处理）
 internal object OpenAiStreamFormat : ChatStreamFormat {
+    override val readsPastCompletion = true
 
     override fun buildRequest(request: ChatStreamRequest): Request = Request.Builder()
         .url(Endpoint.url(request.provider))
@@ -140,9 +140,14 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
     // choices[0].delta → 归一事件（内容路由唯一权威源在 DeltaContentParsers）
     override fun parseDelta(payload: String): List<ChatStreamEvent> {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return emptyList()
-        val delta = obj["choices"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull?.get("delta")?.jsonObjectOrNull
-            ?: return emptyList()
-        return openAiDeltaEvents(delta)
+        obj["error"]?.jsonObjectOrNull?.let { error ->
+            return listOf(ChatStreamEvent.Failed(error["message"]?.jsonPrimitiveOrNull?.contentOrNull ?: "生成失败"))
+        }
+        val choice = obj["choices"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull ?: return emptyList()
+        val delta = choice["delta"]?.jsonObjectOrNull
+        val end = streamEnd(choice["finish_reason"]?.jsonPrimitiveOrNull?.contentOrNull, SuccessfulFinishReasons)
+        val events = delta?.let(::openAiDeltaEvents).orEmpty()
+        return if (end == null) events else events + end
     }
 
     // usage 直接在 chunk 顶层（include_usage 开启后出现在流尾）
@@ -156,6 +161,4 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
         ).usage()
     }
 
-    // choices[].finish_reason 非空 = 本轮语义结束（字符串匹配，避免多一次 JSON 解析）
-    override fun marksStreamEnd(payload: String): Boolean = FinishReasonPattern.containsMatchIn(payload)
 }

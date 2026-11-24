@@ -13,7 +13,6 @@ import com.mine.mio.core.model.ToolSource
 import java.io.File
 import java.net.URI
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -63,7 +62,9 @@ class ReadImageTool(
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val raw = arguments["path"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (raw.isEmpty()) return@withContext ToolResultContent("❌ 缺少参数 path。", isError = true)
-        val file = resolveMediaReference(raw) ?: resolvePermittedImage(raw, bases, call)
+        val file = (if (raw.startsWith(LibraryImageReferencePrefix)) {
+            media?.localCopy(raw)?.takeIf { it.isFile }
+        } else resolvePermittedImage(raw, bases, call))
             ?: return@withContext ToolResultContent("❌ 图片不存在：$raw（支持 mio-image:// 引用、file:// URI、绝对路径、应用目录相对路径）", isError = true)
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -109,23 +110,10 @@ class ReadImageTool(
         return file
     }
 
-    private suspend fun resolveMediaReference(raw: String): File? {
-        if (!raw.startsWith(LibraryImageReferencePrefix)) return null
-        return media?.localCopy(raw)?.takeIf { it.isFile }
-            ?: generatedArtifacts[raw]?.takeIf { it.isFile }
-    }
-
     companion object {
         const val TOOL_NAME = "read_image"
         const val MAX_EDGE = 2048
         const val JPEG_QUALITY = 90
-        private val generatedArtifacts = ConcurrentHashMap<String, File>()
-
-        internal fun registerGeneratedArtifact(reference: String, file: File) {
-            if (reference.startsWith(LibraryImageReferencePrefix) && file.isFile) {
-                generatedArtifacts[reference] = file
-            }
-        }
     }
 }
 

@@ -16,6 +16,7 @@ import com.mine.mio.core.domain.tool.WEB_SEARCH_TOOL_ID
 import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.domain.toolloop.ToolLoopBudget
 import com.mine.mio.core.domain.toolloop.ToolLoopCompactor
+import com.mine.mio.core.domain.task.CompressionBudget
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -80,6 +81,8 @@ class ChatAgentPorts(
     // 末轮真实 usage（persist 的 lastUsage 列与轮间预算共用）；由中断收尾读取。
     var lastRoundUsage: TokenUsage? = null
         private set
+    private val replyBudget = ReplyBudgetTracker()
+    fun persistenceStats(): GenerationStats = replyBudget.snapshot(stats.stats())
     // 当前段起点（插话段复位时刷新；persist 计时用）
     var segmentStartedAt = startedAt; private set
     private var workspacePrompt: com.mine.mio.core.domain.workspace.WorkspacePrompt? = null
@@ -123,6 +126,7 @@ class ChatAgentPorts(
                         cur.model.id, cur.windowTokens,
                     )
                     if (keepTailMessages > 0) recovered.addAll(messages.subList(tailStart, messages.size))
+                    if (recovered != messages) replyBudget.onHistoryRewritten()
                     return withTraceFields({ put("step", step); put("attempt", attempt + 1) }) { streamOnce(step, recovered, recovered, cur) }
                 }
                 // 瞬态梯度重试：429/5xx/网络瞬断按指数退避再来（最多 3 次）；
@@ -166,6 +170,7 @@ class ChatAgentPorts(
             .map { it.name }.toSet()
         val outgoing = workspacePrompt?.render(messages, offeredTools.orEmpty(), cur.windowTokens) ?: messages
         val request = cur.model.chatRequest(cur.provider, outgoing, cur.toolDefinitions)
+        val replyBeforeRequest = CompressionBudget.replayTokens(parts)
         val applier = RoundStreamApplier(
             parts = parts,
             stats = stats,
@@ -177,9 +182,14 @@ class ChatAgentPorts(
         check(identity.workspace?.files?.isCurrent() != false) { "工作目录或授权已变更，请重新发起运行。" }
         stats.onRoundStart(System.currentTimeMillis())
         emitLiveStats(stats, streamListener)
-        chatStreamRepo.stream(request).collect { applier.apply(it) }
+        chatStreamRepo.stream(request).collect { event ->
+            applier.apply(event)
+            if (event is com.mine.mio.core.model.ChatStreamEvent.Done) {
+                lastRoundUsage = event.usage
+                replyBudget.record(replyBeforeRequest, parts, event.usage)
+            }
+        }
         stats.onRoundEnd(System.currentTimeMillis())
-        lastRoundUsage = applier.usage
         return AgentStepResult(
             text = applier.texts.joinToString(""),
             toolCalls = applier.toolCalls,
@@ -198,13 +208,6 @@ class ChatAgentPorts(
     }
 
     override suspend fun executeTools(step: Int, calls: List<ToolCall>): AgentToolsResult {
-        // 整块到达网关（无 ToolCallStart 占位流）：轮首补 running 占位，工具行从执行一开始就可见。
-        // 流式占位已存在的网关跳过（乱补会造永久高亮孤儿行）。
-        if (calls.isNotEmpty() && parts.none { it is ChatMessagePart.Tool && it.running }) {
-            closeOpenThinking(parts)
-            calls.forEach { call -> parts.add(ChatMessagePart.Tool(call.name, running = true)) }
-            streamListener.onPartsSnapshot(parts.toList())
-        }
         val output = runToolRound(
             toolDispatcher = toolDispatcher,
             toolCalls = calls,
@@ -238,7 +241,7 @@ class ChatAgentPorts(
             sessionConfig = AgentConfigResolver.sessionSnapshot(cur.sessionConfig, assistant),
             chatModelId = cur.model.id,
             round = step,
-        )
+        ).also { if (it != messages) replyBudget.onHistoryRewritten() }
     }
 
     override suspend fun finish(result: AgentRunResult) {
@@ -246,7 +249,7 @@ class ChatAgentPorts(
         if (final.isEmpty()) error("模型返回了空响应")
         val cur = resolveTurn() // 终局上报用实际收尾时的模型
         kotlinx.coroutines.withContext(com.mine.mio.core.domain.automation.CompletedReplySource(currentIdentity().runSource, currentIdentity().context)) {
-            persist(final, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), segmentStartedAt, System.currentTimeMillis())
+            persist(final, cur.model.id, stats.usage(), lastRoundUsage, persistenceStats(), segmentStartedAt, System.currentTimeMillis())
         }
     }
 
@@ -255,7 +258,7 @@ class ChatAgentPorts(
         val final = com.mine.mio.core.domain.prompt.memory.StorySceneMemory.forPersistence(finalParts(parts.toList()), completed = false)
         if (final.isEmpty()) return
         val cur = resolveTurn()
-        persist(final, cur.model.id, stats.usage(), lastRoundUsage, stats.stats(), segmentStartedAt, System.currentTimeMillis())
+        persist(final, cur.model.id, stats.usage(), lastRoundUsage, persistenceStats(), segmentStartedAt, System.currentTimeMillis())
     }
 
     override fun receiptContext(steer: PendingInput?): com.mine.mio.core.model.RunContext? {
@@ -275,7 +278,7 @@ class ChatAgentPorts(
         segmentStartedAt = System.currentTimeMillis()
         streamStarted = false; sawRoundContent = false
         overflowRetried = false; lastResultChars = 0
-        lastRoundUsage = null
+        lastRoundUsage = null; replyBudget.reset()
         return true
     }
 

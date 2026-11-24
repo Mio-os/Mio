@@ -162,6 +162,7 @@ internal fun SessionEntity.toDomain(config: SessionConfig? = null, automated: Bo
 internal fun MessageEntity.toDomain(
     parts: List<ChatMessagePart> = emptyList(),
     receiptPlacement: ReceiptPlacement? = null,
+    contextBudget: com.mine.mio.core.model.ReplyContextBudget? = null,
 ) = ChatMessage(
     id = id,
     role = roleColumnToChatRole(role, id),
@@ -189,10 +190,10 @@ internal fun MessageEntity.toDomain(
         cachedTokens = lastCachedTokens ?: 0,
         completionTokens = lastCompletionTokens ?: 0,
     ),
-    stats = if (statsRequestCount == null && statsModelTimeMs == null) null
+    stats = if (statsRequestCount == null && statsModelTimeMs == null && contextBudget == null) null
     else GenerationStats(
         statsRequestCount ?: 0, statsModelTimeMs ?: 0L,
-        statsToolTimeMs ?: 0L, statsTtftSumMs ?: 0L, statsTtftCount ?: 0, interrupted,
+        statsToolTimeMs ?: 0L, statsTtftSumMs ?: 0L, statsTtftCount ?: 0, interrupted, contextBudget,
     ),
 )
 
