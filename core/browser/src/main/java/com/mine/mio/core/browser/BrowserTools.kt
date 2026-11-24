@@ -87,12 +87,17 @@ internal fun BrowserResult.toToolResult(filter: JsonObject?): ToolResultContent 
         }
         snapshot?.let { page ->
             put("title", page.title)
-            val candidates = page.filtered(
-                query = filter?.string("query").orEmpty().trim(),
-                kind = filter?.string("kind").orEmpty(),
-                region = filter?.string("region").orEmpty().trim(),
-                loaded = filter?.string("scope") == "loaded",
-            ).toList()
+            val requestedScope = filter?.string("scope")
+            val query = filter?.string("query").orEmpty().trim()
+            val kind = filter?.string("kind").orEmpty()
+            val region = filter?.string("region").orEmpty().trim()
+            val initial = page.filtered(query, kind, region, loaded = requestedScope == "loaded").toList()
+            // 未显式锁定 scope="viewport" 且当前视口无候选时，自动回退已加载控件（保留 visibility:"offscreen" 标记），避免短页/折叠下控件返回 matched:0。
+            val candidates = if (initial.isEmpty() && requestedScope == null) {
+                page.filtered(query, kind, region, loaded = true).toList()
+            } else {
+                initial
+            }
             val offset = filter?.string("offset")?.toIntOrNull()?.coerceIn(0, candidates.size) ?: 0
             put("matched", candidates.size)
             if (offset + 30 < candidates.size) put("next_offset", offset + 30)

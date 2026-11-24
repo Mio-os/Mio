@@ -40,15 +40,21 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.R
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.koin.androidx.compose.koinViewModel
 
 // 后台中心二级弹窗路由
 internal enum class BackgroundDialog { Subagents, Jobs, Flows }
 
-// 全局共享浏览器入口槽（app 壳注入；feature:chat 不依赖 feature:browser / core:browser）。
-data class GlobalBrowserEntry(
+// 全局共享浏览器入口槽（app 壳注入稳定柄，状态只在后台中心槽叶节点订阅，避免浏览器进度刷新触发整页 ChatScreen 重组）。
+data class GlobalBrowserStatus(
     val pageCount: Int = 0,
     val working: Boolean = false,
+)
+
+class GlobalBrowserEntry(
+    val status: StateFlow<GlobalBrowserStatus> = MutableStateFlow(GlobalBrowserStatus()),
     val onOpen: () -> Unit = {},
 )
 
@@ -92,7 +98,8 @@ internal fun BackgroundCenterPillSlot(
     val flowRuns = com.mine.mio.feature.chat.component.LocalFlowRuns.current.value
     val runningFlows = flowRuns.count { it.status == com.mine.mio.core.model.FlowExecutionStatus.RUNNING }
     val browserEntry = LocalGlobalBrowserEntry.current
-    val activeCount = runningSubagents + runningJobs + runningFlows + if (browserEntry?.working == true) 1 else 0
+    val browserStatus by (browserEntry?.status ?: remember { MutableStateFlow(GlobalBrowserStatus()) }).collectAsStateWithLifecycle()
+    val activeCount = runningSubagents + runningJobs + runningFlows + if (browserStatus.working) 1 else 0
 
     // 保留原毛玻璃 / 噪声颗粒 / 发丝描边材质：同窗 Overlay 下直接采样聊天背景，零跨窗错位
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
@@ -152,7 +159,7 @@ internal fun BackgroundCenterPillSlot(
                 MenuRow(
                     icon = AppIcons.Open_External,
                     title = stringResource(R.string.chat_background_browser),
-                    status = browserMenuLine(browserEntry.pageCount, browserEntry.working),
+                    status = browserMenuLine(browserStatus.pageCount, browserStatus.working),
                 ) { popover.dismiss(); browserEntry.onOpen() }
             }
         }

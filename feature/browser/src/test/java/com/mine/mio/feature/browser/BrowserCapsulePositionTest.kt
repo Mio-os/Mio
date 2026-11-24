@@ -10,7 +10,7 @@ class BrowserCapsulePositionTest {
     private val opened = BrowserWindowGeometry.initial(full)
 
     @Test fun `capsule moves on both axes and remembers exact position across full screen cycles`() {
-        val moved = opened.minimize(full).moveCapsule(70f, 200f, safe, capsule)
+        val moved = opened.toggleMaximized().minimize(full).moveCapsule(70f, 200f, safe, capsule)
         val expected = BrowserWindowBounds(90f, 230f, 200f, 48f)
         assertEquals(expected, moved.capsuleBounds(safe, capsule))
         var window = moved
@@ -31,7 +31,7 @@ class BrowserCapsulePositionTest {
     }
 
     @Test fun `floating and capsule placement stay independent through maximize restore and resize collapse`() {
-        val placed = opened.toggleMaximized().move(-60f, 100f, full).resize(-20f, -40f, full)
+        val placed = opened.move(-60f, 100f, full).resize(-20f, -40f, full)
         val moved = placed.minimize(full).moveCapsule(-40f, 220f, safe, capsule)
         val maximized = moved.restore().toggleMaximized()
         assertEquals(placed.floating, maximized.toggleMaximized().floating)
@@ -51,7 +51,9 @@ class BrowserCapsulePositionTest {
 
     @Test fun `capsule can move left again after reaching right edge`() {
         val right = opened.minimize(full).moveCapsule(10000f, 200f, safe, capsule)
+        val atRight = right.capsuleBounds(safe, capsule)
+        assertEquals(180f, atRight.x)
         val left = right.moveCapsule(-80f, -100f, safe, capsule)
-        assertEquals(BrowserWindowBounds(100f, 130f, 200f, 48f), left.capsuleBounds(safe, capsule))
+        assertEquals(atRight.copy(x = 100f, y = atRight.y - 100f), left.capsuleBounds(safe, capsule))
     }
 }

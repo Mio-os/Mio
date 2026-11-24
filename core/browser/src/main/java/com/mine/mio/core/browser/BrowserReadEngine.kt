@@ -20,7 +20,12 @@ internal data class BrowserReadRequest(
 )
 
 internal sealed interface BrowserReadOutcome {
-    data class Ok(val text: String, val totalChars: Int, val truncated: Boolean) : BrowserReadOutcome
+    data class Ok(
+        val text: String,
+        val totalChars: Int,
+        val truncated: Boolean,
+        val selectorFallback: Boolean = false,
+    ) : BrowserReadOutcome
     data class Fail(val status: String, val reason: String) : BrowserReadOutcome
 }
 
@@ -46,13 +51,12 @@ internal object BrowserReadEngine {
         val statusRaw = evalString(view, script, timeoutMs = 8_000L)
             ?: return BrowserReadOutcome.Fail("read_timeout", "页面读取超时")
         val status = WebGrabTextPipeline.decodeJsString(statusRaw)
-        if (status == "__NO_SELECTOR__") {
-            return BrowserReadOutcome.Fail("selector_not_found", "未匹配到选择器：${request.selector}")
-        }
         if (status.startsWith("__ERR__:")) {
             return BrowserReadOutcome.Fail("read_failed", status.removePrefix("__ERR__:"))
         }
-        val totalLen = status.toIntOrNull()
+        val selectorFallback = status.startsWith("F:")
+        val lenToken = if (selectorFallback) status.removePrefix("F:") else status
+        val totalLen = lenToken.toIntOrNull()
             ?: return BrowserReadOutcome.Fail("read_failed", "页面读取异常：$status")
         if (totalLen <= 0) {
             return BrowserReadOutcome.Fail("empty_page", "页面正文为空")
@@ -80,6 +84,7 @@ internal object BrowserReadEngine {
                     text = composed.text,
                     totalChars = composed.totalChars,
                     truncated = composed.truncated || totalLen > MAX_RAW,
+                    selectorFallback = selectorFallback,
                 )
                 is WebGrabTextResult.Fail -> BrowserReadOutcome.Fail("filter_failed", composed.reason)
             }
@@ -92,25 +97,49 @@ internal object BrowserReadEngine {
         return """
             (function(){
               try {
+                function queryDeep(s) {
+                  if (!s) return null;
+                  try {
+                    var direct = document.querySelector(s);
+                    if (direct) return direct;
+                  } catch (e) { return null; }
+                  var queue = [document];
+                  var seen = 0;
+                  while (queue.length && seen < 400) {
+                    var cur = queue.shift();
+                    var all = cur.querySelectorAll ? cur.querySelectorAll('*') : [];
+                    for (var i = 0; i < all.length && seen < 400; i++, seen++) {
+                      var sr = all[i].shadowRoot;
+                      if (!sr) continue;
+                      try {
+                        var hit = sr.querySelector(s);
+                        if (hit) return hit;
+                      } catch (e) {}
+                      queue.push(sr);
+                    }
+                  }
+                  return null;
+                }
                 var sel = $selLiteral;
                 var fmt = $formatLiteral;
-                var target = sel ? document.querySelector(sel) : null;
-                if (sel && !target) return '__NO_SELECTOR__';
+                var target = sel ? queryDeep(sel) : null;
+                var fallback = Boolean(sel && !target);
+                function done() { return (fallback ? 'F:' : '') + String($BUF.length); }
                 if (fmt === 'html') {
                   var html = target ? target.outerHTML : (document.documentElement ? document.documentElement.outerHTML : '');
                   $BUF = html || '';
-                  return String($BUF.length);
+                  return done();
                 }
-                if (!sel) {
+                if (!target) {
                   var ta = document.querySelector('textarea#read-only-cursor-text-area,textarea[data-testid="read-only-cursor-text-area"],textarea[readonly][aria-label*="file content" i]');
                   if (ta && ta.value && ta.value.trim()) {
                     $BUF = fmt === 'markdown' ? ('```\n' + ta.value + '\n```') : ta.value;
-                    return String($BUF.length);
+                    return done();
                   }
                   var pre = document.body && document.body.querySelector(':scope > pre');
                   if (pre && document.body.children.length === 1 && (pre.textContent || '').trim()) {
                     $BUF = pre.textContent || '';
-                    return String($BUF.length);
+                    return done();
                   }
                 }
                 var root = target;
@@ -122,14 +151,14 @@ internal object BrowserReadEngine {
                   }
                   if (!root) root = document.body;
                 }
-                if (!root) { $BUF = ''; return '0'; }
+                if (!root) { $BUF = ''; return done(); }
                 // 必须在深拷贝克隆节点上去噪，严禁改动当前活页面 DOM。
                 var clone = root.cloneNode(true);
                 var kill = clone.querySelectorAll('script,style,noscript,template,iframe,svg,canvas,video,audio');
                 for (var j = 0; j < kill.length; j++) {
                   if (kill[j].parentNode) kill[j].parentNode.removeChild(kill[j]);
                 }
-                if (!sel) {
+                if (!target) {
                   var chrome = clone.querySelectorAll('nav,aside,footer,dialog');
                   for (var k = 0; k < chrome.length; k++) {
                     if (chrome[k].parentNode) chrome[k].parentNode.removeChild(chrome[k]);
@@ -137,7 +166,7 @@ internal object BrowserReadEngine {
                 }
                 if (fmt === 'text') {
                   $BUF = (clone.textContent || '').replace(/\r\n?/g, '\n');
-                  return String($BUF.length);
+                  return done();
                 }
                 if (typeof window.__mioTurndown === 'undefined') {
                   $turndownJs
@@ -146,7 +175,7 @@ internal object BrowserReadEngine {
                 if (!window.__mioTurndown) return '__ERR__:TurndownService 不可用';
                 var svc = new window.__mioTurndown({ headingStyle: 'atx', codeBlockStyle: 'fenced' });
                 $BUF = svc.turndown(clone) || '';
-                return String($BUF.length);
+                return done();
               } catch (e) {
                 return '__ERR__:' + (e && e.message ? e.message : String(e));
               }

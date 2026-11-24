@@ -140,4 +140,34 @@ class BrowserM3ToolsTest {
         assertTrue(lineRes is WebGrabTextResult.Ok)
         assertTrue((lineRes as WebGrabTextResult.Ok).text.contains("line alpha"))
     }
+
+    @Test
+    fun `sanitizeReadSelector drops blank and placeholder whole-page selectors`() {
+        for (raw in listOf(null, "", "  ", "null", "NONE", "undefined", "*", "body", "HTML", "document")) {
+            assertNull(sanitizeReadSelector(raw), "expected null for '$raw'")
+        }
+        assertEquals("#readme", sanitizeReadSelector("  #readme  "))
+    }
+
+    @Test
+    fun `toToolResult falls back to offscreen controls when scope is omitted and viewport is empty`() {
+        val page = BrowserSnapshot(
+            url = "https://example.com/",
+            title = "Example Domain",
+            documentId = "doc-1",
+            revision = 1,
+            elements = listOf(
+                BrowserElement(1, "link", "Learn more", "main", "offscreen", disabled = false, manual = false),
+            ),
+        )
+        val omitted = kotlinx.serialization.json.Json.parseToJsonElement(
+            BrowserResult("ready", page).toToolResult(null).text,
+        ).jsonObject
+        assertEquals(1, omitted["matched"]?.jsonPrimitive?.content?.toInt())
+
+        val strictViewport = kotlinx.serialization.json.Json.parseToJsonElement(
+            BrowserResult("ready", page).toToolResult(buildJsonObject { put("scope", "viewport") }).text,
+        ).jsonObject
+        assertEquals(0, strictViewport["matched"]?.jsonPrimitive?.content?.toInt())
+    }
 }

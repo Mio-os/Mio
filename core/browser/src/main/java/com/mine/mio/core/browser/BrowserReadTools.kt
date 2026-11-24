@@ -60,7 +60,7 @@ private class BrowserReadTool(
         access = ToolAccess.READ,
     ) {
         field("format", "输出格式，默认 markdown", "markdown", "html", "text")
-        field("selector", "可选 CSS 选择器，仅读取首个匹配子树（如 main、article、#readme），省略读整页")
+        field("selector", "可选 CSS 选择器；仅明确知道目标选择器时填写，不确定直接省略读整页，勿猜测")
         field("slice", "可选字符截取：2000 = 从头取 2000 字；1000-3000 = 区间；5000- = 到末尾")
         field("script", "可选筛选：line:10-30 取行区间；/正则/ 或 regex:正则（支持 /pattern/i）搜索匹配行")
         intField("max_chars", "可选单次最大返回字符数，默认 24000，上限 80000", min = 500, max = 80_000)
@@ -77,7 +77,7 @@ private class BrowserReadTool(
         }
         val req = BrowserReadRequest(
             format = format,
-            selector = arguments.string("selector")?.trim()?.ifBlank { null },
+            selector = sanitizeReadSelector(arguments.string("selector")),
             slice = slice,
             script = arguments.string("script")?.trim()?.ifBlank { null },
             maxChars = arguments.intValue("max_chars") ?: 24_000,
@@ -89,7 +89,12 @@ private class BrowserReadTool(
                 put("browser_id", DEFAULT_BROWSER_ID)
                 put("url", url)
                 put("format", format.wire)
-                req.selector?.let { put("selector", it) }
+                if (outcome.selectorFallback) {
+                    put("selector_fallback", true)
+                    put("note", "选择器 ${req.selector} 未命中，已自动回退读取整页。")
+                } else {
+                    req.selector?.let { put("selector", it) }
+                }
                 put("total_chars", outcome.totalChars)
                 if (outcome.truncated) put("truncated", true)
                 put("content", outcome.text)
@@ -103,6 +108,14 @@ private class BrowserReadTool(
         }
     }
 }
+
+internal fun sanitizeReadSelector(raw: String?): String? {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    return if (trimmed.lowercase() in WHOLE_PAGE_SELECTORS) null else trimmed
+}
+
+private val WHOLE_PAGE_SELECTORS = setOf("null", "none", "undefined", "*", "body", "html", "document")
 
 private class BrowserScreenshotTool(
     private val session: BrowserSession,

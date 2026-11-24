@@ -10,19 +10,21 @@ import kotlin.random.Random
 class BrowserWindowGeometryTest {
     // 典型 20:9 手机屏幕
     private val phone = BrowserWindowSize(400f, 890f)
-    private val initial = BrowserWindowGeometry.initial(phone).toggleMaximized()
+    private val initial = BrowserWindowGeometry.initial(phone)
 
-    @Test fun `新开浏览器全屏铺满，切小窗采用独立 9 比 16 比例而非 20 比 9 屏幕比例`() {
+    @Test fun `新开浏览器默认独立 9 比 16 小窗，一键可切全屏铺满`() {
         val opened = BrowserWindowGeometry.initial(phone)
-        assertEquals(BrowserWindowMode.Maximized, opened.mode)
-        assertEquals(BrowserWindowBounds(0f, 0f, 400f, 890f), opened.displayed(phone))
-
-        val floating = opened.toggleMaximized().displayed(phone)
+        assertEquals(BrowserWindowMode.Floating, opened.mode)
+        val floating = opened.displayed(phone)
         assertTrue(floating.width < phone.width)
         val screenRatio = phone.width / phone.height
         val floatingRatio = floating.width / floating.height
         assertEquals(BrowserWindowAspect.Portrait9x16.ratio, floatingRatio, 0.01f)
         assertNotEquals(screenRatio, floatingRatio, 0.05f)
+
+        val maximized = opened.toggleMaximized()
+        assertEquals(BrowserWindowMode.Maximized, maximized.mode)
+        assertEquals(BrowserWindowBounds(0f, 0f, 400f, 890f), maximized.displayed(phone))
     }
 
     @Test fun `切换小窗比例 9 比 16、3 比 4、16 比 9 均精确保持目标比例并落在宿主内`() {
