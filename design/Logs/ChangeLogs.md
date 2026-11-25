@@ -1,3 +1,10 @@
+## 2026-11-25 · 拆除流式正文 20px 硬裁剪卷帘门，改为自适应字流追赶
+
+- 拆除 `a02e61ca2` 引入的固定 `20px/帧` `clipToBounds` 裁剪容器、`delivery.settled` 布局回执死锁、每帧 `LazyColumn.forceRemeasure()` 强重测与 `MarkdownSourcePrefix` DOM 节点克隆层（删 `MarkdownSourcePrefix.kt` 与 `MarkdownSourcePrefixTest.kt`），保留全部逻辑与插件修复。
+- `LiveTextSource` 改为纯源码层自适应字流追赶（~100ms 时间比例步进 + 首帧/单帧上限 160 字符、UTF-16 代理对安全截断，配合 `Modifier.streamContentSize` 自然缓动），常规流式顺滑连续、单包多屏拆帧倾泻杜绝一帧砸满、零回退横跳；`FollowState.visibleWriters` 纳入 `MessageListScrollEffects` 400ms 收尾宽限，补齐生成先停但字流仍在追赶时的末段贴底。
+- 同步修订 `ui-rules.md` §3.9、`CLAUDE.md`、`渲染管线与流式时序.md`、`滚动与跟随实现全账.md` 与 `FILETREE.md`。
+- 验证：`:feature:chat:testDebugUnitTest` 513/513 通过（含 `LiveTextDeliveryTest`、`LiveTextSourceLayoutTest` 8/8、`StreamBlockEntryLayoutTest` 13/13）；4 组历史滚动回放专项 45/45 通过（`ForegroundFollowLayoutTest` 7、`HistoryScrollLayoutTest` 21、`HomeReturnBurstTest` 9、`ToolCompletionEntryReplayTest` 8）；`:app:compileDebugKotlin`、`:feature:chat:lintDebug`（0 Error）、`lineGate`、`popoverGate`、`agentBoundaryGate` 全部通过。未出包、未装机、未操作 UI。
+
 ## 2026-11-25 · 逻辑与正文修复 Release 出包装机
 
 - 基于 `a02e61ca297c077fade2376f82556164eeaa3df0` 构建 `mio-release-20261125-02-15.apk`；`:app:assembleRelease` 成功，APK 签名验证通过，SHA-256 为 `996C761D18F17201B0E56FDCB487C660B070A627A9A3B63BBA3D75F6AF1755A5`。

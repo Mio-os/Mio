@@ -210,7 +210,7 @@ class StreamBlockEntryLayoutTest {
             }
             val frames = awaitBody(firstBody.length, sample)
             println("ENTRY|$name|frames=$frames")
-            assertTrue("Source delivery took $frames frames", frames <= 1100)
+            assertTrue("Source delivery took $frames frames", frames <= 120)
         } finally {
             compose.mainClock.autoAdvance = true
         }
@@ -226,7 +226,7 @@ class StreamBlockEntryLayoutTest {
         if (firstBody.isNotEmpty()) {
             val firstDraw = checkNotNull(captured.firstOrNull { it.lines >= 2 })
             assertTrue("Text must retain its natural scale", captured.filter { it.characters > 0 }.all { it.bodyScaleY == 1f })
-            if (!document && !finish) assertGrowthBudget(name, before, captured)
+            assertMonotonicDelivery(name, before, captured, firstBody.length)
             if (firstBody.length > 512) assertTrue("Large source was revealed as a complete block", firstDraw.characters < firstBody.length)
             if (document) {
                 assertTrue("The document and body must first appear together", firstDraw.documentVisible)
@@ -242,7 +242,7 @@ class StreamBlockEntryLayoutTest {
                     body += append
                 }
                 val frames = awaitBody(firstBody.length + append.length, sample)
-                assertTrue("Append source delivery took $frames frames", frames <= 1100)
+                assertTrue("Append source delivery took $frames frames", frames <= 120)
                 compose.runOnUiThread {
                     val final = sample()
                     val maxDraw = draws.mapNotNull { it.overhang }.maxOrNull()
@@ -250,7 +250,7 @@ class StreamBlockEntryLayoutTest {
                     val maxInput = draws.mapNotNull { frame -> frame.tailBottom?.minus(frame.inputTop) }.maxOrNull()
                     val maxStep = (listOf(after) + draws).mapNotNull { it.tailHeight }.zipWithNext { a, b -> b - a }.maxOrNull()
                     println("APPEND|$name|draws=${draws.size}|maxDraw=$maxDraw|maxLayout=$maxLayout|maxInput=$maxInput|maxStep=$maxStep|frames=$frames|final=$final")
-                    assertGrowthBudget(name, after, draws)
+                    assertMonotonicDelivery(name, after, draws, firstBody.length + append.length, maxSingleDumpHeight = final.inputTop.toInt())
                     assertTrue("Append must grow by multiple viewports: $after -> $final",
                         checkNotNull(final.tailHeight) - checkNotNull(after.tailHeight) > 2 * final.inputTop)
                     assertTrue("Final bottom after append: $final", final.following && final.overhang == 0f)
@@ -272,19 +272,21 @@ class StreamBlockEntryLayoutTest {
         return frames
     }
 
-    private fun assertGrowthBudget(name: String, before: StreamEntrySample, draws: List<StreamEntrySample>) {
-        val max = (listOf(before) + draws).mapNotNull { it.tailHeight }.zipWithNext { a, b -> b - a }.maxOrNull() ?: 0
-        println("BUDGET|$name|maxStep=$max")
-        assertTrue("Drawn source growth $max px exceeds budget", max <= LiveTextGrowthPerFramePx)
+    private fun assertMonotonicDelivery(
+        name: String, before: StreamEntrySample, draws: List<StreamEntrySample>,
+        targetChars: Int, maxSingleDumpHeight: Int? = null,
+    ) {
+        val series = listOf(before) + draws
+        val diffs = series.mapNotNull { it.tailHeight }.zipWithNext { a, b -> b - a }
+        assertTrue("Height regressed in $name: ${diffs.minOrNull()}", (diffs.minOrNull() ?: 0) >= 0)
+        assertTrue("Characters regressed in $name", series.map { it.characters }.zipWithNext().all { (a, b) -> b >= a })
+        if (targetChars > 512 && maxSingleDumpHeight != null) {
+            assertTrue("Single-frame jump ${diffs.maxOrNull()} px >= $maxSingleDumpHeight px", (diffs.maxOrNull() ?: 0) < maxSingleDumpHeight)
+        }
     }
 
-    private fun SemanticsNode.flatten(): Sequence<SemanticsNode> = sequence {
-        yield(this@flatten)
-        children.forEach { yieldAll(it.flatten()) }
-    }
-
-    private fun SemanticsNode.hasText(value: String): Boolean =
-        config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains(value) } == true
+    private fun SemanticsNode.flatten(): Sequence<SemanticsNode> = sequence { yield(this@flatten); children.forEach { yieldAll(it.flatten()) } }
+    private fun SemanticsNode.hasText(value: String): Boolean = config.getOrNull(SemanticsProperties.Text)?.any { it.text.contains(value) } == true
 
     private companion object {
         const val DocumentName = "fixture-document.pdf"

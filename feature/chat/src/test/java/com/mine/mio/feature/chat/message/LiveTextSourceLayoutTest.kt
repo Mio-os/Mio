@@ -100,7 +100,7 @@ class LiveTextSourceLayoutTest {
             assertTrue("Completion flushed the unread source", shown().length < LongBody.length)
             var frames = 0
             compose.waitUntil(30000) { frame(); frames++; shown() == LongBody }
-            assertTrue("Delivery exceeded the source budget: $frames", frames < 1100)
+            assertTrue("Delivery should finish briskly without robotic crawl: $frames", frames in 3..120)
             assertEquals(LongBody, shown())
         } finally { compose.mainClock.autoAdvance = true }
     }

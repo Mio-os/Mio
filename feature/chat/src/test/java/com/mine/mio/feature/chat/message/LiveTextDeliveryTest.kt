@@ -1,23 +1,25 @@
 package com.mine.mio.feature.chat.message
 
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveTextDeliveryTest {
-    @Test fun aParsedPrefixCanAdvanceWhileANewerSnapshotIsStillParsing() {
-        val delivery = LiveTextDelivery().apply {
-            source = "already parsed"
-            presented = 4
-            measured = 4
-            settled = true
-        }
-        assertTrue(delivery.canAdvance("already parsed plus newer input"))
-        assertFalse(delivery.canAdvance("replaced input"))
-        delivery.settled = false
-        assertFalse(delivery.canAdvance("already parsed plus newer input"))
-        delivery.settled = true
-        delivery.presented = 8
-        assertFalse(delivery.canAdvance("already parsed plus newer input"))
+    @Test fun adaptiveCatchUpPacesSmallAndLargeBurstsSmoothly() {
+        // 小增量按时间比例顺滑推进，不等像素高度锁步
+        val small = nextLiveTextCount(current = 10, target = 20, deltaMs = 16L)
+        assertTrue("Expected smooth partial advance for small burst, got $small", small in 11..19)
+        assertEquals(20, nextLiveTextCount(current = 10, target = 20, deltaMs = LiveTextCatchUpMs))
+
+        // 超大单包受单帧字符上限约束，绝不 1 帧砸完，但能多帧快速冲出
+        val large = nextLiveTextCount(current = 0, target = 5_000, deltaMs = 16L)
+        assertEquals(MaxLiveTextCharsPerFrame, large)
+    }
+
+    @Test fun safeTextPrefixEndNeverSplitsSurrogatePair() {
+        val text = "A\uD83D\uDE00B" // A + 😀 (2 UTF-16 code units) + B
+        assertEquals(1, safeTextPrefixEnd(text, 2))
+        assertEquals(3, safeTextPrefixEnd(text, 3))
+        assertEquals(4, safeTextPrefixEnd(text, 99))
     }
 }

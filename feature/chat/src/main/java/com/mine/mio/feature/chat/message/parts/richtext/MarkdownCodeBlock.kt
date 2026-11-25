@@ -140,7 +140,6 @@ private fun CodeBody(source: MarkdownCodeSource) {
     val previewCode = if (needsPreview) source.preview else source.code
     var showViewer by remember(source.code) { mutableStateOf(false) }
     val highlighted = rememberHighlightedAsync(code = previewCode, language = source.language, colors = colors)
-    val liveSource = com.mine.mio.feature.chat.message.LocalLiveTextSource.current
     Column {
         Box(
             modifier = Modifier
@@ -155,7 +154,7 @@ private fun CodeBody(source: MarkdownCodeSource) {
                 lineHeight = CodeLineHeight,
                 color = MaterialTheme.textColors.primary,
                 modifier = Modifier.horizontalScroll(rememberScrollState()).then(selection?.modifier ?: Modifier),
-                onTextLayout = { selection?.onTextLayout?.invoke(it); liveSource?.measuredText(it) },
+                onTextLayout = selection?.onTextLayout ?: {},
             )
         }
         if (needsPreview) {

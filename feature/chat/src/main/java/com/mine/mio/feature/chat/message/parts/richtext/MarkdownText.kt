@@ -30,7 +30,6 @@ import com.mine.mio.feature.chat.message.LocalReadBodySlice
 import com.mine.mio.feature.chat.message.ReadSlice
 import com.mine.mio.feature.chat.message.LocalReadPart
 import com.mine.mio.feature.chat.message.ReadPart
-import com.mine.mio.feature.chat.message.LocalLiveTextSource
 import com.mine.mio.feature.chat.message.LocalReadOrdinal
 import com.mine.mio.feature.chat.message.inlineSelectionText
 import com.mine.mio.feature.chat.message.trackReadBlock
@@ -72,7 +71,7 @@ fun MarkdownText(
         if (!markdownEnabled) {
             // Markdown 渲染关闭：整段退化为纯文本（不解析，公式/粗体/列表/代码块一律按原文换行显示）
             PlainMarkdownText(
-                text = presentedPlainText(content),
+                text = content,
                 style = style,
                 color = color,
                 overflow = TextOverflow.Visible,
@@ -82,18 +81,15 @@ fun MarkdownText(
             val part = LocalReadPart.current
             val slice = LocalReadBodySlice.current?.takeIf { it.section == ReadSlice.Body && part?.part == it.part }
             val prepared = slice?.artifact ?: LocalPreparedMarkdown.current?.artifact(part?.part, content, latexEnabled)
-            val displayed = prepared?.let { DisplayedMarkdown(content, it) }
+            val artifact = prepared
                 ?: rememberMarkdownArtifact(content, latexEnabled, bodyStreaming, parseInBackground, finishing, part)
-            val artifact = displayed?.artifact
             if (artifact == null) {
                 val text = if (paginate && !bodyStreaming) content.take(UncachedBodyPreviewChars) else content
                 if (slice == null || slice.range.first == 0) {
-                    PlainMarkdownText(text = presentedPlainText(text), color = color, style = style, modifier = modifier)
+                    PlainMarkdownText(text = text, color = color, style = style, modifier = modifier)
                 }
                 return@ProvideTextStyle
             }
-            val displayedBlocks = presentedMarkdownBlocks(checkNotNull(displayed).source, artifact)
-            val liveSource = LocalLiveTextSource.current
             // #40 HTML 空白语义：块距全走样式（12dp ≈ 半行高），空白行字符不再供给间距；纯空白节点不产出组合件。
             Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(MarkdownBlockGap)) {
                 CompositionLocalProvider(
@@ -101,7 +97,7 @@ fun MarkdownText(
                     LocalRichNodeIndex provides artifact.nodeIndex,
                     LocalMarkdownArtifact provides artifact,
                 ) {
-                    val blocks = displayedBlocks
+                    val blocks = artifact.stableBlocks
                     if (slice != null) {
                         RestoredMarkdownSection(artifact, slice, hazeState, htmlEnabled)
                         return@CompositionLocalProvider
@@ -122,9 +118,7 @@ fun MarkdownText(
                     val stagePages = inChatList && part != null && usePages
                     val visibleEnd = if (stagePages) stagedBodyEnd(artifact, requestedEnd) else requestedEnd
                     for (index in 0 until visibleEnd) {
-                        CompositionLocalProvider(LocalLiveTextSource provides liveSource?.takeIf { index == visibleEnd - 1 }) {
-                            ReadableMarkdownBlock(blocks[index], index, hazeState, htmlEnabled)
-                        }
+                        ReadableMarkdownBlock(blocks[index], index, hazeState, htmlEnabled)
                     }
                     if (visibleEnd < blocks.size) {
                         BodyLoadMoreRow(
@@ -223,14 +217,11 @@ private fun PlainMarkdownText(
     val styled = if (fonts === CustomTextFonts.System) null else fonts.rememberText(text)
     val selection = if (styled == null) inlineSelectionText(text) else inlineSelectionText(styled)
     val annotated = selection?.text ?: styled
-    val source = LocalLiveTextSource.current
     if (annotated == null) {
-        Text(text, modifier, color = color, style = style, overflow = overflow,
-            onTextLayout = { source?.measuredText(it) })
+        Text(text, modifier, color = color, style = style, overflow = overflow)
     } else {
         Text(annotated, modifier.then(selection?.modifier ?: Modifier), color = color,
-            style = style, overflow = overflow,
-            onTextLayout = { selection?.onTextLayout?.invoke(it); source?.measuredText(it) })
+            style = style, overflow = overflow, onTextLayout = selection?.onTextLayout ?: {})
     }
 }
 

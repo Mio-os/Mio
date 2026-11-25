@@ -2,6 +2,7 @@ package com.mine.mio.feature.chat.message
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
@@ -23,7 +24,7 @@ internal class FollowState(
 
     val isFollowing: Boolean get() = mode == FollowMode.Following
 
-    var visibleWriters = 0
+    var visibleWriters: Int by mutableIntStateOf(0)
         internal set
     private var returningFollower = false
     private var holdingRead = false

@@ -13,8 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
-import androidx.compose.ui.layout.Remeasurement
-import androidx.compose.ui.layout.RemeasurementModifier
 import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateMeasurement
@@ -111,14 +109,7 @@ internal class StreamTailPlacement(
     private val follow: FollowState,
     private val touch: ListTouchFlag,
     private val scope: CoroutineScope,
-    private val isReading: () -> Boolean = { false },
 ) {
-    private var remeasurement: Remeasurement? = null
-    val measureModifier: Modifier = object : RemeasurementModifier {
-        override fun onRemeasurementAvailable(remeasurement: Remeasurement) {
-            this@StreamTailPlacement.remeasurement = remeasurement
-        }
-    }
     val bottomPadding: Int get() = list.layoutInfo.afterContentPadding
     val viewportHeight: Int get() = list.layoutInfo.let { it.viewportEndOffset - it.afterContentPadding }
     val protectsHomeRead: Boolean get() = follow.protectsHomeRead
@@ -139,32 +130,6 @@ internal class StreamTailPlacement(
     }
 
     fun writing(start: Boolean) { follow.visibleWriters += if (start) 1 else -1 }
-
-    // Source growth is already bounded. Commit its measurement and ordinary relative follow
-    // inside one mutation so no pre-draw can see the new height at the old scroll position.
-    suspend fun commitTextGrowth(rowKey: String, commit: () -> Unit) {
-        val measure = remeasurement
-        val last = list.layoutInfo.visibleItemsInfo.lastOrNull()
-        if (measure == null || !follow.isFollowing || isReading() || touch.touching || list.isScrollInProgress ||
-            last?.key != rowKey || last.index != list.layoutInfo.totalItemsCount - 1) {
-            commit()
-            return
-        }
-        var committed = false
-        try {
-            list.scrollOrYield {
-                scroll {
-                    commit()
-                    committed = true
-                    measure.forceRemeasure()
-                    val growth = list.layoutInfo.lastItemOverhangPx(bottomPadding.toFloat())
-                    if (growth != null && growth.isFinite() && growth > 0f) scrollBy(growth)
-                }
-            }
-        } finally {
-            if (!committed) commit()
-        }
-    }
 
     private val pending = linkedSetOf<StreamBlockNode>()
     private var job: Job? = null

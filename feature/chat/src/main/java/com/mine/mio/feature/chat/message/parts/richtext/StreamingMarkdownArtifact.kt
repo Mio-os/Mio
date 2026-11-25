@@ -12,9 +12,7 @@ import androidx.compose.runtime.snapshotFlow
 import com.mine.mio.feature.chat.message.ReadPart
 import kotlinx.coroutines.flow.conflate
 
-internal data class DisplayedMarkdown(val source: String, val artifact: MarkdownArtifact)
-
-// The source travels with the parse: a new input cannot acknowledge an older background result.
+// 历史列表首绑读缓存，未命中时后台解析；流式中间稿不回写共享 LRU，收尾定稿原位转正入库防闪烁。
 @Composable
 internal fun rememberMarkdownArtifact(
     content: String,
@@ -23,20 +21,20 @@ internal fun rememberMarkdownArtifact(
     parseInBackground: Boolean,
     finishing: Boolean,
     part: ReadPart?,
-): DisplayedMarkdown? {
+): MarkdownArtifact? {
     val previous = remember(part, latex) { PresentedStreamArtifact(latex) }
     if (!streaming) {
         val settled = remember(previous, content) {
             previous.get(content)?.also { MarkdownParseCache.put(content, latex, it) }
         }
         if (!parseInBackground) return remember(content, latex) {
-            DisplayedMarkdown(content, settled ?: parseToArtifactCached(content, latex))
+            settled ?: parseToArtifactCached(content, latex)
         }
         var cached by remember(content, latex) { mutableStateOf(settled ?: MarkdownParseCache.get(content, latex)) }
         LaunchedEffect(content, latex) {
             if (cached == null) cached = loadMarkdownArtifact(content, latex)
         }
-        return cached?.let { DisplayedMarkdown(content, it) }
+        return cached
     }
     var loaded by remember(previous) {
         val initial = previous.get(content) ?: if (parseInBackground) {
@@ -44,7 +42,7 @@ internal fun rememberMarkdownArtifact(
         } else {
             parseToArtifactCached(content, latex, cacheResult = false)
         }
-        mutableStateOf(initial?.also { previous.set(content, it) }?.let { DisplayedMarkdown(content, it) })
+        mutableStateOf(initial?.also { previous.set(content, it) })
     }
     if (part != null) DisposableEffect(previous) {
         previous.mount(part)
@@ -54,9 +52,8 @@ internal fun rememberMarkdownArtifact(
     LaunchedEffect(previous, finishing) {
         if (finishing) return@LaunchedEffect
         snapshotFlow { latestContent }.conflate().collect { text ->
-            val parsed = previous.get(text) ?: loadMarkdownArtifact(text, latex, cacheResult = false)
+            loaded = previous.get(text) ?: loadMarkdownArtifact(text, latex, cacheResult = false)
                 .also { previous.set(text, it) }
-            loaded = DisplayedMarkdown(text, parsed)
         }
     }
     return loaded
