@@ -312,6 +312,21 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── HistoryBodyPages.kt · 为长历史回复的正文与卡片生成稳定行，读位段落独立成行。
 │   │       │   │   ├── SavedScrollStore.kt · 会话读位内存和最后会话落盘；停手去抖，退后台提交待写位置。
 │   │       │   │   ├── JumpToBottomFab.kt · 脱离且可向后滚动时显示回底按钮，点击事件由列表交给统一滚动控制器。
+│   │       │   │   ├── document/          · AST-first 语义文档、源区间映射与 HTML 上下文适配。
+│   │       │   │   │   ├── DocumentIdentity.kt · 逻辑 part 身份、文档标识、源版本及显示选项。
+│   │       │   │   │   ├── MarkdownSourceMap.kt · S0/S1/S2/S3 四坐标分段区间映射与关系组合。
+│   │       │   │   │   ├── ChatDocument.kt · 不可变文档、块、行内语义及来源关系模型。
+│   │       │   │   │   ├── MarkdownPreprocess.kt · 半标签、围栏和公式预处理及 S1 到 S2 映射。
+│   │       │   │   │   ├── MarkdownAstInline.kt · 行内 AST 到语义节点，保留引用上下文、公式与源范围。
+│   │       │   │   │   ├── MarkdownAstBlocks.kt · 块级 AST 到语义块，HTML 共同作用域进入专用适配器。
+│   │       │   │   │   ├── ChatDocumentCompiler.kt · 文档编译、追加前缀复用和稳定块槽位对账。
+│   │       │   │   │   ├── DocumentSelectionText.kt · 文档可选文本投影及 S2 到 S3 来源对应。
+│   │       │   │   │   └── html/
+│   │       │   │   │       ├── HtmlContextAdapter.kt · HTML 共同作用域转语义块，保留文档引用、节点来源与既有清洗保文语义。
+│   │       │   │   │       ├── HtmlSourceMap.kt · 生成 HTML 到 S2 的来源片段、实体转换与逐批删串映射。
+│   │       │   │   │       ├── HtmlSourceText.kt · 节点局部解码、空白折叠与公式顺序消费，保留真实来源及替换关系。
+│   │       │   │   │       ├── HtmlSourceDocument.kt · Jsoup 节点位置映回 S2，边缘裁剪和节点文本来源对齐。
+│   │       │   │   │       └── HtmlStyleMapper.kt · HTML 样式与标签到行内样式及对齐语义的映射。
 │   │       │   │   └── parts/             · 内容块（分段渲染）
 │   │       │   │       ├── MessagePartBlocks.kt · 消息块分组和入场序号、工具回显图配对及卡序号映射。
 │   │       │   │       ├── MessageFold.kt     · 块装箱折叠策略（2026-10-17 三拍立项 → 方案.md〔冻结〕；**2026-11-04 DSH turn-process 语义对齐修订**，用户拍板「该删就删」——块数阈值全撤）：纯派生态不落库——**流式态恒不折**（过程块全直显 = DSH 详细档活轮行为）+ **完成态全收只保最终正文**〔= DSH 的 answer：无 tool-call 的最终内容步；无正文不保底，纯链/中断任务照收，气泡只剩盒头卡〕+ 粘性块〔Image/Document/Summary〕永不进盒保序 + 无块数门槛（单思考链也折，唯一免折 = 盒空）；FoldResult 盒/内联/boxAt 插位/三项计数 + foldKey 稳定键（链块取首步身份、流式尾步增长不变）；9 例单测
@@ -513,6 +528,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/parts/A2uiTextFieldTest.kt · A2UI TextField 渲染器纯函数契约单测（8 例）：variant→键盘类型（Number/Obscured/ShortText/LongText）+ `checks` 首条失败优先于 regexp + 空串不判 regexp + 合法值两道全过
 │   │   │       ├── message/parts/ToolDiffTest.kt · 工具 diff 解析单测（10 例，2026-10-19 → design/功能/工具diff预览/方案.md）：edit 多行红前绿后 / 空 new_text 纯删除（徽章零值省略）/ write 全绿带覆盖标注 / delete 单行红 / move 红一行绿一行 / 超 50 行截断但徽章计数取截断前真值 / 单行超 500 字加省略号 / CRLF 归一 / 坏 JSON 与空参回退 null / 白名单外与缺参与非字符串原语回退 null
 │   │   │       ├── message/parts/ManualExpansionTest.kt · 验证手动展开一次测量、取消、恢复展开与实际高度交接。
+│   │   │       ├── message/document/HtmlSourceMappingTest.kt · HTML 属性、链接、实体、公式、代码与删串/裁剪的可见源区间回归。
 │   │   │       ├── message/parts/RestoredReadingEntryLayoutTest.kt · 验证流程与 A2UI 源码展开恢复不重发阅读，保留新的显式回底意图。
 │   │   │       ├── composer/ContextRingSweepTest.kt · 上下文环角度单测 4 例（2026-10-22）：输入/输出按窗口百分比换算 / 合计超 100% 只夹角度（先保输入、输出吃剩余）/ 输入满格输出 0 / 窗口 0 与负 token 归零
 │   │   │       ├── composer/ComposerPillWaveformTest.kt · 验证响度采样顺序、幅度范围、历史快照与静音回落。

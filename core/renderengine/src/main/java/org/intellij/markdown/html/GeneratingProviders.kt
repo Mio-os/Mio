@@ -106,7 +106,11 @@ class CodeSpanGeneratingProvider: GeneratingProvider {
         val nodes = node.children.subList(1, node.children.size - 1)
         val output = nodes.joinToString(separator = "") { HtmlGenerator.leafText(text, it, false) }.trim()
         visitor.consumeTagOpen(node, "code")
-        visitor.consumeHtml(output)
+        // [Mio patch] A detached range view avoids reparenting original content nodes.
+        val source = nodes.takeIf { it.isNotEmpty() }?.let {
+            LeafASTNode(node.type, it.first().startOffset, it.last().endOffset)
+        }
+        visitor.consumeHtml(output, source)
         visitor.consumeTagClose("code")
     }
 }
@@ -176,7 +180,7 @@ internal class HtmlBlockGeneratingProvider : GeneratingProvider {
     override fun processNode(visitor: HtmlGenerator.HtmlGeneratingVisitor, text: String, node: ASTNode) {
         for (child in node.children) {
             if (child.type in listOf(MarkdownTokenTypes.EOL, MarkdownTokenTypes.HTML_BLOCK_CONTENT)) {
-                visitor.consumeHtml(child.getTextInNode(text))
+                visitor.consumeHtml(child.getTextInNode(text), child) // [Mio patch] Raw HTML keeps its S2 interval.
             }
         }
         visitor.consumeHtml("\n")
@@ -202,7 +206,7 @@ internal class CodeFenceGeneratingProvider : GeneratingProvider {
         for (child in childrenToConsider) {
             if (state == 1 && child.type in listOf(MarkdownTokenTypes.CODE_FENCE_CONTENT,
                     MarkdownTokenTypes.EOL)) {
-                visitor.consumeHtml(HtmlGenerator.trimIndents(HtmlGenerator.leafText(text, child, false), indentBefore))
+                visitor.consumeHtml(HtmlGenerator.trimIndents(HtmlGenerator.leafText(text, child, false), indentBefore), child) // [Mio patch] Code line origin.
                 lastChildWasContent = child.type == MarkdownTokenTypes.CODE_FENCE_CONTENT
             }
             if (state == 0 && child.type == MarkdownTokenTypes.FENCE_LANG) {

@@ -1,3 +1,10 @@
+## 2026-11-25 · 接手收口 HTML 可见文字来源映射
+
+- 将按显示文字反搜源码的 `AstVisibleSourceCursor` 替换为“生成 HTML 段来源 → 删串投影 → Jsoup 节点位置 → 节点内转换”单一路径；属性里的同名文字、链接目标及先前节点不能冒充正文来源。
+- vendored 生成器新增可选来源回调，默认 HTML 输出保持原样；实体、转义、空白和公式保留局部原子区间，边缘克隆保留节点位置，style/script 仍按原语义删除。原始 CRLF 留至既有空白折叠，修复全量验证发现的源区间变粗。
+- [HtmlSourceMappingTest](../../feature/chat/src/test/java/com/mine/mio/feature/chat/message/document/HtmlSourceMappingTest.kt) 新增 19 项永久回归，含 10 组默认/来源跟踪 HTML 逐字对照；四轮独立探针 31/31 通过。五模块合计 2,069 项，失败/错误/跳过均为 0；`:app:compileDebugKotlin`、`lineGate` 硬门、`popoverGate`、`agentBoundaryGate` 通过。
+- 本次承接文档编译模块的必要未跟踪依赖；未改原方案、未操作 UI、未出包或装机。K2 与主列表扁平化仍按原台账，不以本次局部通过代替整链验收。
+
 ## 2026-11-25 · 新增 UI 与主聊天链路综合重构评审稿（原稿保留，未开工）
 
 - 新增 `UI交互展示统一/综合重构方案.md`，归并双方独立设计与交叉评审：编译 v1 删除非追加后缀复用/反向引用图，两种表面策略前置并列验证，Step 0 保持轻量；补齐身份、四坐标、消费者游标、完整提交键、固定目标布局和首现职责。

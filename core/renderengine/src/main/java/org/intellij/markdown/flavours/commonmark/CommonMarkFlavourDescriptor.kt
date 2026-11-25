@@ -54,7 +54,7 @@ open class CommonMarkFlavourDescriptor(protected val useSafeLinks: Boolean = tru
             MarkdownElementTypes.HTML_BLOCK to HtmlBlockGeneratingProvider(),
             MarkdownTokenTypes.HTML_TAG to object : GeneratingProvider {
                 override fun processNode(visitor: HtmlGenerator.HtmlGeneratingVisitor, text: String, node: ASTNode) {
-                    visitor.consumeHtml(node.getTextInNode(text))
+                    visitor.consumeHtml(node.getTextInNode(text), node) // [Mio patch] Raw HTML tag origin.
                 }
             },
 
@@ -101,7 +101,7 @@ open class CommonMarkFlavourDescriptor(protected val useSafeLinks: Boolean = tru
                         if (useSafeLinks) makeXssSafeDestination(it) else it
                     }
                     visitor.consumeTagOpen(node, "a", "href=\"$linkDestination\"")
-                    visitor.consumeHtml(linkLabel)
+                    visitor.consumeHtml(linkLabel, org.intellij.markdown.ast.LeafASTNode(node.type, node.startOffset + 1, node.endOffset - 1)) // [Mio patch] Label excludes angle delimiters.
                     visitor.consumeTagClose("a")
                 }
 
@@ -136,9 +136,9 @@ open class CommonMarkFlavourDescriptor(protected val useSafeLinks: Boolean = tru
 
                     for (child in node.children) {
                         if (child.type == MarkdownTokenTypes.CODE_LINE) {
-                            visitor.consumeHtml(HtmlGenerator.trimIndents(HtmlGenerator.leafText(text, child, false), 4))
+                            visitor.consumeHtml(HtmlGenerator.trimIndents(HtmlGenerator.leafText(text, child, false), 4), child) // [Mio patch] Indented code line origin.
                         } else if (child.type == MarkdownTokenTypes.EOL) {
-                            visitor.consumeHtml("\n")
+                            visitor.consumeHtml("\n", child) // [Mio patch] This newline exists in the source.
                         }
                     }
 

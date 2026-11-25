@@ -10,6 +10,8 @@ internal class ExtractedMarkup(
     val css: List<String>,
     // 异常记录（提取量 / 未配平），并入 SanitizedDisplay.anomalies。
     val anomalies: List<String>,
+    // 每次删串前坐标中的删除范围；HTML 来源映射按相同顺序投影，显示字符串保持既有语义。
+    val removals: List<List<IntRange>> = emptyList(),
 )
 
 internal object HtmlStyleExtractor {
@@ -22,20 +24,28 @@ internal object HtmlStyleExtractor {
     fun extract(html: String): ExtractedMarkup {
         val anomalies = mutableListOf<String>()
         val css = mutableListOf<String>()
+        val removals = mutableListOf<List<IntRange>>()
+        fun record(pattern: Regex, text: String) {
+            removals += pattern.findAll(text).map { it.range }.toList()
+        }
+        record(CLOSED_STYLE, html)
         var out = CLOSED_STYLE.replace(html) { match ->
             css += match.groupValues[1]
             ""
         }
+        record(CLOSED_SCRIPT, out)
         out = CLOSED_SCRIPT.replace(out, "")
         if (css.isNotEmpty()) anomalies += "style-extracted=${css.size}/${css.sumOf { it.length }}"
         if (OPEN_STYLE.containsMatchIn(out)) {
+            record(OPEN_STYLE, out)
             out = OPEN_STYLE.replace(out, "")
             anomalies += "style-unclosed"
         }
         if (OPEN_SCRIPT.containsMatchIn(out)) {
+            record(OPEN_SCRIPT, out)
             out = OPEN_SCRIPT.replace(out, "")
             anomalies += "script-unclosed"
         }
-        return ExtractedMarkup(out, css, anomalies)
+        return ExtractedMarkup(out, css, anomalies, removals)
     }
 }

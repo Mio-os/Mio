@@ -78,7 +78,7 @@ open class GFMFlavourDescriptor(
                         // (though it's "OK" according to CommonMark spec)
                         if (node.getParentOfType(MarkdownElementTypes.LINK_LABEL,
                                         MarkdownElementTypes.LINK_TEXT) != null) {
-                            visitor.consumeHtml(linkText)
+                            visitor.consumeHtml(linkText, node) // [Mio patch] GFM autolink label origin.
                             return
                         }
 
@@ -96,7 +96,7 @@ open class GFMFlavourDescriptor(
                             if (useSafeLinks) makeXssSafeDestination(it) else it
                         }
                         visitor.consumeTagOpen(node, "a", "href=\"$normalizedDestination\"")
-                        visitor.consumeHtml(link)
+                        visitor.consumeHtml(link, node) // [Mio patch] Entity-converted label keeps its source interval.
                         visitor.consumeTagClose("a")
                     }
 
