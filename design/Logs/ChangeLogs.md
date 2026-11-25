@@ -1,3 +1,11 @@
+## 2026-11-25 · 离屏回归补强与流式布局静默收尾
+
+- `FastGrowthFollowLayoutTest` 改为在程序滚动锁内同步提交增长，先断言新尺寸已测量、有限大幅越线或真实末项 `+Infinity` 已发生且仍 Following，再释放锁验证追底，消除旧布局已贴底导致的假通过。
+- 新增 `StreamFollowSettlingLayoutTest` 5例，使用生产 `streamContentSize` 默认弹簧逐帧测量：立即增长、迟到最终布局、writer晚结束、静默后静态展开、延长收尾期间用户滑离。旧逻辑复现立即增长最终残留4px；生成结束400ms后提交最终布局时，第640ms误脱跟、最终离底508px。
+- 收尾由固定600ms截止改为生成和可见字流结束后等待列表布局连续静默600ms，尺寸补间和补滚继续延后退出；本轮结束停止监听，静态展开不重开白名单，手势与读位门控不变。两组失败回归修复后均保持跟随并最终0px贴底。
+- 验证：本次相关8项通过；当前工作区聊天模块527项通过（含并行媒体卡任务的2项测试，其源码未纳入本提交），历史滚动专项45项通过；`:app:compileDebugKotlin`、`:feature:chat:lintDebug`（0 Error）、`lineGate`硬门（9个既有Screen软提示）、`popoverGate`、`agentBoundaryGate`通过。红绿对照、完整测试报告与验证摘要留于 `out/follow-boundary-20261125/`。
+- 同步FILETREE及两份渲染成品文档。按用户要求未出包、未装机；未操作真机UI、未破坏数据。后续界面验收：长回复结束保持贴底，上滑阅读不被拉回，静态展开保住读位。
+
 ## 2026-11-25 · 修复流式内容快速增长误取消跟随
 
 - `MessageListScrollEffects.kt` 的 `FollowTick` 纳入 `listState.isScrollInProgress`，显式区分用户手势（`touching || userScroll`）与程序自滚：在流式追底白名单且无用户介入时，程序滚动重叠或大块增长把末项暂推至视口底外（`overhang = +Infinity`）一律保持 `Following` 并在滚停后立即补追，不再落入 `onOverhang` / `startDetached` 误取消跟随；同步将 `PostStreamPinGraceMs` 宽限由 400ms 扩至 600ms，覆盖大块末段 `animateContentSize` 收尾。用户拖拽/惯性上滑、静态展开卡片脱离与 Home 返回读位保护契约均原样保留。

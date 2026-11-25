@@ -20,10 +20,12 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.log.ProbeGate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 
 // 跟随带（dp）：末条底边探出锚线超过此值 = 脱离（软阈值，MUI 150px / stick-to-bottom 70px 同量级）
@@ -38,7 +40,7 @@ private const val BottomTolerancePx = 8
 // 主动钉底阈值（px）：探出锚线超过此值才补滚（吸收亚像素噪声）
 private const val PinThresholdPx = 0.5f
 
-// 流式收尾宽限期（ms）：覆盖生成结束瞬间快捷栏/统计行 220ms 展开入场与大块尺寸补间收尾，过后即退出自动追底白名单
+// 生成与可见字流结束后，布局连续静默此时长才退出本轮追底；尺寸补间与补滚会重新计时。
 private const val PostStreamPinGraceMs = 600L
 
 private data class FollowTick(
@@ -90,6 +92,7 @@ internal fun readAnchorIndex(
 // 它把底钉成滚动原点，item 内增长必然顶走上方读位，滚动侧补偿结构性晚一帧必成两帧振荡）。
 // 程序滚动只剩显式意图（发送回底 / 回底 FAB）与跟随钉底，全部挂起式让位手势；无 fire-and-forget 电平。
 @Composable
+@OptIn(FlowPreview::class)
 internal fun MessageListScrollEffects(
     listState: LazyListState,
     followState: FollowState,
@@ -117,14 +120,14 @@ internal fun MessageListScrollEffects(
     val latestSendId by rememberUpdatedState(sentMessageId)
     var handledSend by rememberSaveable(sid) { mutableStateOf<String?>(null) }
 
-    // 流式收尾宽限态：历史会话初始为 false；在生成与前台字流追赶全部结束后短暂放行补间与尾栏入场贴底
+    // 历史会话不开放收尾；本轮布局静默后停止观察，静态展开不能重新打开白名单。
     val streamActive = generating || followState.visibleWriters > 0
     var streamSettling by remember(sid) { mutableStateOf(streamActive) }
-    LaunchedEffect(sid, streamActive) {
+    LaunchedEffect(listState, sid, streamActive) {
         if (streamActive) {
             streamSettling = true
         } else if (streamSettling) {
-            delay(PostStreamPinGraceMs)
+            snapshotFlow { listState.layoutInfo }.debounce(PostStreamPinGraceMs).first()
             streamSettling = false
         }
     }
