@@ -24,7 +24,7 @@ object DefaultPresetFactory {
     val STRUCTURAL_MARKERS = setOf("worldInfoBefore", "worldInfoAfter", "chatHistory")
 
     // 内置条目的宏站位（单一权威源）：marker=false 普通内容条目，默认内容 = 对应卡字段宏；
-    // StPresetMapper 导入换算与 BootstrapService 存量形状自愈同源取此表。
+    // StPresetMapper 导入换算与专用预设的卡字段开关同源取此表。
     val CARD_FIELD_MACRO = mapOf(
         "charDescription" to "{{description}}",
         "charPersonality" to "{{personality}}",
@@ -50,6 +50,21 @@ object DefaultPresetFactory {
 
     // 内置默认预设（BootstrapService 播种入口）：与 create() 同口径，开箱即用
     fun createMinimal(): TavernPreset = build(enabled = DEFAULT_ENABLED)
+
+    // 专用预设保留标准条目，仅关闭指定条目并在标准槽位前插入独立扩展。
+    fun createExtended(
+        disabled: Set<String> = emptySet(),
+        before: Map<String, List<PresetEntry>> = emptyMap(),
+    ): TavernPreset {
+        val base = create()
+        val entries = buildList {
+            base.entries.forEach { entry ->
+                addAll(before[entry.identifier].orEmpty())
+                add(entry.copy(enabled = entry.enabled && entry.identifier !in disabled))
+            }
+        }.mapIndexed { index, entry -> entry.copy(entryIndex = index) }
+        return base.copy(entries = entries)
+    }
 
     private fun build(enabled: Set<String>) = TavernPreset(
         id = DEFAULT_PRESET_ID,

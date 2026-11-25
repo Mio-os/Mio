@@ -1,19 +1,15 @@
 package com.mine.mio.infra
 
 import com.mine.mio.core.model.Assistant
-import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.mio.core.model.MEMORY_PRESET_ID
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.StartupSnapshot
-import com.mine.mio.core.model.ZCODE_PRESET_ID
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.MaintenanceGate
-import com.mine.mio.core.domain.prompt.preset.DefaultPresetFactory
-import com.mine.mio.core.domain.prompt.preset.DevPresets
-import com.mine.mio.core.domain.prompt.preset.MemoryPresets
+import com.mine.mio.core.domain.prompt.preset.BuiltinPresetSeeder
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.domain.repository.PresetRepository
@@ -57,7 +53,7 @@ class BootstrapService(
         // 播种旁路：只服务首启「新聊天」态，不挡会话校验；判空须用 assistantsNow 直查（Flow 快照可能拿到写前旧值）
         val seeding = launch {
             seedProviders()
-            seedBuiltinPreset()
+            BuiltinPresetSeeder.seed(presetRepo)
             seedAutomationTasks()
             if (assistantRepo.assistantsNow().isEmpty()) {
                 Builtin.assistants.forEach { assistantRepo.upsert(it) }
@@ -158,26 +154,6 @@ class BootstrapService(
         updatedAt = now,
     )
 
-    // 播种三枚内置预设（默认预设 / Code / 整理记忆）：缺则播种，幂等。
-    private suspend fun seedBuiltinPreset() {
-        seedPreset(BUILTIN_PRESET_ID, DefaultPresetFactory.DEFAULT_NAME) { DefaultPresetFactory.createMinimal() }
-        seedPreset(ZCODE_PRESET_ID, DevPresets.ZCODE_NAME) { DevPresets.createZcode() }
-        seedPreset(MEMORY_PRESET_ID, MemoryPresets.MEMORY_NAME) { MemoryPresets.createConversation() }
-    }
-
-    // 播种单枚内置预设：缺则播种，名称不一致时纠偏。
-    private suspend fun seedPreset(
-        id: String,
-        name: String,
-        build: () -> com.mine.mio.core.model.TavernPreset,
-    ) {
-        val existing = presetRepo.getById(id)
-        if (existing == null) {
-            presetRepo.upsert(build().copy(id = id, name = name))
-            return
-        }
-        if (existing.name != name) presetRepo.upsert(existing.copy(name = name))
-    }
 }
 
 // 内置初始数据：作为「首次播种」落库

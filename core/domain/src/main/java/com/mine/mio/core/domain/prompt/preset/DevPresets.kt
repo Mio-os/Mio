@@ -4,34 +4,26 @@ import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.core.model.TavernPreset
 
 // 内置编码 Agent 预设（Code）：
-// 对齐主流 Coding Agent 分层结构（主提示词 / 角色与用户 / 工程与工具纪律 / 单一条目运行上下文 / 历史）；
+// 保留默认标准条目，另加编程主提示词、工程与工具纪律、运行上下文；
 // 行为纪律保留英文原文（模型遵从度），条目名称中文。
 object DevPresets {
 
     const val ZCODE_NAME = "Code"
 
-    fun createZcode(): TavernPreset = TavernPreset(
-        id = DefaultPresetFactory.DEFAULT_PRESET_ID,
-        name = ZCODE_NAME,
-        entries = listOf(
-            text(0, "main", "主提示词", CODE_MAIN),
-            box(1, "worldInfoBefore", "世界书（前）"),
-            text(2, "personaAndChar", "用户与角色", "{{persona}}\n\n{{description}}"),
-            text(3, "codeDiscipline", "工程与工具纪律", CODE_DISCIPLINE),
-            text(4, "runtimeContext", "运行上下文", "{{executionEnvironment}}\n\n{{project_instructions}}\n\n{{skill}}"),
-            box(5, "worldInfoAfter", "世界书（后）"),
-            box(6, "chatHistory", "聊天历史"),
+    fun createZcode(): TavernPreset = DefaultPresetFactory.createExtended(
+        disabled = setOf("charPersonality", "scenario", "dialogueExamples"),
+        before = mapOf(
+            "worldInfoBefore" to listOf(text("codeMain", "编程主提示词", CODE_MAIN)),
+            "worldInfoAfter" to listOf(
+                text("codeDiscipline", "工程与工具纪律", CODE_DISCIPLINE),
+                text("runtimeContext", "运行上下文", "{{executionEnvironment}}\n\n{{project_instructions}}\n\n{{skill}}"),
+            ),
         ),
-    )
+    ).copy(name = ZCODE_NAME)
 
-    private fun text(index: Int, identifier: String, name: String, content: String) = PresetEntry(
-        entryIndex = index, identifier = identifier, name = name,
+    private fun text(identifier: String, name: String, content: String) = PresetEntry(
+        entryIndex = 0, identifier = identifier, name = name,
         role = "system", content = content, systemPrompt = true,
-    )
-
-    private fun box(index: Int, identifier: String, name: String) = PresetEntry(
-        entryIndex = index, identifier = identifier, name = name,
-        role = "system", marker = true, systemPrompt = true,
     )
 
     private val CODE_MAIN = """

@@ -1780,11 +1780,12 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── preset/         · ST 预设引擎（对照 st_pipeline/assembler.py 展开段逐语义复刻；验收 = preset_golden.json 9 用例〔卡字段条目与 wi_format 两面已按 B 方案手工修订，勿用生成器重刷〕，见 PresetGoldenTest）
 │   │   │       │   ├── PresetExpander.kt · prompt_order 展开循环：未启用/槽位空/空内容/OK 中文轨迹 + chatHistory 深度注入（clamp 公式、role 2→assistant 1→user、WIDepth·d{depth} 槽标）+ marker∧槽位在表才取槽位（jailbreak 缺键回落预设自带词）；ChatHistoryLine/PresetMsg 携带 reasoning/thinkingSignatures 思考回传载荷原样过展开器（2026-11-10，同 segments 待遇不读写）
 │   │   │       │   ├── StPresetMapper.kt · 导入预设注入条目，忽略外部旧请求与触发场景字段。.
-│   │   │       │   ├── MemoryPresets.kt · 整理记忆预设工厂：三级记忆作用域（session / assistant / global）× 两栏（comprehensive / profile）判定与读写规范。
-│   │   │       │   ├── DefaultPresetFactory.kt · 默认预设与新建模板工厂（14 项结构：常用内置槽位默认开启，enhanceDefinitions / Gen-UI / 插件开发默认关闭）+ 宏站位映射与结构槽清单。
+│   │   │       │   ├── MemoryPresets.kt · 整理记忆预设：保留公共条目并关闭卡字段宏，独立 memoryDiscipline 承载三级作用域与两栏整理规范。
+│   │   │       │   ├── DefaultPresetFactory.kt · 默认与专用预设共用的标准条目工厂、扩展插入入口、宏站位映射及结构槽清单。
+│   │   │       │   ├── BuiltinPresetSeeder.kt · 内置预设播种与已知存量结构对齐，保留用户编辑，不持续同步模板。
 │   │   │       │   ├── GenUiInstructions.kt · 内置 Gen-UI 提示词，定义 Direct JSON、同回复卡片 ID、可用组件、静态卡和表单提交示例。
 │   │   │       │   ├── PluginDevInstructions.kt · 内置插件开发提示词（归属默认预设，位于 Gen-UI 下方，默认关闭）：覆盖 manifest 契约、三档围栏、全量异步 mio.* API、跨进程 V8（ES2023+）规范与交付流程。
-│   │   │       │   ├── DevPresets.kt · Code 编码 Agent 预设工厂：主提示词、用户与角色、全门禁工程与工具纪律、单条目运行上下文（executionEnvironment + project_instructions + skill）与结构槽。
+│   │   │       │   ├── DevPresets.kt · Code 预设：保留公共条目，独立编程主指令、工具纪律与运行上下文，用户设定与角色描述各自可编辑。
 │   │   │       │   └── StPresetExporter.kt · 导出预设注入条目及正则扩展。.
 │   │   │       └── card/           · SillyTavern 角色卡解析（容器层忠实 loader.py + 内嵌资产导入；CharX/BYAF/YAML 不在客户端范围）
 │   │   │           ├── AssistantCardMapper.kt · Assistant↔卡字段唯一映射点（五处手抄收口）：fromCard/overlay（导卡建助手/整卡导入，**七字段**〔2026-11-11 卡字段裁剪：系统指令/附加信息/昵称/群聊开场白九项退役〕；本机壳 id+modelId/avatar 空与本地配置保留分治）/ toCardFields（导出方向，CharacterCardWriter 消费）/ pipelineCardOf（管线卡六字段）/ macroContextOf（播种宏上下文）
@@ -1903,7 +1904,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── PresetGoldenTest.kt · golden 单测：读 preset_golden.json（9 用例，Python assembler.build() 生成基准；卡字段条目与 wi_format 两面已按 B 方案手工修订，勿用生成器重刷），Kotlin 跑 StPresetMapper→PresetExpander 逐字节断言轨迹/msgs/参数包；repo-miss 轨迹行按文档化偏差过滤
 │   │       │   │   ├── PresetExpanderBehaviorTest.kt · 展开行为单测 3 例：marker∧槽位双条件的槽位回退（marker=false 用自有 content / marker=true 槽位缺键回落自带词 / 槽位有键取槽位）、同位深度组按传入顺序保序、内置默认预设「开箱即用」验收（顺序/停用项/宏站位条目与轨迹全量）
 │   │       │   │   ├── PresetMapperBehaviorTest.kt · 导入导出行为单测 11 例：repo-miss 导入期丢弃保位、role 缺失轨迹偏差（Python 打印 None）、缺 enabled 键=停用、未挂载块偏移追加、组选择/首组回退、重复 identifier 后者覆盖、prompt 字段映射、模板/实用 12 键即弃+采样映射、卡字段 marker 转宏站位、导出 12 键不落+内置正则 extensions 往返、prompts[] 只写 identifier 且裸 UUID 往返恒等
-│   │       │   │   ├── DevPresetsTest.kt · 开发预设结构单测：ZCode 条目面与顺序、盒子只三（世界书两槽+聊天历史）、{{persona}}/{{description}} 宏站位、systemPrompt 全真守卫、纪律文本关键词钉住（interactive agent / surrounding code）+ **工具纪律门禁全覆蓋（5 处 `{{hasTool::}}` 必备；指名工具但不过门禁 = 失败，防组被关/工具改名后静默过期成假声明）**
+│   │       │   │   ├── DevPresetsTest.kt · 内置预设与默认标准条目对齐、独立扩展位置、启停差异、连续索引及工具门禁测试。
+│   │       │   │   ├── BuiltinPresetSeederTest.kt · 内置播种、存量对齐、用户编辑保留、合并块拆分与幂等测试。
 │   │       │   │   └── PresetTestSupport.kt · 预设行为测试共用夹具（非测试类，顶层 internal）：stJson（解析内联 ST 导出 JSON）+ pe（造预设条目：idx/identifier/content/marker/enabled/role）
 │   │       │   ├── pipeline/
 │   │       │   │   ├── PresetRequestBoundaryTest.kt · 验证预设只改变消息、切模型改变请求参数，区分温度 0 与空值。
