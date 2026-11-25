@@ -82,11 +82,22 @@ class FastGrowthFollowLayoutTest {
         scope.launch { listState.scroll { gate.await() } }
         compose.waitUntil(3_000) { listState.isScrollInProgress }
 
-        tailHeightDp = 700
-        compose.waitForIdle()
-        assertTrue("Programmatic scroll + >24dp growth must not falsely detach", followState.isFollowing)
-
-        gate.complete(Unit)
+        try {
+            compose.runOnIdle { tailHeightDp = 700 }
+            compose.waitForIdle()
+            compose.runOnIdle {
+                val layout = listState.layoutInfo
+                val tail = layout.visibleItemsInfo.last()
+                val overhang = layout.lastItemOverhangPx(0f)
+                assertTrue("The grown tail must have been measured", tail.size > layout.viewportSize.height)
+                assertTrue("The held scroll must expose a finite large overhang",
+                    overhang != null && overhang.isFinite() && overhang > layout.viewportSize.height / 2f)
+                assertTrue("The programmatic scroll must still own the mutation", listState.isScrollInProgress)
+                assertTrue("Programmatic scroll + >24dp growth must not falsely detach", followState.isFollowing)
+            }
+        } finally {
+            gate.complete(Unit)
+        }
         compose.waitUntil(3_000) {
             !listState.isScrollInProgress && (listState.layoutInfo.lastItemOverhangPx(0f) ?: 999f) <= 2f
         }
@@ -100,6 +111,7 @@ class FastGrowthFollowLayoutTest {
         var middleHeightDp by mutableIntStateOf(160)
         lateinit var listState: LazyListState
         lateinit var followState: FollowState
+        lateinit var scope: CoroutineScope
 
         compose.setContent {
             MioTheme {
@@ -108,6 +120,7 @@ class FastGrowthFollowLayoutTest {
                 followState = remember { FollowState(with(density) { FollowBandDp.toPx() }, with(density) { AttachBandDp.toPx() }) }
                 val touchFlag = remember { ListTouchFlag() }
                 val positions = remember { BodyReadPositions() }
+                scope = rememberCoroutineScope()
                 MessageListScrollEffects(
                     listState = listState, followState = followState, touchFlag = touchFlag, sid = "s2",
                     savedScroll = null, probeSlot = 0, bottomPaddingPx = 0f, generating = true,
@@ -124,10 +137,27 @@ class FastGrowthFollowLayoutTest {
         compose.waitForIdle()
         assertTrue(followState.isFollowing)
 
-        middleHeightDp = 1200
+        val gate = CompletableDeferred<Unit>()
+        scope.launch { listState.scroll { gate.await() } }
+        compose.waitUntil(3_000) { listState.isScrollInProgress }
+        try {
+            compose.runOnIdle { middleHeightDp = 1200 }
+            compose.waitForIdle()
+            compose.runOnIdle {
+                val layout = listState.layoutInfo
+                assertTrue("The grown middle row must have been measured",
+                    layout.visibleItemsInfo.first { it.index == 2 }.size > layout.viewportSize.height)
+                assertTrue("Growth must push the true last row outside the viewport",
+                    layout.lastItemOverhangPx(0f) == Float.POSITIVE_INFINITY)
+                assertTrue("The programmatic scroll must still own the mutation", listState.isScrollInProgress)
+                assertTrue("An offscreen tail during programmatic scroll must retain Following", followState.isFollowing)
+            }
+        } finally {
+            gate.complete(Unit)
+        }
         compose.waitUntil(3_000) {
             val ov = listState.layoutInfo.lastItemOverhangPx(0f)
-            ov != null && ov.isFinite() && ov <= 2f
+            !listState.isScrollInProgress && ov != null && ov.isFinite() && ov <= 2f
         }
         assertTrue("Pushing last row offscreen during streaming must chase tail, not detach", followState.isFollowing)
     }
