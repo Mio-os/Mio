@@ -9,11 +9,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -60,14 +60,15 @@ class FastGrowthFollowLayoutTest {
                 listState = rememberLazyListState(initialFirstVisibleItemIndex = 3)
                 followState = remember { FollowState(with(density) { FollowBandDp.toPx() }, with(density) { AttachBandDp.toPx() }) }
                 val touchFlag = remember { ListTouchFlag() }
+                val scroll = remember { MessageScrollController(listState, followState, touchFlag) }
                 val positions = remember { BodyReadPositions() }
                 scope = rememberCoroutineScope()
                 MessageListScrollEffects(
-                    listState = listState, followState = followState, touchFlag = touchFlag, sid = "s1",
-                    savedScroll = null, probeSlot = 0, bottomPaddingPx = 0f, generating = true,
+                    scroll = scroll, sid = "s1",
+                    savedScroll = null, probeSlot = 0, bottomPaddingPx = 0f,
                     sentMessageId = null, hasNewer = false, positions = positions, messages = messages, rows = rows,
                 )
-                LazyColumn(Modifier.width(360.dp).height(500.dp).trackListTouch(touchFlag), state = listState) {
+                LazyColumn(Modifier.width(360.dp).height(500.dp).trackListTouch(touchFlag).nestedScroll(scroll.userInput), state = listState) {
                     items(messages.size, key = { messages[it].id }) { index ->
                         val h = if (index == messages.lastIndex) tailHeightDp else 180
                         Box(Modifier.fillMaxWidth().height(h.dp))
@@ -119,14 +120,15 @@ class FastGrowthFollowLayoutTest {
                 listState = rememberLazyListState(initialFirstVisibleItemIndex = 3)
                 followState = remember { FollowState(with(density) { FollowBandDp.toPx() }, with(density) { AttachBandDp.toPx() }) }
                 val touchFlag = remember { ListTouchFlag() }
+                val scroll = remember { MessageScrollController(listState, followState, touchFlag) }
                 val positions = remember { BodyReadPositions() }
                 scope = rememberCoroutineScope()
                 MessageListScrollEffects(
-                    listState = listState, followState = followState, touchFlag = touchFlag, sid = "s2",
-                    savedScroll = null, probeSlot = 0, bottomPaddingPx = 0f, generating = true,
+                    scroll = scroll, sid = "s2",
+                    savedScroll = null, probeSlot = 0, bottomPaddingPx = 0f,
                     sentMessageId = null, hasNewer = false, positions = positions, messages = messages, rows = rows,
                 )
-                LazyColumn(Modifier.width(360.dp).height(500.dp).trackListTouch(touchFlag), state = listState) {
+                LazyColumn(Modifier.width(360.dp).height(500.dp).trackListTouch(touchFlag).nestedScroll(scroll.userInput), state = listState) {
                     items(messages.size, key = { messages[it].id }) { index ->
                         val h = if (index == 2) middleHeightDp else 160
                         Box(Modifier.fillMaxWidth().height(h.dp))
@@ -163,10 +165,9 @@ class FastGrowthFollowLayoutTest {
     }
 
     @Test
-    fun userScrollUpDuringStreamingStillDetaches() {
+    fun userScrollUpDuringFollowingStillDetaches() {
         val messages = sampleMessages(8)
         val rows = messages.indices.map { MessageReadRow(it) }
-        var generating by mutableStateOf(true)
         lateinit var listState: LazyListState
         lateinit var followState: FollowState
 
@@ -176,13 +177,15 @@ class FastGrowthFollowLayoutTest {
                 listState = rememberLazyListState(initialFirstVisibleItemIndex = 7)
                 followState = remember { FollowState(with(density) { FollowBandDp.toPx() }, with(density) { AttachBandDp.toPx() }) }
                 val touchFlag = remember { ListTouchFlag() }
+                val scroll = remember { MessageScrollController(listState, followState, touchFlag) }
                 val positions = remember { BodyReadPositions() }
                 MessageListScrollEffects(
-                    listState = listState, followState = followState, touchFlag = touchFlag, sid = "s3",
-                    savedScroll = null, probeSlot = 0, bottomPaddingPx = 0f, generating = generating,
+                    scroll = scroll, sid = "s3",
+                    savedScroll = null, probeSlot = 0, bottomPaddingPx = 0f,
                     sentMessageId = null, hasNewer = false, positions = positions, messages = messages, rows = rows,
                 )
-                LazyColumn(Modifier.width(360.dp).height(400.dp).testTag("list").trackListTouch(touchFlag), state = listState) {
+                LazyColumn(Modifier.width(360.dp).height(400.dp).testTag("list")
+                    .trackListTouch(touchFlag).nestedScroll(scroll.userInput), state = listState) {
                     items(messages.size, key = { messages[it].id }) {
                         Box(Modifier.fillMaxWidth().height(160.dp))
                     }
@@ -194,6 +197,6 @@ class FastGrowthFollowLayoutTest {
 
         compose.onNodeWithTag("list").performTouchInput { swipeDown() }
         compose.waitForIdle()
-        assertFalse("User dragging up during streaming must still detach", followState.isFollowing)
+        assertFalse("User dragging up while following must still detach", followState.isFollowing)
     }
 }

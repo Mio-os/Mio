@@ -7,7 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichBlockOrdinals
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
+import com.mine.mio.feature.chat.message.parts.richtext.richcontent.rememberRichContentActivator
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichContentContext
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichBlockId
@@ -86,7 +86,7 @@ internal fun MarkdownCodeBlockElement(
         )
     } else {
         val html = route == RichRoute.HtmlSource
-        val activate = LocalRichContentActivator.current
+        val activate = rememberRichContentActivator()
         MarkdownCodeBlock(
             source = source,
             modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),

@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import com.mine.mio.feature.chat.message.ListAnchor
+import com.mine.mio.feature.chat.message.LocalListAnchor
 import org.jsoup.nodes.Element
 import java.util.IdentityHashMap
 
@@ -23,7 +25,23 @@ internal data class RichContentContext(
 internal val LocalRichContentCoordinator = compositionLocalOf<RichContentCoordinator?> { null }
 
 // 激活器（宿主 requestActivation；null = 未装配 ⇒ 长按/展开钮不露出激活层）。
-internal val LocalRichContentActivator = compositionLocalOf<((RichActivationRequest) -> Unit)?> { null }
+internal val LocalRichContentActivator = compositionLocalOf<((RichActivationRequest, (() -> Unit)?) -> Unit)?> { null }
+
+// 卡内捕获所属列表；全屏层在列表树外，由宿主在收层时释放这一次点击的读位。
+@Composable
+internal fun rememberRichContentActivator(): ((RichActivationRequest) -> Unit)? {
+    val activate = LocalRichContentActivator.current ?: return null
+    val anchor = LocalListAnchor.current
+    return remember(activate, anchor) {
+        { request -> activate(request, beginRichReading(anchor)) }
+    }
+}
+
+private fun beginRichReading(anchor: ListAnchor?): (() -> Unit)? {
+    if (anchor == null) return null
+    val token = anchor.beginReading(detachFollow = true)
+    return { anchor.endReading(token) }
+}
 
 // 消息侧语境（ProvideRichContentContext 提供；null = 无消息语境 ⇒ 路由照旧〔Preview/摘要等〕）。
 internal val LocalRichContentContext = compositionLocalOf<RichContentContext?> { null }

@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.feature.chat.message.LocalListAnchor
+import com.mine.mio.feature.chat.message.rememberReadingToken
 
 // [Mio patch] A2UI 卡片 TextField 渲染器（2026-11-14）——替换官方 MaterialA2uiBasicCatalogV1TextField。
 // 理由：卡片里的输入框必须与全 App 同一件（`EditorTextField` 派发单行/多行），否则卡内框圆角 4dp、
@@ -51,6 +54,8 @@ internal object MioA2uiTextField : A2uiBasicCatalogV1.TextField {
         val external = value.orEmpty()
         var draft by remember { mutableStateOf(external) }
         LaunchedEffect(external) { if (external != draft) draft = external }
+        var focused by remember { mutableStateOf(false) }
+        rememberReadingToken(active = focused, listAnchor = LocalListAnchor.current)
 
         val longText = variant == A2uiBasicCatalogV1.TextField.Variant.LongText
         val error = a2uiFieldError(draft, checks) {
@@ -64,7 +69,7 @@ internal object MioA2uiTextField : A2uiBasicCatalogV1.TextField {
                 draft = it
                 onValueChange(it)
             },
-            modifier = modifier.then(Modifier.fillMaxWidth()),
+            modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus },
             minLines = if (longText) A2uiLongTextMinLines else 1,
             maxLines = if (longText) A2uiLongTextMaxLines else 1,
             enabled = enabled,

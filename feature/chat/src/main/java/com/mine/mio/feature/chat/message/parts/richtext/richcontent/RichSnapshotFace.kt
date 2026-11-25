@@ -42,7 +42,7 @@ internal fun SnapshotFace(
     onCopy: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val activator = LocalRichContentActivator.current
+    val activator = rememberRichContentActivator()
     val onActivate: (() -> Unit)? = activator?.let { invoke ->
         { invoke(RichActivationRequest.Mermaid(spec, payload.svg)) }
     }
