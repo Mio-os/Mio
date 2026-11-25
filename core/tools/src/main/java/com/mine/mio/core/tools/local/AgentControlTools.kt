@@ -34,8 +34,7 @@ class AgentListTool(private val deps: AgentToolDeps) : Tool {
 
     override val definition = ToolDefinition(
         name = "agent_list",
-        description = "列出当前会话的全部子代理及其运行状态（运行中/空闲）。" +
-            "agent_send / agent_interrupt 用返回里的 id 指定子代理。",
+        description = "列出当前会话最近 20 个子代理的 ID、名称与运行状态。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {})
@@ -67,9 +66,8 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
 
     override val definition = ToolDefinition(
         name = "agent_send",
-        description = "给一个已存在的子代理发后续消息（追问 / 补充指令 / 让它继续做）。" +
-            "子代理结合原有上下文处理。工具派发的子代理会向父会话回报，自动化子会话的续聊结果保存在子会话。" +
-            "只能发给空闲的子代理；在跑的先等它完成或用 agent_interrupt 停止。",
+        description = "向当前会话下的空闲子代理发送后续指令，沿用其历史上下文并继续执行。" +
+            "工具派发的子代理向父会话回报，自动化子会话的续聊结果保存在子会话。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -79,7 +77,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                         "agent_id",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "目标子代理 id（agent_list 或 agent_run 返回的 id）")
+                            put("description", "目标子代理 ID")
                         },
                     )
                     put(
@@ -93,7 +91,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                         "summary",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "这条补充指令的简短摘要（≤60 字，子代理页实时展示用；可省略）")
+                            put("description", "后续指令摘要，最多 60 字；可省略")
                         },
                     )
                 },
@@ -156,7 +154,7 @@ class AgentInterruptTool(private val deps: AgentToolDeps) : Tool {
 
     override val definition = ToolDefinition(
         name = "agent_interrupt",
-        description = "停止一个正在运行的子代理（任务已失效 / 方向错了时止损，不再烧 token）。已空闲的子代理无需停止。",
+        description = "停止当前会话下指定子代理的运行；已空闲时不作变更。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -166,7 +164,7 @@ class AgentInterruptTool(private val deps: AgentToolDeps) : Tool {
                         "agent_id",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "目标子代理 id（agent_list 或 agent_run 返回的 id）")
+                            put("description", "目标子代理 ID")
                         },
                     )
                 },

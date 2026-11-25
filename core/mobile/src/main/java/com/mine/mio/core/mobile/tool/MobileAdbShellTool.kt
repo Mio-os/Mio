@@ -21,7 +21,7 @@ class MobileAdbShellTool(private val adb: MobileAdb) : Tool {
     override val definition = ToolDefinition(
         name = "mobile_adb_shell",
         description = "以 ADB（shell）权限执行一条命令（需 Shizuku 已授权；调用审批按会话权限档位执行）。" +
-            "用于无障碍与常规工具做不到的系统级操作：am start（打开非导出页面）/ pm grant / dumpsys / settings 等。" +
+            "用于系统级操作：am start（按系统权限启动 Activity）/ pm grant / dumpsys / settings 等。" +
             "非零退出码不是错误——原样回填 exit=N 供你自纠。",
         inputSchema = buildJsonObject {
             put("type", "object")

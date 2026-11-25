@@ -166,10 +166,7 @@ class WorldBookUpdateTool(private val deps: AppConfigDeps) : Tool {
 class WorldBookEntryUpsertTool(private val deps: AppConfigDeps) : Tool {
     override val definition = ToolDefinition(
         name = "worldbook_entry_upsert",
-        description = "新增或修改一个世界书条目（给 entry_id 且存在 = 改，省略或不存在 = 新建）。" +
-            "字段：title/keys/keysecondary/content/enabled/constant/selective/selective_logic/" +
-            "position(BEFORE|AFTER|AN_TOP|AN_BOTTOM|AT_DEPTH|EM_TOP|EM_BOTTOM|OUTLET)/depth/role(0system 1user 2assistant)/" +
-            "sort_order/probability/use_probability/case_sensitive/match_whole_words。只改你给的键。",
+        description = "新增或修改一个世界书条目。entry_id 存在时只修改给出的字段，省略或不存在时新建。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -185,10 +182,10 @@ class WorldBookEntryUpsertTool(private val deps: AppConfigDeps) : Tool {
                     put("constant", buildJsonObject { put("type", "boolean"); put("description", "常驻（无需关键词）") })
                     put("selective", buildJsonObject { put("type", "boolean"); put("description", "启用副关键词逻辑") })
                     put("selective_logic", buildJsonObject { put("type", "integer"); put("description", "0=AND_ANY 1=NOT_ALL 2=NOT_ANY 3=AND_ALL") })
-                    put("position", buildJsonObject { put("type", "string"); put("description", "注入位置枚举名") })
+                    put("position", buildJsonObject { put("type", "string"); put("description", "注入位置：BEFORE/AFTER/AN_TOP/AN_BOTTOM/AT_DEPTH/EM_TOP/EM_BOTTOM/OUTLET") })
                     put("depth", buildJsonObject { put("type", "integer"); put("description", "AT_DEPTH 的深度") })
-                    put("role", buildJsonObject { put("type", "integer"); put("description", "深度注入角色 0/1/2") })
-                    put("sort_order", buildJsonObject { put("type", "integer"); put("description", "排序键（默认 100）") })
+                    put("role", buildJsonObject { put("type", "integer"); put("description", "深度注入角色：0=system，1=user，2=assistant") })
+                    put("sort_order", buildJsonObject { put("type", "integer"); put("description", "排序键；新建默认取当前最大值加 1（空书为 100），修改时省略则保留") })
                     put("probability", buildJsonObject { put("type", "integer"); put("description", "触发概率 0..100") })
                     put("use_probability", buildJsonObject { put("type", "boolean"); put("description", "是否按概率触发") })
                     put("case_sensitive", buildJsonObject { put("type", "boolean"); put("description", "关键词大小写敏感") })

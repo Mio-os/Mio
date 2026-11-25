@@ -56,14 +56,14 @@ private class BrowserReadTool(
 ) : Tool {
     override val definition = browserToolDef(
         name = "browser_read",
-        description = "对齐 url_content 读取当前已打开活页（带登录态与 SPA 动态渲染结果）：支持转 Markdown、原始 HTML DOM 或纯文本，可按 CSS selector 限定区域，支持 slice 字符截取与 script（line:行区间、/正则/ 或 regex:正则）搜索。",
+        description = "读取当前已打开活页（带登录态与 SPA 动态渲染结果）：支持 Markdown、HTML DOM 或纯文本，可按 CSS selector 限定区域，用 slice 截取或 script（line:行区间、/正则/、regex:正则）搜索。最终工具回传总文本上限 24000 字符，超出时中间内容截断；大正文请分段读取。",
         access = ToolAccess.READ,
     ) {
         field("format", "输出格式，默认 markdown", "markdown", "html", "text")
         field("selector", "可选 CSS 选择器；仅明确知道目标选择器时填写，不确定直接省略读整页，勿猜测")
         field("slice", "可选字符截取：2000 = 从头取 2000 字；1000-3000 = 区间；5000- = 到末尾")
         field("script", "可选筛选：line:10-30 取行区间；/正则/ 或 regex:正则（支持 /pattern/i）搜索匹配行")
-        intField("max_chars", "可选单次最大返回字符数，默认 24000，上限 80000", min = 500, max = 80_000)
+        intField("max_chars", "正文提取字符上限，默认 24000、最高 80000；最终回传连同元数据仍受 24000 字符上限约束", min = 500, max = 80_000)
     }
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -155,7 +155,7 @@ private class BrowserWaitTool(private val session: BrowserSession) : Tool {
         field("condition", "等待条件类型",
             "text_appear", "text_disappear", "selector_appear", "selector_disappear", "url_contains", "ms")
         field("value", "条件值（文本、CSS 选择器或 URL 子串；condition=ms 时可省略）")
-        intField("timeout_ms", "超时或等待毫秒数（默认 5000；条件等待上限 15000，ms 上限 5000）", min = 50, max = 15_000)
+        intField("timeout_ms", "超时或等待毫秒数：条件等待默认 5000、上限 15000；ms 默认 1000、上限 5000", min = 50, max = 15_000)
     }
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {

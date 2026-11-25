@@ -68,13 +68,13 @@ private fun augmentSchema(schema: JsonObject, addBackground: Boolean, addNotify:
         if (addBackground) {
             put(ARG_BACKGROUND, buildJsonObject {
                 put("type", "boolean")
-                put("description", "设为 true 且服务端返回异步长任务时转入后台作业并立即返 job_id；默认 false 前台等待。")
+                put("description", "设为 true 且服务端返回异步长任务时转后台并立即返回 job_id；默认 false 前台等待。后台完成后默认自动通知，无需反复查询。")
             })
         }
         if (addNotify) {
             put(ARG_NOTIFY, buildJsonObject {
                 put("type", "boolean")
-                put("description", "仅 background=true 时生效：完成后是否自动发回执唤醒当前会话，默认 true。")
+                put("description", "仅 background=true 时生效：完成或失败后是否自动通知本会话；默认开启，静默运行默认关闭。")
             })
         }
     }

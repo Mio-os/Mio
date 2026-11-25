@@ -20,7 +20,7 @@ class PresetEntryUpdateTool(private val deps: AppConfigDeps) : Tool {
         name = "preset_entry_update",
         description = "改预设里的单个条目。op：update（改字段）/ add（追加自定义条目）/ delete（删除）/ toggle（启停）/ move（重排到第 to_index 位）。" +
             "update 接受 name/content/role/enabled/mounted/injection_position/injection_depth/injection_order。" +
-            "结构性槽位（marker=true：worldInfoBefore/worldInfoAfter/chatHistory）不可删、正文不参与组装。",
+            "结构性槽位（marker=true）只允许 toggle/move，不允许 update/delete。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -32,15 +32,15 @@ class PresetEntryUpdateTool(private val deps: AppConfigDeps) : Tool {
                     put("name", buildJsonObject { put("type", "string"); put("description", "条目名") })
                     put("content", buildJsonObject { put("type", "string"); put("description", "条目正文（可含宏）") })
                     put("role", buildJsonObject { put("type", "string"); put("description", "system|user|assistant") })
-                    put("enabled", buildJsonObject { put("type", "boolean"); put("description", "是否启用") })
-                    put("mounted", buildJsonObject { put("type", "boolean"); put("description", "是否挂进 prompt_order") })
+                    put("enabled", buildJsonObject { put("type", "boolean"); put("description", "是否启用；add 默认 false，toggle 省略时反转当前值") })
+                    put("mounted", buildJsonObject { put("type", "boolean"); put("description", "是否参与提示词组装；仅 update 可修改，add 固定为 true") })
                     put("injection_position", buildJsonObject { put("type", "integer"); put("description", "深度注入位置（缺省不深度注入）") })
                     put("injection_depth", buildJsonObject { put("type", "integer"); put("description", "深度") })
                     put("injection_order", buildJsonObject { put("type", "integer"); put("description", "同深度排序") })
-                    put("to_index", buildJsonObject { put("type", "integer"); put("description", "move 的目标下标（挂载区内）") })
+                    put("to_index", buildJsonObject { put("type", "integer"); put("description", "move 的目标下标，从 0 开始，按完整条目列表计数；挂载条目最终仍排在未挂载条目前") })
                 },
             )
-            put("required", buildJsonArray { add("preset_id"); add("op") })
+            put("required", buildJsonArray { add("preset_id") })
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
@@ -75,7 +75,7 @@ class PresetEntryUpdateTool(private val deps: AppConfigDeps) : Tool {
         if (idx < 0) return ToolResultContent("❌ 条目不存在（identifier=$identifier）。", isError = true)
         val old = entries[idx]
         if (old.marker && op in setOf("delete", "update")) {
-            return ToolResultContent("❌ 结构性槽位「${old.name}」不可${if (op == "delete") "删除" else "改正文"}（重组装靠它填世界书/历史）。", isError = true)
+            return ToolResultContent("❌ 结构性槽位「${old.name}」只允许启停或移动，不允许 $op。", isError = true)
         }
         when (op) {
             "delete" -> entries.removeAt(idx)

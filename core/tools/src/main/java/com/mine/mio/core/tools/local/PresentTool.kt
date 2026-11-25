@@ -24,9 +24,7 @@ class PresentTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "把一个文件宣告为本次任务的交付物：在对话里产出交付卡（文件名 + 说明 + 打开按钮），" +
-            "用户点开直接进系统查看器。文件须已存在（工作区相对路径 / file:// URI / 绝对路径）。" +
-            "任务产出成品时用它交付；中间文件不要宣告。",
+        description = "将已存在的文件作为本次任务的交付物展示给用户。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(

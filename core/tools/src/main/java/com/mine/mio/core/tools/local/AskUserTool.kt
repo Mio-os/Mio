@@ -28,9 +28,7 @@ class AskUserTool(private val bus: QuestionBus) : Tool {
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "向用户提问以获取确认、选择或缺失信息：对话页弹出选项卡并挂起等待，用户点选或自填后答案回给你继续。" +
-            "可一次问 1..4 个问题（每题单独一张卡逐个作答），适合方案抉择、参数确认等必须用户决定的分叉；" +
-            "不要用它问开放式闲聊（直接正文问即可）。",
+        description = "向用户收集必要确认、选择或缺失信息，等待回答后继续；一次支持 1..4 题。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -40,7 +38,7 @@ class AskUserTool(private val bus: QuestionBus) : Tool {
                         "questions",
                         buildJsonObject {
                             put("type", "array")
-                            put("description", "问题列表（1..4 题），逐题弹卡作答")
+                            put("description", "问题列表（1..4 题），逐题作答")
                             put(
                                 "items",
                                 buildJsonObject {
@@ -70,8 +68,18 @@ class AskUserTool(private val bus: QuestionBus) : Tool {
                                                     put(
                                                         "items",
                                                         buildJsonObject {
-                                                            put("type", "string")
-                                                            put("description", "选项文案，或 {label, description} 对象带说明")
+                                                            put("anyOf", buildJsonArray {
+                                                                add(buildJsonObject { put("type", "string") })
+                                                                add(buildJsonObject {
+                                                                    put("type", "object")
+                                                                    put("properties", buildJsonObject {
+                                                                        put("label", buildJsonObject { put("type", "string") })
+                                                                        put("description", buildJsonObject { put("type", "string") })
+                                                                    })
+                                                                    put("required", buildJsonArray { add("label") })
+                                                                })
+                                                            })
+                                                            put("description", "选项文案；也可用 label 和可选 description 提供说明")
                                                         },
                                                     )
                                                 },

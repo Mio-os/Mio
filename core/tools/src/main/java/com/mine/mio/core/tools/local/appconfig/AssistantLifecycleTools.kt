@@ -33,14 +33,13 @@ class AssistantDeleteTool(private val deps: AppConfigDeps) : Tool {
     override val definition = ToolDefinition(
         name = "assistant_delete",
         description = "删除助手（级联删除其全部会话、记忆、定时任务、待办；不可撤销）。" +
-            "内置默认助手与系统代理不可删（后端会拒绝）。删前先用 assistant_list/get 确认目标，" +
-            "必要时先 ask_user_question 征得用户同意。",
+            "内置默认助手与系统代理不可删除。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
                 "properties",
                 buildJsonObject {
-                    put("assistant_id", buildJsonObject { put("type", "string"); put("description", "要删除的助手 id（不给 = 当前会话助手，风险大，建议显式给）") })
+                    put("assistant_id", buildJsonObject { put("type", "string"); put("description", "要删除的助手 id；省略 = 当前会话所属助手") })
                 },
             )
         },

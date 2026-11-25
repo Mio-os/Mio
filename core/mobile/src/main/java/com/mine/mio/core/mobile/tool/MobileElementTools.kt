@@ -22,8 +22,8 @@ class MobileClickElementTool(private val bridge: MobileBridge) : Tool {
 
     override val definition = ToolDefinition(
         name = "mobile_click_element",
-        description = "按文本/id/描述找到控件并语义点击（performAction，点的是控件本身，抗布局变化；优先于坐标点击）。" +
-            "遍历全部窗口——弹窗/菜单/对话框里的按钮也能点。控件自身不可点时会向上找最近的可点祖先。未命中时返回相近候选。",
+        description = "遍历全部窗口，按文本/id/描述点击首个匹配控件（优先于坐标点击）。" +
+            "控件自身不可点时向上找最近的可点祖先。带 text 查询未命中时提供相近文本候选。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {
@@ -56,7 +56,7 @@ class MobileClickElementTool(private val bridge: MobileBridge) : Tool {
                 emptyList()
             }
             val candidates = if (near.isEmpty()) {
-                "屏幕上没有带文本的控件可作候选"
+                "没有可用的相近文本候选"
             } else {
                 "相近候选：\n${formatHits(near)}"
             }
@@ -77,12 +77,12 @@ class MobileInputTextTool(private val bridge: MobileBridge) : Tool {
 
     override val definition = ToolDefinition(
         name = "mobile_input_text",
-        description = "向屏幕上的输入框输入文本（直接设置输入框内容，支持中文与任意字符）。" +
-            "可选 target_text/target_id/target_desc 先点击定位输入框；不提供目标 = 输入到当前聚焦的输入框。",
+        description = "直接替换输入框文本，不接受空字符串或纯空白。可选 target_text/target_id/target_desc 先点击首个匹配控件；" +
+            "未指定或未命中目标时也继续输入。优先写入聚焦的可编辑框，无聚焦框时选首个可编辑框。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {
-                put("text", schemaProp("string", "要输入的完整文本"))
+                put("text", schemaProp("string", "要替换的完整文本，不能为空或纯空白"))
                 put("target_text", schemaProp("string", "先点击这个文本所在的控件来聚焦输入框（可选）"))
                 put("target_id", schemaProp("string", "按控件 id 定位输入框（可选）"))
                 put("target_desc", schemaProp("string", "按内容描述定位输入框（可选）"))
@@ -111,7 +111,7 @@ class MobileInputTextTool(private val bridge: MobileBridge) : Tool {
             delay(FOCUS_SETTLE_MS)
         }
         val editable = MobileNodeFinder.focusedEditable(bridge.allRoots().ifEmpty { roots })
-            ?: return mobileErr("屏幕上没有聚焦的可编辑输入框；先用 mobile_click_element 点击输入框再输入")
+            ?: return mobileErr("屏幕上没有可编辑输入框")
         return if (MobileNodeFinder.setText(editable, text)) {
             ToolResultContent("已输入 ${text.length} 个字符")
         } else {

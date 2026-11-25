@@ -58,14 +58,14 @@ class PresetListTool(private val deps: AppConfigDeps) : Tool {
 class PresetGetTool(private val deps: AppConfigDeps) : Tool {
     override val definition = ToolDefinition(
         name = "preset_get",
-        description = "读预设结构：头（名称/采样参数）+ 条目索引（下标/identifier/名称/角色/启停/marker/挂载）。" +
-            "默认不含条目正文（可能很长）；要某条正文给 entry_identifier。",
+        description = "读取预设名称、合并相邻 system 消息开关与条目索引。" +
+            "默认不含条目正文；entry_identifier 指定要读取正文的条目。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
                 "properties",
                 buildJsonObject {
-                    put("preset_id", buildJsonObject { put("type", "string"); put("description", "预设 id（preset_list 返回）") })
+                    put("preset_id", buildJsonObject { put("type", "string"); put("description", "预设 id") })
                     put("entry_identifier", buildJsonObject { put("type", "string"); put("description", "要读正文的条目 identifier") })
                 },
             )
@@ -87,15 +87,14 @@ class PresetGetTool(private val deps: AppConfigDeps) : Tool {
 class PresetCreateTool(private val deps: AppConfigDeps) : Tool {
     override val definition = ToolDefinition(
         name = "preset_create",
-        description = "新建预设：template=default 用出厂 12 条目结构；copy_from 给现有预设 id 则整组复制（含其内置正则）。",
+        description = "按默认结构创建预设；copy_from 指定现有预设时，复制其条目和内置正则。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
                 "properties",
                 buildJsonObject {
                     put("name", buildJsonObject { put("type", "string"); put("description", "预设名") })
-                    put("template", buildJsonObject { put("type", "string"); put("description", "default（缺省）") })
-                    put("copy_from", buildJsonObject { put("type", "string"); put("description", "要复制的预设 id（给了就忽略 template）") })
+                    put("copy_from", buildJsonObject { put("type", "string"); put("description", "要复制的预设 id；省略时使用默认结构") })
                 },
             )
             put("required", buildJsonArray { add("name") })
@@ -124,7 +123,7 @@ class PresetCreateTool(private val deps: AppConfigDeps) : Tool {
                 }
             }
         }.fold(
-            onSuccess = { ToolResultContent("✅ 已创建预设 $newId（$name，${created.entries.size} 条）。下一个请求起可绑定生效。") },
+            onSuccess = { ToolResultContent("✅ 已创建预设 $newId（$name，${created.entries.size} 条）。") },
             onFailure = { ToolResultContent("❌ 创建失败：${it.message}", isError = true) },
         )
     }

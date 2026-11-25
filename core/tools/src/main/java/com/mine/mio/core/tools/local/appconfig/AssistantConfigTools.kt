@@ -33,8 +33,7 @@ class AssistantListTool(private val deps: AppConfigDeps) : Tool {
 
     override val definition = ToolDefinition(
         name = "assistant_list",
-        description = "列出全部助手（索引层：id / 名称 / 模型 / 绑定预设 / 私有世界书条目数 / 引用计数）。" +
-            "要读某个助手的角色卡与完整配置，再用 assistant_get。",
+        description = "列出助手索引：id、名称、模型、绑定预设、私有世界书条目数和引用计数。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -77,13 +76,13 @@ class AssistantListTool(private val deps: AppConfigDeps) : Tool {
     }
 }
 
-// 详情：卡七项 + 配置全表 + 绑定解析（模型拿着 id 才能继续调预设/世界书/正则工具）。
+// 助手详情：角色卡、常用配置与绑定解析。
 class AssistantGetTool(private val deps: AppConfigDeps) : Tool {
 
     override val definition = ToolDefinition(
         name = "assistant_get",
-        description = "读一个助手的完整配置：角色卡七项 + 本机配置全表（模型/工具组/绑定/开关/压缩/背景/执行路由）" +
-            "+ 绑定解析（生效预设名、私有世界书 id、引用的书与正则名）。省略 assistant_id = 读当前会话所属助手。",
+        description = "读取助手的角色卡、常用配置与绑定信息；备用开场白每条只返回前 40 字。" +
+            "省略 assistant_id 时读取当前会话所属助手。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -93,7 +92,7 @@ class AssistantGetTool(private val deps: AppConfigDeps) : Tool {
                         "assistant_id",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "助手 id（assistant_list 返回）；省略 = 当前会话所属助手")
+                            put("description", "助手 id；省略 = 当前会话所属助手")
                         },
                     )
                 },
@@ -115,8 +114,7 @@ class AssistantCreateTool(private val deps: AppConfigDeps) : Tool {
 
     override val definition = ToolDefinition(
         name = "assistant_create",
-        description = "新建助手（等价 UI 列表页「新建」）：写一条 assistant 行，未显式给的配置从全局种子物化；" +
-            "可同时填角色卡。返回新 id，之后用 assistant_update 继续改配置、用世界书/正则工具补私有资产。",
+        description = "创建助手，可同时填写角色卡和聊天模型。未覆盖的配置继承全局设置，返回新助手 id。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -150,7 +148,7 @@ class AssistantCreateTool(private val deps: AppConfigDeps) : Tool {
             ?: return ToolResultContent("❌ 缺少 name（助手名必填）。", isError = true)
         val modelId = arguments.strOrNull("model_id") ?: defaultModelId(call)
         if (modelId.isNotBlank() && deps.models.getById(modelId) == null) {
-            return ToolResultContent("❌ 模型不存在（$modelId）；不给 model_id 则自动选首个聊天模型。", isError = true)
+            return ToolResultContent("❌ 模型不存在（$modelId）。", isError = true)
         }
         // 卡字段走与 update 同一条补丁通道（字段表零分叉）
         val (created, _) = AssistantPatch.apply(
@@ -158,14 +156,7 @@ class AssistantCreateTool(private val deps: AppConfigDeps) : Tool {
             arguments,
         )
         return runCatching { deps.assistants.upsert(created) }.fold(
-            onSuccess = {
-                ToolResultContent(
-                    "✅ 已创建助手 ${created.id}（${created.name}）" +
-                        "\n· 模型：${created.modelId.ifBlank { "未绑定（生成前需选模型）" }}" +
-                        "\n· 生效：立即出现在助手列表。角色卡改动对当前会话下一个请求即生效；" +
-                        "绑定类（预设/世界书/正则引用）只影响之后新建的会话。",
-                )
-            },
+            onSuccess = { ToolResultContent("✅ 已创建助手 ${created.id}（${created.name}）。") },
             onFailure = { ToolResultContent("❌ 创建失败：${it.message}", isError = true) },
         )
     }
@@ -181,9 +172,8 @@ class AssistantUpdateTool(private val deps: AppConfigDeps) : Tool {
 
     override val definition = ToolDefinition(
         name = "assistant_update",
-        description = "改助手字段（只改你给的键，其余原样保留 = 读-改-写）。支持角色卡七项 + 本机配置全表（字段见补丁键表）；" +
-            "省略 assistant_id = 改当前会话所属助手。" +
-            "生效：内容类（卡/背景）下一个请求即生效；绑定类（预设/引用/开关/工具组/路由）只影响之后新建的会话。",
+        description = "修改助手的指定字段，其余保留；支持字段见参数。省略 assistant_id 时修改当前会话所属助手。" +
+            "角色卡从下一个请求起生效；模型、绑定、工具组等默认配置只影响之后新建的会话。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -255,9 +245,9 @@ class AssistantUpdateTool(private val deps: AppConfigDeps) : Tool {
         val now = changed.filterNot { it in AssistantPatch.SESSION_SNAPSHOT_KEYS }
         return buildString {
             append("✅ 已写入助手 ${a.id}（${a.name}）：${changed.joinToString(", ")}")
-            if (now.isNotEmpty()) append("\n· 下一个请求起生效（提示词侧，本会话下一步即重拼）：${now.joinToString("、")}")
+            if (now.isNotEmpty()) append("\n· 已更新助手内容：${now.joinToString("、")}；角色卡改动从下一个请求起生效。")
             if (sessionOnly.isNotEmpty()) {
-                append("\n· 仅影响之后新建的会话（当前会话用的是创建时冻结的快照）：${sessionOnly.joinToString("、")}")
+                append("\n· 仅影响之后新建的会话：${sessionOnly.joinToString("、")}")
             }
         }
     }

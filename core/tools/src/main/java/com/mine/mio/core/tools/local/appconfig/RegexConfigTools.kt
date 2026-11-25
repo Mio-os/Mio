@@ -123,7 +123,7 @@ class RegexUpsertTool(private val deps: AppConfigDeps) : Tool {
                     put("disabled", buildJsonObject { put("type", "boolean"); put("description", "是否停用") })
                     put("markdown_only", buildJsonObject { put("type", "boolean"); put("description", "仅显示面生效") })
                     put("prompt_only", buildJsonObject { put("type", "boolean"); put("description", "仅提示词面生效") })
-                    put("substitute_regex", buildJsonObject { put("type", "boolean"); put("description", "替换串本身按正则解析") })
+                    put("substitute_regex", buildJsonObject { put("type", "boolean"); put("description", "兼容字段，仅保存；当前不改变替换行为") })
                     put("run_on_edit", buildJsonObject { put("type", "boolean"); put("description", "编辑消息时也跑") })
                     put("min_depth", buildJsonObject { put("type", "integer"); put("description", "深度下限") })
                     put("max_depth", buildJsonObject { put("type", "integer"); put("description", "深度上限") })
@@ -217,7 +217,7 @@ class RegexDeleteTool(private val deps: AppConfigDeps) : Tool {
 class RegexGroupTool(private val deps: AppConfigDeps) : Tool {
     override val definition = ToolDefinition(
         name = "regex_group",
-        description = "正则组管理。op：list（列出全部组）/ create（name）/ rename（group_id+name）/ delete（group_id，级联删组内脚本）。",
+        description = "管理正则组。list 列出全局组；create 新建全局组；rename 修改指定组名；delete 删除指定组及组内脚本。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -239,13 +239,13 @@ class RegexGroupTool(private val deps: AppConfigDeps) : Tool {
         return when (op) {
             "list" -> {
                 val groups = deps.regexGroups.groupsWithCount.first().filter { it.ownerAssistantId == null }
-                if (groups.isEmpty()) ToolResultContent("当前没有正则组。")
-                else ToolResultContent("正则组 ${groups.size} 个：\n" + groups.joinToString("\n") { "· ${it.id}｜${it.name}｜${it.scriptCount} 条" })
+                if (groups.isEmpty()) ToolResultContent("当前没有全局正则组。")
+                else ToolResultContent("全局正则组 ${groups.size} 个：\n" + groups.joinToString("\n") { "· ${it.id}｜${it.name}｜${it.scriptCount} 条" })
             }
             "create" -> {
                 val name = arguments.strOrNull("name") ?: return ToolResultContent("❌ create 需要 name。", isError = true)
                 runCatching { deps.regexGroups.create(name) }.fold(
-                    onSuccess = { ToolResultContent("✅ 已创建正则组 $it（$name）。用 regex_upsert 带 group_id 往里放脚本。") },
+                    onSuccess = { ToolResultContent("✅ 已创建全局正则组 $it（$name）。") },
                     onFailure = { ToolResultContent("❌ 创建失败：${it.message}", isError = true) },
                 )
             }

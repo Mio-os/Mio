@@ -48,7 +48,7 @@ internal suspend fun bindingNames(deps: AppConfigDeps, a: Assistant): BindingNam
     )
 }
 
-// 详情渲染：卡七项 / 配置全表 / 绑定解析三段（长文本只截预览，全文仍在库里）。
+// 详情渲染：角色卡 / 常用配置 / 绑定解析；备用开场白逐条返回摘要。
 internal fun renderAssistant(a: Assistant, b: BindingNames): String = buildString {
     appendLine("助手 ${a.id}")
     appendLine("【角色卡】")
@@ -59,7 +59,7 @@ internal fun renderAssistant(a: Assistant, b: BindingNames): String = buildStrin
     appendLine("· first_message: ${a.firstMessage.ifBlank { "（空）" }}")
     appendLine("· mes_examples: ${a.mesExamples.ifBlank { "（空）" }}")
     appendLine(
-        "· alternate_greetings: ${a.alternateGreetings.size} 条" +
+        "· alternate_greetings: ${a.alternateGreetings.size} 条（每条前 40 字）" +
             if (a.alternateGreetings.isEmpty()) "" else " → ${a.alternateGreetings.joinToString(" | ") { it.take(40) }}",
     )
     appendLine("【配置】")

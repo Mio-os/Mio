@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 后台作业三件套文案钉形：启动话术、三态状态行、输出切片 offset 语义。
+// 后台作业回执：通知模式、状态行、输出切片 offset 语义。
 class BgResultTextTest {
 
     private val tmpDir = Files.createTempDirectory("bgtext")
@@ -27,11 +27,20 @@ class BgResultTextTest {
     )
 
     @Test
-    fun `启动话术带 jobId 与文件路径`() {
-        val text = BgResultText.started(job(BackgroundJobState.RUNNING))
+    fun `启动回执带 jobId 文件路径与自动通知约定`() {
+        val text = BgResultText.started(job(BackgroundJobState.RUNNING), notify = true)
         assertTrue("bg-x" in text)
         assertTrue("jobs/bg-x.log" in text)
-        assertTrue("workenv_bg_status" in text)
+        assertTrue("完成或失败后会自动通知" in text)
+        assertTrue("结束当前轮" in text)
+        assertTrue("不要反复查询" in text)
+    }
+
+    @Test
+    fun `静默启动回执不承诺自动通知`() {
+        val text = BgResultText.started(job(BackgroundJobState.RUNNING), notify = false)
+        assertTrue("不会自动通知" in text)
+        assertTrue("不要反复查询" in text)
     }
 
     @Test

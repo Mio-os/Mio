@@ -3,6 +3,7 @@ package com.mine.mio.core.tools.local
 import com.mine.mio.core.domain.tool.BackgroundJobCenter
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
 import com.mine.mio.core.domain.tool.JobArtifact
+import com.mine.mio.core.domain.tool.JobCancelAction
 import com.mine.mio.core.domain.tool.JobKind
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCallContext
@@ -75,5 +76,26 @@ class JobControlToolsTest {
         val listed = listTool.invoke(JsonObject(emptyMap()), ctx(listTool)).text
         assertTrue("(媒体)" in listed)
         assertTrue("mio-image://v1/abc" in listed)
+    }
+
+    @Test
+    fun `job_cancel 拒绝不支持的取消并区分停止跟踪`() = runBlocking {
+        val center = FakeCenter(listOf(
+            BackgroundJobSnapshot("comfy", state = "running", startedAt = 1L,
+                kind = JobKind.MEDIA, cancelAction = JobCancelAction.UNSUPPORTED),
+            BackgroundJobSnapshot("video", state = "running", startedAt = 2L,
+                kind = JobKind.MEDIA, cancelAction = JobCancelAction.STOP_TRACKING),
+        ))
+        val tool = JobCancelTool(center)
+        val unsupported = tool.invoke(buildJsonObject { put("job_id", "comfy") }, ctx(tool))
+        assertTrue(unsupported.isError)
+        assertTrue("不支持取消" in unsupported.text)
+        assertTrue(center.cancelled.isEmpty())
+
+        val tracking = tool.invoke(buildJsonObject { put("job_id", "video") }, ctx(tool))
+        assertFalse(tracking.isError)
+        assertTrue("停止跟踪" in tracking.text)
+        assertTrue("远端生成不会因此取消" in tracking.text)
+        assertEquals(listOf("video"), center.cancelled)
     }
 }

@@ -30,8 +30,8 @@ class WorkEnvNativeShellTool(
     override val definition = ToolDefinition(
         name = TOOL_NAME,
         access = com.mine.mio.core.model.ToolAccess.NATIVE,
-        description = "【危险】以应用身份直接执行 Android 系统 shell（/system/bin/sh），不经过 Linux 容器。" +
-            "可读取应用已获授权的全部文件（全局模式下含共享存储与应用私有数据），" +
+        description = "以应用 UID 直接执行 Android 系统 shell（/system/bin/sh），不经过 Linux 容器。" +
+            "可访问应用私有数据与已获授权的共享存储，" +
             "仅在已开启全文件访问和原生 Shell 时可用；调用审批按会话权限档位执行。" +
             "普通文件操作优先用 workenv_* 文件工具，完整 Linux 环境用 workenv_shell。",
         inputSchema = buildJsonObject {
@@ -40,7 +40,7 @@ class WorkEnvNativeShellTool(
                 "properties",
                 buildJsonObject {
                     put("command", prop("shell 命令文本（Toybox/mksh，不是 GNU bash）"))
-                    put("cwd", prop("工作目录（绝对路径，或相对当前工作根）；缺省 = 当前工作根"))
+                    put("cwd", prop("工作目录（绝对路径，或相对会话工作目录）；缺省 = 会话工作目录"))
                     put("timeout_seconds", prop("超时秒数（5..300），缺省 30", type = "integer"))
                 },
             )

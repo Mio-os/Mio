@@ -81,7 +81,7 @@ class MobileFindElementTool(private val bridge: MobileBridge) : Tool {
         name = "mobile_find_element",
         description = "按文本/控件 id/内容描述查找屏幕控件（遍历全部窗口，弹窗/菜单里的控件也能找到），" +
             "返回命中清单（序号、文本、屏幕坐标 bounds 与中心点、可交互标志）。" +
-            "找到后点击优先用 mobile_click_element；坐标兜底用 mobile_tap(x, y)。未命中时返回最相近的候选控件。",
+            "找到后点击优先用 mobile_click_element；坐标兜底用 mobile_tap(x, y)。带 text 查询未命中时提供相近文本候选。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {
@@ -113,7 +113,7 @@ class MobileFindElementTool(private val bridge: MobileBridge) : Tool {
         if (hits.isEmpty()) {
             val near = if (text != null) MobileNodeFinder.nearestTextHits(roots, text, limit) else emptyList()
             val candidates = if (near.isEmpty()) {
-                "屏幕上没有带文本的控件可作候选"
+                "没有可用的相近文本候选"
             } else {
                 "相近候选：\n${formatHits(near)}"
             }
@@ -127,7 +127,7 @@ class MobileGetCurrentAppTool(private val bridge: MobileBridge) : Tool {
 
     override val definition = ToolDefinition(
         name = "mobile_get_current_app",
-        description = "获取当前前台应用：包名、Activity 类名、窗口标题。用于确认操作落在哪个应用、或核对跳转是否成功。",
+        description = "获取无障碍记录的前台包名、最近窗口事件类名（activity 字段，不保证是 Activity）及可用窗口标题。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject { })

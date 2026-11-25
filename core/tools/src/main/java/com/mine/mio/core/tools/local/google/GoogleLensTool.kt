@@ -26,8 +26,7 @@ internal class GoogleLensTool(
 
     override val definition = ToolDefinition(
         name = "google_lens",
-        description = "谷歌识图（以图搜图）：识别图片内容并返回 AI 描述、视觉匹配结果与相似商品。" +
-            "image_source 优先传公网图片直链 URL（最稳）；也支持本地文件路径或 base64 图片数据。",
+        description = "使用 Google Lens 以图搜索，返回可用的图像概览、视觉匹配和商品结果。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(

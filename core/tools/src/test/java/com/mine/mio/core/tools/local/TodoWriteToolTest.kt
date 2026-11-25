@@ -10,6 +10,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -191,7 +194,12 @@ class TodoWriteToolTest {
     @Test
     fun `content 新名与 priority 解析`() = runBlocking {
         val fakes = Fakes().apply { selectionStore.snapshot = com.mine.mio.core.model.StartupSnapshot(sessionId = "s1") }
-        val result = tool(fakes).invokeWith(
+        val write = tool(fakes)
+        val itemSchema = write.definition.inputSchema.getValue("properties").jsonObject
+            .getValue("items").jsonObject.getValue("items").jsonObject
+        assertEquals(listOf("content"), itemSchema.getValue("required").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(setOf("content", "status", "priority"), itemSchema.getValue("properties").jsonObject.keys)
+        val result = write.invokeWith(
             buildJsonObject {
                 put(
                     "items",

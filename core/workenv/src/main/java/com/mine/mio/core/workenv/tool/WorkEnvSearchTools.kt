@@ -95,10 +95,10 @@ class WorkEnvGrepTool(
         name = TOOL_NAME,
         access = com.mine.mio.core.model.ToolAccess.READ,
         description = "按正则搜索工作环境文件内容。output_mode：content（缺省）=「路径:行号: 行内容」；" +
-            "files_with_matches = 去重文件路径清单；count = 每文件命中数（路径: N）。" +
+            "files_with_matches = 去重文件路径清单；count = 每文件在本次扫描窗口内的命中数（路径: N），不是全文件总数。" +
             "context / context_before / context_after 给命中行附上下文（仅 content 模式）；" +
             "head_limit 限单次返回条数（缺省 ${WorkEnvLimits.SEARCH_MAX_RESULTS}），" +
-            "offset 跳过前 N 条翻页（offset+head_limit 至多探到 ${WorkEnvLimits.SEARCH_HARD_CAP} 条）。" +
+            "先扫描至多 offset+head_limit 个原始命中（硬上限 ${WorkEnvLimits.SEARCH_HARD_CAP}），再聚合并按 offset/head_limit 分页；文件清单也受扫描窗口限制。" +
             "自动跳过二进制与超大文件，超长行截断；glob 参数可限定文件范围，ignore_case 忽略大小写。",
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -193,14 +193,14 @@ class WorkEnvGrepTool(
         }
         val page = GrepPages.page(all, offset, headLimit)
         if (page.isEmpty()) {
-            return plain("offset=$offset 超出范围（共 ${all.size} 条，engine=${outcome.engine}）")
+            return plain("offset=$offset 超出本次扫描窗口（聚合后共 ${all.size} 条，engine=${outcome.engine}）")
         }
         val unit = when (mode) {
             MODE_CONTENT -> "条"; else -> "个文件"
         }
         val head = buildString {
-            append("共 ${all.size} $unit（engine=${outcome.engine}）")
-            if (outcome.truncated) append("，扫描达上限 ${WorkEnvLimits.SEARCH_HARD_CAP} 截断")
+            append("本次扫描窗口内共 ${all.size} $unit（engine=${outcome.engine}）")
+            if (outcome.truncated) append("，原始命中已按扫描窗口截断")
             append("，返回第 ${offset + 1}–${offset + page.size} $unit")
             if (GrepPages.hasMore(all.size, offset, page.size, outcome.truncated)) {
                 append("，更多可用 offset=${offset + page.size} 翻页")

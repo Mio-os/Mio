@@ -8,8 +8,10 @@ internal object BgResultText {
     const val RUNNING_NO_OUTPUT = "作业运行中，暂无输出"
     const val SLICE_MAX_CHARS = 20_000
 
-    fun started(job: BackgroundJob): String =
-        "已启动后台作业 jobId=${job.id}（输出由应用保存至 jobs/${job.id}.log；用 workenv_bg_status 查状态，workenv_bg_output 读输出）"
+    fun started(job: BackgroundJob, notify: Boolean): String =
+        "已启动后台作业 jobId=${job.id}（应用日志 jobs/${job.id}.log）。" +
+            (if (notify) "完成或失败后会自动通知。" else "本任务不会自动通知。") +
+            "可以结束当前轮或继续其他任务，不要反复查询状态；结束后按需用 workenv_bg_output 读取输出。"
 
     fun status(job: BackgroundJob): String = when (job.state) {
         BackgroundJobState.RUNNING -> "running · 已运行 ${formatElapsed(job.elapsedMs)} · 应用日志 jobs/${job.id}.log"
@@ -20,7 +22,7 @@ internal object BgResultText {
             "failed · ${job.error ?: "未知原因"} · 用时 ${formatElapsed(job.elapsedMs)} · 应用日志 jobs/${job.id}.log"
         BackgroundJobState.CANCELLED ->
             "cancelled · 已取消 · 用时 ${formatElapsed(job.elapsedMs)}"
-    }
+    } + "\n按需查询，不要反复调用 workenv_bg_status。"
 
     // cancel 工具的回话（RUNNING = 取消请求已发；终态 = 幂等「无需取消」）
     fun cancelResult(job: BackgroundJob): String = when (job.state) {

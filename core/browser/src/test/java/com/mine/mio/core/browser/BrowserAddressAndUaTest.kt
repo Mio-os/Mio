@@ -3,11 +3,34 @@ package com.mine.mio.core.browser
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // 地址栏输入解析与 WebView UA 剥离契约测试（纯 JVM）。
 class BrowserAddressAndUaTest {
+
+    @Test
+    fun `首次打开在创建标签前传递 desktop 设置，省略时使用移动版`() {
+        for (requested in listOf(true, false, null)) {
+            var createdWith: Boolean? = null
+            val tab = selectBrowserOpenTab(null, requested) { desktop ->
+                createdWith = desktop
+                BrowserTabRuntime("new", view = null, bridge = null, desktopMode = desktop)
+            }
+            assertEquals(requested == true, createdWith)
+            assertEquals(requested == true, tab.desktopMode)
+        }
+    }
+
+    @Test
+    fun `复用标签保留未指定的桌面模式并应用显式切换`() {
+        val active = BrowserTabRuntime("existing", view = null, bridge = null, desktopMode = true)
+        assertSame(active, selectBrowserOpenTab(active, null) { error("不应新建标签") })
+        assertTrue(active.desktopMode)
+        assertSame(active, selectBrowserOpenTab(active, false) { error("不应新建标签") })
+        assertFalse(active.desktopMode)
+    }
 
     @Test
     fun `地址栏识别完整 URL、裸域名、本地调试地址与关键词搜索`() {

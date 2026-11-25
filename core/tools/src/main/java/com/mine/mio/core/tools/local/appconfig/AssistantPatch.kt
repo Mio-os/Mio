@@ -15,7 +15,7 @@ internal object AssistantPatch {
 
     data class Applied(val assistant: Assistant, val changed: List<String>)
 
-    // 支持面 = Assistant 数据类全表（四个 UI 编辑页的并集）；字段名用 snake_case 对齐 JSON 习惯。
+    // 支持的助手补丁字段；字段名用 snake_case 对齐 JSON 习惯。
     val KEYS: Set<String> = setOf(
         "name", "description", "personality", "scenario", "first_message", "mes_examples",
         "alternate_greetings", "avatar", "background", "use_gradient_background", "background_opacity",

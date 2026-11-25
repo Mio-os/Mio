@@ -72,7 +72,7 @@ private fun jsonStr(json: JsonElement?, default: String = ""): String = json?.js
 private class MoegirlSearchTool(private val http: OkHttpClient) : Tool {
     override val definition = ToolDefinition(
         name = "moegirl_search",
-        description = "搜索ACG、二次元、动漫、游戏相关条目 — 萌娘百科专用搜索",
+        description = "搜索萌娘百科条目，返回标题、链接和摘要。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -130,7 +130,7 @@ private class MoegirlSearchTool(private val http: OkHttpClient) : Tool {
 private class MoegirlPageTool(private val http: OkHttpClient) : Tool {
     override val definition = ToolDefinition(
         name = "moegirl_page",
-        description = "获取ACG、二次元相关页面完整内容 — 萌娘百科页面获取，含自动目录",
+        description = "读取萌娘百科页面内容和目录，按 max_length 限制正文长度。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -181,7 +181,7 @@ private class MoegirlPageTool(private val http: OkHttpClient) : Tool {
 private class MoegirlSectionsTool(private val http: OkHttpClient) : Tool {
     override val definition = ToolDefinition(
         name = "moegirl_sections",
-        description = "获取ACG、二次元页面的指定段落或模板内容 — 萌娘百科页面段落提取",
+        description = "读取萌娘百科页面中指定段落或模板的内容。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(

@@ -96,14 +96,17 @@ internal suspend fun BrowserSession.openEnhanced(
     trace: BrowserTraceCall?,
 ): BrowserResult {
     if (newTab) return tabNew(sessionId, rawUrl, desktop)
-    if (desktop != null) {
-        runSerialized {
-            core.activeTab()?.let { tab ->
-                if (tab.desktopMode != desktop) applyDesktopSetting(tab, desktop)
-            }
-        }
-    }
-    return open(sessionId, rawUrl, trace)
+    return open(sessionId, rawUrl, trace, desktop)
+}
+
+internal fun selectBrowserOpenTab(
+    active: BrowserTabRuntime?,
+    desktop: Boolean?,
+    create: (Boolean) -> BrowserTabRuntime,
+): BrowserTabRuntime {
+    val tab = active ?: create(desktop == true)
+    if (desktop != null && tab.desktopMode != desktop) applyDesktopSetting(tab, desktop)
+    return tab
 }
 
 internal suspend fun BrowserSession.handoff(sessionId: String, reason: String, kind: String): JsonObject = runSerialized {

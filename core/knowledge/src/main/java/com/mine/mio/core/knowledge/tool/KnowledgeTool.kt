@@ -34,7 +34,7 @@ class KnowledgeTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "检索知识库：查询当前助手绑定知识库中的文档资料（设定集/背景资料/参考文档）。" +
+        description = "检索本次运行绑定知识库中的文档资料。" +
             "需要引用文档中的知识时调用；query 用自然语言描述要查什么。",
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -61,13 +61,13 @@ class KnowledgeTool(
         if (query.isBlank()) return@withContext ToolResultContent("❌ 缺少查询参数 query。", isError = true)
 
         val runtime = resolveSessionRuntime(call.sessionId.takeIf { it.isNotBlank() } ?: selection.selectedSessionId.value, selection, sessionRepo, assistantRepo, call.runtimeConfig)
-            ?: return@withContext ToolResultContent("❌ 当前未选中助手，无法检索知识库。", isError = true)
+            ?: return@withContext ToolResultContent("❌ 当前运行配置不可用，无法确定知识库。", isError = true)
         val knowledgeBaseId = runtime.config.knowledgeBaseId
         if (knowledgeBaseId.isBlank()) {
-            return@withContext ToolResultContent("❌ 当前运行未绑定知识库，请在「绑定」页选择。", isError = true)
+            return@withContext ToolResultContent("❌ 当前运行未绑定知识库。", isError = true)
         }
         val kb = knowledgeBaseRepo.getById(knowledgeBaseId)
-            ?: return@withContext ToolResultContent("❌ 绑定的知识库已删除，请在「绑定」页重新选择。", isError = true)
+            ?: return@withContext ToolResultContent("❌ 当前运行绑定的知识库已删除。", isError = true)
         if (kb.embeddingModelId.isBlank()) {
             return@withContext ToolResultContent("❌ 知识库「${kb.name}」未配置嵌入模型，请在知识库详情页配置。", isError = true)
         }

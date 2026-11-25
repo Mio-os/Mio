@@ -21,10 +21,11 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-// 定时唤醒·创建：五档时机之一 + 到点注入的显式消息（后端 = 自动化 SESSION_WAKE 轨任务）。
+// 定时唤醒·创建：五档时机之一 + 任务预设（后端 = 自动化 SESSION_WAKE 轨任务）。
 class ScheduleCreateTool(
     repo: AutomationRepository,
     selection: ChatSelection,
@@ -33,9 +34,8 @@ class ScheduleCreateTool(
 
     override val definition = ToolDefinition(
         name = "schedule_create",
-        description = "创建定时唤醒：绑定用户选定的 preset_id，到点在当前会话执行该预设。" +
-            "时机五档给且只给一种：after_seconds / at（yyyy-MM-dd HH:mm）/ daily（HH:mm）/ weekly（{time, weekdays}）/ cron（五字段）。" +
-            "周期任务（daily/weekly/cron/every）创建后默认停用，需用户在设置›自动化页面启用后才生效。",
+        description = "为当前会话创建按指定任务预设执行的定时任务。" +
+            "after_seconds、at、daily、weekly、cron 必须且只能指定一种；周期任务初始停用。",
         inputSchema = scheduleJson(),
         source = ToolSource.LOCAL,
         group = SCHEDULE_TOOL_ID,
@@ -50,7 +50,7 @@ class ScheduleCreateTool(
         val timing = parseTiming(arguments, now)
             ?: return err("时机参数非法：五档（after_seconds/at/daily/weekly/cron）必须恰好给一种且合法。")
         if (timing.nextFireAt <= now) return err("触发时间必须晚于现在。")
-        // 创建审批：周期任务（持续触发风险高）默认停用，用户在自动化页一键启用；一次性任务直接生效
+        // 周期任务初始停用；一次性任务直接生效。
         val isRecurring = timing.trigger !is AutomationTrigger.At && timing.trigger !is AutomationTrigger.After
         val task = AutomationTask(
             id = "sched-" + UUID.randomUUID().toString().take(8),
@@ -68,9 +68,9 @@ class ScheduleCreateTool(
             nextFireAt = timing.nextFireAt,
         )
         runCatching { repo.upsert(task) }.onFailure { return err("写入定时唤醒失败：${it.message}") }
-        val approvalNote = if (isRecurring) "\n⚠️ 周期任务已创建但处于停用状态——请用户在 设置›自动化 页面启用。" else ""
+        val state = if (isRecurring) "已停用 · 计划时间" else "下次"
         return ToolResultContent(
-            "✅ 已创建定时唤醒 ${task.id} · 下次 ${ScheduleMath.format(timing.nextFireAt)}（${timing.describe}）\n预设：${preset.name}$approvalNote",
+            "✅ 已创建定时唤醒 ${task.id} · $state ${ScheduleMath.format(timing.nextFireAt)}（${timing.describe}）\n预设：${preset.name}",
         )
     }
 }
@@ -83,7 +83,7 @@ class ScheduleListTool(
 
     override val definition = ToolDefinition(
         name = "schedule_list",
-        description = "列出当前会话的定时唤醒条目（含 id、下次触发时间、形态、内容摘要）。",
+        description = "列出当前会话定时任务的 ID、名称及下次时间或停用状态。",
         inputSchema = buildJsonObject { put("type", "object"); put("properties", buildJsonObject { }) },
         source = ToolSource.LOCAL,
         group = SCHEDULE_TOOL_ID,
@@ -111,7 +111,7 @@ class ScheduleDeleteTool(
 
     override val definition = ToolDefinition(
         name = "schedule_delete",
-        description = "删除一条定时唤醒（id 从 schedule_list 取；只能删当前会话名下的条目）。",
+        description = "按 ID 删除当前会话的定时任务。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject { put("id", buildJsonObject { put("type", "string") }) })
@@ -132,7 +132,7 @@ class ScheduleDeleteTool(
     }
 }
 
-// 定时唤醒·修改：message 可改；五档时机任给一种则重算下次触发。
+// 定时唤醒·修改：预设、名称、启停；五档时机任给一种则重算下次触发。
 class ScheduleUpdateTool(
     repo: AutomationRepository,
     selection: ChatSelection,
@@ -141,20 +141,15 @@ class ScheduleUpdateTool(
 
     override val definition = ToolDefinition(
         name = "schedule_update",
-        description = "修改一条定时唤醒：message 可选（不传 = 不改）；五档时机任给一种则重算下次触发时间。",
+        description = "修改当前会话定时任务的预设、名称、启用状态或触发时间，未传字段保持不变。" +
+            "指定时间时只能选择 after_seconds、at、daily、weekly、cron 中的一种。",
         inputSchema = buildJsonObject {
             put(
                 "properties",
                 buildJsonObject {
-                    put("id", buildJsonObject { put("type", "string") })
-                    put("preset_id", buildJsonObject { put("type", "string") })
-                    put("title", buildJsonObject { put("type", "string") })
-                    put("after_seconds", buildJsonObject { put("type", "integer") })
-                    put("at", buildJsonObject { put("type", "string") })
-                    put("daily", buildJsonObject { put("type", "string") })
-                    put("weekly", buildJsonObject { put("type", "object") })
-                    put("cron", buildJsonObject { put("type", "string") })
-                    put("enabled", buildJsonObject { put("type", "boolean") })
+                    scheduleJson().getValue("properties").jsonObject.forEach { (key, value) -> put(key, value) }
+                    put("id", buildJsonObject { put("type", "string"); put("description", "当前会话定时任务 ID") })
+                    put("enabled", buildJsonObject { put("type", "boolean"); put("description", "true 启用，false 停用") })
                 },
             )
             put("type", "object")

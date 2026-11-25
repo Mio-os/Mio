@@ -45,8 +45,7 @@ class ImageGenTool(
 
     override val definition = ToolDefinition(
         name = "generate_image",
-        description = "生成一张图片并直接展示给用户。需要视觉内容（插画/场景图/人物立绘/配图）时调用；" +
-            "prompt 用自然语言具体描述画面：主体、场景、风格、构图。默认同步等待出图后返回；" +
+        description = "生成图片并展示给用户。默认同步等待出图后返回；" +
             "仅显式传入 background=true 时转后台并返回 job_id。后台作业" + MEDIA_BACKGROUND_DESCRIPTION,
         inputSchema = buildJsonObject {
             put("type", "object")

@@ -9,6 +9,7 @@ import com.mine.mio.core.domain.tool.AgentEvent
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
 import com.mine.mio.core.domain.tool.BackgroundResultSink
 import com.mine.mio.core.domain.tool.JobArtifact
+import com.mine.mio.core.domain.tool.JobCancelAction
 import com.mine.mio.core.domain.tool.JobKind
 import com.mine.mio.core.domain.tool.JobProvider
 import com.mine.mio.core.domain.tool.formatJobSettlementText
@@ -255,6 +256,7 @@ private fun VideoTask.toSnapshot(sessionId: String): BackgroundJobSnapshot {
         title = "视频 · ${prompt.ifBlank { profileName }.take(60)}", sessionId = sessionId,
         summary = detail.ifBlank { phase.label },
         artifacts = listOfNotNull(reference?.let { JobArtifact("video", it, "视频作品") }),
+        cancelAction = if (phase == VideoPhase.SUBMITTING) JobCancelAction.UNSUPPORTED else JobCancelAction.STOP_TRACKING,
     )
 }
 
@@ -265,5 +267,6 @@ private fun ImageJob.toSnapshot(sessionId: String, now: Long): BackgroundJobSnap
         error = if (mapped == "failed") detail.ifBlank { state } else null, kind = JobKind.MEDIA,
         title = "图片 · ComfyUI", sessionId = sessionId, summary = detail.ifBlank { state },
         artifacts = listOfNotNull(image?.let { JobArtifact("image", it, "图片作品") }),
+        cancelAction = JobCancelAction.UNSUPPORTED,
     )
 }
