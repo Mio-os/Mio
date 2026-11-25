@@ -1,3 +1,9 @@
+## 2026-11-25 · 修复流式内容快速增长误取消跟随
+
+- `MessageListScrollEffects.kt` 的 `FollowTick` 纳入 `listState.isScrollInProgress`，显式区分用户手势（`touching || userScroll`）与程序自滚：在流式追底白名单且无用户介入时，程序滚动重叠或大块增长把末项暂推至视口底外（`overhang = +Infinity`）一律保持 `Following` 并在滚停后立即补追，不再落入 `onOverhang` / `startDetached` 误取消跟随；同步将 `PostStreamPinGraceMs` 宽限由 400ms 扩至 600ms，覆盖大块末段 `animateContentSize` 收尾。用户拖拽/惯性上滑、静态展开卡片脱离与 Home 返回读位保护契约均原样保留。
+- 新增 `FastGrowthFollowLayoutTest`（3 例，覆盖程序滚动重叠剧增、末项被顶出视口不脱跟与用户上滑即刻脱离），同步 `滚动与跟随实现全账.md`、`渲染管线与流式时序.md` 与 `FILETREE.md`。
+- 验证：`:feature:chat:testDebugUnitTest` 520/520 通过；4 组历史滚动回放专项 45/45 通过（`HistoryScrollLayoutTest` 21、`ForegroundFollowLayoutTest` 7、`HomeReturnBurstTest` 9、`ToolCompletionEntryReplayTest` 8）；`:app:compileDebugKotlin`、`:feature:chat:lintDebug`（0 Error）、`lineGate`、`popoverGate`、`agentBoundaryGate` 全部通过。未出包、未装机、未操作 UI。
+
 ## 2026-11-25 · QQ Bot 正文逐批回发与图片视频成品通道
 
 - QQ 插件升级至 2.1.0：订阅 `output.ready`，完整正文按模型请求批次立即发送，`turn.ended` 不重放汇总；入站按目标与消息 ID 去重，出站按批次分片/原运行成品确认，固定原请求路由。新增默认开启的普通生图、高级生图、高级生视频三个开关，同步源码 ZIP 与测试资产 ZIP。

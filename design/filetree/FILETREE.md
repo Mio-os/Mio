@@ -464,6 +464,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/LiveTextSourceLayoutTest.kt · 正文完成、恢复、空白和连续追加的Compose布局回归。
 │   │   │       ├── message/LiveTextDeliveryTest.kt · 自适应字流追赶步进与 UTF-16 安全截断单测。
 │   │   │       ├── message/FollowStateTest.kt · 覆盖真实末项判定、跟随滞回、收起复跟和显式回底。
+│   │   │       ├── message/FastGrowthFollowLayoutTest.kt · Robolectric 验证程序滚动重叠加剧增、末项被顶出视口不误脱跟及用户上滑仍即刻脱离。
 │   │   │       ├── message/ThinkingExpandScrollLayoutTest.kt · Robolectric 复现与回归：近一屏展开思考零上跳、长思考展开收起后不卡离底且键盘贴底一致。
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
 │   │   │       ├── component/HomeChatWindowTest.kt · 验证回程记录的会话归属、版本失效和读位覆盖范围。
