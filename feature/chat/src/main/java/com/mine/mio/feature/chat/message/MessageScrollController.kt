@@ -17,12 +17,11 @@ internal class MessageScrollController(
     val list: LazyListState,
     val follow: FollowState,
     val touch: ListTouchFlag,
+    private val onReadIntent: () -> Unit = {},
 ) {
     var foreground by mutableStateOf(true)
     var hasNewer by mutableStateOf(false)
     var rowsPending by mutableStateOf(false)
-    var recovery by mutableStateOf<HomeTextRecovery?>(null)
-    var pendingTail by mutableStateOf(false)
     var bottomPadding by mutableStateOf(0f)
     var requestedBottom by mutableStateOf(false)
         private set
@@ -34,25 +33,20 @@ internal class MessageScrollController(
     val canFollow: Boolean get() = follow.isFollowing && foreground && !hasNewer && !rowsPending &&
         !touch.touching && !userScrolling && expansions.isEmpty() && !recoveringHome
 
-    val recoveringHome: Boolean get() = follow.protectsHomeRead && (pendingTail || recovery?.ready != true)
+    val recoveringHome: Boolean get() = follow.protectsHomeRead
 
     fun requestBottom() {
+        onReadIntent()
         expansions.clear()
         follow.follow()
         requestedBottom = true
     }
 
     fun read() {
+        onReadIntent()
         expansions.clear()
         requestedBottom = false
         follow.holdRead("reading")
-    }
-
-    fun restoreRead(wasFollowing: Boolean) {
-        recovery = null
-        requestedBottom = false
-        expansions.clear()
-        follow.restoreRead(wasFollowing)
     }
 
     fun beginExpansion(): ExpansionHandle? {
@@ -60,6 +54,8 @@ internal class MessageScrollController(
         val before = list.layoutInfo.lastItemOverhangPx(bottomPadding) ?: return null
         return Expansion(before).also(expansions::add)
     }
+
+    fun interact() = onReadIntent()
 
     private inner class Expansion(private val before: Float) : ExpansionHandle {
         var pendingContent by mutableStateOf(false)
@@ -76,6 +72,7 @@ internal class MessageScrollController(
 
     // The input adapter reports only actual list movement inside a user-owned transaction.
     val input = MessageScrollInput(list, touch) { away ->
+        onReadIntent()
         expansions.clear()
         if (away) requestedBottom = false
         list.layoutInfo.lastItemOverhangPx(bottomPadding)?.let { follow.onUserScroll(it, away) }
@@ -104,6 +101,23 @@ internal class MessageScrollController(
                 scrollBy(overhang)
             }
         }
+    }
+
+    // Source-anchor restoration is a read intent. It uses the same mutation owner as tail
+    // following, with its own captured lease; a newer user intent invalidates permission.
+    @OptIn(ExperimentalFoundationApi::class)
+    suspend fun restoreAnchor(index: Int, offset: Int, isCurrent: () -> Boolean): Boolean {
+        if (!foreground || touch.touching || userScrolling || !isCurrent()) return false
+        var restored = false
+        list.scrollOrYield {
+            scroll {
+                if (isCurrent()) {
+                    LazyLayoutScrollScope(list, this).snapToItem(index, offset)
+                    restored = true
+                }
+            }
+        }
+        return restored
     }
 
     // The initial placement uses the same permission and mutation entry as later growth.

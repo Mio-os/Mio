@@ -15,7 +15,6 @@ import com.mine.mio.feature.chat.SessionDeletion
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.DisplayRegexSlowListStore
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import com.mine.mio.feature.chat.background.BackgroundCenterViewModel
@@ -78,8 +77,8 @@ val chatModule = module {
     single { RichContentHost(get()) }
     // 富内容装载期预恢复：磁盘快照态先于组合回填协调器 + 视口位图预解码；开关全关时读一次偏好即退出。
     single { RichContentPreheat(get(), get()) }
-    single { FinalMarkdownDiskStore(File(get<Context>().cacheDir, "final_markdown")) }
-    single { FinalMarkdownCache(get()) }
+    single { FinalMarkdownCache() }
+    single { com.mine.mio.feature.chat.message.presentation.ChatPresentationProjector.Shared }
     // speech 传 Lazy：VM 构造不再解析 SpeechService（它摸 cacheDir + DataStore）
     viewModel { com.mine.mio.feature.chat.composer.ChatPermissionsViewModel(get(), get()) }
     viewModel { ChatViewModel(get(), speech = lazy { get() }, profiles = get(), displayScripts = get()) }

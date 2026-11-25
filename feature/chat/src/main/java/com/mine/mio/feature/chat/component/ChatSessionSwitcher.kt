@@ -34,20 +34,14 @@ import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.message.DisplaySkinHandle
 import com.mine.mio.feature.chat.message.LocalHomeReturnPresentation
 import com.mine.mio.feature.chat.message.LocalHomeTextRecovery
-import com.mine.mio.feature.chat.message.LocalMainTailId
-import com.mine.mio.feature.chat.message.LocalPendingTail
-import com.mine.mio.feature.chat.message.LocalTailChange
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageList
 import com.mine.mio.feature.chat.message.SavedScrollStore
 import com.mine.mio.feature.chat.message.SessionLoadingSkeleton
-import com.mine.mio.feature.chat.message.parts.LocalFinishingReplies
 import com.mine.mio.feature.chat.message.parts.LocalSentImageSizes
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
-import com.mine.mio.feature.chat.message.rememberTailChange
 import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
 
@@ -82,7 +76,7 @@ internal fun ChatSessionSwitcher(
     onWarmPages: (Boolean) -> Unit,
     onJumpToLatest: () -> Unit,
     innerPadding: PaddingValues,
-    // 悬浮顶栏内衬（只推首项起点，见 MessageListBody KDoc）
+    // 悬浮顶栏内衬（只推首项起点，由主列表 contentPadding 消费）
     contentTopInset: Dp = 0.dp,
     homeWindow: HomeChatWindow? = null,
     returning: HomeChatWindow.Window? = null,
@@ -124,7 +118,7 @@ internal fun ChatSessionSwitcher(
         val active = sid == uiState.sessionId
         val loading = active && uiState.sessionLoading
         val markdownCache = finalMarkdown.takeIf { displayConfig.markdownEnabled }
-        val inputs = MarkdownDisplayInputs(displayConfig.latexEnabled, skin, macroEvaluator)
+        val inputs = MarkdownDisplayInputs(displayConfig.latexEnabled, skin, macroEvaluator, html = displayConfig.htmlEnabled)
         if (markdownCache != null && sid != null && active) {
             DisposableEffect(markdownCache, sid, inputs) {
                 markdownCache.show(sid, inputs)
@@ -161,18 +155,11 @@ internal fun ChatSessionSwitcher(
                 SessionSlotStage.Blank -> Box(Modifier.fillMaxSize())
                 SessionSlotStage.Skeleton -> SessionLoadingSkeleton(innerPadding = innerPadding, contentTopInset = contentTopInset)
                 SessionSlotStage.Ready -> if (prepared != null) {
-                    recovery?.observePublication(prepared.messages)
                     CompositionLocalProvider(
-                        LocalMainTailId provides prepared.messages.lastOrNull()?.id?.takeIf { active && homeWindow != null && prepared.newerCount == 0 },
-                        LocalTailChange provides (if (active && homeWindow != null && prepared.newerCount == 0)
-                            rememberTailChange(sid, prepared.messages.lastOrNull()) else null),
                         LocalHomeTextRecovery provides recovery,
-                        LocalPendingTail provides (recovery?.pending(prepared.messages.lastOrNull()) == true),
                         LocalHomeChatWindow provides homeWindow.takeIf { active },
                         LocalDepartureRead provides read,
                         LocalHomeReturnPresentation provides (returning != null && sid == returning.session && LocalNavForeground.current),
-                        LocalPreparedMarkdownWindow provides prepared.bodies,
-                        LocalFinishingReplies provides prepared.finishingReplies,
                         LocalSentImageSizes provides prepared.sentImageSizes,
                     ) {
                         MessageList(
@@ -203,7 +190,7 @@ internal fun ChatSessionSwitcher(
                             newerCount = if (active) prepared.newerCount else 0,
                             loadingOlder = sid == uiState.sessionId && uiState.loadingOlder,
                             restoreCold = slot.coldRestore || returning != null && sid == returning.session,
-                            onLoadPage = { older -> if (active && (older || prepared.canLoadNewer)) onLoadPage(older) },
+                            onLoadPage = { older -> if (active) onLoadPage(older) },
                             onWarmPages = { older -> if (sid == uiState.sessionId) onWarmPages(older) },
                             onJumpToLatest = onJumpToLatest,
                             contentTopInset = contentTopInset,

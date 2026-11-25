@@ -47,12 +47,11 @@ internal class ChatRowK2State {
 
     val fixture: K2Fixture get() = k2Fixture(scene, appended)
 
-    private fun newScroll(state: LazyListState) = MessageScrollController(state, FollowState(SampleDetachBandPx, SampleAttachBandPx), ListTouchFlag())
+    private fun newScroll(state: LazyListState) = MessageScrollController(state, FollowState(SampleDetachBandPx, SampleAttachBandPx), ListTouchFlag(), bridge::invalidateActiveRecovery)
 
     fun select(row: ChatRow, anchor: IntOffset, point: Offset) {
         val fixture = fixture
         scroll.read()
-        bridge.invalidateActiveRecovery()
         interaction.open(row.key.toString(), anchor, point)
         interaction.select(interaction.active as MessageInteraction.Menu,
             fixture.messages.single { it.id == row.key.messageId }, fixture.bodies.getValue(row.key.messageId))
@@ -109,7 +108,7 @@ internal class ChatRowK2State {
         bridge.beginRecovery(anchor.messageId, 1L, targetRevision, targetLength, anchor, wasFollowing,
             mapOf(fixture.rows[index].key to targetRevision))
         list = LazyListState(index, savedOffset)
-        scroll = newScroll(list).also { it.restoreRead(wasFollowing) }
+        scroll = newScroll(list).also { it.follow.restoreRead(wasFollowing) }
         foreground.value = Any()
         entryKeys = emptySet()
         receipt = null
@@ -117,7 +116,6 @@ internal class ChatRowK2State {
     }
 
     fun requestBottom() {
-        bridge.invalidateActiveRecovery()
         scroll.requestBottom()
     }
 }

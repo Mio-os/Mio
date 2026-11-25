@@ -52,9 +52,9 @@ class ChatLayoutPlacementTest {
         var viewport: LayoutCoordinates? = null
         val receipts = mutableListOf<LayoutReceipt>()
         compose.setContent {
-            Box(Modifier.width(240.dp).height(160.dp).onPlaced { viewport = it }) {
+            Box(Modifier.width(240.dp).height(160.dp).onPlaced { viewport = it }.chatPageLayout(bridge, receipts::add)) {
                 BasicText("Unchanged dimensions", Modifier
-                    .chatRowPlacement(row(revision), bridge, { viewport }, receipts::add)
+                    .chatRowPlacement(row(revision), bridge, { viewport })
                     .height(80.dp))
             }
         }
@@ -78,9 +78,9 @@ class ChatLayoutPlacementTest {
         var viewport: LayoutCoordinates? = null
         val receipts = mutableListOf<LayoutReceipt>()
         compose.setContent {
-            Box(Modifier.width(240.dp).height(160.dp).onPlaced { viewport = it }) {
+            Box(Modifier.width(240.dp).height(160.dp).onPlaced { viewport = it }.chatPageLayout(bridge, receipts::add)) {
                 BasicText("Same source and same size", Modifier
-                    .chatRowPlacement(row(10L), bridge, { viewport }, receipts::add).height(80.dp))
+                    .chatRowPlacement(row(10L), bridge, { viewport }).height(80.dp))
             }
         }
         compose.waitForIdle()
@@ -93,7 +93,7 @@ class ChatLayoutPlacementTest {
             assertNull("Old layout cannot satisfy a new recovery", bridge.evaluateLayoutPass(800))
             assertFalse(bridge.reportRowPlaced(oldFact, oldLease))
             assertFalse(bridge.reportRowDisposed(key, oldLease))
-            assertNull(bridge.placeRowAndEvaluate(oldFact, oldLease, 800))
+            assertNull(bridge.beginLayoutPass(800, oldLease))
             assertTrue(bridge.isRecoveryPending)
         }
         compose.waitForIdle()
@@ -124,9 +124,9 @@ class ChatLayoutPlacementTest {
             Layout(
                 content = {
                     BasicText("Measured before placement", Modifier
-                        .chatRowPlacement(row(10L), bridge, { viewport }, receipts::add).height(80.dp))
+                        .chatRowPlacement(row(10L), bridge, { viewport }).height(80.dp))
                 },
-                modifier = Modifier.width(240.dp).height(160.dp).onPlaced { viewport = it },
+                modifier = Modifier.width(240.dp).height(160.dp).onPlaced { viewport = it }.chatPageLayout(bridge, receipts::add),
             ) { children, constraints ->
                 val child = children.single().measure(constraints.copy(minHeight = 0))
                 measuredHeight = child.height
@@ -153,10 +153,10 @@ class ChatLayoutPlacementTest {
         var placed: LayoutCoordinates? = null
         val receipts = mutableListOf<LayoutReceipt>()
         compose.setContent {
-            Box(Modifier.width(240.dp).height(160.dp).onPlaced { viewport = it }) {
+            Box(Modifier.width(240.dp).height(160.dp).onPlaced { viewport = it }.chatPageLayout(bridge, receipts::add)) {
                 BasicText("Natural content exists", Modifier
                     .graphicsLayer { scaleY = scale }
-                    .chatRowPlacement(row(10L), bridge, { viewport }, receipts::add)
+                    .chatRowPlacement(row(10L), bridge, { viewport })
                     .onPlaced { placed = it }
                     .height((80 + scale.toInt()).dp))
             }
@@ -186,10 +186,10 @@ class ChatLayoutPlacementTest {
         val receipts = mutableListOf<LayoutReceipt>()
         compose.setContent {
             scope = rememberCoroutineScope()
-            LazyColumn(Modifier.width(240.dp).height(160.dp).onPlaced { viewport = it }, state = list) {
+            LazyColumn(Modifier.width(240.dp).height(160.dp).onPlaced { viewport = it }.chatPageLayout(bridge, receipts::add), state = list) {
                 items(rows, key = { it.key.toString() }) { item ->
                     BasicText(item.key.blockSlotId, Modifier.fillMaxWidth()
-                        .chatRowPlacement(item, bridge, { viewport }, receipts::add).height(80.dp))
+                        .chatRowPlacement(item, bridge, { viewport }).height(80.dp))
                 }
             }
         }

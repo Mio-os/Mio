@@ -9,6 +9,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.mine.mio.feature.chat.message.presentation.reportRowResourceReady
 
 // Only content present at the first expansion measure belongs to that click. Later model
 // updates do not enroll more work or keep an already completed expansion alive.
@@ -39,6 +40,7 @@ internal val LocalExpansionReadiness = compositionLocalOf<List<ExpansionReadines
 // subsequent loading state cannot reopen a resolved registration.
 @Composable
 internal fun ReportExpansionReady(identity: Any?, ready: Boolean) {
+    reportRowResourceReady(identity, ready)
     val scopes = LocalExpansionReadiness.current
     // Ancestors can finish while a nested click is still waiting. Each owner keeps its own
     // registration: removing an ancestor must not release and recreate the child's lease.

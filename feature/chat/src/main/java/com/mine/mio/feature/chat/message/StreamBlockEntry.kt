@@ -29,6 +29,7 @@ internal data class StreamEntryScope(
     val rowKey: String,
     val foreground: State<Any?>,
     val epoch: Any,
+    val ownsTail: (Any) -> Boolean = { it == rowKey },
 ) {
     val isCurrent: Boolean get() = foreground.value === epoch
 }
@@ -125,7 +126,7 @@ internal class StreamTailPlacement(
 
     private suspend fun place(batch: List<StreamBlockNode>) {
         scroll.placeAtTail(
-            ownsTail = { key -> batch.any { it.isAttached && it.entry.isCurrent && it.entry.rowKey == key } },
+            ownsTail = { key -> batch.any { it.isAttached && it.entry.isCurrent && it.entry.ownsTail(key) } },
             present = { batch.forEach(StreamBlockNode::present) },
         )
     }

@@ -15,8 +15,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mine.mio.feature.chat.message.parts.LocalBodyStreaming
-import com.mine.mio.feature.chat.message.parts.HomeProcessMotion
-import com.mine.mio.feature.chat.message.parts.LocalHomeProcessRecovery
+import com.mine.mio.feature.chat.message.presentation.rememberRowResourceGeometry
 
 internal val LocalHomeReturnPresentation = compositionLocalOf { false }
 internal val LocalStreamForeground = compositionLocalOf<State<Any?>?> { null }
@@ -64,13 +63,10 @@ internal fun Modifier.streamContentSize(text: String, sourceReady: Boolean = tru
         observation.foreground = foreground
         observation.continuous = continuous
     }
-    val owner = LocalHomeProcessRecovery.current
-    val receipt = remember(owner) { owner?.takeIf { it.pending }?.let(::HomeProcessMotion) }
-    receipt?.sourceReady = sourceReady
-    DisposableEffect(receipt) { onDispose { receipt?.dispose() } }
-    val outer = if (receipt == null) this else onGloballyPositioned { receipt.placed(it.size.height) }
-    val motion = if (continuous) outer.animateContentSize() else outer
-    return if (receipt == null) motion else motion.onSizeChanged { receipt.natural(it.height) }
+    val resource = rememberRowResourceGeometry(text, sourceReady)
+    val tagged = if (resource == null) this else then(resource.outer)
+    val motion = if (continuous) tagged.animateContentSize() else tagged
+    return if (resource == null) motion else motion.then(resource.inner)
 }
 
 private class TextLayoutObservation {

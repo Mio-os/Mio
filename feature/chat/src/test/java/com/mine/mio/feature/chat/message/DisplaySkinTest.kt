@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-// 异步换肤入口纯函数部分锁定（skinnedPartsIfCached / sameSkinnedShape / 缓存路对拍）：
+// 异步换肤入口纯函数部分锁定（skinnedPartsIfCached / 缓存路对拍）：
 // 初值「命中即皮肤、未命中即原文」且未命中计数准确；流式续接只在纯追加时沿用旧皮，绝不错版。
 class DisplaySkinTest {
 
@@ -90,40 +90,5 @@ class DisplaySkinTest {
         assertEquals(listOf(1), body.fresh.map { it.index })
         assertEquals(0, skinnedPartsIfCached(ChatRole.Assistant, parts, 0, stamp, "", includeThinking = false).missing)
         assertEquals(1, skinnedPartsIfCached(ChatRole.Assistant, listOf(thinking), 0, stamp, "").missing)
-    }
-
-    // ── 流式续接判据（sameSkinnedShape） ──
-
-    @Test
-    fun `streaming shape accepts identical prefix with pure append tail`() {
-        val prefix = text("hello y")
-        val prev = listOf(prefix, text("tail skin"))
-        val next = listOf(prefix, text("tail skin + delta"))
-        assertTrue(sameSkinnedShape(prev, next))
-    }
-
-    @Test
-    fun `shape rejects version switch with rewritten content`() {
-        // 版本切换 = 同一 part 位置换成**另一版本文本**（非纯追加）⇒ 回落原文，绝不错版
-        val prev = listOf(text("version A body"))
-        val next = listOf(text("version B body"))
-        assertFalse(sameSkinnedShape(prev, next))
-    }
-
-    @Test
-    fun `shape rejects content rewrite even when old text is a suffix`() {
-        assertFalse(sameSkinnedShape(listOf(text("tail skin")), listOf(text("rewritten tail skin"))))
-    }
-
-    @Test
-    fun `shape rejects size change and tail type change`() {
-        assertFalse(sameSkinnedShape(listOf(text("a")), listOf(text("a"), text("b"))))
-        assertFalse(sameSkinnedShape(emptyList(), emptyList()))
-        assertFalse(
-            sameSkinnedShape(
-                listOf(text("a"), ChatMessagePart.Thinking("t")),
-                listOf(text("a"), text("t")),
-            ),
-        )
     }
 }

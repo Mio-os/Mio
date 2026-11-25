@@ -13,6 +13,8 @@ data class ReadAnchor(
     val affinity: EndpointAffinity = EndpointAffinity.LEADING,
     val viewportOffsetPx: Int = 0,
     val innerScrollPx: Int = 0,
+    val textPosition: Boolean = false,
+    val expanded: Boolean? = null,
 )
 
 // 固定恢复目标检查点（例如 Home 返回时一次性捕获）：
@@ -29,7 +31,10 @@ data class ResumeTarget(
 )
 
 // Immutable ownership captured before measuring a row; an old callback cannot adopt a new recovery.
-data class PlacementLease(val consumerKey: ConsumerKey, val recoveryToken: Long)
+data class PlacementLease(val consumerKey: ConsumerKey, val recoveryToken: Long, val placementEpoch: Long = 0L)
+
+// Created by the page's real placement transaction; no row can invent a page cycle.
+data class PageLayoutPass(val lease: PlacementLease, val layoutPassId: Long, val viewportHeightPx: Int)
 
 // 单行真实测量与摆放事实：actualPayloadRevision 证明该行摆放的是目标合法产物，而非尺寸相同的旧稿。
 data class PlacedRowFact(
@@ -39,6 +44,10 @@ data class PlacedRowFact(
     val bottomPx: Int,
     val naturalHeightPx: Int,
 )
+
+// Live node query result: ownership belongs to its last actual measure/place, coordinates
+// are sampled by the page at commit. Only the current visible Lazy keys may participate.
+internal data class LivePlacedRow(val lease: PlacementLease, val fact: PlacedRowFact)
 
 // 页面级统一布局确认回执（取代分散的 HomeTextRecovery / reportRecoveryText）：
 // 仅表述真实布局事实（非 GPU 绘制完成），需同时核对 consumerEpoch/recoveryToken、

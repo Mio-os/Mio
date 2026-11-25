@@ -82,7 +82,7 @@ class LiveTextFirstFrameLayoutTest {
                     Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
                         if (visible) LiveTextSource(source) { shown, motion ->
                             MarkdownText(
-                                shown, markdownEnabled = markdown, latexEnabled = true, paginate = false,
+                                shown, markdownEnabled = markdown, latexEnabled = true,
                                 modifier = Modifier.onGloballyPositioned {
                                     placed = Sample(shown, it.size.height)
                                 }.then(motion),

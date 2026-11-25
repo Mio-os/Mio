@@ -3,148 +3,135 @@ package com.mine.mio.feature.chat.message.presentation
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import java.util.concurrent.atomic.AtomicLong
 
-// 页面级统一布局桥（取代分散的 HomeTextRecovery / reportRecoveryText）：
-// 1) 固定单次恢复目标 ResumeTarget（后续新 token 绝不移动此目标）；
-// 2) 收集每行真实摆放版本与几何事实形成 LayoutReceipt；
-// 3) 仅在 consumerKey + recoveryToken + requiredRows 全部以真实 payloadRevision 摆放后确认恢复；
-// 4) 用户显式新意图（如回底 / 主动滑离）立刻递增 recoveryToken 使一切旧回执失效；
-// 5) 首现的滚动事务仍由 MessageScrollController 持有，桥只确认真实布局事实。
-internal class ChatLayoutBridge(
-    initialConsumerKey: ConsumerKey,
-) {
-    private val tokenSeq = AtomicLong(0L)
-    private val passSeq = AtomicLong(0L)
-
+// A recovery consumes one actual page placement snapshot. Row callbacks never commit it.
+internal class ChatLayoutBridge(initialConsumerKey: ConsumerKey) {
+    private var tokenSeq = 0L
+    private var passSeq = 0L
+    private var placementSeq = 0L
     var activeConsumerKey: ConsumerKey = initialConsumerKey
         private set
-
     var activeTarget: ResumeTarget? = null
         private set
-
     private var placementLease by mutableStateOf(PlacementLease(initialConsumerKey, 0L))
     private var requiredMinRevisions: Map<RowKey, Long> = emptyMap()
-    private val placedFacts = HashMap<RowKey, PlacedRowFact>()
-    private var latestPresentationRevision: Long = 0L
-
-    var isRecoveryPending: Boolean = false
+    private var latestPresentationRevision = 0L
+    private data class Pass(val token: PageLayoutPass, val facts: MutableMap<RowKey, PlacedRowFact>)
+    private var pass: Pass? = null
+    private val liveRows = LinkedHashMap<Any, () -> LivePlacedRow?>()
+    fun registerLiveRow(owner: Any, read: () -> LivePlacedRow?) { liveRows[owner] = read }
+    fun removeLiveRow(owner: Any) { liveRows.remove(owner) }
+    private var pageOwner: Any? = null
+    private var requestPlacement: (() -> Unit)? = null
+    fun attachPage(owner: Any, request: () -> Unit) {
+        check(pageOwner == null || pageOwner === owner) { "A layout bridge has one page owner" }
+        pageOwner = owner
+        requestPlacement = request
+    }
+    fun detachPage(owner: Any) {
+        if (pageOwner !== owner) return
+        pageOwner = null
+        requestPlacement = null
+        pass = null
+    }
+    fun requestPagePlacement() { requestPlacement?.invoke() }
+    var isRecoveryPending = false
         private set
-
     var lastConfirmedReceipt: LayoutReceipt? = null
         private set
 
-    // Capture while composing the row, never when a delayed placement callback arrives.
-    // Snapshot observation also makes an unchanged row remeasure for a new recovery.
     fun capturePlacementLease(): PlacementLease = placementLease
-
     fun updateConsumerEpoch(newConsumerKey: ConsumerKey) {
-        if (newConsumerKey != activeConsumerKey) {
-            activeConsumerKey = newConsumerKey
-            latestPresentationRevision = 0L
-            invalidateActiveRecovery()
+        if (newConsumerKey == activeConsumerKey) return
+        activeConsumerKey = newConsumerKey
+        latestPresentationRevision = 0L
+        invalidateActiveRecovery()
+    }
+
+    fun beginRecovery(
+        messageId: String, chainEpoch: Long, targetSourceRevision: Long, targetS1Length: Int,
+        readAnchor: ReadAnchor?, wasFollowing: Boolean, requiredRows: Map<RowKey, Long>,
+    ): ResumeTarget {
+        val token = ++tokenSeq
+        return ResumeTarget(activeConsumerKey, token, messageId, chainEpoch, targetSourceRevision,
+            targetS1Length, readAnchor, wasFollowing).also {
+            activeTarget = it
+            placementLease = PlacementLease(activeConsumerKey, token, ++placementSeq)
+            pass = null
+            requiredMinRevisions = requiredRows.toMap()
+            isRecoveryPending = requiredRows.isNotEmpty()
+            lastConfirmedReceipt = null
         }
     }
 
-    // 固定一次恢复目标（例如 Home 返回时一次性捕获）：返回本次事务唯一 recoveryToken。
-    fun beginRecovery(
-        messageId: String,
-        chainEpoch: Long,
-        targetSourceRevision: Long,
-        targetS1Length: Int,
-        readAnchor: ReadAnchor?,
-        wasFollowing: Boolean,
-        requiredRows: Map<RowKey, Long>,
-    ): ResumeTarget {
-        val token = tokenSeq.incrementAndGet()
-        val target = ResumeTarget(
-            consumerKey = activeConsumerKey,
-            recoveryToken = token,
-            messageId = messageId,
-            chainEpoch = chainEpoch,
-            targetSourceRevision = targetSourceRevision,
-            targetS1Length = targetS1Length,
-            readAnchor = readAnchor,
-            wasFollowing = wasFollowing,
-        )
-        activeTarget = target
-        placementLease = PlacementLease(activeConsumerKey, token)
-        placedFacts.clear()
-        requiredMinRevisions = requiredRows
-        isRecoveryPending = requiredRows.isNotEmpty()
-        lastConfirmedReceipt = null
-        return target
-    }
-
-    // 分片 split/merge 时更新目标所需的当前行集合（固定源检查点不变，只映射对应行键）。
     fun remapRequiredRows(recoveryToken: Long, updated: Map<RowKey, Long>) {
-        val target = activeTarget ?: return
-        if (target.recoveryToken != recoveryToken) return
-        requiredMinRevisions = updated
+        if (activeTarget?.recoveryToken != recoveryToken) return
+        requiredMinRevisions = updated.toMap()
+        // A fresh geometry/mapping uses a new placement lease while preserving the fixed source
+        // target and recoveryToken. Cached or delayed rows must actually remeasure and place.
+        placementLease = PlacementLease(activeConsumerKey, recoveryToken, ++placementSeq)
+        isRecoveryPending = updated.isNotEmpty()
+        lastConfirmedReceipt = null
+        pass = null
+        requestPagePlacement()
     }
 
-    // 用户新意图（显式回底、主动外层滑离、切换会话）立即撤销旧恢复事务，迟到回执全部作废。
     fun invalidateActiveRecovery() {
-        placementLease = PlacementLease(activeConsumerKey, tokenSeq.incrementAndGet())
+        placementLease = PlacementLease(activeConsumerKey, ++tokenSeq, ++placementSeq)
         activeTarget = null
-        placedFacts.clear()
+        pass = null
         requiredMinRevisions = emptyMap()
         isRecoveryPending = false
         lastConfirmedReceipt = null
     }
+    fun onPresentationPublished(revision: Long) { latestPresentationRevision = revision }
 
-    fun onPresentationPublished(revision: Long) {
-        latestPresentationRevision = revision
+    fun beginLayoutPass(viewportHeightPx: Int, lease: PlacementLease = capturePlacementLease()): PageLayoutPass? {
+        if (lease != placementLease) return null
+        return PageLayoutPass(lease, ++passSeq, viewportHeightPx).also { pass = Pass(it, LinkedHashMap()) }
     }
 
     fun reportRowPlaced(fact: PlacedRowFact, lease: PlacementLease = capturePlacementLease()): Boolean {
-        if (lease != placementLease) return false
-        placedFacts[fact.key] = fact
+        val current = pass ?: return false
+        if (lease != placementLease || current.token.lease != lease) return false
+        current.facts[fact.key] = fact
         return true
     }
 
     fun reportRowDisposed(key: RowKey, lease: PlacementLease = capturePlacementLease()): Boolean {
         if (lease != placementLease) return false
-        placedFacts.remove(key)
+        pass?.facts?.remove(key)
         return true
     }
 
-    // Real row callbacks enter through one lease check before recording and evaluating.
-    fun placeRowAndEvaluate(fact: PlacedRowFact, lease: PlacementLease, viewportHeightPx: Int): LayoutReceipt? {
-        if (lease != placementLease) return null
-        placedFacts[fact.key] = fact
-        return evaluateCurrentLayout(viewportHeightPx)
-    }
-
-    // 页面布局 pass 结束时尝试确认恢复目标；仅采信归属当前 consumerKey 与有效布局周期的摆放事实。
-    fun evaluateLayoutPass(viewportHeightPx: Int): LayoutReceipt? {
-        return evaluateCurrentLayout(viewportHeightPx)
-    }
-
-    private fun evaluateCurrentLayout(viewportHeightPx: Int): LayoutReceipt? {
+    fun endLayoutPass(token: PageLayoutPass, visibleKeys: Set<String>? = null): LayoutReceipt? {
+        val current = pass?.takeIf { it.token == token } ?: return null
+        pass = null
+        if (token.lease != placementLease || !isRecoveryPending) return null
         val target = activeTarget ?: return null
-        if (!isRecoveryPending) return null
-        val receipt = LayoutReceipt(
-            consumerKey = activeConsumerKey,
-            recoveryToken = target.recoveryToken,
-            presentationRevision = latestPresentationRevision,
-            layoutPassId = passSeq.incrementAndGet(),
-            requiredRows = requiredMinRevisions.keys,
-            placedRows = placedFacts.toMap(),
-            viewportHeightPx = viewportHeightPx,
-        )
-        val satisfied = receipt.satisfies(
-            target = target,
-            requiredMinPayloadRevisions = requiredMinRevisions,
-            activeConsumerKey = activeConsumerKey,
-            activeRecoveryToken = target.recoveryToken,
-        )
-        if (satisfied) {
-            isRecoveryPending = false
-            lastConfirmedReceipt = receipt
-            return receipt
+        // Compose may place an invalidated cached child before its parent's placement block.
+        // Query this page's actual visible nodes now; never relabel a cached fact or old lease.
+        if (visibleKeys != null) current.facts.entries.removeAll { (key, fact) ->
+            key.toString() !in visibleKeys || fact.bottomPx <= 0 || fact.topPx >= token.viewportHeightPx
         }
-        return null
+        if (visibleKeys != null) for (read in liveRows.values.toList()) {
+            val placed = read() ?: continue
+            if (placed.lease != token.lease || placed.fact.key.toString() !in visibleKeys) continue
+            if (placed.fact.bottomPx <= 0 || placed.fact.topPx >= token.viewportHeightPx) continue
+            current.facts[placed.fact.key] = placed.fact
+        }
+        val receipt = LayoutReceipt(activeConsumerKey, token.lease.recoveryToken, latestPresentationRevision,
+            token.layoutPassId, requiredMinRevisions.keys.toSet(), current.facts.toMap(), token.viewportHeightPx)
+        if (!receipt.satisfies(target, requiredMinRevisions, activeConsumerKey, target.recoveryToken)) return null
+        isRecoveryPending = false
+        lastConfirmedReceipt = receipt
+        return receipt
     }
 
+    // Pure state tests may finish an explicitly begun pass; no implicit pass or old geometry exists.
+    fun evaluateLayoutPass(viewportHeightPx: Int): LayoutReceipt? {
+        val token = pass?.token ?: return null
+        if (token.viewportHeightPx != viewportHeightPx) return null
+        return endLayoutPass(token)
+    }
 }

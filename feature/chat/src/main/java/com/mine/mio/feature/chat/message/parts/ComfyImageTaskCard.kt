@@ -14,7 +14,7 @@ import com.mine.mio.core.mediaview.MediaImageThumbnail
 import org.koin.compose.koinInject
 import kotlinx.coroutines.launch
 
-@Composable internal fun ComfyImageTaskCard(receipt: String) {
+@Composable internal fun ComfyImageTaskCard(receipt: String, showImage: Boolean = true) {
     val id = remember(receipt) { videoReceiptId(receipt) } ?: return
     val service = koinInject<ComfyImageJobs>()
     val rows by service.jobs.collectAsStateWithLifecycle(emptyList())
@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
     val scope = rememberCoroutineScope()
     Text("图片 · "+job.state+" "+job.detail)
     if (job.state == "已暂停") TextButton(onClick={scope.launch { service.resume(id,job.owner) }}) { Text("继续查询") }
-    job.image?.let { ref ->
+    job.image?.takeIf { showImage }?.let { ref ->
         val media = koinInject<MediaRepository>()
         val preview by produceState<String?>(null,ref) { value=media.previewUrl(ref) }
         var open by remember { mutableStateOf(false) }

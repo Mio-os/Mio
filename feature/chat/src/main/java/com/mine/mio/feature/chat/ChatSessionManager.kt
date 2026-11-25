@@ -133,6 +133,7 @@ internal class ChatSessionManager(
         markdownEnabled: Boolean,
         latexEnabled: Boolean,
         skin: com.mine.mio.feature.chat.message.DisplaySkinHandle?,
+        htmlEnabled: Boolean = false,
     ) {
         if (sid.isBlank() || sid in deletedSessions) return
         val saved = savedScrolls[sid]
@@ -151,7 +152,7 @@ internal class ChatSessionManager(
         if (markdownEnabled && cache.messages.isNotEmpty()) {
             val range = com.mine.mio.feature.chat.component.firstPreparedRange(cache.messages, saved)
             if (!range.isEmpty()) {
-                val inputs = com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs(latexEnabled, skin, null)
+                val inputs = com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs(latexEnabled, skin, null, html = htmlEnabled)
                 finalMarkdown.warmWith(sid, cache.messages, range.reversed(), inputs, cache.newerCount)
             }
         }

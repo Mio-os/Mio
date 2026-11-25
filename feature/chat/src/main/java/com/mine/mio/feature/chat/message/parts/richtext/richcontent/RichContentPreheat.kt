@@ -5,10 +5,16 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.PreferenceSettings
 import com.mine.mio.core.model.log.MineLog
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownArtifact
+import com.mine.mio.feature.chat.message.document.ChatDocument
+import com.mine.mio.feature.chat.message.document.DisplayOptions
+import com.mine.mio.feature.chat.message.document.DocumentBlock
+import com.mine.mio.feature.chat.message.document.DocumentId
+import com.mine.mio.feature.chat.message.document.PartKey
+import com.mine.mio.feature.chat.message.document.PartKeyMapper
 import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
-import com.mine.mio.feature.chat.message.parts.richtext.loadMarkdownArtifact
+import com.mine.mio.feature.chat.message.parts.richtext.markdownSource
 import com.mine.mio.feature.chat.message.parts.richtext.preheatWindowIndices
+import com.mine.mio.feature.chat.message.presentation.ChatPresentationProjector
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,24 +46,21 @@ internal class RichContentPreheat(
 
     // 预恢复一窗消息：anchor 语义与 MarkdownPreheat.preheat 同（记忆滚动位/新者先行）。
     fun preheat(messages: List<ChatMessage>, anchor: Int?) {
-        start(messages, anchor) { message, _, part, prefs ->
-            val content = when (part) {
-                is ChatMessagePart.Text -> part.content.takeIf { it.isNotBlank() }
-                is ChatMessagePart.Summary -> part.content
-                else -> null
-            }
-            if (content != null) loadMarkdownArtifact(content, prefs.latex) else null
+        start(messages, anchor) { message, key, part, prefs ->
+            val content = part.markdownSource()?.takeIf(String::isNotBlank) ?: return@start null
+            ChatPresentationProjector.Shared.prepareDocument(DocumentId("", message.id, key), content,
+                DisplayOptions(true, prefs.latex, prefs.html))
         }
     }
 
     fun preheatPrepared(messages: List<ChatMessage>, bodies: Map<String, PreparedMarkdown>, anchor: Int?) {
-        start(messages, anchor) { message, index, _, _ -> bodies[message.id]?.artifacts?.get(index) }
+        start(messages, anchor) { message, key, _, _ -> bodies[message.id]?.documents?.get(key) }
     }
 
     private fun start(
         messages: List<ChatMessage>,
         anchor: Int?,
-        artifactFor: suspend (ChatMessage, Int, ChatMessagePart, PreferenceSettings) -> MarkdownArtifact?,
+        documentFor: suspend (ChatMessage, PartKey, ChatMessagePart, PreferenceSettings) -> ChatDocument?,
     ) {
         if (messages.isEmpty()) return
         MineLog.w("RichRepro", "预热输入: 消息=${messages.size} 锚=$anchor")
@@ -70,10 +73,10 @@ internal class RichContentPreheat(
             for (index in order) {
                 ensureActive()
                 val message = messages[index]
-                message.parts.forEachIndexed { partIndex, part ->
+                PartKeyMapper.map(message.parts).forEachIndexed { partIndex, (key, part) ->
                     ensureActive()
-                    val artifact = artifactFor(message, partIndex, part, prefs) ?: return@forEachIndexed
-                    collectRich(artifact, message.id, partIndex, prefs, restored)
+                    val document = documentFor(message, key, part, prefs) ?: return@forEachIndexed
+                    collectRich(document, message.id, richPartIndex(key, partIndex), prefs, restored)
                 }
             }
             if (restored.isEmpty()) return@launch
@@ -84,27 +87,26 @@ internal class RichContentPreheat(
         }
     }
 
-    // 单 part 提取富块并恢复（提取式与 MarkdownCodeBlockElement 同构——spec 不同构 = 白恢复）。
+    // Same CodeFence/codeOrdinal consumed by DocumentCodeFenceContent, including nested fences.
     private suspend fun collectRich(
-        artifact: MarkdownArtifact,
+        document: ChatDocument,
         messageId: String,
         partIndex: Int,
         prefs: PreferenceSettings,
         out: MutableList<RestoredBlock>,
     ) {
-        val preElements = artifact.preElements
-        preElements.forEachIndexed { ordinal, element ->
-            val (language, code) = artifact.codeBlocks.getValue(element)
-            val route = RichContentRoute.decide(language, prefs.mermaid)
-            if (route !is RichRoute.Rich) return@forEachIndexed
-            val key = richHost.store.latestKeyFor(route.language, code) ?: run {
-                MineLog.w("RichRepro", "反查落空: lang=${route.language} len=${code.length} pre数=${preElements.size}")
-                return@forEachIndexed
+        val fences = richCodeFences(document.blocks)
+        fences.forEach { block ->
+            val route = RichContentRoute.decide(block.language, prefs.mermaid)
+            if (route !is RichRoute.Rich) return@forEach
+            val key = richHost.store.latestKeyFor(route.language, block.code) ?: run {
+                MineLog.w("RichRepro", "反查落空: lang=${route.language} len=${block.code.length} pre数=${fences.size}")
+                return@forEach
             }
-            val payload = richHost.store.get(key) ?: return@forEachIndexed
+            val payload = richHost.store.get(key) ?: return@forEach
             out += RestoredBlock(
                 RichRenderSpec(
-                    RichBlockId(messageId, partIndex, ordinal), route.language, code,
+                    RichBlockId(messageId, partIndex, block.codeOrdinal), route.language, block.code,
                     key.widthPx, key.themeStamp,
                 ),
                 payload,
@@ -114,3 +116,21 @@ internal class RichContentPreheat(
 
     private class RestoredBlock(val spec: RichRenderSpec, val payload: RichSnapshotPayload)
 }
+
+internal fun richCodeFences(blocks: List<DocumentBlock>): List<DocumentBlock.CodeFence> = buildList {
+    fun collect(children: List<DocumentBlock>) {
+        children.forEach { block ->
+            when (block) {
+                is DocumentBlock.CodeFence -> add(block)
+                is DocumentBlock.ListBlock -> block.items.forEach { collect(it.blocks) }
+                is DocumentBlock.Blockquote -> collect(block.children)
+                is DocumentBlock.Details -> collect(block.children)
+                is DocumentBlock.StyledContainer -> collect(block.children)
+                else -> Unit
+            }
+        }
+    }
+    collect(blocks)
+}
+
+internal fun richPartIndex(key: PartKey, rawIndex: Int): Int = (key as? PartKey.Body)?.ordinal ?: rawIndex

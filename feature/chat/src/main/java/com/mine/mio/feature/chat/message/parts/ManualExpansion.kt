@@ -18,6 +18,7 @@ internal class ManualExpansion(private val anchor: ListAnchor?) {
     val readiness: ExpansionReadiness? get() = pending?.readiness
 
     fun toggle(expanding: Boolean) {
+        anchor?.interact()
         cancel()
         if (expanding) {
             pending = anchor?.beginExpansion()?.let { Request(it, visibleHeight) }

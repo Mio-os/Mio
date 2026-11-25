@@ -2,17 +2,14 @@ package com.mine.mio.feature.chat.message.presentation
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.absoluteOffset
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.key
-import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -106,8 +103,7 @@ internal fun SharedSurfaceBackdrop(
     modifier: Modifier = Modifier,
     observeHost: (Int, VisibleSurfaceSegment) -> Modifier = { _, _ -> Modifier },
 ) {
-    val density = LocalDensity.current
-    Box(modifier.fillMaxSize().clipToBounds(), contentAlignment = AbsoluteAlignment.TopLeft) {
+    Layout(modifier = modifier.fillMaxSize().clipToBounds(), content = {
         segments.forEachIndexed { index, seg ->
             key(seg.key, index) {
                 val shape = RoundedCornerShape(
@@ -116,11 +112,20 @@ internal fun SharedSurfaceBackdrop(
                     bottomStart = if (seg.openBottom) 0.dp else SharedBackdropCornerRadius,
                     bottomEnd = if (seg.openBottom) 0.dp else SharedBackdropCornerRadius,
                 )
-                Box(Modifier
-                    .absoluteOffset { IntOffset(seg.leftPx, seg.topPx) }
-                    .requiredSize(with(density) { seg.widthPx.toDp() }, with(density) { seg.heightPx.toDp() })
-                    .surface(style, shape, hazeState, seg.openTop, seg.openBottom)
+                Box(Modifier.surface(style, shape, hazeState, seg.openTop, seg.openBottom)
                     .then(observeHost(index, seg)))
+            }
+        }
+    }) { children, constraints ->
+        val placeables = children.mapIndexed { index, child ->
+            val seg = segments[index]
+            child.measure(Constraints.fixed(seg.widthPx, seg.heightPx))
+        }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeables.forEachIndexed { index, child ->
+                val seg = segments[index]
+                // Physical placement owns the origin even when a segment exceeds the viewport.
+                child.place(seg.leftPx, seg.topPx)
             }
         }
     }

@@ -1,45 +1,53 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
-import org.jsoup.Jsoup
+import com.mine.mio.feature.chat.message.document.*
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 取 body 下首个块元素（一般 <p>）的子节点列表。
-private fun paragraphNodes(html: String) = Jsoup.parseBodyFragment(html).body().child(0).childNodes()
-
-// 段落级 img 切分契约单测：img 切成独立段升块级图片，行内节点按前后各自成段；无图段落保持单一行内段。
+// Test the actual compiler output, not the retired DOM renderer's split helper.
 class ParagraphImageSplitTest {
-
-    @Test
-    fun `图后紧跟说明同段切成图加行内两段（整图消失现场）`() {
-        val segments = paragraphNodes("<p><img src=\"https://a.cn/1.png\"><br>一只可爱的猫</p>").splitByImages()
-        assertEquals(2, segments.size)
-        assertEquals(ParagraphSegment.Img("https://a.cn/1.png"), segments[0])
-        assertTrue(segments[1] is ParagraphSegment.Inline)
+    @Test fun `图片后紧跟说明_HTML和Markdown都保留实际图片与后文`() {
+        for (source in listOf("<p><img src=\"https://a.cn/1.png\"><br>一只可爱的猫</p>", "![猫](https://a.cn/1.png)\n一只可爱的猫")) {
+            val doc = compile(source)
+            assertEquals(2, doc.blocks.size)
+            assertEquals("https://a.cn/1.png", (doc.blocks[0] as DocumentBlock.ImageBlock).src)
+            assertTrue(inlinesSelectionText((doc.blocks[1] as DocumentBlock.Paragraph).inlines).endsWith("一只可爱的猫"))
+        }
     }
 
-    @Test
-    fun `文字图文字切成三段且顺序保持`() {
-        val segments = paragraphNodes("<p>看 <img src=\"x.png\"> 这个</p>").splitByImages()
-        assertEquals(3, segments.size)
-        assertTrue(segments[0] is ParagraphSegment.Inline)
-        assertEquals(ParagraphSegment.Img("x.png"), segments[1])
-        assertTrue(segments[2] is ParagraphSegment.Inline)
+    @Test fun `文字图文字分成真实三块并保留顺序与样式`() {
+        for (source in listOf("<p><b>看</b> <img src=\"x.png\" alt=\"排除alt\"> 这个</p>", "**看** ![排除alt](x.png) 这个")) {
+            val doc = compile(source)
+            assertEquals(3, doc.blocks.size)
+            val before = doc.blocks[0] as DocumentBlock.Paragraph
+            val image = doc.blocks[1] as DocumentBlock.ImageBlock
+            val after = doc.blocks[2] as DocumentBlock.Paragraph
+            assertEquals("看 ", inlinesSelectionText(before.inlines))
+            assertTrue(before.inlines.any { it is InlineNode.Strong })
+            assertEquals("x.png", image.src)
+            assertEquals(" 这个", inlinesSelectionText(after.inlines))
+            assertTrue("排除alt" !in documentSelectionText(doc), "Images remain absent from canonical selection")
+            assertTrue(!image.s1Span.isEmpty, "Actual image source range must not be lost")
+        }
     }
 
-    @Test
-    fun `纯文本段落返回单一行内段与原节点一致`() {
-        val nodes = paragraphNodes("<p>只是 <b>文本</b></p>")
-        val segments = nodes.splitByImages()
-        assertEquals(1, segments.size)
-        assertEquals(nodes, (segments[0] as ParagraphSegment.Inline).nodes)
+    @Test fun `纯文字仍是单个段落不拆块`() {
+        val doc = compile("<p>只是 <b>文本</b></p>")
+        assertEquals(1, doc.blocks.size)
+        assertEquals("只是 文本", inlinesSelectionText((doc.blocks.single() as DocumentBlock.Paragraph).inlines))
     }
 
-    @Test
-    fun `空src的img不切出留在行内组兜底`() {
-        val segments = paragraphNodes("<p>前 <img src=\"  \"> 后</p>").splitByImages()
-        assertEquals(1, segments.size)
-        assertTrue(segments[0] is ParagraphSegment.Inline)
+    @Test fun `空图片来源不产生不可加载图片块`() {
+        val doc = compile("<p>前 <img src=\"  \"> 后</p>")
+        assertTrue(doc.blocks.none { it is DocumentBlock.ImageBlock })
+        assertEquals(1, doc.blocks.size)
+        assertTrue(documentSelectionText(doc).startsWith("前"))
+        assertTrue(documentSelectionText(doc).endsWith("后"))
     }
+
+    private fun compile(source: String) = ChatDocumentCompiler.compileCold(
+        DocumentId("images", "message", PartKey.Body(0)), SourceStamp(1, 1, CompletionMode.TERMINAL),
+        DisplayOptions(htmlEnabled = true), source,
+    )
 }

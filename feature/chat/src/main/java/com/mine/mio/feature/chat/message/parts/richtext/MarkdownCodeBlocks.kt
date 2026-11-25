@@ -1,21 +1,5 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichBlockOrdinals
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.rememberRichContentActivator
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichContentContext
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichBlockId
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichActivationRequest
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentBlockCard
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentRoute
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichRoute
-import dev.chrisbanes.haze.HazeState
 import org.jsoup.nodes.Element
 
 // 代码块提取 + 富内容路由：<pre> 元素 → language/code 提取（裸围栏 html 嗅探兜底）→ RichContentRoute.decide 分流。
@@ -39,13 +23,33 @@ internal fun looksLikeHtmlDocument(code: String): Boolean {
     return next == null || next.isWhitespace() || next == '>'
 }
 
-internal data class MarkdownCodeSource(val language: String, val code: String, val rawCode: String = code) {
-    val totalLines = code.count { it == '\n' } + 1
-    val preview = if (totalLines > CodePreviewLines) {
-        code.lineSequence().take(CodePreviewLines).joinToString("\n")
-    } else {
-        code
+internal data class MarkdownCodeSource(
+    val language: String,
+    val code: String,
+    val rawCode: String = code,
+    val totalLines: Int = countCodeLines(code),
+    val preview: String = codePreviewSlice(code, totalLines),
+)
+
+internal fun countCodeLines(code: String): Int = countNewlinesInRange(code, 0, code.length) + 1
+
+internal fun countNewlinesInRange(text: String, start: Int, end: Int): Int {
+    var count = 0
+    for (i in start until end) if (text[i] == '\n') count++
+    return count
+}
+
+internal fun codePreviewSlice(code: String, totalLines: Int): String {
+    if (totalLines <= CodePreviewLines) return code
+    if ('\r' in code) return code.lineSequence().take(CodePreviewLines).joinToString("\n")
+    var seen = 0
+    for (i in code.indices) {
+        if (code[i] == '\n') {
+            seen++
+            if (seen == CodePreviewLines) return code.substring(0, i)
+        }
     }
+    return code
 }
 
 internal fun markdownCodeSource(element: Element): MarkdownCodeSource {
@@ -59,43 +63,4 @@ internal fun markdownCodeSource(element: Element): MarkdownCodeSource {
     // 无语言标记的裸围栏：头部嗅探兜底识别整份 html 文档，与显式 ```html 同道；有显式语言不受影响。
     val language = if (languageRaw == "plaintext" && looksLikeHtmlDocument(code)) "html" else languageRaw
     return MarkdownCodeSource(language, code, raw)
-}
-
-@Composable
-internal fun MarkdownCodeBlockElement(
-    element: Element,
-    hazeState: HazeState?,
-    precomputedSource: MarkdownCodeSource? = null,
-    precomputedOrdinal: Int? = null,
-) {
-    val source = precomputedSource
-        ?: LocalMarkdownArtifact.current?.codeBlocks?.get(element)
-        ?: remember(element) { markdownCodeSource(element) }
-    val language = source.language
-    val code = source.code
-    val richContext = LocalRichContentContext.current
-    val coordinator = LocalRichContentCoordinator.current
-    val ordinal = precomputedOrdinal ?: LocalRichBlockOrdinals.current?.get(element)
-    val route = RichContentRoute.decide(language, richContext?.mermaidEnabled == true && coordinator != null)
-    if (route is RichRoute.Rich && richContext != null && ordinal != null) {
-        RichContentBlockCard(
-            blockId = RichBlockId(richContext.messageId, richContext.partIndex, ordinal),
-            language = route.language, code = code,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-            hazeState = hazeState,
-        )
-    } else {
-        val html = route == RichRoute.HtmlSource
-        val activate = rememberRichContentActivator()
-        MarkdownCodeBlock(
-            source = source,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-            hazeState = hazeState,
-            copyText = if (html) source.rawCode else code,
-            showHtmlActions = html,
-            onOpenHtml = if (html && activate != null) {
-                { activate(RichActivationRequest.Html(source.rawCode)) }
-            } else null,
-        )
-    }
 }
