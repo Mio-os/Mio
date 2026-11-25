@@ -24,11 +24,17 @@
      （latex 关闭时 `$x$` 被剥壳成 span.math 且消费侧无人处理；`$5…$10` 货币防护被预抽取
      先执行绕过），收口单路径后 `$` 在解析器层一律字面输出（无 provider 的 DOLLAR 叶子由
      visitLeaf 按原文输出）。MathParser.kt 本体保留（上游 rebasable，第 4 条防护补丁随文件走）。
-- **行为基线**：vendored 树 = 上游基线 + 上述五组功能补丁（行为基线见本文件登记）。
+  6. `html/HtmlGenerator.kt`、`html/GeneratingProviders.kt`、`flavours/commonmark/CommonMarkFlavourDescriptor.kt`、
+     `flavours/gfm/GFMFlavourDescriptor.kt`、`flavours/gfm/GFMGeneratingProviders.kt`
+     — **可选 HTML 输出来源钩子**（2026-11-25）：`TagRenderer.printHtml(html, sourceNode)` 默认委托原单参方法；
+     文本叶、原生 HTML、自动链接、代码/公式内容显式透传最具体 S2 节点或连续内容范围视图，合成标签/补白仍为 null。
+     范围视图使用独立 `LeafASTNode`，不改原 AST 的 parent。旧调用和默认 HTML 输出保持不变；
+     来源消费者可把生成 HTML 区间与 Jsoup tracked sourceRange 串接，无须反搜显示文字。
+- **行为基线**：vendored 树 = 上游基线 + 上述六组功能补丁（行为基线见本文件登记）。
   回归门：`feature/chat` 的 `HtmlPassthroughProbeTest`（探针锁定 HTML passthrough 行为）+
   `MarkdownMathTest` / `MarkdownMathPipelineTest`（公式边界，2026-11-09 起）。
 - **rebase 上游流程**：取上游新版 `src/commonMain/kotlin` 全树覆盖 → 重做 CommonDefs.kt 合并 →
-  重放上述 2/3/4/5 四组补丁（`git diff` 对照上游新版）→ 跑 `HtmlPassthroughProbeTest` + richtext 全量回归。
+  重放上述 2/3/4/5/6 五组补丁（`git diff` 对照上游新版）→ 跑 `HtmlPassthroughProbeTest` + richtext 全量回归。
 
 ## ② 公式引擎（已落地，2026-09-19）
 

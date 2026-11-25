@@ -52,7 +52,7 @@ internal object HtmlWhitespace {
                         out[i] = TextNode("") // 折空 → 真边界在更里面，继续走
                         continue
                     }
-                    if (trimmed.length != raw.length) out[i] = TextNode(trimmed)
+                    if (trimmed.length != raw.length) out[i] = node.clone().text(trimmed)
                     return out.toList()
                 }
 
@@ -80,7 +80,7 @@ internal object HtmlWhitespace {
         val raw = node.wholeText
         val trimmed = if (leading) raw.trimStart() else raw.trimEnd()
         if (trimmed.length == raw.length) return null
-        node.replaceWith(TextNode(trimmed))
+        node.replaceWith(node.clone().text(trimmed))
         return copy
     }
 

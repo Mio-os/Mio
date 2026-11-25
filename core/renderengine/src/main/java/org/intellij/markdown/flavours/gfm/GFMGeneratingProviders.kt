@@ -94,7 +94,11 @@ open class TableAwareCodeSpanGeneratingProvider : GeneratingProvider {
         val nodes = collectContentNodes(node)
         val output = nodes.joinToString(separator = "") { processChild(it, text, isInsideTable).replaceNewLines() }.trimForCodeSpan()
         visitor.consumeTagOpen(node, "code")
-        visitor.consumeHtml(output)
+        // [Mio patch] Keep the content interval before newline/pipe/edge-space normalization.
+        val source = nodes.takeIf { it.isNotEmpty() }?.let {
+            LeafASTNode(node.type, it.first().startOffset, it.last().endOffset)
+        }
+        visitor.consumeHtml(output, source)
         visitor.consumeTagClose("code")
     }
 
@@ -138,7 +142,11 @@ internal class MathGeneratingProvider(private val inline: Boolean = false): Gene
         val nodes = node.children.subList(1, node.children.size - 1)
         val output = nodes.joinToString(separator = "") { it.getTextInNode(text) }.trimSurroundingBackticksAndWhitespaces()
         visitor.consumeTagOpen(node, "span", "class=\"math\"", "inline = \"$inline\"")
-        visitor.consumeHtml(output)
+        // [Mio patch] Source content only; synthetic math wrapper remains unmapped markup.
+        val source = nodes.takeIf { it.isNotEmpty() }?.let {
+            LeafASTNode(node.type, it.first().startOffset, it.last().endOffset)
+        }
+        visitor.consumeHtml(output, source)
         visitor.consumeTagClose("span")
     }
 

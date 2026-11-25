@@ -50,7 +50,7 @@ class HtmlGenerator(private val markdownText: String,
 
         fun visitLeaf(node: ASTNode) {
             providers[node.type]?.processNode(this, markdownText, node)
-                    ?: consumeHtml(leafText(markdownText, node))
+                    ?: consumeHtml(leafText(markdownText, node), node) // [Mio patch] Preserve the emitted leaf origin.
         }
 
         fun consumeTagOpen(node: ASTNode,
@@ -64,8 +64,9 @@ class HtmlGenerator(private val markdownText: String,
             htmlString.append(tagRenderer.closeTag(tagName))
         }
 
-        fun consumeHtml(html: CharSequence) {
-            htmlString.append(tagRenderer.printHtml(html))
+        // [Mio patch] Source is explicit: null means generated markup/spacing, never a guessed current node.
+        fun consumeHtml(html: CharSequence, sourceNode: ASTNode? = null) {
+            htmlString.append(tagRenderer.printHtml(html, sourceNode))
         }
     }
 
@@ -105,6 +106,9 @@ class HtmlGenerator(private val markdownText: String,
         fun closeTag(tagName: CharSequence): CharSequence
 
         fun printHtml(html: CharSequence): CharSequence
+
+        // [Mio patch] Opt-in source observation; legacy renderers retain byte-identical output.
+        fun printHtml(html: CharSequence, sourceNode: ASTNode?): CharSequence = printHtml(html)
     }
 
     companion object {
