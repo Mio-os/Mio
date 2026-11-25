@@ -28,7 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Offset
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -79,7 +78,7 @@ internal fun Modifier.observeTailHeight(change: TailChange?, placement: StreamTa
 internal fun ReadTailText(text: String, render: @Composable (String, Modifier) -> Unit) {
     val sourcePart = LocalReadPart.current
     val epoch = LocalStreamForeground.current?.value
-    val baseline = remember(sourcePart, epoch) { LiveTextDelivery() }
+    val baseline = remember(sourcePart, epoch) { LiveTextBaseline() }
     var observedLiveSource by remember(sourcePart, epoch) { mutableStateOf(false) }
     val protectedReturn = LocalStreamTailPlacement.current?.protectsHomeRead == true
     val liveSource = LocalStreamBlockEntry.current?.isCurrent == true && !protectedReturn
@@ -90,18 +89,17 @@ internal fun ReadTailText(text: String, render: @Composable (String, Modifier) -
         LiveTextSource(text, baseline, render)
         return
     }
-    CompositionLocalProvider(LocalLiveTextSource provides remember(baseline) { LiveTextWindow(baseline, null) }) {
-        Box(Modifier.onSizeChanged { baseline.height = it.height }) { RestoringTailText(text, render) }
-    }
+    RestoringTailText(text, baseline, render)
 }
 
 @Composable
-private fun RestoringTailText(text: String, render: @Composable (String, Modifier) -> Unit) {
+private fun RestoringTailText(text: String, baseline: LiveTextBaseline, render: @Composable (String, Modifier) -> Unit) {
     val part = LocalReadPart.current
     val atTail = part != null && LocalMainTailId.current == part.message
     val startedAtTail = remember(part) { atTail }
     val placement = LocalStreamTailPlacement.current
     if ((!startedAtTail && !atTail) || placement == null || part == null) {
+        SideEffect { baseline.source = text; baseline.presented = text.length }
         render(text, Modifier.streamContentSize(text))
         return
     }
@@ -122,7 +120,12 @@ private fun RestoringTailText(text: String, render: @Composable (String, Modifie
     }
     val latest by rememberUpdatedState(text)
     val shown = if (writer != null && writer.count < text.length) text.substring(0, writer.count) else text
-    SideEffect { progress.displayed = shown; progress.writer = writer }
+    SideEffect {
+        progress.displayed = shown
+        progress.writer = writer
+        baseline.source = text
+        baseline.presented = shown.length
+    }
     if (writer != null && !writer.done) DisposableEffect(placement) {
         placement.writing(true)
         onDispose { placement.writing(false) }

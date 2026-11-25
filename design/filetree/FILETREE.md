@@ -275,9 +275,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── NativeMessageSelection.kt · Compose 选择容器及原生全选、剪贴板的整条正文接线。
 │   │       │   │   ├── MessageTextSelection.kt · 只读消息选择适配、选中文字拼接与思考分隔符恢复。
 │   │       │   │   ├── ReadTailContent.kt · 主聊天末段正文的实时准入、Home恢复和批量追加判定。
-│   │       │   │   ├── LiveTextSource.kt · 当前前台正文的源前缀交付、测量回执与逐帧高度预算。
+│   │       │   │   ├── LiveTextSource.kt · 当前前台正文的自适应字流追赶与交接基线。
 │   │       │   │   ├── StreamContentMotion.kt · 共享列表的前台观察基线，正文和思考连续增量的尺寸过渡。
-│   │       │   │   ├── StreamBlockEntry.kt · 前台末条新块分批落位；源高度提交、同步重测和相对跟随在同一滚动事务完成。
+│   │       │   │   ├── StreamBlockEntry.kt · 前台末条新块合并落位与可见写入计数。
 │   │       │   │   ├── MessageBodyBubble.kt · 用户正文气泡，首帧以完整正文布局。
 │   │       │   │   ├── DisplaySkin.kt      · 异步显示换肤，思考全文按展开请求。正文换肤后预热解析产物，滚动窗口按显示键补热。
 │   │       │   │   ├── DisplayRegexPartCache.kt · 逐 part 缓存显示脚本结果，可跳过折叠思考和不可换肤分片。
@@ -347,8 +347,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │       ├── ChatPartsDimens.kt    · 内容块共享尺寸
 │   │       │   │       └── richtext/            · 富文本渲染
 │   │       │   │           ├── MarkdownText.kt       · 渲染普通正文，合并流式增量并维持交接期间的可见范围。纯文本路径对整段应用所选字体组。
-│   │       │   │           ├── MarkdownSourcePrefix.kt · 复用完整解析产物，仅投影当前可交付的文本和Markdown块。
-│   │       │   │           ├── StreamingMarkdownArtifact.kt · 合并流式解析，携带产物对应源码并保留恢复快照。
+│   │       │   │           ├── StreamingMarkdownArtifact.kt · 合并流式解析并保留最近就绪产物与恢复快照。
 │   │       │   │           ├── BodyPaging.kt         · 超长正文按块分页，每页按块数和字符预算推进。
 │   │       │   │           ├── RestoredMarkdownSection.kt · 渲染指定范围的 Markdown 块，保持句段间距。
 │   │       │   │           ├── BodyLoadMoreRow.kt     · 正文点击续页入口，工具长输出支持自动续载。
@@ -459,11 +458,10 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/MessageSelectionBoundaryTest.kt · JVM 验证原位起选、恢复读位的跨项选区、消息隔离及原生全选复制。
 │   │   │       ├── message/MessageTextSelectionTest.kt · 验证选中复制、软换行和 CRLF 分隔符。
 │   │   │       ├── message/BackgroundBubbleResumeTest.kt · 逐帧验证后台累积、持续收集、完成交接及恢复读位。
-│   │   │       ├── message/StreamBlockEntryLayoutTest.kt · 验证等待退出、正文首包、追加与完成交接的源前缀、自然字号、逐帧增长预算和底边。
+│   │   │       ├── message/StreamBlockEntryLayoutTest.kt · 验证等待退出、正文首包、追加与完成交接的单调交付、拆帧防暴涨与底边贴合。
 │   │   │       ├── message/StreamBlockEntrySamples.kt · 正文逐帧布局与绘制采样数据。
 │   │   │       ├── message/LiveTextSourceLayoutTest.kt · 正文完成、恢复、空白和连续追加的Compose布局回归。
-│   │   │       ├── message/LiveTextDeliveryTest.kt · 源码版本推进与测量回执契约回归。
-│   │   │       ├── message/parts/richtext/MarkdownSourcePrefixTest.kt · 稳定块复用及Unicode、公式占位边界测试。
+│   │   │       ├── message/LiveTextDeliveryTest.kt · 自适应字流追赶步进与 UTF-16 安全截断单测。
 │   │   │       ├── message/FollowStateTest.kt · 覆盖真实末项判定、跟随滞回、收起复跟和显式回底。
 │   │   │       ├── message/ThinkingExpandScrollLayoutTest.kt · Robolectric 复现与回归：近一屏展开思考零上跳、长思考展开收起后不卡离底且键盘贴底一致。
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。

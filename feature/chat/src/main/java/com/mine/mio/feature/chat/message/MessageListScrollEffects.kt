@@ -116,10 +116,11 @@ internal fun MessageListScrollEffects(
     val latestSendId by rememberUpdatedState(sentMessageId)
     var handledSend by rememberSaveable(sid) { mutableStateOf<String?>(null) }
 
-    // 流式收尾宽限态：历史会话初始为 false；仅在真实生成过并刚结束时短暂放行尾栏入场贴底
-    var streamSettling by remember(sid) { mutableStateOf(generating) }
-    LaunchedEffect(sid, generating) {
-        if (generating) {
+    // 流式收尾宽限态：历史会话初始为 false；在生成与前台字流追赶全部结束后短暂放行补间与尾栏入场贴底
+    val streamActive = generating || followState.visibleWriters > 0
+    var streamSettling by remember(sid) { mutableStateOf(streamActive) }
+    LaunchedEffect(sid, streamActive) {
+        if (streamActive) {
             streamSettling = true
         } else if (streamSettling) {
             delay(PostStreamPinGraceMs)
