@@ -327,6 +327,15 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │       ├── HtmlSourceText.kt · 节点局部解码、空白折叠与公式顺序消费，保留真实来源及替换关系。
 │   │       │   │   │       ├── HtmlSourceDocument.kt · Jsoup 节点位置映回 S2，边缘裁剪和节点文本来源对齐。
 │   │       │   │   │       └── HtmlStyleMapper.kt · HTML 样式与标签到行内样式及对齐语义的映射。
+│   │       │   │   ├── presentation/      · 行身份、布局租约与有限扁平列表的选择、材质和几何样本。
+│   │       │   │   │   ├── ChatRowProtocol.kt · 稳定行键、表面归组和独立文档/块资源提交协议。
+│   │       │   │   │   ├── ReadAnchorProtocol.kt · 语义读锚、固定恢复目标、不可变布局租约与实际摆放回执。
+│   │       │   │   │   ├── PresentationCursor.kt · 按消费者隔离、以字符及自然行预算推进的显现游标。
+│   │       │   │   │   ├── ChatLayoutBridge.kt · 校验布局租约和真实摆放版本，新恢复隔离旧事实与回调。
+│   │       │   │   │   ├── ChatRowPlacement.kt · 从真实行测量及摆放采集版本与视口几何，提交显式租约。
+│   │       │   │   │   ├── ChatRowSelectionSample.kt · 消费实际 ChatRow 的消息级原生选择与 Lazy 虚拟化样本。
+│   │       │   │   │   ├── ChatRowSurfaceSample.kt · 同源 D2/D3 材质样本、实际宿主和物理几何观测。
+│   │       │   │   │   └── SharedSurfaceBackdrop.kt · 按表面归属、相接与同宽条件合并视口内共享表面。
 │   │       │   │   └── parts/             · 内容块（分段渲染）
 │   │       │   │       ├── MessagePartBlocks.kt · 消息块分组和入场序号、工具回显图配对及卡序号映射。
 │   │       │   │       ├── MessageFold.kt     · 块装箱折叠策略（2026-10-17 三拍立项 → 方案.md〔冻结〕；**2026-11-04 DSH turn-process 语义对齐修订**，用户拍板「该删就删」——块数阈值全撤）：纯派生态不落库——**流式态恒不折**（过程块全直显 = DSH 详细档活轮行为）+ **完成态全收只保最终正文**〔= DSH 的 answer：无 tool-call 的最终内容步；无正文不保底，纯链/中断任务照收，气泡只剩盒头卡〕+ 粘性块〔Image/Document/Summary〕永不进盒保序 + 无块数门槛（单思考链也折，唯一免折 = 盒空）；FoldResult 盒/内联/boxAt 插位/三项计数 + foldKey 稳定键（链块取首步身份、流式尾步增长不变）；9 例单测
@@ -529,6 +538,10 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/parts/ToolDiffTest.kt · 工具 diff 解析单测（10 例，2026-10-19 → design/功能/工具diff预览/方案.md）：edit 多行红前绿后 / 空 new_text 纯删除（徽章零值省略）/ write 全绿带覆盖标注 / delete 单行红 / move 红一行绿一行 / 超 50 行截断但徽章计数取截断前真值 / 单行超 500 字加省略号 / CRLF 归一 / 坏 JSON 与空参回退 null / 白名单外与缺参与非字符串原语回退 null
 │   │   │       ├── message/parts/ManualExpansionTest.kt · 验证手动展开一次测量、取消、恢复展开与实际高度交接。
 │   │   │       ├── message/document/HtmlSourceMappingTest.kt · HTML 属性、链接、实体、公式、代码与删串/裁剪的可见源区间回归。
+│   │   │       ├── message/presentation/ChatLayoutPlacementTest.kt · 真实测量/摆放、版本、租约、零几何和离屏目标回归。
+│   │   │       ├── message/presentation/ChatRowSelectionSampleTest.kt · 实际原生选择、pin 生命周期及未组合中段的公开 API 边界。
+│   │   │       ├── message/presentation/ChatRowSurfaceSampleTest.kt · D2/D3 实际宿主、三材质、物理几何、padding 与虚拟化回归。
+│   │   │       ├── message/presentation/Step2FeasibilityGatesTest.kt · 可见行程序选择、完整来源复制、表面归组及游标/回执模型的局部能力回归。
 │   │   │       ├── message/parts/RestoredReadingEntryLayoutTest.kt · 验证流程与 A2UI 源码展开恢复不重发阅读，保留新的显式回底意图。
 │   │   │       ├── composer/ContextRingSweepTest.kt · 上下文环角度单测 4 例（2026-10-22）：输入/输出按窗口百分比换算 / 合计超 100% 只夹角度（先保输入、输出吃剩余）/ 输入满格输出 0 / 窗口 0 与负 token 归零
 │   │   │       ├── composer/ComposerPillWaveformTest.kt · 验证响度采样顺序、幅度范围、历史快照与静音回落。
@@ -575,6 +588,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │           │   ├── RichContentPolishTest.kt · 打磨件 4 例：宽度桶边界/同桶跨桶/上取整守恒 + isIdle 生命周期对账 + 仓 clear 再生回写
 │   │   │           │   └── CachedRichRenderEngineTest.kt · 验证 Mermaid SVG 命中时跳过渲染引擎。
 │   │   │           └── HtmlPassthroughProbeTest.kt · 定性探针（无断言）：验证 intellij-markdown GFM 对原生 HTML 的原样透传（行内/块级/混合/裸 < 转义 + 用户实测片段全文 DOM 树 dump），报告落 build/html-probe.txt 与 build/html-probe-user-fragment.txt
+│   │   ├── src/testDebug/           · debug 离线列表宿主的 Compose 状态与布局回归。
+│   │   │   └── java/com/mine/mio/feature/chat/message/presentation/ChatRowK2SceneTest.kt · 同源 Home 阅读/跟随、首现、选择所有权与31工具几何转正文回归。
 │   │   ├── src/androidTest/          · 真机 Compose 渲染冒烟（JUnit4 AndroidJUnitRunner + createComposeRule；runner + androidTest 三件套在 build.gradle.kts 已配）
 │   │   │   └── java/com/mine/mio/feature/chat/message/
 │   │   │       ├── parts/richtext/       · 富文本渲染测试（真机面：换行账本真渲染器验收）
@@ -588,7 +603,13 @@ Mio/  (D:\Mine\MineChat)
 │   │   │               └── RichContentTrimReleaseTest.kt · Mermaid 空闲 WebView 的内存压力释放与重建真机用例。
 │   │   │       └── MessageChainSmokeTest.kt · 用户正文与助手过程行冒烟，覆盖默认收起、按步骤展开及正文显示。
 │   │   └── src/debug/             · debug-only 装配（不进 release 合并产物）
-│   │       ├── AndroidManifest.xml · 快滑取证 Activity 声明（T8b；无 intent-filter 仅显式启动，exported 供 am start）
+│   │       ├── AndroidManifest.xml · 显式声明富内容滚动取证与 K2 离线手动验收 Activity，仅进入 debug 变体。
+│   │       ├── java/com/mine/mio/feature/chat/message/presentation/
+│   │       │   ├── ChatRowK2Activity.kt · 离线手动验收宿主，不联网或读写真实会话。
+│   │       │   ├── ChatRowK2Screen.kt · 装配同源选择、材质、真实布局与现有尾项落位。
+│   │       │   ├── ChatRowK2Controls.kt · 样本策略、材质、场景、追加和离场/返回控制。
+│   │       │   ├── ChatRowK2State.kt · 固定恢复检查点、布局租约、跟随及选择阅读所有权。
+│   │       │   └── ChatRowK2Fixture.kt · 确定的离线选字与31工具展开高度几何数据。
 │   │       └── java/.../richtext/richcontent/
 │   │           └── RichContentScrollDebugActivity.kt · **快滑取证 Activity**（T8b）：真组件（真宿主/协调器/快照卡 + 激活层）装配「100 图 + 25 长文」确定性合成会话（源稳定 ⇒ 首跑暖仓、后续启动全缓存命中 = §5.20 老会话回看口径）；**预热显式 request 全量**（LazyColumn 懒组合只渲可见卡——不预热则 100 块永不齐渲，实证坑）+ 宽度对齐卡内实测（同 revision ⇒ 滚入即缓存命中）；全 Ready 打 SCROLL_DEBUG_READY 标记 → 驱动侧 adb 甩滑 + dumpsys gfxinfo framestats（真机 8ea2cba8：P95=12.5ms/janky 1.1%@60Hz）
 │   ├── settings/                   · 设置（个性化）
@@ -3586,6 +3607,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── A2UI实现.md              · ★ A2UI 成品实现（2026-11-12 M1：哨签块链路全图 / raw 单一真相 / 愈合器两件语义〔分裂器·读取器〕与独立可删位 / 流式姿态〔占位·渐进·降级〕/ gen-ui 预设条目与自愈 / 历史回传 / alpha02 API 断裂与 javap 验真口径 / 持久化与 wire / M2·M3 未做边界 / 真机走查四条）
 │   │   ├── 渲染/                    · 消息渲染管线文档
 │   │   │   ├── 渲染管线与流式时序.md  · 从 SSE 到 Compose 的完整渲染数据流 + 流式逐字/语法检测时序
+│   │   │   ├── K2列表验证.md · 有限列表样本、选择与材质边界、真实布局租约及 debug 手动验收清单。
 │   │   │   ├── 主聊天页长Run滚动与渲染审计.md · 过程折叠、正文解析与布局成本，以及主线程取证和验收口径
 │   │   │   ├── 正文滚动全链路对比审计.md · Mio与四个本地AI聊天项目的正文滚动入口、停止恢复条件、富内容与测试边界对照。
 │   │   │   ├── 滚动与跟随实现全账.md  · ★ 滚动/跟随/防闪全仓审计（专职机器 13 文件 1823 行、8 指令 3 源、3 套独立实现、补丁轮次与 87 处 TODO(debug)；**§7 自辨结论：滚动层只认数字、身份在内容层**；§8 换版本闪逐帧定罪 13/13 全为变高向、顶边钉住）
