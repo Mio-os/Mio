@@ -48,6 +48,7 @@ object KernelWire {
             is KernelEvent.TurnStarted -> obj { put("runId", e.runId.value); e.replyId?.let { put("replyId", it) } }
             is KernelEvent.StepStarted -> obj { put("step", e.step) }
             is KernelEvent.TextDelta -> obj { put("text", e.text) }
+            is KernelEvent.OutputReady -> KernelWireOutputCodec.encode(e)
             is KernelEvent.ThinkingDelta -> obj { put("text", e.text) }
             is KernelEvent.ToolCallStarted -> obj {
                 put("name", e.name)
@@ -86,6 +87,7 @@ object KernelWire {
             sessionId = e.sessionId,
             runId = when (e) {
                 is KernelEvent.TurnStarted -> e.runId.value
+                is KernelEvent.OutputReady -> e.runId.value
                 is KernelEvent.TurnEnded -> e.runId.value
                 is KernelEvent.TurnFailed -> e.runId?.value
                 else -> null
@@ -94,6 +96,7 @@ object KernelWire {
                 is KernelEvent.TurnStarted -> KernelEventTypes.TURN_STARTED
                 is KernelEvent.StepStarted -> KernelEventTypes.STEP_STARTED
                 is KernelEvent.TextDelta -> KernelEventTypes.TEXT_DELTA
+                is KernelEvent.OutputReady -> KernelEventTypes.OUTPUT_READY
                 is KernelEvent.ThinkingDelta -> KernelEventTypes.THINKING_DELTA
                 is KernelEvent.ToolCallStarted -> KernelEventTypes.TOOL_CALL_STARTED
                 is KernelEvent.ToolCallResult -> KernelEventTypes.TOOL_CALL_RESULT
@@ -117,6 +120,7 @@ object KernelWire {
             KernelEventTypes.TURN_STARTED -> KernelEvent.TurnStarted(env.sessionId, RunId(str(p, "runId")), opt(p, "replyId"))
             KernelEventTypes.STEP_STARTED -> KernelEvent.StepStarted(env.sessionId, int(p, "step"))
             KernelEventTypes.TEXT_DELTA -> KernelEvent.TextDelta(env.sessionId, str(p, "text"))
+            KernelEventTypes.OUTPUT_READY -> KernelWireOutputCodec.decode(env)
             KernelEventTypes.THINKING_DELTA -> KernelEvent.ThinkingDelta(env.sessionId, str(p, "text"))
             KernelEventTypes.TOOL_CALL_STARTED -> KernelEvent.ToolCallStarted(env.sessionId, str(p, "name"), str(p, "arguments"))
             KernelEventTypes.TOOL_CALL_RESULT -> KernelEvent.ToolCallResult(env.sessionId, str(p, "name"), bool(p, "isError") ?: false, str(p, "result"))

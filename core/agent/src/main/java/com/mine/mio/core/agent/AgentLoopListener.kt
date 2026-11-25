@@ -39,6 +39,9 @@ interface AgentLoopListener {
     // 流式文本增量。
     fun onTextDelta(text: String) {}
 
+    // 一批完整正文或已完成的工具成品；独立于累积快照和整轮终态。
+    fun onOutputReady(text: String = "", artifacts: List<com.mine.mio.core.model.RunOutputArtifact> = emptyList()) {}
+
     // 流式思考增量。
     fun onThinkingDelta(text: String) {}
 

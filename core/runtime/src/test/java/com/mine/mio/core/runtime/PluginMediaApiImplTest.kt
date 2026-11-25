@@ -57,7 +57,7 @@ class PluginMediaApiImplTest {
         assertTrue(hugeErr is IllegalArgumentException && hugeErr.message.orEmpty().contains("上限"))
     }
 
-    private class FakeMediaRepository(private val relayConfigured: Boolean) : MediaRepository {
+    internal class FakeMediaRepository(private val relayConfigured: Boolean, private val original: File? = null) : MediaRepository {
         override val settings = MutableStateFlow(MediaSettings())
         override suspend fun connectR2(endpoint: String, bucket: String, accessKey: String, secret: String) = Unit
         override suspend fun testConnection() = Unit
@@ -83,7 +83,7 @@ class PluginMediaApiImplTest {
         override fun imageLink(reference: String): Flow<MediaLink?> = flowOf(null)
         override suspend fun refreshImageLink(reference: String) = MediaLink("https://r2.test/x")
         override suspend fun previewUrl(reference: String) = "file://pic.png"
-        override suspend fun localCopy(reference: String): File? = null
+        override suspend fun localCopy(reference: String): File? = original
         override suspend fun saveLocal(reference: String) = File("pic.png")
         override suspend fun restoreOriginal(reference: String, image: ImageBytes) = File("pic.png")
         override fun observeImageStorage(): Flow<GalleryImageStorage> = flowOf(GalleryImageStorage(0, 0))

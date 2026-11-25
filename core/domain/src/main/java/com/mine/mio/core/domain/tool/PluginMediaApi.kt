@@ -1,6 +1,7 @@
 package com.mine.mio.core.domain.tool
 
 import kotlinx.serialization.Serializable
+import java.io.OutputStream
 
 // 插件可见的媒体元信息摘要（由 MediaRepository 统一提供，屏蔽内部文件路径与云端凭据）。
 @Serializable
@@ -51,6 +52,23 @@ data class PluginVideoBase64Dto(
     val sizeBytes: Int,
 )
 
+@Serializable
+data class PluginMediaFileDto(
+    val reference: String,
+    val fileName: String,
+    val mime: String,
+    val sizeBytes: Long,
+    val md5: String,
+    val sha1: String,
+    val md5First10m: String,
+)
+
+// 仅在宿主内传递的媒体读取能力；JS 只能提供媒体记录引用，不能指定文件路径。
+interface PluginMediaBody {
+    val length: Long
+    fun writeTo(destination: OutputStream)
+}
+
 // 插件媒体宿主端口（media.read / media.write 权限门控）：对接 MediaRepository 与 VideoGenerationService。
 interface PluginMediaApi {
     suspend fun getInfo(reference: String): PluginMediaInfoDto
@@ -60,4 +78,7 @@ interface PluginMediaApi {
     suspend fun deleteImages(references: List<String>): Int = error("媒体写入不可用")
     suspend fun getVideoInfo(reference: String): PluginVideoInfoDto? = null
     suspend fun videoToBase64(reference: String): PluginVideoBase64Dto = error("视频读取不可用")
+    suspend fun fileInfo(reference: String): PluginMediaFileDto = error("媒体文件读取不可用")
+    suspend fun fileDigest(reference: String, offset: Long, length: Long): String = error("媒体文件读取不可用")
+    suspend fun openBody(reference: String, offset: Long, length: Long): PluginMediaBody = error("媒体文件读取不可用")
 }

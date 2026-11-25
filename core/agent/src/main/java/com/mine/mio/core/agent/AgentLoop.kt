@@ -156,6 +156,7 @@ class AgentLoop<I>(
                 recorder.assistantMessage(info.sessionId, step, result.text, result.toolCalls.map { it.id })
                 recorder.stepEnd(info.sessionId, step, result.usage)
                 listener.onStepEnd(TURN, step)
+                if (result.text.isNotBlank()) listener.onOutputReady(text = result.text)
 
                 if (result.toolCalls.isEmpty() || result.concludesTurn) {
                     // 文本可作为进度留在当前 run，等待被唤醒后再领取输入。

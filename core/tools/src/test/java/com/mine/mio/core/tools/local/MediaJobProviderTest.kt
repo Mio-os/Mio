@@ -69,6 +69,7 @@ class MediaJobProviderTest {
             assertEquals("s1", ev.sessionId)
             assertTrue(ev.notify)
             assertEquals("mio-video://v1/vid-1", ev.artifacts.single().uri)
+            assertEquals("generate_video", ev.sourceTool)
             assertTrue("mio-video://v1/vid-1" in ev.text)
         } finally {
             scope.cancel()
@@ -95,6 +96,7 @@ class MediaJobProviderTest {
             }
             assertEquals(1, events.size)
             assertFalse(events.single().notify)
+            assertEquals("generate_image", events.single().sourceTool)
             assertEquals("mio-image://v1/img-1", events.single().artifacts.single().uri)
             assertEquals("finished", provider.jobs.value.single { it.id == jobId }.state)
         } finally {

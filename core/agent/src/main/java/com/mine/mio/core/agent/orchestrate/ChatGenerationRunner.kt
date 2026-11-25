@@ -146,6 +146,8 @@ class ChatGenerationRunner(
             listener.onPartsSnapshot(value)
             listener.afterTerminal { status ->
                 if (status == com.mine.mio.core.agent.AgentStatus.COMPLETED) {
+                    val text = value.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
+                    if (text.isNotBlank()) listener.onOutputReady(text = text)
                     listener.onCompleted(com.mine.mio.core.agent.AgentRunResult(status, 0))
                 }
             }

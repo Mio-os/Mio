@@ -119,7 +119,7 @@ object AguiWire {
         }
         // 不映射的内核事实（D6/D8）：parts/snapshot、live/stats、node/*、model/changed——状态不动。
         is KernelEvent.PartsSnapshot, is KernelEvent.LiveStats, is KernelEvent.NodeStarted,
-        is KernelEvent.NodeEnded, is KernelEvent.ModelChanged,
+        is KernelEvent.NodeEnded, is KernelEvent.ModelChanged, is KernelEvent.OutputReady,
         -> Translation(emptyList(), state)
     }
 

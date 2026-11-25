@@ -43,6 +43,7 @@ class VideoToolDispatchTest {
             val json = Json.parseToJsonElement(receipt.text).jsonObject
             assertEquals("pending", json.getValue("status").jsonPrimitive.content)
             assertFalse("work" in json)
+            assertTrue(receipt.artifacts.isEmpty())
             val lookup = buildJsonObject { put("task_id", json.getValue("task_id")) }
             assertFalse(query.invoke(lookup, context).isError)
             assertTrue(query.invoke(lookup, context.copy(sessionId = "other")).isError)
@@ -50,5 +51,10 @@ class VideoToolDispatchTest {
         assertEquals(listOf("chat-video", "node-video", "node-video"), calls.values.map { it.profileName })
         assertTrue(submit.invoke(args, chat.copy(workspaceConfig = SessionConfig(advancedImageProfileId = "wrong"))).isError)
         assertTrue(submit.invoke(buildJsonObject { put("prompt", 1) }, chat).isError)
+        val first = calls.entries.first()
+        calls[first.key] = first.value.copy(phase = VideoPhase.DONE)
+        val done = query.invoke(buildJsonObject { put("task_id", first.value.id) }, chat)
+        assertEquals(listOf(RunOutputArtifact("video", "mio-video://v1/${first.value.id}", "generate_video")), done.artifacts)
+        assertTrue(done.images.isEmpty())
     }
 }

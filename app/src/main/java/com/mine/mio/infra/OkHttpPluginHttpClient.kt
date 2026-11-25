@@ -6,6 +6,12 @@ import com.mine.mio.core.plugin.PluginHttpClient
 import com.mine.mio.core.plugin.PluginHttpMultipartPart
 import com.mine.mio.core.plugin.PluginHttpRequest
 import com.mine.mio.core.plugin.PluginHttpResponse
+import com.mine.mio.core.tools.util.executeCancellable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Response
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -21,10 +27,17 @@ class OkHttpPluginHttpClient(
     private val baseClient: OkHttpClient,
 ) : PluginHttpClient {
 
-    override fun execute(request: PluginHttpRequest): PluginHttpResponse {
+    override fun execute(request: PluginHttpRequest): PluginHttpResponse = executeWith(request) { it.execute() }
+
+    override suspend fun executeAsync(request: PluginHttpRequest): PluginHttpResponse = withContext(Dispatchers.IO) {
+        executeWith(request) { it.executeCancellable() }
+    }
+
+    private inline fun executeWith(request: PluginHttpRequest, runCall: (Call) -> Response): PluginHttpResponse {
         PluginHttp.validateHttpUrl(request.url)
         val timeout = request.timeoutMs.toLong()
         val client = baseClient.newBuilder()
+            .callTimeout(timeout, TimeUnit.MILLISECONDS)
             .connectTimeout(timeout, TimeUnit.MILLISECONDS)
             .readTimeout(timeout, TimeUnit.MILLISECONDS)
             .writeTimeout(timeout, TimeUnit.MILLISECONDS)
@@ -39,9 +52,17 @@ class OkHttpPluginHttpClient(
         }
 
         val method = request.method.uppercase()
+        val resolvedBody = request.resolvedBody
         val requestBody: RequestBody? = when {
             method == "GET" || method == "HEAD" -> null
             hasMultipart -> buildMultipartBody(request.multipart)
+            resolvedBody != null -> object : RequestBody() {
+                override fun contentType() = (request.headers.entries.firstOrNull {
+                    it.key.equals("Content-Type", ignoreCase = true)
+                }?.value ?: "application/octet-stream").toMediaTypeOrNull()
+                override fun contentLength() = resolvedBody.length
+                override fun writeTo(sink: okio.BufferedSink) = resolvedBody.writeTo(sink.outputStream())
+            }
             else -> {
                 val contentType = request.headers.entries
                     .firstOrNull { it.key.equals("Content-Type", ignoreCase = true) }
@@ -54,7 +75,7 @@ class OkHttpPluginHttpClient(
 
         val call = client.newCall(builder.build())
         return try {
-            call.execute().use { resp ->
+            runCall(call).use { resp ->
                 val respHeaders = buildMap {
                     resp.headers.names().forEach { name ->
                         put(name, resp.headers.values(name).joinToString(", "))
@@ -73,6 +94,9 @@ class OkHttpPluginHttpClient(
                     body = bodyText,
                 )
             }
+        } catch (e: CancellationException) {
+            call.cancel()
+            throw e
         } catch (e: PluginException) {
             call.cancel()
             throw e

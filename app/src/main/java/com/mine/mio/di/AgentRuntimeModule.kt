@@ -164,11 +164,15 @@ internal val agentRuntimeModule = module {
     single<BackgroundResultSink> { get<com.mine.mio.core.runtime.RuntimeBackgroundDelivery>() }
     single {
         val automationEvents = lazy { get<com.mine.mio.core.domain.automation.AutomationEventPort>() }
+        val pluginOutputs = lazy { get<com.mine.mio.core.runtime.PluginDaemonRunner>() }
         RuntimeBackgroundDelivery(
             runtime = get(),
             sessions = get(),
             scope = get<RuntimeScope>().value,
             observers = listOf(
+                com.mine.mio.core.domain.tool.BackgroundEventObserver { event ->
+                    pluginOutputs.value.notifyBackgroundResult(event)
+                },
                 com.mine.mio.core.domain.tool.BackgroundEventObserver { event ->
                     if (event.source == com.mine.mio.core.domain.tool.AgentEvent.Source.BACKGROUND) {
                         automationEvents.value.emit(

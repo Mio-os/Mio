@@ -21,6 +21,11 @@ class PluginMediaApiImpl(
     private val media: MediaRepository,
     private val videos: VideoGenerationService? = null,
 ) : PluginMediaApi {
+    private val files = PluginMediaFiles(media, videos)
+
+    override suspend fun fileInfo(reference: String) = files.info(reference)
+    override suspend fun fileDigest(reference: String, offset: Long, length: Long) = files.digest(reference, offset, length)
+    override suspend fun openBody(reference: String, offset: Long, length: Long) = files.body(reference, offset, length)
 
     override suspend fun getInfo(reference: String): PluginMediaInfoDto {
         val ref = reference.trim()

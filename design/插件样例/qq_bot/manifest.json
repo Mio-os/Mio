@@ -1,8 +1,8 @@
 {
   "id": "qq_bot",
   "name": "QQ 官方 Bot",
-  "version": "2.0.0",
-  "description": "通过 Mio 通用 WebSocket 与媒体宿主 API 连接腾讯 QQ 开放平台官方机器人（支持私聊/群聊 @、收发图片与好友群事件）。",
+  "version": "2.1.0",
+  "description": "QQ 私聊与群聊：逐批回复正文，回发图片和视频成品。",
   "permissions": [
     "http",
     "ws",
@@ -54,6 +54,24 @@
       "label": "允许的 OpenID 白名单（可选）",
       "type": "text",
       "description": "逗号分隔的用户/群 OpenID；留空放行全部，可发 /id 获取"
+    },
+    {
+      "key": "send_simple_images",
+      "label": "回发普通生图",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "send_advanced_images",
+      "label": "回发高级生图",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "send_videos",
+      "label": "回发高级生视频",
+      "type": "boolean",
+      "default": "true"
     }
   ],
   "runtime": {
@@ -67,6 +85,7 @@
       "ws.closed",
       "ws.error",
       "turn.ended",
+      "output.ready",
       "turn.failed",
       "session.deleted"
     ]

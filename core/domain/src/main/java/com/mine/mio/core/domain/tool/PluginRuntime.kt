@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
 
 // 宿主可向插件派发的标准事件类型。
 object PluginRuntimeEventTypes {
+    const val OUTPUT_READY = "output.ready"
     const val TURN_ENDED = "turn.ended"
     const val TURN_FAILED = "turn.failed"
     const val SESSION_DELETED = "session.deleted"
@@ -17,6 +18,7 @@ object PluginRuntimeEventTypes {
 
     val WS_EVENTS: Set<String> = setOf(WS_OPEN, WS_MESSAGE, WS_CLOSED, WS_ERROR)
     val ALL: Set<String> = setOf(
+        OUTPUT_READY,
         TURN_ENDED,
         TURN_FAILED,
         SESSION_DELETED,
@@ -42,6 +44,9 @@ data class PluginRuntimeEvent(
     val initiatedBySelf: Boolean = false,
     val connectionId: String? = null,
     val code: Int? = null,
+    val outputId: String? = null,
+    val originRunId: String? = null,
+    val artifacts: List<com.mine.mio.core.model.RunOutputArtifact> = emptyList(),
 )
 
 // 定向发往单个插件的宿主事件（如该插件自有 WebSocket 长连接的开/收/关/错回调）。

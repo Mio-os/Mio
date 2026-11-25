@@ -1,7 +1,7 @@
-// QQ 官方 Bot 插件 v2.0.0（现代异步 V8 沙箱，基于 Mio 通用 WebSocket + HTTP + Media 宿主 API）
+// QQ 官方 Bot 插件 v2.1.0（现代异步 V8 沙箱，基于 Mio 通用 WebSocket + HTTP + Media 宿主 API）
 // - on_start：换取 AccessToken → 请求 /gateway → 建立 mio.ws 长连接
 // - on_event：处理 QQ Gateway 握手（Hello/Identify/Resume/READY）、私聊/群聊 @/全量消息（含图片与附件）、
-//   好友与群生命周期事件，以及 Mio 回合文字与生成图片回发（优先 R2 公网 URL，未配 R2 自动回落 Base64）
+//   好友与群生命周期事件，以及 output.ready 正文批次和图片/视频成品回发。
 // - on_poll：定时发送 op=1 心跳、检测断连自动重连并刷新临期 AccessToken
 
 const INTENT_GROUP_AND_C2C = 33554432; // 1 << 25
@@ -12,6 +12,9 @@ const KV_WS_STATE = "qq_ws_state_v1";
 const KV_WS_SEQ = "qq_ws_seq_v1";
 const KV_WS_HEARTBEAT = "qq_ws_heartbeat_v1";
 const KV_ROUTES = "qq_routes_v1";
+const KV_DELIVERY = "qq_delivery_v2";
+const MAX_INPUT_RECEIPTS = 512;
+const MAX_RUN_RECEIPTS = 128;
 
 const trimStr = (v) => (v === undefined || v === null ? "" : String(v).trim());
 const nowMs = () => Date.now();
@@ -27,7 +30,12 @@ async function getConfig() {
   const allowed = trimStr(all.allowed_openids)
     ? trimStr(all.allowed_openids).split(/[\s,，]+/).map(trimStr).filter(Boolean)
     : [];
-  return { appId, appSecret, apiBase, tokenUrl, assistantId, allowed };
+  const enabled = (key) => String(all[key] ?? "true").toLowerCase() !== "false";
+  return { appId, appSecret, apiBase, tokenUrl, assistantId, allowed,
+    sendSimpleImages: enabled("send_simple_images"),
+    sendAdvancedImages: enabled("send_advanced_images"),
+    sendVideos: enabled("send_videos"),
+  };
 }
 
 async function ensureAccessToken(cfg, forceRefresh) {
@@ -73,7 +81,7 @@ async function qqApiCall(cfg, method, path, payload, timeoutMs) {
   });
   let parsed = null;
   try { parsed = JSON.parse(res.body); } catch (_) {}
-  if (!res.ok) {
+  if (!res.ok || (typeof parsed?.code === "number" && parsed.code !== 0)) {
     const detail = parsed?.message
       ? `${parsed.message}${parsed.code ? ` (code=${parsed.code})` : ""}`
       : `HTTP ${res.status}`;
@@ -184,52 +192,151 @@ async function sendQqText(cfg, route, text) {
   await updateRouteSeq(route.routeKey, seq);
 }
 
-async function resolveUploadPayload(imgRef) {
-  const ref = trimStr(imgRef);
-  if (!ref) return null;
-  if (/^https:\/\//i.test(ref)) {
-    return { file_type: 1, url: ref, srv_send_msg: false };
-  }
-  if (!mio.media) return null;
-  let pubUrl = null;
-  try {
-    pubUrl = await mio.media.outboundUrl(ref);
-  } catch (e) {
-    await mio.log.warn(`读取公网图片链接失败，尝试 Base64 回落：${e.message}`);
-  }
-  if (pubUrl) {
-    return { file_type: 1, url: pubUrl, srv_send_msg: false };
-  }
-  const b64 = await mio.media.toBase64(ref);
-  if (!b64?.base64) return null;
-  return { file_type: 1, file_data: b64.base64, srv_send_msg: false };
+// 每条输出以原始 run 固定回复目标；会话收到新消息不会改写旧 run 的 msg_id。
+async function loadDeliveryStore() {
+  return (await mio.kv.getJson(KV_DELIVERY, null)) || { inputs: {}, runs: {} };
 }
 
-async function sendQqImages(cfg, route, images) {
-  if (!images?.length) return;
-  const uploadPath = filesPathOf(route.kind, route.targetId);
-  const msgPath = messagePathOf(route.kind, route.targetId);
-  let seq = route.msgSeq || 0;
-  for (const imgRef of images) {
-    try {
-      const uploadPayload = await resolveUploadPayload(imgRef);
-      if (!uploadPayload) continue;
-      const uploaded = await qqApiCall(cfg, "POST", uploadPath, uploadPayload, 45000);
-      const fileInfo = trimStr(uploaded?.file_info);
-      if (!fileInfo) {
-        await mio.log.warn(`QQ 图片上传未返回 file_info：${imgRef}`);
-        continue;
-      }
-      seq += 1;
-      const body = { msg_type: 7, media: { file_info: fileInfo }, msg_seq: seq };
-      if (route.lastMessageId) body.msg_id = route.lastMessageId;
-      await qqApiCall(cfg, "POST", msgPath, body);
-    } catch (e) {
-      await mio.log.warn(`回发 QQ 图片失败：${e.message}`);
-    }
+async function saveDeliveryStore(store) {
+  const trim = (records, limit) => {
+    const keys = Object.keys(records);
+    for (const key of keys.slice(0, Math.max(0, keys.length - limit))) delete records[key];
+  };
+  trim(store.inputs, MAX_INPUT_RECEIPTS);
+  trim(store.runs, MAX_RUN_RECEIPTS);
+  await mio.kv.setJson(KV_DELIVERY, store);
+}
+
+async function rememberInput(key, runId, route) {
+  const store = await loadDeliveryStore();
+  if (key) store.inputs[key] = runId || true;
+  if (runId) {
+    store.runs[runId] = { route, nextSeq: route.msgSeq || 0, deliveries: {} };
   }
-  route.msgSeq = seq;
-  await updateRouteSeq(route.routeKey, seq);
+  await saveDeliveryStore(store);
+}
+
+async function reserveDelivery(runId, key) {
+  const store = await loadDeliveryStore();
+  const record = store.runs[runId];
+  if (!record) throw new Error("找不到此运行的 QQ 回复目标");
+  let receipt = record.deliveries[key];
+  if (!receipt) {
+    receipt = { seq: ++record.nextSeq, sent: false };
+    record.deliveries[key] = receipt;
+    await saveDeliveryStore(store);
+  }
+  return { route: record.route, receipt };
+}
+
+async function confirmDelivery(runId, key) {
+  const store = await loadDeliveryStore();
+  store.runs[runId].deliveries[key].sent = true;
+  await saveDeliveryStore(store);
+}
+
+async function deliverText(cfg, runId, outputId, text) {
+  const chunks = splitChunks(text, MAX_TEXT_LEN);
+  for (let index = 0; index < chunks.length; index++) {
+    const key = JSON.stringify(["text", outputId, index]);
+    const { route, receipt } = await reserveDelivery(runId, key);
+    if (receipt.sent) continue;
+    await qqApiCall(cfg, "POST", messagePathOf(route.kind, route.targetId), {
+      content: chunks[index], msg_type: 0, msg_seq: receipt.seq, msg_id: route.lastMessageId,
+    });
+    await confirmDelivery(runId, key);
+  }
+}
+
+function artifactEnabled(cfg, artifact) {
+  if (artifact.kind === "image") {
+    if (artifact.sourceTool === "generate_image") return cfg.sendSimpleImages;
+    if (["generate_image_advanced", "get_image_task"].includes(artifact.sourceTool)) return cfg.sendAdvancedImages;
+  }
+  return artifact.kind === "video" && ["generate_video", "get_video_task"].includes(artifact.sourceTool) && cfg.sendVideos;
+}
+
+async function uploadArtifact(cfg, route, artifact) {
+  const ref = trimStr(artifact.reference);
+  if (!ref) throw new Error("媒体成品缺少引用");
+  const fileType = artifact.kind === "video" ? 2 : 1;
+  const uploadPath = filesPathOf(route.kind, route.targetId);
+  const upload = async (payload) => {
+    const response = await qqApiCall(cfg, "POST", uploadPath, {
+      file_type: fileType, ...payload, srv_send_msg: false,
+    }, 45000);
+    const info = trimStr(response.file_info);
+    if (!info) throw new Error("QQ 媒体上传未返回 file_info");
+    return info;
+  };
+  let url = /^https:\/\//i.test(ref) ? ref : null;
+  let urlError = null;
+  if (!url && artifact.kind === "image") {
+    try { url = await mio.media.outboundUrl(ref); } catch (error) { urlError = error; }
+  }
+  if (url) {
+    const tail = url.split(/[?#]/)[0].split("/").pop();
+    const fileName = /\.[a-z0-9]{2,5}$/i.test(tail) ? tail : `${artifact.kind}.${fileType === 2 ? "mp4" : "png"}`;
+    try { return await upload({ url, file_name: fileName }); } catch (error) { urlError = error; }
+  }
+  try {
+    const file = await mio.media.fileInfo(ref);
+    const preparePath = uploadPath.replace(/\/files$/, "/upload_prepare");
+    const prepared = await qqApiCall(cfg, "POST", preparePath, {
+      file_type: fileType, file_size: String(file.sizeBytes), file_name: file.fileName,
+      md5: file.md5, sha1: file.sha1, md5_10m: file.md5First10m,
+    }, 60000);
+    if (trimStr(prepared.file_info)) return trimStr(prepared.file_info);
+    if (!prepared.upload_id || !Array.isArray(prepared.parts)) throw new Error("QQ 未返回有效的分片上传任务");
+    let offset = 0;
+    for (const part of [...prepared.parts].sort((a, b) => Number(a.index) - Number(b.index))) {
+      const blockSize = Number(part.block_size);
+      const length = Math.min(blockSize, file.sizeBytes - offset);
+      if (!Number.isSafeInteger(blockSize) || blockSize <= 0 || length <= 0) {
+        throw new Error("QQ 返回的媒体分片大小无效");
+      }
+      const md5 = await mio.media.fileDigest(ref, offset, length);
+      const response = await mio.http.request({
+        url: part.presigned_url, method: "PUT", headers: { "Content-Type": "application/octet-stream" },
+        bodyMedia: { reference: ref, offset, length }, timeoutMs: 60000,
+      });
+      if (!response.ok) throw new Error(`QQ 媒体分片上传失败：HTTP ${response.status}`);
+      await qqApiCall(cfg, "POST", uploadPath.replace(/\/files$/, "/upload_part_finish"), {
+        upload_id: prepared.upload_id, part_index: part.index, block_size: String(length), md5,
+      }, 60000);
+      offset += length;
+    }
+    if (offset !== file.sizeBytes) throw new Error("QQ 媒体分片未覆盖完整成品");
+    return await upload({ upload_id: prepared.upload_id, file_name: file.fileName });
+  } catch (error) {
+    throw new Error(urlError ? `${urlError.message}；本地成品回发失败：${error.message}` : error.message);
+  }
+}
+
+async function deliverArtifact(cfg, runId, artifact) {
+  const key = JSON.stringify([artifact.kind, artifact.reference]);
+  const { route, receipt } = await reserveDelivery(runId, key);
+  if (receipt.sent) return;
+  const fileInfo = await uploadArtifact(cfg, route, artifact);
+  await qqApiCall(cfg, "POST", messagePathOf(route.kind, route.targetId), {
+    msg_type: 7, media: { file_info: fileInfo }, msg_seq: receipt.seq, msg_id: route.lastMessageId,
+  });
+  await confirmDelivery(runId, key);
+}
+
+async function handleOutput(cfg, ev) {
+  const runId = trimStr(ev.originRunId || ev.runId);
+  if (!runId || !ev.outputId) throw new Error("输出事件缺少运行或批次标识");
+  const errors = [];
+  const text = trimStr(ev.text);
+  if (text && text !== NO_REPLY_MARKER) {
+    try { await deliverText(cfg, runId, ev.outputId, text); } catch (error) { errors.push(error.message); }
+  }
+  for (const artifact of ev.artifacts || []) {
+    if (!artifactEnabled(cfg, artifact)) continue;
+    try { await deliverArtifact(cfg, runId, artifact); } catch (error) { errors.push(error.message); }
+  }
+  if (errors.length) throw new Error(`QQ 回发失败：${errors.join("；")}`);
 }
 
 async function sendEventWelcome(cfg, kind, targetId, eventId, text) {
@@ -504,6 +611,8 @@ async function handleGatewayMessage(cfg, rawText) {
     const senderId = trimStr(author.user_openid || author.member_openid || author.id);
     const targetId = kind === "group" ? trimStr(d.group_openid) : senderId;
     const msgId = trimStr(d.id);
+    const inputKey = msgId ? JSON.stringify([kind, targetId, msgId]) : null;
+    if (inputKey && (await loadDeliveryStore()).inputs[inputKey]) return;
     let text = cleanContent(d.content);
     const parsedAtt = extractAttachments(d);
     if (parsedAtt.notes.length > 0) {
@@ -512,12 +621,18 @@ async function handleGatewayMessage(cfg, rawText) {
     if (!targetId || (!text && parsedAtt.images.length === 0)) return;
     if (!isAllowed(cfg, targetId, senderId)) return;
 
-    if (text && parsedAtt.images.length === 0 && (await handleCommand(cfg, text, kind, targetId, senderId, msgId))) return;
+    if (text && parsedAtt.images.length === 0 && (await handleCommand(cfg, text, kind, targetId, senderId, msgId))) {
+      await rememberInput(inputKey);
+      return;
+    }
     const bound = await ensureSession(cfg, kind, targetId, msgId, false);
     const promptText = kind === "group"
       ? `[QQ群成员 · ${senderId.slice(0, 8)}]${text ? `\n${text}` : ""}`
       : text;
-    await mio.agent.send(bound.session.id, { text: promptText, images: parsedAtt.images });
+    const submitted = await mio.agent.send(bound.session.id, { text: promptText, images: parsedAtt.images });
+    const runId = trimStr(submitted?.runId);
+    if (!runId) throw new Error("Agent 未返回运行标识");
+    await rememberInput(inputKey, runId, { ...bound.route });
   }
 }
 
@@ -564,23 +679,13 @@ async function on_event(ev) {
     return;
   }
   if (ev.type === "ws.open") return;
-
-  const store = await loadRouteStore();
-  const rKey = store.bySession[ev.sessionId];
-  if (!rKey) return;
-  const route = store.byRoute[rKey];
-  if (!route) return;
-
-  if (ev.type === "turn.failed") {
-    await sendQqText(cfg, route, `回复失败：${ev.error || "未知错误"}`);
+  if (ev.type === "output.ready") {
+    await handleOutput(cfg, ev);
     return;
   }
-  if (ev.type === "turn.ended") {
-    let replyText = trimStr(ev.text);
-    const replyImages = Array.isArray(ev.images) ? ev.images : [];
-    if (replyText === NO_REPLY_MARKER) replyText = "";
-    if (!replyText && replyImages.length === 0) return;
-    if (replyText) await sendQqText(cfg, route, replyText);
-    if (replyImages.length > 0) await sendQqImages(cfg, route, replyImages);
+  if (ev.type === "turn.failed") {
+    const runId = trimStr(ev.originRunId || ev.runId);
+    await deliverText(cfg, runId, `failure:${ev.runId}`, `回复失败：${ev.error || "未知错误"}`);
   }
+  // turn.ended 不重发汇总全文；原始 run 的路由仍供后台成品回发。
 }

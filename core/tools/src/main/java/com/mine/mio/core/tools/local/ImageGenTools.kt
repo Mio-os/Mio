@@ -117,7 +117,7 @@ class ImageGenTool(
             ToolResultContent("❌ $message。", isError = true)
         }
         if (background && mediaJobs != null) {
-            val jobId = mediaJobs.startImageJob(prompt, call.sessionId, call.context, notify, ::runOnce)
+                    val jobId = mediaJobs.startImageJob(prompt, call.sessionId, call.context, notify, execute = ::runOnce)
             val tail = if (notify) "完成后将自动回流产物引用到本会话。" else "已设为静默（不自动回流），可用 job_list / job_output 查看。"
             return@withContext ToolResultContent("已转入后台生图作业 job_id=$jobId。$tail")
         }

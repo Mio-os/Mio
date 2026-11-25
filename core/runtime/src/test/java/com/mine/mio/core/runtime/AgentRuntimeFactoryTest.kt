@@ -219,7 +219,7 @@ class AgentRuntimeFactoryTest {
         sessionPreset: TavernPreset? = null,
         store: KernelStore = KernelStore.Noop,
         tools: List<Tool> = emptyList(),
-        dispatchTool: (String, TurnIdentity) -> ToolResultContent = { name, _ -> error("Unexpected tool $name") },
+        dispatchTool: suspend (String, TurnIdentity) -> ToolResultContent = { name, _ -> error("Unexpected tool $name") },
     ) {
         val sessions = FakeSessions().apply { rows["s"] = ChatSession("s", "Test", "a", modelId = "m") }
         private val assistants = FakeAssistants().apply { rows["a"] = Assistant("a", "Test", "", "m") }

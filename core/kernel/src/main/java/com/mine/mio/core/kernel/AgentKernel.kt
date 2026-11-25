@@ -36,9 +36,13 @@ class AgentKernel(
     internal val routing = KernelTurnRouting(slots, records, done, inboxes, ::inboxFor, store, nowMs, ::publish, { record, type -> traceState(record, type) })
     internal val goalStore = KernelGoalStore(store, scope, nowMs)
     private val recovery = KernelRecovery(scope) { restoreSnapshot(store.load()) }
-    internal val signals = KernelRunSignals()
+    internal val signals = KernelRunSignals(scope)
     val events = signals.events
     val wireEvents = signals.wireEvents
+    val deliveryEvents = signals.deliveryEvents
+
+    // 后台任务已完成的成品与运行内正文共用有序交付队列；原 run 收口不妨碍后台成品抵达。
+    fun publishOutput(event: KernelEvent.OutputReady) = signals.emit(event)
 
     override fun inboxFor(sessionId: String): SessionInbox =
         inboxes.getOrPut(sessionId) { SessionInbox { items -> store.saveInbox(sessionId, items) } }

@@ -1,6 +1,12 @@
 package com.mine.mio.core.plugin
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
+import com.mine.mio.core.domain.tool.PluginMediaBody
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -19,6 +25,9 @@ data class PluginHttpMultipartPart(
 )
 
 @Serializable
+data class PluginHttpMediaBody(val reference: String, val offset: Long = 0, val length: Long)
+
+@Serializable
 data class PluginHttpRequest(
     val url: String,
     val method: String = "GET",
@@ -27,6 +36,8 @@ data class PluginHttpRequest(
     val timeoutMs: Int = PluginHttp.DEFAULT_TIMEOUT_MS,
     val responseType: String = PluginHttp.RESPONSE_TEXT,
     val multipart: List<PluginHttpMultipartPart> = emptyList(),
+    val bodyMedia: PluginHttpMediaBody? = null,
+    @Transient val resolvedBody: PluginMediaBody? = null,
 )
 
 @Serializable
@@ -40,6 +51,8 @@ data class PluginHttpResponse(
 // 插件 HTTP 执行口：core:plugin 内置轻量默认实现（纯 JVM 可单测），app 装配面可注入共享 OkHttpClient 支持取消。
 fun interface PluginHttpClient {
     fun execute(request: PluginHttpRequest): PluginHttpResponse
+    suspend fun executeAsync(request: PluginHttpRequest): PluginHttpResponse =
+        runInterruptible(Dispatchers.IO) { execute(request) }
 }
 
 // 通用 HTTP 协议解析、安全校验、Base64 二进制响应与 multipart/form-data 编码。
@@ -79,6 +92,11 @@ object PluginHttp {
         }
         req.multipart.forEach { part ->
             if (part.name.isBlank()) throw PluginException("multipart 字段缺少 name")
+        }
+        if (req.bodyMedia != null) {
+            if (method == "GET" || method == "HEAD" || req.body != null || req.multipart.isNotEmpty()) {
+                throw PluginException("bodyMedia 必须独立用于有请求体的方法")
+            }
         }
         return req.copy(
             method = method,
@@ -136,11 +154,23 @@ object PluginHttp {
         return out.toByteArray()
     }
 
-    fun executeChecked(request: PluginHttpRequest, httpClient: PluginHttpClient): PluginHttpResponse {
+    fun executeChecked(request: PluginHttpRequest, httpClient: PluginHttpClient): PluginHttpResponse =
+        checked(request) { httpClient.execute(it) }
+
+    suspend fun executeCheckedAsync(request: PluginHttpRequest, httpClient: PluginHttpClient): PluginHttpResponse =
+        checked(request) { clamped ->
+            withTimeoutOrNull(clamped.timeoutMs.toLong()) { httpClient.executeAsync(clamped) }
+                ?: throw PluginException("网络请求超时")
+        }
+
+    private inline fun checked(request: PluginHttpRequest, execute: (PluginHttpRequest) -> PluginHttpResponse): PluginHttpResponse {
         validateHttpUrl(request.url)
+        if (request.bodyMedia != null && request.resolvedBody == null) throw PluginException("媒体请求体未授权")
         val clamped = request.copy(timeoutMs = request.timeoutMs.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS))
         val resp = try {
-            httpClient.execute(clamped)
+            execute(clamped)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: PluginException) {
             throw e
         } catch (e: Throwable) {
@@ -159,7 +189,7 @@ object PluginHttp {
     private fun executeWithUrlConnection(request: PluginHttpRequest): PluginHttpResponse {
         val uri = validateHttpUrl(request.url)
         val hasMultipart = request.multipart.isNotEmpty()
-        val hasBody = request.body != null && request.method != "GET" && request.method != "HEAD"
+        val hasBody = (request.body != null || request.resolvedBody != null) && request.method != "GET" && request.method != "HEAD"
         val boundary = if (hasMultipart) "----MioBoundary${UUID.randomUUID().toString().replace("-", "")}" else ""
 
         val conn = (uri.toURL().openConnection() as HttpURLConnection).apply {
@@ -177,15 +207,18 @@ object PluginHttp {
             } else if (hasBody) {
                 doOutput = true
                 if (request.headers.keys.none { it.equals("Content-Type", ignoreCase = true) }) {
-                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("Content-Type", if (request.resolvedBody != null) "application/octet-stream" else "application/json")
                 }
+                request.resolvedBody?.let { setFixedLengthStreamingMode(it.length) }
             }
         }
         try {
             if (hasMultipart) {
                 conn.outputStream.use { os -> writeMultipart(os, boundary, request.multipart) }
             } else if (hasBody) {
-                conn.outputStream.use { os -> os.write(request.body!!.toByteArray(Charsets.UTF_8)) }
+                conn.outputStream.use { os ->
+                    request.resolvedBody?.writeTo(os) ?: os.write(request.body!!.toByteArray(Charsets.UTF_8))
+                }
             }
             val code = conn.responseCode
             val ok = code in 200..299

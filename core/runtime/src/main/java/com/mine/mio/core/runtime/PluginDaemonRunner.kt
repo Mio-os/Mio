@@ -14,7 +14,9 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -44,14 +46,23 @@ class PluginDaemonRunner(
     private val eventQueues = ConcurrentHashMap<String, Pair<Channel<PluginRuntimeEvent>, Job>>()
     private val latestDescriptors = ConcurrentHashMap<String, PluginRuntimeDescriptor>()
     private val runOrigins = ConcurrentHashMap<String, String>()
+    private val outputs = PluginOutputDelivery(::runnableSubscribers, ::dispatchAsync)
+    private val descriptorsReady = CompletableDeferred<Unit>()
 
     init {
-        scope.launch { adapter.descriptors.collect(::reconcilePlugins) }
-        scope.launch { adapter.directedEvents.collect(::handleDirectedEvent) }
-        scope.launch {
-            val kernel = runtime.awaitReady()
-            kernel.events.collect(::handleKernelEvent)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            runtime.kernel.deliveryEvents.collect { event ->
+                descriptorsReady.await()
+                handleKernelEvent(event)
+            }
         }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            adapter.descriptors.collect { list ->
+                reconcilePlugins(list)
+                descriptorsReady.complete(Unit)
+            }
+        }
+        scope.launch { adapter.directedEvents.collect(::handleDirectedEvent) }
     }
 
     fun registerPluginRun(runId: String, sessionId: String, pluginId: String) {
@@ -63,6 +74,10 @@ class PluginDaemonRunner(
 
     fun unregisterPluginRun(runId: String, sessionId: String) {
         runOrigins.remove(runId)
+    }
+
+    fun notifyBackgroundResult(event: com.mine.mio.core.domain.tool.AgentEvent) {
+        outputs.background(event)?.let(runtime.kernel::publishOutput)
     }
 
     fun notifySessionDeleted(sessionId: String) {
@@ -165,6 +180,7 @@ class PluginDaemonRunner(
 
     private suspend fun handleKernelEvent(event: KernelEvent) {
         when (event) {
+            is KernelEvent.OutputReady -> outputs.ready(event, runOrigins[event.runId.value])
             is KernelEvent.TurnFailed -> handleTurnFailed(event)
             is KernelEvent.TurnEnded -> handleTurnEnded(event)
             else -> Unit

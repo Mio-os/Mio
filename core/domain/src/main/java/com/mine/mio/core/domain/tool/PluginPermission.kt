@@ -87,8 +87,8 @@ enum class PluginPermission(
     MEDIA_READ(
         key = "media.read",
         tier = PluginPermissionTier.PRIVACY,
-        title = "读取媒体与图片",
-        description = "读取 Mio 媒体库图片信息、可复用公网链接与 Base64 内容",
+        title = "读取图片与视频",
+        description = "读取 Mio 图片与视频作品、媒体信息、可复用公网链接与原件内容",
     ),
     VOICE(
         key = "voice",

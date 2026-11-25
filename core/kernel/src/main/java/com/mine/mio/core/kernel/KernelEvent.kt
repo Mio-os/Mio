@@ -8,6 +8,14 @@ sealed class KernelEvent {
 
     data class StepStarted(override val sessionId: String, val step: Int) : KernelEvent()
     data class TextDelta(override val sessionId: String, val text: String) : KernelEvent()
+    data class OutputReady(
+        override val sessionId: String,
+        val runId: RunId,
+        val outputId: String,
+        val text: String = "",
+        val artifacts: List<com.mine.mio.core.model.RunOutputArtifact> = emptyList(),
+        val origin: com.mine.mio.core.model.RunOutputOrigin? = null,
+    ) : KernelEvent()
     data class ThinkingDelta(override val sessionId: String, val text: String) : KernelEvent()
     data class ToolCallStarted(override val sessionId: String, val name: String, val arguments: String) : KernelEvent()
     data class ToolCallResult(override val sessionId: String, val name: String, val isError: Boolean, val result: String) : KernelEvent()
@@ -49,6 +57,7 @@ object KernelEventTypes {
     const val TURN_STARTED = "turn/started"
     const val STEP_STARTED = "step/started"
     const val TEXT_DELTA = "text/delta"
+    const val OUTPUT_READY = "output/ready"
     const val THINKING_DELTA = "thinking/delta"
     const val TOOL_CALL_STARTED = "tool/call-started"
     const val TOOL_CALL_RESULT = "tool/call-result"

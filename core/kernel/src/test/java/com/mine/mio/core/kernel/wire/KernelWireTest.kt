@@ -160,15 +160,15 @@ class KernelWireTest {
 
     @Test
     fun `类型常量表与 sealed 家族一一对应`() {
-        // 14 型常量唯一权威：任何一型漂移（改名/增删）在此红。
+        // 类型常量唯一权威：任何一型漂移（改名/增删）在此红。
         val types = setOf(
             KernelEventTypes.TURN_STARTED, KernelEventTypes.STEP_STARTED, KernelEventTypes.TEXT_DELTA,
             KernelEventTypes.THINKING_DELTA, KernelEventTypes.TOOL_CALL_STARTED, KernelEventTypes.TOOL_CALL_RESULT,
             KernelEventTypes.TURN_FAILED, KernelEventTypes.PARTS_SNAPSHOT, KernelEventTypes.LIVE_STATS,
             KernelEventTypes.STEP_ENDED, KernelEventTypes.NODE_STARTED, KernelEventTypes.NODE_ENDED,
-            KernelEventTypes.MODEL_CHANGED, KernelEventTypes.TURN_ENDED,
+            KernelEventTypes.MODEL_CHANGED, KernelEventTypes.TURN_ENDED, KernelEventTypes.OUTPUT_READY,
         )
-        assertEquals(14, types.size)
-        assertEquals(14, types.distinct().size)
+        assertEquals(15, types.size)
+        assertEquals(15, types.distinct().size)
     }
 }

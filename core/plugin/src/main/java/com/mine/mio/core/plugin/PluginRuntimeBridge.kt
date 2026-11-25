@@ -21,6 +21,7 @@ class PluginRuntimeBridge(
     private val engine: PluginJsEngine? = null,
     private val hookTimeoutMs: Long = PluginJsEngine.HOOK_TIMEOUT_MS,
     private val pollTimeoutMs: Long = PluginJsEngine.POLL_TIMEOUT_MS,
+    private val mediaOutputTimeoutMs: Long = PluginJsEngine.MEDIA_OUTPUT_TIMEOUT_MS,
 ) : PluginRuntimeAdapter {
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -52,7 +53,9 @@ class PluginRuntimeBridge(
         val plugin = findEnabled(pluginId) ?: return
         val fn = plugin.manifest.runtime?.onEvent?.takeIf { it.isNotBlank() } ?: return
         val payloadLiteral = PluginJsEngine.jsStringLiteral(json.encodeToString(PluginRuntimeEvent.serializer(), event))
-        runHook(plugin, fn, hookTimeoutMs, "$fn(JSON.parse($payloadLiteral))")
+        val timeout = if (event.type == com.mine.mio.core.domain.tool.PluginRuntimeEventTypes.OUTPUT_READY &&
+            event.artifacts.isNotEmpty()) mediaOutputTimeoutMs else hookTimeoutMs
+        runHook(plugin, fn, timeout, "$fn(JSON.parse($payloadLiteral))")
     }
 
     private suspend fun runHook(

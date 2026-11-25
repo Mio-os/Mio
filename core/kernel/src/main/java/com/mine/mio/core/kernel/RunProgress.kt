@@ -7,12 +7,13 @@ import com.mine.mio.core.agent.TurnExecutor
 import com.mine.mio.core.agent.TurnRequest
 import com.mine.mio.core.domain.session.AgentOutputKind
 import com.mine.mio.core.domain.session.SessionTurnResult
-import com.mine.mio.core.domain.session.SubagentSettlement
 import com.mine.mio.core.domain.tool.AgentEvent
 import com.mine.mio.core.model.session.TurnEndReason
 import com.mine.mio.core.domain.session.ReplyCommitActions
 import com.mine.mio.core.domain.session.SessionTrace
 import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.model.RunOutputArtifact
+import com.mine.mio.core.model.RunOutputOrigin
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -53,6 +54,8 @@ internal class RunProgress(
     private var failureMessage: String? = null
     private var finalReply: Pair<String, suspend () -> Unit>? = null
     private val terminalActions = mutableListOf<suspend (AgentStatus) -> Unit>()
+    private var outputOrigin: RunOutputOrigin? = null
+    private var outputSequence = 0L
 
     override suspend fun stageFinalReply(messageId: String, write: suspend () -> Unit) {
         check(finalReply == null) { "一次运行只能提交一个最终回复" }
@@ -107,6 +110,7 @@ internal class RunProgress(
     }
 
     suspend fun execute(request: TurnRequest, executor: TurnExecutor) {
+        outputOrigin = request.context.outputOrigin.takeUnless { request is TurnRequest.Subagent }
         // 必须等齐的子执行由 Job 终态统一投递，包括执行体尚未启动就被取消。
         val bound = if (request is TurnRequest.Subagent && request.spec.requiredParentSessionId != null) {
             request.copy(spec = request.spec.copy(onFinished = { childResult = it }))
@@ -120,23 +124,8 @@ internal class RunProgress(
         }
     }
 
-    fun settleRequiredChild(request: TurnRequest, state: RunState, cause: Throwable?, post: (AgentEvent, String) -> Unit) {
-        val spec = (request as? TurnRequest.Subagent)?.spec ?: return
-        val parent = spec.requiredParentSessionId ?: return
-        val produced = childResult ?: SessionTurnResult(null, emptyList(), null, SessionTurnResult.Status.FAILED,
-            error = failureMessage ?: cause?.message ?: "未取得子执行结果。")
-        val result = when (state) {
-            RunState.CANCELLED -> produced.copy(status = SessionTurnResult.Status.ABORTED, error = null)
-            RunState.COMPLETED -> produced
-            else -> produced.copy(status = SessionTurnResult.Status.FAILED, error = failureMessage ?: produced.error)
-        }
-        try {
-            val event = SubagentSettlement.event(spec.sessionId, parent, result)
-            post(event.copy(context = spec.parentContinuation.continuation()), executionId)
-        } finally {
-            spec.onFinished(result)
-        }
-    }
+    fun settleRequiredChild(request: TurnRequest, state: RunState, cause: Throwable?, post: (AgentEvent, String) -> Unit) =
+        settleRequiredChild(request, state, cause, childResult, failureMessage, executionId, post)
     private var outcome = RunState.COMPLETED
     fun finalState(cause: Throwable?) = when (cause) {
         null -> outcome
@@ -191,6 +180,12 @@ internal class RunProgress(
     override fun onTextDelta(text: String) {
         if (text.isNotEmpty()) trackOutput(AgentOutputKind.REPLY)
         emit(KernelEvent.TextDelta(sessionId, text))
+    }
+
+    override fun onOutputReady(text: String, artifacts: List<RunOutputArtifact>) = synchronized(lock) {
+        if (text.isBlank() && artifacts.isEmpty()) return@synchronized
+        if (records[runId]?.state != RunState.RUNNING) return@synchronized
+        emit(KernelEvent.OutputReady(sessionId, runId, "${runId.value}/output/${++outputSequence}", text, artifacts, outputOrigin))
     }
 
     override fun onThinkingDelta(text: String) {

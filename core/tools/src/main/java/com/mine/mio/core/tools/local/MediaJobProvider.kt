@@ -18,6 +18,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val SESSION_OWNER_PREFIX = "session:"
@@ -48,15 +50,14 @@ class MediaJobProvider(
         val cancelledByUser: AtomicBoolean = AtomicBoolean(false),
     )
 
-    private data class TrackedMeta(val context: RunContext, val notify: Boolean)
-
     private val inlineEntries = ConcurrentHashMap<String, InlineEntry>()
     private val videoSnapshots = ConcurrentHashMap<String, BackgroundJobSnapshot>()
     private val comfySnapshots = ConcurrentHashMap<String, BackgroundJobSnapshot>()
-    private val trackedMeta = ConcurrentHashMap<String, TrackedMeta>()
-    private val settledIds = ConcurrentHashMap.newKeySet<String>()
+    private val settlements = MediaTaskSettlements()
     private val videoSeeded = AtomicBoolean(false)
     private val comfySeeded = AtomicBoolean(false)
+    private val videoReady = CompletableDeferred<Unit>()
+    private val comfyReady = CompletableDeferred<Unit>()
 
     private val _jobs = MutableStateFlow<List<BackgroundJobSnapshot>>(emptyList())
     override val jobs: StateFlow<List<BackgroundJobSnapshot>> = _jobs.asStateFlow()
@@ -66,8 +67,18 @@ class MediaJobProvider(
         comfyImages?.let { img -> scope.launch { img.jobs.collect(::onComfyJobs) } }
     }
 
-    fun trackSessionTask(taskId: String, context: RunContext, notify: Boolean) {
-        trackedMeta[taskId] = TrackedMeta(context, notify)
+    suspend fun awaitInitialSnapshots() {
+        if (videos != null) videoReady.await()
+        if (comfyImages != null) comfyReady.await()
+    }
+
+    fun trackSessionTask(taskId: String, context: RunContext, notify: Boolean, sourceTool: String = "") {
+        if (settlements.track(taskId, context, notify, sourceTool)) {
+            scope.launch {
+                videos?.tasks?.first()?.find { it.id == taskId }?.let { settleVideo(it) }
+                comfyImages?.jobs?.first()?.find { it.id == taskId }?.let { settleComfy(it) }
+            }
+        }
     }
 
     fun startImageJob(
@@ -75,6 +86,7 @@ class MediaJobProvider(
         sessionId: String,
         context: RunContext = RunContext(),
         notify: Boolean = true,
+        sourceTool: String = "generate_image",
         execute: suspend () -> ToolResultContent,
     ): String {
         val jobId = "media-${UUID.randomUUID().toString().take(8)}"
@@ -93,13 +105,13 @@ class MediaJobProvider(
                     JobArtifact("image", uri, if (result.images.size == 1) "图片作品" else "图片作品 ${idx + 1}")
                 }
                 val state = if (!result.isError) "finished" else "failed"
-                settleInline(jobId, state, result.text, result.text.take(200).takeIf { result.isError }, artifacts, sessionId, context, notify)
+                settleInline(jobId, state, result.text, result.text.take(200).takeIf { result.isError }, artifacts, sessionId, context, notify, sourceTool)
             } catch (cancel: CancellationException) {
                 if (!flag.get()) markInlineCancelled(jobId)
                 throw cancel
             } catch (e: Exception) {
                 val msg = e.message?.takeIf(String::isNotBlank) ?: "图片生成失败"
-                settleInline(jobId, "failed", msg, msg, emptyList(), sessionId, context, notify)
+                settleInline(jobId, "failed", msg, msg, emptyList(), sessionId, context, notify, sourceTool)
             }
         }
         inlineEntries.computeIfPresent(jobId) { _, cur -> cur.copy(runner = runner) }
@@ -141,7 +153,7 @@ class MediaJobProvider(
 
     private suspend fun settleInline(
         id: String, state: String, output: String, error: String?,
-        artifacts: List<JobArtifact>, sessionId: String, context: RunContext, notify: Boolean,
+        artifacts: List<JobArtifact>, sessionId: String, context: RunContext, notify: Boolean, sourceTool: String,
     ) {
         var title = ""
         inlineEntries.computeIfPresent(id) { _, cur ->
@@ -155,7 +167,8 @@ class MediaJobProvider(
             )
         }
         publish()
-        emitSettlement(id, "媒体作业", title, state == "finished", output, artifacts, sessionId, context, notify)
+        sink?.submit(settlement(id, "媒体作业", title, state == "finished", output, artifacts, sessionId,
+            context, notify, sourceTool))
     }
 
     private suspend fun onVideoTasks(all: List<VideoTask>) {
@@ -167,17 +180,11 @@ class MediaJobProvider(
             val snap = task.toSnapshot(sid)
             videoSnapshots[task.id] = snap
             val terminal = task.phase in setOf(VideoPhase.DONE, VideoPhase.FAILED, VideoPhase.EXPIRED)
-            if (firstBatch && terminal && !trackedMeta.containsKey(task.id)) {
-                settledIds.add(task.id); continue
-            }
-            if (terminal && settledIds.add(task.id)) {
-                val meta = trackedMeta.remove(task.id)
-                val body = if (task.phase == VideoPhase.DONE) "视频已生成并保存。" else task.detail.ifBlank { task.phase.label }
-                emitSettlement(task.id, "视频作业", snap.title, task.phase == VideoPhase.DONE, body, snap.artifacts,
-                    sid, meta?.context ?: RunContext(), meta?.notify ?: true)
-            }
+            if (firstBatch && !terminal) settlements.seedActive(task.id)
+            if (terminal) settleVideo(task)
         }
         publish()
+        videoReady.complete(Unit)
     }
 
     private suspend fun onComfyJobs(all: List<ImageJob>) {
@@ -189,33 +196,42 @@ class MediaJobProvider(
             val snap = job.toSnapshot(sid, nowMillis())
             comfySnapshots[job.id] = snap
             val terminal = job.state == "已保存" || job.state == "失败"
-            if (firstBatch && terminal && !trackedMeta.containsKey(job.id)) {
-                settledIds.add(job.id); continue
-            }
-            if (terminal && settledIds.add(job.id)) {
-                val meta = trackedMeta.remove(job.id)
-                val body = if (job.state == "已保存") "图片已生成并保存。" else job.detail.ifBlank { job.state }
-                emitSettlement(job.id, "图片作业", snap.title, job.state == "已保存", body, snap.artifacts,
-                    sid, meta?.context ?: RunContext(), meta?.notify ?: true)
-            }
+            if (firstBatch && !terminal) settlements.seedActive(job.id)
+            if (terminal) settleComfy(job)
         }
         publish()
+        comfyReady.complete(Unit)
     }
 
-    private suspend fun emitSettlement(
+    private suspend fun settleVideo(task: VideoTask) {
+        if (!task.owner.startsWith(SESSION_OWNER_PREFIX) || task.phase !in setOf(VideoPhase.DONE, VideoPhase.FAILED, VideoPhase.EXPIRED)) return
+        val sid = task.owner.removePrefix(SESSION_OWNER_PREFIX)
+        val snap = task.toSnapshot(sid)
+        val body = if (task.phase == VideoPhase.DONE) "视频已生成并保存。" else task.detail.ifBlank { task.phase.label }
+        settlements.ready(settlement(task.id, "视频作业", snap.title, task.phase == VideoPhase.DONE, body,
+            snap.artifacts, sid, sourceTool = "generate_video"))?.let { sink?.submit(it) }
+    }
+
+    private suspend fun settleComfy(job: ImageJob) {
+        if (!job.owner.startsWith(SESSION_OWNER_PREFIX) || job.state !in setOf("已保存", "失败")) return
+        val sid = job.owner.removePrefix(SESSION_OWNER_PREFIX)
+        val snap = job.toSnapshot(sid, nowMillis())
+        val body = if (job.state == "已保存") "图片已生成并保存。" else job.detail.ifBlank { job.state }
+        settlements.ready(settlement(job.id, "图片作业", snap.title, job.state == "已保存", body,
+            snap.artifacts, sid, sourceTool = "generate_image_advanced"))?.let { sink?.submit(it) }
+    }
+
+    private fun settlement(
         id: String, kindLabel: String, title: String, succeeded: Boolean, body: String,
-        artifacts: List<JobArtifact>, sessionId: String, context: RunContext, notify: Boolean,
-    ) {
-        sink?.submit(
-            AgentEvent(
+        artifacts: List<JobArtifact>, sessionId: String, context: RunContext = RunContext(),
+        notify: Boolean = true, sourceTool: String,
+    ) = AgentEvent(
                 jobId = id, sessionId = sessionId,
                 kind = if (succeeded) AgentEvent.Kind.FINISHED else AgentEvent.Kind.FAILED,
                 text = formatJobSettlementText(id, kindLabel, title, succeeded, body, artifacts),
                 source = AgentEvent.Source.BACKGROUND, context = context.continuation(),
-                notify = notify, artifacts = artifacts, jobKind = JobKind.MEDIA,
-            ),
+                notify = notify, artifacts = artifacts, jobKind = JobKind.MEDIA, sourceTool = sourceTool,
         )
-    }
 
     private fun publish() {
         _jobs.value = buildList {
