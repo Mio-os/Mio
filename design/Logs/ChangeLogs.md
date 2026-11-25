@@ -1,3 +1,10 @@
+## 2026-11-25 · Release 插件桥接清理重编与产物验证（不出包）
+
+- 基于 `1169c4c72394a97ae35e47db0207d823821fb1fc` 保全旧 Release JAR，确认 14 处旧同步 SAM 与新版 `PluginBridge.call(List, Continuation)` 不匹配（基础桥 9、WebSocket 桥 5）；未改业务代码或混淆规则。
+- 执行全项目 `clean` 清除模块构建产物；删除旧 `.gradle/.kotlin` 目录被自动审批策略阻止，目录保留，改用新的空项目缓存目录，关闭构建缓存、配置缓存和 Kotlin 增量编译并强制全部任务执行。
+- 完整执行 `:app:minifyReleaseWithR8` 与临时启用的 `:core:plugin:testReleaseUnitTest`，950/950 任务执行，耗时 4m11s。Release 插件单测 53/53 通过（含 QQ/TG 包闭环）；新 JAR 118 个桥接实现签名全部匹配、旧 SAM 为 0，R8 后两个 DEX 的 10 个合并实现逐一验证实际方法体与继承归属，全部通过。
+- 证据与可复跑核验脚本保存在 `out/release-bridge-20261125/`（`run.json`、`before-contract.json`、`after-contract.json`、`release-tests.json`）。未执行 APK/AAB 打包任务、未生成 APK/AAB、未装机或操作 UI；设备上的旧安装包尚未更新。
+
 ## 2026-11-25 · 拆除流式正文 20px 硬裁剪卷帘门，改为自适应字流追赶
 
 - 拆除 `a02e61ca2` 引入的固定 `20px/帧` `clipToBounds` 裁剪容器、`delivery.settled` 布局回执死锁、每帧 `LazyColumn.forceRemeasure()` 强重测与 `MarkdownSourcePrefix` DOM 节点克隆层（删 `MarkdownSourcePrefix.kt` 与 `MarkdownSourcePrefixTest.kt`），保留全部逻辑与插件修复。
