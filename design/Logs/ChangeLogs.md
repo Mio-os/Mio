@@ -1,3 +1,10 @@
+## 2026-11-25 · 内置专用预设对齐默认标准条目
+
+- Code 与整理记忆共用 DefaultPresetFactory 标准条目结构，保留宏、marker、相对顺序及独立开关。Code 在标准 14 条外添加 codeMain、codeDiscipline、runtimeContext，共 17 条；整理记忆添加 memoryDiscipline，共 15 条；标准 main 留空，专用指令原文保持不变，按用途关闭未使用的卡字段宏。
+- 新增领域层 BuiltinPresetSeeder，由 BootstrapService 调用：缺失时播种，仅转换可识别的旧内置结构；旧 main 搬至专用条目，用户正文、顺序、开关、挂载和自定义名称保留。原样 personaAndChar 拆为两条，用户修改过的合并块完整保留并关闭新增对应宏；已对齐结构不反复同步或补回用户删除条目。
+- 新增存量对齐回归 11 项并同步工厂、门禁与记忆测试，更新提示词管线、记忆整理成品文档及 FILETREE。domain 776/776、memory 57/57 通过；:app:compileDebugKotlin、lineGate 硬门（9 个既有 Screen 软提示）、agentBoundaryGate 通过，日志与统计位于 out/builtin-preset-alignment-20261125/。
+- 按用户要求未出包、未装机、未操作或检查 UI，未破坏数据；并行任务改动未纳入本次提交。
+
 ## 2026-11-25 · 对齐工具描述、参数与返回契约
 
 - 按 119 件固定工具审计对齐 65 件工具的描述、参数或回执，覆盖全部 54 件原审计问题；删除 URL content 拼搜索链接、固定前置调用、搜索优先级及过时配置说明，保留必要作用域、路径、输出长度和删除影响。同步可配置搜索默认描述及 MCP 后台包装，用户描述覆盖不变。

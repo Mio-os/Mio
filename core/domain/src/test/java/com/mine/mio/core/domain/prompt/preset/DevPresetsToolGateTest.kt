@@ -57,7 +57,7 @@ class DevPresetsToolGateTest {
     fun entirePresetRendersWithoutMacroLeak() {
         val p = DevPresets.createZcode()
         val resolver = TavernMacroResolver(MacroContext(user = "U", char = "C", toolNames = setOf("workenv_glob")))
-        p.entries.filter { !it.marker }.forEach { entry ->
+        p.entries.filter { it.enabled && it.mounted && !it.marker }.forEach { entry ->
             val out = resolver.apply(entry.content) ?: ""
             assertFalse(out.contains("{{"), "条目 ${entry.identifier} 泄漏宏语法；实际=$out")
         }

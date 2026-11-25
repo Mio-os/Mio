@@ -8,48 +8,22 @@ object MemoryPresets {
 
     const val MEMORY_NAME = "整理记忆"
 
-    fun createConversation(): TavernPreset = TavernPreset(
-        id = "",
-        name = MEMORY_NAME,
-        entries = listOf(
-            PresetEntry(
-                entryIndex = 0,
-                identifier = "main",
-                name = "记忆整理规范",
-                enabled = true,
-                role = "system",
-                content = CONVERSATION_DISCIPLINE,
-                systemPrompt = true,
-            ),
-            PresetEntry(
-                entryIndex = 1,
-                identifier = "worldInfoBefore",
-                name = "世界书（前）",
-                enabled = true,
-                role = "system",
-                systemPrompt = true,
-                marker = true,
-            ),
-            PresetEntry(
-                entryIndex = 2,
-                identifier = "worldInfoAfter",
-                name = "世界书（后）",
-                enabled = true,
-                role = "system",
-                systemPrompt = true,
-                marker = true,
-            ),
-            PresetEntry(
-                entryIndex = 3,
-                identifier = "chatHistory",
-                name = "聊天历史",
-                enabled = true,
-                role = "system",
-                systemPrompt = true,
-                marker = true,
+    fun createConversation(): TavernPreset = DefaultPresetFactory.createExtended(
+        disabled = DefaultPresetFactory.CARD_FIELD_MACRO.keys,
+        before = mapOf(
+            "worldInfoBefore" to listOf(
+                PresetEntry(
+                    entryIndex = 0,
+                    identifier = "memoryDiscipline",
+                    name = "记忆整理规范",
+                    enabled = true,
+                    role = "system",
+                    content = CONVERSATION_DISCIPLINE,
+                    systemPrompt = true,
+                ),
             ),
         ),
-    )
+    ).copy(id = "", name = MEMORY_NAME)
 
     private val CONVERSATION_DISCIPLINE = """
         你负责执行三级记忆整理，把对话中真正有价值的事实准确沉淀到对应作用域，做到不漏重要结论、不污染高层记忆、不重复堆砌。
