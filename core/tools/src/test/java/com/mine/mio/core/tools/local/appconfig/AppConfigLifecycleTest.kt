@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// appconfig 工具契约（生命周面 + 配置层）：删除影响面 / 卡导入 / 会话快照 / 全局种子 / 补丁数组语义。
+// appconfig 工具契约（生命周期 + 配置层）：删除影响面 / 卡导入 / 会话配置 / 全局默认 / 补丁数组语义。
 class AppConfigLifecycleTest {
 
     // ---- 会话快照：唯一能「让绑定改动当轮生效」的口 ----
@@ -51,7 +51,7 @@ class AppConfigLifecycleTest {
         assertTrue("下一个请求" in ok.text, "会话快照必须回「下一个请求起生效」")
     }
 
-    // ---- 全局种子：只影响之后新建的助手 ----
+    // ---- 全局默认配置：未覆盖的助手字段继承，已有会话保留自身配置 ----
     @Test
     fun `global_config_update 写默认且回执说明继承`() = runTest {
         val config = FakeConfigRepository()
@@ -65,7 +65,7 @@ class AppConfigLifecycleTest {
         assertTrue(r.text.startsWith("✅"), r.text)
         assertEquals(false, config.seed.worldBookEnabled)
         assertTrue(config.seed.localTools.isEmpty())
-        assertTrue("已有会话保持各自的出生基线" in r.text, r.text)
+        assertTrue("已有会话保持自身配置" in r.text, r.text)
     }
 
     // ---- 删除：走与 UI 同一个用例（端口）且回报级联面 ----

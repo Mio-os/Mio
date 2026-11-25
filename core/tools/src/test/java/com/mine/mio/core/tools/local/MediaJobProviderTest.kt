@@ -6,6 +6,7 @@ import com.mine.mio.core.domain.generation.VideoTask
 import com.mine.mio.core.domain.tool.AgentEvent
 import com.mine.mio.core.domain.tool.BackgroundResultSink
 import com.mine.mio.core.domain.tool.JobKind
+import com.mine.mio.core.domain.tool.JobCancelAction
 import com.mine.mio.core.model.RunContext
 import com.mine.mio.core.model.ToolResultContent
 import java.util.concurrent.CopyOnWriteArrayList
@@ -53,11 +54,15 @@ class MediaJobProviderTest {
 
             // 会话视频任务进入后台中心，终态自动回流产物引用
             provider.trackSessionTask("vid-1", RunContext(), notify = true)
+            tasks.value = listOf(VideoTask("vid-1", "session:s1", "落日", "阿里云", VideoPhase.SUBMITTING, "", 19L, 0))
+            delay(100)
+            assertEquals(JobCancelAction.UNSUPPORTED, provider.jobs.value.single().cancelAction)
             tasks.value = listOf(VideoTask("vid-1", "session:s1", "落日", "阿里云", VideoPhase.RUNNING, "", 20L, 0))
             delay(100)
             assertEquals(1, provider.jobs.value.size)
             assertEquals(JobKind.MEDIA, provider.jobs.value.single().kind)
             assertEquals("running", provider.jobs.value.single().state)
+            assertEquals(JobCancelAction.STOP_TRACKING, provider.jobs.value.single().cancelAction)
 
             tasks.value = listOf(VideoTask("vid-1", "session:s1", "落日", "阿里云", VideoPhase.DONE, "", 30L, 5000))
             repeat(20) {
@@ -88,6 +93,7 @@ class MediaJobProviderTest {
                 ToolResultContent("完成", images = listOf("mio-image://v1/img-1"))
             }
             assertEquals("running", provider.jobs.value.single { it.id == jobId }.state)
+            assertEquals(JobCancelAction.CANCEL, provider.jobs.value.single { it.id == jobId }.cancelAction)
 
             gate.complete(Unit)
             repeat(20) {

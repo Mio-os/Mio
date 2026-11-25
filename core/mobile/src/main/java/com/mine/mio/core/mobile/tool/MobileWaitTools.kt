@@ -24,8 +24,9 @@ class MobileWaitForTool(private val bridge: MobileBridge) : Tool {
 
     override val definition = ToolDefinition(
         name = "mobile_wait_for",
-        description = "同步原语：等待界面就绪再继续。三种等待至少给一个——element：等某段文本出现在屏幕上；" +
-            "package：等某应用到前台；duration_ms：固定等待。timeout_ms 缺省 10000。超时不是错误（返回当前状态供你决定重试或换路）。",
+        description = "等待界面文本出现（element）、应用到前台（package）或固定时长（duration_ms）。" +
+            "每次选一种；同时提供时只执行 duration_ms > package > element 中优先级最高的一项。" +
+            "timeout_ms 缺省 10000，固定等待也受其限制。超时返回当前状态，不作为错误。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {

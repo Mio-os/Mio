@@ -1611,7 +1611,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── AgentHook.kt · P3 四闸契约：AgentHook（onPreStep/onRequest/onToolPreExecute/onToolPostExecute，默认放行）+ 三个决策 sealed（PreStep/Request/ToolGate）+ AgentHookBus（同步链、先拒绝者赢、post 首个替换生效、EMPTY 默认全放行）
 │   │   │   │   ├── AgentSessionContext.kt · 派发上下文（过渡期保留）：生成链已改走 TurnIdentity/ToolCallContext 显式实参，本元素只剩 CLI/直调/测试等非生成路径，生成入口不得再挂、工具体不得再读
 │   │   │   │   ├── SubagentLiveBus.kt · 子代理实时总线（真会话化 2026-10-22；修一/修三同日扩容）：live 按 subagentId 分槽（parts 步边界快照 + reasoning/text 增量缓冲 + **reasoningStartedAt 段起点**〔计时行〕+ **runningTool 执行中工具行**〔pushRunningTool：起跑 running / 结果原位转完成；步边界由快照接管〕）+ runningIds 运行集（面板状态行；手动续聊不占派发并发）；单测 SubagentLiveBusTest 4 例
-│   │   │   │   ├── BackgroundJobCenter.kt · 统一后台作业中心、JobKind / JobArtifact 与插件式 JobProvider 插槽接口。
+│   │   │   │   ├── BackgroundJobCenter.kt · 统一后台作业中心、作业快照、停止动作声明与 JobProvider 插槽接口。
 │   │   │   │   ├── PluginPermission.kt · 插件宿主权限声明、API 映射与安装围栏。
 │   │   │   │   ├── PluginHostApi.kt · Mio 内部宿主 API 统一领域端口与脱敏摘要模型（会话/助手/模型/消息/Agent 控制）。
 │   │   │   │   ├── PluginHostExtendedApi.kt · 二期扩展宿主 API 端口（tools / memory / knowledge / presets / worldbooks / regex）。
@@ -2428,7 +2428,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── mcp/McpBackgroundTaskManagerTest.kt · MCP 后台任务回流、取消发 tasks/cancel 与 schema 注入单测。
 │   │       ├── mcp/McpRegistryGenerationTest.kt · MCP 并发发现、配置失效与旧代在途调用回归。
 │   │       ├── util/CancellableHttpTest.kt · HTTP 正文取消、关闭、EOF 和异常的生命周期回归。
-│   │       ├── local/JobControlToolsTest.kt · job_output 分片读取、job_cancel 取消与多家族 job_list 单测。
+│   │       ├── local/JobControlToolsTest.kt · 输出分片、停止动作区分、终态幂等与多家族作业查询测试。
 │   │       ├── local/MediaJobProviderTest.kt · 媒体后台回流、成品工具来源、静默交付与创作库隔离测试。
 │   │       ├── local/MediaJobProviderRaceTest.kt · 作业提交期间快速完成的终态归属与单次发布回归。
 │   │       ├── local/MediaTaskSettlementsTest.kt · 媒体来源登记、重复终态、静默回流与完成领取规则测试。
@@ -3530,7 +3530,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── 联网搜索实现.md · 联网搜索入口、协议与验收
 │   │   ├── 提供商页面.md             · ★ 提供商详情成品实现（SettingsTabsPage 两页签 + 底栏 `[圆·药丸·圆]`：配置=测连接/保存、模型=获取/添加；连接测试最小请求；状态与文件索引）
 │   │   ├── 配置面板实现.md           · ★ 配置弹窗成品实现（三级页：主格栅七块 / 长按思考进详情〔档位·档位表·模板·预览〕/ 参数页；页宿主滑动与高度纪律、七块的点击与写入形态、写入尺子一览、测试地图）
-│   │   ├── 后台中心实现.md           · ★ 后台中心成品实现（聊天页右上角入口两形态 + 徽章口径 + 三行菜单与状态列规则；三弹窗：子代理/后台任务/记忆沉淀〔**2026-11-09 面板分家：列本会话 MEMORY 沉淀子会话（公共 MemorySessionList 平铺会话列表，点行进子会话页），run 账本行退役**；无全局块·无状态行·无重试〕；数据源与重试归属）
+│   │   ├── 后台中心实现.md           · 后台活动入口、作业归属、停止能力与完成通知。
 │   │   ├── 运行身份与授权续接实现.md · 任务授权、回执续跑、段切换、配置派生与问答归属。
 │   │   ├── Harness会话权限实现.md · 会话权限成品规则与真机验收清单
 │   │   ├── 记忆整理实现.md · 三层权限、会话与文件整理、事务结算、选区回顾及升级范围。
@@ -3540,10 +3540,10 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── 技能实现.md               · ★ Skill 成品实现（2026-11-10：全局文件资产 filesDir/skills + Agent Skills 开放标准宽容子集 / 三条通道——skill 工具宿主直读 L2、workenv skills/ 第三根 L3 读写、proot /skills bind 脚本原地执行 / 模块与接线 / 安全模型〔审批+围栏，技能无安装门与插件分界〕/ 后续增量 T6.4）
 │   │   ├── 插件宿主API实现.md         · 插件宿主 API 平台实现（三档权限分级、mio.* 权限门控桥、精简后台驱动与事件隐私隔离）。
 │   │   ├── 子代理会话实现.md         · ★ 子代理成品实现（隐藏普通会话 + parentSessionId / 能力与配置继承但不继承父数据 / SessionTurnService·HeadlessTurnRunner 走主 PromptBuilder+ChatGenerationRunner / 终局只结算直接父级 / 每父 5 条在飞 / 子页面可写现状与待办 / **外派轮实时观察面（2026-11-13：ObservedTurnLive，派发轮在子代理页与主会话同构可见可停）**）
-│   │   ├── 全局配置页实现.md         · ★ 全局配置成品实现（三层配置 GLOBAL 层种子页：生效时机=新建助手物化一次 / 四分区 13 行与各自落库键 / SettingsPage 结构 / 只读候选与名字读时解析 / 写路径 = updateGlobal / 五把滚轮取值域 / 图标归一化参数 / 已知边界）
+│   │   ├── 全局配置页实现.md         · 全局配置基线、助手字段覆盖、会话出生基线和设置写入。
 │   │   ├── 知识库配置实现.md · 库配置、文档操作与原文及索引的存储生命周期。
 │   │   ├── 网页抓取工具实现.md       · ★ 网页抓取成品实现（url_content 四参 url/format/slice/script 语义与不可调换的处理顺序 / 三档格式〔html 零清洗〕/ 正文容器挑选与 tidyMarkdown 三条规则 / detached WebView 抓取流程与为何必须手写 LP·为何轮询 textContent 判稳 / 串行闸·超时·取消·单终态 / 24K 出口上限下 slice·script 的必要性 / 装配位置 / 文件与测试地图）
-│   │   ├── 工具描述审计.md · 固定工具逐项用途、描述与参数契约对照，及动态来源与覆盖范围。
+│   │   ├── 工具描述审计.md · 固定工具用途、当前参数和回执契约，以及动态来源和用户描述覆盖范围。
 │   │   ├── 网络抓包实现.md · 请求正文临时缓存、响应采集、详情按需加载、导出及验证。
 │   │   ├── A2UI实现.md              · ★ A2UI 成品实现（2026-11-12 M1：哨签块链路全图 / raw 单一真相 / 愈合器两件语义〔分裂器·读取器〕与独立可删位 / 流式姿态〔占位·渐进·降级〕/ gen-ui 预设条目与自愈 / 历史回传 / alpha02 API 断裂与 javap 验真口径 / 持久化与 wire / M2·M3 未做边界 / 真机走查四条）
 │   │   ├── 渲染/                    · 消息渲染管线文档

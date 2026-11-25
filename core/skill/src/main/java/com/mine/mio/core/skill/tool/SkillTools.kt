@@ -36,12 +36,11 @@ class SkillListTool(private val repo: SkillRepository, private val projectSkills
 
     override val definition = ToolDefinition(
         name = "skill_list",
-        description = "列出可用的全部技能（名字 + 一句话描述）。先看这里判断有没有现成技能可用，" +
-            "再用 skill 工具按名字加载正文。",
+        description = "分页列出可用技能的名称和描述，每页 12 项。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {
-                put("offset", buildJsonObject { put("type", "integer"); put("minimum", 0) })
+                put("offset", buildJsonObject { put("type", "integer"); put("minimum", 0); put("description", "跳过的技能数量，默认 0") })
             })
             put("required", buildJsonArray { })
         },
@@ -62,7 +61,7 @@ class SkillListTool(private val repo: SkillRepository, private val projectSkills
         val page = lines.drop(offset).take(12)
         val next = offset + page.size
         val suffix = if (next < lines.size) "\n可用 offset=$next 继续查看。" else ""
-        return ToolResultContent("可用技能 ${lines.size} 个：\n${page.joinToString("\n")}$suffix")
+        return ToolResultContent("可用技能共 ${lines.size} 个，本页 ${page.size} 个：\n${page.joinToString("\n")}$suffix")
     }
 }
 
@@ -77,9 +76,8 @@ class SkillTool(
 
     override val definition = ToolDefinition(
         name = "skill",
-        description = "加载一个技能的完整指令正文（SKILL.md 全文），加载后按其中的指引用自己的能力干活。" +
-            "名字来自 skill_list；技能的附属资料（references/ 等）可用 workenv 文件工具在 skills/<名字>/ 下读取，" +
-            "可执行脚本用 workenv_shell 运行。",
+        description = "按名称或完整标识加载技能指令正文（SKILL.md）。" +
+            "附属资料按返回的位置或技能指引读取。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -89,7 +87,7 @@ class SkillTool(
                         "name",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "技能名（skill_list 里的名字）")
+                            put("description", "技能名称，或带来源的完整标识：project:<相对路径>、global:<名称>、plugin:<插件id>/<名称>")
                         },
                     )
                 },
@@ -134,11 +132,11 @@ class SkillTool(
                 val note = revealAllowedTools(text, call)
                 return ToolResultContent(
                     "已加载技能「$name」的指令全文：\n\n$text\n\n" +
-                        "（附属资料在 skills/$globalName/ 下可用 workenv 文件工具读取；脚本可用 workenv_shell 运行）$note",
+                        "附属文件：skills/$globalName/$note",
                 )
             }
             if (name.startsWith("global:")) {
-                return ToolResultContent("❌ 没有叫「$name」的全局技能（或缺 SKILL.md）。先用 skill_list 查看可用技能。", isError = true)
+                return ToolResultContent("❌ 未找到可加载的全局技能「$name」。", isError = true)
             }
         }
         val bundledMatches = runCatching { repo.listBundled() }.getOrElse { e ->
@@ -159,7 +157,7 @@ class SkillTool(
                 return ToolResultContent("已加载技能「${hit.name}」（来源：${hit.sourceLabel}）：\n\n$text$note")
             }
         }
-        return ToolResultContent("❌ 没有叫「$name」的技能（或缺 SKILL.md）。先用 skill_list 查看可用技能。", isError = true)
+        return ToolResultContent("❌ 未找到可加载的技能「$name」。", isError = true)
     }
 
     // 按 SKILL.md 的 allowed-tools 揭示本会话匹配且合法的 Mio 工具（绝不绕过可见性、禁用状态或既有审批闸）

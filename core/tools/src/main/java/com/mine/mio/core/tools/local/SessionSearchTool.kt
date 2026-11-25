@@ -23,9 +23,8 @@ class SessionSearchTool(private val query: SessionQuery) : Tool {
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "检索历史内容：默认跨全部会话搜消息全文（找旧对话里聊过的内容），" +
-            "in_events=true 时翻本会话的执行事件日志（查之前调过什么工具、参数与结果）。" +
-            "适合回忆旧结论、找某句话在哪个会话、审计自己做过什么。",
+        description = "按关键词检索历史消息，默认跨全部会话，可指定 session_id。" +
+            "in_events=true 时检索指定会话的执行事件日志，默认当前会话。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -56,7 +55,7 @@ class SessionSearchTool(private val query: SessionQuery) : Tool {
                         "in_events",
                         buildJsonObject {
                             put("type", "boolean")
-                            put("description", "true = 检索本会话事件日志（工具调用/结果审计）而非消息正文；缺省 false")
+                            put("description", "true = 检索指定会话的执行事件日志，默认当前会话；false = 检索消息正文，默认 false")
                         },
                     )
                 },
@@ -78,14 +77,14 @@ class SessionSearchTool(private val query: SessionQuery) : Tool {
                 ?: return ToolResultContent("❌ 事件检索需要会话（缺 session_id 且无会话上下文）。", isError = true)
             val lines = query.searchEvents(sid, q, limit)
             if (lines.isEmpty()) {
-                return ToolResultContent("事件日志里没有匹配「$q」的记录（日志是进程内审计面，旧会话或未记日志的会话可能为空）。")
+                return ToolResultContent("事件日志里没有匹配「$q」的记录。")
             }
             return ToolResultContent("会话事件日志命中 ${lines.size} 条（保最近）：\n" + lines.joinToString("\n"))
         }
 
         val hits = query.searchMessages(q, sessionIdArg, limit)
         if (hits.isEmpty()) {
-            return ToolResultContent("没有搜到包含「$q」的消息。可换关键词；要查执行记录（工具调用/结果）用 in_events=true。")
+            return ToolResultContent("没有搜到包含「$q」的消息。")
         }
         val lines = hits.joinToString("\n") { h ->
             "· 「${h.sessionTitle}」sid=${h.sessionId} [${h.role}/${h.partType}] ${h.snippet}"

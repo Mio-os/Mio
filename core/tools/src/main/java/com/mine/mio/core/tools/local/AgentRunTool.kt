@@ -25,9 +25,8 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "把一件可独立完成的事派给子代理在后台执行：立即返回子代理 id（不阻塞当前对话），" +
-            "子代理有独立上下文窗口、看不到当前对话，跑完交回书面报告（完成时自动在本会话收到一条带报告的通知，" +
-            "过程可在「子代理」面板查看）。适合需要大量检索/阅读/分析的长任务。task 必须自包含（背景 + 目标 + 预期产出）。" +
+        description = "后台派遣子代理完成任务，立即返回子代理 ID，完成后自动向本会话回报。" +
+            "默认使用独立上下文；fork_parent=true 时携带父会话近期记录。" +
             "当最终答复需要这份结果，或用户明确要求等齐后汇总时，对每个必需的派遣设置 require_result=true。" +
             "等待期间可继续做其他工作或报告进度，收到所有必需结果后再汇总，分别说明失败和已停止的任务。普通后台派遣可先收尾。",
         inputSchema = buildJsonObject {
@@ -43,28 +42,28 @@ class AgentRunTool(private val deps: AgentToolDeps) : Tool {
                         "task",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "要子代理独立完成的任务：自包含的背景 + 目标 + 预期产出（子代理看不到当前对话）")
+                            put("description", "任务目标与预期产出；未携带父会话记录时须提供必要背景")
                         },
                     )
                     put(
                         "title",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "3-5 词短标题（供 UI 列表/页面标题显示；缺省回退任务原文前 24 字，不进模型上下文）")
+                            put("description", "简短任务标题；省略时取任务前 24 字")
                         },
                     )
                     put(
                         "model_id",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "指定子代理模型 id（缺省继承当前会话模型；之后可在子代理页切换）")
+                            put("description", "子代理模型 ID；默认继承当前会话模型")
                         },
                     )
                     put(
                         "fork_parent",
                         buildJsonObject {
                             put("type", "boolean")
-                            put("description", "携带父会话当前对话记录作背景（子代理默认看不到当前对话；适合「基于我们刚才聊的内容继续做」——自动拷贝最近一段对话，按原消息结构保真）")
+                            put("description", "是否携带父会话近期记录作为背景，默认 false")
                         },
                     )
                 },

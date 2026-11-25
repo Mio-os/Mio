@@ -4,9 +4,7 @@ import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.SessionConfig
 import kotlinx.serialization.json.JsonObject
 
-// 会话配置补丁（纯函数，零 IO）：会话快照 / 全局种子共用同一张键表——
-// 前者写「本会话现在怎么跑」，后者写「之后新建助手时物化什么」。
-// 语义与 UI 分流写一致：会话面板改的是快照，助手页改的是助手行。
+// 会话配置与全局默认配置共用补丁键表，作用域由调用工具决定。
 internal object SessionConfigPatch {
 
     data class Applied(val config: SessionConfig, val changed: List<String>)
@@ -18,7 +16,6 @@ internal object SessionConfigPatch {
         "knowledge_base_id", "image_model_id", "advanced_image_profile_id", "video_profile_id",
         "compress_model_id", "compress_trigger_percent", "compress_keep_percent", "compress_ratio",
         "run_mode", "flow_id",
-        // 仅全局种子有语义（新建助手时带进 assistant.modelId）
         "chat_model_id",
     )
 
@@ -83,7 +80,7 @@ internal object SessionConfigPatch {
         "compress_ratio" -> "压缩比（≥1）"
         "run_mode" -> "执行路由：FREE | FLOW"
         "flow_id" -> "流程图 id（\"\" = 未绑定）"
-        "chat_model_id" -> "（仅全局种子）新建助手默认聊天模型 id"
+        "chat_model_id" -> "聊天模型 id：会话工具修改该会话的模型，全局工具修改默认模型"
         else -> key
     }
 }

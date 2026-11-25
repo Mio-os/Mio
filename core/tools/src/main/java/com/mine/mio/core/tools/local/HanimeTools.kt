@@ -147,13 +147,13 @@ private class HanimeDetailsTool(
 ) : Tool {
     override val definition = ToolDefinition(
         name = "hanime_details",
-        description = "需要先调用搜索工具获取对应想要访问的链接，作为输入值，获取对应的详情",
+        description = "按视频链接或 ID 获取 Hanime1 视频详情、播放链接及系列信息。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
                 "properties",
                 buildJsonObject {
-                    put("video", buildJsonObject { put("type", "string"); put("description", "视频链接或纯数字ID（来自 hanime_search 返回的「链接」或「视频ID」）") })
+                    put("video", buildJsonObject { put("type", "string"); put("description", "视频链接或纯数字 ID") })
                 },
             )
             put("required", buildJsonArray { add("video") })
@@ -164,7 +164,7 @@ private class HanimeDetailsTool(
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val vid = extractVid(jsonStr(arguments["video"]))
-        if (vid.isBlank()) return@withContext ToolResultContent("❌ 无法识别有效的视频 ID，请传入 hanime_search 返回的链接或纯数字ID", isError = true)
+        if (vid.isBlank()) return@withContext ToolResultContent("❌ 无法识别视频 ID，请传入有效的视频链接或纯数字 ID。", isError = true)
 
         when (val fetch = hanimeGet("$HANIME_BASE_URL/watch?v=$vid", settings.hanimeCookie.first(), http)) {
             is Fetch.Fail -> ToolResultContent("❌ 详情解析失败: ${fetch.message}", isError = true)

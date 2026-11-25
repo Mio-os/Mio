@@ -13,8 +13,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-// appconfig·配置层两件：session_config_update（当前会话快照，最常用来「让绑定改动当轮生效」）
-// 与 global_config_update（全局种子 = 之后新建助手的出厂配置）。
+// appconfig 配置工具：指定会话配置与全局默认配置分别写入各自作用域。
 // 两者都是 UI 现有写口的机器面：会话面板 = SessionRepository.updateConfig，全局配置页 = ConfigRepository.updateGlobal。
 fun sessionConfigTools(deps: AppConfigDeps): List<Tool> =
     listOf(
@@ -22,16 +21,13 @@ fun sessionConfigTools(deps: AppConfigDeps): List<Tool> =
         GlobalConfigUpdateTool(deps),
     )
 
-// 改本会话的快照：这是 #47 里「会话 = 实例」的唯一合法改写口（UI 聊天面板走的就是它）。
-// 与改助手的关键差别：写这里**当前会话立刻生效**（下一步重拼即读到），不需要新建会话。
+// 会话配置修改由后续请求重新读取，不影响助手默认配置。
 class SessionConfigUpdateTool(private val deps: AppConfigDeps) : Tool {
 
     override val definition = ToolDefinition(
         name = "session_config_update",
-        description = "改**当前会话**的配置快照（不是助手！）。只改你给的键，其余保留。" +
-            "支持：" + SessionConfigPatch.KEYS.joinToString("/") + "。" +
-            "用途：助手级绑定改动只影响新会话，若要让它对当前会话生效，必须同时/改这里。" +
-            "生效：下一个请求起（提示词每步重拼，读的就是这份快照）。",
+        description = "修改指定会话的配置，未提供的字段保留。省略 session_id 时使用当前会话。" +
+            "改动从该会话下一个请求起生效，不修改助手的默认配置。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -68,8 +64,8 @@ class SessionConfigUpdateTool(private val deps: AppConfigDeps) : Tool {
         return runCatching { deps.sessions.updateConfig(sessionId) { current -> SessionConfigPatch.apply(current ?: base, arguments).config } }.fold(
             onSuccess = {
                 ToolResultContent(
-                    "✅ 已写入会话 $sessionId 的配置快照：${changed.joinToString(", ")}" +
-                        "\n· 下一个请求起生效（本会话提示词每步重拼，读的就是这份快照）。",
+                    "✅ 已更新会话 $sessionId 的配置：${changed.joinToString(", ")}" +
+                        "\n· 该会话下一个请求起生效。",
                 )
             },
             onFailure = { ToolResultContent("❌ 写入失败：${it.message}", isError = true) },
@@ -77,14 +73,13 @@ class SessionConfigUpdateTool(private val deps: AppConfigDeps) : Tool {
     }
 }
 
-// 改全局种子：之后新建的助手从这里物化配置（UI 设置›全局配置页同一写口）。
+// 全局默认配置供未覆盖该字段的助手实时继承；已有会话保持自己的配置。
 class GlobalConfigUpdateTool(private val deps: AppConfigDeps) : Tool {
 
     override val definition = ToolDefinition(
         name = "global_config_update",
-        description = "改**全局种子**（新建助手时的出厂配置），等同 设置›全局配置 页。只改你给的键。" +
-            "影响未覆盖这些字段的助手和新建会话。" +
-            "支持：" + SessionConfigPatch.KEYS.joinToString("/") + "。",
+        description = "修改全局默认配置，未提供的字段保留。" +
+            "未覆盖这些字段的助手即时继承；已有会话保持自身配置。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -112,8 +107,8 @@ class GlobalConfigUpdateTool(private val deps: AppConfigDeps) : Tool {
         return runCatching { deps.config.updateGlobal { latest -> SessionConfigPatch.apply(latest, arguments).config } }.fold(
             onSuccess = {
                 ToolResultContent(
-                    "✅ 已写入全局种子：${changed.joinToString(", ")}" +
-                        "\n· 未覆盖这些字段的助手即时继承，已有会话保持各自的出生基线。",
+                    "✅ 已更新全局默认配置：${changed.joinToString(", ")}" +
+                        "\n· 未覆盖这些字段的助手即时继承，已有会话保持自身配置。",
                 )
             },
             onFailure = { ToolResultContent("❌ 写入失败：${it.message}", isError = true) },

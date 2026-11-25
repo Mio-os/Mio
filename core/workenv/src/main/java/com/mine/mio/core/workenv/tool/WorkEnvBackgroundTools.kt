@@ -30,9 +30,9 @@ class WorkEnvBgRunTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "在 Linux 环境里**后台**执行一条命令：立即返回 jobId，不阻塞当前对话；" +
-            "之后用 workenv_bg_status 查状态、workenv_bg_output 读输出。" +
-            "适合长命令（构建/下载/大数据处理）。默认 1800 秒超时（上限 7200），到时限自动终止。",
+        description = "在 Linux 环境后台执行命令，立即返回 jobId。完成或失败后默认自动通知，静默会话不通知；" +
+            "可以结束当前轮或继续其他任务，不要反复查状态。需要进度时用 workenv_bg_status，结束后用 workenv_bg_output 读输出。" +
+            "默认 1800 秒超时（上限 7200），到时限自动终止。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -97,7 +97,7 @@ class WorkEnvBgRunTool(
                         project = root.dir,
                     )
                 }
-                plain(BgResultText.started(job))
+                plain(BgResultText.started(job, notify = onSettled != null && !call.context.silentBackgroundJobs))
             }
         }
     }
@@ -125,12 +125,12 @@ class WorkEnvBgRunTool(
     }
 }
 
-// workenv_bg_status：按 jobId 查状态（running / finished / failed）
+// workenv_bg_status：按 jobId 查询四种作业状态。
 class WorkEnvBgStatusTool(private val ctx: WorkEnvToolContext) : Tool {
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "查询后台作业状态（running / finished / failed）。进程重启后作业会失联（可读错误）。",
+        description = "按需查询后台作业状态（running / finished / failed / cancelled），不要反复调用。进程重启后作业会失联。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(

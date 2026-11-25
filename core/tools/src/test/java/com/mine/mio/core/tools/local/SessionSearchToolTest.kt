@@ -69,12 +69,21 @@ class SessionSearchToolTest {
     }
 
     @Test
-    fun `空命中给换关键词或事件模式的提示`() = runBlocking {
+    fun `消息与事件空命中仅报告无匹配`() = runBlocking {
         val fake = FakeQuery()
         val tool = SessionSearchTool(fake)
         val out = tool.invoke(buildJsonObject { put("query", "不存在的内容") }, ctx(tool))
         assertFalse(out.isError, "空命中是正常结果")
-        assertTrue("in_events=true" in out.text, "提示事件模式")
+        assertEquals("没有搜到包含「不存在的内容」的消息。", out.text)
+        assertEquals("不存在的内容", fake.messagesQuery)
+        val events = tool.invoke(
+            buildJsonObject { put("query", "未记录事件"); put("in_events", true) },
+            ctx(tool),
+        )
+        assertFalse(events.isError, "事件空命中也是正常结果")
+        assertEquals("事件日志里没有匹配「未记录事件」的记录。", events.text)
+        assertEquals("未记录事件", fake.eventsQuery)
+        assertEquals("s1", fake.eventsSession)
     }
 
     @Test

@@ -14,6 +14,8 @@ import com.mine.mio.core.tools.local.FakeModelRepository
 import com.mine.mio.core.tools.local.FakeSessionRepository
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -122,7 +124,7 @@ class AppConfigToolsTest {
 
     // ---- 预设条目：只动指定条目 ----
     @Test
-    fun `preset_entry_update 只改目标条目并保持结构槽位不可删`() = runTest {
+    fun `preset_entry_update 默认只改目标条目并保持结构槽位不可删`() = runTest {
         val presets = FakePresetRepository()
         presets.byId["p1"] = TavernPreset(
             id = "p1",
@@ -133,12 +135,12 @@ class AppConfigToolsTest {
             ),
         )
         val tool = allAppConfigTools(appConfigTestDeps(presets = presets)).byName("preset_entry_update")
+        assertTrue(tool.definition.inputSchema.getValue("required").jsonArray.none { it.jsonPrimitive.content == "op" })
 
         val ok = tool.invoke(
             buildJsonObject {
                 put("preset_id", "p1")
                 put("identifier", "main")
-                put("op", "update")
                 put("content", "新正文")
             },
             toolCall(),

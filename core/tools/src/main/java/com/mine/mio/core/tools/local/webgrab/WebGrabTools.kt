@@ -28,8 +28,7 @@ private class UrlContentTool(
 
     override val definition = ToolDefinition(
         name = "url_content",
-        description = "抓取网页内容并清洗成 Markdown/HTML/纯文本，支持执行页面 JS 后的结果。" +
-            "不做搜索：需要搜索时请自行拼好搜索引擎的 URL（如 https://www.google.com/search?q=关键词）再传进来。",
+        description = "读取指定网页的渲染内容，返回 Markdown、HTML 或纯文本，支持截取与筛选。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(

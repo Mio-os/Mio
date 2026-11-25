@@ -28,7 +28,7 @@ class TodoWriteTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "维护当前会话的任务清单，把多步任务拆成条目并标状态，进度实时显示在聊天页。" +
+        description = "维护当前会话的任务清单、状态和优先级。" +
             "每次提交完整清单，整表替换，同时最多一项可为 IN_PROGRESS。" +
             "清单按会话保存，重启后可恢复未完成的清单。全部完成后保留 5 分钟，传空数组可立即清空。",
         inputSchema = buildJsonObject {
@@ -49,7 +49,6 @@ class TodoWriteTool(
                                         "properties",
                                         buildJsonObject {
                                             put("content", buildJsonObject { put("type", "string"); put("description", "任务描述") })
-                                            put("text", buildJsonObject { put("type", "string"); put("description", "任务描述（content 的兼容旧名）") })
                                             put(
                                                 "status",
                                                 buildJsonObject {
@@ -72,7 +71,7 @@ class TodoWriteTool(
                                             )
                                         },
                                     )
-                                    put("required", buildJsonArray { add("text") })
+                                    put("required", buildJsonArray { add("content") })
                                 },
                             )
                         },
@@ -90,7 +89,7 @@ class TodoWriteTool(
             ?: selection.selectedSessionId.value?.takeIf { it.isNotBlank() }
             ?: return ToolResultContent("❌ 任务清单缺少会话上下文（无选中会话）。", isError = true)
         val array = arguments["items"]?.let { runCatching { it.jsonArray }.getOrNull() }
-            ?: return ToolResultContent("❌ items 必须是数组（[{text, status}]）。", isError = true)
+            ?: return ToolResultContent("❌ items 必须是数组（[{content, status, priority}]）。", isError = true)
         val items = array.map { element ->
             val obj = runCatching { element.jsonObject }.getOrNull()
                 ?: return ToolResultContent("❌ items 每项必须是对象（{content, status, priority}）。", isError = true)

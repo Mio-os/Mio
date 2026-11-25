@@ -4,6 +4,7 @@ import com.mine.mio.core.domain.generation.ComfyImageJobs
 import com.mine.mio.core.domain.generation.ImageJob
 import com.mine.mio.core.domain.tool.AgentEvent
 import com.mine.mio.core.domain.tool.BackgroundResultSink
+import com.mine.mio.core.domain.tool.JobCancelAction
 import com.mine.mio.core.model.RunContext
 import com.mine.mio.core.model.RunOutputOrigin
 import com.mine.mio.core.model.ToolResultContent
@@ -36,6 +37,7 @@ class MediaJobProviderRaceTest {
             provider.awaitInitialSnapshots()
             flow.value = listOf(ImageJob("fast", "session:s", "已保存", image = "mio-image://v1/fast"))
             assertTrue(events.isEmpty())
+            assertEquals(JobCancelAction.UNSUPPORTED, provider.jobs.value.single().cancelAction)
             val context = RunContext(outputOrigin = RunOutputOrigin("qq_bot", "run"))
             provider.trackSessionTask("fast", context, false, "generate_image_advanced")
             assertEquals(1, events.size)

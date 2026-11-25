@@ -20,8 +20,7 @@ internal class GoogleImagesTool(
 
     override val definition = ToolDefinition(
         name = "google_images",
-        description = "谷歌图片搜索：按关键词返回图片的缩略图与原图链接列表（只回链接，不回图片本体）。" +
-            "需要图片素材、配图参考或确认某事物长什么样时用本工具。",
+        description = "搜索 Google 图片，返回缩略图与原图链接，不返回图片本体。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(

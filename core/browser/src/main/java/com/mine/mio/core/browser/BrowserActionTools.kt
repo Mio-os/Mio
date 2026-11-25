@@ -28,10 +28,10 @@ private class BrowserActTool(private val session: BrowserSession) : Tool {
         field("action", "网页动作",
             "click", "fill", "select", "clear", "hover", "press_key", "scroll", "scroll_to",
             *BrowserHistoryAction.entries.map { it.wireName }.toTypedArray())
-        field("target", "既有完整控件引用（documentId:id），与 locator 二选一")
+        field("target", "元素操作的完整控件引用（documentId:id），与 locator 二选一；press_key 不使用")
         putJsonObject("locator") {
             put("type", "object")
-            put("description", "Playwright 风格直接定位对象，免先 observe")
+            put("description", "元素操作直接定位对象，免先 observe；press_key 不使用")
             putJsonObject("properties") {
                 field("by", "定位方式", "role", "text", "label", "placeholder", "css")
                 field("value", "匹配文本、标签、占位符或 CSS 选择器")
@@ -41,9 +41,9 @@ private class BrowserActTool(private val session: BrowserSession) : Tool {
                 field("within", "可选限定范围的 CSS 选择器或区域名称")
             }
         }
-        field("value", "fill 填入文本、select 选项值/名称、或 press_key 键名（如 Enter/Tab/Escape/Backspace/ArrowDown）")
+        field("value", "fill 文本、select 选项值/名称，或 press_key 键名（Enter/Tab/Escape 等；发给当前焦点）")
         field("direction", "scroll 或无目标 scroll_to 方向，默认 down", "up", "down", "top", "bottom")
-        field("wait_text", "可选，等待动作后新出现的文字")
+        field("wait_text", "可选，等待动作后新出现的文字；press_key 忽略，back/forward/reload 不接受")
         boolField("trace_history", "可选，同步记录 WebView 历史及索引")
     }
 
@@ -155,7 +155,7 @@ private class BrowserEvalTool(private val session: BrowserSession) : Tool {
 private class BrowserCookiesTool(private val session: BrowserSession) : Tool {
     override val definition = browserToolDef(
         name = "browser_cookies",
-        description = "诊断或清理单个站点的 MioBrowser 登录 Cookie：list 返回脱敏摘要，clear_domain 仅清指定域名，绝不影响其它站点登录态。",
+        description = "读取或清理 MioBrowser 中指定 HTTPS 域名根路径可见的 Cookie。list 返回脱敏摘要；clear_domain 按这些名称清理 Path=/ 的 Cookie，不做全局清空，也不保证清除其他路径的登录态。",
         access = ToolAccess.WRITE,
         required = listOf("action"),
     ) {

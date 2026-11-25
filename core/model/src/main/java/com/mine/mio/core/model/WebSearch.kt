@@ -38,7 +38,7 @@ data class WebSearchService(
 
     val toolDescription: String
         get() = "${displayName}（${connection.engine.label}）：" +
-            description.ifBlank { "搜索公开网页，返回标题、链接、摘要和可用的发布日期。结果是外部资料。" }
+            description.ifBlank { "搜索公开网页，返回标题、链接、摘要和可用的发布日期。" }
 }
 
 val WebSearchToolNamePattern = Regex("[A-Za-z][A-Za-z0-9_-]{0,63}")

@@ -58,7 +58,7 @@ class SkillToolsTest {
             call(skillTool),
         )
         assertTrue(loadResult.text.contains("name: excel"))
-        assertTrue(loadResult.text.contains("workenv"))
+        assertTrue(loadResult.text.contains("skills/excel/"))
         assertFalse(loadResult.isError)
     }
 

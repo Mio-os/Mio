@@ -91,9 +91,9 @@ class WorkEnvReadFileTool(
     override val definition = ToolDefinition(
         name = TOOL_NAME,
         access = com.mine.mio.core.model.ToolAccess.READ,
-        description = "读取工作环境中的文本文件：不带 offset/limit 返回全文（超过 ${WorkEnvLimits.READ_MAX_BYTES / 1024}KB " +
-            "时只返回开头部分并提示剩余字节数，此时改用 offset/limit 分段续读）；" +
-            "带 offset（起始行号，1 起）/limit（行数）按行分段读，输出每行带行号并尾注总行数与返回区间。" +
+        description = "读取工作环境中的文本文件：单次提取最多 ${WorkEnvLimits.READ_MAX_BYTES / 1024}KB；" +
+            "最终工具回传另有 24000 字符上限，超出时中间内容会截断。" +
+            "用 offset（起始行号，1 起）/limit（行数）分段读，返回行号、总行数与区间；回传截断时减小 limit 重读该段。" +
             "图片/视频/音频/压缩包等二进制文件不支持文本读取（返回可读错误并注明类型），不要对其重试。",
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -111,7 +111,7 @@ class WorkEnvReadFileTool(
                         "offset",
                         buildJsonObject {
                             put("type", "integer")
-                            put("description", "起始行号（1 = 第一行）；文件太大读不完时从上次的结束行续读")
+                            put("description", "起始行号（1 = 第一行）；完整收到一段后，从结束行 +1 续读")
                         },
                     )
                     put(
@@ -155,7 +155,7 @@ class WorkEnvReadFileTool(
         val remaining = text.totalBytes - text.text.toByteArray(Charsets.UTF_8).size
         return plain(
             text.text + "\n\n……（已截断：文件共 ${fmtBytes(text.totalBytes)}，" +
-                "只返回了开头 ${fmtBytes(text.totalBytes - remaining)}，剩余 ${fmtBytes(remaining)}；" +
+                "已提取开头 ${fmtBytes(text.totalBytes - remaining)}，剩余 ${fmtBytes(remaining)}；" +
                 "请改用 offset/limit 按行分段读取后半部分）",
         )
     }

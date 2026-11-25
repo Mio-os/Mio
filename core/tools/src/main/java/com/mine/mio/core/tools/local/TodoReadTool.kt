@@ -21,8 +21,7 @@ class TodoReadTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "读取当前会话的任务清单（todo_write 写入的同一份，含状态与优先级）；清单为空如实回空。" +
-            "续轮后不确定清单现状时先读再改。",
+        description = "读取当前会话的任务清单、状态和高优先级标记。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {})

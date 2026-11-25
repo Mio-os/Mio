@@ -8,7 +8,7 @@ internal const val MEDIA_BACKGROUND_DESCRIPTION =
     "默认完成或失败后自动通知本会话并返回结果；可继续其他工作，无其他工作时请结束当前轮等待通知，不要反复查询。"
 
 internal const val MEDIA_QUERY_INSTRUCTION =
-    "仅在用户询问进度或排查异常时查询；状态由后台更新，不要反复调用查询工具等待完成。"
+    "供用户询问进度、排查异常或读取静默任务结果时查询；状态由后台更新，不要反复调用查询工具等待完成。"
 
 internal fun mediaBackgroundInstruction(notify: Boolean): String = if (notify) {
     "完成或失败后会自动通知本会话并返回结果；可继续其他工作，无其他工作时请结束当前轮等待通知，不要反复查询。"

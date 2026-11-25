@@ -37,8 +37,7 @@ class ReadImageTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "读取一张本地图片给模型看（视觉输入）：解码降采样后作为图片附进对话并返回尺寸/格式。" +
-            "适合查看 generate_image 生成的图片、检查落盘的图片文件。",
+        description = "读取图库或授权文件范围内的图片供模型分析，返回图片及尺寸、格式。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -48,7 +47,7 @@ class ReadImageTool(
                         "path",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "图片位置：mio-image:// 图库引用、file:// URI 或绝对路径；相对路径按应用文件目录（含上传目录）解析")
+                            put("description", "mio-image:// 图库引用、file:// URI 或授权绝对路径；相对路径依次查找当前工作区、应用文件及上传目录、外部目录。可用 /workspace/ 或 /ext/ 前缀指定对应根。")
                         },
                     )
                 },
@@ -65,7 +64,7 @@ class ReadImageTool(
         val file = (if (raw.startsWith(LibraryImageReferencePrefix)) {
             media?.localCopy(raw)?.takeIf { it.isFile }
         } else resolvePermittedImage(raw, bases, call))
-            ?: return@withContext ToolResultContent("❌ 图片不存在：$raw（支持 mio-image:// 引用、file:// URI、绝对路径、应用目录相对路径）", isError = true)
+            ?: return@withContext ToolResultContent("❌ 未找到可读取的图片：$raw", isError = true)
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)

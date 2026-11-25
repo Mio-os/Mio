@@ -189,8 +189,8 @@ internal class McpClient(
         if (taskId != null && background && backgroundTasks != null && call != null) {
             val serverLabel = status.serverName?.takeIf(String::isNotBlank) ?: server.name
             val jobId = backgroundTasks.start(serverLabel, name, s, taskId, obj, timeoutMs, imageOutDir, call, notify)
-            val tail = if (notify) "完成后将自动回流结果到本会话；期间可用 job_list / job_output / job_cancel 查看或取消。"
-            else "已设为静默（不自动回流），可用 job_list / job_output 查看结果。"
+            val tail = if (notify) "完成或失败后会自动通知本会话并返回结果；可继续其他工作，无其他工作时结束当前轮等待通知，不要反复查询。"
+            else "此任务为静默后台作业，不自动通知；需要结果时用 job_output 按 job_id 读取，不要反复查询等待完成。"
             return ToolResultContent("已转入后台 MCP 作业 job_id=$jobId（工具：$name，远端任务：$taskId）。$tail")
         }
         val result = if (taskId != null) withDeadline(timeoutMs, "调用工具 $name") { pollMcpTaskWithAuth(taskId, obj, timeoutMs) } else initial

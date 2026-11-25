@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -108,6 +111,15 @@ class InteractionToolsTest {
     fun `富选项对象解析出说明`() = runBlocking {
         val bus = FakeBus()
         val tool = AskUserTool(bus)
+        val questionSchema = tool.definition.inputSchema.getValue("properties").jsonObject
+            .getValue("questions").jsonObject.getValue("items").jsonObject
+        val optionSchema = questionSchema.getValue("properties").jsonObject
+            .getValue("options").jsonObject.getValue("items").jsonObject
+        val variants = optionSchema.getValue("anyOf").jsonArray.map { it.jsonObject }
+        assertEquals(setOf("string", "object"), variants.map { it.getValue("type").jsonPrimitive.content }.toSet())
+        val objectSchema = variants.single { it.getValue("type").jsonPrimitive.content == "object" }
+        assertEquals(listOf("label"), objectSchema.getValue("required").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(setOf("label", "description"), objectSchema.getValue("properties").jsonObject.keys)
         tool.invoke(
             buildJsonObject {
                 put(

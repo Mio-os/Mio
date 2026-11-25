@@ -2,6 +2,7 @@ package com.mine.mio.core.tools.local
 
 import com.mine.mio.core.domain.tool.BackgroundJobCenter
 import com.mine.mio.core.domain.tool.JOB_TOOL_ID
+import com.mine.mio.core.domain.tool.JobCancelAction
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.ToolDefinition
@@ -83,12 +84,13 @@ class JobOutputTool(private val center: BackgroundJobCenter) : Tool {
     }
 }
 
-// 取消任意家族运行中的后台作业（Shell 终止进程 / MCP 发 tasks/cancel / 媒体停止跟踪或取消请求）。
+// 依据提供者声明的动作取消请求或停止跟踪，不支持时直接返回能力限制。
 class JobCancelTool(private val center: BackgroundJobCenter) : Tool {
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "取消一个运行中的后台作业（覆盖 Shell / MCP / 媒体作业）。已结束的作业幂等返回当前状态。",
+        description = "停止后台作业：Shell 终止进程，MCP 请求取消，HTTP 图片请求停止本地作业；" +
+            "视频仅停止跟踪，不取消远端生成，提交阶段不支持停止；ComfyUI 图片暂不支持取消。已结束时返回当前状态。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {
@@ -111,8 +113,14 @@ class JobCancelTool(private val center: BackgroundJobCenter) : Tool {
         if (snapshot.state != "running") {
             return ToolResultContent("作业 $id 已处于 ${snapshot.state}，无需取消。")
         }
+        if (snapshot.cancelAction == JobCancelAction.UNSUPPORTED) {
+            return ToolResultContent("作业 $id 当前不支持取消，未发送取消请求。", isError = true)
+        }
         center.cancel(id)
-        return ToolResultContent("已请求取消后台作业 $id。")
+        return ToolResultContent(when (snapshot.cancelAction) {
+            JobCancelAction.STOP_TRACKING -> "已请求停止跟踪作业 $id，远端生成不会因此取消。"
+            else -> "已请求取消后台作业 $id。"
+        })
     }
 
     companion object {

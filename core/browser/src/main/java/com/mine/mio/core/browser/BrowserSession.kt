@@ -151,12 +151,19 @@ class BrowserSession {
 
     // ---- Agent 工具执行面（全局共享，按 operations 互斥串行） ----
 
-    internal suspend fun open(sessionId: String, raw: String, trace: BrowserTraceCall? = null): BrowserResult = serialized(trace) {
+    internal suspend fun open(
+        sessionId: String,
+        raw: String,
+        trace: BrowserTraceCall? = null,
+        desktop: Boolean? = null,
+    ): BrowserResult = serialized(trace) {
         val url = browserUrl(raw) ?: return@serialized BrowserResult("invalid_url")
         val owner = core.activity?.takeIf { core.foreground } ?: return@serialized BrowserResult("needs_foreground")
         if (core.manual) return@serialized BrowserResult("manual_control")
         core.ownerSessionId = sessionId
-        val tab = core.activeTab() ?: core.createTab(owner, url).also(core::activateTab)
+        val tab = selectBrowserOpenTab(core.activeTab(), desktop) { desktopMode ->
+            core.createTab(owner, url, desktopMode).also(core::activateTab)
+        }
         if (tab.snapshot?.url == url) return@serialized BrowserResult("ready", tab.snapshot)
         val view = tab.view ?: createBrowserView(owner, core.navigation, tab.desktopMode).also {
             tab.view = it; tab.bridge = core.attachBridge(tab, it); core.pauseGate.attach(it)

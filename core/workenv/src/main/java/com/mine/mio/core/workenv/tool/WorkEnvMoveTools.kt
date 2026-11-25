@@ -74,7 +74,7 @@ class WorkEnvMoveFileTool(
     override val definition = ToolDefinition(
         name = TOOL_NAME,
         access = com.mine.mio.core.model.ToolAccess.CHANGE,
-        description = "移动或重命名工作环境中的文件/目录：目标路径已存在时会拒绝（不覆盖），" +
+        description = "在同一挂载根内移动或重命名文件/目录，不支持 workspace、ext、skills 等根之间移动。目标路径已存在时会拒绝（不覆盖），" +
             "目标父目录不存在会自动创建。",
         inputSchema = buildJsonObject {
             put("type", "object")

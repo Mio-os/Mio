@@ -25,8 +25,8 @@ class GoalSetTool(private val access: GoalAccess) : Tool {
 
     override val definition = ToolDefinition(
         name = "goal_set",
-        description = "设定一个目标：本轮结束后如果你还有没做完的事，系统会自动帮你开新一轮继续，" +
-            "直到你调用 goal_complete 或达到轮次上限。适合需要跨多轮才能完成的长任务。",
+        description = "设置或替换当前会话的自动续跑目标；每轮结束后继续，" +
+            "直到调用 goal_complete、轮次用尽或用户停止。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {
@@ -53,7 +53,7 @@ class GoalSetTool(private val access: GoalAccess) : Tool {
             ?: return ToolResultContent("❌ goal_set 缺少会话上下文。", isError = true)
         access.set(sessionId, Goal(text = text, maxTurns = maxTurns), call.context.continuation())
         return ToolResultContent("✅ 目标已设定（最多自动续跑 $maxTurns 轮）：$text\n" +
-            "本轮结束后如有未完事项，系统会自动开下一轮。完成后请调用 goal_complete。")
+            "目标保持活跃时，本轮结束后自动续跑。完成后调用 goal_complete。")
     }
 }
 
@@ -61,7 +61,7 @@ class GoalCompleteTool(private val access: GoalAccess) : Tool {
 
     override val definition = ToolDefinition(
         name = "goal_complete",
-        description = "宣告当前目标已完成；系统不再自动开下一轮。",
+        description = "将当前会话目标标记为完成，停止该目标的自动续跑。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {})

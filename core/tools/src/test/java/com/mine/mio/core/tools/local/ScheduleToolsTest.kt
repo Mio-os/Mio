@@ -13,7 +13,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -110,7 +112,7 @@ class ScheduleToolsTest {
         assertTrue(task.enabled, "一次性任务应直接启用")
     }
 
-    // 创建审批：周期任务默认停用（待用户在自动化页启用）
+    // 周期任务初始停用，更新工具可以启停。
     @Test
     fun `周期任务创建后默认停用`() = runBlocking {
         val ctx = Ctx()
@@ -124,6 +126,19 @@ class ScheduleToolsTest {
         assertTrue(result.text.contains("停用"))
         val task = ctx.repo.rows.values.first()
         assertFalse(task.enabled, "周期任务应默认停用")
+        val createFields = ctx.create.definition.inputSchema.getValue("properties").jsonObject
+        val updateSchema = ctx.update.definition.inputSchema
+        val updateFields = updateSchema.getValue("properties").jsonObject
+        assertEquals(createFields.keys + setOf("id", "enabled"), updateFields.keys)
+        assertEquals(listOf("id"), updateSchema.getValue("required").jsonArray.map { it.jsonPrimitive.content })
+        for ((key, value) in createFields) assertEquals(value, updateFields[key])
+        for (enabled in listOf(true, false)) {
+            val updated = ctx.update.invokeWith(buildJsonObject { put("id", task.id); put("enabled", enabled) })
+            assertFalse(updated.isError, updated.text)
+            assertEquals(enabled, ctx.repo.rows.getValue(task.id).enabled)
+            assertEquals(task.triggers, ctx.repo.rows.getValue(task.id).triggers)
+            assertEquals(task.presetId, ctx.repo.rows.getValue(task.id).presetId)
+        }
     }
 
     // 时机互斥：两档同给 = 可读错误

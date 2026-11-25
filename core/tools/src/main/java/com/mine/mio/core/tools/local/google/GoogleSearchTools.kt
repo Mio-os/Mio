@@ -19,8 +19,7 @@ internal class GoogleSearchTool(
 
     override val definition = ToolDefinition(
         name = "google_search",
-        description = "谷歌网页搜索：返回标题、链接与摘要，支持时间范围、站点限定、分页与语言地区。" +
-            "需要搜索网络信息时优先用本工具；被风控拦截时会如实报错。",
+        description = "搜索 Google 网页，返回标题、链接和摘要，支持时间、站点、分页及语言地区筛选。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(

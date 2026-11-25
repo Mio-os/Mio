@@ -5,6 +5,9 @@ import kotlinx.coroutines.flow.StateFlow
 // 后台作业家族类型（JobProvider 扩展插槽的来源标识）
 enum class JobKind { SHELL, MCP, MEDIA }
 
+// 提供者声明该作业实际支持的停止动作，避免把本地停止跟踪当作远端取消。
+enum class JobCancelAction { CANCEL, STOP_TRACKING, UNSUPPORTED }
+
 // 标准产物引用箱：上下游机器按结构接货，不靠正则猜自然语言文案。
 data class JobArtifact(
     val kind: String,
@@ -27,6 +30,7 @@ data class BackgroundJobSnapshot(
     val sessionId: String? = null,
     val summary: String = "",
     val artifacts: List<JobArtifact> = emptyList(),
+    val cancelAction: JobCancelAction = JobCancelAction.CANCEL,
 )
 
 // 后台作业提供者插槽：每个异步家族实现一个 Provider，经 CompositeBackgroundJobCenter 自动汇入中心与工具面。

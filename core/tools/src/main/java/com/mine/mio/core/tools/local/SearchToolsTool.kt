@@ -33,9 +33,7 @@ class SearchToolsTool(
 
     override val definition: ToolDefinition = ToolDefinition(
         name = SEARCH_TOOL_NAME,
-        description = "搜索当前可用的隐藏工具。当现有工具无法完成任务时，先用本工具按关键词搜索" +
-            "（如「记忆」「定时」「萌娘」「webhook」），命中的工具会自动加入本会话可用工具列表，" +
-            "下一步即可发起调用。",
+        description = "按关键词搜索可用工具，并将命中工具加入后续调用列表。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {
@@ -85,8 +83,7 @@ class SearchToolsTool(
 
         if (hits.isEmpty()) {
             return ToolResultContent(
-                "没有匹配「$query」的工具。可换个关键词（试试工具能力或用途的描述），" +
-                    "或确认 MCP 服务器已在 设置 → 工具集合 → MCP 中启用。",
+                "没有匹配「$query」的工具。可换关键词。",
             )
         }
         // 激活制：命中件记入会话激活集，下一轮起被正式声明进 tools 数组；无会话身份（直调/测试）只回结果不记激活。

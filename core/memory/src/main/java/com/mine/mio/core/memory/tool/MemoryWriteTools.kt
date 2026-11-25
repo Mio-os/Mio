@@ -73,7 +73,7 @@ class MemoryEditTool internal constructor(
 
     override val definition = ToolDefinition(
         name = "memory_edit",
-        description = "在记忆文件里做一处精确替换（old_str 必须在文件中唯一）。new_str 留空 = 删除那一行。" +
+        description = "在记忆文件里做一处精确替换（old_str 必须在文件中唯一）。new_str 留空时删除匹配片段。" +
             "scope = 级（缺省 \"assistant\" 当前角色）；category = 栏（缺省 \"comprehensive\" 综合）。" +
             "if_version 传最近一次读到的 version。",
         inputSchema = writeSchema(
@@ -84,7 +84,7 @@ class MemoryEditTool internal constructor(
                 })
                 put("new_str", buildJsonObject {
                     put("type", "string")
-                    put("description", "替换后的文本；留空 = 删除该行")
+                    put("description", "替换后的文本；留空时删除 old_str 匹配的片段")
                 })
                 putScopeSchema()
                 putCategorySchema()
@@ -118,7 +118,7 @@ class MemoryDeleteTool internal constructor(
 
     override val definition = ToolDefinition(
         name = "memory_delete",
-        description = "删除一份记忆文件（仅在用户明确要求彻底遗忘某主题时使用）。" +
+        description = "删除一份记忆文件。用户明确要求遗忘时设置 forget=true，整理中的移动或去重不设置。" +
             "scope = 级（缺省 \"assistant\" 当前角色）；category = 栏（缺省 \"comprehensive\" 综合）。" +
             "if_version 传最近一次读到的 version。",
         inputSchema = writeSchema(

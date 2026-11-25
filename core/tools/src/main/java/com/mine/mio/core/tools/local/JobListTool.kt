@@ -17,8 +17,7 @@ class JobListTool(private val center: BackgroundJobCenter) : Tool {
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "列出当前全部后台作业及状态（running/finished/failed/cancelled，涵盖命令、MCP、媒体等，新作业在前）。" +
-            "读取详情输出用 job_output，取消运行中作业用 job_cancel。",
+        description = "列出最近 20 个后台作业的 ID、状态及输出或产物摘要，新作业在前。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {})
