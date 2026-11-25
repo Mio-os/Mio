@@ -110,6 +110,7 @@ class StreamBlockEntryLayoutTest {
                     with(density) { FollowState(FollowBandDp.toPx(), AttachBandDp.toPx()) }
                 }
                 val touch = remember { ListTouchFlag() }
+                val scroll = remember { MessageScrollController(list, follow, touch) }
                 val anchor = remember { ListAnchor() }
                 val positions = remember { BodyReadPositions() }
                 val pageMotion = remember { PageRowMotion() }
@@ -164,14 +165,14 @@ class StreamBlockEntryLayoutTest {
                 }
                 Box(Modifier.fillMaxSize()) {
                     MessageListScrollEffects(
-                        listState = list, followState = follow, touchFlag = touch, sid = name,
-                        savedScroll = null, probeSlot = 0, bottomPaddingPx = bottomPadding, generating = generating, reading = false,
+                        scroll = scroll, sid = name,
+                        savedScroll = null, probeSlot = 0, bottomPaddingPx = bottomPadding,
                         sentMessageId = null, hasNewer = false,
                         positions = positions, messages = messages, rows = rows,
                     )
                     MessageListBody(
-                        listState = list, innerPadding = padding, listAnchor = anchor, touchFlag = touch,
-                        followState = follow, probeSlot = 0, onJumpToBottom = {},
+                        scroll = scroll, innerPadding = padding, listAnchor = anchor,
+                        probeSlot = 0, onJumpToBottom = {},
                         modifier = Modifier.onGloballyPositioned { listTop = it.positionInRoot().y },
                         positions = positions, rows = rows, pageMotion = pageMotion, pagePending = false, coldTail = false,
                     ) {

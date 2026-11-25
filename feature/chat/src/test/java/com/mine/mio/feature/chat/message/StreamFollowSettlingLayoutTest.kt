@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -44,7 +45,7 @@ class StreamFollowSettlingLayoutTest {
 
     @Test fun delayedCompletionLayoutKeepsFollowingBeyond600ms() = finishingSpring(4_000, 25)
 
-    @Test fun visibleWriterFinishesBeforeTheLayoutQuietWindowStarts() = finishingSpring(4_000, 25, writerFrames = 50)
+    @Test fun visibleWriterFinishesBeforeLateLayoutWithoutChangingFollowIntent() = finishingSpring(4_000, 25, writerFrames = 50)
 
     private fun finishingSpring(targetHeight: Int, delayedFrames: Int, writerFrames: Int = 0) {
         val fixture = mount()
@@ -84,18 +85,32 @@ class StreamFollowSettlingLayoutTest {
         }
     }
 
-    @Test fun staticExpansionAfterSettlingDoesNotKeepAutoPinAlive() {
+    @Test fun manualExpansionAfterGenerationPreservesTheReadingAnchor() {
         val fixture = mount()
         compose.runOnIdle { fixture.generating = false }
         compose.mainClock.autoAdvance = false
         try {
             repeat(60) { frame() }
             val before = compose.runOnUiThread { fixture.list.firstVisibleItemIndex to fixture.list.firstVisibleItemScrollOffset }
-            compose.runOnUiThread { fixture.height += 400; fixture.revision++ }
-            repeat(70) { frame() }
+            val beforeHeight = compose.runOnUiThread { fixture.sample(0).height }
+            val expansion = compose.runOnUiThread {
+                checkNotNull(fixture.scroll.beginExpansion()).also {
+                    it.onMeasured(400 * fixture.pixelsPerDp)
+                    fixture.height += 400
+                    fixture.revision++
+                }
+            }
+            try {
+                repeat(70) { frame() }
+            } finally {
+                compose.runOnUiThread { expansion.finish() }
+            }
+            frame()
             compose.runOnUiThread {
-                assertFalse("A static expansion after the quiet period must detach", fixture.follow.isFollowing)
-                assertEquals("Static expansion must preserve the reading anchor", before,
+                assertFalse("An explicit manual expansion beyond the band must detach", fixture.follow.isFollowing)
+                assertTrue("The expanded height must actually be measured",
+                    fixture.sample(0).height >= beforeHeight + 400 * fixture.pixelsPerDp - 2)
+                assertEquals("Manual expansion must preserve the reading anchor", before,
                     fixture.list.firstVisibleItemIndex to fixture.list.firstVisibleItemScrollOffset)
             }
         } finally {
@@ -150,7 +165,9 @@ private class SettlingFixture {
     var generating by mutableStateOf(true)
     lateinit var list: LazyListState
     lateinit var follow: FollowState
+    lateinit var scroll: MessageScrollController
     var detachBand = 0f
+    var pixelsPerDp = 0f
     private val messages = List(4) { ChatMessage("m$it", ChatRole.Assistant, listOf(ChatMessagePart.Text("row $it"))) }
     private val rows = messages.indices.map { MessageReadRow(it) }
 
@@ -160,17 +177,20 @@ private class SettlingFixture {
 
     @Composable fun Content() {
         val density = LocalDensity.current
+        pixelsPerDp = density.density
         detachBand = with(density) { FollowBandDp.toPx() }
         list = rememberLazyListState(initialFirstVisibleItemIndex = messages.lastIndex)
         follow = remember { FollowState(detachBand, with(density) { AttachBandDp.toPx() }) }
         val touch = remember { ListTouchFlag() }
+        scroll = remember { MessageScrollController(list, follow, touch) }
         val positions = remember { BodyReadPositions() }
         val foreground = remember { mutableStateOf<Any?>(Any()) }
-        MessageListScrollEffects(list, follow, touch, "settling", null, 0, 0f,
-            generating = generating, sentMessageId = null, hasNewer = false,
+        MessageListScrollEffects(scroll, "settling", null, 0, 0f,
+            sentMessageId = null, hasNewer = false,
             positions = positions, messages = messages, rows = rows)
         CompositionLocalProvider(LocalBodyStreaming provides generating, LocalStreamForeground provides foreground) {
-            LazyColumn(Modifier.width(360.dp).height(500.dp).testTag("settling-list").trackListTouch(touch), state = list) {
+            LazyColumn(Modifier.width(360.dp).height(500.dp).testTag("settling-list")
+                .trackListTouch(touch).nestedScroll(scroll.userInput), state = list) {
                 items(messages.size, key = { messages[it].id }) { index ->
                     val tail = index == messages.lastIndex
                     val motion = if (tail) Modifier.streamContentSize("revision-$revision") else Modifier

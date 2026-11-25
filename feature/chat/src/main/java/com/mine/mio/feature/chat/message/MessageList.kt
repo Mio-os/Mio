@@ -31,7 +31,6 @@ import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.chat.voice.LocalTtsPlayback
-import kotlinx.coroutines.launch
 import com.mine.mio.feature.chat.component.LocalDepartureRead
 // 消息列表（正向布局 + 跟随态机，2026-11-09 弃 reverseLayout 重写）：新内容在底、锚定边 = 首可见项顶边
 // ⇒ 读位物理冻结零机器；跟随 = 主动贴底（增长/IME/新消息按探出量补滚，晚到的只有新内容）。
@@ -131,6 +130,7 @@ fun MessageList(
         }
     }
     val touchFlag = remember { ListTouchFlag() }
+    val scroll = remember(listState, followState) { MessageScrollController(listState, followState, touchFlag) }
     val ttsController = LocalTtsPlayback.current
     val ttsState = ttsController?.state?.collectAsStateWithLifecycle()?.value
 
@@ -145,24 +145,18 @@ fun MessageList(
         DisposableEffect(Unit) { onDispose { ChatScrollProbe.ev("slot销毁", slot = probeSlot) } }
     }
 
-    // 读位计数（仅供折盒延后）+ 外层显式滚动世代（内层预览恢复跟尾的信号）
+    // Reading tokens retain open content; only a new explicit reading action changes the intent.
     val readingState = remember { ReadingState() }
-    var followEpoch by remember { mutableStateOf(0) }
-    var jumpPending by remember { mutableStateOf(false) }
-    LaunchedEffect(newerCount) {
-        if (jumpPending && newerCount == 0) {
-            jumpPending = false
-            followState.follow()
-            listState.scrollOrYield { val last = listState.layoutInfo.totalItemsCount - 1; if (last >= 0) scrollToItem(last, TailScrollOffset) }
-        }
-    }
     val bottomPaddingPx = with(density) { bottomAnchorPadding(innerPadding).toPx() }
-    val listAnchor = remember(readingState) {
+    val listAnchor = remember(readingState, scroll) {
         ListAnchor(
-            onFollowEpoch = { followEpoch },
-            onReadingStart = readingState::add,
+            onReadingStart = { token, detach ->
+                readingState.add(token)
+                if (detach) scroll.read()
+            },
             onReadingEnd = { readingState.remove(it) },
             onIsReading = { readingState.isReading },
+            onExpansionStart = scroll::beginExpansion,
         )
     }
 
@@ -175,20 +169,19 @@ fun MessageList(
         if (!readingState.isReading) foldHeld = false
     }
 
-    // 过程折叠由完全展开后的高度决定跟随，其他阅读入口沿用显式脱离。
-    LaunchedEffect(readingState.requestsDetach) {
-        if (readingState.requestsDetach) followState.startDetached()
-    }
+    val selecting = interaction?.active != null
+    LaunchedEffect(selecting) { if (selecting) scroll.read() }
+    SideEffect { scroll.selectionActive = interaction?.active is MessageInteraction.Selecting }
 
     // 全部滚动副作用（跟随态 + 主动钉底 / 记录 / 新消息 / 预取）——回底只挂用户显式意图
     ChatScrollProbe.padding(bottomPaddingPx)
     MessageListScrollEffects(
-        listState = listState, followState = followState, touchFlag = touchFlag,
+        scroll = scroll,
         sid = sid, savedScroll = savedScroll, probeSlot = probeSlot,
         bottomPaddingPx = bottomPaddingPx,
-        generating = generating, reading = readingState.isReading, isReading = { readingState.isReading },
         sentMessageId = sentMessageId,
-        hasNewer = newerCount > 0 || pageWindow.hasRemainingNewerRows, positions = positions, messages = messages, rows = rows, restoredPosition = saved,
+        hasNewer = newerCount > 0, rowsPending = pageWindow.pending,
+        positions = positions, messages = messages, rows = rows, restoredPosition = saved,
     )
 
     // 等待指示器（末条下方的零高度浮层）：首响/轮间/流程节点任一为真 ⇒ 亮起。
@@ -237,10 +230,9 @@ fun MessageList(
     }
 
     MessageListBody(
-        listState = listState,
+        scroll = scroll,
         innerPadding = innerPadding, contentTopInset = contentTopInset,
-        listAnchor = listAnchor, touchFlag = touchFlag,
-        followState = followState, probeSlot = probeSlot, positions = positions,
+        listAnchor = listAnchor, probeSlot = probeSlot, positions = positions,
         rows = rows, coldTail = coldTail, pageMotion = pageMotion, pagePending = pageWindow.pending,
         hasOlder = hasOlder, hasNewer = newerCount > 0, loadingOlder = loadingOlder, onLoadPage = onLoadPage,
         onWarmPages = { earlier ->
@@ -249,14 +241,8 @@ fun MessageList(
         },
         onJumpToBottom = {
             ChatScrollProbe.ev("fab onClick")
-            followEpoch++ // 内层预览恢复跟尾
-            followState.follow()
-            scope.launch {
-                if (newerCount > 0) {
-                    jumpPending = true
-                    onJumpToLatest()
-                } else listState.scrollOrYield { val last = listState.layoutInfo.totalItemsCount - 1; if (last >= 0) scrollToItem(last, TailScrollOffset) }
-            }
+            scroll.requestBottom()
+            if (newerCount > 0) onJumpToLatest()
         },
         modifier = modifier,
         interaction = interaction,

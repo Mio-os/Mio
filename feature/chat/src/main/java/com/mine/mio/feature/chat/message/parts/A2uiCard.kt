@@ -175,14 +175,15 @@ private fun A2uiSurfaceHost(
 @Composable
 private fun A2uiFallback(raw: String, caption: String) {
     var expanded by rememberSaveable(raw) { mutableStateOf(false) }
-    rememberReadingToken(expanded, LocalListAnchor.current)
+    var userToggled by remember(raw) { mutableStateOf(false) }
+    rememberReadingToken(expanded && userToggled, LocalListAnchor.current)
     Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.spacingM)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 caption, modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
             )
-            TextButton(onClick = { expanded = !expanded }) {
+            TextButton(onClick = { userToggled = true; expanded = !expanded }) {
                 Text(stringResource(if (expanded) R.string.chat_a2ui_hide_source else R.string.chat_a2ui_show_source))
             }
         }

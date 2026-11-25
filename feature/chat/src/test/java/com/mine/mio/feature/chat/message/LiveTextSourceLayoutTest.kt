@@ -126,7 +126,8 @@ class LiveTextSourceLayoutTest {
             MioTheme {
                 val list = rememberLazyListState()
                 val scope = rememberCoroutineScope()
-                val placement = remember { StreamTailPlacement(list, FollowState(48f, 24f), ListTouchFlag(), scope) }
+                val scroll = remember { MessageScrollController(list, FollowState(48f, 24f), ListTouchFlag()) }
+                val placement = remember { StreamTailPlacement(scroll, scope) }
                 val entry = if (live) StreamEntryScope(placement, "tail", foreground, checkNotNull(foreground.value)) else null
                 CompositionLocalProvider(
                     LocalStreamForeground provides foreground,

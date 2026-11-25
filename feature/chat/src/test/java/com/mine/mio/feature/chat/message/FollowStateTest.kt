@@ -7,7 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-// 跟随态机（正向布局，overhang 判据）：越带脱离、回带复跟、带间滞回不翻转、不满一屏恒跟随、显式回底强制复跟。
+// 跟随意图：布局增长不脱跟；真实滑离/手动展开越带才脱离；显式读位不被布局恢复。
 class FollowStateTest {
 
     private fun state() = FollowState(detachBandPx = 72f, attachBandPx = 36f)
@@ -16,12 +16,12 @@ class FollowStateTest {
         val s = state()
         s.restoreRead(true)
         assertTrue(s.resolveReturn(500f))
-        s.onOverhang(0f)
+        s.onLayout(0f)
         assertFalse(s.isFollowing)
         s.follow() // The existing jump-to-bottom and send actions.
         assertTrue(s.isFollowing)
         s.holdRead()
-        s.onOverhang(20f, fromUserScroll = true)
+        s.onUserScroll(20f, away = false)
         assertTrue(s.isFollowing)
     }
 
@@ -32,7 +32,7 @@ class FollowStateTest {
         assertTrue(s.isFollowing)
         s.restoreRead(false)
         assertFalse(s.resolveReturn(0f))
-        s.onOverhang(0f)
+        s.onLayout(0f)
         assertFalse(s.isFollowing)
     }
 
@@ -42,50 +42,82 @@ class FollowStateTest {
     }
 
     @Test
-    fun overhangBeyondDetachBandDetaches() {
+    fun userScrollBeyondDetachBandDetaches() {
         val s = state()
-        s.onOverhang(200f)
+        s.onUserScroll(200f, away = true)
         assertEquals(FollowMode.Detached, s.mode)
         assertFalse(s.isFollowing)
     }
 
     @Test
+    fun automaticGrowthIncludingAnOffscreenTailNeverDetachesFollowing() {
+        val s = state()
+        for (overhang in listOf(50f, 200f, 20_000f, Float.POSITIVE_INFINITY)) {
+            s.onLayout(overhang)
+            assertTrue("Layout growth must retain the intent at overhang=$overhang", s.isFollowing)
+        }
+    }
+
+    @Test
+    fun manualExpansionDetachesOnlyBeyondTheBand() {
+        val s = state()
+        s.onExpansion(72f)
+        assertTrue(s.isFollowing)
+        s.onExpansion(200f)
+        assertFalse(s.isFollowing)
+    }
+
+    @Test
+    fun heldReadSurvivesGrowthAndCollapseUntilTheUserReturns() {
+        val s = state()
+        s.holdRead("selection")
+        for (overhang in listOf(Float.POSITIVE_INFINITY, 200f, 0f, -300f)) {
+            s.onLayout(overhang)
+            assertFalse("Layout must not release explicit reading at overhang=$overhang", s.isFollowing)
+        }
+        s.onUserScroll(50f, away = false)
+        assertFalse(s.isFollowing)
+        s.onUserScroll(36f, away = false)
+        assertTrue(s.isFollowing)
+    }
+
+    @Test
     fun returnsIntoAttachBandFollows() {
         val s = state()
-        s.onOverhang(200f)
-        s.onOverhang(36f)
+        s.onUserScroll(200f, away = true)
+        s.onUserScroll(36f, away = false)
         assertTrue(s.isFollowing)
     }
 
     @Test
     fun hysteresisKeepsModeBetweenBands() {
         val s = state()
-        s.onOverhang(200f)
-        s.onOverhang(50f)
+        s.onUserScroll(200f, away = true)
+        s.onUserScroll(50f, away = false)
         assertEquals(FollowMode.Detached, s.mode)
-        s.onOverhang(0f)
-        s.onOverhang(50f)
+        s.onUserScroll(0f, away = false)
+        s.onUserScroll(50f, away = true)
         assertEquals(FollowMode.Following, s.mode)
     }
 
     @Test
     fun shortContentIsFollowing() {
         val s = state()
-        s.onOverhang(-300f)
+        s.onLayout(-300f)
         assertTrue(s.isFollowing)
     }
 
     @Test
     fun atAnchorLineIsFollowing() {
         val s = state()
-        s.onOverhang(0f)
+        s.onLayout(0f)
         assertTrue(s.isFollowing)
     }
 
     @Test
     fun explicitFollowWins() {
         val s = state()
-        s.onOverhang(200f)
+        s.onExpansion(200f)
         s.follow()
         assertTrue(s.isFollowing)
     }
@@ -95,7 +127,7 @@ class FollowStateTest {
         val s = state()
         s.startDetached()
         assertEquals(FollowMode.Detached, s.mode)
-        s.onOverhang(0f)
+        s.onLayout(0f)
         assertTrue(s.isFollowing)
     }
 
@@ -103,9 +135,9 @@ class FollowStateTest {
     fun collapsingContentBackWithinAttachBandRestoresFollowingWithoutUserScroll() {
         val s = state()
         // 模拟展开长思考把底边推出脱离带，再收起回到不足一屏（非手势滚动）
-        s.onOverhang(600f, fromUserScroll = false)
+        s.onExpansion(600f)
         assertFalse(s.isFollowing)
-        s.onOverhang(-200f, fromUserScroll = false)
+        s.onLayout(-200f)
         assertTrue(s.isFollowing)
     }
 
@@ -114,7 +146,7 @@ class FollowStateTest {
         val layout = layoutWithLastVisibleItem(index = 12, total = 50)
         val s = state().apply { startDetached() }
 
-        s.onOverhang(checkNotNull(layout.lastItemOverhangPx(40f)))
+        s.onLayout(checkNotNull(layout.lastItemOverhangPx(40f)))
 
         assertFalse(s.isFollowing)
         assertFalse(layout.isAtBottom(40f))
@@ -125,7 +157,7 @@ class FollowStateTest {
         val layout = layoutWithLastVisibleItem(index = 49, total = 50)
         val s = state().apply { startDetached() }
 
-        s.onOverhang(checkNotNull(layout.lastItemOverhangPx(40f)))
+        s.onLayout(checkNotNull(layout.lastItemOverhangPx(40f)))
 
         assertTrue(s.isFollowing)
         assertTrue(layout.isAtBottom(40f))

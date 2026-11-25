@@ -1,0 +1,94 @@
+package com.mine.mio.feature.chat.message.parts
+
+import com.mine.mio.feature.chat.message.ExpansionHandle
+import com.mine.mio.feature.chat.message.ListAnchor
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ManualExpansionTest {
+    @Test
+    fun firstRevealMeasureReportsTheWholeExpansionBeforeItIsShown() {
+        val fixture = Fixture()
+        fixture.expansion.toggle(expanding = true)
+
+        fixture.expansion.measured(fullHeight = 900, shownHeight = 0, settled = false)
+        assertEquals(listOf(900f), fixture.requests.single().deltas)
+        assertEquals(0, fixture.requests.single().finishes)
+
+        fixture.expansion.measured(fullHeight = 920, shownHeight = 460, settled = false)
+        fixture.expansion.measured(fullHeight = 920, shownHeight = 920, settled = true)
+        assertEquals(listOf(900f), fixture.requests.single().deltas)
+        assertEquals(1, fixture.requests.single().finishes)
+    }
+
+    @Test
+    fun reversingAndReopeningUsesTheCurrentlyVisibleHeight() {
+        val fixture = Fixture()
+        fixture.expansion.toggle(expanding = true)
+        fixture.expansion.measured(fullHeight = 900, shownHeight = 400, settled = false)
+        fixture.expansion.toggle(expanding = false)
+        fixture.expansion.measured(fullHeight = 900, shownHeight = 250, settled = false)
+        fixture.expansion.toggle(expanding = true)
+        fixture.expansion.measured(fullHeight = 950, shownHeight = 250, settled = false)
+        fixture.expansion.measured(fullHeight = 950, shownHeight = 950, settled = true)
+
+        assertEquals(1, fixture.requests[0].cancels)
+        assertEquals(0, fixture.requests[0].finishes)
+        assertEquals(listOf(700f), fixture.requests[1].deltas)
+        assertEquals(1, fixture.requests[1].finishes)
+    }
+
+    @Test
+    fun restoredExpansionDoesNotClaimAUserGesture() {
+        val fixture = Fixture()
+        fixture.expansion.measured(fullHeight = 900, shownHeight = 900, settled = true)
+        assertTrue(fixture.requests.isEmpty())
+    }
+
+    @Test
+    fun laterToolGrowthDoesNotReopenOrRefinishTheExpansion() {
+        val fixture = Fixture()
+        fixture.expansion.toggle(expanding = true)
+        fixture.expansion.measured(fullHeight = 30, shownHeight = 30, settled = true)
+        fixture.expansion.measured(fullHeight = 3000, shownHeight = 3000, settled = true)
+        fixture.expansion.cancel()
+
+        assertEquals(1, fixture.requests.size)
+        assertEquals(listOf(30f), fixture.requests.single().deltas)
+        assertEquals(1, fixture.requests.single().finishes)
+        assertEquals(0, fixture.requests.single().cancels)
+    }
+
+    @Test
+    fun releasedClosedContentStartsTheNextExpansionAtZero() {
+        val fixture = Fixture()
+        fixture.expansion.measured(fullHeight = 900, shownHeight = 1, settled = false)
+        fixture.expansion.hidden()
+        fixture.expansion.toggle(expanding = true)
+        fixture.expansion.measured(fullHeight = 900, shownHeight = 0, settled = false)
+        fixture.expansion.cancel()
+        fixture.expansion.cancel()
+
+        assertEquals(listOf(900f), fixture.requests.single().deltas)
+        assertEquals(1, fixture.requests.single().cancels)
+        assertEquals(0, fixture.requests.single().finishes)
+    }
+
+    private class Fixture {
+        val requests = mutableListOf<Request>()
+        val expansion = ManualExpansion(ListAnchor(onExpansionStart = {
+            Request().also { requests += it }
+        }))
+    }
+
+    private class Request : ExpansionHandle {
+        val deltas = mutableListOf<Float>()
+        var finishes = 0
+        var cancels = 0
+
+        override fun onMeasured(deltaPx: Float) { deltas += deltaPx }
+        override fun finish() { finishes++ }
+        override fun cancel() { cancels++ }
+    }
+}

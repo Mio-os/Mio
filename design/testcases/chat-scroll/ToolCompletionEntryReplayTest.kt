@@ -7,6 +7,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -164,7 +166,8 @@ class ToolCompletionEntryReplayTest {
             MioTheme {
                 list = rememberLazyListState()
                 val scope = rememberCoroutineScope()
-                val placement = remember { StreamTailPlacement(list, FollowState(64f, 48f), ListTouchFlag(), scope) }
+                val scroll = remember { MessageScrollController(list, FollowState(64f, 48f), ListTouchFlag()) }
+                val placement = remember { StreamTailPlacement(scroll, scope) }
                 CompositionLocalProvider(
                     LocalStreamTailPlacement provides placement,
                     LocalStreamTailKey provides "reply",
@@ -172,7 +175,7 @@ class ToolCompletionEntryReplayTest {
                     LocalReadBodySlice provides slice,
                 ) {
                     LookaheadScope {
-                        LazyColumn(state = list) {
+                        LazyColumn(state = list, modifier = Modifier.trackListTouch(scroll.touch).nestedScroll(scroll.userInput)) {
                             item(key = "reply") {
                                 MessageBubble(
                                     ChatMessage("reply", ChatRole.Assistant, parts.value, createdAt = 1000L),

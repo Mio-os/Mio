@@ -33,11 +33,9 @@ import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
 // 短内容贴视觉顶（AI 助手式文档观感：新会话自顶向下写，非 IM 贴底）。
 @Composable
 internal fun MessageListBody(
-    listState: LazyListState,
+    scroll: MessageScrollController,
     innerPadding: PaddingValues,
     listAnchor: ListAnchor,
-    touchFlag: ListTouchFlag,
-    followState: FollowState,
     probeSlot: Int,
     onJumpToBottom: () -> Unit,
     modifier: Modifier = Modifier,
@@ -55,6 +53,9 @@ internal fun MessageListBody(
     interaction: MessageInteractionState? = null,
     content: LazyListScope.() -> Unit,
 ) {
+    val listState = scroll.list
+    val followState = scroll.follow
+    val touchFlag = scroll.touch
     val bodyPages = remember(positions) { BodyPagingEdges(positions) }
     val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, bodyPages, pageMotion, pagePending, interaction)
     val placed = remember(listState) { mutableStateOf(false) }
@@ -64,8 +65,8 @@ internal fun MessageListBody(
     }
     val latexMeasurer = rememberLatexInlineMeasurer()
     val scope = rememberCoroutineScope()
-    val streamPlacement = remember(listState, followState, touchFlag, scope) {
-        StreamTailPlacement(listState, followState, touchFlag, scope)
+    val streamPlacement = remember(scroll, scope) {
+        StreamTailPlacement(scroll, scope)
     }
     // 取证（随全局 ProbeGate）：jank 心跳 + Body 重组标记（判「content lambda 是否换新实例」）
     ChatScrollJankTickerHost(probeSlot)
@@ -88,6 +89,7 @@ internal fun MessageListBody(
                         .fillMaxSize()
                         // 纯被动触摸标志：手指在屏时程序钉底一律不发（Initial pass、零消费，不抢手势）
                         .trackListTouch(touchFlag)
+                        .nestedScroll(scroll.userInput)
                         .nestedScroll(paging)
                         .padding(top = innerPadding.calculateTopPadding())
                         .layout { measurable, constraints ->
@@ -128,7 +130,7 @@ internal fun MessageListBody(
             modifier = Modifier.align(Alignment.TopCenter).padding(top = innerPadding.calculateTopPadding() + contentTopInset),
         )
 
-        // 回底 FAB：右下角悬浮于输入栏上方，点击 = 显式回原点（含内层预览恢复跟尾）
+        // 回底 FAB：右下角悬浮于输入栏上方，点击 = 显式回原点（待尾行发布完再执行）
         FollowFab(
             listState = listState,
             followState = followState,

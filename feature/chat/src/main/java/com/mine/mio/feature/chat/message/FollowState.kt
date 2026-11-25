@@ -6,15 +6,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-// 跟随态：Following = 末条底边仍在锚线跟随带内；Detached = 用户拉离底或展开超出一屏，自动追底停手。
+// 跟随是用户意图，内容产生的暂时离底不能改写它。
 internal enum class FollowMode { Following, Detached }
 
-// 跟随态机（正向布局，锚线 = 视口底 − 底 contentPadding）：
-// 严格两态 + 滞回（detachBand / attachBand）；手动展开/收起卡片不再走预测锁，
-// 由外层白名单（仅流式生成 / 键盘上顶 / 新消息追加）决定何时允许主动钉底。
+// 外层真实滚动、手动展开测量和显式读位分别进入；布局只允许在带内恢复，永不因增长脱跟。
 @Stable
 internal class FollowState(
-    // 脱离带：末条底边探出锚线超过此值 = 离开底部
+    // 用户滑离或手动展开的脱离带；自动布局增长不使用它取消跟随。
     private val detachBandPx: Float,
     // 复跟带：探出小于此值才算回到带内（滞回防边界抖动）
     private val attachBandPx: Float,
@@ -47,25 +45,31 @@ internal class FollowState(
         return true
     }
 
-    fun holdRead() {
+    fun holdRead(reason: String = "home") {
         holdingRead = true
         protectsHomeRead = false
-        startDetached()
+        startDetached(reason)
     }
 
     fun finishHomeCatchUp() { protectsHomeRead = false }
 
-    // 位置事件：overhang = 末条底边探出锚线多少 px（>0 离底，<0 不满一屏）
-    fun onOverhang(overhangPx: Float, fromUserScroll: Boolean = false) {
-        if (holdingRead && !fromUserScroll) return
-        if (fromUserScroll) {
-            finishHomeCatchUp()
-            if (overhangPx <= attachBandPx) holdingRead = false
+    fun onLayout(overhangPx: Float) {
+        if (!holdingRead && overhangPx <= attachBandPx) set(FollowMode.Following, overhangPx)
+    }
+
+    fun onUserScroll(overhangPx: Float, away: Boolean) {
+        finishHomeCatchUp()
+        if (overhangPx <= attachBandPx) {
+            holdingRead = false
+            set(FollowMode.Following, overhangPx)
+        } else if (away && overhangPx > detachBandPx) {
+            set(FollowMode.Detached, overhangPx, "user")
         }
-        when {
-            overhangPx > detachBandPx -> set(FollowMode.Detached, overhangPx)
-            overhangPx <= attachBandPx -> set(FollowMode.Following, overhangPx)
-        }
+    }
+
+    fun onExpansion(overhangPx: Float) {
+        finishHomeCatchUp()
+        if (isFollowing && overhangPx > detachBandPx) set(FollowMode.Detached, overhangPx, "expansion")
     }
 
     // 显式回底（发送 / 回底 FAB）：立即复跟
@@ -81,16 +85,16 @@ internal class FollowState(
     }
 
     // 显式脱离（恢复历史中段或非折叠类阅读入口）
-    fun startDetached() = set(FollowMode.Detached, Float.NaN)
+    fun startDetached(reason: String = "history") = set(FollowMode.Detached, Float.NaN, reason)
 
     // 态不变也照写（快照同值写不失效）；取证只在真翻转时记一行
-    private fun set(target: FollowMode, overhangPx: Float) {
+    private fun set(target: FollowMode, overhangPx: Float, reason: String = "position") {
         val prev = mode
         mode = target
         if (prev == target) return
         ChatScrollProbe.ev("mode") {
             val change = "${prev.name}→${target.name}"
-            if (overhangPx.isNaN()) change else "$change ov=${overhangPx.toInt()}"
+            if (overhangPx.isNaN()) "$change reason=$reason" else "$change reason=$reason ov=${overhangPx.toInt()}"
         }
     }
 }

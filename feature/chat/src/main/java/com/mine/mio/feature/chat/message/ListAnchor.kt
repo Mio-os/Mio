@@ -9,17 +9,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 
-// 列表交互上报通道：followEpoch = 外层显式滚动世代（供内层预览恢复跟尾）；
+// 列表交互上报通道：显式阅读、保持展开与手动展开测量各有一个入口。
 // 读位上报（beginReading/endReading）：用户展开内容卡时计入 ReadingState，供完成折盒延后消费。
 internal class ListAnchor(
-    private val onFollowEpoch: () -> Int = { 0 },
     private val onReadingStart: (Any, Boolean) -> Unit = { _, _ -> },
     private val onReadingEnd: (Any) -> Unit = {},
     private val onIsReading: () -> Boolean = { false },
+    private val onExpansionStart: () -> ExpansionHandle? = { null },
 ) {
 
-    // 外层显式滚动世代（内层预览恢复跟尾的信号源）。
-    fun followEpoch(): Int = onFollowEpoch()
+    fun beginExpansion(): ExpansionHandle? = onExpansionStart()
 
     // 是否有人正在读（完成折盒据此延后）。
     fun isReading(): Boolean = onIsReading()
@@ -35,6 +34,12 @@ internal class ListAnchor(
     fun endReading(token: Any) {
         onReadingEnd(token)
     }
+}
+
+internal interface ExpansionHandle {
+    fun onMeasured(deltaPx: Float)
+    fun finish()
+    fun cancel()
 }
 
 // 列表层 provide 一份；未包裹时为 null（@Preview / 弹层内），消费方自动空转。

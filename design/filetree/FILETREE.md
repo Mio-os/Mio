@@ -259,12 +259,14 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   └── MotionPhotoTextureView.kt · 播放内嵌视频字节范围，静音循环、等比裁剪并释放 Surface。
 │   │       │   ├── message/         · 消息渲染
 │   │       │   │   ├── LoadOlderChip.kt    · 「加载更早消息」浮条（internal）：TopCenter 胶囊（ContainedLoadingIndicator + chat_loading_older 文案 + surfaceVariant）叠列表顶·标题栏下，AnimatedVisibility 仅 loadingOlder 期间淡入；⚠ 走 overlay 不进 LazyColumn item——加 item 会平移全部下标，位置记忆（index+offset）与预取阈值都吃下标；尺寸私有集中文件顶；@Preview
-│   │       │   │   ├── FollowState.kt      · 两态跟随态机（Following/Detached，24 dp 脱离 / 12 dp 复跟）与 Home 回程保位。
+│   │       │   │   ├── FollowState.kt · Following/Detached 意图、用户滑离与展开滞回、显式读位及 Home 回程保护。
 │   │       │   │   ├── MessageList.kt      · 以消息与正文行定位首帧，装配读位、跟随、正文预热、分页与会话域消息交互。
 │   │       │   │   ├── MessageListItems.kt · 正序消息与连续正文气泡，按稳定键组合正文行。
 │   │       │   │   ├── MessageListBody.kt · 正向 LazyColumn、首测与缓存、触摸与读位、回底按钮及列表级原位选字宿主。
 │   │       │   │   ├── SessionLoadingSkeleton.kt · 会话装载骨架（2026-10-16 方案 A，Discord/Lody「shape without text」模式）：无缓存首切空窗的形状占位——几枚模拟对话节奏的灰底圆角条（surfaceContainerHigh 65% 主题槽随明暗、无文字无动效不闪）；内容到达由 ChatSessionSwitcher 替换（冷启动恢复直接呈现，应用内切换交叉渐显）；缓存命中永不进（渐进管首次、缓存管回滚，§3.9 两环分工）；2026-10-24 增 contentTopInset（静态骨架不滚动，直接让开悬浮顶栏整条）
-│   │       │   │   ├── MessageListScrollEffects.kt · 记录消息和可见块读位、白名单自动追底（流式/IME/追加）、布局静默收尾与显式回底。
+│   │       │   │   ├── MessageListScrollEffects.kt · 保存消息与正文读位、Home 离场记录、发送回底登记及统一跟随反馈接线。
+│   │       │   │   ├── MessageScrollController.kt · 统一跟随许可、真实外层输入归因、展开事务、显式回底与滚动执行。
+│   │       │   │   ├── MessageFollowEffect.kt · 观察布局与许可变化，持续追尾并保护 Home 与历史窗口读位。
 │   │       │   │   ├── MessagePageScroll.kt · 会话边界预取、正文页接入及原生选柄边缘接页，复用滚动接入预算。
 │   │       │   │   ├── PageRowWindow.kt · 会话页从接缝按最多 32 个渲染行接入，以布局键和手势位移确认稳定。
 │   │       │   │   ├── EventTriggerCard.kt · 事件消息折叠卡，显示来源、时间和可展开正文。子代理报告按交付归属显示「同一轮继续」或「本批另起一轮」，未标记的报告沿用通用标题。
@@ -278,7 +280,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── ReadTailContent.kt · 主聊天末段正文的实时准入、Home恢复和批量追加判定。
 │   │       │   │   ├── LiveTextSource.kt · 当前前台正文的自适应字流追赶与交接基线。
 │   │       │   │   ├── StreamContentMotion.kt · 共享列表的前台观察基线，正文和思考连续增量的尺寸过渡。
-│   │       │   │   ├── StreamBlockEntry.kt · 前台末条新块合并落位与可见写入计数。
+│   │       │   │   ├── StreamBlockEntry.kt · 前台新块合并交付，复用统一滚动控制器落位并登记可见写入。
 │   │       │   │   ├── MessageBodyBubble.kt · 用户正文气泡，首帧以完整正文布局。
 │   │       │   │   ├── DisplaySkin.kt      · 异步显示换肤，思考全文按展开请求。正文换肤后预热解析产物，滚动窗口按显示键补热。
 │   │       │   │   ├── DisplayRegexPartCache.kt · 逐 part 缓存显示脚本结果，可跳过折叠思考和不可换肤分片。
@@ -293,25 +295,26 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── AssistantAvatar.kt  · 生成中头像的六瓣轮廓裁剪，绘制阶段按三秒一圈旋转，内容保持正立。
 │   │       │   │   ├── GeneratingIndicator.kt · 请求等待、节点和重试提示。尾项浮层显隐不占列表高度。
 │   │       │   │   ├── RetryLabel.kt · **重试态文案拼装纯函数**（`retryLabel(attempt, maxAttempts, reason)` = 「正在重试 n/m · 原因」）；delayMs 有意不上屏（静置期间会立刻变成谎话）；颜色/排版归 GeneratingIndicator，本件零 Compose 依赖
-│   │       │   │   ├── ReadingState.kt    · 阅读令牌用于延后完成折盒，需要立即脱离跟随的卡片另行声明。
+│   │       │   │   ├── ReadingState.kt · 折盒阅读令牌集合，仅延后自动收起，不否决列表跟随。
 │   │       │   │   ├── ListTouchFlag.kt    · 触摸标志：任一指针在内容上按下 → touching=true，全部抬起 → false；纯被动观察（Initial pass、零消费、不与手势打架）；消费方 = MessageListBody 挂列表（扫残差现场闸）+ ReasoningContent 挂思考预览（内层尾钉按下即冻结）；修饰符销毁 finally 复位防粘死
-│   │       │   │   ├── ListAnchor.kt       · 在内容卡和消息列表之间传递显式回底世代、阅读令牌和手动展开事件。
+│   │       │   │   ├── ListAnchor.kt · 内容卡与列表之间的读位入口和一次手动展开事务接口。
 │   │       │   │   ├── MessagePartBlocksRenderer.kt · 思考/正文/附件分组渲染（2026-10-29 自 MessageBubble.kt **纯搬运**，该件加高度上报后 316 行撞 300 硬门）：`MessagePartBlocks` = 分组（remember renderParts）+ 块装箱接线（2026-11-04 DSH 对齐：流式恒不折全直显且 key 保块实例跨追加稳定 / 完成态全收只留最终正文 + 离场块 grace 350ms 缓收 + 取消即结算防悬挂双份 + **二十一拍首帧修复**：流式期 SideEffect 持续跟踪可见键集→完成拍组合期算全量 leavingKeys、盒子首帧 MutableTransitionState 入场、离场块与 inline 原序交叉渲染）+ 弹窗盒头卡懒渲染；**2026-11-08 起新渲染路径 BubbleParts 接管 MessageBubble（本件不再被主路径调用），保留待用户观感确认后统一退役**
 │   │       │   │   ├── RichPerfProbe.kt · Markdown 构建和富内容耗时的取证汇总。
 │   │       │   │   ├── BodyBuildProbe.kt · **P1 正文构建取证**（internal object，TODO(debug) 结案后删）：`buildAnnotatedString` 的专项账面 = 次数 / 合计 / 最大 + **形状**（节点·span·行内公式的累计与最大——一次 100 节点与一次 5 节点不是同一成本，只报均耗会掩盖）；独立于 RichPerfProbe（后者跨项留用，本类只服务 P1，且前者撞 300 行硬门）；产出即归零（与 flush 同拍）
-│   │       │   │   ├── ChatScrollProbe.kt · **贴底首滑取证探针**（internal，标签 ChatScroll，随全局 ProbeGate；MioApp 静默名单已有本标签）：冷启动贴底→首次上滑「动一下→顿/跳→继续」对拍时间线——事件行统一 t=<elapsedMillis>，与 jank 帧（Choreographer 逐帧差分 Δ>24ms）毫秒对齐；**发射走内存环形缓冲（4000 行帽）+ 后台线程 250ms 批量落 MineLog**（logcat + files/logs/mine.log）——主线程只入队零盘 IO（MineLog 文件汇点为调用线程同步写盘，逐帧直发自造卡顿污染测量）；挂点 = MessageList（restore 现场 + ML 重组标记 + 锚线 padding 变化 + fab onClick）/ MessageListBody（jank 心跳 ChatScrollJankTickerHost + Body 重组标记）/ FollowState（mode 翻转）/ ListTouchFlag（touch down/up/reset）/ MessageListScrollEffects（pass 逐帧行 + PIN + newMsg回底 + 预取）/ MessageListItems（item 首组合）
+│   │       │   │   ├── ChatScrollProbe.kt · ProbeGate 控制的列表读位、触摸、跟随态和布局取证；内存缓冲后批量落日志。
 │   │       │   │   ├── SavedScroll.kt · 读位：消息 id、项内偏移、内容块、展开态、视口条件及相邻消息；Bottom 表示真实末尾。
 │   │       │   │   ├── BodyReadPosition.kt · 采集可见内容块位置和展开态。
 │   │       │   │   ├── BodyPagingEdges.kt · 按消息登记正文续页的实际布局位置并查找手势方向上的续页。
 │   │       │   │   ├── RestoredBodyPages.kt · 读位两侧的正文行与预热批次，按稳定键分帧接入已选页。
 │   │       │   │   ├── HistoryBodyPages.kt · 为长历史回复的正文与卡片生成稳定行，读位段落独立成行。
 │   │       │   │   ├── SavedScrollStore.kt · 会话读位内存和最后会话落盘；停手去抖，退后台提交待写位置。
-│   │       │   │   ├── JumpToBottomFab.kt  · 「回到底部」悬浮 FAB（脱离淡入缩放浮现；点击回调由 MessageList 直连 scrollToItem(0) + followEpoch++（内层预览恢复跟尾）；显隐 = 脱离跟随态——流式增长的瞬时离底不点亮它）
+│   │       │   │   ├── JumpToBottomFab.kt · 脱离且可向后滚动时显示回底按钮，点击事件由列表交给统一滚动控制器。
 │   │       │   │   └── parts/             · 内容块（分段渲染）
 │   │       │   │       ├── MessagePartBlocks.kt · 消息块分组和入场序号、工具回显图配对及卡序号映射。
 │   │       │   │       ├── MessageFold.kt     · 块装箱折叠策略（2026-10-17 三拍立项 → 方案.md〔冻结〕；**2026-11-04 DSH turn-process 语义对齐修订**，用户拍板「该删就删」——块数阈值全撤）：纯派生态不落库——**流式态恒不折**（过程块全直显 = DSH 详细档活轮行为）+ **完成态全收只保最终正文**〔= DSH 的 answer：无 tool-call 的最终内容步；无正文不保底，纯链/中断任务照收，气泡只剩盒头卡〕+ 粘性块〔Image/Document/Summary〕永不进盒保序 + 无块数门槛（单思考链也折，唯一免折 = 盒空）；FoldResult 盒/内联/boxAt 插位/三项计数 + foldKey 稳定键（链块取首步身份、流式尾步增长不变）；9 例单测
 │   │       │   │       ├── FoldedBoxCard.kt   · 盒头卡 + 弹窗（块装箱 UI）：一行摘要卡「已收起 N 块 · 思考 a · 工具 b · 正文 c」点击开 Dialog——项头轻渲染、**点开项才组合真内容**（渲染级懒加载，复用 ThinkingBlock/AssistantBodyBubble）；盒头卡走 surface 收口（foldedBox 槽，玻璃闸开 = 真·毛玻璃）；弹窗 = 独立窗口，壳与内部全部噪点颗粒（foldedBoxDialog 槽 + 局部 config 掐 hazeState，**窗口层不采样**——跨窗 haze 采样降级观感错位，ui-rules §3.11 事实注）；弹窗高度动态（`heightIn(max=屏高×0.78)`+Column+verticalScroll；**窗口解耦**：Dialog 窗口恒为封顶高度（透明区不占视觉）+ 圆角卡窗口内自适应——逐帧 ViewRootImpl.relayoutWindow 根治，动态高度观感保留）；头列表弃 Lazy 回收换普通 Column——LazyColumn 有界约束只会撑满 max；PartBlockItem 共享块渲染器（内联/弹窗/grace 离场三处同源）
-│   │       │   │       ├── RevealBox.kt        · 纯裁剪折叠高度动画容器（无状态机耦合）。
+│   │       │   │       ├── RevealBox.kt · 折叠高度动画容器，上报一次手动展开的完整增量与动画停稳。
+│   │       │   │       ├── ManualExpansion.kt · 一次点击展开的完整高度预测、停稳交接与反向取消。
 │   │       │   │       ├── TextPart.kt           · 正文块的 Markdown、LaTeX、HTML 与分页参数接线。
 │   │       │   │       ├── NativeSearchSources.kt · 内置搜索来源和 Gemini 现场结果展示
 │   │       │   │       ├── InlineSearchCitations.kt · OpenAI 引用的显示态行内投影
@@ -334,7 +337,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │       ├── ThinkingStepRow.kt    · 时间线步骤行，显示图标、标题、补充信息与可折叠详情。
 │   │       │   │       ├── ReasoningContent.kt   · 思考正文（2026-11-04 二十一拍自 ReasoningStep.kt 拆出守 300 硬门）：预览态底部渐变淡出 + 限高 100dp + 可滚动；预览内容挂 trackListTouch 供尾钉「按下即冻结」电平；展开态不钳、animateContentSize 在 Surface 内侧
 │   │       │   │       ├── ReasoningText.kt      · 思考纯文本流式排版，按实际折行冻结长段，复用稳定段的测量与绘制层。
-│   │       │   │       ├── ReasoningPreviewTailPin.kt · 预览尾钉（内层思考预览独立小容器的跟尾系统，自包含保留）：手势期任一后向帧即脱离尾钉（增长期间不钉、随便读）、滚回尾部（距尾 ≤ previewTailBand 24dp）静止即恢复钉；脱离态写调用方 detached（启动只读、收尾绝不抹平）；判定/执行分离（判定只投 CONFLATED 目标，执行在 scroll{} 拿锁后复查）；外层显式回底经 ListAnchor.followEpoch 通知恢复跟尾（外→内唯一通道）
 │   │       │   │       ├── ReasoningStep.kt      · 推理步骤（灯泡图标/标题三分支/右侧耗时三私件）：预览钳制闩锁（手动收起不钳全量起收、自动收起保持钳）；生成中自动预览、结束自动收起（previewDetached 时不收）；手动展开/内层被划走 = rememberReadingToken 读位（供折盒延后）；预览尾钉拆 ReasoningPreviewTailPin、正文拆 ReasoningContent.kt；2026-11-05 重构：RenderCommitTick 打点与 collapseIntent 收缩意图上报已随指令机器退役
 │   │       │   │       ├── ToolStep.kt           · 工具步骤（icon/label lambda 为 ToolStepIcon/ToolStepLabel 私件，呼吸动画取值留本件——**十五拍 C 路根治：alpha 以 `State<Float>` 不读值 + 全行 `graphicsLayer { alpha = …value }`（layer 块内读 = 只失效该层重绘、每 vsync 零重组；旧组合态读 = 2~4 次/帧重组，帧实测流式 worst 帧共犯）**，完成后恒 1f 静态；行尾 diff 徽章 `+N −M`〔extra 槽 = ToolDiffBadge，running 态无 arguments 不渲染〕；详情面板两档化 Hidden/Expanded〔回显图异步长高不塌缩〕：变更预览〔workenv 四件红绿块 → ToolDiff.kt〕置顶 + 请求参数 + 响应内容 + 回显图〔r2：pairToolImages 配对，与用户发图同款 ImageAttachment〕，时间线不独立成块，有内容即 expandable；分区壳唯一同形容器 ToolSection〔r1 泛化 content: @Composable——标题样式/间距单点〕+ ToolJsonSection 薄壳〔JSON 段专用〕；**2026-10-23 两分区件拆出 ToolResultSections.kt**（本文件曾触 300 硬门））
 │   │       │   │       ├── ToolResultSections.kt   · 工具详情分区，后台美化 JSON，长输出分行分页并自动续载，复制保留全文。
@@ -463,10 +465,14 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/StreamBlockEntrySamples.kt · 正文逐帧布局与绘制采样数据。
 │   │   │       ├── message/LiveTextSourceLayoutTest.kt · 正文完成、恢复、空白和连续追加的Compose布局回归。
 │   │   │       ├── message/LiveTextDeliveryTest.kt · 自适应字流追赶步进与 UTF-16 安全截断单测。
-│   │   │       ├── message/FollowStateTest.kt · 覆盖真实末项判定、跟随滞回、收起复跟和显式回底。
+│   │   │       ├── message/FollowStateTest.kt · 验证增长不脱跟、用户滑离与展开滞回、显式回底和 Home 保护。
 │   │   │       ├── message/FastGrowthFollowLayoutTest.kt · 持锁确认真实大幅增长与末项离屏，再验证跟随保持、放锁追底及用户上滑脱离。
-│   │   │       ├── message/StreamFollowSettlingLayoutTest.kt · 验证默认尺寸弹簧跨600ms收尾、延迟布局、字流结束计时及静态展开与手势读位。
-│   │   │       ├── message/ThinkingExpandScrollLayoutTest.kt · Robolectric 复现与回归：近一屏展开思考零上跳、长思考展开收起后不卡离底且键盘贴底一致。
+│   │   │       ├── message/ProcessToBodyFollowLayoutTest.kt · 真实展开 31 个工具、显式回底后转正文及完成后宽度重排；验证手势读位。
+│   │   │       ├── message/HomeAndPageFollowLayoutTest.kt · 验证批量接页暂缓、真实历史、发送等待尾页及 Home 大小增量保护。
+│   │   │       ├── message/MessageScrollInputLayoutTest.kt · 验证内层滚动不冒充外层意图、触摸与持锁让位重试及旧阅读令牌不覆盖回底。
+│   │   │       ├── message/FocusReadingLayoutTest.kt · 验证短长输入框聚焦及持焦缩窗的真实 BringIntoView 位移保持读位。
+│   │   │       ├── message/StreamFollowSettlingLayoutTest.kt · 验证跨 600ms 弹簧、迟到布局与字流完成持续跟随，以及手动展开和手势读位。
+│   │   │       ├── message/ThinkingExpandScrollLayoutTest.kt · 逐帧验证带内展开停稳后最多补滚一次、大展开保住点击读位及键盘贴底。
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
 │   │   │       ├── component/HomeChatWindowTest.kt · 验证回程记录的会话归属、版本失效和读位覆盖范围。
 │   │   │       ├── component/HomeReturnLayoutTest.kt · 交叉验证 Home 停留时长、任务状态与读位，逐帧检查已放置正文。
@@ -486,6 +492,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/parts/A2uiTabIndexTest.kt · Tabs 选中下标钳制契约单测（4 例，M2.9）：合法下标原样 / **卡片换面后 tabs 变短 → 钳回末位（崩溃回归：不钳 = `tabs[index]` IndexOutOfBounds 画卡即崩）** / 负下标钳 0 / 空表返 0 不抛
 │   │   │       ├── message/parts/A2uiTextFieldTest.kt · A2UI TextField 渲染器纯函数契约单测（8 例）：variant→键盘类型（Number/Obscured/ShortText/LongText）+ `checks` 首条失败优先于 regexp + 空串不判 regexp + 合法值两道全过
 │   │   │       ├── message/parts/ToolDiffTest.kt · 工具 diff 解析单测（10 例，2026-10-19 → design/功能/工具diff预览/方案.md）：edit 多行红前绿后 / 空 new_text 纯删除（徽章零值省略）/ write 全绿带覆盖标注 / delete 单行红 / move 红一行绿一行 / 超 50 行截断但徽章计数取截断前真值 / 单行超 500 字加省略号 / CRLF 归一 / 坏 JSON 与空参回退 null / 白名单外与缺参与非字符串原语回退 null
+│   │   │       ├── message/parts/ManualExpansionTest.kt · 验证手动展开一次测量、取消、恢复展开与实际高度交接。
+│   │   │       ├── message/parts/RestoredReadingEntryLayoutTest.kt · 验证流程与 A2UI 源码展开恢复不重发阅读，保留新的显式回底意图。
 │   │   │       ├── composer/ContextRingSweepTest.kt · 上下文环角度单测 4 例（2026-10-22）：输入/输出按窗口百分比换算 / 合计超 100% 只夹角度（先保输入、输出吃剩余）/ 输入满格输出 0 / 窗口 0 与负 token 归零
 │   │   │       ├── composer/ComposerPillWaveformTest.kt · 验证响度采样顺序、幅度范围、历史快照与静音回落。
 │   │   │       ├── composer/ComposerSelectionRegressionTest.kt · 附件取消/重选计数、压缩非法参数与异步保存确认回归。
@@ -522,6 +530,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │           ├── richcontent/            · 富内容单测（richtext/richcontent 的镜像包）
 │   │   │           │   ├── RichContentCoordinatorTest.kt · Mermaid 协调器的流式去抖、取消、超时、排序和快照恢复测试。
 │   │   │           │   ├── RichContentRouteTest.kt · 验证 HTML 源码路由、Mermaid 设置和语言归一。
+│   │   │           │   ├── RichActivationReadingTest.kt · 验证富内容激活读位释放一次、旧窗口退出不清除新窗口阅读。
 │   │   │           │   ├── RichShellProtocolTest.kt · A 壳协议编解码 6 例：请求编码四要素 + 无默认噪声 / 中文引号转义往返（不塞转义反斜杠）/ rendered 全字段 / error 与 shell-ready / 未知字段容忍（壳宿主不同步不炸）/ 坏 JSON 与空串 → null
 │   │   │           │   ├── MermaidThemeVariablesTest.kt · 主题映射 4 例：33 键集钉死对齐（缺/多键即脱钩）/ 槽位取色对齐（primary 族 + node 族 + error 族）/ CSS hex 形态（#RRGGBBAA alpha 在尾，镜像复算独立验）/ 主题名两态
 │   │   │           │   ├── RichContentAssetMapTest.kt · 富内容本地资产映射及 WebView 渲染壳与卡片域隔离测试。

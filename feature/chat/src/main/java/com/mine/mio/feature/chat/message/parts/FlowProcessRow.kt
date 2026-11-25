@@ -23,13 +23,14 @@ import com.mine.mio.feature.chat.message.rememberReadingToken
 @Composable
 internal fun FlowProcessRow(run: FlowExecution) {
     var expanded by rememberSaveable(run.id) { mutableStateOf(false) }
+    var userToggled by remember(run.id) { mutableStateOf(false) }
     var taskId by rememberSaveable(run.id) { mutableStateOf<String?>(null) }
     val activities = remember(run) { run.activities() }
     val running = run.status == FlowExecutionStatus.RUNNING
-    rememberReadingToken(active = expanded, listAnchor = LocalListAnchor.current)
+    rememberReadingToken(active = expanded && userToggled, listAnchor = LocalListAnchor.current)
     Column(Modifier.fillMaxWidth()) {
         ProcessFoldHeader(flowRunLabel(run, activities.lastOrNull()), AppIcons.Settings_Flow,
-            running, expanded) { expanded = !expanded }
+            running, expanded) { userToggled = true; expanded = !expanded }
         RevealBox(visible = expanded) {
             FlowRunSteps(run, activities, onSelectTask = { taskId = it.id })
         }

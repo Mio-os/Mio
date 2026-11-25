@@ -1,8 +1,5 @@
 package com.mine.mio.feature.chat.message
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.lazy.LazyLayoutScrollScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -105,11 +102,11 @@ internal class StreamBlockNode(var entry: StreamEntryScope) : Modifier.Node(), L
 // New blocks from one tail join one next-frame placement. Releasing their measurements
 // inside the scroll mutation lets the lazy list measure them against the bottom in one pass.
 internal class StreamTailPlacement(
-    private val list: LazyListState,
-    private val follow: FollowState,
-    private val touch: ListTouchFlag,
+    private val scroll: MessageScrollController,
     private val scope: CoroutineScope,
 ) {
+    private val list get() = scroll.list
+    private val follow get() = scroll.follow
     val bottomPadding: Int get() = list.layoutInfo.afterContentPadding
     val viewportHeight: Int get() = list.layoutInfo.let { it.viewportEndOffset - it.afterContentPadding }
     val protectsHomeRead: Boolean get() = follow.protectsHomeRead
@@ -149,28 +146,10 @@ internal class StreamTailPlacement(
 
     fun remove(block: StreamBlockNode) { pending.remove(block) }
 
-    @OptIn(ExperimentalFoundationApi::class)
     private suspend fun place(batch: List<StreamBlockNode>) {
-        try {
-            if (!list.isScrollInProgress && anchorIndex(batch) != null) list.scrollOrYield {
-                scroll {
-                    val index = anchorIndex(batch)
-                    batch.forEach(StreamBlockNode::present)
-                    if (index != null) LazyLayoutScrollScope(list, this).snapToItem(index, TailScrollOffset)
-                }
-            }
-        } finally {
-            batch.forEach(StreamBlockNode::present)
-        }
-    }
-
-    private fun anchorIndex(batch: List<StreamBlockNode>): Int? {
-        if (!follow.isFollowing || touch.touching) return null
-        val layout = list.layoutInfo
-        val last = layout.visibleItemsInfo.lastOrNull() ?: return null
-        return last.index.takeIf { index ->
-            index == layout.totalItemsCount - 1 &&
-                batch.any { it.isAttached && it.entry.isCurrent && it.entry.rowKey == last.key }
-        }
+        scroll.placeAtTail(
+            ownsTail = { key -> batch.any { it.isAttached && it.entry.isCurrent && it.entry.rowKey == key } },
+            present = { batch.forEach(StreamBlockNode::present) },
+        )
     }
 }
