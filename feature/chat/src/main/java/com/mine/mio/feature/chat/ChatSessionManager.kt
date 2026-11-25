@@ -119,9 +119,41 @@ internal class ChatSessionManager(
                     com.mine.mio.feature.chat.message.SavedScroll(it, 0)
                 } ?: com.mine.mio.feature.chat.message.SavedScroll.Bottom
             }
-            cacheBySession[sid] = cache
-            publish(cache)
+            if (cache != placeholder) {
+                cacheBySession[sid] = cache
+                publish(cache)
+            }
             greetings.onSessionChanged(sid, empty = !cache.paged && cache.messages.isEmpty())
+        }
+    }
+
+    // 抽屉收起期间后台预取目标会话：写缓存、升皮肤快照并预热首屏可见区 Markdown，零 UI 重组。
+    suspend fun prefetch(
+        sid: String,
+        markdownEnabled: Boolean,
+        latexEnabled: Boolean,
+        skin: com.mine.mio.feature.chat.message.DisplaySkinHandle?,
+    ) {
+        if (sid.isBlank() || sid in deletedSessions) return
+        val saved = savedScrolls[sid]
+        val existing = cacheBySession[sid]
+        val cache = existing ?: run {
+            val request = TimelineWindowRequest(
+                anchorId = saved?.anchorId?.takeIf(String::isNotBlank),
+                lastId = saved?.lastVisibleId,
+                fallbackId = saved?.previousId,
+            )
+            SessionCache.from(messageRepo.getWindow(sid, request)).also { loaded ->
+                prepare(sid, loaded)
+                if (sid !in deletedSessions) cacheBySession[sid] = loaded
+            }
+        }
+        if (markdownEnabled && cache.messages.isNotEmpty()) {
+            val range = com.mine.mio.feature.chat.component.firstPreparedRange(cache.messages, saved)
+            if (!range.isEmpty()) {
+                val inputs = com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs(latexEnabled, skin, null)
+                finalMarkdown.warmWith(sid, cache.messages, range.reversed(), inputs, cache.newerCount)
+            }
         }
     }
 

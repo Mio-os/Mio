@@ -25,7 +25,7 @@ class ChatViewModel internal constructor(
     // 语音服务（Lazy）：构造要摸 cacheDir/tts 并拉起语音配置 DataStore，首次长按才解析。
     speech: Lazy<com.mine.mio.core.domain.voice.SpeechService>,
     profiles: com.mine.mio.core.domain.repository.VoiceProfilesRepository,
-    displayScripts: ChatDisplayScripts? = null,
+    private val displayScripts: ChatDisplayScripts? = null,
 ) : ViewModel() {
     internal val scriptSnapshot = displayScripts?.snapshots?.stateIn(viewModelScope, SharingStarted.Eagerly, null)
     internal val homeWindow = displayScripts?.let { HomeChatWindow() }
@@ -160,6 +160,8 @@ class ChatViewModel internal constructor(
     fun onThinkingLevelSelect(index: Int) = host.onThinkingLevelSelect(index)
 
     fun onCompressNow(sessionId: String?) = host.onCompressNow(sessionId)
+
+    fun prefetchSession(id: String) = host.prefetchSession(id, displayScripts)
 
     fun onSessionSelect(id: String) = host.onSessionSelect(id)
 

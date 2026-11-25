@@ -31,6 +31,7 @@ import java.util.Locale
 
 private const val pageSize = 60
 private const val historyProgressDelayMillis = 120L
+private const val traceTailOffset = Int.MAX_VALUE / 2
 
 @Composable
 internal fun SessionHistoryPane(
@@ -113,7 +114,7 @@ private fun TracePane(
         }
         val listTop = if (focus != null) Dimens.spacingS else top + Dimens.spacingS
         key(focus) {
-            TraceList(filtered, more, listTop, bottom, loadEarlier) { selected = it.key }
+            TraceList(filtered, more, focus != null, listTop, bottom, loadEarlier) { selected = it.key }
         }
     }
     selected?.let { id ->
@@ -124,9 +125,10 @@ private fun TracePane(
 }
 
 @Composable
-private fun TraceList(
+internal fun TraceList(
     rows: List<TraceRecord>,
     more: Boolean,
+    focused: Boolean,
     topInset: Dp,
     bottomInset: Dp,
     loadEarlier: () -> Unit,
@@ -147,35 +149,54 @@ private fun TraceList(
     var oldest by rememberSaveable { mutableStateOf(rows[(rows.size - pageSize).coerceAtLeast(0)].key) }
     val start = remember(rows, oldest, more) { if (more) 0 else rows.indexOfFirst { it.key == oldest }.coerceAtLeast(0) }
     LaunchedEffect(more, rows.first().key) { if (more) oldest = rows.first().key }
-    val visible = remember(rows, start) { rows.subList(start, rows.size).asReversed() }
+    val visible = remember(rows, start) { rows.subList(start, rows.size) }
+    val hasOlder = start > 0 || more
+    val headerCount = if (hasOlder) 1 else 0
+    val totalCount = visible.size + headerCount
     val date = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
-    val list = rememberLazyListState()
+    val list = rememberLazyListState(
+        initialFirstVisibleItemIndex = if (focused) 0 else (totalCount - 1).coerceAtLeast(0),
+        initialFirstVisibleItemScrollOffset = if (focused) 0 else traceTailOffset,
+    )
     val tolerance = with(LocalDensity.current) { Dimens.spacingXl.roundToPx() }
-    var following by remember(list) { mutableStateOf(list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= tolerance) }
+    var following by remember(list, focused) { mutableStateOf(!focused) }
+    var previousFirstKey by remember(list) { mutableStateOf(visible.first().key) }
     LaunchedEffect(list, tolerance) {
-        snapshotFlow { list.isScrollInProgress to (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset <= tolerance) }
+        snapshotFlow { list.isScrollInProgress to list.isNearBottom(tolerance) }
             .collect { (moving, nearEnd) -> if (moving) following = nearEnd }
     }
     LaunchedEffect(visible.first().key) {
-        if (following && !list.isScrollInProgress) list.scrollToItem(0)
+        val currentFirst = visible.first().key
+        if (currentFirst != previousFirstKey) {
+            val anchor = visible.indexOfFirst { it.key == previousFirstKey }
+            previousFirstKey = currentFirst
+            if (anchor > 0) list.scrollToItem(anchor + headerCount)
+        }
+    }
+    LaunchedEffect(visible.last().key) {
+        if (following && !list.isScrollInProgress) list.scrollToItem((totalCount - 1).coerceAtLeast(0), traceTailOffset)
     }
     LazyColumn(
         state = list,
-        reverseLayout = true,
         contentPadding = PaddingValues(top = topInset, bottom = bottomInset + Dimens.spacingS),
-        verticalArrangement = Arrangement.Bottom,
         modifier = Modifier.fillMaxSize(),
     ) {
-        items(visible, key = { it.key }) { row ->
-            val time = remember(row.line.event.ts, date) { date.format(Date(row.line.event.ts)) }
-            TraceRow(row, time) { select(row) }
-        }
-        if (start > 0 || more) item("older") {
+        if (hasOlder) item("older") {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 TextButton(onClick = {
                     if (start > 0) oldest = rows[(start - pageSize).coerceAtLeast(0)].key else loadEarlier()
                 }) { Text("更早记录") }
             }
         }
+        items(visible, key = { it.key }) { row ->
+            val time = remember(row.line.event.ts, date) { date.format(Date(row.line.event.ts)) }
+            TraceRow(row, time) { select(row) }
+        }
     }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListState.isNearBottom(tolerancePx: Int): Boolean {
+    val info = layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull() ?: return true
+    return last.index == info.totalItemsCount - 1 && last.offset + last.size <= info.viewportEndOffset + tolerancePx
 }

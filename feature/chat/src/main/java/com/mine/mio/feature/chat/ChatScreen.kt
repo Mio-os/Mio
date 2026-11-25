@@ -149,6 +149,7 @@ fun ChatScreen(
     }
 
     val onMenuClick = remember(scope, drawerState) { { scope.launch { drawerState.open() }; Unit } }
+    val pendingSwitch = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val browserSlot: (@Composable (Modifier) -> Unit)? = remember(browserPane, uiState.sessionId, viewModel) {
         val sid = uiState.sessionId.orEmpty()
         if (browserPane != null) {
@@ -160,9 +161,14 @@ fun ChatScreen(
             currentAssistant = bundles.currentAssistant, hazeState = hazeState,
             drawerState = drawerState, pushSidebar = pushSidebar,
             onSessionClick = { id ->
-                // 走 VM 入口而非直连 selection：切会话继续生成，入口统一收在宿主（重载/顶栏刷新由宿主收集器驱动）
-                if (onSessionSelect != null) onSessionSelect(id) else viewModel.onSessionSelect(id)
-                scope.launch { drawerState.close() }
+                // 先后台预取目标会话、让抽屉顺滑收起后再切壳，避免抽屉挤压动画与双 MessageList 重组撞车
+                if (id == uiState.sessionId) scope.launch { drawerState.close() }
+                else if (onSessionSelect != null) { onSessionSelect(id); scope.launch { drawerState.close() } }
+                else {
+                    viewModel.prefetchSession(id)
+                    pendingSwitch[0]?.cancel()
+                    pendingSwitch[0] = scope.launch { drawerState.close(); viewModel.onSessionSelect(id) }
+                }
             },
         ) {
             ChatScaffoldContent(

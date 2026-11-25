@@ -19,6 +19,7 @@ import com.mine.mio.feature.chat.message.SavedScroll
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
+import com.mine.mio.feature.chat.message.parts.richtext.cachedPreparedMarkdown
 import com.mine.mio.feature.chat.message.parts.richtext.preheatWindowIndices
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import kotlinx.coroutines.yield
@@ -69,19 +70,23 @@ internal fun rememberPreparedChatContent(
     }
     val live = source.lastOrNull()?.takeIf { it.id == content.liveReplyId && newerCount == 0 }
     val settled = if (live == null) source else source.dropLast(1)
-    var committed by remember(session, cache) {
-        val initial = when {
-            !active || loading -> null
-            returning?.session == session -> returning.restore(content, inputs, cache != null, saved, hasOlder, newerCount)
-            else -> preparedCache?.get(session)?.takeIf {
-                it.inputs == inputs &&
-                    it.prepared.messages == settled &&
-                    it.prepared.versions == content.versions &&
-                    it.prepared.hasOlder == hasOlder &&
-                    it.prepared.newerCount == newerCount
-            }?.prepared
-        }
-        mutableStateOf(initial)
+    fun restoreImmediate(): PreparedChatContent? = when {
+        !active || loading -> null
+        returning?.session == session -> returning.restore(content, inputs, cache != null, saved, hasOlder, newerCount)
+        else -> preparedCache?.get(session)?.takeIf {
+            it.inputs.sameRenderKey(inputs) &&
+                it.prepared.messages == settled &&
+                it.prepared.versions == content.versions &&
+                it.prepared.hasOlder == hasOlder &&
+                it.prepared.newerCount == newerCount
+        }?.prepared ?: restoreFromMemory(
+            settled, content.versions, inputs, saved, hasOlder, newerCount,
+            liveOffset = if (live != null) 1 else 0, waitForSentImages = media != null,
+        )
+    }
+    var committed by remember(session, cache) { mutableStateOf(restoreImmediate()) }
+    if (committed == null && active && !loading) {
+        restoreImmediate()?.let { committed = it }
     }
     val shownReplies = remember(session) { ShownReplies() }
     LaunchedEffect(cache, media, session, settled, content.versions, inputs, hasOlder, newerCount, loading, active, live != null) {
@@ -104,37 +109,38 @@ internal fun rememberPreparedChatContent(
                 ready[message.id] = cache.prepare(session, message, depth, inputs)
             }
         }
-        val first = cache != null && committed?.messages.isNullOrEmpty() && cold && settled.isNotEmpty()
-        if (first) {
-            val range = firstPreparedRange(settled, saved)
+        val firstRange = if (cache != null && committed?.messages.isNullOrEmpty() && settled.isNotEmpty()) {
+            firstPreparedRange(settled, saved).takeIf { !it.isEmpty() && (cold || it.count() < settled.size) }
+        } else null
+        if (firstRange != null) {
             val started = if (ProbeGate.ON) android.os.SystemClock.elapsedRealtime() else 0L
-            prepare(range.reversed())
-            val pendingNewer = settled.lastIndex - range.last
-            val initialMessages = settled.subList(range.first, range.last + 1)
+            prepare(firstRange.reversed())
+            val pendingNewer = settled.lastIndex - firstRange.last
+            val initialMessages = settled.subList(firstRange.first, firstRange.last + 1)
             val initialBodies = ready.toMap()
             richPreheat?.preheatPrepared(initialMessages, initialBodies, saved?.dataIndexOf(initialMessages))
             committed = PreparedChatContent(
                 initialMessages, content.versions, initialBodies,
-                hasOlder && range.first == 0, newerCount + pendingNewer,
+                hasOlder && firstRange.first == 0, newerCount + pendingNewer,
                 canLoadNewer = pendingNewer == 0, tailReady = pendingNewer == 0,
                 sentImageSizes = imageSizes.toMap(),
             )
-            ChatScrollProbe.ev("markdown ready") { "sid=${session.takeLast(6)} messages=${range.count()} ms=${android.os.SystemClock.elapsedRealtime() - started}" }
+            ChatScrollProbe.ev("markdown ready") { "sid=${session.takeLast(6)} messages=${firstRange.count()} ms=${android.os.SystemClock.elapsedRealtime() - started}" }
             yield()
-            prepare(settled.lastIndex downTo (range.last + 1))
-            prepare((range.first - 1) downTo 0)
+            prepare(settled.lastIndex downTo (firstRange.last + 1))
+            prepare((firstRange.first - 1) downTo 0)
         } else {
             prepare(settled.indices.reversed())
         }
         val bodies = ready.toMap()
         val previous = committed
-        if (cache != null && richPreheat != null && !first && previous?.messages != settled) {
+        if (cache != null && richPreheat != null && firstRange == null && previous?.messages != settled) {
             val added = settled.filter { it.id !in previous?.bodies.orEmpty() }
             richPreheat.preheatPrepared(added, bodies, if (previous?.messages?.firstOrNull() != settled.firstOrNull()) null else 0)
         }
         committed = PreparedChatContent(settled, content.versions, bodies, hasOlder, newerCount,
             sentImageSizes = imageSizes.toMap())
-        cache?.reportDiskUsage(session, if (first) "restore" else "window")
+        cache?.reportDiskUsage(session, if (firstRange != null) "restore" else "window")
     }
     val page = committed ?: return null
     val shown = page.withPresentedTail(content, live?.id, generating, shownReplies.messages, waitForSentImages = media != null)
@@ -221,4 +227,32 @@ internal fun firstPreparedRange(messages: List<ChatMessage>, saved: SavedScroll?
     if (desired.isEmpty()) return IntRange.EMPTY
     val rememberedEnd = saved?.lastVisibleId?.let { id -> messages.indexOfFirst { it.id == id } } ?: -1
     return desired.min()..maxOf(desired.max(), rememberedEnd)
+}
+
+private fun restoreFromMemory(
+    settled: List<ChatMessage>,
+    versions: Map<String, List<String>>,
+    inputs: MarkdownDisplayInputs,
+    saved: SavedScroll?,
+    hasOlder: Boolean,
+    newerCount: Int,
+    liveOffset: Int,
+    waitForSentImages: Boolean,
+): PreparedChatContent? {
+    if (settled.isEmpty()) return PreparedChatContent(emptyList(), versions, emptyMap(), hasOlder, newerCount)
+    val range = firstPreparedRange(settled, saved)
+    if (range.isEmpty()) return null
+    val bodies = HashMap<String, PreparedMarkdown>(range.count())
+    for (index in range) {
+        val message = settled[index]
+        if (waitForSentImages && message.hasUnpreparedSentImage(emptyMap())) return null
+        val depth = settled.lastIndex - index + newerCount + liveOffset
+        bodies[message.id] = cachedPreparedMarkdown(message, depth, inputs) ?: return null
+    }
+    val pendingNewer = settled.lastIndex - range.last
+    return PreparedChatContent(
+        settled.subList(range.first, range.last + 1), versions, bodies,
+        hasOlder && range.first == 0, newerCount + pendingNewer,
+        canLoadNewer = pendingNewer == 0, tailReady = pendingNewer == 0,
+    )
 }

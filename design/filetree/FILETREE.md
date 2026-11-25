@@ -151,7 +151,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── ChatMessageOps.kt · 处理消息编辑、删除、版本切换及模型选择。模型写入按点击时的会话或助手定位。
 │   │       │   ├── ChatModelThinkingOps.kt · 聊天面板思考档位写口（internal）：读 `selection.currentModelId` → 模型 → provider type，基座 = `model.thinking ?: type.defaultThinking()`；改 selectedIndex 后 `modelRepo.upsert`，等于协议默认归一 null；纯函数 `nextThinkingSelection` 供 JVM 单测；不碰会话/助手
 │   │       │   ├── SessionCache.kt · 会话驻留窗口、版本图与两侧页界。已看过的区域在重载时延续。
-│   │       │   │   ├── ChatSessionManager.kt · 会话切换、读位窗口装载、双向分页和回尾；提示词完整链仍由 chainForPrompt 读取。
+│   │       │   │   ├── ChatSessionManager.kt · 会话切换、后台抽屉预取、读位窗口装载、双向分页和回尾；提示词完整链仍由 chainForPrompt 读取。
 │   │       │   │   ├── AdjacentSessionPages.kt · 两侧各缓存一个相邻页，滑动方向优先，切会话取消。
 │   │       │   ├── SessionDeletion.kt · 调用核心删除接口后更新聊天投影和选择。
 │   │       │   ├── SessionEviction.kt · 删除会话后的内存清场（internal 扩展）：登记墓碑 + 丢 cacheBySession/sessionDrafts/滚动位置；独立成文件守 ChatSessionManager 300 行硬门（2026-10-31）
@@ -197,7 +197,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── ChatTopBar.kt · 左侧胶囊提供侧栏、会话视图与工作目录，右侧提供配置、后台中心和新建会话。
 │   │       │   │   ├── ChatSessionSwitcher.kt · 会话转场、正文与已发图宽高准备窗口、冷启动无渐显接入。
 │   │       │   │   ├── HomeChatWindow.kt · 主聊天条目持有的可读窗口，按当前消息、显示配置和读位恢复。
-│   │       │   │   ├── PreparedChatContent.kt · 按窗口准备正文和已发图宽高，保留等待完成态接替的实时回复。
+│   │       │   │   ├── PreparedChatContent.kt · 按窗口准备正文和已发图宽高（支持渲染键缓存命中、内存首屏直出与首屏优先渐进），保留等待完成态接替的实时回复。
 │   │       │   │   ├── AssistantSwitcher.kt · 【2026-11-13 收口 AppPopover：触发行 toggle、菜单改无焦点、外点/返回归收口件】顶栏助手切换器：当前助手显示条（头像+名+下拉箭头）→ 等宽圆角下拉菜单；触发行 AssistantSwitcherTrigger（实测宽度经 onWidthChanged 回传主体供下拉等宽用），主体持 expanded 态 + Box{触发行 + 下拉菜单}
 │   │       │   │   ├── SessionDrawerList.kt · 抽屉会话列表骨架：LazyColumn + key + contentType + **三种 item 全挂 `Modifier.animateItem()`**（删会话 = 被删行原地淡出 + 其余行 spring 上移，2026-10-28） + onSizeChanged 实测宽度供全行菜单横移 + rememberLazyListState 滚动记忆 + snapshotFlow 回写 VM；拆分为三件：DrawerListScrollMemory（效应对声明序即契约）/DrawerSessionItemRow（置顶/**创建分支〔SessionForkRepository.branchSession 全量拷贝，2026-11-09〕**/删落库直连，modifier 透传动画槽）/SessionRenameDialogHost（重命名，remember(targetId) 现名快照）；**删会话改为 onDeleteRequest 上抛（UI 不直调仓储），2026-10-31**
 │   │       │   │   ├── DrawerSessionRow.kt · 【2026-11-13 长按菜单外层 Box → AppPopover（无焦点 + 拦截层 + 返回键归属）】抽屉单条会话行：圆角高亮 + 多选勾 + 长按菜单（右对齐；**多选/置顶/重命名/创建分支/删除 五项，2026-11-09**）+ 组头（置顶/日期，均收 `modifier` 动画槽）+ 幽灵菜单守卫（DisposableEffect：Lazy item 回收时弹窗随槽销毁、onDismissRequest 不回调，残留态会让菜单滚回视口凭空弹出；挂 animateItem 后该守卫随淡出延后一个动画时长触发，语义不变）；⚠ 菜单外 0 尺寸包裹 Box 不可撤——DropdownMenu 锚取宿主 bounds.bottom，整行作锚会让菜单下坠一行；动画 modifier 必须落整行根 Box（不是内层 Row）；行内容拆 DrawerSessionRowContent，Row 修饰符链与包裹留主体
@@ -418,7 +418,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── TtsPlaybackController.kt · 聊天气泡读取共用朗读控制器的 CompositionLocal。
 │   │       │   │   └── VoiceInputWiring.kt · UI 接线（`rememberVoiceInputWiring`）：RECORD_AUDIO 运行时申请 + 错误文案转全局 Snackbar；**授权成功不自动开录**，只提示「请再长按一次」（弹框期间手指大概率已抬，自动开录会录到「放下手机」片段且**松手事件已错过 ⇒ 录音永不停止**）；返 `VoiceInputWiring(state, amplitude, onLongPressStart, onLongPressEnd)` 喂 ComposerBindings（state/amplitude = 胶囊波形的驱动流）
 │   │       │   ├── navigation/ChatRoute.kt · 聊天、子代理会话和待发附件图片预览的 Navigation 3 路由。
-│   │       │   ├── history/SessionHistoryPane.kt · 会话轨迹、历史分页及按需事件详情。
+│   │       │   ├── history/SessionHistoryPane.kt · 正向会话轨迹列表、历史分页及按需事件详情。
 │   │       │   ├── history/TraceRow.kt · 单行轨迹的角色、摘要、时间和请求详情页签。
 │   │       │   ├── history/SessionStatistics.kt · 会话和运行的统计、历史回复汇总与轨迹入口。
 │   │       │   ├── history/StepSummary.kt · 步骤延迟、上下文变化及并行执行时间条。
@@ -467,7 +467,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
 │   │   │       ├── component/HomeChatWindowTest.kt · 验证回程记录的会话归属、版本失效和读位覆盖范围。
 │   │   │       ├── component/HomeReturnLayoutTest.kt · 交叉验证 Home 停留时长、任务状态与读位，逐帧检查已放置正文。
-│   │   │       ├── component/PreparedChatContentTest.kt · 验证已显示的实时长回复与完成产物原位交接。
+│   │   │       ├── component/PreparedChatContentTest.kt · 验证已显示的实时长回复原位交接，以及 DisplaySkinHandle/MarkdownDisplayInputs 渲染键等价。
+│   │   │       ├── history/TraceListLayoutTest.kt · Robolectric 验证轨迹列表单行/少行顶起不可滚与聚焦首行落位。
 │   │   │       ├── component/SentImageColdStartLayoutTest.kt · 重建图库与聊天窗口，逐帧核对已发图片首帧布局。
 │   │   │       ├── message/DisplayRegexPartCacheTest.kt · 换肤逐 part 缓存单测 11 例：对拍等价（缓存路 ≡ transformParts 现算路，角色 × 深度 × part 类型 × 脚本形态 × 求值器在环——防静默旧皮）/ 命中证明（同输入二调同结果实例，现算必是新 copy）/ 流式前缀恒等尾现算 / 滚回冷重组结构相等命中 / 键失效（脚本指纹 · 宏指纹值 · 角色 · 深度窗口 · part 类型防撞键）/ 宏定格语义（同值新实例命中、改值重算）/ 空表短路原列表 / 无变化恒等条目 / LRU 逐出值等实例新
 │   │   │       ├── message/DisplaySkinTest.kt · 异步换肤入口纯函数单测 8 例：空表变换同实例零 fresh / 冷缓存全未命中且保原实例（原文先上屏）/ 热缓存零未命中给皮肤实例 / 流式仅尾 part 未命中而前缀皮肤 / 续接判据（前缀同实例 + 尾纯追加 → 沿用 / 版本切换与内容改写 → 回落原文 / 长度或类型变化 → 不沿用）；调度与去抖不在此测（真机验收 + 编译门覆盖）

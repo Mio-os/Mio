@@ -1,3 +1,12 @@
+## 2026-11-25 · 轨迹页正向排版、会话切换顺滑度优化与 Release 出包
+
+- **轨迹页正向列表**：`SessionHistoryPane.kt` 的 `TraceList` 移除 `reverseLayout = true`、`Arrangement.Bottom` 与 `.asReversed()`，改为常规正向 `LazyColumn`；单行或不足一屏时从顶栏下方起排且自然不可滚，超出一屏时正常滑动，「更早记录」置顶并保持读位锚定，尾部新事件在跟随时自动滚底，聚焦运行轨迹从首行起排。
+- **会话切换缓存与转场解耦**：
+  - `DisplaySkinHandle` 补齐值语义 `equals/hashCode`，`MarkdownDisplayInputs.sameRenderKey` 在无正则脚本时忽略 `macroStamp` 差异；`ChatDisplayScripts` 增加会话级脚本 LRU 缓存与 `warm(session)`，修复回切会话瞬间 `displayScripts` 置空和 `preparedCache` 100% 失配问题。
+  - `PreparedChatContent` 增加基于 `MarkdownParseCache` 的首屏内存直出（`restoreFromMemory`），并将首屏优先渐进准备（`firstPreparedRange`）推广到所有冷会话切换，不再等整页窗口算完才出首帧。
+  - `ChatScreen` 侧边栏切会话改为先后台 `prefetchSession`（预取窗口、皮肤快照、脚本与首屏 Markdown）并让抽屉零重组顺滑收起，收起后再切壳；`ChatSessionManager.switchSession` 命中完全一致的预取快照时跳过重复 `publish`。
+- **验证与出包**：新增 `TraceListLayoutTest`（3 例）与 `PreparedChatContentTest` 渲染键等价测试；`:feature:chat:testDebugUnitTest` 517/517 通过，`:feature:chat:lintDebug`、`:app:compileDebugKotlin`、`lineGate`（`ChatScreen.kt` 197 行）、`popoverGate`、`agentBoundaryGate` 与 `:app:lintVitalRelease` 全部通过；`:app:assembleRelease` 成功生成 `out/mio-release-20261125-09-35.apk`（SHA-256：`F19327D0815A2154723A299C386006A2ABBF8B9F3533E8F1295AA0EB43ED17C2`）。当前无已连接真机，未装机、未操作 UI；同步 `FILETREE.md`。
+
 ## 2026-11-25 · Release 插件桥接清理重编与产物验证（不出包）
 
 - 基于 `1169c4c72394a97ae35e47db0207d823821fb1fc` 保全旧 Release JAR，确认 14 处旧同步 SAM 与新版 `PluginBridge.call(List, Continuation)` 不匹配（基础桥 9、WebSocket 桥 5）；未改业务代码或混淆规则。
