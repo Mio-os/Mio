@@ -126,7 +126,7 @@ internal fun messageBodyTextParts(parts: List<ChatMessagePart>): List<String> = 
 private class PressCoordinates { var current: LayoutCoordinates? = null }
 
 @Composable
-private fun messageLongPress(onLongPress: (IntOffset, Offset) -> Unit): Modifier {
+internal fun messageLongPress(onLongPress: (IntOffset, Offset) -> Unit): Modifier {
     val currentAction by rememberUpdatedState(onLongPress)
     val coordinates = remember { PressCoordinates() }
     val actionLabel = stringResource(R.string.chat_message_options)
