@@ -247,11 +247,13 @@ class Step2FeasibilityGatesTest {
         )
         bridge.onPresentationPublished(10L)
         // 旧稿（revision=8，同尺寸）摆放 → 拒绝确认
+        bridge.beginLayoutPass(800)
         bridge.reportRowPlaced(PlacedRowFact(rowKey, actualPayloadRevision = 8L, topPx = 0, bottomPx = 140, naturalHeightPx = 140))
         assertNull(bridge.evaluateLayoutPass(viewportHeightPx = 800))
         assertTrue(bridge.isRecoveryPending)
 
         // 真实新稿（revision=10）摆放 → 确认恢复
+        bridge.beginLayoutPass(800)
         bridge.reportRowPlaced(PlacedRowFact(rowKey, actualPayloadRevision = 10L, topPx = 0, bottomPx = 220, naturalHeightPx = 220))
         val receipt = bridge.evaluateLayoutPass(viewportHeightPx = 800)
         assertNotNull(receipt)

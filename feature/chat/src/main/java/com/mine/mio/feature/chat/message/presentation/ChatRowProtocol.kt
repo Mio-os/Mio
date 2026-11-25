@@ -2,6 +2,7 @@ package com.mine.mio.feature.chat.message.presentation
 
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.message.document.CompletionMode
+import com.mine.mio.feature.chat.message.document.ChatDocument
 import com.mine.mio.feature.chat.message.document.DisplayOptions
 import com.mine.mio.feature.chat.message.document.DocumentBlock
 import com.mine.mio.feature.chat.message.document.PartKey
@@ -62,10 +63,11 @@ sealed interface RowPayload {
         val block: DocumentBlock,
         val formulas: List<String>,
         val s1Source: String,
+        val document: com.mine.mio.feature.chat.message.document.ChatDocument? = null,
     ) : RowPayload
 
     data class PlainTextPayload(val text: String) : RowPayload
-    data class PartPayload(val part: ChatMessagePart) : RowPayload
+    data class PartPayload(val part: ChatMessagePart, val document: ChatDocument? = null) : RowPayload
     data class ChromePayload(val tag: String) : RowPayload
 }
 

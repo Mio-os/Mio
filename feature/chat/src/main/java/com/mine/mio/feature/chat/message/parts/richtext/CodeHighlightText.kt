@@ -23,15 +23,17 @@ private val codeHighlighter by lazy { CodeHighlighter() }
 // 着色长度上限：超长代码块退化为纯文本（不是错误，只是没有高亮）。
 // 2026-11-08 8192→50000：tokenize/建串恒在 Default 后台，上限只护怪物块的布局/内存；
 // 撤分页后整块超限连坐着色消失（用户实报 JS 块无高亮），1 万字符级块应正常着色。
-private const val MaxHighlightChars = 50_000
+internal const val MaxHighlightChars = 50_000
 
 // B 去抖·静默档：内容稳定满此时长才 tokenize 终版。
-private const val SETTLE_MS = 50L
+internal const val HighlightSettleMs = 50L
 
 // B 去抖·追踪档：增长期内至多每此时长刷一版着色（粗粒度逐段上色，不闪）。
-private const val PERIOD_MS = 250L
+internal const val HighlightPeriodMs = 250L
 
-// 代码 → 着色文本的异步组合入口（代码块语法着色唯一入口）：tokenize 在 Dispatchers.Default 跑；
+internal fun supportsCodeHighlight(language: String): Boolean = codeHighlighter.supports(language)
+
+// 代码 → 着色文本的异步组合入口（查看器等整块场景复用）：tokenize 在 Dispatchers.Default 跑；
 // 初值同步求（缓存命中/空串/超长即终值，未命中先上前缀续接着色、Default 侧补色后替换）；
 // 流式增长期按 B 去抖压 tokenize 频率；结果经 HighlightCache 组合外缓存（键含 colors，主题切换失效重算）。
 // 三层退化：空串 → 空文本；超长 → 纯文本；未收录语言 → 全 Plain（等价纯文本）。
@@ -40,6 +42,7 @@ internal fun rememberHighlightedAsync(
     code: String,
     language: String,
     colors: CodeHighlightColors,
+    cacheResult: Boolean = true,
 ): State<AnnotatedString> {
     // 初值同步求：缓存命中 = 最终值；未命中走前缀续接（旧着色前缀 + 新增尾巴素色，颜色不整块掉）
     val sticky = remember { StickyHighlight() }
@@ -51,8 +54,8 @@ internal fun rememberHighlightedAsync(
     }
     // 上次实际 tokenize 时刻（无键 remember——跨 code 变更存活的去抖计时器；离开组合自然重置，0 = 首见即着色）
     val lastTokenizeAt = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(code, language, colors) {
-        if (code.isEmpty() || code.length > MaxHighlightChars) return@LaunchedEffect
+    LaunchedEffect(code, language, colors, cacheResult) {
+        if (code.isEmpty() || code.length > MaxHighlightChars || !codeHighlighter.supports(language)) return@LaunchedEffect
         HighlightCache.get(code, language, colors)?.let {
             state.value = it // 竞态补全：初值算完后同键已被他方入缓存——直接采用
             sticky.record(code, language, colors, it)
@@ -60,10 +63,10 @@ internal fun rememberHighlightedAsync(
         }
         // B 去抖两档：追踪档立即刷 / 静默档 delay 等稳定
         val sinceTokenizeMs = (System.nanoTime() - lastTokenizeAt.longValue) / 1_000_000
-        if (sinceTokenizeMs < PERIOD_MS) delay(SETTLE_MS)
+        if (sinceTokenizeMs < HighlightPeriodMs) delay(HighlightSettleMs)
         val built = withContext(Dispatchers.Default) { buildHighlightedString(code, language, colors) }
         lastTokenizeAt.longValue = System.nanoTime()
-        HighlightCache.put(code, language, colors, built)
+        if (cacheResult) HighlightCache.put(code, language, colors, built)
         state.value = built
         sticky.record(code, language, colors, built)
     }
@@ -96,7 +99,7 @@ private class StickyHighlight {
     }
 }
 
-private fun buildHighlightedString(
+internal fun buildHighlightedString(
     code: String,
     language: String,
     colors: CodeHighlightColors,

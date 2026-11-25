@@ -43,7 +43,6 @@ import com.mine.mio.feature.chat.message.SavedScroll
 import com.mine.mio.feature.chat.message.SavedScrollStore
 import com.mine.mio.feature.chat.message.bottomAnchorPadding
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import org.junit.After
@@ -92,7 +91,7 @@ class HomeReturnLiveSourceLayoutTest {
         startKoin {
             androidContext(context)
             modules(repositoryModule, module {
-                single { FinalMarkdownCache(FinalMarkdownDiskStore(files.newFolder())) }
+                single { FinalMarkdownCache() }
                 single { RichContentPreheat(get<SettingsRepository>(), RichContentHost(context)) }
             })
         }
@@ -164,7 +163,12 @@ class HomeReturnLiveSourceLayoutTest {
                 awaitingFirstToken = false)
         }
         val frames = mutableListOf<Sample>()
-        compose.waitUntil(30_000) { frame(); frames += sample(); frames.last().lastLineVisible }
+        try {
+            compose.waitUntil(30_000) { frame(); frames += sample(); frames.last().lastLineVisible }
+        } catch (failure: Throwable) {
+            throw AssertionError("live append empty=$emptyReply sourceChars=${body.length} actual=${frames.lastOrNull()} saved=$saved " +
+                "return=${home.returnSource?.read} generating=${state.generating}", failure)
+        }
         repeat(24) { frame(); frames += sample() }
         val last = frames.last()
         assertTrue("The actual text must exceed a viewport", last.textHeight > last.anchor)
@@ -192,7 +196,8 @@ class HomeReturnLiveSourceLayoutTest {
         val lastVisible = layout?.layoutInput?.text?.text?.endsWith("LIVE END") == true && lastY != null &&
             lastY in 0f..anchor.toFloat() && reply!!.boundsInRoot.height > 0
         Sample(scroll, detached, history?.layoutInfo?.coordinates?.localToRoot(Offset.Zero)?.y,
-            lastVisible, layout?.size?.height ?: 0, anchor)
+            lastVisible, layout?.size?.height ?: 0, anchor, layout?.layoutInput?.text?.text?.length ?: 0,
+            layout?.layoutInput?.text?.text?.takeLast(64), lastY)
     }
 
     private fun frame() {
@@ -207,5 +212,6 @@ class HomeReturnLiveSourceLayoutTest {
     private data class Sample(
         val scroll: Float, val detached: Boolean, val historyY: Float?,
         val lastLineVisible: Boolean, val textHeight: Int, val anchor: Int,
+        val sourceChars: Int, val suffix: String?, val lastBaselineY: Float?,
     )
 }

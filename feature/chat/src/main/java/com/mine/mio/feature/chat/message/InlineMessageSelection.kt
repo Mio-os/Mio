@@ -60,10 +60,14 @@ internal class InlineSelectionStart(private val point: Offset) {
 
 internal data class InlineSelectionHit(val id: String, val range: TextRange, val distance: Float)
 
-internal class InlineSelectionText(private val id: String, val text: AnnotatedString) {
+internal class InlineSelectionText(private val id: String, val text: AnnotatedString, private val firstPlacement: () -> Unit = {}) {
     private var coordinates: LayoutCoordinates? = null
     private var layout: TextLayoutResult? = null
-    val modifier = Modifier.onGloballyPositioned { coordinates = it }
+    private var wasPlaced = false
+    val modifier = Modifier.onGloballyPositioned {
+        coordinates = it
+        if (!wasPlaced) { wasPlaced = true; firstPlacement() }
+    }
     val onTextLayout: (TextLayoutResult) -> Unit = { layout = it }
 
     fun hit(point: Offset): InlineSelectionHit? {
@@ -82,24 +86,32 @@ internal class InlineSelectionText(private val id: String, val text: AnnotatedSt
 private fun Rect.closestPoint(point: Offset) = Offset(point.x.coerceIn(left, right), point.y.coerceIn(top, bottom))
 
 @Composable
-internal fun inlineSelectionText(text: AnnotatedString): InlineSelectionText? {
-    val start = LocalSelectionStart.current ?: return null
-    val id = remember(start) { start.newId() }
-    val node = remember(start, id, text) {
-        val annotated = AnnotatedString.Builder(text).apply { addStringAnnotation(StartTextId, id, 0, text.length) }
-        InlineSelectionText(id, annotated.toAnnotatedString())
+internal fun inlineSelectionText(text: AnnotatedString, sourceSpan: com.mine.mio.feature.chat.message.document.SourceSpan? = null,
+    canonicalMapped: Boolean = false): InlineSelectionText? {
+    val start = LocalSelectionStart.current
+    val owner = LocalCanonicalSelectionOwner.current
+    val span = sourceSpan ?: LocalCanonicalSelectionSpan.current
+    val canonical = remember(text, owner, span, canonicalMapped) {
+        if (canonicalMapped) text else canonicalSelectionAnnotations(text, owner, span)
+    }
+    if (start == null && canonical === text && !canonicalMapped) return null
+    val id = remember(start) { start?.newId().orEmpty() }
+    val node = remember(start, id, canonical) {
+        val annotated = AnnotatedString.Builder(canonical).apply {
+            if (start != null) addStringAnnotation(StartTextId, id, 0, text.length)
+        }
+        InlineSelectionText(id, annotated.toAnnotatedString()) { owner?.textRegistrationChanged() }
     }
     DisposableEffect(start, node) {
-        start.add(node)
-        onDispose { start.remove(node) }
+        start?.add(node)
+        onDispose { start?.remove(node); owner?.textRegistrationChanged() }
     }
     return node
 }
 
 @Composable
-internal fun inlineSelectionText(text: String): InlineSelectionText? {
-    if (LocalSelectionStart.current == null) return null
-    return inlineSelectionText(remember(text) { AnnotatedString(text) })
+internal fun inlineSelectionText(text: String, sourceSpan: com.mine.mio.feature.chat.message.document.SourceSpan? = null): InlineSelectionText? {
+    return inlineSelectionText(remember(text) { AnnotatedString(text) }, sourceSpan)
 }
 
 @Composable
@@ -111,7 +123,7 @@ internal fun InlineSelectionBody(owner: MessageInteraction.Selecting?, rowKey: S
         DisableSelection { body() }
     } else {
         val start = owner.start.takeIf { owner.menu.rowKey == rowKey }
-        CompositionLocalProvider(LocalSelectionStart provides start) { body() }
+        CompositionLocalProvider(LocalSelectionStart provides start, LocalCanonicalSelectionOwner provides owner) { body() }
     }
 }
 
@@ -152,12 +164,21 @@ private fun SelectionState.startAt(start: InlineSelectionStart) {
 }
 
 @Composable
-internal fun KeepInlineSelectionOnCurrentMessage(state: MessageInteractionState, messages: List<ChatMessage>) {
+internal fun KeepInlineSelectionOnCurrentMessage(
+    state: MessageInteractionState,
+    messages: List<ChatMessage>,
+    bodies: Map<String, MessageSelectionBody>? = null,
+) {
     val current by rememberUpdatedState(messages)
+    val currentBodies by rememberUpdatedState(bodies)
     LaunchedEffect(state) {
         snapshotFlow {
             val owner = state.active as? MessageInteraction.Selecting
-            owner?.takeIf { active -> current.none { it.id == active.message.id && it.parts == active.message.parts } }
+            owner?.takeIf { active ->
+                val message = current.firstOrNull { it.id == active.message.id }
+                message == null || (currentBodies?.let { it[active.message.id] != active.body }
+                    ?: (message.parts != active.message.parts))
+            }
         }.collect { stale -> stale?.let(state::close) }
     }
 }

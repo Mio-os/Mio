@@ -3,6 +3,8 @@ package com.mine.mio.feature.chat.message.presentation
 import com.mine.mio.feature.chat.message.document.CompletionMode
 import com.mine.mio.feature.chat.message.document.EndpointAffinity
 import com.mine.mio.feature.chat.message.document.PiecewiseIntervalMap
+import com.mine.mio.feature.chat.message.document.SourceStamp
+import kotlin.math.ceil
 
 // 消费者级显现游标（取代 LiveTextSource 后台独立定时器）：
 // 按前景帧时间 Δt 与当前积压动态计算每拍推进预算（自然行 + 字符自适应），
@@ -16,6 +18,100 @@ internal class PresentationCursor(
 
     var lastFrameNanos: Long = 0L
         private set
+
+    private var source: String? = null
+    private var foreground: Any? = null
+    private var terminal = false
+    private var chainEpoch = 1L
+    private var sourceRevision = 0L
+    private var payloadRevision = 0L
+    private var motion = false
+    private var recovery = false
+    private var presentation: TextPresentation? = null
+
+    val hasPendingFrames: Boolean get() = foreground != null && presentation?.hasBacklog == true
+
+    /** A captured Home prefix is applied only when this source owner is first attached. */
+    fun attachSource(
+        fullSource: String,
+        networkTerminal: Boolean,
+        foreground: Any?,
+        liveAppend: Boolean,
+        paceRecovery: Boolean = false,
+        initialBaseline: String? = null,
+    ): TextPresentation {
+        if (source == null && initialBaseline != null) {
+            if (!fullSource.startsWith(initialBaseline)) {
+                return observeSource(fullSource, networkTerminal, foreground, liveAppend = false)
+            }
+            observeSource(initialBaseline, networkTerminal && initialBaseline == fullSource, foreground, liveAppend = false)
+            return observeSource(fullSource, networkTerminal, foreground, liveAppend = true, paceRecovery)
+        }
+        return observeSource(fullSource, networkTerminal, foreground, liveAppend, paceRecovery)
+    }
+
+    /** A new foreground or replaced source establishes one complete baseline, never a replay. */
+    fun observeSource(
+        fullSource: String,
+        networkTerminal: Boolean,
+        foreground: Any?,
+        liveAppend: Boolean,
+        paceRecovery: Boolean = false,
+    ): TextPresentation {
+        val previous = source
+        val changed = previous != fullSource
+        val replaced = previous != null && !fullSource.startsWith(previous)
+        val newForeground = previous != null && this.foreground !== foreground
+        if (changed || terminal != networkTerminal || sourceRevision == 0L) sourceRevision++
+        if (replaced) chainEpoch++
+        when {
+            previous == null -> {
+                val fresh = foreground != null && liveAppend && fullSource.isNotEmpty()
+                snapToBaseline(if (fresh) Character.charCount(fullSource.codePointAt(0)) else fullSource.length)
+                motion = fresh
+                recovery = fresh && paceRecovery
+            }
+            foreground == null || newForeground || replaced -> {
+                snapToBaseline(fullSource.length)
+                motion = false
+                recovery = false
+            }
+            changed -> {
+                if (revealedChars < previous.length || liveAppend || paceRecovery) {
+                    if (previous.isEmpty() && revealedChars == 0 && fullSource.isNotEmpty()) {
+                        snapToBaseline(Character.charCount(fullSource.codePointAt(0)))
+                    }
+                    motion = true
+                    recovery = paceRecovery
+                } else snapToBaseline(fullSource.length)
+            }
+        }
+        source = fullSource
+        this.foreground = foreground
+        terminal = networkTerminal
+        return publish()
+    }
+
+    fun advancePresentationFrame(frameNanos: Long, recoveryHasSpace: Boolean = true): TextPresentation {
+        val currentSource = checkNotNull(source) { "observeSource must precede a frame" }
+        if (recovery && !recoveryHasSpace) snapToBaseline(currentSource.length)
+        else advanceFrame(currentSource, frameNanos, terminal)
+        return publish()
+    }
+
+    private fun publish(): TextPresentation {
+        val currentSource = checkNotNull(source)
+        val shown = currentSource.take(revealedChars.coerceIn(0, currentSource.length))
+        val pending = shown.length < currentSource.length
+        val mode = if (terminal && !pending) CompletionMode.TERMINAL else CompletionMode.STREAMING_REPAIR
+        val previous = presentation
+        if (previous == null || previous.releasedText != shown || previous.payloadStamp.chainEpoch != chainEpoch ||
+            previous.payloadStamp.completionMode != mode
+        ) payloadRevision++
+        return TextPresentation(currentSource, shown,
+            SourceStamp(chainEpoch, sourceRevision, if (terminal) CompletionMode.TERMINAL else CompletionMode.STREAMING_REPAIR),
+            SourceStamp(chainEpoch, payloadRevision, mode), pending, motion).also { presentation = it }
+    }
 
     // 历史消息 / Home 返回固定基线直接对齐，绝不从零逐字重播。
     fun snapToBaseline(targetChars: Int) {
@@ -55,11 +151,8 @@ internal class PresentationCursor(
         }
         lastFrameNanos = frameNanos
 
-        // 自适应预算：基础速率 + 随积压比例平滑加速，单帧硬帽防多屏倾倒。
-        val baseBudget = ((dtMs * BASE_CHARS_PER_SEC) / 1000L).toInt().coerceAtLeast(MIN_STEP_CHARS)
-        val catchUp = (backlog / BACKLOG_DRAIN_DIVISOR).coerceAtLeast(0)
-        val charBudget = (baseBudget + catchUp).coerceAtMost(MAX_CHARS_PER_FRAME)
-        val target = advanceWithinLineCap(source, revealedChars, charBudget, MAX_NEWLINES_PER_FRAME)
+        val proposed = nextCount(revealedChars, total, dtMs)
+        val target = naturalPrefixEnd(source, revealedChars, proposed, dtMs)
         revealedChars = PiecewiseIntervalMap.clampToCodePointBoundary(source, target, EndpointAffinity.TRAILING)
 
         val drained = revealedChars >= total
@@ -68,20 +161,6 @@ internal class PresentationCursor(
             completionMode = if (networkTerminal && drained) CompletionMode.TERMINAL else CompletionMode.STREAMING_REPAIR,
             hasBacklog = !drained,
         )
-    }
-
-    private fun advanceWithinLineCap(source: String, start: Int, charBudget: Int, maxNewlines: Int): Int {
-        val limit = (start + charBudget).coerceAtMost(source.length)
-        var newlines = 0
-        var i = start
-        while (i < limit) {
-            if (source[i] == '\n') {
-                newlines++
-                if (newlines >= maxNewlines) return i + 1
-            }
-            i++
-        }
-        return limit
     }
 
     data class CursorStep(
@@ -94,10 +173,32 @@ internal class PresentationCursor(
         private const val FRAME_NOMINAL_MS = 16L
         private const val MIN_DT_MS = 4L
         private const val MAX_DT_MS = 50L
-        private const val BASE_CHARS_PER_SEC = 180L
-        private const val MIN_STEP_CHARS = 4
-        private const val BACKLOG_DRAIN_DIVISOR = 8
-        private const val MAX_CHARS_PER_FRAME = 180
-        private const val MAX_NEWLINES_PER_FRAME = 3
+        const val CATCH_UP_MS = 100L
+        const val MAX_CHARS_PER_FRAME = 160
+
+        fun nextCount(current: Int, target: Int, deltaMs: Long): Int {
+            if (current >= target) return target
+            val step = ceil((target - current) * deltaMs.coerceAtLeast(1L).toDouble() / CATCH_UP_MS)
+                .toInt().coerceIn(1, MAX_CHARS_PER_FRAME)
+            return (current + step).coerceAtMost(target)
+        }
+
+        fun naturalPrefixEnd(text: String, current: Int, proposed: Int, deltaMs: Long): Int {
+            var units = ceil(deltaMs.coerceAtLeast(1) * 8.0 / CATCH_UP_MS).toInt().coerceIn(1, 8)
+            var end = current
+            val limit = safePrefixEnd(text, proposed)
+            while (end < limit) {
+                val rowBreak = text[end] == '\n' || text[end] == '\\' && end + 1 < text.length && text[end + 1] == '\\'
+                end += if (text[end] == '\\' && rowBreak) 2 else Character.charCount(text.codePointAt(end))
+                if (rowBreak && --units == 0) break
+            }
+            return end.coerceAtLeast(if (current < text.length) current + Character.charCount(text.codePointAt(current)) else current)
+        }
+
+        fun safePrefixEnd(text: String, limit: Int): Int {
+            var end = limit.coerceIn(0, text.length)
+            if (end in 1 until text.length && text[end - 1].isHighSurrogate() && text[end].isLowSurrogate()) end--
+            return end
+        }
     }
 }

@@ -18,9 +18,7 @@ import com.mine.mio.core.domain.repository.FlowTaskProgress
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageList
-import com.mine.mio.feature.chat.message.parts.LocalFinishingReplies
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.voice.LocalTtsPlayback
 import kotlinx.coroutines.flow.filterNotNull
@@ -61,7 +59,7 @@ private fun FlowTaskTranscript(
     }
     val prepared = rememberPreparedChatContent(
         cache = finalMarkdown.takeIf { config.markdownEnabled }, richPreheat = null,
-        session = task.id, content = content, inputs = MarkdownDisplayInputs(config.latexEnabled, null, null),
+        session = task.id, content = content, inputs = MarkdownDisplayInputs(config.latexEnabled, null, null, html = config.htmlEnabled),
         saved = null, generating = active, cold = false, loading = false, active = true,
         hasOlder = false, newerCount = 0,
     )
@@ -84,8 +82,6 @@ private fun FlowTaskTranscript(
         if (prepared != null) CompositionLocalProvider(
             LocalFlowRuns provides NoFlowRuns,
             LocalTtsPlayback provides null,
-            LocalPreparedMarkdownWindow provides prepared.bodies,
-            LocalFinishingReplies provides prepared.finishingReplies,
         ) {
             MessageList(
                 messages = prepared.messages, generating = active,

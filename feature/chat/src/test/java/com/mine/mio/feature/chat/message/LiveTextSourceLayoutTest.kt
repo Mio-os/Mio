@@ -138,14 +138,18 @@ class LiveTextSourceLayoutTest {
                     LocalBodyStreaming provides streaming,
                 ) {
                     Box(Modifier.width(320.dp).onSizeChanged { bodyHeight = it.height }) {
-                        ReadTailText(body) { text, size ->
-                            MarkdownText(text, modifier = size, markdownEnabled = markdown, latexEnabled = false, paginate = false)
+                        LiveTextSource(body) { text, size ->
+                            MarkdownText(text, modifier = size, markdownEnabled = markdown, latexEnabled = false)
                         }
                     }
                 }
             }
         }
         compose.waitForIdle()
+        // UI idleness does not wait for the shared Default-thread AST compiler.
+        // Begin pacing/restoration only after the initial readable document has
+        // actually laid out; the cold loading shell is not the baseline body.
+        compose.waitUntil(30_000) { shown() == body && bodyHeight > 0 }
     }
 
     private fun shown(): String = compose.onAllNodesWithText("BODY", substring = true, useUnmergedTree = true)

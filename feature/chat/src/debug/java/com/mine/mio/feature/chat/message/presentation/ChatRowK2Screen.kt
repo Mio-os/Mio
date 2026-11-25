@@ -98,7 +98,12 @@ private fun K2Rows(state: ChatRowK2State, fixture: K2Fixture, decorate: @Composa
     SideEffect { state.bridge.onPresentationPublished(fixture.revision) }
     MessageFollowEffect(state.scroll, 0)
     ChatRowSelectionSample(fixture.rows, fixture.messages, fixture.bodies, state.list, state.interaction,
-        Modifier.fillMaxSize().then(input).onPlaced { viewport[0] = it }, userScrollEnabled = false,
+        Modifier.fillMaxSize().then(input).onPlaced { viewport[0] = it }.chatPageLayout(state.bridge) { receipt ->
+            state.receipt = receipt
+            val overhang = state.list.layoutInfo.lastItemOverhangPx(state.list.layoutInfo.afterContentPadding.toFloat())
+            if (overhang != null) state.scroll.follow.resolveReturn(overhang)
+            state.scroll.follow.finishHomeCatchUp()
+        }, userScrollEnabled = false,
         rowModifier = { Modifier.padding(SampleInset) }, rowDecoration = { row, content ->
             val press = if (row.payload is RowPayload.PlainTextPayload && state.interaction.active !is MessageInteraction.Selecting)
                 messageLongPress { anchor, point ->
@@ -114,12 +119,7 @@ private fun K2Rows(state: ChatRowK2State, fixture: K2Fixture, decorate: @Composa
                     val top = parent.localPositionOf(coordinates, Offset.Zero).y
                     state.firstPlacements.putIfAbsent(row.key, ChatRowK2State.Geometry(top, top + coordinates.size.height, parent.size.height))
                 }
-            }.chatRowPlacement(row, state.bridge, { viewport[0] }) { receipt ->
-                state.receipt = receipt
-                val overhang = state.list.layoutInfo.lastItemOverhangPx(state.list.layoutInfo.afterContentPadding.toFloat())
-                if (overhang != null) state.scroll.follow.resolveReturn(overhang)
-                state.scroll.follow.finishHomeCatchUp()
-            }) { decorate(row, content) }
+            }.chatRowPlacement(row, state.bridge, { viewport[0] })) { decorate(row, content) }
         })
 }
 

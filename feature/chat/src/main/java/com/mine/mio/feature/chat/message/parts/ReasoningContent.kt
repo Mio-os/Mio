@@ -14,6 +14,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.unit.dp
+import com.mine.mio.feature.chat.message.LocalCanonicalSelectionDocument
+import com.mine.mio.feature.chat.message.LocalDocumentReadPositions
+import com.mine.mio.feature.chat.message.document.PartKey
+import com.mine.mio.feature.chat.message.parts.richtext.DocumentReasoningContent
 import com.mine.mio.feature.chat.message.ListTouchFlag
 import com.mine.mio.feature.chat.message.messageVerticalScroll
 import com.mine.mio.feature.chat.message.streamContentSize
@@ -29,6 +33,14 @@ internal fun ReasoningContent(
     touchFlag: ListTouchFlag,
     fadeHeight: Float = 64f,
 ) {
+    if (LocalDocumentReadPositions.current != null) {
+        val source = LocalCanonicalSelectionDocument.current?.takeIf {
+            it.document.id.partKey is PartKey.Thinking && it.document.s1Source == content
+        }
+        ReportExpansionReady(identity = content, ready = source != null)
+        if (source != null) DocumentReasoningContent(source, isPreview)
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()

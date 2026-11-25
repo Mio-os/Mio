@@ -22,11 +22,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
@@ -35,6 +38,8 @@ import com.mine.mio.core.designsystem.theme.style.ColorSpec
 import com.mine.mio.core.designsystem.theme.style.EffectSpec
 import com.mine.mio.core.designsystem.theme.style.FillSpec
 import com.mine.mio.core.designsystem.theme.style.GrainTextures
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
 import com.mine.mio.core.designsystem.theme.style.resolveSurfaceStyle
 import com.mine.mio.feature.chat.message.document.PartKey
@@ -146,6 +151,29 @@ class ChatRowSurfaceSampleTest {
             assertTrue(actual.surfaceBounds.all { it.top >= 0 && it.bottom <= actual.viewport.bottom })
             assertTrue(actual.paintedAreaPx2 <= (actual.viewport.width * actual.viewport.height).toLong())
         }
+    }
+
+    @Test fun `SharedSurfaceBackdrop preserves wide actual segment origin after viewport becomes narrower`() {
+        val seg = VisibleSurfaceSegment(SurfaceGroupKey("m", SurfaceRole.ASSISTANT_BODY, 0), 20, 10, 300, 40, false, false)
+        var root: LayoutCoordinates? = null
+        var bounds: Rect? = null
+        var viewportWidth by mutableStateOf(360)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f)) {
+                Box(Modifier.size(viewportWidth.dp, 100.dp).onPlaced { root = it }) {
+                    SharedSurfaceBackdrop(listOf(seg), SurfaceStyle(SurfaceFill.Solid(Color.Red)), remember { HazeState() },
+                        observeHost = { _, _ -> Modifier.onGloballyPositioned { child ->
+                            root?.let { bounds = it.localBoundingBoxOf(child, clipBounds = false) }
+                        } })
+                }
+            }
+        }
+        compose.runOnIdle {
+            assertTrue("Initial real viewport fits the surface", checkNotNull(root).size.width >= 300)
+            assertEquals(Rect(20f, 10f, 320f, 50f), bounds)
+        }
+        compose.runOnIdle { viewportWidth = 240 }
+        compose.runOnIdle { assertEquals(Rect(20f, 10f, 320f, 50f), bounds) }
     }
 
     @Composable

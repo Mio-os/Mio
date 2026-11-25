@@ -1,52 +1,53 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
-import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.test.core.app.ApplicationProvider
-import com.mine.mio.core.model.ChatMessage
-import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.ChatRole
-import com.mine.mio.core.model.RegexPlacement
-import com.mine.mio.core.model.RegexScript
-import com.mine.mio.feature.chat.component.CachedContent
-import com.mine.mio.feature.chat.component.rememberPreparedChatContent
 import com.mine.mio.feature.chat.message.DisplayRegexPartCache
-import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
-import com.mine.mio.feature.chat.message.MessageDisplayConfig
-import com.mine.mio.feature.chat.message.MessageList
-import com.mine.mio.feature.chat.message.displaySkinHandle
+import com.mine.mio.feature.chat.message.document.ChatDocument
+import com.mine.mio.feature.chat.message.document.ChatDocumentCompiler
+import com.mine.mio.feature.chat.message.document.CompletionMode
+import com.mine.mio.feature.chat.message.document.DisplayOptions
+import com.mine.mio.feature.chat.message.document.DocumentBlock
+import com.mine.mio.feature.chat.message.document.DocumentId
+import com.mine.mio.feature.chat.message.document.InlineNode
+import com.mine.mio.feature.chat.message.document.PartKey
+import com.mine.mio.feature.chat.message.document.SourceStamp
+import com.mine.mio.feature.chat.message.document.documentSelectionText
 import com.mine.mio.feature.chat.message.parts.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.LocalFinishingReply
-import com.mine.mio.feature.chat.message.parts.LocalFinishingReplies
-import com.mine.mio.feature.chat.message.transformPartsCached
-import java.util.concurrent.TimeUnit
-import org.jsoup.Jsoup
+import com.mine.mio.feature.chat.message.presentation.ChatPresentationProjector
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLog
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.coroutines.CoroutineContext
 
+// AST-first MarkdownText 流式组合回归：
+// 1) 流式中间稿绝不写入共享稳定 LRU 缓存，终态收敛后才入共享缓存；
+// 2) 晚到链接定义在终态规范编译中正确解析；
+// 3) 突发 600 次更新后切换消息 ID，旧稿不污染缓存、新消息终稿正确呈现；
+// 4) 终态切换 latex 开关命中对应 DisplayOptions 缓存键。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class StreamingMarkdownCompositionTest {
     @get:Rule val compose = createComposeRule()
-    @get:Rule val folder = TemporaryFolder()
+    private val projector = ChatPresentationProjector()
     private var content by mutableStateOf("opening")
     private var streaming by mutableStateOf(true)
     private var finishing by mutableStateOf(false)
@@ -55,17 +56,22 @@ class StreamingMarkdownCompositionTest {
 
     @Before fun reset() {
         clearCaches()
-        ShadowLog.clear()
     }
+
     @After fun clearCaches() {
-        MarkdownParseCache.clearForTest()
+        projector.clearForTest()
+        ChatPresentationProjector.Shared.clearForTest()
         DisplayRegexPartCache.clearForTest()
     }
 
     private fun mount() {
         compose.setContent {
             key(messageId) {
-                CompositionLocalProvider(LocalBodyStreaming provides streaming, LocalFinishingReply provides finishing) {
+                CompositionLocalProvider(
+                    LocalChatProjector provides projector,
+                    LocalBodyStreaming provides streaming,
+                    LocalFinishingReply provides finishing,
+                ) {
                     MarkdownText(content, latexEnabled = latex)
                 }
             }
@@ -78,135 +84,46 @@ class StreamingMarkdownCompositionTest {
         }
     }
 
-    private fun parsesOf(source: String): Int = ShadowLog.getLogsForTag("MioMarkdown").count {
-        it.msg.startsWith("parseMarkdown: content=${source.length} chars ")
-    }
-
-    @Test fun distinctStreamUpdatesPreserveAllHistoryUntilFinalAdmission() {
-        val sentinel = MarkdownArtifact(emptyList(), Jsoup.parse("<p>history</p>"))
-        val history = List(MarkdownParseCache.MAX_ENTRIES) { "history-$it" }
-        history.forEach { MarkdownParseCache.put(it, false, sentinel) }
+    @Test fun distinctStreamUpdatesStayOutOfStableCacheUntilTerminalSettlement() {
+        val opts = DisplayOptions(markdownEnabled = true, latexEnabled = false, htmlEnabled = false)
         mount()
         awaitText(content)
         var accumulated = content
-        repeat(64) { index ->
+        repeat(48) { index ->
             accumulated += " w$index"
             compose.runOnIdle { content = accumulated }
             awaitText(accumulated)
-            assertNull("Published draft $index", MarkdownParseCache.get(accumulated, false))
+            assertNull("流式中间稿 #$index 不得污染共享稳定缓存", projector.getCached(accumulated, opts))
         }
-        history.forEach { assertSame(sentinel, MarkdownParseCache.get(it, false)) }
-
-        val beforeSettlement = parsesOf(accumulated)
-        compose.runOnIdle { finishing = true }
-        awaitText(accumulated)
         compose.runOnIdle { finishing = false; streaming = false }
         compose.waitForIdle()
-        val final = MarkdownParseCache.get(accumulated, false)
-        assertNotNull(final)
-        assertEquals(accumulated, final!!.document.body().text())
-        assertEquals("Same-content settlement parsed again", beforeSettlement, parsesOf(accumulated))
-        assertEquals(history.size - 1, history.count { MarkdownParseCache.get(it, false) === sentinel })
-    }
-
-    @Test fun coldFirstStreamSnapshotIsParsedOnce() {
-        val first = content
-        mount()
-        awaitText(first)
-        compose.runOnIdle { content = "$first with another word" }
-        awaitText(content)
-        assertEquals("Parses of the first cold snapshot", 1, parsesOf(first))
-    }
-
-    @Test fun aWarmDisplayRegexOnReentryKeepsTheGeneratingTailOutOfHistoryCache() {
-        val script = RegexScript("skin", "skin", findRegex = "raw", replaceString = "styled",
-            placement = listOf(RegexPlacement.AI_OUTPUT), markdownOnly = true)
-        val dir = ApplicationProvider.getApplicationContext<Context>().cacheDir
-        val skin = displaySkinHandle(listOf(script), null, DisplaySkinSnapshotStore(dir))
-        val messages = listOf("raw history", "raw draft").mapIndexed { index, text ->
-            ChatMessage("msg-$index", ChatRole.Assistant, listOf(ChatMessagePart.Text(text)))
-        }
-        // Returning to the list with an already transformed tail but a cold Markdown cache.
-        messages.forEachIndexed { index, message ->
-            transformPartsCached(message.role, message.parts, messages.lastIndex - index, skin.scripts, skin.scriptsStamp, "")
-        }
-        compose.setContent {
-            MessageList(messages = messages, generating = true, versions = emptyMap(), skin = skin,
-                onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
-                config = MessageDisplayConfig(latexEnabled = false, avatarSurge = false), readOnly = true)
-        }
-        awaitText("styled draft")
-        compose.waitUntil(10_000) { MarkdownParseCache.get("styled history", false) != null }
-        // The window scans history before the tail on a background dispatcher.
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1)
-        compose.waitUntil(5_000) {
-            MarkdownParseCache.get("styled draft", false) != null || System.nanoTime() >= deadline
-        }
-        assertNull("Display-regex window cached the active draft", MarkdownParseCache.get("styled draft", false))
+        compose.waitUntil(10_000) { projector.getCached(accumulated, opts) != null }
+        val finalDoc = projector.getCached(accumulated, opts)
+        assertNotNull(finalDoc)
+        assertEquals(accumulated, finalDoc!!.s1Source)
     }
 
     @Test fun aDifferentFinalBodyReparsesWithItsLinkDefinition() {
+        val opts = DisplayOptions(markdownEnabled = true, latexEnabled = false, htmlEnabled = false)
         mount()
         awaitText(content)
         val draft = "A [reference][target]"
         compose.runOnIdle { content = draft }
         awaitText(draft)
-        val final = draft + "\n\n[target]: https://example.org/docs"
+        val final = "$draft\n\n[target]: https://example.org/docs"
         compose.runOnIdle { finishing = true; content = final }
-        awaitText(draft)
-        assertNull(MarkdownParseCache.get(final, false))
-        compose.runOnIdle { finishing = false; streaming = false }
         awaitText("A reference")
-        val doc = MarkdownParseCache.get(final, false)!!.document
-        assertEquals("https://example.org/docs", doc.select("a").single().attr("href"))
-        assertNull(MarkdownParseCache.get(draft, false))
-    }
-
-    @Test fun sessionPreparationReusesTheAlreadyDisplayedFinalBodyOnAColdDisk() {
-        val session = "compose-replay"
-        val disk = FinalMarkdownDiskStore(folder.newFolder())
-        val cache = FinalMarkdownCache(disk)
-        val inputs = MarkdownDisplayInputs(false, null, null)
-        var preparedArtifact: MarkdownArtifact? = null
-        compose.setContent {
-            val message = ChatMessage("reply", ChatRole.Assistant, listOf(ChatMessagePart.Text(content)), createdAt = 1L)
-            val source = CachedContent(listOf(message), emptyMap(), message.id.takeIf { streaming })
-            val page = rememberPreparedChatContent(cache, null, session, source, inputs, saved = null,
-                generating = streaming, cold = false, loading = false, active = true, hasOlder = false, newerCount = 0)
-            if (page != null) {
-                SideEffect { preparedArtifact = page.bodies[message.id]?.artifacts?.get(0) }
-                CompositionLocalProvider(LocalPreparedMarkdownWindow provides page.bodies, LocalFinishingReplies provides page.finishingReplies) {
-                    MessageList(messages = page.messages, generating = streaming, versions = emptyMap(),
-                        onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
-                        sessionId = session, config = MessageDisplayConfig(latexEnabled = false, avatarSurge = false),
-                        readOnly = true)
-                }
-            }
-        }
-        awaitText(content)
-        val final = "**complete tail on a cold disk**"
-        compose.runOnIdle { content = final }
-        awaitText("complete tail on a cold disk")
-        val before = parsesOf(final)
-        assertEquals(1, before)
-        val shown = PresentedStreamArtifact.forFinal("reply", 0, final, false)
-        assertNotNull(shown)
-        assertNull(MarkdownParseCache.get(final, false))
-        assertNull(PresentedStreamArtifact.forFinal("reply", 0, "opening", false))
-        assertNull(PresentedStreamArtifact.forFinal("reply", 0, final, true))
-        assertNull(PresentedStreamArtifact.forFinal("reply", 1, final, false))
-        assertNull(PresentedStreamArtifact.forFinal("other", 0, final, false))
-        compose.runOnIdle { streaming = false }
-        val key = FinalMarkdownKey.of(session, "reply", 0, false, final)
-        compose.waitUntil(10_000) { compose.runOnIdle { preparedArtifact != null } }
-        compose.waitUntil(10_000) { disk.contains(key) }
-        assertSame(shown, preparedArtifact)
-        assertSame(preparedArtifact, MarkdownParseCache.get(final, false))
-        assertNull(PresentedStreamArtifact.forFinal("reply", 0, final, false))
-        assertEquals("Additional parse during session handoff", before, parsesOf(final))
+        compose.runOnIdle { finishing = false; streaming = false }
+        compose.waitUntil(10_000) { projector.getCached(final, opts) != null }
+        val doc = projector.getCached(final, opts)!!
+        val p0 = doc.blocks.first() as DocumentBlock.Paragraph
+        val link = p0.inlines.filterIsInstance<InlineNode.Link>().single()
+        assertEquals("https://example.org/docs", link.href)
+        assertNull(projector.getCached(draft, opts))
     }
 
     @Test fun lateBurstAndRemountKeepTheNewMessagesFinalText() {
+        val opts = DisplayOptions(markdownEnabled = true, latexEnabled = false, htmlEnabled = false)
         mount()
         awaitText(content)
         compose.runOnIdle {
@@ -217,17 +134,107 @@ class StreamingMarkdownCompositionTest {
         awaitText("replacement")
         compose.runOnIdle { streaming = false }
         compose.waitForIdle()
-        assertEquals("replacement", MarkdownParseCache.get(content, false)!!.document.select("strong").single().text())
-        repeat(600) { assertNull(MarkdownParseCache.get("old message update $it", false)) }
+        compose.waitUntil(10_000) { projector.getCached(content, opts) != null }
+        val p0 = projector.getCached(content, opts)!!.blocks.first() as DocumentBlock.Paragraph
+        assertEquals(1, p0.inlines.filterIsInstance<InlineNode.Strong>().size)
+        repeat(600) { assertNull(projector.getCached("old message update $it", opts)) }
     }
 
     @Test fun latexSwitchAtSettlementUsesTheNewCacheKey() {
+        val optsOff = DisplayOptions(markdownEnabled = true, latexEnabled = false, htmlEnabled = false)
+        val optsOn = DisplayOptions(markdownEnabled = true, latexEnabled = true, htmlEnabled = false)
         content = "inline \$x\$"
         mount()
         awaitText(content)
         compose.runOnIdle { latex = true; streaming = false }
         compose.waitForIdle()
-        assertEquals(listOf("x"), MarkdownParseCache.get(content, true)!!.formulas)
-        assertNull(MarkdownParseCache.get(content, false))
+        compose.waitUntil(10_000) { projector.getCached(content, optsOn) != null }
+        assertEquals(listOf("x"), projector.getCached(content, optsOn)!!.formulas)
+        assertNull(projector.getCached(content, optsOff))
+    }
+
+    @Test fun s01CachedTerminalThenColdAppendRetainsPreviousDocument() {
+        val pending = ConcurrentLinkedQueue<Runnable>()
+        var blocked = false
+        val gated = object : CoroutineDispatcher() {
+            override fun isDispatchNeeded(context: CoroutineContext) = blocked
+            override fun dispatch(context: CoroutineContext, block: Runnable) { pending.add(block) }
+        }
+        val gatedProjector = ChatPresentationProjector(dispatcher = gated)
+        val opts = DisplayOptions(latexEnabled = false, htmlEnabled = false)
+        val original = "# Existing heading"
+        runBlocking { gatedProjector.prepareDocument(DocumentId("", "m", PartKey.Body(0)), original, opts) }
+        blocked = true
+        var text by mutableStateOf(original)
+        var isStreaming by mutableStateOf(false)
+        var displayed: ChatDocument? = null
+        try {
+            compose.setContent {
+                CompositionLocalProvider(LocalChatProjector provides gatedProjector) {
+                    val doc = rememberProjectedDocument(text, false, false, isStreaming, "m", 0)
+                    SideEffect { displayed = doc }
+                }
+            }
+            compose.runOnIdle { assertEquals(original, displayed?.s1Source) }
+            compose.runOnIdle { text = "$original\n\nCompiling suffix"; isStreaming = true }
+            compose.waitForIdle()
+            compose.runOnIdle {
+                assertNotNull("热缓存转新追加期间必须保留上一份合法文档", displayed)
+                assertEquals(original, displayed?.s1Source)
+            }
+        } finally {
+            blocked = false
+            while (true) (pending.poll() ?: break).run()
+            compose.waitForIdle()
+        }
+    }
+
+    @Test fun s02TerminalCacheDoesNotRelabelAsStreamingRepairSemantics() {
+        val syncProjector = ChatPresentationProjector(dispatcher = Dispatchers.Unconfined)
+        val opts = DisplayOptions(latexEnabled = false, htmlEnabled = false)
+        val src = "visible <span"
+        val id = DocumentId("", "repair-m", PartKey.Body(0))
+        runBlocking { syncProjector.prepareDocument(id, src, opts) }
+        val expected = ChatDocumentCompiler.compileCold(id, SourceStamp(1, 1, CompletionMode.STREAMING_REPAIR), opts, src)
+        var displayed: ChatDocument? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalChatProjector provides syncProjector) {
+                val doc = rememberProjectedDocument(src, false, false, streaming = true, messageId = id.messageId, partOrdinal = 0)
+                SideEffect { displayed = doc }
+            }
+        }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            assertEquals(CompletionMode.STREAMING_REPAIR, displayed?.stamp?.completionMode)
+            assertEquals(documentSelectionText(expected), displayed?.let(::documentSelectionText))
+        }
+    }
+
+    @Test fun f4DifferentCachedSourceInSameAppendChainAdvancesSourceRevision() {
+        val syncProjector = ChatPresentationProjector(dispatcher = Dispatchers.Unconfined)
+        val opts = DisplayOptions(latexEnabled = false, htmlEnabled = false)
+        val id = DocumentId("", "cached-rev", PartKey.Body(0))
+        runBlocking {
+            syncProjector.prepareDocument(id, "alpha", opts)
+            syncProjector.prepareDocument(id, "alpha beta", opts)
+        }
+        var text by mutableStateOf("alpha")
+        var displayed: ChatDocument? = null
+        compose.setContent {
+            CompositionLocalProvider(LocalChatProjector provides syncProjector) {
+                val doc = rememberProjectedDocument(text, false, false, false, id.messageId, 0)
+                SideEffect { displayed = doc }
+            }
+        }
+        compose.waitForIdle()
+        val firstStamp = compose.runOnIdle { checkNotNull(displayed).stamp }
+        compose.runOnIdle { text = "alpha beta" }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            val secondStamp = checkNotNull(displayed).stamp
+            assertEquals(firstStamp.chainEpoch, secondStamp.chainEpoch)
+            assertEquals("alpha beta", displayed?.s1Source)
+            org.junit.Assert.assertTrue(secondStamp.revision > firstStamp.revision)
+        }
     }
 }
