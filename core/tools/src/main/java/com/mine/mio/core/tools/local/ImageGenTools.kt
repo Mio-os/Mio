@@ -38,7 +38,7 @@ class ImageGenTool(
     // 落盘目录：filesDir/upload/（附件真相目录，孤儿回收与备份免费复用）。
     private val dir: File,
     private val media: MediaRepository? = null,
-    private val mediaJobs: MediaJobProvider? = null,
+    private val mediaJobs: MediaJobProvider,
 ) : Tool {
 
     private val simple = com.mine.mio.core.domain.generation.SimpleImageGenerationService(modelRepo, providerRepo, imageGenRepo)
@@ -46,7 +46,8 @@ class ImageGenTool(
     override val definition = ToolDefinition(
         name = "generate_image",
         description = "生成一张图片并直接展示给用户。需要视觉内容（插画/场景图/人物立绘/配图）时调用；" +
-            "prompt 用自然语言具体描述画面：主体、场景、风格、构图。可选 background=true 转为后台作业立即返回。",
+            "prompt 用自然语言具体描述画面：主体、场景、风格、构图。默认同步等待出图后返回；" +
+            "仅显式传入 background=true 时转后台并返回 job_id。后台作业" + MEDIA_BACKGROUND_DESCRIPTION,
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -63,14 +64,14 @@ class ImageGenTool(
                         "background",
                         buildJsonObject {
                             put("type", "boolean")
-                            put("description", "设为 true 时转入后台作业立即返 job_id；默认 false 前台等待出图")
+                            put("description", "默认 false，同步等待出图；仅显式设为 true 时后台执行并返回 job_id，完成后默认自动通知，不要反复查询")
                         },
                     )
                     put(
                         "notify",
                         buildJsonObject {
                             put("type", "boolean")
-                            put("description", "仅 background=true 生效：完成后是否自动回流唤醒本会话，默认 true")
+                            put("description", "仅 background=true 生效：完成或失败后是否自动通知本会话；默认开启，静默运行默认关闭")
                         },
                     )
                 },
@@ -85,9 +86,7 @@ class ImageGenTool(
         val prompt = (arguments["prompt"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content?.trim().orEmpty()
         if (prompt.isBlank()) return@withContext ToolResultContent("❌ 缺少参数 prompt。", isError = true)
         val background = (arguments["background"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.equals("true", ignoreCase = true) == true
-        val notify = (arguments["notify"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.let {
-            !it.equals("false", ignoreCase = true)
-        } ?: !call.context.silentBackgroundJobs
+        val notify = arguments.mediaNotify(call.context)
 
         val runtime = resolveSessionRuntime(call.sessionId.takeIf { it.isNotBlank() } ?: selection.selectedSessionId.value, selection, sessionRepo, assistantRepo, call.runtimeConfig)
             ?: return@withContext ToolResultContent("❌ 当前未选中助手，无法生成图片。", isError = true)
@@ -116,10 +115,9 @@ class ImageGenTool(
             }
             ToolResultContent("❌ $message。", isError = true)
         }
-        if (background && mediaJobs != null) {
-                    val jobId = mediaJobs.startImageJob(prompt, call.sessionId, call.context, notify, execute = ::runOnce)
-            val tail = if (notify) "完成后将自动回流产物引用到本会话。" else "已设为静默（不自动回流），可用 job_list / job_output 查看。"
-            return@withContext ToolResultContent("已转入后台生图作业 job_id=$jobId。$tail")
+        if (background) {
+            val jobId = mediaJobs.startImageJob(prompt, call.sessionId, call.context, notify, execute = ::runOnce)
+            return@withContext ToolResultContent("已提交后台生图作业 job_id=$jobId。${mediaBackgroundInstruction(notify)}")
         }
         runOnce()
     }
@@ -135,5 +133,5 @@ fun imageTools(
     imageGenRepo: ImageGenerationRepository,
     dir: File,
     media: MediaRepository? = null,
-    mediaJobs: MediaJobProvider? = null,
+    mediaJobs: MediaJobProvider,
 ): List<Tool> = listOf(ImageGenTool(selection, assistantRepo, sessionRepo, modelRepo, providerRepo, imageGenRepo, dir, media, mediaJobs))

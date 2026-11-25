@@ -136,6 +136,7 @@ class ImageGenToolTest {
         return ImageGenTool(
             selection, FakeAssistantRepo(assistant), sessionRepo,
             FakeModelRepo(model), FakeProviderRepo(provider), repo, dir,
+            mediaJobs = MediaJobProvider(),
         )
     }
 

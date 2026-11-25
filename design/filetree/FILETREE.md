@@ -2371,11 +2371,11 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── GoogleUrl.kt · 查询 URL 拼装与钳制（纯 Kotlin：num/page 1–10、tbs 时间过滤五档、site 拼进 q、lr/hl/gl、tbm=nws/isch、uploadbyurl 编码）
 │   │   │   │   ├── GoogleJson.kt · 抽取回执解析与格式化（纯 Kotlin：SERP/图搜/Lens → 结果文本；blockedMessage 识别 /sorry/ 与异常流量文本；rawOf + fallbackText 兜底文案）
 │   │   │   │   └── GoogleCache.kt · 结果缓存 TTL 10min（SynchronizedLruCache 32 条）+ google.com 同域冷却闸（时钟注入可测）
-│   │   │   ├── local/VideoGenerationTools.kt · 视频生成与查询，按会话和调用归属返回完成视频的真实引用与生产工具身份。
+│   │   │   ├── local/VideoGenerationTools.kt · 视频固定后台提交与会话任务查询，携带通知策略、停止轮询提示和产物引用。
 │   │   │   ├── local/ComfyAttachments.kt
-│   │   │   ├── local/ComfyImageQuery.kt
-│   │   │   ├── local/AdvancedImageGenTools.kt · 高级生图与 ComfyUI 生成工具，携带生产工具来源并交付生成结果。
-│   │   │   ├── local/ImageGenTools.kt · 普通生图工具，支持同步展示图片与携带运行来源的后台生成。
+│   │   │   ├── local/ComfyImageQuery.kt · 查询本会话 ComfyUI 图片任务与作品，提示只在主动查进度或排障时使用。
+│   │   │   ├── local/AdvancedImageGenTools.kt · 高级图片统一后台生成，HTTP 与 ComfyUI 共用通知和回执契约。
+│   │   │   ├── local/ImageGenTools.kt · 普通图片默认同步等待，仅显式 background=true 转入后台并自动回报。
 │   │   │   ├── local/ReadImageTool.kt · 读图组工具，将本地图片降采样后回传。
 │   │   │   ├── local/AgentControlTools.kt · 子代理控制面三件（agent 组，#72 M2 + M8）：agent_list〔observeChildren + runningIds 运行态〕/ agent_send〔续话落到子会话——上下文不丢，拒运行中·他属·不存在；**M8 + summary（≤60 字，摘要先上子代理实时卡「📩 …」，开跑后被输出自然接替**〕/ agent_interrupt〔在飞真停 + 空闲幂等〕
 │   │   │   ├── local/AgentRunTool.kt · 校验并后台派遣子代理，可携带父会话历史。require_result 声明最终答复依赖本次执行，受理后通知父循环等待对应回执。
@@ -2391,6 +2391,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── local/JobControlTools.kt · 后台作业通用分片读输出（job_output）与取消（job_cancel）工具。
 │   │   │   ├── local/MediaJobProvider.kt · 聚合后台图片、视频及 ComfyUI 作业，关联运行来源并交付真实终态产物。
 │   │   │   ├── local/MediaTaskSettlements.kt · 媒体作业来源登记与终态领取，合并提交回读和状态流的完成竞争。
+│   │   │   ├── local/MediaToolFeedback.kt · 媒体工具通知描述、JSON 回执与工作流宿主参数分离。
 │   │   │   ├── local/SessionSearchTool.kt · 会话检索工具（#72 M3，session 组）：session_search 单件——消息全文（跨会话，命中带会话标题/角色/分片类型/片段）+ 事件日志模式（in_events=true 翻本会话执行记录；缺省回退当前会话）；limit 1..30 缺省 10
 │   │   │   ├── local/SearchToolsTool.kt · 工具池搜索、统一准入过滤与会话级揭示激活。
 │   │   │   ├── local/AgentBackgroundJobs.kt · 管理父会话派遣容量、子会话创建与历史分叉，向派遣工具返回子会话 ID 及受理的执行 ID。
@@ -2443,7 +2444,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── local/VercelToolsTest.kt · DeepSeek 工具名、可用池、分发及输入校验测试。
 │   │       ├── local/VideoToolDispatchTest.kt · Chat、流程、重复派发和跨会话查询测试。
 │   │       ├── local/DualImageDispatchTest.kt · 双工具常驻组合、双绑定和零跨侧调用矩阵。
-│   │       ├── local/ImageGenToolTest.kt · generate_image 失败矩阵 + 成功路径单测（11 例，2026-10-18）：缺 prompt / 未选中助手 / 未绑定生图模型 / 绑定模型悬空 / 提供商悬空 / 非 OpenAI 兼容 / 生成异常转可读文本 / 未知格式字节报落盘失败（以上全 ❌ 绝不抛）+ 成功落盘且回显 file URI 与文件名（images 单元素 = 展示通道、text 内嵌同名同 URI + Markdown 引导、@TempDir 落单文件字节全等）/ 文件名格式 gen_前缀时间戳随机段嗅探扩展名 / JPEG 嗅探 .jpg；fakes 复刻各仓库最小面 + 真 ChatSelection（FakeSelectionStore 启动快照 priming）
+│   │       ├── local/ImageToolAsyncTest.kt · 普通图片同步与显式后台、高级图片固定后台、返回时序与终态回报测试。
+│   │       ├── local/ComfyToolAsyncTest.kt · ComfyUI 图片视频通知参数、工作流字段归属、异步回执与查询提示测试。
+│   │       ├── local/ImageGenToolTest.kt · 普通图片参数、配置失败、成功落盘与产物引用测试。
 │   │       ├── local/google/ · 谷歌纯逻辑单测（#83，25 例全 JVM 零 Android）：GoogleUrlTest 10 例（URL 拼装/关键词编码/site 拼进 q/tbs 映射/start 翻页/语言地区/条数页码钳制/tbm 通道/uploadbyurl 编码/时间过滤五档）+ GoogleJsonTest 8 例（SERP 与新闻格式化/来源时间行/空结果与坏 JSON 回 null/图搜双链/Lens 概览匹配商品/sorry 页与异常流量识别/raw 兜底字段/空 raw 文案）+ GoogleCacheTest 7 例（TTL 命中与过期/同键覆盖/冷却窗口/LRU 逐出/clear/fresh 标记）
 │   │       ├── local/webgrab/ · 网页抓取纯逻辑单测（65 例，全 JVM 零 Android）：WebGrabFilterTest 18 例（第 3 参 N/区间/开区间/越界夹紧/非法格式，第 4 参行区间/正则三种写法/捕获组/跨行/坏正则，先截取后脚本的语义顺序，tidyMarkdown 折叠空行·全角空格·围栏保护·列表缩进）+ WebGrabComposerTest 11 例（四参处理顺序、HTML 档逐字不清洗、头尾文案、空内容/无命中/坏正则的可读失败）+ WebGrabHeadersTest 11 例（UA 只剥 wv 保真实版本、带端口站点根、目标页带 Referer 与语言、预热不带 Referer、429/403/503 判拒绝且可重试、404/500 不重试）+ WebGrabRetryPolicyTest 7 例（正常页不重试、首次 429/403/503 预热重取、第二次仍拒则报错、预热完成复位、取不出站点根直接报错）+ WebGrabScriptTest 7 例（三档都写同一 buffer 并回长度、HTML 档无清洗标志物、Markdown 关 br 硬换行、turndown 缺失拒拼装、格式解析）+ WebGrabJsUnescapeTest 6 例（中文与转义还原、非字面量原样、不完整转义不吞字符、20 万字大串）+ WebGrabUrlTest 5 例（补 https、协议大小写归一、file/content/javascript/data 全拒）
 │   │       └── local/AgentToolTestSupport.kt · 子代理工具测试共用的模型流、会话、助手、消息和分叉仓库，以及返回受理执行 ID 的任务夹具。
