@@ -26,7 +26,15 @@ internal data class MarkdownDisplayInputs(
     val skin: DisplaySkinHandle?,
     val macro: DisplayMacroEvaluator?,
     val macroStamp: String = macro?.contextStamp.orEmpty(),
-)
+) {
+    fun sameRenderKey(other: MarkdownDisplayInputs): Boolean {
+        if (latex != other.latex) return false
+        val stamp = skin?.takeIf { it.scripts.isNotEmpty() }?.scriptsStamp
+        val otherStamp = other.skin?.takeIf { it.scripts.isNotEmpty() }?.scriptsStamp
+        if (stamp != otherStamp) return false
+        return stamp == null || macroStamp == other.macroStamp
+    }
+}
 
 // The visible row owns this value, regardless of what the volatile LRU and disk store evict.
 internal class PreparedMarkdown(
@@ -87,6 +95,19 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
     suspend fun warm(session: String, messages: List<ChatMessage>, depths: (Int) -> Int) {
         val inputs = displayBySession[session] ?: return
         messages.forEachIndexed { index, message -> prepare(session, message, depths(index), inputs) }
+    }
+
+    suspend fun warmWith(
+        session: String,
+        messages: List<ChatMessage>,
+        indices: Iterable<Int>,
+        inputs: MarkdownDisplayInputs,
+        newerCount: Int = 0,
+    ) {
+        for (index in indices) {
+            val message = messages.getOrNull(index) ?: continue
+            prepare(session, message, messages.lastIndex - index + newerCount, inputs)
+        }
     }
 
     fun complete(session: String, replyId: String, parts: List<ChatMessagePart>, latex: Boolean) {

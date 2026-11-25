@@ -51,6 +51,12 @@ class DisplaySkinHandle internal constructor(
         }
         store.record(sessionKey, messageId, entries)
     }
+
+    override fun equals(other: Any?): Boolean = other is DisplaySkinHandle &&
+        scriptsStamp == other.scriptsStamp && sessionKey == other.sessionKey && store === other.store
+
+    override fun hashCode(): Int = (scriptsStamp.hashCode() * 31 + (sessionKey?.hashCode() ?: 0)) * 31 +
+        System.identityHashCode(store)
 }
 
 // ChatScreen 装配用工厂：脚本表指纹一次算。

@@ -15,9 +15,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 
 // 显示端正则脚本流：任一绑定脚本（助手私有 / 预设内置 / 引用全局）编辑、增删、启停 → 流重发射 → 渲染端即时换肤。
 // 三级收集与 prompt 侧同口径（注入模式唯一权威）：预设内置只在 PRESET 收集；助手私有与引用全局不受模式影响。
@@ -25,7 +27,8 @@ import kotlinx.coroutines.flow.map
 @Composable
 internal fun ChatDisplayScripts.currentFor(viewModel: ChatViewModel, session: String?): List<RegexScript>? {
     val retained = viewModel.scriptSnapshot ?: return scripts.collectAsStateWithLifecycle(initialValue = null).value
-    return retained.collectAsStateWithLifecycle().value?.takeIf { it.session == session }?.scripts
+    val live = retained.collectAsStateWithLifecycle().value
+    return if (live != null && live.session == session) live.scripts else cachedFor(session)
 }
 
 internal data class DisplayScriptSnapshot(val session: String?, val scripts: List<RegexScript>)
@@ -38,11 +41,26 @@ class ChatDisplayScripts(
     private val regexRepo: RegexRepository,
     private val sessionRepo: SessionRepository,
 ) {
+    private val cacheLock = Any()
+    private val cachedBySession = LruMap<String, List<RegexScript>>(16)
+
+    internal fun cachedFor(session: String?): List<RegexScript>? = synchronized(cacheLock) {
+        cachedBySession[session.orEmpty()]
+    }
+
+    internal suspend fun warm(session: String): List<RegexScript> {
+        val config = if (session.isBlank()) flowOf(null) else sessionRepo.observeById(session).map { it?.config }
+        return scriptsFor(config).first().also { putCached(session, it) }
+    }
+
+    private fun putCached(session: String?, list: List<RegexScript>) {
+        synchronized(cacheLock) { cachedBySession[session.orEmpty()] = list }
+    }
 
     // 当前会话的配置快照（null = 新聊天未落库态 ⇒ effectiveConfig 回退助手当前值一次）。
     internal val snapshots = selection.selectedSessionId.flatMapLatest { sid ->
         val config = if (sid.isNullOrBlank()) flowOf(null) else sessionRepo.observeById(sid).map { it?.config }
-        scriptsFor(config).map { DisplayScriptSnapshot(sid, it) }
+        scriptsFor(config).map { DisplayScriptSnapshot(sid, it) }.onEach { putCached(it.session, it.scripts) }
     }
     val scripts: Flow<List<RegexScript>> = snapshots.map { it.scripts }
 

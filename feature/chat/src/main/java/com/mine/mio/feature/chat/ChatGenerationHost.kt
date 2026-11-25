@@ -169,5 +169,16 @@ internal class ChatGenerationHost(
     internal fun launchInternal(block: suspend CoroutineScope.() -> Unit) { scope.launch(block = block) }
     internal val hostApplication: Application get() = application
     internal val attachmentsSnapshot: List<ChatMessagePart> get() = _uiState.value.attachments
+    private var prefetchJob: kotlinx.coroutines.Job? = null
+    internal fun prefetchSession(id: String, scripts: ChatDisplayScripts?) {
+        if (id.isBlank() || id == _uiState.value.sessionId) return
+        prefetchJob?.cancel()
+        prefetchJob = scope.launch {
+            val prefs = settingsRepo.preferenceSettingsSnapshot()
+            val list = scripts?.warm(id).orEmpty()
+            val skin = if (list.isEmpty()) null else com.mine.mio.feature.chat.message.displaySkinHandle(list, id, skinSnapshots)
+            sessions.prefetch(id, prefs.markdown, prefs.latex, skin)
+        }
+    }
     fun onLoadPage(older: Boolean) { scope.launch { kotlinx.coroutines.yield(); sessions.loadPage(older) } }
 }
