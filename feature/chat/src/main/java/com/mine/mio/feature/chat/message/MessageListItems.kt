@@ -42,7 +42,6 @@ internal fun LazyListScope.messageItems(
     onEdit: (String, String) -> Unit,
     onExpandEdit: ((String, String) -> Unit)? = null,
     // 完成折盒读位延后（仅作用末条）
-    foldHold: Boolean = false,
     ttsController: TtsPlaybackController? = null,
     ttsState: TtsPlaybackState? = null,
     // 等待指示器：请求在途无 chunk 期间为真
@@ -139,7 +138,6 @@ internal fun LazyListScope.messageItems(
                 // 流式中的末条：快捷栏整个隐藏（无占位，2026-11-11 拆占位令），生成结束原地长出
                 streaming = generating && isLast,
                 // 读位延后折：只在「末条刚结束、用户还在读」的窗口里生效
-                foldHold = if (isLast) foldHold else false,
                 // 朗读相位与开关（text 由气泡侧从 parts 提取——朗读面与复制面同源）
                 ttsPhase = ttsPhase,
                 flowRun = flowRun.takeIf { message.role == ChatRole.Assistant },

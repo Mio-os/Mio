@@ -38,8 +38,6 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
-import com.mine.mio.feature.chat.message.LocalListAnchor
-import com.mine.mio.feature.chat.message.rememberReadingToken
 import com.mine.mio.feature.chat.message.trackReadBlock
 import com.mine.mio.feature.chat.message.restoredExpansion
 import com.mine.mio.feature.chat.message.rememberReadExpansion
@@ -100,9 +98,6 @@ internal fun ProcessFoldRow(
     val initialExpansion = restoredExpansion(-1) ?: false
     var expanded by rememberSaveable { mutableStateOf(initialExpansion) }
     rememberReadExpansion(-1, expanded)
-    // 只有用户点过才算读位（saveable 恢复的展开不阻塞流式跟随）
-    var userToggled by remember { mutableStateOf(false) }
-    rememberReadingToken(active = expanded && userToggled, listAnchor = LocalListAnchor.current, detachFollow = false)
     val expansion = rememberManualExpansion()
     val activity = remember(steps) { segmentActivityOf(steps) }
     val videoTools = remember(steps) {
@@ -111,20 +106,21 @@ internal fun ProcessFoldRow(
     val imageTools = remember(steps) {
         steps.filterIsInstance<ChatMessagePart.Tool>().filter { it.name == "generate_image_advanced" && !it.running }
     }
-    Column(modifier = modifier.fillMaxWidth().trackReadBlock(-1)) {
-        FoldHeader(
-            activity = activity,
-            expanded = expanded,
-            onToggle = {
-                userToggled = true
-                expansion.toggle(expanding = !expanded)
-                expanded = !expanded
-            },
-        )
-        videoTools.forEach { VideoTaskCard(it.content) }
-        imageTools.forEach { ComfyImageTaskCard(it.content) }
-        RevealBox(visible = expanded, releaseWhenClosed = true, expansion = expansion) {
-            ProcessSteps(steps, hazeState)
+    HomeProcessContent { recovery ->
+        Column(modifier = modifier.fillMaxWidth().trackReadBlock(-1).then(recovery)) {
+            FoldHeader(
+                activity = activity,
+                expanded = expanded,
+                onToggle = {
+                    expansion.toggle(expanding = !expanded)
+                    expanded = !expanded
+                },
+            )
+            videoTools.forEach { VideoTaskCard(it.content) }
+            imageTools.forEach { ComfyImageTaskCard(it.content) }
+            RevealBox(visible = expanded, releaseWhenClosed = true, expansion = expansion) {
+                ProcessSteps(steps, hazeState)
+            }
         }
     }
 }
@@ -132,7 +128,7 @@ internal fun ProcessFoldRow(
 @Composable
 private fun ProcessSteps(steps: List<ChatMessagePart>, hazeState: HazeState?) {
     val chain = remember(steps) { pairToolImages(steps) }
-    val entry = rememberStreamEntryScope(steps)
+    val entry = rememberStreamEntryScope()
     Column(Modifier.fillMaxWidth()) {
         chain.forEachIndexed { index, step ->
             // 工具在原步骤回填，配对的回显图片不占步骤序号。同名调用各有自己的展开状态。

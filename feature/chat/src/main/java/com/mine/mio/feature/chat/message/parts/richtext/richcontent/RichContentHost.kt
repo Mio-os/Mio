@@ -68,7 +68,6 @@ internal class RichContentHost(
     private var vhBroken: Boolean? = null // 进程级校准：本机 WebView 的 vh 通道坏否（见 RichViewportContract）
     private val _activation = MutableStateFlow<RichActivation?>(null)
     val activation: StateFlow<RichActivation?> = _activation
-    private var activationReading: (() -> Unit)? = null
 
     init {
         scope.launch { store.sweep() } // 宿主 init 一次（方案 §3.7：文件数帽 + 字节帽 + 孤儿）
@@ -105,9 +104,7 @@ internal class RichContentHost(
     }
 
     // SVG 来自 Mermaid 快照。HTML 全屏直接使用代码块提交的全文。
-    fun requestActivation(request: RichActivationRequest, onReadingEnd: (() -> Unit)? = null) {
-        releaseActivationReading()
-        activationReading = onReadingEnd
+    fun requestActivation(request: RichActivationRequest) {
         mermaidEngine.invalidate()
         _activation.value = when (request) {
             is RichActivationRequest.Mermaid ->
@@ -117,7 +114,6 @@ internal class RichContentHost(
     }
 
     fun dismiss() {
-        releaseActivationReading()
         _activation.value = null
         activationSession.endActivation() // 代次作废：迟到撤罩/超时回调全弃（边界 3）
         wiring.panelSource = null // 激活卡片源同口径下回空供
@@ -126,14 +122,6 @@ internal class RichContentHost(
         // 激活后实例污染（attach→detach 后渲染器视口滞留）⇒ 收层即销毁。
         mermaidEngine.invalidate()
         scope.launch { destroySharedWebView() } // 下一轮主线程 = compose 先收层
-    }
-
-    // 替换/关闭/视图树销毁共用释放口；旧激活层迟到的销毁不能释放新层的读位。
-    fun releaseActivationReading(expected: RichActivation? = null) {
-        if (expected != null && _activation.value !== expected) return
-        val release = activationReading ?: return
-        activationReading = null
-        release()
     }
 
     private fun destroySharedWebView() {
@@ -217,7 +205,6 @@ internal class RichContentHost(
     private fun handleRenderProcessGone(view: WebView): Boolean {
         if (view === webView) {
             MineLog.w(TAG, "WebView 渲染进程崩溃：销毁重建（在飞任务转失败，D5）")
-            releaseActivationReading()
             _activation.value = null // 激活中崩溃 → 收层（重建零语义损失）
             activationSession.endActivation() // 代次作废（崩溃实例的一切迟到回调全弃）
             mermaidEngine.invalidate() // A 在飞即刻 Failed ⇒ 降级源码卡

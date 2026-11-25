@@ -16,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -44,9 +43,6 @@ internal fun RichContentActivationLayer(
     val activation by host.activation.collectAsStateWithLifecycle()
     val live by host.activationLiveState.collectAsStateWithLifecycle()
     val act = activation ?: return
-    DisposableEffect(host, act) {
-        onDispose { host.releaseActivationReading(act) }
-    }
     Dialog(
         onDismissRequest = host::activationBack, // 手势返回 = 页内回退；无历史吞掉（退出只认左上钮）
         properties = DialogProperties(

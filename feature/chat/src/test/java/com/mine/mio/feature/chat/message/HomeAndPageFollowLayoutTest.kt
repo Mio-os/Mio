@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -120,10 +121,16 @@ class HomeAndPageFollowLayoutTest {
         val anchor = fixture.anchor()
         compose.mainClock.autoAdvance = false
         try {
+            lateinit var delivery: RecoveryTextDelivery
             compose.runOnUiThread {
-                fixture.placement.considerGrowth(fixture.placement.viewportHeight)
+                fixture.recovery = HomeTextRecovery(null, null)
+                delivery = fixture.recovery!!.begin()
+                fixture.scroll.restoreRead(true)
                 fixture.tailHeight += 400
             }
+            repeat(12) { frame() }
+            assertEquals("Unfinished presentation must retain the reader", anchor, fixture.anchor())
+            compose.runOnUiThread { delivery.release() }
             repeat(12) { frame() }
             assertFalse(fixture.follow.isFollowing)
             assertEquals(anchor, fixture.anchor())
@@ -141,21 +148,20 @@ class HomeAndPageFollowLayoutTest {
         }
     }
 
-    @Test fun smallLiveAppendEndsHomeProtectionAndLaterLargeGrowthStillFollows() {
+    @Test fun sourceEventEndsHomeProtectionAndLaterLargeGrowthStillFollows() {
         val fixture = mount(homeReturn = true)
         assertTrue(fixture.follow.protectsHomeRead)
         compose.mainClock.autoAdvance = false
         try {
             compose.runOnUiThread {
-                fixture.placement.considerGrowth(8, smallAppend = true)
+                fixture.placement.liveSource()
                 fixture.tailHeight += 4
             }
             repeat(50) { frame() }
-            assertFalse("Verified small live append ends the return-only guard", fixture.follow.protectsHomeRead)
+            assertFalse("Verified new live source ends the return-only guard", fixture.follow.protectsHomeRead)
             assertTrue(fixture.follow.isFollowing)
             assertAtTrueTail(fixture, "m4")
             compose.runOnUiThread {
-                fixture.placement.considerGrowth(fixture.placement.viewportHeight)
                 fixture.tailHeight += 500
             }
             repeat(16) { frame() }
@@ -167,7 +173,7 @@ class HomeAndPageFollowLayoutTest {
     }
 
     private fun mount(newerCount: Int = 0, homeReturn: Boolean = false): Fixture {
-        val fixture = Fixture(newerCount)
+        val fixture = Fixture(newerCount, homeReturn)
         compose.setContent {
             val density = LocalDensity.current
             val list = rememberLazyListState(4, TailScrollOffset)
@@ -191,15 +197,17 @@ class HomeAndPageFollowLayoutTest {
                 fixture.placement = placement
                 fixture.window = window
             }
+            CompositionLocalProvider(LocalHomeTextRecovery provides fixture.recovery) {
             MessageListScrollEffects(
                 scroll = scroll, sid = "home-and-page", savedScroll = null, probeSlot = 0,
                 bottomPaddingPx = 0f, sentMessageId = fixture.sentMessageId,
                 hasNewer = fixture.newerCount > 0, rowsPending = window.pending,
                 positions = remember { BodyReadPositions() }, messages = messages, rows = window.rows,
             )
+            }
             LazyColumn(
-                modifier = Modifier.width(360.dp).height(320.dp).nestedScroll(scroll.userInput),
-                state = list,
+                modifier = Modifier.width(360.dp).height(320.dp).then(rememberMessageScrollInputModifier(scroll.input)),
+                state = list, userScrollEnabled = false, overscrollEffect = null,
             ) {
                 items(window.rows.size, key = { window.rows[it].key(messages) }) { index ->
                     val row = window.rows[index]
@@ -226,9 +234,10 @@ class HomeAndPageFollowLayoutTest {
         compose.waitForIdle()
     }
 
-    private class Fixture(initialNewerCount: Int) {
+    private class Fixture(initialNewerCount: Int, homeReturn: Boolean) {
         var messages by mutableStateOf(sampleMessages(5))
         var newerCount by mutableIntStateOf(initialNewerCount)
+        var recovery by mutableStateOf(if (homeReturn) HomeTextRecovery(null, null) else null)
         var tailHeight by mutableIntStateOf(200)
         var sentMessageId by mutableStateOf<String?>(null)
         lateinit var list: LazyListState

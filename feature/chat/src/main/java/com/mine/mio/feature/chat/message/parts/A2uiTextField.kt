@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.chat.message.LocalListAnchor
-import com.mine.mio.feature.chat.message.rememberReadingToken
 
 // [Mio patch] A2UI 卡片 TextField 渲染器（2026-11-14）——替换官方 MaterialA2uiBasicCatalogV1TextField。
 // 理由：卡片里的输入框必须与全 App 同一件（`EditorTextField` 派发单行/多行），否则卡内框圆角 4dp、
@@ -55,7 +54,7 @@ internal object MioA2uiTextField : A2uiBasicCatalogV1.TextField {
         var draft by remember { mutableStateOf(external) }
         LaunchedEffect(external) { if (external != draft) draft = external }
         var focused by remember { mutableStateOf(false) }
-        rememberReadingToken(active = focused, listAnchor = LocalListAnchor.current)
+        val anchor = LocalListAnchor.current
 
         val longText = variant == A2uiBasicCatalogV1.TextField.Variant.LongText
         val error = a2uiFieldError(draft, checks) {
@@ -69,7 +68,10 @@ internal object MioA2uiTextField : A2uiBasicCatalogV1.TextField {
                 draft = it
                 onValueChange(it)
             },
-            modifier = modifier.fillMaxWidth().onFocusChanged { focused = it.hasFocus },
+            modifier = modifier.fillMaxWidth().onFocusChanged {
+                if (it.hasFocus && !focused) anchor?.enterReading()
+                focused = it.hasFocus
+            },
             minLines = if (longText) A2uiLongTextMinLines else 1,
             maxLines = if (longText) A2uiLongTextMaxLines else 1,
             enabled = enabled,

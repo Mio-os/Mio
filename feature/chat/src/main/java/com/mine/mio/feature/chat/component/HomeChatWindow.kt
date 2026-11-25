@@ -8,6 +8,7 @@ import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.LiveGeneration
 import com.mine.mio.feature.chat.withLive
 import com.mine.mio.feature.chat.message.SavedScroll
+import com.mine.mio.feature.chat.message.HomeTextRecovery
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
@@ -38,24 +39,37 @@ internal class HomeChatWindow {
     private var visible: Window? = null
     var departure: Window? = null
         private set
+    var returnSource: Window? = null
+        private set
 
     fun displayed(
         session: String, page: PreparedChatContent, markdown: Boolean, inputs: MarkdownDisplayInputs, media: MediaRepository?,
+        tail: ChatMessage? = page.messages.lastOrNull(),
     ) {
         val previous = visible
         if (previous != null && previous.session == session && previous.markdown == markdown &&
             previous.display.skin?.scriptsStamp == inputs.skin?.scriptsStamp &&
             previous.display.macroStamp == inputs.macroStamp && previous.display.latex == inputs.latex
         ) {
-            if (previous !== departure) previous.page = page
+            if (previous !== departure) { previous.page = page; previous.presentedTail = tail }
             return
         }
         val snapshot = inputs.copy(macro = inputs.macro?.forMessages(emptyList()))
-        visible = Window(session, page, markdown, snapshot, media)
+        visible = Window(session, page, markdown, snapshot, media).also { it.presentedTail = tail }
     }
 
     fun leave(session: String?) {
-        departure = visible?.takeIf { it.session == session }?.also { it.read = onDeparture?.invoke(it.session) }
+        departure = visible?.takeIf { it.session == session }?.also {
+            it.read = onDeparture?.invoke(it.session)
+            it.recovery = null
+        }
+        returnSource = null
+    }
+
+    fun captureReturnSource(messages: List<ChatMessage>) {
+        val trip = departure ?: return
+        if (trip.recovery == null) trip.recovery = HomeTextRecovery(trip.presentedTail, messages.lastOrNull())
+        returnSource = trip
     }
 
     fun returned() { departure = null }
@@ -66,6 +80,8 @@ internal class HomeChatWindow {
     ) {
         var read: DepartureRead? = null
             internal set
+        internal var presentedTail: ChatMessage? = page.messages.lastOrNull()
+        internal var recovery: HomeTextRecovery? = null
         private var revision = 0L
 
         // The normal window reload already prepares media and skin data before publication.

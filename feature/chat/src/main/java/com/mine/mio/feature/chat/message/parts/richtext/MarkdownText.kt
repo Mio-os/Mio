@@ -33,6 +33,7 @@ import com.mine.mio.feature.chat.message.ReadPart
 import com.mine.mio.feature.chat.message.LocalReadOrdinal
 import com.mine.mio.feature.chat.message.inlineSelectionText
 import com.mine.mio.feature.chat.message.trackReadBlock
+import com.mine.mio.feature.chat.message.reportRecoveryText
 import com.mine.mio.feature.chat.message.parts.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.LocalFinishingReply
 import com.mine.mio.feature.chat.message.parts.LocalFullReplyBody
@@ -75,7 +76,7 @@ fun MarkdownText(
                 style = style,
                 color = color,
                 overflow = TextOverflow.Visible,
-                modifier = modifier,
+                modifier = modifier.reportRecoveryText(content),
             )
         } else {
             val part = LocalReadPart.current
@@ -86,12 +87,13 @@ fun MarkdownText(
             if (artifact == null) {
                 val text = if (paginate && !bodyStreaming) content.take(UncachedBodyPreviewChars) else content
                 if (slice == null || slice.range.first == 0) {
-                    PlainMarkdownText(text = text, color = color, style = style, modifier = modifier)
+                    PlainMarkdownText(text = text, color = color, style = style, modifier = modifier.reportRecoveryText(text))
                 }
                 return@ProvideTextStyle
             }
             // #40 HTML 空白语义：块距全走样式（12dp ≈ 半行高），空白行字符不再供给间距；纯空白节点不产出组合件。
-            Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(MarkdownBlockGap)) {
+            Column(modifier = modifier.reportRecoveryText(artifact.sourceText ?: content.takeIf { prepared != null }),
+                verticalArrangement = Arrangement.spacedBy(MarkdownBlockGap)) {
                 CompositionLocalProvider(
                     LocalRichBlockOrdinals provides artifact.preOrdinals,
                     LocalRichNodeIndex provides artifact.nodeIndex,

@@ -23,6 +23,13 @@ internal class ChatTimelineWriter(
     // 指定会话的在飞生成态（UI 派生叠加用）。
     fun liveFor(sessionId: String?): LiveGeneration? = _live.value.liveFor(sessionId)
 
+    // Return sampling includes the coalescer's current source without publishing or flushing it.
+    fun sourceSnapshot(sessionId: String): LiveGeneration? {
+        val live = liveFor(sessionId) ?: return null
+        val parts = coalescer.snapshotParts(live.replyId) ?: return live
+        return if (parts === live.parts) live else live.copy(parts = parts)
+    }
+
     // 令牌维度的在飞态：收尾方（launcher）要在摘除前取「本轮所属会话」——插话送达按它走，不读显示态。
     fun live(token: String): LiveGeneration? = _live.value[token]
 

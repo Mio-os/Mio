@@ -134,11 +134,11 @@ class MessageScrollInputLayoutTest {
         }
     }
 
-    @Test fun explicitReturnWinsWhileAnExistingReadingTokenKeepsItsContentOpen() {
+    @Test fun explicitReturnWinsWhileReadingContentRemainsOpen() {
         val fixture = mount()
         compose.runOnIdle { fixture.open = true }
         compose.waitForIdle()
-        assertTrue(fixture.reading.isReading)
+        assertTrue(fixture.open)
         assertFalse("The initial explicit reading action must detach", fixture.follow.isFollowing)
         val anchor = fixture.anchor()
         compose.runOnIdle { fixture.tailHeight += 500 }
@@ -149,13 +149,12 @@ class MessageScrollInputLayoutTest {
         compose.runOnIdle { fixture.scroll.requestBottom() }
         awaitTail(fixture)
         assertTrue(fixture.open)
-        assertTrue("Returning to follow must not force-close the reading content", fixture.reading.isReading)
         assertTrue(fixture.follow.isFollowing)
 
         compose.runOnIdle { fixture.tailHeight += 400 }
         awaitTail(fixture)
-        assertTrue("The existing token must not veto later automatic growth", fixture.follow.isFollowing)
-        assertTrue(fixture.open && fixture.reading.isReading)
+        assertTrue("Open content must not veto later automatic growth", fixture.follow.isFollowing)
+        assertTrue(fixture.open)
     }
 
     private fun mount(nested: Boolean = false): Fixture {
@@ -170,12 +169,8 @@ class MessageScrollInputLayoutTest {
             val scroll = remember { MessageScrollController(list, follow, touch) }
             val scope = rememberCoroutineScope()
             val inner = rememberScrollState(initial = 1_000)
-            val reading = remember { ReadingState() }
             val anchor = remember {
-                ListAnchor(onReadingStart = { token, detach ->
-                    reading.add(token)
-                    if (detach) scroll.read()
-                }, onReadingEnd = reading::remove, onIsReading = { reading.isReading })
+                ListAnchor(onRead = { scroll.read() })
             }
             SideEffect {
                 fixture.list = list
@@ -184,7 +179,6 @@ class MessageScrollInputLayoutTest {
                 fixture.scroll = scroll
                 fixture.scope = scope
                 fixture.inner = inner
-                fixture.reading = reading
             }
             MessageListScrollEffects(
                 scroll = scroll, sid = "input", savedScroll = null, probeSlot = 0,
@@ -192,8 +186,9 @@ class MessageScrollInputLayoutTest {
                 positions = remember { BodyReadPositions() }, messages = messages, rows = rows,
             )
             LazyColumn(
-                Modifier.width(360.dp).height(500.dp).trackListTouch(touch).nestedScroll(scroll.userInput),
+                Modifier.width(360.dp).height(500.dp).then(rememberMessageScrollInputModifier(scroll.input)),
                 state = list,
+                userScrollEnabled = false, overscrollEffect = null,
             ) {
                 items(4, key = { messages[it].id }) { index ->
                     val height = when (index) {
@@ -201,7 +196,9 @@ class MessageScrollInputLayoutTest {
                         3 -> fixture.tailHeight
                         else -> 160
                     }
-                    if (index == 3) rememberReadingToken(fixture.open, anchor, detachFollow = true)
+                    if (index == 3) {
+                        androidx.compose.runtime.LaunchedEffect(fixture.open) { if (fixture.open) anchor.enterReading() }
+                    }
                     val modifier = Modifier.fillMaxWidth().height(height.dp)
                     if (nested && index == 3) {
                         Box(modifier.testTag("inner").verticalScroll(inner)) {
@@ -242,7 +239,6 @@ class MessageScrollInputLayoutTest {
         lateinit var scroll: MessageScrollController
         lateinit var scope: CoroutineScope
         lateinit var inner: ScrollState
-        lateinit var reading: ReadingState
         fun anchor() = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
     }
 

@@ -45,18 +45,16 @@ class StreamFollowSettlingLayoutTest {
 
     @Test fun delayedCompletionLayoutKeepsFollowingBeyond600ms() = finishingSpring(4_000, 25)
 
-    @Test fun visibleWriterFinishesBeforeLateLayoutWithoutChangingFollowIntent() = finishingSpring(4_000, 25, writerFrames = 50)
+    @Test fun longQuietPeriodBeforeLateLayoutDoesNotChangeFollowIntent() = finishingSpring(4_000, 25, quietFrames = 50)
 
-    private fun finishingSpring(targetHeight: Int, delayedFrames: Int, writerFrames: Int = 0) {
+    private fun finishingSpring(targetHeight: Int, delayedFrames: Int, quietFrames: Int = 0) {
         val fixture = mount()
         compose.mainClock.autoAdvance = false
         try {
             compose.runOnUiThread {
-                if (writerFrames > 0) fixture.follow.visibleWriters = 1
                 fixture.generating = false
             }
-            repeat(writerFrames) { frame() }
-            compose.runOnUiThread { fixture.follow.visibleWriters = 0 }
+            repeat(quietFrames) { frame() }
             val started = compose.mainClock.currentTime
             // Final content preparation can deliver its layout after the generation flag ended.
             repeat(delayedFrames) { frame() }
@@ -75,7 +73,6 @@ class StreamFollowSettlingLayoutTest {
                 final.height > boundary.height)
             if (delayedFrames > 0) assertTrue("Late layout must leave >24dp of real growth after 600ms",
                 final.height - boundary.height > fixture.detachBand)
-            assertEquals("No text writer may keep the stream alive", 0, fixture.follow.visibleWriters)
             assertTrue("Generation must have ended", !fixture.generating)
             assertTrue("The size spring must keep following beyond 600ms: ${samples.firstOrNull { !it.following }}",
                 samples.all { it.following })
@@ -190,7 +187,7 @@ private class SettlingFixture {
             positions = positions, messages = messages, rows = rows)
         CompositionLocalProvider(LocalBodyStreaming provides generating, LocalStreamForeground provides foreground) {
             LazyColumn(Modifier.width(360.dp).height(500.dp).testTag("settling-list")
-                .trackListTouch(touch).nestedScroll(scroll.userInput), state = list) {
+                .then(rememberMessageScrollInputModifier(scroll.input)), state = list, userScrollEnabled = false, overscrollEffect = null) {
                 items(messages.size, key = { messages[it].id }) { index ->
                     val tail = index == messages.lastIndex
                     val motion = if (tail) Modifier.streamContentSize("revision-$revision") else Modifier

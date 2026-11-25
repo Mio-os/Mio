@@ -22,4 +22,16 @@ class LiveTextDeliveryTest {
         assertEquals(3, safeTextPrefixEnd(text, 3))
         assertEquals(4, safeTextPrefixEnd(text, 99))
     }
+
+    @Test fun denseLinesAndFormulaRowsRespectNaturalSourceBoundaries() {
+        val lines = "x\n".repeat(100)
+        val tex = List(80) { "x" }.joinToString("\\\\")
+        val nextLines = naturalTextPrefixEnd(lines, 0, 160, 16)
+        val nextTex = naturalTextPrefixEnd(tex, 0, 160, 16)
+        assertTrue(nextLines in 1 until 160)
+        assertTrue(nextTex in 1 until 160)
+        assertTrue(lines.take(nextLines).endsWith('\n'))
+        assertTrue(tex.take(nextTex).endsWith("\\\\"))
+        assertTrue(naturalTextPrefixEnd(lines, 0, 160, 48) > nextLines)
+    }
 }

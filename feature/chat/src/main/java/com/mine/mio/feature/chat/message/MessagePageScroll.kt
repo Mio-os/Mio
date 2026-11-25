@@ -10,6 +10,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 
@@ -55,6 +57,7 @@ internal fun rememberPageScroll(
     onLoadPage: (Boolean) -> Unit,
     onWarmPages: (Boolean) -> Unit,
     touch: ListTouchFlag,
+    input: MessageScrollInput,
     body: BodyPagingEdges,
     motion: PageRowMotion,
     pagePending: Boolean,
@@ -67,32 +70,31 @@ internal fun rememberPageScroll(
     val latestRows by rememberUpdatedState(rows)
     val pending by rememberUpdatedState(pagePending)
     val scope = rememberCoroutineScope()
-    return remember(state, touch, body, motion, interaction) {
+    return remember(state, touch, input, body, motion, interaction) {
         object : NestedScrollConnection {
             private val intent = PageScrollIntent()
             private var gesture = touch.gestureSerial
-            private var flingGesture = gesture
+            private var action = input.actionSerial
+            private val flings = mutableMapOf<Job, Pair<Int, Int>>()
             private var indexBefore = 0
             private var offsetBefore = 0
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 indexBefore = state.firstVisibleItemIndex
                 offsetBefore = state.firstVisibleItemScrollOffset
-                if (source == NestedScrollSource.UserInput && gesture != touch.gestureSerial) {
-                    gesture = touch.gestureSerial
-                    intent.stop()
-                }
                 return Offset.Zero
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                motion.record(consumed.y)
                 val moved = state.firstVisibleItemIndex != indexBefore || state.firstVisibleItemScrollOffset != offsetBefore
-                val delta = if (moved) consumed.y + available.y else available.y
+                val userInput = input.userInputInPacket
+                val ownConsumed = if (userInput) input.consumedInPacket else if (moved) consumed.y else 0f
+                motion.record(ownConsumed)
+                val delta = ownConsumed + available.y
                 if (delta == 0f) return Offset.Zero
                 val selection = interaction?.active as? MessageInteraction.Selecting
                 // Compose BringIntoView dispatches UserInput for its handle scroll, without a list touch.
-                if (selection != null && source == NestedScrollSource.UserInput && !touch.touching) {
+                if (selection != null && !userInput) {
                     val edge = body.nearest(earlier = delta > 0f, messageId = selection.message.id)
                     if (edge != null && !pending && edge.selectionRequest !== selection.menu) {
                         edge.selectionRequest = selection.menu
@@ -103,7 +105,13 @@ internal fun rememberPageScroll(
                     }
                     return Offset.Zero
                 }
-                intent.update(delta, source == NestedScrollSource.UserInput)
+                if (!userInput) return Offset.Zero
+                if (gesture != touch.gestureSerial || action != input.actionSerial) {
+                    gesture = touch.gestureSerial
+                    action = input.actionSerial
+                    intent.stop()
+                }
+                intent.update(delta, userInput = true)
                 val direction = intent.direction
                 if (direction == 0) return Offset.Zero
                 val earlier = direction > 0
@@ -137,12 +145,17 @@ internal fun rememberPageScroll(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                flingGesture = gesture
+                currentCoroutineContext()[Job]?.let { job ->
+                    val owner = gesture to action
+                    flings[job] = owner
+                    job.invokeOnCompletion { if (flings[job] === owner) flings.remove(job) }
+                }
                 return Velocity.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (flingGesture == gesture && !touch.touching) intent.stop()
+                val owner = currentCoroutineContext()[Job]?.let(flings::remove)
+                if (owner == (gesture to action) && !touch.touching) intent.stop()
                 return Velocity.Zero
             }
         }

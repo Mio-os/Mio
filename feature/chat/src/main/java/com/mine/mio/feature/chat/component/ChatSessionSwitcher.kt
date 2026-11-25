@@ -33,6 +33,7 @@ import com.mine.mio.feature.chat.ChatUiState
 import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.message.DisplaySkinHandle
 import com.mine.mio.feature.chat.message.LocalHomeReturnPresentation
+import com.mine.mio.feature.chat.message.LocalHomeTextRecovery
 import com.mine.mio.feature.chat.message.LocalMainTailId
 import com.mine.mio.feature.chat.message.LocalPendingTail
 import com.mine.mio.feature.chat.message.LocalTailChange
@@ -46,7 +47,6 @@ import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
-import com.mine.mio.feature.chat.message.pendingTailGrowth
 import com.mine.mio.feature.chat.message.rememberTailChange
 import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
@@ -132,6 +132,7 @@ internal fun ChatSessionSwitcher(
             }
         }
         val read = returning?.takeIf { it.session == sid }?.read
+        val recovery = (returning ?: homeWindow?.returnSource)?.takeIf { it.session == sid }?.recovery
         val sentBeforeReturn = remember(sid, read) { uiState.sentMessageId.takeIf { read != null } }
         val homeRead = remember(sid, read) { read?.resolve(cached.messages) }
         val prepared = rememberPreparedChatContent(
@@ -160,12 +161,13 @@ internal fun ChatSessionSwitcher(
                 SessionSlotStage.Blank -> Box(Modifier.fillMaxSize())
                 SessionSlotStage.Skeleton -> SessionLoadingSkeleton(innerPadding = innerPadding, contentTopInset = contentTopInset)
                 SessionSlotStage.Ready -> if (prepared != null) {
+                    recovery?.observePublication(prepared.messages)
                     CompositionLocalProvider(
                         LocalMainTailId provides prepared.messages.lastOrNull()?.id?.takeIf { active && homeWindow != null && prepared.newerCount == 0 },
                         LocalTailChange provides (if (active && homeWindow != null && prepared.newerCount == 0)
                             rememberTailChange(sid, prepared.messages.lastOrNull()) else null),
-                        LocalPendingTail provides (active && homeWindow != null &&
-                            pendingTailGrowth(prepared.messages.lastOrNull(), cached.messages.lastOrNull())),
+                        LocalHomeTextRecovery provides recovery,
+                        LocalPendingTail provides (recovery?.pending(prepared.messages.lastOrNull()) == true),
                         LocalHomeChatWindow provides homeWindow.takeIf { active },
                         LocalDepartureRead provides read,
                         LocalHomeReturnPresentation provides (returning != null && sid == returning.session && LocalNavForeground.current),

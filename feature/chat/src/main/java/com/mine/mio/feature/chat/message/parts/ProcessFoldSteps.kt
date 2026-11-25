@@ -97,13 +97,14 @@ private fun FoldThinkRow(part: ChatMessagePart.Thinking) {
 // 工具行：MCP 图标 + 工具名（+ diff 徽章）+ 点开参数/结果/diff/回显图（行内，不开弹窗）
 @Composable
 private fun FoldToolRow(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image>, hazeState: HazeState?) {
-    val diff = if (isDiffTool(part.name)) {
+    val diffResult = if (isDiffTool(part.name)) {
         key(part.name, part.arguments) {
-            produceState<ToolDiff?>(null) { value = loadToolDiff(part.name, part.arguments) }.value
+            produceState<LoadedToolDiff?>(null) { value = LoadedToolDiff(loadToolDiff(part.name, part.arguments)) }.value
         }
     } else {
         null
     }
+    val diff = diffResult?.value
     var expanded by rememberSaveable { mutableStateOf(false) }
     ThinkingStepRow(
         icon = {
@@ -131,10 +132,13 @@ private fun FoldToolRow(part: ChatMessagePart.Tool, images: List<ChatMessagePart
         contentVisible = expanded,
         releaseWhenClosed = true,
         content = {
+            ReportExpansionReady(identity = part.arguments, ready = !isDiffTool(part.name) || diffResult != null)
             FoldToolDetail(part, diff, images, hazeState)
         },
     )
 }
+
+private class LoadedToolDiff(val value: ToolDiff?)
 
 // 工具行内详情：diff 预览置顶 + 请求参数 + 响应内容 + 回显图（组件全复用旧弹窗同源）
 @Composable

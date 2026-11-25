@@ -32,6 +32,12 @@ class ChatViewModel internal constructor(
 
     internal val homeDeparture get() = homeWindow?.departure?.takeIf { it === host.sessions.homeDeparture }
 
+    internal fun captureHomeReturn(): HomeChatWindow.Window? {
+        val trip = homeDeparture ?: return null
+        homeWindow?.captureReturnSource(host.homeReturnSource(trip.session))
+        return trip
+    }
+
     internal fun openHome(navigate: () -> Unit) {
         homeWindow?.leave(uiState.value.sessionId)
         host.sessions.homeDeparture = homeWindow?.departure

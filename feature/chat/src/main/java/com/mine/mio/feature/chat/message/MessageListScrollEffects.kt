@@ -94,11 +94,13 @@ internal fun MessageListScrollEffects(
 
     val foreground = LocalNavForeground.current
     val pendingTail = LocalPendingTail.current
+    val recovery = LocalHomeTextRecovery.current
     SideEffect {
         scroll.foreground = foreground
         scroll.hasNewer = hasNewer
         scroll.rowsPending = rowsPending
         scroll.pendingTail = pendingTail
+        scroll.recovery = recovery
         scroll.bottomPadding = bottomPaddingPx
     }
 

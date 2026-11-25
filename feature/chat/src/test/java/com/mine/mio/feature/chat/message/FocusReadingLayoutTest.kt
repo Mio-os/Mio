@@ -87,12 +87,8 @@ class FocusReadingLayoutTest {
             }
             val touch = remember { ListTouchFlag() }
             val scroll = remember { MessageScrollController(list, follow, touch) }
-            val reading = remember { ReadingState() }
             val anchor = remember {
-                ListAnchor(onReadingStart = { token, detach ->
-                    reading.add(token)
-                    if (detach) { fixture.readingStarts++; scroll.read() }
-                }, onReadingEnd = reading::remove, onIsReading = { reading.isReading })
+                ListAnchor(onRead = { fixture.readingStarts++; scroll.read() })
             }
             val padding = bottomAnchorPadding(PaddingValues(bottom = 80.dp))
             val paddingPx = with(density) { padding.toPx() }
@@ -100,7 +96,6 @@ class FocusReadingLayoutTest {
                 scroll.bottomPadding = paddingPx
                 fixture.list = list
                 fixture.scroll = scroll
-                fixture.reading = reading
                 fixture.padding = paddingPx
             }
             MessageFollowEffect(scroll, probeSlot = 0)
@@ -108,9 +103,10 @@ class FocusReadingLayoutTest {
             MaterialTheme {
                 LazyColumn(
                     state = list,
+                    userScrollEnabled = false, overscrollEffect = null,
                     contentPadding = PaddingValues(bottom = padding),
                     modifier = Modifier.width(360.dp).height(fixture.viewportHeight.dp)
-                        .nestedScroll(probe).nestedScroll(scroll.userInput),
+                        .nestedScroll(probe).then(rememberMessageScrollInputModifier(scroll.input)),
                 ) {
                     item("before") { Box(Modifier.fillMaxWidth().height(800.dp)) }
                     item("input") { ReadingInput(fixture, anchor, lines) }
@@ -120,7 +116,6 @@ class FocusReadingLayoutTest {
         compose.waitForIdle()
         assertFalse("The field must initially be unfocused", fixture.focused)
         assertEquals(0, fixture.readingStarts)
-        assertFalse(fixture.reading.isReading)
         assertTrue("The real input row must be composed before requesting focus",
             fixture.list.layoutInfo.visibleItemsInfo.any { it.key == "input" })
         return fixture
@@ -129,13 +124,15 @@ class FocusReadingLayoutTest {
     @Composable
     private fun ReadingInput(fixture: Fixture, anchor: ListAnchor, lines: Int) {
         var focused by remember { mutableStateOf(false) }
-        rememberReadingToken(active = focused, listAnchor = anchor)
         EditorTextField(
             label = "A2UI focus fixture",
             value = (1..lines).joinToString("\n") { "Input line $it" },
             onValueChange = {}, minLines = lines, maxLines = lines,
             modifier = Modifier.fillMaxWidth().focusRequester(fixture.focus)
-                .onFocusChanged { focused = it.hasFocus; fixture.focused = it.hasFocus },
+                .onFocusChanged {
+                    if (it.hasFocus && !focused) anchor.enterReading()
+                    focused = it.hasFocus; fixture.focused = it.hasFocus
+                },
         )
     }
 
@@ -152,9 +149,8 @@ class FocusReadingLayoutTest {
 
     private fun assertReadingHeld(fixture: Fixture) {
         assertTrue(fixture.focused)
-        assertTrue(fixture.reading.isReading)
+        assertEquals(1, fixture.readingStarts)
         assertFalse(fixture.scroll.touch.touching)
-        assertFalse(fixture.scroll.selectionActive)
         assertFalse("Focus movement must not restore following: ${fixture.inputMoves}", fixture.scroll.follow.isFollowing)
         assertFalse("No intermediate no-touch movement may restore following: ${fixture.inputMoves}",
             fixture.inputMoves.any { it.following })
@@ -190,7 +186,6 @@ class FocusReadingLayoutTest {
         val inputMoves = mutableListOf<FocusMove>()
         lateinit var list: LazyListState
         lateinit var scroll: MessageScrollController
-        lateinit var reading: ReadingState
         fun position() = list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset
     }
 }

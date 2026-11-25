@@ -265,7 +265,11 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── MessageListBody.kt · 正向 LazyColumn、首测与缓存、触摸与读位、回底按钮及列表级原位选字宿主。
 │   │       │   │   ├── SessionLoadingSkeleton.kt · 会话装载骨架（2026-10-16 方案 A，Discord/Lody「shape without text」模式）：无缓存首切空窗的形状占位——几枚模拟对话节奏的灰底圆角条（surfaceContainerHigh 65% 主题槽随明暗、无文字无动效不闪）；内容到达由 ChatSessionSwitcher 替换（冷启动恢复直接呈现，应用内切换交叉渐显）；缓存命中永不进（渐进管首次、缓存管回滚，§3.9 两环分工）；2026-10-24 增 contentTopInset（静态骨架不滚动，直接让开悬浮顶栏整条）
 │   │       │   │   ├── MessageListScrollEffects.kt · 保存消息与正文读位、Home 离场记录、发送回底登记及统一跟随反馈接线。
-│   │       │   │   ├── MessageScrollController.kt · 统一跟随许可、真实外层输入归因、展开事务、显式回底与滚动执行。
+│   │       │   │   ├── MessageScrollController.kt · 跟随许可、可观察恢复等待、展开事务、显式回底与统一执行。
+│   │       │   │   ├── MessageNestedScrollInput.kt · 正文纵向子滚动的共享输入事务协议，保留原生测量和程序可见性滚动。
+│   │       │   │   ├── ReadingEntry.kt · 独立阅读面的单次进入事件。
+│   │       │   │   ├── MessageScrollInput.kt · 原生列表输入事务、实际位移归因、无障碍滚动与分页来源。
+│   │       │   │   ├── HomeTextRecovery.kt · Home 来源检查点、真实布局与恢复内容呈现回执。
 │   │       │   │   ├── MessageFollowEffect.kt · 观察布局与许可变化，持续追尾并保护 Home 与历史窗口读位。
 │   │       │   │   ├── MessagePageScroll.kt · 会话边界预取、正文页接入及原生选柄边缘接页，复用滚动接入预算。
 │   │       │   │   ├── PageRowWindow.kt · 会话页从接缝按最多 32 个渲染行接入，以布局键和手势位移确认稳定。
@@ -277,8 +281,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── InlineMessageSelection.kt · 原气泡正文登记、按点命中字词、选区建立和退出回收。
 │   │       │   │   ├── NativeMessageSelection.kt · Compose 选择容器及原生全选、剪贴板的整条正文接线。
 │   │       │   │   ├── MessageTextSelection.kt · 只读消息选择适配、选中文字拼接与思考分隔符恢复。
-│   │       │   │   ├── ReadTailContent.kt · 主聊天末段正文的实时准入、Home恢复和批量追加判定。
-│   │       │   │   ├── LiveTextSource.kt · 当前前台正文的自适应字流追赶与交接基线。
+│   │       │   │   ├── ReadTailContent.kt · 正文实时与 Home 恢复的统一源供给、解析和放置回执。
+│   │       │   │   ├── LiveTextSource.kt · Unicode 首前缀落位、按时间及自然行预算的自适应字流供给。
 │   │       │   │   ├── StreamContentMotion.kt · 共享列表的前台观察基线，正文和思考连续增量的尺寸过渡。
 │   │       │   │   ├── StreamBlockEntry.kt · 前台新块合并交付，复用统一滚动控制器落位并登记可见写入。
 │   │       │   │   ├── MessageBodyBubble.kt · 用户正文气泡，首帧以完整正文布局。
@@ -295,9 +299,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── AssistantAvatar.kt  · 生成中头像的六瓣轮廓裁剪，绘制阶段按三秒一圈旋转，内容保持正立。
 │   │       │   │   ├── GeneratingIndicator.kt · 请求等待、节点和重试提示。尾项浮层显隐不占列表高度。
 │   │       │   │   ├── RetryLabel.kt · **重试态文案拼装纯函数**（`retryLabel(attempt, maxAttempts, reason)` = 「正在重试 n/m · 原因」）；delayMs 有意不上屏（静置期间会立刻变成谎话）；颜色/排版归 GeneratingIndicator，本件零 Compose 依赖
-│   │       │   │   ├── ReadingState.kt · 折盒阅读令牌集合，仅延后自动收起，不否决列表跟随。
 │   │       │   │   ├── ListTouchFlag.kt    · 触摸标志：任一指针在内容上按下 → touching=true，全部抬起 → false；纯被动观察（Initial pass、零消费、不与手势打架）；消费方 = MessageListBody 挂列表（扫残差现场闸）+ ReasoningContent 挂思考预览（内层尾钉按下即冻结）；修饰符销毁 finally 复位防粘死
-│   │       │   │   ├── ListAnchor.kt · 内容卡与列表之间的读位入口和一次手动展开事务接口。
+│   │       │   │   ├── ListAnchor.kt · 内容阅读事件与初次展开事务的列表入口。
 │   │       │   │   ├── MessagePartBlocksRenderer.kt · 思考/正文/附件分组渲染（2026-10-29 自 MessageBubble.kt **纯搬运**，该件加高度上报后 316 行撞 300 硬门）：`MessagePartBlocks` = 分组（remember renderParts）+ 块装箱接线（2026-11-04 DSH 对齐：流式恒不折全直显且 key 保块实例跨追加稳定 / 完成态全收只留最终正文 + 离场块 grace 350ms 缓收 + 取消即结算防悬挂双份 + **二十一拍首帧修复**：流式期 SideEffect 持续跟踪可见键集→完成拍组合期算全量 leavingKeys、盒子首帧 MutableTransitionState 入场、离场块与 inline 原序交叉渲染）+ 弹窗盒头卡懒渲染；**2026-11-08 起新渲染路径 BubbleParts 接管 MessageBubble（本件不再被主路径调用），保留待用户观感确认后统一退役**
 │   │       │   │   ├── RichPerfProbe.kt · Markdown 构建和富内容耗时的取证汇总。
 │   │       │   │   ├── BodyBuildProbe.kt · **P1 正文构建取证**（internal object，TODO(debug) 结案后删）：`buildAnnotatedString` 的专项账面 = 次数 / 合计 / 最大 + **形状**（节点·span·行内公式的累计与最大——一次 100 节点与一次 5 节点不是同一成本，只报均耗会掩盖）；独立于 RichPerfProbe（后者跨项留用，本类只服务 P1，且前者撞 300 行硬门）；产出即归零（与 flush 同拍）
@@ -314,7 +317,10 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │       ├── MessageFold.kt     · 块装箱折叠策略（2026-10-17 三拍立项 → 方案.md〔冻结〕；**2026-11-04 DSH turn-process 语义对齐修订**，用户拍板「该删就删」——块数阈值全撤）：纯派生态不落库——**流式态恒不折**（过程块全直显 = DSH 详细档活轮行为）+ **完成态全收只保最终正文**〔= DSH 的 answer：无 tool-call 的最终内容步；无正文不保底，纯链/中断任务照收，气泡只剩盒头卡〕+ 粘性块〔Image/Document/Summary〕永不进盒保序 + 无块数门槛（单思考链也折，唯一免折 = 盒空）；FoldResult 盒/内联/boxAt 插位/三项计数 + foldKey 稳定键（链块取首步身份、流式尾步增长不变）；9 例单测
 │   │       │   │       ├── FoldedBoxCard.kt   · 盒头卡 + 弹窗（块装箱 UI）：一行摘要卡「已收起 N 块 · 思考 a · 工具 b · 正文 c」点击开 Dialog——项头轻渲染、**点开项才组合真内容**（渲染级懒加载，复用 ThinkingBlock/AssistantBodyBubble）；盒头卡走 surface 收口（foldedBox 槽，玻璃闸开 = 真·毛玻璃）；弹窗 = 独立窗口，壳与内部全部噪点颗粒（foldedBoxDialog 槽 + 局部 config 掐 hazeState，**窗口层不采样**——跨窗 haze 采样降级观感错位，ui-rules §3.11 事实注）；弹窗高度动态（`heightIn(max=屏高×0.78)`+Column+verticalScroll；**窗口解耦**：Dialog 窗口恒为封顶高度（透明区不占视觉）+ 圆角卡窗口内自适应——逐帧 ViewRootImpl.relayoutWindow 根治，动态高度观感保留）；头列表弃 Lazy 回收换普通 Column——LazyColumn 有界约束只会撑满 max；PartBlockItem 共享块渲染器（内联/弹窗/grace 离场三处同源）
 │   │       │   │       ├── RevealBox.kt · 折叠高度动画容器，上报一次手动展开的完整增量与动画停稳。
-│   │       │   │       ├── ManualExpansion.kt · 一次点击展开的完整高度预测、停稳交接与反向取消。
+│   │       │   │       ├── ManualExpansion.kt · 点击首展的异步就绪、几何记录与测量外一次判定。
+│   │       │   │       ├── ImagePresentation.kt · 图片真实解码尺寸与成功、失败终态。
+│   │       │   │       ├── HomeProcessRecovery.kt · Home 恢复过程段的异步内容与尺寸呈现回执。
+│   │       │   │       ├── ExpansionReadiness.kt · 初次展开内容的独立就绪登记、封口与释放。
 │   │       │   │       ├── TextPart.kt           · 正文块的 Markdown、LaTeX、HTML 与分页参数接线。
 │   │       │   │       ├── NativeSearchSources.kt · 内置搜索来源和 Gemini 现场结果展示
 │   │       │   │       ├── InlineSearchCitations.kt · OpenAI 引用的显示态行内投影
@@ -470,6 +476,20 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/ProcessToBodyFollowLayoutTest.kt · 真实展开 31 个工具、显式回底后转正文及完成后宽度重排；验证手势读位。
 │   │   │       ├── message/HomeAndPageFollowLayoutTest.kt · 验证批量接页暂缓、真实历史、发送等待尾页及 Home 大小增量保护。
 │   │   │       ├── message/MessageScrollInputLayoutTest.kt · 验证内层滚动不冒充外层意图、触摸与持锁让位重试及旧阅读令牌不覆盖回底。
+│   │   │       ├── message/parts/HomeProcessRecoveryTest.kt · 恢复目标冻结、同尺寸就绪唤醒及旧格式化正文不得提前交付。
+│   │   │       ├── message/NestedScrollInputLayoutTest.kt · 并发子滚动的逐包归因、真实拖动惯性与程序溢出保位。
+│   │   │       ├── message/parts/ImageExpansionReadinessTest.kt · 手动与普通入口自然图片比例一致及解码、失败就绪。
+│   │   │       ├── message/parts/ExpansionReadyLayoutTest.kt · 真实异步首展、跟随带判断与新阅读、回底覆盖旧事务。
+│   │   │       ├── message/parts/ExpansionReadinessLifecycleTest.kt · 嵌套首展就绪登记、同尺寸完成与取消生命周期。
+│   │   │       ├── message/ScrollInputAdapterLayoutTest.kt · 拖动、惯性、滚轮、翻页键与无障碍的实际消费回归。
+│   │   │       ├── message/ProgrammaticReadScrollLayoutTest.kt · 原生和嵌套 BringIntoView 不覆盖新的回底意图。
+│   │   │       ├── message/PageInputSourceLayoutTest.kt · 真实嵌套输入触边接页与程序可见性滚动不接页。
+│   │   │       ├── message/MessageListSessionLayoutTest.kt · 生产 MessageList 跨会话控制器和读位生命周期隔离。
+│   │   │       ├── message/LiveTextFirstFrameLayoutTest.kt · 密集短行、代码、表格与公式的真实首帧几何回归。
+│   │   │       ├── message/HomeTextRecoveryTest.kt · 源检查点、实际布局、解析和尺寸完成的交付协议单测。
+│   │   │       ├── message/HomeProcessRecoveryLayoutTest.kt · 已展开思考和工具的 Home 迟到恢复与实际读位保护。
+│   │   │       ├── component/HomeReturnLiveSourceLayoutTest.kt · Home 返回后的新实时大段正文继续跟随。
+│   │   │       ├── HomeReturnSourceSnapshotTest.kt · 宿主恢复源包含合并器未发布正文与终态的回归。
 │   │   │       ├── message/FocusReadingLayoutTest.kt · 验证短长输入框聚焦及持焦缩窗的真实 BringIntoView 位移保持读位。
 │   │   │       ├── message/StreamFollowSettlingLayoutTest.kt · 验证跨 600ms 弹簧、迟到布局与字流完成持续跟随，以及手动展开和手势读位。
 │   │   │       ├── message/ThinkingExpandScrollLayoutTest.kt · 逐帧验证带内展开停稳后最多补滚一次、大展开保住点击读位及键盘贴底。

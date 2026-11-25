@@ -131,7 +131,11 @@ class ToolCompletionEntryReplayTest {
         val report = NativeSearchReport(NativeWebSearch.OPENAI, used = true, running = true)
         val answer = ChatMessagePart.Text("后续正文")
         publishParts(listOf(body, ChatMessagePart.WebSearch(report), answer))
-        repeat(5) { frame() }
+        // The source writer first places one code point; wait for actual complete text,
+        // not a fixed number of frames, before testing node identity across reordering.
+        var deliveredFrames = 0
+        while (!placed(answer.content) && deliveredFrames++ < 120) frame()
+        assertTrue("The full answer must actually be placed", placed(answer.content))
         val sourceId = placedIds("正在搜索").single()
         val bodyId = placedIds(answer.content).single()
         publishParts(listOf(body, answer, ChatMessagePart.WebSearch(report.copy(running = false))))
@@ -175,7 +179,7 @@ class ToolCompletionEntryReplayTest {
                     LocalReadBodySlice provides slice,
                 ) {
                     LookaheadScope {
-                        LazyColumn(state = list, modifier = Modifier.trackListTouch(scroll.touch).nestedScroll(scroll.userInput)) {
+                        LazyColumn(state = list, userScrollEnabled = false, overscrollEffect = null, modifier = Modifier.then(rememberMessageScrollInputModifier(scroll.input))) {
                             item(key = "reply") {
                                 MessageBubble(
                                     ChatMessage("reply", ChatRole.Assistant, parts.value, createdAt = 1000L),

@@ -34,11 +34,10 @@ import com.mine.mio.feature.chat.R
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.feature.chat.message.LocalListAnchor
 import com.mine.mio.feature.chat.message.LocalReadOrdinal
 import com.mine.mio.feature.chat.message.restoredExpansion
 import com.mine.mio.feature.chat.message.rememberReadExpansion
-import com.mine.mio.feature.chat.message.rememberReadingToken
+import com.mine.mio.feature.chat.message.LocalListAnchor
 import com.mine.mio.feature.chat.message.parts.respectMessageSurface
 import dev.chrisbanes.haze.HazeState
 import org.jsoup.Jsoup
@@ -82,10 +81,7 @@ internal fun MarkdownDetailsBlock(
     val initial = ordinal?.let { restoredExpansion(it) } ?: parts.openByDefault
     var expanded by rememberSaveable { mutableStateOf(initial) }
     if (ordinal != null) rememberReadExpansion(ordinal, expanded)
-    // 只有用户点过才算读位（openByDefault=true 是内容默认态，不是用户意图）
-    var userToggled by remember { mutableStateOf(false) }
-    val listAnchor = LocalListAnchor.current
-    rememberReadingToken(active = expanded && userToggled, listAnchor = listAnchor)
+    val anchor = LocalListAnchor.current
     val contour = MaterialTheme.shapes.large
     // 经「显示消息气泡」门：关 = 颗粒态完全隐身 / 玻璃态无色玻璃（与气泡同一条契约）
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Details, hazeState).respectMessageSurface()
@@ -107,7 +103,7 @@ internal fun MarkdownDetailsBlock(
                 contour = contour,
                 expanded = expanded,
                 onToggle = {
-                    userToggled = true
+                    if (!expanded) anchor?.enterReading()
                     expanded = !expanded
                 },
             )

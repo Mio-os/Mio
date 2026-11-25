@@ -2,15 +2,20 @@ package com.mine.mio.feature.chat.message.parts
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import com.mine.mio.feature.chat.message.ExpansionHandle
 import com.mine.mio.feature.chat.message.ListAnchor
 import com.mine.mio.feature.chat.message.LocalListAnchor
+import kotlinx.coroutines.channels.Channel
 
 // 一次点击的展开事务。恢复的展开状态不创建事务，保持展开也不占用跟随暂停。
 internal class ManualExpansion(private val anchor: ListAnchor?) {
     private var visibleHeight = 0
     private var pending: Request? = null
+    private val measurements = Channel<Unit>(Channel.CONFLATED)
+    val readiness: ExpansionReadiness? get() = pending?.readiness
 
     fun toggle(expanding: Boolean) {
         cancel()
@@ -19,15 +24,41 @@ internal class ManualExpansion(private val anchor: ListAnchor?) {
         }
     }
 
-    // 由 RevealBox 的实际测量调用：完整子内容高用于预测，可见高用于下次快速反向点击。
+    // Measure only records geometry. State transitions happen in consumeMeasurement, after
+    // the measure pass; the click's handle already holds auto-follow during this handoff.
     fun measured(fullHeight: Int, shownHeight: Int, settled: Boolean) {
         visibleHeight = shownHeight
         val request = pending ?: return
+        request.readiness.seal()
+        request.height = fullHeight
+        request.settled = settled
+        request.ready = request.readiness.ready
+        request.hasGeometry = true
+        measurements.trySend(Unit)
+    }
+
+    suspend fun consumeMeasurements() {
+        for (ignored in measurements) {
+            withFrameNanos { }
+            consumeMeasurement()
+        }
+    }
+
+    internal fun consumeMeasurement() {
+        val request = pending ?: return
+        if (!request.hasGeometry) return
+        if (!request.ready) {
+            if (!request.waiting) {
+                request.waiting = true
+                request.handle.onPendingContent()
+            }
+            return
+        }
         if (!request.measured) {
             request.measured = true
-            request.handle.onMeasured((fullHeight - request.initialHeight).toFloat())
+            request.handle.onMeasured((request.height - request.initialHeight).toFloat())
         }
-        if (settled) {
+        if (request.settled) {
             pending = null
             request.handle.finish()
         }
@@ -45,6 +76,12 @@ internal class ManualExpansion(private val anchor: ListAnchor?) {
 
     private class Request(val handle: ExpansionHandle, val initialHeight: Int) {
         var measured = false
+        var waiting = false
+        val readiness = ExpansionReadiness()
+        var height = 0
+        var settled = false
+        var ready = false
+        var hasGeometry = false
     }
 }
 
@@ -52,6 +89,7 @@ internal class ManualExpansion(private val anchor: ListAnchor?) {
 internal fun rememberManualExpansion(): ManualExpansion {
     val anchor = LocalListAnchor.current
     val expansion = remember(anchor) { ManualExpansion(anchor) }
+    LaunchedEffect(expansion) { expansion.consumeMeasurements() }
     DisposableEffect(expansion) {
         onDispose { expansion.cancel() }
     }

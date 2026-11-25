@@ -1,8 +1,6 @@
 package com.mine.mio.feature.chat.message
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -11,10 +9,14 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mine.mio.feature.chat.message.parts.LocalBodyStreaming
+import com.mine.mio.feature.chat.message.parts.HomeProcessMotion
+import com.mine.mio.feature.chat.message.parts.LocalHomeProcessRecovery
 
 internal val LocalHomeReturnPresentation = compositionLocalOf { false }
 internal val LocalStreamForeground = compositionLocalOf<State<Any?>?> { null }
@@ -49,33 +51,29 @@ internal fun rememberStreamForeground(): State<Any?> {
     return foreground
 }
 
-// Only animate appends within one foreground observation. Installing the size modifier
-// starts from its first natural measurement, even if the replay was delivered late.
+// Install the normal size owner with its first natural snapshot. The next foreground
+// update animates from that measured baseline; Home has no persistent animation variant.
 @Composable
-internal fun Modifier.streamContentSize(text: String): Modifier {
+internal fun Modifier.streamContentSize(text: String, sourceReady: Boolean = true): Modifier {
     val streaming = LocalBodyStreaming.current
     val observation = remember { TextLayoutObservation() }
-    if (!streaming && !observation.continuous) return this
     val foreground = LocalStreamForeground.current?.value
-    // Home restores an authoritative first snapshot. Measure it at natural size with the
-    // size modifier already installed, so the very next foreground append can interpolate.
-    val returning = LocalHomeReturnPresentation.current
-    val continuous = foreground != null && (observation.foreground === foreground &&
-        (observation.continuous || streaming && text != observation.text) ||
-        returning && streaming && observation.text == null)
+    val continuous = foreground != null && (streaming ||
+        observation.foreground === foreground && observation.continuous)
     SideEffect {
         observation.foreground = foreground
-        observation.text = text
         observation.continuous = continuous
     }
-    if (!continuous) return this
-    return if (returning) animateContentSize(tween(HomeAppendMillis, easing = LinearEasing)) else animateContentSize()
+    val owner = LocalHomeProcessRecovery.current
+    val receipt = remember(owner) { owner?.takeIf { it.pending }?.let(::HomeProcessMotion) }
+    receipt?.sourceReady = sourceReady
+    DisposableEffect(receipt) { onDispose { receipt?.dispose() } }
+    val outer = if (receipt == null) this else onGloballyPositioned { receipt.placed(it.size.height) }
+    val motion = if (continuous) outer.animateContentSize() else outer
+    return if (receipt == null) motion else motion.onSizeChanged { receipt.natural(it.height) }
 }
-
-private const val HomeAppendMillis = 240
 
 private class TextLayoutObservation {
     var foreground: Any? = null
-    var text: String? = null
     var continuous = false
 }

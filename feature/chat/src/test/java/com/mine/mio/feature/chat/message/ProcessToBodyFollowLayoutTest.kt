@@ -41,7 +41,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 // Full MessageList wiring: every expansion invokes the real click handler, including
-// ProcessFoldRow.userToggled and its reading token. No restored expansion or Effects fixture.
+// ProcessFoldRow click and its content hold. No restored expansion or Effects fixture.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w393dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

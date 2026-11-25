@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -44,6 +45,9 @@ internal fun RevealBox(
         }
     }
     val holder = if (releaseWhenClosed) rememberSaveableStateHolder() else null
+    val ancestors = LocalExpansionReadiness.current
+    val readiness = expansion?.readiness
+    val scopes = remember(ancestors, readiness) { if (readiness == null) ancestors else ancestors + readiness }
     if (visible || (if (releaseWhenClosed) closing else everComposed)) {
         Box(
             Modifier
@@ -58,8 +62,10 @@ internal fun RevealBox(
                     layout(placeable.width, h) { placeable.place(0, 0) }
                 },
         ) {
-            if (holder != null) holder.SaveableStateProvider("details", content)
-            else content()
+            CompositionLocalProvider(LocalExpansionReadiness provides scopes) {
+                if (holder != null) holder.SaveableStateProvider("details", content)
+                else content()
+            }
         }
     }
 }
