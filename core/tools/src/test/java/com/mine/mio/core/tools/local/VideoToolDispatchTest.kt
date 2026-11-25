@@ -32,7 +32,8 @@ class VideoToolDispatchTest {
             override suspend fun removeWork(id: String) = Unit
             override fun file(task: VideoTask) = null
         }
-        val (submit, query) = videoGenerationTools(selection, ImageGenToolTest.FakeAssistantRepo(assistant), sessions, service)
+        val (submit, query) = videoGenerationTools(selection, ImageGenToolTest.FakeAssistantRepo(assistant), sessions, service,
+            mediaJobs = MediaJobProvider())
         val args = buildJsonObject { put("prompt", "海浪") }
         val chat = ToolCallContext(submit, submit.definition.name, args, "session", replyId = "reply", callId = "call_0", toolRound = 0)
         val flow = chat.copy(flowTaskId = "run/node/main", workspaceConfig = AgentConfigResolver.forFlowNode(

@@ -91,14 +91,17 @@ class ComfyImageEntrypointsTest {
                 val ref = media.importImage(com.mine.mio.core.domain.attachment.ImageBytes { it.write(png) },"frame.png")
                 val turn = ChatMessage("user",ChatRole.User,listOf(ChatMessagePart.Image(ref)))
                 val attachments = com.mine.mio.core.tools.local.ComfyAttachments(port<MessageRepository> { turn },media)
-                val tool = AdvancedImageGenTool(selection,port<AssistantRepository> { assistant },sessions,advanced,media,jobs,attachments)
+                val mediaScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+                val mediaJobs = com.mine.mio.core.tools.local.MediaJobProvider(comfyImages = jobs, scope = mediaScope)
+                val tool = AdvancedImageGenTool(selection,port<AssistantRepository> { assistant },sessions,advanced,media,jobs,attachments,
+                    mediaJobs = mediaJobs)
                 val worker = launch { jobs.run() }
                 try {
                     for (id in listOf("chat","flow")) {
                         val config = SessionConfig(advancedImageProfileId=id)
                         val def = tool.definitionFor(config)
                         val args = buildJsonObject { put("source_$id","attachment:1") }
-                        assertEquals(args.keys,def.inputSchema.getValue("properties").jsonObject.keys)
+                        assertEquals(args.keys + "notify",def.inputSchema.getValue("properties").jsonObject.keys)
                         val call = ToolCallContext(tool,def.name,args,"s",replyId="r", callId=id,
                             workspaceConfig=config.takeIf { id=="flow" },flowTaskId=id.takeIf { id=="flow" },comfyOffer=def.comfyOffer,userMessageId="user")
                         repeat(2) { val result = tool.invoke(args,call); assertFalse(result.text,result.isError) }
@@ -111,7 +114,7 @@ class ComfyImageEntrypointsTest {
                     assertEquals(sources.map { it.id }.toSet(),works.mapNotNull { it.creation?.bindingId }.toSet())
                     assertEquals(listOf("chat","flow","library"),submitted.sorted())
                     for (work in works.filter { it.creation!=null }) assertArrayEquals(png,media.saveLocal(work.reference).readBytes())
-                } finally { worker.cancelAndJoin(); vm.viewModelScope.cancel() }
+                } finally { worker.cancelAndJoin(); mediaScope.cancel(); vm.viewModelScope.cancel() }
             } finally { Dispatchers.resetMain(); app.close() }
         }
     }

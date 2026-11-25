@@ -155,7 +155,8 @@ class VideoEntrypointsTest {
         val sessions = port<SessionRepository> { ChatSession("s", "session", "a") }
         val assistant = Assistant("a", "assistant", "", modelId = "chat", videoProfileId = "chat")
         val selection = ChatSelection(port<SelectionStore> { StartupSnapshot(assistantId = "a") }, sessions)
-        val (submit, query) = videoGenerationTools(selection, port<AssistantRepository> { assistant }, sessions, service)
+        val (submit, query) = videoGenerationTools(selection, port<AssistantRepository> { assistant }, sessions, service,
+            mediaJobs = com.mine.mio.core.tools.local.MediaJobProvider())
         val args = buildJsonObject { put("prompt", "海浪") }
         val chat = ToolCallContext(submit, "generate_video", args, "s", replyId = "r", callId = "call_0")
         val flow = chat.copy(flowTaskId = "run/node/main", workspaceConfig = AgentConfigResolver.forFlowNode(SessionConfig(videoProfileId = "flow"), "preset"))
