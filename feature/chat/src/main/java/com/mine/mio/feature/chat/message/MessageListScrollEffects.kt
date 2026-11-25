@@ -38,14 +38,15 @@ private const val BottomTolerancePx = 8
 // 主动钉底阈值（px）：探出锚线超过此值才补滚（吸收亚像素噪声）
 private const val PinThresholdPx = 0.5f
 
-// 流式收尾宽限期（ms）：覆盖生成结束瞬间快捷栏/统计行 220ms 展开入场，过后即退出自动追底白名单
-private const val PostStreamPinGraceMs = 400L
+// 流式收尾宽限期（ms）：覆盖生成结束瞬间快捷栏/统计行 220ms 展开入场与大块尺寸补间收尾，过后即退出自动追底白名单
+private const val PostStreamPinGraceMs = 600L
 
 private data class FollowTick(
     val layout: LazyListLayoutInfo,
     val newer: Boolean,
     val padPx: Float,
     val touching: Boolean,
+    val scrolling: Boolean,
 )
 
 // 程序滚动统一口：用户手势持有滚动锁时让位（只吞本次），effect 本体被销毁时照常向上抛
@@ -190,8 +191,10 @@ internal fun MessageListScrollEffects(
         var previousViewport = -1
         var previousPadding = -1
         var previousBottomPaddingPx = -1f
-        snapshotFlow { FollowTick(listState.layoutInfo, latestHasNewer, latestPadding, touchFlag.touching) }
-            .collect { (layout, newer, padPx, touching) ->
+        snapshotFlow {
+            FollowTick(listState.layoutInfo, latestHasNewer, latestPadding, touchFlag.touching, listState.isScrollInProgress)
+        }
+            .collect { (layout, newer, padPx, touching, scrolling) ->
             if (newer) {
                 previousItemCount = layout.totalItemsCount
                 previousBottomPaddingPx = padPx
@@ -207,7 +210,6 @@ internal fun MessageListScrollEffects(
                 return@collect
             }
             // 取证：每段滚动收尾吐一次正文构建/富内容账面（flush 内部空账早退，闸关零成本）
-            val scrolling = listState.isScrollInProgress
             if (wasScrolling && !scrolling) RichPerfProbe.flush("滚动停")
             wasScrolling = scrolling
             userScroll = scrolling && (touching || userScroll)
@@ -241,18 +243,27 @@ internal fun MessageListScrollEffects(
             previousBottomPaddingPx = padPx
             val streamingActive = (latestGenerating || latestStreamSettling || latestFollow.visibleWriters > 0) && !latestReading()
             val appended = oldItemCount > 0 && layout.totalItemsCount > oldItemCount
-            val canPin = latestFollow.isFollowing && !touching && !scrolling
+            val userActive = touching || userScroll
             val allowAutoPin = streamingActive || imeGrowing || appended
+            val keepFollowing = latestFollow.isFollowing && allowAutoPin && !userActive
             if (!overhang.isFinite()) {
-                // 跟随中的新尾项可能尚未入屏。旧末项仍可见才继续追尾。
                 val tailVisible = appended && layout.visibleItemsInfo.last().index >= oldItemCount - 1
-                if (canPin && tailVisible && (!protectingReturn || layout.totalItemsCount == oldItemCount + 1)) {
-                    listState.scrollOrYield { scrollToItem(layout.totalItemsCount - 1, TailScrollOffset) }
-                } else if (protectingReturn) latestFollow.holdRead()
-                else latestFollow.startDetached()
-            } else if (canPin && allowAutoPin && overhang > PinThresholdPx) {
-                ChatScrollProbe.ev("PIN", slot = probeSlot) { "scrollBy=${overhang.toInt()}px" }
-                listState.scrollOrYield { scrollBy(overhang) }
+                val canChaseTail = if (protectingReturn) {
+                    keepFollowing && tailVisible && layout.totalItemsCount == oldItemCount + 1
+                } else {
+                    keepFollowing && (streamingActive || imeGrowing || tailVisible)
+                }
+                when {
+                    canChaseTail && scrolling -> Unit
+                    canChaseTail -> listState.scrollOrYield { scrollToItem(layout.totalItemsCount - 1, TailScrollOffset) }
+                    protectingReturn -> latestFollow.holdRead()
+                    else -> latestFollow.startDetached()
+                }
+            } else if (keepFollowing && overhang > PinThresholdPx) {
+                if (!scrolling) {
+                    ChatScrollProbe.ev("PIN", slot = probeSlot) { "scrollBy=${overhang.toInt()}px" }
+                    listState.scrollOrYield { scrollBy(overhang) }
+                }
             } else {
                 latestFollow.onOverhang(overhang, fromUserScroll = userScroll)
             }
