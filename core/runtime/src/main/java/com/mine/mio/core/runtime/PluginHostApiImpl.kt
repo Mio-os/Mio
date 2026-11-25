@@ -242,7 +242,9 @@ class PluginHostApiImpl(
                     sessionId = sessionId,
                     input = parts,
                     source = RunSource.EXTERNAL,
-                    context = sessions.userRunContext(sessionId),
+                    context = sessions.userRunContext(sessionId).copy(
+                        outputOrigin = com.mine.mio.core.model.RunOutputOrigin(pluginId, reserved.value),
+                    ),
                 ),
                 reservedRun = reserved,
             )

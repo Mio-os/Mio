@@ -40,6 +40,7 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 is KernelEvent.TurnStarted -> Log.i(TAG, "▶️ [$sid] TURN_START run=${event.runId.value.take(8)}")
                 is KernelEvent.StepStarted -> Log.i(TAG, "  ⬇️ [$sid] STEP_${event.step}")
                 is KernelEvent.TextDelta -> Log.i(TAG, "  📥 [$sid] TEXT: ${event.text}")
+                is KernelEvent.OutputReady -> Log.i(TAG, "  [$sid] OUTPUT_READY id=${event.outputId} artifacts=${event.artifacts.size}")
                 is KernelEvent.ThinkingDelta -> Log.i(TAG, "  🧠 [$sid] THINK: ${event.text.take(80)}")
                 is KernelEvent.ToolCallStarted -> Log.i(TAG, "  🔧 [$sid] TOOL: ${event.name}(${event.arguments.take(60)})")
                 is KernelEvent.ToolCallResult -> Log.i(TAG, "  🔧 [$sid] RESULT: ${event.name} err=${event.isError} ${event.result.take(80)}")

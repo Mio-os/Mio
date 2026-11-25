@@ -14,6 +14,7 @@ data class AgentEvent(
     val notify: Boolean = true,
     val artifacts: List<JobArtifact> = emptyList(),
     val jobKind: JobKind? = null,
+    val sourceTool: String = "",
 ) {
     enum class Kind { FINISHED, FAILED }
     enum class Source { BACKGROUND, SUBAGENT }

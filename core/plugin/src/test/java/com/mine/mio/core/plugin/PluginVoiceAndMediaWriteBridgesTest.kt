@@ -47,7 +47,7 @@ class PluginVoiceAndMediaWriteBridgesTest {
         assertEquals(PluginPermissionTier.HIGH_RISK, PluginPermission.MEDIA_WRITE.tier)
         val manager = PluginManager(tempDir("batch-a"), hostApiProvider = { FakeHost() }, jsEngine = NodeTestJsEngine())
 
-        // 1) 仅有 media.read：看不到 voice，也看不到 importImage/videoToBase64
+        // 1) 仅有 media.read：看不到 voice 与 importImage，媒体读取可用
         val s1 = tempDir("batch-a-ro")
         File(s1, "manifest.json").writeText(
             """{"id":"ro_only","name":"只读","version":"1.0.0","permissions":["media.read"],"tools":[{"name":"probe","description":"探测"}]}""",

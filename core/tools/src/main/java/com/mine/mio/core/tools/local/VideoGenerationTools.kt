@@ -9,7 +9,6 @@ import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.session.resolveSessionRuntime
 import com.mine.mio.core.domain.tool.*
 import com.mine.mio.core.model.*
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
 
@@ -38,13 +37,14 @@ fun videoGenerationTools(selection: ChatSelection, assistants: AssistantReposito
                 !it.equals("false", ignoreCase = true)
             } ?: !call.context.silentBackgroundJobs
             val graph = call.comfyOffer?.graph ?: service.workflow(id)
+            mediaJobs?.awaitInitialSnapshots()
             val task = if (graph != null) service.submitBound(id,prompt,"session:"+call.sessionId,comfyOperation(call),attachments?.resolve(graph,arguments,call) ?: arguments,call.comfyOffer)
                 else {
                     require(arguments.keys.all { it in setOf("prompt", "notify") } && prompt.isNotBlank()) { "请填写 prompt" }
                     service.submit(id,prompt,"session:"+call.sessionId,comfyOperation(call))
                 }
-            mediaJobs?.trackSessionTask(task.id, call.context, notify)
-            ToolResultContent(task.receipt())
+            mediaJobs?.trackSessionTask(task.id, call.context, notify, definition.name)
+            task.resultContent()
         } catch (cancel: CancellationException) { throw cancel }
         catch (e: Exception) { ToolResultContent(e.message ?: "无法提交视频任务",isError=true) }
     },
@@ -68,8 +68,12 @@ private class VideoTool(name: String, description: String, private val field: St
         val value = (arguments[field] as? JsonPrimitive)?.takeIf { it.isString }?.content
         require(arguments.keys == setOf(field) && !value.isNullOrBlank()) { "请填写 $field" }
         val task = execute(call, value)
-        ToolResultContent(task.receipt())
+        task.resultContent()
     } catch (cancel: CancellationException) { throw cancel }
     catch (e: IllegalArgumentException) { ToolResultContent(e.message.orEmpty(), isError = true) }
     catch (_: Exception) { ToolResultContent("无法读写视频任务", isError = true) }
 }
+
+private fun VideoTask.resultContent() = ToolResultContent(
+    receipt(), artifacts = listOfNotNull(reference?.let { RunOutputArtifact("video", it, "generate_video") }),
+)

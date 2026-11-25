@@ -50,4 +50,6 @@ data class ToolResultContent(
     val mcpApp: ChatMessagePart.McpApp? = null,
     // 已派出的必需子执行对应的收件箱回执 ID，只供本轮完成条件消费。
     val requiredReceiptId: String? = null,
+    // 视频等工具成品的有类型交付；图片仍沿 images 保持聊天回显。
+    val artifacts: List<RunOutputArtifact> = emptyList(),
 )

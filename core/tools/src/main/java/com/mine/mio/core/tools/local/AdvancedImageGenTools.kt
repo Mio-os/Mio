@@ -60,8 +60,9 @@ class AdvancedImageGenTool(private val selection: ChatSelection, private val ass
             if (jobs != null && graph != null) {
                 val owner = "session:"+call.sessionId
                 val source = ImageCreationSource(ImageCreationMode.ADVANCED,binding,ImageCreationOrigin.TOOLCALL,prompt,call.sessionId)
+                mediaJobs?.awaitInitialSnapshots()
                 val record = jobs.submit(source, attachments?.resolve(graph,arguments,call) ?: arguments, owner, comfyOperation(call), call.comfyOffer)
-                mediaJobs?.trackSessionTask(record.id, call.context, notify)
+                mediaJobs?.trackSessionTask(record.id, call.context, notify, definition.name)
                 return ToolResultContent(record.receipt(),images=listOfNotNull(record.image))
             }
             if (arguments.keys.any { it !in setOf("prompt", "aspect_ratio", "background", "notify") } || prompt.isEmpty() ||
@@ -79,7 +80,7 @@ class AdvancedImageGenTool(private val selection: ChatSelection, private val ass
             catch (failure: ImageConfigurationError) { ToolResultContent("❌ ${failure.message}", isError = true) }
             catch (_: Exception) { ToolResultContent("❌ 高级图片生成失败，请检查连接、模型和返回图片。", isError = true) }
             if (background && mediaJobs != null) {
-                val jobId = mediaJobs.startImageJob(prompt, call.sessionId, call.context, notify, ::runOnce)
+                val jobId = mediaJobs.startImageJob(prompt, call.sessionId, call.context, notify, definition.name, ::runOnce)
                 val tail = if (notify) "完成后将自动回流产物引用到本会话。" else "已设为静默（不自动回流），可用 job_list / job_output 查看。"
                 return ToolResultContent("已转入后台高级生图作业 job_id=$jobId。$tail")
             }

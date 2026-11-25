@@ -218,6 +218,7 @@ class ChatAgentPorts(
             round = step,
             // 每个工具回填同时走消费方回调（子代理契约）与内核快照（UI 投影）
             onDelta = { p -> onDelta(p); streamListener.onPartsSnapshot(p) },
+            onOutputReady = { streamListener.onOutputReady(artifacts = it) },
         )
         lastResultChars = output.resultChars
         emitLiveStats(stats, streamListener) // 工具用时已累计：表盘活体段跟上

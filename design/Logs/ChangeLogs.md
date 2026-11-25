@@ -1,3 +1,11 @@
+## 2026-11-25 · QQ Bot 正文逐批回发与图片视频成品通道
+
+- QQ 插件升级至 2.1.0：订阅 `output.ready`，完整正文按模型请求批次立即发送，`turn.ended` 不重放汇总；入站按目标与消息 ID 去重，出站按批次分片/原运行成品确认，固定原请求路由。新增默认开启的普通生图、高级生图、高级生视频三个开关，同步源码 ZIP 与测试资产 ZIP。
+- Agent/kernel 发布正文和成功工具成品，交付事实使用独立队列，避免长正文 delta 淹没输出与终态；后台媒体保留原始插件归属，经同一队列立即回发，即使不唤醒模型也能交付。修复快速媒体任务先完成后登记及插件首次启动漏首包的竞态。
+- 插件只读媒体接口覆盖视频与文件摘要，通用 HTTP `bodyMedia` 按 64 KiB 流式上传，QQ 使用官方分片协议；HTTP 桥连接协程取消与请求总时限，取消上传会关闭底层请求，媒体失败显式进入错误态。QQ 被动消息额度与配套宿主要求记入成品文档，不自动转换为主动消息。
+- 验证：model 67、domain 765、agent 115、kernel 142、flow 27、runtime 58、plugin 75、tools 296、app 装配/HTTP 7，共 **1552 项通过、0 失败/跳过**；含逐批时序、拥塞、来源隔离、去重、三开关全部组合、后台回流、17 MiB 视频摘要、流式分片、取消及持续慢响应超时。Release 编译/R8、`lineGate` 硬门（9 个既有 Screen 软提示）、`agentBoundaryGate` 通过。Release 桥接结构核对：120 个 JVM 实现及 12 个 R8 合并实现全部有效；HTTP 默认 suspend 方法与应用实现有效，R8 已内联该接口路径。证据：`out/qq-output-20261125/validation.json`、`release-bridge-contract.json`、`http-client-contract.json`。
+- 同步 FILETREE、《插件宿主 API 实现》《发送请求生命周期》《公共媒体转换实现》及人工验收清单。本次模型/QQ 为本地假件与 HTTP 回环，未发送真实 QQ 消息、未操作 UI、未生成应用 APK、未装机。
+
 ## 2026-11-25 · QQ Bot 正文合并与重复触发本地复现
 
 - 仅新增本地取证脚本与结果（`out/qq-trigger-20261125/`），未改业务代码。真实 AgentRuntime / AgentKernel / PluginDaemonRunner 的 Release 专项 3/3：一轮两段正文跨工具调用只有 1 次末事件及插件回调，工具边界回调为 0，最终正文合并；同 run 末事件重复输入仍仅给默认 QQ 权限插件 1 次回调；相同内容分别提交两次生成 2 个 run 和 2 次回调。

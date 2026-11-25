@@ -1,6 +1,7 @@
 package com.mine.mio.core.plugin
 
 import com.mine.mio.core.domain.tool.PluginHostApi
+import com.mine.mio.core.domain.tool.PluginMediaApi
 import com.mine.mio.core.domain.tool.PluginPermission
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
@@ -63,21 +64,27 @@ object PluginBridges {
             json.encodeToString(listSerializer, storage.kvKeys(manifest.id))
         })
         if (PERMISSION_HTTP in manifest.permissions) {
-            putHttpBridges(this, httpClient)
+            putHttpBridges(this, httpClient, manifest.permissions, hostApi?.media)
         }
         putAll(PluginWebSocketBridges.forPlugin(manifest, webSocketHub))
         putAll(PluginHostBridges.forPlugin(manifest, hostApi))
     }
 
-    private fun putHttpBridges(map: MutableMap<String, PluginBridge>, httpClient: PluginHttpClient) {
+    private fun putHttpBridges(map: MutableMap<String, PluginBridge>, httpClient: PluginHttpClient,
+        permissions: Collection<String> = emptyList(), media: PluginMediaApi? = null) {
         map["__mio_http_request"] = PluginBridge { args ->
             val req = PluginHttp.parseHttpRequest(args.getOrNull(0).orEmpty())
-            val resp = PluginHttp.executeChecked(req, httpClient)
+            val resolved = req.bodyMedia?.let { body ->
+                PluginMediaBridges.requireRead(permissions, body.reference)
+                val api = media ?: throw PluginException("媒体读取不可用")
+                req.copy(resolvedBody = api.openBody(body.reference, body.offset, body.length))
+            } ?: req
+            val resp = PluginHttp.executeCheckedAsync(resolved, httpClient)
             json.encodeToString(PluginHttpResponse.serializer(), resp)
         }
         map["mc_http_get"] = PluginBridge { args ->
             val url = requireUrl(args, 0, "mc_http_get")
-            PluginHttp.executeChecked(PluginHttpRequest(url = url, method = "GET"), httpClient).body
+            PluginHttp.executeCheckedAsync(PluginHttpRequest(url = url, method = "GET"), httpClient).body
         }
         map["mc_http_post"] = PluginBridge { args ->
             val url = requireUrl(args, 0, "mc_http_post")
@@ -88,7 +95,7 @@ object PluginBridges {
                 headers = mapOf("Content-Type" to "application/json"),
                 body = body,
             )
-            PluginHttp.executeChecked(req, httpClient).body
+            PluginHttp.executeCheckedAsync(req, httpClient).body
         }
     }
 

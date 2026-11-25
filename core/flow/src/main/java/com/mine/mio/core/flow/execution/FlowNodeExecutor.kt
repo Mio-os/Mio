@@ -150,6 +150,9 @@ internal class FlowMainListener(
     override fun onRoundAwaiting() { if (visible) parent.onRoundAwaiting() }
     override fun onPartsSnapshot(parts: List<ChatMessagePart>) { if (visible) parent.onPartsSnapshot(parts) }
     override fun onTextDelta(text: String) { if (visible) parent.onTextDelta(text) }
+    override fun onOutputReady(text: String, artifacts: List<RunOutputArtifact>) {
+        if (visible) parent.onOutputReady(text, artifacts)
+    }
     override fun onThinkingDelta(text: String) { if (visible) parent.onThinkingDelta(text) }
     override fun onToolCallStart(name: String, arguments: String) { if (visible) parent.onToolCallStart(name, arguments) }
     override fun onToolCallResult(name: String, isError: Boolean, result: String) {

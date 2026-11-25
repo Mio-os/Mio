@@ -63,7 +63,7 @@ Mio/  (D:\Mine\MineChat)
 │           └── infra/                 · 应用级基础设施（启动引导 + 崩溃守护）
 │               ├── BootstrapService.kt · 播种内置数据、恢复运行时、对账后启动后台调度。
 │               ├── AutomationWakeup.kt · 系统级定时唤醒（AlarmManager Doze 穿透 + 持久化 JobScheduler 跨重启兜底 + BroadcastReceiver/JobService）。
-│               ├── OkHttpPluginHttpClient.kt · 插件 HTTP 执行器，复用共享 OkHttpClient 支持自定义请求头、multipart 上传、Base64 二进制响应、超时控制与协程中断取消。
+│               ├── OkHttpPluginHttpClient.kt · 插件 HTTP 执行器，复用共享客户端并以宿主流传输媒体文件，支持请求头、multipart、Base64 响应、超时与协程取消。
 │               ├── OkHttpPluginWebSocketClient.kt · 插件通用 WebSocket 客户端，复用共享 OkHttpClient 维持 ws/wss 长连接并将帧与断连回调至 PluginWebSocketHub。
 │               ├── MioDaemonService.kt · 强力后台保活前台服务（specialUse + START_STICKY + onTaskRemoved 自恢复），托管活跃通道插件运行。
 │               ├── DaemonWatchdog.kt · 开机自启/覆盖更新/划卡自恢复广播（DaemonBootReceiver）与持久化 15 分钟周期巡检（DaemonWatchdogJob）。
@@ -95,6 +95,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   └── HomeReturnTimingTest.kt · 测量 Home 回程开始露出聊天与转场结束的时刻，覆盖进场中立即返回。
 │   │   ├── generation/ComfyImageEntrypointsTest.kt
 │   │   ├── McpOAuthCallbackActivityTest.kt · 校验 MCP OAuth 回调 URI 过滤与复原主任务栈转发标记。
+│   │   ├── infra/OkHttpPluginMediaBodyTest.kt · 宿主媒体文件请求体的流式上传、区间读取与取消回归。
 │   │   ├── generation/VideoEntrypointsTest.kt · Chat、流程和创作库经生产仓储和模拟方舟交付视频。
 │   │   └── di/                    · Koin 装配验证
 │   │       ├── KoinGraphVerifyTest.kt · 验证应用依赖图和导航提供的会话归属、主题色数与主题 ID。
@@ -1474,8 +1475,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── GenerationStats.kt · 任务级生成统计、用量收集器与回复预算元数据入口。
 │   │       ├── ReplyContextBudget.kt · 已报告用量对应的回复覆盖位置。
 │   │       ├── McpServer.kt        · MCP 服务器模型（id/name/transport·HTTP·SSE·STDIO，默认 HTTP/url/command/args/headersJson/enabled）
-│   │       ├── Tool.kt             · 工具声明、审批策略与调用结果；结果可携带文本、展示图片、模型可见图片、交付卡和本次派遣的必需回执 ID。
-│   │       ├── RunAuthority.kt · 宿主任务授权归属、委托代次与进程内运行配置上下文。
+│   │       ├── Tool.kt · 工具声明、审批与结果模型；结果包含正文、展示和模型图片、真实成品、交付卡及必需回执标识。
+│   │       ├── RunAuthority.kt · 任务授权、委托代次与运行上下文；外部输出来源随后台续跑传递。
+│   │       ├── RunOutput.kt · 完整输出成品与外部消费者归属模型，保留真实引用和生产工具名称。
 │   │       ├── RunSource.kt       · 运行唤醒来源；只记录来源事实，不决定任务授权。
 │   │       ├── KnowledgeBase.kt    · 知识库（RAG 形态 A：id/name + 检索配置五项——嵌入模型 id（必选软引用，""=未配置）/排序模型 id（可选，""=零调用）/topK(5)/threshold(0.5)/dimensions(null=请求体不传)；助手经 knowledgeBaseId 软引用换绑；对应 knowledge.db knowledge_base）
 │   │       ├── KnowledgeDocument.kt · 文档列表元数据、索引状态和失败原因。
@@ -1588,7 +1590,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── ToolCatalog.kt · 工具目录接口（all/findByName/refreshMCP）+ **poolTools 池子**（#67 终版 + D2 + 2026-11-10 D7 退役：本地与插件工具 100% 入池——无入池开关，存在即可搜可调；MCP 按 enabled server id 过滤，refreshMCP 只收启用清单），distinctBy(name) 防撞名
 │   │   │   │   ├── ToolDeclarations.kt · 统一筛选每步声明的工具，覆盖用户描述并保留原始参数 Schema。
 │   │   │   │   ├── SessionPermissions.kt · 会话权限门面、存储和资源状态端口
-│   │   │   │   ├── BackgroundResultSink.kt · 后台事件信封（含 notify、artifacts、jobKind）、多路观察者与统一回执截断格式。
+│   │   │   │   ├── BackgroundResultSink.kt · 后台终态信封、真实产物与生产工具来源，多路观察者及统一回执格式。
 │   │   │   │   ├── RunContexts.kt · 会话根解析、可信输入上下文归一与工具准入查询接口。
 │   │   │   │   ├── TurnIdentity.kt · 当前生成段的会话、消息锚、授权和工具派发身份，标明执行面是否支持读取必需回执。
 │   │   │   │   ├── ToolCallContext.kt · 提供当前工具调用的身份、参数、授权与资源快照，以及当前任务是否支持等齐子执行。
@@ -1599,15 +1601,15 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── AgentSessionContext.kt · 派发上下文（过渡期保留）：生成链已改走 TurnIdentity/ToolCallContext 显式实参，本元素只剩 CLI/直调/测试等非生成路径，生成入口不得再挂、工具体不得再读
 │   │   │   │   ├── SubagentLiveBus.kt · 子代理实时总线（真会话化 2026-10-22；修一/修三同日扩容）：live 按 subagentId 分槽（parts 步边界快照 + reasoning/text 增量缓冲 + **reasoningStartedAt 段起点**〔计时行〕+ **runningTool 执行中工具行**〔pushRunningTool：起跑 running / 结果原位转完成；步边界由快照接管〕）+ runningIds 运行集（面板状态行；手动续聊不占派发并发）；单测 SubagentLiveBusTest 4 例
 │   │   │   │   ├── BackgroundJobCenter.kt · 统一后台作业中心、JobKind / JobArtifact 与插件式 JobProvider 插槽接口。
-│   │   │   │   ├── PluginPermission.kt · 插件声明权限单一权威表与三档风险分级（STANDARD / PRIVACY / HIGH_RISK，以枚举项为准）。
+│   │   │   │   ├── PluginPermission.kt · 插件宿主权限声明、API 映射与安装围栏。
 │   │   │   │   ├── PluginHostApi.kt · Mio 内部宿主 API 统一领域端口与脱敏摘要模型（会话/助手/模型/消息/Agent 控制）。
 │   │   │   │   ├── PluginHostExtendedApi.kt · 二期扩展宿主 API 端口（tools / memory / knowledge / presets / worldbooks / regex）。
-│   │   │   │   ├── PluginMediaApi.kt · 插件媒体宿主端口（media.read / media.write）：图片元信息/公网链接/Base64/导入删除与本地视频导出 DTO。
+│   │   │   │   ├── PluginMediaApi.kt · 插件媒体读写端口、图片和视频导出、文件指纹与宿主流式请求体。
 │   │   │   │   ├── PluginVoiceApi.kt · 插件语音宿主端口（voice）：语音配置列表、TTS 合成与 ASR 转写 DTO 与接口。
 │   │   │   │   ├── PluginWorkspaceApi.kt · 插件工作区与资产宿主端口：workenv、flows、automation、skills 与 sessions.fork。
 │   │   │   │   ├── PluginConfigAndProviderApi.kt · 插件配置与凭据宿主端口：settings、stats、providers（含明文 API Key）与 mcp。
 │   │   │   │   ├── PluginSystemApi.kt · 插件系统与运维宿主端口：backup、storage 孤儿清理、debug 抓包/日志与 device 权限/Mobile/桌宠状态。
-│   │   │   │   ├── PluginRuntime.kt · 后台插件运行描述符、宿主事件信封（turn.* / session.deleted / ws.*）、定向事件流与保活控制接口。
+│   │   │   │   ├── PluginRuntime.kt · 插件运行描述符与事件信封，涵盖完整输出批次、成品来源、运行终态、会话删除和定向连接事件。
 │   │   │   │   ├── QuestionBus.kt · 按会话和根归属的提问等待、作答与宿主撤销。
 │   │   │   │   ├── VercelGateway.kt · DeepSeek 搜索与网页读取的领域接口及结果类型。
 │   │   │   │   └── ToolGroups.kt   · 工具组 ID，作为工具注册和配置开关的键。
@@ -1956,8 +1958,8 @@ Mio/  (D:\Mine\MineChat)
 │   ├── agent/                      · Agent 主循环（M1；Kotlin JVM · java-library，依赖 core:model + core:domain + core:session，零 Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/mio/core/agent/
-│   │   │   ├── AgentLoop.kt        · 驱动模型步与工具批，按序交付插话和回执。显式依赖的子执行尚有结果未读时，在自然收口边界等候续步。
-│   │   │   ├── AgentLoopListener.kt · 回合/步边界上报口（T1.5）：onTurnStart/onStepStart/onStepEnd/onTools/onCompleted + 流式五件（TextDelta/ThinkingDelta/ToolCallStart/ToolCallResult/PartsSnapshot）+ **onLiveStats（2026-11-11 流式期实时统计快照——表盘实时跳动的事实源，不落库）** + onTurnFailed + **onTurnAborted（回合中断终局上报——AgentLoop 的 CancellationException 出口调它，内核转 TurnEnded(aborted)）** + **onNodeStarted/onNodeEnded（流程节点事件）** + **onFirstToken/onRoundAwaiting（#64 P6 轮相位事实——内核据此维护 KernelLive；与 Ports 的同名回调并存：那是消费方契约口，这是内核事实口）** + **onModelChanged（P8 T8.2 步边界换模事实——内核转 ModelChanged 事件）** + onSteerClaimed（轮内注入成功通知，落库归端口）+ **onRetry（2026-11-12 瞬态重试事实：第 attempt 次/上限/人话原因/退避时长——转圈旁「正在重试 n/m · 原因」的唯一来源）** + `None` 零成本默认；生产实现 = `core:kernel` 的 RunProgress
+│   │   │   ├── AgentLoop.kt · 驱动模型请求与工具批；完整正文在工具执行前按批发布，按序交付插话并等待必需子执行回执。
+│   │   │   ├── AgentLoopListener.kt · 运行生命周期、流式投影、完整正文和成品的事实回调，以及回复提交与终态后交付入口。
 │   │   │   ├── AgentInbox.kt       · 提供步边界的输入领取、确认和可取消等待；依赖由本次运行指定的回执 ID 唤醒。
 │   │   │   ├── SessionInbox.kt     · 维护会话插话、普通待发及回执，支持按归属与稳定执行键领取必需回执，保留其余输入的顺序。
 │   │   │   ├── PendingInput.kt     · 收件箱条目、类别、预览与模型消息表示
@@ -1965,10 +1967,10 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── TurnRequest.kt    · **sealed 请求家族（P7 收官 / P6 补 replyId 上接口；#81 T9.3 自 core:kernel 下移 core:agent——执行体分派层落 core:agent 的前置，kernel → agent 单向不变）**：Send（replyId/persistedUserId/promptHistory/assistantId——UI 主路径提交前事实全随请求走；**2026-11-14 增 inboxUserId：内核待发队列送达的确定性用户行 id**）/ Regenerate（targetMessageId+replyId+前缀历史）/ Subagent（SessionTurnRequest 回调包透传，不可序列化）；接口级 `replyId` 供内核关联 KernelLive；TurnExecutor 执行缝（同文件）
 │   │   │   ├── runtime/            · 运行时实现（T1.1 自 feature:chat 搬入，2026-11-02；纯 JVM 零 Android/Compose）
 │   │   │       ├── GenerationIdentity.kt · 生成内当前段的统一身份快照，在安全步边界切换。
-│   │   │       ├── ChatAgentPorts.kt · 生成端口适配，处理模型调用、工具派发、压缩和回复落库，并按当前段的配置判断回执和插话能否交付。
+│   │   │       ├── ChatAgentPorts.kt · 生成端口适配：模型请求、逐工具结果与媒体发布、压缩、落库及当前段输入归属校验。
 │   │   │       ├── ReplyBudgetTracker.kt · 跟踪真实请求覆盖的回复位置，在压缩和中断时保存可回放预算锚点。
 │   │   │       ├── LlmRetryPolicy.kt · **LLM 请求重试纯决策（2026-11-11 立）**：4xx 致错直接停；429/408/5xx 与 IOException 瞬断梯度重试（1s×2^n + 70%~130% 抖动，Retry-After 优先，上限 30s，MAX_RETRIES=3 ⇒ 总尝试 4）；已发出内容一律不重试；**2026-11-12 补 reasonOf(e)**：重试人话原因（429 请求过频 / 408 请求超时 / 服务端错误 5xx / 请求超时 / 无法连接服务器 / 网络断开 / 网络瞬断）——UI「正在重试 n/m · 原因」的原料；13+2 例单测
-│   │   │       ├── PartFlow.kt · 回复分片整理、调用身份绑定、工具结果及媒体回填，取消时保留已完成产物。
+│   │   │       ├── PartFlow.kt · 回复分片、工具身份和结果回填；成功工具成品即时发布，保留真实工具来源并合并重复图片。
 │   │   │       ├── ToolBatch.kt    · 工具批派发（T5 并行）：只读白名单并发（上限 3）、写独占串行、结果按原序回填；identity 随每次派发下传
 │   │   │       ├── ResolvedTurn.kt · **P8 拆出（守 300 硬门）：逐请求解析产物**——模型+服务商+会话配置+工具表 + windowTokens/toolDefsChars 派生值（一并派生不冻结；原 ChatAgentPorts 嵌套类上提顶层）
 │   │   │       ├── RoundStreamApplier.kt · 应用流式内容、原生块和用量，完整工具调用抵达时绑定参数与调用 ID。
@@ -1982,7 +1984,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── AutomationPromptMaterials.kt · 将轮内自动化的文本和视觉资料加入模型请求。
 │   │       │   ├── MainRunIntervention.kt · 控制前后步骤顺序、上下文窗口、材料和候选回复。
 │   │       │   ├── GenerationTrace.kt · 将回复锚点、用户消息和流程任务关联到当前运行。
-│   │       │   ├── ChatGenerationRunner.kt · 解析模型与工具、组装提示词并接入生成循环；按当前执行面是否支持轮内回执，给工具提供对应能力。
+│   │       │   ├── ChatGenerationRunner.kt · 模型与工具解析、提示词组装及生成循环；直接干预结果在成功提交后发布完整正文。
 │   │   │       ├── GenerateWithPresenter.kt · 发送和重生成的回复分段、落库、版本目标与输入父锚；将当前任务的插话接纳条件交给生成端口。
 │   │   │       ├── SubagentTurnRunner.kt · 执行子会话请求、保存回复并提供终态结果。普通回执发给直接父会话，必需回执的完整结果交给内核在执行结束时投递。
 │   │   │       ├── SendTurnPipeline.kt · 按分派快照保存输入、压缩上下文、生成并分段保存回复，工具批次间领取的子代理报告标记为同轮交付。
@@ -1997,6 +1999,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── AgentInboxTest.kt   · 13 例（快照/撤回/FIFO 单条出队/**双档物理分开**/claim TURN 口径/**升级排队→立即**/改写原位/立即档优先/恢复按 kind 还原 + **两段式领取 3 例（2026-11-14）：peek 只读不出队 confirm 才移除 / confirm 幂等且只删命中 id / peek 过的条目仍可撤回**）
 │   │       ├── AgentLoopReassembleTest.kt · 4 例（**REQ 级重拼契约，2026-11-14**：每请求重组装且新前缀接回尾巴 / 轮间瘦身改写后冻结 / 溢出恢复改写后冻结 / 插话跨重拼只出现一次）
 │   │       ├── runtime/ReplyBudgetRuntimeTest.kt · 真实生成端口的工具回放、多轮计量和中断预算回归。
+│   │       ├── runtime/RunOutputReadyTest.kt · 真实生成端口验证正文批次、逐工具媒体时序、失败隔离与等待期间即时交付。
 │   │       ├── orchestrate/MainRunInterventionTest.kt · 验证同一轮的具名材料、两个阶段与无效引用。
 │   │       ├── AgentLoopHookTest.kt · 验证生成前置钩子和请求钩子能阻断模型调用，空钩子总线放行。
 │   │       ├── FakeAgentPorts.kt  · 生成循环的脚本端口夹具，记录模型请求、组装和分段结果，模拟插话落库、工具回填和溢出恢复。
@@ -2015,24 +2018,26 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── KernelRunRecordWire.kt · 运行记录的兼容编解码。
 │   │   │   ├── SessionSlot.kt · 单会话调度状态槽：收敛 SessionMode 七态（IDLE/PREPARING/RUNNING/STOPPING/STOPPED/SUSPENDED/DESTROYED）及全部状态迁移。
 │   │   │   ├── KernelTurnRouting.kt · 统一邮箱路由（含 workspaceBindingId 后台回投）、陈旧绑定清理、Goal 失效过滤与交接取件。
-│   │   │   ├── AgentKernel.kt      · 按会话串行调度器与 KernelApi 实现，所有状态经 SessionSlot 收口。
+│   │   │   ├── AgentKernel.kt · 会话运行调度与执行入口，提供状态观察、有序交付事件及后台成品发布。
 │   │   │   ├── AgentKernelOps.kt   · AgentKernel 内部交互编排、维护态、快照恢复、清场与执行收尾逻辑。
 │   │   │   ├── KernelHistoryRuns.kt · 投影当前会话的内核运行记录与来源。
-│   │   │   ├── RunProgress.kt · 上报运行相位、当前输出类型、回复锚点与终态，汇总必需子执行的产出。
-│   │   │   ├── KernelRunSignals.kt · 发布原始内核事件与带每会话序号的信封
+│   │   │   ├── RunProgress.kt · 运行事实、相位与终态结算，生成批次输出标识并隔离子代理的外部输出归属。
+│   │   │   ├── RequiredChildSettlement.kt · 子执行终态到必需父回执和完成回调的统一结算。
+│   │   │   ├── KernelRunSignals.kt · 内核事件广播与信封序号；完整输出和生命周期进入独立有序队列，避免流式增量淹没交付。
 │   │   │   ├── TurnMachine.kt     · **P8 T8.1 回合相位状态机**：`TurnPhase` 七相位（ASSEMBLING/AWAITING_FIRST/STREAMING/TOOL_EXECUTING/AWAITING_ROUND/COMPLETED/FAILED）+ 合法转移表单一权威（终态可重臂——FLOW 一 run 多回合；取消不经相位 = run 级终局）；非法事实不转移（保持上一合法相位，上报口纪律不抛；穷举单测锁表）
 │   │   │   ├── KernelLiveRegistry.kt · 会话在飞轮注册表，按运行 ID 校验更新和收尾。
 │   │   │   ├── KernelGoalStore.kt  · 目标状态和只读投影、条件写入、续轮停止与完成清理
 │   │   │   ├── KernelHostPorts.kt  · 宿主接入会话创建、删除、助手列表、会话列表与时间线查询。
-│   │   │   ├── KernelEvent.kt     · 内核事件流 sealed 家族（14 型，含 **LiveStats（流式期实时统计快照）**；**TurnEnded 载荷 = runId + reason 三态 + messageId? + usage?（回合计账快照 = 最近 LiveStats 用量，缺席 = 未上报不得编零）**）+ **KernelEventEnvelope（seq/ts 盖章信封——第二消费者订阅 wireEvents 拿信封，原始 events 流 UI 消费零改动）** + **KernelEventTypes（14 型 type 常量表单一权威，wire 信封 type 字面量以此为准）**
+│   │   │   ├── KernelEvent.kt · 内核事件与类型常量，包含流式投影、运行终态和带来源及稳定标识的完整输出。
 │   │   │   ├── GoalContinuation.kt · 绑定授权上下文的目标续轮调度与预算更新。
 │   │   │   ├── wire/              · wire 协议层（#81 T10.2）：传输层（进程内/AppFunctions/ADB/未来 WS）共用的编解码面
-│   │   │   │   ├── KernelWire.kt · 内核请求与事件编解码；失败事件携带运行ID，兼容未携带ID的历史载荷。
+│   │   │   │   ├── KernelWire.kt · 内核事件与请求的 JSON 编解码，完整输出保留标识、成品和归属。
 │   │   │   │   ├── KernelWireParts.kt · part 编解码（2026-11-12 自 KernelWire 拆出守 300 硬门；八型含 a2ui）：encodeParts/decodeParts 扩展件 + encodePart/decodePart 私有件；未知 part type 解码侧跳过（坏行跳过纪律）
 │   │   │   │   ├── KernelWireStatsCodec.kt · 实时统计 wire 编解码（自 KernelWire 拆出守 300 硬门）：usage 三项 + stats 五项全编解码；坏载荷 → null 解码侧回退全零件（容忍不炸）
+│   │   │   │   ├── KernelWireOutputCodec.kt · 完整输出的标识、正文、成品与来源编解码，缺省字段保持空值语义。
 │   │   │   │   └── agui/          · AG-UI 方言桥（独立可删位：官方出 Kotlin Agent SDK 即整删换 adapter；方案 = design/功能/事件流方言桥/方案.md）
 │   │   │   │       ├── AguiEventTypes.kt · AG-UI 1.0 type 字面量单一权威（宽容子集登记：强制面 5 型 + Text/Reasoning/ToolCall 三流式家族；STATE/SUBAGENT/ACTIVITY/RAW/CUSTOM 不登记不合成）+ outcome 取值常量（成功缺省不发、取消必须显式）
-│   │   │   │       └── AguiWire.kt · 纯函数翻译件（零网络零传输）：出向 translate(信封, 状态) → AG-UI 事件序列〔状态机合成 START/END 表现括号，内核只发事实；无 open run 的中间/终局事实丢弃（热订阅纪律）；failed 前后双发去重〕+ usage 会计翻译（input=全 prompt / output=全生成 / cached 子集 / total 桥内计算 / reasoning 缺席不编零）+ 入向 parseRunInput → TurnRequest.Send（最后一条 user 消息文本，EXTERNAL 源；垃圾形状 null）
+│   │   │   │       └── AguiWire.kt · 内核事实与 AG-UI 的协议转换、消息边界和用量映射；完整输出不重复转换为文本增量。
 │   │   │   └── KernelTypes.kt · 会话调度模式（SessionMode/StopReason/InteractiveResult）、运行状态、在飞相位与会话快照视图（统一 isBusy/isStopped/pendingCount）。
 │   │   └── src/test/java/com/mine/mio/core/kernel/
 │   │       ├── KernelConvergenceTest.kt · 内核收敛回归：维护态还原、后台回投统一邮箱不锁忙、二次停止取消交互、活跃销毁零崩与失效 Goal 跳过。
@@ -2046,6 +2051,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── MessageSourceContractTest.kt · RunSource↔MessageSource 镜像契约 2 例（2026-11-04 #68）：每个 RunSource.name.lowercase() 都是合法 MessageSource 字面量 / 每个 MessageSource 常量都有 RunSource 来源——写入侧换算改名即红，杜绝落库字面量与 UI 映射静默失配
 │   │       ├── FileKernelStoreTest.kt · 运行账、旧格式收件箱、作用域接管和删除回归。
 │   │       ├── KernelRunOutcomeTest.kt · 取消、跳过、失败终态及失败运行ID归属回归。
+│   │       ├── KernelOutputReadyTest.kt · 输出标识、来源隔离、直接结果交付及终态不重复回放测试。
+│   │       ├── KernelDeliveryEventsTest.kt · 密集增量与慢消费下的可靠交付、广播关闭及后台媒体和正文顺序测试。
 │   │       ├── KernelTaskProgressTest.kt · 模型输出类型、重复请求与跨运行隔离回归。
 │   │       ├── KernelRecoveryTest.kt · 3 例（未收尾标中断且不起执行 / inbox 只恢复一次 / 新一轮 submit 清中断标记）
 │   │       ├── KernelGoalTest.kt · 目标读写、续轮、完成期限与持久化恢复测试
@@ -2053,7 +2060,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       └── HeadlessTurnTest.kt · 3 例（验收 A：内核+注入 executor 内组真端口+真日志+假网络；正常回合事件序列与快照对齐 / 取消 aborted / 失败 failed；不 import feature）
 │   │       └── ServiceTurn 三件（#81 验收 D）：ServiceTurnFakes.kt（仓库族假件：会话/助手/模型/服务商/消息〔线性链近似，appendUser·appendAssistant·regenerate·resetAfter 真实现〕/脚本网络/设置〔只真实现 userProfile〕/内置默认预设回落/世界书/正则/描述/MCP）+ ServiceTurnStack.kt（工具面假件 + FakePresenter〔登记/落库/摘除全记录〕+ buildTurnStack 全栈装配：真 TurnPipelines 四管道 + 真 SendTurnPipeline/SubagentTurnRunner + 真 ChatGenerationRunner/ChatPromptAssembler + 假网络预算 null + getTimelineFn 快照接线）+ ServiceTurnTest.kt 7 例（自持 Send 内核自落用户行经端口落回复 / UI 姿态预办尊重不重落 / 工具轮两步收口回填 Tool part / Regenerate 用户目标清下游重答 / 助手目标原位替换 persistRegenerate / Subagent 真管线自持直落 messageRepo+终局回调 / **信封流与快照（T10.3：先订阅后提交中途接入——seq 单调不重复 + 每 wire 信封编码往返活体校验 + snapshot 终局拿全）**）——不 import 任何 feature.*，内核自持一轮的机器证明 · ServiceTurnStack.kt 装配测试执行体；ServiceTurnTest.kt 验证发送、重生成、子代理和事件协议。
 │   │       └── ToolGateEndToEndTest.kt · **`{{hasTool::*}}` 门禁全链端到端 3 例**（2026-11-14，用户质疑「确定这几个宏能用吗」后补的接缝测试）：真 TurnPipelines + SendTurnPipeline + ChatGenerationRunner + ChatPromptAssembler，只假仓储/网络/表现层——① **提示词里声明的工具 ≡ 该次请求体 `tools` 字段**（逐名 `declared == exposed` 对拍，「门禁不会撒谎」的机器证明，需真请求才能验）② 未勾组全塌空不泄漏宏语法 ③ 只开部分组逐条独立开闸（StubToolCatalog 两件、助手只勾一组）。配套：ScriptedStream 增 requests 留档、FakePresets/buildTurnStack 增可选注入、StubTool 只声明不执行；首跑即抓到「助手未绑 presetId ⇒ 落回内置地板 ⇒ 门禁条目没进 prompt」的真接线 bug
-│   │       └── wire/               · 协议契约门——KernelWireTest 10 例（事件 14 型往返逐型〔TurnEnded 含 usage 三态〕/ PartsSnapshot 八型 part 往返 / 未知 type·part·kind 容忍 / Send·Regenerate 往返 / Subagent 编码 null / 常量表锁 14 型）
+│   │       └── wire/ · 内核 wire 协议测试。
+│   │           ├── KernelWireTest.kt · 内核事件和请求往返、字段兼容与类型常量契约测试。
+│   │           ├── KernelOutputWireTest.kt · 完整输出的来源和媒体往返、缺省字段及 AG-UI 避免重复文本测试。
 │   │           └── agui/
 │   │               └── AguiWireTest.kt · 桥契约门 12 例（逐内核型映射断言 = 方案 §3.2 期望值 / 括号配对与完整流首尾纪律 / 取消显式 outcome / failed 去重与补发 / usage 会计 / 无头事实丢弃 / 入向宽容解析）——方言冻结的机器门
 │   │   └── src/testFixtures/kotlin/com/mine/mio/core/kernel/
@@ -2067,9 +2076,9 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── ParallelInfoStage.kt · 父 run 内结构化并行：并发限额、超时、取消、结果汇聚与失败阻断。
 │   │   │   └── execution/
 │   │   │       ├── FlowMainPrompt.kt · 流程主节点输入和历史构建。
-│   │   │       ├── FlowNodeExecutor.kt · 节点协作、任务运行行和最终回复。
+│   │   │       ├── FlowNodeExecutor.kt · 流程节点协作、任务记录与最终回复，仅向外转发可见主节点的完整输出。
 │   │   │       ├── FlowTaskLive.kt · 并行任务实时进度投影。
-│   │   │       ├── FlowTurnService.kt · 生产 FLOW 执行体和结算。
+│   │   │       ├── FlowTurnService.kt · 生产 FLOW 执行与提交结算，直接干预结果在成功终态前发布。
 │   │   │       └── FlowUsageTotals.kt · 合并父流程内的模型用量。
 │   │   └── src/test/java/com/mine/mio/core/flow/
 │   │       ├── execution/VideoFlowOutputTest.kt · 视频提交回执传至下游节点。
@@ -2088,15 +2097,17 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── RuntimeAgentQueries.kt · 执行状态、结果及时间线查询。
 │   │   │   ├── RuntimeAutomationTurns.kt · 关联运行标识的确认式自动化投递。
 │   │   │   ├── CompositeBackgroundJobCenter.kt · 聚合全部 JobProvider（Shell / MCP / Media）为单一后台作业中心。
-│   │   │   ├── PluginHostApiImpl.kt · Mio 内部宿主 API 实现：封装会话/助手/模型/消息仓库与 AgentRuntime，提供脱敏标准化领域能力。
+│   │   │   ├── PluginHostApiImpl.kt · 插件会话、助手、模型、消息和 Agent 宿主实现；提交前分配运行标识并绑定输出来源。
 │   │   │   ├── PluginHostExtendedApiImpl.kt · 二期扩展宿主 API 实现：封装工具直调（禁插件递归）、记忆、知识库与预设/世界书/正则读写。
-│   │   │   ├── PluginMediaApiImpl.kt · 插件媒体实现：直连 MediaRepository 与 VideoGenerationService 提供图片读写与视频导出。
+│   │   │   ├── PluginMediaApiImpl.kt · 插件媒体读写、视频导出与宿主文件流适配。
+│   │   │   ├── PluginMediaFiles.kt · 媒体引用解析、文件指纹和分段宿主流读取，避免视频整体进入 JS 内存。
 │   │   │   ├── PluginVoiceApiImpl.kt · 插件语音实现：直连 VoiceProfiles / Tts / Asr 仓库提供语音合成与转写。
 │   │   │   ├── PluginWorkspaceApiImpl.kt · 插件工作区与资产实现：直连 WorkEnv、Flow、Automation、Skill 与 SessionFork 仓库。
 │   │   │   ├── PluginConfigAndProviderApiImpl.kt · 插件配置与凭据实现：直连 Settings、Config、ChatSelection、Stats、Provider、Model 与 McpServer 仓库。
 │   │   │   ├── PluginSystemApiImpl.kt · 插件系统与运维实现：直连 Backup、StorageCleaner、NetworkLog、SystemPermission、MobileStatus 与 PetSettings 仓库。
-│   │   │   ├── PluginDaemonRunner.kt · 插件后台调度、单通道FIFO事件派发；按实际runId识别发起方并按权限分发事件。
-│   │   │   ├── RuntimeBackgroundDelivery.kt · 后台结果回报（支持 notify 静默策略与旁路多路广播至自动化总线）。
+│   │   │   ├── PluginDaemonRunner.kt · 插件启动与轮询、有序事件派发；订阅先于启动，完整输出按发起方与读取权限分流。
+│   │   │   ├── PluginOutputDelivery.kt · 完整正文和后台成品的统一事件转换及订阅权限分流。
+│   │   │   ├── RuntimeBackgroundDelivery.kt · 后台结果回投与终态观察者；静默任务仍通知成品消费者。
 │   │   │   ├── RuntimeInteractions.kt · 可信客户端交互处理与根会话待确认查询。
 │   │   │   ├── RuntimePresentation.kt · 内核进度、待确认状态和事件的只读适配。
 │   │   │   ├── RuntimeSessionSend.kt · 人工发送、创建会话及提交。
@@ -2112,8 +2123,10 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── UnifiedAsyncPipelineTest.kt · 统一后台作业多源聚合与回执正文截断/产物格式化单测。
 │   │       ├── PluginHostApiAndDaemonTest.kt · PluginHostApiImpl 模型继承建会话、PluginDaemonRunner 隐私隔离及定向 WS 事件顺序派发与停用释放单测。
 │   │       ├── PluginRunFailureDeliveryTest.kt · 生产运行时的即时及排队提前失败通知、runId归属与插件权限隔离回归。
+│   │       ├── PluginOutputDeliveryTest.kt · 生产运行时验证首包、正文批次、工具媒体、FLOW 与后台续跑来源。
 │   │       ├── PluginHostExtendedApiTest.kt · 二期扩展宿主 API（tools 防递归拦截、memory、knowledge、presets/worldbooks/regex）单测。
-│   │       ├── PluginMediaApiImplTest.kt · PluginMediaApiImpl 元数据映射、R2 回落 null、Base64 导出与超限/已删保护单测。
+│   │       ├── PluginMediaApiImplTest.kt · 媒体元数据、视频导出、Base64 限额及删除保护测试。
+│   │       ├── PluginMediaFilesTest.kt · 媒体引用、指纹、范围读取及宿主流字节一致性测试。
 │   │       ├── PluginVoiceApiImplTest.kt · PluginVoiceApiImpl 自动选取启用配置完成 TTS 合成与 ASR 转写单测。
 │   │       ├── RuntimeRequiredReceiptsTest.kt · 生产运行时验证分批回执、可选派遣、异归属插话与停止，核对模型超限重试时首次交付的回执仍逐份保留原文。
 │   │       ├── RuntimeStopAndSendPendingTest.kt · 复现取消收尾、待发接手和回执并发，核对实际模型输入、原附件、运行身份和队列顺序。
@@ -2356,11 +2369,11 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── GoogleUrl.kt · 查询 URL 拼装与钳制（纯 Kotlin：num/page 1–10、tbs 时间过滤五档、site 拼进 q、lr/hl/gl、tbm=nws/isch、uploadbyurl 编码）
 │   │   │   │   ├── GoogleJson.kt · 抽取回执解析与格式化（纯 Kotlin：SERP/图搜/Lens → 结果文本；blockedMessage 识别 /sorry/ 与异常流量文本；rawOf + fallbackText 兜底文案）
 │   │   │   │   └── GoogleCache.kt · 结果缓存 TTL 10min（SynchronizedLruCache 32 条）+ google.com 同域冷却闸（时钟注入可测）
-│   │   │   ├── local/VideoGenerationTools.kt · 视频生成与只读查询，按会话和调用身份归属。
+│   │   │   ├── local/VideoGenerationTools.kt · 视频生成与查询，按会话和调用归属返回完成视频的真实引用与生产工具身份。
 │   │   │   ├── local/ComfyAttachments.kt
 │   │   │   ├── local/ComfyImageQuery.kt
-│   │   │   ├── local/AdvancedImageGenTools.kt · 高级配置的独立 toolcall，不读取简单模型。
-│   │   │   ├── local/ImageGenTools.kt · 简单工具 generate_image，仅消费通用 IMAGE 绑定并发布作品。
+│   │   │   ├── local/AdvancedImageGenTools.kt · 高级生图与 ComfyUI 生成工具，携带生产工具来源并交付生成结果。
+│   │   │   ├── local/ImageGenTools.kt · 普通生图工具，支持同步展示图片与携带运行来源的后台生成。
 │   │   │   ├── local/ReadImageTool.kt · 读图组工具，将本地图片降采样后回传。
 │   │   │   ├── local/AgentControlTools.kt · 子代理控制面三件（agent 组，#72 M2 + M8）：agent_list〔observeChildren + runningIds 运行态〕/ agent_send〔续话落到子会话——上下文不丢，拒运行中·他属·不存在；**M8 + summary（≤60 字，摘要先上子代理实时卡「📩 …」，开跑后被输出自然接替**〕/ agent_interrupt〔在飞真停 + 空闲幂等〕
 │   │   │   ├── local/AgentRunTool.kt · 校验并后台派遣子代理，可携带父会话历史。require_result 声明最终答复依赖本次执行，受理后通知父循环等待对应回执。
@@ -2374,7 +2387,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── local/AskUserTool.kt · 模型提问工具（#72 M4，interaction 组 + M8 对齐）：ask_user_question——`questions` 数组 1..4 题（每题 {question/header 可选/options 1..8/multi_select}，逐卡作答答案按题回填）；选项支持纯字符串或 {label, description} 富对象；**旧扁平写法（question/options/multi_select）兼容收单题**；挂起等用户拍板，答案作工具结果回模型
 │   │   │   ├── local/JobListTool.kt · 后台作业清单工具（job 组）：绑统一 BackgroundJobCenter 展示全部家族状态与产物。
 │   │   │   ├── local/JobControlTools.kt · 后台作业通用分片读输出（job_output）与取消（job_cancel）工具。
-│   │   │   ├── local/MediaJobProvider.kt · 媒体后台作业提供者（内存态后台生图 + 会话级视频/ComfyUI 聚合与终态回流，隔离创作库）。
+│   │   │   ├── local/MediaJobProvider.kt · 聚合后台图片、视频及 ComfyUI 作业，关联运行来源并交付真实终态产物。
+│   │   │   ├── local/MediaTaskSettlements.kt · 媒体作业来源登记与终态领取，合并提交回读和状态流的完成竞争。
 │   │   │   ├── local/SessionSearchTool.kt · 会话检索工具（#72 M3，session 组）：session_search 单件——消息全文（跨会话，命中带会话标题/角色/分片类型/片段）+ 事件日志模式（in_events=true 翻本会话执行记录；缺省回退当前会话）；limit 1..30 缺省 10
 │   │   │   ├── local/SearchToolsTool.kt · 工具池搜索、统一准入过滤与会话级揭示激活。
 │   │   │   ├── local/AgentBackgroundJobs.kt · 管理父会话派遣容量、子会话创建与历史分叉，向派遣工具返回子会话 ID 及受理的执行 ID。
@@ -2403,7 +2417,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── mcp/McpRegistryGenerationTest.kt · MCP 并发发现、配置失效与旧代在途调用回归。
 │   │       ├── util/CancellableHttpTest.kt · HTTP 正文取消、关闭、EOF 和异常的生命周期回归。
 │   │       ├── local/JobControlToolsTest.kt · job_output 分片读取、job_cancel 取消与多家族 job_list 单测。
-│   │       ├── local/MediaJobProviderTest.kt · 会话视频/后台生图回流与创作库严格隔离单测。
+│   │       ├── local/MediaJobProviderTest.kt · 媒体后台回流、成品工具来源、静默交付与创作库隔离测试。
+│   │       ├── local/MediaJobProviderRaceTest.kt · 作业提交期间快速完成的终态归属与单次发布回归。
+│   │       ├── local/MediaTaskSettlementsTest.kt · 媒体来源登记、重复终态、静默回流与完成领取规则测试。
 │   │       ├── mcp/McpResultParserAndOAuthTest.kt · 多模态/结构化结果、annotations 与 OAuth 2.1 PKCE 全链单测。
 │   │       ├── mcp/McpAppsProtocolTest.kt · MCP Apps UI 能力宣告、`_meta.ui` 与可见性过滤、`resources/read` + CSP 归一化及 `McpApp` 分片封装单测。
 │   │       ├── WebSearchServicesTest.kt · 多实例独立派发与开关生效测试
@@ -2433,25 +2449,25 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（androidx.javascriptengine api + core:domain api + serialization + JVM 单测与真机仪器测试）
 │   │   └── src/
 │   │       ├── main/java/com/mine/mio/core/plugin/
-│   │       │   ├── PluginJsEngine.kt · 插件 JS 执行引擎抽象（PluginJsEngine / PluginBridge / PluginSandboxException）与桌面静态预检器。
+│   │       │   ├── PluginJsEngine.kt · 插件 JS 执行抽象与预检入口，定义普通钩子、轮询及媒体上传事件的执行时限。
 │   │       │   ├── AndroidJsSandboxEngine.kt · Jetpack JavaScriptEngine 跨进程 V8 沙箱实现（64MB 堆上限、超时强杀 Isolate、OOM/崩溃自动恢复与 MessagePort 异步双向 RPC 白名单桥）。
 │   │       │   ├── PluginManifest.kt · manifest.json 模型（含 settings 六类配置/绑定声明与 tools）、运行态视图（InstalledPlugin/StagedPlugin/DevPlugin/PluginSkillDir）与解析校验。
 │   │       │   ├── PluginStorage.kt · 插件私有持久化（.data/<id>/config.json 与 kv.json，512KB 上限，覆盖升级保留、卸载清理）。
 │   │       │   ├── PluginHostBridges.kt · 宿主内部 API 权限门控桥与异步 mio.* 命名空间包装（未声明权限对应 mio.* 一律 undefined）。
 │   │       │   ├── PluginExtendedBridges.kt · 二期扩展宿主 API 权限门控桥与异步 mio.* 命名空间包装（tools / memory / knowledge / presets / worldbooks / regex）。
-│   │       │   ├── PluginMediaBridges.kt · 媒体读写与视频导出权限门控 JS 桥与异步 mio.media 命名空间包装。
+│   │       │   ├── PluginMediaBridges.kt · 媒体读写与文件元数据的权限门控桥，向插件暴露媒体引用和流式上传入口。
 │   │       │   ├── PluginVoiceBridges.kt · 语音权限门控 JS 桥与异步 mio.voice 命名空间包装（profiles / tts / asr）。
 │   │       │   ├── PluginWorkspaceBridges.kt · workenv / flows / automation / skills / sessions.fork 权限门控 JS 桥与异步包装。
 │   │       │   ├── PluginConfigBridges.kt · settings / stats / providers / models.write / mcp 权限门控 JS 桥与异步包装。
 │   │       │   ├── PluginSystemBridges.kt · backup / storage / debug / device 第三级系统权限门控 JS 桥与异步包装。
-│   │       │   ├── PluginHttp.kt · 通用 HTTP 请求解析、URL 校验、Base64 二进制响应、multipart/form-data 上传与默认 HttpURLConnection 执行器。
-│   │       │   ├── PluginBridges.kt · 桥面与异步 mio.* 包装：mio.config、mio.kv 与权限门控的 mio.http / mio.ws（可注入 PluginHttpClient 与 PluginWebSocketHub）。
+│   │       │   ├── PluginHttp.kt · 插件 HTTP 请求解析、媒体流请求体、multipart、Base64 响应与默认执行器。
+│   │       │   ├── PluginBridges.kt · 插件配置、存储及权限门控 HTTP 和 WebSocket 包装，解析宿主媒体文件流。
 │   │       │   ├── PluginWebSocket.kt · 通用插件 WebSocket 托管中心与客户端契约：按 (pluginId, connectionId) 隔离连接、代次令牌防旧回调串扰与单插件上限控制。
 │   │       │   ├── PluginWebSocketBridges.kt · WebSocket 权限门控 JS 桥与异步 mio.ws 命名空间包装（仅声明 ws 权限时挂载）。
 │   │       │   ├── PluginTool.kt · 插件工具（Tool 实现）：definition source=PLUGIN·group=插件 id·审批默认 ASK；JS 契约 = main.js 定义与工具同名函数（支持 async/sync），经 PluginJsEngine 隔离执行。
 │   │       │   ├── PluginManager.kt · 插件管理器：目录扫描、私有存储与 WebSocketHub 管理、zip 暂存、V8 干跑预检、生成区扫描、覆盖升级自排除、随包 skills/ 暴露、页面开关持久化与启停卸载。
 │   │       │   ├── PluginUiRuntime.kt · 插件独立页运行时：入口存在性校验、越界与 `.data` 资产守卫及 `invokeUiAction` V8 执行包装。
-│   │       │   └── PluginRuntimeBridge.kt · 插件后台运行适配器（实现 PluginRuntimeAdapter）：V8 沙箱内驱动 async/sync onStart / onPoll / onEvent、暴露定向事件流并在 stop 时释放长连接。
+│   │       │   └── PluginRuntimeBridge.kt · 插件运行适配器，提供同步描述符快照并执行启动、轮询和事件钩子；媒体输出使用上传执行时限。
 │   │       ├── androidTest/java/com/mine/mio/core/plugin/
 │   │       │   └── AndroidJsSandboxEngineInstrumentedTest.kt · USB 真机 V8 仪器测试（独立测试包名，不碰正式版数据）：验证 JavaScriptSandbox / ES2023+ / MessagePort 并发 / 死循环强杀 / OOM 隔离恢复 / 真实 qq_bot & telegram_bot zip。
 │   │       └── test/java/com/mine/mio/core/plugin/
@@ -2459,15 +2475,21 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── PluginManifestTest.kt · manifest 与 settings 解析校验单测。
 │   │           ├── PluginBridgesTest.kt · mio.config / mio.kv / mio.http 权限门、Base64 二进制下载与 multipart 上传往返单测。
 │   │           ├── PluginHostAndRuntimeTest.kt · 宿主 API 权限门禁、未声明 API 不可见与 PluginRuntimeBridge 生命周期单测。
+│   │           ├── PluginOutputTimeoutTest.kt · 媒体输出事件与普通文本事件的执行时限分流测试。
+│   │           ├── PluginHttpCancellationTest.kt · HTTP 桥协程取消、阻塞客户端中断与单请求总时限测试。
 │   │           ├── PluginExtendedBridgesTest.kt · 二期扩展宿主 API 读写权限分离与六大命名空间桥接单测。
-│   │           ├── PluginMediaBridgesTest.kt · media.read 权限门控与 mio.media 命名空间桥接单测。
-│   │           ├── PluginVoiceAndMediaWriteBridgesTest.kt · voice 与 media.write 权限分级、隔离挂载与调用单测。
+│   │           ├── PluginMediaBridgesTest.kt · 媒体读取权限、命名空间及文件元数据桥接测试。
+│   │           ├── PluginMediaStreamBridgesTest.kt · 媒体文件流桥的引用、范围和请求体传递测试。
+│   │           ├── PluginVoiceAndMediaWriteBridgesTest.kt · 语音及媒体写入权限分级、隔离挂载与调用测试。
 │   │           ├── PluginWorkspaceBridgesTest.kt · workenv / flows / automation / skills / sessions.fork 读写隔离与调用单测。
 │   │           ├── PluginConfigBridgesTest.kt · settings / stats / providers / mcp 权限门控与第三级明文凭据交付单测。
 │   │           ├── PluginSystemBridgesTest.kt · backup / storage / debug / device 第三级权限门控与调用闭环单测。
 │   │           ├── PluginWebSocketTest.kt · 通用 WebSocket 权限门禁、URL 校验、代次隔离、上限限制与停用释放单测。
 │   │           ├── TelegramBotPluginPackageTest.kt · 直接加载 telegram_bot.zip (v3.0.0) 验证 /start 立即建会话、多模态收发（纯图/语音 ASR/文件）、AI 生图双通道回发与群聊缓冲闭环。
-│   │           ├── QqBotPluginPackageTest.kt · 直接加载 qq_bot.zip (v2.0.0) 验证 QQ 官方 Bot Gateway 握手、私聊/群@收发、分段递增 msg_seq 与断线 Resume 闭环。
+│   │           ├── QqBotPluginPackageTest.kt · 加载 QQ 插件包验证 Gateway 握手、私聊和群消息处理、递增发送序号及断线恢复。
+│   │           ├── QqBotOutputDeliveryTest.kt · QQ 正文按批即时发送、重复事件去重、路由归属及终态不回放测试。
+│   │           ├── QqBotMediaDeliveryTest.kt · QQ 生图和视频开关、媒体上传、后台回流及产物去重测试。
+│   │           ├── QqBotTestFixture.kt · QQ 插件包加载与宿主事件、HTTP、存储的共享测试夹具。
 │   │           ├── PluginManagerTest.kt · 管理器契约单测（安装落地、缺函数/坏语法拒装、撞名、启停持久、卸载、zip-slip、生成区、覆盖升级、随包 skills）。
 │   │           ├── BrokenPluginCleanupTest.kt · 失效/不兼容旧插件显式进入 brokenPlugins 且 uninstall 连同 .data/<id> 一并清理单测。
 │   │           ├── PluginUiTest.kt · 插件独立页 `manifest.ui` 校验、入口预检、`uiEnabled` 持久化、资产越界守卫与真 V8 `invokeUiAction` 权限门控单测。

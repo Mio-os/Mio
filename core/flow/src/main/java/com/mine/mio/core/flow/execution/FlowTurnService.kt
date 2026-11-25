@@ -121,11 +121,13 @@ class FlowTurnService(
                 }
             }
             val direct = active?.begin()
+            var directText = ""
             val write = if (direct == null) {
                 engine.execute(graph, sessionId, text.ifBlank { null }, audited)
                 checkNotNull(executor.finalReply) { "流程终点未返回可保存的回复" }
             } else {
                 val final = active.finish(direct)
+                directText = final.filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content }
                 val previous = replay?.replaceReplyId
                 listener.onPartsSnapshot(final)
                 suspend {
@@ -147,6 +149,7 @@ class FlowTurnService(
                 executions.finish(runId, executionStatus)
                 onTimelineChanged(sessionId)
                 if (status == AgentStatus.COMPLETED) {
+                    if (directText.isNotBlank()) listener.onOutputReady(directText)
                     listener.onCompleted(com.mine.mio.core.agent.AgentRunResult(status, 0))
                     onCompletedReply(sessionId, replyId, identity.runSource, identity.context)
                 }

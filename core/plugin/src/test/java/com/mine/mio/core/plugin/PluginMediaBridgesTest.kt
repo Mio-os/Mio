@@ -12,6 +12,8 @@ import com.mine.mio.core.domain.tool.PluginHostApi
 import com.mine.mio.core.domain.tool.PluginMediaApi
 import com.mine.mio.core.domain.tool.PluginMediaBase64Dto
 import com.mine.mio.core.domain.tool.PluginMediaInfoDto
+import com.mine.mio.core.domain.tool.PluginVideoInfoDto
+import com.mine.mio.core.domain.tool.PluginVideoBase64Dto
 import com.mine.mio.core.domain.tool.PluginMessageSummary
 import com.mine.mio.core.domain.tool.PluginModelSummary
 import com.mine.mio.core.domain.tool.PluginPermission
@@ -62,7 +64,10 @@ class PluginMediaBridgesTest {
               const url = await mio.media.outboundUrl("mio-image://v1/img-1");
               const noUrl = await mio.media.outboundUrl("mio-image://v1/local");
               const b64 = await mio.media.toBase64("mio-image://v1/local");
-              return JSON.stringify({ w: info.width, url, noUrl, b64: b64.base64 });
+              const video = await mio.media.videoInfo("mio-video://v1/video");
+              const videoBytes = await mio.media.videoToBase64("mio-video://v1/video");
+              return JSON.stringify({ w: info.width, url, noUrl, b64: b64.base64,
+                video: video.id, videoBytes: videoBytes.base64, write: typeof mio.media.delete });
             }
             """.trimIndent(),
         )
@@ -73,9 +78,12 @@ class PluginMediaBridgesTest {
         assertTrue(r2.text.contains(""""url":"https://r2.test/img-1.png""""))
         assertTrue(r2.text.contains(""""noUrl":null"""))
         assertTrue(r2.text.contains(""""b64":"AQID""""))
+        assertTrue(r2.text.contains(""""video":"video""""))
+        assertTrue(r2.text.contains(""""videoBytes":"BAUG""""))
+        assertTrue(r2.text.contains(""""write":"undefined""""))
     }
 
-    private class FakeMediaHost : PluginHostApi {
+    internal open class FakeMediaHost : PluginHostApi {
         override val media: PluginMediaApi = object : PluginMediaApi {
             override suspend fun getInfo(reference: String) =
                 PluginMediaInfoDto(reference = reference, title = "img.png", mime = "image/png", sizeBytes = 3, width = 512, height = 512, sha256 = "abc", hasLocal = true)
@@ -83,6 +91,8 @@ class PluginMediaBridgesTest {
                 if (reference.endsWith("img-1")) "https://r2.test/img-1.png" else null
             override suspend fun toBase64(reference: String) =
                 PluginMediaBase64Dto(reference = reference, mime = "image/png", base64 = "AQID", sizeBytes = 3, sha256 = "abc")
+            override suspend fun getVideoInfo(reference: String) = PluginVideoInfoDto("video", reference)
+            override suspend fun videoToBase64(reference: String) = PluginVideoBase64Dto(reference, base64 = "BAUG", sizeBytes = 3)
         }
         override fun log(pluginId: String, level: String, message: String) = Unit
         override suspend fun listSessions(assistantId: String?, limit: Int) = emptyList<PluginSessionSummary>()

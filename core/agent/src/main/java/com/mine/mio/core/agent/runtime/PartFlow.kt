@@ -7,6 +7,7 @@ import com.mine.mio.core.model.NativeBlock
 import com.mine.mio.core.model.PromptImage
 import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.model.ProviderType
+import com.mine.mio.core.model.RunOutputArtifact
 import com.mine.mio.core.model.ToolCall
 import com.mine.mio.core.agent.AgentToolOutcome
 import com.mine.mio.core.model.log.MineLog
@@ -88,6 +89,7 @@ suspend fun runToolRound(
     round: Int,
     onDelta: (List<ChatMessagePart>) -> Unit,
     configuredReads: Set<String> = emptySet(),
+    onOutputReady: (List<RunOutputArtifact>) -> Unit = {},
 ): ToolRoundOutput {
     var roundResultChars = 0
     val toolMessages = mutableListOf<PromptMessage>()
@@ -129,6 +131,12 @@ suspend fun runToolRound(
         appendToolDeliverables(parts, result.deliverables)
         result.mcpApp?.let { parts.add(it) }
         onDelta(parts.toList())
+        if (!result.isError) {
+            val artifacts = (result.artifacts.map { it.copy(sourceTool = it.sourceTool.ifBlank { call.name }) } +
+                result.images.map { RunOutputArtifact("image", it, call.name) })
+                .distinctBy { it.kind to it.reference }
+            if (artifacts.isNotEmpty()) onOutputReady(artifacts)
+        }
     }
     for ((call, result, _) in completed) {
         outcomes += AgentToolOutcome(call.id, result.isError, result.text, result.requiredReceiptId)

@@ -12,6 +12,8 @@ import com.mine.mio.core.domain.tool.PluginHostApi
 import com.mine.mio.core.domain.tool.PluginMediaApi
 import com.mine.mio.core.domain.tool.PluginMediaBase64Dto
 import com.mine.mio.core.domain.tool.PluginMediaInfoDto
+import com.mine.mio.core.domain.tool.PluginMediaFileDto
+import com.mine.mio.core.domain.tool.PluginMediaBody
 import com.mine.mio.core.domain.tool.PluginMessageSummary
 import com.mine.mio.core.domain.tool.PluginModelSummary
 import com.mine.mio.core.domain.tool.PluginRuntimeEvent
@@ -19,6 +21,7 @@ import com.mine.mio.core.domain.tool.PluginRuntimeEventTypes
 import com.mine.mio.core.domain.tool.PluginSessionSummary
 import com.mine.mio.core.domain.tool.PluginUpdateAssistantInput
 import com.mine.mio.core.domain.tool.PluginUpdateSessionInput
+import com.mine.mio.core.model.RunOutputArtifact
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,8 +33,8 @@ import org.junit.jupiter.api.Test
 import java.io.File
 import java.nio.file.Files
 
-// 验证打包产物 design/插件样例/qq_bot.zip (v1.1.0) 全链路闭环：
-// Gateway 握手 → 纯图/图文收发 → R2 URL 与 Base64 双路回发图片(msg_type=7) → 好友/群生命周期事件 → 断线 Resume。
+// 验证打包产物 design/插件样例/qq_bot.zip (v2.1.0) 全链路闭环：
+// Gateway 握手 → 纯图/图文收发 → R2 URL 与本地分片回发图片(msg_type=7) → 好友/群生命周期事件 → 断线 Resume。
 class QqBotPluginPackageTest {
 
     private fun locateZip(): File {
@@ -44,13 +47,15 @@ class QqBotPluginPackageTest {
     }
 
     @Test
-    fun `qq_bot v1_1 zip 导入、收发图片、R2与Base64回发、群好友事件与Resume全绿`() = runBlocking {
+    fun `qq_bot zip 导入、图片成品回发、群好友事件与Resume全绿`() = runBlocking {
         val httpCalls = mutableListOf<Triple<String, String, String>>()
         val fakeHttp = PluginHttpClient { req ->
             httpCalls += Triple(req.method, req.url, req.body.orEmpty())
             val body = when {
                 req.url.endsWith("/app/getAppAccessToken") -> """{"access_token":"TOK_123","expires_in":"7200"}"""
                 req.url.endsWith("/gateway") -> """{"url":"wss://api.sgroup.qq.com/websocket"}"""
+                req.url.endsWith("/upload_prepare") -> """{"upload_id":"upload-1","parts":[{"index":0,"block_size":"3","presigned_url":"https://upload.invalid/part"}]}"""
+                req.url.endsWith("/upload_part_finish") || req.method == "PUT" -> "{}"
                 req.url.endsWith("/files") -> """{"file_uuid":"u1","file_info":"FINFO_999","ttl":3600}"""
                 req.url.endsWith("/messages") -> """{"id":"sent-1","timestamp":"2026-11-23T00:00:00Z"}"""
                 else -> """{"code":404,"message":"unknown"}"""
@@ -66,7 +71,7 @@ class QqBotPluginPackageTest {
 
         val staged = manager.stageFromZip(locateZip().readBytes(), File(root, "staging"))
         assertEquals("qq_bot", staged.manifest.id)
-        assertEquals("2.0.0", staged.manifest.version)
+        assertEquals("2.1.0", staged.manifest.version)
         assertTrue("ws" in staged.manifest.permissions && "media.read" in staged.manifest.permissions)
         assertEquals(listOf("qq_style"), staged.skillNames)
 
@@ -96,21 +101,27 @@ class QqBotPluginPackageTest {
             assertEquals(1, host.sentInputs.size)
             assertEquals(listOf("https://cdn.qq.com/cat.png"), host.sentInputs[0].second.images)
 
-            // 3) Mio 回合结束带文字 + 两张生成图（1 张命中 R2 URL，1 张回落 Base64）→ 分步调 /files + msg_type=7
+            // 3) 成品事件带文字 + 两张生成图（1 张 R2 URL，1 张本地分片）→ /files + msg_type=7
             bridge.dispatchEvent(
                 "qq_bot",
                 PluginRuntimeEvent(
-                    type = PluginRuntimeEventTypes.TURN_ENDED,
+                    type = PluginRuntimeEventTypes.OUTPUT_READY,
                     sessionId = host.createdSessions[0].id,
+                    runId = "run-1",
+                    originRunId = "run-1",
+                    outputId = "output-1",
                     text = "画好了",
-                    images = listOf("mio-image://v1/r2-pic", "mio-image://v1/local-pic"),
+                    artifacts = listOf("mio-image://v1/r2-pic", "mio-image://v1/local-pic")
+                        .map { RunOutputArtifact("image", it, "generate_image") },
                     initiatedBySelf = true,
                 ),
             )
             val uploads = httpCalls.filter { it.second.endsWith("/v2/users/USER_1/files") }
             assertEquals(2, uploads.size)
             assertTrue(uploads[0].third.contains(""""url":"https://r2.test/r2-pic.png""""))
-            assertTrue(uploads[1].third.contains(""""file_data":"AQID""""))
+            assertTrue(uploads[1].third.contains(""""upload_id":"upload-1""""))
+            assertTrue(uploads.all { it.third.contains("file_name") })
+            assertTrue(httpCalls.any { it.first == "PUT" })
             val msgs = httpCalls.filter { it.second.endsWith("/v2/users/USER_1/messages") }
             assertEquals(3, msgs.size)
             assertTrue(msgs[0].third.contains(""""msg_seq":1""") && msgs[0].third.contains("画好了"))
@@ -158,6 +169,16 @@ class QqBotPluginPackageTest {
                 if (reference.endsWith("r2-pic")) "https://r2.test/r2-pic.png" else null
             override suspend fun toBase64(reference: String) =
                 PluginMediaBase64Dto(reference, "image/png", "AQID", 3, "hash")
+            override suspend fun fileInfo(reference: String) =
+                PluginMediaFileDto(reference, "image.png", "image/png", 3, "md5", "sha1", "md5first")
+            override suspend fun fileDigest(reference: String, offset: Long, length: Long) = "md5"
+            override suspend fun openBody(reference: String, offset: Long, length: Long): PluginMediaBody {
+                val bodyLength = length
+                return object : PluginMediaBody {
+                    override val length = bodyLength
+                    override fun writeTo(destination: java.io.OutputStream) { destination.write(byteArrayOf(1, 2, 3)) }
+                }
+            }
         }
 
         override fun log(pluginId: String, level: String, message: String) = Unit
