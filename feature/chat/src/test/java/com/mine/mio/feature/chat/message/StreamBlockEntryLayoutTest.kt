@@ -122,7 +122,10 @@ class StreamBlockEntryLayoutTest {
                     val tail = info.visibleItemsInfo.lastOrNull { it.key == "tail" }
                     // A new slot can be measured one frame before its children are placed.
                     val nodes = semantics.unmergedRootSemanticsNode.flatten().filter { it.layoutInfo.isPlaced }
-                    val bodyNode = nodes.firstOrNull { it.hasText("BODY") }
+                    val bodyNode = nodes.firstOrNull { node ->
+                        node.hasText("BODY") || node.config.getOrNull(SemanticsProperties.Text).orEmpty()
+                            .any { it.text.isNotEmpty() && "BODY".startsWith(it.text) }
+                    }
                     val process = nodes.firstOrNull { it.hasText("1 个工具") }
                     val textLayout = mutableListOf<TextLayoutResult>()
                     bodyNode?.config?.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(textLayout)

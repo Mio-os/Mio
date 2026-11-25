@@ -54,10 +54,11 @@ internal fun MessageListBody(
     content: LazyListScope.() -> Unit,
 ) {
     val listState = scroll.list
-    val followState = scroll.follow
+    val rawTail = LocalTailChange.current?.current
     val touchFlag = scroll.touch
+    val scrollInput = rememberMessageScrollInputModifier(scroll.input)
     val bodyPages = remember(positions) { BodyPagingEdges(positions) }
-    val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, bodyPages, pageMotion, pagePending, interaction)
+    val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, scroll.input, bodyPages, pageMotion, pagePending, interaction)
     val placed = remember(listState) { mutableStateOf(false) }
     val cacheEnabled = placed.value
     val cacheWindow = remember(cacheEnabled) {
@@ -78,6 +79,7 @@ internal fun MessageListBody(
             LocalListAnchor provides listAnchor,
             LocalReadPositions provides positions,
             LocalBodyPaging provides bodyPages,
+            LocalMessageScrollInput provides scroll.input,
             LocalStreamForeground provides rememberStreamForeground(),
             LocalStreamTailPlacement provides streamPlacement,
         ) {
@@ -85,12 +87,13 @@ internal fun MessageListBody(
                 LazyColumn(
                     state = listState,
                     cacheWindow = cacheWindow,
+                    userScrollEnabled = false,
+                    overscrollEffect = null,
                     modifier = Modifier
                         .fillMaxSize()
-                        // 纯被动触摸标志：手指在屏时程序钉底一律不发（Initial pass、零消费，不抢手势）
-                        .trackListTouch(touchFlag)
-                        .nestedScroll(scroll.userInput)
+                        .homeRecoveryLayout(rawTail)
                         .nestedScroll(paging)
+                        .then(scrollInput)
                         .padding(top = innerPadding.calculateTopPadding())
                         .layout { measurable, constraints ->
                             // Let the actual first measure resolve the oversized tail offset. In the
@@ -133,7 +136,7 @@ internal fun MessageListBody(
         // 回底 FAB：右下角悬浮于输入栏上方，点击 = 显式回原点（待尾行发布完再执行）
         FollowFab(
             listState = listState,
-            followState = followState,
+            scroll = scroll,
             onClick = onJumpToBottom,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -150,10 +153,10 @@ internal fun MessageListBody(
 @Composable
 private fun FollowFab(
     listState: LazyListState,
-    followState: FollowState,
+    scroll: MessageScrollController,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val canScrollDown by remember(listState) { derivedStateOf { listState.canScrollForward } }
-    JumpToBottomFab(visible = !followState.isFollowing && canScrollDown, onClick = onClick, modifier = modifier)
+    JumpToBottomFab(visible = (!scroll.follow.isFollowing || scroll.awaitingExpansion) && canScrollDown, onClick = onClick, modifier = modifier)
 }

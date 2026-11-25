@@ -4,7 +4,6 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -16,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.unit.dp
 import com.mine.mio.feature.chat.message.ListTouchFlag
+import com.mine.mio.feature.chat.message.messageVerticalScroll
 import com.mine.mio.feature.chat.message.streamContentSize
 import com.mine.mio.feature.chat.message.trackListTouch
 
@@ -76,7 +76,7 @@ internal fun ReasoningContent(
                         }
                         .heightIn(max = 100.dp)
                         .trackListTouch(touchFlag)
-                        .verticalScroll(scrollState)
+                        .messageVerticalScroll(scrollState)
                 } else {
                     contentModifier
                 }

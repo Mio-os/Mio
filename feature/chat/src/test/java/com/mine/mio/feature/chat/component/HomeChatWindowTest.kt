@@ -46,6 +46,26 @@ class HomeChatWindowTest {
         assertEquals(versions, page.versions)
     }
 
+    @Test fun eachTripCapturesItsOwnPresentedTailAndReturnTarget() {
+        val home = HomeChatWindow()
+        val page = PreparedChatContent(rows, emptyMap(), cached, false, 0)
+        val firstTail = message("first-live")
+        home.displayed("main", page, true, inputs, null, firstTail)
+        home.leave("main")
+        val firstTarget = message("first-target")
+        home.captureReturnSource(listOf(firstTarget))
+        assertSame(firstTail, home.departure?.recovery?.beforeTail)
+        assertSame(firstTarget, home.departure?.recovery?.targetTail)
+        home.returned()
+        val secondTail = message("second-live")
+        home.displayed("main", page, true, inputs, null, secondTail)
+        home.leave("main")
+        val secondTarget = message("second-target")
+        home.captureReturnSource(listOf(secondTarget))
+        assertSame(secondTail, home.departure?.recovery?.beforeTail)
+        assertSame(secondTarget, home.departure?.recovery?.targetTail)
+    }
+
     @Test fun invalidRowPastReadingAnchorLeavesTheReaderOnThePreparedSegment() {
         val latest = listOf(a, message("home-window-unprepared"), c)
         val page = trip().restore(CachedContent(latest, emptyMap()), inputs, true, SavedScroll(a.id, 5), false, 0)!!

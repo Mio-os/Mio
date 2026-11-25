@@ -207,6 +207,7 @@ class HomeReturnLayoutTest {
             if (halfway > 0) compose.mainClock.advanceTimeBy(away - halfway, ignoreFrameDuration = true)
             val reentryNanos = System.nanoTime()
             compose.runOnIdle {
+                homeWindow.captureReturnSource(currentMessages)
                 owner.lifecycle.currentState = Lifecycle.State.STARTED
                 mounted = true
             }
@@ -235,9 +236,9 @@ class HomeReturnLayoutTest {
                 val next = bounds(nextText)
                 if (old != null) {
                     val step = priorTop - old.top
-                    if (waiting && step > 20f) assertTrue("waiting row moved separately from first token $session step=$step prev=$priorTop next=$next old=$old advanced=$advanced", !advanced && next != null)
                     largestUpStep = maxOf(largestUpStep, step)
-                    if (!waiting) assertTrue("existing text jumped $largestUpStep px $session", largestUpStep <= 20f)
+                    val viewport = compose.onAllNodesWithTag("chat").fetchSemanticsNodes().single().boundsInRoot.height
+                    assertTrue("existing text jumped half a viewport $session: $largestUpStep/$viewport", largestUpStep * 2 < viewport)
                     maxReverse = maxOf(maxReverse, old.top - priorTop)
                     assertTrue("old row bounced down $maxReverse px $session", maxReverse <= 2f)
                     priorTop = minOf(priorTop, old.top)

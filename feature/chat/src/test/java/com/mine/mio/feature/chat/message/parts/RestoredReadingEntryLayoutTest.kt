@@ -27,7 +27,6 @@ import com.mine.mio.feature.chat.message.ListAnchor
 import com.mine.mio.feature.chat.message.ListTouchFlag
 import com.mine.mio.feature.chat.message.LocalListAnchor
 import com.mine.mio.feature.chat.message.MessageScrollController
-import com.mine.mio.feature.chat.message.ReadingState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -64,19 +63,14 @@ class RestoredReadingEntryLayoutTest {
         var mounted by mutableStateOf(true)
         var readingStarts = 0
         lateinit var scroll: MessageScrollController
-        lateinit var reading: ReadingState
         compose.setContent {
             val list = rememberLazyListState()
             val follow = remember { FollowState(24f, 12f) }
             val controller = remember { MessageScrollController(list, follow, ListTouchFlag()) }
-            val state = remember { ReadingState() }
             val anchor = remember {
-                ListAnchor(onReadingStart = { token, detach ->
-                    state.add(token)
-                    if (detach) { readingStarts++; controller.read() }
-                }, onReadingEnd = state::remove, onIsReading = { state.isReading })
+                ListAnchor(onRead = { readingStarts++; controller.read() })
             }
-            SideEffect { scroll = controller; reading = state }
+            SideEffect { scroll = controller }
             val holder = rememberSaveableStateHolder()
             MaterialTheme {
                 CompositionLocalProvider(LocalListAnchor provides anchor) {
@@ -91,13 +85,13 @@ class RestoredReadingEntryLayoutTest {
         clickHeader()
         compose.onNodeWithText(detail).assertExists()
         assertEquals(1, readingStarts)
-        assertTrue(reading.isReading)
         assertFalse("An actual expand click starts reading", scroll.follow.isFollowing)
 
         compose.runOnIdle { mounted = false }
         compose.waitForIdle()
         compose.onNodeWithText(detail).assertDoesNotExist()
-        assertFalse("Unmount must release the old token", reading.isReading)
+        assertEquals("Unmount is not another reading action", 1, readingStarts)
+        assertFalse("Closing content must not resume following", scroll.follow.isFollowing)
         compose.runOnIdle {
             scroll.requestBottom()
             mounted = true

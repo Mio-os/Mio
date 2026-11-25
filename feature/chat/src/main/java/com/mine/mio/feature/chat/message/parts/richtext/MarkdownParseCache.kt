@@ -41,6 +41,7 @@ internal class MarkdownArtifact(
     sourceLength: Int = 0,
     savedPrefix: IntArray? = null,
 ) {
+    internal var sourceText: String? = null
     val blocks = document.body().childNodes()
     val blockPrefixChars = savedPrefix ?: if (sourceLength > BodyPagingEnableChars) {
         bodyPrefixChars(blocks)
@@ -103,6 +104,7 @@ internal object MarkdownParseCache {
     fun get(content: String, latex: Boolean): MarkdownArtifact? = store.get(Key(latex, content))
 
     fun put(content: String, latex: Boolean, artifact: MarkdownArtifact) {
+        artifact.sourceText = content
         store.put(Key(latex, content), artifact)
     }
 
@@ -143,7 +145,10 @@ internal fun parseToArtifactCached(
         val document = if (display.fallback) plainTextDocument(content) else rawDoc
         MarkdownArtifact(
             parsed.formulas, document, sourceLength = content.length,
-        ).also { if (cacheResult) MarkdownParseCache.put(content, latex, it) }
+        ).also {
+            it.sourceText = content
+            if (cacheResult) MarkdownParseCache.put(content, latex, it)
+        }
     }
 }
 

@@ -72,8 +72,10 @@ fun ChatScreen(
     val currentModelId by selection.currentModelId.collectAsStateWithLifecycle()
     // 显示端正则脚本（方案 B 临时换肤）：任一绑定脚本编辑/增删/启停 → Room Flow 重发射 → 列表即时重组
     val displayScripts = chatDisplayScripts.currentFor(viewModel, uiState.sessionId)
-    val returning = remember(viewModel, uiState.sessionId) { viewModel.homeDeparture }
     val foreground = LocalNavForeground.current
+    val returning = remember(viewModel, uiState.sessionId, foreground) {
+        if (foreground) viewModel.captureHomeReturn() else null
+    }
     LaunchedEffect(foreground) { if (foreground) viewModel.finishHomeReturn() }
     // 换肤上下文柄（快照层）：脚本表 + 全值指纹 + 快照仓 + 会话键；指纹是持久值 ⇒ Home 往返/重启命中缓存。
     // 新聊天虚拟期（sessionId=null）用合成键 newchat 落盘：开场白皮肤冷启动不闪原文。

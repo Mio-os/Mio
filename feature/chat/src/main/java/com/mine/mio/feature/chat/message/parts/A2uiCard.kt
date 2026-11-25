@@ -42,7 +42,6 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.A2uiActionBus
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.LocalListAnchor
-import com.mine.mio.feature.chat.message.rememberReadingToken
 import dev.chrisbanes.haze.HazeState
 
 private const val A2uiFallbackResizeMillis = 320
@@ -175,15 +174,14 @@ private fun A2uiSurfaceHost(
 @Composable
 private fun A2uiFallback(raw: String, caption: String) {
     var expanded by rememberSaveable(raw) { mutableStateOf(false) }
-    var userToggled by remember(raw) { mutableStateOf(false) }
-    rememberReadingToken(expanded && userToggled, LocalListAnchor.current)
+    val anchor = LocalListAnchor.current
     Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.spacingM)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 caption, modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
             )
-            TextButton(onClick = { userToggled = true; expanded = !expanded }) {
+            TextButton(onClick = { if (!expanded) anchor?.enterReading(); expanded = !expanded }) {
                 Text(stringResource(if (expanded) R.string.chat_a2ui_hide_source else R.string.chat_a2ui_show_source))
             }
         }

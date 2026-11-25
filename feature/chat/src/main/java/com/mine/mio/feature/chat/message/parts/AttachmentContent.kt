@@ -83,8 +83,11 @@ internal fun ImageAttachment(
     }
     val source = if (media == null) fallback else image?.source
     val size = image?.info?.size ?: savedSize
-    val aspect = size?.aspectRatio ?: PlaceholderImageAspect
+    val presentation = rememberImagePresentation(reference)
+    val aspect = size?.aspectRatio ?: presentation.decodedAspect ?: PlaceholderImageAspect
     val displayAspect by rememberImageAspect(aspect, animate = savedSize == null)
+    presentation.ReportExpansion(reference, hasDimensions = size != null,
+        failed = image?.failed == true, geometrySettled = displayAspect == aspect)
     var previewVisible by remember(url) { mutableStateOf(false) }
 
     val imageSize = if (userAttachment) {
@@ -99,6 +102,8 @@ internal fun ImageAttachment(
         isolated = image?.info?.hasCloudObject == true,
         modifier = modifier.clip(RoundedCornerShape(ImageCorner)).then(imageSize)
             .clickable(role = Role.Button) { previewVisible = true },
+        onPainter = presentation::loaded,
+        onFailure = presentation::failed,
     )
     if (previewVisible) {
         ImagePreviewDialog(src = reference, onDismiss = { previewVisible = false }, initialImageSize = size)

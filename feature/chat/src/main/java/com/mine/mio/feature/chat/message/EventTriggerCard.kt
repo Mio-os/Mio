@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -82,9 +81,7 @@ private fun triggerBody(parts: List<ChatMessagePart>): String =
 @Composable
 internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
-    // 展开正文 = 用户读位电平：流式中不被 Pin 拽走，收起自动结束
-    val listAnchor = LocalListAnchor.current
-    rememberReadingToken(active = open, listAnchor = listAnchor)
+    val anchor = LocalListAnchor.current
     val body = remember(message.id, message.parts) { triggerBody(message.parts) }
     val time = remember(message.createdAt) { TriggerTimeFormat.format(Date(message.createdAt)) }
     val scrollState = rememberScrollState()
@@ -99,7 +96,7 @@ internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig
             .fillMaxWidth()
             .surface(style, TriggerShape, haze)
             .clip(TriggerShape)
-            .clickable { open = !open },
+            .clickable { if (!open) anchor?.enterReading(); open = !open },
     ) {
         Column {
             Row(
@@ -142,7 +139,7 @@ internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig
                     modifier = Modifier
                         .padding(start = ChatPartsDimens.iconSlotWidth, end = 12.dp, bottom = 10.dp)
                         .heightIn(max = TriggerBodyMaxHeight)
-                        .verticalScroll(scrollState),
+                        .messageVerticalScroll(scrollState),
                 )
             }
         }

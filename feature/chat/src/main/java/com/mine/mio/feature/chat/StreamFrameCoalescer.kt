@@ -17,6 +17,7 @@ internal class StreamFrameCoalescer(
     // 待补发帧：parts 与统计各自可空（只收到统计没收到内容 = 首请求已发出还没首 token）
     private class Frame(
         var parts: List<ChatMessagePart> = emptyList(),
+        var hasParts: Boolean = false,
         var usage: TokenUsage? = null,
         var stats: GenerationStats? = null,
     )
@@ -28,7 +29,9 @@ internal class StreamFrameCoalescer(
     private val scheduled = HashSet<String>()
 
     // 提交一次内容快照：写 parts 槽，本窗口尚未排期则排一次
-    fun submitParts(key: String, parts: List<ChatMessagePart>) = submit(key) { it.parts = parts }
+    fun submitParts(key: String, parts: List<ChatMessagePart>) = submit(key) { it.parts = parts; it.hasParts = true }
+
+    fun snapshotParts(key: String): List<ChatMessagePart>? = pending[key]?.takeIf { it.hasParts }?.parts
 
     // 提交一次实时统计：只写统计槽（parts 槽保持帧内已知值，不得清空）
     fun submitStats(key: String, usage: TokenUsage, stats: GenerationStats) = submit(key) {

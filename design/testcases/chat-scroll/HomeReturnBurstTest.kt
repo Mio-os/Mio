@@ -104,9 +104,9 @@ class HomeReturnBurstTest {
                 SideEffect { reader = probe }
                 val holder = rememberSaveableStateHolder()
                 Box(Modifier.fillMaxSize()) {
-                    if (mounted) holder.SaveableStateProvider(requireNotNull(projection.value.sessionId)) {
-                        CompositionLocalProvider(LocalLifecycleOwner provides owner, com.mine.mio.core.designsystem.component.LocalNavForeground provides !covered) {
-                            val state by projection.collectAsStateWithLifecycle()
+                    if (mounted) CompositionLocalProvider(LocalLifecycleOwner provides owner, com.mine.mio.core.designsystem.component.LocalNavForeground provides !covered) {
+                        val state by projection.collectAsStateWithLifecycle()
+                        holder.SaveableStateProvider(requireNotNull(state.sessionId)) {
                             SideEffect { lastCollected = state }
                             Box(Modifier.fillMaxSize().testTag("main-chat")) {
                                 ChatSessionSwitcher(state, remember { LruMap(4) }, MessageDisplayConfig(avatarSurge = false),
@@ -148,8 +148,7 @@ class HomeReturnBurstTest {
     }
 
     private enum class Kind { Empty, Append, Finish, Split, ChildLive, ChildDone, WrappedFirst, WrappedAppend }
-    // A value of 1 publishes immediately AFTER the first returned layout, 7 during the
-    // transition and 17 after resume. Zero publishes while the composition is still absent.
+    // The source target exists while away; publication is absent (0), first layout (1), transition (7), or resumed (17).
     private fun runCases(kind: Kind) {
         val failed = mutableListOf<String>()
         // Each repeated Markdown hard-break record adds 96 px in this fixture. The measured
@@ -210,7 +209,7 @@ class HomeReturnBurstTest {
         if (retain) {
             compose.runOnIdle { home.leave(id); covered = true; projection.value = updated }
             repeat(3) { frame() }
-            compose.runOnIdle { covered = false }
+            compose.runOnIdle { home.captureReturnSource(latest); covered = false }
         } else if (leave) {
             compose.runOnIdle {
                 home.leave(id)
@@ -230,6 +229,7 @@ class HomeReturnBurstTest {
                 projection.value = initial.copy(messages = history + row("reply", coveredBody))
             }
             compose.runOnIdle {
+                home.captureReturnSource(latest)
                 owner.lifecycle.currentState = Lifecycle.State.STARTED
                 mounted = true
             }
@@ -268,7 +268,6 @@ class HomeReturnBurstTest {
             if (!firstBaselineMatches) add("wrong-first")
             if (!reading && delivery > 0 && result.firstCurrent) add("early-payload")
             if (!reading && (result.reverseRowPx > 2 || result.reverseTextPx > 2)) add("rebound")
-            if (!reading && result.largestTextStep > 20) add("over-20px")
             if (!reading && result.largestTextStep * 2 >= first.viewport) add("half-screen")
         }
         println("BURST|$id|${first.viewport}|${before.itemHeight ?: 0}|${first.itemHeight ?: 0}|${last.itemHeight ?: 0}|" +

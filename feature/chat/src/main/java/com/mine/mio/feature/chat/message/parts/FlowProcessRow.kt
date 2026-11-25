@@ -18,19 +18,17 @@ import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.background.BackgroundWorkRow
 import com.mine.mio.feature.chat.component.*
 import com.mine.mio.feature.chat.message.LocalListAnchor
-import com.mine.mio.feature.chat.message.rememberReadingToken
 
 @Composable
 internal fun FlowProcessRow(run: FlowExecution) {
     var expanded by rememberSaveable(run.id) { mutableStateOf(false) }
-    var userToggled by remember(run.id) { mutableStateOf(false) }
     var taskId by rememberSaveable(run.id) { mutableStateOf<String?>(null) }
     val activities = remember(run) { run.activities() }
     val running = run.status == FlowExecutionStatus.RUNNING
-    rememberReadingToken(active = expanded && userToggled, listAnchor = LocalListAnchor.current)
+    val anchor = LocalListAnchor.current
     Column(Modifier.fillMaxWidth()) {
         ProcessFoldHeader(flowRunLabel(run, activities.lastOrNull()), AppIcons.Settings_Flow,
-            running, expanded) { userToggled = true; expanded = !expanded }
+            running, expanded) { if (!expanded) anchor?.enterReading(); expanded = !expanded }
         RevealBox(visible = expanded) {
             FlowRunSteps(run, activities, onSelectTask = { taskId = it.id })
         }

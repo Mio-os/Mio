@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,7 +36,7 @@ import com.mine.mio.feature.chat.component.LocalDepartureRead
 // 消息列表（正向布局 + 跟随态机，2026-11-09 弃 reverseLayout 重写）：新内容在底、锚定边 = 首可见项顶边
 // ⇒ 读位物理冻结零机器；跟随 = 主动贴底（增长/IME/新消息按探出量补滚，晚到的只有新内容）。
 // 首帧即就位（无事后追打）、程序滚动只有显式意图 + 跟随钉底。保留产品语义：savedScroll 会话位置记忆、
-// foldHeld 完成折盒延后、MessageListBody 壳（读位通道下发 + FAB）。
+// MessageListBody 壳（读位事件下发 + FAB）。
 // 列表底部在输入框上方额外留白（最后一条消息停在输入框上方 32dp）
 internal val listBottomSpacingAboveInput = 32.dp
 
@@ -75,7 +76,7 @@ fun MessageList(
     readOnly: Boolean = false,
     restoreCold: Boolean = false,
     sentMessageId: String? = null,
-) {
+) = key(sessionId) {
     val density = LocalDensity.current
     val sid = sessionId.orEmpty()
     val interaction = remember(sid, readOnly) { if (readOnly) null else MessageInteractionState() }
@@ -145,33 +146,13 @@ fun MessageList(
         DisposableEffect(Unit) { onDispose { ChatScrollProbe.ev("slot销毁", slot = probeSlot) } }
     }
 
-    // Reading tokens retain open content; only a new explicit reading action changes the intent.
-    val readingState = remember { ReadingState() }
     val bottomPaddingPx = with(density) { bottomAnchorPadding(innerPadding).toPx() }
-    val listAnchor = remember(readingState, scroll) {
-        ListAnchor(
-            onReadingStart = { token, detach ->
-                readingState.add(token)
-                if (detach) scroll.read()
-            },
-            onReadingEnd = { readingState.remove(it) },
-            onIsReading = { readingState.isReading },
-            onExpansionStart = scroll::beginExpansion,
-        )
-    }
-
-    // 完成折盒延后（D2）：生成刚结束且用户还在读时推迟折盒，读位一结束立即放行。
-    var foldHeld by remember(messages.lastOrNull()?.id) { mutableStateOf(false) }
-    LaunchedEffect(generating) {
-        if (generating) foldHeld = false else foldHeld = readingState.isReading
-    }
-    LaunchedEffect(readingState.isReading) {
-        if (!readingState.isReading) foldHeld = false
+    val listAnchor = remember(scroll) {
+        ListAnchor(onRead = scroll::read, onExpansionStart = scroll::beginExpansion)
     }
 
     val selecting = interaction?.active != null
     LaunchedEffect(selecting) { if (selecting) scroll.read() }
-    SideEffect { scroll.selectionActive = interaction?.active is MessageInteraction.Selecting }
 
     // 全部滚动副作用（跟随态 + 主动钉底 / 记录 / 新消息 / 预取）——回底只挂用户显式意图
     ChatScrollProbe.padding(bottomPaddingPx)
@@ -205,7 +186,7 @@ fun MessageList(
     val listContent: LazyListScope.() -> Unit = remember(
         messages, versions, generating, newerCount, rows, restoredPages, scope,
         config, skin, macroEvaluator, ttsController, ttsState,
-        onRegenerate, onSwipeVersion, onDelete, onEdit, onExpandEdit, foldHeld,
+        onRegenerate, onSwipeVersion, onDelete, onEdit, onExpandEdit,
         awaiting, flowNode, awaitingRetry, probeSlot, flowRunsByMessage, readOnly,
     ) {
         {
@@ -216,7 +197,6 @@ fun MessageList(
                 config = config, skin = skin, macroEvaluator = macroEvaluator,
                 onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                 onDelete = onDelete, onEdit = onEdit, onExpandEdit = onExpandEdit,
-                foldHold = foldHeld,
                 ttsController = ttsController,
                 ttsState = ttsState,
                 awaiting = awaiting && newerCount == 0,

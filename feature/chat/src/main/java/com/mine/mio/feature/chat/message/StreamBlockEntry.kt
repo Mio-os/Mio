@@ -16,7 +16,6 @@ import androidx.compose.ui.node.invalidateMeasurement
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
-import com.mine.mio.core.model.ChatMessagePart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -34,33 +33,24 @@ internal data class StreamEntryScope(
     val isCurrent: Boolean get() = foreground.value === epoch
 }
 
-// A reattached row takes its first snapshot as the baseline. On resume, an unchanged
-// snapshot can still be followed by the catch-up emission, so that emission is a baseline too.
+// The first snapshot establishes the foreground baseline. Later deliveries use explicit
+// Home recovery provenance; an unchanged snapshot cannot consume the next real live update.
 @Composable
-internal fun rememberStreamEntryScope(parts: List<ChatMessagePart>): StreamEntryScope? {
+internal fun rememberStreamEntryScope(): StreamEntryScope? {
     val rowKey = LocalStreamTailKey.current ?: return null
     val placement = LocalStreamTailPlacement.current ?: return null
     val foreground = LocalStreamForeground.current ?: return null
     val epoch = foreground.value
     val observation = remember(rowKey) { EntryObservation() }
     val continuous = observation.epoch === epoch
-    val unchanged = observation.parts === parts
-    val waiting = unchanged && (observation.awaitingSnapshot || !continuous)
-    val eligible = continuous && !observation.awaitingSnapshot
-    SideEffect {
-        observation.epoch = epoch
-        observation.parts = parts
-        observation.awaitingSnapshot = waiting
-    }
-    return if (eligible && epoch != null) {
+    SideEffect { observation.epoch = epoch }
+    return if (continuous && epoch != null) {
         remember(placement, rowKey, foreground, epoch) { StreamEntryScope(placement, rowKey, foreground, epoch) }
     } else null
 }
 
 private class EntryObservation {
     var epoch: Any? = null
-    var parts: List<ChatMessagePart>? = null
-    var awaitingSnapshot = false
 }
 
 @Composable
@@ -113,20 +103,7 @@ internal class StreamTailPlacement(
     val hasSpace: Boolean get() = list.layoutInfo.let { layout ->
         (layout.lastItemOverhangPx(layout.afterContentPadding.toFloat()) ?: 0f) < 0f
     }
-    fun considerGrowth(height: Int, smallAppend: Boolean = false) {
-        if (!follow.protectsHomeRead || !follow.isFollowing || height <= 0) return
-        val viewport = viewportHeight
-        if (viewport <= 0) return
-        if (height < viewport / 2) {
-            if (smallAppend) follow.finishHomeCatchUp()
-            return
-        }
-        val layout = list.layoutInfo
-        val overhang = layout.lastItemOverhangPx(layout.afterContentPadding.toFloat()) ?: return
-        if (overhang + height > 0) follow.holdRead()
-    }
-
-    fun writing(start: Boolean) { follow.visibleWriters += if (start) 1 else -1 }
+    fun liveSource() { follow.finishHomeCatchUp() }
 
     private val pending = linkedSetOf<StreamBlockNode>()
     private var job: Job? = null

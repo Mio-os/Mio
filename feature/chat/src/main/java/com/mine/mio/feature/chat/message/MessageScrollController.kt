@@ -9,10 +9,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.unit.Velocity
 
 // One owner for permission, explicit requests and scroll execution. Rendering reports geometry;
 // it never decides that a temporary gap means the reader has abandoned the tail.
@@ -25,18 +21,20 @@ internal class MessageScrollController(
     var foreground by mutableStateOf(true)
     var hasNewer by mutableStateOf(false)
     var rowsPending by mutableStateOf(false)
+    var recovery by mutableStateOf<HomeTextRecovery?>(null)
     var pendingTail by mutableStateOf(false)
     var bottomPadding by mutableStateOf(0f)
-    var selectionActive = false
     var requestedBottom by mutableStateOf(false)
         private set
-    var userScrolling by mutableStateOf(false)
-        private set
+    val userScrolling: Boolean get() = input.userScrolling
     private val expansions = mutableStateListOf<Expansion>()
     val expanding: Boolean get() = expansions.isNotEmpty()
+    val awaitingExpansion: Boolean get() = expansions.any { it.pendingContent }
 
     val canFollow: Boolean get() = follow.isFollowing && foreground && !hasNewer && !rowsPending &&
-        !touch.touching && !userScrolling && expansions.isEmpty() && !(follow.protectsHomeRead && pendingTail)
+        !touch.touching && !userScrolling && expansions.isEmpty() && !recoveringHome
+
+    val recoveringHome: Boolean get() = follow.protectsHomeRead && (pendingTail || recovery?.ready != true)
 
     fun requestBottom() {
         expansions.clear()
@@ -45,18 +43,16 @@ internal class MessageScrollController(
     }
 
     fun read() {
+        expansions.clear()
         requestedBottom = false
         follow.holdRead("reading")
     }
 
     fun restoreRead(wasFollowing: Boolean) {
+        recovery = null
         requestedBottom = false
         expansions.clear()
         follow.restoreRead(wasFollowing)
-    }
-
-    fun stopped() {
-        if (!list.isScrollInProgress && !touch.touching) userScrolling = false
     }
 
     fun beginExpansion(): ExpansionHandle? {
@@ -66,53 +62,23 @@ internal class MessageScrollController(
     }
 
     private inner class Expansion(private val before: Float) : ExpansionHandle {
-        private var measured = false
+        var pendingContent by mutableStateOf(false)
+            private set
+        override fun onPendingContent() { if (this in expansions) pendingContent = true }
         override fun onMeasured(deltaPx: Float) {
-            if (measured || this !in expansions) return
-            measured = true
+            if (this !in expansions) return
+            pendingContent = false
             follow.onExpansion(before + deltaPx)
         }
         override fun finish() { expansions.remove(this) }
         override fun cancel() { expansions.remove(this) }
     }
 
-    // Nested consumed distance can include children. Compare the list's own position before
-    // and after the input; a code/table/inner scroller cannot masquerade as an outer drag.
-    val userInput: NestedScrollConnection = object : NestedScrollConnection {
-        private var beforeIndex = 0
-        private var beforeOffset = 0
-        private var flingGesture = -1
-
-        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-            beforeIndex = list.firstVisibleItemIndex
-            beforeOffset = list.firstVisibleItemScrollOffset
-            return Offset.Zero
-        }
-
-        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-            val index = list.firstVisibleItemIndex
-            val offset = list.firstVisibleItemScrollOffset
-            val moved = index != beforeIndex || offset != beforeOffset
-            val input = source == NestedScrollSource.UserInput
-            // Selection BringIntoView is a programmatic read-position move, not a return to follow.
-            if (moved && (input || userScrolling) && !(selectionActive && input && !touch.touching)) {
-                val away = index < beforeIndex || index == beforeIndex && offset < beforeOffset
-                userScrolling = true
-                if (away) requestedBottom = false
-                list.layoutInfo.lastItemOverhangPx(bottomPadding)?.let { follow.onUserScroll(it, away) }
-            }
-            return Offset.Zero
-        }
-
-        override suspend fun onPreFling(available: Velocity): Velocity {
-            flingGesture = touch.gestureSerial
-            return Velocity.Zero
-        }
-
-        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-            if (flingGesture == touch.gestureSerial && !touch.touching) userScrolling = false
-            return Velocity.Zero
-        }
+    // The input adapter reports only actual list movement inside a user-owned transaction.
+    val input = MessageScrollInput(list, touch) { away ->
+        expansions.clear()
+        if (away) requestedBottom = false
+        list.layoutInfo.lastItemOverhangPx(bottomPadding)?.let { follow.onUserScroll(it, away) }
     }
 
     private suspend fun mutate(block: suspend ScrollScope.() -> Unit) {

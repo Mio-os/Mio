@@ -146,7 +146,7 @@ internal fun rememberPreparedChatContent(
     val shown = page.withPresentedTail(content, live?.id, generating, shownReplies.messages, waitForSentImages = media != null)
     SideEffect {
         if (active && !loading) {
-            homeWindow?.displayed(session, page, cache != null, inputs, media)
+            homeWindow?.displayed(session, page, cache != null, inputs, media, shown.messages.lastOrNull())
             if (page.tailReady) preparedCache?.set(session, CachedPreparedChat(inputs, page))
         }
         val displayedLive = shown.messages.lastOrNull()?.takeIf { it.id == live?.id && it.parts.isNotEmpty() }

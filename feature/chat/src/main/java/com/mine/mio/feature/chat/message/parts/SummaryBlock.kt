@@ -38,7 +38,6 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.LocalListAnchor
-import com.mine.mio.feature.chat.message.rememberReadingToken
 import dev.chrisbanes.haze.HazeState
 
 // 摘要卡私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7；与思考卡同族）
@@ -57,10 +56,7 @@ internal fun SummaryBlock(
     modifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    // rememberSaveable 恢复的「上次开着」不是本进程用户动作，不能据此注册读位；只有用户点过才计入
-    var userToggled by remember { mutableStateOf(false) }
-    // 展开正文 = 用户读位电平（流式期不被下一 chunk 的 Pin 拽走）
-    rememberReadingToken(active = expanded && userToggled, listAnchor = LocalListAnchor.current)
+    val anchor = LocalListAnchor.current
     val haze = config.hazeState
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Summary, haze).respectMessageSurface()
     Surface(
@@ -81,7 +77,7 @@ internal fun SummaryBlock(
                 part = part,
                 expanded = expanded,
                 onToggle = {
-                    userToggled = true
+                    if (!expanded) anchor?.enterReading()
                     expanded = !expanded
                 },
             )

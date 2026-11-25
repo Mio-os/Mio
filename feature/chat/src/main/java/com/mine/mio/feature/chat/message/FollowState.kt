@@ -2,12 +2,13 @@ package com.mine.mio.feature.chat.message
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 // 跟随是用户意图，内容产生的暂时离底不能改写它。
 internal enum class FollowMode { Following, Detached }
+
+private enum class ReadPhase { None, RestoringFollower, HomeCatchUp, Holding }
 
 // 外层真实滚动、手动展开测量和显式读位分别进入；布局只允许在带内恢复，永不因增长脱跟。
 @Stable
@@ -22,45 +23,44 @@ internal class FollowState(
 
     val isFollowing: Boolean get() = mode == FollowMode.Following
 
-    var visibleWriters: Int by mutableIntStateOf(0)
-        internal set
-    private var returningFollower = false
-    private var holdingRead = false
+    private var readPhase by mutableStateOf(ReadPhase.None)
 
-    // 首帧仍在跟随带内时允许继续跟随，同时保护迟到的回程内容。
-    var protectsHomeRead = false
-        private set
+    // 恢复阶段可观察：单独解除保护也会唤醒等待执行的滚动。
+    val protectsHomeRead: Boolean get() = readPhase == ReadPhase.RestoringFollower || readPhase == ReadPhase.HomeCatchUp
 
     fun restoreRead(wasFollowing: Boolean) {
         startDetached()
-        returningFollower = wasFollowing
-        holdingRead = !wasFollowing
-        protectsHomeRead = wasFollowing
+        readPhase = if (wasFollowing) ReadPhase.RestoringFollower else ReadPhase.Holding
     }
 
     fun resolveReturn(overhang: Float): Boolean {
-        if (!returningFollower) return false
-        returningFollower = false
-        if (overhang <= detachBandPx) resumeFollowing() else holdRead()
+        if (readPhase != ReadPhase.RestoringFollower) return false
+        if (overhang <= detachBandPx) {
+            readPhase = ReadPhase.HomeCatchUp
+            set(FollowMode.Following, overhang)
+        } else holdRead()
         return true
     }
 
     fun holdRead(reason: String = "home") {
-        holdingRead = true
-        protectsHomeRead = false
+        readPhase = ReadPhase.Holding
         startDetached(reason)
     }
 
-    fun finishHomeCatchUp() { protectsHomeRead = false }
+    fun finishHomeCatchUp() {
+        if (protectsHomeRead) readPhase = ReadPhase.None
+    }
 
     fun onLayout(overhangPx: Float) {
-        if (!holdingRead && overhangPx <= attachBandPx) set(FollowMode.Following, overhangPx)
+        if (readPhase != ReadPhase.Holding && readPhase != ReadPhase.RestoringFollower && overhangPx <= attachBandPx) {
+            set(FollowMode.Following, overhangPx)
+        }
     }
 
     fun onUserScroll(overhangPx: Float, away: Boolean) {
         finishHomeCatchUp()
         if (overhangPx <= attachBandPx) {
-            holdingRead = false
+            readPhase = ReadPhase.None
             set(FollowMode.Following, overhangPx)
         } else if (away && overhangPx > detachBandPx) {
             set(FollowMode.Detached, overhangPx, "user")
@@ -79,8 +79,7 @@ internal class FollowState(
     }
 
     private fun resumeFollowing() {
-        holdingRead = false
-        returningFollower = false
+        readPhase = ReadPhase.None
         set(FollowMode.Following, Float.NaN)
     }
 

@@ -46,9 +46,12 @@ internal fun CloudImageAttachment(
     }
     var loadFailed by remember(image.source) { mutableStateOf(false) }
     val size = image.info?.size ?: savedSize
-    val aspect = size?.aspectRatio ?: 1f
+    val presentation = rememberImagePresentation(reference)
+    val aspect = size?.aspectRatio ?: presentation.decodedAspect ?: 1f
+    val displayAspect by rememberImageAspect(aspect, animate = userAttachment && savedSize == null)
+    presentation.ReportExpansion(reference, hasDimensions = size != null,
+        failed = image.failed || loadFailed, geometrySettled = displayAspect == aspect)
     val imageSize = if (userAttachment) {
-        val displayAspect by rememberImageAspect(aspect, animate = savedSize == null)
         Modifier.userImageSize { displayAspect }
     } else {
         Modifier.fillMaxWidth(CloudImageWidthFraction).aspectRatio(aspect)
@@ -61,6 +64,7 @@ internal fun CloudImageAttachment(
                 .clip(RoundedCornerShape(CloudImageCorner))
                 .clickable(role = Role.Button) { preview = true },
             isolated = true,
+            onPainter = presentation::loaded,
             onFailure = { if (revision == 0) revision++ else loadFailed = true },
         )
         if (image.failed || loadFailed) {

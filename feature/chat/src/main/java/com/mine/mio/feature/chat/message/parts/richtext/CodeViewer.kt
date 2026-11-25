@@ -34,8 +34,7 @@ import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.feature.chat.message.LocalListAnchor
-import com.mine.mio.feature.chat.message.rememberReadingToken
+import com.mine.mio.feature.chat.message.ReadingOnEntry
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.codeHighlightColors
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -61,7 +60,7 @@ internal fun CodeViewerScreen(
     language: String,
     onDismiss: () -> Unit,
 ) {
-    rememberReadingToken(active = true, listAnchor = LocalListAnchor.current)
+    ReadingOnEntry()
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),

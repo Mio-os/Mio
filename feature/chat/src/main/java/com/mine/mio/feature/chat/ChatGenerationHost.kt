@@ -118,6 +118,12 @@ internal class ChatGenerationHost(
     internal val modelThinkingOps = ChatModelThinkingOps(scope, selection, modelRepo, providerRepo)
     internal val ops = ChatMessageOps(scope, _uiState, selection, greetings, commands)
     val uiState: StateFlow<ChatUiState> = uiStateProjection(scope, _uiState, _live, presentation)
+
+    internal fun homeReturnSource(session: String): List<com.mine.mio.core.model.ChatMessage> {
+        val current = _uiState.value
+        check(current.sessionId == session)
+        return current.messages.withLive(writer.sourceSnapshot(session))
+    }
     // 会话维度滚动位置记忆（与 sessionDrafts 同域）：跨 Home 真换页存活，且落盘跨进程存活（Phase 3）。
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
     init {

@@ -81,7 +81,6 @@ fun MessageBubble(
     surging: Boolean = false,
     streaming: Boolean = false,
     // 完成折盒被读位延后（D2）：true 时按流式态直显，等读位结束后再折
-    foldHold: Boolean = false,
     // 助手消息的朗读相位（null = 用户行/无朗读能力，不显示听按钮）。
     ttsPhase: com.mine.mio.core.audio.TtsPlaybackPhase? = null,
     // 听开关（入参 = 待合成文本）；null = 无朗读能力。
@@ -93,7 +92,7 @@ fun MessageBubble(
     val showStart = slice == null || slice == ReadSlice.Head
     val showEnd = slice == null || slice == ReadSlice.Tail
     val isUser = message.role == ChatRole.User
-    val blockEntry = rememberStreamEntryScope(message.parts)
+    val blockEntry = rememberStreamEntryScope()
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
     if (message.parts.isEmpty() && flowRun == null) return
     val finishing = LocalFinishingReply.current
