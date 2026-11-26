@@ -105,6 +105,7 @@ internal fun MessageListScrollEffects(
     }
 
     val latestRows by rememberUpdatedState(rows)
+    val latestRestored by rememberUpdatedState(restoredPosition)
     fun capture(): SavedScroll? {
         val layout = listState.layoutInfo
         val firstIndex = listState.firstVisibleItemIndex
@@ -122,9 +123,11 @@ internal fun MessageListScrollEffects(
         val reader: (String) -> DepartureRead? = { session ->
             if (session != sid) null else capture()?.let { read ->
                 val row = latestRows.getOrNull(listState.firstVisibleItemIndex)
+                val restored = latestRestored
                 val position = when {
                     row?.slice == null -> read.copy(block = null)
-                    restoredPosition?.anchorId == read.anchorId && restoredPosition.block != null -> restoredPosition
+                    read.block != null -> read
+                    row.slice.restore != null && restored?.anchorId == read.anchorId && restored.block != null -> restored
                     else -> read
                 }
                 val key = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listState.firstVisibleItemIndex }?.key

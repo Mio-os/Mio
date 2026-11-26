@@ -4,15 +4,15 @@
 
 按现象查特征、触发条件、原因与处理方式，见[UI 常见问题清单](UI常见问题清单.md)；该资料库保留原 77 场景并补充历史机制，当前验证状态仍以本文为准。
 
-**当前不能判定 UI 清单全部解决。** 九模块常规回归 2,282 项、历史复现 45 项及其它关联 UI 测试 122 项全部通过；隔离定向检查 10 项中 5 通过、5 失败，失败归为下列三类。通过的检查包含一项 G04 尺寸差异观测，它只证明现象存在，不代表稳定性达标。
+**U26–U28 已于 2026-11-26 修复并通过机器回归，整体 UI 清单真机体验仍待人工验收。** 隔离定向检查 10/10 全部通过（原 5 项失败用例转绿）；`core:contentui` + `feature:chat` 常规单测（含新增永久回归）、`:app:compileDebugKotlin` 与 `lineGate` 均通过（本次不出包、未装机）。G04（U29）冷页占位观测通过仍不代表稳定性达标。
 
-## 已复现的问题
+## U26–U28 修复与定向复验结果
 
-| 台账 | 条件与实际结果 | 归属与影响 |
+| 台账 | 根因与修复 | 验证结果 |
 |---|---|---|
-| U26 | Home 离场后，同一条 Thinking 追加文字，或同一工具从运行变为完成；原回复依然存在，却从 reply/81px 退到 previous/0px。两项反例失败 | [DepartureRead.resolve](../../../feature/chat/src/main/java/com/mine/mio/feature/chat/component/HomeChatWindow.kt) 只接受相等 part 或 Text 前缀追加；Thinking/Tool 的合法增长会进入邻居回退。影响 Home 返回读锚，不是内容准备缓存问题 |
-| U27 | 已从正文块 0 恢复，读到实际块 4，再离场；真实捕获和行键均为块 4，保存的 block 却仍是 0。一项反例失败 | [MessageListScrollEffects](../../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageListScrollEffects.kt) 的离场回调优先返回原 restoredPosition，覆盖这次捕获。影响多次 Home 往返后的当前读位 |
-| U28 | 已组合内容的部分选区跨过公式；块公式结果只有 Left/Right，行内公式结果为 Left + U+FFFD + Right，缺少 a+b。两项反例失败 | 公共公式绘制/行内占位与原生选择文本的交接。全文复制另有完整源适配，因此全文通过不能替代部分选择通过 |
+| U26 | [DepartureRead.resolve](../../../feature/chat/src/main/java/com/mine/mio/feature/chat/component/HomeChatWindow.kt) 此前只放行相等 part 或 `Text` 前缀追加；现补齐 `preservedBy` 判据，识别 `Thinking` 前缀追加、运行中 `Tool` 演进/完成、`A2ui` 前缀追加与同源 `WebSearch`，改写/替换仍回退邻居 | 定向 2 项转绿；`HomeChatWindowTest` 新增永久回归通过（8/8） |
+| U27 | [MessageListScrollEffects](../../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageListScrollEffects.kt) 离场回调此前在同 `anchorId` 下无条件覆盖为旧 `restoredPosition`；现改为优先采用实时捕获到的 `read.block`，仅当 `read.block == null` 且仍位于原恢复切片行（`row.slice.restore != null`）时回退 `restoredPosition` | 定向 1 项转绿；`HomeProcessRecoveryLayoutTest` 新增永久回归通过（5/5） |
+| U28 | [MarkdownMath.kt](../../../core/contentui/src/main/java/com/mine/mio/core/contentui/render/MarkdownMath.kt) 的 `appendInlineContent` 补传 `alternateText = "\$$latex\$"` 替代默认 `U+FFFD`；[MathBlock.kt](../../../core/contentui/src/main/java/com/mine/mio/core/contentui/render/MathBlock.kt) 叠放 `matchParentSize()` 透明 `BasicText("$$latex$$")` 接入原生 `SelectionContainer` 与 `inlineSelectionText` | 定向 2 项转绿（`Left $a+b$ Right`、`Left\n$$a+b$$\nRight`）；`MessageSelectionBoundaryTest` 新增永久回归通过（6/6）；系统手柄与剪贴板仍待真机验收 |
 
 U26 的两项使用原三链审查的同一输入和断言；U27 在断言前先确认真实首可见行是 4、偏移为 13px、实时捕获的块确为 4，排除了空布局或未滚到目标的假失败。另两项 Home 正向对照通过：显式阅读意图阻止旧恢复复跟、返回源检查点不会被未来追加移动。
 

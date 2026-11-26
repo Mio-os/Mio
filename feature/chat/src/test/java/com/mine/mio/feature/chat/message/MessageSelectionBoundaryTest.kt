@@ -49,6 +49,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class MessageSelectionBoundaryTest {
     @get:Rule val compose = createComposeRule()
 
@@ -183,6 +184,33 @@ class MessageSelectionBoundaryTest {
         assertTrue(code in full)
         assertEquals(1, Regex("Table cell").findAll(full).count())
         assertTrue(full.endsWith("Closing \$a+b\$."))
+    }
+
+    @Test
+    fun partialSelectionRetainsInlineAndBlockFormulaText() {
+        val selection = SelectionState()
+        val artifact = parseToArtifactCached("Left \$a+b\$ Right\n\n\$\$c+d\$\$\n\nAfter\n\nUnselected tail.", latex = true)
+        compose.setContent {
+            MioTheme {
+                SelectionContainer(state = selection) {
+                    Column {
+                        artifact.blocks.forEach {
+                            com.mine.mio.core.contentui.render.MarkdownDocumentBlock(it, hazeState = null, htmlEnabled = false)
+                        }
+                    }
+                }
+            }
+        }
+        compose.runOnIdle {
+            val registered = selection.getSelectableTexts()
+            val tail = registered.last()
+            assertTrue(tail.text.contains("Unselected tail"))
+            selection.select(TextRange(0, registered.sumOf { it.length } - tail.length))
+            val copied = selection.selectedTexts.joinToString("\n") { it.text }
+            assertTrue("Inline formula missing from partial selection: [$copied]", "\$a+b\$" in copied)
+            assertTrue("Block formula missing from partial selection: [$copied]", "\$\$c+d\$\$" in copied)
+            assertTrue("Unselected tail must stay excluded: [$copied]", "Unselected tail" !in copied)
+        }
     }
 
     private fun assertCrossParagraphSelection(selection: SelectionState) {
