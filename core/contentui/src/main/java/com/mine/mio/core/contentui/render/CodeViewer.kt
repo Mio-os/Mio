@@ -154,35 +154,106 @@ private fun CodeViewerHeader(title: String, code: String, onDismiss: () -> Unit)
 }
 
 // 代码区：行号列固定 + 代码横向滚动，两者共用一条纵向滚动（等宽同 lineHeight 逐行对齐）。
+// 超长单行按 ViewerMaxSegmentChars 字符切段并封顶横向宽，避免一行十万字压缩文本撑爆画布或单 Text。
 @Composable
 private fun CodeViewerBody(code: String, language: String, totalLines: Int, index: CodeLineIndex, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.codeHighlightColors
     val highlighted = rememberHighlightedAsync(code, language, colors, cacheable = true)
     // Lex the complete source once (multiline strings/comments keep their state), slice only for layout.
-    val groups = remember(index) { (0 until index.lines step ViewerGroupLines).toList() }
-    val width = with(LocalDensity.current) { (index.maxLineUnits * ViewerCodeFontSize.toPx()).toDp() } + ViewerContentPadding
+    val segments = remember(index) { buildViewerSegments(index) }
+    val cappedUnits = minOf(index.maxLineUnits, ViewerMaxLineUnits)
+    val width = with(LocalDensity.current) { (cappedUnits * ViewerCodeFontSize.toPx()).toDp() } + ViewerContentPadding
     Box(modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
         LazyColumn(Modifier.requiredWidth(width + ViewerGutterWidth)) {
-            items(groups, key = { it }) { first ->
-                val end = minOf(first + ViewerGroupLines, index.lines)
-                val slice = remember(highlighted.value, first) {
-                    highlighted.value.subSequence(index.starts[first], index.end(end))
+            items(segments, key = { it.start }) { seg ->
+                val slice = remember(highlighted.value, seg.start, seg.end) {
+                    highlighted.value.subSequence(seg.start, seg.end)
                 }
                 Row {
-                    Text((first + 1..end).joinToString("\n"), fontFamily = FontFamily.Monospace,
-                        fontSize = ViewerCodeFontSize, lineHeight = ViewerCodeLineHeight,
+                    Text(
+                        seg.gutter,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = ViewerCodeFontSize,
+                        lineHeight = ViewerCodeLineHeight,
                         color = MaterialTheme.textColors.tertiary,
-                        modifier = Modifier.width(ViewerGutterWidth).padding(start = ViewerContentPadding))
-                    Text(slice, fontFamily = FontFamily.Monospace, fontSize = ViewerCodeFontSize,
-                        lineHeight = ViewerCodeLineHeight, color = MaterialTheme.textColors.primary,
-                        softWrap = false, modifier = Modifier.padding(end = ViewerContentPadding))
+                        modifier = Modifier.width(ViewerGutterWidth).padding(start = ViewerContentPadding),
+                    )
+                    Text(
+                        slice,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = ViewerCodeFontSize,
+                        lineHeight = ViewerCodeLineHeight,
+                        color = MaterialTheme.textColors.primary,
+                        softWrap = seg.wrapped,
+                        modifier = Modifier.padding(end = ViewerContentPadding),
+                    )
                 }
             }
         }
     }
 }
 
+internal data class CodeViewerSegment(val start: Int, val end: Int, val gutter: String, val wrapped: Boolean)
+
+private fun exceedsLineUnitCap(source: String, start: Int, end: Int): Boolean {
+    if ((end - start) * 4 <= ViewerMaxLineUnits) return false
+    var units = 0
+    for (i in start until end) {
+        val ch = source[i]
+        units += if (ch == '\t') 4 else if (ch.code >= 0x2e80) 2 else 1
+        if (units > ViewerMaxLineUnits) return true
+    }
+    return false
+}
+
+internal fun buildViewerSegments(index: CodeLineIndex): List<CodeViewerSegment> {
+    val out = ArrayList<CodeViewerSegment>()
+    var line = 0
+    while (line < index.lines) {
+        val lineStart = index.starts[line]
+        val lineEnd = index.end(line + 1)
+        val lineLen = lineEnd - lineStart
+        if (lineLen > ViewerMaxSegmentChars || exceedsLineUnitCap(index.source, lineStart, lineEnd)) {
+            var pos = lineStart
+            var firstChunk = true
+            while (pos < lineEnd) {
+                var next = minOf(lineEnd, pos + ViewerMaxSegmentChars)
+                if (next < lineEnd && index.source[next - 1].isHighSurrogate()) next--
+                out += CodeViewerSegment(pos, next, if (firstChunk) (line + 1).toString() else "", wrapped = true)
+                firstChunk = false
+                pos = next
+            }
+            line++
+            continue
+        }
+        val groupStart = line
+        var groupEnd = line + 1
+        var chars = lineLen
+        while (groupEnd < index.lines && groupEnd - groupStart < ViewerGroupLines) {
+            val nextStart = index.starts[groupEnd]
+            val nextEnd = index.end(groupEnd + 1)
+            val nextLen = nextEnd - nextStart
+            if (nextLen > ViewerMaxSegmentChars ||
+                chars + nextLen > ViewerMaxSegmentChars * 4 ||
+                exceedsLineUnitCap(index.source, nextStart, nextEnd)
+            ) break
+            chars += nextLen
+            groupEnd++
+        }
+        out += CodeViewerSegment(
+            start = index.starts[groupStart],
+            end = index.end(groupEnd),
+            gutter = (groupStart + 1..groupEnd).joinToString("\n"),
+            wrapped = false,
+        )
+        line = groupEnd
+    }
+    return out
+}
+
 internal const val ViewerGroupLines = 32
+internal const val ViewerMaxLineUnits = 240
+internal const val ViewerMaxSegmentChars = 2_000
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 640)
 @Composable

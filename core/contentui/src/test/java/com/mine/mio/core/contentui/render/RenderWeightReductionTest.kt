@@ -1,0 +1,136 @@
+package com.mine.mio.core.contentui.render
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mine.mio.core.contentui.document.DocumentBlock
+import com.mine.mio.core.designsystem.theme.MioTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class RenderWeightReductionTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test
+    fun shortTextUsesLightweightPathAndReportsMeasurement() {
+        val measured = mutableListOf<Int>()
+        val observer = object : TextWorkObserver {
+            override fun measured(start: Int) { measured += start }
+            override fun recorded(start: Int) {}
+        }
+        compose.setContent {
+            MioTheme {
+                CompositionLocalProvider(LocalTextWorkObserver provides observer) {
+                    Box(Modifier.width(320.dp)) {
+                        StableText(AnnotatedString("短标题与短正文"), TextStyle(fontSize = 15.sp, lineHeight = 22.sp))
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText("短标题与短正文").fetchSemanticsNodes().isNotEmpty())
+        assertTrue("Short text path should invoke onTextLayout observer", measured.contains(0))
+    }
+
+    @Test
+    fun settledLongTextLayoutIsCachedAcrossRecycle() {
+        lateinit var measurer: TextMeasurer
+        compose.setContent {
+            val tm = rememberTextMeasurer(cacheSize = 16)
+            SideEffect { measurer = tm }
+        }
+        compose.waitForIdle()
+        val style = TextStyle(fontSize = 15.sp, lineHeight = 22.sp)
+        val longText = AnnotatedString("一段用于测试回收复用的长文本内容 abc123 ".repeat(160))
+        assertTrue(longText.length > StableTextLayout.Lookahead)
+        val first = StableTextLayout.empty.extend(
+            text = longText,
+            measurer = measurer,
+            style = style,
+            width = 720,
+            inlineContent = emptyMap(),
+            cacheable = true,
+        )
+        assertTrue(first.sealed.isNotEmpty())
+        val recycled = StableTextLayout.empty.extend(
+            text = longText,
+            measurer = measurer,
+            style = style,
+            width = 720,
+            inlineContent = emptyMap(),
+            cacheable = true,
+        )
+        assertSame("Settled long text layout must hit settledCache on recycle", first, recycled)
+    }
+
+    @Test
+    fun codeSourceEnforcesPreviewCharGuardOnSingleMegaLine() {
+        val megaSingleLine = "x".repeat(25_000)
+        val source = MarkdownCodeSource(language = "json", code = megaSingleLine)
+        assertEquals(1, source.totalLines)
+        assertTrue(source.exceedsPreview)
+        assertEquals(CodePreviewMaxChars, source.preview.length)
+        assertEquals(25_000, source.code.length)
+
+        val normal = MarkdownCodeSource(language = "kotlin", code = "val a = 1\nval b = 2")
+        assertFalse(normal.exceedsPreview)
+        assertEquals(normal.code, normal.preview)
+    }
+
+    @Test
+    fun codeViewerSplitsMegaSingleLineWhilePreservingNormalLineGrouping() {
+        val source = "val a = 1\nval b = 2\n" + "z".repeat(10_000) + "\nval c = 3"
+        val index = CodeLineIndex(source)
+        val segments = buildViewerSegments(index)
+        // 第 1-2 行合并为 1 段；第 3 行 10,000 字拆成 5 段；第 4 行 1 段
+        assertEquals(7, segments.size)
+        assertFalse(segments[0].wrapped)
+        assertEquals("1\n2", segments[0].gutter)
+        for (i in 1..5) {
+            assertTrue("Mega line chunk $i must wrap", segments[i].wrapped)
+            assertTrue(segments[i].end - segments[i].start <= ViewerMaxSegmentChars)
+            assertEquals(if (i == 1) "3" else "", segments[i].gutter)
+        }
+        assertFalse(segments[6].wrapped)
+        assertEquals("4", segments[6].gutter)
+    }
+
+    @Test
+    fun svgAndImageBlocksComposeWithoutSubcompositionCrash() {
+        val svg = DocumentBlock.SvgBlock(
+            blockId = "svg-1",
+            svgXml = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect width="200" height="100" fill="#4f46e5"/></svg>""",
+            widthDp = 200f,
+            heightDp = 100f,
+        )
+        compose.setContent {
+            MioTheme {
+                Box(Modifier.width(320.dp)) {
+                    MarkdownSvgBlock(svg)
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+}

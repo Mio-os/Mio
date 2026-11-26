@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -119,23 +117,27 @@ private fun ChunkFullTextSheet(chunk: SseChunk, onDismiss: () -> Unit) {
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         ),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(ChunkSideInset),
+        val segmentCount = if (chunk.data.isEmpty()) 0 else (chunk.data.length + ChunkFullTextChars - 1) / ChunkFullTextChars
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(ChunkSideInset),
         ) {
-            Text(
-                text = stringResource(R.string.netcapture_chunk_index, chunk.index),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.textColors.link,
-            )
-            Text(
-                text = chunkMeta(chunk),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.textColors.secondary,
-            )
-            for (start in chunk.data.indices step ChunkFullTextChars) {
+            item(key = "header") {
+                Column {
+                    Text(
+                        text = stringResource(R.string.netcapture_chunk_index, chunk.index),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.textColors.link,
+                    )
+                    Text(
+                        text = chunkMeta(chunk),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.textColors.secondary,
+                    )
+                }
+            }
+            items(segmentCount, key = { it }) { segmentIndex ->
+                val start = segmentIndex * ChunkFullTextChars
                 val end = minOf(chunk.data.length, start + ChunkFullTextChars)
                 Text(
                     text = chunk.data.substring(start, end),

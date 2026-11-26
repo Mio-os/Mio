@@ -25,7 +25,12 @@ import kotlin.math.ceil
 
 private class TextLayoutSlot { var value = StableTextLayout.empty }
 
-/** Every stable piece keeps both its Text node and display list while its neighbour grows. */
+/**
+ * 轻重分流文本入口：
+ * - 短文本（<= 2,048 字，覆盖 99% 段落/标题/列表项/引用）直出普通单 Text，零 BoxWithConstraints 子组合、
+ *   零独立 TextMeasurer、零自定义 Layout 与多余 RenderNode 隔离层；
+ * - 超长文本（> 2,048 字）启用分段冻结（StableTextLayout），尾段增长时不重排前序稳定段。
+ */
 @Composable
 internal fun StableText(
     text: AnnotatedString,
@@ -37,23 +42,37 @@ internal fun StableText(
     overflow: TextOverflow = TextOverflow.Visible,
     cacheable: Boolean = LocalCacheableContent.current,
 ) {
+    if (text.length <= StableTextLayout.Lookahead) {
+        ShortTextContent(text, style, modifier, textAlign, overflow, inlineContent, fonts, cacheable)
+        return
+    }
     val measurer = rememberTextMeasurer(cacheSize = 16)
     val placeholderSizes = remember(inlineContent) { inlineContent.mapValues { it.value.placeholder } }
     BoxWithConstraints(modifier) {
         val width = constraints.maxWidth
         val slot = remember(style, width, measurer, fonts, textAlign, placeholderSizes) { TextLayoutSlot() }
-        val model = remember(text, slot, inlineContent) {
-            slot.value.extend(text, measurer, style.copy(textAlign = textAlign ?: style.textAlign), width, inlineContent, fonts)
+        val model = remember(text, slot, inlineContent, cacheable) {
+            slot.value.extend(
+                text = text,
+                measurer = measurer,
+                style = style.copy(textAlign = textAlign ?: style.textAlign),
+                width = width,
+                inlineContent = inlineContent,
+                fonts = fonts,
+                cacheable = cacheable,
+            )
         }
         SideEffect { slot.value = model }
         val pieces = remember(model) { model.sealed + model.tail }
         Layout(content = {
-            pieces.forEach { block -> key(block.start) {
-                val pieceCacheable = block !== model.tail || cacheable
-                val ids = remember(block.text) { block.text.getStringAnnotations(0, block.text.length).map { it.item }.toSet() }
-                val localInline = remember(ids, inlineContent) { if (ids.isEmpty()) emptyMap() else inlineContent.filterKeys { it in ids } }
-                StableTextPieceContent(block, style, textAlign, overflow, localInline, fonts, pieceCacheable)
-            } }
+            pieces.forEach { block ->
+                key(block.start) {
+                    val pieceCacheable = block !== model.tail || cacheable
+                    val ids = remember(block.text) { block.text.getStringAnnotations(0, block.text.length).map { it.item }.toSet() }
+                    val localInline = remember(ids, inlineContent) { if (ids.isEmpty()) emptyMap() else inlineContent.filterKeys { it in ids } }
+                    StableTextPieceContent(block, style, textAlign, overflow, localInline, fonts, pieceCacheable)
+                }
+            }
         }) { measurables, constraints ->
             val children = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
             val tops = IntArray(children.size)
@@ -64,7 +83,7 @@ internal fun StableText(
                 val first = child[FirstBaseline]
                 val step = pieces[index].baselineStep?.toInt() ?: defaultStep
                 val top = if (previousBaseline == null || first == Int.MIN_VALUE || step == null) bottom
-                    else previousBaseline + step - first
+                else previousBaseline + step - first
                 tops[index] = top
                 bottom = top + child.height
                 previousBaseline = child[LastBaseline].takeUnless { it == Int.MIN_VALUE }?.let { top + it }
@@ -80,6 +99,38 @@ internal fun StableText(
     }
 }
 
+@Composable
+private fun ShortTextContent(
+    text: AnnotatedString,
+    style: TextStyle,
+    modifier: Modifier,
+    align: TextAlign?,
+    overflow: TextOverflow,
+    inlineContent: Map<String, InlineTextContent>,
+    fonts: CustomTextFonts,
+    cacheable: Boolean,
+) {
+    val styled = remember(text, fonts, cacheable) { fonts.applyTo(text, cacheable) }
+    val selection = inlineSelectionText(styled)
+    val observer = LocalTextWorkObserver.current
+    val trace = if (observer == null) Modifier else Modifier.drawWithContent {
+        observer.recorded(0)
+        drawContent()
+    }
+    Text(
+        text = selection?.text ?: styled,
+        style = style,
+        textAlign = align,
+        overflow = overflow,
+        inlineContent = inlineContent,
+        modifier = modifier.then(selection?.modifier ?: Modifier).then(trace),
+        onTextLayout = { layout ->
+            selection?.onTextLayout?.invoke(layout)
+            observer?.measured(0)
+        },
+    )
+}
+
 internal interface TextWorkObserver {
     fun measured(start: Int)
     fun recorded(start: Int)
@@ -87,16 +138,32 @@ internal interface TextWorkObserver {
 internal val LocalTextWorkObserver = androidx.compose.runtime.compositionLocalOf<TextWorkObserver?> { null }
 
 @Composable
-private fun StableTextPieceContent(piece: StableTextPiece, style: TextStyle, align: TextAlign?, overflow: TextOverflow,
-    inlineContent: Map<String, InlineTextContent>, fonts: CustomTextFonts, cacheable: Boolean) {
+private fun StableTextPieceContent(
+    piece: StableTextPiece,
+    style: TextStyle,
+    align: TextAlign?,
+    overflow: TextOverflow,
+    inlineContent: Map<String, InlineTextContent>,
+    fonts: CustomTextFonts,
+    cacheable: Boolean,
+) {
     val styled = remember(piece.text, fonts, cacheable) { fonts.applyTo(piece.text, cacheable) }
     val selection = inlineSelectionText(styled)
     val observer = LocalTextWorkObserver.current
     val trace = if (observer == null) Modifier else Modifier.drawWithContent {
-        observer.recorded(piece.start); drawContent()
+        observer.recorded(piece.start)
+        drawContent()
     }
-    Text(selection?.text ?: styled, style = style.withTextDirection(piece.direction), textAlign = align,
-        overflow = overflow, inlineContent = inlineContent,
+    Text(
+        text = selection?.text ?: styled,
+        style = style.withTextDirection(piece.direction),
+        textAlign = align,
+        overflow = overflow,
+        inlineContent = inlineContent,
         modifier = Modifier.fillMaxWidth().then(selection?.modifier ?: Modifier).then(trace),
-        onTextLayout = { layout -> selection?.onTextLayout?.invoke(layout); observer?.measured(piece.start) })
+        onTextLayout = { layout ->
+            selection?.onTextLayout?.invoke(layout)
+            observer?.measured(piece.start)
+        },
+    )
 }

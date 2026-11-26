@@ -59,9 +59,17 @@ internal fun InlineParagraphText(
     val key = signature?.let { environment.key(nodes, it) }
     val localDraft = remember { ParagraphDraftSlot() }
     val draft = LocalInlineSignatureIndex.current?.draft(nodes) ?: localDraft
-    val initial = key?.let { RichInlineCache.get(it) ?: draft.prepared?.takeIf { saved -> saved.first == it }?.second }
-        ?: (nodes.singleOrNull() as? InlineNode.Text)?.let { RenderedParagraph(AnnotatedString(it.value), emptyMap(), false) }
-    val rendered = produceState(initial, nodes, environment, cacheable) {
+    val cachedFromStore = key?.let { RichInlineCache.get(it) }
+    val cachedFromDraft = if (cachedFromStore == null) {
+        key?.let { draft.prepared?.takeIf { saved -> saved.first == it }?.second }
+    } else null
+    if (cachedFromDraft != null && cacheable && key != null) RichInlineCache.put(key, cachedFromDraft)
+    val cachedHit = cachedFromStore ?: cachedFromDraft
+    val plainSingle = if (cachedHit == null) {
+        (nodes.singleOrNull() as? InlineNode.Text)?.let { RenderedParagraph(AnnotatedString(it.value), emptyMap(), false) }
+    } else null
+    // 已同步命中成品仓或纯单文本节点时直接渲染，不再为每个短标题/列表项空起 produceState 后台协程。
+    val rendered = cachedHit ?: plainSingle ?: produceState<RenderedParagraph?>(null, nodes, environment, cacheable) {
         value = withContext(MarkdownDispatcher) {
             val preparedKey = key ?: environment.key(nodes)
             prepareParagraph(preparedKey, draft, cacheable) { environment.build(nodes) }

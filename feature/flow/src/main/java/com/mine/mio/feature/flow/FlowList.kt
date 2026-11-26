@@ -2,11 +2,10 @@ package com.mine.mio.feature.flow
 
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -102,14 +101,15 @@ private fun FlowListBody(
             modifier = Modifier.fillMaxSize(),
         )
     } else {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(top = LocalSettingsTabsTopInset.current + Dimens.spacingL, bottom = Dimens.segmentTabClearance),
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                top = LocalSettingsTabsTopInset.current + Dimens.spacingL,
+                bottom = Dimens.segmentTabClearance,
+            ),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
-            flows.forEach { flow ->
+            items(flows, key = { it.id }) { flow ->
                 EntityCard(
                     title = flow.name.ifBlank { flow.id },
                     subtitle = stringResource(R.string.flow_row_subtitle, flow.nodes.size, flow.edges.size) +

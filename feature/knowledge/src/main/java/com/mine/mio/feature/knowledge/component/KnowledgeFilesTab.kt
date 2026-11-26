@@ -2,15 +2,14 @@ package com.mine.mio.feature.knowledge.component
 
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,7 +22,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,28 +65,28 @@ internal fun KnowledgeFilesTab(
     }
     var renameTarget by remember { mutableStateOf<KnowledgeDocument?>(null) }
     var deleteTarget by remember { mutableStateOf<KnowledgeDocument?>(null) }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance),
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            top = LocalSettingsTabsTopInset.current,
+            bottom = Dimens.segmentTabClearance + Dimens.spacingS,
+        ),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         if (staleCount > 0) {
-            StaleNotice(staleCount = staleCount, onRebuildClick = onRebuildClick)
-        }
-        docs.forEach { doc ->
-            key(doc.id) {
-                KnowledgeDocumentCard(
-                    doc = doc,
-                    onOpen = { onOpenDocument(doc) },
-                    onRename = { renameTarget = doc },
-                    onRetry = { onRetryDocument(doc.id) },
-                    onDelete = { deleteTarget = doc },
-                )
+            item(key = "stale-notice") {
+                StaleNotice(staleCount = staleCount, onRebuildClick = onRebuildClick)
             }
         }
-        Spacer(modifier = Modifier.height(Dimens.spacingS))
+        items(docs, key = { it.id }) { doc ->
+            KnowledgeDocumentCard(
+                doc = doc,
+                onOpen = { onOpenDocument(doc) },
+                onRename = { renameTarget = doc },
+                onRetry = { onRetryDocument(doc.id) },
+                onDelete = { deleteTarget = doc },
+            )
+        }
     }
     renameTarget?.let { doc ->
         RenameDocumentDialog(

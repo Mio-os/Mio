@@ -1,12 +1,12 @@
 package com.mine.mio.feature.tools.component
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.CenteredScrollableBox
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -41,11 +42,10 @@ fun McpServerToolsContent(
             text = stringResource(R.string.tools_mcp_tools_disabled),
             topInset = topInset,
         )
-        connectionState == McpConnectionState.Checking -> Box(
+        connectionState == McpConnectionState.Checking -> CenteredScrollableBox(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = topInset, bottom = Dimens.segmentTabClearance),
-            contentAlignment = Alignment.Center,
         ) {
             CircularProgressIndicator()
         }
@@ -80,7 +80,7 @@ private fun CenteredToolsStatus(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    Box(
+    CenteredScrollableBox(
         modifier = Modifier
             .fillMaxSize()
             .padding(
@@ -89,7 +89,6 @@ private fun CenteredToolsStatus(
                 top = topInset,
                 bottom = Dimens.segmentTabClearance,
             ),
-        contentAlignment = Alignment.Center,
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -110,19 +109,17 @@ private fun McpToolsCardList(
     topInset: androidx.compose.ui.unit.Dp,
     onDescriptionChange: (String, String) -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(
-                start = Dimens.pageSideInset,
-                end = Dimens.pageSideInset,
-                top = topInset + Dimens.spacingL,
-                bottom = Dimens.segmentTabClearance,
-            ),
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = Dimens.pageSideInset,
+            end = Dimens.pageSideInset,
+            top = topInset + Dimens.spacingL,
+            bottom = Dimens.segmentTabClearance,
+        ),
         verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
     ) {
-        tools.forEach { tool ->
+        items(tools, key = { it.definition.name }) { tool ->
             ToolDescriptionCard(
                 title = tool.definition.name,
                 value = overrides[tool.definition.name] ?: tool.definition.description,

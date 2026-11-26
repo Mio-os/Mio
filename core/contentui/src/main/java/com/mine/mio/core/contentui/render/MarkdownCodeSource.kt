@@ -21,6 +21,8 @@ internal fun looksLikeHtmlDocument(code: String): Boolean {
     return next == null || next.isWhitespace() || next == '>'
 }
 
+internal const val CodePreviewMaxChars = 8_000
+
 class MarkdownCodeSource(val language: String, val code: String, val rawCode: String = code,
     previous: MarkdownCodeSource? = null) {
     private val append: Boolean = previous != null && language == previous.language && code.startsWith(previous.code)
@@ -29,14 +31,33 @@ class MarkdownCodeSource(val language: String, val code: String, val rawCode: St
         for (index in previous.code.length until code.length) if (code[index] == '\n') count++
         count
     } else code.count { it == '\n' } + 1
-    val preview: String = if (append && previous!!.totalLines > CodePreviewLines) previous.preview else if (totalLines > CodePreviewLines) {
-        code.lineSequence().take(CodePreviewLines).joinToString("\n")
+    // 同时受行数（50 行）与总字符数（8,000 字）双护栏约束，防止单行几十万字压缩文本直冲聊天 Text。
+    val exceedsPreview: Boolean = totalLines > CodePreviewLines || code.length > CodePreviewMaxChars
+    val preview: String = if (append && previous!!.exceedsPreview) {
+        previous.preview
+    } else if (exceedsPreview) {
+        buildCodePreview(code, CodePreviewLines, CodePreviewMaxChars)
     } else {
         code
     }
     override fun equals(other: Any?): Boolean = this === other || other is MarkdownCodeSource &&
         language == other.language && code == other.code && rawCode == other.rawCode
     override fun hashCode(): Int = 31 * (31 * language.hashCode() + code.hashCode()) + rawCode.hashCode()
+}
+
+internal fun buildCodePreview(code: String, maxLines: Int, maxChars: Int): String {
+    var lines = 1
+    var end = 0
+    val limit = minOf(code.length, maxChars)
+    while (end < limit) {
+        if (code[end] == '\n') {
+            if (lines >= maxLines) break
+            lines++
+        }
+        end++
+    }
+    if (end > 0 && end < code.length && code[end - 1].isHighSurrogate()) end--
+    return code.substring(0, end)
 }
 
 fun markdownCodeSource(block: DocumentBlock.CodeFence, previous: MarkdownCodeSource? = null): MarkdownCodeSource {
