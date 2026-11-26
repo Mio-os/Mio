@@ -1,3 +1,9 @@
+## 2026-11-26 · 独立重评主聊天三万行病根并制定分层自适应 Run 气泡重构方案
+
+- 实核 **9 个开源/生产项目源码**（RikkaHub、GPT Mobile、Google AI Edge Gallery、Stream AI Chat Android、Open WebUI、assistant-ui、LobeChat、Vercel Streamdown、Zed Agent UI）、**16 篇同行评审学术论文**（CHI / UIST / PLDI / ICLR / SLE / USENIX OSDI / IEEE TVCG 等）与 **70 篇独立官方文档**（全部 HTTP 200 校验零重复），落盘 [分层重构研究证据库.md](../功能/Run完整气泡重构/分层重构研究证据库.md)。
+- 针对昨日扁平 `ChatRow` 裂泡崩盘与「不区分负载裸写单 `Column` 高压必撞组合测量墙/GPU 离屏纹理墙」两大极端，制定 [分层自适应Run气泡重构方案.md](../功能/Run完整气泡重构/分层自适应Run气泡重构方案.md)：确立外层恒定单 `RunBubble`（支持**整泡折叠整个 Run 结果胶囊** + **泡内过程折叠**双层控制）、内部按负载强度 **L0（折叠零组合）/ L1（≤6 步常规直铺）/ L2（>6 步 320dp 泡内虚拟轨迹舱 + 块级冻结 + 禁整泡 Offscreen 纹理）** 自动换挡、持久层 `run_id` 归属及 `feature/chat/message/` 约 60 个协调胶水文件整批删除总账。
+- 同步 [FILETREE.md](../filetree/FILETREE.md)、[分家待办](../功能/Run完整气泡重构/待办清单.md) 与 [全局待办 #123](../docs/待办清单.md)；保留工作区并行方案与未提交代码原样，本轮未改动业务代码、未出包装机、未触碰 UI。
+
 ## 2026-11-26 · 重新制定 Run 完整气泡重构方案
 
 - 按用户“一个完整 run 一个气泡、整体折叠”的要求新建 [独立方案](../功能/Run完整气泡重构/方案.md)、[研究证据](../功能/Run完整气泡重构/研究证据.md) 与分家待办；原双方方案及综合稿保留原样。
