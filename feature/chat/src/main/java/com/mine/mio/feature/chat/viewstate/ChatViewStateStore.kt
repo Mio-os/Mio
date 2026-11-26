@@ -43,7 +43,6 @@ internal class ChatViewStateStore(context: Context) {
         return sessionId to SavedScroll(
             anchorId, prefs.getInt(KEY_SCROLL_OFFSET, 0), block,
             prefs.getString(KEY_SCROLL_END, null), prefs.getString(KEY_SCROLL_BEFORE, null),
-            prefs.getString(KEY_SCROLL_SOURCE, null)?.let(::decodeReadAnchor),
         )
     }
 
@@ -58,7 +57,6 @@ internal class ChatViewStateStore(context: Context) {
             })
             .putString(KEY_SCROLL_END, scroll.lastVisibleId)
             .putString(KEY_SCROLL_BEFORE, scroll.previousId)
-            .putString(KEY_SCROLL_SOURCE, scroll.readAnchor?.let(::encodeReadAnchor))
             .remove(KEY_SCROLL_INDEX)
             .apply()
     }
@@ -75,6 +73,5 @@ internal class ChatViewStateStore(context: Context) {
         const val KEY_SCROLL_BLOCK = "last_scroll_block"
         const val KEY_SCROLL_END = "last_scroll_end"
         const val KEY_SCROLL_BEFORE = "last_scroll_before"
-        const val KEY_SCROLL_SOURCE = "last_scroll_source_anchor"
     }
 }

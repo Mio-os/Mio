@@ -13,8 +13,8 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.SavedScrollRegistry
 import com.mine.mio.feature.chat.message.SavedScrollStore
+import com.mine.mio.feature.chat.message.parts.richtext.MarkdownPreheat
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
-import com.mine.mio.feature.chat.message.presentation.ChatPresentationProjector
 import com.mine.mio.feature.chat.notify.AppForegroundTracker
 import com.mine.mio.feature.chat.notify.ChatGenerationNotifier
 import com.mine.mio.feature.chat.viewstate.ChatViewStateStore
@@ -80,7 +80,8 @@ internal class ChatGenerationHost(
         uiState = _uiState,
         scope = scope,
     )
-    private val greetings = ChatGreetingSeeder(_uiState, selection, GreetingSeeder(settingsRepo, messageRepo), assistantRepo, modelRepo, settingsRepo, ChatPresentationProjector.Shared, richPreheat, skinSnapshots) // 开场白装配点；域规则半段（候选/宏解析/守卫落库）在 core:domain GreetingSeeder
+    private val markdownPreheat = MarkdownPreheat(settingsRepo)
+    private val greetings = ChatGreetingSeeder(_uiState, selection, GreetingSeeder(settingsRepo, messageRepo), assistantRepo, modelRepo, markdownPreheat, richPreheat, skinSnapshots) // 开场白装配点；域规则半段（候选/宏解析/守卫落库）在 core:domain GreetingSeeder
     // 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；取舍见 SavedScrollRegistry / ChatViewStateStore。
     private val savedScrolls = SavedScrollRegistry(
         readLastScroll = viewState::readLastScroll,
@@ -143,7 +144,7 @@ internal class ChatGenerationHost(
                 writer.remove(replyId)
                 if (scopedSessionId == null) {
                     val prefs = settingsRepo.preferenceSettingsSnapshot()
-                    if (prefs.markdown) finalMarkdown.complete(update.sessionId, replyId, update.parts, prefs.latex, prefs.html)
+                    if (prefs.markdown) finalMarkdown.complete(update.sessionId, replyId, update.parts, prefs.latex)
                     notifier.notifyDone(update.sessionId, update.parts)
                 }
             }
@@ -182,7 +183,7 @@ internal class ChatGenerationHost(
             val prefs = settingsRepo.preferenceSettingsSnapshot()
             val list = scripts?.warm(id).orEmpty()
             val skin = if (list.isEmpty()) null else com.mine.mio.feature.chat.message.displaySkinHandle(list, id, skinSnapshots)
-            sessions.prefetch(id, prefs.markdown, prefs.latex, skin, prefs.html)
+            sessions.prefetch(id, prefs.markdown, prefs.latex, skin)
         }
     }
     fun onLoadPage(older: Boolean) { scope.launch { kotlinx.coroutines.yield(); sessions.loadPage(older) } }

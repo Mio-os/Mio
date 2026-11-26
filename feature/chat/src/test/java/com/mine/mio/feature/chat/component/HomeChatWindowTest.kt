@@ -7,6 +7,7 @@ import com.mine.mio.feature.chat.message.SavedScroll
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -29,9 +30,20 @@ class HomeChatWindowTest {
         home.leave("main")
         val first = home.departure
         assertNotNull(first)
-        repeat(2) { assertEquals(rows, first!!.page.messages) }
+        repeat(2) { assertEquals(rows, first!!.restore(CachedContent(rows, emptyMap()), inputs, true, null, false, 0)?.messages) }
         home.returned()
         assertNull(home.departure)
+    }
+
+    @Test fun currentRowsOwnOrderDeletionAndVersions() {
+        val edited = b.copy(parts = listOf(ChatMessagePart.Text("new-home-window-b")))
+        val latest = listOf(edited, c)
+        val versions = mapOf(c.id to listOf(c.id, "alternate"))
+        val page = trip().restore(CachedContent(latest, versions), inputs, true, null, true, 0)!!
+        assertEquals(listOf(c), page.messages)
+        assertEquals(setOf(c.id), page.bodies.keys)
+        assertSame(cached[c.id], page.bodies[c.id])
+        assertEquals(versions, page.versions)
     }
 
     @Test fun eachTripCapturesItsOwnPresentedTailAndReturnTarget() {
@@ -54,6 +66,28 @@ class HomeChatWindowTest {
         assertSame(secondTarget, home.departure?.recovery?.targetTail)
     }
 
+    @Test fun invalidRowPastReadingAnchorLeavesTheReaderOnThePreparedSegment() {
+        val latest = listOf(a, message("home-window-unprepared"), c)
+        val page = trip().restore(CachedContent(latest, emptyMap()), inputs, true, SavedScroll(a.id, 5), false, 0)!!
+        assertEquals(listOf(a), page.messages)
+        assertFalse(page.tailReady)
+        assertFalse(page.canLoadNewer)
+        assertEquals(2, page.newerCount)
+    }
+
+    @Test fun presentationSettingsCannotReuseAnIncompatiblePreparedBody() {
+        assertNull(trip().restore(CachedContent(rows, emptyMap()), inputs.copy(latex = true), true, null, false, 0))
+        assertNull(trip().restore(CachedContent(rows, emptyMap()), inputs, false, null, false, 0))
+    }
+
+    @Test fun onlyLiveReplyUsesCurrentPartsEvenWithNoSettledHistory() {
+        val live = message("home-window-live")
+        val content = CachedContent(listOf(live), emptyMap(), live.id)
+        val base = trip().restore(content, inputs, true, null, false, 0)!!
+        val visible = base.withPresentedTail(content, live.id, true, emptyMap())
+        assertEquals(listOf(live), visible.messages)
+    }
+
     @Test fun departedRowSurvivesAppendButMovesToASurvivingNeighbourAfterEdit() {
         val position = SavedScroll(b.id, 35, lastVisibleId = c.id, previousId = a.id)
         val read = DepartureRead(position, true, b.id, 35, b)
@@ -64,6 +98,9 @@ class HomeChatWindowTest {
         assertEquals(SavedScroll(c.id, 0), read.resolve(listOf(c)))
         assertNull(read.resolve(listOf(edited)))
     }
+
+    private fun trip(): HomeChatWindow.Window =
+        HomeChatWindow.Window("main", PreparedChatContent(rows, emptyMap(), cached, false, 0), true, inputs, null)
 
     private fun message(text: String) = ChatMessage(text, ChatRole.Assistant, listOf(ChatMessagePart.Text(text)))
 }

@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.designsystem.component.AppSnackbarType
@@ -41,6 +42,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.message.LocalMessageHandlesCodeLongPress
+import com.mine.mio.feature.chat.message.inlineSelectionText
 import com.mine.mio.feature.chat.message.parts.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.respectMessageSurface
 import com.mine.mio.feature.chat.R
@@ -127,49 +129,40 @@ private fun HtmlCodeActions(onCopy: () -> Unit, onOpenHtml: (() -> Unit)?) {
 }
 
 // 代码正文：等宽字体、横向滚动、不换行；按 language 语法着色，未收录/超长退化为纯文本。
-// >50 行（含流式期）立即截断为前 50 行切片 + 底部「查看完整代码（N 行）」→ 点开全屏查看器；
-// 流式超过 50 行后前 50 行冻结零重绘，生成结束也不再发生整块收起导致的列表跳动。
+// 2026-11-08 预览方案（用户拍板 + ChatGPT 背书）：>50 行只渲染前 50 行 + 底部「查看完整代码」
+// → 点开全屏查看器；聊天流里高度恒定无跳感、回屏只量 50 行（探针实测 ≤2.5ms）。
+// 流式期不收缩（正在长的代码块完整可见 = 正常预览流式输出）。
 @Composable
 private fun CodeBody(source: MarkdownCodeSource) {
+    val colors = MaterialTheme.codeHighlightColors
     val streaming = LocalBodyStreaming.current
-    val needsPreview = source.totalLines > CodePreviewLines
+    val needsPreview = !streaming && source.totalLines > CodePreviewLines
     val previewCode = if (needsPreview) source.preview else source.code
-    var showViewer by remember { mutableStateOf(false) }
+    var showViewer by remember(source.code) { mutableStateOf(false) }
+    val highlighted = rememberHighlightedAsync(code = previewCode, language = source.language, colors = colors)
     Column {
-        CodePreviewSurface(
-            code = previewCode,
-            language = source.language,
-            cacheResult = !streaming || needsPreview,
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CodeBodyPaddingHorizontal, vertical = CodeBodyPaddingVertical),
+        ) {
+            val selection = inlineSelectionText(highlighted.value)
+            Text(
+                text = selection?.text ?: highlighted.value,
+                fontFamily = FontFamily.Monospace,
+                fontSize = CodeFontSize,
+                lineHeight = CodeLineHeight,
+                color = MaterialTheme.textColors.primary,
+                modifier = Modifier.horizontalScroll(rememberScrollState()).then(selection?.modifier ?: Modifier),
+                onTextLayout = selection?.onTextLayout ?: {},
+            )
+        }
         if (needsPreview) {
             DisableSelection { CodePreviewFooter(totalLines = source.totalLines, onClick = { showViewer = true }) }
         }
     }
     if (showViewer) {
         CodeViewerScreen(code = source.code, language = source.language, onDismiss = { showViewer = false })
-    }
-}
-
-@Composable
-private fun CodePreviewSurface(
-    code: String,
-    language: String,
-    cacheResult: Boolean,
-) {
-    val colors = MaterialTheme.codeHighlightColors
-    val chunks = rememberChunkedHighlightedCode(code, language, colors, cacheResult)
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = CodeBodyPaddingHorizontal, vertical = CodeBodyPaddingVertical),
-    ) {
-        CodeBlockChunkColumn(
-            chunks = chunks.value,
-            fontSize = CodeFontSize,
-            lineHeight = CodeLineHeight,
-            color = MaterialTheme.textColors.primary,
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-        )
     }
 }
 

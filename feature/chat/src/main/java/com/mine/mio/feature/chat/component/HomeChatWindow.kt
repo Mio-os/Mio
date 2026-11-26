@@ -7,11 +7,12 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.LiveGeneration
 import com.mine.mio.feature.chat.withLive
-import com.mine.mio.feature.chat.message.isMessageSourceContinuation
 import com.mine.mio.feature.chat.message.SavedScroll
 import com.mine.mio.feature.chat.message.HomeTextRecovery
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
+import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
+import com.mine.mio.feature.chat.message.parts.richtext.cachedPreparedMarkdown
 
 internal val LocalHomeChatWindow = staticCompositionLocalOf<HomeChatWindow?> { null }
 internal val LocalDepartureRead = staticCompositionLocalOf<DepartureRead?> { null }
@@ -21,7 +22,11 @@ internal data class DepartureRead(
 ) {
     fun resolve(messages: List<ChatMessage>): SavedScroll? {
         val current = position.dataIndexOf(messages)?.let(messages::get)
-        if (current != null && isMessageSourceContinuation(source, current)) return position
+        if (current != null && (current.parts === source.parts || source.parts.indices.all { index ->
+                val before = source.parts[index]
+                val now = current.parts.getOrNull(index)
+                before == now || before is ChatMessagePart.Text && now is ChatMessagePart.Text && now.content.startsWith(before.content)
+            })) return position
         val neighbour = listOfNotNull(position.previousId, position.lastVisibleId).filter { it != position.anchorId }
             .firstOrNull { id -> messages.any { it.id == id } } ?: return null
         return SavedScroll(neighbour, 0)
@@ -44,8 +49,7 @@ internal class HomeChatWindow {
         val previous = visible
         if (previous != null && previous.session == session && previous.markdown == markdown &&
             previous.display.skin?.scriptsStamp == inputs.skin?.scriptsStamp &&
-            previous.display.macroStamp == inputs.macroStamp && previous.display.latex == inputs.latex &&
-            previous.display.html == inputs.html
+            previous.display.macroStamp == inputs.macroStamp && previous.display.latex == inputs.latex
         ) {
             if (previous !== departure) { previous.page = page; previous.presentedTail = tail }
             return
@@ -102,5 +106,45 @@ internal class HomeChatWindow {
             if (request == revision) page = previous.copy(messages = messages, bodies = bodies, sentImageSizes = sizes)
         }
 
+        fun restore(
+            current: CachedContent, inputs: MarkdownDisplayInputs, useMarkdown: Boolean,
+            saved: SavedScroll?, hasOlder: Boolean, newerCount: Int,
+        ): PreparedChatContent? {
+            if (markdown != useMarkdown) return null
+            val source = current.messages
+            val settled = if (newerCount == 0 && current.liveReplyId != null &&
+                source.lastOrNull()?.id == current.liveReplyId
+            ) source.dropLast(1) else source
+            val bodies = mutableMapOf<String, PreparedMarkdown>()
+            val sizes = page.sentImageSizes
+            // Never replay departed messages or an old version. Reuse only matching render products.
+            fun ready(index: Int): Boolean {
+                val message = settled[index]
+                if (message.role == ChatRole.User && message.parts.any { it is ChatMessagePart.Image && it.url !in sizes }) return false
+                if (!useMarkdown) return true
+                val depth = source.lastIndex - index + newerCount
+                bodies[message.id] = page.bodies[message.id]?.takeIf { it.matches(message, depth, inputs) }
+                    ?: cachedPreparedMarkdown(message, depth, inputs) ?: return false
+                return true
+            }
+            var first = 0
+            var end = 0
+            if (settled.isNotEmpty()) {
+                val readIndex = saved?.dataIndexOf(settled)
+                val anchor = if (readIndex == null) {
+                    settled.indices.reversed().firstOrNull(::ready) ?: return null
+                } else {
+                    if (!ready(readIndex)) return null
+                    readIndex
+                }
+                first = anchor
+                end = anchor + 1
+                while (first > 0 && ready(first - 1)) first--
+                while (end < settled.size && ready(end)) end++
+            }
+            val atTail = end == settled.size
+            return PreparedChatContent(settled.subList(first, end), current.versions, bodies, first == 0 && hasOlder,
+                newerCount + settled.size - end, canLoadNewer = atTail, tailReady = atTail, sentImageSizes = sizes)
+        }
     }
 }

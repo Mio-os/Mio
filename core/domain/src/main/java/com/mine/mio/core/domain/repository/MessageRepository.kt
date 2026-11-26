@@ -25,7 +25,6 @@ interface MessageRepository {
         parts: List<ChatMessagePart>,
         parentId: String?,
         source: String = MessageSource.USER,
-        runId: String? = null,
     ): ChatMessage
 
     // 一批回执全部落入消息链后统一记录交付边界；跨 run 重试使用原行 ID 更新归属。
@@ -52,7 +51,6 @@ interface MessageRepository {
         stats: GenerationStats? = null,
         createdAt: Long = System.currentTimeMillis(),
         finishedAt: Long? = null,
-        runId: String? = null,
     ): ChatMessage
 
     // 重生成：给该轮新增一个版本并置为选中
@@ -66,7 +64,6 @@ interface MessageRepository {
         stats: GenerationStats? = null,
         createdAt: Long = System.currentTimeMillis(),
         finishedAt: Long? = null,
-        runId: String? = null,
     ): ChatMessage
 
     // 插入上下文压缩摘要行并架链：折叠区间后续消息改挂到摘要下；有门卫校验，不满足即抛异常

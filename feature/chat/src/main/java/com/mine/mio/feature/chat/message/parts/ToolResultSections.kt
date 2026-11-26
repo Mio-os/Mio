@@ -9,31 +9,27 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.model.cache.SynchronizedLruCache
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.streamContentSize
+import com.mine.mio.feature.chat.message.parts.richtext.BodyLoadMoreRow
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownCodeBlock
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
-// 工具详情弹层的两个分区件：ToolSection 分区壳 + ToolJsonSection JSON 分区（异步美化 + 单一完整源代码块）。
-
-// 超过此字符数不做 JSON 美化（避免大块 parse+重排吃内存，仍原样传完整文本给代码块）。
-internal const val ToolPrettifyMaxChars = 200_000
+// 工具详情弹层的两个分区件：ToolSection 分区壳 + ToolJsonSection JSON 分区（异步美化 + 分行分段）。
 
 private val ToolJson = Json { prettyPrint = true }
-
-// 进程内小容量美化结果缓存：避免 remount/Home 返回时首帧塌回「正在格式化…」占位，同时绝不向 Bundle 写入大串。
-private val FormattedToolJsonCache = SynchronizedLruCache<String, String>(64)
 
 // 工具详情分区壳：小标题 + 任意内容体（弹窗各分区的唯一同形容器，标题样式/间距只此一处）。
 @Composable
@@ -51,8 +47,8 @@ internal fun ToolSection(title: String, content: @Composable () -> Unit) {
     }
 }
 
-// JSON 分区：参数/结果文本在 Default 线程异步美化（超 ToolPrettifyMaxChars 原样直传），
-// 不落 rememberSaveable（禁大串进 Bundle），完整文本统一交给 MarkdownCodeBlock 负责 50 行预览与全屏查看。
+// JSON 分区：参数/结果文本经 MarkdownCodeBlock 美化渲染，长按整块复制（拿整段原文）。
+// 美化移出主线程（超 ToolPrettifyMaxChars 直接按原文铺）；超启用门槛时分行分段，首帧只铺第一页。
 @Composable
 internal fun ToolJsonSection(
     title: String,
@@ -61,15 +57,11 @@ internal fun ToolJsonSection(
     load: suspend (String) -> String = ::loadToolJson,
 ) {
     ToolSection(title = title) {
-        val useCache = load == ::loadToolJson
-        val cached = remember(body, useCache) { if (useCache) FormattedToolJsonCache.get(body) else null }
-        var preparedSource by remember { mutableStateOf(if (cached != null) body else null) }
-        var pretty by remember { mutableStateOf(cached) }
+        var preparedSource by rememberSaveable { mutableStateOf<String?>(null) }
+        var pretty by rememberSaveable { mutableStateOf<String?>(null) }
         LaunchedEffect(body, load) {
             if (preparedSource != body) {
-                val formatted = load(body)
-                if (useCache) FormattedToolJsonCache.put(body, formatted)
-                pretty = formatted
+                pretty = load(body)
                 preparedSource = body
             }
         }
@@ -77,11 +69,8 @@ internal fun ToolJsonSection(
         ReportExpansionReady(identity = body, ready = preparedSource == body)
         Box(Modifier.streamContentSize(text.orEmpty(), sourceReady = preparedSource == body)) {
             if (text == null) {
-                Text(
-                    text = stringResource(R.string.chat_tool_formatting),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.textColors.secondary,
-                )
+                Text(text = stringResource(R.string.chat_tool_formatting), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.textColors.secondary)
             } else {
                 ToolJsonBody(text, hazeState)
             }
@@ -91,15 +80,28 @@ internal fun ToolJsonSection(
 
 @Composable
 private fun ToolJsonBody(text: String, hazeState: HazeState?) {
-    MarkdownCodeBlock(
-        code = text,
-        language = "json",
-        hazeState = hazeState,
-        copyText = text,
-    )
+    val offsets = remember(text) { toolLineOffsets(text) }
+    val pagingEnabled = text.length > ToolPagingEnableChars
+    var pages by rememberSaveable { mutableIntStateOf(1) }
+    val endLine = if (pagingEnabled) toolVisibleEnd(offsets, pages) else offsets.size - 1
+    Column {
+        MarkdownCodeBlock(
+            code = text.substring(0, offsets[endLine]),
+            language = "json",
+            hazeState = hazeState,
+            copyText = text,
+        )
+        if (pagingEnabled && endLine < offsets.size - 1) {
+            BodyLoadMoreRow(
+                remainingBlocks = offsets.size - 1 - endLine,
+                autoPrefetch = true,
+                onLoad = { pages += 1 },
+            )
+        }
+    }
 }
 
-internal suspend fun loadToolJson(body: String): String = withContext(Dispatchers.Default) {
+private suspend fun loadToolJson(body: String): String = withContext(Dispatchers.Default) {
     if (body.length > ToolPrettifyMaxChars) body else prettifyJson(body)
 }
 

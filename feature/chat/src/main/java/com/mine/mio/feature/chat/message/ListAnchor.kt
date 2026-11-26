@@ -7,13 +7,9 @@ import androidx.compose.runtime.compositionLocalOf
 internal class ListAnchor(
     private val onRead: () -> Unit = {},
     private val onExpansionStart: () -> ExpansionHandle? = { null },
-    private val onInteraction: () -> Unit = {},
-    private val followPermission: () -> Boolean = { false },
 ) {
     fun enterReading() = onRead()
     fun beginExpansion(): ExpansionHandle? = onExpansionStart()
-    fun interact() = onInteraction()
-    fun canFollow(): Boolean = followPermission()
 }
 
 internal interface ExpansionHandle {

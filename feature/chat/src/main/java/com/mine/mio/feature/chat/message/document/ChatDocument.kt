@@ -38,7 +38,7 @@ sealed interface InlineNode {
     data class CodeSpan(val code: String, val s2Span: SourceSpan = SourceSpan.EMPTY) : InlineNode
     data class Link(val href: String, val children: List<InlineNode>) : InlineNode
     data class InlineMath(val latex: String, val formulaIndex: Int, val s2Span: SourceSpan = SourceSpan.EMPTY) : InlineNode
-    data class InlineImage(val src: String, val alt: String, val s2Span: SourceSpan = SourceSpan.EMPTY) : InlineNode
+    data class InlineImage(val src: String, val alt: String) : InlineNode
     data class StyledSpan(val style: InlineStyleSpec, val children: List<InlineNode>) : InlineNode
 }
 
@@ -58,7 +58,6 @@ data class ListItemModel(
     val ordinal: Int?,
     val blocks: List<DocumentBlock>,
     val s1Span: SourceSpan,
-    val isContinuation: Boolean = false,
 )
 
 // 块级语义节点：blockId 为稳定逻辑块槽身份（不含可变 blockKind 或内容哈希）；

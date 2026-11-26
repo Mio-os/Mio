@@ -34,7 +34,7 @@ internal data class LiveGeneration(
 // 有 replacedId 且在基底 → 原位替换（重生成：气泡不跳位）；否则追加到末尾（新一轮回复）。
 // 空占位：新轮从 register 起追加空 parts 占位消息，首内容 delta 到达时原地长出，列表结构零变化。
 // live 为 null 或重生成等待期（parts 空且有 replacedId）原样返回同一实例（保引用同一性/避免大塌方）。
-internal fun List<ChatMessage>.withLive(live: LiveGeneration?, activeRunId: String? = null): List<ChatMessage> {
+internal fun List<ChatMessage>.withLive(live: LiveGeneration?): List<ChatMessage> {
     if (live == null || (live.parts.isEmpty() && live.replacedId != null)) return this
     val bubble = ChatMessage(
         id = live.replyId,
@@ -45,7 +45,6 @@ internal fun List<ChatMessage>.withLive(live: LiveGeneration?, activeRunId: Stri
         modelId = live.modelId,
         usage = live.usage,
         stats = live.stats,
-        runId = activeRunId,
     )
     val replacedId = live.replacedId
     return when {

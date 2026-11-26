@@ -27,6 +27,7 @@ import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
+import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import java.io.File
@@ -99,7 +100,7 @@ class SentImageColdStartLayoutTest {
             startKoin {
                 modules(module {
                     single<MediaRepository> { delayed }
-                    single { FinalMarkdownCache() }
+                    single { FinalMarkdownCache(FinalMarkdownDiskStore(cold.filesDir.resolve("markdown"))) }
                     single { RichContentPreheat(settings, RichContentHost(cold)) }
                 })
             }

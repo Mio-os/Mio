@@ -35,15 +35,13 @@ internal suspend fun persistReceiptDelivery(
     val receipts = request.receipts.associateBy { receiptRowId(sessionId, it.id) }
     val userId = request.persistedUserId ?: (request.inboxUserId ?: nextId()).takeIf { request.input.isNotEmpty() }
     var parent = timeline.lastOrNull()?.id
-    val runId = listener.executionId
     if (userId != null && userId !in existing) {
-        val triggerRunId = runId.takeIf { request.source != RunSource.USER }
-        messages.appendUser(sessionId, userId, request.input, parent, request.source.name.lowercase(), runId = triggerRunId)
+        messages.appendUser(sessionId, userId, request.input, parent, request.source.name.lowercase())
         parent = userId
     }
     for ((id, receipt) in receipts) {
         if (id in existing) continue
-        messages.appendUser(sessionId, id, receipt.deliveryParts(), parent, receipt.source.name.lowercase(), runId = runId)
+        messages.appendUser(sessionId, id, receipt.deliveryParts(), parent, receipt.source.name.lowercase())
         parent = id
     }
     sessions.touch(sessionId)
