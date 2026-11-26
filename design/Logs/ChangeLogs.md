@@ -1,3 +1,9 @@
+## 2026-11-26 · 制定聊天内容公共层独立抽象方案
+
+- 新增 [内容公共层抽象方案.md](../功能/UI交互展示统一/内容公共层抽象方案.md)：结合 bettertext、AI Elements Kotlin、RikkaHub 与 Markdown 渲染库源码，明确单一 `core:contentui` 的五项能力、依赖边界、版本与恢复协议、HTML 折叠、选择和旧代码接替顺序。
+- 核实 bettertext 仍采用增量 HTML/Jsoup 管线，记录晚到引用不回溯、首解析同步、内部 Column 与选择接线的实际边界；不把 AST 直出或换库等同于已解决长文性能。
+- 保留双方原稿与综合方案；仅更新文档和 FILETREE，未改业务、未操作 UI、未接入依赖、未出包。
+
 ## 2026-11-26 · 调整行数门规范与 `lineGate` 机械校验（生产/测试分档）
 
 - **行数规范分档（原始总行数，软限制改「超出需审查」）**：同步更新 [build.gradle.kts](../../build.gradle.kts)、[ui-rules.md](../claude/ui-rules.md) §3.3、[ops.md](../claude/ops.md) §4、[CLAUDE.md](../../CLAUDE.md)（`AGENTS.md` 软链同步）、[core/highlight/CLAUDE.md](../../core/highlight/CLAUDE.md) 与 [FILETREE.md](../filetree/FILETREE.md)。
