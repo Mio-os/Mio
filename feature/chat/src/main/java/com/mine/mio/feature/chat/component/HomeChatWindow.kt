@@ -23,14 +23,23 @@ internal data class DepartureRead(
     fun resolve(messages: List<ChatMessage>): SavedScroll? {
         val current = position.dataIndexOf(messages)?.let(messages::get)
         if (current != null && (current.parts === source.parts || source.parts.indices.all { index ->
-                val before = source.parts[index]
-                val now = current.parts.getOrNull(index)
-                before == now || before is ChatMessagePart.Text && now is ChatMessagePart.Text && now.content.startsWith(before.content)
+                source.parts[index].preservedBy(current.parts.getOrNull(index))
             })) return position
         val neighbour = listOfNotNull(position.previousId, position.lastVisibleId).filter { it != position.anchorId }
             .firstOrNull { id -> messages.any { it.id == id } } ?: return null
         return SavedScroll(neighbour, 0)
     }
+}
+
+private fun ChatMessagePart.preservedBy(now: ChatMessagePart?): Boolean = when {
+    this == now -> true
+    this is ChatMessagePart.Text && now is ChatMessagePart.Text -> now.content.startsWith(content)
+    this is ChatMessagePart.Thinking && now is ChatMessagePart.Thinking -> now.content.startsWith(content)
+    this is ChatMessagePart.Tool && now is ChatMessagePart.Tool ->
+        running && name == now.name && (toolCallId == null || toolCallId == now.toolCallId) && now.arguments.startsWith(arguments)
+    this is ChatMessagePart.A2ui && now is ChatMessagePart.A2ui -> now.raw.startsWith(raw)
+    this is ChatMessagePart.WebSearch && now is ChatMessagePart.WebSearch -> report.channel == now.report.channel
+    else -> false
 }
 
 /** One main navigation entry. Only an explicit departure to Home makes a window restorable. */

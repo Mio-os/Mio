@@ -33,15 +33,16 @@ internal fun AnnotatedString.Builder.appendMathInline(
     color: Color,
 ) {
     val key = "math:$latex"
+    val alternateText = "\$$latex\$"
     if (inlineContents.containsKey(key)) {
-        appendInlineContent(key)
+        appendInlineContent(key, alternateText)
         return
     }
     // 占位与实际渲染同源测量（引擎内置 LRU 缓存）；预估字号与正文一致，高瘦公式（分式/根号）不溢出
     val resolvedFont = textStyle.fontSize.takeOrElse { 16.sp }
     val content = measurer.inlineContent(latex, resolvedFont, color)
     if (content != null) {
-        appendInlineContent(key)
+        appendInlineContent(key, alternateText)
         inlineContents[key] = content
     } else {
         // 测量失败（空/非法 latex）→ 字面量降级，绝不静默吞公式（旧引擎此处为 0×0 占位不可见）

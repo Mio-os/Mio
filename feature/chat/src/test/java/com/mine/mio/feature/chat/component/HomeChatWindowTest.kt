@@ -99,6 +99,25 @@ class HomeChatWindowTest {
         assertNull(read.resolve(listOf(edited)))
     }
 
+    @Test fun departedRowSurvivesThinkingAppendAndToolCompletion() {
+        val pendingTool = ChatMessagePart.Tool("audit", content = "running", arguments = "{}", running = true, toolCallId = "t1")
+        val departed = ChatMessage("live", ChatRole.Assistant, listOf(ChatMessagePart.Thinking("step 1"), pendingTool))
+        val position = SavedScroll(departed.id, 81, lastVisibleId = departed.id, previousId = a.id)
+        val read = DepartureRead(position, false, departed.id, 81, departed)
+
+        val grown = departed.copy(
+            parts = listOf(
+                ChatMessagePart.Thinking("step 1\nstep 2", finishedAt = 2000L),
+                pendingTool.copy(content = "done", running = false),
+                ChatMessagePart.Text("answer"),
+            ),
+        )
+        assertSame(position, read.resolve(listOf(a, grown)))
+
+        val rewrittenThinking = departed.copy(parts = listOf(ChatMessagePart.Thinking("unrelated"), pendingTool))
+        assertEquals(SavedScroll(a.id, 0), read.resolve(listOf(a, rewrittenThinking)))
+    }
+
     private fun trip(): HomeChatWindow.Window =
         HomeChatWindow.Window("main", PreparedChatContent(rows, emptyMap(), cached, false, 0), true, inputs, null)
 

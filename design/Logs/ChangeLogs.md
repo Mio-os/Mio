@@ -1,3 +1,10 @@
+## 2026-11-26 · 修复 Home 离场读锚退位、旧恢复块覆盖与公式部分选字丢失（U26–U28）
+
+- **U26（Home 源锚合法增长）**：[HomeChatWindow.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/component/HomeChatWindow.kt) 的 `DepartureRead.resolve` 抽出 `ChatMessagePart.preservedBy`，在原 `Text` 前缀追加之外放行 `Thinking` 前缀追加、运行中 `Tool` 演进/完成、`A2ui` 前缀追加与同源 `WebSearch`；非增量改写仍按原逻辑回退邻居。
+- **U27（多次 Home 往返保存当前读块）**：[MessageListScrollEffects.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageListScrollEffects.kt) 离场回调优先采用 `capture()` 实时捕获到的 `read.block`，仅在未捕获到块且仍停留于原恢复切片行（`row.slice.restore != null`）时回退 `restoredPosition`，不再用旧块覆盖新读位。
+- **U28（部分选字保留行内与块公式）**：[MarkdownMath.kt](../../core/contentui/src/main/java/com/mine/mio/core/contentui/render/MarkdownMath.kt) 的 `appendInlineContent` 传入 `alternateText = "\$$latex\$"` 替代默认 `U+FFFD`；[MathBlock.kt](../../core/contentui/src/main/java/com/mine/mio/core/contentui/render/MathBlock.kt) 内置 `matchParentSize()` 透明 `BasicText("$$latex$$")` 接入原生 `SelectionContainer` 与 `inlineSelectionText`，不改视觉尺寸与横向滚动。
+- **验证与台账**：在 [HomeChatWindowTest.kt](../../feature/chat/src/test/java/com/mine/mio/feature/chat/component/HomeChatWindowTest.kt)、[HomeProcessRecoveryLayoutTest.kt](../../feature/chat/src/test/java/com/mine/mio/feature/chat/message/HomeProcessRecoveryLayoutTest.kt) 与 [MessageSelectionBoundaryTest.kt](../../feature/chat/src/test/java/com/mine/mio/feature/chat/message/MessageSelectionBoundaryTest.kt) 补充永久回归；定向复核 `UiRecheck*ProbeTest` 10/10 全通过（原 5 项失败全转绿），`:core:contentui:testDebugUnitTest`、`:feature:chat:testDebugUnitTest`、`:app:compileDebugKotlin` 与 `lineGate` 均通过。同步 [UI问题与验证现状.md](../docs/渲染/UI问题与验证现状.md)、全局与分家待办；按用户要求未出包、未装机、未操作或自查 UI，保留工作区无关并行修改。
+
 ## 2026-11-26 · 整理 UI 常见问题的症状、根因与处理资料库
 
 - 新增[UI 常见问题清单](../docs/渲染/UI常见问题清单.md)，保留原 77 场景并补充 34 条历史机制、边界与最近反例；逐项列出特征、触发、根因/证据状态、处理方式与出处，关联 58 条具体历史记录。检索 1,545 条日期日志中的 437 条相关标题及 117 条主线提交标题；检索命中数不冒充已验证故障数。

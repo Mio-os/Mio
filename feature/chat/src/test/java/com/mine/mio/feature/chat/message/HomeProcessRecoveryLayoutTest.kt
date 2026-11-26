@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -14,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
@@ -25,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -73,6 +77,46 @@ class HomeProcessRecoveryLayoutTest {
     @Test fun delayedExpandedToolWaitsForItsFormattedContentHeight() = verify(thinking = false)
     @Test fun coldToolPreparationStillPreservesTheReturnedThinkingAnchor() = verify(thinking = true, evictPrepared = true)
     @Test fun coldToolPreparationStillPreservesTheReturnedToolAnchor() = verify(thinking = false, evictPrepared = true)
+
+    @Test fun leavingAfterScrollingToAnotherRestoredBodyRowSavesCurrentBlock() {
+        val localHome = HomeChatWindow()
+        val msg = ChatMessage("reply", ChatRole.Assistant, listOf(ChatMessagePart.Text((0..20).joinToString("\n\n") { "body-$it" })))
+        val messages = listOf(msg)
+        val rows = (0..9).map { ordinal -> MessageReadRow(0, ReadBodySlice(ReadSlice.Body, 0, ordinal..ordinal)) }
+        val restored = SavedScroll("reply", 7, SavedBodyBlock(0, 0, 7, 393, 1f, 1f))
+        val list = LazyListState(firstVisibleItemIndex = 4, firstVisibleItemScrollOffset = 13)
+        val positions = BodyReadPositions()
+        val follow = FollowState(24f, 12f).also { it.holdRead("fixture") }
+        val scroll = MessageScrollController(list, follow, ListTouchFlag())
+        compose.setContent {
+            MioTheme {
+                SideEffect {
+                    localHome.displayed("s", PreparedChatContent(messages, emptyMap(), emptyMap(), false, 0),
+                        false, MarkdownDisplayInputs(false, null, null), null)
+                }
+                CompositionLocalProvider(LocalHomeChatWindow provides localHome) {
+                    MessageListScrollEffects(scroll, "s", null, 0, 0f, null, false,
+                        positions = positions, messages = messages, rows = rows, restoredPosition = restored)
+                    LazyColumn(
+                        Modifier.width(240.dp).height(180.dp).onGloballyPositioned { positions.viewport = it },
+                        state = list,
+                    ) {
+                        items(rows.size, key = { rows[it].key(messages) }) { index ->
+                            Box(Modifier.width(240.dp).height(100.dp).onGloballyPositioned {
+                                positions.place(ReadBlockKey("reply", 0, index), it, 393, Density(1f))
+                            })
+                        }
+                    }
+                }
+            }
+        }
+        compose.runOnIdle {
+            localHome.leave("s")
+            val read = requireNotNull(localHome.departure?.read)
+            assertEquals(4, read.position.block?.ordinal)
+            assertEquals(13, read.position.block?.offset)
+        }
+    }
 
     private fun verify(thinking: Boolean, evictPrepared: Boolean = false) {
         owner.lifecycle.currentState = Lifecycle.State.RESUMED
