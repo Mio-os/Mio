@@ -278,9 +278,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── MessageBubbleContent.kt · 正文长按、动作可用条件、菜单与编辑入口。
 │   │       │   │   ├── MessageContextMenu.kt · 按点锚定的无焦点消息快捷菜单，复用颗粒与毛玻璃材质。
 │   │       │   │   ├── MessageInteractionState.kt · 会话域菜单锚点、选字所属消息、原生选区与全文状态。
-│   │       │   │   ├── InlineMessageSelection.kt · 消息选区建立、业务生命周期与公共文本登记接线。
+│   │       │   │   ├── InlineMessageSelection.kt · 消息选区建立、业务生命周期与公共文本登记；选择期间登记完整表格行。
 │   │       │   │   ├── NativeMessageSelection.kt · Compose 选择容器及原生全选、剪贴板的整条正文接线。
-│   │       │   │   ├── MessageTextSelection.kt · 只读消息选择适配、选中文字拼接与思考分隔符恢复。
+│   │       │   │   ├── MessageTextSelection.kt · 只读消息完整行选择、选中文字拼接与来源分隔符恢复。
 │   │       │   │   ├── ReadTailContent.kt · 正文实时与 Home 恢复的统一源供给、解析和放置回执。
 │   │       │   │   ├── LiveTextSource.kt · 聊天前台来源与恢复策略到公共显现游标的适配。
 │   │       │   │   ├── StreamContentMotion.kt · 共享列表的前台观察基线，正文和思考连续增量的尺寸过渡。
@@ -330,6 +330,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   ├── ProcessFoldRow.kt · 过程标题与按需展开的步骤列表，同次工具调用回填时保留节点和展开状态。
 │   │       │   │   │   ├── ProcessFoldSteps.kt · 思考与工具二级折叠，按需读取思考全文，异步解析工具 diff。
 │   │       │   │   │   ├── DeliverableBar.kt · **交付栏（2026-11-08 拍板）**：气泡下方、正文与操作行之间的单行胶囊带——只装文件不装图片、仅一行不换行、多条 LazyRow 横滑、点击 FileProvider ACTION_VIEW 打开；空集零占位；表面随「显示消息气泡」门；旧消息流交付卡保留待统一退役
+│   │       │   │   │   ├── A2uiPreparation.kt · 消息宿主保留增量信封游标及已解析协议对象。
+│   │       │   │   │   ├── A2uiColumn.kt · 大纵列保持自然高度及组件状态，只摆放宿主可见子项。
 │   │       │   │   │   ├── A2uiCardHost.kt · **A2UI 消息级渲染宿主（2026-11-12 M2 跨块编排根基）**：一条消息共享一个 processor（M2.1 修复：住 A2uiCardHostRegistry 进程级寄存表 messageId→host 访问序 LRU 32——出屏不销毁、回屏原样复用〔状态不回炉 + 首帧全高零弹跳〕；applicationContext 入宿主；collectOnce 闸已随 M2.7 退役——收集循环住宿主自己的进程级 scope（init 即启动，官方契约：collectMessages finally 会清空全部面，绝不能挂组合域）；LRU 逐出前 dispose() 释放）+ owner 归属账本（surfaceId→partIndex，各卡只画自己块建的面；**M2.5：值仍是当前绝对下标，各卡每次组合幂等重登记——下标漂移自愈**）+ fed/fedEnvelopes 投喂游标与快照 + rejected 降级账本（**M2.5：三者键 = A2ui 卡序号，不得用绝对 partIndex**——落库丢空白分片会让下标前移，旧账本对不上新下标 ⇒ 重复 createSurface 被拒 ⇒ 回 home/退出重进后卡消失）+ restartEpoch 段重启纪元；regenerate = 新版本行新 id = 新宿主自然重建；插话段重启 = 信封前缀对拍 → resetForRestart() 删旧面清账本全体重喂；拦截器 = A2uiActionInterceptor 官方点（点击 → A2uiActionBus）；basicCatalog 媒体三桩 + **tabs 换自研 `MioA2uiTabs`（M2.9 注入点本就存在）** + Functions(context)〔openUrl 已真开〕
 │   │       │   │   │   ├── A2uiTabs.kt · **A2UI Tabs 渲染器（2026-11-14 M2.9，唯一自研 catalog 组件，`[Mio patch]`）**：替换官方 `MaterialA2uiBasicCatalogV1Tabs`——**病根**（官方 alpha02 反汇编实证）= 官方走**固定** `PrimaryTabRow` 把卡片宽**等分给每个 tab**，叠标题 `maxLines=1 + softWrap=false + Ellipsis` ⇒ 窄卡每格 ~45dp、5 个标题全砍成「…」（卡宽本身没写死，= 气泡可用宽）；**修 = 只换容器** `PrimaryScrollableTabRow`（每 tab 自然宽 + 超宽**横向拖动**，`edgePadding=0` 与正文左缘对齐），标题仍单行但不再被等分挤扁，**面板内容照旧往下无限延伸（纵向零改动）**；选中态 rememberSaveable + `a2uiTabIndex(raw,size)` 越界钳制（换面 tabs 变短不钳 = IndexOutOfBounds）+ AnimatedContent 三态转场（220ms 淡入淡出）+ 自绘 Loading/Error 占位（官方 `MaterialA2uiDefaults`/`a2uiAccessibility` 是 Kotlin `internal`，跨模块不可用）；**`TypedContent` 是扩展接收者签名**（`override fun A2uiComponentScope.TypedContent(...)`，按 javap 普通参数抄必报 overrides nothing）；**淘汰条件 = 官方改可滚动即整删 + 撤 basicCatalog 那一行**
 │   │       │   │   │   ├── A2uiTextField.kt · **A2UI TextField 渲染器（`[Mio patch]`）**：替换官方 `MaterialA2uiBasicCatalogV1TextField`，卡内输入框派发公共 `EditorTextField`（单行/多行同一件、与全 App 同圆角同配色）；语义照官方：`variant` LongText→12 行封顶内滚 / Number→数字键盘 / Obscured→密码遮蔽，`checks` 与 `validationRegexp` → `isError`+`supportingText`（空串不跳 regexp）；`a2uiKeyboardType`/`a2uiFieldError` 为纯函数（JVM 8 例）；淘汰条件 = 官方开放 TextField 样式注入即整删 + 撤 basicCatalog 那一行
@@ -339,7 +341,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   ├── ReasoningContent.kt · 思考正文（2026-11-04 二十一拍自 ReasoningStep.kt 拆出守 300 硬门）：预览态底部渐变淡出 + 限高 100dp + 可滚动；预览内容挂 trackListTouch 供尾钉「按下即冻结」电平；展开态不钳、animateContentSize 在 Surface 内侧
 │   │       │   │   │   ├── ReasoningText.kt · 思考纯文本流式排版，按实际折行冻结长段，复用稳定段的测量与绘制层。
 │   │       │   │   │   ├── ToolResultSections.kt · 工具分区、公共代码内容和实际展开就绪接线。
-│   │       │   │   │   ├── ToolDiff.kt · 识别支持的工具并解码参数，产出截断的差异内容和完整计数。
+│   │       │   │   │   ├── ToolDiff.kt · 工具差异解析、完整计数与有界共享准备。
 │   │       │   │   │   ├── ToolDiffBlock.kt · 工具 diff 渲染件（同方案）：ToolDiffBlock 红绿行块——全宽背景 + 行首 +/- 符号 + 等宽 12sp/16sp + 横向滚动〔IntrinsicSize.Max 钉列宽防锯齿〕，容器复用 codeBlock 风格槽同质感同圆角，长按复制〔「已复制」绿条通道对齐代码块〕，截断尾注 + 覆盖写标注（Kind 派生）；DiffLineRow 行件自管色（按行种类读红绿档，调用点零颜色知识）；ToolDiffBadge 行尾徽章（labelSmall 染色、零值省略、不撑行高）；配色 = ExtendColors 红绿档 slot1 底 + slot8 字〔明暗同索引对称，零新增色板〕）
 │   │       │   │   │   ├── ReplyImageAttachment.kt · 自动配图末尾显示与增长动画。
 │   │       │   │   │   ├── CloudImageAttachment.kt · 旧云图缩略图、用户图片比例布局、重试及共享预览。
@@ -483,6 +485,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/parts/McpAppProtocolTest.kt · MCP Apps 宿主 JSON-RPC 2.0 握手、通知推送、`tools/call`、`ui/open-link` 与跨源沙箱 iframe 壳单测。
 │   │   │       ├── message/parts/A2uiTabIndexTest.kt · Tabs 选中下标钳制契约单测（4 例，M2.9）：合法下标原样 / **卡片换面后 tabs 变短 → 钳回末位（崩溃回归：不钳 = `tabs[index]` IndexOutOfBounds 画卡即崩）** / 负下标钳 0 / 空表返 0 不抛
 │   │   │       ├── message/parts/A2uiTextFieldTest.kt · A2UI TextField 渲染器纯函数契约单测（8 例）：variant→键盘类型（Number/Obscured/ShortText/LongText）+ `checks` 首条失败优先于 regexp + 空串不判 regexp + 合法值两道全过
+│   │   │       ├── message/parts/A2uiPreparationTest.kt · 闭合信封只映射一次，已解析消息跨追加复用。
 │   │   │       ├── message/parts/ToolDiffTest.kt · 工具 diff 解析单测（10 例，2026-10-19 → design/功能/工具diff预览/方案.md）：edit 多行红前绿后 / 空 new_text 纯删除（徽章零值省略）/ write 全绿带覆盖标注 / delete 单行红 / move 红一行绿一行 / 超 50 行截断但徽章计数取截断前真值 / 单行超 500 字加省略号 / CRLF 归一 / 坏 JSON 与空参回退 null / 白名单外与缺参与非字符串原语回退 null
 │   │   │       ├── message/parts/ManualExpansionTest.kt · 验证手动展开一次测量、取消、恢复展开与实际高度交接。
 │   │   │       ├── message/parts/RestoredReadingEntryLayoutTest.kt · 验证流程与 A2UI 源码展开恢复不重发阅读，保留新的显式回底意图。
@@ -1493,7 +1496,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── VoiceProfile.kt     · 语音配置领域视图，按方向解析有效连接、模型及流式播放方式。
 │   │       ├── VoiceProtocol.kt    · 按语音方向声明端点与默认模型。支持流式播放的协议声明 PCM 格式。
 │   │       ├── Pcm16Format.kt · 原始 PCM 的采样率、声道数和每帧字节数。
-│   │       ├── cache/SynchronizedLruCache.kt · 纯 Kotlin 有界 LRU 原语（core/feature 两侧唯一实现）：LinkedHashMap(accessOrder=true) + removeEldestEntry + synchronized(store) 单锁；get 也刷新新鲜度；require(maxEntries>0)；不用 android.util.LruCache——local test 是空壳 stub 测不了逐出；无锁主线程变体见 feature/chat/LruMap.kt
+│   │       ├── cache/WeightedLruCache.kt · 纯 Kotlin 条数与加权字节双预算、替换扣重和循环逐出。
+│   │       ├── cache/SynchronizedLruCache.kt · 纯 Kotlin 数量有界 LRU 原语：LinkedHashMap(accessOrder=true) + removeEldestEntry + synchronized(store) 单锁；get 也刷新新鲜度；require(maxEntries>0)；不用 android.util.LruCache——local test 是空壳 stub 测不了逐出；无锁主线程变体见 feature/chat/LruMap.kt
 │   │       ├── log/MineLog.kt      · 进程级日志汇点（预期内失败唯一落点）：w/e 两级 + install(Sink) 装配；缺省空实现 ⇒ JVM 单测零副作用（全仓未开 returnDefaultValues），Android 侧由 app 壳装到 android.util.Log；热路径成功分支禁调
 │   │       ├── log/ProbeGate.kt    · 取证探针全局唯一开关（2026-10-16 用户令：全仓只此一闸、默认关）：ON 一值两层接入——发射层（app 壳按关态 MineLog.silence 静默 4 个取证标签：RichRepro/GeoProbe/ThinkProbe/RichPerf）+ 直连层（裸 Log.d 工具执行·latex 失败 + 混在契约标签下的反查零候选/B 系列读数行内判闸）；**机械层已退役**〔2026-10-18 十八拍结案：UI 帧滚动几何族整体拆除（StreamProbe/ThinkingProbe/ThinkingTimeline/FrameGeometryProbe+Host+Ime/FrameJankProbe 及全部挂点）；现役测量工具 = RichPerfProbe（P1 正文构建）+ BodyBuildProbe（大段 Text 测量），内部自闸 ON〕；契约失败收容/AppNav 哨兵/功能性探测量（RichVisualGate 视觉就绪探测、B 复量确认轮、REPAIR_VH_JS 兜底修复）不在管辖
 │   │       └── NetworkLogEntry.kt · 请求元数据、完整请求文件字节数与响应采集状态。
@@ -1502,6 +1506,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── FlowExecutionTest.kt · 旧流程默认值与运行快照 JSON 往返测试。
 │   │       ├── ProviderKindTest.kt · 提供商种类→模型类型单一判据 2 例（MODEL 只接 CHAT/EMBEDDING/IMAGE/RERANK、拒 TTS·ASR；VOICE 只接 TTS/ASR、拒 CHAT）——仓库守卫与模型编辑页候选集共用
 │   │       ├── ChatRoleContractTest.kt · 角色枚举名契约单测：钉死 ChatRole.User.name=="User"、Assistant.name=="Assistant" = message.role 列存量行字面量（枚举改名会让新旧行字面量失配⇒统计静默归零，只有钉值能防）
+│   │       ├── cache/WeightedLruCacheTest.kt · 重复替换、批量逐出、超大项拒收与访问顺序。
 │   │       ├── cache/SynchronizedLruCacheTest.kt · LRU 原语 7 例（与 main 侧 cache/ 同包）：逐出顺序可断言 / get 保活（命中即刷新新鲜度）/ 容量上界 / clear+size / 非正容量抛 IllegalArgumentException / 并发冒烟 4×500 / 容量 1
 │   │       └── LinuxEnvContractTest.kt · M2 契约默认值 3 例：M1 旧构造形态不写 proot/rootfsStatus 取保守默认〔false/空串〕/ RootfsImageInfo 三非核心字段有默认 / LinuxEnvStatus 五态构造与数据相等——钉死「默认值加字段 ⇒ M1 消费方零改动」兼容口径
 │   │       └── GenerationStatsCollectorTest.kt · 统计收集器 9 例（2026-10-17 统计栏改版）：请求数含重试轮 / TTFT 同轮幂等 / 逐轮各记 / 失败轮不进分母 / 模型·工具耗时各自累计 / token 三项跨轮求和 / 无回报保持零 / 快照只读
@@ -3042,8 +3047,11 @@ Mio/  (D:\Mine\MineChat)
 │   │   └── src/
 │   │       ├── main/
 │   │       │   ├── java/com/mine/mio/core/contentui/
+│   │       │   │   ├── SharedPreparation.kt · 公共内容 CPU 并发预算与不可变产物同键在飞合并。
+│   │       │   │   ├── LoadedCodeCompiler.kt · 带格式器身份的定制代码准备、当前稿保留与成品复用。
+│   │       │   │   ├── PreparedCodeOwners.kt · 按文档和格式器保存唯一当前代码稿，同源结束提升。
 │   │       │   │   ├── ContentState.kt · 内容输入、请求版本、实际提交、失败与准备接口。
-│   │       │   │   ├── ContentSession.kt · 串行后台准备、合并更新、同文档保稿和唯一提交裁定。
+│   │       │   │   ├── ContentSession.kt · 原子请求/提交状态、串行后台准备和合并唤醒，通知不持外部锁。
 │   │       │   │   ├── RichContent.kt · 提交稿宿主与实际摆放版本回执。
 │   │       │   │   ├── CodeContent.kt · JSON 格式化、完整代码来源和渲染入口。
 │   │       │   │   ├── ContentGeometry.kt · 同内容待准备期间的小型恢复尺寸，实际交付后退出。
@@ -3058,6 +3066,10 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   └── RichPerfProbe.kt · 内容准备成本与事件的受控取证。
 │   │       │   │   ├── document/
 │   │       │   │   │   ├── ChatDocument.kt · 不可变 Markdown 文档、块与行内节点模型。
+│   │       │   │   │   ├── ActiveTailPreparation.kt · 普通段、未闭围栏、表格行和平面列表的活动追加状态。
+│   │       │   │   │   ├── HtmlTailPreparation.kt · 显式闭合 HTML 子块冻结与活动尾来源映射。
+│   │       │   │   │   ├── SelectionMapPreparation.kt · 稳定块选择映射检查点。
+│   │       │   │   │   ├── SemanticBlockContent.kt · 剥离坐标和派生身份的渲染语义比较。
 │   │       │   │   │   ├── ChatDocumentCompiler.kt · 文档级 AST 增量编译、全局失效回算与规范终稿。
 │   │       │   │   │   ├── DocumentIdentity.kt · 内容键、配置、源版本与 UTF-16 区间。
 │   │       │   │   │   ├── DocumentSelectionText.kt · 文档显示与完整选择复制文本投影。
@@ -3078,51 +3090,68 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── render/
 │   │       │   │   │   ├── BodyPaging.kt · 语义块字符预算、前缀和与内容分页纯函数。
 │   │       │   │   │   ├── CodeHighlightText.kt · 异步高亮准备与已有可读高亮保留。
-│   │       │   │   │   ├── CodeViewer.kt · 完整代码查看、行号、滚动与复制。
+│   │       │   │   │   ├── CodeViewer.kt · 后台行索引、完整着色与可见 32 行组阅读。
 │   │       │   │   │   ├── ContentComponents.kt · 资源组件插槽、阅读事件和受控展开的宿主接口。
 │   │       │   │   │   ├── ContentLocals.kt · 字体、流式预览及长按所有权的公共上下文。
 │   │       │   │   │   ├── ContentSurface.kt · 内容内部表面的显隐与材质适配。
 │   │       │   │   │   ├── FinalMarkdownCodec.kt · 终稿内容产物二进制编解码。
 │   │       │   │   │   ├── FinalMarkdownDiskStore.kt · 有界终稿磁盘存储与容量统计。
-│   │       │   │   │   ├── HighlightCache.kt · 既有高亮引擎的内容结果缓存。
+│   │       │   │   │   ├── HighlightCache.kt · 稳定高亮产物、字节预算和相同冷任务合并。
 │   │       │   │   │   ├── HtmlDisplaySanitizer.kt · HTML 显示清洗与内容保留规则。
 │   │       │   │   │   ├── HtmlStyle.kt · HTML 样式子集解析、颜色可读性及 Compose 样式转换。
 │   │       │   │   │   ├── HtmlStyleExtractor.kt · HTML 样式与可显示标记提取。
 │   │       │   │   │   ├── HtmlWhitespace.kt · HTML 块与文本空白归一。
 │   │       │   │   │   ├── MarkdownBlocks.kt · 段落、标题、列表、引用和容器原生绘制。
-│   │       │   │   │   ├── MarkdownCodeBlock.kt · 源码卡、全文复制、单一预览与查看入口。
-│   │       │   │   │   ├── MarkdownCodeSource.kt · 完整代码来源、语言识别和预览范围。
-│   │       │   │   │   ├── MarkdownContent.kt · 文档准备接公共会话及准确终稿交接。
+│   │       │   │   │   ├── MarkdownCodeBlock.kt · 生成与完成统一 50 行预览、全文复制及完整查看入口。
+│   │       │   │   │   ├── MarkdownCodeSource.kt · 完整代码来源、追加计行与固定预览复用。
+│   │       │   │   │   ├── MarkdownBlockPreparation.kt · 按节点身份及语义修订复用块模型、来源和段落准备槽。
+│   │       │   │   │   ├── MarkdownDocumentOwners.kt · 有界文档 owner，保留增量编译和当前稿跨重挂。
+│   │       │   │   │   ├── ContentCacheScope.kt · 活动稿与稳定内容缓存资格及复制分隔通道。
+│   │       │   │   │   ├── ContentViewport.kt · 宿主可见区域与表格行范围计算。
+│   │       │   │   │   ├── InlineSignatureIndex.kt · 后台行内签名、稳定资格与当前段落槽索引。
+│   │       │   │   │   ├── ParagraphPreparation.kt · 段落语义环境、只保留当前稿的准备槽与行内占位。
+│   │       │   │   │   ├── CodeLineIndex.kt · 完整代码行偏移、行组窗口及后台共享索引仓。
+│   │       │   │   │   ├── TablePreparation.kt · 单元格文本、统一列宽、行高与环境几何缓存。
+│   │       │   │   │   ├── StableText.kt · 稳定文本节点、基线拼接和显示列表复用。
+│   │       │   │   │   ├── StableTextLayout.kt · 按真实折行冻结样式文本、双向语义与来源分隔。
+│   │       │   │   │   ├── MarkdownContent.kt · 后台冷准备、文档 owner 订阅与同源终稿提升。
 │   │       │   │   │   ├── MarkdownDetails.kt · details 原生折叠控件与宿主展开事件。
 │   │       │   │   │   ├── MarkdownFenceProtect.kt · 代码围栏保护与 HTML 混排边界。
 │   │       │   │   │   ├── MarkdownHtmlContainer.kt · 原生 HTML 容器布局。
 │   │       │   │   │   ├── MarkdownImageBlock.kt · 通用图片加载、尺寸与失败反馈，点击行为由宿主提供。
 │   │       │   │   │   ├── MarkdownInline.kt · 段落与独立行内图片的绘制分派。
 │   │       │   │   │   ├── MarkdownMath.kt · 行内公式测量与文字降级。
-│   │       │   │   │   ├── MarkdownParagraphText.kt · 注解文本、链接、样式与行内公式准备和显示。
-│   │       │   │   │   ├── MarkdownParseCache.kt · 终稿语义缓存、稳定块和预计算显示产物。
+│   │       │   │   │   ├── MarkdownParagraphText.kt · 语义环境、owner 当前段落复用与后台样式准备。
+│   │       │   │   │   ├── MarkdownParseCache.kt · 稳定块产物、语义复用及数量/字节双预算成品仓。
 │   │       │   │   │   ├── MarkdownSvgBlock.kt · 内嵌 SVG 块原生渲染（复用全局 Coil SvgDecoder，免 WebView）。
-│   │       │   │   │   ├── MarkdownTable.kt · 表格模型、列宽测量与原生表格绘制。
+│   │       │   │   │   ├── MarkdownTable.kt · 后台几何接入与宿主可见行原生布局。
 │   │       │   │   │   ├── MathBlock.kt · 块公式布局容器。
 │   │       │   │   │   ├── MathText.kt · 既有公式引擎的内容绘制入口。
-│   │       │   │   │   ├── PlainContentText.kt · 纯文本、字体和原位选择绘制。
-│   │       │   │   │   ├── RichInlineCache.kt · 段落排版准备产物缓存。
+│   │       │   │   │   ├── PlainContentText.kt · 共用稳定文本布局和字体择槽，活动尾不写成品仓。
+│   │       │   │   │   ├── RichInlineCache.kt · 稳定行内样式产物与共享加权仓。
 │   │       │   │   │   └── RichNodeIndex.kt · 文档和行内内容签名与分段模型。
 │   │       │   │   └── selection/
 │   │       │   │       └── InlineContentSelection.kt · 文本位置登记、起选字词命中与选择上下文。
 │   │       │   └── res/values/strings.xml · 通用代码控件与内容加载状态文案。
 │   │       └── test/java/com/mine/mio/core/contentui/
+│   │           ├── ContentSessionConcurrencyTest.kt · 提交通知与关闭并发、迟到唤醒不覆盖最新来源。
+│   │           ├── SharedPreparationTest.kt · 并发合并与单读者取消不取消共享结果。
 │   │           ├── ContentSessionTest.kt · 保稿、防饿死、输入失效、终态、取消及失败测试。
 │   │           ├── CodeContentTest.kt · 格式化守恒、普通文本、长全文和大结果预算测试。
 │   │           ├── PreparedCodeStoreTest.kt · PreparedCodeStore 回归测试。
 │   │           ├── delivery/
 │   │           │   └── LiveTextDeliveryTest.kt · LiveTextDelivery 回归测试。
 │   │           ├── document/
+│   │           │   ├── ActiveTailPreparationTest.kt · 碎包逐段对拍、来源映射及五类活动结构工作量。
 │   │           │   ├── ChatDocumentIncrementalTest.kt · ChatDocumentIncremental 回归测试。
 │   │           │   ├── HtmlSourceMappingTest.kt · HtmlSourceMapping 回归测试。
 │   │           │   ├── MarkdownParserUpgradeTest.kt · 解析器 EOF、逐字追加、中文边界、引用表格与 HTML 来源断言。
 │   │           │   └── MarkdownTableAndSvgTest.kt · GFM 表格分隔行列数修复、代码围栏隔离与内嵌 SVG 清洗/编解码回归。
 │   │           └── render/
+│   │               ├── PreparedBlockReuseTest.kt · 百次追加产物身份、段落 owner 槽和可见行范围。
+│   │               ├── HighlightReuseTest.kt · 中间稿不逐出成品、长来源保色与配色失效。
+│   │               ├── StableTextLayoutTest.kt · 真实折行、双向文字、CRLF、链接和样式失效。
+│   │               ├── StableTextRenderingTest.kt · 稳定段排版/绘制计数及 500 行表格增量测量。
 │   │               ├── BodyPagingTest.kt · BodyPaging 回归测试。
 │   │               ├── HtmlStyleTest.kt · HtmlStyle 回归测试。
 │   │               ├── MarkdownContentSessionTest.kt · MarkdownContentSession 回归测试。
@@ -3132,13 +3161,14 @@ Mio/  (D:\Mine\MineChat)
 │   │               ├── MarkdownParserCacheUpgradeTest.kt · 解析语义升级后旧载荷拒收与缓存文件键隔离。
 │   │               ├── MarkdownSyntaxTestSupport.kt · 内容语法测试辅助。
 │   │               └── ParagraphImageSplitTest.kt · ParagraphImageSplit 回归测试。
-│   ├── renderengine/               · 渲染引擎（Android library · markdown 侧 vendored JetBrains/markdown，原包名 org.intellij.markdown = 可对上游 rebase，改动带 [Mio patch] 标记，清单见 NOTICE.md；公式侧 latex-renderer 直接依赖不 vendor，com.hrm.* 唯一接触点 = latex/LatexEngine.kt）
+│   ├── renderengine/               · 渲染引擎（Android library · markdown 侧 vendored JetBrains/markdown，原包名 org.intellij.markdown = 可对上游 rebase，改动带 [Mio patch] 标记，清单见 NOTICE.md；公式侧 latex-renderer 直接依赖不 vendor，com.hrm.* 唯一接触点 = latex/ 适配层）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
 │   │   ├── LICENSE                 · Apache 2.0 全文（上游原件拷贝）
 │   │   ├── NOTICE.md               · vendor 溯源档案：来源/范围/改动清单（Apache 2.0 §4 声明，改动处行内 [Mio patch] 标记）/rebase 上游流程/公式引擎落地记录（坐标·适配层·五项验证全绿·旧 jlatexmath 引擎铲除记录）
 │   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：原包名=vendored 可 rebase/com.mine.mio.core.renderengine=自研/改动带 [Mio patch] 标记/CommonDefs 重做合并/com.hrm.* 只准 latex 适配层/latex-renderer 单坐标伞包禁用/vendored 不受行数规范/回归门/rebase 流程）
 │   │   └── src/main/java/
+│   │       ├── com/mine/mio/core/renderengine/latex/LatexEnvironment.kt · 阅读窗口共享公开导出器、测量器和字体就绪环境世代。
 │   │       ├── com/mine/mio/core/renderengine/latex/LatexEngine.kt · 公式适配层（自研）：latexConfig + LatexFormula 块级原语（LRU BlockLatexBitmapCache 8MB，命中同步直绘；未命中 BlockPlaceholder 占位异步回填）+ 测量通道 LocalLatexMeasurer/LatexInlineMeasurer；feature 层禁止 import com.hrm.*；内核 internal（见 NOTICE.md）
 │   │       └── org/intellij/markdown/ · 内置 Markdown 上游源码，原包名保留；固定基线、文件范围与本地适配见 NOTICE.md，不逐一列举。
 │   ├── mediaview/                  · 聊天和图库共享的媒体预览、图片导出与实况照片解析。
@@ -3205,7 +3235,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── main/java/com/mine/mio/core/highlight/ · 自研引擎树（20 .kt：HighlightToken + CodeHighlighter + core/{Syntax,HighlightEngine} + languages/{Languages,BashLanguage,CppLanguage,CssLanguage,GoLanguage,JavaLanguage,JavaScriptLanguage,JsonLanguage,KotlinLanguage,MarkdownLanguage,PythonLanguage,RustLanguage,SqlLanguage,TypeScriptLanguage,XmlLanguage,YamlLanguage}；Xml 内 `<script>` 交 javascript、`<style>` 交 css）
 │   │       └── test/java/com/mine/mio/core/highlight/ · 回归门 25 例（JUnit5）：Samples.kt（15 语言语料）+ LanguageGoldenTest.kt（6 例原 5 语言结构锁）+ ExtendedLanguageGoldenTest.kt（6 例新 10 语言与 HTML `<style>` 回归）+ CodeHighlighterTest.kt（13 例边界/别名/全 15 语言前缀截断/并发守卫）
 │   ├── a2ui/                     · **A2UI 愈合器（2026-11-12 迁入，方案档案 D3——自研独立可删位）**：纯 Kotlin JVM 零 Android 依赖（依赖 core:model 取协议常量 + kotlinx-serialization-json）；⚠ 替代关系写死：谷歌日后发布 Kotlin Agent SDK 时本模块整体删除换同接口 adapter——对外只暴露两个纯函数件（流分裂器 + 信封读取器）；回归门 = :core:a2ui:test 23 例
+│   │   ├── src/main/java/com/mine/mio/core/a2ui/A2uiEnvelopeCursor.kt · 标准信封的追加扫描游标，编辑重置和规范愈合回退。
 │   │   ├── src/main/java/com/mine/mio/core/a2ui/ · A2uiStreamSplitter.kt（模型文本流逐 chunk 喂入 → Prose/BlockOpened/BlockAppended/BlockClosed 四类事件：哨兵标签跨 chunk 劈半续扫〔真前缀尾巴扣住不放行〕+ 紧邻 markdown 栅栏双侧剥除 + 块内只认闭标签）+ A2uiEnvelopeReader.kt（块体 → 已闭合信封与整块解析完成状态：半截元素丢弃已闭合照收〔信封级渐进派生源〕+ 愈合〔尾逗号/字符串裸换行·Tab 按内容收下/弯引号拉直两段取优〕+ 元素级隔离烂元素截停 + blockBodyOf 剥标签；移植自官方 TS Agent SDK json-reader 语义）
+│   │   ├── src/test/kotlin/com/mine/mio/core/a2ui/A2uiEnvelopeCursorTest.kt · 碎包、嵌套、引号、编辑和累计扫描量对拍。
 │   │   └── src/test/java/com/mine/mio/core/a2ui/ · A2uiStreamSplitterTest 9 例（劈半不丢不裂/前缀扣住/栅栏剥除含跨 chunk/多块/假标签不误伤/收口语义）+ A2uiEnvelopeReaderTest 14 例（渐进闭合数递增/半截丢弃/愈合规则/嵌套保真/unicode/blockBodyOf）——TS 测试套件为移植验收底稿
 │   ├── repository/                 · 实现层（Android library · 依赖 domain/model/database/datastore/network）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（单测显式声明 kotlinx-coroutines-core——往返测试直接依赖 runBlocking，不靠 testImplementation 继承）

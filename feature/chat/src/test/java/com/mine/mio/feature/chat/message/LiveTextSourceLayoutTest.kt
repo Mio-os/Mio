@@ -14,6 +14,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
@@ -146,10 +147,11 @@ class LiveTextSourceLayoutTest {
             }
         }
         compose.waitForIdle()
+        compose.waitUntil(10000) { shown() == body }
     }
 
-    private fun shown(): String = compose.onAllNodesWithText("BODY", substring = true, useUnmergedTree = true)
-        .fetchSemanticsNodes().firstOrNull()?.config?.get(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
+    private fun shown(): String = compose.onAllNodes(androidx.compose.ui.test.hasText("", substring = true), useUnmergedTree = true)
+        .fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.joinToString("") { it.text }
 
     private fun frame() { compose.mainClock.advanceTimeByFrame(); compose.waitForIdle() }
 

@@ -27,7 +27,7 @@ internal val LocalThinkingSkin =
     compositionLocalOf<@Composable (ChatMessagePart.Thinking) -> String> { { it.content } }
 
 // 换肤现算专用调度器：限 2 路，避免冷路径占满全部核与流式生成抢 CPU。
-private val SkinDispatcher = Dispatchers.Default.limitedParallelism(2)
+private val SkinDispatcher = com.mine.mio.core.contentui.ContentPreparationDispatcher
 
 // 追踪档（增长期）：距上次现算 ≥ 此时长才允许再算一版。
 private const val PERIOD_MS = 250L
@@ -48,6 +48,7 @@ internal fun rememberDisplaySkinnedParts(
     includeThinking: Boolean = true,
     markdownLatex: Boolean? = null,
     freeze: Boolean? = null,
+    sourceFinished: Boolean = true,
 ): List<ChatMessagePart> {
     val scripts = skin?.scripts
     if (scripts.isNullOrEmpty()) return parts
@@ -56,6 +57,7 @@ internal fun rememberDisplaySkinnedParts(
     val presentation = if (freeze == null) null else remember(messageId) { PresentedSkin() }
     // 皮肤世代内存活：规则指纹/深度/角色一变即重建 ⇒ 续接判据自动失效，首帧回落原文重算
     val lastShown = remember(role, scriptsStamp, depth, macroStamp) { LastShown() }
+    val draft = remember(messageId, role, scriptsStamp, depth, macroStamp) { DisplayRegexDraft() }
     val cached = remember(parts, role, scriptsStamp, depth, macroStamp, includeThinking) {
         skinnedPartsIfCached(role, parts, depth, scriptsStamp, macroStamp, includeThinking)
     }
@@ -72,12 +74,12 @@ internal fun rememberDisplaySkinnedParts(
     }
     // 现算节流计时器：无键 remember（跨内容变更存活；离开组合自然重置，0 = 首见即算）
     val lastComputeAt = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(parts, role, scriptsStamp, depth, macroStamp, includeThinking, markdownLatex, freeze) {
+    LaunchedEffect(parts, role, scriptsStamp, depth, macroStamp, includeThinking, markdownLatex, freeze, sourceFinished) {
         if (freeze == true || cached.missing == 0) return@LaunchedEffect
         val sinceComputeMs = (System.nanoTime() - lastComputeAt.longValue) / 1_000_000
-        if (sinceComputeMs < PERIOD_MS) delay(SETTLE_MS) // 增长期重启只付一个 delay 的取消
+        if (!sourceFinished && sinceComputeMs < PERIOD_MS) delay(PERIOD_MS - sinceComputeMs)
         val built = withContext(SkinDispatcher) {
-            transformPartsCached(role, parts, depth, scripts, scriptsStamp, macroStamp, macroEvaluator, includeThinking)
+            transformPartsCached(role, parts, depth, scripts, scriptsStamp, macroStamp, macroEvaluator, includeThinking, sourceFinished, draft)
                 .also { result ->
                     if (markdownLatex != null) result.fresh.forEach { fresh ->
                         val rendered = fresh.part as? ChatMessagePart.Text

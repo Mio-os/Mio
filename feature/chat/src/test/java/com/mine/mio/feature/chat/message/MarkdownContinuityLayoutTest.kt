@@ -84,6 +84,7 @@ class MarkdownContinuityLayoutTest {
             }
         }
         compose.waitForIdle()
+        compose.waitUntil(10000) { compose.runOnUiThread { placedSemantics(root).textEvidence("UNCHANGED_PREFIX").fullyWithinClip } }
         compose.mainClock.autoAdvance = false
         try {
             compose.runOnUiThread {

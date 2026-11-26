@@ -158,7 +158,7 @@ private fun A2uiTabError(message: String?) {
 }
 
 // 无障碍描述（官方 a2uiAccessibility 同位；该函数 internal，此处按语义自绘只读描述）
-private fun Modifier.accessibilityModifier(
+internal fun Modifier.accessibilityModifier(
     attributes: A2uiBasicCatalogV1.AccessibilityAttributes?,
 ): Modifier {
     if (attributes == null) return this

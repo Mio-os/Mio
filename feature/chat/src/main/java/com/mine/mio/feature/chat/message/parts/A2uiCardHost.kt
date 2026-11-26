@@ -32,6 +32,10 @@ import java.util.Locale
 // regenerate = 新版本行新 messageId ⇒ 新宿主自然重建；插话段重启（steer 清 parts 重长）= 同 messageId 新内容
 // ⇒ [resetForRestart] 删旧面清账本从零重喂。
 internal class A2uiCardHost(context: Context, bus: A2uiActionBus) {
+    private val preparations = java.util.concurrent.ConcurrentHashMap<Int, A2uiPreparation>()
+    fun preparation(ordinal: Int): A2uiPreparation = preparations.computeIfAbsent(ordinal) { A2uiPreparation() }
+    val cardOwners = HashMap<Int, Int>()
+    val ownedSurfaces = HashMap<Int, MutableSet<String>>()
 
     val processor: A2uiMessageProcessor = A2uiMessageProcessor(
         catalogs = listOf(basicCatalog(context)),
@@ -97,6 +101,8 @@ internal class A2uiCardHost(context: Context, bus: A2uiActionBus) {
             runCatching { processor.processMessage(A2uiDeleteSurfaceMessage(surfaceId)) }
         }
         owner.clear()
+        cardOwners.clear()
+        ownedSurfaces.clear()
         fed.clear()
         fedEnvelopes.clear()
         rejected.clear()
@@ -135,6 +141,7 @@ private fun basicCatalog(context: Context) = materialA2uiBasicCatalogV1(
         A2uiAudioPlayerRenderer { _, _, modifier, _ -> Box(modifier) },
     ),
     tabs = MioA2uiTabs,
+    column = MioA2uiColumn,
     // 卡内输入框派发公共 EditorTextField（单行/多行同一件），详见 A2uiTextField.kt
     textField = MioA2uiTextField,
     functions = A2uiBasicCatalogV1.Functions(

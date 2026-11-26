@@ -24,6 +24,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:model"))
     // ===== 公式引擎（自研适配层 com.mine.mio.core.renderengine.latex，见 NOTICE.md）=====
     // huarangmeng/latex（MIT）：renderer 单坐标；latex-parser / latex-base 经其 api 传递暴露，不重复声明。
     // api 而非 implementation：适配层公开签名需要向 feature 层透传（feature 只 import 适配层，不碰 com.hrm.*）。

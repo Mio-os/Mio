@@ -72,29 +72,44 @@ internal fun assignDocumentCodeOrdinals(
     startOrdinal: Int = 0,
 ): List<DocumentBlock> {
     var nextOrdinal = startOrdinal
-    fun rewrite(list: List<DocumentBlock>): List<DocumentBlock> = list.map { block ->
-        when (block) {
+    fun rewrite(list: List<DocumentBlock>): List<DocumentBlock> {
+        val result = list.map { block -> when (block) {
             is DocumentBlock.CodeFence -> {
                 val ord = nextOrdinal++
                 if (block.codeOrdinal == ord) block else block.copy(codeOrdinal = ord)
             }
-            is DocumentBlock.ListBlock -> block.copy(items = block.items.map { it.copy(blocks = rewrite(it.blocks)) })
-            is DocumentBlock.Blockquote -> block.copy(children = rewrite(block.children))
-            is DocumentBlock.Details -> block.copy(children = rewrite(block.children))
-            is DocumentBlock.StyledContainer -> block.copy(children = rewrite(block.children))
+            is DocumentBlock.ListBlock -> {
+                val items = block.items.map { item ->
+                    val children = rewrite(item.blocks)
+                    if (children === item.blocks) item else item.copy(blocks = children)
+                }
+                if (items.indices.all { items[it] === block.items[it] }) block else block.copy(items = items)
+            }
+            is DocumentBlock.Blockquote -> rewrite(block.children).let { if (it === block.children) block else block.copy(children = it) }
+            is DocumentBlock.Details -> rewrite(block.children).let { if (it === block.children) block else block.copy(children = it) }
+            is DocumentBlock.StyledContainer -> rewrite(block.children).let { if (it === block.children) block else block.copy(children = it) }
             else -> block
-        }
+        } }
+        return if (result.indices.all { result[it] === list[it] }) list else result
     }
     return rewrite(blocks)
 }
 
 // 构建真实分段 S2→S3 区间映射：原样文本片段保持 IDENTITY 精确偏移，语法分隔符记为本地跳过编辑，
 // 虚拟分隔符（块间换行/列表符号）记为 VIRTUAL，绝不把整篇折成一个粗替换区间。
-internal fun buildS2ToS3Map(blocks: List<DocumentBlock>, s2Length: Int): PiecewiseIntervalMap {
+internal fun buildS2ToS3Map(blocks: List<DocumentBlock>, s2Length: Int, reuse: SelectionMapPreparation? = null): PiecewiseIntervalMap {
     val edits = ArrayList<IntervalEdit>()
     var s2Cursor = 0
     var s3Cursor = 0
     var hasEmittedLine = false
+    val prefix = reuse?.reusablePrefix(blocks) ?: 0
+    val checkpoints = ArrayList<SelectionMapPreparation.Checkpoint>(blocks.size)
+    if (prefix > 0) {
+        val checkpoint = reuse!!.checkpoints[prefix - 1]
+        s2Cursor = checkpoint.s2; s3Cursor = checkpoint.s3; hasEmittedLine = checkpoint.emitted
+        edits.addAll(reuse.edits.subList(0, checkpoint.edits))
+        checkpoints.addAll(reuse.checkpoints.subList(0, prefix))
+    }
 
     fun emitVirtual(len: Int) {
         if (len <= 0) return
@@ -175,7 +190,11 @@ internal fun buildS2ToS3Map(blocks: List<DocumentBlock>, s2Length: Int): Piecewi
         }
     }
 
-    walkBlocks(blocks)
+    for (index in prefix until blocks.size) {
+        walkBlocks(listOf(blocks[index]))
+        checkpoints += SelectionMapPreparation.Checkpoint(s2Cursor, s3Cursor, hasEmittedLine, edits.size)
+    }
+    reuse?.let { it.blocks = blocks; it.checkpoints = checkpoints; it.edits = edits.toList() }
     if (s2Cursor < s2Length) {
         edits += IntervalEdit(SourceSpan(s2Cursor, s2Length), SourceSpan(s3Cursor, s3Cursor), SpanRelation.REPLACED)
     }

@@ -12,6 +12,9 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
@@ -63,6 +66,7 @@ class HtmlCodeBlockLayoutTest {
         preview.performClick()
         val title = context.getString(com.mine.mio.core.contentui.R.string.chat_code_full_title, "html", html.trimEnd('\n').lines().size)
         compose.waitUntil(5_000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(LastLine, substring = true))
         compose.onNodeWithText(LastLine, substring = true).assertExists()
         compose.onNodeWithContentDescription(context.getString(com.mine.mio.core.contentui.R.string.chat_subagent_close)).performClick()
         preview.assertExists()

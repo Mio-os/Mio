@@ -19,7 +19,8 @@ class MarkdownContentSessionTest {
         val terminal = parseToArtifactCached(text, false)
         val compiler = MarkdownContentCompiler(latex = false, eagerFirst = true)
         val request = ContentRequest(ContentInput("repair-document", text, false), 1, 1)
-        val repaired = compiler.cached(request)!!
+        assertNull(compiler.cached(request), "A cold lookup must not parse on the composition thread")
+        val repaired = compiler.prepare(request)
         assertNotSame(terminal, repaired)
         assertTrue(repaired.blocks.isEmpty(), "The incomplete tag really is withheld while streaming")
         val completed = compiler.prepare(request.copy(input = request.input.copy(sourceFinished = true), revision = 2))
@@ -44,11 +45,13 @@ class MarkdownContentSessionTest {
         session.close()
     }
 
-    @Test fun eachDisplayOwnsItsCompilerAndTerminalHandoffRequiresAnExactSourceAndOptionsMatch() = runTest {
-        val first = MarkdownContentCompiler(false, true)
-        val second = MarkdownContentCompiler(false, true)
-        val original = first.cached(ContentRequest(ContentInput("first", "first body", false), 1, 1))
-        second.cached(ContentRequest(ContentInput("second", "second body", false), 1, 1))
+    @Test fun documentOwnerSurvivesRemountAndTerminalHandoffRequiresAnExactSourceAndOptionsMatch() = runTest {
+        MarkdownDocumentOwners.clearForTest()
+        val first = MarkdownDocumentOwners.get("first", false)
+        val second = MarkdownDocumentOwners.get("second", false)
+        val original = first.prepare(ContentRequest(ContentInput("first", "first body", false), 1, 1))
+        second.prepare(ContentRequest(ContentInput("second", "second body", false), 1, 1))
+        assertSame(first, MarkdownDocumentOwners.get("first", false))
         assertNull(first.prepareTerminalIfCurrent("second body", false))
         assertNull(first.prepareTerminalIfCurrent("first body", true))
         val finished = first.prepareTerminalIfCurrent("first body", false)!!

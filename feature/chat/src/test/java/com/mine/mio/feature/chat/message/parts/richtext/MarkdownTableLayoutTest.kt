@@ -22,10 +22,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 // 表格两阶段测量的布局冒烟（Robolectric / JVM）：两阶段都能完成布局、表格与单元格有真实高度、单元格文本进入组合。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MarkdownTableLayoutTest {
 
     @get:Rule
@@ -43,8 +45,10 @@ class MarkdownTableLayoutTest {
         fun maxScroll() = scroll.fetchSemanticsNode().config[SemanticsProperties.HorizontalScrollAxisRange].maxValue()
         assertEquals(0f, maxScroll(), 0f)
         compose.runOnIdle { width.value = 72.dp }
+        compose.waitUntil(10000) { maxScroll() > 0f }
         assertTrue(maxScroll() > 0f)
         compose.runOnIdle { width.value = 240.dp }
+        compose.waitUntil(10000) { maxScroll() == 0f }
         assertEquals(0f, maxScroll(), 0f)
     }
 
@@ -69,7 +73,7 @@ class MarkdownTableLayoutTest {
                 MarkdownTable(table = table, modifier = Modifier.width(320.dp))
             }
         }
-        compose.waitForIdle()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("moegirl_page", substring = true).fetchSemanticsNodes().isNotEmpty() }
         val root = compose.onRoot().fetchSemanticsNode()
         assertTrue("表格宽未撑开：${root.size.width}", root.size.width > 0)
         assertTrue("表格高为 0（单元格没量出来）：${root.size.height}", root.size.height > 0)
@@ -94,7 +98,7 @@ class MarkdownTableLayoutTest {
                 MarkdownTable(table = table, modifier = Modifier.width(200.dp))
             }
         }
-        compose.waitForIdle()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("第一格内容较长用于撑宽", substring = true).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(
             "宽表未产出内容",
             compose.onAllNodesWithText("第一格内容较长用于撑宽", substring = true).fetchSemanticsNodes().isNotEmpty(),

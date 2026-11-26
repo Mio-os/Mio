@@ -241,7 +241,11 @@ class BackgroundBubbleResumeTest {
         if (!coordinates.isAttached || coordinates.size.height <= 0) return null
         val across = coordinates.localToRoot(Offset(100f, 100f)) - coordinates.localToRoot(Offset.Zero)
         val bubble = compose.onNodeWithTag(Bubble, useUnmergedTree = true).fetchSemanticsNode()
-        return Sample(across.x / 100f, across.y / 100f, coordinates.size.height, bubble.size.height)
+        val bodyNodes = compose.onAllNodesWithText("这是长时任务", substring = true, useUnmergedTree = true)
+            .fetchSemanticsNodes() + node
+        val top = bodyNodes.minOf { it.layoutInfo.coordinates.localToRoot(Offset.Zero).y }
+        val bottom = bodyNodes.maxOf { it.layoutInfo.coordinates.let { c -> c.localToRoot(Offset(0f, c.size.height.toFloat())).y } }
+        return Sample(across.x / 100f, across.y / 100f, (bottom - top).toInt(), bubble.size.height)
     }
 
     private data class Sample(val scaleX: Float, val scaleY: Float, val textHeight: Int, val bubbleHeight: Int)

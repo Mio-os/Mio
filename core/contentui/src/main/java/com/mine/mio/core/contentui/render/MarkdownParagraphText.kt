@@ -7,6 +7,9 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -50,46 +53,41 @@ internal fun InlineParagraphText(
     val backgroundLuminance = colorScheme.surface.luminance()
     val bodyFonts = LocalBodyFonts.current
 
-    val cacheKey = InlineCacheKey(
-        contentSignature = inlineContentSignature(nodes),
-        htmlEnabled = htmlEnabled,
-        textStyle = textStyle,
-        contentColor = contentColor,
-        linkColor = colorScheme.primary,
-        markBackground = colorScheme.secondaryContainer,
-        markForeground = colorScheme.onSecondaryContainer,
-        backgroundLuminance = backgroundLuminance,
-        measurer = latexMeasurer,
-        bodyFonts = bodyFonts,
-    )
-    val rendered = RichInlineCache.get(cacheKey) ?: buildRenderedParagraph(
-        nodes = nodes,
-        colorScheme = colorScheme,
-        textStyle = textStyle,
-        htmlEnabled = htmlEnabled,
-        backgroundLuminance = backgroundLuminance,
-        latexMeasurer = latexMeasurer,
-        contentColor = contentColor,
-        bodyFonts = bodyFonts,
-    ).also { RichInlineCache.put(cacheKey, it) }
+    val environment = ParagraphEnvironment(colorScheme, textStyle, contentColor, latexMeasurer, bodyFonts, htmlEnabled)
+    val signature = LocalInlineSignatureIndex.current?.get(nodes)
+    val cacheable = LocalCacheableContent.current || LocalInlineSignatureIndex.current?.settled(nodes) == true
+    val key = signature?.let { environment.key(nodes, it) }
+    val localDraft = remember { ParagraphDraftSlot() }
+    val draft = LocalInlineSignatureIndex.current?.draft(nodes) ?: localDraft
+    val initial = key?.let { RichInlineCache.get(it) ?: draft.prepared?.takeIf { saved -> saved.first == it }?.second }
+        ?: (nodes.singleOrNull() as? InlineNode.Text)?.let { RenderedParagraph(AnnotatedString(it.value), emptyMap(), false) }
+    val rendered = produceState(initial, nodes, environment, cacheable) {
+        value = withContext(MarkdownDispatcher) {
+            val preparedKey = key ?: environment.key(nodes)
+            prepareParagraph(preparedKey, draft, cacheable) { environment.build(nodes) }
+        }
+    }.value
+    if (rendered == null) {
+        Text(androidx.compose.ui.res.stringResource(com.mine.mio.core.contentui.R.string.content_loading), modifier, style = textStyle)
+        return
+    }
 
     if (rendered.text.isNotEmpty()) {
         val measureTrace = if (rendered.text.length > 4096) Modifier.traceLargeTextMeasure() else Modifier
-        val selection = inlineSelectionText(rendered.text)
-        Text(
-            text = selection?.text ?: rendered.text,
+        StableText(
+            text = rendered.text,
             style = if (rendered.hasInlineMath) textStyle.copy(lineHeight = TextUnit.Unspecified) else textStyle,
-            softWrap = true,
             overflow = TextOverflow.Visible,
             inlineContent = rendered.inlineContents,
             textAlign = textAlign,
-            modifier = modifier.then(measureTrace).then(selection?.modifier ?: Modifier),
-            onTextLayout = selection?.onTextLayout ?: {},
+            modifier = modifier.then(measureTrace),
+            fonts = bodyFonts,
+            cacheable = cacheable,
         )
     }
 }
 
-private fun buildRenderedParagraph(
+internal fun buildRenderedParagraph(
     nodes: List<InlineNode>,
     colorScheme: ColorScheme,
     textStyle: TextStyle,
@@ -97,9 +95,12 @@ private fun buildRenderedParagraph(
     backgroundLuminance: Float,
     latexMeasurer: LatexInlineMeasurer,
     contentColor: Color,
-    bodyFonts: CustomTextFonts,
 ): RenderedParagraph {
     val buildStart = System.nanoTime()
+    (nodes.singleOrNull() as? InlineNode.Text)?.let {
+        BodyBuildProbe.record(System.nanoTime() - buildStart, 1, 0, 0)
+        return RenderedParagraph(AnnotatedString(it.value), emptyMap(), false)
+    }
     val inlineContents = mutableMapOf<String, InlineTextContent>()
     val text = buildAnnotatedString {
         nodes.forEach {
@@ -112,7 +113,7 @@ private fun buildRenderedParagraph(
         spans = text.spanStyles.size + text.paragraphStyles.size,
         inlineFormulas = inlineContents.size,
     )
-    return RenderedParagraph(bodyFonts.applyTo(text), inlineContents, inlineContents.isNotEmpty())
+    return RenderedParagraph(text, inlineContents, inlineContents.isNotEmpty())
 }
 
 private fun appendInlineNode(

@@ -108,7 +108,10 @@ fun MarkdownText(
                     val stagePages = inChatList && part != null && usePages
                     val visibleEnd = if (stagePages) stagedBodyEnd(artifact, requestedEnd) else requestedEnd
                     for (index in 0 until visibleEnd) {
-                        ReadableMarkdownBlock(blocks[index], index, hazeState, htmlEnabled)
+                        CompositionLocalProvider(com.mine.mio.core.contentui.render.LocalCacheableContent provides
+                            (!bodyStreaming || index < artifact.frozenBlockCount)) {
+                            ReadableMarkdownBlock(blocks[index], index, hazeState, htmlEnabled)
+                        }
                     }
                     if (visibleEnd < blocks.size) {
                         BodyLoadMoreRow(

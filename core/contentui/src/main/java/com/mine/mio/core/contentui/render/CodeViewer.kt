@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -75,7 +80,14 @@ private fun CodeViewerContent(
     language: String,
     onDismiss: () -> Unit,
 ) {
-    val totalLines = remember(code) { code.count { it == '\n' } + 1 }
+    val index = androidx.compose.runtime.produceState(CodeLineIndexes.get(code), code) {
+        value = CodeLineIndexes.prepare(code)
+    }.value
+    if (index == null) {
+        Text(stringResource(R.string.content_loading))
+        return
+    }
+    val totalLines = index.lines
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.FoldedBoxDialog, null)
     Column(
         modifier = Modifier
@@ -92,6 +104,7 @@ private fun CodeViewerContent(
             code = code,
             language = language,
             totalLines = totalLines,
+            index = index,
             modifier = Modifier.weight(1f),
         )
     }
@@ -142,39 +155,34 @@ private fun CodeViewerHeader(title: String, code: String, onDismiss: () -> Unit)
 
 // 代码区：行号列固定 + 代码横向滚动，两者共用一条纵向滚动（等宽同 lineHeight 逐行对齐）。
 @Composable
-private fun CodeViewerBody(code: String, language: String, totalLines: Int, modifier: Modifier = Modifier) {
+private fun CodeViewerBody(code: String, language: String, totalLines: Int, index: CodeLineIndex, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.codeHighlightColors
-    val highlighted = rememberHighlightedAsync(code = code, language = language, colors = colors)
-    val gutter = remember(totalLines) { (1..totalLines).joinToString("\n") { it.toString() } }
-    val vScroll = rememberScrollState()
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .verticalScroll(vScroll)
-            .padding(bottom = ViewerContentPadding),
-    ) {
-        Text(
-            text = gutter,
-            fontFamily = FontFamily.Monospace,
-            fontSize = ViewerCodeFontSize,
-            lineHeight = ViewerCodeLineHeight,
-            color = MaterialTheme.textColors.tertiary,
-            modifier = Modifier
-                .width(ViewerGutterWidth)
-                .padding(start = ViewerContentPadding),
-        )
-        Box(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            Text(
-                text = highlighted.value,
-                fontFamily = FontFamily.Monospace,
-                fontSize = ViewerCodeFontSize,
-                lineHeight = ViewerCodeLineHeight,
-                color = MaterialTheme.textColors.primary,
-                modifier = Modifier.padding(end = ViewerContentPadding),
-            )
+    val highlighted = rememberHighlightedAsync(code, language, colors, cacheable = true)
+    // Lex the complete source once (multiline strings/comments keep their state), slice only for layout.
+    val groups = remember(index) { (0 until index.lines step ViewerGroupLines).toList() }
+    val width = with(LocalDensity.current) { (index.maxLineUnits * ViewerCodeFontSize.toPx()).toDp() } + ViewerContentPadding
+    Box(modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        LazyColumn(Modifier.requiredWidth(width + ViewerGutterWidth)) {
+            items(groups, key = { it }) { first ->
+                val end = minOf(first + ViewerGroupLines, index.lines)
+                val slice = remember(highlighted.value, first) {
+                    highlighted.value.subSequence(index.starts[first], index.end(end))
+                }
+                Row {
+                    Text((first + 1..end).joinToString("\n"), fontFamily = FontFamily.Monospace,
+                        fontSize = ViewerCodeFontSize, lineHeight = ViewerCodeLineHeight,
+                        color = MaterialTheme.textColors.tertiary,
+                        modifier = Modifier.width(ViewerGutterWidth).padding(start = ViewerContentPadding))
+                    Text(slice, fontFamily = FontFamily.Monospace, fontSize = ViewerCodeFontSize,
+                        lineHeight = ViewerCodeLineHeight, color = MaterialTheme.textColors.primary,
+                        softWrap = false, modifier = Modifier.padding(end = ViewerContentPadding))
+                }
+            }
         }
     }
 }
+
+internal const val ViewerGroupLines = 32
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 640)
 @Composable

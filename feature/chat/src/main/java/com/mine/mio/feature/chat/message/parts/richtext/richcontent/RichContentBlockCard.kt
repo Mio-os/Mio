@@ -4,7 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
+import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
@@ -50,18 +50,26 @@ internal fun RichContentBlockCard(
         MarkdownCodeBlock(code = code, language = language, modifier = modifier, hazeState = hazeState)
         return
     }
-    val isDark = isSystemInDarkTheme()
+    val isDark = LocalDarkMode.current
+    val variables = MermaidThemeVariables.from(MaterialTheme.colorScheme, isDark)
+    val themeSnapshot = remember(isDark, variables) { RichThemeSnapshot(MermaidThemeVariables.themeName(isDark), variables) }
     BoxWithConstraints(modifier = modifier) {
         // 桶化：spec 挂桶宽不挂实宽——同桶换宽 = 缓存命中显示级缩放；快照 ≥ 实宽只缩不放
         val widthPx = renderWidthBucket(constraints.maxWidth)
-        val spec = remember(blockId, language, code, widthPx, isDark) {
-            RichRenderSpec(id = blockId, language = language, source = code, widthPx = widthPx, themeStamp = if (isDark) "dark" else "light")
+        val spec = remember(blockId, language, code, widthPx, themeSnapshot) {
+            RichRenderSpec(id = blockId, language = language, source = code, widthPx = widthPx,
+                themeStamp = themeSnapshot.stamp, themeSnapshot = themeSnapshot)
         }
         // 首帧真高：磁盘索引内存快照（纯内存读，零 IO）——位图/Ready 都还没到时先按真高占位，
         // 杜绝「4:3 假矮 → 真高硬切」的整块掉落（冷启动唯一跳动源）。
         // 刻意不 remember：索引由装载点 seedAspects 保证先于写屏就绪，后续 put 的发布也能被重组合读到。
         val knownAspect = RichAspectIndex.aspectFor(spec.language, spec.sourceHash) ?: 0f
-        val state by coordinator.stateFor(blockId).collectAsState()
+        val observedState by coordinator.stateFor(blockId).collectAsState()
+        val state = if (coordinator.isCurrent(spec)) observedState else RichBlockState.Pending
+        androidx.compose.runtime.DisposableEffect(coordinator, blockId) {
+            val lease = coordinator.retain(blockId)
+            onDispose { lease.close() }
+        }
         // 首渲成型信号：流式消息挂起首渲，流结束才一次性渲完整块；挂起期照常显示源码卡。
         // 刚从流式切到结束时让位一个收尾窗，避免首次冷启 WebView 与操作栏/统计栏入场动画争抢主线程帧预算。
         val streaming = LocalRichStreamingMessageId.current == blockId.messageId

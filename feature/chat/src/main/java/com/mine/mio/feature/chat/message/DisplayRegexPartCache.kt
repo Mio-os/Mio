@@ -4,7 +4,7 @@ import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.domain.prompt.regex.DisplayRegexTransformer
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.core.model.cache.SynchronizedLruCache
+import com.mine.mio.core.model.cache.WeightedLruCache
 import com.mine.mio.core.model.RegexScript
 
 // 显示正则换肤的逐 part 结果缓存（L2）：按 part 记忆化，流式期每帧只现算尾部 part，命中直返上帧结果。
@@ -23,7 +23,9 @@ internal object DisplayRegexPartCache {
         val part: ChatMessagePart,
     )
 
-    private val store = SynchronizedLruCache<Key, ChatMessagePart>(MAX_ENTRIES)
+    private val store = WeightedLruCache<Key, ChatMessagePart>(MAX_ENTRIES, 8L * 1024 * 1024) { key, value ->
+        2L * (key.part.cacheTextLength() + value.cacheTextLength() + key.scriptsStamp.length + key.macroStamp.length) + 128L
+    }
 
     fun get(key: Key): ChatMessagePart? = store.get(key)
 
@@ -49,6 +51,8 @@ internal fun transformPartsCached(
     macroStamp: String,
     macroEvaluator: DisplayMacroEvaluator? = null,
     includeThinking: Boolean = true,
+    sourceFinished: Boolean = true,
+    draft: DisplayRegexDraft? = null,
 ): CachedSkinParts {
     if (scripts.isEmpty()) return CachedSkinParts(parts, emptyList())
     val macroEval = macroEvaluator?.let { ev -> { text: String -> ev.eval(text) } }
@@ -60,16 +64,24 @@ internal fun transformPartsCached(
             return@forEachIndexed
         }
         val key = DisplayRegexPartCache.Key(role, depth, scriptsStamp, macroStamp, part)
-        val cached = DisplayRegexPartCache.get(key)
+        val stable = sourceFinished || index < parts.lastIndex || (part is ChatMessagePart.Thinking && part.finishedAt != null)
+        val shared = DisplayRegexPartCache.get(key)
+        val cached = shared ?: draft?.get(index, key)
         if (cached != null) {
             out += cached
+            if (shared == null && stable) {
+                DisplayRegexPartCache.put(key, cached)
+                fresh += FreshSkinPart(index, cached, true)
+            }
         } else {
             val computed = DisplayRegexTransformer.transformPartResult(
                 role, part, depth, scripts, macroEval = macroEval,
             )
-            if (computed.cacheable) DisplayRegexPartCache.put(key, computed.part)
+            if (computed.cacheable) {
+                if (stable) DisplayRegexPartCache.put(key, computed.part) else draft?.put(index, key, computed.part)
+            }
             out += computed.part
-            fresh += FreshSkinPart(index, computed.part, computed.cacheable)
+            fresh += FreshSkinPart(index, computed.part, computed.cacheable && stable)
         }
     }
     return CachedSkinParts(out, fresh)
@@ -101,3 +113,15 @@ internal fun skinnedPartsIfCached(
 
 private fun ChatMessagePart.isSkinnable(includeThinking: Boolean): Boolean =
     this is ChatMessagePart.Text || (includeThinking && this is ChatMessagePart.Thinking)
+
+private fun ChatMessagePart.cacheTextLength(): Int = when (this) {
+    is ChatMessagePart.Text -> content.length
+    is ChatMessagePart.Thinking -> content.length
+    else -> 0
+}
+
+internal class DisplayRegexDraft {
+    private val values = HashMap<Int, Pair<DisplayRegexPartCache.Key, ChatMessagePart>>()
+    @Synchronized fun get(index: Int, key: DisplayRegexPartCache.Key): ChatMessagePart? = values[index]?.takeIf { it.first == key }?.second
+    @Synchronized fun put(index: Int, key: DisplayRegexPartCache.Key, value: ChatMessagePart) { values[index] = key to value }
+}

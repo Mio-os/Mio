@@ -128,15 +128,18 @@ class StreamBlockEntryLayoutTest {
                     }
                     val process = nodes.firstOrNull { it.hasText("1 个工具") }
                     val textLayout = mutableListOf<TextLayoutResult>()
-                    bodyNode?.config?.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(textLayout)
+                    val bodyNodes = if (bodyNode == null) emptyList() else nodes.filter {
+                        it.layoutInfo.parentInfo === bodyNode.layoutInfo.parentInfo && it.config.getOrNull(SemanticsProperties.Text) != null
+                    }.toList()
+                    bodyNodes.forEach { it.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(textLayout) }
                     val tailBottom = tail?.let { listTop + info.beforeContentPadding + it.offset + it.size }
                     val coordinates = bodyNode?.layoutInfo?.coordinates
                     val scaleY = coordinates?.let {
                         (it.localToRoot(Offset(0f, 100f)).y - it.localToRoot(Offset.Zero).y) / 100f
                     }
                     StreamEntrySample(
-                        compose.mainClock.currentTime, textLayout.firstOrNull()?.lineCount ?: 0,
-                        bodyNode?.config?.getOrNull(SemanticsProperties.Text)?.sumOf { it.text.length } ?: 0,
+                        compose.mainClock.currentTime, textLayout.sumOf { it.lineCount },
+                        bodyNodes.sumOf { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().sumOf { it.text.length } },
                         process?.positionInRoot?.y, tail?.size, tailBottom, inputTop,
                         info.lastItemOverhangPx(bottomPadding), follow.isFollowing, list.canScrollBackward,
                         nodes.any { it.hasText(DocumentName) }, scaleY,

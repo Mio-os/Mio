@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.contentui.render.MarkdownDocumentBlock
 import com.mine.mio.core.contentui.render.parseToArtifactCached
@@ -45,7 +46,11 @@ class NestedListIndentLayoutTest {
                 }
             }
         }
-        compose.waitForIdle()
+        compose.waitUntil(10000) {
+            listOf("Level 6 item should stay wide and readable", "Level 7 item should also stay wide and readable").all { text ->
+                compose.onAllNodesWithText(text).fetchSemanticsNodes().any { it.size.height > 0 }
+            }
+        }
         val level6 = compose.onNodeWithText("Level 6 item should stay wide and readable").fetchSemanticsNode().boundsInRoot
         val level7 = compose.onNodeWithText("Level 7 item should also stay wide and readable").fetchSemanticsNode().boundsInRoot
         // In 340dp (680px at xhdpi), linear + capped indent must leave >= 360px (180dp) width even at level 6-7.

@@ -57,5 +57,32 @@ internal fun List<SemanticsNode>.textEvidence(marker: String): TextLayoutEvidenc
             if (visible) return candidate
         }
     }
+    if (candidate.present) return candidate
+    // A real paragraph may consist of several stable Text nodes; search declared source continuations.
+    val textNodes = filter { it.config.getOrNull(SemanticsProperties.Text) != null }
+    for (group in textNodes.groupBy { it.layoutInfo.parentInfo }.values) {
+        val parts = group.map { it to it.config[SemanticsProperties.Text].first() }
+        if (parts.none { (_, text) -> text.getStringAnnotations("mio.reasoning.sourceSeparator", 0, text.length).isNotEmpty() }) continue
+        val starts = ArrayList<Int>()
+        val joined = buildString {
+            parts.forEachIndexed { index, (_, text) ->
+                if (index > 0) append(text.getStringAnnotations("mio.reasoning.sourceSeparator", 0, text.length).firstOrNull()?.item ?: "\n")
+                starts += length
+                append(text.text)
+            }
+        }
+        val start = joined.indexOf(marker)
+        if (start < 0) continue
+        val evidence = parts.mapIndexedNotNull { index, (node, text) ->
+            val from = maxOf(start, starts[index]) - starts[index]
+            val to = minOf(start + marker.length, starts[index] + text.length) - starts[index]
+            if (from >= to) null else listOf(node).textEvidence(text.text.substring(from, to))
+        }
+        val bounds = evidence.mapNotNull { it.glyphBounds }
+        candidate = TextLayoutEvidence(true, evidence.isNotEmpty() && evidence.all { it.fullyWithinClip },
+            bounds.takeIf { it.isNotEmpty() }?.let { Rect(it.minOf { r -> r.left }, it.minOf { r -> r.top },
+                it.maxOf { r -> r.right }, it.maxOf { r -> r.bottom }) })
+        if (candidate.fullyWithinClip) return candidate
+    }
     return candidate
 }

@@ -12,6 +12,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -72,6 +73,8 @@ class ThinkingExpandScrollLayoutTest {
                 }
             }
         }
+        compose.waitUntil(10000) { compose.onAllNodesWithText(userText).fetchSemanticsNodes().isNotEmpty() &&
+            compose.onAllNodesWithText("简短回答正文。").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         try {
@@ -162,7 +165,8 @@ class ThinkingExpandScrollLayoutTest {
                 }
             }
         }
-        compose.waitForIdle()
+        compose.waitUntil(10000) { compose.onAllNodesWithText(userText).fetchSemanticsNodes().isNotEmpty() &&
+            compose.onAllNodesWithText("简短回答正文。").fetchSemanticsNodes().isNotEmpty() }
 
         fun userTop(): Float = compose.onNodeWithText(userText).getUnclippedBoundsInRoot().top.value
         fun replyTop(): Float = compose.onNodeWithText("简短回答正文。").getUnclippedBoundsInRoot().top.value

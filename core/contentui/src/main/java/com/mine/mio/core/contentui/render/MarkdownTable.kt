@@ -12,6 +12,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Placeable
@@ -38,7 +43,10 @@ private val MinCellWidth = 56.dp
 data class Cell(val isHeader: Boolean, val inlines: List<InlineNode>, val align: TextAlign)
 
 // 表格模型：按「每行固定 columnCount 格」展平。
-class TableModel(val cells: List<Cell>, val columnCount: Int)
+class TableModel(val cells: List<Cell>, val columnCount: Int, internal val sourceRows: List<TableRowModel> = emptyList(),
+    internal val sourceAlignments: List<TextAlignKind?> = emptyList()) {
+    internal val hasInlineMath = cells.any { hasInlineMath(it.inlines) }
+}
 
 private fun alignOf(kind: TextAlignKind?): TextAlign = when (kind) {
     TextAlignKind.CENTER -> TextAlign.Center
@@ -46,14 +54,19 @@ private fun alignOf(kind: TextAlignKind?): TextAlign = when (kind) {
     else -> TextAlign.Left
 }
 
-internal fun buildTableModel(table: DocumentBlock.Table): TableModel? {
+internal fun buildTableModel(table: DocumentBlock.Table, previous: TableModel? = null): TableModel? {
     val rows = table.rows
     if (rows.isEmpty()) return null
     val columnCount = rows.maxOfOrNull { it.cells.size } ?: 0
     if (columnCount == 0) return null
 
     val cells = ArrayList<Cell>(rows.size * columnCount)
-    for (row in rows) {
+    for ((rowIndex, row) in rows.withIndex()) {
+        if (previous?.columnCount == columnCount && previous.sourceAlignments == table.alignments &&
+            previous.sourceRows.getOrNull(rowIndex)?.let { it === row || it == row } == true) {
+            cells.addAll(previous.cells.subList(rowIndex * columnCount, (rowIndex + 1) * columnCount))
+            continue
+        }
         repeat(columnCount) { c ->
             val cell = row.cells.getOrNull(c)
             val align = alignOf(cell?.align ?: table.alignments.getOrNull(c))
@@ -64,11 +77,11 @@ internal fun buildTableModel(table: DocumentBlock.Table): TableModel? {
             )
         }
     }
-    return TableModel(cells, columnCount)
+    return TableModel(cells, columnCount, rows, table.alignments)
 }
 
 // Markdown 表格（GFM pipe table / HTML table）：shapes.small 圆角 + outlineVariant 边框、无内部网格线。
-// 两阶段测量：先按内容量自然列宽（窄表均分填满视口、宽表横向滚动）→ 固定列宽重测拉齐行高；阶段一须按无界宽度量（单元格 fillMaxWidth 依赖）。
+// 后台按单元格缓存文本及几何；统一列宽和总行高保留，前台只组合宿主视口内的行。
 @Composable
 fun MarkdownTable(
     table: DocumentBlock.Table,
@@ -89,83 +102,63 @@ fun MarkdownTable(
 }
 
 @Composable
-private fun TableLayout(
-    model: TableModel,
-    htmlEnabled: Boolean,
-    modifier: Modifier,
-) {
-    val cells = model.cells
-    val columnCount = model.columnCount
-    SubcomposeLayout(modifier) { constraints ->
-        val infinity = Constraints.Infinity
-        val unbounded = Constraints(0, infinity, 0, infinity)
-        val minW = MinCellWidth.roundToPx()
-        val rowCount = cells.size / columnCount
-
-        val colW = IntArray(columnCount) { minW }
-        for (i in cells.indices) {
-            val p = subcompose("m1_$i") { DisableSelection { MarkdownTableCell(cells[i], htmlEnabled) } }
-                .first().measure(unbounded)
-            val column = i % columnCount
-            colW[column] = max(colW[column], p.width)
+private fun TableLayout(model: TableModel, htmlEnabled: Boolean, modifier: Modifier) {
+    val paragraph = paragraphEnvironment(htmlEnabled)
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer(cacheSize = 128)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val resolver = androidx.compose.ui.platform.LocalFontFamilyResolver.current
+    val viewport = LocalContentViewport.current
+    var origin by remember { androidx.compose.runtime.mutableStateOf(0f) }
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier.onGloballyPositioned { origin = it.positionInWindow().y }) {
+        val environment = with(density) { TableEnvironment(paragraph, constraints.minWidth,
+            CellPaddingHorizontal.roundToPx(), CellPaddingVertical.roundToPx(), MinCellWidth.roundToPx(),
+            density.density, fontScale, resolver, androidx.compose.ui.platform.LocalLayoutDirection.current) }
+        val cacheable = LocalCacheableContent.current
+        val geometry = androidx.compose.runtime.produceState(TablePreparation.get(model, environment), model, environment, cacheable) {
+            value = kotlinx.coroutines.withContext(MarkdownDispatcher) {
+                TablePreparation.prepare(model, environment, measurer, cacheable, value)
+            }
+        }.value
+        if (geometry == null) {
+            // A cold table reserves its first row while preparation runs off the composition thread.
+            androidx.compose.foundation.layout.Spacer(Modifier.fillMaxWidth().height(MinCellWidth))
+            return@BoxWithConstraints
         }
-        var tableW = colW.sum()
-
-        val vp = constraints.minWidth
-        if (tableW < vp) {
-            val extra = vp - tableW
-            val perCol = extra / columnCount
-            val rem = extra % columnCount
-            for (c in 0 until columnCount) colW[c] += perCol + (if (c < rem) 1 else 0)
-            tableW = vp
-        }
-
-        val placeables = ArrayList<Placeable>(cells.size)
-        val rowHeights = IntArray(rowCount)
-        for (i in cells.indices) {
-            val cw = colW[i % columnCount]
-            val cell = subcompose("m2_$i") { MarkdownTableCell(cells[i], htmlEnabled) }
-                .first().measure(Constraints(0, cw, 0, infinity))
-            placeables.add(cell)
-            val row = i / columnCount
-            rowHeights[row] = max(rowHeights[row], cell.height)
-        }
-        val totalH = rowHeights.sum()
-
-        layout(tableW, totalH) {
-            var y = 0
-            for (r in 0 until rowCount) {
-                var x = 0
-                for (c in 0 until columnCount) {
-                    placeables[r * columnCount + c].place(x, y)
-                    x += colW[c]
+        val window = viewport?.bounds?.value
+        val rows = if (window == null) 0 until geometry.tops.lastIndex else
+            visibleTableRows(geometry.tops, window.top - origin, window.bottom - origin)
+        androidx.compose.ui.layout.Layout(content = {
+            rows.forEach { row -> androidx.compose.runtime.key(row) {
+                for (column in geometry.widths.indices) androidx.compose.runtime.key(column) {
+                    PreparedTableCellText(geometry.cells[row * geometry.widths.size + column])
                 }
-                y += rowHeights[r]
+            } }
+        }) { measurables, _ ->
+            val measured = measurables.mapIndexed { index, cell ->
+                val column = index % geometry.widths.size
+                cell.measure(Constraints.fixedWidth(geometry.widths[column]))
+            }
+            layout(geometry.width, geometry.height) {
+                measured.forEachIndexed { index, cell ->
+                    val row = rows.first + index / geometry.widths.size
+                    val column = index % geometry.widths.size
+                    var x = 0
+                    for (c in 0 until column) x += geometry.widths[c]
+                    cell.placeRelativeWithLayer(x, geometry.tops[row])
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MarkdownTableCell(cell: Cell, htmlEnabled: Boolean) {
-    val style = if (cell.isHeader) {
-        LocalTextStyle.current.copy(fontWeight = FontWeight.SemiBold)
-    } else {
-        LocalTextStyle.current
-    }
-    ProvideTextStyle(style) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = CellPaddingHorizontal, vertical = CellPaddingVertical),
-        ) {
-            InlineParagraphBlock(
-                nodes = cell.inlines,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = cell.align,
-                htmlEnabled = htmlEnabled,
-            )
-        }
+private fun PreparedTableCellText(cell: PreparedTableCell) {
+    val paragraph = cell.paragraph
+    val style = if (paragraph.hasInlineMath) cell.key.textStyle.copy(lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified)
+        else cell.key.textStyle
+    Box(Modifier.fillMaxWidth().padding(horizontal = CellPaddingHorizontal, vertical = CellPaddingVertical)) {
+        StableText(cell.styled, style, Modifier.fillMaxWidth(), textAlign = cell.source.align,
+            inlineContent = paragraph.inlineContents)
     }
 }
 

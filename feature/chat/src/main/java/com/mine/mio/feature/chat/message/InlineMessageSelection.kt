@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -28,7 +29,10 @@ internal fun InlineSelectionBody(owner: MessageInteraction.Selecting?, rowKey: S
         DisableSelection { body() }
     } else {
         val start = owner.start.takeIf { owner.menu.rowKey == rowKey }
-        ContentSelectionStart(start) { body() }
+        // A selection registrar must also see the rows outside the reading viewport.
+        CompositionLocalProvider(com.mine.mio.core.contentui.render.LocalContentViewport provides null) {
+            ContentSelectionStart(start) { body() }
+        }
     }
 }
 

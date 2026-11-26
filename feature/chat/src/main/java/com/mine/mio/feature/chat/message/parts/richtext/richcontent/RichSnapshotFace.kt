@@ -73,7 +73,7 @@ internal fun SnapshotFace(
                 detectTapGestures(onLongPress = { onActivate?.invoke() }) // 激活双入口之一
             },
     ) {
-        SvgSnapshot(svg = payload.svg, language = language, modifier = Modifier.fillMaxSize())
+        SvgSnapshot(payload = payload, cacheKey = "mio-svg:${spec.language}:${spec.revision}", language = language, modifier = Modifier.fillMaxSize())
         IconButton(onClick = onCopy, modifier = Modifier.align(Alignment.TopStart).padding(4.dp)) {
             Icon(
                 imageVector = AppIcons.Chat_CopyOutline,
