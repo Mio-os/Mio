@@ -51,13 +51,21 @@ class ProcessToBodyFollowLayoutTest {
     private var generating by mutableStateOf(true)
     private var width by mutableStateOf(393.dp)
     private var body by mutableStateOf("")
+    private var mixedMarkdown = false
+    private val admittedBodyMarkers = linkedSetOf<String>()
+    private var observedFrames = 0
     private var tools by mutableStateOf((1..31).map { index ->
         ChatMessagePart.Tool("audit_$index", "TOOL_DETAIL_$index pending", running = true, toolCallId = "call-$index")
     })
     private val thought = ChatMessagePart.Thinking("THINKING_READ_MARKER", createdAt = 1000L, finishedAt = 2000L)
     private val phrase = "这段正文必须在工具保持展开时连续追到底部，不能把内容增长判为用户离开。"
 
-    @Test fun manuallyOpened31ToolsFollowBodyCompletionAndRelayoutAfter600ms() {
+    @Test fun manuallyOpened31ToolsFollowBodyCompletionAndRelayoutAfter600ms() = followScenario()
+
+    @Test fun opened31ToolsFollowTablesCodeMathAndHtmlThroughCompletion() = followScenario(mixed = true)
+
+    private fun followScenario(mixed: Boolean = false) {
+        mixedMarkdown = mixed
         openToolsAndReturnToTail()
         try {
             completeTools()
@@ -85,6 +93,7 @@ class ProcessToBodyFollowLayoutTest {
             assertTrue("The narrower width must actually reach the body", resized.bodyWidth < beforeResize.bodyWidth)
             assertTrue("Real text reflow must grow by more than 24dp", resized.bodyHeight > beforeResize.bodyHeight + 48)
             assertAtTail("late-layout-after-finish", "BODY_END_5")
+            assertTrue("The continuity monitor must observe intermediate frames", observedFrames > 400)
         } finally {
             compose.mainClock.autoAdvance = true
         }
@@ -131,7 +140,8 @@ class ProcessToBodyFollowLayoutTest {
                             generating = generating, versions = emptyMap(),
                             onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
                             innerPadding = PaddingValues(bottom = 80.dp), sessionId = "process-to-body",
-                            config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false),
+                            config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = mixedMarkdown,
+                                htmlEnabled = mixedMarkdown, avatarSurge = false),
                         )
                     }
                 }
@@ -160,12 +170,44 @@ class ProcessToBodyFollowLayoutTest {
 
     private fun appendBody(batch: Int) = compose.runOnUiThread {
         if (body.isEmpty()) body = "BODY_START " + phrase.repeat(18)
-        body += "\n\nBODY_BATCH_$batch " + phrase.repeat(12) + "\n\nBODY_END_$batch"
+        body += if (mixedMarkdown) """
+
+            ### BODY_BATCH_$batch
+
+            - LIST_ITEM_$batch
+            - ${phrase.repeat(4)}
+
+            | Name | Value |
+            | --- | --- |
+            | TABLE_CELL_$batch | ${phrase.repeat(2)} |
+
+            ```kotlin
+            val code_$batch = "CODE_VALUE_$batch"
+            ```
+
+            Inline ${'$'}a+b${'$'} remains readable.
+
+            ${'$'}${'$'}
+            x^2+y^2
+            ${'$'}${'$'}
+
+            <div><p>HTML_VALUE_$batch</p></div>
+
+            BODY_END_$batch
+        """.trimIndent().let { "\n\n$it" }
+        else "\n\nBODY_BATCH_$batch " + phrase.repeat(12) + "\n\nBODY_END_$batch"
     }
 
     private fun awaitBody(batch: Int, following: Boolean) {
         compose.waitUntil(20_000) { frame(following); sample("BODY_END_$batch").markerPresent }
+        admittedBodyMarkers += "BODY_END_$batch"
         repeat(45) { frame(following) }
+        if (mixedMarkdown) compose.runOnUiThread {
+            val nodes = placedSemantics(root)
+            for (marker in listOf("LIST_ITEM_$batch", "TABLE_CELL_$batch", "CODE_VALUE_$batch", "HTML_VALUE_$batch")) {
+                assertTrue("The actual rich renderer must publish $marker", nodes.textEvidence(marker).present)
+            }
+        }
     }
 
     private fun click(label: String, substring: Boolean = false) {
@@ -209,29 +251,34 @@ class ProcessToBodyFollowLayoutTest {
         compose.runOnUiThread { Snapshot.sendApplyNotifications() }
         compose.mainClock.advanceTimeByFrame()
         compose.waitForIdle()
+        observedFrames++
+        if (admittedBodyMarkers.isNotEmpty()) compose.runOnUiThread {
+            val nodes = placedSemantics(root)
+            admittedBodyMarkers.forEach { marker ->
+                assertTrue("Frame $observedFrames lost already delivered $marker", nodes.textEvidence(marker).present)
+            }
+        }
         if (following) assertFalse("Content/layout growth must not detach: ${sample()}", sample().detached)
     }
 
     private fun sample(marker: String = ""): ProcessFollowSample = compose.runOnUiThread {
-        val nodes = flatten(root.semanticsOwner.unmergedRootSemanticsNode).filter { it.layoutInfo.isPlaced }.toList()
+        val nodes = placedSemantics(root)
         val scroll = nodes.first { it.config.getOrNull(SemanticsActions.ScrollToIndex) != null }
             .config[SemanticsProperties.VerticalScrollAxisRange]
         fun text(node: SemanticsNode) = node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
         val detailCount = (1..31).count { index -> nodes.any { text(it).contains("TOOL_DETAIL_$index ") } }
-        val tail = nodes.firstOrNull { marker.isNotEmpty() && text(it).contains(marker) }
+        val tail = marker.takeIf { it.isNotEmpty() }?.let { nodes.textEvidence(it) }
         val firstBody = nodes.firstOrNull { text(it).startsWith("BODY_START") }
         val lastTool = nodes.first { text(it) == "工具：audit_31" }
         ProcessFollowSample(
             scroll.value(), scroll.maxValue(),
             nodes.any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("回到底部") == true },
-            detailCount, tail != null, tail != null && tail.boundsInRoot.height > 0f,
+            detailCount, tail?.present == true, tail?.fullyWithinClip == true,
             firstBody?.size?.width ?: 0, firstBody?.size?.height ?: 0,
             lastTool.layoutInfo.coordinates.localToRoot(Offset.Zero).y,
         )
     }
 
-    private fun flatten(node: SemanticsNode): Sequence<SemanticsNode> =
-        sequenceOf(node) + node.children.asSequence().flatMap(::flatten)
 }
 
 private data class ProcessFollowSample(
