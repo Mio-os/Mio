@@ -10,4 +10,4 @@
 6. 消费方 = `core:contentui`（AST 文档与原生内容组件）及 `feature:chat`（列表级公式测量与宿主回归）；原生 HTML 按完整上下文适配。
 7. vendored 源码**不受行数规范约束**（生成态 lexer 上千行属正常）；行数规范只约束 `com.mine.mio.*` 自研代码。
 8. 回归门：`feature:chat` HtmlPassthroughProbeTest（39 例）+ LatexStreamingToleranceTest（5 例）；动 vendored 树后必须跑。
-9. rebase 上游流程：新版 commonMain 全树覆盖 → 重做 CommonDefs 合并 → 重放四组功能补丁（CJK 强调 / GFM 表格 / `$` 货币防护 / MathParser 摘挂）→ 跑探针 + richtext 全量回归（详见 `NOTICE.md`）。
+9. rebase 上游流程：先核对上游覆盖与本地仍生效的改动，再以固定新版源码适配必要能力；已覆盖或失活补丁不重放。平台合并、补丁处置与回归门详见 `NOTICE.md`。
