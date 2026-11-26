@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -161,5 +162,49 @@ class CanvasTableRenderingTest {
             compose.onAllNodesWithText("Formula").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onRoot().captureToImage()
+    }
+
+    @Test
+    fun scrollingInlineMathTableOutOfViewportInsideLookaheadDoesNotThrow() {
+        val table = DocumentBlock.Table(
+            blockId = "math-lookahead-scroll",
+            alignments = emptyList(),
+            rows = (0 until 4).map { r ->
+                TableRowModel(
+                    listOf(
+                        TableCellModel(listOf(InlineNode.Text("Row$r")), isHeader = r == 0),
+                        TableCellModel(listOf(InlineNode.InlineMath("x_$r^2 + 1", r))),
+                    ),
+                    isHeader = r == 0,
+                )
+            },
+        )
+        val viewport = ContentViewport().apply { bounds.value = Rect(0f, 0f, 680f, 400f) }
+        var widthDp by mutableStateOf(340.dp)
+        compose.setContent {
+            MioTheme {
+                LookaheadScope {
+                    CompositionLocalProvider(LocalContentViewport provides viewport) {
+                        Box(Modifier.width(widthDp)) {
+                            MarkdownTable(table = table, htmlEnabled = true)
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Row0").fetchSemanticsNodes().isNotEmpty()
+        }
+        // 同时触发视口滚出（visibleMathIndices 变空）与 Lookahead 重测，验证不再发生 IndexOutOfBoundsException。
+        compose.runOnIdle {
+            viewport.bounds.value = Rect(0f, 20_000f, 680f, 20_400f)
+            widthDp = 336.dp
+        }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            viewport.bounds.value = Rect(0f, 0f, 680f, 400f)
+            widthDp = 340.dp
+        }
+        compose.waitForIdle()
     }
 }

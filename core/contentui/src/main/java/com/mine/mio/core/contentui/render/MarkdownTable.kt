@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
@@ -277,7 +278,7 @@ private fun InlineMathTableOverlay(
     viewportWidthPx: Int,
 ) {
     val columns = geometry.widths.size
-    val visibleMathIndices by remember(geometry, viewport, viewportWidthPx) {
+    val visibleMathIndicesState = remember(geometry, viewport, viewportWidthPx) {
         derivedStateOf {
             val window = viewport.bounds.value
             val oy = originY.floatValue.takeUnless(Float::isNaN) ?: 0f
@@ -301,19 +302,25 @@ private fun InlineMathTableOverlay(
             }
         }
     }
+    val visibleMathIndices = visibleMathIndicesState.value
     if (visibleMathIndices.isEmpty()) return
+    // 每个子项通过 layoutId 携带自身 cell 索引，测量与摆放期绝不再读 derivedStateOf，
+    // 彻底消除 Lookahead / 滚动途中 visibleMathIndices 已清空而旧 measurables 仍在场导致的越界崩溃。
     Layout(content = {
         visibleMathIndices.forEach { idx ->
-            androidx.compose.runtime.key(idx) { TableCellText(geometry.cells[idx]) }
+            androidx.compose.runtime.key(idx) {
+                TableCellText(geometry.cells[idx], Modifier.layoutId(idx))
+            }
         }
     }) { measurables, _ ->
-        val measured = measurables.mapIndexed { i, measurable ->
-            val col = visibleMathIndices[i] % columns
-            measurable.measure(Constraints.fixedWidth(geometry.widths[col]))
+        val measured = ArrayList<Pair<Int, androidx.compose.ui.layout.Placeable>>(measurables.size)
+        measurables.forEach { measurable ->
+            val idx = measurable.layoutId as Int
+            val col = idx % columns
+            measured += idx to measurable.measure(Constraints.fixedWidth(geometry.widths[col]))
         }
         layout(geometry.width, geometry.height) {
-            measured.forEachIndexed { i, placeable ->
-                val idx = visibleMathIndices[i]
+            measured.forEach { (idx, placeable) ->
                 val row = idx / columns
                 val col = idx % columns
                 placeable.placeRelative(geometry.columnLefts[col], geometry.tops[row])
@@ -353,7 +360,7 @@ private fun SelectableTableContent(geometry: TableGeometry) {
 }
 
 @Composable
-private fun TableCellText(cell: PreparedTableCell) {
+private fun TableCellText(cell: PreparedTableCell, modifier: Modifier = Modifier) {
     val paragraph = cell.paragraph
     val style = if (paragraph.hasInlineMath) {
         cell.key.textStyle.copy(lineHeight = TextUnit.Unspecified)
@@ -361,7 +368,7 @@ private fun TableCellText(cell: PreparedTableCell) {
         cell.key.textStyle
     }
     val selection = inlineSelectionText(cell.styled)
-    Box(Modifier.fillMaxWidth().padding(horizontal = CellPaddingHorizontal, vertical = CellPaddingVertical)) {
+    Box(modifier.fillMaxWidth().padding(horizontal = CellPaddingHorizontal, vertical = CellPaddingVertical)) {
         Text(
             text = selection?.text ?: cell.styled,
             style = style,
@@ -381,25 +388,9 @@ private fun MarkdownTablePreview() {
             blockId = "preview-t",
             alignments = listOf(TextAlignKind.START, TextAlignKind.START),
             rows = listOf(
-                TableRowModel(
-                    listOf(
-                        TableCellModel(listOf(InlineNode.Text("工具")), isHeader = true),
-                        TableCellModel(listOf(InlineNode.Text("用途")), isHeader = true),
-                    ),
-                    isHeader = true,
-                ),
-                TableRowModel(
-                    listOf(
-                        TableCellModel(listOf(InlineNode.Text("moegirl_search"))),
-                        TableCellModel(listOf(InlineNode.CodeSpan("搜索"), InlineNode.Text("条目"))),
-                    ),
-                ),
-                TableRowModel(
-                    listOf(
-                        TableCellModel(listOf(InlineNode.Text("moegirl_page"))),
-                        TableCellModel(listOf(InlineNode.Text("读页面正文"))),
-                    ),
-                ),
+                TableRowModel(listOf(TableCellModel(listOf(InlineNode.Text("工具")), isHeader = true), TableCellModel(listOf(InlineNode.Text("用途")), isHeader = true)), isHeader = true),
+                TableRowModel(listOf(TableCellModel(listOf(InlineNode.Text("moegirl_search"))), TableCellModel(listOf(InlineNode.CodeSpan("搜索"), InlineNode.Text("条目"))))),
+                TableRowModel(listOf(TableCellModel(listOf(InlineNode.Text("moegirl_page"))), TableCellModel(listOf(InlineNode.Text("读页面正文"))))),
             ),
         )
         MarkdownTable(table = table)

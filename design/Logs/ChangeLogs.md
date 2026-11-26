@@ -1,3 +1,9 @@
+## 2026-11-27 · 修复含行内公式表格滚动/Lookahead 越界崩溃并重新装机
+
+- **根因**：[MarkdownTable.kt](../../core/contentui/src/main/java/com/mine/mio/core/contentui/render/MarkdownTable.kt) 的 `InlineMathTableOverlay` 在 `Layout` 测量/摆放 lambda 内直接读取 `by derivedStateOf` 属性 `visibleMathIndices[i]`；快速滚动触发 Lookahead 测量时，视口已滑离使 `derivedStateOf` 先一步变空而旧 `measurables` 仍在场，抛出 `IndexOutOfBoundsException: index: 0, size: 0`。
+- **修复**：改为在组合期读取快照列表并为每个子项附加 `Modifier.layoutId(idx)`，`Layout` 测量/摆放仅从 `measurable.layoutId` 取自身单元格索引，彻底消除外部列表状态与 `measurables` 失配（同时精简预览行数，`MarkdownTable.kt` 降至 ≤400 行消除 `lineGate` 软告警）。
+- **验证与装机**：[CanvasTableRenderingTest.kt](../../core/contentui/src/test/java/com/mine/mio/core/contentui/render/CanvasTableRenderingTest.kt) 新增 `LookaheadScope` 内含行内公式表格滚出/滚回视口回归（`:core:contentui:testDebugUnitTest` 156/156 全通过）；`lineGate` 与 `:app:assembleRelease` + `:app:lintVitalRelease` 全通过，产出 `mio-release-20261127-04-29.apk`（13.86 MB）并已 `adb -s ca772abf install -r` 覆盖安装至 RMX3823（数据保留，`lastUpdateTime=2026-11-27 04:33:46`）；未操作或自查真实 UI。
+
 ## 2026-11-27 · 前台渲染三批轻量整改（R01–R10：轻重文本分流、代码超长单行护栏、去子组合、重量切行与列表惰性化）
 
 - **批次一（严重 / P0 · 文本与行内热路径轻量化）**：[StableText.kt](../../core/contentui/src/main/java/com/mine/mio/core/contentui/render/StableText.kt) 对 `<= 2,048` 字符短文本直走普通单 `Text` 快路径，消除每个短段/标题/列表项上的 `BoxWithConstraints` 子组合、独立 `TextMeasurer` 与多余 `Layout`/层；[StableTextLayout.kt](../../core/contentui/src/main/java/com/mine/mio/core/contentui/render/StableTextLayout.kt) 改为仅扫描新增尾段的双向控制符、零列表分配前缀校验（`samePrefixRanges`），并增加 64 项/4MiB `settledCache` 供已定稿长文回收重挂 O(1) 复用；[MarkdownParagraphText.kt](../../core/contentui/src/main/java/com/mine/mio/core/contentui/render/MarkdownParagraphText.kt) 在缓存/活动稿命中或纯单节点文本时同步直出并直接提升终稿，避免无意义协程往返。
