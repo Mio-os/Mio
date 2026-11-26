@@ -148,6 +148,15 @@ sealed interface DocumentBlock {
         override val blockDependencyRevision: Long = 0L,
     ) : DocumentBlock
 
+    data class SvgBlock(
+        override val blockId: String,
+        val svgXml: String,
+        val widthDp: Float = 0f,
+        val heightDp: Float = 0f,
+        override val s1Span: SourceSpan = SourceSpan.EMPTY,
+        override val blockDependencyRevision: Long = 0L,
+    ) : DocumentBlock
+
     data class Details(
         override val blockId: String,
         val summary: List<InlineNode>,

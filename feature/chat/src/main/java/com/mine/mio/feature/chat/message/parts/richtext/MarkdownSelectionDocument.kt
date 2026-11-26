@@ -55,7 +55,7 @@ private fun MutableList<String>.appendMarkdownSelectionBlocks(blocks: List<Docum
                 appendMarkdownSelectionBlocks(block.children)
             }
             is DocumentBlock.StyledContainer -> appendMarkdownSelectionBlocks(block.children)
-            is DocumentBlock.ImageBlock, is DocumentBlock.ThematicBreak -> Unit
+            is DocumentBlock.ImageBlock, is DocumentBlock.SvgBlock, is DocumentBlock.ThematicBreak -> Unit
         }
     }
 }

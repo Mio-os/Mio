@@ -339,6 +339,7 @@ private fun stripDerivedMeta(block: DocumentBlock): DocumentBlock = when (block)
     is DocumentBlock.ThematicBreak -> block.copy(blockId = "", blockDependencyRevision = 0L)
     is DocumentBlock.MathBlock -> block.copy(blockId = "", blockDependencyRevision = 0L)
     is DocumentBlock.ImageBlock -> block.copy(blockId = "", blockDependencyRevision = 0L)
+    is DocumentBlock.SvgBlock -> block.copy(blockId = "", blockDependencyRevision = 0L)
     is DocumentBlock.Details -> block.copy(blockId = "", blockDependencyRevision = 0L, children = block.children.map(::stripDerivedMeta))
     is DocumentBlock.StyledContainer -> block.copy(blockId = "", blockDependencyRevision = 0L, children = block.children.map(::stripDerivedMeta))
 }
@@ -353,6 +354,7 @@ private fun withBlockIdentity(block: DocumentBlock, id: String, rev: Long): Docu
     is DocumentBlock.ThematicBreak -> block.copy(blockId = id, blockDependencyRevision = rev)
     is DocumentBlock.MathBlock -> block.copy(blockId = id, blockDependencyRevision = rev)
     is DocumentBlock.ImageBlock -> block.copy(blockId = id, blockDependencyRevision = rev)
+    is DocumentBlock.SvgBlock -> block.copy(blockId = id, blockDependencyRevision = rev)
     is DocumentBlock.Details -> block.copy(blockId = id, blockDependencyRevision = rev)
     is DocumentBlock.StyledContainer -> block.copy(blockId = id, blockDependencyRevision = rev)
 }

@@ -16,8 +16,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,7 +63,10 @@ internal fun RichContentBlockCard(
         val knownAspect = RichAspectIndex.aspectFor(spec.language, spec.sourceHash) ?: 0f
         val state by coordinator.stateFor(blockId).collectAsState()
         // 首渲成型信号：流式消息挂起首渲，流结束才一次性渲完整块；挂起期照常显示源码卡。
+        // 刚从流式切到结束时让位一个收尾窗，避免首次冷启 WebView 与操作栏/统计栏入场动画争抢主线程帧预算。
         val streaming = LocalRichStreamingMessageId.current == blockId.messageId
+        var seenStreaming by remember(blockId) { mutableStateOf(streaming) }
+        if (streaming && !seenStreaming) seenStreaming = true
         LaunchedEffect(blockId) {
             if (!ProbeGate.ON) return@LaunchedEffect
             coordinator.stateFor(blockId).collect { st ->
@@ -71,6 +76,10 @@ internal fun RichContentBlockCard(
         }
         LaunchedEffect(spec, streaming) {
             if (streaming) return@LaunchedEffect
+            if (seenStreaming) {
+                delay(PostStreamMermaidGraceMs)
+                seenStreaming = false
+            }
             if (ProbeGate.ON) {
                 MineLog.w("RichRepro", "入队: ${blockId.key} lang=$language len=${code.length} w=$widthPx rev=${spec.revision.hashCode()}")
             }
@@ -137,6 +146,9 @@ private class StickyFace {
 
 // 换图宽高比过渡时长（快照面比值动画时长）。
 internal const val RichRatioSwapMillis = 220
+
+// 流式刚结束到拉起首个 Mermaid 渲染前的让位窗：避开操作栏/统计栏入场动画（~220ms）与尾段结算帧。
+private const val PostStreamMermaidGraceMs = 350L
 
 // 中性占位面：首渲在飞时的安静面——与 SnapshotFace 同壳 + 居中语言徽标。
 // aspectRatio > 0 = 磁盘索引真高（首现已知尺寸 ⇒ Ready 落地只换图不改高）；

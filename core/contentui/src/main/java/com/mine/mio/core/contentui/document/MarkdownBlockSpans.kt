@@ -83,6 +83,7 @@ private fun shiftBlockSpans(block: DocumentBlock, s1Delta: Int, s2Delta: Int): D
         s2Span = block.s2Span.shift(s2Delta),
     )
     is DocumentBlock.ImageBlock -> block.copy(s1Span = block.s1Span.shift(s1Delta))
+    is DocumentBlock.SvgBlock -> block.copy(s1Span = block.s1Span.shift(s1Delta))
     is DocumentBlock.Details -> block.copy(
         summary = shiftInlinesSpans(block.summary, s2Delta),
         children = shiftBlocksSpans(block.children, s1Delta, s2Delta),
@@ -94,7 +95,7 @@ private fun shiftBlockSpans(block: DocumentBlock, s1Delta: Int, s2Delta: Int): D
     )
 }
 
-private fun shiftInlinesSpans(inlines: List<InlineNode>, s2Delta: Int): List<InlineNode> {
+internal fun shiftInlinesSpans(inlines: List<InlineNode>, s2Delta: Int): List<InlineNode> {
     if (s2Delta == 0 || inlines.isEmpty()) return inlines
     return inlines.map { node ->
         when (node) {

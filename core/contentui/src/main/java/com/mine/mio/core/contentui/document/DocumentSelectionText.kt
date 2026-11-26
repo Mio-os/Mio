@@ -41,6 +41,7 @@ private fun appendSelectionBlocks(blocks: List<DocumentBlock>, out: MutableList<
             }
             is DocumentBlock.StyledContainer -> appendSelectionBlocks(block.children, out)
             is DocumentBlock.ImageBlock,
+            is DocumentBlock.SvgBlock,
             is DocumentBlock.ThematicBreak,
             -> Unit
         }
@@ -170,7 +171,7 @@ internal fun buildS2ToS3Map(blocks: List<DocumentBlock>, s2Length: Int): Piecewi
                 walkBlocks(block.children)
             }
             is DocumentBlock.StyledContainer -> walkBlocks(block.children)
-            is DocumentBlock.ImageBlock, is DocumentBlock.ThematicBreak -> Unit
+            is DocumentBlock.ImageBlock, is DocumentBlock.SvgBlock, is DocumentBlock.ThematicBreak -> Unit
         }
     }
 

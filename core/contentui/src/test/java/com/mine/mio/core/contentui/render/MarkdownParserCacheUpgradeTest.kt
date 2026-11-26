@@ -19,7 +19,7 @@ class MarkdownParserCacheUpgradeTest {
         ))
         val bytes = requireNotNull(FinalMarkdownCodec.encode(artifact, FinalMarkdownMaxEntry))
         assertNotNull(FinalMarkdownCodec.decode(bytes))
-        ByteBuffer.wrap(bytes).putInt(2)
+        ByteBuffer.wrap(bytes).putInt(3)
         val checksum = CRC32().apply { update(bytes, 0, bytes.size - Int.SIZE_BYTES) }.value.toInt()
         ByteBuffer.wrap(bytes).putInt(bytes.size - Int.SIZE_BYTES, checksum)
         assertNull(FinalMarkdownCodec.decode(bytes))
@@ -29,9 +29,9 @@ class MarkdownParserCacheUpgradeTest {
     fun theSameMessageCannotHitAnOldParserFilename() {
         val content = "Intro\n| H | V |\n| --- | --- |\n| one | two |"
         val previousDigest = MessageDigest.getInstance("SHA-256")
-            .digest("2|reply|0|true|$content".toByteArray()).toHexString()
+            .digest("3|reply|0|true|$content".toByteArray()).toHexString()
         val current = FinalMarkdownKey.of("session", "reply", 0, true, content)
-        assertEquals(3, FinalMarkdownCodec.VERSION)
+        assertEquals(4, FinalMarkdownCodec.VERSION)
         assertNotEquals(previousDigest, current.digest)
     }
 }
