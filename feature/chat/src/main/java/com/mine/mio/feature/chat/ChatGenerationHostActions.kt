@@ -48,7 +48,12 @@ internal fun ChatGenerationHost.onSessionSelect(id: String) {
 }
 
 internal fun ChatGenerationHost.onNewChat() {
-    selection.clearSession()
+    if (selection.selectedSessionId.value != null) {
+        selection.clearSession()
+    } else {
+        // selectedSessionId 已为 null 时 StateFlow 同值不发射，主动触发建新会话
+        launchInternal { sessions.switchSession(null, mainChat = true) }
+    }
 }
 
 // 停止生成：只取消当前显示会话那条（其他会话的生成不受影响）。

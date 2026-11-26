@@ -4,10 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import com.mine.mio.core.designsystem.component.LocalNavForeground
+import androidx.compose.runtime.setValue
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -30,9 +31,6 @@ import com.mine.mio.feature.chat.message.presentation.ConsumerKey
 import com.mine.mio.feature.chat.message.presentation.TextPresentationState
 import com.mine.mio.feature.chat.message.presentation.rememberTextPresentation
 import com.mine.mio.feature.chat.message.presentation.rememberTimelineSkin
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 
 private const val SyncStaticCompileLimit = 8_000
 private const val SyncLiveCompileLimit = 2_000
@@ -48,6 +46,7 @@ internal data class RunDocumentSnapshot(
     val liveMessageId: String?,
     val hasStreamingBacklog: Boolean,
     val ready: Boolean,
+    val onRunPlaced: (List<String>) -> Unit,
 )
 
 private data class LiveDocInput(
@@ -59,24 +58,25 @@ private data class LiveDocInput(
 
 /**
  * 统一文档生产器（单页唯一所有者）：
- * - 历史/静态消息直接命中不可变 LRU 缓存（短文未命中同步入缓存，超长文后台编译），不挂 PresentationCursor；
- * - 仅当前活跃流式助手消息挂载 PresentationCursor，按前景帧节奏平滑排空，绝不回闪未放行原文。
+ * - 短文主线程同步快路径 + 长文走 [RunDocumentPipeline] 单通道 CONFLATED 后台非取消编译；
+ * - 主线程与后台各自独占编译器实例，且对流式文档严格保持前缀单调，跨 2000 字零回退零消失；
+ * - 粘性 liveId 保活未排空游标，等真实落屏回调 [onTextPlaced] 后平滑排空至 TERMINAL。
  */
 @Composable
 internal fun rememberRunDocuments(
     messages: List<ChatMessage>,
     generating: Boolean,
+    awaiting: Boolean,
     sessionId: String,
     newerCount: Int,
     config: MessageDisplayConfig,
     skin: DisplaySkinHandle?,
     macroEvaluator: DisplayMacroEvaluator?,
     consumer: ConsumerKey,
+    foregroundToken: Any?,
     initialBaseline: ChatMessage? = null,
 ): RunDocumentSnapshot {
     val projector = LocalChatProjector.current
-    val foreground = LocalNavForeground.current
-    val foregroundToken = remember(foreground) { if (foreground) Any() else null }
     val options = remember(config.markdownEnabled, config.latexEnabled, config.htmlEnabled) {
         DisplayOptions(
             markdownEnabled = config.markdownEnabled,
@@ -84,7 +84,6 @@ internal fun rememberRunDocuments(
             htmlEnabled = config.htmlEnabled,
         )
     }
-
     val baselineList = remember(initialBaseline) { listOfNotNull(initialBaseline) }
     val skinSnap = rememberTimelineSkin(
         messages = messages,
@@ -95,9 +94,17 @@ internal fun rememberRunDocuments(
         consumer = consumer,
     )
     val displayMessages = skinSnap.messages
-    val liveId = displayMessages.lastOrNull()
-        ?.takeIf { generating && newerCount == 0 && it.role == ChatRole.Assistant }
+    val activeGenerating = generating || awaiting
+
+    var stickyLiveId by remember(consumer) { mutableStateOf<String?>(null) }
+    val trailingAssistantId = displayMessages.lastOrNull()
+        ?.takeIf { newerCount == 0 && it.role == ChatRole.Assistant }
         ?.id
+    val liveId = when {
+        activeGenerating && trailingAssistantId != null -> trailingAssistantId
+        !activeGenerating && stickyLiveId != null && displayMessages.any { it.id == stickyLiveId } -> stickyLiveId
+        else -> null
+    }
 
     val baselineTextByKey = remember(skinSnap.baseline, liveId) {
         val base = skinSnap.baseline.firstOrNull { it.id == liveId } ?: return@remember emptyMap<PartKey, String>()
@@ -117,24 +124,37 @@ internal fun rememberRunDocuments(
             key(docId) {
                 val presentation = rememberTextPresentation(
                     fullSource = part.content,
-                    networkTerminal = !generating,
+                    networkTerminal = !activeGenerating,
                     sourceKey = docId,
                     foreground = foregroundToken,
                     liveAppend = true,
                     initialBaseline = baselineTextByKey[partKey],
                     consumerKey = consumer,
                 )
-                SideEffect { presentation.markPlaced() }
                 val cur = presentation.current
                 liveInputs[docId] = LiveDocInput(docId, cur.releasedText, cur.payloadStamp, presentation)
                 liveReleasedTexts[docId] = cur.releasedText
             }
         }
     }
+    val hasBacklog = liveInputs.values.any { it.state.current.hasBacklog }
+    SideEffect {
+        stickyLiveId = when {
+            activeGenerating && trailingAssistantId != null -> trailingAssistantId
+            hasBacklog -> liveId
+            else -> null
+        }
+    }
 
-    val compiledDocs = remember(consumer, options) { mutableStateMapOf<DocumentId, ChatDocument>() }
-    val liveCompilers = remember(consumer, options) { HashMap<DocumentId, ChatDocumentCompiler>() }
+    val pipeline = remember(projector, consumer, options) { RunDocumentPipeline(projector, options) }
+    LaunchedEffect(pipeline) { pipeline.consume() }
+    val bgDocs = pipeline.snapshot
+
+    val syncLiveCompilers = remember(consumer, options) { HashMap<DocumentId, ChatDocumentCompiler>() }
+    val retainedLiveDocs = remember(consumer, options) { HashMap<DocumentId, ChatDocument>() }
+
     val mergedDocs = LinkedHashMap<DocumentId, ChatDocument>()
+    val liveBgPayloads = LinkedHashMap<DocumentId, Pair<String, SourceStamp>>()
     val pendingStatic = ArrayList<Pair<DocumentId, String>>()
     val activeDocIds = HashSet<DocumentId>()
 
@@ -146,26 +166,34 @@ internal fun rememberRunDocuments(
                 activeDocIds += docId
                 val live = liveInputs[docId]
                 if (live != null) {
-                    val existing = compiledDocs[docId]?.takeIf {
-                        it.s1Source == live.releasedText && it.stamp == live.stamp && it.options == options
-                    }
-                    val doc = existing ?: when {
-                        live.stamp.completionMode == CompletionMode.TERMINAL ->
+                    val bgValid = bgDocs[docId]?.takeIf { it.isValidForLive(live.releasedText, live.stamp, options) }
+                    val retainedValid = retainedLiveDocs[docId]?.takeIf { it.isValidForLive(live.releasedText, live.stamp, options) }
+                    var best = pickNewerDoc(bgValid, retainedValid)
+                    val exactMatch = best != null && best.s1Source == live.releasedText && best.stamp == live.stamp
+                    if (!exactMatch) {
+                        val cached = if (live.stamp.completionMode == CompletionMode.TERMINAL) {
                             projector.getCachedForRequest(docId, live.stamp, live.releasedText, options)
-                        else -> null
-                    } ?: if (live.releasedText.length <= SyncLiveCompileLimit) {
-                        val compiler = liveCompilers.getOrPut(docId) { ChatDocumentCompiler() }
-                        compiler.compile(docId, live.stamp, options, live.releasedText)
-                    } else {
-                        compiledDocs[docId]
+                        } else null
+                        if (cached != null) {
+                            best = pickNewerDoc(best, cached)
+                        } else if (live.releasedText.length <= SyncLiveCompileLimit) {
+                            val compiler = syncLiveCompilers.getOrPut(docId) { ChatDocumentCompiler() }
+                            val compiled = compiler.compile(docId, live.stamp, options, live.releasedText)
+                            best = pickNewerDoc(best, compiled)
+                        } else {
+                            liveBgPayloads[docId] = live.releasedText to live.stamp
+                        }
                     }
-                    if (doc != null) mergedDocs[docId] = doc
+                    if (best != null) {
+                        retainedLiveDocs[docId] = best
+                        mergedDocs[docId] = best
+                    }
                 } else {
-                    val existing = compiledDocs[docId]?.takeIf {
+                    val bgReady = bgDocs[docId]?.takeIf {
                         it.s1Source == part.content && it.options == options && it.stamp.completionMode == CompletionMode.TERMINAL
                     }
-                    if (existing != null) {
-                        mergedDocs[docId] = existing
+                    if (bgReady != null) {
+                        mergedDocs[docId] = bgReady
                     } else {
                         val stamp = SourceStamp(0L, 1L, CompletionMode.TERMINAL)
                         val cached = projector.getCachedForRequest(docId, stamp, part.content, options)
@@ -174,7 +202,9 @@ internal fun rememberRunDocuments(
                         } else if (part.content.length <= SyncStaticCompileLimit) {
                             mergedDocs[docId] = projector.compileTerminalSync(ChatDocumentCompiler(), docId, stamp, options, part.content)
                         } else {
-                            compiledDocs[docId]?.let { mergedDocs[docId] = it }
+                            val fallback = bgDocs[docId]?.takeIf { it.options == options }
+                                ?: retainedLiveDocs[docId]?.takeIf { it.options == options && part.content.startsWith(it.s1Source) }
+                            if (fallback != null) mergedDocs[docId] = fallback
                             pendingStatic += docId to part.content
                         }
                     }
@@ -183,38 +213,28 @@ internal fun rememberRunDocuments(
         }
     }
 
+    val request = if (config.markdownEnabled && skinSnap.ready) {
+        RunCompileRequest(liveBgPayloads.toMap(), pendingStatic.toList(), activeDocIds.toSet())
+    } else null
+
     SideEffect {
         if (skinSnap.ready) {
-            compiledDocs.keys.retainAll(activeDocIds)
-            liveCompilers.keys.retainAll(liveInputs.keys)
+            syncLiveCompilers.keys.retainAll(liveInputs.keys)
+            retainedLiveDocs.keys.retainAll(activeDocIds)
+            if (request != null) pipeline.submit(request)
         }
     }
 
-    val staticKey = pendingStatic.map { it.first to it.second.length }
-    LaunchedEffect(options, staticKey) {
-        if (pendingStatic.isEmpty()) return@LaunchedEffect
-        coroutineScope {
-            pendingStatic.asReversed().chunked(4).forEach { batch ->
-                val built = batch.map { (docId, text) ->
-                    async { docId to projector.prepareDocument(docId, text, options) }
-                }.awaitAll()
-                for ((docId, doc) in built) compiledDocs[docId] = doc
-            }
-        }
+    val liveStatesRef = remember(consumer) { HashMap<DocumentId, TextPresentationState>() }
+    SideEffect {
+        liveStatesRef.clear()
+        for ((id, input) in liveInputs) liveStatesRef[id] = input.state
     }
-
-    for ((docId, input) in liveInputs) {
-        LaunchedEffect(docId, input.releasedText, input.stamp, options) {
-            if (!config.markdownEnabled || input.releasedText.isEmpty()) return@LaunchedEffect
-            val existing = mergedDocs[docId]
-            if (existing != null && existing.s1Source == input.releasedText &&
-                existing.stamp == input.stamp && existing.options == options
-            ) {
-                compiledDocs[docId] = existing
-                return@LaunchedEffect
+    val onRunPlaced = remember(liveStatesRef) {
+        { messageIds: List<String> ->
+            for ((docId, state) in liveStatesRef) {
+                if (docId.messageId in messageIds) state.markPlaced()
             }
-            val compiler = liveCompilers.getOrPut(docId) { ChatDocumentCompiler() }
-            compiledDocs[docId] = projector.compileIncremental(compiler, docId, input.stamp, options, input.releasedText)
         }
     }
 
@@ -231,8 +251,9 @@ internal fun rememberRunDocuments(
         canonicalSelection = selection.first,
         selectionBodies = selection.second,
         liveMessageId = liveId,
-        hasStreamingBacklog = liveInputs.values.any { it.state.current.hasBacklog },
+        hasStreamingBacklog = hasBacklog,
         ready = skinSnap.ready,
+        onRunPlaced = onRunPlaced,
     )
 }
 

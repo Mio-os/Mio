@@ -16,10 +16,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 
-internal data class TimelineSkinSnapshot(val messages: List<ChatMessage>, val baseline: List<ChatMessage>,
-    val rawMessages: List<ChatMessage> = messages, val rawBaseline: List<ChatMessage> = baseline,
-    val ready: Boolean = true)
-private data class SkinRequest(val messages: List<ChatMessage>, val newer: Int, val baseline: List<ChatMessage>)
+internal data class TimelineSkinSnapshot(
+    val messages: List<ChatMessage>,
+    val baseline: List<ChatMessage>,
+    val rawMessages: List<ChatMessage> = messages,
+    val rawBaseline: List<ChatMessage> = baseline,
+    val ready: Boolean = true,
+)
+
+private data class SkinRequest(
+    val messages: List<ChatMessage>,
+    val newer: Int,
+    val baseline: List<ChatMessage>,
+    val skin: DisplaySkinHandle,
+    val macro: DisplayMacroEvaluator?,
+    val macroStamp: String,
+)
 
 private fun cachedSkinSnapshot(
     messages: List<ChatMessage>,
@@ -48,32 +60,47 @@ private fun cachedSkinSnapshot(
     }
 }
 
-/** Skin conversion has a single page owner and a conflated inbox, not one asynchronous
- * retained-face implementation in every row. Full source events continue independently. */
+/**
+ * 显示正则换肤单页通道：
+ * - `shown` 按 consumer 持久保留，已就绪后即便中途切模型/宏指纹变动也不退回 `ready = false` 卸载整列；
+ * - 后台 CONFLATED Channel 串行计算后原子替换，零整屏闪白转圈。
+ */
 @Composable
 internal fun rememberTimelineSkin(
-    messages: List<ChatMessage>, newerCount: Int, skin: DisplaySkinHandle?, macro: DisplayMacroEvaluator?,
-    baseline: List<ChatMessage>, consumer: ConsumerKey, initial: TimelineSkinSnapshot? = null,
+    messages: List<ChatMessage>,
+    newerCount: Int,
+    skin: DisplaySkinHandle?,
+    macro: DisplayMacroEvaluator?,
+    baseline: List<ChatMessage>,
+    consumer: ConsumerKey,
+    initial: TimelineSkinSnapshot? = null,
 ): TimelineSkinSnapshot {
     if (skin?.scripts.isNullOrEmpty()) return TimelineSkinSnapshot(messages, baseline)
     val currentSkin = requireNotNull(skin)
     val macroStamp = macro?.contextStamp.orEmpty()
-    val requests = remember(consumer, currentSkin, macro?.contextStamp) { Channel<SkinRequest>(Channel.CONFLATED) }
-    var shown by remember(consumer, currentSkin, macro?.contextStamp) {
+    val requests = remember(consumer) { Channel<SkinRequest>(Channel.CONFLATED) }
+    var shown by remember(consumer) {
         val warm = initial ?: cachedSkinSnapshot(messages, newerCount, baseline, currentSkin, macroStamp)
         mutableStateOf(warm ?: TimelineSkinSnapshot(emptyList(), emptyList(), ready = false))
     }
-    SideEffect { requests.trySend(SkinRequest(messages, newerCount, baseline)) }
+    SideEffect {
+        requests.trySend(SkinRequest(messages, newerCount, baseline, currentSkin, macro, macroStamp))
+    }
     LaunchedEffect(requests) {
         for (request in requests) {
             val transformed = withContext(Dispatchers.Default) {
-                val depths = request.messages.mapIndexed { index, message -> message.id to request.messages.lastIndex - index + request.newer }.toMap()
+                val depths = request.messages.mapIndexed { index, message ->
+                    message.id to (request.messages.lastIndex - index + request.newer)
+                }.toMap()
                 fun convert(source: List<ChatMessage>) = source.mapIndexed { index, message ->
                     val depth = depths[message.id] ?: (source.lastIndex - index + request.newer)
-                    val parts = transformPartsCached(message.role, message.parts, depth,
-                        currentSkin.scripts, currentSkin.scriptsStamp, macro?.contextStamp.orEmpty(), macro, true)
-                    currentSkin.recordSettled(message.id, message.role, depth, macro?.contextStamp.orEmpty(),
-                        message.parts, parts.fresh)
+                    val parts = transformPartsCached(
+                        message.role, message.parts, depth,
+                        request.skin.scripts, request.skin.scriptsStamp, request.macroStamp, request.macro, true,
+                    )
+                    request.skin.recordSettled(
+                        message.id, message.role, depth, request.macroStamp, message.parts, parts.fresh,
+                    )
                     message.copy(parts = parts.parts)
                 }
                 TimelineSkinSnapshot(convert(request.messages), convert(request.baseline), request.messages, request.baseline)

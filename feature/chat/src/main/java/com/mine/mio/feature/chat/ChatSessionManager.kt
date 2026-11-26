@@ -71,10 +71,21 @@ internal class ChatSessionManager(
     suspend fun switchSession(sid: String?, mainChat: Boolean) {
         if (homeDeparture?.session != sid) homeDeparture = null
         cancelPage()
-        // null 态 = 立即建行选中（新聊天从此是真会话）；助手未定（首启边角）= 旧懒建口径兜底。
+        // null 态 = 立即建行选中（新聊天从此是真会话）；助手未就绪（清库首启播种中）也必须清掉悬空旧 sessionId。
         if (sid.isNullOrBlank()) {
             val aid = selection.currentAssistantId.value
-            if (aid.isNotBlank()) assistantRepo.getById(aid)?.let { a -> selection.selectSession(createNewSession(a).id) }
+            val created = if (aid.isNotBlank()) assistantRepo.getById(aid)?.let { createNewSession(it) } else null
+            if (created != null) {
+                selection.selectSession(created.id)
+            } else {
+                _uiState.update {
+                    it.copy(
+                        sessionId = null, coldSessionRestore = false, sentMessageId = null,
+                        messages = emptyList(), versions = emptyMap(),
+                        hasOlder = false, newerCount = 0, loadingOlder = false, sessionLoading = false,
+                    )
+                }
+            }
             return
         }
         // 切走前保存旧会话草稿；再恢复新会话草稿（「新聊天」sid 为 null → 草稿回空）

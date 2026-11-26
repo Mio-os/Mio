@@ -141,6 +141,15 @@ class ChatSelection(
         setSession(id, persist = false)
     }
 
+    // 启动纠偏专用（仅 BootstrapService）：预填助手在库中不存在（如清库后）时撤销回空，让兜底播种选中默认助手；用户已显式切换则不动
+    fun revokePrimedAssistant() {
+        val primed = primedAssistantId ?: return
+        if (_currentAssistantId.value == primed) {
+            _currentAssistantId.value = ""
+            primedAssistantId = null
+        }
+    }
+
     // 启动纠偏专用（仅 BootstrapService）：预填指针失效时撤销回 null；用户已切到新会话则不动
     fun revokePrimedSession() {
         val primed = primedSessionId ?: return

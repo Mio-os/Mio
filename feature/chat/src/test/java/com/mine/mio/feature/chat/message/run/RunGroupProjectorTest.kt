@@ -92,4 +92,19 @@ class RunGroupProjectorTest {
         assertEquals("run:a1", items[2].itemKey)
         assertEquals("run:a2", items[3].itemKey)
     }
+
+    @Test
+    fun `empty or blank-only live assistant placeholder produces no empty AgentRun`() {
+        val user = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("你好")))
+        val emptyLive = ChatMessage("a1", ChatRole.Assistant, emptyList(), runId = "run-live")
+        val blankLive = ChatMessage("a1", ChatRole.Assistant, listOf(ChatMessagePart.Text("   \n\t  ")), runId = "run-live")
+
+        val itemsEmpty = projectConversationItems(listOf(user, emptyLive), liveMessageId = "a1", activeRunId = "run-live")
+        val itemsBlank = projectConversationItems(listOf(user, blankLive), liveMessageId = "a1", activeRunId = "run-live")
+
+        assertEquals(1, itemsEmpty.size)
+        assertTrue(itemsEmpty[0] is ConversationItem.UserTurn)
+        assertEquals(1, itemsBlank.size)
+        assertTrue(itemsBlank[0] is ConversationItem.UserTurn)
+    }
 }
