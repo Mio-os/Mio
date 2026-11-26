@@ -99,6 +99,7 @@ Mio/
 | `core:skill` | 技能引擎：全局技能目录 filesDir/skills 文件系统即真相（frontmatter 宽容解析 + 仓库 + skill/skill_list 工具——全文回传显式注入零隐式管线；附属文件读写走 workenv `skills/` 第三根、脚本执行走 workenv_shell 既有审批闸） | 碰 Android、放 UI、新增执行通道、隐式注入 |
 | `core:backup` | 数据备份引擎：三库文件级快照/恢复 + .mcb 加密容器 + 恢复状态机（消费面 = feature:datamanage） | 依赖 app、放 UI |
 | `core:renderengine` | 渲染引擎：vendored 第三方源码（原包名 `org.intellij.markdown`，可对上游 rebase）+ 自研渲染适配层（`com.mine.mio.core.renderengine` 包；latex/ 公式适配层 = `com.hrm.*` 唯一接触点） | 依赖 app/feature、放 UI、改 vendored 代码原包名、把自研代码混进原包名树、feature 层直接 import `com.hrm.*` |
+| `core:contentui` | 内容准备与显示交付：串行后台准备、版本提交、可读稿、代码/JSON 格式化和 Compose 渲染插槽；实现见 `design/docs/内容公共层实现.md` | 依赖 app/feature 或执行、仓库实现；拥有 Run 分组、主列表滚动或 Home 策略 |
 | `core:editor` | 公共文本查看与编辑、编码和格式识别，复用高亮与设计系统 | 依赖 app/feature |
 | `core:highlight` | 代码语法高亮引擎：**自研轻量词法扫描器**（无状态线性扫描 + 每语言一文件 + 注册表；2026-10-05 整棵删除 vendored highlight.js 移植树并替换为本引擎，历史链路与退役登记 = `core/highlight/NOTICE.md` ②），**包名统一 `com.mine.mio.core.highlight`**，5 门语言（python / xml / json / kotlin / javascript），加语言 = 加文件 + 注册一行（配方见其 CLAUDE.md 第 5 条） | 依赖 app/feature、放 UI、碰 Android/Compose/Koin（纯 Kotlin JVM · java-library）、**引擎/语法引入跨调用共享可变状态**（并发安全靠无状态构造，守卫 = 其并发测试）、**在该模块放配色或渲染功能**（配色归 `core:designsystem/theme/CodeHighlightColors.kt`，token→AnnotatedString 在消费方转换） |
 | `core:repository` | 仓库「实现」（impl 数随 domain 接口面增长、以目录为准 + Mappers，汇聚 database/datastore/network） | 依赖 app、放 UI |
@@ -120,6 +121,7 @@ feature/* ──→ core:domain       （仓库接口 + ChatSelection + 领域�
           ──→ core:model        （领域模型）
           ──→ core:designsystem （主题 / 组件 / 图标）
 feature/chat ──→ core:renderengine （vendored markdown 渲染引擎，唯一消费方）
+feature/chat ──→ core:contentui    （工具内容准备、版本提交和代码显示插槽）
 feature/chat ──→ core:highlight    （聊天代码语法高亮）
 feature/browser ──→ core:browser + core:designsystem （固定网页视口的等比浮窗与筛选，app 装配聊天上层插槽）
 feature/chat、feature/datadetails、feature/creation ──→ core:mediaview ──→ core:domain + core:designsystem
@@ -150,6 +152,7 @@ core:mobile ──→ core:model + core:domain （实现 MobileStatusRepository�
 core:skill ──→ core:model + core:domain （实现 SkillRepository + skill/skill_list 工具：全局技能目录 filesDir/skills 文件系统即真相；Agent Skills 开放标准宽容子集 frontmatter；全文回传 = 显式注入零隐式管线；附属文件经 workenv skills/ 第三根读写、脚本经 workenv_shell 执行；方案 → design/功能/工具补全/方案.md D8 增补版 + 成品 = design/docs/技能实现.md）
 core:backup ──→ core:model + core:domain + core:database + core:datastore + core:memory + core:knowledge （三库文件级快照/恢复，消费面 = feature:datamanage）
 core:renderengine ──→ 无内部模块    （markdown 侧 vendored 零依赖；公式侧仅外部坐标 latex-renderer + Compose 基础设施）
+core:contentui ──→ 无内部模块       （Compose、Coroutines、JSON；宿主注入编译器与渲染器）
 core:highlight ──→ 无内部模块    （自研轻量引擎：纯 Kotlin JVM · java-library，零依赖）
 core:datastore ──→ core:model
 core:database ──→ 无            （纯 Room + String，独立，不依赖 core:model）

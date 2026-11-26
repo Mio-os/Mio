@@ -134,7 +134,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── BrowserWindowGeometryTest.kt · 固定逻辑视口、底边/下角等比缩放、阈值收起与键盘投影回归
 │   │       └── BrowserCapsulePositionTest.kt · 胶囊双向拖动、四边约束与位置保持回归
 │   ├── chat/                       · 聊天核心（namespace com.mine.mio.feature.chat）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem/renderengine/highlight；显式 androidx.core.ktx；buildConfig=true——高频日志埋点经 BuildConfig.DEBUG 加闸，release 由 R8 移除；androidTest 基建 testInstrumentationRunner + junit 三件套；testImplementation junit5 + coroutines-test〔虚拟时钟，协调器测试专用，零 APK 影响〕；implementation androidx.webkit〔A 壳 WebViewAssetLoader + WebMessageListener〕+ coil-svg〔A 类快照矢量解码 D12，T6〕；testOptions.unitTests.isReturnDefaultValues=true〔2026-10-18 r2：JVM 单测踏进 groupMessageParts 的 debug 日志路径，桩返回默认值而非抛 not mocked——只影响单测进程〕）
+│   │   ├── build.gradle.kts        · 聊天模块依赖、Compose 与单测构建，内容准备接 core:contentui。
 │   │   ├── AndroidManifest.xml     · 模块清单：POST_NOTIFICATIONS（API 33+ 运行时权限）+ WRITE_EXTERNAL_STORAGE maxSdkVersion=28（**富内容 FileProvider 归 app 主清单单一实例**——同类名双声明合并期冲突，T8b 实证修）+ **enableOnBackInvokedCallback=true（2026-10-23：predictive back 系统总开关——不开则手势返回恒走传统模式，nav3 的 seek/跟手链路整体不生效）**
 │   │   ├── NOTICE.md               · 外来源码与二进制溯源登记：**富内容本地资产台账**（2026-10-12 P0：tailwind-3.4.16.js / js-yaml-4.1.0.min.js / font-awesome-4.7.0.min.css / fontawesome-webfont.woff2 的来源 URL·许可证·sha256 全串·验证记录；FA 字体 SIL OFL 1.1 知情项；Google Fonts 刻意不本地化理由；Tailwind 版本钉死 + 换代须同步 VENDOR_VERSION）
 │   │   ├── src/main/
@@ -360,8 +360,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │       ├── ReasoningText.kt      · 思考纯文本流式排版，按实际折行冻结长段，复用稳定段的测量与绘制层。
 │   │       │   │       ├── ReasoningStep.kt      · 推理步骤（灯泡图标/标题三分支/右侧耗时三私件）：预览钳制闩锁（手动收起不钳全量起收、自动收起保持钳）；生成中自动预览、结束自动收起（previewDetached 时不收）；手动展开/内层被划走 = rememberReadingToken 读位（供折盒延后）；预览尾钉拆 ReasoningPreviewTailPin、正文拆 ReasoningContent.kt；2026-11-05 重构：RenderCommitTick 打点与 collapseIntent 收缩意图上报已随指令机器退役
 │   │       │   │       ├── ToolStep.kt           · 工具步骤（icon/label lambda 为 ToolStepIcon/ToolStepLabel 私件，呼吸动画取值留本件——**十五拍 C 路根治：alpha 以 `State<Float>` 不读值 + 全行 `graphicsLayer { alpha = …value }`（layer 块内读 = 只失效该层重绘、每 vsync 零重组；旧组合态读 = 2~4 次/帧重组，帧实测流式 worst 帧共犯）**，完成后恒 1f 静态；行尾 diff 徽章 `+N −M`〔extra 槽 = ToolDiffBadge，running 态无 arguments 不渲染〕；详情面板两档化 Hidden/Expanded〔回显图异步长高不塌缩〕：变更预览〔workenv 四件红绿块 → ToolDiff.kt〕置顶 + 请求参数 + 响应内容 + 回显图〔r2：pairToolImages 配对，与用户发图同款 ImageAttachment〕，时间线不独立成块，有内容即 expandable；分区壳唯一同形容器 ToolSection〔r1 泛化 content: @Composable——标题样式/间距单点〕+ ToolJsonSection 薄壳〔JSON 段专用〕；**2026-10-23 两分区件拆出 ToolResultSections.kt**（本文件曾触 300 硬门））
-│   │       │   │       ├── ToolResultSections.kt   · 工具详情分区，后台美化 JSON，长输出分行分页并自动续载，复制保留全文。
-│   │       │   │       ├── ToolResultPaging.kt     · 工具文本分行分段策略（纯函数 JVM 可测）：toolLineOffsets（行起始表含末位）/ 页 = 300 行或 2 万字符取先到 / 单行永不拆页 / 启用门槛 2 万字符 / 美化门槛 20 万字符
+│   │       │   │       ├── ToolResultSections.kt   · 工具分区与展开回执，内容准备交给 contentui，代码预览、复制和全文使用同一完整稿。
 │   │       │   │       ├── ToolDiff.kt           · 识别支持的工具并解码参数，产出截断的差异内容和完整计数。
 │   │       │   │       ├── ToolDiffBlock.kt       · 工具 diff 渲染件（同方案）：ToolDiffBlock 红绿行块——全宽背景 + 行首 +/- 符号 + 等宽 12sp/16sp + 横向滚动〔IntrinsicSize.Max 钉列宽防锯齿〕，容器复用 codeBlock 风格槽同质感同圆角，长按复制〔「已复制」绿条通道对齐代码块〕，截断尾注 + 覆盖写标注（Kind 派生）；DiffLineRow 行件自管色（按行种类读红绿档，调用点零颜色知识）；ToolDiffBadge 行尾徽章（labelSmall 染色、零值省略、不撑行高）；配色 = ExtendColors 红绿档 slot1 底 + slot8 字〔明暗同索引对称，零新增色板〕）
 │   │       │   │       ├── ReplyImageAttachment.kt · 自动配图末尾显示与增长动画。
@@ -495,6 +494,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/NestedScrollInputLayoutTest.kt · 并发子滚动的逐包归因、真实拖动惯性与程序溢出保位。
 │   │   │       ├── message/parts/ImageExpansionReadinessTest.kt · 手动与普通入口自然图片比例一致及解码、失败就绪。
 │   │   │       ├── message/parts/ExpansionReadyLayoutTest.kt · 真实异步首展、跟随带判断与新阅读、回底覆盖旧事务。
+│   │   │       ├── message/parts/ToolCodeContentCompositionTest.kt · 工具内容公共入口的保稿、换工具隔离与单一长结果预览。
 │   │   │       ├── message/parts/ExpansionReadinessLifecycleTest.kt · 嵌套首展就绪登记、同尺寸完成与取消生命周期。
 │   │   │       ├── message/ScrollInputAdapterLayoutTest.kt · 拖动、惯性、滚轮、翻页键与无障碍的实际消费回归。
 │   │   │       ├── message/ProgrammaticReadScrollLayoutTest.kt · 原生和嵌套 BringIntoView 不覆盖新的回底意图。
@@ -553,7 +553,6 @@ Mio/  (D:\Mine\MineChat)
 │   │   │           ├── MarkdownMathPipelineTest.kt · 公式管线整链单测（4 例，parseMarkdown latex 两态对照，2026-11-09 修复轮翻转版）：关·货币保持原文 / 关·公式按原文渲染（MathParser 摘挂后 $ 不再剥壳）/ 开·货币保持原文（预抽取边界拦截）/ 开·中文公式正常入管线
 │   │   │           ├── MarkdownPreheatTest.kt     · 预热顺序纯函数单测（11 例）：空窗 / 无记忆位新者先行 / Bottom 哨兵与越界锚 / 中段锚点视口窗优先 / 近链尾与近链首收口 / 全量「每下标恰好一次」不变量 / 首帧窗只含视口段 / 无效锚取链尾窗 / 首帧窗是预热顺序前缀子集且不超窗宽
 │   │   │           ├── richtext/BodyPagingTest.kt   · 单条正文分段 6 例（真 jsoup DOM）：20 块先到 / 2 万字符先到 / 超预算单块不拆页 / 多页累加无重叠 / 零文本结构块按可见行计 / 页数超总量夹到末尾（空正文 0 块）
-│   │   │           ├── parts/ToolResultPagingTest.kt · 工具文本分段 6 例：偏移表含末位且可切行 / 300 行先到 / 2 万字符先到 / 超长单行不拆 / 多页无重叠 / 页数夹边界与空文本 0 行
 │   │   │           ├── composer/LargePasteTest.kt · 超长粘贴判据 5 例：尾部追加 / 中间插入 / 头部插入 / 非纯插入归 null（等长·缩短·首尾全改）/ 阈值 5 万口径
 │   │   │           ├── attachments/InAppFilesTest.kt · 应用内附件库纯逻辑 6 例（#84，2026-11-13 改测归一化甄别 isImageFile）：魔数命中的图片归图片（五后缀各验）/ **heic 魔数升级归图片（旧五后缀白名单漏掉的高频格式补齐）** / 后缀大小写不敏感 / 视频与文本与 pdf 归文件 / **伪装图片后缀的二进制归文件**（mp4 内容挂 .jpg 后缀——魔数赢，不进 vision 通道）/ 无后缀魔数图片仍归图片 / svg 归文件走文本通道（扫描与建 part 走 Uri 与文件系统，JVM 不可测——以编译 + 真机为准）
 │   │   │           ├── voice/TtsPlaybackControllerTest.kt · 回归整段朗读、首个 PCM 块开播、切换取消和实际播完才回空闲。
@@ -3091,6 +3090,17 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── ProjectSkillsTest.kt · 验证标准布局、YAML 和目录作用域
 │   │           ├── BundledSkillTest.kt · 验证随包技能编目、按裸名与 plugin: 前缀加载及停用下架。
 │   │           └── tool/SkillToolsTest.kt · 工具契约 4 例（空目录可读/编目+全文回传含 workenv 指路/缺技能 ❌/缺参 ❌ + 组断言）
+│   ├── contentui/                  · 公共内容准备、版本提交与代码显示插槽，不持有会话和列表滚动。
+│   │   ├── build.gradle.kts        · Compose、Coroutines、JSON 与 JVM 单测构建。
+│   │   └── src/
+│   │       ├── main/java/com/mine/mio/core/contentui/
+│   │       │   ├── ContentState.kt · 内容输入、请求版本、提交结果、失败与编译接口。
+│   │       │   ├── ContentSession.kt · 合并更新、串行后台准备、跨代失效与可读稿提交。
+│   │       │   ├── RichContent.kt · 组合宿主、可读内容插槽与实际摆放版本回执。
+│   │       │   └── CodeContent.kt · JSON 格式化、完整代码来源与代码渲染插槽。
+│   │       └── test/java/com/mine/mio/core/contentui/
+│   │           ├── ContentSessionTest.kt · 保稿、防饿死、输入失效、终态、取消及失败测试。
+│   │           └── CodeContentTest.kt · 格式化守恒、普通文本、长全文和大结果预算测试。
 │   ├── renderengine/               · 渲染引擎（Android library · markdown 侧 vendored JetBrains/markdown，原包名 org.intellij.markdown = 可对上游 rebase，改动带 [Mio patch] 标记，清单见 NOTICE.md；公式侧 latex-renderer 直接依赖不 vendor，com.hrm.* 唯一接触点 = latex/LatexEngine.kt）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -3551,6 +3561,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── 自定义主题实现.md · 创建、明暗色槽编辑、事务保存与用户验收。
 │   │   ├── 字体家族实现.md · 字体组的配置、正文与预览的逐字选字规则，以及中英混排验收。
 │   │   ├── 公共文本编辑器实现.md · 分块编辑、文本变更判定、草稿保存与键盘光标跟随
+│   │   ├── 内容公共层实现.md · 公共内容会话、版本提交、代码来源、工具接线与验证边界。
 │   │   ├── 提示条实现.md · 全局宿主、三层堆叠、计时与结果类型
 │   │   ├── 流程并行信息节点实现.md · 单 run 并行信息组执行、保存、人工验收与回滚说明。
 │   │   ├── 流程图画布实现.md · 端口手势、吸附与流程边的几何约定。
