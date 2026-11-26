@@ -46,17 +46,16 @@ internal fun MessageBubbleContent(
     onExpandEdit: ((String, String) -> Unit)?,
     onEdit: (String, String) -> Unit,
     onDelete: (String) -> Unit,
-    rowKeyOverride: String? = null,
-    selectionBodyOverride: MessageSelectionBody? = null,
     content: @Composable () -> Unit,
 ) {
     val state = LocalMessageInteraction.current
     if (state == null || readOnly) {
-        if (readOnly && rowKeyOverride == null) MessageTextSelection(content) else content()
+        if (readOnly) MessageTextSelection(content) else content()
         return
     }
 
-    val rowKey = rowKeyOverride ?: message.id
+    val slice = LocalReadBodySlice.current
+    val rowKey = slice?.key(message.id) ?: message.id
     val owner by remember(state, rowKey) {
         derivedStateOf { (state.active as? MessageInteraction.Menu)?.takeIf { it.rowKey == rowKey } }
     }
@@ -82,10 +81,12 @@ internal fun MessageBubbleContent(
             InlineSelectionBody(selecting, rowKey, content)
             if (menu != null && enabled) {
                 val mutableMessage = message.parts.none { it is ChatMessagePart.Summary }
-                val selectionParts = remember(displayedParts) { messageBodyTextParts(displayedParts) }
-                val selectionBody = selectionBodyOverride ?: MessageSelectionBody(
-                    selectionParts, config.markdownEnabled, config.latexEnabled, config.htmlEnabled,
-                )
+                val selectionParts = remember(displayedParts, config.markdownEnabled, message.role) {
+                    val display = if (config.markdownEnabled && message.role == ChatRole.Assistant) {
+                        displayedParts.withInlineSearchCitations()
+                    } else displayedParts
+                    messageBodyTextParts(display)
+                }
                 MessageContextMenu(
                     anchor = menu.anchor,
                     hazeState = config.hazeState,
@@ -94,7 +95,9 @@ internal fun MessageBubbleContent(
                     onCopy = onCopy,
                     onRetry = onRetry.takeIf { mutableMessage },
                     onListen = onListen,
-                    onSelect = if (selectionBody.canSelect) ({ state.select(menu, message, selectionBody) }) else null,
+                    onSelect = if (selectionParts.isNotEmpty()) ({
+                        state.select(menu, message, MessageSelectionBody(selectionParts, config.markdownEnabled, config.latexEnabled))
+                    }) else null,
                     onEdit = if (mutableMessage) ({
                         if (onExpandEdit != null) onExpandEdit(message.id, message.parts.copyableText()) else showEdit = true
                     }) else null,
@@ -123,7 +126,7 @@ internal fun messageBodyTextParts(parts: List<ChatMessagePart>): List<String> = 
 private class PressCoordinates { var current: LayoutCoordinates? = null }
 
 @Composable
-internal fun messageLongPress(onLongPress: (IntOffset, Offset) -> Unit): Modifier {
+private fun messageLongPress(onLongPress: (IntOffset, Offset) -> Unit): Modifier {
     val currentAction by rememberUpdatedState(onLongPress)
     val coordinates = remember { PressCoordinates() }
     val actionLabel = stringResource(R.string.chat_message_options)

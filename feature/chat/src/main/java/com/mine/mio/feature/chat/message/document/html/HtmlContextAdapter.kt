@@ -239,10 +239,8 @@ private fun domNodesToInlines(nodes: List<Node>, formulas: List<String>, htmlEna
                     }
                     "br" -> out += InlineNode.LineBreak(hard = true)
                     "img" -> {
-                        val src = node.attr("src").trim()
                         val alt = node.attr("alt")
-                        if (src.isNotEmpty()) out += InlineNode.InlineImage(src, alt, origin.span(node))
-                        else if (alt.isNotBlank()) out += InlineNode.Text(alt, origin.span(node))
+                        if (alt.isNotBlank()) out += InlineNode.Text(alt, origin.span(node))
                     }
                     "a" -> {
                         val href = node.attr("href")

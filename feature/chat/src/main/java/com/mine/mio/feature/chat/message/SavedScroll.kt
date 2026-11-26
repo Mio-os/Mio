@@ -1,7 +1,6 @@
 package com.mine.mio.feature.chat.message
 
 import com.mine.mio.core.model.ChatMessage
-import com.mine.mio.feature.chat.message.presentation.ReadAnchor
 
 // 会话滚动位置记忆值（寄存体见 SavedScrollStore）：锚 = 首可见消息 id + 项内偏移，
 // 跨分页窗口稳定（index 会随窗口增删漂移，id 不会）；[Bottom] 哨兵 = 离开时在原点，切回直接钉底
@@ -11,7 +10,6 @@ data class SavedScroll(
     val block: SavedBodyBlock? = null,
     val lastVisibleId: String? = null,
     val previousId: String? = null,
-    val readAnchor: ReadAnchor? = null,
 ) {
     companion object {
         // 贴底哨兵：空锚不命中任何真实消息 id，与正常位置结构化可区分

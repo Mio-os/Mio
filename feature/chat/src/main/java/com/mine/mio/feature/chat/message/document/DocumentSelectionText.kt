@@ -9,9 +9,6 @@ internal fun documentSelectionText(doc: ChatDocument): String {
     return lines.joinToString("\n")
 }
 
-internal fun inlineFormulaSelectionText(latex: String): String = "\$$latex\$"
-internal fun blockFormulaSelectionText(latex: String): String = "\$\$$latex\$\$"
-
 private fun appendSelectionBlocks(blocks: List<DocumentBlock>, out: MutableList<String>) {
     for (block in blocks) {
         when (block) {
@@ -22,7 +19,7 @@ private fun appendSelectionBlocks(blocks: List<DocumentBlock>, out: MutableList<
                 inlinesSelectionText(block.inlines).takeIf { it.isNotBlank() }?.let(out::add)
             }
             is DocumentBlock.CodeFence -> out += block.code
-            is DocumentBlock.MathBlock -> out += blockFormulaSelectionText(block.latex)
+            is DocumentBlock.MathBlock -> out += "\$\$${block.latex}\$\$"
             is DocumentBlock.Table -> {
                 for (row in block.rows) {
                     for (cell in row.cells) {
@@ -32,7 +29,7 @@ private fun appendSelectionBlocks(blocks: List<DocumentBlock>, out: MutableList<
             }
             is DocumentBlock.ListBlock -> {
                 block.items.forEachIndexed { idx, item ->
-                    if (!item.isContinuation) out += if (block.ordered) "${item.ordinal ?: (block.startNumber + idx)}. " else "• "
+                    out += if (block.ordered) "${item.ordinal ?: (block.startNumber + idx)}. " else "• "
                     appendSelectionBlocks(item.blocks, out)
                 }
             }
@@ -55,7 +52,7 @@ internal fun inlinesSelectionText(inlines: List<InlineNode>): String = buildStri
             is InlineNode.Text -> append(node.value)
             is InlineNode.LineBreak -> append('\n')
             is InlineNode.CodeSpan -> append(node.code)
-            is InlineNode.InlineMath -> append(inlineFormulaSelectionText(node.latex))
+            is InlineNode.InlineMath -> append('$').append(node.latex).append('$')
             is InlineNode.InlineImage -> Unit
             is InlineNode.Strong -> appendAll(node.children)
             is InlineNode.Emphasis -> appendAll(node.children)
@@ -158,11 +155,9 @@ internal fun buildS2ToS3Map(blocks: List<DocumentBlock>, s2Length: Int): Piecewi
                 }
             }
             is DocumentBlock.ListBlock -> block.items.forEachIndexed { idx, item ->
-                if (!item.isContinuation) {
-                    emitLineSep()
-                    val prefix = if (block.ordered) "${item.ordinal ?: (block.startNumber + idx)}. " else "• "
-                    emitVirtual(prefix.length)
-                }
+                emitLineSep()
+                val prefix = if (block.ordered) "${item.ordinal ?: (block.startNumber + idx)}. " else "• "
+                emitVirtual(prefix.length)
                 walkBlocks(item.blocks)
             }
             is DocumentBlock.Blockquote -> walkBlocks(block.children)

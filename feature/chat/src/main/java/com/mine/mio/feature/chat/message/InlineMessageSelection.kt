@@ -60,14 +60,10 @@ internal class InlineSelectionStart(private val point: Offset) {
 
 internal data class InlineSelectionHit(val id: String, val range: TextRange, val distance: Float)
 
-internal class InlineSelectionText(private val id: String, val text: AnnotatedString, private val firstPlacement: () -> Unit = {}) {
+internal class InlineSelectionText(private val id: String, val text: AnnotatedString) {
     private var coordinates: LayoutCoordinates? = null
     private var layout: TextLayoutResult? = null
-    private var wasPlaced = false
-    val modifier = Modifier.onGloballyPositioned {
-        coordinates = it
-        if (!wasPlaced) { wasPlaced = true; firstPlacement() }
-    }
+    val modifier = Modifier.onGloballyPositioned { coordinates = it }
     val onTextLayout: (TextLayoutResult) -> Unit = { layout = it }
 
     fun hit(point: Offset): InlineSelectionHit? {
@@ -86,32 +82,24 @@ internal class InlineSelectionText(private val id: String, val text: AnnotatedSt
 private fun Rect.closestPoint(point: Offset) = Offset(point.x.coerceIn(left, right), point.y.coerceIn(top, bottom))
 
 @Composable
-internal fun inlineSelectionText(text: AnnotatedString, sourceSpan: com.mine.mio.feature.chat.message.document.SourceSpan? = null,
-    canonicalMapped: Boolean = false): InlineSelectionText? {
-    val start = LocalSelectionStart.current
-    val owner = LocalCanonicalSelectionOwner.current
-    val span = sourceSpan ?: LocalCanonicalSelectionSpan.current
-    val canonical = remember(text, owner, span, canonicalMapped) {
-        if (canonicalMapped) text else canonicalSelectionAnnotations(text, owner, span)
-    }
-    if (start == null && canonical === text && !canonicalMapped) return null
-    val id = remember(start) { start?.newId().orEmpty() }
-    val node = remember(start, id, canonical) {
-        val annotated = AnnotatedString.Builder(canonical).apply {
-            if (start != null) addStringAnnotation(StartTextId, id, 0, text.length)
-        }
-        InlineSelectionText(id, annotated.toAnnotatedString()) { owner?.textRegistrationChanged() }
+internal fun inlineSelectionText(text: AnnotatedString): InlineSelectionText? {
+    val start = LocalSelectionStart.current ?: return null
+    val id = remember(start) { start.newId() }
+    val node = remember(start, id, text) {
+        val annotated = AnnotatedString.Builder(text).apply { addStringAnnotation(StartTextId, id, 0, text.length) }
+        InlineSelectionText(id, annotated.toAnnotatedString())
     }
     DisposableEffect(start, node) {
-        start?.add(node)
-        onDispose { start?.remove(node); owner?.textRegistrationChanged() }
+        start.add(node)
+        onDispose { start.remove(node) }
     }
     return node
 }
 
 @Composable
-internal fun inlineSelectionText(text: String, sourceSpan: com.mine.mio.feature.chat.message.document.SourceSpan? = null): InlineSelectionText? {
-    return inlineSelectionText(remember(text) { AnnotatedString(text) }, sourceSpan)
+internal fun inlineSelectionText(text: String): InlineSelectionText? {
+    if (LocalSelectionStart.current == null) return null
+    return inlineSelectionText(remember(text) { AnnotatedString(text) })
 }
 
 @Composable
@@ -123,7 +111,7 @@ internal fun InlineSelectionBody(owner: MessageInteraction.Selecting?, rowKey: S
         DisableSelection { body() }
     } else {
         val start = owner.start.takeIf { owner.menu.rowKey == rowKey }
-        CompositionLocalProvider(LocalSelectionStart provides start, LocalCanonicalSelectionOwner provides owner) { body() }
+        CompositionLocalProvider(LocalSelectionStart provides start) { body() }
     }
 }
 
@@ -136,12 +124,7 @@ internal fun InlineNonBodyContent(content: @Composable () -> Unit) {
 internal fun InlineSelectionLifecycle(state: MessageInteractionState, listState: LazyListState) {
     when (val owner = state.active) {
         is MessageInteraction.Menu -> LaunchedEffect(listState, owner) {
-            snapshotFlow {
-                listState.layoutInfo.visibleItemsInfo.any { item ->
-                    val key = item.key.toString()
-                    key == owner.rowKey || owner.rowKey.startsWith("$key:")
-                }
-            }.first { !it }
+            snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == owner.rowKey } }.first { !it }
             state.close(owner)
         }
         is MessageInteraction.Selecting -> {
@@ -169,21 +152,12 @@ private fun SelectionState.startAt(start: InlineSelectionStart) {
 }
 
 @Composable
-internal fun KeepInlineSelectionOnCurrentMessage(
-    state: MessageInteractionState,
-    messages: List<ChatMessage>,
-    bodies: Map<String, MessageSelectionBody>? = null,
-) {
+internal fun KeepInlineSelectionOnCurrentMessage(state: MessageInteractionState, messages: List<ChatMessage>) {
     val current by rememberUpdatedState(messages)
-    val currentBodies by rememberUpdatedState(bodies)
     LaunchedEffect(state) {
         snapshotFlow {
             val owner = state.active as? MessageInteraction.Selecting
-            owner?.takeIf { active ->
-                val message = current.firstOrNull { it.id == active.message.id }
-                message == null || (currentBodies?.let { it[active.message.id] != active.body }
-                    ?: (message.parts != active.message.parts))
-            }
+            owner?.takeIf { active -> current.none { it.id == active.message.id && it.parts == active.message.parts } }
         }.collect { stale -> stale?.let(state::close) }
     }
 }

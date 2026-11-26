@@ -38,6 +38,11 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
+import com.mine.mio.feature.chat.message.trackReadBlock
+import com.mine.mio.feature.chat.message.restoredExpansion
+import com.mine.mio.feature.chat.message.rememberReadExpansion
+import com.mine.mio.feature.chat.message.rememberStreamEntryScope
+import com.mine.mio.feature.chat.message.streamBlockEntry
 import dev.chrisbanes.haze.HazeState
 
 // 过程折叠行（新 UI 2026-11-08 用户拍板）：一条「思考-工具-思考」连续段 = 一行，默认折叠、
@@ -83,9 +88,63 @@ internal fun segmentActivityOf(steps: List<ChatMessagePart>): SegmentActivity {
     return SegmentActivity.Done(seconds, toolCount)
 }
 
+// 过程折叠行：头部（图标+实时文案+箭头）+ RevealBox 段内容（思考行/工具行平铺）
+@Composable
+internal fun ProcessFoldRow(
+    steps: List<ChatMessagePart>,
+    hazeState: HazeState? = null,
+    modifier: Modifier = Modifier,
+) {
+    val initialExpansion = restoredExpansion(-1) ?: false
+    var expanded by rememberSaveable { mutableStateOf(initialExpansion) }
+    rememberReadExpansion(-1, expanded)
+    val expansion = rememberManualExpansion()
+    val activity = remember(steps) { segmentActivityOf(steps) }
+    val videoTools = remember(steps) {
+        steps.filterIsInstance<ChatMessagePart.Tool>().filter { it.name == "generate_video" && !it.running }
+    }
+    val imageTools = remember(steps) {
+        steps.filterIsInstance<ChatMessagePart.Tool>().filter { it.name == "generate_image_advanced" && !it.running }
+    }
+    HomeProcessContent { recovery ->
+        Column(modifier = modifier.fillMaxWidth().trackReadBlock(-1).then(recovery)) {
+            FoldHeader(
+                activity = activity,
+                expanded = expanded,
+                onToggle = {
+                    expansion.toggle(expanding = !expanded)
+                    expanded = !expanded
+                },
+            )
+            videoTools.forEach { VideoTaskCard(it.content) }
+            imageTools.forEach { ComfyImageTaskCard(it.content) }
+            RevealBox(visible = expanded, releaseWhenClosed = true, expansion = expansion) {
+                ProcessSteps(steps, hazeState)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProcessSteps(steps: List<ChatMessagePart>, hazeState: HazeState?) {
+    val chain = remember(steps) { pairToolImages(steps) }
+    val entry = rememberStreamEntryScope()
+    Column(Modifier.fillMaxWidth()) {
+        chain.forEachIndexed { index, step ->
+            // 工具在原步骤回填，配对的回显图片不占步骤序号。同名调用各有自己的展开状态。
+            key(step::class, index) {
+                val gap = if (index > 0) FoldStepSpacing else 0.dp
+                Box(Modifier.streamBlockEntry(entry).padding(top = gap)) {
+                    FoldStepItem(step, hazeState)
+                }
+            }
+        }
+    }
+}
+
 // 折叠行头部：图标随活动换（灯泡/MCP）、文案实时（正在思考/正在调用/已思考…）、运行中呼吸
 @Composable
-internal fun FoldHeader(activity: SegmentActivity, expanded: Boolean, onToggle: () -> Unit) {
+private fun FoldHeader(activity: SegmentActivity, expanded: Boolean, onToggle: () -> Unit) {
     val label = when (activity) {
         SegmentActivity.Thinking -> stringResource(R.string.chat_process_thinking)
         is SegmentActivity.Tooling -> stringResource(R.string.chat_process_tooling, activity.name)
@@ -153,5 +212,14 @@ internal fun ProcessFoldHeader(
 @Preview(showBackground = true)
 @Composable
 private fun ProcessFoldRowPreview() {
-    MioTheme { FoldHeader(SegmentActivity.Done(4.5f, 31), false, {}) }
+    MioTheme {
+        Column(Modifier.padding(12.dp)) {
+            ProcessFoldRow(
+                steps = listOf(
+                    ChatMessagePart.Thinking("先拆解一下问题……", createdAt = 1_700_000_000_000L, finishedAt = 1_700_000_004_500L),
+                    ChatMessagePart.Tool("web_search", "搜索结果……"),
+                ),
+            )
+        }
+    }
 }

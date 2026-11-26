@@ -62,14 +62,13 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
             if (!persisted) {
                 val reply = segReplyId
                 val parent = segParentId
-                val runId = listener.executionId ?: replyId
                 val save = suspend {
                     if (regenerateTargetId != null && reply == replyId) {
                         presenter.persistRegenerate(reply, sessionId, regenerateTargetId, p, usedModelId, usage,
-                            lastUsage, stats, startedAt, finishedAt, runId = runId)
+                            lastUsage, stats, startedAt, finishedAt)
                     } else {
                         presenter.persistReply(reply, sessionId, checkNotNull(parent), p, usedModelId, usage,
-                            lastUsage, stats, startedAt, finishedAt, runId = runId)
+                            lastUsage, stats, startedAt, finishedAt)
                     }
                 }
                 val completed = coroutineContext[CompletedReplySource]

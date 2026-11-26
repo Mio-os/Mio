@@ -36,7 +36,6 @@ internal fun NativeMessageSelection(state: MessageInteractionState?, content: @C
         LocalTextContextMenuToolbarProvider provides adapter.toolbar,
         LocalTextContextMenuDropdownProvider provides adapter.dropdown,
     ) {
-        MaintainCanonicalNativeSelection(state)
         SelectionContainer(state = state.selection) {
             CompositionLocalProvider(
                 LocalClipboard provides clipboard,
@@ -60,13 +59,9 @@ internal class NativeMessageSelectionAdapter(
     val clipboard = object : Clipboard by original {
         override suspend fun setClipEntry(clipEntry: ClipEntry?) {
             val owner = state.active as? MessageInteraction.Selecting
-            val replacementText = if (clipEntry == null || owner == null) null else {
-                if (owner.isWhole(state.selection)) wholeMarkdownSelectionText(owner.body)
-                else canonicalSelectedText(owner, state.selection.selectedTexts)
-            }
-            val replacement = replacementText?.let {
-                ClipEntry(ClipData.newPlainText(clipEntry!!.clipData.description.label, it))
-            } ?: clipEntry
+            val replacement = if (clipEntry != null && owner != null && owner.isWhole(state.selection)) {
+                ClipEntry(ClipData.newPlainText(clipEntry.clipData.description.label, wholeMarkdownSelectionText(owner.body)))
+            } else clipEntry
             original.setClipEntry(replacement)
         }
     }

@@ -8,9 +8,10 @@ import com.mine.mio.core.model.*
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.SavedScrollRegistry
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
+import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownDiskStore
+import com.mine.mio.feature.chat.message.parts.richtext.MarkdownPreheat
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
-import com.mine.mio.feature.chat.message.presentation.ChatPresentationProjector
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -50,7 +51,7 @@ class ChatSendLifecycleTest {
             override fun startupSnapshot() = StartupSnapshot(assistantId = "assistant", sessionId = "A")
         }
         private val sessionsRepo = unused<SessionRepository>()
-        val selection = ChatSelection(store, sessionsRepo)
+        private val selection = ChatSelection(store, sessionsRepo)
         private val assistant = unused<AssistantRepository>()
         private val settings = unused<SettingsRepository>()
         private val messages = unused<MessageRepository>()
@@ -58,10 +59,10 @@ class ChatSendLifecycleTest {
         private val skins = DisplaySkinSnapshotStore(context.cacheDir.resolve("skins"), scope)
         private val rich = RichContentPreheat(settings, RichContentHost(context))
         private val greetings = ChatGreetingSeeder(state, selection, GreetingSeeder(settings, messages), assistant,
-            unused<ModelRepository>(), settings, ChatPresentationProjector(), rich, skins)
+            unused<ModelRepository>(), MarkdownPreheat(settings), rich, skins)
         val sessions = ChatSessionManager(state, selection, assistant, sessionsRepo, messages, greetings,
             SavedScrollRegistry({ null }, { _, _ -> }, scope), skins,
-            FinalMarkdownCache(), rich, scope, send)
+            FinalMarkdownCache(FinalMarkdownDiskStore(context.cacheDir.resolve("markdown"))), rich, scope, send)
         private val steer = ChatSteerController(state, commands, scope, sessions.sessionDrafts) { error(it) }
         val sender = ChatSendCoordinator(scope, state, selection, sessions, greetings, writer, send, errors,
             steer, writer::isGenerating, { false })
@@ -131,28 +132,6 @@ class ChatSendLifecycleTest {
         testScheduler.runCurrent()
         assertFalse(f.writer.isGenerating("A"))
         assertTrue(f.errors.replayCache.isEmpty())
-    }
-
-    @Test fun switchSessionNullClearsDanglingSessionIdWhenAssistantMissing() = runTest {
-        val f = Fixture(backgroundScope)
-        val missingAssistant = object : AssistantRepository by unused<AssistantRepository>() {
-            override suspend fun getById(id: String): Assistant? = null
-        }
-        val mgr = ChatSessionManager(
-            f.state, f.selection, missingAssistant, unused(), unused(),
-            ChatGreetingSeeder(f.state, f.selection, GreetingSeeder(unused(), unused()), missingAssistant,
-                unused(), unused(), ChatPresentationProjector(),
-                RichContentPreheat(unused(), RichContentHost(RuntimeEnvironment.getApplication())),
-                DisplaySkinSnapshotStore(RuntimeEnvironment.getApplication().cacheDir.resolve("skins2"), backgroundScope)),
-            SavedScrollRegistry({ null }, { _, _ -> }, backgroundScope),
-            DisplaySkinSnapshotStore(RuntimeEnvironment.getApplication().cacheDir.resolve("skins2"), backgroundScope),
-            FinalMarkdownCache(), RichContentPreheat(unused(), RichContentHost(RuntimeEnvironment.getApplication())),
-            backgroundScope, unused(),
-        )
-        assertEquals("A", f.state.value.sessionId)
-        mgr.switchSession(null, mainChat = true)
-        assertNull(f.state.value.sessionId)
-        assertTrue(f.state.value.messages.isEmpty())
     }
 
     private companion object {

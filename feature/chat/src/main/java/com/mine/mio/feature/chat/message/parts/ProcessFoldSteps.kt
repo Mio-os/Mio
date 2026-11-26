@@ -13,8 +13,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -59,7 +61,7 @@ private fun FoldThinkRow(part: ChatMessagePart.Thinking) {
             }
         }
     }
-    var expanded by rememberProcessStepExpansion()
+    var expanded by rememberSaveable { mutableStateOf(false) }
     ThinkingStepRow(
         icon = {
             Icon(
@@ -103,7 +105,7 @@ private fun FoldToolRow(part: ChatMessagePart.Tool, images: List<ChatMessagePart
         null
     }
     val diff = diffResult?.value
-    var expanded by rememberProcessStepExpansion()
+    var expanded by rememberSaveable { mutableStateOf(false) }
     ThinkingStepRow(
         icon = {
             Icon(
@@ -169,7 +171,6 @@ private fun FoldToolDetail(
 
 internal enum class MediaTaskCardKind { VIDEO, COMFY_IMAGE }
 
-// 异步媒体工具状态卡归属：仅在工具回执已返回时于工具详情内展示，绝不外露到折叠行之外。
 internal fun mediaTaskCardKind(part: ChatMessagePart.Tool): MediaTaskCardKind? {
     if (part.running) return null
     return when (part.name) {

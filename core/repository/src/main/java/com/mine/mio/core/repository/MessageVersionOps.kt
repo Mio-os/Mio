@@ -41,7 +41,6 @@ internal class MessageVersionOps(
         stats: GenerationStats?,
         createdAt: Long,
         finishedAt: Long?,
-        runId: String? = null,
     ): ChatMessage {
         val existing = messageDao.getById(existingId)
             ?: throw IllegalStateException("重生成失败：原消息不存在（$existingId）")
@@ -71,7 +70,6 @@ internal class MessageVersionOps(
                 statsTtftSumMs = stats?.ttftSumMs,
                 statsTtftCount = stats?.ttftCount,
                 interrupted = stats?.interrupted == true,
-                runId = runId,
             )
             messageDao.clearSelectedOfGroup(groupId)
             messageDao.upsert(entity)

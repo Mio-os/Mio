@@ -131,7 +131,7 @@ class TurnPipelines(
                 (resolver.resolve(request.sessionId, aid) as? SessionResolution.Resolved)?.assistant
             },
             landInputs = { inputs ->
-                sendPipeline.landInputs(request.sessionId, assistant.id.orEmpty(), inputs, runId = listener.executionId ?: replyId)
+                sendPipeline.landInputs(request.sessionId, assistant.id.orEmpty(), inputs)
             },
         )
     }
@@ -198,7 +198,7 @@ class TurnPipelines(
                 (resolver.resolve(request.sessionId, request.assistantId) as? SessionResolution.Resolved)?.assistant
             },
             landInputs = { inputs ->
-                sendPipeline.landInputs(request.sessionId, assistant.id.orEmpty(), inputs, runId = listener.executionId ?: request.replyId)
+                sendPipeline.landInputs(request.sessionId, assistant.id.orEmpty(), inputs)
             },
         )
     }

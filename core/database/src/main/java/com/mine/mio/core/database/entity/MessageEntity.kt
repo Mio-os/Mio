@@ -29,7 +29,6 @@ import androidx.room.PrimaryKey
         Index("parent_id"),
         Index("swipe_group_id"),
         Index(value = ["session_id", "created_at"]),
-        Index(value = ["session_id", "run_id"]),
     ],
 )
 data class MessageEntity(
@@ -60,5 +59,4 @@ data class MessageEntity(
     @ColumnInfo(name = "stats_ttft_sum_ms") val statsTtftSumMs: Long? = null,
     @ColumnInfo(name = "interrupted") val interrupted: Boolean = false,
     @ColumnInfo(name = "stats_ttft_count") val statsTtftCount: Int? = null,
-    @ColumnInfo(name = "run_id") val runId: String? = null,
 )

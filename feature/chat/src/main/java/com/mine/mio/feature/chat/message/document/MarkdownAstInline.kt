@@ -111,7 +111,7 @@ private fun appendAstInlineNode(
         MarkdownElementTypes.IMAGE -> {
             val (src, alt) = extractImageSpec(node, s2, linkMap)
             if (src.isNotEmpty()) {
-                out += InlineNode.InlineImage(src, alt, SourceSpan(node.startOffset, node.endOffset))
+                out += InlineNode.InlineImage(src, alt)
             } else {
                 appendUnescapedWithMath(node.getTextInNode(s2).toString(), node.startOffset, formulas, out)
             }

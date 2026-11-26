@@ -72,8 +72,7 @@ class FlowTurnService(
         if (persistedUserId == null && receipts == null) {
             // 用户输入 run 开始即落库（历史通道天然携带用户问题）；source = 唤醒源（UI 主路径恒 user，程序化轮如实落 kind）
             val history = messageRepo.getTimeline(sessionId).messages
-            val triggerRunId = (listener.executionId ?: replyId).takeIf { request.source != com.mine.mio.core.model.RunSource.USER }
-            messageRepo.appendUser(sessionId, userId, request.input, history.lastOrNull { it.id != userId }?.id, request.source.name.lowercase(), runId = triggerRunId)
+            messageRepo.appendUser(sessionId, userId, request.input, history.lastOrNull { it.id != userId }?.id, request.source.name.lowercase())
             sessionRepo.touch(sessionId)
             onTimelineChanged(sessionId)
         }
@@ -133,9 +132,9 @@ class FlowTurnService(
                 listener.onPartsSnapshot(final)
                 suspend {
                     if (previous == null) messageRepo.appendAssistant(sessionId, replyId, userId, final, null,
-                        null, null, null, finishedAt = System.currentTimeMillis(), runId = runId)
+                        null, null, null, finishedAt = System.currentTimeMillis())
                     else messageRepo.regenerate(previous, replyId, final, null, null, null, null,
-                        finishedAt = System.currentTimeMillis(), runId = runId)
+                        finishedAt = System.currentTimeMillis())
                     sessionRepo.touch(sessionId)
                 }
             }

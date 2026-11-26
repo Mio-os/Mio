@@ -50,7 +50,7 @@ internal fun buildBlocksFromAst(
             }
         }
     }
-    return splitInlineImageBlocks(out, sourceMap)
+    return out
 }
 
 // 查找共同 HTML 容器闭合范围：若 HTML_BLOCK 存在未配平的块容器开标签（div/details/section 等），

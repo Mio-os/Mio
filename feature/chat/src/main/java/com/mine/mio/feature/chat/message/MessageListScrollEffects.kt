@@ -1,0 +1,166 @@
+package com.mine.mio.feature.chat.message
+
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.feature.chat.component.DepartureRead
+import com.mine.mio.feature.chat.component.LocalHomeChatWindow
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.model.ChatMessage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.isActive
+
+// 用户滑离与手动展开的脱离带；内容自动增长不能据此取消跟随。
+internal val FollowBandDp = 24.dp
+
+// 复跟带（dp）= 跟随带一半：滞回防边界抖动
+internal val AttachBandDp = 12.dp
+
+// 贴底容差（px）：位置记忆「贴底哨兵」判据（不是跟随判据）
+private const val BottomTolerancePx = 8
+
+// 程序滚动统一口：用户手势持有滚动锁时让位（只吞本次），effect 本体被销毁时照常向上抛
+internal suspend fun LazyListState.scrollOrYield(block: suspend LazyListState.() -> Unit) {
+    try {
+        block()
+    } catch (e: CancellationException) {
+        if (!currentCoroutineContext().isActive) throw e
+    }
+}
+
+// 有布局但真实末项在屏外时视为远离底部，不能拿视口内另一项的底边代替。
+internal fun LazyListLayoutInfo.lastItemOverhangPx(bottomPaddingPx: Float): Float? {
+    val last = visibleItemsInfo.lastOrNull() ?: return null
+    if (last.index != totalItemsCount - 1) return Float.POSITIVE_INFINITY
+    val anchor = viewportEndOffset - bottomPaddingPx
+    return (last.offset + last.size) - anchor
+}
+
+// 末条底边是否贴到锚线（位置记忆的「贴底哨兵」判据，不是跟随判据）
+internal fun LazyListLayoutInfo.isAtBottom(bottomPaddingPx: Float): Boolean {
+    val overhang = lastItemOverhangPx(bottomPaddingPx) ?: return false
+    return overhang <= BottomTolerancePx
+}
+
+// Layout may still report an older row after history is prepended or a body page is split.
+internal fun readAnchorIndex(
+    messageId: String,
+    firstRow: Int,
+    rows: List<MessageReadRow>,
+    messages: List<ChatMessage>,
+): Int {
+    val index = rows.getOrNull(firstRow)?.index
+    if (index != null && messages.getOrNull(index)?.id == messageId) return index
+    return messages.indexOfFirst { it.id == messageId }
+}
+
+// 保存读位、接入 Home 生命周期与发送事件；跟随反馈和滚动执行交给统一控制器。
+@Composable
+internal fun MessageListScrollEffects(
+    scroll: MessageScrollController,
+    sid: String,
+    savedScroll: SavedScrollStore?,
+    probeSlot: Int,
+    bottomPaddingPx: Float,
+    sentMessageId: String?,
+    hasNewer: Boolean,
+    rowsPending: Boolean = false,
+    positions: BodyReadPositions,
+    messages: List<ChatMessage>,
+    rows: List<MessageReadRow>,
+    restoredPosition: SavedScroll? = null,
+) {
+    val listState = scroll.list
+    val followState = scroll.follow
+    val latestFollow by rememberUpdatedState(followState)
+    val latestPadding by rememberUpdatedState(bottomPaddingPx)
+    val latestHasNewer by rememberUpdatedState(hasNewer)
+    val latestMessages by rememberUpdatedState(messages)
+    val latestSendId by rememberUpdatedState(sentMessageId)
+    var handledSend by rememberSaveable(sid) { mutableStateOf<String?>(null) }
+
+    val foreground = LocalNavForeground.current
+    val pendingTail = LocalPendingTail.current
+    val recovery = LocalHomeTextRecovery.current
+    SideEffect {
+        scroll.foreground = foreground
+        scroll.hasNewer = hasNewer
+        scroll.rowsPending = rowsPending
+        scroll.pendingTail = pendingTail
+        scroll.recovery = recovery
+        scroll.bottomPadding = bottomPaddingPx
+    }
+
+    val latestRows by rememberUpdatedState(rows)
+    fun capture(): SavedScroll? {
+        val layout = listState.layoutInfo
+        val firstIndex = listState.firstVisibleItemIndex
+        val first = layout.visibleItemsInfo.firstOrNull { it.index == firstIndex } ?: return null
+        val message = messageIdForReadKey(first.key as String)
+        val index = readAnchorIndex(message, firstIndex, latestRows, latestMessages)
+        if (index < 0) return null
+        return SavedScroll(message, listState.firstVisibleItemScrollOffset,
+            positions.capture(message, layout.beforeContentPadding),
+            layout.visibleItemsInfo.lastOrNull()?.let { messageIdForReadKey(it.key as String) },
+            latestMessages.getOrNull(index - 1)?.id)
+    }
+    val home = LocalHomeChatWindow.current
+    if (home != null) DisposableEffect(home, listState, sid) {
+        val reader: (String) -> DepartureRead? = { session ->
+            if (session != sid) null else capture()?.let { read ->
+                val row = latestRows.getOrNull(listState.firstVisibleItemIndex)
+                val position = when {
+                    row?.slice == null -> read.copy(block = null)
+                    restoredPosition?.anchorId == read.anchorId && restoredPosition.block != null -> restoredPosition
+                    else -> read
+                }
+                val key = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listState.firstVisibleItemIndex }?.key
+                val source = position.dataIndexOf(latestMessages)?.let(latestMessages::get) ?: return@let null
+                val following = latestFollow.isFollowing
+                latestSendId?.let { handledSend = it }
+                scroll.restoreRead(following)
+                DepartureRead(position, following, key as? String ?: read.anchorId, listState.firstVisibleItemScrollOffset, source)
+            }
+        }
+        home.onDeparture = reader
+        onDispose { if (home.onDeparture === reader) home.onDeparture = null }
+    }
+
+    // 1. 位置记录：贴底记哨兵，否则记首可见消息 id + 偏移；首帧布局前不记
+    if (savedScroll != null) {
+        LaunchedEffect(listState, sid) {
+            snapshotFlow {
+                val layout = listState.layoutInfo
+                if (!latestHasNewer && !scroll.rowsPending && layout.isAtBottom(latestPadding)) SavedScroll.Bottom else capture()
+            }
+                .filterNotNull()
+                .drop(1)
+                .collect { savedScroll[sid] = it }
+        }
+    }
+
+    MessageFollowEffect(scroll, probeSlot)
+
+    // 3. 主动发送等自己的消息进入尾部窗口，再按当次布局的末行回底。
+    val sendReady = sentMessageId != null && sentMessageId != handledSend && foreground &&
+        rows.any { messages[it.index].id == sentMessageId }
+    if (sendReady) LaunchedEffect(listState, sentMessageId) {
+        ChatScrollProbe.ev("newMsg回底", slot = probeSlot) { "total=${latestRows.size}" }
+        scroll.requestBottom()
+        handledSend = sentMessageId
+    }
+
+}
