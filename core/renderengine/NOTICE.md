@@ -8,7 +8,7 @@
 - **来源**：[JetBrains/markdown](https://github.com/JetBrains/markdown) @ `70b10b0`（v0.7.4），Apache License 2.0（全文见本目录 `LICENSE`）。
 - **vendor 范围**：上游 `src/commonMain/kotlin` 全树 96 文件，**保留原包名 `org.intellij.markdown.*`**（消费方 imports 不变，对上游 rebase 时只覆盖代码行）。
   上游的 buildSrc / 测试 / 其他平台源集（js/native/wasm）一律未收录。
-- **改动清单**（Apache 2.0 §4 改动声明，改动处均有 `[Mio patch]` / `[Mio vendored]` 行内标记）：
+- **改动清单**（Apache 2.0 §4 改动声明，使用 `[Mio patch]` / `[Mio vendored]` 行内标记；三个 flex 模板的既有标记缺口见核对报告）：
   1. `html/CommonDefs.kt` — KMP expect/actual 机械合并为单文件 JVM 实现
      （上游 commonMain/CommonDefs.kt + jvmMain/CommonDefsImplJvm.kt 二合一，语义逐行一致）。
      ⚠ rebase 时此文件需按上游两份源文件**重做合并**，不能直接覆盖。
@@ -23,18 +23,27 @@
      公式定位唯一路径 = `core:contentui` 的 `MarkdownPreprocess` 预抽取；解析器级公式与预抽取双轨不一致
      （latex 关闭时 `$x$` 被剥壳成 span.math 且消费侧无人处理；`$5…$10` 货币防护被预抽取
      先执行绕过），收口单路径后 `$` 在解析器层一律字面输出（无 provider 的 DOLLAR 叶子由
-     visitLeaf 按原文输出）。MathParser.kt 本体保留（上游 rebasable，第 4 条防护补丁随文件走）。
+     visitLeaf 按原文输出）。MathParser.kt 本体目前保留，第 4 条防护在现行 GFM 链不生效；同步上游时不再重放该失活补丁。
   6. `html/HtmlGenerator.kt`、`html/GeneratingProviders.kt`、`flavours/commonmark/CommonMarkFlavourDescriptor.kt`、
      `flavours/gfm/GFMFlavourDescriptor.kt`、`flavours/gfm/GFMGeneratingProviders.kt`
      — **可选 HTML 输出来源钩子**（2026-11-25）：`TagRenderer.printHtml(html, sourceNode)` 默认委托原单参方法；
      文本叶、原生 HTML、自动链接、代码/公式内容显式透传最具体 S2 节点或连续内容范围视图，合成标签/补白仍为 null。
      范围视图使用独立 `LeafASTNode`，不改原 AST 的 parent。旧调用和默认 HTML 输出保持不变；
      来源消费者可把生成 HTML 区间与 Jsoup tracked sourceRange 串接，无须反搜显示文字。
-- **行为基线**：vendored 树 = 上游基线 + 上述六组功能补丁（行为基线见本文件登记）。
+  7. `lexer/GeneratedLexer.kt` — Android 集合 API 兼容：`ArrayList.pop()` 使用 `removeAt(size - 1)`，
+     避免 Java 21 编译下绑定 API 35 才提供的 `removeLast()`；现行 minSdk 26。
+  8. `lexer/_MarkdownLexer.kt`、`flavours/gfm/lexer/_GFMLexer.kt`、`flavours/space/lexer/_SFMLexer.kt`
+     以及对应三个 `.flex` 模板 — 现存 `toLowerCase()` → `lowercase()` 替换。
+     Kotlin 产物用于本项目编译兼容；模板使用 Java 风格动作代码，现有模板替换尚未通过再生成验证，不能自动重放。
+  9. `parser/TopLevelBuilder.kt` — 局部 `SuspiciousIndentation` lint 抑制，不改变解析行为。
+- **行为基线**：vendored 树 = 上游基线 + 上述九组本地改动（含构建与兼容适配）。
+  当前覆盖 18 个文件，逐文件证据与新基线处置见[Markdown 上游补丁核对](../../design/docs/渲染/Markdown上游补丁核对.md)。
+  该报告只是核对：本模块当前仍为 0.7.4 基线，尚未升级到报告中的 0.7.18。
   回归门：`feature/chat` 的 `HtmlPassthroughProbeTest`（探针锁定 HTML passthrough 行为）+
   `core:contentui` 的 `MarkdownMathTest` / `MarkdownMathPipelineTest`（公式边界，2026-11-09 起）。
-- **rebase 上游流程**：取上游新版 `src/commonMain/kotlin` 全树覆盖 → 重做 CommonDefs.kt 合并 →
-  重放上述 2/3/4/5/6 五组补丁（`git diff` 对照上游新版）→ 跑 `HtmlPassthroughProbeTest` + richtext 全量回归。
+- **rebase 上游流程**：固定新版源码身份 → 核对上游已覆盖与本地失活的改动 → 以新源码为起点核对 CommonDefs.kt 合并 →
+  仅适配仍必需的产品能力与构建限制，已覆盖或失活的补丁不重放 → 跑解析器反例、`HtmlPassthroughProbeTest` 与 richtext 全量回归。
+  当前 0.7.18 的逐项取舍与未验证边界以补丁核对报告为准，不机械沿用旧补丁列表。
 
 ## ② 公式引擎（已落地，2026-09-19）
 

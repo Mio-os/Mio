@@ -1,0 +1,298 @@
+{
+  "scope": "Parser/HTML artifact comparison only; parse success is not semantic or UI acceptance.",
+  "case_count": 27,
+  "artifacts": {
+    "local": "b2a1f9ecebcf9f63c73565b9ae41e17e985fbf4a0781150758088a3a569abaae",
+    "upstream-0.7.18": "05a7f08a5ecb00fc1dbe5026e695c840098729a6aa79cfffa26e2ffb2a789ea1"
+  },
+  "source_hook_overloads": {
+    "local": 1,
+    "upstream-0.7.18": 0
+  },
+  "parse_counts": {
+    "local": {
+      "OK": 24,
+      "ERROR": 3
+    },
+    "upstream-0.7.18": {
+      "OK": 27,
+      "ERROR": 0
+    }
+  },
+  "results": {
+    "local": {
+      "cjk_plain": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:STRONG(Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,),Markdown:TEXT,),)",
+        "html": "<body><p>中文<strong>加粗</strong>后面</p></body>"
+      },
+      "cjk_corner": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:STRONG(Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,),Markdown:TEXT,),)",
+        "html": "<body><p>这是<strong>「加粗」</strong>文本</p></body>"
+      },
+      "cjk_parentheses": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:STRONG(Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,),Markdown:TEXT,),)",
+        "html": "<body><p>这是<strong>（加粗）</strong>文本</p></body>"
+      },
+      "cjk_quotes": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:STRONG(Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,),Markdown:TEXT,),)",
+        "html": "<body><p>前<strong>“加粗”</strong>后</p></body>"
+      },
+      "cjk_ascii_punctuation": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:STRONG(Markdown:EMPH,Markdown:EMPH,Markdown:!,Markdown:TEXT,Markdown:!,Markdown:EMPH,Markdown:EMPH,),Markdown:TEXT,),)",
+        "html": "<body><p>汉字<strong>!强调!</strong>汉字</p></body>"
+      },
+      "english_punctuation": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,Markdown:(,Markdown:TEXT,Markdown:),Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,),)",
+        "html": "<body><p>hello**(bold)**world</p></body>"
+      },
+      "code_literal": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:CODE_SPAN(Markdown:BACKTICK,Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,Markdown:BACKTICK,),),)",
+        "html": "<body><p><code>中文**（bold）**</code></p></body>"
+      },
+      "paragraph_table": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,),Markdown:EOL,Markdown:TABLE(Markdown:HEADER(Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,),Markdown:EOL,Markdown:TABLE_SEPARATOR,Markdown:EOL,Markdown:ROW(Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,),),)",
+        "html": "<body><p>Intro</p><table><thead><tr><th>H</th><th>V</th></tr></thead><tbody><tr><td>one</td><td>two</td></tr></tbody></table></body>"
+      },
+      "quoted_table": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:BLOCK_QUOTE(Markdown:BLOCK_QUOTE,Markdown:PARAGRAPH(Markdown:TEXT,),Markdown:EOL,WHITE_SPACE,Markdown:TABLE(Markdown:HEADER(Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,),Markdown:EOL,Markdown:TABLE_SEPARATOR,Markdown:EOL,WHITE_SPACE,Markdown:ROW(Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,),),),)",
+        "html": "<body><blockquote><p>Intro</p><table><thead><tr><th>H</th><th>V</th><td></td></tr></thead><tbody><tr><td>one</td><td>two</td><td></td></tr></tbody></table></blockquote></body>"
+      },
+      "table_escaped_pipe": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,),Markdown:EOL,Markdown:TABLE(Markdown:HEADER(Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,),Markdown:EOL,Markdown:TABLE_SEPARATOR,Markdown:EOL,Markdown:ROW(Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,),),)",
+        "html": "<body><p>Intro</p><table><thead><tr><th>H|X</th><th>V</th></tr></thead><tbody><tr><td>one</td><td>two</td></tr></tbody></table></body>"
+      },
+      "not_a_table": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:EOL,Markdown:TEXT,Markdown:EOL,Markdown:TEXT,),)",
+        "html": "<body><p>Intro\nx|y\nnot a separator</p></body>"
+      },
+      "currency_cjk": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,WHITE_SPACE,Markdown:DOLLAR,Markdown:TEXT,WHITE_SPACE,Markdown:DOLLAR,Markdown:TEXT,),)",
+        "html": "<body><p>价格 $5 到 $10</p></body>"
+      },
+      "currency_english": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,WHITE_SPACE,Markdown:DOLLAR,Markdown:TEXT,WHITE_SPACE,Markdown:DOLLAR,Markdown:TEXT,),)",
+        "html": "<body><p>cost $5 and $10</p></body>"
+      },
+      "currency_space": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,WHITE_SPACE,Markdown:DOLLAR,Markdown:TEXT,WHITE_SPACE,Markdown:DOLLAR,WHITE_SPACE,Markdown:TEXT,),)",
+        "html": "<body><p>价格 $5 老板收了 $ 环保费</p></body>"
+      },
+      "math_inline": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,WHITE_SPACE,Markdown:DOLLAR,Markdown:TEXT,Markdown:DOLLAR,WHITE_SPACE,Markdown:TEXT,),)",
+        "html": "<body><p>Inline $x$ end</p></body>"
+      },
+      "math_adjacent_cjk": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:DOLLAR,Markdown:TEXT,Markdown:DOLLAR,Markdown:TEXT,),)",
+        "html": "<body><p>字$x$紧邻</p></body>"
+      },
+      "math_block": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:DOLLAR,Markdown:TEXT,Markdown:DOLLAR,),)",
+        "html": "<body><p>$$x+y$$</p></body>"
+      },
+      "math_in_code": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:CODE_FENCE(Markdown:CODE_FENCE_START,Markdown:FENCE_LANG,Markdown:EOL,Markdown:CODE_FENCE_CONTENT,Markdown:EOL,Markdown:CODE_FENCE_END,),)",
+        "html": "<body><pre><code class=\"language-text\">$5 and $10\n</code></pre></body>"
+      },
+      "html_inline": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,WHITE_SPACE,Markdown:HTML_TAG,Markdown:TEXT,WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,Markdown:TEXT,Markdown:HTML_TAG,WHITE_SPACE,Markdown:TEXT,),)",
+        "html": "<body><p>inline <b>汉字 &amp; text</b> tail</p></body>"
+      },
+      "html_container": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:HTML_BLOCK(Markdown:HTML_BLOCK_CONTENT,),)",
+        "html": "<body><div><p>one</p><p>two</p></div>\n</body>"
+      },
+      "html_code": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:CODE_FENCE(Markdown:CODE_FENCE_START,Markdown:FENCE_LANG,Markdown:EOL,Markdown:CODE_FENCE_CONTENT,Markdown:EOL,Markdown:CODE_FENCE_END,),)",
+        "html": "<body><pre><code class=\"language-html\">&lt;div&gt;text&lt;/div&gt;\n</code></pre></body>"
+      },
+      "source_code": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:CODE_FENCE(Markdown:CODE_FENCE_START,Markdown:FENCE_LANG,Markdown:EOL,Markdown:CODE_FENCE_CONTENT,Markdown:EOL,Markdown:CODE_FENCE_END,),)",
+        "html": "<body><pre><code class=\"language-python\">x = &quot;&amp;&quot;\n</code></pre></body>"
+      },
+      "source_link": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:AUTOLINK(Markdown:<,Markdown:AUTOLINK,Markdown:>,),),)",
+        "html": "<body><p><a href=\"https://example.com/a\">https://example.com/a</a></p></body>"
+      },
+      "source_entities": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,Markdown:TEXT,),)",
+        "html": "<body><p>A &amp; B </p></body>"
+      },
+      "crash_eof": {
+        "status": "ERROR",
+        "tree": "org.intellij.markdown.MarkdownParsingException: more than one root?\nfirst: Node(range=0..9, type=Markdown:MARKDOWN_FILE)\nlast: Node(range=9..9, type=Markdown:HTML_BLOCK_CONTENT)",
+        "html": null
+      },
+      "crash_quote": {
+        "status": "ERROR",
+        "tree": "org.intellij.markdown.MarkdownParsingException: more than one root?\nfirst: Node(range=0..21, type=Markdown:MARKDOWN_FILE)\nlast: Node(range=21..21, type=Markdown:HTML_BLOCK_CONTENT)",
+        "html": null
+      },
+      "crash_short_quote": {
+        "status": "ERROR",
+        "tree": "org.intellij.markdown.MarkdownParsingException: more than one root?\nfirst: Node(range=0..7, type=Markdown:MARKDOWN_FILE)\nlast: Node(range=7..7, type=Markdown:HTML_BLOCK_CONTENT)",
+        "html": null
+      }
+    },
+    "upstream-0.7.18": {
+      "cjk_plain": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:STRONG(Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,),Markdown:TEXT,),)",
+        "html": "<body><p>中文<strong>加粗</strong>后面</p></body>"
+      },
+      "cjk_corner": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,),)",
+        "html": "<body><p>这是**「加粗」**文本</p></body>"
+      },
+      "cjk_parentheses": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,),)",
+        "html": "<body><p>这是**（加粗）**文本</p></body>"
+      },
+      "cjk_quotes": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,),)",
+        "html": "<body><p>前**“加粗”**后</p></body>"
+      },
+      "cjk_ascii_punctuation": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,Markdown:!,Markdown:TEXT,Markdown:!,Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,),)",
+        "html": "<body><p>汉字**!强调!**汉字</p></body>"
+      },
+      "english_punctuation": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,Markdown:(,Markdown:TEXT,Markdown:),Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,),)",
+        "html": "<body><p>hello**(bold)**world</p></body>"
+      },
+      "code_literal": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:CODE_SPAN(Markdown:BACKTICK,Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,Markdown:TEXT,Markdown:EMPH,Markdown:EMPH,Markdown:BACKTICK,),),)",
+        "html": "<body><p><code>中文**（bold）**</code></p></body>"
+      },
+      "paragraph_table": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,),Markdown:EOL,Markdown:TABLE(Markdown:HEADER(Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,),Markdown:EOL,Markdown:TABLE_SEPARATOR,Markdown:EOL,Markdown:ROW(Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,),),)",
+        "html": "<body><p>Intro</p><table><thead><tr><th>H</th><th>V</th></tr></thead><tbody><tr><td>one</td><td>two</td></tr></tbody></table></body>"
+      },
+      "quoted_table": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:BLOCK_QUOTE(Markdown:BLOCK_QUOTE,Markdown:PARAGRAPH(Markdown:TEXT,),Markdown:EOL,Markdown:BLOCK_QUOTE,Markdown:TABLE(Markdown:HEADER(Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,),Markdown:EOL,Markdown:BLOCK_QUOTE,Markdown:TABLE_SEPARATOR,Markdown:EOL,Markdown:BLOCK_QUOTE,Markdown:ROW(Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,),),),)",
+        "html": "<body><blockquote><p>Intro</p><table><thead><tr><th>H</th><th>V</th></tr></thead><tbody><tr><td>one</td><td>two</td></tr></tbody></table></blockquote></body>"
+      },
+      "table_escaped_pipe": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,),Markdown:EOL,Markdown:TABLE(Markdown:HEADER(Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,),Markdown:EOL,Markdown:TABLE_SEPARATOR,Markdown:EOL,Markdown:ROW(Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,Markdown:CELL(WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,),Markdown:TABLE_SEPARATOR,),),)",
+        "html": "<body><p>Intro</p><table><thead><tr><th>H|X</th><th>V</th></tr></thead><tbody><tr><td>one</td><td>two</td></tr></tbody></table></body>"
+      },
+      "not_a_table": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:EOL,Markdown:TEXT,Markdown:EOL,Markdown:TEXT,),)",
+        "html": "<body><p>Intro\nx|y\nnot a separator</p></body>"
+      },
+      "currency_cjk": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,WHITE_SPACE,Markdown:DOLLAR,Markdown:TEXT,WHITE_SPACE,Markdown:DOLLAR,Markdown:TEXT,),)",
+        "html": "<body><p>价格 $5 到 $10</p></body>"
+      },
+      "currency_english": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,WHITE_SPACE,Markdown:DOLLAR,Markdown:TEXT,WHITE_SPACE,Markdown:DOLLAR,Markdown:TEXT,),)",
+        "html": "<body><p>cost $5 and $10</p></body>"
+      },
+      "currency_space": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,WHITE_SPACE,Markdown:DOLLAR,Markdown:TEXT,WHITE_SPACE,Markdown:DOLLAR,WHITE_SPACE,Markdown:TEXT,),)",
+        "html": "<body><p>价格 $5 老板收了 $ 环保费</p></body>"
+      },
+      "math_inline": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,WHITE_SPACE,Markdown:INLINE_MATH(Markdown:DOLLAR,Markdown:TEXT,Markdown:DOLLAR,),WHITE_SPACE,Markdown:TEXT,),)",
+        "html": "<body><p>Inline <span class=\"math\" inline = \"true\">x</span> end</p></body>"
+      },
+      "math_adjacent_cjk": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,Markdown:DOLLAR,Markdown:TEXT,Markdown:DOLLAR,Markdown:TEXT,),)",
+        "html": "<body><p>字$x$紧邻</p></body>"
+      },
+      "math_block": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:BLOCK_MATH(Markdown:DOLLAR,Markdown:TEXT,Markdown:DOLLAR,),),)",
+        "html": "<body><p><span class=\"math\" inline = \"false\">x+y</span></p></body>"
+      },
+      "math_in_code": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:CODE_FENCE(Markdown:CODE_FENCE_START,Markdown:FENCE_LANG,Markdown:EOL,Markdown:CODE_FENCE_CONTENT,Markdown:EOL,Markdown:CODE_FENCE_END,),)",
+        "html": "<body><pre><code class=\"language-text\">$5 and $10\n</code></pre></body>"
+      },
+      "html_inline": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,WHITE_SPACE,Markdown:HTML_TAG,Markdown:TEXT,WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,Markdown:TEXT,Markdown:HTML_TAG,WHITE_SPACE,Markdown:TEXT,),)",
+        "html": "<body><p>inline <b>汉字 &amp; text</b> tail</p></body>"
+      },
+      "html_container": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:HTML_BLOCK(Markdown:HTML_BLOCK_CONTENT,),)",
+        "html": "<body><div><p>one</p><p>two</p></div>\n</body>"
+      },
+      "html_code": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:CODE_FENCE(Markdown:CODE_FENCE_START,Markdown:FENCE_LANG,Markdown:EOL,Markdown:CODE_FENCE_CONTENT,Markdown:EOL,Markdown:CODE_FENCE_END,),)",
+        "html": "<body><pre><code class=\"language-html\">&lt;div&gt;text&lt;/div&gt;\n</code></pre></body>"
+      },
+      "source_code": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:CODE_FENCE(Markdown:CODE_FENCE_START,Markdown:FENCE_LANG,Markdown:EOL,Markdown:CODE_FENCE_CONTENT,Markdown:EOL,Markdown:CODE_FENCE_END,),)",
+        "html": "<body><pre><code class=\"language-python\">x = &quot;&amp;&quot;\n</code></pre></body>"
+      },
+      "source_link": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:AUTOLINK(Markdown:<,Markdown:AUTOLINK,Markdown:>,),),)",
+        "html": "<body><p><a href=\"https://example.com/a\">https://example.com/a</a></p></body>"
+      },
+      "source_entities": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:PARAGRAPH(Markdown:TEXT,WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,Markdown:TEXT,WHITE_SPACE,Markdown:TEXT,),)",
+        "html": "<body><p>A &amp; B </p></body>"
+      },
+      "crash_eof": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:UNORDERED_LIST(Markdown:LIST_ITEM(Markdown:LIST_BULLET,Markdown:HTML_BLOCK(Markdown:HTML_BLOCK_CONTENT,),),),Markdown:EOL,WHITE_SPACE,)",
+        "html": "<body><ul><li><tag>\n</li></ul></body>"
+      },
+      "crash_quote": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:BLOCK_QUOTE(Markdown:BLOCK_QUOTE,Markdown:HTML_BLOCK(Markdown:HTML_BLOCK_CONTENT,Markdown:EOL,Markdown:BLOCK_QUOTE,),),)",
+        "html": "<body><blockquote><!--abcdefghijkl\n\n</blockquote></body>"
+      },
+      "crash_short_quote": {
+        "status": "OK",
+        "tree": "Markdown:MARKDOWN_FILE(Markdown:BLOCK_QUOTE(Markdown:BLOCK_QUOTE,Markdown:HTML_BLOCK(Markdown:HTML_BLOCK_CONTENT,Markdown:EOL,Markdown:BLOCK_QUOTE,),),)",
+        "html": "<body><blockquote><!--\n\n</blockquote></body>"
+      }
+    }
+  }
+}
