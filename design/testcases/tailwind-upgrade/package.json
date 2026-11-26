@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "name": "mio-tailwind-compiler-review",
+  "dependencies": {
+    "tw3": "npm:tailwindcss@3.4.16",
+    "tw3latest": "npm:tailwindcss@3.4.19",
+    "tw4": "npm:tailwindcss@4.3.5",
+    "@tailwindcss/browser": "4.3.5",
+    "postcss": "8.5.6"
+  }
+}
