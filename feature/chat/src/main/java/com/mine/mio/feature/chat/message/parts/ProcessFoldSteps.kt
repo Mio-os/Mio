@@ -160,10 +160,12 @@ private fun FoldToolDetail(
             null -> Unit
         }
         if (part.arguments.isNotBlank()) {
-            ToolJsonSection(title = stringResource(R.string.chat_tool_request), body = part.arguments, hazeState = hazeState)
+            ToolJsonSection(title = stringResource(R.string.chat_tool_request), body = part.arguments,
+                hazeState = hazeState, documentKey = "${part.toolCallId ?: part.name}/request", sourceFinished = !part.running)
         }
         if (part.content.isNotBlank()) {
-            ToolJsonSection(title = stringResource(R.string.chat_tool_response), body = part.content, hazeState = hazeState)
+            ToolJsonSection(title = stringResource(R.string.chat_tool_response), body = part.content,
+                hazeState = hazeState, documentKey = "${part.toolCallId ?: part.name}/response", sourceFinished = !part.running)
         }
         images.forEach { image -> ImageAttachment(image.url) }
     }

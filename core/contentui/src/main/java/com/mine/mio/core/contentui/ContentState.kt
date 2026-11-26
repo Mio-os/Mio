@@ -1,0 +1,31 @@
+package com.mine.mio.core.contentui
+
+/** Identity belongs to the caller. Changing text must not change [documentKey]. */
+data class ContentInput(
+    val documentKey: String,
+    val text: String,
+    val sourceFinished: Boolean = true,
+    val configurationKey: String = "",
+)
+
+/** Allocated by one session, including a new epoch for edits or configuration changes. */
+data class ContentRequest(val input: ContentInput, val epoch: Long, val revision: Long)
+
+data class PreparedContent<T>(val request: ContentRequest, val value: T)
+
+data class ContentFailure(val request: ContentRequest, val cause: Exception)
+
+data class ContentState<T>(
+    val requested: ContentRequest? = null,
+    val committed: PreparedContent<T>? = null,
+    val failure: ContentFailure? = null,
+) {
+    val isPreparing: Boolean get() = requested != null && committed?.request != requested && failure == null
+
+    /** Preparation only. Layout and independent resources are acknowledged by the display host. */
+    val finalPrepared: Boolean get() = requested?.input?.sourceFinished == true && committed?.request == requested
+}
+
+fun interface ContentCompiler<T> {
+    suspend fun prepare(request: ContentRequest): T
+}

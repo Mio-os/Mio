@@ -64,6 +64,7 @@ dependencies {
     // 消息编辑 → 全屏编辑器（EditorSource 契约 + 会话注册）
     implementation(project(":core:editor"))
     implementation(project(":core:renderengine"))
+    implementation(project(":core:contentui"))
     implementation(project(":core:highlight"))
     // A2UI（方案档案 D3/D8）：愈合器（信封派生）+ 渲染五工件（alpha02）
     implementation(project(":core:a2ui"))

@@ -1,3 +1,10 @@
+## 2026-11-26 · 落地内容公共层首批工具接线
+
+- 新增 `core:contentui`：串行后台准备、合并更新、跨代失效、可读稿与终态提交；提供 RichContent/CodeContent 插槽和 JSON 格式化。新追加不取消合法在途前缀，同文本终态独立准备，不以 600ms 自动结清。
+- 工具请求/响应接入公共入口，删除 ToolResultPaging 与旧算法测试，移除大正文 rememberSaveable；预览、复制、查看全文共用完整显示稿，格式化标量/普通文本时保持原文。Gemini 仍改主 Markdown，本批未修改其正文/解析源文件，也未接入 bettertext 依赖。
+- 验证：15 项模块单测、3 项真实接线测试、7 项既有异步展开/回底回归全部通过（零失败/错误/跳过）；应用 Kotlin 编译与 lineGate/popoverGate/agentBoundaryGate 通过。独立临时构建输出避免并行 classes.jar 占用；未操作真实 UI、未出包、未装机。
+- 同步 [内容公共层实现](../docs/内容公共层实现.md)、[独立抽象方案](../功能/UI交互展示统一/内容公共层抽象方案.md)、待办、架构与 FILETREE；原有双方方案和并行工作保留。
+
 ## 2026-11-26 · 制定聊天内容公共层独立抽象方案
 
 - 新增 [内容公共层抽象方案.md](../功能/UI交互展示统一/内容公共层抽象方案.md)：结合 bettertext、AI Elements Kotlin、RikkaHub 与 Markdown 渲染库源码，明确单一 `core:contentui` 的五项能力、依赖边界、版本与恢复协议、HTML 折叠、选择和旧代码接替顺序。
