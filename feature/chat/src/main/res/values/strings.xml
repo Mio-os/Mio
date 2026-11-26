@@ -166,6 +166,7 @@
     <string name="chat_background_job_exit">退出码 %1$d</string>
     <string name="chat_background_job_failed">失败：%1$s</string>
     <string name="chat_background_job_log">作业输出</string>
+    <string name="chat_background_job_log_loading">加载中…</string>
     <string name="chat_background_job_log_empty">暂无输出</string>
     <string name="chat_background_job_state_running">运行中</string>
     <string name="chat_background_job_state_finished">已完成</string>
@@ -226,6 +227,15 @@
     <string name="chat_process_tooling">正在调用 %1$s</string>
     <string name="chat_process_done_thinking">已思考 %1$.1f 秒</string>
     <string name="chat_process_done_tools">已思考 %1$.1f 秒 · %2$d 个工具</string>
+    <string name="chat_run_collapse">折叠整轮</string>
+    <string name="chat_run_expand">展开整轮</string>
+    <string name="chat_run_collapsed_thinking">正在思考…</string>
+    <string name="chat_run_collapsed_tooling">正在调用 %1$s</string>
+    <string name="chat_run_collapsed_running">执行中…</string>
+    <string name="chat_run_collapsed_interrupted">已中断</string>
+    <string name="chat_run_collapsed_done">已完成</string>
+    <string name="chat_run_collapsed_done_tools">已完成 · %1$d 次工具</string>
+    <string name="chat_run_mid_input">轮内补充</string>
     <string name="chat_thinking_seconds">思考了 %1$.1f 秒</string>
     <string name="chat_tool_prefix">工具：%1$s</string>
     <string name="chat_tool_request">请求参数</string>

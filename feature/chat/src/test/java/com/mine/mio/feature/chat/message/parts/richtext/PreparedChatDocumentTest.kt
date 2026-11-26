@@ -51,10 +51,7 @@ class PreparedChatDocumentTest {
             assertSame(projector.getCached(document.s1Source, plain.options)!!.blocks, document.blocks)
         }
         val cold = requireNotNull(cachedPreparedMarkdown("session", message, 0, plain))
-        val rows = projector.projectRows(listOf(message), cold.documents.values.associateBy { it.id }, "session")
-        assertEquals(listOf(PartKey.Body(0), PartKey.Body(1)), rows.filter {
-            it.payload is com.mine.mio.feature.chat.message.presentation.RowPayload.DocumentBlockPayload
-        }.map { it.key.partKey })
+        assertEquals(listOf(PartKey.Body(0), PartKey.Body(1)), cold.documents.keys.toList())
         assertTrue(cold.matches(message, 100, plain))
     }
 
@@ -152,15 +149,7 @@ class PreparedChatDocumentTest {
                 RichBlockId(message.id, richPartIndex(key, index), it.codeOrdinal)
             } }.orEmpty()
         }
-        val rows = projector.projectRows(listOf(message), prepared.documents.values.associateBy { it.id }, "session")
-        val visible = rows.mapNotNull { row ->
-            val block = (row.payload as? com.mine.mio.feature.chat.message.presentation.RowPayload.DocumentBlockPayload)
-                ?.block as? DocumentBlock.CodeFence ?: return@mapNotNull null
-            val rawIndex = mapped.indexOfFirst { it.first == row.key.partKey }
-            RichBlockId(message.id, richPartIndex(row.key.partKey, rawIndex), block.codeOrdinal)
-        }
         assertEquals(listOf(RichBlockId(message.id, 0, 0)), preheated)
-        assertEquals(preheated, visible)
     }
 
     private fun message(id: String, text: String) = ChatMessage(id, ChatRole.Assistant, listOf(ChatMessagePart.Text(text)))

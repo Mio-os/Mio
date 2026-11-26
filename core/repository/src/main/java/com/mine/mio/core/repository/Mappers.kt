@@ -176,6 +176,7 @@ internal fun MessageEntity.toDomain(
     // null = 旧行 / 用户输入：回落 user
     source = source ?: MessageSource.USER,
     receiptPlacement = receiptPlacement,
+    runId = runId,
     createdAt = createdAt,
     finishedAt = finishedAt,
     usage = if (promptTokens == null && completionTokens == null && cachedTokens == null) null

@@ -136,7 +136,12 @@ internal fun InlineNonBodyContent(content: @Composable () -> Unit) {
 internal fun InlineSelectionLifecycle(state: MessageInteractionState, listState: LazyListState) {
     when (val owner = state.active) {
         is MessageInteraction.Menu -> LaunchedEffect(listState, owner) {
-            snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.key == owner.rowKey } }.first { !it }
+            snapshotFlow {
+                listState.layoutInfo.visibleItemsInfo.any { item ->
+                    val key = item.key.toString()
+                    key == owner.rowKey || owner.rowKey.startsWith("$key:")
+                }
+            }.first { !it }
             state.close(owner)
         }
         is MessageInteraction.Selecting -> {

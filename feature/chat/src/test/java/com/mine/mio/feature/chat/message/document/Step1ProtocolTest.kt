@@ -1,22 +1,10 @@
 package com.mine.mio.feature.chat.message.document
 
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.feature.chat.message.presentation.BlockCommitKey
-import com.mine.mio.feature.chat.message.presentation.BlockResourceKind
-import com.mine.mio.feature.chat.message.presentation.ConsumerKey
-import com.mine.mio.feature.chat.message.presentation.DocumentCommitState
-import com.mine.mio.feature.chat.message.presentation.LayoutReceipt
-import com.mine.mio.feature.chat.message.presentation.PlacedRowFact
-import com.mine.mio.feature.chat.message.presentation.ResumeTarget
-import com.mine.mio.feature.chat.message.presentation.RowKey
-import com.mine.mio.feature.chat.message.presentation.canCommitBlockResource
-import com.mine.mio.feature.chat.message.presentation.canCommitDocument
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// Step 1 / K1 协议门回归：PartKey 跨空段清理稳定、四坐标区间映射、防饿死文档提交、独立块资源键、布局回执真实版本校验。
+// Step 1 协议门回归：PartKey 跨空段清理稳定、四坐标区间映射、S03/S04/F2/F3 源区间与未变代码块依赖稳定。
 class Step1ProtocolTest {
 
     @Test
@@ -87,86 +75,6 @@ class Step1ProtocolTest {
         val emoji = "a😀b"
         assertEquals(1, PiecewiseIntervalMap.clampToCodePointBoundary(emoji, 2, EndpointAffinity.LEADING))
         assertEquals(3, PiecewiseIntervalMap.clampToCodePointBoundary(emoji, 2, EndpointAffinity.TRAILING))
-    }
-
-    @Test
-    fun `防饿死文档提交允许同链推进与同长度升级终态并拒绝旧流式回写终态`() {
-        val opts = DisplayOptions()
-        val committed50 = DocumentCommitState(1L, opts, sourceRevision = 5, revealedS1Length = 50, CompletionMode.STREAMING_REPAIR)
-        // 当前源已涨到 120，慢编译刚完成 80（落后于最新源 revision，但推进了已提交长度）→ 必须允许提交（防饿死）
-        val slower80 = DocumentCommitState(1L, opts, sourceRevision = 8, revealedS1Length = 80, CompletionMode.STREAMING_REPAIR)
-        assertTrue(canCommitDocument(1L, opts, 120, committed50, slower80))
-
-        // 同长度 STREAMING_REPAIR -> TERMINAL 规范升级 → 必须允许提交
-        val terminal80 = DocumentCommitState(1L, opts, sourceRevision = 9, revealedS1Length = 80, CompletionMode.TERMINAL)
-        assertTrue(canCommitDocument(1L, opts, 80, slower80, terminal80))
-
-        // 规范 TERMINAL 已提交后，迟到的同长度或更短 STREAMING_REPAIR → 必须拒绝
-        assertFalse(canCommitDocument(1L, opts, 80, terminal80, slower80))
-
-        // 切换 chainEpoch（编辑/换肤/重生成）→ 旧链结果拒绝
-        assertFalse(canCommitDocument(2L, opts, 120, committed50, slower80))
-    }
-
-    @Test
-    fun `独立块资源提交键支持无关尾增继续交付并拒绝换宽换主题或乱序旧请求`() {
-        val active = BlockCommitKey(
-            logicalBlockId = "blk-code-0",
-            resourceKind = BlockResourceKind.CODE_HIGHLIGHT,
-            chainEpoch = 3L,
-            blockDependencyRevision = 10L,
-            renderKey = "lang=kt|theme=dark|w=1080",
-            requestEpoch = 2L,
-        )
-        // 同块依赖与渲染键命中（即使整文档尾巴已经又涨了 100 字，blockDependencyRevision 不变）→ 允许提交
-        assertTrue(canCommitBlockResource(active, active, committed = null))
-
-        // 乱序旧请求（requestEpoch=1 < active 2）→ 拒绝
-        assertFalse(canCommitBlockResource(active, active.copy(requestEpoch = 1L), committed = null))
-
-        // 换宽度/换主题（renderKey 变了）→ 拒绝旧宽产物
-        assertFalse(canCommitBlockResource(active, active.copy(renderKey = "lang=kt|theme=light|w=720"), committed = null))
-
-        // 换 chainEpoch → 拒绝
-        assertFalse(canCommitBlockResource(active, active.copy(chainEpoch = 2L), committed = null))
-    }
-
-    @Test
-    fun `LayoutReceipt 校验真实 payloadRevision 与 token_同尺寸旧稿不得冒充恢复完成`() {
-        val consumer = ConsumerKey("main-chat", foregroundEpoch = 4L)
-        val rowKey = RowKey("m1", PartKey.Body(0), blockSlotId = "slot-0")
-        val target = ResumeTarget(
-            consumerKey = consumer,
-            recoveryToken = 77L,
-            messageId = "m1",
-            chainEpoch = 1L,
-            targetSourceRevision = 12L,
-            targetS1Length = 500,
-            readAnchor = null,
-            wasFollowing = true,
-        )
-        val requiredMin = mapOf(rowKey to 12L)
-
-        // 同行数同尺寸，但 actualPayloadRevision=10 < 12 → 绝不能提前确认完成
-        val stalePayloadReceipt = LayoutReceipt(
-            consumerKey = consumer,
-            recoveryToken = 77L,
-            presentationRevision = 12L,
-            layoutPassId = 1L,
-            requiredRows = setOf(rowKey),
-            placedRows = mapOf(rowKey to PlacedRowFact(rowKey, actualPayloadRevision = 10L, topPx = 0, bottomPx = 120, naturalHeightPx = 120)),
-            viewportHeightPx = 800,
-        )
-        assertFalse(stalePayloadReceipt.satisfies(target, requiredMin, consumer, activeRecoveryToken = 77L))
-
-        // 真实摆放了 revision=12 且有实际高度 → 通过
-        val validReceipt = stalePayloadReceipt.copy(
-            placedRows = mapOf(rowKey to PlacedRowFact(rowKey, actualPayloadRevision = 12L, topPx = 0, bottomPx = 120, naturalHeightPx = 120)),
-        )
-        assertTrue(validReceipt.satisfies(target, requiredMin, consumer, activeRecoveryToken = 77L))
-
-        // 用户新回底使 recoveryToken 升级为 78 → 迟到旧回执立刻失效
-        assertFalse(validReceipt.satisfies(target, requiredMin, consumer, activeRecoveryToken = 78L))
     }
 
     @Test

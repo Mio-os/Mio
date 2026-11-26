@@ -8,8 +8,6 @@ import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.LiveGeneration
 import com.mine.mio.feature.chat.withLive
 import com.mine.mio.feature.chat.message.isMessageSourceContinuation
-import com.mine.mio.feature.chat.message.presentation.TimelinePresentation
-import com.mine.mio.feature.chat.message.presentation.TimelineSnapshot
 import com.mine.mio.feature.chat.message.SavedScroll
 import com.mine.mio.feature.chat.message.HomeTextRecovery
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
@@ -56,12 +54,6 @@ internal class HomeChatWindow {
         visible = Window(session, page, markdown, snapshot, media).also { it.presentedTail = tail }
     }
 
-    fun presented(session: String, timeline: TimelinePresentation, rawSources: List<ChatMessage>) {
-        visible?.takeIf { it.session == session && it !== departure }?.let {
-            it.presentation = TimelineSnapshot(timeline, rawSources.toList())
-        }
-    }
-
     fun leave(session: String?) {
         departure = visible?.takeIf { it.session == session }?.also {
             it.read = onDeparture?.invoke(it.session)
@@ -86,7 +78,6 @@ internal class HomeChatWindow {
             internal set
         internal var presentedTail: ChatMessage? = page.messages.lastOrNull()
         internal var recovery: HomeTextRecovery? = null
-        internal var presentation: TimelineSnapshot? = null
         private var revision = 0L
 
         // The normal window reload already prepares media and skin data before publication.

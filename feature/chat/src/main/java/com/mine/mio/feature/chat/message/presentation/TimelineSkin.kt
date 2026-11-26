@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.feature.chat.message.DisplaySkinHandle
+import com.mine.mio.feature.chat.message.skinnedPartsIfCached
 import com.mine.mio.feature.chat.message.transformPartsCached
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -20,6 +21,33 @@ internal data class TimelineSkinSnapshot(val messages: List<ChatMessage>, val ba
     val ready: Boolean = true)
 private data class SkinRequest(val messages: List<ChatMessage>, val newer: Int, val baseline: List<ChatMessage>)
 
+private fun cachedSkinSnapshot(
+    messages: List<ChatMessage>,
+    newerCount: Int,
+    baseline: List<ChatMessage>,
+    skin: DisplaySkinHandle,
+    macroStamp: String,
+): TimelineSkinSnapshot? {
+    if (messages.isEmpty()) return TimelineSkinSnapshot(messages, baseline)
+    val depths = messages.mapIndexed { index, msg -> msg.id to (messages.lastIndex - index + newerCount) }.toMap()
+    var missing = 0
+    var hits = 0
+    fun lookup(source: List<ChatMessage>) = source.mapIndexed { index, msg ->
+        val depth = depths[msg.id] ?: (source.lastIndex - index + newerCount)
+        val res = skinnedPartsIfCached(msg.role, msg.parts, depth, skin.scriptsStamp, macroStamp, true)
+        missing += res.missing
+        if (res.missing == 0 && msg.parts.isNotEmpty()) hits++
+        msg.copy(parts = res.parts)
+    }
+    val skinnedMessages = lookup(messages)
+    val skinnedBaseline = lookup(baseline)
+    return if (missing == 0 || hits > 0) {
+        TimelineSkinSnapshot(skinnedMessages, skinnedBaseline, messages, baseline, ready = true)
+    } else {
+        null
+    }
+}
+
 /** Skin conversion has a single page owner and a conflated inbox, not one asynchronous
  * retained-face implementation in every row. Full source events continue independently. */
 @Composable
@@ -29,9 +57,11 @@ internal fun rememberTimelineSkin(
 ): TimelineSkinSnapshot {
     if (skin?.scripts.isNullOrEmpty()) return TimelineSkinSnapshot(messages, baseline)
     val currentSkin = requireNotNull(skin)
+    val macroStamp = macro?.contextStamp.orEmpty()
     val requests = remember(consumer, currentSkin, macro?.contextStamp) { Channel<SkinRequest>(Channel.CONFLATED) }
     var shown by remember(consumer, currentSkin, macro?.contextStamp) {
-        mutableStateOf(initial ?: TimelineSkinSnapshot(emptyList(), emptyList(), ready = false))
+        val warm = initial ?: cachedSkinSnapshot(messages, newerCount, baseline, currentSkin, macroStamp)
+        mutableStateOf(warm ?: TimelineSkinSnapshot(emptyList(), emptyList(), ready = false))
     }
     SideEffect { requests.trySend(SkinRequest(messages, newerCount, baseline)) }
     LaunchedEffect(requests) {

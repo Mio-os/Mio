@@ -14,11 +14,40 @@ import com.mine.mio.feature.chat.message.document.DisplayOptions
 import com.mine.mio.feature.chat.message.document.DocumentId
 import com.mine.mio.feature.chat.message.document.PartKey
 import com.mine.mio.feature.chat.message.document.SourceStamp
-import com.mine.mio.feature.chat.message.presentation.DocumentCommitState
-import com.mine.mio.feature.chat.message.presentation.canCommitDocument
 import com.mine.mio.feature.chat.message.presentation.LocalTextPresentation
 import com.mine.mio.feature.chat.message.presentation.TextPresentation
 import kotlinx.coroutines.channels.Channel
+
+private data class DocumentCommitState(
+    val chainEpoch: Long,
+    val options: DisplayOptions,
+    val revision: Long,
+    val revealedS1Length: Int,
+    val completionMode: CompletionMode,
+)
+
+private fun canCommitDocument(
+    activeChainEpoch: Long,
+    activeOptions: DisplayOptions,
+    currentSourceLength: Int,
+    committed: DocumentCommitState?,
+    incoming: DocumentCommitState,
+): Boolean {
+    if (incoming.chainEpoch != activeChainEpoch || incoming.options != activeOptions) return false
+    if (incoming.revealedS1Length > currentSourceLength) return false
+    if (committed == null || committed.chainEpoch != incoming.chainEpoch || committed.options != incoming.options) {
+        return true
+    }
+    if (incoming.revision < committed.revision) return false
+    if (incoming.revealedS1Length < committed.revealedS1Length) return false
+    if (committed.completionMode == CompletionMode.TERMINAL &&
+        incoming.completionMode != CompletionMode.TERMINAL &&
+        incoming.revealedS1Length == committed.revealedS1Length
+    ) {
+        return false
+    }
+    return true
+}
 
 // MarkdownText 的文档投影与防饿死提交状态钩子（严格异步，零组合期同步重编译）：
 // 1) 源版本 (chainEpoch, revision) 由单一 tracker 统一单调推进，不同内容即使双双命中共享缓存也获分配递增 revision；

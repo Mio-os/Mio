@@ -24,6 +24,7 @@ interface TurnPresenter {
         stats: GenerationStats?,
         startedAt: Long,
         finishedAt: Long,
+        runId: String? = null,
     )
 
     // 重生成收尾：落库新版本（原位替换语义）+ 表现层扇出；顺序契约同 [persistReply]。
@@ -38,6 +39,7 @@ interface TurnPresenter {
         stats: GenerationStats?,
         startedAt: Long,
         finishedAt: Long,
+        runId: String? = null,
     )
 
     // 摘掉在飞态（失败/取消收尾；幂等）。

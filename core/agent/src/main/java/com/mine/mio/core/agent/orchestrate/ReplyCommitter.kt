@@ -19,20 +19,20 @@ class ReplyCommitter(
     override suspend fun persistReply(
         replyId: String, sessionId: String, parentId: String, parts: List<ChatMessagePart>,
         modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?,
-        startedAt: Long, finishedAt: Long,
+        startedAt: Long, finishedAt: Long, runId: String?,
     ) {
         messages.appendAssistant(sessionId, replyId, parentId, parts, modelId, usage,
-            lastUsage, stats, startedAt, finishedAt)
+            lastUsage, stats, startedAt, finishedAt, runId = runId)
         notifyCommitted(sessionId, replyId, parts)
     }
 
     override suspend fun persistRegenerate(
         replyId: String, sessionId: String, existingId: String, parts: List<ChatMessagePart>,
         modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?,
-        startedAt: Long, finishedAt: Long,
+        startedAt: Long, finishedAt: Long, runId: String?,
     ) {
         messages.regenerate(existingId, replyId, parts, modelId, usage, lastUsage, stats,
-            startedAt, finishedAt)
+            startedAt, finishedAt, runId = runId)
         notifyCommitted(sessionId, replyId, parts)
     }
 

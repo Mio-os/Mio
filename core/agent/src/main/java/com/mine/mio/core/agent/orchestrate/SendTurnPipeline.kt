@@ -90,6 +90,7 @@ class SendTurnPipeline(
         // 父锚排除自身——重投时链尾可能已含上次半途落库的本行，不自挂。
         val userId = receipts?.parentId ?: request.inboxUserId ?: nextId()
         val replyId = request.replyId ?: nextId()
+        val runId = listener.executionId ?: replyId
         listener.onReplyAnchor(replyId)
         // 永远走 live 叠加，withLive 按会话过滤渲染——无论谁发起（UI/ADB/定时/子代理），UI 都实时看到流式输出。
         presenter.register(replyId, sessionId, assistant.id)
@@ -98,10 +99,13 @@ class SendTurnPipeline(
             // 「fold 可能跑整轮压缩的秒级」缩到读链的毫秒级；fold 与生成用预读链，输入分离传入，语义不变。
             if (receipts == null) withContext(NonCancellable) {
                 // 落库口径：role 恒 User（模型历史锚），source 记「谁叫醒的」（RunSource 枚举名小写即 MessageSource 字面量）
+                // 非用户手发触发锚（SCHEDULE/GOAL/JOB/SUBAGENT/EXTERNAL）与助手回复共享 runId，归入同一 Run 气泡。
+                val triggerRunId = runId.takeIf { request.source != com.mine.mio.core.model.RunSource.USER }
                 parts = messageRepo.appendUser(
                     sessionId, userId, parts,
                     history.lastOrNull { it.id != userId }?.id,
                     request.source.name.lowercase(),
+                    runId = triggerRunId,
                 ).parts
                 sessionRepo.touch(sessionId)
             }
@@ -153,7 +157,7 @@ class SendTurnPipeline(
                 assistantRefresher = {
                     (resolver.resolve(sessionId) as? SessionResolution.Resolved)?.assistant
                 },
-                landInputs = { inputs -> landInputs(sessionId, assistant.id.orEmpty(), inputs) },
+                landInputs = { inputs -> landInputs(sessionId, assistant.id.orEmpty(), inputs, runId = runId) },
             )
         } catch (e: CancellationException) {
             throw e
@@ -169,7 +173,12 @@ class SendTurnPipeline(
     }
 
     // 前段已落库。插话和回执各自保留来源、稳定行 ID，同一批输入沿选中链依次落地。
-    suspend fun landInputs(sessionId: String, assistantId: String, inputs: List<PendingInput>): Pair<String, String> {
+    suspend fun landInputs(
+        sessionId: String,
+        assistantId: String,
+        inputs: List<PendingInput>,
+        runId: String? = null,
+    ): Pair<String, String> {
         val timeline = messageRepo.getTimeline(sessionId).messages
         val existing = timeline.mapTo(HashSet()) { it.id }
         var parent = timeline.lastOrNull()?.id
@@ -180,7 +189,7 @@ class SendTurnPipeline(
                 val id = if (input.kind == PendingKind.RECEIPT) receiptRowId(sessionId, input.id) else inboxRowId(input.id)
                 if (input.kind == PendingKind.RECEIPT) receiptIds.add(id)
                 if (id !in existing) {
-                    messageRepo.appendUser(sessionId, id, input.deliveryParts(), parent, input.source.name.lowercase())
+                    messageRepo.appendUser(sessionId, id, input.deliveryParts(), parent, input.source.name.lowercase(), runId = runId)
                     parent = id
                 }
                 written++

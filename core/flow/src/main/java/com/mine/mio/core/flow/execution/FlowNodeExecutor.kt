@@ -102,10 +102,10 @@ internal class FlowNodeExecutor(
                         val write = suspend {
                             if (replaceReplyId == null) {
                                 messages.appendAssistant(identity.sessionId, replyId, userId, parts, mid,
-                                    totalUsage, lastUsage, totalStats, flowStartedAt, finishedAt)
+                                    totalUsage, lastUsage, totalStats, flowStartedAt, finishedAt, runId = runId)
                             } else {
                                 messages.regenerate(replaceReplyId, replyId, parts, mid,
-                                    totalUsage, lastUsage, totalStats, flowStartedAt, finishedAt)
+                                    totalUsage, lastUsage, totalStats, flowStartedAt, finishedAt, runId = runId)
                             }
                             sessions.touch(identity.sessionId)
                         }
