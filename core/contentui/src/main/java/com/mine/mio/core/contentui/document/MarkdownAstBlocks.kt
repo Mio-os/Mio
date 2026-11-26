@@ -70,7 +70,7 @@ internal fun findHtmlGroupEnd(children: List<ASTNode>, start: Int, s2: String): 
     return end
 }
 
-private val HTML_OPEN_OR_CLOSE = Regex("<(/?)(div|details|section|article|main|aside|header|footer|figure|figcaption|center|table|blockquote)\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val HTML_OPEN_OR_CLOSE = Regex("<(/?)(div|details|section|article|main|aside|header|footer|figure|figcaption|center|table|blockquote|svg)\\b[^>]*>", RegexOption.IGNORE_CASE)
 
 internal fun htmlContainerDelta(text: String): Int {
     var delta = 0

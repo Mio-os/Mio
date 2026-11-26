@@ -33,7 +33,7 @@ private fun blockVisibleCharCount(block: DocumentBlock): Int = when (block) {
     is DocumentBlock.Blockquote -> block.children.sumOf(::blockVisibleCharCount)
     is DocumentBlock.Details -> inlinesVisibleCharCount(block.summary) + block.children.sumOf(::blockVisibleCharCount)
     is DocumentBlock.StyledContainer -> block.children.sumOf(::blockVisibleCharCount)
-    is DocumentBlock.ImageBlock, is DocumentBlock.ThematicBreak -> 0
+    is DocumentBlock.ImageBlock, is DocumentBlock.SvgBlock, is DocumentBlock.ThematicBreak -> 0
 }
 
 private fun inlinesVisibleCharCount(inlines: List<InlineNode>): Int {

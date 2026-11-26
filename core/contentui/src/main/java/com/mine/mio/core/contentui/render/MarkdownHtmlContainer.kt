@@ -26,7 +26,7 @@ internal val HtmlContainerTags = setOf(
 )
 
 // 可独立成块的标签全集：容器混排分派与未知标签兜底判定（[hasBlockChildren]）共用
-internal val HtmlDispatchBlockTags = ListBlockTags + HtmlContainerTags + setOf("center", "ul", "ol", "table")
+internal val HtmlDispatchBlockTags = ListBlockTags + HtmlContainerTags + setOf("center", "ul", "ol", "table", "svg")
 
 // 未知自定义标签兜底判定：含块级子元素 → 须改走容器分派，防嵌套块级标签被行内化剥壳。
 fun Element.hasBlockChildren(): Boolean =

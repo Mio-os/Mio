@@ -519,7 +519,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │           │   └── CachedRichRenderEngineTest.kt · 验证 Mermaid SVG 命中时跳过渲染引擎。
 │   │   │           ├── HtmlPassthroughProbeTest.kt · 定性探针（无断言）：验证 intellij-markdown GFM 对原生 HTML 的原样透传（行内/块级/混合/裸 < 转义 + 用户实测片段全文 DOM 树 dump），报告落 build/html-probe.txt 与 build/html-probe-user-fragment.txt
 │   │   │           ├── HtmlCodeBlockLayoutTest.kt · HtmlCodeBlockLayout 回归测试。
-│   │   │           └── MarkdownTableLayoutTest.kt · MarkdownTableLayout 回归测试。
+│   │   │           ├── MarkdownTableLayoutTest.kt · MarkdownTableLayout 回归测试。
+│   │   │           └── NestedListIndentLayoutTest.kt · 深层嵌套列表宽度保底布局回归（6–7 层不挤成单字折行）。
 │   │   ├── src/androidTest/          · 真机 Compose 渲染冒烟（JUnit4 AndroidJUnitRunner + createComposeRule；runner + androidTest 三件套在 build.gradle.kts 已配）
 │   │   │   └── java/com/mine/mio/feature/chat/message/
 │   │   │       ├── parts/richtext/       · 富文本渲染测试（真机面：换行账本真渲染器验收）
@@ -3100,6 +3101,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   ├── MarkdownMath.kt · 行内公式测量与文字降级。
 │   │       │   │   │   ├── MarkdownParagraphText.kt · 注解文本、链接、样式与行内公式准备和显示。
 │   │       │   │   │   ├── MarkdownParseCache.kt · 终稿语义缓存、稳定块和预计算显示产物。
+│   │       │   │   │   ├── MarkdownSvgBlock.kt · 内嵌 SVG 块原生渲染（复用全局 Coil SvgDecoder，免 WebView）。
 │   │       │   │   │   ├── MarkdownTable.kt · 表格模型、列宽测量与原生表格绘制。
 │   │       │   │   │   ├── MathBlock.kt · 块公式布局容器。
 │   │       │   │   │   ├── MathText.kt · 既有公式引擎的内容绘制入口。
@@ -3118,7 +3120,8 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── document/
 │   │           │   ├── ChatDocumentIncrementalTest.kt · ChatDocumentIncremental 回归测试。
 │   │           │   ├── HtmlSourceMappingTest.kt · HtmlSourceMapping 回归测试。
-│   │           │   └── MarkdownParserUpgradeTest.kt · 解析器 EOF、逐字追加、中文边界、引用表格与 HTML 来源断言。
+│   │           │   ├── MarkdownParserUpgradeTest.kt · 解析器 EOF、逐字追加、中文边界、引用表格与 HTML 来源断言。
+│   │           │   └── MarkdownTableAndSvgTest.kt · GFM 表格分隔行列数修复、代码围栏隔离与内嵌 SVG 清洗/编解码回归。
 │   │           └── render/
 │   │               ├── BodyPagingTest.kt · BodyPaging 回归测试。
 │   │               ├── HtmlStyleTest.kt · HtmlStyle 回归测试。

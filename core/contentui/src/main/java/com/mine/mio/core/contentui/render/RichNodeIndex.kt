@@ -77,6 +77,11 @@ private fun appendBlockSignature(out: StringBuilder, block: DocumentBlock) {
             out.appendField(block.alt)
             out.append(')')
         }
+        is DocumentBlock.SvgBlock -> {
+            out.append("SVG(")
+            out.appendField(block.svgXml)
+            out.append(')')
+        }
         is DocumentBlock.Details -> {
             out.append("DT(").append(if (block.openByDefault) '1' else '0').append(':')
             appendInlinesSignature(out, block.summary)

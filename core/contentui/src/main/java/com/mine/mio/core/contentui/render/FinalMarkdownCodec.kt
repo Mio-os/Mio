@@ -20,7 +20,7 @@ import java.util.zip.CRC32
 // Stores the AST-first DocumentBlock tree. Reading it does not tokenize Markdown or parse HTML again.
 object FinalMarkdownCodec {
     // Parser semantics are part of the persisted artifact identity, even when the wire layout is unchanged.
-    const val VERSION = 3 // JetBrains/markdown 0.7.18; also changes FinalMarkdownKey filenames.
+    const val VERSION = 4 // Adds DocumentBlock.SvgBlock + GFM table separator repair; also changes FinalMarkdownKey filenames.
 
     private const val BLK_PARAGRAPH = 1
     private const val BLK_HEADING = 2
@@ -33,6 +33,7 @@ object FinalMarkdownCodec {
     private const val BLK_IMAGE = 9
     private const val BLK_DETAILS = 10
     private const val BLK_STYLED_CONTAINER = 11
+    private const val BLK_SVG = 12
 
     private const val INL_TEXT = 1
     private const val INL_LINE_BREAK = 2
@@ -152,6 +153,12 @@ object FinalMarkdownCodec {
                     writeString(block.src)
                     writeString(block.alt)
                 }
+                is DocumentBlock.SvgBlock -> {
+                    writeByte(BLK_SVG)
+                    writeString(block.svgXml)
+                    writeFloat(block.widthDp)
+                    writeFloat(block.heightDp)
+                }
                 is DocumentBlock.Details -> {
                     writeByte(BLK_DETAILS)
                     writeBoolean(block.openByDefault)
@@ -225,6 +232,7 @@ object FinalMarkdownCodec {
                 BLK_THEMATIC_BREAK -> DocumentBlock.ThematicBreak(blockId)
                 BLK_MATH -> DocumentBlock.MathBlock(blockId, readString(), readInt())
                 BLK_IMAGE -> DocumentBlock.ImageBlock(blockId, readString(), readString())
+                BLK_SVG -> DocumentBlock.SvgBlock(blockId, readString(), readFloat(), readFloat())
                 BLK_DETAILS -> {
                     val open = readBoolean()
                     val summary = readInlines(depth + 1)

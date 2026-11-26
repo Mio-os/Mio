@@ -35,23 +35,27 @@ internal fun preprocessMarkdownForAst(
     // 记录 S1→protected 的变化（半标签暂扣或围栏插空行）
     val baseEdits = buildBaseEdits(s1, held, protected)
     val baseMap = PiecewiseIntervalMap(baseEdits, s1.length, protected.length)
+    val (tableFixed, tableEdits) = repairTableSeparators(protected)
+    val preMathMap = if (tableEdits.isEmpty()) baseMap else {
+        PiecewiseIntervalMap.compose(baseMap, PiecewiseIntervalMap(tableEdits, protected.length, tableFixed.length))
+    }
     val formulas = mutableListOf<String>()
-    if (!latexEnabled || ('$' !in protected && '\\' !in protected)) {
+    if (!latexEnabled || ('$' !in tableFixed && '\\' !in tableFixed)) {
         return PreprocessedMarkdown(
-            s2Text = protected,
+            s2Text = tableFixed,
             formulas = formulas,
-            s1ToS2 = baseMap,
+            s1ToS2 = preMathMap,
         )
     }
-    val (s2, mathEdits) = extractMathWithMap(protected, formulas, formulaIndexOffset)
-    val mathMap = PiecewiseIntervalMap(mathEdits, protected.length, s2.length)
+    val (s2, mathEdits) = extractMathWithMap(tableFixed, formulas, formulaIndexOffset)
+    val mathMap = PiecewiseIntervalMap(mathEdits, tableFixed.length, s2.length)
     val formulaS1Ends = IntArray(mathEdits.size) { idx ->
-        baseMap.mapBackward(mathEdits[idx].from, EndpointAffinity.TRAILING).span.end
+        preMathMap.mapBackward(mathEdits[idx].from, EndpointAffinity.TRAILING).span.end
     }
     return PreprocessedMarkdown(
         s2Text = s2,
         formulas = formulas,
-        s1ToS2 = PiecewiseIntervalMap.compose(baseMap, mathMap),
+        s1ToS2 = PiecewiseIntervalMap.compose(preMathMap, mathMap),
         formulaS1Ends = formulaS1Ends,
     )
 }
@@ -152,4 +156,120 @@ private fun isOddBackslashes(content: String, idx: Int): Boolean {
         i--
     }
     return count % 2 == 1
+}
+
+private val TABLE_SEP_CELL = Regex("^\\s*:?-{1,}:?\\s*$")
+private val QUOTE_PREFIX = Regex("^(\\s*(?:>\\s*)+)")
+
+// 容忍 AI 输出 GFM 表格时分隔行列数与表头不一致（如 16 列表头配 15 列分隔行）：
+// 跳过代码围栏，仅在相邻两行同为管道表格且第二行是纯分隔符行时按表头列数补齐或截齐分隔列，保留精确区间映射。
+private fun repairTableSeparators(content: String): Pair<String, List<IntervalEdit>> {
+    if ('|' !in content || '\n' !in content) return content to emptyList()
+    val lineStarts = ArrayList<Int>()
+    val lineEnds = ArrayList<Int>()
+    var pos = 0
+    while (pos <= content.length) {
+        val nl = content.indexOf('\n', pos)
+        val end = if (nl >= 0) nl else content.length
+        lineStarts += pos
+        lineEnds += end
+        if (nl < 0) break
+        pos = nl + 1
+    }
+    if (lineStarts.size < 2) return content to emptyList()
+
+    var fenceChar = '\u0000'
+    var fenceLen = 0
+    var sb: StringBuilder? = null
+    var copied = 0
+    val edits = ArrayList<IntervalEdit>()
+
+    for (i in lineStarts.indices) {
+        val raw = content.substring(lineStarts[i], lineEnds[i]).trimEnd('\r')
+        val trimmed = raw.trimStart()
+        val indent = raw.length - trimmed.length
+        val marker = fenceMarker(trimmed)
+        if (fenceLen > 0) {
+            if (marker != null && marker[0] == fenceChar && marker.length >= fenceLen && trimmed.trimEnd() == marker) {
+                fenceLen = 0
+                fenceChar = '\u0000'
+            }
+            continue
+        }
+        if (indent <= 3 && marker != null) {
+            fenceChar = marker[0]
+            fenceLen = marker.length
+            continue
+        }
+        if (i == 0 || '|' !in raw) continue
+        val prevRaw = content.substring(lineStarts[i - 1], lineEnds[i - 1]).trimEnd('\r')
+        if ('|' !in prevRaw) continue
+
+        val quoteA = QUOTE_PREFIX.find(prevRaw)?.value.orEmpty()
+        val quoteB = QUOTE_PREFIX.find(raw)?.value.orEmpty()
+        if (quoteA.count { it == '>' } != quoteB.count { it == '>' }) continue
+
+        val sepBody = raw.substring(quoteB.length).trim()
+        val sepCells = splitTableCells(sepBody) ?: continue
+        if (sepCells.isEmpty() || !sepCells.all { TABLE_SEP_CELL.matches(it) }) continue
+
+        val headerBody = prevRaw.substring(quoteA.length).trim()
+        val headerCells = splitTableCells(headerBody) ?: continue
+        if (headerCells.size < 2 || headerCells.size == sepCells.size) continue
+
+        val repairedCells = List(headerCells.size) { col ->
+            sepCells.getOrNull(col)?.trim()?.takeIf { it.isNotEmpty() } ?: "---"
+        }
+        val leadingPipe = sepBody.startsWith('|')
+        val trailingPipe = sepBody.endsWith('|')
+        val repairedBody = buildString {
+            if (leadingPipe) append('|')
+            repairedCells.forEachIndexed { idx, cell ->
+                if (idx > 0) append('|')
+                append(cell)
+            }
+            if (trailingPipe) append('|')
+        }
+        val hasCr = lineEnds[i] > lineStarts[i] && content[lineEnds[i] - 1] == '\r'
+        val replacement = quoteB + repairedBody + if (hasCr) "\r" else ""
+        val out = sb ?: StringBuilder(content.length + 32).also { sb = it }
+        out.append(content, copied, lineStarts[i])
+        val toStart = out.length
+        out.append(replacement)
+        val toEnd = out.length
+        edits += IntervalEdit(SourceSpan(lineStarts[i], lineEnds[i]), SourceSpan(toStart, toEnd), SpanRelation.REPLACED)
+        copied = lineEnds[i]
+    }
+
+    val out = sb ?: return content to emptyList()
+    if (copied < content.length) out.append(content, copied, content.length)
+    return out.toString() to edits
+}
+
+private fun fenceMarker(trimmed: String): String? {
+    val ch = trimmed.firstOrNull() ?: return null
+    if (ch != '`' && ch != '~') return null
+    val n = trimmed.takeWhile { it == ch }.length
+    if (n < 3) return null
+    if (ch == '`' && trimmed.substring(n).contains('`')) return null
+    return trimmed.substring(0, n)
+}
+
+private fun splitTableCells(line: String): List<String>? {
+    if ('|' !in line) return null
+    val start = if (line.startsWith('|')) 1 else 0
+    val end = if (line.endsWith('|') && !isOddBackslashes(line, line.length - 1)) line.length - 1 else line.length
+    if (end <= start) return null
+    val cells = ArrayList<String>()
+    var cellStart = start
+    var i = start
+    while (i < end) {
+        if (line[i] == '|' && !isOddBackslashes(line, i)) {
+            cells += line.substring(cellStart, i)
+            cellStart = i + 1
+        }
+        i++
+    }
+    cells += line.substring(cellStart, end)
+    return cells
 }

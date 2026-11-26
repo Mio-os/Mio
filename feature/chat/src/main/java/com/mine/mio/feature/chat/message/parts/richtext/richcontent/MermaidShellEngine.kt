@@ -1,6 +1,8 @@
 package com.mine.mio.feature.chat.message.parts.richtext.richcontent
 
 import android.net.Uri
+import android.os.Looper
+import android.os.MessageQueue
 import android.webkit.WebView
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebMessageCompat
@@ -9,6 +11,7 @@ import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -59,6 +62,8 @@ internal class MermaidShellEngine(
             error("此设备的 WebView 不支持 mermaid 渲染通道（WebMessageListener 缺席），该内容无法显示")
         }
         if (spec.language != "mermaid") error("html 走 B 类直载通道（T7）；本引擎只管 mermaid")
+        // 首次冷启 WebView 避开正在排队的绘制/动画帧，待主线程消息队列空闲后再实例化 Chromium 内核。
+        if (bound == null) awaitMainThreadIdle()
         val webView = ensureBound()
         awaitShellLoaded(webView)
         val reqId = "r${idGenerator.incrementAndGet()}"
@@ -118,9 +123,24 @@ internal class MermaidShellEngine(
         }
     }
 
+    private suspend fun awaitMainThreadIdle() {
+        val queue = runCatching { Looper.myQueue() }.getOrNull() ?: return
+        withTimeoutOrNull(COLD_WEBVIEW_IDLE_WAIT_MS) {
+            suspendCancellableCoroutine { cont ->
+                val handler = MessageQueue.IdleHandler {
+                    if (cont.isActive) cont.resume(Unit)
+                    false
+                }
+                queue.addIdleHandler(handler)
+                cont.invokeOnCancellation { runCatching { queue.removeIdleHandler(handler) } }
+            }
+        }
+    }
+
     private companion object {
         const val SHELL_URL = "https://appassets.androidplatform.net/assets/richcontent/mermaid-shell.html"
         const val SHELL_ORIGIN = "https://appassets.androidplatform.net"
         const val DEFAULT_ASPECT = 4f / 3f
+        const val COLD_WEBVIEW_IDLE_WAIT_MS = 250L
     }
 }

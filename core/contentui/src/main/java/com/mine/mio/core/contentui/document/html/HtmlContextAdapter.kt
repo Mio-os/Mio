@@ -109,7 +109,7 @@ private fun domNodesToBlocks(
 }
 
 private val BlockElementNames = setOf(
-    "p", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "ul", "ol", "blockquote", "hr", "table", "details", "center",
+    "p", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "ul", "ol", "blockquote", "hr", "table", "details", "center", "svg",
 ) + HtmlContainerTags
 
 private fun domElementToBlocks(
@@ -153,6 +153,7 @@ private fun domElementToBlocks(
             listOf(DocumentBlock.ListBlock(blockId, ordered, 1, tight, items, s1Span, depRevision))
         }
         "table" -> listOf(domTableToBlock(el, formulas, htmlEnabled, blockId, s1Span, depRevision, origin))
+        "svg" -> domSvgToBlock(el, htmlEnabled, blockId, s1Span, depRevision)
         "details" -> if (htmlEnabled) {
             val parts = el.detailsParts()
             val summary = parts.summary?.let { domNodesToInlines(HtmlWhitespace.trimEdges(it.childNodes()), formulas, true, origin) }.orEmpty()
@@ -216,6 +217,85 @@ private fun domTableToBlock(
     }
     val aligns = rows.firstOrNull()?.cells?.map { it.align }.orEmpty()
     return DocumentBlock.Table(blockId, aligns, rows, s1Span, depRevision)
+}
+
+private val SVG_CASE_FIXES = listOf(
+    "viewbox=" to "viewBox=",
+    "preserveaspectratio=" to "preserveAspectRatio=",
+    "gradientunits=" to "gradientUnits=",
+    "gradienttransform=" to "gradientTransform=",
+    "patternunits=" to "patternUnits=",
+    "patterncontentunits=" to "patternContentUnits=",
+    "patterntransform=" to "patternTransform=",
+    "markerwidth=" to "markerWidth=",
+    "markerheight=" to "markerHeight=",
+    "markerunits=" to "markerUnits=",
+    "refx=" to "refX=",
+    "refy=" to "refY=",
+    "spreadmethod=" to "spreadMethod=",
+    "stddeviation=" to "stdDeviation=",
+    "textlength=" to "textLength=",
+    "lengthadjust=" to "lengthAdjust=",
+    "startoffset=" to "startOffset=",
+    "basefrequency=" to "baseFrequency=",
+    "numoctaves=" to "numOctaves=",
+    "clippathunits=" to "clipPathUnits=",
+    "<lineargradient" to "<linearGradient",
+    "</lineargradient>" to "</linearGradient>",
+    "<radialgradient" to "<radialGradient",
+    "</radialgradient>" to "</radialGradient>",
+    "<clippath" to "<clipPath",
+    "</clippath>" to "</clipPath>",
+    "<textpath" to "<textPath",
+    "</textpath>" to "</textPath>",
+    "<fegaussianblur" to "<feGaussianBlur",
+    "</fegaussianblur>" to "</feGaussianBlur>",
+    "<fedropshadow" to "<feDropShadow",
+    "</fedropshadow>" to "</feDropShadow>",
+)
+
+private fun parseSvgLength(raw: String): Float {
+    val s = raw.trim().removeSuffix("px").removeSuffix("dp").trim()
+    return s.toFloatOrNull()?.takeIf { it > 0f && it.isFinite() } ?: 0f
+}
+
+private fun domSvgToBlock(
+    el: Element,
+    htmlEnabled: Boolean,
+    blockId: String,
+    s1Span: SourceSpan,
+    depRevision: Long,
+): List<DocumentBlock> {
+    if (!htmlEnabled) {
+        val text = el.text().trim()
+        return if (text.isEmpty()) emptyList() else listOf(
+            DocumentBlock.Paragraph(blockId, listOf(InlineNode.Text(text)), s1Span = s1Span, blockDependencyRevision = depRevision),
+        )
+    }
+    val clone = el.clone()
+    if (!clone.hasAttr("xmlns")) clone.attr("xmlns", "http://www.w3.org/2000/svg")
+    var w = parseSvgLength(clone.attr("width"))
+    var h = parseSvgLength(clone.attr("height"))
+    val vb = clone.attr("viewBox").ifEmpty { clone.attr("viewbox") }.trim()
+    if (vb.isNotEmpty()) {
+        val nums = vb.split(Regex("[\\s,]+")).mapNotNull { it.toFloatOrNull() }
+        if (nums.size == 4 && nums[2] > 0f && nums[3] > 0f) {
+            if (w <= 0f) w = nums[2]
+            if (h <= 0f) h = nums[3]
+        }
+    } else if (w > 0f && h > 0f) {
+        clone.attr("viewBox", "0 0 ${w.toInt()} ${h.toInt()}")
+    }
+    val doc = org.jsoup.nodes.Document("")
+    doc.outputSettings()
+        .syntax(org.jsoup.nodes.Document.OutputSettings.Syntax.xml)
+        .prettyPrint(false)
+    doc.body().appendChild(clone)
+    var xml = clone.outerHtml()
+    for ((from, to) in SVG_CASE_FIXES) {
+        if (from in xml) xml = xml.replace(from, to)
+    }
+    return listOf(DocumentBlock.SvgBlock(blockId, xml, w, h, s1Span, depRevision))
 }
 
 private fun domNodesToInlines(nodes: List<Node>, formulas: List<String>, htmlEnabled: Boolean, origin: HtmlSourceDocument): List<InlineNode> {

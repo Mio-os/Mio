@@ -26,7 +26,8 @@ import dev.chrisbanes.haze.HazeState
 // AST-first 块级渲染实现：直接分派 DocumentBlock 到原生 Compose 组件，零 Jsoup DOM 接触。
 private val BlockQuoteBarWidth = 3.dp
 private val BlockQuoteContentInset = 12.dp
-private val ListItemLevelInset = 12.dp
+private val ListBulletEndGap = 4.dp
+private const val MaxListIndentDepth = 5
 
 @Composable
 fun MarkdownDocumentBlock(
@@ -48,6 +49,7 @@ fun MarkdownDocumentBlock(
         )
         is DocumentBlock.MathBlock -> MathBlock(block.latex, modifier = Modifier.fillMaxWidth())
         is DocumentBlock.ImageBlock -> LocalContentComponents.current.Image(block.src, hazeState)
+        is DocumentBlock.SvgBlock -> MarkdownSvgBlock(block)
         is DocumentBlock.Details -> if (htmlEnabled) {
             MarkdownDetailsBlock(block, hazeState)
         } else {
@@ -143,21 +145,25 @@ private fun MarkdownListBlock(
     htmlEnabled: Boolean = false,
 ) {
     val itemSpacing = if (block.tight) 4.dp else 12.dp
+    // 递归列表已由父项 Row(bullet + Column) 自然提供线性层级缩进，禁止再叠 level*N 的平方缩进；
+    // 达到 MaxListIndentDepth 后将深层子列表扁平落在当前列内，防止极深嵌套把正文压成单字竖排。
     Column(
-        modifier = Modifier.padding(start = (level * ListItemLevelInset.value).dp, top = 2.dp, bottom = 2.dp),
+        modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
         verticalArrangement = Arrangement.spacedBy(itemSpacing),
     ) {
         block.items.forEachIndexed { idx, item ->
             val bullet = if (block.ordered) "${item.ordinal ?: (block.startNumber + idx)}. " else "• "
+            val nestedLists = if (level >= MaxListIndentDepth) item.blocks.filterIsInstance<DocumentBlock.ListBlock>() else emptyList()
+            val rowBlocks = if (nestedLists.isEmpty()) item.blocks else item.blocks.filterNot { it is DocumentBlock.ListBlock }
             Row(modifier = Modifier.padding(vertical = 1.dp)) {
                 Text(
                     text = LocalBodyFonts.current.rememberText(bullet),
                     color = MaterialTheme.textColors.link,
                     style = LocalTextStyle.current,
-                    modifier = Modifier.padding(end = 6.dp),
+                    modifier = Modifier.padding(end = ListBulletEndGap),
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(itemSpacing)) {
-                    item.blocks.forEach { child ->
+                    rowBlocks.forEach { child ->
                         if (child is DocumentBlock.ListBlock) {
                             MarkdownListBlock(child, level = level + 1, hazeState = hazeState, htmlEnabled = htmlEnabled)
                         } else {
@@ -165,6 +171,9 @@ private fun MarkdownListBlock(
                         }
                     }
                 }
+            }
+            nestedLists.forEach { child ->
+                MarkdownListBlock(child, level = level + 1, hazeState = hazeState, htmlEnabled = htmlEnabled)
             }
         }
     }

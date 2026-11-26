@@ -38,13 +38,15 @@ object HtmlDisplaySanitizer {
     private val ANY_TAG = Regex("<[^>]*>")
     private val WHITESPACE = Regex("[\\s\\uFEFF]+")
 
-    // 本端渲染不认、必须剥壳留文本的标签（figure/figcaption 归分派，不在此列）。
+    // 本端渲染不认、必须剥壳留文本的标签（figure/figcaption 归分派，svg 交原生矢量块，均不在此列）。
     private val UNWRAP_TAGS = Selector.evaluatorOf(
         "html,head,title,meta,link,base,noscript,iframe,frame,frameset,template,object,embed,applet," +
-            "svg,math,canvas,video,audio,source,track,param,select,option,optgroup,textarea,form,input,button," +
+            "math,canvas,video,audio,source,track,param,select,option,optgroup,textarea,form,input,button," +
             "label,fieldset,legend,dialog,menu,dir,marquee,blink,nobr,wbr,area,map,datalist,meter,progress," +
             "output,slot,portal,picture",
-    ) // figure/figcaption 归分派（HtmlContainerTags），不在此列
+    ) // figure/figcaption/svg 归分派，不在此列
+
+    private val SVG_DANGEROUS_TAGS = Selector.evaluatorOf("script,foreignobject")
 
     fun sanitize(
         document: Document,
@@ -94,6 +96,7 @@ object HtmlDisplaySanitizer {
             }
             if (!changed) break
         }
+        sanitizeSvgElements(body)
 
         // 空白不动：\n/空格/br 一律原样留在 DOM（守恒与导出的源真相）；折叠与 trim 在渲染层
 
@@ -103,6 +106,21 @@ object HtmlDisplaySanitizer {
         val fallback = lost > CONSERVE_MARGIN && visibleText * 3 < expectedText
         if (fallback) anomalies += "conserve-fallback(expected=$expectedText,visible=$visibleText)"
         return SanitizedDisplay(css, expectedText, visibleText, anomalies, fallback)
+    }
+
+    private fun sanitizeSvgElements(body: Element) {
+        body.getElementsByTag("svg").forEach { svg ->
+            svg.select(SVG_DANGEROUS_TAGS).forEach { it.remove() }
+            svg.allElements.forEach { el ->
+                val drop = el.attributes().asList()
+                    .filter { attr ->
+                        val k = attr.key.lowercase()
+                        k.startsWith("on") || ((k == "href" || k == "xlink:href") && attr.value.trim().startsWith("javascript:", ignoreCase = true))
+                    }
+                    .map { it.key }
+                drop.forEach(el::removeAttr)
+            }
+        }
     }
 
     // document.head() 子节点前移进 body 首部（保顺序），消除「head 隐形桶」。
