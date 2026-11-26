@@ -41,7 +41,7 @@ internal fun timelineVisibleRows(
             row.copy(decoration = row.decoration.copy(surfaceRole = SurfaceRole.NONE)) else row
         if (payload is RowPayload.ChromePayload && payload.tag == "header" && message.id in flowMessages) {
             visible += ChatRow(RowKey(message.id, PartKey.Body(-3), "flow"), RowContentType.TOOL_ITEM,
-                row.payloadRevision, SourceSpan.EMPTY, GroupDecoration(message.id + "/flow", SurfaceRole.PROCESS_CARD, 0, true, true),
+                row.payloadRevision, SourceSpan.EMPTY, GroupDecoration(message.id, SurfaceRole.ASSISTANT_BODY, 0, true, true),
                 RowPayload.ChromePayload("flow"))
         }
     }

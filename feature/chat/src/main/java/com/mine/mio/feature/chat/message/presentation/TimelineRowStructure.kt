@@ -56,7 +56,7 @@ internal fun structureTimelineRows(rows: List<ChatRow>, messages: List<ChatMessa
             lastInGroup += members.last().key
             headers[first.key] = first.copy(key = headerKey, contentType = RowContentType.HEADER,
                 payloadRevision = members.maxOf { it.payloadRevision }, s1Span = SourceSpan.EMPTY,
-                decoration = GroupDecoration(id, SurfaceRole.PROCESS_CARD, 0, true, false),
+                decoration = GroupDecoration(message.id, SurfaceRole.ASSISTANT_BODY, 0, true, false),
                 payload = RowPayload.ChromePayload("process:$id"))
         }
     }
@@ -70,7 +70,7 @@ internal fun structureTimelineRows(rows: List<ChatRow>, messages: List<ChatMessa
             headers[row.key]?.let(output::add)
             val group = owners[row.key]
             val decorated = if (group == null) row else row.copy(decoration =
-                GroupDecoration(group, SurfaceRole.PROCESS_CARD, 0, false, row.key in lastInGroup))
+                GroupDecoration(message.id, SurfaceRole.ASSISTANT_BODY, 0, false, row.key in lastInGroup))
             output += boundedTimelineRows(decorated)
         }
         if (messageRows.none { it.key.partKey == PartKey.Body(-2) && it.key.blockSlotId == "footer" }) {

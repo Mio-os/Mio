@@ -46,7 +46,8 @@ enum class RowContentType {
     GENERATING_INDICATOR,
 }
 
-// 表面归属角色：禁止仅按 messageId 合框，必须区分正文泡/过程卡/透明装饰区。
+// 外壳归属独立于过程折叠所有权。助手的过程与正文共用 ASSISTANT_BODY；
+// 头像/操作等透明区仍为 NONE，独立卡片可使用 PROCESS_CARD。
 enum class SurfaceRole { NONE, USER_BUBBLE, ASSISTANT_BODY, PROCESS_CARD }
 
 // 表面修饰元信息：同时满足 D2（分片表面）与 D3（视口内共享表面）两种候选策略的归组契约。

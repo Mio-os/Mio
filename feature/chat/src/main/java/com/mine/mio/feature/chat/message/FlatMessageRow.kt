@@ -106,7 +106,7 @@ private fun flatRowInsets(row: ChatRow, role: ChatRole, modifier: Modifier): Mod
     } else 0.dp
     // The surface edge exists independently of a new row's staged content. Moving the last
     // edge between logical rows therefore never removes the old inset for an empty frame.
-    return modifier.then(if (user) Modifier else Modifier.fillMaxWidth()).padding(bottom = bottom)
+    return modifier.then(if (user) Modifier.messageSurfaceWidth(row) else Modifier.fillMaxWidth()).padding(bottom = bottom)
         .streamBlockEntry(entry).rowContentPlaced(source)
         .padding(start = Dimens.spacingM, end = Dimens.spacingM, top = top)
 }

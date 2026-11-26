@@ -71,7 +71,7 @@ internal fun MessageTimelinePage(
     val projection = rememberTimelineProjection(messages, generating, sid, newerCount, config, skin, macroEvaluator,
         consumer, baseline, following, visibleSources, beforeCommit = { mounted?.beforeSemanticCommit() })
     val timeline = projection.timeline
-    if (timeline.rows.isEmpty()) {
+    if (timeline.rows.isEmpty() && !timeline.initialReady) {
         TimelineLoading(messages, config, modifier, innerPadding, contentTopInset)
         return
     }

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -28,9 +30,11 @@ import com.mine.mio.feature.chat.message.parts.DeliverableBar
 import com.mine.mio.feature.chat.message.parts.FlowProcessRow
 import com.mine.mio.feature.chat.message.parts.FoldHeader
 import com.mine.mio.feature.chat.message.parts.segmentActivityOf
+import com.mine.mio.feature.chat.message.presentation.reportRowResourceReady
 
 private val FlatHeaderGap = 8.dp
 private val FlatChromeGap = 2.dp
+private val FlatLoadingIndicatorSize = 16.dp
 private const val FlatChromeEnterMs = 220
 private const val FlatChromeExitMs = 300
 
@@ -55,6 +59,10 @@ internal fun FlatMessageChrome(
     DisableSelection {
         Column(modifier.fillMaxWidth(), horizontalAlignment = if (isUser) Alignment.End else Alignment.Start) {
             when {
+                tag == "loading" -> {
+                    reportRowResourceReady(tag, ready = false)
+                    CircularProgressIndicator(Modifier.size(FlatLoadingIndicatorSize), strokeWidth = 2.dp)
+                }
                 tag.startsWith("process:") -> FoldHeader(segmentActivityOf(processSteps), processExpanded, onProcessToggle)
                 tag == "flow" -> flowRun?.let { FlowProcessRow(it) }
                 tag == "trigger" || tag == "header" && trigger -> {
