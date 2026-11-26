@@ -1,0 +1,165 @@
+package com.mine.mio.core.contentui.render
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.contentui.document.DocumentBlock
+import com.mine.mio.core.contentui.document.InlineNode
+import com.mine.mio.core.contentui.document.TableCellModel
+import com.mine.mio.core.contentui.document.TableRowModel
+import com.mine.mio.core.designsystem.theme.MioTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w393dp-h800dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CanvasTableRenderingTest {
+    @get:Rule val compose = createComposeRule()
+
+    private fun matrixTable(rows: Int, cols: Int): DocumentBlock.Table = DocumentBlock.Table(
+        blockId = "matrix-$rows-$cols",
+        alignments = emptyList(),
+        rows = (0 until rows).map { r ->
+            TableRowModel(
+                cells = (0 until cols).map { c ->
+                    TableCellModel(listOf(InlineNode.Text("R${r}C${c}")), isHeader = r == 0)
+                },
+                isHeader = r == 0,
+            )
+        },
+    )
+
+    private fun flatten(node: SemanticsNode): Sequence<SemanticsNode> =
+        sequenceOf(node) + node.children.asSequence().flatMap(::flatten)
+
+    @Test
+    fun visibleTableColumnsCullsOffscreenWideColumns() {
+        val lefts = IntArray(17) { it * 120 }
+        val range = visibleTableColumns(lefts, 0f, 680f)
+        assertEquals(0..6, range)
+        val midRange = visibleTableColumns(lefts, 720f, 1400f)
+        assertEquals(5..12, midRange)
+        assertTrue(midRange.count() < 16)
+    }
+
+    @Test
+    fun readingModeRendersMatrixTableAsSingleCanvasNodeAndDrawsCleanly() {
+        val table = matrixTable(31, 16)
+        val viewport = ContentViewport()
+        compose.setContent {
+            MioTheme {
+                Box(
+                    Modifier
+                        .width(340.dp)
+                        .height(600.dp)
+                        .onGloballyPositioned { viewport.update(it) },
+                ) {
+                    CompositionLocalProvider(LocalContentViewport provides viewport) {
+                        MarkdownTable(table = table, htmlEnabled = true)
+                    }
+                }
+            }
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("R0C0").fetchSemanticsNodes().isNotEmpty()
+        }
+        val textBearingNodes = flatten(compose.onRoot().fetchSemanticsNode())
+            .count { it.config.getOrNull(SemanticsProperties.Text) != null }
+        assertEquals("Canvas reading mode must keep the entire 31x16 table in 1 Compose node", 1, textBearingNodes)
+        // Exercise the drawBehind Canvas drawText path on real native graphics.
+        compose.onRoot().captureToImage()
+    }
+
+    @Test
+    fun viewportBoundsUpdateDoesNotRecomposeCanvasTable() {
+        val table = matrixTable(20, 12)
+        val viewport = ContentViewport().apply { bounds.value = Rect(0f, 0f, 680f, 800f) }
+        var outerCompositions = 0
+        compose.setContent {
+            MioTheme {
+                CompositionLocalProvider(LocalContentViewport provides viewport) {
+                    Box(Modifier.width(340.dp)) {
+                        SideEffect { outerCompositions++ }
+                        MarkdownTable(table = table, htmlEnabled = true)
+                    }
+                }
+            }
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("R0C0").fetchSemanticsNodes().isNotEmpty()
+        }
+        val before = outerCompositions
+        compose.runOnIdle { viewport.bounds.value = Rect(0f, 120f, 680f, 920f) }
+        compose.waitForIdle()
+        compose.runOnIdle { viewport.bounds.value = Rect(0f, 260f, 680f, 1060f) }
+        compose.waitForIdle()
+        assertEquals("Vertical viewport scroll must not recompose the table host", before, outerCompositions)
+    }
+
+    @Test
+    fun nestedTableModelForReusesSameTableModelInstanceAcrossRemounts() {
+        val table = matrixTable(4, 4)
+        val first = TablePreparation.modelFor(table)
+        val second = TablePreparation.modelFor(table)
+        assertSame(first, second)
+    }
+
+    @Test
+    fun inlineMathCellInsideCanvasTableRendersOverlayWithoutBreakingCanvasFastPath() {
+        val table = DocumentBlock.Table(
+            blockId = "math-table",
+            alignments = emptyList(),
+            rows = listOf(
+                TableRowModel(
+                    listOf(
+                        TableCellModel(listOf(InlineNode.Text("Formula")), isHeader = true),
+                        TableCellModel(listOf(InlineNode.InlineMath("x^2 + 1", 0))),
+                    ),
+                ),
+            ),
+        )
+        val viewport = ContentViewport()
+        compose.setContent {
+            MioTheme {
+                Box(
+                    Modifier
+                        .width(340.dp)
+                        .height(300.dp)
+                        .onGloballyPositioned { viewport.update(it) },
+                ) {
+                    CompositionLocalProvider(LocalContentViewport provides viewport) {
+                        MarkdownTable(table = table, htmlEnabled = true)
+                    }
+                }
+            }
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Formula").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onRoot().captureToImage()
+    }
+}

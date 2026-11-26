@@ -3111,7 +3111,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   ├── InlineSignatureIndex.kt · 后台行内签名、稳定资格与当前段落槽索引。
 │   │       │   │   │   ├── ParagraphPreparation.kt · 段落语义环境、只保留当前稿的准备槽与行内占位。
 │   │       │   │   │   ├── CodeLineIndex.kt · 完整代码行偏移、行组窗口及后台共享索引仓。
-│   │       │   │   │   ├── TablePreparation.kt · 单元格文本、统一列宽、行高与环境几何缓存。
+│   │       │   │   │   ├── TablePreparation.kt · 单元格 TextLayoutResult、列宽/列偏移、行高与嵌套表模型缓存。
 │   │       │   │   │   ├── StableText.kt · 稳定文本节点、基线拼接和显示列表复用。
 │   │       │   │   │   ├── StableTextLayout.kt · 按真实折行冻结样式文本、双向语义与来源分隔。
 │   │       │   │   │   ├── MarkdownContent.kt · 后台冷准备、文档 owner 订阅与同源终稿提升。
@@ -3124,7 +3124,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   ├── MarkdownParagraphText.kt · 语义环境、owner 当前段落复用与后台样式准备。
 │   │       │   │   │   ├── MarkdownParseCache.kt · 稳定块产物、语义复用及数量/字节双预算成品仓。
 │   │       │   │   │   ├── MarkdownSvgBlock.kt · 内嵌 SVG 块原生渲染（复用全局 Coil SvgDecoder，免 WebView）。
-│   │       │   │   │   ├── MarkdownTable.kt · 后台几何接入与宿主可见行原生布局。
+│   │       │   │   │   ├── MarkdownTable.kt · 阅读态单节点 Canvas 2D 裁剪直绘（0 滚动重组）与选字态轻 Text 布局。
 │   │       │   │   │   ├── MathBlock.kt · 块公式布局容器。
 │   │       │   │   │   ├── MathText.kt · 既有公式引擎的内容绘制入口。
 │   │       │   │   │   ├── PlainContentText.kt · 共用稳定文本布局和字体择槽，活动尾不写成品仓。
@@ -3151,6 +3151,7 @@ Mio/  (D:\Mine\MineChat)
 │   │               ├── PreparedBlockReuseTest.kt · 百次追加产物身份、段落 owner 槽和可见行范围。
 │   │               ├── HighlightReuseTest.kt · 中间稿不逐出成品、长来源保色与配色失效。
 │   │               ├── StableTextLayoutTest.kt · 真实折行、双向文字、CRLF、链接和样式失效。
+│   │               ├── CanvasTableRenderingTest.kt · 表格单节点 Canvas 直绘、横向列裁剪、零滚动重组与行内公式叠加回归。
 │   │               ├── StableTextRenderingTest.kt · 稳定段排版/绘制计数及 500 行表格增量测量。
 │   │               ├── BodyPagingTest.kt · BodyPaging 回归测试。
 │   │               ├── HtmlStyleTest.kt · HtmlStyle 回归测试。
