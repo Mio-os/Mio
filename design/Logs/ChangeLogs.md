@@ -1,3 +1,9 @@
+## 2026-11-26 · 统一聊天 Release 覆盖装机
+
+- 按用户指令，使用 `adb -s ca772abf install -r` 将 `mio-release-20261126-10-27.apk` 覆盖安装到 RMX3823（Android 16 / SDK 36），ADB 返回 Success，数据保留。
+- 读取设备包信息确认 `com.mine.mio` 版本 `0.1 (1)`、`lastUpdateTime=2026-11-26 10:35:09`；记录在 `out/chat-unified-release-20261126/install.log / installed-package.log / artifact.json`。未打开、操作或检查 UI。
+- 同步 K2 交付信息、滚动责任地图、分家 U08 与全局 #123；业务代码和原方案未改。
+
 ## 2026-11-26 · 统一聊天链路 Release 出包
 
 - 按用户“先出包”指令构建当前工作区 `:app:assembleRelease`，构建通过，Release Lint 无错误/警告；未触发设备 Profile/UI 采集，未改变业务逻辑或 Home 返回判据。
