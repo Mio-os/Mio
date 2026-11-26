@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message
 
+import com.mine.mio.core.contentui.diagnostics.RichPerfProbe
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect

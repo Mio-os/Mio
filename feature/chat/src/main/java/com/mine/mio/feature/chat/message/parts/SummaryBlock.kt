@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message.parts
 
+import com.mine.mio.core.contentui.render.respectMessageSurface
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,7 +38,6 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.LocalListAnchor
-import dev.chrisbanes.haze.HazeState
 
 // 摘要卡私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7；与思考卡同族）
 private val SummaryCardShape = RoundedCornerShape(16.dp)

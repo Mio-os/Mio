@@ -43,7 +43,7 @@ import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.SavedScroll
 import com.mine.mio.feature.chat.message.SavedScrollStore
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownDiskStore
+import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import org.junit.Assert.assertEquals

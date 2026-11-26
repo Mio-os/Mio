@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message.parts
 
+import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -35,7 +36,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.repository.MediaImageSize

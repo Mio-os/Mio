@@ -40,7 +40,7 @@ import com.mine.mio.core.model.ReceiptPlacement
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.parts.ChatPartsDimens
 import com.mine.mio.feature.chat.message.parts.RevealBox
-import com.mine.mio.feature.chat.message.parts.respectMessageSurface
+import com.mine.mio.core.contentui.render.respectMessageSurface
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

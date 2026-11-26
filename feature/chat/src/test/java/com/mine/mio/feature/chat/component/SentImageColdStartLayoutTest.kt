@@ -27,7 +27,7 @@ import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownDiskStore
+import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import java.io.File

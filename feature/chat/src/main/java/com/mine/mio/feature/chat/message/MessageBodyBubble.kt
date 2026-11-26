@@ -7,14 +7,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.feature.chat.message.parts.TextPart
-import com.mine.mio.feature.chat.message.parts.respectMessageSurface
-import dev.chrisbanes.haze.HazeState
+import com.mine.mio.core.contentui.render.respectMessageSurface
 
 // 用户消息正文容器（primaryContainer 气泡样式）；气泡关闭时透明。
 // 助手正文容器已随旧渲染路径退役（2026-11-09）——助手正文直排气泡内，见 BubbleParts。

@@ -12,7 +12,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Density
-import com.mine.mio.feature.chat.message.parts.LocalBodyStreaming
+import com.mine.mio.core.contentui.render.LocalBodyStreaming
 
 internal data class ReadBlockKey(val message: String, val part: Int, val ordinal: Int)
 internal data class ReadPart(val message: String, val part: Int)

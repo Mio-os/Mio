@@ -16,7 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.feature.chat.message.parts.LocalBodyStreaming
+import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

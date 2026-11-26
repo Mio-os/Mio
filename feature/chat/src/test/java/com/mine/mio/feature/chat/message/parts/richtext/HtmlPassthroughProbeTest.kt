@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
+import com.mine.mio.core.contentui.document.flavour
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 import org.intellij.markdown.html.HtmlGenerator
 import org.intellij.markdown.parser.MarkdownParser

@@ -10,8 +10,8 @@ import androidx.compose.runtime.compositionLocalOf
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownParseCache
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownArtifact
+import com.mine.mio.core.contentui.render.MarkdownParseCache
+import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
 import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
 import com.mine.mio.feature.chat.message.parts.MessagePartBlock
@@ -20,7 +20,7 @@ import com.mine.mio.feature.chat.message.parts.isVisibleAssistantBlock
 import com.mine.mio.feature.chat.message.parts.readPartIndex
 import com.mine.mio.feature.chat.message.parts.withInlineSearchCitations
 import com.mine.mio.feature.chat.message.parts.richtext.BodyBlocksPerFrame
-import com.mine.mio.feature.chat.message.parts.richtext.bodyPageEnd
+import com.mine.mio.core.contentui.render.bodyPageEnd
 import com.mine.mio.feature.chat.message.parts.richtext.bodyPageStart
 
 private const val MinHistoryBodyChars = 2_048

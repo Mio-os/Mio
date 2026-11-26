@@ -1,5 +1,8 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
+import com.mine.mio.core.contentui.render.BodyPageCharBudget
+import com.mine.mio.core.contentui.render.BodyPageMaxBlocks
+import com.mine.mio.core.contentui.render.MarkdownArtifact
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding

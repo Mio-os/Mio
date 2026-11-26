@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat.message.parts
 
+import com.mine.mio.core.contentui.render.LocalBodyStreaming
+import com.mine.mio.core.contentui.render.respectMessageSurface
 import androidx.a2ui.model.protocol.A2uiCreateSurfaceMessage
 import androidx.a2ui.model.protocol.A2uiDeleteSurfaceMessage
 import androidx.compose.animation.animateContentSize

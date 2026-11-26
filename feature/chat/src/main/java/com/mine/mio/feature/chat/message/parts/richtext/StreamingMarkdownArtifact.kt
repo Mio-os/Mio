@@ -1,60 +1,53 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import com.mine.mio.core.contentui.render.MarkdownArtifact
+import com.mine.mio.core.contentui.ContentState
+import com.mine.mio.core.contentui.render.MarkdownParseCache
+import com.mine.mio.core.contentui.render.TerminalMarkdownSource
+import com.mine.mio.core.contentui.render.rememberMarkdownContent
 import com.mine.mio.feature.chat.message.ReadPart
-import kotlinx.coroutines.flow.conflate
+import com.mine.mio.feature.chat.message.LocalContentDocumentKey
+import com.mine.mio.feature.chat.message.contentDocumentKey
+import com.mine.mio.feature.chat.message.document.PartKey
+import java.util.UUID
 
-// 历史列表首绑读缓存，未命中时后台解析；流式中间稿不回写共享 LRU，收尾定稿原位转正入库防闪烁。
+/** Chat supplies identity; the public session owns preparation, cache hits and every commit. */
 @Composable
-internal fun rememberMarkdownArtifact(
+internal fun rememberChatMarkdownContent(
     content: String,
     latex: Boolean,
     streaming: Boolean,
     parseInBackground: Boolean,
-    finishing: Boolean,
     part: ReadPart?,
-): MarkdownArtifact? {
-    val previous = remember(part, latex) { PresentedStreamArtifact(latex) }
-    if (!streaming) {
-        val settled = remember(previous, content) {
-            previous.get(content)?.also { MarkdownParseCache.put(content, latex, it) }
-        }
-        if (!parseInBackground) return remember(content, latex) {
-            settled ?: parseToArtifactCached(content, latex)
-        }
-        var cached by remember(content, latex) { mutableStateOf(settled ?: MarkdownParseCache.get(content, latex)) }
-        LaunchedEffect(content, latex) {
-            if (cached == null) cached = loadMarkdownArtifact(content, latex)
-        }
-        return cached
+    prepared: MarkdownArtifact?,
+): ContentState<MarkdownArtifact> {
+    if (!streaming && prepared?.sourceText == content) MarkdownParseCache.put(content, latex, prepared)
+    val provided = LocalContentDocumentKey.current
+    val key = remember(provided, part.takeIf { provided == null }) {
+        provided ?: part?.let { contentDocumentKey(it.message, PartKey.Body(it.part)) } ?: UUID.randomUUID().toString()
     }
-    var loaded by remember(previous) {
-        val initial = previous.get(content) ?: if (parseInBackground) {
-            MarkdownParseCache.get(content, latex)
-        } else {
-            parseToArtifactCached(content, latex, cacheResult = false)
-        }
-        mutableStateOf(initial?.also { previous.set(content, it) })
-    }
-    if (part != null) DisposableEffect(previous) {
-        previous.mount(part)
-        onDispose { previous.unmount(part) }
-    }
-    val latestContent by rememberUpdatedState(content)
-    LaunchedEffect(previous, finishing) {
-        if (finishing) return@LaunchedEffect
-        snapshotFlow { latestContent }.conflate().collect { text ->
-            loaded = previous.get(text) ?: loadMarkdownArtifact(text, latex, cacheResult = false)
-                .also { previous.set(text, it) }
+    return rememberMarkdownContent(content, key, latex, streaming, parseInBackground,
+        attachTerminalSource = part?.let { { source -> MountedMarkdownSources.attach(key, source) } },
+    )
+}
+
+/** A host lookup only: it owns no draft, revision, compiler or commit slot. */
+internal object MountedMarkdownSources {
+    private val mounted = mutableMapOf<String, MutableList<TerminalMarkdownSource>>()
+
+    fun attach(part: String, source: TerminalMarkdownSource): AutoCloseable {
+        synchronized(mounted) { mounted.getOrPut(part) { mutableListOf() }.add(source) }
+        return AutoCloseable {
+            synchronized(mounted) {
+                mounted[part]?.let { list -> if (list.remove(source) && list.isEmpty()) mounted.remove(part) }
+            }
         }
     }
-    return loaded
+
+    fun prepareFinal(key: String, text: String, latex: Boolean): MarkdownArtifact? {
+        val sources = synchronized(mounted) { mounted[key]?.toList().orEmpty() }
+        return sources.firstNotNullOfOrNull { it.prepareTerminalIfCurrent(text, latex) }
+    }
 }

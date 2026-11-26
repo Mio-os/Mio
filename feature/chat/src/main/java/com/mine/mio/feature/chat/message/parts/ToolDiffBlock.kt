@@ -54,7 +54,7 @@ internal fun ToolDiffBlock(diff: ToolDiff, hazeState: HazeState? = null, modifie
     val context = LocalContext.current
     // 提示条通道直取全局态
     val snackbar = rememberAppSnackbarState()
-    val copiedTip = stringResource(R.string.chat_copied)
+    val copiedTip = stringResource(com.mine.mio.core.contentui.R.string.chat_copied)
 
     fun copyDiff() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

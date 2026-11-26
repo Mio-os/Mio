@@ -16,10 +16,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -51,6 +51,7 @@ class ExpansionReadyLayoutTest {
         val fixture = mount(LargeBody, ready = true)
         val before = fixture.position()
         open()
+        awaitContent(fixture)
         assertCompletedLargeExpansion(fixture, before)
     }
 
@@ -66,7 +67,7 @@ class ExpansionReadyLayoutTest {
         assertTrue("Pending content must expose the explicit-return affordance", fixture.scroll.awaitingExpansion)
         assertFalse(fixture.scroll.canFollow)
         compose.runOnIdle { fixture.ready.complete(Unit) }
-        compose.waitForIdle()
+        awaitContent(fixture)
         assertCompletedLargeExpansion(fixture, before)
     }
 
@@ -74,7 +75,7 @@ class ExpansionReadyLayoutTest {
         val fixture = mount("small", ready = false)
         open()
         compose.runOnIdle { fixture.ready.complete(Unit) }
-        compose.waitForIdle()
+        awaitContent(fixture)
         assertTrue(fixture.scroll.follow.isFollowing)
         assertFalse(fixture.scroll.expanding)
         assertTrue(fixture.scroll.canFollow)
@@ -90,7 +91,7 @@ class ExpansionReadyLayoutTest {
             fixture.scroll.requestBottom()
             fixture.ready.complete(Unit)
         }
-        compose.waitForIdle()
+        awaitContent(fixture)
         assertTrue("The old reveal must not undo the newer return", fixture.scroll.follow.isFollowing)
         assertFalse(fixture.scroll.expanding)
         assertFalse(fixture.scroll.awaitingExpansion)
@@ -109,17 +110,18 @@ class ExpansionReadyLayoutTest {
         assertFalse(fixture.scroll.expanding)
         assertFalse(fixture.scroll.awaitingExpansion)
         compose.runOnIdle { fixture.ready.complete(Unit) }
-        compose.waitForIdle()
+        awaitContent(fixture)
         assertCompletedLargeExpansion(fixture, before)
     }
 
     @Test fun aLaterAutomaticBodyUpdateDoesNotReopenTheClickTransaction() {
         val fixture = mount("small", ready = true)
         open()
+        awaitContent(fixture)
         assertTrue(fixture.scroll.follow.isFollowing)
         assertFalse(fixture.scroll.expanding)
         compose.runOnIdle { fixture.body = LargeBody }
-        compose.waitForIdle()
+        awaitContent(fixture)
         assertTrue("A model update is not another manual expansion", fixture.scroll.follow.isFollowing)
         assertFalse(fixture.scroll.expanding)
         assertTrue(fixture.height() > 500)
@@ -177,6 +179,14 @@ class ExpansionReadyLayoutTest {
 
     private fun open() {
         compose.onNodeWithText("open detail").performSemanticsAction(SemanticsActions.OnClick) { it() }
+        compose.waitForIdle()
+    }
+
+    private fun awaitContent(fixture: Fixture) {
+        val marker = compose.runOnIdle { fixture.body.lineSequence().first() }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText(marker, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.waitForIdle()
     }
 

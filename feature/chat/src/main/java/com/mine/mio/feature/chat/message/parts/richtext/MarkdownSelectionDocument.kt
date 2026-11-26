@@ -1,11 +1,12 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
+import com.mine.mio.core.contentui.render.MathBlock
+import com.mine.mio.core.contentui.render.loadMarkdownArtifact
 import com.mine.mio.feature.chat.message.MessageSelectionBody
+import com.mine.mio.core.contentui.document.DocumentBlock
+import com.mine.mio.core.contentui.document.inlinesSelectionText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.jsoup.nodes.Element
-import org.jsoup.nodes.Node
-import org.jsoup.nodes.TextNode
 
 /** Clipboard representation of the display document, independent of the current page window. */
 internal suspend fun wholeMarkdownSelectionText(body: MessageSelectionBody): String = withContext(Dispatchers.Default) {
@@ -13,50 +14,48 @@ internal suspend fun wholeMarkdownSelectionText(body: MessageSelectionBody): Str
     val parts = mutableListOf<String>()
     for (source in body.parts) {
         val artifact = loadMarkdownArtifact(source, latex = body.latexEnabled)
-        parts.appendMarkdownSelectionBlocks(artifact.blocks, artifact)
+        parts.appendMarkdownSelectionBlocks(artifact.blocks)
     }
     parts.joinToString("\n")
 }
 
-private fun MutableList<String>.appendMarkdownSelectionBlocks(nodes: List<Node>, artifact: MarkdownArtifact) {
-    val inline = mutableListOf<Node>()
-    fun flush() {
-        HtmlWhitespace.runNodes(inline).selectionInlineText(artifact).takeIf { it.isNotBlank() }?.let(::add)
-        inline.clear()
-    }
-    for (node in nodes) {
-        if (node !is Element || node.normalName() !in ClipboardBlockTags) {
-            inline += node
-            continue
-        }
-        flush()
-        when (node.normalName()) {
-            "pre" -> add((artifact.codeBlocks[node] ?: markdownCodeSource(node)).code)
-            "table" -> (artifact.tables[node] ?: buildTableModel(node))?.cells?.forEach { cell ->
-                HtmlWhitespace.trimEdges(cell.nodes).selectionInlineText(artifact).takeIf { it.isNotBlank() }?.let(::add)
-            }
-            "ul", "ol" -> node.children().filter { it.normalName() == "li" }.forEachIndexed { index, item ->
-                add(if (node.normalName() == "ol") "${index + 1}. " else "• ")
-                appendMarkdownSelectionBlocks(item.childNodes(), artifact)
-            }
-            else -> appendMarkdownSelectionBlocks(node.childNodes(), artifact)
-        }
-    }
-    flush()
+internal fun blocksSelectionText(blocks: List<DocumentBlock>): String {
+    val lines = ArrayList<String>(blocks.size * 2)
+    lines.appendMarkdownSelectionBlocks(blocks)
+    return lines.joinToString("\n")
 }
 
-private val ClipboardBlockTags = HtmlDispatchBlockTags + setOf("summary", "li", "section", "article")
-
-private fun List<Node>.selectionInlineText(artifact: MarkdownArtifact): String = buildString {
-    for (node in this@selectionInlineText) {
-        when (node) {
-            is TextNode -> append(restoreMarkdownSelectionMath(HtmlWhitespace.collapseText(node.wholeText), artifact.formulas))
-            is Element -> when (node.normalName()) {
-                "br" -> append('\n')
-                "img" -> Unit
-                "code", "kbd", "samp", "tt" -> append(node.wholeText())
-                else -> append(node.childNodes().selectionInlineText(artifact))
+private fun MutableList<String>.appendMarkdownSelectionBlocks(blocks: List<DocumentBlock>) {
+    for (block in blocks) {
+        when (block) {
+            is DocumentBlock.Paragraph -> {
+                inlinesSelectionText(block.inlines).takeIf { it.isNotBlank() }?.let(::add)
             }
+            is DocumentBlock.Heading -> {
+                inlinesSelectionText(block.inlines).takeIf { it.isNotBlank() }?.let(::add)
+            }
+            is DocumentBlock.CodeFence -> add(block.code)
+            is DocumentBlock.MathBlock -> add("\$\$${block.latex}\$\$")
+            is DocumentBlock.Table -> {
+                for (row in block.rows) {
+                    for (cell in row.cells) {
+                        inlinesSelectionText(cell.inlines).takeIf { it.isNotBlank() }?.let(::add)
+                    }
+                }
+            }
+            is DocumentBlock.ListBlock -> {
+                block.items.forEachIndexed { index, item ->
+                    add(if (block.ordered) "${item.ordinal ?: (block.startNumber + index)}. " else "• ")
+                    appendMarkdownSelectionBlocks(item.blocks)
+                }
+            }
+            is DocumentBlock.Blockquote -> appendMarkdownSelectionBlocks(block.children)
+            is DocumentBlock.Details -> {
+                inlinesSelectionText(block.summary).takeIf { it.isNotBlank() }?.let(::add)
+                appendMarkdownSelectionBlocks(block.children)
+            }
+            is DocumentBlock.StyledContainer -> appendMarkdownSelectionBlocks(block.children)
+            is DocumentBlock.ImageBlock, is DocumentBlock.ThematicBreak -> Unit
         }
     }
 }

@@ -14,7 +14,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.mine.mio.feature.chat.message.parts.LocalBodyStreaming
+import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.HomeProcessMotion
 import com.mine.mio.feature.chat.message.parts.LocalHomeProcessRecovery
 

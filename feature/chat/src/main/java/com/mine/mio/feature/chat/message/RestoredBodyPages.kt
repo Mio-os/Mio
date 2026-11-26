@@ -12,8 +12,8 @@ import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.parts.groupMessageParts
 import com.mine.mio.feature.chat.message.parts.readPartIndex
 import com.mine.mio.feature.chat.message.parts.richtext.BodyBlocksPerFrame
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownArtifact
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownParseCache
+import com.mine.mio.core.contentui.render.MarkdownArtifact
+import com.mine.mio.core.contentui.render.MarkdownParseCache
 import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -22,7 +22,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import com.mine.mio.feature.chat.message.parts.richtext.bodyPageEnd
+import com.mine.mio.core.contentui.render.bodyPageEnd
 import com.mine.mio.feature.chat.message.parts.richtext.bodyPageStart
 
 internal enum class ReadSlice { Head, Part, Body, Tail, LoadBefore, LoadAfter }

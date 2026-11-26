@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat.message.parts
 
+import com.mine.mio.core.contentui.component.ReportExpansionReady
+import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,13 +16,14 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.contentui.CodeContent
 import com.mine.mio.core.contentui.ContentCompiler
 import com.mine.mio.core.contentui.ContentInput
+import com.mine.mio.core.contentui.JsonContentCompiler
 import com.mine.mio.core.contentui.PreparedCode
-import com.mine.mio.core.contentui.prepareJson
 import com.mine.mio.core.contentui.rememberContentState
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.LocalReadPart
+import com.mine.mio.feature.chat.message.LocalContentDocumentKey
 import com.mine.mio.feature.chat.message.streamContentSize
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownCodeBlock
+import com.mine.mio.core.contentui.render.MarkdownCodeBlock
 import dev.chrisbanes.haze.HazeState
 
 // 工具详情只拥有分区外观和展开回执；格式化、异步保稿和提交交给公共内容层。
@@ -37,7 +40,7 @@ internal fun ToolSection(title: String, content: @Composable () -> Unit) {
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.textColors.tertiary,
         )
-        content()
+        com.mine.mio.feature.chat.message.parts.richtext.ChatContentEnvironment { content() }
     }
 }
 
@@ -52,11 +55,13 @@ internal fun ToolJsonSection(
     sourceFinished: Boolean = true,
 ) {
     ToolSection(title = title) {
-        val input = ContentInput("${LocalReadPart.current}/$documentKey", body, sourceFinished)
-        val state = rememberContentState(input, ContentCompiler { request ->
+        val owner = LocalContentDocumentKey.current ?: LocalReadPart.current?.message
+        val input = ContentInput("$owner/$documentKey", body, sourceFinished)
+        val compiler = if (load == null) JsonContentCompiler else ContentCompiler { request ->
             val source = request.input.text
-            if (load == null) prepareJson(source) else PreparedCode(source, load(source), "json")
-        })
+            PreparedCode(source, load(source), "json")
+        }
+        val state = rememberContentState(input, compiler)
         val ready = state.committed?.request?.input == input
         val shown = if (state.failure != null) body else state.committed?.value?.text.orEmpty()
         ReportExpansionReady(identity = body, ready = ready || state.failure != null)

@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
+import com.mine.mio.core.contentui.document.parser
 import com.hrm.latex.parser.IncrementalLatexParser
 import com.hrm.latex.parser.model.LatexNode
 import org.junit.jupiter.api.Assertions.assertDoesNotThrow

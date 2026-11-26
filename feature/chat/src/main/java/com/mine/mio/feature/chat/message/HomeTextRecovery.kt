@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.contentui.PreparedContent
+import com.mine.mio.core.contentui.contentPlacement
 
 /** A source checkpoint captured before presentation resumes, independent of publication time. */
 internal class HomeTextRecovery(val beforeTail: ChatMessage?, val targetTail: ChatMessage?) {
@@ -145,4 +147,11 @@ internal fun Modifier.reportRecoveryText(source: String?): Modifier {
     val delivery = LocalRecoveryTextDelivery.current ?: return this
     if (source == null) return this
     return onGloballyPositioned { delivery.rendered(source) }
+}
+
+/** The current recovery owns this callback; a requested-but-uncommitted source cannot satisfy it. */
+@Composable
+internal fun Modifier.reportRecoveryContent(prepared: PreparedContent<*>?): Modifier {
+    val delivery = LocalRecoveryTextDelivery.current ?: return this
+    return contentPlacement(prepared) { receipt -> delivery.rendered(receipt.request.input.text) }
 }

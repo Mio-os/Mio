@@ -20,7 +20,7 @@
   4. `parser/sequentialparsers/impl/MathParser.kt` — `$` 货币误判防护（`$5 … $10` 不再误解析为公式）。
      参照上游 markdown 库（Apache 2.0）的同功能补丁。
   5. `flavours/gfm/GFMFlavourDescriptor.kt` — **摘除 MathParser 解析链挂载**（2026-11-09）。
-     公式定位唯一路径 = feature 层 `extractMath` 预抽取；解析器级公式与预抽取双轨不一致
+     公式定位唯一路径 = `core:contentui` 的 `MarkdownPreprocess` 预抽取；解析器级公式与预抽取双轨不一致
      （latex 关闭时 `$x$` 被剥壳成 span.math 且消费侧无人处理；`$5…$10` 货币防护被预抽取
      先执行绕过），收口单路径后 `$` 在解析器层一律字面输出（无 provider 的 DOLLAR 叶子由
      visitLeaf 按原文输出）。MathParser.kt 本体保留（上游 rebasable，第 4 条防护补丁随文件走）。
@@ -32,7 +32,7 @@
      来源消费者可把生成 HTML 区间与 Jsoup tracked sourceRange 串接，无须反搜显示文字。
 - **行为基线**：vendored 树 = 上游基线 + 上述六组功能补丁（行为基线见本文件登记）。
   回归门：`feature/chat` 的 `HtmlPassthroughProbeTest`（探针锁定 HTML passthrough 行为）+
-  `MarkdownMathTest` / `MarkdownMathPipelineTest`（公式边界，2026-11-09 起）。
+  `core:contentui` 的 `MarkdownMathTest` / `MarkdownMathPipelineTest`（公式边界，2026-11-09 起）。
 - **rebase 上游流程**：取上游新版 `src/commonMain/kotlin` 全树覆盖 → 重做 CommonDefs.kt 合并 →
   重放上述 2/3/4/5/6 五组补丁（`git diff` 对照上游新版）→ 跑 `HtmlPassthroughProbeTest` + richtext 全量回归。
 
@@ -63,7 +63,7 @@
   ⚠ 测量绘制内核（`LatexRenderer`、`RenderStyleKt.toContext`、`defaultLatexFontFamilies`、
   `LatexRenderResult`）在 1.5.5 **Kotlin 元数据即 internal**（字节码名称未混淆是 ABI 假象，编译器按
   元数据判可见性——2026-09-19 直调尝试编译失败实证），master 同源；勿再尝试直调或反射。
-- **消费方**：`feature/chat` richtext——`MathText`（薄壳 → `LatexFormula`）、`MathBlock`（容器语义不变）、
+- **消费方**：`core/contentui` render——`MathText`（薄壳 → `LatexFormula`）、`MathBlock`（容器语义不变）、
   `MarkdownMath.appendMathInline`（`measurer.inlineContent` 替换手搭 Placeholder + assumeLatexSize 路径；
   测量器自 `MarkdownInline.InlineParagraphText` 的 composition 创建后下传）。
 - **验证记录**（第二步五项验证，全部通过）：

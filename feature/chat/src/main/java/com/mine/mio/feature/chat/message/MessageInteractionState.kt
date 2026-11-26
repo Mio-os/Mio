@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message
 
+import com.mine.mio.core.contentui.selection.InlineSelectionStart
 import androidx.compose.foundation.text.selection.SelectionState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -60,4 +61,3 @@ internal class MessageInteractionState {
 }
 
 internal val LocalMessageInteraction = staticCompositionLocalOf<MessageInteractionState?> { null }
-internal val LocalMessageHandlesCodeLongPress = staticCompositionLocalOf { false }

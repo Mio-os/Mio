@@ -22,8 +22,8 @@
    - 色板（15 槽位 × 明暗两套）→ `core:designsystem/theme/CodeHighlightColors.kt`
    - **scope → SpanStyle 映射（唯一一份）→ `core:designsystem/format/CodeSpanStyles.kt`**
      （2026-11-14 自 `feature/chat/.../richtext/CodeHighlightText.kt` 上提：编辑器成为第二个消费方，映射再放消费方必然漂移）
-   - tokens → `AnnotatedString` 的组装（各自保留）→ `feature/chat/.../richtext/CodeHighlightText.kt`（整块）与 `core:editor/ui/VisibleBlockHighlighter.kt`（按行切分 + 窗口化）
-   - 组合外 LRU 缓存 → `feature/chat/.../richtext/HighlightCache.kt`
+   - tokens → `AnnotatedString` 的组装（各自保留）→ `core/contentui/.../render/CodeHighlightText.kt`（整块）与 `core:editor/ui/VisibleBlockHighlighter.kt`（按行切分 + 窗口化）
+   - 组合外 LRU 缓存 → `core/contentui/.../render/HighlightCache.kt`
 
    本模块不导出任何颜色。token 的 scope 词表沿用 highlight.js 习惯，**映射表只有一份**（见上）——加新 scope 前先查那张表（含逐层回退），别发明映射不到的词。
 5. **加语言 = 加一个文件 + 注册一行**：在 `languages/` 新建 `XxxLanguage.kt`，照
@@ -35,7 +35,7 @@
 6. **行数规范**：本模块全部文件受常规行数门约束（详版 → `design/claude/ui-rules.md` §3.3；自研模块无豁免——vendored 时代的豁免
    随树退役，`ops.md` §4 豁免名册已同步删除本模块条目）。
 7. **退化是预期基线，不是 bug**：现收录 15 门常用语言（详见 `NOTICE.md` ③）+ 若干有意取舍（JS 正则字面量不着色、流式未闭合结构落回纯文本等）。不得顺手改既定取舍，要动先重新决策。
-8. **回归门**：`./gradlew :core:highlight:test`（25 例：原 5 语言 golden 6 + 扩展 10 语言与 `<style>` 6 + API/并发 13）。动引擎或语言文件后必须跑；改 `Samples.kt` 原 5 语言 = 改基线，须同步复核预期。消费侧回归 `:feature:chat:testDebugUnitTest` 与 `:core:editor:testDebugUnitTest`。
+8. **回归门**：`./gradlew :core:highlight:test`（25 例：原 5 语言 golden 6 + 扩展 10 语言与 `<style>` 6 + API/并发 13）。动引擎或语言文件后必须跑；改 `Samples.kt` 原 5 语言 = 改基线，须同步复核预期。消费侧回归 `:core:contentui:testDebugUnitTest`、`:feature:chat:testDebugUnitTest` 与 `:core:editor:testDebugUnitTest`。
 9. 消费方 = `feature:chat`（richtext 管线的代码块渲染）+ **`core:editor`（高级文本编辑器可见块着色，2026-11-14 新增）**。
    其他模块要复用先过「两次法则」，且**只准经 `CodeHighlighter` 公开 API**（`highlight` / `supports`），不得伸手进 `core/` 内部类型。
    - ⚠ 第二个消费方出现后，`token → SpanStyle` 映射已**上提到 `core:designsystem/format/CodeSpanStyles.kt`**（唯一一份）——加新 scope 去那里加，**不要在各消费方各写一张表**（必然漂移）。

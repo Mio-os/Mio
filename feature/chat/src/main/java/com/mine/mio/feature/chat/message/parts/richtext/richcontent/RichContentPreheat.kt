@@ -5,9 +5,9 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.PreferenceSettings
 import com.mine.mio.core.model.log.MineLog
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownArtifact
+import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
-import com.mine.mio.feature.chat.message.parts.richtext.loadMarkdownArtifact
+import com.mine.mio.core.contentui.render.loadMarkdownArtifact
 import com.mine.mio.feature.chat.message.parts.richtext.preheatWindowIndices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,13 +92,14 @@ internal class RichContentPreheat(
         prefs: PreferenceSettings,
         out: MutableList<RestoredBlock>,
     ) {
-        val preElements = artifact.preElements
-        preElements.forEachIndexed { ordinal, element ->
-            val (language, code) = artifact.codeBlocks.getValue(element)
+        val codeSources = artifact.codeSources
+        codeSources.forEachIndexed { ordinal, source ->
+            val language = source.language
+            val code = source.code
             val route = RichContentRoute.decide(language, prefs.mermaid)
             if (route !is RichRoute.Rich) return@forEachIndexed
             val key = richHost.store.latestKeyFor(route.language, code) ?: run {
-                MineLog.w("RichRepro", "反查落空: lang=${route.language} len=${code.length} pre数=${preElements.size}")
+                MineLog.w("RichRepro", "反查落空: lang=${route.language} len=${code.length} pre数=${codeSources.size}")
                 return@forEachIndexed
             }
             val payload = richHost.store.get(key) ?: return@forEachIndexed

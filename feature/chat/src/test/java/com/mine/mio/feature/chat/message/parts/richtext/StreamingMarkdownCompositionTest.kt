@@ -1,5 +1,9 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
+import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
+import com.mine.mio.core.contentui.render.FinalMarkdownKey
+import com.mine.mio.core.contentui.render.MarkdownArtifact
+import com.mine.mio.core.contentui.render.MarkdownParseCache
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -22,12 +26,13 @@ import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageList
 import com.mine.mio.feature.chat.message.displaySkinHandle
-import com.mine.mio.feature.chat.message.parts.LocalBodyStreaming
+import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.LocalFinishingReply
 import com.mine.mio.feature.chat.message.parts.LocalFinishingReplies
+import com.mine.mio.core.contentui.document.DocumentBlock
+import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.feature.chat.message.transformPartsCached
 import java.util.concurrent.TimeUnit
-import org.jsoup.Jsoup
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -83,7 +88,7 @@ class StreamingMarkdownCompositionTest {
     }
 
     @Test fun distinctStreamUpdatesPreserveAllHistoryUntilFinalAdmission() {
-        val sentinel = MarkdownArtifact(emptyList(), Jsoup.parse("<p>history</p>"))
+        val sentinel = MarkdownArtifact(emptyList(), listOf(DocumentBlock.Paragraph("h0", listOf(InlineNode.Text("history")))))
         val history = List(MarkdownParseCache.MAX_ENTRIES) { "history-$it" }
         history.forEach { MarkdownParseCache.put(it, false, sentinel) }
         mount()
@@ -104,7 +109,7 @@ class StreamingMarkdownCompositionTest {
         compose.waitForIdle()
         val final = MarkdownParseCache.get(accumulated, false)
         assertNotNull(final)
-        assertEquals(accumulated, final!!.document.body().text())
+        assertEquals(accumulated, blocksSelectionText(final!!.blocks))
         assertEquals("Same-content settlement parsed again", beforeSettlement, parsesOf(accumulated))
         assertEquals(history.size - 1, history.count { MarkdownParseCache.get(it, false) === sentinel })
     }
@@ -157,8 +162,9 @@ class StreamingMarkdownCompositionTest {
         assertNull(MarkdownParseCache.get(final, false))
         compose.runOnIdle { finishing = false; streaming = false }
         awaitText("A reference")
-        val doc = MarkdownParseCache.get(final, false)!!.document
-        assertEquals("https://example.org/docs", doc.select("a").single().attr("href"))
+        val para = MarkdownParseCache.get(final, false)!!.blocks.single() as DocumentBlock.Paragraph
+        val link = para.inlines.filterIsInstance<InlineNode.Link>().single()
+        assertEquals("https://example.org/docs", link.href)
         assertNull(MarkdownParseCache.get(draft, false))
     }
 
@@ -189,20 +195,21 @@ class StreamingMarkdownCompositionTest {
         awaitText("complete tail on a cold disk")
         val before = parsesOf(final)
         assertEquals(1, before)
-        val shown = PresentedStreamArtifact.forFinal("reply", 0, final, false)
-        assertNotNull(shown)
         assertNull(MarkdownParseCache.get(final, false))
-        assertNull(PresentedStreamArtifact.forFinal("reply", 0, "opening", false))
-        assertNull(PresentedStreamArtifact.forFinal("reply", 0, final, true))
-        assertNull(PresentedStreamArtifact.forFinal("reply", 1, final, false))
-        assertNull(PresentedStreamArtifact.forFinal("other", 0, final, false))
+        val shown = MountedMarkdownSources.prepareFinal(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), final, false)
+        assertNotNull(shown)
+        assertSame(shown, MarkdownParseCache.get(final, false))
+        assertNull(MountedMarkdownSources.prepareFinal(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), "opening", false))
+        assertNull(MountedMarkdownSources.prepareFinal(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), final, true))
+        assertNull(MountedMarkdownSources.prepareFinal(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(1)), final, false))
+        assertNull(MountedMarkdownSources.prepareFinal(com.mine.mio.feature.chat.message.contentDocumentKey("other", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), final, false))
         compose.runOnIdle { streaming = false }
         val key = FinalMarkdownKey.of(session, "reply", 0, false, final)
         compose.waitUntil(10_000) { compose.runOnIdle { preparedArtifact != null } }
         compose.waitUntil(10_000) { disk.contains(key) }
         assertSame(shown, preparedArtifact)
         assertSame(preparedArtifact, MarkdownParseCache.get(final, false))
-        assertNull(PresentedStreamArtifact.forFinal("reply", 0, final, false))
+        assertNull(MountedMarkdownSources.prepareFinal(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), final, false))
         assertEquals("Additional parse during session handoff", before, parsesOf(final))
     }
 
@@ -217,7 +224,9 @@ class StreamingMarkdownCompositionTest {
         awaitText("replacement")
         compose.runOnIdle { streaming = false }
         compose.waitForIdle()
-        assertEquals("replacement", MarkdownParseCache.get(content, false)!!.document.select("strong").single().text())
+        val strongPara = MarkdownParseCache.get(content, false)!!.blocks.single() as DocumentBlock.Paragraph
+        val strong = strongPara.inlines.filterIsInstance<InlineNode.Strong>().single()
+        assertEquals("replacement", (strong.children.single() as InlineNode.Text).value)
         repeat(600) { assertNull(MarkdownParseCache.get("old message update $it", false)) }
     }
 

@@ -34,11 +34,11 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.feature.chat.message.parts.richtext.parseToArtifactCached
+import com.mine.mio.core.contentui.document.DocumentBlock
+import com.mine.mio.core.contentui.render.parseToArtifactCached
 import com.mine.mio.feature.chat.message.parts.richtext.wholeMarkdownSelectionText
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
-import org.jsoup.nodes.Element
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -85,7 +85,7 @@ class MessageSelectionBoundaryTest {
     fun restoredLazyRowsShareOriginalSelectionAndKeepTheReadingPosition() {
         val state = MessageInteractionState()
         val artifact = parseToArtifactCached(markdown, latex = false)
-        val paragraphIndices = artifact.blocks.indices.filter { (artifact.blocks[it] as? Element)?.normalName() == "p" }
+        val paragraphIndices = artifact.blocks.indices.filter { artifact.blocks[it] is DocumentBlock.Paragraph }
         val saved = SavedBodyBlock(0, paragraphIndices[2], 0, 400, 1f, 2f)
         val rows = RestoredBodyPages(saved, artifact.blocks.size, artifact.blockPrefixChars, artifact).slices()
         val list = LazyListState()

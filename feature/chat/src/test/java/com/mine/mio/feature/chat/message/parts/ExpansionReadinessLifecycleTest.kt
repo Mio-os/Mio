@@ -1,5 +1,8 @@
 package com.mine.mio.feature.chat.message.parts
 
+import com.mine.mio.core.contentui.component.ExpansionReadiness
+import com.mine.mio.core.contentui.component.LocalExpansionReadiness
+import com.mine.mio.core.contentui.component.ReportExpansionReady
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
