@@ -2,7 +2,7 @@ package com.mine.mio.core.contentui.render
 
 import android.util.Log
 import androidx.compose.runtime.Immutable
-import com.mine.mio.core.model.cache.SynchronizedLruCache
+import com.mine.mio.core.model.cache.WeightedLruCache
 import com.mine.mio.core.contentui.BuildConfig
 import com.mine.mio.core.contentui.diagnostics.RichPerfProbe
 import com.mine.mio.core.contentui.document.ChatDocumentCompiler
@@ -29,6 +29,7 @@ class StableMarkdownBlock(
     val codeSource: MarkdownCodeSource? = null,
     val tableModel: TableModel? = null,
 ) {
+    internal var inlineSignatures: InlineSignatureIndex? = null
     val preOrdinal: Int? get() = (block as? DocumentBlock.CodeFence)?.codeOrdinal
 
     override fun equals(other: Any?): Boolean =
@@ -44,10 +45,19 @@ class MarkdownArtifact(
     val blocks: List<DocumentBlock>,
     sourceLength: Int = 0,
     savedPrefix: IntArray? = null,
+    previous: MarkdownArtifact? = null,
+    val frozenBlockCount: Int = blocks.size,
 ) {
+    internal val preparation: MarkdownBlockPreparation = MarkdownBlockPreparation(previous?.preparation)
     var sourceText: String? = null
     val blockPrefixChars: IntArray = savedPrefix ?: if (sourceLength > BodyPagingEnableChars) {
-        bodyPrefixChars(blocks)
+        IntArray(blocks.size + 1).apply {
+            for (index in blocks.indices) {
+                val old = previous?.takeIf { it.blocks.getOrNull(index) === blocks[index] && it.blockPrefixChars.size > index + 1 }
+                val count = if (old != null) old.blockPrefixChars[index + 1] - old.blockPrefixChars[index] else bodyBlockChars(blocks[index])
+                this[index + 1] = this[index] + count
+            }
+        }
     } else {
         IntArray(0)
     }
@@ -55,34 +65,12 @@ class MarkdownArtifact(
     val stableBlocks: List<StableMarkdownBlock>
 
     init {
-        val collectedCodes = ArrayList<MarkdownCodeSource>()
-        collectCodeSources(blocks, collectedCodes)
-        codeSources = collectedCodes
-        stableBlocks = blocks.map { block ->
-            StableMarkdownBlock(
-                signature = blockContentSignature(block),
-                block = block,
-                codeSource = (block as? DocumentBlock.CodeFence)?.let(::markdownCodeSource),
-                tableModel = (block as? DocumentBlock.Table)?.let(::buildTableModel),
-            )
-        }
+        stableBlocks = blocks.map(preparation::prepare)
+        codeSources = preparation.codes(blocks)
     }
 }
 
-private fun collectCodeSources(blocks: List<DocumentBlock>, out: MutableList<MarkdownCodeSource>) {
-    for (block in blocks) {
-        when (block) {
-            is DocumentBlock.CodeFence -> out += markdownCodeSource(block)
-            is DocumentBlock.ListBlock -> block.items.forEach { collectCodeSources(it.blocks, out) }
-            is DocumentBlock.Blockquote -> collectCodeSources(block.children, out)
-            is DocumentBlock.Details -> collectCodeSources(block.children, out)
-            is DocumentBlock.StyledContainer -> collectCodeSources(block.children, out)
-            else -> Unit
-        }
-    }
-}
-
-val MarkdownDispatcher = Dispatchers.Default.limitedParallelism(2)
+val MarkdownDispatcher = com.mine.mio.core.contentui.ContentPreparationDispatcher
 private val MarkdownParseLocks = Array(32) { Mutex() }
 
 suspend fun loadMarkdownArtifact(
@@ -104,7 +92,10 @@ object MarkdownParseCache {
 
     private data class Key(val latex: Boolean, val content: String)
 
-    private val store = SynchronizedLruCache<Key, MarkdownArtifact>(MAX_ENTRIES)
+    private val store = WeightedLruCache<Key, MarkdownArtifact>(MAX_ENTRIES, 32L * 1024 * 1024) { key, value ->
+        16L * key.content.length + value.stableBlocks.sumOf { 2L * it.signature.length + 128L } +
+            value.codeSources.sumOf { 2L * it.code.length } + value.blockPrefixChars.size * 4L
+    }
 
     fun get(content: String, latex: Boolean): MarkdownArtifact? = store.get(Key(latex, content))
 
@@ -178,6 +169,8 @@ internal fun compileStreamingArtifact(
         formulas = doc.formulas,
         blocks = doc.blocks,
         sourceLength = content.length,
+        previous = reuse,
+        frozenBlockCount = if (terminal) doc.blocks.size else stats.frozenBlockCount,
     ).also { it.sourceText = content }
 }
 

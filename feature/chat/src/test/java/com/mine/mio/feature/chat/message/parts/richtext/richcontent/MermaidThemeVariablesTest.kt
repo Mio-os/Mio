@@ -10,6 +10,13 @@ import org.junit.jupiter.api.Test
 
 // MermaidThemeVariables 映射单测：键集 33 键钉死、取色槽位、CSS hex 形态（#RRGGBBAA）、主题名两态。
 class MermaidThemeVariablesTest {
+    @Test fun `相同明暗下配色变化也切换快照键`() {
+        val first = RichThemeSnapshot("default", mapOf("primaryColor" to "#ff0000"))
+        val second = RichThemeSnapshot("default", mapOf("primaryColor" to "#0000ff"))
+        org.junit.jupiter.api.Assertions.assertNotEquals(first.stamp, second.stamp)
+        org.junit.jupiter.api.Assertions.assertEquals(first.stamp,
+            RichThemeSnapshot("default", mapOf("primaryColor" to "#ff0000")).stamp)
+    }
 
     private val light by lazy { MermaidThemeVariables.from(lightColorScheme(), dark = false) }
     private val dark by lazy { MermaidThemeVariables.from(darkColorScheme(), dark = true) }

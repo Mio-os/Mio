@@ -110,6 +110,7 @@ fun MessageBubble(
         includeThinking = false,
         markdownLatex = config.latexEnabled.takeIf { config.markdownEnabled && !bodyStreaming },
         freeze = finishing,
+        sourceFinished = !bodyStreaming,
     )
     val thinkingSkin: @Composable (ChatMessagePart.Thinking) -> String = remember(message.role, depth, skin, macroEvaluator) {
         { part ->
@@ -120,6 +121,7 @@ fun MessageBubble(
                 depth = depth,
                 skin = skin,
                 macroEvaluator = macroEvaluator,
+                sourceFinished = part.finishedAt != null,
             )
             (rendered.single() as ChatMessagePart.Thinking).content
         }

@@ -14,30 +14,35 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/** One compiler per document display; ContentSession alone owns commit eligibility. */
+/** The retained document prepares values; each ContentSession alone owns its reader's commit eligibility. */
 interface TerminalMarkdownSource {
     fun prepareTerminalIfCurrent(content: String, latex: Boolean): MarkdownArtifact?
 }
 
 internal class MarkdownContentCompiler(
     private val latex: Boolean,
-    private val eagerFirst: Boolean,
+    @Suppress("UNUSED_PARAMETER") eagerFirst: Boolean = false,
 ) : ContentCompiler<MarkdownArtifact>, TerminalMarkdownSource {
     private val compiler = ChatDocumentCompiler()
     private val compileLock = ReentrantLock()
-    private var first = true
+    private var revision = 0L
+    internal var onPrepared: (() -> Unit)? = null
+    @Volatile internal var retainedBytes = 0L
+        private set
+    @Volatile
     private var lastCompilation: Pair<ContentRequest, MarkdownArtifact>? = null
 
     override fun cached(request: ContentRequest): MarkdownArtifact? {
-        val initial = first
-        first = false
+        lastCompilation?.takeIf {
+            it.first.input.documentKey == request.input.documentKey && it.first.input.text == request.input.text &&
+                it.first.input.sourceFinished == request.input.sourceFinished
+        }?.let { return it.second }
         // Terminal cache entries never stand in for streaming repair results.
         if (request.input.sourceFinished) {
-            MarkdownParseCache.get(request.input.text, latex)?.let { return it }
             prepareTerminalIfCurrent(request.input.text, latex)?.let { return it }
+            MarkdownParseCache.get(request.input.text, latex)?.let { return it }
         }
-        // Preserve the host's existing first-snapshot policy; a size heuristic must not replay restoration.
-        return if (initial && eagerFirst) compile(request) else null
+        return null // A cache lookup never parses a cold snapshot on the composition thread.
     }
 
     override suspend fun prepare(request: ContentRequest): MarkdownArtifact =
@@ -58,13 +63,15 @@ internal class MarkdownContentCompiler(
             compiler = compiler,
             content = request.input.text,
             latex = latex,
-            revision = request.revision,
+            revision = ++revision,
             terminal = request.input.sourceFinished,
             documentKey = request.input.documentKey,
             epoch = request.epoch,
             reuse = lastCompilation?.second,
         ).also {
             lastCompilation = request to it
+            retainedBytes = request.input.text.length * 16L + it.stableBlocks.sumOf { block -> block.signature.length * 2L + 128L }
+            onPrepared?.invoke()
             if (request.input.sourceFinished) MarkdownParseCache.put(request.input.text, latex, it)
         }
     }
@@ -79,7 +86,7 @@ fun rememberMarkdownContent(
     parseInBackground: Boolean,
     attachTerminalSource: ((TerminalMarkdownSource) -> AutoCloseable)? = null,
 ): ContentState<MarkdownArtifact> {
-    val compiler = remember(documentKey, latex) { MarkdownContentCompiler(latex, eagerFirst = !parseInBackground) }
+    val compiler = remember(documentKey, latex) { MarkdownDocumentOwners.get(documentKey, latex) }
     DisposableEffect(compiler, streaming) {
         val lease = if (streaming) attachTerminalSource?.invoke(compiler) else null
         onDispose { lease?.close() }

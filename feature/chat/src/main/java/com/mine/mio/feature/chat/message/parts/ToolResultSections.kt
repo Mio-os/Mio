@@ -57,9 +57,8 @@ internal fun ToolJsonSection(
     ToolSection(title = title) {
         val owner = LocalContentDocumentKey.current ?: LocalReadPart.current?.message
         val input = ContentInput("$owner/$documentKey", body, sourceFinished)
-        val compiler = if (load == null) JsonContentCompiler else ContentCompiler { request ->
-            val source = request.input.text
-            PreparedCode(source, load(source), "json")
+        val compiler = if (load == null) JsonContentCompiler else androidx.compose.runtime.remember(load) {
+            com.mine.mio.core.contentui.LoadedCodeCompiler(load)
         }
         val state = rememberContentState(input, compiler)
         val ready = state.committed?.request?.input == input

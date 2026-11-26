@@ -55,7 +55,7 @@ private val CodeFontSize = 12.sp
 private val CodeLineHeight = 16.sp
 private val HtmlCodeActionIconSize = 24.dp
 
-// Markdown 代码块：按 language 语法着色（未收录语言/超长内容退化为纯文本），长按整块 = 复制全文并浮出提示条。
+// Markdown 代码块：按 language 语法着色（未收录语言使用纯文本），长按整块 = 复制全文并浮出提示条。
 // copyText 供工具弹层分段渲染时复制整段原文；外观走表面风格槽 codeBlock。
 @Composable
 fun MarkdownCodeBlock(
@@ -131,15 +131,16 @@ private fun HtmlCodeActions(onCopy: () -> Unit, onOpenHtml: (() -> Unit)?) {
 // 代码正文：等宽字体、横向滚动、不换行；按 language 语法着色，未收录/超长退化为纯文本。
 // 2026-11-08 预览方案（用户拍板 + ChatGPT 背书）：>50 行只渲染前 50 行 + 底部「查看完整代码」
 // → 点开全屏查看器；聊天流里高度恒定无跳感、回屏只量 50 行（探针实测 ≤2.5ms）。
-// 流式期不收缩（正在长的代码块完整可见 = 正常预览流式输出）。
+// 流式同样受 50 行预览窗口约束；完整来源一直保留，查看器持有打开时的完整可读稿。
 @Composable
 private fun CodeBody(source: MarkdownCodeSource) {
     val colors = MaterialTheme.codeHighlightColors
     val streaming = LocalBodyStreaming.current
-    val needsPreview = !streaming && source.totalLines > CodePreviewLines
+    val needsPreview = source.totalLines > CodePreviewLines
     val previewCode = if (needsPreview) source.preview else source.code
-    var showViewer by remember(source.code) { mutableStateOf(false) }
-    val highlighted = rememberHighlightedAsync(code = previewCode, language = source.language, colors = colors)
+    var viewerCode by remember { mutableStateOf<String?>(null) }
+    val highlighted = rememberHighlightedAsync(code = previewCode, language = source.language, colors = colors,
+        cacheable = LocalCacheableContent.current || needsPreview)
     Column {
         Box(
             modifier = Modifier
@@ -158,12 +159,10 @@ private fun CodeBody(source: MarkdownCodeSource) {
             )
         }
         if (needsPreview) {
-            DisableSelection { CodePreviewFooter(totalLines = source.totalLines, onClick = { showViewer = true }) }
+            DisableSelection { CodePreviewFooter(totalLines = source.totalLines, onClick = { viewerCode = source.code }) }
         }
     }
-    if (showViewer) {
-        CodeViewerScreen(code = source.code, language = source.language, onDismiss = { showViewer = false })
-    }
+    viewerCode?.let { CodeViewerScreen(code = it, language = source.language, onDismiss = { viewerCode = null }) }
 }
 
 // 预览行数 = 一屏代码（探针实测 50 行 ≤2.5ms，回屏预算内）

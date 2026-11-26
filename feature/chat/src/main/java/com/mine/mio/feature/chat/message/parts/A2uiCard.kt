@@ -65,11 +65,13 @@ internal fun A2uiCard(
     hazeState: HazeState?,
 ) {
     val streaming = LocalBodyStreaming.current
-    val result = remember(part.raw) {
-        runCatching { A2uiEnvelopeReader.read(A2uiEnvelopeReader.blockBodyOf(part.raw)) }.getOrNull()
-    }
-    val envelopes = result?.envelopes.orEmpty()
-    val invalidBody = part.closed && (result?.complete != true || envelopes.isEmpty())
+    val prepared = androidx.compose.runtime.produceState<PreparedA2ui?>(null, host, ordinal, part.raw) {
+        value = kotlinx.coroutines.withContext(com.mine.mio.core.contentui.ContentPreparationDispatcher) {
+            host.preparation(ordinal).prepare(part.raw)
+        }
+    }.value
+    val envelopes = prepared?.result?.envelopes.orEmpty()
+    val invalidBody = prepared != null && part.closed && (prepared.result.complete != true || envelopes.isEmpty())
 
     val warning = when {
         host.rejected[ordinal] == true || invalidBody -> R.string.chat_a2ui_rejected
@@ -87,7 +89,7 @@ internal fun A2uiCard(
             when {
                 warning != null -> A2uiFallback(part.raw, stringResource(warning))
                 envelopes.isEmpty() -> A2uiPlaceholder()
-                else -> A2uiSurfaceHost(envelopes, partIndex, ordinal, host)
+                else -> A2uiSurfaceHost(prepared!!, partIndex, ordinal, host)
             }
         }
     }
@@ -127,13 +129,14 @@ private fun A2uiPlaceholder() {
 // 每次组合幂等重登记——落库丢空白分片导致下标前移时，归属自动跟上，不再出现「喂过但画不出」）。
 @Composable
 private fun A2uiSurfaceHost(
-    envelopes: List<String>,
+    prepared: PreparedA2ui,
     partIndex: Int,
     ordinal: Int,
     host: A2uiCardHost,
 ) {
     val restartEpoch = host.restartEpoch.intValue
-    LaunchedEffect(envelopes, restartEpoch) {
+    val envelopes = prepared.result.envelopes
+    LaunchedEffect(prepared, partIndex, restartEpoch) {
         var fedCount = host.fed[ordinal] ?: 0
         // 段重启检测：已喂信封前缀对不上（steer 清 parts 后同消息重吐卡）→ 删旧面清账本从零重喂
         val previous = host.fedEnvelopes[ordinal]
@@ -141,16 +144,22 @@ private fun A2uiSurfaceHost(
             host.resetForRestart()
             fedCount = 0
         }
-        // 归属幂等重登记（先登记后投喂——面出现前归属已定；下标漂移时这里就是自愈点）
-        envelopes.forEach { envelope ->
-            when (val message = A2uiEnvelopeMapper.parse(envelope)) {
-                is A2uiCreateSurfaceMessage -> host.owner[message.surfaceId] = partIndex
-                is A2uiDeleteSurfaceMessage -> host.owner.remove(message.surfaceId)
-                else -> Unit
-            }
+        if (host.cardOwners.put(ordinal, partIndex) != partIndex) {
+            host.ownedSurfaces[ordinal]?.forEach { host.owner[it] = partIndex }
         }
         while (fedCount < envelopes.size) {
-            val message = A2uiEnvelopeMapper.parse(envelopes[fedCount])
+            val message = prepared.messages[fedCount]
+            when (message) {
+                is A2uiCreateSurfaceMessage -> {
+                    host.owner[message.surfaceId] = partIndex
+                    host.ownedSurfaces.getOrPut(ordinal) { HashSet() }.add(message.surfaceId)
+                }
+                is A2uiDeleteSurfaceMessage -> {
+                    host.owner.remove(message.surfaceId)
+                    host.ownedSurfaces.values.forEach { it.remove(message.surfaceId) }
+                }
+                else -> Unit
+            }
             val ok = message != null && runCatching { host.processor.processMessage(message) }.isSuccess
             fedCount++
             host.fed[ordinal] = fedCount

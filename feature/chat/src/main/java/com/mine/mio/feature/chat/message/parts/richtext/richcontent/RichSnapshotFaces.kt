@@ -6,7 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.svg.SvgDecoder
@@ -15,16 +15,17 @@ import com.mine.mio.feature.chat.R
 // A 类快照显示：SVG 字节 → coil-svg 矢量解码（ContentScale.Fit 等比贴面）。
 @Composable
 internal fun SvgSnapshot(
-    svg: String,
+    payload: RichSnapshotPayload,
+    cacheKey: String,
     language: String,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    // 独立 ImageLoader：SvgDecoder 非默认组件——remember 懒缓存（重复组合不重建）
-    val loader = remember { ImageLoader.Builder(context).components { add(SvgDecoder.Factory()) }.build() }
-    val request = remember(svg) {
+    val loader = SingletonImageLoader.get(context)
+    val request = remember(payload, cacheKey) {
         ImageRequest.Builder(context)
-            .data(svg.toByteArray(Charsets.UTF_8))
+            .data(payload.svgBytes)
+            .memoryCacheKey(cacheKey)
             .decoderFactory(SvgDecoder.Factory())
             .build()
     }

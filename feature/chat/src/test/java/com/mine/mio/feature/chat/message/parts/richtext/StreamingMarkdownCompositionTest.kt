@@ -236,6 +236,7 @@ class StreamingMarkdownCompositionTest {
         awaitText(content)
         compose.runOnIdle { latex = true; streaming = false }
         compose.waitForIdle()
+        compose.waitUntil(10000) { MarkdownParseCache.get(content, true) != null }
         assertEquals(listOf("x"), MarkdownParseCache.get(content, true)!!.formulas)
         assertNull(MarkdownParseCache.get(content, false))
     }

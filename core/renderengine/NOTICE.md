@@ -31,17 +31,8 @@
   `LatexFormula`（块级渲染原语）+ `LatexInlineMeasurer` / `rememberLatexInlineMeasurer`（行内测量器，
   同步非 Composable 测量 + 内置 LRU 缓存，失败返回 null 由调用方降级字面量）。
   **`com.hrm.*` 类型只允许出现在适配层文件内**，feature 层零接触（换引擎收敛点）。
-- **块级位图缓存（2026-09-19 滚动卡顿手术）**：`LatexFormula` 不走引擎 `Latex()` 黑盒（其组合内状态随
-  LazyColumn 回收销毁，滚回公式消息时逐条「零高度首帧→后台解析→高度跳变」= fling 再锚定卡顿主因），
-  改走引擎**公开导出器** `rememberLatexExporter().export(latex, config, ExportConfig(scale=1f, PNG, 透明背景))`
-  在 `Dispatchers.Default` 离屏栅格化（官方示例线程模型），成品存**进程级字节预算 LRU**（`BlockLatexBitmapCache`，
-  8MB，键=latex+字号+颜色+density+fontScale，值=纯 androidx `ImageBitmap`+尺寸，不持 `com.hrm.*`）。
-  命中 → 首帧终尺寸 Canvas 同步直绘（零跳变）；未命中 → **先同步测量终尺寸占位**（公开
-  `LatexMeasurerState.measure` 经 `LatexInlineMeasurer.blockSize` + 屏幕级 `LocalLatexMeasurer` 通道，
-  冷绑定零高度跳变、只剩像素淡入；每公式每进程至多付一次主线程几 ms，其余命中测量器 LRU-128），
-  像素经异步导出回填（流式期间保持上一帧不塌零）。
-  字体字节就绪自愈：`rememberLatexExporter` 内部 `remember(fontFamilies)`，KaTeX bytes 异步到达 →
-  实例重建 → `LaunchedEffect(exporter, key)` 重启重导出 → 同键覆盖缓存为终版，无需门控。
+- **块级位图缓存**：`LatexFormula` 使用公开导出器离屏栅格化，`core:model` 的 WeightedLruCache 同时限制 128 项/8MiB；同键替换扣除旧位图重量并循环逐出。键包含 LaTeX、字号、颜色、密度、fontScale 和阅读窗口的 LatexEnvironment。环境统一持有公开 exporter 与 measurer，字体就绪替换环境，旧字体结果不能成为新环境命中。相同冷导出在飞合并，全局串行执行。
+  命中同步直绘；冷尺寸测量和导出都在后台准备，等待时保留上一份可读位图或小占位。具体高度交接由消费面负责；不把单测通过称作真机视觉验收。适配层只调用公开 API，新增类型仍全部位于 `latex/`。
 - **引擎 ABI 依赖面（升级 huarangmeng/latex 前必查）**：仅公开 API——`rememberLatexExporter` /
   `LatexExporterState.export` / `ExportConfig` / `ExportResult` / `rememberLatexMeasurer` /
   `LatexMeasurerState.measure+inlineContent` / `LatexConfig` / `LatexTheme` / `Latex`。

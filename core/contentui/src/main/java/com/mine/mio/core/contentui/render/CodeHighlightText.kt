@@ -20,26 +20,16 @@ import kotlinx.coroutines.withContext
 // 高亮引擎单例（不走 Koin；引擎无共享可变状态，并发共用安全）。
 private val codeHighlighter by lazy { CodeHighlighter() }
 
-// 着色长度上限：超长代码块退化为纯文本（不是错误，只是没有高亮）。
-// 2026-11-08 8192→50000：tokenize/建串恒在 Default 后台，上限只护怪物块的布局/内存；
-// 撤分页后整块超限连坐着色消失（用户实报 JS 块无高亮），1 万字符级块应正常着色。
-private const val MaxHighlightChars = 50_000
-
-// B 去抖·静默档：内容稳定满此时长才 tokenize 终版。
-private const val SETTLE_MS = 50L
-
 // B 去抖·追踪档：增长期内至多每此时长刷一版着色（粗粒度逐段上色，不闪）。
 private const val PERIOD_MS = 250L
 
-// 代码 → 着色文本的异步组合入口（代码块语法着色唯一入口）：tokenize 在 Dispatchers.Default 跑；
-// 初值同步求（缓存命中/空串/超长即终值，未命中先上前缀续接着色、Default 侧补色后替换）；
-// 流式增长期按 B 去抖压 tokenize 频率；结果经 HighlightCache 组合外缓存（键含 colors，主题切换失效重算）。
-// 三层退化：空串 → 空文本；超长 → 纯文本；未收录语言 → 全 Plain（等价纯文本）。
+// 后台完整词法着色保留跨行状态；活动稿限频且只留本地最新值，稳定结果经共享字节预算仓复用。
 @Composable
 internal fun rememberHighlightedAsync(
     code: String,
     language: String,
     colors: CodeHighlightColors,
+    cacheable: Boolean = LocalCacheableContent.current,
 ): State<AnnotatedString> {
     // 初值同步求：缓存命中 = 最终值；未命中走前缀续接（旧着色前缀 + 新增尾巴素色，颜色不整块掉）
     val sticky = remember { StickyHighlight() }
@@ -51,19 +41,23 @@ internal fun rememberHighlightedAsync(
     }
     // 上次实际 tokenize 时刻（无键 remember——跨 code 变更存活的去抖计时器；离开组合自然重置，0 = 首见即着色）
     val lastTokenizeAt = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(code, language, colors) {
-        if (code.isEmpty() || code.length > MaxHighlightChars) return@LaunchedEffect
+    LaunchedEffect(code, language, colors, cacheable) {
+        if (code.isEmpty()) return@LaunchedEffect
         HighlightCache.get(code, language, colors)?.let {
             state.value = it // 竞态补全：初值算完后同键已被他方入缓存——直接采用
             sticky.record(code, language, colors, it)
             return@LaunchedEffect
         }
-        // B 去抖两档：追踪档立即刷 / 静默档 delay 等稳定
+        sticky.exact(code, language, colors)?.let {
+            if (cacheable) HighlightCache.put(code, language, colors, it)
+            state.value = it
+            return@LaunchedEffect
+        }
+        // 以真实上次完成时刻限频；追加重启不会把 250ms 缩成固定 50ms。
         val sinceTokenizeMs = (System.nanoTime() - lastTokenizeAt.longValue) / 1_000_000
-        if (sinceTokenizeMs < PERIOD_MS) delay(SETTLE_MS)
-        val built = withContext(Dispatchers.Default) { buildHighlightedString(code, language, colors) }
+        if (!cacheable && sinceTokenizeMs < PERIOD_MS) delay(PERIOD_MS - sinceTokenizeMs)
+        val built = prepareHighlighted(code, language, colors, cacheable)
         lastTokenizeAt.longValue = System.nanoTime()
-        HighlightCache.put(code, language, colors, built)
         state.value = built
         sticky.record(code, language, colors, built)
     }
@@ -76,6 +70,8 @@ private class StickyHighlight {
     var language: String? = null
     var colors: CodeHighlightColors? = null
     var highlighted: AnnotatedString? = null
+    fun exact(code: String, language: String, colors: CodeHighlightColors): AnnotatedString? =
+        highlighted.takeIf { this.code == code && this.language == language && this.colors == colors }
 
     // 记录一版已上屏的着色（缓存命中或 tokenize 落地时）。
     fun record(code: String, language: String, colors: CodeHighlightColors, highlighted: AnnotatedString) {
@@ -96,7 +92,7 @@ private class StickyHighlight {
     }
 }
 
-private fun buildHighlightedString(
+internal fun buildHighlightedString(
     code: String,
     language: String,
     colors: CodeHighlightColors,
@@ -110,6 +106,11 @@ private fun buildHighlightedString(
         }
     }
 }
+
+internal suspend fun prepareHighlighted(code: String, language: String, colors: CodeHighlightColors,
+    cacheable: Boolean): AnnotatedString = if (cacheable) HighlightCache.prepare(code, language, colors) {
+    buildHighlightedString(code, language, colors)
+} else withContext(com.mine.mio.core.contentui.ContentPreparationDispatcher) { buildHighlightedString(code, language, colors) }
 
 // scope → SpanStyle 映射已上提到 core:designsystem/format/CodeSpanStyles.kt（2026-11-14）：
 // 编辑器成为第二个消费方后触发两次法则，映射只能有一份，否则配色必然漂移。

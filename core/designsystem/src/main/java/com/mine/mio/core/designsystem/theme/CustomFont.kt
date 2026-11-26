@@ -11,6 +11,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import com.mine.mio.core.model.cache.SynchronizedLruCache
+import com.mine.mio.core.model.cache.WeightedLruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -39,8 +40,10 @@ class CustomTextFonts private constructor(
     @Composable
     fun rememberText(text: String): AnnotatedString = remember(this, text) { applyTo(AnnotatedString(text)) }
 
-    fun applyTo(text: AnnotatedString): AnnotatedString {
+    fun applyTo(text: AnnotatedString, cacheable: Boolean = true): AnnotatedString {
         if (this === System || text.isEmpty()) return text
+        val key = FontTextKey(this, text)
+        fontRuns.get(key)?.let { return it }
         val styled = AnnotatedString.Builder(text.length)
         if (presetStyle != null) {
             styled.addStyle(presetStyle, 0, text.length)
@@ -73,7 +76,7 @@ class CustomTextFonts private constructor(
         }
         // 原文的样式和批注后加入：行内代码等显式字体优先，链接、公式与选择偏移保持原位。
         styled.append(text)
-        return styled.toAnnotatedString()
+        return styled.toAnnotatedString().also { if (cacheable) fontRuns.put(key, it) }
     }
 
     companion object {
@@ -88,6 +91,11 @@ class CustomTextFonts private constructor(
             return if (latin == null && cjk == null) System else CustomTextFonts(latin, cjk)
         }
     }
+}
+
+private data class FontTextKey(val fonts: CustomTextFonts, val text: AnnotatedString)
+private val fontRuns = WeightedLruCache<FontTextKey, AnnotatedString>(1024, 8L * 1024 * 1024) { key, value ->
+    2L * (key.text.length + value.length) + (key.text.spanStyles.size + value.spanStyles.size) * 48L
 }
 
 private fun prefersCjk(cp: Int): Boolean = when (Character.UnicodeScript.of(cp)) {

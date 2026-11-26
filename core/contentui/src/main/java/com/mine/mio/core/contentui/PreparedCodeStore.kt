@@ -8,23 +8,11 @@ internal class PreparedCodeStore(
     private val maxBytes: Int = PreparedCodeBytes,
     private val maxEntries: Int = PreparedCodeEntries,
 ) {
-    private val entries = LinkedHashMap<String, PreparedCode>(16, 0.75f, true)
-    private var bytes = 0L
+    internal val store = com.mine.mio.core.model.cache.WeightedLruCache<String, PreparedCode>(maxEntries, maxBytes.toLong()) { _, code -> weight(code) }
 
-    @Synchronized fun get(source: String): PreparedCode? = entries[source]
+    fun get(source: String): PreparedCode? = store.get(source)
 
-    @Synchronized fun put(code: PreparedCode) {
-        entries.remove(code.source)?.let { bytes -= weight(it) }
-        val weight = weight(code)
-        if (weight > maxBytes) return
-        entries[code.source] = code
-        bytes += weight
-        val oldest = entries.iterator()
-        while ((bytes > maxBytes || entries.size > maxEntries) && oldest.hasNext()) {
-            bytes -= weight(oldest.next().value)
-            oldest.remove()
-        }
-    }
+    fun put(code: PreparedCode) = store.put(code.source, code)
 
     private fun weight(code: PreparedCode): Long =
         2L * (code.source.length.toLong() + if (code.text === code.source) 0L else code.text.length.toLong())
@@ -33,7 +21,11 @@ internal class PreparedCodeStore(
 /** JSON formatting is independent of streaming repair mode; exact source equality is sufficient. */
 object JsonContentCompiler : ContentCompiler<PreparedCode> {
     private val prepared = PreparedCodeStore()
-    override fun cached(request: ContentRequest): PreparedCode? = prepared.get(request.input.text)
-    override suspend fun prepare(request: ContentRequest): PreparedCode =
-        prepareJson(request.input.text).also(prepared::put)
+    private val preparation = SharedPreparation(prepared.store)
+    override fun cached(request: ContentRequest): PreparedCode? = prepared.get(request.input.text) ?:
+        PreparedCodeOwners.get(request, this)?.also { if (request.input.sourceFinished) prepared.put(it) }
+    override suspend fun prepare(request: ContentRequest): PreparedCode = cached(request) ?: (
+        if (request.input.sourceFinished) preparation.get(request.input.text) { prepareJson(request.input.text) }
+        else prepareJson(request.input.text)
+    ).also { PreparedCodeOwners.put(request, this, it) }
 }

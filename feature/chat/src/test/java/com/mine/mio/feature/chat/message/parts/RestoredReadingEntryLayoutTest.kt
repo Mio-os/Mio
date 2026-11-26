@@ -109,6 +109,7 @@ class RestoredReadingEntryLayoutTest {
     }
 
     private fun clickHeader() {
+        compose.waitUntil(10000) { compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().size == 1 }
         compose.onNode(hasClickAction()).performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.waitForIdle()
     }

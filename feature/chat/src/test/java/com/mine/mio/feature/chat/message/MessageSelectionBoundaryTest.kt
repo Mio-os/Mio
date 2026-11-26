@@ -202,6 +202,9 @@ class MessageSelectionBoundaryTest {
                 }
             }
         }
+        compose.waitUntil(10000) { compose.runOnIdle {
+            selection.getSelectableTexts().any { "\$a+b\$" in it.text }
+        } }
         compose.runOnIdle {
             val registered = selection.getSelectableTexts()
             val tail = registered.last()
@@ -255,6 +258,11 @@ class MessageSelectionBoundaryTest {
             }
         }
         compose.waitForIdle()
+        compose.waitUntil(10000) { compose.runOnIdle {
+            val actual = selection.getSelectableTexts().joinToString("\n") { it.text }
+            val formulas = artifact.formulas.map { "\$$it\$" }
+            formulas.all { it in actual }
+        } }
         return selection
     }
 

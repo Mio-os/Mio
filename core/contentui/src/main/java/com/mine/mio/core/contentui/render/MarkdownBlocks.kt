@@ -211,9 +211,11 @@ fun StableMarkdownBlockContent(
     hazeState: HazeState?,
     htmlEnabled: Boolean,
 ) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalInlineSignatureIndex provides block.inlineSignatures) {
     when (val node = block.block) {
         is DocumentBlock.CodeFence -> LocalContentComponents.current.CodeFence(node, hazeState, block.codeSource)
         is DocumentBlock.Table -> MarkdownTable(node, precomputedModel = block.tableModel, htmlEnabled = htmlEnabled)
         else -> MarkdownDocumentBlock(node, hazeState, htmlEnabled)
+    }
     }
 }

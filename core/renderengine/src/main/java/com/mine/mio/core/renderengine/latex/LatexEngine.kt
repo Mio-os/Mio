@@ -28,6 +28,12 @@ import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LatexTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import com.mine.mio.core.model.cache.WeightedLruCache
 
 // 公式渲染引擎适配层：隔离 huarangmeng/latex（MIT，直接依赖不 vendor，见 NOTICE.md）。
 // com.hrm.* 类型只准出现在本文件，feature 层只 import 本适配层 API（LatexFormula / LatexInlineMeasurer）。
@@ -47,6 +53,7 @@ private data class BlockKey(
     val color: Color,
     val density: Float,
     val fontScale: Float,
+    val environmentEpoch: Long,
 )
 
 // 缓存值：离屏栅格化成品（1:1 屏幕像素），纯 androidx 类型，不持有 com.hrm.* 引用。
@@ -61,21 +68,24 @@ private class BlockBitmap(
 // 已栅格化块级公式的进程级 LRU（字节预算 8MB，超限逐出最久未用），跨组合跨消息存活，滚回旧公式首帧即终尺寸。
 // 只在主线程组合期读写，不加锁；字体字节就绪后 exporter 自动重建重导出覆盖旧位图。
 private object BlockLatexBitmapCache {
-    private const val MAX_BYTES = 8L * 1024 * 1024
-    private var totalBytes = 0L
-    private val store = object : LinkedHashMap<BlockKey, BlockBitmap>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<BlockKey, BlockBitmap>): Boolean {
-            if (totalBytes <= MAX_BYTES) return false
-            totalBytes -= eldest.value.sizeBytes
-            return true
-        }
+    private val store = WeightedLruCache<BlockKey, BlockBitmap>(128, 8L * 1024 * 1024) { key, value ->
+        key.latex.length * 2L + value.sizeBytes
     }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+    private val pending = HashMap<BlockKey, Deferred<BlockBitmap?>>()
 
-    fun get(key: BlockKey): BlockBitmap? = store[key]
+    fun get(key: BlockKey): BlockBitmap? = store.get(key)
 
-    fun put(key: BlockKey, value: BlockBitmap) {
-        totalBytes += value.sizeBytes
-        store[key] = value
+    suspend fun prepare(key: BlockKey, export: () -> BlockBitmap?): BlockBitmap? {
+        store.get(key)?.let { return it }
+        val task = synchronized(pending) {
+            pending[key] ?: scope.async(start = CoroutineStart.LAZY) {
+                try { store.get(key) ?: export()?.also { store.put(key, it) } }
+                finally { synchronized(pending) { pending.remove(key) } }
+            }.also { pending[key] = it }
+        }
+        task.start()
+        return task.await()
     }
 }
 
@@ -100,8 +110,9 @@ fun LatexFormula(
 ) {
     val config = remember(fontSize, color) { latexConfig(fontSize, color) }
     val density = LocalDensity.current
-    val key = remember(latex, fontSize, color, density) {
-        BlockKey(latex, fontSize, color, density.density, density.fontScale)
+    val environment = LocalLatexEnvironment.current ?: rememberLatexEnvironment()
+    val key = remember(latex, fontSize, color, density, environment) {
+        BlockKey(latex, fontSize, color, density.density, density.fontScale, environment.cacheEpoch)
     }
 
     // 命中：跳过导出管线，同步直绘
@@ -112,24 +123,21 @@ fun LatexFormula(
     }
 
     // 未命中：异步离屏栅格化，完成后写入进程缓存并上屏
-    val exporter = rememberLatexExporter()
     var exported by remember { mutableStateOf<BlockBitmap?>(null) }
-    LaunchedEffect(exporter, key) {
-        val result = withContext(Dispatchers.Default) {
+    LaunchedEffect(key) {
+        val bitmap = BlockLatexBitmapCache.prepare(key) {
+            val result =
             runCatching {
-                exporter.export(
+                environment.exporter.export(
                     latex = key.latex,
                     config = config,
                     exportConfig = BlockExportConfig,
                     isDarkTheme = false,
                 )
             }.getOrNull()
+            result?.takeIf { it.width > 0 && it.height > 0 }?.let { BlockBitmap(it.imageBitmap, it.width, it.height) }
         }
-        if (result != null && result.width > 0 && result.height > 0) {
-            val bitmap = BlockBitmap(result.imageBitmap, result.width, result.height)
-            BlockLatexBitmapCache.put(key, bitmap)
-            exported = bitmap
-        }
+        if (bitmap != null) exported = bitmap
     }
 
     // 导出完成前：同步测量终尺寸占位；流式增量期保持上一帧成品位图不塌零
@@ -145,14 +153,16 @@ fun LatexFormula(
 @Composable
 private fun BlockPlaceholder(modifier: Modifier, latex: String, fontSize: TextUnit, color: Color) {
     val measurer = LocalLatexMeasurer.current ?: rememberLatexInlineMeasurer()
-    val size = measurer.blockSize(latex, fontSize, color)
+    val size = androidx.compose.runtime.produceState<Size?>(null, measurer, latex, fontSize, color) {
+        value = withContext(Dispatchers.Default) { measurer.blockSize(latex, fontSize, color) }
+    }.value
     if (size != null && size.width > 0f && size.height > 0f) {
         val density = LocalDensity.current
         val widthDp = with(density) { size.width.toDp() }
         val heightDp = with(density) { size.height.toDp() }
         Spacer(modifier.size(widthDp, heightDp))
     } else {
-        Spacer(modifier.size(0.dp))
+        Spacer(modifier.size(with(LocalDensity.current) { fontSize.toDp() }))
     }
 }
 
@@ -172,11 +182,11 @@ private fun BlockBitmapCanvas(artifact: BlockBitmap, modifier: Modifier) {
 class LatexInlineMeasurer internal constructor(private val state: LatexMeasurerState) {
 
     // latex → 行内公式内容（与引擎实际渲染同源测量）；返回 null = 空输入/解析失败/零尺寸，调用方降级为字面量文本。
-    fun inlineContent(latex: String, fontSize: TextUnit, color: Color): InlineTextContent? =
+    @Synchronized fun inlineContent(latex: String, fontSize: TextUnit, color: Color): InlineTextContent? =
         state.inlineContent(latex, latexConfig(fontSize, color))
 
     // latex → 块级公式同步终尺寸（px），供冷绑定同步占位；返回 null 时调用方降级零尺寸占位。
-    fun blockSize(latex: String, fontSize: TextUnit, color: Color): Size? =
+    @Synchronized fun blockSize(latex: String, fontSize: TextUnit, color: Color): Size? =
         state.measure(latex, latexConfig(fontSize, color))?.let { Size(it.widthPx, it.heightPx) }
 }
 

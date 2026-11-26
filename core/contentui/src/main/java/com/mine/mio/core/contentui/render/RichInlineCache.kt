@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
-import com.mine.mio.core.model.cache.SynchronizedLruCache
+import com.mine.mio.core.model.cache.WeightedLruCache
 import com.mine.mio.core.renderengine.latex.LatexInlineMeasurer
 
 // 段落记忆化产物：构建完成即只读（AnnotatedString 与行内占位表同代）。
@@ -26,7 +26,7 @@ internal class InlineCacheKey(
     val markBackground: Color,
     val markForeground: Color,
     val backgroundLuminance: Float,
-    val measurer: LatexInlineMeasurer,
+    val measurer: LatexInlineMeasurer?,
     val bodyFonts: CustomTextFonts,
 ) {
 
@@ -60,14 +60,17 @@ internal class InlineCacheKey(
     }
 }
 
-// 段落构建结果的组合外 LRU（SynchronizedLruCache 原语，与 MarkdownParseCache/HighlightCache 同款）。
-// 不用 remember：表格两阶段测量是两套 slotId、LazyColumn 回收滚回是新组合；容量 512 覆盖长会话驻留窗
-//（2026-11-08 与解析缓存同批扩容，防回屏段落重建）。
+// 成品段落共用数量/重量双限仓与同键准备任务；活动段只由文档当前槽持有。
+// 独立于组合槽生存，表格测量和列表回收重挂都可复用。
 internal object RichInlineCache {
 
     private const val MAX_ENTRIES = 512
 
-    private val store = SynchronizedLruCache<InlineCacheKey, RenderedParagraph>(MAX_ENTRIES)
+    private val store = WeightedLruCache<InlineCacheKey, RenderedParagraph>(MAX_ENTRIES, 8L * 1024 * 1024) { key, value ->
+        2L * (key.contentSignature.length + value.text.length) + value.text.spanStyles.size * 48L + value.inlineContents.size * 256L
+    }
+    private val preparation = com.mine.mio.core.contentui.SharedPreparation(store)
+    suspend fun prepare(key: InlineCacheKey, build: () -> RenderedParagraph): RenderedParagraph = preparation.get(key) { build() }
 
     fun get(key: InlineCacheKey): RenderedParagraph? = store.get(key)
 

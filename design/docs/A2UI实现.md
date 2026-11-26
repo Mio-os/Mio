@@ -17,7 +17,7 @@
       BlockClosed   → closed 由 raw 尾标签推导
   → 消息树 ChatMessagePart.A2ui(raw) ── message_part(type="a2ui", content=raw)
   → feature:chat A2uiCard：
-      raw → A2uiEnvelopeReader.read → 已闭合信封与整块解析完成状态
+      raw → 宿主 A2uiEnvelopeCursor / A2uiPreparation 后台准备 → 已闭合信封、协议对象与完成状态
       → A2uiEnvelopeMapper.parse → A2uiServerToClientMessage
       → A2uiMessageProcessor.processMessage（androidx.a2ui）→ A2uiSurface 原生卡
 ```
@@ -25,7 +25,7 @@
 ## 2. 关键设计（对应方案 D1–D9）
 
 - **raw 单一真相（D2）**：`ChatMessagePart.A2ui(raw)` 只存标签全文；`closed = raw.endsWith("</a2ui-json>")` 推导，不落库。渲染派生（信封）、历史回传（prompt）、降级显示（源码块）全从 raw 取——零冗余。
-- **愈合器独立成位（D3）**：`core:a2ui` 纯 JVM 模块，对外只暴露 `A2uiStreamSplitter`（流分裂）与 `A2uiEnvelopeReader`（信封读取）两个纯函数件；**谷歌出 Kotlin Agent SDK 时整删换同接口 adapter**。
+- **愈合器独立成位（D3）**：`core:a2ui` 纯 JVM 模块，对外提供 `A2uiStreamSplitter`（流分裂）、`A2uiEnvelopeReader`（规范读取）与 `A2uiEnvelopeCursor`（活动增量读取）；**谷歌出 Kotlin Agent SDK 时整删换同接口 adapter**。
   - 分裂器语义：哨签跨 chunk 劈半续扫（真前缀尾巴扣住不放行）、紧邻 markdown 栅栏双侧剥除（含栅栏自身劈半）、块内只认闭标签。
   - 读取器语义：半截元素丢弃已闭合照收（信封级渐进派生源）；愈合 = 尾逗号 / 字符串裸换行·Tab 按内容收下 / 弯引号拉直两段取优；错误处截停，流式仍可使用已解析的信封，闭标签到达时检查整个 JSON 是否读完；产物 = kotlinx canonical strict JSON（可直接喂渲染器）。
 - **流式姿态（D4）**：块开 → 占位行（无已闭合信封时）；信封逐个闭合逐个投喂（fed 游标只喂新到者——createSurface 重复投喂会被拒）；卡片原地长出（animateContentSize 同正文刀路）。流断未闭合、闭合块为空或无法完整解析、信封被拒时，同一卡壳显示简短提示和「查看原文」。展开与收起沿用圆角内的高度动画，展开进入聊天读位。
@@ -62,6 +62,12 @@
   - **选中态越界兜底**：`rememberSaveable` 保选中下标 + `a2uiTabIndex(raw, size)` 钳制（纯函数，`A2uiTabIndexTest` 4 例）——`updateComponents` 换面让 tabs 变短时不钳 = `tabs[index]` 直接 IndexOutOfBounds（画卡即崩）。
   - **同类问题清单（同一轮反汇编全量扫描，除 Tabs 外均未改）**：`Button` 错误占位文案 Ellipsis+maxLines=1（只在 ErrorFallback，正常 label 默认 Clip）、`ChoicePicker` 单行 chip `Ellipsis + widthIn` 限宽（选项列表本体是 FlowRow 换行，安全）、`Row` 无横向滚动（子项被压窄换行，隐性问题）、横向 `List` 官方 = `LazyRow` 天然可滑。**淘汰条件**：官方把 Tabs 改成可滚动（或 catalog 暴露滚动开关）⇒ 删 `A2uiTabs.kt` + 撤 `basicCatalog` 那一行。
 
+
+### 生成期准备与大容器
+
+每张卡的游标和已解析协议对象归消息 host，标准 JSON 每个追加字符只扫描一次；只映射新闭合信封，已有协议对象复用。编辑/重启重建相应游标；弯引号与畸形输入保留规范读取器的愈合语义。归属只在创建/删除面或 partIndex 变化时更新，不再对所有旧信封反复 parse。processor 的跨块与生命周期契约保留。
+
+32 项以上的 Start Column 接宿主视口：保留完整实际高度和组件状态，仅摆放/记录可见子项；首次真实尺寸仍需组合测量全部子项，不宣称任意交互卡已完全虚拟化。其他布局沿用官方件，不设置高度帽，也不在无界父容器中嵌套竖向 LazyColumn。
 
 ## 5. 未做与边界（M3，见方案档案分期）
 

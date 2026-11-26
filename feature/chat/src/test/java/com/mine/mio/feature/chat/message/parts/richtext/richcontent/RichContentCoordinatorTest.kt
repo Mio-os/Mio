@@ -172,6 +172,31 @@ class RichContentCoordinatorTest {
 
     private fun restoredPayload(tag: String) = RichSnapshotPayload(aspectRatio = 2f, svg = "<svg>$tag</svg>")
 
+    @Test fun `缓存受压时保留在屏状态并逐出已离屏状态`() = runTest {
+        val coordinator = RichContentCoordinator(backgroundScope, FakeEngine())
+        val first = spec(ordinal = 999)
+        val lease = coordinator.retain(first.id)
+        val payload = restoredPayload("pinned")
+        coordinator.restore(first, payload)
+        repeat(300) { coordinator.restore(spec(ordinal = it), restoredPayload("$it")) }
+        assertEquals(RichBlockState.Ready(payload), coordinator.stateFor(first.id).value)
+        lease.close()
+        repeat(300) { coordinator.restore(spec(ordinal = it + 1000), restoredPayload("$it")) }
+        assertEquals(RichBlockState.Idle, coordinator.stateFor(first.id).value)
+    }
+
+    @Test fun `旧环境预恢复不得取消当前宽度或主题请求`() = runTest {
+        val engine = FakeEngine()
+        val coordinator = RichContentCoordinator(backgroundScope, engine)
+        val current = spec(width = 720).copy(themeStamp = "dark")
+        coordinator.request(current)
+        coordinator.restore(spec(width = 360), restoredPayload("stale"))
+        assertEquals(RichBlockState.Pending, coordinator.stateFor(current.id).value)
+        passSettle()
+        assertEquals(listOf(current), engine.calls)
+        assertEquals(engine.svg(current), (coordinator.stateFor(current.id).value as RichBlockState.Ready).payload)
+    }
+
     @Test
     fun `restore直填Ready不经引擎不去抖`() = runTest {
         val engine = FakeEngine()

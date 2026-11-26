@@ -67,7 +67,7 @@ internal class MermaidShellEngine(
         val webView = ensureBound()
         awaitShellLoaded(webView)
         val reqId = "r${idGenerator.incrementAndGet()}"
-        val (themeName, variables) = theme()
+        val (themeName, variables) = spec.themeSnapshot?.let { it.name to it.variables } ?: theme()
         val request = RichShellProtocol.encodeRequest(reqId, spec.source, themeName, variables)
         val reply = suspendCancellableCoroutine { continuation ->
             pending[reqId] = continuation

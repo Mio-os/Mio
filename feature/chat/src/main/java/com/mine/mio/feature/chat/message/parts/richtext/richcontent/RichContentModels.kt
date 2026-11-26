@@ -21,13 +21,22 @@ internal data class RichRenderSpec(
     val source: String,
     val widthPx: Int,
     val themeStamp: String = "",
+    val themeSnapshot: RichThemeSnapshot? = null,
 ) {
     val sourceHash: String = sha256Hex(source)
     val revision: String = "$sourceHash|$widthPx|$themeStamp"
 }
 
+internal data class RichThemeSnapshot(val name: String, val variables: Map<String, String>) {
+    val stamp: String = name + ":" + sha256Hex(variables.toSortedMap().entries.joinToString("|") { "${it.key}=${it.value}" })
+}
+
 // 列表快照只承载 Mermaid 的 SVG 和宽高比。
-internal data class RichSnapshotPayload(val aspectRatio: Float, val svg: String)
+internal data class RichSnapshotPayload(val aspectRatio: Float, val svg: String) {
+    val svgBytes: ByteArray by lazy { svg.toByteArray(Charsets.UTF_8) }
+}
+
+internal fun RichRenderSpec.snapshotKey() = RichContentSnapshotStore.Key(language, sourceHash, themeStamp, widthPx)
 
 internal sealed interface RichActivationRequest {
     data class Mermaid(val spec: RichRenderSpec, val svg: String) : RichActivationRequest

@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import com.mine.mio.core.contentui.selection.inlineSelectionText
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
@@ -18,19 +19,7 @@ fun PlainContentText(
     overflow: TextOverflow = TextOverflow.Clip,
 ) {
     val fonts = LocalBodyFonts.current
-    val styled = if (fonts === CustomTextFonts.System) null else fonts.rememberText(text)
-    val selection = if (styled == null) inlineSelectionText(text) else inlineSelectionText(styled)
-    val annotated = selection?.text ?: styled
-    if (annotated == null) {
-        Text(text, modifier, color = color, style = style, overflow = overflow)
-    } else {
-        Text(
-            annotated,
-            modifier.then(selection?.modifier ?: Modifier),
-            color = color,
-            style = style,
-            overflow = overflow,
-            onTextLayout = selection?.onTextLayout ?: {},
-        )
-    }
+    StableText(AnnotatedString(text), if (color == Color.Unspecified) style else style.copy(color = color),
+        modifier, fonts = fonts, overflow = overflow,
+        cacheable = LocalCacheableContent.current && !LocalBodyStreaming.current)
 }

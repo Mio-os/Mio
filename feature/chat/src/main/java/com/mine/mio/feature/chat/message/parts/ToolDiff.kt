@@ -6,6 +6,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import com.mine.mio.core.contentui.SharedPreparation
+import com.mine.mio.core.model.cache.WeightedLruCache
 
 // 工具 diff 纯模型与解析：从工具调用入参 JSON 推出「删了什么/加了什么」红绿两块。
 // 四个工具名与 core:workenv 的 TOOL_NAME 常量人工对齐（协议标识符，改名需两侧同步）；
@@ -27,12 +29,20 @@ internal data class ToolDiff(
     internal enum class Kind { EDIT, WRITE, DELETE, MOVE }
 }
 
-private val ToolDiffDispatcher = Dispatchers.Default.limitedParallelism(2)
+private val ToolDiffDispatcher = com.mine.mio.core.contentui.ContentPreparationDispatcher
+private data class DiffKey(val name: String, val arguments: String)
+private class PreparedDiff(val value: ToolDiff?)
+private val DiffCache = WeightedLruCache<DiffKey, PreparedDiff>(128, 8L * 1024 * 1024) { key, result ->
+    key.arguments.length * 2L + result.value?.lines.orEmpty().sumOf { 2L * it.text.length + 32L }
+}
+private val DiffPreparation = SharedPreparation(DiffCache)
 
 internal fun isDiffTool(name: String): Boolean = name in DiffToolNames
 
 internal suspend fun loadToolDiff(name: String, arguments: String): ToolDiff? =
-    withContext(ToolDiffDispatcher) { parseToolDiff(name, arguments) }
+    DiffPreparation.get(DiffKey(name, arguments)) {
+        withContext(ToolDiffDispatcher) { PreparedDiff(parseToolDiff(name, arguments)) }
+    }.value
 
 // 解析入口：按工具名白名单分发；不认识/解析失败 → null。
 internal fun parseToolDiff(name: String, arguments: String): ToolDiff? {

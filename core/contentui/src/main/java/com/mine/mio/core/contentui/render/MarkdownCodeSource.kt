@@ -21,19 +21,28 @@ internal fun looksLikeHtmlDocument(code: String): Boolean {
     return next == null || next.isWhitespace() || next == '>'
 }
 
-data class MarkdownCodeSource(val language: String, val code: String, val rawCode: String = code) {
-    val totalLines = code.count { it == '\n' } + 1
-    val preview = if (totalLines > CodePreviewLines) {
+class MarkdownCodeSource(val language: String, val code: String, val rawCode: String = code,
+    previous: MarkdownCodeSource? = null) {
+    private val append: Boolean = previous != null && language == previous.language && code.startsWith(previous.code)
+    val totalLines: Int = if (append) {
+        var count = previous!!.totalLines
+        for (index in previous.code.length until code.length) if (code[index] == '\n') count++
+        count
+    } else code.count { it == '\n' } + 1
+    val preview: String = if (append && previous!!.totalLines > CodePreviewLines) previous.preview else if (totalLines > CodePreviewLines) {
         code.lineSequence().take(CodePreviewLines).joinToString("\n")
     } else {
         code
     }
+    override fun equals(other: Any?): Boolean = this === other || other is MarkdownCodeSource &&
+        language == other.language && code == other.code && rawCode == other.rawCode
+    override fun hashCode(): Int = 31 * (31 * language.hashCode() + code.hashCode()) + rawCode.hashCode()
 }
 
-fun markdownCodeSource(block: DocumentBlock.CodeFence): MarkdownCodeSource {
+fun markdownCodeSource(block: DocumentBlock.CodeFence, previous: MarkdownCodeSource? = null): MarkdownCodeSource {
     val languageRaw = block.language.ifBlank { "plaintext" }
     val language = if (languageRaw == "plaintext" && looksLikeHtmlDocument(block.code)) "html" else languageRaw
-    return MarkdownCodeSource(language, block.code, block.rawCode)
+    return MarkdownCodeSource(language, block.code, block.rawCode, previous)
 }
 
 // 供原生 HTML 上下文适配层（HtmlContextAdapter）提取 <pre> 代码块。

@@ -12,7 +12,7 @@ import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.AnnotatedString
 
-internal const val ReasoningSeparator = "mio.reasoning.sourceSeparator"
+internal const val ReasoningSeparator = com.mine.mio.core.contentui.render.ContentSourceSeparator
 
 internal fun selectedMessageText(parts: List<AnnotatedString>): String? {
     if (parts.none { it.isNotEmpty() }) return null
@@ -23,7 +23,9 @@ internal fun selectedMessageText(parts: List<AnnotatedString>): String? {
 internal fun MessageTextSelection(content: @Composable () -> Unit) {
     val selection = rememberSelectionState()
     MessageSelectionClipboard(selection) {
-        SelectionContainer(state = selection, content = content)
+        CompositionLocalProvider(com.mine.mio.core.contentui.render.LocalContentViewport provides null) {
+            SelectionContainer(state = selection, content = content)
+        }
     }
 }
 

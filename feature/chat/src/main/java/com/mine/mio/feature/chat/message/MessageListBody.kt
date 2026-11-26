@@ -26,7 +26,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.renderengine.latex.LocalLatexMeasurer
-import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
+import com.mine.mio.core.renderengine.latex.rememberLatexEnvironment
+import com.mine.mio.core.renderengine.latex.LocalLatexEnvironment
 
 // 列表壳：公式测量器 + 读位通道下发 + 触摸标志 + 正向 LazyColumn（新内容在底，锚定边 = 首可见项顶边）+ 右下角回底 FAB。
 // contentPadding 物理上下语义：top = 视觉顶（滚动可穿入），bottom = 输入栏上方留白（底锚线，与 Effects 读数同源）；
@@ -64,7 +65,8 @@ internal fun MessageListBody(
     val cacheWindow = remember(cacheEnabled) {
         LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.2f, isNonScrollCachingEnabled = cacheEnabled)
     }
-    val latexMeasurer = rememberLatexInlineMeasurer()
+    val latexEnvironment = rememberLatexEnvironment()
+    val contentViewport = remember { com.mine.mio.core.contentui.render.ContentViewport() }
     val scope = rememberCoroutineScope()
     val streamPlacement = remember(scroll, scope) {
         StreamTailPlacement(scroll, scope)
@@ -74,7 +76,9 @@ internal fun MessageListBody(
     if (ProbeGate.ON) SideEffect { ChatScrollProbe.ev("Body重组", slot = probeSlot) }
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(
-            LocalLatexMeasurer provides latexMeasurer,
+            LocalLatexMeasurer provides latexEnvironment.measurer,
+            LocalLatexEnvironment provides latexEnvironment,
+            com.mine.mio.core.contentui.render.LocalContentViewport provides contentViewport,
             LocalMessageInteraction provides interaction,
             LocalListAnchor provides listAnchor,
             LocalReadPositions provides positions,
@@ -106,6 +110,7 @@ internal fun MessageListBody(
                             }
                         }
                         .onGloballyPositioned {
+                            contentViewport.update(it)
                             positions.viewport = it
                             if (!placed.value && listState.layoutInfo.totalItemsCount > 0) {
                                 placed.value = true

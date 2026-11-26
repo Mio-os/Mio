@@ -24,6 +24,8 @@ internal class ChatDocumentCompiler {
     )
 
     private var session: SessionState? = null
+    private val selectionMap = SelectionMapPreparation()
+    private val activeTail = ActiveTailPreparation()
 
     internal var lastCompileStats: CompileStats = CompileStats()
         private set
@@ -67,6 +69,23 @@ internal class ChatDocumentCompiler {
             session = SessionState(s1Source, options, stamp.completionMode, doc, StablePrefixSnapshot())
             lastCompileStats = CompileStats(s1Source.length, fullRecompile = true, frozenBlockCount = 0)
             return doc
+        }
+
+        if (prev != null && prev.options == options && prev.doc.id == id && s1Source.startsWith(prev.s1) &&
+            prev.doc.linkDefinitions.keys.all { it in prev.stablePrefix.linkInfos }) {
+            activeTail.append(prev.doc, s1Source, stamp, prev.stablePrefix.linkInfos)?.let { prepared ->
+                val blocks = prev.doc.blocks.dropLast(1) + prepared.block
+                val oldMap = prev.doc.sourceMap.s1ToS2
+                val s1ToS2 = prepared.s1ToS2 ?: PiecewiseIntervalMap(oldMap.edits, s1Source.length,
+                    oldMap.toLength + s1Source.length - prev.s1.length)
+                val s2Length = s1ToS2.toLength
+                val map = MarkdownSourceMap(s0ToS1, s1ToS2,
+                    buildS2ToS3Map(blocks, s2Length, selectionMap))
+                val doc = prev.doc.copy(stamp = stamp, s1Source = s1Source, blocks = blocks, sourceMap = map)
+                session = prev.copy(s1 = s1Source, mode = stamp.completionMode, doc = doc)
+                lastCompileStats = CompileStats(prepared.preparedChars, false, prev.stablePrefix.blocks.size)
+                return doc
+            }
         }
 
         // 3) 尝试 O(tail) 增量尾段编译：仅在存在冻结前缀且本次为纯追加时进入
@@ -145,7 +164,7 @@ internal class ChatDocumentCompiler {
         val sourceMap = MarkdownSourceMap(
             s0ToS1 = s0ToS1,
             s1ToS2 = combinedS1ToS2,
-            s2ToS3 = buildS2ToS3Map(blocks, totalS2Length),
+            s2ToS3 = buildS2ToS3Map(blocks, totalS2Length, selectionMap),
         )
         val nextPrefix = advanceStablePrefix(
             prefix = prefix,
@@ -205,7 +224,7 @@ internal class ChatDocumentCompiler {
         val sourceMap = MarkdownSourceMap(
             s0ToS1 = s0ToS1,
             s1ToS2 = prep.s1ToS2,
-            s2ToS3 = buildS2ToS3Map(blocks, prep.s2Text.length),
+            s2ToS3 = buildS2ToS3Map(blocks, prep.s2Text.length, selectionMap),
         )
         val stablePrefix = advanceStablePrefix(
             prefix = StablePrefixSnapshot(),
@@ -244,21 +263,23 @@ internal class ChatDocumentCompiler {
     ): List<DocumentBlock> {
         if (previous.isNullOrEmpty() || fresh.isEmpty()) return fresh
         val usedOldIds = HashSet<String>(previous.size)
+        val byStart = HashMap<Int, java.util.ArrayDeque<DocumentBlock>>()
+        previous.forEach { byStart.getOrPut(it.s1Span.start) { java.util.ArrayDeque() }.add(it) }
         return fresh.mapIndexed { idx, block ->
-            val matched = previous.firstOrNull { old ->
-                old.blockId !in usedOldIds && old.s1Span.start == block.s1Span.start
-            } ?: previous.getOrNull(idx)?.takeIf { it.blockId !in usedOldIds }
+            val candidates = byStart[block.s1Span.start]
+            while (candidates?.peekFirst()?.blockId in usedOldIds) candidates?.removeFirst()
+            val matched = candidates?.pollFirst() ?: previous.getOrNull(idx)?.takeIf { it.blockId !in usedOldIds }
             if (matched != null) {
                 usedOldIds += matched.blockId
                 val reconciled = reconcileContainerChildren(matched, block)
                 val unchanged = sameSemanticContent(matched, reconciled)
                 val keepRev = if (unchanged) matched.blockDependencyRevision else reconciled.blockDependencyRevision
-                if (unchanged && matched.s1Span == reconciled.s1Span) {
-                    matched
-                } else if (matched.blockId == reconciled.blockId && keepRev == reconciled.blockDependencyRevision) {
+                if (matched.blockId == reconciled.blockId && keepRev == reconciled.blockDependencyRevision) {
                     reconciled
                 } else {
-                    withBlockIdentity(reconciled, matched.blockId, keepRev)
+                    withBlockIdentity(reconciled, matched.blockId, keepRev).let {
+                        if (it == matched) matched else it
+                    }
                 }
             } else block
         }
@@ -319,32 +340,7 @@ private fun collectNormalizedLinkTable(
     return infos to defs
 }
 
-// 语义等价比较：剥离 blockId、blockDependencyRevision 及派生展示字段 codeOrdinal（含嵌套容器），
-// 避免仅因尾部引用触发全编时派生序号差异导致未变代码块误刷新依赖版本。
-private fun sameSemanticContent(a: DocumentBlock, b: DocumentBlock): Boolean {
-    if (a::class != b::class) return false
-    return stripDerivedMeta(a) == stripDerivedMeta(b)
-}
-
-private fun stripDerivedMeta(block: DocumentBlock): DocumentBlock = when (block) {
-    is DocumentBlock.Paragraph -> block.copy(blockId = "", blockDependencyRevision = 0L)
-    is DocumentBlock.Heading -> block.copy(blockId = "", blockDependencyRevision = 0L)
-    is DocumentBlock.CodeFence -> block.copy(blockId = "", blockDependencyRevision = 0L, codeOrdinal = 0)
-    is DocumentBlock.ListBlock -> block.copy(
-        blockId = "", blockDependencyRevision = 0L,
-        items = block.items.map { it.copy(blockId = "", blocks = it.blocks.map(::stripDerivedMeta)) },
-    )
-    is DocumentBlock.Blockquote -> block.copy(blockId = "", blockDependencyRevision = 0L, children = block.children.map(::stripDerivedMeta))
-    is DocumentBlock.Table -> block.copy(blockId = "", blockDependencyRevision = 0L)
-    is DocumentBlock.ThematicBreak -> block.copy(blockId = "", blockDependencyRevision = 0L)
-    is DocumentBlock.MathBlock -> block.copy(blockId = "", blockDependencyRevision = 0L)
-    is DocumentBlock.ImageBlock -> block.copy(blockId = "", blockDependencyRevision = 0L)
-    is DocumentBlock.SvgBlock -> block.copy(blockId = "", blockDependencyRevision = 0L)
-    is DocumentBlock.Details -> block.copy(blockId = "", blockDependencyRevision = 0L, children = block.children.map(::stripDerivedMeta))
-    is DocumentBlock.StyledContainer -> block.copy(blockId = "", blockDependencyRevision = 0L, children = block.children.map(::stripDerivedMeta))
-}
-
-private fun withBlockIdentity(block: DocumentBlock, id: String, rev: Long): DocumentBlock = when (block) {
+internal fun withBlockIdentity(block: DocumentBlock, id: String, rev: Long): DocumentBlock = when (block) {
     is DocumentBlock.Paragraph -> block.copy(blockId = id, blockDependencyRevision = rev)
     is DocumentBlock.Heading -> block.copy(blockId = id, blockDependencyRevision = rev)
     is DocumentBlock.CodeFence -> block.copy(blockId = id, blockDependencyRevision = rev)
