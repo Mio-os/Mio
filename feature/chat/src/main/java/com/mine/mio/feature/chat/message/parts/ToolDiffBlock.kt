@@ -3,21 +3,23 @@ package com.mine.mio.feature.chat.message.parts
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -25,6 +27,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.designsystem.component.AppSnackbarType
@@ -82,14 +85,12 @@ internal fun ToolDiffBlock(diff: ToolDiff, hazeState: HazeState? = null, modifie
                     modifier = Modifier.padding(bottom = DiffNoteSpacing),
                 )
             }
-            Column(
+            DiffLinesLayout(
+                lines = diff.lines,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .width(IntrinsicSize.Max),
-            ) {
-                diff.lines.forEach { line -> DiffLineRow(line) }
-            }
+                    .horizontalScroll(rememberScrollState()),
+            )
             if (diff.truncated) {
                 DiffNoteText(
                     text = stringResource(R.string.chat_tool_diff_truncated),
@@ -100,12 +101,55 @@ internal fun ToolDiffBlock(diff: ToolDiff, hazeState: HazeState? = null, modifie
     }
 }
 
-// 单行 diff：全宽背景 + 前景色 + 行首符号，等宽不换行；颜色自管（按增/删取红绿档）。
+// 单遍测量布局 + 统一背景绘制：消除 IntrinsicSize.Max 整列固有宽度二遍测量，视觉保持全宽等宽红绿底条。
+@Composable
+private fun DiffLinesLayout(lines: List<DiffLine>, modifier: Modifier = Modifier) {
+    val extend = MaterialTheme.extendColors
+    val addedBg = extend.green1
+    val removedBg = extend.red1
+    val rowHeights = remember(lines.size) { IntArray(lines.size) }
+    Layout(
+        content = {
+            lines.forEach { line -> DiffLineRow(line) }
+        },
+        modifier = modifier.drawBehind {
+            var y = 0f
+            for (i in lines.indices) {
+                val h = rowHeights[i].toFloat()
+                if (h > 0f) {
+                    val bg = if (lines[i].kind == DiffLineKind.ADDED) addedBg else removedBg
+                    drawRect(color = bg, topLeft = Offset(0f, y), size = Size(size.width, h))
+                    y += h
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val rowConstraints = Constraints(maxWidth = Constraints.Infinity)
+        val placeables = ArrayList<androidx.compose.ui.layout.Placeable>(measurables.size)
+        var maxWidth = constraints.minWidth
+        var totalHeight = 0
+        measurables.forEachIndexed { i, measurable ->
+            val p = measurable.measure(rowConstraints)
+            placeables += p
+            rowHeights[i] = p.height
+            if (p.width > maxWidth) maxWidth = p.width
+            totalHeight += p.height
+        }
+        layout(maxWidth, totalHeight) {
+            var y = 0
+            placeables.forEach { p ->
+                p.placeRelative(0, y)
+                y += p.height
+            }
+        }
+    }
+}
+
+// 单行 diff：前景色 + 行首符号，等宽不换行；行底色由外层 DiffLinesLayout 统一铺满最宽行。
 @Composable
 private fun DiffLineRow(line: DiffLine) {
     val extend = MaterialTheme.extendColors
     val fg = if (line.kind == DiffLineKind.ADDED) extend.green8 else extend.red8
-    val bg = if (line.kind == DiffLineKind.ADDED) extend.green1 else extend.red1
     val prefix = if (line.kind == DiffLineKind.ADDED) "+" else "-"
     Text(
         text = prefix + line.text,
@@ -113,10 +157,8 @@ private fun DiffLineRow(line: DiffLine) {
         fontSize = DiffFontSize,
         lineHeight = DiffLineHeight,
         color = fg,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(bg)
-            .padding(horizontal = DiffLinePaddingHorizontal, vertical = DiffLinePaddingVertical),
+        softWrap = false,
+        modifier = Modifier.padding(horizontal = DiffLinePaddingHorizontal, vertical = DiffLinePaddingVertical),
     )
 }
 

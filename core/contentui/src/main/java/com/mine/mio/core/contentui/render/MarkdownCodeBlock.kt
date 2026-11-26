@@ -136,7 +136,7 @@ private fun HtmlCodeActions(onCopy: () -> Unit, onOpenHtml: (() -> Unit)?) {
 private fun CodeBody(source: MarkdownCodeSource) {
     val colors = MaterialTheme.codeHighlightColors
     val streaming = LocalBodyStreaming.current
-    val needsPreview = source.totalLines > CodePreviewLines
+    val needsPreview = source.exceedsPreview
     val previewCode = if (needsPreview) source.preview else source.code
     var viewerCode by remember { mutableStateOf<String?>(null) }
     val highlighted = rememberHighlightedAsync(code = previewCode, language = source.language, colors = colors,

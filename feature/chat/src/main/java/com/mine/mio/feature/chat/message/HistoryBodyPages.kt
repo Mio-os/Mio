@@ -39,7 +39,7 @@ internal class HistoryBodyPages(
         fromEnd -> bodyPageStart(prefix, blockCount) until blockCount
         else -> 0 until bodyPageEnd(prefix, 0)
     }
-    private var ranges by mutableStateOf(bodyRowRanges(initial, groupSize))
+    private var ranges by mutableStateOf(bodyRowRanges(initial, groupSize, artifact?.blocks))
     val remainingBefore: Int get() = ranges.first().first
     private val end: Int get() = ranges.last().last + 1
     val remaining: Int get() = blockCount - end
@@ -51,12 +51,12 @@ internal class HistoryBodyPages(
     }
 
     fun loadNext() {
-        ranges = ranges + bodyRowRanges(end until bodyPageEnd(prefix, end), groupSize)
+        ranges = ranges + bodyRowRanges(end until bodyPageEnd(prefix, end), groupSize, artifact?.blocks)
     }
 
     fun loadPrevious() {
         val start = remainingBefore
-        ranges = bodyRowRanges(bodyPageStart(prefix, start) until start, groupSize) + ranges
+        ranges = bodyRowRanges(bodyPageStart(prefix, start) until start, groupSize, artifact?.blocks) + ranges
     }
 }
 

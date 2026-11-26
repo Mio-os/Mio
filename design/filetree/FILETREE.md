@@ -305,7 +305,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── SavedScroll.kt · 读位：消息 id、项内偏移、内容块、展开态、视口条件及相邻消息；Bottom 表示真实末尾。
 │   │       │   │   ├── BodyReadPosition.kt · 采集可见内容块位置和展开态。
 │   │       │   │   ├── BodyPagingEdges.kt · 按消息登记正文续页的实际布局位置并查找手势方向上的续页。
-│   │       │   │   ├── RestoredBodyPages.kt · 读位两侧的正文行与预热批次，按稳定键分帧接入已选页。
+│   │       │   │   ├── RestoredBodyPages.kt · 读位两侧正文行、按块重量切行（重块独占 1 行）与预热批次。
 │   │       │   │   ├── HistoryBodyPages.kt · 为长历史回复的正文与卡片生成稳定行，读位段落独立成行。
 │   │       │   │   ├── SavedScrollStore.kt · 会话读位内存和最后会话落盘；停手去抖，退后台提交待写位置。
 │   │       │   │   ├── JumpToBottomFab.kt · 脱离且可向后滚动时显示回底按钮，点击事件由列表交给统一滚动控制器。
@@ -342,7 +342,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   ├── ReasoningText.kt · 思考纯文本流式排版，按实际折行冻结长段，复用稳定段的测量与绘制层。
 │   │       │   │   │   ├── ToolResultSections.kt · 工具分区、公共代码内容和实际展开就绪接线。
 │   │       │   │   │   ├── ToolDiff.kt · 工具差异解析、完整计数与有界共享准备。
-│   │       │   │   │   ├── ToolDiffBlock.kt · 工具 diff 渲染件（同方案）：ToolDiffBlock 红绿行块——全宽背景 + 行首 +/- 符号 + 等宽 12sp/16sp + 横向滚动〔IntrinsicSize.Max 钉列宽防锯齿〕，容器复用 codeBlock 风格槽同质感同圆角，长按复制〔「已复制」绿条通道对齐代码块〕，截断尾注 + 覆盖写标注（Kind 派生）；DiffLineRow 行件自管色（按行种类读红绿档，调用点零颜色知识）；ToolDiffBadge 行尾徽章（labelSmall 染色、零值省略、不撑行高）；配色 = ExtendColors 红绿档 slot1 底 + slot8 字〔明暗同索引对称，零新增色板〕）
+│   │       │   │   │   ├── ToolDiffBlock.kt · 工具 diff 渲染件（同方案）：ToolDiffBlock 红绿行块——全宽背景 + 行首 +/- 符号 + 等宽 12sp/16sp + 横向滚动〔单遍 DiffLinesLayout + drawBehind 铺底，无 IntrinsicSize.Max 二遍测量〕，容器复用 codeBlock 风格槽同质感同圆角，长按复制〔「已复制」绿条通道对齐代码块〕，截断尾注 + 覆盖写标注（Kind 派生）；DiffLineRow 行件自管色（按行种类读红绿档，调用点零颜色知识）；ToolDiffBadge 行尾徽章（labelSmall 染色、零值省略、不撑行高）；配色 = ExtendColors 红绿档 slot1 底 + slot8 字〔明暗同索引对称，零新增色板〕）
 │   │       │   │   │   ├── ReplyImageAttachment.kt · 自动配图末尾显示与增长动画。
 │   │       │   │   │   ├── CloudImageAttachment.kt · 旧云图缩略图、用户图片比例布局、重试及共享预览。
 │   │       │   │   │   ├── AttachmentContent.kt · 图片、文件卡及点击预览。已发用户图使用窗口宽高等比布局。
@@ -469,6 +469,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/StreamFollowSettlingLayoutTest.kt · 验证跨 600ms 弹簧、迟到布局与字流完成持续跟随，以及手动展开和手势读位。
 │   │   │       ├── message/ThinkingExpandScrollLayoutTest.kt · 逐帧验证带内展开停稳后最多补滚一次、大展开保住点击读位及键盘贴底。
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
+│   │   │       ├── message/WeightedBodyRowRangesTest.kt · 验证正文按块重量切行（表格/折叠/嵌套容器独占行，轻段继续合并）。
 │   │   │       ├── component/HomeChatWindowTest.kt · 验证回程记录的会话归属、版本失效和读位覆盖范围。
 │   │   │       ├── component/HomeReturnLayoutTest.kt · 交叉验证 Home 停留时长、任务状态与读位，逐帧检查已放置正文。
 │   │   │       ├── component/PreparedChatContentTest.kt · 验证已显示的实时长回复原位交接，以及 DisplaySkinHandle/MarkdownDisplayInputs 渲染键等价。
@@ -3090,7 +3091,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── render/
 │   │       │   │   │   ├── BodyPaging.kt · 语义块字符预算、前缀和与内容分页纯函数。
 │   │       │   │   │   ├── CodeHighlightText.kt · 异步高亮准备与已有可读高亮保留。
-│   │       │   │   │   ├── CodeViewer.kt · 后台行索引、完整着色与可见 32 行组阅读。
+│   │       │   │   │   ├── CodeViewer.kt · 后台行索引、完整着色、32 行组惰性阅读与超长单行分段折行。
 │   │       │   │   │   ├── ContentComponents.kt · 资源组件插槽、阅读事件和受控展开的宿主接口。
 │   │       │   │   │   ├── ContentLocals.kt · 字体、流式预览及长按所有权的公共上下文。
 │   │       │   │   │   ├── ContentSurface.kt · 内容内部表面的显隐与材质适配。
@@ -3112,18 +3113,18 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   ├── ParagraphPreparation.kt · 段落语义环境、只保留当前稿的准备槽与行内占位。
 │   │       │   │   │   ├── CodeLineIndex.kt · 完整代码行偏移、行组窗口及后台共享索引仓。
 │   │       │   │   │   ├── TablePreparation.kt · 单元格 TextLayoutResult、列宽/列偏移、行高与嵌套表模型缓存。
-│   │       │   │   │   ├── StableText.kt · 稳定文本节点、基线拼接和显示列表复用。
-│   │       │   │   │   ├── StableTextLayout.kt · 按真实折行冻结样式文本、双向语义与来源分隔。
+│   │       │   │   │   ├── StableText.kt · 轻重分流文本节点（短文直出单 Text，超长文分段冻结与层复用）。
+│   │       │   │   │   ├── StableTextLayout.kt · 按真实折行冻结样式文本、增量双向扫描、零分配前缀校验与定稿回收缓存。
 │   │       │   │   │   ├── MarkdownContent.kt · 后台冷准备、文档 owner 订阅与同源终稿提升。
 │   │       │   │   │   ├── MarkdownDetails.kt · details 原生折叠控件与宿主展开事件。
 │   │       │   │   │   ├── MarkdownFenceProtect.kt · 代码围栏保护与 HTML 混排边界。
 │   │       │   │   │   ├── MarkdownHtmlContainer.kt · 原生 HTML 容器布局。
-│   │       │   │   │   ├── MarkdownImageBlock.kt · 通用图片加载、尺寸与失败反馈，点击行为由宿主提供。
+│   │       │   │   │   ├── MarkdownImageBlock.kt · 通用图片加载（AsyncImage 叠层状态，零子组合）、尺寸与失败反馈。
 │   │       │   │   │   ├── MarkdownInline.kt · 段落与独立行内图片的绘制分派。
 │   │       │   │   │   ├── MarkdownMath.kt · 行内公式测量与文字降级。
 │   │       │   │   │   ├── MarkdownParagraphText.kt · 语义环境、owner 当前段落复用与后台样式准备。
 │   │       │   │   │   ├── MarkdownParseCache.kt · 稳定块产物、语义复用及数量/字节双预算成品仓。
-│   │       │   │   │   ├── MarkdownSvgBlock.kt · 内嵌 SVG 块原生渲染（复用全局 Coil SvgDecoder，免 WebView）。
+│   │       │   │   │   ├── MarkdownSvgBlock.kt · 内嵌 SVG 块原生渲染（全局 Coil SvgDecoder + 纯测量期 layout，零子组合）。
 │   │       │   │   │   ├── MarkdownTable.kt · 阅读态单节点 Canvas 2D 裁剪直绘（0 滚动重组）与选字态轻 Text 布局。
 │   │       │   │   │   ├── MathBlock.kt · 块公式布局容器。
 │   │       │   │   │   ├── MathText.kt · 既有公式引擎的内容绘制入口。
@@ -3153,6 +3154,7 @@ Mio/  (D:\Mine\MineChat)
 │   │               ├── StableTextLayoutTest.kt · 真实折行、双向文字、CRLF、链接和样式失效。
 │   │               ├── CanvasTableRenderingTest.kt · 表格单节点 Canvas 直绘、横向列裁剪、零滚动重组与行内公式叠加回归。
 │   │               ├── StableTextRenderingTest.kt · 稳定段排版/绘制计数及 500 行表格增量测量。
+│   │               ├── RenderWeightReductionTest.kt · 短文快路径、长文回收缓存、超长单行代码护栏与 SVG 无子组合回归。
 │   │               ├── BodyPagingTest.kt · BodyPaging 回归测试。
 │   │               ├── HtmlStyleTest.kt · HtmlStyle 回归测试。
 │   │               ├── MarkdownContentSessionTest.kt · MarkdownContentSession 回归测试。
@@ -3685,6 +3687,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── 内容公共层抽象方案.md · 参考社区设计的内容模块职责、公共接口与现有实现抽取方案。
 │   │   │   ├── 内容公共层迁移实施方案.md · 自有内容抽取边界、文件迁移拆分表、交付协议、代码量预算与验证场景。
 │   │   │   ├── 流式渲染缓存审计与整改方案.md · 生成期缓存与重复工作审计、证据分级、块产物复用和统一整改验收。
+│   │   │   ├── 前台渲染轻量整改方案.md · 表格之外前台渲染重量分批整改方案（R01–R10）与验证记录。
 │   │   │   └── 待办清单.md · 方案评审及实施状态（全局 #123）。
 │   │   ├── 聊天背景实况照片/ · 本地 JPG 实况解析与聊天背景播放设计。
 │   │   │   ├── 方案.md · OPPO 原片对拍、视频字节范围、播放接线与验收。

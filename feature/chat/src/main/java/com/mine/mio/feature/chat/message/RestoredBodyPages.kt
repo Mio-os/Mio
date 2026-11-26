@@ -12,6 +12,7 @@ import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.parts.groupMessageParts
 import com.mine.mio.feature.chat.message.parts.readPartIndex
 import com.mine.mio.feature.chat.message.parts.richtext.BodyBlocksPerFrame
+import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.MarkdownParseCache
 import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
@@ -39,10 +40,57 @@ internal data class ReadBodySlice(
     fun key(messageId: String): String = "$messageId#read-${section.name}-$part-${range.first}"
 }
 
-internal fun bodyRowRanges(range: IntRange, groupSize: Int = BodyBlocksPerFrame): List<IntRange> =
-    (range.first..range.last step groupSize).map { start ->
-        start..(start + groupSize - 1).coerceAtMost(range.last)
+// 按块重量分组切行：表格、折叠块及含嵌套容器的列表/引用独占 1 行，普通短段继续按 groupSize 合并打包。
+internal fun bodyRowRanges(
+    range: IntRange,
+    groupSize: Int = BodyBlocksPerFrame,
+    blocks: List<DocumentBlock>? = null,
+): List<IntRange> {
+    if (range.isEmpty()) return emptyList()
+    if (groupSize <= 1 || blocks == null) {
+        return (range.first..range.last step groupSize.coerceAtLeast(1)).map { start ->
+            start..(start + groupSize.coerceAtLeast(1) - 1).coerceAtMost(range.last)
+        }
     }
+    val out = ArrayList<IntRange>()
+    var runStart = -1
+    var runCount = 0
+    fun flush(endInclusive: Int) {
+        if (runStart >= 0) {
+            out += runStart..endInclusive
+            runStart = -1
+            runCount = 0
+        }
+    }
+    for (i in range) {
+        val block = blocks.getOrNull(i)
+        if (block != null && isHeavyTopBlock(block)) {
+            flush(i - 1)
+            out += i..i
+        } else {
+            if (runStart < 0) runStart = i
+            runCount++
+            if (runCount >= groupSize) flush(i)
+        }
+    }
+    flush(range.last)
+    return out
+}
+
+internal fun isHeavyTopBlock(block: DocumentBlock): Boolean = when (block) {
+    is DocumentBlock.Table, is DocumentBlock.Details -> true
+    is DocumentBlock.ListBlock -> block.items.size >= 8 || block.items.any { item -> item.blocks.any(::containsNestedContainer) }
+    is DocumentBlock.Blockquote -> block.children.any(::containsNestedContainer)
+    is DocumentBlock.StyledContainer -> block.children.any(::containsNestedContainer)
+    else -> false
+}
+
+private fun containsNestedContainer(block: DocumentBlock): Boolean = when (block) {
+    is DocumentBlock.Table, is DocumentBlock.CodeFence, is DocumentBlock.Details, is DocumentBlock.Blockquote -> true
+    is DocumentBlock.ListBlock -> block.items.any { item -> item.blocks.any(::containsNestedContainer) }
+    is DocumentBlock.StyledContainer -> block.children.any(::containsNestedContainer)
+    else -> false
+}
 
 @Composable
 internal fun rememberRestoredBodyPages(
