@@ -1,3 +1,11 @@
+## 2026-11-26 · 调整行数门规范与 `lineGate` 机械校验（生产/测试分档）
+
+- **行数规范分档（原始总行数，软限制改「超出需审查」）**：同步更新 [build.gradle.kts](../../build.gradle.kts)、[ui-rules.md](../claude/ui-rules.md) §3.3、[ops.md](../claude/ops.md) §4、[CLAUDE.md](../../CLAUDE.md)（`AGENTS.md` 软链同步）、[core/highlight/CLAUDE.md](../../core/highlight/CLAUDE.md) 与 [FILETREE.md](../filetree/FILETREE.md)。
+  - 生产 `.kt`：400 行提醒（超出需审查）/ 600 行硬门；`XxxScreen.kt`：250 行提醒 / 600 行硬门（同一 Screen 超 400 行不重复告警）。
+  - 测试 `.kt`：按源码目录（`src/test*`、`src/androidTest*`、`app/baselineprofile/`）识别，800 行硬门、不设提醒线。
+  - 单函数 / Composable：保留 60 行审查提醒，不做机械阻断；统计继续采用原始总行数，不引入简易注释过滤。
+- **验证**：`./gradlew lineGate` 通过（硬门 0 违规；0 个生产文件超 400 行提醒，1 个 `*Screen.kt` 超 250 行提醒：`AssistantDetailScreen.kt` 278 行）。
+
 ## 2026-11-26 · 按用户指令整体回退主聊天重构至 `9a6ce3174`（2026-11-25 23:28）并保留清库自愈
 
 - **完整回退两轮聊天重构**：按用户指令将 `88b0d6c39`（扁平 `ChatRow` 碎行重构）与 `0fac687db` / `d2d7022de`（RunBubble 重构与 `run_id` 持久化）涉及的全部主源码、单测及渲染文档回退至 `9a6ce3174`（恢复 `MessageListBody` / `MessageListItems` / `MessageBubble` / `BubbleParts` / `HistoryBodyPages` / `MessageListScrollEffects` / `MessagePageScroll` / `FinalMarkdownDiskStore` 及 `MioDatabase` v61；清理 `message/run/` 与 `message/presentation/` 等 61 个新增文件）。

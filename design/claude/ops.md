@@ -105,29 +105,30 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 
 > CLAUDE.md §5 与 `ui-rules.md` §行数只留一句结论 + 指向本节；豁免范围的增删**只改这里**。
 
-### 4.1 豁免名册（单 .kt 300 行硬门不适用）
+### 4.1 豁免名册（行数门硬限不适用）
 
 | 名册 | 路径 | 身份判据 |
 |---|---|---|
 | renderengine vendored | `core/renderengine/…/org/intellij/markdown/` | 保留上游原包名 |
 | **MCU 色彩移植树** | `core/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/`（整树 43 文件） | 每文件头带 Google LLC / Apache 2.0 版权块 = Google material-color-utilities Kotlin 移植，包名已改 `com.mine.mio.*`，其余保持上游原样 |
 
-> ✎ 曾有「highlight vendored（`core/highlight/` 全模块）」条目：2026-10-05 vendored 树整棵删除、替换为自研引擎（历史见 `core/highlight/NOTICE.md` ②），该模块回归 300 行硬限，名册条目同步摘除。
+> ✎ 曾有「highlight vendored（`core/highlight/` 全模块）」条目：2026-10-05 vendored 树整棵删除、替换为自研引擎（历史见 `core/highlight/NOTICE.md` ②），该模块回归常规行数门约束，名册条目同步摘除。
 
 ### 4.2 MCU 树条款（2026-09-27 拍板）
 
 - **不拆**。文件组织必须与上游 material-color-utilities **1:1 对应**——以后拉上游新版本时按文件整体 diff / 同步；拆小文件 = 上游同步成本爆炸。用户原话要旨：「不需要拆，以后方便去拉新的」。
-- 现超 300 行 8 件（全部合法，扫描器归 vendored 豁免桶；行数随上游同步漂移，以 `lineGate` 输出为准）：ColorSpec2025(2030) / ColorSpec2021(1291) / ColorSpec2026(793) / HctSolver(670) / DynamicScheme(414) / Cam16(366) / QuantizerWu(363) / TemperatureCache(302)。
+- 现超生产硬门 600 行 4 件（ColorSpec2025 / ColorSpec2021 / ColorSpec2026 / HctSolver，另有 DynamicScheme 超 400 行提醒；全部合法，扫描器归 vendored 豁免桶，行数随上游同步漂移，以 `lineGate` 输出为准）。
 - **改动纪律**：与 vendored 同款——原则上只读不改；确需改动在改动处带 `[Mio patch]` 标记（CLAUDE.md §3 同款约定），拉新版本时靠标记回收本地差异。
 - **边界**：豁免只针对**行数门**；架构铁律照旧（该树属 `core:designsystem`，依赖方向、禁反向依赖等一切照 CLAUDE.md §3 执行）。
 - ⚠ 判据教训：MCU 移植文件的**包名也是 `com.mine.mio.*`**，「按包名认自研」会误伤——认豁免看**本节名册 + 文件头版权块**，不看包名。
 
 ### 4.3 机械门（`./gradlew lineGate`）
 
-- 判据 = 本节名册 + `ui-rules.md` §3.3，**分两档如实处理**：单 `.kt` **300 行 = 硬门**（超了**构建失败**，必须拆文件）；`XxxScreen.kt` **200 行**、单 Composable **60 行** = **软上限「超出即重构」**（本任务只**告警**并列清单，**不阻断构建**——机械门不得把软规范升级成构建阻断）。
+- 判据 = 本节名册 + `ui-rules.md` §3.3，统计原始总行数、按源码目录区分生产与测试并**分两档如实处理**：
+  - **硬门（超即构建失败，必须拆文件）**：生产 `.kt`（含 `XxxScreen.kt`）**600 行**；测试目录 `.kt` **800 行**（按 `src/test*`、`src/androidTest*` 及 `app/baselineprofile/` 源码目录识别，不以文件名判定）。
+  - **软提醒（超出需审查，只告警不阻断）**：生产 `.kt` **400 行**、`XxxScreen.kt` **250 行**（同一 `*Screen.kt` 超 400 行时不重复告警）。单函数 / Composable **60 行** 同为审查提醒，需解析函数体、不做机械判定（保持任务零依赖可裸跑）。
 - 扫描面 = `app/`、`feature/`、`core/` 三个代码区（跳过 `build/`、`.gradle/`；`design/` 不进编译面故不扫）。豁免只认 §4.1 名册（+ MCU 树文件头版权块判据），**不按包名判自研**。
-- 单 Composable 60 行需解析函数体，不做机械判定（保持任务零依赖可裸跑）。
-- 跑法：改代码后自查 `./gradlew lineGate`；**不挂进 `check` 生命周期**（不拖慢日常构建）。软上限告警清单是「触碰即重构」的排期依据，不是每轮必修项。
+- 跑法：改代码后自查 `./gradlew lineGate`；**不挂进 `check` 生命周期**（不拖慢日常构建）。软提醒告警清单用于尽早审查职责与可读性，不构成构建阻断。
 
 ---
 

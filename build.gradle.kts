@@ -89,19 +89,20 @@ subprojects {
 /**
  * 行数门**机械校验**（规则权威 = `design/claude/ui-rules.md` §3.3；豁免名册 = `design/claude/ops.md` §4.1）。
  *
- * 规则分两档，本任务如实分档处理：
- * - 单 `.kt` **300** 行 = **硬门** ⇒ 超了**构建失败**（必须拆文件）；
- * - `XxxScreen.kt` **200** 行 = **软上限**（"超出即重构"）⇒ 超了只**告警**并列出，不阻断构建。
- * 单 Composable 60 行同为软上限，但需解析函数体、不做机械判定（保持本任务无依赖、可裸跑）。
+ * 统计原始总行数，按源码目录区分生产与测试并分两档处理：
+ * - **硬门（超即构建失败）**：生产 `.kt` **600** 行（含 `XxxScreen.kt`）；测试目录 `.kt` **800** 行；
+ * - **提醒（超出需审查，只告警不阻断）**：生产 `.kt` **400** 行、`XxxScreen.kt` **250** 行（不重复告警）。
+ * 单函数 / Composable 60 行同为审查提醒，需解析函数体、不做机械判定（保持任务无依赖、可裸跑）。
  *
  * 扫描面 = `app/`、`feature/`、`core/` 三个代码区（跳过 `build/`、`.gradle/`；`design/` 不进编译面故不扫）。
+ * 测试识别 = 按源码目录（`src/test*`、`src/androidTest*` 及 `app/baselineprofile/`），不按文件名。
  * 豁免 = ops.md §4.1 名册（renderengine vendored 原包名树、MCU 色彩移植树整树）。
  *
  * 跑法：`./gradlew lineGate`（改代码后自查；不挂进 check 生命周期，避免拖慢日常构建）。
  */
 tasks.register("lineGate") {
     group = "verification"
-    description = "行数门机械校验：第一方单 .kt ≤300 行（硬，超即失败）；*Screen.kt ≤200 行（软，超即告警）"
+    description = "行数门机械校验：生产 .kt ≤600（400 提醒）/ *Screen.kt 250 提醒 / 测试目录 .kt ≤800"
 
     val codeRoots = listOf("app", "feature", "core")
     val exemptPrefixes = listOf(
@@ -110,12 +111,16 @@ tasks.register("lineGate") {
         // ops.md §4.1 名册：MCU 色彩移植树（整树 43 文件，与上游 1:1 对应，不拆）
         "core/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
     )
-    val fileLimit = 300
-    val screenLimit = 200
+    val testSourceDirRegex = Regex("""(^|/)src/(test[^/]*|androidTest[^/]*)/""")
+    val prodWarnLimit = 400
+    val prodHardLimit = 600
+    val screenWarnLimit = 250
+    val testHardLimit = 800
 
     doLast {
         val root = layout.projectDirectory.asFile
-        val all = mutableListOf<Pair<String, Int>>() // 路径 / 行数
+        val prodFiles = mutableListOf<Pair<String, Int>>()
+        val testFiles = mutableListOf<Pair<String, Int>>()
         codeRoots.forEach { top ->
             val dir = File(root, top)
             if (!dir.isDirectory) return@forEach
@@ -124,27 +129,39 @@ tasks.register("lineGate") {
                 .filter { it.isFile && it.extension == "kt" }
                 .forEach { f ->
                     val rel = f.relativeTo(root).invariantSeparatorsPath
-                    if (exemptPrefixes.none { rel.startsWith(it) }) all += rel to f.readLines().size
+                    if (exemptPrefixes.any { rel.startsWith(it) }) return@forEach
+                    val count = f.readLines().size
+                    val isTest = testSourceDirRegex.containsMatchIn(rel) || rel.startsWith("app/baselineprofile/")
+                    if (isTest) testFiles += rel to count else prodFiles += rel to count
                 }
         }
-        // 硬门：单 .kt 300 行（超即失败）
-        val hard = all.filter { (_, n) -> n > fileLimit }.sortedByDescending { it.second }
-        // 软上限：XxxScreen.kt 200 行（"超出即重构"，只告警不阻断）
-        val soft = all.filter { (p, n) -> p.endsWith("Screen.kt") && n in (screenLimit + 1)..fileLimit }
+        val prodHard = prodFiles.filter { (_, n) -> n > prodHardLimit }.sortedByDescending { it.second }
+        val testHard = testFiles.filter { (_, n) -> n > testHardLimit }.sortedByDescending { it.second }
+        val screenSoft = prodFiles
+            .filter { (p, n) -> p.endsWith("Screen.kt") && n in (screenWarnLimit + 1)..prodHardLimit }
             .sortedByDescending { it.second }
-        soft.forEach { (path, lines) ->
-            logger.warn("lineGate ⚠ $lines 行（软上限 = $screenLimit，超出即重构）: $path")
+        val prodSoft = prodFiles
+            .filter { (p, n) -> !p.endsWith("Screen.kt") && n in (prodWarnLimit + 1)..prodHardLimit }
+            .sortedByDescending { it.second }
+
+        screenSoft.forEach { (path, lines) ->
+            logger.warn("lineGate ⚠ $lines 行（*Screen.kt 提醒 = $screenWarnLimit，超出需审查）: $path")
         }
-        if (hard.isEmpty()) {
+        prodSoft.forEach { (path, lines) ->
+            logger.warn("lineGate ⚠ $lines 行（生产文件提醒 = $prodWarnLimit，超出需审查）: $path")
+        }
+        if (prodHard.isEmpty() && testHard.isEmpty()) {
             logger.lifecycle(
-                "lineGate ✓ 硬门通过：第一方单 .kt 全部 ≤$fileLimit 行" +
-                    "（豁免 ops.md §4.1 名册；另有 ${soft.size} 个 *Screen.kt 超软上限 $screenLimit 行，见上）"
+                "lineGate ✓ 硬门通过：生产单 .kt 全部 ≤$prodHardLimit 行、测试目录单 .kt 全部 ≤$testHardLimit 行" +
+                    "（豁免 ops.md §4.1 名册；另有 ${prodSoft.size} 个生产文件超提醒 $prodWarnLimit 行、" +
+                    "${screenSoft.size} 个 *Screen.kt 超提醒 $screenWarnLimit 行，见上）"
             )
         } else {
-            hard.forEach { (path, lines) -> logger.error("lineGate ✗ $lines 行（硬门 = $fileLimit）: $path") }
+            prodHard.forEach { (path, lines) -> logger.error("lineGate ✗ $lines 行（生产硬门 = $prodHardLimit）: $path") }
+            testHard.forEach { (path, lines) -> logger.error("lineGate ✗ $lines 行（测试硬门 = $testHardLimit）: $path") }
             throw GradleException(
-                "lineGate：${hard.size} 个文件超单 .kt 硬门 $fileLimit 行（超即必须拆文件）；" +
-                    "另 ${soft.size} 个 *Screen.kt 超软上限 $screenLimit 行（超出即重构，见 warn 清单）"
+                "lineGate：${prodHard.size} 个生产文件超硬门 $prodHardLimit 行、${testHard.size} 个测试文件超硬门 $testHardLimit 行；" +
+                    "另 ${prodSoft.size} 个生产文件超提醒 $prodWarnLimit 行、${screenSoft.size} 个 *Screen.kt 超提醒 $screenWarnLimit 行（超出需审查，见 warn 清单）"
             )
         }
     }

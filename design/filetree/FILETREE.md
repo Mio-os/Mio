@@ -3156,10 +3156,10 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── ui/EditableBlock.kt · 单块编辑面（10MB 能成立的关键单元）：只装 blockLines 行，块内编辑回灌文档为一次撤销单位
 │   │       │   └── ui/VisibleBlockHighlighter.kt · 可见块着色器（token → **不跨行**的样式区间）：跨 '\n' 的 addStyle 会着色不均/整段丢失（SyntaxMP 文档实证），故按行切分；只染可见块与染全文排版等价
 │   │       └── test/java/com/mine/mio/core/editor/ · 回归门 68 例：TextBufferTest（7，含 500 步随机对拍）/ LineIndexTest（8，含 400 步随机对拍与全量重建逐项对拍）/ EditorDocumentTest（17，含 200 步随机对拍 + 块回灌不吞输入三例）/ FileKindResolverTest（7）/ EditorLimitsTest（8，含同文件跨堆降档）/ VisibleBlockHighlighterTest（7，含「区间不跨换行」不变量）/ AdvancedEditorBlankTapTest（3，Robolectric 空白区点击落焦文末、空文档聚焦与只读态不抢焦）
-├── highlight/                  · 代码语法高亮（**自研轻量词法扫描器**，纯 Kotlin JVM 零依赖；全模块回归 300 行硬限；配色/渲染禁止回填本模块（归 designsystem/feature:chat/core:editor）；15 门常用语言，加语言=加文件+注册一行；溯源登记 → NOTICE.md ②；回归门 = :core:highlight:test）
+├── highlight/                  · 代码语法高亮（**自研轻量词法扫描器**，纯 Kotlin JVM 零依赖；全模块回归常规行数门约束；配色/渲染禁止回填本模块（归 designsystem/feature:chat/core:editor）；15 门常用语言，加语言=加文件+注册一行；溯源登记 → NOTICE.md ②；回归门 = :core:highlight:test）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（纯 JVM 模板照 core:domain：kotlin.jvm + java-library，JVM 17，JUnit5）
 │   │   ├── NOTICE.md               · 模块档案：现行架构速览（公开 API / 规则模型 / 无状态引擎 / 15 语言注册表）+ 外来源码溯源登记 + 行为基线 + 测试基线 + 消费方表
-│   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件：包名 com.mine.mio.core.highlight / 纯 Kotlin JVM / 引擎不变式 / 加语言=加文件+注册一行 / 配色与渲染归模块外 / 300 行硬限 / 回归门）
+│   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件：包名 com.mine.mio.core.highlight / 纯 Kotlin JVM / 引擎不变式 / 加语言=加文件+注册一行 / 配色与渲染归模块外 / 常规行数门 / 回归门）
 │   │   └── src/
 │   │       ├── main/java/com/mine/mio/core/highlight/ · 自研引擎树（20 .kt：HighlightToken + CodeHighlighter + core/{Syntax,HighlightEngine} + languages/{Languages,BashLanguage,CppLanguage,CssLanguage,GoLanguage,JavaLanguage,JavaScriptLanguage,JsonLanguage,KotlinLanguage,MarkdownLanguage,PythonLanguage,RustLanguage,SqlLanguage,TypeScriptLanguage,XmlLanguage,YamlLanguage}；Xml 内 `<script>` 交 javascript、`<style>` 交 css）
 │   │       └── test/java/com/mine/mio/core/highlight/ · 回归门 25 例（JUnit5）：Samples.kt（15 语言语料）+ LanguageGoldenTest.kt（6 例原 5 语言结构锁）+ ExtendedLanguageGoldenTest.kt（6 例新 10 语言与 HTML `<style>` 回归）+ CodeHighlighterTest.kt（13 例边界/别名/全 15 语言前缀截断/并发守卫）
@@ -3798,7 +3798,7 @@ Mio/  (D:\Mine\MineChat)
 │
 ├── .gitignore                     · 忽略本地构建、Gradle、Kotlin 和 CMake 缓存、签名配置及运行产物。
 │
-├── build.gradle.kts                · 根构建脚本：plugins 声明 + `lineGate` 任务（行数门机械校验——第一方单 .kt >300 行硬失败抛 GradleException、`*Screen.kt` 200–300 行只 warn；扫 app/feature/core 三树跳 build/.gradle；豁免名册 = ops.md §4.1；不挂 check，手跑 `gradlew lineGate`；另注册 `qualityCheck` = lineGate + 全量 lint + 全量单测）；**2026-11-13 加 `popoverGate`（浮层收口门：DropdownMenu 必须与 AppPopover 同文件，core/designsystem/component/ 豁免；已并入 qualityCheck）**
+├── build.gradle.kts                · 根构建脚本：plugins 声明 + `lineGate` 任务（行数门机械校验，原始总行数——生产单 .kt >600 硬失败、400–600 提醒；`*Screen.kt` 250–600 提醒；测试源码目录 `.kt` >800 硬失败；扫 app/feature/core 三树跳 build/.gradle；豁免名册 = ops.md §4.1；不挂 check，手跑 `gradlew lineGate`；另注册 `qualityCheck` = lineGate + popoverGate + agentBoundaryGate + 全量 lint + 全量单测） + `popoverGate`（浮层收口门：DropdownMenu 必须与 AppPopover 同文件，core/designsystem/component/ 豁免） + `agentBoundaryGate`
 │
 ├── lint.xml                        · 全仓 Lint 配置（测试源集豁免 VM 构造；LocalContextGetResourceValueCall 暂关记债；根构建注入各模块 lintConfig）
 ├── compose_stability.conf          · **Compose 稳定性契约**（2026-11-01，官方 `stabilityConfigurationFiles` 机制；消费方 = `feature/chat/build.gradle.kts` 的 `composeCompiler{}`）：逐行登记「值语义稳定」的跨模块模型 —— `ChatMessage` / `ChatMessagePart` / `TokenUsage` / `GenerationStats`（core:model 纯 Kotlin，编译器无法跨模块推断）+ `MessageDisplayConfig`（每帧新建同值实例，须 equals 跳过）；登记后跳过判等从 `===` 变 `equals`（实证：编译器报告 `MessageBubble` = restartable **skippable**）。纪律 = 只登记真值语义、带可变字段者禁止；登记须在 `design/docs/性能/性能技术实现.md` §3.4 记账

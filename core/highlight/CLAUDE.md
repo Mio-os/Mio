@@ -32,7 +32,7 @@
    的注册区加一行 `register(XXX)`——引擎与规则模型对语言一无所知，其余什么都不用动。
    注册顺序**无关**（没有自动检测）。模板串 / f-string 内文这类「内部语法」不进注册表，
    登记在同一文件的 `internalSyntaxes` 表。
-6. **行数规范**：本模块全部文件受 300 行硬限约束（自研模块无豁免——vendored 时代的豁免
+6. **行数规范**：本模块全部文件受常规行数门约束（详版 → `design/claude/ui-rules.md` §3.3；自研模块无豁免——vendored 时代的豁免
    随树退役，`ops.md` §4 豁免名册已同步删除本模块条目）。
 7. **退化是预期基线，不是 bug**：现收录 15 门常用语言（详见 `NOTICE.md` ③）+ 若干有意取舍（JS 正则字面量不着色、流式未闭合结构落回纯文本等）。不得顺手改既定取舍，要动先重新决策。
 8. **回归门**：`./gradlew :core:highlight:test`（25 例：原 5 语言 golden 6 + 扩展 10 语言与 `<style>` 6 + API/并发 13）。动引擎或语言文件后必须跑；改 `Samples.kt` 原 5 语言 = 改基线，须同步复核预期。消费侧回归 `:feature:chat:testDebugUnitTest` 与 `:core:editor:testDebugUnitTest`。
