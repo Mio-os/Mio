@@ -1,3 +1,9 @@
+## 2026-11-27 · 原生表格升级为阅读态单节点 Canvas 二维裁剪直绘（消除宽表与连续多表卡顿）
+
+- **后台缓存直出 `TextLayoutResult` 并跳过单行二遍测量**：[TablePreparation.kt](../../core/contentui/src/main/java/com/mine/mio/core/contentui/render/TablePreparation.kt) 在 `CellMeasure`/`TableGeometry` 直接缓存定宽 `TextLayoutResult` 与 `columnLefts` 前缀和，对单行且不超列宽的单元格跳过 Pass-2 重测；新增 `TablePreparation.modelFor` 按同身份缓存嵌套表 `TableModel`，消除列表/引用/折叠内嵌表格回收重进屏时的缓存失配。
+- **阅读态单节点 Canvas 2D 裁剪直绘 + 选字态轻 `Text`**：[ContentViewport.kt](../../core/contentui/src/main/java/com/mine/mio/core/contentui/render/ContentViewport.kt) 补齐 `visibleTableColumns` 横向列裁剪；[MarkdownTable.kt](../../core/contentui/src/main/java/com/mine/mio/core/contentui/render/MarkdownTable.kt) 阅读态（`LocalContentViewport != null`）改为单节点 `Box` + `drawBehind`（`drawText`），仅在绘制期读取 `originY`、`viewport.bounds` 与 `scrollState.value`，实现纵横滚动 **0 重组**、消除每格 `StableText`（`BoxWithConstraints` 子组合 + 独立 `TextMeasurer` + 双层 `graphicsLayer`）及回收首帧 `origin=0` 误判；链接按点击坐标命中、含行内公式格经 `derivedStateOf` 局部轻 `Text` 叠加、进入选字态（`LocalContentViewport == null`）切换为轻量原生 `Text` 参与选区登记。
+- **验证、出包装机与台账**：新增 [CanvasTableRenderingTest.kt](../../core/contentui/src/test/java/com/mine/mio/core/contentui/render/CanvasTableRenderingTest.kt)（5 例）；真备份压测 31×16 矩阵表热挂载由 `233–282ms`（384 节点）降至 `8.6–9.3ms`（1 节点）、表内滚动由 `49–61ms` 降至 `10.6–14.8ms`、6 张连续 8×8 表热滑峰值由 `77.6ms` 降至 `10.1–13.3ms`。`:core:contentui:testDebugUnitTest`、`:feature:chat` 表格/选区/首帧回归、`lineGate`（0 新增告警）、`:app:assembleRelease` 全通过，并已 `adb -s ca772abf install -r` 覆盖安装至 RMX3823（数据保留）。同步 [内容公共层实现.md](../docs/内容公共层实现.md) 与 [FILETREE.md](../filetree/FILETREE.md)；未操作或自查真实 UI。
+
 ## 2026-11-27 · 统一整改 C01–C14 生成期缓存与重复计算
 
 - 文档 owner 保留当前稿和增量编译状态，稳定块包装、代码来源、表格模型、签名与来源映射复用；常见活动段/围栏/表格/列表/HTML 按增量推进，歧义语法仍走规范编译。ContentSession 改为 CAS 发布与合并唤醒，消除通知期间的外部锁反转和迟到旧载荷覆盖。
