@@ -1,0 +1,2388 @@
+{
+  "baseline_commit": "22b9d9a7a",
+  "environment": "JDK 21; Kotlin 2.4.10; existing parallel worktree edits preserved, not included in this upgrade commit",
+  "full_module_tests": [
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.CodeContentTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "57aa4dc5d06fd503b4b2bce5abcc252acdfb62acd0d203930786e8714cbff500",
+      "tests_run": [
+        "veryLargeResultsSkipReformattingWithoutTruncation()",
+        "ordinaryToolTextIsNotLostDuringJsonPreparation()",
+        "quotedJsonStringsRemainJsonStrings()",
+        "aLongResultIsNeverReplacedWithItsPreview()",
+        "validJsonKeepsTheFullSourceAndFormatsItsDisplay()"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.ContentSessionTest",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "40ec2322735c5eb17694e4bedfb66fb6a9b745cf0c4a1a10010806b25d7e5b51",
+      "tests_run": [
+        "sameTextStillCompilesTheFinalModeAndRetainsTheDraft()",
+        "configurationChangeRejectsThePreviousPreparation()",
+        "unchangedInputIsNotPreparedAgain()",
+        "closingTheDisplayCancelsItsPendingPreparation()",
+        "preparationFailureIsObservableAndDoesNotClearReadableContent()",
+        "anOldDocumentCannotCommitIntoANewDocument()",
+        "editingTheSameDocumentRejectsTheOldCompilation()",
+        "preparingAnAppendKeepsTheCommittedContent()",
+        "elapsedTimeCannotTurnPendingFinalContentIntoPreparedContent()",
+        "newAppendsCannotStarveALegalInFlightPrefix()"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.delivery.LiveTextDeliveryTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "3857ed89c0155aac3e4337035d51416345365ff7a75a5fad11ef6dc229957484",
+      "tests_run": [
+        "safeTextPrefixEndNeverSplitsSurrogatePair",
+        "adaptiveCatchUpPacesSmallAndLargeBurstsSmoothly",
+        "denseLinesAndFormulaRowsRespectNaturalSourceBoundaries"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.document.ChatDocumentIncrementalTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "c594f0c1ac2fa5434c3537d83248785e586a26f6f4cff9d57a7f7ec106f6c647",
+      "tests_run": [
+        "streaming append parses only active tail and keeps frozen prefix object identity()",
+        "unclosed code fence and html details container stay in active tail until closed()",
+        "streaming to terminal promotion avoids reparse when no half tag is withheld()",
+        "unclosed block math spanning blank lines is never prematurely frozen()",
+        "trailing link reference definition triggers rollback recompile and resolves earlier link()",
+        "ordinary markdown decodes escapes and entities without html re-encoding()",
+        "chunked streaming matches cold compile semantics at every step()"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.document.HtmlSourceMappingTest",
+      "tests": 19,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "db093876d61b9810b0ce5efae7fe9e73c26cb22f7769f54a95f66e8d6ad9a164",
+      "tests_run": [
+        "rawHtmlTextDoesNotMapIntoItsStyleAttribute()",
+        "collapsedHtmlBeforeAFenceDoesNotRedirectTheCodeBodyIntoAnAttribute()",
+        "trimmingNestedHtmlEdgesKeepsTheTextNodeAndFollowingParagraphOrigins()",
+        "decodedEntityEqualToItsNeighboursStillHasItsOwnAtomicOrigin()",
+        "removingClosedStyleAndScriptKeepsAdjacentTextAndTheirOriginalSources()",
+        "rawHtmlCarriageReturnNormalizationKeepsBothNeighbouringWordsExact()",
+        "collapsingHtmlWhitespaceKeepsTheFollowingInlineCodeAndTailExact()",
+        "enablingHtmlSourceTrackingDoesNotChangeGeneratedHtml()",
+        "markdownBackslashEscapesAndHtmlEntitiesKeepTheirSeparateAtomicOrigins()",
+        "repeatedVisibleCharactersAroundAnEntityKeepSeparateOrigins()",
+        "formulaAfterAnEntityMapsAtomicallyToItsOriginalFormula()",
+        "attributesLinkDestinationAndTitleAreExcludedFromVisibleTextOrigins()",
+        "unfinishedStyleOrScriptKeepsItsFollowingBodyAsText()",
+        "htmlDisplaySwitchDoesNotChangeTheSourceOfRetainedVisibleText()",
+        "decodedEntityDoesNotConsumeTheFollowingInlineCodeSource()",
+        "nestedHtmlFormattingKeepsEachRepeatedTextAndTheFollowingTail()",
+        "textAfterALinkDoesNotMapIntoItsEqualDestination()",
+        "nativeHtmlCodeUsesItsBodyAndDecodedCodeKeepsTheWholeAtomicBodyRange()",
+        "inlineCodeAfterALinkDoesNotMapIntoItsEqualDestination()"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.document.MarkdownParserUpgradeTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "917f1936d125d48158a24cd8a2985e300a92119c59bd4d5b5d6f12ab10e02270",
+      "tests_run": [
+        "tablesInterruptParagraphsWithoutAddingEmptyQuotedCells()",
+        "productionCompilerSurvivesMalformedHtmlThenContinuesIntoBody()",
+        "mathStillHasOnlyTheProductionPreprocessorAsItsOwner()",
+        "htmlEofCrashesHaveOneBoundedRootInBothFlavours()",
+        "htmlEofBoundariesRemainSafeDuringCharacterByCharacterArrival()",
+        "upstreamDiffLineWrappersKeepCodeTextOriginsAndDefaultOutput()",
+        "cjkEmphasisKeepsTheExistingBoundaryPolicy()"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.PreparedCodeStoreTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "271ec702229dbc7487b8f95c05840df70891c16c5d23c94b4a0362f3219ae68d",
+      "tests_run": [
+        "exactPreparedCodeSurvivesADifferentDisplayIdentity()",
+        "bytesAndEntryCountBoundTheCacheAndAccessRefreshesItsOrder()"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.render.BodyPagingTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "9c8c5e47db7fb9dce53f001f9ed58e32d714c0e95fadaa526d54bef836d96623",
+      "tests_run": [
+        "页数超总量_夹到末尾不越界()",
+        "块数先到_一页正好 20 块()",
+        "超预算单块_自成一批不拆()",
+        "多页累加_无重叠且覆盖全部()",
+        "零文本结构块_按可见行计预算()",
+        "字符预算先到_一页装不满 20 块()"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.render.HtmlDocumentSniffTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "28eba752067b4526c34d205a5a12501cd870644e6914e2ab74090c9a9baf2d7f",
+      "tests_run": [
+        "doctype 后多空格或直接收尾仍判定为 HTML()",
+        "文档头前有注释或 BOM 仍判定为 HTML()",
+        "非文档头不误判()"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.render.HtmlStyleTest",
+      "tests": 16,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "dcaedf3b48e92fe65030d25e70c63e0bd9eb972bb69779ee4ec1747d8a7bcb27",
+      "tests_run": [
+        "SpanStyle 空样式不覆盖继承 全 Unspecified()",
+        "对比度计算与修正 暗底深字提亮 亮底浅字压暗()",
+        "font-weight 数值档位 600 起判粗()",
+        "名色收录命中 未收录与函数式写法返回 null()",
+        "颜色四格式 3-4-6-8 位 hex 全解析()",
+        "块级 text-align 提取 居中右对齐与缺省()",
+        "SpanStyle 双装饰线叠加()",
+        "hasVisuals 视觉属性判据 对齐不算()",
+        "暗底写死深色修正为同色相可读色 不再丢弃变白()",
+        "字号 px-em-百分比-pt 换算与非法值()",
+        "style 未知属性与非法声明静默忽略()",
+        "块级 style 属性转 SpanStyle 无样式或仅对齐返回 null()",
+        "只给背景的荧光笔 浅底自动黑字 深底自动白字()",
+        "SpanStyle 映射 亮底红字粗斜下划线()",
+        "style 白名单属性全量解析()",
+        "自带背景参与对比度 红底白字不被亮色主题压暗()"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.render.MarkdownContentSessionTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "45c98ddded0e18bd80e3384c3e82bab02911fc9630477772b2121f8de109ffeb",
+      "tests_run": [
+        "hotCacheUpdatesUseTheNewRequestsVersionAndCannotBeOverwrittenByAnOlderWorker()",
+        "cachedPreparationFailureIsReportedAndKeepsTheReadableDraft()",
+        "terminalCacheNeverSuppliesStreamingRepairAndCompletionStillUsesCanonicalSemantics()",
+        "eachDisplayOwnsItsCompilerAndTerminalHandoffRequiresAnExactSourceAndOptionsMatch()"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.render.MarkdownFenceProtectTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "1596d3064ae40466028b0d4924a258917fd32b7f4a3b4691f2ee043e894e8947",
+      "tests_run": [
+        "未闭合 raw-text 块内的围栏字面量不动()",
+        "无围栏内容零改动快速返回()",
+        "空行已存在时不重复补空行()",
+        "波浪线围栏同样受保护且配对闭合()",
+        "已在围栏内的内容一律原样——含围栏字面量与空行()",
+        "普通正文与紧邻围栏（无 HTML 块）一字不改()",
+        "type 6 块标签独占一行同样补空行()",
+        "独占一行的包裹闭合标签会把紧随围栏吞掉——补空行后围栏存活()"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.render.MarkdownMathPipelineTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "f0f7e1f4204b37ac95a47433ff198631e6a78f6be2f116297858fbc92181d4ab",
+      "tests_run": [
+        "latex开启_货币文本保持原文()",
+        "latex关闭_公式按原文渲染()",
+        "latex开启_中文公式正常入管线()",
+        "latex关闭_货币文本保持原文()"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.render.MarkdownMathTest",
+      "tests": 21,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "55b9e967c5b131198e2cc4563fc42e4b3f9679d80177318ce2e86bd881e4ea7a",
+      "tests_run": [
+        "行内与块级混排按出现顺序编号()",
+        "闭侧跟数字不抽取()",
+        "中文紧邻行内公式抽取()",
+        "括号内行内公式抽取()",
+        "波浪线围栏内不抽取()",
+        "标点紧邻行内公式抽取()",
+        "闭侧空白不抽取()",
+        "转义美元字母场景不抽取()",
+        "转义美元数字场景不抽取()",
+        "行内代码内美元跳过()",
+        "块级公式抽取()",
+        "货币对不抽取()",
+        "关系式内容完整入公式()",
+        "流式半围栏护到串尾不抽取()",
+        "缩进代码块不设防_已知取舍存照()",
+        "开侧空白不抽取()",
+        "转义反斜杠后真公式仍抽取()",
+        "LaTeX括号形态行内公式抽取()",
+        "围栏代码内美元跳过()",
+        "blockMathLatex 纯块占位才命中()",
+        "加粗内行内公式抽取()"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.render.MarkdownParserCacheUpgradeTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "02ca7489f1118b0fccf1d5c0305a944ed1f033df02a697f6878f6284de927fc9",
+      "tests_run": [
+        "theSameMessageCannotHitAnOldParserFilename()",
+        "oldParserArtifactsAreRejectedEvenWithAValidChecksum()"
+      ]
+    },
+    {
+      "module": "core/contentui",
+      "suite": "com.mine.mio.core.contentui.render.ParagraphImageSplitTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "c43c152cf99c5e71458358bd66ca8d8fc4af76f233240a38d4dd0b4921796aff",
+      "tests_run": [
+        "空src的img不切出留在行内组兜底()",
+        "纯文本段落返回单一行内段与原节点一致()",
+        "图后紧跟说明同段切成图加行内两段（整图消失现场）()",
+        "文字图文字切成三段且顺序保持()"
+      ]
+    },
+    {
+      "module": "core/editor",
+      "suite": "com.mine.mio.core.editor.doc.EditorDocumentTest",
+      "tests": 17,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "b6f848ba094e42ac02f45063a19b94444cd379d3f8138b018e7b993ea9692269",
+      "tests_run": [
+        "整块替换改行数()",
+        "以换行结尾时保留空末行()",
+        "块切分覆盖全部行()",
+        "块替换允许删掉块尾换行以接上下一行()",
+        "整块清空只删本块内容不波及下一块()",
+        "空操作不入撤销栈()",
+        "空文档也有一行()",
+        "插入后行数与文本同步()",
+        "多步撤销逐步回退()",
+        "行区间取文本含换行()",
+        "超界替换被安全钳制()",
+        "块替换保留块尾多个空行()",
+        "撤销重做可逆()",
+        "新编辑清空重做栈()",
+        "脏标记语义()",
+        "行数与行文本()",
+        "修订号随编辑递增()"
+      ]
+    },
+    {
+      "module": "core/editor",
+      "suite": "com.mine.mio.core.editor.doc.LineIndexTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "00d15e6005bb8f2ccfd324a8cf573806c5d656eb9be996f38a9bb76ab148606f",
+      "tests_run": [
+        "lineOf 定位()",
+        "随机编辑后索引与全量重建一致()",
+        "删除换行合并行()",
+        "空文本有一行()",
+        "多行起点正确()",
+        "文件末尾追加换行()",
+        "整块替换多行变多行()",
+        "插入换行新增一行()"
+      ]
+    },
+    {
+      "module": "core/editor",
+      "suite": "com.mine.mio.core.editor.doc.TextBufferTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "400c5e532ab9345ba107eced757945a728cb17b7b73410774987ddcf9442d469",
+      "tests_run": [
+        "随机编辑与朴素实现一致()",
+        "indexOf 跨越洞正确()",
+        "空串起步可以插入()",
+        "在洞前后反复编辑保持正确()",
+        "中间插入与跨洞读取()",
+        "片段读取越界抛异常()",
+        "删除不移数据且长度正确()"
+      ]
+    },
+    {
+      "module": "core/editor",
+      "suite": "com.mine.mio.core.editor.format.FileKindResolverTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "3d33a649a5cb14eaf34f4343f23837c4e15f515c366facb9d58d0e8082d6c6cf",
+      "tests_run": [
+        "纯文本与 markdown 不是等宽()",
+        "纯文本与无后缀回落 Text()",
+        "二进制后缀不谎称可编辑()",
+        "大小写不敏感()",
+        "按完整文件名识别()",
+        "复合后缀优先于单后缀()",
+        "常见文本格式全部识别()"
+      ]
+    },
+    {
+      "module": "core/editor",
+      "suite": "com.mine.mio.core.editor.limit.EditorLimitsTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "5ff1e8b53530a9ce0c67f1dd460618492756dfe810c4006277e757cff260b0b5",
+      "tests_run": [
+        "同一文件在低端机上降档而在高端机上可编辑()",
+        "超过可编辑上限降为只读()",
+        "极小堆仍保底 8MB()",
+        "小文件可编辑()",
+        "超过只读上限转外部打开()",
+        "超大堆被 64MB 钳住()",
+        "可编辑上限随堆变化并落在钳制区间()",
+        "大文件默认关自动换行()"
+      ]
+    },
+    {
+      "module": "core/editor",
+      "suite": "com.mine.mio.core.editor.source.EditorSessionRegistryTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "3ab8f28197c1a63e415fe26c299fa4cb20bc4e48efb0b34345fea174971959e2",
+      "tests_run": [
+        "remove drops only the target session()",
+        "get on unknown session returns null()",
+        "removeByHost drops every session created by that host()",
+        "get is idempotent - repeated reads keep returning the source()",
+        "register then get returns the same instance()",
+        "re-register same session id replaces the source()"
+      ]
+    },
+    {
+      "module": "core/editor",
+      "suite": "com.mine.mio.core.editor.ui.AdvancedEditorBlankTapTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "7ac2ec96bd7671453861f21c8489d35e4a7a60fa06d4c8ada64e0fb6f9df1a5b",
+      "tests_run": [
+        "单行文档点击下方空白处自动聚焦并将光标落到文末",
+        "只读文档点击下方空白处不抢占焦点",
+        "空文档点击下方空白处可聚焦并直接输入"
+      ]
+    },
+    {
+      "module": "core/editor",
+      "suite": "com.mine.mio.core.editor.ui.VisibleBlockHighlighterTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "883e89c38b9428b6383c21d57931ec602ab1943156f255b69a65ed19e8f0a3fb",
+      "tests_run": [
+        "未收录语言退化为空区间()",
+        "纯文本语言不着色()",
+        "已收录语言可着色()",
+        "区间落在文本范围内且有序()",
+        "annotate 不改变文本内容()",
+        "空文本不产出区间()",
+        "多行代码的样式区间不跨行()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.AdjacentSessionPagesTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "faa087175b1f771f552df371aa2deb7fb308f5fc144217d5ab12e6241c76283c",
+      "tests_run": [
+        "switchingSessionsCancelsTheInFlightPageAndTheQueuedOppositePage",
+        "keepsOnePreparedPagePerEdgeAndStartsTheDragDirectionFirst"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.attachments.InAppFilesTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "f751266b8abc99a9ffd8896ac7f3725e94162c27a891f85fcfca027757b62332",
+      "tests_run": [
+        "伪装图片后缀的二进制归文件()",
+        "魔数命中的图片归图片()",
+        "svg 归文件_源码走文本通道()",
+        "后缀大小写不敏感()",
+        "无后缀魔数图片仍归图片()",
+        "heic 魔数升级归图片_旧白名单漏掉的高频格式补齐()",
+        "视频与文本归文件()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.background.BackgroundMenuRowLayoutTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "8c5ceec77173425043cb3fb8873559aa65ebabf5e048a623d5fe82928fa391e5",
+      "tests_run": [
+        "状态为空时不渲染状态列",
+        "分区行渲染图标标题状态并响应点击",
+        "不同长度的状态文案右边缘对齐成一条"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.ChatAnimationCompositionTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "6110590f5f0d494897f7c4952c7ba8c849143fafee2043a9545ef4df02e5c6f6",
+      "tests_run": [
+        "meshProgressAdvancesWithoutRecomposingTheBackground",
+        "pillOnlyRunsTheChannelForTheCurrentPhase",
+        "shimmerProgressAdvancesWithoutRecomposingTheBox",
+        "dayThumbBreathesOnlyWhileActiveWithoutRecomposingTheThumb",
+        "generatingAvatarRotatesOnlyItsSixLobedOutlineWithoutRecomposing"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.ChatModelThinkingOpsTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "126e2094afc9395714fc410f6972df5963c2e6920ed31a5ea604dbf4b9e91668",
+      "tests_run": [
+        "自定义模板选回默认档不归一 null()",
+        "未配置模型点默认档仍归一为 null()",
+        "未配置模型点高档写出协议默认的高档配置()",
+        "模型自定义模板时只改选中位()",
+        "越界档位钳到最后一档()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.ChatSendLifecycleTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "6d610948a2592da3ffa9c629fc508cb599004cd86f5c464c3a1453ef04af5647",
+      "tests_run": [
+        "rejectedSendInCurrentSessionPreservesNewDraftAndBothAttachments",
+        "rejectedSendAfterSwitchRestoresOnlyItsSavedText",
+        "repeatedRegenerationWhileCommandAwaitsAcceptanceUsesOneRegistration",
+        "failedRegenerationReleasesRegistrationAndReportsTheFailure",
+        "cancelledRegenerationReleasesItsRegistrationSilently"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.ChatSteerControllerTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "783a95d2febaeede0f7f15dad3478306bc9baeb3da3341f91299ebd702a8a9cb",
+      "tests_run": [
+        "切换会话后只清已接纳且仍匹配的原会话缓存()",
+        "改写后又输回相同内容 可发送第二次 首次接纳不清新草稿()",
+        "接纳被拒保留草稿 已就绪后再次发送同步清空()",
+        "接纳前保留正文及附件 重复点击只投递一次()",
+        "改写正文使附件跨接纳留在草稿 移除时只保护已发送文件()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.ChatUiStateProjectionTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "26ded0a634273c7d63d2a667a69a22011eb1b2833bdccc232f272b0ca077372d",
+      "tests_run": [
+        "unsavedSlotAndAttachedSessionKeepTheirOwnRegisteredReply()",
+        "switchingSessionsNeverMixesOldReplyOrControlsIntoNewState()",
+        "openUserQueueRemainsBoundToItsRunAcrossReplySegmentsAndExpiresOnHandoff()",
+        "awaitingFirstTokenTracksOnlyModelRequestPhaseEvenWithoutLiveReply()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.component.DayNightSkyTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "a3e576b2fed2418118f2a62d630f6287b538a7bed000d9378b4089c07d9156f9",
+      "tests_run": [
+        "dynamicSunriseSunsetDrivesSegmentAndProgress()",
+        "defaultBoundariesAreSixAndEighteen()",
+        "exactBoundaryAndMidpointProgressAreAccurate()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.component.HomeChatWindowTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "87a7c7eb65b0b236b1836a9bfa5cd932b13fe6d2e135822d42a6f0cafefc4f34",
+      "tests_run": [
+        "departedRowSurvivesAppendButMovesToASurvivingNeighbourAfterEdit",
+        "currentRowsOwnOrderDeletionAndVersions",
+        "departedRowSurvivesThinkingAppendAndToolCompletion",
+        "tripBelongsToItsSessionAndCanBePreviewedMoreThanOnce",
+        "eachTripCapturesItsOwnPresentedTailAndReturnTarget",
+        "onlyLiveReplyUsesCurrentPartsEvenWithNoSettledHistory",
+        "presentationSettingsCannotReuseAnIncompatiblePreparedBody",
+        "invalidRowPastReadingAnchorLeavesTheReaderOnThePreparedSegment"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.component.HomeReturnLayoutTest",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "d57e29a1275b1fd99a5e875c888ab83bf2e8637baa6d1a09e395ff3baf6e244e",
+      "tests_run": [
+        "unchanged",
+        "runningWithoutNewText",
+        "finishesWithoutAnotherToken",
+        "receiptWakesParent",
+        "waitingForFirstToken",
+        "runningWithNewText",
+        "receiptAndParentFinished",
+        "finishedWhileAway",
+        "finishesDuringReturn"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.component.HomeReturnLiveSourceLayoutTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "f589fc3ceb0c315eb985fd1548af0d91352fadf98746352287ad85103d1fbc4c",
+      "tests_run": [
+        "largeAppendCreatedAfterReturnFollows",
+        "firstLargePacketCreatedAfterReturnFollows"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.component.PreparedChatContentTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "5642a83dc46b0d5a49e52305de22c1f83b1837753b46178a376b06ca740e06e7",
+      "tests_run": [
+        "displaySkinHandleAndRenderKeyMatchAcrossFreshInstances",
+        "visibleStreamingReplyStaysWholeUntilItsPreparedReplacementArrives",
+        "unseenHistoryStillWaitsAndRemovedRepliesAreNotReinserted"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.component.SentImageColdStartLayoutTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "af6a22afecf4fd9dea1448d599e4666af44eac17a8ab3c5ef44c57cbdac719eb",
+      "tests_run": [
+        "firstVisibleFramesUseTheCatalogWithMarkdownEnabled",
+        "firstVisibleFramesUseTheCatalogWithMarkdownDisabled"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.composer.ComposerPillWaveformTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "2a64a5513107f64ecac50d512c1bc47fe8f45b24f45ed0bcc6f7d9db82ead679",
+      "tests_run": [
+        "原历史不被就地改动（快照语义）()",
+        "新值从右侧进，旧值左移()",
+        "连续安静会把七根短柱收成七个点()",
+        "幅度钳在 0 到 1 之间，不顶出胶囊()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.composer.ComposerSelectionRegressionTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "15ed47fef917380c2a5dc924f03f396d14423272e1d3cf535df16ca80ae92b50",
+      "tests_run": [
+        "invalid compression drafts never execute saved values()",
+        "deselecting removes identity and all selections can be cleared()",
+        "valid edits wait for persisted configuration before enabling execution()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.composer.ComposerTaskBarLayoutTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "631e9ae73543d5c883fd8672909639492b0e53e90785cb72f915ebf80f1b51d3",
+      "tests_run": [
+        "queueOnly",
+        "chipRowStaysStationaryAndTogglesCleanly",
+        "queueAndGoal"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.composer.ConfigBoxMenusLayoutTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "0489d2b9a0422c5be16f393d5d8b46f77b8fdffd7af5224d0e4b8d59467943f7",
+      "tests_run": [
+        "六行菜单齐全且绑定工作区时不重复列出工作区行"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.composer.ContextRingSweepTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "dbf8733aac1c9727ddd3514705423bbd474d175ac62bdf8edac25c3099ba2809",
+      "tests_run": [
+        "合计超百分百时输出只拿剩余角度()",
+        "窗口未知或 token 为负归零()",
+        "输入与输出按窗口百分比换算()",
+        "输入满格时输出为 0()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.composer.LargePasteTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "44e420b3060ff9a86f949e4be2c022703caffbb3cabff7e95f069b26aacda7bb",
+      "tests_run": [
+        "中间插入_插入段精确()",
+        "非纯插入_返回 null()",
+        "尾部追加_插入段就是新增部分()",
+        "阈值口径_超过 5 万才转文件()",
+        "头部插入_插入段精确()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.composer.ModelChipMenuLayoutTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "865900b06698f9317db6ca417807c4d40872dd1193ce36b149e7516d506dbc84",
+      "tests_run": [
+        "点 chip 直接开出选择菜单"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.composer.PillRingStripTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "4eaa409d2d527393289a60370d4fc0308ecbbeaf677736b5429d80caa2a6fe9c",
+      "tests_run": [
+        "段落在右半圆内只画一段弧()",
+        "跨直边与圆角时逐段截断()",
+        "比例超界夹取且空段不画()",
+        "半圈正好落在底边中点()",
+        "整圈拆成三段直边加两段半圆且顺序为顺时针()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.composer.SessionViewMenuTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "c8108a4d786dc98ab02946f3d4f9898db34b3beec671ed3d5f3b5b5fe5ee40f9",
+      "tests_run": [
+        "workspace path keeps root and first level and abbreviates deeper directories"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.FlowExecutionProjectionTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "211124b97771022831b23d87641023c09605352089b9bb0ac4810cb2dc53ac3c",
+      "tests_run": [
+        "task transcript projects typed archived parts and legacy text()",
+        "process follows the live and settled reply and remains visible after a failure()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.history.TraceListLayoutTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "9ee5614624b1785c2d046067d2db0d550e3a66d7aa5719b8400ded5d0f709d43",
+      "tests_run": [
+        "overflowFocusedOpensAtFirstRow",
+        "singleRowStartsAtTopNotBottom",
+        "fewRowsStackFromTopToBottom"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.HomeReturnSourceSnapshotTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "665ba494b1e8179e0e07eaa09cb52c5649a49f130aa0fd461a39ab0e2cadd6d7",
+      "tests_run": [
+        "captureSeesUnpublishedSourceWithoutFlushingTheProjection",
+        "statsOnlyFrameDoesNotReplaceExistingSourceWithAnEmptyList"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.LruMapTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "59b1a2605d89792f2348ce3757391a6a51b23ee16a273d1e5a4b6a86bf94afca",
+      "tests_run": [
+        "容量满时逐出最久未用键()",
+        "重写已有键不增长容量且刷新新鲜度()",
+        "get 刷新新鲜度使被读键免于逐出()",
+        "容量为 1 时只保留最近一次写入()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.BackgroundBubbleResumeTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "9f66cb05d892ddfd68e3cdc0da305e2812fc1f484337b7a1431df19234bf32a1",
+      "tests_run": [
+        "restoredBodyKeepsFollowing",
+        "restoredBodyPreservesHistoryReadPosition",
+        "completedRichBacklogAfterResumeReachesItsActualLastLine",
+        "completedRichBacklogAfterResumePreservesHistoryReading",
+        "existingBodyContinuesInBackground",
+        "existingBodyWhileCollectorKeepsRunning",
+        "firstBodyWhileCollectorKeepsRunning",
+        "replyFinishesInBackground",
+        "firstBodyAfterResume1400",
+        "firstBodyAfterResume3000",
+        "firstBodyAfterResume5200"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.ChatContentIdentityTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "03c585c52edf27ab64a24e8a62e874cce39f91c8862c37c45d8102b840ec56e8",
+      "tests_run": [
+        "removingBlankTextAtCompletionKeepsBodyAndToolDocumentKeys()",
+        "sameNamedToolsWithDifferentCallsDoNotShareADocumentKey()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.DisplayRegexPartCacheTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "7b3f2a0f9196bf9b04a117297030c51e23f226c6bad5c710b714b07efc58c267",
+      "tests_run": [
+        "streaming tail changes while prefix instances stay stable()",
+        "cold rebind with fresh equal instance still hits()",
+        "same content different part type never collide()",
+        "second call returns cached result instance()",
+        "no-op script keeps original instance and caches the identity entry()",
+        "lru evicts beyond max entries keeping value semantics()",
+        "script content change invalidates via stamp()",
+        "cached equals pure transformParts for corpus()",
+        "macro stamp is part of the key and macros flow through()",
+        "role and depth are part of the key()",
+        "empty scripts returns the same list instance()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.DisplaySkinFlipProbe",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "45019d29603199d197c54ce37a1a49b0f36bcdab24191d2d92c71405f86ac2b0",
+      "tests_run": [
+        "逐 delta 帧序列：皮肤改写内容时面板反复消失又回来()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.DisplaySkinSnapshotStoreTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "5df36b082be5d451c97c207fac6732d0efcf681aeef4c60cd22d6f9a71024ccf",
+      "tests_run": [
+        "entry cap keeps latest 256 and evicts eldest()",
+        "part kind mismatch skips and unknown message id skips()",
+        "sessions are isolated by file()",
+        "scheduled flush writes after debounce()",
+        "corrupt file treated as empty without crash()",
+        "edited message raw digest mismatch skips stale skin()",
+        "full pipeline records cacheable entries via handle()",
+        "same message id different raw digests coexist (virtual greeting stable id, 治C)()",
+        "remove deletes session snapshot file()",
+        "sweep keeps 16 newest files by mtime()",
+        "record flush then fresh store promotes into cache()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.DisplaySkinTest",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "d226e8759a8d62ab5e05e752d3f025dc02bef1a4288d32e008bfbc4b9e0216b7",
+      "tests_run": [
+        "shape rejects size change and tail type change()",
+        "cold cache keeps raw instances and counts every part as missing()",
+        "streaming tail is the only missing part while prefix stays cached()",
+        "shape rejects version switch with rewritten content()",
+        "empty scripts transform keeps same list instance with no fresh entries()",
+        "closed thinking is skipped until its actual content is requested()",
+        "shape rejects content rewrite even when old text is a suffix()",
+        "warm cache serves skinned instances with zero missing()",
+        "streaming shape accepts identical prefix with pure append tail()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.EventTriggerCardTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "1d3110f681ccae7b80822b3ef07ba5e6127e8f7627bf852a603914d525ca63e9",
+      "tests_run": [
+        "五种唤醒源各自映射到专属标题()",
+        "报告卡标题区分同一轮继续与新一轮处理 归属缺失沿用通用报告标题()",
+        "用户输入与未知 kind 回落()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.FastGrowthFollowLayoutTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "d27bceffa791a5d6a5b04d03a00f4dcd95317ff0504dd99c8cc1377933073ea6",
+      "tests_run": [
+        "userScrollUpDuringFollowingStillDetaches",
+        "largeGrowthDuringProgrammaticScrollKeepsFollowingAndPinsAfterRelease",
+        "rapidGrowthPushingLastRowOffscreenStillFollowsToTail"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.FocusReadingLayoutTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "029c84990dffe93629ed384b58d3475ce3572b1e01ec1e77769cbfd4c1309f48",
+      "tests_run": [
+        "shortInputBringIntoViewKeepsExplicitReading",
+        "focusedInputKeepsReadingThroughImeSizedViewportChange",
+        "tallInputBringIntoViewKeepsExplicitReading"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.FollowStateTest",
+      "tests": 16,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "de4ba762b647f68a00506123e29ac496cb27d8a9040b4ff81f184c8b81336bcf",
+      "tests_run": [
+        "userScrollBeyondDetachBandDetaches",
+        "unchangedFollowerResumesAndDetachedHistoryKeepsItsIntent",
+        "hysteresisKeepsModeBetweenBands",
+        "heldReadSurvivesGrowthAndCollapseUntilTheUserReturns",
+        "shortContentIsFollowing",
+        "restoredReaderNeedsAnExplicitReturnToTheTail",
+        "manualExpansionDetachesOnlyBeyondTheBand",
+        "returnsIntoAttachBandFollows",
+        "trueLastItemAtAnchorCanRestoreFollowingAndSaveAsBottom",
+        "historicalItemAtAnchorCannotRestoreFollowingOrSaveAsBottom",
+        "collapsingContentBackWithinAttachBandRestoresFollowingWithoutUserScroll",
+        "atAnchorLineIsFollowing",
+        "restoredHistoryStartsDetached",
+        "startsFollowing",
+        "explicitFollowWins",
+        "automaticGrowthIncludingAnOffscreenTailNeverDetachesFollowing"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.HomeAndPageFollowLayoutTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "38688229bffae6e6cab874bd10acdc53a763dae7333e15a1599469f9cb5e3b3a",
+      "tests_run": [
+        "realHistoryWindowRemainsDetachedAfterRowPublication",
+        "sourceEventEndsHomeProtectionAndLaterLargeGrowthStillFollows",
+        "sendWaitsForTheLastPublishedBatchBeforeReturningToTheTrueTail",
+        "stagedNewerRowsWaitWithoutCancellingFollowing",
+        "homeLargeCatchUpKeepsReadPositionUntilExplicitReturn"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.HomeProcessRecoveryLayoutTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "32299f382c4313087cc2c22cad6c6f2c9898cf14cf6a915f0f5e3b1837ab76d3",
+      "tests_run": [
+        "expandedToolSurvivesTwoHomeTripsWithMarkdownAndMathEnabled",
+        "thinkingSegmentsSurviveTwoHomeTripsWithColdPreparation",
+        "delayedExpandedThinkingWaitsForItsActualAnimatedHeight",
+        "delayedExpandedToolWaitsForItsFormattedContentHeight",
+        "coldToolPreparationStillPreservesTheReturnedThinkingAnchor",
+        "coldToolPreparationStillPreservesTheReturnedToolAnchor",
+        "leavingAfterScrollingToAnotherRestoredBodyRowSavesCurrentBlock"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.HomeTextRecoveryTest",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "f3649accec335476eecfe1b4e822387006882fe7fcf30766afc2feafb6b106a8",
+      "tests_run": [
+        "toolCompletionAfterTheCheckpointStillReachesItsSource",
+        "newLiveSourceCannotMoveTheAlreadyMeasuredRecoveryTarget",
+        "completedRawTargetDoesNotAcknowledgeAnOlderParseOrMovingHeight",
+        "rawPublicationCannotResolveAgainstThePreviousLazyLayout",
+        "currentSnapshotDoesNotBecomeDelayedOnANewerPublication",
+        "finalNormalizationCannotLeaveTheTargetWaitingAtOldPartIndices",
+        "unmountedSourceDoesNotBlockAnOffscreenReturn",
+        "delayedPublicationAndNewLiveSourceHaveDifferentIdentities",
+        "nextReplyCannotHideACompletedTargetStillInThePublishedWindow"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.LiveTextFirstFrameLayoutTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "962dce65c6d6fe3c4b2c1b433f7642339c025fe1a01e31a58d8a19af7302dd17",
+      "tests_run": [
+        "shortSourceTallFormulaHasASmallFirstDraw",
+        "denseCodeHasASmallFirstDraw",
+        "denseShortPlainLinesHaveASmallFirstDraw",
+        "denseTableHasASmallFirstDraw"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.LiveTextSourceLayoutTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "a05c6c6d235df15c36afdf1f2087d1707ee4dbf2b138b667afd894e639891dfd",
+      "tests_run": [
+        "collapsedWhitespaceDoesNotWaitForAHeightChange",
+        "markdownCompletionKeepsDeliveringTheCurrentPrefix",
+        "continuousInputsCanDisplayAnAlreadyParsedPrefix",
+        "plainCompletionKeepsDeliveringTheCurrentPrefix",
+        "retainedHomeHostStillPacesNewLiveTextThroughCompletion",
+        "plainRestorationDoesNotReplayExistingText",
+        "markdownRestorationDoesNotReplayExistingText",
+        "anExistingHomeBodyHandsItsPresentedBaselineToLiveGrowth"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.MarkdownContinuityLayoutTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "f7dce65210b42a6fc3796a98d67900b3af43ec1d81253c569e67862d6fb01cb3",
+      "tests_run": [
+        "partialTableListAndLateReferenceKeepReadablePrefixAndNeighbour",
+        "htmlAndFormulaPreparationCannotBlankThePreviouslyReadablePrefix",
+        "cacheEvictionAndSameSourceTerminalRepairRetainReadableContent"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.MessageInteractionStateTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "4c6b69e479b87c1e49d0a25fd9f0762ae5f6fb8dadc34bfb5f3d2c1fbfcfdec5",
+      "tests_run": [
+        "a dismissed menu cannot reopen selection after a newer menu takes over()",
+        "disposing an older slice does not clear the new selection for the same message()",
+        "selecting a message slice replaces its menu in one transition()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.MessageListSessionLayoutTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "3351e5d881d9033567ed29c9a35f4bd553207a0c0af3fb25f4844c987ba617b9",
+      "tests_run": [
+        "directSessionReplacementDoesNotCarryReadingOrAnOpenSummary",
+        "subagentEventTriggerCardShowsAndHidesLoadingIndicatorStrictlyByModelRequestState"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.MessageModelIndexTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "2ac0b24d5dc290b4edf2385082a16bc20e609fd20ed38a90209a3fe961e3bafa",
+      "tests_run": [
+        "按消息自己的模型主键取到当时那个模型()",
+        "在飞气泡带本轮模型身份()",
+        "无模型的在飞气泡不伪造身份()",
+        "未命中与空 id 返回 null 交由调用方回落当前模型()",
+        "切模型不改写历史消息的模型身份()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.MessageScrollInputLayoutTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "983f8ca275ffc50805e302193a158864d0ec721e93a54194b8d3ca2436f665e7",
+      "tests_run": [
+        "anInnerVerticalDragConsumesInputWithoutBecomingAnOuterReadIntent",
+        "explicitReturnWinsWhileReadingContentRemainsOpen",
+        "touchingDuringProgrammaticLockAndOffscreenTailDoesNotCancelFollowing",
+        "touchingDuringProgrammaticLockAndFiniteGrowthDoesNotCancelFollowing"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.MessageSelectionBoundaryTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "2a00bfe594ab0cd4cdf04e90abb01644d7744ac95b43287ad0d9d6726e75677b",
+      "tests_run": [
+        "officialContainerSelectsAcrossSeparateTextNodes",
+        "selectingSecondRepeatedInlineFormulaExcludesItsNeighbours",
+        "nativeSelectAllCopiesUncomposedParagraphsWithoutExpandingTheLazyList",
+        "unslicedChatMarkdownSelectsInPlaceAndKeepsNeighbouringMessageOut",
+        "fullMarkdownCopyIncludesCodeTableAndFormulaWithoutDialogRendering",
+        "restoredLazyRowsShareOriginalSelectionAndKeepTheReadingPosition",
+        "partialSelectionRetainsInlineAndBlockFormulaText",
+        "partialRangeAcrossConsecutiveBlockFormulasPreservesOrder"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.MessageTextSelectionTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "f534972a5216528778d65053fa45c0b0eeb8eefb09513385addc509913efb799",
+      "tests_run": [
+        "copy selected restores the original reasoning separator()",
+        "a selection beginning within a fragment does not copy its preceding separator()",
+        "selection preserves embedded blank lines and original CRLF()",
+        "copy selected joins displayed blocks and ignores an empty selection()",
+        "selection across a soft wrap does not add a newline()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.NestedScrollInputLayoutTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "b0dd5363f2a9050a8031fa1504a7e55ea29afdb59d8a0c7b9793b088a4cb4a10",
+      "tests_run": [
+        "closingAnUnusedUserTransactionDoesNotClaimUnrelatedProgramMovement",
+        "realChildDragAndItsFlingOwnOnlyTheOuterDistanceTheyConsume",
+        "anotherChildsRelocationCannotBorrowAHeldUserTransaction",
+        "aProgrammaticChildOvershootReachingTheTailCannotReleaseHeldRead"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.PageInputSourceLayoutTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "542ba602d008edaeefea153cae2d1a55a0e7a307ebcb2a52b4d99da3c08c58bb",
+      "tests_run": [
+        "anUnconsumedWheelAtTheListBoundaryCanLoadHistoryWithoutMovement",
+        "aChildAtItsBoundaryKeepsWheelAndPageKeyHistoryRequests",
+        "fullyConsumedChildWheelDoesNotCreateAPageRequest",
+        "nestedRelocationAtAnUnscrollableEdgeDoesNotInventAUserPageRequest",
+        "anUnknownNativeChildRelocationCanMoveTheListWithoutRevokingReturn",
+        "programmaticBringIntoViewDoesNotWarmOrLoadHistory",
+        "nestedBringIntoViewMovesReadersWithoutRequestingHistory"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.A2uiOrdinalTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "a4d33108456031b80dab78a3789e280d8e7346ba978d2736a4f9e42b986c4d1a",
+      "tests_run": [
+        "多卡消息丢空白分片后各卡序号依旧一一对应()",
+        "空白正文被落库丢弃后卡序号不变（病根回归）()",
+        "无卡消息返回空表()",
+        "卡序号按 A2ui 分片出现次序编号()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.A2uiTabIndexTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "09c3f79b624f749f840d81f75285848dd37a3fbdee7293d6a3fe58772babea12",
+      "tests_run": [
+        "卡片换面后 tabs 变短——下标钳回末位（崩溃回归）()",
+        "空表返回 0 不抛()",
+        "合法下标原样返回()",
+        "负下标钳到 0()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.A2uiTextFieldTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "d6d249c16778b0c577e4776c1cb991145536b66043431bc0504011a2cfb73c51",
+      "tests_run": [
+        "regexp mismatch reports format error",
+        "failed check wins over regexp and reports its own message",
+        "valid text passes both checks",
+        "short and long text use plain keyboard",
+        "number variant uses number keyboard",
+        "first failing check wins",
+        "empty text skips regexp check",
+        "obscured variant uses password keyboard"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.ExpansionReadinessLifecycleTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "12830910cf829f4a7e384f3ba5f5b407ee6dd2020fe971cd0995a1185af4ac66",
+      "tests_run": [
+        "disposingAnUnfinishedResourceReleasesItsRegistration",
+        "replacingAnOuterOwnerRetainsTheInnerLeaseAndRegistersTheNewOwner",
+        "removingAnAncestorDoesNotCompleteAStillPendingNestedExpansion",
+        "readinessCompletionWithIdenticalSizeWakesMeasurementAndConsumption"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.ExpansionReadyLayoutTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "da599301990b9402529570edbf7fe127de2cc97affd1e62fe87ab98f4636b8a4",
+      "tests_run": [
+        "explicitReturnInvalidatesThePendingInitialDelivery",
+        "aLaterAutomaticBodyUpdateDoesNotReopenTheClickTransaction",
+        "placeholderWithinBandWaitsForTheSameBodyBeyondTheRevealAnimation",
+        "closingWhileFormattingCancelsTheInitialDelivery",
+        "aNewReadingActionCancelsPendingContentWithoutWaitingForItsCompletion",
+        "readySmallExpansionRetainsFollowingAndDoesNotWaitForever",
+        "readyBeforeFirstMeasurePreservesTheClickedReadPosition"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.HomeProcessRecoveryTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "6375dfcf7305664c4dc2bb281728ab9bd6dfcc8a5f55b6dab992dd96445bb695",
+      "tests_run": [
+        "oldBaselineCannotConsumeTheTargetAndNewLiveCannotExtendIt",
+        "oldFormattedPreviewCannotAcknowledgeNewToolSource",
+        "sameHeightAsyncReadinessRequestsItsOwnPlacementAndCompletes"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.ImageExpansionReadinessTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "44f52e50e6ee7f1463aa952e0907aff38bc3a2ff618462f2bfe37ef205cc9dc0",
+      "tests_run": [
+        "decodeDeliversTheSameNaturalHeightInManualAndOrdinaryEntries",
+        "actualFailureCompletesTheInitialDisplayWithoutInventingDimensions",
+        "dimensionsAlreadyKnownDeliverTheirNaturalHeightWithoutWaitingForDownload"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.InlineSearchCitationsTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "faeef846d4f997c113051cf9e519773f86b6cc2d21e7acb8b34565836e885617",
+      "tests_run": [
+        "引用准确落在原文之后且改写或重复时保留来源卡()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.ManualExpansionTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "f59b8b25f6d895c60410b12e3f9868f4e8afcc3277eb8033f34fe0a9cde0e779",
+      "tests_run": [
+        "laterToolGrowthDoesNotReopenOrRefinishTheExpansion",
+        "reversingAndReopeningUsesTheCurrentlyVisibleHeight",
+        "measurementDoesNotPublishIntentAndPlaceholderCannotCompleteTheClick",
+        "restoredExpansionDoesNotClaimAUserGesture",
+        "firstRevealMeasureReportsTheWholeExpansionBeforeItIsShown",
+        "releasedClosedContentStartsTheNextExpansionAtZero",
+        "laterContentCannotEnrollInAnAlreadyMeasuredExpansion"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.McpAppProtocolTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "5b584a4863365e0696e16e178cf0e01a705a85f674b6da5d100fcdeca245629b",
+      "tests_run": [
+        "宿主壳 HTML 内嵌独立跨源沙箱 iframe 并中继 mioMcpBridge()",
+        "ui initialize 握手返回协议版本与主题上下文()",
+        "tools call 转发至宿主回调并按 JSON-RPC 2 0 包装结果与错误()",
+        "initialized 通知立即推送 tool-input 与 tool-result()",
+        "ui open-link 仅放行 http 与 https 外链()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.MediaTaskCardTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "5c5366ecb3bed9489af0e7b612ba38f3e23bbcf2198b0c23a89db65c213da55a",
+      "tests_run": [
+        "async image and video tools resolve to matching task cards only after receipt()",
+        "status format omits empty detail without trailing separator()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.RestoredReadingEntryLayoutTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "7813c0c03ad221cac1dce38cbb0a0089a16616824cbfe3828aa3ac1a92be518b",
+      "tests_run": [
+        "restoredExpandedA2uiFallbackDoesNotOverrideANewerExplicitReturn",
+        "restoredExpandedFlowDoesNotOverrideANewerExplicitReturn"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.DisplaySanitizeTest",
+      "tests": 17,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "d984e6c7a71dd8afebadffb57c8b0672347601029a7812f8227d29acd77c3515",
+      "tests_run": [
+        "⑩ 模板空白不放大且正文不丢（#40）()",
+        "⑧ 纯文本替换不掉字()",
+        "① AI 原生 markdown 文本不丢()",
+        "③ AI 原生未知标签不丢且换行成 br()",
+        "⑨ 闭合 script 源码不显示也不误判守恒()",
+        "⑨ 不配平：未闭合 title 吞正文必须保住()",
+        "⑦ 正则替换产物 整份 HTML 文档（面板）()",
+        "⑪ 巨型 style 之后的正文不得被解析器吞掉()",
+        "⑤ 原生 style 提 CSS 且不当正文()",
+        "④ AI 原生 details 折叠不丢()",
+        "拆片形态不崩溃且 br 原位原数（闪退回归 × br 永生）()",
+        "⑥ 正则替换产物 裸片段()",
+        "② AI 原生结构标签不丢()",
+        "守恒兜底：文档空而源串有正文 ⇒ fallback()",
+        "⑪ 代码块内空白原样保留()",
+        "⑪ 兜底纯文本不留空壳行()",
+        "⑨ 不配平：未闭合 style 吞正文必须保住()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCacheTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "769d414afc66fc160c98eae9f2c33804496bb8b61a78a654318f2ece40b06f91",
+      "tests_run": [
+        "newStoreReadsPersistedEntryAndDiscardsAbandonedStagingWhenWriting",
+        "filenamesStayCompatibleWithPreviouslyPersistedUnicodeContent",
+        "roundTripKeepsTheSemanticBlocksAndPageBoundaries",
+        "admissionCountsBlockRoundingIndexReserveAndStagingBeforeWriting"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.HtmlCodeBlockLayoutTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "1735d96b4ca3f0fa4036cd52ed8ce4dc4465d77feff08be4d05467d1dfa15204",
+      "tests_run": [
+        "htmOnlyRequestsFullscreenOnExplicitOpenWithWholeDocument",
+        "unlabelledHtmlDocumentAlsoUsesSourceAndActions",
+        "collapsedSourceCopiesAllAndOpensExistingSourceViewer"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.HtmlContainerDispatchTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "6ffd9a0530c8e9f3c8a076e0b4691785731eb254a9cca4bdbb8ba0b3fc9de09d",
+      "tests_run": [
+        "纯行内子元素不判定含块级()",
+        "catsay 含 details 判定含块级子元素()",
+        "自定义标签含 div p ul 判定含块级子元素()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.HtmlPassthroughProbeTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "024f5202c6aae19ce15066ee361184077c7170b288993362174d55886a4a1e97",
+      "tests_run": [
+        "probeUserFragment()",
+        "probeHtmlPassthrough()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.HtmlWhitespaceSemanticsTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "6acef97a547592823584cfd8c98a9116635e3992b2fab0f1481d1407378c6b2e",
+      "tests_run": [
+        "③ 纯空白 run 整段丢弃·块间换行是排版噪音()",
+        "⑧ 未知行内标签边界穿透·summary 上下空白削进标签内部()",
+        "② br 永生·原位原数()",
+        "⑤ Paragraph 边缘 trim·块的首尾不留空白()",
+        "④ run 边缘 trim·换副本不动 DOM()",
+        "⑥ 行内折算表·换行保真 + 空白 run 折叠()",
+        "① markdown 软换行成 br·正文换行不受折叠影响()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.LatexStreamingToleranceTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "820a38302dbfa7ca3b74391a43af1d275fc0f6d59c347c20ddb11af821429529",
+      "tests_run": [
+        "分块增量追加与一次性全量喂入产出同构文档()",
+        "非法命令不抛异常()",
+        "真实语料覆盖冒烟 - 常见数学形态全部解析为非空文档()",
+        "逐字符增量喂入不抛异常且喂满后文档非空()",
+        "半截公式不抛异常()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.MarkdownDetailsTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "11d82103003e5a1b68dd242fef62a37962f1c3cc280b0ffd400b0ef2bfbd15d3",
+      "tests_run": [
+        "首个 summary 为标题 open 属性默认展开()",
+        "无 open 属性默认收起()",
+        "无 summary 标题为 null 调用方回退默认文案()",
+        "第二个 summary 归折叠体 只认首个标题()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.MarkdownParseCacheTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "b3292b674db3c4d33cad8dd1eb322846fb4748d54be82ae9fcbc2db3b196833a",
+      "tests_run": [
+        "artifact keeps code source order and table model()",
+        "only long source uses the paging budget()",
+        "literal strong tags and bold text have distinct inline and block cache signatures()",
+        "streaming intermediate parses do not pollute shared cache()",
+        "写入后同键读取命中同一实例()",
+        "LRU 满逐出最久未用_近期访问的存活()",
+        "cold parse returns the complete artifact for single character and multiline body()",
+        "stable blocks stay equal across streaming parses and trailing formula appends()",
+        "内容不同不命中()",
+        "latex 开关参与键_同内容两态不共槽()",
+        "parseToArtifactCached 命中缓存直返_不再解析()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.MarkdownPreheatTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "6222660ad890b6bd5420e18cef68dae4aff3686ba1f792239455a23d73f85279",
+      "tests_run": [
+        "首帧窗_有效锚只含视口段()",
+        "无记忆位整窗新者先行()",
+        "锚点近链尾窗口向下收口()",
+        "中段锚点视口窗优先()",
+        "空窗返回空()",
+        "锚点近链首窗口向上收口()",
+        "每个下标恰好出现一次()",
+        "首帧窗_无效锚取链尾一窗()",
+        "首帧窗是预热顺序的前缀子集且不超窗宽()",
+        "越界锚点归入新者先行()",
+        "Bottom 哨兵负索引归入新者先行()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.MarkdownTableLayoutTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "2930564107bc990d996cfce234ff2dbbd5bfbc86606f16d2acf7b3362ddcc9b0",
+      "tests_run": [
+        "scrollRangeTracksViewportResizeWithoutChangingCellContent",
+        "宽表仍可横向布局且不崩",
+        "两阶段测量后表格完成布局且单元格有真实高度"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.richcontent.CachedRichRenderEngineTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "8d055d2782050606991b2e89a40d11f27b19b8bf57ad7fbc37f0cfb3685c35df",
+      "tests_run": [
+        "常规通道命中仓零委托()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.richcontent.MermaidThemeVariablesTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "fd58128a95d6401f182a09a91942f9d99282ec431287e7147ecef44c5050f749",
+      "tests_run": [
+        "主题名两态()",
+        "CSS hex 形态 alpha 在尾()",
+        "槽位取色（primary 族与 node 族）()",
+        "键集钉死（33 键）()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichActivationReadingTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "3de9aadb985cec34db06a01e4aed10122f4ea948a768ff2c2cd0379eadc918ff",
+      "tests_run": [
+        "eachActivationEntersReadingButRecompositionKeepsANewerReturnIntent"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichAspectIndexTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "fe68396767e811812181e536e34aa7a1a073e818bd0e4af8f6697f20c113a725",
+      "tests_run": [
+        "冷启动新实例载入索引即可读()",
+        "语言与源码哈希都参与键()",
+        "落仓后组合期同步可读真高()",
+        "清仓后读口归零不留陈旧真高()",
+        "同键跨宽度主题取时间戳最新()",
+        "非正比值不当真值()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentAssetMapTest",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "3b71fd1e0434895616e34e388ca4afdf25b0625847e4feede29ae709ef04547e",
+      "tests_run": [
+        "卡片域与壳域不同源——存储隔离与桥白名单的前提()",
+        "未映射的外链返回 null 不误伤()",
+        "资产 MIME 的兜底不是 text-plain()",
+        "Tailwind Play CDN 各种路径与查询串都映射到钉死版本()",
+        "js-yaml 与 FontAwesome 命中本地资产()",
+        "js-yaml 同大版本浮动形接住（4 与 4_1_0）()",
+        "字体资产不许退回 text-plain——woff2 必须报 font-woff2()",
+        "全屏 HTML 使用独立卡片域()",
+        "Google Fonts 归入已知未本地化族（诊断可读）()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentCoordinatorTest",
+      "tests": 15,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "84029fa14f09af74cb9f5e6d8f6fa06ffacdc2e770780b399c0c794b49613baf",
+      "tests_run": [
+        "取消撤代次在飞结果丢弃()",
+        "稳定一个窗口后才入队()",
+        "多块串行按入队序执行()",
+        "restore后同代次request幂等零任务()",
+        "失败同代次降级定格不自动重试()",
+        "换宽度即新代次重渲()",
+        "同代次已Ready的重复restore不换实例()",
+        "restore直填Ready不经引擎不去抖()",
+        "流式追加重置去抖窗口只渲最终版()",
+        "超时降级为 Failed timeout()",
+        "同代次重复请求幂等()",
+        "restore后换代次request照常覆盖重渲()",
+        "settle去抖窗内的request被restore顶掉不再入队()",
+        "引擎异常不毒化队列后续任务照常()",
+        "在飞旧代次结果被作废新代次接棒()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPolishTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "444e246859b0f6213ba1f8da6c33430f5c3b002cf792884f5bf806edd62f85f4",
+      "tests_run": [
+        "桶边界与上取整()",
+        "同桶换宽等桶跨桶重渲()",
+        "isIdle 生命周期对账()",
+        "clear 后全仓空且可再生重写()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentRouteTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "8559d077618f029cb55e8e918136888885ff3c5992ea82c102cb16a9e5a494f6",
+      "tests_run": [
+        "其余语言不归一()",
+        "mermaid 门关照旧源码卡()",
+        "htmlUsesSourceRegardlessOfMermaidSetting()",
+        "mermaid 归一（含大小写空白）()",
+        "mermaid 门开走 A 类()",
+        "html 与 htm 与大小写与空白归一为 html()",
+        "未知语言保持普通源码块()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentSnapshotStoreTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "a95bed04db0a0b22fe2ff7a18df279a9e6eb400d1d4799666ebcc43f75c661b3",
+      "tests_run": [
+        "坏数据文件当空且回收索引条目()",
+        "条目帽挤最老（put 侧）()",
+        "反查回最近一次落仓的键()",
+        "渲染器版本换代全仓失效()",
+        "坏索引文件当空不炸且可重建()",
+        "反查渲染器版本护栏旧版本条目不自洽即null()",
+        "反查未落仓或语言不符返null()",
+        "五元组分量任一变即未命中()",
+        "sweep 删孤儿与索引残留条目自净()",
+        "SVG roundtrip 跨实例命中()",
+        "字节帽 sweep 挤最老（mtime 真值）()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichShellProtocolTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "2614baec3e6f8a54aa2d2202fbc09a79af7b1e4f84e767b6f6686886dbb74891",
+      "tests_run": [
+        "未知字段容忍（壳与宿主不同步不炸）()",
+        "请求编码含四要素且无默认噪声()",
+        "回执解码 rendered 全字段()",
+        "坏 JSON 与空串回 null()",
+        "回执解码 error 与 shell-ready()",
+        "请求编码不给壳塞转义反斜杠()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.StreamingHalfTagTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "fc1d76cc0a58cbc1f209dd3042718f8ee4ac78c4866f6b96cc83390b26ec69ce",
+      "tests_run": [
+        "完整标签不截()",
+        "合法尾文本不误伤()",
+        "尾部标签形碎片截断()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.richtext.StreamingMarkdownCompositionTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "54d886f2f8b9ca48a0b5e01092d2ff9909fbc6de1d0d9e245726539270d00529",
+      "tests_run": [
+        "sessionPreparationReusesTheAlreadyDisplayedFinalBodyOnAColdDisk",
+        "coldFirstStreamSnapshotIsParsedOnce",
+        "aDifferentFinalBodyReparsesWithItsLinkDefinition",
+        "lateBurstAndRemountKeepTheNewMessagesFinalText",
+        "latexSwitchAtSettlementUsesTheNewCacheKey",
+        "aWarmDisplayRegexOnReentryKeepsTheGeneratingTailOutOfHistoryCache",
+        "distinctStreamUpdatesPreserveAllHistoryUntilFinalAdmission"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.ToolCodeContentCompositionTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "6e76742b1ddd6a4422b89eaf4b928105f2664c815c33ec4c07b3f37a94a6e3f9",
+      "tests_run": [
+        "switchingToolsDoesNotShowThePreviousToolsResult",
+        "aLongToolResultHasOneCodePreviewRatherThanAnOuterPagingLayer",
+        "updatingTheSameToolKeepsItsReadableResultUntilPreparationCompletes",
+        "restoredPendingPreparationKeepsActualGeometryButAnotherToolDoesNotBorrowIt"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.ToolDiffTest",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "82bac3b9e384924292eef51cdbd70da6ea69f1c25194704d578fcb1671387615",
+      "tests_run": [
+        "CRLF 行尾归一()",
+        "edit 多行对照红前绿后()",
+        "白名单外工具与缺参回退 null()",
+        "write 全绿且带覆盖标注()",
+        "move 红一行绿一行()",
+        "edit 空 new_text 纯删除()",
+        "超 50 行截断但徽章计数取真值()",
+        "坏 JSON 与空参回退 null()",
+        "单行超 500 字截断加省略号()",
+        "delete 单行红()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.parts.ToolImagePairTest",
+      "tests": 15,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "2567bc4e8cb298d885e65bb93f3a9aa0c50b83590cce504619f7f0fe1ead22fb",
+      "tests_run": [
+        "裸图消息独立成块()",
+        "思考运行中到达的图收进折叠盒不再独立成块()",
+        "图不占折叠窗口步数()",
+        "图后正文冲刷折叠盒图与正文各归其位()",
+        "工具后连多图全收进盒()",
+        "无主图兜底独立渲染不静默吞()",
+        "无图工具渲染步零变化()",
+        "遇无图标独立图片自然断开两侧连续段各自相连()",
+        "标题行上下连线严格止于图标外框加间隙之外()",
+        "首项仅下连末项仅上连单行多行均精准贴合居中图标边缘()",
+        "图配给紧随其前的工具()",
+        "单步不画图标间连线()",
+        "连续多步两两相邻连接首尾单向中间双向()",
+        "两工具各自吞并自己的连续图()",
+        "用户消息的图照旧独立成块()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.ProcessToBodyFollowLayoutTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "0de483e178080bb13b860660f53065e0a9f95ab77e334d498e17f209bafc0556",
+      "tests_run": [
+        "opened31ToolsFollowTablesCodeMathAndHtmlThroughCompletion",
+        "manuallyOpened31ToolsFollowBodyCompletionAndRelayoutAfter600ms",
+        "userDragOverridesOpenedToolsBodyGrowthAndCompletion"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.ProgrammaticReadScrollLayoutTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "0b4aff773960f1d3d2f8dab2def35a8fec17fa78c8afed0c3f83f93a1ce8038c",
+      "tests_run": [
+        "bringIntoViewCannotCancelANewerPendingReturn",
+        "nestedBringIntoViewWhileAPointerIsDownIsStillProgrammatic",
+        "ordinaryProgrammaticScrollCannotCancelANewerPendingReturn",
+        "nestedBringIntoViewCannotMasqueradeAsUnusedChildUserDistance"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.ReadWindowTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "960adbd78eab3398fab618e04b0f7ca4a7c0d521acd6fdd102cfe06d2dbd880b",
+      "tests_run": [
+        "historyPagesKeepTheOldRowsWhenTheirLastGroupIsPartial",
+        "restoredBodyPrependsPagesWithoutReplacingTheAnchorRow",
+        "coldTailStartsFromAValidLastItemWithAnOffsetBeyondATallReply",
+        "rowAcknowledgementAllowsGestureMotionButRejectsAnIndexFallbackOrJump",
+        "coldHistoryUsesTheSavedRowAndOffset",
+        "savedAnchorUsesTheVisibleRowAndFallsBackWhenLayoutIsOneFrameBehind",
+        "latestLongReplyKeepsTheTailRowsWhenEarlierPageIsAttached",
+        "restoredMultipartReplyKeepsOtherBodyPartsAndCardsOutOfTheAnchorRow",
+        "anOlderPageOf120RowsIsPublishedIn32RowBatchesFromTheSeam",
+        "aDragAndItsFlingShareOneAttachmentAcrossBothPageTypes",
+        "coldLayoutAndProgrammaticScrollCannotArmPagination"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.RetryLabelTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "295724bcc0d640cf7e51c9da2efbbf66bd76aec506827a1370fd348f11aaa3fe",
+      "tests_run": [
+        "文案含次数与原因()",
+        "首次重试也显次数()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.SavedScrollRegistryTest",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "39f0ea0e1fa48f7f9ca641fab93f98a359c4057b3ad7556de128fd6fe6914dd7",
+      "tests_run": [
+        "哨兵与失效锚解析为 null()",
+        "新聊天空槽位不落盘但仍进内存表()",
+        "锚 id 解析到时间线下标()",
+        "只落盘当前所在会话且内存表仍全量()",
+        "删除会话会丢弃内存位置并取消在飞写()",
+        "同值重写不重开去抖窗口()",
+        "构造期把上次位置读进内存表作为冷启动初值()",
+        "切走取消在飞写()",
+        "连续写入被尾随去抖合并为一笔且取末位值()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.ScrollInputAdapterLayoutTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "fc4c52bf99c9e297a6a7cc26c3c87105112047664f4b47272ba67c3618e01aa1",
+      "tests_run": [
+        "pageKeysAndAccessibilityScrollKeepTheirNativeListBehavior",
+        "innerPageKeyConsumptionAndOverflowKeepOuterIntentAtTheRightBoundary",
+        "realOuterDragIsUserInputAndAStationaryPressIsNot",
+        "innerWheelConsumptionDoesNotBecomeAnOuterIntentAndOverflowDoes",
+        "cancellingAnOldFlingDoesNotReleaseANewerDrag",
+        "outerWheelKeepsNativeDirectionAndChangesIntentOnlyWhenItMoves"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.StreamBlockEntryLayoutTest",
+      "tests": 13,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "2184c2d79d7a5a199b4d95868149d88d90be5e7e4c220d88b66ea37b47a6782a",
+      "tests_run": [
+        "markdownSameFrame",
+        "documentAndBodyShareTheSameLayout",
+        "multiScreenFirstPlainBlock",
+        "plainSameFrame",
+        "plainSplitFrames",
+        "largePlainCompletionKeepsItsSourcePrefix",
+        "multiScreenAppendToMarkdown",
+        "markdownShort",
+        "waitEndsWithoutBody",
+        "markdownSplitFrames",
+        "multiScreenAppendToPlainText",
+        "multiScreenFirstMarkdownBlock",
+        "largeMarkdownCompletionKeepsItsSourcePrefix"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.StreamFollowSettlingLayoutTest",
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "58cf04eacf61f202447bcf3e4bc6c6d1e903a175103d5951760341f9025983d7",
+      "tests_run": [
+        "longQuietPeriodBeforeLateLayoutDoesNotChangeFollowIntent",
+        "defaultSizeSpringFinishesBeyond600msWithoutDetaching",
+        "delayedCompletionLayoutKeepsFollowingBeyond600ms",
+        "userScrollDuringExtendedSettlingKeepsTheReadingPosition",
+        "manualExpansionAfterGenerationPreservesTheReadingAnchor",
+        "collapsingExpandedFoldRowWithinOneScreenNeverJumpsScrollOffset"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.TextLayoutEvidenceTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "eaf3cc5ea695c165af8f5db2f7be500c22ddf652a15a4e24241798526ef246e1",
+      "tests_run": [
+        "semanticTextWithoutTextLayoutCannotSatisfyTheVisibilityAssertion",
+        "offscreenSuffixCannotPassUntilItsActualGlyphsScrollIntoView"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.ThinkingExpandScrollLayoutTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "762b66cbe7dc1f08c5c5c0593fad06a6818ad908d41d35402f682f0373ae95a1",
+      "tests_run": [
+        "带内展开停稳后最多补滚一次且大展开保住点击读位",
+        "展开整屏思考再收起回底后不卡死脱离态且键盘跟随与展开前一致"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.notify.ChatRunNotificationRouterTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "0aa888bcd73837146c859ee0f5d7e508c061529f7c422e6a294fff014e54c1df",
+      "tests_run": [
+        "backfill notifies in-process failure once and skips cold-start historical failures()",
+        "S05_late duplicate terminal event does not notify again after dedup eviction()",
+        "detached host returning false falls back to system notification()",
+        "F1_queued run seen during backfill retains eligibility when it later fails()",
+        "R06_ensureStarted attaches collector before snapshot and does not lose early failure()",
+        "foreground same session routes to snackbar without system notification()",
+        "other session or home or background routes to system notification and deduplicates by runId()",
+        "R07_dedup eviction does not re-enable backfill for already dispatched runs()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.SessionConfigRouteTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "838fb699c05ce0237615762b2985b8d2163d0f49508e1e089779474ba2990e78",
+      "tests_run": [
+        "换序保留并发新增并跳过已删步骤()",
+        "工具页保留来源步骤和会话()",
+        "统一列表的跨阶段拖动保存且每个阶段按其列表顺序执行()",
+        "配置路由往返序列化保留子会话身份()",
+        "切换执行时机保留位置和绑定且仅在可用时读取候选回复()",
+        "已有工具配置仍可解码并按组选取()",
+        "步骤工具从当前会话起步并独立保存也可显式关闭全部()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.StreamFrameCoalescerTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "df8f6ab59fd97fd555c15f8b95ca877596981cb8adf0c939eee59d39c4283326",
+      "tests_run": [
+        "clear 之后补发不再回调（收尾不留幽灵写）()",
+        "统计单独更新不清掉内容 - parts 槽保持帧内已知值()",
+        "窗口内统计与内容混写 - 各槽各带最后一份()",
+        "首次增量不同步落屏——这正是合并窗口的定义()",
+        "不同键互不干扰（跨会话并发）()",
+        "统计先到内容未到 - 补发时统计落屏且不清空 parts 槽语义()",
+        "窗口内多次增量只补发一次且带出最后一份（不丢字）()",
+        "一次补发之后新的增量会再排一次（不是永久去重）()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.voice.TtsPlaybackControllerTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "291c273f5086bc48338009efc080e644c845a3e56c102d3b04d3997aeb06e8af",
+      "tests_run": [
+        "错误文案消费后清空不重复弹()",
+        "显式绑定的 TTS 不依赖全局默认()",
+        "点听走完 加载中到播放中，播放器吃缓存文件()",
+        "播放中再点即停止()",
+        "合成中被停止 = 静默回空闲，不冒取消错误()",
+        "换条消息时旧合成被取消不打断新朗读()",
+        "加载中再点即取消回空闲()",
+        "没有启用中的 TTS 配置给指向语音页的文案且不停在转圈()",
+        "播完自然回空闲()",
+        "流式收到首块就播放且切换时取消旧消息()",
+        "换一条消息点听 = 停旧的起新的()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.voice.VoiceInputConfigTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "6dd246b5a2c7e3e6bd4b0f2c1c7f382ce078b22c078c31e9292a2e1322d554dd",
+      "tests_run": [
+        "没有 ASR 配置时提示去配置页，不发起识别()",
+        "只挑 ASR 方向，TTS 配置不会被拿去识别()",
+        "停止录音抛错时给出文案()",
+        "识别返回空串时提示没识别出文字()",
+        "错误文案消费后清空，不会重复弹()",
+        "未启用的 ASR 配置不会被选中()",
+        "录音太短（stop 返回 null）给可读提示，不发请求()",
+        "配置存在但没填模型时不当作可用()",
+        "开始录音失败给出异常文案且停回 Idle()",
+        "识别失败时把异常文案交给提示条()",
+        "多条 ASR 只认启用中的那条()"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.voice.VoiceInputControllerTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "3145d965b3db127a14ab49d591b97edc8ad1fd68c0d732d38461e478e7aa67dd",
+      "tests_run": [
+        "取消转写后迟到的结果不会写入下一个会话()",
+        "按下开始录音，状态进 Recording()",
+        "语种提示透传给识别器()",
+        "关闭时仍在初始化的麦克风会在初始化完成后释放()",
+        "松手停止录音并回填识别结果()",
+        "松手把 WAV 字节原样交给识别器()",
+        "没在录时松手不发请求()",
+        "取消会丢弃录音且不进识别()",
+        "空闲态不 busy 也不 recording()",
+        "录音器还在启动时松手也会停止录音()",
+        "重复按下不会开第二条录音流()"
+      ]
+    }
+  ],
+  "special_replay_tests": [
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.component.ForegroundFollowLayoutTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "6d84542d68db51c467aa0aaf110d1b31280b3ade9039d35f9e3f86b5a64627f5",
+      "tests_run": [
+        "sendFromHistory",
+        "fullSendWithMarkdown",
+        "bigBatchAcrossViewport",
+        "placeholderArrivesBeforeUserRow",
+        "fullSendWithPlaceholder",
+        "smallDeltasAcrossViewport",
+        "bigBatchFromFullViewport"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.component.HomeReturnBurstTest",
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "e8ec78a2cf602e560afd9ee41cc3b8d707e2d08f40093d4b15bc2d320a9c73ee",
+      "tests_run": [
+        "firstWrappedParagraph",
+        "childReceiptAndRunningParent",
+        "firstPayload",
+        "backlogBeforeAndAfterFirstFrame",
+        "appendWrappedParagraph",
+        "appendAndFinish",
+        "appendToVisibleReply",
+        "departureAndSparseBaselines",
+        "childReceiptAndFinishedParent"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.HistoryScrollLayoutTest",
+      "tests": 21,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "35cfcfca6ac4fb683ee77d44f4c9cba21298e41b04aaab2159b22f7fc9a4218f",
+      "tests_run": [
+        "firstDragFromBottomDuringText",
+        "firstDragFromBottomDuringTool",
+        "afterClosingMarkdownGestures",
+        "updateDuringHistoryExpansion",
+        "plainHistoryExpansion",
+        "updateDuringNearTailExpansion",
+        "finishedMarkdownGestures",
+        "holdAndReleaseWithLargePlainTail",
+        "streamingGestureOwnsPosition",
+        "finishedPlainGestures",
+        "afterClosingPlainGestures",
+        "streamingGesturesWithDisplayScript",
+        "updateBeforeHistoryExpansion",
+        "holdAndReleaseWithPlainTailGrowth",
+        "outerExpansionWithNewBodyAtBottom",
+        "firstDragFromBottomDuringThinking",
+        "streamingPlainGestureOwnsPosition",
+        "holdAndReleaseWithMarkdownTailGrowth",
+        "updateAfterHistoryExpansion",
+        "holdAndReleaseWithLargeMarkdownTail",
+        "updateWithHistoryExpansion"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.ToolCompletionEntryReplayTest",
+      "tests": 8,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "a816e8e6c1d23de3da997e388e0491444a0be6d722a311931f46aea4cc03546c",
+      "tests_run": [
+        "resultAfterRunningForASecond",
+        "resultWhileRunningBlockAwaitsPlacement",
+        "expandedRepeatedToolsKeepBothRowsWhenResultsArrive",
+        "sourceCardAndTextKeepTheirNodesWhenSourcesMoveBehindText",
+        "repeatedCallsAcrossProseKeepDistinctHeadersAfterBlankPartsAreDropped",
+        "resultAfterFirstPlacedRunningFrame",
+        "identicalArgumentsAcrossSnapshots",
+        "startAndResultInSameDisplayWindow"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.UiRecheckHomeReadProbeTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "d74682a16d7739bad8d0e21b281bd7603a29b27647ad2d020c35df05a73c7a52",
+      "tests_run": [
+        "Home return source is captured once and future appends cannot move it",
+        "completion of existing tool preserves the departed source anchor",
+        "leaving after reading another restored body row saves the current block not the original block",
+        "appending existing thinking preserves the departed source anchor",
+        "new explicit read intent prevents an old Home target from restoring following"
+      ]
+    },
+    {
+      "module": "feature/chat",
+      "suite": "com.mine.mio.feature.chat.message.UiRecheckSelectionProbeTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "xml_sha256": "99ff67f51a47a148a4f716d564959c1dfb1544db44279358e77b20b689d26dcb",
+      "tests_run": [
+        "htmlDisabledFullCopyMatchesActualDisplayedParagraphs",
+        "composedPartialSelectionAcrossBlockFormulaRetainsFormulaText",
+        "htmlDisabledDetailsFullCopyMatchesActualDisplayedContent",
+        "partialParagraphSelectionRetainsInlineFormulaText"
+      ]
+    }
+  ],
+  "totals": {
+    "tests": 820,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "new_asserted_tests_included": 9
+  },
+  "parser_comparison": {
+    "cases": 27,
+    "crashes": 0,
+    "source_hook_overloads": 1,
+    "policy_differences_vs_official": [
+      "cjk_corner",
+      "cjk_parentheses",
+      "cjk_quotes",
+      "cjk_ascii_punctuation",
+      "math_inline",
+      "math_block"
+    ],
+    "other_existing_sample_changes": [
+      "quoted_table"
+    ]
+  },
+  "checks": {
+    "app_compile": "PASS",
+    "lineGate": "PASS",
+    "popoverGate": "PASS",
+    "agentBoundaryGate": "PASS",
+    "renderengine_lint": {
+      "errors": 0,
+      "warnings": 0,
+      "hints": [
+        {
+          "id": "TrimLambda",
+          "severity": "Hint"
+        },
+        {
+          "id": "TrimLambda",
+          "severity": "Hint"
+        },
+        {
+          "id": "TrimLambda",
+          "severity": "Hint"
+        }
+      ],
+      "xml_sha256": "09eaa27b44d4d4c6eaa244bdfe1744502b35ec6ea5076c7dd4aa806ae2144776"
+    },
+    "android_collection_bytecode": "ArrayList.remove(int), no removeLast"
+  },
+  "execution_notes": [
+    "Initial full run: all 766 tests passed; build failed only on upstream SuspiciousIndentation. A source-only local suppression was then restored and the final checks and 54 additional tests passed.",
+    "HtmlPassthroughProbeTest has two observation-only test methods and is not a semantic assertion gate.",
+    "New nine asserted tests cover crash boundaries, streaming compiler continuation, policy preservation, Diff source mapping and old-cache invalidation."
+  ],
+  "logs": {
+    "full.log": "a84e2d325a3dab73dbc5eedb0911051d3207a157179fcc38a7772f07c21a00e5",
+    "final-checks.log": "c8dff1ea5c3eed198467ab81c52f220982a5e79036c57f2bb3d1ca025d08cab5"
+  },
+  "not_executed": [
+    "APK packaging or device installation",
+    "device UI, GPU, selection handles, IME or performance measurements",
+    "Android API 26 device execution",
+    "JFlex regeneration"
+  ],
+  "durability": "No running-answer persistence implementation; separate confirmed gap.",
+  "source_conventions_check": {
+    "existing_file_eol_preserved": true,
+    "runtime_jar_unchanged": true,
+    "repeated_asserted_tests": 28,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "compile_and_lint": "PASS",
+    "log_sha256": "cfe813851d2836628970386f3f78297eefac6bac74a6a5d55122c0c22b845473"
+  }
+}

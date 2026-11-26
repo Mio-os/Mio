@@ -19,5 +19,4 @@ fun <E> ArrayList<E>.push(e: E) {
     add(e)
 }
 
-// [Mio patch] removeLast() 在 API 35 才是平台方法（Java 21 SequencedCollection），minSdk 26 会 NoSuchMethodError
-fun <E> ArrayList<E>.pop(): E = removeAt(size - 1)
+fun <E> ArrayList<E>.pop(): E = removeAt(lastIndex)

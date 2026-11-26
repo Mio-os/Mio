@@ -1,4 +1,4 @@
-// [Mio vendored] JetBrains/markdown @ 70b10b0 (v0.7.4)，Apache 2.0（见 core/renderengine/LICENSE、NOTICE）。
+// [Mio vendored] JetBrains/markdown @ c9d0b18441b9 (Maven 0.7.18)，Apache 2.0（见 core/renderengine/LICENSE、NOTICE）。
 // KMP expect/actual 机械合并：上游 commonMain/CommonDefs.kt（expect 声明）+ jvmMain/CommonDefsImplJvm.kt（JVM actual 实现）
 // 并为单文件，JVM 语义与上游逐行一致，仅去除 expect/actual 关键字。
 // ⚠ 将来对上游 rebase 时本文件需按上游两份源文件重做合并，不能直接覆盖。

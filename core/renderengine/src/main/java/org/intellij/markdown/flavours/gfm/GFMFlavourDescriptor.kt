@@ -28,12 +28,27 @@ import org.intellij.markdown.parser.sequentialparsers.impl.*
  * `false` otherwise
  *
  * @param makeHttpsAutoLinks enables use of HTTPS schema for auto links.
+ *
+ * @param useTagFilter `true` if the GFM tagfilter extension should be applied when rendering raw HTML and `false`
+ * otherwise. When enabled, the leading `<` of the disallowed raw HTML tags (`title`, `textarea`, `style`, `xmp`,
+ * `iframe`, `noembed`, `noframes`, `script`, `plaintext`) is replaced with `&lt;`.
+ * See [Disallowed Raw HTML (extension)](https://github.github.com/gfm/#disallowed-raw-html-extension-)
  */
 open class GFMFlavourDescriptor(
         useSafeLinks: Boolean = true,
         absolutizeAnchorLinks: Boolean = false,
-        private val makeHttpsAutoLinks: Boolean = false
+        private val makeHttpsAutoLinks: Boolean = false,
+        private val useTagFilter: Boolean = false
 ) : CommonMarkFlavourDescriptor(useSafeLinks, absolutizeAnchorLinks) {
+    /**
+     * For ABI compatibility.
+     */
+    constructor(
+            useSafeLinks: Boolean = true,
+            absolutizeAnchorLinks: Boolean = false,
+            makeHttpsAutoLinks: Boolean = false
+    ) : this(useSafeLinks, absolutizeAnchorLinks, makeHttpsAutoLinks, useTagFilter = false)
+
     override val markerProcessorFactory: MarkerProcessorFactory = GFMMarkerProcessor.Factory
 
     override fun createInlinesLexer(): MarkdownLexer {
@@ -44,30 +59,39 @@ open class GFMFlavourDescriptor(
         override fun getParserSequence(): List<SequentialParser> {
             return listOf(AutolinkParser(listOf(MarkdownTokenTypes.AUTOLINK, GFMTokenTypes.GFM_AUTOLINK)),
                     BacktickParser(),
-                    // [Mio patch] 摘除 MathParser 解析链挂载（2026-11-09）——公式定位唯一路径 =
-                    // feature 层 extractMath 预抽取（三条件边界 + \$ 转义奇偶，见 feature/chat MarkdownMath.kt）。
-                    // 解析器级公式与预抽取双轨不一致（latex 关闭时 $x$ 被剥壳成 span.math 且消费侧无人处理；
-                    // $5…$10 货币防护被预抽取先执行绕过），收口单路径后 $ 在解析器层一律字面输出
-                    // （无 provider 的 DOLLAR 叶子由 visitLeaf 按原文输出）。MathParser.kt 本体保留随上游 rebase。
+                    // [Mio patch] Math has one owner: core:contentui MarkdownPreprocess.
+                    // Keep raw dollar text when preprocessing is disabled; do not parse it a second time.
                     ImageParser(),
                     InlineLinkParser(),
                     ReferenceLinkParser(),
-                    EmphasisLikeParser(EmphStrongDelimiterParser(), StrikeThroughDelimiterParser()))
+                    EmphasisLikeParser(EmphStrongDelimiterParser(), StrikeThroughDelimiterParser(), HighlightDelimiterParser()))
         }
     }
 
     override fun createHtmlGeneratingProviders(linkMap: LinkMap,
                                                baseURI: URI?): Map<IElementType, GeneratingProvider> {
-        return super.createHtmlGeneratingProviders(linkMap, baseURI) + hashMapOf(
+        val tagFilterProviders: Map<IElementType, GeneratingProvider> = if (useTagFilter) {
+            hashMapOf(
+                    MarkdownElementTypes.HTML_BLOCK to GFMHtmlBlockGeneratingProvider,
+                    MarkdownTokenTypes.HTML_TAG to GFMInlineHtmlGeneratingProvider
+            )
+        } else {
+            emptyMap()
+        }
+
+        return super.createHtmlGeneratingProviders(linkMap, baseURI) + tagFilterProviders + hashMapOf(
                 GFMElementTypes.STRIKETHROUGH to object : EqualDelimiterTrimmingInlineTagProvider("span", GFMTokenTypes.TILDE) {
                     override fun openTag(visitor: HtmlGenerator.HtmlGeneratingVisitor, text: String, node: ASTNode) {
                         visitor.consumeTagOpen(node, tagName, "class=\"user-del\"")
                     }
                 },
 
+                GFMElementTypes.HIGHLIGHT to EqualDelimiterTrimmingInlineTagProvider("mark", GFMTokenTypes.EQUALS),
+
                 GFMElementTypes.TABLE to TablesGeneratingProvider(),
 
                 GFMTokenTypes.CELL to TrimmingInlineHolderProvider(),
+                MarkdownTokenTypes.BLOCK_QUOTE to TableAwareBlockQuoteMarkerProvider(),
                 MarkdownElementTypes.CODE_SPAN to TableAwareCodeSpanGeneratingProvider(),
 
                 GFMTokenTypes.GFM_AUTOLINK to object : GeneratingProvider {
