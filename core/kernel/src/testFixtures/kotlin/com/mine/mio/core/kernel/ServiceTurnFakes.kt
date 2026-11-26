@@ -111,11 +111,11 @@ class FakeMessages : MessageRepository {
 
     override suspend fun getTimeline(sessionId: String): SessionTimeline = SessionTimeline(rows.toList(), emptyMap())
     override suspend fun hasAnyMessage(sessionId: String): Boolean = rows.isNotEmpty()
-    override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String): ChatMessage {
+    override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String, runId: String?): ChatMessage {
         check(rows.size != failUserAppendAtSize) { "injected append failure" }
         lastUserSource = source
         userSources[id] = source
-        return ChatMessage(id = id, role = ChatRole.User, parts = parts, parentId = parentId, source = source).also { rows += it }
+        return ChatMessage(id = id, role = ChatRole.User, parts = parts, parentId = parentId, source = source, runId = runId).also { rows += it }
     }
     override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?) {
         for (id in receiptIds) {
@@ -124,12 +124,12 @@ class FakeMessages : MessageRepository {
         }
     }
     override suspend fun seedGreeting(sessionId: String, groupId: String, texts: List<String>, selectedIndex: Int, createdAt: Long): ChatMessage = error("unused")
-    override suspend fun appendAssistant(sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage =
+    override suspend fun appendAssistant(sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?, runId: String?): ChatMessage =
         ChatMessage(id = id, role = ChatRole.Assistant, parts = parts, parentId = parentId,
-            usage = usage, lastUsage = lastUsage, stats = stats).also { rows += it }
-    override suspend fun regenerate(existingId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage {
+            usage = usage, lastUsage = lastUsage, stats = stats, runId = runId).also { rows += it }
+    override suspend fun regenerate(existingId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?, runId: String?): ChatMessage {
         val existing = rows.firstOrNull { it.id == existingId } ?: error("目标行不存在")
-        return ChatMessage(id = id, role = existing.role, parts = parts, parentId = existing.parentId).also { rows += it }
+        return ChatMessage(id = id, role = existing.role, parts = parts, parentId = existing.parentId, runId = runId).also { rows += it }
     }
     override suspend fun insertSummary(sessionId: String, id: String, content: String, foldedFromId: String, foldedToId: String, modelId: String?): ChatMessage {
         val keptStart = rows.indexOfFirst { it.parentId == foldedToId }

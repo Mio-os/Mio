@@ -43,7 +43,6 @@ import com.mine.mio.feature.chat.message.inlineSelectionText
 import com.mine.mio.feature.chat.message.LocalCanonicalSelectionDocument
 import com.mine.mio.feature.chat.message.LocalCanonicalSelectionOwner
 import com.mine.mio.feature.chat.message.inlineSelectionProjection
-import com.mine.mio.feature.chat.message.rememberDocumentReadText
 import com.mine.mio.feature.chat.message.document.inlineFormulaSelectionText
 import com.mine.mio.feature.chat.message.traceLargeTextMeasure
 
@@ -130,15 +129,14 @@ internal fun DocumentInlineText(
     val drawText = selection?.text ?: rendered.text
     val drawStyle = (if (rendered.hasInlineMath) textStyle.copy(lineHeight = TextUnit.Unspecified) else textStyle)
         .let { if (textAlign == null) it else it.copy(textAlign = textAlign) }
-    val read = rememberDocumentReadText(source, span, drawText, drawStyle)
     Text(
         text = drawText,
         style = drawStyle,
         softWrap = true,
         overflow = TextOverflow.Visible,
         inlineContent = rendered.inlineContents,
-        modifier = modifier.then(measureTrace).then(selection?.modifier ?: Modifier).then(read?.modifier ?: Modifier),
-        onTextLayout = { result -> selection?.onTextLayout?.invoke(result); read?.onTextLayout?.invoke(result) },
+        modifier = modifier.then(measureTrace).then(selection?.modifier ?: Modifier),
+        onTextLayout = { result -> selection?.onTextLayout?.invoke(result) },
     )
 }
 

@@ -45,4 +45,6 @@ data class ChatMessage(
     val stats: GenerationStats? = null,
     // 仅在交付边界明确时填写；历史回执和随用户恢复发送的回执为空。
     val receiptPlacement: ReceiptPlacement? = null,
+    // 所属内核运行身份：同一 Run 下的触发锚、轮内插话/同轮回执与助手回复共享同一 runId；普通用户手发消息为 null。
+    val runId: String? = null,
 )

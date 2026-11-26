@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -16,6 +17,8 @@ import com.mine.mio.core.domain.session.AgentRetry
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
+import com.mine.mio.feature.chat.message.run.ConversationTimeline
+import com.mine.mio.feature.chat.message.run.RunMessageActions
 
 internal val listBottomSpacingAboveInput = 32.dp
 internal fun bottomAnchorPadding(inner: PaddingValues): Dp =
@@ -54,10 +57,12 @@ fun MessageList(
     restoreCold: Boolean = false,
     sentMessageId: String? = null,
 ) = key(sessionId) {
-    MessageTimelinePage(messages, generating, awaitingFirstToken, awaitingRound, flowNode, retrying,
+    val actions = remember(onRegenerate, onSwipeVersion, onDelete, onEdit, onExpandEdit) {
+        RunMessageActions(onRegenerate, onSwipeVersion, onDelete, onEdit, onExpandEdit)
+    }
+    ConversationTimeline(messages, generating, awaitingFirstToken, awaitingRound, flowNode, retrying,
         hasOlder, newerCount, loadingOlder, onLoadPage, onWarmPages, onJumpToLatest, versions, skin, macroEvaluator,
-        FlatMessageActions(onRegenerate, onSwipeVersion, onDelete, onEdit, onExpandEdit), modifier, innerPadding,
-        config, sessionId, savedScroll, contentTopInset, readOnly, sentMessageId)
+        actions, modifier, innerPadding, config, sessionId, savedScroll, contentTopInset, readOnly, sentMessageId)
 }
 
 @Preview(showBackground = true, heightDp = 600)

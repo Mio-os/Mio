@@ -37,10 +37,7 @@ class MessageRepositoryImpl(
     override suspend fun getTimeline(sessionId: String): SessionTimeline =
         readFullTimeline(sessionId, messageDao, messagePartDao, tx)
 
-    override suspend fun getWindow(
-        sessionId: String,
-        request: com.mine.mio.core.model.TimelineWindowRequest,
-    ): com.mine.mio.core.model.TimelineWindow =
+    override suspend fun getWindow(sessionId: String, request: com.mine.mio.core.model.TimelineWindowRequest) =
         readTimelineWindow(sessionId, request, messageDao, messagePartDao, tx)
 
     override suspend fun deliverAutomationReceipt(sessionId: String, replyId: String?, runId: String, output: List<ChatMessagePart>): Boolean = tx.run {
@@ -56,7 +53,6 @@ class MessageRepositoryImpl(
     override suspend fun publishAutomationResult(sessionId: String, output: List<ChatMessagePart>): Boolean = tx.run {
         publishReceipt(messageDao, messagePartDao, sessionId, output, UUID.randomUUID().toString())
     }
-
 
     override suspend fun automationUser(sessionId: String, userId: String): ChatMessage? =
         messageDao.getById(userId)?.takeIf { it.sessionId == sessionId && it.role == ChatRole.User.name }?.toDomain(emptyList())
@@ -108,6 +104,7 @@ class MessageRepositoryImpl(
         parts: List<ChatMessagePart>,
         parentId: String?,
         source: String,
+        runId: String?,
     ): ChatMessage {
         requireSameSessionParent("追加用户消息", sessionId, parentId)
         val storedParts = parts.map { part ->
@@ -125,6 +122,7 @@ class MessageRepositoryImpl(
             source = source,
             modelId = null,
             createdAt = System.currentTimeMillis(),
+            runId = runId,
         )
         tx.run {
             messageDao.upsert(entity)
@@ -178,6 +176,7 @@ class MessageRepositoryImpl(
         stats: GenerationStats?,
         createdAt: Long,
         finishedAt: Long?,
+        runId: String?,
     ): ChatMessage {
         requireSameSessionParent("追加回复", sessionId, parentId)
         val entity = MessageEntity(
@@ -204,6 +203,7 @@ class MessageRepositoryImpl(
             statsTtftSumMs = stats?.ttftSumMs,
             statsTtftCount = stats?.ttftCount,
             interrupted = stats?.interrupted == true,
+            runId = runId,
         )
         tx.run {
             messageDao.upsert(entity)
@@ -222,6 +222,7 @@ class MessageRepositoryImpl(
         stats: GenerationStats?,
         createdAt: Long,
         finishedAt: Long?,
+        runId: String?,
     ): ChatMessage = versionOps.regenerate(
         existingId = existingId,
         id = id,
@@ -232,6 +233,7 @@ class MessageRepositoryImpl(
         stats = stats,
         createdAt = createdAt,
         finishedAt = finishedAt,
+        runId = runId,
     )
 
     // 上下文压缩：插入摘要行（三道门卫 + 先插行再改挂）与展开

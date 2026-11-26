@@ -265,21 +265,21 @@ class PluginHostApiAndDaemonTest {
         override suspend fun getTimeline(sessionId: String) = SessionTimeline(bySession[sessionId].orEmpty(), emptyMap())
         override suspend fun getWindow(sessionId: String, request: com.mine.mio.core.model.TimelineWindowRequest) = error("unused")
         override suspend fun hasAnyMessage(sessionId: String) = !bySession[sessionId].isNullOrEmpty()
-        override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String) =
-            ChatMessage(id = id, role = ChatRole.User, parts = parts).also { add(sessionId, it) }
+        override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String, runId: String?) =
+            ChatMessage(id = id, role = ChatRole.User, parts = parts, runId = runId).also { add(sessionId, it) }
         override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: com.mine.mio.core.model.ReceiptPlacement?) = Unit
         override suspend fun seedGreeting(sessionId: String, groupId: String, texts: List<String>, selectedIndex: Int, createdAt: Long) =
             ChatMessage(id = groupId, role = ChatRole.Assistant, parts = emptyList())
         override suspend fun appendAssistant(
             sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>,
             modelId: String?, usage: com.mine.mio.core.model.TokenUsage?, lastUsage: com.mine.mio.core.model.TokenUsage?,
-            stats: com.mine.mio.core.model.GenerationStats?, createdAt: Long, finishedAt: Long?,
-        ) = ChatMessage(id = id, role = ChatRole.Assistant, parts = parts).also { add(sessionId, it) }
+            stats: com.mine.mio.core.model.GenerationStats?, createdAt: Long, finishedAt: Long?, runId: String?,
+        ) = ChatMessage(id = id, role = ChatRole.Assistant, parts = parts, runId = runId).also { add(sessionId, it) }
         override suspend fun regenerate(
             existingId: String, id: String, parts: List<ChatMessagePart>,
             modelId: String?, usage: com.mine.mio.core.model.TokenUsage?, lastUsage: com.mine.mio.core.model.TokenUsage?,
-            stats: com.mine.mio.core.model.GenerationStats?, createdAt: Long, finishedAt: Long?,
-        ) = ChatMessage(id = id, role = ChatRole.Assistant, parts = parts)
+            stats: com.mine.mio.core.model.GenerationStats?, createdAt: Long, finishedAt: Long?, runId: String?,
+        ) = ChatMessage(id = id, role = ChatRole.Assistant, parts = parts, runId = runId)
         override suspend fun insertSummary(sessionId: String, id: String, content: String, foldedFromId: String, foldedToId: String, modelId: String?) =
             ChatMessage(id = id, role = ChatRole.Assistant, parts = emptyList())
         override suspend fun unfoldSummary(summaryId: String) = Unit

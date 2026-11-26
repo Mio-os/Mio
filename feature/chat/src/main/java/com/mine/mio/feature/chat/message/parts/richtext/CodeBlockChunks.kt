@@ -23,8 +23,6 @@ import androidx.compose.ui.unit.TextUnit
 import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.feature.chat.message.inlineSelectionText
 import com.mine.mio.feature.chat.message.LocalCanonicalSelectionSpan
-import com.mine.mio.feature.chat.message.LocalCanonicalSelectionDocument
-import com.mine.mio.feature.chat.message.rememberDocumentReadText
 import com.mine.mio.feature.chat.message.document.SourceSpan
 import com.mine.mio.feature.chat.message.parts.reasoningBlockTop
 import kotlinx.coroutines.Dispatchers
@@ -274,11 +272,10 @@ private fun CodeChunkText(
     val selection = inlineSelectionText(text)
     val drawText = selection?.text ?: text
     val drawStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = fontSize, lineHeight = lineHeight, color = color)
-    val read = rememberDocumentReadText(LocalCanonicalSelectionDocument.current, LocalCanonicalSelectionSpan.current, drawText, drawStyle)
     Text(
         text = drawText,
         style = drawStyle,
-        modifier = (selection?.modifier ?: Modifier).then(read?.modifier ?: Modifier),
-        onTextLayout = { result -> selection?.onTextLayout?.invoke(result); read?.onTextLayout?.invoke(result) },
+        modifier = selection?.modifier ?: Modifier,
+        onTextLayout = { result -> selection?.onTextLayout?.invoke(result) },
     )
 }

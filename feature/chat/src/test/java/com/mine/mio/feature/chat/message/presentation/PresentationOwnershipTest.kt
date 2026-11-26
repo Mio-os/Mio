@@ -103,42 +103,4 @@ class PresentationOwnershipTest {
         projector.releaseConsumer(detail)
         assertEquals(0, projector.cursorFor(detail, sourceKey = "body-0").revealedChars)
     }
-
-    @Test fun sameLengthToolPayloadChangesRevisionButEqualPayloadDoesNot() {
-        val projector = ChatPresentationProjector()
-        val consumer = ConsumerKey("main", 1)
-        val original = ChatMessagePart.Tool("run", content = "AAAA", arguments = "12345", running = true, toolCallId = "call")
-        val before = row(projector, consumer, original)
-        val equal = row(projector, consumer, original.copy())
-        assertEquals(before.payloadRevision, equal.payloadRevision)
-        val edited = row(projector, consumer, original.copy(content = "BBBB", arguments = "54321"))
-        assertEquals(before.key, edited.key)
-        assertTrue(edited.payloadRevision > before.payloadRevision)
-        val finished = row(projector, consumer, original.copy(content = "BBBB", arguments = "54321", running = false))
-        assertTrue(finished.payloadRevision > edited.payloadRevision)
-    }
-
-    @Test fun rawThinkingAndAttachmentVersionsTrackActualPayloadAndKeepConsumersIndependent() {
-        val projector = ChatPresentationProjector()
-        val main = ConsumerKey("main", 1)
-        val detail = ConsumerKey("detail", 1)
-        val pairs = listOf(
-            ChatMessagePart.Text("AAAA") to ChatMessagePart.Text("BBBB"),
-            ChatMessagePart.Thinking("AAAA") to ChatMessagePart.Thinking("AAAA", finishedAt = 99),
-            ChatMessagePart.Document("file:///same", "AAAA") to ChatMessagePart.Document("file:///same", "BBBB"),
-        )
-        for ((before, after) in pairs) {
-            val original = row(projector, main, before)
-            val alternate = row(projector, detail, after)
-            assertEquals(original.payloadRevision, row(projector, main, before).payloadRevision)
-            val changed = row(projector, main, after)
-            assertEquals(original.key, changed.key)
-            assertTrue(changed.payloadRevision > original.payloadRevision)
-            assertEquals(alternate.payloadRevision, row(projector, detail, after).payloadRevision)
-        }
-    }
-
-    private fun row(projector: ChatPresentationProjector, consumer: ConsumerKey, part: ChatMessagePart): ChatRow =
-        projector.projectRows(listOf(ChatMessage("message", ChatRole.Assistant, listOf(part))), emptyMap(), "session",
-            consumerKey = consumer).single { it.contentType != RowContentType.HEADER && it.contentType != RowContentType.FOOTER }
 }

@@ -2,16 +2,12 @@ package com.mine.mio.feature.chat.message.presentation
 
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.document.ChatDocument
 import com.mine.mio.feature.chat.message.document.ChatDocumentCompiler
 import com.mine.mio.feature.chat.message.document.CompletionMode
 import com.mine.mio.feature.chat.message.document.DisplayOptions
-import com.mine.mio.feature.chat.message.document.DocumentBlock
 import com.mine.mio.feature.chat.message.document.DocumentId
-import com.mine.mio.feature.chat.message.document.PartKey
 import com.mine.mio.feature.chat.message.document.PartKeyMapper
-import com.mine.mio.feature.chat.message.document.SourceSpan
 import com.mine.mio.feature.chat.message.document.SourceStamp
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -152,111 +148,6 @@ internal class ChatPresentationProjector(
             putStable(StableDocKey(options, s1Source), doc)
         }
         doc
-    }
-
-    // 统一行投影：将实时、终稿与冷历史消息按同一套规则投影为扁平 ChatRow 列表。
-    fun projectRows(
-        messages: List<ChatMessage>,
-        documents: Map<DocumentId, ChatDocument>,
-        sessionId: String,
-        streamingMessageId: String? = null,
-        consumerKey: ConsumerKey = ConsumerKey("rows:$sessionId", 0L),
-        partKeys: Map<String, List<PartKey>> = emptyMap(),
-    ): List<ChatRow> {
-        val out = ArrayList<ChatRow>(messages.size * 3)
-        for (message in messages) {
-            val role = if (message.role == ChatRole.User) SurfaceRole.USER_BUBBLE else SurfaceRole.ASSISTANT_BODY
-            val mapped = message.timelineParts(partKeys)
-            val bodyRows = ArrayList<ChatRow>()
-            for ((partKey, part) in mapped) {
-                if (partKey is PartKey.TransientBlank) continue
-                when (part) {
-                    is ChatMessagePart.Text -> {
-                        val docId = DocumentId(sessionId, message.id, partKey)
-                        val doc = documents[docId]
-                        if (doc != null && doc.blocks.isNotEmpty()) {
-                            doc.blocks.forEach { block ->
-                                bodyRows += ChatRow(
-                                    key = RowKey(message.id, partKey, block.blockId),
-                                    contentType = contentTypeOf(block),
-                                    payloadRevision = doc.stamp.revision,
-                                    s1Span = block.s1Span,
-                                    decoration = GroupDecoration(message.id, role, 0, isFirstInSurface = false, isLastInSurface = false),
-                                    payload = RowPayload.DocumentBlockPayload(block, doc.formulas, doc.s1Source, doc),
-                                )
-                            }
-                        } else {
-                            bodyRows += ChatRow(
-                                key = RowKey(message.id, partKey, "raw"),
-                                contentType = RowContentType.PARAGRAPH,
-                                payloadRevision = ownership.revision(consumerKey, RowKey(message.id, partKey, "raw"), RowPayload.PlainTextPayload(part.content)),
-                                s1Span = SourceSpan(0, part.content.length),
-                                decoration = GroupDecoration(message.id, role, 0, isFirstInSurface = false, isLastInSurface = false),
-                                payload = RowPayload.PlainTextPayload(part.content),
-                            )
-                        }
-                    }
-                    is ChatMessagePart.Thinking -> bodyRows += ChatRow(
-                        key = RowKey(message.id, partKey, "think"),
-                        contentType = RowContentType.THINKING,
-                        payloadRevision = ownership.revision(consumerKey, RowKey(message.id, partKey, "think"),
-                            RowPayload.PartPayload(part, documents[DocumentId(sessionId, message.id, partKey)])),
-                        s1Span = SourceSpan(0, part.content.length),
-                        decoration = GroupDecoration(message.id, role, 0, isFirstInSurface = false, isLastInSurface = false),
-                        payload = RowPayload.PartPayload(part, documents[DocumentId(sessionId, message.id, partKey)]),
-                    )
-                    is ChatMessagePart.Tool -> bodyRows += ChatRow(
-                        key = RowKey(message.id, partKey, "tool"),
-                        contentType = RowContentType.TOOL_ITEM,
-                        payloadRevision = ownership.revision(consumerKey, RowKey(message.id, partKey, "tool"), RowPayload.PartPayload(part)),
-                        s1Span = SourceSpan.EMPTY,
-                        decoration = GroupDecoration(message.id, role, 0, isFirstInSurface = false, isLastInSurface = false),
-                        payload = RowPayload.PartPayload(part),
-                    )
-                    else -> bodyRows += ChatRow(
-                        key = RowKey(message.id, partKey, "part"),
-                        contentType = if (part is ChatMessagePart.A2ui) RowContentType.A2UI_CARD else RowContentType.ATTACHMENT,
-                        payloadRevision = ownership.revision(consumerKey, RowKey(message.id, partKey, "part"),
-                            RowPayload.PartPayload(part, documents[DocumentId(sessionId, message.id, partKey)])),
-                        s1Span = SourceSpan.EMPTY,
-                        decoration = GroupDecoration(message.id, role, 0, isFirstInSurface = false, isLastInSurface = false),
-                        payload = RowPayload.PartPayload(part, documents[DocumentId(sessionId, message.id, partKey)]),
-                    )
-                }
-            }
-            if (bodyRows.isEmpty()) continue
-            // 头部透明 chrome
-            out += ChatRow(
-                key = RowKey(message.id, PartKey.Body(-1), "header"),
-                contentType = RowContentType.HEADER,
-                payloadRevision = 1L,
-                s1Span = SourceSpan.EMPTY,
-                decoration = GroupDecoration(message.id, SurfaceRole.NONE, 0, isFirstInSurface = true, isLastInSurface = true),
-                payload = RowPayload.ChromePayload("header"),
-            )
-            // 标注表面真实首尾（供 D3 共享表面判定真实外圆角 vs 视口切口）
-            bodyRows.forEachIndexed { idx, row ->
-                out += row.copy(
-                    decoration = row.decoration.copy(
-                        isFirstInSurface = idx == 0,
-                        isLastInSurface = idx == bodyRows.lastIndex,
-                    ),
-                )
-            }
-            // 尾部透明 chrome（操作栏 / 统计栏，流式期间可隐藏不改序）
-            if (message.id != streamingMessageId) {
-                out += ChatRow(
-                    key = RowKey(message.id, PartKey.Body(-2), "footer"),
-                    contentType = RowContentType.FOOTER,
-                    payloadRevision = 1L,
-                    s1Span = SourceSpan.EMPTY,
-                    decoration = GroupDecoration(message.id, SurfaceRole.NONE, 0, isFirstInSurface = true, isLastInSurface = true),
-                    payload = RowPayload.ChromePayload("footer"),
-                )
-            }
-        }
-        ownership.retainRows(consumerKey, out.mapTo(HashSet()) { it.key })
-        return out
     }
 
     private fun putStable(key: StableDocKey, doc: ChatDocument) {

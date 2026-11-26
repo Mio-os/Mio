@@ -31,10 +31,6 @@ import com.mine.mio.feature.chat.message.InlineSelectionBody
 import com.mine.mio.feature.chat.message.ListAnchor
 import com.mine.mio.feature.chat.message.LocalCanonicalSelectionDocument
 import com.mine.mio.feature.chat.message.LocalListAnchor
-import com.mine.mio.feature.chat.message.LocalDocumentReadAnchor
-import com.mine.mio.feature.chat.message.DocumentReadPositions
-import com.mine.mio.feature.chat.message.LocalDocumentReadPositions
-import com.mine.mio.feature.chat.message.LocalDocumentReadRowKey
 import com.mine.mio.feature.chat.message.MessageInteraction
 import com.mine.mio.feature.chat.message.MessageInteractionState
 import com.mine.mio.feature.chat.message.MessageSelectionBody
@@ -48,15 +44,7 @@ import com.mine.mio.feature.chat.message.document.DocumentBlock
 import com.mine.mio.feature.chat.message.document.DocumentId
 import com.mine.mio.feature.chat.message.document.PartKey
 import com.mine.mio.feature.chat.message.document.SourceStamp
-import com.mine.mio.feature.chat.message.document.SourceSpan
 import com.mine.mio.feature.chat.message.document.documentSelectionText
-import com.mine.mio.feature.chat.message.presentation.ReadAnchor
-import com.mine.mio.feature.chat.message.presentation.ChatRow
-import com.mine.mio.feature.chat.message.presentation.RowKey
-import com.mine.mio.feature.chat.message.presentation.RowContentType
-import com.mine.mio.feature.chat.message.presentation.RowPayload
-import com.mine.mio.feature.chat.message.presentation.GroupDecoration
-import com.mine.mio.feature.chat.message.presentation.SurfaceRole
 import com.mine.mio.feature.chat.message.rememberChildReadingScroll
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -124,56 +112,6 @@ class DocumentTableVirtualizationTest {
         }
     }
 
-    @Test fun aColdSourceAnchorMakesItsUncomposedInnerRowAvailableBeforeOuterAlignment() {
-        val doc = document(100)
-        val table = doc.blocks.single() as DocumentBlock.Table
-        val offset = doc.s1Source.indexOf("COL0_099") + 2
-        assertTrue(offset > 2)
-        show(doc, ReadAnchor(doc.id.messageId, doc.id.partKey, table.blockId, SourceSpan(offset, offset), textPosition = true), useDefaultState = true)
-        compose.runOnIdle {
-            val text = textNodes()
-            assertTrue("Inner row containing the fixed source point must actually be readable",
-                text.any { value(it).startsWith("COL0_099") && it.boundsInRoot.height > 0 })
-            assertFalse("A cold source restore must not wait forever on the first row", text.any { value(it).startsWith("COL0_000") })
-        }
-    }
-
-    @Test fun aDeepSourceLineIsCorrectedInsideTheBoundedCellBeforeReleasingOuterAlignment() {
-        val source = "<table><tr><td>" + (0..59).joinToString("<br>") { "CELL_LINE_$it" } + "</td></tr></table>"
-        val doc = ChatDocumentCompiler.compileCold(DocumentId("test", "table", PartKey.Body(0)),
-            SourceStamp(1, 1, CompletionMode.TERMINAL), DisplayOptions(htmlEnabled = true), source)
-        val table = doc.blocks.single() as DocumentBlock.Table
-        val point = source.indexOf("CELL_LINE_45")
-        assertTrue(point > 0)
-        val anchor = ReadAnchor("table", PartKey.Body(0), table.blockId, SourceSpan(point, point),
-            innerScrollPx = 30, textPosition = true)
-        val key = RowKey("table", PartKey.Body(0), table.blockId)
-        val row = ChatRow(key, RowContentType.TABLE, 1L, table.s1Span,
-            GroupDecoration("table", SurfaceRole.ASSISTANT_BODY, 0, true, true),
-            RowPayload.DocumentBlockPayload(table, doc.formulas, source, doc))
-        val positions = DocumentReadPositions()
-        compose.setContent {
-            MioTheme {
-                val limit = with(LocalDensity.current) { DocumentTableMaxHeight.roundToPx() }
-                val view = LocalView.current as RootForTest
-                SideEffect { root = view; heightLimit = limit }
-                Box(Modifier.width(320.dp).onPlaced { positions.viewport = it }) {
-                    CompositionLocalProvider(LocalDocumentReadPositions provides positions,
-                        LocalDocumentReadRowKey provides key, LocalDocumentReadAnchor provides anchor,
-                        LocalCanonicalSelectionDocument provides CanonicalSelectionDocument(doc, 0)) {
-                        DocumentTableBlock(table, Modifier.onGloballyPositioned { tableHeight = it.size.height; positions.placeRow(row, it) }, list)
-                    }
-                }
-            }
-        }
-        compose.waitUntil(15_000) { compose.runOnUiThread { positions.offsetFor(anchor, row)?.let { it in 0..heightLimit } == true } }
-        compose.runOnIdle {
-            assertTrue("The inner list must really move inside its oversized row", list.firstVisibleItemScrollOffset > 0)
-            assertTrue(tableHeight <= heightLimit)
-            assertTrue("Natural cell must actually exceed the viewport", textNodes().any { it.size.height > heightLimit })
-        }
-    }
-
     @Test fun onlyConsumedChildUserInputOwnsReadingWhileProgrammaticRelocationDoesNot() {
         val doc = document(100)
         val table = doc.blocks.single() as DocumentBlock.Table
@@ -196,7 +134,7 @@ class DocumentTableVirtualizationTest {
         compose.runOnIdle { assertEquals("Unconsumed edge input is not a child movement", 1, readingEvents) }
     }
 
-    private fun show(doc: ChatDocument, target: ReadAnchor? = null, useDefaultState: Boolean = false): MessageInteraction.Selecting {
+    private fun show(doc: ChatDocument, useDefaultState: Boolean = false): MessageInteraction.Selecting {
         val canonical = documentSelectionText(doc)
         interaction.open("table", IntOffset.Zero, Offset.Unspecified)
         interaction.select(interaction.active as MessageInteraction.Menu,
@@ -210,7 +148,7 @@ class DocumentTableVirtualizationTest {
                 val view = LocalView.current as RootForTest
                 val limit = with(LocalDensity.current) { DocumentTableMaxHeight.roundToPx() }
                 scope = rememberCoroutineScope()
-                CompositionLocalProvider(LocalListAnchor provides anchor, LocalDocumentReadAnchor provides target) {
+                CompositionLocalProvider(LocalListAnchor provides anchor) {
                     observed = rememberChildReadingScroll(list)
                     SideEffect { root = view; heightLimit = limit }
                     NativeMessageSelection(interaction) {

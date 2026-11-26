@@ -26,13 +26,12 @@ internal fun LiveTextSource(
     val privateSource = remember { Any() }
     val key = LocalPresentationSourceKey.current ?: part ?: privateSource
     val foreground = if (LocalNavForeground.current) LocalStreamForeground.current?.value else null
-    val entry = LocalStreamBlockEntry.current
     val state = rememberTextPresentation(
         fullSource = text,
         networkTerminal = !LocalBodyStreaming.current || LocalFinishingReply.current,
         sourceKey = key,
         foreground = foreground,
-        liveAppend = entry?.isCurrent == true || paceRecovery,
+        liveAppend = paceRecovery,
         paceRecovery = paceRecovery,
         recoveryHasSpace = recoveryHasSpace,
     )

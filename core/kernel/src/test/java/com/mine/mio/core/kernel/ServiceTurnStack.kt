@@ -80,10 +80,10 @@ internal class FakePresenter : TurnPresenter {
     override fun register(replyId: String, sessionId: String, assistantId: String) {
         registers += Triple(replyId, sessionId, assistantId)
     }
-    override suspend fun persistReply(replyId: String, sessionId: String, parentId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) {
+    override suspend fun persistReply(replyId: String, sessionId: String, parentId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long, runId: String?) {
         persistReplies += Persisted(replyId, sessionId, parentId, parts)
     }
-    override suspend fun persistRegenerate(replyId: String, sessionId: String, existingId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) {
+    override suspend fun persistRegenerate(replyId: String, sessionId: String, existingId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long, runId: String?) {
         val persisted = Persisted(replyId, sessionId, existingId, parts)
         persistRegenerates += persisted
         onRegenerate(persisted)

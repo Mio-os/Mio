@@ -271,24 +271,18 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── DisplaySkinHandle.kt · 换肤上下文柄：ChatScreen 一次装配、整树下发，气泡侧只读。。
 │   │       │   │   ├── DisplaySkinSnapshotStore.kt · 显示换肤快照仓：cacheDir/display_cache/ 每会话一文件的可再生派生缓存，L2 的跨进程镜像层；真相永远是库里的原文。。
 │   │       │   │   ├── DocumentInlineSelection.kt · 逐叶双游标的显示文本与规范选择映射。
-│   │       │   │   ├── DocumentReadPositions.kt · 真实文字与行几何、源字符读锚、内层视口及缓存布局有效性。
 │   │       │   │   ├── EventTriggerCard.kt · 事件消息折叠卡，显示来源、时间和可展开正文。子代理报告按交付归属显示「同一轮继续」或「本批另起一轮」，未标记的报告沿用通用标题。
-│   │       │   │   ├── FlatMessageChrome.kt · 透明头尾、过程标题及操作统计和生成物。
-│   │       │   │   ├── FlatMessageParts.kt · 真实工具、思考、附件、A2UI 和专用 payload 渲染。
-│   │       │   │   ├── FlatMessageRow.kt · 精确消费已交付行，复用正文与专用卡片及原始消息动作。
 │   │       │   │   ├── FollowState.kt · Following/Detached 意图、用户滑离与展开滞回、显式读位及 Home 回程保护。
 │   │       │   │   ├── GeneratingIndicator.kt · 请求等待、节点和重试提示。尾项浮层显隐不占列表高度。
 │   │       │   │   ├── HomeTextRecovery.kt · Home 离场与回程的不可变来源检查点。
 │   │       │   │   ├── InlineMessageSelection.kt · The same body survives registrar changes, including its folds and inner scroll states.。
 │   │       │   │   ├── JumpToBottomFab.kt · 脱离阅读或窗口仍有更新消息时的回最新入口。
-│   │       │   │   ├── LegacyReadPosition.kt · 旧持久化块序位到当前源锚的一次边界适配。
 │   │       │   │   ├── ListAnchor.kt · 真实阅读事件与手动展开测量分开；恢复展开不会重新发出用户意图。
 │   │       │   │   ├── ListGeometry.kt · 底部越线几何、跟随带与可让位的滚动锁适配。
 │   │       │   │   ├── ListTouchFlag.kt · 真实按下与手势序号，供统一输入和内部预览使用。
 │   │       │   │   ├── LiveTextSource.kt · 独立文本组件对共享显现游标的薄布局适配。
 │   │       │   │   ├── LoadOlderChip.kt · 浮条尺寸（私有集中于此；公共尺寸见 core/designsystem/theme/Dimens.kt）。
 │   │       │   │   ├── MessageActions.kt · 底栏版本切换、复制、重试与语音，提供整条消息复制文本提取。
-│   │       │   │   ├── MessageBodyBubble.kt · 用户消息正文容器（primaryContainer 气泡样式）；气泡关闭时透明。
 │   │       │   │   ├── MessageBubbleContent.kt · MessageBubbleContent 的状态、数据或组件实现。
 │   │       │   │   ├── MessageContextMenu.kt · 按点锚定的无焦点消息快捷菜单，复用颗粒与毛玻璃材质。
 │   │       │   │   ├── MessageDisplayConfig.kt · 消息展示配置。正文 HTML 白名单和 Mermaid 独立配置。
@@ -296,19 +290,14 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── MessageFollowEffect.kt · 观察布局与许可变化，持续追尾并保护 Home 与历史窗口读位。
 │   │       │   │   ├── MessageHeader.kt · 消息头部头像直径（与助手头像一致 32dp）。
 │   │       │   │   ├── MessageInteractionState.kt · MessageInteractionState 的状态、数据或组件实现。
-│   │       │   │   ├── MessageList.kt · 统一 ChatRow 页面公共入口，实时、终稿和历史共用同一列表。
+│   │       │   │   ├── MessageList.kt · 主会话消息列表公共入口，按 sessionId 委托至 ConversationTimeline。
 │   │       │   │   ├── MessageNestedScrollInput.kt · 正文纵向子滚动的共享输入事务协议，保留原生测量和程序可见性滚动。
 │   │       │   │   ├── MessageScrollController.kt · One owner for permission, explicit requests and scroll execution. Rendering reports geometry;。
 │   │       │   │   ├── MessageScrollInput.kt · 原生列表输入事务、实际位移归因、无障碍滚动与分页来源。
 │   │       │   │   ├── MessageSourceContinuity.kt · 按逻辑 part 判定消息来源连续性，覆盖思考追加与工具回填。
 │   │       │   │   ├── MessageStatsLine.kt · 浮窗与块顶边的净空。
-│   │       │   │   ├── MessageSurfaceWidth.kt · 同一用户气泡共用自然宽度与文字起点，本组有效宽值独立观察。
 │   │       │   │   ├── MessageTextEditorSource.kt · 消息正文的编辑源：全屏编辑器里看到的/改的就是这条消息的 parts 原文。。
 │   │       │   │   ├── MessageTextSelection.kt · 只读消息选择适配、选中文字拼接与思考分隔符恢复。
-│   │       │   │   ├── MessageTimelineBody.kt · 真实 LazyColumn、原生选择、资源交付、共享表面和可见行组合。
-│   │       │   │   ├── MessageTimelineEffects.kt · 固定检查点、源点定位、当前布局回执、最新读位保存及发送回底。
-│   │       │   │   ├── MessageTimelinePage.kt · 页面消费者、投影、过程状态、来源选择与跟随接线。
-│   │       │   │   ├── MessageTimelineState.kt · 当前源读锚、恢复请求、实际首现资格及页面状态。
 │   │       │   │   ├── NativeMessageSelection.kt · NativeMessageSelection 的状态、数据或组件实现。
 │   │       │   │   ├── PageScrollIntent.kt · 每次真实手势的数据库预取与加载许可。
 │   │       │   │   ├── ReadingEntry.kt · 独立阅读面的单次进入事件。
@@ -318,13 +307,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── SavedScroll.kt · 源字符读锚、邻居、旧块记录及贴底哨兵的持久化值。
 │   │       │   │   ├── SavedScrollStore.kt · 会话读位内存和最后会话落盘；停手去抖，退后台提交待写位置。
 │   │       │   │   ├── SessionLoadingSkeleton.kt · 骨架几何（私有集中）：行条高度/圆角按「正文一行文字」的量级取值。
-│   │       │   │   ├── StreamBlockEntry.kt · The first snapshot establishes the foreground baseline. Later deliveries use explicit。
 │   │       │   │   ├── StreamContentMotion.kt · Install the normal size owner with its first natural snapshot. The next foreground。
-│   │       │   │   ├── TimelinePaging.kt · 数据库历史窗口的真实用户预取与分页接入。
-│   │       │   │   ├── TimelineProcessExpansion.kt · 页面持有的过程组与步骤展开态、显现和展开事务。
-│   │       │   │   ├── TimelineSelection.kt · 消息级规范文本、跨文档来源及空文本选择入口。
-│   │       │   │   ├── TimelineSurfaceLayer.kt · 消息级外表面、实际可见几何、共享自然宽度与布局条件失效。
-│   │       │   │   ├── TimelineVisibleRows.kt · 过程可见行、流程卡与表面真实首尾修饰。
 │   │       │   │   ├── document/
 │   │       │   │   │   ├── ChatDocument.kt · 纯 Kotlin 不可变语义文档模型（零 Android / Compose / Jsoup / ASTNode 依赖）。
 │   │       │   │   │   ├── ChatDocumentCompiler.kt · AST-first 增量编译器 v1（安全前缀复用 + 稳定块槽 ID 对账）。
@@ -387,7 +370,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │       ├── DocumentBlockRenderer.kt · 不可变语义块渲染、列表续片、代码与富内容路由。
 │   │       │   │   │       ├── DocumentDetailsRenderer.kt · HTML details 展开语义与冷源点恢复。
 │   │       │   │   │       ├── DocumentInlineRenderer.kt · 样式、公式及代码的精确源内联呈现。
-│   │       │   │   │       ├── DocumentReasoningContent.kt · 同源思考文档的有界虚拟列表和真实读锚几何。
 │   │       │   │   │       ├── DocumentTableRenderer.kt · 共享列宽的有界表格 Lazy 行及原生内部滚动。
 │   │       │   │   │       ├── FinalMarkdownCache.kt · 复用共享 ChatDocument 的后台准备与元信息缓存。
 │   │       │   │   │       ├── HighlightCache.kt · 代码块语法着色结果的组合外缓存：键 =（代码, 语言, 色板），值 = AnnotatedString；。
@@ -410,7 +392,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │       ├── PreparedMarkdown.kt · 匹配显示配置的文档准备结果。
 │   │       │   │   │       ├── ProjectedMarkdownState.kt · 独立正文的异步文档提交与防饿死版本收敛。
 │   │       │   │   │       ├── RenderedParagraph.kt · 已解析内联段落的文字和公式测量产物。
-│   │       │   │   │       ├── TableSourceRecovery.kt · 表格与思考共用的内部源点定位协议。
 │   │       │   │   │       └── richcontent/
 │   │       │   │   │           ├── CachedRichRenderEngine.kt · SVG 快照缓存装饰，命中即返回，未命中委托引擎。
 │   │       │   │   │           ├── MermaidShellEngine.kt · 通过离线 WebView 壳加载 Mermaid 并返回 SVG。
@@ -434,31 +415,29 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │           ├── RichShellProtocol.kt · A 壳数据通道协议编解码（kotlinx.serialization 纯 JVM）：请求与三态回执
 │   │       │   │   │           ├── RichSnapshotFace.kt · Mermaid SVG 显示面，支持复制源码和全屏查看。
 │   │       │   │   │           └── RichSnapshotFaces.kt · 以 Coil SVG 解码显示 Mermaid 快照。
-│   │       │   │   └── presentation/
-│   │       │   │       ├── ChatLayoutBridge.kt · A recovery consumes one actual page placement snapshot. Row callbacks never commit it.。
-│   │       │   │       ├── ChatPageLayout.kt · 真实页面摆放事务及 required rows 回执。
-│   │       │   │       ├── ChatPresentationProjector.kt · 1) 共享不可变终态 ChatDocument LRU 缓存（按字符总量与条数双重上界淘汰；流式中间稿绝不写入共享缓存）；。
-│   │       │   │       ├── ChatRowPlacement.kt · Reports the payload that really passed through measurement and placement, rather than。
-│   │       │   │       ├── ChatRowProtocol.kt · 消费者身份：主聊天、子任务页、Home 返回窗口与转场旧槽各自独立，不共享可变游标与恢复事务。
-│   │       │   │       ├── ChatRowSelectionSample.kt · 消费实际 ChatRow 的消息级原生选择与 Lazy 虚拟化样本。
-│   │       │   │       ├── ChatRowSurfaceSample.kt · 同源 D2/D3 材质样本、实际宿主和物理几何观测。
+│   │       │   │   ├── presentation/
+│   │       │   │       ├── ChatPresentationProjector.kt · 共享不可变终态 ChatDocument LRU 缓存与有界并发编译。
 │   │       │   │       ├── PresentationCursor.kt · 消费者级显现游标（取代 LiveTextSource 后台独立定时器）。
-│   │       │   │       ├── PresentationOwnership.kt · 消费者级游标、完整 payload 版本和释放边界。
-│   │       │   │       ├── ReadAnchorProtocol.kt · 消息/逻辑 part/源字符/视口位置读锚与拆分合并映射。
-│   │       │   │       ├── RowResourceDelivery.kt · 行源就绪、自然尺寸与实际摆放的统一资源确认。
-│   │       │   │       ├── SharedSurfaceBackdrop.kt · K2 候选：只合并实际相接、同宽的可见表面；此模型不证明纹理相位或 GPU 性能。
+│   │       │   │       ├── PresentationOwnership.kt · 消费者级游标归属与显式释放。
+│   │       │   │       ├── ReadAnchorProtocol.kt · ConsumerKey 与 ReadAnchor 持久化数据模型。
 │   │       │   │       ├── TextPresentation.kt · 共享源/显现终态协议和前景帧驱动。
-│   │       │   │       ├── TimelineBootstrap.kt · Prefer the currently prepared source when the background checkpoint has grown.。
-│   │       │   │       ├── TimelineDocuments.kt · 冻结冷首稿的原子交付、合流语义编译与合法前缀提交槽。
-│   │       │   │       ├── TimelineParts.kt · 显示转换前固定逻辑 part 身份并贯穿呈现。
-│   │       │   │       ├── TimelineProjection.kt · 换肤显式就绪、原始身份、页面显现源与语义文档提交的单向投影。
-│   │       │   │       ├── TimelineRowStructure.kt · 工具与思考独立行、配对图片及连续表面归组。
-│   │       │   │       ├── TimelineSemanticLoading.kt · 未交付语义的显式加载行，合法空文档保持空语义。
-│   │       │   │       ├── TimelineSkin.kt · 按消费者隔离的后台显示换肤及同深度 Home 基线转换。
-│   │       │   │       ├── TimelineSkinBootstrap.kt · Seed the same skin commit slot from existing products, never synchronous regex。
-│   │       │   │       └── TimelineTextSlices.kt · 保来源和格式的正文、引用、样式容器及列表续片。
+│   │       │   │       └── TimelineSkin.kt · 消费者隔离的后台显示换肤与 L2 同步冷启命中。
+│   │       │   │   └── run/
+│   │       │   │       ├── ConversationTimeline.kt · 单层外层 LazyColumn 时间线，按 Run/User/Summary 渲染并接线滚动与选字。
+│   │       │   │       ├── RunBubble.kt · 完整 Agent Run 单泡原生 Surface 外壳，支持整轮一键折叠与状态释放。
+│   │       │   │       ├── RunBubbleContent.kt · Run 泡内多段载体，渲染触发卡、流程进度、轮内插话与助手内容段。
+│   │       │   │       ├── RunBubbleHeaderFooter.kt · Run 头部整轮折叠按钮、折叠态单行摘要条与底栏交付/操作/统计。
+│   │       │   │       ├── RunBubbleParts.kt · 泡内过程折叠区（默认收成 1 行、点击自然展开）与正文/富内容/附件派发。
+│   │       │   │       ├── RunCollapseState.kt · 会话级三层独立折叠状态（整轮 Run / 过程区 / 单步详情）。
+│   │       │   │       ├── RunDocumentStore.kt · 单页文档生产器：静态缓存直出、超长后台编译与单活流式游标驱动。
+│   │       │   │       ├── RunGroupProjector.kt · 纯函数时间线投影：按 runId 将触发/助手段/轮内输入归并为唯一 AgentRun。
+│   │       │   │       ├── RunModels.kt · 外层时间线 ConversationItem、RunSegment 与 RunSummary 不可变模型。
+│   │       │   │       ├── RunTimelineEffects.kt · 滚动锚点保存、Home 离场与返回恢复、历史分页及发送回底副作用。
+│   │       │   │       └── UserBubble.kt · 用户消息独立原生 Surface 气泡与上下文摘要分界项。
 │   │       │   ├── notify/          · 生成通知（完成通知 + 流式进行中的进度条）
-│   │       │   │   ├── ChatGenerationNotifier.kt · 生成通知器（进程级单例）：双通道幂等：进度（固定 id 单条，仅生成中且非前台发）/ 完成（id 随 sid 变）；完成抑制 = 前台 && 在屏 && 会话选中（5s 宽限）；notifyFailure 失败通知（代替 Snackbar）；contentIntent 经 mio://chat/<sid> 深链（⚠ 不点名 MainActivity——feature→app 红线）；发送闸门 = notificationsEnabled；全成员主线程约定 + **cancelForSession（删会话撤残留完成/失败通知，2026-10-31）**
+│   │       │   │   ├── ChatGenerationNotifier.kt · 生成通知器（进程级单例）：进度通知与完成通知通道、POST_NOTIFICATIONS 闸门及删会话清理；失败通知已迁交 ChatRunNotificationRouter + ChatFailureNotificationPoster。
+│   │       │   │   ├── ChatRunNotificationRouter.kt · 进程级轻量运行终态失败路由器（独立于 ChatGenerationHost，按 runId 唯一去重，决定可见会话 Snackbar vs 后台/跨会话系统通知）。
+│   │       │   │   ├── ChatFailureNotificationPoster.kt · 失败系统通知发送器（按 runId 生成通知 ID，不互相覆盖，点击深链 mio://chat/<sid>）。
 │   │       │   │   ├── AppForegroundTracker.kt · 进程前后台真值（internal，自带 ActivityLifecycleCallbacks、不引 lifecycle-process）：startedCount 计数（0→1 前台 / 1→0 后台）+ ⚠ 初始值以 ActivityManager.getMyMemoryState(IMPORTANCE_VISIBLE) 播种——本类懒单例可能在 onStart 后才创建，不播种会漏掉该次 start、真前台误发进度条
 │   │       │   │   └── ChatNotificationWiring.kt · 聊天页 ↔ 通知唯一接线点（internal @Composable rememberChatNotificationGate(notifier)，ChatScreen 只加 2 行）：① DisposableEffect 维护 uiAttached（进入组合 = 在屏，完成抑制判据之一）② RequestPermission 申请 POST_NOTIFICATIONS，时机 = 首次点发送（API 33+ 且未授权才弹，不记「已问过」——两拒后系统静默自动拒）
 │   │       │   ├── viewstate/       · 聊天页视图状态持久化口
@@ -523,29 +502,14 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/document/HtmlSourceMappingTest.kt · HTML 属性、链接、实体、公式、代码与删串/裁剪的可见源区间回归。
 │   │   │       ├── message/document/Step1ProtocolTest.kt · Step 1 纯 Kotlin 协议回归：PartKey、四坐标区间映射、防饿死提交、块资源提交键与 LayoutReceipt。
 │   │   │       ├── message/document/Step3CompilerOracleAndBenchmarkTest.kt · AST-first 编译器与旧链路差异对拍及 AST/DOM/磁盘冷热成本基准。
-│   │   │       ├── message/DocumentReadPositionsTest.kt · DocumentReadPositionsTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/DocumentReadTransferTest.kt · DocumentReadTransferTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/EventTriggerCardTest.kt · 事件卡标题映射测试，覆盖各消息来源，以及子代理报告同轮、独立开轮和无归属标记三种标题。
 │   │   │       ├── message/FocusReadingLayoutTest.kt · 验证短长输入框聚焦及持焦缩窗的真实 BringIntoView 位移保持读位。
 │   │   │       ├── message/FollowStateTest.kt · 验证增长不脱跟、用户滑离与展开滞回、显式回底和 Home 保护。
-│   │   │       ├── message/HomeReadCheckpointTest.kt · HomeReadCheckpointTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/LegacyReadPositionTest.kt · 历史算法对拍与基准夹具，仅供测试源集。
 │   │   │       ├── message/LiveTextDeliveryTest.kt · LiveTextDeliveryTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/LiveTextFirstFrameLayoutTest.kt · LiveTextFirstFrameLayoutTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/LiveTextSourceLayoutTest.kt · LiveTextSourceLayoutTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/MessageInteractionStateTest.kt · 验证渲染项选区互斥与过期所有者回收。
 │   │   │       ├── message/MessageListSessionLayoutTest.kt · 生产 MessageList 跨会话控制器和读位生命周期隔离。
 │   │   │       ├── message/MessageModelIndexTest.kt · MessageModelIndexTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/MessageSelectionBoundaryTest.kt · MessageSelectionBoundaryTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/MessageTextSelectionTest.kt · 验证选中复制、软换行和 CRLF 分隔符。
-│   │   │       ├── message/MessageTimelineColdFirstFrameTest.kt · MessageTimelineColdFirstFrameTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/MessageTimelineHistoryFabTest.kt · MessageTimelineHistoryFabTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/MessageTimelineIntegrationFixture.kt · MessageTimelineIntegrationFixture 的状态、语义或真实布局回归。
-│   │   │       ├── message/MessageTimelineIntegrationTest.kt · MessageTimelineIntegrationTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/MessageTimelineRestoreTest.kt · MessageTimelineRestoreTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/MessageTimelineTerminalLayoutTest.kt · MessageTimelineTerminalLayoutTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/MessageTimelineThinkingReadTest.kt · MessageTimelineThinkingReadTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/MessageTimelineThinkingStreamTest.kt · MessageTimelineThinkingStreamTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/NestedScrollInputLayoutTest.kt · 并发子滚动的逐包归因、真实拖动惯性与程序溢出保位。
 │   │   │       ├── message/parts/A2uiOrdinalTest.kt · A2UI 卡序号契约单测（4 例，M2.5）：卡序号按 A2ui 分片出现次序编号 / **空白正文被落库丢弃后卡序号不变（病根回归：绝对下标 1→0 漂移而序号恒 0）** / 多卡消息丢空白分片后各卡序号一一对应 / 无卡消息返回空表
 │   │   │       ├── message/parts/A2uiTabIndexTest.kt · A2uiTabIndexTest 的状态、语义或真实布局回归。
@@ -556,6 +520,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/parts/InlineSearchCitationsTest.kt · 内置引用定位与歧义回退测试
 │   │   │       ├── message/parts/ManualExpansionTest.kt · 验证手动展开一次测量、取消、恢复展开与实际高度交接。
 │   │   │       ├── message/parts/McpAppProtocolTest.kt · MCP Apps 宿主 JSON-RPC 2.0 握手、通知推送、`tools/call`、`ui/open-link` 与跨源沙箱 iframe 壳单测。
+│   │   │       ├── message/parts/MediaTaskCardTest.kt · 异步图片与视频工具任务卡分派及状态文案单测（2 例）。
 │   │   │       ├── message/parts/ProcessStepExpansionTest.kt · ProcessStepExpansionTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/parts/RestoredReadingEntryLayoutTest.kt · 验证流程与 A2UI 源码展开恢复不重发阅读，保留新的显式回底意图。
 │   │   │       ├── message/parts/richtext/DisplaySanitizeTest.kt · DisplaySanitizeTest 的状态、语义或真实布局回归。
@@ -592,35 +557,17 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/parts/ToolDiffTest.kt · ToolDiffTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/parts/ToolImagePairTest.kt · ToolImagePairTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/parts/ToolJsonSectionTest.kt · 工具 JSON 分区异步美化、超大串原样直传与完整源码直交代码块回归。
-│   │   │       ├── message/presentation/ChatLayoutPageSnapshotTest.kt · ChatLayoutPageSnapshotTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/ChatLayoutPlacementTest.kt · ChatLayoutPlacementTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/ChatPageCachedRowSnapshotTest.kt · ChatPageCachedRowSnapshotTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/ChatPageReadIntentTest.kt · ChatPageReadIntentTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/ChatRowReadinessPlacementTest.kt · ChatRowReadinessPlacementTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/ChatRowSelectionSampleTest.kt · 实际原生选择、pin 生命周期及未组合中段的公开 API 边界。
-│   │   │       ├── message/presentation/ChatRowSurfaceSampleTest.kt · ChatRowSurfaceSampleTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/presentation/PresentationOwnershipTest.kt · PresentationOwnershipTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/RowResourceDeliveryTest.kt · RowResourceDeliveryTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/Step2FeasibilityGatesTest.kt · Step2FeasibilityGatesTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/presentation/Step3BProjectorAndUnifiedPipelineTest.kt · Step3BProjectorAndUnifiedPipelineTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/TimelineBootstrapTest.kt · TimelineBootstrapTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/TimelineColdSkinTest.kt · TimelineColdSkinTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/TimelineInitialDeliveryTest.kt · TimelineInitialDeliveryTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/TimelineNestedSlicesTest.kt · TimelineNestedSlicesTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/TimelineProjectionFrameTest.kt · TimelineProjectionFrameTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/TimelineRowStructureTest.kt · TimelineRowStructureTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/TimelineSkinBootstrapTest.kt · TimelineSkinBootstrapTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/presentation/TimelineSkinIdentityTest.kt · TimelineSkinIdentityTest 的状态、语义或真实布局回归。
+│   │   │       ├── message/run/RunBubbleTimelineTest.kt · 完整 Run 单泡整轮折叠、31 工具过程折叠与多段同 runId 归并回归。
+│   │   │       ├── message/run/RunGroupProjectorTest.kt · RunGroupProjector 纯函数归并与摘要推导单测。
 │   │   │       ├── message/ProcessToBodyFollowLayoutTest.kt · 真实展开 31 个工具、显式回底后转正文及完成后宽度重排；验证手势读位。
 │   │   │       ├── message/ProgrammaticReadScrollLayoutTest.kt · 原生和嵌套 BringIntoView 不覆盖新的回底意图。
 │   │   │       ├── message/RetryLabelTest.kt · RetryLabelTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/SavedScrollRegistryTest.kt · SavedScrollRegistryTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/ScrollInputAdapterLayoutTest.kt · 拖动、惯性、滚轮、翻页键与无障碍的实际消费回归。
-│   │   │       ├── message/StreamBlockEntrySamples.kt · 正文逐帧布局与绘制采样数据。
-│   │   │       ├── message/TextPresentationLifecycleTest.kt · TextPresentationLifecycleTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/ThinkingExpandScrollLayoutTest.kt · 逐帧验证带内展开停稳后最多补滚一次、大展开保住点击读位及键盘贴底。
-│   │   │       ├── message/TimelineMessageSurfaceTest.kt · TimelineMessageSurfaceTest 的状态、语义或真实布局回归。
-│   │   │       ├── message/TimelineSelectionDocumentsTest.kt · TimelineSelectionDocumentsTest 的状态、语义或真实布局回归。
+│   │   │       ├── notify/ChatRunNotificationRouterTest.kt · Step 0-A 轻量失败路由回归：前台同会话 Snackbar、跨会话/后台通知、runId 幂等去重与可见宿主解绑。
 │   │   │       ├── SessionConfigRouteTest.kt · 子会话配置路由序列化。
 │   │   │       ├── StreamFrameCoalescerTest.kt · StreamFrameCoalescerTest 的状态、语义或真实布局回归。
 │   │   │       ├── viewstate/ReadAnchorPersistenceTest.kt · ReadAnchorPersistenceTest 的状态、语义或真实布局回归。
@@ -628,8 +575,6 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── voice/VoiceInputConfigTest.kt · 语音输入状态机配置解析与异常路径单测（短录音不发请求 / 配置缺失给指向配置页文案 / 失败必回 Idle）
 │   │   │       ├── voice/VoiceInputControllerTest.kt · 语音输入状态机录音起停时序单测（按下录音进 Recording 等；细目以文件为准）
 │   │   │       └── voice/VoiceTestFixtures.kt · VoiceTestFixtures 的状态、语义或真实布局回归。
-│   │   ├── src/testDebug/           · debug 离线列表宿主的 Compose 状态与布局回归。
-│   │   │   └── java/com/mine/mio/feature/chat/message/presentation/ChatRowK2SceneTest.kt · 同源 Home 阅读/跟随、首现、选择所有权与31工具几何转正文回归。
 │   │   ├── src/androidTest/          · 真机 Compose 渲染冒烟（JUnit4 AndroidJUnitRunner + createComposeRule；runner + androidTest 三件套在 build.gradle.kts 已配）
 │   │   │   └── java/com/mine/mio/feature/chat/message/
 │   │   │       ├── parts/richtext/       · 富文本渲染测试（真机面：换行账本真渲染器验收）
@@ -643,13 +588,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │               └── RichContentTrimReleaseTest.kt · Mermaid 空闲 WebView 的内存压力释放与重建真机用例。
 │   │   │       └── MessageChainSmokeTest.kt · 用户正文与助手过程行冒烟，覆盖默认收起、按步骤展开及正文显示。
 │   │   └── src/debug/             · debug-only 装配（不进 release 合并产物）
-│   │       ├── AndroidManifest.xml · 显式声明富内容滚动取证与 K2 离线手动验收 Activity，仅进入 debug 变体。
-│   │       ├── java/com/mine/mio/feature/chat/message/presentation/
-│   │       │   ├── ChatRowK2Activity.kt · 离线手动验收宿主，不联网或读写真实会话。
-│   │       │   ├── ChatRowK2Screen.kt · 装配同源选择、材质、真实布局与现有尾项落位。
-│   │       │   ├── ChatRowK2Controls.kt · 样本策略、材质、场景、追加和离场/返回控制。
-│   │       │   ├── ChatRowK2State.kt · 固定恢复检查点、布局租约、跟随及选择阅读所有权。
-│   │       │   └── ChatRowK2Fixture.kt · 确定的离线选字与31工具展开高度几何数据。
+│   │       ├── AndroidManifest.xml · 显式声明富内容滚动取证 Activity，仅进入 debug 变体。
 │   │       └── java/.../richtext/richcontent/
 │   │           └── RichContentScrollDebugActivity.kt · **快滑取证 Activity**（T8b）：真组件（真宿主/协调器/快照卡 + 激活层）装配「100 图 + 25 长文」确定性合成会话（源稳定 ⇒ 首跑暖仓、后续启动全缓存命中 = §5.20 老会话回看口径）；**预热显式 request 全量**（LazyColumn 懒组合只渲可见卡——不预热则 100 块永不齐渲，实证坑）+ 宽度对齐卡内实测（同 revision ⇒ 滚入即缓存命中）；全 Ready 打 SCROLL_DEBUG_READY 标记 → 驱动侧 adb 甩滑 + dumpsys gfxinfo framestats（真机 8ea2cba8：P95=12.5ms/janky 1.1%@60Hz）
 │   ├── settings/                   · 设置（个性化）
@@ -1518,16 +1457,25 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── src/test/resources/official/t2v-workflow.json
 │   ├── comfyeditor/ · 图片和视频共用的 Compose 画布、参数与测试表单
 │   │   ├── build.gradle.kts
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyArguments.kt
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyCanvas.kt
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyEditor.kt
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyInspector.kt
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyProfileEditorScreen.kt · 画布与设置双页签，顶栏放置测试与保存入口。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyAddNodeSheet.kt · 添加节点底部目录弹层（搜索、分类筛选、内置与实例节点预览）。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyArguments.kt · 调用参数测试表单（图片选择、开关、枚举与文本）。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyCanvas.kt · 画布主壳、胶囊工具条与触控手势。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyCanvasLayers.kt · 双层方格网格、分组、贝塞尔连线与卡片放置层。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyCatalogMeta.kt · 节点分类、中英文标题/端口/参数名映射与实例默认参数提取。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyChoiceSheet.kt · 胶囊选项触发器与可搜索底部选项弹层。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyEditor.kt · 工作流导入导出菜单与画布弹层宿主。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyEditorState.kt · 视口、选择、聚焦参数、小地图展开态、移动与连线草稿。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyExposeParamPanel.kt · 行内调用参数映射配置与数值步进控件。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyGraphLayout.kt · 节点尺寸、端口、内嵌参数槽排版、命中与 API 图布局。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyGraphModel.kt · 端口、连线、内嵌参数槽与节点卡几何模型。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyInspector.kt · 节点配置底部抽屉（顶栏、端口连接分组与参数配置分区）。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyInspectorParamCard.kt · 参数配置卡片（枚举/开关/数值步进/多行输入与对外参数展开）。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyMinimap.kt · 右下角可展开/拖动定位的画布小地图。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyNodeCard.kt · 节点卡片本体（标题带、状态点、彩色端口与内嵌参数槽）。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyNodeWidgets.kt · 节点卡内嵌胶囊、开关与多行文本预览控件。
 │   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyProfileDraft.kt · 配置编辑页草稿与实例节点定义。
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyGraphLayout.kt · 节点尺寸、真实端口、命中与 API 图排版。
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyNodeCard.kt · 原生节点卡、输入输出与端口标记。
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyEditorState.kt · 视口、选择、移动与连线草稿。
-│   │   ├── src/test/java/com/mine/mio/core/comfyeditor/ComfyCanvasInteractionTest.kt · 端口、连线、排版与切页状态回归。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyProfileEditorScreen.kt · 画布与设置双页签，顶栏放置测试与保存入口。
+│   │   ├── src/test/java/com/mine/mio/core/comfyeditor/ComfyCanvasInteractionTest.kt · 端口、连线、内嵌参数槽、实例节点添加与切页状态回归。
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/mio/core/model/
@@ -2374,7 +2322,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── voice/TtsWave.kt · 校验 RIFF WAV 的分块和音频长度，并补齐流式未知长度头。
 │   │   │   ├── debug/NetworkLogStore.kt · 私有临时正文文件、内存元数据与环形留存预算。
 │   │   │   ├── debug/NetworkDebugInterceptor.kt · 分段采集可重复请求体、遮盖敏感头、按开关采集响应。
-│   │   │   ├── debug/ResponseCapture.kt · 响应体三通管（`CapturingResponseBody`：下游读多少抄多少、不额外读不阻塞、不改时序；UTF-8 安全切片〔跨 TCP 包切断的中文不花〕；250ms 合并回写、EOF/close/取消/异常四条路径都定稿；超 50 万字符截断但**字节继续计数**；`isTextualContentType` 文本白名单 text/·JSON·ndjson·form·XML，缺 Content-Type 按文本采）
+│   │   │   ├── debug/ResponseCapture.kt · 响应体三通管与元数据终态观察器（`CapturingResponseBody`：正文采集开关与元数据终态解耦，关闭正文时零拷贝仅统计字节/末包时间/终态；区分 EOF/CLOSED_EARLY/FAILED/CANCELLED，首次失败原子锁定不被 close 覆盖；含完整异常原因链 `formatThrowableChain`）。
 │   │   │   ├── codec/stream/SseFrameDecoder.kt · SSE **帧级**解码纯函数（`String(一行) → SseFrame`：Data〔已剥 data: 前缀并 trim〕/ Done〔[DONE] 哨兵〕/ Ignore〔event: 行·注释·空行·空载荷〕）。**只做帧，不碰业务**——parseDelta/parseUsage/结束判定留能力层；**也不碰传输**——readUtf8Line/timeout 收窄/ensureActive 留在 ChatStreamRepositoryImpl 循环（三者耦合，抽走即破）。Ignore 刻意不细分：四类在消费方行为一致（跳过），「注释行=链路活着」属传输层判定。当前唯一消费方 = chat 流式；预期第二消费方 = 语音流式 TTS
 │   │   │   └── transport/          · 传输层三件（全能力共用，见 design/功能/网络传输层模块化/方案.md）
 │   │   │       ├── Endpoint.kt · 端点解析唯一收口：baseUrl（配置优先/类型默认兜底/去尾斜杠）+ path（去头斜杠）+ url 组合；口径 = 基址去尾、路径去头，拼接处恰好一个斜杠。协议专有拼法（Gemini 模型名进路径 + ?alt=sse）留能力侧不做
@@ -2425,7 +2373,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── voice/MiMoTtsTest.kt · MiMo TTS 契约 11 例（2026-11-04 立项，2026-11-12 按官方文档修角色）：**目标文本住 assistant 且绝不落 user** / 无指令时 messages 只有一条 assistant / 有指令时 user 在前·assistant 在后且内容各归各 / 音色与格式进顶层 audio 键（input·response_format 键不得出现）/ 音色空省键 / `stream:false` 显式非流式 / base64 响应解码 / 非 JSON·缺音频字段·坏 base64 三类可读错误 / 两协议默认格式各归各（mp3 vs wav）
 │   │       ├── util/MergeJsonTest.kt · 深度合并单测 8 例：顶层 null 摘键 / **嵌套 null 递归摘除**（含空 thinkingConfig 父键整体不落、兄弟键不受影响）/嵌套非 null 合并且保基底兄弟键 / 嵌套 null 只摘自己那层不清空非空父对象 / 标量覆盖 / 空片段与 null 片段原样返回 / 基底无该键时嵌套对象整体并入 / 基底无该键时全 null 嵌套对象不落键
 │   │       ├── debug/NetworkLogRetentionTest.kt · 条数与容量预算、文件淘汰、清空与增量响应回归。
-│   │       ├── debug/ResponseCaptureTest.kt · 响应体三通管 8 例（真 TCP 假服务端，走真实 OkHttp 栈）：非流式 JSON 整包逐字节落盘 / **流式 SSE 逐 chunk 且中文被 TCP 包边界切断仍拼回原样** / 提前 close 半截仍落盘（第二段永不到达）/ 闸关零采集 / `image/png` 零采集（连 tee 都不包）/ **非 2xx 错误体在下游不读时也主动抄下**（chat 流只看状态码）/ 超上限截断但**字节计数继续** / `safeUtf8PrefixLength` 只在切断处回退
+│   │       ├── debug/ResponseCaptureTest.kt · 响应体三通管 8 例（真 TCP 假服务端，走真实 OkHttp 栈）：非流式 JSON / 流式 SSE 跨包 UTF-8 / 提前 close 标 CLOSED_EARLY / 闸关零采正文仍观字节与 EOF / 二进制零采集 / 非 2xx 主动抄错误体 / 超上限截断继续计数 / safeUtf8PrefixLength。
+│   │       ├── debug/ResponseCaptureTerminalTest.kt · Step 0-A 响应体终态取证回归 3 例：HTTP 200 后流中读异常保留 200 且 FAILED 不被 close 覆盖 / 闸关时 200 读失败仍记 FAILED / 主动 cancel 记 CANCELLED 与来源。
 │   │       └── model/ModelListCacheTest.kt · 缓存判据单测 5 例：未过期命中同一实例（阈值 > 边界仍命中）/过期即移除/键失配（只换地址或只换密钥指纹都不命中）/封顶丢取得最早一条而非清空/封顶优先清过期项/空列表是有效结果不被当未命中
 │   ├── tools/                       · 工具引擎（Android library · 依赖 core:model + core:domain + okhttp + jsoup + koin；MCP JSON-RPC 协议层 P2 落此，network 只做传输）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（2026-10-17 加 JVM 单测源集：jupiter 三件套 + useJUnitPlatform）
@@ -3595,7 +3544,8 @@ Mio/  (D:\Mine\MineChat)
 │       │   ├── LiquidGlassLensStateTest.kt · 液态玻璃水滴透镜抬落与 120Hz 连续拖动回归测试（Robolectric / JVM，2 例）：轻点切页保持鼓起滑完路程、8ms 高频连续更新目标时滑块持续前进绝不冻结且松手落平
 │       │   ├── SettingsScrollLayoutTest.kt · 进阶公共骨架上下限滚动与大标题折叠回归测试（Robolectric / JVM，4 例）：折叠状态机边界、短单页/短页签页/空态页上滑收起大标题与下拉还原
 │       │   ├── TextFieldInteractionTest.kt · 单行/多行公共输入框交互回归测试（Robolectric / JVM，5 例）：单行横滑获焦保视口、密码掩码同步、CompactTextField 同步、多行框外层裁剪与列表出屏保选区
-│       │   └── ScrollableSingleLineTextTest.kt · 单行可横滑文本集成回归测试（Robolectric / NATIVE，2 例）：ModelCard 超宽横滑不误触点击且轻点正常选中、WideCapsule 与 ReadOnlyFieldRow 超长路径不挤扁标签
+│       │   ├── ScrollableSingleLineTextTest.kt · 单行可横滑文本集成回归测试（Robolectric / NATIVE，2 例）：ModelCard 超宽横滑不误触点击且轻点正常选中、WideCapsule 与 ReadOnlyFieldRow 超长路径不挤扁标签
+│       │   └── Step0PublicPrimitivesTest.kt · Step 0-B 公共原语语义与浮层回归（AppPopover 离场自动关闭 / SegmentTabRow Role.Tab / CardGroupEntries 展开语义 / SettingsClassicTopBar IME 消费）。
 │       └── src/androidTest/java/com/mine/mio/core/designsystem/component/
 │           └── SharedComponentsSmokeTest.kt · 共享件渲染冒烟 6 例（JUnit4）：EntityCard 渲染与「更多」不穿透 onClick · ModelCard · ModelSelectMenu **同名提供商不合并成组**（重名回归钉，2026-11-11 随组件统一自 ModelSelectSheet 版平移——计数「OpenAI」段头 = 2）· CursorFollowTextField snapshotFlow 上报 · EntityOptionRow 名称渲染与整行点击回调；口径 = 假状态渲染不崩 + 关键节点在，不测像素（视觉归 @Preview）
 │
@@ -3667,6 +3617,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── 编译与源映射设计.md · AST-first、HTML 上下文、依赖回溯、源映射和缓存裁决。
 │   │   │   ├── 呈现与布局协议.md · 文档与行身份、消费者游标、独立交付、布局确认与读锚。
 │   │   │   ├── 交互与材质设计.md · 消息级选择、材质坐标、前置试验与公共交互改法。
+│   │   │   ├── 重构实施方案.md · 主聊天呈现层扁平化与 AST-first 重构施工蓝图、删除总账与分阶段门禁。
 │   │   │   ├── 综合重构方案.md · 双方共识综合评审稿：首版取舍、统一链路、文件替代、产品分支与验收门。
 │   │   │   └── 待办清单.md · 方案评审及实施状态（全局 #123）。
 │   │   ├── 聊天背景实况照片/ · 本地 JPG 实况解析与聊天背景播放设计。

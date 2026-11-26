@@ -15,7 +15,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mine.mio.feature.chat.message.parts.LocalBodyStreaming
-import com.mine.mio.feature.chat.message.presentation.rememberRowResourceGeometry
 
 internal val LocalHomeReturnPresentation = compositionLocalOf { false }
 internal val LocalStreamForeground = compositionLocalOf<State<Any?>?> { null }
@@ -63,10 +62,7 @@ internal fun Modifier.streamContentSize(text: String, sourceReady: Boolean = tru
         observation.foreground = foreground
         observation.continuous = continuous
     }
-    val resource = rememberRowResourceGeometry(text, sourceReady)
-    val tagged = if (resource == null) this else then(resource.outer)
-    val motion = if (continuous) tagged.animateContentSize() else tagged
-    return if (resource == null) motion else motion.then(resource.inner)
+    return if (continuous && sourceReady) animateContentSize() else this
 }
 
 private class TextLayoutObservation {

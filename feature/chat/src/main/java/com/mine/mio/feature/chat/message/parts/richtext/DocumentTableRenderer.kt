@@ -25,8 +25,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
@@ -38,17 +36,9 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
 import com.mine.mio.feature.chat.message.NativeListRelocation
-import com.mine.mio.feature.chat.message.CanonicalSelectionDocument
-import com.mine.mio.feature.chat.message.LocalCanonicalSelectionDocument
-import com.mine.mio.feature.chat.message.LocalDocumentReadAnchor
-import com.mine.mio.feature.chat.message.LocalDocumentReadViewport
-import com.mine.mio.feature.chat.message.LocalDocumentReadVisibility
-import com.mine.mio.feature.chat.message.inlineSpan
 import com.mine.mio.feature.chat.message.document.DocumentBlock
 import com.mine.mio.feature.chat.message.document.TableCellModel
 import com.mine.mio.feature.chat.message.document.TableRowModel
-import com.mine.mio.feature.chat.message.document.SourceSpan
-import com.mine.mio.feature.chat.message.presentation.ReadAnchor
 import com.mine.mio.feature.chat.message.rememberChildReadingScroll
 import kotlin.math.max
 
@@ -65,15 +55,9 @@ internal fun DocumentTableBlock(
     state: LazyListState? = null,
 ) {
     if (table.rows.isEmpty() || table.rows.none { it.cells.isNotEmpty() }) return
-    val source = LocalCanonicalSelectionDocument.current
-    val anchor = LocalDocumentReadAnchor.current
-    val targetRow = tableAnchorRow(table, source, anchor)
-    val list = state ?: rememberLazyListState(initialFirstVisibleItemIndex = targetRow ?: 0)
-    RestoreInnerSourcePosition(list, targetRow, anchor)
-    var viewport by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val clip = remember { { viewport } }
+    val list = state ?: rememberLazyListState()
     val latex = LocalLatexMeasurer.current ?: rememberLatexInlineMeasurer()
-    CompositionLocalProvider(LocalLatexMeasurer provides latex, LocalDocumentReadViewport provides clip) {
+    CompositionLocalProvider(LocalLatexMeasurer provides latex) {
         val context = rememberDocumentInlineContext()
         val textMeasurer = rememberTextMeasurer(cacheSize = 128)
         val density = LocalDensity.current
@@ -92,28 +76,18 @@ internal fun DocumentTableBlock(
                 userScrollEnabled = false,
                 overscrollEffect = null,
                 modifier = Modifier
-                    .scrollableArea(horizontalInput, Orientation.Horizontal, bringIntoViewSpec = NativeListRelocation)
+                    .scrollableArea(horizontalInput, Orientation.Horizontal, overscrollEffect = null, bringIntoViewSpec = NativeListRelocation)
                     .horizontalScroll(horizontal, enabled = false, overscrollEffect = null)
                     .width(with(density) { widths.sum().toDp() })
                     .heightIn(max = DocumentTableMaxHeight)
-                    .onPlaced { viewport = it }
-                    .scrollableArea(verticalInput, Orientation.Vertical, bringIntoViewSpec = NativeListRelocation),
+                    .scrollableArea(verticalInput, Orientation.Vertical, overscrollEffect = null, bringIntoViewSpec = NativeListRelocation),
             ) {
-                itemsIndexed(table.rows, key = { index, _ -> "${table.blockId}:$index" }) { index, row ->
-                    val visible = remember(list, index) { { list.layoutInfo.visibleItemsInfo.any { it.index == index } } }
-                    CompositionLocalProvider(LocalDocumentReadVisibility provides visible) { DocumentTableRow(row, widths) }
+                itemsIndexed(table.rows, key = { index, _ -> "${table.blockId}:$index" }) { _, row ->
+                    DocumentTableRow(row, widths)
                 }
             }
         }
     }
-}
-
-private fun tableAnchorRow(table: DocumentBlock.Table, source: CanonicalSelectionDocument?, anchor: ReadAnchor?): Int? {
-    if (source == null || anchor == null || !anchor.textPosition || source.document.id.messageId != anchor.messageId ||
-        source.document.id.partKey != anchor.partKey || anchor.s1Span.start !in table.s1Span.start..table.s1Span.end) return null
-    val mapped = source.document.sourceMap.s1ToS3(SourceSpan(anchor.s1Span.start, anchor.s1Span.start), anchor.affinity).span.start + source.baseOffset
-    return table.rows.indexOfFirst { row -> row.cells.any { cell -> source.inlineSpan(cell.inlines)?.let { mapped in it.start..it.end } == true } }
-        .takeIf { it >= 0 }
 }
 
 private fun naturalColumnWidths(

@@ -25,48 +25,6 @@ import org.junit.jupiter.api.Test
 class Step3BProjectorAndUnifiedPipelineTest {
 
     @Test
-    fun `T08_思考加31个展开工具加正文代码表格在live与final下共享稳定RowKey与表面边界`() = runBlocking {
-        val projector = ChatPresentationProjector()
-        val opts = DisplayOptions()
-        val bodyText = "分析结论如下：\n\n```kotlin\nfun ok() = 42\n```\n\n| K | V |\n| --- | --- |\n| a | 1 |"
-        val liveParts = buildList {
-            add(ChatMessagePart.Thinking("先梳理调用链"))
-            repeat(31) { idx ->
-                add(ChatMessagePart.Tool(name = "tool_$idx", arguments = """{"i":$idx}""", content = "ok-$idx", running = false, toolCallId = "call-$idx"))
-            }
-            add(ChatMessagePart.Text("   ")) // 流式期空白 Text（结算会被 PartFlow.finalParts 过滤）
-            add(ChatMessagePart.Text(bodyText))
-        }
-        val finalParts = liveParts.filterNot { it is ChatMessagePart.Text && it.content.isBlank() }
-
-        val liveMsg = ChatMessage("m-31", ChatRole.Assistant, liveParts)
-        val finalMsg = ChatMessage("m-31", ChatRole.Assistant, finalParts)
-        val docId = DocumentId("s1", "m-31", PartKey.Body(0))
-        val doc = projector.prepareDocument(docId, bodyText, opts)
-
-        val liveRows = projector.projectRows(listOf(liveMsg), mapOf(docId to doc), "s1", streamingMessageId = "m-31")
-        val finalRows = projector.projectRows(listOf(finalMsg), mapOf(docId to doc), "s1", streamingMessageId = null)
-
-        // live 无 FOOTER，final 多出 1 行 FOOTER；其余所有内容行（Header + 1 Thinking + 31 Tool + 3 DocumentBlock）键完全恒等！
-        assertEquals(1 + 1 + 31 + 3, liveRows.size)
-        assertEquals(liveRows.size + 1, finalRows.size)
-        assertEquals(liveRows.map { it.key }, finalRows.dropLast(1).map { it.key })
-
-        // 验证表面归属：Header/Footer 为 NONE，正文与工具连续段仅首尾置 isFirstInSurface/isLastInSurface
-        assertEquals(SurfaceRole.NONE, finalRows.first().decoration.surfaceRole)
-        assertEquals(SurfaceRole.NONE, finalRows.last().decoration.surfaceRole)
-        val bodySegment = finalRows.subList(1, finalRows.lastIndex)
-        assertTrue(bodySegment.first().decoration.isFirstInSurface)
-        assertFalse(bodySegment.first().decoration.isLastInSurface)
-        assertFalse(bodySegment.last().decoration.isFirstInSurface)
-        assertTrue(bodySegment.last().decoration.isLastInSurface)
-        assertEquals(
-            listOf(RowContentType.PARAGRAPH, RowContentType.CODE_BLOCK, RowContentType.TABLE),
-            bodySegment.takeLast(3).map { it.contentType },
-        )
-    }
-
-    @Test
     fun `共享稳定缓存遵守字符预算淘汰且消费者游标严格隔离`() = runBlocking {
         val projector = ChatPresentationProjector(maxEntries = 10, maxCachedChars = 200)
         val opts = DisplayOptions()
@@ -118,18 +76,5 @@ class Step3BProjectorAndUnifiedPipelineTest {
         val reqStamp = SourceStamp(99L, 100L, CompletionMode.TERMINAL)
         val synced = projector.compileTerminalSync(ChatDocumentCompiler(), idA, reqStamp, opts, "Same answer.")
         assertEquals(reqStamp, synced.stamp, "缓存命中必须携带请求方 SourceStamp")
-
-        val bridge = ChatLayoutBridge(ConsumerKey("main", 1L))
-        val row = RowKey("m1", PartKey.Body(0), "slot-0")
-        bridge.beginRecovery("m1", 1L, 10L, 300, null, false, mapOf(row to 10L))
-        bridge.onPresentationPublished(10L)
-        bridge.beginLayoutPass(800)
-        bridge.reportRowPlaced(PlacedRowFact(row, 10L, 0, 220, 220))
-        assertNotNull(bridge.evaluateLayoutPass(800))
-
-        bridge.updateConsumerEpoch(ConsumerKey("main", 2L))
-        bridge.beginRecovery("m1", 1L, 10L, 300, null, false, mapOf(row to 10L))
-        bridge.beginLayoutPass(800)
-        assertNull(bridge.evaluateLayoutPass(800), "切换消费者后不得拿旧摆放事实确认新恢复")
     }
 }

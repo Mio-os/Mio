@@ -195,6 +195,7 @@ internal class FakeMessageRepository : MessageRepository {
         parts: List<ChatMessagePart>,
         parentId: String?,
         source: String,
+        runId: String?,
     ): ChatMessage = error("测试假件不支持写")
     override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?) = error("测试假件不支持写")
     override suspend fun seedGreeting(
@@ -215,6 +216,7 @@ internal class FakeMessageRepository : MessageRepository {
         stats: GenerationStats?,
         createdAt: Long,
         finishedAt: Long?,
+        runId: String?,
     ): ChatMessage = error("测试假件不支持写")
     override suspend fun regenerate(
         existingId: String,
@@ -226,6 +228,7 @@ internal class FakeMessageRepository : MessageRepository {
         stats: GenerationStats?,
         createdAt: Long,
         finishedAt: Long?,
+        runId: String?,
     ): ChatMessage = error("测试假件不支持写")
     override suspend fun insertSummary(
         sessionId: String,

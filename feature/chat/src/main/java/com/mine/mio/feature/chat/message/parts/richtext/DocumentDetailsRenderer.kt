@@ -37,9 +37,6 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.LocalListAnchor
-import com.mine.mio.feature.chat.message.LocalCanonicalSelectionDocument
-import com.mine.mio.feature.chat.message.inlineSpan
-import com.mine.mio.feature.chat.message.LocalDocumentReadAnchor
 import com.mine.mio.feature.chat.message.document.DocumentBlock
 import com.mine.mio.feature.chat.message.parts.respectMessageSurface
 import dev.chrisbanes.haze.HazeState
@@ -53,18 +50,7 @@ private val DocDetailsIconGap = 8.dp
 // AST 语义 <details> 折叠卡（含展开/收起无障碍语义与读位锚点通知）。
 @Composable
 internal fun DocumentDetailsView(block: DocumentBlock.Details, hazeState: HazeState?) {
-    val source = LocalCanonicalSelectionDocument.current
-    val readTarget = LocalDocumentReadAnchor.current
-    val targetsBody = source != null && readTarget?.textPosition == true &&
-        source.document.id.messageId == readTarget.messageId && source.document.id.partKey == readTarget.partKey &&
-        block.children.any { it.s1Span.contains(readTarget.s1Span.start) } &&
-        source.inlineSpan(block.summary)?.let { summary ->
-            val point = source.document.sourceMap.s1ToS3(readTarget.s1Span, readTarget.affinity).span.start + source.baseOffset
-            summary.contains(point)
-        } != true
-    var expanded by rememberSaveable(block.blockId) { mutableStateOf(block.openByDefault || targetsBody) }
-    // A source restore can begin while this saved card is already composed and collapsed.
-    LaunchedEffect(readTarget, targetsBody) { if (targetsBody) expanded = true }
+    var expanded by rememberSaveable(block.blockId) { mutableStateOf(block.openByDefault) }
     val anchor = LocalListAnchor.current
     val contour = MaterialTheme.shapes.large
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Details, hazeState).respectMessageSurface()

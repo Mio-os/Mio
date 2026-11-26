@@ -63,7 +63,7 @@ import com.mine.mio.core.database.entity.WorldBookEntryEntity
         AutomationRoundCursorEntity::class,
         RunTerminalEntity::class,
     ],
-    version = 61,
+    version = 62,
     // 无迁移链 ⇒ exportSchema 无消费方，显式关闭免得每次 bump 落一个零消费方 JSON。
     exportSchema = false,
 )
