@@ -1,0 +1,11 @@
+// Adds isolated audit cases only for this Gradle invocation; normal test tasks stay unchanged.
+gradle.beforeProject { p ->
+    def leaf = p.path == ':feature:chat' ? 'chat' : p.path == ':core:editor' ? 'editor' : null
+    if (leaf != null) {
+        p.tasks.configureEach { t ->
+            if (t.name == 'compileDebugUnitTestKotlin') {
+                t.source(p.fileTree(new File(p.rootDir, 'design/testcases/ui-issues/' + leaf)) { include '**/*.kt' })
+            }
+        }
+    }
+}
