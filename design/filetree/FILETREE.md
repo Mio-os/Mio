@@ -302,6 +302,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── MessageScrollInput.kt · 原生列表输入事务、实际位移归因、无障碍滚动与分页来源。
 │   │       │   │   ├── MessageSourceContinuity.kt · 按逻辑 part 判定消息来源连续性，覆盖思考追加与工具回填。
 │   │       │   │   ├── MessageStatsLine.kt · 浮窗与块顶边的净空。
+│   │       │   │   ├── MessageSurfaceWidth.kt · 同一用户气泡共用自然宽度与文字起点，本组有效宽值独立观察。
 │   │       │   │   ├── MessageTextEditorSource.kt · 消息正文的编辑源：全屏编辑器里看到的/改的就是这条消息的 parts 原文。。
 │   │       │   │   ├── MessageTextSelection.kt · 只读消息选择适配、选中文字拼接与思考分隔符恢复。
 │   │       │   │   ├── MessageTimelineBody.kt · 真实 LazyColumn、原生选择、资源交付、共享表面和可见行组合。
@@ -322,7 +323,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── TimelinePaging.kt · 数据库历史窗口的真实用户预取与分页接入。
 │   │       │   │   ├── TimelineProcessExpansion.kt · 页面持有的过程组与步骤展开态、显现和展开事务。
 │   │       │   │   ├── TimelineSelection.kt · 消息级规范文本、跨文档来源及空文本选择入口。
-│   │       │   │   ├── TimelineSurfaceLayer.kt · 按实际可见连续段统一绘制消息材质。
+│   │       │   │   ├── TimelineSurfaceLayer.kt · 消息级外表面、实际可见几何、共享自然宽度与布局条件失效。
 │   │       │   │   ├── TimelineVisibleRows.kt · 过程可见行、流程卡与表面真实首尾修饰。
 │   │       │   │   ├── document/
 │   │       │   │   │   ├── ChatDocument.kt · 纯 Kotlin 不可变语义文档模型（零 Android / Compose / Jsoup / ASTNode 依赖）。
@@ -448,10 +449,11 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │       ├── SharedSurfaceBackdrop.kt · K2 候选：只合并实际相接、同宽的可见表面；此模型不证明纹理相位或 GPU 性能。
 │   │       │   │       ├── TextPresentation.kt · 共享源/显现终态协议和前景帧驱动。
 │   │       │   │       ├── TimelineBootstrap.kt · Prefer the currently prepared source when the background checkpoint has grown.。
-│   │       │   │       ├── TimelineDocuments.kt · 合流语义编译、合法前缀提交和唯一可读稿槽。
+│   │       │   │       ├── TimelineDocuments.kt · 冻结冷首稿的原子交付、合流语义编译与合法前缀提交槽。
 │   │       │   │       ├── TimelineParts.kt · 显示转换前固定逻辑 part 身份并贯穿呈现。
-│   │       │   │       ├── TimelineProjection.kt · 原始身份、页面显现源及语义文档的单向投影。
+│   │       │   │       ├── TimelineProjection.kt · 换肤显式就绪、原始身份、页面显现源与语义文档提交的单向投影。
 │   │       │   │       ├── TimelineRowStructure.kt · 工具与思考独立行、配对图片及连续表面归组。
+│   │       │   │       ├── TimelineSemanticLoading.kt · 未交付语义的显式加载行，合法空文档保持空语义。
 │   │       │   │       ├── TimelineSkin.kt · 按消费者隔离的后台显示换肤及同深度 Home 基线转换。
 │   │       │   │       ├── TimelineSkinBootstrap.kt · Seed the same skin commit slot from existing products, never synchronous regex。
 │   │       │   │       └── TimelineTextSlices.kt · 保来源和格式的正文、引用、样式容器及列表续片。
@@ -536,6 +538,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/MessageModelIndexTest.kt · MessageModelIndexTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/MessageSelectionBoundaryTest.kt · MessageSelectionBoundaryTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/MessageTextSelectionTest.kt · 验证选中复制、软换行和 CRLF 分隔符。
+│   │   │       ├── message/MessageTimelineColdFirstFrameTest.kt · MessageTimelineColdFirstFrameTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/MessageTimelineHistoryFabTest.kt · MessageTimelineHistoryFabTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/MessageTimelineIntegrationFixture.kt · MessageTimelineIntegrationFixture 的状态、语义或真实布局回归。
 │   │   │       ├── message/MessageTimelineIntegrationTest.kt · MessageTimelineIntegrationTest 的状态、语义或真实布局回归。
@@ -601,6 +604,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/presentation/Step2FeasibilityGatesTest.kt · Step2FeasibilityGatesTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/presentation/Step3BProjectorAndUnifiedPipelineTest.kt · Step3BProjectorAndUnifiedPipelineTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/presentation/TimelineBootstrapTest.kt · TimelineBootstrapTest 的状态、语义或真实布局回归。
+│   │   │       ├── message/presentation/TimelineColdSkinTest.kt · TimelineColdSkinTest 的状态、语义或真实布局回归。
+│   │   │       ├── message/presentation/TimelineInitialDeliveryTest.kt · TimelineInitialDeliveryTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/presentation/TimelineNestedSlicesTest.kt · TimelineNestedSlicesTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/presentation/TimelineProjectionFrameTest.kt · TimelineProjectionFrameTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/presentation/TimelineRowStructureTest.kt · TimelineRowStructureTest 的状态、语义或真实布局回归。
@@ -614,6 +619,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/StreamBlockEntrySamples.kt · 正文逐帧布局与绘制采样数据。
 │   │   │       ├── message/TextPresentationLifecycleTest.kt · TextPresentationLifecycleTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/ThinkingExpandScrollLayoutTest.kt · 逐帧验证带内展开停稳后最多补滚一次、大展开保住点击读位及键盘贴底。
+│   │   │       ├── message/TimelineMessageSurfaceTest.kt · TimelineMessageSurfaceTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/TimelineSelectionDocumentsTest.kt · TimelineSelectionDocumentsTest 的状态、语义或真实布局回归。
 │   │   │       ├── SessionConfigRouteTest.kt · 子会话配置路由序列化。
 │   │   │       ├── StreamFrameCoalescerTest.kt · StreamFrameCoalescerTest 的状态、语义或真实布局回归。

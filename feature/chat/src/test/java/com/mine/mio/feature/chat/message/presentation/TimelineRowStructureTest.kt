@@ -44,6 +44,10 @@ class TimelineRowStructureTest {
         assertEquals(listOf(image), structured.toolImages.getValue(tools.first().key))
         assertFalse(structured.rows.any { (it.payload as? RowPayload.PartPayload)?.part == image })
         assertEquals(1, structured.rows.count { it.key == RowKey("m", PartKey.Body(-2), "footer") })
+        val shell = structured.rows.filter { it.decoration.surfaceRole != SurfaceRole.NONE }
+        assertTrue(shell.all { it.decoration.surfaceOwnerId == message.id && it.decoration.surfaceRole == SurfaceRole.ASSISTANT_BODY })
+        assertEquals(1, shell.map { it.decoration.continuousSegment }.toSet().size)
+        assertNotEquals(message.id, structured.processOwners.getValue(header.key), "Fold ownership must remain independent of the message shell")
 
         val final = message.copy(parts = parts.filterNot { it is ChatMessagePart.Text && it.content.isBlank() })
         val again = structureTimelineRows(projector.projectRows(listOf(final), emptyMap(), "s"), listOf(final))
@@ -64,6 +68,8 @@ class TimelineRowStructureTest {
         assertEquals(1, result.rows.count { (it.payload as? RowPayload.PartPayload)?.part == image })
         assertEquals(listOf("Between", "After"), result.rows.mapNotNull { (it.payload as? RowPayload.PlainTextPayload)?.text })
         assertEquals(2, result.rows.count { (it.payload as? RowPayload.ChromePayload)?.tag?.startsWith("process:") == true })
+        assertEquals(1, result.rows.filter { it.decoration.surfaceRole != SurfaceRole.NONE }
+            .map { it.decoration.surfaceOwnerId to it.decoration.continuousSegment }.toSet().size)
     }
 
     @Test fun longRichParagraphAndPlainTextHaveBoundedRowsAndPreserveRealSourceAndInlineWrappers() {

@@ -162,15 +162,20 @@ internal fun rememberTimelineProjection(
     }
     val showingStream = liveId ?: full.lastOrNull()?.id?.takeIf { sources.values.any { source -> source.hasBacklog } }
     val owner = remember(projector, consumer, sessionId) {
-        TimelineDocuments(projector, consumer, sessionId, bootstrapTimeline(window?.presentation,
-            skinned.rawMessages, released, sources, options, sessionId, projector, consumer, showingStream, partKeys))
+        TimelineDocuments(projector, consumer, sessionId, if (skinned.ready) bootstrapTimeline(window?.presentation,
+            skinned.rawMessages, released, sources, options, sessionId, projector, consumer, showingStream, partKeys) else null)
     }
     val latestBeforeCommit = rememberUpdatedState(beforeCommit)
     SideEffect { owner.beforeCommit = { latestBeforeCommit.value() } }
     val input = TimelineInput(released.toList(), sources.toMap(), options, showingStream, partKeys)
-    SideEffect { owner.submit(input); home?.presented(sessionId, owner.current, skinned.rawMessages) }
+    SideEffect {
+        if (skinned.ready) {
+            owner.submit(input)
+            home?.presented(sessionId, owner.current, skinned.rawMessages)
+        }
+    }
     LaunchedEffect(owner) { owner.consume() }
     DisposableEffect(projector, consumer) { onDispose { projector.releaseConsumer(consumer) } }
-    return PagePresentation(owner.current, states.toMap(), full, fixedBaseline, baseline, foregroundState,
-        observed.baselines.toMap(), observed.liveParts.toSet(), liveId, sessionId, skinned.rawMessages)
+    return PagePresentation(owner.current, states.toMap(), if (skinned.ready) full else messages, fixedBaseline, baseline, foregroundState,
+        observed.baselines.toMap(), observed.liveParts.toSet(), liveId, sessionId, if (skinned.ready) skinned.rawMessages else messages)
 }

@@ -16,10 +16,9 @@ internal fun bootstrapTimeline(
     projector: ChatPresentationProjector, consumer: ConsumerKey, streamingMessageId: String?,
     partKeys: Map<String, List<PartKey>>,
 ): TimelinePresentation? {
-    snapshot ?: return null
     val raw = rawMessages.associateBy { it.id }
-    val canKeepOld = snapshot.rawSources.all { before -> raw[before.id]?.let { isMessageSourceContinuation(before, it) } == true }
-    val prior = snapshot.timeline.documents.takeIf { canKeepOld }.orEmpty()
+    val canKeepOld = snapshot?.rawSources?.all { before -> raw[before.id]?.let { isMessageSourceContinuation(before, it) } == true } == true
+    val prior = snapshot?.timeline?.documents?.takeIf { canKeepOld }.orEmpty()
     val documents = buildMap {
         for ((id, requested) in sources) {
             val config = if (id.partKey is PartKey.Thinking) options.copy(markdownEnabled = false, latexEnabled = false, htmlEnabled = false) else options
@@ -28,10 +27,14 @@ internal fun bootstrapTimeline(
             // Prefer the currently prepared source when the background checkpoint has grown.
             // A terminal cached face stays terminal: its mode mismatch still requires a new ack.
             val doc = exact ?: projector.getCached(requested.releasedText, config) ?: old ?: continue
+            if (snapshot == null && doc.stamp.completionMode != requested.payloadStamp.completionMode) continue
             put(id, doc.copy(id = id, stamp = doc.stamp.copy(chainEpoch = requested.payloadStamp.chainEpoch, revision = 0)))
         }
     }
-    if (documents.isEmpty()) return null
+    // A cold page can synchronously adopt a fully prepared current cohort, never a partial
+    // cache hit or a terminal semantic face relabelled as streaming repair.
+    if (snapshot == null && documents.size != sources.size) return null
+    if (documents.isEmpty() && sources.isNotEmpty()) return null
     val messages = releasedMessages.map { message -> message.copy(parts = message.timelineParts(partKeys).map { (key, part) ->
         val doc = documents[DocumentId(sessionId, message.id, key)]
         if (doc == null) part else when (part) {
@@ -41,15 +44,12 @@ internal fun bootstrapTimeline(
             else -> part
         }
     }) }
-    val projected = projector.projectRows(messages, documents, sessionId, streamingMessageId, consumer, partKeys).map { row ->
-        val id = DocumentId(sessionId, row.key.messageId, row.key.partKey)
-        if (id in sources && id !in documents && row.payload is RowPayload.PlainTextPayload)
-            row.copy(payload = RowPayload.PlainTextPayload("")) else row
-    }
+    val projected = semanticLoadingRows(projector.projectRows(messages, documents, sessionId,
+        streamingMessageId, consumer, partKeys), sources.keys, documents.keys, sessionId)
     val structure = structureTimelineRows(projected, messages, partKeys)
     val pending = sources.filter { (id, request) -> documents[id]?.let {
         it.s1Source != request.releasedText || it.stamp.completionMode != request.payloadStamp.completionMode
     } != false }.keys
     // All imported versions precede every new consumer commit. Completion mode is preserved.
-    return TimelinePresentation(messages, documents, structure.rows, pending, 0, structure, partKeys)
+    return TimelinePresentation(messages, documents, structure.rows, pending, 0, structure, partKeys, initialReady = true)
 }

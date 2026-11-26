@@ -16,7 +16,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.withContext
 
 internal data class TimelineSkinSnapshot(val messages: List<ChatMessage>, val baseline: List<ChatMessage>,
-    val rawMessages: List<ChatMessage> = messages, val rawBaseline: List<ChatMessage> = baseline)
+    val rawMessages: List<ChatMessage> = messages, val rawBaseline: List<ChatMessage> = baseline,
+    val ready: Boolean = true)
 private data class SkinRequest(val messages: List<ChatMessage>, val newer: Int, val baseline: List<ChatMessage>)
 
 /** Skin conversion has a single page owner and a conflated inbox, not one asynchronous
@@ -30,7 +31,7 @@ internal fun rememberTimelineSkin(
     val currentSkin = requireNotNull(skin)
     val requests = remember(consumer, currentSkin, macro?.contextStamp) { Channel<SkinRequest>(Channel.CONFLATED) }
     var shown by remember(consumer, currentSkin, macro?.contextStamp) {
-        mutableStateOf(initial ?: TimelineSkinSnapshot(emptyList(), emptyList()))
+        mutableStateOf(initial ?: TimelineSkinSnapshot(emptyList(), emptyList(), ready = false))
     }
     SideEffect { requests.trySend(SkinRequest(messages, newerCount, baseline)) }
     LaunchedEffect(requests) {
