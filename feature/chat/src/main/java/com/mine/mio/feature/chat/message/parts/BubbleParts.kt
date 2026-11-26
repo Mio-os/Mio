@@ -1,6 +1,7 @@
 package com.mine.mio.feature.chat.message.parts
 
-import androidx.compose.foundation.layout.Arrangement
+import com.mine.mio.feature.chat.message.LocalContentDocumentKey
+import com.mine.mio.feature.chat.message.contentDocumentKeys
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -41,7 +41,7 @@ import com.mine.mio.feature.chat.message.parts.richtext.richcontent.ProvideRichC
 import com.mine.mio.feature.chat.message.parts.richtext.BodyLoadMoreRow
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownBlockGap
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
-import com.mine.mio.feature.chat.message.parts.respectMessageSurface
+import com.mine.mio.core.contentui.render.respectMessageSurface
 import org.koin.compose.koinInject
 
 // 新消息体渲染器（2026-11-08 拍板）：助手 = 唯一外壳气泡装全部——过程折叠行 + 正文直排交替，
@@ -139,7 +139,7 @@ internal fun BubbleParts(
             if (section == null || section == ReadSlice.Head) BubbleVerticalInset()
             val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
             if (slice?.partGap == true) Spacer(Modifier.height(BubbleBlockSpacing))
-            AssistantBlocks(visibleBlocks, config, messageId, flowRun, a2uiHost, a2uiOrdinals)
+            AssistantBlocks(visibleBlocks, config, messageId, flowRun, a2uiHost, a2uiOrdinals, contentDocumentKeys(messageId, renderParts))
             if (section == ReadSlice.Head && flowRun != null) {
                 Spacer(Modifier.height(BubbleBlockSpacing))
             }
@@ -179,6 +179,7 @@ private fun AssistantBlocks(
     flowRun: FlowExecution?,
     a2uiHost: A2uiCardHost?,
     a2uiOrdinals: Map<Int, Int>,
+    contentKeys: List<String>,
 ) {
     Column {
         if (flowRun != null) Box(Modifier.streamBlockEntry()) { InlineNonBodyContent { FlowProcessRow(flowRun) } }
@@ -186,7 +187,10 @@ private fun AssistantBlocks(
             key(block::class, block.entryKey) {
                 val gap = if (index > 0 || flowRun != null) BubbleBlockSpacing else 0.dp
                 Box(Modifier.streamBlockEntry().padding(top = gap)) {
-                    CompositionLocalProvider(LocalReadPart provides ReadPart(messageId, block.readPartIndex)) {
+                    CompositionLocalProvider(
+                        LocalReadPart provides ReadPart(messageId, block.readPartIndex),
+                        LocalContentDocumentKey provides contentKeys.getOrNull(block.readPartIndex),
+                    ) {
                         when (block) {
                             is MessagePartBlock.ThinkingBlock -> InlineNonBodyContent {
                                 ProcessFoldRow(block.steps, hazeState = config.hazeState)

@@ -68,7 +68,7 @@ internal fun BackgroundDialogScaffold(
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.chat_subagent_close))
+                        Text(stringResource(com.mine.mio.core.contentui.R.string.chat_subagent_close))
                     }
                 }
                 Column(

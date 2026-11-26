@@ -31,7 +31,7 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.feature.chat.R
-import com.mine.mio.feature.chat.message.parts.LocalMessageSurfaceVisible
+import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 
 // Mermaid 快照按已知比例放置，可复制源码或全屏查看 SVG。
 @Composable
@@ -77,7 +77,7 @@ internal fun SnapshotFace(
         IconButton(onClick = onCopy, modifier = Modifier.align(Alignment.TopStart).padding(4.dp)) {
             Icon(
                 imageVector = AppIcons.Chat_CopyOutline,
-                contentDescription = stringResource(R.string.chat_rich_copy_code),
+                contentDescription = stringResource(com.mine.mio.core.contentui.R.string.chat_rich_copy_code),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

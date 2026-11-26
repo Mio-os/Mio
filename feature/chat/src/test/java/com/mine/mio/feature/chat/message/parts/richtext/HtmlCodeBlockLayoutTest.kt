@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -44,8 +45,8 @@ class HtmlCodeBlockLayoutTest {
         val host = RichContentHost(context)
         val html = tallDocument()
         render(host, "html", html)
-        val copy = compose.onNodeWithContentDescription(context.getString(R.string.chat_rich_copy_code))
-        val full = compose.onNodeWithContentDescription(context.getString(R.string.chat_html_open_fullscreen))
+        val copy = compose.onNodeWithContentDescription(context.getString(com.mine.mio.core.contentui.R.string.chat_rich_copy_code))
+        val full = compose.onNodeWithContentDescription(context.getString(com.mine.mio.core.contentui.R.string.chat_html_open_fullscreen))
         val copyPosition = copy.fetchSemanticsNode().positionInRoot
         val fullPosition = full.fetchSemanticsNode().positionInRoot
         assertTrue(copyPosition.x < fullPosition.x)
@@ -58,12 +59,12 @@ class HtmlCodeBlockLayoutTest {
         assertEquals(html, copied)
         assertNull(host.activation.value)
 
-        val preview = compose.onNodeWithText(context.getString(R.string.chat_code_view_full, html.trimEnd('\n').lines().size))
+        val preview = compose.onNodeWithText(context.getString(com.mine.mio.core.contentui.R.string.chat_code_view_full, html.trimEnd('\n').lines().size))
         preview.performClick()
-        val title = context.getString(R.string.chat_code_full_title, "html", html.trimEnd('\n').lines().size)
+        val title = context.getString(com.mine.mio.core.contentui.R.string.chat_code_full_title, "html", html.trimEnd('\n').lines().size)
         compose.waitUntil(5_000) { compose.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(LastLine, substring = true).assertExists()
-        compose.onNodeWithContentDescription(context.getString(R.string.chat_subagent_close)).performClick()
+        compose.onNodeWithContentDescription(context.getString(com.mine.mio.core.contentui.R.string.chat_subagent_close)).performClick()
         preview.assertExists()
         assertListOnly(host)
     }
@@ -73,7 +74,7 @@ class HtmlCodeBlockLayoutTest {
         val html = tallDocument()
         render(host, "htm", html)
         assertListOnly(host)
-        compose.onNodeWithContentDescription(context.getString(R.string.chat_html_open_fullscreen)).performClick()
+        compose.onNodeWithContentDescription(context.getString(com.mine.mio.core.contentui.R.string.chat_html_open_fullscreen)).performClick()
         assertEquals(html, host.activation.value?.html)
         assertEquals("html", host.activation.value?.title)
         assertEquals(RichBlockState.Idle, host.coordinator.stateFor(RichBlockId("message", 0, 0)).value)
@@ -83,7 +84,7 @@ class HtmlCodeBlockLayoutTest {
         val host = RichContentHost(context)
         render(host, "", "<!doctype html>\n<html><body>source marker</body></html>\n")
         compose.onNodeWithText("source marker", substring = true).assertExists()
-        compose.onNodeWithContentDescription(context.getString(R.string.chat_html_open_fullscreen)).assertExists()
+        compose.onNodeWithContentDescription(context.getString(com.mine.mio.core.contentui.R.string.chat_html_open_fullscreen)).assertExists()
         assertListOnly(host)
     }
 
@@ -108,6 +109,10 @@ class HtmlCodeBlockLayoutTest {
                     }
                 }
             }
+        }
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithContentDescription(context.getString(com.mine.mio.core.contentui.R.string.chat_html_open_fullscreen))
+                .fetchSemanticsNodes().isNotEmpty()
         }
     }
 

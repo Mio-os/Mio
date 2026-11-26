@@ -1,6 +1,13 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
-import org.jsoup.Jsoup
+import com.mine.mio.core.contentui.render.FinalMarkdownCodec
+import com.mine.mio.core.contentui.render.FinalMarkdownDiskBudget
+import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
+import com.mine.mio.core.contentui.render.FinalMarkdownKey
+import com.mine.mio.core.contentui.render.FinalMarkdownMaxEntry
+import com.mine.mio.core.contentui.render.MarkdownArtifact
+import com.mine.mio.core.contentui.document.DocumentBlock
+import com.mine.mio.core.contentui.document.InlineNode
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,15 +38,31 @@ class FinalMarkdownCacheTest {
     }
 
     @Test
-    fun roundTripKeepsTheSanitizedNodesAndPageBoundaries() {
-        val html = "<p id='a'>中文 <em>😀 &amp; x</em></p><!-- keep --><pre><code class='language-kotlin'>x</code></pre>"
-        val artifact = MarkdownArtifact(listOf("\\frac{1}{2}"), Jsoup.parseBodyFragment(html), sourceLength = 100_000)
+    fun roundTripKeepsTheSemanticBlocksAndPageBoundaries() {
+        val blocks = listOf(
+            DocumentBlock.Paragraph(
+                blockId = "p0",
+                inlines = listOf(
+                    InlineNode.Text("中文 "),
+                    InlineNode.Emphasis(listOf(InlineNode.Text("😀 & x"))),
+                    InlineNode.InlineMath("\\frac{1}{2}", 0),
+                ),
+            ),
+            DocumentBlock.CodeFence(
+                blockId = "c0",
+                language = "kotlin",
+                code = "x",
+                rawCode = "x\n",
+                codeOrdinal = 0,
+            ),
+        )
+        val artifact = MarkdownArtifact(listOf("\\frac{1}{2}"), blocks, sourceLength = 100_000)
         val bytes = requireNotNull(FinalMarkdownCodec.encode(artifact, FinalMarkdownMaxEntry))
         val restored = requireNotNull(FinalMarkdownCodec.decode(bytes))
-        assertEquals(artifact.document.body().html(), restored.document.body().html())
+        assertEquals(artifact.blocks, restored.blocks)
         assertEquals(artifact.formulas, restored.formulas)
         assertArrayEquals(artifact.blockPrefixChars, restored.blockPrefixChars)
-        assertEquals(artifact.codeBlocks.values.single(), restored.codeBlocks.values.single())
+        assertEquals(artifact.codeSources, restored.codeSources)
         bytes[bytes.lastIndex - 4] = 99
         assertNull(FinalMarkdownCodec.decode(bytes))
         assertNull(FinalMarkdownCodec.encode(artifact, 16))

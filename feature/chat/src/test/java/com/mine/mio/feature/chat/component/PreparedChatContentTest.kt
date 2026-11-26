@@ -7,10 +7,11 @@ import com.mine.mio.core.model.RegexPlacement
 import com.mine.mio.core.model.RegexScript
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.displaySkinHandle
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownArtifact
+import com.mine.mio.core.contentui.document.DocumentBlock
+import com.mine.mio.core.contentui.document.InlineNode
+import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
-import org.jsoup.Jsoup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -44,7 +45,7 @@ class PreparedChatContentTest {
         assertSame(live, pending.messages.last())
         assertTrue(pending.messages.last().parts.text().length > 1_024)
 
-        val artifact = MarkdownArtifact(emptyList(), Jsoup.parseBodyFragment("<p>Tail</p>"))
+        val artifact = MarkdownArtifact(emptyList(), listOf(DocumentBlock.Paragraph("p0", listOf(InlineNode.Text("Tail")))))
         val body = PreparedMarkdown(finished, finished.parts, mapOf(0 to artifact), 0, MarkdownDisplayInputs(false, null, null))
         val committed = page.copy(messages = completedContent.messages, bodies = mapOf(live.id to body))
             .withPresentedTail(completedContent, null, generating = false, shownReplies = shown)

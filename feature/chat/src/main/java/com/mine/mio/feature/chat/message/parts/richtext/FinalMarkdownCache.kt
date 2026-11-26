@@ -1,5 +1,12 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
+import com.mine.mio.core.contentui.render.FinalMarkdownCodec
+import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
+import com.mine.mio.core.contentui.render.FinalMarkdownKey
+import com.mine.mio.core.contentui.render.FinalMarkdownMaxEntry
+import com.mine.mio.core.contentui.render.MarkdownArtifact
+import com.mine.mio.core.contentui.render.MarkdownParseCache
+import com.mine.mio.core.contentui.render.loadMarkdownArtifact
 import androidx.compose.runtime.compositionLocalOf
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.model.ChatMessage
@@ -133,11 +140,12 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
             skin?.recordSettled(message.id, message.role, depth, inputs.macroStamp, message.parts, transformed.fresh)
         }
         val displayed = if (message.role == ChatRole.Assistant) skinned.withInlineSearchCitations() else skinned
+        val contentKeys = com.mine.mio.feature.chat.message.contentDocumentKeys(message.id, displayed)
         val artifacts = buildMap {
             displayed.forEachIndexed { index, part ->
                 val text = part.markdownSource()?.takeIf(String::isNotBlank) ?: return@forEachIndexed
                 val cacheable = transformed?.fresh?.none { it.index == index && !it.cacheable } != false
-                val artifact = loadFinal(session, message.id, index, text, inputs.latex, cacheable)
+                val artifact = loadFinal(session, message.id, index, contentKeys[index], text, inputs.latex, cacheable)
                 put(index, artifact)
             }
         }
@@ -148,11 +156,12 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
         session: String,
         message: String,
         part: Int,
+        contentKey: String,
         text: String,
         latex: Boolean,
         persist: Boolean,
     ): MarkdownArtifact {
-        val cached = MarkdownParseCache.get(text, latex) ?: PresentedStreamArtifact.forFinal(message, part, text, latex)
+        val cached = MarkdownParseCache.get(text, latex) ?: MountedMarkdownSources.prepareFinal(contentKey, text, latex)
             ?.also { MarkdownParseCache.put(text, latex, it) }
         if (!persist || session.isBlank()) return cached ?: loadMarkdownArtifact(text, latex)
         val key = FinalMarkdownKey.of(session, message, part, latex, text)

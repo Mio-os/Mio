@@ -14,13 +14,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,7 +28,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
-import com.mine.mio.core.domain.prompt.regex.DisplayRegexTransformer
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
@@ -39,16 +35,14 @@ import com.mine.mio.core.model.FlowExecution
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.feature.chat.message.parts.BubbleParts
 import com.mine.mio.feature.chat.message.parts.DeliverableBar
-import com.mine.mio.feature.chat.message.parts.LocalBodyStreaming
+import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.LocalFinishingReply
 import com.mine.mio.feature.chat.message.parts.LocalFullReplyBody
 import com.mine.mio.feature.chat.message.parts.richtext.LocalHistoryMarkdown
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
-import com.mine.mio.feature.chat.message.parts.LocalMessageSurfaceVisible
+import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import dev.chrisbanes.haze.HazeState
-import kotlinx.coroutines.delay
 
 // 头像与正文间距（私有，仅本文件使用）
 private val AvatarBubbleGap = 8.dp

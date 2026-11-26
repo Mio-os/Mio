@@ -1,25 +1,9 @@
 package com.mine.mio.feature.chat.message.parts
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.layout
-import kotlin.math.roundToInt
+import com.mine.mio.core.contentui.component.ContentReveal
 
-// 揭示容器：满尺寸测一次 + 高度插值 + clipToBounds 裁剪，展开/收起共用；
-// 手动展开只上报完整增量和停稳；是否脱离及补滚统一交给列表控制器。
+/** Chat owns the expansion transaction; the shared container owns only animated geometry. */
 @Composable
 internal fun RevealBox(
     visible: Boolean,
@@ -27,45 +11,7 @@ internal fun RevealBox(
     expansion: ManualExpansion? = null,
     content: @Composable () -> Unit,
 ) {
-    val progress by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "revealBox",
-    )
-    var everComposed by remember { mutableStateOf(false) }
-    if (!releaseWhenClosed && visible) everComposed = true
-    val closing by remember { derivedStateOf { progress > 0f } }
-    SideEffect {
-        if (!visible) {
-            expansion?.cancel()
-            if (!closing) expansion?.hidden()
-        }
-    }
-    val holder = if (releaseWhenClosed) rememberSaveableStateHolder() else null
-    val ancestors = LocalExpansionReadiness.current
-    val readiness = expansion?.readiness
-    val scopes = remember(ancestors, readiness) { if (readiness == null) ancestors else ancestors + readiness }
-    if (visible || (if (releaseWhenClosed) closing else everComposed)) {
-        Box(
-            Modifier
-                .clipToBounds()
-                .layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    val h = (placeable.height * progress).roundToInt()
-                    if (!isLookingAhead) {
-                        expansion?.measured(placeable.height, h, settled = visible && progress == 1f)
-                    }
-                    // 顶边钉死：展开从首行起揭示（阅读序）
-                    layout(placeable.width, h) { placeable.place(0, 0) }
-                },
-        ) {
-            CompositionLocalProvider(LocalExpansionReadiness provides scopes) {
-                if (holder != null) holder.SaveableStateProvider("details", content)
-                else content()
-            }
-        }
-    }
+    ContentReveal(visible, releaseWhenClosed, expansion?.readiness,
+        onMeasured = { natural, displayed, settled -> expansion?.measured(natural, displayed, settled) },
+        onCancel = { expansion?.cancel() }, onHidden = { expansion?.hidden() }, content = content)
 }

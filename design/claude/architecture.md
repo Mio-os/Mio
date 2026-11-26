@@ -61,6 +61,7 @@ Mio/
     ├── skill/          #   技能引擎：全局文件资产 filesDir/skills（Agent Skills 开放标准宽容子集）+ SkillRepository 实现 + skill/skill_list 工具（全文回传显式注入；成品文档 = design/docs/技能实现.md）
     ├── mobile/         #   手机自动化操控引擎（Mobile use）：AccessibilityService 薄壳 + MobileBridge + mobile_* 二十件工具（感知/手势/控件/wait_for + 视觉通道 + ADB 通道）；方案 = design/功能/MobileUse/方案.md
     ├── automation/    #   自动化引擎：手动、时间、轮次触发 → AutomationOrchestrator → 投递、子代理或内置任务 → run 记录；内置系统任务（记忆沉淀等）经 TaskRunner 接口接入
+    ├── contentui/      #   自有内容文档、显现交付、原生组件、选择与布局证据（不持有会话和滚动政策）
     ├── renderengine/   #   渲染引擎：vendored JetBrains/markdown（原包名 + CJK 强调/表格/货币补丁）+ 公式适配层 latex/（huarangmeng/latex，见 §6）
     ├── editor/         #   公共文本编辑器：分块编辑、编码与格式识别、语法着色
     ├── highlight/      #   代码语法高亮：自研轻量词法扫描器（无状态线性扫描 + 每语言一文件；2026-10-05 退役 vendored 树，纯 Kotlin JVM 零依赖，5 门语言；历史见其 NOTICE.md）
@@ -99,7 +100,7 @@ Mio/
 | `core:skill` | 技能引擎：全局技能目录 filesDir/skills 文件系统即真相（frontmatter 宽容解析 + 仓库 + skill/skill_list 工具——全文回传显式注入零隐式管线；附属文件读写走 workenv `skills/` 第三根、脚本执行走 workenv_shell 既有审批闸） | 碰 Android、放 UI、新增执行通道、隐式注入 |
 | `core:backup` | 数据备份引擎：三库文件级快照/恢复 + .mcb 加密容器 + 恢复状态机（消费面 = feature:datamanage） | 依赖 app、放 UI |
 | `core:renderengine` | 渲染引擎：vendored 第三方源码（原包名 `org.intellij.markdown`，可对上游 rebase）+ 自研渲染适配层（`com.mine.mio.core.renderengine` 包；latex/ 公式适配层 = `com.hrm.*` 唯一接触点） | 依赖 app/feature、放 UI、改 vendored 代码原包名、把自研代码混进原包名树、feature 层直接 import `com.hrm.*` |
-| `core:contentui` | 内容准备与显示交付：串行后台准备、版本提交、可读稿、代码/JSON 格式化和 Compose 渲染插槽；实现见 `design/docs/内容公共层实现.md` | 依赖 app/feature 或执行、仓库实现；拥有 Run 分组、主列表滚动或 Home 策略 |
+| `core:contentui` | 自有文档 AST/HTML 编译、显示面显现、串行版本提交、原生内容组件、代码准备、文本注册与布局回执；实现见 `design/docs/内容公共层实现.md` | 依赖 app/feature 或执行、仓库实现；拥有 Run 分组、主列表滚动或 Home 策略 |
 | `core:editor` | 公共文本查看与编辑、编码和格式识别，复用高亮与设计系统 | 依赖 app/feature |
 | `core:highlight` | 代码语法高亮引擎：**自研轻量词法扫描器**（无状态线性扫描 + 每语言一文件 + 注册表；2026-10-05 整棵删除 vendored highlight.js 移植树并替换为本引擎，历史链路与退役登记 = `core/highlight/NOTICE.md` ②），**包名统一 `com.mine.mio.core.highlight`**，5 门语言（python / xml / json / kotlin / javascript），加语言 = 加文件 + 注册一行（配方见其 CLAUDE.md 第 5 条） | 依赖 app/feature、放 UI、碰 Android/Compose/Koin（纯 Kotlin JVM · java-library）、**引擎/语法引入跨调用共享可变状态**（并发安全靠无状态构造，守卫 = 其并发测试）、**在该模块放配色或渲染功能**（配色归 `core:designsystem/theme/CodeHighlightColors.kt`，token→AnnotatedString 在消费方转换） |
 | `core:repository` | 仓库「实现」（impl 数随 domain 接口面增长、以目录为准 + Mappers，汇聚 database/datastore/network） | 依赖 app、放 UI |
@@ -450,7 +451,7 @@ core/knowledge/src/main/java/com/mine/mio/core/knowledge/
 
 ## 8. `core:renderengine`（渲染引擎 · vendored 源码模块）
 
-> 富文本渲染引擎（2026-09-19 新建，脱离旧 markdown 依赖的落地载体；Android library · markdown 侧 vendored 零依赖纯 Kotlin，公式侧 api 传递 `latex-renderer` + Compose 基础设施，无内部模块依赖）。**模块铁律：原包名 = 外来源码（可对上游 rebase），`com.mine.mio.core.renderengine` 包名 = 自研适配层**——一眼分清哪块代码从上游同步、哪块自己维护。唯一消费方 = `feature:chat`（richtext 管线：parse → HTML → jsoup → Compose）。权威溯源档案：`core/renderengine/NOTICE.md`；局部铁律另见 `core/renderengine/CLAUDE.md`。
+> 富文本渲染引擎（2026-09-19 新建，脱离旧 markdown 依赖的落地载体；Android library · markdown 侧 vendored 零依赖纯 Kotlin，公式侧 api 传递 `latex-renderer` + Compose 基础设施，无内部模块依赖）。**模块铁律：原包名 = 外来源码（可对上游 rebase），`com.mine.mio.core.renderengine` 包名 = 自研适配层**——一眼分清哪块代码从上游同步、哪块自己维护。内容消费方 = `core:contentui`（普通 Markdown AST → 原生 Compose，原生 HTML 按上下文适配），`feature:chat` 仍持有列表级公式测量入口。权威溯源档案：`core/renderengine/NOTICE.md`；局部铁律另见 `core/renderengine/CLAUDE.md`。
 
 **① markdown 引擎（已落地）**：vendored [JetBrains/markdown](https://github.com/JetBrains/markdown)@`70b10b0`（v0.7.4，Apache 2.0，LICENSE 全文随模块）`src/commonMain/kotlin` 全树 96 文件，**保留原包名 `org.intellij.markdown.*`**（消费方 imports 零改动，rebase 上游只覆盖代码行）。改动清单（改动处均有 `[Mio patch]` / `[Mio vendored]` 行内标记）：
 

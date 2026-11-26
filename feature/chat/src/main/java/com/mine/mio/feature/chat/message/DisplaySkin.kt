@@ -15,7 +15,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import com.mine.mio.core.model.ChatMessage
 import kotlinx.coroutines.flow.collectLatest
 import com.mine.mio.feature.chat.message.parts.LocalFinishingReplies
-import com.mine.mio.feature.chat.message.parts.richtext.loadMarkdownArtifact
+import com.mine.mio.core.contentui.render.loadMarkdownArtifact
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole

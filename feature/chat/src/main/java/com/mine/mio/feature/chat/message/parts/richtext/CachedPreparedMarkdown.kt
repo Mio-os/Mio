@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
+import com.mine.mio.core.contentui.render.MarkdownParseCache
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.parts.withInlineSearchCitations

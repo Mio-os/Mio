@@ -28,4 +28,7 @@ data class ContentState<T>(
 
 fun interface ContentCompiler<T> {
     suspend fun prepare(request: ContentRequest): T
+
+    /** Cache or host-required initial snapshot preparation; must not wait for a background compiler. */
+    fun cached(request: ContentRequest): T? = null
 }

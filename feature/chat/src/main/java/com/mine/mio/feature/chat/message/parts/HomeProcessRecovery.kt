@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat.message.parts
 
+import com.mine.mio.core.contentui.component.ExpansionReadiness
+import com.mine.mio.core.contentui.component.LocalExpansionReadiness
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect

@@ -15,7 +15,7 @@ import com.mine.mio.feature.chat.SessionDeletion
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.DisplayRegexSlowListStore
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownDiskStore
+import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import com.mine.mio.feature.chat.background.BackgroundCenterViewModel

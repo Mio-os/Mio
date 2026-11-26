@@ -30,5 +30,7 @@ fun CodeContent(
     unavailable: @Composable (ContentState<PreparedCode>) -> Unit,
     renderer: @Composable (PreparedCode) -> Unit,
 ) {
-    RichContent(state, modifier, unavailable = unavailable, content = renderer)
+    // A failed tool preparation explicitly exposes the current raw source through unavailable.
+    RichContent(if (state.failure == null) state else state.copy(committed = null), modifier,
+        unavailable = unavailable, content = renderer)
 }

@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
-import com.mine.mio.feature.chat.message.parts.LocalBodyStreaming
+import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -98,7 +98,9 @@ class LiveTextFirstFrameLayoutTest {
             compose.runOnUiThread { visible = true }
             compose.waitUntil(30_000) {
                 frame()
-                draws.any { it.text == source }
+                // A full requested prefix can precede its asynchronously prepared formula/bitmap.
+                // Prove the real dense content arrived before judging its final geometry.
+                draws.any { it.text == source && it.height > smallHeightPx }
             }
             repeat(45) { frame() }
             val first = checkNotNull(draws.firstOrNull())

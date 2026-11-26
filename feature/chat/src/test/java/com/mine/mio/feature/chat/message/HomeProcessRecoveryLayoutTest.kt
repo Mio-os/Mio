@@ -71,8 +71,10 @@ class HomeProcessRecoveryLayoutTest {
 
     @Test fun delayedExpandedThinkingWaitsForItsActualAnimatedHeight() = verify(thinking = true)
     @Test fun delayedExpandedToolWaitsForItsFormattedContentHeight() = verify(thinking = false)
+    @Test fun coldToolPreparationStillPreservesTheReturnedThinkingAnchor() = verify(thinking = true, evictPrepared = true)
+    @Test fun coldToolPreparationStillPreservesTheReturnedToolAnchor() = verify(thinking = false, evictPrepared = true)
 
-    private fun verify(thinking: Boolean) {
+    private fun verify(thinking: Boolean, evictPrepared: Boolean = false) {
         owner.lifecycle.currentState = Lifecycle.State.RESUMED
         compose.setContent {
             MioTheme {
@@ -134,6 +136,16 @@ class HomeProcessRecoveryLayoutTest {
             }
             frame()
             assertTrue(checkNotNull(home.departure?.read).following)
+            if (evictPrepared) {
+                kotlinx.coroutines.runBlocking {
+                    repeat(160) { index ->
+                        com.mine.mio.core.contentui.JsonContentCompiler.prepare(com.mine.mio.core.contentui.ContentRequest(
+                            com.mine.mio.core.contentui.ContentInput("pressure-$index", "evict-code-cache-$index"), 1, 1))
+                    }
+                }
+                assertTrue("The real prepared-code cache must be cold before remount", com.mine.mio.core.contentui.JsonContentCompiler.cached(
+                    com.mine.mio.core.contentui.ContentRequest(com.mine.mio.core.contentui.ContentInput("probe", tool.content), 1, 1)) == null)
+            }
             val target = tail.copy(parts = if (thinking) listOf(
                 thought.copy(content = thought.content + (1..80).joinToString("") { "\nTHINK $it" }), tool,
             ) else listOf(thought, tool.copy(content = tool.content + (1..80).joinToString("") { "\nTOOL $it" }, running = false)))

@@ -56,7 +56,7 @@ internal fun MessageActions(
         }
         MessageActionIcon(
             icon = AppIcons.Chat_CopyOutline,
-            description = stringResource(R.string.chat_copy),
+            description = stringResource(com.mine.mio.core.contentui.R.string.chat_copy),
             onClick = onCopy,
         )
         if (!isSummary) {

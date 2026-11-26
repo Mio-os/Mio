@@ -24,7 +24,6 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
-import com.mine.mio.feature.chat.ChatUiState
 import com.mine.mio.feature.chat.R
 
 // 浮条尺寸（私有集中于此；公共尺寸见 core/designsystem/theme/Dimens.kt）

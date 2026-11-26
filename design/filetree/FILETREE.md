@@ -258,9 +258,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── MotionPhotoBackground.kt · 异步识别本地 JPG，按聊天生命周期切换封面与视频。
 │   │       │   │   └── MotionPhotoTextureView.kt · 播放内嵌视频字节范围，静音循环、等比裁剪并释放 Surface。
 │   │       │   ├── message/         · 消息渲染
-│   │       │   │   ├── LoadOlderChip.kt    · 「加载更早消息」浮条（internal）：TopCenter 胶囊（ContainedLoadingIndicator + chat_loading_older 文案 + surfaceVariant）叠列表顶·标题栏下，AnimatedVisibility 仅 loadingOlder 期间淡入；⚠ 走 overlay 不进 LazyColumn item——加 item 会平移全部下标，位置记忆（index+offset）与预取阈值都吃下标；尺寸私有集中文件顶；@Preview
+│   │       │   │   ├── LoadOlderChip.kt · 「加载更早消息」浮条（internal）：TopCenter 胶囊（ContainedLoadingIndicator + chat_loading_older 文案 + surfaceVariant）叠列表顶·标题栏下，AnimatedVisibility 仅 loadingOlder 期间淡入；⚠ 走 overlay 不进 LazyColumn item——加 item 会平移全部下标，位置记忆（index+offset）与预取阈值都吃下标；尺寸私有集中文件顶；@Preview
 │   │       │   │   ├── FollowState.kt · Following/Detached 意图、用户滑离与展开滞回、显式读位及 Home 回程保护。
-│   │       │   │   ├── MessageList.kt      · 以消息与正文行定位首帧，装配读位、跟随、正文预热、分页与会话域消息交互。
+│   │       │   │   ├── MessageList.kt · 以消息与正文行定位首帧，装配读位、跟随、正文预热、分页与会话域消息交互。
 │   │       │   │   ├── MessageListItems.kt · 正序消息与连续正文气泡，按稳定键组合正文行。
 │   │       │   │   ├── MessageListBody.kt · 正向 LazyColumn、首测与缓存、触摸与读位、回底按钮及列表级原位选字宿主。
 │   │       │   │   ├── SessionLoadingSkeleton.kt · 会话装载骨架（2026-10-16 方案 A，Discord/Lody「shape without text」模式）：无缓存首切空窗的形状占位——几枚模拟对话节奏的灰底圆角条（surfaceContainerHigh 65% 主题槽随明暗、无文字无动效不闪）；内容到达由 ChatSessionSwitcher 替换（冷启动恢复直接呈现，应用内切换交叉渐显）；缓存命中永不进（渐进管首次、缓存管回滚，§3.9 两环分工）；2026-10-24 增 contentTopInset（静态骨架不滚动，直接让开悬浮顶栏整条）
@@ -278,32 +278,29 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── MessageBubbleContent.kt · 正文长按、动作可用条件、菜单与编辑入口。
 │   │       │   │   ├── MessageContextMenu.kt · 按点锚定的无焦点消息快捷菜单，复用颗粒与毛玻璃材质。
 │   │       │   │   ├── MessageInteractionState.kt · 会话域菜单锚点、选字所属消息、原生选区与全文状态。
-│   │       │   │   ├── InlineMessageSelection.kt · 原气泡正文登记、按点命中字词、选区建立和退出回收。
+│   │       │   │   ├── InlineMessageSelection.kt · 消息选区建立、业务生命周期与公共文本登记接线。
 │   │       │   │   ├── NativeMessageSelection.kt · Compose 选择容器及原生全选、剪贴板的整条正文接线。
 │   │       │   │   ├── MessageTextSelection.kt · 只读消息选择适配、选中文字拼接与思考分隔符恢复。
 │   │       │   │   ├── ReadTailContent.kt · 正文实时与 Home 恢复的统一源供给、解析和放置回执。
-│   │       │   │   ├── LiveTextSource.kt · Unicode 首前缀落位、按时间及自然行预算的自适应字流供给。
+│   │       │   │   ├── LiveTextSource.kt · 聊天前台来源与恢复策略到公共显现游标的适配。
 │   │       │   │   ├── StreamContentMotion.kt · 共享列表的前台观察基线，正文和思考连续增量的尺寸过渡。
 │   │       │   │   ├── StreamBlockEntry.kt · 前台新块合并交付，复用统一滚动控制器落位并登记可见写入。
 │   │       │   │   ├── MessageBodyBubble.kt · 用户正文气泡，首帧以完整正文布局。
-│   │       │   │   ├── DisplaySkin.kt      · 异步显示换肤，思考全文按展开请求。正文换肤后预热解析产物，滚动窗口按显示键补热。
+│   │       │   │   ├── DisplaySkin.kt · 异步显示换肤，思考全文按展开请求。正文换肤后预热解析产物，滚动窗口按显示键补热。
 │   │       │   │   ├── DisplayRegexPartCache.kt · 逐 part 缓存显示脚本结果，可跳过折叠思考和不可换肤分片。
 │   │       │   │   ├── DisplaySkinHandle.kt · 换肤上下文柄：ChatScreen 一次装配（remember(脚本表, 会话, 仓)）整树下发——脚本表 + 脚本指纹（一次算就整树复用）+ 会话键（null = 新聊天虚拟期只现算不落盘）+ 快照仓私有引用；recordSettled = 现算收尾记账入口（fresh → Entry，D4 降级产物剔除）；指纹是持久值 ⇒ 柄换新实例键照命中；displaySkinHandle 工厂装配
 │   │       │   │   ├── DisplaySkinSnapshotStore.kt · 换肤快照磁盘仓（cacheDir/display_cache 每会话一 .skin.json，可再生缓存）：promote = 会话加载同程把条目提升进 L2（原文指纹 rawDigest 校验防新原文贴旧皮；kind/messageId 对不上即跳）⇒ 冷启动首帧即皮零正则；record = 主线程安全缓冲 + 2s 尾随去抖 flush（读-合-写 + temp/rename 原子写 + 写期间新到条目重排补轮）；条目帽 256/字节帽 4MB/文件帽 16（sweep 按 mtime，孤儿文件不再被读取触达由帽挤出）；坏文件当空（MineLog.w）；kotlinx.serialization DTO；**remove(sessionId) 会话删除联动清文件（2026-10-31）**
 │   │       │   │   ├── DisplayRegexSlowListStore.kt · 慢脚本名单 SP 仓（display_regex_state/slow_scripts）：设备级持久——冷进程装配期同步载入 ⇒ 病态脚本零次执行（DisplayRegexTransformer.installSlowScriptStore 装配一次）
-│   │       │   │   ├── MessageActions.kt   · 底栏版本切换、复制、重试与语音，提供整条消息复制文本提取。
+│   │       │   │   ├── MessageActions.kt · 底栏版本切换、复制、重试与语音，提供整条消息复制文本提取。
 │   │       │   │   ├── MessageEditDialog.kt · 未提供全屏编辑路由时的消息编辑弹窗，使用公共多行编辑框。
 │   │       │   │   ├── MessageDisplayConfig.kt · 消息展示配置。正文 HTML 白名单和 Mermaid 独立配置。
-│   │       │   │   ├── MessageHeader.kt    · 消息头部（头像 + 名 + 时间日期，assistant 二选一 / user 跟开关；头像统一 EntityIcon：assistant/user 用 entityAvatarStyle，模型 logo 用 SurfaceBright 圆底 + contentSize 内缩）；**模型头像/名称按本条 message.modelId 查 config.modelIndex**（2026-11-14 修「切模型把全部历史气泡统一改成当前模型」：旧写法恒读页面级 config.modelName）；图标匹配优先本条 wire 名，查不到才回落当前模型；⚠ AssistantHeaderAvatar 以 key(surging) 切瞬间重建整头像节点——item 缓存渲染下纯 clip 轮廓改不触发重绘，surging 完结那下终态轮廓不重建就永不上屏定格，重建首绘即须正确
+│   │       │   │   ├── MessageHeader.kt · 消息头部（头像 + 名 + 时间日期，assistant 二选一 / user 跟开关；头像统一 EntityIcon：assistant/user 用 entityAvatarStyle，模型 logo 用 SurfaceBright 圆底 + contentSize 内缩）；**模型头像/名称按本条 message.modelId 查 config.modelIndex**（2026-11-14 修「切模型把全部历史气泡统一改成当前模型」：旧写法恒读页面级 config.modelName）；图标匹配优先本条 wire 名，查不到才回落当前模型；⚠ AssistantHeaderAvatar 以 key(surging) 切瞬间重建整头像节点——item 缓存渲染下纯 clip 轮廓改不触发重绘，surging 完结那下终态轮廓不重建就永不上屏定格，重建首绘即须正确
 │   │       │   │   ├── MessageStatsLine.kt · 消息统计行（2026-10-17 改版 → design/功能/统计栏改版/方案.md：两块各一枚图标 + 文字永不折行——[表盘] Nreq · tok/s 与 [知识库图标复用] Σtok · 缓存%，数据 = 本次生成累计；每块长按 280ms 浮窗〔块 1 模型/工具耗时·TTFT·TPS，块 2 缓存命中·未缓存输入·缓存读取·输出，松手即隐，Popup 独立窗层〕；落库不变量（2026-10-22 立约）：凡落库的生成回复 usage/stats 必写（provider 不回 = 真实 0 值）⇒ 两块无条件渲染、无隐藏分支；compactNumber/千分位 fullNumber/compactDuration 私有格式器（**MessageStatsLinePlaceholder 已删**：2026-11-11 拆占位令——统计行紧贴正文、统计没到不占位，首现长出）
-│   │       │   │   ├── AssistantAvatar.kt  · 生成中头像的六瓣轮廓裁剪，绘制阶段按三秒一圈旋转，内容保持正立。
+│   │       │   │   ├── AssistantAvatar.kt · 生成中头像的六瓣轮廓裁剪，绘制阶段按三秒一圈旋转，内容保持正立。
 │   │       │   │   ├── GeneratingIndicator.kt · 请求等待、节点和重试提示。尾项浮层显隐不占列表高度。
 │   │       │   │   ├── RetryLabel.kt · **重试态文案拼装纯函数**（`retryLabel(attempt, maxAttempts, reason)` = 「正在重试 n/m · 原因」）；delayMs 有意不上屏（静置期间会立刻变成谎话）；颜色/排版归 GeneratingIndicator，本件零 Compose 依赖
-│   │       │   │   ├── ListTouchFlag.kt    · 触摸标志：任一指针在内容上按下 → touching=true，全部抬起 → false；纯被动观察（Initial pass、零消费、不与手势打架）；消费方 = MessageListBody 挂列表（扫残差现场闸）+ ReasoningContent 挂思考预览（内层尾钉按下即冻结）；修饰符销毁 finally 复位防粘死
+│   │       │   │   ├── ListTouchFlag.kt · 触摸标志：任一指针在内容上按下 → touching=true，全部抬起 → false；纯被动观察（Initial pass、零消费、不与手势打架）；消费方 = MessageListBody 挂列表（扫残差现场闸）+ ReasoningContent 挂思考预览（内层尾钉按下即冻结）；修饰符销毁 finally 复位防粘死
 │   │       │   │   ├── ListAnchor.kt · 内容阅读事件与初次展开事务的列表入口。
-│   │       │   │   ├── MessagePartBlocksRenderer.kt · 思考/正文/附件分组渲染（2026-10-29 自 MessageBubble.kt **纯搬运**，该件加高度上报后 316 行撞 300 硬门）：`MessagePartBlocks` = 分组（remember renderParts）+ 块装箱接线（2026-11-04 DSH 对齐：流式恒不折全直显且 key 保块实例跨追加稳定 / 完成态全收只留最终正文 + 离场块 grace 350ms 缓收 + 取消即结算防悬挂双份 + **二十一拍首帧修复**：流式期 SideEffect 持续跟踪可见键集→完成拍组合期算全量 leavingKeys、盒子首帧 MutableTransitionState 入场、离场块与 inline 原序交叉渲染）+ 弹窗盒头卡懒渲染；**2026-11-08 起新渲染路径 BubbleParts 接管 MessageBubble（本件不再被主路径调用），保留待用户观感确认后统一退役**
-│   │       │   │   ├── RichPerfProbe.kt · Markdown 构建和富内容耗时的取证汇总。
-│   │       │   │   ├── BodyBuildProbe.kt · **P1 正文构建取证**（internal object，TODO(debug) 结案后删）：`buildAnnotatedString` 的专项账面 = 次数 / 合计 / 最大 + **形状**（节点·span·行内公式的累计与最大——一次 100 节点与一次 5 节点不是同一成本，只报均耗会掩盖）；独立于 RichPerfProbe（后者跨项留用，本类只服务 P1，且前者撞 300 行硬门）；产出即归零（与 flush 同拍）
 │   │       │   │   ├── ChatScrollProbe.kt · ProbeGate 控制的列表读位、触摸、跟随态和布局取证；内存缓冲后批量落日志。
 │   │       │   │   ├── SavedScroll.kt · 读位：消息 id、项内偏移、内容块、展开态、视口条件及相邻消息；Bottom 表示真实末尾。
 │   │       │   │   ├── BodyReadPosition.kt · 采集可见内容块位置和展开态。
@@ -312,124 +309,82 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── HistoryBodyPages.kt · 为长历史回复的正文与卡片生成稳定行，读位段落独立成行。
 │   │       │   │   ├── SavedScrollStore.kt · 会话读位内存和最后会话落盘；停手去抖，退后台提交待写位置。
 │   │       │   │   ├── JumpToBottomFab.kt · 脱离且可向后滚动时显示回底按钮，点击事件由列表交给统一滚动控制器。
-│   │       │   │   ├── document/          · AST-first 语义文档、源区间映射与 HTML 上下文适配。
-│   │       │   │   │   ├── DocumentIdentity.kt · 逻辑 part 身份、文档标识、源版本及显示选项。
-│   │       │   │   │   ├── MarkdownSourceMap.kt · S0/S1/S2/S3 四坐标分段区间映射与关系组合。
-│   │       │   │   │   ├── ChatDocument.kt · 不可变文档、块、行内语义及来源关系模型。
-│   │       │   │   │   ├── MarkdownPreprocess.kt · 半标签、围栏和公式预处理及 S1 到 S2 映射。
-│   │       │   │   │   ├── MarkdownAstInline.kt · 行内 AST 到语义节点，保留引用上下文、公式与源范围。
-│   │       │   │   │   ├── MarkdownAstBlocks.kt · 块级 AST 到语义块，HTML 共同作用域进入专用适配器。
-│   │       │   │   │   ├── ChatDocumentCompiler.kt · 文档编译、追加前缀复用和稳定块槽位对账。
-│   │       │   │   │   ├── DocumentSelectionText.kt · 文档可选文本投影及 S2 到 S3 来源对应。
-│   │       │   │   │   └── html/
-│   │       │   │   │       ├── HtmlContextAdapter.kt · HTML 共同作用域转语义块，保留文档引用、节点来源与既有清洗保文语义。
-│   │       │   │   │       ├── HtmlSourceMap.kt · 生成 HTML 到 S2 的来源片段、实体转换与逐批删串映射。
-│   │       │   │   │       ├── HtmlSourceText.kt · 节点局部解码、空白折叠与公式顺序消费，保留真实来源及替换关系。
-│   │       │   │   │       ├── HtmlSourceDocument.kt · Jsoup 节点位置映回 S2，边缘裁剪和节点文本来源对齐。
-│   │       │   │   │       └── HtmlStyleMapper.kt · HTML 样式与标签到行内样式及对齐语义的映射。
-│   │       │   │   └── parts/             · 内容块（分段渲染）
-│   │       │   │       ├── MessagePartBlocks.kt · 消息块分组和入场序号、工具回显图配对及卡序号映射。
-│   │       │   │       ├── MessageFold.kt     · 块装箱折叠策略（2026-10-17 三拍立项 → 方案.md〔冻结〕；**2026-11-04 DSH turn-process 语义对齐修订**，用户拍板「该删就删」——块数阈值全撤）：纯派生态不落库——**流式态恒不折**（过程块全直显 = DSH 详细档活轮行为）+ **完成态全收只保最终正文**〔= DSH 的 answer：无 tool-call 的最终内容步；无正文不保底，纯链/中断任务照收，气泡只剩盒头卡〕+ 粘性块〔Image/Document/Summary〕永不进盒保序 + 无块数门槛（单思考链也折，唯一免折 = 盒空）；FoldResult 盒/内联/boxAt 插位/三项计数 + foldKey 稳定键（链块取首步身份、流式尾步增长不变）；9 例单测
-│   │       │   │       ├── FoldedBoxCard.kt   · 盒头卡 + 弹窗（块装箱 UI）：一行摘要卡「已收起 N 块 · 思考 a · 工具 b · 正文 c」点击开 Dialog——项头轻渲染、**点开项才组合真内容**（渲染级懒加载，复用 ThinkingBlock/AssistantBodyBubble）；盒头卡走 surface 收口（foldedBox 槽，玻璃闸开 = 真·毛玻璃）；弹窗 = 独立窗口，壳与内部全部噪点颗粒（foldedBoxDialog 槽 + 局部 config 掐 hazeState，**窗口层不采样**——跨窗 haze 采样降级观感错位，ui-rules §3.11 事实注）；弹窗高度动态（`heightIn(max=屏高×0.78)`+Column+verticalScroll；**窗口解耦**：Dialog 窗口恒为封顶高度（透明区不占视觉）+ 圆角卡窗口内自适应——逐帧 ViewRootImpl.relayoutWindow 根治，动态高度观感保留）；头列表弃 Lazy 回收换普通 Column——LazyColumn 有界约束只会撑满 max；PartBlockItem 共享块渲染器（内联/弹窗/grace 离场三处同源）
-│   │       │   │       ├── RevealBox.kt · 折叠高度动画容器，上报一次手动展开的完整增量与动画停稳。
-│   │       │   │       ├── ManualExpansion.kt · 点击首展的异步就绪、几何记录与测量外一次判定。
-│   │       │   │       ├── ImagePresentation.kt · 图片真实解码尺寸与成功、失败终态。
-│   │       │   │       ├── HomeProcessRecovery.kt · Home 恢复过程段的异步内容与尺寸呈现回执。
-│   │       │   │       ├── ExpansionReadiness.kt · 初次展开内容的独立就绪登记、封口与释放。
-│   │       │   │       ├── TextPart.kt           · 正文块的 Markdown、LaTeX、HTML 与分页参数接线。
-│   │       │   │       ├── NativeSearchSources.kt · 内置搜索来源和 Gemini 现场结果展示
-│   │       │   │       ├── InlineSearchCitations.kt · OpenAI 引用的显示态行内投影
-│   │       │   │       ├── BubbleParts.kt · 助手气泡按顺序渲染过程段、正文、附件和卡片。流式新块与间距在气泡内原位增长。
-│   │       │   │       ├── McpAppProtocol.kt · MCP Apps（SEP-1865）纯 JVM JSON-RPC 2.0 宿主协议引擎与跨源沙箱 iframe 宿主薄壳生成。
-│   │       │   │       ├── McpAppCard.kt · MCP Apps 聊天固定高度入口卡，点击打开全屏沙箱交互容器。
-│   │       │   │       ├── McpAppDialog.kt · MCP Apps 全屏沙箱弹窗：按 `resources/read` 拉取 `ui://` HTML、按 `_meta.ui.csp` 放行 HTTPS 域并运行 JSON-RPC 2.0 双向桥。
-│   │       │   │       ├── FlowProcessRow.kt · 回复内默认折叠的流程过程与子代理状态。
-│   │       │   │       ├── VideoTaskCard.kt · 订阅视频工具回执，展示状态及本地播放。
-│   │       │   │       ├── ComfyImageTaskCard.kt
-│   │       │   │       ├── ProcessFoldRow.kt · 过程标题与按需展开的步骤列表，同次工具调用回填时保留节点和展开状态。
-│   │       │   │       ├── ProcessFoldSteps.kt  · 思考与工具二级折叠，按需读取思考全文，异步解析工具 diff。
-│   │       │   │       ├── DeliverableBar.kt    · **交付栏（2026-11-08 拍板）**：气泡下方、正文与操作行之间的单行胶囊带——只装文件不装图片、仅一行不换行、多条 LazyRow 横滑、点击 FileProvider ACTION_VIEW 打开；空集零占位；表面随「显示消息气泡」门；旧消息流交付卡保留待统一退役
-│   │       │   │       ├── A2uiCardHost.kt · **A2UI 消息级渲染宿主（2026-11-12 M2 跨块编排根基）**：一条消息共享一个 processor（M2.1 修复：住 A2uiCardHostRegistry 进程级寄存表 messageId→host 访问序 LRU 32——出屏不销毁、回屏原样复用〔状态不回炉 + 首帧全高零弹跳〕；applicationContext 入宿主；collectOnce 闸已随 M2.7 退役——收集循环住宿主自己的进程级 scope（init 即启动，官方契约：collectMessages finally 会清空全部面，绝不能挂组合域）；LRU 逐出前 dispose() 释放）+ owner 归属账本（surfaceId→partIndex，各卡只画自己块建的面；**M2.5：值仍是当前绝对下标，各卡每次组合幂等重登记——下标漂移自愈**）+ fed/fedEnvelopes 投喂游标与快照 + rejected 降级账本（**M2.5：三者键 = A2ui 卡序号，不得用绝对 partIndex**——落库丢空白分片会让下标前移，旧账本对不上新下标 ⇒ 重复 createSurface 被拒 ⇒ 回 home/退出重进后卡消失）+ restartEpoch 段重启纪元；regenerate = 新版本行新 id = 新宿主自然重建；插话段重启 = 信封前缀对拍 → resetForRestart() 删旧面清账本全体重喂；拦截器 = A2uiActionInterceptor 官方点（点击 → A2uiActionBus）；basicCatalog 媒体三桩 + **tabs 换自研 `MioA2uiTabs`（M2.9 注入点本就存在）** + Functions(context)〔openUrl 已真开〕
-│   │       │   │       ├── A2uiTabs.kt       · **A2UI Tabs 渲染器（2026-11-14 M2.9，唯一自研 catalog 组件，`[Mio patch]`）**：替换官方 `MaterialA2uiBasicCatalogV1Tabs`——**病根**（官方 alpha02 反汇编实证）= 官方走**固定** `PrimaryTabRow` 把卡片宽**等分给每个 tab**，叠标题 `maxLines=1 + softWrap=false + Ellipsis` ⇒ 窄卡每格 ~45dp、5 个标题全砍成「…」（卡宽本身没写死，= 气泡可用宽）；**修 = 只换容器** `PrimaryScrollableTabRow`（每 tab 自然宽 + 超宽**横向拖动**，`edgePadding=0` 与正文左缘对齐），标题仍单行但不再被等分挤扁，**面板内容照旧往下无限延伸（纵向零改动）**；选中态 rememberSaveable + `a2uiTabIndex(raw,size)` 越界钳制（换面 tabs 变短不钳 = IndexOutOfBounds）+ AnimatedContent 三态转场（220ms 淡入淡出）+ 自绘 Loading/Error 占位（官方 `MaterialA2uiDefaults`/`a2uiAccessibility` 是 Kotlin `internal`，跨模块不可用）；**`TypedContent` 是扩展接收者签名**（`override fun A2uiComponentScope.TypedContent(...)`，按 javap 普通参数抄必报 overrides nothing）；**淘汰条件 = 官方改可滚动即整删 + 撤 basicCatalog 那一行**
-│   │       │   │       ├── A2uiTextField.kt  · **A2UI TextField 渲染器（`[Mio patch]`）**：替换官方 `MaterialA2uiBasicCatalogV1TextField`，卡内输入框派发公共 `EditorTextField`（单行/多行同一件、与全 App 同圆角同配色）；语义照官方：`variant` LongText→12 行封顶内滚 / Number→数字键盘 / Obscured→密码遮蔽，`checks` 与 `validationRegexp` → `isError`+`supportingText`（空串不跳 regexp）；`a2uiKeyboardType`/`a2uiFieldError` 为纯函数（JVM 8 例）；淘汰条件 = 官方开放 TextField 样式注入即整删 + 撤 basicCatalog 那一行
-│   │       │   │       ├── A2uiCard.kt        · 渐进投喂 A2UI 信封，按卡片归属渲染；不完整或解析失败的块显示原文与错误状态
-│   │       │   │       ├── A2uiEnvelopeMapper.kt · 信封（规范 JSON 串）→ 协议消息对象：渲染前最后一跳（androidx 的 A2uiJsonMessageParser 需自供 A2uiJsonReader 实现〔alpha02 无默认件〕，愈合器产物已是规范 JSON——kotlinx 解析直映更薄）；解析失败 = 该信封被拒（卡片降级）；{"path"} 绑定原样保留为 Map；**纵向 List → Column 映射改写（M2.3 崩溃终刀：官方 List(vertical)=LazyColumn 源码实证，children/align 同构、direction 剥除——零限高零崩全量平铺；横向不动）+ healChoicePicker 字面愈合（M2.4：纯字符串 options 升 {label,value}、单字符串 value 包数组——path 绑定不猜）**
-│   │       │   │       ├── ThinkingBlock.kt      · 思考块（隐藏步骤段显隐 = **RevealBox** 裁剪揭示〔2026-10-18 六拍换药：AnimatedVisibility 尺寸动画逐帧变约束重测是卡顿源，观感不变——展开被容器一寸寸露出、收起被挡掉、关完才不渲染〕；外观走表面风格槽 thinking；步骤分派私件 StepItem〔r2：按 ChainStep 分派——思考/工具〔带回显图传 ToolStep〕/无主图兜底 ImageAttachment〕；折叠窗口按 pairToolImages 渲染步计数〔图不渲染时间线行 ⇒ 不占步数，「再显示 N 步」与可见行严格一致〕；**流式展开取证挂点已拆**〔2026-10-18 十八拍结案〕；展开交互先上报读位意图〔2026-11-04 二十一拍改 rememberReadingToken：用户点开/收起成对 begin/end，观察器①②与意图④全让路；默认展开 autoCollapse=false 不误计〕）
-│   │       │   │       ├── ThinkingStepRow.kt    · 时间线步骤行，显示图标、标题、补充信息与可折叠详情。
-│   │       │   │       ├── ReasoningContent.kt   · 思考正文（2026-11-04 二十一拍自 ReasoningStep.kt 拆出守 300 硬门）：预览态底部渐变淡出 + 限高 100dp + 可滚动；预览内容挂 trackListTouch 供尾钉「按下即冻结」电平；展开态不钳、animateContentSize 在 Surface 内侧
-│   │       │   │       ├── ReasoningText.kt      · 思考纯文本流式排版，按实际折行冻结长段，复用稳定段的测量与绘制层。
-│   │       │   │       ├── ReasoningStep.kt      · 推理步骤（灯泡图标/标题三分支/右侧耗时三私件）：预览钳制闩锁（手动收起不钳全量起收、自动收起保持钳）；生成中自动预览、结束自动收起（previewDetached 时不收）；手动展开/内层被划走 = rememberReadingToken 读位（供折盒延后）；预览尾钉拆 ReasoningPreviewTailPin、正文拆 ReasoningContent.kt；2026-11-05 重构：RenderCommitTick 打点与 collapseIntent 收缩意图上报已随指令机器退役
-│   │       │   │       ├── ToolStep.kt           · 工具步骤（icon/label lambda 为 ToolStepIcon/ToolStepLabel 私件，呼吸动画取值留本件——**十五拍 C 路根治：alpha 以 `State<Float>` 不读值 + 全行 `graphicsLayer { alpha = …value }`（layer 块内读 = 只失效该层重绘、每 vsync 零重组；旧组合态读 = 2~4 次/帧重组，帧实测流式 worst 帧共犯）**，完成后恒 1f 静态；行尾 diff 徽章 `+N −M`〔extra 槽 = ToolDiffBadge，running 态无 arguments 不渲染〕；详情面板两档化 Hidden/Expanded〔回显图异步长高不塌缩〕：变更预览〔workenv 四件红绿块 → ToolDiff.kt〕置顶 + 请求参数 + 响应内容 + 回显图〔r2：pairToolImages 配对，与用户发图同款 ImageAttachment〕，时间线不独立成块，有内容即 expandable；分区壳唯一同形容器 ToolSection〔r1 泛化 content: @Composable——标题样式/间距单点〕+ ToolJsonSection 薄壳〔JSON 段专用〕；**2026-10-23 两分区件拆出 ToolResultSections.kt**（本文件曾触 300 硬门））
-│   │       │   │       ├── ToolResultSections.kt   · 工具分区与展开回执，内容准备交给 contentui，代码预览、复制和全文使用同一完整稿。
-│   │       │   │       ├── ToolDiff.kt           · 识别支持的工具并解码参数，产出截断的差异内容和完整计数。
-│   │       │   │       ├── ToolDiffBlock.kt       · 工具 diff 渲染件（同方案）：ToolDiffBlock 红绿行块——全宽背景 + 行首 +/- 符号 + 等宽 12sp/16sp + 横向滚动〔IntrinsicSize.Max 钉列宽防锯齿〕，容器复用 codeBlock 风格槽同质感同圆角，长按复制〔「已复制」绿条通道对齐代码块〕，截断尾注 + 覆盖写标注（Kind 派生）；DiffLineRow 行件自管色（按行种类读红绿档，调用点零颜色知识）；ToolDiffBadge 行尾徽章（labelSmall 染色、零值省略、不撑行高）；配色 = ExtendColors 红绿档 slot1 底 + slot8 字〔明暗同索引对称，零新增色板〕）
-│   │       │   │       ├── ReplyImageAttachment.kt · 自动配图末尾显示与增长动画。
-│   │       │   │       ├── CloudImageAttachment.kt · 旧云图缩略图、用户图片比例布局、重试及共享预览。
-│   │       │   │       ├── AttachmentContent.kt · 图片、文件卡及点击预览。已发用户图使用窗口宽高等比布局。
-│   │       │   │       ├── SummaryBlock.kt     · 压缩摘要卡（方案 → design/功能/上下文压缩/方案.md）：只读卡片——Settings_ContextCompress 图标 +「上下文摘要」+ ≈N token（estimateTokens 现算）+ 右箭头展开收起（rememberSaveable；二十一拍展开 = rememberReadingToken(active = expanded && userToggled)，流式期不被下一 chunk 拽走；userToggled 防进程重启后把恢复的展开态误当读位），hint 恒显，展开后 TextPart 渲染摘要正文（三开关与气泡同源；外观走表面风格槽 summary）；⚠ 永不接删除等写操作（parent_id CASCADE 连带删整段下游 = 唯一丢用户数据处，见 MessageActions 特判）
-│   │       │   │       ├── ChatPartsDimens.kt    · 内容块共享尺寸
-│   │       │   │       └── richtext/            · 富文本渲染
-│   │       │   │           ├── MarkdownText.kt       · 渲染普通正文，合并流式增量并维持交接期间的可见范围。纯文本路径对整段应用所选字体组。
-│   │       │   │           ├── StreamingMarkdownArtifact.kt · 合并流式解析并保留最近就绪产物与恢复快照。
-│   │       │   │           ├── BodyPaging.kt         · 超长正文按块分页，每页按块数和字符预算推进。
-│   │       │   │           ├── RestoredMarkdownSection.kt · 渲染指定范围的 Markdown 块，保持句段间距。
-│   │       │   │           ├── BodyLoadMoreRow.kt     · 正文点击续页入口，工具长输出支持自动续载。
-│   │       │   │           ├── BodyStreamingLocal.kt · 正文流式状态、等待完成产物的回复及完整正文显示范围。
-│   │       │   │           ├── MessageSurfaceLocal.kt · `LocalMessageSurfaceVisible` + `SurfaceStyle.respectMessageSurface()`：「显示消息气泡」在消息内**全部表面**上的统一作用点（MessageBubble provide config.messageBubble）；门关 = `untinted()`（玻璃转无色玻璃 / 颗粒平涂转完全隐身），组件签名零改动；**独立窗口（盒子弹窗/工具面板）必须重设为 true**，自绘面（不走 surface 收口的富内容卡/文件附件）须单独读门 —— 详见 design/功能/消息气泡显隐/方案.md
-│   │       │   │           ├── MarkdownBlocks.kt     · 按 Markdown 块类型分派标题、列表、引用、代码和段落，列表标记与正文使用相同的字体选择规则。
-│   │       │   │           ├── MarkdownCodeBlocks.kt · Markdown 围栏源码和预览提取。HTML 源码块带全量复制和全屏入口。
-│   │       │   │           ├── MarkdownHtmlContainer.kt · 原生 HTML 块容器（与 MarkdownBlocks.kt 配套）：HtmlContainerTags（div/section 族 9 个）+ HtmlDispatchBlockTags（可独立成块标签全集，混排分派与兜底判定共用）+ hasBlockChildren 纯函数（JVM 可测）+ HtmlBlockContainer（混排内容按行内 run 合并 + 块级子递归分派，style text-align 两路生效；#40：flushInline 纯空白 run 整段丢弃 + 边缘 trim（HtmlWhitespace.runNodes），Paragraph 侧 trimEdges 关闭防双扣；**子块 spacedBy(12dp)**）
-│   │       │   │           ├── MarkdownDetails.kt    · <details>+<summary> 折叠卡：detailsParts 拆解（首 summary = 标题 / open = 默认展开 / 余归折叠体）+ 折叠卡 Composable（箭头旋转 + rememberSaveable + animateContentSize，外观与折叠动画对齐思考卡；**二十一拍**：用户点开才计读位电平〔rememberReadingToken(active = expanded && userToggled)〕，openByDefault 不误计；折叠体可递归嵌套块，**子块 spacedBy(12dp)** #40），外观走表面风格槽 details（同代码块），仅 htmlEnabled 进入、关则剥壳；标题行 DetailsHeaderRow 私件
-│   │       │   │           ├── MarkdownInline.kt     · 行内**分段与分派**（2026-11-01 拆出文本构建守 300 硬门）：DOM inline 节点 → 单条 AnnotatedString（粗斜体/删除线/行内代码/链接/数学占位）；#40 HTML 空白语义：文本节点 = **collapseText(wholeText)**（换行保真：\n=换行永不折空格、2+ \n 封顶 1 空行、纯空格 run 折 1；DOM wholeText 仍逐字=守恒/导出真相）、br=append('\n') 永生；Paragraph 入口带**边缘 trim**（HtmlWhitespace.trimEdges，flush 场景 trimEdges=false 防双扣）；htmlEnabled 白名单行内 HTML 带样式渲染、余剥壳；splitByImages 按顶层 img 切段（升块级 MarkdownImageBlock，appendInline 保 alt 兜底；分段列 4dp）；测量器与文本构建同住 MarkdownParagraphText.kt（屏级共享 LocalLatexMeasurer 优先，Preview 回落自建）
-│   │       │   │           ├── MarkdownParagraphText.kt · 构建带链接、强调、代码及公式占位的行内文本，向普通字符应用正文字体并复用段落缓存。
-│   │       │   │           ├── RichNodeIndex.kt       · 生成 Markdown 行内与块级内容签名，区分字面文本、DOM 元素与公式。
-│   │       │   │           ├── RichInlineCache.kt     · 缓存富文本段落及行内占位，缓存键包含字体组、内容标识、排版样式、颜色与公式测量器。
-│   │       │   │           ├── HtmlStyleExtractor.kt · ST `encodeStyleTags` 对等物（**字符串阶段先摘**，解析器不得有机会吞）：闭合 `<style>` 提 CSS 并整段摘除（非贪婪）/ 闭合 `<script>` 连内容剔（DOMPurify 行为）/ **未闭合只摘标签、内容留正文**（守「绝不丢正文」）⇒ ExtractedMarkup(html, css, anomalies)
-│   │       │   │           ├── HtmlDisplaySanitizer.kt · 显示端清洗（ST `DOMPurify.sanitize` KEEP_CONTENT 等价，台账 #33 问题二）：head 子节点前移进 body / style·script 兜底（未闭合区**显式转文本**——DataNode 内容渲染器不迭代）/ 渲染不认的标签剥壳留文本 / **不碰任何空白字符**（#40：DOM=源真相，折叠与 trim 全在渲染层 HtmlWhitespace 完成）/ **文本守恒兜底**（应可见−可视 > 300 且可视不足 1/3 ⇒ fallback，调用方换纯文本文档）；产出 SanitizedDisplay(css / expectedText / visibleText / anomalies / fallback)
-│   │       │   │           ├── HtmlWhitespace.kt     · HTML 空白语义结算（全局 #40，2026-10-16；**DOM 不被改写**，折叠全在渲染层、换副本）：用户裁定「跟 MT 管理器一样」+ 真机修正「换行是内容」；#39 修对的三样保留（br 永生 / markdown 软换行→br 管线不动 / 守恒不吞字），终态语义：**行内换行保真**（collapseText：1 个 \n=1 换行永不折空格〔text() 折 \n = #38 原 bug，真机当日修正〕、2+ \n 封顶 1 空行、纯空格 run 折 1）+ **纯空白节点不渲染** + **边缘 trim 且穿入未知行内元素**（trimEdge 边界向内走：折空 T 跳过、裸 summary 类标签深克隆削其内部首/末 T〔test-mc.md 病灶〕、块级子/br/img/代码族止步）+ **块距全走样式**（根/容器/引用/折叠体 12dp、列表松 12/紧 4、hr 素线）；runNodes = 空白 run 丢弃 + trimEdges；trimEdges（Paragraph 入口默认，flush 场景关闭防双扣）/ collapseText（行内折算，生产表达式）
-│   │       │   │           ├── HtmlStyle.kt          · HTML CSS 内联样式子集（纯数据 JVM 可测）：style 白名单七属性 + #hex 3/4/6/8 位（8 位重排为 AARRGGBB）与约 40 具名色（rgb()/hsl() 回落继承色）+ font-size 多单位换算 + WCAG 暗色校正（低对比硬编码色向白/黑小步混色保色相，带背景色则以自身背景计算）+ blockSpanStyle/styleTextAlign 块级入口 → SpanStyle
-│   │       │   │           ├── MarkdownCodeBlock.kt · 源码预览、全文入口、HTML 动作及原位选字布局命中。
-│   │       │   │           ├── CodeViewer.kt     · **完整代码查看器（2026-11-09 P0）**：>50 行代码块的全屏阅读面——Dialog 全屏不占路由、壳走 FoldedBoxDialog 槽（独立窗口恒颗粒 §3.11）、标题行（语言·行数 + 复制全量〔ClipboardManager + Snackbar 回音〕+ 关闭）、行号列固定 + 代码横滚共用一条纵滚（等宽同 lineHeight 逐行对齐）、着色复用 rememberHighlightedAsync；v1 = 显示/滚动/复制，查找/换行开关后补
-│   │       │   │           ├── CodeHighlightText.kt  · 高亮渲染层：唯一组合入口 rememberHighlightedAsync（异步化：缓存命中/空串/超长 = 同步终值零闪烁，未命中先纯文本占位、Default 侧补色，三层退化不变；去抖：增长期至多每 250ms 刷一版追踪 + 稳定 50ms 出终版——两档判据 = 距上次 tokenize ≥250ms 立即刷、否则 delay(50) 被键变更取消即零 tokenize；上限 = 50000〔2026-11-08 自 8192 抬升：tokenize/建串恒在 Default 后台，上限只护怪物块的布局/内存；撤分页后整块超限曾连坐着色消失〕，lastTokenizeAt = 无键 remember 计时器跨 code 变更存活）+ token→AnnotatedString（Plain append、Styled withStyle）+ styleForScopeTier（scope 父回退、耗尽 fallback）+ styleForScope（scope→SpanStyle）→ 结果经 HighlightCache（线程安全）；引擎单例 = 文件级 by lazy
-│   │       │   │           ├── HighlightCache.kt     · 高亮结果出组合 LRU 缓存（与 MarkdownParseCache 同走 core:model 的 SynchronizedLruCache 原语）：键 = (代码, 语言, 调色板)，值 = AnnotatedString，MAX_ENTRIES=128（2.5 页代码块量级，2026-10-14 自 32 扩容；access-order 与单锁都在原语内）；⚠ 键含整张调色板而非 isDark——调色板 fallback 槽位取当前主题 onSurface，仅明暗分桶会串色；解决 LazyColumn 离屏回收后回滚主线程冷重算
-│   │       │   │           ├── MarkdownImageBlock.kt · 块级图片（外框走表面风格槽 imageBlock 同代码块 + Coil SubcomposeAsyncImage：loading = 160dp 定高 ShimmerBox 占位、failure = 居中 Composer_Image 图标——无占位则 painter 尺寸未知外框塌成扁条；整框点击 → ImagePreviewDialog 全屏预览）；Coil 图体为 ImageBlockAsyncImage 私件、框壳留本件
-│   │       │   │           ├── ImagePreviewDialog.kt · 聊天读位管理与共用全屏图片预览接线。
-│   │       │   │           ├── MarkdownTable.kt      · 消费表格模型，按自然列宽和实际列宽完成单元格布局。
-│   │       │   │           ├── MarkdownMath.kt       · GFM 风味覆盖（段内 EOL→<br />，对齐 ST breaks:true）+ 数学抽取（$$/$ → 占位符；**2026-11-09 边界修复**：$…$ 三条件 = 开$后非空白+内容尾非空白+闭$后不跟$/数字〔$5…$10 货币不误抽，$x$2 取舍退化〕+ \$ 转义奇偶判定 + CODE_REGEX 补~~~围栏与流式半围栏护串尾；缩进代码块不设防 = 已知取舍；vendored MathParser 同日自 GFM 解析链摘挂，本预抽取 = 公式定位唯一路径）+ 行内占位合并（appendMathAware/appendMathInline：LatexInlineMeasurer 同源测量，失败 null → 字面回退不静默吞）+ holdTrailingHalfTag 流式半截标签防闪（入口截尾未闭合标签片段，防 jsoup 自动补全闪一帧；裸 <、a<b、<中文不误伤）+ **protectFenceLines 围栏行保护**（2026-10-12，见 MarkdownFenceProtect.kt）；解析日志加 DEBUG 闸
-│   │       │   │           ├── MarkdownFenceProtect.kt · 围栏行保护（2026-10-12 真机实证根修 + 变体扫描补严）：CommonMark HTML 块（type 6 名册〔允许同行还有内容，如 `<div>x</div>`〕/ type 7 任意标签独占一行）**止于空行**，块内一切都是裸 HTML ⇒ 紧随的 ```html 围栏行被吞、**围栏从未开启 ⇒ 整份 HTML 没被装进代码块**（真机形态 `…\n</maintext>\n```html\n<!DOCTYPE html>…`：文档头/yaml 段留在块外 ⇒ **前段纯文本 + 无语言缩进代码块 + 尾围栏字面量**，日志 `top=[maintext,pre] lang=[] head=[</script>…]`）——治法 = 行级单遍，HTML 块态下遇缩进 ≤3 的围栏行先补空行再放行（纯结构操作，围栏本就可打断段落 ⇒ 对既有正确内容零影响；判定前 trimEnd 吸收行尾空格/CRLF）；围栏内 / 未闭合 raw-text（script/style/pre/textarea）内一律原样透传；**覆盖 = 「止于空行」的 type 6/7 全部成因**（真机案即此；未闭合 raw-text 属人工构造、不臆造闭合标签）；纯函数、JVM 可测（MarkdownFenceProtectTest + FenceProtectVariantProbe 30 余变体扫描）
-│   │       │   │           ├── FinalMarkdownCache.kt · 完成态正文后台加载、解析与落仓，窗口持有已接入产物。
-│   │       │   │           ├── PresentedStreamArtifact.kt · 按消息和 part 跟踪在屏流式正文的最近一次解析，供匹配的定稿复用。
-│   │       │   │           ├── FinalMarkdownCodec.kt · 序列化终版清洗块树、公式表和分页边界。
-│   │       │   │           ├── CachedPreparedMarkdown.kt · 通过已换肤和已解析的内存产物恢复当前消息正文。
-│   │       │   │           ├── FinalMarkdownDiskStore.kt · 16 MiB 文件索引、临时写入预算与淘汰。
-│   │       │   │           ├── MarkdownParseCache.kt · 内存复用只读 DOM、代码与表格模型和分页元数据。
-│   │       │   │           ├── MarkdownSelectionDocument.kt · 从完整显示 Markdown 生成系统全选的剪贴板文本。
-│   │       │   │           ├── MarkdownPreheat.kt · 视口窗口顺序及开场白后台解析。
-│   │       │   │           ├── MathText.kt           · 公式渲染薄壳（委托 core:renderengine 适配层 LatexFormula = huarangmeng/latex 引擎）
-│   │       │   │           ├── MathBlock.kt          · 块公式（居中 + 横向滚动）
-│   │       │   │           └── richcontent/         · 富内容渲染（快照+激活，方案 → design/功能/富内容渲染/方案.md；D17 全归 feature:chat）
-│   │       │   │               ├── RichContentModels.kt · 块身份、Mermaid SVG 快照、HTML 原文及 SVG 全屏请求的数据契约。
-│   │       │   │               ├── RichContentMemoryGate.kt · **内存压力公共门**（T13：app 壳 onTrimMemory 转发进来；宿主 init 自注册——不对 Koin 解析〔解析即建实例反破惰性〕；未装配 = 无可释放 = 零动作；阶梯本体在宿主 onTrimMemory）
-│   │       │   │               ├── RichContentRoute.kt · HTML 和 htm 使用源码块。Mermaid 按设置进入 SVG 快照管线。
-│   │       │   │               ├── RichContentLocals.kt · 消息块身份、Mermaid 协调器及全屏请求的组合局部。
-│   │       │   │               ├── RichContentBlockCard.kt · Mermaid 快照列表卡。等待、成功及失败源码降级。
-│   │       │   │               ├── RichSnapshotFace.kt · Mermaid SVG 显示面，支持复制源码和全屏查看。
-│   │       │   │               ├── RichSnapshotFaces.kt · 以 Coil SVG 解码显示 Mermaid 快照。
-│   │       │   │               ├── RichContentCoordinator.kt · Mermaid 快照串行队列、去抖、代次检查及磁盘恢复。
-│   │       │   │               ├── RichContentPreheat.kt · 沿普通正文就绪窗口恢复 Mermaid SVG 快照和宽高比。
-│   │       │   │               ├── RichShellProtocol.kt · A 壳数据通道协议编解码（kotlinx.serialization 纯 JVM）：请求与三态回执
-│   │       │   │               ├── MermaidThemeVariables.kt · ColorScheme → mermaid themeVariables 映射
-│   │       │   │               ├── MermaidShellEngine.kt · 通过离线 WebView 壳加载 Mermaid 并返回 SVG。
-│   │       │   │               ├── RichAspectIndex.kt · 快照宽高比内存索引（language|sourceHash → 宽/高，无锁读）
-│   │       │   │               ├── RichContentSnapshotStore.kt · Mermaid SVG、尺寸和索引缓存。已有缓存文件沿用磁盘预算清扫。
-│   │       │   │               ├── CachedRichRenderEngine.kt · SVG 快照缓存装饰，命中即返回，未命中委托引擎。
-│   │       │   │               ├── RichContentHost.kt · 共享 WebView、Mermaid 快照和按需全屏查看的会话宿主（复用 core:websandbox 桥/视口/释放）。
-│   │       │   │               ├── RichActivationSession.kt · 全屏窗口装载时序、视觉就绪、刷新、错误重试和关闭结算。
-│   │       │   │               ├── RichContentWebViewClient.kt · 基于 `SandboxWebViewClient` 的双虚拟域与本地 CDN 资产拦截适配。
-│   │       │   │               ├── RichContentWebViewFactory.kt · 委托 `createSandboxWebView` 的实例包装与外部浏览器临时导出。
-│   │       │   │               ├── RichContentWebViewWiring.kt · 共享 WebView 装配、资产域及全屏 HTML 供源。
-│   │       │   │               ├── RichContentAssetMap.kt · Mermaid 壳域、HTML 虚拟域及本地 CDN 资产映射。
-│   │       │   │               └── RichContentActivationLayer.kt · 全屏 WebView 对话框，支持 HTML 原文和 Mermaid SVG。
+│   │       │   │   ├── document/
+│   │       │   │   │   └── DocumentIdentity.kt · 聊天逻辑 part 身份与空白过滤映射。
+│   │       │   │   ├── parts/
+│   │       │   │   │   ├── MessagePartBlocks.kt · 消息块分组和入场序号、工具回显图配对及卡序号映射。
+│   │       │   │   │   ├── RevealBox.kt · 聊天展开事务到公共动画几何的适配。
+│   │       │   │   │   ├── ManualExpansion.kt · 点击首展的异步就绪、几何记录与测量外一次判定。
+│   │       │   │   │   ├── ImagePresentation.kt · 图片真实解码尺寸与成功、失败终态。
+│   │       │   │   │   ├── HomeProcessRecovery.kt · Home 恢复过程段的异步内容与尺寸呈现回执。
+│   │       │   │   │   ├── TextPart.kt · 正文块的 Markdown、LaTeX、HTML 与分页参数接线。
+│   │       │   │   │   ├── NativeSearchSources.kt · 内置搜索来源和 Gemini 现场结果展示
+│   │       │   │   │   ├── InlineSearchCitations.kt · OpenAI 引用的显示态行内投影
+│   │       │   │   │   ├── BubbleParts.kt · 助手气泡按顺序渲染过程段、正文、附件和卡片。流式新块与间距在气泡内原位增长。
+│   │       │   │   │   ├── McpAppProtocol.kt · MCP Apps（SEP-1865）纯 JVM JSON-RPC 2.0 宿主协议引擎与跨源沙箱 iframe 宿主薄壳生成。
+│   │       │   │   │   ├── McpAppCard.kt · MCP Apps 聊天固定高度入口卡，点击打开全屏沙箱交互容器。
+│   │       │   │   │   ├── McpAppDialog.kt · MCP Apps 全屏沙箱弹窗：按 `resources/read` 拉取 `ui://` HTML、按 `_meta.ui.csp` 放行 HTTPS 域并运行 JSON-RPC 2.0 双向桥。
+│   │       │   │   │   ├── FlowProcessRow.kt · 回复内默认折叠的流程过程与子代理状态。
+│   │       │   │   │   ├── VideoTaskCard.kt · 订阅视频工具回执，展示状态及本地播放。
+│   │       │   │   │   ├── ComfyImageTaskCard.kt · 内容语法测试辅助。
+│   │       │   │   │   ├── ProcessFoldRow.kt · 过程标题与按需展开的步骤列表，同次工具调用回填时保留节点和展开状态。
+│   │       │   │   │   ├── ProcessFoldSteps.kt · 思考与工具二级折叠，按需读取思考全文，异步解析工具 diff。
+│   │       │   │   │   ├── DeliverableBar.kt · **交付栏（2026-11-08 拍板）**：气泡下方、正文与操作行之间的单行胶囊带——只装文件不装图片、仅一行不换行、多条 LazyRow 横滑、点击 FileProvider ACTION_VIEW 打开；空集零占位；表面随「显示消息气泡」门；旧消息流交付卡保留待统一退役
+│   │       │   │   │   ├── A2uiCardHost.kt · **A2UI 消息级渲染宿主（2026-11-12 M2 跨块编排根基）**：一条消息共享一个 processor（M2.1 修复：住 A2uiCardHostRegistry 进程级寄存表 messageId→host 访问序 LRU 32——出屏不销毁、回屏原样复用〔状态不回炉 + 首帧全高零弹跳〕；applicationContext 入宿主；collectOnce 闸已随 M2.7 退役——收集循环住宿主自己的进程级 scope（init 即启动，官方契约：collectMessages finally 会清空全部面，绝不能挂组合域）；LRU 逐出前 dispose() 释放）+ owner 归属账本（surfaceId→partIndex，各卡只画自己块建的面；**M2.5：值仍是当前绝对下标，各卡每次组合幂等重登记——下标漂移自愈**）+ fed/fedEnvelopes 投喂游标与快照 + rejected 降级账本（**M2.5：三者键 = A2ui 卡序号，不得用绝对 partIndex**——落库丢空白分片会让下标前移，旧账本对不上新下标 ⇒ 重复 createSurface 被拒 ⇒ 回 home/退出重进后卡消失）+ restartEpoch 段重启纪元；regenerate = 新版本行新 id = 新宿主自然重建；插话段重启 = 信封前缀对拍 → resetForRestart() 删旧面清账本全体重喂；拦截器 = A2uiActionInterceptor 官方点（点击 → A2uiActionBus）；basicCatalog 媒体三桩 + **tabs 换自研 `MioA2uiTabs`（M2.9 注入点本就存在）** + Functions(context)〔openUrl 已真开〕
+│   │       │   │   │   ├── A2uiTabs.kt · **A2UI Tabs 渲染器（2026-11-14 M2.9，唯一自研 catalog 组件，`[Mio patch]`）**：替换官方 `MaterialA2uiBasicCatalogV1Tabs`——**病根**（官方 alpha02 反汇编实证）= 官方走**固定** `PrimaryTabRow` 把卡片宽**等分给每个 tab**，叠标题 `maxLines=1 + softWrap=false + Ellipsis` ⇒ 窄卡每格 ~45dp、5 个标题全砍成「…」（卡宽本身没写死，= 气泡可用宽）；**修 = 只换容器** `PrimaryScrollableTabRow`（每 tab 自然宽 + 超宽**横向拖动**，`edgePadding=0` 与正文左缘对齐），标题仍单行但不再被等分挤扁，**面板内容照旧往下无限延伸（纵向零改动）**；选中态 rememberSaveable + `a2uiTabIndex(raw,size)` 越界钳制（换面 tabs 变短不钳 = IndexOutOfBounds）+ AnimatedContent 三态转场（220ms 淡入淡出）+ 自绘 Loading/Error 占位（官方 `MaterialA2uiDefaults`/`a2uiAccessibility` 是 Kotlin `internal`，跨模块不可用）；**`TypedContent` 是扩展接收者签名**（`override fun A2uiComponentScope.TypedContent(...)`，按 javap 普通参数抄必报 overrides nothing）；**淘汰条件 = 官方改可滚动即整删 + 撤 basicCatalog 那一行**
+│   │       │   │   │   ├── A2uiTextField.kt · **A2UI TextField 渲染器（`[Mio patch]`）**：替换官方 `MaterialA2uiBasicCatalogV1TextField`，卡内输入框派发公共 `EditorTextField`（单行/多行同一件、与全 App 同圆角同配色）；语义照官方：`variant` LongText→12 行封顶内滚 / Number→数字键盘 / Obscured→密码遮蔽，`checks` 与 `validationRegexp` → `isError`+`supportingText`（空串不跳 regexp）；`a2uiKeyboardType`/`a2uiFieldError` 为纯函数（JVM 8 例）；淘汰条件 = 官方开放 TextField 样式注入即整删 + 撤 basicCatalog 那一行
+│   │       │   │   │   ├── A2uiCard.kt · 渐进投喂 A2UI 信封，按卡片归属渲染；不完整或解析失败的块显示原文与错误状态
+│   │       │   │   │   ├── A2uiEnvelopeMapper.kt · 信封（规范 JSON 串）→ 协议消息对象：渲染前最后一跳（androidx 的 A2uiJsonMessageParser 需自供 A2uiJsonReader 实现〔alpha02 无默认件〕，愈合器产物已是规范 JSON——kotlinx 解析直映更薄）；解析失败 = 该信封被拒（卡片降级）；{"path"} 绑定原样保留为 Map；**纵向 List → Column 映射改写（M2.3 崩溃终刀：官方 List(vertical)=LazyColumn 源码实证，children/align 同构、direction 剥除——零限高零崩全量平铺；横向不动）+ healChoicePicker 字面愈合（M2.4：纯字符串 options 升 {label,value}、单字符串 value 包数组——path 绑定不猜）**
+│   │       │   │   │   ├── ThinkingStepRow.kt · 时间线步骤行，显示图标、标题、补充信息与可折叠详情。
+│   │       │   │   │   ├── ReasoningContent.kt · 思考正文（2026-11-04 二十一拍自 ReasoningStep.kt 拆出守 300 硬门）：预览态底部渐变淡出 + 限高 100dp + 可滚动；预览内容挂 trackListTouch 供尾钉「按下即冻结」电平；展开态不钳、animateContentSize 在 Surface 内侧
+│   │       │   │   │   ├── ReasoningText.kt · 思考纯文本流式排版，按实际折行冻结长段，复用稳定段的测量与绘制层。
+│   │       │   │   │   ├── ToolResultSections.kt · 工具分区、公共代码内容和实际展开就绪接线。
+│   │       │   │   │   ├── ToolDiff.kt · 识别支持的工具并解码参数，产出截断的差异内容和完整计数。
+│   │       │   │   │   ├── ToolDiffBlock.kt · 工具 diff 渲染件（同方案）：ToolDiffBlock 红绿行块——全宽背景 + 行首 +/- 符号 + 等宽 12sp/16sp + 横向滚动〔IntrinsicSize.Max 钉列宽防锯齿〕，容器复用 codeBlock 风格槽同质感同圆角，长按复制〔「已复制」绿条通道对齐代码块〕，截断尾注 + 覆盖写标注（Kind 派生）；DiffLineRow 行件自管色（按行种类读红绿档，调用点零颜色知识）；ToolDiffBadge 行尾徽章（labelSmall 染色、零值省略、不撑行高）；配色 = ExtendColors 红绿档 slot1 底 + slot8 字〔明暗同索引对称，零新增色板〕）
+│   │       │   │   │   ├── ReplyImageAttachment.kt · 自动配图末尾显示与增长动画。
+│   │       │   │   │   ├── CloudImageAttachment.kt · 旧云图缩略图、用户图片比例布局、重试及共享预览。
+│   │       │   │   │   ├── AttachmentContent.kt · 图片、文件卡及点击预览。已发用户图使用窗口宽高等比布局。
+│   │       │   │   │   ├── SummaryBlock.kt · 压缩摘要卡（方案 → design/功能/上下文压缩/方案.md）：只读卡片——Settings_ContextCompress 图标 +「上下文摘要」+ ≈N token（estimateTokens 现算）+ 右箭头展开收起（rememberSaveable；二十一拍展开 = rememberReadingToken(active = expanded && userToggled)，流式期不被下一 chunk 拽走；userToggled 防进程重启后把恢复的展开态误当读位），hint 恒显，展开后 TextPart 渲染摘要正文（三开关与气泡同源；外观走表面风格槽 summary）；⚠ 永不接删除等写操作（parent_id CASCADE 连带删整段下游 = 唯一丢用户数据处，见 MessageActions 特判）
+│   │       │   │   │   ├── ChatPartsDimens.kt · 内容块共享尺寸
+│   │       │   │   │   ├── richtext/
+│   │       │   │   │   │   ├── MarkdownText.kt · 聊天正文宿主，连接公共显示稿、历史分页与实际布局回执。
+│   │       │   │   │   │   ├── StreamingMarkdownArtifact.kt · 聊天内容身份及在屏终稿源登记，准备与提交归公共会话。
+│   │       │   │   │   │   ├── RestoredMarkdownSection.kt · 渲染指定范围的 Markdown 块，保持句段间距。
+│   │       │   │   │   │   ├── BodyLoadMoreRow.kt · 正文点击续页入口，工具长输出支持自动续载。
+│   │       │   │   │   │   ├── MarkdownCodeBlocks.kt · Markdown 围栏源码和预览提取。HTML 源码块带全量复制和全屏入口。
+│   │       │   │   │   │   ├── ImagePreviewDialog.kt · 聊天读位管理与共用全屏图片预览接线。
+│   │       │   │   │   │   ├── FinalMarkdownCache.kt · 完成态正文后台加载、解析与落仓，窗口持有已接入产物。
+│   │       │   │   │   │   ├── CachedPreparedMarkdown.kt · 通过已换肤和已解析的内存产物恢复当前消息正文。
+│   │       │   │   │   │   ├── MarkdownSelectionDocument.kt · 从完整显示 Markdown 生成系统全选的剪贴板文本。
+│   │       │   │   │   │   ├── MarkdownPreheat.kt · 视口窗口顺序及开场白后台解析。
+│   │       │   │   │   │   ├── richcontent/
+│   │       │   │   │   │   │   ├── RichContentModels.kt · 块身份、Mermaid SVG 快照、HTML 原文及 SVG 全屏请求的数据契约。
+│   │       │   │   │   │   │   ├── RichContentMemoryGate.kt · **内存压力公共门**（T13：app 壳 onTrimMemory 转发进来；宿主 init 自注册——不对 Koin 解析〔解析即建实例反破惰性〕；未装配 = 无可释放 = 零动作；阶梯本体在宿主 onTrimMemory）
+│   │       │   │   │   │   │   ├── RichContentRoute.kt · HTML 和 htm 使用源码块。Mermaid 按设置进入 SVG 快照管线。
+│   │       │   │   │   │   │   ├── RichContentLocals.kt · 消息块身份、Mermaid 协调器及全屏请求的组合局部。
+│   │       │   │   │   │   │   ├── RichContentBlockCard.kt · Mermaid 快照列表卡。等待、成功及失败源码降级。
+│   │       │   │   │   │   │   ├── RichSnapshotFace.kt · Mermaid SVG 显示面，支持复制源码和全屏查看。
+│   │       │   │   │   │   │   ├── RichSnapshotFaces.kt · 以 Coil SVG 解码显示 Mermaid 快照。
+│   │       │   │   │   │   │   ├── RichContentCoordinator.kt · Mermaid 快照串行队列、去抖、代次检查及磁盘恢复。
+│   │       │   │   │   │   │   ├── RichContentPreheat.kt · 沿普通正文就绪窗口恢复 Mermaid SVG 快照和宽高比。
+│   │       │   │   │   │   │   ├── RichShellProtocol.kt · A 壳数据通道协议编解码（kotlinx.serialization 纯 JVM）：请求与三态回执
+│   │       │   │   │   │   │   ├── MermaidThemeVariables.kt · ColorScheme → mermaid themeVariables 映射
+│   │       │   │   │   │   │   ├── MermaidShellEngine.kt · 通过离线 WebView 壳加载 Mermaid 并返回 SVG。
+│   │       │   │   │   │   │   ├── RichAspectIndex.kt · 快照宽高比内存索引（language|sourceHash → 宽/高，无锁读）
+│   │       │   │   │   │   │   ├── RichContentSnapshotStore.kt · Mermaid SVG、尺寸和索引缓存。已有缓存文件沿用磁盘预算清扫。
+│   │       │   │   │   │   │   ├── CachedRichRenderEngine.kt · SVG 快照缓存装饰，命中即返回，未命中委托引擎。
+│   │       │   │   │   │   │   ├── RichContentHost.kt · 共享 WebView、Mermaid 快照和按需全屏查看的会话宿主（复用 core:websandbox 桥/视口/释放）。
+│   │       │   │   │   │   │   ├── RichActivationSession.kt · 全屏窗口装载时序、视觉就绪、刷新、错误重试和关闭结算。
+│   │       │   │   │   │   │   ├── RichContentWebViewClient.kt · 基于 `SandboxWebViewClient` 的双虚拟域与本地 CDN 资产拦截适配。
+│   │       │   │   │   │   │   ├── RichContentWebViewFactory.kt · 委托 `createSandboxWebView` 的实例包装与外部浏览器临时导出。
+│   │       │   │   │   │   │   ├── RichContentWebViewWiring.kt · 共享 WebView 装配、资产域及全屏 HTML 供源。
+│   │       │   │   │   │   │   ├── RichContentAssetMap.kt · Mermaid 壳域、HTML 虚拟域及本地 CDN 资产映射。
+│   │       │   │   │   │   │   └── RichContentActivationLayer.kt · 全屏 WebView 对话框，支持 HTML 原文和 Mermaid SVG。
+│   │       │   │   │   │   └── ChatContentEnvironment.kt · 资源显示、展开保存与阅读意图的聊天适配。
+│   │       │   │   │   ├── BodyStreamingLocal.kt · 正文流式状态、等待完成产物的回复及完整正文显示范围。
+│   │       │   │   │   └── DeliverableCard.kt · 内容语法测试辅助。
+│   │       │   │   ├── ChatContentIdentity.kt · 聊天逻辑 part 到稳定内容键的映射与提供。
+│   │       │   │   └── MessageTextEditorSource.kt · 内容语法测试辅助。
 │   │       │   ├── notify/          · 生成通知（完成通知 + 流式进行中的进度条）
 │   │       │   │   ├── ChatGenerationNotifier.kt · 生成通知器（进程级单例）：双通道幂等：进度（固定 id 单条，仅生成中且非前台发）/ 完成（id 随 sid 变）；完成抑制 = 前台 && 在屏 && 会话选中（5s 宽限）；notifyFailure 失败通知（代替 Snackbar）；contentIntent 经 mio://chat/<sid> 深链（⚠ 不点名 MainActivity——feature→app 红线）；发送闸门 = notificationsEnabled；全成员主线程约定 + **cancelForSession（删会话撤残留完成/失败通知，2026-10-31）**
 │   │       │   │   ├── AppForegroundTracker.kt · 进程前后台真值（internal，自带 ActivityLifecycleCallbacks、不引 lifecycle-process）：startedCount 计数（0→1 前台 / 1→0 后台）+ ⚠ 初始值以 ActivityManager.getMyMemoryState(IMPORTANCE_VISIBLE) 播种——本类懒单例可能在 onStart 后才创建，不播种会漏掉该次 start、真前台误发进度条
@@ -478,13 +433,13 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/RetryLabelTest.kt · 重试态文案单测（2 例，2026-11-12）：次数与原因都在场（「正在重试 2/3 · 429 请求过频」）/ 首次重试同样显次数——用户投诉「转圈看不到在重试」的可见性契约
 │   │   │       ├── message/MessageModelIndexTest.kt · 消息头按条取模型单测 5 例（2026-11-14，用户报「切模型把历史气泡全改成当前模型」）：按自身 modelId 取到当时模型 / 未命中与空 id 返回 null 交调用方回落 / 切模型不改写历史身份（m1 恒 Kimi、m2 恒 Grok）/ **在飞气泡带本轮模型身份**（含基底已含 replyId 的原位替换路径）/ 无模型的在飞气泡不伪造身份
 │   │   │       ├── message/MessageInteractionStateTest.kt · 验证渲染项选区互斥与过期所有者回收。
+│   │   │       ├── message/ChatContentIdentityTest.kt · 空白过滤后的稳定正文/工具身份与消息隔离回归。
 │   │   │       ├── message/MessageSelectionBoundaryTest.kt · JVM 验证原位起选、恢复读位的跨项选区、消息隔离及原生全选复制。
 │   │   │       ├── message/MessageTextSelectionTest.kt · 验证选中复制、软换行和 CRLF 分隔符。
 │   │   │       ├── message/BackgroundBubbleResumeTest.kt · 逐帧验证后台累积、持续收集、完成交接及恢复读位。
 │   │   │       ├── message/StreamBlockEntryLayoutTest.kt · 验证等待退出、正文首包、追加与完成交接的单调交付、拆帧防暴涨与底边贴合。
 │   │   │       ├── message/StreamBlockEntrySamples.kt · 正文逐帧布局与绘制采样数据。
 │   │   │       ├── message/LiveTextSourceLayoutTest.kt · 正文完成、恢复、空白和连续追加的Compose布局回归。
-│   │   │       ├── message/LiveTextDeliveryTest.kt · 自适应字流追赶步进与 UTF-16 安全截断单测。
 │   │   │       ├── message/FollowStateTest.kt · 验证增长不脱跟、用户滑离与展开滞回、显式回底和 Home 保护。
 │   │   │       ├── message/FastGrowthFollowLayoutTest.kt · 持锁确认真实大幅增长与末项离屏，再验证跟随保持、放锁追底及用户上滑脱离。
 │   │   │       ├── message/ProcessToBodyFollowLayoutTest.kt · 真实展开 31 个工具、显式回底后转正文及完成后宽度重排；验证手势读位。
@@ -519,7 +474,6 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/DisplaySkinSnapshotStoreTest.kt · 快照磁盘仓单测 9 例：roundtrip（record → flush → 新仓 → promote → L2 命中）/ 全链路经柄记账（fresh → Entry → 落盘 → 提升）/ 原文指纹失配跳过（防新原文贴旧皮）/ 类型翻转与未知消息跳过 / 坏文件当空不炸 / 会话文件隔离 / 条目帽 256 挤最老 / 文件帽 sweep 保 16 新 / 去抖自动落盘
 │   │   │       ├── message/DisplaySkinFlipProbe.kt · 换肤续接判据探针（2026-10-09 #33「一大块直接往下闪」，含断言 + 真素材）：复刻 rememberDisplaySkinnedParts 的五步帧序列，实证「判据若比『皮肤 vs 原文』，则皮肤改写内容体量时（真素材 183 → 8272 字）每个 delta 都回落原文 ⇒ 250ms 后贴回 = 整块爆缩」⇒ 定案**两端都必须是原文**（`DisplaySkin.sameSkinnedShape`）
 │   │   │       ├── message/EventTriggerCardTest.kt · 事件卡标题映射测试，覆盖各消息来源，以及子代理报告同轮、独立开轮和无归属标记三种标题。
-│   │   │       ├── message/parts/MessageFoldTest.kt · 块装箱折叠策略单测（9 例，2026-11-04 DSH 对齐版）：流式恒不折 / 完成态全收只留最终正文 / 无块数门槛（单链也折）/ 无正文纯链整收 / 粘性块永不进盒保序 / 纯正文与纯粘性零变化 / 稳定键链块取首步身份 / boxAt 插位等
 │   │   │       ├── message/parts/ToolImagePairTest.kt · 工具回媒体配对单测（10 例，2026-10-18 r2「图收进工具行」）：分组层——运行中到达的图收进折叠盒不再独立成块 / 工具后连多图全收 / 用户消息图照旧独立成块〔存量行为不许动〕/ 裸图独立成块 / 图后正文各归其位；配对层——图配给紧随其前的工具 / 两工具各吞并自己的连续图 / 图不占折叠窗口步数 / 无主图兜底独立渲染不静默吞 / 无图工具零变化
 │   │   │       ├── message/parts/InlineSearchCitationsTest.kt · 内置引用定位与歧义回退测试
 │   │   │       ├── message/parts/A2uiOrdinalTest.kt · A2UI 卡序号契约单测（4 例，M2.5）：卡序号按 A2ui 分片出现次序编号 / **空白正文被落库丢弃后卡序号不变（病根回归：绝对下标 1→0 漂移而序号恒 0）** / 多卡消息丢空白分片后各卡序号一一对应 / 无卡消息返回空表
@@ -528,7 +482,6 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/parts/A2uiTextFieldTest.kt · A2UI TextField 渲染器纯函数契约单测（8 例）：variant→键盘类型（Number/Obscured/ShortText/LongText）+ `checks` 首条失败优先于 regexp + 空串不判 regexp + 合法值两道全过
 │   │   │       ├── message/parts/ToolDiffTest.kt · 工具 diff 解析单测（10 例，2026-10-19 → design/功能/工具diff预览/方案.md）：edit 多行红前绿后 / 空 new_text 纯删除（徽章零值省略）/ write 全绿带覆盖标注 / delete 单行红 / move 红一行绿一行 / 超 50 行截断但徽章计数取截断前真值 / 单行超 500 字加省略号 / CRLF 归一 / 坏 JSON 与空参回退 null / 白名单外与缺参与非字符串原语回退 null
 │   │   │       ├── message/parts/ManualExpansionTest.kt · 验证手动展开一次测量、取消、恢复展开与实际高度交接。
-│   │   │       ├── message/document/HtmlSourceMappingTest.kt · HTML 属性、链接、实体、公式、代码与删串/裁剪的可见源区间回归。
 │   │   │       ├── message/parts/RestoredReadingEntryLayoutTest.kt · 验证流程与 A2UI 源码展开恢复不重发阅读，保留新的显式回底意图。
 │   │   │       ├── composer/ContextRingSweepTest.kt · 上下文环角度单测 4 例（2026-10-22）：输入/输出按窗口百分比换算 / 合计超 100% 只夹角度（先保输入、输出吃剩余）/ 输入满格输出 0 / 窗口 0 与负 token 归零
 │   │   │       ├── composer/ComposerPillWaveformTest.kt · 验证响度采样顺序、幅度范围、历史快照与静音回落。
@@ -540,29 +493,17 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── composer/ConfigBoxMenusLayoutTest.kt · 配置菜单冒烟（Robolectric）：六行齐全、不重复列出工作区行、点「思考」弹旧版档位弹窗
 │   │   │       ├── background/BackgroundMenuRowLayoutTest.kt · 后台中心菜单行冒烟 3 例（Robolectric）：标题/状态双列渲染 + 整行点击回调 + 状态文案右边缘对齐成一条 + 状态空串不出状态列（入口本体依赖 Koin VM，归真机验收）
 │   │   │       └── message/parts/richtext/
-│   │   │           ├── HtmlStyleTest.kt            · 样式子集单测（16 例）：白名单全解析 / 未知属性忽略 / font-weight 分档 / 颜色四形 + 具名色 / font-size 换算 / 暗色校正（黑字提亮保色相、亮字压暗）/ hasVisuals·blockSpanStyle / 块级 text-align / SpanStyle 映射 / 自身背景参与对比度 / 高亮笔浅底黑字深底白字（期望值 Color(Long) 字面量）
-│   │   │           ├── MarkdownDetailsTest.kt      · details 拆解单测（4 例）：首个 summary=标题 / open 默认展开 / 第二个 summary 归折叠体 / 无 summary 标题 null 回退默认文案
-│   │   │           ├── StreamingHalfTagTest.kt     · 流式半标签防闪烁单测（3 例）：尾部标签形碎片截断（<span style=… 半截/<details open/</span/<!--）/ 完整标签不截 / 合法尾文本不误伤（a < b·裸 <·<中文·空串）
+│   │   │           ├── MarkdownDetailsTest.kt · details 拆解单测（4 例）：首个 summary=标题 / open 默认展开 / 第二个 summary 归折叠体 / 无 summary 标题 null 回退默认文案
+│   │   │           ├── StreamingHalfTagTest.kt · 流式半标签防闪烁单测（3 例）：尾部标签形碎片截断（<span style=… 半截/<details open/</span/<!--）/ 完整标签不截 / 合法尾文本不误伤（a < b·裸 <·<中文·空串）
 │   │   │           ├── LatexStreamingToleranceTest.kt · 公式引擎流式容错探针（5 例，huarangmeng/latex 换芯验证）：半截公式不抛 / 逐字符增量喂入喂满非空 / 分块增量与全量同构 / 非法命令不抛 / 真实语料冒烟（分式·矩阵·cases·中文 \text·上下标·根式·积分·希腊字母·可扩展箭头）
 │   │   │           ├── HtmlContainerDispatchTest.kt · 未知标签兜底分派判定单测（3 例）：catsay 含 details 判含块级子元素 / div·p·ul 子元素判含块级 / 纯行内子元素（文本·b·span）不判定
-│   │   │           ├── ParagraphImageSplitTest.kt   · 段落级 img 切分单测（4 例）：图后紧跟说明同段切两段（整图消失现场）/ 文字·图·文字切三段保序 / 纯文本单段与原节点一致 / 空 src 的 img 不切出留兜底
-│   │   │           ├── MarkdownParseCacheTest.kt   · 验证冷解析完整产物、缓存键与逐出、围栏顺序、表格模型和分页门槛。
+│   │   │           ├── MarkdownParseCacheTest.kt · 验证冷解析完整产物、缓存键与逐出、围栏顺序、表格模型和分页门槛。
 │   │   │           ├── StreamingMarkdownCompositionTest.kt · 验证流式正文的共享缓存准入、换肤预热、解析次数和会话定稿交接。
-│   │   │           ├── FinalMarkdownCacheTest.kt    · 校验块树往返、损坏检测、跨实例读取及磁盘预算。
-│   │   │           ├── MarkdownMathTest.kt        · 公式预抽取边界单测（21 例 = 防回归 11 + 边界锁定 10，2026-11-09 修复轮翻转版）：防回归锁 CJK/标点/括号/加粗紧贴抽取 + 关系式 + \(…\) 形态 + 块级 + 行内块级混排按序编号 + 行内/围栏代码跳过 + blockMathLatex 纯块占位判定；边界锁定 = 货币对/转义美元数字与字母/转义反斜杠后真公式/开侧闭侧空白/闭侧跟数字/~~~围栏/流式半围栏护串尾 全不抽取 + 缩进代码块不设防取舍存照
-│   │   │           ├── MarkdownMathPipelineTest.kt · 公式管线整链单测（4 例，parseMarkdown latex 两态对照，2026-11-09 修复轮翻转版）：关·货币保持原文 / 关·公式按原文渲染（MathParser 摘挂后 $ 不再剥壳）/ 开·货币保持原文（预抽取边界拦截）/ 开·中文公式正常入管线
-│   │   │           ├── MarkdownPreheatTest.kt     · 预热顺序纯函数单测（11 例）：空窗 / 无记忆位新者先行 / Bottom 哨兵与越界锚 / 中段锚点视口窗优先 / 近链尾与近链首收口 / 全量「每下标恰好一次」不变量 / 首帧窗只含视口段 / 无效锚取链尾窗 / 首帧窗是预热顺序前缀子集且不超窗宽
-│   │   │           ├── richtext/BodyPagingTest.kt   · 单条正文分段 6 例（真 jsoup DOM）：20 块先到 / 2 万字符先到 / 超预算单块不拆页 / 多页累加无重叠 / 零文本结构块按可见行计 / 页数超总量夹到末尾（空正文 0 块）
-│   │   │           ├── composer/LargePasteTest.kt · 超长粘贴判据 5 例：尾部追加 / 中间插入 / 头部插入 / 非纯插入归 null（等长·缩短·首尾全改）/ 阈值 5 万口径
-│   │   │           ├── attachments/InAppFilesTest.kt · 应用内附件库纯逻辑 6 例（#84，2026-11-13 改测归一化甄别 isImageFile）：魔数命中的图片归图片（五后缀各验）/ **heic 魔数升级归图片（旧五后缀白名单漏掉的高频格式补齐）** / 后缀大小写不敏感 / 视频与文本与 pdf 归文件 / **伪装图片后缀的二进制归文件**（mp4 内容挂 .jpg 后缀——魔数赢，不进 vision 通道）/ 无后缀魔数图片仍归图片 / svg 归文件走文本通道（扫描与建 part 走 Uri 与文件系统，JVM 不可测——以编译 + 真机为准）
-│   │   │           ├── voice/TtsPlaybackControllerTest.kt · 回归整段朗读、首个 PCM 块开播、切换取消和实际播完才回空闲。
-│   │   │           ├── voice/VoiceInputConfigTest.kt · 语音输入状态机配置解析与异常路径单测（短录音不发请求 / 配置缺失给指向配置页文案 / 失败必回 Idle）
-│   │   │           ├── voice/VoiceInputControllerTest.kt · 语音输入状态机录音起停时序单测（按下录音进 Recording 等；细目以文件为准）
-│   │   │           ├── DisplaySanitizeTest.kt      · 显示端清洗验收（17 例，真链路 = **线上真 flavour**（含段内 EOL→br 覆写）→ 字符串阶段摘 style → jsoup → 清洗）：九类形态（AI 原生 markdown / 原生结构标签 / 未知标签换行**成 br**〔#40：EOL→br 管线保正文换行〕/ details / 原生 style 提 CSS / 正则裸片段 / 正则整份 HTML 文档 / 纯文本 / 未闭合 title·style 吞正文必须保住 / 闭合 script 不漏源码）逐条断言保字 + CSS·JS 不当正文；另含「模板空白不放大且正文不丢（#40：DOM 保真相，渲染层折叠）」「代码块内空白原样保留」「6 万字巨型 style 后正文必须可见且不触发兜底」「兜底纯文本不留空壳行」「守恒兜底触发例」「拆片形态不崩溃且 br 原位原数（闪退回归 × br 永生）」
+│   │   │           ├── FinalMarkdownCacheTest.kt · 校验块树往返、损坏检测、跨实例读取及磁盘预算。
+│   │   │           ├── MarkdownPreheatTest.kt · 预热顺序纯函数单测（11 例）：空窗 / 无记忆位新者先行 / Bottom 哨兵与越界锚 / 中段锚点视口窗优先 / 近链尾与近链首收口 / 全量「每下标恰好一次」不变量 / 首帧窗只含视口段 / 无效锚取链尾窗 / 首帧窗是预热顺序前缀子集且不超窗宽
+│   │   │           ├── DisplaySanitizeTest.kt · 显示端清洗验收（17 例，真链路 = **线上真 flavour**（含段内 EOL→br 覆写）→ 字符串阶段摘 style → jsoup → 清洗）：九类形态（AI 原生 markdown / 原生结构标签 / 未知标签换行**成 br**〔#40：EOL→br 管线保正文换行〕/ details / 原生 style 提 CSS / 正则裸片段 / 正则整份 HTML 文档 / 纯文本 / 未闭合 title·style 吞正文必须保住 / 闭合 script 不漏源码）逐条断言保字 + CSS·JS 不当正文；另含「模板空白不放大且正文不丢（#40：DOM 保真相，渲染层折叠）」「代码块内空白原样保留」「6 万字巨型 style 后正文必须可见且不触发兜底」「兜底纯文本不留空壳行」「守恒兜底触发例」「拆片形态不崩溃且 br 原位原数（闪退回归 × br 永生）」
 │   │   │           ├── HtmlWhitespaceSemanticsTest.kt · HTML 空白语义验收（8 例，全局 #40，接替 #39 纪元的 VerbatimRenderSemanticsTest）：①markdown 软换行成 br（正文换行不受折叠影响）②br 永生（原位原数）③纯空白 run 整段丢弃（span 混合 run 不误伤）④run 边缘 trim（换副本不动 DOM）⑤Paragraph 边缘 trim ⑥行内折算表（换行保真：\n=换行、2+ \n 封顶 1 空行、纯空格折 1）⑦——⑧未知行内标签边界穿透（裸 summary 形 + 嵌套链 + br 止步 + DOM 不动）；真链路 dom() = 线上真 flavour → 摘 style → jsoup
-│   │   │           ├── MarkdownFenceProtectTest.kt · 围栏行保护单测（8 例）+ 裸围栏文档嗅探变体（3 例，类 HtmlDocumentSniffTest 同文件）：包裹闭合标签独占一行 ⇒ 补空行后围栏存活 / type 6 块标签同况 / 已在围栏内一律原样（含围栏字面量与空行）/ 未闭合 raw-text 内不动 / 无 HTML 块的紧邻围栏一字不改 / 空行已存在不重复补 / 波浪线围栏同样受保护且配对闭合 / 无围栏零改动快速返回；嗅探三类漏判（头前有注释或 BOM / doctype 后多空格或直接收尾 / 非文档头不误判）
-│   │   │           ├── message/parts/richtext/HtmlCodeBlockLayoutTest.kt · 本地 Compose 验证源码预览、全量复制、顶部按钮及显式全屏。
-│   │   │           ├── richcontent/            · 富内容单测（richtext/richcontent 的镜像包）
+│   │   │           ├── richcontent/
 │   │   │           │   ├── RichContentCoordinatorTest.kt · Mermaid 协调器的流式去抖、取消、超时、排序和快照恢复测试。
 │   │   │           │   ├── RichContentRouteTest.kt · 验证 HTML 源码路由、Mermaid 设置和语言归一。
 │   │   │           │   ├── RichActivationReadingTest.kt · 验证富内容激活读位释放一次、旧窗口退出不清除新窗口阅读。
@@ -573,7 +514,9 @@ Mio/  (D:\Mine\MineChat)
 │   │   │           │   ├── RichAspectIndexTest.kt · 宽高比内存索引 6 例（2026-11-14）：落仓即发布 / 同键跨宽度主题取最新 / 冷启动新实例 warmUp 可读 / 清仓后读口归零 / 语言与源码哈希都参与键 / 非正比值不当真值
 │   │   │           │   ├── RichContentPolishTest.kt · 打磨件 4 例：宽度桶边界/同桶跨桶/上取整守恒 + isIdle 生命周期对账 + 仓 clear 再生回写
 │   │   │           │   └── CachedRichRenderEngineTest.kt · 验证 Mermaid SVG 命中时跳过渲染引擎。
-│   │   │           └── HtmlPassthroughProbeTest.kt · 定性探针（无断言）：验证 intellij-markdown GFM 对原生 HTML 的原样透传（行内/块级/混合/裸 < 转义 + 用户实测片段全文 DOM 树 dump），报告落 build/html-probe.txt 与 build/html-probe-user-fragment.txt
+│   │   │           ├── HtmlPassthroughProbeTest.kt · 定性探针（无断言）：验证 intellij-markdown GFM 对原生 HTML 的原样透传（行内/块级/混合/裸 < 转义 + 用户实测片段全文 DOM 树 dump），报告落 build/html-probe.txt 与 build/html-probe-user-fragment.txt
+│   │   │           ├── HtmlCodeBlockLayoutTest.kt · HtmlCodeBlockLayout 回归测试。
+│   │   │           └── MarkdownTableLayoutTest.kt · MarkdownTableLayout 回归测试。
 │   │   ├── src/androidTest/          · 真机 Compose 渲染冒烟（JUnit4 AndroidJUnitRunner + createComposeRule；runner + androidTest 三件套在 build.gradle.kts 已配）
 │   │   │   └── java/com/mine/mio/feature/chat/message/
 │   │   │       ├── parts/richtext/       · 富文本渲染测试（真机面：换行账本真渲染器验收）
@@ -3090,17 +3033,97 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── ProjectSkillsTest.kt · 验证标准布局、YAML 和目录作用域
 │   │           ├── BundledSkillTest.kt · 验证随包技能编目、按裸名与 plugin: 前缀加载及停用下架。
 │   │           └── tool/SkillToolsTest.kt · 工具契约 4 例（空目录可读/编目+全文回传含 workenv 指路/缺技能 ❌/缺参 ❌ + 组断言）
-│   ├── contentui/                  · 公共内容准备、版本提交与代码显示插槽，不持有会话和列表滚动。
-│   │   ├── build.gradle.kts        · Compose、Coroutines、JSON 与 JVM 单测构建。
+│   ├── contentui/ · 自有文档编译、交付、原生内容与选择，宿主保留会话和滚动。
+│   │   ├── build.gradle.kts · 既有渲染引擎、UI 依赖与 JVM/Robolectric 测试构建。
 │   │   └── src/
-│   │       ├── main/java/com/mine/mio/core/contentui/
-│   │       │   ├── ContentState.kt · 内容输入、请求版本、提交结果、失败与编译接口。
-│   │       │   ├── ContentSession.kt · 合并更新、串行后台准备、跨代失效与可读稿提交。
-│   │       │   ├── RichContent.kt · 组合宿主、可读内容插槽与实际摆放版本回执。
-│   │       │   └── CodeContent.kt · JSON 格式化、完整代码来源与代码渲染插槽。
+│   │       ├── main/
+│   │       │   ├── java/com/mine/mio/core/contentui/
+│   │       │   │   ├── ContentState.kt · 内容输入、请求版本、实际提交、失败与准备接口。
+│   │       │   │   ├── ContentSession.kt · 串行后台准备、合并更新、同文档保稿和唯一提交裁定。
+│   │       │   │   ├── RichContent.kt · 提交稿宿主与实际摆放版本回执。
+│   │       │   │   ├── CodeContent.kt · JSON 格式化、完整代码来源和渲染入口。
+│   │       │   │   ├── ContentGeometry.kt · 同内容待准备期间的小型恢复尺寸，实际交付后退出。
+│   │       │   │   ├── PreparedCodeStore.kt · 有界代码准备缓存与 JSON 准备器，重挂复用已准备内容。
+│   │       │   │   ├── component/
+│   │       │   │   │   ├── ContentReveal.kt · 通用展开收起的自然尺寸测量与动画几何。
+│   │       │   │   │   └── ExpansionReadiness.kt · 首次展开内容的独立就绪登记和释放。
+│   │       │   │   ├── delivery/
+│   │       │   │   │   └── ContentDelivery.kt · 显示面自然边界显现游标、帧预算与尺寸交付。
+│   │       │   │   ├── diagnostics/
+│   │       │   │   │   ├── BodyBuildProbe.kt · 正文构建和大文本测量的受控取证。
+│   │       │   │   │   └── RichPerfProbe.kt · 内容准备成本与事件的受控取证。
+│   │       │   │   ├── document/
+│   │       │   │   │   ├── ChatDocument.kt · 不可变 Markdown 文档、块与行内节点模型。
+│   │       │   │   │   ├── ChatDocumentCompiler.kt · 文档级 AST 增量编译、全局失效回算与规范终稿。
+│   │       │   │   │   ├── DocumentIdentity.kt · 内容键、配置、源版本与 UTF-16 区间。
+│   │       │   │   │   ├── DocumentSelectionText.kt · 文档显示与完整选择复制文本投影。
+│   │       │   │   │   ├── MarkdownAstBlocks.kt · AST 根块、容器、表格与代码块构建。
+│   │       │   │   │   ├── MarkdownAstInline.kt · AST 行内节点、链接、样式与公式构建。
+│   │       │   │   │   ├── MarkdownBlockSpans.kt · 块的实际来源区间与递归平移。
+│   │       │   │   │   ├── MarkdownIncrementalPrefix.kt · 安全前缀、活动尾部及跨块失效检测。
+│   │       │   │   │   ├── MarkdownPreprocess.kt · 围栏和公式预处理及来源映射。
+│   │       │   │   │   ├── MarkdownSourceMap.kt · 分段区间映射与虚拟/删去文本关系。
+│   │       │   │   │   ├── MarkdownSyntax.kt · 唯一解析器、GFM 配置、半标签与块公式识别。
+│   │       │   │   │   └── html/
+│   │       │   │   │       ├── HtmlContextAdapter.kt · 完整 HTML 上下文到统一内容节点的适配。
+│   │       │   │   │       ├── HtmlDetails.kt · details/summary 标题、正文与默认展开状态提取。
+│   │       │   │   │       ├── HtmlSourceDocument.kt · HTML 作用域文本来源模型。
+│   │       │   │   │       ├── HtmlSourceMap.kt · HTML 生成与节点来源映射。
+│   │       │   │   │       ├── HtmlSourceText.kt · 实体、空白与公式的可见文本定位。
+│   │       │   │   │       └── HtmlStyleMapper.kt · HTML 样式到不可变文档样式的转换。
+│   │       │   │   ├── render/
+│   │       │   │   │   ├── BodyPaging.kt · 语义块字符预算、前缀和与内容分页纯函数。
+│   │       │   │   │   ├── CodeHighlightText.kt · 异步高亮准备与已有可读高亮保留。
+│   │       │   │   │   ├── CodeViewer.kt · 完整代码查看、行号、滚动与复制。
+│   │       │   │   │   ├── ContentComponents.kt · 资源组件插槽、阅读事件和受控展开的宿主接口。
+│   │       │   │   │   ├── ContentLocals.kt · 字体、流式预览及长按所有权的公共上下文。
+│   │       │   │   │   ├── ContentSurface.kt · 内容内部表面的显隐与材质适配。
+│   │       │   │   │   ├── FinalMarkdownCodec.kt · 终稿内容产物二进制编解码。
+│   │       │   │   │   ├── FinalMarkdownDiskStore.kt · 有界终稿磁盘存储与容量统计。
+│   │       │   │   │   ├── HighlightCache.kt · 既有高亮引擎的内容结果缓存。
+│   │       │   │   │   ├── HtmlDisplaySanitizer.kt · HTML 显示清洗与内容保留规则。
+│   │       │   │   │   ├── HtmlStyle.kt · HTML 样式子集解析、颜色可读性及 Compose 样式转换。
+│   │       │   │   │   ├── HtmlStyleExtractor.kt · HTML 样式与可显示标记提取。
+│   │       │   │   │   ├── HtmlWhitespace.kt · HTML 块与文本空白归一。
+│   │       │   │   │   ├── MarkdownBlocks.kt · 段落、标题、列表、引用和容器原生绘制。
+│   │       │   │   │   ├── MarkdownCodeBlock.kt · 源码卡、全文复制、单一预览与查看入口。
+│   │       │   │   │   ├── MarkdownCodeSource.kt · 完整代码来源、语言识别和预览范围。
+│   │       │   │   │   ├── MarkdownContent.kt · 文档准备接公共会话及准确终稿交接。
+│   │       │   │   │   ├── MarkdownDetails.kt · details 原生折叠控件与宿主展开事件。
+│   │       │   │   │   ├── MarkdownFenceProtect.kt · 代码围栏保护与 HTML 混排边界。
+│   │       │   │   │   ├── MarkdownHtmlContainer.kt · 原生 HTML 容器布局。
+│   │       │   │   │   ├── MarkdownImageBlock.kt · 通用图片加载、尺寸与失败反馈，点击行为由宿主提供。
+│   │       │   │   │   ├── MarkdownInline.kt · 段落与独立行内图片的绘制分派。
+│   │       │   │   │   ├── MarkdownMath.kt · 行内公式测量与文字降级。
+│   │       │   │   │   ├── MarkdownParagraphText.kt · 注解文本、链接、样式与行内公式准备和显示。
+│   │       │   │   │   ├── MarkdownParseCache.kt · 终稿语义缓存、稳定块和预计算显示产物。
+│   │       │   │   │   ├── MarkdownTable.kt · 表格模型、列宽测量与原生表格绘制。
+│   │       │   │   │   ├── MathBlock.kt · 块公式布局容器。
+│   │       │   │   │   ├── MathText.kt · 既有公式引擎的内容绘制入口。
+│   │       │   │   │   ├── PlainContentText.kt · 纯文本、字体和原位选择绘制。
+│   │       │   │   │   ├── RichInlineCache.kt · 段落排版准备产物缓存。
+│   │       │   │   │   └── RichNodeIndex.kt · 文档和行内内容签名与分段模型。
+│   │       │   │   └── selection/
+│   │       │   │       └── InlineContentSelection.kt · 文本位置登记、起选字词命中与选择上下文。
+│   │       │   └── res/values/strings.xml · 通用代码控件与内容加载状态文案。
 │   │       └── test/java/com/mine/mio/core/contentui/
 │   │           ├── ContentSessionTest.kt · 保稿、防饿死、输入失效、终态、取消及失败测试。
-│   │           └── CodeContentTest.kt · 格式化守恒、普通文本、长全文和大结果预算测试。
+│   │           ├── CodeContentTest.kt · 格式化守恒、普通文本、长全文和大结果预算测试。
+│   │           ├── PreparedCodeStoreTest.kt · PreparedCodeStore 回归测试。
+│   │           ├── delivery/
+│   │           │   └── LiveTextDeliveryTest.kt · LiveTextDelivery 回归测试。
+│   │           ├── document/
+│   │           │   ├── ChatDocumentIncrementalTest.kt · ChatDocumentIncremental 回归测试。
+│   │           │   └── HtmlSourceMappingTest.kt · HtmlSourceMapping 回归测试。
+│   │           └── render/
+│   │               ├── BodyPagingTest.kt · BodyPaging 回归测试。
+│   │               ├── HtmlStyleTest.kt · HtmlStyle 回归测试。
+│   │               ├── MarkdownContentSessionTest.kt · MarkdownContentSession 回归测试。
+│   │               ├── MarkdownFenceProtectTest.kt · MarkdownFenceProtect 回归测试。
+│   │               ├── MarkdownMathPipelineTest.kt · MarkdownMathPipeline 回归测试。
+│   │               ├── MarkdownMathTest.kt · MarkdownMath 回归测试。
+│   │               ├── MarkdownSyntaxTestSupport.kt · 内容语法测试辅助。
+│   │               └── ParagraphImageSplitTest.kt · ParagraphImageSplit 回归测试。
 │   ├── renderengine/               · 渲染引擎（Android library · markdown 侧 vendored JetBrains/markdown，原包名 org.intellij.markdown = 可对上游 rebase，改动带 [Mio patch] 标记，清单见 NOTICE.md；公式侧 latex-renderer 直接依赖不 vendor，com.hrm.* 唯一接触点 = latex/LatexEngine.kt）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── AndroidManifest.xml     · 模块清单（空壳）

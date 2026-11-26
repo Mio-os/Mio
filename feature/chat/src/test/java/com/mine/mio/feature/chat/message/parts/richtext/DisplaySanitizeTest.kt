@@ -1,11 +1,15 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
+import com.mine.mio.core.contentui.render.HtmlDisplaySanitizer
+import com.mine.mio.core.contentui.render.HtmlStyleExtractor
+import com.mine.mio.core.contentui.render.HtmlWhitespace
+import com.mine.mio.core.contentui.render.SanitizedDisplay
+import com.mine.mio.core.contentui.document.flavour
+import com.mine.mio.core.contentui.document.holdTrailingHalfTag
+import com.mine.mio.core.contentui.document.parser
 import org.intellij.markdown.html.HtmlGenerator
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Document
-import org.jsoup.nodes.Element
-import org.jsoup.nodes.Node
-import org.jsoup.nodes.TextNode
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue

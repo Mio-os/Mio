@@ -18,7 +18,7 @@ import com.mine.mio.feature.chat.component.LocalFlowTranscriptDisplay
 import com.mine.mio.feature.chat.component.rememberSessionFlowRuns
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageTextEditorSource
-import com.mine.mio.feature.chat.message.parts.richtext.LocalBodyFonts
+import com.mine.mio.core.contentui.render.LocalBodyFonts
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichStreamingMessageId

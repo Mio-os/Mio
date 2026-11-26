@@ -28,6 +28,7 @@ class ContentSession<T>(
     private val worker: Job = scope.launch {
         for (request in updates) {
             if (!isCurrentChain(request)) continue
+            if (mutableState.value.committed?.request == request) continue
             try {
                 val prepared = withContext(dispatcher) { compiler.prepare(request) }
                 commit(request, prepared)
@@ -54,7 +55,13 @@ class ContentSession<T>(
         val request = ContentRequest(input, epoch, ++revision)
         val readable = current.committed.takeIf { it?.request?.input?.documentKey == input.documentKey }
         mutableState.value = ContentState(requested = request, committed = readable)
-        check(updates.trySend(request).isSuccess)
+        try {
+            val cached = compiler.cached(request)
+            if (cached != null) commit(request, cached) else check(updates.trySend(request).isSuccess)
+        } catch (failure: Exception) {
+            if (failure is CancellationException) throw failure
+            mutableState.value = mutableState.value.copy(failure = ContentFailure(request, failure))
+        }
         request
     }
 

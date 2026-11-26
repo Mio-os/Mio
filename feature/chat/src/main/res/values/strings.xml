@@ -141,7 +141,6 @@
     <string name="chat_subagent_empty">本会话还没有子代理会话</string>
     <string name="chat_subagent_running">运行中…</string>
     <string name="chat_subagent_finished">已结束</string>
-    <string name="chat_subagent_close">关闭</string>
     <string name="chat_subagent_delete_title">删除子代理会话</string>
     <string name="chat_subagent_delete_message">将连同该子会话的全部消息一起删除，不可恢复。</string>
     <string name="chat_subagent_model">切换模型</string>
@@ -243,8 +242,6 @@
     <string name="chat_fold_item_chain">思考链 · %1$d 步</string>
     <string name="chat_fold_item_chain_with_tools">思考链 · %1$d 步 · 工具 %2$d</string>
     <string name="chat_fold_item_text">正文 · %1$d 字</string>
-    <string name="chat_html_details_default">详情</string>
-    <string name="chat_image_load_failed">图片加载失败</string>
 
     <!-- 聊天·图片全屏预览 / 下载（2026-09-20 用户拍板：点击图片块放大预览 + 底部下载按钮） -->
     <string name="chat_image_preview_close">关闭预览</string>
@@ -254,10 +251,6 @@
     <string name="chat_image_download_permission_denied">未授予存储权限，无法保存</string>
 
     <!-- 聊天·消息操作（复制 / 重新生成 / 左右切换版本 / 更多·编辑删除） -->
-    <string name="chat_copy">复制</string>
-    <string name="chat_copied">已复制</string>
-    <string name="chat_code_view_full">查看完整代码（%1$d 行）</string>
-    <string name="chat_code_full_title">%1$s · %2$d 行</string>
     <string name="chat_regenerate">重新生成</string>
     <string name="chat_prev_version">上一个版本</string>
     <string name="chat_next_version">下一个版本</string>
@@ -296,8 +289,6 @@
     <string name="chat_rich_close">关闭大图</string>
     <string name="chat_rich_expand">展开查看大图</string>
     <string name="chat_rich_snapshot">富内容图表快照</string>
-    <string name="chat_rich_copy_code">复制块源码</string>
-    <string name="chat_html_open_fullscreen">全屏渲染 HTML</string>
     <string name="chat_rich_open_external">在外部浏览器打开</string>
     <string name="chat_rich_refresh">刷新页面</string>
     <!-- 定格键（快照一屏化与手动定格 D2：B 类专用，抓当前 DOM 重渲覆盖卡片快照） -->

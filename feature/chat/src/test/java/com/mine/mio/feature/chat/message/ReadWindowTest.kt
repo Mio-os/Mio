@@ -3,10 +3,11 @@ package com.mine.mio.feature.chat.message
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownArtifact
+import com.mine.mio.core.contentui.document.DocumentBlock
+import com.mine.mio.core.contentui.document.InlineNode
+import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
-import org.jsoup.Jsoup
 import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -92,7 +93,13 @@ class ReadWindowTest {
             ChatMessagePart.Text("following"),
         )
         val message = ChatMessage("reply", ChatRole.Assistant, parts)
-        val artifact = MarkdownArtifact(emptyList(), Jsoup.parseBodyFragment("<p>first</p><p>second</p>"))
+        val artifact = MarkdownArtifact(
+            emptyList(),
+            listOf(
+                DocumentBlock.Paragraph("p0", listOf(InlineNode.Text("first"))),
+                DocumentBlock.Paragraph("p1", listOf(InlineNode.Text("second"))),
+            ),
+        )
         val prepared = PreparedMarkdown(message, parts, mapOf(0 to artifact, 2 to artifact, 3 to artifact), 0,
             MarkdownDisplayInputs(false, null, null))
         val saved = SavedBodyBlock(2, 1, 17, 400, 1f, 2f)
