@@ -3,47 +3,23 @@
 本模块是 Mio 的富文本渲染引擎，收录**外来源码 vendor + 自研适配层**两类代码。
 模块规则（core/renderengine/CLAUDE.md）：**原包名 = 外来源码（可对上游 rebase），`com.mine.mio.core.renderengine` 包名 = 自研适配层。**
 
-## ① Markdown 引擎（已落地，2026-09-19）
+## ① Markdown 引擎
 
-- **来源**：[JetBrains/markdown](https://github.com/JetBrains/markdown) @ `70b10b0`（v0.7.4），Apache License 2.0（全文见本目录 `LICENSE`）。
-- **vendor 范围**：上游 `src/commonMain/kotlin` 全树 96 文件，**保留原包名 `org.intellij.markdown.*`**（消费方 imports 不变，对上游 rebase 时只覆盖代码行）。
-  上游的 buildSrc / 测试 / 其他平台源集（js/native/wasm）一律未收录。
-- **改动清单**（Apache 2.0 §4 改动声明，使用 `[Mio patch]` / `[Mio vendored]` 行内标记；三个 flex 模板的既有标记缺口见核对报告）：
-  1. `html/CommonDefs.kt` — KMP expect/actual 机械合并为单文件 JVM 实现
-     （上游 commonMain/CommonDefs.kt + jvmMain/CommonDefsImplJvm.kt 二合一，语义逐行一致）。
-     ⚠ rebase 时此文件需按上游两份源文件**重做合并**，不能直接覆盖。
-  2. `parser/sequentialparsers/DelimiterParser.kt` + `parser/sequentialparsers/SequentialParserUtil.kt`
-     — CJK 强调/加粗修复（flanking 规则把 CJK 字符视作词边界，commonmark-spec#650）。
-     参照上游 markdown 库（Apache 2.0）的同功能补丁。
-  3. `flavours/gfm/table/GitHubTableMarkerProvider.kt` — 允许 GFM 表格打断段落。
-     参照上游 markdown 库（Apache 2.0）的同功能补丁。
-  4. `parser/sequentialparsers/impl/MathParser.kt` — `$` 货币误判防护（`$5 … $10` 不再误解析为公式）。
-     参照上游 markdown 库（Apache 2.0）的同功能补丁。
-  5. `flavours/gfm/GFMFlavourDescriptor.kt` — **摘除 MathParser 解析链挂载**（2026-11-09）。
-     公式定位唯一路径 = `core:contentui` 的 `MarkdownPreprocess` 预抽取；解析器级公式与预抽取双轨不一致
-     （latex 关闭时 `$x$` 被剥壳成 span.math 且消费侧无人处理；`$5…$10` 货币防护被预抽取
-     先执行绕过），收口单路径后 `$` 在解析器层一律字面输出（无 provider 的 DOLLAR 叶子由
-     visitLeaf 按原文输出）。MathParser.kt 本体目前保留，第 4 条防护在现行 GFM 链不生效；同步上游时不再重放该失活补丁。
-  6. `html/HtmlGenerator.kt`、`html/GeneratingProviders.kt`、`flavours/commonmark/CommonMarkFlavourDescriptor.kt`、
-     `flavours/gfm/GFMFlavourDescriptor.kt`、`flavours/gfm/GFMGeneratingProviders.kt`
-     — **可选 HTML 输出来源钩子**（2026-11-25）：`TagRenderer.printHtml(html, sourceNode)` 默认委托原单参方法；
-     文本叶、原生 HTML、自动链接、代码/公式内容显式透传最具体 S2 节点或连续内容范围视图，合成标签/补白仍为 null。
-     范围视图使用独立 `LeafASTNode`，不改原 AST 的 parent。旧调用和默认 HTML 输出保持不变；
-     来源消费者可把生成 HTML 区间与 Jsoup tracked sourceRange 串接，无须反搜显示文字。
-  7. `lexer/GeneratedLexer.kt` — Android 集合 API 兼容：`ArrayList.pop()` 使用 `removeAt(size - 1)`，
-     避免 Java 21 编译下绑定 API 35 才提供的 `removeLast()`；现行 minSdk 26。
-  8. `lexer/_MarkdownLexer.kt`、`flavours/gfm/lexer/_GFMLexer.kt`、`flavours/space/lexer/_SFMLexer.kt`
-     以及对应三个 `.flex` 模板 — 现存 `toLowerCase()` → `lowercase()` 替换。
-     Kotlin 产物用于本项目编译兼容；模板使用 Java 风格动作代码，现有模板替换尚未通过再生成验证，不能自动重放。
-  9. `parser/TopLevelBuilder.kt` — 局部 `SuspiciousIndentation` lint 抑制，不改变解析行为。
-- **行为基线**：vendored 树 = 上游基线 + 上述九组本地改动（含构建与兼容适配）。
-  当前覆盖 18 个文件，逐文件证据与新基线处置见[Markdown 上游补丁核对](../../design/docs/渲染/Markdown上游补丁核对.md)。
-  该报告只是核对：本模块当前仍为 0.7.4 基线，尚未升级到报告中的 0.7.18。
-  回归门：`feature/chat` 的 `HtmlPassthroughProbeTest`（探针锁定 HTML passthrough 行为）+
-  `core:contentui` 的 `MarkdownMathTest` / `MarkdownMathPipelineTest`（公式边界，2026-11-09 起）。
-- **rebase 上游流程**：固定新版源码身份 → 核对上游已覆盖与本地失活的改动 → 以新源码为起点核对 CommonDefs.kt 合并 →
-  仅适配仍必需的产品能力与构建限制，已覆盖或失活的补丁不重放 → 跑解析器反例、`HtmlPassthroughProbeTest` 与 richtext 全量回归。
-  当前 0.7.18 的逐项取舍与未验证边界以补丁核对报告为准，不机械沿用旧补丁列表。
+- **发布基线**：[JetBrains/markdown](https://github.com/JetBrains/markdown)，Maven Central `org.jetbrains:markdown-jvm:0.7.18` 的官方 sources JAR，Apache License 2.0（全文见本目录 `LICENSE`）。本模块内置源码，不依赖该 Maven 二进制。
+- **固定源码身份**：发布源包全部 102 个 Kotlin 文件（101 common + 1 JVM）与上游提交 [`c9d0b18441b9fe27e1eaddcb138b41f17e4be7de`](https://github.com/JetBrains/markdown/tree/c9d0b18441b9fe27e1eaddcb138b41f17e4be7de) 对应文件逐一相同（只忽略换行符）。不是 master，也不是另一个补丁标签。
+- **源包校验**：`markdown-jvm-0.7.18-sources.jar` SHA-256 = `b10abb1daf5b2dd3ff1a419afd1713707ba0b5de2bc356a4b3066fa0f880269b`；同提交仓库归档 SHA-256 = `9e9f98edd0185644caf12057e0de7e0694242cfbbddbdd9be2da8b5a5c8388a7`。
+- **vendor 范围**：101 个 common Kotlin 文件，其中 CommonDefs 合并 JVM 实现；另含同提交的 3 个 flex 模板和 1 个 Ruby 转换器。保留原包名 `org.intellij.markdown.*`，不收录其他平台、上游构建或测试源集。
+- **本地适配**（Apache 2.0 §4 修改声明；改动处带 `[Mio patch]` / `[Mio vendored]`）：
+  1. `html/CommonDefs.kt`：按该发布版 common/JVM 两份源文件重新核对的单平台合并；去除 expect/actual，保留 JVM 行为。
+  2. `parser/sequentialparsers/DelimiterParser.kt`、`SequentialParserUtil.kt`：中文相邻强调边界；保留 Mio 的 CJK 显示约定，英文边界与代码字面量仍执行原规则。
+  3. `flavours/gfm/GFMFlavourDescriptor.kt`：摘除默认 MathParser 挂载。公式入口归 `core:contentui` 的 MarkdownPreprocess；关闭公式时美元符按原文显示。这里保留最小源码摘挂，避免各个原始 GFM 消费者再次形成公式双轨。
+  4. `html/HtmlGenerator.kt`、`GeneratingProviders.kt`、`flavours/commonmark/CommonMarkFlavourDescriptor.kt`、`flavours/gfm/GFMFlavourDescriptor.kt`、`GFMGeneratingProviders.kt`：显式可选 HTML 来源钩子，默认输出不变；含新上游 Diff 行包装分支的代码来源。合成标签/补白没有原文来源，不改变原 AST parent。
+  5. `lexer/_MarkdownLexer.kt`、`flavours/gfm/lexer/_GFMLexer.kt`、`flavours/space/lexer/_SFMLexer.kt`：Kotlin 2.4 所需的 `toLowerCase()` → `lowercase()`。Java 风格 flex 模板保持上游原样，不机械改为 Kotlin 调用。
+  6. `parser/TopLevelBuilder.kt`：Android lint 实测仍报告 SuspiciousIndentation，局部文件抑制保留上游布局，不改变解析行为。
+- **上游原生能力**：HTML EOF/容器约束修复、表格打断段落、Android 安全的 `removeAt(lastIndex)` 均使用上游实现；未启用的 MathParser 本体保持上游代码。
+- **缓存边界**：`core:contentui` 的 FinalMarkdownCodec 版本同时进入文件键，升级后拒绝旧解析产物，按原文重新生成；不变更聊天数据库。
+- **回归入口**：`core:contentui` MarkdownParserUpgradeTest、MarkdownParserCacheUpgradeTest、HtmlSourceMappingTest、MarkdownMathTest/MarkdownMathPipelineTest；`feature:chat` HtmlPassthroughProbeTest（仅记录型观察）、LatexStreamingToleranceTest 及完整聊天回归。结果和复跑证据见[升级验证](../../design/docs/渲染/Markdown解析器升级验证.md)。
+- **同步纪律**：固定发布源码及校验 → 核对上游覆盖/失活补丁 → 按该版本两份 CommonDefs 合并 → 仅适配仍必需能力 → 跑解析反例与消费层回归。历史取舍证据见[升级前核对](../../design/docs/渲染/Markdown上游补丁核对.md)；生成 Kotlin 直接来自发布源码，不将未执行的 JFlex 再生成宣称为通过。
 
 ## ② 公式引擎（已落地，2026-09-19）
 

@@ -3117,7 +3117,8 @@ Mio/  (D:\Mine\MineChat)
 │   │           │   └── LiveTextDeliveryTest.kt · LiveTextDelivery 回归测试。
 │   │           ├── document/
 │   │           │   ├── ChatDocumentIncrementalTest.kt · ChatDocumentIncremental 回归测试。
-│   │           │   └── HtmlSourceMappingTest.kt · HtmlSourceMapping 回归测试。
+│   │           │   ├── HtmlSourceMappingTest.kt · HtmlSourceMapping 回归测试。
+│   │           │   └── MarkdownParserUpgradeTest.kt · 解析器 EOF、逐字追加、中文边界、引用表格与 HTML 来源断言。
 │   │           └── render/
 │   │               ├── BodyPagingTest.kt · BodyPaging 回归测试。
 │   │               ├── HtmlStyleTest.kt · HtmlStyle 回归测试。
@@ -3125,6 +3126,7 @@ Mio/  (D:\Mine\MineChat)
 │   │               ├── MarkdownFenceProtectTest.kt · MarkdownFenceProtect 回归测试。
 │   │               ├── MarkdownMathPipelineTest.kt · MarkdownMathPipeline 回归测试。
 │   │               ├── MarkdownMathTest.kt · MarkdownMath 回归测试。
+│   │               ├── MarkdownParserCacheUpgradeTest.kt · 解析语义升级后旧载荷拒收与缓存文件键隔离。
 │   │               ├── MarkdownSyntaxTestSupport.kt · 内容语法测试辅助。
 │   │               └── ParagraphImageSplitTest.kt · ParagraphImageSplit 回归测试。
 │   ├── renderengine/               · 渲染引擎（Android library · markdown 侧 vendored JetBrains/markdown，原包名 org.intellij.markdown = 可对上游 rebase，改动带 [Mio patch] 标记，清单见 NOTICE.md；公式侧 latex-renderer 直接依赖不 vendor，com.hrm.* 唯一接触点 = latex/LatexEngine.kt）
@@ -3135,7 +3137,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：原包名=vendored 可 rebase/com.mine.mio.core.renderengine=自研/改动带 [Mio patch] 标记/CommonDefs 重做合并/com.hrm.* 只准 latex 适配层/latex-renderer 单坐标伞包禁用/vendored 不受行数规范/回归门/rebase 流程）
 │   │   └── src/main/java/
 │   │       ├── com/mine/mio/core/renderengine/latex/LatexEngine.kt · 公式适配层（自研）：latexConfig + LatexFormula 块级原语（LRU BlockLatexBitmapCache 8MB，命中同步直绘；未命中 BlockPlaceholder 占位异步回填）+ 测量通道 LocalLatexMeasurer/LatexInlineMeasurer；feature 层禁止 import com.hrm.*；内核 internal（见 NOTICE.md）
-│   │       └── org/intellij/markdown/ · vendored 上游源码树（96 .kt + 3 .flex 词法模板；vendored 不逐一列举——顶层 IElementType/MarkdownElementType(s)/MarkdownTokenTypes/MarkdownParsingException/ExperimentalApi + ast/ flavours/（commonmark·gfm·space）html/ lexer/ parser/ 五目录，改动清单见 NOTICE.md）
+│   │       └── org/intellij/markdown/ · 内置 Markdown 上游源码，原包名保留；固定基线、文件范围与本地适配见 NOTICE.md，不逐一列举。
 │   ├── mediaview/                  · 聊天和图库共享的媒体预览、图片导出与实况照片解析。
 │   │   ├── build.gradle.kts        · Compose、Coil、媒体仓库端口与解析单测依赖。
 │   │   └── src/
@@ -3626,7 +3628,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── 渲染管线与流式时序.md  · 从 SSE 到 Compose 的完整渲染数据流 + 流式逐字/语法检测时序
 │   │   │   ├── UI问题与验证现状.md · 历史问题覆盖、定向反例、当前缺口与机器和人工验收边界。
 │   │   │   ├── UI常见问题清单.md · UI 症状、触发条件、根因证据、处理方式与历史出处索引。
-│   │   │   ├── Markdown上游补丁核对.md · 解析器上游覆盖、本地补丁取舍、行为对拍与同步验收边界。
+│   │   │   ├── Markdown上游补丁核对.md · 升级前的上游覆盖、本地补丁取舍与对拍快照。
+│   │   │   ├── Markdown解析器升级验证.md · 固定发布源码、必要适配、缓存隔离与解析和消费层回归证据。
 │   │   │   ├── 主聊天页长Run滚动与渲染审计.md · 过程折叠、正文解析与布局成本，以及主线程取证和验收口径
 │   │   │   ├── 正文滚动全链路对比审计.md · Mio与四个本地AI聊天项目的正文滚动入口、停止恢复条件、富内容与测试边界对照。
 │   │   │   ├── 滚动与跟随实现全账.md  · ★ 滚动/跟随/防闪全仓审计（专职机器 13 文件 1823 行、8 指令 3 源、3 套独立实现、补丁轮次与 87 处 TODO(debug)；**§7 自辨结论：滚动层只认数字、身份在内容层**；§8 换版本闪逐帧定罪 13/13 全为变高向、顶边钉住）

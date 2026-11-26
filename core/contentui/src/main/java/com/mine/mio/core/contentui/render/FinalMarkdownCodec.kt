@@ -19,7 +19,8 @@ import java.util.zip.CRC32
 
 // Stores the AST-first DocumentBlock tree. Reading it does not tokenize Markdown or parse HTML again.
 object FinalMarkdownCodec {
-    const val VERSION = 2
+    // Parser semantics are part of the persisted artifact identity, even when the wire layout is unchanged.
+    const val VERSION = 3 // JetBrains/markdown 0.7.18; also changes FinalMarkdownKey filenames.
 
     private const val BLK_PARAGRAPH = 1
     private const val BLK_HEADING = 2

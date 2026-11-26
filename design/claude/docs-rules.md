@@ -63,7 +63,7 @@
 ### 4.3 不逐一列举例外清单（仅留目录/模块节点）
 
 1. `core/designsystem/src/main/assets/icons/` 品牌 logo SVG（provider/model 两子目录，存量以目录为准，文件名自描述，直接看目录本身；背景 ops.md §1.4）。
-2. `core/renderengine` vendored 上游源码树（`org/intellij/markdown/…` 96 .kt + 3 .flex + 1 .rb；改动清单以其 `NOTICE.md` 为准）。
+2. `core/renderengine` vendored 上游源码树（`org/intellij/markdown/…`；固定源码范围与改动清单以其 `NOTICE.md` 为准）。
 3. `design/` 全区（按 §4.2 档位）。
 
 ### 4.4 条目写体（2026-09-28 用户拍板：**树只写「现在是什么」，历史一律不进树**）
