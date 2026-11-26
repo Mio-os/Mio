@@ -70,11 +70,13 @@ class BootstrapService(
         val aid = assistantId.await()
         val sid = sessionId.await()
         val restore = restoreLastSession.await()
-        // 权威回填镜像：DataStore 读出值整体覆盖 SP 镜像，下次启动预填即权威值
-        selectionStore.syncStartupMirror(StartupSnapshot(mid, aid, sid, restore))
-        // 权威纠偏·模型/助手：以 DataStore 为准覆盖预填值；aid 悬空时当空处理走兜底自愈
+        // 权威纠偏·模型/助手：以 DataStore 为准覆盖预填值；aid 悬空（如清库后）时撤销预填走兜底自愈
         mid.takeIf { it.isNotBlank() }?.let { selection.selectModel(it) }
-        if (aid.isNotBlank() && assistantRepo.getById(aid) != null) selection.restoreAssistant(aid)
+        if (aid.isNotBlank() && assistantRepo.getById(aid) != null) {
+            selection.restoreAssistant(aid)
+        } else {
+            selection.revokePrimedAssistant()
+        }
         // 兜底先行于会话校验：权威助手为空 = 等播种完选首个助手并持久化。
         // 顺序铁律：会话归属校验必须在助手解析之后，否则「助手键空」会被误判成归属不符
         if (selection.currentAssistantId.value.isBlank()) {
@@ -85,17 +87,22 @@ class BootstrapService(
                 selectionStore.setAssistantId(first.id)
             }
         }
-        // 权威纠偏·会话：指针存在 + 归属当前助手 + 开关开才恢复，否则撤销预填落懒播种新聊天态
+        // 权威纠偏·会话：指针存在 + 归属当前助手 + 开关开才恢复，否则撤销预填并清掉失效持久会话指针
         if (restore && sid.isNotBlank()) {
             val session = sessionRepo.getById(sid)
             if (session != null && session.assistantId == selection.currentAssistantId.value) {
                 selection.restoreSession(sid)
             } else {
                 selection.revokePrimedSession()
+                selectionStore.setSessionId("")
             }
         } else {
             selection.revokePrimedSession()
         }
+        // 权威回填镜像：纠偏完成后的有效指针整体覆盖 SP 镜像，下次冷启直接命中有效助手/会话
+        selectionStore.syncStartupMirror(
+            StartupSnapshot(mid, selection.currentAssistantId.value, selection.selectedSessionId.value.orEmpty(), restore),
+        )
         // 子代理孤儿扫除：进程死在半路的派发行开机清一次；旁路不挡冷启链
         launch {
             runCatching { sessionRepo.sweepOrphanChildren() }

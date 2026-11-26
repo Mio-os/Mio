@@ -90,10 +90,17 @@ internal fun projectConversationItems(
                 }
             }
         }
-        result += buildAgentRun(group, groupRunId, versions, liveMessageId, flowsByMessage)
+        buildAgentRun(group, groupRunId, versions, liveMessageId, flowsByMessage)?.let { result += it }
         i = j
     }
     return result
+}
+
+internal fun ChatMessage.hasRenderableContent(): Boolean = parts.any { part ->
+    when (part) {
+        is ChatMessagePart.Text -> part.content.isNotBlank()
+        else -> true
+    }
 }
 
 private fun ChatMessage.singleSummaryPart(): ChatMessagePart.Summary? =
@@ -112,12 +119,13 @@ private fun buildAgentRun(
     versions: Map<String, List<String>>,
     liveMessageId: String?,
     flowsByMessage: Map<String, FlowExecution>,
-): ConversationItem.AgentRun {
+): ConversationItem.AgentRun? {
     val first = group.first()
     val trigger = first.takeIf { it.role == ChatRole.User && it.source != MessageSource.USER }
     val bodyMessages = if (trigger != null) group.drop(1) else group
-    val segments = bodyMessages.map { msg ->
+    val segments = bodyMessages.mapNotNull { msg ->
         if (msg.role == ChatRole.Assistant) {
+            if (!msg.hasRenderableContent()) return@mapNotNull null
             val mapped = PartKeyMapper.map(msg.parts)
             RunSegment.AssistantSegment(
                 message = msg,
@@ -128,10 +136,12 @@ private fun buildAgentRun(
             RunSegment.MidRunInput(msg)
         }
     }
-    val primaryAssistant = bodyMessages.lastOrNull { it.role == ChatRole.Assistant }
+    val flow = group.firstNotNullOfOrNull { flowsByMessage[it.id] }
+    // 尚未收到任何可渲染内容（无触发行、无流程态、无非空思考/工具/正文/媒体）时不生成空占位气泡
+    if (trigger == null && flow == null && segments.isEmpty()) return null
+    val primaryAssistant = segments.lastOrNull { it is RunSegment.AssistantSegment }?.message
     val stableId = explicitRunId ?: primaryAssistant?.id ?: first.id
     val isLive = group.any { it.id == liveMessageId }
-    val flow = group.firstNotNullOfOrNull { flowsByMessage[it.id] }
     val versionList = primaryAssistant?.let { versions[it.id] }
     return ConversationItem.AgentRun(
         itemKey = "run:$stableId",

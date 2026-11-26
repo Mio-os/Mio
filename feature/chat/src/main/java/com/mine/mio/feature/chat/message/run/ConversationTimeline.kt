@@ -10,7 +10,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -30,34 +32,9 @@ import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
 import com.mine.mio.feature.chat.component.LocalDepartureRead
 import com.mine.mio.feature.chat.component.LocalFlowRuns
 import com.mine.mio.feature.chat.component.flowRunsByMessage
-import com.mine.mio.feature.chat.message.AttachBandDp
-import com.mine.mio.feature.chat.message.DisplaySkinHandle
-import com.mine.mio.feature.chat.message.FollowBandDp
-import com.mine.mio.feature.chat.message.FollowState
-import com.mine.mio.feature.chat.message.InlineNonBodyContent
-import com.mine.mio.feature.chat.message.InlineSelectionLifecycle
-import com.mine.mio.feature.chat.message.JumpToBottomFab
-import com.mine.mio.feature.chat.message.KeepInlineSelectionOnCurrentMessage
-import com.mine.mio.feature.chat.message.ListAnchor
-import com.mine.mio.feature.chat.message.ListTouchFlag
-import com.mine.mio.feature.chat.message.LoadOlderChip
-import com.mine.mio.feature.chat.message.LocalHomeTextRecovery
-import com.mine.mio.feature.chat.message.LocalListAnchor
-import com.mine.mio.feature.chat.message.LocalMessageInteraction
-import com.mine.mio.feature.chat.message.LocalMessageScrollInput
-import com.mine.mio.feature.chat.message.MessageDisplayConfig
-import com.mine.mio.feature.chat.message.MessageInteraction
-import com.mine.mio.feature.chat.message.MessageInteractionState
-import com.mine.mio.feature.chat.message.MessageScrollController
-import com.mine.mio.feature.chat.message.NativeMessageSelection
-import com.mine.mio.feature.chat.message.SavedScrollStore
-import com.mine.mio.feature.chat.message.TailGeneratingIndicator
-import com.mine.mio.feature.chat.message.bottomAnchorPadding
-import com.mine.mio.feature.chat.message.initialMessageListPosition
+import com.mine.mio.feature.chat.message.*
 import com.mine.mio.feature.chat.message.parts.LocalMessageSurfaceVisible
 import com.mine.mio.feature.chat.message.presentation.ConsumerKey
-import com.mine.mio.feature.chat.message.rememberMessageScrollInputModifier
-import com.mine.mio.feature.chat.message.retryLabel
 import com.mine.mio.feature.chat.voice.LocalTtsPlayback
 import java.util.concurrent.atomic.AtomicLong
 
@@ -97,15 +74,18 @@ internal fun ConversationTimeline(
     val consumer = remember(sid) { ConsumerKey("run-timeline:$sid:${RunTimelineConsumerIds.incrementAndGet()}", 1L) }
     val departure = LocalDepartureRead.current
     val recovery = LocalHomeTextRecovery.current
+    val streamForeground = rememberStreamForeground()
     val docSnap = rememberRunDocuments(
         messages = messages,
         generating = generating,
+        awaiting = awaitingFirstToken || awaitingRound,
         sessionId = sid,
         newerCount = newerCount,
         config = config,
         skin = skin,
         macroEvaluator = macroEvaluator,
         consumer = consumer,
+        foregroundToken = streamForeground.value,
         initialBaseline = recovery?.targetTail,
     )
     if (!docSnap.ready) {
@@ -141,6 +121,10 @@ internal fun ConversationTimeline(
         }
         MessageScrollController(list, follow, touch)
     }
+    val scope = rememberCoroutineScope()
+    val placement = remember(scroll, scope) { RunTailPlacement(scroll, scope) }
+    val seenItemKeys = remember(consumer) { HashSet<String>() }
+    val seededInitial = remember(consumer) { booleanArrayOf(false) }
     val collapseState = rememberRunCollapseState(sid)
     val interaction = remember(consumer) { MessageInteractionState() }
     KeepInlineSelectionOnCurrentMessage(interaction, docSnap.messages, docSnap.selectionBodies)
@@ -176,10 +160,21 @@ internal fun ConversationTimeline(
     val latex = rememberLatexInlineMeasurer()
     val topPadding = innerPadding.calculateTopPadding()
 
+    // 新追加尾项首帧零高落位资格（仅前台持续观察期的新尾项，冷启/切会话/Home 恢复一律直出）
+    val currentEpoch = streamForeground.value
+    val enteringTailKey = if (seededInitial[0] && newerCount == 0 && currentEpoch != null && !scroll.recoveringHome) {
+        items.lastOrNull()?.itemKey?.takeIf { it !in seenItemKeys }
+    } else null
+    SideEffect {
+        seededInitial[0] = true
+        for (item in items) seenItemKeys += item.itemKey
+    }
+
     CompositionLocalProvider(
         LocalMessageInteraction provides interaction,
         LocalListAnchor provides anchor,
         LocalMessageScrollInput provides scroll.input,
+        LocalStreamForeground provides streamForeground,
         LocalLatexMeasurer provides latex,
         LocalMessageSurfaceVisible provides config.messageBubble,
     ) {
@@ -212,7 +207,16 @@ internal fun ConversationTimeline(
                             }
                         },
                     ) { index, item ->
-                        val itemGap = if (index < items.lastIndex) Modifier.padding(bottom = Dimens.spacingM) else Modifier
+                        // 项间距挂在非首项顶部：尾部追加新气泡绝不改写上一条旧气泡的高度
+                        val itemGap = if (index > 0) Modifier.padding(top = Dimens.spacingM) else Modifier
+                        val entryScope = if (item.itemKey == enteringTailKey && currentEpoch != null) {
+                            remember(item.itemKey, placement, streamForeground, currentEpoch) {
+                                RunStreamEntryScope(placement, item.itemKey, streamForeground, currentEpoch) { key ->
+                                    key == item.itemKey || key == "timeline-waiting"
+                                }
+                            }
+                        } else null
+                        val itemModifier = itemGap.runStreamBlockEntry(entryScope)
                         when (item) {
                             is ConversationItem.UserTurn -> UserBubble(
                                 turn = item,
@@ -224,7 +228,7 @@ internal fun ConversationTimeline(
                                 config = config,
                                 actions = actions,
                                 readOnly = readOnly,
-                                modifier = itemGap,
+                                modifier = itemModifier,
                             )
                             is ConversationItem.AgentRun -> {
                                 val primaryId = item.primaryAssistant?.id
@@ -251,7 +255,8 @@ internal fun ConversationTimeline(
                                     readOnly = readOnly,
                                     ttsPhase = ttsPhase,
                                     onListen = onListen,
-                                    modifier = itemGap,
+                                    onRunPlaced = docSnap.onRunPlaced,
+                                    modifier = itemModifier,
                                 )
                             }
                             is ConversationItem.SummaryDivider -> SummaryDividerItem(
@@ -259,7 +264,7 @@ internal fun ConversationTimeline(
                                 config = config,
                                 readOnly = readOnly,
                                 actions = actions,
-                                modifier = itemGap,
+                                modifier = itemModifier,
                             )
                         }
                     }

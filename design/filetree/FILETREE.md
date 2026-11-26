@@ -429,9 +429,11 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │       ├── RunBubbleHeaderFooter.kt · Run 头部整轮折叠按钮、折叠态单行摘要条与底栏交付/操作/统计。
 │   │       │   │       ├── RunBubbleParts.kt · 泡内过程折叠区（默认收成 1 行、点击自然展开）与正文/富内容/附件派发。
 │   │       │   │       ├── RunCollapseState.kt · 会话级三层独立折叠状态（整轮 Run / 过程区 / 单步详情）。
-│   │       │   │       ├── RunDocumentStore.kt · 单页文档生产器：静态缓存直出、超长后台编译与单活流式游标驱动。
-│   │       │   │       ├── RunGroupProjector.kt · 纯函数时间线投影：按 runId 将触发/助手段/轮内输入归并为唯一 AgentRun。
+│   │       │   │       ├── RunDocumentPipeline.kt · 单消费者 CONFLATED 非取消后台文档编译管线与单调前缀优选。
+│   │       │   │       ├── RunDocumentStore.kt · 单页文档生产器：静态缓存直出、短文同步快路径、超长后台非取消编译与粘性流式游标。
+│   │       │   │       ├── RunGroupProjector.kt · 纯函数时间线投影：按 runId 归并 AgentRun 并跳过无内容空助手占位。
 │   │       │   │       ├── RunModels.kt · 外层时间线 ConversationItem、RunSegment 与 RunSummary 不可变模型。
+│   │       │   │       ├── RunStreamEntry.kt · 尾项首帧零高落位节点（RunTailPlacement / RunStreamBlockNode），同 pass 现身对齐底锚防冲底。
 │   │       │   │       ├── RunTimelineEffects.kt · 滚动锚点保存、Home 离场与返回恢复、历史分页及发送回底副作用。
 │   │       │   │       └── UserBubble.kt · 用户消息独立原生 Surface 气泡与上下文摘要分界项。
 │   │       │   ├── notify/          · 生成通知（完成通知 + 流式进行中的进度条）
@@ -560,7 +562,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/presentation/PresentationOwnershipTest.kt · PresentationOwnershipTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/presentation/Step3BProjectorAndUnifiedPipelineTest.kt · Step3BProjectorAndUnifiedPipelineTest 的状态、语义或真实布局回归。
 │   │   │       ├── message/run/RunBubbleTimelineTest.kt · 完整 Run 单泡整轮折叠、31 工具过程折叠与多段同 runId 归并回归。
-│   │   │       ├── message/run/RunGroupProjectorTest.kt · RunGroupProjector 纯函数归并与摘要推导单测。
+│   │   │       ├── message/run/RunGroupProjectorTest.kt · RunGroupProjector 纯函数归并、空占位过滤与摘要推导单测。
+│   │   │       ├── message/run/RunStreamingInvariantsTest.kt · 逐帧底线回归：无空占位、跨 2000 字单调流式不回退不锁死、发送与首字零冲底。
 │   │   │       ├── message/ProcessToBodyFollowLayoutTest.kt · 真实展开 31 个工具、显式回底后转正文及完成后宽度重排；验证手势读位。
 │   │   │       ├── message/ProgrammaticReadScrollLayoutTest.kt · 原生和嵌套 BringIntoView 不覆盖新的回底意图。
 │   │   │       ├── message/RetryLabelTest.kt · RetryLabelTest 的状态、语义或真实布局回归。
@@ -1846,6 +1849,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── VideoBindingTest.kt · 视频继承、覆盖、解绑与旧快照的变体测试。
 │   │       │   │   ├── DualImageBindingTest.kt · 双绑定、历史快照和高级参数变体。
 │   │       │   │   └── AgentConfigResolverTest.kt · 验证覆盖序列化、实时继承、会话冻结、派生和自动化来源。
+│   │       │   ├── ChatSelectionSelfHealTest.kt · 清库后悬空预填助手撤销与默认助手自愈回归。
 │   │       │   ├── ChatSelectionTest.kt · 验证启动恢复与显式切换的区分、选中指针、工作区草稿及来源会话配置的隔离和快照缺行回退。
 │   │       │   ├── tool/
 │   │       │   │   ├── SubagentLiveBusTest.kt · 实时总线 4 例（修一/修三 2026-10-22）：思考段起点只记首 delta / 工具行起跑与结果两态 / 步边界快照替换清缓冲与工具行 / markEnded 清槽退出运行集

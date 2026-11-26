@@ -1,5 +1,8 @@
 package com.mine.mio.feature.chat.message.run
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,9 +13,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -26,6 +34,7 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.CanonicalSelectionDocument
+import com.mine.mio.feature.chat.message.LocalStreamForeground
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageSelectionBody
 import com.mine.mio.feature.chat.message.copyTextToClipboard
@@ -59,10 +68,17 @@ internal fun RunBubble(
     readOnly: Boolean,
     ttsPhase: TtsPlaybackPhase?,
     onListen: ((String) -> Unit)?,
+    onRunPlaced: (List<String>) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val collapsed = collapseState.isRunCollapsed(run.runId)
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.AssistantBubble, config.hazeState).respectMessageSurface()
+    // 仅在活跃流式生长期间由外层 Surface 内侧承接平滑高度动画；静态手工展开由 RevealBox 单一入口管理（防双弹簧叠滞）
+    val animateHeight = streaming && LocalStreamForeground.current?.value != null
+    var surfacePlaced by remember(run.runId) { mutableStateOf(false) }
+    if (surfacePlaced && streaming) {
+        SideEffect { onRunPlaced(run.messageIds) }
+    }
     val context = LocalContext.current
     val primary = run.primaryAssistant
     val rawPrimary = primary?.let { rawMessages[it.id] ?: it }
@@ -95,12 +111,26 @@ internal fun RunBubble(
             contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .fillMaxWidth()
-                .surface(style, BubbleCornerShape, config.hazeState),
+                .surface(style, BubbleCornerShape, config.hazeState)
+                .onGloballyPositioned {
+                    surfacePlaced = true
+                    if (streaming) onRunPlaced(run.messageIds)
+                },
         ) {
             ProvideTextStyle(MaterialTheme.typography.bodyLarge) {
+                // 守 §3.9 第 1 条：流式高度动画挂在拥有圆角的 Surface 内侧唯一内容列上
+                val heightMotion = if (animateHeight) {
+                    Modifier.animateContentSize(
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    )
+                } else Modifier
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(heightMotion)
                         .padding(horizontal = Dimens.spacingM, vertical = AssistantBodyVerticalPadding),
                 ) {
                     if (collapsed) {

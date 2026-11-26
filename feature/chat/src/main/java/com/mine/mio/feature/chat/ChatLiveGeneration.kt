@@ -45,7 +45,7 @@ internal fun List<ChatMessage>.withLive(live: LiveGeneration?, activeRunId: Stri
         modelId = live.modelId,
         usage = live.usage,
         stats = live.stats,
-        runId = activeRunId ?: live.replyId,
+        runId = activeRunId,
     )
     val replacedId = live.replacedId
     return when {
