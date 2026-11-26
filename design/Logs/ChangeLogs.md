@@ -1,3 +1,9 @@
+## 2026-11-27 · 盘点本地第三方组件及上游更新
+
+- 核对除 Markdown 外主线 16 组源码/归档/ELF/脚本/字体；盘点中 BusyBox/jq 被并行删除，当前源树 14 组，未恢复或签收该删除。另列 Gradle Wrapper 与运行时 Alpine 规格；官方 Release/npm/源码提交核对当前版本与分支，未将 Maven 缓存或自研模块计入内置第三方。
+- Turndown 与官方 7.2.0 文件逐字节匹配；Live2D Framework 160/161 文件对应 R3、Core 三 ABI 为 5.0.0、stb_image 为 2.28；MCU 去包名/注释/空白后 35/43 代码 token 相同，8 文件登记对账范围。Tailwind 3.4.19 Play CDN 的 HTTP 200 实为 Unknown version 脚本，3.4.17 取件 403，未假报新资产可用；区分 Unity/Native SDK 与 Font Awesome 旧兼容包/新系列。
+- 新增盘点报告、证据摘要及全局 #124，同步三处 NOTICE 与 FILETREE。仅修文档登记，未升级任何依赖、未改业务源码；未编译/跑单测、未出包装机、未动或自查 UI，无关并行改动保留。
+
 ## 2026-11-26 · 同步内置 Markdown 0.7.18 并验证崩溃边界
 
 - 以官方 sources JAR 为基线，102 个发布 Kotlin 文件与 c9d0b18441b9 对应源码逐一一致；内置 101 Kotlin + 3 flex + 1 Ruby。保留 JVM 合并、中文强调、公式单入口、HTML 来源（含新增 Diff 分支）、Kotlin 兼容及实测仍需的局部 lint 抑制；退役上游已覆盖的表格/集合兼容与失活的旧货币补丁，模板恢复上游语法。

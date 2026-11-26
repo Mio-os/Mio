@@ -8,7 +8,9 @@
 
 | 文件 | 用途 | 来源 | 许可证 | 版本 | sha256 |
 |---|---|---|---|---|---|
-| `src/main/assets/turndown.js` | HTML→Markdown 转换（`url_content` 工具的 `format=markdown` 档）；在 WebView 页面内以 `TurndownService` 全局函数形式注入执行 | [mixmark-io/turndown](https://github.com/mixmark-io/turndown) 浏览器版单文件（`dist/turndown.js`），**取自 `D:\Mine\TestAPK\app\src\main\assets\turndown.js`**（同源同版本，测试项目已取证可用） | MIT | 与上游 `dist/turndown.js` 一致的浏览器构建（文件内无版本注释；接入时以本行 sha256 为准） | `AE3605EB07AB920A2D181008ACE692EC560FA6CD67D2E291F77CBC5C4322CD38` |
+| `src/main/assets/turndown.js` | HTML→Markdown 转换（`url_content` 工具的 `format=markdown` 档）；在 WebView 页面内以 `TurndownService` 全局函数形式注入执行 | [mixmark-io/turndown](https://github.com/mixmark-io/turndown) 浏览器版单文件（`dist/turndown.js`），**取自 `D:\Mine\TestAPK\app\src\main\assets\turndown.js`**（同源同版本，测试项目已取证可用） | MIT | **7.2.0**（与官方 npm 归档的 `package/dist/turndown.js` 逐字节一致；不是由大小或文件名猜测） | `AE3605EB07AB920A2D181008ACE692EC560FA6CD67D2E291F77CBC5C4322CD38` |
+
+版本识别与上游更新核对见[本地第三方依赖盘点](../../design/docs/本地第三方依赖盘点.md)。本轮只补齐登记，资产字节未变。
 
 **接入方式**：`WebGrabTools.loadTurndown()` 启动后首次使用时从 assets 读入（26,759 字节），
 进程内 `AtomicReference` 缓存一次；读取失败只让 `format=markdown` 档报可读错误，

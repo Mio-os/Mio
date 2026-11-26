@@ -42,3 +42,8 @@ fonts/fontawesome-webfont.woff2 2adefcbc041e7d18fcf2d417879dc5a09997aa64d675b7a3
 | 2026-10-12 | JVM 单测（资产映射表 / 就绪门判据） | 见 `feature/chat/src/test/.../richcontent/` |
 | 2026-10-12 | 真机端到端（离线 + 本地资产 + Tailwind 编译就绪 + 快照） | 见 `RichHtmlDirectEngineEndToEndTest` / 九项验收记录 |
 | 2026-10-12 | 桥隔离回归（卡片域仍可调 MVU 桥、壳域照常） | 见 `RichContentBridgeE2eTest` |
+## ③ Mermaid 本地资产身份
+
+`src/main/assets/richcontent/mermaid.min.js` 用于正文图表，当前 bundle 的 Mermaid 包版本标识为 **11.16.0**（getVersion 来源对象），3,565,102 字节，SHA-256 为 `74d7c46dabca328c2294733910a8aa1ed0c37451776e8d5295da38a2b758fb9b`。
+
+[上游 mermaid 包](https://registry.npmjs.org/mermaid/11.16.0)许可为 MIT。当前 bundle 的精确构建命令与来源提交未完整登记；本次确认的是包版本标识和资产指纹，不宣称整个 bundle 无本地改动或其传递依赖均已审计。更新核对见[本地第三方依赖盘点](../../design/docs/本地第三方依赖盘点.md)，此次未替换资产。
