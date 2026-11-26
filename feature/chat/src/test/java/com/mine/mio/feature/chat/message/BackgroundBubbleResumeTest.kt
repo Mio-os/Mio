@@ -7,11 +7,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -59,6 +62,10 @@ class BackgroundBubbleResumeTest {
     @Test fun restoredBodyKeepsFollowing() = replayList(detached = false)
 
     @Test fun restoredBodyPreservesHistoryReadPosition() = replayList(detached = true)
+
+    @Test fun completedRichBacklogAfterResumeReachesItsActualLastLine() = replayList(detached = false, rich = true)
+
+    @Test fun completedRichBacklogAfterResumePreservesHistoryReading() = replayList(detached = true, rich = true)
 
     private fun replay(
         characters: Int,
@@ -139,7 +146,8 @@ class BackgroundBubbleResumeTest {
         compose.runOnUiThread { owner.registry.currentState = state }
     }
 
-    private fun replayList(detached: Boolean) {
+    private fun replayList(detached: Boolean, rich: Boolean = false) {
+        lateinit var root: RootForTest
         val owner = TestLifecycle()
         val live = MutableStateFlow(Reply(null, true))
         val history = List(24) { index ->
@@ -154,6 +162,8 @@ class BackgroundBubbleResumeTest {
         }
         setLifecycle(owner, Lifecycle.State.RESUMED)
         compose.setContent {
+            val view = LocalView.current as RootForTest
+            SideEffect { root = view }
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
                 val reply by live.collectAsStateWithLifecycle()
                 MioTheme {
@@ -162,7 +172,7 @@ class BackgroundBubbleResumeTest {
                         generating = reply.running,
                         versions = emptyMap(),
                         onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
-                        config = MessageDisplayConfig(latexEnabled = false, avatarSurge = false),
+                        config = MessageDisplayConfig(latexEnabled = rich, avatarSurge = false),
                         innerPadding = PaddingValues(bottom = 64.dp),
                         sessionId = "resumed-chat", savedScroll = scroll,
                         readOnly = true,
@@ -177,7 +187,21 @@ class BackgroundBubbleResumeTest {
         compose.mainClock.autoAdvance = false
         try {
             setLifecycle(owner, Lifecycle.State.CREATED)
-            live.value = Reply(content(3000) + "\n\n" + End, true)
+            val backlog = content(3000) + if (rich) """
+
+                | Name | Value |
+                | --- | --- |
+                | Backlog | ready |
+
+                ```kotlin
+                val accumulated = 31
+                ```
+
+                ${'$'}${'$'}
+                a+b
+                ${'$'}${'$'}
+            """.trimIndent().let { "\n\n$it" } else ""
+            live.value = Reply(backlog + "\n\n" + End, !rich)
             repeat(2) { frame() }
             setLifecycle(owner, Lifecycle.State.RESUMED)
             repeat(8) {
@@ -185,9 +209,16 @@ class BackgroundBubbleResumeTest {
                 if (detached) assertEquals(before, positionOf(historyMarker))
             }
             if (!detached) {
+                compose.waitUntil(15_000) {
+                    frame()
+                    compose.runOnUiThread { placedSemantics(root).textEvidence(End).fullyWithinClip }
+                }
                 assertEquals(SavedScroll.Bottom, scroll.location)
-                val tail = compose.onAllNodesWithText(End, useUnmergedTree = true).fetchSemanticsNodes().single()
-                assertTrue("The restored tail is visible at the bottom", tail.boundsInRoot.height > 0f)
+                compose.runOnUiThread {
+                    assertTrue("Actual final glyphs must reach the viewport", placedSemantics(root).textEvidence(End).fullyWithinClip)
+                }
+            } else {
+                repeat(60) { frame(); assertEquals(before, positionOf(historyMarker)) }
             }
             println("LIST|detached=$detached|before=$before|after=" + positionOf(historyMarker))
         } finally {

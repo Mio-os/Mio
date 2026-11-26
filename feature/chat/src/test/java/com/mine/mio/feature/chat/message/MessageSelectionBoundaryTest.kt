@@ -3,6 +3,7 @@ package com.mine.mio.feature.chat.message
 import android.content.ClipData
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -211,6 +212,50 @@ class MessageSelectionBoundaryTest {
             assertTrue("Block formula missing from partial selection: [$copied]", "\$\$c+d\$\$" in copied)
             assertTrue("Unselected tail must stay excluded: [$copied]", "Unselected tail" !in copied)
         }
+    }
+
+    @Test fun selectingSecondRepeatedInlineFormulaExcludesItsNeighbours() {
+        val selection = showFormulaSelection("Left ${'$'}a+b${'$'} middle ${'$'}a+b${'$'} Right\n\nUnselected tail.")
+        compose.runOnIdle {
+            val paragraph = selection.getSelectableTexts().first().text
+            val formula = "${'$'}a+b${'$'}"
+            val start = paragraph.lastIndexOf(formula)
+            assertTrue("Both repeated formula alternates must really be registered", start > paragraph.indexOf(formula))
+            selection.select(TextRange(start, start + formula.length))
+            assertEquals(formula, selection.selectedTexts.joinToString("") { it.text })
+        }
+    }
+
+    @Test fun partialRangeAcrossConsecutiveBlockFormulasPreservesOrder() {
+        val selection = showFormulaSelection("Before\n\n${'$'}${'$'}a+b${'$'}${'$'}\n\n${'$'}${'$'}c+d${'$'}${'$'}\n\nAfter")
+        compose.runOnIdle {
+            val texts = selection.getSelectableTexts()
+            assertEquals("Both formula blocks and both neighbours must register", 4, texts.size)
+            assertEquals("Before", texts.first().text)
+            assertEquals("After", texts.last().text)
+            selection.select(TextRange(texts.first().length, texts.sumOf { it.length } - texts.last().length))
+            // A boundary range may include an empty slice of Before; it must include no neighbour text.
+            assertEquals(listOf("${'$'}${'$'}a+b${'$'}${'$'}", "${'$'}${'$'}c+d${'$'}${'$'}"),
+                selection.selectedTexts.filter { it.isNotEmpty() }.map { it.text })
+        }
+    }
+
+    private fun showFormulaSelection(source: String): SelectionState {
+        val selection = SelectionState()
+        val artifact = parseToArtifactCached(source, latex = true)
+        compose.setContent {
+            MioTheme {
+                SelectionContainer(state = selection) {
+                    Column(Modifier.width(260.dp)) {
+                        artifact.blocks.forEach {
+                            com.mine.mio.core.contentui.render.MarkdownDocumentBlock(it, hazeState = null, htmlEnabled = false)
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        return selection
     }
 
     private fun assertCrossParagraphSelection(selection: SelectionState) {

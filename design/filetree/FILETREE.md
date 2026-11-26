@@ -436,13 +436,16 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/ChatContentIdentityTest.kt · 空白过滤后的稳定正文/工具身份与消息隔离回归。
 │   │   │       ├── message/MessageSelectionBoundaryTest.kt · JVM 验证原位起选、恢复读位的跨项选区、消息隔离及原生全选复制。
 │   │   │       ├── message/MessageTextSelectionTest.kt · 验证选中复制、软换行和 CRLF 分隔符。
-│   │   │       ├── message/BackgroundBubbleResumeTest.kt · 逐帧验证后台累积、持续收集、完成交接及恢复读位。
+│   │   │       ├── message/BackgroundBubbleResumeTest.kt · 后台累积、持续收集、完成富正文交接、实际末行布局及历史读位回归。
 │   │   │       ├── message/StreamBlockEntryLayoutTest.kt · 验证等待退出、正文首包、追加与完成交接的单调交付、拆帧防暴涨与底边贴合。
 │   │   │       ├── message/StreamBlockEntrySamples.kt · 正文逐帧布局与绘制采样数据。
 │   │   │       ├── message/LiveTextSourceLayoutTest.kt · 正文完成、恢复、空白和连续追加的Compose布局回归。
 │   │   │       ├── message/FollowStateTest.kt · 验证增长不脱跟、用户滑离与展开滞回、显式回底和 Home 保护。
 │   │   │       ├── message/FastGrowthFollowLayoutTest.kt · 持锁确认真实大幅增长与末项离屏，再验证跟随保持、放锁追底及用户上滑脱离。
-│   │   │       ├── message/ProcessToBodyFollowLayoutTest.kt · 真实展开 31 个工具、显式回底后转正文及完成后宽度重排；验证手势读位。
+│   │   │       ├── message/ProcessToBodyFollowLayoutTest.kt · 真实展开 31 个工具后转普通/富正文，验证实际末行布局、持续跟随、手势读位及完成后的重排。
+│   │   │       ├── message/TextLayoutEvidence.kt · 测试用文字布局取证：已摆放节点、字符矩形与裁剪视口，不判定像素呈现。
+│   │   │       ├── message/TextLayoutEvidenceTest.kt · 屏外后缀、无文字布局语义的反例及实际滚入后缀的正向校验。
+│   │   │       ├── message/MarkdownContinuityLayoutTest.kt · Markdown 碎包、HTML/公式、缓存与终态交接的已读前缀和邻居连续性回归。
 │   │   │       ├── message/HomeAndPageFollowLayoutTest.kt · 验证批量接页暂缓、真实历史、发送等待尾页及 Home 大小增量保护。
 │   │   │       ├── message/MessageScrollInputLayoutTest.kt · 验证内层滚动不冒充外层意图、触摸与持锁让位重试及旧阅读令牌不覆盖回底。
 │   │   │       ├── message/parts/HomeProcessRecoveryTest.kt · 恢复目标冻结、同尺寸就绪唤醒及旧格式化正文不得提前交付。
@@ -457,7 +460,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── message/MessageListSessionLayoutTest.kt · 生产 MessageList 跨会话控制器和读位生命周期隔离。
 │   │   │       ├── message/LiveTextFirstFrameLayoutTest.kt · 密集短行、代码、表格与公式的真实首帧几何回归。
 │   │   │       ├── message/HomeTextRecoveryTest.kt · 源检查点、实际布局、解析和尺寸完成的交付协议单测。
-│   │   │       ├── message/HomeProcessRecoveryLayoutTest.kt · 已展开思考和工具的 Home 迟到恢复与实际读位保护。
+│   │   │       ├── message/HomeProcessRecoveryLayoutTest.kt · 展开思考和工具的 Home 迟到恢复、冷准备、重复往返与实际读位保护。
 │   │   │       ├── component/HomeReturnLiveSourceLayoutTest.kt · Home 返回后的新实时大段正文继续跟随。
 │   │   │       ├── HomeReturnSourceSnapshotTest.kt · 宿主恢复源包含合并器未发布正文与终态的回归。
 │   │   │       ├── message/FocusReadingLayoutTest.kt · 验证短长输入框聚焦及持焦缩窗的真实 BringIntoView 位移保持读位。
@@ -3821,7 +3824,7 @@ Mio/  (D:\Mine\MineChat)
 │   ├── testcases/                   · 项目测试材料、提示词推算和专项复现入口
 │   │   ├── agent-logic-audit/ · Agent 逻辑协作的独立故障复现、Gradle 运行入口与验证证据
 │   │   ├── project-regression/ · 项目修复三组回归报告、历史UI覆盖映射和证据刷新入口
-│   │   ├── ui-issues/ · UI 历史映射刷新、Home/选择反例及冷页几何观测的独立运行材料。
+│   │   ├── ui-issues/ · UI 历史映射、Home/选择反例、冷页几何观测与连续性扩展复核材料。
 │   │   ├── BrowserUse/ · 表单、表格、JSON、嵌套 iframe 验收样例及点击和滚动 DOM 回归
 │   │   ├── chat-ime/ · 聊天侧栏隐藏键盘后，同一 Activity 恢复时的 Compose 输入连接与 Android 16 自动显示策略复现
 │   │   ├── chat-scroll/ · 聊天手势、长内容跟随、Home 回程大段正文、历史思考展开与工具完成空帧的本地 Compose 测试和报告

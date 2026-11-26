@@ -77,6 +77,8 @@ class HomeProcessRecoveryLayoutTest {
     @Test fun delayedExpandedToolWaitsForItsFormattedContentHeight() = verify(thinking = false)
     @Test fun coldToolPreparationStillPreservesTheReturnedThinkingAnchor() = verify(thinking = true, evictPrepared = true)
     @Test fun coldToolPreparationStillPreservesTheReturnedToolAnchor() = verify(thinking = false, evictPrepared = true)
+    @Test fun thinkingSegmentsSurviveTwoHomeTripsWithColdPreparation() = verify(thinking = true, evictPrepared = true, markdown = true, trips = 2)
+    @Test fun expandedToolSurvivesTwoHomeTripsWithMarkdownAndMathEnabled() = verify(thinking = false, evictPrepared = true, markdown = true, trips = 2)
 
     @Test fun leavingAfterScrollingToAnotherRestoredBodyRowSavesCurrentBlock() {
         val localHome = HomeChatWindow()
@@ -118,7 +120,10 @@ class HomeProcessRecoveryLayoutTest {
         }
     }
 
-    private fun verify(thinking: Boolean, evictPrepared: Boolean = false) {
+    private fun verify(thinking: Boolean, evictPrepared: Boolean = false, markdown: Boolean = false, trips: Int = 1) {
+        if (markdown) tail = tail.copy(parts = listOf(
+            thought.copy(content = "THINK_MARKER **short** with ${'$'}a+b${'$'}"), tool,
+        ))
         owner.lifecycle.currentState = Lifecycle.State.RESUMED
         compose.setContent {
             MioTheme {
@@ -133,7 +138,7 @@ class HomeProcessRecoveryLayoutTest {
                         recovery?.observePublication(tail)
                         SideEffect {
                             home.displayed("main", PreparedChatContent(messages, emptyMap(), emptyMap(), false, 0),
-                                false, MarkdownDisplayInputs(false, null, null), null, tail)
+                                markdown, MarkdownDisplayInputs(markdown, null, null), null, tail)
                         }
                         CompositionLocalProvider(
                             LocalLifecycleOwner provides owner,
@@ -149,7 +154,7 @@ class HomeProcessRecoveryLayoutTest {
                                 onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
                                 innerPadding = PaddingValues(bottom = 80.dp), sessionId = "main", savedScroll = savedScroll,
                                 restoreCold = returning != null,
-                                config = MessageDisplayConfig(markdownEnabled = false, latexEnabled = false, avatarSurge = false))
+                                config = MessageDisplayConfig(markdownEnabled = markdown, latexEnabled = markdown, avatarSurge = false))
                         }
                     }
                 }
@@ -170,51 +175,57 @@ class HomeProcessRecoveryLayoutTest {
             repeat(40) { frame() }
             if (sample().detached) compose.onNodeWithContentDescription("回到底部").performClick()
             repeat(35) { frame() }
-            val before = sample()
-            assertFalse("The user must leave while following", before.detached)
-            assertTrue("Both production details must really be open", before.thinkingHeight > 0 && before.toolHeight > 0)
-            compose.runOnIdle {
-                home.leave("main")
-                owner.lifecycle.currentState = Lifecycle.State.CREATED
-                mounted = false
-            }
-            frame()
-            assertTrue(checkNotNull(home.departure?.read).following)
-            if (evictPrepared) {
-                kotlinx.coroutines.runBlocking {
-                    repeat(160) { index ->
-                        com.mine.mio.core.contentui.JsonContentCompiler.prepare(com.mine.mio.core.contentui.ContentRequest(
-                            com.mine.mio.core.contentui.ContentInput("pressure-$index", "evict-code-cache-$index"), 1, 1))
-                    }
+            repeat(trips) { trip ->
+                val before = sample()
+                assertEquals("First trip follows; backlog must preserve reading on the next trip", trip > 0, before.detached)
+                assertTrue("Both production details must really be open", before.thinkingHeight > 0 && before.toolHeight > 0)
+                val currentThought = tail.parts[0] as ChatMessagePart.Thinking
+                val currentTool = tail.parts[1] as ChatMessagePart.Tool
+                // Two trips remain below the intentional 50-line code preview limit.
+                val growthLines = if (trips > 1 && !thinking) 20 else 80
+                compose.runOnIdle {
+                    home.leave("main")
+                    owner.lifecycle.currentState = Lifecycle.State.CREATED
+                    mounted = false
                 }
-                assertTrue("The real prepared-code cache must be cold before remount", com.mine.mio.core.contentui.JsonContentCompiler.cached(
-                    com.mine.mio.core.contentui.ContentRequest(com.mine.mio.core.contentui.ContentInput("probe", tool.content), 1, 1)) == null)
+                frame()
+                assertEquals(!before.detached, checkNotNull(home.departure?.read).following)
+                if (evictPrepared) {
+                    kotlinx.coroutines.runBlocking {
+                        repeat(160) { index ->
+                            com.mine.mio.core.contentui.JsonContentCompiler.prepare(com.mine.mio.core.contentui.ContentRequest(
+                                com.mine.mio.core.contentui.ContentInput("pressure-$index", "evict-code-cache-$index"), 1, 1))
+                        }
+                    }
+                    assertTrue("The real prepared-code cache must be cold before remount", com.mine.mio.core.contentui.JsonContentCompiler.cached(
+                        com.mine.mio.core.contentui.ContentRequest(com.mine.mio.core.contentui.ContentInput("probe", currentTool.content), 1, 1)) == null)
+                }
+                val target = tail.copy(parts = if (thinking) listOf(
+                    currentThought.copy(content = currentThought.content + (1..growthLines).joinToString("") { "\nTHINK $trip $it" }), currentTool,
+                ) else listOf(currentThought, currentTool.copy(content = currentTool.content + (1..growthLines).joinToString("") { "\nTOOL $trip $it" }, running = trip < trips - 1)))
+                compose.runOnIdle {
+                    home.captureReturnSource(history + target)
+                    owner.lifecycle.currentState = Lifecycle.State.STARTED
+                    mounted = true
+                }
+                frame()
+                assertEquals("The returned first layout must preserve the actual read anchor", before.historyY, sample().historyY, 1f)
+                repeat(6) { frame() }
+                compose.runOnIdle { home.returned(); owner.lifecycle.currentState = Lifecycle.State.RESUMED; tail = target }
+                val trace = mutableListOf<Sample>()
+                compose.waitUntil(20_000) {
+                    frame(); trace += sample()
+                    trace.last().let { if (thinking) it.thinkingHeight > before.thinkingHeight + 100 else it.toolHeight > before.toolHeight + 100 }
+                }
+                repeat(80) { frame(); trace += sample() }
+                val after = trace.last()
+                println("HOME_PROCESS thinking=$thinking markdown=$markdown trip=$trip before=$before after=$after")
+                assertTrue("The fixture must deliver a real large layout", if (thinking) after.thinkingHeight > before.thinkingHeight + 100
+                    else after.toolHeight > before.toolHeight + 100)
+                assertTrue("Recovered backlog crossing the band must hold reading", after.detached)
+                trace.forEach { assertEquals("Background source must never pull the visible history", before.historyY, it.historyY, 1f) }
+                assertEquals("The list offset must remain at the departed read position", before.scroll, after.scroll, 0.001f)
             }
-            val target = tail.copy(parts = if (thinking) listOf(
-                thought.copy(content = thought.content + (1..80).joinToString("") { "\nTHINK $it" }), tool,
-            ) else listOf(thought, tool.copy(content = tool.content + (1..80).joinToString("") { "\nTOOL $it" }, running = false)))
-            compose.runOnIdle {
-                home.captureReturnSource(history + target)
-                owner.lifecycle.currentState = Lifecycle.State.STARTED
-                mounted = true
-            }
-            frame()
-            assertEquals("The returned first layout must preserve the actual read anchor", before.historyY, sample().historyY, 1f)
-            repeat(6) { frame() }
-            compose.runOnIdle { home.returned(); owner.lifecycle.currentState = Lifecycle.State.RESUMED; tail = target }
-            val trace = mutableListOf<Sample>()
-            compose.waitUntil(20_000) {
-                frame(); trace += sample()
-                trace.last().let { if (thinking) it.thinkingHeight > before.thinkingHeight + 100 else it.toolHeight > before.toolHeight + 100 }
-            }
-            repeat(80) { frame(); trace += sample() }
-            val after = trace.last()
-            println("HOME_PROCESS thinking=$thinking before=$before after=$after")
-            assertTrue("The fixture must deliver a real large layout", if (thinking) after.thinkingHeight > before.thinkingHeight + 100
-                else after.toolHeight > before.toolHeight + 100)
-            assertTrue("Recovered backlog crossing the band must hold reading", after.detached)
-            trace.forEach { assertEquals("Background source must never pull the visible history", before.historyY, it.historyY, 1f) }
-            assertEquals("The list offset must remain at the departed read position", before.scroll, after.scroll, 0.001f)
         } finally { compose.mainClock.autoAdvance = true }
     }
 
@@ -232,7 +243,7 @@ class HomeProcessRecoveryLayoutTest {
         val y = nodes.firstOrNull { text(it) == "history-27" }?.layoutInfo?.coordinates?.localToRoot(Offset.Zero)?.y ?: Float.NaN
         val axis = nodes.first { it.config.getOrNull(SemanticsActions.ScrollToIndex) != null }
             .config[SemanticsProperties.VerticalScrollAxisRange]
-        Sample(axis.value(), y, height("THINK_MARKER"), height("TOOL_MARKER"),
+        Sample(axis.value(), y, height("THINK"), height("TOOL_MARKER"),
             nodes.any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("回到底部") == true })
     }
 
