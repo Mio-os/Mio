@@ -2,6 +2,7 @@ package com.mine.mio.core.renderengine.latex
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.runtime.Composable
@@ -12,13 +13,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.hrm.latex.renderer.export.ExportConfig
 import com.hrm.latex.renderer.export.ImageFormat
 import com.hrm.latex.renderer.export.rememberLatexExporter
@@ -68,7 +72,7 @@ private class BlockBitmap(
 // 已栅格化块级公式的进程级 LRU（字节预算 8MB，超限逐出最久未用），跨组合跨消息存活，滚回旧公式首帧即终尺寸。
 // 只在主线程组合期读写，不加锁；字体字节就绪后 exporter 自动重建重导出覆盖旧位图。
 private object BlockLatexBitmapCache {
-    private val store = WeightedLruCache<BlockKey, BlockBitmap>(128, 8L * 1024 * 1024) { key, value ->
+    private val store = WeightedLruCache<BlockKey, BlockBitmap>(256, 8L * 1024 * 1024) { key, value ->
         key.latex.length * 2L + value.sizeBytes
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
@@ -177,13 +181,71 @@ private fun BlockBitmapCanvas(artifact: BlockBitmap, modifier: Modifier) {
     }
 }
 
-// 行内公式测量器：把 latex 变成可塞进 Text(inlineContent = …) 的 InlineTextContent，内置 LRU 缓存。
-// 须经 rememberLatexInlineMeasurer 在 Composable 作用域创建；inlineContent 本身是同步纯函数。
-class LatexInlineMeasurer internal constructor(private val state: LatexMeasurerState) {
+// 行内公式位图绘件：复用进程级 BlockLatexBitmapCache，命中首帧直接 Canvas.drawImage（零主线程 LaTeX 解析与重排），
+// 未命中后台单路离屏导出且外层 Placeholder 已占终尺寸（零跳动）。
+@Composable
+private fun InlineLatexFormula(
+    latex: String,
+    fontSize: TextUnit,
+    color: Color,
+) {
+    val config = remember(fontSize, color) { latexConfig(fontSize, color) }
+    val density = LocalDensity.current
+    val environment = LocalLatexEnvironment.current ?: rememberLatexEnvironment()
+    val key = remember(latex, fontSize, color, density, environment) {
+        BlockKey(latex, fontSize, color, density.density, density.fontScale, environment.cacheEpoch)
+    }
+    val cached = BlockLatexBitmapCache.get(key)
+    if (cached != null) {
+        InlineBitmapCanvas(cached)
+        return
+    }
+    var exported by remember(key) { mutableStateOf<BlockBitmap?>(null) }
+    LaunchedEffect(key) {
+        val bitmap = BlockLatexBitmapCache.prepare(key) {
+            val result = runCatching {
+                environment.exporter.export(
+                    latex = key.latex,
+                    config = config,
+                    exportConfig = BlockExportConfig,
+                    isDarkTheme = false,
+                )
+            }.getOrNull()
+            result?.takeIf { it.width > 0 && it.height > 0 }?.let { BlockBitmap(it.imageBitmap, it.width, it.height) }
+        }
+        if (bitmap != null) exported = bitmap
+    }
+    val current = exported
+    if (current != null) {
+        InlineBitmapCanvas(current)
+    } else {
+        Spacer(Modifier.fillMaxSize())
+    }
+}
 
-    // latex → 行内公式内容（与引擎实际渲染同源测量）；返回 null = 空输入/解析失败/零尺寸，调用方降级为字面量文本。
-    @Synchronized fun inlineContent(latex: String, fontSize: TextUnit, color: Color): InlineTextContent? =
-        state.inlineContent(latex, latexConfig(fontSize, color))
+@Composable
+private fun InlineBitmapCanvas(artifact: BlockBitmap) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val dx = ((size.width - artifact.widthPx) / 2f).roundToInt()
+        val dy = ((size.height - artifact.heightPx) / 2f).roundToInt()
+        drawImage(artifact.bitmap, dstOffset = IntOffset(dx, dy))
+    }
+}
+
+// 行内公式测量器：把 latex 变成可塞进 Text(inlineContent = …) 的 InlineTextContent，内置 LRU 缓存。
+// cacheKey 按密度/字号缩放/字体就绪代次做值相等，跨会话切换保持 RichInlineCache 命中，字体就绪时自动失效。
+class LatexInlineMeasurer internal constructor(
+    private val state: LatexMeasurerState,
+    val cacheKey: Any,
+) {
+
+    // latex → 行内公式内容（精确尺寸 Placeholder + 进程级位图缓存直绘，消除回收重进屏的主线程公式重排）。
+    @Synchronized fun inlineContent(latex: String, fontSize: TextUnit, color: Color): InlineTextContent? {
+        val raw = state.inlineContent(latex, latexConfig(fontSize, color)) ?: return null
+        return InlineTextContent(raw.placeholder) {
+            InlineLatexFormula(latex = latex, fontSize = fontSize, color = color)
+        }
+    }
 
     // latex → 块级公式同步终尺寸（px），供冷绑定同步占位；返回 null 时调用方降级零尺寸占位。
     @Synchronized fun blockSize(latex: String, fontSize: TextUnit, color: Color): Size? =
@@ -193,6 +255,27 @@ class LatexInlineMeasurer internal constructor(private val state: LatexMeasurerS
 // 创建行内公式测量器（每个段落级 composition 一个即可）。
 @Composable
 fun rememberLatexInlineMeasurer(): LatexInlineMeasurer {
+    val density = LocalDensity.current
     val state = rememberLatexMeasurer()
-    return remember(state) { LatexInlineMeasurer(state) }
+    val seenState = remember(density) { arrayOfNulls<LatexMeasurerState>(1) }
+    val fontEpoch = remember(density, state) {
+        val prev = seenState[0]
+        seenState[0] = state
+        if (prev != null && prev !== state) currentLatexFontEpoch() + 1L else currentLatexFontEpoch()
+    }
+    val key = remember(fontEpoch, density.density, density.fontScale) {
+        LatexMeasurerCacheKey(density.density, density.fontScale, fontEpoch)
+    }
+    return remember(state, key) { LatexInlineMeasurer(state, key) }
+}
+
+@Composable
+internal fun rememberLatexInlineMeasurer(
+    fontEpoch: Long,
+    density: Float,
+    fontScale: Float,
+): LatexInlineMeasurer {
+    val state = rememberLatexMeasurer()
+    val key = remember(fontEpoch, density, fontScale) { LatexMeasurerCacheKey(density, fontScale, fontEpoch) }
+    return remember(state, key) { LatexInlineMeasurer(state, key) }
 }

@@ -14,7 +14,10 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.contentui.document.DocumentBlock
+import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.renderengine.latex.LatexEnvironment
+import com.mine.mio.core.renderengine.latex.rememberLatexEnvironment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -132,5 +135,27 @@ class RenderWeightReductionTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun latexEnvironmentPreservesStableCacheKeyAcrossSeparateMounts() {
+        lateinit var envA: LatexEnvironment
+        lateinit var envB: LatexEnvironment
+        compose.setContent {
+            MioTheme {
+                val a = rememberLatexEnvironment()
+                val b = rememberLatexEnvironment()
+                SideEffect {
+                    envA = a
+                    envB = b
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(
+            "Separate session mounts under same font epoch must share stable inline-math cacheKey",
+            envA.measurer.cacheKey,
+            envB.measurer.cacheKey,
+        )
     }
 }
