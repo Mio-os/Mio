@@ -20,10 +20,12 @@ import kotlinx.coroutines.withContext
 // 高亮引擎单例（不走 Koin；引擎无共享可变状态，并发共用安全）。
 private val codeHighlighter by lazy { CodeHighlighter() }
 
-// B 去抖·追踪档：增长期内至多每此时长刷一版着色（粗粒度逐段上色，不闪）。
+// B 去抖·追踪档：超长全文增长期内至多每此时长刷一版着色；
+// 50 行预览窗内（<= 4,000 字）词法扫描仅 ~0.5–1.5ms，首帧直接同步着色，彻底消除冷进屏/换语言/正则改写时的素色闪烁。
 private const val PERIOD_MS = 250L
+internal const val SyncHighlightMaxChars = 4_000
 
-// 后台完整词法着色保留跨行状态；活动稿限频且只留本地最新值，稳定结果经共享字节预算仓复用。
+// 后台完整词法着色保留跨行状态；短预览同步出彩防闪烁，超长全文异步限频，稳定结果经共享字节预算仓复用。
 @Composable
 internal fun rememberHighlightedAsync(
     code: String,
@@ -31,18 +33,33 @@ internal fun rememberHighlightedAsync(
     colors: CodeHighlightColors,
     cacheable: Boolean = LocalCacheableContent.current,
 ): State<AnnotatedString> {
-    // 初值同步求：缓存命中 = 最终值；未命中走前缀续接（旧着色前缀 + 新增尾巴素色，颜色不整块掉）
     val sticky = remember { StickyHighlight() }
-    val state = remember(code, language, colors) {
+    val state = remember(code, language, colors, cacheable) {
         val cached = HighlightCache.get(code, language, colors)
-        val initial = cached ?: sticky.continued(code, language, colors)
-        if (cached != null) sticky.record(code, language, colors, cached)
+        val initial = when {
+            code.isEmpty() -> AnnotatedString("")
+            cached != null -> cached
+            sticky.exact(code, language, colors) != null -> {
+                val hit = sticky.exact(code, language, colors)!!
+                if (cacheable) HighlightCache.put(code, language, colors, hit)
+                hit
+            }
+            code.length <= SyncHighlightMaxChars -> {
+                val built = buildHighlightedString(code, language, colors)
+                if (cacheable) HighlightCache.put(code, language, colors, built)
+                built
+            }
+            else -> sticky.continued(code, language, colors)
+        }
+        if (code.isNotEmpty() && (cached != null || code.length <= SyncHighlightMaxChars)) {
+            sticky.record(code, language, colors, initial)
+        }
         mutableStateOf(initial)
     }
     // 上次实际 tokenize 时刻（无键 remember——跨 code 变更存活的去抖计时器；离开组合自然重置，0 = 首见即着色）
     val lastTokenizeAt = remember { mutableLongStateOf(0L) }
     LaunchedEffect(code, language, colors, cacheable) {
-        if (code.isEmpty()) return@LaunchedEffect
+        if (code.isEmpty() || code.length <= SyncHighlightMaxChars) return@LaunchedEffect
         HighlightCache.get(code, language, colors)?.let {
             state.value = it // 竞态补全：初值算完后同键已被他方入缓存——直接采用
             sticky.record(code, language, colors, it)

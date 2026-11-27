@@ -287,7 +287,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── StreamBlockEntry.kt · 前台新块合并交付，复用统一滚动控制器落位并登记可见写入。
 │   │       │   │   ├── MessageBodyBubble.kt · 用户正文气泡，首帧以完整正文布局。
 │   │       │   │   ├── DisplaySkin.kt · 异步显示换肤，思考全文按展开请求。正文换肤后预热解析产物，滚动窗口按显示键补热。
-│   │       │   │   ├── DisplayRegexPartCache.kt · 逐 part 缓存显示脚本结果，可跳过折叠思考和不可换肤分片。
+│   │       │   │   ├── DisplayRegexPartCache.kt · 逐 part 缓存显示脚本结果，按脚本 minDepth/maxDepth 边界折叠规范深度区间，可跳过折叠思考和不可换肤分片。
 │   │       │   │   ├── DisplaySkinHandle.kt · 换肤上下文柄：ChatScreen 一次装配（remember(脚本表, 会话, 仓)）整树下发——脚本表 + 脚本指纹（一次算就整树复用）+ 会话键（null = 新聊天虚拟期只现算不落盘）+ 快照仓私有引用；recordSettled = 现算收尾记账入口（fresh → Entry，D4 降级产物剔除）；指纹是持久值 ⇒ 柄换新实例键照命中；displaySkinHandle 工厂装配
 │   │       │   │   ├── DisplaySkinSnapshotStore.kt · 换肤快照磁盘仓（cacheDir/display_cache 每会话一 .skin.json，可再生缓存）：promote = 会话加载同程把条目提升进 L2（原文指纹 rawDigest 校验防新原文贴旧皮；kind/messageId 对不上即跳）⇒ 冷启动首帧即皮零正则；record = 主线程安全缓冲 + 2s 尾随去抖 flush（读-合-写 + temp/rename 原子写 + 写期间新到条目重排补轮）；条目帽 256/字节帽 4MB/文件帽 16（sweep 按 mtime，孤儿文件不再被读取触达由帽挤出）；坏文件当空（MineLog.w）；kotlinx.serialization DTO；**remove(sessionId) 会话删除联动清文件（2026-10-31）**
 │   │       │   │   ├── DisplayRegexSlowListStore.kt · 慢脚本名单 SP 仓（display_regex_state/slow_scripts）：设备级持久——冷进程装配期同步载入 ⇒ 病态脚本零次执行（DisplayRegexTransformer.installSlowScriptStore 装配一次）
@@ -3090,7 +3090,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │       └── HtmlStyleMapper.kt · HTML 样式到不可变文档样式的转换。
 │   │       │   │   ├── render/
 │   │       │   │   │   ├── BodyPaging.kt · 语义块字符预算、前缀和与内容分页纯函数。
-│   │       │   │   │   ├── CodeHighlightText.kt · 异步高亮准备与已有可读高亮保留。
+│   │       │   │   │   ├── CodeHighlightText.kt · 4000 字内代码预览首帧同步词法着色，超长预览异步准备并保留已有可读高亮。
 │   │       │   │   │   ├── CodeViewer.kt · 后台行索引、完整着色、32 行组惰性阅读与超长单行分段折行。
 │   │       │   │   │   ├── ContentComponents.kt · 资源组件插槽、阅读事件和受控展开的宿主接口。
 │   │       │   │   │   ├── ContentLocals.kt · 字体、流式预览及长按所有权的公共上下文。
@@ -3116,13 +3116,13 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   ├── StableText.kt · 轻重分流文本节点（短文直出单 Text，超长文分段冻结与层复用）。
 │   │       │   │   │   ├── StableTextLayout.kt · 按真实折行冻结样式文本、增量双向扫描、零分配前缀校验与定稿回收缓存。
 │   │       │   │   │   ├── MarkdownContent.kt · 后台冷准备、文档 owner 订阅与同源终稿提升。
-│   │       │   │   │   ├── MarkdownDetails.kt · details 原生折叠控件与宿主展开事件。
+│   │       │   │   │   ├── MarkdownDetails.kt · details 原生折叠控件、子块稳定键与流式期暂停高度弹簧、宿主展开事件。
 │   │       │   │   │   ├── MarkdownFenceProtect.kt · 代码围栏保护与 HTML 混排边界。
 │   │       │   │   │   ├── MarkdownHtmlContainer.kt · 原生 HTML 容器布局。
 │   │       │   │   │   ├── MarkdownImageBlock.kt · 通用图片加载（AsyncImage 叠层状态，零子组合）、尺寸与失败反馈。
 │   │       │   │   │   ├── MarkdownInline.kt · 段落与独立行内图片的绘制分派。
 │   │       │   │   │   ├── MarkdownMath.kt · 行内公式测量与文字降级。
-│   │       │   │   │   ├── MarkdownParagraphText.kt · 语义环境、owner 当前段落复用与后台样式准备。
+│   │       │   │   │   ├── MarkdownParagraphText.kt · 语义环境、owner 当前段落复用、无公式短富段落首帧同步构建与后台样式准备。
 │   │       │   │   │   ├── MarkdownParseCache.kt · 稳定块产物、语义复用及数量/字节双预算成品仓。
 │   │       │   │   │   ├── MarkdownSvgBlock.kt · 内嵌 SVG 块原生渲染（全局 Coil SvgDecoder + 纯测量期 layout，零子组合）。
 │   │       │   │   │   ├── MarkdownTable.kt · 阅读态单节点 Canvas 2D 裁剪直绘（0 滚动重组）与选字态轻 Text 布局。
