@@ -24,6 +24,8 @@ import com.mine.mio.core.contentui.render.bodyPageEnd
 import com.mine.mio.feature.chat.message.parts.richtext.bodyPageStart
 
 private const val MinHistoryBodyChars = 2_048
+// 多轮思考/工具穿插的大回合即使总文本不足 2,048 字，也按可见块惰性拆行，避免首入屏一次挂载几十个折叠头与短段。
+private const val MinHistoryVisibleBlocks = 6
 internal val LocalHistoryBodyPages = compositionLocalOf<HistoryBodyPages?> { null }
 
 internal class HistoryBodyPages(
@@ -155,7 +157,8 @@ private fun historyBody(
     val blocks = prepared?.blocks ?: parts.groupMessageParts()
     val visible = blocks.filter(MessagePartBlock::isVisibleAssistantBlock)
     val texts = visible.filterIsInstance<MessagePartBlock.ContentBlock>().filter { it.part is ChatMessagePart.Text }
-    if (anchorPart == null && texts.sumOf { (it.part as ChatMessagePart.Text).content.length } < MinHistoryBodyChars) return null
+    val manyBlocks = visible.size >= MinHistoryVisibleBlocks
+    if (anchorPart == null && !manyBlocks && texts.sumOf { (it.part as ChatMessagePart.Text).content.length } < MinHistoryBodyChars) return null
     val pages = buildMap {
         for ((part, index) in texts.takeIf { splitMarkdown }.orEmpty()) {
             if (index == anchorPart) continue
@@ -166,7 +169,7 @@ private fun historyBody(
             put(index, HistoryBodyPages(index, artifact.blocks.size, artifact.blockPrefixChars, artifact, fromEnd, groupSize))
         }
     }
-    if (anchorPart == null && pages.isEmpty()) return null
+    if (anchorPart == null && !manyBlocks && pages.isEmpty()) return null
     return MessageBodyPlan(visible.map { it.readPartIndex }, pages)
 }
 

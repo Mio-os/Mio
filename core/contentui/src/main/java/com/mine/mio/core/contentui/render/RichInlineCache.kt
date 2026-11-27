@@ -6,7 +6,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
 import com.mine.mio.core.model.cache.WeightedLruCache
-import com.mine.mio.core.renderengine.latex.LatexInlineMeasurer
 
 // 段落记忆化产物：构建完成即只读（AnnotatedString 与行内占位表同代）。
 internal class RenderedParagraph(
@@ -16,7 +15,7 @@ internal class RenderedParagraph(
 )
 
 // 段落记忆化键：身份侧 =（跨世代内容签名 + HTML 开关）；
-// 样式侧把一切影响产物的量入键：TextStyle、字色、结构色（行内代码/链接/mark）、背景明度、测量器。
+// 样式侧把一切影响产物的量入键：TextStyle、字色、结构色（行内代码/链接/mark）、背景明度、公式环境值键。
 internal class InlineCacheKey(
     val contentSignature: String,
     val htmlEnabled: Boolean,
@@ -26,7 +25,7 @@ internal class InlineCacheKey(
     val markBackground: Color,
     val markForeground: Color,
     val backgroundLuminance: Float,
-    val measurer: LatexInlineMeasurer?,
+    val mathCacheKey: Any?,
     val bodyFonts: CustomTextFonts,
 ) {
 
@@ -40,7 +39,7 @@ internal class InlineCacheKey(
             markBackground == other.markBackground &&
             markForeground == other.markForeground &&
             backgroundLuminance == other.backgroundLuminance &&
-            measurer === other.measurer &&
+            mathCacheKey == other.mathCacheKey &&
             bodyFonts === other.bodyFonts &&
             contentSignature == other.contentSignature
     }
@@ -54,7 +53,7 @@ internal class InlineCacheKey(
         h = 31 * h + markBackground.hashCode()
         h = 31 * h + markForeground.hashCode()
         h = 31 * h + backgroundLuminance.hashCode()
-        h = 31 * h + System.identityHashCode(measurer)
+        h = 31 * h + (mathCacheKey?.hashCode() ?: 0)
         h = 31 * h + System.identityHashCode(bodyFonts)
         return h
     }

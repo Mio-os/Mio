@@ -78,7 +78,7 @@ internal fun bodyRowRanges(
 }
 
 internal fun isHeavyTopBlock(block: DocumentBlock): Boolean = when (block) {
-    is DocumentBlock.Table, is DocumentBlock.Details -> true
+    is DocumentBlock.Table, is DocumentBlock.Details, is DocumentBlock.MathBlock -> true
     is DocumentBlock.ListBlock -> block.items.size >= 8 || block.items.any { item -> item.blocks.any(::containsNestedContainer) }
     is DocumentBlock.Blockquote -> block.children.any(::containsNestedContainer)
     is DocumentBlock.StyledContainer -> block.children.any(::containsNestedContainer)

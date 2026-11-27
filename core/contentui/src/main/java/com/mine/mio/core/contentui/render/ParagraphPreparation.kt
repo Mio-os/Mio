@@ -38,7 +38,7 @@ internal data class ParagraphEnvironment(
 ) {
     fun key(nodes: List<InlineNode>, signature: String = inlineContentSignature(nodes)) = InlineCacheKey(signature, html, style, color,
         colors.primary, colors.secondaryContainer, colors.onSecondaryContainer, colors.surface.luminance(),
-        math.takeIf { hasInlineMath(nodes) }, fonts)
+        math.cacheKey.takeIf { hasInlineMath(nodes) }, fonts)
     fun build(nodes: List<InlineNode>): RenderedParagraph = buildRenderedParagraph(nodes, colors, style, html,
         colors.surface.luminance(), math, color)
 }

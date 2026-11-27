@@ -306,7 +306,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── BodyReadPosition.kt · 采集可见内容块位置和展开态。
 │   │       │   │   ├── BodyPagingEdges.kt · 按消息登记正文续页的实际布局位置并查找手势方向上的续页。
 │   │       │   │   ├── RestoredBodyPages.kt · 读位两侧正文行、按块重量切行（重块独占 1 行）与预热批次。
-│   │       │   │   ├── HistoryBodyPages.kt · 为长历史回复的正文与卡片生成稳定行，读位段落独立成行。
+│   │       │   │   ├── HistoryBodyPages.kt · 为长正文与多工具大回合（可见块 ≥6）生成稳定惰性行，读位段落独立成行。
 │   │       │   │   ├── SavedScrollStore.kt · 会话读位内存和最后会话落盘；停手去抖，退后台提交待写位置。
 │   │       │   │   ├── JumpToBottomFab.kt · 脱离且可向后滚动时显示回底按钮，点击事件由列表交给统一滚动控制器。
 │   │       │   │   ├── document/
@@ -3171,8 +3171,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── NOTICE.md               · vendor 溯源档案：来源/范围/改动清单（Apache 2.0 §4 声明，改动处行内 [Mio patch] 标记）/rebase 上游流程/公式引擎落地记录（坐标·适配层·五项验证全绿·旧 jlatexmath 引擎铲除记录）
 │   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件，进入本目录自动加载：原包名=vendored 可 rebase/com.mine.mio.core.renderengine=自研/改动带 [Mio patch] 标记/CommonDefs 重做合并/com.hrm.* 只准 latex 适配层/latex-renderer 单坐标伞包禁用/vendored 不受行数规范/回归门/rebase 流程）
 │   │   └── src/main/java/
-│   │       ├── com/mine/mio/core/renderengine/latex/LatexEnvironment.kt · 阅读窗口共享公开导出器、测量器和字体就绪环境世代。
-│   │       ├── com/mine/mio/core/renderengine/latex/LatexEngine.kt · 公式适配层（自研）：latexConfig + LatexFormula 块级原语（LRU BlockLatexBitmapCache 8MB，命中同步直绘；未命中 BlockPlaceholder 占位异步回填）+ 测量通道 LocalLatexMeasurer/LatexInlineMeasurer；feature 层禁止 import com.hrm.*；内核 internal（见 NOTICE.md）
+│   │       ├── com/mine/mio/core/renderengine/latex/LatexEnvironment.kt · 阅读窗口共享公开导出器、测量器和跨会话稳定字体就绪代次。
+│   │       ├── com/mine/mio/core/renderengine/latex/LatexEngine.kt · 公式适配层（自研）：latexConfig + LatexFormula 块级原语（LRU BlockLatexBitmapCache 256项/8MB，块级与行内公式共用位图缓存命中同步直绘；未命中占位异步回填）+ 测量通道 LocalLatexMeasurer/LatexInlineMeasurer；feature 层禁止 import com.hrm.*；内核 internal（见 NOTICE.md）
 │   │       └── org/intellij/markdown/ · 内置 Markdown 上游源码，原包名保留；固定基线、文件范围与本地适配见 NOTICE.md，不逐一列举。
 │   ├── mediaview/                  · 聊天和图库共享的媒体预览、图片导出与实况照片解析。
 │   │   ├── build.gradle.kts        · Compose、Coil、媒体仓库端口与解析单测依赖。
