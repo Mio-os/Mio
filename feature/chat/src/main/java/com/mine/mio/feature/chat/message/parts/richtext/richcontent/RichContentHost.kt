@@ -103,12 +103,14 @@ internal class RichContentHost(
         themeColors = MermaidThemeVariables.themeName(dark) to MermaidThemeVariables.from(colorScheme, dark)
     }
 
-    // SVG 来自 Mermaid 快照。HTML 全屏直接使用代码块提交的全文。
+    // Mermaid 源码 / SVG 与 HTML 全屏均在此入口激活。
     fun requestActivation(request: RichActivationRequest) {
         mermaidEngine.invalidate()
         _activation.value = when (request) {
             is RichActivationRequest.Mermaid ->
                 RichActivation(request.spec.language, request.svg, null, activationSession.begin(request.spec))
+            is RichActivationRequest.MermaidSource ->
+                RichActivation("mermaid", null, null, activationSession.begin(), mermaidSource = request.source)
             is RichActivationRequest.Html -> RichActivation("html", null, request.source, activationSession.begin())
         }
     }
@@ -162,6 +164,10 @@ internal class RichContentHost(
             wiring.panelSource = source
             bridgeMount.attach(view) // 先于 load ⇒ 页面脚本起来时注入对象已在（幂等）
             view.loadUrl(CARD_PANEL_URL)
+        } else if (activation.mermaidSource != null) {
+            val (themeName, themeVariables) = themeColors
+            val doc = wrapMermaidDocument(activation.mermaidSource, themeName, themeVariables)
+            view.loadDataWithBaseURL(SHELL_ORIGIN, doc, "text/html", "utf-8", null)
         } else { // A 类：快照 SVG 包壳直载（SHELL_ORIGIN 真源）
             view.loadDataWithBaseURL(SHELL_ORIGIN, wrapSvgDocument(activation.svg.orEmpty()), "text/html", "utf-8", null)
         }
@@ -223,7 +229,7 @@ internal class RichContentHost(
         const val SHELL_ORIGIN = RichContentAssetMap.SHELL_ORIGIN
         const val CARD_PANEL_URL = RichContentAssetMap.CARD_PANEL_URL
         // 资产版本钉死（缓存键五元组分量，换资产必同步）；并入本地资产版本——换 CDN 资产必须换代。
-        const val MERMAID_RENDERER_VERSION = "mermaid-11.16.0+vis4+" + RichContentAssetMap.VENDOR_VERSION
+        const val MERMAID_RENDERER_VERSION = "mermaid-11.17.2+vis4+" + RichContentAssetMap.VENDOR_VERSION
 
         // ComponentCallbacks2 同值字面（API 35 起官方弃用常量本体，数值契约不变）
         const val TRIM_UI_HIDDEN = 20

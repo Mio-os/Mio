@@ -3,8 +3,12 @@ package com.mine.mio.core.contentui.render
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,9 +18,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,9 +31,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,10 +47,7 @@ import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.contentui.render.LocalMessageHandlesCodeLongPress
 import com.mine.mio.core.contentui.selection.inlineSelectionText
-import com.mine.mio.core.contentui.render.LocalBodyStreaming
-import com.mine.mio.core.contentui.render.respectMessageSurface
 import com.mine.mio.core.contentui.R
 import dev.chrisbanes.haze.HazeState
 
@@ -53,10 +56,13 @@ private val CodeBodyPaddingHorizontal = 12.dp
 private val CodeBodyPaddingVertical = 10.dp
 private val CodeFontSize = 12.sp
 private val CodeLineHeight = 16.sp
-private val HtmlCodeActionIconSize = 24.dp
+private val CodeExpandButtonSize = 36.dp
+private val CodeExpandIconSize = 18.dp
+private val CodeExpandInset = 6.dp
+private const val CodeExpandBgAlpha = 0.78f
 
 // Markdown 代码块：按 language 语法着色（未收录语言使用纯文本），长按整块 = 复制全文并浮出提示条。
-// copyText 供工具弹层分段渲染时复制整段原文；外观走表面风格槽 codeBlock。
+// copyText 供工具弹层分段渲染或 HTML 原文复制；onExpand 仅对 HTML / Mermaid 提供右上角悬浮放大钮。
 @Composable
 fun MarkdownCodeBlock(
     code: String,
@@ -75,8 +81,8 @@ fun MarkdownCodeBlock(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
     copyText: String = source.code,
-    showHtmlActions: Boolean = false,
-    onOpenHtml: (() -> Unit)? = null,
+    onExpand: (() -> Unit)? = null,
+    expandContentDescription: String? = null,
 ) {
     val context = LocalContext.current
     // 提示条通道直取全局态：
@@ -84,6 +90,8 @@ fun MarkdownCodeBlock(
     val snackbar = rememberAppSnackbarState()
     val copiedTip = stringResource(R.string.chat_copied)
     val latestCopyText by rememberUpdatedState(copyText)
+    val longPressEnabled = LocalCodeLongPressEnabled.current
+    val longPressOwnership = LocalCodeLongPressOwnership.current
 
     fun copyCode() {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -91,40 +99,62 @@ fun MarkdownCodeBlock(
         snackbar.show(copiedTip, AppSnackbarType.Success)
     }
 
-    val copyOnLongPress = if (LocalMessageHandlesCodeLongPress.current) Modifier else Modifier.pointerInput(Unit) {
-        detectTapGestures(onLongPress = { copyCode() })
+    val copyOnLongPress = if (!longPressEnabled) {
+        Modifier
+    } else {
+        Modifier.pointerInput(longPressOwnership) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                longPressOwnership?.claim(down.id)
+                val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                held.consume()
+                copyCode()
+                waitForUpOrCancellation()?.consume()
+            }
+        }
     }
     val contour = MaterialTheme.shapes.large
     // 外观对齐色进风格槽（玻璃/纯色质感两族），填充/描边全由 surface 收口；
     // 再经「显示消息气泡」门（LocalMessageSurfaceVisible）——关 = 三档材质统一完全隐身
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, hazeState).respectMessageSurface()
     Box(
-        modifier = modifier
-            .then(copyOnLongPress)
-            .surface(style, contour, hazeState),
+        modifier = modifier.surface(style, contour, hazeState),
     ) {
-        if (showHtmlActions) {
-            Column {
-                HtmlCodeActions(::copyCode, onOpenHtml)
-                CodeBody(source)
-            }
-        } else {
+        Box(modifier = Modifier.fillMaxWidth().then(copyOnLongPress)) {
             CodeBody(source)
+        }
+        if (onExpand != null) {
+            DisableSelection {
+                FloatingExpandAction(
+                    onClick = onExpand,
+                    contentDescription = expandContentDescription ?: stringResource(R.string.chat_html_open_fullscreen),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(CodeExpandInset),
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun HtmlCodeActions(onCopy: () -> Unit, onOpenHtml: (() -> Unit)?) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        IconButton(onClick = onCopy) {
-            Icon(AppIcons.Chat_CopyOutline, stringResource(R.string.chat_rich_copy_code), Modifier.size(HtmlCodeActionIconSize))
-        }
-        if (onOpenHtml != null) {
-            IconButton(onClick = onOpenHtml) {
-                Icon(AppIcons.Chat_Expand, stringResource(R.string.chat_html_open_fullscreen), Modifier.size(HtmlCodeActionIconSize))
-            }
-        }
+private fun FloatingExpandAction(
+    onClick: () -> Unit,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(CodeExpandButtonSize)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = CodeExpandBgAlpha))
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = AppIcons.Chat_Expand,
+            contentDescription = contentDescription,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(CodeExpandIconSize),
+        )
     }
 }
 
@@ -135,7 +165,6 @@ private fun HtmlCodeActions(onCopy: () -> Unit, onOpenHtml: (() -> Unit)?) {
 @Composable
 private fun CodeBody(source: MarkdownCodeSource) {
     val colors = MaterialTheme.codeHighlightColors
-    val streaming = LocalBodyStreaming.current
     val needsPreview = source.exceedsPreview
     val previewCode = if (needsPreview) source.preview else source.code
     var viewerCode by remember { mutableStateOf<String?>(null) }

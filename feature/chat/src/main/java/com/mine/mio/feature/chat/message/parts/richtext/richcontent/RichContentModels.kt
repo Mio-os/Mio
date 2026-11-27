@@ -40,15 +40,17 @@ internal fun RichRenderSpec.snapshotKey() = RichContentSnapshotStore.Key(languag
 
 internal sealed interface RichActivationRequest {
     data class Mermaid(val spec: RichRenderSpec, val svg: String) : RichActivationRequest
+    data class MermaidSource(val source: String) : RichActivationRequest
     data class Html(val source: String) : RichActivationRequest
 }
 
-// 激活层会话（唯一在席，新请求顶旧会话）：A 类 = SVG，B 类 = 原文，互斥二选一；gen = 代次令牌。
+// 激活层会话（唯一在席，新请求顶旧会话）：SVG / Mermaid 源码 / HTML 原文三选一；gen = 代次令牌。
 internal data class RichActivation(
     val title: String,
     val svg: String?,
     val html: String?,
     val gen: Long = 0L,
+    val mermaidSource: String? = null,
 )
 
 // 激活层活页就绪态：就绪以本次代次 postVisualStateCallback 为准；失败/超时给明确错误面 + 重试出口。
