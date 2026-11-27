@@ -17,12 +17,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -132,14 +135,26 @@ internal fun SwipeableTabsContent(
     // 回写发生在长命 effect 里，必须读最新值
     val latestSelected by rememberUpdatedState(selectedTab)
     val latestOnSelect by rememberUpdatedState(onTabSelect)
+    val focusManager = LocalFocusManager.current
 
-    // ① 药丸点击 → 作废悬挂手势 + 把位置送过去；已在正位就别动（零距离动画是抖动源）
+    // ① 药丸点击 → 作废悬挂手势 + 立刻清焦点（防屏外 beyondViewportPageCount 页残留焦点，退后台重进顶出键盘）+ 送页
     LaunchedEffect(pagerState, sync, selectedTab) {
         sync.invalidate()
         val atRest = !pagerState.isScrollInProgress &&
             pagerState.currentPage == selectedTab &&
             abs(pagerState.currentPageOffsetFraction) < SettleOffsetEpsilon
-        if (!atRest) pagerState.animateScrollToPage(selectedTab, animationSpec = TabPagerScrollSpec)
+        if (!atRest) {
+            focusManager.clearFocus()
+            pagerState.animateScrollToPage(selectedTab, animationSpec = TabPagerScrollSpec)
+        }
+    }
+
+    // ①b 手势横滑或拖药丸切离当前页 → 同样清焦点（drop(1) 不影响首帧自动聚焦）
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { focusManager.clearFocus() }
     }
 
     // ② 拖拽结束 → 记一次手势

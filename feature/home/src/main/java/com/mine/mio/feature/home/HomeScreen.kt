@@ -13,14 +13,19 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.mio.core.designsystem.component.LocalNavForeground
@@ -75,6 +80,14 @@ internal fun HomeFamilyContent(
     settingsSlot: @Composable (bottomOverlayInset: Dp) -> Unit,
 ) {
     val density = LocalDensity.current
+    val focusManager = LocalFocusManager.current
+    // 切离当前页签即清焦点，避免 beyondViewportPageCount=1 屏外输入框在退后台重进时重新唤起键盘
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { focusManager.clearFocus() }
+    }
     val keyboardVisible = WindowInsets.ime.getBottom(density) > 0
     val bottomOverlayInset = homeBottomBarTotalInset +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

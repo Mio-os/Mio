@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.model.ModelInfo
@@ -32,7 +31,6 @@ fun ProviderDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
     val snackbarState = rememberAppSnackbarState()
 
     LaunchedEffect(providerId) { viewModel.load(providerId) }
@@ -42,8 +40,6 @@ fun ProviderDetailScreen(
         uiState = uiState,
         tab = tab,
         onTabSelect = { next ->
-            // 换页清焦点，防 IME 重弹
-            focusManager.clearFocus()
             val enteringModels = next == 1 && tab != 1
             tab = next
             // 进入模型页时自动获取一次
