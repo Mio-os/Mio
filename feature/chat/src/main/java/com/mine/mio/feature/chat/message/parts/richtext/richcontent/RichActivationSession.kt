@@ -10,6 +10,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 
 // 激活层会话控制器：负责视图 acquire、布局落定后装载、刷新重截标记、手势返回、退出结算。
 internal class RichActivationSession(
@@ -157,6 +160,41 @@ internal fun wrapSvgDocument(svg: String): String = buildString {
     append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
     append("<style>html,body{margin:0;padding:0;background:transparent;}svg{display:block;}</style>")
     append("</head><body>").append(svg).append("</body></html>")
+}
+
+// Mermaid 源码全屏直渲文档：复用 APK 内置 mermaid.min.js（SHELL_ORIGIN 离线直供），
+// 严格模式渲染且保留自然宽度（可横滑/双指缩放），顶部留出悬浮按钮安全区。
+internal fun wrapMermaidDocument(
+    source: String,
+    themeName: String,
+    themeVariables: Map<String, String>,
+): String {
+    val srcJson = Json.encodeToString(String.serializer(), source).replace("</", "<\\/")
+    val themeJson = Json.encodeToString(String.serializer(), themeName).replace("</", "<\\/")
+    val varsJson = Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), themeVariables)
+        .replace("</", "<\\/")
+    return buildString {
+        append("<!DOCTYPE html><html><head><meta charset=\"utf-8\">")
+        append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
+        append("<style>")
+        append("html,body{margin:0;padding:0;min-height:100%;background:transparent;}")
+        append("#root{box-sizing:border-box;min-width:100%;width:max-content;padding:64px 16px 24px;}")
+        append("#root svg{display:block;margin:0 auto;}")
+        append("#err{font:13px/1.5 monospace;white-space:pre-wrap;color:#b3261e;margin:0;}")
+        append("</style>")
+        append("<script src=\"/assets/richcontent/mermaid.min.js\"></script>")
+        append("</head><body><div id=\"root\"></div><script>")
+        append("(function(){var s=").append(srcJson)
+        append(";var t=").append(themeJson)
+        append(";var v=").append(varsJson)
+        append(";var r=document.getElementById('root');")
+        append("function fail(e){var p=document.createElement('pre');p.id='err';p.textContent=String(e&&e.message||e);r.innerHTML='';r.appendChild(p);}")
+        append("try{mermaid.initialize({startOnLoad:false,securityLevel:'strict',theme:t||'default',themeVariables:v||{},")
+        append("flowchart:{useMaxWidth:false},sequence:{useMaxWidth:false},gantt:{useMaxWidth:false}});")
+        append("mermaid.render('mio-mermaid',s).then(function(res){r.innerHTML=res.svg;}).catch(fail);")
+        append("}catch(e){fail(e);}})();")
+        append("</script></body></html>")
+    }
 }
 
 private const val TAG_SESSION = "RichRepro"

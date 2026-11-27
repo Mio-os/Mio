@@ -1,6 +1,8 @@
 package com.mine.mio.feature.chat.message
 
-import com.mine.mio.core.contentui.render.LocalMessageHandlesCodeLongPress
+import com.mine.mio.core.contentui.render.CodeLongPressOwnership
+import com.mine.mio.core.contentui.render.LocalCodeLongPressEnabled
+import com.mine.mio.core.contentui.render.LocalCodeLongPressOwnership
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -72,9 +74,13 @@ internal fun MessageBubbleContent(
     }
 
     var showEdit by remember(rowKey) { mutableStateOf(false) }
-    CompositionLocalProvider(LocalMessageHandlesCodeLongPress provides enabled) {
+    val codeLongPressOwnership = remember { CodeLongPressOwnership() }
+    CompositionLocalProvider(
+        LocalCodeLongPressEnabled provides (selecting == null),
+        LocalCodeLongPressOwnership provides codeLongPressOwnership,
+    ) {
         val longPress = if (enabled && selecting == null) {
-            messageLongPress { anchor, point -> state.open(rowKey, anchor, point) }
+            messageLongPress(codeLongPressOwnership) { anchor, point -> state.open(rowKey, anchor, point) }
         } else Modifier
         val start = selecting?.takeIf { it.menu.rowKey == rowKey }?.start
         val placement = if (start != null) Modifier.onGloballyPositioned { start.placed = true } else Modifier
@@ -127,16 +133,21 @@ internal fun messageBodyTextParts(parts: List<ChatMessagePart>): List<String> = 
 private class PressCoordinates { var current: LayoutCoordinates? = null }
 
 @Composable
-private fun messageLongPress(onLongPress: (IntOffset, Offset) -> Unit): Modifier {
+private fun messageLongPress(
+    codeLongPressOwnership: CodeLongPressOwnership,
+    onLongPress: (IntOffset, Offset) -> Unit,
+): Modifier {
     val currentAction by rememberUpdatedState(onLongPress)
     val coordinates = remember { PressCoordinates() }
     val actionLabel = stringResource(R.string.chat_message_options)
     return Modifier
         .onGloballyPositioned { coordinates.current = it }
-        .pointerInput(Unit) {
+        .pointerInput(codeLongPressOwnership) {
             awaitEachGesture {
                 val down = awaitFirstDown()
+                if (codeLongPressOwnership.isClaimed(down.id)) return@awaitEachGesture
                 val held = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                if (held.isConsumed || codeLongPressOwnership.isClaimed(down.id)) return@awaitEachGesture
                 held.consume()
                 val at = held.position
                 val windowPoint = coordinates.current?.takeIf { it.isAttached }?.localToWindow(at) ?: Offset.Unspecified

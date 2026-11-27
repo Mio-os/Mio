@@ -353,7 +353,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   │   ├── StreamingMarkdownArtifact.kt · 聊天内容身份及在屏终稿源登记，准备与提交归公共会话。
 │   │       │   │   │   │   ├── RestoredMarkdownSection.kt · 渲染指定范围的 Markdown 块，保持句段间距。
 │   │       │   │   │   │   ├── BodyLoadMoreRow.kt · 正文点击续页入口，工具长输出支持自动续载。
-│   │       │   │   │   │   ├── MarkdownCodeBlocks.kt · Markdown 围栏源码和预览提取。HTML 源码块带全量复制和全屏入口。
+│   │       │   │   │   │   ├── MarkdownCodeBlocks.kt · Markdown 围栏源码与富内容路由；HTML 与开启开关的 Mermaid 统一以代码卡呈现，仅右上角悬浮放大进全屏 WebView。
 │   │       │   │   │   │   ├── ImagePreviewDialog.kt · 聊天读位管理与共用全屏图片预览接线。
 │   │       │   │   │   │   ├── FinalMarkdownCache.kt · 完成态正文后台加载、解析与落仓，窗口持有已接入产物。
 │   │       │   │   │   │   ├── CachedPreparedMarkdown.kt · 通过已换肤和已解析的内存产物恢复当前消息正文。
@@ -3103,7 +3103,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   ├── HtmlStyleExtractor.kt · HTML 样式与可显示标记提取。
 │   │       │   │   │   ├── HtmlWhitespace.kt · HTML 块与文本空白归一。
 │   │       │   │   │   ├── MarkdownBlocks.kt · 段落、标题、列表、引用和容器原生绘制。
-│   │       │   │   │   ├── MarkdownCodeBlock.kt · 生成与完成统一 50 行预览、全文复制及完整查看入口。
+│   │       │   │   │   ├── MarkdownCodeBlock.kt · 生成与完成统一 50 行预览、长按独占复制全文、HTML/Mermaid 右上角悬浮放大钮及完整查看入口。
 │   │       │   │   │   ├── MarkdownCodeSource.kt · 完整代码来源、追加计行与固定预览复用。
 │   │       │   │   │   ├── MarkdownBlockPreparation.kt · 按节点身份及语义修订复用块模型、来源和段落准备槽。
 │   │       │   │   │   ├── MarkdownDocumentOwners.kt · 有界文档 owner，保留增量编译和当前稿跨重挂。
