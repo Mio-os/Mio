@@ -61,13 +61,13 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 
 ### 1.5 原生可执行二进制（jniLibs 伪装封装，2026-10-04 WorkEnv M1 立规）
 
-> 背景：Android 10+ W^X——app 数据区不可 exec，**唯一可执行落点 = `applicationInfo.nativeLibraryDir`**；因此第三方静态二进制（ripgrep / busybox / jq 等）必须伪装成 `.so` 随包解压。
+> 背景：Android 10+ W^X——app 数据区不可 exec，**唯一可执行落点 = `applicationInfo.nativeLibraryDir`**；因此第三方静态/自包含二进制（ripgrep / proot 等）必须伪装成 `.so` 随包解压。
 
-1. **位置与命名**：二进制只住所属 core 模块的 `src/main/jniLibs/<abi>/`（WorkEnv = `core/workenv/src/main/jniLibs/arm64-v8a/`，**单 ABI**——2026-10-05 用户拍板 ABI 收敛：x86_64 原生 Android 真机绝迹，x86_64 五件删除），且强制 `lib*.so` 命名（AGP 只打包 `lib` 前缀 `.so`；如 `librg.so`）。不进 res/、不进 assets/（assets 不解压也不可 exec）。
+1. **位置与命名**：二进制只住所属 core 模块的 `src/main/jniLibs/<abi>/`（WorkEnv = `core/workenv/src/main/jniLibs/arm64-v8a/`，**单 ABI**——x86_64 原生 Android 真机已绝迹，只保留 arm64-v8a），且强制 `lib*.so` 命名（AGP 只打包 `lib` 前缀 `.so`；如 `librg.so`）。不进 res/、不进 assets/（assets 不解压也不可 exec）。
 2. **执行路径唯一**：运行时只从 `applicationInfo.nativeLibraryDir` 取执行件；禁止复制到 filesDir 再 exec（W^X 拒绝）。定位逻辑收口模块内（WorkEnv = `probe/BinaryLocator.kt`），不散落。
 3. **构建强制项**：宿主 `app/build.gradle.kts` 必须 `packaging { jniLibs { useLegacyPackaging = true } }`——AGP 默认（false）把 `.so` 直接 page-align 读自 APK、**不解压**，伪装二进制将不可 exec。改动此配置 = 触碰本条款，须过脑。
 4. **登记义务**：新增/替换任何二进制，**同任务**登记所属模块 `NOTICE.md`（WorkEnv = `core/workenv/NOTICE.md`）：来源 URL/构建方式、许可证、sha256、ABI、真机验证记录。无登记 = 违规。
-5. **许可证知情**：随包二进制的许可证义务由 NOTICE.md 承载（busybox GPL-2.0 = 已知知情项，方案档案 D14）；引入新 Copyleft 二进制前先在方案档案记知情项。
+5. **许可证知情**：随包二进制的许可证义务由 NOTICE.md 承载（proot GPL-2.0-or-later = 已知知情项，许可证全文随包 `LICENSES/GPL-2.0.txt`）；引入新 Copyleft 二进制前先在方案档案记知情项。
 
 ---
 
@@ -208,6 +208,14 @@ Agent 产品授权的入口责任见 [architecture.md](architecture.md) §1.2。
 - **使用匹配的时间口径。** 组件本地测试能证明帧序、缩放、布局和逻辑行为。测试帧数换算真机秒数时注明物理刷新率与换算条件。真机应用帧超截止按设备的 `FrameMetrics.DEADLINE` 计算，固定刷新间隔用于说明超时程度。实际呈现与连丢刷新使用设备提供的呈现轨迹，缺轨迹时保留这一结论为待验证。[Android FrameMetrics](https://developer.android.com/reference/android/view/FrameMetrics) · [Perfetto FrameTimeline](https://perfetto.dev/docs/data-sources/frametimeline)
 - **对照需覆盖相关阶段。** 流式入场或恢复变更至少对比前台首个增量、后台积累后返回仍运行、返回前已完成和同一个块已可见时续写。有滚动影响时增加贴底、离底的对照。测试覆盖与结论对应，报告写明复现条件、失效前后的数据和仍需用户验证的观察。
 - **材料与采样分开交付。** 本地原始语料、帧日志和诊断构建放既有忽略目录。版本标识、样本校验与复现入口跟随报告。真机操作与验收按 §5、§9 交给用户，报告注明本地复现、实机指标和用户验收各自的证据。
+
+### 6.6 一病扫全局，根因上提底座（2026-11-27 用户立规）
+
+> 立法背景：ComfyUI 编辑页「设置页输完字切画布 → 退后台重进后屏外输入框重弹键盘」实为公共页签底座 `SettingsTabsPager`（`HorizontalPager(beyondViewportPageCount = 1)`）切页未清焦点所致；此前 `ProviderDetailScreen` 曾单独贴过一行 `focusManager.clearFocus()`，却留下全仓另外 17+ 个同骨架页与 `HomeScreen` 继续带病。**修一处留一片 = 永远打地鼠。**
+
+- **先判归属（叶子 vs 底座）**：定位到任何缺陷时，先判定它是「单页特例」还是「公共组件 / 骨架 / 协议的契约缺口」。只要属底座缺口，**一律上提修底座**，并清理个别叶子页此前打过的局部特例补丁（契合 §6.4 零冗余防线）。
+- **一病扫全仓同类**：修补前用代码检索扫一遍全仓**同一模式 / 同一 API 用法**的兄弟调用点（如全部 `HorizontalPager`、全部同类手势/缓存键/生命周期宿主），把**确定同病**之处一次收清。
+- **守住边界不跑偏**：扩散排查严格限定为**源码级、同根因**检索；不借机重构无关模块，亦严守 §9 UI 禁区（绝不打开真机逐页巡检）。
 
 ## 7. 外网访问通道：web 被沙箱 DNS 拦时走本机 class 代理（2026-10-16 用户立规；2026-10-31 修订端口与抓取器）
 

@@ -1244,7 +1244,7 @@ Mio/  (D:\Mine\MineChat)
 │           │   ├── HomeUiState.kt   · 主页状态（data class：isLoading + todayTokens/totalTokens/todayMessages/totalMessages；isLoading 期间数字位显示占位 -- 不闪假 0）
 │           │   ├── HomeViewModel.kt · 主页 VM（注入 UsageStatsRepository，init 一次性 viewModelScope.launch 拉快照后 _uiState.update——刻意不取 Room Flow：流式期每 chunk 更新行会触发全表 SUM 反复重算；VM 随 nav entry 重建即重拉；已知边界：停主页期间后台流式不实时刷新）
 │           │   ├── HomeTab.kt      · 主页、桌宠、创作库、设置的页签及转场顺序。
-│           │   ├── HomeScreen.kt   · 内容区切换页签，共用悬浮底栏；app 注入桌宠、创作库及设置。非主页按返回先回主页。
+│           │   ├── HomeScreen.kt   · 内容区切换页签并切页清焦点，共用悬浮底栏；app 注入桌宠、创作库及设置。非主页按返回先回主页。
 │           │   ├── HomeDimens.kt    · 悬浮底栏高 60dp 与底边距 14dp，合计 74dp；页签用此值计算末端内衬。
 │           │   ├── component/       · 主页私有子组件（§1 两次法则：暂无第二消费方，不上提 designsystem）
 │           │   │   ├── HomeDashboard.kt · 主页页签内容：顶部品牌标题 Mio 与紧接上方的 HomeStatsPanel 用量看板。
@@ -3610,6 +3610,7 @@ Mio/  (D:\Mine\MineChat)
 │       │   ├── ShortDoubleTapGestureLayerTest.kt · 胶囊三态手势回归测试（Robolectric / JVM，5 例）：极快双击（15ms 间隔）、常规双击（200ms）、第二下带滑动、单击、长按起止
 │       │   ├── LiquidGlassLensStateTest.kt · 液态玻璃水滴透镜抬落与 120Hz 连续拖动回归测试（Robolectric / JVM，2 例）：轻点切页保持鼓起滑完路程、8ms 高频连续更新目标时滑块持续前进绝不冻结且松手落平
 │       │   ├── SettingsScrollLayoutTest.kt · 进阶公共骨架上下限滚动与大标题折叠回归测试（Robolectric / JVM，4 例）：折叠状态机边界、短单页/短页签页/空态页上滑收起大标题与下拉还原
+│       │   ├── SettingsTabsFocusClearLayoutTest.kt · SettingsTabsPage 点击页签与手势横滑切页清焦点回归测试（Robolectric / NATIVE，2 例）
 │       │   ├── TextFieldInteractionTest.kt · 单行/多行公共输入框交互回归测试（Robolectric / JVM，5 例）：单行横滑获焦保视口、密码掩码同步、CompactTextField 同步、多行框外层裁剪与列表出屏保选区
 │       │   └── ScrollableSingleLineTextTest.kt · 单行可横滑文本集成回归测试（Robolectric / NATIVE，2 例）：ModelCard 超宽横滑不误触点击且轻点正常选中、WideCapsule 与 ReadOnlyFieldRow 超长路径不挤扁标签
 │       └── src/androidTest/java/com/mine/mio/core/designsystem/component/
