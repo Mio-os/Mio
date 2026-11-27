@@ -12,6 +12,10 @@ class DisplaySkinHandle internal constructor(
     val sessionKey: String?,
     private val store: DisplaySkinSnapshotStore,
 ) {
+    private val depthBoundaries: IntArray = computeDepthBoundaries(scripts)
+
+    // 把原始楼层深度折叠到等价规则区间代表值，未跨任何脚本 minDepth/maxDepth 边界时返回同值。
+    internal fun canonicalDepth(depth: Int): Int = canonicalDepth(depth, depthBoundaries)
     // settle 记账：fresh = 本次现算的未命中条目。
     internal fun recordSettled(
         messageId: String,

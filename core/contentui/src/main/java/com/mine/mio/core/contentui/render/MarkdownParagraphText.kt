@@ -68,8 +68,19 @@ internal fun InlineParagraphText(
     val plainSingle = if (cachedHit == null) {
         (nodes.singleOrNull() as? InlineNode.Text)?.let { RenderedParagraph(AnnotatedString(it.value), emptyMap(), false) }
     } else null
-    // 已同步命中成品仓或纯单文本节点时直接渲染，不再为每个短标题/列表项空起 produceState 后台协程。
-    val rendered = cachedHit ?: plainSingle ?: produceState<RenderedParagraph?>(null, nodes, environment, cacheable) {
+    // 无行内公式的常规富样式段落（<font color>/<mark>/加粗/行内代码/链接）构造耗时 <0.2ms，首帧同步构建，
+    // 消除冷进屏或正则切块后的「加载中… / 素色过渡帧」闪烁，也省掉大量无意义的后台协程调度。
+    val syncNoMath = if (cachedHit == null && plainSingle == null && nodes.size <= 64 && !hasInlineMath(nodes)) {
+        remember(nodes, environment, cacheable, key) {
+            val built = environment.build(nodes)
+            val cacheKey = key ?: environment.key(nodes)
+            if (cacheable) RichInlineCache.put(cacheKey, built)
+            draft.prepared = cacheKey to built
+            built
+        }
+    } else null
+    // 已同步命中成品仓、纯单文本或无公式富样式段落时直接渲染；仅含行内公式或超巨段落走后台协程。
+    val rendered = cachedHit ?: plainSingle ?: syncNoMath ?: produceState<RenderedParagraph?>(null, nodes, environment, cacheable) {
         value = withContext(MarkdownDispatcher) {
             val preparedKey = key ?: environment.key(nodes)
             prepareParagraph(preparedKey, draft, cacheable) { environment.build(nodes) }

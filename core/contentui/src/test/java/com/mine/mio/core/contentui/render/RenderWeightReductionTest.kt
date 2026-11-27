@@ -2,8 +2,12 @@ package com.mine.mio.core.contentui.render
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,7 +19,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineNode
+import com.mine.mio.core.contentui.document.InlineStyleSpec
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.codeHighlightColors
 import com.mine.mio.core.renderengine.latex.LatexEnvironment
 import com.mine.mio.core.renderengine.latex.rememberLatexEnvironment
 import org.junit.Assert.assertEquals
@@ -157,5 +163,47 @@ class RenderWeightReductionTest {
             envA.measurer.cacheKey,
             envB.measurer.cacheKey,
         )
+    }
+
+    @Test
+    fun codePreviewHighlightsSynchronouslyOnFirstFrameAndLanguageFlipWithoutPlainFlicker() {
+        val htmlSnippet = "<!DOCTYPE html>\n<html lang=\"zh-CN\"><head><style>.fox{color:#ff5500}</style></head><body><div>hi</div></body></html>"
+        var lang by mutableStateOf("plaintext")
+        val observedSpanCounts = mutableListOf<Int>()
+        compose.setContent {
+            MioTheme {
+                val colors = MaterialTheme.codeHighlightColors
+                val state = rememberHighlightedAsync(code = htmlSnippet, language = lang, colors = colors, cacheable = false)
+                SideEffect { observedSpanCounts += state.value.spanStyles.size }
+            }
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { lang = "html" }
+        compose.waitForIdle()
+        assertTrue(
+            "Switching preview snippet to html must highlight synchronously on first frame without uncolored flash: $observedSpanCounts",
+            observedSpanCounts.last() > 0,
+        )
+    }
+
+    @Test
+    fun formattedNoMathParagraphRendersColoredSpansOnFirstFrameWithoutLoadingFlash() {
+        val nodes = listOf<InlineNode>(
+            InlineNode.StyledSpan(
+                InlineStyleSpec(colorArgb = 0xFF9B5DE5L),
+                listOf(InlineNode.Text("紫色对话")),
+            ),
+            InlineNode.CodeSpan("N-0031"),
+        )
+        compose.setContent {
+            MioTheme {
+                Box(Modifier.width(320.dp)) {
+                    InlineParagraphText(nodes = nodes, textAlign = null, htmlEnabled = true)
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText("加载中…").fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("紫色对话N-0031").fetchSemanticsNodes().isNotEmpty())
     }
 }

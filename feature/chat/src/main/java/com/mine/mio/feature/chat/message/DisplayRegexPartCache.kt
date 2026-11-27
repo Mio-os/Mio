@@ -35,6 +35,36 @@ internal object DisplayRegexPartCache {
     fun clearForTest() = store.clear()
 }
 
+// 从脚本表的 minDepth / maxDepth 提取全部状态翻转边界点（升序去重）：
+// 同一等价深度区间内的所有楼层（如 V19.5 中 depth >= 6 的全部老楼层）共享同一规范代表深度，
+// 发新消息引起全列 depth+1 时，未跨边界的旧消息 100% 命中缓存、零重算。
+internal fun computeDepthBoundaries(scripts: List<RegexScript>): IntArray {
+    if (scripts.isEmpty()) return IntArray(0)
+    val points = HashSet<Int>()
+    for (s in scripts) {
+        if (s.disabled) continue
+        if (s.promptOnly && !s.markdownOnly) continue
+        val min = s.minDepth
+        if (min != null && min > 0) points += min
+        val max = s.maxDepth
+        if (max != null && max >= 0) points += max + 1
+    }
+    if (points.isEmpty()) return IntArray(0)
+    return points.toIntArray().apply { sort() }
+}
+
+internal fun canonicalDepth(depth: Int, boundaries: IntArray): Int {
+    if (depth <= 0 || boundaries.isEmpty()) return 0
+    var bucket = 0
+    for (b in boundaries) {
+        if (b <= depth) bucket = b else break
+    }
+    return bucket
+}
+
+internal fun canonicalDepth(depth: Int, scripts: List<RegexScript>): Int =
+    canonicalDepth(depth, computeDepthBoundaries(scripts))
+
 // transformPartsCached 的产物：换肤后的 parts + 本次现算出的条目（落盘记账用）。
 internal class CachedSkinParts(val parts: List<ChatMessagePart>, val fresh: List<FreshSkinPart>)
 
@@ -55,6 +85,7 @@ internal fun transformPartsCached(
     draft: DisplayRegexDraft? = null,
 ): CachedSkinParts {
     if (scripts.isEmpty()) return CachedSkinParts(parts, emptyList())
+    val effectiveDepth = canonicalDepth(depth, scripts)
     val macroEval = macroEvaluator?.let { ev -> { text: String -> ev.eval(text) } }
     val out = ArrayList<ChatMessagePart>(parts.size)
     val fresh = mutableListOf<FreshSkinPart>()
@@ -63,7 +94,7 @@ internal fun transformPartsCached(
             out += part
             return@forEachIndexed
         }
-        val key = DisplayRegexPartCache.Key(role, depth, scriptsStamp, macroStamp, part)
+        val key = DisplayRegexPartCache.Key(role, effectiveDepth, scriptsStamp, macroStamp, part)
         val stable = sourceFinished || index < parts.lastIndex || (part is ChatMessagePart.Thinking && part.finishedAt != null)
         val shared = DisplayRegexPartCache.get(key)
         val cached = shared ?: draft?.get(index, key)
@@ -75,7 +106,7 @@ internal fun transformPartsCached(
             }
         } else {
             val computed = DisplayRegexTransformer.transformPartResult(
-                role, part, depth, scripts, macroEval = macroEval,
+                role, part, effectiveDepth, scripts, macroEval = macroEval,
             )
             if (computed.cacheable) {
                 if (stable) DisplayRegexPartCache.put(key, computed.part) else draft?.put(index, key, computed.part)

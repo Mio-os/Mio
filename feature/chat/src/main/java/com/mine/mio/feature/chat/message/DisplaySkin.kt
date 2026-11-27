@@ -53,13 +53,14 @@ internal fun rememberDisplaySkinnedParts(
     val scripts = skin?.scripts
     if (scripts.isNullOrEmpty()) return parts
     val scriptsStamp = skin.scriptsStamp
+    val effectiveDepth = skin.canonicalDepth(depth)
     val macroStamp = macroEvaluator?.contextStamp.orEmpty()
     val presentation = if (freeze == null) null else remember(messageId) { PresentedSkin() }
-    // 皮肤世代内存活：规则指纹/深度/角色一变即重建 ⇒ 续接判据自动失效，首帧回落原文重算
-    val lastShown = remember(role, scriptsStamp, depth, macroStamp) { LastShown() }
-    val draft = remember(messageId, role, scriptsStamp, depth, macroStamp) { DisplayRegexDraft() }
-    val cached = remember(parts, role, scriptsStamp, depth, macroStamp, includeThinking) {
-        skinnedPartsIfCached(role, parts, depth, scriptsStamp, macroStamp, includeThinking)
+    // 皮肤世代内存活：规则指纹/等价深度区间/角色一变即重建 ⇒ 未跨规则边界的 depth+1 不清状态、零重算
+    val lastShown = remember(role, scriptsStamp, effectiveDepth, macroStamp) { LastShown() }
+    val draft = remember(messageId, role, scriptsStamp, effectiveDepth, macroStamp) { DisplayRegexDraft() }
+    val cached = remember(parts, role, scriptsStamp, effectiveDepth, macroStamp, includeThinking) {
+        skinnedPartsIfCached(role, parts, effectiveDepth, scriptsStamp, macroStamp, includeThinking)
     }
     var shown by remember(cached) {
         val keep = lastShown.parts
@@ -74,12 +75,12 @@ internal fun rememberDisplaySkinnedParts(
     }
     // 现算节流计时器：无键 remember（跨内容变更存活；离开组合自然重置，0 = 首见即算）
     val lastComputeAt = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(parts, role, scriptsStamp, depth, macroStamp, includeThinking, markdownLatex, freeze, sourceFinished) {
+    LaunchedEffect(parts, role, scriptsStamp, effectiveDepth, macroStamp, includeThinking, markdownLatex, freeze, sourceFinished) {
         if (freeze == true || cached.missing == 0) return@LaunchedEffect
         val sinceComputeMs = (System.nanoTime() - lastComputeAt.longValue) / 1_000_000
         if (!sourceFinished && sinceComputeMs < PERIOD_MS) delay(PERIOD_MS - sinceComputeMs)
         val built = withContext(SkinDispatcher) {
-            transformPartsCached(role, parts, depth, scripts, scriptsStamp, macroStamp, macroEvaluator, includeThinking, sourceFinished, draft)
+            transformPartsCached(role, parts, effectiveDepth, scripts, scriptsStamp, macroStamp, macroEvaluator, includeThinking, sourceFinished, draft)
                 .also { result ->
                     if (markdownLatex != null) result.fresh.forEach { fresh ->
                         val rendered = fresh.part as? ChatMessagePart.Text
@@ -96,7 +97,7 @@ internal fun rememberDisplaySkinnedParts(
         lastShown.raw = parts
         // settle 记账：可缓存条目 → 磁盘快照仓（2s 尾随去抖原子写）
         //（skin 已由上方 scripts 非空早退保证非空）
-        skin.recordSettled(messageId, role, depth, macroStamp, parts, built.fresh)
+        skin.recordSettled(messageId, role, effectiveDepth, macroStamp, parts, built.fresh)
     }
     val presented = if (freeze == true) presentation?.parts ?: shown else shown
     if (freeze == false && presentation != null) SideEffect { presentation.parts = presented }
@@ -132,7 +133,7 @@ internal fun PreheatSkinnedBodyWindow(
                 for (index in (band * 4 - 4).coerceAtLeast(0) until (band * 4 + 12).coerceAtMost(window.size)) {
                     val message = window[index]
                     if (message.id == liveId || message.id in finishing) continue
-                    val depth = window.lastIndex - index + newerCount
+                    val depth = skin.canonicalDepth(window.lastIndex - index + newerCount)
                     message.parts.forEach { part ->
                         if (part is ChatMessagePart.Text) {
                             val key = DisplayRegexPartCache.Key(message.role, depth, skin.scriptsStamp, macroStamp, part)

@@ -53,12 +53,15 @@ internal class PreparedMarkdown(
 ) {
     private val latexEnabled = inputs.latex
     private val scriptsStamp = inputs.skin?.takeIf { it.scripts.isNotEmpty() }?.scriptsStamp
+    private val effectiveDepth = inputs.skin?.canonicalDepth(depth) ?: depth
     private val macroStamp = inputs.macroStamp.takeIf { scriptsStamp != null }
 
     fun matches(current: ChatMessage, currentDepth: Int, display: MarkdownDisplayInputs): Boolean =
         message.role == current.role && message.parts == current.parts && latexEnabled == display.latex &&
             scriptsStamp == display.skin?.takeIf { it.scripts.isNotEmpty() }?.scriptsStamp &&
-            (scriptsStamp == null || depth == currentDepth && macroStamp == display.macroStamp)
+            (scriptsStamp == null ||
+                effectiveDepth == (display.skin?.canonicalDepth(currentDepth) ?: currentDepth) &&
+                macroStamp == display.macroStamp)
 
     val blocks = parts.groupMessageParts()
     val blocksByPart = blocks.associateBy { it.readPartIndex }

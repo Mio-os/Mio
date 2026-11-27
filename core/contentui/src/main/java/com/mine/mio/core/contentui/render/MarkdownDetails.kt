@@ -15,6 +15,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,7 +66,9 @@ internal fun MarkdownDetailsBlock(
             .padding(vertical = DetailsCardVerticalMargin)
             .surface(style, contour, hazeState),
     ) {
-        Column(modifier = Modifier.animateContentSize()) {
+        // 流式增长期间不重复重启 animateContentSize 弹簧（避免与内部表格异步测量错拍抖动），静态点按展开/收起保持缓动。
+        val bodyAnim = if (LocalBodyStreaming.current) Modifier else Modifier.animateContentSize()
+        Column(modifier = bodyAnim) {
             DetailsHeaderRow(
                 summary = block.summary,
                 contour = contour,
@@ -82,7 +85,9 @@ internal fun MarkdownDetailsBlock(
                         .padding(start = DetailsBodyInset, end = DetailsBodyInset, bottom = DetailsHeaderPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    block.children.forEach { MarkdownDocumentBlock(it, hazeState, htmlEnabled = true) }
+                    block.children.forEach { child ->
+                        key(child.blockId) { MarkdownDocumentBlock(child, hazeState, htmlEnabled = true) }
+                    }
                 }
             }
         }

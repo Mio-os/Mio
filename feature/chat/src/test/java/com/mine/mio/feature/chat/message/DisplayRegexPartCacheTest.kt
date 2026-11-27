@@ -217,4 +217,37 @@ class DisplayRegexPartCacheTest {
         val outLast = transformPartsCached(role, lastParts, 0, scripts, stamp, "").parts[0]
         assertSame(outLast, transformPartsCached(role, lastParts, 0, scripts, stamp, "").parts[0]) // 最新仍在缓存
     }
+
+    @Test
+    fun `depth shifts within same script boundary interval reuse cached instance`() {
+        val scripts = listOf(
+            script(name = "recent", find = "TAG", replace = "BEAUTY", placement = bothChat, maxDepth = 2),
+            script(name = "old", find = "TAG", replace = "HIDDEN", placement = bothChat, minDepth = 3),
+            script(name = "mid", find = "OS", replace = "OS2", placement = bothChat, maxDepth = 5),
+        )
+        val stamp = stampOf(scripts)
+        val parts = listOf<ChatMessagePart>(ChatMessagePart.Text("TAG OS"))
+
+        // depth 0 和 depth 1 同在 [0..2] 区间 → 命中同一缓存实例
+        val d0 = transformPartsCached(ChatRole.Assistant, parts, 0, scripts, stamp, "").parts[0]
+        val d1 = transformPartsCached(ChatRole.Assistant, parts, 1, scripts, stamp, "").parts[0]
+        assertEquals("BEAUTY OS2", textOf(d0))
+        assertSame(d0, d1)
+
+        // 跨越边界进入 depth 3 → 失效重算；但 depth 4、5 同在 [3..5] 区间 → 复用 depth 3 实例
+        val d3 = transformPartsCached(ChatRole.Assistant, parts, 3, scripts, stamp, "").parts[0]
+        val d4 = transformPartsCached(ChatRole.Assistant, parts, 4, scripts, stamp, "").parts[0]
+        val d5 = transformPartsCached(ChatRole.Assistant, parts, 5, scripts, stamp, "").parts[0]
+        assertEquals("HIDDEN OS2", textOf(d3))
+        assertSame(d3, d4)
+        assertSame(d3, d5)
+
+        // 跨越边界进入 depth 6 → 失效重算；此后 depth 7..100 全部复用同一实例（发新消息不再全列重算）
+        val d6 = transformPartsCached(ChatRole.Assistant, parts, 6, scripts, stamp, "").parts[0]
+        val d7 = transformPartsCached(ChatRole.Assistant, parts, 7, scripts, stamp, "").parts[0]
+        val d99 = transformPartsCached(ChatRole.Assistant, parts, 99, scripts, stamp, "").parts[0]
+        assertEquals("HIDDEN OS", textOf(d6))
+        assertSame(d6, d7)
+        assertSame(d6, d99)
+    }
 }
