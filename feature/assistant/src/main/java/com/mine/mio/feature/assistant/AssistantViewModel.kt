@@ -47,7 +47,7 @@ class AssistantViewModel(
                 )
             }
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssistantUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AssistantUiState(loaded = false))
 
     // 新建助手：仅名称（+ 默认模型）落库；onCreated 回传新 id 供跳转详情。
     fun onCreate(name: String, onCreated: (String) -> Unit = {}) = viewModelScope.launch {

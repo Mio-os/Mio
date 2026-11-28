@@ -2,6 +2,7 @@ package com.mine.mio.feature.chat.message.parts
 
 import com.mine.mio.core.model.ChatMessagePart
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -108,5 +109,86 @@ class ToolImagePairTest {
         assertEquals(2, chain.size)
         assertTrue((chain[0] as ChainStep.Think).part.content == "思考")
         assertTrue((chain[1] as ChainStep.Tool).images.isEmpty())
+    }
+
+    // 时间线连接：timelineLinksAt
+
+    @Test
+    fun `单步不画图标间连线`() {
+        val chain = pairToolImages(listOf(think(1L)))
+        assertEquals(StepTimelineLinks(above = false, below = false), chain.timelineLinksAt(0))
+    }
+
+    @Test
+    fun `连续多步两两相邻连接首尾单向中间双向`() {
+        val chain = pairToolImages(listOf(tool("a"), tool("b"), tool("c"), think(1L)))
+        assertEquals(
+            listOf(
+                StepTimelineLinks(above = false, below = true),
+                StepTimelineLinks(above = true, below = true),
+                StepTimelineLinks(above = true, below = true),
+                StepTimelineLinks(above = true, below = false),
+            ),
+            chain.indices.map(chain::timelineLinksAt),
+        )
+    }
+
+    @Test
+    fun `遇无图标独立图片自然断开两侧连续段各自相连`() {
+        val chain = listOf(
+            ChainStep.Tool(tool("a"), emptyList()),
+            ChainStep.Tool(tool("b"), emptyList()),
+            ChainStep.StandaloneImage(img("file:///orphan.png")),
+            ChainStep.Think(think(1L)),
+            ChainStep.Tool(tool("c"), emptyList()),
+        )
+        assertEquals(
+            listOf(
+                StepTimelineLinks(above = false, below = true),
+                StepTimelineLinks(above = true, below = false),
+                StepTimelineLinks(above = false, below = false),
+                StepTimelineLinks(above = false, below = true),
+                StepTimelineLinks(above = true, below = false),
+            ),
+            chain.indices.map(chain::timelineLinksAt),
+        )
+    }
+
+    // 时间线几何：timelineHeaderSegments（只连边缘，绝不穿过图标）
+
+    @Test
+    fun `标题行上下连线严格止于图标外框加间隙之外`() {
+        // topSpacing = 2, 标题行本体高 36 → 总高 38，图标中心 = 2 + 18 = 20，图标 16（占 12..28），间隙 2 → 上止 10、下起 30
+        val segments = timelineHeaderSegments(
+            connectAbove = true,
+            connectBelow = true,
+            topOffsetPx = 2f,
+            totalHeightPx = 38f,
+            iconSizePx = 16f,
+            iconGapPx = 2f,
+        )
+        assertEquals(10f, segments.topEndY)
+        assertEquals(30f, segments.bottomStartY)
+        assertTrue(segments.topEndY!! < 12f, "上段线不得触及图标上缘")
+        assertTrue(segments.bottomStartY!! > 28f, "下段线不得触及图标下缘")
+    }
+
+    @Test
+    fun `首项仅下连末项仅上连单行多行均精准贴合居中图标边缘`() {
+        // 多行标题：topOffset = 0，本体高 56 → 图标中心 28，图标 16（占 20..36），间隙 2 → 下起 38
+        val first = timelineHeaderSegments(
+            connectAbove = false, connectBelow = true,
+            topOffsetPx = 0f, totalHeightPx = 56f, iconSizePx = 16f, iconGapPx = 2f,
+        )
+        assertNull(first.topEndY)
+        assertEquals(38f, first.bottomStartY)
+
+        // 极矮行：高度不足以放下图标+间隙时不画倒置线段
+        val cramped = timelineHeaderSegments(
+            connectAbove = true, connectBelow = true,
+            topOffsetPx = 0f, totalHeightPx = 18f, iconSizePx = 16f, iconGapPx = 2f,
+        )
+        assertNull(cramped.topEndY)
+        assertNull(cramped.bottomStartY)
     }
 }

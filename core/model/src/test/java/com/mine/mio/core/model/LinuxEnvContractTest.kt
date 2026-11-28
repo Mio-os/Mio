@@ -10,7 +10,7 @@ class LinuxEnvContractTest {
     @Test
     fun `M1 旧构造形态不写 M2 新字段_能力档案取保守默认`() {
         val capability = WorkEnvCapability(
-            abi = "arm64-v8a", ripgrep = true, busybox = true, jq = true, toybox = true,
+            abi = "arm64-v8a", ripgrep = true, toybox = true,
         )
         assertFalse(capability.proot, "proot 默认必须 false——未探测/缺席一律按不可用，工具层给可读错误")
         assertEquals("", capability.rootfsStatus, "rootfsStatus 默认空串 = 未安装摘要，UI 灰显行不炸")

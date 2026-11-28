@@ -73,10 +73,11 @@ private fun KnowledgeBaseScreenContent(
                 )
             }
         },
-        contentScrollable = uiState.summaries.isNotEmpty(),
+        contentScrollable = !uiState.loaded || uiState.summaries.isNotEmpty(),
     ) {
         KnowledgeBaseList(
             summaries = uiState.summaries,
+            loaded = uiState.loaded,
             onKnowledgeBaseClick = onKnowledgeBaseClick,
             onMoreClick = { menuFor = it },
         )
@@ -105,10 +106,13 @@ private fun KnowledgeBaseScreenContent(
 @Composable
 private fun KnowledgeBaseList(
     summaries: List<KnowledgeSummary>,
+    loaded: Boolean,
     onKnowledgeBaseClick: (KnowledgeBase) -> Unit,
     onMoreClick: (KnowledgeSummary) -> Unit,
 ) {
-    if (summaries.isEmpty()) {
+    if (!loaded) {
+        com.mine.mio.core.designsystem.component.EntityCardSkeletonList()
+    } else if (summaries.isEmpty()) {
         EmptyStateHint(
             text = stringResource(R.string.knowledge_empty),
             modifier = Modifier.fillMaxSize(),

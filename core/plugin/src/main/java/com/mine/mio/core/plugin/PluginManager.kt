@@ -24,7 +24,7 @@ class PluginManager(
     private val hostApiProvider: () -> PluginHostApi? = { null },
     webSocketClient: PluginWebSocketClient = PluginWebSocketHub.defaultClient,
     private val jsEngine: PluginJsEngine? = null,
-) {
+) : PluginStore {
 
     private val json = Json { ignoreUnknownKeys = true }
     val storage: PluginStorage = PluginStorage(File(pluginsDir, DATA_DIR))
@@ -37,10 +37,10 @@ class PluginManager(
     )
 
     private val _plugins = MutableStateFlow<List<InstalledPlugin>>(emptyList())
-    val plugins: StateFlow<List<InstalledPlugin>> = _plugins.asStateFlow()
+    override val plugins: StateFlow<List<InstalledPlugin>> = _plugins.asStateFlow()
 
     private val _brokenPlugins = MutableStateFlow<List<BrokenPlugin>>(emptyList())
-    val brokenPlugins: StateFlow<List<BrokenPlugin>> = _brokenPlugins.asStateFlow()
+    override val brokenPlugins: StateFlow<List<BrokenPlugin>> = _brokenPlugins.asStateFlow()
 
     private val _configVersion = MutableStateFlow(0L)
     val configVersion: StateFlow<Long> = _configVersion.asStateFlow()
@@ -51,7 +51,7 @@ class PluginManager(
     }
 
     internal fun requireJsEngine(): PluginJsEngine =
-        jsEngine ?: throw PluginSandboxException("未配置插件 JS 运行引擎（需注入 AndroidJsSandboxEngine）")
+        jsEngine ?: throw PluginSandboxException("未配置插件 JS 运行引擎（需注入 AndroidJsSandboxEngine 或 NodeJsSandboxEngine）")
 
     // 重扫目录并合成启停态（跳过隐藏目录如 .data 与安装临时目录 *.installing）；校验失败记入 brokenPlugins 供显式卸载。
     fun refresh() {
@@ -103,9 +103,9 @@ class PluginManager(
             if (skillsDir.isDirectory) PluginSkillDir(p.manifest.id, p.manifest.name, skillsDir) else null
         }
 
-    fun configValues(pluginId: String): Map<String, String> = storage.configValues(pluginId)
+    override fun configValues(pluginId: String): Map<String, String> = storage.configValues(pluginId)
 
-    fun setConfigValue(pluginId: String, key: String, value: String) {
+    override fun setConfigValue(pluginId: String, key: String, value: String) {
         storage.setConfigValue(pluginId, key, value)
         _configVersion.value = _configVersion.value + 1L
     }
@@ -113,8 +113,11 @@ class PluginManager(
     internal fun bridgesFor(manifest: PluginManifest): Map<String, PluginBridge> =
         PluginBridges.forPlugin(manifest, storage, httpClient, hostApiProvider(), webSocketHub)
 
+    override fun stageFromZip(zipBytes: ByteArray): StagedPlugin =
+        stageFromZip(zipBytes, File(pluginsDir.parentFile, "plugin-staging"))
+
     // zip → 暂存目录（.zip/.minepkg 导入第一步）：解压 + zip-slip 守卫 + manifest 预检；授权安装走 installFrom。
-    fun stageFromZip(zipBytes: ByteArray, stagingRoot: File = File(pluginsDir.parentFile, "plugin-staging")): StagedPlugin {
+    fun stageFromZip(zipBytes: ByteArray, stagingRoot: File): StagedPlugin {
         val stagingDir = File(stagingRoot, "stage-${System.currentTimeMillis()}")
         stagingDir.mkdirs()
         try {
@@ -150,7 +153,7 @@ class PluginManager(
 
     // 授权安装（D6 安装门后的落地）：预检 → 原子换位 → 重扫。
     // existingToolNames = 现役工具名；同名插件覆盖升级时自动排除旧版本自身的工具名，但仍拦截与其他工具撞名。
-    fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean = true): PluginManifest {
+    override fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean): PluginManifest {
         val manifest = precheck(stagingDir)
         val ownOldTools = _plugins.value.firstOrNull { it.manifest.id == manifest.id }
             ?.manifest?.tools?.map { it.name }?.toSet().orEmpty()
@@ -172,7 +175,7 @@ class PluginManager(
     }
 
     // 生成区扫描：各工作环境 /workspace（= envs/<id>/files）根与其一级子目录里「manifest.json + main.js」齐备的目录。
-    fun scanDevPlugins(): List<DevPlugin> {
+    override fun scanDevPlugins(): List<DevPlugin> {
         val envsRoot = devEnvsRoot ?: return emptyList()
         return envsRoot.listFiles { f -> f.isDirectory }.orEmpty()
             .sortedBy { it.name }
@@ -243,7 +246,7 @@ class PluginManager(
         return manifest
     }
 
-    fun uninstall(id: String) {
+    override fun uninstall(id: String) {
         webSocketHub.closeAllForPlugin(id)
         File(pluginsDir, id).deleteRecursively()
         storage.deletePluginData(id)
@@ -251,21 +254,21 @@ class PluginManager(
         refresh()
     }
 
-    fun setEnabled(id: String, enabled: Boolean) {
+    override fun setEnabled(id: String, enabled: Boolean) {
         if (!enabled) webSocketHub.closeAllForPlugin(id)
         mutateState { it.copy(enabled = it.enabled + (id to enabled)) }
         refresh()
     }
 
-    fun setUiEnabled(id: String, enabled: Boolean) {
+    override fun setUiEnabled(id: String, enabled: Boolean) {
         mutateState { it.copy(uiEnabled = it.uiEnabled + (id to enabled)) }
         refresh()
     }
 
-    fun resolveUiAsset(pluginId: String, relativePath: String): File? =
+    override fun resolveUiAsset(pluginId: String, relativePath: String): File? =
         resolvePluginUiAsset(_plugins.value.firstOrNull { it.manifest.id == pluginId }, relativePath)
 
-    suspend fun invokeUiAction(pluginId: String, fn: String, args: JsonObject): kotlinx.serialization.json.JsonElement =
+    override suspend fun invokeUiAction(pluginId: String, fn: String, args: JsonObject): kotlinx.serialization.json.JsonElement =
         invokePluginUiAction(this, _plugins.value.firstOrNull { it.manifest.id == pluginId }, fn, args)
 
     private fun readState(): PluginState = try {

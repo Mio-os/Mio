@@ -49,7 +49,7 @@ class RegexViewModel(
         groupName,
     ) { (scripts, level), name ->
         RegexUiState(scripts = scripts, level = level, groupName = name)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RegexUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RegexUiState(loaded = false))
 
     // 绑定路由参数；组详情顺带取组名作标题
     fun load(ownerAssistantId: String?, presetId: String?, groupId: String?) {

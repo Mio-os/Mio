@@ -1,17 +1,17 @@
 package com.mine.mio.core.repository
 
-import android.util.LruCache
 import com.mine.mio.core.domain.repository.MediaLink
 import com.mine.mio.core.network.media.MediaGatewayError
-import java.time.Instant
+import com.mine.mio.core.repository.util.SynchronizedLruCache
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.Instant
 
 internal class MediaOutboundLinks(
     private val available: (String) -> Boolean,
     private val now: () -> Instant = Instant::now,
 ) {
-    private val cache = LruCache<String, MediaLink>(128)
+    private val cache = SynchronizedLruCache<String, MediaLink>(128)
     private val locks = Array(16) { Mutex() }
 
     suspend fun resolve(key: String, renew: (confirmedMissing: Boolean) -> MediaLink): MediaLink =

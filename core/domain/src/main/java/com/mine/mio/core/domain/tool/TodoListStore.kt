@@ -6,6 +6,7 @@ import com.mine.mio.core.model.TodoStatus
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -23,13 +24,19 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
+// 会话级待办只读观察面：本机直连 TodoListStore，远端经统一 SSE 事件流 + 状态盒投影。
+interface SessionTodoSource {
+    fun list(sessionId: String): Flow<List<TodoItem>>
+    suspend fun preload(sessionId: String)
+}
+
 // 任务清单存储：按会话 id 隔离的 StateFlow；dir 非空则落盘持久（tmp+rename 原子写）。
 // 写方 = todo_write 工具；读方 = todo_read 与聊天输入区。
 class TodoListStore(
     private val dir: File? = null,
     scope: CoroutineScope? = null,
     private val nowMs: () -> Long = System::currentTimeMillis,
-) {
+) : SessionTodoSource {
 
     private val lists = mutableMapOf<String, MutableStateFlow<List<TodoItem>>>()
     private val loaded = mutableSetOf<String>()
@@ -44,13 +51,13 @@ class TodoListStore(
     }
 
     // 会话级清单流（首次访问即建空表；有 dir 时首访懒加载）。
-    fun list(sessionId: String): StateFlow<List<TodoItem>> = synchronized(lists) {
+    override fun list(sessionId: String): StateFlow<List<TodoItem>> = synchronized(lists) {
         ensureLoaded(sessionId)
         lists.getOrPut(sessionId) { MutableStateFlow(emptyList()) }
     }
 
     // IO 预加载：切会话时后台先读盘，UI 侧 list 命中后不再主线程读盘；幂等。
-    suspend fun preload(sessionId: String) = withContext(Dispatchers.IO) {
+    override suspend fun preload(sessionId: String) = withContext(Dispatchers.IO) {
         synchronized(lists) { ensureLoaded(sessionId) }
     }
 

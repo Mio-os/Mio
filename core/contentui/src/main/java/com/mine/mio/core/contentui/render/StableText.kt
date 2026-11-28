@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -42,7 +43,14 @@ internal fun StableText(
     overflow: TextOverflow = TextOverflow.Visible,
     cacheable: Boolean = LocalCacheableContent.current,
 ) {
-    if (text.length <= StableTextLayout.Lookahead) {
+    // 仅定稿短文本（cacheable && <= Lookahead）走轻路径 ShortTextContent；
+    // 流式在途（!cacheable）或已跨过 Lookahead 的实例单调锁在分段路径，绝不在流式增长中途跨 2048 阈值切分支，
+    // 防止销毁重建外部 animateContentSize 与 BoxWithConstraints 子组合造成单帧暴增或字符帧回退。
+    val segmented = remember { mutableStateOf(!cacheable || text.length > StableTextLayout.Lookahead) }
+    if (!segmented.value && (!cacheable || text.length > StableTextLayout.Lookahead)) {
+        segmented.value = true
+    }
+    if (!segmented.value) {
         ShortTextContent(text, style, modifier, textAlign, overflow, inlineContent, fonts, cacheable)
         return
     }

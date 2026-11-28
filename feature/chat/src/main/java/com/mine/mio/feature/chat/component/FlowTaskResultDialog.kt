@@ -37,10 +37,12 @@ internal fun FlowTaskResultDialog(
 ) {
     val source = remember(live, task.id) { live.observe(task.id).filterNotNull() }
     val liveParts by key(task.id) { source.collectAsStateWithLifecycle(initialValue = emptyList()) }
+    val awaitingSource = remember(live, task.id) { live.observeAwaiting(task.id) }
+    val awaitingRequest by key(task.id) { awaitingSource.collectAsStateWithLifecycle(initialValue = false) }
     val config = LocalFlowTranscriptDisplay.current
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            FlowTaskTranscript(task, liveParts, config, finalMarkdown, onDismiss)
+            FlowTaskTranscript(task, liveParts, awaitingRequest, config, finalMarkdown, onDismiss)
         }
     }
 }
@@ -50,6 +52,7 @@ internal fun FlowTaskResultDialog(
 private fun FlowTaskTranscript(
     task: FlowTaskExecution,
     liveParts: List<ChatMessagePart>,
+    awaitingRequest: Boolean,
     config: MessageDisplayConfig,
     finalMarkdown: FinalMarkdownCache?,
     onBack: () -> Unit,
@@ -89,7 +92,7 @@ private fun FlowTaskTranscript(
         ) {
             MessageList(
                 messages = prepared.messages, generating = active,
-                awaitingFirstToken = active && content.messages.last().parts.isEmpty(),
+                awaitingFirstToken = active && awaitingRequest,
                 versions = prepared.versions, config = config, sessionId = task.id,
                 onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
                 readOnly = true, modifier = Modifier.weight(1f).navigationBarsPadding(),
@@ -125,6 +128,6 @@ internal fun flowTaskMessages(task: FlowTaskExecution, liveParts: List<ChatMessa
 @Composable
 private fun FlowTaskTranscriptPreview() {
     MioTheme {
-        FlowTaskTranscript(FlowTaskExecution("t", "n", "资料", "查找资料"), emptyList(), MessageDisplayConfig(), null, {})
+        FlowTaskTranscript(FlowTaskExecution("t", "n", "资料", "查找资料"), emptyList(), false, MessageDisplayConfig(), null, {})
     }
 }

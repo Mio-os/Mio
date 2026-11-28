@@ -1,31 +1,23 @@
 plugins {
-    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    `java-library`
 }
 
-android {
-    namespace = "com.mine.mio.core.backup"
-    compileSdk {
-        version = release(37) { minorApiLevel = 1 }
-    }
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
 
-    defaultConfig {
-        minSdk = 26
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    testOptions {
-        unitTests.isIncludeAndroidResources = false
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
 dependencies {
-    implementation(project(":core:model"))
-    implementation(project(":core:domain"))
+    api(project(":core:model"))
+    api(project(":core:domain"))
     implementation(project(":core:database"))
     implementation(project(":core:datastore"))
     implementation(project(":core:memory"))
@@ -33,11 +25,10 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
-    implementation(libs.androidx.datastore.preferences)
     implementation(libs.koin.core)
-    implementation(libs.koin.android)
 
     testImplementation(libs.junit.jupiter.api)
+    testImplementation(libs.androidx.sqlite.bundled.jvm)
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

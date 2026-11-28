@@ -3,16 +3,30 @@ package com.mine.mio.core.repository
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.mio.core.domain.repository.MediaImageSize
+import com.mine.mio.core.model.generation.ImageCreationSource
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
-import java.nio.charset.StandardCharsets.UTF_8
-import java.util.UUID
 import java.security.MessageDigest
-import org.json.JSONArray
-import org.json.JSONObject
+import java.util.UUID
 
 internal data class CatalogImage(
     val id: String = UUID.randomUUID().toString(),
@@ -23,7 +37,7 @@ internal data class CatalogImage(
     val deleted: Boolean = false,
     val size: MediaImageSize? = null,
     val useImageIdForTitle: Boolean = false,
-    val creation: com.mine.mio.core.model.generation.ImageCreationSource? = null,
+    val creation: ImageCreationSource? = null,
 ) {
     val reference: String get() = LibraryImageReferencePrefix + id
 }
@@ -61,16 +75,19 @@ internal class MediaImageCatalog(private val upload: File) {
         load()
         if (images[image.id] == image) return image
         check(directory.isDirectory || directory.mkdirs() || directory.isDirectory)
-        val json = JSONObject()
-            .put("path", image.path)
-            .put("aliases", JSONArray(image.aliases))
-            .put("name", image.name)
-            .put("time", image.time)
-            .put("deleted", image.deleted)
-            .put("width", image.size?.width)
-            .put("height", image.size?.height)
-        image.creation?.let { json.put("creation", JSONObject(kotlinx.serialization.json.Json.encodeToString(it))) }
-        if (image.useImageIdForTitle) json.put("useImageIdForTitle", true)
+        val json = buildJsonObject {
+            image.path?.let { put("path", it) }
+            putJsonArray("aliases") { image.aliases.forEach { add(JsonPrimitive(it)) } }
+            image.name?.let { put("name", it) }
+            image.time?.let { put("time", it) }
+            put("deleted", image.deleted)
+            image.size?.let {
+                put("width", it.width)
+                put("height", it.height)
+            }
+            image.creation?.let { put("creation", Json.encodeToJsonElement(it)) }
+            if (image.useImageIdForTitle) put("useImageIdForTitle", true)
+        }
         val target = File(directory, image.id)
         val temporary = File(directory, "${image.id}.new")
         try {
@@ -78,7 +95,11 @@ internal class MediaImageCatalog(private val upload: File) {
                 stream.write(json.toString().toByteArray(UTF_8))
                 stream.fd.sync()
             }
-            Files.move(temporary.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            try {
+                Files.move(temporary.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+            } catch (_: Exception) {
+                Files.move(temporary.toPath(), target.toPath(), REPLACE_EXISTING)
+            }
         } finally {
             temporary.delete()
         }
@@ -110,18 +131,23 @@ internal class MediaImageCatalog(private val upload: File) {
         if (loaded) return
         for (name in directory.list().orEmpty()) {
             if (runCatching { UUID.fromString(name).toString() }.getOrNull() != name) continue
-            val json = JSONObject(File(directory, name).readText(UTF_8))
-            val keys = json.optJSONArray("aliases") ?: JSONArray()
+            val json = Json.parseToJsonElement(File(directory, name).readText(UTF_8)).jsonObject
+            val keys = (json["aliases"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull }.orEmpty()
             index(CatalogImage(
                 id = name,
-                path = json.optString("path").ifEmpty { null },
-                aliases = (0 until keys.length()).map(keys::getString).toSet(),
-                name = json.optString("name").ifEmpty { null },
-                time = json.optLong("time").takeIf { it > 0 },
-                deleted = json.optBoolean("deleted"),
-                size = MediaImageSize.from(json.optInt("width"), json.optInt("height")),
-                creation = json.optJSONObject("creation")?.let { kotlinx.serialization.json.Json.decodeFromString<com.mine.mio.core.model.generation.ImageCreationSource>(it.toString()) },
-                useImageIdForTitle = json.optBoolean("useImageIdForTitle"),
+                path = json["path"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null },
+                aliases = keys.toSet(),
+                name = json["name"]?.jsonPrimitive?.contentOrNull?.ifEmpty { null },
+                time = json["time"]?.jsonPrimitive?.longOrNull?.takeIf { it > 0 },
+                deleted = json["deleted"]?.jsonPrimitive?.booleanOrNull ?: false,
+                size = MediaImageSize.from(
+                    json["width"]?.jsonPrimitive?.intOrNull ?: 0,
+                    json["height"]?.jsonPrimitive?.intOrNull ?: 0,
+                ),
+                creation = (json["creation"] as? JsonObject)?.let {
+                    Json.decodeFromString<ImageCreationSource>(it.toString())
+                },
+                useImageIdForTitle = json["useImageIdForTitle"]?.jsonPrimitive?.booleanOrNull ?: false,
             ))
         }
         loaded = true

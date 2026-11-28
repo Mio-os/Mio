@@ -14,7 +14,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -27,6 +26,8 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
+import com.mine.mio.feature.chat.message.parts.RevealBox
+import com.mine.mio.feature.chat.message.parts.rememberManualExpansion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -131,6 +132,87 @@ class StreamFollowSettlingLayoutTest {
             compose.runOnUiThread {
                 assertFalse("Settling completion must not pull the user back", fixture.follow.isFollowing)
                 assertTrue(checkNotNull(fixture.list.layoutInfo.lastItemOverhangPx(0f)) > fixture.detachBand)
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test fun collapsingExpandedFoldRowWithinOneScreenNeverJumpsScrollOffset() {
+        var expanded by mutableStateOf(false)
+        lateinit var list: LazyListState
+        lateinit var follow: FollowState
+        lateinit var scroll: MessageScrollController
+        lateinit var toggle: (Boolean) -> Unit
+        val messages = listOf(ChatMessage("m0", ChatRole.Assistant, listOf(ChatMessagePart.Text("short"))))
+        val rows = listOf(MessageReadRow(0))
+
+        compose.setContent {
+            MioTheme {
+                val density = LocalDensity.current
+                val detachBand = with(density) { FollowBandDp.toPx() }
+                val attachBand = with(density) { AttachBandDp.toPx() }
+                list = rememberLazyListState()
+                follow = remember { FollowState(detachBand, attachBand) }
+                scroll = remember { MessageScrollController(list, follow, ListTouchFlag()) }
+                val anchor = remember(scroll) { ListAnchor(onRead = scroll::read, onExpansionStart = scroll::beginExpansion) }
+                MessageListScrollEffects(
+                    scroll = scroll, sid = "collapse-no-jump", savedScroll = null, probeSlot = 0,
+                    bottomPaddingPx = 0f, sentMessageId = null, hasNewer = false,
+                    positions = remember { BodyReadPositions() }, messages = messages, rows = rows,
+                )
+                CompositionLocalProvider(LocalListAnchor provides anchor) {
+                    val expansion = rememberManualExpansion()
+                    toggle = { next ->
+                        expansion.toggle(expanding = next)
+                        expanded = next
+                    }
+                    LazyColumn(Modifier.width(360.dp).height(500.dp), state = list, userScrollEnabled = false, overscrollEffect = null) {
+                        item(key = "m0") {
+                            Box(Modifier.width(360.dp)) {
+                                androidx.compose.foundation.layout.Column {
+                                    Box(Modifier.width(360.dp).height(180.dp))
+                                    RevealBox(visible = expanded, releaseWhenClosed = true, expansion = expansion) {
+                                        Box(Modifier.width(360.dp).height(600.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        try {
+            assertEquals(0, list.firstVisibleItemIndex)
+            assertEquals(0, list.firstVisibleItemScrollOffset)
+            assertTrue(follow.isFollowing)
+
+            // 展开超出视口底锚 → 脱离跟随，保持原阅读位
+            compose.runOnUiThread { toggle(true) }
+            repeat(60) { frame() }
+            compose.runOnUiThread {
+                assertFalse("Expanding past viewport must detach", follow.isFollowing)
+                assertEquals(0, list.firstVisibleItemIndex)
+                assertEquals(0, list.firstVisibleItemScrollOffset)
+            }
+
+            // 收缩回一屏内：逐帧检查绝不出现任何 >0 的向下拽动再弹回跳动
+            compose.runOnUiThread { toggle(false) }
+            var maxOffsetDuringCollapse = 0
+            repeat(80) {
+                frame()
+                compose.runOnUiThread {
+                    val off = list.firstVisibleItemScrollOffset
+                    if (off > maxOffsetDuringCollapse) maxOffsetDuringCollapse = off
+                    assertEquals("Collapse frame $it must not scroll list index", 0, list.firstVisibleItemIndex)
+                    assertEquals("Collapse frame $it jumped scrollOffset to $off", 0, off)
+                }
+            }
+            compose.runOnUiThread {
+                assertEquals(0, maxOffsetDuringCollapse)
+                assertTrue("Settled within one screen should quietly restore Following", follow.isFollowing)
             }
         } finally {
             compose.mainClock.autoAdvance = true

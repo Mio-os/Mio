@@ -74,10 +74,11 @@ private fun WorkEnvScreenContent(
                 )
             }
         },
-        contentScrollable = uiState.summaries.isNotEmpty(),
+        contentScrollable = !uiState.loaded || uiState.summaries.isNotEmpty(),
     ) {
         WorkEnvList(
             summaries = uiState.summaries,
+            loaded = uiState.loaded,
             onWorkEnvClick = onWorkEnvClick,
             onMoreClick = { menuFor = it },
         )
@@ -106,10 +107,13 @@ private fun WorkEnvScreenContent(
 @Composable
 private fun WorkEnvList(
     summaries: List<WorkEnvSummary>,
+    loaded: Boolean,
     onWorkEnvClick: (WorkEnv) -> Unit,
     onMoreClick: (WorkEnvSummary) -> Unit,
 ) {
-    if (summaries.isEmpty()) {
+    if (!loaded) {
+        com.mine.mio.core.designsystem.component.EntityCardSkeletonList()
+    } else if (summaries.isEmpty()) {
         EmptyStateHint(
             text = stringResource(R.string.workenv_empty),
             modifier = Modifier.fillMaxSize(),

@@ -1,27 +1,25 @@
 package com.mine.mio.core.repository
 
-import android.content.Context
-import android.net.Uri
-import android.util.LruCache
 import com.mine.mio.core.database.dao.MessagePartDao
 import com.mine.mio.core.domain.attachment.ImageBytes
 import com.mine.mio.core.domain.attachment.writeMediaBase64
 import com.mine.mio.core.domain.repository.AttachmentRepository
 import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.mio.core.domain.repository.MediaImageDeleted
-import com.mine.mio.core.domain.repository.MediaImageSize
-import com.mine.mio.core.domain.repository.MediaReferencePrefix
-import com.mine.mio.core.domain.repository.MediaRelayNotConfigured
-import com.mine.mio.core.domain.repository.StoredMediaImage
 import com.mine.mio.core.domain.repository.MediaImageInfo
+import com.mine.mio.core.domain.repository.MediaImageSize
 import com.mine.mio.core.domain.repository.MediaLink
 import com.mine.mio.core.domain.repository.MediaOriginalMissing
+import com.mine.mio.core.domain.repository.MediaRelayNotConfigured
+import com.mine.mio.core.domain.repository.StoredMediaImage
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.network.media.MediaGatewayClient
 import com.mine.mio.core.network.media.MediaGatewayError
-import java.io.File
-import java.io.OutputStream
-import java.util.Base64
+import com.mine.mio.core.repository.util.ImageBoundsDecoder
+import com.mine.mio.core.repository.util.MediaContentReader
+import com.mine.mio.core.repository.util.NoOpImageBoundsDecoder
+import com.mine.mio.core.repository.util.NoOpMediaContentReader
+import com.mine.mio.core.repository.util.SynchronizedLruCache
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,21 +31,27 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.OutputStream
+import java.util.Base64
 
 internal class MediaImageLibrary(
-    private val context: Context,
+    filesDir: File,
+    noBackupDir: File,
     private val messageParts: MessagePartDao,
     private val client: MediaGatewayClient,
     private val cloud: MediaCloudObjects,
     private val hasStorageCredentials: (String) -> Boolean = { true },
+    private val contentReader: MediaContentReader = NoOpMediaContentReader,
+    boundsDecoder: ImageBoundsDecoder = NoOpImageBoundsDecoder,
     private val activeStorage: () -> String,
 ) {
-    private val originals = MediaOriginalFiles(File(context.filesDir, AttachmentRepository.UploadDirName))
-    private val ownership = MediaImageOwnership(context, originals, messageParts)
+    private val originals = MediaOriginalFiles(File(filesDir, AttachmentRepository.UploadDirName), boundsDecoder)
+    private val ownership = MediaImageOwnership(filesDir, originals, messageParts)
     private val fileRevision = MutableStateFlow(0L)
     private val linkRevision = MutableStateFlow(0L)
-    private val links = MediaShareLinks(File(context.noBackupFilesDir, "media-links"))
-    private val cloudMetadata = LruCache<String, MediaLease>(256)
+    private val links = MediaShareLinks(File(noBackupDir, "media-links"))
+    private val cloudMetadata = SynchronizedLruCache<String, MediaLease>(256)
     private val refreshLocks = Array(16) { Mutex() }
     private val outboundLinks = MediaOutboundLinks(client::objectAvailable)
 
@@ -59,7 +63,9 @@ internal class MediaImageLibrary(
     suspend fun savedImageSizes(references: Set<String>): Map<String, MediaImageSize> = withContext(Dispatchers.IO) {
         buildMap {
             for (reference in references) {
-                val lookup = if (reference.startsWith('/')) uri(File(reference)) else reference
+                val isAbsPath = reference.startsWith('/') ||
+                    (reference.length >= 3 && reference[1] == ':' && (reference[2] == '\\' || reference[2] == '/'))
+                val lookup = if (isAbsPath) uri(File(reference)) else reference
                 val size = ownership.find(lookup)?.takeUnless { it.deleted }?.size ?: continue
                 put(reference, size)
             }
@@ -218,7 +224,7 @@ internal class MediaImageLibrary(
                     lease != null -> client.read(lease.link.url) { it.copyTo(output) }
                     source.startsWith("data:image/") -> decodeImageData(source, output)
                     source.startsWith("content://") -> {
-                        val input = context.contentResolver.openInputStream(Uri.parse(source))
+                        val input = contentReader.open(source)
                         requireNotNull(input) { "无法打开图片" }.use { it.copyTo(output) }
                     }
                     else -> client.read(source, allowHttp = true) { it.copyTo(output) }

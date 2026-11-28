@@ -45,11 +45,12 @@ class KnowledgeBaseViewModel(
     val uiState: StateFlow<KnowledgeBaseUiState> = combine(summaries, dialog) { list, d ->
         KnowledgeBaseUiState(
             summaries = list,
+            loaded = true,
             showCreateDialog = d.showCreate,
             createName = d.createName,
             deleteTarget = d.deleteTarget,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), KnowledgeBaseUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), KnowledgeBaseUiState(loaded = false))
 
     fun onCreateClick() {
         dialog.value = DialogState(showCreate = true)

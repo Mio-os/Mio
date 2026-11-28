@@ -10,8 +10,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
-internal class VideoProfiles(private val store: VideoProfileStore,
-    private val keys: VideoProfileKeys = VideoProfileKeys(), private val graphs: ComfyWorkflowStore? = null) : VideoProfileRepository {
+internal class VideoProfiles(
+    private val store: VideoProfileStore,
+    private val keys: VideoProfileKeys,
+    private val graphs: ComfyWorkflowStore? = null,
+) : VideoProfileRepository {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     override val profiles = store.records.map { rows ->
         rows.map {

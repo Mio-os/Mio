@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.plugin.PluginManager
+import com.mine.mio.core.plugin.PluginStore
 import com.mine.mio.feature.tools.component.PluginUiSandboxBody
 import org.koin.compose.koinInject
 
@@ -38,7 +38,7 @@ private val TopBarIconSize = 20.dp
 fun PluginUiScreen(
     pluginId: String,
     onBack: () -> Unit,
-    pluginManager: PluginManager = koinInject(),
+    pluginManager: PluginStore = koinInject(),
 ) {
     val plugins by pluginManager.plugins.collectAsStateWithLifecycle()
     val plugin = plugins.firstOrNull { it.manifest.id == pluginId }

@@ -1,51 +1,45 @@
 package com.mine.mio.core.datastore
 
-import android.content.Context
-import android.content.SharedPreferences
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.SidebarMode
 import com.mine.mio.core.model.SurfaceStyleMode
 
-// 特效与布局设置的 SP 镜像：DataStore 为唯一权威源，本镜像供首帧同步快照
-internal class EffectMirror(context: Context) {
+// 特效与布局设置的同步镜像：DataStore 为唯一权威源，Android 端供首帧同步快照
+internal class EffectMirror(private val prefs: SyncMirrorPrefs) {
 
-    private val prefs: SharedPreferences = context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
-
-    // 随特效流发射写镜像
     fun write(e: EffectSettings) {
-        prefs.edit()
-            .putBoolean(KEY_AVATAR_SURGE, e.avatarSurge)
-            .putBoolean(KEY_MESSAGE_ANIMATION, e.messageAnimation)
-            .putString(KEY_SURFACE_STYLE_MODE, e.surfaceStyleMode.name)
-            .putString(KEY_SIDEBAR_MODE, e.sidebarMode.name)
-            .putString(KEY_PAGE_LAYOUT_MODE, e.pageLayoutMode.name)
-            .putBoolean(KEY_SCROLL_BOUNCE, e.scrollBounce)
-            .apply()
+        prefs.edit(FILE_NAME) {
+            putBoolean(KEY_AVATAR_SURGE, e.avatarSurge)
+            putBoolean(KEY_MESSAGE_ANIMATION, e.messageAnimation)
+            putString(KEY_SURFACE_STYLE_MODE, e.surfaceStyleMode.name)
+            putString(KEY_SIDEBAR_MODE, e.sidebarMode.name)
+            putString(KEY_PAGE_LAYOUT_MODE, e.pageLayoutMode.name)
+            putBoolean(KEY_SCROLL_BOUNCE, e.scrollBounce)
+        }
     }
 
-    // 同步快照：镜像未写入时回默认值（旧键平滑回退）；enum 坏值回默认档
     fun snapshot(): EffectSettings {
-        val mode = prefs.getString(KEY_SURFACE_STYLE_MODE, null)
+        val mode = prefs.getString(FILE_NAME, KEY_SURFACE_STYLE_MODE, null)
             ?.let { runCatching { SurfaceStyleMode.valueOf(it) }.getOrNull() }
             ?: legacySurfaceStyleMode()
         return EffectSettings(
-            avatarSurge = prefs.getBoolean(KEY_AVATAR_SURGE, true),
-            messageAnimation = prefs.getBoolean(KEY_MESSAGE_ANIMATION, false),
+            avatarSurge = prefs.getBoolean(FILE_NAME, KEY_AVATAR_SURGE, true),
+            messageAnimation = prefs.getBoolean(FILE_NAME, KEY_MESSAGE_ANIMATION, false),
             surfaceStyleMode = mode,
-            sidebarMode = prefs.getString(KEY_SIDEBAR_MODE, null)
+            sidebarMode = prefs.getString(FILE_NAME, KEY_SIDEBAR_MODE, null)
                 ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
                 ?: SidebarMode.Overlay,
-            pageLayoutMode = prefs.getString(KEY_PAGE_LAYOUT_MODE, null)
+            pageLayoutMode = prefs.getString(FILE_NAME, KEY_PAGE_LAYOUT_MODE, null)
                 ?.let { runCatching { PageLayoutMode.valueOf(it) }.getOrNull() }
                 ?: PageLayoutMode.Simple,
-            scrollBounce = prefs.getBoolean(KEY_SCROLL_BOUNCE, false),
+            scrollBounce = prefs.getBoolean(FILE_NAME, KEY_SCROLL_BOUNCE, false),
         )
     }
 
     private fun legacySurfaceStyleMode(): SurfaceStyleMode {
-        val legacyGlass = prefs.getBoolean(LEGACY_KEY_GLASS_BLUR, false) ||
-            prefs.getString(LEGACY_KEY_NAV_BAR_MODE, null) == "Glass"
+        val legacyGlass = prefs.getBoolean(FILE_NAME, LEGACY_KEY_GLASS_BLUR, false) ||
+            prefs.getString(FILE_NAME, LEGACY_KEY_NAV_BAR_MODE, null) == "Glass"
         return if (legacyGlass) SurfaceStyleMode.Glass else SurfaceStyleMode.Texture
     }
 

@@ -1,7 +1,9 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.Serializable
 
 // 预设（ST preset）：组装管线的「输出配方」，决定 ChatHistory 注入的槽位顺序与内容
+@Serializable
 data class TavernPreset(
     val id: String,
     val name: String,
@@ -12,6 +14,7 @@ data class TavernPreset(
 
 // 预设条目：ST preset 的 prompts[] 单项 + prompt_order[] 的一位；身份 = identifier（不另设 id）。
 // marker=true 表示结构性占位槽（世界书两槽/聊天历史/卡覆盖 main，组装期动态填入，非取 content）
+@Serializable
 data class PresetEntry(
     val entryIndex: Int,
     // ST 标识符，同时是本条目的身份：内置块 = 保留词，自建块 = 裸 UUID；同一预设内唯一

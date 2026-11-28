@@ -10,6 +10,7 @@ data class AgentRunView(
     val state: State,
     val resultMessageId: String?,
     val failureCode: String?,
+    val startedAt: Long = 0L,
 ) {
     enum class State { QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED, INTERRUPTED, SKIPPED }
 }
@@ -17,5 +18,6 @@ data class AgentRunView(
 interface AgentQueries {
     suspend fun run(runId: String): AgentRunView?
     suspend fun awaitRun(runId: String): AgentRunView?
+    suspend fun runs(): List<AgentRunView> = emptyList()
     suspend fun timeline(sessionId: String): List<ChatMessage>
 }

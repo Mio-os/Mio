@@ -1,6 +1,9 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.Serializable
+
 // 语音服务的协议族（不是厂商）：按报文形态划分，决定请求体形态、音频载体与语种字段位置
+@Serializable
 enum class VoiceProtocol(
     // 界面显示名（协议族，不绑厂商）
     val label: String,

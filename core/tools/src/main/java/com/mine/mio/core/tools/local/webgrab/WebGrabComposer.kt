@@ -2,7 +2,7 @@ package com.mine.mio.core.tools.local.webgrab
 
 // 抓取结果的组装：按参数语义顺序（抓 → 定格式 → 截取 → 脚本筛选 → 加头尾）拼回给模型的文本。
 // 失败一律返回 Result.Fail 的可读原因，不返回空串。
-internal object WebGrabComposer {
+object WebGrabComposer {
 
     // 组装结果：成功带最终文本，失败带可读原因（❌ 前缀由工具层加）。
     sealed interface Result {

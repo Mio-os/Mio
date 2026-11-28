@@ -26,6 +26,7 @@ fun MemoryScreen(
 ) {
     LaunchedEffect(Unit) { viewModel.bind(MemoryScope.global()) }
     val shownByCategory by viewModel.shownByCategory.collectAsStateWithLifecycle()
+    val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
 
@@ -61,6 +62,7 @@ fun MemoryScreen(
         onMove = viewModel::onMove,
         onDragFinished = viewModel::onDragFinished,
         onDeleteFile = viewModel::deleteFile,
+        loaded = loaded,
     )
 }
 

@@ -21,7 +21,7 @@ internal object RichContentAssetMap {
     const val ASSET_ROOT = "/assets/richcontent/vendor/"
 
     // 本地资产版本（换任一资产必同步）：进快照缓存键，防旧资产产物命中。
-    const val VENDOR_VERSION = "vendor-tailwind3.4.16+jsyaml4.1.0+fa4.7.0"
+    const val VENDOR_VERSION = "vendor-tailwind3.4.16+jsyaml4.3.2+fa4.7.0"
 
     // CDN URL → 本地资产相对路径（相对 ASSET_ROOT），前缀匹配；返回 null = 未映射。
     // 只供钉死的版本，拒绝跨大版本冒充（宁缺勿假）。
@@ -29,9 +29,11 @@ internal object RichContentAssetMap {
         // Tailwind Play CDN：任何路径与查询串都归本地钉死版本（跨版本替代安全，卡片常引无版本号地址必须接住）。
         url.startsWith("https://cdn.tailwindcss.com") -> TAILWIND_JS
         url.startsWith("http://cdn.tailwindcss.com") -> TAILWIND_JS
-        // js-yaml：只认钉死的 4.1.0 与大版本浮动形 js-yaml@4
+        // js-yaml：认 4.x 钉死版本（4.3.2 及存量卡片常引的 4.1.0）与大版本浮动形 js-yaml@4
+        url.startsWith("https://cdn.jsdelivr.net/npm/js-yaml@4.3.2") -> JS_YAML_JS
         url.startsWith("https://cdn.jsdelivr.net/npm/js-yaml@4.1.0") -> JS_YAML_JS
         url.startsWith("https://cdn.jsdelivr.net/npm/js-yaml@4/") -> JS_YAML_JS
+        url.startsWith("https://unpkg.com/js-yaml@4.3.2") -> JS_YAML_JS
         url.startsWith("https://unpkg.com/js-yaml@4.1.0") -> JS_YAML_JS
         url.startsWith("https://unpkg.com/js-yaml@4/") -> JS_YAML_JS
         // Font Awesome 4.7.0：CSS + 字体（字体 URL 是 CSS 内的相对路径 `../fonts/...`）
@@ -72,7 +74,7 @@ internal object RichContentAssetMap {
     }
 
     private const val TAILWIND_JS = "tailwind-3.4.16.js"
-    private const val JS_YAML_JS = "js-yaml-4.1.0.min.js"
+    private const val JS_YAML_JS = "js-yaml-4.3.2.min.js"
     private const val FA_CSS = "css/font-awesome-4.7.0.min.css"
     private const val FA_FONT = "fonts/fontawesome-webfont.woff2"
 }

@@ -5,6 +5,7 @@ import com.mine.mio.core.model.FlowExecutionStatus
 import com.mine.mio.core.model.FlowTaskExecution
 import com.mine.mio.core.model.FlowNodeProgress
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 interface FlowExecutionRepository {
     fun observe(sessionId: String): Flow<List<FlowExecution>>
@@ -15,6 +16,7 @@ interface FlowExecutionRepository {
     suspend fun delete(runId: String)
 }
 
-fun interface FlowTaskProgress {
+interface FlowTaskProgress {
     fun observe(taskId: String): Flow<List<com.mine.mio.core.model.ChatMessagePart>?>
+    fun observeAwaiting(taskId: String): Flow<Boolean> = flowOf(false)
 }

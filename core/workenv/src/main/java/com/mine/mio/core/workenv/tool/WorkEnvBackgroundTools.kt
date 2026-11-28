@@ -7,6 +7,9 @@ import com.mine.mio.core.model.ToolApprovalPolicy
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.model.WorkEnvKind
+import com.mine.mio.core.workenv.env.ShellExecRequest
+import com.mine.mio.core.workenv.env.ShellTarget
 import com.mine.mio.core.workenv.linuxenv.BackgroundJob
 import com.mine.mio.core.workenv.linuxenv.BackgroundJobState
 import com.mine.mio.core.workenv.tool.WorkEnvToolContext.Companion.err
@@ -30,16 +33,22 @@ class WorkEnvBgRunTool(
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        description = "在 Linux 环境后台执行命令，立即返回 jobId。完成或失败后默认自动通知，静默会话不通知；" +
-            "可以结束当前轮或继续其他任务，不要反复查状态。需要进度时用 workenv_bg_status，结束后用 workenv_bg_output 读输出。" +
-            "默认 1800 秒超时（上限 7200），到时限自动终止。",
+        description = ctx.engine.defaultDescriptor().bgToolSummary,
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
                 "properties",
                 buildJsonObject {
                     put("command", prop("shell 命令文本，如：make -j8 > build.log 2>&1"))
-                    put("cwd", prop("工作目录：容器内绝对路径或相对会话工作目录的路径，省略时使用会话工作目录"))
+                    put("cwd", prop("工作目录：环境内绝对路径或相对会话工作目录的路径，省略时使用会话工作目录"))
+                    put(
+                        "target",
+                        buildJsonObject {
+                            put("type", "string")
+                            put("enum", buildJsonArray { add("auto"); add("native"); add("container") })
+                            put("description", "执行目标：auto（缺省自动分流）/ native（强制宿主机原生）/ container（强制容器环境）")
+                        },
+                    )
                     put(
                         "timeout_seconds",
                         prop("超时秒数（$TIMEOUT_MIN_SECONDS..$TIMEOUT_MAX_SECONDS），缺省 $DEFAULT_TIMEOUT_SECONDS", type = "integer"),
@@ -53,14 +62,19 @@ class WorkEnvBgRunTool(
         approval = ToolApprovalPolicy.ASK,
     )
 
-    override fun approvalDisplay(arguments: JsonObject): String =
-        "后台执行：${str(arguments, "command") ?: TOOL_NAME}"
+    override fun approvalDisplay(arguments: JsonObject): String {
+        val requested = ShellTarget.parse(str(arguments, "target")) ?: ShellTarget.AUTO
+        val header = ctx.engine.shellRouter.approvalLabel(requested)
+        return "后台执行（$header）：\n${str(arguments, "command") ?: TOOL_NAME}"
+    }
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
         when (val root = ctx.resolveRoot(call, shell = true)) {
             is WorkEnvToolContext.Root.Err -> root.content
             is WorkEnvToolContext.Root.Ok -> {
                 val command = str(arguments, "command") ?: return@run err("缺少命令参数 command。")
+                val target = ShellTarget.parse(str(arguments, "target"))
+                    ?: return@run err("target 只认 auto / native / container。")
                 val timeout = arguments["timeout_seconds"]?.jsonPrimitive?.intOrNull
                     ?.coerceIn(TIMEOUT_MIN_SECONDS, TIMEOUT_MAX_SECONDS) ?: DEFAULT_TIMEOUT_SECONDS
                 // 完成事件守卫（唯一一道，设在此入口）：无总线或无会话身份 = 不投事件，作业照常跑
@@ -80,6 +94,7 @@ class WorkEnvBgRunTool(
                             )
                         }
                     }
+                val (resolvedCwd, resolvedCwdFile) = root.shellCwdResolved(str(arguments, "cwd"))
                 val job = ctx.engine.bgJobs.start(
                     envId = root.envId,
                     sessionId = call.sessionId,
@@ -87,14 +102,20 @@ class WorkEnvBgRunTool(
                     outputFile = { id -> ctx.engine.jobsDir.resolve("$id.log") },
                     onSettled = onSettled,
                 ) {
-                    // 独立通道：不占会话锁、不建常驻会话 ⇒ 不被 TTL 收割
-                    ctx.engine.shell.executeAuthorized(
-                        envId = root.envId,
-                        command = command,
-                        cwd = root.shellCwd(str(arguments, "cwd")),
-                        timeoutMs = timeout * 1000L,
-                        external = root.external,
-                        project = root.dir,
+                    // 独立通道：按当前执行环境后端分流，不占常驻会话锁
+                    ctx.engine.shellBackend.execute(
+                        ShellExecRequest(
+                            envId = root.envId,
+                            command = command,
+                            cwd = resolvedCwd,
+                            cwdFile = resolvedCwdFile,
+                            timeoutMs = timeout * 1000L,
+                            workspaceDir = root.dir,
+                            externalDir = root.external,
+                            skillsDir = ctx.engine.skillsDir,
+                            allowHostDirect = root.kind == WorkEnvKind.HOST_DIRECT,
+                            target = target,
+                        ),
                     )
                 }
                 plain(BgResultText.started(job, notify = onSettled != null && !call.context.silentBackgroundJobs))

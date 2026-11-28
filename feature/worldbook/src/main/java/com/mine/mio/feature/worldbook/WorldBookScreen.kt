@@ -99,7 +99,7 @@ internal fun WorldBookScreenContent(
                 )
             }
         },
-        contentScrollable = uiState.books.isNotEmpty(),
+        contentScrollable = !uiState.loaded || uiState.books.isNotEmpty(),
     ) {
         WorldBookBody(
             uiState = uiState,
@@ -120,7 +120,12 @@ fun WorldBookBody(
     // true = 页签形态：本件自建滚动 + 悬浮页签条底部避让；独立页由 SettingsPage 骨架滚。
     scrollable: Boolean = false,
 ) {
-    if (uiState.books.isEmpty()) {
+    if (!uiState.loaded) {
+        com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
+            showSubtitle = false,
+            scrollable = scrollable,
+        )
+    } else if (uiState.books.isEmpty()) {
         EmptyStateHint(
             text = stringResource(R.string.worldbook_empty),
             modifier = Modifier.fillMaxSize(),
@@ -133,6 +138,7 @@ fun WorldBookBody(
                 .then(
                     if (scrollable) {
                         Modifier
+                            .fillMaxSize()
                             .verticalScroll(rememberScrollState())
                             .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance)
                     } else {

@@ -1,18 +1,31 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.Serializable
+
 // 工作区读取上限（字节）：domain 接口默认参数与 core:workenv 引擎共用的唯一权威值，超限截断返回
 const val WORKENV_READ_MAX_BYTES: Int = 512 * 1024
 const val DEFAULT_WORKSPACE_CWD = "/workspace"
 
-// 工作环境：app 私有区的一棵目录树，助手软引用绑定；AI 经 workenv_* 显式工具读写，零隐式注入
+// 工作环境形态：Android proot 容器 / 宿主机受限目录沙箱 / 宿主机直通目录
+enum class WorkEnvKind {
+    ANDROID_PROOT,
+    HOST_SANDBOX,
+    HOST_DIRECT,
+}
+
+// 工作环境：控制面绑定的执行环境资产，AI 经 workenv_* 显式工具读写与执行，零隐式注入
+@Serializable
 data class WorkEnv(
     val id: String,
     val name: String,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
+    val kind: WorkEnvKind = WorkEnvKind.ANDROID_PROOT,
+    val hostPath: String = "",
 )
 
 // 工作区内一个文件/目录条目（列表与搜索结果共用）；relPath 相对工作区根、`/` 分隔
+@Serializable
 data class WorkEnvFileEntry(
     val name: String,
     val relPath: String,
@@ -22,12 +35,14 @@ data class WorkEnvFileEntry(
 )
 
 // 工作区体量快照（详情页「基本信息」与列表页副标题用）
+@Serializable
 data class WorkEnvStats(
     val fileCount: Int,
     val totalBytes: Long,
 )
 
 // 文本读取结果：超限时头部截断，truncated = true 且 totalBytes 报全量字节数
+@Serializable
 data class WorkEnvFileText(
     val text: String,
     val truncated: Boolean = false,
@@ -40,13 +55,15 @@ data class WorkEnvFileText(
 )
 
 // 设备能力档案（详情页「能力档案」区展示；CapabilityProbe 真 exec 探测，惰性一次 + 内存缓存）
+@Serializable
 data class WorkEnvCapability(
     val abi: String,
     val ripgrep: Boolean,
-    val busybox: Boolean,
-    val jq: Boolean,
     val toybox: Boolean,
     val detail: String = "",
     val proot: Boolean = false,
     val rootfsStatus: String = "",
+    val osName: String = "",
+    val shellName: String = "",
+    val supportsContainer: Boolean = true,
 )

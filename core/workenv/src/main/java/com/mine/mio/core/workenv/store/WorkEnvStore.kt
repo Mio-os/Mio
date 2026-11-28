@@ -2,6 +2,7 @@ package com.mine.mio.core.workenv.store
 
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.core.model.WorkEnvExtension
+import com.mine.mio.core.model.WorkEnvKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -28,11 +29,15 @@ class WorkEnvStore(private val baseDir: File) {
     fun envDirFor(id: String): File? =
         if (validateId(id)) File(envsDir(), id) else null
 
-    // 工具/文件面的根（envs/<id>/files/）；工作区不存在 = null（不建目录，存在性即真相）
-    fun filesDirFor(id: String): File? =
-        envDirFor(id)?.let { File(it, WorkEnvMetaIo.FILES_DIR_NAME) }?.takeIf { dir ->
-            File(dir.parentFile, WorkEnvMetaIo.META_FILE_NAME).isFile
+    // 工具/文件面的根：ANDROID_PROOT = envs/<id>/files/；宿主机形态有 hostPath 时指向宿主机目录（不自动创建外部目录）
+    fun filesDirFor(id: String): File? {
+        val envDir = envDirFor(id) ?: return null
+        val meta = WorkEnvMetaIo.read(File(envDir, WorkEnvMetaIo.META_FILE_NAME)) ?: return null
+        if (meta.kind != WorkEnvKind.ANDROID_PROOT && meta.hostPath.isNotBlank()) {
+            return File(meta.hostPath).takeIf { it.isDirectory }
         }
+        return File(envDir, WorkEnvMetaIo.FILES_DIR_NAME)
+    }
 
     fun getById(id: String): WorkEnv? =
         envDirFor(id)?.let { WorkEnvMetaIo.read(File(it, WorkEnvMetaIo.META_FILE_NAME)) }
@@ -64,17 +69,37 @@ class WorkEnvStore(private val baseDir: File) {
     }
 
     @Synchronized
-    fun create(name: String): WorkEnv {
+    fun create(
+        name: String,
+        kind: WorkEnvKind = WorkEnvKind.ANDROID_PROOT,
+        hostPath: String = "",
+    ): WorkEnv {
         val now = System.currentTimeMillis()
         val id = UUID.randomUUID().toString()
         val envDir = File(envsDir(), id)
         File(envDir, WorkEnvMetaIo.FILES_DIR_NAME).mkdirs()
-        WorkEnvMetaIo.writeAtomic(
-            File(envDir, WorkEnvMetaIo.META_FILE_NAME),
-            WorkEnvMeta(id = id, name = name, createdAt = now, updatedAt = now),
+        val cleanHostPath = if (kind == WorkEnvKind.ANDROID_PROOT) "" else hostPath.trim()
+        val meta = WorkEnvMeta(
+            id = id,
+            name = name,
+            createdAt = now,
+            updatedAt = now,
+            extGlobal = kind == WorkEnvKind.HOST_DIRECT,
+            kind = kind,
+            hostPath = cleanHostPath,
         )
+        WorkEnvMetaIo.writeAtomic(File(envDir, WorkEnvMetaIo.META_FILE_NAME), meta)
         bump()
-        return WorkEnv(id = id, name = name, createdAt = now, updatedAt = now)
+        return WorkEnvMetaIo.toDomain(meta)
+    }
+
+    // 新建宿主机工作区：校验目录存在并规范化路径；删除工作区时仅删 envs/<id>/ 元数据，绝不删宿主机真实目录
+    @Synchronized
+    fun createHost(name: String, hostPath: String, directAccess: Boolean = false): WorkEnv {
+        val target = File(hostPath.trim()).canonicalFile
+        require(target.isDirectory && target.canRead()) { "宿主机目录不存在或不可读: $hostPath" }
+        val kind = if (directAccess) WorkEnvKind.HOST_DIRECT else WorkEnvKind.HOST_SANDBOX
+        return create(name = name, kind = kind, hostPath = target.path)
     }
 
     @Synchronized

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -166,6 +167,7 @@ internal fun SimpleSettingsPage(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
                     .imePadding()
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .then(if (contentScrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
@@ -233,6 +235,7 @@ internal fun SimpleSettingsTabsPage(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
                 .imePadding()
                 .onSizeChanged { pageWidthPx = it.width.toFloat() }
                 .nestedScroll(scrollBehavior.nestedScrollConnection),

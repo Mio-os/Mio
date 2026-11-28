@@ -20,7 +20,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.BrandIconType
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EntityCard
-import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.EntityCardSkeletonList
+import com.mine.mio.core.designsystem.component.LoadableListContent
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -50,9 +51,17 @@ internal fun ProviderListContent(
 ) {
     var menuFor by remember { mutableStateOf<Provider?>(null) }
 
-    if (uiState.providers.isEmpty()) {
-        EmptyStateHint(stringResource(R.string.provider_empty), Modifier.fillMaxSize())
-    } else {
+    LoadableListContent(
+        loaded = uiState.loaded,
+        isEmpty = uiState.providers.isEmpty(),
+        emptyText = stringResource(R.string.provider_empty),
+        skeleton = {
+            EntityCardSkeletonList(
+                scrollable = true,
+                contentPadding = PaddingValues(horizontal = Dimens.pageSideInset),
+            )
+        },
+    ) {
         ProviderReorderableList(
             providers = uiState.providers,
             onMove = onMove,

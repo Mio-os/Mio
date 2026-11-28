@@ -29,6 +29,7 @@ import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.repository.di.repositoryModule
 import com.mine.mio.di.appModule
+import com.mine.mio.di.backendRouterModule
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentMemoryGate
 import com.mine.mio.feature.logcat.LogcatRecorder
 import com.mine.mio.infra.BootstrapService
@@ -119,10 +120,11 @@ class MioApp : Application() {
         // Koin 先起：Coil 装配要按类型取共享 OkHttp 客户端（取不到就该启动时炸）
         startKoin {
             androidContext(this@MioApp)
-            modules(appModule, repositoryModule)
+            modules(appModule, repositoryModule, backendRouterModule)
         }
         appScope.launch {
             val koin = GlobalContext.get()
+            koin.get<com.mine.mio.feature.chat.notify.ChatRunNotificationRouter>().ensureStarted()
             koin.get<com.mine.mio.core.domain.tool.TodoListStore>()
             koin.get<com.mine.mio.core.runtime.AgentRuntime>().awaitReady()
             koin.get<com.mine.mio.core.runtime.PluginDaemonRunner>()
@@ -215,7 +217,8 @@ class MioApp : Application() {
         val file = logSinkFile ?: return
         runCatching {
             if (file.length() > 4_000_000L) file.delete()
-            file.appendText("${System.currentTimeMillis()} ${level.name} $tag: $message${error?.let { " | $it" } ?: ""}\n")
+            val detail = error?.let { "\n${it.stackTraceToString().take(4096).trimEnd()}" }.orEmpty()
+            file.appendText("${System.currentTimeMillis()} ${level.name} $tag: $message$detail\n")
         }
     }
 }

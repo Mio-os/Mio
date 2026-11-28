@@ -57,7 +57,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.session.AgentPresentation
-import com.mine.mio.core.domain.tool.TodoListStore
+import com.mine.mio.core.domain.tool.SessionTodoSource
 import com.mine.mio.core.model.Goal
 import com.mine.mio.core.model.TodoStatus
 import com.mine.mio.feature.chat.ChatViewModel
@@ -85,7 +85,7 @@ private const val contentFadeDelay = 0.15f
 
 @Composable
 internal fun ComposerTaskBar(sessionId: String, viewModel: ChatViewModel, activeRunId: String?, canPromote: Boolean) {
-    val todos: TodoListStore = koinInject()
+    val todos: SessionTodoSource = koinInject()
     // 目标工具把主会话和子代理目标都按会话 ID 写入应用内核。
     val presentation: AgentPresentation = koinInject()
     key(sessionId) {

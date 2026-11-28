@@ -7,6 +7,7 @@ import com.mine.mio.core.model.TokenUsage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 
 // 后台正在运行的非当前会话自动化 Run 摘要（供后台中心展示与直达会话）。
 data class ActiveBackgroundRun(
@@ -32,12 +33,26 @@ data class AgentLiveView(
     enum class Phase { ASSEMBLING, AWAITING_FIRST, STREAMING, TOOL_EXECUTING, AWAITING_ROUND, COMPLETED, FAILED }
 }
 
+enum class AgentTerminalKind { COMPLETED, FAILED, CANCELLED, INTERRUPTED }
+
+data class AgentTerminalEvent(
+    val sessionId: String,
+    val runId: String,
+    val kind: AgentTerminalKind,
+    val replyId: String? = null,
+    val message: String? = null,
+)
+
 sealed interface AgentDisplayEvent {
     val sessionId: String
 
     data class Started(override val sessionId: String, val replyId: String?) : AgentDisplayEvent
     data class Ended(override val sessionId: String, val replyId: String?) : AgentDisplayEvent
-    data class Failed(override val sessionId: String, val message: String) : AgentDisplayEvent
+    data class Failed(
+        override val sessionId: String,
+        val message: String,
+        val runId: String? = null,
+    ) : AgentDisplayEvent
     data class Parts(override val sessionId: String, val replyId: String?, val parts: List<ChatMessagePart>) : AgentDisplayEvent
     data class Stats(
         override val sessionId: String, val replyId: String?, val usage: TokenUsage, val stats: GenerationStats,
@@ -46,6 +61,7 @@ sealed interface AgentDisplayEvent {
 
 interface AgentPresentation {
     val events: Flow<AgentDisplayEvent>
+    val terminalEvents: Flow<AgentTerminalEvent> get() = emptyFlow()
     val activeAutomationRuns: StateFlow<List<ActiveBackgroundRun>> get() = MutableStateFlow(emptyList())
     fun running(sessionId: String): Flow<Boolean>
     fun live(sessionId: String): Flow<AgentLiveView?>

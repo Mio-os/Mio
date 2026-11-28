@@ -97,7 +97,9 @@ private fun RegexScreenContent(
         },
         contentScrollable = false,
     ) {
-        if (uiState.scripts.isEmpty()) {
+        if (!uiState.loaded) {
+            com.mine.mio.core.designsystem.component.EntityCardSkeletonList()
+        } else if (uiState.scripts.isEmpty()) {
             // 空态文案按 level 区分
             EmptyStateHint(
                 text = stringResource(

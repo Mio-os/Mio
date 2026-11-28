@@ -5,13 +5,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import com.mine.mio.feature.chat.message.LocalListAnchor
-import org.jsoup.nodes.Element
-import java.util.IdentityHashMap
 
-// 富内容组合局部：跨层语境走 CompositionLocal，不把参数链捅穿 TextPart→MarkdownText→MarkdownBlock。
+// 富内容组合局部：跨层语境走 CompositionLocal，不把参数链捅穿 TextPart→MarkdownText→MarkdownDocumentBlock。
 // LocalRichContentCoordinator = 宿主在会话树根 provide（null ⇒ 路由全走源码卡）；
 // LocalRichContentContext = 消息侧 per part provide（块标识 messageId+partIndex + Mermaid 开关）；
-// LocalRichBlockOrdinals = 块标识第三要素（part 内文档序，MarkdownText per artifact 预算）。
+// 块标识第三要素（part 内文档序）由 DocumentBlock.CodeFence.codeOrdinal 直接携带。
 
 // 消息侧富内容语境（块标识要素 + Mermaid 开关）。
 internal data class RichContentContext(
@@ -41,9 +39,6 @@ internal fun rememberRichContentActivator(): ((RichActivationRequest) -> Unit)? 
 
 // 消息侧语境（ProvideRichContentContext 提供；null = 无消息语境 ⇒ 路由照旧〔Preview/摘要等〕）。
 internal val LocalRichContentContext = compositionLocalOf<RichContentContext?> { null }
-
-// pre 元素 → part 内文档序号（MarkdownText per artifact 预算；null = 未提供 ⇒ 路由照旧兜底）。
-internal val LocalRichBlockOrdinals = compositionLocalOf<IdentityHashMap<Element, Int>?> { null }
 
 // 正在流式生成的消息 id（会话树根 provide；null = 无流式）：首渲成型信号——
 // 流式期卡片挂起首渲（源码卡/粘性面照常显示），Done 落地后一次性渲完整块。

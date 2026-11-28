@@ -2,7 +2,7 @@ package com.mine.mio.core.tools.local.webgrab
 
 // 抓取结果的纯 Kotlin 后处理：Markdown 排版修正、第 3 参截取、第 4 参脚本筛选。
 // 解析失败一律抛 IllegalArgumentException（可读中文原因），绝不静默返回半截结果。
-internal object WebGrabFilter {
+object WebGrabFilter {
 
     // 1. Markdown 排版修正
 

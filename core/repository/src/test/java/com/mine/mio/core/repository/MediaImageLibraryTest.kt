@@ -1,10 +1,5 @@
 package com.mine.mio.core.repository
 
-import android.content.Context
-import android.content.ContextWrapper
-import android.graphics.Bitmap
-import android.media.ExifInterface
-import androidx.test.core.app.ApplicationProvider
 import com.mine.mio.core.database.dao.ImageReferenceRow
 import com.mine.mio.core.database.dao.ImageSessionReferenceRow
 import com.mine.mio.core.database.dao.MessagePartDao
@@ -15,32 +10,34 @@ import com.mine.mio.core.domain.repository.MediaImageDeleted
 import com.mine.mio.core.domain.repository.MediaImageSize
 import com.mine.mio.core.domain.repository.MediaRelayNotConfigured
 import com.mine.mio.core.network.media.MediaGatewayClient
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.*
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.util.Base64
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class MediaImageLibraryTest {
-    @get:Rule val folder = TemporaryFolder()
+    @TempDir lateinit var folder: File
+    private var seq = 0
 
     @Test fun rotatedOriginalDimensionsSurviveReloadAndAgreeWithImageDetails() = runBlocking {
         val test = fixture()
-        val source = folder.newFile("landscape-stored.jpg")
-        writeJpeg(source, 160, 90, ExifInterface.ORIENTATION_ROTATE_90)
+        val source = File(folder, "landscape-stored.jpg")
+        writeJpegWithExif(source, 160, 90, ORIENTATION_ROTATE_90)
         val reference = test.library().importImage(bytes(source.readBytes()), "portrait.jpg")
         val reopened = test.library()
 
@@ -52,7 +49,7 @@ class MediaImageLibraryTest {
     @Test fun olderCatalogBackfillsOnlyMissingDimensionsWithoutChangingTheReference() = runBlocking {
         val test = fixture()
         val file = test.upload.resolve("legacy.jpg")
-        writeJpeg(file, 160, 90, ExifInterface.ORIENTATION_TRANSVERSE)
+        writeJpegWithExif(file, 160, 90, ORIENTATION_TRANSVERSE)
         val old = MediaImageCatalog(test.upload).put(CatalogImage(path = file.name, name = "legacy.jpg"))
         val library = test.library()
         val entry = library.images().first().single()
@@ -69,9 +66,9 @@ class MediaImageLibraryTest {
 
     @Test fun cloudOnlyDimensionsRemainUnknownUntilTheOriginalIsRecovered() = runBlocking {
         val test = fixture()
-        val png = folder.newFile("cloud-origin.jpg")
-        writeJpeg(png, 120, 200, ExifInterface.ORIENTATION_NORMAL)
-        val original = png.readBytes()
+        val jpg = File(folder, "cloud-origin.jpg")
+        writeJpegWithExif(jpg, 120, 200, ORIENTATION_NORMAL)
+        val original = jpg.readBytes()
         val hash = mediaHex(java.security.MessageDigest.getInstance("SHA-256").digest(original))
         val cloudRef = "mio-media://v1/r2-${"a".repeat(64)}/$hash"
         test.refs.value = listOf(ImageReferenceRow(cloudRef, 123))
@@ -256,29 +253,52 @@ class MediaImageLibraryTest {
         assertTrue(library.saveLocal(three).exists())
     }
 
-    private fun writeJpeg(file: File, width: Int, height: Int, orientation: Int) {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        try {
-            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
-        } finally {
-            bitmap.recycle()
+    // 构造最小合法 JPEG（SOI + APP1 Exif IFD0 Orientation + SOF0 宽高 + EOI），纯 JVM 零平台依赖。
+    private fun writeJpegWithExif(file: File, width: Int, height: Int, orientation: Int) {
+        val out = ByteArrayOutputStream()
+        DataOutputStream(out).use { d ->
+            d.writeShort(0xFFD8) // SOI
+            // APP1 Exif (big-endian MM TIFF header + 1 IFD0 entry for tag 0x0112 Orientation)
+            val exif = ByteArrayOutputStream()
+            DataOutputStream(exif).use { e ->
+                e.writeBytes("Exif\u0000\u0000")
+                e.writeBytes("MM")
+                e.writeShort(42)
+                e.writeInt(8) // IFD0 offset
+                e.writeShort(1) // 1 entry
+                e.writeShort(0x0112) // Orientation tag
+                e.writeShort(3) // SHORT
+                e.writeInt(1) // count
+                e.writeShort(orientation)
+                e.writeShort(0) // padding
+                e.writeInt(0) // next IFD
+            }
+            val exifBytes = exif.toByteArray()
+            d.writeShort(0xFFE1)
+            d.writeShort(exifBytes.size + 2)
+            d.write(exifBytes)
+            // SOF0
+            d.writeShort(0xFFC0)
+            d.writeShort(11) // length = 2 + 1 + 2 + 2 + 1 + 3
+            d.writeByte(8) // precision
+            d.writeShort(height)
+            d.writeShort(width)
+            d.writeByte(1) // 1 component
+            d.writeByte(1); d.writeByte(0x11); d.writeByte(0)
+            d.writeShort(0xFFD9) // EOI
         }
-        ExifInterface(file.path).apply {
-            setAttribute(ExifInterface.TAG_ORIENTATION, orientation.toString())
-            saveAttributes()
-        }
+        file.parentFile?.mkdirs()
+        file.writeBytes(out.toByteArray())
     }
 
-    private fun fixture() = Fixture(folder.newFolder())
+    private fun fixture() = Fixture(File(folder, "fix-${++seq}").apply { mkdirs() })
 
     internal class Fixture(root: File) {
         val refs = MutableStateFlow(emptyList<ImageReferenceRow>())
         var sessions = emptyList<ImageSessionReferenceRow>()
-        private val context = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
-            override fun getFilesDir() = root.resolve("files").apply { mkdirs() }
-            override fun getNoBackupFilesDir() = root.resolve("no-backup").apply { mkdirs() }
-        }
-        val upload = context.filesDir.resolve(AttachmentRepository.UploadDirName).apply { mkdirs() }
+        val filesDir = root.resolve("files").apply { mkdirs() }
+        val noBackupDir = root.resolve("no-backup").apply { mkdirs() }
+        val upload = filesDir.resolve(AttachmentRepository.UploadDirName).apply { mkdirs() }
         private val parts = object : MessagePartDao by FakeMessagePartDao(FakeMessageDao()) {
             override fun observeImageReferences() = refs
             override suspend fun firstImageMessageTime(reference: String) = refs.value.find { it.reference == reference }?.firstSeen
@@ -287,11 +307,14 @@ class MediaImageLibraryTest {
         fun library(storage: String = "", credentials: (String) -> Boolean = { true }): MediaImageLibrary {
             val client = MediaGatewayClient()
             val cloud = MediaCloudObjects(R2MediaStore()) { error("unexpected R2") }
-            return MediaImageLibrary(context, parts, client, cloud, credentials) { storage }
+            return MediaImageLibrary(filesDir, noBackupDir, parts, client, cloud, credentials) { storage }
         }
     }
 
     private companion object {
+        const val ORIENTATION_NORMAL = 1
+        const val ORIENTATION_ROTATE_90 = 6
+        const val ORIENTATION_TRANSVERSE = 7
         fun expectedStem(reference: String) = "image_${reference.substringAfterLast('/').replace("-", "").take(12)}"
         val Gif: ByteArray = Base64.getDecoder().decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
         const val Cloud = "mio-media://v1/old-storage/old-asset"

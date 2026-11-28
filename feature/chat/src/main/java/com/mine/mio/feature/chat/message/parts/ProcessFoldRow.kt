@@ -134,8 +134,13 @@ private fun ProcessSteps(steps: List<ChatMessagePart>, hazeState: HazeState?) {
             // 工具在原步骤回填，配对的回显图片不占步骤序号。同名调用各有自己的展开状态。
             key(step::class, index) {
                 val gap = if (index > 0) FoldStepSpacing else 0.dp
-                Box(Modifier.streamBlockEntry(entry).padding(top = gap)) {
-                    FoldStepItem(step, hazeState)
+                Box(Modifier.streamBlockEntry(entry)) {
+                    FoldStepItem(
+                        step = step,
+                        hazeState = hazeState,
+                        timeline = chain.timelineLinksAt(index),
+                        topSpacing = gap,
+                    )
                 }
             }
         }

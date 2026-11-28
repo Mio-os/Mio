@@ -1,21 +1,17 @@
 plugins {
-    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    `java-library`
 }
 
-android {
-    namespace = "com.mine.mio.core.tools"
-    compileSdk {
-        version = release(37) { minorApiLevel = 1 }
-    }
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
 
-    defaultConfig {
-        minSdk = 26
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
@@ -29,7 +25,7 @@ dependencies {
     implementation(libs.jsoup)
     implementation(libs.koin.core)
 
-    // 纯 JVM 单测（dispatcher 出口截断契约，design/功能/工具循环预算/方案.md D2；不触 Android 框架）
+    // 纯 JVM 单测（dispatcher 出口截断、工具契约、HttpWebPageFetcher 等；零 Android 依赖）
     testImplementation(libs.junit.jupiter.api)
     testImplementation(project(":core:kernel"))
     testImplementation(libs.kotlinx.coroutines.test)
@@ -37,6 +33,6 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-tasks.withType<Test>().configureEach {
+tasks.test {
     useJUnitPlatform()
 }

@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -31,6 +32,7 @@ import com.mine.mio.core.designsystem.theme.textColors
 // 生成中指示器尺寸（28dp）
 private val SpinnerSize = 28.dp
 private const val IndicatorTransitionMillis = 160
+internal const val GeneratingIndicatorTag = "generating-indicator"
 
 // 在尾项下面的既有留白绘制。进出时不增减列表项，也不改变尾项高度。
 @Composable
@@ -66,14 +68,14 @@ fun GeneratingIndicator(
     val label = retryLabel ?: flowNode
     if (label == null) {
         ContainedLoadingIndicator(
-            modifier = modifier.size(SpinnerSize),
+            modifier = modifier.size(SpinnerSize).testTag(GeneratingIndicatorTag),
             // 去掉容器背景圆，只留扫动弧；弧色跟随主题主色
             containerColor = Color.Transparent,
             indicatorColor = MaterialTheme.colorScheme.primary,
         )
     } else {
         Row(
-            modifier = modifier.height(SpinnerSize),
+            modifier = modifier.height(SpinnerSize).testTag(GeneratingIndicatorTag),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {

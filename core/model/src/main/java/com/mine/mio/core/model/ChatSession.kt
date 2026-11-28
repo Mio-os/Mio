@@ -1,9 +1,12 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.Serializable
+
 // 派发来源记录在任务账本，子会话统一按父会话归属。
 enum class SessionType { MAIN, SUBAGENT }
 
 // 会话（属于某个助手）：核心展示字段 id + title；其余字段接 data 层承载持久化
+@Serializable
 data class ChatSession(
     val id: String,
     val title: String,

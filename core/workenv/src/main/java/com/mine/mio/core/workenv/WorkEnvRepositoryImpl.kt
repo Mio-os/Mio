@@ -20,7 +20,10 @@ class WorkEnvRepositoryImpl(private val engineProvider: () -> WorkEnvEngine) : W
         withContext(Dispatchers.IO) { engine.store.getById(id) }
 
     override suspend fun create(name: String): WorkEnv =
-        withContext(Dispatchers.IO) { engine.store.create(name) }
+        withContext(Dispatchers.IO) { engine.store.create(name, kind = engine.platformProfile.defaultKind) }
+
+    override suspend fun createHost(name: String, hostPath: String, directAccess: Boolean): WorkEnv =
+        withContext(Dispatchers.IO) { engine.store.createHost(name, hostPath, directAccess) }
 
     override suspend fun rename(id: String, name: String) {
         withContext(Dispatchers.IO) { engine.store.rename(id, name) }
@@ -41,7 +44,7 @@ class WorkEnvRepositoryImpl(private val engineProvider: () -> WorkEnvEngine) : W
         withContext(Dispatchers.IO) {
             engine.store.setExtension(id, extension)
             // 绑定根变了：旧常驻会话仍绑旧根，全部收掉，下条按新根重建
-            engine.shell.shutdown()
+            engine.shellBackend.shutdown()
         }
     }
 }

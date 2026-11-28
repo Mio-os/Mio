@@ -1,15 +1,21 @@
 package com.mine.mio.core.backup
 
-import android.content.Context
 import java.io.File
+
+// 宿主元信息（写入 manifest.json，解耦 Android Context / Build，支持纯 JVM 服务端复用）
+data class BackupHostInfo(
+    val appVersionName: String = "",
+    val appVersionCode: Long = 0L,
+    val device: String = "${System.getProperty("os.name").orEmpty()} ${System.getProperty("os.arch").orEmpty()}".trim(),
+)
 
 // 备份/恢复用到的全部路径；RestoreReconciler 只用文件，不碰 Koin/Room/DataStore
 class BackupPaths(
     val filesDir: File,
     val databasesDir: File,
     val sharedPrefsDir: File,
+    val datastoreDir: File = File(filesDir, DATASTORE_DIR),
 ) {
-    val datastoreDir: File = File(filesDir, DATASTORE_DIR)
     val mediaDirs: Map<String, File> = MEDIA_DIR_NAMES.associateWith { File(filesDir, it) }
 
     val backupRoot: File = File(filesDir, BACKUP_DIR)
@@ -40,12 +46,5 @@ class BackupPaths(
         const val STATE_DIR = ".backup-state"
 
         val MEDIA_DIR_NAMES = listOf("upload", "avatars", "backgrounds", "fonts", "videos/works", "comfy-workflows", "comfy-image-jobs")
-
-        fun from(context: Context): BackupPaths = BackupPaths(
-            filesDir = context.filesDir,
-            databasesDir = context.getDatabasePath(MAIN_DB).parentFile
-                ?: File(context.filesDir.parentFile, "databases"),
-            sharedPrefsDir = File(context.applicationInfo.dataDir, "shared_prefs"),
-        )
     }
 }

@@ -1,10 +1,10 @@
 package com.mine.mio.core.repository
 
-import androidx.room.withTransaction
 import com.mine.mio.core.database.dao.MessagePartDao
 import com.mine.mio.core.database.dao.PartFilePathRow
 import com.mine.mio.core.database.dao.PartUsageAggRow
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.inWriteTransaction
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.repository.GalleryImageStorage
 import com.mine.mio.core.domain.repository.StorageStatsRepository
@@ -27,7 +27,7 @@ class StorageStatsRepositoryImpl(
 
     override fun observeStats(): Flow<StorageStats> {
         val messageRows = db.invalidationTracker.createFlow("message_part", "message", "session", "assistant").map {
-            db.withTransaction { messagePartDao.loadUsageAggRows() to messagePartDao.loadFilePathRows(fileTypes) }
+            db.inWriteTransaction { messagePartDao.loadUsageAggRows() to messagePartDao.loadFilePathRows(fileTypes) }
         }
         return combine(messageRows, media.observeImageStorage()) { (aggRows, fileRows), images ->
             val imageSizes = fileRows.asSequence().filter { it.type == MessagePartType.IMAGE }

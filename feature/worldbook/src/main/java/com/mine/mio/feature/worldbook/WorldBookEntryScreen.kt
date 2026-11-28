@@ -1,13 +1,10 @@
 package com.mine.mio.feature.worldbook
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,17 +13,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.WorldBookEntry
 import com.mine.mio.feature.worldbook.R
 import com.mine.mio.feature.worldbook.component.EntryActivationTab
@@ -120,7 +116,10 @@ private fun WorldBookEntryContent(
         onBack = onBack,
     ) { animatedTab ->
         if (uiState.loaded && !uiState.exists) {
-            EntryMissingHint()
+            EmptyStateHint(
+                text = stringResource(R.string.worldbook_entry_missing),
+                modifier = Modifier.fillMaxSize(),
+            )
         } else {
             // 骨架无框：页签体水平边距自管
             val tabModifier = Modifier.weight(1f).padding(horizontal = Dimens.pageSideInset)
@@ -145,21 +144,6 @@ private fun WorldBookEntryContent(
                 onUseProbabilityChange = onUseProbabilityChange,
             )
         }
-    }
-}
-
-// 条目缺失提示：居中灰字。
-@Composable
-private fun EntryMissingHint() {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.worldbook_entry_missing),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.textColors.secondary,
-        )
     }
 }
 

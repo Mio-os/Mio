@@ -10,6 +10,7 @@ import com.mine.mio.core.domain.tool.McpToolRegistry
 import com.mine.mio.core.model.McpServer
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -20,8 +21,16 @@ class McpServersViewModel(
     private val oauth: McpOAuthCoordinator = McpOAuthCoordinator.Noop,
 ) : ViewModel() {
 
-    val servers: StateFlow<List<McpServer>> = mcpServerRepo.servers
+    private val rawServers: StateFlow<List<McpServer>?> = mcpServerRepo.servers
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val servers: StateFlow<List<McpServer>> = rawServers
+        .map { it.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val loaded: StateFlow<Boolean> = rawServers
+        .map { it != null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     val connectionStates: StateFlow<Map<String, McpConnectionState>> = registry.connectionStates
     val serverStatuses: StateFlow<Map<String, McpServerStatus>> = registry.serverStatuses

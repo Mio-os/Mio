@@ -1,10 +1,5 @@
 package com.mine.mio.core.repository
 
-import android.graphics.BitmapFactory
-import android.media.ExifInterface
-import android.net.Uri
-import android.util.AtomicFile
-import android.util.LruCache
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.attachment.ImageBytes
 import com.mine.mio.core.domain.attachment.filekind.FileClassifier
@@ -16,15 +11,33 @@ import com.mine.mio.core.domain.repository.MediaImageSize
 import com.mine.mio.core.domain.repository.MediaImageTime
 import com.mine.mio.core.domain.repository.MediaReferencePrefix
 import com.mine.mio.core.network.media.MediaGatewayClient
+import com.mine.mio.core.repository.util.AtomicFileIo
+import com.mine.mio.core.repository.util.ImageBoundsDecoder
+import com.mine.mio.core.repository.util.ImageHeaderProbe
+import com.mine.mio.core.repository.util.NoOpImageBoundsDecoder
+import com.mine.mio.core.repository.util.SynchronizedLruCache
+import com.mine.mio.core.repository.util.fileUriString
+import com.mine.mio.core.repository.util.mimeToImageExtension
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import java.io.File
+import java.net.URI
 import java.security.DigestOutputStream
 import java.security.MessageDigest
-import org.json.JSONObject
 
-internal class MediaOriginalFiles(private val upload: File) {
+internal class MediaOriginalFiles(
+    private val upload: File,
+    private val fallbackDecoder: ImageBoundsDecoder = NoOpImageBoundsDecoder,
+) {
     private val directory = File(upload, "media")
     private val records = File(directory, ".records")
-    private val metadata = LruCache<FileStamp, MediaImageInfo>(256)
+    private val metadata = SynchronizedLruCache<FileStamp, MediaImageInfo>(256)
     private val legacyReferences by lazy {
         directory.listFiles().orEmpty().mapNotNull { file ->
             val match = LegacyIndex.matchEntire(file.name) ?: return@mapNotNull null
@@ -55,13 +68,13 @@ internal class MediaOriginalFiles(private val upload: File) {
         } ?: record(reference)?.optString("sha256")?.takeIf { it.matches(Sha256) }
 
     fun recordCloudHash(reference: String, hash: String) {
-        if (expectedHash(reference) == null) update(reference) { it.put("sha256", hash) }
+        if (expectedHash(reference) == null) update(reference) { it["sha256"] = JsonPrimitive(hash) }
     }
 
     fun associate(reference: String, remote: String?, file: File?) {
         update(reference) { value ->
-            if (remote != null && remote != reference) value.put("remote", remote)
-            if (file?.parentFile == directory) value.put("file", file.name)
+            if (remote != null && remote != reference) value["remote"] = JsonPrimitive(remote)
+            if (file?.parentFile == directory) value["file"] = JsonPrimitive(file.name)
         }
         if (reference.startsWith(MediaReferencePrefix) && file?.parentFile == directory) {
             val id = reference.removePrefix(MediaReferencePrefix).replace('/', '-')
@@ -123,8 +136,8 @@ internal class MediaOriginalFiles(private val upload: File) {
     fun describeFile(file: File): MediaImageInfo {
         val stamp = FileStamp(file.path, file.length(), file.lastModified())
         metadata.get(stamp)?.let { return it }
-        val bounds = imageBounds(file)
-        val size = displaySize(file, bounds)
+        val bounds = ImageHeaderProbe.probe(file, fallbackDecoder)
+        val size = ImageHeaderProbe.displaySize(bounds)
         return MediaImageInfo(
             title = file.name,
             localFile = file,
@@ -140,38 +153,14 @@ internal class MediaOriginalFiles(private val upload: File) {
                 }
                 mediaHex(hash.digest())
             },
-            mime = bounds.outMimeType ?: FileMagic.sniff(FileClassifier.readHead(file, 32))?.mime,
+            mime = bounds?.mime ?: FileMagic.sniff(FileClassifier.readHead(file, 32))?.mime,
             sizeBytes = stamp.size,
             width = size?.width,
             height = size?.height,
         ).also { metadata.put(stamp, it) }
     }
 
-    fun readSize(file: File): MediaImageSize? = displaySize(file, imageBounds(file))
-
-    private fun imageBounds(file: File) = BitmapFactory.Options().apply {
-        inJustDecodeBounds = true
-        try {
-            BitmapFactory.decodeFile(file.path, this)
-        } catch (_: RuntimeException) {
-            // Broken legacy images keep an unknown size and remain in the catalog.
-        }
-    }
-
-    private fun displaySize(file: File, bounds: BitmapFactory.Options): MediaImageSize? {
-        val size = MediaImageSize.from(bounds.outWidth, bounds.outHeight) ?: return null
-        val orientation = try {
-            ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
-        } catch (_: java.io.IOException) {
-            ExifInterface.ORIENTATION_NORMAL
-        }
-        return when (orientation) {
-            ExifInterface.ORIENTATION_TRANSPOSE, ExifInterface.ORIENTATION_TRANSVERSE,
-            ExifInterface.ORIENTATION_ROTATE_90, ExifInterface.ORIENTATION_ROTATE_270 ->
-                MediaImageSize(size.height, size.width)
-            else -> size
-        }
-    }
+    fun readSize(file: File): MediaImageSize? = ImageHeaderProbe.displaySize(ImageHeaderProbe.probe(file, fallbackDecoder))
 
     fun store(
         image: ImageBytes,
@@ -196,15 +185,13 @@ internal class MediaOriginalFiles(private val upload: File) {
                 "image/jpeg" -> "jpg"
                 "image/gif" -> "gif"
                 "image/webp" -> "webp"
-                else -> BitmapFactory.Options().run {
-                    inJustDecodeBounds = true
-                    BitmapFactory.decodeFile(stage.path, this)
-                    val mime = outMimeType
-                    check(!limitForRelay && outWidth > 0 && outHeight > 0 && mime?.startsWith("image/") == true) {
+                else -> {
+                    val bounds = ImageHeaderProbe.probe(stage, fallbackDecoder)
+                    val mime = bounds?.mime
+                    check(!limitForRelay && bounds != null && bounds.width > 0 && bounds.height > 0 && mime?.startsWith("image/") == true) {
                         "无法识别图片格式"
                     }
-                    android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
-                        ?.takeIf { it.matches(Regex("[a-z0-9]{1,10}")) } ?: "img"
+                    mimeToImageExtension(mime)?.takeIf { it.matches(Regex("[a-z0-9]{1,10}")) } ?: "img"
                 }
             }
             validateStaged?.invoke(stage)
@@ -219,19 +206,20 @@ internal class MediaOriginalFiles(private val upload: File) {
     }
 
     fun recordGenerated(file: File, description: String) = update(uri(file)) { value ->
-        if (!value.has("created")) {
-            value.put("created", System.currentTimeMillis()).put("title", "生成图片")
-                .put("description", description)
+        if ("created" !in value) {
+            value["created"] = JsonPrimitive(System.currentTimeMillis())
+            value["title"] = JsonPrimitive("生成图片")
+            value["description"] = JsonPrimitive(description)
         }
     }
 
-    private fun record(reference: String): JSONObject? =
-        readAtomic(recordFile(reference))?.let(::JSONObject)
+    private fun record(reference: String): JsonObject? =
+        readAtomic(recordFile(reference))?.let { Json.parseToJsonElement(it).jsonObject }
 
-    private fun update(reference: String, update: (JSONObject) -> Unit) = synchronized(this) {
-        val value = record(reference) ?: JSONObject()
-        update(value)
-        writeAtomic(recordFile(reference), value.toString())
+    private fun update(reference: String, update: (MutableMap<String, JsonElement>) -> Unit) = synchronized(this) {
+        val current = record(reference)?.toMutableMap() ?: LinkedHashMap()
+        update(current)
+        writeAtomic(recordFile(reference), JsonObject(current).toString())
     }
 
     private fun recordFile(reference: String): File {
@@ -241,28 +229,16 @@ internal class MediaOriginalFiles(private val upload: File) {
         return File(records, mediaHex(MessageDigest.getInstance("SHA-256").digest(key.toByteArray())))
     }
 
-    private fun readAtomic(file: File): String? = synchronized(this) {
-        try {
-            AtomicFile(file).readFully().toString(Charsets.UTF_8)
-        } catch (_: java.io.FileNotFoundException) {
-            null
-        }
-    }
+    private fun readAtomic(file: File): String? = synchronized(this) { AtomicFileIo.readTextOrNull(file) }
 
-    private fun writeAtomic(file: File, value: String) = synchronized(this) {
-        val target = AtomicFile(file)
-        val stream = target.startWrite()
-        try {
-            stream.write(value.toByteArray())
-            target.finishWrite(stream)
-        } catch (failure: Exception) {
-            target.failWrite(stream)
-            throw failure
-        }
-    }
+    private fun writeAtomic(file: File, value: String) = synchronized(this) { AtomicFileIo.writeText(file, value) }
 
-    private fun sourceTitle(source: String) =
-        Uri.parse(source).lastPathSegment?.takeIf(String::isNotBlank) ?: "链接图片"
+    private fun sourceTitle(source: String): String =
+        runCatching { URI(source).path?.trimEnd('/')?.substringAfterLast('/') }
+            .getOrNull()?.takeIf(String::isNotBlank) ?: "链接图片"
+
+    private fun JsonObject.optString(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
+    private fun JsonObject.optLong(key: String): Long = this[key]?.jsonPrimitive?.longOrNull ?: 0L
 
     private data class FileStamp(val path: String, val size: Long, val modified: Long)
     private companion object {
@@ -273,5 +249,5 @@ internal class MediaOriginalFiles(private val upload: File) {
     }
 }
 
-internal fun uri(file: File): String = Uri.fromFile(file).toString()
+internal fun uri(file: File): String = fileUriString(file)
 internal fun mediaHex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }

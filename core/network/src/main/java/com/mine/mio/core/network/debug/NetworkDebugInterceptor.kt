@@ -3,6 +3,7 @@ package com.mine.mio.core.network.debug
 import com.mine.mio.core.domain.debug.HttpCaptureGate
 import com.mine.mio.core.model.NetworkLogEntry
 import com.mine.mio.core.model.NativeWebSearch
+import com.mine.mio.core.model.ResponseBodyStatus
 import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.Request
@@ -79,52 +80,72 @@ class NetworkDebugInterceptor(
                     durationMs = duration,
                 )
             }
-            if (request.tag(NativeWebSearch::class.java) == NativeWebSearch.GEMINI) response else captureResponse(id, response)
+            if (request.tag(NativeWebSearch::class.java) == NativeWebSearch.GEMINI) response
+            else captureResponse(id, response, isCallCanceled = { chain.call().isCanceled() })
         } catch (e: IOException) {
             val duration = System.currentTimeMillis() - startedAt
+            val cancelled = chain.call().isCanceled()
             store.update(id) {
-                it.copy(error = e.message ?: e.javaClass.simpleName, durationMs = duration)
+                it.copy(
+                    error = formatThrowableChain(e),
+                    cancelSource = if (cancelled) "okhttp-call-cancel" else null,
+                    durationMs = duration,
+                )
             }
             throw e
         }
     }
 
-    // 开关开且是文本响应 → 包三通管；非 2xx 走主动抄取；否则原响应零改动返回
-    private fun captureResponse(id: String, response: Response): Response {
-        if (!gate.enabled) return response
+    // 文本响应一律挂元数据终态观察；仅 gate.enabled=true 时抄正文；非 2xx 保持既有错误体主动抄取策略。
+    private fun captureResponse(id: String, response: Response, isCallCanceled: () -> Boolean): Response {
         val body = response.body ?: return response
         if (!isTextualContentType(response.header("Content-Type"))) return response
-        // 非 2xx：下游多半只看状态码就走，这里主动抄一份错误体
+        // 非 2xx：开闸且非隐私错误时先尝试抄一份小错误体；未完成 EOF（关闸/未知长度/超上限/隐私错误）仍挂零拷贝终态观察，避免永久停在 PENDING。
         if (!response.isSuccessful) {
-            if (response.request.tag(PrivateErrorBody::class.java) == null) captureErrorBody(id, response)
-            return response
+            val peeked = if (gate.enabled && response.request.tag(PrivateErrorBody::class.java) == null) {
+                captureErrorBody(id, response)
+            } else false
+            if (peeked) return response
         }
-        val captured = CapturingResponseBody(body, responseBodyMaxChars) { text, bytes, truncated, done ->
+        val captureBody = response.isSuccessful && gate.enabled
+        val captured = CapturingResponseBody(
+            delegate = body,
+            maxChars = responseBodyMaxChars,
+            captureBody = captureBody,
+            isCallCanceled = isCallCanceled,
+        ) { progress ->
             store.update(id) {
                 it.copy(
-                    responseBody = text,
-                    responseBodyBytes = bytes,
-                    responseBodyTruncated = truncated,
-                    responseBodyDone = done,
+                    responseBody = progress.text ?: it.responseBody,
+                    responseBodyBytes = progress.bytes,
+                    responseBodyTruncated = progress.truncated,
+                    responseBodyDone = progress.done,
+                    responseBodyStatus = progress.status,
+                    responseBodyError = progress.error ?: it.responseBodyError,
+                    lastByteAt = progress.lastByteAt ?: it.lastByteAt,
+                    cancelSource = progress.cancelSource ?: it.cancelSource,
                 )
             }
         }
         return response.newBuilder().body(captured).build()
     }
 
-    // 非 2xx 主动抄取：只在声明长度已知且 ≤ 上限时读
-    private fun captureErrorBody(id: String, response: Response) {
-        val length = response.body?.contentLength() ?: return
-        if (length < 0 || length > ErrorBodyPeekMaxBytes) return
-        val text = runCatching { response.peekBody(length).string() }.getOrNull() ?: return
+    // 非 2xx 主动抄取：只在声明长度已知且 ≤ 上限时读，成功写 EOF 后返回 true。
+    private fun captureErrorBody(id: String, response: Response): Boolean {
+        val length = response.body?.contentLength() ?: return false
+        if (length < 0 || length > ErrorBodyPeekMaxBytes) return false
+        val text = runCatching { response.peekBody(length).string() }.getOrNull() ?: return false
         store.update(id) {
             it.copy(
                 responseBody = text,
                 responseBodyBytes = length,
                 responseBodyTruncated = false,
                 responseBodyDone = true,
+                responseBodyStatus = ResponseBodyStatus.EOF,
+                lastByteAt = System.currentTimeMillis(),
             )
         }
+        return true
     }
 
     // 仅抓取可重复读取的正文。OkHttp 工作线程分段写私有缓存，保留失败请求的完整发送参数。

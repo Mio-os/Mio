@@ -1,8 +1,8 @@
 package com.mine.mio.core.repository
 
-import androidx.room.withTransaction
 import com.mine.mio.core.database.dao.RegexScriptDao
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.inWriteTransaction
 import com.mine.mio.core.database.entity.RegexGroupEntity
 import com.mine.mio.core.database.entity.RegexScriptEntity
 import com.mine.mio.core.domain.repository.RegexRepository
@@ -61,7 +61,7 @@ class RegexRepositoryImpl(
         scripts.getByOwner(assistantId).map { it.toDomain(assistantId) }
 
     override suspend fun upsert(script: RegexScript) {
-        db.withTransaction {
+        db.inWriteTransaction {
             val now = System.currentTimeMillis()
             val existing = scripts.getById(script.id)
             val groupId = if (script.presetId == null) groupFor(script, now) else null

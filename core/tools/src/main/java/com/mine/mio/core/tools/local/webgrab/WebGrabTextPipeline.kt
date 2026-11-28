@@ -1,6 +1,5 @@
 package com.mine.mio.core.tools.local.webgrab
 
-import android.content.Context
 import com.mine.mio.core.model.log.MineLog
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicReference
@@ -11,7 +10,7 @@ enum class WebGrabTextFormat(val wire: String) {
     HTML("html"),
     TEXT("text");
 
-    internal fun toGrabFormat(): GrabFormat = when (this) {
+    fun toGrabFormat(): GrabFormat = when (this) {
         MARKDOWN -> GrabFormat.MARKDOWN
         HTML -> GrabFormat.HTML
         TEXT -> GrabFormat.TEXT
@@ -32,14 +31,17 @@ sealed interface WebGrabTextResult {
     data class Fail(val reason: String) : WebGrabTextResult
 }
 
-// 供 core:browser 复用的文本后处理与 Turndown 加载门面（底层仍直走 WebGrabFilter / WebGrabJsUnescape）。
+// 供 core:tools-android 与 core:browser 复用的文本后处理与 Turndown 加载门面（底层直走 WebGrabFilter / WebGrabJsUnescape）。
 object WebGrabTextPipeline {
     private val turndownCache = AtomicReference<String?>(null)
 
-    fun loadTurndown(context: Context): String {
+    // 从 classpath 资源读取 turndown.js（Android APK 与纯 JVM 均可用，无需 Context）。
+    fun loadTurndown(): String {
         turndownCache.get()?.let { return it }
         val text = try {
-            context.applicationContext.assets.open("turndown.js").use { input ->
+            val stream = WebGrabTextPipeline::class.java.classLoader?.getResourceAsStream("turndown.js")
+                ?: error("classpath 缺少 turndown.js")
+            stream.use { input ->
                 val out = ByteArrayOutputStream()
                 val buf = ByteArray(8192)
                 while (true) {

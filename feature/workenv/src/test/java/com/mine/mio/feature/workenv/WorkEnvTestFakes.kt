@@ -91,7 +91,7 @@ internal class FakeWorkEnvFileRepository : WorkEnvFileRepository {
     val exportZipCalls = mutableListOf<String>()
     var exportZipBytes: ByteArray? = null
     var readTextResult: WorkEnvFileText? = null
-    val cap = WorkEnvCapability(abi = "arm64-v8a", ripgrep = true, busybox = true, jq = true, toybox = true)
+    val cap = WorkEnvCapability(abi = "arm64-v8a", ripgrep = true, toybox = true)
     override suspend fun listDir(envId: String, relPath: String): List<WorkEnvFileEntry>? {
         listDirCalls += envId to relPath
         return emptyList()

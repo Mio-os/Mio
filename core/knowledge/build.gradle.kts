@@ -1,54 +1,59 @@
 plugins {
-    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.android.kotlin.multiplatform.library)
     alias(libs.plugins.kotlin.ksp)
 }
 
-android {
-    namespace = "com.mine.mio.core.knowledge"
-    compileSdk {
-        version = release(37) { minorApiLevel = 1 }
-    }
-    ndkVersion = "28.2.13676358"
-
-    defaultConfig {
-        minSdk = 26
-        consumerProguardFiles("consumer-rules.pro")
+kotlin {
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
     }
 
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
+    android {
+        namespace = "com.mine.mio.core.knowledge"
+        compileSdk {
+            version = release(37) { minorApiLevel = 1 }
         }
+        minSdk = 26
     }
 
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
+    jvm()
 
-    ksp {
-        arg("room.schemaLocation", "$projectDir/schemas")
+    sourceSets {
+        commonMain.dependencies {
+            api(libs.androidx.room.runtime)
+            api(libs.androidx.sqlite.bundled)
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.serialization.json)
+            implementation(libs.koin.core)
+        }
+        val jvmCommonMain = create("jvmCommonMain") {
+            dependsOn(commonMain.get())
+            dependencies {
+                implementation(project(":core:domain"))
+                implementation(project(":core:model"))
+            }
+        }
+        androidMain {
+            dependsOn(jvmCommonMain)
+            dependencies {
+                implementation(libs.koin.android)
+            }
+        }
+        jvmMain {
+            dependsOn(jvmCommonMain)
+        }
+        jvmTest.dependencies {
+            implementation(libs.junit.jupiter.api)
+            runtimeOnly(libs.junit.jupiter.engine)
+            runtimeOnly(libs.junit.platform.launcher)
+        }
     }
 }
 
 dependencies {
-    api(libs.androidx.room.runtime)
-    api(libs.androidx.room.ktx)
-    ksp(libs.androidx.room.compiler)
-
-    implementation(project(":core:domain"))
-    implementation(project(":core:model"))
-
-    implementation(libs.kotlinx.serialization.json)
-    implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.koin.core)
-    implementation(libs.koin.android)
-
-    // 纯 JVM 单测（Chunker / Cosine / topK 等纯 Kotlin 逻辑）
-    testImplementation(libs.junit.jupiter.api)
-    testRuntimeOnly(libs.junit.jupiter.engine)
-    testRuntimeOnly(libs.junit.platform.launcher)
+    add("kspAndroid", libs.androidx.room.compiler)
+    add("kspJvm", libs.androidx.room.compiler)
 }
 
 tasks.withType<Test>().configureEach {

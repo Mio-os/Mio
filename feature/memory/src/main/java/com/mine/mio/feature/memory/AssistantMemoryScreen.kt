@@ -27,6 +27,7 @@ fun AssistantMemoryScreen(
 ) {
     LaunchedEffect(assistantId) { viewModel.bind(MemoryScope.assistant(assistantId)) }
     val shownByCategory by viewModel.shownByCategory.collectAsStateWithLifecycle()
+    val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
 
@@ -61,6 +62,7 @@ fun AssistantMemoryScreen(
         onMove = viewModel::onMove,
         onDragFinished = viewModel::onDragFinished,
         onDeleteFile = viewModel::deleteFile,
+        loaded = loaded,
     )
 }
 

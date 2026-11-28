@@ -2,6 +2,7 @@ package com.mine.mio.core.flow.execution
 
 import com.mine.mio.core.agent.*
 import com.mine.mio.core.model.*
+import kotlinx.coroutines.flow.first
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
@@ -36,5 +37,41 @@ class FlowExecutionIsolationTest {
         val (usage, stats) = totals.snapshot()
         assertEquals(TokenUsage(50, 10, 15), usage)
         assertEquals(3, stats.requestCount)
+    }
+
+    @Test
+    fun `intermediate node still forwards model request phase transitions`() {
+        val events = mutableListOf<String>()
+        val parent = object : AgentLoopListener {
+            override fun onStepStart(turn: Int, step: Int) { events += "step:$step" }
+            override fun onFirstToken() { events += "first" }
+            override fun onTools(turn: Int, step: Int, count: Int) { events += "tools" }
+            override fun onRoundAwaiting() { events += "round" }
+        }
+        val hidden = FlowMainListener(parent, false, "n1", FlowUsageTotals())
+        hidden.onStepStart(1, 1)
+        hidden.onFirstToken()
+        hidden.onTools(1, 1, 1)
+        hidden.onRoundAwaiting()
+        hidden.onStepStart(1, 2)
+        hidden.onFirstToken()
+        assertEquals(listOf("step:1", "first", "tools", "round", "step:2", "first"), events)
+    }
+
+    @Test
+    fun `flow task awaiting state tracks each task request independently`() = kotlinx.coroutines.runBlocking {
+        val live = FlowTaskLive()
+        val taskA = live.listener("run1/a")
+        val taskB = live.listener("run1/b")
+        assertFalse(live.observeAwaiting("run1/a").first())
+        taskA.onStepStart(1, 1)
+        assertTrue(live.observeAwaiting("run1/a").first())
+        assertFalse(live.observeAwaiting("run1/b").first())
+        taskA.onFirstToken()
+        assertFalse(live.observeAwaiting("run1/a").first())
+        taskB.onStepStart(1, 1)
+        assertTrue(live.observeAwaiting("run1/b").first())
+        live.clear("run1")
+        assertFalse(live.observeAwaiting("run1/b").first())
     }
 }

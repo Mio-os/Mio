@@ -21,6 +21,8 @@ import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentP
 import com.mine.mio.feature.chat.background.BackgroundCenterViewModel
 import com.mine.mio.feature.chat.composer.SessionConfigViewModel
 import com.mine.mio.feature.chat.notify.AppForegroundTracker
+import com.mine.mio.feature.chat.notify.ChatFailureNotificationPoster
+import com.mine.mio.feature.chat.notify.ChatRunNotificationRouter
 import com.mine.mio.feature.chat.viewstate.ChatViewStateStore
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
@@ -62,6 +64,17 @@ val chatModule = module {
     single { SessionDeletion(get(), get(), get(), get(), get()) }
     // 前后台判定（生成通知）：随宿主在首帧求值创建，之后由 Activity 生命周期回调纠正。
     single { AppForegroundTracker(get()) }
+    // 轻量终态提醒路由（Step 0-A）：独立于 ChatGenerationHost，在 App 启动期即可附着订阅 run 失败终态。
+    single { ChatFailureNotificationPoster(get()) }
+    single {
+        val poster = get<ChatFailureNotificationPoster>()
+        ChatRunNotificationRouter(
+            presentation = get(),
+            queries = get(),
+            isForeground = get<AppForegroundTracker>().isForeground,
+            postSystemFailure = poster::postFailure,
+        )
+    }
     // 视图状态落盘口：chat_view_state SP 是权威源本身，本模块自持；single 使宿主与抽屉 VM 共用同一实例一处收口。
     single { ChatViewStateStore(get()) }
     // 深链回跳落点（通知点击 → mio://chat/{sid}）：无状态、随取随用

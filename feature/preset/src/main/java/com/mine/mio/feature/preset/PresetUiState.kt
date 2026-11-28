@@ -13,4 +13,5 @@ data class PresetListItem(
 data class PresetUiState(
     val presets: List<PresetListItem> = emptyList(),
     val fullPresets: List<TavernPreset> = emptyList(),
+    val loaded: Boolean = true,
 )

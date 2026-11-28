@@ -1,8 +1,10 @@
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
+    alias(libs.plugins.android.kotlin.multiplatform.library) apply false
     alias(libs.plugins.kotlin.compose) apply false
     alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.kotlin.multiplatform) apply false
     alias(libs.plugins.kotlin.serialization) apply false
     alias(libs.plugins.kotlin.ksp) apply false
     alias(libs.plugins.android.test) apply false
@@ -104,14 +106,14 @@ tasks.register("lineGate") {
     group = "verification"
     description = "行数门机械校验：生产 .kt ≤600（400 提醒）/ *Screen.kt 250 提醒 / 测试目录 .kt ≤800"
 
-    val codeRoots = listOf("app", "feature", "core")
+    val codeRoots = listOf("app", "feature", "core", "server")
     val exemptPrefixes = listOf(
         // ops.md §4.1 名册：renderengine vendored（保留上游原包名）
         "core/renderengine/src/main/java/org/intellij/markdown/",
         // ops.md §4.1 名册：MCU 色彩移植树（整树 43 文件，与上游 1:1 对应，不拆）
         "core/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
     )
-    val testSourceDirRegex = Regex("""(^|/)src/(test[^/]*|androidTest[^/]*)/""")
+    val testSourceDirRegex = Regex("""(^|/)src/(test[^/]*|androidTest[^/]*|commonTest|jvmTest|androidUnitTest|androidInstrumentedTest)/""")
     val prodWarnLimit = 400
     val prodHardLimit = 600
     val screenWarnLimit = 250
@@ -181,7 +183,7 @@ tasks.register("popoverGate") {
     group = "verification"
     description = "浮层收口门：DropdownMenu 必须与 AppPopover 同文件（禁裸菜单绕过无焦点/拦截层/返回键口径）"
 
-    val codeRoots = listOf("app", "feature", "core")
+    val codeRoots = listOf("app", "feature", "core", "server")
     val exemptPrefixes = listOf("core/designsystem/src/main/java/com/mine/mio/core/designsystem/component/")
     val menuRegex = Regex("(?<!Exposed)DropdownMenu\\(")
     val adopter = "AppPopover"
@@ -272,6 +274,7 @@ gradle.projectsEvaluated {
         when {
             p.plugins.hasPlugin("com.android.library") || p.plugins.hasPlugin("com.android.application") ->
                 "${p.path}:testDebugUnitTest"
+            p.plugins.hasPlugin("org.jetbrains.kotlin.multiplatform") -> "${p.path}:jvmTest"
             p.plugins.hasPlugin("org.jetbrains.kotlin.jvm") -> "${p.path}:test"
             else -> null
         }

@@ -46,6 +46,7 @@ fun ToolsHubScreen(
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
     val servers by mcpViewModel.servers.collectAsStateWithLifecycle()
+    val mcpLoaded by mcpViewModel.loaded.collectAsStateWithLifecycle()
     val connectionStates by mcpViewModel.connectionStates.collectAsStateWithLifecycle()
     val serverStatuses by mcpViewModel.serverStatuses.collectAsStateWithLifecycle()
     val plugins by pluginViewModel.plugins.collectAsStateWithLifecycle()
@@ -101,6 +102,7 @@ fun ToolsHubScreen(
                     onMoreClick = { menuFor = it },
                     serverStatuses = serverStatuses,
                     embedded = true,
+                    loaded = mcpLoaded,
                 )
                 else -> PluginContent(
                     plugins = plugins,

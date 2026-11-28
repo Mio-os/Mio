@@ -11,4 +11,5 @@ data class AssistantListItem(
 
 data class AssistantUiState(
     val assistants: List<AssistantListItem> = emptyList(),
+    val loaded: Boolean = true,
 )

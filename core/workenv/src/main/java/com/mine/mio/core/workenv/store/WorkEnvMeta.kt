@@ -2,6 +2,7 @@ package com.mine.mio.core.workenv.store
 
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.core.model.WorkEnvExtension
+import com.mine.mio.core.model.WorkEnvKind
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -10,7 +11,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 // 工作区元数据（envs/<id>/meta.json，文件系统即真相的唯一「库」）。
-// 未知字段容忍（旧 meta 的 rootfsId 静默忽略）；容器本体 = 同目录 rootfs/，装没装由 RootfsDoctor 判。
+// 未知字段容忍（旧 meta 缺 kind 默认 ANDROID_PROOT）；容器本体 = 同目录 rootfs/，装没装由 RootfsDoctor 判。
 @Serializable
 data class WorkEnvMeta(
     val formatVersion: Int = 1,
@@ -24,6 +25,10 @@ data class WorkEnvMeta(
     val extNativeShell: Boolean = false,
     // 旧子集授权不能静默扩大为全盘；用户重新开启时清除旧字段。
     @SerialName("extPath") val legacyRestrictedPath: String = "",
+    // M10 执行环境形态（存量缺省 = ANDROID_PROOT，零破坏兼容）
+    val kind: WorkEnvKind = WorkEnvKind.ANDROID_PROOT,
+    // 宿主机真实目录路径（HOST_SANDBOX / HOST_DIRECT 消费；空 = 退回本区 files/ 目录）
+    val hostPath: String = "",
 ) {
     // 领域视图
     val extension: WorkEnvExtension
@@ -66,5 +71,7 @@ object WorkEnvMetaIo {
         name = meta.name,
         createdAt = meta.createdAt,
         updatedAt = meta.updatedAt,
+        kind = meta.kind,
+        hostPath = meta.hostPath,
     )
 }

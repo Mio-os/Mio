@@ -1,0 +1,278 @@
+package com.mine.mio.core.comfyeditor
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.comfy.ComfyField
+import com.mine.mio.core.comfy.ComfyWorkflow
+import com.mine.mio.core.comfy.WorkflowImport
+import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
+
+private val ParamCardCorner = 12.dp
+private val ExposePillCorner = 999.dp
+
+@Composable
+internal fun ComfyInspectorParamCard(
+    doc: ComfyWorkflow,
+    nodeId: String,
+    fieldName: String,
+    value: JsonPrimitive,
+    definition: JsonObject?,
+    highlighted: Boolean,
+    change: (ComfyWorkflow) -> Unit,
+) {
+    val metadata = remember(definition, fieldName) { ComfyCatalogMeta.fieldMetadata(definition, fieldName) }
+    val choices = remember(metadata) { ComfyCatalogMeta.fieldChoices(metadata) }
+    val target = ComfyField(nodeId, fieldName)
+    val exposed = doc.parameters.find { target in it.targets }
+    var expandExpose by remember(nodeId, fieldName) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(ParamCardCorner)
+    val label = ComfyCatalogMeta.fieldDisplayName(fieldName)
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = shape,
+        color = colors.surfaceContainerLow,
+        border = BorderStroke(
+            width = if (highlighted) 1.5.dp else 0.8.dp,
+            color = if (highlighted) colors.primary else colors.outlineVariant.copy(alpha = 0.6f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
+            ParamCardHeader(
+                label = label,
+                fieldName = fieldName,
+                exposedKey = exposed?.key,
+                expanded = expandExpose,
+                onToggleExpose = { expandExpose = !expandExpose },
+            )
+            ParamValueEditor(
+                doc = doc,
+                nodeId = nodeId,
+                fieldName = fieldName,
+                label = label,
+                value = value,
+                metadata = metadata,
+                choices = choices,
+                change = change,
+            )
+            AnimatedVisibility(visible = expandExpose) {
+                ExposeParameterInlineEditor(
+                    doc = doc,
+                    nodeId = nodeId,
+                    fieldName = fieldName,
+                    value = value,
+                    choices = choices,
+                    exposed = exposed,
+                    onSave = { updated ->
+                        change(updated)
+                        expandExpose = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ParamCardHeader(
+    label: String,
+    fieldName: String,
+    exposedKey: String?,
+    expanded: Boolean,
+    onToggleExpose: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (label != fieldName) {
+                Text(
+                    text = fieldName,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.textColors.tertiary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        val active = exposedKey != null || expanded
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(ExposePillCorner))
+                .background(if (active) colors.primaryContainer else colors.surfaceContainerHighest)
+                .clickable(role = Role.Button, onClick = onToggleExpose)
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = exposedKey?.let { "对外 · $it" } ?: "对外参数",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (active) colors.onPrimaryContainer else MaterialTheme.textColors.secondary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ParamValueEditor(
+    doc: ComfyWorkflow,
+    nodeId: String,
+    fieldName: String,
+    label: String,
+    value: JsonPrimitive,
+    metadata: kotlinx.serialization.json.JsonArray?,
+    choices: List<String>,
+    change: (ComfyWorkflow) -> Unit,
+) {
+    var raw by remember(value) { mutableStateOf(value.content) }
+    when {
+        choices.isNotEmpty() && value.isString -> ComfyChoiceField(
+            label = label,
+            value = raw,
+            choices = choices,
+            onSelect = { change(doc.setInput(nodeId, fieldName, JsonPrimitive(it))) },
+        )
+        value.booleanOrNull != null -> Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = if (value.booleanOrNull == true) "已开启" else "已关闭",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.textColors.secondary,
+            )
+            Switch(
+                checked = value.booleanOrNull == true,
+                onCheckedChange = { change(doc.setInput(nodeId, fieldName, JsonPrimitive(it))) },
+            )
+        }
+        !value.isString && (value.longOrNull != null || value.doubleOrNull != null) -> NumericParamEditor(
+            raw = raw,
+            isInt = value.longOrNull != null,
+            step = ComfyCatalogMeta.numericStep(fieldName, value.longOrNull != null, metadata),
+            onRawChange = { next ->
+                raw = next
+                val parsed = runCatching { Json.parseToJsonElement(next) }.getOrNull()
+                if (parsed is JsonPrimitive && !parsed.isString) change(doc.setInput(nodeId, fieldName, parsed))
+            },
+            onStep = { delta ->
+                val stepped = applyStep(value, delta)
+                if (stepped != null) change(doc.setInput(nodeId, fieldName, stepped))
+            },
+        )
+        ComfyCatalogMeta.isMultilineField(fieldName, value, metadata) -> EditorTextField(
+            label = null,
+            value = raw,
+            onValueChange = { next ->
+                raw = next
+                change(doc.setInput(nodeId, fieldName, JsonPrimitive(next)))
+            },
+            minLines = 3,
+            maxLines = 8,
+            placeholder = "输入 $label",
+        )
+        else -> EditorTextField(
+            label = null,
+            value = raw,
+            onValueChange = { next ->
+                raw = next
+                change(doc.setInput(nodeId, fieldName, JsonPrimitive(next)))
+            },
+            placeholder = "输入 $label",
+        )
+    }
+    if (doc.type(nodeId) == "KSampler" && fieldName == "seed") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("每次任务随机种子", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.textColors.secondary)
+            Switch(
+                checked = nodeId in doc.randomSeeds,
+                onCheckedChange = { checked ->
+                    val seeds = if (checked) doc.randomSeeds + nodeId else doc.randomSeeds - nodeId
+                    change(doc.copy(randomSeeds = seeds))
+                },
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ComfyInspectorParamCardPreview() {
+    val graph = remember {
+        WorkflowImport.read("""{"1":{"class_type":"KSampler","inputs":{"steps":20}}}""")
+    }
+    MioTheme {
+        Box(Modifier.padding(Dimens.pageSideInset)) {
+            ComfyInspectorParamCard(
+                doc = graph,
+                nodeId = "1",
+                fieldName = "steps",
+                value = JsonPrimitive(20),
+                definition = null,
+                highlighted = true,
+                change = {},
+            )
+        }
+    }
+}

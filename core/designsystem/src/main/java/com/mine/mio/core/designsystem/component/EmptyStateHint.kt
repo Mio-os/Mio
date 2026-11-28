@@ -1,6 +1,7 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,12 +18,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 
-// 列表空态占位唯一标准：灰字提示，盒内双轴居中；
-// 「双轴居中」由调用方给的定高 modifier（fillMaxSize / weight）达成，同时接入垂直嵌套滚动以支持推收大标题。
+// 定高双轴居中并接入垂直嵌套滚动的容器：用于页签/无滚动骨架下的空态、加载态与异常重试态，确保可推收大标题。
 @Composable
-fun EmptyStateHint(
-    text: String,
+fun CenteredScrollableBox(
     modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
 ) {
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),
@@ -40,13 +40,24 @@ fun EmptyStateHint(
                         .fillMaxWidth()
                         .height(viewportHeight),
                     contentAlignment = Alignment.Center,
-                ) {
-                    EmptyStateHintText(text)
-                }
+                    content = content,
+                )
             }
         } else {
-            EmptyStateHintText(text)
+            content()
         }
+    }
+}
+
+// 列表空态占位唯一标准：灰字提示，盒内双轴居中；
+// 「双轴居中」由调用方给的定高 modifier（fillMaxSize / weight）达成，同时接入垂直嵌套滚动以支持推收大标题。
+@Composable
+fun EmptyStateHint(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    CenteredScrollableBox(modifier = modifier) {
+        EmptyStateHintText(text)
     }
 }
 

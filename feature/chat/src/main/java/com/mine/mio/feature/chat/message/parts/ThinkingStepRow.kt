@@ -23,8 +23,36 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+
+internal data class StepTimelineLinks(
+    val above: Boolean = false,
+    val below: Boolean = false,
+)
+
+internal data class TimelineHeaderSegments(
+    val topEndY: Float?,
+    val bottomStartY: Float?,
+)
+
+// 计算标题行上下两段连接线端点：图标垂直居中于标题行本体，线严格止于图标外框 ± 呼吸间隙，绝不穿过图标。
+internal fun timelineHeaderSegments(
+    connectAbove: Boolean,
+    connectBelow: Boolean,
+    topOffsetPx: Float,
+    totalHeightPx: Float,
+    iconSizePx: Float,
+    iconGapPx: Float,
+): TimelineHeaderSegments {
+    val iconCenterY = topOffsetPx + (totalHeightPx - topOffsetPx) / 2f
+    val halfClearance = iconSizePx / 2f + iconGapPx
+    val topEndY = (iconCenterY - halfClearance).takeIf { connectAbove && it > 0f }
+    val bottomStartY = (iconCenterY + halfClearance).takeIf { connectBelow && it < totalHeightPx }
+    return TimelineHeaderSegments(topEndY = topEndY, bottomStartY = bottomStartY)
+}
 
 // 时间线步骤行的共享布局（恒占满宽）：左图标槽 + 标题行 + 右侧箭头 + 内容区。
 // 有 onClick 时整行点击触发外部动作，否则有内容时可点切换展开/收起（关波纹）。
@@ -41,6 +69,8 @@ internal fun ThinkingStepRow(
     modifier: Modifier = Modifier,
     releaseWhenClosed: Boolean = false,
     onContentHeight: ((Float) -> Unit)? = null, // 内容区实测高上报（px），自动闭合时用作收缩差额
+    timeline: StepTimelineLinks = StepTimelineLinks(),
+    topSpacing: Dp = 0.dp,
 ) {
     val hasContent = content != null
     val expansion = rememberManualExpansion()
@@ -49,11 +79,38 @@ internal fun ThinkingStepRow(
         expansionClick(expansion, expanded, onExpandedChange)
     } else null
     val interactionSource = remember { MutableInteractionSource() }
+    val lineColor = MaterialTheme.colorScheme.outlineVariant
+    val iconExtent = if (icon != null) ChatPartsDimens.stepIconSize else ChatPartsDimens.iconDotSize
     // modifier 落根 Column：ToolStep 挂呼吸 graphicsLayer
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (timeline.above || timeline.below) {
+                        Modifier.drawBehind {
+                            val x = ChatPartsDimens.timelineLineX.toPx()
+                            val stroke = ChatPartsDimens.lineStrokeWidth.toPx()
+                            val segments = timelineHeaderSegments(
+                                connectAbove = timeline.above,
+                                connectBelow = timeline.below,
+                                topOffsetPx = topSpacing.toPx(),
+                                totalHeightPx = size.height,
+                                iconSizePx = iconExtent.toPx(),
+                                iconGapPx = ChatPartsDimens.timelineIconGap.toPx(),
+                            )
+                            segments.topEndY?.let { endY ->
+                                drawLine(lineColor, Offset(x, 0f), Offset(x, endY), strokeWidth = stroke)
+                            }
+                            segments.bottomStartY?.let { startY ->
+                                drawLine(lineColor, Offset(x, startY), Offset(x, size.height), strokeWidth = stroke)
+                            }
+                        }
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(top = topSpacing)
                 .then(
                     if (clickTarget != null) {
                         Modifier
@@ -84,7 +141,12 @@ internal fun ThinkingStepRow(
             } else {
                 Modifier
             }
-            ThinkingStepContentBox(content = content, onClick = clickTarget, modifier = heightModifier)
+            ThinkingStepContentBox(
+                content = content,
+                onClick = clickTarget,
+                connectBelow = timeline.below,
+                modifier = heightModifier,
+            )
         }
     }
 }
@@ -143,10 +205,12 @@ private fun ThinkingStepChevron(onClick: (() -> Unit)?, hasContent: Boolean, exp
 }
 
 // 时间线内容区：左侧竖线（drawBehind）+ 缩进内边距 + 内容槽（content 为空早 return）。
+// connectBelow 为真时竖线贯通 0..size.height，与上下步骤图标连线无缝衔接；否则保留起止留白。
 @Composable
 private fun ThinkingStepContentBox(
     content: (@Composable () -> Unit)?,
     onClick: (() -> Unit)? = null,
+    connectBelow: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     if (content == null) return
@@ -170,14 +234,16 @@ private fun ThinkingStepContentBox(
             )
             .drawBehind {
                 val x = ChatPartsDimens.timelineLineX.toPx()
-                val top = ChatPartsDimens.contentTopPadding.toPx()
-                val bottom = ChatPartsDimens.contentBottomPadding.toPx()
-                drawLine(
-                    color = lineColor,
-                    start = Offset(x, top),
-                    end = Offset(x, size.height - bottom),
-                    strokeWidth = ChatPartsDimens.lineStrokeWidth.toPx(),
-                )
+                val top = if (connectBelow) 0f else ChatPartsDimens.contentTopPadding.toPx()
+                val bottom = if (connectBelow) size.height else size.height - ChatPartsDimens.contentBottomPadding.toPx()
+                if (bottom > top) {
+                    drawLine(
+                        color = lineColor,
+                        start = Offset(x, top),
+                        end = Offset(x, bottom),
+                        strokeWidth = ChatPartsDimens.lineStrokeWidth.toPx(),
+                    )
+                }
             }
             .padding(
                 start = ChatPartsDimens.contentIndent,

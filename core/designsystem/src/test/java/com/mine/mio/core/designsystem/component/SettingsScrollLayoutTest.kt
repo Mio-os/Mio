@@ -203,6 +203,33 @@ class SettingsScrollLayoutTest {
         )
     }
 
+    @Test
+    fun `CenteredScrollableBox 居中态支持上滑推收大标题并下拉还原`() {
+        setAdvancedContent {
+            SettingsPage(title = "加载态页", onBack = {}, contentScrollable = false) {
+                CenteredScrollableBox(modifier = Modifier.fillMaxSize().testTag("centered_box")) {
+                    Text("加载中")
+                }
+            }
+        }
+        val initialTitleTop = compose.onAllNodesWithText("加载态页")[0].getUnclippedBoundsInRoot().top
+        compose.onNodeWithTag("centered_box").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        val collapsedTitleTop = compose.onAllNodesWithText("加载态页")[0].getUnclippedBoundsInRoot().top
+        assertTrue(
+            "居中容器上滑后标题应切换至顶栏胶囊（initial=$initialTitleTop, collapsed=$collapsedTitleTop）",
+            collapsedTitleTop < initialTitleTop - 20.dp,
+        )
+
+        compose.onNodeWithTag("centered_box").performTouchInput { swipeDown() }
+        compose.waitForIdle()
+        val restoredTitleTop = compose.onAllNodesWithText("加载态页")[0].getUnclippedBoundsInRoot().top
+        assertTrue(
+            "居中容器下拉后大标题应恢复展开（collapsed=$collapsedTitleTop, restored=$restoredTitleTop）",
+            restoredTitleTop > collapsedTitleTop + 20.dp,
+        )
+    }
+
     private fun setAdvancedContent(content: @Composable () -> Unit) {
         compose.setContent {
             MioTheme {

@@ -37,13 +37,20 @@ internal fun AutomationListContent(
     viewModel: AutomationViewModel,
     onOpenTask: (AutomationTask) -> Unit,
     bottomPadding: Dp = 0.dp,
+    loaded: Boolean = true,
 ) {
     var menuTaskId by remember { mutableStateOf<String?>(null) }
     var deleteTarget by remember { mutableStateOf<AutomationTask?>(null) }
 
-    if (tasks.isEmpty()) {
+    if (!loaded) {
+        com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
+            scrollable = true,
+            contentPadding = PaddingValues(top = Dimens.spacingL),
+        )
+    } else if (tasks.isEmpty()) {
         EmptyStateHint(
             text = stringResource(if (anchorSessionId == null) R.string.automation_empty else R.string.automation_session_empty),
+            modifier = Modifier.fillMaxSize(),
         )
     } else {
         TaskCardList(tasks, anchorSessionId, viewModel, onOpenTask, bottomPadding) { menuTaskId = it.id }

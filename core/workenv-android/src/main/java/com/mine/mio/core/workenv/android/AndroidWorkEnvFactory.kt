@@ -1,0 +1,53 @@
+package com.mine.mio.core.workenv.android
+
+import android.content.Context
+import android.os.Build
+import android.system.Os
+import com.mine.mio.core.model.WorkEnvKind
+import com.mine.mio.core.workenv.WorkEnvEngine
+import com.mine.mio.core.workenv.env.HostStorageGateway
+import com.mine.mio.core.workenv.env.PlatformWorkEnvProfile
+import com.mine.mio.core.workenv.probe.BinaryLocator
+import java.io.File
+
+// Android 宿主机存储与全文件权限网关
+class AndroidHostStorageGateway(
+    private val context: Context,
+) : HostStorageGateway {
+    override fun isHostAccessGranted(): Boolean = ExternalStorageAccess.isGranted(context)
+    override fun defaultSharedRoot(): File? = ExternalStorageAccess.sharedRoot()
+    override fun deniedReason(): String = "全文件访问未获 Android 授权"
+}
+
+// Android 平台 WorkEnv 引擎装配工厂：接入 nativeLibraryDir 伪装 .so、proot 容器后端与 Os.symlink
+object AndroidWorkEnvFactory {
+
+    private const val BASE_DIR_NAME = "workenv"
+
+    fun create(context: Context): WorkEnvEngine {
+        val appContext = context.applicationContext
+        val nativeLibDir = File(appContext.applicationInfo.nativeLibraryDir)
+        val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
+        val storageGateway = AndroidHostStorageGateway(appContext)
+        return WorkEnvEngine(
+            baseDir = File(appContext.filesDir, BASE_DIR_NAME),
+            nativeLibraryDir = nativeLibDir,
+            abiProvider = { Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown" },
+            allFilesGranted = { storageGateway.isHostAccessGranted() },
+            sharedRoot = { storageGateway.defaultSharedRoot() },
+            skillsDir = File(appContext.filesDir, "skills"),
+            jobsDir = File(appContext.filesDir, "jobs"),
+            binaryLocator = BinaryLocator(nativeLibDir),
+            storageGateway = storageGateway,
+            preferContainerWhenAvailable = false,
+            platformProfile = PlatformWorkEnvProfile(
+                osName = "Android",
+                abi = abi,
+                defaultKind = WorkEnvKind.ANDROID_PROOT,
+                supportsContainer = true,
+                exposeSeparateNativeShell = false,
+            ),
+            symlinker = { target, link -> Os.symlink(target, link) },
+        )
+    }
+}

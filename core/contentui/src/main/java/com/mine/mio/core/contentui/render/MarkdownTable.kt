@@ -15,10 +15,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +62,7 @@ private val MinCellWidth = 56.dp
 data class Cell(val isHeader: Boolean, val inlines: List<InlineNode>, val align: TextAlign)
 
 // 表格模型：按「每行固定 columnCount 格」展平。
+// 结构等价（columnCount + cells）保证流式末帧与落库重新解析的终态表格命中同一 TablePreparation 几何缓存，消除完成瞬间闪烁。
 class TableModel(
     val cells: List<Cell>,
     val columnCount: Int,
@@ -68,6 +70,21 @@ class TableModel(
     internal val sourceAlignments: List<TextAlignKind?> = emptyList(),
 ) {
     internal val hasInlineMath = cells.any { hasInlineMath(it.inlines) }
+    private var cachedHash: Int = 0
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is TableModel) return false
+        return columnCount == other.columnCount && cells == other.cells
+    }
+
+    override fun hashCode(): Int {
+        val h = cachedHash
+        if (h != 0) return h
+        val computed = (31 * columnCount + cells.hashCode()).let { if (it == 0) 1 else it }
+        cachedHash = computed
+        return computed
+    }
 }
 
 private fun alignOf(kind: TextAlignKind?): TextAlign = when (kind) {
@@ -162,11 +179,24 @@ private fun TableLayout(
             )
         }
         val cacheable = LocalCacheableContent.current
-        val geometry = produceState(TablePreparation.get(model, environment), model, environment, cacheable) {
-            value = withContext(MarkdownDispatcher) {
-                TablePreparation.prepare(model, environment, measurer, cacheable, value)
+        // 交接保底（反完成瞬间闪烁）：model/cacheable 切换且同步未命中缓存时，继续持有上一帧有效几何直到新几何算完，
+        // 绝不回退 null / 56dp 空白 Spacer；仅首次冷表无任何历史几何时才保留单行占位。
+        val cachedGeometry = TablePreparation.get(model, environment)
+        val geometryState = remember { mutableStateOf(cachedGeometry) }
+        if (cachedGeometry != null && geometryState.value !== cachedGeometry) {
+            geometryState.value = cachedGeometry
+        }
+        LaunchedEffect(model, environment, cacheable) {
+            val ready = TablePreparation.get(model, environment)
+            if (ready != null) {
+                geometryState.value = ready
+            } else {
+                geometryState.value = withContext(MarkdownDispatcher) {
+                    TablePreparation.prepare(model, environment, measurer, cacheable, geometryState.value)
+                }
             }
-        }.value
+        }
+        val geometry = cachedGeometry ?: geometryState.value
         if (geometry == null) {
             // A cold table reserves its first row while preparation runs off the composition thread.
             Spacer(Modifier.fillMaxWidth().height(MinCellWidth))

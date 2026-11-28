@@ -1,5 +1,7 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.Serializable
+
 // 提供商 API 格式（通用新建四档）：两种 OpenAI 是两套协议故分开；格式创建即定型，改格式只能删除重建
 enum class ProviderType(val defaultBaseUrl: String, val defaultPath: String) {
     OpenAI("https://api.openai.com/v1", "/chat/completions"),
@@ -25,6 +27,7 @@ enum class ProviderKind {
 }
 
 // 提供商：名称 + 种类 + API 格式 + 连接配置 + 启用开关；type 创建后不再切换，身份定位一律走 id
+@Serializable
 data class Provider(
     val id: String,
     val name: String,

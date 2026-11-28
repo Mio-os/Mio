@@ -80,8 +80,6 @@
     <string name="workenv_cap_engine">搜索引擎</string>
     <string name="workenv_cap_abi">ABI</string>
     <string name="workenv_cap_shell">Shell</string>
-    <string name="workenv_cap_busybox">busybox</string>
-    <string name="workenv_cap_jq">jq</string>
     <string name="workenv_cap_rootfs">Linux 镜像</string>
     <string name="workenv_cap_normal">正常</string>
     <string name="workenv_cap_abnormal">不正常</string>

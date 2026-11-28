@@ -1,28 +1,22 @@
 package com.mine.mio.core.datastore
 
-import android.content.Context
-import android.content.SharedPreferences
 import com.mine.mio.core.model.UserProfile
 
-// 用户档案三键的 SP 镜像：DataStore 为唯一权威源，本镜像供首帧同步快照（头像共享元素转场等场景）
-internal class ProfileMirror(context: Context) {
+// 用户档案三键的同步镜像：DataStore 为唯一权威源，Android 端供首帧同步快照
+internal class ProfileMirror(private val prefs: SyncMirrorPrefs) {
 
-    private val prefs: SharedPreferences = context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
-
-    // 随档案流发射写镜像
     fun write(profile: UserProfile) {
-        prefs.edit()
-            .putString(KEY_NAME, profile.name)
-            .putString(KEY_AVATAR, profile.avatar)
-            .putString(KEY_PERSONA, profile.persona)
-            .apply()
+        prefs.edit(FILE_NAME) {
+            putString(KEY_NAME, profile.name)
+            putString(KEY_AVATAR, profile.avatar)
+            putString(KEY_PERSONA, profile.persona)
+        }
     }
 
-    // 同步快照：镜像未写入时回默认值
     fun snapshot(): UserProfile = UserProfile(
-        name = prefs.getString(KEY_NAME, null) ?: UserProfile.DEFAULT_USER_NAME,
-        avatar = prefs.getString(KEY_AVATAR, "") ?: "",
-        persona = prefs.getString(KEY_PERSONA, "") ?: "",
+        name = prefs.getString(FILE_NAME, KEY_NAME, null) ?: UserProfile.DEFAULT_USER_NAME,
+        avatar = prefs.getString(FILE_NAME, KEY_AVATAR, "") ?: "",
+        persona = prefs.getString(FILE_NAME, KEY_PERSONA, "") ?: "",
     )
 
     private companion object {

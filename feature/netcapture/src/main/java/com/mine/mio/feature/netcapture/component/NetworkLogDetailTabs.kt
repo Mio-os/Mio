@@ -2,11 +2,8 @@ package com.mine.mio.feature.netcapture.component
 
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -15,12 +12,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.SheetDetailSection
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -123,21 +120,10 @@ internal fun HeadersContent(requestHeaders: Map<String, String>, responseHeaders
     }
 }
 
-// 空态：居中一句 outline 色提示
+// 空态：委托公共 EmptyStateHint（双轴居中 + 定高嵌套滚动推收大标题）
 @Composable
-internal fun SheetEmptyHint(hint: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = hint,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.textColors.secondary,
-        )
-    }
+internal fun SheetEmptyHint(hint: String, modifier: Modifier = Modifier.fillMaxSize()) {
+    EmptyStateHint(text = hint, modifier = modifier)
 }
 
 // 头部一条：缩进的 primary 色 key + 等宽 value（左缘对齐）

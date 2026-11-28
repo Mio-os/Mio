@@ -4,10 +4,13 @@ import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.model.WorkEnvCapability
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.WorkEnvFileText
+import com.mine.mio.core.model.WorkEnvKind
 import com.mine.mio.core.model.WorkEnvStats
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.text.TextEncoding
 import com.mine.mio.core.model.text.WindowedTextSource
+import com.mine.mio.core.workenv.env.EnvironmentRootView
+import com.mine.mio.core.workenv.env.HostDirectoryRootView
 import com.mine.mio.core.workenv.filecore.ContainerRootView
 import com.mine.mio.core.workenv.filecore.FileOps
 import com.mine.mio.core.workenv.filecore.WorkEnvLimits
@@ -75,11 +78,15 @@ class WorkEnvFileRepositoryImpl(private val engine: WorkEnvEngine) : WorkEnvFile
     override suspend fun capabilities(): WorkEnvCapability =
         withContext(Dispatchers.IO) { engine.probe.get() }
 
-    // 本区容器根视图（工作区不存在 = null）；外部根挂到虚拟 ext
-    private fun viewFor(envId: String): ContainerRootView? {
+    // 按环境形态分流根视图：ANDROID_PROOT 走容器挂载根视图，宿主机形态直通工作区根目录视图
+    private fun viewFor(envId: String): EnvironmentRootView? {
         val envDir = engine.envDirFor(envId) ?: return null
         val roots = engine.roots(envId) ?: return null
-        return ContainerRootView(envDir, filesDir = roots.workspace, externalDir = roots.external)
+        return if (roots.kind == WorkEnvKind.ANDROID_PROOT) {
+            ContainerRootView(envDir, filesDir = roots.workspace, externalDir = roots.external)
+        } else {
+            HostDirectoryRootView(roots.workspace)
+        }
     }
 
     // IO 调度 + 异常收敛（null/false 契约唯一落点）：取消先重抛，其余异常收敛 null

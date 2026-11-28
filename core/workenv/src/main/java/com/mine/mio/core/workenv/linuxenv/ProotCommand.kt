@@ -21,7 +21,7 @@ object ProotCommand {
     // 容器 shell = Alpine 自带 ash（bash 不预装，AI 可 apk 自装）
     const val SHELL = "/bin/sh"
 
-    // 容器 PATH = 标准六段 + farm 尾段（rg/jq/busybox 免 apk 直用）
+    // 容器 PATH = 标准六段 + farm 尾段（rg 免 apk 直用）
     const val PATH_VALUE = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$FARM_DIR"
 
     // 单发形态 $0（惯例程序名位，无实义）

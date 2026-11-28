@@ -1,7 +1,5 @@
 package com.mine.mio.core.repository
 
-import android.content.Context
-import android.webkit.MimeTypeMap
 import com.mine.mio.core.database.dao.MessagePartDao
 import com.mine.mio.core.domain.attachment.ImageBytes
 import com.mine.mio.core.domain.repository.AttachmentRepository
@@ -9,12 +7,11 @@ import com.mine.mio.core.domain.repository.GalleryImageStorage
 import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.mio.core.domain.repository.MediaImageDeleted
 import com.mine.mio.core.domain.repository.MediaImageEntry
-import com.mine.mio.core.domain.repository.MediaImageSize
 import com.mine.mio.core.domain.repository.MediaImageInfo
+import com.mine.mio.core.domain.repository.MediaImageSize
 import com.mine.mio.core.domain.repository.MediaOriginalMissing
 import com.mine.mio.core.domain.repository.MediaReferencePrefix
-import java.io.File
-import java.util.Base64
+import com.mine.mio.core.repository.util.mimeToImageExtension
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -23,13 +20,15 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.File
+import java.util.Base64
 
 internal class MediaImageOwnership(
-    context: Context,
+    filesDir: File,
     private val originals: MediaOriginalFiles,
     private val parts: MessagePartDao,
 ) {
-    private val upload = File(context.filesDir, AttachmentRepository.UploadDirName)
+    private val upload = File(filesDir, AttachmentRepository.UploadDirName)
     private val catalog = MediaImageCatalog(upload)
     private val writes = Mutex()
     private var migrated = false
@@ -162,12 +161,9 @@ internal class MediaImageOwnership(
 
     fun applyDisplayName(reference: String, info: MediaImageInfo): MediaImageInfo {
         val image = catalog.find(reference)?.takeIf { it.useImageIdForTitle } ?: return info
-        val extension = when (val mime = info.mime) {
-            "image/jpeg" -> "jpg"
-            else -> mime?.takeIf { it.startsWith("image/") }
-                ?.let(MimeTypeMap.getSingleton()::getExtensionFromMimeType)
-        } ?: image.path?.takeIf { it.startsWith("media/") }
-            ?.substringAfterLast('.', "")?.takeIf(String::isNotEmpty)
+        val extension = mimeToImageExtension(info.mime)
+            ?: image.path?.takeIf { it.startsWith("media/") }
+                ?.substringAfterLast('.', "")?.takeIf(String::isNotEmpty)
         val stem = "image_${image.id.replace("-", "").take(12)}"
         val title = extension?.let { "$stem.$it" } ?: stem
         return info.copy(title = title, originalFileName = image.name)

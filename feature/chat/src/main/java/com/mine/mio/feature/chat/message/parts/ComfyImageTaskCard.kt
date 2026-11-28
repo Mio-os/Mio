@@ -1,32 +1,106 @@
 package com.mine.mio.feature.chat.message.parts
 
-import com.mine.mio.feature.chat.message.parts.richtext.ImagePreviewDialog
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.mio.core.domain.generation.*
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.domain.generation.ComfyImageJobs
+import com.mine.mio.core.domain.generation.videoReceiptId
 import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.mediaview.MediaImageThumbnail
-import org.koin.compose.koinInject
+import com.mine.mio.feature.chat.message.parts.richtext.ImagePreviewDialog
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
 
-@Composable internal fun ComfyImageTaskCard(receipt: String, showImage: Boolean = true) {
+private val ComfyImageThumbHeight = 156.dp
+private val ComfyImageThumbCorner = 12.dp
+
+internal fun comfyImageStatusText(state: String, detail: String): String =
+    listOf("图片", state, detail).filter(String::isNotBlank).joinToString(" · ")
+
+@Composable
+internal fun ComfyImageTaskCard(receipt: String, showImage: Boolean = true) {
     val id = remember(receipt) { videoReceiptId(receipt) } ?: return
     val service = koinInject<ComfyImageJobs>()
     val rows by service.jobs.collectAsStateWithLifecycle(emptyList())
     val job = rows.firstOrNull { it.id == id } ?: return
     val scope = rememberCoroutineScope()
-    Text("图片 · "+job.state+" "+job.detail)
-    if (job.state == "已暂停") TextButton(onClick={scope.launch { service.resume(id,job.owner) }}) { Text("继续查询") }
-    job.image?.takeIf { showImage }?.let { ref ->
-        val media = koinInject<MediaRepository>()
-        val preview by produceState<String?>(null,ref) { value=media.previewUrl(ref) }
-        var open by remember { mutableStateOf(false) }
-        preview?.let { MediaImageThumbnail(it,"生成图片",Modifier.height(156.dp).fillMaxWidth().clickable { open=true }) }
-        if (open) ImagePreviewDialog(src=ref,onDismiss={open=false})
+    val ref = job.image?.takeIf { showImage }
+    val media = koinInject<MediaRepository>()
+    val preview by produceState<String?>(null, ref) {
+        value = ref?.let { media.previewUrl(it) }
+    }
+    var open by remember(ref) { mutableStateOf(false) }
+
+    ComfyImageTaskContent(
+        status = comfyImageStatusText(job.state, job.detail),
+        paused = job.state == "已暂停",
+        previewUrl = preview,
+        onResume = { scope.launch { service.resume(id, job.owner) } },
+        onOpenImage = { open = true },
+    )
+    if (open && ref != null) ImagePreviewDialog(src = ref, onDismiss = { open = false })
+}
+
+@Composable
+private fun ComfyImageTaskContent(
+    status: String,
+    paused: Boolean,
+    previewUrl: String?,
+    onResume: () -> Unit,
+    onOpenImage: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        Text(
+            text = status,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.textColors.secondary,
+        )
+        if (paused) TextButton(onClick = onResume) { Text("继续查询") }
+        previewUrl?.let { url ->
+            MediaImageThumbnail(
+                source = url,
+                description = "生成图片",
+                modifier = Modifier
+                    .height(ComfyImageThumbHeight)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(ComfyImageThumbCorner))
+                    .clickable(onClick = onOpenImage),
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ComfyImageTaskCardPreview() {
+    MioTheme {
+        ComfyImageTaskContent(
+            status = comfyImageStatusText("已暂停", "实例暂未找到任务，可继续查询"),
+            paused = true,
+            previewUrl = null,
+            onResume = {},
+            onOpenImage = {},
+        )
     }
 }

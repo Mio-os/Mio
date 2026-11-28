@@ -24,6 +24,7 @@ data class GlobalConfigUiState(
     val videoProfiles: List<com.mine.mio.core.model.generation.VideoProfile> = emptyList(),
     val models: List<ModelInfo> = emptyList(),
     val flows: List<FlowGraph> = emptyList(),
+    val loaded: Boolean = true,
 ) {
     // 压缩模型候选（只留 CHAT）。
     val chatModels: List<ModelInfo> get() = models.chatSelectable()

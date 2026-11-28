@@ -92,13 +92,14 @@ private fun StepList(list: LazyListState, config: SessionConfig, steps: List<Lis
             dragOrder = ids
         }
     }
+    if (displayed.isEmpty() && config.runInterventions.none { it.hasLegacyActions } && error == null) {
+        EmptyStateHint(stringResource(R.string.chat_intervention_empty), Modifier.fillMaxSize())
+        return
+    }
     LazyColumn(state = list, modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = Dimens.pageSideInset, end = Dimens.pageSideInset,
             top = LocalSettingsTabsTopInset.current + Dimens.spacingL, bottom = Dimens.spacingL),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        if (displayed.isEmpty() && config.runInterventions.none { it.hasLegacyActions }) {
-            item { EmptyStateHint(stringResource(R.string.chat_intervention_empty)) }
-        }
         itemsIndexed(displayed, key = { _, row -> row.id }) { index, row ->
             val step = row.step
             ReorderableItem(state, key = row.id, modifier = Modifier.animateItem()) {

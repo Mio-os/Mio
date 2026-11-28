@@ -1,12 +1,10 @@
 package com.mine.mio.core.datastore
 
-import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.mine.mio.core.model.PetBinding
 import com.mine.mio.core.model.PetRenderResolution
 import com.mine.mio.core.model.PetSettings
@@ -14,10 +12,7 @@ import com.mine.mio.core.model.PetSpeechSettings
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
-private val Context.petSettings by preferencesDataStore(name = "pet_settings")
-
-class PetSettingsDataStore internal constructor(private val store: DataStore<Preferences>) {
-    constructor(context: Context) : this(context.applicationContext.petSettings)
+class PetSettingsDataStore(private val store: DataStore<Preferences>) {
     private val assistant = stringPreferencesKey("assistant")
     private val session = stringPreferencesKey("session")
     private val model = stringPreferencesKey("model_path")
@@ -79,5 +74,4 @@ class PetSettingsDataStore internal constructor(private val store: DataStore<Pre
     suspend fun setShowOutsideApp(enabled: Boolean) {
         store.edit { it[showOutsideApp] = enabled }
     }
-
 }

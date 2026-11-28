@@ -1,5 +1,7 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.Serializable
+
 // 消息角色：用户 / 助手；⚠ 枚举名是 message.role 列的落库契约，不得改名（ChatRoleContractTest 焊死）
 enum class ChatRole { User, Assistant }
 
@@ -25,6 +27,7 @@ object MessageSource {
 }
 
 // 一条消息：角色 + 有序内容块列表 + 消息树字段（parentId/swipeGroupId/versionIndex/isSelected，同轮多版本左右切换）
+@Serializable
 data class ChatMessage(
     val id: String,
     val role: ChatRole,

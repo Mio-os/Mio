@@ -1,6 +1,9 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.Serializable
+
 // 单个助手的数据占用：文本字节 + 图片/文件磁盘大小，按助手聚合；仅供「数据详情」页一次性计算
+@Serializable
 data class AssistantUsage(
     val assistantId: String,
     val assistantName: String,
@@ -14,6 +17,7 @@ data class AssistantUsage(
 }
 
 // 应用数据占用快照：文本和文档来自会话，图片来自图库，助手用量单独归因。
+@Serializable
 data class StorageStats(
     val textBytes: Long = 0L,
     val imageBytes: Long = 0L,

@@ -29,11 +29,12 @@ class FlowListViewModel(
     val uiState: StateFlow<FlowListUiState> = combine(flowRepo.flows, dialog) { list, d ->
         FlowListUiState(
             flows = list,
+            loaded = true,
             showCreateDialog = d.showCreate,
             createName = d.createName,
             deleteTarget = d.deleteTarget,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FlowListUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FlowListUiState(loaded = false))
 
     fun onCreateClick() {
         dialog.value = DialogState(showCreate = true)

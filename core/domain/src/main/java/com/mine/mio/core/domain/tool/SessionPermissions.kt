@@ -1,6 +1,7 @@
 package com.mine.mio.core.domain.tool
 
 import com.mine.mio.core.model.SessionPermission
+import com.mine.mio.core.model.SessionPermissionRecords
 import com.mine.mio.core.model.SessionPermissionState
 import com.mine.mio.core.model.SessionStorageAccess
 import kotlinx.coroutines.flow.Flow
@@ -24,8 +25,9 @@ interface SessionPermissions {
 }
 
 interface SessionPermissionStore {
-    val planned: Flow<Set<String>>
+    val records: Flow<SessionPermissionRecords>
     suspend fun setPlanned(sessionId: String, planned: Boolean)
+    suspend fun setFull(sessionId: String, grantId: String)
     suspend fun retainSessions(sessionIds: Set<String>)
 }
 

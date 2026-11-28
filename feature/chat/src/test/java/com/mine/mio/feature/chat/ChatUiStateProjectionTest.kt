@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatUiStateProjectionTest {
     private val oldTurn = AgentLiveView(
-        "a1", AgentLiveView.Phase.AWAITING_ROUND, "node-A", AgentRetry(1, 2, "busy", 100), runId = "run-A",
+        "a1", AgentLiveView.Phase.AWAITING_FIRST, "node-A", AgentRetry(1, 2, "busy", 100), runId = "run-A",
     )
 
     private class Presentation(
@@ -52,7 +52,7 @@ class ChatUiStateProjectionTest {
             val seen = mutableListOf<ChatUiState>()
             val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { projection.collect(seen::add) }
             testScheduler.runCurrent()
-            assertTrue(projection.value.awaitingRound)
+            assertTrue(projection.value.awaitingFirstToken)
             assertEquals("run-A", projection.value.activeRunId)
             assertEquals("a1", projection.value.messages.single().id)
 
@@ -67,7 +67,7 @@ class ChatUiStateProjectionTest {
                 assertTrue(state.messages.isEmpty(), "B received ${state.messages.map { it.id }} (slow=$slow)")
                 assertNull(state.liveReplyId)
                 assertNull(state.activeRunId)
-                assertFalse(state.generating || state.awaitingFirstToken || state.awaitingRound)
+                assertFalse(state.generating || state.awaitingFirstToken)
                 assertNull(state.flowNode)
                 assertNull(state.retrying)
             }
@@ -119,7 +119,7 @@ class ChatUiStateProjectionTest {
         base.value = ChatUiState()
         testScheduler.runCurrent()
         assertEquals("b1", projection.value.messages.single().id)
-        assertTrue(projection.value.awaitingFirstToken)
+        assertFalse(projection.value.awaitingFirstToken)
 
         base.value = ChatUiState(sessionId = "B")
         registry.value = registry.value + ("b1" to LiveGeneration("b1", "B"))
@@ -134,5 +134,38 @@ class ChatUiStateProjectionTest {
         testScheduler.runCurrent()
         assertNull(projection.value.liveReplyId)
         assertTrue(projection.value.messages.isEmpty())
+    }
+
+    @Test
+    fun awaitingFirstTokenTracksOnlyModelRequestPhaseEvenWithoutLiveReply() = runTest {
+        val presentation = Presentation(oldTurn.copy(phase = AgentLiveView.Phase.ASSEMBLING))
+        val projection = uiStateProjection(
+            backgroundScope,
+            MutableStateFlow(ChatUiState(sessionId = "A")),
+            MutableStateFlow(emptyMap()),
+            presentation,
+        )
+        testScheduler.runCurrent()
+        assertFalse(projection.value.awaitingFirstToken)
+
+        presentation.currentTurn.value = oldTurn.copy(replyId = "next-reply", phase = AgentLiveView.Phase.AWAITING_FIRST)
+        testScheduler.runCurrent()
+        assertTrue(projection.value.awaitingFirstToken)
+
+        for (phase in listOf(
+            AgentLiveView.Phase.STREAMING,
+            AgentLiveView.Phase.TOOL_EXECUTING,
+            AgentLiveView.Phase.AWAITING_ROUND,
+            AgentLiveView.Phase.COMPLETED,
+            AgentLiveView.Phase.FAILED,
+        )) {
+            presentation.currentTurn.value = oldTurn.copy(phase = phase)
+            testScheduler.runCurrent()
+            assertFalse(projection.value.awaitingFirstToken, "Unexpected awaiting for $phase")
+        }
+
+        presentation.currentTurn.value = null
+        testScheduler.runCurrent()
+        assertFalse(projection.value.awaitingFirstToken)
     }
 }

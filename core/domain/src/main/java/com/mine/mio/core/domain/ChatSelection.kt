@@ -155,4 +155,21 @@ class ChatSelection(
         val primed = primedSessionId ?: return
         if (_selectedSessionId.value == primed) _selectedSessionId.value = null
     }
+
+    // 远端/本机节点热切换专用：重置内存寄存表并载入目标节点的选中快照（不回写源节点持久指针）。
+    fun reloadFrom(snapshot: com.mine.mio.core.model.StartupSnapshot, fallbackAssistantId: String = "") {
+        lastSessionByAssistant.clear()
+        draftWorkspace.value = null
+        selectionTouched = true
+        primedAssistantId = null
+        primedSessionId = null
+        _currentModelId.value = snapshot.modelId
+        val nextAssistant = snapshot.assistantId.ifBlank { fallbackAssistantId }
+        _currentAssistantId.value = nextAssistant
+        val nextSession = if (snapshot.restoreLastSession) snapshot.sessionId.ifBlank { null } else null
+        _selectedSessionId.value = nextSession
+        if (nextAssistant.isNotBlank() && nextSession != null) {
+            lastSessionByAssistant[nextAssistant] = nextSession
+        }
+    }
 }

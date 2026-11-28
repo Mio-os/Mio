@@ -12,10 +12,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -139,4 +142,80 @@ internal fun coverPlacement(dst: Size, src: Size): Pair<Offset, Size> {
     val w = src.width * scale
     val h = src.height * scale
     return Offset((dst.width - w) / 2f, (dst.height - h) / 2f) to Size(w, h)
+}
+
+// 绘制阶段直接渲染单个连续气泡段（Solid/Grain/Gradient/Image + 描边）；Glass 需 Haze 节点，不走此路径。
+fun DrawScope.drawSurfaceRect(
+    style: SurfaceStyle,
+    shape: Shape,
+    left: Float,
+    top: Float,
+    width: Float,
+    height: Float,
+    openTop: Boolean = false,
+    openBottom: Boolean = false,
+) {
+    if (width <= 0f || height <= 0f) return
+    val rectSize = Size(width, height)
+    val outline = shape.createOutline(rectSize, layoutDirection, this)
+    val clipPath = Path().apply {
+        when (outline) {
+            is Outline.Rectangle -> addRect(outline.rect)
+            is Outline.Rounded -> addRoundRect(outline.roundRect)
+            is Outline.Generic -> addPath(outline.path)
+        }
+    }
+    translate(left, top) {
+        when (val f = style.fill) {
+            is SurfaceFill.Solid -> if (f.color.alpha > 0f) drawOutline(outline, f.color)
+            is SurfaceFill.Glass -> if (f.tint.alpha > 0f) drawOutline(outline, f.tint)
+            is SurfaceFill.Grain -> clipPath(clipPath) {
+                drawRect(f.color, size = rectSize)
+                drawRect(brush = f.brush, alpha = f.grainAlpha, blendMode = BlendMode.Softlight, size = rectSize)
+            }
+            is SurfaceFill.Gradient -> clipPath(clipPath) {
+                val (start, end) = gradientEndpoints(width, height, f.angleDeg)
+                val brush = if (f.stops != null) {
+                    Brush.linearGradient(colorStops = f.stops.zip(f.colors).toTypedArray(), start = start, end = end)
+                } else {
+                    Brush.linearGradient(colors = f.colors, start = start, end = end)
+                }
+                drawRect(brush = brush, size = rectSize)
+            }
+            is SurfaceFill.Image -> clipPath(clipPath) {
+                if (!f.ready) {
+                    drawRect(Color.Black.copy(alpha = 0.5f), size = rectSize)
+                } else {
+                    val intrinsic = f.painter.intrinsicSize
+                    if (intrinsic != Size.Unspecified && intrinsic.width > 0f && intrinsic.height > 0f) {
+                        val (offset, dst) = coverPlacement(rectSize, intrinsic)
+                        withTransform({ translate(offset.x, offset.y) }) {
+                            with(f.painter) { draw(size = dst, alpha = 1f) }
+                        }
+                    }
+                    if (f.overlayAlpha > 0f) drawRect(f.overlayColor.copy(alpha = f.overlayAlpha), size = rectSize)
+                }
+            }
+        }
+        style.stroke?.let { stroke -> drawSurfaceStroke(stroke, shape, width, height, openTop, openBottom) }
+    }
+}
+
+fun DrawScope.drawSurfaceStroke(
+    stroke: SurfaceStroke,
+    shape: Shape,
+    width: Float,
+    height: Float,
+    openTop: Boolean,
+    openBottom: Boolean,
+) {
+    val strokePx = stroke.width.toPx().coerceAtLeast(1f)
+    val inset = strokePx / 2f
+    val above = if (openTop) strokePx else 0f
+    val below = if (openBottom) strokePx else 0f
+    val outlineSize = Size((width - strokePx).coerceAtLeast(0f), (height - strokePx + above + below).coerceAtLeast(0f))
+    val outline = shape.createOutline(outlineSize, layoutDirection, this)
+    clipRect(left = 0f, top = 0f, right = width, bottom = height) {
+        translate(inset, inset - above) { drawOutline(outline, stroke.color, style = Stroke(strokePx)) }
+    }
 }

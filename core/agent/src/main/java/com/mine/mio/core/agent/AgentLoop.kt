@@ -133,8 +133,6 @@ class AgentLoop<I>(
                         error("pre-step 被拒绝：${decision.reason}")
                     else -> Unit
                 }
-                listener.onStepStart(TURN, step)
-
                 recorder.stepStart(info.sessionId, step)
                 recorder.promptAssembled(info.sessionId, step, info.modelWireId, messages)
                 when (val gate = hooks.request(step, info.modelWireId)) {
@@ -142,6 +140,7 @@ class AgentLoop<I>(
                         error("request 被阻断：${gate.reason}")
                     else -> Unit
                 }
+                listener.onStepStart(TURN, step)
                 val firstRequired = if (requiredReceipts.isEmpty()) -1 else receipts.indexOfFirst { it.id in requiredReceipts }
                 val keepTail = if (firstRequired < 0) 0 else receipts.size - firstRequired
                 val result = ports.request(step, messages, keepTail)

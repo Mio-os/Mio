@@ -7,9 +7,8 @@ import com.mine.mio.core.domain.tool.BackgroundResultSink
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.workenv.WorkEnvEngine
 
-// 工作环境工具十四件套聚合（app ToolCatalog 唯一装配口）：文件八件 + shell + native_shell + bg 四件。
-// 工具名全前缀 workenv_；审批策略由工具定义和会话权限共同决定。
-// events = 后台作业完成事件总线（bg_run 终态投 AgentEvent）；null = 不发事件。
+// 跨平台工作环境工具十三件套聚合（文件八件 + 统一双轨 workenv_shell + 后台作业四件）。
+// 原生与可选容器统一由 workenv_shell / workenv_bg_run 的 target 参数（auto / native / container）路由分流。
 fun workenvTools(
     engine: WorkEnvEngine,
     selection: ChatSelection,
@@ -28,7 +27,6 @@ fun workenvTools(
         WorkEnvGlobTool(ctx),
         WorkEnvGrepTool(ctx),
         WorkEnvShellTool(ctx),
-        WorkEnvNativeShellTool(ctx),
         WorkEnvBgRunTool(ctx),
         WorkEnvBgStatusTool(ctx),
         WorkEnvBgOutputTool(ctx),

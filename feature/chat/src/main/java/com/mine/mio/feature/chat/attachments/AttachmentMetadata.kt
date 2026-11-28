@@ -38,7 +38,7 @@ private fun cachedMetadata(url: String): AttachmentMetadata? =
 
 private fun readAttachmentMetadata(url: String): AttachmentMetadata? {
     cachedMetadata(url)?.let { return it }
-    val path = AttachmentPaths.localPathOf(url) ?: return null
+    val path = AttachmentPaths.localPathOf(url) ?: url.takeIf { it.startsWith("/") } ?: return null
     val file = File(path)
     if (!file.isFile) return null
     val metadata = AttachmentMetadata(file.length())

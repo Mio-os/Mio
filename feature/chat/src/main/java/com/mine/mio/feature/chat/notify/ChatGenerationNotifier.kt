@@ -90,12 +90,6 @@ internal class ChatGenerationNotifier(
         }
     }
 
-    // 生成失败且用户看不见该会话 → 失败通知（看得见时调用方走 Snackbar）。
-    fun notifyFailure(sessionId: String?, text: String) {
-        Log.w(TAG, "[生成失败·无人在看] sessionId=$sessionId text=$text")
-        postDone(sessionId, app.getString(R.string.chat_notify_failed_title), text)
-    }
-
     // —— 进度条（聚合一条）——
 
     private suspend fun watchProgress() {

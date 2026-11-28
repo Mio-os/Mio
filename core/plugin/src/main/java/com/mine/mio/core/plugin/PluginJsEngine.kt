@@ -2,6 +2,8 @@ package com.mine.mio.core.plugin
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
 // 插件沙箱异常：可读中文失败态（超内存/超时/脚本错误/桥失败/环境不支持的统一出口）。
@@ -13,8 +15,8 @@ fun interface PluginBridge {
     suspend fun call(arguments: List<String>): String?
 }
 
-// 插件 JS 执行引擎抽象：生产环境由 AndroidJsSandboxEngine（Jetpack JavaScriptEngine / 跨进程 V8）实现，
-// 桌面 JVM 单测可按需注入替身引擎验证桥接、工具与生命周期契约。
+// 插件 JS 执行引擎抽象：Android 生产环境由 core:plugin-android 的 AndroidJsSandboxEngine（Jetpack JavaScriptEngine / 跨进程 V8）实现，
+// 桌面 / 服务器 JVM 环境由本模块的 NodeJsSandboxEngine（跨进程 Node.js V8）实现。
 interface PluginJsEngine : AutoCloseable {
 
     // 在隔离沙箱中加载 preamble + script，并执行目标表达式（支持同步或 async/Promise 返回值）。
@@ -70,8 +72,8 @@ interface PluginJsEngine : AutoCloseable {
     }
 }
 
-// 桌面 JVM 无 Android 引擎时的轻量静态预检（供非设备单测；生产环境一律走 AndroidJsSandboxEngine 真 V8 干跑）。
-internal object PluginStaticScriptChecker {
+// 轻量静态预检（供无 JS 引擎的纯静态测试；生产环境一律走真实 V8 干跑）。
+object PluginStaticScriptChecker {
     fun precheck(script: String, requiredFunctions: List<Pair<String, Boolean>>) {
         if (script.isBlank()) throw PluginException("main.js 不能为空")
         requiredFunctions.distinctBy { it.first }.forEach { (fnName, isTool) ->
@@ -87,10 +89,11 @@ internal object PluginStaticScriptChecker {
     }
 }
 
-// V8 Isolate 异步双向 RPC 协议编解码与脚本装配（供 AndroidJsSandboxEngine 复用，保持每文件 ≤ 300 行）。
-internal object PluginJsRpc {
+// V8 Isolate / Node.js 异步双向 RPC 协议编解码、脚本装配与公共预检（供 core:plugin 与 core:plugin-android 共用）。
+object PluginJsRpc {
     const val BRIDGE_PORT_NAME = "mio_bridge"
     const val NULL_SENTINEL = "__MIO_JS_NULL__"
+    private const val PRECHECK_TIMEOUT_MS = 10_000L
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -114,6 +117,40 @@ internal object PluginJsRpc {
             throw e
         } catch (e: Throwable) {
             json.encodeToString(Response.serializer(), Response(id = req.id, ok = false, error = e.message ?: e.javaClass.simpleName))
+        }
+    }
+
+    suspend fun precheckWith(
+        engine: PluginJsEngine,
+        script: String,
+        pluginId: String,
+        requiredFunctions: List<Pair<String, Boolean>>,
+        timeoutMs: Long = PRECHECK_TIMEOUT_MS,
+    ) {
+        if (script.isBlank()) throw PluginException("main.js 不能为空")
+        val checks = requiredFunctions.map { it.first }.distinct()
+            .joinToString(",") { fn -> """[${PluginJsEngine.jsStringLiteral(fn)}, typeof $fn]""" }
+        val probe = """(() => JSON.stringify([$checks].filter((p) => p[1] !== "function").map((p) => p[0])))()"""
+        val missingJson = try {
+            engine.execute(
+                script = script,
+                scriptName = "$pluginId/precheck.js",
+                bridges = emptyMap(),
+                preamble = PluginBridges.MIO_BRIDGE_PREAMBLE,
+                entryExpression = probe,
+                timeoutMs = timeoutMs,
+            ) ?: "[]"
+        } catch (e: PluginSandboxException) {
+            throw PluginException("main.js 预检失败：${e.message}")
+        }
+        val missing = runCatching {
+            json.decodeFromString(ListSerializer(String.serializer()), missingJson)
+        }.getOrDefault(emptyList())
+        if (missing.isNotEmpty()) {
+            val first = missing.first()
+            val isTool = requiredFunctions.firstOrNull { it.first == first }?.second == true
+            val label = if (isTool) "工具函数" else "运行钩子函数"
+            throw PluginException("main.js 缺少$label $first（JS 契约：须定义同名函数）")
         }
     }
 

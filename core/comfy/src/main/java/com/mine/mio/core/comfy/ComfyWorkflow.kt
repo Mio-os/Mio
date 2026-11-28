@@ -27,13 +27,13 @@ import kotlinx.serialization.json.*
     fun setInput(id: String, name: String, value: JsonElement): ComfyWorkflow =
         copy(nodes = nodes.with(id, node(id).with("inputs", inputs(id).with(name, value))))
 
-    fun add(type: String, point: NodePoint): ComfyWorkflow {
-        val spec = ComfyNodes.catalog.getValue(type)
+    fun add(type: String, point: NodePoint, defaults: JsonObject? = null): ComfyWorkflow {
+        val initialInputs = defaults ?: ComfyNodes.catalog.getValue(type).defaults
         val reserved = (original?.get("nodes") as? JsonArray).orEmpty().mapNotNull { it.jsonObject.text("id") } +
             parameters.flatMap { it.targets }.map { it.node } + nodes.keys
         val id = generateSequence((reserved.mapNotNull(String::toIntOrNull).maxOrNull() ?: 0) + 1) { it + 1 }
             .first { it.toString() !in nodes }.toString()
-        return copy(nodes = nodes.with(id, buildJsonObject { put("class_type", type); put("inputs", spec.defaults) }),
+        return copy(nodes = nodes.with(id, buildJsonObject { put("class_type", type); put("inputs", initialInputs) }),
             positions = positions + (id to point))
     }
 
@@ -117,4 +117,4 @@ fun JsonElement.linkSource(): String? = (this as? JsonArray)?.takeIf { it.size =
     ?.firstOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull }
 
 /** Request-local tool metadata. Credentials stay in the settings repository. */
-data class ComfyOffer(val profileId: String,val baseUrl: String,val graph: ComfyWorkflow)
+@Serializable data class ComfyOffer(val profileId: String,val baseUrl: String,val graph: ComfyWorkflow)

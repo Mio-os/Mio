@@ -382,4 +382,22 @@
     <string name="settings_media_testing">测试中…</string>
     <string name="provider_tab_video">视频生成</string>
     <string name="provider_add_video">添加视频配置</string>
+    <string name="settings_server_nodes">服务器节点</string>
+    <string name="settings_server_nodes_desc">连接本机或远端服务</string>
+    <string name="settings_server_node_local_section">本机</string>
+    <string name="settings_server_node_local">本机</string>
+    <string name="settings_server_node_local_desc">本机独立数据</string>
+    <string name="settings_server_node_active">当前使用中</string>
+    <string name="settings_server_node_remote_section">远端节点</string>
+    <string name="settings_server_nodes_empty">暂无</string>
+    <string name="settings_server_node_add">添加节点</string>
+    <string name="settings_server_node_edit">编辑节点</string>
+    <string name="settings_server_node_delete">删除</string>
+    <string name="settings_server_node_switch">切换</string>
+    <string name="settings_server_node_cancel">取消</string>
+    <string name="settings_server_node_name">名称</string>
+    <string name="settings_server_node_url">地址</string>
+    <string name="settings_server_node_token">令牌</string>
+    <string name="settings_server_node_token_saved">已加密保存，留空不变</string>
+    <string name="settings_server_node_test">测试连接</string>
 </resources>

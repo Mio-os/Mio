@@ -37,6 +37,7 @@ internal fun WorkEnvConfigTab(
     extensionActions: WorkEnvExtensionActions = WorkEnvExtensionActions(),
 ) {
     val topInset = LocalSettingsTabsTopInset.current
+    val supportsContainer = uiState.capability?.supportsContainer ?: true
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -57,68 +58,72 @@ internal fun WorkEnvConfigTab(
                     )
                 },
             )
-            // ① 容器状态 / 容器镜像 / 胶囊 = 镜像展示名
-            item(
-                headlineContent = { Text(stringResource(R.string.workenv_config_container_status)) },
-                supportingContent = {
-                    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                        Text(
-                            text = stringResource(R.string.workenv_config_container_info),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.textColors.secondary,
-                        )
-                        when {
-                            // 装中：胶囊位让给进度条
-                            uiState.containerInstalling -> ProgressBody(uiState.containerStatus)
-                            // 已装：胶囊 = 镜像展示名
-                            uiState.containerReady -> WideCapsule(
-                                text = containerImage(uiState.containerStatus),
-                                noneText = stringResource(R.string.workenv_config_none),
-                            )
-                            // 未创建 / 损坏：按钮占位
-                            else -> WideCapsule(
-                                text = null,
-                                noneText = stringResource(R.string.workenv_config_none),
-                            )
-                        }
-                        // 损坏原因单独一行
-                        (uiState.containerStatus as? LinuxEnvStatus.Broken)?.let { broken ->
+            if (supportsContainer) {
+                // ① 容器状态 / 容器镜像 / 胶囊 = 镜像展示名
+                item(
+                    headlineContent = { Text(stringResource(R.string.workenv_config_container_status)) },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                             Text(
-                                text = stringResource(R.string.workenv_config_broken, broken.reason),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.textColors.danger,
+                                text = stringResource(R.string.workenv_config_container_info),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.textColors.secondary,
+                            )
+                            when {
+                                // 装中：胶囊位让给进度条
+                                uiState.containerInstalling -> ProgressBody(uiState.containerStatus)
+                                // 已装：胶囊 = 镜像展示名
+                                uiState.containerReady -> WideCapsule(
+                                    text = containerImage(uiState.containerStatus),
+                                    noneText = stringResource(R.string.workenv_config_none),
+                                )
+                                // 未创建 / 损坏：按钮占位
+                                else -> WideCapsule(
+                                    text = null,
+                                    noneText = stringResource(R.string.workenv_config_none),
+                                )
+                            }
+                            // 损坏原因单独一行
+                            (uiState.containerStatus as? LinuxEnvStatus.Broken)?.let { broken ->
+                                Text(
+                                    text = stringResource(R.string.workenv_config_broken, broken.reason),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.textColors.danger,
+                                )
+                            }
+                        }
+                    },
+                )
+                // ② 绑定容器 / 容器路径 / 胶囊 = 路径
+                item(
+                    onClick = if (uiState.containerReady) null else onInstallClick,
+                    // 已有容器 ⇒ 长按重装
+                    onLongClick = if (uiState.containerReady) onReinstallClick else null,
+                    headlineContent = { Text(stringResource(R.string.workenv_config_bind_title)) },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                            Text(
+                                text = stringResource(R.string.workenv_config_path_label),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.textColors.secondary,
+                            )
+                            WideCapsule(
+                                text = uiState.containerPath.takeIf { uiState.containerReady },
+                                noneText = stringResource(R.string.workenv_config_not_created),
                             )
                         }
-                    }
-                },
-            )
-            // ② 绑定容器 / 容器路径 / 胶囊 = 路径
-            item(
-                onClick = if (uiState.containerReady) null else onInstallClick,
-                // 已有容器 ⇒ 长按重装
-                onLongClick = if (uiState.containerReady) onReinstallClick else null,
-                headlineContent = { Text(stringResource(R.string.workenv_config_bind_title)) },
-                supportingContent = {
-                    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                        Text(
-                            text = stringResource(R.string.workenv_config_path_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.textColors.secondary,
-                        )
-                        WideCapsule(
-                            text = uiState.containerPath.takeIf { uiState.containerReady },
-                            noneText = stringResource(R.string.workenv_config_not_created),
-                        )
-                    }
-                },
-            )
+                    },
+                )
+            }
         }
-        uiState.containerError?.let { text ->
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.textColors.danger,
-            )
+        if (supportsContainer) {
+            uiState.containerError?.let { text ->
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.textColors.danger,
+                )
+            }
         }
         WorkEnvExtensionSection(
             uiState = uiState,

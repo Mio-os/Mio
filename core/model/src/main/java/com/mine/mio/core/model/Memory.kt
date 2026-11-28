@@ -1,9 +1,13 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
 // 记忆域模型（纯数据）；markdown 解析/拼装住 core:memory 实现层
 enum class MemoryScopeType { SESSION, ASSISTANT, GLOBAL }
 
 // 一个记忆作用域：GLOBAL（id 恒空串）/ SESSION（id = 会话 id）/ ASSISTANT（id = 助手 id）
+@Serializable
 data class MemoryScope(
     val type: MemoryScopeType,
     val id: String = "",
@@ -20,6 +24,7 @@ enum class MemoryCategory { PROFILE, COMPREHENSIVE }
 
 // 记忆库里的一个文件：级 + 栏 + 名 + 内容；name = 显示标题，content = 模型读写的唯一真身；
 // version = SHA-256(content) 前 12 hex（乐观锁）；pinned/sortOrder 只影响注入池拼池
+@Serializable
 data class MemoryFile(
     val category: MemoryCategory,
     val name: String,
@@ -49,12 +54,19 @@ data class MemoryFile(
 }
 
 // 记忆写操作结果（乐观锁三态）
+@Serializable
 sealed interface MemoryWriteResult {
     // file 为 null 表示文件已删除
+    @Serializable
+    @SerialName("success")
     data class Success(val file: MemoryFile?) : MemoryWriteResult
 
     // 版本对不上；current 是最新文件（供模型同轮合并重试），null = 文件不存在
+    @Serializable
+    @SerialName("conflict")
     data class Conflict(val current: MemoryFile?) : MemoryWriteResult
 
+    @Serializable
+    @SerialName("rejected")
     data class Rejected(val reason: String) : MemoryWriteResult
 }

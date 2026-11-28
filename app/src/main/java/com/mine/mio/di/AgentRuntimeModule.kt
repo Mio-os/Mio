@@ -142,14 +142,16 @@ internal val agentRuntimeModule = module {
     }
     single<com.mine.mio.core.domain.session.HistoryRuns> { com.mine.mio.core.kernel.KernelHistoryRuns(get()) }
     single<AgentKernel> { get<AgentRuntime>().kernel }
-    single<SessionSendCommands> { RuntimeSessionSend(get(), get(), get()) }
-    single<com.mine.mio.core.domain.session.AgentPresentation> {
+    single { RuntimeSessionSend(get(), get(), get()) }
+    single<SessionSendCommands> { get<RuntimeSessionSend>() }
+    single {
         com.mine.mio.core.runtime.RuntimePresentation(get(), get<com.mine.mio.core.runtime.RuntimeInteractions>()::awaitingConfirmation, get<RuntimeAutomationTurns>().activeRuns)
     }
-    single<com.mine.mio.core.domain.session.AgentCommands> {
-        com.mine.mio.core.runtime.RuntimeAgentCommands(get(), get(), get(), get(), get(), get(), get(), get())
-    }
-    single<com.mine.mio.core.domain.session.AgentQueries> { com.mine.mio.core.runtime.RuntimeAgentQueries(get()) }
+    single<com.mine.mio.core.domain.session.AgentPresentation> { get<com.mine.mio.core.runtime.RuntimePresentation>() }
+    single { com.mine.mio.core.runtime.RuntimeAgentCommands(get(), get(), get(), get(), get(), get(), get(), get()) }
+    single<com.mine.mio.core.domain.session.AgentCommands> { get<com.mine.mio.core.runtime.RuntimeAgentCommands>() }
+    single { com.mine.mio.core.runtime.RuntimeAgentQueries(get()) }
+    single<com.mine.mio.core.domain.session.AgentQueries> { get<com.mine.mio.core.runtime.RuntimeAgentQueries>() }
     single { com.mine.mio.core.runtime.RuntimeInteractions(get(), get(), get()) }
     single<com.mine.mio.core.domain.session.AgentInteractions> { get<com.mine.mio.core.runtime.RuntimeInteractions>() }
     single { SessionLifecycle(get(), get(), get(), get(), get(), get(), get(), get()) }

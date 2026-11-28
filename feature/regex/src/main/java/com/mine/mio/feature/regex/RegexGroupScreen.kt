@@ -100,7 +100,7 @@ internal fun RegexGroupScreenContent(
                 )
             }
         },
-        contentScrollable = uiState.groups.isNotEmpty(),
+        contentScrollable = !uiState.loaded || uiState.groups.isNotEmpty(),
     ) {
         RegexGroupBody(uiState = uiState, onGroupClick = onGroupClick, onMore = { menuFor = it })
     }
@@ -115,7 +115,11 @@ fun RegexGroupBody(
     // true = 页签形态：本件自建滚动 + 悬浮页签条底部避让；独立页由 SettingsPage 骨架滚
     scrollable: Boolean = false,
 ) {
-    if (uiState.groups.isEmpty()) {
+    if (!uiState.loaded) {
+        com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
+            scrollable = scrollable,
+        )
+    } else if (uiState.groups.isEmpty()) {
         EmptyStateHint(
             text = stringResource(R.string.regex_group_empty),
             modifier = Modifier.fillMaxSize(),
@@ -128,6 +132,7 @@ fun RegexGroupBody(
                 .then(
                     if (scrollable) {
                         Modifier
+                            .fillMaxSize()
                             .verticalScroll(rememberScrollState())
                             .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance)
                     } else {

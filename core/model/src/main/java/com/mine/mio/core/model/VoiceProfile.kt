@@ -1,12 +1,17 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.Serializable
+
 // 语音配置方向：合成（TTS）/ 识别（ASR）
+@Serializable
 enum class VoiceKind { TTS, ASR }
 
+@Serializable
 enum class TtsPlaybackMode { Batch, Streaming }
 
 // 一条语音配置的领域视图（存储 = provider + model，本类不落盘；秘密只准住 provider.api_key）
 // 每条 = 一套可挂载的语音服务；kind 决定它出现在哪个页签
+@Serializable
 data class VoiceProfile(
     val id: String,
     // 展示名（用户自取）；空则由界面兜底为模型名

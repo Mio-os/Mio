@@ -137,6 +137,11 @@ class FollowStateTest {
         // 模拟展开长思考把底边推出脱离带，再收起回到不足一屏（非手势滚动）
         s.onExpansion(600f)
         assertFalse(s.isFollowing)
+        // 收起中途 overhang 仍大于 0.5px（即使已落入 12dp 手势复跟带）绝不能提前复跟触发向下补滚
+        s.onLayout(30f)
+        assertFalse(s.isFollowing)
+        s.onLayout(10f)
+        assertFalse(s.isFollowing)
         s.onLayout(-200f)
         assertTrue(s.isFollowing)
     }

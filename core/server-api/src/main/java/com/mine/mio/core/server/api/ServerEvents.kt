@@ -1,0 +1,154 @@
+package com.mine.mio.core.server.api
+
+import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.GenerationStats
+import com.mine.mio.core.model.Goal
+import com.mine.mio.core.model.SessionPermissionState
+import com.mine.mio.core.model.TodoItem
+import com.mine.mio.core.model.TokenUsage
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+object InvalidateScopes {
+    const val ALL = "all"
+    const val PROVIDERS = "providers"
+    const val MODELS = "models"
+    const val ASSISTANTS = "assistants"
+    const val SESSIONS = "sessions"
+    const val MESSAGES = "messages"
+    const val CONFIG = "config"
+    const val SELECTION = "selection"
+    const val WORKENV = "workenv"
+    const val KNOWLEDGE = "knowledge"
+    const val MEMORY = "memory"
+    const val PRESETS = "presets"
+    const val WORLDBOOKS = "worldbooks"
+    const val REGEX = "regex"
+    const val SKILLS = "skills"
+    const val MCP = "mcp"
+    const val FLOWS = "flows"
+    const val AUTOMATIONS = "automations"
+    const val PLUGINS = "plugins"
+    const val MEDIA = "media"
+    const val TOOLS = "tools"
+    const val WEB_SEARCH = "web_search"
+    const val LINUX_ENV = "linux_env"
+    const val NET_LOG = "net_log"
+    const val VOICE = "voice"
+    const val IMAGE_GEN = "image_gen"
+    const val VIDEO_GEN = "video_gen"
+}
+
+@Serializable
+data class ServerEventEnvelope(
+    val seq: Long,
+    val timestampMs: Long,
+    val event: ServerEvent,
+)
+
+@Serializable
+sealed interface ServerEvent {
+    @Serializable
+    @SerialName("heartbeat")
+    data class Heartbeat(val serverTimeMs: Long) : ServerEvent
+
+    @Serializable
+    @SerialName("invalidate")
+    data class Invalidate(
+        val scope: String,
+        val id: String? = null,
+    ) : ServerEvent
+
+    @Serializable
+    @SerialName("display_started")
+    data class DisplayStarted(
+        val sessionId: String,
+        val replyId: String? = null,
+    ) : ServerEvent
+
+    @Serializable
+    @SerialName("display_ended")
+    data class DisplayEnded(
+        val sessionId: String,
+        val replyId: String? = null,
+    ) : ServerEvent
+
+    @Serializable
+    @SerialName("display_failed")
+    data class DisplayFailed(
+        val sessionId: String,
+        val message: String,
+        val runId: String? = null,
+    ) : ServerEvent
+
+    @Serializable
+    @SerialName("display_parts")
+    data class DisplayParts(
+        val sessionId: String,
+        val replyId: String? = null,
+        val parts: List<ChatMessagePart>,
+    ) : ServerEvent
+
+    @Serializable
+    @SerialName("display_stats")
+    data class DisplayStats(
+        val sessionId: String,
+        val replyId: String? = null,
+        val usage: TokenUsage,
+        val stats: GenerationStats,
+    ) : ServerEvent
+
+    @Serializable
+    @SerialName("terminal")
+    data class Terminal(
+        val sessionId: String,
+        val runId: String,
+        val kind: String,
+        val replyId: String? = null,
+        val message: String? = null,
+    ) : ServerEvent
+
+    @Serializable
+    @SerialName("live_state")
+    data class LiveState(
+        val sessionId: String,
+        val running: Boolean,
+        val live: LiveViewDto? = null,
+        val goal: Goal? = null,
+    ) : ServerEvent
+
+    @Serializable
+    @SerialName("interactions")
+    data class InteractionsSnapshot(
+        val sessionId: String,
+        val approvals: List<ToolApprovalDto> = emptyList(),
+        val questions: List<PendingQuestionDto> = emptyList(),
+    ) : ServerEvent
+
+    @Serializable
+    @SerialName("permission_state")
+    data class PermissionState(
+        val sessionId: String,
+        val state: SessionPermissionState,
+    ) : ServerEvent
+
+    @Serializable
+    @SerialName("pending_queue")
+    data class PendingQueueState(
+        val sessionId: String,
+        val items: List<PendingMessageDto> = emptyList(),
+    ) : ServerEvent
+
+    @Serializable
+    @SerialName("todo_state")
+    data class TodoState(
+        val sessionId: String,
+        val items: List<TodoItem> = emptyList(),
+    ) : ServerEvent
+
+    @Serializable
+    @SerialName("session_snapshot")
+    data class SessionSnapshot(
+        val snapshot: SessionSnapshotDto,
+    ) : ServerEvent
+}

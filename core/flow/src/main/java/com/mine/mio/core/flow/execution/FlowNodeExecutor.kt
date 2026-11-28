@@ -146,8 +146,8 @@ internal class FlowMainListener(
     override fun onTools(turn: Int, step: Int, count: Int) = parent.onTools(turn, step, count)
     override fun onRetry(attempt: Int, maxAttempts: Int, reason: String, delayMs: Long) =
         parent.onRetry(attempt, maxAttempts, reason, delayMs)
-    override fun onFirstToken() { if (visible) parent.onFirstToken() }
-    override fun onRoundAwaiting() { if (visible) parent.onRoundAwaiting() }
+    override fun onFirstToken() = parent.onFirstToken()
+    override fun onRoundAwaiting() = parent.onRoundAwaiting()
     override fun onPartsSnapshot(parts: List<ChatMessagePart>) { if (visible) parent.onPartsSnapshot(parts) }
     override fun onTextDelta(text: String) { if (visible) parent.onTextDelta(text) }
     override fun onOutputReady(text: String, artifacts: List<RunOutputArtifact>) {

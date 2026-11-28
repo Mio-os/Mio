@@ -12,11 +12,11 @@ data class RootfsImageSpec(
     val sizeBytes: Long,
 )
 
-// rootfs 注册表：内置官方镜像常量（首版单条目 Alpine 3.24.2，四源 failover，tuna 末位兜底）。
+// rootfs 注册表：内置官方镜像常量（单条目 Alpine 3.24.4，四源 failover，tuna 末位兜底）。
 // ABI 收敛：只登记 aarch64，其余 ABI specFor = null（安装链自然拒绝）。
 object RootfsRegistry {
 
-    private const val ALPINE_VERSION = "3.24.2"
+    private const val ALPINE_VERSION = "3.24.4"
     private const val ALPINE_BRANCH = "v3.24"
 
     // failover 顺序 = 官方主源 → 国内镜像（tuna 末位兜底）
@@ -30,8 +30,8 @@ object RootfsRegistry {
     val specs: List<RootfsImageSpec> = listOf(
         alpineSpec(
             abi = "aarch64",
-            sha256 = "9bf70a7f18ea44094cbb5f70c58f9af129c8214745743db0e68e5502cc2ce773",
-            sizeBytes = 4_028_030L,
+            sha256 = "4b14c18f7e90a063b61462ea1462a5732c154bf6adad594974fe6487cd98a8de",
+            sizeBytes = 4_029_843L,
         ),
     )
 

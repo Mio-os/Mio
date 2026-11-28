@@ -9,7 +9,10 @@ import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.workenv.WorkEnvEngine
 import com.mine.mio.core.workenv.permissionEnvironment
 import com.mine.mio.core.domain.tool.ToolCallContext
-import com.mine.mio.core.workenv.filecore.RootResolver
+import com.mine.mio.core.model.WorkEnvKind
+import com.mine.mio.core.workenv.env.EnvironmentDescriptor
+import com.mine.mio.core.workenv.env.EnvironmentPathPolicy
+import com.mine.mio.core.workenv.env.ResolvedPath
 import com.mine.mio.core.workenv.filecore.WorkEnvFileException
 import com.mine.mio.core.workenv.linuxenv.WorkEnvShellException
 import kotlinx.coroutines.CancellationException
@@ -38,21 +41,22 @@ class WorkEnvToolContext(
         // envId 供 shell 工具与审批放行键消费；dir = workspace 根；external = 外部根（未开启 = null）
         class Ok internal constructor(
             val envId: String,
+            val kind: WorkEnvKind,
             val dir: File,
             val envName: String,
             val external: File? = null,
             val externalError: String? = null,
             val environment: com.mine.mio.core.domain.tool.PermissionEnvironment,
-            internal val paths: RootResolver,
+            internal val paths: EnvironmentPathPolicy,
             val cwd: String,
             val cwdFile: File?,
+            val descriptor: EnvironmentDescriptor,
         ) : Root {
 
-            fun shellCwd(raw: String?): String {
-                if (raw?.startsWith("/") == true) return raw
-                if (cwdFile == null) throw WorkEnvFileException(INVALID_CWD)
-                return if (raw.isNullOrBlank()) cwd else cwd.trimEnd('/') + "/" + raw
-            }
+            fun shellCwd(raw: String?): String = shellCwdResolved(raw).first
+
+            fun shellCwdResolved(raw: String?): Pair<String, File?> =
+                paths.resolveShellCwd(cwd, cwdFile, raw)
         }
 
         data class Err(val content: ToolResultContent) : Root
@@ -73,16 +77,47 @@ class WorkEnvToolContext(
             ?: return Root.Err(err("当前未选中助手，无法操作工作环境。"))
         val workenvId = runtime.config.workenvId
         if (workenvId.isBlank()) {
-            return Root.Err(err("当前运行未绑定工作区，请在「绑定」页选择。"))
+            val roots = engine.defaultNativeRoots()
+            val resolvedDir = roots.paths.directory(runtime.config.workspaceCwd)
+            val cwd = resolvedDir?.first ?: roots.paths.defaultCwd
+            val cwdFile = resolvedDir?.second ?: roots.workspace
+            return Root.Ok(
+                envId = "",
+                kind = roots.kind,
+                dir = roots.workspace,
+                envName = "默认原生环境",
+                external = roots.external,
+                externalError = roots.externalError,
+                environment = com.mine.mio.core.domain.tool.PermissionEnvironment(
+                    bindingId = runtime.config.workspaceBindingId,
+                ),
+                paths = roots.paths,
+                cwd = cwd,
+                cwdFile = cwdFile,
+                descriptor = roots.descriptor,
+            )
         }
         val env = engine.store.getById(workenvId)
             ?: return Root.Err(err("绑定的工作环境已删除，请在「绑定」页重新绑定。"))
         val roots = engine.roots(workenvId)
             ?: return Root.Err(err("绑定的工作环境已删除，请在「绑定」页重新选择。"))
-        val cwd = runtime.config.workspaceCwd
-        val cwdFile = roots.paths.directory(cwd)?.second
+        val resolvedDir = roots.paths.directory(runtime.config.workspaceCwd)
+        val cwd = resolvedDir?.first ?: runtime.config.workspaceCwd
+        val cwdFile = resolvedDir?.second
         val environment = roots.permissionEnvironment(workenvId).copy(bindingId = runtime.config.workspaceBindingId)
-        return Root.Ok(workenvId, roots.workspace, env.name, roots.external, roots.externalError, environment, roots.paths, cwd, cwdFile)
+        return Root.Ok(
+            envId = workenvId,
+            kind = roots.kind,
+            dir = roots.workspace,
+            envName = env.name,
+            external = roots.external,
+            externalError = roots.externalError,
+            environment = environment,
+            paths = roots.paths,
+            cwd = cwd,
+            cwdFile = cwdFile,
+            descriptor = roots.descriptor,
+        )
     }
 
     suspend fun resolveRoot(call: ToolCallContext, shell: Boolean = false): Root {
@@ -90,9 +125,14 @@ class WorkEnvToolContext(
         if (root !is Root.Ok) return root
         val environment = root.environment
         val pinned = call.workspaceConfig
-        if (pinned != null && (pinned.workenvId != root.envId || pinned.workspaceBindingId != environment.bindingId || pinned.workspaceCwd != root.cwd ||
-                call.workspace?.files?.isCurrent() == false)) {
-            return Root.Err(err("运行所绑定的工作目录已变更，请重新发起操作。"))
+        if (pinned != null) {
+            val pinnedCwd = root.paths.directory(pinned.workspaceCwd)?.first ?: pinned.workspaceCwd
+            if (pinned.workenvId != root.envId ||
+                (pinned.workenvId.isNotBlank() && (pinned.workspaceBindingId != environment.bindingId ||
+                    pinnedCwd != root.cwd || call.workspace?.files?.isCurrent() == false))
+            ) {
+                return Root.Err(err("运行所绑定的工作目录已变更，请重新发起操作。"))
+            }
         }
         if (call.permissionEnvironment != null && call.permissionEnvironment != environment) {
             return Root.Err(err("工作区授权已变更，请重新发起操作。"))
@@ -109,8 +149,8 @@ class WorkEnvToolContext(
         return root
     }
 
-    fun resolvePath(root: Root.Ok, raw: String): RootResolver.Resolved {
-        if (root.cwdFile == null && !RootResolver.isExplicit(raw)) throw WorkEnvFileException(INVALID_CWD)
+    fun resolvePath(root: Root.Ok, raw: String): ResolvedPath {
+        if (root.cwdFile == null && !root.paths.isExplicit(raw)) throw WorkEnvFileException(INVALID_CWD)
         return root.paths.resolve(root.cwd, raw)
     }
 

@@ -198,7 +198,7 @@ fun SegmentTabRow(
                         val s = lerp(1f, GlassLabelScale, pressProgress.value)
                         scaleX = s; scaleY = s
                     }) {
-                        SegmentLabelStrip(tabs, pos, stripOffset, slotDp, hitStart, visible, onSelect = null)
+                        SegmentLabelStrip(tabs, selected, pos, stripOffset, slotDp, hitStart, visible, onSelect = null)
                     }
                 }
             }
@@ -236,7 +236,7 @@ fun SegmentTabRow(
                     )
                 }
 
-                SegmentLabelStrip(tabs, pos, stripOffset, slotDp, hitStart, visible, onSelect = onSelectTracked)
+                SegmentLabelStrip(tabs, selected, pos, stripOffset, slotDp, hitStart, visible, onSelect = onSelectTracked)
 
                 if (tabsBackdrop != null && combinedBackdrop != null) {
                     Box(

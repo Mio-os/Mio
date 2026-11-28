@@ -1,33 +1,44 @@
 package com.mine.mio.core.repository.generation
 
 import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.mine.mio.core.database.db.VideoDatabase
-import com.mine.mio.core.domain.generation.*
-import com.mine.mio.core.domain.repository.*
-import com.mine.mio.core.model.generation.VideoProtocol
+import com.mine.mio.core.domain.generation.RemoteVideo
+import com.mine.mio.core.domain.generation.VideoGateway
+import com.mine.mio.core.domain.generation.VideoHttpFailure
+import com.mine.mio.core.domain.generation.VideoPhase
+import com.mine.mio.core.domain.repository.VideoAccess
+import com.mine.mio.core.domain.repository.VideoProfileRepository
 import com.mine.mio.core.model.generation.VideoProfile
+import com.mine.mio.core.model.generation.VideoProtocol
 import com.mine.mio.core.network.imagegen.advanced.ImageTestServer
 import com.mine.mio.core.network.imagegen.advanced.reply
 import com.mine.mio.core.network.videogen.VideoNetworkGateway
-import kotlinx.coroutines.*
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
-import org.junit.*
-import org.junit.Assert.*
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], manifest = Config.NONE)
 class VideoTaskRecoveryTest {
-    private val context get() = RuntimeEnvironment.getApplication()
+    @TempDir lateinit var dir: File
     private lateinit var db: VideoDatabase
-    private val root get() = context.filesDir.resolve("videos")
+    private val root get() = dir.resolve("videos")
+    private val cacheDir get() = dir.resolve("cache").apply { mkdirs() }
     private var clock = 1L
     private val clip by lazy { File(System.getProperty("mio.fixture.mp4")).readBytes() }
     private var profile = VideoProfile("id", "Seedance", wireId = "doubao-seedance-2-0-260128")
@@ -52,12 +63,26 @@ class VideoTaskRecoveryTest {
         }
         override suspend fun download(url: String, destination: File) = destination.writeBytes(clip)
     }
-    private fun open() = Room.databaseBuilder(context, VideoDatabase::class.java, "video.db").allowMainThreadQueries().build()
-    private fun reopen() { db.close(); db = open() }
-    @Before fun setup() { db = open() }
-    @After fun cleanup() { db.close(); context.deleteDatabase("video.db"); root.deleteRecursively() }
-    private fun service(gateway: VideoGateway = remote) = VideoTasks(db.tasks(), profiles, gateway,
-        VideoWorkFiles(root, context.cacheDir) { require(it.readBytes().contentEquals(clip)); VideoMetadata(1000, 32, 32) }) { clock }
+
+    private fun open(): VideoDatabase = Room.databaseBuilder<VideoDatabase>(File(dir, "video.db").absolutePath)
+        .setDriver(BundledSQLiteDriver())
+        .build()
+
+    private fun reopen() {
+        db.close()
+        db = open()
+    }
+
+    @BeforeEach fun setup() { db = open() }
+    @AfterEach fun cleanup() { db.close() }
+
+    private fun service(gateway: VideoGateway = remote) = VideoTasks(
+        db.tasks(), profiles, gateway,
+        VideoWorkFiles(root, cacheDir) {
+            require(it.readBytes().contentEquals(clip))
+            VideoMetadata(1000, 32, 32)
+        },
+    ) { clock }
 
     @Test fun incompleteCloudProfilesFailAtSubmissionBeforeEnqueuing() = runBlocking {
         val tasks = service()
@@ -76,7 +101,6 @@ class VideoTaskRecoveryTest {
 
     @Test fun seedanceSurvivesDatabaseReopensAndPublishesOnce() = verifyRecovery(VideoProtocol.SEEDANCE)
     @Test fun aliyunSurvivesDatabaseReopensAndPublishesOnce() = verifyRecovery(VideoProtocol.HAPPYHORSE)
-
     @Test fun comfyTracksSameJobAcrossDatabaseReopens() = verifyRecovery(VideoProtocol.COMFYUI)
 
     private fun verifyRecovery(protocol: VideoProtocol) = runBlocking(Dispatchers.IO) {
@@ -95,12 +119,12 @@ class VideoTaskRecoveryTest {
                         "/prompt" -> { posts.incrementAndGet(); """{"prompt_id":"cgt-1"}""" }
                         "/history/cgt-1" -> if (gets.incrementAndGet() < 3) "{}" else
                             """{"cgt-1":{"status":{"status_str":"success"},"outputs":{"2":{"images":[{"filename":"result.mp4","type":"output"}]}}}}"""
-                        "/queue" -> if (gets.get()==1) """{"queue_pending":[[0,"cgt-1",{},{}]],"queue_running":[]}""" else
+                        "/queue" -> if (gets.get() == 1) """{"queue_pending":[[0,"cgt-1",{},{}]],"queue_running":[]}""" else
                             """{"queue_pending":[],"queue_running":[[0,"cgt-1",{},{}]]}"""
-                        "/view" -> { downloads.incrementAndGet(); exchange.reply(200,clip); return@ImageTestServer }
+                        "/view" -> { downloads.incrementAndGet(); exchange.reply(200, clip); return@ImageTestServer }
                         else -> error("unexpected route")
                     }
-                    exchange.reply(200,body.toByteArray())
+                    exchange.reply(200, body.toByteArray())
                     return@ImageTestServer
                 }
                 val json = if (exchange.requestMethod == "POST") {
@@ -121,9 +145,9 @@ class VideoTaskRecoveryTest {
                 exchange.reply(200, json.toByteArray())
             }.use { api ->
                 profile = if (protocol == VideoProtocol.HAPPYHORSE) VideoProfile("id", "阿里云", api.url, "happyhorse-1.1-t2v", protocol = protocol)
-                else if (protocol == VideoProtocol.COMFYUI) profile.copy(baseUrl=api.url,protocol=protocol,workflow=
+                else if (protocol == VideoProtocol.COMFYUI) profile.copy(baseUrl = api.url, protocol = protocol, workflow =
                     com.mine.mio.core.comfy.WorkflowImport.read("""{"1":{"class_type":"Caption","inputs":{"text":""}},"2":{"class_type":"SaveVideo","inputs":{"video":["1",0]}}}""")
-                        .copy(parameters=listOf(com.mine.mio.core.comfy.ComfyParameter("prompt","string",listOf(com.mine.mio.core.comfy.ComfyField("1","text"))))))
+                        .copy(parameters = listOf(com.mine.mio.core.comfy.ComfyParameter("prompt", "string", listOf(com.mine.mio.core.comfy.ComfyField("1", "text"))))))
                 else profile.copy(baseUrl = api.url + "/api/v3")
                 val (tls, trust) = ImageTestServer.tls
                 val gateway = VideoNetworkGateway(OkHttpClient.Builder().sslSocketFactory(tls.socketFactory, trust).build())
@@ -141,7 +165,9 @@ class VideoTaskRecoveryTest {
                 assertEquals("mio-video://v1/${task.id}", task.reference)
                 assertArrayEquals(clip, queue.file(task)!!.readBytes())
                 assertFalse(queue.processDue())
-                assertEquals(1, posts.get()); assertEquals(3, gets.get()); assertEquals(1, downloads.get())
+                assertEquals(1, posts.get())
+                assertEquals(3, gets.get())
+                assertEquals(1, downloads.get())
                 assertNull(queue.find(task.id, "another"))
                 queue.removeWork(task.id)
                 reopen()
@@ -189,16 +215,11 @@ class VideoTaskRecoveryTest {
 
     @Test fun validatedLocalMp4NeedsReadableVideoTrack() = runBlocking(Dispatchers.IO) {
         val id = java.util.UUID.randomUUID().toString()
-        val files = VideoWorkFiles(root, context.cacheDir)
+        val files = VideoWorkFiles(root, cacheDir)
         assertTrue(runCatching { files.publish(id) { it.writeText("html") } }.isFailure)
-        assertTrue(runCatching { files.publish(id) { it.writeBytes(clip) } }.isFailure)
-        val path = root.resolve(".staging/$id.part").path
-        val format = android.media.MediaFormat.createVideoFormat("video/avc", 32, 32).apply {
-            setLong(android.media.MediaFormat.KEY_DURATION, 1_000_000)
-        }
-        org.robolectric.shadows.ShadowMediaExtractor.addTrack(org.robolectric.shadows.util.DataSource.toDataSource(path), format, clip)
         assertTrue(runCatching { files.publish(id) { it.writeBytes(clip.copyOf(clip.size - 10)) } }.isFailure)
-        assertEquals(VideoMetadata(1000L, 32, 32), files.publish(id) { it.writeBytes(clip) })
+        val meta = files.publish(id) { it.writeBytes(clip) }
+        assertTrue(meta.durationMs > 0 && meta.width > 0 && meta.height > 0)
         assertArrayEquals(clip, files.file(id).readBytes())
     }
 

@@ -1,7 +1,10 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.Serializable
+
 // 正则脚本（ST regex extension）：对提示词 / 消息做查找替换；三来源（预设内置/全局/助手级）用列区分
 // 组概念仅存在于全局级（groupId 归属 RegexGroup）；placement 决定在管线哪一步生效
+@Serializable
 data class RegexScript(
     val id: String,
     val name: String,

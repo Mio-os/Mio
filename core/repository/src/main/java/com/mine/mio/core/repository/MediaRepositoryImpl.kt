@@ -1,8 +1,7 @@
 package com.mine.mio.core.repository
 
-import android.content.Context
-import android.util.AtomicFile
 import com.mine.mio.core.database.dao.MessagePartDao
+import com.mine.mio.core.datastore.SyncMirrorPrefs
 import com.mine.mio.core.domain.attachment.ImageBytes
 import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.domain.repository.MediaSettings
@@ -12,34 +11,59 @@ import com.mine.mio.core.model.Provider
 import com.mine.mio.core.network.media.MediaGatewayClient
 import com.mine.mio.core.network.media.R2Signer
 import com.mine.mio.core.repository.security.ApiKeyCipher
-import java.net.URI
-import java.io.File
-import java.io.OutputStream
-import java.security.MessageDigest
+import com.mine.mio.core.repository.util.AtomicFileIo
+import com.mine.mio.core.repository.util.ImageBoundsDecoder
+import com.mine.mio.core.repository.util.MediaContentReader
+import com.mine.mio.core.repository.util.NoOpImageBoundsDecoder
+import com.mine.mio.core.repository.util.NoOpMediaContentReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.io.File
+import java.io.OutputStream
+import java.net.URI
+import java.security.MessageDigest
 
 internal class MediaRepositoryImpl(
-    context: Context,
+    filesDir: File,
+    noBackupDir: File,
+    private val prefs: SyncMirrorPrefs,
     private val cipher: ApiKeyCipher,
     messageParts: MessagePartDao,
     providers: ProviderRepository,
     models: ModelRepository,
+    contentReader: MediaContentReader = NoOpMediaContentReader,
+    boundsDecoder: ImageBoundsDecoder = NoOpImageBoundsDecoder,
 ) : MediaRepository {
+    private val prefsFile = MediaOutboundSettings.MEDIA_SETTINGS_PREFS
     private val client = MediaGatewayClient()
     private val r2 = R2MediaStore()
-    private val preferences = context.getSharedPreferences("media_settings", Context.MODE_PRIVATE)
-    private val credentials = AtomicFile(File(context.noBackupFilesDir, "media-credentials.json"))
+    private val credentialsLock = Any()
+    private val credentialsFile = File(noBackupDir, "media-credentials.json")
     private val cloud = MediaCloudObjects(r2, ::r2Signer)
-    private val library = MediaImageLibrary(context, messageParts, client, cloud, ::hasStorageCredentials, ::activeStorage)
-    private val outbound = MediaOutboundSettings(preferences, providers, models)
+    private val library = MediaImageLibrary(
+        filesDir = filesDir,
+        noBackupDir = noBackupDir,
+        messageParts = messageParts,
+        client = client,
+        cloud = cloud,
+        hasStorageCredentials = ::hasStorageCredentials,
+        contentReader = contentReader,
+        boundsDecoder = boundsDecoder,
+        activeStorage = ::activeStorage,
+    )
+    private val outbound = MediaOutboundSettings(prefs, providers, models, prefsFile)
     private val mutable = MutableStateFlow(MediaSettings(
-        cloudOutput = preferences.getBoolean("cloud", false),
-        r2Endpoint = preferences.getString("r2Endpoint", "").orEmpty(),
-        r2Bucket = preferences.getString("r2Bucket", "").orEmpty(),
+        cloudOutput = prefs.getBoolean(prefsFile, "cloud", false),
+        r2Endpoint = prefs.getString(prefsFile, "r2Endpoint", "").orEmpty(),
+        r2Bucket = prefs.getString(prefsFile, "r2Bucket", "").orEmpty(),
     ))
     override val settings = mutable.asStateFlow()
 
@@ -49,19 +73,27 @@ internal class MediaRepositoryImpl(
             val host = parseR2EndpointHost(endpoint, name)
             r2.verify(R2Signer(host, name, accessKey.trim(), secret.trim()))
             val storage = "r2-" + mediaHex(MessageDigest.getInstance("SHA-256").digest("$host/$name".toByteArray()))
-            synchronized(credentials) {
-                saveCredential(storage, JSONObject().put("host", host).put("bucket", name)
-                    .put("access", encrypt(accessKey.trim())).put("secret", encrypt(secret.trim())))
-                check(preferences.edit().putString("storage", storage).putString("r2Endpoint", "https://$host")
-                    .putString("r2Bucket", name).remove("gateway").commit())
+            synchronized(credentialsLock) {
+                saveCredential(storage, buildJsonObject {
+                    put("host", host)
+                    put("bucket", name)
+                    put("access", encrypt(accessKey.trim()))
+                    put("secret", encrypt(secret.trim()))
+                })
+                check(prefs.edit(prefsFile, commit = true) {
+                    putString("storage", storage)
+                    putString("r2Endpoint", "https://$host")
+                    putString("r2Bucket", name)
+                    remove("gateway")
+                })
                 mutable.value = mutable.value.copy(r2Endpoint = "https://$host", r2Bucket = name)
             }
         }
 
     override suspend fun setCloudOutput(enabled: Boolean) = withContext(Dispatchers.IO) {
-        synchronized(credentials) {
+        synchronized(credentialsLock) {
             if (enabled) verifyActiveStorage()
-            check(preferences.edit().putBoolean("cloud", enabled).commit())
+            check(prefs.edit(prefsFile, commit = true) { putBoolean("cloud", enabled) })
             mutable.value = mutable.value.copy(cloudOutput = enabled)
         }
     }
@@ -112,37 +144,36 @@ internal class MediaRepositoryImpl(
         r2Signer(storage)
     }
 
-    private fun r2Signer(storage: String): R2Signer = synchronized(credentials) {
-        val record = loadCredentials().optJSONObject(storage) ?: error("请重新连接此 R2 桶")
-        R2Signer(record.getString("host"), record.getString("bucket"),
-            cipher.decrypt(record.getString("access")), cipher.decrypt(record.getString("secret")))
+    private fun r2Signer(storage: String): R2Signer = synchronized(credentialsLock) {
+        val record = (loadCredentials()[storage] as? JsonObject) ?: error("请重新连接此 R2 桶")
+        R2Signer(
+            record.getValue("host").jsonPrimitive.content,
+            record.getValue("bucket").jsonPrimitive.content,
+            cipher.decrypt(record.getValue("access").jsonPrimitive.content),
+            cipher.decrypt(record.getValue("secret").jsonPrimitive.content),
+        )
     }
 
     private fun encrypt(secret: String): String = cipher.encrypt(secret).also {
         check(it.isNotBlank() && it != secret) { "无法安全保存媒体凭据" }
     }
 
-    private fun saveCredential(storage: String, record: JSONObject) {
-        val stored = loadCredentials().put(storage, record)
-        val output = credentials.startWrite()
-        try {
-            output.write(stored.toString().toByteArray())
-            credentials.finishWrite(output)
-        } catch (failure: Exception) {
-            credentials.failWrite(output)
-            throw failure
-        }
+    private fun saveCredential(storage: String, record: JsonObject) {
+        val stored = loadCredentials().toMutableMap()
+        stored[storage] = record
+        AtomicFileIo.writeText(credentialsFile, JsonObject(stored).toString())
     }
 
-    private fun activeStorage() = preferences.getString("storage", "").orEmpty()
+    private fun activeStorage() = prefs.getString(prefsFile, "storage", "").orEmpty()
 
-    private fun hasStorageCredentials(storage: String): Boolean = synchronized(credentials) {
-        storage.startsWith("r2-") && loadCredentials().has(storage)
+    private fun hasStorageCredentials(storage: String): Boolean = synchronized(credentialsLock) {
+        storage.startsWith("r2-") && storage in loadCredentials()
     }
 
-    private fun loadCredentials(): JSONObject =
-        if (credentials.baseFile.exists()) JSONObject(String(credentials.readFully(), Charsets.UTF_8)) else JSONObject()
-
+    private fun loadCredentials(): JsonObject {
+        val raw = AtomicFileIo.readTextOrNull(credentialsFile) ?: return JsonObject(emptyMap())
+        return Json.parseToJsonElement(raw).jsonObject
+    }
 }
 
 // 规范化并校验 R2 S3 API Endpoint：自动补齐 https://，允许控制台复制自带的 /<桶名> 尾部路径。

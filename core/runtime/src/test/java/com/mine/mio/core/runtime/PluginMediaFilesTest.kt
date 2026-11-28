@@ -10,8 +10,8 @@ import java.nio.file.Files
 import java.security.MessageDigest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.*
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
 
 class PluginMediaFilesTest {
     @Test fun `大视频摘要与分片流式读取不受Base64上限影响`() = runBlocking {

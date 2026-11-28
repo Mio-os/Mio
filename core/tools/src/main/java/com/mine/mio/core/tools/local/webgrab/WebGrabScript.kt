@@ -3,7 +3,7 @@ package com.mine.mio.core.tools.local.webgrab
 // 抓取格式：markdown（默认，正文清洗）/ html（整页源码）/ text（纯文本）三档对外；
 // Custom = 内部结构化抽取档（谷歌工具组用，不经 parse 对外解析）——produceJs 自带
 // __dshBuf 赋值与长度尾巴，产出 JSON 单串，走同一条分块读回链路。
-internal sealed interface GrabFormat {
+sealed interface GrabFormat {
     val wire: String
 
     data object MARKDOWN : GrabFormat {
@@ -36,7 +36,7 @@ internal sealed interface GrabFormat {
 
 // 注入页面的抓取脚本（JS 源码拼装）：三段脚本与 GrabFormat 一一对应，全部同步求值（detached WebView 可跑）。
 // 结果塞进 window.__dshBuf，由宿主分块 substr 读回。
-internal object WebGrabScript {
+object WebGrabScript {
 
     // 结果暂存变量名（宿主读回时也用这个）。
     const val BUF = "window.__dshBuf"

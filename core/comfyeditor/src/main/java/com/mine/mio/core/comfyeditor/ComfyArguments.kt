@@ -2,19 +2,50 @@ package com.mine.mio.core.comfyeditor
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import com.mine.mio.core.comfy.*
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.comfy.ComfyWorkflow
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.attachment.ImageBytes
 import com.mine.mio.core.domain.repository.MediaRepository
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
+private val ImagePickerCorner = 12.dp
+private val ImagePickerIconSize = 18.dp
+
 @Composable
-fun ComfyArguments(graph: ComfyWorkflow, values: Map<String,String>, update: (String,String)->Unit) {
+fun ComfyArguments(graph: ComfyWorkflow, values: Map<String, String>, update: (String, String) -> Unit) {
     val media = koinInject<MediaRepository>()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -22,34 +53,79 @@ fun ComfyArguments(graph: ComfyWorkflow, values: Map<String,String>, update: (St
     for (p in graph.parameters.filterNot { it.key == "prompt" && it.type == "string" }) key(p.key) {
         val value = values[p.key] ?: p.default?.toString()?.trim('"').orEmpty()
         val label = p.description.ifBlank { p.key }
-        if (p.type == "image") {
-            val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-                if (uri != null) scope.launch {
-                    try {
-                        val ref = withContext(Dispatchers.IO) {
-                            media.importImage(ImageBytes { out -> requireNotNull(context.contentResolver.openInputStream(uri)).use { it.copyTo(out) } },label)
+        when {
+            p.type == "image" -> {
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                    if (uri != null) scope.launch {
+                        try {
+                            val ref = withContext(Dispatchers.IO) {
+                                media.importImage(
+                                    ImageBytes { out ->
+                                        requireNotNull(context.contentResolver.openInputStream(uri)).use { it.copyTo(out) }
+                                    },
+                                    label,
+                                )
+                            }
+                            update(p.key, ref)
+                            error = ""
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (_: Exception) {
+                            error = "无法读取图片"
                         }
-                        update(p.key,ref);error=""
-                    } catch (cancel: CancellationException) { throw cancel }
-                    catch (_: Exception) { error = "无法读取图片" }
+                    }
                 }
+                ImageArgumentRow(label = label, selected = value.isNotBlank(), onPick = { picker.launch("image/*") })
             }
-            TextButton(onClick={picker.launch("image/*")}) { Text(label+if(value.isBlank()) " · 选择图片" else " · 已选择，更换") }
-        } else if (p.type == "boolean") {
-            Row { Checkbox(value.toBoolean(),{update(p.key,it.toString())}); Text(label) }
-        } else if (p.choices.isNotEmpty()) ComfyChoice(label,value,p.choices) { update(p.key,it) }
-        else EditorTextField(label, value, { update(p.key, it) })
+            p.type == "boolean" -> Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(label, style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = value.toBoolean(), onCheckedChange = { update(p.key, it.toString()) })
+            }
+            p.choices.isNotEmpty() -> ComfyChoiceField(
+                label = label,
+                value = value,
+                choices = p.choices,
+                onSelect = { update(p.key, it) },
+            )
+            else -> EditorTextField(label = label, value = value, onValueChange = { update(p.key, it) })
+        }
     }
-    if(error.isNotBlank()) Text(error)
+    if (error.isNotBlank()) {
+        Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.textColors.danger)
+    }
 }
 
 @Composable
-internal fun ComfyChoice(label: String, value: String, choices: List<String>, choose: (String)->Unit) {
-    var open by remember { mutableStateOf(false) }
-    TextButton(onClick={open=true}) { Text("$label · "+value.ifBlank { "选择" }) }
-    if (open) AlertDialog(onDismissRequest={open=false}, title={Text(label)}, text={
-        androidx.compose.foundation.lazy.LazyColumn { items(choices.size) { index ->
-            TextButton(onClick={choose(choices[index]);open=false}) { Text(choices[index]) }
-        } }
-    },confirmButton={TextButton(onClick={open=false}){Text("关闭")}})
+private fun ImageArgumentRow(label: String, selected: Boolean, onPick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(ImagePickerCorner)
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(shape).clickable(role = Role.Button, onClick = onPick),
+        shape = shape,
+        color = colors.surfaceContainerLowest,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
+            Icon(
+                imageVector = AppIcons.Composer_Image,
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(ImagePickerIconSize),
+            )
+            Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Text(
+                text = if (selected) "已选择" else "选择图片",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) colors.primary else MaterialTheme.textColors.secondary,
+            )
+        }
+    }
 }

@@ -22,8 +22,8 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
 
     private val dialogState = MutableStateFlow(DialogState())
 
-    // 拖拽排序期间的渲染源（内存序）；结束才一次性写回 Room。
-    private val _providers = MutableStateFlow<List<Provider>>(emptyList())
+    // 拖拽排序期间的渲染源（内存序）；null = 首包尚未返回（用于首帧骨架占位，避免先闪「暂无」）。
+    private val _providers = MutableStateFlow<List<Provider>?>(null)
     private var dragging = false
     // 落库闸门：写库未提交或 Room 尚未吐出终序前，挡住可能仍在途的旧序回流，防止松手闪回原位。
     private var pendingReorders = 0
@@ -54,21 +54,22 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
         dialogState,
     ) { providers, dialog ->
         ProviderUiState(
-            providers = providers,
+            providers = providers.orEmpty(),
+            loaded = providers != null,
             showTemplateSheet = dialog.showTemplateSheet,
             showDeleteDialog = dialog.showDelete,
             deleteTargetId = dialog.deleteTargetId,
             deleteTargetName = dialog.deleteTargetName,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProviderUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProviderUiState(loaded = false))
 
     // 拖动换位：只改内存序，不写库。
     fun onMove(fromIndex: Int, toIndex: Int) {
-        val current = _providers.value
+        val current = _providers.value ?: return
         if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return
         dragging = true
         _providers.update { list ->
-            val m = list.toMutableList()
+            val m = (list ?: return@update list).toMutableList()
             if (fromIndex !in m.indices || toIndex !in m.indices) return@update list
             m.add(toIndex, m.removeAt(fromIndex))
             m
@@ -79,7 +80,7 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
     fun onDragFinished() {
         if (!dragging) return
         dragging = false
-        val ids = _providers.value.map { it.id }
+        val ids = _providers.value.orEmpty().map { it.id }
         pendingOrder = ids
         pendingReorders++
         viewModelScope.launch {
@@ -96,7 +97,7 @@ class ProviderViewModel(private val providerRepo: ProviderRepository) : ViewMode
 
     // 三点弹层「删除」：打开确认弹窗并暂存目标 id/name。
     fun onDeleteRequest(id: String) {
-        val target = _providers.value.firstOrNull { it.id == id } ?: return
+        val target = _providers.value.orEmpty().firstOrNull { it.id == id } ?: return
         dialogState.update {
             it.copy(showDelete = true, deleteTargetId = target.id, deleteTargetName = target.name)
         }

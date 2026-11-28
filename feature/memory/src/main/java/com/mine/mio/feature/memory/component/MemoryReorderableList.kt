@@ -3,7 +3,7 @@ package com.mine.mio.feature.memory.component
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -50,8 +50,13 @@ internal fun MemoryReorderableList(
     }
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current + Dimens.spacingM, bottom = Dimens.segmentTabClearance),
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = Dimens.pageSideInset,
+            end = Dimens.pageSideInset,
+            top = LocalSettingsTabsTopInset.current + Dimens.spacingL,
+            bottom = Dimens.segmentTabClearance,
+        ),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         items(files, key = { it.rowKey() }) { file ->
