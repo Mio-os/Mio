@@ -60,7 +60,7 @@ class ServerEventStream(
                     _status.value = RemoteConnectionStatus.CONNECTED
                     backoffMs = 500L
                     if (hadConnectedOnce) {
-                        _events.tryEmit(
+                        _events.emit(
                             ServerEventEnvelope(
                                 seq = 0L,
                                 timestampMs = System.currentTimeMillis(),
@@ -72,7 +72,13 @@ class ServerEventStream(
                     readSseLines(it.body.source()) { payload ->
                         runCatching { ServerProtocol.json.decodeFromString<ServerEventEnvelope>(payload) }
                             .getOrNull()
-                            ?.let { env -> _events.tryEmit(env) }
+                            ?.let { env ->
+                                // 保持单流顺序：关键生命周期与失效事件挂起发射永不丢弃；高频中间帧仅在极端满载时允许跳过。
+                                when (env.event) {
+                                    is ServerEvent.DisplayParts, is ServerEvent.DisplayStats -> _events.tryEmit(env)
+                                    else -> _events.emit(env)
+                                }
+                            }
                     }
                 }
             } catch (c: CancellationException) {
@@ -95,7 +101,7 @@ class ServerEventStream(
 
     companion object {
         // 直读 Okio BufferedSource，绕过 Java InputStreamReader/BufferedReader 双层 8KB 缓冲，实现逐帧零延迟投递
-        private fun readSseLines(source: BufferedSource, onData: (String) -> Unit) {
+        private suspend fun readSseLines(source: BufferedSource, onData: suspend (String) -> Unit) {
             val dataBuf = StringBuilder()
             while (true) {
                 val line = source.readUtf8Line() ?: break

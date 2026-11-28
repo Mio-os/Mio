@@ -48,8 +48,9 @@ internal class ChatSendCoordinator(
         val request = SendChat(sid, NewChat(assistantId, selection.currentModelId.value, workspace),
             parts, sessions.nextId(), greetings.previewForSend(assistantId))
         val modelId = request.newChat.modelId.ifBlank { null }
-        writer.register(LiveGeneration(request.requestId, sid, assistantId = assistantId, modelId = modelId))
-        val message = ChatMessage(request.messageId, ChatRole.User, parts, swipeGroupId = request.messageId)
+        val now = System.currentTimeMillis()
+        writer.register(LiveGeneration(request.requestId, sid, assistantId = assistantId, modelId = modelId, createdAt = now))
+        val message = ChatMessage(request.messageId, ChatRole.User, parts, swipeGroupId = request.messageId, createdAt = now)
         sessions.cancelPage()
         uiState.update {
             it.copy(draft = "", attachments = emptyList(),

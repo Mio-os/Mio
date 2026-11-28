@@ -48,6 +48,31 @@ internal class RemoteSessionHub(
         val pending = MutableStateFlow<List<PendingMessage>>(emptyList())
         val todos = MutableStateFlow<List<TodoItem>>(emptyList())
         val refs = AtomicInteger(0)
+        // 近期已终结 replyId 墓碑（防晚到 DisplayParts 把 running 翻回 true，C12.1）
+        private val endedLock = Any()
+        private val endedReplies = LinkedHashSet<String>()
+
+        fun markStarted(replyId: String?) {
+            if (replyId.isNullOrBlank()) return
+            synchronized(endedLock) { endedReplies.remove(replyId) }
+        }
+
+        fun markEnded(replyId: String?) {
+            if (replyId.isNullOrBlank()) return
+            synchronized(endedLock) {
+                endedReplies.remove(replyId)
+                endedReplies.add(replyId)
+                while (endedReplies.size > 32) {
+                    val first = endedReplies.iterator().next()
+                    endedReplies.remove(first)
+                }
+            }
+        }
+
+        fun isEnded(replyId: String?): Boolean {
+            if (replyId.isNullOrBlank()) return false
+            return synchronized(endedLock) { replyId in endedReplies }
+        }
     }
 
     private val boxes = ConcurrentHashMap<String, SessionBox>()
@@ -56,11 +81,28 @@ internal class RemoteSessionHub(
         stream.scope.launch {
             stream.events.collect { env ->
                 when (val ev = env.event) {
-                    is ServerEvent.DisplayStarted -> box(ev.sessionId).running.value = true
-                    is ServerEvent.DisplayParts -> box(ev.sessionId).running.value = true
-                    is ServerEvent.DisplayEnded -> box(ev.sessionId).running.value = false
+                    is ServerEvent.DisplayStarted -> {
+                        val b = box(ev.sessionId)
+                        b.markStarted(ev.replyId)
+                        b.running.value = true
+                    }
+                    is ServerEvent.DisplayParts -> {
+                        val b = box(ev.sessionId)
+                        if (!b.isEnded(ev.replyId)) {
+                            b.running.value = true
+                        }
+                    }
+                    is ServerEvent.DisplayEnded -> {
+                        val b = box(ev.sessionId)
+                        b.markEnded(ev.replyId)
+                        b.running.value = false
+                    }
                     is ServerEvent.DisplayFailed -> box(ev.sessionId).running.value = false
-                    is ServerEvent.Terminal -> box(ev.sessionId).running.value = false
+                    is ServerEvent.Terminal -> {
+                        val b = box(ev.sessionId)
+                        b.markEnded(ev.replyId)
+                        b.running.value = false
+                    }
                     is ServerEvent.LiveState -> {
                         val b = box(ev.sessionId)
                         b.running.value = ev.running

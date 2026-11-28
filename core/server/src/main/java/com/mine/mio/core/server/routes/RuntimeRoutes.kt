@@ -74,7 +74,11 @@ internal fun Route.installRuntimeRoutes(
             when (result) {
                 is SendChatResult.Accepted -> {
                     eventBus.invalidate(InvalidateScopes.SESSIONS, result.sessionId)
-                    eventBus.invalidate(InvalidateScopes.MESSAGES, result.sessionId)
+                    // 仅当未桥接 RuntimeTimelineUpdates（轻量测试桩）且未入排队时兼容发出；
+                    // 生产服务端由 UserTurnPreparation 真正落库后经 RuntimeTimeline 精准推送，避免抢跑清空乐观消息（C1）。
+                    if (services.runtimeTimelineUpdates == null && !result.queued) {
+                        eventBus.invalidate(InvalidateScopes.MESSAGES, result.sessionId)
+                    }
                     call.respond(
                         SendChatResponseDto(
                             accepted = true,
@@ -171,7 +175,9 @@ internal fun Route.installRuntimeRoutes(
             val cmds = services.agentCommands ?: return@post call.respondNotImplemented("agentCommands")
             val body = call.receive<SubmitExternalDto>()
             val runId = cmds.submitExternal(id, body.parts)
-            eventBus.invalidate(InvalidateScopes.MESSAGES, id)
+            if (services.runtimeTimelineUpdates == null) {
+                eventBus.invalidate(InvalidateScopes.MESSAGES, id)
+            }
             call.respond(RunIdResponseDto(runId))
         }
         post("/{id}/submit-card") {
@@ -198,7 +204,9 @@ internal fun Route.installRuntimeRoutes(
             val cmds = services.agentCommands ?: return@post call.respondNotImplemented("agentCommands")
             val body = call.receive<RegenerateDto>()
             val runId = cmds.regenerate(id, body.messageId, body.replyId)
-            eventBus.invalidate(InvalidateScopes.MESSAGES, id)
+            if (services.runtimeTimelineUpdates == null) {
+                eventBus.invalidate(InvalidateScopes.MESSAGES, id)
+            }
             call.respond(RegenerateResponseDto(runId))
         }
         post("/{id}/edit") {

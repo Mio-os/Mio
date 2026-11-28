@@ -66,8 +66,7 @@ class ContentSession<T>(
     }
 
     private fun continues(previous: ContentInput, next: ContentInput): Boolean =
-        previous.documentKey == next.documentKey && previous.configurationKey == next.configurationKey &&
-            (!previous.sourceFinished || next == previous) && next.text.startsWith(previous.text)
+        continuesContentInput(previous, next)
 
     private fun isCurrentChain(request: ContentRequest): Boolean =
         !closed.get() && request.epoch == mutableState.value.requested?.epoch
@@ -97,3 +96,7 @@ class ContentSession<T>(
         worker.cancel()
     }
 }
+
+internal fun continuesContentInput(previous: ContentInput, next: ContentInput): Boolean =
+    previous.documentKey == next.documentKey && previous.configurationKey == next.configurationKey &&
+        (!previous.sourceFinished || next == previous) && next.text.startsWith(previous.text)

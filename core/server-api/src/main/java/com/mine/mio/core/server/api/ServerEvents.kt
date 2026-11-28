@@ -57,6 +57,8 @@ sealed interface ServerEvent {
     data class Invalidate(
         val scope: String,
         val id: String? = null,
+        // 可选回复锚点（默认值 null 保持协议向后兼容）：用于通知多段/终态回复已落库，客户端精准摘除对应在飞气泡。
+        val replyId: String? = null,
     ) : ServerEvent
 
     @Serializable

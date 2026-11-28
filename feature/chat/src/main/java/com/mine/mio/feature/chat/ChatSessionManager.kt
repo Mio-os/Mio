@@ -16,6 +16,8 @@ import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.SavedScrollRegistry
 import com.mine.mio.feature.chat.message.SavedScrollStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -56,6 +58,17 @@ internal class ChatSessionManager(
     internal var homeDeparture: com.mine.mio.feature.chat.component.HomeChatWindow.Window? = null
     private var pageJob: Job? = null
     private val adjacent = AdjacentSessionPages(scope, ::prepareAdjacent)
+    // Per-session 单调版本号 + conflated 串行重载协调器：彻底消灭并发 reload 的 stale-wins 与 switchSession 覆盖（C4）。
+    private val sessionEpochs = mutableMapOf<String, Long>()
+    private val reloadJobs = mutableMapOf<String, Job>()
+    private val reloadDirty = mutableSetOf<String>()
+    private val reloadWaiters = mutableMapOf<String, MutableList<CompletableDeferred<Unit>>>()
+
+    private fun nextEpoch(sessionId: String): Long {
+        val next = (sessionEpochs[sessionId] ?: 0L) + 1L
+        sessionEpochs[sessionId] = next
+        return next
+    }
 
     // 新行 id = 纯 UUID v4。
     fun nextId() = UUID.randomUUID().toString()
@@ -113,6 +126,7 @@ internal class ChatSessionManager(
                 sessionLoading = sid != null && placeholder == null,
             )
         }
+        val switchEpoch = nextEpoch(sid)
         val saved = savedScrolls[sid]
         val request = placeholder?.refreshRequest() ?: TimelineWindowRequest(
             anchorId = saved?.anchorId?.takeIf(String::isNotBlank),
@@ -122,6 +136,8 @@ internal class ChatSessionManager(
         val window = messageRepo.getWindow(sid, request)
         val cache = SessionCache.from(window)
         prepare(sid, cache)
+        // 若期间已有更新的 reload/switch 落位，不拿旧回包倒灌覆盖（C4）。
+        if (sessionEpochs[sid] != switchEpoch) return
         if (_uiState.value.sessionId == sid) {
             if (saved != null && saved.anchorId.isNotEmpty() && window.restoredAnchorId != saved.anchorId &&
                 saved.dataIndexOf(cache.messages) == null
@@ -168,21 +184,51 @@ internal class ChatSessionManager(
         }
     }
 
-    // 同一视口内的重载保留已载两端；滚到尾部或缺少快照时用尾窗。
-    suspend fun reload(sessionId: String) = reload(sessionId, retryIfWindowChanged = false)
+    // 同一视口内的重载保留已载两端；按会话串行合并 latest-wins，任何并发触发只让最新快照胜出（C4）。
+    suspend fun reload(sessionId: String) = reload(sessionId, retryIfWindowChanged = true)
 
-    suspend fun reload(sessionId: String, retryIfWindowChanged: Boolean) {
+    suspend fun reload(sessionId: String, @Suppress("UNUSED_PARAMETER") retryIfWindowChanged: Boolean) {
         if (_uiState.value.sessionId == sessionId) cancelPage()
-        do {
-            val current = cacheBySession[sessionId]
-            val request = current?.refreshRequest() ?: TimelineWindowRequest()
-            val cache = SessionCache.from(messageRepo.getWindow(sessionId, request))
-            prepare(sessionId, cache)
-            if (cacheBySession[sessionId] !== current) continue
-            cacheBySession[sessionId] = cache
-            if (_uiState.value.sessionId == sessionId) publish(cache)
-            return
-        } while (retryIfWindowChanged)
+        val waiter = CompletableDeferred<Unit>()
+        reloadDirty.add(sessionId)
+        reloadWaiters.getOrPut(sessionId) { mutableListOf() }.add(waiter)
+        if (reloadJobs[sessionId]?.isActive != true) {
+            reloadJobs[sessionId] = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                runReloadLoop(sessionId)
+            }
+        }
+        waiter.await()
+    }
+
+    private suspend fun runReloadLoop(sessionId: String) {
+        try {
+            while (reloadDirty.remove(sessionId)) {
+                val batchWaiters = reloadWaiters.remove(sessionId).orEmpty()
+                val epoch = nextEpoch(sessionId)
+                try {
+                    val current = cacheBySession[sessionId]
+                    val request = current?.refreshRequest() ?: TimelineWindowRequest()
+                    val cache = SessionCache.from(messageRepo.getWindow(sessionId, request))
+                    prepare(sessionId, cache)
+                    if (sessionEpochs[sessionId] == epoch && sessionId !in deletedSessions) {
+                        cacheBySession[sessionId] = cache
+                        if (_uiState.value.sessionId == sessionId) publish(cache)
+                    }
+                    batchWaiters.forEach { it.complete(Unit) }
+                } catch (cancel: CancellationException) {
+                    batchWaiters.forEach { it.cancel(cancel) }
+                    throw cancel
+                } catch (error: Throwable) {
+                    batchWaiters.forEach { it.completeExceptionally(error) }
+                }
+            }
+        } finally {
+            reloadJobs.remove(sessionId)
+            // 极端竞态下若循环退出瞬间又收到新请求，立即续起避免 waiter 永久悬空。
+            if (sessionId in reloadDirty && reloadWaiters[sessionId]?.isNotEmpty() == true) {
+                reloadJobs[sessionId] = scope.launch { runReloadLoop(sessionId) }
+            }
+        }
     }
 
     private suspend fun prepare(sid: String, cache: SessionCache) {

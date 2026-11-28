@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 class RuntimeTimeline : RuntimeTimelineUpdates {
-    private val stream = MutableSharedFlow<RuntimeTimelineUpdate>(extraBufferCapacity = 64)
+    private val stream = MutableSharedFlow<RuntimeTimelineUpdate>(extraBufferCapacity = 256)
     override val updates = stream.asSharedFlow()
 
     internal fun changed(sessionId: String) {
