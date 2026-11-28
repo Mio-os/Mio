@@ -1,13 +1,19 @@
 package com.mine.mio.feature.chat
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarState
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
+import com.mine.mio.feature.chat.notify.ChatRunNotificationRouter
+import com.mine.mio.feature.chat.notify.VisibleSessionPromptHost
+import org.koin.core.context.GlobalContext
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.domain.repository.AssistantRepository
@@ -203,9 +209,32 @@ internal fun rememberComposerBindings(
 
 // 提示条事件接线（宿主 = app 根层 AppSnackbarRoot 的唯一一处，本页只负责发条）：抢占式 AppSnackbar
 // （新提示立即顶掉旧条）；errorEvents 走红条（Error），noticeEvents 走绿条（Success）。
+// 同时仅在栈顶前台期间向 ChatRunNotificationRouter 登记当前可见会话，用于主线程同步决定走 Snackbar 还是系统通知。
 @Composable
-internal fun rememberChatSnackbar(viewModel: ChatViewModel): AppSnackbarState {
+internal fun rememberChatSnackbar(
+    viewModel: ChatViewModel,
+    sessionId: String?,
+): AppSnackbarState {
+    val router = remember { GlobalContext.getOrNull()?.getOrNull<ChatRunNotificationRouter>() }
     val snackbarState = rememberAppSnackbarState()
+    val isForeground = LocalNavForeground.current
+    val currentSessionId by rememberUpdatedState(sessionId)
+    val currentSnackbar by rememberUpdatedState(snackbarState)
+    DisposableEffect(router, isForeground) {
+        if (router != null && isForeground) {
+            val host = object : VisibleSessionPromptHost {
+                override val sessionId: String? get() = currentSessionId
+                override fun showError(message: String): Boolean {
+                    currentSnackbar.show(message, AppSnackbarType.Error)
+                    return true
+                }
+            }
+            router.attachHost(host)
+            onDispose { router.detachHost(host) }
+        } else {
+            onDispose { }
+        }
+    }
     LaunchedEffect(viewModel) {
         viewModel.errorEvents.collect { snackbarState.show(it, AppSnackbarType.Error) }
     }

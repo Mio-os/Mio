@@ -13,6 +13,7 @@ data class WorkEnvSummary(
 // 工作环境列表页 UI 状态。
 data class WorkEnvUiState(
     val summaries: List<WorkEnvSummary> = emptyList(),
+    val loaded: Boolean = true,
     val showCreateDialog: Boolean = false,
     val createName: String = "",
     val deleteTarget: WorkEnvSummary? = null,

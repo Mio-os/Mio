@@ -7,7 +7,7 @@ import com.mine.mio.core.plugin.BrokenPlugin
 import com.mine.mio.core.plugin.DevPlugin
 import com.mine.mio.core.plugin.InstalledPlugin
 import com.mine.mio.core.plugin.PluginException
-import com.mine.mio.core.plugin.PluginManager
+import com.mine.mio.core.plugin.PluginStore
 import com.mine.mio.core.plugin.StagedPlugin
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 
 // 插件分区 VM（D11 工具集合页第三段）：清单流 / zip 暂存导入 / 授权安装 / 启停 / 卸载。
 class PluginViewModel(
-    private val pluginManager: PluginManager,
+    private val pluginManager: PluginStore,
     private val catalog: ToolCatalog,
     // IO 调度器可注入（测试落虚拟时钟；缺省真 IO）
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -85,8 +85,8 @@ class PluginViewModel(
 
     fun cancelInstall() {
         val staged = _staged.value
-        if (staged != null && !staged.keepSource) {
-            staged.stagingDir.deleteRecursively()
+        if (staged != null) {
+            pluginManager.cancelStaged(staged)
         }
         _staged.value = null
     }

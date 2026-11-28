@@ -40,7 +40,7 @@ fun ComfyProfileEditorScreen(id: String, title: String, base: String?, storedKey
     val measure = rememberTextMeasurer()
     val density = LocalDensity.current
     val label = MaterialTheme.typography.labelMedium.copy(fontFamily=FontFamily.Monospace)
-    val layout = remember(editor.doc.nodes, editor.doc.original, definitions, density, label, measure) {
+    val layout = remember(editor.doc.nodes, editor.doc.original, editor.doc.parameters, editor.doc.randomSeeds, definitions, density, label, measure) {
         ComfyGraphLayout(editor.doc, definitions, density.fontScale.coerceAtLeast(1f)) { name ->
             measure.measure(name, style=label, maxLines=1).size.width / density.density
         }

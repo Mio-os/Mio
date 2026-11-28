@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -23,6 +24,7 @@ import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.mediaview.MediaImageThumbnail
 import com.mine.mio.core.mediaview.rememberMediaImage
 import com.mine.mio.feature.chat.R
+import com.mine.mio.feature.chat.attachments.AttachmentThumbnailCorner
 import com.mine.mio.feature.chat.message.parts.richtext.ImagePreviewDialog
 import org.koin.compose.koinInject
 
@@ -51,6 +53,7 @@ internal fun CloudImageAttachment(
     val displayAspect by rememberImageAspect(aspect, animate = userAttachment && savedSize == null)
     presentation.ReportExpansion(reference, hasDimensions = size != null,
         failed = image.failed || loadFailed, geometrySettled = displayAspect == aspect)
+    val corner = if (userAttachment) AttachmentThumbnailCorner else CloudImageCorner
     val imageSize = if (userAttachment) {
         Modifier.userImageSize { displayAspect }
     } else {
@@ -60,8 +63,9 @@ internal fun CloudImageAttachment(
         MediaImageThumbnail(
             source = image.source,
             description = stringResource(R.string.chat_attachment_preview_image),
+            scale = if (userAttachment) ContentScale.Crop else ContentScale.Fit,
             modifier = imageSize
-                .clip(RoundedCornerShape(CloudImageCorner))
+                .clip(RoundedCornerShape(corner))
                 .clickable(role = Role.Button) { preview = true },
             isolated = true,
             onPainter = presentation::loaded,

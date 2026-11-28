@@ -7,9 +7,9 @@ import com.mine.mio.core.database.entity.MessagePartEntity
 import com.mine.mio.core.model.TimelineWindowMode
 import com.mine.mio.core.model.TimelineWindowRequest
 import kotlinx.coroutines.runBlocking
-import org.junit.Test
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 
 class TimelineWindowReaderTest {
     @Test

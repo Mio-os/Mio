@@ -61,7 +61,10 @@ internal fun ResponseContent(entry: NetworkLogEntry) {
         }
         when {
             body.isEmpty() && entry.responseBodyDone ->
-                SheetEmptyHint(hint = stringResource(R.string.netcapture_empty_response))
+                SheetEmptyHint(
+                    hint = stringResource(R.string.netcapture_empty_response),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
             view == ResponseView.Chunks && chunks.isNotEmpty() -> SseChunkList(chunks)
             else -> ResponseRawText(entry = entry, body = body)
         }

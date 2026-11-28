@@ -1,0 +1,170 @@
+package com.mine.mio.core.workenv.env
+
+import com.mine.mio.core.model.DEFAULT_WORKSPACE_CWD
+import com.mine.mio.core.model.WorkEnvFileEntry
+import com.mine.mio.core.workenv.filecore.PathGuard
+import com.mine.mio.core.workenv.filecore.WorkEnvFileException
+import java.io.File
+
+// 宿主机目录路径策略（Linux / Windows）：支持相对路径、Linux 绝对路径与 Windows 盘符路径；
+// allowHostDirect=false（HOST_SANDBOX）由 PathGuard 锁死在 rootDir 内；true（HOST_DIRECT）允许宿主机绝对路径直通。
+class HostDirectoryPathPolicy(
+    rootDir: File,
+    private val skillsDir: File? = null,
+    private val allowHostDirect: Boolean = false,
+) : EnvironmentPathPolicy {
+
+    private val rootCanon: File = rootDir.canonicalFile
+    private val skillsCanon: File? = skillsDir?.canonicalFile
+
+    override val defaultCwd: String = normalizeDisplay(rootCanon)
+
+    override fun isExplicit(raw: String): Boolean {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return false
+        val slash = trimmed.replace('\\', '/')
+        return isAbsoluteHostPath(trimmed) ||
+            slash == WORKSPACE_MOUNT || slash.startsWith("$WORKSPACE_MOUNT/") ||
+            slash == "/$WORKSPACE_MOUNT" || slash.startsWith("/$WORKSPACE_MOUNT/") ||
+            slash == SKILLS_MOUNT || slash.startsWith("$SKILLS_MOUNT/") ||
+            slash == "/$SKILLS_MOUNT" || slash.startsWith("/$SKILLS_MOUNT/")
+    }
+
+    override fun resolve(cwd: String, raw: String): ResolvedPath {
+        if ('\u0000' in raw) throw WorkEnvFileException("路径非法或越界: $raw")
+        val trimmed = raw.trim()
+        val slash = trimmed.replace('\\', '/')
+
+        // 显式全局技能根（skills/... 或 /skills/...）
+        extractMountTail(slash, SKILLS_MOUNT)?.let { rel ->
+            val skills = skillsCanon ?: throw WorkEnvFileException("技能目录不可用")
+            val target = if (rel.isEmpty()) skills else PathGuard.resolve(skills, rel)
+                ?: throw WorkEnvFileException("路径非法或越界: $raw")
+            return ResolvedPath(
+                root = skills,
+                rel = if (target == skills) "" else PathGuard.relativeTo(skills, target),
+                prefix = "/$SKILLS_MOUNT/",
+                skills = true,
+            )
+        }
+
+        // 兼容提示词/技能沿用的 /workspace 或 workspace/ 写法：映射到本宿主机工作区根
+        extractMountTail(slash, WORKSPACE_MOUNT)?.let { rel ->
+            val target = if (rel.isEmpty()) rootCanon else PathGuard.resolve(rootCanon, rel)
+                ?: throw WorkEnvFileException("路径非法或越界: $raw")
+            return ResolvedPath(
+                root = rootCanon,
+                rel = if (target == rootCanon) "" else PathGuard.relativeTo(rootCanon, target),
+                prefix = "",
+            )
+        }
+
+        val baseDir = resolveCwdFile(cwd) ?: rootCanon
+        val candidate = when {
+            trimmed.isEmpty() || trimmed == "." -> baseDir
+            isAbsoluteHostPath(trimmed) -> File(trimmed)
+            else -> File(baseDir, trimmed)
+        }.canonicalFile
+
+        if (PathGuard.isInside(rootCanon, candidate)) {
+            return ResolvedPath(
+                root = rootCanon,
+                rel = if (candidate == rootCanon) "" else PathGuard.relativeTo(rootCanon, candidate),
+                prefix = "",
+            )
+        }
+        if (!allowHostDirect) {
+            throw WorkEnvFileException("路径非法或越界: $raw")
+        }
+        val parent = candidate.parentFile
+        return if (parent == null) {
+            ResolvedPath(
+                root = candidate,
+                rel = "",
+                prefix = normalizeDisplay(candidate).trimEnd('/') + "/",
+            )
+        } else {
+            val parentCanon = parent.canonicalFile
+            ResolvedPath(
+                root = parentCanon,
+                rel = candidate.name,
+                prefix = normalizeDisplay(parentCanon).trimEnd('/') + "/",
+            )
+        }
+    }
+
+    override fun directory(raw: String): Pair<String, File>? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || trimmed == DEFAULT_WORKSPACE_CWD || trimmed == WORKSPACE_MOUNT) {
+            return if (rootCanon.isDirectory && rootCanon.canRead()) defaultCwd to rootCanon else null
+        }
+        if ('\u0000' in trimmed) return null
+        val file = runCatching {
+            val resolved = resolve(defaultCwd, trimmed)
+            target(resolved)
+        }.getOrNull() ?: return null
+        if (!file.isDirectory || !file.canRead()) return null
+        val display = normalizeDisplay(file.canonicalFile)
+        return display to file.canonicalFile
+    }
+
+    override fun target(path: ResolvedPath): File? =
+        if (path.rel.isEmpty()) path.root.canonicalFile else PathGuard.resolve(path.root, path.rel)
+
+    override fun prefix(entry: WorkEnvFileEntry, resolved: ResolvedPath): WorkEnvFileEntry =
+        entry.copy(relPath = resolved.prefix + entry.relPath)
+
+    override fun resolveShellCwd(cwd: String, cwdFile: File?, raw: String?): Pair<String, File?> {
+        val targetPath = raw?.trim().orEmpty()
+        if (targetPath.isEmpty()) {
+            val dir = cwdFile ?: resolveCwdFile(cwd) ?: throw WorkEnvFileException("工作目录已失效，请检查工作区路径。")
+            return normalizeDisplay(dir) to dir
+        }
+        val resolved = resolve(cwd, targetPath)
+        val dir = target(resolved)?.takeIf { it.isDirectory && it.canRead() }
+            ?: throw WorkEnvFileException("工作目录不存在或不可读: $targetPath")
+        return normalizeDisplay(dir.canonicalFile) to dir.canonicalFile
+    }
+
+    private fun resolveCwdFile(cwd: String): File? {
+        val trimmed = cwd.trim()
+        if (trimmed.isEmpty() || trimmed == DEFAULT_WORKSPACE_CWD || trimmed == WORKSPACE_MOUNT) {
+            return rootCanon.takeIf { it.isDirectory }
+        }
+        val candidate = if (isAbsoluteHostPath(trimmed)) File(trimmed) else File(rootCanon, trimmed)
+        val canon = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
+        if (!allowHostDirect && !PathGuard.isInside(rootCanon, canon)) return null
+        return canon.takeIf { it.isDirectory }
+    }
+
+    companion object {
+        private const val WORKSPACE_MOUNT = "workspace"
+        private const val SKILLS_MOUNT = "skills"
+
+        fun isWindowsDrivePath(raw: String): Boolean {
+            val s = raw.trim()
+            return s.length >= 2 && s[0].isLetter() && s[1] == ':' &&
+                (s.length == 2 || s[2] == '/' || s[2] == '\\')
+        }
+
+        fun isUncPath(raw: String): Boolean {
+            val s = raw.trim()
+            return s.startsWith("\\\\") || s.startsWith("//")
+        }
+
+        fun isAbsoluteHostPath(raw: String): Boolean {
+            val s = raw.trim()
+            return s.startsWith("/") || isWindowsDrivePath(s) || isUncPath(s)
+        }
+
+        fun normalizeDisplay(file: File): String =
+            file.path.replace('\\', '/')
+
+        private fun extractMountTail(slashPath: String, mount: String): String? = when {
+            slashPath == mount || slashPath == "/$mount" -> ""
+            slashPath.startsWith("$mount/") -> slashPath.removePrefix("$mount/")
+            slashPath.startsWith("/$mount/") -> slashPath.removePrefix("/$mount/")
+            else -> null
+        }
+    }
+}

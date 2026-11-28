@@ -2,7 +2,6 @@ package com.mine.mio.feature.logcat
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -14,7 +13,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -109,13 +107,8 @@ private fun LogcatContent(
         contentScrollable = false,
     ) {
         if (uiState.lines.isEmpty()) {
-            // 空态提示：双轴居中，文字自身也居中排
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                LogcatEmptyHint(phase = uiState.phase)
-            }
+            // 空态提示：复用公共 EmptyStateHint（双轴居中 + 嵌套滚动推收大标题）
+            LogcatEmptyHint(phase = uiState.phase, modifier = Modifier.fillMaxSize())
         } else {
             LogcatLineList(uiState = uiState, listState = listState)
         }

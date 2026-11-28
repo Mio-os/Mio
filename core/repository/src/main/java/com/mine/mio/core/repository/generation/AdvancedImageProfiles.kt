@@ -10,8 +10,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
 
-internal class AdvancedImageProfiles(private val store: AdvancedImageProfileStore,
-    private val keys: ImageProfileKeys = ImageProfileKeys(), private val graphs: ComfyWorkflowStore? = null) : AdvancedImageProfileRepository {
+internal class AdvancedImageProfiles(
+    private val store: AdvancedImageProfileStore,
+    private val keys: ImageProfileKeys,
+    private val graphs: ComfyWorkflowStore? = null,
+) : AdvancedImageProfileRepository {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     override val profiles = store.records.map { rows ->
         rows.map {

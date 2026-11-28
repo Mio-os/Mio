@@ -18,6 +18,7 @@ data class KnowledgeSummary(
 // 知识库列表页 UI 状态
 data class KnowledgeBaseUiState(
     val summaries: List<KnowledgeSummary> = emptyList(),
+    val loaded: Boolean = true,
     val showCreateDialog: Boolean = false,
     val createName: String = "",
     val deleteTarget: KnowledgeSummary? = null,

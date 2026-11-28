@@ -60,7 +60,7 @@ internal fun NetworkLogCard(entry: NetworkLogEntry, onClick: () -> Unit) {
                 maxLines = 2,
             )
             LogMetaRow(entry = entry)
-            entry.error?.let { error ->
+            (entry.error ?: entry.responseBodyError)?.let { error ->
                 Text(
                     text = stringResource(R.string.netcapture_error_prefix, error),
                     style = MaterialTheme.typography.labelSmall,

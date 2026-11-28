@@ -51,7 +51,7 @@ internal fun PetModelsScreen(
     ) {
         when {
             !state.loaded -> Unit
-            state.models.isEmpty() && state.error == null && !state.busy -> EmptyStateHint("暂无")
+            state.models.isEmpty() && state.error == null && !state.busy -> EmptyStateHint("暂无", Modifier.fillMaxSize())
             else -> PetModelList(state, onUse) { deleteTarget = it }
         }
     }

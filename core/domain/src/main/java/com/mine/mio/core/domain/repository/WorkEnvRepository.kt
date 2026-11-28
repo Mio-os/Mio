@@ -14,6 +14,13 @@ interface WorkEnvRepository {
     // 新建工作区（id = UUID；重名不拦——id 才是身份）
     suspend fun create(name: String): WorkEnv
 
+    // 新建宿主机工作区（Windows/Linux 绑定真实目录；directAccess=true 表示允许宿主机直通）
+    suspend fun createHost(
+        name: String,
+        hostPath: String,
+        directAccess: Boolean = false,
+    ): WorkEnv = throw UnsupportedOperationException("当前环境不支持创建宿主机工作区")
+
     suspend fun rename(id: String, name: String)
 
     // 递归删 envs/<id>/ 整目录（含容器 rootfs）；不回清助手的绑定列

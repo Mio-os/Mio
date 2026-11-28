@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -93,15 +95,21 @@ fun AppPopover(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    // 前台资格对齐 MorphPopup：非栈顶页自动收口，不残留后台 BackHandler 或全屏拦截层。
+    val isForeground = LocalNavForeground.current
+    val currentDismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(expanded, isForeground) {
+        if (expanded && !isForeground) currentDismiss()
+    }
     // Popup 会在宿主布局生成零尺寸节点。收进同一个 Box，避免开合改变外层 Row 的子项间距。
     Box(modifier = modifier) {
-        if (expanded) {
+        if (expanded && isForeground) {
             // Preview 没有返回键派发者时跳过注册。
             if (LocalOnBackPressedDispatcherOwner.current != null) {
-                BackHandler(onBack = onDismiss)
+                BackHandler(onBack = currentDismiss)
             }
             // 先挂拦截层，后挂内容中的菜单，保证菜单在拦截层之上。
-            PopoverScrim(onDismiss = onDismiss)
+            PopoverScrim(onDismiss = currentDismiss)
         }
         content()
     }

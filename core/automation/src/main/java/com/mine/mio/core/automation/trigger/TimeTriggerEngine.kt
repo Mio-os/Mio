@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -57,6 +58,11 @@ class TimeTriggerEngine(
                 wakeupListener?.invoke(earliest)
             }
         }
+    }
+
+    fun stop() {
+        started = false
+        scope.cancel()
     }
 
     // 扫描只计算到期项；认领和执行由独立协程一起拥有，不留下未启动的占位或已推进却未交付的排期。

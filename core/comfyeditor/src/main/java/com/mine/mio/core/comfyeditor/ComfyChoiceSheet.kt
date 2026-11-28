@@ -1,0 +1,207 @@
+package com.mine.mio.core.comfyeditor
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
+
+private val ChoiceFieldCorner = 12.dp
+private val ChoiceFieldMinHeight = 44.dp
+private val ChoiceChevronSize = 16.dp
+private val ChoiceCheckSize = 18.dp
+private val ChoiceOptionCorner = 10.dp
+private val ChoiceListMaxHeight = 360.dp
+private const val SearchThreshold = 8
+
+// 行内枚举选择触发器：胶囊/卡片风格显示当前值，点击打开可搜索底部选项单。
+@Composable
+internal fun ComfyChoiceField(
+    label: String,
+    value: String,
+    choices: List<String>,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var open by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(ChoiceFieldCorner)
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = ChoiceFieldMinHeight)
+            .clip(shape)
+            .clickable(role = Role.Button) { open = true },
+        shape = shape,
+        color = colors.surfaceContainerLowest,
+        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
+            Text(
+                text = value.ifBlank { "请选择 $label" },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (value.isBlank()) MaterialTheme.textColors.tertiary else colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = AppIcons.Chevron_Right,
+                contentDescription = null,
+                tint = MaterialTheme.textColors.secondary,
+                modifier = Modifier.size(ChoiceChevronSize),
+            )
+        }
+    }
+    if (open) {
+        ComfyChoicePickerSheet(
+            title = label,
+            selected = value,
+            choices = choices,
+            onSelect = { chosen ->
+                onSelect(chosen)
+                open = false
+            },
+            onDismiss = { open = false },
+        )
+    }
+}
+
+@Composable
+private fun ComfyChoicePickerSheet(
+    title: String,
+    selected: String,
+    choices: List<String>,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(choices, query) {
+        val q = query.trim()
+        if (q.isEmpty()) choices else choices.filter { it.contains(q, ignoreCase = true) }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Dimens.pageSideInset)
+                .padding(bottom = Dimens.pageBottomInset),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            if (choices.size >= SearchThreshold) {
+                EditorTextField(
+                    label = null,
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = "搜索选项",
+                )
+            }
+            if (filtered.isEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(vertical = Dimens.spacingL), contentAlignment = Alignment.Center) {
+                    EmptyStateHint(text = "暂无匹配项")
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = ChoiceListMaxHeight),
+                    contentPadding = PaddingValues(vertical = Dimens.spacingXs),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                ) {
+                    items(filtered, key = { it }) { item ->
+                        ChoiceOptionRow(text = item, selected = item == selected, onClick = { onSelect(item) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceOptionRow(text: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(ChoiceOptionCorner)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .clickable(role = Role.RadioButton, onClick = onClick),
+        shape = shape,
+        color = if (selected) colors.primaryContainer.copy(alpha = 0.55f) else colors.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (selected) colors.primary else colors.onSurface,
+                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (selected) {
+                Icon(
+                    imageVector = AppIcons.Settings_Check,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(ChoiceCheckSize),
+                )
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ComfyChoiceFieldPreview() {
+    MioTheme {
+        Box(Modifier.padding(Dimens.pageSideInset)) {
+            ComfyChoiceField(
+                label = "采样器",
+                value = "euler_ancestral_cfg_pp",
+                choices = listOf("euler", "euler_ancestral_cfg_pp", "dpmpp_2m"),
+                onSelect = {},
+            )
+        }
+    }
+}

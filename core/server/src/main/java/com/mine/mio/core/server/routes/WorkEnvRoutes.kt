@@ -1,0 +1,155 @@
+package com.mine.mio.core.server.routes
+
+import com.mine.mio.core.model.WORKENV_READ_MAX_BYTES
+import com.mine.mio.core.model.WorkEnvExtension
+import com.mine.mio.core.server.MioServerServices
+import com.mine.mio.core.server.ServerEventBus
+import com.mine.mio.core.server.api.BoolResponseDto
+import com.mine.mio.core.server.api.CreateHostWorkEnvDto
+import com.mine.mio.core.server.api.InvalidateScopes
+import com.mine.mio.core.server.api.NameDto
+import com.mine.mio.core.server.api.StringValueDto
+import com.mine.mio.core.server.api.WorkEnvCreateEntryDto
+import com.mine.mio.core.server.api.WorkEnvImportDto
+import com.mine.mio.core.server.api.WorkEnvWriteTextDto
+import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
+import io.ktor.server.routing.get
+import io.ktor.server.routing.patch
+import io.ktor.server.routing.post
+import io.ktor.server.routing.put
+import io.ktor.server.routing.route
+import java.util.Base64
+import kotlinx.coroutines.flow.first
+
+internal fun Route.installWorkEnvRoutes(services: MioServerServices, eventBus: ServerEventBus) {
+    route("/workenvs") {
+        get {
+            val repo = services.workEnvs ?: return@get call.respondNotImplemented("workEnvs")
+            call.respond(repo.workEnvs.first())
+        }
+        get("/capabilities") {
+            val files = services.workEnvFiles ?: return@get call.respondNotImplemented("workEnvFiles")
+            call.respond(files.capabilities())
+        }
+        post {
+            val repo = services.workEnvs ?: return@post call.respondNotImplemented("workEnvs")
+            val body = call.receive<NameDto>()
+            val created = repo.create(body.name)
+            eventBus.invalidate(InvalidateScopes.WORKENV, created.id)
+            call.respond(HttpStatusCode.Created, created)
+        }
+        post("/host") {
+            val repo = services.workEnvs ?: return@post call.respondNotImplemented("workEnvs")
+            val body = call.receive<CreateHostWorkEnvDto>()
+            val created = repo.createHost(body.name, body.hostPath, body.directAccess)
+            eventBus.invalidate(InvalidateScopes.WORKENV, created.id)
+            call.respond(HttpStatusCode.Created, created)
+        }
+        get("/{id}") {
+            val repo = services.workEnvs ?: return@get call.respondNotImplemented("workEnvs")
+            val id = call.requirePathParam("id") ?: return@get
+            val env = repo.getById(id) ?: return@get call.respondNotFound("WorkEnv '$id' not found")
+            call.respond(env)
+        }
+        patch("/{id}/name") {
+            val repo = services.workEnvs ?: return@patch call.respondNotImplemented("workEnvs")
+            val id = call.requirePathParam("id") ?: return@patch
+            val body = call.receive<NameDto>()
+            repo.rename(id, body.name)
+            eventBus.invalidate(InvalidateScopes.WORKENV, id)
+            call.respond(BoolResponseDto(true))
+        }
+        delete("/{id}") {
+            val repo = services.workEnvs ?: return@delete call.respondNotImplemented("workEnvs")
+            val id = call.requirePathParam("id") ?: return@delete
+            repo.delete(id)
+            eventBus.invalidate(InvalidateScopes.WORKENV, id)
+            call.respond(BoolResponseDto(true))
+        }
+        get("/{id}/extension") {
+            val repo = services.workEnvs ?: return@get call.respondNotImplemented("workEnvs")
+            val id = call.requirePathParam("id") ?: return@get
+            val ext = repo.extension(id) ?: return@get call.respondNotFound("WorkEnv '$id' not found")
+            call.respond(ext)
+        }
+        put("/{id}/extension") {
+            val repo = services.workEnvs ?: return@put call.respondNotImplemented("workEnvs")
+            val id = call.requirePathParam("id") ?: return@put
+            val ext = call.receive<WorkEnvExtension>()
+            repo.setExtension(id, ext)
+            eventBus.invalidate(InvalidateScopes.WORKENV, id)
+            call.respond(BoolResponseDto(true))
+        }
+        get("/{id}/resolve-dir") {
+            val repo = services.workEnvs ?: return@get call.respondNotImplemented("workEnvs")
+            val id = call.requirePathParam("id") ?: return@get
+            val path = call.request.queryParameters["path"].orEmpty()
+            call.respond(StringValueDto(repo.resolveWorkDirectory(id, path)))
+        }
+        get("/{id}/stats") {
+            val files = services.workEnvFiles ?: return@get call.respondNotImplemented("workEnvFiles")
+            val id = call.requirePathParam("id") ?: return@get
+            call.respond(files.stats(id))
+        }
+        get("/{id}/files") {
+            val files = services.workEnvFiles ?: return@get call.respondNotImplemented("workEnvFiles")
+            val id = call.requirePathParam("id") ?: return@get
+            val relPath = call.request.queryParameters["path"].orEmpty()
+            val list = files.listDir(id, relPath) ?: return@get call.respondNotFound("Directory not found: $relPath")
+            call.respond(list)
+        }
+        get("/{id}/files/text") {
+            val files = services.workEnvFiles ?: return@get call.respondNotImplemented("workEnvFiles")
+            val id = call.requirePathParam("id") ?: return@get
+            val relPath = call.request.queryParameters["path"].orEmpty()
+            val maxBytes = call.request.queryParameters["maxBytes"]?.toIntOrNull() ?: WORKENV_READ_MAX_BYTES
+            val text = files.readText(id, relPath, maxBytes) ?: return@get call.respondNotFound("File not found: $relPath")
+            call.respond(text)
+        }
+        put("/{id}/files/text") {
+            val files = services.workEnvFiles ?: return@put call.respondNotImplemented("workEnvFiles")
+            val id = call.requirePathParam("id") ?: return@put
+            val body = call.receive<WorkEnvWriteTextDto>()
+            val ok = files.writeText(id, body.relPath, body.content, body.encodingName)
+            if (ok) eventBus.invalidate(InvalidateScopes.WORKENV, id)
+            call.respond(BoolResponseDto(ok))
+        }
+        post("/{id}/files/entry") {
+            val files = services.workEnvFiles ?: return@post call.respondNotImplemented("workEnvFiles")
+            val id = call.requirePathParam("id") ?: return@post
+            val body = call.receive<WorkEnvCreateEntryDto>()
+            val ok = files.createEntry(id, body.relDir, body.name, body.isDirectory)
+            if (ok) eventBus.invalidate(InvalidateScopes.WORKENV, id)
+            call.respond(BoolResponseDto(ok))
+        }
+        post("/{id}/files/import") {
+            val files = services.workEnvFiles ?: return@post call.respondNotImplemented("workEnvFiles")
+            val id = call.requirePathParam("id") ?: return@post
+            val body = call.receive<WorkEnvImportDto>()
+            val bytes = Base64.getDecoder().decode(body.base64)
+            val savedPath = files.importFile(id, body.relDir, body.name, bytes)
+            if (savedPath != null) eventBus.invalidate(InvalidateScopes.WORKENV, id)
+            call.respond(StringValueDto(savedPath))
+        }
+        delete("/{id}/files") {
+            val files = services.workEnvFiles ?: return@delete call.respondNotImplemented("workEnvFiles")
+            val id = call.requirePathParam("id") ?: return@delete
+            val relPath = call.request.queryParameters["path"].orEmpty()
+            val ok = files.delete(id, relPath)
+            if (ok) eventBus.invalidate(InvalidateScopes.WORKENV, id)
+            call.respond(BoolResponseDto(ok))
+        }
+        get("/{id}/export-zip") {
+            val files = services.workEnvFiles ?: return@get call.respondNotImplemented("workEnvFiles")
+            val id = call.requirePathParam("id") ?: return@get
+            val bytes = files.exportZip(id) ?: return@get call.respondNotFound("Export unavailable for WorkEnv '$id'")
+            call.respondBytes(bytes, ContentType.Application.Zip)
+        }
+    }
+}

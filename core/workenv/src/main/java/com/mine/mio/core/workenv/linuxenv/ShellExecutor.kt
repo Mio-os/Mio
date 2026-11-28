@@ -23,7 +23,7 @@ data class ShellResult(
 class WorkEnvShellException(message: String) : RuntimeException(message)
 
 // 执行链门面：容器 = 本区 envs/<envId>/rootfs/（Doctor 判 Installed；会话键 = envId）。
-// 前置检查 → 幂等准备（三链接 + 五修）→ 会话优先、坏则降级单发。shell 只走 proot 容器，
+// 前置检查 → 幂等准备（宿主工具链接 + 五修）→ 会话优先、坏则降级单发。shell 只走 proot 容器，
 // 前置不过一律抛可读异常，绝无裸跑宿主的旁路。
 class ShellExecutor(
     private val baseDir: File,
@@ -34,10 +34,13 @@ class ShellExecutor(
     private val workspaceRoot: (String) -> File? = { store.filesDirFor(it) },
     private val externalRoot: (String) -> File? = { null },
     private val skillsRoot: () -> File? = { null },
+    private val symlinker: (target: String, link: String) -> Unit = { t, l ->
+        java.nio.file.Files.createSymbolicLink(java.nio.file.Path.of(l), java.nio.file.Path.of(t))
+    },
 ) {
 
     private val farmDir = File(baseDir, BIN_DIR_NAME)
-    private val farm = HostBinFarm(farmDir, locator)
+    private val farm = HostBinFarm(farmDir, locator, symlinker)
     private val manager = ShellSessionManager()
 
     // 执行一条容器内命令；cwd = 容器内绝对路径或相对 /workspace（空缺省 /workspace）

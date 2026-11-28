@@ -9,6 +9,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object MediaSettingsRoute : NavKey
 
+@Serializable
+data object ServerNodesRoute : NavKey
+
 // 全局权限管理
 @Serializable
 data object PermissionsRoute : NavKey

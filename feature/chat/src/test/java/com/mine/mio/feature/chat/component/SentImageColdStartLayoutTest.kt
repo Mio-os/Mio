@@ -67,10 +67,10 @@ class SentImageColdStartLayoutTest {
         val photos = withRepository(installation) { media, _ ->
             runBlocking {
                 listOf(
-                    storePhoto(media, "portrait", 90, 160, IntSize(108, 192)),
-                    storePhoto(media, "landscape", 160, 90, IntSize(192, 108)),
-                    storePhoto(media, "panorama", 160, 40, IntSize(192, 48)),
-                    storePhoto(media, "legacy-cloud", 40, 160, IntSize(48, 192), legacyCloud = true),
+                    storePhoto(media, "portrait", 90, 160, IntSize(112, 192)),
+                    storePhoto(media, "landscape", 160, 90, IntSize(320, 180)),
+                    storePhoto(media, "panorama", 160, 40, IntSize(320, 112)),
+                    storePhoto(media, "legacy-cloud", 40, 160, IntSize(112, 192), legacyCloud = true),
                 ).associateBy { it.reference }
             }
         }

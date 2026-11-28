@@ -52,7 +52,9 @@ internal class FollowState(
     }
 
     fun onLayout(overhangPx: Float) {
-        if (readPhase != ReadPhase.Holding && readPhase != ReadPhase.RestoringFollower && overhangPx <= attachBandPx) {
+        // 布局自身收缩（如折叠行收回）只能在末项底边已回到锚线以内（<= 0.5px，maintainTail 不再补滚）时静默复跟；
+        // 不得在 overhang 仍为正的 attachBand 内提前复跟，否则收起中途触发 scrollBy(+overhang) 再被短列表钳回 0，形成收尾跳动。
+        if (readPhase != ReadPhase.Holding && readPhase != ReadPhase.RestoringFollower && overhangPx <= 0.5f) {
             set(FollowMode.Following, overhangPx)
         }
     }

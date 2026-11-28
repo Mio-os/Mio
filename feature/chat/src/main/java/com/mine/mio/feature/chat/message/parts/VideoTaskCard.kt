@@ -1,13 +1,30 @@
 package com.mine.mio.feature.chat.message.parts
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.generation.VideoGenerationService
-import com.mine.mio.core.mediaview.MediaVideoPreview
+import com.mine.mio.core.domain.generation.VideoPhase
 import com.mine.mio.core.domain.generation.videoReceiptId
+import com.mine.mio.core.mediaview.MediaVideoPreview
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+
+internal fun videoTaskStatusText(phaseLabel: String, detail: String): String =
+    listOf("视频", phaseLabel, detail).filter(String::isNotBlank).joinToString(" · ")
 
 @Composable
 internal fun VideoTaskCard(receipt: String) {
@@ -15,11 +32,52 @@ internal fun VideoTaskCard(receipt: String) {
     val service = koinInject<VideoGenerationService>()
     val row by remember(service, id) { service.observe(id) }.collectAsStateWithLifecycle(null)
     val task = row ?: return
+    val scope = rememberCoroutineScope()
     var playing by remember(id) { mutableStateOf(false) }
     val file = service.file(task)
-    if (file == null) Text(listOf("视频", task.phase.label, task.detail).filter(String::isNotBlank).joinToString(" · "))
-    else {
-        TextButton(onClick = { playing = true }) { Text("播放视频 · ${task.durationMs / 1000} 秒") }
-        if (playing) MediaVideoPreview(file) { playing = false }
+
+    VideoTaskContent(
+        status = videoTaskStatusText(task.phase.label, task.detail),
+        paused = task.phase == VideoPhase.PAUSED,
+        playableSeconds = file?.let { task.durationMs / 1000 },
+        onResume = { scope.launch { service.resume(id) } },
+        onPlay = { playing = true },
+    )
+    if (playing && file != null) MediaVideoPreview(file) { playing = false }
+}
+
+@Composable
+private fun VideoTaskContent(
+    status: String,
+    paused: Boolean,
+    playableSeconds: Long?,
+    onResume: () -> Unit,
+    onPlay: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        if (playableSeconds != null) {
+            TextButton(onClick = onPlay) { Text("播放视频 · $playableSeconds 秒") }
+        } else {
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.textColors.secondary,
+            )
+            if (paused) TextButton(onClick = onResume) { Text("继续查询") }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun VideoTaskCardPreview() {
+    MioTheme {
+        VideoTaskContent(
+            status = videoTaskStatusText(VideoPhase.PAUSED.label, "已停止本地跟踪"),
+            paused = true,
+            playableSeconds = null,
+            onResume = {},
+            onPlay = {},
+        )
     }
 }

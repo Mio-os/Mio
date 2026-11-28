@@ -6,15 +6,12 @@ import com.mine.mio.core.domain.workspace.WorkspaceRun
 import com.mine.mio.core.domain.workspace.WorkspaceSource
 import com.mine.mio.core.domain.workspace.WorkspaceText
 import com.mine.mio.core.model.SessionConfig
-import com.mine.mio.core.model.LinuxEnvStatus
+import com.mine.mio.core.model.WorkEnvKind
+import com.mine.mio.core.workenv.env.EnvironmentPathPolicy
 import com.mine.mio.core.workenv.filecore.PathGuard
-import com.mine.mio.core.workenv.filecore.RootResolver
-import com.mine.mio.core.workenv.linuxenv.RootfsDoctor
-import com.mine.mio.core.workenv.probe.CapabilityProbe.Companion.PROOT_EXEC_TOOL
-import com.mine.mio.core.workenv.probe.CapabilityProbe.Companion.PROOT_LOADER_TOOL
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 internal class WorkEnvWorkspaceSource(
     private val engine: WorkEnvEngine,
@@ -25,15 +22,23 @@ internal class WorkEnvWorkspaceSource(
 
     override suspend fun openForRun(sessionId: String, config: SessionConfig, temporary: Boolean): WorkspaceRun? =
         withContext(Dispatchers.IO) {
-            val roots = engine.roots(config.workenvId) ?: return@withContext null
-            val (cwd, root) = roots.paths.directory(config.workspaceCwd) ?: return@withContext null
+            val roots = resolveRoots(config.workenvId) ?: return@withContext null
+            val resolved = roots.paths.directory(config.workspaceCwd)
+            val (cwd, root) = when {
+                resolved != null -> resolved
+                config.workenvId.isBlank() -> roots.paths.defaultCwd to roots.workspace
+                else -> return@withContext null
+            }
             WorkspaceRun(config, cwd, ProjectFiles(sessionId, config, roots.paths, root, cwd, temporary))
         }
+
+    private fun resolveRoots(workenvId: String): WorkEnvEngine.Roots? =
+        if (workenvId.isBlank()) engine.defaultNativeRoots() else engine.roots(workenvId)
 
     private inner class ProjectFiles(
         private val sessionId: String,
         private val binding: SessionConfig,
-        private val paths: RootResolver,
+        private val paths: EnvironmentPathPolicy,
         private val root: File,
         private val cwd: String,
         private val temporary: Boolean,
@@ -44,17 +49,16 @@ internal class WorkEnvWorkspaceSource(
             if (!temporary && live != null && (live.workenvId != binding.workenvId ||
                     live.workspaceBindingId != binding.workspaceBindingId ||
                     live.workspaceContext != binding.workspaceContext || live.workspaceCwd != binding.workspaceCwd)) return@withContext false
-            val current = engine.roots(binding.workenvId) ?: return@withContext false
-            current.paths.directory(cwd)?.second == root
+            val current = resolveRoots(binding.workenvId) ?: return@withContext false
+            val resolved = current.paths.directory(cwd)?.second
+                ?: if (binding.workenvId.isBlank()) current.workspace else null
+            resolved == root
         }
 
         override suspend fun directoryFor(path: String): String? = withContext(Dispatchers.IO) {
             val resolved = runCatching { paths.resolve(cwd, path) }.getOrNull() ?: return@withContext null
             if (resolved.skills) return@withContext null
-            val target = runCatching {
-                paths.target(resolved)
-            }.getOrNull()
-                ?: return@withContext null
+            val target = runCatching { paths.target(resolved) }.getOrNull() ?: return@withContext null
             if (!PathGuard.isInside(root, target)) return@withContext null
             val directory = if (target.isDirectory) target else target.parentFile
             directory?.takeIf { PathGuard.isInside(root, it) }?.let { PathGuard.relativeTo(root, it) }
@@ -94,22 +98,29 @@ internal class WorkEnvWorkspaceSource(
         }
 
         override suspend fun environment(tools: Set<String>): String = withContext(Dispatchers.IO) {
-            val current = engine.roots(binding.workenvId) ?: return@withContext ""
+            val current = resolveRoots(binding.workenvId) ?: return@withContext ""
             val capabilities = buildList {
-                if (tools.any { it in FILE_TOOLS }) {
-                    add("文件根=/workspace")
-                    if (current.external != null) add("扩展根=/ext")
-                    if (engine.skillsDir != null) add("全局技能根=/skills")
+                if (current.kind == WorkEnvKind.ANDROID_PROOT) {
+                    if (tools.any { it in FILE_TOOLS }) {
+                        add("文件根=/workspace")
+                        if (current.external != null) add("扩展根=/ext")
+                        if (engine.skillsDir != null) add("全局技能根=/skills")
+                    }
+                    val shellTools = tools.intersect(SHELL_TOOLS)
+                    if (shellTools.isNotEmpty() && engine.shellRouter.isAvailable(binding.workenvId)) {
+                        add("${shellTools.sorted().joinToString("/")}=${engine.shellRouter.describeTargets(binding.workenvId)}")
+                    }
+                } else {
+                    if (tools.any { it in FILE_TOOLS }) {
+                        val modeLabel = if (current.kind == WorkEnvKind.HOST_DIRECT) "宿主机直通" else "宿主机目录沙箱"
+                        add("环境=${current.descriptor.osName}（$modeLabel）")
+                        if (engine.skillsDir != null) add("全局技能根=/skills")
+                    }
+                    val shellTools = tools.intersect(SHELL_TOOLS)
+                    if (shellTools.isNotEmpty() && engine.shellRouter.isAvailable(binding.workenvId)) {
+                        add("${shellTools.sorted().joinToString("/")}=${engine.shellRouter.describeTargets(binding.workenvId)}")
+                    }
                 }
-                val containerTools = tools.intersect(CONTAINER_TOOLS)
-                if (containerTools.isNotEmpty() &&
-                    engine.locator.locate(PROOT_EXEC_TOOL)?.canExecute() == true &&
-                    engine.locator.locate(PROOT_LOADER_TOOL)?.canExecute() == true &&
-                    engine.envDirFor(binding.workenvId)?.let { RootfsDoctor.check(it) is LinuxEnvStatus.Installed } == true
-                ) add("${containerTools.sorted().joinToString("/")}=proot Linux，Shell=sh")
-                if ("workenv_native_shell" in tools && current.extension.nativeShell &&
-                    current.external != null
-                ) add("workenv_native_shell=Android，Shell=sh（需审批）")
             }
             if (capabilities.isEmpty()) "" else (listOf("默认工作目录=$cwd") + capabilities).joinToString("，")
         }
@@ -123,6 +134,6 @@ internal class WorkEnvWorkspaceSource(
             "workenv_list_files", "workenv_read_file", "workenv_write_file", "workenv_edit_file",
             "workenv_delete_file", "workenv_move_file", "workenv_glob", "workenv_grep",
         )
-        val CONTAINER_TOOLS = setOf("workenv_shell", "workenv_bg_run")
+        val SHELL_TOOLS = setOf("workenv_shell", "workenv_bg_run")
     }
 }

@@ -75,9 +75,11 @@ internal fun AssistantListContent(
                 )
             }
         },
-        contentScrollable = uiState.assistants.isNotEmpty(),
+        contentScrollable = !uiState.loaded || uiState.assistants.isNotEmpty(),
     ) {
-        if (uiState.assistants.isEmpty()) {
+        if (!uiState.loaded) {
+            com.mine.mio.core.designsystem.component.EntityCardSkeletonList()
+        } else if (uiState.assistants.isEmpty()) {
             EmptyStateHint(
                 text = stringResource(R.string.assistant_empty),
                 modifier = Modifier.fillMaxSize(),

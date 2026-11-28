@@ -65,7 +65,7 @@ class GlobalConfigViewModel(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(StopTimeoutMillis),
-        initialValue = GlobalConfigUiState(),
+        initialValue = GlobalConfigUiState(loaded = false),
     )
 
 

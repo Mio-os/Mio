@@ -1,7 +1,7 @@
 package com.mine.mio.core.repository
 
-import androidx.room.withTransaction
 import com.mine.mio.core.database.db.FlowExecutionDatabase
+import com.mine.mio.core.database.db.inWriteTransaction
 import com.mine.mio.core.database.db.FlowExecutionEntity
 import com.mine.mio.core.database.db.FlowExecutionEventEntity
 import com.mine.mio.core.domain.repository.FlowExecutionRepository
@@ -29,7 +29,7 @@ class FlowExecutionRepositoryImpl(
 
     private suspend fun recover() = startup.withLock {
         if (recovered) return@withLock
-        db.withTransaction {
+        db.inWriteTransaction {
             dao.all().forEach { row ->
                 val run = decode(row)
                 if (run.status == FlowExecutionStatus.RUNNING) {
@@ -55,11 +55,11 @@ class FlowExecutionRepositoryImpl(
 
     override suspend fun begin(execution: FlowExecution) {
         recover()
-        db.withTransaction { write(execution, "run/start") }
+        db.inWriteTransaction { write(execution, "run/start") }
     }
 
     override suspend fun node(runId: String, progress: FlowNodeProgress) {
-        db.withTransaction {
+        db.inWriteTransaction {
             val run = decode(requireNotNull(dao.get(runId)))
             val nodes = if (run.nodes.lastOrNull()?.nodeId == progress.nodeId) {
                 run.nodes.dropLast(1) + progress
@@ -70,7 +70,7 @@ class FlowExecutionRepositoryImpl(
     }
 
     override suspend fun task(runId: String, task: FlowTaskExecution) {
-        db.withTransaction {
+        db.inWriteTransaction {
             val run = decode(requireNotNull(dao.get(runId)))
             val tasks = if (run.tasks.any { it.id == task.id }) {
                 run.tasks.map { if (it.id == task.id) task else it }
@@ -80,7 +80,7 @@ class FlowExecutionRepositoryImpl(
     }
 
     override suspend fun finish(runId: String, status: FlowExecutionStatus, error: String?) {
-        db.withTransaction {
+        db.inWriteTransaction {
             val run = decode(requireNotNull(dao.get(runId)))
             write(run.copy(status = status, error = error, tasks = run.tasks.map {
                 if (it.status in ACTIVE) it.copy(status = status, error = error) else it
@@ -89,7 +89,7 @@ class FlowExecutionRepositoryImpl(
     }
 
     override suspend fun delete(runId: String) {
-        db.withTransaction { dao.deleteEvents(runId); dao.delete(runId) }
+        db.inWriteTransaction { dao.deleteEvents(runId); dao.delete(runId) }
     }
 
     private fun decode(row: FlowExecutionEntity) = json.decodeFromString(FlowExecution.serializer(), row.payload)

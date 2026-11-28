@@ -33,6 +33,6 @@ internal fun Modifier.messageVerticalScroll(
             scrollBy { _, y -> scope.launch { input.scrollByUser(y, observed) }; true }
             scrollByOffset { offset -> Offset(0f, input.scrollByUser(offset.y, observed)) }
         }
-        .scrollableArea(observed, Orientation.Vertical, bringIntoViewSpec = NativeListRelocation)
+        .scrollableArea(observed, Orientation.Vertical, overscrollEffect = null, bringIntoViewSpec = NativeListRelocation)
         .verticalScroll(state, enabled = false, overscrollEffect = null)
 }

@@ -1,7 +1,7 @@
 package com.mine.mio.core.repository
 
-import androidx.room.withTransaction
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.inWriteTransaction
 import com.mine.mio.core.database.dao.AssistantDao
 import com.mine.mio.core.database.dao.AgentConfigDao
 import com.mine.mio.core.database.entity.AssistantEntity
@@ -50,7 +50,7 @@ class AssistantRepositoryImpl(
 
     override fun assistantsSnapshot(): List<Assistant> = shared.value
 
-    override suspend fun assistantsNow(): List<Assistant> = db.withTransaction {
+    override suspend fun assistantsNow(): List<Assistant> = db.inWriteTransaction {
         val base = configDao.get(ConfigScope.GLOBAL.name, "").globalConfig()
         val configs = configDao.listByScope(ConfigScope.ASSISTANT.name).associateBy { it.ownerId }
         assistantDao.getAll().filter { it.id != SYSTEM_ASSISTANT_ID }.map {
@@ -58,14 +58,14 @@ class AssistantRepositoryImpl(
         }
     }
 
-    override suspend fun getById(id: String): Assistant? = db.withTransaction {
+    override suspend fun getById(id: String): Assistant? = db.inWriteTransaction {
         assistantDao.getById(id)?.toDomain(configDao.assistantBaseline(id).values)
     }
 
     override suspend fun upsert(assistant: Assistant) {
         var oldAvatar = ""
         var oldBackground = ""
-        db.withTransaction {
+        db.inWriteTransaction {
             val now = System.currentTimeMillis()
             val existing = assistantDao.getById(assistant.id)
             oldAvatar = existing?.avatar.orEmpty()
@@ -93,7 +93,7 @@ class AssistantRepositoryImpl(
         attachments.retainExistingImages()
         var deletedAvatar = ""
         var deletedBackground = ""
-        db.withTransaction {
+        db.inWriteTransaction {
             assistantDao.getById(id)?.let {
                 deletedAvatar = it.avatar
                 deletedBackground = it.background
@@ -109,8 +109,8 @@ class AssistantRepositoryImpl(
     override suspend fun assistantConfig(id: String): SessionConfig = configDao.assistantBaseline(id).values
 
     override suspend fun updateAssistantConfig(id: String, transform: (SessionConfig) -> SessionConfig) {
-        db.withTransaction {
-            if (assistantDao.getById(id) == null) return@withTransaction
+        db.inWriteTransaction {
+            if (assistantDao.getById(id) == null) return@inWriteTransaction
             val current = configDao.assistantBaseline(id).values
             saveConfig(id, current, transform(current))
         }
@@ -122,8 +122,8 @@ class AssistantRepositoryImpl(
         if (patched != row) configDao.upsert(patched)
     }
 
-    override suspend fun copy(id: String): Assistant? = db.withTransaction {
-        val source = assistantDao.getById(id) ?: return@withTransaction null
+    override suspend fun copy(id: String): Assistant? = db.inWriteTransaction {
+        val source = assistantDao.getById(id) ?: return@inWriteTransaction null
         val sourceConfig = configDao.get(ConfigScope.ASSISTANT.name, id)
         val effective = configDao.assistantBaseline(id).values
         val newId = UUID.randomUUID().toString()

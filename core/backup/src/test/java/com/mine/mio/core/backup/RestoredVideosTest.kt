@@ -1,34 +1,55 @@
 package com.mine.mio.core.backup
 
-import android.database.sqlite.SQLiteDatabase
-import org.junit.Assert.*
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.execSQL
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import java.io.File
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], manifest = Config.NONE)
 class RestoredVideosTest {
-    @Test fun importRequiresExplicitTrackingAndPreservesFinishedWork() {
-        val file = File(RuntimeEnvironment.getApplication().cacheDir, "video.db")
-        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
-            db.execSQL("CREATE TABLE video_task(id INTEGER PRIMARY KEY, phase TEXT, remoteId TEXT, detail TEXT, nextAt INTEGER)")
-            val rows = listOf("PENDING" to "", "SUBMITTING" to "", "RUNNING" to "cgt-one",
-                "DOWNLOADING" to "cgt-two", "PAUSED" to "", "DONE" to "cgt-three")
+    @Test
+    fun importRequiresExplicitTrackingAndPreservesFinishedWork(@TempDir dir: File) {
+        val file = File(dir, "video.db")
+        val setup = BundledSQLiteDriver().open(file.path)
+        try {
+            setup.execSQL("CREATE TABLE video_task(id INTEGER PRIMARY KEY, phase TEXT, remoteId TEXT, detail TEXT, nextAt INTEGER)")
+            val rows = listOf(
+                "PENDING" to "",
+                "SUBMITTING" to "",
+                "RUNNING" to "cgt-one",
+                "DOWNLOADING" to "cgt-two",
+                "PAUSED" to "",
+                "DONE" to "cgt-three",
+            )
             rows.forEachIndexed { n, (phase, id) ->
-                db.execSQL("INSERT INTO video_task VALUES(?,?,?,'',?)", arrayOf<Any?>(n, phase, id, if (phase == "DONE") null else 1))
+                setup.prepare("INSERT INTO video_task VALUES(?,?,?,'',?)").use { stmt ->
+                    stmt.bindLong(1, n.toLong())
+                    stmt.bindText(2, phase)
+                    stmt.bindText(3, id)
+                    if (phase == "DONE") stmt.bindNull(4) else stmt.bindLong(4, 1L)
+                    stmt.step()
+                }
             }
+        } finally {
+            setup.close()
         }
+
         pauseRestoredVideos(file)
-        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+
+        val verify = BundledSQLiteDriver().open(file.path)
+        try {
             val phases = mutableListOf<String>()
-            db.rawQuery("SELECT phase, nextAt FROM video_task ORDER BY id", null).use {
-                while (it.moveToNext()) { phases += it.getString(0); assertTrue(it.isNull(1)) }
+            verify.prepare("SELECT phase, nextAt FROM video_task ORDER BY id").use { stmt ->
+                while (stmt.step()) {
+                    phases += stmt.getText(0)
+                    assertTrue(stmt.isNull(1))
+                }
             }
             assertEquals(listOf("UNKNOWN", "UNKNOWN", "PAUSED", "PAUSED", "UNKNOWN", "DONE"), phases)
+        } finally {
+            verify.close()
         }
     }
 }

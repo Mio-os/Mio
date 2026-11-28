@@ -40,7 +40,7 @@ internal object OneShotRunner {
         val collector = CappedCollector(process.inputStream, ShellLimits.OUTPUT_MAX_CHARS)
         return try {
             val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
-            if (!finished) process.destroyForcibly()
+            if (!finished) destroyProcessTree(process)
             collector.join(GRACE_JOIN_MS)
             OneShotOutcome(
                 exit = if (finished) process.exitValue() else -1,
@@ -49,11 +49,21 @@ internal object OneShotRunner {
                 timedOut = !finished,
             )
         } catch (e: InterruptedException) {
-            // 调用方线程被中断（协程取消）：杀掉进程防命令继续跑，再原样上抛
-            process.destroyForcibly()
+            // 调用方线程被中断（协程取消）：杀掉进程树防命令继续跑，再原样上抛
+            destroyProcessTree(process)
             process.waitFor(GRACE_JOIN_MS, TimeUnit.MILLISECONDS)
             throw e
         }
+    }
+
+    // 尽量递归收割子进程树（Windows/Linux JVM 9+ 与 Android 14+ 生效；低版本 Android 静默退回 destroyForcibly）
+    private fun destroyProcessTree(process: Process) {
+        runCatching {
+            process.toHandle().descendants().forEach { child ->
+                runCatching { child.destroyForcibly() }
+            }
+        }
+        process.destroyForcibly()
     }
 }
 

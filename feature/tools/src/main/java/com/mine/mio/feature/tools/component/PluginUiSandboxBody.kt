@@ -11,7 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
-import com.mine.mio.core.plugin.PluginManager
+import com.mine.mio.core.plugin.PluginStore
 import com.mine.mio.core.websandbox.SandboxBridgeDispatcher
 import com.mine.mio.core.websandbox.SandboxBridgeException
 import com.mine.mio.core.websandbox.SandboxBridgeMount
@@ -40,7 +40,7 @@ internal fun PluginUiSandboxBody(
     pluginId: String,
     entryPath: String,
     reloadNonce: Int,
-    pluginManager: PluginManager,
+    pluginManager: PluginStore,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -111,7 +111,7 @@ private fun interceptPluginAsset(
     pluginId: String,
     entryPath: String,
     themeTag: String,
-    pluginManager: PluginManager,
+    pluginManager: PluginStore,
 ): WebResourceResponse? {
     if (request.url.scheme != "https" || !request.url.host.equals(host, ignoreCase = true)) return null
     val relPath = request.url.path?.trimStart('/').orEmpty().ifEmpty { entryPath }

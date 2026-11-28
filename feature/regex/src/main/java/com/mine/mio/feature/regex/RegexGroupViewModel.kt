@@ -31,7 +31,7 @@ class RegexGroupViewModel(
     val uiState: StateFlow<RegexGroupUiState> = groupRepo.groupsWithCount
         .map { groups -> groups.filter { it.ownerAssistantId == null } }
         .map { RegexGroupUiState(groups = it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RegexGroupUiState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RegexGroupUiState(loaded = false))
 
     // 新建空组，onCreated 回传新组 id 供进组详情
     fun onCreate(name: String, onCreated: (String) -> Unit = {}) = viewModelScope.launch {

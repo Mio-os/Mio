@@ -1,6 +1,6 @@
 # 插件宿主 API 平台实现
 
-> 截至 2026-11-25。范围：`core:domain`（三档权限与全域宿主端口）+ `core:plugin`（清单校验、Jetpack `JavaScriptEngine` 跨进程 V8 沙箱、MessagePort 异步权限门控桥、WebSocket 托管与后台运行适配）+ `core:runtime`（全域宿主 API 实现与 `PluginDaemonRunner`）+ `feature:tools`（三档围栏安装弹窗含第三级二次确认、运行态与详情页）+ `app`（`PluginRuntimeModule` DI 装配、`OkHttpPluginHttpClient` / `OkHttpPluginWebSocketClient` 与 `MioDaemonService` 保活联动）。
+> 截至 2026-11-27。范围：`core:domain`（三档权限与全域宿主端口）+ `core:plugin`（纯 JVM：清单校验、跨进程 `NodeJsSandboxEngine`〔Node 22.13+ `--permission` 零 fs/child_process/worker 授权 + `--disallow-code-generation-from-strings` + 清空宿主敏感环境变量 + `vm.createContext` 隔离 Realm〕、共享 `PluginJsRpc` 异步权限门控桥、WebSocket 托管与后台运行适配）+ `core:plugin-android`（Android 适配壳：Jetpack `JavaScriptEngine` 跨进程 V8 沙箱 `AndroidJsSandboxEngine` 与真机 `androidTest`）+ `core:runtime`（纯 JVM：全域宿主 API 实现与 `PluginDaemonRunner`）+ `feature:tools`（三档围栏安装弹窗含第三级二次确认、运行态与详情页）+ `app`（`PluginRuntimeModule` DI 装配、`OkHttpPluginHttpClient` / `OkHttpPluginWebSocketClient` 与 `MioDaemonService` 保活联动）。
 
 ---
 

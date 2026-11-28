@@ -1,6 +1,9 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.Serializable
+
 // 世界书（ST World Info）：按关键词激活、注入提示词的资料库；null=全局共享，非 null=助手私有单内置书
+@Serializable
 data class WorldBook(
     val id: String,
     val name: String,
@@ -11,6 +14,7 @@ data class WorldBook(
 )
 
 // 世界书条目（对齐 ST worldinfo.py entry）：常驻/关键词激活，匹配语义对齐 ST matchKeys
+@Serializable
 data class WorldBookEntry(
     // 条目自身 id（ST 的 uid），书内唯一
     val entryId: String,

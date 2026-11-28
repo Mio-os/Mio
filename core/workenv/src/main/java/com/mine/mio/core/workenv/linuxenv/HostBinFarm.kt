@@ -1,22 +1,27 @@
 package com.mine.mio.core.workenv.linuxenv
 
-import android.system.Os
-import com.mine.mio.core.workenv.probe.BinaryLocator
+import com.mine.mio.core.workenv.env.HostBinaryLocator
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.Path
 
-// 宿主工具 farm：bin/ 内确保 busybox/rg/jq 三符号链接指向 nativeLibraryDir 伪装 .so，
-// bind 进容器 /opt/mcbin 后容器内直接可用；幂等，单链接失败不抛。
+// 宿主工具 farm：bin/ 内维护 rg 符号链接指向宿主二进制，
+// bind 进容器 /opt/mcbin 后容器内直接可用；幂等，清理目录内已退役旧链，单链接失败不抛。
 class HostBinFarm(
     private val binDir: File,
-    private val locator: BinaryLocator,
-    // 建链缝（JVM 单测注入假实现；真机 = Os.symlink）
-    private val symlinker: (target: String, link: String) -> Unit = { t, l -> Os.symlink(t, l) },
+    private val locator: HostBinaryLocator,
+    // 建链缝（默认 NIO createSymbolicLink，纯 JVM 与 Android API 26+ 均可用；Android 也可注入 Os.symlink）
+    private val symlinker: (target: String, link: String) -> Unit = { t, l ->
+        Files.createSymbolicLink(Path.of(l), Path.of(t))
+    },
 ) {
 
-    // 确保三链接；返回成功就位的链接名列表（缺谁跳谁）
+    // 确保链接就位并清掉已退役旧链；返回成功就位的链接名列表（缺谁跳谁）
     fun ensure(): List<String> {
         binDir.mkdirs()
+        binDir.listFiles()?.forEach { entry ->
+            if (entry.name !in LINK_NAMES) entry.delete()
+        }
         return LINK_NAMES.mapNotNull { name -> ensureOne(name) }
     }
 
@@ -41,6 +46,6 @@ class HostBinFarm(
     }
 
     private companion object {
-        val LINK_NAMES = listOf("busybox", "rg", "jq")
+        val LINK_NAMES = listOf("rg")
     }
 }

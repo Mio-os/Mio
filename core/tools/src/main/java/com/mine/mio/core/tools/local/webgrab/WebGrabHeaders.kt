@@ -1,7 +1,7 @@
 package com.mine.mio.core.tools.local.webgrab
 
 // 请求头与站点拒绝状态的纯逻辑：真实 UA（只剥 `; wv`）+ Referer/Accept-Language + 拒绝态识别。
-internal object WebGrabHeaders {
+object WebGrabHeaders {
 
     // 默认接受语言（中文站点 + 英文兜底）。
     const val ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.8"

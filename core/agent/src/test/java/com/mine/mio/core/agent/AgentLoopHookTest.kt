@@ -28,9 +28,10 @@ class AgentLoopHookTest {
         override suspend fun finish(result: AgentRunResult) = Unit
     }
 
-    private fun loop(ports: Ports, hooks: AgentHookBus) = AgentLoop(
+    private fun loop(ports: Ports, hooks: AgentHookBus, listener: AgentLoopListener = AgentLoopListener.None) = AgentLoop(
         ports = ports,
         info = AgentSessionInfo("s1", "a1", "m"),
+        listener = listener,
         hooks = hooks,
     )
 
@@ -63,10 +64,15 @@ class AgentLoopHookTest {
     @Test
     fun `request 阻断时不起请求`() = runBlocking {
         val ports = Ports()
+        var stepStarts = 0
+        val listener = object : AgentLoopListener {
+            override fun onStepStart(turn: Int, step: Int) { stepStarts++ }
+        }
         val error = assertThrows(IllegalStateException::class.java) {
-            runBlocking { loop(ports, AgentHookBus(listOf(BlockRequest()))).run("hi") }
+            runBlocking { loop(ports, AgentHookBus(listOf(BlockRequest())), listener).run("hi") }
         }
         assertEquals(0, ports.requests)
+        assertEquals(0, stepStarts)
         assertEquals(true, error.message?.contains("request"))
     }
 }

@@ -3,6 +3,7 @@ package com.mine.mio.core.workenv.filecore
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.text.TextCodec
 import com.mine.mio.core.model.text.TextEncoding
+import com.mine.mio.core.workenv.env.EnvironmentRootView
 import java.io.File
 
 // 容器根视图（UI 全权限视野）：把容器里看到的 `/` 映射回宿主真实文件。
@@ -17,7 +18,7 @@ internal class ContainerRootView(
     private val tmpDir: File = File(envDir, "tmp"),
     // 外部根（全局公共存储 / 子集）；null = 未开启
     private val externalDir: File? = null,
-) {
+) : EnvironmentRootView {
 
     companion object {
         // 容器内挂载点（与 ProotCommand.WORKSPACE_DIR / TMP_DIR 保持一致）
@@ -47,7 +48,7 @@ internal class ContainerRootView(
     }
 
     // 列目录：视图根额外保证 workspace/ 与 tmp/ 在场（即便磁盘上没有）
-    fun list(relPath: String, maxEntries: Int): List<WorkEnvFileEntry> {
+    override fun list(relPath: String, maxEntries: Int): List<WorkEnvFileEntry> {
         val real = resolve(relPath)
         val rawEntries = if (real.isDirectory) {
             real.listFiles()?.map { it.toViewEntry(relPath) }.orEmpty()
@@ -79,7 +80,7 @@ internal class ContainerRootView(
 
     // 打开窗口化只读源（M1.5 大文件只读档）：整份不进内存，按行窗口读盘。
     // 编码按头部采样检测；建稀疏行索引需要流式扫一遍（纯字节，不 decode）。
-    fun openWindowed(relPath: String): com.mine.mio.core.model.text.WindowedTextSource {
+    override fun openWindowed(relPath: String): com.mine.mio.core.model.text.WindowedTextSource {
         val file = resolve(relPath)
         if (!file.exists()) throw WorkEnvFileException("文件不存在: $relPath")
         if (!file.isFile) throw WorkEnvFileException("不是文件: $relPath")
@@ -88,7 +89,7 @@ internal class ContainerRootView(
     }
 
     // 读文本（超 maxBytes 头部截断）——直接读真实文件，不经 FileOps 的相对路径解析
-    fun readText(relPath: String, maxBytes: Int): com.mine.mio.core.model.WorkEnvFileText {
+    override fun readText(relPath: String, maxBytes: Int): com.mine.mio.core.model.WorkEnvFileText {
         val file = resolve(relPath)
         if (!file.exists()) throw WorkEnvFileException("文件不存在: $relPath")
         if (!file.isFile) throw WorkEnvFileException("不是文件: $relPath")
@@ -134,7 +135,7 @@ internal class ContainerRootView(
     }
 
     // 导入落位：目标目录 = 视图路径；同名自动 ` (1)` 后缀；返回实际落位的视图相对路径
-    fun importBytes(relDir: String, name: String, bytes: ByteArray): String {
+    override fun importBytes(relDir: String, name: String, bytes: ByteArray): String {
         if (bytes.size.toLong() > WorkEnvLimits.IMPORT_MAX_BYTES) {
             throw WorkEnvFileException("导入文件超过 ${WorkEnvLimits.IMPORT_MAX_BYTES / (1024 * 1024)}MB 上限")
         }
@@ -153,7 +154,7 @@ internal class ContainerRootView(
 
     // 新建空文件或目录：目标目录 = 视图路径；名称拒绝空白/路径分隔符/`.`/`..`，
     // 视图根层另拒挂载点同名（会被注入的 workspace/tmp/ext 遮蔽）；同名已存在 = 可读异常
-    fun createEntry(relDir: String, name: String, isDirectory: Boolean): String {
+    override fun createEntry(relDir: String, name: String, isDirectory: Boolean): String {
         val safe = name.trim()
         if (safe.isEmpty() || safe.contains('/') || safe.contains('\\') || safe == "." || safe == "..") {
             throw WorkEnvFileException("名称不可用: $name")
@@ -175,10 +176,10 @@ internal class ContainerRootView(
     // 这里不能转调 FileOps.write(envDir, relPath)——本视图的 resolve 会把 /workspace、ext 等
     // 挂载点转发到真实目录，目标可能落在 envDir 之外，只能直接对已解析的 File 落盘。
     // encoding 必须传「读进来时检测到的那个」：按原编码写回，否则 GBK 文件会被存成 UTF-8 乱码。
-    fun writeText(
+    override fun writeText(
         relPath: String,
         content: String,
-        encoding: TextEncoding = TextEncoding.Utf8,
+        encoding: TextEncoding,
     ) {
         val norm = relPath.trim('/')
         if (norm.isEmpty()) throw WorkEnvFileException("路径为空，不能写入")
@@ -209,7 +210,7 @@ internal class ContainerRootView(
     }
 
     // 删除（文件或目录递归）；挂载点根（workspace/tmp/ext）一律拒绝，返回 0
-    fun delete(relPath: String): Int {
+    override fun delete(relPath: String): Int {
         if (relPath.trim('/').isEmpty() || isMountRoot(relPath)) return 0
         val target = resolve(relPath)
         if (!target.exists()) return 0
@@ -231,7 +232,7 @@ internal class ContainerRootView(
     }
 
     // 把文件内容原样复制到 dest（供二进制文件导出缓存后交系统打开）；返回 true = 复制成功
-    fun exportTo(relPath: String, dest: File): Boolean {
+    override fun exportTo(relPath: String, dest: File): Boolean {
         val file = resolve(relPath)
         if (!file.exists() || !file.isFile) return false
         return runCatching {

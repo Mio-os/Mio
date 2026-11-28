@@ -78,7 +78,7 @@ private fun WorkEnvInfoGroup(uiState: WorkEnvDetailUiState) {
     }
 }
 
-// 能力档案：搜索引擎 / ABI / busybox / jq / Shell / Linux 镜像——检测项只报正常/不正常。
+// 能力档案：搜索引擎 / ABI / Shell / Linux 镜像——检测项只报正常/不正常。
 @Composable
 private fun WorkEnvCapabilityGroup(uiState: WorkEnvDetailUiState) {
     val capability = uiState.capability
@@ -92,25 +92,19 @@ private fun WorkEnvCapabilityGroup(uiState: WorkEnvDetailUiState) {
             supportingContent = { Text(capability?.abi ?: "-") },
         )
         item(
-            headlineContent = { Text(stringResource(R.string.workenv_cap_busybox)) },
-            supportingContent = { WorkEnvCheckText(capability?.busybox) },
-        )
-        item(
-            headlineContent = { Text(stringResource(R.string.workenv_cap_jq)) },
-            supportingContent = { WorkEnvCheckText(capability?.jq) },
-        )
-        item(
             headlineContent = { Text(stringResource(R.string.workenv_cap_shell)) },
             supportingContent = { WorkEnvCheckText(capability?.proot) },
         )
-        item(
-            headlineContent = { Text(stringResource(R.string.workenv_cap_rootfs)) },
-            supportingContent = {
-                // rootfsStatus 现取字符串：「未适配」= 本机 ABI 无可用镜像；空 = 未加载
-                val ok = capability?.rootfsStatus?.takeIf { it.isNotBlank() }?.let { !it.startsWith("未适配") }
-                WorkEnvCheckText(ok)
-            },
-        )
+        if (capability?.supportsContainer != false) {
+            item(
+                headlineContent = { Text(stringResource(R.string.workenv_cap_rootfs)) },
+                supportingContent = {
+                    // rootfsStatus 现取字符串：「未适配」= 本机 ABI 无可用镜像；空 = 未加载
+                    val ok = capability?.rootfsStatus?.takeIf { it.isNotBlank() }?.let { !it.startsWith("未适配") }
+                    WorkEnvCheckText(ok)
+                },
+            )
+        }
     }
 }
 
@@ -149,8 +143,6 @@ private fun WorkEnvInfoSheetPreview() {
                 capability = WorkEnvCapability(
                     abi = "arm64-v8a",
                     ripgrep = true,
-                    busybox = true,
-                    jq = true,
                     toybox = false,
                     proot = true,
                     rootfsStatus = "Alpine Linux 3.24.2（aarch64）（按工作区安装）",

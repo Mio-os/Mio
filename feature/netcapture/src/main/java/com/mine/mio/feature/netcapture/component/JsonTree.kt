@@ -1,7 +1,6 @@
 package com.mine.mio.feature.netcapture.component
 
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,12 +18,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.CenteredScrollableBox
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.netcapture.R
@@ -46,9 +46,9 @@ internal fun RequestBodyTabContent(session: RequestBodySession, bytes: Long?, se
     } else lastShown
     when (shown) {
         is RequestBodyState.Tree -> JsonTree(shown, session::toggle)
-        is RequestBodyState.Raw -> SegmentedBodyText(shown.text)
+        is RequestBodyState.Raw -> SegmentedBodyText(shown.text, fillPage = true)
         RequestBodyState.Unavailable -> SheetEmptyHint(stringResource(R.string.netcapture_body_unavailable))
-        else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        else -> CenteredScrollableBox(Modifier.fillMaxSize()) {
             if (selected) CircularProgressIndicator()
         }
     }
@@ -86,11 +86,16 @@ private fun JsonTree(tree: RequestBodyState.Tree, onToggle: (Int) -> Unit) {
 }
 
 @Composable
-private fun SegmentedBodyText(text: String) {
+private fun SegmentedBodyText(text: String, fillPage: Boolean = false) {
     SelectionContainer {
         LazyColumn(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = Dimens.pageSideInset),
-            contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance),
+            modifier = if (fillPage) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(
+                start = Dimens.pageSideInset,
+                end = Dimens.pageSideInset,
+                top = if (fillPage) LocalSettingsTabsTopInset.current else 0.dp,
+                bottom = Dimens.segmentTabClearance,
+            ),
         ) {
             items(count = chunkCount(text), key = { it }) { index ->
                 Text(

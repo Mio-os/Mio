@@ -1,7 +1,7 @@
 package com.mine.mio.core.tools.local.webgrab
 
 // evaluateJavascript 回执的 JSON 字符串字面量解包：把 `\n`/`\u4e2d` 还原成真实字符。
-internal object WebGrabJsUnescape {
+object WebGrabJsUnescape {
 
     // 解包：非字符串字面量原样返回（null / 数字 / 异常回执都能安全通过）。
     fun decode(json: String): String {

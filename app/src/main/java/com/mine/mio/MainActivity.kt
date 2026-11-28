@@ -2,6 +2,7 @@ package com.mine.mio
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.animation.DecelerateInterpolator
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -45,8 +46,17 @@ class MainActivity : ComponentActivity() {
     private val deepLinkSessionId = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // 静态启动屏交接（必须先于 super.onCreate）
-        installSplashScreen()
+        // 动态启动屏交接（必须先于 super.onCreate）：不卡加载时长，首帧就绪立即以 180ms 淡出微放大退场
+        installSplashScreen().setOnExitAnimationListener { splashViewProvider ->
+            splashViewProvider.view.animate()
+                .alpha(0f)
+                .scaleX(1.04f)
+                .scaleY(1.04f)
+                .setDuration(180L)
+                .setInterpolator(DecelerateInterpolator())
+                .withEndAction { splashViewProvider.remove() }
+                .start()
+        }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // 冷启动即被通知点开：Intent 在 onCreate 就有值，首帧即落目标会话

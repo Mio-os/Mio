@@ -1,12 +1,16 @@
 package com.mine.mio.core.backup
 
-import android.database.sqlite.SQLiteDatabase
-import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.room.PooledConnection
+import androidx.room.RoomDatabase
+import androidx.room.useReaderConnection
+import androidx.room.useWriterConnection
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.mine.mio.core.domain.repository.DataBackupException
 import com.mine.mio.core.model.BackupDatabaseInfo
+import kotlinx.coroutines.delay
 import java.io.File
 
-// Room 库冻结快照：checkpoint + 复制 + 副本自校验
+// Room KMP 库冻结快照：checkpoint + 复制 + BundledSQLiteDriver 副本自校验
 internal object DbSnapshot {
 
     data class Result(
@@ -14,91 +18,87 @@ internal object DbSnapshot {
         val files: List<File>,
     )
 
-    fun snapshot(db: SupportSQLiteDatabase, name: String, targetDir: File): Result {
-        val (version, identity) = readVersionAndIdentity(db)
-        // 关掉自动 checkpoint，避免复制主库期间 SQLite 把 WAL 页回写主库导致半旧半新；
-        // 显式 TRUNCATE 后主库即完整快照，不再携带 -wal/-shm（旧 WAL 会在恢复时被移走）。
-        pragma(db, "PRAGMA wal_autocheckpoint = 0")
-        try {
-            checkpoint(db, name)
-            val source = db.path?.let(::File)
-                ?: throw DataBackupException("数据库路径为空：$name")
-            if (!source.isFile) throw DataBackupException("数据库文件不存在：$name")
-            targetDir.mkdirs()
-            val target = File(targetDir, name)
-            copy(source, target)
-            verify(target, version, identity)
-            val info = BackupDatabaseInfo(
-                name = name,
-                schemaVersion = version,
-                identityHash = identity,
-                bytes = target.length(),
-                sha256 = BackupZip.sha256(target),
-            )
-            return Result(info, listOf(target))
-        } finally {
-            runCatching { pragma(db, "PRAGMA wal_autocheckpoint = 1000") }
+    suspend fun snapshot(db: RoomDatabase, source: File, name: String, targetDir: File): Result {
+        return db.useWriterConnection { conn ->
+            val (version, identity) = readVersionAndIdentity(conn)
+            // 关掉自动 checkpoint，避免复制主库期间 SQLite 把 WAL 页回写主库导致半旧半新；
+            // 显式 TRUNCATE 后主库即完整快照，不再携带 -wal/-shm（旧 WAL 会在恢复时被移走）。
+            conn.usePrepared("PRAGMA wal_autocheckpoint = 0") { it.step() }
+            try {
+                checkpoint(conn, name)
+                if (!source.isFile) throw DataBackupException("数据库文件不存在：$name")
+                targetDir.mkdirs()
+                val target = File(targetDir, name)
+                copy(source, target)
+                verify(target, version, identity)
+                val info = BackupDatabaseInfo(
+                    name = name,
+                    schemaVersion = version,
+                    identityHash = identity,
+                    bytes = target.length(),
+                    sha256 = BackupZip.sha256(target),
+                )
+                Result(info, listOf(target))
+            } finally {
+                runCatching { conn.usePrepared("PRAGMA wal_autocheckpoint = 1000") { it.step() } }
+            }
         }
     }
 
-    fun readVersionAndIdentity(db: SupportSQLiteDatabase): Pair<Int, String> {
-        val version = db.query("PRAGMA user_version").use { cursor ->
-            if (!cursor.moveToFirst()) throw DataBackupException("无法读取数据库版本")
-            cursor.getInt(0)
+    suspend fun readVersionAndIdentity(db: RoomDatabase): Pair<Int, String> =
+        db.useReaderConnection { conn -> readVersionAndIdentity(conn) }
+
+    private suspend fun readVersionAndIdentity(conn: PooledConnection): Pair<Int, String> {
+        val version = conn.usePrepared("PRAGMA user_version") { stmt ->
+            if (!stmt.step()) throw DataBackupException("无法读取数据库版本")
+            stmt.getInt(0)
         }
-        val identity = db.query("SELECT identity_hash FROM room_master_table LIMIT 1").use { cursor ->
-            if (!cursor.moveToFirst()) throw DataBackupException("数据库缺少 room_master_table")
-            cursor.getString(0)
-        } ?: throw DataBackupException("数据库 identityHash 为空")
+        val identity = conn.usePrepared("SELECT identity_hash FROM room_master_table LIMIT 1") { stmt ->
+            if (!stmt.step()) throw DataBackupException("数据库缺少 room_master_table")
+            if (stmt.isNull(0)) throw DataBackupException("数据库 identityHash 为空")
+            stmt.getText(0)
+        }
         return version to identity
     }
 
     fun verify(file: File, expectedVersion: Int, expectedIdentity: String) {
-        // 副本在暂存区，允许读写打开：WAL 库无 -shm 时只读打开可能失败，读写打开后立即清理副作用。
-        val db = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE)
+        // 副本在暂存区，走 BundledSQLiteDriver 打开校验，关闭后清理副作用 -wal/-shm。
+        val conn = BundledSQLiteDriver().open(file.path)
         try {
-            val ok = db.rawQuery("PRAGMA quick_check", null).use { cursor ->
-                cursor.moveToFirst() && cursor.getString(0).equals("ok", ignoreCase = true)
+            val ok = conn.prepare("PRAGMA quick_check").use { stmt ->
+                stmt.step() && stmt.getText(0).equals("ok", ignoreCase = true)
             }
             if (!ok) throw DataBackupException("数据库快照完整性校验失败：${file.name}")
-            val version = db.rawQuery("PRAGMA user_version", null).use { cursor ->
-                if (!cursor.moveToFirst()) -1 else cursor.getInt(0)
+            val version = conn.prepare("PRAGMA user_version").use { stmt ->
+                if (!stmt.step()) -1 else stmt.getInt(0)
             }
             if (version != expectedVersion) {
                 throw DataBackupException("数据库快照版本不一致：${file.name}（$version != $expectedVersion）")
             }
-            val identity = db.rawQuery(
-                "SELECT identity_hash FROM room_master_table LIMIT 1",
-                null,
-            ).use { cursor ->
-                if (!cursor.moveToFirst()) null else cursor.getString(0)
+            val identity = conn.prepare("SELECT identity_hash FROM room_master_table LIMIT 1").use { stmt ->
+                if (!stmt.step() || stmt.isNull(0)) null else stmt.getText(0)
             }
             if (identity != expectedIdentity) {
                 throw DataBackupException("数据库快照结构不一致：${file.name}")
             }
         } finally {
-            db.close()
+            conn.close()
             File("${file.path}-wal").delete()
             File("${file.path}-shm").delete()
         }
     }
 
-    // Android 上 PRAGMA 走 execSQL 会抛异常，必须 query() + moveToFirst() 真正执行
-    private fun pragma(db: SupportSQLiteDatabase, sql: String) {
-        db.query(sql).use { it.moveToFirst() }
-    }
-
-    private fun checkpoint(db: SupportSQLiteDatabase, name: String) {
+    private suspend fun checkpoint(conn: PooledConnection, name: String) {
         repeat(3) { attempt ->
-            val ok = db.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
-                if (!cursor.moveToFirst()) {
+            val ok = conn.usePrepared("PRAGMA wal_checkpoint(TRUNCATE)") { stmt ->
+                if (!stmt.step()) {
                     false
                 } else {
-                    cursor.getInt(0) == 0 && cursor.getInt(1) == cursor.getInt(2)
+                    stmt.getInt(0) == 0 && stmt.getInt(1) == stmt.getInt(2)
                 }
             }
             if (ok) return
-            if (attempt < 2) Thread.sleep(100)
+            if (attempt < 2) delay(100)
         }
         throw DataBackupException("数据库正忙，无法生成一致快照：$name")
     }

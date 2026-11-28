@@ -18,12 +18,19 @@ internal fun SettingsServiceGroup(
     onProviderClick: () -> Unit,
     // 「提示注入」聚合页（预设 / 世界书 / 正则 三合一）
     onPresetClick: () -> Unit,
+    onServerNodesClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     CardGroup(
         modifier = modifier,
         title = { Text(stringResource(R.string.settings_section_service)) },
     ) {
+        settingsEntryItem(
+            onClick = onServerNodesClick,
+            icon = AppIcons.Settings_Server,
+            headlineRes = R.string.settings_server_nodes,
+            supportingRes = R.string.settings_server_nodes_desc,
+        )
         settingsEntryItem(
             onClick = onAssistantClick,
             icon = AppIcons.Settings_Assistant,

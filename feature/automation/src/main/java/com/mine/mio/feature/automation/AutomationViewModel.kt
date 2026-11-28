@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.flowOf
 import com.mine.mio.core.model.AutomationTask
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -22,8 +23,16 @@ class AutomationViewModel(
     private val sessions: SessionRepository,
 ) : ViewModel() {
 
-    val tasks: StateFlow<List<AutomationTask>> = repo.tasks
+    private val rawTasks: StateFlow<List<AutomationTask>?> = repo.tasks
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val tasks: StateFlow<List<AutomationTask>> = rawTasks
+        .map { it.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val loaded: StateFlow<Boolean> = rawTasks
+        .map { it != null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     fun observeSession(id: String?): Flow<ChatSession?> = id?.let(sessions::observeById) ?: flowOf(null)
 

@@ -10,4 +10,5 @@ data class RegexUiState(
     val scripts: List<RegexScript> = emptyList(),
     val level: RegexLevel = RegexLevel.GLOBAL,
     val groupName: String = "",
+    val loaded: Boolean = true,
 )

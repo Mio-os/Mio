@@ -3,25 +3,48 @@ package com.mine.mio.core.workenv.di
 import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
+import com.mine.mio.core.domain.tool.PermissionEnvironmentSource
+import com.mine.mio.core.domain.workspace.WorkspaceSource
 import com.mine.mio.core.workenv.WorkEnvEngine
 import com.mine.mio.core.workenv.WorkEnvFileRepositoryImpl
+import com.mine.mio.core.workenv.WorkEnvPermissionEnvironment
 import com.mine.mio.core.workenv.WorkEnvRepositoryImpl
+import com.mine.mio.core.workenv.WorkEnvWorkspaceSource
+import com.mine.mio.core.workenv.env.HostWorkEnvFactory
 import com.mine.mio.core.workenv.tool.WorkEnvJobProvider
-import org.koin.android.ext.koin.androidContext
+import org.koin.core.module.Module
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
+import java.io.File
 
-// core:workenv 装配：Engine 与三仓库接口、审批闸门、Shell 后台作业提供者单例；AI 工具面与聚合中心在 app 装配点组。
-val workenvModule = module {
-    single { WorkEnvEngine(androidContext()) }
+// 平台无关公共装配（纯 JVM）：由各平台壳（workenvAndroidModule / hostWorkEnvModule）提供 WorkEnvEngine 单例。
+// 每次取用创建新 Module 实例，避免多 KoinApplication（同进程双节点 / 单测）共享 SingleInstanceFactory 缓存。
+val workenvCoreModule: Module
+    get() = module {
     // 引擎惰性：仓库构造不拉引擎，避免启动期触盘
-    single<WorkEnvRepository> { WorkEnvRepositoryImpl { get() } }
-    single<com.mine.mio.core.domain.workspace.WorkspaceSource> {
-        com.mine.mio.core.workenv.WorkEnvWorkspaceSource(get(), get())
-    }
-    single<WorkEnvFileRepository> { WorkEnvFileRepositoryImpl(get()) }
-    single<LinuxEnvRepository> { get<WorkEnvEngine>().linuxEnv }
-    single<com.mine.mio.core.domain.tool.PermissionEnvironmentSource> {
-        com.mine.mio.core.workenv.WorkEnvPermissionEnvironment(get(), get(), get())
-    }
+    single { WorkEnvRepositoryImpl { get() } }
+    single<WorkEnvRepository> { get<WorkEnvRepositoryImpl>() }
+    single<WorkspaceSource> { WorkEnvWorkspaceSource(get(), get()) }
+    single { WorkEnvFileRepositoryImpl(get()) }
+    single<WorkEnvFileRepository> { get<WorkEnvFileRepositoryImpl>() }
+    single<LinuxEnvRepository>(named("local_backend")) { get<WorkEnvEngine>().linuxEnv }
+    single<LinuxEnvRepository> { get<LinuxEnvRepository>(named("local_backend")) }
+    single<PermissionEnvironmentSource> { WorkEnvPermissionEnvironment(get(), get(), get()) }
     single { WorkEnvJobProvider(get()) }
+}
+
+// 桌面 / 服务器纯 JVM 装配（Windows / Linux 直接调用，零 Android 依赖）
+fun hostWorkEnvModule(
+    baseDir: File,
+    skillsDir: File? = null,
+    defaultDirectAccess: Boolean = false,
+): Module = module {
+    single {
+        HostWorkEnvFactory.create(
+            baseDir = baseDir,
+            skillsDir = skillsDir,
+            defaultDirectAccess = defaultDirectAccess,
+        )
+    }
+    includes(workenvCoreModule)
 }

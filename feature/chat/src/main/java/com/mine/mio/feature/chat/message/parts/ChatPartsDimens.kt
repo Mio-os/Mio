@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.dp
 internal object ChatPartsDimens {
     val timelineLineX = 12.dp        // 左竖线 x（图标槽中心）
     val lineStrokeWidth = 1.dp       // 竖线线宽
+    val timelineIconGap = 2.dp       // 竖线端点与步骤图标外框的呼吸间隙（不穿过图标）
     val iconSlotWidth = 24.dp        // 步骤图标槽宽
     val stepIconSize = 16.dp         // 步骤图标字形 / 展开指示箭头
     val iconDotSize = 8.dp           // 无图标占位点

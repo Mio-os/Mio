@@ -13,4 +13,5 @@ data class WorldBookListItem(
 data class WorldBookUiState(
     val books: List<WorldBookListItem> = emptyList(),
     val fullBooks: List<WorldBook> = emptyList(),
+    val loaded: Boolean = true,
 )

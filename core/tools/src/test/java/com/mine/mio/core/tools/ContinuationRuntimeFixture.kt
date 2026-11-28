@@ -28,13 +28,30 @@ internal class ContinuationRuntimeFixture(scope: CoroutineScope, questions: Ques
     val rows = mutableListOf<ChatMessage>()
     val callContexts = mutableListOf<ToolCallContext>()
     val called = mutableListOf<String>()
-    val planned = MutableStateFlow(emptySet<String>())
+    val permissionRecords = MutableStateFlow(SessionPermissionRecords())
     val permissions = SessionPermissionController(object : SessionPermissionStore {
-        override val planned = this@ContinuationRuntimeFixture.planned
+        override val records = permissionRecords
         override suspend fun setPlanned(sessionId: String, planned: Boolean) {
-            this.planned.value = if (planned) this.planned.value + sessionId else this.planned.value - sessionId
+            permissionRecords.value = permissionRecords.value.let {
+                it.copy(
+                    planned = if (planned) it.planned + sessionId else it.planned - sessionId,
+                    fullGrants = it.fullGrants - sessionId,
+                )
+            }
         }
-        override suspend fun retainSessions(sessionIds: Set<String>) { planned.value = planned.value.intersect(sessionIds) }
+        override suspend fun setFull(sessionId: String, grantId: String) {
+            permissionRecords.value = permissionRecords.value.let {
+                it.copy(planned = it.planned - sessionId, fullGrants = it.fullGrants + (sessionId to grantId))
+            }
+        }
+        override suspend fun retainSessions(sessionIds: Set<String>) {
+            permissionRecords.value = permissionRecords.value.let {
+                it.copy(
+                    planned = it.planned.intersect(sessionIds),
+                    fullGrants = it.fullGrants.filterKeys { id -> id in sessionIds },
+                )
+            }
+        }
     }, object : PermissionEnvironmentSource {
         override fun observe(sessionId: String) = flowOf(PermissionEnvironment())
         override suspend fun get(sessionId: String) = PermissionEnvironment()

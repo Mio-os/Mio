@@ -30,10 +30,16 @@ class ScopedMemoryViewModel(
 ) : ViewModel() {
 
     private val scope = MutableStateFlow<MemoryScope?>(null)
+    private val _loaded = MutableStateFlow(false)
+    val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
-    // 当前绑定域的文件清单（UI 按 category 分两栏页签）
-    val files: StateFlow<List<MemoryFile>> = scope
-        .flatMapLatest { it?.let(memoryRepo::filesFlow) ?: flowOf(emptyList()) }
+    // 当前绑定域的文件清单（null = 首包尚未返回，用于首帧骨架占位）
+    private val rawFiles: StateFlow<List<MemoryFile>?> = scope
+        .flatMapLatest { s -> if (s == null) flowOf(null) else memoryRepo.filesFlow(s) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val files: StateFlow<List<MemoryFile>> = rawFiles
+        .combine(scope) { list, _ -> list.orEmpty() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // 展示序的渲染源（内存镜像）；拖拽/写库中忽略同域旧序回流，防止松手闪回（对齐 ProviderViewModel）
@@ -46,7 +52,9 @@ class ScopedMemoryViewModel(
 
     init {
         viewModelScope.launch {
-            files.collect { incoming ->
+            rawFiles.collect { incoming ->
+                if (incoming == null) return@collect
+                _loaded.value = true
                 val currentScope = scope.value
                 if (dragging || (pendingReorders > 0 && pendingScope == currentScope)) return@collect
                 val expected = pendingOrder
@@ -80,6 +88,7 @@ class ScopedMemoryViewModel(
         dragging = false
         dragOrder.value = null
         pendingOrder = null
+        _loaded.value = false
         this.scope.value = scope
     }
 

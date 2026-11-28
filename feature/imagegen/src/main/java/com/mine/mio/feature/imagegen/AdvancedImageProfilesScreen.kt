@@ -32,10 +32,7 @@ fun AdvancedImageProfilesScreen(onEdit: (String) -> Unit, vm: AdvancedImageProfi
     val status by vm.status.collectAsStateWithLifecycle()
     var menuFor by remember { mutableStateOf<AdvancedImageProfile?>(null) }
     var deleteFor by remember { mutableStateOf<AdvancedImageProfile?>(null) }
-    Column {
-        status?.let { Text(it) }
-        ProfileList(profiles, onEdit, onMore = { menuFor = it })
-    }
+    ProfileList(profiles, status, onEdit, onMore = { menuFor = it })
     menuFor?.let { target ->
         EntityActionSheet(
             title = target.name,
@@ -69,14 +66,27 @@ fun ImageProfileTemplateDialog(vm: AdvancedImageProfilesViewModel, onCreate: (St
 @Composable
 private fun ProfileList(
     rows: List<AdvancedImageProfile>?,
+    status: String?,
     onEdit: (String) -> Unit,
     onMore: (AdvancedImageProfile) -> Unit,
 ) {
     if (rows.isNullOrEmpty()) {
-        EmptyStateHint(
-            text = if (rows == null) "正在读取配置…" else "暂无图片生成配置，点击右上角 + 新建",
-            modifier = Modifier.fillMaxSize(),
-        )
+        Column(modifier = Modifier.fillMaxSize()) {
+            status?.let {
+                Text(
+                    text = it,
+                    modifier = Modifier.padding(
+                        start = Dimens.pageSideInset,
+                        end = Dimens.pageSideInset,
+                        top = LocalSettingsTabsTopInset.current + Dimens.spacingS,
+                    ),
+                )
+            }
+            EmptyStateHint(
+                text = if (rows == null) "正在读取配置…" else "暂无图片生成配置，点击右上角 + 新建",
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        }
         return
     }
     LazyColumn(
@@ -85,6 +95,9 @@ private fun ProfileList(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         modifier = Modifier.fillMaxSize(),
     ) {
+        status?.let { message ->
+            item(key = "status") { Text(message) }
+        }
         items(rows, key = { it.id }) { profile ->
             val template = ImageProfileTemplate.forProtocol(profile.protocol)
             val modelLabel = if (profile.protocol == AdvancedImageProtocol.COMFYUI) {
@@ -108,4 +121,4 @@ private fun ProfileList(
 
 @Preview
 @Composable
-private fun ProfileListPreview() = ProfileList(emptyList(), {}, {})
+private fun ProfileListPreview() = ProfileList(emptyList(), null, {}, {})

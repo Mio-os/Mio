@@ -1,0 +1,36 @@
+package com.mine.mio.core.memory.di
+
+import androidx.room.RoomDatabase
+import androidx.sqlite.SQLiteDriver
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.mine.mio.core.domain.automation.AutomationWindowEffects
+import com.mine.mio.core.domain.repository.MemoryRepository
+import com.mine.mio.core.memory.db.MemoryDatabase
+import com.mine.mio.core.memory.store.MemoryRepositoryImpl
+import com.mine.mio.core.memory.tool.MemoryToolRuns
+import kotlinx.coroutines.Dispatchers
+import org.koin.core.module.Module
+import org.koin.core.qualifier.named
+import org.koin.core.scope.Scope
+import org.koin.dsl.module
+
+// 记忆模块跨平台装配核心（Android / Windows / Linux 共用）。
+fun memoryCoreModule(
+    builder: Scope.() -> RoomDatabase.Builder<MemoryDatabase>,
+    driver: SQLiteDriver = BundledSQLiteDriver(),
+): Module = module {
+    single {
+        builder()
+            .setDriver(driver)
+            .setQueryCoroutineContext(Dispatchers.IO)
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
+    }
+    single { get<MemoryDatabase>().memoryFileDao() }
+    single { get<MemoryDatabase>().memoryChangeDao() }
+    single { MemoryRepositoryImpl(get(), get()) }
+    single<MemoryRepository>(named("local_backend")) { get<MemoryRepositoryImpl>() }
+    single<MemoryRepository> { get<MemoryRepositoryImpl>() }
+    single { MemoryToolRuns(get(), get(), get(), get()) }
+    single<AutomationWindowEffects> { get<MemoryToolRuns>() }
+}

@@ -12,9 +12,9 @@ import com.mine.mio.core.model.VoiceProtocol
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
 import java.util.Base64
 
 // 验证 PluginVoiceApiImpl 自动选用已启用配置完成 TTS 合成与 ASR 转写。

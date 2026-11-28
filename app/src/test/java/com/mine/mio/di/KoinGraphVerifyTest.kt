@@ -27,7 +27,7 @@ import java.io.File
 class KoinGraphVerifyTest {
 
     private fun runtimeGraph(): Module = module {
-        includes(appModule, repositoryModule)
+        includes(appModule, repositoryModule, backendRouterModule)
     }
 
     @Test
@@ -44,6 +44,7 @@ class KoinGraphVerifyTest {
             ),
             extraTypes = listOf(
                 File::class, CoroutineScope::class, Context::class, Application::class, Koin::class,
+                Lazy::class, com.mine.mio.core.remote.BackendHandle::class,
                 Function0::class, Function1::class, Function2::class, Function3::class, Function4::class,
             ),
         )

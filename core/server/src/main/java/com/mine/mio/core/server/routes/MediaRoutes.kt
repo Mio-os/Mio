@@ -1,0 +1,174 @@
+package com.mine.mio.core.server.routes
+
+import com.mine.mio.core.domain.attachment.ImageBytes
+import com.mine.mio.core.server.MioServerServices
+import com.mine.mio.core.server.ServerAuth
+import com.mine.mio.core.server.ServerEventBus
+import com.mine.mio.core.server.api.ApiErrorCodes
+import com.mine.mio.core.server.api.GalleryImageStorageDto
+import com.mine.mio.core.server.api.IdListDto
+import com.mine.mio.core.server.api.IntValueDto
+import com.mine.mio.core.server.api.InvalidateScopes
+import com.mine.mio.core.server.api.MediaImageEntryDto
+import com.mine.mio.core.server.api.MediaImageInfoDto
+import com.mine.mio.core.server.api.MediaUploadDto
+import com.mine.mio.core.server.api.MediaUploadResponseDto
+import com.mine.mio.core.server.api.ServerProtocol
+import com.mine.mio.core.server.api.SignedMediaUrlDto
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.request.receive
+import io.ktor.server.response.header
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondBytes
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.route
+import java.io.RandomAccessFile
+import java.net.URLEncoder
+import java.util.Base64
+import kotlinx.coroutines.flow.first
+
+private const val MEDIA_SIGN_TTL_SEC = 300L
+
+internal fun Route.installMediaRoutes(
+    services: MioServerServices,
+    auth: ServerAuth,
+    eventBus: ServerEventBus,
+) {
+    route("/media") {
+        get("/images") {
+            val repo = services.media ?: return@get call.respondNotImplemented("media")
+            val list = repo.images().first().map {
+                MediaImageEntryDto(
+                    reference = it.reference,
+                    time = it.time,
+                    width = it.size?.width,
+                    height = it.size?.height,
+                )
+            }
+            call.respond(list)
+        }
+        get("/images/storage") {
+            val repo = services.media ?: return@get call.respondNotImplemented("media")
+            val storage = repo.observeImageStorage().first()
+            call.respond(GalleryImageStorageDto(storage.count, storage.localBytes))
+        }
+        get("/images/info") {
+            val repo = services.media ?: return@get call.respondNotImplemented("media")
+            val ref = call.request.queryParameters["ref"]?.takeIf { it.isNotBlank() }
+                ?: return@get call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Missing query param 'ref'")
+            val info = repo.imageInfo(ref)
+            call.respond(
+                MediaImageInfoDto(
+                    title = info.title,
+                    sha256 = info.sha256,
+                    mime = info.mime,
+                    sizeBytes = info.sizeBytes,
+                    width = info.width,
+                    height = info.height,
+                    time = info.time,
+                    description = info.description,
+                    hasCloudObject = info.hasCloudObject,
+                    sourceUrl = info.sourceUrl,
+                    deleted = info.deleted,
+                    originalFileName = info.originalFileName,
+                ),
+            )
+        }
+        post("/images/delete") {
+            val repo = services.media ?: return@post call.respondNotImplemented("media")
+            val body = call.receive<IdListDto>()
+            val deleted = repo.deleteImages(body.ids.toSet())
+            eventBus.invalidate(InvalidateScopes.MEDIA)
+            call.respond(IntValueDto(deleted))
+        }
+        post("/upload") {
+            val repo = services.media ?: return@post call.respondNotImplemented("media")
+            val body = call.receive<MediaUploadDto>()
+            val bytes = Base64.getDecoder().decode(body.base64)
+            val reference = repo.importImage(ImageBytes { it.write(bytes) }, body.name)
+            eventBus.invalidate(InvalidateScopes.MEDIA, reference)
+            val signed = buildSignedMediaPath(auth, reference)
+            call.respond(HttpStatusCode.Created, MediaUploadResponseDto(reference = reference, signedPath = signed.path))
+        }
+        get("/sign") {
+            val ref = call.request.queryParameters["ref"]?.takeIf { it.isNotBlank() }
+                ?: return@get call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Missing query param 'ref'")
+            call.respond(buildSignedMediaPath(auth, ref))
+        }
+        get("/content") {
+            val repo = services.media ?: return@get call.respondNotImplemented("media")
+            val ref = call.request.queryParameters["ref"]?.takeIf { it.isNotBlank() }
+                ?: return@get call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Missing query param 'ref'")
+            val file = repo.localCopy(ref)?.takeIf { it.isFile }
+                ?: return@get call.respondNotFound("Media '$ref' not found")
+            val info = runCatching { repo.imageInfo(ref) }.getOrNull()
+            val contentType = info?.mime?.let { runCatching { ContentType.parse(it) }.getOrNull() }
+                ?: ContentType.Application.OctetStream
+            val totalLen = file.length()
+            val etag = "\"${file.lastModified()}-$totalLen\""
+            call.response.header(HttpHeaders.AcceptRanges, "bytes")
+            call.response.header(HttpHeaders.ETag, etag)
+            if (call.request.headers[HttpHeaders.IfNoneMatch] == etag) {
+                call.respond(HttpStatusCode.NotModified)
+                return@get
+            }
+
+            val rangeHeader = call.request.headers[HttpHeaders.Range]
+            if (rangeHeader != null && rangeHeader.startsWith("bytes=")) {
+                val range = parseSingleByteRange(rangeHeader, totalLen)
+                if (range == null) {
+                    call.response.header(HttpHeaders.ContentRange, "bytes */$totalLen")
+                    call.respond(HttpStatusCode.RequestedRangeNotSatisfiable)
+                    return@get
+                }
+                val (start, end) = range
+                val length = (end - start + 1).toInt()
+                val slice = ByteArray(length)
+                RandomAccessFile(file, "r").use { raf ->
+                    raf.seek(start)
+                    raf.readFully(slice)
+                }
+                call.response.header(HttpHeaders.ContentRange, "bytes $start-$end/$totalLen")
+                call.respondBytes(slice, contentType, HttpStatusCode.PartialContent)
+            } else {
+                call.respondBytes(file.readBytes(), contentType, HttpStatusCode.OK)
+            }
+        }
+    }
+}
+
+private fun buildSignedMediaPath(auth: ServerAuth, ref: String): SignedMediaUrlDto {
+    val exp = (System.currentTimeMillis() / 1000L) + MEDIA_SIGN_TTL_SEC
+    val sig = auth.signMediaToken(ref, exp)
+    val encodedRef = URLEncoder.encode(ref, Charsets.UTF_8)
+    val encodedSig = URLEncoder.encode(sig, Charsets.UTF_8)
+    return SignedMediaUrlDto(
+        path = "${ServerProtocol.API_PREFIX}/media/content?ref=$encodedRef&sig=$encodedSig",
+        expiresAtEpochSec = exp,
+    )
+}
+
+internal fun parseSingleByteRange(header: String, totalLength: Long): Pair<Long, Long>? {
+    if (totalLength <= 0L) return null
+    val spec = header.removePrefix("bytes=").substringBefore(',').trim()
+    val dash = spec.indexOf('-')
+    if (dash < 0) return null
+    val startStr = spec.substring(0, dash).trim()
+    val endStr = spec.substring(dash + 1).trim()
+    val start: Long
+    val end: Long
+    if (startStr.isEmpty()) {
+        val suffix = endStr.toLongOrNull() ?: return null
+        if (suffix <= 0L) return null
+        start = (totalLength - suffix).coerceAtLeast(0L)
+        end = totalLength - 1L
+    } else {
+        start = startStr.toLongOrNull() ?: return null
+        end = if (endStr.isEmpty()) totalLength - 1L else (endStr.toLongOrNull() ?: return null).coerceAtMost(totalLength - 1L)
+    }
+    return if (start in 0L..end && end < totalLength) start to end else null
+}

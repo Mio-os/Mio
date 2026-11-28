@@ -93,6 +93,10 @@ internal object TablePreparation {
     private val tables = WeightedLruCache<TableKey, TableGeometry>(64, 12L * 1024 * 1024) { _, table ->
         table.cells.sumOf { 2L * (it.paragraph.text.length + it.key.contentSignature.length) + 512L } + table.tops.size * 4L
     }
+    // 流式→终态交接专用小缓存：不挤占已定稿主缓存，供流式末帧在重新挂载/切 cacheable=true 时首帧 0ms 同步命中。
+    private val streamingHandoff = WeightedLruCache<TableKey, TableGeometry>(16, 2L * 1024 * 1024) { _, table ->
+        table.cells.sumOf { 2L * (it.paragraph.text.length + it.key.contentSignature.length) + 512L } + table.tops.size * 4L
+    }
     private val nestedModels = WeightedLruCache<IdentityTableRef, TableModel>(128, 4L * 1024 * 1024) { _, model ->
         model.cells.size * 96L + 256L
     }
@@ -106,7 +110,10 @@ internal object TablePreparation {
         return buildTableModel(table)?.also { nestedModels.put(ref, it) }
     }
 
-    fun get(model: TableModel, environment: TableEnvironment): TableGeometry? = tables.get(tableKey(model, environment))
+    fun get(model: TableModel, environment: TableEnvironment): TableGeometry? {
+        val key = tableKey(model, environment)
+        return tables.get(key) ?: streamingHandoff.get(key)
+    }
 
     suspend fun prepare(
         model: TableModel,
@@ -221,7 +228,12 @@ internal object TablePreparation {
                 layoutKey = layoutKey,
             )
         }
-        return if (cacheable) pending.get(tableKey(model, environment)) { build() } else build()
+        val key = tableKey(model, environment)
+        return if (cacheable) {
+            pending.get(key) { streamingHandoff.get(key) ?: build() }
+        } else {
+            build().also { streamingHandoff.put(key, it) }
+        }
     }
 }
 

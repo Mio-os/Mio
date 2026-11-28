@@ -17,11 +17,14 @@ object PathGuard {
         return if (isInside(rootCanon, target)) target else null
     }
 
-    // 根自身也算「内」（== 分支），供调用方对已 canonical 的两个 File 直接复用判定
+    // 根自身也算「内」（== 分支），供调用方对已 canonical 的两个 File 直接复用判定；
+    // 盘符根（C:\）与 POSIX 根（/）已以分隔符结尾，不得重复拼接分隔符。
     fun isInside(rootCanon: File, targetCanon: File): Boolean {
         val rootPath = rootCanon.path
         val targetPath = targetCanon.path
-        return targetPath == rootPath || targetPath.startsWith(rootPath + File.separator)
+        if (targetPath == rootPath) return true
+        val prefix = if (rootPath.endsWith(File.separator)) rootPath else rootPath + File.separator
+        return targetPath.startsWith(prefix)
     }
 
     // 真实文件 → 相对根的 / 分隔路径（列表/搜索结果统一寻址；须为根内文件）

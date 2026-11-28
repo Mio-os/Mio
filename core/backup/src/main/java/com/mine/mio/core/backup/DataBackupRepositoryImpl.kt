@@ -1,6 +1,5 @@
 package com.mine.mio.core.backup
 
-import android.content.Context
 import com.mine.mio.core.database.db.MioDatabase
 import com.mine.mio.core.domain.MaintenanceGate
 import com.mine.mio.core.domain.repository.DataBackupException
@@ -8,7 +7,6 @@ import com.mine.mio.core.domain.repository.DataBackupRepository
 import com.mine.mio.core.knowledge.db.KnowledgeDatabase
 import com.mine.mio.core.memory.db.MemoryDatabase
 import com.mine.mio.core.model.BackupDatabaseInfo
-import com.mine.mio.core.model.BackupSection
 import com.mine.mio.core.model.BackupSectionEstimate
 import com.mine.mio.core.model.DataBackupEstimate
 import com.mine.mio.core.model.DataBackupInspection
@@ -27,9 +25,8 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.ZipInputStream
 
-// 三库 + 设置 + 附件的整机备份/覆盖恢复
+// 四库 + 设置 + 附件的整机备份/覆盖恢复（纯 JVM，Android 与无头服务端共用同一套 .mcb 协议）
 class DataBackupRepositoryImpl(
-    private val context: Context,
     private val paths: BackupPaths,
     private val mainDb: MioDatabase,
     private val memoryDb: MemoryDatabase,
@@ -214,7 +211,7 @@ class DataBackupRepositoryImpl(
         MaintenanceGate.cancel()
     }
 
-    private fun validateManifest(manifest: DataBackupManifest) {
+    private suspend fun validateManifest(manifest: DataBackupManifest) {
         if (manifest.formatVersion != 2) {
             throw DataBackupException("不支持的备份格式版本：${manifest.formatVersion}")
         }
@@ -226,11 +223,11 @@ class DataBackupRepositoryImpl(
         if (got != expected && got != expected + BackupPaths.VIDEO_DB) {
             throw DataBackupException("备份数据库清单不完整：$got")
         }
-        val live = mapOf(
-            BackupPaths.MAIN_DB to mainDb.openHelper.writableDatabase,
-            BackupPaths.MEMORY_DB to memoryDb.openHelper.writableDatabase,
-            BackupPaths.VIDEO_DB to videoDb.openHelper.writableDatabase,
-            BackupPaths.KNOWLEDGE_DB to knowledgeDb.openHelper.writableDatabase,
+        val live = mapOf<String, androidx.room.RoomDatabase>(
+            BackupPaths.MAIN_DB to mainDb,
+            BackupPaths.MEMORY_DB to memoryDb,
+            BackupPaths.VIDEO_DB to videoDb,
+            BackupPaths.KNOWLEDGE_DB to knowledgeDb,
         )
         manifest.databases.forEach { info ->
             val db = live[info.name] ?: throw DataBackupException("未知数据库：${info.name}")

@@ -58,6 +58,7 @@ private fun FlowListContent(
 
     FlowListBody(
         flows = uiState.flows,
+        loaded = uiState.loaded,
         onFlowClick = onFlowClick,
         onMoreClick = { menuFor = it },
     )
@@ -92,10 +93,16 @@ private fun FlowListContent(
 @Composable
 private fun FlowListBody(
     flows: List<FlowGraph>,
+    loaded: Boolean,
     onFlowClick: (FlowGraph) -> Unit,
     onMoreClick: (FlowGraph) -> Unit,
 ) {
-    if (flows.isEmpty()) {
+    if (!loaded) {
+        com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
+            scrollable = true,
+            contentPadding = PaddingValues(top = Dimens.spacingL),
+        )
+    } else if (flows.isEmpty()) {
         EmptyStateHint(
             text = stringResource(R.string.flow_empty),
             modifier = Modifier.fillMaxSize(),

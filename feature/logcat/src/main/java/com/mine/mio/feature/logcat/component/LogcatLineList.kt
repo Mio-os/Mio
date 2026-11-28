@@ -17,8 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -88,7 +88,7 @@ private fun LogcatLine(line: String) {
     )
 }
 
-// 空态提示：按阶段给出引导文案
+// 空态提示：按阶段给出引导文案，复用公共 EmptyStateHint
 @Composable
 internal fun LogcatEmptyHint(phase: LogcatPhase, modifier: Modifier = Modifier) {
     val hint = when (phase) {
@@ -96,14 +96,7 @@ internal fun LogcatEmptyHint(phase: LogcatPhase, modifier: Modifier = Modifier) 
         LogcatPhase.Recording -> stringResource(R.string.logcat_hint_recording)
         LogcatPhase.Stopped -> stringResource(R.string.logcat_hint_empty)
     }
-    Text(
-        text = hint,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.textColors.secondary,
-        // 长句换行时每行也居中
-        textAlign = TextAlign.Center,
-        modifier = modifier,
-    )
+    EmptyStateHint(text = hint, modifier = modifier)
 }
 
 @Preview(showBackground = true)

@@ -40,11 +40,13 @@ data class DataBackupManifest(
 )
 
 // 导出前体积预估
+@Serializable
 data class DataBackupEstimate(
     val totalBytes: Long,
     val sections: List<BackupSectionEstimate>,
 )
 
+@Serializable
 data class BackupSectionEstimate(
     val name: String,
     val bytes: Long,
@@ -52,12 +54,14 @@ data class BackupSectionEstimate(
 )
 
 // 只读公开头的结果：用于在不知道口令时判断是否需要口令弹窗
+@Serializable
 data class DataBackupPeek(
     val encrypted: Boolean,
     val formatVersion: Int,
 )
 
 // 只读备份头 + manifest 的结果；manifest 已认证
+@Serializable
 data class DataBackupInspection(
     val manifest: DataBackupManifest,
     val encrypted: Boolean,
@@ -86,11 +90,19 @@ sealed interface DataBackupProgress {
 }
 
 // 导出/导入结果；导入成功一律要求重启，不做运行中热替换
+@Serializable
 sealed interface DataBackupResult {
+    @Serializable
+    @kotlinx.serialization.SerialName("exported")
     data class Exported(val bytes: Long) : DataBackupResult
 
     // 数据文件已动过（成功或回滚），进程必须重启；message 非空表示需向用户解释的异常结果
+    @Serializable
+    @kotlinx.serialization.SerialName("needs_restart")
     data class NeedsRestart(val message: String? = null) : DataBackupResult
+
+    @Serializable
+    @kotlinx.serialization.SerialName("failed")
     data class Failed(val message: String) : DataBackupResult
 }
 

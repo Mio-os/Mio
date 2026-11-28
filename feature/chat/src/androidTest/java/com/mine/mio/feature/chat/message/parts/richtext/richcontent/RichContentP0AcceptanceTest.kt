@@ -25,7 +25,7 @@ class RichContentP0AcceptanceTest {
         val assets = context.assets
         val expected = listOf(
             "richcontent/vendor/tailwind-3.4.16.js",
-            "richcontent/vendor/js-yaml-4.1.0.min.js",
+            "richcontent/vendor/js-yaml-4.3.2.min.js",
             "richcontent/vendor/css/font-awesome-4.7.0.min.css",
             "richcontent/vendor/fonts/fontawesome-webfont.woff2",
         )

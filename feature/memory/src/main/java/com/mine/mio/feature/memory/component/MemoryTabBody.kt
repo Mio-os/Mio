@@ -1,22 +1,15 @@
 package com.mine.mio.feature.memory.component
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.model.MemoryCategory
+import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.model.MemoryFile
 import com.mine.mio.feature.memory.R
 
-// 单栏身体（整页记忆页专用）：空态 = 内容区上下居中；非空 = 可拖拽常驻池。
+// 单栏身体（整页记忆页专用）：空态 = 公共 EmptyStateHint（双轴居中 + 嵌套滚动推收大标题）；非空 = 满屏可拖拽常驻池。
 // shown 必须由调用方按该副本自己的页签字号取，页签切换动效的两份副本各拿各的数据。
 @Composable
 internal fun ColumnScope.MemoryTabBody(
@@ -25,29 +18,28 @@ internal fun ColumnScope.MemoryTabBody(
     onMove: (from: Int, to: Int) -> Unit,
     onDragFinished: () -> Unit,
     onFileMore: ((MemoryFile) -> Unit)? = null,
+    loaded: Boolean = true,
 ) {
-    if (shown.isEmpty()) {
-        Box(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.memory_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.textColors.secondary,
-            )
-        }
+    if (!loaded) {
+        com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
+            scrollable = true,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                horizontal = com.mine.mio.core.designsystem.theme.Dimens.pageSideInset,
+            ),
+        )
+    } else if (shown.isEmpty()) {
+        EmptyStateHint(
+            text = stringResource(R.string.memory_empty),
+            modifier = Modifier.fillMaxSize(),
+        )
     } else {
-        // 骨架无框：列表水平边距自管（在 LazyColumn 外，静态收口）
         MemoryReorderableList(
             files = shown,
             onFileClick = onFileClick,
             onMove = onMove,
             onDragFinished = onDragFinished,
             onFileMore = onFileMore,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Dimens.pageSideInset),
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }

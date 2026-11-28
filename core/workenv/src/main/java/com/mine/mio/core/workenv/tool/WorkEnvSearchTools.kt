@@ -5,9 +5,9 @@ import com.mine.mio.core.domain.tool.WORKENV_TOOL_ID
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.workenv.env.ResolvedPath
 import com.mine.mio.core.workenv.filecore.FileOps
 import com.mine.mio.core.workenv.filecore.PathGuard
-import com.mine.mio.core.workenv.filecore.RootResolver
 import com.mine.mio.core.workenv.filecore.WorkEnvFileException
 import com.mine.mio.core.workenv.filecore.WorkEnvLimits
 import com.mine.mio.core.workenv.tool.WorkEnvToolContext.Companion.bool
@@ -63,7 +63,7 @@ class WorkEnvGlobTool(
                     val startRel = normalizedStart(resolved)
                     val outcome = runInterruptible { ctx.engine.search.glob(resolved.root, startRel, pattern) }
                     if (outcome.entries.isEmpty()) return@run plain("没有匹配的文件（engine=${outcome.engine}）")
-                    val entries = outcome.entries.map { RootResolver.prefix(it, resolved) }
+                    val entries = outcome.entries.map { root.paths.prefix(it, resolved) }
                     val lines = entries.map { entry ->
                         if (entry.isDirectory) {
                             "${entry.relPath}/"
@@ -174,7 +174,7 @@ class WorkEnvGrepTool(
     // 结果渲染：三模式共用「头行 + 条目」形；空结果/翻页越界各自可读
     private fun render(
         outcome: com.mine.mio.core.workenv.probe.GrepOutcome,
-        resolved: RootResolver.Resolved,
+        resolved: ResolvedPath,
         mode: String,
         offset: Int,
         headLimit: Int,
@@ -225,7 +225,7 @@ private fun prop(description: String, type: String = "string") = buildJsonObject
 }
 
 // 起始目录参数归一：空 = null（根）；校验后转根内相对路径
-private fun normalizedStart(resolved: RootResolver.Resolved): String? {
+private fun normalizedStart(resolved: ResolvedPath): String? {
     if (resolved.rel.isBlank()) return null
     val dir = FileOps.resolveOrThrow(resolved.root, resolved.rel)
     if (!dir.exists()) throw WorkEnvFileException("路径不存在: ${resolved.rel}")

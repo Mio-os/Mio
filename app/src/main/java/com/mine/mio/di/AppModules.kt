@@ -2,7 +2,6 @@ package com.mine.mio.di
 
 import com.mine.mio.core.automation.di.automationModule
 import com.mine.mio.feature.automation.di.automationFeatureModule
-import com.mine.mio.core.backup.di.dataBackupModule
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.repository.AttachmentRepository
 import com.mine.mio.core.domain.tool.TodoListStore
@@ -20,7 +19,7 @@ import com.mine.mio.core.skill.SkillRepositoryImpl
 import com.mine.mio.core.skill.tool.skillTools
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.tools.ToolCatalogImpl
-import com.mine.mio.core.tools.di.toolModule
+import com.mine.mio.core.tools.android.toolAndroidModule
 import com.mine.mio.core.tools.local.AgentRunTool
 import com.mine.mio.core.tools.local.agentControlTools
 import com.mine.mio.core.tools.local.appconfig.AppConfigDeps
@@ -51,7 +50,7 @@ import com.mine.mio.core.tools.local.imageTools
 import com.mine.mio.core.tools.local.moegirlTools
 import com.mine.mio.core.tools.local.ReadImageTool
 import com.mine.mio.core.tools.local.webgrab.webGrabTools
-import com.mine.mio.core.workenv.di.workenvModule
+import com.mine.mio.core.workenv.android.workenvAndroidModule
 import com.mine.mio.core.workenv.tool.workenvTools
 import com.mine.mio.feature.assistant.di.assistantModule
 import com.mine.mio.feature.chat.di.chatModule
@@ -96,6 +95,8 @@ val appModule = module {
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
         TodoListStore(File(androidContext().filesDir, "todo"), scope)
     }
+    single<com.mine.mio.core.domain.tool.SessionTodoSource>(org.koin.core.qualifier.named("local_backend")) { get<TodoListStore>() }
+    single<com.mine.mio.core.domain.tool.SessionTodoSource> { get<TodoListStore>() }
     // 子代理实时增量总线（只读页流式）
     single { com.mine.mio.core.domain.tool.SubagentLiveBus() }
     // 模型提问总线（#72 M4）：ask_user_question 挂起等拍板，UI 消费 AskUserDialog
@@ -172,6 +173,7 @@ val appModule = module {
                 bases = listOf(androidContext().filesDir, File(androidContext().filesDir, AttachmentRepository.UploadDirName)),
                 outDir = File(androidContext().cacheDir, "read_image"),
                 media = get(),
+                mediaCodec = get(),
             ) +
             memoryTools(get(), get(), get()) +
             // 技能两件套（#72 M6 D8）：skill_list 编目 + skill 全文回传（支持 allowed-tools 按策略揭示）；附属文件走 workenv skills/ 根
@@ -242,8 +244,9 @@ val appModule = module {
             jsEngine = get(),
         )
     }
+    single<com.mine.mio.core.plugin.PluginStore> { get<PluginManager>() }
     // 技能仓库：filesDir/skills 文件系统即真相 + 已启用插件随包 skills/ 动态挂载（停用/卸载自动下架）
-    single<SkillRepository> {
+    single {
         SkillRepositoryImpl(
             skillsDir = File(androidContext().filesDir, "skills"),
             bundledRoots = {
@@ -257,15 +260,16 @@ val appModule = module {
             },
         )
     }
+    single<SkillRepository> { get<SkillRepositoryImpl>() }
     single<com.mine.mio.core.domain.workspace.WorkspaceSkillSource> {
         com.mine.mio.core.skill.ProjectSkills()
     }
     // 各 feature 的 ViewModel 装配（路由与 ViewModel 驻留各自 feature 模块，app 壳只做汇聚）
     includes(
         chatModule, settingsModule, providerModule, assistantModule, dataDetailsModule, dataManageModule,
-        toolModule, knowledgeModule, workenvModule, memoryModule, mobileModule, toolsModule, netcaptureModule, logcatModule,
+        toolAndroidModule, knowledgeModule, workenvAndroidModule, memoryModule, mobileModule, toolsModule, netcaptureModule, logcatModule,
         presetModule, worldBookModule, regexModule, userProfileModule, knowledgeFeatureModule,
-        workenvFeatureModule, memoryFeatureModule, homeModule, petsModule, dataBackupModule,
+        workenvFeatureModule, memoryFeatureModule, homeModule, petsModule, dataBackupAndroidModule,
         globalConfigModule,
         voiceModule,
         flowFeatureModule,

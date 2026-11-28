@@ -5,8 +5,8 @@ import com.mine.mio.core.domain.tool.WORKENV_TOOL_ID
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.workenv.env.ResolvedPath
 import com.mine.mio.core.workenv.filecore.FileOps
-import com.mine.mio.core.workenv.filecore.RootResolver
 import com.mine.mio.core.workenv.filecore.WorkEnvLimits
 import com.mine.mio.core.workenv.tool.WorkEnvToolContext.Companion.err
 import com.mine.mio.core.workenv.tool.WorkEnvToolContext.Companion.fmtBytes
@@ -30,8 +30,8 @@ class WorkEnvListFilesTool(
         name = TOOL_NAME,
         access = com.mine.mio.core.model.ToolAccess.READ,
         description = "列出工作环境目录内容：返回 path 下的文件与子目录（目录以 / 后缀），" +
-            "path 省略 = 会话工作目录。/workspace 指向私有目录，/ext 指向已挂载的共享存储；" +
-            "skills/ 前缀 = 全局技能目录（可读可写）。单次最多 ${WorkEnvLimits.LIST_MAX_ENTRIES} 条。",
+            "path 省略 = 会话工作目录。${ctx.engine.defaultDescriptor().rootHint}。" +
+            "单次最多 ${WorkEnvLimits.LIST_MAX_ENTRIES} 条。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -59,7 +59,7 @@ class WorkEnvListFilesTool(
                     val relPath = str(arguments, "path").orEmpty()
                     val resolved = ctx.resolvePath(root, relPath)
                     val entries = FileOps.list(resolved.root, resolved.rel)
-                        .map { RootResolver.prefix(it, resolved) }
+                        .map { root.paths.prefix(it, resolved) }
                     if (entries.isEmpty()) return@run plain("（目录为空：${relPath.ifBlank { "/" }}）")
                     val lines = entries.map { entry ->
                         if (entry.isDirectory) {
@@ -149,7 +149,7 @@ class WorkEnvReadFileTool(
     }
 
     // 整读（现状语义不变；截断提示改指 offset 续读）
-    private fun readWhole(resolved: RootResolver.Resolved): ToolResultContent {
+    private fun readWhole(resolved: ResolvedPath): ToolResultContent {
         val text = FileOps.readText(resolved.root, resolved.rel)
         if (!text.truncated) return plain(text.text)
         val remaining = text.totalBytes - text.text.toByteArray(Charsets.UTF_8).size
@@ -161,7 +161,7 @@ class WorkEnvReadFileTool(
     }
 
     // 分段读：行号前缀 + 尾注（共 X 行，返回 a–b 行）
-    private fun readRange(resolved: RootResolver.Resolved, offset: Int?, limit: Int?): ToolResultContent {
+    private fun readRange(resolved: ResolvedPath, offset: Int?, limit: Int?): ToolResultContent {
         val start = (offset ?: 1).coerceAtLeast(1)
         val lineCount = limit?.coerceAtLeast(1) ?: Int.MAX_VALUE
         val range = FileOps.readTextRange(resolved.root, resolved.rel, start, lineCount)

@@ -116,7 +116,7 @@ fun ChatScreen(
             ContextRingData(ringUsage?.promptTokens ?: 0, ringUsage?.completionTokens ?: 0, ringWindow)
         } else null
     }
-    val snackbarState = rememberChatSnackbar(viewModel)
+    val snackbarState = rememberChatSnackbar(viewModel, uiState.sessionId)
     val voiceWiring = rememberVoiceInputWiring(viewModel.voiceInput, snackbarState, viewModel::onVoiceResult)
     val selectedSessionId by selection.selectedSessionId.collectAsStateWithLifecycle()
     val configOwner = remember(uiState.sessionId, selectedSessionId, bundles.currentAssistantId) {

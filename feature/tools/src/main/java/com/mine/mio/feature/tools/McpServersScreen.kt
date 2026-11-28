@@ -44,6 +44,7 @@ fun McpServersScreen(
     onServerClick: (McpServer) -> Unit = {},
 ) {
     val servers by viewModel.servers.collectAsStateWithLifecycle()
+    val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val connectionStates by viewModel.connectionStates.collectAsStateWithLifecycle()
     val serverStatuses by viewModel.serverStatuses.collectAsStateWithLifecycle()
     var showCreate by remember { mutableStateOf(false) }
@@ -54,6 +55,7 @@ fun McpServersScreen(
 
     McpServersContent(
         servers = servers,
+        loaded = loaded,
         connectionStates = connectionStates,
         serverStatuses = serverStatuses,
         toolCounts = viewModel.toolCounts(),
@@ -108,9 +110,10 @@ internal fun McpServersContent(
     onMoreClick: (McpServer) -> Unit,
     serverStatuses: Map<String, McpServerStatus> = emptyMap(),
     embedded: Boolean = false,
+    loaded: Boolean = true,
 ) {
     if (embedded) {
-        McpServersBody(servers, connectionStates, serverStatuses, toolCounts, onServerClick, onMoreClick)
+        McpServersBody(servers, connectionStates, serverStatuses, toolCounts, onServerClick, onMoreClick, loaded = loaded)
         return
     }
     SettingsPage(
@@ -123,7 +126,7 @@ internal fun McpServersContent(
         },
         contentScrollable = false,
     ) {
-        McpServersBody(servers, connectionStates, serverStatuses, toolCounts, onServerClick, onMoreClick)
+        McpServersBody(servers, connectionStates, serverStatuses, toolCounts, onServerClick, onMoreClick, loaded = loaded)
     }
 }
 
@@ -135,8 +138,14 @@ internal fun McpServersBody(
     toolCounts: Map<String, Int>,
     onServerClick: (McpServer) -> Unit,
     onMoreClick: (McpServer) -> Unit,
+    loaded: Boolean = true,
 ) {
-    if (servers.isEmpty()) {
+    if (!loaded) {
+        com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
+            scrollable = true,
+            contentPadding = PaddingValues(top = Dimens.spacingL),
+        )
+    } else if (servers.isEmpty()) {
         EmptyStateHint(
             text = stringResource(R.string.tools_mcp_empty),
             modifier = Modifier.fillMaxSize(),

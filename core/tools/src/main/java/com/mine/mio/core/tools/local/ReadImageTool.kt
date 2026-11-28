@@ -1,7 +1,7 @@
 package com.mine.mio.core.tools.local
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import com.mine.mio.core.domain.media.JvmMediaCodec
+import com.mine.mio.core.domain.media.PlatformMediaCodec
 import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.domain.tool.READ_IMAGE_TOOL_ID
@@ -23,9 +23,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-// 图片读取工具 read_image（视觉通道消费方）：本地图片解码 + 长边降采样后以 modelImages 回传，
-// 由回填协议转成紧随的 user 图片消息进下一步请求——模型真正「看到」这张图（三协议通吃）。
-// 主场景：查看 generate_image 的产物、检查落盘的图片文件。
+// 图片读取工具 read_image（视觉通道消费方）：经 PlatformMediaCodec 解码 + 长边降采样后以 modelImages 回传，
+// 由回填协议转成紧随的 user 图片消息进下一步请求——模型真正「看到」这张图（三协议通吃，纯 JVM 与 Android 共用）。
 class ReadImageTool(
     // 相对路径解析基目录（按序找第一个命中的文件）
     private val bases: List<File>,
@@ -33,6 +32,8 @@ class ReadImageTool(
     private val outDir: File,
     // 图库媒体仓库（解析 mio-image://v1/... 引用）
     private val media: MediaRepository? = null,
+    // 跨平台媒体编解码器（纯 JVM 默认 JvmMediaCodec，Android 注入 AndroidMediaCodec）
+    private val mediaCodec: PlatformMediaCodec = JvmMediaCodec,
 ) : Tool {
 
     override val definition = ToolDefinition(
@@ -66,33 +67,23 @@ class ReadImageTool(
         } else resolvePermittedImage(raw, bases, call))
             ?: return@withContext ToolResultContent("❌ 未找到可读取的图片：$raw", isError = true)
 
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+        val bounds = mediaCodec.probeImage(file)
+        if (bounds == null || bounds.width <= 0 || bounds.height <= 0) {
             return@withContext ToolResultContent("❌ 无法解码为图片（文件损坏或格式不支持）：$raw", isError = true)
         }
-        val sample = sampleSizeFor(bounds.outWidth, bounds.outHeight, MAX_EDGE)
-        val decoded = BitmapFactory.decodeFile(file.absolutePath, BitmapFactory.Options().apply { inSampleSize = sample })
-            ?: return@withContext ToolResultContent("❌ 图片解码失败：$raw", isError = true)
-        // 2 的幂粗降采样后的余量由精确缩放收口
-        val bitmap = if (maxOf(decoded.width, decoded.height) > MAX_EDGE) {
-            val scale = MAX_EDGE.toFloat() / maxOf(decoded.width, decoded.height)
-            Bitmap.createScaledBitmap(
-                decoded,
-                (decoded.width * scale).toInt().coerceAtLeast(1),
-                (decoded.height * scale).toInt().coerceAtLeast(1),
-                true,
-            )
-        } else {
-            decoded
-        }
+        val encoded = mediaCodec.encodeJpeg(
+            file = file,
+            maxEdge = MAX_EDGE,
+            quality = JPEG_QUALITY,
+            normalizeExif = false,
+        ) ?: return@withContext ToolResultContent("❌ 图片解码失败：$raw", isError = true)
 
-        val out = runCatching { writeDownsampled(bitmap) }
+        val out = runCatching { writeDownsampled(encoded.bytes) }
             .getOrElse { return@withContext ToolResultContent("❌ 图片落盘失败：${it.message}", isError = true) }
         val uri = "file://" + out.absolutePath
-        val format = bounds.outMimeType?.substringAfter("/")?.uppercase(Locale.ROOT) ?: "未知格式"
+        val format = bounds.mimeType?.substringAfter("/")?.uppercase(Locale.ROOT) ?: "未知格式"
         ToolResultContent(
-            text = "✅ 已读取图片（原 ${bounds.outWidth}×${bounds.outHeight} $format，发送 ${bitmap.width}×${bitmap.height}）：$raw\n" +
+            text = "✅ 已读取图片（原 ${bounds.width}×${bounds.height} $format，发送 ${encoded.width}×${encoded.height}）：$raw\n" +
                 "图片已附进本轮对话，可直接描述或分析它。",
             // 双通道：images 回显用户、modelImages 回传模型（视觉通道）
             images = listOf(uri),
@@ -101,11 +92,11 @@ class ReadImageTool(
     }
 
     // 降采样产物落盘（internal 语义同 ImageGenTools 的 writeImageFile）
-    private fun writeDownsampled(bitmap: Bitmap): File {
+    private fun writeDownsampled(bytes: ByteArray): File {
         if (!outDir.exists() && !outDir.mkdirs() && !outDir.exists()) error("无法创建目录 ${outDir.absolutePath}")
         val suffix = String.format(Locale.ROOT, "%04x", (0..0xFFFF).random())
         val file = File(outDir, "read_${System.currentTimeMillis()}_$suffix.jpg")
-        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }
+        file.writeBytes(bytes)
         return file
     }
 
@@ -116,8 +107,8 @@ class ReadImageTool(
     }
 }
 
-// 降采样步长（2 的幂，纯函数 JVM 可测）：解码时粗降采样，剩余余量由 createScaledBitmap 精确收口。
-internal fun sampleSizeFor(width: Int, height: Int, maxEdge: Int): Int {
+// 降采样步长（2 的幂，纯函数 JVM 可测）：解码时粗降采样，剩余余量由精确缩放收口。
+fun sampleSizeFor(width: Int, height: Int, maxEdge: Int): Int {
     var sample = 1
     val longEdge = maxOf(width, height)
     while (longEdge / (sample * 2) >= maxEdge) sample *= 2

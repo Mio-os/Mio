@@ -18,7 +18,9 @@ internal class ComfyEditorState(initial: ComfyWorkflow) {
     var doc by mutableStateOf(initial.withSocketLayout())
     var selected by mutableStateOf<String?>(null)
     var inspecting by mutableStateOf(false)
+    var inspectField by mutableStateOf<String?>(null)
     var addingAt by mutableStateOf<Offset?>(null)
+    var minimapExpanded by mutableStateOf(false)
     var error by mutableStateOf("")
     var undo by mutableStateOf<ComfyWorkflow?>(null)
     var armed by mutableStateOf<Socket?>(null)
@@ -29,6 +31,17 @@ internal class ComfyEditorState(initial: ComfyWorkflow) {
     var centerOnOpen = true
     var moving by mutableStateOf<String?>(null)
     var delta by mutableStateOf(Offset.Zero)
+
+    fun openInspector(nodeId: String, field: String? = null) {
+        selected = nodeId
+        inspectField = field
+        inspecting = true
+    }
+
+    fun closeInspector() {
+        inspecting = false
+        inspectField = null
+    }
     fun position(id: String): Offset {
         val p = doc.positions[id] ?: NodePoint(0f,0f)
         return Offset(p.x,p.y) + if (moving == id) delta else Offset.Zero
@@ -61,7 +74,7 @@ internal class ComfyEditorState(initial: ComfyWorkflow) {
         pan = Offset(viewport.width/2,viewport.height*.44f)-center*zoom
     }
     fun addNode(type: String, near: Offset, layout: ComfyGraphLayout, definitions: JsonObject) {
-        val added = doc.add(type, NodePoint(near.x, near.y))
+        val added = doc.add(type, NodePoint(near.x, near.y), ComfyCatalogMeta.defaultsFor(type, definitions))
         val id = added.nodes.keys.last()
         val card = layout.newCard(type, definitions)
         val extent = Size(card.width, card.height)
@@ -119,7 +132,7 @@ internal class ComfyEditorState(initial: ComfyWorkflow) {
         moving=null; delta=Offset.Zero
     }
     fun replace(graph: ComfyWorkflow) {
-        doc=graph.withSocketLayout(); selected=null; inspecting=false; moving=null; delta=Offset.Zero
+        doc=graph.withSocketLayout(); selected=null; inspecting=false; inspectField=null; moving=null; delta=Offset.Zero
         cancelConnection(); centerOnOpen=true; error=""
     }
     fun disconnect(id: String,field: String) {

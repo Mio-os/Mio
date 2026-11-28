@@ -1,38 +1,68 @@
 package com.mine.mio.core.repository.security
 
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import com.mine.mio.core.model.log.MineLog
-import java.security.KeyStore
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermission
+import java.security.SecureRandom
+import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
-// provider.api_key 的落盘编解码缝：生产实现 = KeystoreApiKeyCipher，单测可注入假实现；
-// 只允许 provider.api_key 走这里，capability_config 里禁止出现密钥
+// provider.api_key 的落盘编解码缝：Android 实现 = KeystoreApiKeyCipher（core:repository-android），
+// 桌面 / 服务器 JVM 实现 = LocalFileAesKeyCipher；只允许密钥走这里，capability_config 里禁止出现密钥。
 interface ApiKeyCipher {
 
     // 明文 → 可落盘串（空串保持空串）
     fun encrypt(plain: String): String
 
-    // 可落盘串 → 明文；密文损坏/Keystore 失效回空串（调用方按「未配置」处理）
+    // 可落盘串 → 明文；密文损坏/密钥失效回空串（调用方按「未配置」处理）
     fun decrypt(stored: String): String
 }
 
-// Android Keystore AES-256-GCM 字段级加密；落盘格式 enc:v1:<base64(iv||ciphertext)>，
-// 无前缀 = 旧明文原样返回；加解密失败不抛（加密退回明文、解密回空串 + 记 W）
-class KeystoreApiKeyCipher : ApiKeyCipher {
+// 纯 JVM 本地密钥文件保管库（256-bit AES 主密钥落盘，POSIX 下自动收紧至 0600）。
+class LocalSecretKeyVault(private val keyFile: File) {
+    private val lock = Any()
+
+    fun existing(): SecretKey? = synchronized(lock) {
+        if (!keyFile.isFile) return null
+        val bytes = runCatching { keyFile.readBytes() }.getOrNull() ?: return null
+        if (bytes.size != 32) return null
+        SecretKeySpec(bytes, "AES")
+    }
+
+    fun writableKey(): SecretKey = synchronized(lock) {
+        existing()?.let { return it }
+        keyFile.parentFile?.mkdirs()
+        val key = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        keyFile.writeBytes(key.encoded)
+        runCatching {
+            Files.setPosixFilePermissions(
+                keyFile.toPath(),
+                setOf(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE),
+            )
+        }
+        key
+    }
+}
+
+// 纯 JVM AES-256-GCM 字段级加密；落盘格式与 Android KeystoreApiKeyCipher 同为 enc:v1:<base64(iv||ciphertext)>。
+class LocalFileAesKeyCipher(keyFile: File) : ApiKeyCipher {
+    private val vault = LocalSecretKeyVault(keyFile)
+    private val random = SecureRandom()
 
     override fun encrypt(plain: String): String {
         if (plain.isEmpty()) return ""
         if (plain.startsWith(PREFIX)) return plain
         return try {
+            val iv = ByteArray(IV_SIZE).also(random::nextBytes)
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-            val iv = cipher.iv
+            cipher.init(Cipher.ENCRYPT_MODE, vault.writableKey(), GCMParameterSpec(TAG_BITS, iv))
             val ciphertext = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
-            PREFIX + Base64.encodeToString(iv + ciphertext, Base64.NO_WRAP)
+            PREFIX + Base64.getEncoder().encodeToString(iv + ciphertext)
         } catch (e: Exception) {
             MineLog.w(TAG, "API Key 加密失败，退回明文落盘", e)
             plain
@@ -43,50 +73,23 @@ class KeystoreApiKeyCipher : ApiKeyCipher {
         if (stored.isEmpty()) return ""
         if (!stored.startsWith(PREFIX)) return stored
         return try {
-            val raw = Base64.decode(stored.removePrefix(PREFIX), Base64.NO_WRAP)
+            val raw = Base64.getDecoder().decode(stored.removePrefix(PREFIX))
+            val key = vault.existing() ?: return ""
             if (raw.size <= IV_SIZE) return ""
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(
-                Cipher.DECRYPT_MODE,
-                getOrCreateKey(),
-                javax.crypto.spec.GCMParameterSpec(TAG_BITS, raw, 0, IV_SIZE),
-            )
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, raw, 0, IV_SIZE))
             String(cipher.doFinal(raw, IV_SIZE, raw.size - IV_SIZE), Charsets.UTF_8)
         } catch (e: Exception) {
-            MineLog.w(TAG, "API Key 解密失败（换机/密钥失效/密文损坏），按未配置处理", e)
+            MineLog.w(TAG, "API Key 解密失败（密钥失效/密文损坏），按未配置处理", e)
             ""
-        }
-    }
-
-    private fun getOrCreateKey(): SecretKey {
-        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
-        synchronized(LOCK) {
-            val again = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            (again.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
-            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-            generator.init(
-                KeyGenParameterSpec.Builder(
-                    KEY_ALIAS,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                )
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setKeySize(256)
-                    .build(),
-            )
-            return generator.generateKey()
         }
     }
 
     private companion object {
         const val TAG = "ApiKeyCipher"
         const val PREFIX = "enc:v1:"
-        const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        const val KEY_ALIAS = "mio.provider.api_key.v1"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val IV_SIZE = 12
         const val TAG_BITS = 128
-        val LOCK = Any()
     }
 }

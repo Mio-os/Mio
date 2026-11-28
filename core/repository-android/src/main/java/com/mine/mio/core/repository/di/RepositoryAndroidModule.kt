@@ -1,0 +1,47 @@
+package com.mine.mio.core.repository.di
+
+import com.mine.mio.core.database.di.databaseModule
+import com.mine.mio.core.datastore.di.dataStoreCoreModule
+import com.mine.mio.core.network.di.networkCoreModule
+import com.mine.mio.core.repository.android.AndroidProfileKeyVaults
+import com.mine.mio.core.repository.android.AndroidSyncMirrorPrefs
+import com.mine.mio.core.repository.android.androidImageBoundsDecoder
+import com.mine.mio.core.repository.android.androidMediaContentReader
+import com.mine.mio.core.repository.android.androidVideoFileInspector
+import com.mine.mio.core.repository.daylight.AndroidCoarseLocationSource
+import com.mine.mio.core.repository.security.KeystoreApiKeyCipher
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.module.Module
+import org.koin.dsl.module
+import java.io.File
+
+// Android 仓储装配总入口：聚合 databaseModule + dataStoreCoreModule(SharedPreferences 镜像) +
+// networkCoreModule + repositoryCoreModule(Keystore / LocationManager / ContentResolver / MediaExtractor)。
+val repositoryModule: Module = module {
+    includes(
+        databaseModule,
+        dataStoreCoreModule(
+            dir = { File(androidContext().filesDir, "datastore") },
+            mirrors = { AndroidSyncMirrorPrefs(androidContext()) },
+        ),
+        networkCoreModule { androidContext().cacheDir },
+        repositoryCoreModule(
+            paths = {
+                val ctx = androidContext()
+                RepositoryPaths(
+                    filesDir = ctx.filesDir,
+                    cacheDir = ctx.cacheDir,
+                    noBackupDir = ctx.noBackupFilesDir,
+                )
+            },
+            cipher = { KeystoreApiKeyCipher() },
+            imageProfileKeys = { AndroidProfileKeyVaults.imageProfileKeys() },
+            videoProfileKeys = { AndroidProfileKeyVaults.videoProfileKeys() },
+            mediaPrefs = { AndroidSyncMirrorPrefs(androidContext()) },
+            locationSource = { AndroidCoarseLocationSource(androidContext()) },
+            mediaContentReader = { androidMediaContentReader(androidContext()) },
+            imageBoundsDecoder = { androidImageBoundsDecoder },
+            videoFileInspector = { androidVideoFileInspector },
+        ),
+    )
+}

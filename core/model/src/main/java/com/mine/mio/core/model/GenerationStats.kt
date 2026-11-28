@@ -1,6 +1,9 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.Serializable
+
 // 一次生成的任务级统计：请求数 / 模型与工具耗时 / TTFT，供消息气泡统计栏展示
+@Serializable
 data class GenerationStats(
     // 实际发出的 HTTP 请求数（含重试）
     val requestCount: Int = 0,

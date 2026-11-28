@@ -1,7 +1,7 @@
 package com.mine.mio.core.tools.local.webgrab
 
 // 反爬重试决策：被拒（429/403/503）时先访一次站点根拿 cookie 再取目标页；只重试一次、只对拒绝态重试。
-internal class WebGrabRetryPolicy(private val url: String) {
+class WebGrabRetryPolicy(private val url: String) {
 
     // 主文档最近的 HTTP 状态；0 = 没有错误回调（正常）。
     var mainFrameStatus: Int = 0

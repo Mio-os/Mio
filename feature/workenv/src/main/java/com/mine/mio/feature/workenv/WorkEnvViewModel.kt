@@ -43,8 +43,8 @@ class WorkEnvViewModel(
     // 已发起的统计（防同一区重复并发）。
     private val requested = mutableSetOf<String>()
 
-    // 工作区列表 → 摘要（先出壳，stats 逐条补）。
-    private val summaries: StateFlow<List<WorkEnvSummary>> = workEnvRepo.workEnvs.flatMapLatest { envs ->
+    // 工作区列表 → 摘要（null = 首包尚未返回，用于首帧骨架占位）。
+    private val summaries: StateFlow<List<WorkEnvSummary>?> = workEnvRepo.workEnvs.flatMapLatest { envs ->
         if (envs.isEmpty()) {
             flowOf(emptyList())
         } else {
@@ -56,7 +56,7 @@ class WorkEnvViewModel(
                 }
             }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
         // 列表每次变化：给未算过的区各起一个 IO 统计任务（不阻塞发射）
@@ -82,12 +82,13 @@ class WorkEnvViewModel(
 
     val uiState: StateFlow<WorkEnvUiState> = combine(summaries, dialog) { list, d ->
         WorkEnvUiState(
-            summaries = list,
+            summaries = list.orEmpty(),
+            loaded = list != null,
             showCreateDialog = d.showCreate,
             createName = d.createName,
             deleteTarget = d.deleteTarget,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkEnvUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorkEnvUiState(loaded = false))
 
     // 定点刷新单个区的体量（文件增删后调用）。
     fun refreshStats(envId: String) {

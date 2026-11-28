@@ -1,6 +1,5 @@
 package com.mine.mio.core.repository
 
-import android.content.Context
 import com.mine.mio.core.database.dao.MessagePartDao
 import com.mine.mio.core.domain.MaintenanceGate
 import com.mine.mio.core.domain.attachment.AttachmentPaths
@@ -12,7 +11,7 @@ import java.io.File
 
 // 附件文件仓库实现：差集清扫失去引用的孤儿附件文件；文件操作全走 IO
 class AttachmentRepositoryImpl(
-    private val context: Context,
+    private val filesDir: File,
     private val messagePartDao: MessagePartDao,
     private val media: MediaRepository,
 ) : AttachmentRepository {
@@ -27,7 +26,7 @@ class AttachmentRepositoryImpl(
         messagePartDao.loadAllAttachmentPaths(attachmentTypes).forEach { url ->
             AttachmentPaths.localPathOf(url)?.let(referenced::add)
         }
-        val dir = File(context.filesDir, AttachmentRepository.UploadDirName)
+        val dir = File(filesDir, AttachmentRepository.UploadDirName)
         val cutoff = System.currentTimeMillis() - keepYoungerThanMs
         return withContext(Dispatchers.IO) {
             dir.listFiles()?.count { file ->

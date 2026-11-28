@@ -34,21 +34,18 @@ internal fun BackgroundJobsDialog(onDismiss: () -> Unit) {
     // 无焦点弹窗收不到返回键：详情页在场时返回 = 先回列表（否则整窗被宿主关掉）
     androidx.activity.compose.BackHandler(enabled = detail != null) { detailId = null }
 
-    detail?.let { job ->
-        BackgroundJobDetailDialog(
-            job = job,
-            readOutput = viewModel::readJobOutput,
-            onBack = { detailId = null },
-            onDismiss = onDismiss,
-        )
-        return
-    }
-
+    // 单一稳定弹窗承载列表与详情，避免点击切换时销毁重建两个 Popup 导致闪现；日志区即时占位后局部回填。
     BackgroundDialogScaffold(
-        title = stringResource(R.string.chat_background_jobs),
+        title = stringResource(if (detail != null) R.string.chat_background_job_detail else R.string.chat_background_jobs),
         onDismiss = onDismiss,
     ) {
-        if (jobs.isEmpty()) {
+        if (detail != null) {
+            BackgroundJobDetailContent(
+                job = detail,
+                readOutput = viewModel::readJobOutput,
+                onBack = { detailId = null },
+            )
+        } else if (jobs.isEmpty()) {
             EmptyJobsLine()
         } else {
             JobsSection(
@@ -96,79 +93,81 @@ private fun JobsSection(
     }
 }
 
-// 单条作业详情：命令、状态与日志正文。
+// 单条作业详情正文：命令、状态、产物与局部加载日志（复用外层同一弹窗容器，不重建 Popup）。
 @Composable
-private fun BackgroundJobDetailDialog(
+private fun BackgroundJobDetailContent(
     job: BackgroundJobSnapshot,
     readOutput: suspend (String) -> String,
     onBack: () -> Unit,
-    onDismiss: () -> Unit,
 ) {
-    BackgroundDialogScaffold(
-        title = stringResource(R.string.chat_background_job_detail),
-        onDismiss = onDismiss,
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-            Text(job.title.ifBlank { job.command }, style = MaterialTheme.typography.bodyMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        Text(job.title.ifBlank { job.command }, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            text = "${jobKindText(job.kind)} · ${jobStateText(job.state)} · ${formatElapsed(job)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.textColors.secondary,
+        )
+        Text(
+            text = stringResource(R.string.chat_background_job_started, formatTime(job.startedAt)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.textColors.secondary,
+        )
+        job.finishedAt?.let {
             Text(
-                text = "${jobKindText(job.kind)} · ${jobStateText(job.state)} · ${formatElapsed(job)}",
+                text = stringResource(R.string.chat_background_job_finished, formatTime(it)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.textColors.secondary,
             )
+        }
+        job.exit?.let {
             Text(
-                text = stringResource(R.string.chat_background_job_started, formatTime(job.startedAt)),
+                text = stringResource(R.string.chat_background_job_exit, it),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.textColors.secondary,
             )
-            job.finishedAt?.let {
+        }
+        job.error?.let {
+            Text(
+                text = stringResource(R.string.chat_background_job_failed, it),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.textColors.danger,
+            )
+        }
+        if (job.artifacts.isNotEmpty()) {
+            Text(stringResource(R.string.chat_background_job_artifacts), style = MaterialTheme.typography.labelMedium)
+            SelectionContainer {
                 Text(
-                    text = stringResource(R.string.chat_background_job_finished, formatTime(it)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.textColors.secondary,
-                )
-            }
-            job.exit?.let {
-                Text(
-                    text = stringResource(R.string.chat_background_job_exit, it),
+                    text = job.artifacts.joinToString("\n") { a ->
+                        if (a.label.isNotBlank()) "${a.label}：${a.uri}" else a.uri
+                    },
                     style = MaterialTheme.typography.bodySmall,
                 )
-            }
-            job.error?.let {
-                Text(
-                    text = stringResource(R.string.chat_background_job_failed, it),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.textColors.danger,
-                )
-            }
-            if (job.artifacts.isNotEmpty()) {
-                Text(stringResource(R.string.chat_background_job_artifacts), style = MaterialTheme.typography.labelMedium)
-                SelectionContainer {
-                    Text(
-                        text = job.artifacts.joinToString("\n") { a ->
-                            if (a.label.isNotBlank()) "${a.label}：${a.uri}" else a.uri
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            if (job.state != "running") {
-                JobOutput(job.id, readOutput)
             }
         }
-        TextButton(onClick = onBack) {
-            Text(stringResource(R.string.chat_background_job_back))
+        if (job.state != "running") {
+            JobOutput(job.id, readOutput)
         }
+    }
+    TextButton(onClick = onBack) {
+        Text(stringResource(R.string.chat_background_job_back))
     }
 }
 
 @Composable
 private fun JobOutput(jobId: String, readOutput: suspend (String) -> String) {
     val output by produceState<String?>(null, jobId) { value = readOutput(jobId) }
-    val text = output ?: return
     Text(
         text = stringResource(R.string.chat_background_job_log),
         style = MaterialTheme.typography.labelMedium,
     )
+    val text = output
+    if (text == null) {
+        Text(
+            text = stringResource(R.string.chat_background_job_log_loading),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.textColors.secondary,
+        )
+        return
+    }
     SelectionContainer {
         Text(
             text = text.ifEmpty { stringResource(R.string.chat_background_job_log_empty) },

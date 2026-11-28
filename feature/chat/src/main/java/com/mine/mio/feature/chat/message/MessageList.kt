@@ -26,12 +26,12 @@ import com.mine.mio.core.domain.session.AgentRetry
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.core.model.MessageSource
 import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.chat.voice.LocalTtsPlayback
 import com.mine.mio.feature.chat.component.LocalDepartureRead
+import kotlinx.coroutines.launch
 
 // 消息列表（正向布局 + 跟随态机，2026-11-09 弃 reverseLayout 重写）：新内容在底、锚定边 = 首可见项顶边
 // ⇒ 读位物理冻结零机器；跟随 = 主动贴底（增长/IME/新消息按探出量补滚，晚到的只有新内容）。
@@ -49,7 +49,6 @@ fun MessageList(
     messages: List<ChatMessage>,
     generating: Boolean,
     awaitingFirstToken: Boolean = false,
-    awaitingRound: Boolean = false,
     flowNode: String? = null,
     // 瞬态重试态（内核 KernelLive.retry 直投）：转圈旁显「正在重试 n/m · 原因」
     retrying: AgentRetry? = null,
@@ -96,7 +95,10 @@ fun MessageList(
         ) restoreBlock.offset else 0
     } else if (anchorDataIndex != null) saved?.offset ?: 0 else 0
     val positions = remember { BodyReadPositions() }
-    val coldTail = restoreCold && newerCount == 0 && anchorDataIndex == null
+    // 首挂即锁定初始化模式：restoreCold 只决定初次挂载时是否绕过 SaveableStateHolder 构造新 LazyListState，
+    // 绝不能随 LocalNavForeground 离场翻转在线切换 if/else 分支，避免双击进 Home 首帧把在用 listState 换掉导致背景瞬移。
+    val mountRestoreCold = remember(sid) { restoreCold }
+    val coldTail = mountRestoreCold && newerCount == 0 && anchorDataIndex == null
     val plannedRows = rememberMessageReadRows(
         sid, messages, saved?.anchorId, restoredSlices, generating && newerCount == 0,
         config.latexEnabled, config.markdownEnabled && (prepared.isNotEmpty() || skin?.scripts.isNullOrEmpty()), coldTail,
@@ -109,7 +111,7 @@ fun MessageList(
     }
     val initial = if (departedRow != null && departure != null) InitialMessageListPosition(departedRow, departure.rowOffset)
         else initialMessageListPosition(plannedRows.size, readIndex, readOffset, coldTail)
-    val listState = if (restoreCold) {
+    val listState = if (mountRestoreCold) {
         remember(sid) { LazyListState(initial.index, initial.offset) }
     } else {
         rememberLazyListState(initial.index, initial.offset)
@@ -165,20 +167,12 @@ fun MessageList(
         positions = positions, messages = messages, rows = rows, restoredPosition = saved,
     )
 
-    // 等待指示器（末条下方的零高度浮层）：首响/轮间/流程节点任一为真 ⇒ 亮起。
-    // 末条可渲染消息是「事件触发卡」时由触发卡自身表达等待态（程序化轮）⇒ 指示器项不重复显示。
-    val lastRenderable = messages.lastOrNull { it.parts.isNotEmpty() }
-    val suppressIndicator = lastRenderable != null &&
-        lastRenderable.role == ChatRole.User && lastRenderable.source != MessageSource.USER
     val flowRuns = com.mine.mio.feature.chat.component.LocalFlowRuns.current.value
     val flowRunsByMessage = remember(flowRuns, messages) {
         com.mine.mio.feature.chat.component.flowRunsByMessage(flowRuns, messages)
     }
-    val flowInProgress = remember(flowRunsByMessage) {
-        flowRunsByMessage.values.any { it.status == com.mine.mio.core.model.FlowExecutionStatus.RUNNING }
-    }
-    val awaiting = !suppressIndicator && (!flowInProgress || retrying != null) &&
-        (awaitingFirstToken || awaitingRound || flowNode != null)
+    // 等待指示器唯一真相：本轮模型网络请求在途且尚未收到首个响应（与底部胶囊呼吸态同源）。
+    val awaiting = awaitingFirstToken
     val awaitingRetry = retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
 
     // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
@@ -221,7 +215,7 @@ fun MessageList(
         },
         onJumpToBottom = {
             ChatScrollProbe.ev("fab onClick")
-            scroll.requestBottom()
+            scope.launch { scroll.jumpToBottom() }
             if (newerCount > 0) onJumpToLatest()
         },
         modifier = modifier,

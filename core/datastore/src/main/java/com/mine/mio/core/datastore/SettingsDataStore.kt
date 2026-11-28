@@ -1,13 +1,11 @@
 package com.mine.mio.core.datastore
 
-import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
@@ -25,26 +23,23 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-// name 决定落地文件：<filesDir>/datastore/settings.preferences_pb；internal = 偏好域拆出后
-// 与 [PreferenceSettingsDataStore] 共用同一 DataStore 实例（同一文件多实例 = 禁）
-internal val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
-
 // 主题/特效/档案/字体/崩溃日志等个性化设置的 DataStore 读写（与偏好域共用同一 settings 文件），供 SettingsRepositoryImpl 调用
-class SettingsDataStore(private val context: Context) {
+class SettingsDataStore(
+    private val store: DataStore<Preferences>,
+    mirrors: SyncMirrorPrefs = NoOpSyncMirrorPrefs,
+) {
 
     private val keyColorMode = stringPreferencesKey("color_mode")
     private val keyDynamicColor = booleanPreferencesKey("dynamic_color")
-    private val customThemeStore = CustomThemeStore(context.settingsDataStore)
+    private val customThemeStore = CustomThemeStore(store)
     private val keyAvatarSurge = booleanPreferencesKey("avatar_surge")
     private val keyMessageAnimation = booleanPreferencesKey("message_animation")
     private val keyScrollBounce = booleanPreferencesKey("scroll_bounce")
-    // 全局表面材质模式（合并原 glass_blur 与 nav_bar_mode）
     private val keySurfaceStyleMode = stringPreferencesKey("surface_style_mode")
     private val legacyKeyGlassBlur = booleanPreferencesKey("glass_blur")
     private val legacyKeyNavBarMode = stringPreferencesKey("nav_bar_mode")
     private val keySidebarMode = stringPreferencesKey("sidebar_mode")
     private val keyPageLayoutMode = stringPreferencesKey("page_layout_mode")
-    // 用户档案（侧边栏底部用户身份 + 用户设定）
     private val keyProfileName = stringPreferencesKey("user_name")
     private val keyProfileAvatar = stringPreferencesKey("user_avatar_ref")
     private val keyProfilePersona = stringPreferencesKey("user_persona")
@@ -52,20 +47,14 @@ class SettingsDataStore(private val context: Context) {
     private val keyCustomFonts = stringPreferencesKey("custom_fonts")
     private val keyFontSize = intPreferencesKey("font_size")
     private val keyFontWeight = intPreferencesKey("font_weight")
-    // 崩溃兜底调试：常开日志开关（开启后启动即自动录制 logcat，崩溃时自动留档）
     private val keyCrashAutoLog = booleanPreferencesKey("crash_auto_log")
 
-    // 字体组序列化兼容新增字段
     private val json = Json { ignoreUnknownKeys = true }
+    private val themeMirror = ThemeMirror(mirrors)
+    private val profileMirror = ProfileMirror(mirrors)
+    private val effectMirror = EffectMirror(mirrors)
 
-    // 主题四键 SP 镜像：随 themeSettings 每次发射同步写入
-    private val themeMirror = ThemeMirror(context)
-
-    // 用户档案三键 SP 镜像：随 userProfile 每次发射同步写入
-    private val profileMirror = ProfileMirror(context)
-
-    // 读主题设置，脏数据兜底回默认值；每次发射顺写镜像
-    val themeSettings: Flow<ThemeSettings> = context.settingsDataStore.data.map { prefs ->
+    val themeSettings: Flow<ThemeSettings> = store.data.map { prefs ->
         ThemeSettings(
             colorMode = prefs[keyColorMode]
                 ?.let { runCatching { ColorMode.valueOf(it) }.getOrNull() }
@@ -76,19 +65,18 @@ class SettingsDataStore(private val context: Context) {
         )
     }.onEach { themeMirror.write(it) }
 
-    // 首帧主题快照（同步读 SP 镜像，非 suspend）：供 MainActivity 的 initialValue
     fun themeSettingsSnapshot(): ThemeSettings = themeMirror.snapshot()
 
     suspend fun setColorMode(mode: ColorMode) {
-        context.settingsDataStore.edit { prefs -> prefs[keyColorMode] = mode.name }
+        store.edit { prefs -> prefs[keyColorMode] = mode.name }
     }
 
     suspend fun setThemeId(id: String) {
-        context.settingsDataStore.edit { prefs -> prefs[themeIdKey] = id }
+        store.edit { prefs -> prefs[themeIdKey] = id }
     }
 
     suspend fun setDynamicColor(enabled: Boolean) {
-        context.settingsDataStore.edit { prefs -> prefs[keyDynamicColor] = enabled }
+        store.edit { prefs -> prefs[keyDynamicColor] = enabled }
     }
 
     suspend fun createCustomTheme(theme: CustomTheme) = customThemeStore.create(theme)
@@ -97,11 +85,7 @@ class SettingsDataStore(private val context: Context) {
 
     suspend fun deleteCustomTheme(id: String) = customThemeStore.delete(id)
 
-    // 特效 SP 镜像：随 effectSettings 每次发射同步写入
-    private val effectMirror = EffectMirror(context)
-
-    // 读特效设置，脏数据兜底回默认值；每次发射顺写镜像
-    val effectSettings: Flow<EffectSettings> = context.settingsDataStore.data.map { prefs ->
+    val effectSettings: Flow<EffectSettings> = store.data.map { prefs ->
         val mode = prefs[keySurfaceStyleMode]
             ?.let { runCatching { SurfaceStyleMode.valueOf(it) }.getOrNull() }
             ?: run {
@@ -122,38 +106,33 @@ class SettingsDataStore(private val context: Context) {
         )
     }.onEach { effectMirror.write(it) }
 
-    // 首帧特效快照（同步读 SP 镜像，非 suspend）：供 ChatScreen 重进首帧 initialValue
     fun effectSettingsSnapshot(): EffectSettings = effectMirror.snapshot()
 
     suspend fun setAvatarSurge(enabled: Boolean) {
-        context.settingsDataStore.edit { prefs -> prefs[keyAvatarSurge] = enabled }
+        store.edit { prefs -> prefs[keyAvatarSurge] = enabled }
     }
 
     suspend fun setScrollBounce(enabled: Boolean) {
-        context.settingsDataStore.edit { prefs -> prefs[keyScrollBounce] = enabled }
+        store.edit { prefs -> prefs[keyScrollBounce] = enabled }
     }
 
     suspend fun setMessageAnimation(enabled: Boolean) {
-        context.settingsDataStore.edit { prefs -> prefs[keyMessageAnimation] = enabled }
+        store.edit { prefs -> prefs[keyMessageAnimation] = enabled }
     }
 
-    // 全局表面材质模式：纯色 / 质感 / 玻璃（enum.name 落盘）
     suspend fun setSurfaceStyleMode(mode: SurfaceStyleMode) {
-        context.settingsDataStore.edit { prefs -> prefs[keySurfaceStyleMode] = mode.name }
+        store.edit { prefs -> prefs[keySurfaceStyleMode] = mode.name }
     }
 
-    // 侧边栏模式（enum.name 落盘）
     suspend fun setSidebarMode(mode: SidebarMode) {
-        context.settingsDataStore.edit { prefs -> prefs[keySidebarMode] = mode.name }
+        store.edit { prefs -> prefs[keySidebarMode] = mode.name }
     }
 
-    // 公共骨架导航样式：简洁 / 进阶（enum.name 落盘）
     suspend fun setPageLayoutMode(mode: PageLayoutMode) {
-        context.settingsDataStore.edit { prefs -> prefs[keyPageLayoutMode] = mode.name }
+        store.edit { prefs -> prefs[keyPageLayoutMode] = mode.name }
     }
 
-    // 读用户档案，脏数据兜底回默认值；每次发射顺写镜像
-    val userProfile: Flow<UserProfile> = context.settingsDataStore.data.map { prefs ->
+    val userProfile: Flow<UserProfile> = store.data.map { prefs ->
         UserProfile(
             name = prefs[keyProfileName] ?: UserProfile.DEFAULT_USER_NAME,
             avatar = prefs[keyProfileAvatar]?.takeIf { it.isNotBlank() } ?: "",
@@ -161,19 +140,15 @@ class SettingsDataStore(private val context: Context) {
         )
     }.onEach { profileMirror.write(it) }
 
-    // 首帧用户档案快照（同步读 SP 镜像，非 suspend）：供头像共享元素两端与聊天页用户头 initialValue
     fun userProfileSnapshot(): UserProfile = profileMirror.snapshot()
 
-    suspend fun setProfileName(name: String) { context.settingsDataStore.edit { prefs -> prefs[keyProfileName] = name } }
+    suspend fun setProfileName(name: String) { store.edit { prefs -> prefs[keyProfileName] = name } }
 
-    // 写入用户头像（绝对路径；空串 = 清除、回落首字符）
-    suspend fun setProfileAvatar(avatar: String) { context.settingsDataStore.edit { prefs -> prefs[keyProfileAvatar] = avatar } }
+    suspend fun setProfileAvatar(avatar: String) { store.edit { prefs -> prefs[keyProfileAvatar] = avatar } }
 
-    // 写入用户设定（人设描述，{{persona}} 宏的数据源；空串 = 未设置）
-    suspend fun setProfilePersona(persona: String) { context.settingsDataStore.edit { prefs -> prefs[keyProfilePersona] = persona } }
+    suspend fun setProfilePersona(persona: String) { store.edit { prefs -> prefs[keyProfilePersona] = persona } }
 
-    // 读字体设置，脏数据兜底回默认字体组
-    val fontSettings: Flow<FontSettings> = context.settingsDataStore.data.map { prefs ->
+    val fontSettings: Flow<FontSettings> = store.data.map { prefs ->
         FontSettings(
             fontGroupId = prefs[keyFontGroupId] ?: FontSettings.DEFAULT_FONT_GROUP_ID,
             customFontGroups = prefs[keyCustomFonts]
@@ -187,30 +162,26 @@ class SettingsDataStore(private val context: Context) {
     }
 
     suspend fun setFontGroupId(id: String) {
-        context.settingsDataStore.edit { prefs -> prefs[keyFontGroupId] = id }
+        store.edit { prefs -> prefs[keyFontGroupId] = id }
     }
 
-    // 整体替换自定义字体组列表（JSON 落盘）
     suspend fun setCustomFontGroups(groups: List<CustomFontGroup>) {
-        context.settingsDataStore.edit { prefs -> prefs[keyCustomFonts] = json.encodeToString(groups) }
+        store.edit { prefs -> prefs[keyCustomFonts] = json.encodeToString(groups) }
     }
 
-    // 消息正文字号（离散档位，10~32）
     suspend fun setFontSize(size: Int) {
-        context.settingsDataStore.edit { prefs -> prefs[keyFontSize] = size }
+        store.edit { prefs -> prefs[keyFontSize] = size }
     }
 
-    // 消息正文字重（100~900 整数档位）
     suspend fun setFontWeight(weight: Int) {
-        context.settingsDataStore.edit { prefs -> prefs[keyFontWeight] = weight }
+        store.edit { prefs -> prefs[keyFontWeight] = weight }
     }
 
-    // 读崩溃常开日志开关（兜底调试页），默认关闭
-    val crashAutoLogEnabled: Flow<Boolean> = context.settingsDataStore.data.map { prefs ->
+    val crashAutoLogEnabled: Flow<Boolean> = store.data.map { prefs ->
         prefs[keyCrashAutoLog] ?: false
     }
 
     suspend fun setCrashAutoLogEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit { prefs -> prefs[keyCrashAutoLog] = enabled }
+        store.edit { prefs -> prefs[keyCrashAutoLog] = enabled }
     }
 }

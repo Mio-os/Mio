@@ -21,11 +21,19 @@ class RichContentAssetMapTest {
     @Test
     fun `js-yaml 与 FontAwesome 命中本地资产`() {
         assertEquals(
-            "js-yaml-4.1.0.min.js",
+            "js-yaml-4.3.2.min.js",
+            RichContentAssetMap.assetPathOf("https://cdn.jsdelivr.net/npm/js-yaml@4.3.2/dist/js-yaml.min.js"),
+        )
+        assertEquals(
+            "js-yaml-4.3.2.min.js",
+            RichContentAssetMap.assetPathOf("https://unpkg.com/js-yaml@4.3.2/dist/js-yaml.min.js"),
+        )
+        assertEquals(
+            "js-yaml-4.3.2.min.js",
             RichContentAssetMap.assetPathOf("https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"),
         )
         assertEquals(
-            "js-yaml-4.1.0.min.js",
+            "js-yaml-4.3.2.min.js",
             RichContentAssetMap.assetPathOf("https://unpkg.com/js-yaml@4.1.0/dist/js-yaml.min.js"),
         )
         assertEquals(
@@ -52,14 +60,18 @@ class RichContentAssetMapTest {
     }
 
     @Test
-    fun `js-yaml 同大版本浮动形接住（4 与 4_1_0）`() {
+    fun `js-yaml 同大版本浮动形接住（4、4_1_0 与 4_3_2）`() {
         assertEquals(
-            "js-yaml-4.1.0.min.js",
+            "js-yaml-4.3.2.min.js",
             RichContentAssetMap.assetPathOf("https://cdn.jsdelivr.net/npm/js-yaml@4/dist/js-yaml.min.js"),
         )
         assertEquals(
-            "js-yaml-4.1.0.min.js",
+            "js-yaml-4.3.2.min.js",
             RichContentAssetMap.assetPathOf("https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"),
+        )
+        assertEquals(
+            "js-yaml-4.3.2.min.js",
+            RichContentAssetMap.assetPathOf("https://cdn.jsdelivr.net/npm/js-yaml@4.3.2/dist/js-yaml.min.js"),
         )
     }
 
@@ -99,7 +111,7 @@ class RichContentAssetMapTest {
     fun `资产 MIME 的兜底不是 text-plain`() {
         assertEquals("text/css", RichContentAssetMap.mimeOfAsset("css/font-awesome-4.7.0.min.css"))
         assertEquals("application/javascript", RichContentAssetMap.mimeOfAsset("tailwind-3.4.16.js"))
-        assertEquals("application/javascript", RichContentAssetMap.mimeOfAsset("js-yaml-4.1.0.min.js"))
+        assertEquals("application/javascript", RichContentAssetMap.mimeOfAsset("js-yaml-4.3.2.min.js"))
         // 未知扩展名须明确报八位组流（可嗅探/可诊断），不能是 text/plain。
         val unknown = RichContentAssetMap.mimeOfAsset("weird.bin")
         assertEquals("application/octet-stream", unknown)

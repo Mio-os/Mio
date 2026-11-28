@@ -1,6 +1,7 @@
 package com.mine.mio.core.network.debug
 
 import com.mine.mio.core.domain.debug.HttpCaptureGate
+import com.mine.mio.core.model.ResponseBodyStatus
 import com.mine.mio.core.network.http.HttpClients
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -9,8 +10,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.IOException
 import java.net.ServerSocket
 import java.net.Socket
 
@@ -137,21 +140,26 @@ class ResponseCaptureTest {
             assertNotNull(entry.responseBody)
             assertTrue(entry.responseBody!!.startsWith("data: 1"), "半截也必须看到已收内容")
             assertTrue(entry.responseBodyDone, "close 即收口")
+            assertEquals(ResponseBodyStatus.CLOSED_EARLY, entry.responseBodyStatus, "提前 close 应标记 CLOSED_EARLY")
             assertTrue(entry.responseBody!!.length < part1.length + part2.length, "没到达的第二段不该凭空出现")
         }
     }
 
     @Test
-    fun `闸关时不采集响应体`() {
+    fun `闸关时不采集响应体但仍观察字节与终态`() {
         val store = NetworkLogStore()
+        val payload = """{"a":1}""".toByteArray()
         ServerSocket(0).use { server ->
-            val thread = serve(server, "application/json", listOf("""{"a":1}""".toByteArray()))
-            get(client(store, capture = false), server.localPort).use { it.body!!.string() }
+            val thread = serve(server, "application/json", listOf(payload))
+            get(client(store, capture = false), server.localPort).use { it.body.string() }
             thread.join(2_000)
 
             val entry = captured(store)
-            assertNull(entry.responseBody)
-            assertEquals(0L, entry.responseBodyBytes)
+            assertNull(entry.responseBody, "闸关时绝不复制或保存正文")
+            assertEquals(payload.size.toLong(), entry.responseBodyBytes)
+            assertTrue(entry.responseBodyDone)
+            assertEquals(ResponseBodyStatus.EOF, entry.responseBodyStatus)
+            assertNotNull(entry.lastByteAt)
         }
     }
 

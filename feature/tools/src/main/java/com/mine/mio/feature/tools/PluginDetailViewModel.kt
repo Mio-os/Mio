@@ -10,7 +10,7 @@ import com.mine.mio.core.domain.tool.KeepAliveControl
 import com.mine.mio.core.domain.tool.PluginRuntimeStatus
 import com.mine.mio.core.domain.tool.PluginRuntimeStatusProvider
 import com.mine.mio.core.plugin.InstalledPlugin
-import com.mine.mio.core.plugin.PluginManager
+import com.mine.mio.core.plugin.PluginStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,7 +27,7 @@ data class PluginPickerOption(val id: String, val label: String)
 
 // 插件详情 VM：清单流直通 + 工具描述覆盖防抖落盘 + 插件私有配置/密钥/实体绑定读写 + 后台运行态与保活引导 + 启停。
 class PluginDetailViewModel(
-    private val pluginManager: PluginManager,
+    private val pluginManager: PluginStore,
     private val descriptionRepo: ToolDescriptionRepository,
     private val assistantRepo: AssistantRepository? = null,
     private val sessionRepo: SessionRepository? = null,

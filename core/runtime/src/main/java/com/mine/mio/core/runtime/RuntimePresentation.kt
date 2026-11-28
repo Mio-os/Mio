@@ -5,6 +5,8 @@ import com.mine.mio.core.domain.session.AgentDisplayEvent
 import com.mine.mio.core.domain.session.AgentLiveView
 import com.mine.mio.core.domain.session.AgentPresentation
 import com.mine.mio.core.domain.session.AgentRetry
+import com.mine.mio.core.domain.session.AgentTerminalEvent
+import com.mine.mio.core.domain.session.AgentTerminalKind
 import com.mine.mio.core.kernel.KernelEvent
 import com.mine.mio.core.kernel.SessionMode
 import kotlinx.coroutines.flow.Flow
@@ -28,9 +30,41 @@ class RuntimePresentation(
         when (event) {
             is KernelEvent.TurnStarted -> AgentDisplayEvent.Started(session, event.replyId)
             is KernelEvent.TurnEnded -> AgentDisplayEvent.Ended(session, event.replyId ?: event.messageId)
-            is KernelEvent.TurnFailed -> AgentDisplayEvent.Failed(session, event.message)
+            is KernelEvent.TurnFailed -> AgentDisplayEvent.Failed(session, event.message, event.runId?.value)
             is KernelEvent.PartsSnapshot -> AgentDisplayEvent.Parts(session, event.replyId, event.parts)
             is KernelEvent.LiveStats -> AgentDisplayEvent.Stats(session, event.replyId, event.usage, event.stats)
+            else -> null
+        }
+    }
+
+    // 低频有序交付流映射为带 runId 的终态事件；TurnFailed 携带可读错误摘要，TurnEnded 按 reason 补齐终态。
+    override val terminalEvents: Flow<AgentTerminalEvent> = kernel.deliveryEvents.mapNotNull { event ->
+        when (event) {
+            is KernelEvent.TurnFailed -> event.runId?.let { rid ->
+                AgentTerminalEvent(
+                    sessionId = event.sessionId,
+                    runId = rid.value,
+                    kind = AgentTerminalKind.FAILED,
+                    message = event.message,
+                )
+            }
+            is KernelEvent.TurnEnded -> {
+                val kind = when (event.reason.lowercase()) {
+                    "completed" -> AgentTerminalKind.COMPLETED
+                    "failed" -> AgentTerminalKind.FAILED
+                    "interrupted" -> AgentTerminalKind.INTERRUPTED
+                    else -> AgentTerminalKind.CANCELLED
+                }
+                AgentTerminalEvent(
+                    sessionId = event.sessionId,
+                    runId = event.runId.value,
+                    kind = kind,
+                    replyId = event.replyId ?: event.messageId,
+                    message = if (kind == AgentTerminalKind.FAILED) {
+                        kernel.getRun(event.runId)?.failureCode
+                    } else null,
+                )
+            }
             else -> null
         }
     }

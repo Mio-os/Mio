@@ -33,7 +33,7 @@ class PresetViewModel(
                 fullPresets = list,
             )
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PresetUiState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PresetUiState(loaded = false))
 
     // 新建预设：默认 12 项结构 + 自定义名落库
     fun onCreate(name: String) = viewModelScope.launch {

@@ -239,6 +239,7 @@ internal fun rememberMessageScrollInputModifier(input: MessageScrollInput): Modi
             .scrollableArea(
                 state = input.state,
                 orientation = Orientation.Vertical,
+                overscrollEffect = null,
                 bringIntoViewSpec = NativeListRelocation,
             )
     }

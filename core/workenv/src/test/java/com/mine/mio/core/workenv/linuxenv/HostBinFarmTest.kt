@@ -2,13 +2,14 @@ package com.mine.mio.core.workenv.linuxenv
 
 import com.mine.mio.core.workenv.probe.BinaryLocator
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.nio.file.Files
 
-// HostBinFarm 测试：三链接就位、幂等、错链重建（宿主不支持 symlink 则环境性跳过）。
+// HostBinFarm 测试：rg 链接就位、缺席跳过、幂等、错链重建、清理已退役旧链（宿主不支持 symlink 则环境性跳过）。
 class HostBinFarmTest {
 
     @TempDir
@@ -25,41 +26,52 @@ class HostBinFarmTest {
         }
 
     @Test
-    fun `三链接全就位且目标正确`() {
-        listOf("busybox", "rg", "jq").forEach { fakeSo(it) }
+    fun `rg链接就位且目标正确`() {
+        fakeSo("rg")
         val calls = mutableListOf<Pair<String, String>>()
         val farm = HostBinFarm(binDir, BinaryLocator(libDir)) { t, l ->
             calls += t to l
             File(l).writeText("link") // 假建链：落实体标记文件即可
         }
-        assertEquals(listOf("busybox", "rg", "jq"), farm.ensure())
-        assertEquals(3, calls.size)
-        assertEquals(File(libDir, "librg.so").absolutePath, calls[1].first)
-        assertEquals(File(binDir, "rg").absolutePath, calls[1].second)
+        assertEquals(listOf("rg"), farm.ensure())
+        assertEquals(1, calls.size)
+        assertEquals(File(libDir, "librg.so").absolutePath, calls[0].first)
+        assertEquals(File(binDir, "rg").absolutePath, calls[0].second)
     }
 
     @Test
     fun `缺席二进制跳过不阻塞`() {
-        fakeSo("rg")
         val calls = mutableListOf<Pair<String, String>>()
         val farm = HostBinFarm(binDir, BinaryLocator(libDir)) { t, l -> calls += t to l }
+        assertEquals(emptyList<String>(), farm.ensure())
+        assertEquals(0, calls.size)
+    }
+
+    @Test
+    fun `清理目录内已退役旧链`() {
+        fakeSo("rg")
+        binDir.mkdirs()
+        val staleBusybox = File(binDir, "busybox").apply { writeText("old") }
+        val staleJq = File(binDir, "jq").apply { writeText("old") }
+        val farm = HostBinFarm(binDir, BinaryLocator(libDir)) { _, l -> File(l).writeText("link") }
         assertEquals(listOf("rg"), farm.ensure())
-        assertEquals(1, calls.size)
+        assertFalse(staleBusybox.exists())
+        assertFalse(staleJq.exists())
     }
 
     @Test
     fun `幂等_既有正确链接不重建`() {
         assumeTrue(symlinkSupported(), "宿主文件系统不支持 symlink，跳过")
-        listOf("busybox", "rg", "jq").forEach { fakeSo(it) }
+        fakeSo("rg")
         var count = 0
         val farm = HostBinFarm(binDir, BinaryLocator(libDir)) { t, l ->
             count++
             Files.createSymbolicLink(File(l).toPath(), File(t).toPath())
         }
-        assertEquals(3, farm.ensure().size)
-        assertEquals(3, count)
-        assertEquals(3, farm.ensure().size)
-        assertEquals(3, count) // 第二遍零建链
+        assertEquals(1, farm.ensure().size)
+        assertEquals(1, count)
+        assertEquals(1, farm.ensure().size)
+        assertEquals(1, count) // 第二遍零建链
     }
 
     @Test

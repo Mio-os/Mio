@@ -132,11 +132,18 @@ dependencies {
     implementation(project(":core:flow"))
     implementation(project(":core:agent"))
     implementation(project(":core:repository"))
+    implementation(project(":core:repository-android"))
+    implementation(project(":core:server-api"))
+    implementation(project(":core:remote"))
     implementation(project(":core:tools"))
+    implementation(project(":core:tools-android"))
     implementation(project(":core:browser"))
     implementation(project(":core:plugin"))
+    implementation(project(":core:plugin-android"))
     implementation(project(":core:knowledge"))
+    implementation(project(":core:knowledge-android"))
     implementation(project(":core:workenv"))
+    implementation(project(":core:workenv-android"))
     // 通用文本编辑页（输入框放大 → 全屏编辑器路由装配）
     implementation(project(":core:editor"))
     implementation(project(":core:memory"))
@@ -212,6 +219,7 @@ dependencies {
 
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit.jupiter.api)
+    testImplementation(libs.androidx.sqlite.bundled.jvm)
     // Koin 图静态校验门禁（KoinGraphVerifyTest）：缺绑定/反射参数无定义在测试期拦截
     testImplementation(libs.koin.test)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -8,6 +8,7 @@ import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.SessionPermission
+import com.mine.mio.core.model.SessionPermissionRecords
 import com.mine.mio.core.model.SessionStorageAccess
 import com.mine.mio.core.model.ToolAccess
 import com.mine.mio.core.model.ToolApprovalPolicy
@@ -242,6 +243,22 @@ class SessionPermissionTest {
         }
     }
 
+    @Test
+    fun `full access persists across controller restarts and clears on downgrade`() = fixture {
+        controller.attachApprovalHost("a").use { grant("a") }
+        val restarted = newController()
+        restarted.attachApprovalHost("a").use {
+            assertEquals(SessionPermission.FULL, restarted.observe("a").first().mode)
+            restarted.requestChange("a", SessionPermission.FULL)
+            assertNull(restarted.observe("a").first().challengeId)
+            assertFalse(restarted.execute(call(ToolAccess.SHELL)) { ToolResultContent("ok") }.isError)
+            restarted.requestChange("a", SessionPermission.GUARDED)
+            assertEquals(SessionPermission.GUARDED, restarted.observe("a").first().mode)
+        }
+        val afterDowngrade = newController()
+        assertEquals(SessionPermission.GUARDED, afterDowngrade.observe("a").first().mode)
+    }
+
     private fun fixture(block: suspend Fixture.() -> Unit) = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
@@ -251,30 +268,45 @@ class SessionPermissionTest {
         }
     }
 
-    private class Fixture(calls: CoroutineScope, worker: CoroutineScope) : CoroutineScope by calls {
+    private class Fixture(calls: CoroutineScope, private val worker: CoroutineScope) : CoroutineScope by calls {
         val environment = MutableStateFlow(PermissionEnvironment())
+        private val records = MutableStateFlow(SessionPermissionRecords())
         private val store = object : SessionPermissionStore {
-            override val planned = MutableStateFlow(emptySet<String>())
+            override val records = this@Fixture.records
             override suspend fun setPlanned(sessionId: String, planned: Boolean) {
-                this.planned.value = if (planned) this.planned.value + sessionId else this.planned.value - sessionId
+                this@Fixture.records.value = this@Fixture.records.value.let {
+                    it.copy(
+                        planned = if (planned) it.planned + sessionId else it.planned - sessionId,
+                        fullGrants = it.fullGrants - sessionId,
+                    )
+                }
+            }
+            override suspend fun setFull(sessionId: String, grantId: String) {
+                this@Fixture.records.value = this@Fixture.records.value.let {
+                    it.copy(planned = it.planned - sessionId, fullGrants = it.fullGrants + (sessionId to grantId))
+                }
             }
             override suspend fun retainSessions(sessionIds: Set<String>) {
-                planned.value = planned.value.intersect(sessionIds)
+                this@Fixture.records.value = this@Fixture.records.value.let {
+                    it.copy(
+                        planned = it.planned.intersect(sessionIds),
+                        fullGrants = it.fullGrants.filterKeys { id -> id in sessionIds },
+                    )
+                }
             }
         }
-        val controller = SessionPermissionController(
-            store,
-            object : PermissionEnvironmentSource {
-                override fun observe(sessionId: String) = environment
-                override suspend fun get(sessionId: String) = environment.value
-            },
-            FakeSessionRepository().apply {
-                add(ChatSession("a", "A"))
-                add(ChatSession("b", "B"))
-                add(ChatSession("child", "Child", parentSessionId = "a", sessionType = com.mine.mio.core.model.SessionType.SUBAGENT))
-            },
-            worker,
-        )
+        private val sessions = FakeSessionRepository().apply {
+            add(ChatSession("a", "A"))
+            add(ChatSession("b", "B"))
+            add(ChatSession("child", "Child", parentSessionId = "a", sessionType = com.mine.mio.core.model.SessionType.SUBAGENT))
+        }
+        private val envSource = object : PermissionEnvironmentSource {
+            override fun observe(sessionId: String) = environment
+            override suspend fun get(sessionId: String) = environment.value
+        }
+        val controller = newController()
+
+        fun newController() = SessionPermissionController(store, envSource, sessions, worker)
 
         suspend fun grant(sessionId: String) {
             controller.requestChange(sessionId, SessionPermission.FULL)

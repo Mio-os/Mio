@@ -168,4 +168,41 @@ class ComfyCanvasInteractionTest {
         assertEquals(graph,edit.doc);assertEquals("http://lan:8188",image.url);assertEquals("new",image.secret)
         assertEquals("video-key",video.secret);assertEquals("https://videos.example",video.url);assertTrue(video.editor.doc.nodes.isEmpty())
     }
+
+    @Test fun cardWidgetsReflectTypedParametersExposedBadgeAndHitTest() {
+        val raw = WorkflowImport.read(
+            """{"1":{"class_type":"KSampler","inputs":{"seed":42,"steps":20,"cfg":8.0,"sampler_name":"euler","scheduler":"simple","denoise":1.0}},
+                "2":{"class_type":"CLIPTextEncode","inputs":{"text":"a cozy anime room"}}}""",
+        ).copy(
+            randomSeeds = setOf("1"),
+            parameters = listOf(ComfyParameter("prompt", "string", listOf(ComfyField("2", "text")))),
+        )
+        val built = ComfyGraphLayout(raw, empty)
+        val ksampler = built.cards.getValue("1")
+        val clip = built.cards.getValue("2")
+        assertEquals(listOf("seed", "steps", "cfg", "sampler_name", "scheduler", "denoise"), ksampler.widgets.map { it.name })
+        assertTrue(ksampler.widgets.first().isRandomSeed)
+        val stepsWidget = ksampler.widgets[1]
+        assertEquals(stepsWidget, ksampler.widgetAt(stepsWidget.topOffset + stepsWidget.height / 2f))
+        assertTrue(ksampler.widgets.last().topOffset + ksampler.widgets.last().height < ksampler.height)
+        val textWidget = clip.widgets.single()
+        assertEquals(WidgetKind.MULTILINE, textWidget.kind)
+        assertEquals("prompt", textWidget.exposedKey)
+    }
+
+    @Test fun remoteInstanceDefinitionsCanBeListedAndAddedToCanvas() {
+        val defs = Json.parseToJsonElement(
+            """{"CustomUpscaler":{"display_name":"自定义放大","input":{"required":{"image":["IMAGE"],"scale":["FLOAT",{"default":2.0}]}},"output":["IMAGE"]}}""",
+        ).jsonObject
+        val catalog = ComfyCatalogMeta.catalogItems(defs)
+        val custom = catalog.single { it.type == "CustomUpscaler" }
+        assertEquals(ComfyNodeCategory.INSTANCE, custom.category)
+        assertEquals("自定义放大", custom.title)
+
+        val editor = ComfyEditorState(ComfyWorkflow())
+        editor.addNode("CustomUpscaler", Offset(120f, 160f), ComfyGraphLayout(editor.doc, defs), defs)
+        val addedId = editor.doc.nodes.keys.single()
+        assertEquals("CustomUpscaler", editor.doc.type(addedId))
+        assertEquals(JsonPrimitive(2.0), editor.doc.inputs(addedId)["scale"])
+    }
 }

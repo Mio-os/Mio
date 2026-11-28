@@ -2,6 +2,7 @@ package com.mine.mio.feature.chat.message.parts
 
 import com.mine.mio.core.contentui.component.ReportExpansionReady
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -38,19 +40,39 @@ import kotlinx.coroutines.isActive
 // 过程折叠行展开后的段内行（第二层折叠）：思考行点开看全文、工具行点开看参数/结果/diff/回显图。
 // 行骨架复用 ThinkingStepRow；工具详情从旧底部弹窗改为行内展开（内容组件全复用）。
 
+internal fun ChainStep.hasTimelineNode(): Boolean = this is ChainStep.Think || this is ChainStep.Tool
+
+// 相邻带图标步骤（思考/工具）之间连接竖线；单步或遇无图标独立图片自然断开。
+internal fun List<ChainStep>.timelineLinksAt(index: Int): StepTimelineLinks {
+    if (index !in indices || !this[index].hasTimelineNode()) return StepTimelineLinks()
+    return StepTimelineLinks(
+        above = index > 0 && this[index - 1].hasTimelineNode(),
+        below = index < lastIndex && this[index + 1].hasTimelineNode(),
+    )
+}
+
 // 段内行分派：思考 → FoldThinkRow、工具 → FoldToolRow、无主图防御 → 独立图片
 @Composable
-internal fun FoldStepItem(step: ChainStep, hazeState: HazeState? = null) {
+internal fun FoldStepItem(
+    step: ChainStep,
+    hazeState: HazeState? = null,
+    timeline: StepTimelineLinks = StepTimelineLinks(),
+    topSpacing: Dp = 0.dp,
+) {
     when (step) {
-        is ChainStep.Think -> FoldThinkRow(step.part)
-        is ChainStep.Tool -> FoldToolRow(step.part, step.images, hazeState)
-        is ChainStep.StandaloneImage -> ImageAttachment(step.part.url)
+        is ChainStep.Think -> FoldThinkRow(step.part, timeline, topSpacing)
+        is ChainStep.Tool -> FoldToolRow(step.part, step.images, hazeState, timeline, topSpacing)
+        is ChainStep.StandaloneImage -> Box(Modifier.padding(top = topSpacing)) { ImageAttachment(step.part.url) }
     }
 }
 
 // 思考行：灯泡 + 耗时（运行中实时跳动）+ 点开思考全文
 @Composable
-private fun FoldThinkRow(part: ChatMessagePart.Thinking) {
+private fun FoldThinkRow(
+    part: ChatMessagePart.Thinking,
+    timeline: StepTimelineLinks,
+    topSpacing: Dp,
+) {
     val loading = part.finishedAt == null
     var seconds by remember { mutableFloatStateOf(initialFoldSeconds(part)) }
     LaunchedEffect(loading) {
@@ -84,6 +106,8 @@ private fun FoldThinkRow(part: ChatMessagePart.Thinking) {
         onExpandedChange = { expanded = it },
         contentVisible = expanded,
         releaseWhenClosed = true,
+        timeline = timeline,
+        topSpacing = topSpacing,
         content = {
             ReasoningContent(
                 content = LocalThinkingSkin.current(part),
@@ -97,7 +121,13 @@ private fun FoldThinkRow(part: ChatMessagePart.Thinking) {
 
 // 工具行：MCP 图标 + 工具名（+ diff 徽章）+ 点开参数/结果/diff/回显图（行内，不开弹窗）
 @Composable
-private fun FoldToolRow(part: ChatMessagePart.Tool, images: List<ChatMessagePart.Image>, hazeState: HazeState?) {
+private fun FoldToolRow(
+    part: ChatMessagePart.Tool,
+    images: List<ChatMessagePart.Image>,
+    hazeState: HazeState?,
+    timeline: StepTimelineLinks,
+    topSpacing: Dp,
+) {
     val diffResult = if (isDiffTool(part.name)) {
         key(part.name, part.arguments) {
             produceState<LoadedToolDiff?>(null) { value = LoadedToolDiff(loadToolDiff(part.name, part.arguments)) }.value
@@ -132,6 +162,8 @@ private fun FoldToolRow(part: ChatMessagePart.Tool, images: List<ChatMessagePart
         onExpandedChange = { expanded = it },
         contentVisible = expanded,
         releaseWhenClosed = true,
+        timeline = timeline,
+        topSpacing = topSpacing,
         content = {
             ReportExpansionReady(identity = part.arguments, ready = !isDiffTool(part.name) || diffResult != null)
             FoldToolDetail(part, diff, images, hazeState)
@@ -193,10 +225,16 @@ private fun initialFoldSeconds(part: ChatMessagePart.Thinking): Float {
 @Preview(showBackground = true)
 @Composable
 private fun FoldStepItemPreview() {
+    val steps = listOf(
+        ChainStep.Tool(ChatMessagePart.Tool("read_file", "结果……", arguments = "{\"p\":\"a\"}"), emptyList()),
+        ChainStep.Tool(ChatMessagePart.Tool("web_search", "结果……", arguments = "{\"q\":1}"), emptyList()),
+        ChainStep.Think(ChatMessagePart.Thinking("先拆解一下……", createdAt = 1L, finishedAt = 2L)),
+    )
     MioTheme {
         Column(Modifier.padding(12.dp)) {
-            FoldStepItem(ChainStep.Think(ChatMessagePart.Thinking("先拆解一下……", createdAt = 1L, finishedAt = 2L)))
-            FoldStepItem(ChainStep.Tool(ChatMessagePart.Tool("web_search", "结果……", arguments = "{\"q\":1}"), emptyList()))
+            steps.forEachIndexed { index, step ->
+                FoldStepItem(step, timeline = steps.timelineLinksAt(index), topSpacing = if (index > 0) 2.dp else 0.dp)
+            }
         }
     }
 }

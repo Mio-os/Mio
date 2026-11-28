@@ -6,6 +6,7 @@ import com.mine.mio.core.automation.engine.AutomationOrchestrator
 import com.mine.mio.core.automation.trigger.TimeTriggerEngine
 import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.domain.session.SessionTurnService
+import org.koin.core.module.Module
 import org.koin.core.scope.get
 import org.koin.dsl.module
 
@@ -13,7 +14,8 @@ import org.koin.dsl.module
 // 编排器（时间面到期回调 + 轮次面 turn_finished 评估）+ 时间触发引擎。
 // ⚠ turns 必须 Lazy：SessionTurnService → HeadlessTurnRunner → ChatGenerationHost →（构造期）
 // ToolCatalog → AgentRunTool(turns) 是真实构造环，eager 解析冷启动 StackOverflow（同 MemoryModule 纪律）。
-val automationModule = module {
+val automationModule: Module
+    get() = module {
     single { AutomationEventBus() }
     single<com.mine.mio.core.domain.automation.RoundAutomation> {
         com.mine.mio.core.automation.engine.RoundAutomationEngine(

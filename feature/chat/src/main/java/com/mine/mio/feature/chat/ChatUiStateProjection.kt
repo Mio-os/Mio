@@ -46,9 +46,7 @@ internal fun uiStateProjection(
             liveReplyId = visibleReply?.replyId,
             activeRunId = turn?.runId,
             generating = busySession != null && busySession == state.sessionId,
-            awaitingFirstToken = reply != null &&
-                (turn?.phase == null || turn.phase == Phase.ASSEMBLING || turn.phase == Phase.AWAITING_FIRST),
-            awaitingRound = reply != null && turn?.phase == Phase.AWAITING_ROUND,
+            awaitingFirstToken = turn?.phase == Phase.AWAITING_FIRST,
             flowNode = turn?.flowNode,
             retrying = turn?.retry,
         )

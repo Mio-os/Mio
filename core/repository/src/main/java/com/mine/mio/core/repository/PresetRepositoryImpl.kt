@@ -1,8 +1,8 @@
 package com.mine.mio.core.repository
 
-import androidx.room.withTransaction
 import com.mine.mio.core.database.dao.PresetDao
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.inWriteTransaction
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.model.BUILTIN_PRESET_IDS
 import com.mine.mio.core.model.TavernPreset
@@ -26,7 +26,7 @@ class PresetRepositoryImpl(
 
     override suspend fun upsert(preset: TavernPreset) {
         val now = System.currentTimeMillis()
-        db.withTransaction {
+        db.inWriteTransaction {
             val existing = presetDao.getById(preset.id)
             val header = preset.toEntity(
                 createdAt = existing?.createdAt ?: now,

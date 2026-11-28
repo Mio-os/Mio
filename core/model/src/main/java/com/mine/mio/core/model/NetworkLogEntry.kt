@@ -1,6 +1,13 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.Serializable
+
+// HTTP 响应体读取终态（与 HTTP 状态码、是否采集正文解耦：200 后读流失败仍保留 200）
+@Serializable
+enum class ResponseBodyStatus { PENDING, EOF, CLOSED_EARLY, FAILED, CANCELLED }
+
 // 网络抓包条目：一次 HTTP 请求/响应的完整调试信息；响应体仅在调试开关开启时采集（流式边读边抄，敏感头已打码）
+@Serializable
 data class NetworkLogEntry(
     val id: String,
     // 请求发起时刻（epochMillis）
@@ -22,6 +29,16 @@ data class NetworkLogEntry(
     val responseBodyBytes: Long = 0,
     // 响应体是否已收口（EOF / 停止 / 异常断开都算收口）
     val responseBodyDone: Boolean = false,
+    // 响应体读取终态（区分正常 EOF、提前关闭、读失败与已知主动取消）
+    val responseBodyStatus: ResponseBodyStatus = ResponseBodyStatus.PENDING,
+    // 响应体读取失败信息（含完整原因链，不覆盖 responseCode）
+    val responseBodyError: String? = null,
+    // 最后一次收到响应体字节的时刻（epochMillis）；无字节到达为 null
+    val lastByteAt: Long? = null,
+    // 已知主动取消来源（例如 okhttp-call-cancel / coroutine-cancel）
+    val cancelSource: String? = null,
+    // 关联运行 ID（调用方通过 tag 传入时记录）
+    val runId: String? = null,
     // 全程耗时毫秒；未结束为 null
     val durationMs: Long? = null,
     // 传输层错误信息（连接失败 / 超时等）；正常为 null

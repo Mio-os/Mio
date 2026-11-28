@@ -162,8 +162,8 @@ internal fun MessageListScrollEffects(
         rows.any { messages[it.index].id == sentMessageId }
     if (sendReady) LaunchedEffect(listState, sentMessageId) {
         ChatScrollProbe.ev("newMsg回底", slot = probeSlot) { "total=${latestRows.size}" }
-        scroll.requestBottom()
         handledSend = sentMessageId
+        scroll.jumpToBottom()
     }
 
 }

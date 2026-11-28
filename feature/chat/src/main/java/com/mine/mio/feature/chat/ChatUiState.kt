@@ -21,10 +21,8 @@ data class ChatUiState(
     internal val activeRunId: String? = null,
     // 主动发送的用户行 ID。列表等该行进入尾部窗口再处理回底。
     internal val sentMessageId: String? = null,
-    // 是否仍在等待首个响应字符（点发送 → 收到第一个 delta 前）：决定胶囊描边「闪烁」与列表转圈，收到首字符后转 false
+    // 本轮模型网络请求在途且尚未收到首个响应：驱动列表加载指示器与底部胶囊呼吸效果，收到首响应后转 false（胶囊转旋转）
     val awaitingFirstToken: Boolean = false,
-    // 轮间等待（工具结果回填后到下一轮首 delta 前）：列表底部转圈重新亮起。
-    val awaitingRound: Boolean = false,
     // 流程 Run 当前节点名（null = 非流程/未在飞）——列表底部转圈旁显示「节点 · 名称」
     val flowNode: String? = null,
     // 瞬态重试态（null = 不在重试；内核 KernelLive.retry 直投）：转圈旁显「重试 n/m · 原因」

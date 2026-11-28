@@ -42,7 +42,7 @@ internal object BrowserReadEngine {
         request: BrowserReadRequest,
     ): BrowserReadOutcome {
         val turndownJs = if (request.format == WebGrabTextFormat.MARKDOWN) {
-            WebGrabTextPipeline.loadTurndown(context)
+            WebGrabTextPipeline.loadTurndown()
         } else ""
         if (request.format == WebGrabTextFormat.MARKDOWN && turndownJs.isBlank()) {
             return BrowserReadOutcome.Fail("read_failed", "turndown.js 未加载")

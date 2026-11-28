@@ -160,6 +160,6 @@ class QqBotMediaDeliveryTest {
             }
         }
         val root = zipFile.absoluteFile.parentFile.parentFile.parentFile
-        assertArrayEquals(zipFile.readBytes(), root.resolve("core/plugin/src/androidTest/assets/qq_bot.zip").readBytes())
+        assertArrayEquals(zipFile.readBytes(), root.resolve("core/plugin-android/src/androidTest/assets/qq_bot.zip").readBytes())
     }
 }

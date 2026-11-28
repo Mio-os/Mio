@@ -1,0 +1,138 @@
+package com.mine.mio.core.remote
+
+import com.mine.mio.core.server.api.InvalidateScopes
+import com.mine.mio.core.server.api.LOCAL_NODE_ID
+import com.mine.mio.core.server.api.ServerEvent
+import com.mine.mio.core.server.api.ServerEventEnvelope
+import com.mine.mio.core.server.api.ServerNodeProfile
+import com.mine.mio.core.server.api.ServerProtocol
+import com.sun.net.httpserver.HttpServer
+import java.io.OutputStream
+import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+
+class RemoteClientUnitTest {
+
+    @Test
+    fun `in-memory node store manages remote nodes without touching local`() = runBlocking {
+        val store = InMemoryServerNodeStore()
+        val p1 = ServerNodeProfile(id = "n1", name = "PC", baseUrl = "http://127.0.0.1:8765", token = "t1")
+        store.upsert(p1)
+        assertEquals(listOf(p1), store.nodes.value)
+
+        store.setActiveNodeId("n1")
+        assertEquals("n1", store.activeNodeId.value)
+
+        store.delete("n1")
+        assertEquals(emptyList(), store.nodes.value)
+        assertEquals(LOCAL_NODE_ID, store.activeNodeId.value)
+    }
+
+    @Test
+    fun `remote client rejects incompatible protocol version header`() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/api/v1/info") { exchange ->
+            exchange.responseHeaders.add(ServerProtocol.HEADER_PROTOCOL, "99")
+            val bytes = """{"nodeId":"x","name":"Future","osName":"Linux","arch":"amd64","protocolVersion":99}"""
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        try {
+            val client = RemoteHttpClient(
+                ServerNodeProfile(id = "future", name = "Future", baseUrl = "http://127.0.0.1:${server.address.port}"),
+            )
+            val ex = assertFailsWith<RemoteApiException> { client.probeInfo() }
+            assertEquals("PROTOCOL_MISMATCH", ex.code)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `remote cached flow serves instant hot snapshot under artificial latency and refreshes on sse invalidate`() = runBlocking {
+        // 模拟 150ms 云端网络延迟，验证：首次冷拉正常回包 → 二次进页 0ms 命中缓存零额外请求 → SSE Invalidate 触发静默刷新。
+        val getCalls = AtomicInteger(0)
+        val sseOutputs = CopyOnWriteArrayList<OutputStream>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = Executors.newCachedThreadPool()
+        server.createContext("/api/v1/events") { exchange ->
+            exchange.responseHeaders.add("Content-Type", "text/event-stream; charset=utf-8")
+            exchange.sendResponseHeaders(200, 0)
+            val out = exchange.responseBody
+            sseOutputs += out
+            val beat = ServerProtocol.json.encodeToString(
+                ServerEventEnvelope(0L, System.currentTimeMillis(), ServerEvent.Heartbeat(System.currentTimeMillis())),
+            )
+            out.write("data: $beat\n\n".toByteArray(Charsets.UTF_8))
+            out.flush()
+            // Keep SSE open until server stops
+            try {
+                Thread.sleep(10_000)
+            } catch (_: InterruptedException) {
+            }
+        }
+        server.createContext("/api/v1/items") { exchange ->
+            Thread.sleep(150)
+            val count = getCalls.incrementAndGet()
+            val payload = if (count == 1) """["first"]""" else """["first","second"]"""
+            val bytes = payload.toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val client = RemoteHttpClient(
+            ServerNodeProfile(id = "delay-node", name = "DelayNode", baseUrl = "http://127.0.0.1:${server.address.port}"),
+        )
+        val stream = ServerEventStream(client)
+        try {
+            val flow = remoteObservedFlow(stream, InvalidateScopes.PROVIDERS) {
+                client.get<List<String>>("/items")
+            }
+            // 1. 首次冷拉：等待 150ms 延迟返回真实数据
+            val first = withTimeout(3_000) { flow.first() }
+            assertEquals(listOf("first"), first)
+            assertEquals(1, getCalls.get())
+
+            // 2. 二次订阅（模拟重新进页）：必须 0ms 直接命中热缓存，不发第二次 HTTP 请求！
+            val t0 = System.nanoTime()
+            val second = withTimeout(500) { flow.first() }
+            val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
+            assertEquals(listOf("first"), second)
+            assertEquals(1, getCalls.get(), "Second collect must hit memory cache without extra HTTP GET")
+            assertTrue(elapsedMs < 50, "Expected instant hot cache hit (<50ms), took ${elapsedMs}ms")
+
+            // 3. 服务端推送 SSE Invalidate -> 后台自动刷新缓存为最新列表
+            withTimeout(2_000) {
+                while (sseOutputs.isEmpty()) delay(20)
+            }
+            val inv = ServerProtocol.json.encodeToString(
+                ServerEventEnvelope(1L, System.currentTimeMillis(), ServerEvent.Invalidate(InvalidateScopes.PROVIDERS)),
+            )
+            sseOutputs.forEach { out ->
+                runCatching {
+                    out.write("data: $inv\n\n".toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+            }
+            val refreshed = withTimeout(3_000) { flow.first { it.size == 2 } }
+            assertEquals(listOf("first", "second"), refreshed)
+            assertEquals(2, getCalls.get())
+        } finally {
+            stream.close()
+            server.stop(0)
+        }
+    }
+}

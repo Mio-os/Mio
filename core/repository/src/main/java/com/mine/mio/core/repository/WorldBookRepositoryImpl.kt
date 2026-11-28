@@ -1,8 +1,8 @@
 package com.mine.mio.core.repository
 
-import androidx.room.withTransaction
 import com.mine.mio.core.database.dao.WorldBookDao
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.inWriteTransaction
 import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.model.WorldBook
 import kotlinx.coroutines.flow.Flow
@@ -48,7 +48,7 @@ class WorldBookRepositoryImpl(
 
     override suspend fun upsert(worldBook: WorldBook) {
         val now = System.currentTimeMillis()
-        db.withTransaction {
+        db.inWriteTransaction {
             val existing = worldBookDao.getById(worldBook.id)
             val header = worldBook.toEntity(
                 createdAt = existing?.createdAt ?: now,

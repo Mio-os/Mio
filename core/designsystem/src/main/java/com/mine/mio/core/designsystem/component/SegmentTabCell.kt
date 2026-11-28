@@ -1,6 +1,5 @@
 package com.mine.mio.core.designsystem.component
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -54,10 +56,11 @@ internal fun rememberTabDirection(position: Float): Float {
     return direction.floatValue
 }
 
-// 单段：等宽格 + 文字色按位置连续插值（拖动/点击/气泡拖动同一条色彩路径）
+// 单段：等宽格 + 文字色按位置连续插值；语义选中态绑定权威 selected 而非动画中的 pos。
 @Composable
 internal fun TabCell(
     title: String,
+    selected: Boolean,
     emphasis: Float,
     slotWidth: Dp,
     enabled: Boolean,
@@ -76,8 +79,10 @@ internal fun TabCell(
             .height(Dimens.segmentTabHeight)
             .then(
                 if (onClick != null) {
-                    Modifier.clickable(
+                    Modifier.selectable(
+                        selected = selected,
                         enabled = enabled,
+                        role = Role.Tab,
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = onClick,
@@ -102,6 +107,7 @@ internal fun TabCell(
 @Composable
 internal fun SegmentLabelStrip(
     tabs: List<String>,
+    selected: Int,
     pos: Float,
     stripOffset: Float,
     slotDp: Dp,
@@ -114,6 +120,7 @@ internal fun SegmentLabelStrip(
         content = {
             Row(
                 modifier = Modifier
+                    .then(if (onSelect != null) Modifier.selectableGroup() else Modifier)
                     .offset { IntOffset(x = -stripOffset.roundToInt(), y = 0) }
                     .height(Dimens.segmentTabHeight),
                 horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabGap),
@@ -121,6 +128,7 @@ internal fun SegmentLabelStrip(
                 tabs.forEachIndexed { index, title ->
                     TabCell(
                         title = title,
+                        selected = index == selected,
                         emphasis = SegmentTabMath.emphasis(pos, index),
                         slotWidth = slotDp,
                         enabled = index in hitStart until hitStart + visible,

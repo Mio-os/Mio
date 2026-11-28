@@ -1,6 +1,7 @@
 package com.mine.mio.core.repository
 
 import androidx.room.Room
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.mine.mio.core.database.db.MioDatabase
 import com.mine.mio.core.database.entity.AssistantEntity
 import com.mine.mio.core.database.entity.MessagePartEntity
@@ -10,21 +11,17 @@ import com.mine.mio.core.model.MessageSource
 import com.mine.mio.core.model.ReceiptPlacement
 import com.mine.mio.core.model.TimelineWindowRequest
 import kotlinx.coroutines.runBlocking
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Before
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.annotation.Config
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], manifest = Config.NONE)
 class ReceiptPlacementStorageTest {
-    private val context get() = RuntimeEnvironment.getApplication()
+    @TempDir lateinit var dir: File
     private lateinit var db: MioDatabase
     private val repo get() = MessageRepositoryImpl(
         db.messageDao(), db.messagePartDao(), StubAttachmentRepository(), {}, RoomTransactionRunner(db),
@@ -32,19 +29,19 @@ class ReceiptPlacementStorageTest {
     private val ids = listOf("old", "A", "B", "C")
     private val parts = listOf(ChatMessagePart.Text("报告"))
 
-    private fun open() = Room.databaseBuilder(context, MioDatabase::class.java, "receipt-test.db")
-        .allowMainThreadQueries().build()
+    private fun open(): MioDatabase = Room.databaseBuilder<MioDatabase>(File(dir, "receipt-test.db").absolutePath)
+        .setDriver(BundledSQLiteDriver())
+        .build()
 
-    @Before fun setup() = runBlocking {
+    @BeforeEach fun setup() = runBlocking {
         db = open()
         db.assistantDao().upsert(AssistantEntity("a", "a", ""))
         db.sessionDao().upsert(SessionEntity("s", "a", "s"))
         ids.forEachIndexed { i, id -> repo.appendUser("s", id, parts, ids.getOrNull(i - 1), MessageSource.SUBAGENT) }
     }
 
-    @After fun close() {
+    @AfterEach fun close() {
         db.close()
-        context.deleteDatabase("receipt-test.db")
     }
 
     @Test fun reopenKeepsPlacementsAcrossChatReadersAndOutOfContent() = runBlocking {

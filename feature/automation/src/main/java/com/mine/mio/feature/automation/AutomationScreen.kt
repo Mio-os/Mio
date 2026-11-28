@@ -1,10 +1,12 @@
 package com.mine.mio.feature.automation
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,6 +33,7 @@ fun AutomationScreen(
     anchorSessionId: String? = null,
 ) {
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val sessionState by remember(viewModel, anchorSessionId) {
         viewModel.observeSession(anchorSessionId).map(::SessionLookup)
     }.collectAsStateWithLifecycle(initialValue = null)
@@ -53,8 +56,11 @@ fun AutomationScreen(
         when {
             anchorSessionId != null && sessionState == null -> Unit
             anchorSessionId != null && session == null ->
-                EmptyStateHint(text = stringResource(R.string.automation_session_missing))
-            else -> AutomationListContent(shown, anchorSessionId, viewModel, onOpenTask)
+                EmptyStateHint(
+                    text = stringResource(R.string.automation_session_missing),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            else -> AutomationListContent(shown, anchorSessionId, viewModel, onOpenTask, loaded = loaded)
         }
     }
 }
@@ -65,12 +71,14 @@ fun AutomationList(
     viewModel: AutomationViewModel = koinViewModel(),
 ) {
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     AutomationListContent(
         tasks = tasks,
         anchorSessionId = null,
         viewModel = viewModel,
         onOpenTask = onOpenTask,
         bottomPadding = Dimens.segmentTabClearance,
+        loaded = loaded,
     )
 }
 

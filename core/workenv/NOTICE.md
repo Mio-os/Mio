@@ -4,29 +4,23 @@
 > 新增/替换任何二进制**同任务**登记本文件（来源 / 许可证 / sha256 / ABI / 验证记录）。
 > 本文件是知情项 D14（GPL）与三级验证记录（方案 §3.9）的唯一落点。
 
-## ① 静态二进制台账（T4b 已落位，2026-10-04）
+## ① 静态二进制台账
 
 | 文件 | 用途 | 来源 | 许可证 | sha256 | ABI | 验证 |
 |---|---|---|---|---|---|---|
-| `librg.so` | ripgrep：workenv_grep / workenv_glob 的 L1 引擎（M1 必带） | ripgrep 官方 GitHub Release **15.2.0**（rev e89fff89ac）`*-unknown-linux-musl.tar.gz`，musl 静态构建（+pcre2，NEON） | MIT / Unlicense 双许可 | arm64：`c14cdb38…a15e30386a`（全串见下方登记簿） | arm64-v8a | ✅ 一级 `/data/local/tmp` exec `--version` = ripgrep 15.2.0 exit 0；✅ 二级 release 装包后 nativeLibraryDir/arm64 直 exec 绿（PEFM00 2026-10-04） |
-| `libbusybox.so` | 基础 Unix 工具集（M2 shell 面才消费，M1 仅随包 + 探针） | busybox.net 官方静态二进制 **1.31.0-defconfig-multiarch-musl**（arm64 位 = `busybox-armv8l`，AArch32 静态 musl——官方无原生 aarch64 静态构建） | **GPL-2.0**（知情项 D14：许可证全文已随包 `LICENSES/GPL-2.0.txt`，源码 offer = busybox.net/downloads/busybox-1.31.0.tar.bz2；介意可删文件移出，M1 功能零影响） | arm64：`141adb1b…6adcccb1c3` | arm64-v8a（32 位 armv8l） | ✅ 一级 `/data/local/tmp` 符号链接 exec 横幅 BusyBox v1.31.0 exit 0；✅ 二级符号链接 → release nativeLibraryDir/arm64 目标 exec 绿（PEFM00 2026-10-04；32 位形态 arm64 机可跑实证） |
-| `libjq.so` | JSON 处理（M2 shell 面才消费，M1 仅随包 + 探针） | jqlang/jq 官方 GitHub Release **jq-1.8.2** `jq-linux-arm64`（真机直 exec 成功 ⇒ 实证静态；app-uid SIGSYS 指纹进一步实证 **glibc 静态构建** = Ubuntu CI runner 形态） | MIT | arm64：`8b85c817…852309` | arm64-v8a | ✅ 一级 `/data/local/tmp` exec `--version` = jq-1.8.2 exit 0；✅ 二级 release 装包后 nativeLibraryDir/arm64 直 exec 绿（PEFM00 2026-10-04）；⚠ **app-uid 裸 exec = SIGSYS 必死**（exit 159 零输出，RMX1971 · Android 11 · CapabilityProbeSmokeTest 实证）——glibc 启动必调 `set_robust_list`/`rseq`，两者不在 zygote seccomp 白名单（白名单按 bionic 用量裁剪，bionic 两者皆不用）；adb shell 域无此过滤器 ⇒ **shell 绿 ≠ 应用内绿**。⇒ **唯一正当消费形态 = proot 容器内**（proot 拦截 seccomp SIGSYS 仿真 -ENOSYS，glibc 优雅降级，容器内 `--version` exit 0 实证）；探针 jq 腿因此经 proot（CapabilityProbe.execJq，proot 缺席回落裸 exec——彼时 shell 整体不可用，语义自洽） |
+| `librg.so` | ripgrep：workenv_grep / workenv_glob 的 L1 引擎，同时经 `/opt/mcbin/rg` 暴露给容器 Shell | ripgrep 官方 GitHub Release **16.0.0** `ripgrep-16.0.0-aarch64-unknown-linux-musl.tar.gz`，musl 静态构建（+pcre2，NEON） | MIT / Unlicense 双许可 | arm64：`f2d163ba…77b8dc12`（全串见下方登记簿） | arm64-v8a | ✅ 官方 `.sha256` 校验通过 + ELF64 AArch64 核验 + RMX3823（Android 16）app-uid 探针实测 |
 
-sha256 全串（落位时 `Get-FileHash` 实算）：
+sha256 全串（落位时实算）：
 
 ```text
-arm64-v8a/librg.so       c14cdb389f34e504d69e386cfc67d5c5d9a730a990de03ca6910b2a15e30386a
-arm64-v8a/libbusybox.so  141adb1b625a6f44c4b114f76b4387b4ea4f7ab802b88eb40e0d2f6adcccb1c3
-arm64-v8a/libjq.so       8b85c817833814ddca00a144c33705546355afccf0cf39b188f3cdb48b852309
+arm64-v8a/librg.so       f2d163ba909715818890c754b4faef6cff0d67025b503577a4700f8177b8dc12
 ```
 
-**ABI 收敛（2026-10-05 用户拍板）**：x86_64 在原生 Android 真机已绝迹（末代机型 2020 年前后；剩余理论形态仅 PC 模拟器/WSA，本项目测试策略全真机、x86_64 件从无任何真机验证）⇒ 五件二进制只随 arm64-v8a，`jniLibs/x86_64/` 同日删除、上表 x86_64 sha256 行随之注销（原登记：librg `e62198eb…4849` / libbusybox `51fcb60e…f7d8` / libjq `b1c22172…870f`，同源官方构建）。x86_64 设备/模拟器降级安全性：`CapabilityProbe` 判缺 → 文件八件套自动回退 Kotlin 引擎、shell 回可读错误，**不崩溃**；rootfs 侧 `RootfsRegistry.specFor("x86_64")` = null（Doctor 判 Broken 可读原因）。收益 = release APK 压缩体积 −≈3.96MB（12.4→8.5MB 级）。
+**已移除随包件（2026-11-27 用户拍板）**：`libbusybox.so`（原 1.31.0 AArch32 静态件，Alpine 容器自带原生 64 位 busybox 且 32 位在新机存在兼容风险）与 `libjq.so`（原 jq-1.8.2 glibc 静态件，1.8MB 且 app-uid 裸 exec 必撞 seccomp，容器内可按需 `apk add jq`）已一并移出 APK 并清理对应探测/工具链逻辑；`LICENSES/GPL-2.0.txt` 仍因 `proot` 两件套（GPL-2.0-or-later）保留。
 
-**busybox 调用形态铁律（PEFM00 实测定形 2026-10-04，M2 必须沿用）**：busybox 以 argv[0] basename 解析 applet，伪装名 `libbusybox.so` 永远不是 applet ⇒ **直接 exec 必 127「applet not found」**，且该构建无 `--version` 参数。正当形态 = 在可写目录（`filesDir/workenv/bin/`）建名为 `busybox` 的**符号链接**指向 nativeLibraryDir 里的 .so，再 exec 链接（execve 权限/SELinux 判定走目标 inode，与直接 exec 等价；无参 exec = 版本横幅 exit 0）。`CapabilityProbe.execBusybox` 已按此实现；rg/jq 无 argv[0] 语义，直接 exec 即可。
+**ABI 收敛（2026-10-05 用户拍板）**：x86_64 在原生 Android 真机已绝迹（末代机型 2020 年前后；剩余理论形态仅 PC 模拟器/WSA，本项目测试策略全真机、x86_64 件从无任何真机验证）⇒ 随包二进制只留 arm64-v8a，`jniLibs/x86_64/` 已删除。x86_64 设备/模拟器降级安全性：`CapabilityProbe` 判缺 → 文件八件套自动回退 Kotlin 引擎、shell 回可读错误，**不崩溃**；rootfs 侧 `RootfsRegistry.specFor("x86_64")` = null（Doctor 判 Broken 可读原因）。
 
-**验证记录（方案 §3.9 三级）**：一级（adb push `/data/local/tmp` exec）三件全绿 2026-10-04 PEFM00；二级（release 包 `minechat-release-20261004-19-37.apk` 覆盖安装存量 v23 库后，nativeLibraryDir/arm64 三件 exec 全绿、`-rwxr-xr-x` 解压落盘证实 useLegacyPackaging 生效、冷启动零崩溃）同日 PEFM00；三级（workenv_grep 端到端尾注 engine=ripgrep）随验收 #4 的 AI 会话走；原「x86_64 三件无真机」知情项随 2026-10-05 ABI 收敛**作废**（x86_64 件已删除，见上方收敛注记）。
-
-**缺席不阻塞**：三二进制任一缺位/不可执行 → `CapabilityProbe` 判缺、`SearchEngines` 自动回落 Kotlin 引擎（功能完整只是慢），验收降级记方案 §5 知情项。
+**缺席不阻塞**：`librg.so` 缺位/不可执行 → `CapabilityProbe` 判缺、`SearchEngines` 自动回落 Kotlin 引擎（功能完整只是慢）。
 
 ## ①b proot 两件套（M2 T13 落位，2026-10-04）
 
@@ -57,10 +51,10 @@ arm64-v8a/libproot_loader.so  44ef39c1e1a18c09f6e4c4b5d6f8bba82d30596598bd155ec1
 
 **Alpine Linux rootfs 不打包进 APK**——运行时按需从官方源下载，故本模块不「分发」Alpine，无随包许可证义务；此节只登记来源与校验口径供溯源。
 
-- **内置镜像源表代码写死**（`linuxenv/RootfsRegistry.kt`）：Alpine **3.24.2**（实施日 latest-stable 点版本），单 ABI **aarch64**（2026-10-05 ABI 收敛：x86_64 镜像 spec 随二进制同日注销，`specFor("x86_64")` = null）。
-- **sha256 全串硬编码**（抄官方 `.sha256` 校验件；`RootfsInstaller` 边下边算单遍硬验，不符即删件换源）：
+- **内置镜像源表代码写死**（`linuxenv/RootfsRegistry.kt`）：Alpine **3.24.4**（v3.24 latest-stable 点版本），单 ABI **aarch64**（x86_64 镜像 spec 已注销，`specFor("x86_64")` = null）。
+- **sha256 全串硬编码**（抄官方 `.sha256` 与 `latest-releases.yaml` 双校验件）：
 ```
-aarch64  alpine-minirootfs-3.24.2-aarch64.tar.gz  9bf70a7f18ea44094cbb5f70c58f9af129c8214745743db0e68e5502cc2ce773  (4028030 B)
+aarch64  alpine-minirootfs-3.24.4-aarch64.tar.gz  4b14c18f7e90a063b61462ea1462a5732c154bf6adad594974fe6487cd98a8de  (4029843 B)
 ```
 （原 x86_64 行 `c5ca053c…388677` (3701382 B) 随 ABI 收敛注销，见 §① 收敛注记。）
 - **failover 源序**（`RootfsImageSpec.urls`，主源在前）：dl-cdn.alpinelinux.org → 阿里云镜像 → 中科大镜像 → tuna（末位兜底；tuna 当前网络 403，带 UA range-GET 亦拒，故列末位）。

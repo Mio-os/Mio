@@ -2,19 +2,17 @@ package com.mine.mio.core.repository
 
 import com.mine.mio.core.domain.repository.MediaLink
 import com.mine.mio.core.network.media.MediaGatewayError
-import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.*
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.time.Instant
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class MediaOutboundLinksTest {
     @Test fun validLinkIsReusedAndExpiryRenewsWithoutForcingUpload() = runBlocking {
         var now = Instant.EPOCH

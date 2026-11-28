@@ -33,6 +33,7 @@ internal fun AssistantMemoryContent(
     onDragFinished: () -> Unit,
     // 删除确认后回薄壳（VM 直删当前绑定域）；三点与两级弹窗状态留在本体（三级共用）
     onDeleteFile: (MemoryFile) -> Unit = {},
+    loaded: Boolean = true,
 ) {
     // 三点动作弹层 / 删除确认弹窗的目标（行三点 → 弹层 → 确认）
     var menuFor by remember { mutableStateOf<MemoryFile?>(null) }
@@ -57,6 +58,7 @@ internal fun AssistantMemoryContent(
         val category = memoryCategoryOfTab(animatedTab)
         MemoryTabBody(
             shown = shown[category].orEmpty(),
+            loaded = loaded,
             onFileClick = onFileClick,
             onMove = onMove,
             onDragFinished = onDragFinished,

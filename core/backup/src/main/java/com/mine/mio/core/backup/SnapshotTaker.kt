@@ -1,20 +1,16 @@
 package com.mine.mio.core.backup
 
-import android.content.Context
-import android.os.Build
 import com.mine.mio.core.database.db.MioDatabase
-import com.mine.mio.core.domain.repository.DataBackupException
 import com.mine.mio.core.knowledge.db.KnowledgeDatabase
 import com.mine.mio.core.memory.db.MemoryDatabase
-import com.mine.mio.core.model.BackupDatabaseInfo
 import com.mine.mio.core.model.BackupSection
 import com.mine.mio.core.model.DataBackupManifest
 import com.mine.mio.core.model.DataBackupProgress
 import java.io.File
 
-// 冻结窗口内快照：三库 checkpoint/复制/自校验 + 设置 + 四目录文件
+// 冻结窗口内快照：四库 checkpoint/复制/自校验 + 设置 + 媒体目录文件
 class SnapshotTaker(
-    private val context: Context,
+    private val hostInfo: BackupHostInfo,
     private val paths: BackupPaths,
     private val mainDb: MioDatabase,
     private val memoryDb: MemoryDatabase,
@@ -27,7 +23,7 @@ class SnapshotTaker(
         val totalBytes: Long,
     )
 
-    fun snapshot(
+    suspend fun snapshot(
         stagingRoot: File,
         encrypted: Boolean,
         onProgress: (DataBackupProgress) -> Unit,
@@ -39,10 +35,10 @@ class SnapshotTaker(
         val prefsDir = File(stagingRoot, "shared_prefs").also { it.mkdirs() }
 
         val dbResults = listOf(
-            DbSnapshot.snapshot(mainDb.openHelper.writableDatabase, BackupPaths.MAIN_DB, dbDir),
-            DbSnapshot.snapshot(memoryDb.openHelper.writableDatabase, BackupPaths.MEMORY_DB, dbDir),
-            DbSnapshot.snapshot(videoDb.openHelper.writableDatabase, BackupPaths.VIDEO_DB, dbDir),
-            DbSnapshot.snapshot(knowledgeDb.openHelper.writableDatabase, BackupPaths.KNOWLEDGE_DB, dbDir),
+            DbSnapshot.snapshot(mainDb, paths.database(BackupPaths.MAIN_DB), BackupPaths.MAIN_DB, dbDir),
+            DbSnapshot.snapshot(memoryDb, paths.database(BackupPaths.MEMORY_DB), BackupPaths.MEMORY_DB, dbDir),
+            DbSnapshot.snapshot(videoDb, paths.database(BackupPaths.VIDEO_DB), BackupPaths.VIDEO_DB, dbDir),
+            DbSnapshot.snapshot(knowledgeDb, paths.database(BackupPaths.KNOWLEDGE_DB), BackupPaths.KNOWLEDGE_DB, dbDir),
         )
         onProgress(DataBackupProgress.Snapshot("db", dbResults.sumOf { it.info.bytes }, 0))
 
@@ -69,10 +65,10 @@ class SnapshotTaker(
         val databases = dbResults.map { it.info }
         val manifest = DataBackupManifest(
             formatVersion = 2,
-            appVersionName = appVersionName(),
-            appVersionCode = appVersionCode(),
+            appVersionName = hostInfo.appVersionName,
+            appVersionCode = hostInfo.appVersionCode,
             exportedAt = System.currentTimeMillis(),
-            device = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+            device = hostInfo.device,
             filesDir = paths.filesDir.absolutePath,
             encrypted = encrypted,
             databases = databases,
@@ -109,14 +105,4 @@ class SnapshotTaker(
     private fun filesOf(sectionDir: File): List<File> =
         if (!sectionDir.isDirectory) emptyList()
         else sectionDir.walkTopDown().filter { it.isFile }.toList()
-
-    private fun appVersionName(): String = runCatching {
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: ""
-    }.getOrDefault("")
-
-    private fun appVersionCode(): Long = runCatching {
-        val info = context.packageManager.getPackageInfo(context.packageName, 0)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode
-        else @Suppress("DEPRECATION") info.versionCode.toLong()
-    }.getOrDefault(0L)
 }

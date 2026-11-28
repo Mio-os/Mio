@@ -1,0 +1,239 @@
+package com.mine.mio.core.remote
+
+import com.mine.mio.core.domain.attachment.ImageBytes
+import com.mine.mio.core.domain.repository.GalleryImageStorage
+import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
+import com.mine.mio.core.domain.repository.KnowledgeDocumentSource
+import com.mine.mio.core.domain.repository.KnowledgeIndexRepository
+import com.mine.mio.core.domain.repository.MediaImageEntry
+import com.mine.mio.core.domain.repository.MediaImageInfo
+import com.mine.mio.core.domain.repository.MediaImageSize
+import com.mine.mio.core.domain.repository.MediaLink
+import com.mine.mio.core.domain.repository.MediaRepository
+import com.mine.mio.core.domain.repository.MediaSettings
+import com.mine.mio.core.domain.repository.MemoryRepository
+import com.mine.mio.core.domain.repository.StoredMediaImage
+import com.mine.mio.core.model.KnowledgeBase
+import com.mine.mio.core.model.KnowledgeDocument
+import com.mine.mio.core.model.KnowledgeSearchResult
+import com.mine.mio.core.model.MemoryCategory
+import com.mine.mio.core.model.MemoryFile
+import com.mine.mio.core.model.MemoryScope
+import com.mine.mio.core.model.MemoryWriteResult
+import com.mine.mio.core.model.Provider
+import com.mine.mio.core.server.api.BoolResponseDto
+import com.mine.mio.core.server.api.GalleryImageStorageDto
+import com.mine.mio.core.server.api.IdListDto
+import com.mine.mio.core.server.api.IntValueDto
+import com.mine.mio.core.server.api.InvalidateScopes
+import com.mine.mio.core.server.api.KnowledgeDocSourceDto
+import com.mine.mio.core.server.api.KnowledgeSearchQueryDto
+import com.mine.mio.core.server.api.KnowledgeUploadDto
+import com.mine.mio.core.server.api.MediaImageEntryDto
+import com.mine.mio.core.server.api.MediaImageInfoDto
+import com.mine.mio.core.server.api.MediaUploadDto
+import com.mine.mio.core.server.api.MediaUploadResponseDto
+import com.mine.mio.core.server.api.MemoryAppendDto
+import com.mine.mio.core.server.api.MemoryDeleteDto
+import com.mine.mio.core.server.api.MemoryFieldsDto
+import com.mine.mio.core.server.api.MemoryPinDto
+import com.mine.mio.core.server.api.MemoryReorderDto
+import com.mine.mio.core.server.api.MemoryReplaceDto
+import com.mine.mio.core.server.api.MemoryWriteDto
+import com.mine.mio.core.server.api.NameDto
+import com.mine.mio.core.server.api.SignedMediaUrlDto
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.OutputStream
+import java.security.MessageDigest
+import java.time.Instant
+import java.util.Base64
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
+
+internal class RemoteKnowledgeBaseRepository(
+    private val client: RemoteHttpClient,
+    private val stream: ServerEventStream,
+) : KnowledgeBaseRepository {
+    override val knowledgeBases: Flow<List<KnowledgeBase>> =
+        remoteObservedFlow(stream, InvalidateScopes.KNOWLEDGE) { client.get("/knowledge/bases") }
+    override suspend fun getById(id: String): KnowledgeBase? = client.getOrNull("/knowledge/bases/${enc(id)}")
+    override suspend fun upsert(knowledgeBase: KnowledgeBase) {
+        client.put<KnowledgeBase, KnowledgeBase>("/knowledge/bases/${enc(knowledgeBase.id)}", knowledgeBase)
+    }
+    override suspend fun delete(id: String) {
+        client.delete<BoolResponseDto>("/knowledge/bases/${enc(id)}")
+    }
+}
+
+internal class RemoteKnowledgeIndexRepository(
+    private val client: RemoteHttpClient,
+    private val stream: ServerEventStream,
+) : KnowledgeIndexRepository {
+    override fun documents(kbId: String): Flow<List<KnowledgeDocument>> =
+        remoteObservedFlow(stream, InvalidateScopes.KNOWLEDGE) { client.get("/knowledge/bases/${enc(kbId)}/documents") }
+    override suspend fun readDocumentSource(docId: String): KnowledgeDocumentSource? =
+        client.getOrNull<KnowledgeDocSourceDto>("/knowledge/documents/${enc(docId)}/source")
+            ?.let { KnowledgeDocumentSource(it.name, it.text) }
+    override suspend fun renameDocument(docId: String, name: String) {
+        client.patch<NameDto, BoolResponseDto>("/knowledge/documents/${enc(docId)}/name", NameDto(name))
+    }
+    override suspend fun importFile(kbId: String, fileName: String, mime: String, bytes: ByteArray) {
+        client.post<KnowledgeUploadDto, BoolResponseDto>(
+            "/knowledge/bases/${enc(kbId)}/documents",
+            KnowledgeUploadDto(fileName, mime, Base64.getEncoder().encodeToString(bytes)),
+        )
+    }
+    override suspend fun retryDocument(docId: String) {
+        client.postEmpty<BoolResponseDto>("/knowledge/documents/${enc(docId)}/retry")
+    }
+    override suspend fun deleteDocument(docId: String) {
+        client.delete<BoolResponseDto>("/knowledge/documents/${enc(docId)}")
+    }
+    override suspend fun search(kbId: String, query: String): KnowledgeSearchResult =
+        client.post("/knowledge/bases/${enc(kbId)}/search", KnowledgeSearchQueryDto(query))
+    override suspend fun rebuild(kbId: String) {
+        client.postEmpty<BoolResponseDto>("/knowledge/bases/${enc(kbId)}/rebuild")
+    }
+    override suspend fun staleCount(kbId: String): Int =
+        client.get<IntValueDto>("/knowledge/bases/${enc(kbId)}/stale-count").value
+}
+
+internal class RemoteMemoryRepository(
+    private val client: RemoteHttpClient,
+    private val stream: ServerEventStream,
+) : MemoryRepository {
+    override fun filesFlow(scope: MemoryScope): Flow<List<MemoryFile>> =
+        remoteObservedFlow(stream, InvalidateScopes.MEMORY) { getFiles(scope) }
+    override suspend fun getFiles(scope: MemoryScope): List<MemoryFile> =
+        client.get("/memory/files?scopeType=${scope.type.name}&scopeId=${enc(scope.id)}")
+    override suspend fun getFile(scope: MemoryScope, category: MemoryCategory, name: String): MemoryFile? =
+        client.getOrNull(
+            "/memory/file?scopeType=${scope.type.name}&scopeId=${enc(scope.id)}&category=${category.name}&name=${enc(name)}",
+        )
+    override suspend fun writeFile(scope: MemoryScope, category: MemoryCategory, name: String, content: String, ifVersion: String?): MemoryWriteResult =
+        client.post("/memory/write", MemoryWriteDto(scope, category, name, content, ifVersion))
+    override suspend fun replaceInFile(scope: MemoryScope, category: MemoryCategory, name: String, oldStr: String, newStr: String, ifVersion: String?): MemoryWriteResult =
+        client.post("/memory/replace", MemoryReplaceDto(scope, category, name, oldStr, newStr, ifVersion))
+    override suspend fun appendToFile(scope: MemoryScope, category: MemoryCategory, name: String, line: String, ifVersion: String?): MemoryWriteResult =
+        client.post("/memory/append", MemoryAppendDto(scope, category, name, line, ifVersion))
+    override suspend fun deleteFile(scope: MemoryScope, category: MemoryCategory, name: String, ifVersion: String?): MemoryWriteResult =
+        client.post("/memory/delete", MemoryDeleteDto(scope, category, name, ifVersion))
+    override suspend fun updateFileFields(scope: MemoryScope, category: MemoryCategory, name: String, newName: String, description: String, aliases: List<String>, body: String): MemoryWriteResult =
+        client.post("/memory/fields", MemoryFieldsDto(scope, category, name, newName, description, aliases, body))
+    override suspend fun deleteScopeFiles(scope: MemoryScope) {
+        client.post<MemoryScope, BoolResponseDto>("/memory/delete-scope", scope)
+    }
+    override suspend fun setPinned(scope: MemoryScope, category: MemoryCategory, name: String, pinned: Boolean) {
+        client.post<MemoryPinDto, BoolResponseDto>("/memory/pin", MemoryPinDto(scope, category, name, pinned))
+    }
+    override suspend fun reorder(scope: MemoryScope, category: MemoryCategory, orderedNames: List<String>) {
+        client.post<MemoryReorderDto, BoolResponseDto>("/memory/reorder", MemoryReorderDto(scope, category, orderedNames))
+    }
+    override suspend fun deleteSessionMemory(sessionId: String) = deleteScopeFiles(MemoryScope.session(sessionId))
+    override suspend fun listNonGlobalScopes(): List<MemoryScope> = client.get("/memory/non-global-scopes")
+}
+
+internal class RemoteMediaRepository(
+    private val client: RemoteHttpClient,
+    private val stream: ServerEventStream,
+    private val cacheDir: File,
+) : MediaRepository {
+    override val settings: StateFlow<MediaSettings> = MutableStateFlow(MediaSettings())
+    override suspend fun connectR2(endpoint: String, bucket: String, accessKey: String, secret: String) = Unit
+    override suspend fun testConnection() = Unit
+    override suspend fun setCloudOutput(enabled: Boolean) = Unit
+    override suspend fun usesImageUrls(provider: Provider, modelKey: String, wireId: String): Boolean = false
+    override suspend fun setImageUrls(provider: Provider, modelKey: String, wireId: String, enabled: Boolean) = Unit
+    override suspend fun outboundImageUrl(reference: String): String = previewUrl(reference)
+
+    override suspend fun storeGeneratedImage(image: ImageBytes, description: String): StoredMediaImage {
+        val ref = importImage(image, "generated.png")
+        return StoredMediaImage(ref, saveLocal(ref))
+    }
+
+    override suspend fun importImage(image: ImageBytes, name: String): String {
+        val out = ByteArrayOutputStream()
+        image.writeTo(out)
+        val b64 = Base64.getEncoder().encodeToString(out.toByteArray())
+        val resp = client.post<MediaUploadDto, MediaUploadResponseDto>("/media/upload", MediaUploadDto(name, "image/png", b64))
+        return resp.reference
+    }
+
+    override suspend fun deleteImages(references: Set<String>): Int =
+        client.post<IdListDto, IntValueDto>("/media/images/delete", IdListDto(references.toList())).value
+
+    override fun images(): Flow<List<MediaImageEntry>> = remoteObservedFlow(stream, InvalidateScopes.MEDIA) {
+        client.get<List<MediaImageEntryDto>>("/media/images").map {
+            MediaImageEntry(it.reference, it.time, MediaImageSize.from(it.width, it.height))
+        }
+    }
+
+    override suspend fun imageInfo(reference: String): MediaImageInfo {
+        val dto = client.get<MediaImageInfoDto>("/media/images/info?ref=${enc(reference)}")
+        return MediaImageInfo(
+            title = dto.title,
+            localFile = cachedFileFor(reference).takeIf { it.isFile },
+            sha256 = dto.sha256,
+            mime = dto.mime,
+            sizeBytes = dto.sizeBytes,
+            width = dto.width,
+            height = dto.height,
+            time = dto.time,
+            description = dto.description,
+            hasCloudObject = dto.hasCloudObject,
+            sourceUrl = dto.sourceUrl,
+            deleted = dto.deleted,
+            originalFileName = dto.originalFileName,
+        )
+    }
+
+    override fun imageLink(reference: String): Flow<MediaLink?> = flow {
+        emit(runCatching { refreshImageLink(reference) }.getOrNull())
+    }
+
+    override suspend fun refreshImageLink(reference: String): MediaLink {
+        val signed = client.get<SignedMediaUrlDto>("/media/sign?ref=${enc(reference)}")
+        return MediaLink("${client.baseUrl}${signed.path}", Instant.ofEpochSecond(signed.expiresAtEpochSec))
+    }
+
+    override suspend fun previewUrl(reference: String): String = client.signedMediaUrl(reference)
+
+    override suspend fun localCopy(reference: String): File? {
+        val target = cachedFileFor(reference)
+        if (target.isFile && target.length() > 0L) return target
+        val bytes = client.getBytesOrNull("/media/content?ref=${enc(reference)}") ?: return null
+        target.parentFile?.mkdirs()
+        target.writeBytes(bytes)
+        return target
+    }
+
+    override suspend fun saveLocal(reference: String): File =
+        localCopy(reference) ?: throw IllegalStateException("Remote media '$reference' unavailable")
+
+    override suspend fun restoreOriginal(reference: String, image: ImageBytes): File {
+        val ref = importImage(image, "restored.png")
+        return saveLocal(ref)
+    }
+
+    override fun observeImageStorage(): Flow<GalleryImageStorage> = remoteObservedFlow(stream, InvalidateScopes.MEDIA) {
+        val dto = client.get<GalleryImageStorageDto>("/media/images/storage")
+        GalleryImageStorage(dto.count, dto.localBytes)
+    }
+
+    override suspend fun exportBase64(reference: String, destination: OutputStream) {
+        val bytes = client.getBytesOrNull("/media/content?ref=${enc(reference)}")
+            ?: throw IllegalStateException("Remote media '$reference' unavailable")
+        destination.write(Base64.getEncoder().encode(bytes))
+    }
+
+    private fun cachedFileFor(reference: String): File {
+        val hash = MessageDigest.getInstance("SHA-256")
+            .digest(reference.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .take(24)
+        return File(cacheDir, "$hash.bin")
+    }
+}

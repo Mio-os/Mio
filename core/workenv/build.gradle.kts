@@ -1,30 +1,17 @@
 plugins {
-    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    `java-library`
 }
 
-android {
-    namespace = "com.mine.mio.core.workenv"
-    compileSdk {
-        version = release(37) { minorApiLevel = 1 }
-    }
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
 
-    defaultConfig {
-        minSdk = 26
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    packaging {
-        jniLibs {
-            // 测试 APK 也解压真二进制进 nativeLibraryDir（CapabilityProbeSmokeTest app-uid 真 exec 消费；
-            // 消费方 app 侧同名配置见 app/build.gradle.kts，ops.md §1.5）
-            useLegacyPackaging = true
-        }
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
@@ -35,18 +22,14 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.koin.core)
-    implementation(libs.koin.android)
 
-    // 纯 JVM 单测（PathGuard / GlobMatcher / EditPatcher / FileOps / KotlinSearch / Meta / rg argv）
+    // 纯 JVM 单测（PathGuard / FileOps / 宿主机路径策略 / Windows·Linux 后端 / 容器协议）
     testImplementation(libs.junit.jupiter.api)
+    testImplementation(libs.kotlinx.coroutines.test)
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
-
-    // 真机 symlink 冒烟（T19 · 2026-10-05）：JVM 环境性跳过的三例（Windows symlink 权限）在 Android 真跑
-    androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(libs.androidx.test.runner)
 }
 
-tasks.withType<Test>().configureEach {
+tasks.test {
     useJUnitPlatform()
 }

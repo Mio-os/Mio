@@ -6,6 +6,9 @@ import com.mine.mio.core.model.ToolApprovalPolicy
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.model.WorkEnvKind
+import com.mine.mio.core.workenv.env.ShellExecRequest
+import com.mine.mio.core.workenv.env.ShellTarget
 import com.mine.mio.core.workenv.linuxenv.ShellExecutor
 import com.mine.mio.core.workenv.linuxenv.ShellResult
 import com.mine.mio.core.workenv.tool.WorkEnvToolContext.Companion.err
@@ -28,21 +31,23 @@ class WorkEnvShellTool(
     override val definition = ToolDefinition(
         name = TOOL_NAME,
         access = com.mine.mio.core.model.ToolAccess.SHELL,
-        description = "在工作区的 Linux 环境（容器）内执行一条非交互 shell 命令。" +
-            "私有工作区挂载在 /workspace，共享存储开启并授权时挂载在 /ext；默认 cwd 为会话工作目录" +
-            "（工作区与外部目录同时存在，互不覆盖）；全局技能目录挂载在 /skills" +
-            "（技能脚本可原地执行，如 sh /skills/<技能名>/scripts/x.sh）；rg/jq/busybox 已在 PATH；" +
-            "可用 apk add 装包但全局生效（共享底座，影响该环境所有会话）；" +
-            "避免交互式/前台常驻命令（top、vim、裸 cat 等，会挂到超时）。" +
-            "stdout+stderr 合流回传，超 128KB 截断；调用审批按会话权限档位执行。",
+        description = ctx.engine.defaultDescriptor().shellToolSummary,
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
                 "properties",
                 buildJsonObject {
-                    put("command", prop("shell 命令文本，如：ls -la /workspace"))
+                    put("command", prop("shell 命令文本"))
                     put("description", prop("这条命令要干什么的简短说明（≤60 字，审批卡展示用）"))
-                    put("cwd", prop("工作目录：容器内绝对路径或相对会话工作目录的路径，省略时使用会话工作目录"))
+                    put("cwd", prop("工作目录：环境内绝对路径或相对会话工作目录的路径，省略时使用会话工作目录"))
+                    put(
+                        "target",
+                        buildJsonObject {
+                            put("type", "string")
+                            put("enum", buildJsonArray { add("auto"); add("native"); add("container") })
+                            put("description", "执行目标：auto（缺省自动分流）/ native（强制宿主机原生）/ container（强制容器环境）")
+                        },
+                    )
                     put("timeout_seconds", prop("超时秒数（$TIMEOUT_MIN_SECONDS..$TIMEOUT_MAX_SECONDS），缺省 $DEFAULT_TIMEOUT_SECONDS", type = "integer"))
                 },
             )
@@ -57,7 +62,9 @@ class WorkEnvShellTool(
         val command = str(arguments, "command") ?: TOOL_NAME
         val description = str(arguments, "description")?.take(60)
         val detail = if (description == null) command else "$description：$command"
-        return "proot 命令以应用身份运行。\n$detail"
+        val requested = ShellTarget.parse(str(arguments, "target")) ?: ShellTarget.AUTO
+        val prefix = ctx.engine.shellRouter.approvalLabel(requested)
+        return "$prefix\n$detail"
     }
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
@@ -73,15 +80,24 @@ class WorkEnvShellTool(
         arguments: JsonObject,
     ): ToolResultContent {
         val command = str(arguments, "command") ?: return err("缺少命令参数 command。")
+        val target = ShellTarget.parse(str(arguments, "target"))
+            ?: return err("target 只认 auto / native / container。")
         val timeout = intArg(arguments)?.coerceIn(TIMEOUT_MIN_SECONDS, TIMEOUT_MAX_SECONDS)
             ?: DEFAULT_TIMEOUT_SECONDS
-        val result = ctx.engine.shell.executeAuthorized(
-            envId = root.envId,
-            command = command,
-            cwd = root.shellCwd(str(arguments, "cwd")),
-            timeoutMs = timeout * 1_000L,
-            external = root.external,
-            project = root.dir,
+        val (resolvedCwd, resolvedCwdFile) = root.shellCwdResolved(str(arguments, "cwd"))
+        val result = ctx.engine.shellBackend.execute(
+            ShellExecRequest(
+                envId = root.envId,
+                command = command,
+                cwd = resolvedCwd,
+                cwdFile = resolvedCwdFile,
+                timeoutMs = timeout * 1_000L,
+                workspaceDir = root.dir,
+                externalDir = root.external,
+                skillsDir = ctx.engine.skillsDir,
+                allowHostDirect = root.kind == WorkEnvKind.HOST_DIRECT,
+                target = target,
+            ),
         )
         return if (result.timedOut) {
             err(ShellResultText.timeout(timeout, result))

@@ -207,4 +207,64 @@ class CanvasTableRenderingTest {
         }
         compose.waitForIdle()
     }
+
+    @Test
+    fun streamingToFinalTableTransitionNeverDropsToEmptySpacer() {
+        // 复现并锁死「流式末帧 → 落库终态重新解析 TableModel + cacheable=true」瞬间不塌缩回 56dp 空白占位。
+        val streamingTable = matrixTable(6, 3)
+        val finalParsedTable = matrixTable(6, 3) // 独立新对象，模拟落库后重新解析
+        val viewport = ContentViewport().apply { bounds.value = Rect(0f, 0f, 680f, 800f) }
+        var activeTable by mutableStateOf(streamingTable)
+        var cacheable by mutableStateOf(false)
+        var remountKey by mutableStateOf(0)
+        val observedHeights = mutableListOf<Int>()
+        var recording = false
+
+        compose.setContent {
+            MioTheme {
+                CompositionLocalProvider(
+                    LocalContentViewport provides viewport,
+                    LocalCacheableContent provides cacheable,
+                ) {
+                    androidx.compose.runtime.key(remountKey) {
+                        Box(
+                            Modifier
+                                .width(340.dp)
+                                .onGloballyPositioned { coords ->
+                                    if (recording) observedHeights += coords.size.height
+                                },
+                        ) {
+                            MarkdownTable(table = activeTable, htmlEnabled = true)
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("R5C2").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+
+        // 1. 原地交接：新解析的 Table 实例 + cacheable=true
+        recording = true
+        compose.runOnIdle {
+            activeTable = finalParsedTable
+            cacheable = true
+        }
+        compose.waitForIdle()
+
+        // 2. 彻底卸载再重挂（模拟 Live 占位切真消息）：必须通过 streamingHandoff 同步命中，绝不掉到 56dp Spacer（xhdpi=112px）
+        compose.runOnIdle {
+            remountKey = 1
+        }
+        compose.waitForIdle()
+
+        assertTrue("Expected layout height samples during transition, saw $observedHeights", observedHeights.isNotEmpty())
+        val minHeight = observedHeights.min()
+        // 6 行表格在 xhdpi 下远高于 56dp（112px）；若出现任何一帧塌缩成 56dp Spacer 占位即判回归失败。
+        assertTrue(
+            "MarkdownTable collapsed to cold placeholder during streaming->final handoff! heights=$observedHeights",
+            minHeight > 160,
+        )
+    }
 }

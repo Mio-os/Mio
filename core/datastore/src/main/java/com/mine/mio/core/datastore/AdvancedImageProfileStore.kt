@@ -1,15 +1,11 @@
 package com.mine.mio.core.datastore
 
-import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
-
-internal val Context.advancedImageProfiles by preferencesDataStore(name = "advanced_image_profiles")
+import kotlinx.coroutines.flow.map
 
 class AdvancedImageProfileStore(private val store: DataStore<Preferences>) {
     val records = store.data.map { prefs -> prefs.asMap().values.map { it as String } }

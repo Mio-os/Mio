@@ -1,6 +1,7 @@
 package com.mine.mio.feature.chat.message
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.lazy.LazyLayoutScrollScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -40,6 +41,34 @@ internal class MessageScrollController(
         expansions.clear()
         follow.follow()
         requestedBottom = true
+    }
+
+    // 显式回底指令（点击回底 FAB / 发送新消息）：以同级 UserInput 抢占 LazyListState 互斥锁，
+    // 立即取消在途惯性 fling 并当场回底，避免惯性期间被 !userScrolling 拦下形成延时跳底与连点穿透。
+    @OptIn(ExperimentalFoundationApi::class)
+    suspend fun jumpToBottom() {
+        requestBottom()
+        if (!foreground) return
+        if (hasNewer || rowsPending || recoveringHome) {
+            stopActiveFling()
+            return
+        }
+        list.scrollOrYield {
+            scroll(MutatePriority.UserInput) {
+                val layout = list.layoutInfo
+                if (layout.totalItemsCount > 0 && requestedBottom) {
+                    LazyLayoutScrollScope(list, this).snapToItem(layout.totalItemsCount - 1, TailScrollOffset)
+                    requestedBottom = false
+                }
+            }
+        }
+    }
+
+    suspend fun stopActiveFling() {
+        if (!list.isScrollInProgress && !userScrolling) return
+        list.scrollOrYield {
+            scroll(MutatePriority.UserInput) {}
+        }
     }
 
     fun read() {

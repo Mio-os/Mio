@@ -1,72 +1,250 @@
 package com.mine.mio.core.comfyeditor
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import com.mine.mio.core.comfy.*
-import kotlinx.serialization.json.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.comfy.ComfyWorkflow
+import com.mine.mio.core.comfy.WorkflowImport
+import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.textColors
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
-private val ParameterKeyPattern = Regex("[a-zA-Z_][a-zA-Z0-9_]*")
+private val InspectorMaxHeight = 560.dp
+private val InspectorPortDotSize = 10.dp
+private val InspectorActionIconSize = 20.dp
+private val InspectorDisconnectIconSize = 18.dp
 
 @Composable
-internal fun ComfyInspector(doc: ComfyWorkflow, id: String, definition: JsonObject?, change: (ComfyWorkflow) -> Unit) {
-    val fields = doc.inputs(id)
-    val inputs = definition?.get("input") as? JsonObject
-    for ((name,value) in fields) if (value is JsonPrimitive) key(id,name) {
-        var raw by remember(value) { mutableStateOf(value.content) }
-        val metadata = (inputs?.get("required") as? JsonObject)?.get(name)
-            ?: (inputs?.get("optional") as? JsonObject)?.get(name)
-        val parts = metadata as? JsonArray
-        val choices = ((parts?.firstOrNull() as? JsonArray) ?: ((parts?.getOrNull(1) as? JsonObject)?.get("options") as? JsonArray))
-            .orEmpty().filterIsInstance<JsonPrimitive>().map { it.content }
-        if (choices.isNotEmpty() && value.isString) ComfyChoice(name,raw,choices) { change(doc.setInput(id,name,JsonPrimitive(it))) }
-        else OutlinedTextField(raw, { new ->
-            raw = new
-            val v = if (value.isString) JsonPrimitive(new) else runCatching { Json.parseToJsonElement(new) }.getOrNull()
-            if (v is JsonPrimitive && (value.isString || !v.isString)) change(doc.setInput(id,name,v))
-        }, label = { Text(name) }, supportingText = if (choices.isEmpty()) null else {{ Text(choices.take(8).joinToString()) }})
-        if (doc.type(id) == "KSampler" && name == "seed") Row {
-            Checkbox(id in doc.randomSeeds,{ checked -> change(doc.copy(randomSeeds = if (checked) doc.randomSeeds+id else doc.randomSeeds-id)) })
-            Text("每次任务随机种子")
+internal fun ComfyInspectorSheet(
+    state: ComfyEditorState,
+    card: GraphCard,
+    layout: ComfyGraphLayout,
+    definitions: JsonObject,
+) {
+    val definition = definitions[card.type] as? JsonObject
+    ModalBottomSheet(onDismissRequest = state::closeInspector) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = InspectorMaxHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Dimens.pageSideInset)
+                .padding(bottom = Dimens.pageBottomInset),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+        ) {
+            InspectorHeader(
+                card = card,
+                isOutput = state.doc.output == card.id,
+                onDelete = {
+                    state.undo = state.doc
+                    state.replace(state.doc.remove(card.id))
+                    state.centerOnOpen = false
+                },
+            )
+            if (card.inputs.isNotEmpty()) {
+                InspectorConnectionsSection(
+                    card = card,
+                    layout = layout,
+                    onDisconnect = { field -> state.disconnect(card.id, field) },
+                )
+            }
+            ComfyInspectorParams(
+                doc = state.doc,
+                id = card.id,
+                definition = definition,
+                focusedField = state.inspectField,
+                change = { state.doc = it },
+            )
         }
-        val target = ComfyField(id,name)
-        val exposed = doc.parameters.find { target in it.targets }
-        var editing by remember { mutableStateOf(false) }
-        TextButton(onClick={ editing=true }) { Text(exposed?.let { "调用参数 · ${it.key}" } ?: "暴露为调用参数") }
-        if (editing) {
-            val kind = when {
-                doc.type(id) == "LoadImage" && name == "image" -> "image"
-                value.isString -> "string"
-                value.booleanOrNull != null -> "boolean"
-                value.longOrNull != null -> "integer"
-                else -> "number"
-            }
-            var keyName by remember { mutableStateOf(exposed?.key ?: when {
-                name == "text" -> "prompt"
-                kind == "image" -> "first_frame"
-                else -> name
-            }) }
-            var desc by remember { mutableStateOf(exposed?.description.orEmpty()) }
-            var required by remember { mutableStateOf(exposed?.required ?: true) }
-            fun without() = doc.parameters.mapNotNull { p ->
-                val left = p.targets-target
-                if (left.isEmpty()) null else p.copy(targets=left)
-            }
-            val same = without().find { it.key == keyName }
-            AlertDialog(onDismissRequest={editing=false},title={Text("调用参数")},text={
-                Column {
-                    OutlinedTextField(keyName,{keyName=it},label={Text("参数名")})
-                    OutlinedTextField(desc,{desc=it},label={Text("说明")})
-                    Row { Checkbox(required,{required=it}); Text("必填") }
-                    if (exposed != null) TextButton(onClick={change(doc.copy(parameters=without()));editing=false}) { Text("取消暴露") }
+    }
+}
+
+@Composable
+private fun InspectorHeader(
+    card: GraphCard,
+    isOutput: Boolean,
+    onDelete: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val outputColor = MaterialTheme.extendColors.green6
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = card.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (isOutput) {
+                    Text(
+                        text = "最终输出",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = outputColor,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(outputColor.copy(alpha = 0.14f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
                 }
-            },confirmButton={
-                TextButton(enabled=keyName.matches(ParameterKeyPattern) && (same == null || same.type == kind),onClick={
-                    val p = ComfyParameter(keyName,kind,same?.targets.orEmpty()+target,required,
-                        if (required || kind=="image") null else value,desc,choices)
-                    change(doc.copy(parameters=without().filterNot { it.key==keyName }+p));editing=false
-                }) { Text("保存") }
-            },dismissButton={TextButton(onClick={editing=false}){Text("返回")}})
+            }
+            Text(
+                text = "${card.type} · #${card.id}",
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.textColors.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onDelete) {
+            Icon(
+                imageVector = AppIcons.Settings_Delete,
+                contentDescription = "删除节点",
+                tint = MaterialTheme.textColors.danger,
+                modifier = Modifier.size(InspectorActionIconSize),
+            )
+        }
+    }
+}
+
+@Composable
+private fun InspectorConnectionsSection(
+    card: GraphCard,
+    layout: ComfyGraphLayout,
+    onDisconnect: (String) -> Unit,
+) {
+    val ext = MaterialTheme.extendColors
+    CardGroup(title = { Text("端口连接") }) {
+        for (port in card.inputs) {
+            val edge = layout.wires.find { it.to == port }
+            val sourceTitle = edge?.let { layout.cards[it.from.node]?.title ?: "#${it.from.node}" }
+            item(
+                leadingContent = {
+                    Box(
+                        Modifier
+                            .size(InspectorPortDotSize)
+                            .clip(CircleShape)
+                            .background(socketColor(port.type, ext)),
+                    )
+                },
+                headlineContent = { Text(ComfyCatalogMeta.portDisplayName(port.name)) },
+                supportingContent = {
+                    Text(
+                        text = if (edge != null) {
+                            "来自 $sourceTitle · ${ComfyCatalogMeta.portDisplayName(edge.from.name)}"
+                        } else {
+                            "未连接 · ${port.type}"
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                trailingContent = edge?.let {
+                    {
+                        IconButton(onClick = { onDisconnect(port.name) }) {
+                            Icon(
+                                imageVector = AppIcons.Close,
+                                contentDescription = "断开连接",
+                                tint = MaterialTheme.textColors.secondary,
+                                modifier = Modifier.size(InspectorDisconnectIconSize),
+                            )
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ComfyInspectorParams(
+    doc: ComfyWorkflow,
+    id: String,
+    definition: JsonObject?,
+    focusedField: String? = null,
+    change: (ComfyWorkflow) -> Unit,
+) {
+    val primitiveFields = remember(doc, id) {
+        doc.inputs(id).entries.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.let { k to it } }
+    }
+    if (primitiveFields.isEmpty()) {
+        Box(Modifier.fillMaxWidth().padding(vertical = Dimens.spacingM), contentAlignment = Alignment.Center) {
+            EmptyStateHint(text = "此节点暂无可调参数")
+        }
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        Text(
+            text = "参数配置",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.textColors.secondary,
+            modifier = Modifier.padding(horizontal = Dimens.spacingXs),
+        )
+        for ((name, value) in primitiveFields) {
+            key(id, name) {
+                ComfyInspectorParamCard(
+                    doc = doc,
+                    nodeId = id,
+                    fieldName = name,
+                    value = value,
+                    definition = definition,
+                    highlighted = focusedField == name,
+                    change = change,
+                )
+            }
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ComfyInspectorParamsPreview() {
+    val graph = remember {
+        WorkflowImport.read(
+            """{"1":{"class_type":"KSampler","inputs":{"seed":0,"steps":20,"cfg":8.0,"sampler_name":"euler"}}}""",
+        )
+    }
+    MioTheme {
+        Column(Modifier.padding(Dimens.pageSideInset)) {
+            ComfyInspectorParams(graph, "1", null, focusedField = "steps") {}
         }
     }
 }

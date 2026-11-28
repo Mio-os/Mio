@@ -55,6 +55,8 @@ dependencies {
     testImplementation(libs.androidx.navigation3.ui)
     testImplementation(libs.coil.compose)
     testImplementation(project(":core:repository"))
+    testImplementation(project(":core:repository-android"))
+    testImplementation(libs.androidx.sqlite.bundled.jvm)
     testImplementation(libs.junit.jupiter.api)
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)

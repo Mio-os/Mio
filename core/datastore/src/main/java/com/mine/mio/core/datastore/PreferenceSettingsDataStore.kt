@@ -1,6 +1,7 @@
 package com.mine.mio.core.datastore
 
-import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -11,34 +12,30 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 
 // 偏好开关域的 DataStore 读写（与 SettingsDataStore 共用同一 settings 文件），供 SettingsRepositoryImpl 调用
-class PreferenceSettingsDataStore(private val context: Context) {
+class PreferenceSettingsDataStore(
+    private val store: DataStore<Preferences>,
+    mirrors: SyncMirrorPrefs = NoOpSyncMirrorPrefs,
+) {
 
-    // 偏好（渲染 / 交互 / 展示 / 功能）开关
     private val keyMarkdown = booleanPreferencesKey("markdown")
     private val keyLatex = booleanPreferencesKey("latex")
     private val keyMermaid = booleanPreferencesKey("mermaid")
     private val keyHtml = booleanPreferencesKey("html")
-    // 代码块 HTML 富渲染门（≠ keyHtml 正文白名单）
     private val keyAutoScroll = booleanPreferencesKey("auto_scroll")
     private val keyHaptic = booleanPreferencesKey("haptic")
     private val keyNavButton = booleanPreferencesKey("nav_button")
     private val keyRestoreLastSession = booleanPreferencesKey("restore_last_session")
     private val keyUserAvatar = booleanPreferencesKey("user_avatar")
-    // 显示消息气泡（用户+助手归一）
     private val keyMessageBubble = booleanPreferencesKey("message_bubble")
     private val keyAssistantHeader = stringPreferencesKey("assistant_header")
     private val keyDateTime = booleanPreferencesKey("date_time")
     private val keyTokenStats = booleanPreferencesKey("token_stats")
     private val keyHttpBody = booleanPreferencesKey("http_body")
 
-    // 偏好开关 SP 镜像：随 preferenceSettings 每次发射同步写入
-    private val preferenceMirror = PreferenceMirror(context)
+    private val preferenceMirror = PreferenceMirror(mirrors)
+    private val startupMirror = StartupMirror(mirrors)
 
-    // 启动指针 SP 镜像（三指针键由 SelectionDataStore 侧顺写，同一镜像文件）
-    private val startupMirror = StartupMirror(context)
-
-    // 读偏好开关，脏数据兜底回默认值；每次发射顺写镜像
-    val preferenceSettings: Flow<PreferenceSettings> = context.settingsDataStore.data.map { prefs ->
+    val preferenceSettings: Flow<PreferenceSettings> = store.data.map { prefs ->
         PreferenceSettings(
             markdown = prefs[keyMarkdown] ?: true,
             latex = prefs[keyLatex] ?: true,
@@ -59,42 +56,36 @@ class PreferenceSettingsDataStore(private val context: Context) {
         )
     }.onEach { preferenceMirror.write(it) }
 
-    // 首帧同步快照（读 SP 镜像，非 suspend）：供聊天页重进首帧 initialValue
     fun preferenceSettingsSnapshot(): PreferenceSettings = preferenceMirror.snapshot()
 
-    suspend fun setMarkdown(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyMarkdown] = enabled } }
+    suspend fun setMarkdown(enabled: Boolean) { store.edit { prefs -> prefs[keyMarkdown] = enabled } }
 
-    suspend fun setLatex(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyLatex] = enabled } }
+    suspend fun setLatex(enabled: Boolean) { store.edit { prefs -> prefs[keyLatex] = enabled } }
 
-    suspend fun setMermaid(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyMermaid] = enabled } }
+    suspend fun setMermaid(enabled: Boolean) { store.edit { prefs -> prefs[keyMermaid] = enabled } }
 
-    suspend fun setHtml(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyHtml] = enabled } }
+    suspend fun setHtml(enabled: Boolean) { store.edit { prefs -> prefs[keyHtml] = enabled } }
 
-    // 代码块 HTML 富渲染开关
+    suspend fun setAutoScroll(enabled: Boolean) { store.edit { prefs -> prefs[keyAutoScroll] = enabled } }
 
-    suspend fun setAutoScroll(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyAutoScroll] = enabled } }
+    suspend fun setHaptic(enabled: Boolean) { store.edit { prefs -> prefs[keyHaptic] = enabled } }
 
-    suspend fun setHaptic(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyHaptic] = enabled } }
+    suspend fun setNavButton(enabled: Boolean) { store.edit { prefs -> prefs[keyNavButton] = enabled } }
 
-    suspend fun setNavButton(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyNavButton] = enabled } }
-
-    // 写入「启动时回到原会话」开关；顺写启动镜像
     suspend fun setRestoreLastSession(enabled: Boolean) {
         startupMirror.writeRestoreLastSession(enabled)
-        context.settingsDataStore.edit { prefs -> prefs[keyRestoreLastSession] = enabled }
+        store.edit { prefs -> prefs[keyRestoreLastSession] = enabled }
     }
 
-    suspend fun setUserAvatar(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyUserAvatar] = enabled } }
+    suspend fun setUserAvatar(enabled: Boolean) { store.edit { prefs -> prefs[keyUserAvatar] = enabled } }
 
-    // 用户 + 助手消息气泡同开同关
-    suspend fun setMessageBubble(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyMessageBubble] = enabled } }
+    suspend fun setMessageBubble(enabled: Boolean) { store.edit { prefs -> prefs[keyMessageBubble] = enabled } }
 
-    // 助手头像显示二选一（enum.name 落盘）
-    suspend fun setAssistantHeader(display: AssistantHeaderDisplay) { context.settingsDataStore.edit { prefs -> prefs[keyAssistantHeader] = display.name } }
+    suspend fun setAssistantHeader(display: AssistantHeaderDisplay) { store.edit { prefs -> prefs[keyAssistantHeader] = display.name } }
 
-    suspend fun setDateTime(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyDateTime] = enabled } }
+    suspend fun setDateTime(enabled: Boolean) { store.edit { prefs -> prefs[keyDateTime] = enabled } }
 
-    suspend fun setTokenStats(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyTokenStats] = enabled } }
+    suspend fun setTokenStats(enabled: Boolean) { store.edit { prefs -> prefs[keyTokenStats] = enabled } }
 
-    suspend fun setHttpBody(enabled: Boolean) { context.settingsDataStore.edit { prefs -> prefs[keyHttpBody] = enabled } }
+    suspend fun setHttpBody(enabled: Boolean) { store.edit { prefs -> prefs[keyHttpBody] = enabled } }
 }

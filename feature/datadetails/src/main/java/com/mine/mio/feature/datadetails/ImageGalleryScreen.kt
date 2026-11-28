@@ -33,6 +33,10 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.CenteredScrollableBox
+import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.sharedBoundsTransition
@@ -164,33 +168,32 @@ private fun ImageGalleryContent(
     tile: @Composable (MediaImageEntry) -> Unit,
 ) {
     SettingsPage(stringResource(R.string.datadetails_image), onBack, topBarActions = actions, contentScrollable = false) {
-        if (operation.failedCount > 0) Text(stringResource(R.string.image_gallery_action_failed, operation.failedCount))
-        Box(Modifier.fillMaxSize()) {
+        val topInset = LocalSettingsTabsTopInset.current
+        if (operation.failedCount > 0) {
+            Text(stringResource(R.string.image_gallery_action_failed, operation.failedCount), Modifier.padding(top = topInset))
+        }
+        val contentTop = if (operation.failedCount > 0) 0.dp else topInset
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             val entries = state.entries
-            if (!entries.isNullOrEmpty()) {
-                LazyVerticalStaggeredGrid(
+            when {
+                !entries.isNullOrEmpty() -> LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current),
+                    contentPadding = PaddingValues(top = contentTop),
                     verticalItemSpacing = Dimens.spacingM,
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
-                ) {
-                    items(entries, key = { it.reference }) { tile(it) }
-                }
-            } else {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    when {
-                        state.failed -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stringResource(R.string.image_gallery_error))
-                            TextButton(onClick = onRetry) { Text(stringResource(R.string.image_gallery_retry)) }
-                        }
-                        entries == null -> CircularProgressIndicator()
-                        else -> Text(stringResource(R.string.image_gallery_empty))
+                ) { items(entries, key = { it.reference }) { tile(it) } }
+                state.failed -> CenteredScrollableBox(Modifier.fillMaxSize()) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(stringResource(R.string.image_gallery_error))
+                        TextButton(onClick = onRetry) { Text(stringResource(R.string.image_gallery_retry)) }
                     }
                 }
+                entries == null -> CenteredScrollableBox(Modifier.fillMaxSize()) { CircularProgressIndicator() }
+                else -> EmptyStateHint(stringResource(R.string.image_gallery_empty), Modifier.fillMaxSize())
             }
             if (operation.busy) {
-                LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth())
+                LinearProgressIndicator(Modifier.align(Alignment.TopCenter).padding(top = contentTop).fillMaxWidth())
             }
         }
     }

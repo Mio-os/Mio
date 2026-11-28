@@ -1,5 +1,7 @@
 package com.mine.mio.core.model
 
+import kotlinx.serialization.Serializable
+
 // 模型类型：类型是「能力」而非「服务」，同一 provider 下可并存多行
 enum class ModelType { CHAT, EMBEDDING, IMAGE, RERANK, TTS, ASR }
 
@@ -10,6 +12,7 @@ const val DEFAULT_CONTEXT_TOKENS = 262_000
 enum class Modality { TEXT, IMAGE, AUDIO }
 
 // 模型信息：所属提供商 + 类型/模态；id = 主键身份，wireId = 请求用模型名（绝不当身份），providerId = 归属提供商主键
+@Serializable
 data class ModelInfo(
     val id: String,
     val wireId: String,

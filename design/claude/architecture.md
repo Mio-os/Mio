@@ -47,28 +47,37 @@ Mio/
     ├── session/        #   会话事件日志（M0）：append-only JSONL + prompt 快照（内容寻址）+ 读口/写口/记录器，零 Room/Android（见 §12）
     ├── agent/          #   Agent 主循环（M1）：回合/步/工具状态机 + inbox + 五端口，纯 JVM 零 Android（见 §13）
     ├── kernel/         #   运行调度壳（P1）：提交/排队/取消/observe + 运行态落盘恢复，纯 JVM（见 §14）
-    ├── runtime/       #   应用级 Agent 用例装配：无需打开页面，按领域契约执行并查询
+    ├── runtime/       #   应用级 Agent 用例装配（纯 JVM）：无需打开页面，按领域契约执行并查询
     ├── flow/          #   流程引擎：FlowGraph DAG 链调度 + 校验/归一，每场节点协作 = 一次受限 AgentLoop（纯 JVM）
-    ├── database/       #   数据：Room 持久化（db/entity/dao，独立不依赖 model）
-    ├── datastore/      #   数据：DataStore 设置（依赖 model）
-    ├── network/        #   数据：网络（SSE / 远端模型目录 / 嵌入·精排客户端，依赖 domain+model）
-    ├── tools/          #   工具引擎：MCP 客户端 + 本地工具组（catalog/dispatcher 实现，依赖 domain+model）
-    ├── plugin/         #   插件引擎：Jetpack JavaScriptEngine 跨进程 V8 沙箱（独立进程 + 堆上限 + 超时强杀 + MessagePort 异步白名单桥；android-library，见 §2.1）
-    ├── knowledge/      #   知识库引擎：RAG 形态 A（独立桶 knowledge.db + 切块/嵌入/余弦/精排/search_knowledge，见 §5）
-    ├── workenv/        #   AI 工作环境引擎：L0 纯 Kotlin 文件沙箱 + L1 静态二进制（PathGuard / 双轨搜索 / envs 目录树即真相，见 §9）
+    ├── database/       #   数据（KMP: android + jvm）：Room 2.8.5 + BundledSQLiteDriver（db/entity/dao + inWriteTransaction，独立不依赖 model）
+    ├── datastore/      #   数据（纯 JVM）：datastore-preferences-core 1.2.1 + SyncMirrorPrefs 端口（依赖 model）
+    ├── network/        #   数据：网络（纯 JVM：SSE / 远端模型目录 / 嵌入·精排 / 图像·视频 / 语音 / 抓包，媒体编解码走 domain PlatformMediaCodec，依赖 domain+model）
+    ├── tools/          #   工具引擎（纯 JVM）：MCP 客户端 + 本地工具组 + HttpWebPageFetcher + catalog/dispatcher（依赖 domain+model）
+    ├── tools-android/  #   Android 工具适配壳（android-library）：WebGrab/Google WebView 抓页 + WebViewRelease + AndroidMediaCodec + toolAndroidModule
+    ├── plugin/         #   插件引擎（纯 JVM）：清单校验 + 跨进程 NodeJsSandboxEngine + 共享 PluginJsRpc 异步白名单桥 + WS 托管 + PluginManager
+    ├── plugin-android/ #   Android 插件适配壳（android-library）：Jetpack JavaScriptEngine 跨进程 V8 沙箱（AndroidJsSandboxEngine）与真机 androidTest
+    ├── knowledge/      #   知识库引擎（KMP: android + jvm）：RAG 形态 A（独立桶 knowledge.db + FTS4/CJK + AnnEngine 端口 + search_knowledge，见 §5）
+    ├── knowledge-android/ # Android 知识库适配壳（android-library）：NDK/CMake USearch JNI + USearchEngine + knowledgeModule
+    ├── workenv/        #   AI 工作环境引擎（纯 JVM）：统一路径策略/文件/搜索/后台作业/双轨 Shell 路由 + Windows/Linux 宿主机后端（见 §9）
+    ├── workenv-android/#   Android 工作环境适配壳（android-library）：jniLibs（proot/rg）+ AndroidWorkEnvFactory + ExternalStorageAccess + workenvAndroidModule
     ├── audio/         #   录音能力：AudioSource 接口 + AudioRecorder（WAV 封装，纯协程零项目依赖）
-    ├── memory/         #   记忆引擎：三层文件、来源会话进度、运行摘要和持久变更记录；会话按适用范围整理，助手页和全局页可直接维护已有文件。
+    ├── memory/         #   记忆引擎（KMP: android + jvm）：独立 memory.db + 三层文件、来源会话进度、运行摘要和持久变更记录
     ├── skill/          #   技能引擎：全局文件资产 filesDir/skills（Agent Skills 开放标准宽容子集）+ SkillRepository 实现 + skill/skill_list 工具（全文回传显式注入；成品文档 = design/docs/技能实现.md）
     ├── mobile/         #   手机自动化操控引擎（Mobile use）：AccessibilityService 薄壳 + MobileBridge + mobile_* 二十件工具（感知/手势/控件/wait_for + 视觉通道 + ADB 通道）；方案 = design/功能/MobileUse/方案.md
-    ├── automation/    #   自动化引擎：手动、时间、轮次触发 → AutomationOrchestrator → 投递、子代理或内置任务 → run 记录；内置系统任务（记忆沉淀等）经 TaskRunner 接口接入
+    ├── automation/    #   自动化引擎（纯 JVM）：手动、时间、轮次触发 → AutomationOrchestrator → 投递、子代理或内置任务 → run 记录；内置系统任务（记忆沉淀等）经 TaskRunner 接口接入
     ├── contentui/      #   自有内容文档、显现交付、原生组件、选择与布局证据（不持有会话和滚动政策）
     ├── renderengine/   #   渲染引擎：vendored JetBrains/markdown（原包名 + CJK 强调/表格/货币补丁）+ 公式适配层 latex/（huarangmeng/latex，见 §6）
     ├── editor/         #   公共文本编辑器：分块编辑、编码与格式识别、语法着色
     ├── highlight/      #   代码语法高亮：自研轻量词法扫描器（无状态线性扫描 + 每语言一文件；2026-10-05 退役 vendored 树，纯 Kotlin JVM 零依赖，5 门语言；历史见其 NOTICE.md）
     ├── a2ui/           #   A2UI 愈合器（自研独立可删位）：流分裂器 + 信封读取器两纯函数件（哨兵常量住 core:model；官方出 Kotlin Agent SDK 时整删换 adapter，见 §2.1）
-    ├── repository/     #   数据：仓库「实现」（实现 domain 接口 + Mappers，汇聚 database/datastore/network）
-    ├── backup/         #   数据备份引擎：三库文件级快照/恢复 + .mcb 加密容器 + 恢复状态机（消费面 = feature:datamanage）
+    ├── repository/     #   数据（纯 JVM）：全部 domain 仓库实现 + Mappers + LocalFileAesKeyCipher + ImageHeaderProbe + repositoryCoreModule
+    ├── repository-android/ # Android 仓储适配壳（android-library）：AndroidSyncMirrorPrefs + KeystoreApiKeyCipher + AndroidProfileKeyVaults + 媒体/定位适配 + repositoryModule
+    ├── server-api/     #   跨端协议契约（纯 JVM）：`/api/v1` DTO、`ServerEvent` SSE 信封、`ServerProtocol`、`ServerNodeProfile`（依赖 core:model）
+    ├── server/         #   公共无头 HTTP/SSE 服务模块（纯 JVM，Ktor Server CIO）：Bearer Token 鉴权 + 全量资产/运行时/Range 媒体路由 + `ServerRouteContributor` 扩展口（依赖 server-api + domain + model）
+    ├── remote/         #   远端节点实现与热切换器（纯 JVM，OkHttp + 单连接 SSE）：全套 `Remote*Repository`/`RemoteAgent*` + `BackendRouter` + `Switchable*` 双实现同契约热切换（依赖 server-api + domain + model）
+    ├── backup/         #   数据备份引擎：三库文件级快照/恢复（Room KMP SQLite + BundledSQLiteDriver）+ .mcb 加密容器 + 恢复状态机（消费面 = feature:datamanage）
     └── designsystem/   #   设计系统（theme/component/icon/assets）
+├── server/             #   可执行无头服务端入口（纯 JVM `application` · `mio-server`）：CLI 参数/自动 Token 持久化 + 装配全部 17 个内核模块 + `HeadlessBootstrap` + 优雅停机
 ```
 
 ### 2.1 职责边界
@@ -81,21 +90,25 @@ Mio/
 | `core:domain` | 仓库「接口」、助手生命周期用例（assistant/）、工具循环预算（toolloop/）、开场白播种域规则（greeting/）、提示词组装（prompt/pipeline/PromptBuilder）、调试开关同步闸（debug/HttpCaptureGate——拦截器同步栈读不了 suspend/Flow 设置，故做内存快照） | 碰 Context/Room/网络/UI、依赖 data 系实现 |
 | `core:session` | 会话事件日志：append-only JSONL + prompt 内容寻址快照 + 读口/写口/记录器（见 §12） | 碰 Room/Android、构成第二真相、日志写入阻塞生成 |
 | `core:agent` | Agent 主循环：回合/步/工具状态机 + AgentInbox + AgentPorts 五端口（见 §13） | 碰 Room/Android、实现方在 request 内自行落事件 |
-| `core:runtime` | 进程级执行工厂、命令与查询、人工交互、会话变更、后台回投 | 依赖 app、任意 feature、Activity 或 Compose |
+| `core:runtime` | 进程级执行工厂、命令与查询、人工交互、会话变更、后台回投（纯 JVM，零 Android） | 依赖 Android、app、任意 feature、Activity 或 Compose |
 | `core:kernel` | 运行调度壳：提交/排队/取消/observe/运行态落盘恢复，执行体经 TurnExecutor 装配（见 §14） | 认识任何业务端口、碰 Android |
 | `core:flow` | 流程引擎：FlowGraph DAG 链调度（FlowEngine/Validator/Normalizer），节点协作与历史取段经宿主注入接口 | 碰 Android/UI、绕过 FlowGraphValidator 直跑 |
 | `core:audio` | Android 录音、WAV 封装、音频文件解码、ASR/TTS 交互及播放响度。通过域服务复用语音配置与合成。 | 持有界面与 Agent 任务状态 |
 | `core:live2d` | Cubism Android 原生库、Framework 与 alive2d JNI。 | 会话、语音、模型资产与界面状态 |
-| `core:automation` | 自动化引擎：处理任务启停、触发来源和派发，记录运行结果；系统任务经 TaskRunner 接入 | 放 UI、在编排器内实现任务业务 |
-| `core:plugin` | 插件引擎：Jetpack `JavaScriptEngine` 跨进程 V8 沙箱（`AndroidJsSandboxEngine` + `PluginJsEngine` 抽象 + 堆内存上限 + 超时强杀 + `MessagePort` 异步白名单桥）+ manifest 解析校验 + `PluginManager` 安装门（zip-slip 守卫/V8 干跑/撞名拒装）+ 插件工具（`ToolSource.PLUGIN`，审批默认 `ASK`） | 放 UI、绕过权限白名单暴露未授权桥、绕过安装门直写 plugins 目录 |
-| `core:database` | Room 数据库/实体/DAO（实体为纯 Room + String） | 依赖 core:model、放 UI |
-| `core:datastore` | DataStore 设置底层读写（Settings/Selection） | 依赖 database/network、放 UI |
-| `core:network` | 网络请求：SSE 流式 + 远端模型目录 + 嵌入/精排 + 图像生成 + 语音 ASR/TTS 客户端 + 抓包采集（debug/：拦截器 + 响应体三通管 + 环形缓冲） | 依赖 repository、放 UI |
-| `core:tools` | 工具引擎：MCP 客户端（JSON-RPC/会话）+ 本地工具组（WebGrab 网页抓取 / agent 控制与后台任务 / goal·todo·schedule / ask_user / present / 会话检索·工具检索 / 图像生成·识图 / moegirl·hanime）+ ToolCatalog/ToolDispatcher 实现 | 依赖 app/feature、放 UI |
+| `core:automation` | 自动化引擎（纯 JVM，零 Android）：处理任务启停、触发来源和派发，记录运行结果；系统任务经 TaskRunner 接入 | 碰 Android、放 UI、在编排器内实现任务业务 |
+| `core:plugin` | 插件引擎核心（纯 JVM，零 Android）：`PluginJsEngine` 抽象 + 跨进程 `NodeJsSandboxEngine` + 共享 `PluginJsRpc` 白名单桥 + manifest 解析校验 + `PluginManager` 安装门 + WS 托管 + 插件工具（`ToolSource.PLUGIN`） | 碰 Android、放 UI、绕过权限白名单暴露未授权桥、绕过安装门直写 plugins 目录 |
+| `core:plugin-android` | Android 插件适配壳（`android.library`，依赖 `core:plugin`）：承接 Jetpack `JavaScriptEngine` 跨进程 V8 沙箱（`AndroidJsSandboxEngine`）与真机 `androidTest` | 放 UI、重复实现桥协议与清单校验 |
+| `core:database` | KMP（`android` + `jvm`）Room 2.8.5 数据库/实体/DAO + `BundledSQLiteDriver` + 可重入 `inWriteTransaction` + 双端建库装配（实体为纯 Room + String） | 依赖 core:model、在 commonMain/jvmMain 碰 Android、放 UI |
+| `core:datastore` | 纯 JVM（`kotlin.jvm`）DataStore 1.2.1 底层读写（`createWithPath`）+ `SyncMirrorPrefs` 端口与首帧镜像逻辑 | 碰 Android、依赖 database/network、放 UI |
+| `core:network` | 网络请求（纯 JVM，零 Android）：SSE 流式 + 远端模型目录 + 嵌入/精排 + 图像/视频生成 + 语音 ASR/TTS + 抓包采集；媒体编解码委托 `core:domain/media/PlatformMediaCodec` | 碰 Android、依赖 repository、放 UI |
+| `core:tools` | 工具引擎核心（纯 JVM，零 Android）：MCP 客户端 + 本地纯逻辑工具组（含 `HttpWebPageFetcher`、`ReadImageTool`、`appconfig`、agent 控制/后台作业/goal/todo/schedule/ask_user/present/检索/生图/视频/moegirl/hanime）+ `WebGrab` 纯逻辑与 classpath `turndown.js` + `toolCoreModule` + ToolCatalog/ToolDispatcher | 碰 Android、依赖 app/feature、放 UI |
+| `core:tools-android` | Android 工具适配壳（`android.library`，依赖 `core:tools`）：承接无界面 WebView 抓页（`WebGrabEngine`/`Session`/`ViewFactory`/`Tools`）、`GoogleTools`/`Lens`、`WebViewRelease`、`AndroidMediaCodec` 与 `toolAndroidModule` | 放 UI、重复实现通用工具调度与文本管线 |
 | `core:browser` | 浏览器会话、隔离 DOM 控件索引、导航与网页动作。`browser_*` 经 app 汇入 ToolCatalog，成品见 [Browser Use 实现](../docs/BrowserUse实现.md) | 依赖 app/feature、放 Compose 界面 |
-| `core:knowledge` | 知识库引擎（RAG 形态 A）：knowledge.db 三表 Room + 切块/嵌入/余弦检索/精排 + search_knowledge 工具 + 知识库两仓库实现 | 依赖 app/feature、放 UI、碰主库 |
-| `core:workenv` | Agent 工作环境：提供文件访问范围和内置文件、搜索与命令工具，管理其容器和挂载。工具准入由 `core:tools` 判定 | 依赖 app/feature、放 UI、碰主库 |
-| `core:memory` | 独立 memory.db、记忆工具、会话驱动的三层整理及显式记忆宏的数据源 | 碰主库、隐式注入 |
+| `core:knowledge` | 知识库引擎核心（KMP: `android` + `jvm`，RAG 形态 A）：knowledge.db 四表 Room + FTS4/CJK（`SQLiteConnection`）+ `AnnEngine` 端口 + 切块/嵌入/余弦检索/精排 + `search_knowledge` 工具 + 两仓库实现 | 依赖 app/feature、在 commonMain/jvmCommonMain/jvmMain 碰 Android、放 UI、碰主库 |
+| `core:knowledge-android` | Android 知识库适配壳（`android.library`，依赖 `core:knowledge`）：承接 NDK/CMake USearch JNI、`USearchEngine`、`consumer-rules.pro`、许可证资产与 `knowledgeModule` | 放 UI、碰主库、重复实现切块/FTS/RRF |
+| `core:workenv` | 跨平台执行环境核心（纯 JVM，零 Android）：统一路径策略、文件八件套、搜索、后台作业、自适应工具层与 Linux/Windows 宿主机后端；工具准入由 `core:tools` 判定 | 依赖 Android/app/feature、放 UI、碰主库 |
+| `core:workenv-android` | Android 工作环境适配壳（`android.library`，依赖 `core:workenv`）：承接 `jniLibs`（proot/rg）、Android 全文件访问网关、`AndroidWorkEnvFactory`、`workenvAndroidModule` 与 `androidTest` 冒烟 | 放 UI、绕过 `core:workenv` 端口另造业务实现 |
+| `core:memory` | KMP（`android` + `jvm`）独立 `memory.db`、记忆工具、会话驱动的三层整理及显式记忆宏的数据源 | 在 commonMain/jvmCommonMain/jvmMain 碰 Android、碰主库、隐式注入 |
 | `core:mobile` | 手机自动化操控引擎（Mobile use M1+M2+M3）：无障碍服务薄壳 + MobileBridge（enabled 状态流/事件流/**多窗口根**/手势/launch/剪贴板）+ MobileUiTree 瘦身 XML + MobileCapture 视觉通道（MediaProjection 截图回传模型）+ MobileAdb ADB 通道（Shizuku UserService shell uid）+ mobile_* 二十件工具 + MobileStatusRepository 实现 | 依赖 app/feature、放 UI、进 workenv（独立能力面，方案 = design/功能/MobileUse/方案.md） |
 | `core:skill` | 技能引擎：全局技能目录 filesDir/skills 文件系统即真相（frontmatter 宽容解析 + 仓库 + skill/skill_list 工具——全文回传显式注入零隐式管线；附属文件读写走 workenv `skills/` 第三根、脚本执行走 workenv_shell 既有审批闸） | 碰 Android、放 UI、新增执行通道、隐式注入 |
 | `core:backup` | 数据备份引擎：三库文件级快照/恢复 + .mcb 加密容器 + 恢复状态机（消费面 = feature:datamanage） | 依赖 app、放 UI |
@@ -103,7 +116,12 @@ Mio/
 | `core:contentui` | 自有文档 AST/HTML 编译、显示面显现、串行版本提交、原生内容组件、代码准备、文本注册与布局回执；实现见 `design/docs/内容公共层实现.md` | 依赖 app/feature 或执行、仓库实现；拥有 Run 分组、主列表滚动或 Home 策略 |
 | `core:editor` | 公共文本查看与编辑、编码和格式识别，复用高亮与设计系统 | 依赖 app/feature |
 | `core:highlight` | 代码语法高亮引擎：**自研轻量词法扫描器**（无状态线性扫描 + 每语言一文件 + 注册表；2026-10-05 整棵删除 vendored highlight.js 移植树并替换为本引擎，历史链路与退役登记 = `core/highlight/NOTICE.md` ②），**包名统一 `com.mine.mio.core.highlight`**，5 门语言（python / xml / json / kotlin / javascript），加语言 = 加文件 + 注册一行（配方见其 CLAUDE.md 第 5 条） | 依赖 app/feature、放 UI、碰 Android/Compose/Koin（纯 Kotlin JVM · java-library）、**引擎/语法引入跨调用共享可变状态**（并发安全靠无状态构造，守卫 = 其并发测试）、**在该模块放配色或渲染功能**（配色归 `core:designsystem/theme/CodeHighlightColors.kt`，token→AnnotatedString 在消费方转换） |
-| `core:repository` | 仓库「实现」（impl 数随 domain 接口面增长、以目录为准 + Mappers，汇聚 database/datastore/network） | 依赖 app、放 UI |
+| `core:repository` | 纯 JVM（`kotlin.jvm`）仓库实现层（全部 domain 接口 impl + Mappers + `LocalFileAesKeyCipher` + `ImageHeaderProbe` + `inspectMp4Metadata` + `repositoryCoreModule`，汇聚 database/datastore/network） | 碰 Android/`org.json`、依赖 app、放 UI |
+| `core:repository-android` | Android 仓储适配壳（`android.library`，依赖 `core:repository` + `core:database` + `core:datastore` + `core:network`）：承接 `AndroidSyncMirrorPrefs`、`KeystoreApiKeyCipher`、`AndroidProfileKeyVaults`、`AndroidCoarseLocationSource`、`AndroidMediaInspectors` 与 `repositoryModule` | 放 UI、重复实现业务仓储逻辑 |
+| `core:server-api` | 纯 JVM 跨端协议契约（`ServerProtocol` / `ApiError` / `ServerInfoResponse` / `ServerEvent` SSE 信封 / `CoreDtos` / `AssetDtos` / `ServerNodeProfile`） | 碰 Android、依赖 domain 实现或网络客户端 |
+| `core:server` | 纯 JVM 无头 HTTP/SSE 服务模块（Ktor Server CIO + `ServerAuth` 常量时间 Bearer / 签名媒体 Token + `ServerEventBus` + Core/Runtime/WorkEnv/Knowledge/Memory/Assets/Range Media 路由 + `ServerRouteContributor` 插件口） | 碰 Android、依赖 `core:runtime`/`core:database`/`core:repository`、放 UI |
+| `core:remote` | 纯 JVM 远端节点实现与热切换器（`RemoteHttpClient` + `ServerEventStream` 单连接 SSE + 全套 `Remote*` 实现 + `BackendRouter` + `Switchable*` 双实现同契约委托） | 碰 Android、直写本机 Room/DataStore、放 UI |
+| `:server` | 可执行无头服务端入口（`application` · `mio-server`）：`ServerCli`（自动生成 32 字节 Token 落 `server.json`）+ 装配 17 个跨平台内核模块 + `HeadlessBootstrap` + `MioHttpServer` + 优雅停机 | 碰 Android、放 UI |
 | `core:designsystem` | 设计系统：theme（主题/字体/尺寸/形状）+ component（公共组件）+ icon（自绘 ImageVector）+ assets（品牌 logo SVG） | 依赖 app 或业务/数据模块、碰 DB/网络、写业务规则 |
 | `core:mediaview` | 聊天、数据详情与创作库共用的媒体呈现层，提供缩略图、全屏图片预览、元数据面板与文件导出，经 `core:domain` 媒体端口读写 | 依赖 app、功能模块或仓库实现 |
 | `core:websandbox` | 聊天富内容、插件独立页与 MCP Apps 共用的受控 WebView 沙箱底座（`MioSandbox` 独立 Profile、视口契约、虚拟域与外网策略、主题 CSS 变量、`WebMessageListener` 双向桥协议/分发/挂载与 Compose 容器壳） | 依赖 app/feature 或业务仓库实现、触碰 `MioBrowser` Profile 或清理全局 Cookie |
@@ -117,7 +135,10 @@ app ──→ core:domain             （用模型 + 仓库接口 + ChatSelectio
 app ──→ core:browser            （注册 browser_*，绑定 Activity 生命周期）
   └──→ core:repository          （DI 注入仓库实现：repositoryModule 汇聚 database/datastore/network）
 app ──→ core:designsystem       （主题 / 组件 / 图标 / 品牌 logo 资产）
-app ──→ core:tools / core:plugin / core:skill / core:knowledge / core:workenv / core:memory / core:mobile / core:backup / core:automation / core:agent / core:kernel / core:runtime / core:flow （DI 装配 + ToolCatalog 本地工具汇合：moegirl/hanime/WebGrab/谷歌/图像/agent 控制组/goal/todo/schedule/ask_user/present/会话检索·工具检索 + knowledgeTools(…) + workenvTools(…) + memoryTools(…) + skillTools(…) + mobileTools(…) + pluginTools(…)）
+app ──→ core:tools / core:plugin / core:skill / core:knowledge / core:workenv / core:memory / core:mobile / core:backup / core:automation / core:agent / core:kernel / core:runtime / core:flow / core:server-api / core:remote （DI 装配 + `backendRouterModule` 双实现热切换 + ToolCatalog 本地工具汇合）
+server ──→ core:server / core:server-api / core:runtime / core:agent / core:kernel / core:session / core:flow / core:automation / core:database / core:datastore / core:network / core:repository / core:tools / core:plugin / core:knowledge / core:workenv / core:memory / core:skill （纯 JVM 无头桌面/云端服务装配）
+core:server ──→ core:server-api + core:domain + core:model （Ktor Server CIO 薄壳，不依赖执行/仓储实现）
+core:remote ──→ core:server-api + core:domain + core:model （OkHttp + SSE 远端实现与 BackendRouter）
 feature/* ──→ core:domain       （仓库接口 + ChatSelection + 领域模型）
           ──→ core:model        （领域模型）
           ──→ core:designsystem （主题 / 组件 / 图标）
@@ -131,23 +152,28 @@ app / feature:chat / feature:workenv ──→ core:editor （公共文本编辑
 core:editor ──→ core:model + core:highlight + core:designsystem
 feature/chat ──→ core:a2ui         （A2UI 愈合器）；执行、投影、交互与流程进度走 core:domain 端口
 feature/* ✗──→ app / 其它 feature（禁止反向 / 禁止 feature 间互依赖）
-core:repository ──→ core:domain            （实现接口）
-               ──→ core:database/datastore/network （可用的数据叶子）
-core:network ──→ core:model + core:domain  （实现接口 + 用模型）
+core:repository ──→ core:domain            （纯 JVM：实现全部仓储接口 + repositoryCoreModule）
+               ──→ core:database/datastore/network/session （跨平台数据叶子）
+core:repository-android ──→ core:repository + core:database + core:datastore + core:network （Android 适配壳：Keystore/SP 镜像/媒体·定位适配/repositoryModule）
+core:network ──→ core:model + core:domain  （纯 JVM：实现接口 + 用模型 + 消费 PlatformMediaCodec）
 core:session ──→ core:model + core:domain  （实现会话日志：写口/读口；Kotlin JVM 零 Android，见 §12）
 core:agent ──→ core:model + core:domain + core:session + core:a2ui （主循环状态机 + 端口；纯 JVM，见 §13）
 core:kernel ──→ core:model + core:domain + core:session + core:agent （run 级调度壳：会话串行/跨会话并行/取消/observe；纯 JVM，见 §14）
-core:runtime ──→ core:model + core:domain + core:session + core:agent + core:kernel + core:flow
+core:runtime ──→ core:model + core:domain + core:session + core:agent + core:kernel + core:flow （纯 JVM，无 Android 依赖）
 core:flow ──→ core:model + core:agent （流程引擎：DAG 链调度，节点协作与历史取段经 FlowCollabRunner/FlowHistorySource 宿主注入）
 feature:pets ──→ core:audio + core:live2d （语音与本地 Live2D 渲染；会话和绑定通过 domain 端口）
 core:audio ──→ core:model + core:domain （音频设备、语音控制器及播放响度）
 core:live2d ──→ 无内部模块 （Android NDK / CMake + 既有 JNI ABI）
-core:automation ──→ core:model + core:domain （触发、派发与记录；任务体经 TaskRunner 接口接入）
-core:plugin ──→ core:domain （Jetpack JavaScriptEngine 跨进程 V8 沙箱 + manifest/manager/插件工具：android-library，外部坐标 androidx.javascriptengine:javascriptengine + kotlinx-serialization/coroutines；成品 → design/docs/插件宿主API实现.md）
-core:tools ──→ core:model + core:domain    （实现接口 + 用模型：MCP/本地工具引擎）
-core:browser ──→ core:model + core:domain + core:tools （Tool 契约、WebGrab URL 规范化和 WebView 释放；app 装配工具组和 Activity 宿主）
-core:knowledge ──→ core:model + core:domain （实现知识库两接口；Room 独立桶 knowledge.db 自持，不碰主库）
-core:workenv ──→ core:model + core:domain （实现工作环境接口：WorkEnv/WorkEnvFile 已落地 + LinuxEnv M2 T14 落地；存储 = filesDir/workenv 目录树即真相，无 Room、不碰主库）
+core:automation ──→ core:model + core:domain （纯 JVM：触发、派发与记录；任务体经 TaskRunner 接口接入）
+core:plugin ──→ core:domain （纯 JVM：NodeJsSandboxEngine + PluginJsRpc + manifest/manager/WS 托管/插件工具；成品 → design/docs/插件宿主API实现.md）
+core:plugin-android ──→ core:plugin （Android 适配壳：AndroidJsSandboxEngine + androidx.javascriptengine + 真机 androidTest）
+core:tools ──→ core:model + core:domain    （纯 JVM：MCP/本地工具引擎 + HttpWebPageFetcher + WebGrab 公共纯逻辑与 classpath turndown.js）
+core:tools-android ──→ core:tools + core:model + core:domain （Android 适配壳：WebGrab/Google WebView 抓页 + WebViewRelease + AndroidMediaCodec + toolAndroidModule）
+core:browser ──→ core:model + core:domain + core:tools + core:tools-android （Tool 契约、WebGrab 管线与 WebView 释放；app 装配工具组和 Activity 宿主）
+core:knowledge ──→ core:model + core:domain （KMP `android` + `jvm`：实现知识库两接口；Room 独立桶 knowledge.db 自持，FTS4/CJK 走 SQLiteConnection，ANN 走 AnnEngine 端口）
+core:knowledge-android ──→ core:knowledge （Android 适配壳：NDK/CMake USearch JNI + USearchEngine + knowledgeModule）
+core:workenv ──→ core:model + core:domain （纯 JVM 跨平台执行环境核心：统一端口 + 文件/搜索/后台作业/工具 + Linux/Windows 宿主机后端，无 Android 依赖）
+core:workenv-android ──→ core:workenv + core:model + core:domain （Android 适配壳：jniLibs/proot 装配/ExternalStorageAccess/workenvAndroidModule）
 core:memory ──→ core:model + core:domain （实现 MemoryRepository 与 MemoryConsolidationScheduler；自持 Room memory.db；文件按会话、助手、全局分域。注入池供 {{memory_*}}/{{profile_*}} 六个显式宏取值。）
 core:mobile ──→ core:model + core:domain （实现 MobileStatusRepository；AccessibilityService 薄壳 + MobileBridge + MobileUiTree 瘦身 XML + MobileCapture 视觉通道〔MediaProjection FGS〕+ MobileAdb ADB 通道〔Shizuku UserService，外部坐标 dev.rikka.shizuku〕+ mobile_* 二十件工具〔组 MOBILE_TOOL_ID，经 mobileTools(…) 汇入 app ToolCatalog；adb_shell 走 ASK 审批〕；服务未启用统一回引导错误，❌ 前缀归工具层；方案 = design/功能/MobileUse/方案.md）
 core:skill ──→ core:model + core:domain （实现 SkillRepository + skill/skill_list 工具：全局技能目录 filesDir/skills 文件系统即真相；Agent Skills 开放标准宽容子集 frontmatter；全文回传 = 显式注入零隐式管线；附属文件经 workenv skills/ 第三根读写、脚本经 workenv_shell 执行；方案 → design/功能/工具补全/方案.md D8 增补版 + 成品 = design/docs/技能实现.md）

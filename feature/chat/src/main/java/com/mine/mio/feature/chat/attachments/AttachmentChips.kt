@@ -9,17 +9,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,6 +39,7 @@ import com.mine.mio.core.designsystem.component.sharedElementTransition
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.mio.core.domain.repository.MediaRepository
@@ -55,14 +52,10 @@ import com.mine.mio.feature.chat.navigation.DraftImagePreviewRoute
 import java.io.File
 
 private val AttachmentGap = 8.dp
-private val DraftImageHeight = 96.dp
-private val DraftImageMinWidth = 56.dp
-private val DraftImageMaxWidth = 96.dp
-private val DraftImageCorner = 10.dp
-private val DraftFileMinWidth = 148.dp
-private val DraftFileMaxWidth = 224.dp
-private val DraftFileMinHeight = 72.dp
+private val DraftFileMinWidth = 140.dp
+private val DraftFileMaxWidth = 220.dp
 private val RemoveTouchSize = 48.dp
+private val RemoveFileButtonSize = 32.dp
 private val RemoveBadgeSize = 24.dp
 private val RemoveBadgeInset = 4.dp
 private val RemoveIconSize = 16.dp
@@ -81,6 +74,7 @@ internal fun AttachmentChips(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                 .padding(horizontal = AttachmentGap),
             horizontalArrangement = Arrangement.spacedBy(AttachmentGap),
+            verticalAlignment = Alignment.Bottom,
         ) {
             attachments.forEachIndexed { index, part ->
                 key(index, part) {
@@ -89,9 +83,7 @@ internal fun AttachmentChips(
                         is ChatMessagePart.Document -> AttachmentFileCard(
                             fileName = part.fileName,
                             sizeBytes = rememberAttachmentMetadata(part.url)?.sizeBytes,
-                            modifier = Modifier
-                                .widthIn(min = minOf(DraftFileMinWidth, fileMaxWidth), max = fileMaxWidth)
-                                .heightIn(min = DraftFileMinHeight),
+                            modifier = Modifier.widthIn(min = minOf(DraftFileMinWidth, fileMaxWidth), max = fileMaxWidth),
                             trailing = { RemoveFileButton { onRemove(index) } },
                         )
                         else -> Unit
@@ -114,10 +106,9 @@ private fun DraftImage(url: String, sessionId: String, index: Int, onRemove: () 
         DraftImagePreviewRoute(if (managed) url else Uri.fromFile(file).toString(), sessionId, index)
     }
     val size = image?.info?.size
-    val width = (DraftImageHeight * (size?.aspectRatio ?: 1f)).coerceIn(DraftImageMinWidth, DraftImageMaxWidth)
-    val shape = RoundedCornerShape(DraftImageCorner)
+    val shape = RoundedCornerShape(AttachmentThumbnailCorner)
     var thumbnail by remember(file) { mutableStateOf<Painter?>(null) }
-    Box(Modifier.width(width).height(DraftImageHeight)) {
+    Box(Modifier.attachmentThumbnailSize { size?.aspectRatio ?: 1f }) {
         MediaImageThumbnail(
             source = if (image?.deleted == true) null else image?.source ?: file.takeUnless { managed },
             description = stringResource(R.string.chat_attachment_preview_image),
@@ -161,10 +152,17 @@ private fun RemoveImageButton(onClick: () -> Unit, modifier: Modifier = Modifier
 
 @Composable
 private fun RemoveFileButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(RemoveTouchSize)) {
+    Box(
+        modifier = Modifier
+            .size(RemoveFileButtonSize)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
         Icon(
             imageVector = AppIcons.Close,
             contentDescription = stringResource(R.string.chat_attachment_remove_file),
+            tint = MaterialTheme.textColors.secondary,
             modifier = Modifier.size(RemoveIconSize),
         )
     }

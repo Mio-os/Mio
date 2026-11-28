@@ -29,7 +29,7 @@ class WorldBookViewModel(
                 fullBooks = books,
             )
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorldBookUiState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WorldBookUiState(loaded = false))
 
     // 新建空书落库，onCreated 回传整书（详情页首帧兜底快照）。
     fun onCreate(name: String, onCreated: (WorldBook) -> Unit = {}) = viewModelScope.launch {

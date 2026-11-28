@@ -22,14 +22,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.assertThrows
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
+import org.junit.jupiter.api.Test
 import okio.Buffer
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
 class ChatMediaUrlsTest {
     @Test
     fun optedInModelUsesExistingHttpsAndSignsOnlyEachUnresolvedImageOnce() = runBlocking {

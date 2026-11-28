@@ -78,7 +78,7 @@ internal fun PresetListContent(
                 )
             }
         },
-        contentScrollable = uiState.presets.isNotEmpty(),
+        contentScrollable = !uiState.loaded || uiState.presets.isNotEmpty(),
     ) {
         PresetBody(uiState = uiState, onPresetClick = onPresetClick, onMore = { menuFor = it })
     }
@@ -178,7 +178,12 @@ fun PresetBody(
     // true = 页签形态：本件自建滚动 + 悬浮页签条底部避让；独立页由 SettingsPage 骨架滚
     scrollable: Boolean = false,
 ) {
-    if (uiState.presets.isEmpty()) {
+    if (!uiState.loaded) {
+        com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
+            showSubtitle = false,
+            scrollable = scrollable,
+        )
+    } else if (uiState.presets.isEmpty()) {
         EmptyStateHint(
             text = stringResource(R.string.preset_empty),
             modifier = Modifier.fillMaxSize(),
@@ -191,6 +196,7 @@ fun PresetBody(
                 .then(
                     if (scrollable) {
                         Modifier
+                            .fillMaxSize()
                             .verticalScroll(rememberScrollState())
                             .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance)
                     } else {

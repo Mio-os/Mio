@@ -32,7 +32,7 @@ internal class KernelEventProjection(
                         val id = anchor(event.sessionId, event.replyId) ?: return@collect
                         writer.updateLiveStats(id, event.usage, event.stats)
                     }
-                    is AgentDisplayEvent.Failed -> errorEvents.tryEmit(event.message)
+                    is AgentDisplayEvent.Failed -> if (event.runId == null) errorEvents.tryEmit(event.message)
                 }
             }
         }

@@ -32,10 +32,7 @@ fun VideoProfilesScreen(onEdit: (String) -> Unit, vm: VideoProfilesViewModel = k
     val status by vm.status.collectAsStateWithLifecycle()
     var menuFor by remember { mutableStateOf<VideoProfile?>(null) }
     var deleteFor by remember { mutableStateOf<VideoProfile?>(null) }
-    Column {
-        status?.let { Text(it) }
-        ProfileList(profiles, onEdit, onMore = { menuFor = it })
-    }
+    ProfileList(profiles, status, onEdit, onMore = { menuFor = it })
     menuFor?.let { target ->
         EntityActionSheet(
             title = target.name,
@@ -69,14 +66,27 @@ fun VideoProfileTemplateDialog(vm: VideoProfilesViewModel, onCreate: (String) ->
 @Composable
 private fun ProfileList(
     rows: List<VideoProfile>?,
+    status: String?,
     onEdit: (String) -> Unit,
     onMore: (VideoProfile) -> Unit,
 ) {
     if (rows.isNullOrEmpty()) {
-        EmptyStateHint(
-            text = if (rows == null) "正在读取配置…" else "暂无",
-            modifier = Modifier.fillMaxSize(),
-        )
+        Column(modifier = Modifier.fillMaxSize()) {
+            status?.let {
+                Text(
+                    text = it,
+                    modifier = Modifier.padding(
+                        start = Dimens.pageSideInset,
+                        end = Dimens.pageSideInset,
+                        top = LocalSettingsTabsTopInset.current + Dimens.spacingS,
+                    ),
+                )
+            }
+            EmptyStateHint(
+                text = if (rows == null) "正在读取配置…" else "暂无",
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            )
+        }
         return
     }
     LazyColumn(
@@ -85,6 +95,9 @@ private fun ProfileList(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         modifier = Modifier.fillMaxSize(),
     ) {
+        status?.let { message ->
+            item(key = "status") { Text(message) }
+        }
         items(rows, key = { it.id }) { profile ->
             val template = VideoProfileTemplate.forProtocol(profile.protocol)
             val modelLabel = if (profile.protocol == VideoProtocol.COMFYUI) {
@@ -108,4 +121,4 @@ private fun ProfileList(
 
 @Preview
 @Composable
-private fun ProfileListPreview() = ProfileList(emptyList(), {}, {})
+private fun ProfileListPreview() = ProfileList(emptyList(), null, {}, {})

@@ -29,6 +29,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.mine.mio.core.designsystem.theme.Dimens
 
 // CardGroup 的实现件：条目模型 + DSL 收集器 + 三种条目渲染器（公共 API 留在 CardGroup.kt）。
@@ -209,6 +213,14 @@ internal fun CardGroupExpandableListItem(
             trailingContent = item.trailingContent,
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics {
+                    stateDescription = if (item.expanded) "已展开" else "已收起"
+                    if (item.expanded) {
+                        collapse { item.onExpandedChange(false); true }
+                    } else {
+                        expand { item.onExpandedChange(true); true }
+                    }
+                }
                 .clickable(
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,
