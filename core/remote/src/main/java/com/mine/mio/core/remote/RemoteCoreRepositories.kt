@@ -39,6 +39,7 @@ import com.mine.mio.core.server.api.UnfoldSummaryDto
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,24 +69,30 @@ internal class RemoteCachedFlow<T>(
 ) : Flow<T> {
     private val slot = MutableStateFlow<RemoteCacheSlot<T>>(RemoteCacheSlot.Unloaded)
     private val refreshLock = Mutex()
+    private val refreshSignal = Channel<Unit>(Channel.CONFLATED)
     private val watching = AtomicBoolean(false)
 
     fun prewarm() {
         ensureWatching()
         if (slot.value is RemoteCacheSlot.Unloaded) {
-            stream.scope.launch { refresh() }
+            refreshSignal.trySend(Unit)
         }
     }
 
     private fun ensureWatching() {
         if (!watching.compareAndSet(false, true)) return
         stream.scope.launch {
+            for (ignored in refreshSignal) {
+                refresh()
+            }
+        }
+        stream.scope.launch {
             stream.events
                 .filter { env ->
                     val ev = env.event
                     ev is ServerEvent.Invalidate && (ev.scope == scopeKey || ev.scope == InvalidateScopes.ALL)
                 }
-                .collect { refresh() }
+                .collect { refreshSignal.trySend(Unit) }
         }
     }
 

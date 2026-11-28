@@ -113,7 +113,6 @@ class StreamBlockEntryLayoutTest {
                 val scroll = remember { MessageScrollController(list, follow, touch) }
                 val anchor = remember { ListAnchor() }
                 val positions = remember { BodyReadPositions() }
-                val pageMotion = remember { PageRowMotion() }
                 val scope = rememberCoroutineScope()
                 val view = LocalView.current
                 val semantics = (view as RootForTest).semanticsOwner
@@ -180,7 +179,7 @@ class StreamBlockEntryLayoutTest {
                         scroll = scroll, innerPadding = padding, listAnchor = anchor,
                         probeSlot = 0, onJumpToBottom = {},
                         modifier = Modifier.onGloballyPositioned { listTop = it.positionInRoot().y },
-                        positions = positions, rows = rows, pageMotion = pageMotion, pagePending = false, coldTail = false,
+                        positions = positions, rows = rows, pagePending = false, coldTail = false,
                     ) {
                         messageItems(
                             messages, emptyMap(), generating = generating, config = config, skin = null, macroEvaluator = null,

@@ -185,10 +185,9 @@ class HomeAndPageFollowLayoutTest {
             val scroll = remember { MessageScrollController(list, follow, touch) }
             val scope = rememberCoroutineScope()
             val placement = remember { StreamTailPlacement(scroll, scope) }
-            val motion = remember { PageRowMotion() }
             val messages = fixture.messages
             val wanted = remember(messages) { messages.indices.map { MessageReadRow(it) } }
-            val window = rememberPageRowWindow(wanted, messages, list, motion, fixture.newerCount)
+            val window = rememberPageRowWindow(wanted, messages, list, fixture.newerCount)
             SideEffect {
                 fixture.list = list
                 fixture.follow = follow

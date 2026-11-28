@@ -16,8 +16,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 
@@ -133,6 +136,56 @@ class RemoteClientUnitTest {
         } finally {
             stream.close()
             server.stop(0)
+        }
+    }
+
+    @Test
+    fun `slow subscriber on ServerEventStream never blocks or drops events for live subscriber`() = runBlocking {
+        val client = RemoteHttpClient(
+            ServerNodeProfile(id = "local-unit", name = "LocalUnit", baseUrl = "http://127.0.0.1:1"),
+        )
+        val stream = ServerEventStream(client)
+        try {
+            val wedged = CompletableDeferred<Unit>()
+            val healthy = mutableListOf<ServerEventEnvelope>()
+            val done = CompletableDeferred<Unit>()
+
+            val slowJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                stream.events.collect { wedged.await() }
+            }
+            val fastJob = launch(start = CoroutineStart.UNDISPATCHED) {
+                stream.events.collect { env ->
+                    healthy += env
+                    if (env.event is ServerEvent.DisplayEnded) done.complete(Unit)
+                }
+            }
+
+            stream.dispatch(ServerEventEnvelope(1L, 1L, ServerEvent.DisplayStarted("s1", "r1")))
+            repeat(700) { idx ->
+                stream.dispatch(
+                    ServerEventEnvelope(
+                        seq = (idx + 2).toLong(),
+                        timestampMs = (idx + 2).toLong(),
+                        event = ServerEvent.DisplayParts(
+                            sessionId = "s1",
+                            replyId = "r1",
+                            parts = listOf(com.mine.mio.core.model.ChatMessagePart.Text("tok-$idx")),
+                        ),
+                    ),
+                )
+            }
+            stream.dispatch(ServerEventEnvelope(702L, 702L, ServerEvent.DisplayEnded("s1", "r1")))
+
+            withTimeout(2_000) { done.await() }
+            fastJob.cancel()
+            slowJob.cancel()
+
+            assertTrue(healthy.first().event is ServerEvent.DisplayStarted)
+            assertTrue(healthy.last().event is ServerEvent.DisplayEnded)
+            val lastParts = healthy.mapNotNull { it.event as? ServerEvent.DisplayParts }.last()
+            assertEquals("tok-699", (lastParts.parts.single() as com.mine.mio.core.model.ChatMessagePart.Text).content)
+        } finally {
+            stream.close()
         }
     }
 }

@@ -59,7 +59,6 @@ internal fun rememberPageScroll(
     touch: ListTouchFlag,
     input: MessageScrollInput,
     body: BodyPagingEdges,
-    motion: PageRowMotion,
     pagePending: Boolean,
     interaction: MessageInteractionState? = null,
 ): NestedScrollConnection {
@@ -70,7 +69,7 @@ internal fun rememberPageScroll(
     val latestRows by rememberUpdatedState(rows)
     val pending by rememberUpdatedState(pagePending)
     val scope = rememberCoroutineScope()
-    return remember(state, touch, input, body, motion, interaction) {
+    return remember(state, touch, input, body, interaction) {
         object : NestedScrollConnection {
             private val intent = PageScrollIntent()
             private var gesture = touch.gestureSerial
@@ -89,7 +88,6 @@ internal fun rememberPageScroll(
                 val moved = state.firstVisibleItemIndex != indexBefore || state.firstVisibleItemScrollOffset != offsetBefore
                 val userInput = input.userInputInPacket
                 val ownConsumed = if (userInput) input.consumedInPacket else if (moved) consumed.y else 0f
-                motion.record(ownConsumed)
                 val delta = ownConsumed + available.y
                 if (delta == 0f) return Offset.Zero
                 val selection = interaction?.active as? MessageInteraction.Selecting

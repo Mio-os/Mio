@@ -36,10 +36,18 @@ internal fun MessageFollowEffect(scroll: MessageScrollController, probeSlot: Int
         }.collect { frame ->
             if (!frame.foreground) return@collect
             if (frame.newer) {
+                ChatScrollProbe.ev("followHold", slot = probeSlot) {
+                    "newer=true req=${frame.requested} mode=${frame.mode} uScr=${scroll.userScrolling} prog=${frame.scrolling} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset} tot=${frame.layout.totalItemsCount}"
+                }
                 if (!frame.requested) follow.startDetached()
                 return@collect
             }
-            if (frame.pendingRows || frame.recoveringHome) return@collect
+            if (frame.pendingRows || frame.recoveringHome) {
+                ChatScrollProbe.ev("followHold", slot = probeSlot) {
+                    "pend=${frame.pendingRows} rec=${frame.recoveringHome} req=${frame.requested} mode=${frame.mode} uScr=${scroll.userScrolling} prog=${frame.scrolling} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset} tot=${frame.layout.totalItemsCount}"
+                }
+                return@collect
+            }
             val layout = frame.layout
             val overhang = layout.lastItemOverhangPx(frame.padding) ?: return@collect
             // Resolve from the actual delivered geometry, once, after the saved source has
@@ -50,7 +58,8 @@ internal fun MessageFollowEffect(scroll: MessageScrollController, probeSlot: Int
             if (ProbeGate.ON) ChatScrollProbe.pass(probeSlot, list.firstVisibleItemIndex,
                 list.firstVisibleItemScrollOffset, layout.visibleItemsInfo.firstOrNull()?.offset ?: 0,
                 overhang, frame.touching, frame.scrolling, follow.isFollowing,
-                layout.visibleItemsInfo.size, layout.visibleItemsInfo.sumOf { it.size })
+                layout.visibleItemsInfo.size, layout.visibleItemsInfo.sumOf { it.size },
+                req = frame.requested, can = frame.canFollow, userScr = scroll.userScrolling, tot = layout.totalItemsCount)
             if (!frame.expanding && !frame.touching && !scroll.userScrolling) follow.onLayout(overhang)
             if (scroll.canFollow) scroll.maintainTail()
         }

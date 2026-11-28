@@ -175,28 +175,30 @@ internal class ChatGenerationHost(
             timelineUpdates.updates.collect { update ->
                 if (scopedSessionId != null && update.sessionId != scopedSessionId) return@collect
                 val replyId = update.replyId
-                // 先同步刷出窗口内最后 ≤16ms 增量，再重载与摘除（A12）。
+                // 先同步刷出窗口内最后 ≤16ms 增量，再异步重载与摘除，绝不阻塞 SSE 事件流（A12）。
                 replyId?.let(writer::flush)
-                try {
-                    sessions.reload(update.sessionId)
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (error: Throwable) {
-                    MineLog.w("ChatGenerationHost", "时间线失效重载失败", error)
-                    _errorEvents.tryEmit(error.message ?: "刷新消息失败")
-                }
-                if (replyId != null) {
-                    writer.remove(replyId)
-                    if (scopedSessionId == null) {
-                        runCatching {
-                            val prefs = settingsRepo.preferenceSettingsSnapshot()
-                            if (prefs.markdown) finalMarkdown.complete(update.sessionId, replyId, update.parts, prefs.latex)
-                            notifier.notifyDone(update.sessionId, update.parts)
-                        }
+                scope.launch {
+                    try {
+                        sessions.reload(update.sessionId)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (error: Throwable) {
+                        MineLog.w("ChatGenerationHost", "时间线失效重载失败", error)
+                        _errorEvents.tryEmit(error.message ?: "刷新消息失败")
                     }
-                } else if (!commands.busy(update.sessionId)) {
-                    // SSE 断线重连 Invalidate(ALL) 不带 replyId：若权威运行态已空闲，清空残留叠加层防永久锁死（C2）。
-                    writer.clearSession(update.sessionId)
+                    if (replyId != null) {
+                        writer.remove(replyId)
+                        if (scopedSessionId == null) {
+                            runCatching {
+                                val prefs = settingsRepo.preferenceSettingsSnapshot()
+                                if (prefs.markdown) finalMarkdown.complete(update.sessionId, replyId, update.parts, prefs.latex)
+                                notifier.notifyDone(update.sessionId, update.parts)
+                            }
+                        }
+                    } else if (update.reconcileIdle && !commands.busy(update.sessionId)) {
+                        // 仅在 SSE 重连已拿到权威空闲快照时才清残留叠加层；普通消息失效（如用户消息刚落库）绝不误杀在飞气泡（C2）。
+                        writer.clearSession(update.sessionId)
+                    }
                 }
             }
         }

@@ -43,7 +43,6 @@ internal fun MessageListBody(
     contentTopInset: Dp = 0.dp,
     positions: BodyReadPositions,
     rows: List<MessageReadRow>,
-    pageMotion: PageRowMotion,
     pagePending: Boolean,
     coldTail: Boolean,
     hasOlder: Boolean = false,
@@ -59,7 +58,7 @@ internal fun MessageListBody(
     val touchFlag = scroll.touch
     val scrollInput = rememberMessageScrollInputModifier(scroll.input)
     val bodyPages = remember(positions) { BodyPagingEdges(positions) }
-    val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, scroll.input, bodyPages, pageMotion, pagePending, interaction)
+    val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, scroll.input, bodyPages, pagePending, interaction)
     val placed = remember(listState) { mutableStateOf(false) }
     val cacheEnabled = placed.value
     val cacheWindow = remember(cacheEnabled) {

@@ -174,7 +174,10 @@ internal fun TraceList(
         }
     }
     LaunchedEffect(visible.last().key) {
-        if (following && !list.isScrollInProgress) list.scrollToItem((totalCount - 1).coerceAtLeast(0), traceTailOffset)
+        if (following && !list.isScrollInProgress) {
+            list.scrollToItem((totalCount - 1).coerceAtLeast(0), traceTailOffset)
+            list.scrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+        }
     }
     LazyColumn(
         state = list,
