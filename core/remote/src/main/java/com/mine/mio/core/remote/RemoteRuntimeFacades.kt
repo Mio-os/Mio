@@ -294,11 +294,11 @@ internal class RemoteRuntimeTimelineUpdates(
                         val parts = rid?.let { latestPartsByReply.remove(it) }.orEmpty()
                         emit(RuntimeTimelineUpdate(targetId, rid, parts))
                     }
-                    // SSE 断线重连后先拉齐权威快照（确保 hub.isRunning 反映服务端真实状态）再通知重载并清残留 _live（C2）。
+                    // SSE 断线重连后先拉齐权威快照（仅当成功拿到服务端快照时才允许 reconcileIdle 清理残留 _live，C2）。
                     ev.scope == InvalidateScopes.ALL -> {
                         hub.watchedSessionIds().forEach { sid ->
-                            hub.refreshSnapshot(sid)
-                            emit(RuntimeTimelineUpdate(sid))
+                            val refreshed = hub.refreshSnapshot(sid)
+                            emit(RuntimeTimelineUpdate(sid, reconcileIdle = refreshed))
                         }
                     }
                 }
@@ -406,7 +406,9 @@ internal class RemoteSessionTodoSource(
     private val hub: RemoteSessionHub,
 ) : SessionTodoSource {
     override fun list(sessionId: String): Flow<List<TodoItem>> = hub.observeTodos(sessionId)
-    override suspend fun preload(sessionId: String) = hub.refreshSnapshot(sessionId)
+    override suspend fun preload(sessionId: String) {
+        hub.refreshSnapshot(sessionId)
+    }
 }
 
 private fun RunViewDto.toDomain(): AgentRunView = AgentRunView(

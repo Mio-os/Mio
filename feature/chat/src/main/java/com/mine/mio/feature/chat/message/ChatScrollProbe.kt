@@ -67,11 +67,27 @@ internal object ChatScrollProbe {
     // 滚动链每布局帧一行（对拍主时间线）：idx/off = 首可见项，fo = 测量自述的首项落位（viewport 坐标，
     // 与逐气泡节点真实落位对拍——两者背离 = 测量与落位各说各话，跳变定谳的关键读数），
     // ov = 末可见项探出锚线，vis = 可见项数，sum = 可见项高度合计
-    fun pass(slot: Int, idx: Int, off: Int, fo: Int, ov: Float, touch: Boolean, prog: Boolean, following: Boolean, vis: Int, sum: Int) {
+    fun pass(
+        slot: Int,
+        idx: Int,
+        off: Int,
+        fo: Int,
+        ov: Float,
+        touch: Boolean,
+        prog: Boolean,
+        following: Boolean,
+        vis: Int,
+        sum: Int,
+        req: Boolean = false,
+        can: Boolean = false,
+        userScr: Boolean = false,
+        tot: Int = 0,
+    ) {
         if (!ProbeGate.ON) return
         append(
             "t=${SystemClock.elapsedRealtime()} s$slot pass idx=$idx off=$off fo=$fo ov=${ov.toInt()} " +
-                "touch=$touch prog=$prog mode=${if (following) "F" else "D"} vis=$vis sum=$sum",
+                "touch=$touch prog=$prog uScr=$userScr mode=${if (following) "F" else "D"} " +
+                "req=$req can=$can vis=$vis tot=$tot sum=$sum",
         )
     }
 

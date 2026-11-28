@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 
 internal fun Route.installCoreRoutes(
     services: MioServerServices,
@@ -49,17 +50,19 @@ internal fun Route.installCoreRoutes(
     sessionBridge: SessionLiveBridge? = null,
 ) {
     sse("/events") {
-        // 单锁串行写帧：杜绝 15s 心跳协程与事件收集协程并发写同一条 Ktor CIO SSE 流导致通道断开。
+        // 单锁串行写帧 + 15s 写超时：杜绝心跳与业务帧并发写坏流，并快速剔除半开僵死移动 TCP 连接。
         val sendMutex = Mutex()
         suspend fun pushFrame(event: String, envelope: ServerEventEnvelope, id: String? = null) {
             sendMutex.withLock {
-                send(
-                    ServerSentEvent(
-                        data = ServerProtocol.json.encodeToString(envelope),
-                        event = event,
-                        id = id,
-                    ),
-                )
+                withTimeout(15_000L) {
+                    send(
+                        ServerSentEvent(
+                            data = ServerProtocol.json.encodeToString(envelope),
+                            event = event,
+                            id = id,
+                        ),
+                    )
+                }
             }
         }
         sessionBridge?.onSseClientConnected()

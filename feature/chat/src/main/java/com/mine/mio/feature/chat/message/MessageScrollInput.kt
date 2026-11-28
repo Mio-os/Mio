@@ -81,12 +81,20 @@ internal class MessageScrollInput(
             val away = nextIndex < index || nextIndex == index && nextOffset < offset
             index = nextIndex
             offset = nextOffset
-            if (!moved) { moved = true; movingTransactions++ }
+            if (!moved) {
+                moved = true
+                movingTransactions++
+                ChatScrollProbe.ev("inp moveStart") { "tx=$movingTransactions idx=$index off=$offset away=$away" }
+            }
             onUserMove(away)
         }
 
         fun close() {
-            if (moved) { moved = false; movingTransactions-- }
+            if (moved) {
+                moved = false
+                movingTransactions--
+                ChatScrollProbe.ev("inp moveClose") { "tx=$movingTransactions idx=$index off=$offset" }
+            }
         }
     }
 
@@ -99,6 +107,9 @@ internal class MessageScrollInput(
             // onPreFling/onPostFling run in the initiating coroutine. A cancelled older fling
             // cannot release the movement owned by a newer gesture's different Job.
             val inherited = flings[currentCoroutineContext()[Job]]
+            if (outer) ChatScrollProbe.ev("inp scrollIn") {
+                "prio=$scrollPriority inh=${inherited != null} tx=$movingTransactions idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
+            }
             target.scroll(scrollPriority) {
                 val movement = if (scrollPriority == MutatePriority.UserInput) Movement() else inherited
                 if (scrollPriority == MutatePriority.UserInput) actionSerial++
@@ -118,6 +129,9 @@ internal class MessageScrollInput(
                     block(observed)
                 } finally {
                     if (movement !== inherited) movement?.close()
+                    if (outer) ChatScrollProbe.ev("inp scrollOut") {
+                        "prio=$scrollPriority inh=${inherited != null} tx=$movingTransactions idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
+                    }
                 }
             }
         }
@@ -148,8 +162,10 @@ internal class MessageScrollInput(
             currentCoroutineContext()[Job]?.let { job ->
                 val movement = Movement()
                 flings[job] = movement
-                job.invokeOnCompletion {
+                ChatScrollProbe.ev("inp preFling") { "vy=${available.y.toInt()} flings=${flings.size} tx=$movingTransactions" }
+                job.invokeOnCompletion { cause ->
                     if (flings[job] === movement) flings.remove(job)?.close()
+                    ChatScrollProbe.ev("inp flingComplete") { "cause=${cause?.javaClass?.simpleName} flings=${flings.size} tx=$movingTransactions" }
                 }
             }
             return Velocity.Zero
@@ -157,6 +173,7 @@ internal class MessageScrollInput(
 
         override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
             currentCoroutineContext()[Job]?.let { job -> flings.remove(job)?.close() }
+            ChatScrollProbe.ev("inp postFling") { "cy=${consumed.y.toInt()} ay=${available.y.toInt()} flings=${flings.size} tx=$movingTransactions" }
             return Velocity.Zero
         }
     }

@@ -128,12 +128,13 @@ class ReadWindowTest {
     }
 
     @Test
-    fun rowAcknowledgementAllowsGestureMotionButRejectsAnIndexFallbackOrJump() {
-        val before = listOf(LaidPageRow("old", 0, 10, 100))
+    fun rowAlignmentAcceptsMatchingKeysAndRejectsCountOrIndexMismatch() {
         val keys = listOf("new", "old")
-        assertTrue(pageRowsStayedInPlace(before, listOf(LaidPageRow("old", 1, 34, 100)), keys, 24, 200))
-        assertFalse(pageRowsStayedInPlace(before, listOf(LaidPageRow("old", 1, 49, 100)), keys, 24, 200))
-        assertFalse(pageRowsStayedInPlace(before, listOf(LaidPageRow("new", 0, 34, 100)), keys, 24, 200))
+        assertTrue(pageRowsAligned(2, listOf(1 to "old"), keys))
+        assertTrue(pageRowsAligned(2, listOf(0 to "new", 1 to "old"), keys))
+        assertFalse(pageRowsAligned(1, listOf(0 to "old"), keys))
+        assertFalse(pageRowsAligned(2, listOf(0 to "old"), keys))
+        assertFalse(pageRowsAligned(2, emptyList(), keys))
     }
 
     @Test

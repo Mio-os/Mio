@@ -223,13 +223,20 @@ internal class RemotePluginStore(
     private val _brokenPlugins = MutableStateFlow<List<BrokenPlugin>>(emptyList())
     override val brokenPlugins: StateFlow<List<BrokenPlugin>> = _brokenPlugins.asStateFlow()
 
+    private val refreshSignal = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
     init {
         scope.launch {
-            refreshNow()
+            refreshSignal.trySend(Unit)
+            for (ignored in refreshSignal) {
+                refreshNow()
+            }
+        }
+        scope.launch {
             stream.events.collect { env ->
                 val inv = env.event as? ServerEvent.Invalidate ?: return@collect
                 if (inv.scope == InvalidateScopes.PLUGINS || inv.scope == InvalidateScopes.ALL) {
-                    refreshNow()
+                    refreshSignal.trySend(Unit)
                 }
             }
         }
@@ -376,13 +383,20 @@ internal class RemotePluginRuntimeStatusProvider(
     private val _statuses = MutableStateFlow<Map<String, PluginRuntimeStatus>>(emptyMap())
     override val statuses: StateFlow<Map<String, PluginRuntimeStatus>> = _statuses.asStateFlow()
 
+    private val refreshSignal = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
     init {
         scope.launch {
-            refreshNow()
+            refreshSignal.trySend(Unit)
+            for (ignored in refreshSignal) {
+                refreshNow()
+            }
+        }
+        scope.launch {
             stream.events.collect { env ->
                 val inv = env.event as? ServerEvent.Invalidate ?: return@collect
                 if (inv.scope == InvalidateScopes.PLUGINS || inv.scope == InvalidateScopes.ALL) {
-                    refreshNow()
+                    refreshSignal.trySend(Unit)
                 }
             }
         }

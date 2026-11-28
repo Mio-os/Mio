@@ -94,4 +94,41 @@ class ServerEventBusOrderingTest {
             bus.close()
         }
     }
+
+    @Test
+    fun wedgedSlowSubscriberNeverBlocksHealthySubscriber() = runBlocking {
+        val bus = ServerEventBus()
+        try {
+            val wedgedForever = CompletableDeferred<Unit>()
+            val healthyReceived = mutableListOf<ServerEventEnvelope>()
+            val healthyDone = CompletableDeferred<Unit>()
+
+            val slowCollector = launch(start = CoroutineStart.UNDISPATCHED) {
+                bus.events.collect { wedgedForever.await() }
+            }
+            val healthyCollector = launch(start = CoroutineStart.UNDISPATCHED) {
+                bus.events.collect { env ->
+                    healthyReceived += env
+                    if (env.event is ServerEvent.DisplayEnded) healthyDone.complete(Unit)
+                }
+            }
+
+            bus.publish(ServerEvent.DisplayStarted("s1", "r1"))
+            repeat(700) { idx ->
+                bus.publish(ServerEvent.DisplayParts("s1", "r1", listOf(ChatMessagePart.Text("part-$idx"))))
+            }
+            bus.publish(ServerEvent.DisplayEnded("s1", "r1"))
+
+            withTimeout(2_000) { healthyDone.await() }
+            healthyCollector.cancel()
+            slowCollector.cancel()
+
+            assertTrue(healthyReceived.first().event is ServerEvent.DisplayStarted)
+            assertTrue(healthyReceived.last().event is ServerEvent.DisplayEnded)
+            val lastParts = healthyReceived.mapNotNull { it.event as? ServerEvent.DisplayParts }.last()
+            assertEquals("part-699", (lastParts.parts.single() as ChatMessagePart.Text).content)
+        } finally {
+            bus.close()
+        }
+    }
 }

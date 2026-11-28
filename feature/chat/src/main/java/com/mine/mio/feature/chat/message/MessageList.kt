@@ -116,12 +116,6 @@ fun MessageList(
     } else {
         rememberLazyListState(initial.index, initial.offset)
     }
-    val pageMotion = remember(listState) { PageRowMotion() }
-    val pageWindow = rememberPageRowWindow(plannedRows, messages, listState, pageMotion, newerCount)
-    val rows = pageWindow.rows
-    if (config.markdownEnabled && prepared.isEmpty()) {
-        PreheatSkinnedBodyWindow(listState, messages, rows, skin, macroEvaluator?.contextStamp.orEmpty(), config.latexEnabled, newerCount, generating)
-    }
     val scope = rememberCoroutineScope()
     val followState = remember {
         FollowState(
@@ -134,6 +128,14 @@ fun MessageList(
     }
     val touchFlag = remember { ListTouchFlag() }
     val scroll = remember(listState, followState) { MessageScrollController(listState, followState, touchFlag) }
+    val pageWindow = rememberPageRowWindow(
+        plannedRows, messages, listState, newerCount,
+        fastForward = scroll.requestedBottom && newerCount == 0,
+    )
+    val rows = pageWindow.rows
+    if (config.markdownEnabled && prepared.isEmpty()) {
+        PreheatSkinnedBodyWindow(listState, messages, rows, skin, macroEvaluator?.contextStamp.orEmpty(), config.latexEnabled, newerCount, generating)
+    }
     val ttsController = LocalTtsPlayback.current
     val ttsState = ttsController?.state?.collectAsStateWithLifecycle()?.value
 
@@ -207,16 +209,21 @@ fun MessageList(
         scroll = scroll,
         innerPadding = innerPadding, contentTopInset = contentTopInset,
         listAnchor = listAnchor, probeSlot = probeSlot, positions = positions,
-        rows = rows, coldTail = coldTail, pageMotion = pageMotion, pagePending = pageWindow.pending,
+        rows = rows, coldTail = initial.offset == TailScrollOffset, pagePending = pageWindow.pending,
         hasOlder = hasOlder, hasNewer = newerCount > 0, loadingOlder = loadingOlder, onLoadPage = onLoadPage,
         onWarmPages = { earlier ->
             onWarmPages(earlier)
             restoredPages?.warm(scope, earlier)
         },
         onJumpToBottom = {
-            ChatScrollProbe.ev("fab onClick")
+            ChatScrollProbe.ev("fab onClick") {
+                "newer=$newerCount pend=${pageWindow.pending} req=${scroll.requestedBottom} mode=${scroll.follow.mode} uScr=${scroll.userScrolling} prog=${listState.isScrollInProgress} rows=${rows.size}/${plannedRows.size} msgs=${messages.size} idx=${listState.firstVisibleItemIndex} off=${listState.firstVisibleItemScrollOffset}"
+            }
             scope.launch { scroll.jumpToBottom() }
-            if (newerCount > 0) onJumpToLatest()
+            if (newerCount > 0) {
+                ChatScrollProbe.ev("fab jumpToLatest") { "newer=$newerCount" }
+                onJumpToLatest()
+            }
         },
         modifier = modifier,
         interaction = interaction,

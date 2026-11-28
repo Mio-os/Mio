@@ -41,6 +41,9 @@ internal class MessageScrollController(
         expansions.clear()
         follow.follow()
         requestedBottom = true
+        ChatScrollProbe.ev("ctrl requestBottom") {
+            "fg=$foreground newer=$hasNewer pend=$rowsPending rec=$recoveringHome uScr=$userScrolling prog=${list.isScrollInProgress} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset} tot=${list.layoutInfo.totalItemsCount}"
+        }
     }
 
     // 显式回底指令（点击回底 FAB / 发送新消息）：以同级 UserInput 抢占 LazyListState 互斥锁，
@@ -50,25 +53,42 @@ internal class MessageScrollController(
         requestBottom()
         if (!foreground) return
         if (hasNewer || rowsPending || recoveringHome) {
+            ChatScrollProbe.ev("ctrl jumpWait") {
+                "newer=$hasNewer pend=$rowsPending rec=$recoveringHome uScr=$userScrolling prog=${list.isScrollInProgress}"
+            }
             stopActiveFling()
             return
+        }
+        ChatScrollProbe.ev("ctrl jumpEnter") {
+            "req=$requestedBottom uScr=$userScrolling prog=${list.isScrollInProgress} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
         }
         list.scrollOrYield {
             scroll(MutatePriority.UserInput) {
                 val layout = list.layoutInfo
+                ChatScrollProbe.ev("ctrl jumpSnap") {
+                    "tot=${layout.totalItemsCount} req=$requestedBottom idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
+                }
                 if (layout.totalItemsCount > 0 && requestedBottom) {
-                    LazyLayoutScrollScope(list, this).snapToItem(layout.totalItemsCount - 1, TailScrollOffset)
+                    snapToTail(layout.totalItemsCount - 1)
                     requestedBottom = false
+                    ChatScrollProbe.ev("ctrl jumpDone") {
+                        "idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
+                    }
                 }
             }
+        }
+        ChatScrollProbe.ev("ctrl jumpExit") {
+            "req=$requestedBottom uScr=$userScrolling prog=${list.isScrollInProgress} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
         }
     }
 
     suspend fun stopActiveFling() {
         if (!list.isScrollInProgress && !userScrolling) return
+        ChatScrollProbe.ev("ctrl stopFling") { "prog=${list.isScrollInProgress} uScr=$userScrolling" }
         list.scrollOrYield {
             scroll(MutatePriority.UserInput) {}
         }
+        ChatScrollProbe.ev("ctrl stopFlingDone") { "prog=${list.isScrollInProgress} uScr=$userScrolling" }
     }
 
     fun read() {
@@ -107,7 +127,11 @@ internal class MessageScrollController(
     val input = MessageScrollInput(list, touch) { away ->
         expansions.clear()
         if (away) requestedBottom = false
-        list.layoutInfo.lastItemOverhangPx(bottomPadding)?.let { follow.onUserScroll(it, away) }
+        val ov = list.layoutInfo.lastItemOverhangPx(bottomPadding)
+        ov?.let { follow.onUserScroll(it, away) }
+        ChatScrollProbe.ev("ctrl userMove") {
+            "away=$away req=$requestedBottom mode=${follow.mode} ov=${ov?.toInt()} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
+        }
     }
 
     private suspend fun mutate(block: suspend ScrollScope.() -> Unit) {
@@ -123,13 +147,20 @@ internal class MessageScrollController(
     suspend fun maintainTail() {
         val distance = list.layoutInfo.lastItemOverhangPx(bottomPadding) ?: return
         if (!requestedBottom && distance <= 0.5f) return
+        ChatScrollProbe.ev("ctrl maintain") {
+            "req=$requestedBottom dist=${distance.toInt()} can=$canFollow prog=${list.isScrollInProgress} uScr=$userScrolling touch=${touch.touching} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset} tot=${list.layoutInfo.totalItemsCount}"
+        }
         mutate {
             val layout = list.layoutInfo
             val overhang = layout.lastItemOverhangPx(bottomPadding) ?: return@mutate
             if (requestedBottom || !overhang.isFinite()) {
-                LazyLayoutScrollScope(list, this).snapToItem(layout.totalItemsCount - 1, TailScrollOffset)
+                ChatScrollProbe.ev("ctrl maintainSnap") {
+                    "req=$requestedBottom ov=${overhang.toInt()} tot=${layout.totalItemsCount}"
+                }
+                snapToTail(layout.totalItemsCount - 1)
                 requestedBottom = false
             } else if (overhang > 0.5f) {
+                ChatScrollProbe.ev("ctrl maintainBy") { "ov=${overhang.toInt()}" }
                 scrollBy(overhang)
             }
         }
@@ -145,10 +176,20 @@ internal class MessageScrollController(
                 val last = layout.visibleItemsInfo.lastOrNull()
                 val index = last?.index?.takeIf { it == layout.totalItemsCount - 1 && ownsTail(last.key) }
                 present()
-                if (index != null) LazyLayoutScrollScope(list, this).snapToItem(index, TailScrollOffset)
+                if (index != null) snapToTail(index)
             }
         } finally {
             present()
         }
+    }
+
+    // 先以超大偏移量出真实末底的精确 (index, offset)，再以该精确坐标立即重测一次将 scrollBackAmount 归零。
+    // 规避 Compose Foundation 1.13.0 在 SharedTransitionLayout (LookaheadScope) 下免重测快路径
+    // copyWithScrollDeltaWithoutRemeasure 原样拷贝旧 scrollBackAmount 导致 10^9 px 回弹弹簧锁死画面。
+    @OptIn(ExperimentalFoundationApi::class)
+    private fun ScrollScope.snapToTail(lastIndex: Int) {
+        val scope = LazyLayoutScrollScope(list, this)
+        scope.snapToItem(lastIndex, TailScrollOffset)
+        scope.snapToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
     }
 }

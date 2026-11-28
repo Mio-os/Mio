@@ -7,41 +7,91 @@ import com.mine.mio.core.domain.session.RuntimeTimelineUpdates
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.ServerEventEnvelope
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
+// 服务端单一权威事件总线（按订阅者隔离的有序队列）：
+// - 每个 SSE 客户端独享独立有序队列，彻底消灭 SharedFlow(SUSPEND) 中「单个慢/半开移动连接拖死全服 SSE」；
+// - 队列内按 (sessionId, replyId) 在同一生命周期段内就地合并高频 DisplayParts/DisplayStats，
+//   生命周期关键事件（Started/Ended/Failed/Terminal/Invalidate/LiveState/Approvals/Permission 等）永不丢弃；
+// - 单个僵死订阅者队列超限时仅驱逐该死连接，不影响其他健康客户端。
 class ServerEventBus(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    private val seq = AtomicLong(0L)
-    private val _events = MutableSharedFlow<ServerEventEnvelope>(extraBufferCapacity = 512)
-    val events: SharedFlow<ServerEventEnvelope> = _events.asSharedFlow()
+    private class Subscriber {
+        private val lock = Any()
+        private val queue = ArrayDeque<ServerEventEnvelope>()
+        private var evicted = false
+        val signal = Channel<Unit>(Channel.CONFLATED)
 
-    // 单一有序溢出兜底队列：常态直接同步 tryEmit（零异步延迟）；当下游慢消费导致缓冲满时，
-    // 严格按全局 seq 顺序入队并在同段内就地合并高频 DisplayParts/DisplayStats，关键事件永不丢弃。
-    private val queueLock = Any()
-    private val overflowQueue = ArrayDeque<ServerEventEnvelope>()
-    private val drainSignal = Channel<Unit>(Channel.CONFLATED)
-    private val drainScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    init {
-        drainScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            for (ignored in drainSignal) {
-                while (true) {
-                    val next = synchronized(queueLock) { overflowQueue.removeFirstOrNull() } ?: break
-                    _events.emit(next)
+        fun enqueue(envelope: ServerEventEnvelope) {
+            var shouldClose = false
+            synchronized(lock) {
+                if (evicted) return
+                if (!coalesceTailLocked(queue, envelope)) {
+                    if (queue.size >= MAX_SUBSCRIBER_QUEUE) {
+                        evicted = true
+                        queue.clear()
+                        shouldClose = true
+                    } else {
+                        queue.addLast(envelope)
+                    }
                 }
             }
+            if (shouldClose) {
+                signal.close()
+            } else {
+                signal.trySend(Unit)
+            }
+        }
+
+        fun poll(): ServerEventEnvelope? = synchronized(lock) { queue.removeFirstOrNull() }
+
+        fun isEvicted(): Boolean = synchronized(lock) { evicted }
+
+        fun close() {
+            synchronized(lock) {
+                evicted = true
+                queue.clear()
+            }
+            signal.close()
+        }
+    }
+
+    private val seq = AtomicLong(0L)
+    private val closed = AtomicBoolean(false)
+    private val subscribers = CopyOnWriteArrayList<Subscriber>()
+
+    val events: Flow<ServerEventEnvelope> = flow {
+        if (closed.get()) return@flow
+        val sub = Subscriber()
+        subscribers.add(sub)
+        try {
+            while (true) {
+                while (true) {
+                    val next = sub.poll() ?: break
+                    emit(next)
+                }
+                if (sub.isEvicted() || closed.get()) break
+                val got = sub.signal.receiveCatching()
+                if (got.isClosed) {
+                    while (true) {
+                        val next = sub.poll() ?: break
+                        emit(next)
+                    }
+                    break
+                }
+            }
+        } finally {
+            subscribers.remove(sub)
+            sub.close()
         }
     }
 
@@ -51,39 +101,11 @@ class ServerEventBus(
             timestampMs = clock(),
             event = event,
         )
-        var needsDrain = false
-        synchronized(queueLock) {
-            if (overflowQueue.isEmpty() && _events.tryEmit(envelope)) {
-                return envelope
-            }
-            if (!coalesceOverflowLocked(envelope)) {
-                overflowQueue.addLast(envelope)
-            }
-            needsDrain = true
+        if (closed.get()) return envelope
+        for (sub in subscribers) {
+            sub.enqueue(envelope)
         }
-        if (needsDrain) drainSignal.trySend(Unit)
         return envelope
-    }
-
-    private fun coalesceOverflowLocked(incoming: ServerEventEnvelope): Boolean {
-        val ev = incoming.event
-        if (ev !is ServerEvent.DisplayParts && ev !is ServerEvent.DisplayStats) return false
-        val sessionId = if (ev is ServerEvent.DisplayParts) ev.sessionId else (ev as ServerEvent.DisplayStats).sessionId
-        val replyId = if (ev is ServerEvent.DisplayParts) ev.replyId else (ev as ServerEvent.DisplayStats).replyId
-        for (i in overflowQueue.lastIndex downTo 0) {
-            val existing = overflowQueue[i].event
-            if (existing.sessionIdOrNull() != sessionId) continue
-            if (existing.isLifecycleBarrier()) return false
-            if (ev is ServerEvent.DisplayParts && existing is ServerEvent.DisplayParts && existing.replyId == replyId) {
-                overflowQueue[i] = incoming
-                return true
-            }
-            if (ev is ServerEvent.DisplayStats && existing is ServerEvent.DisplayStats && existing.replyId == replyId) {
-                overflowQueue[i] = incoming
-                return true
-            }
-        }
-        return false
     }
 
     fun invalidate(scope: String, id: String? = null, replyId: String? = null) {
@@ -111,8 +133,35 @@ class ServerEventBus(
     }
 
     fun close() {
-        drainSignal.close()
-        drainScope.cancel()
+        if (!closed.compareAndSet(false, true)) return
+        val active = subscribers.toList()
+        subscribers.clear()
+        active.forEach { it.close() }
+    }
+
+    private companion object {
+        const val MAX_SUBSCRIBER_QUEUE = 2048
+
+        fun coalesceTailLocked(queue: ArrayDeque<ServerEventEnvelope>, incoming: ServerEventEnvelope): Boolean {
+            val ev = incoming.event
+            if (ev !is ServerEvent.DisplayParts && ev !is ServerEvent.DisplayStats) return false
+            val sessionId = if (ev is ServerEvent.DisplayParts) ev.sessionId else (ev as ServerEvent.DisplayStats).sessionId
+            val replyId = if (ev is ServerEvent.DisplayParts) ev.replyId else (ev as ServerEvent.DisplayStats).replyId
+            for (i in queue.lastIndex downTo 0) {
+                val existing = queue[i].event
+                if (existing.sessionIdOrNull() != sessionId) continue
+                if (existing.isLifecycleBarrier()) return false
+                if (ev is ServerEvent.DisplayParts && existing is ServerEvent.DisplayParts && existing.replyId == replyId) {
+                    queue[i] = incoming
+                    return true
+                }
+                if (ev is ServerEvent.DisplayStats && existing is ServerEvent.DisplayStats && existing.replyId == replyId) {
+                    queue[i] = incoming
+                    return true
+                }
+            }
+            return false
+        }
     }
 }
 

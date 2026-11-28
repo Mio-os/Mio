@@ -167,16 +167,17 @@ internal class RemoteSessionHub(
         b.todos.value = snapshot.todos
     }
 
-    suspend fun refreshSnapshot(sessionId: String) {
-        if (sessionId.isBlank()) return
-        runCatching {
+    suspend fun refreshSnapshot(sessionId: String): Boolean {
+        if (sessionId.isBlank()) return false
+        return runCatching {
             val snap = if ((boxes[sessionId]?.refs?.get() ?: 0) > 0) {
                 client.postEmpty<SessionSnapshotDto>("/sessions/${enc(sessionId)}/watch")
             } else {
                 client.get<SessionSnapshotDto>("/sessions/${enc(sessionId)}/snapshot")
             }
             applySnapshot(snap)
-        }
+            true
+        }.getOrDefault(false)
     }
 
     fun acquireWatch(sessionId: String): AutoCloseable {

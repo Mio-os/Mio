@@ -148,7 +148,7 @@ class PageInputSourceLayoutTest {
                 onLoadPage = { assertTrue(it); fixture.loaded++ },
                 onWarmPages = { assertTrue(it); fixture.warm++ },
                 touch = touch, input = scroll.input, body = remember { BodyPagingEdges(positions) },
-                motion = remember { PageRowMotion() }, pagePending = false,
+                pagePending = false,
             )
             SideEffect { fixture.list = list; fixture.scope = scope; fixture.inner = inner; fixture.scroll = scroll }
             val inputModifier = rememberMessageScrollInputModifier(scroll.input)

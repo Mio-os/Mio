@@ -1,3 +1,36 @@
+## 2026-11-28 · 根治 SharedTransitionLayout 下回底后上滑回闪与顶底狂闪（Compose Lookahead `scrollBackAmount` 透传死锁）
+
+- **真机探针取证与根因**：在真机 `ChatScroll` 探针日志中实锤：点击「回到底部」后，上滑前 5 帧正常移动，第 6 帧末项出屏触发 `forceRemeasure()` 时画面突然锁回底部（`y=-871`）、431ms 单帧组合全部 250 行闪到项 0 再闪回底部，约 1.2 秒后才以 `+1326 px/帧` 弹回上方。反编译 Jetpack Compose Foundation 1.13.0 字节码证实上游缺陷：`SharedTransitionLayout`（`LookaheadScope`）内用 `snapToItem(last, TailScrollOffset = Int.MAX_VALUE / 2)` 会把 `layoutInfo.scrollBackAmount` 置为约 `1.07e9 px`；`LazyListMeasureResult.copyWithScrollDeltaWithoutRemeasure` 在上滑免重测快路径中原样拷贝旧 `scrollBackAmount` 而不清零，导致每帧把 `10^9 px` 灌进 `LazyLayoutScrollDeltaBetweenPasses` 回弹弹簧，在首个条目出屏重测时把渲染层死死拉回底部并引发顶底狂闪。
+- **改了什么**：
+  - [MessageScrollController.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageScrollController.kt)：收口统一 `ScrollScope.snapToTail(lastIndex)`（覆盖 `jumpToBottom`、`maintainTail`、`placeAtTail`），先以 `TailScrollOffset` 量出真实末底的精确 `(firstVisibleItemIndex, firstVisibleItemScrollOffset)`，随即以该精确坐标再次 `snapToItem` 重测，当场把 `layoutInfo.scrollBackAmount` 归零并清空 Lookahead 残余弹簧。
+  - [SessionHistoryPane.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/history/SessionHistoryPane.kt)：同根因一并收口，尾部跟随 `scrollToItem(last, traceTailOffset)` 后立即以精确首可见坐标二次定锚清零 `scrollBackAmount`。
+  - [MessageList.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageList.kt)：将首帧 `isLookingAhead` 跳过条件从 `coldTail` 扩至 `initial.offset == TailScrollOffset`，覆盖会话切换直接贴底路径。
+  - [ProbeGate.kt](../../core/model/src/main/java/com/mine/mio/core/model/log/ProbeGate.kt)：取证完成后恢复 `ProbeGate.ON = false`（零运行时开销），保留 `ChatScrollProbe` 关键埋点供后续一键取证。
+- **验证与出包**：
+  - [JumpToBottomDuringFlingLayoutTest.kt](../../feature/chat/src/test/java/com/mine/mio/feature/chat/message/JumpToBottomDuringFlingLayoutTest.kt) 新增 `SharedTransitionLayout` + `LazyLayoutCacheWindow` + `copyWithScrollDeltaWithoutRemeasure` 回归布局单测，断言 `scrollBackAmount == 0f`、`_scrollDeltaBetweenPasses == 0f` 且跨项上滑绝不回闪到底部；`:feature:chat:testDebugUnitTest`（612/612）、`lineGate`、`popoverGate`、`agentBoundaryGate` 全通过。
+  - `:app:assembleRelease`（R8 + `lintVitalRelease` 0 错误/警告）产出 `mio-release-20261128-16-59.apk`（16.41 MB），已通过 `adb install -r` 覆盖安装至 `ca772abf`（数据保留）；未操作或自查真实 UI。
+
+## 2026-11-28 · 根治聊天列表冷启动/前插分页期惯性上滑点回底死锁与延时回闪
+
+- **根因**：[PageRowWindow.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/PageRowWindow.kt) 分批前插等待 `LazyColumn` 重锚定时，以 `pageRowsStayedInPlace` 校验 `abs(after.offset - before.offset - motion.consumed) <= 2`；在惯性上滑帧里 `motion.consumed` 与滞后一帧的 `layoutInfo` 错拍超 `2px`，随后点击回底触发 `stopActiveFling()` 刹停，导致 `snapshotFlow.first` 永久挂死、`rowsPending` 锁死为 `true`，直到用户再次上滑把旧视口行滑出屏外触发 `visible.isEmpty()` 才解锁并将滞留的 `requestedBottom=true` 瞬间回闪到底部。
+- **改了什么**：
+  - [PageRowWindow.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/PageRowWindow.kt)：移除 `PageRowMotion`、`LaidPageRow` 与 `pageRowsStayedInPlace`，改为严格按 `totalItemsCount == keys.size` 且全部可见项 `key == keys[index]` 对齐退出（`pageRowsAligned` / `isAlignedWith`），彻底消除死锁；新增 `fastForward` 参数，显式回底时跳过剩余 32 行分批等待、单次对齐完整 `target`。
+  - [MessageList.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageList.kt)、[MessageListBody.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageListBody.kt) 与 [MessagePageScroll.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessagePageScroll.kt)：调整 `scroll` 与 `rememberPageRowWindow` 声明序，复用 `scroll.requestedBottom && newerCount == 0` 作为 `fastForward` 开关（零重复状态），并清理 `PageRowMotion` 透传链路。
+- **验证与出包**：
+  - 更新 [ReadWindowTest.kt](../../feature/chat/src/test/java/com/mine/mio/feature/chat/message/ReadWindowTest.kt) 对齐单测，并在 [JumpToBottomDuringFlingLayoutTest.kt](../../feature/chat/src/test/java/com/mine/mio/feature/chat/message/JumpToBottomDuringFlingLayoutTest.kt) 补齐「冷启动前插 + 3 轮惯性上滑瞬间点回底 + 再上滑 2.4s 零回闪」与「无 fastForward 时惯性中刹停不死锁」2 条 Compose 布局回归单测；全量 `:feature:chat:testDebugUnitTest`、`lineGate`、`popoverGate`、`agentBoundaryGate` 全部通过。
+  - `:app:assembleRelease`（含 R8 与 `lintVitalRelease` 0 错误/警告）产出 `mio-release-20261128-16-06.apk`（16.41 MB），已通过 `adb install -r` 覆盖安装至 `ca772abf`（数据保留）；未操作或自查真实 UI。
+
+## 2026-11-28 · 根治云端流式生成中途假停/断流（按订阅者隔离有序队列 + 去除 25 处同步 HTTP 反压 + `reconcileIdle` 防误杀）
+
+- **根因取证**：核查云端 `9d685b57...jsonl`（14:17 `run=10abc0e6` 四步 21 秒完整落库）与全仓 `stream.events` / `eventBus.events` 订阅点，确认 3 处叠加缺陷：① 服务端 `ServerEventBus` 与客户端 `ServerEventStream` 共用 `MutableSharedFlow(512, SUSPEND)`，移动网络单慢/半开连接或客户端 25 个同步 HTTP 刷新订阅者（22 个 `RemoteCachedFlow` + 2 个插件流 + `timelineUpdates`）会反压堵死全流并丢弃 `DisplayParts`；② 服务端 `CoreRoutes.sse("/events")` 缺写超时导致半开 TCP 连接长期滞留；③ 用户消息刚落库发出的普通 `Invalidate(MESSAGES, replyId=null)` 误触发 `ChatGenerationHost` 调用 `writer.clearSession` 并墓碑化正在生成的 `replyId`。
+- **改了什么**：
+  - [ServerEventBus.kt](../../core/server/src/main/java/com/mine/mio/core/server/ServerEventBus.kt) 与 [CoreRoutes.kt](../../core/server/src/main/java/com/mine/mio/core/server/routes/CoreRoutes.kt)：改为按订阅者隔离的有序队列（单队列内同段合并高频 `DisplayParts`/`DisplayStats`，关键事件永不丢，单死连接超限仅驱逐自身绝不连坐全服），SSE 写帧加 `15s` `withTimeout` 快速剔除半开移动连接。
+  - [ServerEventStream.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/ServerEventStream.kt)、[RemoteCoreRepositories.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteCoreRepositories.kt) 与 [RemoteOpsAndPluginRepositories.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteOpsAndPluginRepositories.kt)：客户端事件总线同样改为按订阅者隔离的有序队列（`readSseLines` 永不反压、增断连 `MineLog.w` 取证日志），并将 `RemoteCachedFlow` 与两处插件流改为 `Channel(CONFLATED)` 异步触发 HTTP 刷新。
+  - [RuntimeTimelineUpdates.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/session/RuntimeTimelineUpdates.kt)、[RemoteSessionHub.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteSessionHub.kt)、[RemoteRuntimeFacades.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteRuntimeFacades.kt) 与 [ChatGenerationHost.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/ChatGenerationHost.kt)：`RuntimeTimelineUpdate` 新增 `reconcileIdle: Boolean = false`（仅 SSE 重连 `Invalidate(ALL)` 且 `refreshSnapshot` 成功拿到服务端快照时置 `true`），`ChatGenerationHost` 改为异步重载并仅在 `reconcileIdle && !commands.busy(sid)` 时执行 `clearSession`，彻底杜绝普通消息失效误杀在飞回复。
+- **验证、云端更新与出包**：
+  - [ServerEventBusOrderingTest.kt](../../core/server/src/test/java/com/mine/mio/core/server/ServerEventBusOrderingTest.kt) 与 [RemoteClientUnitTest.kt](../../core/remote/src/test/java/com/mine/mio/core/remote/RemoteClientUnitTest.kt) 补齐「僵死慢订阅者不阻塞健康订阅者」回归单测；`core:server`（2 套件 6 例）、`core:remote`（1 套件 4 例）、`server`（5 套件 7 例）与 `feature:chat` `Stage1And2LifecycleTest`（1 套件 4 例）共 9 套件 **21/21** 全通过，`:app:compileDebugKotlin`、`lineGate`、`popoverGate`、`agentBoundaryGate` 全绿。
+  - `:server:distTar`（32.74 MB）已无损滚动更新至云端 Linux `mio-server`（`active`，保留既有数据与 Token，实测 `/health`、`/info`、`/sessions`、`/snapshot`、`/permission`、`/pending`、`/todos` 与 `/events` 首帧心跳全 `200`）；`:app:assembleRelease` 产出 `mio-release-20261128-14-35.apk`（16.41 MB，R8 + `lintVitalRelease` 0 错误/警告），已通过 `adb install -r` 覆盖安装至 `RMX3823`（数据保留）；未操作或自查真实 UI。
+
 ## 2026-11-28 · 聊天消息呈现相位统一 + 完成交接零销毁重建 + 事件流与云端重载底座加固（Stage 1 + Stage 2）
 
 - **改了什么（Stage 1：呈现相位统一与完成帧零销毁重建）**：
