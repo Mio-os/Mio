@@ -52,6 +52,13 @@ internal class StreamFrameCoalescer(
         pending[key]?.let { onFlush(key, it.parts, it.usage, it.stats) }
     }
 
+    // 收尾前强制把窗口内未落屏的最后 ≤16ms 帧刷入 _live，避免交接丢尾字与打断终态零重编复用（A12）。
+    fun flushNow(key: String) {
+        if (scheduled.remove(key)) {
+            pending[key]?.let { onFlush(key, it.parts, it.usage, it.stats) }
+        }
+    }
+
     // 收尾：丢弃待补发（生成结束 / 停止 / 失败统一入口）
     fun clear(key: String) {
         pending.remove(key)

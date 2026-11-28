@@ -28,6 +28,8 @@ internal data class LiveGeneration(
     // 流式期实时统计（表盘实时跳动）：req 数 / token 估算 / 活体耗时；首个请求发出前为 null（占位行撑着）。
     val usage: TokenUsage? = null,
     val stats: GenerationStats? = null,
+    // 直播首帧即带创建时间，避免交接落库版本时头部时间戳行从无到有无动画硬插（A4）。
+    val createdAt: Long = System.currentTimeMillis(),
 )
 
 // 把在飞生成态叠加到消息基底（DB/缓存快照）上，幂等：基底已含 replyId → 只替换该条；
@@ -41,6 +43,7 @@ internal fun List<ChatMessage>.withLive(live: LiveGeneration?): List<ChatMessage
         role = ChatRole.Assistant,
         parts = live.parts,
         swipeGroupId = live.swipeGroupId ?: live.replyId,
+        createdAt = live.createdAt,
         // 在飞气泡也带模型身份：消息头按条取模型，否则生成中会先回落当前模型、落库才跳成真身份
         modelId = live.modelId,
         usage = live.usage,

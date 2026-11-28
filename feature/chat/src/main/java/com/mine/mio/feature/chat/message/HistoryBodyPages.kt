@@ -14,6 +14,7 @@ import com.mine.mio.core.contentui.render.MarkdownParseCache
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
 import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
+import com.mine.mio.feature.chat.message.parts.LocalFinishingReplies
 import com.mine.mio.feature.chat.message.parts.MessagePartBlock
 import com.mine.mio.feature.chat.message.parts.groupMessageParts
 import com.mine.mio.feature.chat.message.parts.isVisibleAssistantBlock
@@ -92,6 +93,7 @@ internal class HistoryBodyRows {
         enabled: Boolean,
         prepared: Map<String, PreparedMarkdown>,
         coldTail: Boolean,
+        finishingIds: Set<String> = emptySet(),
     ): Map<String, MessageBodyPlan> {
         val ids = messages.mapTo(mutableSetOf()) { it.id }
         plansById.keys.retainAll(ids)
@@ -104,7 +106,8 @@ internal class HistoryBodyRows {
                 val previous = plansById[message.id]
                 val ready = prepared[message.id]
                 val entry = when {
-                    message.id == liveId || previous?.wasLive == true -> Entry(message.parts, ready, null, true)
+                    message.id == liveId || message.id in finishingIds || previous?.wasLive == true ->
+                        Entry(message.parts, ready, null, true)
                     previous != null && previous.parts == message.parts && previous.prepared?.parts == ready?.parts -> previous
                     else -> Entry(
                         message.parts, ready,
@@ -132,12 +135,14 @@ internal fun rememberMessageReadRows(
     splitHistory: Boolean,
     coldTail: Boolean,
 ): List<MessageReadRow> {
-    val history = remember(sid, latex, splitHistory) { HistoryBodyRows() }
+    // splitHistory 不进 remember 键：新会话首条回复结束时 prepared 从空变非空不能清空 wasLive 导致当场被劈行。
+    val history = remember(sid, latex) { HistoryBodyRows() }
     val prepared = LocalPreparedMarkdownWindow.current
+    val finishing = LocalFinishingReplies.current
     val liveId = messages.lastOrNull()?.id.takeIf { generating }
     val restoredPart = restoredSlices.firstOrNull()?.part
-    val plans = remember(history, messages, liveId, savedAnchor, restoredPart, prepared, coldTail) {
-        history.update(messages, savedAnchor, restoredPart, liveId, latex, splitHistory, prepared, coldTail)
+    val plans = remember(history, messages, liveId, finishing, savedAnchor, restoredPart, prepared, splitHistory, coldTail) {
+        history.update(messages, savedAnchor, restoredPart, liveId, latex, splitHistory, prepared, coldTail, finishing)
     }
     val rows by remember(messages, restoredSlices, plans, savedAnchor) {
         derivedStateOf { messageReadRows(messages, savedAnchor, restoredSlices, plans) }

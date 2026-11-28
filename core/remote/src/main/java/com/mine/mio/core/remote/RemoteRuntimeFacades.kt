@@ -289,11 +289,18 @@ internal class RemoteRuntimeTimelineUpdates(
             is ServerEvent.Invalidate -> {
                 val targetId = ev.id
                 when {
-                    ev.scope == InvalidateScopes.MESSAGES && !targetId.isNullOrBlank() ->
-                        emit(RuntimeTimelineUpdate(targetId))
-                    // SSE 断线重连后立即通知所有正在观察的会话重载消息时间线，杜绝断网期间已落库消息迟迟不现。
-                    ev.scope == InvalidateScopes.ALL ->
-                        hub.watchedSessionIds().forEach { sid -> emit(RuntimeTimelineUpdate(sid)) }
+                    ev.scope == InvalidateScopes.MESSAGES && !targetId.isNullOrBlank() -> {
+                        val rid = ev.replyId
+                        val parts = rid?.let { latestPartsByReply.remove(it) }.orEmpty()
+                        emit(RuntimeTimelineUpdate(targetId, rid, parts))
+                    }
+                    // SSE 断线重连后先拉齐权威快照（确保 hub.isRunning 反映服务端真实状态）再通知重载并清残留 _live（C2）。
+                    ev.scope == InvalidateScopes.ALL -> {
+                        hub.watchedSessionIds().forEach { sid ->
+                            hub.refreshSnapshot(sid)
+                            emit(RuntimeTimelineUpdate(sid))
+                        }
+                    }
                 }
             }
             else -> Unit

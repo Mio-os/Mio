@@ -10,6 +10,7 @@ import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.SavedScrollRegistry
 import com.mine.mio.feature.chat.message.SavedScrollStore
@@ -18,6 +19,8 @@ import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentP
 import com.mine.mio.feature.chat.notify.AppForegroundTracker
 import com.mine.mio.feature.chat.notify.ChatGenerationNotifier
 import com.mine.mio.feature.chat.viewstate.ChatViewStateStore
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -60,14 +63,19 @@ internal class ChatGenerationHost(
     private val scopedSessionId: String? = null,
 ) {
 
-    internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val _errorEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val errorEvents: SharedFlow<String> = _errorEvents.asSharedFlow()
+
+    internal val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Main.immediate + CoroutineExceptionHandler { _, throwable ->
+            MineLog.w("ChatGenerationHost", "宿主协程未捕获异常", throwable)
+            _errorEvents.tryEmit(throwable.message ?: "请求异常")
+        },
+    )
     // UI 状态基底（不含在飞生成的叠加，叠加在 uiState 派生）。
     private val _uiState = MutableStateFlow(ChatUiState())
 
     private val _live = MutableStateFlow<Map<String, LiveGeneration>>(emptyMap())
-
-    internal val _errorEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val errorEvents: SharedFlow<String> = _errorEvents.asSharedFlow()
 
     private val _noticeEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val noticeEvents: SharedFlow<String> = _noticeEvents.asSharedFlow()
@@ -128,24 +136,67 @@ internal class ChatGenerationHost(
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
     init {
         scope.launch { foreground.isForeground.collect { if (!it) savedScrolls.flush() } }
-        // 切会话 → 立即切壳 + 异步重载时间线
+        // 切会话 → 立即切壳 + 异步重载时间线（单次网络失败隔离，不终止监听）
         scope.launch {
-            selection.selectedSessionId.collect { sid -> sessions.switchSession(sid, mainChat = scopedSessionId == null) }
+            selection.selectedSessionId.collect { sid ->
+                try {
+                    sessions.switchSession(sid, mainChat = scopedSessionId == null)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Throwable) {
+                    MineLog.w("ChatGenerationHost", "切换会话重载失败", error)
+                    _errorEvents.tryEmit(error.message ?: "加载会话失败")
+                }
+            }
         }
         // 换肤快照仓文件数帽清扫（快照层，一次）：按 mtime 保最新 16 个会话文件；孤儿（会话已删/清库）由帽挤出
         scope.launch { skinSnapshots.sweep() }
         scope.launch { syncSessionModelAndGreeting() }
-        KernelEventProjection(presentation, writer, _errorEvents, scope, scopedSessionId) { sessions.reload(it) }
+        KernelEventProjection(presentation, writer, _errorEvents, scope, scopedSessionId) { sid, replyId ->
+            // 异步执行 reload 后再摘除 replyId，不阻塞 presentation.events 收集队列续跑事件（C12.2）。
+            scope.launch {
+                try {
+                    sessions.reload(sid)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Throwable) {
+                    MineLog.w("ChatGenerationHost", "回合结束重载失败", error)
+                    _errorEvents.tryEmit(error.message ?: "刷新消息失败")
+                } finally {
+                    if (replyId != null) {
+                        writer.remove(replyId)
+                    } else if (!commands.busy(sid)) {
+                        writer.clearSession(sid)
+                    }
+                }
+            }
+        }
         scope.launch {
             timelineUpdates.updates.collect { update ->
                 if (scopedSessionId != null && update.sessionId != scopedSessionId) return@collect
-                sessions.reload(update.sessionId)
-                val replyId = update.replyId ?: return@collect
-                writer.remove(replyId)
-                if (scopedSessionId == null) {
-                    val prefs = settingsRepo.preferenceSettingsSnapshot()
-                    if (prefs.markdown) finalMarkdown.complete(update.sessionId, replyId, update.parts, prefs.latex)
-                    notifier.notifyDone(update.sessionId, update.parts)
+                val replyId = update.replyId
+                // 先同步刷出窗口内最后 ≤16ms 增量，再重载与摘除（A12）。
+                replyId?.let(writer::flush)
+                try {
+                    sessions.reload(update.sessionId)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (error: Throwable) {
+                    MineLog.w("ChatGenerationHost", "时间线失效重载失败", error)
+                    _errorEvents.tryEmit(error.message ?: "刷新消息失败")
+                }
+                if (replyId != null) {
+                    writer.remove(replyId)
+                    if (scopedSessionId == null) {
+                        runCatching {
+                            val prefs = settingsRepo.preferenceSettingsSnapshot()
+                            if (prefs.markdown) finalMarkdown.complete(update.sessionId, replyId, update.parts, prefs.latex)
+                            notifier.notifyDone(update.sessionId, update.parts)
+                        }
+                    }
+                } else if (!commands.busy(update.sessionId)) {
+                    // SSE 断线重连 Invalidate(ALL) 不带 replyId：若权威运行态已空闲，清空残留叠加层防永久锁死（C2）。
+                    writer.clearSession(update.sessionId)
                 }
             }
         }

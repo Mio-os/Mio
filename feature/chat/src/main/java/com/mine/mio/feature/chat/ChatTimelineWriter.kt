@@ -16,9 +16,18 @@ internal class ChatTimelineWriter(
 
     // 增量落屏合并器（每个窗口每个在飞生成至多写一次；判据与语义见 [StreamFrameCoalescer]）。
     private val coalescer = StreamFrameCoalescer(scheduleFlush = scheduleFlush, onFlush = ::commitParts)
+    // 近期已终结/已摘除 replyId 墓碑：阻止迟到的 Parts/Stats 在 remove 之后重新注册幽灵气泡（C10）。
+    private val finishedReplyIds = LinkedHashSet<String>()
 
     fun register(replyId: String, sessionId: String, assistantId: String) =
         register(LiveGeneration(replyId = replyId, sessionId = sessionId, assistantId = assistantId))
+
+    fun isFinished(replyId: String): Boolean = replyId in finishedReplyIds
+
+    // 收尾前强制刷出窗口内未落屏的最后 ≤16ms 增量，避免交接丢尾字（A12）。
+    fun flush(replyId: String) {
+        coalescer.flushNow(replyId)
+    }
 
     // 指定会话的在飞生成态（UI 派生叠加用）。
     fun liveFor(sessionId: String?): LiveGeneration? = _live.value.liveFor(sessionId)
@@ -37,8 +46,24 @@ internal class ChatTimelineWriter(
     fun isGenerating(sessionId: String?): Boolean = _live.value.isGeneratingFor(sessionId)
 
     // 登记一次生成（点发送 / 点重生成瞬间**同步**调用：门卫立即生效，不等 suspend 的建会话/读库）。
+    // 同会话切到新分段 replyId（多段插话 seg1 → seg2）时自动摘除并墓碑化旧段，防止永久残留（C3）。
     fun register(live: LiveGeneration) {
-        _live.update { it + (live.replyId to live) }
+        finishedReplyIds.remove(live.replyId)
+        val sid = live.sessionId
+        val staleIds = if (sid != null) {
+            _live.value.values.filter { it.sessionId == sid && it.replyId != live.replyId }.map { it.replyId }
+        } else {
+            emptyList()
+        }
+        staleIds.forEach { staleId ->
+            coalescer.clear(staleId)
+            recordFinished(staleId)
+        }
+        _live.update { current ->
+            var next = current
+            staleIds.forEach { next = next - it }
+            next + (live.replyId to live)
+        }
     }
 
     // 把新会话槽位的生成态挂到真实会话 id 上（新会话首发的 ensureSession 之后调用）；句柄不变，无须重绑。
@@ -63,10 +88,38 @@ internal class ChatTimelineWriter(
         }
     }
 
-    // 摘掉在飞态（收尾终局；幂等——落库路径与宿主 `finally` 都会调）。先丢弃待补发，防「已摘除又补写」。
+    // 摘掉在飞态（收尾终局；幂等——落库路径与宿主 `finally` 都会调）。先丢弃待补发并记墓碑，防幽灵复活。
     fun remove(replyId: String) {
         coalescer.clear(replyId)
+        recordFinished(replyId)
         _live.update { it - replyId }
     }
 
+    // 重连对账发现服务端已无在飞运行时，清空指定会话全部残留叠加项，防止永久锁死会话（C2）。
+    fun clearSession(sessionId: String) {
+        val ids = _live.value.values.filter { it.sessionId == sessionId }.map { it.replyId }
+        if (ids.isEmpty()) return
+        ids.forEach { id ->
+            coalescer.clear(id)
+            recordFinished(id)
+        }
+        _live.update { current ->
+            var next = current
+            ids.forEach { next = next - it }
+            next
+        }
+    }
+
+    private fun recordFinished(replyId: String) {
+        finishedReplyIds.remove(replyId)
+        finishedReplyIds.add(replyId)
+        while (finishedReplyIds.size > MAX_FINISHED_TOMBSTONES) {
+            val oldest = finishedReplyIds.iterator().next()
+            finishedReplyIds.remove(oldest)
+        }
+    }
+
+    private companion object {
+        const val MAX_FINISHED_TOMBSTONES = 64
+    }
 }

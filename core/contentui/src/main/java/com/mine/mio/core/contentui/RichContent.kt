@@ -40,6 +40,20 @@ fun <T> rememberContentState(
     val state by session.state.collectAsState()
     LaunchedEffect(session, input) { session.update(input) }
     DisposableEffect(session) { onDispose { session.close() } }
+    // 组合期纯只读查表：input 已变化但 LaunchedEffect 尚未执行时，先只读探测缓存直接当帧渲染，
+    // 不写 ContentSession 状态、不启协程，彻底消除命中缓存仍晚一帧二次替换（A14）。
+    if (state.requested?.input != input) {
+        val previous = state.requested
+        val probe = ContentRequest(
+            input = input,
+            epoch = (previous?.epoch ?: 0L) + if (previous == null || !continuesContentInput(previous.input, input)) 1L else 0L,
+            revision = (previous?.revision ?: 0L) + 1L,
+        )
+        val cached = runCatching { latestCompiler.cached(probe) }.getOrNull()
+        if (cached != null) {
+            return ContentState(requested = probe, committed = PreparedContent(probe, cached))
+        }
+    }
     // Composition can observe the new identity before its update effect has run.
     return if (state.requested?.input?.documentKey == input.documentKey) state else ContentState()
 }

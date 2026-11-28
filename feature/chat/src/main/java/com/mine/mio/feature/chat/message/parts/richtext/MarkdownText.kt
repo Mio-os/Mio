@@ -17,11 +17,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,7 +44,6 @@ import dev.chrisbanes.haze.HazeState
 // 仅原生 HTML 上下文在编译期经 HtmlContextAdapter → Jsoup 收口为同一 DocumentBlock，普通正文零 HTML/Jsoup 往返。
 private const val AllBodyPages = 0
 internal const val BodyBlocksPerFrame = 4
-internal val LocalHistoryMarkdown = staticCompositionLocalOf { false }
 
 @Composable
 fun MarkdownText(
@@ -61,7 +60,6 @@ fun MarkdownText(
     val bodyStreaming = LocalBodyStreaming.current
     val fullReplyBody = LocalFullReplyBody.current
     val inChatList = LocalBodyPaging.current != null
-    val parseInBackground = inChatList && LocalHistoryMarkdown.current
     ChatContentEnvironment {
         ProvideTextStyle(style.copy(color = color)) {
             if (!markdownEnabled) {
@@ -76,7 +74,7 @@ fun MarkdownText(
                 val part = LocalReadPart.current
                 val slice = LocalReadBodySlice.current?.takeIf { it.section == ReadSlice.Body && part?.part == it.part }
                 val prepared = slice?.artifact ?: LocalPreparedMarkdown.current?.artifact(part?.part, content, latexEnabled)
-                val contentState = rememberChatMarkdownContent(content, latexEnabled, bodyStreaming, parseInBackground, part, prepared)
+                val contentState = rememberChatMarkdownContent(content, latexEnabled, bodyStreaming, part, prepared)
                 val artifact = contentState.committed?.value
                 if (artifact == null) {
                     if (slice == null || slice.range.first == 0) {
@@ -108,9 +106,12 @@ fun MarkdownText(
                     val stagePages = inChatList && part != null && usePages
                     val visibleEnd = if (stagePages) stagedBodyEnd(artifact, requestedEnd) else requestedEnd
                     for (index in 0 until visibleEnd) {
-                        CompositionLocalProvider(com.mine.mio.core.contentui.render.LocalCacheableContent provides
-                            (!bodyStreaming || index < artifact.frozenBlockCount)) {
-                            ReadableMarkdownBlock(blocks[index], index, hazeState, htmlEnabled)
+                        val block = blocks[index]
+                        key(block.stableKey) {
+                            CompositionLocalProvider(com.mine.mio.core.contentui.render.LocalCacheableContent provides
+                                (!bodyStreaming || index < artifact.frozenBlockCount)) {
+                                ReadableMarkdownBlock(block, index, hazeState, htmlEnabled)
+                            }
                         }
                     }
                     if (visibleEnd < blocks.size) {
@@ -133,14 +134,11 @@ internal fun ReadableMarkdownBlock(
     hazeState: HazeState?,
     htmlEnabled: Boolean,
 ) {
+    // 始终保持同一外层 Box + LocalReadOrdinal 组合结构，避免流式→定稿切分支导致全块销毁重建。
     val marker = Modifier.trackReadBlock(index)
-    if (marker === Modifier) {
-        StableMarkdownBlockContent(block, hazeState, htmlEnabled)
-    } else {
-        Box(marker) {
-            CompositionLocalProvider(LocalReadOrdinal provides index) {
-                StableMarkdownBlockContent(block, hazeState, htmlEnabled)
-            }
+    Box(marker) {
+        CompositionLocalProvider(LocalReadOrdinal provides index) {
+            StableMarkdownBlockContent(block, hazeState, htmlEnabled)
         }
     }
 }

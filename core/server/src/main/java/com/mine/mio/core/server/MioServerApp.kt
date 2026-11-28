@@ -46,6 +46,7 @@ fun Application.installMioServer(
     val bridgeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val sessionBridge = SessionLiveBridge(services, eventBus, bridgeScope)
     services.agentPresentation?.let { eventBus.bridgePresentation(it, bridgeScope) }
+    services.runtimeTimelineUpdates?.let { eventBus.bridgeTimeline(it, bridgeScope) }
     services.comfyImageJobs?.let { jobs ->
         bridgeScope.launch { jobs.jobs.drop(1).collect { eventBus.invalidate(InvalidateScopes.IMAGE_GEN) } }
     }
@@ -54,6 +55,7 @@ fun Application.installMioServer(
     }
     monitor.subscribe(ApplicationStopped) {
         sessionBridge.close()
+        eventBus.close()
         bridgeScope.cancel()
     }
 

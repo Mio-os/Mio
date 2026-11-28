@@ -17,6 +17,9 @@ import com.mine.mio.core.model.FlowExecution
 import com.mine.mio.feature.chat.message.parts.BubbleParts
 import com.mine.mio.feature.chat.message.parts.LocalFinishingReplies
 import com.mine.mio.feature.chat.message.parts.LocalFinishingReply
+import com.mine.mio.feature.chat.message.parts.LocalMessagePhase
+import com.mine.mio.feature.chat.message.parts.MessagePhase
+import com.mine.mio.feature.chat.message.parts.resolveMessagePhase
 import com.mine.mio.feature.chat.message.parts.richtext.BodyLoadMoreRow
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
@@ -57,7 +60,7 @@ internal fun LazyListScope.messageItems(
     pages: RestoredBodyPages? = null,
     pageScope: CoroutineScope,
 ) {
-    // 头像涌动：仅命中「正在流式生成的末尾助手消息」（流式回复经 withLive 叠加恒在数据链尾）
+    // 头像涌动：仅命中「正在流式/交接中的末尾助手消息」（流式回复经 withLive 叠加恒在数据链尾）
     val lastMessageId = messages.lastOrNull()?.id
     itemsIndexed(
         rows,
@@ -110,49 +113,52 @@ internal fun LazyListScope.messageItems(
         }
         Column(spacing) {
             val prepared = LocalPreparedMarkdownWindow.current[message.id]?.takeIf { it.message.parts == message.parts }
+            val finishing = message.id in LocalFinishingReplies.current
+            val phase = resolveMessagePhase(message, isLast, generating, finishing)
             CompositionLocalProvider(
                 LocalReadBodySlice provides row.slice,
                 LocalHistoryBodyPages provides row.history,
                 LocalPreparedMarkdown provides prepared,
-                LocalFinishingReply provides (message.id in LocalFinishingReplies.current),
+                LocalMessagePhase provides phase,
+                LocalFinishingReply provides (phase == MessagePhase.HandingOff),
                 LocalStreamTailKey provides message.id.takeIf {
-                    generating && isLast && section == null && message.role == ChatRole.Assistant
+                    phase.isActive && isLast && section == null && message.role == ChatRole.Assistant
                 },
             ) {
                 MessageBubble(
-                message = message,
-                versions = versions[message.id],
-                modifier = Modifier.traceBubbleBounds(probeSlot, message.id),
-                onRegenerate = onRegenerate,
-                onSwipeVersion = onSwipeVersion,
-                onDelete = onDelete,
-                onEdit = onEdit,
-                onExpandEdit = onExpandEdit,
-                config = config,
-                skin = skin,
-                macroEvaluator = macroEvaluator,
-                // 显示深度：从最新往回数，最新 = 0（ST script.js:1806）
-                depth = messages.size - 1 - index + newerCount,
-                surging = generating && config.avatarSurge &&
-                    message.role == ChatRole.Assistant && message.id == lastMessageId,
-                // 流式中的末条：快捷栏整个隐藏（无占位，2026-11-11 拆占位令），生成结束原地长出
-                streaming = generating && isLast,
-                // 读位延后折：只在「末条刚结束、用户还在读」的窗口里生效
-                // 朗读相位与开关（text 由气泡侧从 parts 提取——朗读面与复制面同源）
-                ttsPhase = ttsPhase,
-                flowRun = flowRun.takeIf { message.role == ChatRole.Assistant },
-                readOnly = readOnly,
-                onListen = remember(ttsController, message.id, ttsPhase != null) {
-                    if (ttsPhase != null && ttsController != null) {
-                        { text: String -> ttsController.toggle(message.id, text) }
-                    } else {
-                        null
-                    }
-                },
-            )
-            if (flowRun != null && message.role == ChatRole.User) {
-                InlineNonBodyContent { BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun) }
-            }
+                    message = message,
+                    versions = versions[message.id],
+                    modifier = Modifier.traceBubbleBounds(probeSlot, message.id),
+                    onRegenerate = onRegenerate,
+                    onSwipeVersion = onSwipeVersion,
+                    onDelete = onDelete,
+                    onEdit = onEdit,
+                    onExpandEdit = onExpandEdit,
+                    config = config,
+                    skin = skin,
+                    macroEvaluator = macroEvaluator,
+                    // 显示深度：从最新往回数，最新 = 0（ST script.js:1806）
+                    depth = messages.size - 1 - index + newerCount,
+                    surging = phase.isActive && config.avatarSurge &&
+                        message.role == ChatRole.Assistant && message.id == lastMessageId,
+                    // 流式/交接中的末条：由 MessagePhase 统一收口快捷栏、头像与正文节奏
+                    streaming = phase == MessagePhase.Streaming || (generating && isLast),
+                    // 读位延后折：只在「末条刚结束、用户还在读」的窗口里生效
+                    // 朗读相位与开关（text 由气泡侧从 parts 提取——朗读面与复制面同源）
+                    ttsPhase = ttsPhase,
+                    flowRun = flowRun.takeIf { message.role == ChatRole.Assistant },
+                    readOnly = readOnly,
+                    onListen = remember(ttsController, message.id, ttsPhase != null) {
+                        if (ttsPhase != null && ttsController != null) {
+                            { text: String -> ttsController.toggle(message.id, text) }
+                        } else {
+                            null
+                        }
+                    },
+                )
+                if (flowRun != null && message.role == ChatRole.User) {
+                    InlineNonBodyContent { BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun) }
+                }
             }
             if (isLast) InlineNonBodyContent { TailGeneratingIndicator(awaiting, awaitingNode, awaitingRetry) }
         }

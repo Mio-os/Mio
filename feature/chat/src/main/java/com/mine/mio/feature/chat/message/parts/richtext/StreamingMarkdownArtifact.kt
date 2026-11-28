@@ -19,7 +19,6 @@ internal fun rememberChatMarkdownContent(
     content: String,
     latex: Boolean,
     streaming: Boolean,
-    parseInBackground: Boolean,
     part: ReadPart?,
     prepared: MarkdownArtifact?,
 ): ContentState<MarkdownArtifact> {
@@ -28,7 +27,7 @@ internal fun rememberChatMarkdownContent(
     val key = remember(provided, part.takeIf { provided == null }) {
         provided ?: part?.let { contentDocumentKey(it.message, PartKey.Body(it.part)) } ?: UUID.randomUUID().toString()
     }
-    return rememberMarkdownContent(content, key, latex, streaming, parseInBackground,
+    return rememberMarkdownContent(content, key, latex, streaming,
         attachTerminalSource = part?.let { { source -> MountedMarkdownSources.attach(key, source) } },
     )
 }

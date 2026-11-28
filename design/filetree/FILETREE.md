@@ -405,7 +405,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   │   │   ├── RichContentAssetMap.kt · Mermaid 壳域、HTML 虚拟域及本地 CDN 资产映射。
 │   │       │   │   │   │   │   └── RichContentActivationLayer.kt · 全屏 WebView 对话框，支持 HTML 原文和 Mermaid SVG。
 │   │       │   │   │   │   └── ChatContentEnvironment.kt · 资源显示、展开保存与阅读意图的聊天适配。
-│   │       │   │   │   ├── BodyStreamingLocal.kt · 正文流式状态、等待完成产物的回复及完整正文显示范围。
+│   │       │   │   │   ├── BodyStreamingLocal.kt · 统一消息呈现相位 `MessagePhase`（Pending/Streaming/HandingOff/Settled）与 `LocalMessagePhase`、`LocalFinishingReplies`、`LocalFullReplyBody`。
 │   │       │   │   │   └── DeliverableCard.kt · 内容语法测试辅助。
 │   │       │   │   ├── ChatContentIdentity.kt · 聊天逻辑 part 到稳定内容键的映射与提供。
 │   │       │   │   └── MessageTextEditorSource.kt · 内容语法测试辅助。
@@ -452,7 +452,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── ChatModelThinkingOpsTest.kt · 模型思考档位写口单测（5 例）：未配置点默认档归一 null / 未配置点高档写出协议默认高档 / 自定义模板只改选中位 / 自定义模板选回默认档不归一 / 越界钳到最后一档
 │   │   │       ├── AppendToolImagesTest.kt   · 工具回媒体追加单测（2 例，2026-10-18 图片生成 D6）：带图按序追加 Image part 落工具行后 / 空列表零变化（普通工具结果现行为不动）
 │   │   │       ├── LruMapTest.kt              · LRU 单测（4 例）：满容淘汰最久未用 / get 触碰刷新热度免于淘汰 / 重写已有键不增容量并刷新热度 / 容量 1 只留最近写入
-│   │   │       ├── StreamFrameCoalescerTest.kt · 上屏合并窗口单测（5 例）：首 delta 不同步上屏 / 窗口内多 delta 只发一次且带最后份（不丢字）/ 发射后再来 delta 重新排程（非永久去重）/ clear 后不再回调且解除去重 / 不同 key 互不干扰。调度器 lambda 注入 + advance() 手动步进（不依赖真实时间、不引 coroutines-test）；合并改错的失效模式全是静默，逐条钉死
+│   │   │       ├── StreamFrameCoalescerTest.kt · 上屏合并窗口与收尾 `flushNow` 单测。
+│   │   │       ├── Stage1And2LifecycleTest.kt · `MessagePhase` 四态解析与硬退出、`ChatTimelineWriter` 尾帧刷新/多段清旧/墓碑防复活、`KernelEventProjection` 异常隔离及 `HistoryBodyRows` `wasLive` 保护单测。
 │   │   │       ├── message/SavedScrollRegistryTest.kt · 滚动位置寄存策略单测（8 例，纯 JVM 前提 = 磁盘口 lambda 注入）：构造期读上回位置入内存表 / 仅当前会话落盘且内存表全量 / 连写去抖只落最后一份 / 切走即取消在飞写 / 新聊空位不落盘但内存表留存 / 等价重写不重开去抖窗口 / 锚 id 解析时间线下标 / 哨兵与失效锚解析为 null；⚠ 去抖走真实时钟（注入 30ms、等待 5× 裕量）——策略类不值当引 coroutines-test，断言只判写没写
 │   │   │       ├── message/RetryLabelTest.kt · 重试态文案单测（2 例，2026-11-12）：次数与原因都在场（「正在重试 2/3 · 429 请求过频」）/ 首次重试同样显次数——用户投诉「转圈看不到在重试」的可见性契约
 │   │   │       ├── message/MessageModelIndexTest.kt · 消息头按条取模型单测 5 例（2026-11-14，用户报「切模型把历史气泡全改成当前模型」）：按自身 modelId 取到当时模型 / 未命中与空 id 返回 null 交调用方回落 / 切模型不改写历史身份（m1 恒 Kimi、m2 恒 Grok）/ **在飞气泡带本轮模型身份**（含基底已含 replyId 的原位替换路径）/ 无模型的在飞气泡不伪造身份
@@ -3202,6 +3203,7 @@ Mio/  (D:\Mine\MineChat)
 │   │               ├── MarkdownMathTest.kt · MarkdownMath 回归测试。
 │   │               ├── MarkdownParserCacheUpgradeTest.kt · 解析语义升级后旧载荷拒收与缓存文件键隔离。
 │   │               ├── MarkdownSyntaxTestSupport.kt · 内容语法测试辅助。
+│   │               ├── StableMarkdownKeyUniquenessTest.kt · `MarkdownArtifact` 重复 `blockId` 唯一 `stableKey` 消歧单测。
 │   │               └── ParagraphImageSplitTest.kt · ParagraphImageSplit 回归测试。
 │   ├── renderengine/               · 渲染引擎（Android library · markdown 侧 vendored JetBrains/markdown，原包名 org.intellij.markdown = 可对上游 rebase，改动带 [Mio patch] 标记，清单见 NOTICE.md；公式侧 latex-renderer 直接依赖不 vendor，com.hrm.* 唯一接触点 = latex/ 适配层）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
@@ -3441,7 +3443,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── OpsAndPluginRoutes.kt · 工具配置写入、WebSearch 配置与远端检索、网络抓包流、会话日志与插件全生命周期/UI 资产路由。
 │   │   │       └── VoiceAndCreationRoutes.kt · 语音配置/ASR/TTS（含 PCM 流式）/Gemini 音色库与生图/视频/ComfyUI 创作库全套路由。
 │   │   └── src/test/java/com/mine/mio/core/server/
-│   │       └── CoreServerTest.kt   · 非回环 fail-closed、401 阻断写入、真实 HTTP/SSE CRUD 与审批/取消单测。
+│   │       ├── CoreServerTest.kt   · 非回环 fail-closed、401 阻断写入、真实 HTTP/SSE CRUD 与审批/取消单测。
+│   │       └── ServerEventBusOrderingTest.kt · 单一有序事件流溢出保序不丢终态与 `RuntimeTimeline` 桥接单测。
 │   ├── remote/                     · 远端 `core:domain` 实现与热切换器（纯 JVM · OkHttp + 单连接 SSE）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/mio/core/remote/

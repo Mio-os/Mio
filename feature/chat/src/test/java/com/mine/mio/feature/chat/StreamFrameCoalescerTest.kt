@@ -134,4 +134,17 @@ class StreamFrameCoalescerTest {
         assertEquals(2, flushes[1].stats?.requestCount)
         assertNull(flushes[0].usage, "首帧只有内容：统计槽为空")
     }
+
+    @Test
+    fun `flushNow 立即同步落屏未到期的末帧且后续排期不重复补发`() {
+        val c = coalescer()
+        c.submitParts("r1", text("最后一句"))
+        assertTrue(flushes.isEmpty())
+        c.flushNow("r1")
+        assertEquals(1, flushes.size)
+        assertEquals("最后一句", (flushes[0].parts[0] as ChatMessagePart.Text).content)
+        c.clear("r1")
+        advance()
+        assertEquals(1, flushes.size)
+    }
 }

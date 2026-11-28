@@ -28,9 +28,15 @@ class StableMarkdownBlock(
     val block: DocumentBlock,
     val codeSource: MarkdownCodeSource? = null,
     val tableModel: TableModel? = null,
+    val stableKey: String = block.blockId,
 ) {
     internal var inlineSignatures: InlineSignatureIndex? = null
     val preOrdinal: Int? get() = (block as? DocumentBlock.CodeFence)?.codeOrdinal
+
+    internal fun withStableKey(key: String): StableMarkdownBlock =
+        if (key == stableKey) this else StableMarkdownBlock(signature, block, codeSource, tableModel, key).also {
+            it.inlineSignatures = inlineSignatures
+        }
 
     override fun equals(other: Any?): Boolean =
         this === other || (other is StableMarkdownBlock && preOrdinal == other.preOrdinal && signature == other.signature)
@@ -65,7 +71,14 @@ class MarkdownArtifact(
     val stableBlocks: List<StableMarkdownBlock>
 
     init {
-        stableBlocks = blocks.map(preparation::prepare)
+        val seenKeys = HashMap<String, Int>(blocks.size)
+        stableBlocks = blocks.map { block ->
+            val prepared = preparation.prepare(block)
+            val base = block.blockId
+            val count = (seenKeys[base] ?: 0) + 1
+            seenKeys[base] = count
+            if (count == 1) prepared else prepared.withStableKey("$base#$count")
+        }
         codeSources = preparation.codes(blocks)
     }
 }

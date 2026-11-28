@@ -38,7 +38,8 @@ import com.mine.mio.feature.chat.message.parts.DeliverableBar
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.LocalFinishingReply
 import com.mine.mio.feature.chat.message.parts.LocalFullReplyBody
-import com.mine.mio.feature.chat.message.parts.richtext.LocalHistoryMarkdown
+import com.mine.mio.feature.chat.message.parts.LocalMessagePhase
+import com.mine.mio.feature.chat.message.parts.MessagePhase
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
 import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -89,8 +90,16 @@ fun MessageBubble(
     val blockEntry = rememberStreamEntryScope()
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
     if (message.parts.isEmpty() && flowRun == null) return
-    val finishing = LocalFinishingReply.current
-    val bodyStreaming = !isUser && (streaming || finishing)
+    val providedPhase = LocalMessagePhase.current
+    val finishing = providedPhase == MessagePhase.HandingOff || LocalFinishingReply.current
+    val phase = when {
+        isUser -> if (message.createdAt == 0L) MessagePhase.Pending else MessagePhase.Settled
+        finishing -> MessagePhase.HandingOff
+        providedPhase != MessagePhase.Settled -> providedPhase
+        streaming -> MessagePhase.Streaming
+        else -> MessagePhase.Settled
+    }
+    val bodyStreaming = !isUser && phase.isActive
     var fullBody by rememberSaveable(message.id) { mutableStateOf(false) }
     if (bodyStreaming && !fullBody) SideEffect { fullBody = true }
     val context = LocalContext.current
@@ -164,7 +173,6 @@ fun MessageBubble(
                     CompositionLocalProvider(
                         LocalBodyStreaming provides bodyStreaming,
                         LocalFullReplyBody provides (bodyStreaming || fullBody),
-                        LocalHistoryMarkdown provides (!streaming && !finishing && !(isUser && message.createdAt == 0L)),
                         LocalThinkingSkin provides thinkingSkin,
                         LocalStreamBlockEntry provides blockEntry,
                         // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
@@ -204,10 +212,9 @@ fun MessageBubble(
                         Box(Modifier.streamBlockEntry(blockEntry)) { DisableSelection { DeliverableBar(deliverables) } }
                     }
                 }
-                // 快捷栏（交付栏之下、统计栏之上；竖序恒定——隐藏只是显隐，流式期整个不在不留占位，
-                // 生成结束原地长出〔AnimatedVisibility 展开+淡入〕，消失一律缓收）
+                // 快捷栏（交付栏之下、统计栏之上；竖序恒定——流式与交接期整个隐藏，Settled 同帧原地长出）
                 AnimatedVisibility(
-                    visible = showEnd && !streaming && !readOnly,
+                    visible = showEnd && !phase.isActive && !readOnly,
                     enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
                         fadeIn(tween(ChromeEnterMillis)),
                     exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
@@ -225,10 +232,10 @@ fun MessageBubble(
                         )
                     }
                 }
-                // 统计栏（最底；竖序恒定）：流式期实时跳动，统计没到/无统计不占位——首现原地长出，消失缓收
+                // 统计栏（最底；竖序恒定）：流式期实时跳动，统计没到/无统计不占位——首现原地长出，重入不重播
                 if (showEnd && config.tokenStats) {
                     val hasStats = message.usage != null || message.stats != null
-                    val statsVisibility = remember { MutableTransitionState(hasStats && !streaming) }
+                    val statsVisibility = remember { MutableTransitionState(hasStats) }
                     statsVisibility.targetState = hasStats
                     AnimatedVisibility(
                         visibleState = statsVisibility,

@@ -369,6 +369,7 @@ internal fun headlessRuntimeModule(filesDir: File, cacheDir: File): Module = mod
             agentQueries = get(),
             agentInteractions = get(),
             agentPresentation = get(),
+            runtimeTimelineUpdates = get(),
             sessionPermissions = get(),
             todos = get(),
             sessionSend = get(),

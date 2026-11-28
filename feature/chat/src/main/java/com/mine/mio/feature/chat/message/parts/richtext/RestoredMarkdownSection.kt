@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mine.mio.feature.chat.message.ReadBodySlice
@@ -26,7 +27,10 @@ internal fun RestoredMarkdownSection(
     val bottom = if (slice.beforeAnchor) MarkdownBlockGap else 0.dp
     Column(Modifier.padding(top = top, bottom = bottom), verticalArrangement = Arrangement.spacedBy(MarkdownBlockGap)) {
         for (index in slice.range.first..slice.range.last.coerceAtMost(artifact.stableBlocks.lastIndex)) {
-            ReadableMarkdownBlock(artifact.stableBlocks[index], index, hazeState, htmlEnabled)
+            val block = artifact.stableBlocks[index]
+            key(block.stableKey) {
+                ReadableMarkdownBlock(block, index, hazeState, htmlEnabled)
+            }
         }
     }
 }

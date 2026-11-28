@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
@@ -122,29 +121,28 @@ private fun AssistantHeaderAvatar(
     ownModel: ModelInfo?,
 ) {
     // 品牌匹配名：优先本条模型的 wire 名 → 当前模型 wire 名 → 显示名兜底（首字母）
+    // 不包 key(surging)：复用同一 EntityIcon 节点切换轮廓与形状，避免生成结束瞬间销毁重载头像/品牌 SVG。
     val iconName = ownModel?.wireId ?: config.modelWireName.ifBlank { config.modelName }
-    key(surging) {
-        val outline = if (surging) Modifier.rotatingAvatarOutline() else Modifier
-        val shape = if (surging) RectangleShape else CircleShape
-        when (config.assistantHeader) {
-            AssistantHeaderDisplay.Assistant -> EntityIcon(
-                name = config.assistantName.trim().take(1).ifEmpty { "A" },
-                modifier = outline,
-                image = config.assistantAvatarImage.takeIf { it.isNotBlank() },
-                style = entityAvatarStyle(HeaderAvatarSize, shape),
-            )
-            AssistantHeaderDisplay.Model -> EntityIcon(
-                name = iconName,
-                modifier = outline,
-                type = BrandIconType.Model,
-                style = EntityIconStyle(
-                    size = HeaderAvatarSize,
-                    contentSize = HeaderAvatarSize - ModelLogoInset,
-                    shape = shape,
-                    background = EntityIconBackground.SurfaceBright,
-                ),
-            )
-        }
+    val outline = if (surging) Modifier.rotatingAvatarOutline() else Modifier
+    val shape = if (surging) RectangleShape else CircleShape
+    when (config.assistantHeader) {
+        AssistantHeaderDisplay.Assistant -> EntityIcon(
+            name = config.assistantName.trim().take(1).ifEmpty { "A" },
+            modifier = outline,
+            image = config.assistantAvatarImage.takeIf { it.isNotBlank() },
+            style = entityAvatarStyle(HeaderAvatarSize, shape),
+        )
+        AssistantHeaderDisplay.Model -> EntityIcon(
+            name = iconName,
+            modifier = outline,
+            type = BrandIconType.Model,
+            style = EntityIconStyle(
+                size = HeaderAvatarSize,
+                contentSize = HeaderAvatarSize - ModelLogoInset,
+                shape = shape,
+                background = EntityIconBackground.SurfaceBright,
+            ),
+        )
     }
 }
 

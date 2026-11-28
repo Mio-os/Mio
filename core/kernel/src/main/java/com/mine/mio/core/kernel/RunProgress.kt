@@ -81,7 +81,8 @@ internal class RunProgress(
     }
 
     suspend fun commit(record: RunRecord): RunRecord {
-        val reply = finalReply.takeIf { record.state == RunState.COMPLETED }
+        // 已完整暂存的最终回复在取消窗口仍执行落库提交，避免回复整条消失（C12.3）。
+        val reply = finalReply.takeIf { record.state == RunState.COMPLETED || record.state == RunState.CANCELLED }
         val terminal = if (reply == null) record else record.copy(resultMessageId = reply.first)
         val actions = ReplyCommitActions()
         val saved = try {

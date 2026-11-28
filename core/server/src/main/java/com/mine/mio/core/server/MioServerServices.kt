@@ -52,6 +52,7 @@ import com.mine.mio.core.domain.session.AgentCommands
 import com.mine.mio.core.domain.session.AgentInteractions
 import com.mine.mio.core.domain.session.AgentPresentation
 import com.mine.mio.core.domain.session.AgentQueries
+import com.mine.mio.core.domain.session.RuntimeTimelineUpdates
 import com.mine.mio.core.domain.session.SessionLifecycleCommands
 import com.mine.mio.core.domain.session.SessionLogSource
 import com.mine.mio.core.domain.session.SessionSendCommands
@@ -73,6 +74,7 @@ data class MioServerServices(
     val agentQueries: AgentQueries? = null,
     val agentInteractions: AgentInteractions? = null,
     val agentPresentation: AgentPresentation? = null,
+    val runtimeTimelineUpdates: RuntimeTimelineUpdates? = null,
     val sessionPermissions: SessionPermissions? = null,
     val todos: SessionTodoSource? = null,
     val sessionSend: SessionSendCommands? = null,

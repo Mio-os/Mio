@@ -83,7 +83,6 @@ fun rememberMarkdownContent(
     documentKey: String,
     latex: Boolean,
     streaming: Boolean,
-    parseInBackground: Boolean,
     attachTerminalSource: ((TerminalMarkdownSource) -> AutoCloseable)? = null,
 ): ContentState<MarkdownArtifact> {
     val compiler = remember(documentKey, latex) { MarkdownDocumentOwners.get(documentKey, latex) }
