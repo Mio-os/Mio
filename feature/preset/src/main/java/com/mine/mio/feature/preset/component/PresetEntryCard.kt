@@ -5,22 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
-import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,13 +20,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.editorSwitchColors
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.feature.preset.R
 import kotlinx.coroutines.launch
@@ -75,38 +66,34 @@ internal fun MountedEntryCard(
     onDelete: () -> Unit,
 ) {
     val card: @Composable () -> Unit = {
-        Card(
+        EntityCard(
+            title = entry.name.ifBlank { entry.identifier },
+            subtitle = stringResource(categoryLabelRes(entry)),
             onClick = onClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .graphicsLayer {
-                    scaleX = if (isDragging) DraggingScale else 1f
-                    scaleY = if (isDragging) DraggingScale else 1f
-                }
-                .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), MaterialTheme.shapes.medium),
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        ) {
-            Row(
-                modifier = Modifier.padding(Dimens.entityCardPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.entityCardContentGap),
-            ) {
+            modifier = Modifier.graphicsLayer {
+                scaleX = if (isDragging) DraggingScale else 1f
+                scaleY = if (isDragging) DraggingScale else 1f
+            },
+            leading = {
                 Icon(
                     imageVector = AppIcons.Provider_Drag,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = dragHandleModifier,
                 )
-                EntryCardTexts(entry = entry, modifier = Modifier.weight(1f))
-                if (showEntryToggle(entry)) {
+            },
+            trailing = if (showEntryToggle(entry)) {
+                {
                     Switch(
                         checked = entry.enabled,
                         onCheckedChange = onToggle,
                         colors = editorSwitchColors(),
                     )
                 }
-            }
-        }
+            } else {
+                null
+            },
+        )
     }
     if (entry.systemPrompt) {
         card() // systemPrompt 条目不可卸载/删除 → 不套滑动容器
@@ -115,7 +102,7 @@ internal fun MountedEntryCard(
     }
 }
 
-// 未挂载条目卡：名称/类别 + 挂载按钮；非 systemPrompt 可左滑删除
+// 未挂载条目卡：收口到公共 EntityCard；非 systemPrompt 可左滑删除
 @Composable
 internal fun UnmountedEntryCard(
     entry: PresetEntry,
@@ -124,52 +111,24 @@ internal fun UnmountedEntryCard(
     onDelete: () -> Unit,
 ) {
     val card: @Composable () -> Unit = {
-        Card(
+        EntityCard(
+            title = entry.name.ifBlank { entry.identifier },
+            subtitle = stringResource(categoryLabelRes(entry)),
             onClick = onClick,
-            modifier = Modifier
-                .fillMaxWidth()
-                .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), MaterialTheme.shapes.medium),
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-        ) {
-            Row(
-                modifier = Modifier.padding(Dimens.entityCardPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.entityCardContentGap),
-            ) {
-                EntryCardTexts(entry = entry, modifier = Modifier.weight(1f))
+            trailing = {
                 FilledIconButton(onClick = onMount) {
                     Icon(
                         imageVector = AppIcons.Add,
                         contentDescription = stringResource(R.string.preset_mount),
                     )
                 }
-            }
-        }
+            },
+        )
     }
     if (entry.systemPrompt) {
         card()
     } else {
         EntrySwipeActions(onUnmount = null, onDelete = onDelete, content = card)
-    }
-}
-
-// 卡片文字区：名称（空名回落 identifier）+ 类别标签（弱色小字）
-@Composable
-private fun EntryCardTexts(entry: PresetEntry, modifier: Modifier = Modifier) {
-    Column(modifier = modifier) {
-        Text(
-            text = entry.name.ifBlank { entry.identifier },
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = stringResource(categoryLabelRes(entry)),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.textColors.secondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
     }
 }
 
