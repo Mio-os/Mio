@@ -133,8 +133,10 @@ import com.mine.mio.core.remote.SwitchableVideoProfileRepository
 import com.mine.mio.core.remote.SwitchableVoiceProfilesRepository
 import com.mine.mio.core.remote.SwitchableWebSearchRepository
 import com.mine.mio.core.remote.SwitchableWebSearchSettingsRepository
+import com.mine.mio.core.domain.workspace.WorkspaceRebinder
 import com.mine.mio.core.remote.SwitchableWorkEnvFileRepository
 import com.mine.mio.core.remote.SwitchableWorkEnvRepository
+import com.mine.mio.core.remote.SwitchableWorkspaceRebinder
 import com.mine.mio.core.remote.SwitchableWorldBookRepository
 import com.mine.mio.core.repository.AssistantRepositoryImpl
 import com.mine.mio.core.repository.AttachmentRepositoryImpl
@@ -309,6 +311,7 @@ internal val backendRouterModule = module {
     single<SessionTodoSource> { SwitchableSessionTodoSource(get()) }
     single<WorkEnvRepository> { SwitchableWorkEnvRepository(get()) }
     single<WorkEnvFileRepository> { SwitchableWorkEnvFileRepository(get()) }
+    single<WorkspaceRebinder> { SwitchableWorkspaceRebinder(get(), get(named("local_backend"))) }
     single<KnowledgeBaseRepository> { SwitchableKnowledgeBaseRepository(get()) }
     single<KnowledgeIndexRepository> { SwitchableKnowledgeIndexRepository(get()) }
     single<MemoryRepository> { SwitchableMemoryRepository(get()) }

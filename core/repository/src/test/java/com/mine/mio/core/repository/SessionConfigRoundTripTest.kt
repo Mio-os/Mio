@@ -86,7 +86,7 @@ class SessionConfigRoundTripTest {
         assertEquals(row.baselineSourceJson, changed.baselineSourceJson)
         assertEquals("""{"presetId":null,"regexEnabled":true,"regexGroupIds":[]}""",
             changed.overridesJson)
-        assertEquals(next.copy(workspaceCwd = "/workspace"), changed.frozenSession().values)
+        assertEquals(next.copy(workspaceCwd = ""), changed.frozenSession().values)
         assertEquals("", changed.frozenSession().values.presetId)
         assertEquals("p1", changed.copy(overridesJson = "{}").frozenSession().values.presetId)
     }

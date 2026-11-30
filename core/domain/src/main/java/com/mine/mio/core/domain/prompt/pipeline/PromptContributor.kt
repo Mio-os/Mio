@@ -1,5 +1,7 @@
 package com.mine.mio.core.domain.prompt.pipeline
 
+import com.mine.mio.core.domain.workspace.WorkspacePrompt
+import com.mine.mio.core.domain.workspace.WorkspaceRun
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.PromptMessage
@@ -32,6 +34,9 @@ data class PromptContributionContext(
     val toolNames: Set<String>,
     val systemPromptOverride: String,
     val usingPreset: Boolean,
+    val workspace: WorkspaceRun? = null,
+    val hasExplicitWorkspaceEnvMacro: Boolean = false,
+    val deferredEnvironmentPlaceholder: String = "",
 )
 
 // 开放提示词扩展点（挂入 TurnPipelineRegistry，支持 Global / Assistant / Session / Run 四级作用域与热卸载）：
@@ -105,6 +110,8 @@ internal object PromptContributionRunner {
         beforeRunKnowledge: (suspend (knowledgeBaseId: String, input: String) -> String)?,
         context: PromptContributionContext,
         contributors: List<PromptContributor>,
+        workspacePrompt: WorkspacePrompt? = null,
+        deferWorkspace: Boolean = false,
     ): AssembledPrompt {
         val base = mutableListOf<PromptMessage>()
         val leadingSystem = context.systemPromptOverride.trim()
@@ -133,9 +140,10 @@ internal object PromptContributionRunner {
                 base += PromptMessage(role = "system", texts = listOf(recalled))
             }
         }
+        val applied = apply(base, context, contributors)
         return AssembledPrompt(
-            messages = apply(base, context, contributors),
-            workspacePrompt = null,
+            messages = if (deferWorkspace) applied else workspacePrompt?.render(applied, context.toolNames) ?: applied,
+            workspacePrompt = workspacePrompt.takeIf { deferWorkspace },
         )
     }
 }

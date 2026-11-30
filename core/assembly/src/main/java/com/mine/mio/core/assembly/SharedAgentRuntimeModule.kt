@@ -325,7 +325,7 @@ fun sharedAgentRuntimeModule(
             withCascadeStopped = get<SessionLifecycle>()::withStoppedAssistantSessions,
         )
     }
-    single<WorkspaceRebinder> {
+    single {
         WorkspaceBindingService(
             runtime = get(),
             sessions = get(localQualifier),
@@ -333,6 +333,8 @@ fun sharedAgentRuntimeModule(
             workEnvs = get(localQualifier),
         )
     }
+    single<WorkspaceRebinder>(localQualifier) { get<WorkspaceBindingService>() }
+    single<WorkspaceRebinder> { get<WorkspaceBindingService>() }
     single { RuntimeAutomationTurns(get()) }
     single<AutomationTurnPort> { get<RuntimeAutomationTurns>() }
     single {

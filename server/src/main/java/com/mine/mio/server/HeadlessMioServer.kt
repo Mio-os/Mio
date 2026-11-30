@@ -87,6 +87,7 @@ class HeadlessMioServer private constructor(
                 dataDir = options.dataDir,
                 nodeName = identity.state.name,
                 directAccess = options.directAccess,
+                workspaceDir = options.workspaceDir,
                 nodeBinary = options.nodeBinary,
                 browserBinary = options.browserBinary,
                 autoProvisionRuntime = options.autoProvisionRuntime,

@@ -44,6 +44,13 @@ data class WorkEnvImportDto(
 data class StringValueDto(val value: String?)
 
 @Serializable
+data class HostDirectoryCreateDto(
+    val workenvId: String = "",
+    val parentPath: String,
+    val name: String,
+)
+
+@Serializable
 data class IntValueDto(val value: Int)
 
 @Serializable

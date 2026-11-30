@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 
 // 工作区读取上限（字节）：domain 接口默认参数与 core:workenv 引擎共用的唯一权威值，超限截断返回
 const val WORKENV_READ_MAX_BYTES: Int = 512 * 1024
+// 容器挂载根常量（仅 proot 容器路径策略使用）；会话默认工作目录留空 "" 表示跟随当前节点默认目录
 const val DEFAULT_WORKSPACE_CWD = "/workspace"
 
 // 工作环境形态：Android proot 容器 / 宿主机受限目录沙箱 / 宿主机直通目录
@@ -66,4 +67,44 @@ data class WorkEnvCapability(
     val osName: String = "",
     val shellName: String = "",
     val supportsContainer: Boolean = true,
+)
+
+// 宿主机目录选择器：快捷入口根（Android=手机存储/私有目录，Linux=默认工作区/主目录/根，Windows=默认工作区/用户目录/盘符）
+@Serializable
+data class HostDirectoryRoot(
+    val id: String,
+    val label: String,
+    val path: String,
+    val isDefault: Boolean = false,
+    val isWorkspace: Boolean = false,
+    val accessible: Boolean = true,
+)
+
+// 当前节点可达目录根与权限快照（本地 Android 与远端 Linux/Windows 节点通用）
+@Serializable
+data class HostDirectoryRoots(
+    val osName: String = "",
+    val defaultPath: String = "",
+    val roots: List<HostDirectoryRoot> = emptyList(),
+    val hostAccessGranted: Boolean = true,
+    val permissionHint: String? = null,
+)
+
+// 目录浏览器内的子目录条目
+@Serializable
+data class HostDirectoryEntry(
+    val name: String,
+    val path: String,
+    val hasProjectInstructions: Boolean = false,
+    val writable: Boolean = true,
+)
+
+// 目录浏览器某路径的列表结果
+@Serializable
+data class HostDirectoryListing(
+    val currentPath: String,
+    val parentPath: String? = null,
+    val entries: List<HostDirectoryEntry> = emptyList(),
+    val canCreate: Boolean = true,
+    val error: String? = null,
 )

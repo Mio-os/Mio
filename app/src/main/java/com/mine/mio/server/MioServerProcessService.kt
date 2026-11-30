@@ -99,6 +99,8 @@ class MioServerProcessService : Service() {
             val koin = koinApp?.koin
             if (koin != null) {
                 runCatching { koin.get<TimeTriggerEngine>().stop() }
+                runCatching { koin.getOrNull<com.mine.mio.core.domain.harness.HarnessContext>()?.dispose() }
+                runCatching { (koin.getOrNull<com.mine.mio.core.plugin.PluginJsEngine>() as? AutoCloseable)?.close() }
                 runCatching { koin.get<MioCoreScopes>().shutdown() }
                 closeAndroidServerDatabases(koin)
             }
@@ -138,6 +140,18 @@ class MioServerProcessService : Service() {
             startHttpServer(app.koin, cfg)
         } catch (t: Throwable) {
             MineLog.e(TAG, "独立 Server 进程启动失败", t)
+            runCatching { httpServer?.stop() }
+            httpServer = null
+            val failedKoin = koinApp?.koin
+            if (failedKoin != null) {
+                runCatching { failedKoin.get<TimeTriggerEngine>().stop() }
+                runCatching { failedKoin.getOrNull<com.mine.mio.core.domain.harness.HarnessContext>()?.dispose() }
+                runCatching { (failedKoin.getOrNull<com.mine.mio.core.plugin.PluginJsEngine>() as? AutoCloseable)?.close() }
+                runCatching { failedKoin.get<MioCoreScopes>().shutdown() }
+                closeAndroidServerDatabases(failedKoin)
+            }
+            runCatching { koinApp?.close() }
+            koinApp = null
             configStore.writeRuntimeStatus(
                 LocalServerRuntimeStatus(
                     running = false,

@@ -259,7 +259,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── ComposerBindings.kt · 输入栏接线数据包（回调/状态聚合）：附件/草稿/取消/思考档位/模型 chip（chatModels+currentModelId+onModelSelect）/sessionId/整页路由四路（onOpenSessionConfig 携点击瞬间生效快照——配置子页首帧兜底）+ 会话记忆（onOpenSessionMemory）/语音（子代理导航已迁顶栏链 #70 R2；压缩回调链已迁 SessionConfigScreen 直连宿主；模型管理尾行已随菜单改版删除）；**LocalComposerGlass**（ComposerGlass = hazeState；ChatScaffoldContent 注入、输入区悬浮卡消费；玻璃偏好走 LocalSurfaceEngine 不在此包）
 │   │       │   │   ├── ContextRing.kt       · 胶囊外沿上下文环（2026-10-25 自发送按钮迁出）：ContextRingData（输入/输出/窗口）+ contextRingSweep 角度夹取（合计 ≥100% 先保输入、输出吃剩余）+ ContextRingState/rememberContextRingState（两扫角 Animatable，值只在 draw 阶段读 ⇒ 扫弧只重绘）+ drawPillContextRing（在 1dp 缝正中按周长填「已用」段，无轨道、12 点起顺时针、平头；null = 不画）+ pillRingStrip（比例→体育场形周长分段：顶边右半/右半圆/底边/左半圆/顶边左半，inline 回调零分配，契约测试入口）
 │   │       │   │   ├── SessionConfigViewModel.kt · 提供绑定与流程候选，按指定会话归属写入模式、绑定及压缩参数。
-│   │       │   │   ├── RunModeDetailPage.kt · 会话执行模式选择及流程图绑定入口说明。
 │   │       │   │   ├── ComposerTaskBar.kt · 横滑任务小块原地高亮与上方独立满宽详情卡纵向展开
 │   │       │   │   ├── QueueDetails.kt · 按来源展示待发和附件，用户队列按展开时的主 run 提供补充与切换操作。
 │   │       │   │   ├── TodoDetails.kt · 清单条目、进度与优先级标记，以及目标详情展示
@@ -646,7 +645,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   └── PreferencePlaceholder.kt · 偏好占位（SettingsPage/SettingsLayout 已上提 designsystem）
 │   │       │   ├── ServerNodesUiState.kt · 服务器节点管理页 UI 状态与弹窗草稿。
 │   │       │   ├── ServerNodesViewModel.kt · 服务器节点增删改、探活测试与本机/远端热切换 ViewModel。
-│   │       │   ├── ServerNodesScreen.kt · 服务器节点管理页（`SettingsPage` 骨架 + 本机/远端列表 + 本机 Server 控制卡 + 一键切换/切回本机）。
+│   │       │   ├── ServerNodesScreen.kt · 服务器节点管理页（`SettingsPage` 骨架 + 本机分区内联独立 Server 模式控制 + 远端列表 + 一键切换/切回本机）。
 │   │       │   ├── component/LocalNodeServerCard.kt · 本机服务控制卡（`CardGroup` 开关独立 Server 模式、局域网暴露、端口弹窗、复制/重置访问令牌）。
 │   │       │   ├── component/ServerNodeCard.kt · 服务器节点公共列表卡（复用 `EntityCard` + `AppPopover` 三点删除，左圆点切换/中进编辑/右删与选中提亮）。
 │   │       │   ├── component/ServerNodeEditorDialog.kt · 节点新建/编辑与连接测试弹窗。
@@ -878,6 +877,7 @@ Mio/  (D:\Mine\MineChat)
 │           │   │   ├── PluginInfoSection.kt · 插件元数据分组（版本、随包技能 + 三档语义着色 `FlowRow` 权限标签卡）。
 │           │   │   ├── KnowledgeBindDialog.kt · 助手和会话的知识库选择器。
 │           │   │   ├── WorkEnvBindDialog.kt · 工作区选择及会话项目上下文配置。
+│           │   │   ├── WorkspaceDirectorySheet.kt · 可视化工作目录选择面板（三端快捷根、目录树浏览、新建文件夹与 Android 全文件访问授权入口）。
 │           │   │   ├── WorkspaceSourcesDialog.kt · 项目规则、技能来源和发现诊断
 │           │   │   ├── ImageModelBindDialog.kt · 助手和会话的生图模型选择器。
 │           │   ├── navigation/ToolsRoute.kt · 工具集合、工具组详情、凭据设置、MCP、助手常驻工具与插件详情导航键。
@@ -3102,7 +3102,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── env/            · 跨平台执行环境端口与宿主机后端
 │   │       │   │   ├── ExecutionEnvironmentContracts.kt · 四组平台分流端口（EnvironmentPathPolicy / EnvironmentRootView / ShellBackend / HostBinaryLocator / HostStorageGateway）与 EnvironmentDescriptor / PlatformWorkEnvProfile
 │   │       │   │   ├── ContainerMountPathPolicy.kt · 容器挂载视图路径策略（委托 RootResolver，保留 Android Proot 语义）
-│   │       │   │   ├── HostDirectoryPathPolicy.kt · 宿主机目录路径策略（支持相对路径、Linux 绝对路径、Windows 盘符与受限沙箱/宿主机直通两档）
+│   │       │   │   ├── HostDirectoryPathPolicy.kt · 宿主机目录路径策略（支持相对路径、Linux 绝对路径、Windows 盘符、Android 受控多根与受限沙箱/宿主机直通两档）
+│   │       │   │   ├── HostDirectoryBrowser.kt · 三端宿主机/工作区可视化目录浏览器（快捷根、子目录列表与就地新建文件夹）
 │   │       │   │   ├── HostDirectoryRootView.kt · 宿主机目录浏览视图（WorkEnvFileRepository 宿主机分流实现）
 │   │       │   │   ├── SystemPathBinaryLocator.kt · 桌面/服务器二进制定位器（优先 bundledBinDir，其次按系统 PATH 与 PATHEXT 定位）
 │   │       │   │   ├── HostShellBackends.kt · 命令执行后端分流实现（Proot / AndroidNative / LinuxHost / WindowsHost）
@@ -3178,6 +3179,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   └── di/WorkEnvModule.kt · 平台无关公共装配 workenvCoreModule 与纯 JVM 宿主机装配 hostWorkEnvModule
 │   │       └── test/java/com/mine/mio/core/workenv/ · 纯 JVM 单测 32 文件 193 例（JUnit5 + @TempDir，跑 :core:workenv:test）
 │   │           ├── env/HostDirectoryPathPolicyTest.kt · 宿主机目录策略、浏览视图、旧 meta 兼容与删除守卫单测 4 例
+│   │           ├── env/HostDirectoryBrowserTest.kt · 宿主机默认工作目录解耦、无绑定浏览/新建与 Android 受控多根单测 2 例
 │   │           ├── env/HostShellAndBinaryLocatorTest.kt · PATH 二进制定位、Linux/Windows argv 规则与宿主机真进程/中文 UTF-8/超时/取消/后台作业实测 3 例
 │   │           ├── env/ShellBackendRouterTest.kt · 双轨路由策略、未装容器自动落原生与 target 显式切换单测 4 例
 │   │           ├── WorkEnvStepOneDefectRegressionTest.kt · M10 四项复审缺陷回归（宿主机 pinned cwd 归一 / 三端缺失 cwd 拒回退 / 根目录 PathGuard / 未绑定会话默认原生摘要）4 例

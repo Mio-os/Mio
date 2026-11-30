@@ -1,10 +1,12 @@
 package com.mine.mio.core.domain.repository
 
+import com.mine.mio.core.model.HostDirectoryListing
+import com.mine.mio.core.model.HostDirectoryRoots
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.core.model.WorkEnvExtension
 import kotlinx.coroutines.flow.Flow
 
-// 工作区仓库：建/改名/删 + 列表流（实现在 core:workenv；文件系统即真相，与助手软引用）
+// 工作区仓库：建/改名/删 + 列表流 + 宿主机目录浏览（实现在 core:workenv；文件系统即真相，与助手软引用）
 interface WorkEnvRepository {
     // 全部工作区，createdAt 倒排（新在上）
     val workEnvs: Flow<List<WorkEnv>>
@@ -32,6 +34,16 @@ interface WorkEnvRepository {
     // M6：写工作区拓展配置（只动 ext 四字段）
     suspend fun setExtension(id: String, extension: WorkEnvExtension) = Unit
 
-    // 校验并规范化会话输入的逻辑目录，不写工作区配置。
+    // 校验并规范化会话输入的逻辑目录，不写工作区配置；id 为空时按当前节点默认宿主机环境解析。
     suspend fun resolveWorkDirectory(id: String, path: String): String? = null
+
+    // 列出当前节点（或已绑定工作区）的可达快捷根目录与默认目录。
+    suspend fun browseRoots(workenvId: String = ""): HostDirectoryRoots = HostDirectoryRoots()
+
+    // 列出指定真实目录下的子目录（供可视化目录选择面板浏览）。
+    suspend fun listDirectories(workenvId: String = "", path: String): HostDirectoryListing =
+        HostDirectoryListing(currentPath = path)
+
+    // 在目录选择面板中于指定父目录下新建子目录，返回新目录规范化路径（失败返回 null）。
+    suspend fun createDirectory(workenvId: String = "", parentPath: String, name: String): String? = null
 }

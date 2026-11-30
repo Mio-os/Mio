@@ -118,6 +118,8 @@ class WorkEnvStore(private val baseDir: File) {
         bump()
     }
 
+    internal fun listAll(): List<WorkEnv> = scanAll()
+
     private fun scanAll(): List<WorkEnv> {
         val dirs = envsDir().listFiles { f -> f.isDirectory } ?: return emptyList()
         return dirs.mapNotNull { dir ->

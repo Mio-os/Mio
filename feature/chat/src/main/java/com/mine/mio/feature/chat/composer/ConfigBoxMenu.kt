@@ -3,7 +3,6 @@ package com.mine.mio.feature.chat.composer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,7 +58,6 @@ internal fun ChatSessionConfigAction(
             ?.takeIf { bindings.sessionId.isNotBlank() }
             ?.let { open -> { open(bindings.sessionId) } },
         onBindingClick = { bindings.onOpenSessionConfig(SessionConfigTarget.Inject, effectiveConfig) },
-        onRunModeDetailClick = { bindings.onOpenSessionConfig(SessionConfigTarget.RunMode, effectiveConfig) },
         onCompressClick = { bindings.onOpenSessionConfig(SessionConfigTarget.Compress, effectiveConfig) },
         onCompressNow = bindings.onCompressNow,
         hazeState = bindings.hazeState,
@@ -79,7 +77,6 @@ internal fun ConfigBoxMenus(
     onToolsClick: () -> Unit,
     onMemoryClick: () -> Unit,
     onBindingClick: () -> Unit,
-    onRunModeDetailClick: () -> Unit,
     onCompressClick: () -> Unit,
     onCompressNow: () -> Unit,
     hazeState: HazeState? = null,
@@ -127,7 +124,6 @@ internal fun ConfigBoxMenus(
             ConfigBoxPage.RunMode -> ConfigBoxRunModeRows(
                 config = config,
                 onSelect = { onRunModeSelect(it); close() },
-                onDetailClick = { close(); onRunModeDetailClick() },
             )
             ConfigBoxPage.Permission -> {
                 if (permissions != null) ConfigBoxPermissionRows(permissions, close)
@@ -219,7 +215,6 @@ private fun ConfigBoxMainRows(
 private fun ConfigBoxRunModeRows(
     config: SessionConfig?,
     onSelect: (RunMode) -> Unit,
-    onDetailClick: () -> Unit,
 ) {
     val mode = config?.runMode ?: RunMode.DEFAULT
     DropdownMenuItem(
@@ -231,11 +226,5 @@ private fun ConfigBoxRunModeRows(
         text = { Text(stringResource(R.string.chat_runmode_flow)) },
         trailingIcon = { if (mode == RunMode.FLOW) Icon(AppIcons.Settings_Check, contentDescription = null) },
         onClick = { onSelect(RunMode.FLOW) },
-    )
-    HorizontalDivider()
-    DropdownMenuItem(
-        text = { Text(stringResource(R.string.chat_config_flow)) },
-        trailingIcon = { Icon(AppIcons.Chevron_Right, contentDescription = null) },
-        onClick = onDetailClick,
     )
 }

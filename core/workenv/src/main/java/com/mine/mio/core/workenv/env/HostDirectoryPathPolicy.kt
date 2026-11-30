@@ -6,16 +6,25 @@ import com.mine.mio.core.workenv.filecore.PathGuard
 import com.mine.mio.core.workenv.filecore.WorkEnvFileException
 import java.io.File
 
-// 宿主机目录路径策略（Linux / Windows）：支持相对路径、Linux 绝对路径与 Windows 盘符路径；
-// allowHostDirect=false（HOST_SANDBOX）由 PathGuard 锁死在 rootDir 内；true（HOST_DIRECT）允许宿主机绝对路径直通。
+// 宿主机目录路径策略（Linux / Windows / Android 受控 Linux）：支持相对路径、Linux 绝对路径与 Windows 盘符路径；
+// allowHostDirect=false（HOST_SANDBOX）由 PathGuard 锁死在 rootDir 与 additionalAllowedRoots 内；
+// allowHostDirect=true（HOST_DIRECT）允许宿主机任意可达绝对路径直通。
 class HostDirectoryPathPolicy(
     rootDir: File,
     private val skillsDir: File? = null,
     private val allowHostDirect: Boolean = false,
+    additionalAllowedRoots: List<File> = emptyList(),
 ) : EnvironmentPathPolicy {
 
     private val rootCanon: File = rootDir.canonicalFile
+    private val extraRootsCanon: List<File> = additionalAllowedRoots
+        .mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
+        .filter { it != rootCanon }
+        .distinct()
     private val skillsCanon: File? = skillsDir?.canonicalFile
+
+    private fun isInsideAnyAllowedRoot(candidate: File): Boolean =
+        PathGuard.isInside(rootCanon, candidate) || extraRootsCanon.any { PathGuard.isInside(it, candidate) }
 
     override val defaultCwd: String = normalizeDisplay(rootCanon)
 
@@ -71,6 +80,14 @@ class HostDirectoryPathPolicy(
                 root = rootCanon,
                 rel = if (candidate == rootCanon) "" else PathGuard.relativeTo(rootCanon, candidate),
                 prefix = "",
+            )
+        }
+        val matchedExtra = extraRootsCanon.firstOrNull { PathGuard.isInside(it, candidate) }
+        if (matchedExtra != null) {
+            return ResolvedPath(
+                root = matchedExtra,
+                rel = if (candidate == matchedExtra) "" else PathGuard.relativeTo(matchedExtra, candidate),
+                prefix = normalizeDisplay(matchedExtra).trimEnd('/') + "/",
             )
         }
         if (!allowHostDirect) {
@@ -133,7 +150,7 @@ class HostDirectoryPathPolicy(
         }
         val candidate = if (isAbsoluteHostPath(trimmed)) File(trimmed) else File(rootCanon, trimmed)
         val canon = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
-        if (!allowHostDirect && !PathGuard.isInside(rootCanon, canon)) return null
+        if (!allowHostDirect && !isInsideAnyAllowedRoot(canon)) return null
         return canon.takeIf { it.isDirectory }
     }
 

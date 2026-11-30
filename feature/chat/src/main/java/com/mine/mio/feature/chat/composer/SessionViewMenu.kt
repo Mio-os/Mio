@@ -45,16 +45,21 @@ internal fun SessionViewMenu(
             val draft by selection.draftWorkspace.collectAsStateWithLifecycle()
             draft ?: config
         } else config
-        val bound = workspace?.workenvId?.isNotBlank() == true
-        ConfigBoxRow({ ConfigBoxIcon(AppIcons.Workenv_Folder) }, "工作目录",
-            if (bound) workspace!!.workspaceCwd.let { if (it.length > pathPreviewChars) compactWorkspacePath(it) else it } else "未绑定工作区") {
+        val cwd = workspace?.workspaceCwd?.trim().orEmpty()
+        val subtitle = when {
+            cwd.isBlank() -> "默认目录"
+            cwd.length > pathPreviewChars -> compactWorkspacePath(cwd)
+            else -> cwd
+        }
+        ConfigBoxRow({ ConfigBoxIcon(AppIcons.Workenv_Folder) }, "工作目录", subtitle) {
             menu.dismiss()
-            if (bound) editDirectory() else bindings.onOpenSessionConfig(SessionConfigTarget.Inject, config)
+            editDirectory()
         }
     }
 }
 
 internal fun compactWorkspacePath(path: String): String {
-    val lastSlash = path.lastIndexOf('/')
-    return if (lastSlash > 0) "...${path.substring(lastSlash)}" else path
+    val trimmed = path.trimEnd('/', '\\')
+    val lastSep = trimmed.lastIndexOfAny(charArrayOf('/', '\\'))
+    return if (lastSep > 0) "...${trimmed.substring(lastSep)}" else path
 }

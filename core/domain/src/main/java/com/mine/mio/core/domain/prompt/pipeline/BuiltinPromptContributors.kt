@@ -91,3 +91,31 @@ class PresetlessSkillCatalogContributor(
         const val ID = "builtin.prompt.presetless_skill_catalog"
     }
 }
+
+// 工作目录与运行环境钩子贡献者（有预设 / 无预设统一适用）：
+// 1. 预设已显式声明 {{executionEnvironment}} / {{cwd}} 时自动让位，绝不重复注入；
+// 2. 否则挂入静态前缀槽：延迟渲染模式下注入占位符由 WorkspacePrompt.render 按当步真实 offeredTools 展开
+//    （没开 workenv_* 工具时自动丢弃零占位），直出模式下按 context.toolNames 即时渲染。
+class WorkspaceEnvironmentContributor : PromptContributor {
+    override val id: String = ID
+    override val priority: Int = 180
+
+    override fun appliesTo(context: PromptContributionContext): Boolean =
+        !context.hasExplicitWorkspaceEnvMacro && context.workspace != null
+
+    override suspend fun contribute(context: PromptContributionContext): List<PromptSection> {
+        val placeholder = context.deferredEnvironmentPlaceholder
+        if (placeholder.isNotBlank()) {
+            return listOf(PromptSection(key = ID, content = placeholder, slot = PromptSlot.STATIC_PREFIX))
+        }
+        val run = context.workspace ?: return emptyList()
+        if (!run.files.isCurrent()) return emptyList()
+        val env = run.files.environment(context.toolNames).trim()
+        if (env.isEmpty()) return emptyList()
+        return listOf(PromptSection(key = ID, content = env, slot = PromptSlot.STATIC_PREFIX))
+    }
+
+    companion object {
+        const val ID = "builtin.prompt.workspace_environment"
+    }
+}

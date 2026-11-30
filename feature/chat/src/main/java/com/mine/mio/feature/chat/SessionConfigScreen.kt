@@ -19,7 +19,6 @@ import com.mine.mio.core.model.chatSelectable
 import com.mine.mio.feature.chat.composer.CompressDetailBody
 import com.mine.mio.feature.chat.composer.InjectDetailBody
 import com.mine.mio.feature.chat.composer.SessionConfigViewModel
-import com.mine.mio.feature.chat.composer.RunModeDetailBody
 import com.mine.mio.feature.chat.composer.rememberCompressModelItem
 import com.mine.mio.feature.chat.composer.rememberFlowBindingItem
 import com.mine.mio.feature.chat.composer.ToolsDetailBody
@@ -44,7 +43,6 @@ fun SessionConfigScreen(
         SessionConfigTarget.Intervention -> RunInterventionScreen(route.owner, fallbackConfig, onOpenStep, onBack)
         SessionConfigTarget.Tools -> ToolsPageHost(toolsContent, fallbackConfig, onBack)
         SessionConfigTarget.Inject -> InjectPageHost(route.owner, fallbackConfig, onBack, resourceBindings)
-        SessionConfigTarget.RunMode -> RunModePageHost(route.owner, fallbackConfig, onBack)
         SessionConfigTarget.Compress -> CompressPageHost(route.owner, fallbackConfig, onBack)
     }
 }
@@ -98,15 +96,6 @@ private fun InjectPageHost(
         }
         val agentItem = rememberFlowBindingItem(shown?.flowId.orEmpty(), flows) { vm.selectFlow(owner, it) }
         resourceBindings(shown, callItem, agentItem)
-    }
-}
-
-@Composable
-private fun RunModePageHost(owner: SessionConfigOwner, fallbackConfig: SessionConfig?, onBack: () -> Unit) {
-    val vm: SessionConfigViewModel = koinViewModel()
-    val config = rememberSessionConfig(owner)
-    SettingsPage(title = stringResource(R.string.chat_config_runmode), onBack = onBack) {
-        RunModeDetailBody(config = config ?: fallbackConfig, onSelectMode = { vm.selectRunMode(owner, it) })
     }
 }
 

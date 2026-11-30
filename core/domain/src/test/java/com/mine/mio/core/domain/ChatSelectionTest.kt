@@ -225,7 +225,7 @@ class ChatSelectionTest {
         val defaults = SessionConfig(workenvId = "space")
         selection.draftWorkspace.value = defaults.copy(workspaceCwd = "/ext/project")
         assertEquals("/ext/project", selection.applyDraftWorkspace(defaults).workspaceCwd)
-        assertEquals("/workspace", selection.applyDraftWorkspace(defaults).workspaceCwd)
+        assertEquals("", selection.applyDraftWorkspace(defaults).workspaceCwd)
     }
 
     @Test

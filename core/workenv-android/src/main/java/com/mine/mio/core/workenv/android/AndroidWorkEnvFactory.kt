@@ -48,6 +48,14 @@ object AndroidWorkEnvFactory {
                 exposeSeparateNativeShell = false,
             ),
             symlinker = { target, link -> Os.symlink(target, link) },
+            // 获全文件访问授权后默认工作目录直接落 /storage/emulated/0/Mio（受控 Linux 主世界）；未授权回退私有目录
+            defaultWorkingDirProvider = {
+                if (storageGateway.isHostAccessGranted()) {
+                    storageGateway.defaultSharedRoot()?.let { File(it, "Mio") }
+                } else {
+                    null
+                }
+            },
         )
     }
 }

@@ -8,6 +8,7 @@ import com.mine.mio.core.server.ServerEventBus
 import com.mine.mio.core.server.api.ApiErrorCodes
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.CreateHostWorkEnvDto
+import com.mine.mio.core.server.api.HostDirectoryCreateDto
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.NameDto
 import com.mine.mio.core.server.api.StringValueDto
@@ -44,6 +45,27 @@ internal fun Route.installWorkEnvRoutes(services: MioServerServices, eventBus: S
         get("/capabilities") {
             val files = services.workEnvFiles ?: return@get call.respondNotImplemented("workEnvFiles")
             call.respond(files.capabilities())
+        }
+        get("/fs/roots") {
+            val repo = services.workEnvs ?: return@get call.respondNotImplemented("workEnvs")
+            val workenvId = call.request.queryParameters["workenvId"].orEmpty()
+            call.respond(repo.browseRoots(workenvId))
+        }
+        get("/fs/dirs") {
+            val repo = services.workEnvs ?: return@get call.respondNotImplemented("workEnvs")
+            val workenvId = call.request.queryParameters["workenvId"].orEmpty()
+            val path = call.request.queryParameters["path"].orEmpty()
+            call.respond(repo.listDirectories(workenvId, path))
+        }
+        post("/fs/mkdir") {
+            val repo = services.workEnvs ?: return@post call.respondNotImplemented("workEnvs")
+            val body = call.receive<HostDirectoryCreateDto>()
+            call.respond(StringValueDto(repo.createDirectory(body.workenvId, body.parentPath, body.name)))
+        }
+        get("/default/resolve-dir") {
+            val repo = services.workEnvs ?: return@get call.respondNotImplemented("workEnvs")
+            val path = call.request.queryParameters["path"].orEmpty()
+            call.respond(StringValueDto(repo.resolveWorkDirectory("", path)))
         }
         post {
             val repo = services.workEnvs ?: return@post call.respondNotImplemented("workEnvs")

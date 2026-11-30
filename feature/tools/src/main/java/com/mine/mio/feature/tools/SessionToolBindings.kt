@@ -17,7 +17,7 @@ import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.feature.tools.component.ImageModelBindDialog
 import com.mine.mio.feature.tools.component.KnowledgeBindDialog
 import com.mine.mio.feature.tools.component.WorkEnvBindDialog
-import com.mine.mio.feature.tools.component.WorkspaceDirectoryDialog
+import com.mine.mio.feature.tools.component.WorkspaceDirectorySheet
 import com.mine.mio.feature.tools.component.WorkspaceSourcesDialog
 
 @Composable
@@ -110,12 +110,20 @@ private fun SessionToolDialogs(
 
 @Composable
 fun SessionDirectoryEditor(viewModel: SessionLocalToolsViewModel, dismiss: () -> Unit) {
-    val config by viewModel.config.collectAsStateWithLifecycle()
+    val pickerState by viewModel.directoryPicker.collectAsStateWithLifecycle()
     val changing by viewModel.workspaceChanging.collectAsStateWithLifecycle()
     val rejected by viewModel.workDirectoryRejected.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(viewModel) { viewModel.openWorkDirectory() }
-    config?.let { current ->
-        WorkspaceDirectoryDialog(initialDirectory = current.workspaceCwd, changing = changing, rejected = rejected,
-            onSelect = { viewModel.changeWorkDirectory(it, dismiss) }, onDismiss = { if (!changing) dismiss() })
-    }
+    WorkspaceDirectorySheet(
+        state = pickerState,
+        changing = changing,
+        rejected = rejected,
+        onBrowse = viewModel::onBrowseDirectory,
+        onUp = viewModel::onBrowseParent,
+        onRefresh = viewModel::onRefreshDirectoryPicker,
+        onCreateDirectory = viewModel::onCreateDirectory,
+        onSelect = { viewModel.changeWorkDirectory(it, dismiss) },
+        onResetDefault = { viewModel.changeWorkDirectory("", dismiss) },
+        onDismiss = dismiss,
+    )
 }

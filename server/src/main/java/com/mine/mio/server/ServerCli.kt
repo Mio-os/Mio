@@ -18,6 +18,7 @@ data class ServerLaunchOptions(
     val explicitToken: String? = null,
     val explicitName: String? = null,
     val directAccess: Boolean = false,
+    val workspaceDir: File? = null,
     val platform: HostPlatform = HostPlatform.detectJvm(),
     val nodeBinary: String? = null,
     val browserBinary: String? = null,
@@ -45,6 +46,7 @@ object ServerCli {
         var token: String? = env["MIO_SERVER_TOKEN"]?.takeIf { it.isNotBlank() }
         var name: String? = env["MIO_NODE_NAME"]?.takeIf { it.isNotBlank() }
         var directAccess = false
+        var workspaceDir: File? = env["MIO_WORKSPACE_DIR"]?.takeIf { it.isNotBlank() }?.let(::File)
         var platform = HostPlatform.parse(env["MIO_PLATFORM"]) ?: HostPlatform.detectJvm()
         var nodeBinary: String? = env["MIO_NODE_BIN"]?.takeIf { it.isNotBlank() }
         var browserBinary: String? = env["MIO_BROWSER_BIN"]?.takeIf { it.isNotBlank() }
@@ -75,6 +77,9 @@ object ServerCli {
                 "--direct-access" -> {
                     directAccess = true
                 }
+                "--workspace-dir" -> {
+                    workspaceDir = File(requireValue(args, ++i, arg))
+                }
                 "--platform" -> {
                     val raw = requireValue(args, ++i, arg)
                     val parsed = HostPlatform.parse(raw)?.takeIf { it.isDesktopOrServer }
@@ -104,6 +109,7 @@ object ServerCli {
             explicitToken = token,
             explicitName = name,
             directAccess = directAccess,
+            workspaceDir = workspaceDir?.absoluteFile,
             platform = platform,
             nodeBinary = nodeBinary,
             browserBinary = browserBinary,
@@ -168,7 +174,8 @@ object ServerCli {
   --node-bin <path>      Explicit Node.js 22.13+ executable path (or MIO_NODE_BIN)
   --browser-bin <path>   Explicit Chrome/Edge/Chromium executable path (or MIO_BROWSER_BIN)
   --no-auto-runtime      Disable automatic download of managed Node.js, rg, and headless Chromium runtimes
-  --direct-access        Enable host workspace direct access"""
+  --direct-access        Enable host workspace direct access
+  --workspace-dir <path> Default user working directory (or MIO_WORKSPACE_DIR)"""
 }
 
 class HelpRequestedException(message: String) : RuntimeException(message)

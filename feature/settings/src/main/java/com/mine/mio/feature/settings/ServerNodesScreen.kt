@@ -141,6 +141,17 @@ internal fun ServerNodesScreenContent(
                 onSelect = { if (!isLocalActive) onSwitchLocal() },
                 onClick = { if (!isLocalActive) onSwitchLocal() },
             )
+            LocalNodeServerCard(
+                state = uiState.localServer,
+                busy = uiState.localServerBusy,
+                onToggleServerMode = onToggleLocalServerMode,
+                onToggleExposeLan = onToggleLocalServerExposeLan,
+                onOpenPortEditor = onOpenPortEditor,
+                onCopyAddress = onCopyLocalAddress,
+                onCopyToken = onCopyLocalToken,
+                onRotateToken = onRotateLocalToken,
+                showTitle = false,
+            )
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
@@ -172,17 +183,6 @@ internal fun ServerNodesScreenContent(
                 }
             }
         }
-
-        LocalNodeServerCard(
-            state = uiState.localServer,
-            busy = uiState.localServerBusy,
-            onToggleServerMode = onToggleLocalServerMode,
-            onToggleExposeLan = onToggleLocalServerExposeLan,
-            onOpenPortEditor = onOpenPortEditor,
-            onCopyAddress = onCopyLocalAddress,
-            onCopyToken = onCopyLocalToken,
-            onRotateToken = onRotateLocalToken,
-        )
     }
 
     uiState.editor?.let { editState ->

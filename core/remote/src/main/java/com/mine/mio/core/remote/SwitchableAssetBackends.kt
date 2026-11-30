@@ -22,6 +22,7 @@ import com.mine.mio.core.domain.repository.UsageStatsRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
 import com.mine.mio.core.domain.repository.WorldBookRepository
+import com.mine.mio.core.domain.workspace.WorkspaceRebinder
 import com.mine.mio.core.model.AgentConfigOverrides
 import com.mine.mio.core.model.AutomationRun
 import com.mine.mio.core.model.AutomationTarget
@@ -57,6 +58,61 @@ class SwitchableWorkEnvRepository(private val router: BackendRouter) : WorkEnvRe
     override suspend fun extension(id: String) = router.current.workEnvs.extension(id)
     override suspend fun setExtension(id: String, extension: WorkEnvExtension) = router.current.workEnvs.setExtension(id, extension)
     override suspend fun resolveWorkDirectory(id: String, path: String) = router.current.workEnvs.resolveWorkDirectory(id, path)
+    override suspend fun browseRoots(workenvId: String) = router.current.workEnvs.browseRoots(workenvId)
+    override suspend fun listDirectories(workenvId: String, path: String) =
+        router.current.workEnvs.listDirectories(workenvId, path)
+    override suspend fun createDirectory(workenvId: String, parentPath: String, name: String) =
+        router.current.workEnvs.createDirectory(workenvId, parentPath, name)
+}
+
+class SwitchableWorkspaceRebinder(
+    private val router: BackendRouter,
+    private val local: WorkspaceRebinder,
+) : WorkspaceRebinder {
+    override suspend fun bind(sessionId: String, workspaceId: String, projectContext: Boolean) {
+        val backend = router.current
+        if (!backend.isRemote) {
+            local.bind(sessionId, workspaceId, projectContext)
+            return
+        }
+        val session = backend.sessions.getById(sessionId) ?: return
+        val inherited = session.config
+            ?: backend.assistants.getById(session.assistantId)?.let(SessionConfig::of)
+            ?: SessionConfig()
+        val enabled = workspaceId.isNotBlank() && projectContext
+        if (inherited.workenvId == workspaceId && inherited.workspaceContext == enabled) return
+        backend.sessions.updateConfig(sessionId) { cfg ->
+            val current = cfg ?: inherited
+            current.copy(
+                workenvId = workspaceId,
+                workspaceCwd = if (current.workenvId == workspaceId) current.workspaceCwd else "",
+                workspaceContext = enabled,
+                workspaceBindingId = java.util.UUID.randomUUID().toString(),
+            )
+        }
+    }
+
+    override suspend fun changeDirectory(sessionId: String, workspaceId: String, path: String): Boolean {
+        val backend = router.current
+        if (!backend.isRemote) {
+            return local.changeDirectory(sessionId, workspaceId, path)
+        }
+        val session = backend.sessions.getById(sessionId) ?: return false
+        val inherited = session.config
+            ?: backend.assistants.getById(session.assistantId)?.let(SessionConfig::of)
+            ?: SessionConfig()
+        if (inherited.workenvId != workspaceId) return false
+        val directory = if (path.isBlank()) {
+            ""
+        } else {
+            backend.workEnvs.resolveWorkDirectory(workspaceId, path) ?: return false
+        }
+        if (inherited.workspaceCwd == directory) return true
+        backend.sessions.updateConfig(sessionId) { cfg ->
+            (cfg ?: inherited).copy(workspaceCwd = directory)
+        }
+        return true
+    }
 }
 
 class SwitchableWorkEnvFileRepository(private val router: BackendRouter) : WorkEnvFileRepository {

@@ -1,3 +1,27 @@
+## 2026-11-30 · 修复本机独立 Server 模式重开时报 `multiple DataStores active` 崩溃
+
+- **改了什么**：
+  - [DataStoreModule.kt](../../core/datastore/src/main/java/com/mine/mio/core/datastore/di/DataStoreModule.kt)：未传入受管 `scope`（Android 端 `repositoryModule`）时，按 canonical 文件路径以进程级 `ConcurrentHashMap` 复用 `DataStore<Preferences>` 单例，满足 Jetpack DataStore 同进程同文件严格单实例约束（传入显式 `scope` 的桌面/服务端与单测仍按受管作用域独立创建）。
+  - [MioServerProcessService.kt](../../app/src/main/java/com/mine/mio/server/MioServerProcessService.kt)：`ensureStarted()` 启动异常回滚分支与 `onDestroy()` 补齐 `httpServer`、`TimeTriggerEngine`、`HarnessContext`、`PluginJsEngine`、`MioCoreScopes`、6 个 Room 库与 `koinApp` 清理，避免半成品句柄泄漏。
+
+## 2026-11-30 · 收口两处 UI 重复与割裂：移除聊天「执行模式」重复流程图子页、本机独立 Server 模式并入「本机」节点区
+
+- **改了什么**：
+  - **消除聊天「执行模式」重复选择（`feature:chat`）**：[ConfigBoxMenu.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/composer/ConfigBoxMenu.kt) 执行模式二级菜单仅保留「自由模式 / 流程模式」直选，移除底部重复的「流程图」跳转项；删除仅重复弹窗选模式的冗余文件 `RunModeDetailPage.kt`，同步精简 [SessionConfigRoute.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/navigation/SessionConfigRoute.kt) 与 [SessionConfigScreen.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/SessionConfigScreen.kt) 中的 `SessionConfigTarget.RunMode`（流程图绑定统一归口「绑定」页）。
+  - **合并本机独立 Server 模式至「本机」分区（`feature:settings`）**：[ServerNodesScreen.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/ServerNodesScreen.kt) 将原本孤立在页面最底部的 `LocalNodeServerCard` 移入「本机」分区紧贴本机节点卡下方，并经 [LocalNodeServerCard.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/component/LocalNodeServerCard.kt) `showTitle = false` 去除重复二级标题，让本机节点与本机 Server 开关/局域网/端口/令牌归于同一块区域。
+- **验证与台账**：
+  - 扩充 [ConfigBoxMenusLayoutTest.kt](../../feature/chat/src/test/java/com/mine/mio/feature/chat/composer/ConfigBoxMenusLayoutTest.kt)；`:feature:chat:testDebugUnitTest`（`ConfigBoxMenusLayoutTest`）、`:feature:settings:testDebugUnitTest`（`ServerNodesScreenLayoutTest`）、`:app:compileDebugKotlin`、`:app:compileReleaseKotlin`、`lineGate` 全部通过；同步 [FILETREE.md](../filetree/FILETREE.md)。
+
+## 2026-11-30 · 三端宿主机优先工作目录、可视化目录选择面板与工作环境提示词钩子
+
+- **改了什么**：
+  - **解耦默认用户工作目录与内部数据目录（`core:workenv` + `core:workenv-android` + `core:assembly` + `server`）**：[WorkEnvEngine.kt](../../core/workenv/src/main/java/com/mine/mio/core/workenv/WorkEnvEngine.kt) 新增 `defaultWorkingDirProvider`；[ServerCli.kt](../../server/src/main/java/com/mine/mio/server/ServerCli.kt) 与 [DesktopNodeAssembly.kt](../../core/assembly/src/main/java/com/mine/mio/core/assembly/DesktopNodeAssembly.kt) 支持 `--workspace-dir` / `MIO_WORKSPACE_DIR`（宿主机直通模式 Linux 默认 `$HOME/workspace`、Windows 默认 `%USERPROFILE%/MioWorkspace`，不再落进 `/var/lib/...` 或内部数据目录）；[AndroidWorkEnvFactory.kt](../../core/workenv-android/src/main/java/com/mine/mio/core/workenv/android/AndroidWorkEnvFactory.kt) 与 [HostDirectoryPathPolicy.kt](../../core/workenv/src/main/java/com/mine/mio/core/workenv/env/HostDirectoryPathPolicy.kt) 支持 Android 受控 Linux 多根——授全文件访问后默认落 `/storage/emulated/0/Mio` 且 `/storage/emulated/0/**` 与应用私有目录皆可直接设为工作目录，未授权安全回退私有目录。
+  - **全链路打通无工作区绑定目录浏览、新建与跨端切换（`core:model` + `core:domain` + `core:workenv` + `core:server-api` + `core:server` + `core:remote` + `core:runtime` + `app`）**：`SessionConfig.workspaceCwd` 缺省改为空串 `""`（跟随当前节点默认目录）；新增 [HostDirectoryBrowser.kt](../../core/workenv/src/main/java/com/mine/mio/core/workenv/env/HostDirectoryBrowser.kt) 及 `WorkEnvRepository` 的 `browseRoots` / `listDirectories` / `createDirectory` 并开放 `resolveWorkDirectory("", path)`；[WorkEnvRoutes.kt](../../core/server/src/main/java/com/mine/mio/core/server/routes/WorkEnvRoutes.kt) 与 [RemoteAssetRepositories.kt](../../core/remote/src/main/java/com/mine/mio/core/remote/RemoteAssetRepositories.kt) 补齐 `/workenvs/fs/{roots,dirs,mkdir}` 与 `/workenvs/default/resolve-dir`；新增 `SwitchableWorkspaceRebinder` 挂入 [BackendRouterModule.kt](../../app/src/main/java/com/mine/mio/di/BackendRouterModule.kt)（修复此前云端节点无法落库切换目录的缺陷）。
+  - **工作目录与环境提示词钩子（`core:domain` + `core:assembly`）**：[BuiltinPromptContributors.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/prompt/pipeline/BuiltinPromptContributors.kt) 新增 `WorkspaceEnvironmentContributor` 并注册进 [BuiltinHarnessPlugins.kt](../../core/assembly/src/main/java/com/mine/mio/core/assembly/BuiltinHarnessPlugins.kt)——预设已写 `{{executionEnvironment}}`/`{{cwd}}` 时自动让位，否则在有预设（含默认预设）与无预设模式下只要当步启用 `workenv_*` 工具即自动在静态前缀注入当前真实工作目录与平台环境，未开工具零占位。
+  - **可视化目录选择面板替代手打路径框（`feature:tools` + `feature:chat`）**：新建 [WorkspaceDirectorySheet.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/component/WorkspaceDirectorySheet.kt)（顶部平台快捷根胶囊、逐级目录浏览、项目指令标记、就地新建文件夹、一键恢复默认、Android 未授全文件访问时内嵌跳转授权并在返回时自动刷新）；移除旧 `WorkspaceDirectoryDialog`；[SessionViewMenu.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/composer/SessionViewMenu.kt) 解除必须先绑工作区的门禁，点击「工作目录」直接打开选择面板。
+- **验证与台账**：
+  - 新增 [HostDirectoryBrowserTest.kt](../../core/workenv/src/test/java/com/mine/mio/core/workenv/env/HostDirectoryBrowserTest.kt) 并扩充 [PromptHarnessExtensionTest.kt](../../core/domain/src/test/java/com/mine/mio/core/domain/prompt/pipeline/PromptHarnessExtensionTest.kt)；`:core:model/domain/workenv/server-api/server/remote/runtime/assembly:test`、`:server:test`、`:core:workenv-android/:feature:tools/:feature:chat/:app` Debug+Release 编译与 `lineGate` 全部通过；同步 [FILETREE.md](../filetree/FILETREE.md) 与 [工作环境实现.md](../docs/工作环境实现.md)。
+
 ## 2026-11-30 · 正式迈入 Beta 1（`0.0.1-beta.1`）：全仓去预览期兼容、清死路由/死代码、修复阻断缺陷与全 6 库基线锁版
 
 - **改了什么**：

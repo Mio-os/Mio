@@ -141,6 +141,12 @@ class ChatPromptAssembler(
         // Regenerating an assistant message supplies the original user text in history.
         val knowledgeQuery = if (userInput.isEmpty()) hist.lastOrNull { it.role == "user" }?.content.orEmpty()
             else inputText
+        val presetWorkspacePrompt = payload?.let {
+            WorkspacePrompt.place(it.preset, workspace, workspaceSkills, skillRepo, workspacePromptConfig)
+                ?: WorkspacePrompt.forDeferredEnvironment(it.preset, workspace, workspacePromptConfig)
+        }
+        val effectiveWorkspacePrompt = presetWorkspacePrompt
+            ?: WorkspacePrompt.forDeferredEnvironment(run = workspace, config = workspacePromptConfig)
         val contributionContext = PromptContributionContext(
             sessionId = sessionId,
             assistant = assistant,
@@ -151,6 +157,9 @@ class ChatPromptAssembler(
             toolNames = toolNames,
             systemPromptOverride = systemPromptOverride,
             usingPreset = payload != null,
+            workspace = workspace,
+            hasExplicitWorkspaceEnvMacro = effectiveWorkspacePrompt?.hasExplicitEnvironmentMacro == true,
+            deferredEnvironmentPlaceholder = if (deferWorkspace) effectiveWorkspacePrompt?.deferredEnvironmentPlaceholder.orEmpty() else "",
         )
         val contributors = activeContributors(sessionId, assistant.id, runId)
         val extraMacros = macroProvidersProvider()?.resolveAll(contributionContext, sessionId, assistant.id, runId).orEmpty()
@@ -165,6 +174,7 @@ class ChatPromptAssembler(
                 PromptContributionRunner.assemblePresetless(
                     assistant = assistant, cfg = cfg, hist = hist, knowledgeQuery = knowledgeQuery,
                     beforeRunKnowledge = beforeRunKnowledge, context = active.context, contributors = contributors,
+                    workspacePrompt = effectiveWorkspacePrompt, deferWorkspace = deferWorkspace,
                 )
             } else {
                 val profile = settingsRepo.userProfile.first()
@@ -179,7 +189,7 @@ class ChatPromptAssembler(
                     active.systemPromptOverride, toolNames, active.extraMacros,
                 )
                 val preset = payload.preset
-                val workspacePrompt = WorkspacePrompt.place(preset, workspace, workspaceSkills, skillRepo, workspacePromptConfig)
+                val workspacePrompt = effectiveWorkspacePrompt
                 val storyMacro = PresetTextSlot.place(workspacePrompt?.preset ?: preset, "story_memory")
                 val placedPreset = storyMacro?.preset ?: workspacePrompt?.preset ?: preset
                 val knowledgeMacro = if (beforeRunKnowledge != null && cfg.knowledgeBaseId.isNotBlank() && knowledgeQuery.isNotBlank()) {

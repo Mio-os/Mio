@@ -49,6 +49,7 @@ fun hostWorkEnvModule(
     bundledBinDir: File? = null,
     defaultDirectAccess: Boolean = false,
     platform: HostPlatform = HostPlatform.detectJvm(),
+    defaultWorkingDir: File? = null,
 ): Module = module {
     single {
         HostWorkEnvFactory.create(
@@ -57,6 +58,7 @@ fun hostWorkEnvModule(
             bundledBinDir = bundledBinDir,
             defaultDirectAccess = defaultDirectAccess,
             platform = platform,
+            defaultWorkingDir = defaultWorkingDir,
         )
     }
     includes(workenvCoreModule)

@@ -1,8 +1,11 @@
 package com.mine.mio.core.workenv
 
 import com.mine.mio.core.domain.repository.WorkEnvRepository
+import com.mine.mio.core.model.HostDirectoryListing
+import com.mine.mio.core.model.HostDirectoryRoots
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.core.model.WorkEnvExtension
+import com.mine.mio.core.workenv.env.HostDirectoryBrowser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -37,8 +40,23 @@ class WorkEnvRepositoryImpl(private val engineProvider: () -> WorkEnvEngine) : W
         withContext(Dispatchers.IO) { engine.store.extensionFor(id) }
 
     override suspend fun resolveWorkDirectory(id: String, path: String): String? = withContext(Dispatchers.IO) {
-        engine.roots(id)?.paths?.directory(path)?.first
+        val roots = if (id.isBlank()) engine.defaultNativeRoots() else engine.roots(id)
+        roots?.paths?.directory(path)?.first
     }
+
+    override suspend fun browseRoots(workenvId: String): HostDirectoryRoots = withContext(Dispatchers.IO) {
+        HostDirectoryBrowser.browseRoots(engine, workenvId)
+    }
+
+    override suspend fun listDirectories(workenvId: String, path: String): HostDirectoryListing =
+        withContext(Dispatchers.IO) {
+            HostDirectoryBrowser.listDirectories(engine, workenvId, path)
+        }
+
+    override suspend fun createDirectory(workenvId: String, parentPath: String, name: String): String? =
+        withContext(Dispatchers.IO) {
+            HostDirectoryBrowser.createDirectory(engine, workenvId, parentPath, name)
+        }
 
     override suspend fun setExtension(id: String, extension: WorkEnvExtension) {
         withContext(Dispatchers.IO) {
