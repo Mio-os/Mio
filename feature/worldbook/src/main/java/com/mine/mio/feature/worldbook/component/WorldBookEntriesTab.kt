@@ -32,7 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
-import com.mine.mio.core.designsystem.component.SectionLabel
 import com.mine.mio.core.designsystem.component.SwipeDeleteCard
 import com.mine.mio.core.designsystem.component.editorSwitchColors
 import com.mine.mio.core.designsystem.icon.AppIcons
@@ -49,12 +48,8 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 // 拖拽中的卡片缩放比
 private val DraggingScale = 0.95f
 
-// 列表中非条目 item 的 key（组头 / 空提示），与条目 id 不冲突
-private const val KeySectionLabel = "label_entries"
-private const val KeyEmptyHint = "hint_empty"
-
-// 条目页签主体列表：组头 + 条目卡（拖拽排序 / 左滑删除 / Switch 启停）。
-// 拖拽 onMove 用 key → entryIds 解析条目相对下标，from.index 带头部偏移不可直接用。
+// 条目页签主体列表：空态居中提示；非空展示条目卡（拖拽排序 / 左滑删除 / Switch 启停）。
+// 拖拽 onMove 用 key → entryIds 解析条目相对下标。
 @Composable
 internal fun WorldBookEntriesTab(
     entries: List<WorldBookEntryListItem>,
@@ -65,6 +60,14 @@ internal fun WorldBookEntriesTab(
     onDragFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (entries.isEmpty()) {
+        EmptyStateHint(
+            text = stringResource(R.string.worldbook_entries_empty),
+            modifier = modifier.fillMaxSize(),
+        )
+        return
+    }
+
     val entryIds = entries.map { it.entryId }
     val listState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
@@ -103,7 +106,7 @@ internal fun WorldBookEntriesTab(
     }
 }
 
-// 条目列表 item 块：组头 → 条目卡 → 空提示。
+// 条目列表 item 块。
 private fun LazyListScope.worldBookEntryItems(
     entries: List<WorldBookEntryListItem>,
     reorderableState: ReorderableLazyListState,
@@ -111,9 +114,6 @@ private fun LazyListScope.worldBookEntryItems(
     onToggleEntry: (String, Boolean) -> Unit,
     onDeleteEntry: (String) -> Unit,
 ) {
-    item(key = KeySectionLabel) {
-        SectionLabel(text = stringResource(R.string.worldbook_section_entries))
-    }
     items(entries, key = { it.entryId }) { entry ->
         ReorderableItem(state = reorderableState, key = entry.entryId) { isDragging ->
             SwipeDeleteCard(onDelete = { onDeleteEntry(entry.entryId) }) {
@@ -125,15 +125,6 @@ private fun LazyListScope.worldBookEntryItems(
                     onToggle = { enabled -> onToggleEntry(entry.entryId, enabled) },
                 )
             }
-        }
-    }
-    if (entries.isEmpty()) {
-        item(key = KeyEmptyHint) {
-            // 区内空态提示：样式统一走公共 EmptyStateHint
-            EmptyStateHint(
-                text = stringResource(R.string.worldbook_entries_empty),
-                modifier = Modifier.padding(vertical = Dimens.spacingM),
-            )
         }
     }
 }
