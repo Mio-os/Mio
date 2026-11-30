@@ -96,13 +96,9 @@ data class ClientActivityStats(
     val lastActiveDay: String = "",
 )
 
-// 主页统计快照（由持久账本 usage.db 聚合生成，删会话/删模型不丢账；保留顶层旧字段保证协议向后兼容）
+// 主页统计快照（由持久账本 usage.db 聚合生成，删会话/删模型不丢账）
 @Serializable
 data class UsageStats(
-    val todayTokens: Long = 0L,
-    val totalTokens: Long = 0L,
-    val todayMessages: Long = 0L,
-    val totalMessages: Long = 0L,
     val today: UsageMetrics = UsageMetrics(),
     val last7Days: UsageMetrics = UsageMetrics(),
     val last30Days: UsageMetrics = UsageMetrics(),
@@ -117,4 +113,9 @@ data class UsageStats(
     val byAssistant30d: List<AssistantUsageSummary> = emptyList(),
     val byModel30d: List<ModelUsageSummary> = emptyList(),
     val nodeProfile: UsageNodeProfile = UsageNodeProfile(),
-)
+) {
+    val todayTokens: Long get() = today.totalTokens
+    val totalTokens: Long get() = total.totalTokens
+    val todayMessages: Long get() = today.userMessages
+    val totalMessages: Long get() = total.userMessages
+}

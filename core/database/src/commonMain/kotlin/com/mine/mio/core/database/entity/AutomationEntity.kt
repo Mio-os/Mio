@@ -72,6 +72,4 @@ data class AutomationRoundCursorEntity(
     @ColumnInfo(name = "session_id") val sessionId: String,
     @ColumnInfo(name = "last_claimed_turn_at") val lastClaimedTurnAt: Long,
     @ColumnInfo(name = "claimed_users") val claimedUsers: String = "[]",
-    // 兼容现有主库表结构，写入新计数时清空旧值。
-    @ColumnInfo(name = "consumed_messages") val legacyConsumedMessages: String = "[]",
 )

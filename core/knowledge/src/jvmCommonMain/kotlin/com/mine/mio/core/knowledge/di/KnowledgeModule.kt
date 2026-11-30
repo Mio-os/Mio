@@ -33,7 +33,6 @@ fun knowledgeCoreModule(
         builder()
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
-            .fallbackToDestructiveMigration(dropAllTables = true)
             .addCallback(KnowledgeFtsIndex.callback())
             .build()
     }

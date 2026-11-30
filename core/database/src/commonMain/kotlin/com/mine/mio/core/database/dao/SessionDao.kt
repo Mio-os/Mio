@@ -24,7 +24,7 @@ interface SessionDao {
     )
     suspend fun latestWithMessages(assistantId: String): SessionEntity?
 
-    // 同一父会话的全部子代理，兼容旧数据中的 AUTO 和 MEMORY。
+    // 同一父会话的全部子代理。
     @Query("SELECT * FROM session WHERE parent_session_id = :parentSessionId ORDER BY created_at DESC")
     fun observeChildren(parentSessionId: String): Flow<List<SessionEntity>>
 
@@ -92,8 +92,8 @@ interface SessionDao {
     @Query("DELETE FROM session WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<String>)
 
-    // 过期派生会话（子代理/记忆沉淀/自动化）：updated_at 早于宽限线的整行 id，供 TTL 清扫。
-    @Query("SELECT id FROM session WHERE session_type IN ('SUBAGENT', 'MEMORY', 'AUTO') AND updated_at < :cutoff")
+    // 过期派生会话：updated_at 早于宽限线的整行 id，供 TTL 清扫。
+    @Query("SELECT id FROM session WHERE session_type = 'SUBAGENT' AND updated_at < :cutoff")
     suspend fun derivedIdsExpiredBefore(cutoff: Long): List<String>
 
     @Query("SELECT COUNT(*) FROM session WHERE session_type = 'MAIN'")
@@ -104,9 +104,6 @@ interface SessionDao {
 
     @Query("SELECT assistant_id AS assistantId, COUNT(*) AS count FROM session WHERE session_type = 'MAIN' GROUP BY assistant_id")
     suspend fun countMainByAssistant(): List<AssistantSessionCountRow>
-
-    @Query("SELECT MIN(created_at) FROM session WHERE created_at > 0")
-    suspend fun earliestCreatedAt(): Long?
 }
 
 data class AssistantSessionCountRow(

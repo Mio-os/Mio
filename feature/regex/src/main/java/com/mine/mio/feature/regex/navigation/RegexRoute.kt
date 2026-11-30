@@ -3,10 +3,6 @@ package com.mine.mio.feature.regex.navigation
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
-// 全局正则组列表页路由
-@Serializable
-data object RegexGroupRoute : NavKey
-
 // 正则脚本列表页路由：组详情 / 助手级 / 预设级三入口共用，互斥传参 presetId > groupId > ownerAssistantId
 @Serializable
 data class RegexRoute(

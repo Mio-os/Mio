@@ -11,12 +11,9 @@ internal fun SessionConfig.withCompressParams(ratio: Int, keepPercent: Int): Ses
     if (ratio == compressRatio && keepPercent == compressKeepPercent) this
     else copy(compressRatio = ratio, compressKeepPercent = keepPercent)
 
-// 压缩方式直切（true = 预压缩，false = 触顶压缩）；兼容旧 0 触发档自动归一默认触发档。
-internal fun SessionConfig.withCompressPrecompact(precompact: Boolean): SessionConfig {
-    val trigger = com.mine.mio.core.model.effectiveCompressTriggerPercent(compressTriggerPercent)
-    return if (precompact == compressPrecompact && trigger == compressTriggerPercent) this
-    else copy(compressPrecompact = precompact, compressTriggerPercent = trigger)
-}
+// 压缩方式直切（true = 预压缩，false = 触顶压缩）。
+internal fun SessionConfig.withCompressPrecompact(precompact: Boolean): SessionConfig =
+    if (precompact == compressPrecompact) this else copy(compressPrecompact = precompact)
 
 internal fun SessionConfig.withCompressTrigger(percent: Int): SessionConfig =
     if (percent == compressTriggerPercent) this else copy(compressTriggerPercent = percent)

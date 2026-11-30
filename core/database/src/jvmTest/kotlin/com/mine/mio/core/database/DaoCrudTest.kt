@@ -168,7 +168,7 @@ class DaoCrudTest {
                 buildSet { while (stmt.step()) add(stmt.getText(1)) }
             }
         }
-        assertEquals(setOf("scope", "owner_id", "overrides_json", "baseline_json", "baseline_source_json", "schema_ver", "updated_at"), agentColumns)
+        assertEquals(setOf("scope", "owner_id", "overrides_json", "baseline_json", "baseline_source_json", "updated_at"), agentColumns)
     }
 
     @Test

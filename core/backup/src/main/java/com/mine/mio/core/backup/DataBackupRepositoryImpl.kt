@@ -1,6 +1,8 @@
 package com.mine.mio.core.backup
 
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.UsageDatabase
+import com.mine.mio.core.database.db.VideoDatabase
 import com.mine.mio.core.domain.MaintenanceGate
 import com.mine.mio.core.domain.repository.DataBackupException
 import com.mine.mio.core.domain.repository.DataBackupRepository
@@ -25,13 +27,14 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.ZipInputStream
 
-// 四库 + 设置 + 附件的整机备份/覆盖恢复（纯 JVM，Android 与无头服务端共用同一套 .mcb 协议）
+// 五库 + 设置 + 附件的整机备份/覆盖恢复（纯 JVM，Android 与无头服务端共用同一套 .mcb 协议）
 class DataBackupRepositoryImpl(
     private val paths: BackupPaths,
     private val mainDb: MioDatabase,
     private val memoryDb: MemoryDatabase,
     private val knowledgeDb: KnowledgeDatabase,
-    private val videoDb: com.mine.mio.core.database.db.VideoDatabase,
+    private val videoDb: VideoDatabase,
+    private val usageDb: UsageDatabase,
     private val snapshotTaker: SnapshotTaker,
 ) : DataBackupRepository {
 
@@ -171,6 +174,7 @@ class DataBackupRepositoryImpl(
                     com.mine.mio.core.domain.generation.VideoMaintenance.imageRecords.withLock {
                         dbsClosed = true
                         videoDb.close()
+                        usageDb.close()
                         mainDb.close()
                         memoryDb.close()
                         knowledgeDb.close()
@@ -218,9 +222,9 @@ class DataBackupRepositoryImpl(
         if (manifest.filesDir != paths.filesDir.absolutePath) {
             throw DataBackupException("备份来自不同的应用数据目录，不能直接恢复")
         }
-        val expected = setOf(BackupPaths.MAIN_DB, BackupPaths.MEMORY_DB, BackupPaths.KNOWLEDGE_DB)
+        val expected = BackupPaths.DB_NAMES.toSet()
         val got = manifest.databases.map { it.name }.toSet()
-        if (got != expected && got != expected + BackupPaths.VIDEO_DB) {
+        if (got != expected) {
             throw DataBackupException("备份数据库清单不完整：$got")
         }
         val live = mapOf<String, androidx.room.RoomDatabase>(
@@ -228,6 +232,7 @@ class DataBackupRepositoryImpl(
             BackupPaths.MEMORY_DB to memoryDb,
             BackupPaths.VIDEO_DB to videoDb,
             BackupPaths.KNOWLEDGE_DB to knowledgeDb,
+            BackupPaths.USAGE_DB to usageDb,
         )
         manifest.databases.forEach { info ->
             val db = live[info.name] ?: throw DataBackupException("未知数据库：${info.name}")
@@ -238,7 +243,7 @@ class DataBackupRepositoryImpl(
                 )
             }
         }
-        val expectedSections = ZipGuard.SECTIONS.toSet().let { if (BackupPaths.VIDEO_DB in got) it else it - "files/videos/works" }
+        val expectedSections = ZipGuard.SECTIONS.toSet()
         val gotSections = manifest.sections.map { it.name }.toSet()
         if (gotSections != expectedSections) {
             throw DataBackupException("备份段清单不完整：$gotSections")

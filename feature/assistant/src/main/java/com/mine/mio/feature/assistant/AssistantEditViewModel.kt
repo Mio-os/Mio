@@ -6,7 +6,6 @@ import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.model.Assistant
-import com.mine.mio.core.model.COMPRESS_TRIGGER_PERCENT_OFF
 import com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.Provider
@@ -98,12 +97,9 @@ class AssistantEditViewModel(
     // 触发比例（仅「自动」方式下可改）。
     fun onCompressTriggerPercentChange(value: Int) = update { it.copy(compressTriggerPercent = value) }
 
-    // 压缩方式二选一（true = 预压缩，false = 触顶压缩）；兼容旧 0 触发档时自动归一默认档。
+    // 压缩方式二选一（true = 预压缩，false = 触顶压缩）。
     fun onCompressModeChange(precompact: Boolean) = update {
-        it.copy(
-            compressPrecompact = precompact,
-            compressTriggerPercent = com.mine.mio.core.model.effectiveCompressTriggerPercent(it.compressTriggerPercent),
-        )
+        it.copy(compressPrecompact = precompact)
     }
     fun onGradientBackgroundToggle(enabled: Boolean) = update { it.copy(useGradientBackground = enabled) }
     fun onBackgroundChange(value: String) = update { it.copy(background = value) }

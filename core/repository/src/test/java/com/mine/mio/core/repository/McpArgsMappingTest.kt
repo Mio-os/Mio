@@ -24,21 +24,14 @@ class McpArgsMappingTest {
     }
 
     @Test
-    fun `落库形态是 JSON 数组而非逗号拼接`() {
+    fun `落库形态是 JSON 数组`() {
         val column = server(listOf("a", "b")).toEntity().args
-        assertEquals("""["a","b"]""", column, "写侧必须是 JSON 数组（旧逗号格式就此停写）")
-    }
-
-    @Test
-    fun `旧逗号格式行宽容读回切分`() {
-        val entity = server(emptyList()).toEntity().copy(args = "--config, --verbose")
-        assertEquals(listOf("--config", "--verbose"), entity.toDomain().args)
+        assertEquals("""["a","b"]""", column)
     }
 
     @Test
     fun `空参往返空表`() {
         assertEquals(emptyList<String>(), server(emptyList()).toEntity().toDomain().args)
-        // 旧行空串同样读空表
         assertEquals(emptyList<String>(), server(emptyList()).toEntity().copy(args = "").toDomain().args)
     }
 }

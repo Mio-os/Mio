@@ -33,23 +33,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.feature.regex.component.RegexGroupActionSheet
-import com.mine.mio.feature.regex.component.RegexGroupListHost
 import com.mine.mio.feature.regex.component.RegexGroupRenameDialog
-import org.koin.androidx.compose.koinViewModel
-
-// 全局正则组列表页：点组进组详情；+ 弹新建/导入，组卡三点 = 重命名 / 导出 / 删除
-@Composable
-fun RegexGroupScreen(
-    viewModel: RegexGroupViewModel = koinViewModel(),
-    onBack: () -> Unit = {},
-    onGroupClick: (String) -> Unit = {},
-) {
-    RegexGroupListHost(
-        viewModel = viewModel,
-        onGroupClick = onGroupClick,
-        onBack = onBack,
-    )
-}
 
 // 组列表页无状态骨架：弹层目标态 + 挂载顺序；空态 EmptyStateHint 双轴居中
 @Composable

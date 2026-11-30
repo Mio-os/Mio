@@ -17,8 +17,8 @@ fun dataBackupCoreModule(
 ): Module = module {
     single { paths() }
     single { hostInfo() }
-    single { SnapshotTaker(get(), get(), get(), get(), get(), get()) }
-    single { DataBackupRepositoryImpl(get(), get(), get(), get(), get(), get()) }
+    single { SnapshotTaker(get(), get(), get(), get(), get(), get(), get()) }
+    single { DataBackupRepositoryImpl(get(), get(), get(), get(), get(), get(), get()) }
     single<DataBackupRepository>(named("local_backend")) { get<DataBackupRepositoryImpl>() }
     single<DataBackupRepository> { get<DataBackupRepositoryImpl>() }
 }

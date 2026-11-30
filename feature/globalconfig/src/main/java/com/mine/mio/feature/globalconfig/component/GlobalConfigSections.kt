@@ -103,7 +103,7 @@ private fun ModelRowSupport(descRes: Int, modelName: String?, noneSelected: Stri
 // 「上下文压缩」分区：压缩方式（触顶压缩 / 预压缩）+ 触发/保留/压缩比三行。
 @Composable
 private fun GlobalCompressSection(config: SessionConfig, actions: GlobalConfigActions) {
-    val triggerPercent = com.mine.mio.core.model.effectiveCompressTriggerPercent(config.compressTriggerPercent)
+    val triggerPercent = config.compressTriggerPercent
     CardGroup(title = { Text(stringResource(R.string.global_config_compress)) }) {
         item(
             onClick = { actions.openPicker(GlobalConfigPicker.CompressMode) },

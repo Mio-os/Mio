@@ -61,7 +61,7 @@ class SessionConfigRouteTest {
 
     @Test
     fun `切换执行时机保留位置和绑定且仅在可用时读取候选回复`() {
-        val step = InterventionStep("reply", context = StepContext.REPLY, updateReply = true,
+        val step = InterventionStep("reply", context = StepContext.REPLY, replyAction = StepReplyAction.REPLACE,
             modelId = "m", presetId = "p", toolGroups = listOf("files"))
         val config = SessionConfig(runInterventions = listOf(
             RunIntervention(RunPhase.BEFORE_MAIN, steps = listOf(InterventionStep("first"))),
@@ -70,18 +70,9 @@ class SessionConfigRouteTest {
         val saved = config.editSteps { rows -> rows.map { if (it.id == step.id) it.atPhase(RunPhase.BEFORE_MAIN) else it } }
         saved.runInterventions.validateInterventions()
         assertEquals(listOf("first", "reply", "last"), saved.runInterventions.listedSteps().map { it.id })
-        assertEquals(step.copy(context = StepContext.NONE, updateReply = false, listPosition = 1),
+        assertEquals(step.copy(context = StepContext.NONE, replyAction = StepReplyAction.NONE, listPosition = 1),
             saved.runInterventions.single { it.phase == RunPhase.BEFORE_MAIN }.steps.last())
         val movedBack = saved.editSteps { rows -> rows.map { if (it.id == step.id) it.atPhase(RunPhase.BEFORE_COMMIT) else it } }
         assertEquals(listOf("reply", "last"), movedBack.runInterventions.single { it.phase == RunPhase.BEFORE_COMMIT }.steps.map { it.id })
-    }
-
-    @Test
-    fun `已有工具配置仍可解码并按组选取`() {
-        val stored = """{"id":"a","toolNames":["draw","other"],"requiredTools":["draw"]}"""
-        val step = Json.decodeFromString<InterventionStep>(stored)
-        val choices = InterventionChoices(namesByGroup = mapOf("image" to setOf("draw", "inspect")))
-        assertEquals(listOf("image"), step.enabledGroups(emptyList(), choices))
-        assertEquals(setOf("other"), step.toggleGroup("image", false, emptyList(), choices).toolNames)
     }
 }

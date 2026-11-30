@@ -1,6 +1,7 @@
 package com.mine.mio.server
 
 import android.content.Context
+import com.mine.mio.core.assembly.MioCoreScopes
 import com.mine.mio.core.assembly.activateHeadlessRuntime
 import com.mine.mio.core.assembly.sharedAgentRuntimeModule
 import com.mine.mio.core.assembly.sharedCoreServicesAndToolsModule
@@ -52,7 +53,7 @@ internal fun startAndroidServerKoin(appContext: Context): KoinApplication = koin
         memoryModule,
         mobileModule,
         dataBackupAndroidModule,
-        automationModule,
+        automationModule(managedScope = { get<MioCoreScopes>().runtimeScope }),
         sharedAgentRuntimeModule { androidContext().filesDir },
         sharedPluginAndSkillModule(filesDir = { androidContext().filesDir }),
         sharedCoreServicesAndToolsModule(

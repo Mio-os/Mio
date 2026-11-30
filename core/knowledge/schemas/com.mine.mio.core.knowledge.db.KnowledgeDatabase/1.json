@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "91a0baafd7ec148050ca9ec739b6c510",
+    "identityHash": "838c932be9d9fe55ed404ff5ddf96335",
     "entities": [
       {
         "tableName": "knowledge_base",
@@ -263,11 +263,55 @@
             ]
           }
         ]
+      },
+      {
+        "tableName": "knowledge_document_source",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`doc_id` TEXT NOT NULL, `part` INTEGER NOT NULL, `content` BLOB NOT NULL, PRIMARY KEY(`doc_id`, `part`), FOREIGN KEY(`doc_id`) REFERENCES `knowledge_document`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "docId",
+            "columnName": "doc_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "part",
+            "columnName": "part",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "content",
+            "columnName": "content",
+            "affinity": "BLOB",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "doc_id",
+            "part"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "knowledge_document",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "doc_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '91a0baafd7ec148050ca9ec739b6c510')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '838c932be9d9fe55ed404ff5ddf96335')"
     ]
   }
 }

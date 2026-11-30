@@ -57,12 +57,11 @@ class ContextBudgetImpl(
         val sessionConfig = com.mine.mio.core.domain.session.AgentConfigResolver.forSession(session, assistant)
         // 分母的模型行走与发送链路同一个解析序（会话模型优先，见 GenerationScope.kt）；压缩无无头覆盖 ⇒ scope = null。
         val chatModelId = sessionConfig.chatModelId
-        val effectiveTrigger = com.mine.mio.core.model.effectiveCompressTriggerPercent(sessionConfig.compressTriggerPercent)
         val config = CompressConfig(
             modelId = TaskModelResolver.compressModelIdOrFallback(sessionConfig, chatModelId),
             // 分母 = 聊天模型的窗口（不是压缩模型的，二者常差十倍）；未手填按默认 262000，模型行缺失 ⇒ 0 ⇒ decide 拦下
             windowTokens = TaskModelResolver.chatWindowTokens(modelRepo.getById(chatModelId)),
-            triggerPercent = effectiveTrigger,
+            triggerPercent = sessionConfig.compressTriggerPercent,
             // 保留比例的分母是**本次实际上下文**，由 decide 内部的 budgetTokens 承担
             keepPercent = sessionConfig.compressKeepPercent,
             // 原样摘来不夹范围：生效值由 CompressionPlanner.effectiveRatio 一处解析
@@ -87,11 +86,10 @@ class ContextBudgetImpl(
             // 仅「预压缩」方式启用后台预热；「触顶压缩」跳过后台预热、到线同步压缩。
             if (!sessionConfig.compressPrecompact) return false
             val chatModelId = sessionConfig.chatModelId
-            val effectiveTrigger = com.mine.mio.core.model.effectiveCompressTriggerPercent(sessionConfig.compressTriggerPercent)
             val config = CompressConfig(
                 modelId = TaskModelResolver.compressModelIdOrFallback(sessionConfig, chatModelId),
                 windowTokens = TaskModelResolver.chatWindowTokens(modelRepo.getById(chatModelId)),
-                triggerPercent = effectiveTrigger,
+                triggerPercent = sessionConfig.compressTriggerPercent,
                 keepPercent = sessionConfig.compressKeepPercent,
                 ratio = sessionConfig.compressRatio,
             )

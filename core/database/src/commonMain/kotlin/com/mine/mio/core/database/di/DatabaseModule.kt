@@ -14,7 +14,7 @@ import org.koin.core.scope.Scope
 import org.koin.dsl.module
 
 // 跨平台 Room 数据库 + DAO 装配核心（Android / Windows / Linux 共用）。
-// schema 变更走 bump version + 清库重建，不写迁移；usage.db 独立落盘防主库清库丢历史账本。
+// Beta 1 起锁定 v1 基线，不再使用破坏性清库兜底，后续 schema 变更一律走正式迁移。
 fun databaseCoreModule(
     videoBuilder: Scope.() -> RoomDatabase.Builder<VideoDatabase>,
     flowExecutionBuilder: Scope.() -> RoomDatabase.Builder<FlowExecutionDatabase>,
@@ -48,7 +48,6 @@ fun databaseCoreModule(
         mioBuilder()
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
-            .fallbackToDestructiveMigration(dropAllTables = true)
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onDestructiveMigration(connection: SQLiteConnection) {
                     onDestructiveLog?.invoke(connection)

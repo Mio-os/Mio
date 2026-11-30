@@ -27,7 +27,7 @@ internal class InterventionStepRunner(
             presetId = step.presetId.ifBlank { host.presetId }, chatModelId = step.modelId.ifBlank { host.chatModelId })
         fun record(status: String, parts: List<ChatMessagePart> = emptyList(), detail: String? = null) {
             recorder.custom(identity.sessionId, "intervention/step", buildJsonObject {
-                put("runId", runId); put("phase", phase.name); put("stepId", step.id); put("task", step.instruction); put("status", status)
+                put("runId", runId); put("phase", phase.name); put("stepId", step.id); put("status", status)
                 put("presetId", config.presetId); put("modelId", config.chatModelId); put("context", step.context.name)
                 put("historyMessages", history.size)
                 put("attachments", Json.encodeToJsonElement(parts.filter { it.isInterventionAttachment() }))
@@ -35,7 +35,7 @@ internal class InterventionStepRunner(
             })
         }
         val scopeId = "$runId/intervention/${step.id}"
-        if (step.toolGroups == null && step.toolNames == null) {
+        if (step.toolGroups == null) {
             reveals.reveal(scopeId, reveals.revealed(identity.toolScopeId ?: identity.sessionId))
         }
         record("started")
@@ -52,8 +52,7 @@ internal class InterventionStepRunner(
             throw e
         } catch (e: Exception) {
             record("failed", detail = e.message)
-            val label = step.instruction.takeIf { it.isNotBlank() }?.take(36)?.let { "步骤「$it」" }
-                ?: if (phase == RunPhase.BEFORE_MAIN) "前置步骤" else "后置步骤"
+            val label = if (phase == RunPhase.BEFORE_MAIN) "前置步骤" else "后置步骤"
             throw IllegalStateException("${label}失败：${e.message}", e)
         } finally {
             reveals.clear(scopeId)
@@ -66,7 +65,7 @@ internal class InterventionStepRunner(
         val provider = requireNotNull(providers.getById(model.providerId)) { "模型渠道不可用" }
         val attachments = mutableListOf<ChatMessagePart>()
         suspend fun toolsForRound(round: Int): List<Tool> {
-            val resolved = declarations.resolveWithOffers(identity, config.localTools, model, provider, config = config, selectedNames = step.toolNames)
+            val resolved = declarations.resolveWithOffers(identity, config.localTools, model, provider, config = config)
             val offers = resolved.definitions
             val names = offers.mapTo(mutableSetOf()) { it.name }
             val scope = identity.copy(offeredToolNames = names, toolRound = round, comfyOffers = resolved.comfyOffers)
@@ -88,8 +87,7 @@ internal class InterventionStepRunner(
         }
         val tools = toolsForRound(1)
         val names = tools.mapTo(mutableSetOf()) { it.definition.name }
-        val parts = input.forInterventionModel(model)
-        val userInput = if (step.instruction.isBlank()) parts else parts + ChatMessagePart.Text("\n本步骤任务：${step.instruction}")
+        val userInput = input.forInterventionModel(model)
         val seed = assembler.assemble(assistant, config, model.wireId, history,
             userInput, identity.sessionId, provider.thinkingPassback,
             toolNames = names, workspace = identity.workspace, requireSelectedPreset = step.presetId.isNotEmpty()).messages

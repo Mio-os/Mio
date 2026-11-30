@@ -3,10 +3,6 @@ package com.mine.mio.feature.preset.navigation
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
-// 预设列表页（入口：设置页「服务配置」）
-@Serializable
-data object PresetRoute : NavKey
-
 // 预设详情（条目编排 + 采样参数两页签）；presetId 定位预设
 @Serializable
 data class PresetDetailRoute(val presetId: String) : NavKey

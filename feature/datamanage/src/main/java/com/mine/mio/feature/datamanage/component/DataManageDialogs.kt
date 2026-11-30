@@ -250,17 +250,7 @@ private fun RowSwitch(
     }
 }
 
-fun formatBytes(bytes: Long): String {
-    if (bytes <= 0) return "0 B"
-    val units = arrayOf("B", "KB", "MB", "GB")
-    var value = bytes.toDouble()
-    var index = 0
-    while (value >= 1024 && index < units.lastIndex) {
-        value /= 1024
-        index++
-    }
-    return if (index == 0) "${bytes} B" else String.format(Locale.US, "%.1f %s", value, units[index])
-}
+fun formatBytes(bytes: Long): String = com.mine.mio.core.designsystem.format.formatByteSize(bytes)
 
 fun formatDate(timestamp: Long): String {
     if (timestamp <= 0) return "-"

@@ -73,7 +73,6 @@ class StorageCleanerRepositoryTest {
         val orphanPluginData = oldFile(filesDir, "plugins/.data/removed_p/config.json", "{}")
         val staleStage = oldFile(filesDir, "plugin-staging/stage-old/manifest.json", "{}")
         staleStage.parentFile?.setLastModified(System.currentTimeMillis() - 3_600_000L)
-        val legacyRoutes = oldFile(filesDir, "channel-routes.json", "{}")
 
         // 工作区：envs/<uuid> 是软引用资产绝不能碰；workenv/tmp 过期下载可清
         val softWorkenv = oldFile(filesDir, "workenv/envs/env-1/files/app.kt", "fun main(){}")
@@ -122,7 +121,6 @@ class StorageCleanerRepositoryTest {
         assertFalse(deadInbox.exists())
         assertFalse(orphanPluginData.exists())
         assertFalse(staleStage.exists())
-        assertFalse(legacyRoutes.exists())
         assertFalse(staleWorkenvTmp.exists())
         assertTrue(memory.getFiles(MemoryScope.session("s-dead")).isEmpty())
         assertTrue(memory.getFiles(MemoryScope.assistant("a-dead")).isEmpty())
@@ -180,7 +178,6 @@ class StorageCleanerRepositoryTest {
         override suspend fun countMainSessions(): Int = ids.size
         override suspend fun countDerivedSessions(): Int = 0
         override suspend fun countMainByAssistant(): List<com.mine.mio.core.database.dao.AssistantSessionCountRow> = emptyList()
-        override suspend fun earliestCreatedAt(): Long? = null
     }
 
     private class StubAttachmentPartDao(private val paths: List<String>) : com.mine.mio.core.database.dao.MessagePartDao {

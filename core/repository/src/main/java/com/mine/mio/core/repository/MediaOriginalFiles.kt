@@ -38,13 +38,6 @@ internal class MediaOriginalFiles(
     private val directory = File(upload, "media")
     private val records = File(directory, ".records")
     private val metadata = SynchronizedLruCache<FileStamp, MediaImageInfo>(256)
-    private val legacyReferences by lazy {
-        directory.listFiles().orEmpty().mapNotNull { file ->
-            val match = LegacyIndex.matchEntire(file.name) ?: return@mapNotNull null
-            val original = readAtomic(file)?.takeIf { it.matches(OriginalName) } ?: return@mapNotNull null
-            original to "$MediaReferencePrefix${match.groupValues[1]}/${match.groupValues[2]}"
-        }.toMap()
-    }
 
     fun local(reference: String): File? {
         val path = AttachmentPaths.localPathOf(reference)
@@ -59,7 +52,6 @@ internal class MediaOriginalFiles(
     fun remote(reference: String): String? {
         val alias = record(reference)?.optString("remote")?.takeIf { it.startsWith(MediaReferencePrefix) }
         return alias ?: reference.takeIf { it.startsWith(MediaReferencePrefix) }
-            ?: local(reference)?.takeIf { it.parentFile == directory }?.let { legacyReferences[it.name] }
     }
 
     fun expectedHash(reference: String): String? =
@@ -245,7 +237,6 @@ internal class MediaOriginalFiles(
         val Sha256 = Regex("[a-f0-9]{64}")
         val OriginalName = Regex("[a-f0-9]{64}\\.(png|jpg|gif|webp)")
         val StoredId = Regex("[a-zA-Z0-9_-]{1,257}")
-        val LegacyIndex = Regex("\\.((?:r2-[a-f0-9]{64})|[a-f0-9]{32})-([a-f0-9]{32}|[a-f0-9]{64})")
     }
 }
 

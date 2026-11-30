@@ -44,25 +44,25 @@ class RoundAutomationEngineTest {
     }
 
     @Test
-    fun `memory uses the configured lane while preserving consolidation defaults`() {
-        val memory = task.copy(
-            action = AutomationAction.MEMORY_CONSOLIDATE,
+    fun `prompt child uses the configured lane`() {
+        val child = task.copy(
+            action = AutomationAction.PROMPT,
             execution = ExecutionKind.CHILD,
             position = AutomationPosition.AFTER_REPLY,
             returnResult = false,
         )
-        assertFalse(memory.runsInsideReply())
+        assertFalse(child.runsInsideReply())
 
-        val before = memory.copy(position = AutomationPosition.BEFORE_REPLY)
+        val before = child.copy(position = AutomationPosition.BEFORE_REPLY)
         assertTrue(before.runsInsideReply())
 
-        val returning = memory.copy(returnResult = true)
+        val returning = child.copy(returnResult = true)
         assertTrue(returning.runsInsideReply())
 
-        val injected = memory.copy(execution = ExecutionKind.INJECT)
+        val injected = child.copy(execution = ExecutionKind.INJECT)
         assertTrue(injected.runsInsideReply())
 
-        val delivered = memory.copy(execution = ExecutionKind.SESSION_WAKE)
+        val delivered = child.copy(execution = ExecutionKind.SESSION_WAKE)
         assertFalse(delivered.runsInsideReply())
     }
 

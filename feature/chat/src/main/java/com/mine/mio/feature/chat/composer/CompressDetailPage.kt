@@ -25,7 +25,6 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
 import com.mine.mio.core.model.DEFAULT_COMPRESS_RATIO
 import com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
-import com.mine.mio.core.model.effectiveCompressTriggerPercent
 import com.mine.mio.feature.chat.R
 
 private val compressActionHorizontalStart = 12.dp
@@ -49,7 +48,6 @@ internal fun CompressDetailBody(
     onCompressNow: () -> Unit,
 ) {
     var openPicker by remember { mutableStateOf<SessionCompressPicker?>(null) }
-    val effectiveTrigger = effectiveCompressTriggerPercent(triggerPercent)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -86,7 +84,7 @@ internal fun CompressDetailBody(
             item(
                 onClick = { openPicker = SessionCompressPicker.Trigger },
                 headlineContent = { Text(stringResource(R.string.chat_config_compress_trigger_label)) },
-                trailingContent = { ValuePill(text = "$effectiveTrigger%") },
+                trailingContent = { ValuePill(text = "$triggerPercent%") },
             )
             item(
                 onClick = { openPicker = SessionCompressPicker.Keep },
@@ -104,7 +102,7 @@ internal fun CompressDetailBody(
     SessionCompressPickerHost(
         open = openPicker,
         precompact = precompact,
-        triggerPercent = effectiveTrigger,
+        triggerPercent = triggerPercent,
         keepPercent = keepPercent,
         ratio = ratio,
         onPrecompactChange = onPrecompactChange,

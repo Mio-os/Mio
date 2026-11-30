@@ -5,20 +5,13 @@ import kotlinx.serialization.Serializable
 // 内置默认助手 id：只能复制、不可删除
 const val DEFAULT_ASSISTANT_ID = "a1"
 
-// 旧版后台任务的持久化归属，仅供已有数据兼容。
-const val SYSTEM_ASSISTANT_ID = "builtin_system"
-
-// 自动压缩·触发比例的可选范围与档位；0 = 关闭自动压缩（各面共用口径，不得自写数字）
-const val COMPRESS_TRIGGER_PERCENT_OFF = 0
+// 自动压缩·触发比例的可选范围与档位（各面共用口径，不得自写数字）
 const val COMPRESS_TRIGGER_PERCENT_MIN = 50
 const val COMPRESS_TRIGGER_PERCENT_MAX = 95
 const val COMPRESS_TRIGGER_PERCENT_STEP = 5
 
-// 默认触发比例档位（75%）；兼容旧库落盘 0 时统一回落本默认档。
+// 默认触发比例档位（75%）
 const val DEFAULT_COMPRESS_TRIGGER_PERCENT = 75
-
-fun effectiveCompressTriggerPercent(configured: Int): Int =
-    if (configured <= COMPRESS_TRIGGER_PERCENT_OFF) DEFAULT_COMPRESS_TRIGGER_PERCENT else configured
 
 // 自动压缩·保留比例的可选范围与默认档（各面共用口径，不得自写数字）
 const val COMPRESS_KEEP_PERCENT_MIN = 5

@@ -16,8 +16,7 @@ import org.junit.jupiter.api.Test
 
 // 持久化用量账本核心契约回归：
 // 1. 增量只增不减：删会话/删助手/删模型后历史 Token、消息与分布排行完整保留；
-// 2. 模型维度严格按请求用模型 ID（wireId）归并，不同显示名/跨提供商同名自动合并；
-// 3. 首次读取一次性存量回填幂等，不重复翻倍。
+// 2. 模型维度严格按请求用模型 ID（wireId）归并，不同显示名/跨提供商同名自动合并。
 class UsageLedgerPersistenceTest {
 
     @Test
@@ -46,7 +45,7 @@ class UsageLedgerPersistenceTest {
             sessionDao.upsert(SessionEntity(id = "s2", assistantId = "a2", title = "测试会话 2", createdAt = System.currentTimeMillis()))
 
             val recorder = UsageLedgerRecorder(usageDao, sessionDao, assistantDao, modelDao, providerDao)
-            val statsRepo = UsageStatsRepositoryImpl(usageDao, messageDao, sessionDao, assistantDao, modelDao, providerDao, recorder)
+            val statsRepo = UsageStatsRepositoryImpl(usageDao, sessionDao, assistantDao, modelDao, providerDao, recorder)
             val messageRepo = MessageRepositoryImpl(
                 messageDao = messageDao,
                 messagePartDao = partDao,
@@ -56,9 +55,8 @@ class UsageLedgerPersistenceTest {
                 usageRecorder = recorder,
             )
 
-            // 先完成建账（此时已回填上述 2 个预置会话），再验证新增会话累加不因删除归零
-            statsRepo.load()
-            recorder.recordSessionCreated(System.currentTimeMillis())
+            // 记录 3 次新建会话，验证删除后累计计数不归零
+            repeat(3) { recorder.recordSessionCreated(System.currentTimeMillis()) }
 
             val now = System.currentTimeMillis()
             messageRepo.appendUser("s1", "u1", listOf(ChatMessagePart.Text("你好")), parentId = null)
@@ -137,62 +135,6 @@ class UsageLedgerPersistenceTest {
             val a2 = stats.byAssistant.first { it.assistantId == "a2" }
             assertEquals("日常助手", a2.name)
             assertEquals(2500L, a2.totalTokens)
-        } finally {
-            mioDb.close()
-            usageDb.close()
-        }
-    }
-
-    @Test
-    fun `legacy messages backfill into usage ledger exactly once`() = runBlocking {
-        val mioDb = inMemoryMioDatabase()
-        val usageDb = inMemoryUsageDatabase()
-        try {
-            val now = System.currentTimeMillis()
-            mioDb.providerDao().upsert(ProviderEntity(id = "p1", name = "OpenAI", type = "OpenAI", apiKey = "", baseUrl = ""))
-            mioDb.modelDao().upsert(ModelEntity(id = "m-uuid", wireId = "gpt-4o", displayName = "自定义名", providerId = "p1"))
-            mioDb.assistantDao().upsert(AssistantEntity(id = "a1", name = "老助手", avatar = ""))
-            mioDb.sessionDao().upsert(SessionEntity(id = "s1", assistantId = "a1", title = "老会话", createdAt = now))
-            mioDb.messageDao().upsert(
-                com.mine.mio.core.database.entity.MessageEntity(
-                    id = "m-reply",
-                    sessionId = "s1",
-                    role = "Assistant",
-                    parentId = null,
-                    swipeGroupId = "m-reply",
-                    content = "hi",
-                    modelId = "m-uuid",
-                    createdAt = now,
-                    promptTokens = 800,
-                    completionTokens = 200,
-                    cachedTokens = 100,
-                    statsRequestCount = 1,
-                ),
-            )
-
-            val recorder = UsageLedgerRecorder(
-                usageDb.usageLedgerDao(),
-                mioDb.sessionDao(),
-                mioDb.assistantDao(),
-                mioDb.modelDao(),
-                mioDb.providerDao(),
-            )
-            val statsRepo = UsageStatsRepositoryImpl(
-                usageDb.usageLedgerDao(),
-                mioDb.messageDao(),
-                mioDb.sessionDao(),
-                mioDb.assistantDao(),
-                mioDb.modelDao(),
-                mioDb.providerDao(),
-                recorder,
-            )
-
-            val first = statsRepo.load()
-            val second = statsRepo.load()
-            assertEquals(1000L, first.totalTokens)
-            assertEquals(1000L, second.totalTokens)
-            assertTrue(first.byModel.any { it.modelWireId == "gpt-4o" && it.totalTokens == 1000L })
-            assertTrue(first.byAssistant.any { it.assistantId == "a1" && it.name == "老助手" && it.totalTokens == 1000L })
         } finally {
             mioDb.close()
             usageDb.close()

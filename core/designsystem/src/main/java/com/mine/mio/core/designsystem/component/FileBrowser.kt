@@ -178,11 +178,7 @@ private fun FileBrowserCard(
     )
 }
 
-fun formatFileSize(bytes: Long): String = when {
-    bytes < 1024 -> "$bytes B"
-    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
-    else -> String.format("%.1f MB", bytes / (1024.0 * 1024.0))
-}
+fun formatFileSize(bytes: Long): String = com.mine.mio.core.designsystem.format.formatByteSize(bytes)
 
 @Preview(showBackground = true)
 @Composable

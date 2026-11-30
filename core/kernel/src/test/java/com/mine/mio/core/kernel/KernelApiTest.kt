@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -75,7 +76,7 @@ class KernelApiTest {
         runCurrent()
 
         assertTrue(id.value.isNotBlank())
-        assertEquals(SessionState.RUNNING, kernel.observe("s1").value.state)
+        assertEquals(SessionMode.RUNNING, kernel.observe("s1").value.mode)
         assertEquals(id, kernel.observe("s1").value.activeRunId)
         assertEquals(1, gate.requests)
     }
@@ -92,7 +93,7 @@ class KernelApiTest {
 
         assertEquals(1, gate.requests, "第二个不应并发执行")
         // 有在飞 = RUNNING；busy 的 Send 不进内核队列、改入会话 inbox（2026-11-13 单队列路由）
-        assertEquals(SessionState.RUNNING, kernel.observe("s1").value.state)
+        assertEquals(SessionMode.RUNNING, kernel.observe("s1").value.mode)
         assertEquals(1, kernel.observe("s1").value.pendingCount, "统一待送达计数包含邮箱中的 busy Send")
         assertTrue(kernel.inboxFor("s1").hasPending(), "busy Send 应入会话 inbox")
         assertEquals(RunState.QUEUED, kernel.runs().first { it.runId == second }.state)
@@ -112,7 +113,7 @@ class KernelApiTest {
         runCurrent()
         // 第二个也会挂在同一个 gate 上（已 complete），故两个都跑完
         assertEquals(2, gate.requests)
-        assertEquals(SessionState.IDLE, kernel.observe("s1").value.state)
+        assertEquals(SessionMode.IDLE, kernel.observe("s1").value.mode)
     }
 
     @Test
@@ -126,7 +127,7 @@ class KernelApiTest {
         assertTrue(kernel.cancel(id))
         runCurrent()
 
-        assertEquals(SessionState.IDLE, kernel.observe("s1").value.state)
+        assertFalse(kernel.observe("s1").value.isBusy)
         assertEquals(RunState.CANCELLED, kernel.runs().first { it.runId == id }.state)
     }
 
@@ -143,7 +144,7 @@ class KernelApiTest {
         assertTrue(kernel.cancel(queued))
         runCurrent()
         assertTrue(!kernel.inboxFor("s1").hasPending(), "取消应把 inbox 里的路由项一并摘除")
-        assertEquals(0, kernel.observe("s1").value.queued)
+        assertEquals(0, kernel.observe("s1").value.pendingCount)
         assertEquals(RunState.CANCELLED, kernel.runs().first { it.runId == queued }.state)
     }
 
@@ -197,8 +198,8 @@ class KernelApiTest {
         runCurrent()
 
         assertNotEquals(a, b)
-        assertEquals(SessionState.RUNNING, kernel.observe("s1").value.state)
-        assertEquals(SessionState.RUNNING, kernel.observe("s2").value.state)
+        assertEquals(SessionMode.RUNNING, kernel.observe("s1").value.mode)
+        assertEquals(SessionMode.RUNNING, kernel.observe("s2").value.mode)
         assertEquals(2, gate.requests, "不同会话应并行")
     }
 

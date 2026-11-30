@@ -3,7 +3,7 @@ package com.mine.mio.core.repository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.COMPRESS_KEEP_PERCENT_MAX
 import com.mine.mio.core.model.COMPRESS_TRIGGER_PERCENT_MAX
-import com.mine.mio.core.model.COMPRESS_TRIGGER_PERCENT_OFF
+import com.mine.mio.core.model.COMPRESS_TRIGGER_PERCENT_MIN
 import com.mine.mio.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -17,9 +17,9 @@ class AssistantCompressPercentsRoundTripTest {
     }
 
     @Test
-    fun `关闭档 0 往返不丢`() {
-        val back = roundTrip(COMPRESS_TRIGGER_PERCENT_OFF, DEFAULT_COMPRESS_KEEP_PERCENT)
-        assertEquals(COMPRESS_TRIGGER_PERCENT_OFF, back.compressTriggerPercent)
+    fun `下界 50 往返不丢`() {
+        val back = roundTrip(COMPRESS_TRIGGER_PERCENT_MIN, DEFAULT_COMPRESS_KEEP_PERCENT)
+        assertEquals(COMPRESS_TRIGGER_PERCENT_MIN, back.compressTriggerPercent)
         assertEquals(DEFAULT_COMPRESS_KEEP_PERCENT, back.compressKeepPercent)
     }
 

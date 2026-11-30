@@ -33,7 +33,7 @@ sealed interface LinuxEnvStatus {
     data class Broken(val reason: String) : LinuxEnvStatus
 }
 
-// rootfs 容器镜像信息（meta.json 的 domain 投影）；verified = 安装时 sha256 硬验过（自定义未填 = false，UI 标红）
+// rootfs 容器镜像信息（meta.json 的 domain 投影）
 @Serializable
 data class RootfsImageInfo(
     val imageId: String,
@@ -43,7 +43,6 @@ data class RootfsImageInfo(
     val sha256: String = "",
     val sizeBytes: Long = 0L,
     val installedAt: Long = 0L,
-    val verified: Boolean = true,
 )
 
 // 容器登记条目 domain 投影（containers.json / 默认配置合成）；sha256 空 = 未校验容器（列表页标红警示）

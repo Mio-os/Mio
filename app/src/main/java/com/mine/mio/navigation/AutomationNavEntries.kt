@@ -21,7 +21,6 @@ import com.mine.mio.feature.automation.navigation.AutomationTaskEditorRoute
 import com.mine.mio.feature.automation.navigation.AutomationTaskRoute
 import com.mine.mio.feature.automation.navigation.AutomationTaskToolsRoute
 import com.mine.mio.feature.flow.navigation.FlowDetailRoute
-import com.mine.mio.feature.flow.navigation.FlowRoute
 import com.mine.mio.feature.tools.TaskToolsBody
 
 // 自动化家族 entry 装配（2026-11-10 收口）：列表 → 详情（= 配置页）→ 编辑器/工具页。
@@ -34,9 +33,6 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
     automationScopeEntries(backStack, slots.automationScope)
     entry<AutomationRoute> { key ->
         AutomationListDestination(backStack, slots, anchorSessionId = key.anchorSessionId)
-    }
-    entry<FlowRoute> {
-        AutomationListDestination(backStack, slots, initialTab = AutomationFlowTab.Flow)
     }
     entry<AutomationTaskRoute> { key ->
         AutomationTaskDetailScreen(

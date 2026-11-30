@@ -20,16 +20,12 @@ enum class AutomationPosition { BEFORE_REPLY, AFTER_REPLY }
 
 @Serializable
 enum class AutomationAction {
-    PROMPT, MEMORY_CONSOLIDATE, KNOWLEDGE_RETRIEVE, REPLY_IMAGE, STORY_SCENE;
+    PROMPT, STORY_SCENE;
 
-    val usesSchedule: Boolean get() = this == PROMPT || this == MEMORY_CONSOLIDATE
+    val usesSchedule: Boolean get() = this == PROMPT
 }
 
-const val MEMORY_CONSOLIDATION_TASK_ID = "builtin_memory_consolidation"
-const val STORY_SCENE_TASK_ID = "builtin_story_scene"
 const val STORY_PRESET_ID = "builtin_story_writing"
-const val BEFORE_RUN_KNOWLEDGE_TASK_ID = "builtin_before_run_knowledge"
-const val AFTER_RUN_IMAGE_TASK_ID = "builtin_after_run_image"
 
 // 触发器（密封族，六种；任务持集合，OR 语义——任一到期/命中即触发）：
 // 时间五族（At/After/Every/Daily/Weekly/Cron——编辑器里 At/After 合并「一次性」档）
@@ -167,6 +163,4 @@ object AutomationEvent {
     // 一轮生成成功后（Rounds 触发器的唯一评估信号，带 sessionId 载荷）
     const val TURN_COMMITTED = "turn_committed"
     const val TURN_FINISHED = "turn_finished"
-    // 后台作业完成（常量保留未接线）
-    const val JOB_FINISHED = "job_finished"
 }

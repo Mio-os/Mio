@@ -11,10 +11,11 @@ import kotlinx.coroutines.launch
 
 // 事件总线（薄层，2026-11-09 通用任务系统重构 D1 接活）：框架各处状态变迁 → 发射事件（可带载荷）→
 // 编排器订阅派发所有命中的启用任务。取代记忆沉淀的六路直连触发——触发点只发事件，不关心谁在听。
-class AutomationEventBus : AutomationEventPort {
+class AutomationEventBus(
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)),
+) : AutomationEventPort {
 
     private val subscribers = CopyOnWriteArrayList<(String, String?) -> Unit>()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
 
     fun subscribeAll(handler: (String, String?) -> Unit) {
         subscribers.add(handler)

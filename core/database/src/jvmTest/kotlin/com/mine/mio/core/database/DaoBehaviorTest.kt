@@ -39,7 +39,7 @@ class DaoBehaviorTest {
     }
 
     @Test
-    fun `opening the upgraded main database clears old records only once`(@TempDir dir: File) = runBlocking {
+    fun `unmigrated schema version mismatch fails fast instead of silently wiping data`(@TempDir dir: File) = runBlocking {
         suspend fun open(block: suspend (MioDatabase) -> Unit) {
             val graph = koinApplication { modules(databaseJvmModule(dir)) }
             val database = graph.koin.get<MioDatabase>()
@@ -50,18 +50,16 @@ class DaoBehaviorTest {
                 graph.close()
             }
         }
-        open { it.assistantDao().upsert(assistant("old")) }
-        // 把落盘库的 user_version 降为 59 模拟旧库升级触发 destructive rebuild
+        open { it.assistantDao().upsert(assistant("keep")) }
+        // 把落盘库的 user_version 设为 2 模拟未提供 Migration 的版本不匹配：Beta 1 起严禁静默清库
         open { database ->
             database.useWriterConnection { conn ->
-                conn.usePrepared("PRAGMA user_version = 59") { it.step() }
+                conn.usePrepared("PRAGMA user_version = 2") { it.step() }
             }
         }
-        open {
-            assertNull(it.assistantDao().getById("old"))
-            it.assistantDao().upsert(assistant("after-upgrade"))
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { open { it.assistantDao().getById("keep") } }
         }
-        open { assertEquals("after-upgrade", it.assistantDao().getById("after-upgrade")?.id) }
     }
 
     @Test

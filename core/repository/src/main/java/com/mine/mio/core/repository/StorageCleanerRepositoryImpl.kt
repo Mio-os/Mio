@@ -193,8 +193,6 @@ class StorageCleanerRepositoryImpl(
         if (stagingRoot.isDirectory) {
             stagingRoot.listFiles { f -> f.lastModified() < tempCutoff }?.let { addAll(it) }
         }
-        val legacyRoutes = File(filesDir, "channel-routes.json")
-        if (legacyRoutes.isFile) add(legacyRoutes)
     }
 
     private fun findTempDownloads(tempCutoff: Long): List<File> {

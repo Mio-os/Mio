@@ -112,7 +112,7 @@ fun mioDesktopNodeModules(
         defaultDirectAccess = config.directAccess,
         platform = config.platform,
     ),
-    automationModule,
+    automationModule(managedScope = { get<MioCoreScopes>().runtimeScope }),
     sharedAgentRuntimeModule { config.filesDir },
     sharedPluginAndSkillModule(filesDir = { config.filesDir }, logcatReader = { emptyList() }),
     sharedCoreServicesAndToolsModule(

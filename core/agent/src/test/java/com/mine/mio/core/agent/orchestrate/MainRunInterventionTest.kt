@@ -7,21 +7,14 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class MainRunInterventionTest {
-    @Test fun `unknown legacy action fields decode cleanly without crashing`() {
-        val raw = """{"phase":"BEFORE_MAIN","actions":[{"action":"lookup","output":"hits"}],"materials":["hits"],"steps":[{"id":"s1"}]}"""
-        val decoded = Json.decodeFromString<RunIntervention>(raw)
-        assertEquals(RunPhase.BEFORE_MAIN, decoded.phase)
-        assertEquals(listOf("s1"), decoded.steps.map { it.id })
-    }
-
     @Test fun `scope order and updated candidate are local to one run`() = runBlocking {
         fun text(s: String) = listOf(ChatMessagePart.Text(s))
         fun turn(i: Int) = listOf(ChatMessage("u$i", ChatRole.User, text("q$i")),
             ChatMessage("a$i", ChatRole.Assistant, text("a$i"), parentId = "u$i", finishedAt = i.toLong()))
-        val lookup = InterventionStep("lookup", "lookup", context = StepContext.RECENT, recentTurns = 1)
-        val check = InterventionStep("check", "check", context = StepContext.BRANCH)
-        val polish = InterventionStep("polish", "polish", context = StepContext.REPLY, updateReply = true)
-        val audit = polish.copy(id = "audit", updateReply = false)
+        val lookup = InterventionStep("lookup", context = StepContext.RECENT, recentTurns = 1)
+        val check = InterventionStep("check", context = StepContext.BRANCH)
+        val polish = InterventionStep("polish", context = StepContext.REPLY, replyAction = StepReplyAction.REPLACE)
+        val audit = polish.copy(id = "audit", replyAction = StepReplyAction.NONE)
         val stages = listOf(RunIntervention(RunPhase.BEFORE_MAIN, steps = listOf(lookup, check)),
             RunIntervention(RunPhase.BEFORE_COMMIT, steps = listOf(polish, audit)))
         val seen = mutableListOf<String>()

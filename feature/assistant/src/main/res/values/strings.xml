@@ -17,15 +17,9 @@
     <string name="assistant_binding_preset">预设</string>
     <string name="assistant_binding_worldbook">世界书</string>
     <string name="assistant_binding_regex">正则表达式</string>
-    <string name="assistant_binding_none">未选择</string>
     <string name="assistant_binding_untitled">未命名</string>
     <string name="assistant_binding_empty">暂无可选项，请先在全局库中添加</string>
     <!-- 注入模式（B5，路线唯一权威 → st-boundary.md §1 第 5 条）：助手级默认，会话级覆盖在聊天页 -->
-    <string name="assistant_prompt_mode">注入模式</string>
-    <string name="assistant_prompt_mode_simple">普通提示</string>
-    <string name="assistant_prompt_mode_preset">预设</string>
-    <string name="assistant_prompt_mode_value_simple">普通提示（下方绑定暂不生效）</string>
-    <string name="assistant_prompt_mode_value_preset">预设（下方绑定生效中）</string>
     <string name="assistant_chat_model">聊天模型</string>
     <string name="assistant_chat_model_desc">设置助手默认使用的聊天模型</string>
     <string name="assistant_chat_model_none">未选择</string>
@@ -36,16 +30,9 @@
     <string name="assistant_model_setting_section">模型设置</string>
 
     <!-- 助手·上下文压缩（取值一律经 TaskModelResolver） -->
-    <string name="assistant_compress_model">压缩模型</string>
-    <string name="assistant_compress_model_desc">留空则默认使用当前聊天模型，指定后优先使用该模型</string>
-    <string name="assistant_compress_model_required">请先选择聊天模型</string>
-    <string name="assistant_compress_window_required">聊天模型未配置或已删除，压缩不可用</string>
     <string name="assistant_compress_threshold">触发比例</string>
-    <string name="assistant_compress_trigger_off">自动压缩已关闭</string>
-    <string name="assistant_compress_trigger_desc">上下文越过后自动压缩一次：窗口的 %1$d%% ≈ %2$s</string>
     <string name="assistant_compress_keep">保留比例</string>
     <string name="assistant_compress_ratio">压缩比</string>
-    <string name="assistant_compress_keep_desc">压缩后逐字保留链尾：至多 %1$d%% ≈ %2$s（按本次实际用量算）</string>
 
     <!-- 助手·上下文压缩分区（压缩方式二选一：触顶压缩 / 预压缩） -->
     <string name="assistant_compress_section">上下文压缩</string>
@@ -56,8 +43,6 @@
     <string name="assistant_feature_section">功能配置</string>
     <string name="assistant_local_tools">本地工具</string>
     <string name="assistant_local_tools_desc">调用本地内置工具</string>
-    <string name="assistant_mcp">MCP</string>
-    <string name="assistant_mcp_desc">MCP云端服务</string>
     <string name="assistant_memory">记忆</string>
     <string name="assistant_memory_desc">这个角色自己的记忆：剧情沉淀与现场卡</string>
     <string name="assistant_prompt_section">提示工程</string>

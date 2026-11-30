@@ -70,9 +70,10 @@ internal class RoundAutomationEngine(
     servers: McpServerRepository,
     private val reveals: ToolRevealRegistry,
     private val pipelineRegistry: Lazy<com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry?> = lazyOf(null),
+    private val executionConfig: AutomationExecutionConfig = AutomationExecutionConfig(),
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : RoundAutomation {
     private val declarations by lazy { ToolDeclarations(catalog.value, dispatcher.value, descriptions, servers, reveals) }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val afterRunning = ConcurrentHashMap.newKeySet<String>()
 
     override suspend fun before(
@@ -91,12 +92,12 @@ internal class RoundAutomationEngine(
         val pending = identity.userMessageId?.let { messages.automationUser(identity.sessionId, it) }
         val includesInput = pending != null && history.lastOrNull()?.id == pending.id || pending == null && input.isEmpty()
         val results = mutableListOf<RoundAutomationResult>()
-        val deadline = System.nanoTime() + 20_000_000_000L
+        val deadline = System.nanoTime() + executionConfig.beforeReplyTotalTimeoutMs * 1_000_000L
         for (task in rules) {
             val remaining = (deadline - System.nanoTime()) / 1_000_000
             if (remaining <= 0) break
             if (!task.matchesRound(history, includesInput, pending)) continue
-            results += runTask(task, identity, assistant, history, input, remaining.coerceAtMost(15_000))
+            results += runTask(task, identity, assistant, history, input, remaining.coerceAtMost(executionConfig.beforeReplyTaskTimeoutMs))
         }
         return RoundAutomationResult(
             results.map { it.text }.filter { it.isNotBlank() }.joinToString("\n\n").take(12_000),
@@ -121,7 +122,7 @@ internal class RoundAutomationEngine(
                 val identity = TurnIdentity(sessionId, replyId, source, rootSessionId = sessionId, context = context)
                 var attached = false
                 for (task in rules.filter { it.matchesRound(prior, true) }) {
-                    val result = runTask(task, identity, assistant, history, emptyList(), 125_000L)
+                    val result = runTask(task, identity, assistant, history, emptyList(), executionConfig.afterReplyTimeoutMs)
                     val parts = listOfNotNull(result.text.takeIf { it.isNotBlank() }?.let { ChatMessagePart.Text(it) }) + result.attachments
                     if (parts.isNotEmpty() && messages.appendAutomationResult(sessionId, replyId, task.id, parts)) attached = true
                 }
@@ -232,7 +233,7 @@ internal class RoundAutomationEngine(
         val returnedText = mutableListOf<String>()
         val modelImages = mutableListOf<String>()
         val outcome = TaskAgentRunner(streams).run(TaskAgentSpec(
-            seed = prompt.messages, model = model, provider = provider, maxSteps = 8,
+            seed = prompt.messages, model = model, provider = provider, maxSteps = executionConfig.maxSteps,
             toolIdentity = identity,
             toolsForStep = { step -> dispatchable(if (step == 1) first else offers()) },
             hooks = pipelineRegistry.value?.stepHookBusFor(identity.sessionId, assistant.id, identity.runId) ?: com.mine.mio.core.domain.tool.AgentHookBus.EMPTY,

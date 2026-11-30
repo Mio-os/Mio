@@ -1,3 +1,25 @@
+## 2026-11-30 · 正式迈入 Beta 1（`0.0.1-beta.1`）：全仓去预览期兼容、清死路由/死代码、修复阻断缺陷与全 6 库基线锁版
+
+- **改了什么**：
+  - **B0 · 修复 4 项 Beta 阻断缺陷**：
+    - 备份/恢复补齐 `usage.db` 全链路闭环（[SnapshotTaker.kt](../../core/backup/src/main/java/com/mine/mio/core/backup/SnapshotTaker.kt)、[DataBackupRepositoryImpl.kt](../../core/backup/src/main/java/com/mine/mio/core/backup/DataBackupRepositoryImpl.kt)、[RestoreStateMachine.kt](../../core/backup/src/main/java/com/mine/mio/core/backup/RestoreStateMachine.kt)、[DataBackupModule.kt](../../core/backup/src/main/java/com/mine/mio/core/backup/di/DataBackupModule.kt)），全部 5 个主/独立库均校验与快照。
+    - [proguard-rules.pro](../../app/proguard-rules.pro) 补齐 `PluginSettingType`/`PluginHookSpec`/`PluginCommandSpec` `-keep` 规则。
+    - 修复 `:core:plugin:test` 2 例既有失败（[PluginSlashCommandBridge.kt](../../core/plugin/src/main/java/com/mine/mio/core/plugin/PluginSlashCommandBridge.kt) `.drop(1)` + 实时插件列表消除并发竞态；[QqBotPluginPackageTest.kt](../../core/plugin/src/test/java/com/mine/mio/core/plugin/QqBotPluginPackageTest.kt) 同步版本 `2.2.1`），97/97 全绿。
+    - 收口安全与进程退出卫生：[file_paths.xml](../../app/src/main/res/xml/file_paths.xml) 收窄 `cache-path` 范围；`KernelDebugReceiver` 移入 [app/src/debug/](../../app/src/debug/java/com/mine/mio/debug/KernelDebugReceiver.kt)；[MioServerProcessService.kt](../../app/src/main/java/com/mine/mio/server/MioServerProcessService.kt) 日志写加锁；三端停机补齐 `HarnessContext.dispose()` 与 `PluginJsEngine.close()`；移除 [MioApp.kt](../../app/src/main/java/com/mine/mio/MioApp.kt) 残留 `ThinkProbe`。
+  - **B1 · 彻底移除 Alpha/预览期兼容层（零兼容预览数据）**：
+    - 数据库与存储层移除 `legacyConsumedMessages`、`schemaVer`、`usage.db` 历史回填链（`ensureBackfilled`/`loadUsageBackfillRows`/`loadHomeUsageSnapshot`/`backfilled`/`latestActiveDay`）、`AUTO`/`MEMORY` 旧角色与逗号 `parseArgsColumn` 回退、`MediaOutboundSettings.migrate()`、`MediaOriginalFiles` `legacyReferences`、`.bak` 兜底恢复、`channel-routes.json`、`WorkEnvMeta` 旧路径、`RootfsMeta.verified`、`KEY_SCROLL_INDEX` 与纯文本结果兜底。
+    - 领域模型与逻辑层移除 `StoredAutomationRecipe` / `MEMORY_CONSOLIDATE` / `KNOWLEDGE_RETRIEVE` / `REPLY_IMAGE` / `JOB_FINISHED` / `legacyMemoryDefaults` / 启动清旧任务、`SYSTEM_ASSISTANT_ID`、旧干预字段（`instruction`/`toolNames`/`updateReply`/`effectiveReplyAction`）、旧内核 `SessionState`/`SessionView.state`/`queued`、`VoiceProfile` 旧默认值、`COMPRESS_TRIGGER_PERCENT_OFF`/`effectiveCompressTriggerPercent`、已退役 `doTrim` 参数，并将 `UsageStats` 4 处重复字段收为计算属性。
+  - **B2 · 清理死路由、死组件、重复代码与冗余文案**：
+    - 移除 6 条已由 Hub 页取代的孤立 Nav3 路由（`FlowRoute`/`PresetRoute`/`WorldBookRoute`/`RegexGroupRoute`/`LocalToolsRoute`/`McpServersRoute`）并删 9 个死文件（`PresetScreen`/`LocalToolsScreen`/`McpServersScreen` 及旧布局单测、`CompressParamsDialog`/`TabContentTransition`/`Tag`/`DisplaySkinFlipProbe`），抽出纯页签体 [LocalToolsContent.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/LocalToolsContent.kt) 与 [McpServersContent.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/McpServersContent.kt)。
+    - 新建 [ByteSizeFormat.kt](../../core/designsystem/src/main/java/com/mine/mio/core/designsystem/format/ByteSizeFormat.kt) 统一 5 处重复字节格式化；删除 8 个零引用 `Ic_*.kt` 图标、清理 `Dimens`/`SurfaceModifier`/`HistoryFormat` 死代码与 270 条未使用 XML 字符串，移除数据管理页「预览期」文案。
+  - **B3 · Beta 1 版本基线、全 6 库 Schema 锁版与 3D 轻量化配置**：
+    - [app/build.gradle.kts](../../app/build.gradle.kts) 正式定版 `versionCode = 1` / `versionName = "0.0.1-beta.1"`。
+    - 全 6 个 Room 数据库（`MioDatabase`/`UsageDatabase`/`VideoDatabase`/`FlowExecutionDatabase`/`KnowledgeDatabase`/`MemoryDatabase`）统一重置 `version = 1` + `exportSchema = true`，导出 6 份正式 `1.json` 基线 schema 并永久移除全部 `fallbackToDestructiveMigration`；清理 `core/knowledge/schemas/` 预览期旧包名与 `2.json`。
+    - 新增 [AutomationExecutionConfig.kt](../../core/automation/src/main/java/com/mine/mio/core/automation/AutomationExecutionConfig.kt) 与 `FlowExecutionConfig` 挂入 `HarnessContext.services`，并将自动化定时/轮次引擎协程统一纳管至 `MioCoreScopes.runtimeScope`。
+- **破坏性数据说明**：本版按 Beta 1 正式起点策略重置全部 6 个 Room 数据库为 `v1` 且不再兼容任何 Alpha/预览期数据（需清数据全新起步）；即日起已彻底移除 `fallbackToDestructiveMigration`，自 Beta 2 起凡涉及数据库结构变更一律编写正式 Room `Migration`。
+- **验证与台账**：
+  - 全量核心单测（`:core:model/domain/database/knowledge/memory/backup/repository/automation/flow/agent/kernel/tools/workenv/plugin/runtime/assembly` + `:server:test`）、`:feature:chat/automation:compileDebugUnitTestKotlin`、`:app:compileDebugKotlin`、`:app:compileReleaseKotlin` 与 `lineGate`（零新增提醒）全部通过；同步 [AGENTS.md](../../AGENTS.md)、[architecture.md](../claude/architecture.md)、[core/knowledge/CLAUDE.md](../../core/knowledge/CLAUDE.md)、[知识库配置实现.md](../docs/知识库配置实现.md) 与 [FILETREE.md](../filetree/FILETREE.md)。
+
 ## 2026-11-30 · 清理收口包 3B：全量插件桥统一声明式收口（`PluginBridgeGroup`）
 
 - **改了什么**：

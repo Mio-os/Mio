@@ -20,14 +20,8 @@
     <string name="flow_edge_delete_message">确定删除这条连线？</string>
     <string name="flow_field_name">名称</string>
     <string name="flow_field_description">描述</string>
-    <string name="flow_section_nodes">节点</string>
-    <string name="flow_section_edges">连线</string>
-    <string name="flow_add_node">添加节点</string>
-    <string name="flow_add_edge">添加连线</string>
     <string name="flow_node_dialog_title">节点</string>
     <string name="flow_edge_dialog_title">连线</string>
-    <string name="flow_node_llm">模型节点</string>
-    <string name="flow_node_tool">工具节点</string>
     <string name="flow_history_none">无历史</string>
     <string name="flow_history_recent_short">最近 K 轮</string>
     <string name="flow_history_recent">最近 %1$d 轮</string>
@@ -36,18 +30,6 @@
     <string name="flow_preset_empty">暂无可选预设</string>
     <string name="flow_preset_untitled">未命名预设</string>
     <string name="flow_field_recent_turns">最近轮数 K</string>
-    <string name="flow_field_model_override">模型覆盖（可选，留空用会话模型）</string>
-    <string name="flow_field_tool_name">工具</string>
-    <string name="flow_tool_pick_hint">点击选择</string>
-    <string name="flow_tool_pick_title">选择工具</string>
-    <string name="flow_tool_empty">目录里还没有工具（本地工具组 + 已发现的 MCP）</string>
-    <string name="flow_tool_unavailable">该工具当前不可用（已删除或未注册）——运行将被拒绝</string>
-    <string name="flow_tool_missing_tag"> · ⚠ 工具不可用</string>
-    <string name="flow_field_routes">可吐路由标签（逗号分隔，可选）</string>
-    <string name="flow_edge_kind_unconditional">无条件</string>
-    <string name="flow_edge_kind_tag">按标签</string>
-    <string name="flow_edge_kind_default">默认兜底</string>
-    <string name="flow_edge_field_tag">匹配标签</string>
     <string name="flow_edge_from">起点</string>
     <string name="flow_edge_to">终点</string>
     <string name="flow_start_label">用户输入</string>
@@ -62,9 +44,7 @@
     <string name="flow_field_input_hint">留空 = 上游产出作为输入；支持 {{node.名称.output}}/{{flow.input}} 宏</string>
     <string name="flow_input_custom_tag">自定义输入</string>
     <string name="flow_info_sources">资料提取</string>
-    <string name="flow_info_role">角色状态</string>
     <string name="flow_info_task">任务逻辑</string>
-    <string name="flow_info_constraints">约束检查</string>
     <string name="flow_info_default_instruction">基于输入与可用上下文，提取有依据的信息，标明未知项，不编造事实。重点</string>
     <string name="flow_info_enable">并行分工</string>
     <string name="flow_info_help">至少保留两个子任务，点击卡片编辑。流程子代理完成后，结果交给主节点继续处理。</string>

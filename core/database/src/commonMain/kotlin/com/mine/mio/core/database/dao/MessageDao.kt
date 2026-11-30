@@ -71,83 +71,8 @@ interface MessageDao {
 
     @Query("DELETE FROM message WHERE id = :id")
     suspend fun deleteById(id: String)
-
-    // 主页统计聚合口径：token 不按 is_selected 过滤（烧掉即计）；消息数过滤 is_selected；cached 独立求和不并入 prompt。
-
-    // 主页统计单遍条件聚合：今日/累计 × token/消息数 一次扫描出齐（since = 设备本地零点 epoch millis）。
-    // role 过滤值由调用侧传 ChatRole.User.name，不在 SQL 里写字面量（防静默错数）。
-    @Query(
-        """
-        SELECT COALESCE(SUM(prompt_tokens), 0) AS totalPromptTokens,
-               COALESCE(SUM(completion_tokens), 0) AS totalCompletionTokens,
-               COALESCE(SUM(cached_tokens), 0) AS totalCachedTokens,
-               COALESCE(SUM(CASE WHEN created_at >= :since THEN prompt_tokens ELSE 0 END), 0) AS todayPromptTokens,
-               COALESCE(SUM(CASE WHEN created_at >= :since THEN completion_tokens ELSE 0 END), 0) AS todayCompletionTokens,
-               COALESCE(SUM(CASE WHEN created_at >= :since THEN cached_tokens ELSE 0 END), 0) AS todayCachedTokens,
-               COALESCE(SUM(CASE WHEN role = :userRole AND is_selected = 1 THEN 1 ELSE 0 END), 0) AS totalMessages,
-               COALESCE(SUM(CASE WHEN role = :userRole AND is_selected = 1 AND created_at >= :since THEN 1 ELSE 0 END), 0) AS todayMessages
-        FROM message
-        """
-    )
-    suspend fun loadHomeUsageSnapshot(since: Long, userRole: String): HomeUsageSnapshot
-
-    // 首次建账一次性存量回填查询：关联 session/assistant/model/provider 解析请求用模型 ID（wire_id）。
-    @Query(
-        """
-        SELECT m.created_at AS createdAt,
-               m.role AS role,
-               m.is_selected AS isSelected,
-               COALESCE(s.assistant_id, '') AS assistantId,
-               COALESCE(a.name, '') AS assistantName,
-               COALESCE(NULLIF(md.wire_id, ''), m.model_id, '') AS modelWireId,
-               COALESCE(p.provider_type, '') AS providerType,
-               COALESCE(m.prompt_tokens, 0) AS promptTokens,
-               COALESCE(m.completion_tokens, 0) AS completionTokens,
-               COALESCE(m.cached_tokens, 0) AS cachedTokens,
-               COALESCE(m.stats_request_count, 0) AS requestCount,
-               COALESCE(m.stats_model_time_ms, 0) AS modelTimeMs,
-               COALESCE(m.stats_tool_time_ms, 0) AS toolTimeMs,
-               COALESCE(m.stats_ttft_sum_ms, 0) AS ttftSumMs,
-               COALESCE(m.stats_ttft_count, 0) AS ttftCount
-        FROM message m
-        LEFT JOIN session s ON m.session_id = s.id
-        LEFT JOIN assistant a ON s.assistant_id = a.id
-        LEFT JOIN model md ON m.model_id = md.id
-        LEFT JOIN provider p ON md.provider_id = p.id
-        """
-    )
-    suspend fun loadUsageBackfillRows(): List<MessageUsageBackfillRow>
 }
 
-data class MessageUsageBackfillRow(
-    val createdAt: Long,
-    val role: String,
-    val isSelected: Boolean,
-    val assistantId: String,
-    val assistantName: String,
-    val modelWireId: String,
-    val providerType: String,
-    val promptTokens: Long,
-    val completionTokens: Long,
-    val cachedTokens: Long,
-    val requestCount: Long,
-    val modelTimeMs: Long,
-    val toolTimeMs: Long,
-    val ttftSumMs: Long,
-    val ttftCount: Long,
-)
-
-// 主页统计单遍聚合行（loadHomeUsageSnapshot 的投影，AS 别名逐字对齐字段名）。
-data class HomeUsageSnapshot(
-    val totalPromptTokens: Long,
-    val totalCompletionTokens: Long,
-    val totalCachedTokens: Long,
-    val todayPromptTokens: Long,
-    val todayCompletionTokens: Long,
-    val todayCachedTokens: Long,
-    val totalMessages: Long,
-    val todayMessages: Long,
-)
 data class MessagePathRow(
     val id: String,
     @ColumnInfo(name = "parent_id") val parentId: String?,

@@ -105,7 +105,7 @@ val appModule = module {
         netcaptureModule, logcatModule, presetModule, worldBookModule, regexModule, userProfileModule,
         knowledgeFeatureModule, workenvFeatureModule, memoryFeatureModule, homeModule, petsModule,
         dataBackupAndroidModule, globalConfigModule, voiceModule, flowFeatureModule,
-        automationModule(localBackend),
+        automationModule(localBackend, managedScope = { get<com.mine.mio.core.assembly.MioCoreScopes>().runtimeScope }),
         agentRuntimeModule(localBackend),
         pluginRuntimeModule(localBackend),
         automationFeatureModule,

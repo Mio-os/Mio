@@ -222,6 +222,8 @@ class MioServerProcessService : Service() {
         val koin = koinApp?.koin
         if (koin != null) {
             runCatching { koin.get<TimeTriggerEngine>().stop() }
+            runCatching { koin.getOrNull<com.mine.mio.core.domain.harness.HarnessContext>()?.dispose() }
+            runCatching { (koin.getOrNull<com.mine.mio.core.plugin.PluginJsEngine>() as? AutoCloseable)?.close() }
             runCatching { koin.get<MioCoreScopes>().shutdown() }
             closeAndroidServerDatabases(koin)
         }
@@ -238,16 +240,19 @@ class MioServerProcessService : Service() {
             val dir = getExternalFilesDir("logs") ?: return@runCatching null
             File(dir, "mio-server.log").also { it.parentFile?.mkdirs() }
         }.getOrNull()
+        val logLock = Any()
         MineLog.install { level, tag, message, error ->
             when (level) {
                 MineLog.Level.W -> if (error == null) Log.w(tag, message) else Log.w(tag, message, error)
                 MineLog.Level.E -> if (error == null) Log.e(tag, message) else Log.e(tag, message, error)
             }
             if (logFile != null) {
-                runCatching {
-                    if (logFile.length() > 4_000_000L) logFile.delete()
-                    val detail = error?.let { "\n${it.stackTraceToString().take(4096).trimEnd()}" }.orEmpty()
-                    logFile.appendText("${System.currentTimeMillis()} ${level.name} $tag: $message$detail\n")
+                synchronized(logLock) {
+                    runCatching {
+                        if (logFile.length() > 4_000_000L) logFile.delete()
+                        val detail = error?.let { "\n${it.stackTraceToString().take(4096).trimEnd()}" }.orEmpty()
+                        logFile.appendText("${System.currentTimeMillis()} ${level.name} $tag: $message$detail\n")
+                    }
                 }
             }
         }

@@ -32,10 +32,13 @@
 -keep class com.mine.mio.core.model.DataBackupResult { *; }
 -keep class com.mine.mio.core.model.DataBackupResult$** { *; }
 -keep class com.mine.mio.core.plugin.PluginManifest { *; }
+-keep class com.mine.mio.core.plugin.PluginSettingType { *; }
 -keep class com.mine.mio.core.plugin.PluginSettingSpec { *; }
 -keep class com.mine.mio.core.plugin.PluginToolSpec { *; }
 -keep class com.mine.mio.core.plugin.PluginRuntimeSpec { *; }
 -keep class com.mine.mio.core.plugin.PluginUiSpec { *; }
+-keep class com.mine.mio.core.plugin.PluginHookSpec { *; }
+-keep class com.mine.mio.core.plugin.PluginCommandSpec { *; }
 -keep class com.mine.mio.core.comfy.** { *; }
 -keep class com.mine.mio.core.model.SessionPermission { *; }
 -keep class com.mine.mio.core.model.SessionPermissionState { *; }

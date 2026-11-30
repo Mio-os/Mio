@@ -1,5 +1,6 @@
 package com.mine.mio.core.flow
 
+import com.mine.mio.core.domain.harness.ServiceKey
 import com.mine.mio.core.domain.repository.FlowExecutionRepository
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -16,6 +17,15 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+
+data class FlowExecutionConfig(
+    val infoTaskTimeoutMs: Long = 300_000L,
+    val infoTaskMaxSteps: Int = 16,
+) {
+    companion object {
+        val SERVICE_KEY: ServiceKey<FlowExecutionConfig> = ServiceKey("flow.execution_config")
+    }
+}
 
 data class FlowInfoOutput(
     val text: String,
@@ -35,6 +45,7 @@ class ParallelInfoStage(
     private val repository: FlowExecutionRepository,
     private val runner: FlowInfoRunner,
     private val incompleteParts: (String) -> List<ChatMessagePart> = { emptyList() },
+    private val executionConfig: FlowExecutionConfig = FlowExecutionConfig(),
 ) {
     suspend fun execute(node: FlowNode, history: List<ChatMessage>, input: String): List<FlowTaskExecution> {
         val gate = Semaphore(node.parallelism)
@@ -52,7 +63,7 @@ class ParallelInfoStage(
                         gate.withPermit {
                             record = queued.copy(status = FlowExecutionStatus.RUNNING)
                             repository.task(runId, record)
-                            val output = withTimeout(TASK_TIMEOUT_MS) {
+                            val output = withTimeout(executionConfig.infoTaskTimeoutMs) {
                                 runner.run(task, history, record.input, record.id)
                             }
                             check(output.text.isNotBlank()) { "子任务没有返回可供注入的文本" }
@@ -62,7 +73,8 @@ class ParallelInfoStage(
                             repository.task(runId, record)
                         }
                     } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                        record = record.copy(status = FlowExecutionStatus.FAILED, error = "信息提取超过 5 分钟", parts = incompleteParts(record.id))
+                        val minutes = (executionConfig.infoTaskTimeoutMs / 60_000L).coerceAtLeast(1L)
+                        record = record.copy(status = FlowExecutionStatus.FAILED, error = "信息提取超过 $minutes 分钟", parts = incompleteParts(record.id))
                         withContext(NonCancellable) { repository.task(runId, record) }
                     } catch (e: CancellationException) {
                         withContext(NonCancellable) {
@@ -83,8 +95,6 @@ class ParallelInfoStage(
         )
         return results // awaitAll 保持配置顺序，与网络完成顺序无关。
     }
-
-    companion object { private const val TASK_TIMEOUT_MS = 300_000L }
 }
 
 // 同组结果全部按配置顺序合并，消息角色与历史位置由主节点上下文装配负责。

@@ -49,8 +49,8 @@ class AutomationOrchestrator(
     private val presets: PresetRepository? = null,
     deliveryLedger: AutomationDeliveryLedger,
     turns: Lazy<AutomationTurnPort>,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : ManualAutomation {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val delivery = AutomationRunDelivery(sessionRepo, deliveryLedger, turns, scope)
 
     private val configured = ConfiguredAutomationDispatch(sessionRepo, assistantRepo, messageRepo, presets,

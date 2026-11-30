@@ -1,5 +1,6 @@
 package com.mine.mio.core.automation.trigger
 
+import com.mine.mio.core.automation.engine.AutomationExecutionConfig
 import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.AutomationTrigger
@@ -26,6 +27,7 @@ class TimeTriggerEngine(
     private val taskRepo: AutomationRepository,
     private val onFire: suspend (AutomationTask) -> Unit,
     private val onDeliveryDue: (suspend (AutomationTask, Long?, Long) -> Unit)? = null,
+    private val executionConfig: AutomationExecutionConfig = AutomationExecutionConfig(),
 ) {
     companion object {
         const val TICK_MS = 30_000L
@@ -49,7 +51,7 @@ class TimeTriggerEngine(
         scope.launch {
             while (isActive) {
                 runCatching { tickNow() }
-                delay(TICK_MS)
+                delay(executionConfig.tickIntervalMs)
             }
         }
         scope.launch {

@@ -93,7 +93,6 @@ class RootfsInstallerTest {
         val image = (status as LinuxEnvStatus.Installed).image
         assertEquals("test-1.0-aarch64", image.imageId)
         assertEquals("测试镜像", image.displayName)
-        assertFalse(image.verified, "2026-10-29 用户令：一律不校验 sha256 ⇒ verified 恒 false")
 
         // 树落在工作区自己目录内
         assertTrue(File(rootTreeOf(envId), "bin/sh").isFile)
@@ -104,7 +103,6 @@ class RootfsInstallerTest {
         val meta = RootfsMetaIo.read(RootfsDoctor.envMetaFile(envDirOf(envId)))
         assertEquals(url1, meta!!.sourceUrl)
         assertEquals(sha256Of(bytes), meta.sha256)
-        assertFalse(meta.verified)
 
         // 幂等：已装再 install = 免动作，不重复下载
         assertNull(installer.install(envId))
@@ -125,7 +123,6 @@ class RootfsInstallerTest {
         assertTrue(installer.statusOf(envId) is LinuxEnvStatus.Installed, "不符照样装成")
         val meta = RootfsMetaIo.read(RootfsDoctor.envMetaFile(envDirOf(envId)))
         assertEquals(sha256Of(bytesB), meta!!.sha256, "实算值照记（排查用）")
-        assertFalse(meta.verified)
     }
 
     @Test

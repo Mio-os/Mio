@@ -266,7 +266,7 @@ fun repositoryCoreModule(
     }
     single<StorageCleanerRepository>(named("local_backend")) { get<StorageCleanerRepositoryImpl>() }
     single<StorageCleanerRepository> { get<StorageCleanerRepositoryImpl>() }
-    single { UsageStatsRepositoryImpl(get(), get(), get(), get(), get(), get(), get()) }
+    single { UsageStatsRepositoryImpl(get(), get(), get(), get(), get(), get()) }
     single<UsageStatsRepository>(named("local_backend")) { get<UsageStatsRepositoryImpl>() }
     single<UsageStatsRepository> { get<UsageStatsRepositoryImpl>() }
     single { McpServerRepositoryImpl(get()) }

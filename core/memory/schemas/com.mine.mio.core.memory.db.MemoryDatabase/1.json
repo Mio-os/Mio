@@ -1,0 +1,365 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "16167210ed5cbcf879d9fb5344b5dc38",
+    "entities": [
+      {
+        "tableName": "memory_file",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scope_type` TEXT NOT NULL, `scope_id` TEXT NOT NULL, `category` TEXT NOT NULL, `name` TEXT NOT NULL, `content` TEXT NOT NULL, `updated_at` INTEGER NOT NULL, `pinned` INTEGER NOT NULL DEFAULT 0, `sort_order` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`scope_type`, `scope_id`, `category`, `name`))",
+        "fields": [
+          {
+            "fieldPath": "scopeType",
+            "columnName": "scope_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scopeId",
+            "columnName": "scope_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "category",
+            "columnName": "category",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "content",
+            "columnName": "content",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pinned",
+            "columnName": "pinned",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "sortOrder",
+            "columnName": "sort_order",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "scope_type",
+            "scope_id",
+            "category",
+            "name"
+          ]
+        }
+      },
+      {
+        "tableName": "memory_progress",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`scope_type` TEXT NOT NULL, `scope_id` TEXT NOT NULL, `message_id` TEXT NOT NULL, `consolidated_at` INTEGER NOT NULL, PRIMARY KEY(`scope_type`, `scope_id`, `message_id`))",
+        "fields": [
+          {
+            "fieldPath": "scopeType",
+            "columnName": "scope_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scopeId",
+            "columnName": "scope_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "messageId",
+            "columnName": "message_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "consolidatedAt",
+            "columnName": "consolidated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "scope_type",
+            "scope_id",
+            "message_id"
+          ]
+        }
+      },
+      {
+        "tableName": "memory_runs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `scopeType` TEXT NOT NULL, `scopeId` TEXT NOT NULL, `finishedAt` INTEGER NOT NULL, `fullReview` INTEGER NOT NULL, `changedFiles` TEXT NOT NULL, `deletedFiles` TEXT NOT NULL, `error` TEXT, `durationMs` INTEGER NOT NULL, `usagePromptTokens` INTEGER, `usageCompletionTokens` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scopeType",
+            "columnName": "scopeType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scopeId",
+            "columnName": "scopeId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "finishedAt",
+            "columnName": "finishedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fullReview",
+            "columnName": "fullReview",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "changedFiles",
+            "columnName": "changedFiles",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deletedFiles",
+            "columnName": "deletedFiles",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "error",
+            "columnName": "error",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "durationMs",
+            "columnName": "durationMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "usagePromptTokens",
+            "columnName": "usagePromptTokens",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "usageCompletionTokens",
+            "columnName": "usageCompletionTokens",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_memory_runs_scopeType_scopeId",
+            "unique": false,
+            "columnNames": [
+              "scopeType",
+              "scopeId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_runs_scopeType_scopeId` ON `${TABLE_NAME}` (`scopeType`, `scopeId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "memory_changes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `runId` TEXT NOT NULL, `at` INTEGER NOT NULL, `scopeType` TEXT NOT NULL, `scopeId` TEXT NOT NULL, `category` TEXT NOT NULL, `fileName` TEXT NOT NULL, `operation` TEXT NOT NULL, `summary` TEXT NOT NULL, `factKey` TEXT NOT NULL, `sourceSession` TEXT NOT NULL, `sourceMessage` TEXT NOT NULL, `sourceFile` TEXT NOT NULL, `lineage` TEXT NOT NULL, `sourceAt` INTEGER NOT NULL, `forgotten` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "runId",
+            "columnName": "runId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "at",
+            "columnName": "at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scopeType",
+            "columnName": "scopeType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "scopeId",
+            "columnName": "scopeId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "category",
+            "columnName": "category",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fileName",
+            "columnName": "fileName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "operation",
+            "columnName": "operation",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "summary",
+            "columnName": "summary",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "factKey",
+            "columnName": "factKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceSession",
+            "columnName": "sourceSession",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceMessage",
+            "columnName": "sourceMessage",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceFile",
+            "columnName": "sourceFile",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lineage",
+            "columnName": "lineage",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sourceAt",
+            "columnName": "sourceAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "forgotten",
+            "columnName": "forgotten",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_memory_changes_scopeType_scopeId_at",
+            "unique": false,
+            "columnNames": [
+              "scopeType",
+              "scopeId",
+              "at"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_changes_scopeType_scopeId_at` ON `${TABLE_NAME}` (`scopeType`, `scopeId`, `at`)"
+          },
+          {
+            "name": "index_memory_changes_runId",
+            "unique": false,
+            "columnNames": [
+              "runId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_changes_runId` ON `${TABLE_NAME}` (`runId`)"
+          },
+          {
+            "name": "index_memory_changes_lineage",
+            "unique": false,
+            "columnNames": [
+              "lineage"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_changes_lineage` ON `${TABLE_NAME}` (`lineage`)"
+          },
+          {
+            "name": "index_memory_changes_sourceSession_sourceMessage",
+            "unique": false,
+            "columnNames": [
+              "sourceSession",
+              "sourceMessage"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_changes_sourceSession_sourceMessage` ON `${TABLE_NAME}` (`sourceSession`, `sourceMessage`)"
+          },
+          {
+            "name": "index_memory_changes_scopeType_scopeId_category_fileName_factKey",
+            "unique": false,
+            "columnNames": [
+              "scopeType",
+              "scopeId",
+              "category",
+              "fileName",
+              "factKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_changes_scopeType_scopeId_category_fileName_factKey` ON `${TABLE_NAME}` (`scopeType`, `scopeId`, `category`, `fileName`, `factKey`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '16167210ed5cbcf879d9fb5344b5dc38')"
+    ]
+  }
+}

@@ -321,19 +321,17 @@ core/domain/src/main/java/com/mine/mio/core/domain/
 
 ```
 core/database/src/main/java/com/mine/mio/core/database/
-├── db/MioDatabase.kt  # Room 主库（**当前版本以代码 `version` 参数为准**——易漂移数字本文件不写死；★ schema 变更 = bump version + 清库重建、**不写迁移**，见本节末「预览期破坏性口径」；`exportSchema = false` 不导出 schema；RAG 知识库另走独立桶 knowledge.db）
+├── db/MioDatabase.kt  # Room 主库（Beta 1 基线 `version = 1`，`exportSchema = true` 导出基线 JSON 至 `core/database/schemas/`；已移除破坏性清库兜底，后续变更一律写正式 `Migration`）
 ├── entity/                 #   18 实体：Assistant/Provider/Model/Session/Message(★树节点)/MessagePart 六基础表 + McpServer + Preset/PresetEntry + WorldBook/WorldBookEntry + RegexScript/RegexGroup + AssistantWorldBook/AssistantRegexScript 交叉表 + Flow/Automation/ConfigSnapshot 三配置表；AssistantEntity 含 knowledge_base_id 知识库软引用列（''=未绑定，删库不回清）与上下文压缩四列（compress_model_id 软引用 / compress_trigger_percent 默认 0=关闭自动 / compress_keep_percent 默认 30 / compress_target_tokens 默认 1000）；MessagePartEntity 含 folded_from_id/folded_to_id 两可空列（仅 type='summary' 摘要分片用）；MessageEntity 含 token 六列——`prompt/completion/cached_tokens` = 本次生成累计（2026-10-17 语义）+ `last_prompt/completion/cached_tokens` = 最后一轮请求真实值（2026-10-22 上下文环）；WorldBookEntryEntity 含 case_sensitive/match_whole_words ST matchKeys 条目匹配选项两列；ModelEntity 含 context_tokens 模型级上下文窗口列（`0` = 未手填 ⇒ 消费侧按 `DEFAULT_CONTEXT_TOKENS` = 262000 生效；★ 消费方 = 自动压缩分母 + 工具循环预算）；⚠ 全项目**五列**声明了 `@ColumnInfo(defaultValue)`（`model.wire_id` / `model.context_tokens` / `assistant.compress_trigger_percent` / `assistant.compress_keep_percent` / `provider.provider_kind`）⇒ 只有这五列的 DEFAULT 由 Room schema 校验硬比，其余各列默认值不参与校验）；ProviderEntity 含 `provider_kind` 列（MODEL / VOICE，默认 MODEL，**语音渠道与通用提供商显式分家**）
 ├── dao/                    #   15 DAO（MessageDao 管树·版本；AssistantRefDao 管助手交叉引用）
 └── di/                     #   DatabaseModule.kt（databaseModule：Room 实例 + 15 DAO 单例；清库兜底口径见本节末）
 ```
 
-**★ 预览期破坏性口径**（本条为唯一权威详版；根 `CLAUDE.md` §0「首要三原则」第 1 条只留结论）：
+**★ Beta 1 基线与迁移口径**（本条为唯一权威详版；根 `AGENTS.md` / `CLAUDE.md` §0 第 1 条只留结论）：
 
-- schema 变更 ⇒ **bump `version` + 清库重建**，**不写迁移**。但 **bump 仍然必须做**：Room 的清库兜底只在「版本对不上」时触发，**版本没变而列变了会直接抛 schema 校验异常**，`fallbackToDestructiveMigration` 不救这种。
-- **迁移链已整体退役**：`Migrations.kt` / `MigrationsLegacy.kt` / 三个迁移测试（Chain / Data / RebuildData）全部删除——有清库兜底后它们**永无执行机会 = 纯死代码**；原「重建表期外键关着」「Migration DEFAULT ≡ 实体默认 ≡ core:model 常量」等迁移期契约随之作废（历史见 ChangeLogs）。
-- 与 `core:knowledge` 的 knowledge.db **同款口径**（那里一直是 destructive，理由=派生数据可重建）；两库不再「不同轨」。
-- **代价（知情项）**：**每次 schema 变更 = 用户数据归零**（助手 / 预设 / 世界书 / 聊天记录）。用户已拍板接受（开发预览期，见根 `CLAUDE.md` §0）。
-- **转正式版前必须重建迁移链**：届时从当时的 schema 重新起链即可，历史链不需复活。
+- **Beta 1（`0.0.1-beta.1`）为正式第一版基线**：全 6 个 Room 数据库（`mio.db` / `usage.db` / `video.db` / `flow-execution.db` / `knowledge.db` / `memory.db`）全部归零重置为 `version = 1` 并开启 `exportSchema = true`，导出首份基线 `1.json` 归档于对应模块 `schemas/` 目录。
+- **不兼容早期 Alpha/预览版数据**：此前所有预览期旧列、旧回填、旧迁移代码已彻底清空；用户清空旧预览数据后从 Beta 1 干净起步。
+- **Beta 2 起严格执行正式迁移**：全部数据库已移除 `fallbackToDestructiveMigration`，今后任何 schema 变更必须递增版本号、编写并单测对应 `Migration(old, new)`，确保 Beta 2+ 平滑兼容 Beta 1 用户数据。
 
 ### 5.2 `core:datastore`（DataStore 设置，包名 `com.mine.mio.core.datastore`）
 
@@ -464,13 +462,13 @@ core/designsystem/src/main/
 
 ## 7. `core:knowledge`（知识库引擎 · RAG 形态 A）
 
-> 独立模块 + **独立桶 knowledge.db**（四表 knowledge_base / knowledge_document / knowledge_document_source / knowledge_chunk，FK CASCADE 库→文档→原文分段与索引块，`fallbackToDestructiveMigration` 属**有意为之**——与主库现行预览期口径**同款**，见 §5.1 末）。显式工具 `search_knowledge` 与回答前检索动作共用索引仓库。预检索的提示词摆位由生效预设提供，边界见 `core/knowledge/CLAUDE.md`。权威方案档案：`design/功能/RAG检索/方案.md`（v3.1，一期已实施 2026-09-17；二期形态 B 聊天历史 RAG 表结构已预留，纯增量）。局部铁律另见 `core/knowledge/CLAUDE.md`，文件操作与原文生命周期见 `design/docs/知识库配置实现.md`。
+> 独立模块 + **独立桶 knowledge.db**（四表 knowledge_base / knowledge_document / knowledge_document_source / knowledge_chunk，FK CASCADE 库→文档→原文分段与索引块；Beta 1 起重置 `version = 1` + `exportSchema = true` 并移除 `fallbackToDestructiveMigration`，见 §5.1 末）。显式工具 `search_knowledge` 与回答前检索动作共用索引仓库。预检索的提示词摆位由生效预设提供，边界见 `core/knowledge/CLAUDE.md`。权威方案档案：`design/功能/RAG检索/方案.md`（v3.1，一期已实施 2026-09-17；二期形态 B 聊天历史 RAG 表结构已预留，纯增量）。局部铁律另见 `core/knowledge/CLAUDE.md`，文件操作与原文生命周期见 `design/docs/知识库配置实现.md`。
 
 ```
 core/knowledge/src/main/java/com/mine/mio/core/knowledge/
 ├── entity/                 #   KnowledgeBaseEntity / KnowledgeDocumentEntity / KnowledgeDocumentSourcePartEntity / KnowledgeChunkEntity
 ├── dao/                    #   KnowledgeBaseDao / KnowledgeDocumentDao / ChunkDao（含 getPendingByDoc 重试补嵌入 / countStale 陈旧检测）
-├── db/KnowledgeDatabase.kt # knowledge.db（版本以源码为准 · exportSchema · destructive · chunk 含 kb_id 冗余列 + embedding BLOB + model/dim 陈旧检测 + 形态 B 预留列）
+├── db/KnowledgeDatabase.kt # knowledge.db（Beta 1 基线 v1 · exportSchema = true · 正式 Room Migration · chunk 含 kb_id 冗余列 + embedding BLOB + model/dim 陈旧检测 + 形态 B 预留列）
 ├── chunk/                  #   Chunker（段落边界优先 + 滑窗 800/160）+ DocParser（txt/md UTF-8 抽取）
 ├── search/                 #   Cosine（暴力余弦，Dispatchers.Default）+ EmbeddingCodec（FloatArray↔BLOB 编解码）
 ├── tool/KnowledgeTool.kt   # search_knowledge 工具 + knowledgeTools() 装配函数（ChatSelection 运行时解析绑定库；全失败态返回可读错误文本，绝不抛异常）

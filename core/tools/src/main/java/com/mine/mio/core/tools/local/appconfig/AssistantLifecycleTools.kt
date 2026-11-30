@@ -5,7 +5,6 @@ import com.mine.mio.core.domain.tool.APP_CONFIG_TOOL_ID
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.ModelType
-import com.mine.mio.core.model.SYSTEM_ASSISTANT_ID
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
@@ -34,7 +33,7 @@ class AssistantDeleteTool(private val deps: AppConfigDeps) : Tool {
     override val definition = ToolDefinition(
         name = "assistant_delete",
         description = "删除助手（级联删除其全部会话、记忆、定时任务、待办；不可撤销）。" +
-            "内置默认助手与系统代理不可删除。",
+            "内置默认助手不可删除。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -52,7 +51,6 @@ class AssistantDeleteTool(private val deps: AppConfigDeps) : Tool {
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val target = resolveTarget(deps, call, arguments.strOrNull("assistant_id"))
             ?: return ToolResultContent("❌ 找不到助手（id 不对，或当前没有选中的助手）。", isError = true)
-        if (target.id == SYSTEM_ASSISTANT_ID) return ToolResultContent("❌ 系统代理不可删除。", isError = true)
         // 影响面先算（会话 id 列表在删之前取，删后 FK 级联就查不到了）
         val sessionIds = runSuspendCatching { deps.sessions.sessionIdsOfAssistant(target.id) }.getOrDefault(emptyList())
         return runSuspendCatching { deps.deleteAssistant(target.id) }.fold(

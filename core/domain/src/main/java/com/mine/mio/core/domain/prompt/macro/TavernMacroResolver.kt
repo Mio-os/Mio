@@ -57,9 +57,8 @@ class TavernMacroResolver(
         chat = messages?.toList() ?: emptyList()
     }
 
-    // 全文宏替换：构建 env 后单次 MacroEngine.evaluate；doTrim 已退役仅保签名兼容。
-    @Suppress("UNUSED_PARAMETER") // doTrim 退役保签名（触点/golden 命名参数调用不破）
-    fun apply(text: String?, doTrim: Boolean = true): String? {
+    // 全文宏替换：构建 env 后单次 MacroEngine.evaluate。
+    fun apply(text: String?): String? {
         val source = text ?: return text
         if (source.isEmpty()) return source
         return engine.evaluate(source, buildEnv(source))

@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <cache-path name="camera" path="." />
     <!-- P9-2 附件单段式：相机 TakePicture 直接写真相目录（filesDir/upload）——FileProvider 需声明该根 -->
     <files-path name="upload" path="upload/" />
     <!-- 工作区文件根（#72 M4 交付卡打开）：present 宣告的成品多在工作区 -->
     <files-path name="workenv" path="workenv/" />
+    <!-- 工作区二进制文件外部打开导出目录 -->
+    <cache-path name="workenv_open" path="workenv_open/" />
+    <!-- 远端节点文件本地缓存目录 -->
+    <cache-path name="remote_files" path="remote-files/" />
     <!-- read_image 降采样产物（#72 M1 视觉通道）：交付卡可打开 -->
     <cache-path name="read_image" path="read_image/" />
     <!-- 富内容 B 类激活层「外部浏览器打开」（富内容渲染 T7/T8b）：cacheDir/richcontent_external/

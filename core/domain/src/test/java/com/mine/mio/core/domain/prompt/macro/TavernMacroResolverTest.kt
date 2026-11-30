@@ -107,8 +107,7 @@ class TavernMacroResolverTest {
         assertEquals("A  B", resolver().apply("A {{trim}} B"))
         // 无 \n{3,} 折叠：标记就地移除，尾部 3 换行原样保留（旧 TRIPLE_NEWLINE 退役）
         assertEquals("A\n\nXY\n\n\nB", resolver().apply("A\n\nX{{trim}}Y\n\n\nB"))
-        // doTrim 已退役（仅保签名兼容）：false 与 true 同行为
-        assertEquals("AB", resolver().apply("A\n\n{{trim}}\n\nB", doTrim = false))
+        assertEquals("AB", resolver().apply("A\n\n{{trim}}\n\nB"))
         assertEquals("AB", resolver().apply("A\n\n{{trim}}\n\nB"))
     }
 

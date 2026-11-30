@@ -3,9 +3,7 @@ package com.mine.mio.core.designsystem.icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Browser_Minimize
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Browser_Restore
-import com.mine.mio.core.designsystem.icon.imagevector.Ic_Browser_Resize
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Assistant_CharacterCard
-import com.mine.mio.core.designsystem.icon.imagevector.Ic_Assistant_SystemPrompt
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Assistant_TavernBinding
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Back
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Chat_CopyOutline
@@ -23,10 +21,6 @@ import com.mine.mio.core.designsystem.icon.imagevector.Ic_Chat_ScrollToBottom
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Chat_Send
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Chat_Gauge
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Chat_Stop
-import com.mine.mio.core.designsystem.icon.imagevector.Ic_Chat_TokenIn
-import com.mine.mio.core.designsystem.icon.imagevector.Ic_Chat_TokenInCache
-import com.mine.mio.core.designsystem.icon.imagevector.Ic_Chat_TokenOut
-import com.mine.mio.core.designsystem.icon.imagevector.Ic_Chat_Tool
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Chat_Text
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Composer_Camera
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Composer_File
@@ -57,7 +51,6 @@ import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Server
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Moon
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Config
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Preference
-import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Component
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_ContextCompress
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Model
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Voice
@@ -78,7 +71,6 @@ import com.mine.mio.core.designsystem.icon.imagevector.Ic_Workenv_File
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Workenv_Folder
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Workenv_Import
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Workenv_Info
-import com.mine.mio.core.designsystem.icon.imagevector.Ic_Workenv_Linux
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Workenv_Shell
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Logcat
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Render
@@ -101,14 +93,12 @@ import com.mine.mio.core.designsystem.icon.imagevector.IcAdd
 object AppIcons {
     val Browser_Minimize: ImageVector get() = Ic_Browser_Minimize
     val Browser_Restore: ImageVector get() = Ic_Browser_Restore
-    val Browser_Resize: ImageVector get() = Ic_Browser_Resize
     val Agent: ImageVector get() = Ic_Agent
     val Add: ImageVector get() = IcAdd
     val Back: ImageVector get() = Ic_Back
     val Home_Tab: ImageVector get() = Ic_Home_Tab
     val Home_Generation: ImageVector get() = Ic_Home_Generation
     val Home_Pets: ImageVector get() = Ic_Home_Pets
-    val Assistant_SystemPrompt: ImageVector get() = Ic_Assistant_SystemPrompt
     val Assistant_CharacterCard: ImageVector get() = Ic_Assistant_CharacterCard
     val Assistant_TavernBinding: ImageVector get() = Ic_Assistant_TavernBinding
     val Provider_Drag: ImageVector get() = Ic_Provider_Drag
@@ -125,15 +115,11 @@ object AppIcons {
     val Chat_Edit: ImageVector get() = Ic_Chat_Edit
     val Chat_Expand: ImageVector get() = Ic_Chat_Expand
     val Chat_Duration: ImageVector get() = Ic_Chat_Duration
-    val Chat_TokenIn: ImageVector get() = Ic_Chat_TokenIn
-    val Chat_TokenInCache: ImageVector get() = Ic_Chat_TokenInCache
-    val Chat_TokenOut: ImageVector get() = Ic_Chat_TokenOut
     val Chat_Gauge: ImageVector get() = Ic_Chat_Gauge
     val Model_Thinking: ImageVector get() = Ic_Model_Thinking
     val Model_Test: ImageVector get() = Ic_Model_Test
     val Model_Get: ImageVector get() = Ic_Model_Get
     val Model_TagArrow: ImageVector get() = Ic_Model_TagArrow
-    val Chat_Tool: ImageVector get() = Ic_Chat_Tool
     val Chat_Text: ImageVector get() = Ic_Chat_Text
     val Composer_Camera: ImageVector get() = Ic_Composer_Camera
     val Composer_Image: ImageVector get() = Ic_Composer_Image
@@ -176,13 +162,11 @@ object AppIcons {
     val Workenv_File: ImageVector get() = Ic_Workenv_File
     val Workenv_Import: ImageVector get() = Ic_Workenv_Import
     val Workenv_Info: ImageVector get() = Ic_Workenv_Info
-    val Workenv_Linux: ImageVector get() = Ic_Workenv_Linux
     val Workenv_Shell: ImageVector get() = Ic_Workenv_Shell
     val Settings_Logcat: ImageVector get() = Ic_Settings_Logcat
     val Settings_Developer: ImageVector get() = Ic_Settings_Developer
     val Settings_Render: ImageVector get() = Ic_Settings_Render
     val Settings_Theme: ImageVector get() = Ic_Settings_Theme
-    val Settings_Component: ImageVector get() = Ic_Settings_Component
     val Settings_ContextCompress: ImageVector get() = Ic_Settings_ContextCompress
     val Settings_Edit: ImageVector get() = Ic_Settings_Edit
     val Settings_Delete: ImageVector get() = Ic_Settings_Delete

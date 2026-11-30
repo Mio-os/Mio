@@ -106,7 +106,7 @@ class AutomationViewModelTest {
         repo.store.value = listOf(
             testTask("t1").copy(
                 kind = com.mine.mio.core.model.AutomationKind.SYSTEM,
-                action = com.mine.mio.core.model.AutomationAction.MEMORY_CONSOLIDATE,
+                action = com.mine.mio.core.model.AutomationAction.PROMPT,
                 execution = ExecutionKind.CHILD,
                 anchorType = "GLOBAL",
                 anchorId = "",
@@ -125,7 +125,7 @@ class AutomationViewModelTest {
         assertEquals("SESSION", updated.anchorType)
         assertEquals("s1", updated.anchorId)
         assertEquals(com.mine.mio.core.model.AutomationKind.SYSTEM, updated.kind)
-        assertEquals(com.mine.mio.core.model.AutomationAction.MEMORY_CONSOLIDATE, updated.action)
+        assertEquals(com.mine.mio.core.model.AutomationAction.PROMPT, updated.action)
         job.cancel()
     }
 

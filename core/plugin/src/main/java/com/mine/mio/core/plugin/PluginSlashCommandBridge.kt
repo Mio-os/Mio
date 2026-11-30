@@ -8,6 +8,7 @@ import com.mine.mio.core.domain.command.SlashCommandSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -32,7 +33,8 @@ class PluginSlashCommandBridge(
         syncNow(pluginManager.plugins.value)
         observerJob = scope.launch {
             combine(pluginManager.plugins, pluginManager.configVersion) { plugins, _ -> plugins }
-                .collect { syncNow(it) }
+                .drop(1)
+                .collect { syncNow(pluginManager.plugins.value) }
         }
     }
 

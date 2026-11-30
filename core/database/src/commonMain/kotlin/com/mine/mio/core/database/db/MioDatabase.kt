@@ -41,8 +41,7 @@ import com.mine.mio.core.database.entity.AgentConfigEntity
 import com.mine.mio.core.database.entity.WorldBookEntity
 import com.mine.mio.core.database.entity.WorldBookEntryEntity
 
-// Mio 主数据库（Room）：基础七表（助手/服务商/模型/会话/消息树/分片/MCP）+ ST 四件套七表 + 配置快照表 + 流程图表。
-// 预览期口径：schema 变更 = bump 下方 version + 清库重建，不写迁移；结构权威见 design/claude/architecture.md §5.1。
+// Mio 主数据库（Room）：Beta 1 基线 v1，schema 导出留档，后续升级一律写正式迁移。
 @Database(
     entities = [
         AssistantEntity::class,
@@ -65,9 +64,8 @@ import com.mine.mio.core.database.entity.WorldBookEntryEntity
         AutomationRoundCursorEntity::class,
         RunTerminalEntity::class,
     ],
-    version = 61,
-    // 无迁移链 ⇒ exportSchema 无消费方，显式关闭免得每次 bump 落一个零消费方 JSON。
-    exportSchema = false,
+    version = 1,
+    exportSchema = true,
 )
 @ConstructedBy(MioDatabaseConstructor::class)
 abstract class MioDatabase : RoomDatabase() {

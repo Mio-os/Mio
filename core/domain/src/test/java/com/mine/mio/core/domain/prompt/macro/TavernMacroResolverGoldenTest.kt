@@ -67,7 +67,7 @@ class TavernMacroResolverGoldenTest {
         for (case in golden["noTrim"]!!.jsonArray) {
             val input = case.jsonObject["input"]!!.jsonPrimitive.content
             val expected = case.jsonObject["expected"]!!.jsonPrimitive.content
-            val actual = newResolver().apply(input, doTrim = false)
+            val actual = newResolver().apply(input)
             if (actual != expected) mismatches += "input=[$input] expected=[$expected] actual=[$actual]"
         }
         assertEquals(emptyList<String>(), mismatches, "noTrim 差异清单")

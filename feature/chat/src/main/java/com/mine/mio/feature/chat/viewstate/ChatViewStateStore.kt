@@ -46,7 +46,7 @@ internal class ChatViewStateStore(context: Context) {
         )
     }
 
-    // 三键单次提交（会话 id + 锚 id + offset 恒同源）；顺手清旧 index 格式键。
+    // 三键单次提交（会话 id + 锚 id + offset 恒同源）。
     fun writeLastScroll(sessionId: String, scroll: SavedScroll) {
         prefs.edit()
             .putString(KEY_SCROLL_SESSION, sessionId)
@@ -57,7 +57,6 @@ internal class ChatViewStateStore(context: Context) {
             })
             .putString(KEY_SCROLL_END, scroll.lastVisibleId)
             .putString(KEY_SCROLL_BEFORE, scroll.previousId)
-            .remove(KEY_SCROLL_INDEX)
             .apply()
     }
 
@@ -68,7 +67,6 @@ internal class ChatViewStateStore(context: Context) {
         const val KEY_DRAWER_OFFSET = "drawer_offset"
         const val KEY_SCROLL_SESSION = "last_session_id"
         const val KEY_SCROLL_ANCHOR = "last_scroll_anchor"
-        const val KEY_SCROLL_INDEX = "last_scroll_index" // 旧格式键，只清不写
         const val KEY_SCROLL_OFFSET = "last_scroll_offset"
         const val KEY_SCROLL_BLOCK = "last_scroll_block"
         const val KEY_SCROLL_END = "last_scroll_end"

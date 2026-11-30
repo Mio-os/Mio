@@ -46,7 +46,6 @@ class SessionForkOpsTest {
         override suspend fun countMainSessions(): Int = rows.count { it.sessionType == "MAIN" }
         override suspend fun countDerivedSessions(): Int = rows.count { it.sessionType != "MAIN" }
         override suspend fun countMainByAssistant(): List<com.mine.mio.core.database.dao.AssistantSessionCountRow> = emptyList()
-        override suspend fun earliestCreatedAt(): Long? = rows.minOfOrNull { it.createdAt }
     }
 
     // 最小 AgentConfigDao 假件：branchAll 只消费 get/upsert。

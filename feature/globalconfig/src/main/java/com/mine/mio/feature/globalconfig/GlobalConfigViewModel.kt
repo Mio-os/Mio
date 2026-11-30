@@ -11,7 +11,6 @@ import com.mine.mio.core.domain.repository.RegexGroupRepository
 import com.mine.mio.core.model.toggleGroupBinding
 import com.mine.mio.core.domain.repository.WorkEnvRepository
 import com.mine.mio.core.domain.repository.WorldBookRepository
-import com.mine.mio.core.model.COMPRESS_TRIGGER_PERCENT_OFF
 import com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
 import com.mine.mio.core.model.SessionConfig
 import kotlinx.coroutines.flow.SharingStarted
@@ -70,12 +69,9 @@ class GlobalConfigViewModel(
 
 
     // ---- 上下文压缩 ----
-    // 压缩方式二选一（true = 预压缩，false = 触顶压缩）；兼容旧 0 触发档时自动归一默认触发档。
+    // 压缩方式二选一（true = 预压缩，false = 触顶压缩）。
     fun onCompressModeSelect(precompact: Boolean) = write {
-        it.copy(
-            compressPrecompact = precompact,
-            compressTriggerPercent = com.mine.mio.core.model.effectiveCompressTriggerPercent(it.compressTriggerPercent),
-        )
+        it.copy(compressPrecompact = precompact)
     }
 
     fun onCompressTriggerSelect(value: Int) = write { it.copy(compressTriggerPercent = value) }

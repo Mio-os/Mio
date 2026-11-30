@@ -103,12 +103,8 @@ private fun FlowTaskTranscript(
 
 private val NoFlowRuns = mutableStateOf(emptyList<FlowExecution>())
 
-// 新记录保留结构化消息，旧记录按原始过程文本回看。
 internal fun flowTaskMessages(task: FlowTaskExecution, liveParts: List<ChatMessagePart>): List<ChatMessage> {
-    val parts = task.parts.ifEmpty {
-        val legacy = task.details.ifBlank { task.output }
-        if (legacy.isNotBlank()) listOf(ChatMessagePart.Text(legacy)) else liveParts
-    }
+    val parts = task.parts.ifEmpty { liveParts }
     val displayParts = buildList {
         parts.forEach { part ->
             add(if (part is ChatMessagePart.A2ui) ChatMessagePart.Text(part.raw) else part)

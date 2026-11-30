@@ -152,12 +152,9 @@ internal fun SessionEntity.toDomain(config: SessionConfig? = null, automated: Bo
     parentSessionId = parentSessionId,
     originMessageId = originMessageId,
     config = config?.copy(workspaceCwd = workspaceCwd, workspaceBindingId = workspaceBindingId),
-    sessionType = when (sessionType) {
-        "AUTO", "MEMORY" -> SessionType.SUBAGENT
-        else -> runCatching { SessionType.valueOf(sessionType) }.getOrDefault(SessionType.MAIN)
-    },
+    sessionType = runCatching { SessionType.valueOf(sessionType) }.getOrDefault(SessionType.MAIN),
     depth = depth.coerceAtLeast(0),
-    dispatchedByAutomation = automated || sessionType == "AUTO" || sessionType == "MEMORY",
+    dispatchedByAutomation = automated,
 )
 
 internal fun MessageEntity.toDomain(
@@ -231,7 +228,7 @@ internal fun McpServerEntity.toDomain() = McpServer(
     transport = runCatching { McpTransport.valueOf(transport) }.getOrDefault(McpTransport.HTTP),
     url = url,
     command = command,
-    args = args.parseArgsColumn(), // 宽容读：JSON 数组优先，旧逗号格式回退
+    args = args.fromJsonArrayString(),
     headersJson = headersJson,
     enabled = enabled,
 )
