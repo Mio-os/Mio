@@ -1,3 +1,8 @@
+## 2026-12-01 · 预设配置页正则入口卡收口为公共 EntityCard
+
+- **删除私有组件**（[PresetConfigTab.kt](file:///d:/Mine/MineChat/feature/preset/src/main/java/com/mine/mio/feature/preset/component/PresetConfigTab.kt#L51-L65)）：删除私有 `RegexEntryCard`（原 `SurfaceContainerHigh` 底色），替换为公共 `EntityCard`（`AppIcons.Settings_Regex` 图标 + `ValuePill` 右侧指示）。
+- **验证**：`.\gradlew.bat lineGate :feature:preset:compileDebugKotlin :app:compileDebugKotlin --console=plain` 通过。
+
 ## 2026-12-01 · 移除预设列表与自动化任务的「内置」标签
 
 - **预设列表**（[PresetListContent.kt](file:///d:/Mine/MineChat/feature/preset/src/main/java/com/mine/mio/feature/preset/component/PresetListContent.kt#L210-L215)）：移除内置预设 `EntityCard` 的 `badge`（「内置」），保留内置保护逻辑。
