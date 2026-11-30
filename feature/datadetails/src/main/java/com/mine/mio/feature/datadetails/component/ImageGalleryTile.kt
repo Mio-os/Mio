@@ -1,6 +1,8 @@
 package com.mine.mio.feature.datadetails.component
 
+import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,13 +26,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.ShimmerBox
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -57,6 +68,10 @@ internal fun galleryImageTileTopShape(): CornerBasedShape {
     }
 }
 
+private val MinTileAspect = 0.65f
+private val MaxTileAspect = 1.85f
+private val BottomBlurRadius = 14.dp
+
 @Composable
 internal fun ImageGalleryTile(
     entry: MediaImageEntry,
@@ -73,7 +88,7 @@ internal fun ImageGalleryTile(
     var thumbnailFailed by remember(image.source) { mutableStateOf(false) }
     val failed = image.failed || thumbnailFailed
     val size = entry.size ?: info?.size
-    val aspect by animateFloatAsState(size?.aspectRatio ?: 1f)
+    val aspect by animateFloatAsState((size?.aspectRatio ?: 1f).coerceIn(MinTileAspect, MaxTileAspect))
     val title = info?.title ?: stringResource(R.string.datadetails_image)
     Card(
         onClick = { onOpen(GalleryImagePreviewSnapshot(reference, image, size, thumbnail)) },
@@ -101,6 +116,43 @@ internal fun ImageGalleryTile(
                     onPainter = { thumbnail = it },
                 )
             }
+            val loadedPainter = thumbnail
+            if (loadedPainter != null && !failed && !image.deleted) {
+                // 底部渐进模糊（Android 12+）+ 暗角渐隐蒙层，复用已解码 Painter 零重复解码
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    Image(
+                        painter = loadedPainter,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0.45f to Color.Transparent,
+                                        0.78f to Color.Black,
+                                        1.0f to Color.Black,
+                                    ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                            .blur(BottomBlurRadius),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.42f to Color.Transparent,
+                                0.75f to Color.Black.copy(alpha = 0.45f),
+                                1.0f to Color.Black.copy(alpha = 0.78f),
+                            ),
+                        ),
+                )
+            }
             if (failed || image.deleted) {
                 val description = if (failed) stringResource(R.string.image_gallery_image_load_failed) else null
                 Icon(AppIcons.Composer_Image, description, Modifier.size(Dimens.iconMedium))
@@ -109,14 +161,30 @@ internal fun ImageGalleryTile(
                 Checkbox(selected, onCheckedChange = null,
                     modifier = Modifier.align(Alignment.TopEnd).padding(Dimens.spacingM))
             }
-        }
-        Column(Modifier.padding(Dimens.spacingM)) {
-            Text(title, modifier = titleModifier, style = MaterialTheme.typography.titleSmall,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            (info?.time ?: entry.time)?.let { time ->
-                val date = remember(time) { DateFormat.getDateInstance(DateFormat.SHORT).format(Date(time)) }
-                Text(date, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
+            ) {
+                Text(
+                    text = title,
+                    modifier = titleModifier,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                (info?.time ?: entry.time)?.let { time ->
+                    val date = remember(time) { DateFormat.getDateInstance(DateFormat.SHORT).format(Date(time)) }
+                    Text(
+                        text = date,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

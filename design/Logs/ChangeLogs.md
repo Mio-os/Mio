@@ -1,3 +1,10 @@
+## 2026-12-01 · 数据详情图片卡片改用底部渐进模糊与漂浮文字
+
+- **布局与质感升级**（[ImageGalleryTile.kt](file:///d:/Mine/MineChat/feature/datadetails/src/main/java/com/mine/mio/feature/datadetails/component/ImageGalleryTile.kt#L72-L162)）：
+  - 将 `aspectRatio` 钳制在 `0.65f..1.85f`，避免竖长图过度拉高卡片；
+  - 移除底部独立文字底座，复用已解码 `Painter` 在图片底部叠加渐进模糊（Android 12+ `BlendMode.DstIn` + `14dp` blur）与暗角渐隐蒙层，名称与日期直接漂浮于图片底部。
+- **验证**：`.\gradlew.bat lineGate :feature:datadetails:compileDebugKotlin :app:compileDebugKotlin --console=plain` 通过。
+
 ## 2026-12-01 · 全仓补齐 6 处分组小标题主题主色
 
 - **统一分组小标题配色**：为 [R2MediaSettings.kt](file:///d:/Mine/MineChat/feature/settings/src/main/java/com/mine/mio/feature/settings/R2MediaSettings.kt#L73)、[FontGroupEditorFields.kt](file:///d:/Mine/MineChat/feature/settings/src/main/java/com/mine/mio/feature/settings/component/FontGroupEditorFields.kt#L51)、[McpHeadersSection.kt](file:///d:/Mine/MineChat/feature/tools/src/main/java/com/mine/mio/feature/tools/component/McpHeadersSection.kt#L57)、[PluginDetailScreen.kt](file:///d:/Mine/MineChat/feature/tools/src/main/java/com/mine/mio/feature/tools/PluginDetailScreen.kt#L146)、[ModelEditSections.kt](file:///d:/Mine/MineChat/feature/provider/src/main/java/com/mine/mio/feature/provider/component/ModelEditSections.kt#L334)、[RegexDetailScreen.kt](file:///d:/Mine/MineChat/feature/regex/src/main/java/com/mine/mio/feature/regex/RegexDetailScreen.kt#L170) 的分组标题统一加上 `MaterialTheme.colorScheme.primary`。
