@@ -1,9 +1,7 @@
 package com.mine.mio.feature.regex
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,7 +57,6 @@ fun RegexDetailScreen(
     RegexDetailContent(
         uiState = uiState,
         onBack = saveAndBack,
-        onSave = saveAndBack,
         onNameChange = viewModel::onNameChange,
         onFindRegexChange = viewModel::onFindRegexChange,
         onReplaceStringChange = viewModel::onReplaceStringChange,
@@ -79,7 +76,6 @@ fun RegexDetailScreen(
 private fun RegexDetailContent(
     uiState: RegexDetailUiState,
     onBack: () -> Unit,
-    onSave: () -> Unit,
     onNameChange: (String) -> Unit,
     onFindRegexChange: (String) -> Unit,
     onReplaceStringChange: (String) -> Unit,
@@ -133,8 +129,6 @@ private fun RegexDetailContent(
             onPromptOnlyChange = onPromptOnlyChange,
             onSubstituteRegexChange = onSubstituteRegexChange,
         )
-
-        RegexSaveButton(onSave = onSave, enabled = uiState.canSave)
     }
 }
 
@@ -148,20 +142,6 @@ private fun RegexMissingPage(onBack: () -> Unit) {
             color = MaterialTheme.textColors.secondary,
             modifier = Modifier.padding(vertical = Dimens.spacingXl),
         )
-    }
-}
-
-// 底部保存按钮：canSave 不满足置灰
-@Composable
-private fun RegexSaveButton(onSave: () -> Unit, enabled: Boolean) {
-    Button(
-        onClick = onSave,
-        enabled = enabled,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = Dimens.spacingS),
-    ) {
-        Text(stringResource(R.string.regex_save))
     }
 }
 
@@ -193,7 +173,6 @@ private fun RegexDetailScreenPreview() {
                 substituteRegex = true,
             ),
             onBack = {},
-            onSave = {},
             onNameChange = {},
             onFindRegexChange = {},
             onReplaceStringChange = {},
