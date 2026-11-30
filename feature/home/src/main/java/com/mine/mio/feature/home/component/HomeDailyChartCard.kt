@@ -1,9 +1,13 @@
 package com.mine.mio.feature.home.component
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +33,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -49,17 +55,19 @@ import com.mine.mio.feature.home.R
 
 private val chartCardCorner = 22.dp
 private val chartCardPad = 16.dp
-private val chartSectionGap = 12.dp
-private val chartCanvasHeight = 132.dp
+private val chartSectionGap = 10.dp
+private val chartCanvasHeight = 136.dp
 private val chartBarMinHeight = 3.dp
 private val chartBarCorner = 5.dp
 private val chartBorderWidth = 1.dp
+private val chartTopPad = 10.dp
+private val chartDotRadius = 3.dp
 private val chipPadH = 10.dp
 private val chipPadV = 4.dp
 private val chipTrackPad = 2.dp
 private val emptyChartPadV = 28.dp
 
-// 按天趋势柱状图卡：纯 Canvas 自绘，支持 7天/30天 × Token/消息 切换，点击柱子查看当日精确值。
+// 按天趋势柱状图卡：纯 Canvas 自绘，支持 7天/30天 × Token/消息 切换，点击或滑动柱子查看当日精确值。
 @Composable
 internal fun HomeDailyChartCard(
     points: List<DailyUsagePoint>,
@@ -81,6 +89,15 @@ internal fun HomeDailyChartCard(
     val safeIndex = selectedIndex.coerceIn(0, (points.lastIndex).coerceAtLeast(0))
     val activePoint = points.getOrNull(safeIndex)
     val activeValue = values.getOrNull(safeIndex) ?: 0L
+    val avgValue = remember(values) {
+        if (values.isEmpty()) 0L else values.sum() / values.size
+    }
+
+    val animProgress = remember { Animatable(1f) }
+    LaunchedEffect(metric, window) {
+        animProgress.snapTo(0.35f)
+        animProgress.animateTo(1f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
+    }
 
     Column(
         modifier = modifier
@@ -93,30 +110,17 @@ internal fun HomeDailyChartCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.home_trend_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.textColors.primary,
-                )
-                if (hasData && activePoint != null) {
-                    val unit = if (metric == HomeTrendMetric.Tokens) {
-                        stringResource(R.string.home_stats_token_unit)
-                    } else {
-                        stringResource(R.string.home_trend_msg_unit)
-                    }
-                    Text(
-                        text = "${shortDayLabel(activePoint.day)} · ${activeValue.compactNumber()} $unit",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.textColors.link,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            Text(
+                text = stringResource(R.string.home_trend_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.textColors.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MiniSwitchPill(
                     firstLabel = stringResource(R.string.home_trend_tokens),
@@ -143,54 +147,121 @@ internal fun HomeDailyChartCard(
                     .padding(vertical = emptyChartPadV),
             )
         } else {
+            val unit = if (metric == HomeTrendMetric.Tokens) {
+                stringResource(R.string.home_stats_token_unit)
+            } else {
+                stringResource(R.string.home_trend_msg_unit)
+            }
+            if (activePoint != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "${shortDayLabel(activePoint.day)} · ${activeValue.compactNumber()} $unit",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.textColors.link,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = stringResource(R.string.home_trend_avg, avgValue.compactNumber()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.textColors.tertiary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+
             val maxVal = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
             val activeColor = MaterialTheme.colorScheme.primary
             val idleColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
             val zeroColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
             val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            val avgLineColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+            val guideColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
 
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(chartCanvasHeight)
-                    .pointerInput(points.size) {
-                        detectTapGestures { offset ->
-                            if (points.isNotEmpty() && size.width > 0) {
-                                val idx = ((offset.x / size.width) * points.size).toInt()
-                                    .coerceIn(0, points.lastIndex)
-                                selectedIndex = idx
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(chartCanvasHeight)
+                        .pointerInput(points.size) {
+                            detectTapGestures { offset ->
+                                if (points.isNotEmpty() && size.width > 0) {
+                                    selectedIndex = ((offset.x / size.width) * points.size).toInt()
+                                        .coerceIn(0, points.lastIndex)
+                                }
                             }
                         }
-                    },
-            ) {
-                val count = values.size
-                val slotW = size.width / count.toFloat()
-                val gap = (slotW * if (count <= 7) 0.34f else 0.28f).coerceAtLeast(2f)
-                val barW = (slotW - gap).coerceAtLeast(3f)
-                val minBarH = chartBarMinHeight.toPx()
-                val radius = CornerRadius(chartBarCorner.toPx(), chartBarCorner.toPx())
+                        .pointerInput(points.size) {
+                            detectHorizontalDragGestures { change, _ ->
+                                if (points.isNotEmpty() && size.width > 0) {
+                                    selectedIndex = ((change.position.x / size.width) * points.size).toInt()
+                                        .coerceIn(0, points.lastIndex)
+                                }
+                            }
+                        },
+                ) {
+                    val count = values.size
+                    val topPadPx = chartTopPad.toPx()
+                    val plotHeight = (size.height - topPadPx).coerceAtLeast(1f)
+                    val slotW = size.width / count.toFloat()
+                    val gap = (slotW * if (count <= 7) 0.34f else 0.28f).coerceAtLeast(2f)
+                    val barW = (slotW - gap).coerceAtLeast(3f)
+                    val minBarH = chartBarMinHeight.toPx()
+                    val radius = CornerRadius(chartBarCorner.toPx(), chartBarCorner.toPx())
+                    val dotR = chartDotRadius.toPx()
+                    val progress = animProgress.value
 
-                // 两条轻参考线（顶部 / 中位）
-                drawLine(gridColor, Offset(0f, 1f), Offset(size.width, 1f), strokeWidth = 1f)
-                drawLine(gridColor, Offset(0f, size.height * 0.5f), Offset(size.width, size.height * 0.5f), strokeWidth = 1f)
-
-                values.forEachIndexed { idx, v ->
-                    val ratio = (v.toFloat() / maxVal.toFloat()).coerceIn(0f, 1f)
-                    val barH = if (v <= 0L) minBarH else (size.height * ratio).coerceAtLeast(minBarH * 2f)
-                    val left = idx * slotW + (slotW - barW) / 2f
-                    val top = size.height - barH
-                    val color = when {
-                        v <= 0L -> zeroColor
-                        idx == safeIndex -> activeColor
-                        else -> idleColor
+                    // 顶部刻度线 & 日均虚线参考线
+                    drawLine(gridColor, Offset(0f, topPadPx), Offset(size.width, topPadPx), strokeWidth = 1f)
+                    if (avgValue > 0L) {
+                        val avgY = size.height - plotHeight * (avgValue.toFloat() / maxVal.toFloat()).coerceIn(0f, 1f)
+                        drawLine(
+                            color = avgLineColor,
+                            start = Offset(0f, avgY),
+                            end = Offset(size.width, avgY),
+                            strokeWidth = 1.5f,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+                        )
                     }
-                    drawRoundRect(
-                        color = color,
-                        topLeft = Offset(left, top),
-                        size = Size(barW, barH),
-                        cornerRadius = radius,
-                    )
+
+                    values.forEachIndexed { idx, v ->
+                        val ratio = ((v.toFloat() / maxVal.toFloat()) * progress).coerceIn(0f, 1f)
+                        val barH = if (v <= 0L) minBarH else (plotHeight * ratio).coerceAtLeast(minBarH * 2f)
+                        val left = idx * slotW + (slotW - barW) / 2f
+                        val top = size.height - barH
+                        val isSelected = idx == safeIndex
+                        if (isSelected && v > 0L) {
+                            val cx = left + barW / 2f
+                            drawLine(guideColor, Offset(cx, topPadPx), Offset(cx, top), strokeWidth = 1.5f)
+                            drawCircle(activeColor, radius = dotR, center = Offset(cx, (top - dotR * 1.8f).coerceAtLeast(dotR)))
+                        }
+                        val color = when {
+                            v <= 0L -> zeroColor
+                            isSelected -> activeColor
+                            else -> idleColor
+                        }
+                        drawRoundRect(
+                            color = color,
+                            topLeft = Offset(left, top),
+                            size = Size(barW, barH),
+                            cornerRadius = radius,
+                        )
+                    }
                 }
+                Text(
+                    text = maxVal.compactNumber(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.textColors.tertiary,
+                    maxLines = 1,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
             }
 
             ChartAxisLabels(points = points)
@@ -262,6 +333,7 @@ private fun MiniSwitchOption(
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (selected) MaterialTheme.textColors.primary else MaterialTheme.textColors.secondary,
             maxLines = 1,
+            softWrap = false,
         )
     }
 }
