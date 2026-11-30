@@ -202,7 +202,7 @@ class KernelDriverTest {
         kernel.submit(send("s1", "排队的插话")) // busy → inbox
         runCurrent()
 
-        kernel.cancelSessionAndHold("s1") // 用户停止：挂起位
+        kernel.stopSession("s1") // 用户停止：挂起位
         runCurrent()
         assertEquals(listOf("第一轮"), exec.texts, "挂起后取消收口不得自动续跑下一条")
         assertTrue(kernel.inboxFor("s1").hasPending(), "排队项保留在档（held）")
@@ -218,7 +218,7 @@ class KernelDriverTest {
         runCurrent()
         kernel.submit(send("s1", "排队的插话")) // busy → inbox
         runCurrent()
-        kernel.cancelSessionAndHold("s1")
+        kernel.stopSession("s1")
         runCurrent()
 
         // 用户显式动作（submit 新消息）= 解除挂起

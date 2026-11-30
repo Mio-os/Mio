@@ -3,7 +3,7 @@ package com.mine.mio.feature.tools
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.tool.BROWSER_TOOL_ID
-import com.mine.mio.core.domain.tool.MOBILE_TOOL_ID
+import com.mine.mio.core.domain.tool.DEVICE_TOOL_ID
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -61,10 +61,10 @@ class LocalToolsScreenLayoutTest {
     fun `Auto use 在配置管理上方显示两个工具组`() {
         val sections = LocalToolSection.entries
         assertEquals(LocalToolSection.AUTO_USE, sections[LocalToolSection.APP_CONFIG.ordinal - 1])
-        assertEquals(listOf(MOBILE_TOOL_ID, BROWSER_TOOL_ID), LocalToolSection.AUTO_USE.groupIds.toList())
+        assertEquals(listOf(DEVICE_TOOL_ID, BROWSER_TOOL_ID), LocalToolSection.AUTO_USE.groupIds.toList())
         assertEquals(listOf(LocalToolSection.AUTO_USE), sections.filter { BROWSER_TOOL_ID in it.groupIds })
         val viewModel = LocalToolsViewModel(
-            FakeToolCatalog(listOf(fakeTool("mobile_dump_ui", MOBILE_TOOL_ID), fakeTool("browser_open", BROWSER_TOOL_ID))),
+            FakeToolCatalog(listOf(fakeTool("device_dump_ui", DEVICE_TOOL_ID), fakeTool("browser_open", BROWSER_TOOL_ID))),
         )
         compose.setContent {
             MioTheme {

@@ -12,6 +12,7 @@ import com.mine.mio.core.workenv.filecore.PathGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 internal class WorkEnvWorkspaceSource(
     private val engine: WorkEnvEngine,
@@ -56,9 +57,9 @@ internal class WorkEnvWorkspaceSource(
         }
 
         override suspend fun directoryFor(path: String): String? = withContext(Dispatchers.IO) {
-            val resolved = runCatching { paths.resolve(cwd, path) }.getOrNull() ?: return@withContext null
+            val resolved = runSuspendCatching { paths.resolve(cwd, path) }.getOrNull() ?: return@withContext null
             if (resolved.skills) return@withContext null
-            val target = runCatching { paths.target(resolved) }.getOrNull() ?: return@withContext null
+            val target = runSuspendCatching { paths.target(resolved) }.getOrNull() ?: return@withContext null
             if (!PathGuard.isInside(root, target)) return@withContext null
             val directory = if (target.isDirectory) target else target.parentFile
             directory?.takeIf { PathGuard.isInside(root, it) }?.let { PathGuard.relativeTo(root, it) }
@@ -66,7 +67,7 @@ internal class WorkEnvWorkspaceSource(
 
         override suspend fun directories(path: String, limit: Int): List<String> = withContext(Dispatchers.IO) {
             val directory = resolve(path) ?: return@withContext emptyList()
-            runCatching {
+            runSuspendCatching {
                 java.nio.file.Files.newDirectoryStream(directory.toPath()).use { entries ->
                     entries.asSequence().filter { java.nio.file.Files.isDirectory(it) }
                         .map { it.fileName.toString() }.take(limit).sorted().toList()
@@ -76,7 +77,7 @@ internal class WorkEnvWorkspaceSource(
 
         override suspend fun read(path: String, limit: Int): WorkspaceText? = withContext(Dispatchers.IO) {
             val file = resolve(path)?.takeIf { it.isFile && it.length() <= limit } ?: return@withContext null
-            runCatching {
+            runSuspendCatching {
                 val bytes = ByteArray(file.length().toInt() + 1)
                 val size = file.inputStream().use { stream ->
                     var size = 0
@@ -87,7 +88,7 @@ internal class WorkEnvWorkspaceSource(
                     }
                     size
                 }
-                if (size == bytes.size || (0 until size).any { bytes[it] == 0.toByte() }) return@runCatching null
+                if (size == bytes.size || (0 until size).any { bytes[it] == 0.toByte() }) return@runSuspendCatching null
                 val text = Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes, 0, size)).toString()
                 WorkspaceText(PathGuard.relativeTo(root, file), text.removePrefix("\uFEFF"))
             }.getOrNull()
@@ -132,8 +133,8 @@ internal class WorkEnvWorkspaceSource(
     private companion object {
         val FILE_TOOLS = setOf(
             "workenv_list_files", "workenv_read_file", "workenv_write_file", "workenv_edit_file",
-            "workenv_delete_file", "workenv_move_file", "workenv_glob", "workenv_grep",
+            "workenv_apply_patch", "workenv_delete_file", "workenv_move_file", "workenv_glob", "workenv_grep",
         )
-        val SHELL_TOOLS = setOf("workenv_shell", "workenv_bg_run")
+        val SHELL_TOOLS = setOf("workenv_shell")
     }
 }

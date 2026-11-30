@@ -3,7 +3,6 @@ package com.mine.mio.core.automation.engine
 import com.mine.mio.core.domain.automation.AutomationDeliveryClaim
 import com.mine.mio.core.domain.automation.AutomationDeliveryLedger
 import com.mine.mio.core.domain.automation.AutomationTurnPort
-import com.mine.mio.core.domain.automation.AutomationWindowEffects
 import com.mine.mio.core.domain.automation.ManualAutomation
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.AutomationRepository
@@ -50,13 +49,12 @@ class AutomationOrchestrator(
     private val presets: PresetRepository? = null,
     deliveryLedger: AutomationDeliveryLedger,
     turns: Lazy<AutomationTurnPort>,
-    effects: AutomationWindowEffects? = null,
 ) : ManualAutomation {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val delivery = AutomationRunDelivery(sessionRepo, deliveryLedger, turns, scope)
 
     private val configured = ConfiguredAutomationDispatch(sessionRepo, assistantRepo, messageRepo, presets,
-        taskRepo, forks, deliveryLedger, turns, deliverBus, effects)
+        taskRepo, forks, deliveryLedger, turns, deliverBus)
     suspend fun reconcileDeliveries() = delivery.reconcile(configured::recover)
 
     override suspend fun start(taskId: String, sessionId: String): String {

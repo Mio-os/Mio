@@ -1,5 +1,7 @@
 package com.mine.mio.core.domain.tool
 
+import com.mine.mio.core.domain.harness.HarnessDisposable
+import com.mine.mio.core.domain.harness.ServiceKey
 import kotlinx.coroutines.flow.StateFlow
 
 // 后台作业家族类型（JobProvider 扩展插槽的来源标识）
@@ -46,4 +48,13 @@ interface BackgroundJobCenter {
     val jobs: StateFlow<List<BackgroundJobSnapshot>>
     suspend fun readOutput(id: String): String
     fun cancel(id: String)
+}
+
+// 支持运行期动态插拔 JobProvider 的后台作业中心：插件或扩展模块挂载后立即可见，dispose 自动反注册。
+interface MutableBackgroundJobCenter : BackgroundJobCenter {
+    fun registerProvider(provider: JobProvider): HarnessDisposable
+
+    companion object {
+        val SERVICE_KEY: ServiceKey<MutableBackgroundJobCenter> = ServiceKey("runtime.background_jobs")
+    }
 }

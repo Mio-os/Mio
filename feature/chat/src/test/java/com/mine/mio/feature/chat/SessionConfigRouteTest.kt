@@ -46,10 +46,9 @@ class SessionConfigRouteTest {
     fun `统一列表的跨阶段拖动保存且每个阶段按其列表顺序执行`() {
         val before = RunPhase.BEFORE_MAIN
         val after = RunPhase.BEFORE_COMMIT
-        val legacy = RunActionBinding("lookup", "context")
         val config = SessionConfig(runInterventions = listOf(
             RunIntervention(after, steps = listOf(InterventionStep("c"), InterventionStep("d"))),
-            RunIntervention(before, actions = listOf(legacy), steps = listOf(InterventionStep("a"), InterventionStep("b"))),
+            RunIntervention(before, steps = listOf(InterventionStep("a"), InterventionStep("b"))),
         ))
         assertEquals(listOf("a", "b", "c", "d"), config.runInterventions.listedSteps().map { it.id })
         val order = listOf("d", "b", "c", "a")
@@ -58,7 +57,6 @@ class SessionConfigRouteTest {
         assertEquals(order, loaded.runInterventions.listedSteps().map { it.id })
         assertEquals(listOf("b", "a"), loaded.runInterventions.single { it.phase == before }.steps.map { it.id })
         assertEquals(listOf("d", "c"), loaded.runInterventions.single { it.phase == after }.steps.map { it.id })
-        assertEquals(listOf(legacy), loaded.runInterventions.single { it.phase == before }.actions)
     }
 
     @Test

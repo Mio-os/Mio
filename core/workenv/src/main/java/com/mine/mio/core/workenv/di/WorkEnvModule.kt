@@ -5,6 +5,7 @@ import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
 import com.mine.mio.core.domain.tool.PermissionEnvironmentSource
 import com.mine.mio.core.domain.workspace.WorkspaceSource
+import com.mine.mio.core.model.HostPlatform
 import com.mine.mio.core.workenv.WorkEnvEngine
 import com.mine.mio.core.workenv.WorkEnvFileRepositoryImpl
 import com.mine.mio.core.workenv.WorkEnvPermissionEnvironment
@@ -23,13 +24,21 @@ val workenvCoreModule: Module
     get() = module {
     // 引擎惰性：仓库构造不拉引擎，避免启动期触盘
     single { WorkEnvRepositoryImpl { get() } }
+    single<WorkEnvRepository>(named("local_backend")) { get<WorkEnvRepositoryImpl>() }
     single<WorkEnvRepository> { get<WorkEnvRepositoryImpl>() }
-    single<WorkspaceSource> { WorkEnvWorkspaceSource(get(), get()) }
+    single<WorkspaceSource> { WorkEnvWorkspaceSource(get(), getOrNull(named("local_backend")) ?: get()) }
     single { WorkEnvFileRepositoryImpl(get()) }
+    single<WorkEnvFileRepository>(named("local_backend")) { get<WorkEnvFileRepositoryImpl>() }
     single<WorkEnvFileRepository> { get<WorkEnvFileRepositoryImpl>() }
     single<LinuxEnvRepository>(named("local_backend")) { get<WorkEnvEngine>().linuxEnv }
     single<LinuxEnvRepository> { get<LinuxEnvRepository>(named("local_backend")) }
-    single<PermissionEnvironmentSource> { WorkEnvPermissionEnvironment(get(), get(), get()) }
+    single<PermissionEnvironmentSource> {
+        WorkEnvPermissionEnvironment(
+            get(),
+            getOrNull(named("local_backend")) ?: get(),
+            getOrNull(named("local_backend")) ?: get(),
+        )
+    }
     single { WorkEnvJobProvider(get()) }
 }
 
@@ -37,13 +46,17 @@ val workenvCoreModule: Module
 fun hostWorkEnvModule(
     baseDir: File,
     skillsDir: File? = null,
+    bundledBinDir: File? = null,
     defaultDirectAccess: Boolean = false,
+    platform: HostPlatform = HostPlatform.detectJvm(),
 ): Module = module {
     single {
         HostWorkEnvFactory.create(
             baseDir = baseDir,
             skillsDir = skillsDir,
+            bundledBinDir = bundledBinDir,
             defaultDirectAccess = defaultDirectAccess,
+            platform = platform,
         )
     }
     includes(workenvCoreModule)

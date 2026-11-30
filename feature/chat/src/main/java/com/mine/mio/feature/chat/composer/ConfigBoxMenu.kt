@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat.composer
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -27,8 +29,10 @@ import dev.chrisbanes.haze.HazeState
 // 配置盒二级盒：思考档位 / 执行模式 / 权限模式（null = 主菜单）。
 private enum class ConfigBoxPage { Thinking, RunMode, Permission }
 
-// 菜单板圆角（与输入框/模型列表/后台中心同族）
+// 菜单板圆角与紧凑宽度（与输入框/模型列表/后台中心同族，收紧中间空白）
 private val configMenuCorner = 20.dp
+private val configMenuMinWidth = 216.dp
+private val configMenuMaxWidth = 248.dp
 
 // 顶栏会话配置入口；按钮与菜单共享锚点。
 @Composable
@@ -101,6 +105,9 @@ internal fun ConfigBoxMenus(
         hazeState = hazeState,
         anchor = anchor,
     ) {
+        Column(
+            modifier = Modifier.widthIn(min = configMenuMinWidth, max = configMenuMaxWidth),
+        ) {
         when (page) {
             null -> ConfigBoxMainRows(
                 thinking = thinking,
@@ -126,6 +133,7 @@ internal fun ConfigBoxMenus(
                 if (permissions != null) ConfigBoxPermissionRows(permissions, close)
             }
             ConfigBoxPage.Thinking -> Unit
+        }
         }
     }
     // 思考二级：档位弹窗（滑条 + 完成），点档即写回模型

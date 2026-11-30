@@ -134,7 +134,7 @@ internal object AssistantPatch {
         "regex_enabled" -> "助手私有正则总开关（布尔）"
         "world_book_group_ids" -> "世界书组 ID 列表"
         "regex_group_ids" -> "正则组 ID 列表"
-        "compress_model_id" -> "压缩模型 id（\"\" = 未配置）"
+        "compress_model_id" -> "压缩模型 id（\"\" = 留空默认复用当前聊天模型）"
         "compress_trigger_percent" -> "自动压缩触发百分比 0..100（0 = 关）"
         "compress_keep_percent" -> "压缩后保留原文百分比 1..100"
         "compress_ratio" -> "压缩比（折叠区 ÷ 本值 = 摘要目标）"

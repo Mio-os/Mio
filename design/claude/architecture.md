@@ -52,8 +52,10 @@ Mio/
     ├── database/       #   数据（KMP: android + jvm）：Room 2.8.5 + BundledSQLiteDriver（db/entity/dao + inWriteTransaction，独立不依赖 model）
     ├── datastore/      #   数据（纯 JVM）：datastore-preferences-core 1.2.1 + SyncMirrorPrefs 端口（依赖 model）
     ├── network/        #   数据：网络（纯 JVM：SSE / 远端模型目录 / 嵌入·精排 / 图像·视频 / 语音 / 抓包，媒体编解码走 domain PlatformMediaCodec，依赖 domain+model）
-    ├── tools/          #   工具引擎（纯 JVM）：MCP 客户端 + 本地工具组 + HttpWebPageFetcher + catalog/dispatcher（依赖 domain+model）
-    ├── tools-android/  #   Android 工具适配壳（android-library）：WebGrab/Google WebView 抓页 + WebViewRelease + AndroidMediaCodec + toolAndroidModule
+    ├── tools/          #   工具引擎（纯 JVM）：MCP 客户端 + 本地工具组 + HttpWebPageFetcher + Google 共享工具组（含自动取会话图/R2 中转 Lens）+ catalog/dispatcher（依赖 domain+model）
+    ├── tools-android/  #   Android 工具适配壳（android-library）：WebGrab WebView 抓页 + AndroidGoogleTools/LensSession + WebViewRelease + AndroidMediaCodec + toolAndroidModule
+    ├── browser-core/   #   跨平台浏览器核心（纯 JVM）：统一 BrowserBackend 端口、BrowserBackendRouter、12 件 browser_* 工具、共享 JS 注入资源与 Windows/Linux 无头 Chromium CDP 引擎（含自托管 chrome-headless-shell、CdpWebPageFetcher 与 CdpGooglePlatformDeps）
+    ├── browser/        #   Android 浏览器适配壳（android-library，api 暴露 core:browser-core）：全局多标签 WebView BrowserSession 与 AndroidBrowserBackend 适配器
     ├── plugin/         #   插件引擎（纯 JVM）：清单校验 + 跨进程 NodeJsSandboxEngine + 共享 PluginJsRpc 异步白名单桥 + WS 托管 + PluginManager
     ├── plugin-android/ #   Android 插件适配壳（android-library）：Jetpack JavaScriptEngine 跨进程 V8 沙箱（AndroidJsSandboxEngine）与真机 androidTest
     ├── knowledge/      #   知识库引擎（KMP: android + jvm）：RAG 形态 A（独立桶 knowledge.db + FTS4/CJK + AnnEngine 端口 + search_knowledge，见 §5）
@@ -62,8 +64,9 @@ Mio/
     ├── workenv-android/#   Android 工作环境适配壳（android-library）：jniLibs（proot/rg）+ AndroidWorkEnvFactory + ExternalStorageAccess + workenvAndroidModule
     ├── audio/         #   录音能力：AudioSource 接口 + AudioRecorder（WAV 封装，纯协程零项目依赖）
     ├── memory/         #   记忆引擎（KMP: android + jvm）：独立 memory.db + 三层文件、来源会话进度、运行摘要和持久变更记录
+    ├── device/         #   跨平台设备操控核心（纯 JVM）：统一 DeviceBackend 端口、DeviceBackendRouter（Android/Windows/Linux 无头分流）、Windows 桌面操控后端与 device_* 统一工具集
     ├── skill/          #   技能引擎：全局文件资产 filesDir/skills（Agent Skills 开放标准宽容子集）+ SkillRepository 实现 + skill/skill_list 工具（全文回传显式注入；成品文档 = design/docs/技能实现.md）
-    ├── mobile/         #   手机自动化操控引擎（Mobile use）：AccessibilityService 薄壳 + MobileBridge + mobile_* 二十件工具（感知/手势/控件/wait_for + 视觉通道 + ADB 通道）；方案 = design/功能/MobileUse/方案.md
+    ├── mobile/         #   Android 设备操控适配壳（依赖 core:device）：无障碍服务薄壳 + MobileBridge + MobileCapture + MobileAdb + AndroidDeviceBackend 适配器
     ├── automation/    #   自动化引擎（纯 JVM）：手动、时间、轮次触发 → AutomationOrchestrator → 投递、子代理或内置任务 → run 记录；内置系统任务（记忆沉淀等）经 TaskRunner 接口接入
     ├── contentui/      #   自有内容文档、显现交付、原生组件、选择与布局证据（不持有会话和滚动政策）
     ├── renderengine/   #   渲染引擎：vendored JetBrains/markdown（原包名 + CJK 强调/表格/货币补丁）+ 公式适配层 latex/（huarangmeng/latex，见 §6）
@@ -75,9 +78,10 @@ Mio/
     ├── server-api/     #   跨端协议契约（纯 JVM）：`/api/v1` DTO、`ServerEvent` SSE 信封、`ServerProtocol`、`ServerNodeProfile`（依赖 core:model）
     ├── server/         #   公共无头 HTTP/SSE 服务模块（纯 JVM，Ktor Server CIO）：Bearer Token 鉴权 + 全量资产/运行时/Range 媒体路由 + `ServerRouteContributor` 扩展口（依赖 server-api + domain + model）
     ├── remote/         #   远端节点实现与热切换器（纯 JVM，OkHttp + 单连接 SSE）：全套 `Remote*Repository`/`RemoteAgent*` + `BackendRouter` + `Switchable*` 双实现同契约热切换（依赖 server-api + domain + model）
+    ├── assembly/       #   跨平台统一内核装配层（纯 JVM）：收敛全平台共享的 AgentRuntime/TurnHooks、插件引擎与 `mio.*` 宿主 API、共享业务服务与 ToolCatalog、`MioServerServices`、`OkHttpPluginHttpClient`/`WebSocketClient` 及桌面节点总装配（`mioDesktopNodeModules`），零 Android/UI 依赖
     ├── backup/         #   数据备份引擎：三库文件级快照/恢复（Room KMP SQLite + BundledSQLiteDriver）+ .mcb 加密容器 + 恢复状态机（消费面 = feature:datamanage）
     └── designsystem/   #   设计系统（theme/component/icon/assets）
-├── server/             #   可执行无头服务端入口（纯 JVM `application` · `mio-server`）：CLI 参数/自动 Token 持久化 + 装配全部 17 个内核模块 + `HeadlessBootstrap` + 优雅停机
+├── server/             #   可执行无头服务端薄壳（纯 JVM `application` · `mio-server`）：CLI 参数/自动 Token 持久化 + 委托 `core:assembly`（`mioDesktopNodeModules`）+ `HeadlessBootstrap` + `MioHttpServer` + 优雅停机
 ```
 
 ### 2.1 职责边界
@@ -101,9 +105,10 @@ Mio/
 | `core:database` | KMP（`android` + `jvm`）Room 2.8.5 数据库/实体/DAO + `BundledSQLiteDriver` + 可重入 `inWriteTransaction` + 双端建库装配（实体为纯 Room + String） | 依赖 core:model、在 commonMain/jvmMain 碰 Android、放 UI |
 | `core:datastore` | 纯 JVM（`kotlin.jvm`）DataStore 1.2.1 底层读写（`createWithPath`）+ `SyncMirrorPrefs` 端口与首帧镜像逻辑 | 碰 Android、依赖 database/network、放 UI |
 | `core:network` | 网络请求（纯 JVM，零 Android）：SSE 流式 + 远端模型目录 + 嵌入/精排 + 图像/视频生成 + 语音 ASR/TTS + 抓包采集；媒体编解码委托 `core:domain/media/PlatformMediaCodec` | 碰 Android、依赖 repository、放 UI |
-| `core:tools` | 工具引擎核心（纯 JVM，零 Android）：MCP 客户端 + 本地纯逻辑工具组（含 `HttpWebPageFetcher`、`ReadImageTool`、`appconfig`、agent 控制/后台作业/goal/todo/schedule/ask_user/present/检索/生图/视频/moegirl/hanime）+ `WebGrab` 纯逻辑与 classpath `turndown.js` + `toolCoreModule` + ToolCatalog/ToolDispatcher | 碰 Android、依赖 app/feature、放 UI |
-| `core:tools-android` | Android 工具适配壳（`android.library`，依赖 `core:tools`）：承接无界面 WebView 抓页（`WebGrabEngine`/`Session`/`ViewFactory`/`Tools`）、`GoogleTools`/`Lens`、`WebViewRelease`、`AndroidMediaCodec` 与 `toolAndroidModule` | 放 UI、重复实现通用工具调度与文本管线 |
-| `core:browser` | 浏览器会话、隔离 DOM 控件索引、导航与网页动作。`browser_*` 经 app 汇入 ToolCatalog，成品见 [Browser Use 实现](../docs/BrowserUse实现.md) | 依赖 app/feature、放 Compose 界面 |
+| `core:tools` | 工具引擎核心（纯 JVM，零 Android）：MCP 客户端 + 本地纯逻辑工具组（含 `HttpWebPageFetcher`、`ReadImageTool`、`google_*` 跨平台共享工具与 `GooglePlatformDeps` 端口、`appconfig`、agent 控制/后台作业/goal/todo/schedule/ask_user/present/检索/生图/视频/moegirl/hanime）+ `WebGrab` 纯逻辑与 classpath `turndown.js` + `toolCoreModule` + ToolCatalog/ToolDispatcher | 碰 Android、依赖 app/feature、放 UI |
+| `core:tools-android` | Android 工具适配壳（`android.library`，依赖 `core:tools`）：承接无界面 WebView 抓页（`WebGrabEngine`/`Session`/`ViewFactory`/`Tools`）、`AndroidGoogleTools`/`GoogleLensSession`、`WebViewRelease`、`AndroidMediaCodec` 与 `toolAndroidModule` | 放 UI、重复实现通用工具调度与文本管线 |
+| `core:browser-core` | 跨平台浏览器核心（纯 JVM，零 Android）：`BrowserBackend` 端口、`BrowserBackendRouter`、12 件 `browser_*` 工具唯一实现、classpath 共享脚本 `browser-*.js`、自托管 Chromium 运行时（`ManagedChromiumRuntime`）与无头 CDP 引擎（`CdpBrowserBackend`/`CdpWebPageFetcher`/`CdpGooglePlatformDeps`） | 碰 Android、依赖 app/feature、放 UI |
+| `core:browser` | Android 浏览器适配壳（`android.library`，`api core:browser-core`）：全局多标签 WebView `BrowserSession`、`AndroidBrowserBackend` 与浮窗共享面板状态，成品见 [Browser Use 实现](../docs/BrowserUse实现.md) | 依赖 app/feature、放 Compose 界面、重复实现工具契约 |
 | `core:knowledge` | 知识库引擎核心（KMP: `android` + `jvm`，RAG 形态 A）：knowledge.db 四表 Room + FTS4/CJK（`SQLiteConnection`）+ `AnnEngine` 端口 + 切块/嵌入/余弦检索/精排 + `search_knowledge` 工具 + 两仓库实现 | 依赖 app/feature、在 commonMain/jvmCommonMain/jvmMain 碰 Android、放 UI、碰主库 |
 | `core:knowledge-android` | Android 知识库适配壳（`android.library`，依赖 `core:knowledge`）：承接 NDK/CMake USearch JNI、`USearchEngine`、`consumer-rules.pro`、许可证资产与 `knowledgeModule` | 放 UI、碰主库、重复实现切块/FTS/RRF |
 | `core:workenv` | 跨平台执行环境核心（纯 JVM，零 Android）：统一路径策略、文件八件套、搜索、后台作业、自适应工具层与 Linux/Windows 宿主机后端；工具准入由 `core:tools` 判定 | 依赖 Android/app/feature、放 UI、碰主库 |
@@ -121,7 +126,8 @@ Mio/
 | `core:server-api` | 纯 JVM 跨端协议契约（`ServerProtocol` / `ApiError` / `ServerInfoResponse` / `ServerEvent` SSE 信封 / `CoreDtos` / `AssetDtos` / `ServerNodeProfile`） | 碰 Android、依赖 domain 实现或网络客户端 |
 | `core:server` | 纯 JVM 无头 HTTP/SSE 服务模块（Ktor Server CIO + `ServerAuth` 常量时间 Bearer / 签名媒体 Token + `ServerEventBus` + Core/Runtime/WorkEnv/Knowledge/Memory/Assets/Range Media 路由 + `ServerRouteContributor` 插件口） | 碰 Android、依赖 `core:runtime`/`core:database`/`core:repository`、放 UI |
 | `core:remote` | 纯 JVM 远端节点实现与热切换器（`RemoteHttpClient` + `ServerEventStream` 单连接 SSE + 全套 `Remote*` 实现 + `BackendRouter` + `Switchable*` 双实现同契约委托） | 碰 Android、直写本机 Room/DataStore、放 UI |
-| `:server` | 可执行无头服务端入口（`application` · `mio-server`）：`ServerCli`（自动生成 32 字节 Token 落 `server.json`）+ 装配 17 个跨平台内核模块 + `HeadlessBootstrap` + `MioHttpServer` + 优雅停机 | 碰 Android、放 UI |
+| `core:assembly` | 跨平台统一内核装配层（纯 JVM，零 Android）：`MioCoreScopes`、`OkHttpPluginHttpClient`/`WebSocketClient`、`sharedAgentRuntimeModule`、`sharedPluginAndSkillModule`、`sharedCoreServicesAndToolsModule`、`sharedServerServicesModule`、桌面节点总装配 `DesktopNodeConfig`/`mioDesktopNodeModules`、正交双模式门面 `DesktopNodeRuntime`（`EMBEDDED` 单进程 / `SERVER` `127.0.0.1` 回环与跨节点互连）、`DesktopServerNodeStore` 与 `defaultServerCapabilitiesFor`，供 `:app`（含 `:mio_server`）、`:server` 及未来全平台节点单源复用 | 碰 Android/UI/feature、写业务规则（只做依赖装配、正交运行时门面与跨平台无头适配） |
+| `:server` | 可执行无头服务端薄壳（`application` · `mio-server`）：`ServerCli`（自动生成 32 字节 Token 落 `server.json`）+ 委托 `core:assembly`（`mioDesktopNodeModules`）+ `HeadlessBootstrap` + `MioHttpServer` + 优雅停机 | 碰 Android、放 UI、重复声明内核 Koin 装配 |
 | `core:designsystem` | 设计系统：theme（主题/字体/尺寸/形状）+ component（公共组件）+ icon（自绘 ImageVector）+ assets（品牌 logo SVG） | 依赖 app 或业务/数据模块、碰 DB/网络、写业务规则 |
 | `core:mediaview` | 聊天、数据详情与创作库共用的媒体呈现层，提供缩略图、全屏图片预览、元数据面板与文件导出，经 `core:domain` 媒体端口读写 | 依赖 app、功能模块或仓库实现 |
 | `core:websandbox` | 聊天富内容、插件独立页与 MCP Apps 共用的受控 WebView 沙箱底座（`MioSandbox` 独立 Profile、视口契约、虚拟域与外网策略、主题 CSS 变量、`WebMessageListener` 双向桥协议/分发/挂载与 Compose 容器壳） | 依赖 app/feature 或业务仓库实现、触碰 `MioBrowser` Profile 或清理全局 Cookie |
@@ -135,8 +141,9 @@ app ──→ core:domain             （用模型 + 仓库接口 + ChatSelectio
 app ──→ core:browser            （注册 browser_*，绑定 Activity 生命周期）
   └──→ core:repository          （DI 注入仓库实现：repositoryModule 汇聚 database/datastore/network）
 app ──→ core:designsystem       （主题 / 组件 / 图标 / 品牌 logo 资产）
-app ──→ core:tools / core:plugin / core:skill / core:knowledge / core:workenv / core:memory / core:mobile / core:backup / core:automation / core:agent / core:kernel / core:runtime / core:flow / core:server-api / core:remote （DI 装配 + `backendRouterModule` 双实现热切换 + ToolCatalog 本地工具汇合）
-server ──→ core:server / core:server-api / core:runtime / core:agent / core:kernel / core:session / core:flow / core:automation / core:database / core:datastore / core:network / core:repository / core:tools / core:plugin / core:knowledge / core:workenv / core:memory / core:skill （纯 JVM 无头桌面/云端服务装配）
+app ──→ core:assembly / core:tools / core:plugin / core:skill / core:knowledge / core:workenv / core:memory / core:mobile / core:backup / core:automation / core:agent / core:kernel / core:runtime / core:flow / core:server-api / core:remote （DI 装配复用 `core:assembly` + `backendRouterModule` 双实现热切换 + Android 平台工具汇合）
+server ──→ core:assembly + core:server / core:server-api / core:runtime / core:database / core:browser-core / core:knowledge / core:memory / core:automation / core:backup （纯 JVM 无头服务端薄壳，内核装配单一真相归 `core:assembly`）
+core:assembly ──→ 全套纯 JVM core 模块（位于 `core:runtime` 上方，不反向被任何业务 core 或 feature 依赖）
 core:server ──→ core:server-api + core:domain + core:model （Ktor Server CIO 薄壳，不依赖执行/仓储实现）
 core:remote ──→ core:server-api + core:domain + core:model （OkHttp + SSE 远端实现与 BackendRouter）
 feature/* ──→ core:domain       （仓库接口 + ChatSelection + 领域模型）
@@ -169,7 +176,8 @@ core:plugin ──→ core:domain （纯 JVM：NodeJsSandboxEngine + PluginJsRpc
 core:plugin-android ──→ core:plugin （Android 适配壳：AndroidJsSandboxEngine + androidx.javascriptengine + 真机 androidTest）
 core:tools ──→ core:model + core:domain    （纯 JVM：MCP/本地工具引擎 + HttpWebPageFetcher + WebGrab 公共纯逻辑与 classpath turndown.js）
 core:tools-android ──→ core:tools + core:model + core:domain （Android 适配壳：WebGrab/Google WebView 抓页 + WebViewRelease + AndroidMediaCodec + toolAndroidModule）
-core:browser ──→ core:model + core:domain + core:tools + core:tools-android （Tool 契约、WebGrab 管线与 WebView 释放；app 装配工具组和 Activity 宿主）
+core:browser-core ──→ core:model + core:domain + core:tools （纯 JVM 浏览器契约、12 工具、共享 JS 与无头 Chromium CDP 引擎）
+core:browser ──→ core:browser-core + core:model + core:domain + core:tools + core:tools-android （Android WebView 适配壳与 Activity 宿主）
 core:knowledge ──→ core:model + core:domain （KMP `android` + `jvm`：实现知识库两接口；Room 独立桶 knowledge.db 自持，FTS4/CJK 走 SQLiteConnection，ANN 走 AnnEngine 端口）
 core:knowledge-android ──→ core:knowledge （Android 适配壳：NDK/CMake USearch JNI + USearchEngine + knowledgeModule）
 core:workenv ──→ core:model + core:domain （纯 JVM 跨平台执行环境核心：统一端口 + 文件/搜索/后台作业/工具 + Linux/Windows 宿主机后端，无 Android 依赖）
@@ -244,7 +252,7 @@ feature/<name>/
 
 ### 3.1 运行时与聊天入口
 
-`AgentRuntimeFactory` 创建进程级 `AgentKernel`，装配 `TurnPipelines`、`ReplyCommitter`、FLOW、子代理和运行日志。生产 Koin 定义位于 `app/di/AgentRuntimeModule.kt`。冷启动先恢复账本，再对账交叉会话投递、启动后台回投和时间扫描。AppFunctions、debug、主聊天和子页共用该运行时。冷启动按主库运行终态对账，将尚未提交终态的在途运行记为中断。
+`AgentRuntimeFactory` 创建进程级 `AgentKernel`，装配 `TurnPipelines`（经 `TurnModeRegistry` 解析 `FREE`/`FLOW` 或扩展执行模式）、`TurnPipelineRegistry`（按 `HookScope` 四级作用域 `Global`/`Assistant`/`Session`/`Run` 动态托管轮次级 `TurnLifecycleHook`、流程级 `FlowLifecycleHook`、步/工具级 `AgentHook` 与会话/压缩级 `SessionLifecycleHook`，并在运行收尾与删会话时自动回收）、`ReplyCommitter`、FLOW、子代理和运行日志。生产 Koin 定义位于 `app/di/AgentRuntimeModule.kt` 与 `server/.../HeadlessRuntimeModule.kt`。冷启动先恢复账本，再对账交叉会话投递、启动后台回投和时间扫描。AppFunctions、debug、主聊天和子页共用该运行时。冷启动按主库运行终态对账，将尚未提交终态的在途运行记为中断。
 
 聊天宿主持有当前选择、草稿、驻留时间线和渲染投影。受信任的 UI 适配器调用 `SessionSendCommands`、`AgentCommands`、`AgentPresentation` 和 `AgentInteractions`。非 UI 调用方使用 `AgentCommands.submitExternal` 和 `AgentQueries`；额外交互能力仅由可信宿主授予。恢复、发送占用、配置有效性、消息持久化、后台回报和业务清理由逻辑层拥有。Gradle `agentBoundaryGate` 检查 runtime 编译依赖闭包和所有功能模块的执行类禁入。
 

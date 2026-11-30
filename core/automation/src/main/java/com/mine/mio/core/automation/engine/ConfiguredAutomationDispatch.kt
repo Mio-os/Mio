@@ -20,7 +20,6 @@ internal class ConfiguredAutomationDispatch(
     private val ledger: AutomationDeliveryLedger,
     private val turns: Lazy<AutomationTurnPort>,
     private val notices: AutomationDeliverBus,
-    private val effects: AutomationWindowEffects?,
 ) {
     private val locks = Array(64) { kotlinx.coroutines.sync.Mutex() }
 
@@ -78,15 +77,9 @@ internal class ConfiguredAutomationDispatch(
         }
         val now = System.currentTimeMillis()
         val base = host?.let { tasks.observeConfigBase("SESSION", it.id).first() }
-        val config = base?.let {
-            val defaults = if (task.action == AutomationAction.MEMORY_CONSOLIDATE) AgentConfigResolver.legacyMemoryDefaults(it) else it
-            AgentConfigResolver.automation(defaults, task.id, task.bindingOverrides)
-        }
-        val transactional = host != null && chosen.isNotEmpty() &&
-            config?.values?.let { effects?.applies(it) } == true
-        val excluded = if (transactional) effects!!.excludedSources(requireNotNull(host).id) else emptySet()
-        val window = chosen.filterNot { it.id in excluded || it.parentId in excluded }
-        val snapshot = config?.let { DispatchSnapshot(it, recipe, transactional) }
+        val config = base?.let { AgentConfigResolver.automation(it, task.id, task.bindingOverrides) }
+        val window = chosen
+        val snapshot = config?.let { DispatchSnapshot(it, recipe) }
         val error = when {
             host == null || host.sessionType != SessionType.MAIN || !task.appliesTo(host.id, host.assistantId) -> "来源主会话已失效"
             assistant.isBlank() || assistants.getById(assistant) == null -> "执行助手已不存在"
@@ -120,9 +113,7 @@ internal class ConfiguredAutomationDispatch(
             forks.forkWindow(parent.id, executionId, run.inputIds, requireComplete = true)
             onChild(executionId)
             val delivery = AutomationDelivery(requireNotNull(run.kernelRunId), task.id, executionId, recipe.userInput, useFrozenConfig = true, manual = manual)
-            val result = if (transactional) {
-                effects!!.execute(executionId, requireNotNull(host).id, assistant, window) { turns.value.submit(delivery) }
-            } else turns.value.submit(delivery)
+            val result = turns.value.submit(delivery)
             complete(run, requireNotNull(snapshot), result)
         } catch (e: CancellationException) {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { settle(run, AutomationDeliveryResult(AutomationRunStatus.FAILED, "CANCELLED")) }
@@ -144,10 +135,7 @@ internal class ConfiguredAutomationDispatch(
 
     private suspend fun complete(run: AutomationRun, snapshot: DispatchSnapshot, result: AutomationDeliveryResult): AutomationDeliveryResult {
         if (result.status != AutomationRunStatus.COMPLETED) return result
-        val execution = run.sessionId ?: return AutomationDeliveryResult(AutomationRunStatus.FAILED, "缺少执行会话")
-        if (snapshot.transactionalWindow && effects?.committed(execution) != true) {
-            return AutomationDeliveryResult(AutomationRunStatus.FAILED, "记忆变更未提交")
-        }
+        if (run.sessionId == null) return AutomationDeliveryResult(AutomationRunStatus.FAILED, "缺少执行会话")
         if (snapshot.recipe.mode == DispatchMode.RETURN_TO_PARENT) {
             val parts = result.resultMessageId?.let { messages.messageVersion(it) }?.parts.orEmpty()
             val sid = requireNotNull(run.sourceSessionId)

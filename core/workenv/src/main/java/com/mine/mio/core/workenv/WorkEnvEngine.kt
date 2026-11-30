@@ -16,7 +16,6 @@ import com.mine.mio.core.workenv.env.ProotShellBackend
 import com.mine.mio.core.workenv.env.ShellBackend
 import com.mine.mio.core.workenv.env.ShellBackendRouter
 import com.mine.mio.core.workenv.filecore.RootResolver
-import com.mine.mio.core.workenv.linuxenv.BackgroundJobRegistry
 import com.mine.mio.core.workenv.linuxenv.LinuxEnvRepositoryImpl
 import com.mine.mio.core.workenv.linuxenv.RootfsDoctor
 import com.mine.mio.core.workenv.linuxenv.RootfsImageSpec
@@ -27,6 +26,8 @@ import com.mine.mio.core.workenv.probe.BinaryLocator
 import com.mine.mio.core.workenv.probe.CapabilityProbe
 import com.mine.mio.core.workenv.probe.RipgrepRunner
 import com.mine.mio.core.workenv.probe.SearchEngines
+import com.mine.mio.core.workenv.process.ProcessSessionManager
+import com.mine.mio.core.workenv.process.PtyProcessProvider
 import com.mine.mio.core.workenv.store.WorkEnvStore
 import java.io.File
 import java.nio.file.Files
@@ -48,16 +49,11 @@ class WorkEnvEngine(
     private val nativeShellBackendOverride: ShellBackend? = null,
     private val containerShellBackendOverride: ShellBackend? = null,
     private val preferContainerWhenAvailable: Boolean = false,
-    val platformProfile: PlatformWorkEnvProfile = PlatformWorkEnvProfile(
-        osName = System.getProperty("os.name").orEmpty().ifBlank { "Android" },
-        abi = abiProvider(),
-        defaultKind = WorkEnvKind.ANDROID_PROOT,
-        supportsContainer = true,
-        exposeSeparateNativeShell = false,
-    ),
+    val platformProfile: PlatformWorkEnvProfile = PlatformWorkEnvProfile.forCurrentHost(abi = abiProvider()),
     private val symlinker: (target: String, link: String) -> Unit = { t, l ->
         Files.createSymbolicLink(Path.of(l), Path.of(t))
     },
+    val ptyProvider: PtyProcessProvider? = null,
 ) {
 
     init {
@@ -94,7 +90,7 @@ class WorkEnvEngine(
         },
     )
 
-    val search: SearchEngines = SearchEngines(RipgrepRunner(binaryLocator.ripgrep))
+    val search: SearchEngines = SearchEngines(RipgrepRunner { binaryLocator.ripgrep })
 
     val linuxEnv: LinuxEnvRepositoryImpl by lazy { LinuxEnvRepositoryImpl(rootfsInstaller) }
 
@@ -139,7 +135,8 @@ class WorkEnvEngine(
     // 统一命令执行后端入口（兼容既有直接调用）
     val shellBackend: ShellBackend get() = shellRouter
 
-    val bgJobs: BackgroundJobRegistry by lazy { BackgroundJobRegistry() }
+    // 统一受管终端进程管理器（前台超时自动转后台、直写 jobs/<id>.log、实时读与 stdin 交互）
+    val processes: ProcessSessionManager by lazy { ProcessSessionManager(jobsDir = jobsDir) }
 
     fun rootFor(envId: String): File? = store.filesDirFor(envId)
 

@@ -105,4 +105,40 @@ class AgentLoopReassembleTest {
         // 重拼后 = 新前缀 + user + 回填 assistant/tool，插话追加在表尾
         assertEquals(listOf("system", "user", "assistant", "tool", "user"), second.map { it.role })
     }
+
+    @Test
+    fun `单回合配置版本号未变时默认冻结首拼前缀不重拼`() = runTest {
+        val ports = FakePorts(
+            listOf(step("", listOf(call("c1"))), step("", listOf(call("c2"))), step("最终答")),
+            onAssemble = { step -> listOf(prefixOf(step)) + userInput },
+            onPrefixRevision = { "rev-1" },
+        )
+
+        val result = AgentLoop(ports, info, RecordingRecorder()).run(userInput)
+
+        assertEquals(3, result.steps)
+        assertEquals(listOf(0), ports.assembledSteps, "配置版本号未变时仅首步组装，后续步冻结保 KV 缓存")
+        assertEquals(listOf("P0"), ports.requestedMessages[1][0].texts)
+        assertEquals(listOf("P0"), ports.requestedMessages[2][0].texts)
+        assertEquals(2, ports.requestedMessages[2].count { it.role == "tool" })
+    }
+
+    @Test
+    fun `单回合中途配置版本号变化时立刻解冻重拼并保持后续冻结`() = runTest {
+        var revision = "rev-1"
+        val ports = FakePorts(
+            listOf(step("", listOf(call("c1"))), step("", listOf(call("c2"))), step("最终答")),
+            onRequest = { step -> if (step == 1) revision = "rev-2" },
+            onAssemble = { step -> listOf(prefixOf(step)) + userInput },
+            onPrefixRevision = { revision },
+        )
+
+        val result = AgentLoop(ports, info, RecordingRecorder()).run(userInput)
+
+        assertEquals(3, result.steps)
+        assertEquals(listOf(0, 1), ports.assembledSteps, "仅在版本号变化的步重拼一次，步 2 继续冻结")
+        assertEquals(listOf("P0"), ports.requestedMessages[0][0].texts)
+        assertEquals(listOf("P1"), ports.requestedMessages[1][0].texts, "改完预设后下一步立即拿到新前缀")
+        assertEquals(listOf("P1"), ports.requestedMessages[2][0].texts, "新版本冻结后步 2 复用 P1")
+    }
 }

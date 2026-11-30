@@ -100,10 +100,10 @@ private fun ModelRowSupport(descRes: Int, modelName: String?, noneSelected: Stri
     }
 }
 
-// 「上下文压缩」分区：方式枚举（存储派生，不新增键）+ 触发/保留/压缩比三行。
+// 「上下文压缩」分区：压缩方式（触顶压缩 / 预压缩）+ 触发/保留/压缩比三行。
 @Composable
 private fun GlobalCompressSection(config: SessionConfig, actions: GlobalConfigActions) {
-    val auto = config.compressTriggerPercent > 0
+    val triggerPercent = com.mine.mio.core.model.effectiveCompressTriggerPercent(config.compressTriggerPercent)
     CardGroup(title = { Text(stringResource(R.string.global_config_compress)) }) {
         item(
             onClick = { actions.openPicker(GlobalConfigPicker.CompressMode) },
@@ -111,8 +111,8 @@ private fun GlobalCompressSection(config: SessionConfig, actions: GlobalConfigAc
             trailingContent = {
                 ValuePill(
                     text = stringResource(
-                        if (auto) R.string.global_config_compress_mode_auto
-                        else R.string.global_config_compress_mode_manual,
+                        if (config.compressPrecompact) R.string.global_config_compress_mode_precompact
+                        else R.string.global_config_compress_mode_threshold,
                     ),
                 )
             },
@@ -120,7 +120,7 @@ private fun GlobalCompressSection(config: SessionConfig, actions: GlobalConfigAc
         item(
             onClick = { actions.openPicker(GlobalConfigPicker.CompressTrigger) },
             headlineContent = { Text(stringResource(R.string.global_config_compress_trigger)) },
-            trailingContent = { ValuePill(text = "${config.compressTriggerPercent}%") },
+            trailingContent = { ValuePill(text = "$triggerPercent%") },
         )
         item(
             onClick = { actions.openPicker(GlobalConfigPicker.CompressKeep) },

@@ -275,4 +275,142 @@ class TaskAgentRunnerTest {
         assertEquals("c2", round2[4].toolCallId)
         assertEquals(listOf(com.mine.mio.core.model.PromptImage("file:///shot.jpg")), round2[5].images)
     }
+
+    @Test
+    fun `TaskAgentRunner 执行 pre-step 与 request 钩子改写及阻断`() = runBlocking {
+        val repo = FakeStreamRepository { _, _ -> listOf(ChatStreamEvent.TextDelta("ok"), ChatStreamEvent.Done()) }
+        val modifyBus = com.mine.mio.core.domain.tool.AgentHookBus(
+            listOf(
+                object : com.mine.mio.core.domain.tool.AgentHook {
+                    override suspend fun onPreStep(step: Int, messages: List<PromptMessage>) =
+                        com.mine.mio.core.domain.tool.PreStepDecision.Continue(
+                            appendedMessages = listOf(PromptMessage("user", listOf("injected"))),
+                        )
+
+                    override suspend fun onRequest(step: Int, model: String?) =
+                        com.mine.mio.core.domain.tool.RequestDecision.Modify(
+                            temperature = 0.3f,
+                            extraHeaders = mapOf("X-Task-Hook" to "1"),
+                        )
+                },
+            ),
+        )
+        val ok = TaskAgentRunner(repo).run(spec().copy(hooks = modifyBus))
+        assertIs<TaskAgentOutcome.Success>(ok)
+        assertEquals(0.3f, repo.requests.single().temperature)
+        assertEquals("1", repo.requests.single().extraHeaders["X-Task-Hook"])
+        assertEquals("injected", repo.requests.single().messages.last().texts.single())
+
+        val blockBus = com.mine.mio.core.domain.tool.AgentHookBus(
+            listOf(
+                object : com.mine.mio.core.domain.tool.AgentHook {
+                    override suspend fun onRequest(step: Int, model: String?) =
+                        com.mine.mio.core.domain.tool.RequestDecision.Block("禁止外发")
+                },
+            ),
+        )
+        val blocked = TaskAgentRunner(repo).run(spec().copy(hooks = blockBus))
+        assertIs<TaskAgentOutcome.Failed>(blocked)
+        assertEquals(true, blocked.reason.contains("禁止外发"))
+    }
+
+    @Test
+    fun `TaskAgentRunner 支持 requestError 重试、turnStopping 续跑、postStep 改写与三元组作用域`() = runBlocking {
+        var reqCount = 0
+        val seenScopes = mutableListOf<Triple<String?, String?, String?>>()
+        val tool = FakeTool("tool_a", ToolResultContent("tool-ok"))
+        val repo = FakeStreamRepository { _, _ ->
+            reqCount += 1
+            when (reqCount) {
+                1 -> listOf(ChatStreamEvent.Failed("503 temporary"))
+                2 -> listOf(ChatStreamEvent.ToolCalls(listOf(call())), ChatStreamEvent.Done())
+                3 -> listOf(ChatStreamEvent.TextDelta("初稿"), ChatStreamEvent.Done())
+                else -> listOf(ChatStreamEvent.TextDelta("终稿"), ChatStreamEvent.Done())
+            }
+        }
+        val bus = com.mine.mio.core.domain.tool.AgentHookBus.scopedDynamicFull { sid, aid, rid ->
+            seenScopes += Triple(sid, aid, rid)
+            listOf(
+                object : com.mine.mio.core.domain.tool.AgentHook {
+                    override suspend fun onRequestError(context: com.mine.mio.core.domain.tool.RequestErrorContext) =
+                        if (context.attempt == 1) com.mine.mio.core.domain.tool.RequestErrorDecision.Retry(delayMs = 0L, reason = "retry-503")
+                        else com.mine.mio.core.domain.tool.RequestErrorDecision.Propagate
+
+                    override suspend fun onPostStep(step: Int, messages: List<PromptMessage>) =
+                        com.mine.mio.core.domain.tool.PostStepDecision.Rewrite(
+                            messages + PromptMessage("user", listOf("[post-step-note]")),
+                        )
+
+                    override suspend fun onTurnStopping(context: com.mine.mio.core.domain.tool.TurnStoppingContext) =
+                        if (context.continuationCount == 0 && context.lastAssistantText == "初稿") {
+                            com.mine.mio.core.domain.tool.TurnStoppingDecision.Continue(
+                                PromptMessage("user", listOf("请润色")),
+                                reason = "polish",
+                            )
+                        } else {
+                            com.mine.mio.core.domain.tool.TurnStoppingDecision.AllowStop
+                        }
+                },
+            )
+        }
+
+        val outcome = TaskAgentRunner(repo).run(
+            spec(tools = listOf(tool), maxSteps = 5).copy(
+                hooks = bus,
+                toolIdentity = com.mine.mio.core.domain.tool.TurnIdentity(
+                    sessionId = "s-task",
+                    assistantId = "a-task",
+                    runId = "r-task",
+                ),
+            ),
+        )
+        val success = assertIs<TaskAgentOutcome.Success>(outcome)
+        assertEquals("终稿", success.result.text)
+        assertEquals(4, reqCount)
+        assertTrue(repo.requests[2].messages.any { it.texts.contains("[post-step-note]") })
+        assertTrue(repo.requests[3].messages.any { it.texts.contains("请润色") })
+        assertTrue(seenScopes.isNotEmpty() && seenScopes.all { it == Triple("s-task", "a-task", "r-task") })
+    }
+
+    @Test
+    fun `TaskAgentRunner 并行执行 PARALLEL 工具并保持回填顺序`() = runBlocking {
+        val active = java.util.concurrent.atomic.AtomicInteger(0)
+        val maxConcurrent = java.util.concurrent.atomic.AtomicInteger(0)
+        fun parallelTool(name: String, delayMs: Long) = object : Tool {
+            override val definition = ToolDefinition(
+                name = name,
+                description = "",
+                inputSchema = JsonObject(emptyMap()),
+                source = ToolSource.LOCAL,
+                executionMode = com.mine.mio.core.model.ToolExecutionMode.PARALLEL,
+            )
+            override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent {
+                val now = active.incrementAndGet()
+                maxConcurrent.accumulateAndGet(now, Math::max)
+                try {
+                    kotlinx.coroutines.delay(delayMs)
+                    return ToolResultContent("res-$name")
+                } finally {
+                    active.decrementAndGet()
+                }
+            }
+        }
+        val t1 = parallelTool("p1", 60L)
+        val t2 = parallelTool("p2", 60L)
+        val repo = FakeStreamRepository { _, nth ->
+            if (nth == 1) {
+                listOf(ChatStreamEvent.ToolCalls(listOf(call("c1", "p1"), call("c2", "p2"))), ChatStreamEvent.Done())
+            } else {
+                listOf(ChatStreamEvent.TextDelta("ok"), ChatStreamEvent.Done())
+            }
+        }
+        val outcome = TaskAgentRunner(repo).run(spec(tools = listOf(t1, t2), maxSteps = 3))
+        assertIs<TaskAgentOutcome.Success>(outcome)
+        assertEquals(2, maxConcurrent.get(), "PARALLEL 工具应并发执行")
+        val round2 = repo.requests[1].messages
+        assertEquals("c1", round2[3].toolCallId)
+        assertEquals("res-p1", round2[3].texts.single())
+        assertEquals("c2", round2[4].toolCallId)
+        assertEquals("res-p2", round2[4].texts.single())
+    }
 }

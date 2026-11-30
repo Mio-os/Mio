@@ -67,7 +67,7 @@ class RunContextBoundaryTest {
         val kernel = AgentKernel(backgroundScope).apply {
             executor = TurnExecutor { _, listener -> calls++; listener.onReceiptsPersisted() }
         }
-        kernel.cancelSessionAndHold("s")
+        kernel.stopSession("s")
         kernel.submit(send("forged", RunContext()))
         kernel.postSubagentReceipt(AgentEvent("child", "s", AgentEvent.Kind.FINISHED, "result",
             AgentEvent.Source.SUBAGENT, context = RunContext.user("s").continuation()), "execution")
@@ -87,12 +87,19 @@ class RunContextBoundaryTest {
         val access = kernel.goalFor("s")
         access.set("s", Goal("old goal"))
         var resumed = 0
-        val continuation = GoalContinuation(kernel).apply { submitFn = { _, _, _, _ -> resumed++; true } }
-        continuation.check("s")
+        val host = object : com.mine.mio.core.domain.harness.GoalContinuationHost {
+            override fun isSendHeld(sessionId: String) = kernel.isSendHeld(sessionId)
+            override fun goalFor(sessionId: String) = kernel.goalFor(sessionId)
+            override fun submitGoalTurn(sessionId: String, parts: List<ChatMessagePart>, context: RunContext): Boolean {
+                resumed++
+                return true
+            }
+        }
+        com.mine.mio.core.domain.harness.GoalRoundDriverPlugin.checkAndAdvance(host, "s")
         assertEquals(0, resumed)
         kernel.submit(send("new user", RunContext.user("s")))
         runCurrent()
-        continuation.check("s")
+        com.mine.mio.core.domain.harness.GoalRoundDriverPlugin.checkAndAdvance(host, "s")
         assertEquals(1, resumed)
         assertNotNull(access.context("s"))
     }
@@ -112,9 +119,9 @@ class RunContextBoundaryTest {
         val kernel = AgentKernel(backgroundScope).apply {
             executor = TurnExecutor { _, _ -> calls++ }
         }
-        kernel.cancelSessionAndHold("s")
+        kernel.stopSession("s")
         val regen = TurnRequest.Regenerate("s", "u1", replyId = "r1", assistantId = "a", context = RunContext.user("s"))
-        assertNull(kernel.submitIfIdle(regen))
+        assertNull(kernel.tryStartIfIdle(regen))
         assertEquals(SessionState.IDLE, kernel.observe("s").value.state)
         assertTrue(kernel.isSendHeld("s"))
         assertEquals(0, calls)

@@ -38,19 +38,18 @@ internal object GeminiStreamFormat : ChatStreamFormat {
         // 模型名进路径段 + ?alt=sse 是协议开关，能力专有拼法留在能力侧
         .url("${Endpoint.baseUrl(request.provider)}${Endpoint.path(request.provider)}/${request.modelId.removePrefix("models/")}:streamGenerateContent?alt=sse")
         .apply { Auth.headers(request.provider).forEach { (k, v) -> addHeader(k, v) } }
+        .apply { request.extraHeaders.forEach { (k, v) -> if (k.isNotBlank()) header(k, v) } }
         .tag(NativeWebSearch::class.java, request.nativeWebSearch)
         .addHeader("Content-Type", "application/json")
         .post(body(request).toRequestBody(jsonMediaType()))
         .build()
 
-    // 组装 Gemini 请求体（system→systemInstruction、tools→functionDeclarations、采样→generationConfig）
+    // 组装 Gemini 请求体（leading system→systemInstruction、尾部 system 就地保位、tools→functionDeclarations、采样→generationConfig）
     private fun body(request: ChatStreamRequest): String = buildJsonObject {
-        val system = request.messages.asSequence()
-            .filter { it.role == "system" || it.role == "developer" }
-            .joinToString("\n") { it.texts.joinToString("\n") }
-        if (system.isNotEmpty()) {
+        val partitioned = partitionLeadingSystem(request.messages)
+        if (partitioned.leadingSystem.isNotEmpty()) {
             put("systemInstruction", buildJsonObject {
-                put("parts", buildJsonArray { add(buildJsonObject { put("text", system) }) })
+                put("parts", buildJsonArray { add(buildJsonObject { put("text", partitioned.leadingSystem) }) })
             })
         }
         val useSearch = request.nativeWebSearch == NativeWebSearch.GEMINI
@@ -79,14 +78,12 @@ internal object GeminiStreamFormat : ChatStreamFormat {
         }
         val isGemini3Plus = Gemini3PlusPattern.containsMatchIn(request.modelId)
         val videos = request.encodeVideos(VideoInputFormat.GeminiInline)
+        val conv = partitioned.conversation
         put("contents", buildJsonArray {
             var i = 0
-            while (i < request.messages.size) {
-                val message = request.messages[i]
-                if (message.role == "system" || message.role == "developer") {
-                    i++
-                    continue
-                }
+            while (i < conv.size) {
+                val entry = conv[i]
+                val message = entry.message
                 val googleBlocks = if (useSearch) {
                     message.nativeBlocks.filter { it.protocol == ProviderType.Google }
                 } else {
@@ -122,15 +119,15 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                     })
                     message.role == "tool" -> {
                         val results = buildList {
-                            while (i < request.messages.size && request.messages[i].role == "tool") {
-                                add(request.messages[i])
+                            while (i < conv.size && conv[i].message.role == "tool") {
+                                add(conv[i].message)
                                 i++
                             }
                         }
-                        // 紧随 tool 之后的 user 消息（如工具视觉通道图片回填）并入同一条 user 轮，避免连续两条 role=user 触发 Gemini 400。
+                        // 紧随 tool 之后的 user 消息（含视觉回填与尾部 system-reminder）并入同一条 user 轮，避免连续两条 role=user 触发 Gemini 400。
                         val trailingUsers = buildList {
-                            while (i < request.messages.size && request.messages[i].role == "user") {
-                                add(i to request.messages[i])
+                            while (i < conv.size && conv[i].message.role == "user" && conv[i].message.toolCalls.isEmpty()) {
+                                add(conv[i].originalIndex to conv[i].message)
                                 i++
                             }
                         }
@@ -173,13 +170,48 @@ internal object GeminiStreamFormat : ChatStreamFormat {
                             })
                         })
                     }
+                    message.role == "user" -> {
+                        val users = buildList {
+                            while (i < conv.size && conv[i].message.role == "user" && conv[i].message.toolCalls.isEmpty()) {
+                                add(conv[i].originalIndex to conv[i].message)
+                                i++
+                            }
+                        }
+                        i--
+                        add(buildJsonObject {
+                            put("role", "user")
+                            put("parts", buildJsonArray {
+                                users.forEach { (idx, u) ->
+                                    u.texts.forEach { text ->
+                                        add(buildJsonObject { put("text", text) })
+                                    }
+                                    videos[idx].orEmpty().forEach { data ->
+                                        add(buildJsonObject {
+                                            put("inlineData", buildJsonObject {
+                                                put("mimeType", "video/mp4")
+                                                put("data", data)
+                                            })
+                                        })
+                                    }
+                                    encodeImages(u).forEach { img ->
+                                        add(buildJsonObject {
+                                            put("inlineData", buildJsonObject {
+                                                put("mimeType", img.mime)
+                                                put("data", img.base64)
+                                            })
+                                        })
+                                    }
+                                }
+                            })
+                        })
+                    }
                     else -> add(buildJsonObject {
-                        put("role", if (message.role == "assistant") "model" else "user")
+                        put("role", "model")
                         put("parts", buildJsonArray {
                             message.texts.forEach { text ->
                                 add(buildJsonObject { put("text", text) })
                             }
-                            videos[i].orEmpty().forEach { data ->
+                            videos[entry.originalIndex].orEmpty().forEach { data ->
                                 add(buildJsonObject {
                                     put("inlineData", buildJsonObject {
                                         put("mimeType", "video/mp4")

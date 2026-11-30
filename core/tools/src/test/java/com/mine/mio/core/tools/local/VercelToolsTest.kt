@@ -30,14 +30,14 @@ class VercelToolsTest {
         val identity = TurnIdentity(sessionId = "session")
         val args = buildJsonObject { put("query", " 查询 ") }
 
-        assertEquals(listOf("vercel_deepseek_searh", "vercel_deepseek_fetch"), tools.map { it.definition.name })
+        assertEquals(listOf("vercel_deepseek_search", "vercel_deepseek_fetch"), tools.map { it.definition.name })
         assertTrue(tools.all { it.definition.group == VERCEL_GATEWAY_TOOL_ID && it.definition.access == ToolAccess.READ })
         assertTrue(catalog.poolTools(emptyList()).isEmpty())
-        assertTrue(dispatcher.dispatch("vercel_deepseek_searh", args, identity).isError)
+        assertTrue(dispatcher.dispatch("vercel_deepseek_search", args, identity).isError)
 
         settings.setVercelGatewayApiKey("key")
         assertEquals(tools, catalog.poolTools(emptyList()))
-        val result = dispatcher.dispatch("vercel_deepseek_searh", args, identity)
+        val result = dispatcher.dispatch("vercel_deepseek_search", args, identity)
         assertFalse(result.isError)
         assertTrue(result.text.contains("https://example.com/"))
         assertEquals(listOf("查询"), gateway.inputs)
@@ -57,7 +57,7 @@ class VercelToolsTest {
         val credentials = buildJsonObject { put("url", "https://anonymous:password@example.com/page") }
         val url = buildJsonObject { put("url", "https://example.com/page") }
 
-        assertTrue(dispatcher.dispatch("vercel_deepseek_searh", longQuery, identity).isError)
+        assertTrue(dispatcher.dispatch("vercel_deepseek_search", longQuery, identity).isError)
         assertTrue(dispatcher.dispatch("vercel_deepseek_fetch", credentials, identity).isError)
         assertFalse(dispatcher.dispatch("vercel_deepseek_fetch", url, identity).isError)
         assertEquals(listOf("https://example.com/page"), gateway.inputs)

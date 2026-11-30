@@ -1,8 +1,12 @@
 package com.mine.mio.core.agent.orchestrate
 
 import com.mine.mio.core.domain.session.AgentConfigResolver
+import com.mine.mio.core.agent.AgentInbox
 import com.mine.mio.core.agent.AgentLoopListener
+import com.mine.mio.core.agent.AgentRunResult
 import com.mine.mio.core.agent.AgentStatus
+import com.mine.mio.core.agent.PendingInput
+import com.mine.mio.core.agent.inboxRowId
 import com.mine.mio.core.domain.automation.CompletedReplySource
 import kotlin.coroutines.coroutineContext
 import com.mine.mio.core.domain.prompt.pipeline.ChatPromptAssembler
@@ -35,7 +39,26 @@ import java.util.UUID
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
+// 子代理运行期生命周期观测口：供 core:runtime 挂载持久化状态快照与无进展停滞监控。
+interface SubagentLifecycleObserver {
+    fun onStarted(agentId: String, parentSessionId: String, title: String) {}
+    fun onProgress(agentId: String, activeTool: String? = null) {}
+    fun onTerminal(agentId: String, status: SessionTurnResult.Status) {}
+}
+
 // 子代理回合管线（服务化方案 T9.3 SubagentPipeline，自 feature:chat HeadlessTurnRunner 管线本体随迁）：
+// 子代理执行策略配置：支持经 HarnessContext.services 热覆写默认步数上限与嵌套代理策略。
+data class SubagentExecutionConfig(
+    val defaultMaxSteps: Int = ChatGenerationRunner.DEFAULT_SUBAGENT_MAX_STEPS,
+    val maxStepsCeiling: Int = ChatGenerationRunner.DEFAULT_MAIN_MAX_STEPS,
+    val allowNestedAgent: Boolean = false,
+) {
+    companion object {
+        val SERVICE_KEY: com.mine.mio.core.domain.harness.ServiceKey<SubagentExecutionConfig> =
+            com.mine.mio.core.domain.harness.ServiceKey("agent.subagent_config")
+    }
+}
+
 // resolve→generate→persist 与结算，纯 JVM 零 UI；内核客户端（start/cancel 走 kernel）留 feature 侧薄壳。
 class SubagentTurnRunner(
     private val modelRepo: ModelRepository,
@@ -55,6 +78,14 @@ class SubagentTurnRunner(
     private val postReceipt: (AgentEvent, String) -> Unit = { _, _ -> },
     // 会话事件日志：子代理回合同样留痕，与主聊天共用同一份记录器。
     private val recorder: SessionRecorder = SessionRecorder.Noop,
+    // 共享内核队列：支持运行中 agent_send 轮内插话纠偏。
+    private val inboxFor: (String) -> AgentInbox<List<ChatMessagePart>> = { AgentInbox() },
+    // 生命周期观测器（状态快照落盘与无进展停滞监控）。
+    private val lifecycleObserver: SubagentLifecycleObserver? = null,
+    private val hooks: com.mine.mio.core.domain.tool.AgentHookBus = com.mine.mio.core.domain.tool.AgentHookBus.EMPTY,
+    private val pipelineRegistry: com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry? = null,
+    private val compactionPolicyProvider: () -> com.mine.mio.core.agent.runtime.StepCompactionPolicy? = { null },
+    private val executionConfigProvider: () -> SubagentExecutionConfig? = { null },
 ) {
 
     // 首次真正派发才建 runner（ToolCatalog 在单例装配完成前不可取，破构造环）。
@@ -74,6 +105,10 @@ class SubagentTurnRunner(
                 settingsRepo = settingsRepo,
             ),
             recorder = recorder,
+            inboxFor = inboxFor,
+            hooks = hooks,
+            pipelineRegistry = pipelineRegistry,
+            compactionPolicyProvider = compactionPolicyProvider,
         )
     }
 
@@ -93,6 +128,7 @@ class SubagentTurnRunner(
             }
             withContext(NonCancellable) {
                 try {
+                    lifecycleObserver?.onTerminal(spec.sessionId, settled.status)
                     if (spec.requiredParentSessionId == null && spec.source != RunSource.SCHEDULE) {
                         settle(spec.sessionId, listener.executionId ?: replyId, settled, spec.parentContinuation)
                     }
@@ -131,40 +167,81 @@ class SubagentTurnRunner(
         if (modelId.isBlank()) return failed("未绑定聊天模型。")
         modelRepo.getById(modelId) ?: return failed("模型已不存在（id=$modelId）。")
         val history = messageRepo.getTimeline(session.id).messages
-        val userId = UUID.randomUUID().toString()
+        val startupReminders = if (history.isEmpty() && pipelineRegistry != null) {
+            val contexts = pipelineRegistry.sessionPipeline(
+                session.id,
+                assistant.id,
+                recorder.hookAuditSink(session.id),
+            ).run(
+                com.mine.mio.core.domain.lifecycle.SessionLifecycleInput(
+                    session.id,
+                    assistant.id.orEmpty(),
+                    com.mine.mio.core.domain.lifecycle.SessionLifecycleSource.STARTUP,
+                ),
+            )
+            listOfNotNull(
+                com.mine.mio.core.domain.lifecycle.SessionContextDiff()
+                    .project(contexts, com.mine.mio.core.domain.lifecycle.SessionLifecycleSource.STARTUP),
+            )
+        } else emptyList()
+        var currentUserId = UUID.randomUUID().toString()
+        var currentReplyId = replyId
         messageRepo.appendUser(
             sessionId = session.id,
-            id = userId,
+            id = currentUserId,
             parts = request.input,
             parentId = history.lastOrNull()?.id,
         )
         sessionRepo.touch(session.id)
+        session.parentSessionId?.takeIf { it.isNotBlank() }?.let { parentId ->
+            lifecycleObserver?.onStarted(session.id, parentId, session.title)
+        }
 
         var persisted: Persisted? = null
         // 轮身份：会话 = 本会话，根 = 父会话（goal 域权限据此拒子代理建目标）；
         val identity = TurnIdentity(
             sessionId = session.id,
-            replyId = replyId,
+            replyId = currentReplyId,
             runSource = request.source ?: RunSource.SUBAGENT,
             rootSessionId = session.parentSessionId,
             context = request.context,
+            allowedToolNames = request.allowedToolNames,
+            maxPermissionMode = request.maxPermissionMode,
+        )
+        val observedListener = if (lifecycleObserver == null) listener else ObservingListener(
+            delegate = listener,
+            agentId = session.id,
+            observer = lifecycleObserver,
         )
         try {
+            val execConfig = executionConfigProvider() ?: SubagentExecutionConfig()
+            val effectiveMaxSteps = request.maxSteps?.coerceIn(1, execConfig.maxStepsCeiling.coerceAtLeast(1))
+                ?: execConfig.defaultMaxSteps.coerceIn(1, execConfig.maxStepsCeiling.coerceAtLeast(1))
+            val effectiveLocalTools = if (execConfig.allowNestedAgent) {
+                config.localTools
+            } else {
+                config.localTools.filter { it != AGENT_TOOL_ID }
+            }
             runner.generate(
                 identity = identity,
                 assistant = assistant,
                 sessionConfig = config,
                 history = history,
                 userInput = request.input,
-                onFirstToken = request.onFirstToken,
+                onFirstToken = {
+                    lifecycleObserver?.onProgress(session.id)
+                    request.onFirstToken()
+                },
                 onRoundAwaiting = request.onRoundAwaiting,
                 persist = { parts, usedModelId, usage, lastUsage, stats, startedAt, finishedAt ->
-                    if (persisted == null) {
+                    val segReplyId = currentReplyId
+                    val segParentId = currentUserId
+                    if (persisted?.id != segReplyId) {
                         val write = suspend {
                             messageRepo.appendAssistant(
                                 sessionId = session.id,
-                                id = replyId,
-                                parentId = userId,
+                                id = segReplyId,
+                                parentId = segParentId,
                                 parts = parts,
                                 modelId = usedModelId,
                                 usage = usage,
@@ -176,18 +253,41 @@ class SubagentTurnRunner(
                             sessionRepo.touch(session.id)
                         }
                         if (coroutineContext[CompletedReplySource] == null) write()
-                        else listener.stageFinalReply(replyId, write)
-                        persisted = Persisted(replyId, parts, usage)
+                        else listener.stageFinalReply(segReplyId, write)
+                        persisted = Persisted(segReplyId, parts, usage)
                     }
                 },
                 onDelta = request.onDelta,
-                listener = listener,
+                listener = observedListener,
+                isMainSession = false,
+                sessionReminders = startupReminders,
+                systemPromptOverride = request.rolePromptOverride.orEmpty(),
+                maxSteps = effectiveMaxSteps,
                 scope = com.mine.mio.core.agent.runtime.GenerationScope(
                     sessionId = session.id,
                     modelId = modelId,
-                    // 子代理恒摘 agent_run 组（MAX_DEPTH=1，子代理深度必到顶；勾选语义 = 常驻）
-                    localTools = config.localTools.filter { it != AGENT_TOOL_ID },
+                    localTools = effectiveLocalTools,
                 ),
+                onStepInputs = { currentIdentity, inputs ->
+                    var parentId = messageRepo.getTimeline(session.id).messages.lastOrNull()?.id ?: currentUserId
+                    for (input in inputs) {
+                        val rowId = inboxRowId(input.id)
+                        messageRepo.appendUser(
+                            sessionId = session.id,
+                            id = rowId,
+                            parts = input.deliveryParts(),
+                            parentId = parentId,
+                            source = input.source.name.lowercase(),
+                        )
+                        parentId = rowId
+                    }
+                    sessionRepo.touch(session.id)
+                    lifecycleObserver?.onProgress(session.id)
+                    currentUserId = parentId
+                    currentReplyId = UUID.randomUUID().toString()
+                    persisted = null
+                    currentIdentity.copy(replyId = currentReplyId, userMessageId = currentUserId)
+                },
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             return result(persisted, SessionTurnResult.Status.ABORTED)
@@ -222,4 +322,35 @@ class SubagentTurnRunner(
         val parts: List<ChatMessagePart>,
         val usage: TokenUsage?,
     )
+
+    private class ObservingListener(
+        private val delegate: AgentLoopListener,
+        private val agentId: String,
+        private val observer: SubagentLifecycleObserver,
+    ) : AgentLoopListener by delegate {
+        override fun onStepEnd(turn: Int, step: Int) {
+            observer.onProgress(agentId, activeTool = null)
+            delegate.onStepEnd(turn, step)
+        }
+
+        override fun onToolCallStart(name: String, arguments: String) {
+            observer.onProgress(agentId, activeTool = name)
+            delegate.onToolCallStart(name, arguments)
+        }
+
+        override fun onToolCallResult(name: String, isError: Boolean, result: String) {
+            observer.onProgress(agentId, activeTool = null)
+            delegate.onToolCallResult(name, isError, result)
+        }
+
+        override fun onSteerClaimed(messages: List<PendingInput>) {
+            observer.onProgress(agentId, activeTool = null)
+            delegate.onSteerClaimed(messages)
+        }
+
+        override fun onCompleted(result: AgentRunResult) {
+            observer.onProgress(agentId, activeTool = null)
+            delegate.onCompleted(result)
+        }
+    }
 }

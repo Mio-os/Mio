@@ -400,4 +400,19 @@
     <string name="settings_server_node_token">令牌</string>
     <string name="settings_server_node_token_saved">已加密保存，留空不变</string>
     <string name="settings_server_node_test">测试连接</string>
+    <string name="settings_local_server_section">本机服务</string>
+    <string name="settings_local_server_mode">独立 Server 模式</string>
+    <string name="settings_local_server_mode_embedded">本地单进程</string>
+    <string name="settings_local_server_mode_starting">启动中…</string>
+    <string name="settings_local_server_mode_running">运行中 · %1$s</string>
+    <string name="settings_local_server_mode_running_pid">运行中 · PID %1$d · %2$s</string>
+    <string name="settings_local_server_expose_lan">允许局域网连接</string>
+    <string name="settings_local_server_loopback_only">仅本机 127.0.0.1</string>
+    <string name="settings_local_server_lan_pending">已监听 0.0.0.0（未检测到局域网 IP）</string>
+    <string name="settings_local_server_port">端口</string>
+    <string name="settings_local_server_port_title">修改服务端口</string>
+    <string name="settings_local_server_port_error">端口范围需为 1024～65535</string>
+    <string name="settings_local_server_token">访问令牌</string>
+    <string name="settings_local_server_token_rotate">重置</string>
+    <string name="settings_local_server_copied">已复制</string>
 </resources>

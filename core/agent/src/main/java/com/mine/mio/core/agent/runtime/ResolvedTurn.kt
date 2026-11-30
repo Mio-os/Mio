@@ -11,6 +11,7 @@ data class ResolvedTurn(
     val provider: Provider,
     val sessionConfig: SessionConfig?,
     val toolDefinitions: List<ToolDefinition>,
+    val comfyOffers: Map<String, com.mine.mio.core.comfy.ComfyOffer> = emptyMap(),
 ) {
     val windowTokens: Int = com.mine.mio.core.domain.task.TaskModelResolver.chatWindowTokens(model)
 

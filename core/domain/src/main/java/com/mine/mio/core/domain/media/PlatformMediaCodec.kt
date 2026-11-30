@@ -31,4 +31,19 @@ interface PlatformMediaCodec {
     ): EncodedImageBytes?
 
     fun isVideoReadable(file: File): Boolean
+
+    companion object {
+        // 无平台编解码器注入时的空实现兜底（仅单测或无媒体能力宿使用；生产由 JVM/Android DI 注入）。
+        val Noop: PlatformMediaCodec = object : PlatformMediaCodec {
+            override fun probeImage(file: File): ImageBounds? = null
+            override fun encodeJpeg(
+                file: File,
+                maxEdge: Int,
+                maxPixels: Long,
+                quality: Int,
+                normalizeExif: Boolean,
+            ): EncodedImageBytes? = null
+            override fun isVideoReadable(file: File): Boolean = false
+        }
+    }
 }

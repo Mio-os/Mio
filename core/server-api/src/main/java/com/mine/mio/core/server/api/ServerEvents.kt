@@ -28,6 +28,7 @@ object InvalidateScopes {
     const val MCP = "mcp"
     const val FLOWS = "flows"
     const val AUTOMATIONS = "automations"
+    const val AUTOMATION_DELIVERIES = "automation_deliveries"
     const val PLUGINS = "plugins"
     const val MEDIA = "media"
     const val TOOLS = "tools"

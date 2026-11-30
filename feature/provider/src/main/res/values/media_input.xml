@@ -3,5 +3,5 @@
     <string name="model_image_input_mode">图片发送方式</string>
     <string name="model_image_input_url">URL 优先</string>
     <string name="model_image_input_base64">Base64</string>
-    <string name="model_send_image_urls_summary">URL 优先会复用可用链接。需要中转但未配置时，本次发送使用 Base64。</string>
+    <string name="model_send_image_urls_summary">未配置中转时回退 Base64</string>
 </resources>

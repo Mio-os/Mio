@@ -60,20 +60,14 @@ internal fun GlobalConfigPickerHosts(
             onSelect = actions.writeWorkEnv,
             onDismiss = onDismiss,
         )
-        GlobalConfigPicker.CompressMode -> BindingPicker(
-            titleRes = R.string.global_config_pick_compress_mode,
-            options = listOf(
-                OptionPickerItem(
-                    CompressModeManualId,
-                    stringResource(R.string.global_config_compress_mode_manual),
-                ),
-                OptionPickerItem(
-                    CompressModeAutoId,
-                    stringResource(R.string.global_config_compress_mode_auto),
-                ),
+        GlobalConfigPicker.CompressMode -> CompressWheelPicker(
+            title = stringResource(R.string.global_config_compress_mode),
+            entries = CompressWheels.modeEntries(
+                thresholdLabel = stringResource(R.string.global_config_compress_mode_threshold),
+                precompactLabel = stringResource(R.string.global_config_compress_mode_precompact),
             ),
-            selectedId = if (config.compressTriggerPercent > 0) CompressModeAutoId else CompressModeManualId,
-            onSelect = { actions.writeCompressMode(it == CompressModeAutoId) },
+            initialIndex = CompressWheels.modeIndex(config.compressPrecompact),
+            onPick = { actions.writeCompressMode(CompressWheels.modeIsPrecompact(it)) },
             onDismiss = onDismiss,
         )
         GlobalConfigPicker.CompressTrigger -> CompressWheelPicker(
@@ -100,11 +94,7 @@ internal fun GlobalConfigPickerHosts(
     }
 }
 
-// 压缩方式枚举的 UI 内部 id（不进库；存储是派生）。
-private const val CompressModeManualId = "manual"
-private const val CompressModeAutoId = "auto"
-
-// 单选弹层壳：四种绑定共用，选项/选中/回传由调用方算好。
+// 单选弹层壳：绑定类项共用，选项/选中/回传由调用方算好。
 @Composable
 private fun BindingPicker(
     @StringRes titleRes: Int,

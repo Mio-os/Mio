@@ -5,7 +5,6 @@ import com.mine.mio.core.domain.tool.Tool
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -24,6 +23,7 @@ class PluginManager(
     private val hostApiProvider: () -> PluginHostApi? = { null },
     webSocketClient: PluginWebSocketClient = PluginWebSocketHub.defaultClient,
     private val jsEngine: PluginJsEngine? = null,
+    private val harnessEventsProvider: () -> com.mine.mio.core.domain.harness.HarnessEventBus? = { null },
 ) : PluginStore {
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -103,21 +103,22 @@ class PluginManager(
             if (skillsDir.isDirectory) PluginSkillDir(p.manifest.id, p.manifest.name, skillsDir) else null
         }
 
-    override fun configValues(pluginId: String): Map<String, String> = storage.configValues(pluginId)
+    override suspend fun configValues(pluginId: String): Map<String, String> = storage.configValues(pluginId)
 
-    override fun setConfigValue(pluginId: String, key: String, value: String) {
+    override suspend fun setConfigValue(pluginId: String, key: String, value: String) {
         storage.setConfigValue(pluginId, key, value)
+        jsEngine?.evict(pluginId)
         _configVersion.value = _configVersion.value + 1L
     }
 
     internal fun bridgesFor(manifest: PluginManifest): Map<String, PluginBridge> =
-        PluginBridges.forPlugin(manifest, storage, httpClient, hostApiProvider(), webSocketHub)
+        PluginBridges.forPlugin(manifest, storage, httpClient, hostApiProvider(), webSocketHub, harnessEventsProvider())
 
-    override fun stageFromZip(zipBytes: ByteArray): StagedPlugin =
+    override suspend fun stageFromZip(zipBytes: ByteArray): StagedPlugin =
         stageFromZip(zipBytes, File(pluginsDir.parentFile, "plugin-staging"))
 
     // zip → 暂存目录（.zip/.minepkg 导入第一步）：解压 + zip-slip 守卫 + manifest 预检；授权安装走 installFrom。
-    fun stageFromZip(zipBytes: ByteArray, stagingRoot: File): StagedPlugin {
+    suspend fun stageFromZip(zipBytes: ByteArray, stagingRoot: File): StagedPlugin {
         val stagingDir = File(stagingRoot, "stage-${System.currentTimeMillis()}")
         stagingDir.mkdirs()
         try {
@@ -153,7 +154,7 @@ class PluginManager(
 
     // 授权安装（D6 安装门后的落地）：预检 → 原子换位 → 重扫。
     // existingToolNames = 现役工具名；同名插件覆盖升级时自动排除旧版本自身的工具名，但仍拦截与其他工具撞名。
-    override fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean): PluginManifest {
+    override suspend fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean): PluginManifest {
         val manifest = precheck(stagingDir)
         val ownOldTools = _plugins.value.firstOrNull { it.manifest.id == manifest.id }
             ?.manifest?.tools?.map { it.name }?.toSet().orEmpty()
@@ -170,12 +171,13 @@ class PluginManager(
             throw PluginException("安装落地失败（无法写入 ${target.name}）")
         }
         if (removeSource) stagingDir.deleteRecursively()
+        jsEngine?.evict(manifest.id)
         refresh()
         return manifest
     }
 
     // 生成区扫描：各工作环境 /workspace（= envs/<id>/files）根与其一级子目录里「manifest.json + main.js」齐备的目录。
-    override fun scanDevPlugins(): List<DevPlugin> {
+    override suspend fun scanDevPlugins(): List<DevPlugin> {
         val envsRoot = devEnvsRoot ?: return emptyList()
         return envsRoot.listFiles { f -> f.isDirectory }.orEmpty()
             .sortedBy { it.name }
@@ -221,7 +223,7 @@ class PluginManager(
     }.getOrNull() ?: envDir.name
 
     // 预检：manifest 解析校验 + main.js 语法与函数在场干跑（生产走真 V8 无桥沙箱；无引擎单测走静态声明检查）。
-    private fun precheck(dir: File): PluginManifest {
+    private suspend fun precheck(dir: File): PluginManifest {
         val manifestFile = File(dir, MANIFEST_FILE)
         if (!manifestFile.exists()) throw PluginException("缺少 manifest.json")
         val scriptFile = File(dir, SCRIPT_FILE)
@@ -236,17 +238,20 @@ class PluginManager(
                 rt.onEvent?.takeIf { it.isNotBlank() },
             ).map { it to false }
         }.orEmpty()
-        val requiredFunctions = manifest.tools.map { it.name to true } + runtimeHooks
+        val agentHooks = manifest.hooks.map { it.handler to false }
+        val commandHandlers = manifest.commands.map { it.handler to false }
+        val requiredFunctions = manifest.tools.map { it.name to true } + runtimeHooks + agentHooks + commandHandlers
         val engine = jsEngine
         if (engine != null) {
-            runBlocking { engine.precheck(script, manifest.id, requiredFunctions) }
+            engine.precheck(script, manifest.id, requiredFunctions)
         } else {
             PluginStaticScriptChecker.precheck(script, requiredFunctions)
         }
         return manifest
     }
 
-    override fun uninstall(id: String) {
+    override suspend fun uninstall(id: String) {
+        jsEngine?.evict(id)
         webSocketHub.closeAllForPlugin(id)
         File(pluginsDir, id).deleteRecursively()
         storage.deletePluginData(id)
@@ -254,13 +259,58 @@ class PluginManager(
         refresh()
     }
 
-    override fun setEnabled(id: String, enabled: Boolean) {
-        if (!enabled) webSocketHub.closeAllForPlugin(id)
+    override suspend fun setEnabled(id: String, enabled: Boolean) {
+        if (!enabled) {
+            jsEngine?.evict(id)
+            webSocketHub.closeAllForPlugin(id)
+        }
         mutateState { it.copy(enabled = it.enabled + (id to enabled)) }
         refresh()
     }
 
-    override fun setUiEnabled(id: String, enabled: Boolean) {
+    // 纯 JVM Slash 命令契约（P1-4）：列出已启用插件声明的 /command 并在常驻沙箱中调度执行。
+    data class RegisteredPluginCommand(
+        val pluginId: String,
+        val pluginName: String,
+        val spec: PluginCommandSpec,
+    )
+
+    fun listCommands(): List<RegisteredPluginCommand> = _plugins.value
+        .filter { it.enabled && it.manifest.commands.isNotEmpty() }
+        .flatMap { p -> p.manifest.commands.map { RegisteredPluginCommand(p.manifest.id, p.manifest.name, it) } }
+
+    suspend fun invokeCommand(commandName: String, args: String = "", sessionId: String? = null): String? {
+        val normalized = commandName.trim().removePrefix("/")
+        val hit = _plugins.value.firstNotNullOfOrNull { p ->
+            if (!p.enabled) null
+            else p.manifest.commands.firstOrNull { it.name == normalized }?.let { p to it }
+        } ?: return null
+        val (plugin, cmd) = hit
+        val engine = requireJsEngine()
+        val bridges = bridgesFor(plugin.manifest)
+        val payload = kotlinx.serialization.json.buildJsonObject {
+            put("command", kotlinx.serialization.json.JsonPrimitive(cmd.name))
+            put("args", kotlinx.serialization.json.JsonPrimitive(args))
+            sessionId?.let { put("sessionId", kotlinx.serialization.json.JsonPrimitive(it)) }
+        }.toString()
+        val payloadLiteral = PluginJsEngine.jsStringLiteral(payload)
+        val key = PluginSandboxKey(
+            pluginId = plugin.manifest.id,
+            scriptFingerprint = plugin.script.hashCode().toString() + ":" + plugin.script.length,
+            bridgesFingerprint = bridges.keys.sorted().joinToString(","),
+        )
+        return engine.executePooled(
+            key = key,
+            script = plugin.script,
+            scriptName = "${plugin.manifest.id}/cmd/${cmd.handler}.js",
+            bridges = bridges,
+            preamble = PluginBridges.MIO_BRIDGE_PREAMBLE,
+            entryExpression = "Promise.resolve(${cmd.handler}(JSON.parse($payloadLiteral))).then(function(__r){ return (__r === undefined || __r === null) ? null : String(__r); })",
+            timeoutMs = PluginJsEngine.DEFAULT_TIMEOUT_MS,
+        )
+    }
+
+    override suspend fun setUiEnabled(id: String, enabled: Boolean) {
         mutateState { it.copy(uiEnabled = it.uiEnabled + (id to enabled)) }
         refresh()
     }

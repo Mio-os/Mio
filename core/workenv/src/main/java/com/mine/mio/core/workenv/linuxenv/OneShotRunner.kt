@@ -29,12 +29,19 @@ internal object OneShotRunner {
         timeoutMs: Long,
         // 原生 shell 的宿主 cwd；null = 继承进程 cwd
         workingDirectory: File? = null,
+        // 进程启动前需从继承环境剥离的敏感变量（大小写不敏感匹配，兼容 Windows/POSIX）。
+        unsetEnv: Set<String> = emptySet(),
     ): OneShotOutcome {
         val process = ProcessBuilder(argv)
             .redirectErrorStream(true)
             .apply {
                 workingDirectory?.let { directory(it) }
-                environment().putAll(env)
+                val procEnv = environment()
+                if (unsetEnv.isNotEmpty()) {
+                    val targets = unsetEnv.mapTo(HashSet()) { it.uppercase() }
+                    procEnv.keys.removeIf { it.uppercase() in targets }
+                }
+                procEnv.putAll(env)
             }
             .start()
         val collector = CappedCollector(process.inputStream, ShellLimits.OUTPUT_MAX_CHARS)

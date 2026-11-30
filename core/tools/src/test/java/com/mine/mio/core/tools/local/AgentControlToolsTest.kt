@@ -43,7 +43,7 @@ class AgentControlToolsTest {
         val messages = FakeMessageRepository()
         val forks = FakeSessionForkRepository()
 
-        fun deps() = AgentToolDeps(
+        fun deps(worktrees: com.mine.mio.core.domain.tool.SubagentWorktreePort? = null) = AgentToolDeps(
             models = models,
             providers = providers,
             streams = streams,
@@ -54,6 +54,7 @@ class AgentControlToolsTest {
             turns = turns,
             messageRepo = messages,
             forks = forks,
+            worktrees = worktrees,
         )
     }
 
@@ -113,18 +114,61 @@ class AgentControlToolsTest {
     }
 
     @Test
-    fun `send 拒运行中与拒他属与拒不存在`() = runBlocking {
+    fun `send 运行中注入插话纠偏并拒他属与不存在`() = runBlocking {
         val fakes = fakesWithContext()
         fakes.sessions.add(child("c1"))
         fakes.sessions.add(child("c9", parent = "s2"))
         fakes.turns.running += "c1"
         val send = AgentSendTool(fakes.deps())
-        fun args(id: String) = buildJsonObject { put("agent_id", id); put("message", "继续") }
-        assertTrue(send.invoke(args("c1"), ctx(send)).isError, "运行中拒收")
-        assertTrue("运行中" in send.invoke(args("c1"), ctx(send)).text)
+        fun args(id: String, msg: String = "改用方案 B") = buildJsonObject { put("agent_id", id); put("message", msg) }
+
+        val steered = send.invoke(args("c1"), ctx(send))
+        assertFalse(steered.isError, steered.text)
+        assertTrue("纠偏" in steered.text, steered.text)
+        assertEquals(1, fakes.turns.steers.size)
+        assertEquals("c1", fakes.turns.steers.single().first)
+        assertEquals("改用方案 B", fakes.turns.steers.single().second.filterIsInstance<ChatMessagePart.Text>().single().content)
+        assertTrue(fakes.turns.requests.isEmpty(), "运行中走轮内插话而不另起新轮")
+
         assertTrue(send.invoke(args("c9"), ctx(send)).isError, "他属拒收")
         assertTrue(send.invoke(args("ghost"), ctx(send)).isError, "不存在拒收")
-        assertTrue(fakes.turns.requests.isEmpty(), "全部拒在派发前")
+    }
+
+    @Test
+    fun `agent_run isolation worktree 绑定临时目录并在不支持时明示失败`() = runBlocking {
+        val fakes = fakesWithContext()
+        val noPortRun = AgentRunTool(fakes.deps())
+        val noPortArgs = buildJsonObject { put("task", "修改代码"); put("isolation", "worktree") }
+        val rejected = noPortRun.invoke(noPortArgs, ctx(noPortRun))
+        assertTrue(rejected.isError, "未装配 worktree 端口须明示拒绝，不得静默降级")
+        assertTrue("worktree" in rejected.text, rejected.text)
+
+        val finishedHandles = mutableListOf<com.mine.mio.core.domain.tool.SubagentWorktreeHandle>()
+        val fakePort = object : com.mine.mio.core.domain.tool.SubagentWorktreePort {
+            override suspend fun create(workenvId: String, baseCwd: String, agentId: String) = Result.success(
+                com.mine.mio.core.domain.tool.SubagentWorktreeHandle(
+                    repoRoot = "/repo",
+                    worktreePath = "/repo/.mio-worktrees/${agentId.take(8)}",
+                    branchName = "mio/subagent-${agentId.take(8)}",
+                    baseCommit = "abc123",
+                    workspaceCwd = "/repo/.mio-worktrees/${agentId.take(8)}",
+                ),
+            )
+
+            override suspend fun finish(handle: com.mine.mio.core.domain.tool.SubagentWorktreeHandle): com.mine.mio.core.domain.tool.WorktreeFinishOutcome {
+                finishedHandles += handle
+                return com.mine.mio.core.domain.tool.WorktreeFinishOutcome.Cleaned
+            }
+
+            override suspend fun forceCleanup(handle: com.mine.mio.core.domain.tool.SubagentWorktreeHandle) = true
+        }
+        val wtRun = AgentRunTool(fakes.deps(worktrees = fakePort))
+        val ok = wtRun.invoke(noPortArgs, ctx(wtRun))
+        assertFalse(ok.isError, ok.text)
+        assertTrue("mio/subagent-" in ok.text, ok.text)
+        assertEquals(1, finishedHandles.size, "子代理收尾应触发 worktree finish")
+        val createdChild = fakes.sessions.getById(fakes.turns.requests.single().sessionId)!!
+        assertEquals(finishedHandles.single().workspaceCwd, createdChild.config?.workspaceCwd)
     }
 
     // —— agent_interrupt ——

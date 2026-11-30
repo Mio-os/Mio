@@ -2,6 +2,7 @@ package com.mine.mio.feature.chat.composer
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.mine.mio.core.domain.command.SlashCommand
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.RunMode
@@ -55,6 +56,9 @@ data class ComposerBindings(
     // 会话记忆整页路由（参数 = 会话 id）。
     val onOpenSessionMemory: (String) -> Unit = {},
     val onOpenSessionAutomation: ((String) -> Unit)? = null,
+    // 斜杠命令悬浮面板候选与显式点击触发回调（仅点击触发，直发纯文本不拦截）。
+    val slashCommands: List<SlashCommand> = emptyList(),
+    val onSlashCommandClick: (SlashCommand, String) -> Unit = { _, _ -> },
 )
 
 // 输入区悬浮卡（待发送/任务清单）的采样源：ChatScaffoldContent 注入，卡读它走输入框同槽表面体系

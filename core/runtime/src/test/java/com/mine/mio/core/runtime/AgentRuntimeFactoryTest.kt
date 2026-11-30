@@ -2,9 +2,12 @@ package com.mine.mio.core.runtime
 
 import com.mine.mio.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.mio.core.agent.orchestrate.ContextBudgetImpl
+import com.mine.mio.core.agent.orchestrate.RunInterventionTurnHook
 import com.mine.mio.core.agent.orchestrate.SessionTaskResolverImpl
+import com.mine.mio.core.agent.orchestrate.TurnModeRegistry
 import com.mine.mio.core.domain.automation.RoundAutomation
 import com.mine.mio.core.domain.greeting.GreetingSeeder
+import com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry
 import com.mine.mio.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.mio.core.domain.prompt.preset.DefaultPresetFactory
 import com.mine.mio.core.domain.repository.FlowExecutionRepository
@@ -62,12 +65,14 @@ class AgentRuntimeFactoryTest {
     fun `manual direct completion in FREE and FLOW persists one reply without model calls`() = runTest {
         for (mode in RunMode.entries) {
             val f = Fixture(backgroundScope, answers())
-            val stages = listOf(
-                com.mine.mio.core.model.RunIntervention(com.mine.mio.core.model.RunPhase.BEFORE_MAIN, result = "run.input"),
-                com.mine.mio.core.model.RunIntervention(com.mine.mio.core.model.RunPhase.BEFORE_COMMIT, result = "run.reply"),
-            )
+            f.registry.registerTurnHook(object : com.mine.mio.core.domain.lifecycle.TurnLifecycleHook {
+                override val id = "test.short_circuit"
+                override val priority = 10
+                override suspend fun beforeTurn(context: com.mine.mio.core.domain.lifecycle.TurnBeforeContext) =
+                    com.mine.mio.core.domain.lifecycle.TurnBeforeResult.ShortCircuit(context.turn.input)
+            })
             f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(
-                config = SessionConfig(chatModelId = "m", runMode = mode, flowId = "g", runInterventions = stages),
+                config = SessionConfig(chatModelId = "m", runMode = mode, flowId = "g"),
             )
             val send = f.send.send(SendChat("s", NewChat("a", "m"), parts("direct"), "request", null)) as SendChatResult.Accepted
             val run = f.queries.awaitRun(send.runId)!!
@@ -219,6 +224,8 @@ class AgentRuntimeFactoryTest {
         sessionPreset: TavernPreset? = null,
         store: KernelStore = KernelStore.Noop,
         tools: List<Tool> = emptyList(),
+        val registry: TurnPipelineRegistry = TurnPipelineRegistry(),
+        val modeRegistry: TurnModeRegistry = TurnModeRegistry(),
         dispatchTool: suspend (String, TurnIdentity) -> ToolResultContent = { name, _ -> error("Unexpected tool $name") },
     ) {
         val sessions = FakeSessions().apply { rows["s"] = ChatSession("s", "Test", "a", modelId = "m") }
@@ -249,6 +256,27 @@ class AgentRuntimeFactoryTest {
                 flowRows[runId] = flowRows.getValue(runId).copy(status = status)
             }
         }
+        private val catalog = object : ToolCatalog {
+            override fun all() = tools
+            override fun findByName(name: String) = tools.find { it.definition.name == name }
+            override suspend fun refreshMCP(serverIds: List<String>) = Unit
+        }
+        private val dispatcher = object : ToolDispatcher {
+            override suspend fun dispatch(name: String, arguments: kotlinx.serialization.json.JsonObject,
+                identity: TurnIdentity, callId: String?): ToolResultContent = dispatchTool(name, identity)
+        }
+        private val descRepo = FakeDescRepo()
+        private val mcpRepo = FakeMcpRepo()
+        private val reveals = ToolRevealRegistry()
+
+        init {
+            registry.registerTurnHook(
+                RunInterventionTurnHook(
+                    models, providers, stream, catalog, dispatcher, descRepo, mcpRepo, reveals, assembler,
+                ),
+            )
+        }
+
         val runtime = AgentRuntimeFactory(
             sessions, assistants, messages, models, port { method, args ->
                 check(method == "getById" && args[0] == graph.id)
@@ -257,10 +285,10 @@ class AgentRuntimeFactoryTest {
                 check(method == "getById")
                 task?.takeIf { it.id == args[0] }
             }, preset,
-            lazyOf(port<RoundAutomation> { method, _ -> check(method == "after"); Unit }),
             object : com.mine.mio.core.domain.automation.AutomationEventPort {
                 override fun emit(event: String, payload: String?) { completedSessions += requireNotNull(payload) }
             }, timeline, GreetingSeeder(settings, messages),
+            pipelineRegistry = registry, modeRegistry = modeRegistry,
         ).create(scope, object : KernelStore by store {
             override suspend fun load(): KernelSnapshot {
                 loads++
@@ -268,18 +296,14 @@ class AgentRuntimeFactoryTest {
             }
         }, runner = { inbox ->
             ChatGenerationRunner(
-                models, providers, stream, object : ToolCatalog {
-                    override fun all() = tools
-                    override fun findByName(name: String) = tools.find { it.definition.name == name }
-                    override suspend fun refreshMCP(serverIds: List<String>) = Unit
-                },
-                object : ToolDispatcher {
-                    override suspend fun dispatch(name: String, arguments: kotlinx.serialization.json.JsonObject,
-                        identity: TurnIdentity, callId: String?): ToolResultContent = dispatchTool(name, identity)
-                }, FakeDescRepo(), FakeMcpRepo(), ToolRevealRegistry(), assembler,
-                ToolLoopCompactor(ContextCompressor(models, providers, stream), settings), inboxFor = inbox,
+                models, providers, stream, catalog, dispatcher, descRepo, mcpRepo, reveals, assembler,
+                ToolLoopCompactor(ContextCompressor(models, providers, stream), settings),
+                inboxFor = inbox, pipelineRegistry = registry,
             )
-        }, subagent = { error("Unexpected child dispatch") }, deleteSession = { _, id -> sessions.delete(id) })
+        }, subagent = { error("Unexpected child dispatch") }, deleteSession = { _, id ->
+            sessions.delete(id)
+            notifySessionDeleted(registry, id)
+        })
         val commands = RuntimeAgentCommands(runtime, sessions, messages, assistants, resolver, budget, assembler, timeline)
         val send = RuntimeSessionSend(runtime, sessions, assistants)
         val queries = RuntimeAgentQueries(runtime)

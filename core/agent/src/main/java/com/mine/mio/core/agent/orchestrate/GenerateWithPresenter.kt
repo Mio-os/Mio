@@ -41,8 +41,12 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
     assistantRefresher: (suspend () -> Assistant?)? = null,
     landInputs: (suspend (List<PendingInput>) -> Pair<String, String>)? = null,
     receiptMessages: List<com.mine.mio.core.model.PromptMessage> = emptyList(),
+    sessionReminders: List<com.mine.mio.core.model.PromptMessage> = emptyList(),
+    resumed: Boolean = false,
     regenerateTargetId: String? = null,
     allowSteer: Boolean = true,
+    isMainSession: Boolean = true,
+    maxSteps: Int = ChatGenerationRunner.DEFAULT_MAIN_MAX_STEPS,
 ) {
     var persisted = false
     var segReplyId = replyId
@@ -54,7 +58,11 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
         history = history,
         userInput = userInput,
         receiptMessages = receiptMessages,
+        sessionReminders = sessionReminders,
+        resumed = resumed,
         allowSteer = allowSteer,
+        isMainSession = isMainSession,
+        maxSteps = maxSteps,
         // 轮相位事实经 listener 报内核（KernelLive）
         onFirstToken = { },
         onRoundAwaiting = { },

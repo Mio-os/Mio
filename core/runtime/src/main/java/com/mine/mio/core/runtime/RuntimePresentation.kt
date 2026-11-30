@@ -1,6 +1,7 @@
 package com.mine.mio.core.runtime
 
 import com.mine.mio.core.domain.session.ActiveBackgroundRun
+import com.mine.mio.core.domain.session.AgentActivity
 import com.mine.mio.core.domain.session.AgentDisplayEvent
 import com.mine.mio.core.domain.session.AgentLiveView
 import com.mine.mio.core.domain.session.AgentPresentation
@@ -82,6 +83,7 @@ class RuntimePresentation(
                 runId = it.runId.value,
                 output = it.output,
                 awaitingConfirmation = waiting,
+                activity = it.activity?.let { a -> AgentActivity(a.hookId, a.stage, a.label) },
             )
         }
     }

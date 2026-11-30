@@ -6,11 +6,18 @@ import com.mine.mio.core.model.SessionPermissionState
 import com.mine.mio.core.model.SessionStorageAccess
 import kotlinx.coroutines.flow.Flow
 
+data class ApprovalRememberOption(
+    val pattern: String,
+    val label: String,
+)
+
 data class ToolApprovalRequest(
     val id: String,
     val sessionId: String,
     val toolName: String,
     val displayText: String,
+    val rememberOption: ApprovalRememberOption? = null,
+    val riskWarning: String? = null,
 )
 
 interface SessionPermissions {
@@ -21,7 +28,7 @@ interface SessionPermissions {
     fun hasInteractionHost(sessionId: String): Boolean = false
     fun attachApprovalHost(sessionId: String): AutoCloseable
     fun pending(sessionId: String): Flow<List<ToolApprovalRequest>>
-    fun resolve(sessionId: String, requestId: String, allow: Boolean)
+    fun resolve(sessionId: String, requestId: String, allow: Boolean, rememberPattern: String? = null)
 }
 
 interface SessionPermissionStore {

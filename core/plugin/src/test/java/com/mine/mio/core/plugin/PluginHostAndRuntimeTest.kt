@@ -73,7 +73,7 @@ class PluginHostAndRuntimeTest {
         File(dir, "main.js").writeText("function on_start() {}\nfunction on_poll() {}")
         val manager = PluginManager(tempDir("rt-plugins"), jsEngine = NodeTestJsEngine())
         val ex = assertThrows(PluginException::class.java) {
-            manager.installFrom(dir, emptySet())
+            runBlocking { manager.installFrom(dir, emptySet()) }
         }
         assertTrue(ex.message.orEmpty().contains("on_event"))
     }

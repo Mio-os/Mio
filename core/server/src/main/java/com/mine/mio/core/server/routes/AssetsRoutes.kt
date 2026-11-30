@@ -33,7 +33,8 @@ import kotlinx.coroutines.flow.first
 internal fun Route.installAssetRoutes(services: MioServerServices, eventBus: ServerEventBus) {
     installPromptAssetRoutes(services, eventBus)
     installSkillAndMcpRoutes(services, eventBus)
-    installFlowAutomationAndStatsRoutes(services, eventBus)
+    installFlowAndStatsRoutes(services, eventBus)
+    installAutomationRoutes(services, eventBus)
 }
 
 private fun Route.installPromptAssetRoutes(services: MioServerServices, eventBus: ServerEventBus) {
@@ -291,7 +292,7 @@ private fun Route.installSkillAndMcpRoutes(services: MioServerServices, eventBus
     }
 }
 
-private fun Route.installFlowAutomationAndStatsRoutes(services: MioServerServices, eventBus: ServerEventBus) {
+private fun Route.installFlowAndStatsRoutes(services: MioServerServices, eventBus: ServerEventBus) {
     route("/flows") {
         get {
             val repo = services.flows ?: return@get call.respondNotImplemented("flows")
@@ -322,34 +323,6 @@ private fun Route.installFlowAutomationAndStatsRoutes(services: MioServerService
             val repo = services.flowExecutions ?: return@get call.respondNotImplemented("flowExecutions")
             val sid = call.requirePathParam("sessionId") ?: return@get
             call.respond(repo.observe(sid).first())
-        }
-    }
-
-    route("/automations") {
-        get {
-            val repo = services.automations ?: return@get call.respondNotImplemented("automations")
-            call.respond(repo.tasks.first())
-        }
-        get("/{id}") {
-            val repo = services.automations ?: return@get call.respondNotImplemented("automations")
-            val id = call.requirePathParam("id") ?: return@get
-            val item = repo.getById(id) ?: return@get call.respondNotFound("Automation '$id' not found")
-            call.respond(item)
-        }
-        put("/{id}") {
-            val repo = services.automations ?: return@put call.respondNotImplemented("automations")
-            val id = call.requirePathParam("id") ?: return@put
-            val task = call.receive<AutomationTask>().copy(id = id)
-            repo.upsert(task)
-            eventBus.invalidate(InvalidateScopes.AUTOMATIONS, id)
-            call.respond(task)
-        }
-        delete("/{id}") {
-            val repo = services.automations ?: return@delete call.respondNotImplemented("automations")
-            val id = call.requirePathParam("id") ?: return@delete
-            repo.delete(id)
-            eventBus.invalidate(InvalidateScopes.AUTOMATIONS, id)
-            call.respond(BoolResponseDto(true))
         }
     }
 

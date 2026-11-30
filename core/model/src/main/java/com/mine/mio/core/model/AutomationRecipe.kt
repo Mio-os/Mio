@@ -12,7 +12,11 @@ import kotlinx.serialization.json.jsonPrimitive
 enum class DispatchMode { RETURN_TO_PARENT, SILENT }
 
 @Serializable
-data class DispatchSnapshot(val config: AgentConfigBaseline, @Serializable(with = StoredAutomationRecipe::class) val recipe: AutomationRecipe, val transactionalWindow: Boolean)
+data class DispatchSnapshot(
+    val config: AgentConfigBaseline,
+    @Serializable(with = StoredAutomationRecipe::class) val recipe: AutomationRecipe,
+    val transactionalWindow: Boolean = false,
+)
 
 @Serializable
 enum class AutomationHistory { NONE, RECENT, EFFECTIVE }

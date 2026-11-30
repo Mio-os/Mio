@@ -33,6 +33,8 @@ object AgentConfigResolver {
         SessionConfig::videoProfileId.name,
         SessionConfig::flowId.name,
         SessionConfig::workspaceBindingId.name,
+        SessionConfig::memoryExtractModelId.name,
+        SessionConfig::memoryExtractPresetId.name,
     )
 
     val builtin: AgentConfigBaseline = SessionConfig().let { defaults ->

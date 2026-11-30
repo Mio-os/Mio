@@ -6,22 +6,31 @@ import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.mine.mio.core.database.db.FlowExecutionDatabase
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.UsageDatabase
 import com.mine.mio.core.database.db.VideoDatabase
 import kotlinx.coroutines.Dispatchers
 import org.koin.core.module.Module
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
 
-// 跨平台 Room 数据库 + 17 DAO 装配核心（Android / Windows / Linux 共用）。
-// schema 变更走 bump version + 清库重建，不写迁移。
+// 跨平台 Room 数据库 + DAO 装配核心（Android / Windows / Linux 共用）。
+// schema 变更走 bump version + 清库重建，不写迁移；usage.db 独立落盘防主库清库丢历史账本。
 fun databaseCoreModule(
     videoBuilder: Scope.() -> RoomDatabase.Builder<VideoDatabase>,
     flowExecutionBuilder: Scope.() -> RoomDatabase.Builder<FlowExecutionDatabase>,
     mioBuilder: Scope.() -> RoomDatabase.Builder<MioDatabase>,
+    usageBuilder: Scope.() -> RoomDatabase.Builder<UsageDatabase>,
     driver: SQLiteDriver = BundledSQLiteDriver(),
     onOpenLog: ((SQLiteConnection) -> Unit)? = null,
     onDestructiveLog: ((SQLiteConnection) -> Unit)? = null,
 ): Module = module {
+    single {
+        usageBuilder()
+            .setDriver(driver)
+            .setQueryCoroutineContext(Dispatchers.IO)
+            .build()
+    }
+    single { get<UsageDatabase>().usageLedgerDao() }
     single {
         videoBuilder()
             .setDriver(driver)

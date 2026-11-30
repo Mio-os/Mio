@@ -2,42 +2,16 @@ package com.mine.mio.core.agent.orchestrate
 
 import com.mine.mio.core.model.*
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.*
+import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class MainRunInterventionTest {
-    @Test fun `actions use selected structured values across both phases`() = runBlocking {
-        fun ref(key: String) = buildJsonObject { put("value", "\$$key") }
-        val calls = mutableListOf<String>()
-        val stages = listOf(
-            RunIntervention(RunPhase.BEFORE_MAIN, listOf(
-                RunActionBinding("lookup", "hits", ref("run.input")),
-                RunActionBinding("render", "table", ref("hits")),
-            ), listOf("table")),
-            RunIntervention(RunPhase.BEFORE_COMMIT, listOf(RunActionBinding("format", "final", ref("run.reply"))), result = "final"),
-        )
-        val runtime = MainRunIntervention(stages, listOf(ChatMessagePart.Text("find"))) { binding, args ->
-            calls += binding.action
-            when (binding.action) {
-                "lookup" -> { assertEquals(JsonPrimitive("find"), args["value"]); ActionValue.tool(ToolResultContent("[1,2]")) }
-                "render" -> { assertTrue(args["value"] is JsonArray); ActionValue.parts(listOf(ChatMessagePart.Text("table"))) }
-                else -> { assertEquals(JsonPrimitive("draft"), args["value"]); ActionValue.parts(listOf(ChatMessagePart.Text("answer"))) }
-            }
-        }
-        assertNull(runtime.begin())
-        assertEquals(listOf(ChatMessagePart.Text("table")), runtime.materials)
-        assertEquals(listOf(ChatMessagePart.Text("answer")), runtime.finish(listOf(ChatMessagePart.Text("draft"))))
-        assertEquals(listOf("lookup", "render", "format"), calls)
-    }
-
-    @Test fun `later and disabled outputs cannot be selected`() {
-        val stage = RunIntervention(RunPhase.BEFORE_MAIN, listOf(
-            RunActionBinding("lookup", "hits", enabled = false),
-            RunActionBinding("read", "text", buildJsonObject { put("rows", "\$hits") }),
-        ))
-        assertThrows(IllegalArgumentException::class.java) { listOf(stage).validateInterventions() }
-        assertThrows(IllegalArgumentException::class.java) { listOf(stage.copy(actions = emptyList(), result = "run.reply")).validateInterventions() }
+    @Test fun `unknown legacy action fields decode cleanly without crashing`() {
+        val raw = """{"phase":"BEFORE_MAIN","actions":[{"action":"lookup","output":"hits"}],"materials":["hits"],"steps":[{"id":"s1"}]}"""
+        val decoded = Json.decodeFromString<RunIntervention>(raw)
+        assertEquals(RunPhase.BEFORE_MAIN, decoded.phase)
+        assertEquals(listOf("s1"), decoded.steps.map { it.id })
     }
 
     @Test fun `scope order and updated candidate are local to one run`() = runBlocking {
@@ -60,8 +34,8 @@ class MainRunInterventionTest {
                 "audit" -> { assertTrue(history.isEmpty()); assertEquals(text("polish"), input) }
             }
             text(step.id)
-        }) { _, _ -> error("unexpected legacy action") }
-        assertNull(runtime.begin())
+        })
+        runtime.begin()
         assertEquals(text("lookup") + text("check"), runtime.materials)
         assertEquals(text("polish"), runtime.finish(text("candidate")))
         assertEquals(listOf("lookup", "check", "polish", "audit"), seen)
@@ -75,7 +49,7 @@ class MainRunInterventionTest {
         val observed = mutableListOf<List<String>>()
         val run = MainRunIntervention(listOf(RunIntervention(RunPhase.BEFORE_MAIN, steps = steps)), text("now"), history,
             { _, _, past, input -> observed += past.map { it.id }; assertEquals(text("now").first(), input.first()); text("done") }
-        ) { _, _ -> error("unexpected action") }
+        )
         run.begin()
         val last29 = (12..40).map { "m$it" }
         assertEquals(listOf(emptyList<String>(), listOf("m40"), last29, last29, last29), observed)

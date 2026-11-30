@@ -6,20 +6,57 @@ import com.mine.mio.core.model.ToolAccess
 import com.mine.mio.core.model.ToolApprovalPolicy
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolSource
-import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
 
-internal enum class ToolAdmission { ALLOW, ASK, DENY }
+internal fun targetSession(
+    call: ToolCallContext,
+    registry: ToolPolicyRegistry = SessionToolPolicy.defaultRegistry,
+): String? = registry.targetSessionId(call)
 
-internal fun targetSession(call: ToolCallContext): String? =
-    (call.arguments["session_id"] as? JsonPrimitive)?.content?.trim()
-        ?.takeIf { call.name == "session_config_update" && it.isNotBlank() && it != call.sessionId }
-
+// 会话工具准入策略核心（零工具名字符串硬特判）：动态子集与跨会话目标校验全部经 ToolPolicyRegistry 求值。
 internal object SessionToolPolicy {
-    fun decide(mode: SessionPermission, tool: ToolDefinition): ToolAdmission {
-        if (tool.approval == ToolApprovalPolicy.DENY) return ToolAdmission.DENY
-        if (mode == SessionPermission.FULL) return ToolAdmission.ALLOW
+
+    val defaultRegistry: ToolPolicyRegistry = ToolPolicyRegistry.withBuiltins()
+
+    fun canOffer(
+        mode: SessionPermission,
+        tool: ToolDefinition,
+        canAsk: Boolean,
+        registry: ToolPolicyRegistry = defaultRegistry,
+    ): Boolean {
+        if (tool.approval == ToolApprovalPolicy.DENY) return false
+        if (mode == SessionPermission.PLAN && registry.allowsPlanOffer(tool)) {
+            return true
+        }
+        return when (decide(mode, tool, registry)) {
+            ToolAdmission.ALLOW -> true
+            ToolAdmission.ASK -> canAsk
+            ToolAdmission.DENY -> false
+        }
+    }
+
+    fun decide(
+        mode: SessionPermission,
+        tool: ToolDefinition,
+        registry: ToolPolicyRegistry = defaultRegistry,
+    ): ToolAdmission = evaluate(mode, tool, arguments = null, rememberedPrefixes = emptySet(), registry = registry).admission
+
+    fun evaluate(
+        mode: SessionPermission,
+        tool: ToolDefinition,
+        arguments: JsonObject?,
+        rememberedPrefixes: Set<String> = emptySet(),
+        registry: ToolPolicyRegistry = defaultRegistry,
+    ): PolicyEvaluation {
+        if (tool.approval == ToolApprovalPolicy.DENY) return PolicyEvaluation(ToolAdmission.DENY)
+        if (mode == SessionPermission.FULL) return PolicyEvaluation(ToolAdmission.ALLOW)
+
+        if (arguments != null) {
+            registry.evaluate(mode, tool, arguments, rememberedPrefixes)?.let { return it }
+        }
+
         val access = access(tool)
-        return when {
+        val admission = when {
             mode == SessionPermission.PLAN -> {
                 if (access == ToolAccess.READ && tool.approval == ToolApprovalPolicy.ALLOW) ToolAdmission.ALLOW
                 else ToolAdmission.DENY
@@ -27,34 +64,14 @@ internal object SessionToolPolicy {
             tool.approval == ToolApprovalPolicy.ASK || access in guardedApproval -> ToolAdmission.ASK
             else -> ToolAdmission.ALLOW
         }
+        return PolicyEvaluation(admission)
     }
 
-    fun access(tool: ToolDefinition): ToolAccess = when {
-        tool.source != ToolSource.LOCAL -> ToolAccess.UNKNOWN
-        tool.access != ToolAccess.UNKNOWN -> tool.access
-        tool.name == "todo_write" || tool.name == "goal_complete" -> ToolAccess.WRITE
-        tool.name in reads -> ToolAccess.READ
-        tool.name in changes -> ToolAccess.CHANGE
-        else -> ToolAccess.UNKNOWN
-    }
+    // 全部本地工具均在各自 ToolDefinition 显式声明 ToolAccess；非本地工具一律按 UNKNOWN 走外部信任边界。
+    fun access(tool: ToolDefinition): ToolAccess =
+        if (tool.source != ToolSource.LOCAL) ToolAccess.UNKNOWN else tool.access
 
     private val guardedApproval = setOf(
         ToolAccess.CHANGE, ToolAccess.SHELL, ToolAccess.NATIVE, ToolAccess.UNKNOWN, ToolAccess.ALWAYS_ASK,
-    )
-    private val reads = setOf(
-        "get_video_task", "get_image_task", "search_tools", "ask_user_question", "session_search", "agent_list", "job_list", "job_output", "todo_read",
-        "workenv_bg_status", "workenv_bg_output", "read_image", "skill_list", "skill", "search_knowledge", "web_search", "url_content",
-        "google_search", "google_news", "google_images", "hanime_search", "hanime_details", "moegirl_search", "moegirl_page", "moegirl_sections",
-        "assistant_list", "assistant_get", "preset_list", "preset_get", "worldbook_list", "worldbook_get",
-        "regex_list", "regex_get", "schedule_list", "memory_search", "memory_read", "memory_list",
-    )
-    private val changes = setOf(
-        "workenv_bg_cancel", "job_cancel", "present", "goal_set", "agent_run", "agent_send", "agent_interrupt",
-        "assistant_create", "assistant_update", "assistant_delete", "assistant_copy", "assistant_card_import",
-        "preset_create", "preset_update", "preset_delete", "preset_entry_update", "worldbook_create",
-        "worldbook_update", "worldbook_delete", "worldbook_entry_upsert", "worldbook_entry_delete",
-        "regex_upsert", "regex_delete", "regex_group",
-        "schedule_create", "schedule_update", "schedule_delete", "generate_image", "generate_image_advanced", "generate_video",
-        "memory_write", "memory_delete", "session_config_update", "global_config_update",
     )
 }

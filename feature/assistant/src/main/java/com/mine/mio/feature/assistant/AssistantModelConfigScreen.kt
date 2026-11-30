@@ -42,9 +42,9 @@ fun AssistantModelConfigScreen(
     val a = assistant
     SettingsPage(title = stringResource(R.string.assistant_model_config), onBack = onBack) {
         if (a != null) {
-            // 压缩模型一律经 TaskModelResolver 取，胶囊与压缩分区判据共用这一处解析
-            val compressModelId = TaskModelResolver.compressModelId(a)
-            val compressModelName = resolveModelName(models, compressModelId)
+            // 压缩模型留空时默认复用当前聊天模型
+            val effectiveCompressModelId = TaskModelResolver.compressModelId(a).ifBlank { a.modelId }
+            val effectiveCompressModelName = resolveModelName(models, effectiveCompressModelId)
 
             // ── 模型设置分区 ──
             ModelSettingSection(
@@ -57,13 +57,13 @@ fun AssistantModelConfigScreen(
             // ── 上下文压缩分区──
             CompressSection(
                 compress = CompressSetting(
+                    precompact = a.compressPrecompact,
                     triggerPercent = a.compressTriggerPercent,
                     keepPercent = a.compressKeepPercent,
                     ratio = a.compressRatio,
                     // 分母 = 聊天模型的上下文窗口（不是压缩模型的）
                     windowTokens = TaskModelResolver.chatWindowTokens(models.firstOrNull { it.id == a.modelId }),
-                    // 与上面胶囊同源，可用性口径一致
-                    modelReady = compressModelName != null,
+                    modelReady = effectiveCompressModelName != null,
                 ),
                 onModeClick = { openSheet = ConfigSheet.CompressMode },
                 onTriggerClick = { openSheet = ConfigSheet.CompressTrigger },

@@ -90,7 +90,52 @@ interface MessageDao {
         """
     )
     suspend fun loadHomeUsageSnapshot(since: Long, userRole: String): HomeUsageSnapshot
+
+    // 首次建账一次性存量回填查询：关联 session/assistant/model/provider 解析请求用模型 ID（wire_id）。
+    @Query(
+        """
+        SELECT m.created_at AS createdAt,
+               m.role AS role,
+               m.is_selected AS isSelected,
+               COALESCE(s.assistant_id, '') AS assistantId,
+               COALESCE(a.name, '') AS assistantName,
+               COALESCE(NULLIF(md.wire_id, ''), m.model_id, '') AS modelWireId,
+               COALESCE(p.provider_type, '') AS providerType,
+               COALESCE(m.prompt_tokens, 0) AS promptTokens,
+               COALESCE(m.completion_tokens, 0) AS completionTokens,
+               COALESCE(m.cached_tokens, 0) AS cachedTokens,
+               COALESCE(m.stats_request_count, 0) AS requestCount,
+               COALESCE(m.stats_model_time_ms, 0) AS modelTimeMs,
+               COALESCE(m.stats_tool_time_ms, 0) AS toolTimeMs,
+               COALESCE(m.stats_ttft_sum_ms, 0) AS ttftSumMs,
+               COALESCE(m.stats_ttft_count, 0) AS ttftCount
+        FROM message m
+        LEFT JOIN session s ON m.session_id = s.id
+        LEFT JOIN assistant a ON s.assistant_id = a.id
+        LEFT JOIN model md ON m.model_id = md.id
+        LEFT JOIN provider p ON md.provider_id = p.id
+        """
+    )
+    suspend fun loadUsageBackfillRows(): List<MessageUsageBackfillRow>
 }
+
+data class MessageUsageBackfillRow(
+    val createdAt: Long,
+    val role: String,
+    val isSelected: Boolean,
+    val assistantId: String,
+    val assistantName: String,
+    val modelWireId: String,
+    val providerType: String,
+    val promptTokens: Long,
+    val completionTokens: Long,
+    val cachedTokens: Long,
+    val requestCount: Long,
+    val modelTimeMs: Long,
+    val toolTimeMs: Long,
+    val ttftSumMs: Long,
+    val ttftCount: Long,
+)
 
 // 主页统计单遍聚合行（loadHomeUsageSnapshot 的投影，AS 别名逐字对齐字段名）。
 data class HomeUsageSnapshot(

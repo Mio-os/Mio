@@ -1,5 +1,8 @@
 package com.mine.mio.server
 
+import com.mine.mio.core.assembly.detectLanIpv4Addresses
+import com.mine.mio.core.server.ServerConfig
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.runBlocking
 
@@ -25,7 +28,14 @@ fun main(args: Array<String>) {
         }, "mio-server-shutdown"),
     )
 
-    println("Mio headless server listening on http://${options.host}:$port")
+    println("Mio server listening on http://${options.host}:$port")
+    println("Local loopback: http://127.0.0.1:$port")
+    if (!ServerConfig.isLoopbackHost(options.host)) {
+        detectLanIpv4Addresses().forEach { ip ->
+            println("LAN endpoint: http://$ip:$port")
+        }
+    }
+    println("Platform: ${options.platform.displayName} (${System.getProperty("os.arch").orEmpty()}) · mode=${options.platform.defaultRuntimeMode.wire}")
     println("Node: ${server.identity.state.name} (${server.identity.state.nodeId})")
     println("Data directory: ${options.dataDir.absolutePath}")
     if (server.identity.generatedNow) {

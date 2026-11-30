@@ -9,11 +9,18 @@ data class TraceRecord(
     val actor: TraceActor,
     val prompt: HistoryLine? = null,
     val requestEvents: List<HistoryLine> = emptyList(),
+    val toolEvents: List<HistoryLine> = emptyList(),
 ) {
-    val key = if (line.event.type.startsWith("request/")) line.event.field("requestId")?.let { "request:$it" } ?: line.key else line.key
+    val key = when {
+        line.event.type.startsWith("request/") -> line.event.field("requestId")?.let { "request:$it" } ?: line.key
+        line.event.isToolLifecycle() -> line.event.field("callId")?.let { "tool:$it" } ?: line.key
+        else -> line.key
+    }
+    val allEvents: List<HistoryLine>
+        get() = listOfNotNull(line, prompt) + requestEvents + toolEvents
 }
 
-private data class PromptStep(val run: String?, val reply: String?, val task: String?, val step: String, val legacyTurn: String?)
+private data class PromptStep(val run: String?, val reply: String?, val task: String?, val step: String)
 
 /** 只用同一执行步骤中已经发生的组装。压缩请求有独立输入，同一步的普通重试共用组装记录。 */
 internal fun traceRecords(lines: List<HistoryLine>, includeRuntime: Boolean = false, complete: Boolean = true): List<TraceRecord> {
@@ -23,7 +30,8 @@ internal fun traceRecords(lines: List<HistoryLine>, includeRuntime: Boolean = fa
     val requested = mutableSetOf<PromptStep>()
     val requests = lines.filter { it.event.type.startsWith("request/") && it.event.field("requestId") != null }
         .groupBy { it.event.field("requestId")!! }
-    var legacyTurn: String? = null
+    val toolCalls = lines.filter { it.event.isToolLifecycle() && it.event.field("callId") != null }
+        .groupBy { it.event.field("callId")!! }
     return buildList {
         for (line in lines) {
             val event = line.event
@@ -33,14 +41,8 @@ internal fun traceRecords(lines: List<HistoryLine>, includeRuntime: Boolean = fa
             }
             val run = event.field("runId")
             val reply = event.field("replyId")
-            if (run == null && reply == null) {
-                when (event.type) {
-                    "turn/start" -> legacyTurn = line.key
-                    "turn/end" -> legacyTurn = null
-                }
-            }
-            val step = event.field("step")?.takeIf { run != null || reply != null || legacyTurn != null }?.let {
-                PromptStep(run, reply, event.field("flowTaskId"), it, legacyTurn.takeIf { run == null && reply == null })
+            val step = event.field("step")?.takeIf { run != null || reply != null }?.let {
+                PromptStep(run, reply, event.field("flowTaskId"), it)
             }
             when (event.type) {
                 "step/start", "step/end" -> {
@@ -59,6 +61,11 @@ internal fun traceRecords(lines: List<HistoryLine>, includeRuntime: Boolean = fa
                     add(TraceRecord(line, if (compression) TraceActor.Compression else TraceActor.Assistant,
                         prompts[step].takeUnless { compression }, phases.drop(1)))
                 }
+                "tool/call", "tool/dispatch/start", "tool/dispatch/end", "tool/result", "tool/image-result" -> {
+                    val phases = event.field("callId")?.let(toolCalls::get).orEmpty()
+                    if (phases.isNotEmpty() && phases.first().key != line.key) continue
+                    add(TraceRecord(line, TraceActor.Tool, toolEvents = phases.drop(1)))
+                }
                 "assistant/message" -> add(TraceRecord(line, TraceActor.Assistant, prompts[step].takeIf { step !in requested }))
                 else -> {
                     val actor = event.traceActor() ?: if (includeRuntime) TraceActor.Runtime else continue
@@ -70,6 +77,9 @@ internal fun traceRecords(lines: List<HistoryLine>, includeRuntime: Boolean = fa
 }
 
 internal fun SessionEvent.isStoredMessage() = type == "message/committed" || type == "message/stored"
+internal fun SessionEvent.isToolLifecycle() =
+    type == "tool/call" || type == "tool/dispatch/start" || type == "tool/dispatch/end" ||
+        type == "tool/result" || type == "tool/image-result"
 
 private fun SessionEvent.traceActor(): TraceActor? = when {
     isStoredMessage() -> when (field("role")) {

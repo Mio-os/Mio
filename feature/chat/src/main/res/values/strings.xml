@@ -121,16 +121,30 @@
     <string name="chat_prompt_mode_open_binding">助手绑定页（新会话默认与出厂绑定）</string>
     <string name="chat_prompt_mode_simple_note">普通提示模式下绑定仍可保存，切换到预设模式后即生效</string>
 
-    <!-- 配置区·上下文压缩（方案 §3.3；完整配置在助手「模型配置」页，这里只是快捷入口） -->
+    <!-- 配置区·上下文压缩（与全局配置同款四项：压缩方式 / 触发比例 / 保留比例 / 压缩比） -->
     <string name="chat_config_compress">上下文压缩</string>
+    <string name="chat_config_compress_mode">压缩方式</string>
+    <string name="chat_config_compress_mode_threshold">触顶压缩</string>
+    <string name="chat_config_compress_mode_precompact">预压缩</string>
+    <string name="chat_config_compress_trigger_label">触发比例</string>
     <string name="chat_config_compress_value_percent">触发 %1$d%% · 保留 %2$d%%</string>
     <string name="chat_config_compress_trigger_off">自动压缩已关闭</string>
     <string name="chat_config_compress_ratio_label">压缩比</string>
     <string name="chat_config_compress_keep_label">保留比例</string>
     <string name="chat_config_compress_field_required">必填，请输入整数</string>
     <string name="chat_config_compress_field_out_of_range">需在 %1$d–%2$d 之间</string>
-    <string name="chat_config_compress_model_required">请先在「绑定 → 调用绑定」选择压缩模型</string>
+    <string name="chat_config_compress_model_required">未选择聊天模型，请先选择聊天模型</string>
     <string name="chat_config_compress_now">立即压缩</string>
+
+    <!-- 斜杠命令悬浮面板与回执 -->
+    <string name="chat_slash_commands_title">命令</string>
+    <string name="chat_slash_click_to_run">点击触发</string>
+    <string name="chat_slash_source_builtin">内置</string>
+    <string name="chat_slash_source_plugin">插件</string>
+    <string name="chat_slash_source_skill">技能</string>
+    <string name="chat_slash_result_copy">复制</string>
+    <string name="chat_slash_result_copied">已复制</string>
+    <string name="chat_slash_result_close">关闭</string>
 
     <!-- 配置区·记忆（#55：tile 点击跳 SessionMemoryRoute 全屏页，sheet 版已退役；页面文案在 feature:memory） -->
     <string name="chat_config_memory">记忆</string>
@@ -280,6 +294,11 @@
     <string name="chat_ask_user_custom_hint">或自己填…</string>
     <string name="chat_ask_user_confirm">确认</string>
     <string name="chat_deliverable_open">打开</string>
+    <string name="chat_file_open_external">外部打开</string>
+    <string name="chat_file_open_failed">无法打开文件</string>
+    <string name="chat_file_no_external_app">没有可打开此文件的应用</string>
+    <string name="chat_file_read_failed">文件不存在或无法读取</string>
+    <string name="chat_file_truncated_hint">文件较大，仅展示前段内容，可点右上角外部打开</string>
     <string name="chat_shell_approval_message">AI 请求在工作区的 Linux 容器内执行以下命令：</string>
     <string name="chat_shell_allow_once">仅放行此条</string>
     <string name="chat_shell_allow_process">放行本会话</string>

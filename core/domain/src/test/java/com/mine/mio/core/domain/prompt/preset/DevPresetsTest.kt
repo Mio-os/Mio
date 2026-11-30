@@ -69,7 +69,7 @@ class DevPresetsTest {
     @Test
     fun `code tool discipline is fully gated`() {
         val tools = DevPresets.createZcode().entries.first { it.identifier == "codeDiscipline" }.content
-        listOf("workenv_read_file", "workenv_glob", "workenv_bg_run", "todo_write", "search_tools", "skill", "memory_read")
+        listOf("workenv_read_file", "workenv_glob", "workenv_process", "todo_write", "search_tools", "skill", "memory_read")
             .forEach { name -> assertTrue(tools.contains("{{hasTool::$name}}"), "门禁缺失：$name") }
         val ungated = tools.lines()
             .filter { line -> TOOL_NAME_MARKERS.any { line.contains(it) } }

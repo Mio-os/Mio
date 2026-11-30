@@ -16,6 +16,7 @@ android {
 }
 
 dependencies {
+    api(project(":core:browser-core"))
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
     implementation(project(":core:tools"))

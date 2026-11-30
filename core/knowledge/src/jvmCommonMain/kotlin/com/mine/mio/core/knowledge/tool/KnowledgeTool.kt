@@ -54,6 +54,7 @@ class KnowledgeTool(
         },
         source = ToolSource.LOCAL,
         group = KNOWLEDGE_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {

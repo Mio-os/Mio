@@ -93,6 +93,15 @@ data class KernelLive(
     // 瞬态重试事实（null = 不在重试）：UI 在转圈旁显「重试 n/m · 原因」；离开等首字相位即清
     val retry: KernelRetry? = null,
     val output: AgentOutputKind? = null,
+    // 当前正在执行的可插拔钩子/阶段活动（null = 无进行中活动）。
+    val activity: KernelActivity? = null,
+)
+
+// 当前在飞回合内可插拔钩子的实时活动事实。
+data class KernelActivity(
+    val hookId: String,
+    val stage: String,
+    val label: String,
 )
 
 // 一次瞬态重试：第 attempt 次（上限 maxAttempts）+ 人话原因 + 本次退避时长。

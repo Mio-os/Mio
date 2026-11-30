@@ -35,7 +35,10 @@ class AutomationBindingsRepositoryTest {
         )
         db.repo.createWithBindings(task, overrides)
         val original = db.tasks.getValue(id).copy(
-            triggersJson = """[{"type":"rounds","everyNTurns":6}]""",
+            triggersJson = TaskSettings(
+                triggers = listOf(AutomationTrigger.Rounds(6)),
+                action = AutomationAction.MEMORY_CONSOLIDATE,
+            ).encode(kotlinx.serialization.json.Json),
             nextFireAt = 200,
             lastRunAt = 100,
             runCount = 3,
@@ -48,7 +51,8 @@ class AutomationBindingsRepositoryTest {
 
         db.repo.copyTask(id, "记忆沉淀 (副本)")
 
-        val copy = db.repo.tasks.first().single { it.id != id }
+        val copy = db.repo.tasks.first().single()
+        assertTrue(db.repo.tasks.first().none { it.id == id }, "旧内置记忆沉淀任务不再暴露在自动化列表")
         assertEquals("记忆沉淀 (副本)", copy.title)
         assertEquals(AutomationKind.USER, copy.kind)
         assertFalse(copy.enabled)

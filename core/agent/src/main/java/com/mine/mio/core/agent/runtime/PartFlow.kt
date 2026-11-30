@@ -88,7 +88,7 @@ suspend fun runToolRound(
     stats: GenerationStatsCollector,
     round: Int,
     onDelta: (List<ChatMessagePart>) -> Unit,
-    configuredReads: Set<String> = emptySet(),
+    parallelTools: Set<String> = emptySet(),
     onOutputReady: (List<RunOutputArtifact>) -> Unit = {},
 ): ToolRoundOutput {
     var roundResultChars = 0
@@ -96,12 +96,13 @@ suspend fun runToolRound(
     // 视觉通道延迟追尾：同一轮多工具并发时，全部 tool 结果必须紧挨着 assistant(tool_calls) 连续排完，
     // 否则在两条 tool 之间插 user 图片消息会触发 OpenAI/Claude/Gemini 400。
     val pendingImageMessages = mutableListOf<PromptMessage>()
+    val pendingHookContexts = mutableListOf<String>()
     val outcomes = mutableListOf<AgentToolOutcome>()
     val completed = runToolCalls(
         toolDispatcher,
         toolCalls,
         identity.copy(toolRound = round),
-        configuredReads = configuredReads,
+        parallelTools = parallelTools,
     ) { (call, result, elapsed) ->
         stats.onToolRun(elapsed)
         if (ProbeGate.ON) {
@@ -144,12 +145,20 @@ suspend fun runToolRound(
         // 错误结果同样回填 tool 消息并继续：让模型看到错误文本自纠重试；
         // toolName 单列：Gemini 的 functionResponse.name 要函数名而非调用 id
         toolMessages += PromptMessage("tool", listOf(result.text), toolCallId = call.id, toolName = call.name)
+        if (result.additionalContexts.isNotEmpty()) {
+            pendingHookContexts += result.additionalContexts.map { "[${call.name}] $it" }
+        }
         if (result.modelImages.isNotEmpty()) {
             pendingImageMessages += PromptMessage(
                 role = "user",
                 texts = listOf("（${call.name} 返回的图片）"),
                 images = result.modelImages.map { PromptImage(it) },
             )
+        }
+    }
+    if (pendingHookContexts.isNotEmpty()) {
+        com.mine.mio.core.domain.lifecycle.RuntimeReminderEnvelope.wrapParts(pendingHookContexts)?.let { text ->
+            toolMessages += PromptMessage(role = "user", texts = listOf(text))
         }
     }
     toolMessages += pendingImageMessages

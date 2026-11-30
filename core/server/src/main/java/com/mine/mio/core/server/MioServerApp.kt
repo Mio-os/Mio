@@ -6,6 +6,7 @@ import com.mine.mio.core.server.api.ServerInfoResponse
 import com.mine.mio.core.server.api.ServerProtocol
 import com.mine.mio.core.server.routes.installAssetRoutes
 import com.mine.mio.core.server.routes.installCoreRoutes
+import com.mine.mio.core.server.routes.installFileRoutes
 import com.mine.mio.core.server.routes.installKnowledgeAndMemoryRoutes
 import com.mine.mio.core.server.routes.installMediaRoutes
 import com.mine.mio.core.server.routes.installOpsAndPluginRoutes
@@ -32,6 +33,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
@@ -52,6 +54,32 @@ fun Application.installMioServer(
     }
     services.videoGeneration?.let { videos ->
         bridgeScope.launch { videos.tasks.drop(1).collect { eventBus.invalidate(InvalidateScopes.VIDEO_GEN) } }
+    }
+    services.automations?.let { automations ->
+        bridgeScope.launch {
+            automations.tasks.drop(1).distinctUntilChanged().collect {
+                eventBus.invalidate(InvalidateScopes.AUTOMATIONS)
+            }
+        }
+        bridgeScope.launch {
+            automations.runChanges.collect { eventBus.invalidate(InvalidateScopes.AUTOMATIONS) }
+        }
+    }
+    services.automationDeliveries?.let { deliveries ->
+        bridgeScope.launch {
+            deliveries.updatedSessions.collect { sessionId ->
+                eventBus.invalidate(InvalidateScopes.AUTOMATION_DELIVERIES, sessionId)
+                eventBus.invalidate(InvalidateScopes.MESSAGES, sessionId)
+                eventBus.invalidate(InvalidateScopes.AUTOMATIONS)
+            }
+        }
+    }
+    services.pluginRuntimeStatus?.let { statusProvider ->
+        bridgeScope.launch {
+            statusProvider.statuses.drop(1).distinctUntilChanged().collect {
+                eventBus.invalidate(InvalidateScopes.PLUGINS)
+            }
+        }
     }
     monitor.subscribe(ApplicationStopped) {
         sessionBridge.close()
@@ -75,10 +103,12 @@ fun Application.installMioServer(
                     ServerInfoResponse(
                         nodeId = config.nodeId,
                         name = config.nodeName,
-                        osName = System.getProperty("os.name").orEmpty(),
+                        osName = config.osName.ifBlank { System.getProperty("os.name").orEmpty() },
                         arch = System.getProperty("os.arch").orEmpty(),
                         protocolVersion = ServerProtocol.VERSION,
                         capabilities = config.capabilities,
+                        platform = config.platform.wire,
+                        runtimeMode = config.runtimeMode.wire,
                     ),
                 )
             }
@@ -88,6 +118,7 @@ fun Application.installMioServer(
             installKnowledgeAndMemoryRoutes(services, eventBus)
             installAssetRoutes(services, eventBus)
             installMediaRoutes(services, auth, eventBus)
+            installFileRoutes(services)
             installPlatformRoutes(services, eventBus)
             installOpsAndPluginRoutes(services, eventBus)
             installVoiceAndCreationRoutes(services, eventBus)

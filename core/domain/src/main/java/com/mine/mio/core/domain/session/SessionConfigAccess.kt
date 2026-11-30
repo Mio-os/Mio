@@ -60,6 +60,14 @@ class SessionConfigAccess(
         update(owner) { it.withRunMode(mode) }
     suspend fun setFlow(owner: SessionConfigOwner, id: String) = update(owner) { it.withFlowId(id) }
     suspend fun setCompressModel(owner: SessionConfigOwner, id: String) = update(owner) { it.withCompressModel(id) }
+    suspend fun setCompressPrecompact(owner: SessionConfigOwner, precompact: Boolean) =
+        update(owner) { it.withCompressPrecompact(precompact) }
+    suspend fun setCompressTrigger(owner: SessionConfigOwner, percent: Int) =
+        update(owner) { it.withCompressTrigger(percent) }
+    suspend fun setCompressKeep(owner: SessionConfigOwner, percent: Int) =
+        update(owner) { it.withCompressKeep(percent) }
+    suspend fun setCompressRatio(owner: SessionConfigOwner, ratio: Int) =
+        update(owner) { it.withCompressRatio(ratio) }
     suspend fun setCompressParams(owner: SessionConfigOwner, ratio: Int, keep: Int) =
         update(owner) { it.withCompressParams(ratio, keep) }
 

@@ -204,15 +204,20 @@ internal class SessionLiveBridge(
         )
     }
 
-    suspend fun resolveApproval(sessionId: String, requestId: String, allow: Boolean): Boolean {
+    suspend fun resolveApproval(
+        sessionId: String,
+        requestId: String,
+        allow: Boolean,
+        rememberPattern: String? = null,
+    ): Boolean {
         val existing = entries[sessionId]?.interaction
         if (existing != null) {
-            existing.resolveApproval(requestId, allow)
+            existing.resolveApproval(requestId, allow, rememberPattern)
             return true
         }
         val temporary = services.agentInteractions?.attach(sessionId) ?: return false
         return try {
-            temporary.resolveApproval(requestId, allow)
+            temporary.resolveApproval(requestId, allow, rememberPattern)
             true
         } finally {
             temporary.close()

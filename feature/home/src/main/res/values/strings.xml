@@ -9,11 +9,57 @@
     <!-- 主页（Home）·品牌标题（品牌名，不可翻译） -->
     <string name="home_title" translatable="false">Mio</string>
 
-    <!-- 主页（Home）·统计面板 -->
+    <!-- 时间范围 -->
+    <string name="home_range_today">今日</string>
+    <string name="home_range_7d">7天</string>
+    <string name="home_range_30d">30天</string>
+    <string name="home_range_all">累计</string>
+
+    <!-- 用量总览 -->
     <string name="home_stats_today_usage">今日用量</string>
+    <string name="home_stats_7d_usage">近 7 天用量</string>
+    <string name="home_stats_30d_usage">近 30 天用量</string>
+    <string name="home_stats_all_usage">累计用量</string>
     <string name="home_stats_token_unit">tokens</string>
-    <string name="home_stats_total_prefix">累计</string>
-    <string name="home_stats_today_messages">今日消息</string>
-    <string name="home_stats_total_messages">累计消息</string>
+    <string name="home_stats_input">输入</string>
+    <string name="home_stats_output">输出</string>
+    <string name="home_stats_cache">缓存</string>
+    <string name="home_stats_messages">消息</string>
+    <string name="home_stats_requests">请求</string>
+    <string name="home_stats_speed">均速</string>
+    <string name="home_stats_ttft">首字</string>
     <string name="home_stats_placeholder">--</string>
+
+    <!-- 每日趋势 -->
+    <string name="home_trend_title">每日趋势</string>
+    <string name="home_trend_tokens">Token</string>
+    <string name="home_trend_messages">消息</string>
+    <string name="home_trend_msg_unit">条</string>
+
+    <!-- 构成排行 -->
+    <string name="home_breakdown_title">用量分布</string>
+    <string name="home_breakdown_assistant">按助手</string>
+    <string name="home_breakdown_model">按模型</string>
+    <string name="home_breakdown_expand">展开全部 (%1$d)</string>
+    <string name="home_breakdown_collapse">收起</string>
+    <string name="home_breakdown_msg_req">%1$s 消息 · %2$s 请求</string>
+    <string name="home_breakdown_req_only">%1$s 请求</string>
+    <string name="home_empty">暂无</string>
+
+    <!-- 应用与节点概况 -->
+    <string name="home_app_info_title">应用概况</string>
+    <string name="home_app_active_days">使用天数</string>
+    <string name="home_app_launches">启动次数</string>
+    <string name="home_app_sessions">累计会话</string>
+    <string name="home_app_assets">助手与模型</string>
+    <string name="home_app_days_value">%1$d 天</string>
+    <string name="home_app_node_days">节点 %1$d 天</string>
+    <string name="home_app_times_value">%1$s 次</string>
+    <string name="home_app_live_sessions">现存 %1$d 主 · %2$d 子</string>
+    <string name="home_app_assets_value">%1$d / %2$d</string>
+    <string name="home_app_providers_sub">%1$d 个提供商</string>
+    <string name="home_app_node_local">本机</string>
+    <string name="home_app_first_used">始于 %1$s</string>
+    <string name="home_app_model_time">模型 %1$s</string>
+    <string name="home_app_tool_time">工具 %1$s</string>
 </resources>

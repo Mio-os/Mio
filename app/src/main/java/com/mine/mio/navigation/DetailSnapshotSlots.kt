@@ -64,4 +64,5 @@ class DetailSnapshotSlots internal constructor(internal val automationScope: Aut
     internal val intervention = mutableStateOf<Pair<com.mine.mio.feature.chat.navigation.InterventionStepRoute, com.mine.mio.core.model.SessionConfig>?>(null)
     val automationTask = mutableStateOf<AutomationTask?>(null)
     val automationDraftEditor = mutableStateOf<com.mine.mio.feature.automation.AutomationEditorViewModel?>(null)
+    val traceRecord = mutableStateOf<Pair<String, com.mine.mio.core.domain.session.TraceRecord>?>(null)
 }

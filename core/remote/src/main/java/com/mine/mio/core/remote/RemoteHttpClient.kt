@@ -30,6 +30,12 @@ class RemoteApiException(
     val retryable: Boolean = false,
 ) : IOException("HTTP $statusCode [$code]: $message")
 
+sealed interface RemoteFileDownloadResult {
+    data object NotFound : RemoteFileDownloadResult
+    data object NotModified : RemoteFileDownloadResult
+    data class Downloaded(val bytes: Long, val etag: String?) : RemoteFileDownloadResult
+}
+
 class RemoteHttpClient(
     val profile: ServerNodeProfile,
     baseClient: OkHttpClient = defaultClient(),
@@ -202,6 +208,50 @@ class RemoteHttpClient(
         resp.use {
             if (!it.isSuccessful) throw parseError(it)
             it.body.bytes()
+        }
+    }
+
+    suspend fun downloadToFile(
+        path: String,
+        dest: java.io.File,
+        ifNoneMatch: String? = null,
+    ): RemoteFileDownloadResult = withContext(Dispatchers.IO) {
+        val reqBuilder = newRequestBuilder(path).get()
+        if (!ifNoneMatch.isNullOrBlank()) {
+            reqBuilder.header("If-None-Match", ifNoneMatch)
+        }
+        val resp = streamClient.newCall(reqBuilder.build()).awaitResponse()
+        resp.use {
+            when (it.code) {
+                304 -> return@withContext RemoteFileDownloadResult.NotModified
+                404, 403 -> return@withContext RemoteFileDownloadResult.NotFound
+            }
+            if (!it.isSuccessful) throw parseError(it)
+            dest.parentFile?.mkdirs()
+            val tmp = java.io.File(dest.parentFile, ".tmp_${dest.name}_${System.nanoTime()}")
+            var total = 0L
+            try {
+                tmp.outputStream().use { output ->
+                    it.body.byteStream().use { input ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val read = input.read(buf)
+                            if (read <= 0) break
+                            output.write(buf, 0, read)
+                            total += read
+                        }
+                    }
+                }
+                if (dest.exists()) dest.delete()
+                if (!tmp.renameTo(dest)) {
+                    tmp.copyTo(dest, overwrite = true)
+                    tmp.delete()
+                }
+                RemoteFileDownloadResult.Downloaded(total, it.header("ETag"))
+            } catch (t: Throwable) {
+                tmp.delete()
+                throw t
+            }
         }
     }
 

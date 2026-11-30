@@ -33,6 +33,12 @@ data class TaskAgentSpec(
     val onToolResult: ((com.mine.mio.core.model.ToolResultContent) -> Unit)? = null,
     val toolsForStep: (suspend (Int) -> List<Tool>)? = null,
     val prepareMessages: (suspend (List<PromptMessage>, Set<String>) -> List<PromptMessage>)? = null,
+    // 步级/请求级统一钩子总线：默认空放行；传入时与主循环共用 pre-step / request / request-error / post-step / turn-stopping 语义。
+    val hooks: com.mine.mio.core.domain.tool.AgentHookBus = com.mine.mio.core.domain.tool.AgentHookBus.EMPTY,
+    // Stop 钩子同轮续跑上限（对齐 AgentLoop.DEFAULT_MAX_STOP_CONTINUATIONS = 3）。
+    val maxStopContinuations: Int = 3,
+    // 连续只读/并行工具段并发度上限（对齐 ToolBatch.DEFAULT_TOOL_CONCURRENCY = 6）。
+    val toolConcurrency: Int = 6,
 )
 
 // 过程可见态事件：步始（双 null）/ 工具起跑（名非空结果 null）/ 工具结果（双非空）

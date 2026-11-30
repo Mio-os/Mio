@@ -4,32 +4,63 @@ import com.mine.mio.core.designsystem.component.AppSnackbarNotice
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.repository.AssistantRepository
+import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.MemoryRepository
+import com.mine.mio.core.domain.repository.ModelRepository
+import com.mine.mio.core.domain.repository.PresetRepository
+import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.model.MEMORY_PRESET_ID
 import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryFile
 import com.mine.mio.core.model.MemoryScope
+import com.mine.mio.core.model.MemoryScopeType
 import com.mine.mio.core.model.MemoryWriteResult
+import com.mine.mio.core.model.ModelInfo
+import com.mine.mio.core.model.SessionConfig
+import com.mine.mio.core.model.TavernPreset
+import com.mine.mio.core.model.chatSelectable
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+// 当前作用域（全局 / 助手 / 会话）的记忆自动提取配置态。
+data class MemoryExtractionSettingsUiState(
+    val autoExtract: Boolean = false,
+    val modelId: String = "",
+    val modelName: String? = null,
+    val presetId: String = MEMORY_PRESET_ID,
+    val presetName: String? = null,
+    val chatModels: List<ModelInfo> = emptyList(),
+    val presets: List<TavernPreset> = emptyList(),
+)
+
 // 记忆页 VM：scope 参数化单 VM，全局/助手/会话三薄壳共用，bind 决定当前域。
-// bind 切域 = flatMapLatest 重订；文件操作使用当前绑定域。
+// bind 切域 = flatMapLatest 重订；文件操作与自动提取配置均使用当前绑定域。
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScopedMemoryViewModel(
     private val memoryRepo: MemoryRepository,
+    private val configRepo: ConfigRepository? = null,
+    private val assistantRepo: AssistantRepository? = null,
+    private val sessionRepo: SessionRepository? = null,
+    private val modelRepo: ModelRepository? = null,
+    private val presetRepo: PresetRepository? = null,
 ) : ViewModel() {
 
     private val scope = MutableStateFlow<MemoryScope?>(null)
+    private val configRevision = MutableStateFlow(0)
     private val _loaded = MutableStateFlow(false)
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
 
@@ -81,6 +112,77 @@ class ScopedMemoryViewModel(
     // 一次性提示（新建重名 / 写结果），UI 消费后清空
     private val _message = MutableStateFlow<AppSnackbarNotice?>(null)
     val message: StateFlow<AppSnackbarNotice?> = _message.asStateFlow()
+
+    // 当前绑定作用域的记忆自动提取配置（全局 / 助手 / 会话同构读写）
+    private val scopedConfig: Flow<SessionConfig?> = combine(scope, configRevision) { s, _ -> s }
+        .flatMapLatest { s -> observeScopeConfig(s) }
+
+    val extractionSettings: StateFlow<MemoryExtractionSettingsUiState?> = combine(
+        scopedConfig,
+        modelRepo?.models ?: flowOf(emptyList()),
+        presetRepo?.presets ?: flowOf(emptyList()),
+    ) { config, models, presets ->
+        config?.let {
+            val chatModels = models.chatSelectable()
+            MemoryExtractionSettingsUiState(
+                autoExtract = it.memoryAutoExtract,
+                modelId = it.memoryExtractModelId,
+                modelName = models.firstOrNull { m -> m.id == it.memoryExtractModelId }?.displayName,
+                presetId = it.memoryExtractPresetId,
+                presetName = presets.firstOrNull { p -> p.id == it.memoryExtractPresetId }?.name,
+                chatModels = chatModels,
+                presets = presets,
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private fun observeScopeConfig(s: MemoryScope?): Flow<SessionConfig?> = when (s?.type) {
+        null -> flowOf(null)
+        MemoryScopeType.GLOBAL -> configRepo?.observeGlobal() ?: flowOf(null)
+        MemoryScopeType.ASSISTANT -> {
+            val repo = assistantRepo ?: return flowOf(null)
+            flow { emit(repo.assistantConfig(s.id)) }
+        }
+        MemoryScopeType.SESSION -> sessionRepo?.observeById(s.id)?.map { session ->
+            when {
+                session == null -> null
+                session.config != null -> session.config
+                else -> assistantRepo?.assistantConfig(session.assistantId) ?: SessionConfig()
+            }
+        } ?: flowOf(null)
+    }
+
+    fun onAutoExtractToggle(enabled: Boolean) {
+        updateScopeConfig { it.copy(memoryAutoExtract = enabled) }
+    }
+
+    fun onExtractModelSelect(modelId: String) {
+        updateScopeConfig { it.copy(memoryExtractModelId = modelId) }
+    }
+
+    fun onExtractPresetSelect(presetId: String) {
+        updateScopeConfig { it.copy(memoryExtractPresetId = presetId) }
+    }
+
+    private fun updateScopeConfig(transform: (SessionConfig) -> SessionConfig) {
+        val s = scope.value ?: return
+        viewModelScope.launch {
+            when (s.type) {
+                MemoryScopeType.GLOBAL -> configRepo?.updateGlobal(transform)
+                MemoryScopeType.ASSISTANT -> {
+                    val repo = assistantRepo ?: return@launch
+                    repo.updateAssistantConfig(s.id, transform)
+                    configRevision.value++
+                }
+                MemoryScopeType.SESSION -> {
+                    val repo = sessionRepo ?: return@launch
+                    val session = repo.getById(s.id) ?: return@launch
+                    val fallback = session.config ?: assistantRepo?.assistantConfig(session.assistantId) ?: SessionConfig()
+                    repo.updateConfig(s.id) { current -> transform(current ?: fallback) }
+                }
+            }
+        }
+    }
 
     // 薄壳唯一接线：绑定域（同值去重，换域重订并清旧域拖拽等待态）
     fun bind(scope: MemoryScope) {

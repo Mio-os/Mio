@@ -14,8 +14,11 @@ const val COMPRESS_TRIGGER_PERCENT_MIN = 50
 const val COMPRESS_TRIGGER_PERCENT_MAX = 95
 const val COMPRESS_TRIGGER_PERCENT_STEP = 5
 
-// 切到「自动」时的默认触发档（OFF=手动，>0=自动）
+// 默认触发比例档位（75%）；兼容旧库落盘 0 时统一回落本默认档。
 const val DEFAULT_COMPRESS_TRIGGER_PERCENT = 75
+
+fun effectiveCompressTriggerPercent(configured: Int): Int =
+    if (configured <= COMPRESS_TRIGGER_PERCENT_OFF) DEFAULT_COMPRESS_TRIGGER_PERCENT else configured
 
 // 自动压缩·保留比例的可选范围与默认档（各面共用口径，不得自写数字）
 const val COMPRESS_KEEP_PERCENT_MIN = 5
@@ -68,11 +71,13 @@ data class Assistant(
     // 绑定的生图模型 id（软引用，"" = 未绑定；generate_image 工具据此解析）
     val imageModelId: String = "",
     val advancedImageProfileId: String = "",
-    // ---- 自动压缩 ----
-    // 压缩模型 id 的新会话默认值（软引用，"" = 未配置 ⇒ 压缩整体不可用）；运行期读会话快照，禁止直读
+    // ---- 上下文压缩 ----
+    // 压缩模型 id（软引用，"" = 留空默认复用当前聊天模型；指定后优先使用该模型）；运行期读会话快照
     val compressModelId: String = "",
-    // 自动压缩触发比例：越过「聊天模型窗口 × 本值%」动作一次（滞回）；0 = 关闭自动
-    val compressTriggerPercent: Int = COMPRESS_TRIGGER_PERCENT_OFF,
+    // 压缩方式：true = 后台预压缩（预热区静默预热、到线秒切）；false = 触顶压缩（到线同步压缩）
+    val compressPrecompact: Boolean = true,
+    // 触发比例：越过「聊天模型窗口 × 本值%」动作一次（滞回）
+    val compressTriggerPercent: Int = DEFAULT_COMPRESS_TRIGGER_PERCENT,
     // 折叠策略：压完保留本次实际上下文的百分之几作为原文（手动/自动共用）
     val compressKeepPercent: Int = DEFAULT_COMPRESS_KEEP_PERCENT,
     // 压缩比：折叠区 ÷ 本值 = 摘要目标；越界由 CompressionPlanner 夹取

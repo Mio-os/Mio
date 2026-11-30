@@ -22,6 +22,7 @@ import com.mine.mio.feature.chat.attachments.discardPendingFile
 import com.mine.mio.feature.chat.attachments.importContentUris
 import com.mine.mio.feature.chat.attachments.listInAppDocuments
 import com.mine.mio.feature.chat.attachments.listInAppImages
+import com.mine.mio.core.domain.repository.AttachmentRepository
 import com.mine.mio.core.domain.repository.MediaRepository
 import org.koin.compose.koinInject
 import kotlinx.coroutines.CancellationException
@@ -43,6 +44,7 @@ internal fun AttachSheet(
     val pickers = rememberAttachPickers(onPicked = onPicked, onDismiss = onDismiss)
     val context = LocalContext.current
     val media = koinInject<MediaRepository>()
+    val attachments = koinInject<AttachmentRepository>()
     val scope = rememberCoroutineScope()
     var showInApp by remember { mutableStateOf(false) }
     var inAppFiles by remember { mutableStateOf<List<InAppFile>>(emptyList()) }
@@ -62,7 +64,14 @@ internal fun AttachSheet(
                 } catch (_: Exception) {
                     emptyList()
                 }
-                inAppFiles = images + listInAppDocuments(context)
+                val docs = try {
+                    listInAppDocuments(attachments)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                inAppFiles = images + docs
                 showInApp = true
             }
         },

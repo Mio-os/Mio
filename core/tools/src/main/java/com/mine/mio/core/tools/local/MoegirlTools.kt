@@ -89,6 +89,7 @@ private class MoegirlSearchTool(private val http: OkHttpClient) : Tool {
         },
         source = ToolSource.LOCAL,
         group = MOEGIRL_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
@@ -147,6 +148,7 @@ private class MoegirlPageTool(private val http: OkHttpClient) : Tool {
         },
         source = ToolSource.LOCAL,
         group = MOEGIRL_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
@@ -200,6 +202,7 @@ private class MoegirlSectionsTool(private val http: OkHttpClient) : Tool {
         },
         source = ToolSource.LOCAL,
         group = MOEGIRL_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {

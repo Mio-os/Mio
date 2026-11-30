@@ -29,6 +29,10 @@ data class ToolCallContext(
     val userMessageId: String? = null,
     val comfyOffer: com.mine.mio.core.comfy.ComfyOffer? = null,
     val acceptsRequiredReceipts: Boolean = false,
+    val assistantId: String? = null,
+    val runId: String? = null,
+    val offeredToolNames: Set<String>? = null,
+    val maxPermissionMode: com.mine.mio.core.model.SessionPermission? = null,
 ) {
     val runtimeConfig get() = context.overrideConfig
 }

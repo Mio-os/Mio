@@ -13,9 +13,11 @@ data class SessionConfig(
     val worldBookGroupIds: List<String> = emptyList(),
     val regexEnabled: Boolean = true,
     val regexGroupIds: List<String> = emptyList(),
-    // ---- 压缩四件（快照后互不相扰） ----
+    // ---- 压缩配置（快照后互不相扰） ----
     val compressModelId: String = "",
-    val compressTriggerPercent: Int = COMPRESS_TRIGGER_PERCENT_OFF,
+    // true = 预压缩（后台预热到线秒切），false = 触顶压缩（到线同步压缩）
+    val compressPrecompact: Boolean = true,
+    val compressTriggerPercent: Int = DEFAULT_COMPRESS_TRIGGER_PERCENT,
     val compressKeepPercent: Int = DEFAULT_COMPRESS_KEEP_PERCENT,
     // 压缩比：折叠区 ÷ 本值 = 摘要目标
     val compressRatio: Int = DEFAULT_COMPRESS_RATIO,
@@ -34,9 +36,13 @@ data class SessionConfig(
     val workspaceContext: Boolean = false,
     val workspaceBindingId: String = "",
     val workspaceCwd: String = DEFAULT_WORKSPACE_CWD,
-    // ---- 记忆（2026-11-09 v2 退役三级开关与全局沉淀模型：启停 = 自动化页「记忆沉淀」任务的
-    // Switch；沉淀模型 = 任务三件套的 modelId 绑定；旧 JSON 行的 memoryAuto/memoryModelId 键被
-    // ignoreUnknownKeys 静默丢弃）----
+    // ---- 记忆提取（提示词完全由绑定预设承载，零硬编码提示词、零隐式注入）----
+    // 开关：开后在主会话每轮提交完成后由后台钩子按游标增量提取记忆。
+    val memoryAutoExtract: Boolean = false,
+    // 提取用模型（空 = 复用当前聊天模型）。
+    val memoryExtractModelId: String = "",
+    // 提取用预设（默认内置记忆预设 builtin_memory，用户可在预设页自由编辑）。
+    val memoryExtractPresetId: String = MEMORY_PRESET_ID,
     val videoProfileId: String = "",
     val runInterventions: List<RunIntervention> = emptyList(),
 ) {
@@ -51,6 +57,7 @@ data class SessionConfig(
             regexEnabled = config.regexEnabled,
             regexGroupIds = config.regexGroupIds,
             compressModelId = config.compressModelId,
+            compressPrecompact = config.compressPrecompact,
             compressTriggerPercent = config.compressTriggerPercent,
             compressKeepPercent = config.compressKeepPercent,
             compressRatio = config.compressRatio,
@@ -74,6 +81,7 @@ data class SessionConfig(
             regexEnabled = a.regexEnabled,
             regexGroupIds = a.regexGroupIds,
             compressModelId = a.compressModelId,
+            compressPrecompact = a.compressPrecompact,
             compressTriggerPercent = a.compressTriggerPercent,
             compressKeepPercent = a.compressKeepPercent,
             compressRatio = a.compressRatio,

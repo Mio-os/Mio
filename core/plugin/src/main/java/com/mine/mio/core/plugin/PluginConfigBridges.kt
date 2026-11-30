@@ -15,149 +15,117 @@ import com.mine.mio.core.domain.tool.PluginUsageStatsDto
 import com.mine.mio.core.domain.tool.PluginUserProfileDto
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
-import kotlinx.serialization.json.Json
 
-// Batch C 权限门控桥（settings / stats / providers / models.write / mcp）。
+// Batch C 权限门控桥（settings / stats / providers / models.write / mcp），基于 PluginBridgeGroup 单源声明。
 internal object PluginConfigBridges {
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = PluginBridgeCodec.json
 
-    fun forPlugin(manifest: PluginManifest, api: PluginConfigAndProviderApi?): Map<String, PluginBridge> {
-        if (api == null) return emptyMap()
-        val perms = manifest.permissions.toSet()
-        return buildMap {
-            if (PluginPermission.SETTINGS_READ.key in perms) {
-                put("__mio_settings_profile", PluginBridge { json.encodeToString(PluginUserProfileDto.serializer(), api.getUserProfile()) })
-                put("__mio_settings_global", PluginBridge { json.encodeToString(PluginGlobalConfigDto.serializer(), api.getGlobalConfig()) })
-                put("__mio_settings_selection", PluginBridge { json.encodeToString(PluginSelectionDto.serializer(), api.getSelection()) })
-                put("__mio_settings_theme", PluginBridge { json.encodeToString(PluginThemeDto.serializer(), api.getTheme()) })
-            }
-            if (PluginPermission.SETTINGS_WRITE.key in perms) {
-                put("__mio_settings_update_profile", PluginBridge { args ->
-                    val dto = decodeReq<PluginUserProfileDto>(args.getOrNull(0), "mio.settings.updateUserProfile")
-                    json.encodeToString(PluginUserProfileDto.serializer(), api.updateUserProfile(dto))
-                })
-                put("__mio_settings_update_global", PluginBridge { args ->
-                    val dto = decodeReq<PluginGlobalConfigDto>(args.getOrNull(0), "mio.settings.updateGlobalConfig")
-                    json.encodeToString(PluginGlobalConfigDto.serializer(), api.updateGlobalConfig(dto))
-                })
-                put("__mio_settings_select", PluginBridge { args ->
-                    val dto = decodeReq<PluginSelectionDto>(args.getOrNull(0), "mio.settings.select")
-                    json.encodeToString(PluginSelectionDto.serializer(), api.updateSelection(dto))
-                })
-            }
-            if (PluginPermission.STATS_READ.key in perms) {
-                put("__mio_stats_usage", PluginBridge { json.encodeToString(PluginUsageStatsDto.serializer(), api.getUsageStats()) })
-                put("__mio_stats_storage", PluginBridge { json.encodeToString(PluginStorageStatsDto.serializer(), api.getStorageStats()) })
-                put("__mio_stats_jobs", PluginBridge {
-                    json.encodeToString(ListSerializer(PluginBackgroundJobDto.serializer()), api.listBackgroundJobs())
-                })
-            }
-            if (PluginPermission.PROVIDERS_READ.key in perms) {
-                put("__mio_providers_list", PluginBridge {
-                    json.encodeToString(ListSerializer(PluginProviderDto.serializer()), api.listProviders())
-                })
-                put("__mio_providers_get", PluginBridge { args ->
-                    val id = req(args, 0, "mio.providers.get", "id")
-                    json.encodeToString(PluginProviderDto.serializer().nullable, api.getProvider(id))
-                })
-            }
-            if (PluginPermission.PROVIDERS_WRITE.key in perms) {
-                put("__mio_providers_upsert", PluginBridge { args ->
-                    val dto = decodeReq<PluginProviderDto>(args.getOrNull(0), "mio.providers.upsert")
-                    json.encodeToString(PluginProviderDto.serializer(), api.upsertProvider(dto))
-                })
-                put("__mio_providers_delete", PluginBridge { args ->
-                    val id = req(args, 0, "mio.providers.delete", "id")
-                    if (api.deleteProvider(id)) "true" else "false"
-                })
-                put("__mio_models_upsert", PluginBridge { args ->
-                    val dto = decodeReq<PluginModelWriteDto>(args.getOrNull(0), "mio.models.upsert")
-                    json.encodeToString(PluginModelSummary.serializer(), api.upsertModel(dto))
-                })
-                put("__mio_models_delete", PluginBridge { args ->
-                    val id = req(args, 0, "mio.models.delete", "id")
-                    if (api.deleteModel(id)) "true" else "false"
-                })
-            }
-            if (PluginPermission.MCP_READ.key in perms) {
-                put("__mio_mcp_list", PluginBridge {
-                    json.encodeToString(ListSerializer(PluginMcpServerDto.serializer()), api.listMcpServers())
-                })
-                put("__mio_mcp_get", PluginBridge { args ->
-                    val id = req(args, 0, "mio.mcp.get", "id")
-                    json.encodeToString(PluginMcpServerDto.serializer().nullable, api.getMcpServer(id))
-                })
-            }
-            if (PluginPermission.MCP_WRITE.key in perms) {
-                put("__mio_mcp_upsert", PluginBridge { args ->
-                    val dto = decodeReq<PluginMcpServerDto>(args.getOrNull(0), "mio.mcp.upsert")
-                    json.encodeToString(PluginMcpServerDto.serializer(), api.upsertMcpServer(dto))
-                })
-                put("__mio_mcp_delete", PluginBridge { args ->
-                    val id = req(args, 0, "mio.mcp.delete", "id")
-                    if (api.deleteMcpServer(id)) "true" else "false"
-                })
-            }
-        }
-    }
+    private fun groupsFor(api: PluginConfigAndProviderApi?): List<PluginBridgeGroup> = listOf(
+        PluginBridgeGroup(
+            namespace = "settings",
+            methods = listOf(
+                PluginBridgeMethod("userProfile", "__mio_settings_profile", PluginPermission.SETTINGS_READ.key, PluginBridgeArgMode.NONE,
+                    handler = PluginBridge { json.encodeToString(PluginUserProfileDto.serializer(), checkNotNull(api).getUserProfile()) }),
+                PluginBridgeMethod("globalConfig", "__mio_settings_global", PluginPermission.SETTINGS_READ.key, PluginBridgeArgMode.NONE,
+                    handler = PluginBridge { json.encodeToString(PluginGlobalConfigDto.serializer(), checkNotNull(api).getGlobalConfig()) }),
+                PluginBridgeMethod("selection", "__mio_settings_selection", PluginPermission.SETTINGS_READ.key, PluginBridgeArgMode.NONE,
+                    handler = PluginBridge { json.encodeToString(PluginSelectionDto.serializer(), checkNotNull(api).getSelection()) }),
+                PluginBridgeMethod("theme", "__mio_settings_theme", PluginPermission.SETTINGS_READ.key, PluginBridgeArgMode.NONE,
+                    handler = PluginBridge { json.encodeToString(PluginThemeDto.serializer(), checkNotNull(api).getTheme()) }),
+                PluginBridgeMethod("updateUserProfile", "__mio_settings_update_profile", PluginPermission.SETTINGS_WRITE.key, PluginBridgeArgMode.JSON_OBJECT,
+                    handler = PluginBridge { args ->
+                        val dto = PluginBridgeCodec.decodeRequired<PluginUserProfileDto>(args.getOrNull(0), "mio.settings.updateUserProfile")
+                        json.encodeToString(PluginUserProfileDto.serializer(), checkNotNull(api).updateUserProfile(dto))
+                    }),
+                PluginBridgeMethod("updateGlobalConfig", "__mio_settings_update_global", PluginPermission.SETTINGS_WRITE.key, PluginBridgeArgMode.JSON_OBJECT,
+                    handler = PluginBridge { args ->
+                        val dto = PluginBridgeCodec.decodeRequired<PluginGlobalConfigDto>(args.getOrNull(0), "mio.settings.updateGlobalConfig")
+                        json.encodeToString(PluginGlobalConfigDto.serializer(), checkNotNull(api).updateGlobalConfig(dto))
+                    }),
+                PluginBridgeMethod("select", "__mio_settings_select", PluginPermission.SETTINGS_WRITE.key, PluginBridgeArgMode.JSON_OBJECT,
+                    handler = PluginBridge { args ->
+                        val dto = PluginBridgeCodec.decodeRequired<PluginSelectionDto>(args.getOrNull(0), "mio.settings.select")
+                        json.encodeToString(PluginSelectionDto.serializer(), checkNotNull(api).updateSelection(dto))
+                    }),
+            ),
+        ),
+        PluginBridgeGroup(
+            namespace = "stats",
+            methods = listOf(
+                PluginBridgeMethod("usage", "__mio_stats_usage", PluginPermission.STATS_READ.key, PluginBridgeArgMode.NONE,
+                    handler = PluginBridge { json.encodeToString(PluginUsageStatsDto.serializer(), checkNotNull(api).getUsageStats()) }),
+                PluginBridgeMethod("storage", "__mio_stats_storage", PluginPermission.STATS_READ.key, PluginBridgeArgMode.NONE,
+                    handler = PluginBridge { json.encodeToString(PluginStorageStatsDto.serializer(), checkNotNull(api).getStorageStats()) }),
+                PluginBridgeMethod("jobs", "__mio_stats_jobs", PluginPermission.STATS_READ.key, PluginBridgeArgMode.NONE,
+                    handler = PluginBridge { json.encodeToString(ListSerializer(PluginBackgroundJobDto.serializer()), checkNotNull(api).listBackgroundJobs()) }),
+            ),
+        ),
+        PluginBridgeGroup(
+            namespace = "providers",
+            methods = listOf(
+                PluginBridgeMethod("list", "__mio_providers_list", PluginPermission.PROVIDERS_READ.key, PluginBridgeArgMode.NONE,
+                    handler = PluginBridge { json.encodeToString(ListSerializer(PluginProviderDto.serializer()), checkNotNull(api).listProviders()) }),
+                PluginBridgeMethod("get", "__mio_providers_get", PluginPermission.PROVIDERS_READ.key, PluginBridgeArgMode.STRING_ARGS,
+                    handler = PluginBridge { args ->
+                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.providers.get", "id")
+                        json.encodeToString(PluginProviderDto.serializer().nullable, checkNotNull(api).getProvider(id))
+                    }),
+                PluginBridgeMethod("upsert", "__mio_providers_upsert", PluginPermission.PROVIDERS_WRITE.key, PluginBridgeArgMode.JSON_OBJECT,
+                    handler = PluginBridge { args ->
+                        val dto = PluginBridgeCodec.decodeRequired<PluginProviderDto>(args.getOrNull(0), "mio.providers.upsert")
+                        json.encodeToString(PluginProviderDto.serializer(), checkNotNull(api).upsertProvider(dto))
+                    }),
+                PluginBridgeMethod("delete", "__mio_providers_delete", PluginPermission.PROVIDERS_WRITE.key, PluginBridgeArgMode.STRING_ARGS,
+                    returnMode = PluginBridgeReturnMode.BOOLEAN,
+                    handler = PluginBridge { args ->
+                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.providers.delete", "id")
+                        if (checkNotNull(api).deleteProvider(id)) "true" else "false"
+                    }),
+            ),
+        ),
+        PluginBridgeGroup(
+            namespace = "models",
+            methods = listOf(
+                PluginBridgeMethod("upsert", "__mio_models_upsert", PluginPermission.PROVIDERS_WRITE.key, PluginBridgeArgMode.JSON_OBJECT,
+                    handler = PluginBridge { args ->
+                        val dto = PluginBridgeCodec.decodeRequired<PluginModelWriteDto>(args.getOrNull(0), "mio.models.upsert")
+                        json.encodeToString(PluginModelSummary.serializer(), checkNotNull(api).upsertModel(dto))
+                    }),
+                PluginBridgeMethod("delete", "__mio_models_delete", PluginPermission.PROVIDERS_WRITE.key, PluginBridgeArgMode.STRING_ARGS,
+                    returnMode = PluginBridgeReturnMode.BOOLEAN,
+                    handler = PluginBridge { args ->
+                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.models.delete", "id")
+                        if (checkNotNull(api).deleteModel(id)) "true" else "false"
+                    }),
+            ),
+        ),
+        PluginBridgeGroup(
+            namespace = "mcp",
+            methods = listOf(
+                PluginBridgeMethod("list", "__mio_mcp_list", PluginPermission.MCP_READ.key, PluginBridgeArgMode.NONE,
+                    handler = PluginBridge { json.encodeToString(ListSerializer(PluginMcpServerDto.serializer()), checkNotNull(api).listMcpServers()) }),
+                PluginBridgeMethod("get", "__mio_mcp_get", PluginPermission.MCP_READ.key, PluginBridgeArgMode.STRING_ARGS,
+                    handler = PluginBridge { args ->
+                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.mcp.get", "id")
+                        json.encodeToString(PluginMcpServerDto.serializer().nullable, checkNotNull(api).getMcpServer(id))
+                    }),
+                PluginBridgeMethod("upsert", "__mio_mcp_upsert", PluginPermission.MCP_WRITE.key, PluginBridgeArgMode.JSON_OBJECT,
+                    handler = PluginBridge { args ->
+                        val dto = PluginBridgeCodec.decodeRequired<PluginMcpServerDto>(args.getOrNull(0), "mio.mcp.upsert")
+                        json.encodeToString(PluginMcpServerDto.serializer(), checkNotNull(api).upsertMcpServer(dto))
+                    }),
+                PluginBridgeMethod("delete", "__mio_mcp_delete", PluginPermission.MCP_WRITE.key, PluginBridgeArgMode.STRING_ARGS,
+                    returnMode = PluginBridgeReturnMode.BOOLEAN,
+                    handler = PluginBridge { args ->
+                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.mcp.delete", "id")
+                        if (checkNotNull(api).deleteMcpServer(id)) "true" else "false"
+                    }),
+            ),
+        ),
+    )
 
-    private fun req(args: List<String>, index: Int, apiName: String, param: String): String =
-        args.getOrNull(index).orEmpty().trim().ifBlank { throw PluginException("$apiName 缺少参数 $param") }
+    fun forPlugin(manifest: PluginManifest, api: PluginConfigAndProviderApi?): Map<String, PluginBridge> =
+        if (api == null) emptyMap() else groupsFor(api).toBridges(manifest.permissions)
 
-    private inline fun <reified T> decodeReq(raw: String?, apiName: String): T {
-        if (raw.isNullOrBlank() || raw == "undefined" || raw == "null") throw PluginException("$apiName 缺少必填对象参数")
-        return runCatching { json.decodeFromString<T>(raw) }
-            .getOrElse { throw PluginException("$apiName 参数非法：${it.message ?: "JSON 错误"}") }
-    }
-
-    val MIO_CONFIG_PREAMBLE: String = """
-        (() => {
-          const st = {};
-          if (__mio_has("__mio_settings_profile")) {
-            st.userProfile = async () => JSON.parse(await __mio_call("__mio_settings_profile", []));
-            st.globalConfig = async () => JSON.parse(await __mio_call("__mio_settings_global", []));
-            st.selection = async () => JSON.parse(await __mio_call("__mio_settings_selection", []));
-            st.theme = async () => JSON.parse(await __mio_call("__mio_settings_theme", []));
-          }
-          if (__mio_has("__mio_settings_update_profile")) {
-            st.updateUserProfile = async (p) => JSON.parse(await __mio_call("__mio_settings_update_profile", [JSON.stringify(p || {})]));
-            st.updateGlobalConfig = async (p) => JSON.parse(await __mio_call("__mio_settings_update_global", [JSON.stringify(p || {})]));
-            st.select = async (p) => JSON.parse(await __mio_call("__mio_settings_select", [JSON.stringify(p || {})]));
-          }
-          if (Object.keys(st).length > 0) mio.settings = st;
-
-          if (__mio_has("__mio_stats_usage")) {
-            mio.stats = {
-              usage: async () => JSON.parse(await __mio_call("__mio_stats_usage", [])),
-              storage: async () => JSON.parse(await __mio_call("__mio_stats_storage", [])),
-              jobs: async () => JSON.parse(await __mio_call("__mio_stats_jobs", []))
-            };
-          }
-
-          const pr = {};
-          if (__mio_has("__mio_providers_list")) {
-            pr.list = async () => JSON.parse(await __mio_call("__mio_providers_list", []));
-            pr.get = async (id) => JSON.parse(await __mio_call("__mio_providers_get", [String(id ?? "")]));
-          }
-          if (__mio_has("__mio_providers_upsert")) {
-            pr.upsert = async (obj) => JSON.parse(await __mio_call("__mio_providers_upsert", [JSON.stringify(obj || {})]));
-            pr.delete = async (id) => (await __mio_call("__mio_providers_delete", [String(id ?? "")])) === "true";
-            if (!mio.models) mio.models = {};
-            mio.models.upsert = async (obj) => JSON.parse(await __mio_call("__mio_models_upsert", [JSON.stringify(obj || {})]));
-            mio.models.delete = async (id) => (await __mio_call("__mio_models_delete", [String(id ?? "")])) === "true";
-          }
-          if (Object.keys(pr).length > 0) mio.providers = pr;
-
-          const mc = {};
-          if (__mio_has("__mio_mcp_list")) {
-            mc.list = async () => JSON.parse(await __mio_call("__mio_mcp_list", []));
-            mc.get = async (id) => JSON.parse(await __mio_call("__mio_mcp_get", [String(id ?? "")]));
-          }
-          if (__mio_has("__mio_mcp_upsert")) {
-            mc.upsert = async (obj) => JSON.parse(await __mio_call("__mio_mcp_upsert", [JSON.stringify(obj || {})]));
-            mc.delete = async (id) => (await __mio_call("__mio_mcp_delete", [String(id ?? "")])) === "true";
-          }
-          if (Object.keys(mc).length > 0) mio.mcp = mc;
-        })();
-    """.trimIndent()
+    val MIO_CONFIG_PREAMBLE: String = groupsFor(null).generateJsPreamble()
 }

@@ -7,7 +7,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.model.AutomationAction
 import com.mine.mio.core.model.AutomationPosition
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.AutomationTrigger
@@ -16,7 +15,6 @@ import com.mine.mio.core.model.hasTimeTrigger
 import com.mine.mio.feature.automation.R
 import com.mine.mio.feature.automation.executionLabel
 
-private val PublicActions = listOf(AutomationAction.PROMPT, AutomationAction.MEMORY_CONSOLIDATE)
 private val ExecutionTypes = listOf(ExecutionKind.CHILD, ExecutionKind.INJECT)
 private val ReturnOptions = listOf(true, false)
 
@@ -52,25 +50,11 @@ internal fun executionOptions(task: AutomationTask, executionSelected: Boolean):
 internal fun ExecutionSection(
     task: AutomationTask,
     executionSelected: Boolean,
-    onAction: (AutomationAction) -> Unit,
     onPick: (ExecutionKind) -> Unit,
     onPosition: (AutomationPosition) -> Unit,
     onReturn: (Boolean) -> Unit,
 ) {
     val options = executionOptions(task, executionSelected)
-    CardGroup(title = { Text(stringResource(R.string.automation_action_label)) }) {
-        item(headlineContent = {
-            SegmentedChoiceRow(
-                options = PublicActions,
-                selected = task.action,
-                onSelect = onAction,
-                label = {
-                    stringResource(if (it == AutomationAction.MEMORY_CONSOLIDATE)
-                        R.string.automation_action_memory else R.string.automation_action_prompt)
-                },
-            )
-        })
-    }
     CardGroup(title = { Text(stringResource(R.string.automation_execution_label)) }) {
         item(headlineContent = {
             SegmentedChoiceRow(
@@ -120,7 +104,7 @@ private fun ExecutionPosition(options: ExecutionOptions, onPosition: (Automation
 private fun AutomationExecutionSectionPreview() {
     MioTheme {
         androidx.compose.foundation.layout.Column {
-            ExecutionSection(AutomationTask("", "", anchorType = "", anchorId = ""), false, {}, {}, {}, {})
+            ExecutionSection(AutomationTask("", "", anchorType = "", anchorId = ""), false, {}, {}, {})
         }
     }
 }

@@ -94,7 +94,7 @@ class ReceiptDeliveryTest {
     fun `Stop 后保留回执 恢复发送用原用户身份和新回复锚`() = runTest {
         val stack = buildTurnStack(backgroundScope, listOf(answer()))
         val kernel = stack.kernel
-        kernel.cancelSessionAndHold("s1")
+        kernel.stopSession("s1")
         kernel.post(1)
         assertTrue(kernel.reserveUserSend("s1", "failed-preparation"))
         kernel.releaseUserSend("s1", "failed-preparation")
@@ -134,7 +134,7 @@ class ReceiptDeliveryTest {
             }
         }
         val stopped = kernel.submitUser(send("旧输入"))
-        kernel.cancelSessionAndHold("s1")
+        kernel.stopSession("s1")
         kernel.post(1)
         assertTrue(kernel.reserveUserSend("s1", "next"))
         runCurrent()
@@ -178,7 +178,7 @@ class ReceiptDeliveryTest {
     fun `落库中途失败保留批次 继续时沿已有前缀追加`() = runTest {
         val stack = buildTurnStack(backgroundScope, listOf(answer()))
         val kernel = stack.kernel
-        kernel.cancelSessionAndHold("s1")
+        kernel.stopSession("s1")
         kernel.post(1)
         kernel.post(2)
         stack.messages.failUserAppendAtSize = 2
@@ -234,7 +234,7 @@ class ReceiptDeliveryTest {
         })
         val parent = stack.sessions.rows.getValue("s1")
         stack.sessions.rows["s1"] = parent.copy(config = SessionConfig(runMode = RunMode.FLOW))
-        stack.kernel.cancelSessionAndHold("s1")
+        stack.kernel.stopSession("s1")
         stack.kernel.post(2)
         stack.kernel.post(1)
         stack.kernel.submitUser(send("原流程输入"))

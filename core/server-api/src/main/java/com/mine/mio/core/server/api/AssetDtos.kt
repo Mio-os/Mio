@@ -1,7 +1,11 @@
 package com.mine.mio.core.server.api
 
+import com.mine.mio.core.model.AgentConfigBaseline
+import com.mine.mio.core.model.AgentConfigOverrides
+import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryScope
+import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SkillSummary
 import kotlinx.serialization.Serializable
 
@@ -192,4 +196,34 @@ data class MediaUploadResponseDto(
 data class SignedMediaUrlDto(
     val path: String,
     val expiresAtEpochSec: Long,
+)
+
+@Serializable
+data class AutomationConfigBaseResponseDto(
+    val baseline: AgentConfigBaseline? = null,
+)
+
+@Serializable
+data class AutomationCreateDto(
+    val task: AutomationTask,
+    val overrides: AgentConfigOverrides = AgentConfigOverrides(),
+    val sessionAssistantId: String? = null,
+)
+
+@Serializable
+data class AutomationScopeDto(
+    val anchorType: String,
+    val anchorId: String,
+    val assistantId: String? = null,
+)
+
+@Serializable
+data class AutomationBindingPatchDto(
+    val fieldName: String,
+    val values: SessionConfig? = null,
+)
+
+@Serializable
+data class AutomationManualRunDto(
+    val sessionId: String,
 )

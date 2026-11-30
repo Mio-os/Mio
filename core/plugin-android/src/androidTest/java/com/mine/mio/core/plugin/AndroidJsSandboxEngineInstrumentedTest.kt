@@ -203,12 +203,12 @@ class AndroidJsSandboxEngineInstrumentedTest {
 
             val qqStaged = manager.stageFromZip(qqBytes, File(tempRoot, "stage-qq"))
             assertEquals("qq_bot", qqStaged.manifest.id)
-            assertEquals("2.0.0", qqStaged.manifest.version)
+            assertEquals("2.2.0", qqStaged.manifest.version)
             manager.installFrom(qqStaged.stagingDir, emptySet())
 
             val tgStaged = manager.stageFromZip(tgBytes, File(tempRoot, "stage-tg"))
             assertEquals("telegram_bot", tgStaged.manifest.id)
-            assertEquals("3.0.0", tgStaged.manifest.version)
+            assertEquals("3.1.0", tgStaged.manifest.version)
             manager.installFrom(tgStaged.stagingDir, emptySet())
 
             assertEquals(2, manager.plugins.value.size)

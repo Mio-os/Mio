@@ -32,6 +32,9 @@ class AgentKernel(
     internal val jobs = ConcurrentHashMap<RunId, Job>()
     internal val done = ConcurrentHashMap<RunId, CompletableDeferred<Unit>>()
     internal val inboxes = ConcurrentHashMap<String, SessionInbox>()
+    // 父会话 -> 需随父停机/取消级联停止的活跃子会话集合（detach=true 的子代理不入表）。
+    internal val activeChildrenByParent = ConcurrentHashMap<String, MutableSet<String>>()
+    internal val childParentBinding = ConcurrentHashMap<String, String>()
     internal val liveRuns = KernelLiveRegistry()
     internal val routing = KernelTurnRouting(slots, records, done, inboxes, ::inboxFor, store, nowMs, ::publish, { record, type -> traceState(record, type) })
     internal val goalStore = KernelGoalStore(store, scope, nowMs)
@@ -51,11 +54,18 @@ class AgentKernel(
     fun observeGoal(sessionId: String): StateFlow<Goal?> = goalStore.observe(sessionId)
 
     internal val hostPorts = KernelHostPorts(cancelAndForget = { sid -> cancelSession(sid); forget(sid) })
-    var createSessionFn: (suspend (String) -> String?)? by hostPorts::createSessionFn
-    var deleteSessionFn: (suspend (String) -> Unit)? by hostPorts::deleteSessionFn
-    var listAssistantsFn: (suspend () -> List<com.mine.mio.core.model.Assistant>)? by hostPorts::listAssistantsFn
-    var listSessionsFn: (suspend (String?) -> List<com.mine.mio.core.model.ChatSession>)? by hostPorts::listSessionsFn
-    var getTimelineFn: (suspend (String) -> List<com.mine.mio.core.model.ChatMessage>)? by hostPorts::getTimelineFn
+
+    // 宿主一次性原子挂载会话/查询端口、执行体与记录器，替代零散可变 var 补丁。
+    fun attachHost(
+        config: KernelHostConfig,
+        executor: TurnExecutor? = this.executor,
+        sessionRecorder: com.mine.mio.core.session.SessionRecorder = this.sessionRecorder,
+    ) {
+        hostPorts.attach(config)
+        this.executor = executor
+        this.sessionRecorder = sessionRecorder
+    }
+
     suspend fun createSession(assistantId: String): String? = hostPorts.createSession(assistantId)
     suspend fun deleteSession(sessionId: String) = hostPorts.deleteSession(sessionId)
     suspend fun listAssistants() = hostPorts.listAssistants()
@@ -93,8 +103,6 @@ class AgentKernel(
         val s = routing.slot(request.sessionId)
         if (!s.canAutoDrain || s.deferredNonSend.isNotEmpty()) null else submit(request)
     }
-
-    fun submitIfIdle(request: TurnRequest): RunId? = tryStartIfIdle(request)
 
     suspend fun enqueueUserInput(sessionId: String, parts: List<ChatMessagePart>): Boolean {
         if (parts.isEmpty()) return false
@@ -155,19 +163,32 @@ class AgentKernel(
     fun stopAndSendPending(sessionId: String, expectedRunId: RunId, pendingId: String): Boolean =
         interruptAndRunPending(sessionId, expectedRunId, pendingId)
 
-    override fun cancelSession(sessionId: String): RunId? {
-        val running = synchronized(lock) { slots[sessionId]?.activeRunId }
-        return running?.takeIf { cancel(it) }
+    override fun cancelSession(sessionId: String): RunId? = synchronized(lock) {
+        cancelSessionLocked(sessionId, mutableSetOf())
     }
 
     override fun stopSession(sessionId: String): RunId? = synchronized(lock) {
+        stopSessionLocked(sessionId, mutableSetOf())
+    }
+
+    private fun cancelSessionLocked(sessionId: String, visited: MutableSet<String>): RunId? {
+        if (!visited.add(sessionId)) return null
+        val cancelled = slots[sessionId]?.activeRunId?.takeIf { cancel(it) }
+        val children = activeChildrenByParent[sessionId]?.toList().orEmpty()
+        children.forEach { childId -> cancelSessionLocked(childId, visited) }
+        return cancelled
+    }
+
+    private fun stopSessionLocked(sessionId: String, visited: MutableSet<String>): RunId? {
+        if (!visited.add(sessionId)) return null
         val s = routing.slot(sessionId)
         s.onUserStop { routing.finishHandoff(sessionId, it, started = false) }
         publish(sessionId)
-        s.activeRunId?.takeIf { cancel(it) }
+        val stopped = s.activeRunId?.takeIf { cancel(it) }
+        val children = activeChildrenByParent[sessionId]?.toList().orEmpty()
+        children.forEach { childId -> stopSessionLocked(childId, visited) }
+        return stopped
     }
-
-    fun cancelSessionAndHold(sessionId: String): RunId? = stopSession(sessionId)
 
     override fun resumeSession(sessionId: String) = synchronized(lock) {
         if (slots[sessionId]?.resume() == true) continueLocked(sessionId)
@@ -178,9 +199,6 @@ class AgentKernel(
         staleBindingFilter: ((String) -> String?)?,
         block: suspend () -> Unit,
     ) = runSuspended(sessionIds, staleBindingFilter, block)
-
-    suspend fun reconfigureSessions(ids: Set<String>, change: suspend () -> Unit) =
-        withSessionSuspended(ids, block = change)
 
     override suspend fun destroySessions(sessionIds: Set<String>, afterStopped: suspend () -> Unit) {
         if (sessionIds.isEmpty()) return
@@ -196,7 +214,7 @@ class AgentKernel(
     suspend fun snapshot(sessionId: String): SessionSnapshot = SessionSnapshot(
         view = observe(sessionId).value,
         live = liveRuns.liveFor(sessionId).value,
-        timeline = getTimelineFn?.invoke(sessionId) ?: emptyList(),
+        timeline = hostPorts.getTimeline(sessionId),
     )
 
     fun liveFor(sessionId: String): StateFlow<KernelLive?> = liveRuns.liveFor(sessionId)

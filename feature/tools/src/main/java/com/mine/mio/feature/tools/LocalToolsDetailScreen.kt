@@ -15,8 +15,8 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.domain.tool.DEVICE_TOOL_ID
 import com.mine.mio.core.domain.tool.HANIME_TOOL_ID
-import com.mine.mio.core.domain.tool.MOBILE_TOOL_ID
 import com.mine.mio.core.domain.tool.MOEGIRL_TOOL_ID
 import com.mine.mio.core.domain.tool.VERCEL_GATEWAY_TOOL_ID
 import com.mine.mio.feature.tools.R
@@ -60,7 +60,7 @@ private fun LocalToolsDetailContent(
         title = toolSetDisplayName(groupId),
         onBack = onBack,
         topBarActions = {
-            if (groupId == HANIME_TOOL_ID || groupId == MOBILE_TOOL_ID || groupId == VERCEL_GATEWAY_TOOL_ID) {
+            if (groupId == HANIME_TOOL_ID || groupId == DEVICE_TOOL_ID || groupId == VERCEL_GATEWAY_TOOL_ID) {
                 IconButton(onClick = onSettingsClick) {
                     Icon(
                         imageVector = AppIcons.Settings_Preference,

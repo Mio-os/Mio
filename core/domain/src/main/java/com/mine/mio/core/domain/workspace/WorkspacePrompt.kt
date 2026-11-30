@@ -6,12 +6,19 @@ import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.model.TavernPreset
 import java.util.UUID
 
+// 工作区指令渲染预算配置：取代原本写死的 windowTokens / 4。
+data class WorkspacePromptConfig(
+    val budgetDivisor: Int = 4,
+    val fallbackMaxBytes: Int = MAX_PROJECT_INSTRUCTION_BYTES,
+)
+
 class WorkspacePrompt private constructor(
     val preset: TavernPreset,
     private val marker: Regex,
     private val run: WorkspaceRun?,
     private val skills: WorkspaceSkillSource?,
     private val globalSkills: SkillRepository?,
+    private val config: WorkspacePromptConfig = WorkspacePromptConfig(),
 ) {
     suspend fun render(
         messages: List<PromptMessage>,
@@ -29,7 +36,8 @@ class WorkspacePrompt private constructor(
         val current = run?.takeIf { it.files.isCurrent() }
         val families = if ("project_instructions" in matched) InstructionFamily.entries.toSet() else
             matched.mapNotNull { familyFor(it) }.toSet()
-        val budget = if (windowTokens > 0) windowTokens / 4 else MAX_PROJECT_INSTRUCTION_BYTES
+        val divisor = config.budgetDivisor.coerceAtLeast(1)
+        val budget = if (windowTokens > 0) windowTokens / divisor else config.fallbackMaxBytes
         val documents = current?.instructions(families, budget) ?: WorkspaceInstructions()
         val environment = if ("executionenvironment" in matched) current?.files?.environment(tools).orEmpty() else ""
         val skillCatalog = if ("skill" in matched && globalSkills != null) {
@@ -91,6 +99,7 @@ class WorkspacePrompt private constructor(
             run: WorkspaceRun?,
             skills: WorkspaceSkillSource?,
             globalSkills: SkillRepository?,
+            config: WorkspacePromptConfig = WorkspacePromptConfig(),
         ): WorkspacePrompt? {
             val placements = enabledTextEntries(preset).filter { macro.containsMatchIn(it.content) }
             if (placements.isEmpty()) return null
@@ -101,7 +110,7 @@ class WorkspacePrompt private constructor(
                     if (name == "skill" && run?.config?.workspaceContext != true) it.value else "${key}_${name}_END"
                 })
             }
-            return WorkspacePrompt(preset.copy(entries = entries), Regex("${key}_([a-z_]+)_END"), run, skills, globalSkills)
+            return WorkspacePrompt(preset.copy(entries = entries), Regex("${key}_([a-z_]+)_END"), run, skills, globalSkills, config)
         }
 
         fun instructionFamilies(preset: TavernPreset): Set<InstructionFamily> {

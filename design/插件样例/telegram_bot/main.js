@@ -1,20 +1,23 @@
-// Telegram Bot 插件 v3.0.0（现代异步 V8 沙箱，基于 Mio 宿主 API）
+// Telegram Bot 插件 v3.1.0（现代异步 V8 沙箱，基于 Mio 宿主 API）
 // - on_start：自动获取 Bot 身份并向 Telegram 注册官方 / 命令菜单
 // - /start 与 /new：立即调用 mio.sessions.create(...) 创建真实 Mio 会话并绑定
-// - 多模态收发：支持图片（photo / 原图 document / 静态贴纸）、文本与二进制文件、语音 ASR 转文字、
-//   AI 生图回发（优先 R2 公网 URL，未配 R2 时自动 multipart 上传本地图片）
+// - 多模态入站：支持图片（photo / 原图 document / 静态贴纸）、文本与二进制文件、语音/音频内置 ASR 转文字与明确原因占位
+// - 逐批出站：订阅 output.ready，按 run 固定回复目标，逐批发送正文与图片/视频成品（带独立开关与 URL→本地回落）
 
 const MAX_TEXT_LEN = 4000;
 const GROUP_BUFFER_LIMIT = 30;
 const NO_REPLY_MARKER = "NO_REPLY";
 const TEXT_DOC_MAX_BYTES = 65536;
 const TEXT_DOC_EXCERPT_LEN = 8000;
+const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+const MAX_RUN_RECEIPTS = 128;
 const TEXT_EXT_RE = /\.(txt|md|markdown|json|csv|tsv|log|py|js|ts|jsx|tsx|kt|kts|java|c|cpp|h|hpp|go|rs|xml|yaml|yml|toml|ini|conf|sh|sql|html|css)$/i;
 const KV_OFFSET = "tg_offset";
 const KV_BOT_USER = "tg_bot_username";
 const KV_CMD_SIG = "tg_cmd_sig";
 const KV_ROUTES = "tg_routes_v2";
 const KV_GROUP_BUF = "tg_group_buf_v2";
+const KV_DELIVERY = "tg_delivery_v1";
 
 const PRIVATE_COMMANDS = [
   { command: "start", description: "连接并立即创建 Mio 会话" },
@@ -44,7 +47,16 @@ async function getConfig() {
   const allowed = trimStr(all.allowed_chat_ids)
     ? trimStr(all.allowed_chat_ids).split(/[\s,，]+/).map(trimStr).filter(Boolean)
     : [];
-  return { token, apiBase, assistantId, allowed };
+  const enabled = (key) => String(all[key] ?? "true").toLowerCase() !== "false";
+  return {
+    token,
+    apiBase,
+    assistantId,
+    allowed,
+    sendSimpleImages: enabled("send_simple_images"),
+    sendAdvancedImages: enabled("send_advanced_images"),
+    sendVideos: enabled("send_videos"),
+  };
 }
 
 async function tgCall(cfg, method, payload, timeoutMs) {
@@ -61,6 +73,23 @@ async function tgCall(cfg, method, payload, timeoutMs) {
   if (!res.ok || !parsed?.ok) {
     const desc = parsed?.description || `HTTP ${res.status}`;
     throw new Error(`Telegram ${method} 失败：${desc}`);
+  }
+  return parsed.result;
+}
+
+async function tgMultipartCall(cfg, method, parts, timeoutMs) {
+  const url = `${cfg.apiBase}/bot${cfg.token}/${method}`;
+  const res = await mio.http.request({
+    url,
+    method: "POST",
+    multipart: parts,
+    timeoutMs: timeoutMs || 45000,
+  });
+  let parsed = null;
+  try { parsed = JSON.parse(res.body); } catch (_) {}
+  if (!res.ok || !parsed?.ok) {
+    const desc = parsed?.description || `HTTP ${res.status}`;
+    throw new Error(`Telegram ${method} 上传失败：${desc}`);
   }
   return parsed.result;
 }
@@ -97,6 +126,112 @@ function isTextDocument(doc) {
     return true;
   }
   return TEXT_EXT_RE.test(String(doc.file_name || ""));
+}
+
+function sanitizeErrorReason(err) {
+  const raw = trimStr(err?.message || err || "未知错误")
+    .replace(/\/bot[^/\s]+/gi, "/bot***")
+    .replace(/\s+/g, " ");
+  return raw.length > 140 ? `${raw.slice(0, 140)}…` : raw;
+}
+
+function formatAudioLabel(kindLabel, title, duration) {
+  const meta = [];
+  if (title) meta.push(title);
+  if (duration) meta.push(`${duration}s`);
+  return meta.length > 0 ? `${kindLabel}（${meta.join(" · ")}）` : kindLabel;
+}
+
+function audioPlaceholder(kindLabel, title, duration, reason, parsed) {
+  const tag = formatAudioLabel(kindLabel, title, duration);
+  if (parsed) return `[${tag}·已解析占位：${reason}]`;
+  return `[${tag}·未解析占位：这是一段未解析的音频内容，原因：${reason}]`;
+}
+
+function inferAudioFileName(preferredName, filePath, mime, fallbackName) {
+  const pickExt = (s) => {
+    const m = /\.([a-z0-9]{2,5})$/i.exec(trimStr(s).split(/[?#]/)[0]);
+    return m ? m[1].toLowerCase() : "";
+  };
+  const cleanName = trimStr(preferredName);
+  if (cleanName && pickExt(cleanName)) return cleanName;
+  const pathBase = trimStr(filePath).split(/[?#]/)[0].split("/").pop();
+  const pathExt = pickExt(pathBase);
+  if (pathExt) return cleanName ? `${cleanName}.${pathExt}` : pathBase;
+  const m = trimStr(mime).toLowerCase();
+  let ext = "";
+  if (m.includes("ogg") || m.includes("opus")) ext = "ogg";
+  else if (m.includes("mpeg") || m.includes("mp3")) ext = "mp3";
+  else if (m.includes("wav")) ext = "wav";
+  else if (m.includes("mp4") || m.includes("m4a") || m.includes("aac")) ext = "m4a";
+  else if (m.includes("flac")) ext = "flac";
+  else if (m.includes("webm")) ext = "webm";
+  else if (m.includes("amr")) ext = "amr";
+  if (ext) return cleanName ? `${cleanName}.${ext}` : `audio.${ext}`;
+  return cleanName || fallbackName || "voice.ogg";
+}
+
+async function checkAsrAvailability() {
+  if (typeof mio.voice?.asr !== "function") {
+    return { ready: false, reason: "插件未启用语音识别（voice）权限" };
+  }
+  if (typeof mio.voice?.profiles === "function") {
+    try {
+      const profiles = await mio.voice.profiles();
+      const list = Array.isArray(profiles) ? profiles : [];
+      const asrList = list.filter((p) => String(p?.kind || "").toLowerCase() === "asr");
+      if (asrList.length === 0) {
+        return { ready: false, reason: "当前未配置语音转文字（ASR）API" };
+      }
+      if (!asrList.some((p) => Boolean(p?.ready))) {
+        return { ready: false, reason: "当前语音转文字（ASR）API 配置不完整或未就绪" };
+      }
+    } catch (e) {
+      await mio.log.warn(`查询语音配置失败：${e.message}`);
+    }
+  }
+  return { ready: true, reason: "" };
+}
+
+async function transcribeTelegramAudio(cfg, opts) {
+  const { fileId, fileSize, fileName, mime, duration, kindLabel, title, fallbackName } = opts;
+  const availability = await checkAsrAvailability();
+  if (!availability.ready) {
+    return audioPlaceholder(kindLabel, title, duration, availability.reason, false);
+  }
+  if (fileSize && fileSize > MAX_AUDIO_BYTES) {
+    return audioPlaceholder(kindLabel, title, duration, "音频体积超过 10MB 限制", false);
+  }
+  const resolved = await resolveTelegramFile(cfg, fileId);
+  if (!resolved?.url) {
+    return audioPlaceholder(kindLabel, title, duration, "无法获取 Telegram 音频下载链接", false);
+  }
+  if (resolved.fileSize && resolved.fileSize > MAX_AUDIO_BYTES) {
+    return audioPlaceholder(kindLabel, title, duration, "音频体积超过 10MB 限制", false);
+  }
+  try {
+    const audioRes = await mio.http.request({
+      url: resolved.url,
+      method: "GET",
+      responseType: "base64",
+      timeoutMs: 30000,
+    });
+    if (!audioRes?.ok || !audioRes.body) {
+      return audioPlaceholder(kindLabel, title, duration, `音频下载失败（HTTP ${audioRes?.status || "异常"}）`, false);
+    }
+    const asrFileName = inferAudioFileName(fileName, resolved.filePath, mime, fallbackName);
+    const asrRes = await mio.voice.asr(audioRes.body, { fileName: asrFileName });
+    const transcript = trimStr(asrRes?.text);
+    if (!transcript) {
+      return audioPlaceholder(kindLabel, title, duration, "已完成转写但未识别到有效人声", true);
+    }
+    const prefix = duration ? `[语音转文字（${duration}s）]` : "[语音转文字]";
+    return `${prefix} ${transcript}`;
+  } catch (e) {
+    const reason = sanitizeErrorReason(e);
+    await mio.log.warn(`Telegram 语音识别失败：${reason}`);
+    return audioPlaceholder(kindLabel, title, duration, `语音转文字失败（${reason}）`, false);
+  }
 }
 
 async function extractMediaFromMessage(cfg, msg) {
@@ -143,32 +278,30 @@ async function extractMediaFromMessage(cfg, msg) {
   }
 
   if (msg.voice?.file_id) {
-    const voiceFile = await resolveTelegramFile(cfg, msg.voice.file_id);
-    let voiceHandled = false;
-    if (voiceFile?.url && typeof mio.voice?.asr === "function") {
-      try {
-        const audioRes = await mio.http.request({
-          url: voiceFile.url,
-          method: "GET",
-          responseType: "base64",
-          timeoutMs: 30000,
-        });
-        if (audioRes?.ok && audioRes.body) {
-          const asrRes = await mio.voice.asr(audioRes.body, { fileName: "voice.ogg" });
-          const transcript = trimStr(asrRes?.text);
-          if (transcript) {
-            notes.push(`[语音转文字] ${transcript}`);
-            voiceHandled = true;
-          }
-        }
-      } catch (e) {
-        await mio.log.warn(`语音识别失败，已降级为语音链接：${e.message}`);
-      }
-    }
-    if (!voiceHandled) {
-      const dur = msg.voice.duration ? ` ${msg.voice.duration}s` : "";
-      notes.push(`[语音消息${dur}]${voiceFile?.url ? ` ${voiceFile.url}` : ""}`);
-    }
+    notes.push(await transcribeTelegramAudio(cfg, {
+      fileId: msg.voice.file_id,
+      fileSize: msg.voice.file_size || 0,
+      fileName: "",
+      mime: msg.voice.mime_type || "audio/ogg",
+      duration: msg.voice.duration || 0,
+      kindLabel: "语音消息",
+      title: "",
+      fallbackName: "voice.ogg",
+    }));
+  }
+
+  if (msg.audio?.file_id) {
+    const aName = trimStr(msg.audio.file_name || msg.audio.title);
+    notes.push(await transcribeTelegramAudio(cfg, {
+      fileId: msg.audio.file_id,
+      fileSize: msg.audio.file_size || 0,
+      fileName: trimStr(msg.audio.file_name),
+      mime: msg.audio.mime_type || "",
+      duration: msg.audio.duration || 0,
+      kindLabel: "音频消息",
+      title: aName,
+      fallbackName: "audio.mp3",
+    }));
   }
 
   if (msg.video?.file_id) {
@@ -176,13 +309,6 @@ async function extractMediaFromMessage(cfg, msg) {
     const vName = trimStr(msg.video.file_name);
     const vDur = msg.video.duration ? ` ${msg.video.duration}s` : "";
     notes.push(`[视频${vName ? ` · ${vName}` : ""}${vDur}]${videoFile?.url ? ` ${videoFile.url}` : ""}`);
-  }
-
-  if (msg.audio?.file_id) {
-    const audioFile = await resolveTelegramFile(cfg, msg.audio.file_id);
-    const aName = trimStr(msg.audio.file_name || msg.audio.title);
-    const aDur = msg.audio.duration ? ` ${msg.audio.duration}s` : "";
-    notes.push(`[音频${aName ? ` · ${aName}` : ""}${aDur}]${audioFile?.url ? ` ${audioFile.url}` : ""}`);
   }
 
   if (msg.sticker?.file_id) {
@@ -211,33 +337,40 @@ function extFromMime(mime) {
   return "png";
 }
 
+function artifactEnabled(cfg, artifact) {
+  if (artifact.kind === "image") {
+    if (artifact.sourceTool === "generate_image") return cfg.sendSimpleImages;
+    if (["generate_image_advanced", "get_image_task"].includes(artifact.sourceTool)) return cfg.sendAdvancedImages;
+  }
+  return artifact.kind === "video" && ["generate_video", "get_video_task"].includes(artifact.sourceTool) && cfg.sendVideos;
+}
+
 async function sendTelegramPhoto(cfg, chatId, threadId, replyToId, imageRef) {
   const ref = trimStr(imageRef);
-  if (!ref) return false;
-  let publicUrl = null;
-  if (/^https?:\/\//i.test(ref)) {
-    publicUrl = ref;
-  } else if (typeof mio.media?.outboundUrl === "function") {
-    try {
-      publicUrl = await mio.media.outboundUrl(ref);
-    } catch (e) {
-      await mio.log.warn(`outboundUrl 查询失败：${e.message}`);
-    }
+  if (!ref) throw new Error("图片成品缺少引用");
+  let publicUrl = /^https?:\/\//i.test(ref) ? ref : null;
+  let urlError = null;
+  if (!publicUrl && typeof mio.media?.outboundUrl === "function") {
+    try { publicUrl = await mio.media.outboundUrl(ref); } catch (e) { urlError = e; }
   }
-
   if (publicUrl) {
     const payload = { chat_id: chatId, photo: publicUrl };
     if (threadId) payload.message_thread_id = Number(threadId);
     if (replyToId) {
       payload.reply_parameters = { message_id: Number(replyToId), allow_sending_without_reply: true };
     }
-    await tgCall(cfg, "sendPhoto", payload, 30000);
-    return true;
+    try {
+      await tgCall(cfg, "sendPhoto", payload, 30000);
+      return true;
+    } catch (e) {
+      urlError = e;
+      if (/^https?:\/\//i.test(ref)) throw e;
+    }
   }
-
   if (typeof mio.media?.toBase64 === "function") {
-    const b64 = await mio.media.toBase64(ref);
-    if (b64?.base64) {
+    try {
+      const b64 = await mio.media.toBase64(ref);
+      if (!b64?.base64) throw new Error("本地图片导出为空");
       const mime = b64.mime || "image/png";
       const parts = [{ name: "chat_id", value: String(chatId) }];
       if (threadId) parts.push({ name: "message_thread_id", value: String(threadId) });
@@ -253,18 +386,58 @@ async function sendTelegramPhoto(cfg, chatId, threadId, replyToId, imageRef) {
         contentType: mime,
         base64: b64.base64,
       });
-      const url = `${cfg.apiBase}/bot${cfg.token}/sendPhoto`;
-      const res = await mio.http.request({ url, method: "POST", multipart: parts, timeoutMs: 45000 });
-      let parsed = null;
-      try { parsed = JSON.parse(res.body); } catch (_) {}
-      if (!res.ok || !parsed?.ok) {
-        const desc = parsed?.description || `HTTP ${res.status}`;
-        throw new Error(`Telegram sendPhoto 上传失败：${desc}`);
-      }
+      await tgMultipartCall(cfg, "sendPhoto", parts, 45000);
       return true;
+    } catch (e) {
+      throw new Error(urlError ? `${urlError.message}；本地图片上传失败：${e.message}` : e.message);
     }
   }
-  return false;
+  throw new Error(urlError ? urlError.message : "无法读取图片成品");
+}
+
+async function sendTelegramVideo(cfg, chatId, threadId, replyToId, videoRef) {
+  const ref = trimStr(videoRef);
+  if (!ref) throw new Error("视频成品缺少引用");
+  let urlError = null;
+  if (/^https?:\/\//i.test(ref)) {
+    const payload = { chat_id: chatId, video: ref };
+    if (threadId) payload.message_thread_id = Number(threadId);
+    if (replyToId) {
+      payload.reply_parameters = { message_id: Number(replyToId), allow_sending_without_reply: true };
+    }
+    try {
+      await tgCall(cfg, "sendVideo", payload, 45000);
+      return true;
+    } catch (e) {
+      urlError = e;
+      throw e;
+    }
+  }
+  if (typeof mio.media?.videoToBase64 === "function") {
+    try {
+      const b64 = await mio.media.videoToBase64(ref);
+      if (!b64?.base64) throw new Error("本地视频导出为空");
+      const parts = [{ name: "chat_id", value: String(chatId) }];
+      if (threadId) parts.push({ name: "message_thread_id", value: String(threadId) });
+      if (replyToId) {
+        parts.push({
+          name: "reply_parameters",
+          value: JSON.stringify({ message_id: Number(replyToId), allow_sending_without_reply: true }),
+        });
+      }
+      parts.push({
+        name: "video",
+        filename: "mio_video.mp4",
+        contentType: b64.mime || "video/mp4",
+        base64: b64.base64,
+      });
+      await tgMultipartCall(cfg, "sendVideo", parts, 60000);
+      return true;
+    } catch (e) {
+      throw new Error(urlError ? `${urlError.message}；本地视频上传失败：${e.message}` : e.message);
+    }
+  }
+  throw new Error("无法读取视频成品");
 }
 
 async function ensureBotUsername(cfg) {
@@ -319,6 +492,108 @@ async function sendTelegramText(cfg, chatId, threadId, replyToId, text) {
     }
     await tgCall(cfg, "sendMessage", body, 20000);
   }
+}
+
+async function loadDeliveryStore() {
+  const raw = await mio.kv.getJson(KV_DELIVERY, null);
+  return raw && typeof raw === "object" && raw.runs ? raw : { runs: {} };
+}
+
+async function saveDeliveryStore(store) {
+  const keys = Object.keys(store.runs);
+  for (const key of keys.slice(0, Math.max(0, keys.length - MAX_RUN_RECEIPTS))) {
+    delete store.runs[key];
+  }
+  await mio.kv.setJson(KV_DELIVERY, store);
+}
+
+async function rememberRunRoute(runId, route) {
+  if (!runId) return;
+  const store = await loadDeliveryStore();
+  store.runs[runId] = {
+    route: {
+      chatId: route.chatId,
+      threadId: route.threadId || null,
+      lastMessageId: route.lastMessageId || null,
+    },
+    replied: false,
+    deliveries: {},
+  };
+  await saveDeliveryStore(store);
+}
+
+async function resolveRunRecord(runId, sessionId) {
+  const store = await loadDeliveryStore();
+  if (runId && store.runs[runId]) return { store, key: runId, record: store.runs[runId] };
+  const routeStore = await loadRouteStore();
+  const rKey = sessionId ? routeStore.bySession[sessionId] : null;
+  const route = rKey ? routeStore.byRoute[rKey] : null;
+  if (!route) return null;
+  const fallbackKey = runId || `session:${sessionId}`;
+  store.runs[fallbackKey] = {
+    route: {
+      chatId: route.chatId,
+      threadId: route.threadId || null,
+      lastMessageId: route.lastMessageId || null,
+    },
+    replied: false,
+    deliveries: {},
+  };
+  await saveDeliveryStore(store);
+  return { store, key: fallbackKey, record: store.runs[fallbackKey] };
+}
+
+async function deliverText(cfg, runId, sessionId, outputId, text) {
+  const chunks = splitChunks(text, MAX_TEXT_LEN);
+  for (let index = 0; index < chunks.length; index++) {
+    const resolved = await resolveRunRecord(runId, sessionId);
+    if (!resolved) throw new Error("找不到此运行的 Telegram 回复目标");
+    const dKey = JSON.stringify(["text", outputId, index]);
+    if (resolved.record.deliveries[dKey]) continue;
+    const { chatId, threadId, lastMessageId } = resolved.record.route;
+    const replyTo = resolved.record.replied ? null : lastMessageId;
+    const body = { chat_id: chatId, text: chunks[index] };
+    if (threadId) body.message_thread_id = Number(threadId);
+    if (replyTo) {
+      body.reply_parameters = { message_id: Number(replyTo), allow_sending_without_reply: true };
+    }
+    await tgCall(cfg, "sendMessage", body, 20000);
+    resolved.record.deliveries[dKey] = true;
+    resolved.record.replied = true;
+    await saveDeliveryStore(resolved.store);
+  }
+}
+
+async function deliverArtifact(cfg, runId, sessionId, artifact) {
+  const resolved = await resolveRunRecord(runId, sessionId);
+  if (!resolved) throw new Error("找不到此运行的 Telegram 回复目标");
+  const dKey = JSON.stringify([artifact.kind, artifact.reference]);
+  if (resolved.record.deliveries[dKey]) return;
+  const { chatId, threadId, lastMessageId } = resolved.record.route;
+  const replyTo = resolved.record.replied ? null : lastMessageId;
+  if (artifact.kind === "video") {
+    await sendTelegramVideo(cfg, chatId, threadId, replyTo, artifact.reference);
+  } else {
+    await sendTelegramPhoto(cfg, chatId, threadId, replyTo, artifact.reference);
+  }
+  resolved.record.deliveries[dKey] = true;
+  resolved.record.replied = true;
+  await saveDeliveryStore(resolved.store);
+}
+
+async function handleOutput(cfg, ev) {
+  const runId = trimStr(ev.originRunId || ev.runId);
+  if (!runId || !ev.outputId) throw new Error("输出事件缺少运行或批次标识");
+  const errors = [];
+  const text = trimStr(ev.text);
+  if (text && text !== NO_REPLY_MARKER) {
+    try { await deliverText(cfg, runId, ev.sessionId, ev.outputId, text); } catch (e) { errors.push(e.message); }
+  }
+  for (const artifact of ev.artifacts || []) {
+    if (!artifactEnabled(cfg, artifact)) continue;
+    try { await deliverArtifact(cfg, runId, ev.sessionId, artifact); } catch (e) { errors.push(e.message); }
+  }
+  if (errors.length) throw new Error(`Telegram 回发失败：${errors.join("；")}`);
 }
 
 const isAllowed = (cfg, chatId) => cfg.allowed.length === 0 || cfg.allowed.includes(String(chatId));
@@ -379,7 +654,9 @@ async function updateLastMessageId(chatId, threadId, messageId) {
   if (store.byRoute[rKey]) {
     store.byRoute[rKey].lastMessageId = messageId ? String(messageId) : null;
     await saveRouteStore(store);
+    return store.byRoute[rKey];
   }
+  return null;
 }
 
 async function loadGroupBuffers() {
@@ -565,9 +842,17 @@ async function on_poll() {
     }
 
     const bound = await ensureSession(cfg, chatId, threadId, chatDisplayTitle(msg), false);
-    await updateLastMessageId(chatId, threadId, msgId);
+    const pinnedRoute = (await updateLastMessageId(chatId, threadId, msgId)) || {
+      chatId: String(chatId),
+      threadId,
+      lastMessageId: msgId,
+    };
     const sendInput = images.length > 0 ? { text, images } : { text };
-    await mio.agent.send(bound.session.id, sendInput);
+    const submitted = await mio.agent.send(bound.session.id, sendInput);
+    const runId = trimStr(submitted?.runId);
+    if (runId) {
+      await rememberRunRoute(runId, { ...pinnedRoute });
+    }
   }
 
   if (nextOffset !== offset) await mio.kv.set(KV_OFFSET, String(nextOffset));
@@ -579,34 +864,16 @@ async function on_event(ev) {
     await removeRouteBySession(ev.sessionId);
     return;
   }
-  const store = await loadRouteStore();
-  const rKey = store.bySession[ev.sessionId];
-  if (!rKey) return;
-  const route = store.byRoute[rKey];
-  if (!route) return;
   const cfg = await getConfig();
-
-  if (ev.type === "turn.failed") {
-    await sendTelegramText(cfg, route.chatId, route.threadId, route.lastMessageId, `⚠️ 回复失败：${ev.error || "未知错误"}`);
+  if (ev.type === "output.ready") {
+    await handleOutput(cfg, ev);
     return;
   }
-  if (ev.type === "turn.ended") {
-    const replyText = trimStr(ev.text);
-    const replyImages = Array.isArray(ev.images) ? ev.images : [];
-    const hasText = Boolean(replyText && replyText !== NO_REPLY_MARKER);
-    if (!hasText && replyImages.length === 0) return;
-    let replied = false;
-    if (hasText) {
-      await sendTelegramText(cfg, route.chatId, route.threadId, route.lastMessageId, replyText);
-      replied = true;
-    }
-    for (const imgRef of replyImages) {
-      try {
-        await sendTelegramPhoto(cfg, route.chatId, route.threadId, replied ? null : route.lastMessageId, imgRef);
-        replied = true;
-      } catch (e) {
-        await mio.log.warn(`发送图片失败：${e.message}`);
-      }
-    }
+  if (ev.type === "turn.failed") {
+    const runId = trimStr(ev.originRunId || ev.runId);
+    const target = await resolveRunRecord(runId, ev.sessionId);
+    if (!target) return;
+    await deliverText(cfg, runId, ev.sessionId, `failure:${ev.runId || ev.sessionId}`, `回复失败：${ev.error || "未知错误"}`);
   }
+  // turn.ended 不重发汇总全文；正文批次与成品均通过 output.ready 交付。
 }

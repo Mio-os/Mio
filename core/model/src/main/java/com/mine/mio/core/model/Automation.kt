@@ -3,8 +3,10 @@ package com.mine.mio.core.model
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+@Serializable
 enum class AutomationKind { SYSTEM, USER }
 
+@Serializable
 enum class ExecutionKind { SESSION_WAKE, CHILD, INJECT }
 
 sealed class AutomationTarget(val anchorType: String, val anchorId: String) {
@@ -74,6 +76,7 @@ sealed class AutomationTrigger {
 
 // 一个自动化任务（静态定义）
 // 目标范围决定默认配置层，执行类型和触发条件决定调度。
+@Serializable
 data class AutomationTask(
     val id: String,
     val title: String,
@@ -128,9 +131,11 @@ fun AutomationTask.appliesTo(sessionId: String, assistantId: String): Boolean = 
 // ── 运行模型 ──
 
 // 一次触发的完整执行状态
+@Serializable
 enum class AutomationRunStatus { RUNNING, COMPLETED, FAILED, SKIPPED }
 
 // 一条宿主任务的运行记录
+@Serializable
 data class AutomationRun(
     val id: Long = 0,
     val taskId: String,

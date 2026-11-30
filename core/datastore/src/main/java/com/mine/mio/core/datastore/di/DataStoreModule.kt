@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import com.mine.mio.core.datastore.AdvancedImageProfileStore
+import com.mine.mio.core.datastore.ClientActivityDataStore
 import com.mine.mio.core.datastore.NoOpSyncMirrorPrefs
 import com.mine.mio.core.datastore.PetSettingsDataStore
 import com.mine.mio.core.datastore.PreferenceSettingsDataStore
@@ -79,5 +80,9 @@ fun dataStoreCoreModule(
     single {
         val store = openStore("tool_settings")
         ToolSettingsDataStore(store)
+    }
+    single {
+        val shared: DataStore<Preferences> = get(named("ds_settings"))
+        ClientActivityDataStore(shared)
     }
 }

@@ -126,11 +126,19 @@ data class RunViewDto(
 )
 
 @Serializable
+data class ApprovalRememberOptionDto(
+    val pattern: String,
+    val label: String,
+)
+
+@Serializable
 data class ToolApprovalDto(
     val id: String,
     val sessionId: String,
     val toolName: String,
     val displayText: String,
+    val rememberOption: ApprovalRememberOptionDto? = null,
+    val riskWarning: String? = null,
 )
 
 @Serializable
@@ -152,7 +160,11 @@ data class PendingQuestionDto(
 )
 
 @Serializable
-data class ApprovalResolveDto(val sessionId: String, val allow: Boolean)
+data class ApprovalResolveDto(
+    val sessionId: String,
+    val allow: Boolean,
+    val rememberPattern: String? = null,
+)
 
 @Serializable
 data class QuestionAnswerDto(val sessionId: String, val answer: String)

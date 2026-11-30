@@ -39,6 +39,8 @@ class AutomationRepositoryImpl(
 
     private val json = Json { ignoreUnknownKeys = true }
     private val bases = AutomationConfigBases(configs, sessions)
+    private val _runChanges = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val runChanges: Flow<Unit> = _runChanges
     override val tasks: Flow<List<AutomationTask>> = combine(
         taskDao.observeAll(),
         configs.observeByScope(ConfigScope.AUTOMATION.name),
@@ -47,7 +49,7 @@ class AutomationRepositoryImpl(
     ) { rows, taskConfigs, defaults, presetRows ->
         val taskById = taskConfigs.associateBy { it.ownerId }
         val available = presetRows.mapTo(hashSetOf()) { it.id }
-        rows.filter { it.kind != AutomationKind.SYSTEM.name || it.id == com.mine.mio.core.model.MEMORY_CONSOLIDATION_TASK_ID }
+        rows.filter { it.kind != AutomationKind.SYSTEM.name }
             .map { row ->
                 val overrides = taskById[row.id].automationOverrides()
                 row.toDomain(json, defaults.get(row.anchorType, row.anchorId), overrides, overrides.presetId() in available)
@@ -157,10 +159,19 @@ class AutomationRepositoryImpl(
     override suspend fun updateBinding(
         id: String, field: kotlin.reflect.KProperty1<SessionConfig, *>, transform: ((SessionConfig) -> SessionConfig)?,
     ) = tx.run {
-        val task = taskDao.getById(id) ?: return@run
         val row = configs.get(ConfigScope.AUTOMATION.name, id) ?: configRow(ConfigScope.AUTOMATION, id)
         val value = transform?.invoke(AgentConfigResolver.explicitAutomationValues(row.automationOverrides()))
-        val next = row.patchField(field.name, value)
+        applyBindingFieldPatch(id, field.name, value)
+    }
+
+    override suspend fun patchBindingField(id: String, fieldName: String, values: SessionConfig?) = tx.run {
+        applyBindingFieldPatch(id, fieldName, values)
+    }
+
+    private suspend fun applyBindingFieldPatch(id: String, fieldName: String, value: SessionConfig?) {
+        val task = taskDao.getById(id) ?: return
+        val row = configs.get(ConfigScope.AUTOMATION.name, id) ?: configRow(ConfigScope.AUTOMATION, id)
+        val next = row.patchField(fieldName, value)
         if (next != row) {
             configs.upsert(next)
             taskDao.upsert(task.copy(updatedAt = maxOf(System.currentTimeMillis(), task.updatedAt + 1)))
@@ -200,6 +211,7 @@ class AutomationRepositoryImpl(
 
     override suspend fun recordRun(run: AutomationRun) {
         runDao.insert(run.toEntity())
+        _runChanges.tryEmit(Unit)
     }
 
     override suspend fun begin(task: AutomationTask, claim: AutomationDeliveryClaim?, run: AutomationRun): Long? = tx.run {
@@ -211,12 +223,14 @@ class AutomationRepositoryImpl(
             is AutomationDeliveryClaim.Scheduled -> advanceScheduleSlot(task, claim.nextFireAt, claim.firedAt)
             null -> taskDao.getById(task.id)?.let { it.enabled && it.updatedAt == task.updatedAt } == true
         }
-        if (accepted) runDao.insert(run.toEntity()) else null
+        if (accepted) runDao.insert(run.toEntity()).also { _runChanges.tryEmit(Unit) } else null
     }
 
     override suspend fun setTarget(id: Long, sessionId: String) = runDao.setTarget(id, sessionId)
-    override suspend fun finish(run: AutomationRun) =
+    override suspend fun finish(run: AutomationRun) {
         runDao.finish(run.id, run.status.name, run.error, requireNotNull(run.finishedAt), run.durationMs)
+        _runChanges.tryEmit(Unit)
+    }
 
     override suspend fun claimedUsers(taskId: String, sessionId: String): Set<String> =
         cursors.claimedUsers(taskId, sessionId)?.let { json.decodeFromString(it) } ?: emptySet()

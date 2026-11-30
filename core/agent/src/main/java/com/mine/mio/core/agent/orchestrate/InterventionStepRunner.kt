@@ -19,6 +19,7 @@ internal class InterventionStepRunner(
     private val assembler: ChatPromptAssembler,
     private val recorder: SessionRecorder,
     private val store: InterventionStepStore?,
+    private val hooksProvider: (sessionId: String?, assistantId: String?, runId: String?) -> AgentHookBus = { _, _, _ -> AgentHookBus.EMPTY },
 ) {
     suspend fun run(runId: String, phase: RunPhase, step: InterventionStep, identity: TurnIdentity, assistant: Assistant,
         host: SessionConfig, history: List<ChatMessage>, input: List<ChatMessagePart>): List<ChatMessagePart> {
@@ -65,10 +66,10 @@ internal class InterventionStepRunner(
         val provider = requireNotNull(providers.getById(model.providerId)) { "模型渠道不可用" }
         val attachments = mutableListOf<ChatMessagePart>()
         suspend fun toolsForRound(round: Int): List<Tool> {
-            val offers = declarations.resolve(identity, config.localTools, model, provider, config = config, selectedNames = step.toolNames)
+            val resolved = declarations.resolveWithOffers(identity, config.localTools, model, provider, config = config, selectedNames = step.toolNames)
+            val offers = resolved.definitions
             val names = offers.mapTo(mutableSetOf()) { it.name }
-            val scope = identity.copy(offeredToolNames = names, toolRound = round,
-                comfyOffers = offers.mapNotNull { def -> def.comfyOffer?.let { def.name to it } }.toMap())
+            val scope = identity.copy(offeredToolNames = names, toolRound = round, comfyOffers = resolved.comfyOffers)
             return offers.map { offer ->
                 object : Tool {
                     override val definition = offer
@@ -94,7 +95,8 @@ internal class InterventionStepRunner(
             toolNames = names, workspace = identity.workspace, requireSelectedPreset = step.presetId.isNotEmpty()).messages
         val outcome = TaskAgentRunner(streams).run(TaskAgentSpec(seed, model, provider, tools,
             maxSteps = if (tools.isEmpty()) 1 else 32, toolIdentity = identity,
-            toolsForStep = { round -> if (round == 1) tools else toolsForRound(round) }))
+            toolsForStep = { round -> if (round == 1) tools else toolsForRound(round) },
+            hooks = hooksProvider(identity.sessionId, assistant.id, identity.runId)))
         val result = when (outcome) {
             is TaskAgentOutcome.Success -> outcome.result.text
             is TaskAgentOutcome.Failed -> error(outcome.reason)

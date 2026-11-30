@@ -61,6 +61,16 @@
                 android:value="Persistent background runtime for user-enabled automation and extension channel plugins" />
         </service>
         <service
+            android:name=".server.MioServerProcessService"
+            android:process=":mio_server"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled standalone Mio local server process serving local loopback and LAN API clients" />
+        </service>
+        <service
             android:name=".infra.DaemonWatchdogJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />

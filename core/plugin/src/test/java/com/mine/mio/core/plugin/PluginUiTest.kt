@@ -77,16 +77,17 @@ class PluginUiTest {
     }
 
     @Test
-    fun `入口文件缺失时预检失败`() {
+    fun `入口文件缺失时预检失败`() = runBlocking {
         val m = PluginManager(File(root, "plugins"), jsEngine = NodeTestJsEngine())
         val dir = stagingUiPlugin(createEntry = false)
         assertFailsWith<PluginException> {
             m.installFrom(dir, existingToolNames = emptySet())
         }
+        Unit
     }
 
     @Test
-    fun `页面开关持久化且 resolveUiAsset 守卫越界与私有数据目录`() {
+    fun `页面开关持久化且 resolveUiAsset 守卫越界与私有数据目录`() = runBlocking {
         val pluginsRoot = File(root, "plugins")
         val m1 = PluginManager(pluginsRoot, jsEngine = NodeTestJsEngine())
         m1.installFrom(stagingUiPlugin(), existingToolNames = emptySet())

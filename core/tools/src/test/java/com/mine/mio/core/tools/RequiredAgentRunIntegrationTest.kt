@@ -44,7 +44,7 @@ class RequiredAgentRunIntegrationTest {
         f.models.add(ModelInfo(id = "child", name = "child", wireId = "child-wire", providerId = "p"))
         val turns = object : SessionTurnService {
             override fun startExecution(request: SessionTurnRequest) =
-                f.kernel.submitIfIdle(TurnRequest.Subagent(request.sessionId, request))?.value
+                f.kernel.tryStartIfIdle(TurnRequest.Subagent(request.sessionId, request))?.value
             override fun isRunning(sessionId: String) = f.kernel.observe(sessionId).value.state == com.mine.mio.core.kernel.SessionState.RUNNING
 
             override fun cancel(sessionId: String) { f.kernel.cancelSession(sessionId) }

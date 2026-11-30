@@ -1,12 +1,15 @@
 package com.mine.mio.core.network.chat
 
+import com.mine.mio.core.domain.harness.HarnessEventBus
+import com.mine.mio.core.domain.harness.HarnessEvents
+import com.mine.mio.core.domain.harness.LlmStreamInvocation
 import com.mine.mio.core.domain.repository.ChatStreamRepository
 import com.mine.mio.core.model.BlockKind
 import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.ChatStreamRequest
-import com.mine.mio.core.model.NativeBlock
-import com.mine.mio.core.model.ProviderType
+import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.TokenUsage
+import com.mine.mio.core.model.nativeWebSearch
 import com.mine.mio.core.network.codec.stream.SseFrame
 import com.mine.mio.core.network.codec.stream.SseFrameDecoder
 import com.mine.mio.core.network.http.HttpClients
@@ -18,17 +21,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.flowOn
-import com.mine.mio.core.model.NativeSearchReport
-import com.mine.mio.core.model.NativeWebSearch
-import com.mine.mio.core.model.PromptMessage
-import com.mine.mio.core.model.nativeWebSearch
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -36,13 +33,15 @@ import java.util.concurrent.TimeUnit
 private const val IdleTimeoutBeforeFirstByteSeconds = 120L
 private const val IdleTimeoutStreamingSeconds = 60L
 
-// 流式补全客户端：按 ProviderType 分派原生格式实现，统一归一为 ChatStreamEvent；本类只持 SSE 读取主干
+// 通用流式补全客户端：按 ChatProtocolRegistry 分派协议实现并经 HarnessEvents.LLM_STREAM 开放洋葱中间件；零厂商特判。
 class ChatStreamRepositoryImpl(
     http: HttpClients,
     // 首字节前/进流后的停滞阈值（秒），仅为单测可注入；不传即生产行为
     private val idleTimeoutBeforeFirstByteSeconds: Long = IdleTimeoutBeforeFirstByteSeconds,
     private val idleTimeoutStreamingSeconds: Long = IdleTimeoutStreamingSeconds,
     private val media: com.mine.mio.core.domain.repository.MediaRepository? = null,
+    private val protocols: ChatProtocolRegistry = ChatProtocolRegistry.withBuiltins(),
+    private val harnessEventsProvider: () -> HarnessEventBus? = { null },
 ) : ChatStreamRepository {
 
     // 共享连接池派生：建连/写超时沿用基座，读超时作停滞看门狗（进流后由 stream 收窄）
@@ -57,70 +56,20 @@ class ChatStreamRepositoryImpl(
         retryOnConnectionFailure(false)
     }
 
-    // 按 provider 类型分派原生格式实现
-    private fun formatOf(type: ProviderType): ChatStreamFormat = when (type) {
-        ProviderType.OpenAI -> OpenAiStreamFormat
-        ProviderType.OpenAIResponses -> OpenAiResponsesStreamFormat
-        ProviderType.Claude -> ClaudeStreamFormat
-        ProviderType.Google -> GeminiStreamFormat
-    }
-
-    override fun stream(request: ChatStreamRequest): Flow<ChatStreamEvent> =
-        if (request.nativeWebSearch == NativeWebSearch.CLAUDE) continueClaudeSearch(request) else streamOnce(request)
-
-    private fun continueClaudeSearch(request: ChatStreamRequest): Flow<ChatStreamEvent> = channelFlow {
-        val result = withTimeoutOrNull(180_000L) {
-            streamClaudeTurns(request) { send(it) }
-            true
+    override fun stream(request: ChatStreamRequest): Flow<ChatStreamEvent> {
+        val events = harnessEventsProvider()
+        if (events == null) {
+            return protocols.resolve(request).wrapStream(request, ::streamOnce)
         }
-        if (result == null) send(ChatStreamEvent.Failed("Claude 网页搜索继续超时"))
-    }
-
-    private suspend fun streamClaudeTurns(
-        request: ChatStreamRequest,
-        send: suspend (ChatStreamEvent) -> Unit,
-    ) {
-        var current = request
-        var report: NativeSearchReport? = null
-        var usage: TokenUsage? = null
-        val previousBlocks = mutableListOf<NativeBlock>()
-        var finished = false
-        for (attempt in 0..2) {
-            val blocks = mutableListOf<NativeBlock>()
-            streamOnce(current).collect { event ->
-                when (event) {
-                    is ChatStreamEvent.NativeBlockReceived -> blocks.add(event.block)
-                    is ChatStreamEvent.SearchReport -> if (event.report.running) {
-                        if (report == null && previousBlocks.isEmpty()) send(event)
-                    } else {
-                        val prior = report
-                        val next = event.report
-                        report = next.copy(
-                            used = next.used || prior?.used == true,
-                            citations = (prior?.citations.orEmpty() + next.citations).distinct().take(40),
-                            error = next.error ?: prior?.error,
-                        )
-                    }
-                    is ChatStreamEvent.Done -> {
-                        usage = mergeSearchUsage(usage, event.usage)
-                        if (!event.paused) {
-                            val all = previousBlocks + blocks
-                            all.forEach { send(ChatStreamEvent.NativeBlockReceived(it)) }
-                            report?.let { send(ChatStreamEvent.SearchReport(it.copy(claudeReplay = all.map(NativeBlock::payload)))) }
-                            send(event.copy(usage = usage))
-                            finished = true
-                        }
-                    }
-                    is ChatStreamEvent.Failed -> { send(event); finished = true }
-                    else -> send(event)
-                }
+        return flow {
+            val resolvedFlow = events.waterfall(
+                key = HarnessEvents.LLM_STREAM,
+                input = LlmStreamInvocation(request),
+            ) { invocation ->
+                protocols.resolve(invocation.request).wrapStream(invocation.request, ::streamOnce)
             }
-            if (finished) return
-            if (blocks.isEmpty()) break
-            previousBlocks.addAll(blocks)
-            current = current.copy(messages = current.messages + PromptMessage("assistant", emptyList(), nativeBlocks = blocks))
+            emitAll(resolvedFlow)
         }
-        send(ChatStreamEvent.Failed("Claude 网页搜索超过继续次数"))
     }
 
     private fun streamOnce(request: ChatStreamRequest): Flow<ChatStreamEvent> = flow {
@@ -130,8 +79,8 @@ class ChatStreamRepositoryImpl(
             return@flow
         }
         val search = native?.let(::NativeSearchStream)
-        val claudeSearch = native == NativeWebSearch.CLAUDE
-        val format = formatOf(request.provider.type)
+        val format = protocols.resolve(request)
+        val suppressNative = format.suppressDefaultNativeBlocks(request)
         if (native != null && request.extraBody?.keys?.any { it == "tool_choice" || it == "toolConfig" || it == "tool_config" } == true) {
             emit(ChatStreamEvent.Failed("内置搜索与自定义工具选择配置冲突"))
             return@flow
@@ -212,9 +161,9 @@ class ChatStreamRepositoryImpl(
                             searchStarted = true
                             deliver(ChatStreamEvent.SearchReport(NativeSearchReport(native, used = true, running = true)))
                         }
-                        if (!claudeSearch) format.accumulateNativeBlocks(payload, nativeBlocksAcc)
-                        // 块序列（Claude 交错顺序须原样回传）
-                        if (!claudeSearch) format.accumulateBlockOrder(payload, blockOrder)
+                        if (!suppressNative) format.accumulateNativeBlocks(payload, nativeBlocksAcc)
+                        // 块序列（交错顺序须原样回传）
+                        if (!suppressNative) format.accumulateBlockOrder(payload, blockOrder)
                         // 单事件解析失败不打断整条流
                         val events = runCatching { format.parseDelta(payload) }.getOrDefault(emptyList())
                         // 已知名字的工具调用先发 ToolCallStart（每个只发一次），UI 立即渲染执行中行
@@ -264,15 +213,6 @@ class ChatStreamRepositoryImpl(
             }
         }
     }.flowOn(Dispatchers.IO)
-}
-
-private fun mergeSearchUsage(previous: TokenUsage?, next: TokenUsage?): TokenUsage? {
-    if (previous == null || next == null) return previous ?: next
-    return TokenUsage(
-        previous.promptTokens + next.promptTokens,
-        previous.cachedTokens + next.cachedTokens,
-        previous.completionTokens + next.completionTokens,
-    )
 }
 
 // HTTP 非 2xx → 用户可读文案的 internal 别名（实现在 transport/HttpFailure，全能力共用）

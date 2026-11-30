@@ -8,11 +8,11 @@ import com.mine.mio.core.model.COMPRESS_RATIO_MIN
 import com.mine.mio.core.model.COMPRESS_RATIO_STEP
 import com.mine.mio.core.model.COMPRESS_TRIGGER_PERCENT_MAX
 import com.mine.mio.core.model.COMPRESS_TRIGGER_PERCENT_MIN
-import com.mine.mio.core.model.COMPRESS_TRIGGER_PERCENT_OFF
 import com.mine.mio.core.model.COMPRESS_TRIGGER_PERCENT_STEP
+import com.mine.mio.core.model.effectiveCompressTriggerPercent
 
-// 上下文压缩三把滚轮（触发比例 / 保留比例 / 压缩比）的档位表与换算（纯函数，零 Compose 依赖）。
-// 三处消费共用；数字一律取 core:model 常量；表内无「关闭」档（关自动语义由压缩方式枚举承担）
+// 上下文压缩四把滚轮（压缩方式 / 触发比例 / 保留比例 / 压缩比）的档位表与换算（纯函数，零 Compose 依赖）。
+// 全局 / 助手 / 会话三处共用；数字一律取 core:model 常量。
 object CompressWheels {
 
     // 触发比例档位值表
@@ -27,13 +27,23 @@ object CompressWheels {
     private val ratioValues =
         (COMPRESS_RATIO_MIN..COMPRESS_RATIO_MAX step COMPRESS_RATIO_STEP).toList()
 
+    // 压缩方式二选一滚轮条目（0 = 触顶压缩，1 = 预压缩）
+    fun modeEntries(thresholdLabel: String, precompactLabel: String): List<String> =
+        listOf(thresholdLabel, precompactLabel)
+
+    fun modeIndex(precompact: Boolean): Int = if (precompact) 1 else 0
+
+    fun modeIsPrecompact(index: Int): Boolean = index == 1
+
     // 触发比例滚轮条目表（「50%」…「95%」）
     fun triggerEntries(): List<String> = triggerValues.map { "$it%" }
 
-    // 触发比例 → 滚轮初始索引（OFF/越界 → 首档）
-    fun triggerIndex(value: Int): Int =
-        if (value <= COMPRESS_TRIGGER_PERCENT_OFF) 0
-        else triggerValues.indexOf(value.coerceIn(COMPRESS_TRIGGER_PERCENT_MIN, COMPRESS_TRIGGER_PERCENT_MAX))
+    // 触发比例 → 滚轮初始索引（旧 0 档按默认触发档定位，越界夹进范围）
+    fun triggerIndex(value: Int): Int {
+        val effective = effectiveCompressTriggerPercent(value)
+            .coerceIn(COMPRESS_TRIGGER_PERCENT_MIN, COMPRESS_TRIGGER_PERCENT_MAX)
+        return triggerValues.indexOfFirst { it >= effective }.coerceAtLeast(0)
+    }
 
     // 滚轮索引 → 触发比例（越界夹回首档）
     fun triggerValue(index: Int): Int =

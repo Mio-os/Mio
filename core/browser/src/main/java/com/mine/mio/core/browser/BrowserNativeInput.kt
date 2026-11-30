@@ -121,8 +121,6 @@ internal fun dispatchNativeKey(view: WebView, rawKey: String): Boolean {
     return d || u
 }
 
-internal fun normalizeThousandCoord(value: Int): Float = (value.coerceIn(0, 1000) / 1000f)
-
 private fun toViewPixels(view: WebView, normX: Float, normY: Float): Pair<Float, Float>? {
     val w = view.width
     val h = view.height

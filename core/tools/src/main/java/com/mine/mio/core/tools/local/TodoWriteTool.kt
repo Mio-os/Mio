@@ -19,6 +19,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // 整表校验通过后交给 TodoListStore 按会话保存；存储负责恢复与到期清理。
 class TodoWriteTool(
@@ -82,16 +83,17 @@ class TodoWriteTool(
         },
         source = ToolSource.LOCAL,
         group = TODO_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.WRITE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent {
         val sessionId = call.sessionId.takeIf { it.isNotBlank() }
             ?: selection.selectedSessionId.value?.takeIf { it.isNotBlank() }
             ?: return ToolResultContent("❌ 任务清单缺少会话上下文（无选中会话）。", isError = true)
-        val array = arguments["items"]?.let { runCatching { it.jsonArray }.getOrNull() }
+        val array = arguments["items"]?.let { runSuspendCatching { it.jsonArray }.getOrNull() }
             ?: return ToolResultContent("❌ items 必须是数组（[{content, status, priority}]）。", isError = true)
         val items = array.map { element ->
-            val obj = runCatching { element.jsonObject }.getOrNull()
+            val obj = runSuspendCatching { element.jsonObject }.getOrNull()
                 ?: return ToolResultContent("❌ items 每项必须是对象（{content, status, priority}）。", isError = true)
             // content 新名优先，text 兼容旧名
             val text = (obj["content"] ?: obj["text"])?.jsonPrimitive?.contentOrNull?.trim().orEmpty()

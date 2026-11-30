@@ -21,9 +21,11 @@ class AgentLoop<I>(
     private val maxSteps: Int = DEFAULT_MAX_STEPS,
     // 回合/步边界上报口；默认零成本。
     private val listener: AgentLoopListener = AgentLoopListener.None,
-    // 四闸（P3）：pre-step / request 两道在循环里执行；默认空 = 全放行。
+    // 四闸与续跑扩展点：pre-step / request / turn-stopping 在循环里执行；默认空 = 全放行。
     private val hooks: com.mine.mio.core.domain.tool.AgentHookBus =
         com.mine.mio.core.domain.tool.AgentHookBus.EMPTY,
+    // Stop 钩子同轮续跑硬上限（对齐 ZCode MAX_STOP_HOOK_CONTINUATIONS = 3，防死循环）。
+    private val maxStopContinuations: Int = DEFAULT_MAX_STOP_CONTINUATIONS,
 ) {
 
     // 投一条立即插话：当前轮下一个步边界生效（轮内注入）。返回 id 供撤回。
@@ -55,6 +57,8 @@ class AgentLoop<I>(
         var step = 0
         try {
             var messages = ports.assemble(0, input)
+            // 单回合 KV 静态前缀锁定：记录首拼配置指纹，step>0 仅在指纹变化（或端口返回 null）时重拼前缀。
+            var lastPrefixRevision = ports.prefixRevision()
             // 逐请求重拼（REQ 级实时注入）：prefixLen = 上次组装产物条数，其后全部是本 RUN 在飞尾巴
             // （assistant 工具调用 / 工具结果 / 插话）。prefixFrozen = 本 RUN 已被轮间瘦身或溢出恢复
             // 改写过消息表——再重拼会冲掉清旧占位与摘要行，并可能每步重复触发摘要调用。
@@ -63,6 +67,8 @@ class AgentLoop<I>(
             // 首步前端口不支持注入时推迟领取（步末收口支再处理），防步首重复 claim 死循环
             var deferSteer = false
             var afterTools = false
+            var totalToolCalls = 0
+            var stopContinuations = 0
             val requiredReceipts = mutableSetOf<String>()
             var waitingForReceipts = false
             while (true) {
@@ -118,32 +124,41 @@ class AgentLoop<I>(
                     }
                     messages = messages + inputs.map { it.message }
                 }
-                // ★ 每个 REQ 都按当时的库真值重拼前缀（预设/世界书/正则/角色卡/记忆/技能/模型宏），
-                // 只替换前缀区段、原样接回本 RUN 尾巴——历史与工具配对结构不动（ST 每请求现注入语义）。
+                // ★ 单回合 KV 静态前缀锁定：默认沿用首拼前缀；仅在配置指纹变化（用户真的修改了预设/配置）
+                // 或端口未提供版本指纹（返回 null）时重拼前缀，原样接回本 RUN 尾巴。
                 if ((step > 0 || inputs.isNotEmpty()) && !prefixFrozen) {
-                    val tail = messages.subList(prefixLen, messages.size).toList()
-                    val fresh = ports.assemble(step, input)
-                    messages = fresh + tail
-                    prefixLen = fresh.size
+                    val currentRevision = ports.prefixRevision()
+                    if (currentRevision == null || currentRevision != lastPrefixRevision) {
+                        val tail = messages.subList(prefixLen, messages.size).toList()
+                        val fresh = ports.assemble(step, input)
+                        messages = fresh + tail
+                        prefixLen = fresh.size
+                        lastPrefixRevision = currentRevision
+                    }
                 }
                 step++
                 check(step <= maxSteps) { "步数超过上限 $maxSteps" }
-                when (val decision = hooks.preStep(step, messages)) {
-                    is com.mine.mio.core.domain.tool.PreStepDecision.Reject ->
-                        error("pre-step 被拒绝：${decision.reason}")
-                    else -> Unit
+                val activeAssistantId = info.assistantId.takeIf { it.isNotBlank() }
+                val preStep = hooks.evaluatePreStep(step, messages, info.sessionId, activeAssistantId, info.runId)
+                preStep.rejectedReason?.let { error("pre-step 被拒绝：$it") }
+                if (preStep.messages !== messages) {
+                    messages = preStep.messages
+                    if (preStep.rewritten) prefixFrozen = true
                 }
                 recorder.stepStart(info.sessionId, step)
                 recorder.promptAssembled(info.sessionId, step, info.modelWireId, messages)
-                when (val gate = hooks.request(step, info.modelWireId)) {
-                    is com.mine.mio.core.domain.tool.RequestDecision.Block ->
-                        error("request 被阻断：${gate.reason}")
-                    else -> Unit
-                }
+                val requestGate = hooks.evaluateRequest(
+                    step = step,
+                    model = info.modelWireId,
+                    sessionId = info.sessionId,
+                    assistantId = activeAssistantId,
+                    runId = info.runId,
+                )
+                requestGate.blockedReason?.let { error("request 被阻断：$it") }
                 listener.onStepStart(TURN, step)
                 val firstRequired = if (requiredReceipts.isEmpty()) -1 else receipts.indexOfFirst { it.id in requiredReceipts }
                 val keepTail = if (firstRequired < 0) 0 else receipts.size - firstRequired
-                val result = ports.request(step, messages, keepTail)
+                val result = ports.request(step, messages, keepTail, requestGate)
                 receipts.forEach { requiredReceipts.remove(it.id) }
                 // 端口回传的改写消息表立刻接管，下一步看到的就是它
                 // （改写 = 溢出恢复等结构性变更 ⇒ 本 RUN 停止重拼，避免与压缩产物打架）
@@ -166,6 +181,35 @@ class AgentLoop<I>(
                         messages = messages + (result.assistant ?: assistantMessage(result))
                         continue
                     }
+                    // 对齐 DsHerness agent/turn-stopping 与 ZCode Stop hook：收口前允许插件同轮注入续跑指令。
+                    if (!result.concludesTurn && stopContinuations < maxStopContinuations && step < maxSteps) {
+                        val stopDecision = hooks.turnStopping(
+                            com.mine.mio.core.domain.tool.TurnStoppingContext(
+                                sessionId = info.sessionId,
+                                step = step,
+                                continuationCount = stopContinuations,
+                                lastAssistantText = result.text,
+                                toolCallCount = totalToolCalls,
+                                assistantId = activeAssistantId,
+                                runId = info.runId,
+                            ),
+                        )
+                        if (stopDecision is com.mine.mio.core.domain.tool.TurnStoppingDecision.Continue) {
+                            stopContinuations++
+                            recorder.custom(
+                                info.sessionId,
+                                "hook/stop-continue",
+                                buildJsonObject {
+                                    put("step", step)
+                                    put("continuation", stopContinuations)
+                                    stopDecision.reason?.let { put("reason", it) }
+                                },
+                            )
+                            afterTools = false
+                            messages = messages + (result.assistant ?: assistantMessage(result)) + stopDecision.injectedMessage
+                            continue
+                        }
+                    }
                     // 真收口：排队不注入本轮，由宿主在本 run 结束后逐条作为新用户消息送出。
                     val done = AgentRunResult(AgentStatus.COMPLETED, step)
                     ports.finish(done)
@@ -181,6 +225,7 @@ class AgentLoop<I>(
                     return done
                 }
                 listener.onTools(TURN, step, result.toolCalls.size)
+                totalToolCalls += result.toolCalls.size
                 result.toolCalls.forEach {
                     recorder.toolCall(info.sessionId, step, it.id, it.name, it.arguments.toString())
                 }
@@ -204,10 +249,11 @@ class AgentLoop<I>(
                 val shrunk = com.mine.mio.core.domain.session.withTraceFields({ put("step", step) }) {
                     ports.beforeNextStep(step, messages)
                 }
-                // 瘦身真改动了结构（清旧占位/前缀摘要）⇒ 本 RUN 冻结重拼：
+                val postStep = hooks.evaluatePostStep(step, shrunk, info.sessionId, activeAssistantId, info.runId)
+                // 瘦身或步后钩子改写了结构（清旧占位/前缀摘要）⇒ 本 RUN 冻结重拼：
                 // 重拼会以原始尾部覆盖压缩产物，且越线 RUN 会每步重复触发摘要调用。
-                if (shrunk != messages) prefixFrozen = true
-                messages = shrunk
+                if (shrunk != messages || postStep.rewritten) prefixFrozen = true
+                messages = postStep.messages
                 afterTools = true
             }
         } catch (e: CancellationException) {
@@ -228,6 +274,7 @@ class AgentLoop<I>(
 
     companion object {
         const val DEFAULT_MAX_STEPS = 64
+        const val DEFAULT_MAX_STOP_CONTINUATIONS = 3
         // 一次 run = 一个回合（多回合由宿主逐条 submit）。
         private const val TURN = 1
     }

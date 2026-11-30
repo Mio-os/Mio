@@ -1,9 +1,11 @@
 package com.mine.mio.core.server.routes
 
+import com.mine.mio.core.domain.attachment.filekind.FileClassifier
 import com.mine.mio.core.model.WORKENV_READ_MAX_BYTES
 import com.mine.mio.core.model.WorkEnvExtension
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerEventBus
+import com.mine.mio.core.server.api.ApiErrorCodes
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.CreateHostWorkEnvDto
 import com.mine.mio.core.server.api.InvalidateScopes
@@ -13,10 +15,13 @@ import com.mine.mio.core.server.api.WorkEnvCreateEntryDto
 import com.mine.mio.core.server.api.WorkEnvImportDto
 import com.mine.mio.core.server.api.WorkEnvWriteTextDto
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondOutputStream
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
@@ -24,8 +29,11 @@ import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
+import java.io.File
 import java.util.Base64
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 internal fun Route.installWorkEnvRoutes(services: MioServerServices, eventBus: ServerEventBus) {
     route("/workenvs") {
@@ -111,6 +119,38 @@ internal fun Route.installWorkEnvRoutes(services: MioServerServices, eventBus: S
             val maxBytes = call.request.queryParameters["maxBytes"]?.toIntOrNull() ?: WORKENV_READ_MAX_BYTES
             val text = files.readText(id, relPath, maxBytes) ?: return@get call.respondNotFound("File not found: $relPath")
             call.respond(text)
+        }
+        get("/{id}/files/raw") {
+            val files = services.workEnvFiles ?: return@get call.respondNotImplemented("workEnvFiles")
+            val id = call.requirePathParam("id") ?: return@get
+            val relPath = call.request.queryParameters["path"]?.takeIf { it.isNotBlank() }
+                ?: return@get call.respondError(HttpStatusCode.BadRequest, ApiErrorCodes.BAD_REQUEST, "Missing query param 'path'")
+            val tmp = withContext(Dispatchers.IO) { File.createTempFile("mio_workenv_raw_", ".tmp") }
+            try {
+                val ok = files.exportTo(id, relPath, tmp)
+                if (!ok || !tmp.isFile) {
+                    return@get call.respondNotFound("File not found: $relPath")
+                }
+                val fileName = relPath.substringAfterLast('/').ifBlank { tmp.name }
+                val mime = FileClassifier.classify(fileName, FileClassifier.readHead(tmp)).mime
+                val contentType = runCatching { ContentType.parse(mime) }.getOrDefault(ContentType.Application.OctetStream)
+                call.response.header(HttpHeaders.ContentLength, tmp.length().toString())
+                call.respondOutputStream(contentType, HttpStatusCode.OK) {
+                    withContext(Dispatchers.IO) {
+                        tmp.inputStream().use { input ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                write(buf, 0, read)
+                            }
+                            flush()
+                        }
+                    }
+                }
+            } finally {
+                tmp.delete()
+            }
         }
         put("/{id}/files/text") {
             val files = services.workEnvFiles ?: return@put call.respondNotImplemented("workEnvFiles")

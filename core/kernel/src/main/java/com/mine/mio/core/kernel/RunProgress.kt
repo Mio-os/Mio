@@ -125,7 +125,7 @@ internal class RunProgress(
         }
     }
 
-    fun settleRequiredChild(request: TurnRequest, state: RunState, cause: Throwable?, post: (AgentEvent, String) -> Unit) =
+    suspend fun settleRequiredChild(request: TurnRequest, state: RunState, cause: Throwable?, post: (AgentEvent, String) -> Unit) =
         settleRequiredChild(request, state, cause, childResult, failureMessage, executionId, post)
     private var outcome = RunState.COMPLETED
     fun finalState(cause: Throwable?) = when (cause) {
@@ -246,6 +246,19 @@ internal class RunProgress(
     }
 
     override fun onNodeEnded(name: String) = emit(KernelEvent.NodeEnded(sessionId, name))
+
+    override fun onActivityStarted(hookId: String, stage: String, label: String) {
+        emit(KernelEvent.ActivityStarted(sessionId, hookId, stage, label))
+        liveRuns.update(sessionId, runId) { it.copy(activity = KernelActivity(hookId, stage, label)) }
+    }
+
+    override fun onActivityEnded(hookId: String, stage: String) {
+        emit(KernelEvent.ActivityEnded(sessionId, hookId, stage))
+        liveRuns.update(sessionId, runId) { current ->
+            if (current.activity?.hookId == hookId && current.activity.stage == stage) current.copy(activity = null)
+            else current
+        }
+    }
 
     override fun onFirstToken() {
         if (machine.onFirstToken()) publishPhase()

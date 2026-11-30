@@ -19,6 +19,9 @@ data class ActiveBackgroundRun(
 
 data class AgentRetry(val attempt: Int, val maxAttempts: Int, val reason: String, val delayMs: Long)
 
+// 当前在飞回合内正在执行的可插拔钩子/阶段活动（如运行干预、插件前置/后置步骤）。
+data class AgentActivity(val hookId: String, val stage: String, val label: String)
+
 enum class AgentOutputKind { THINKING, TOOL, REPLY }
 
 data class AgentLiveView(
@@ -29,6 +32,7 @@ data class AgentLiveView(
     val runId: String? = null,
     val output: AgentOutputKind? = null,
     val awaitingConfirmation: Boolean = false,
+    val activity: AgentActivity? = null,
 ) {
     enum class Phase { ASSEMBLING, AWAITING_FIRST, STREAMING, TOOL_EXECUTING, AWAITING_ROUND, COMPLETED, FAILED }
 }

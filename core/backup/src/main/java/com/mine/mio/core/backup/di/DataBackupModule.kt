@@ -6,6 +6,7 @@ import com.mine.mio.core.backup.DataBackupRepositoryImpl
 import com.mine.mio.core.backup.SnapshotTaker
 import com.mine.mio.core.domain.repository.DataBackupRepository
 import org.koin.core.module.Module
+import org.koin.core.qualifier.named
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
 
@@ -18,5 +19,6 @@ fun dataBackupCoreModule(
     single { hostInfo() }
     single { SnapshotTaker(get(), get(), get(), get(), get(), get()) }
     single { DataBackupRepositoryImpl(get(), get(), get(), get(), get(), get()) }
+    single<DataBackupRepository>(named("local_backend")) { get<DataBackupRepositoryImpl>() }
     single<DataBackupRepository> { get<DataBackupRepositoryImpl>() }
 }

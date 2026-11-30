@@ -28,6 +28,8 @@ object ServerCapabilities {
     const val MEDIA = "media"
     const val STATS = "stats"
     const val MOBILE = "mobile"
+    const val DEVICE = "device"
+    const val BROWSER = "browser"
     const val LOCAL_AUDIO = "local_audio"
     const val LIVE2D = "live2d"
 }
@@ -62,4 +64,6 @@ data class ServerInfoResponse(
     val arch: String,
     val protocolVersion: Int = ServerProtocol.VERSION,
     val capabilities: Set<String> = emptySet(),
+    val platform: String = "",
+    val runtimeMode: String = "server",
 )

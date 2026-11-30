@@ -3,7 +3,7 @@ package com.mine.mio.core.memory.di
 import androidx.room.RoomDatabase
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import com.mine.mio.core.domain.automation.AutomationWindowEffects
+import com.mine.mio.core.domain.memory.MemoryExtractionPort
 import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.memory.db.MemoryDatabase
 import com.mine.mio.core.memory.store.MemoryRepositoryImpl
@@ -31,6 +31,13 @@ fun memoryCoreModule(
     single { MemoryRepositoryImpl(get(), get()) }
     single<MemoryRepository>(named("local_backend")) { get<MemoryRepositoryImpl>() }
     single<MemoryRepository> { get<MemoryRepositoryImpl>() }
-    single { MemoryToolRuns(get(), get(), get(), get()) }
-    single<AutomationWindowEffects> { get<MemoryToolRuns>() }
+    single {
+        MemoryToolRuns(
+            getOrNull(named("local_backend")) ?: get(),
+            get(),
+            get(),
+            getOrNull(named("local_backend")) ?: get(),
+        )
+    }
+    single<MemoryExtractionPort> { get<MemoryToolRuns>() }
 }

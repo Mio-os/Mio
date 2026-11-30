@@ -79,6 +79,8 @@ class ImageGenTool(
         },
         source = ToolSource.LOCAL,
         group = IMAGE_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
+        timeoutMs = 0L,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {

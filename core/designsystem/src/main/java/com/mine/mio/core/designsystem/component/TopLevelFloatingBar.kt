@@ -1,0 +1,175 @@
+package com.mine.mio.core.designsystem.component
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.textColors
+
+internal val TopLevelFloatingBarTopSpacing = 8.dp
+internal val TopLevelFloatingControlSize = Dimens.segmentTabActionSize
+internal val TopLevelFloatingBarHeight = TopLevelFloatingBarTopSpacing + TopLevelFloatingControlSize + 8.dp
+private val TopLevelFloatingTitleShiftY = 8.dp
+private val TopLevelFloatingActionsPadH = 6.dp
+private const val TopLevelTitlePillEnterStart = 0.35f
+internal const val TopLevelTitlePillEpsilon = 0.01f
+
+@Composable
+internal fun TopLevelLargeTitleHeader(
+    title: String,
+    collapseProgress: Float,
+    modifier: Modifier = Modifier,
+) {
+    val alpha = (1f - collapseProgress * 1.4f).coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(TopLevelFloatingControlSize),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.textColors.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.graphicsLayer { this.alpha = alpha },
+        )
+    }
+}
+
+@Composable
+internal fun TopLevelFloatingOverlayBar(
+    title: String,
+    collapseProgress: Float,
+    topBarActions: @Composable RowScope.() -> Unit,
+    glassBackdrop: Backdrop?,
+    modifier: Modifier = Modifier,
+) {
+    val pillAlpha = ((collapseProgress - TopLevelTitlePillEnterStart) / (1f - TopLevelTitlePillEnterStart))
+        .coerceIn(0f, 1f)
+    val shiftPx = with(LocalDensity.current) { TopLevelFloatingTitleShiftY.toPx() }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(
+                start = Dimens.pageSideInset,
+                end = Dimens.pageSideInset,
+                top = TopLevelFloatingBarTopSpacing,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Dimens.segmentTabActionGap),
+    ) {
+        if (title.isNotBlank() && pillAlpha > TopLevelTitlePillEpsilon) {
+            Box(
+                modifier = Modifier
+                    .height(TopLevelFloatingControlSize)
+                    .graphicsLayer {
+                        alpha = pillAlpha
+                        translationY = (1f - pillAlpha) * shiftPx
+                    }
+                    .topLevelFloatingCapsule(glassBackdrop)
+                    .padding(horizontal = Dimens.segmentTabTextPaddingH),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.textColors.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        TopLevelFloatingActionsCapsule(
+            glassBackdrop = glassBackdrop,
+            topBarActions = topBarActions,
+        )
+    }
+}
+
+@Composable
+private fun Modifier.topLevelFloatingCapsule(glassBackdrop: Backdrop?): Modifier {
+    val surfaceEngine = LocalSurfaceEngine.current
+    if (surfaceEngine.isGlass) {
+        return this.liquidGlassNavBar(backdrop = glassBackdrop)
+    }
+    val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
+        .copy(elevation = Dimens.segmentTabElevation)
+    return this.surface(barStyle, CircleShape)
+}
+
+@Composable
+private fun TopLevelFloatingActionsCapsule(
+    glassBackdrop: Backdrop?,
+    topBarActions: @Composable RowScope.() -> Unit,
+) {
+    SubcomposeLayout { constraints ->
+        val controlPx = TopLevelFloatingControlSize.roundToPx()
+        val loose = Constraints(
+            minWidth = 0,
+            maxWidth = constraints.maxWidth,
+            minHeight = 0,
+            maxHeight = controlPx,
+        )
+        val contentPlaceable = subcompose("top_actions") {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = topBarActions,
+                )
+            }
+        }.firstOrNull()?.measure(loose)
+        if (contentPlaceable == null || contentPlaceable.width == 0 || contentPlaceable.height == 0) {
+            return@SubcomposeLayout layout(0, 0) {}
+        }
+        val padHPx = TopLevelFloatingActionsPadH.roundToPx()
+        val capsuleH = controlPx
+        val capsuleW = if (contentPlaceable.width <= capsuleH) capsuleH else contentPlaceable.width + padHPx * 2
+        val bgPlaceable = subcompose("top_actions_bg") {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .topLevelFloatingCapsule(glassBackdrop),
+            )
+        }.first().measure(Constraints.fixed(capsuleW, capsuleH))
+        layout(capsuleW, capsuleH) {
+            bgPlaceable.placeRelative(0, 0)
+            contentPlaceable.placeRelative(
+                x = (capsuleW - contentPlaceable.width) / 2,
+                y = (capsuleH - contentPlaceable.height) / 2,
+            )
+        }
+    }
+}

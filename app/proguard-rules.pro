@@ -43,3 +43,51 @@
 -keep class com.mine.mio.core.model.TodoStatus { *; }
 -keep class com.mine.mio.core.model.TodoPriority { *; }
 -keep class com.mine.mio.core.model.RunSource { *; }
+-keep class com.mine.mio.core.model.UsageStats { *; }
+-keep class com.mine.mio.core.model.UsageMetrics { *; }
+-keep class com.mine.mio.core.model.DailyUsagePoint { *; }
+-keep class com.mine.mio.core.model.AssistantUsageSummary { *; }
+-keep class com.mine.mio.core.model.ModelUsageSummary { *; }
+-keep class com.mine.mio.core.model.UsageNodeProfile { *; }
+-keep class com.mine.mio.core.model.ClientActivityStats { *; }
+-keep class com.mine.mio.core.model.AutomationTask { *; }
+-keep class com.mine.mio.core.model.AutomationKind { *; }
+-keep class com.mine.mio.core.model.ExecutionKind { *; }
+-keep class com.mine.mio.core.model.AutomationAction { *; }
+-keep class com.mine.mio.core.model.AutomationPosition { *; }
+-keep class com.mine.mio.core.model.AutomationTrigger { *; }
+-keep class com.mine.mio.core.model.AutomationTrigger$** { *; }
+-keep class com.mine.mio.core.model.AutomationRecipe { *; }
+-keep class com.mine.mio.core.model.DispatchMode { *; }
+-keep class com.mine.mio.core.model.AutomationHistory { *; }
+-keep class com.mine.mio.core.model.AutomationRun { *; }
+-keep class com.mine.mio.core.model.AutomationRunStatus { *; }
+-keep class com.mine.mio.core.model.AgentConfigOverrides { *; }
+-keep class com.mine.mio.core.model.AgentConfigScope { *; }
+-keep class com.mine.mio.core.model.AgentConfigSource { *; }
+-keep class com.mine.mio.core.model.AgentConfigBaseline { *; }
+-keep class com.mine.mio.core.model.FrozenAgentConfig { *; }
+-keep class com.mine.mio.core.model.FlowGraph { *; }
+-keep class com.mine.mio.core.model.FlowNode { *; }
+-keep class com.mine.mio.core.model.FlowNode$** { *; }
+-keep class com.mine.mio.core.model.FlowEdge { *; }
+-keep class com.mine.mio.core.model.FlowInfoTask { *; }
+-keep class com.mine.mio.core.model.FlowExecution { *; }
+-keep class com.mine.mio.core.model.FlowExecution$** { *; }
+-keep class com.mine.mio.core.model.MemoryWriteResult { *; }
+-keep class com.mine.mio.core.model.MemoryWriteResult$** { *; }
+-keep class com.mine.mio.core.model.session.SessionEvent { *; }
+-keep class com.mine.mio.core.model.session.SessionEvent$** { *; }
+-keep class com.mine.mio.core.model.NodeFileStat { *; }
+-keep class com.mine.mio.core.model.NodeFileText { *; }
+-keep class com.mine.mio.core.model.StoredDocument { *; }
+
+# ── Ktor Server CIO on Android（2026-11-29）────────────────────────────────────
+# Ktor 调试探测 IntellijIdeaDebugDetector 在 try/catch 中引用桌面 JVM 的 java.lang.management，
+# Android 运行期无此包且自动降级 false；同时保活本机 Server 配置/运行态序列化 DTO。
+-dontwarn java.lang.management.ManagementFactory
+-dontwarn java.lang.management.RuntimeMXBean
+-keep class com.mine.mio.server.StoredLocalServerConfig { *; }
+-keep class com.mine.mio.server.StoredLocalServerConfig$** { *; }
+-keep class com.mine.mio.server.LocalServerRuntimeStatus { *; }
+-keep class com.mine.mio.server.LocalServerRuntimeStatus$** { *; }

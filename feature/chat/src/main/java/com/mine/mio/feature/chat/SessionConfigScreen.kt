@@ -124,11 +124,14 @@ private fun CompressPageHost(owner: SessionConfigOwner, fallbackConfig: SessionC
     val shown = config ?: fallbackConfig
     SettingsPage(title = stringResource(R.string.chat_config_compress), onBack = onBack) {
         CompressDetailBody(
-            ratio = shown?.compressRatio ?: DEFAULT_COMPRESS_RATIO,
+            precompact = shown?.compressPrecompact ?: true,
+            triggerPercent = shown?.compressTriggerPercent ?: com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT,
             keepPercent = shown?.compressKeepPercent ?: DEFAULT_COMPRESS_KEEP_PERCENT,
-            // modelReady：快照键直判（compressModelId 非空）≡ TaskModelResolver.compressModelId 口径（globalDefault 恒空）
-            modelReady = shown?.compressModelId?.isNotBlank() == true,
-            onParamsChange = { ratio, keepPercent -> vm.setCompressParams(owner, ratio, keepPercent) },
+            ratio = shown?.compressRatio ?: DEFAULT_COMPRESS_RATIO,
+            onPrecompactChange = { vm.setCompressPrecompact(owner, it) },
+            onTriggerChange = { vm.setCompressTrigger(owner, it) },
+            onKeepChange = { vm.setCompressKeep(owner, it) },
+            onRatioChange = { vm.setCompressRatio(owner, it) },
             onCompressNow = { host.onCompressNow(owner.sessionId) },
         )
     }

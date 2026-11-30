@@ -54,6 +54,8 @@ class MacroContext(
     // 本步真实可调用工具名集（{{hasTool::*}} 门禁取值源，2026-11-14）：组装时由调用方按当步工具表现取
     //（常驻 ∪ search_tools 已揭示）；缺省空集 = 门禁全关（不接线就不声明）。
     var toolNames: Set<String> = emptySet(),
+    // 开放宏提供者注入的自定义键值对（经 MacroProviderRegistry 预解析后透传进宏引擎）。
+    var extraMacros: Map<String, String> = emptyMap(),
 )
 
 // 宏引擎的聊天历史条目（`{{lastMessage}}` 系用）；role 取 OpenAI 语义 user/assistant/system。

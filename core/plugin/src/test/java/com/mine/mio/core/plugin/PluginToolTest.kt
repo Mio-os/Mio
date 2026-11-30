@@ -91,4 +91,26 @@ class PluginToolTest {
         assertFalse(result.isError)
         assertTrue(result.text.contains("无返回值"))
     }
+
+    @Test
+    fun `清单可声明工具 access、executionMode 与 timeoutMs 且审批仍强制 ASK`() {
+        val metaManifest = PluginManifestParser.parse(
+            """
+            {"id":"reader","name":"只读","version":"1.0.0","permissions":[],
+             "tools":[{"name":"read_note","description":"读笔记","inputSchema":{"type":"object"},
+               "access":"read","executionMode":"parallel","timeoutMs":5000}]}
+            """.trimIndent(),
+        )
+        val t = PluginTool(
+            manifest = metaManifest,
+            spec = metaManifest.tools[0],
+            script = "async function read_note() { return 'ok'; }",
+            bridges = PluginBridges.forPermissions(emptyList()),
+            engine = engine,
+        )
+        assertEquals(com.mine.mio.core.model.ToolAccess.READ, t.definition.access)
+        assertEquals(com.mine.mio.core.model.ToolExecutionMode.PARALLEL, t.definition.executionMode)
+        assertEquals(5000L, t.definition.timeoutMs)
+        assertEquals(ToolApprovalPolicy.ASK, t.definition.approval)
+    }
 }

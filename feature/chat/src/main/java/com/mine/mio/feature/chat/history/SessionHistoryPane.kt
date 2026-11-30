@@ -1,27 +1,42 @@
 package com.mine.mio.feature.chat.history
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.CardGroupSkeleton
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.domain.session.*
+import com.mine.mio.core.domain.session.HistoryPage
+import com.mine.mio.core.domain.session.SessionHistoryQuery
+import com.mine.mio.core.domain.session.TraceRecord
 import com.mine.mio.feature.chat.composer.SessionView
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
@@ -30,7 +45,6 @@ import java.util.Date
 import java.util.Locale
 
 private const val pageSize = 60
-private const val historyProgressDelayMillis = 120L
 private const val traceTailOffset = Int.MAX_VALUE / 2
 
 @Composable
@@ -38,42 +52,46 @@ internal fun SessionHistoryPane(
     sessionId: String?,
     view: SessionView,
     top: Dp,
-    focus: String?,
     cachedPage: HistoryPage? = null,
     onPageLoaded: (String, HistoryPage) -> Unit = { _, _ -> },
-    selectRun: (String?) -> Unit,
+    onOpenTraceDetail: (String, TraceRecord) -> Unit = { _, _ -> },
 ) {
-    if (sessionId.isNullOrBlank()) { EmptyStateHint("暂无", Modifier.fillMaxSize()); return }
+    if (sessionId.isNullOrBlank()) {
+        EmptyStateHint("暂无", Modifier.fillMaxSize())
+        return
+    }
     val query: SessionHistoryQuery = koinInject()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    key(sessionId) {
+    androidx.compose.runtime.key(sessionId) {
         val stream = remember(query) { query.observe(sessionId) }
         val page by stream.collectAsStateWithLifecycle(initialValue = cachedPage)
         LaunchedEffect(sessionId, page) { page?.let { onPageLoaded(sessionId, it) } }
         val data = page
-        val waiting = data == null || (view == SessionView.Stats && !data.complete)
-        var showProgress by remember(sessionId, view) { mutableStateOf(false) }
-        LaunchedEffect(waiting) {
-            if (waiting) {
-                delay(historyProgressDelayMillis)
-                showProgress = true
-            } else {
-                showProgress = false
-            }
-        }
         Box(Modifier.fillMaxSize()) {
             when {
-                data == null -> Unit
-                view == SessionView.Trace -> TracePane(sessionId, data, query, focus, top, navBottom) { selectRun(null) }
-                data.complete -> StatisticsList(data, top, navBottom, selectRun)
-            }
-            AnimatedVisibility(
-                visible = showProgress,
-                enter = fadeIn(tween(120)),
-                exit = fadeOut(tween(100)),
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = top),
-            ) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                data == null || (view == SessionView.Stats && !data.complete) -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                start = Dimens.pageSideInset,
+                                end = Dimens.pageSideInset,
+                                top = top + Dimens.spacingM,
+                                bottom = navBottom + Dimens.pageSideInset,
+                            ),
+                    ) {
+                        CardGroupSkeleton(groups = 2, rowsPerGroup = 4)
+                    }
+                }
+                view == SessionView.Trace -> TracePane(
+                    sessionId = sessionId,
+                    page = data,
+                    query = query,
+                    top = top,
+                    bottom = navBottom,
+                    onSelect = { record -> onOpenTraceDetail(sessionId, record) },
+                )
+                else -> StatisticsList(page = data, topInset = top, bottomInset = navBottom)
             }
         }
     }
@@ -84,44 +102,38 @@ private fun TracePane(
     sessionId: String,
     page: HistoryPage,
     query: SessionHistoryQuery,
-    focus: String?,
     top: Dp,
     bottom: Dp,
-    clear: () -> Unit,
+    onSelect: (TraceRecord) -> Unit,
 ) {
     var extended by remember(page) { mutableStateOf(page) }
     var loading by remember(page) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val filtered = remember(extended, focus) {
-        if (focus == null) extended.trace else extended.focusedTrace(focus.substringBefore('#'), focus.substringAfter('#', "").ifEmpty { null })
-    }
     val before = extended.rows.firstOrNull()?.index
     val more = !extended.complete && before != null && before.event.seq > 0
-    var selected by rememberSaveable(focus) { mutableStateOf<String?>(null) }
     val loadEarlier: () -> Unit = {
         if (!loading) scope.launch {
             loading = true
             try {
                 val older = query.earlier(sessionId, before)
                 val current = extended
-                if (older.isNotEmpty()) extended = withContext(Dispatchers.Default) { page.copy(rows = older + current.rows) }
-            } finally { loading = false }
+                if (older.isNotEmpty()) extended = withContext(Dispatchers.Default) {
+                    page.copy(rows = older + current.rows)
+                }
+            } finally {
+                loading = false
+            }
         }
     }
-    Column(Modifier.fillMaxSize()) {
-        if (focus != null) {
-            TextButton(onClick = clear, modifier = Modifier.padding(top = top)) { Text("全部轨迹") }
-        }
-        val listTop = if (focus != null) Dimens.spacingS else top + Dimens.spacingS
-        key(focus) {
-            TraceList(filtered, more, focus != null, listTop, bottom, loadEarlier) { selected = it.key }
-        }
-    }
-    selected?.let { id ->
-        filtered.find { it.key == id }?.let { row ->
-            TraceDetail(row, { query.detail(sessionId, it) }) { selected = null }
-        }
-    }
+    TraceList(
+        rows = extended.trace,
+        more = more,
+        focused = false,
+        topInset = top + Dimens.spacingS,
+        bottomInset = bottom,
+        loadEarlier = loadEarlier,
+        select = onSelect,
+    )
 }
 
 @Composable
@@ -147,7 +159,9 @@ internal fun TraceList(
         return
     }
     var oldest by rememberSaveable { mutableStateOf(rows[(rows.size - pageSize).coerceAtLeast(0)].key) }
-    val start = remember(rows, oldest, more) { if (more) 0 else rows.indexOfFirst { it.key == oldest }.coerceAtLeast(0) }
+    val start = remember(rows, oldest, more) {
+        if (more) 0 else rows.indexOfFirst { it.key == oldest }.coerceAtLeast(0)
+    }
     LaunchedEffect(more, rows.first().key) { if (more) oldest = rows.first().key }
     val visible = remember(rows, start) { rows.subList(start, rows.size) }
     val hasOlder = start > 0 || more
@@ -194,6 +208,10 @@ internal fun TraceList(
         items(visible, key = { it.key }) { row ->
             val time = remember(row.line.event.ts, date) { date.format(Date(row.line.event.ts)) }
             TraceRow(row, time) { select(row) }
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = Dimens.pageSideInset),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            )
         }
     }
 }

@@ -24,6 +24,7 @@ class SessionRepositoryImpl(
     private val attachments: AttachmentRepository,
     // 事务边界：删会话 = 子树行 + config 行两件事，必须同生共死
     private val tx: TransactionRunner,
+    private val usageRecorder: UsageLedgerRecorder? = null,
 ) : SessionRepository {
 
     override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> =
@@ -70,30 +71,36 @@ class SessionRepositoryImpl(
         session: ChatSession,
         birth: Pair<AgentConfigBaseline, AgentConfigSource>? = null,
         initialize: ((SessionConfig) -> SessionConfig)? = null,
-    ): ChatSession = tx.run {
-        val existing = sessionDao.getById(session.id)
-        val now = System.currentTimeMillis()
-        check((birth == null && initialize == null) || existing == null) { "会话出生基线只能在创建时写入" }
-        val row = configDao.get(ConfigScope.SESSION.name, session.id) ?: if (birth == null) {
-            newSessionConfig(session, now)
-        } else configRow(ConfigScope.SESSION, session.id).freeze(birth.first.copy(values = session.birthConfig(birth.first.values)), birth.second, now)
-        val current = row.toSessionConfig()
-        val requested = session.birthConfig(initialize?.invoke(current) ?: session.config ?: current)
-        val entity = session.copy(config = requested).toEntity(existing?.createdAt ?: now, now)
-        val model = when {
-            initialize != null -> session.modelId ?: requested.chatModelId
-            existing == null -> session.modelId ?: current.chatModelId
-            else -> session.modelId.orEmpty()
+    ): ChatSession {
+        var createdNow: Long? = null
+        val savedSession = tx.run {
+            val existing = sessionDao.getById(session.id)
+            val now = System.currentTimeMillis()
+            if (existing == null) createdNow = now
+            check((birth == null && initialize == null) || existing == null) { "会话出生基线只能在创建时写入" }
+            val row = configDao.get(ConfigScope.SESSION.name, session.id) ?: if (birth == null) {
+                newSessionConfig(session, now)
+            } else configRow(ConfigScope.SESSION, session.id).freeze(birth.first.copy(values = session.birthConfig(birth.first.values)), birth.second, now)
+            val current = row.toSessionConfig()
+            val requested = session.birthConfig(initialize?.invoke(current) ?: session.config ?: current)
+            val entity = session.copy(config = requested).toEntity(existing?.createdAt ?: now, now)
+            val model = when {
+                initialize != null -> session.modelId ?: requested.chatModelId
+                existing == null -> session.modelId ?: current.chatModelId
+                else -> session.modelId.orEmpty()
+            }
+            val next = row.patch(current, requested.copy(chatModelId = model))
+            val saved = if (existing != null && session.config == null) entity.copy(
+                workspaceCwd = existing.workspaceCwd,
+                workspaceBindingId = existing.workspaceBindingId,
+            ) else entity
+            val stored = existing?.let { saved.copy(sessionType = it.sessionType) } ?: saved
+            sessionDao.upsert(stored)
+            if (existing == null || next != row) configDao.upsert(next)
+            stored.withConfig(next)
         }
-        val next = row.patch(current, requested.copy(chatModelId = model))
-        val saved = if (existing != null && session.config == null) entity.copy(
-            workspaceCwd = existing.workspaceCwd,
-            workspaceBindingId = existing.workspaceBindingId,
-        ) else entity
-        val stored = existing?.let { saved.copy(sessionType = it.sessionType) } ?: saved
-        sessionDao.upsert(stored)
-        if (existing == null || next != row) configDao.upsert(next)
-        stored.withConfig(next)
+        createdNow?.let { usageRecorder?.recordSessionCreated(it) }
+        return savedSession
     }
 
     private suspend fun newSessionConfig(session: ChatSession, now: Long): com.mine.mio.core.database.entity.AgentConfigEntity {

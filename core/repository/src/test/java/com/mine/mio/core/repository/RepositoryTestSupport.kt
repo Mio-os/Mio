@@ -82,6 +82,8 @@ internal class FakeMessageDao(initial: List<MessageEntity> = emptyList()) : Mess
 
     override suspend fun loadHomeUsageSnapshot(since: Long, userRole: String): HomeUsageSnapshot =
         error("主页统计不属树形态测试的范围：请勿在这里调用（要测请另立用例，别让假数冒充真数）")
+
+    override suspend fun loadUsageBackfillRows(): List<com.mine.mio.core.database.dao.MessageUsageBackfillRow> = emptyList()
 }
 
 // 内存版 MessagePartDao：只实现压缩路径用到的方法；getBySession 靠 messages 代查「消息 → 会话」映射

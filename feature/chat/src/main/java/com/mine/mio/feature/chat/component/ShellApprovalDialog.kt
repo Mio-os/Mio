@@ -25,6 +25,7 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.domain.tool.ApprovalRememberOption
 import com.mine.mio.core.domain.tool.ToolApprovalRequest
 import com.mine.mio.feature.chat.R
 
@@ -32,12 +33,13 @@ import com.mine.mio.feature.chat.R
 private val commandMaxHeight = 200.dp
 private val titleIconSize = 20.dp
 
-// 展示当前根会话的单次工具审批。
+// 展示当前根会话的工具审批（支持单次放行、会话级命令前缀记住与高危风险警示）。
 @Composable
 internal fun ShellApprovalDialog(
     request: ToolApprovalRequest,
-    onDecision: (Boolean) -> Unit,
+    onDecision: (allow: Boolean, rememberPattern: String?) -> Unit,
 ) {
+    val rememberOption = request.rememberOption
     AlertDialog(
         onDismissRequest = {},
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
@@ -57,6 +59,13 @@ internal fun ShellApprovalDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                 Text(stringResource(R.string.chat_tool_approval_session, request.sessionId, request.toolName))
+                request.riskWarning?.takeIf { it.isNotBlank() }?.let { warning ->
+                    Text(
+                        text = warning,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.textColors.danger,
+                    )
+                }
                 SelectionContainer {
                     Text(
                         text = request.displayText,
@@ -70,12 +79,19 @@ internal fun ShellApprovalDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onDecision(true) }) {
-                Text(stringResource(R.string.chat_shell_allow_once))
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+                if (rememberOption != null) {
+                    TextButton(onClick = { onDecision(true, rememberOption.pattern) }) {
+                        Text(rememberOption.label)
+                    }
+                }
+                TextButton(onClick = { onDecision(true, null) }) {
+                    Text(stringResource(R.string.chat_shell_allow_once))
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = { onDecision(false) }) {
+            TextButton(onClick = { onDecision(false, null) }) {
                 Text(
                     stringResource(R.string.chat_shell_deny),
                     color = MaterialTheme.textColors.danger,
@@ -94,9 +110,10 @@ private fun ShellApprovalDialogPreview() {
                 id = "req-1",
                 sessionId = "session-1",
                 toolName = "workenv_shell",
-                displayText = "apk add --no-cache python3 && python3 -V",
+                displayText = "./gradlew :core:workenv:test",
+                rememberOption = ApprovalRememberOption("./gradlew:*", "本会话允许 ./gradlew"),
             ),
-            onDecision = {},
+            onDecision = { _, _ -> },
         )
     }
 }

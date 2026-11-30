@@ -2,6 +2,7 @@ package com.mine.mio.core.workenv.env
 
 import com.mine.mio.core.workenv.linuxenv.ShellResult
 import com.mine.mio.core.workenv.linuxenv.WorkEnvShellException
+import com.mine.mio.core.workenv.process.ShellLaunchSpec
 
 // 双轨 Shell 路由分流器：三端统一「默认走宿主机原生，显式 target=container 进入容器」。
 // - AUTO / NATIVE：默认走当前平台原生后端（无需绑定工作区或安装容器即可运行）；
@@ -51,6 +52,9 @@ class ShellBackendRouter(
             ShellTarget.AUTO -> nativeBackend
         }
     }
+
+    override fun prepareLaunch(request: ShellExecRequest): ShellLaunchSpec? =
+        backendFor(request.envId, request.target).prepareLaunch(request)
 
     override suspend fun execute(request: ShellExecRequest): ShellResult {
         val backend = backendFor(request.envId, request.target)

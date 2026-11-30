@@ -51,7 +51,7 @@ internal class ChatCompressor(
         errorEvents.tryEmit(
             when (reason) {
                 SkipReason.ModelNotConfigured ->
-                    "未配置压缩模型，无法压缩。请到助手「模型配置 → 模型设置 → 压缩模型」中选择"
+                    "未选择聊天模型，无法压缩。请先选择聊天模型"
                 SkipReason.WindowNotConfigured ->
                     "聊天模型未配置或已删除，压缩不可用。请先在助手「模型设置」里选择聊天模型"
                 SkipReason.NothingToFold ->

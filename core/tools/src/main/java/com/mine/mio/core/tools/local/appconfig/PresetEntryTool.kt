@@ -14,6 +14,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 // 条目级：只动指定条目，不让模型回吐整个预设（引擎侧 upsert 是整组重建，RMW 必须工具内做）。
 class PresetEntryUpdateTool(private val deps: AppConfigDeps) : Tool {
     override val definition = ToolDefinition(
@@ -44,6 +45,7 @@ class PresetEntryUpdateTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -103,7 +105,7 @@ class PresetEntryUpdateTool(private val deps: AppConfigDeps) : Tool {
     }
 
     private suspend fun save(base: TavernPreset, entries: List<PresetEntry>, note: String): ToolResultContent =
-        runCatching { deps.presets.upsert(base.copy(entries = entries)) }.fold(
+        runSuspendCatching { deps.presets.upsert(base.copy(entries = entries)) }.fold(
             onSuccess = { ToolResultContent("✅ $note（预设 ${base.id}，现 ${entries.size} 条）。下一个请求起生效。") },
             onFailure = { ToolResultContent("❌ 写入失败：${it.message}", isError = true) },
         )

@@ -17,6 +17,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // appconfig·世界书七件：list / get / create / update(头级) / entry_upsert / entry_delete / delete。
 // 写口 = WorldBookRepository.upsert/delete（与 UI 世界书页同一个函数）。
@@ -47,6 +48,7 @@ class WorldBookListTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -81,6 +83,7 @@ class WorldBookGetTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -109,6 +112,7 @@ class WorldBookCreateTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -122,7 +126,7 @@ class WorldBookCreateTool(private val deps: AppConfigDeps) : Tool {
             if (deps.assistants.getById(owner) == null) return ToolResultContent("❌ 助手不存在（$owner）。", isError = true)
         }
         val id = UUID.randomUUID().toString()
-        return runCatching { deps.worldBooks.upsert(WorldBook(id = id, name = name, ownerAssistantId = owner)) }.fold(
+        return runSuspendCatching { deps.worldBooks.upsert(WorldBook(id = id, name = name, ownerAssistantId = owner)) }.fold(
             onSuccess = { ToolResultContent("✅ 已创建${if (owner == null) "全局" else "私有"}世界书 $id（$name）。下一个请求起参与组装。") },
             onFailure = { ToolResultContent("❌ 创建失败：${it.message}", isError = true) },
         )
@@ -147,6 +151,7 @@ class WorldBookUpdateTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -156,7 +161,7 @@ class WorldBookUpdateTool(private val deps: AppConfigDeps) : Tool {
         val enabled = arguments.boolOrNull("enabled")
         if (name == null && enabled == null) return ToolResultContent("❌ 没有可应用的字段（name / enabled）。", isError = true)
         val next = book.copy(name = name ?: book.name, enabled = enabled ?: book.enabled)
-        return runCatching { deps.worldBooks.upsert(next) }.fold(
+        return runSuspendCatching { deps.worldBooks.upsert(next) }.fold(
             onSuccess = { ToolResultContent("✅ 已写入世界书 ${next.id}（${next.name}，enabled=${next.enabled}）。下一个请求起生效。") },
             onFailure = { ToolResultContent("❌ 写入失败：${it.message}", isError = true) },
         )
@@ -196,6 +201,7 @@ class WorldBookEntryUpsertTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -231,7 +237,7 @@ class WorldBookEntryUpsertTool(private val deps: AppConfigDeps) : Tool {
             matchWholeWords = arguments.boolOrNull("match_whole_words") ?: old.matchWholeWords,
         )
         if (idx >= 0) entries[idx] = updated else entries += updated
-        return runCatching { deps.worldBooks.upsert(book.copy(entries = entries)) }.fold(
+        return runSuspendCatching { deps.worldBooks.upsert(book.copy(entries = entries)) }.fold(
             onSuccess = { ToolResultContent("✅ 已${if (idx >= 0) "更新" else "新增"}条目 ${updated.entryId}（${updated.title.ifBlank { "无题" }}）；书 ${bookId} 现 ${entries.size} 条。下一个请求起生效。") },
             onFailure = { ToolResultContent("❌ 写入失败：${it.message}", isError = true) },
         )
@@ -255,6 +261,7 @@ class WorldBookEntryDeleteTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -263,7 +270,7 @@ class WorldBookEntryDeleteTool(private val deps: AppConfigDeps) : Tool {
         val book = deps.worldBooks.getById(bookId) ?: return ToolResultContent("❌ 世界书不存在（$bookId）。", isError = true)
         val rest = book.entries.filterNot { it.entryId == entryId }
         if (rest.size == book.entries.size) return ToolResultContent("❌ 条目不存在（$entryId）。", isError = true)
-        return runCatching { deps.worldBooks.upsert(book.copy(entries = rest)) }.fold(
+        return runSuspendCatching { deps.worldBooks.upsert(book.copy(entries = rest)) }.fold(
             onSuccess = { ToolResultContent("✅ 已删除条目 $entryId；书 $bookId 现 ${rest.size} 条。下一个请求起生效。") },
             onFailure = { ToolResultContent("❌ 写入失败：${it.message}", isError = true) },
         )
@@ -284,11 +291,12 @@ class WorldBookDeleteTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val id = arguments.strOrNull("book_id") ?: return ToolResultContent("❌ 缺少 book_id。", isError = true)
-        return runCatching { deps.worldBooks.delete(id) }.fold(
+        return runSuspendCatching { deps.worldBooks.delete(id) }.fold(
             onSuccess = { ToolResultContent("✅ 已删除世界书 $id（引用它的助手会自动解绑该引用）。") },
             onFailure = { ToolResultContent("❌ 无法删除：${it.message}", isError = true) },
         )

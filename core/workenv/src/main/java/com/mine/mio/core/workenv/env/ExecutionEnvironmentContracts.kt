@@ -6,6 +6,7 @@ import com.mine.mio.core.model.WorkEnvKind
 import com.mine.mio.core.model.text.TextEncoding
 import com.mine.mio.core.model.text.WindowedTextSource
 import com.mine.mio.core.workenv.linuxenv.ShellResult
+import com.mine.mio.core.workenv.process.ShellLaunchSpec
 import java.io.File
 
 // 统一路径解析结果：文件八件套与工作区上下文共用，屏蔽容器挂载与宿主机路径差异
@@ -75,6 +76,8 @@ interface ShellBackend {
     val supportsContainer: Boolean
     fun isAvailable(envId: String): Boolean
     suspend fun execute(request: ShellExecRequest): ShellResult
+    // 产出底层直写日志启动规格；返回 null 时回退 execute 单发路径（供纯假件单测兼容）。
+    fun prepareLaunch(request: ShellExecRequest): ShellLaunchSpec? = null
     fun shutdown() = Unit
 }
 
@@ -123,12 +126,13 @@ data class PlatformWorkEnvProfile(
             supportsContainer = true,
             exposeNativeShell = exposeSeparateNativeShell,
             rootHint = "已绑定工作区时 /workspace 指向私有目录、/ext 指向已挂载共享存储；未绑定工作区时默认操作内置原生目录；skills/ 前缀指向全局技能目录",
-            shellToolSummary = "在工作环境中执行一条非交互 shell 命令。默认走当前平台原生环境（Android 原生 /system/bin/sh，无需绑定工作区或安装容器即可直接运行，但系统命令有限）；" +
-                "如需完整 Linux 工具链（python/git/apk 等）或隔离环境，请显式指定 target=\"container\" 进入已绑定工作区的 proot 容器。" +
-                "默认 cwd 为会话工作目录；stdout+stderr 合流回传，超 128KB 截断；调用审批按会话权限档位执行。",
-            bgToolSummary = "在工作环境后台执行命令，立即返回 jobId。默认走当前平台原生环境，显式指定 target=\"container\" 可进入已绑定工作区的 proot 容器；" +
-                "完成或失败后默认自动通知，静默会话不通知。需要进度时用 workenv_bg_status，结束后用 workenv_bg_output 读输出。" +
-                "默认 1800 秒超时（上限 7200），到时限自动终止。",
+            shellToolSummary = "在工作环境中执行 shell 命令（支持同步、后台与常驻模式）。" +
+                "读写/搜索/修改文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch，不要用 shell 跑 cat/grep/sed。" +
+                "默认走 Android 原生 /system/bin/sh；如需完整 Linux 工具链（git/python/apk 等）或隔离环境，请指定 target=\"container\" 进入 proot 容器。" +
+                "前台等待 wait_seconds（默认 30s）未完成时自动转后台不杀进程并返回 process_id，随后用 workenv_process 读日志/发 stdin/停止。" +
+                "禁止前台 sleep >= 25 秒空等；审批按会话权限档位执行。",
+            bgToolSummary = "管理本会话通过 workenv_shell 启动的终端进程（list 列表 / read 实时读日志 / input 发送 stdin 或 Ctrl+C / stop 终止进程树）。" +
+                "运行中即可实时读取增量或尾部输出，无需等待进程结束。",
         )
         WorkEnvKind.HOST_SANDBOX, WorkEnvKind.HOST_DIRECT -> {
             val shellLabel = if (osName.startsWith("Windows", ignoreCase = true)) "PowerShell/cmd" else "bash/sh"
@@ -137,17 +141,57 @@ data class PlatformWorkEnvProfile(
                 shellName = shellLabel,
                 kind = defaultKind,
                 defaultCwd = defaultCwd,
-                supportsContainer = false,
+                supportsContainer = supportsContainer,
                 exposeNativeShell = false,
                 rootHint = "默认操作当前工作区宿主机目录（未绑定工作区时使用内置默认目录；宿主机直通模式支持绝对路径），skills/ 前缀指向全局技能目录",
-                shellToolSummary = "在当前 $osName 工作环境中执行一条非交互 $shellLabel 命令。" +
-                    "默认走 $osName 原生环境（无需绑定工作区即可运行）；如需隔离容器，请显式指定 target=\"container\"（要求已绑定工作区并配置容器）。" +
-                    "默认工作目录为当前会话目录（$defaultCwd），可经 cwd 参数指定目录；" +
-                    "避免交互式/前台常驻命令；stdout+stderr 合流回传，超 128KB 截断；调用审批按会话权限档位执行。",
-                bgToolSummary = "在当前 $osName 工作环境后台执行 $shellLabel 命令，立即返回 jobId。" +
-                    "默认走宿主机原生环境，显式指定 target=\"container\" 可进入可选容器环境；" +
-                    "完成或失败后默认自动通知，静默会话不通知；需要进度时用 workenv_bg_status，结束后用 workenv_bg_output 读输出。" +
-                    "默认 1800 秒超时（上限 7200），到时限自动终止。",
+                shellToolSummary = "在当前 $osName 工作环境中执行 $shellLabel 命令（支持同步、后台与常驻模式）。" +
+                    "读写/搜索/修改文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch，不要用 shell 跑 cat/grep/sed。" +
+                    "默认走 $osName 原生环境；运行不信任脚本或需要 OS 沙箱隔离（bwrap/sandbox-exec/Windows 沙箱）时，请指定 target=\"container\"。" +
+                    "前台等待 wait_seconds（默认 30s）未完成时自动转后台不杀进程并返回 process_id，随后用 workenv_process 读日志/发 stdin/停止；is_daemon=true 用于长期服务。" +
+                    "禁止前台 sleep >= 25 秒空等；审批按会话权限档位执行。",
+                bgToolSummary = "管理本会话通过 workenv_shell 启动的终端进程（list 列表 / read 实时读日志 / input 发送 stdin 或 Ctrl+C / stop 终止进程树）。" +
+                    "运行中即可实时读取增量或尾部输出，无需等待进程结束。",
+            )
+        }
+    }
+
+    companion object {
+        fun android(abi: String = "arm64-v8a"): PlatformWorkEnvProfile = PlatformWorkEnvProfile(
+            osName = "Android",
+            abi = abi,
+            defaultKind = WorkEnvKind.ANDROID_PROOT,
+            supportsContainer = true,
+            exposeSeparateNativeShell = false,
+            nativeShellBinary = "/system/bin/sh",
+        )
+
+        // 按真实宿主 JVM 环境推导工作环境档案，取代纯 JVM 层写死 Android 默认值。
+        fun forCurrentHost(
+            abi: String = System.getProperty("os.arch").orEmpty().ifBlank { "unknown" },
+            osName: String = System.getProperty("os.name").orEmpty(),
+            javaVmName: String = System.getProperty("java.vm.name").orEmpty(),
+        ): PlatformWorkEnvProfile {
+            if (javaVmName.contains("Dalvik", ignoreCase = true) || osName.contains("Android", ignoreCase = true)) {
+                return android(abi)
+            }
+            if (osName.startsWith("Windows", ignoreCase = true)) {
+                return PlatformWorkEnvProfile(
+                    osName = "Windows",
+                    abi = abi,
+                    defaultKind = WorkEnvKind.HOST_SANDBOX,
+                    supportsContainer = true,
+                    exposeSeparateNativeShell = false,
+                    nativeShellBinary = "cmd.exe",
+                )
+            }
+            val normalizedOs = osName.ifBlank { "Linux" }
+            return PlatformWorkEnvProfile(
+                osName = normalizedOs,
+                abi = abi,
+                defaultKind = WorkEnvKind.HOST_SANDBOX,
+                supportsContainer = true,
+                exposeSeparateNativeShell = false,
+                nativeShellBinary = "/bin/sh",
             )
         }
     }

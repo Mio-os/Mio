@@ -193,20 +193,36 @@ class KernelGoalTest {
         assertEquals(Goal.Status.ACTIVE, kernel.goalFor("s1").get("s1")?.status, "USER 轮取消不 disarm")
     }
 
-    // ---- GoalContinuation：先提交后计数（submit 被拒不烧预算） ----
+    // ---- GoalRoundDriverPlugin：先提交后计数（submit 被拒不烧预算） ----
+
+    private fun goalHost(
+        kernel: AgentKernel,
+        onSubmit: (String, List<com.mine.mio.core.model.ChatMessagePart>, com.mine.mio.core.model.RunContext) -> Boolean,
+    ) = object : com.mine.mio.core.domain.harness.GoalContinuationHost {
+        override fun isSendHeld(sessionId: String) = kernel.isSendHeld(sessionId)
+        override fun goalFor(sessionId: String) = kernel.goalFor(sessionId)
+        override fun submitGoalTurn(
+            sessionId: String,
+            parts: List<com.mine.mio.core.model.ChatMessagePart>,
+            context: com.mine.mio.core.model.RunContext,
+        ) = onSubmit(sessionId, parts, context)
+    }
 
     @Test
     fun `续跑提交被拒时不烧预算（先提交后计数）`() = runTest {
         val kernel = AgentKernel(backgroundScope)
         kernel.goalFor("s1").set("s1", Goal(text = "整理", maxTurns = 5), com.mine.mio.core.model.RunContext.user("s1"))
-        val continuation = GoalContinuation(kernel)
         var submitted = 0
-        continuation.submitFn = { _, _, _, _ -> false } // 拒收（空文本/未装配）
-        continuation.check("s1")
+        com.mine.mio.core.domain.harness.GoalRoundDriverPlugin.checkAndAdvance(
+            goalHost(kernel) { _, _, _ -> false },
+            "s1",
+        )
         assertEquals(0, kernel.goalFor("s1").get("s1")?.turnCount, "被拒的续跑不得计数")
 
-        continuation.submitFn = { _, _, _, _ -> submitted++; true }
-        continuation.check("s1")
+        com.mine.mio.core.domain.harness.GoalRoundDriverPlugin.checkAndAdvance(
+            goalHost(kernel) { _, _, _ -> submitted++; true },
+            "s1",
+        )
         assertEquals(1, submitted)
         assertEquals(1, kernel.goalFor("s1").get("s1")?.turnCount, "受理才计数")
     }
@@ -215,10 +231,11 @@ class KernelGoalTest {
     fun `STOPPED 的 goal 不再续跑（disarm 后 check 直接返回）`() = runTest {
         val kernel = AgentKernel(backgroundScope)
         kernel.goalFor("s1").set("s1", Goal(text = "整理", maxTurns = 5, status = Goal.Status.STOPPED))
-        val continuation = GoalContinuation(kernel)
         var submitted = 0
-        continuation.submitFn = { _, _, _, _ -> submitted++; true }
-        continuation.check("s1")
+        com.mine.mio.core.domain.harness.GoalRoundDriverPlugin.checkAndAdvance(
+            goalHost(kernel) { _, _, _ -> submitted++; true },
+            "s1",
+        )
         assertEquals(0, submitted, "STOPPED = 自动续跑已解除")
     }
 }

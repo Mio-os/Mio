@@ -12,8 +12,6 @@ import com.mine.mio.core.agent.steerContext
 import com.mine.mio.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.mio.core.domain.repository.ChatStreamRepository
 import com.mine.mio.core.domain.tool.ToolDispatcher
-import com.mine.mio.core.domain.tool.WEB_SEARCH_TOOL_ID
-import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.domain.toolloop.ToolLoopBudget
 import com.mine.mio.core.domain.toolloop.ToolLoopCompactor
 import com.mine.mio.core.domain.task.CompressionBudget
@@ -39,7 +37,6 @@ import kotlinx.serialization.json.put
 // AgentPorts 的聊天实现：把一次模型请求 / 一轮工具 / 轮间压缩 / 收尾落库接进 core:agent 的循环。
 // 保存一次生成的上下文，是 per-generate 的临时对象而非单例；事件由循环发，这里不落事件。
 class ChatAgentPorts(
-    private val scope: GenerationScope?,
     private val assistant: Assistant,
     // 本轮生成身份（会话/锚/唤醒源/根会话）：快照进 ports，随每次工具派发下传——身份即数据。
     private val identity: com.mine.mio.core.domain.tool.TurnIdentity,
@@ -62,6 +59,15 @@ class ChatAgentPorts(
     private val landInputs: (suspend (List<PendingInput>) -> Boolean)? = null,
     private val currentIdentity: () -> com.mine.mio.core.domain.tool.TurnIdentity = { identity },
     private val allowSteer: Boolean = true,
+    private val hooks: com.mine.mio.core.domain.tool.AgentHookBus = com.mine.mio.core.domain.tool.AgentHookBus.EMPTY,
+    private val onCompacted: (suspend (Int) -> PromptMessage?)? = null,
+    private val prefixRevisionProvider: (suspend () -> Any?)? = null,
+    private val resolveModelById: (suspend (String) -> Pair<com.mine.mio.core.model.ModelInfo, Provider>?)? = null,
+    private val includeDefaultRecoveryHooks: Boolean = true,
+    private val includeOverflowRecoveryHook: Boolean = true,
+    private val onSegmentReset: () -> Unit = {},
+    private val preparePartsForPersistence: (List<ChatMessagePart>, Boolean) -> List<ChatMessagePart> = { parts, _ -> parts },
+    private val compactionPolicy: StepCompactionPolicy = compactor?.let(::ToolLoopCompactionPolicy) ?: StepCompactionPolicy.Noop,
 ) : AgentPorts<List<ChatMessagePart>> {
 
     // 组装产物：扁平消息与工作区注入。
@@ -76,8 +82,14 @@ class ChatAgentPorts(
     private var comfyOffers = emptyMap<String,com.mine.mio.core.comfy.ComfyOffer>()
     private var offeredConfig: SessionConfig? = null
     private var offeredTools: Set<String>? = null
-    private var offeredWebSearch: Set<String> = emptySet()
-    private var overflowRetried = false
+    private var offeredParallelTools: Set<String> = emptySet()
+    private val overflowHook = if (includeOverflowRecoveryHook) compactor?.let { OverflowRecoveryHook(it, assistant, resolveTurn) } else null
+    private val localImageOffloadHook = if (includeDefaultRecoveryHooks) ImageOffloadRecoveryHook() else null
+    private val localRetryHook = if (includeDefaultRecoveryHooks) DefaultLlmRetryHook() else null
+    private val effectiveErrorHooks = com.mine.mio.core.domain.tool.AgentHookBus.composite(
+        hooks,
+        com.mine.mio.core.domain.tool.AgentHookBus(listOfNotNull(overflowHook, localImageOffloadHook, localRetryHook)),
+    )
     // 末轮真实 usage（persist 的 lastUsage 列与轮间预算共用）；由中断收尾读取。
     var lastRoundUsage: TokenUsage? = null
         private set
@@ -100,47 +112,72 @@ class ChatAgentPorts(
         return assembled.messages
     }
 
-    override suspend fun request(step: Int, messages: List<PromptMessage>, keepTailMessages: Int): AgentStepResult {
+    override suspend fun prefixRevision(): Any? = prefixRevisionProvider?.invoke()
+
+    override suspend fun request(step: Int, messages: List<PromptMessage>, keepTailMessages: Int): AgentStepResult =
+        request(step, messages, keepTailMessages, requestGate = null)
+
+    override suspend fun request(
+        step: Int,
+        messages: List<PromptMessage>,
+        keepTailMessages: Int,
+        requestGate: com.mine.mio.core.domain.tool.RequestGateOutcome?,
+    ): AgentStepResult {
         streamStarted = false
         sawRoundContent = false
         var prepared = assembledTurn
         assembledTurn = null
+        var activeMessages = messages
+        var activeRewritten: List<PromptMessage>? = null
+        var fallbackModelId: String? = null
         var retries = 0
         var attempt = 0
         while (true) {
             try {
                 val number = ++attempt
-                return withTraceFields({ put("step", step); put("attempt", number) }) { streamOnce(step, messages, null, prepared ?: resolveTurn()) }
+                val preEvaluatedGate = if (number == 1 && fallbackModelId == null) requestGate else null
+                return withTraceFields({ put("step", step); put("attempt", number) }) {
+                    streamOnce(step, activeMessages, activeRewritten, prepared ?: resolveTurn(), fallbackModelId, preEvaluatedGate)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                // 溢出恢复：上下文超限且本轮零内容 → 清旧+压缩一次、原请求重试一次（每次生成只恢复一次）
-                if (!overflowRetried && !sawRoundContent && ToolLoopBudget.isContextOverflow(e.message) && compactor != null) {
-                    overflowRetried = true
-                    if (ProbeGate.ON) MineLog.w("Mio", "[工具循环预算] step=$step 上下文超限 → 清旧+压缩后重试一次")
-                    val cur = resolveTurn()
-                    // 本步首次交付的必需报告要原样进入一次成功的父模型请求。
-                    val tailStart = messages.size - keepTailMessages
-                    val recovered = compactor.recoverFromOverflow(
-                        messages.subList(0, tailStart).toMutableList(), assistant, AgentConfigResolver.sessionSnapshot(cur.sessionConfig, assistant),
-                        cur.model.id, cur.windowTokens,
-                    )
-                    if (keepTailMessages > 0) recovered.addAll(messages.subList(tailStart, messages.size))
-                    if (recovered != messages) replyBudget.onHistoryRewritten()
-                    return withTraceFields({ put("step", step); put("attempt", attempt + 1) }) { streamOnce(step, recovered, recovered, cur) }
-                }
-                // 瞬态梯度重试：429/5xx/网络瞬断按指数退避再来（最多 3 次）；
-                // 已发出任何内容一律不重试（防半截内容与重试重复）。
-                val decision = LlmRetryPolicy.classify(e, sawRoundContent, retries)
-                if (decision is LlmRetryPolicy.Decision.Retry) {
-                    retries++
+                // 统一请求错误恢复链：先走外部插件（高优先级），再兜底内置溢出压缩 / 图片卸载 / 瞬态重试。
+                val curId = currentIdentity()
+                val hookRetry = effectiveErrorHooks.requestError(
+                    com.mine.mio.core.domain.tool.RequestErrorContext(
+                        step = step,
+                        modelId = fallbackModelId ?: lastModelId,
+                        error = e,
+                        attempt = retries + 1,
+                        sawContent = sawRoundContent,
+                        messages = activeMessages,
+                        keepTailMessages = keepTailMessages,
+                        sessionId = curId.sessionId,
+                        assistantId = curId.assistantId,
+                        runId = curId.runId,
+                    ),
+                )
+                if (hookRetry is com.mine.mio.core.domain.tool.RequestErrorDecision.Retry) {
+                    if (hookRetry.consumeTransientAttempt) retries++
+                    hookRetry.rewrittenMessages?.let {
+                        activeMessages = it
+                        activeRewritten = it
+                        replyBudget.onHistoryRewritten()
+                    }
+                    hookRetry.fallbackModelId?.takeIf { it.isNotBlank() }?.let { fallbackModelId = it }
                     prepared = null
-                    val reason = LlmRetryPolicy.reasonOf(e)
-                    if (ProbeGate.ON) MineLog.w("Mio", "[重试] step=$step 第 $retries/${LlmRetryPolicy.MAX_RETRIES} 次（$reason），${decision.delayMs}ms 后重试")
-                    // 重试是事实、不是内部细节：上报内核，UI 在转圈旁显次数与原因（本轮相位不动，仍是等首字）
-                    streamListener.onRetry(retries, LlmRetryPolicy.MAX_RETRIES, reason, decision.delayMs)
-                    withTraceFields({ put("step", step); put("attempt", retries); put("reason", reason) }) {
-                        traceInterval("retry") { kotlinx.coroutines.delay(decision.delayMs) }
+                    val reason = hookRetry.reason ?: LlmRetryPolicy.reasonOf(e)
+                    if (hookRetry.consumeTransientAttempt || hookRetry.delayMs > 0L || hookRetry.fallbackModelId != null) {
+                        if (ProbeGate.ON) {
+                            MineLog.w("Mio", "[重试] step=$step 第 ${retries.coerceAtLeast(1)}/${LlmRetryPolicy.MAX_RETRIES.coerceAtLeast(retries)} 次（$reason），${hookRetry.delayMs}ms 后重试")
+                        }
+                        streamListener.onRetry(retries.coerceAtLeast(1), LlmRetryPolicy.MAX_RETRIES.coerceAtLeast(retries), reason, hookRetry.delayMs)
+                    }
+                    if (hookRetry.delayMs > 0L) {
+                        withTraceFields({ put("step", step); put("attempt", retries); put("reason", reason) }) {
+                            traceInterval("retry") { kotlinx.coroutines.delay(hookRetry.delayMs) }
+                        }
                     }
                     continue
                 }
@@ -154,22 +191,44 @@ class ChatAgentPorts(
         messages: List<PromptMessage>,
         rewritten: List<PromptMessage>?,
         cur: ResolvedTurn,
+        fallbackModelId: String? = null,
+        preEvaluatedGate: com.mine.mio.core.domain.tool.RequestGateOutcome? = null,
     ): AgentStepResult {
-        // 步边界换模标记：与上一步模型不同 → 上报（首步是回合基线，不上报）
+        val curId = currentIdentity()
+        val gate = preEvaluatedGate ?: hooks.evaluateRequest(
+            step,
+            fallbackModelId ?: cur.model.wireId,
+            curId.sessionId,
+            curId.assistantId,
+            curId.runId,
+        )
+        gate.blockedReason?.let { error("request 被阻断：$it") }
+        // 步边界换模标记：与上一步模型不同 → 上报；若切到更小窗口模型且上下文已越线，先预压缩再发请求。
         val prevModel = lastModelId
+        var activeMessages = messages
+        var activeRewritten = rewritten
         if (prevModel != null && prevModel != cur.model.id) {
             if (ProbeGate.ON) MineLog.w("Mio", "[换模] step=$step $prevModel → ${cur.model.id}")
             streamListener.onModelChanged(prevModel, cur.model.id)
+            val shrunk = compactionPolicy.compactOnModelSwitch(
+                StepCompactionInput(step = step, messages = activeMessages, turn = cur, assistant = assistant),
+            )
+            if (shrunk != activeMessages) {
+                replyBudget.onHistoryRewritten()
+                activeMessages = shrunk
+                activeRewritten = shrunk
+            }
         }
         lastModelId = cur.model.id
-        comfyOffers = cur.toolDefinitions.mapNotNull { def -> def.comfyOffer?.let { def.name to it } }.toMap()
+        comfyOffers = cur.comfyOffers
         offeredConfig = cur.sessionConfig
         offeredTools = cur.toolDefinitions.mapTo(hashSetOf()) { it.name }
-        offeredWebSearch = cur.toolDefinitions.asSequence()
-            .filter { it.source == ToolSource.LOCAL && it.group == WEB_SEARCH_TOOL_ID }
+        offeredParallelTools = cur.toolDefinitions.asSequence()
+            .filter { it.effectiveExecutionMode() == com.mine.mio.core.model.ToolExecutionMode.PARALLEL }
             .map { it.name }.toSet()
-        val outgoing = workspacePrompt?.render(messages, offeredTools.orEmpty(), cur.windowTokens) ?: messages
-        val request = cur.model.chatRequest(cur.provider, outgoing, cur.toolDefinitions)
+        val outgoing = workspacePrompt?.render(activeMessages, offeredTools.orEmpty(), cur.windowTokens) ?: activeMessages
+        val (effectiveTurn, request) = applyRequestOverrides(cur, outgoing, gate, fallbackModelId, resolveModelById)
+        lastModelId = effectiveTurn.model.id
         val replyBeforeRequest = CompressionBudget.replayTokens(parts)
         val applier = RoundStreamApplier(
             parts = parts,
@@ -203,7 +262,7 @@ class ChatAgentPorts(
                 blockOrder = applier.blockOrder,
                 reasoning = applier.thinking.toString().takeIf { it.isNotEmpty() && cur.provider.thinkingPassback } ?: "",
             ),
-            rewritten = rewritten,
+            rewritten = activeRewritten,
         )
     }
 
@@ -212,7 +271,7 @@ class ChatAgentPorts(
             toolDispatcher = toolDispatcher,
             toolCalls = calls,
             identity = currentIdentity().copy(comfyOffers = comfyOffers, offeredToolNames = offeredTools, workspaceConfig = offeredConfig ?: currentIdentity().workspaceConfig),
-            configuredReads = offeredWebSearch,
+            parallelTools = offeredParallelTools,
             parts = parts,
             stats = stats,
             round = step,
@@ -229,24 +288,32 @@ class ChatAgentPorts(
     }
 
     override suspend fun beforeNextStep(step: Int, messages: List<PromptMessage>): List<PromptMessage> {
-        // 轮间预算：工具结果回填后、下一轮请求前（清旧 → 仍越线则压缩，语义收口在 compactor 内）
-        val engine = compactor ?: return messages
+        if (compactionPolicy === StepCompactionPolicy.Noop) return messages
         val cur = resolveTurn() // 预算窗口随当前模型走
-        return engine.shrinkIfNeeded(
-            messages = messages.toMutableList(),
-            lastUsage = lastRoundUsage,
-            newResultChars = lastResultChars,
-            toolDefsChars = cur.toolDefsChars,
-            windowTokens = cur.windowTokens,
-            assistant = assistant,
-            sessionConfig = AgentConfigResolver.sessionSnapshot(cur.sessionConfig, assistant),
-            chatModelId = cur.model.id,
-            round = step,
-        ).also { if (it != messages) replyBudget.onHistoryRewritten() }
+        val curId = currentIdentity()
+        val compactHook = hooks.beforeCompact(step, messages.size, curId.sessionId, curId.assistantId, curId.runId)
+        val shrunk = compactionPolicy.compactBeforeNextStep(
+            StepCompactionInput(
+                step = step,
+                messages = messages,
+                turn = cur,
+                assistant = assistant,
+                lastUsage = lastRoundUsage,
+                newResultChars = lastResultChars,
+                additionalCompactInstruction = compactHook.additionalInstruction,
+                skipLlmCompact = compactHook.skipLlmCompact,
+            ),
+        )
+        if (shrunk != messages) {
+            replyBudget.onHistoryRewritten()
+            val reinjected = onCompacted?.invoke(step)
+            if (reinjected != null) return shrunk + reinjected
+        }
+        return shrunk
     }
 
     override suspend fun finish(result: AgentRunResult) {
-        val final = com.mine.mio.core.domain.prompt.memory.StorySceneMemory.forPersistence(finalParts(parts.toList()), completed = true)
+        val final = preparePartsForPersistence(finalParts(parts.toList()), true)
         if (final.isEmpty()) error("模型返回了空响应")
         val cur = resolveTurn() // 终局上报用实际收尾时的模型
         kotlinx.coroutines.withContext(com.mine.mio.core.domain.automation.CompletedReplySource(currentIdentity().runSource, currentIdentity().context)) {
@@ -256,7 +323,7 @@ class ChatAgentPorts(
 
     // 分段收尾（立即插话）：把本段半截作为一条完整回答落库；本段为空时不报错（无内容可落，不判失败）。
     override suspend fun finishSegment(result: AgentRunResult) {
-        val final = com.mine.mio.core.domain.prompt.memory.StorySceneMemory.forPersistence(finalParts(parts.toList()), completed = false)
+        val final = preparePartsForPersistence(finalParts(parts.toList()), false)
         if (final.isEmpty()) return
         val cur = resolveTurn()
         persist(final, cur.model.id, stats.usage(), lastRoundUsage, persistenceStats(), segmentStartedAt, System.currentTimeMillis())
@@ -278,7 +345,10 @@ class ChatAgentPorts(
         stats.reset()
         segmentStartedAt = System.currentTimeMillis()
         streamStarted = false; sawRoundContent = false
-        overflowRetried = false; lastResultChars = 0
+        overflowHook?.reset()
+        localImageOffloadHook?.reset(currentIdentity().runId ?: currentIdentity().sessionId)
+        onSegmentReset()
+        lastResultChars = 0
         lastRoundUsage = null; replyBudget.reset()
         return true
     }

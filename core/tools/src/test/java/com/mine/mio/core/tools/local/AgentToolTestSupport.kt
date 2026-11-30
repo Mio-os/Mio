@@ -149,7 +149,9 @@ internal class FakeTurnService : SessionTurnService {
     override fun isRunning(sessionId: String) = sessionId in running
     private val executions = AtomicInteger()
     val requests = Collections.synchronizedList(mutableListOf<SessionTurnRequest>())
+    val steers = Collections.synchronizedList(mutableListOf<Pair<String, List<ChatMessagePart>>>())
     val cancelled = Collections.synchronizedList(mutableListOf<String>())
+    var steerSupported: Boolean = true
     var resultFor: ((SessionTurnRequest) -> SessionTurnResult?)? = { req ->
         SessionTurnResult("a-${req.sessionId}", listOf(ChatMessagePart.Text("报告")), null, SessionTurnResult.Status.COMPLETED)
     }
@@ -157,8 +159,14 @@ internal class FakeTurnService : SessionTurnService {
     override fun startExecution(request: SessionTurnRequest): String {
         val id = "test-run-${executions.incrementAndGet()}"
         requests.add(request)
-        resultFor?.invoke(request)?.let { request.onFinished(it) }
+        resultFor?.invoke(request)?.let { kotlinx.coroutines.runBlocking { request.onFinished(it) } }
         return id
+    }
+
+    override fun steer(sessionId: String, parts: List<ChatMessagePart>, preview: String): Boolean {
+        if (!steerSupported || sessionId !in running || parts.isEmpty()) return false
+        steers.add(sessionId to parts)
+        return true
     }
 
     override fun cancel(sessionId: String) {

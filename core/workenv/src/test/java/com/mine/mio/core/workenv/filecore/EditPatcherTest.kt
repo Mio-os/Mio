@@ -50,4 +50,46 @@ class EditPatcherTest {
         assertEquals(3, EditPatcher.countMatches("ababab", "ab"))
         assertEquals(0, EditPatcher.countMatches("abc", ""))
     }
+
+    @Test
+    fun `CRLF 容错匹配并保留原文件换行风格`() {
+        val src = "line1\r\nval a = 1\r\nline3\r\n"
+        val res = EditPatcher.applyDetailed(src, "val a = 1\nline3", "val a = 2\nline3", replaceAll = false)
+        assertEquals(EditPatcher.MatchKind.CRLF_NORMALIZED, res.matchKind)
+        assertEquals("line1\r\nval a = 2\r\nline3\r\n", res.newText)
+        assertEquals(2, res.firstChangedLine)
+        assertTrue(res.diffPreview.contains("@@ L2 @@"))
+        assertTrue(res.diffPreview.contains("- val a = 1"))
+        assertTrue(res.diffPreview.contains("+ val a = 2"))
+    }
+
+    @Test
+    fun `行尾空白容错匹配且多处命中仍严格拒绝`() {
+        val src = "fun foo() {  \n    val x = 1\t\n}\n"
+        val res = EditPatcher.applyDetailed(
+            text = src,
+            oldText = "fun foo() {\n    val x = 1",
+            newText = "fun foo() {\n    val x = 2",
+            replaceAll = false,
+        )
+        assertEquals(EditPatcher.MatchKind.TRAILING_WHITESPACE, res.matchKind)
+        assertEquals("fun foo() {\n    val x = 2\n}\n", res.newText)
+        assertEquals(1, res.replacements)
+        assertEquals(1, res.firstChangedLine)
+
+        val dup = "alpha  \nbeta\nalpha\t\n"
+        val err = assertThrows(WorkEnvFileException::class.java) {
+            EditPatcher.applyDetailed(dup, "alpha", "gamma", replaceAll = false)
+        }
+        assertTrue(err.message!!.contains("2"))
+    }
+
+    @Test
+    fun `行尾空白容错支持带尾随换行的整行删除与 replaceAll`() {
+        val src = "keep\ndrop  \nkeep\ndrop\t\nend\n"
+        val res = EditPatcher.applyDetailed(src, "drop\n", "", replaceAll = true)
+        assertEquals(EditPatcher.MatchKind.TRAILING_WHITESPACE, res.matchKind)
+        assertEquals(2, res.replacements)
+        assertEquals("keep\nkeep\nend\n", res.newText)
+    }
 }

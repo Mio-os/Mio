@@ -10,7 +10,7 @@ class RuntimeTimeline : RuntimeTimelineUpdates {
     private val stream = MutableSharedFlow<RuntimeTimelineUpdate>(extraBufferCapacity = 256)
     override val updates = stream.asSharedFlow()
 
-    internal fun changed(sessionId: String) {
+    fun changed(sessionId: String) {
         stream.tryEmit(RuntimeTimelineUpdate(sessionId))
     }
 

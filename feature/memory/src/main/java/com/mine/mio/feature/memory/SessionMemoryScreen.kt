@@ -29,6 +29,7 @@ fun SessionMemoryScreen(
     val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val tab by viewModel.tab.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val extractionSettings by viewModel.extractionSettings.collectAsStateWithLifecycle()
 
     val snackbarState = rememberAppSnackbarState()
     LaunchedEffect(message) {
@@ -62,5 +63,9 @@ fun SessionMemoryScreen(
         onDragFinished = viewModel::onDragFinished,
         onDeleteFile = viewModel::deleteFile,
         loaded = loaded,
+        extractionSettings = extractionSettings,
+        onAutoExtractToggle = viewModel::onAutoExtractToggle,
+        onExtractModelSelect = viewModel::onExtractModelSelect,
+        onExtractPresetSelect = viewModel::onExtractPresetSelect,
     )
 }

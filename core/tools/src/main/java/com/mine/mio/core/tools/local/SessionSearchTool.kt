@@ -64,6 +64,7 @@ class SessionSearchTool(private val query: SessionQuery) : Tool {
         },
         source = ToolSource.LOCAL,
         group = SESSION_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {

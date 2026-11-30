@@ -1,6 +1,6 @@
 package com.mine.mio.core.tools.local
 
-import com.mine.mio.core.domain.media.JvmMediaCodec
+import com.mine.mio.core.domain.attachment.ImageBytes
 import com.mine.mio.core.domain.media.PlatformMediaCodec
 import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.mio.core.domain.repository.MediaRepository
@@ -13,6 +13,7 @@ import com.mine.mio.core.model.ToolSource
 import java.io.File
 import java.net.URI
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
@@ -23,17 +24,15 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-// 图片读取工具 read_image（视觉通道消费方）：经 PlatformMediaCodec 解码 + 长边降采样后以 modelImages 回传，
-// 由回填协议转成紧随的 user 图片消息进下一步请求——模型真正「看到」这张图（三协议通吃，纯 JVM 与 Android 共用）。
+// 图片读取工具 read_image（视觉通道消费方）：原图按内容哈希归口本地图库（已入库且哈希一致直接复用，
+// 未入库或内容变更则导入图库），展示与模型视觉双通道共用稳定图库引用，不再生成 cache/read_*.jpg 副本。
 class ReadImageTool(
     // 相对路径解析基目录（按序找第一个命中的文件）
     private val bases: List<File>,
-    // 降采样产物落盘目录
-    private val outDir: File,
-    // 图库媒体仓库（解析 mio-image://v1/... 引用）
+    // 图库媒体仓库（解析 mio-image://v1/... 引用，并按 SHA-256 复用或导入本地原图）
     private val media: MediaRepository? = null,
-    // 跨平台媒体编解码器（纯 JVM 默认 JvmMediaCodec，Android 注入 AndroidMediaCodec）
-    private val mediaCodec: PlatformMediaCodec = JvmMediaCodec,
+    // 跨平台媒体编解码器（生产由 JVM/Android DI 注入，默认 Noop 避免把 java.awt 引入 core:tools）
+    private val mediaCodec: PlatformMediaCodec = PlatformMediaCodec.Noop,
 ) : Tool {
 
     override val definition = ToolDefinition(
@@ -57,12 +56,14 @@ class ReadImageTool(
         },
         source = ToolSource.LOCAL,
         group = READ_IMAGE_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
         val raw = arguments["path"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (raw.isEmpty()) return@withContext ToolResultContent("❌ 缺少参数 path。", isError = true)
-        val file = (if (raw.startsWith(LibraryImageReferencePrefix)) {
+        val isLibraryRef = raw.startsWith(LibraryImageReferencePrefix)
+        val file = (if (isLibraryRef) {
             media?.localCopy(raw)?.takeIf { it.isFile }
         } else resolvePermittedImage(raw, bases, call))
             ?: return@withContext ToolResultContent("❌ 未找到可读取的图片：$raw", isError = true)
@@ -71,48 +72,33 @@ class ReadImageTool(
         if (bounds == null || bounds.width <= 0 || bounds.height <= 0) {
             return@withContext ToolResultContent("❌ 无法解码为图片（文件损坏或格式不支持）：$raw", isError = true)
         }
-        val encoded = mediaCodec.encodeJpeg(
-            file = file,
-            maxEdge = MAX_EDGE,
-            quality = JPEG_QUALITY,
-            normalizeExif = false,
-        ) ?: return@withContext ToolResultContent("❌ 图片解码失败：$raw", isError = true)
 
-        val out = runCatching { writeDownsampled(encoded.bytes) }
-            .getOrElse { return@withContext ToolResultContent("❌ 图片落盘失败：${it.message}", isError = true) }
-        val uri = "file://" + out.absolutePath
+        val uri = if (media != null) {
+            if (isLibraryRef) raw
+            else try {
+                val name = if (media.ownsLocalImage(file)) "" else file.name
+                media.importImage(ImageBytes { out -> file.inputStream().use { it.copyTo(out) } }, name)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                return@withContext ToolResultContent("❌ 图片入库失败：${e.message}", isError = true)
+            }
+        } else {
+            "file://${file.toURI().rawPath}"
+        }
         val format = bounds.mimeType?.substringAfter("/")?.uppercase(Locale.ROOT) ?: "未知格式"
         ToolResultContent(
-            text = "✅ 已读取图片（原 ${bounds.width}×${bounds.height} $format，发送 ${encoded.width}×${encoded.height}）：$raw\n" +
+            text = "✅ 已读取图片（${bounds.width}×${bounds.height} $format，引用：$uri）：$raw\n" +
                 "图片已附进本轮对话，可直接描述或分析它。",
-            // 双通道：images 回显用户、modelImages 回传模型（视觉通道）
+            // 双通道：images 回显用户聊天气泡、modelImages 回传模型（发包层按引用复用 URL 或按需编码）
             images = listOf(uri),
             modelImages = listOf(uri),
         )
     }
 
-    // 降采样产物落盘（internal 语义同 ImageGenTools 的 writeImageFile）
-    private fun writeDownsampled(bytes: ByteArray): File {
-        if (!outDir.exists() && !outDir.mkdirs() && !outDir.exists()) error("无法创建目录 ${outDir.absolutePath}")
-        val suffix = String.format(Locale.ROOT, "%04x", (0..0xFFFF).random())
-        val file = File(outDir, "read_${System.currentTimeMillis()}_$suffix.jpg")
-        file.writeBytes(bytes)
-        return file
-    }
-
     companion object {
         const val TOOL_NAME = "read_image"
-        const val MAX_EDGE = 2048
-        const val JPEG_QUALITY = 90
     }
-}
-
-// 降采样步长（2 的幂，纯函数 JVM 可测）：解码时粗降采样，剩余余量由精确缩放收口。
-fun sampleSizeFor(width: Int, height: Int, maxEdge: Int): Int {
-    var sample = 1
-    val longEdge = maxOf(width, height)
-    while (longEdge / (sample * 2) >= maxEdge) sample *= 2
-    return sample
 }
 
 internal fun resolvePermittedImage(raw: String, bases: List<File>, call: ToolCallContext): File? {

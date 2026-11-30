@@ -17,6 +17,10 @@ object TaskModelResolver {
     fun compressModelId(config: SessionConfig, globalDefault: String = ""): String =
         config.compressModelId.ifBlank { globalDefault }
 
+    // 统一压缩模型解析（P2-2A）：显式配置优先，留空自动回落当前聊天模型（与轮间压缩及 DSH/ZCode/Pi 一致）。
+    fun compressModelIdOrFallback(config: SessionConfig, fallbackChatModelId: String): String =
+        config.compressModelId.ifBlank { fallbackChatModelId }
+
     // 压缩尺子分母 = 聊天模型的上下文窗口：手填正数用用户值，未填用默认，查不到模型 = 0（不可用）。
     fun chatWindowTokens(model: ModelInfo?): Int {
         if (model == null) return 0

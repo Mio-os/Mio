@@ -56,6 +56,7 @@ fun AdvancedEditorPage(
     onSave: (() -> Unit)?,
     onCommitBlock: (fromLine: Int, toLine: Int, text: String) -> Unit,
     onSnackbarConsumed: () -> Unit = {},
+    extraTopBarActions: @Composable RowScope.() -> Unit = {},
 ) {
     val snackbar = rememberAppSnackbarState()
     val listState = rememberLazyListState()
@@ -84,6 +85,7 @@ fun AdvancedEditorPage(
         // 分块列表自己滚，骨架不再套一层整页滚动（那会把 LazyColumn 压成无限高度）
         contentScrollable = false,
         topBarActions = {
+            extraTopBarActions()
             EditorTopBarActions(
                 readOnly = state.readOnly,
                 canSave = state.canSave,

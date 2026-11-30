@@ -43,10 +43,19 @@ class ShellExecutorPrepareTest {
         }
     }
 
+    private fun prepareLaunch(envId: String, cmd: String = "ls") =
+        executor().prepareAuthorizedLaunch(
+            envId = envId,
+            command = cmd,
+            cwd = "",
+            external = null,
+            project = WorkEnvStore(baseDir).filesDirFor(envId) ?: File(baseDir, "missing-$envId"),
+        )
+
     @Test
     fun `工作区不存在_抛可读异常`() {
         val e = assertThrows<WorkEnvShellException> {
-            runBlocking { executor().execute("no-such-env", "ls") }
+            prepareLaunch("no-such-env")
         }
         assertTrue(e.message!!.contains("不存在或已删除"))
     }
@@ -55,7 +64,7 @@ class ShellExecutorPrepareTest {
     fun `容器未安装_抛可读异常并指路配置页`() {
         val envId = createEnv()
         val e = assertThrows<WorkEnvShellException> {
-            runBlocking { executor().execute(envId, "ls") }
+            prepareLaunch(envId)
         }
         assertTrue(e.message!!.contains("容器未安装"))
         assertTrue(e.message!!.contains("安装容器"))
@@ -66,7 +75,7 @@ class ShellExecutorPrepareTest {
         val envId = createEnv()
         installFakeImage(envId, withSh = false) // meta 在但 bin/sh 缺 = Doctor 判 Broken
         val e = assertThrows<WorkEnvShellException> {
-            runBlocking { executor().execute(envId, "ls") }
+            prepareLaunch(envId)
         }
         assertTrue(e.message!!.contains("容器已损坏"))
         assertTrue(e.message!!.contains("bin/sh"))
@@ -77,7 +86,7 @@ class ShellExecutorPrepareTest {
         val envId = createEnv()
         installFakeImage(envId) // 本区 rootfs 全就位，唯 libDir 无 proot 两件套
         val e = assertThrows<WorkEnvShellException> {
-            runBlocking { executor().execute(envId, "ls") }
+            prepareLaunch(envId)
         }
         assertTrue(e.message!!.contains("proot 不可用"))
     }

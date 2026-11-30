@@ -14,7 +14,7 @@ import kotlinx.serialization.json.*
 
 fun videoGenerationTools(selection: ChatSelection, assistants: AssistantRepository, sessions: SessionRepository,
     service: VideoGenerationService, attachments: ComfyAttachments? = null, mediaJobs: MediaJobProvider): List<Tool> = listOf(
-    object : Tool {
+    object : ComfyOfferTool {
         override val definition = ToolDefinition(name="generate_video", description="使用本次运行绑定的视频配置生成视频，始终后台执行，提交后返回任务 ID。" +
             MEDIA_BACKGROUND_DESCRIPTION,
             inputSchema=buildJsonObject {
@@ -24,10 +24,14 @@ fun videoGenerationTools(selection: ChatSelection, assistants: AssistantReposito
                     put("notify", mediaNotifySchema())
                 }
                 putJsonArray("required") { add("prompt") }
-            },source=ToolSource.LOCAL,group=VIDEO_TOOL_ID)
+            },source=ToolSource.LOCAL,group=VIDEO_TOOL_ID,
+            access = ToolAccess.CHANGE,
+            timeoutMs = 0L,)
+        override suspend fun resolveComfyOffer(config: SessionConfig?) =
+            config?.videoProfileId?.takeIf { it.isNotBlank() }?.let { service.offer(it) }
         override suspend fun definitionFor(config: SessionConfig?): ToolDefinition {
-            val graph = config?.videoProfileId?.takeIf { it.isNotBlank() }?.let { service.offer(it) } ?: return definition
-            return definition.copy(inputSchema=graph.graph.mediaToolSchema(),comfyOffer=graph)
+            val graph = resolveComfyOffer(config) ?: return definition
+            return definition.copy(inputSchema = graph.graph.mediaToolSchema())
         }
         override suspend fun invoke(arguments: JsonObject,call: ToolCallContext): ToolResultContent = try {
             require(call.sessionId.isNotBlank()) { "视频工具需要会话身份" }
@@ -62,7 +66,8 @@ private class VideoTool(name: String, description: String, private val field: St
             put("additionalProperties", false)
             putJsonObject("properties") { putJsonObject(field) { put("type", "string") } }
             putJsonArray("required") { add(field) }
-        })
+        },
+        access = ToolAccess.READ,)
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent = try {
         require(call.sessionId.isNotBlank()) { "视频工具需要会话身份" }

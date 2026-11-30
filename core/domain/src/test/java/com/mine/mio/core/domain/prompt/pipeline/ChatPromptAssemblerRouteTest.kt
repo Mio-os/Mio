@@ -174,6 +174,26 @@ class ChatPromptAssemblerRouteTest {
         assertTrue(!all.contains("workenv_glob"), "缺省应全关；实际=$all")
     }
 
+    @Test
+    fun `prefixRevision在配置未变时稳定，修改预设内容后立即变化`() = runBlocking {
+        val presets = mutableMapOf("p1" to customPreset("p1"))
+        val sut = assembler(presets = presets)
+        val a = assistant(presetId = "p1")
+        val cfg = SessionConfig(presetId = "p1")
+
+        val r1 = sut.prefixRevision(a, cfg, modelWireId = "gpt-5")
+        val r2 = sut.prefixRevision(a, cfg, modelWireId = "gpt-5")
+        assertEquals(r1, r2, "未改任何配置与预设时指纹必须相等")
+
+        presets["p1"] = presets.getValue("p1").copy(
+            entries = presets.getValue("p1").entries.map {
+                if (it.identifier == "main") it.copy(content = "新的主提示词") else it
+            },
+        )
+        val r3 = sut.prefixRevision(a, cfg, modelWireId = "gpt-5")
+        assertTrue(r3 != r1, "修改预设条目内容后指纹必须变化以触发单回合解冻重拼")
+    }
+
     // ---- 夹具 ----
 
     // 自定义预设夹具：main 覆盖位 + charDescription 宏站位条目（注入判据）。

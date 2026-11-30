@@ -15,6 +15,7 @@ import com.mine.mio.core.server.api.PendingQuestionDto
 import com.mine.mio.core.server.api.QuestionOptionDto
 import com.mine.mio.core.server.api.RetryDto
 import com.mine.mio.core.server.api.RunViewDto
+import com.mine.mio.core.server.api.ApprovalRememberOptionDto
 import com.mine.mio.core.server.api.ToolApprovalDto
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
@@ -70,6 +71,8 @@ internal fun ToolApprovalRequest.toDto(): ToolApprovalDto = ToolApprovalDto(
     sessionId = sessionId,
     toolName = toolName,
     displayText = displayText,
+    rememberOption = rememberOption?.let { ApprovalRememberOptionDto(it.pattern, it.label) },
+    riskWarning = riskWarning,
 )
 
 internal fun PendingQuestion.toDto(): PendingQuestionDto = PendingQuestionDto(

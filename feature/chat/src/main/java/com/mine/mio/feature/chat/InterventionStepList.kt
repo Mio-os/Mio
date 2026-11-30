@@ -33,7 +33,7 @@ internal fun SessionConfig.editSteps(edit: (List<ListedStep>) -> List<ListedStep
     val stages = RunPhase.entries.map { phase ->
         val previous = runInterventions.find { it.phase == phase } ?: RunIntervention(phase)
         previous.copy(steps = byPhase[phase].orEmpty())
-    }.filter { it.hasLegacyActions || it.steps.isNotEmpty() }
+    }.filter { it.steps.isNotEmpty() }
     return copy(runInterventions = stages)
 }
 

@@ -257,6 +257,12 @@ enum class PluginPermission(
         tier = PluginPermissionTier.HIGH_RISK,
         title = "读取系统权限与设备状态",
         description = "查询系统权限授予状态、Mobile Use 通道状态及读写桌宠设置",
+    ),
+    AGENT_HOOKS(
+        key = "agent.hooks",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "挂载 Agent 运行时钩子",
+        description = "介入轮次前后、工具拦截改参、同轮续跑、会话压缩与流程图节点执行",
     );
 
     companion object {

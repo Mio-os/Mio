@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 private val UiFnNamePattern = Regex("^[a-zA-Z_$][a-zA-Z0-9_$]{0,63}$")
 private val UiResultJson = Json { ignoreUnknownKeys = true }
@@ -52,5 +53,5 @@ internal suspend fun invokePluginUiAction(
         entryExpression = "Promise.resolve($fn(JSON.parse($argsLiteral))).then(function(__r){ return __r === undefined ? null : JSON.stringify(__r); })",
         timeoutMs = PluginJsEngine.TOOL_TIMEOUT_MS,
     ) ?: return JsonNull
-    return runCatching { UiResultJson.parseToJsonElement(raw) }.getOrElse { JsonPrimitive(raw) }
+    return runSuspendCatching { UiResultJson.parseToJsonElement(raw) }.getOrElse { JsonPrimitive(raw) }
 }

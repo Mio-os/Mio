@@ -60,4 +60,12 @@ class ToolRevealRegistryTest {
         assertTrue(registry.revealed("s1").isEmpty())
         registry.clear("unknown") // 未命中静默
     }
+
+    @Test
+    fun `revealed保留首次揭示顺序且重复揭示不移位`() {
+        val registry = ToolRevealRegistry()
+        registry.reveal("s1", listOf("z_tool", "m_tool"))
+        registry.reveal("s1", listOf("a_tool", "z_tool"))
+        assertEquals(listOf("z_tool", "m_tool", "a_tool"), registry.revealed("s1").toList())
+    }
 }

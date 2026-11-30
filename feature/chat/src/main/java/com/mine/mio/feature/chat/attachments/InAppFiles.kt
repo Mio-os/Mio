@@ -28,15 +28,18 @@ internal data class InAppFile(
     val isImage: Boolean,
 )
 
-// 扫描真相目录（filesDir/upload/）：只收非空常规文件，导入暂存（.tmp_ 前缀）不进列表（孤儿清扫兜底）；空目录回空表。
-internal suspend fun listInAppDocuments(context: Context): List<InAppFile> = withContext(Dispatchers.IO) {
-    val dir = File(context.filesDir, AttachmentRepository.UploadDirName)
-    dir.listFiles().orEmpty()
-        .filter { it.isFile && it.length() > 0L && !it.name.startsWith(".") }
-        .sortedByDescending { it.lastModified() }
-        .mapNotNull(::inAppFileOf)
-        .filterNot { it.isImage }
-}
+// 经当前节点 AttachmentRepository 列出非图片文档（本机扫 filesDir/upload/，云端拉服务端文档库，节点严格隔离）。
+internal suspend fun listInAppDocuments(attachments: AttachmentRepository): List<InAppFile> =
+    attachments.listDocuments().map { doc ->
+        InAppFile(
+            part = ChatMessagePart.Document(doc.url, doc.name),
+            name = doc.name,
+            path = AttachmentPaths.localPathOf(doc.url) ?: doc.url,
+            sizeBytes = doc.sizeBytes,
+            lastModified = doc.lastModified,
+            isImage = false,
+        )
+    }
 
 internal suspend fun listInAppImages(media: MediaRepository): List<InAppFile> =
     media.images().first().map { entry ->

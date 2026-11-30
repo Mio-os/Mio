@@ -23,8 +23,8 @@ class RequiredChildSettlementTest {
     ))
 
     private fun TurnStack.start(): RunId {
-        kernel.cancelSessionAndHold("parent")
-        return checkNotNull(kernel.submitIfIdle(child))
+        kernel.stopSession("parent")
+        return checkNotNull(kernel.tryStartIfIdle(child))
     }
 
     private fun TurnStack.checkDelivery(id: RunId, state: RunState, status: SessionTurnResult.Status, text: String) {
@@ -71,7 +71,7 @@ class RequiredChildSettlementTest {
     @Test fun reservedChildCannotAcceptADependencyAndLeaveItQueued() = runTest {
         val stack = buildTurnStack(backgroundScope, emptyList())
         assertTrue(stack.kernel.reserveUserSend("s1", "other"))
-        assertNull(stack.kernel.submitIfIdle(child))
+        assertNull(stack.kernel.tryStartIfIdle(child))
         assertTrue(stack.kernel.runs().isEmpty())
     }
 }

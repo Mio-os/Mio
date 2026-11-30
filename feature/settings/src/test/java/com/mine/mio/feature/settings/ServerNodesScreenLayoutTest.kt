@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.remote.ActiveServerState
 import com.mine.mio.core.domain.remote.RemoteServerNode
@@ -68,5 +69,47 @@ class ServerNodesScreenLayoutTest {
         rule.onNodeWithContentDescription("更多").performClick()
         rule.onNodeWithText("删除").performClick()
         assertEquals("n1", deletedId)
+    }
+
+    @Test
+    fun localServerCardTogglesModeAndDisplaysRunningDetails() {
+        var toggledTo: Boolean? = null
+        rule.setContent {
+            MioTheme {
+                ServerNodesScreenContent(
+                    uiState = ServerNodesUiState(
+                        activeState = ActiveServerState(),
+                        localServer = com.mine.mio.core.domain.remote.LocalNodeServerState(
+                            mode = com.mine.mio.core.model.NodeRuntimeMode.SERVER,
+                            running = true,
+                            port = 8765,
+                            exposeLan = true,
+                            token = "secret_token_987654",
+                            loopbackUrl = "http://127.0.0.1:8765",
+                            lanUrls = listOf("http://192.168.1.9:8765"),
+                            processPid = 7788,
+                        ),
+                    ),
+                    onBack = {},
+                    onAddClick = {},
+                    onEditClick = {},
+                    onSwitchLocal = {},
+                    onSwitchNode = {},
+                    onDeleteNode = {},
+                    onToggleLocalServerMode = { toggledTo = it },
+                    onEditorNameChange = {},
+                    onEditorUrlChange = {},
+                    onEditorTokenChange = {},
+                    onEditorTest = {},
+                    onEditorSave = {},
+                    onEditorDismiss = {},
+                )
+            }
+        }
+
+        rule.onNodeWithText("运行中 · PID 7788 · http://127.0.0.1:8765").performScrollTo().assertExists()
+        rule.onNodeWithText("http://192.168.1.9:8765").performScrollTo().assertExists()
+        rule.onNodeWithText("独立 Server 模式").performScrollTo().performClick()
+        assertEquals(false, toggledTo)
     }
 }

@@ -22,6 +22,7 @@ import com.mine.mio.core.backup.RestoreFiles
 import com.mine.mio.core.backup.RestoreReconciler
 import com.mine.mio.core.domain.debug.HttpCaptureGate
 import com.mine.mio.core.domain.repository.AttachmentRepository
+import com.mine.mio.core.domain.repository.ClientActivityRepository
 import com.mine.mio.core.domain.repository.DaylightRepository
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.RestorePhase
@@ -34,6 +35,9 @@ import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentM
 import com.mine.mio.feature.logcat.LogcatRecorder
 import com.mine.mio.infra.BootstrapService
 import com.mine.mio.infra.CrashGuard
+import com.mine.mio.server.LocalNodeServerConfigStore
+import com.mine.mio.server.LocalNodeServerControllerImpl
+import com.mine.mio.core.remote.BackendRouter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -99,22 +103,24 @@ class MioApp : Application() {
                 "ChatScroll", // 滚动链路取证（列表手势/脱离/回归 + Pin 指令 + 预览尾钉，随闸静默）
             ).forEach(MineLog::silence)
         }
-        // 数据恢复对账：动活库的半换状态（APPLYING/ROLLBACK_READY）须在 Room 开库前同步完成；
-        // 只动副本的其余状态丢 IO 后台跑，不阻塞首帧
-        val restorePaths = BackupPaths(
-            filesDir = filesDir,
-            databasesDir = getDatabasePath(BackupPaths.MAIN_DB).parentFile
-                ?: File(filesDir.parentFile, "databases"),
-            sharedPrefsDir = File(filesDir.parentFile, "shared_prefs"),
-        )
-        val reconciler = RestoreReconciler(restorePaths)
-        when (RestoreFiles.readState(restorePaths)?.phase) {
-            RestorePhase.APPLYING, RestorePhase.ROLLBACK_READY ->
-                runCatching { reconciler.reconcile() }
-                    .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（同步回滚）", it) }
-            else -> appScope.launch {
-                runCatching { reconciler.reconcile() }
-                    .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（后台清理）", it) }
+        val runtimeMode = LocalNodeServerConfigStore.readModeFast(this)
+        // 数据恢复对账：独立 Server 模式下归 :mio_server 进程独占对账，单进程模式在主进程开库前对账
+        if (runtimeMode.isEmbedded) {
+            val restorePaths = BackupPaths(
+                filesDir = filesDir,
+                databasesDir = getDatabasePath(BackupPaths.MAIN_DB).parentFile
+                    ?: File(filesDir.parentFile, "databases"),
+                sharedPrefsDir = File(filesDir.parentFile, "shared_prefs"),
+            )
+            val reconciler = RestoreReconciler(restorePaths)
+            when (RestoreFiles.readState(restorePaths)?.phase) {
+                RestorePhase.APPLYING, RestorePhase.ROLLBACK_READY ->
+                    runCatching { reconciler.reconcile() }
+                        .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（同步回滚）", it) }
+                else -> appScope.launch {
+                    runCatching { reconciler.reconcile() }
+                        .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（后台清理）", it) }
+                }
             }
         }
         // Koin 先起：Coil 装配要按类型取共享 OkHttp 客户端（取不到就该启动时炸）
@@ -122,17 +128,33 @@ class MioApp : Application() {
             androidContext(this@MioApp)
             modules(appModule, repositoryModule, backendRouterModule)
         }
-        appScope.launch {
+        if (runtimeMode.isServer) {
+            // 双进程 Server 模式：UI 首帧前同步预挂 127.0.0.1 回环句柄，绝不触碰主进程 localBackendLazy/Room；
+            // 由 :mio_server 独占数据库/内核/插件/自动化/媒体任务。
             val koin = GlobalContext.get()
-            koin.get<com.mine.mio.feature.chat.notify.ChatRunNotificationRouter>().ensureStarted()
-            koin.get<com.mine.mio.core.domain.tool.TodoListStore>()
-            koin.get<com.mine.mio.core.runtime.AgentRuntime>().awaitReady()
-            koin.get<com.mine.mio.core.runtime.PluginDaemonRunner>()
+            val cfg = koin.get<LocalNodeServerConfigStore>().readOrInit()
+            koin.get<BackendRouter>().primeLoopbackServer(cfg.toLoopbackProfile())
+            appScope.launch {
+                koin.get<com.mine.mio.feature.chat.notify.ChatRunNotificationRouter>().ensureStarted()
+                koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
+            }
+        } else {
+            appScope.launch {
+                val koin = GlobalContext.get()
+                koin.get<com.mine.mio.feature.chat.notify.ChatRunNotificationRouter>().ensureStarted()
+                koin.get<com.mine.mio.core.domain.tool.TodoListStore>()
+                koin.get<com.mine.mio.core.runtime.AgentRuntime>().awaitReady()
+                com.mine.mio.core.assembly.activatePluginBridges(koin)
+            }
+            appScope.launch {
+                com.mine.mio.generation.VideoQueue.run(this@MioApp, GlobalContext.get().get())
+            }
+            appScope.launch {
+                GlobalContext.get()
+                    .get<com.mine.mio.core.domain.generation.ComfyImageJobs>(org.koin.core.qualifier.named("local_backend"))
+                    .run()
+            }
         }
-        appScope.launch {
-            com.mine.mio.generation.VideoQueue.run(this@MioApp, GlobalContext.get().get())
-        }
-        appScope.launch { GlobalContext.get().get<com.mine.mio.core.domain.generation.ComfyImageJobs>().run() }
         val sharedHttp = GlobalContext.get().get<OkHttpClient>()
         // 品牌 logo（assets/icons 下 SVG）经 Coil 解码；背景图 URL 经 OkHttp 网络加载
         SingletonImageLoader.setSafe { context ->
@@ -158,11 +180,19 @@ class MioApp : Application() {
                 }
                 .build()
         }
-        // 首次启动播种内置数据（幂等，异步不阻塞主线程）；先挂系统唤醒监听再启 TimeTriggerEngine
-        appScope.launch {
-            val koin = GlobalContext.get()
-            com.mine.mio.infra.AutomationWakeupScheduler.attach(this@MioApp, koin.get())
-            koin.get<BootstrapService>().run()
+        if (runtimeMode.isEmbedded) {
+            // 首次启动播种内置数据（幂等，异步不阻塞主线程）；先挂系统唤醒监听再启 TimeTriggerEngine
+            appScope.launch {
+                val koin = GlobalContext.get()
+                com.mine.mio.infra.AutomationWakeupScheduler.attach(this@MioApp, koin.get())
+                koin.get<BootstrapService>().run()
+            }
+            // 附件垃圾回收：upload 真相目录按引用差集清扫，异步不阻塞首帧；年龄闸门保住编辑中的附件
+            appScope.launch {
+                val attachments = GlobalContext.get()
+                    .get<AttachmentRepository>(org.koin.core.qualifier.named("local_backend"))
+                attachments.sweepOrphans()
+            }
         }
         // 崩溃常开日志：开关开启则启动即录制（异步读设置，崩溃时自动留档）
         appScope.launch {
@@ -177,14 +207,13 @@ class MioApp : Application() {
             val gate = koin.get<HttpCaptureGate>()
             koin.get<SettingsRepository>().preferenceSettings.collect { gate.set(it.httpBody) }
         }
-        // 附件垃圾回收：upload 真相目录按引用差集清扫，异步不阻塞首帧；年龄闸门保住编辑中的附件
-        appScope.launch {
-            val attachments = GlobalContext.get().get<AttachmentRepository>()
-            attachments.sweepOrphans()
-        }
         // 昼夜时钟预热：已有粗定位权限时静默读缓存/按需刷新并重算当日日出日落，不弹权限框、不阻塞首帧
         appScope.launch {
             GlobalContext.get().get<DaylightRepository>().refreshIfNeeded(force = false)
+        }
+        // 客户端本机冷启动计数与活跃日记录（仅统计设备侧 App 打开，不与远端节点混账）
+        appScope.launch {
+            runCatching { GlobalContext.get().get<ClientActivityRepository>().recordLaunch() }
         }
     }
 

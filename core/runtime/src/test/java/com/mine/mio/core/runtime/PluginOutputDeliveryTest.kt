@@ -73,9 +73,14 @@ class PluginOutputDeliveryTest {
     fun `direct interventions in FREE and FLOW emit one committed body without model calls`() = runTest {
         for (mode in RunMode.entries) {
             val f = Fixture(backgroundScope, answers())
+            f.registry.registerTurnHook(object : com.mine.mio.core.domain.lifecycle.TurnLifecycleHook {
+                override val id = "test.short_circuit"
+                override val priority = 10
+                override suspend fun beforeTurn(context: com.mine.mio.core.domain.lifecycle.TurnBeforeContext) =
+                    com.mine.mio.core.domain.lifecycle.TurnBeforeResult.ShortCircuit(context.turn.input)
+            })
             f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(config = SessionConfig(
                 chatModelId = "m", runMode = mode, flowId = "g",
-                runInterventions = listOf(RunIntervention(RunPhase.BEFORE_MAIN, result = "run.input")),
             ))
             val adapter = Receiver()
             val daemon = PluginDaemonRunner(adapter, f.runtime, f.messages, backgroundScope)

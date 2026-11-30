@@ -68,7 +68,6 @@ class RealPortsTest {
         // 每步现取口（默认恒定模型；换模测试传可变版本）
         resolveTurn: () -> ResolvedTurn = { ResolvedTurn(model, provider, null, emptyList()) },
     ) = ChatAgentPorts(
-        scope = null,
         assistant = assistant,
         identity = com.mine.mio.core.domain.tool.TurnIdentity(sessionId = "s-test"),
         resolveTurn = resolveTurn,

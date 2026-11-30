@@ -30,6 +30,9 @@ const val SCHEDULE_TOOL_ID = "schedule"
 // ---- 会话检索分区 ----
 const val SESSION_TOOL_ID = "session"
 
+// ---- 无损上下文视图分区 ----
+const val CONTEXT_VIEW_TOOL_ID = "context_view"
+
 // ---- 交互与交付分区 ----
 const val INTERACTION_TOOL_ID = "interaction"
 
@@ -57,8 +60,9 @@ const val MEMORY_TOOL_ID = "memory"
 // ---- 技能分区（skill/skill_list；目录资产住 filesDir/skills，文件操作走 workenv skills/ 根） ----
 const val SKILL_TOOL_ID = "skill"
 
-// ---- Auto use 分区（手机与浏览器分组独立开关） ----
-const val MOBILE_TOOL_ID = "mobile"
+// ---- Auto use 分区（设备操控与浏览器分组独立开关） ----
+const val DEVICE_TOOL_ID = "device"
+const val MOBILE_TOOL_ID = DEVICE_TOOL_ID
 const val BROWSER_TOOL_ID = "browser"
 
 // ---- 配置管理分区（appconfig：AI 管理助手/预设/世界书/正则 的写口） ----

@@ -15,6 +15,9 @@ interface SessionTurnService {
 
     fun isRunning(sessionId: String): Boolean
 
+    // 向正在运行的子会话注入一条轮内插话纠偏指令（下一步边界生效）；未在运行或不支持返回 false。
+    fun steer(sessionId: String, parts: List<ChatMessagePart>, preview: String = ""): Boolean = false
+
     // 停止该会话在飞回合；终局仍会以 ABORTED 回调。无在飞 = 忽略。
     fun cancel(sessionId: String)
 }
@@ -27,11 +30,19 @@ data class SessionTurnRequest(
     val onFirstToken: () -> Unit = {},
     val onRoundAwaiting: () -> Unit = {},
     val onDelta: (List<ChatMessagePart>) -> Unit = {},
-    val onFinished: (SessionTurnResult) -> Unit = {},
+    val onFinished: suspend (SessionTurnResult) -> Unit = {},
     val context: com.mine.mio.core.model.RunContext = com.mine.mio.core.model.RunContext(),
     val parentContinuation: com.mine.mio.core.model.RunContext = com.mine.mio.core.model.RunContext(),
     val source: com.mine.mio.core.model.RunSource? = null,
     val requiredParentSessionId: String? = null,
+    // 归属父会话与停机级联开关：非空且 cascadeStopWithParent=true 时，父会话停机/取消会级联取消本子执行。
+    val parentSessionId: String? = requiredParentSessionId,
+    val cascadeStopWithParent: Boolean = true,
+    // 子代理精细化作用域（P1-3）：工具白名单、只收不放的权限上限、步数上限与专职指令覆盖。
+    val allowedToolNames: Set<String>? = null,
+    val maxPermissionMode: com.mine.mio.core.model.SessionPermission? = null,
+    val maxSteps: Int? = null,
+    val rolePromptOverride: String? = null,
 )
 
 // 一轮的终局：完成 / 停止 / 失败都算终局。

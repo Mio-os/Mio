@@ -31,10 +31,21 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
     // Anthropic max_tokens 必填：合并链全都没给时的最后兜底
     private const val FALLBACK_MAX_TOKENS = 8192
 
+    override fun wrapStream(
+        request: ChatStreamRequest,
+        executeOnce: (ChatStreamRequest) -> kotlinx.coroutines.flow.Flow<ChatStreamEvent>,
+    ): kotlinx.coroutines.flow.Flow<ChatStreamEvent> =
+        if (request.nativeWebSearch == NativeWebSearch.CLAUDE) continueClaudeSearch(request, executeOnce)
+        else executeOnce(request)
+
+    override fun suppressDefaultNativeBlocks(request: ChatStreamRequest): Boolean =
+        request.nativeWebSearch == NativeWebSearch.CLAUDE
+
     override fun buildRequest(request: ChatStreamRequest): Request = Request.Builder()
         .url(Endpoint.url(request.provider))
         // 鉴权（x-api-key + anthropic-version）收口在 Auth
         .apply { Auth.headers(request.provider).forEach { (k, v) -> addHeader(k, v) } }
+        .apply { request.extraHeaders.forEach { (k, v) -> if (k.isNotBlank()) header(k, v) } }
         // 思考类 beta 头按请求体字段配对发放，规则收口在 ClaudeBetaHeaders
         .apply { ClaudeBetaHeaders.of(request.extraBody)?.let { addHeader("anthropic-beta", it) } }
         .addHeader("Content-Type", "application/json")
@@ -50,10 +61,8 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
         put("cache_control", buildJsonObject { put("type", "ephemeral") })
         request.temperature?.let { put("temperature", it) }
         request.topP?.let { put("top_p", it) }
-        val system = request.messages.asSequence()
-            .filter { it.role == "system" || it.role == "developer" }
-            .joinToString("\n") { it.texts.joinToString("\n") }
-        if (system.isNotEmpty()) put("system", system)
+        val partitioned = partitionLeadingSystem(request.messages)
+        if (partitioned.leadingSystem.isNotEmpty()) put("system", partitioned.leadingSystem)
         val search = request.nativeWebSearch == NativeWebSearch.CLAUDE
         if (request.tools.isNotEmpty() || search) {
             put("tools", buildJsonArray {
@@ -71,7 +80,7 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                 }
             })
         }
-        val messages = request.messages.filter { it.role != "system" && it.role != "developer" }
+        val messages = partitioned.conversation.map { it.message }
         put("messages", messagesJson(if (search) messages else messages.map(::withoutSearchReplay)))
     }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
 
@@ -121,6 +130,39 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                             }
                         })
                     })
+                }
+                m.role == "user" -> {
+                    val users = buildList {
+                        while (i < messages.size && messages[i].role == "user" && messages[i].toolCalls.isEmpty()) {
+                            add(messages[i])
+                            i++
+                        }
+                    }
+                    i--
+                    if (users.size == 1) {
+                        add(textMessage(users[0]))
+                    } else {
+                        add(buildJsonObject {
+                            put("role", "user")
+                            put("content", buildJsonArray {
+                                users.forEach { u ->
+                                    u.texts.forEach { text ->
+                                        add(buildJsonObject { put("type", "text"); put("text", text) })
+                                    }
+                                    encodeImages(u).forEach { img ->
+                                        add(buildJsonObject {
+                                            put("type", "image")
+                                            put("source", buildJsonObject {
+                                                put("type", "base64")
+                                                put("media_type", img.mime)
+                                                put("data", img.base64)
+                                            })
+                                        })
+                                    }
+                                }
+                            })
+                        })
+                    }
                 }
                 else -> add(textMessage(m))
             }

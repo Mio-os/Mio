@@ -69,6 +69,15 @@ object KernelWire {
             is KernelEvent.StepEnded -> obj { put("step", e.step) }
             is KernelEvent.NodeStarted -> obj { put("name", e.name) }
             is KernelEvent.NodeEnded -> obj { put("name", e.name) }
+            is KernelEvent.ActivityStarted -> obj {
+                put("hookId", e.hookId)
+                put("stage", e.stage)
+                put("label", e.label)
+            }
+            is KernelEvent.ActivityEnded -> obj {
+                put("hookId", e.hookId)
+                put("stage", e.stage)
+            }
             is KernelEvent.ModelChanged -> obj {
                 put("fromModelId", e.fromModelId)
                 put("toModelId", e.toModelId)
@@ -106,6 +115,8 @@ object KernelWire {
                 is KernelEvent.StepEnded -> KernelEventTypes.STEP_ENDED
                 is KernelEvent.NodeStarted -> KernelEventTypes.NODE_STARTED
                 is KernelEvent.NodeEnded -> KernelEventTypes.NODE_ENDED
+                is KernelEvent.ActivityStarted -> KernelEventTypes.ACTIVITY_STARTED
+                is KernelEvent.ActivityEnded -> KernelEventTypes.ACTIVITY_ENDED
                 is KernelEvent.ModelChanged -> KernelEventTypes.MODEL_CHANGED
                 is KernelEvent.TurnEnded -> KernelEventTypes.TURN_ENDED
             },
@@ -137,6 +148,12 @@ object KernelWire {
             KernelEventTypes.STEP_ENDED -> KernelEvent.StepEnded(env.sessionId, int(p, "step"))
             KernelEventTypes.NODE_STARTED -> KernelEvent.NodeStarted(env.sessionId, str(p, "name"))
             KernelEventTypes.NODE_ENDED -> KernelEvent.NodeEnded(env.sessionId, str(p, "name"))
+            KernelEventTypes.ACTIVITY_STARTED -> KernelEvent.ActivityStarted(
+                env.sessionId, str(p, "hookId"), str(p, "stage"), str(p, "label"),
+            )
+            KernelEventTypes.ACTIVITY_ENDED -> KernelEvent.ActivityEnded(
+                env.sessionId, str(p, "hookId"), str(p, "stage"),
+            )
             KernelEventTypes.MODEL_CHANGED -> KernelEvent.ModelChanged(env.sessionId, str(p, "fromModelId"), str(p, "toModelId"))
             KernelEventTypes.TURN_ENDED -> KernelEvent.TurnEnded(
                 env.sessionId,

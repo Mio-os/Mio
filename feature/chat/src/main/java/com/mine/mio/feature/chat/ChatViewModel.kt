@@ -167,6 +167,8 @@ class ChatViewModel internal constructor(
 
     fun onCompressNow(sessionId: String?) = host.onCompressNow(sessionId)
 
+    internal fun reloadDisplayed() = host.reloadDisplayed()
+
     fun prefetchSession(id: String) = host.prefetchSession(id, displayScripts)
 
     fun onSessionSelect(id: String) = host.onSessionSelect(id)

@@ -1,7 +1,9 @@
 package com.mine.mio.feature.chat.composer
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,35 +22,58 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.feature.chat.R
 
-private val compressRowPadding = 12.dp
+private val compressRowStartPadding = 12.dp
+private val compressRowVerticalPadding = 12.dp
 private val compressRowIconSize = 18.dp
 private val compressRowGap = 10.dp
+private val compressActionEndPadding = 4.dp
+private val compressActionInnerHorizontal = 8.dp
+private val compressActionInnerVertical = 4.dp
 
-// 导航与执行是兄弟点击区，执行按钮不会冒泡到配置入口；未配模型时保留配置入口。
+// 外部「上下文压缩」快捷行：左侧进入压缩参数页，右侧「立即压缩」恒展示且右缘与上方菜单行齐平；
+// 未单独绑定压缩模型时默认复用当前聊天模型，不再置灰禁用。
 @Composable
 internal fun ConfigBoxCompressRow(config: SessionConfig?, onConfigure: () -> Unit, onCompress: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).clickable(onClick = onConfigure).padding(compressRowPadding),
+            Modifier
+                .weight(1f)
+                .clickable(onClick = onConfigure)
+                .padding(start = compressRowStartPadding, top = compressRowVerticalPadding, bottom = compressRowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(AppIcons.Settings_ContextCompress, null, Modifier.size(compressRowIconSize))
+            Icon(
+                imageVector = AppIcons.Settings_ContextCompress,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(compressRowIconSize),
+            )
             Text(
-                stringResource(R.string.chat_config_compress),
+                text = stringResource(R.string.chat_config_compress),
                 style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f).padding(start = compressRowGap),
+                modifier = Modifier.padding(start = compressRowGap),
             )
         }
         TextButton(
             onClick = onCompress,
-            enabled = config?.compressModelId?.isNotBlank() == true,
-            modifier = Modifier.padding(end = compressRowPadding),
-        ) { Text(stringResource(R.string.chat_config_compress_now)) }
+            contentPadding = PaddingValues(
+                horizontal = compressActionInnerHorizontal,
+                vertical = compressActionInnerVertical,
+            ),
+            modifier = Modifier
+                .defaultMinSize(minWidth = 1.dp, minHeight = 1.dp)
+                .padding(end = compressActionEndPadding),
+        ) {
+            Text(
+                text = stringResource(R.string.chat_config_compress_now),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
     }
 }
 
-@Preview(showBackground = true, widthDp = 360)
+@Preview(showBackground = true, widthDp = 240)
 @Composable
 private fun ConfigBoxCompressRowPreview() {
-    MioTheme { ConfigBoxCompressRow(SessionConfig(compressModelId = "model"), {}, {}) }
+    MioTheme { ConfigBoxCompressRow(SessionConfig(), {}, {}) }
 }

@@ -42,6 +42,8 @@ internal class StorySceneTool(
         ),
         source = ToolSource.LOCAL,
         group = MEMORY_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.WRITE,
+        hiddenFromModelCatalog = true,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {

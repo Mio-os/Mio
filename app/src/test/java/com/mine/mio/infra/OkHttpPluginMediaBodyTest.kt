@@ -1,5 +1,6 @@
 package com.mine.mio.infra
 
+import com.mine.mio.core.assembly.OkHttpPluginHttpClient
 import com.mine.mio.core.domain.tool.PluginMediaBody
 import com.mine.mio.core.plugin.PluginHttpRequest
 import com.sun.net.httpserver.HttpServer

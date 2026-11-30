@@ -7,8 +7,6 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-internal const val DEFAULT_BROWSER_ID = "default"
-
 // 实例生命周期、多标签与人工交接操作（自 BrowserSession 拆出守 300 行硬门）。
 internal suspend fun BrowserSession.sessionStatus(): JsonObject = runSerialized {
     buildSessionPayload(status = "ready")
@@ -182,9 +180,4 @@ private fun BrowserSession.buildSessionPayload(status: String): JsonObject {
             })
         })
     }
-}
-
-internal fun browserErrorPayload(status: String): JsonObject = buildJsonObject {
-    put("status", status)
-    put("browser_id", DEFAULT_BROWSER_ID)
 }

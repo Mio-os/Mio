@@ -1,16 +1,25 @@
 package com.mine.mio.feature.provider.component
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.PlainToggleRow
@@ -18,6 +27,8 @@ import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.component.SegmentedMultiChoiceRow
 import com.mine.mio.core.designsystem.component.modalityLabel
 import com.mine.mio.core.designsystem.component.modelTypeLabel
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
+import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.DEFAULT_CONTEXT_TOKENS
@@ -42,7 +53,9 @@ import com.mine.mio.core.model.SAMPLING_TOP_P_MIN
 import com.mine.mio.feature.provider.ModelEditUiState
 import com.mine.mio.feature.provider.R
 
-// 模型编辑页表单体：基本区 + CHAT 专属参数区；类型始终可改，编辑态 ID 只读。
+private val CopyIconSize = 20.dp
+
+// 模型编辑页表单体：基本区 + CHAT 专属参数区；类型始终可改，编辑态 ID 只读（灰态 + 可横滑 + 一键复制）。
 @Composable
 internal fun ModelEditContent(
     state: ModelEditUiState,
@@ -61,17 +74,18 @@ internal fun ModelEditContent(
     ) {
         SectionLabel(stringResource(R.string.model_section_basic))
         // 模型 ID 与显示名一律不给示例（用户令：不允许举例模型——报什么名就填什么名）
-        EditorTextField(
-            label = stringResource(R.string.model_id_label),
-            value = model.wireId,
-            onValueChange = onWireIdChange,
-            readOnly = state.isEdit,
-        )
-        EditorTextField(
-            label = stringResource(R.string.model_display_name_label),
-            value = model.name,
-            onValueChange = onNameChange,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+            ModelIdField(
+                wireId = model.wireId,
+                locked = state.isEdit,
+                onWireIdChange = onWireIdChange,
+            )
+            EditorTextField(
+                label = stringResource(R.string.model_display_name_label),
+                value = model.name,
+                onValueChange = onNameChange,
+            )
+        }
         ModelTypeSelector(
             model = model,
             providerKind = state.providerKind,
@@ -79,7 +93,7 @@ internal fun ModelEditContent(
         )
         if (model.type == ModelType.CHAT) {
             SectionLabel(stringResource(R.string.model_section_chat))
-            // 三个数值参数（上下文窗口/温度/Top-p）小组内紧挨：组内 8dp，组与其他区块仍走外层 16dp
+            // 数值参数组内紧挨 8dp，区块之间保持 16dp
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                 ContextTokensField(model = model, onDraftChange = onDraftChange)
                 SamplingFields(model = model, onDraftChange = onDraftChange)
@@ -114,9 +128,44 @@ internal fun ModelEditContent(
     }
 }
 
+// 模型 ID 输入行：编辑态不可更改（灰态只读 + 支持左右滑动查看 + 右侧一键复制）
+@Composable
+private fun ModelIdField(
+    wireId: String,
+    locked: Boolean,
+    onWireIdChange: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val snackbar = rememberAppSnackbarState()
+    val copiedTip = stringResource(R.string.model_id_copied)
+    EditorTextField(
+        label = stringResource(R.string.model_id_label),
+        value = wireId,
+        onValueChange = onWireIdChange,
+        readOnly = locked,
+        trailingIcon = if (locked && wireId.isNotBlank()) {
+            {
+                IconButton(
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("model_id", wireId))
+                        snackbar.show(copiedTip, AppSnackbarType.Success)
+                    },
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Chat_CopyOutline,
+                        contentDescription = stringResource(R.string.model_id_copy),
+                        modifier = Modifier.size(CopyIconSize),
+                    )
+                }
+            }
+        } else null,
+    )
+}
+
 @Composable
 private fun ImageInputSelector(useUrl: Boolean, onSelect: (Boolean) -> Unit) {
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
         SectionLabel(stringResource(R.string.model_image_input_mode))
         SegmentedChoiceRow(
             options = listOf(false, true),
@@ -126,11 +175,9 @@ private fun ImageInputSelector(useUrl: Boolean, onSelect: (Boolean) -> Unit) {
                 stringResource(if (it) R.string.model_image_input_url else R.string.model_image_input_base64)
             },
         )
-        Text(
-            stringResource(R.string.model_send_image_urls_summary),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (useUrl) {
+            HintText(stringResource(R.string.model_send_image_urls_summary))
+        }
     }
 }
 
@@ -218,13 +265,15 @@ private fun ModelTypeSelector(
     providerKind: ProviderKind,
     onDraftChange: ((ModelInfo) -> ModelInfo) -> Unit,
 ) {
-    SectionLabel(stringResource(R.string.model_type_label))
-    SegmentedChoiceRow(
-        options = providerKind.modelTypes(),
-        selected = model.type,
-        onSelect = { type -> onDraftChange { it.copy(type = type) } },
-        label = { modelTypeLabel(it) },
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        SectionLabel(stringResource(R.string.model_type_label))
+        SegmentedChoiceRow(
+            options = providerKind.modelTypes(),
+            selected = model.type,
+            onSelect = { type -> onDraftChange { it.copy(type = type) } },
+            label = { modelTypeLabel(it) },
+        )
+    }
 }
 
 // 输入模态多选（文本 / 图像）。
@@ -234,14 +283,16 @@ private fun ModalitySelector(
     selected: Set<Modality>,
     onToggle: (Modality, Boolean) -> Unit,
 ) {
-    SectionLabel(title)
-    SegmentedMultiChoiceRow(
-        // AUDIO 仅语音页使用，聊天模型编辑不暴露
-        options = listOf(Modality.TEXT, Modality.IMAGE),
-        selected = selected,
-        onToggle = onToggle,
-        label = { modalityLabel(it) },
-    )
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        SectionLabel(title)
+        SegmentedMultiChoiceRow(
+            // AUDIO 仅语音页使用，聊天模型编辑不暴露
+            options = listOf(Modality.TEXT, Modality.IMAGE),
+            selected = selected,
+            onToggle = onToggle,
+            label = { modalityLabel(it) },
+        )
+    }
 }
 
 @Composable
@@ -252,28 +303,30 @@ private fun VideoInputSelector(
 ) {
     val format = provider.availableVideoInputFormat() ?: return
     val selected = model.videoInputMode(provider)
-    SectionLabel(stringResource(R.string.model_video_input))
-    SegmentedChoiceRow(
-        options = VideoInputMode.entries,
-        selected = selected,
-        onSelect = { mode ->
-            if (mode != selected) onDraftChange { it.withVideoInputMode(provider, mode) }
-        },
-        label = { mode ->
-            stringResource(when (mode) {
-                VideoInputMode.Auto -> R.string.model_video_auto
-                VideoInputMode.Disabled -> R.string.model_video_off
-                VideoInputMode.Enabled -> when (format) {
-                    VideoInputFormat.ChatVideoUrl -> R.string.model_video_url
-                    VideoInputFormat.GeminiInline -> R.string.model_video_inline
-                }
-            })
-        },
-    )
-    if (selected == VideoInputMode.Auto) {
-        val status = if (provider.resolveVideoInput(model) != null) R.string.model_video_auto_supported
-        else R.string.model_video_auto_unknown
-        SectionLabel(stringResource(status))
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        SectionLabel(stringResource(R.string.model_video_input))
+        SegmentedChoiceRow(
+            options = VideoInputMode.entries,
+            selected = selected,
+            onSelect = { mode ->
+                if (mode != selected) onDraftChange { it.withVideoInputMode(provider, mode) }
+            },
+            label = { mode ->
+                stringResource(when (mode) {
+                    VideoInputMode.Auto -> R.string.model_video_auto
+                    VideoInputMode.Disabled -> R.string.model_video_off
+                    VideoInputMode.Enabled -> when (format) {
+                        VideoInputFormat.ChatVideoUrl -> R.string.model_video_url
+                        VideoInputFormat.GeminiInline -> R.string.model_video_inline
+                    }
+                })
+            },
+        )
+        if (selected == VideoInputMode.Auto) {
+            val status = if (provider.resolveVideoInput(model) != null) R.string.model_video_auto_supported
+            else R.string.model_video_auto_unknown
+            HintText(stringResource(status))
+        }
     }
 }
 
@@ -283,5 +336,14 @@ private fun SectionLabel(text: String) {
         text = text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.textColors.secondary,
+    )
+}
+
+@Composable
+private fun HintText(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.textColors.tertiary,
     )
 }

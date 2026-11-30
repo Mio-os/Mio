@@ -14,5 +14,5 @@ interface InteractionClient : AutoCloseable {
     val questions: Flow<List<PendingQuestion>>
     val approvals: Flow<List<ToolApprovalRequest>>
     fun answer(questionId: String, value: String)
-    fun resolveApproval(requestId: String, allow: Boolean)
+    fun resolveApproval(requestId: String, allow: Boolean, rememberPattern: String? = null)
 }

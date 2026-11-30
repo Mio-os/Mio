@@ -94,12 +94,8 @@ class WorkEnvGrepTool(
     override val definition = ToolDefinition(
         name = TOOL_NAME,
         access = com.mine.mio.core.model.ToolAccess.READ,
-        description = "按正则搜索工作环境文件内容。output_mode：content（缺省）=「路径:行号: 行内容」；" +
-            "files_with_matches = 去重文件路径清单；count = 每文件在本次扫描窗口内的命中数（路径: N），不是全文件总数。" +
-            "context / context_before / context_after 给命中行附上下文（仅 content 模式）；" +
-            "head_limit 限单次返回条数（缺省 ${WorkEnvLimits.SEARCH_MAX_RESULTS}），" +
-            "先扫描至多 offset+head_limit 个原始命中（硬上限 ${WorkEnvLimits.SEARCH_HARD_CAP}），再聚合并按 offset/head_limit 分页；文件清单也受扫描窗口限制。" +
-            "自动跳过二进制与超大文件，超长行截断；glob 参数可限定文件范围，ignore_case 忽略大小写。",
+        description = "按正则搜索工作环境文件内容（自动跳过二进制与超大文件，超长行截断；扫描硬上限 ${WorkEnvLimits.SEARCH_HARD_CAP}）。" +
+            "支持 content / files_with_matches / count 三模式、上下文行、glob 过滤与 offset/head_limit 分页（详见参数）。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(

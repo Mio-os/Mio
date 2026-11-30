@@ -2,7 +2,7 @@ package com.mine.mio.core.runtime
 
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.MaintenanceGate
-import com.mine.mio.core.domain.automation.AutomationWindowEffects
+import com.mine.mio.core.domain.memory.MemoryExtractionPort
 import com.mine.mio.core.domain.prompt.preset.BuiltinPresetSeeder
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.AutomationRepository
@@ -11,32 +11,23 @@ import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.SettingsRepository
-import com.mine.mio.core.domain.session.AgentConfigResolver
-import com.mine.mio.core.domain.tool.MEMORY_TOOL_ID
-import com.mine.mio.core.model.AgentConfigOverrides
 import com.mine.mio.core.model.Assistant
-import com.mine.mio.core.model.AutomationKind
-import com.mine.mio.core.model.AutomationTask
-import com.mine.mio.core.model.AutomationTrigger
 import com.mine.mio.core.model.DEFAULT_ASSISTANT_ID
-import com.mine.mio.core.model.ExecutionKind
 import com.mine.mio.core.model.MEMORY_CONSOLIDATION_TASK_ID
-import com.mine.mio.core.model.MEMORY_PRESET_ID
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
-import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.StartupSnapshot
 import com.mine.mio.core.model.log.MineLog
-import com.mine.mio.core.model.memoryConsolidationRecipe
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 /**
  * 跨平台无头启动引导（Android :app 与桌面/服务器 :server 共用唯一真相）：
- * 首次幂等播种内置提供商 / 默认助手 / 默认预设 / 记忆沉淀任务 + 选中指针权威纠偏 + 派生会话清扫。
+ * 首次幂等播种内置提供商 / 默认助手 / 默认预设（含内置记忆提取预设）+ 选中指针权威纠偏 + 派生会话清扫。
  */
 class HeadlessBootstrap(
     private val providerRepo: ProviderRepository,
@@ -46,9 +37,10 @@ class HeadlessBootstrap(
     private val settingsRepo: SettingsRepository,
     private val selection: ChatSelection,
     private val selectionStore: SelectionStore,
-    private val memoryEffects: AutomationWindowEffects,
+    private val memoryExtraction: MemoryExtractionPort,
     private val automationRepo: AutomationRepository,
     private val runtime: AgentRuntime,
+    private val subagentSupervisor: SubagentSupervisor? = null,
     private val onRuntimeReady: suspend () -> Unit = {},
 ) {
     suspend fun run(waitForSeeding: Boolean = false) = coroutineScope {
@@ -61,11 +53,15 @@ class HeadlessBootstrap(
         val seeding = launch {
             seedProviders()
             BuiltinPresetSeeder.seed(presetRepo)
-            seedAutomationTasks()
             if (assistantRepo.assistantsNow().isEmpty()) {
                 BuiltinSeeds.assistants.forEach { assistantRepo.upsert(it) }
             }
+            // 清理早期版本遗留的内置「记忆沉淀」自动化行，记忆提取已独立归属记忆页配置。
+            runSuspendCatching { automationRepo.delete(MEMORY_CONSOLIDATION_TASK_ID) }
+                .onFailure { MineLog.w("Automation", "清理旧内置记忆沉淀任务失败", it as? Exception) }
             runtime.awaitReady()
+            runSuspendCatching { subagentSupervisor?.reconcileLostOnStartup() }
+                .onFailure { MineLog.w("Subagent", "冷启动子代理状态对账失败", it as? Exception) }
             onRuntimeReady()
         }
 
@@ -110,18 +106,18 @@ class HeadlessBootstrap(
         }
 
         launch {
-            runCatching { sessionRepo.sweepOrphanChildren() }
+            runSuspendCatching { sessionRepo.sweepOrphanChildren() }
                 .onFailure { MineLog.w("Subagent", "启动孤儿扫除失败", it as? Exception) }
         }
         launch {
-            runCatching {
+            runSuspendCatching {
                 val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
                 sessionRepo.sweepDerivedSessions(cutoff)
-                memoryEffects.sweepExpired(cutoff)
-            }.onFailure { MineLog.w("MemoryConsolidate", "TTL 清扫失败", it as? Exception) }
+                memoryExtraction.sweepExpired(cutoff)
+            }.onFailure { MineLog.w("MemoryExtract", "TTL 清扫失败", it as? Exception) }
         }
         launch {
-            runCatching { sessionRepo.sweepEmptySessions(listOfNotNull(selection.selectedSessionId.value)) }
+            runSuspendCatching { sessionRepo.sweepEmptySessions(listOfNotNull(selection.selectedSessionId.value)) }
                 .onFailure { MineLog.w("P9", "空会话扫除失败", it as? Exception) }
         }
     }
@@ -129,38 +125,6 @@ class HeadlessBootstrap(
     private suspend fun seedProviders() {
         if (providerRepo.providers.first().isEmpty()) {
             BuiltinSeeds.providers.forEach { providerRepo.upsert(it) }
-        }
-    }
-
-    private suspend fun seedAutomationTasks() {
-        if (automationRepo.getById(MEMORY_CONSOLIDATION_TASK_ID) == null) {
-            val now = System.currentTimeMillis()
-            val task = AutomationTask(
-                id = MEMORY_CONSOLIDATION_TASK_ID,
-                recipe = memoryConsolidationRecipe(),
-                title = "记忆沉淀",
-                enabled = false,
-                kind = AutomationKind.SYSTEM,
-                triggers = listOf(AutomationTrigger.Rounds(6)),
-                anchorType = "GLOBAL",
-                anchorId = "",
-                execution = ExecutionKind.CHILD,
-                createdAt = now,
-                updatedAt = now,
-            )
-            val overrides = AgentConfigResolver.patchField(
-                AgentConfigOverrides(),
-                SessionConfig::localTools.name,
-                SessionConfig(localTools = listOf(MEMORY_TOOL_ID)),
-            )
-            automationRepo.createWithBindings(
-                task,
-                AgentConfigResolver.patchField(
-                    overrides,
-                    SessionConfig::presetId.name,
-                    SessionConfig(presetId = MEMORY_PRESET_ID),
-                ),
-            )
         }
     }
 

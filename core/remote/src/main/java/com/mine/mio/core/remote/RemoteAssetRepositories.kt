@@ -1,5 +1,9 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.attachment.filekind.FileClassifier
+import com.mine.mio.core.domain.attachment.filekind.FileKind
+import com.mine.mio.core.domain.automation.AutomationResultNotices
+import com.mine.mio.core.domain.automation.ManualAutomation
 import com.mine.mio.core.domain.repository.AutomationCreateResult
 import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.domain.repository.AutomationScopeResult
@@ -30,6 +34,7 @@ import com.mine.mio.core.model.FlowTaskExecution
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.RegexScript
+import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SkillFileEntry
 import com.mine.mio.core.model.StorageStats
 import com.mine.mio.core.model.TavernPreset
@@ -41,12 +46,15 @@ import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.WorkEnvFileText
 import com.mine.mio.core.model.WorkEnvStats
 import com.mine.mio.core.model.WorldBook
+import com.mine.mio.core.model.text.FileWindowedTextSource
 import com.mine.mio.core.model.text.WindowedTextSource
+import com.mine.mio.core.server.api.AutomationManualRunDto
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.BundledSkillDto
 import com.mine.mio.core.server.api.CreateHostWorkEnvDto
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.NameDto
+import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.SkillListDto
 import com.mine.mio.core.server.api.SkillPathDto
 import com.mine.mio.core.server.api.SkillTextWriteDto
@@ -58,6 +66,7 @@ import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.mapNotNull
 
 internal class RemoteWorkEnvRepository(
     private val client: RemoteHttpClient,
@@ -85,15 +94,15 @@ internal class RemoteWorkEnvRepository(
 
 internal class RemoteWorkEnvFileRepository(
     private val client: RemoteHttpClient,
+    private val cacheDir: File,
 ) : WorkEnvFileRepository {
     override suspend fun listDir(envId: String, relPath: String): List<WorkEnvFileEntry>? =
         client.getOrNull("/workenvs/${enc(envId)}/files?path=${enc(relPath)}")
-    override suspend fun exportTo(envId: String, relPath: String, dest: File): Boolean {
-        val text = readText(envId, relPath) ?: return false
-        dest.parentFile?.mkdirs()
-        dest.writeText(text.text)
-        return true
-    }
+    override suspend fun exportTo(envId: String, relPath: String, dest: File): Boolean =
+        when (client.downloadToFile("/workenvs/${enc(envId)}/files/raw?path=${enc(relPath)}", dest)) {
+            is RemoteFileDownloadResult.Downloaded, RemoteFileDownloadResult.NotModified -> dest.isFile
+            RemoteFileDownloadResult.NotFound -> false
+        }
     override suspend fun readText(envId: String, relPath: String, maxBytes: Int): WorkEnvFileText? =
         client.getOrNull("/workenvs/${enc(envId)}/files/text?path=${enc(relPath)}&maxBytes=$maxBytes")
     override suspend fun importFile(envId: String, relDir: String, name: String, bytes: ByteArray): String? =
@@ -113,7 +122,18 @@ internal class RemoteWorkEnvFileRepository(
             "/workenvs/${enc(envId)}/files/text",
             WorkEnvWriteTextDto(relPath, content, encodingName),
         ).ok
-    override suspend fun openWindowed(envId: String, relPath: String): WindowedTextSource? = null
+    override suspend fun openWindowed(envId: String, relPath: String): WindowedTextSource? {
+        val safeName = relPath.substringAfterLast('/').replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "file.txt" }
+        val key = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("$envId::$relPath".toByteArray(Charsets.UTF_8))
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
+        val dest = File(File(cacheDir, key).apply { mkdirs() }, safeName)
+        if (!exportTo(envId, relPath, dest)) return null
+        val kind = FileClassifier.classify(safeName, FileClassifier.readHead(dest)).kind
+        if (kind != FileKind.Text) return null
+        return runCatching { FileWindowedTextSource.open(dest) }.getOrNull()
+    }
     override suspend fun exportZip(envId: String): ByteArray? = client.getBytesOrNull("/workenvs/${enc(envId)}/export-zip")
     override suspend fun stats(envId: String): WorkEnvStats = client.get("/workenvs/${enc(envId)}/stats")
     override suspend fun capabilities(): WorkEnvCapability = client.get("/workenvs/capabilities")
@@ -290,33 +310,118 @@ internal class RemoteAutomationRepository(
 ) : AutomationRepository {
     override val tasks: Flow<List<AutomationTask>> =
         remoteObservedFlow(stream, InvalidateScopes.AUTOMATIONS) { client.get("/automations") }
+
     override suspend fun getById(id: String): AutomationTask? = client.getOrNull("/automations/${enc(id)}")
+
     override suspend fun upsert(task: AutomationTask) {
         client.put<AutomationTask, AutomationTask>("/automations/${enc(task.id)}", task)
     }
-    override fun observeConfigBase(anchorType: String, anchorId: String): Flow<AgentConfigBaseline?> = flowOf(null)
-    override suspend fun createWithBindings(task: AutomationTask, overrides: AgentConfigOverrides, sessionAssistantId: String?): AutomationCreateResult {
-        upsert(task)
-        return AutomationCreateResult.CREATED
+
+    override fun observeConfigBase(anchorType: String, anchorId: String): Flow<AgentConfigBaseline?> {
+        if (anchorType.isBlank()) return flowOf(null)
+        return remoteObservedFlow(stream, InvalidateScopes.CONFIG) {
+            client.get<com.mine.mio.core.server.api.AutomationConfigBaseResponseDto>(
+                "/automations/config-base?anchorType=${enc(anchorType)}&anchorId=${enc(anchorId)}",
+            ).baseline
+        }
     }
+
+    override suspend fun createWithBindings(
+        task: AutomationTask,
+        overrides: AgentConfigOverrides,
+        sessionAssistantId: String?,
+    ): AutomationCreateResult {
+        val dto = com.mine.mio.core.server.api.AutomationCreateDto(task, overrides, sessionAssistantId)
+        val raw = client.post<com.mine.mio.core.server.api.AutomationCreateDto, StringValueDto>(
+            "/automations/create",
+            dto,
+        ).value
+        return raw?.let { runCatching { AutomationCreateResult.valueOf(it) }.getOrNull() }
+            ?: AutomationCreateResult.CREATED
+    }
+
     override suspend fun copyTask(id: String, title: String) {
-        val src = getById(id) ?: return
-        upsert(src.copy(id = java.util.UUID.randomUUID().toString(), title = title, enabled = false))
+        client.post<NameDto, BoolResponseDto>("/automations/${enc(id)}/copy", NameDto(title))
     }
-    override suspend fun setScope(id: String, target: AutomationTarget): AutomationScopeResult = AutomationScopeResult.APPLIED
+
+    override suspend fun setScope(id: String, target: AutomationTarget): AutomationScopeResult {
+        val assistantId = (target as? AutomationTarget.Session)?.assistantId
+        val dto = com.mine.mio.core.server.api.AutomationScopeDto(target.anchorType, target.anchorId, assistantId)
+        val raw = client.patch<com.mine.mio.core.server.api.AutomationScopeDto, StringValueDto>(
+            "/automations/${enc(id)}/scope",
+            dto,
+        ).value
+        return raw?.let { runCatching { AutomationScopeResult.valueOf(it) }.getOrNull() }
+            ?: AutomationScopeResult.APPLIED
+    }
+
+    override suspend fun updateBinding(
+        id: String,
+        field: kotlin.reflect.KProperty1<SessionConfig, *>,
+        transform: ((SessionConfig) -> SessionConfig)?,
+    ) {
+        val current = getById(id) ?: return
+        val values = transform?.invoke(
+            com.mine.mio.core.domain.session.AgentConfigResolver.explicitAutomationValues(current.bindingOverrides),
+        )
+        patchBindingField(id, field.name, values)
+    }
+
+    override suspend fun patchBindingField(id: String, fieldName: String, values: SessionConfig?) {
+        client.patch<com.mine.mio.core.server.api.AutomationBindingPatchDto, BoolResponseDto>(
+            "/automations/${enc(id)}/binding",
+            com.mine.mio.core.server.api.AutomationBindingPatchDto(fieldName, values),
+        )
+    }
+
     override suspend fun claimRounds(task: AutomationTask, sessionId: String, turns: List<Long>, threshold: Int) = false
+
     override suspend fun advanceSchedule(task: AutomationTask, nextFireAt: Long?, firedAt: Long?) = false
+
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/automations/${enc(id)}")
     }
-    override fun observeExecutionError(sessionId: String): Flow<String?> = flowOf(null)
+
+    override fun observeExecutionError(sessionId: String): Flow<String?> =
+        remoteObservedFlow(stream, InvalidateScopes.AUTOMATIONS) {
+            client.get<StringValueDto>("/automations/execution-error/${enc(sessionId)}").value
+        }
+
     override suspend fun recordRun(run: AutomationRun) = Unit
     override suspend fun deleteByAnchor(anchorId: String) = Unit
     override suspend fun sweepRuns(cutoff: Long) = Unit
 }
 
-internal class RemoteUsageStatsRepository(private val client: RemoteHttpClient) : UsageStatsRepository {
+internal class RemoteManualAutomation(
+    private val client: RemoteHttpClient,
+) : ManualAutomation {
+    override suspend fun start(taskId: String, sessionId: String): String =
+        client.post<AutomationManualRunDto, StringValueDto>(
+            "/automations/${enc(taskId)}/run",
+            AutomationManualRunDto(sessionId),
+        ).value?.takeIf { it.isNotBlank() }
+            ?: error("服务端未返回执行子会话 ID")
+}
+
+internal class RemoteAutomationResultNotices(
+    private val stream: ServerEventStream,
+) : AutomationResultNotices {
+    override val updatedSessions: Flow<String> = stream.events.mapNotNull { env ->
+        val ev = env.event as? ServerEvent.Invalidate ?: return@mapNotNull null
+        ev.id?.takeIf { ev.scope == InvalidateScopes.AUTOMATION_DELIVERIES && it.isNotBlank() }
+    }
+}
+
+internal class RemoteUsageStatsRepository(
+    private val client: RemoteHttpClient,
+    private val stream: ServerEventStream,
+) : UsageStatsRepository {
+    internal val statsFlow: Flow<UsageStats> =
+        remoteObservedFlow(stream, InvalidateScopes.MESSAGES) { load() }
+
     override suspend fun load(): UsageStats = client.get("/stats/usage")
+
+    override fun observe(): Flow<UsageStats> = statsFlow
 }
 
 internal class RemoteStorageStatsRepository(

@@ -42,6 +42,7 @@ import com.mine.mio.feature.chat.attachments.AttachmentFileCard
 import com.mine.mio.feature.chat.attachments.AttachmentThumbnailCorner
 import com.mine.mio.feature.chat.attachments.attachmentThumbnailSize
 import com.mine.mio.feature.chat.attachments.rememberAttachmentMetadata
+import com.mine.mio.feature.chat.attachments.rememberChatFileOpener
 import com.mine.mio.feature.chat.message.parts.richtext.ImagePreviewDialog
 import java.io.File
 import kotlin.math.roundToInt
@@ -132,11 +133,13 @@ internal fun Modifier.userImageSize(aspect: () -> Float): Modifier =
 @Composable
 internal fun DocumentAttachment(url: String, fileName: String) {
     val size = rememberAttachmentMetadata(url)?.sizeBytes
+    val openFile = rememberChatFileOpener()
     AttachmentFileCard(
         fileName = fileName,
         sizeBytes = size,
         showBackground = LocalMessageSurfaceVisible.current,
         scrollableName = true,
+        onClick = { openFile(url, fileName) },
         modifier = Modifier.layout { measurable, constraints ->
             val maxWidth = minOf(
                 (constraints.maxWidth * UserAttachmentWidthFraction).roundToInt(),

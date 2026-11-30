@@ -69,6 +69,7 @@ internal class RoundAutomationEngine(
     descriptions: ToolDescriptionRepository,
     servers: McpServerRepository,
     private val reveals: ToolRevealRegistry,
+    private val pipelineRegistry: Lazy<com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry?> = lazyOf(null),
 ) : RoundAutomation {
     private val declarations by lazy { ToolDeclarations(catalog.value, dispatcher.value, descriptions, servers, reveals) }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -234,6 +235,7 @@ internal class RoundAutomationEngine(
             seed = prompt.messages, model = model, provider = provider, maxSteps = 8,
             toolIdentity = identity,
             toolsForStep = { step -> dispatchable(if (step == 1) first else offers()) },
+            hooks = pipelineRegistry.value?.stepHookBusFor(identity.sessionId, assistant.id, identity.runId) ?: com.mine.mio.core.domain.tool.AgentHookBus.EMPTY,
             prepareMessages = { messages, names ->
                 check(identity.workspace?.files?.isCurrent() != false) { "工作区已变更，请重新发起任务。" }
                 prompt.workspacePrompt?.render(messages, names, com.mine.mio.core.domain.task.TaskModelResolver.chatWindowTokens(model))

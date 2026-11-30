@@ -1,5 +1,7 @@
 package com.mine.mio.core.tools.mcp
 
+import com.mine.mio.core.domain.attachment.ImageBytes
+import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.domain.tool.McpAppResource
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.McpAppUiMeta
@@ -7,6 +9,7 @@ import com.mine.mio.core.model.ToolAccess
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -16,6 +19,7 @@ import java.io.File
 import java.net.URI
 import java.util.Base64
 import java.util.Locale
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 private const val MAX_MCP_APP_PAYLOAD_CHARS = 128 * 1024
 
@@ -120,7 +124,12 @@ internal object McpResultParser {
     }
 
     // 解析 tools/call 结果（兼容常规结果与 tasks 完成后的内联 result）。
-    fun parseToolResult(result: JsonElement, imageOutDir: File? = null): ToolResultContent {
+    // image 块在注入 MediaRepository 时持久化入本地图库（按 SHA-256 去重），仅未注入时退回 imageOutDir。
+    suspend fun parseToolResult(
+        result: JsonElement,
+        imageOutDir: File? = null,
+        media: MediaRepository? = null,
+    ): ToolResultContent {
         val obj = result.obj() ?: return ToolResultContent(result.str().orEmpty())
         val isError = obj["isError"]?.bool() ?: false
         val textParts = mutableListOf<String>()
@@ -130,7 +139,7 @@ internal object McpResultParser {
             val block = item.obj() ?: continue
             when (block["type"]?.str()) {
                 "text", null -> block["text"]?.str()?.let(textParts::add)
-                "image" -> handleImageBlock(block, imageOutDir, textParts, imageUris)
+                "image" -> handleImageBlock(block, imageOutDir, media, textParts, imageUris)
                 "audio" -> handleAudioBlock(block, textParts)
                 "resource_link" -> handleResourceLink(block, textParts)
                 "resource" -> handleEmbeddedResource(block, textParts)
@@ -168,15 +177,16 @@ internal object McpResultParser {
         }
     }
 
-    private fun handleImageBlock(
+    private suspend fun handleImageBlock(
         block: JsonObject,
         imageOutDir: File?,
+        media: MediaRepository?,
         textParts: MutableList<String>,
         imageUris: MutableList<String>,
     ) {
         val mime = block["mimeType"]?.str().orEmpty().ifBlank { "image/png" }
         val base64 = block["data"]?.str().orEmpty()
-        val savedUri = if (imageOutDir != null && base64.isNotBlank()) saveBase64Image(base64, mime, imageOutDir) else null
+        val savedUri = if (base64.isNotBlank()) saveBase64Image(base64, mime, media, imageOutDir) else null
         if (savedUri != null) {
             imageUris.add(savedUri)
             textParts.add("[image: $mime]")
@@ -211,19 +221,36 @@ internal object McpResultParser {
         }
     }
 
-    private fun saveBase64Image(base64: String, mime: String, outDir: File): String? = runCatching {
-        val bytes = Base64.getDecoder().decode(base64)
-        if (bytes.isEmpty()) return null
-        if (!outDir.exists() && !outDir.mkdirs() && !outDir.exists()) return null
+    private suspend fun saveBase64Image(
+        base64: String,
+        mime: String,
+        media: MediaRepository?,
+        outDir: File?,
+    ): String? {
+        val bytes = runSuspendCatching { Base64.getDecoder().decode(base64) }.getOrNull()
+            ?.takeIf { it.isNotEmpty() } ?: return null
         val ext = when (mime.lowercase(Locale.ROOT)) {
             "image/jpeg", "image/jpg" -> "jpg"
             "image/webp" -> "webp"
             "image/gif" -> "gif"
             else -> "png"
         }
-        val suffix = String.format(Locale.ROOT, "%04x", (0..0xFFFF).random())
-        val file = File(outDir, "mcp_${System.currentTimeMillis()}_$suffix.$ext")
-        file.writeBytes(bytes)
-        "file://" + file.absolutePath
-    }.getOrNull()
+        if (media != null) {
+            return try {
+                media.importImage(ImageBytes { it.write(bytes) }, "mcp.$ext")
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val dir = outDir ?: return null
+        return runSuspendCatching {
+            if (!dir.exists() && !dir.mkdirs() && !dir.exists()) return null
+            val suffix = String.format(Locale.ROOT, "%04x", (0..0xFFFF).random())
+            val file = File(dir, "mcp_${System.currentTimeMillis()}_$suffix.$ext")
+            file.writeBytes(bytes)
+            "file://" + file.absolutePath
+        }.getOrNull()
+    }
 }

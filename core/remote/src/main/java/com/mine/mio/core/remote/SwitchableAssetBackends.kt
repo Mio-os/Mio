@@ -3,6 +3,8 @@
 package com.mine.mio.core.remote
 
 import com.mine.mio.core.domain.attachment.ImageBytes
+import com.mine.mio.core.domain.automation.AutomationResultNotices
+import com.mine.mio.core.domain.automation.ManualAutomation
 import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.domain.repository.FlowExecutionRepository
 import com.mine.mio.core.domain.repository.FlowRepository
@@ -207,6 +209,8 @@ class SwitchableAutomationRepository(private val router: BackendRouter) : Automa
     override suspend fun setScope(id: String, target: AutomationTarget) = router.current.automations.setScope(id, target)
     override suspend fun updateBinding(id: String, field: KProperty1<SessionConfig, *>, transform: ((SessionConfig) -> SessionConfig)?) =
         router.current.automations.updateBinding(id, field, transform)
+    override suspend fun patchBindingField(id: String, fieldName: String, values: SessionConfig?) =
+        router.current.automations.patchBindingField(id, fieldName, values)
     override suspend fun claimRounds(task: AutomationTask, sessionId: String, turns: List<Long>, threshold: Int) =
         router.current.automations.claimRounds(task, sessionId, turns, threshold)
     override suspend fun advanceSchedule(task: AutomationTask, nextFireAt: Long?, firedAt: Long?) =
@@ -217,6 +221,15 @@ class SwitchableAutomationRepository(private val router: BackendRouter) : Automa
     override suspend fun recordRun(run: AutomationRun) = router.current.automations.recordRun(run)
     override suspend fun deleteByAnchor(anchorId: String) = router.current.automations.deleteByAnchor(anchorId)
     override suspend fun sweepRuns(cutoff: Long) = router.current.automations.sweepRuns(cutoff)
+}
+
+class SwitchableManualAutomation(private val router: BackendRouter) : ManualAutomation {
+    override suspend fun start(taskId: String, sessionId: String): String =
+        router.current.manualAutomation.start(taskId, sessionId)
+}
+
+class SwitchableAutomationResultNotices(private val router: BackendRouter) : AutomationResultNotices {
+    override val updatedSessions = router.activeBackend.flatMapLatest { it.automationResultNotices.updatedSessions }
 }
 
 class SwitchableMediaRepository(private val router: BackendRouter) : MediaRepository {
@@ -247,6 +260,7 @@ class SwitchableMediaRepository(private val router: BackendRouter) : MediaReposi
 
 class SwitchableUsageStatsRepository(private val router: BackendRouter) : UsageStatsRepository {
     override suspend fun load() = router.current.usageStats.load()
+    override fun observe() = router.activeBackend.flatMapLatest { it.usageStats.observe() }
 }
 
 class SwitchableStorageStatsRepository(private val router: BackendRouter) : StorageStatsRepository {

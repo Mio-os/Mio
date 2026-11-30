@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.domain.tool.AGENT_TOOL_ID
 import com.mine.mio.core.domain.tool.APP_CONFIG_TOOL_ID
 import com.mine.mio.core.domain.tool.BROWSER_TOOL_ID
+import com.mine.mio.core.domain.tool.CONTEXT_VIEW_TOOL_ID
 import com.mine.mio.core.domain.tool.GOAL_TOOL_ID
 import com.mine.mio.core.domain.tool.GOOGLE_TOOL_ID
 import com.mine.mio.core.domain.tool.HANIME_TOOL_ID
@@ -14,8 +15,8 @@ import com.mine.mio.core.domain.tool.IMAGE_TOOL_ID
 import com.mine.mio.core.domain.tool.INTERACTION_TOOL_ID
 import com.mine.mio.core.domain.tool.JOB_TOOL_ID
 import com.mine.mio.core.domain.tool.KNOWLEDGE_TOOL_ID
+import com.mine.mio.core.domain.tool.DEVICE_TOOL_ID
 import com.mine.mio.core.domain.tool.MEMORY_TOOL_ID
-import com.mine.mio.core.domain.tool.MOBILE_TOOL_ID
 import com.mine.mio.core.domain.tool.MOEGIRL_TOOL_ID
 import com.mine.mio.core.domain.tool.READ_IMAGE_TOOL_ID
 import com.mine.mio.core.domain.tool.SCHEDULE_TOOL_ID
@@ -49,6 +50,7 @@ internal enum class LocalToolSection(val title: Int, vararg val groupIds: String
         R.string.tools_local_section_agent,
         AGENT_TOOL_ID,
         SESSION_TOOL_ID,
+        CONTEXT_VIEW_TOOL_ID,
         JOB_TOOL_ID,
         INTERACTION_TOOL_ID,
         GOAL_TOOL_ID,
@@ -56,7 +58,7 @@ internal enum class LocalToolSection(val title: Int, vararg val groupIds: String
         SCHEDULE_TOOL_ID,
         SEARCH_TOOL_ID,
     ),
-    AUTO_USE(R.string.tools_local_section_auto_use, MOBILE_TOOL_ID, BROWSER_TOOL_ID),
+    AUTO_USE(R.string.tools_local_section_auto_use, DEVICE_TOOL_ID, BROWSER_TOOL_ID),
     APP_CONFIG(R.string.tools_local_section_appconfig, APP_CONFIG_TOOL_ID),
 }
 
@@ -72,8 +74,8 @@ internal fun toolSetSubtitle(id: String): String? = when (id) {
     BROWSER_TOOL_ID -> stringResource(R.string.tools_local_group_browser_desc)
     KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge_desc)
     WORKENV_TOOL_ID -> stringResource(R.string.tools_local_group_workenv_desc)
-    VIDEO_TOOL_ID -> "用绑定的视频配置创建任务或查询进度"
-    ADVANCED_IMAGE_TOOL_ID -> "使用独立的图片配置和协议字段，不调用简单模型"
+    VIDEO_TOOL_ID -> "创建生成视频任务并查询进度"
+    ADVANCED_IMAGE_TOOL_ID -> "使用独立图片生成协议"
     IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_image_desc)
     READ_IMAGE_TOOL_ID -> stringResource(R.string.tools_local_group_read_image_desc)
     MEMORY_TOOL_ID -> stringResource(R.string.tools_local_group_memory_desc)
@@ -82,11 +84,12 @@ internal fun toolSetSubtitle(id: String): String? = when (id) {
     SCHEDULE_TOOL_ID -> stringResource(R.string.tools_local_group_schedule_desc)
     GOAL_TOOL_ID -> stringResource(R.string.tools_local_group_goal_desc)
     SESSION_TOOL_ID -> stringResource(R.string.tools_local_group_session_desc)
+    CONTEXT_VIEW_TOOL_ID -> stringResource(R.string.tools_local_group_context_view_desc)
     INTERACTION_TOOL_ID -> stringResource(R.string.tools_local_group_interaction_desc)
     JOB_TOOL_ID -> stringResource(R.string.tools_local_group_job_desc)
     SEARCH_TOOL_ID -> stringResource(R.string.tools_local_group_search_desc)
     SKILL_TOOL_ID -> stringResource(R.string.tools_local_group_skill_desc)
-    MOBILE_TOOL_ID -> stringResource(R.string.tools_local_group_mobile_desc)
+    DEVICE_TOOL_ID -> stringResource(R.string.tools_local_group_mobile_desc)
     APP_CONFIG_TOOL_ID -> stringResource(R.string.tools_local_group_appconfig_desc)
     else -> null
 }
@@ -113,11 +116,12 @@ internal fun toolSetDisplayName(id: String): String = when (id) {
     SCHEDULE_TOOL_ID -> stringResource(R.string.tools_local_group_schedule)
     GOAL_TOOL_ID -> stringResource(R.string.tools_local_group_goal)
     SESSION_TOOL_ID -> stringResource(R.string.tools_local_group_session)
+    CONTEXT_VIEW_TOOL_ID -> stringResource(R.string.tools_local_group_context_view)
     INTERACTION_TOOL_ID -> stringResource(R.string.tools_local_group_interaction)
     JOB_TOOL_ID -> stringResource(R.string.tools_local_group_job)
     SEARCH_TOOL_ID -> stringResource(R.string.tools_local_group_search)
     SKILL_TOOL_ID -> stringResource(R.string.tools_local_group_skill)
-    MOBILE_TOOL_ID -> stringResource(R.string.tools_local_group_mobile)
+    DEVICE_TOOL_ID -> stringResource(R.string.tools_local_group_mobile)
     APP_CONFIG_TOOL_ID -> stringResource(R.string.tools_local_group_appconfig)
     else -> id
 }

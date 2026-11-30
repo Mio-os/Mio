@@ -28,16 +28,18 @@ internal class QqBotTestFixture : AutoCloseable {
     val bridge = PluginRuntimeBridge(manager, scope)
 
     init {
-        val staged = manager.stageFromZip(zip().readBytes(), File(directory, "staging"))
-        manager.installFrom(staged.stagingDir, emptySet())
-        config("app_id", "fixture-app")
-        config("app_secret", "fixture-secret")
-        config("assistant_id", "assistant")
-        config("api_base", "https://qq.invalid")
-        config("token_url", "https://qq.invalid/app/getAppAccessToken")
+        kotlinx.coroutines.runBlocking {
+            val staged = manager.stageFromZip(zip().readBytes(), File(directory, "staging"))
+            manager.installFrom(staged.stagingDir, emptySet())
+            config("app_id", "fixture-app")
+            config("app_secret", "fixture-secret")
+            config("assistant_id", "assistant")
+            config("api_base", "https://qq.invalid")
+            config("token_url", "https://qq.invalid/app/getAppAccessToken")
+        }
     }
 
-    fun config(key: String, value: String) = manager.setConfigValue("qq_bot", key, value)
+    fun config(key: String, value: String) = kotlinx.coroutines.runBlocking { manager.setConfigValue("qq_bot", key, value) }
     fun bodies(suffix: String) = requests.filter { it.url.endsWith(suffix) }
         .map { Json.parseToJsonElement(it.body.orEmpty()).jsonObject }
 

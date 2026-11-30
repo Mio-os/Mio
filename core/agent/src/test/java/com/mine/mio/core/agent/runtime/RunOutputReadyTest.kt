@@ -133,7 +133,6 @@ class RunOutputReadyTest {
 
     private fun ports(repo: ChatStreamRepository, dispatcher: ToolDispatcher, listener: AgentLoopListener,
         persist: () -> Unit = {}) = ChatAgentPorts(
-        scope = null,
         assistant = Assistant(id = "a", name = "assistant", avatar = "", modelId = "m"),
         identity = TurnIdentity("s"),
         resolveTurn = { ResolvedTurn(ModelInfo(id = "m", wireId = "test", name = "model", providerId = "p"),

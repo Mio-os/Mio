@@ -8,6 +8,7 @@ import com.mine.mio.core.domain.tool.SessionPermissions
 import com.mine.mio.core.domain.tool.runRoot
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 class RuntimeInteractions(
@@ -18,6 +19,9 @@ class RuntimeInteractions(
     fun awaitingConfirmation(rootSessionId: String) = combine(questions.pending, permissions.pending(rootSessionId)) { prompts, approvals ->
         approvals.isNotEmpty() || prompts.any { it.rootSessionId == rootSessionId }
     }.distinctUntilChanged()
+
+    suspend fun isAwaitingConfirmationNow(rootSessionId: String): Boolean =
+        awaitingConfirmation(rootSessionId).first()
 
     override suspend fun attach(sessionId: String): InteractionClient? {
         if (sessions.getById(sessionId) == null) return null
@@ -41,9 +45,9 @@ class RuntimeInteractions(
         }
 
         @Synchronized
-        override fun resolveApproval(requestId: String, allow: Boolean) {
+        override fun resolveApproval(requestId: String, allow: Boolean, rememberPattern: String?) {
             check(!closed) { "交互通道已关闭" }
-            permissions.resolve(rootSessionId, requestId, allow)
+            permissions.resolve(rootSessionId, requestId, allow, rememberPattern)
         }
 
         @Synchronized

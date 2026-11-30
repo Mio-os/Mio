@@ -357,17 +357,15 @@ internal class RemoteVideoGenerationService(
         val safeId = task.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         val cached = File(videoCacheDir, "$safeId.mp4")
         if (cached.isFile && cached.length() > 0L) return cached
-        return runBlocking(Dispatchers.IO) {
-            runCatching {
-                videoCacheDir.mkdirs()
-                val tmp = File(videoCacheDir, "$safeId.mp4.tmp")
-                client.openGetStreamBlocking("/creation/videos/${enc(task.id)}/file").use { input ->
-                    tmp.outputStream().use { input.copyTo(it) }
-                }
-                if (cached.exists()) cached.delete()
-                if (tmp.renameTo(cached)) cached else tmp
-            }.getOrNull()
-        }
+        return runCatching {
+            videoCacheDir.mkdirs()
+            val tmp = File(videoCacheDir, "$safeId.mp4.tmp")
+            client.openGetStreamBlocking("/creation/videos/${enc(task.id)}/file").use { input ->
+                tmp.outputStream().use { input.copyTo(it) }
+            }
+            if (cached.exists()) cached.delete()
+            if (tmp.renameTo(cached)) cached else tmp
+        }.getOrNull()
     }
 
     private fun VideoTaskDto.toDomain() = VideoTask(

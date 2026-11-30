@@ -41,4 +41,16 @@ class SessionConfigWritesTest {
         assertSame(session, session.withCompressModel("m1"))
         assertEquals("", session.withCompressModel("").compressModelId)
     }
+
+    @Test
+    fun `压缩方式与各项比例写入守同值判据并归一旧零触发档`() {
+        val legacy = SessionConfig(compressPrecompact = true, compressTriggerPercent = 0)
+        val switched = legacy.withCompressPrecompact(false)
+        assertEquals(false, switched.compressPrecompact)
+        assertEquals(com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT, switched.compressTriggerPercent)
+        assertSame(switched, switched.withCompressPrecompact(false))
+        assertEquals(85, switched.withCompressTrigger(85).compressTriggerPercent)
+        assertEquals(35, switched.withCompressKeep(35).compressKeepPercent)
+        assertEquals(20, switched.withCompressRatio(20).compressRatio)
+    }
 }

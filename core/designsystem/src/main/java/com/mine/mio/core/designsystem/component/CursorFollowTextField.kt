@@ -61,6 +61,7 @@ fun CursorFollowTextField(
     keyboardType: KeyboardType = KeyboardType.Text,
     isError: Boolean = false,
     supportingText: String? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     // 初始选区置零写在构造参数里：首进不滚底，且出屏回收后由 rememberSaveable 保留原选区与滚动位。
     val state = rememberTextFieldState(initialText = value, initialSelection = TextRange.Zero)
@@ -91,6 +92,7 @@ fun CursorFollowTextField(
         textStyle = textStyle,
         isError = isError,
         supportingText = supportingText?.let { { Text(it) } },
+        trailingIcon = trailingIcon,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = minLines, maxHeightInLines = maxLines),
         colors = colors,
@@ -165,6 +167,7 @@ internal fun SingleLineEditorTextField(
     textStyle: TextStyle,
     isError: Boolean,
     supportingText: String?,
+    trailingIcon: (@Composable () -> Unit)?,
     colors: TextFieldColors,
 ) {
     val state = rememberTextFieldState(initialText = value, initialSelection = TextRange.Zero)
@@ -194,6 +197,7 @@ internal fun SingleLineEditorTextField(
         textStyle = textStyle,
         isError = isError,
         supportingText = supportingText?.let { { Text(it) } },
+        trailingIcon = trailingIcon,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         outputTransformation = outputTransformation,
         shape = EditorFieldShape,

@@ -77,17 +77,6 @@ internal fun creationHairlineBorder(): BorderStroke? =
     else BorderStroke(creationHairlineWidth, glassBorderColor())
 
 @Composable
-internal fun CreationHeaderRow() {
-    Text(
-        text = stringResource(R.string.creation_library),
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.textColors.primary,
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
-
-@Composable
 internal fun RecentWorksHeader(count: Int) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = Dimens.spacingXs),

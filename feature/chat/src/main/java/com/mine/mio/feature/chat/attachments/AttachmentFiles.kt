@@ -19,14 +19,20 @@ import java.security.MessageDigest
 internal suspend fun importContentUris(context: Context, uris: List<Uri>): List<ChatMessagePart> =
     uris.mapNotNull { importContentUri(context, it) }
 
-// 超长粘贴 → 文件附件（upload 里一个 .txt + Document part）；写盘失败返回 null，由调用方给可读回音
+// 超长粘贴 → 文件附件（经当前节点 AttachmentRepository 流式落盘，本机落 upload/，云端自动上传至服务端）
 internal suspend fun savePastedText(context: Context, text: String): ChatMessagePart.Document? =
     withContext(Dispatchers.IO) {
         runCatching {
             val fileName = "pasted_${System.currentTimeMillis()}.txt"
-            val target = File(uploadDir(context), fileName)
-            target.writeText(text, Charsets.UTF_8)
-            ChatMessagePart.Document(Uri.fromFile(target).toString(), fileName).also(::warmAttachmentMetadata)
+            val repo = org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<AttachmentRepository>()
+            val stored = repo?.storeDocument(fileName, text.byteInputStream(Charsets.UTF_8))
+            if (stored != null) {
+                ChatMessagePart.Document(stored.url, fileName)
+            } else {
+                val target = File(uploadDir(context), fileName)
+                target.writeText(text, Charsets.UTF_8)
+                ChatMessagePart.Document(Uri.fromFile(target).toString(), fileName).also(::warmAttachmentMetadata)
+            }
         }.getOrNull()
     }
 
@@ -36,7 +42,17 @@ internal suspend fun importContentUri(context: Context, uri: Uri): ChatMessagePa
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
             val fileName = queryDisplayName(context, uri) ?: "file"
             val target = copyIntoUpload(context, uri, mime, fileName) ?: return@runCatching null
-            partOf(target, fileName).also(::warmAttachmentMetadata)
+            val part = partOf(target, fileName)
+            if (part is ChatMessagePart.Document) {
+                val repo = org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<AttachmentRepository>()
+                val stored = repo?.let { r -> target.inputStream().use { input -> r.storeDocument(fileName, input) } }
+                if (stored != null) {
+                    val storedLocal = AttachmentPaths.localPathOf(stored.url)
+                    if (storedLocal != target.absolutePath) runCatching { target.delete() }
+                    return@runCatching ChatMessagePart.Document(stored.url, fileName)
+                }
+            }
+            part.also(::warmAttachmentMetadata)
         }.getOrNull()
     }
 

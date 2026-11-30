@@ -108,7 +108,9 @@ private fun ChatPermissionDialogs(
         if (request != null) {
             ShellApprovalDialog(
                 request = request,
-                onDecision = { client.resolveApproval(request.id, it) },
+                onDecision = { allow, rememberPattern ->
+                    client.resolveApproval(request.id, allow, rememberPattern)
+                },
             )
         } else asking.firstOrNull()?.let { question ->
             AskUserDialog(question = question, onAnswer = { client.answer(question.id, it) })

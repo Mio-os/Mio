@@ -86,7 +86,6 @@ class HeadlessTurnTest {
             val parts = mutableListOf<ChatMessagePart>()
             AgentLoop(
                 ports = ChatAgentPorts(
-                    scope = null,
                     assistant = assistant,
                     identity = TurnIdentity(request.sessionId, runSource = request.source),
                     resolveTurn = { ResolvedTurn(model, provider, null, emptyList()) },

@@ -307,7 +307,7 @@ internal fun Route.installRuntimeRoutes(
     post("/approvals/{requestId}") {
         val requestId = call.requirePathParam("requestId") ?: return@post
         val body = call.receive<ApprovalResolveDto>()
-        val ok = bridge.resolveApproval(body.sessionId, requestId, body.allow)
+        val ok = bridge.resolveApproval(body.sessionId, requestId, body.allow, body.rememberPattern)
         call.respond(BoolResponseDto(ok))
     }
 
