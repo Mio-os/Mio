@@ -1,3 +1,8 @@
+## 2026-12-01 · 正则条目详情页统一为「返回即保存」
+
+- **移除底部保存按钮**（[RegexDetailScreen.kt](file:///d:/Mine/MineChat/feature/regex/src/main/java/com/mine/mio/feature/regex/RegexDetailScreen.kt#L50-L150)）：删除冗余的 `RegexSaveButton`，统一为点击返回或系统返回手势时自动保存落库，与世界书及预设条目编辑页保持一致。
+- **验证**：`.\gradlew.bat lineGate :feature:regex:compileDebugKotlin :app:compileDebugKotlin --console=plain` 通过。
+
 ## 2026-12-01 · 世界书条目页去除冗余组头并居中空态提示
 
 - **世界书条目页**（[WorldBookEntriesTab.kt](file:///d:/Mine/MineChat/feature/worldbook/src/main/java/com/mine/mio/feature/worldbook/component/WorldBookEntriesTab.kt#L50-L72)）：
