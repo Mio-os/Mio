@@ -51,9 +51,11 @@ import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.composer.ComposerBar
 import com.mine.mio.feature.chat.composer.ComposerBindings
 import com.mine.mio.feature.chat.composer.ComposerGlass
+import com.mine.mio.feature.chat.composer.ConfigBoxMenuController
 import com.mine.mio.feature.chat.composer.SlashCommandPopup
 import com.mine.mio.feature.chat.composer.LocalComposerGlass
 import com.mine.mio.feature.chat.composer.SessionView
+import com.mine.mio.feature.chat.composer.rememberConfigBoxMenuController
 import com.mine.mio.feature.chat.history.SessionHistoryPane
 import com.mine.mio.feature.chat.message.DisplaySkinHandle
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
@@ -96,6 +98,8 @@ internal fun ChatScaffoldContent(
     onOpenTraceDetail: (String, com.mine.mio.core.domain.session.TraceRecord) -> Unit = { _, _ -> },
     taskBar: @Composable () -> Unit = {},
     taskOverlay: @Composable () -> Unit = {},
+    slashOverlay: @Composable () -> Unit = {},
+    configMenuController: ConfigBoxMenuController = rememberConfigBoxMenuController(),
     browserPane: (@Composable (Modifier) -> Unit)? = null,
     effectiveConfig: SessionConfig? = null,
     configOwner: SessionConfigOwner? = null,
@@ -207,6 +211,7 @@ internal fun ChatScaffoldContent(
                         onMenuClick = onMenuClick,
                         onNewChatClick = onNewChatClick,
                         onOpenSubagent = onOpenSubagent,
+                        configMenuController = configMenuController,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             // 状态栏（edge-to-edge）让位：悬浮顶栏必须自己躲开刘海/状态栏
@@ -226,6 +231,7 @@ internal fun ChatScaffoldContent(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         taskOverlay()
+                        slashOverlay()
                         SlashCommandPopup(
                             draft = uiState.draft,
                             commands = composer.slashCommands,

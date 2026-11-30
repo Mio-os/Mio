@@ -33,6 +33,8 @@ import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.background.BackgroundCenterPillSlot
 import com.mine.mio.feature.chat.composer.ChatSessionConfigAction
 import com.mine.mio.feature.chat.composer.ComposerBindings
+import com.mine.mio.feature.chat.composer.ConfigBoxMenuController
+import com.mine.mio.feature.chat.composer.rememberConfigBoxMenuController
 
 // 悬浮顶栏私有尺寸：圆底盘直径 / 内图标 / 左右边距 / 距状态栏下沿呼吸 / 一体胶囊高与圆角
 private val topBarCircleSize = 40.dp
@@ -55,6 +57,7 @@ internal fun ChatTopBar(
     onNewChatClick: () -> Unit,
     view: SessionView, select: (SessionView) -> Unit,
     onOpenSubagent: (String) -> Unit = {},
+    configMenuController: ConfigBoxMenuController = rememberConfigBoxMenuController(),
     modifier: Modifier = Modifier,
 ) {
     val hazeState = composer.hazeState
@@ -87,7 +90,7 @@ internal fun ChatTopBar(
                     hazeState,
                 ),
         ) {
-            ChatSessionConfigAction(composer, effectiveConfig) { onClick ->
+            ChatSessionConfigAction(composer, effectiveConfig, configMenuController) { onClick ->
                 ChatTopBarPillButton(
                     icon = AppIcons.Settings_Config,
                     contentDescription = stringResource(R.string.chat_config_box_desc),

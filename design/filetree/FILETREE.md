@@ -270,8 +270,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── CompressDetailPage.kt · 会话上下文压缩页：压缩方式（触顶压缩 / 预压缩）+ 触发/保留/压缩比四滚轮与右对齐「立即压缩」入口。
 │   │       │   │   ├── CompressModelRow.kt · 调用绑定中的压缩模型行，显示模型胶囊和选择菜单。
 │   │       │   │   ├── SlashCommandPopup.kt · 输入框上方悬浮斜杠命令面板：复用输入栏同族表面，按前缀/参数过滤并显式点击触发。
-│   │       │   │   ├── SlashCommandResultSheet.kt · 斜杠命令宿主状态与 Mio 居中浮窗（无参 `/mode` 复用权限三选一、`/help` 与 `/skills` 可点选触发、`/status` 等多行回执结构化展示与复制）。
-│   │       │   │   ├── SlashCommandReplyParser.kt · 斜杠命令浮层态模型与轻量 Markdown 回执结构化解析（剥离原始标记为标题/键值/条目块）。
+│   │       │   │   ├── SlashCommandResultSheet.kt · 斜杠命令宿主状态与输入栏上方无遮罩毛玻璃面板（`/help`、`/skills` 点选直接触发，`/status` 等多行回执结构化展示与复制，无参 `/mode` 直开右上角权限页）。
+│   │       │   │   ├── SlashCommandReplyParser.kt · 斜杠命令悬浮面板态模型与轻量 Markdown 回执结构化解析（剥离原始标记为标题/键值/条目块）。
 │   │       │   │   ├── FlowBindingRow.kt · Agent 分区的流程图选择、解绑与失效引用显示。
 │   │       │   │   ├── InjectPickerDialogs.kt · 会话预设、世界书与正则的实际资源候选。
 │   │       │   │   ├── InjectDetailPage.kt · 提示词注入分区，展示预设、世界书和正则副标题及绑定选择。

@@ -2,11 +2,8 @@ package com.mine.mio.feature.chat.composer
 
 import com.mine.mio.core.domain.command.SlashCommand
 
-// 斜杠命令执行后的统一浮层态（取代旧原生 M3 底部纯文本弹窗）。
+// 斜杠命令执行后的悬浮面板态（直接复用输入栏上方无遮罩毛玻璃面板，零全屏暗色遮罩）。
 internal sealed interface SlashCommandOverlayState {
-    /** 无参 `/mode`：直接弹出与顶栏配置盒同源的权限三选一面板。 */
-    data object ModePicker : SlashCommandOverlayState
-
     /** `/help`：按来源分组列出全部命令，点击条目直接触发。 */
     data class HelpList(val commands: List<SlashCommand>) : SlashCommandOverlayState
 

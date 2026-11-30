@@ -38,7 +38,8 @@ import com.mine.mio.feature.chat.message.displaySkinHandle
 import com.mine.mio.feature.chat.navigation.SessionConfigRoute
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.feature.chat.composer.SessionConfigViewModel
-import com.mine.mio.feature.chat.composer.SlashCommandResultSheet
+import com.mine.mio.feature.chat.composer.SlashCommandOverlayPanel
+import com.mine.mio.feature.chat.composer.rememberConfigBoxMenuController
 import com.mine.mio.feature.chat.composer.rememberSlashCommandHostState
 import com.mine.mio.feature.chat.voice.rememberVoiceInputWiring
 import com.mine.mio.feature.chat.notify.rememberChatNotificationGate
@@ -130,6 +131,7 @@ fun ChatScreen(
     }
     val effectiveConfig = rememberSessionConfig(configOwner)
     val configViewModel: SessionConfigViewModel = koinViewModel()
+    val configMenuController = rememberConfigBoxMenuController()
     val permissions = ChatPermissions(uiState.sessionId.orEmpty(), enabled = onSessionSelect == null)
     val openSessionConfig = remember(onOpenSessionConfig, configOwner) {
         { target: com.mine.mio.feature.chat.navigation.SessionConfigTarget, config: SessionConfig? ->
@@ -146,7 +148,7 @@ fun ChatScreen(
         sessionId = configOwner.sessionId,
         assistantId = bundles.currentAssistantId,
         modelId = currentModelId,
-        permissions = permissions,
+        onOpenPermissionMenu = configMenuController::openPermission,
         onClearDraft = { viewModel.onDraftChange("") },
         onSendExpanded = { expanded -> viewModel.onDraftChange(expanded); notifyGate(); viewModel.onSendClick() },
         onNotice = { snackbarState.show(it, com.mine.mio.core.designsystem.component.AppSnackbarType.Success) },
@@ -189,6 +191,9 @@ fun ChatScreen(
     LaunchedEffect(slashDraftActive) {
         if (slashDraftActive) taskBarState?.onSelect(null)
     }
+    LaunchedEffect(slashHost.overlay) {
+        if (slashHost.overlay != null) taskBarState?.onSelect(null)
+    }
     ChatScreenMounts(uiState, viewModel, bundles.displayConfig, snackbarState, settingsRepository.fontSettings) {
         ChatScreenFrame(
             currentAssistant = bundles.currentAssistant, hazeState = hazeState,
@@ -230,14 +235,17 @@ fun ChatScreen(
                         ComposerTaskOverlayPanel(state.sessionId, state.tasks, state.expandedKey, onClose = { state.onSelect(null) })
                     }
                 },
+                slashOverlay = {
+                    SlashCommandOverlayPanel(
+                        overlay = slashHost.overlay,
+                        hazeState = hazeState,
+                        onRunCommand = { command -> slashHost.onTrigger(command, "") },
+                        onDismiss = slashHost.onDismissOverlay,
+                        onCopied = { snackbarState.show(it, com.mine.mio.core.designsystem.component.AppSnackbarType.Success) },
+                    )
+                },
+                configMenuController = configMenuController,
             )
         }
     }
-    SlashCommandResultSheet(
-        overlay = slashHost.overlay,
-        permissions = permissions,
-        onRunCommand = { command -> slashHost.onTrigger(command, "") },
-        onDismiss = slashHost.onDismissOverlay,
-        onCopied = { snackbarState.show(it, com.mine.mio.core.designsystem.component.AppSnackbarType.Success) },
-    )
 }
