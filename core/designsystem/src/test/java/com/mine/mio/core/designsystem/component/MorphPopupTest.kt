@@ -2,7 +2,11 @@ package com.mine.mio.core.designsystem.component
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -103,5 +107,42 @@ class MorphPopupTest {
         compose.waitForIdle()
         assertTrue(compose.onAllNodesWithText("后台任务").fetchSemanticsNodes().isEmpty())
         assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun `禁用 intrinsicWidth 且开启尺寸动画时可在同一浮层内切到含 LazyColumn 的宽面板`() {
+        var page by mutableStateOf("main")
+
+        compose.setContent {
+            MioTheme {
+                CompositionLocalProvider(LocalNavForeground provides true) {
+                    MorphOverlayHost(Modifier.fillMaxSize()) {
+                        MorphPopup(
+                            expanded = true,
+                            onDismiss = {},
+                            maxWidth = 344.dp,
+                            intrinsicWidth = false,
+                            animateSizeChanges = true,
+                            anchor = { Box(Modifier.size(40.dp)) },
+                        ) {
+                            if (page == "main") {
+                                Box(Modifier.width(220.dp)) { Text("工作目录") }
+                            } else {
+                                LazyColumn(Modifier.width(328.dp).height(180.dp)) {
+                                    items(listOf("demo-app", "notes")) { name -> Text(name) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText("工作目录").fetchSemanticsNodes().isNotEmpty())
+
+        compose.runOnIdle { page = "directory" }
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText("demo-app").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodesWithText("notes").fetchSemanticsNodes().isNotEmpty())
     }
 }

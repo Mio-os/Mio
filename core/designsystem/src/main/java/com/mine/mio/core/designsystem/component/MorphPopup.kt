@@ -2,7 +2,10 @@ package com.mine.mio.core.designsystem.component
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,6 +75,9 @@ fun MorphPopup(
     preferAbove: Boolean = false,
     hideAnchorWhileOpen: Boolean = true,
     cornerRadius: Dp = MorphPopupDefaultCorner,
+    maxWidth: Dp = MorphPopupMaxWidth,
+    intrinsicWidth: Boolean = true,
+    animateSizeChanges: Boolean = false,
     surfaceStyle: SurfaceStyle? = null,
     hazeState: HazeState? = null,
     anchorRectOverride: Rect? = null,
@@ -79,7 +85,7 @@ fun MorphPopup(
     menuContent: @Composable ColumnScope.() -> Unit,
 ) = MorphPopup(
     state.expanded, state::dismiss, modifier, alignment, preferAbove, hideAnchorWhileOpen,
-    cornerRadius, surfaceStyle, hazeState, anchorRectOverride, anchor, menuContent,
+    cornerRadius, maxWidth, intrinsicWidth, animateSizeChanges, surfaceStyle, hazeState, anchorRectOverride, anchor, menuContent,
 )
 
 @Composable
@@ -91,6 +97,9 @@ fun MorphPopup(
     preferAbove: Boolean = false,
     hideAnchorWhileOpen: Boolean = true,
     cornerRadius: Dp = MorphPopupDefaultCorner,
+    maxWidth: Dp = MorphPopupMaxWidth,
+    intrinsicWidth: Boolean = true,
+    animateSizeChanges: Boolean = false,
     surfaceStyle: SurfaceStyle? = null,
     hazeState: HazeState? = null,
     anchorRectOverride: Rect? = null,
@@ -146,7 +155,7 @@ fun MorphPopup(
         }
         MorphOverlayStage(
             ready, anchorForStage, contentSize, viewport, progress, alignment, preferAbove,
-            cornerRadius, surfaceStyle, hazeState, hideAnchorWhileOpen,
+            cornerRadius, maxWidth, intrinsicWidth, animateSizeChanges, surfaceStyle, hazeState, hideAnchorWhileOpen,
             onViewportMeasured = { viewport = it }, onContentMeasured = { contentSize = it },
             onDismiss = onDismiss, trigger = anchor, menuContent = menuContent,
         )
@@ -192,6 +201,9 @@ private fun MorphOverlayStage(
     alignment: MorphPopupAlignment,
     preferAbove: Boolean,
     targetCorner: Dp,
+    maxWidth: Dp,
+    intrinsicWidth: Boolean,
+    animateSizeChanges: Boolean,
     surfaceStyle: SurfaceStyle?,
     hazeState: HazeState?,
     hideAnchorWhileOpen: Boolean,
@@ -206,6 +218,12 @@ private fun MorphOverlayStage(
     val marginPx = with(density) { MorphPopupViewportMargin.toPx() }
     val gapPx = with(density) { MorphPopupAnchorGap.toPx() }
     val targetCornerPx = with(density) { targetCorner.toPx() }
+    val effectiveMaxWidth = if (viewport.width > 0) {
+        val viewportCap = with(density) {
+            (viewport.width - marginPx * 2f).coerceAtLeast(MorphPopupMinWidth.toPx()).toDp()
+        }
+        minOf(maxWidth, viewportCap)
+    } else maxWidth
     val fallbackBg = MaterialTheme.colorScheme.surfaceBright
     val fallbackBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FallbackBorderAlpha)
     val shadowColor = MaterialTheme.colorScheme.scrim
@@ -261,14 +279,24 @@ private fun MorphOverlayStage(
         Column(
             modifier = Modifier
                 .offset { IntOffset(target.left.roundToInt(), target.top.roundToInt()) }
-                .width(IntrinsicSize.Max)
-                .widthIn(min = MorphPopupMinWidth, max = MorphPopupMaxWidth)
+                .let { base -> if (intrinsicWidth) base.width(IntrinsicSize.Max) else base }
+                .widthIn(min = MorphPopupMinWidth, max = effectiveMaxWidth)
                 .onSizeChanged(onContentMeasured)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .drawWithContent {
                     if (frame != null) drawMorphScaledContent(frame, target, contentMorphPath)
                 }
-                .graphicsLayer { alpha = frame?.contentAlpha ?: 0f },
+                .graphicsLayer { alpha = frame?.contentAlpha ?: 0f }
+                .let { base ->
+                    if (animateSizeChanges) {
+                        base.animateContentSize(
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = ContainerMorphPreset.Popup.openStiffness,
+                            ),
+                        )
+                    } else base
+                },
             content = menuContent,
         )
     }

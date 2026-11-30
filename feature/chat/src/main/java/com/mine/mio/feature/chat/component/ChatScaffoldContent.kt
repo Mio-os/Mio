@@ -58,7 +58,6 @@ import com.mine.mio.feature.chat.history.SessionHistoryPane
 import com.mine.mio.feature.chat.message.DisplaySkinHandle
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.SavedScrollStore
-import com.mine.mio.feature.chat.navigation.LocalSessionDirectoryEditor
 
 // 会话视图（对话 ↔ 轨迹 ↔ 统计）转场：与会话切换同频，先清场再轻量同向落位
 private const val viewExitMillis = 85
@@ -105,7 +104,6 @@ internal fun ChatScaffoldContent(
 ) {
     // 转场快照：按会话缓存（LruMap 加帽），跨 AnimatedContent 与视图切换存活，供退出/回切直出
     var view by rememberSaveable(configOwner) { mutableStateOf(SessionView.Chat) }
-    var editDirectory by rememberSaveable(configOwner) { mutableStateOf(false) }
     val contentCache = remember { LruMap<String, CachedContent>(contentCacheMax) }
     val preparedCache = remember { LruMap<String, CachedPreparedChat>(contentCacheMax) }
     val historyCache = remember { LruMap<String, HistoryPage>(contentCacheMax) }
@@ -202,9 +200,10 @@ internal fun ChatScaffoldContent(
                     }
                     // 简洁形态顶栏：叠在内容之上（零布局高度），命中区为侧栏按钮与右侧胶囊
                     ChatTopBar(
-                        view = view, select = { view = it }, editDirectory = { editDirectory = true },
+                        view = view, select = { view = it },
                         composer = composer,
                         effectiveConfig = effectiveConfig,
+                        configOwner = configOwner,
                         onMenuClick = onMenuClick,
                         onNewChatClick = onNewChatClick,
                         onOpenSubagent = onOpenSubagent,
@@ -236,7 +235,6 @@ internal fun ChatScaffoldContent(
                     }
                 }
             }
-            if (editDirectory && configOwner != null) LocalSessionDirectoryEditor.current(configOwner) { editDirectory = false }
             if (view == SessionView.Chat) browserPane?.invoke(Modifier.matchParentSize())
         }
     }
