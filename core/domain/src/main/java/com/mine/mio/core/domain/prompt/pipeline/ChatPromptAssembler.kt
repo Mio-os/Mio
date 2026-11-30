@@ -24,7 +24,6 @@ import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.A2uiProtocol
-import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.PromptMessage
@@ -64,7 +63,7 @@ class ChatPromptAssembler(
     private val automation: AutomationRepository? = null,
     private val contextViewStore: com.mine.mio.core.domain.context.ContextViewStore? = null,
     private val pipelineRegistry: TurnPipelineRegistry? = null,
-    private val requirePreset: Boolean = (presetRepo != null),
+    private val requirePreset: Boolean = false,
     private val pipelineRegistryProvider: () -> TurnPipelineRegistry? = { pipelineRegistry },
     private val harnessEventsProvider: () -> HarnessEventBus? = { null },
     private val macroProvidersProvider: () -> MacroProviderRegistry? = { null },
@@ -126,13 +125,12 @@ class ChatPromptAssembler(
             PromptRouteResolver.resolvePreset(
                 configPresetId = cfg.presetId,
                 lookup = repo::getById,
-                builtin = { repo.getById(BUILTIN_PRESET_ID) },
             )
         }
         if (payload == null) {
             check(!requireSelectedPreset) { "步骤绑定的预设已删除" }
             if (!allowPresetless) {
-                error("内置预设缺失（BootstrapService 未播种或被删）——提示词工程管线的地板不可用")
+                error("未绑定预设且当前调用不允许无预设模式")
             }
         } else {
             check(!requireSelectedPreset || payload.source == PromptRouteResolver.PayloadSource.CONFIG) { "步骤绑定的预设已删除" }
@@ -141,12 +139,13 @@ class ChatPromptAssembler(
         // Regenerating an assistant message supplies the original user text in history.
         val knowledgeQuery = if (userInput.isEmpty()) hist.lastOrNull { it.role == "user" }?.content.orEmpty()
             else inputText
-        val presetWorkspacePrompt = payload?.let {
-            WorkspacePrompt.place(it.preset, workspace, workspaceSkills, skillRepo, workspacePromptConfig)
-                ?: WorkspacePrompt.forDeferredEnvironment(it.preset, workspace, workspacePromptConfig)
+        // 绑定预设时完全尊重预设声明（只展开预设里显式声明的工作区/环境宏）；
+        // 未绑定预设时走标准 Agent 延迟环境占位，由 WorkspaceEnvironmentContributor 按当步工具注入。
+        val effectiveWorkspacePrompt = if (payload != null) {
+            WorkspacePrompt.place(payload.preset, workspace, workspaceSkills, skillRepo, workspacePromptConfig)
+        } else {
+            WorkspacePrompt.forDeferredEnvironment(run = workspace, config = workspacePromptConfig)
         }
-        val effectiveWorkspacePrompt = presetWorkspacePrompt
-            ?: WorkspacePrompt.forDeferredEnvironment(run = workspace, config = workspacePromptConfig)
         val contributionContext = PromptContributionContext(
             sessionId = sessionId,
             assistant = assistant,
@@ -259,7 +258,6 @@ class ChatPromptAssembler(
             PromptRouteResolver.resolvePreset(
                 configPresetId = cfg.presetId,
                 lookup = repo::getById,
-                builtin = { repo.getById(BUILTIN_PRESET_ID) },
             )?.preset
         }
         val books = if (cfg.worldBookEnabled && worldBookRepo != null) {

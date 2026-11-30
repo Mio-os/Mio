@@ -71,32 +71,37 @@ class ChatPromptAssemblerRouteTest {
     }
 
     @Test
-    fun `未绑回落内置默认预设并启用常用槽位`() = runBlocking {
-        // 默认预设已开启 charDescription 等常用槽位，未绑预设时回落内置默认预设并注入角色描述
+    fun `未绑预设走标准 Agent 无预设管线并注入助手系统说明`() = runBlocking {
+        // 未绑定预设（presetId=""）不再强行回退内置预设，直接走标准 Agent 管线
         val result = assembler(presets = builtinOnly())
             .assemble(assistant(presetId = ""), sessionConfig = SessionConfig(presetId = ""), modelWireId = "gpt", history = emptyList(), userInput = userInput)
-        assertTrue(result.messages.any { m -> m.role == "system" && m.texts.any { it.contains("角色描述正文") } }, "默认预设描述槽已开应注入角色描述")
+        assertTrue(result.messages.any { m -> m.role == "system" && m.texts.any { it.contains("角色描述正文") } }, "无预设模式应将助手 description 作为系统前缀")
         assertEquals("user", result.messages.last().role)
         assertEquals("你好", result.messages.last().texts.joinToString(""))
     }
 
     @Test
-    fun `悬空下沉内置不报错`() = runBlocking {
-        // 快照绑定的预设已被删除（fake 库查不到 ghost）⇒ 视为未绑定，下沉内置默认预设
+    fun `悬空预设视为未绑定回落标准 Agent 不报错`() = runBlocking {
         val result = assembler(presets = builtinOnly())
             .assemble(assistant(presetId = "ghost"), sessionConfig = SessionConfig(presetId = "ghost"), modelWireId = "gpt", history = emptyList(), userInput = userInput)
-        assertEquals("user", result.messages.last().role, "悬空引用下沉内置默认预设且保留用户输入")
+        assertEquals("user", result.messages.last().role, "悬空引用回落标准 Agent 且保留用户输入")
         assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } })
     }
 
     @Test
-    fun `内置缺失工程事故可读报错`() = runBlocking {
-        // 播种失败/行损坏 = fake 库空无一物：可读报错（fail-closed），绝不静默换别的默认值
+    fun `显式要求必选预设而缺失时可读报错`() = runBlocking {
         val error = runCatching {
             assembler(presets = emptyMap())
-                .assemble(assistant(presetId = ""), sessionConfig = SessionConfig(presetId = ""), modelWireId = "gpt", history = emptyList(), userInput = userInput)
+                .assemble(
+                    assistant(presetId = "ghost"),
+                    sessionConfig = SessionConfig(presetId = "ghost"),
+                    modelWireId = "gpt",
+                    history = emptyList(),
+                    userInput = userInput,
+                    requireSelectedPreset = true,
+                )
         }.exceptionOrNull()
-        assertTrue(error is IllegalStateException && error.message?.contains("内置预设缺失") == true, "内置缺失 = 可读报错非静默")
+        assertTrue(error is IllegalStateException && error.message?.contains("预设已删除") == true, "requireSelectedPreset 应可读报错")
     }
 
     // #47 核心断言：助手行后改不回溯老快照会话的产出（冻结 = 零引用的行为面证明）。

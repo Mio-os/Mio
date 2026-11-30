@@ -108,6 +108,8 @@
     <string name="chat_slash_result_copy">复制</string>
     <string name="chat_slash_result_copied">已复制</string>
     <string name="chat_slash_result_close">关闭</string>
+    <string name="chat_slash_skills_title">技能</string>
+    <string name="chat_slash_empty">暂无</string>
 
     <!-- 配置区·记忆（#55：tile 点击跳 SessionMemoryRoute 全屏页，sheet 版已退役；页面文案在 feature:memory） -->
     <string name="chat_config_memory">记忆</string>

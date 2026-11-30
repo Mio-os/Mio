@@ -203,7 +203,7 @@ class PromptHarnessExtensionTest {
     }
 
     @Test
-    fun `WorkspaceEnvironmentContributor 开工具自动注入环境与工作目录、有显式宏时让位、未开工具零输出`() = runBlocking {
+    fun `WorkspaceEnvironmentContributor 无预设开工具注入环境与工作目录、绑定预设时完全让位、未开工具零输出`() = runBlocking {
         val fakeFiles = object : com.mine.mio.core.domain.workspace.WorkspaceFiles {
             override suspend fun isCurrent(): Boolean = true
             override suspend fun directoryFor(path: String): String? = null
@@ -220,7 +220,7 @@ class PromptHarnessExtensionTest {
         )
         val contributor = WorkspaceEnvironmentContributor()
 
-        val withToolCtx = PromptContributionContext(
+        val presetlessWithTool = PromptContributionContext(
             sessionId = "s1",
             assistant = Assistant(id = "a1", name = "Mio", avatar = "", modelId = ""),
             config = SessionConfig(),
@@ -229,20 +229,19 @@ class PromptHarnessExtensionTest {
             userInputText = "hi",
             toolNames = setOf("workenv_shell"),
             systemPromptOverride = "",
-            usingPreset = true,
+            usingPreset = false,
             workspace = run,
-            hasExplicitWorkspaceEnvMacro = false,
         )
-        assertTrue(contributor.appliesTo(withToolCtx))
+        assertTrue(contributor.appliesTo(presetlessWithTool))
         assertEquals(
             "默认工作目录=/home/ubuntu/workspace，环境=Linux（宿主机直通）",
-            contributor.contribute(withToolCtx).single().content,
+            contributor.contribute(presetlessWithTool).single().content,
         )
 
-        val noToolCtx = withToolCtx.copy(toolNames = emptySet())
+        val noToolCtx = presetlessWithTool.copy(toolNames = emptySet())
         assertTrue(contributor.contribute(noToolCtx).isEmpty())
 
-        val explicitMacroCtx = withToolCtx.copy(hasExplicitWorkspaceEnvMacro = true)
-        assertFalse(contributor.appliesTo(explicitMacroCtx))
+        val presetBoundCtx = presetlessWithTool.copy(usingPreset = true)
+        assertFalse(contributor.appliesTo(presetBoundCtx))
     }
 }

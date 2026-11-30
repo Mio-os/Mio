@@ -112,8 +112,7 @@ class SessionLocalToolsViewModel(
         val sid = owner.sessionId.orEmpty()
         viewModelScope.launch {
             val run = workspaceSource?.open(sid, current) ?: return@launch
-            val preset = presets?.getById(current.presetId)
-                ?: presets?.getById(com.mine.mio.core.model.BUILTIN_PRESET_ID)
+            val preset = current.presetId.takeIf { it.isNotBlank() }?.let { presets?.getById(it) }
             val families = preset?.let(WorkspacePrompt::instructionFamilies).orEmpty()
             val inspection = run.inspectRoot()
             val instructions = inspection.documents

@@ -92,16 +92,15 @@ class PresetlessSkillCatalogContributor(
     }
 }
 
-// 工作目录与运行环境钩子贡献者（有预设 / 无预设统一适用）：
-// 1. 预设已显式声明 {{executionEnvironment}} / {{cwd}} 时自动让位，绝不重复注入；
-// 2. 否则挂入静态前缀槽：延迟渲染模式下注入占位符由 WorkspacePrompt.render 按当步真实 offeredTools 展开
-//    （没开 workenv_* 工具时自动丢弃零占位），直出模式下按 context.toolNames 即时渲染。
+// 纯 Agent 无预设模式下的工作目录与运行环境钩子贡献者：
+// 有预设时完全让位给预设内 {{executionEnvironment}} / {{cwd}} 声明（绝不越权硬塞）；
+// 无预设时挂入静态前缀槽，按当步真实 offeredTools 展开（未开 workenv_* 工具时自动丢弃零占位）。
 class WorkspaceEnvironmentContributor : PromptContributor {
     override val id: String = ID
     override val priority: Int = 180
 
     override fun appliesTo(context: PromptContributionContext): Boolean =
-        !context.hasExplicitWorkspaceEnvMacro && context.workspace != null
+        !context.usingPreset && context.workspace != null
 
     override suspend fun contribute(context: PromptContributionContext): List<PromptSection> {
         val placeholder = context.deferredEnvironmentPlaceholder

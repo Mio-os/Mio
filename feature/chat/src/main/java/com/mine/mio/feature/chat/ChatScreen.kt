@@ -146,6 +146,7 @@ fun ChatScreen(
         sessionId = configOwner.sessionId,
         assistantId = bundles.currentAssistantId,
         modelId = currentModelId,
+        permissions = permissions,
         onClearDraft = { viewModel.onDraftChange("") },
         onSendExpanded = { expanded -> viewModel.onDraftChange(expanded); notifyGate(); viewModel.onSendClick() },
         onNotice = { snackbarState.show(it, com.mine.mio.core.designsystem.component.AppSnackbarType.Success) },
@@ -233,8 +234,10 @@ fun ChatScreen(
         }
     }
     SlashCommandResultSheet(
-        reply = slashHost.reply,
-        onDismiss = slashHost.onDismissReply,
+        overlay = slashHost.overlay,
+        permissions = permissions,
+        onRunCommand = { command -> slashHost.onTrigger(command, "") },
+        onDismiss = slashHost.onDismissOverlay,
         onCopied = { snackbarState.show(it, com.mine.mio.core.designsystem.component.AppSnackbarType.Success) },
     )
 }

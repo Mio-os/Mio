@@ -1,3 +1,16 @@
+## 2026-11-30 · 提示词预设/无预设边界彻底解耦 + 斜杠命令浮窗与 `/mode` 权限三选一重构
+
+- **改了什么**：
+  - **解耦「未绑定预设（标准 Agent 钩子）」与「绑定预设（预设声明全权接管）」（`core:domain` + `core:tools` + `feature:chat` + `feature:tools`）**：
+    - [PromptRouteResolver.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/prompt/pipeline/PromptRouteResolver.kt) 与 [ChatPromptAssembler.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/prompt/pipeline/ChatPromptAssembler.kt) 移除 `presetId` 为空时强制回退内置默认预设的写死逻辑（`requirePreset` 缺省 `false`）：未绑预设（`presetId == ""`）直接进入 `assemblePresetless` 标准 Agent 管线；显式绑定预设后由预设声明全权接管，未声明的宏绝不越权强插。
+    - [BuiltinPromptContributors.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/prompt/pipeline/BuiltinPromptContributors.kt) 将 `WorkspaceEnvironmentContributor` 收回为 `!context.usingPreset && context.workspace != null`，与 `PresetlessMemoryContributor`、`PresetlessSkillCatalogContributor`（含插件随包 Skill）严格统一口径。
+    - 同步 [AssistantView.kt](../../core/tools/src/main/java/com/mine/mio/core/tools/local/appconfig/AssistantView.kt)、[ChatDisplayScripts.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/ChatDisplayScripts.kt) 与 [SessionLocalToolsViewModel.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/SessionLocalToolsViewModel.kt) 消除空 `presetId` 对 `BUILTIN_PRESET_ID` 的隐式兜底。
+  - **斜杠命令 `/mode` 直连权限三选一 & 彻底淘汰原生 M3 `ModalBottomSheet`（`feature:chat`）**：
+    - [SlashCommandResultSheet.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/composer/SlashCommandResultSheet.kt) 与新建 [SlashCommandReplyParser.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/composer/SlashCommandReplyParser.kt) 移除 M3 `ModalBottomSheet`，统一改用无焦点居中浮窗 `FocuslessScrimDialog` + Mio 圆角卡片；[ChatScreen.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/ChatScreen.kt) 注入 `permissions` 与点击执行回调。
+    - 无参 `/mode` 直接弹出与顶栏配置盒同源的 `ConfigBoxPermissionRows` 权限三选一面板（带参 `/mode plan|guarded|full` 照旧直接切换不弹窗）；`/help` 与 `/skills` 整理为可点选直接触发的结构化列表；`/status` 及其他多行回执经 `parseSlashReplyBlocks` 剥离原始 Markdown 标记并按分组标题/键值行整齐展示。
+- **验证与台账**：
+  - 更新 [PromptRouteResolverTest.kt](../../core/domain/src/test/java/com/mine/mio/core/domain/prompt/pipeline/PromptRouteResolverTest.kt)、[ChatPromptAssemblerRouteTest.kt](../../core/domain/src/test/java/com/mine/mio/core/domain/prompt/pipeline/ChatPromptAssemblerRouteTest.kt)、[PromptContributorPipelineTest.kt](../../core/domain/src/test/java/com/mine/mio/core/domain/prompt/pipeline/PromptContributorPipelineTest.kt)、[PromptHarnessExtensionTest.kt](../../core/domain/src/test/java/com/mine/mio/core/domain/prompt/pipeline/PromptHarnessExtensionTest.kt)，新增 [SlashCommandReplyParserTest.kt](../../feature/chat/src/test/java/com/mine/mio/feature/chat/composer/SlashCommandReplyParserTest.kt)；`lineGate`、`popoverGate`、`:core:domain:test`、`:core:tools:test`、`:core:runtime:test`、`:feature:tools:testDebugUnitTest`、`:feature:chat:testDebugUnitTest`（`Slash`/`ConfigBox`/`SessionViewMenu`）、`:server:test` 与 `:app:compileDebugKotlin` 全部通过；同步 [FILETREE.md](../filetree/FILETREE.md) 与 [工作环境实现.md](../docs/工作环境实现.md)。
+
 ## 2026-11-30 · 四项交互与目录面板体验重构：启动直入、命令面板零残留、菜单同窗展开与工作目录面板重做
 
 - **改了什么**：

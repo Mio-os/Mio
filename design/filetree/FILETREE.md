@@ -270,7 +270,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── CompressDetailPage.kt · 会话上下文压缩页：压缩方式（触顶压缩 / 预压缩）+ 触发/保留/压缩比四滚轮与右对齐「立即压缩」入口。
 │   │       │   │   ├── CompressModelRow.kt · 调用绑定中的压缩模型行，显示模型胶囊和选择菜单。
 │   │       │   │   ├── SlashCommandPopup.kt · 输入框上方悬浮斜杠命令面板：复用输入栏同族表面，按前缀/参数过滤并显式点击触发。
-│   │       │   │   ├── SlashCommandResultSheet.kt · 斜杠命令宿主状态与多行命令回执底部弹层（支持选择与复制，零对话污染）。
+│   │       │   │   ├── SlashCommandResultSheet.kt · 斜杠命令宿主状态与 Mio 居中浮窗（无参 `/mode` 复用权限三选一、`/help` 与 `/skills` 可点选触发、`/status` 等多行回执结构化展示与复制）。
+│   │       │   │   ├── SlashCommandReplyParser.kt · 斜杠命令浮层态模型与轻量 Markdown 回执结构化解析（剥离原始标记为标题/键值/条目块）。
 │   │       │   │   ├── FlowBindingRow.kt · Agent 分区的流程图选择、解绑与失效引用显示。
 │   │       │   │   ├── InjectPickerDialogs.kt · 会话预设、世界书与正则的实际资源候选。
 │   │       │   │   ├── InjectDetailPage.kt · 提示词注入分区，展示预设、世界书和正则副标题及绑定选择。
@@ -533,6 +534,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── composer/ComposerPillWaveformTest.kt · 验证响度采样顺序、幅度范围、历史快照与静音回落。
 │   │   │       ├── composer/ComposerSelectionRegressionTest.kt · 附件取消/重选计数与压缩方式/触发比例滚轮往返回归。
 │   │   │       ├── composer/SlashCommandQueryTest.kt · 斜杠草稿解析、前缀/带参匹配与普通文本/路径不弹框单测。
+│   │   │       ├── composer/SlashCommandReplyParserTest.kt · 斜杠命令多行回执解析为标题/键值/条目块与剥离原始标记单测。
 │   │   │       ├── composer/PillRingStripTest.kt · 胶囊周长分段单测 5 例（2026-10-25 环迁胶囊缝）：整圈 = 三直边 + 两半圆且顺时针顺序正确 / 半圈收在底边中点 / 段落在右半圆内只画一段弧 / 跨直边与圆角逐段截断 / 比例超界夹取 + 空段不画
 │   │   │       ├── composer/ModelChipMenuLayoutTest.kt · 模型 chip 全链冒烟 1 例（Robolectric，2026-11-06）：点 chip 出两叉 → 点「模型」开出选择菜单（钉 `DropdownMenu` 固有宽度 × LazyColumn 崩溃的整链）
 │   │   │       ├── composer/ComposerTaskBarLayoutTest.kt · 模拟展开与收起的逐帧栏高、恒定满宽、小块原地留位与底边钉住回归（3 例）
