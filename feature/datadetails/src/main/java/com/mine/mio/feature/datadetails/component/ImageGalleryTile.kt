@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
@@ -13,11 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.ZeroCornerSize
-import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -79,6 +81,7 @@ internal fun ImageGalleryTile(
     imageModifier: Modifier,
     titleModifier: Modifier,
     selected: Boolean? = null,
+    onLongPress: () -> Unit = {},
     onOpen: (GalleryImagePreviewSnapshot) -> Unit,
 ) {
     val reference = entry.reference
@@ -90,11 +93,18 @@ internal fun ImageGalleryTile(
     val size = entry.size ?: info?.size
     val aspect by animateFloatAsState((size?.aspectRatio ?: 1f).coerceIn(MinTileAspect, MaxTileAspect))
     val title = info?.title ?: stringResource(R.string.datadetails_image)
-    Card(
-        onClick = { onOpen(GalleryImagePreviewSnapshot(reference, image, size, thumbnail)) },
-        modifier = Modifier.fillMaxWidth().then(
-            if (selected == null) Modifier else Modifier.semantics { this.selected = selected },
-        ),
+    val cardShape = CardDefaults.shape
+    Surface(
+        shape = cardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .combinedClickable(
+                onClick = { onOpen(GalleryImagePreviewSnapshot(reference, image, size, thumbnail)) },
+                onLongClick = onLongPress,
+            )
+            .then(if (selected == null) Modifier else Modifier.semantics { this.selected = selected }),
     ) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(aspect)

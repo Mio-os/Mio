@@ -1,5 +1,6 @@
 package com.mine.mio.feature.datadetails
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -37,8 +38,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CenteredScrollableBox
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.rememberVibrator
 import com.mine.mio.core.designsystem.component.sharedBoundsTransition
 import com.mine.mio.core.designsystem.component.sharedElementTransition
 import com.mine.mio.core.designsystem.component.sharedTransitionOverlayFade
@@ -77,8 +80,10 @@ fun ImageGalleryScreen(
         viewModel.importImages(resolver, it)
     }
     val scope = rememberCoroutineScope()
+    val vibrate = rememberVibrator()
     var selection by rememberSaveable { mutableStateOf<ArrayList<String>?>(null) }
     val toggleSelection = { selection = if (selection == null) arrayListOf() else null }
+    BackHandler(enabled = selection != null && LocalNavForeground.current) { selection = null }
     ImageGalleryContent(state, onBack, viewModel::retry, operation, actions = {
         GalleryActions(
             selecting = selection != null,
@@ -113,6 +118,12 @@ fun ImageGalleryScreen(
             ),
             titleModifier = Modifier.galleryTitleTransition(entry.reference),
             selected = selected,
+            onLongPress = {
+                if (selection == null && !operation.busy) {
+                    vibrate(25L)
+                    selection = arrayListOf(entry.reference)
+                }
+            },
             onOpen = {
                 val current = selection
                 if (current == null) onImageClick(it)
