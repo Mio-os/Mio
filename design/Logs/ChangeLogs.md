@@ -1,3 +1,11 @@
+## 2026-11-30 · 斜杠命令彻底去遮罩：`/mode` 直开右上角权限页、`/help`/`/skills`/`/status` 收回输入栏上方毛玻璃面板
+
+- **改了什么**：
+  - **无参 `/mode` 等效于点开右上角配置盒权限页（`feature:chat`）**：[ConfigBoxMenu.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/composer/ConfigBoxMenu.kt) 抽提 `ConfigBoxMenuController` / `rememberConfigBoxMenuController()` 并经 [ChatScreen.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/ChatScreen.kt)、[ChatScaffoldContent.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/component/ChatScaffoldContent.kt)、[ChatTopBar.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/component/ChatTopBar.kt) 共享；输入无参 `/mode` 时直接从右上角配置按钮展开同窗 `MorphPopup` 的权限三选一页（无灰底遮罩，自动避让键盘），带参 `/mode plan|guarded|full` 照旧直接切换不弹窗。
+  - **其余斜杠命令结果收回输入栏上方无遮罩毛玻璃面板（`feature:chat`）**：[SlashCommandResultSheet.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/composer/SlashCommandResultSheet.kt) 与 [SlashCommandReplyParser.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/composer/SlashCommandReplyParser.kt) 移除 `FocuslessScrimDialog` 全屏遮罩弹窗，改为复用 `SurfaceSlot.Composer` + `HazeState` 的 `SlashCommandOverlayPanel` 贴在输入栏正上方（与 `SlashCommandPopup` 同槽同外观），重新输入 `/` 时自动切回命令补全列表。
+- **验证与台账**：
+  - 扩充 [ConfigBoxMenusLayoutTest.kt](../../feature/chat/src/test/java/com/mine/mio/feature/chat/composer/ConfigBoxMenusLayoutTest.kt)（`ConfigBoxMenuController.openPermission` 直开权限三选一页）；`lineGate`、`popoverGate`、`:feature:chat:testDebugUnitTest`（`Slash`/`ConfigBox`/`SessionViewMenu`）与 `:app:compileDebugKotlin` 全部通过（按要求暂未出包）；同步 [FILETREE.md](../filetree/FILETREE.md)。
+
 ## 2026-11-30 · 提示词预设/无预设边界彻底解耦 + 斜杠命令浮窗与 `/mode` 权限三选一重构
 
 - **改了什么**：

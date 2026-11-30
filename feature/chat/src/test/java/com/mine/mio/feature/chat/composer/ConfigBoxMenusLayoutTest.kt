@@ -82,4 +82,41 @@ class ConfigBoxMenusLayoutTest {
         compose.onNodeWithText("流程模式").assertExists()
         compose.onNodeWithText("流程图").assertDoesNotExist()
     }
+
+    @Test
+    fun `ConfigBoxMenuController openPermission 可直接打开右上角权限三选一页`() {
+        lateinit var controller: ConfigBoxMenuController
+        compose.setContent {
+            MioTheme {
+                controller = rememberConfigBoxMenuController()
+                Box(Modifier) {
+                    ConfigBoxMenus(
+                        open = controller.popover.expanded,
+                        onDismiss = controller::dismiss,
+                        thinking = ThinkingConfig(),
+                        config = SessionConfig(),
+                        onThinkingLevelSelect = {},
+                        onRunModeSelect = {},
+                        permissions = PermissionControls(
+                            state = com.mine.mio.core.model.SessionPermissionState(),
+                            enabled = true,
+                            select = {},
+                        ),
+                        onToolsClick = {},
+                        onMemoryClick = {},
+                        onBindingClick = {},
+                        onCompressClick = {},
+                        onCompressNow = {},
+                        controlledPage = controller.page,
+                        onControlledPageChange = { controller.page = it },
+                    )
+                }
+            }
+        }
+        compose.runOnIdle { controller.openPermission() }
+        compose.waitForIdle()
+        compose.onNodeWithText("文件只读").assertExists()
+        compose.onNodeWithText("自主模式").assertExists()
+        compose.onNodeWithText("完全访问").assertExists()
+    }
 }

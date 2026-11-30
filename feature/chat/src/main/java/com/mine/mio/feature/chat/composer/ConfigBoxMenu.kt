@@ -6,13 +6,16 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.AppPopoverState
 import com.mine.mio.core.designsystem.component.MorphPopup
 import com.mine.mio.core.designsystem.component.rememberAppPopoverState
 import com.mine.mio.core.designsystem.icon.AppIcons
@@ -26,7 +29,39 @@ import com.mine.mio.feature.chat.navigation.SessionConfigTarget
 import dev.chrisbanes.haze.HazeState
 
 // 配置盒二级盒：思考档位 / 执行模式 / 权限模式（null = 主菜单）。
-private enum class ConfigBoxPage { Thinking, RunMode, Permission }
+internal enum class ConfigBoxPage { Thinking, RunMode, Permission }
+
+@Stable
+internal class ConfigBoxMenuController(
+    val popover: AppPopoverState,
+) {
+    var page by mutableStateOf<ConfigBoxPage?>(null)
+        internal set
+
+    fun toggleMain() {
+        if (popover.expanded) dismiss()
+        else {
+            page = null
+            popover.open()
+        }
+    }
+
+    fun openPermission() {
+        page = ConfigBoxPage.Permission
+        popover.open()
+    }
+
+    fun dismiss() {
+        popover.dismiss()
+        page = null
+    }
+}
+
+@Composable
+internal fun rememberConfigBoxMenuController(): ConfigBoxMenuController {
+    val popover = rememberAppPopoverState()
+    return remember(popover) { ConfigBoxMenuController(popover) }
+}
 
 // 菜单板圆角与紧凑宽度（与输入框/模型列表/后台中心同族，收紧中间空白）
 private val configMenuCorner = 20.dp
@@ -38,12 +73,12 @@ private val configMenuMaxWidth = 248.dp
 internal fun ChatSessionConfigAction(
     bindings: ComposerBindings,
     effectiveConfig: SessionConfig?,
+    controller: ConfigBoxMenuController = rememberConfigBoxMenuController(),
     button: @Composable (onClick: () -> Unit) -> Unit,
 ) {
-    val menu = rememberAppPopoverState()
     ConfigBoxMenus(
-        open = menu.expanded,
-        onDismiss = menu::dismiss,
+        open = controller.popover.expanded,
+        onDismiss = controller::dismiss,
         thinking = bindings.thinking,
         config = effectiveConfig,
         onThinkingLevelSelect = bindings.onThinkingLevelSelect,
@@ -61,7 +96,9 @@ internal fun ChatSessionConfigAction(
         onCompressClick = { bindings.onOpenSessionConfig(SessionConfigTarget.Compress, effectiveConfig) },
         onCompressNow = bindings.onCompressNow,
         hazeState = bindings.hazeState,
-        anchor = { button(menu::toggle) },
+        controlledPage = controller.page,
+        onControlledPageChange = { controller.page = it },
+        anchor = { button(controller::toggleMain) },
     )
 }
 
@@ -84,12 +121,16 @@ internal fun ConfigBoxMenus(
     permissions: PermissionControls? = null,
     onInterventionClick: (() -> Unit)? = null,
     onAutomationClick: (() -> Unit)? = null,
+    controlledPage: ConfigBoxPage? = null,
+    onControlledPageChange: ((ConfigBoxPage?) -> Unit)? = null,
     anchor: @Composable () -> Unit = {},
 ) {
-    var page by rememberSaveable { mutableStateOf<ConfigBoxPage?>(null) }
+    var localPage by rememberSaveable { mutableStateOf<ConfigBoxPage?>(null) }
+    val page = if (onControlledPageChange != null) controlledPage else localPage
+    val setPage: (ConfigBoxPage?) -> Unit = onControlledPageChange ?: { localPage = it }
     val close: () -> Unit = {
         onDismiss()
-        page = null
+        setPage(null)
     }
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
     MorphPopup(
@@ -110,11 +151,11 @@ internal fun ConfigBoxMenus(
             null -> ConfigBoxMainRows(
                 thinking = thinking,
                 config = config,
-                onThinkingClick = { page = ConfigBoxPage.Thinking },
-                onRunModeClick = { page = ConfigBoxPage.RunMode },
+                onThinkingClick = { setPage(ConfigBoxPage.Thinking) },
+                onRunModeClick = { setPage(ConfigBoxPage.RunMode) },
                 onToolsClick = { close(); onToolsClick() },
                 permissions = permissions,
-                onPermissionClick = { page = ConfigBoxPage.Permission },
+                onPermissionClick = { setPage(ConfigBoxPage.Permission) },
                 onMemoryClick = { close(); onMemoryClick() },
                 onInterventionClick = onInterventionClick?.let { fn -> { close(); fn() } },
                 onAutomationClick = onAutomationClick?.let { fn -> { close(); fn() } },

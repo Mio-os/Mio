@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -43,6 +42,9 @@ import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.command.SlashCommand
 import com.mine.mio.core.domain.command.SlashCommandContext
@@ -50,27 +52,26 @@ import com.mine.mio.core.domain.command.SlashCommandRegistry
 import com.mine.mio.core.domain.command.SlashCommandResult
 import com.mine.mio.core.domain.command.SlashCommandSource
 import com.mine.mio.feature.chat.R
-import com.mine.mio.feature.chat.component.FocuslessScrimDialog
+import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val overlayCorner = 24.dp
-private val overlayMaxWidth = 348.dp
-private const val overlayWidthFraction = 0.9f
-private val overlayMaxBodyHeight = 400.dp
-private val overlayHeaderHorizontal = 16.dp
-private val overlayHeaderVertical = 12.dp
-private val overlayActionButtonSize = 32.dp
-private val overlayIconSize = 18.dp
-private val overlayRowHorizontal = 16.dp
-private val overlayRowVertical = 10.dp
-private val overlayChevronSize = 16.dp
-private val overlayKvHorizontal = 16.dp
-private val overlayKvVertical = 8.dp
-private val overlayEmptyHeight = 120.dp
-private const val overlayDividerAlpha = 0.45f
+private val panelCorner = 20.dp
+private val panelBottomGap = 6.dp
+private val panelMaxBodyHeight = 280.dp
+private val headerHorizontal = 14.dp
+private val headerVertical = 10.dp
+private val actionButtonSize = 28.dp
+private val headerIconSize = 16.dp
+private val rowHorizontal = 14.dp
+private val rowVertical = 9.dp
+private val rowChevronSize = 16.dp
+private val kvHorizontal = 14.dp
+private val kvVertical = 7.dp
+private val emptyMinHeight = 96.dp
+private const val dividerAlpha = 0.45f
 private const val shortReplyMaxChars = 64
 
 // 聊天页斜杠命令宿主状态：草稿以 `/` 开头时按需拉取全量命令（内置/插件/技能），点击条目后显式触发执行。
@@ -88,7 +89,7 @@ internal fun rememberSlashCommandHostState(
     sessionId: String?,
     assistantId: String,
     modelId: String,
-    permissions: PermissionControls? = null,
+    onOpenPermissionMenu: (() -> Unit)? = null,
     onClearDraft: () -> Unit,
     onSendExpanded: (String) -> Unit,
     onNotice: (String) -> Unit,
@@ -101,6 +102,7 @@ internal fun rememberSlashCommandHostState(
     val slashActive = draft.startsWith('/') && !draft.contains('\n')
 
     LaunchedEffect(registry, slashActive) {
+        if (slashActive) overlay = null
         if (registry == null || !slashActive) return@LaunchedEffect
         commands = withContext(Dispatchers.IO) { runCatching { registry.listAll() }.getOrDefault(emptyList()) }
     }
@@ -109,9 +111,10 @@ internal fun rememberSlashCommandHostState(
         onClearDraft()
         val trimmedArgs = args.trim()
         when {
-            // 无参 `/mode` 直接弹权限三选一面板；带参数则走命令直切不弹窗。
-            command.name == "mode" && trimmedArgs.isEmpty() && permissions != null -> {
-                overlay = SlashCommandOverlayState.ModePicker
+            // 无参 `/mode` 等效于点开右上角配置盒的权限三选一菜单（无遮罩、自动避让键盘）。
+            command.name == "mode" && trimmedArgs.isEmpty() && onOpenPermissionMenu != null -> {
+                overlay = null
+                onOpenPermissionMenu()
             }
             command.name == "help" && trimmedArgs.isEmpty() -> {
                 scope.launch {
@@ -180,83 +183,73 @@ internal fun rememberSlashCommandHostState(
     )
 }
 
-// 斜杠命令统一居中浮窗（取代原生 M3 ModalBottomSheet）：无焦点不收键盘、支持返回键与点击遮罩收起。
+// 输入框上方无遮罩毛玻璃面板（与 SlashCommandPopup 同槽同外观），承载 `/help`、`/skills`、`/status` 等回执。
 @Composable
-internal fun SlashCommandResultSheet(
+internal fun SlashCommandOverlayPanel(
     overlay: SlashCommandOverlayState?,
-    permissions: PermissionControls? = null,
+    hazeState: HazeState?,
     onRunCommand: (SlashCommand) -> Unit = {},
     onDismiss: () -> Unit,
     onCopied: (String) -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     if (overlay == null) return
     val clipboard = LocalClipboardManager.current
     val copiedHint = stringResource(R.string.chat_slash_result_copied)
     BackHandler(onBack = onDismiss)
-    FocuslessScrimDialog(onDismiss = onDismiss) {
-        SlashCommandOverlayCard(
-            overlay = overlay,
-            permissions = permissions,
-            onRunCommand = onRunCommand,
-            onCopy = { text ->
-                clipboard.setText(AnnotatedString(text))
-                onCopied(copiedHint)
-            },
-            onClose = onDismiss,
-        )
-    }
+
+    SlashCommandOverlayCard(
+        overlay = overlay,
+        hazeState = hazeState,
+        onRunCommand = onRunCommand,
+        onCopy = { text ->
+            clipboard.setText(AnnotatedString(text))
+            onCopied(copiedHint)
+        },
+        onClose = onDismiss,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = ComposerDimens.barMargin)
+            .padding(bottom = panelBottomGap),
+    )
 }
 
 @Composable
 private fun SlashCommandOverlayCard(
     overlay: SlashCommandOverlayState,
-    permissions: PermissionControls?,
+    hazeState: HazeState?,
     onRunCommand: (SlashCommand) -> Unit,
     onCopy: (String) -> Unit,
     onClose: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = overlayDividerAlpha)
+    val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
+    val panelShape = RoundedCornerShape(panelCorner)
+    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = dividerAlpha)
     val title = when (overlay) {
-        SlashCommandOverlayState.ModePicker -> stringResource(R.string.chat_permission)
         is SlashCommandOverlayState.HelpList -> stringResource(R.string.chat_slash_commands_title)
         is SlashCommandOverlayState.SkillList -> stringResource(R.string.chat_slash_skills_title)
         is SlashCommandOverlayState.StructuredReply -> "/${overlay.commandName}"
     }
     val copyPayload = (overlay as? SlashCommandOverlayState.StructuredReply)?.content
 
-    Surface(
-        shape = RoundedCornerShape(overlayCorner),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier
-            .widthIn(max = overlayMaxWidth)
-            .fillMaxWidth(overlayWidthFraction),
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(panelShape)
+            .surface(surfaceStyle, panelShape, hazeState),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            OverlayHeader(
-                title = title,
-                monospaceTitle = overlay is SlashCommandOverlayState.StructuredReply,
-                onCopy = copyPayload?.let { text -> { onCopy(text) } },
-                onClose = onClose,
-            )
-            HorizontalDivider(color = dividerColor)
-            when (overlay) {
-                SlashCommandOverlayState.ModePicker -> {
-                    if (permissions != null) {
-                        Box(modifier = Modifier.padding(vertical = Dimens.spacingXs)) {
-                            ConfigBoxPermissionRows(controls = permissions, close = onClose)
-                        }
-                    }
-                }
-                is SlashCommandOverlayState.HelpList -> {
-                    HelpCommandListBody(commands = overlay.commands, onRunCommand = onRunCommand)
-                }
-                is SlashCommandOverlayState.SkillList -> {
-                    SkillCommandListBody(skills = overlay.skills, onRunCommand = onRunCommand)
-                }
-                is SlashCommandOverlayState.StructuredReply -> {
-                    StructuredReplyBody(content = overlay.content)
-                }
-            }
+        OverlayHeader(
+            title = title,
+            monospaceTitle = overlay is SlashCommandOverlayState.StructuredReply,
+            onCopy = copyPayload?.let { text -> { onCopy(text) } },
+            onClose = onClose,
+        )
+        HorizontalDivider(color = dividerColor)
+        when (overlay) {
+            is SlashCommandOverlayState.HelpList -> HelpCommandListBody(overlay.commands, onRunCommand)
+            is SlashCommandOverlayState.SkillList -> SkillCommandListBody(overlay.skills, onRunCommand)
+            is SlashCommandOverlayState.StructuredReply -> StructuredReplyBody(overlay.content)
         }
     }
 }
@@ -271,13 +264,13 @@ private fun OverlayHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = overlayHeaderHorizontal, vertical = overlayHeaderVertical),
+            .padding(horizontal = headerHorizontal, vertical = headerVertical),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelLarge,
             fontFamily = if (monospaceTitle) FontFamily.Monospace else FontFamily.Default,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.textColors.primary,
@@ -302,14 +295,14 @@ private fun OverlayHeader(
 
 @Composable
 private fun OverlayIconButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
 ) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(overlayActionButtonSize)
+            .size(actionButtonSize)
             .clip(CircleShape)
             .clickable(onClick = onClick),
     ) {
@@ -317,7 +310,7 @@ private fun OverlayIconButton(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(overlayIconSize),
+            modifier = Modifier.size(headerIconSize),
         )
     }
 }
@@ -330,7 +323,7 @@ private fun HelpCommandListBody(
     if (commands.isEmpty()) {
         EmptyStateHint(
             text = stringResource(R.string.chat_slash_empty),
-            modifier = Modifier.fillMaxWidth().heightIn(min = overlayEmptyHeight).padding(Dimens.spacingL),
+            modifier = Modifier.fillMaxWidth().heightIn(min = emptyMinHeight).padding(Dimens.spacingL),
         )
         return
     }
@@ -347,7 +340,7 @@ private fun HelpCommandListBody(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = overlayMaxBodyHeight)
+            .heightIn(max = panelMaxBodyHeight)
             .verticalScroll(rememberScrollState())
             .padding(vertical = Dimens.spacingS),
     ) {
@@ -357,7 +350,7 @@ private fun HelpCommandListBody(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.textColors.secondary,
-                modifier = Modifier.padding(horizontal = overlayRowHorizontal, vertical = Dimens.spacingXs),
+                modifier = Modifier.padding(horizontal = rowHorizontal, vertical = Dimens.spacingXs),
             )
             items.forEach { command ->
                 CommandActionRow(command = command, onClick = { onRunCommand(command) })
@@ -373,7 +366,7 @@ private fun SkillCommandListBody(
 ) {
     if (skills.isEmpty()) {
         Box(
-            modifier = Modifier.fillMaxWidth().heightIn(min = overlayEmptyHeight),
+            modifier = Modifier.fillMaxWidth().heightIn(min = emptyMinHeight),
             contentAlignment = Alignment.Center,
         ) {
             EmptyStateHint(
@@ -386,7 +379,7 @@ private fun SkillCommandListBody(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = overlayMaxBodyHeight)
+            .heightIn(max = panelMaxBodyHeight)
             .verticalScroll(rememberScrollState())
             .padding(vertical = Dimens.spacingXs),
     ) {
@@ -408,7 +401,7 @@ private fun CommandActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = overlayRowHorizontal, vertical = overlayRowVertical),
+            .padding(horizontal = rowHorizontal, vertical = rowVertical),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
@@ -451,7 +444,7 @@ private fun CommandActionRow(
             imageVector = AppIcons.Chevron_Right,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(overlayChevronSize),
+            modifier = Modifier.size(rowChevronSize),
         )
     }
 }
@@ -463,7 +456,7 @@ private fun StructuredReplyBody(content: String) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = overlayMaxBodyHeight)
+                .heightIn(max = panelMaxBodyHeight)
                 .verticalScroll(rememberScrollState())
                 .padding(vertical = Dimens.spacingS),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
@@ -476,14 +469,14 @@ private fun StructuredReplyBody(content: String) {
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.textColors.secondary,
-                            modifier = Modifier.padding(horizontal = overlayKvHorizontal, vertical = Dimens.spacingXs),
+                            modifier = Modifier.padding(horizontal = kvHorizontal, vertical = Dimens.spacingXs),
                         )
                     }
                     is SlashReplyBlock.KeyValue -> {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = overlayKvHorizontal, vertical = overlayKvVertical),
+                                .padding(horizontal = kvHorizontal, vertical = kvVertical),
                             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
                             verticalAlignment = Alignment.Top,
                         ) {
@@ -506,7 +499,7 @@ private fun StructuredReplyBody(content: String) {
                             text = "· ${block.text}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.textColors.primary,
-                            modifier = Modifier.padding(horizontal = overlayKvHorizontal, vertical = Dimens.spacingXs),
+                            modifier = Modifier.padding(horizontal = kvHorizontal, vertical = Dimens.spacingXs),
                         )
                     }
                     is SlashReplyBlock.Paragraph -> {
@@ -514,7 +507,7 @@ private fun StructuredReplyBody(content: String) {
                             text = block.text,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.textColors.primary,
-                            modifier = Modifier.padding(horizontal = overlayKvHorizontal, vertical = Dimens.spacingXs),
+                            modifier = Modifier.padding(horizontal = kvHorizontal, vertical = Dimens.spacingXs),
                         )
                     }
                 }
@@ -532,7 +525,7 @@ private fun SlashCommandOverlayPreview() {
                 commandName = "status",
                 content = "### 会话状态\n- 模型：GPT-5\n- 权限档位：GUARDED\n- 历史消息：12 条",
             ),
-            permissions = null,
+            hazeState = null,
             onRunCommand = {},
             onCopy = {},
             onClose = {},
