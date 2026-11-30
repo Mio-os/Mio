@@ -120,7 +120,6 @@ private fun taskBadge(task: AutomationTask, sessionId: String?): String? = when 
     sessionId != null && task.belongsTo(sessionId) -> stringResource(R.string.automation_source_session)
     sessionId != null && task.anchorType == "ASSISTANT" -> stringResource(R.string.automation_source_assistant)
     sessionId != null && task.anchorType == "GLOBAL" -> stringResource(R.string.automation_source_global)
-    task.kind == AutomationKind.SYSTEM -> stringResource(R.string.automation_system_badge)
     else -> null
 }
 
