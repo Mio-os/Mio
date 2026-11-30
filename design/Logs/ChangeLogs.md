@@ -1,3 +1,11 @@
+## 2026-11-30 · 插件详情页配置卡配色统一、去密文显示行与权限外置整理
+
+- **改了什么**：
+  - **配置输入框卡改回 `SurfaceBright` & 去「显示」按钮行 & 精简绑定行（`feature:tools`）**：[PluginSettingsSection.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/component/PluginSettingsSection.kt) 将 `PluginTextSettingsCard` 底色从暗灰 `SurfaceContainerLow` 改为与上下 `CardGroup` 一致的 `SurfaceBright`，移除密文框下方单独占行的「显示/隐藏」按钮（保持默认密文遮蔽），并将 `ASSISTANT`/`SESSION` 绑定行收为单行（不展示冗长 `description`）。
+  - **权限标签移出暗色气泡外（`feature:tools`）**：[PluginInfoSection.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/component/PluginInfoSection.kt) 移除 `PluginPermissionsCard` 的 `Surface(SurfaceContainerLow)` 暗色气泡外壳，改为外置 `primary` 小标题 + 流式胶囊标签。
+- **验证与台账**：
+  - `lineGate`、`popoverGate`、`:core:plugin:test`（97/97）、`:feature:tools:testDebugUnitTest` 与 `:app:compileDebugKotlin` 全部通过（按要求暂未出包）。
+
 ## 2026-11-30 · 桌宠设置弹窗重做为 `MorphPopup` 双栏卡片 & MCP「连接」卡配色统一
 
 - **改了什么**：
