@@ -89,8 +89,12 @@ import com.mine.mio.core.designsystem.icon.imagevector.Ic_Time_Sun
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Tool_Browser
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Tool_Device
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Tool_Goal
+import com.mine.mio.core.designsystem.icon.imagevector.Ic_Tool_Google
+import com.mine.mio.core.designsystem.icon.imagevector.Ic_Tool_Hanime
+import com.mine.mio.core.designsystem.icon.imagevector.Ic_Tool_Moegirl
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Tool_Schedule
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Tool_Todo
+import com.mine.mio.core.designsystem.icon.imagevector.Ic_Tool_Vercel
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Tool_Video
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Tool_WebGrab
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Layout
@@ -187,8 +191,12 @@ object AppIcons {
     val Tool_Browser: ImageVector get() = Ic_Tool_Browser
     val Tool_Device: ImageVector get() = Ic_Tool_Device
     val Tool_Goal: ImageVector get() = Ic_Tool_Goal
+    val Tool_Google: ImageVector get() = Ic_Tool_Google
+    val Tool_Hanime: ImageVector get() = Ic_Tool_Hanime
+    val Tool_Moegirl: ImageVector get() = Ic_Tool_Moegirl
     val Tool_Schedule: ImageVector get() = Ic_Tool_Schedule
     val Tool_Todo: ImageVector get() = Ic_Tool_Todo
+    val Tool_Vercel: ImageVector get() = Ic_Tool_Vercel
     val Tool_Video: ImageVector get() = Ic_Tool_Video
     val Tool_WebGrab: ImageVector get() = Ic_Tool_WebGrab
     val Layout: ImageVector get() = Ic_Layout

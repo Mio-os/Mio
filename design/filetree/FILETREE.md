@@ -3909,8 +3909,12 @@ Mio/  (D:\Mine\MineChat)
 │           │           ├── Ic_Tool_Browser.kt        · 工具·浏览器（地球经纬线，24×24 线性风格；AppIcons.Tool_Browser）
 │           │           ├── Ic_Tool_Device.kt         · 工具·设备控制（手机设备轮廓，24×24 线性风格；AppIcons.Tool_Device）
 │           │           ├── Ic_Tool_Goal.kt           · 工具·长期目标（同心靶心，24×24 线性风格；AppIcons.Tool_Goal）
+│           │           ├── Ic_Tool_Google.kt         · 工具·谷歌搜索（字母 G 线性轮廓，24×24 线性风格；AppIcons.Tool_Google）
+│           │           ├── Ic_Tool_Hanime.kt         · 工具·Hanime1（胶片双格与播放三角，24×24 线性风格；AppIcons.Tool_Hanime）
+│           │           ├── Ic_Tool_Moegirl.kt        · 工具·萌娘百科（百科书本，24×24 线性风格；AppIcons.Tool_Moegirl）
 │           │           ├── Ic_Tool_Schedule.kt       · 工具·定时任务（时钟圆盘与指针，24×24 线性风格；AppIcons.Tool_Schedule）
 │           │           ├── Ic_Tool_Todo.kt           · 工具·待办清单（勾选与条目线，24×24 线性风格；AppIcons.Tool_Todo）
+│           │           ├── Ic_Tool_Vercel.kt         · 工具·Vercel AI Gateway（等腰三角线性图标，24×24 线性风格；AppIcons.Tool_Vercel）
 │           │           ├── Ic_Tool_Video.kt          · 工具·视频生成（圆角播放框，24×24 线性风格；AppIcons.Tool_Video）
 │           │           ├── Ic_Tool_WebGrab.kt        · 工具·网页抓取（网页框与提取箭头，24×24 线性风格；AppIcons.Tool_WebGrab）
 │           │           ├── Ic_Settings_Flow.kt       · 设置·流程图（#65 M0：上节点 + 分叉连线 + 双下节点，stroke 1.5 圆头自绘〔PathBuilder.roundedRect 私有扩展〕；设置›功能配置›流程图入口 + 聊天配置区「执行模式」tile + AppIcons.Settings_Flow）
