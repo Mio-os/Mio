@@ -19,8 +19,9 @@
     <!-- 世界书·详情 -->
     <string name="worldbook_detail_title">世界书详情</string>
     <string name="worldbook_section_entries">条目</string>
+    <string name="worldbook_tab_config">配置</string>
     <string name="worldbook_add_entry">添加条目</string>
-    <string name="worldbook_entries_empty">暂无条目，点击下方按钮添加</string>
+    <string name="worldbook_entries_empty">暂无条目，点击右上角 + 添加</string>
     <string name="worldbook_entry_untitled">未命名条目</string>
     <string name="worldbook_entry_subtitle_constant">始终激活 · 顺序 %1$d</string>
     <string name="worldbook_entry_subtitle_keys">%1$d 个关键字 · 顺序 %2$d</string>
