@@ -1,18 +1,26 @@
 package com.mine.mio.feature.tools
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.CardGroupScope
 import com.mine.mio.core.designsystem.component.EntityIcon
@@ -20,15 +28,39 @@ import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.domain.tool.ADVANCED_IMAGE_TOOL_ID
+import com.mine.mio.core.domain.tool.AGENT_TOOL_ID
+import com.mine.mio.core.domain.tool.APP_CONFIG_TOOL_ID
+import com.mine.mio.core.domain.tool.BROWSER_TOOL_ID
+import com.mine.mio.core.domain.tool.CONTEXT_VIEW_TOOL_ID
+import com.mine.mio.core.domain.tool.DEVICE_TOOL_ID
+import com.mine.mio.core.domain.tool.GOAL_TOOL_ID
 import com.mine.mio.core.domain.tool.GOOGLE_TOOL_ID
+import com.mine.mio.core.domain.tool.IMAGE_TOOL_ID
+import com.mine.mio.core.domain.tool.INTERACTION_TOOL_ID
+import com.mine.mio.core.domain.tool.JOB_TOOL_ID
+import com.mine.mio.core.domain.tool.KNOWLEDGE_TOOL_ID
+import com.mine.mio.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.mio.core.domain.tool.MOEGIRL_TOOL_ID
+import com.mine.mio.core.domain.tool.READ_IMAGE_TOOL_ID
+import com.mine.mio.core.domain.tool.SCHEDULE_TOOL_ID
+import com.mine.mio.core.domain.tool.SEARCH_TOOL_ID
+import com.mine.mio.core.domain.tool.SESSION_TOOL_ID
+import com.mine.mio.core.domain.tool.SKILL_TOOL_ID
+import com.mine.mio.core.domain.tool.TODO_TOOL_ID
 import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.domain.tool.VIDEO_TOOL_ID
+import com.mine.mio.core.domain.tool.WEBGRAB_TOOL_ID
 import com.mine.mio.core.domain.tool.WEB_SEARCH_TOOL_ID
+import com.mine.mio.core.domain.tool.WORKENV_TOOL_ID
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+
+private val toolBadgeSize = 32.dp
+private val toolBadgeIconSize = 18.dp
 
 // 本地工具内容体：供 ToolsHubScreen「本地工具」页签消费，按工具类型分组展示。
 @Composable
@@ -67,7 +99,7 @@ private fun ToolSetGroup(title: String, groupIds: List<String>, onToolSetClick: 
 private fun CardGroupScope.toolSetItem(groupId: String, onClick: (String) -> Unit) {
     item(
         onClick = { onClick(groupId) },
-        leadingContent = { EntityIcon(name = toolSetDisplayName(groupId)) },
+        leadingContent = { ToolSetLeadingIcon(groupId = groupId) },
         headlineContent = { Text(toolSetDisplayName(groupId)) },
         supportingContent = { toolSetSubtitle(groupId)?.let { Text(it) } },
         trailingContent = {
@@ -76,6 +108,54 @@ private fun CardGroupScope.toolSetItem(groupId: String, onClick: (String) -> Uni
             }
         },
     )
+}
+
+@Composable
+private fun ToolSetLeadingIcon(groupId: String) {
+    val vector = toolSetVectorIcon(groupId)
+    if (vector != null) {
+        Box(
+            modifier = Modifier
+                .size(toolBadgeSize)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = vector,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(toolBadgeIconSize),
+            )
+        }
+    } else {
+        EntityIcon(name = toolSetDisplayName(groupId))
+    }
+}
+
+private fun toolSetVectorIcon(groupId: String): ImageVector? = when (groupId) {
+    WEB_SEARCH_TOOL_ID -> AppIcons.Search
+    WEBGRAB_TOOL_ID -> AppIcons.Tool_WebGrab
+    KNOWLEDGE_TOOL_ID -> AppIcons.Settings_Knowledge
+    WORKENV_TOOL_ID -> AppIcons.Settings_WorkEnv
+    IMAGE_TOOL_ID -> AppIcons.Composer_Image
+    ADVANCED_IMAGE_TOOL_ID -> AppIcons.Home_Generation
+    READ_IMAGE_TOOL_ID -> AppIcons.Settings_Render
+    VIDEO_TOOL_ID -> AppIcons.Tool_Video
+    MEMORY_TOOL_ID -> AppIcons.Settings_Memory
+    SKILL_TOOL_ID -> AppIcons.Settings_Skill
+    AGENT_TOOL_ID -> AppIcons.Agent
+    SESSION_TOOL_ID -> AppIcons.Chat_Text
+    CONTEXT_VIEW_TOOL_ID -> AppIcons.Workenv_Info
+    JOB_TOOL_ID -> AppIcons.Chat_Task
+    INTERACTION_TOOL_ID -> AppIcons.Settings_Ui
+    GOAL_TOOL_ID -> AppIcons.Tool_Goal
+    TODO_TOOL_ID -> AppIcons.Tool_Todo
+    SCHEDULE_TOOL_ID -> AppIcons.Tool_Schedule
+    SEARCH_TOOL_ID -> AppIcons.History
+    DEVICE_TOOL_ID -> AppIcons.Tool_Device
+    BROWSER_TOOL_ID -> AppIcons.Tool_Browser
+    APP_CONFIG_TOOL_ID -> AppIcons.Settings_Config
+    else -> null
 }
 
 @Preview(showBackground = true)
