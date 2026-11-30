@@ -877,7 +877,8 @@ Mio/  (D:\Mine\MineChat)
 │           │   │   ├── PluginInfoSection.kt · 插件元数据分组（版本、随包技能 + 三档语义着色 `FlowRow` 权限标签卡）。
 │           │   │   ├── KnowledgeBindDialog.kt · 助手和会话的知识库选择器。
 │           │   │   ├── WorkEnvBindDialog.kt · 工作区选择及会话项目上下文配置。
-│           │   │   ├── WorkspaceDirectorySheet.kt · 可视化工作目录选择面板（三端快捷根、目录树浏览、新建文件夹与 Android 全文件访问授权入口）。
+│           │   │   ├── WorkspaceDirectoryPanel.kt · 内嵌 `MorphPopup` 的工作目录选择面板（同窗平滑扩充、目录列表、新建文件夹与恢复默认）。
+│           │   │   ├── WorkspaceDirectoryPath.kt · 目录面包屑解析与路径栏、最长前缀根切换条、Android 授权横幅与新建目录弹窗。
 │           │   │   ├── WorkspaceSourcesDialog.kt · 项目规则、技能来源和发现诊断
 │           │   │   ├── ImageModelBindDialog.kt · 助手和会话的生图模型选择器。
 │           │   ├── navigation/ToolsRoute.kt · 工具集合、工具组详情、凭据设置、MCP、助手常驻工具与插件详情导航键。
@@ -898,6 +899,7 @@ Mio/  (D:\Mine\MineChat)
 │               ├── McpServerDetailViewModelTest.kt · 覆盖配置保存、启停、工具发现、记录已删除时拨动开关和删除操作。
 │               ├── McpHeadersTest.kt · MCP 请求头 JSON/键值双向编解码与 VM 增改删同步单测。
 │               ├── HanimeSettingsViewModelTest.kt · Cookie 防抖单测 3 例（虚拟时钟 500ms）：回填 / 499ms 未落 / 连改只落末值
+│               ├── component/WorkspaceDirectoryPathTest.kt · 面包屑分段解析、最长前缀根匹配与单树隐藏切换条单测。
 │               └── ToolsLayoutTestFakes.kt · 布局测试共用假件（SessionRepository 含 sessionIdsOfAssistant 空表〔2026-11-03 接口成员〕/ SelectionStore / 各 VM 依赖替身 + 装配函数）
 │   ├── netcapture/                  · 网络抓包调试（namespace com.mine.mio.feature.netcapture）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（额外依赖 activity-compose：SAF 导出）

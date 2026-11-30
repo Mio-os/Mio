@@ -1,12 +1,10 @@
 package com.mine.mio.feature.chat.composer
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,8 +64,7 @@ private val slashPillHorizontal = 7.dp
 private val slashPillVertical = 2.dp
 private val slashCountHorizontal = 6.dp
 private val slashCountVertical = 1.dp
-private const val slashEnterMillis = 160
-private const val slashExitMillis = 120
+private const val slashEnterMillis = 120
 
 // 草稿斜杠查询解析结果：仅当文本以 `/` 开头且为单行时激活命令匹配。
 internal data class SlashDraftQuery(
@@ -126,15 +123,14 @@ internal fun SlashCommandPopup(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(slashEnterMillis, easing = FastOutSlowInEasing)) +
-            slideInVertically(tween(slashEnterMillis, easing = FastOutSlowInEasing)) { it / 4 },
-        exit = fadeOut(tween(slashExitMillis, easing = FastOutSlowInEasing)) +
-            slideOutVertically(tween(slashExitMillis, easing = FastOutSlowInEasing)) { it / 4 },
+        enter = fadeIn(tween(slashEnterMillis, easing = FastOutSlowInEasing)),
+        exit = ExitTransition.None,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = ComposerDimens.barMargin)
             .padding(bottom = slashPanelBottomGap),
     ) {
+        if (matched.isEmpty()) return@AnimatedVisibility
         Column(
             modifier = Modifier
                 .fillMaxWidth()

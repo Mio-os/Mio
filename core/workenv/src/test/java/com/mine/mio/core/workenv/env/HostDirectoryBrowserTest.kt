@@ -35,6 +35,7 @@ class HostDirectoryBrowserTest {
         assertEquals(HostDirectoryPathPolicy.normalizeDisplay(userWorkspace.canonicalFile), roots.defaultPath)
         assertTrue(roots.hostAccessGranted)
         assertTrue(roots.roots.any { it.isDefault && it.path == roots.defaultPath })
+        assertFalse(roots.roots.any { it.id == "host_home" || it.id == "host_root" })
 
         val listing = repo.listDirectories("", "")
         assertEquals(roots.defaultPath, listing.currentPath)

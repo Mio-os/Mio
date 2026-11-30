@@ -27,6 +27,7 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.background.BackgroundCenterPillSlot
@@ -49,9 +50,10 @@ internal val chatTopBarFloatingHeight: Dp = topBarCircleSize + topBarCircleTopIn
 internal fun ChatTopBar(
     composer: ComposerBindings,
     effectiveConfig: SessionConfig?,
+    configOwner: SessionConfigOwner?,
     onMenuClick: () -> Unit,
     onNewChatClick: () -> Unit,
-    view: SessionView, select: (SessionView) -> Unit, editDirectory: () -> Unit,
+    view: SessionView, select: (SessionView) -> Unit,
     onOpenSubagent: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -72,7 +74,7 @@ internal fun ChatTopBar(
     ) {
         Row(Modifier.height(topBarCircleSize).surface(surfaceStyle, RoundedCornerShape(topBarPillCornerRadius), hazeState)) {
             ChatTopBarPillButton(AppIcons.Chat_Menu, stringResource(R.string.chat_open_menu), onMenuClick)
-            SessionViewMenu(view, select, composer, effectiveConfig, editDirectory) { open ->
+            SessionViewMenu(view, select, composer, effectiveConfig, configOwner) { open ->
                 ChatTopBarViewButton(view = view, onClick = open)
             }
         }

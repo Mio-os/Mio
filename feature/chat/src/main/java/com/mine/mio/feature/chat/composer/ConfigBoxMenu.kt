@@ -98,6 +98,7 @@ internal fun ConfigBoxMenus(
         modifier = modifier,
         hideAnchorWhileOpen = true,
         cornerRadius = configMenuCorner,
+        animateSizeChanges = true,
         surfaceStyle = surfaceStyle,
         hazeState = hazeState,
         anchor = anchor,

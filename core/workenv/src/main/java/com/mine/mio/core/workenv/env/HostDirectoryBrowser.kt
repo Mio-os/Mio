@@ -177,19 +177,8 @@ internal object HostDirectoryBrowser {
             return
         }
         if (!allowDirect) return
-        val home = System.getProperty("user.home")?.takeIf { it.isNotBlank() }
-            ?.let { runCatching { File(it).canonicalFile }.getOrNull() }
-            ?.takeIf { it.isDirectory && it.canRead() }
-        if (home != null) {
-            val homePath = HostDirectoryPathPolicy.normalizeDisplay(home)
-            if (homePath != defaultPath) {
-                list += HostDirectoryRoot(
-                    id = "host_home",
-                    label = if (isWindows) "用户目录" else "主目录",
-                    path = homePath,
-                )
-            }
-        }
+        // Linux / macOS 共用同一棵根目录树，面包屑路径栏已支持从 `/` 起逐级直达，不再平铺多余的「主目录」「根目录」标签；
+        // 仅 Windows 多盘符属于互相独立的目录树，提供盘符快速切换。
         if (isWindows) {
             File.listRoots().orEmpty()
                 .filter { it.isDirectory && it.canRead() }
@@ -204,15 +193,6 @@ internal object HostDirectoryBrowser {
                         )
                     }
                 }
-        } else {
-            val fsRoot = File("/")
-            if (fsRoot.isDirectory && fsRoot.canRead() && list.none { it.path == "/" }) {
-                list += HostDirectoryRoot(
-                    id = "host_root",
-                    label = "根目录 (/)",
-                    path = "/",
-                )
-            }
         }
     }
 

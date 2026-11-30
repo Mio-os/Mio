@@ -83,8 +83,8 @@ fun AppNavHost(
                 LocalSharedTransitionScope provides this@SharedTransitionLayout,
                 LocalHomeZoomAnchor provides homeAnchor,
                 LocalEditorSessions provides editorSessions,
-                com.mine.mio.feature.chat.navigation.LocalSessionDirectoryEditor provides { owner, dismiss ->
-                    SessionDirectorySlot(owner, dismiss)
+                com.mine.mio.feature.chat.navigation.LocalSessionDirectoryEditor provides { owner, onBack, dismiss ->
+                    SessionDirectorySlot(owner, onBack, dismiss)
                 },
             ) {
                 AppNavDisplay(

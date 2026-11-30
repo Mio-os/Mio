@@ -4,4 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.mine.mio.core.domain.session.SessionConfigOwner
 
-val LocalSessionDirectoryEditor = staticCompositionLocalOf<@Composable (SessionConfigOwner, () -> Unit) -> Unit> { { _, _ -> } }
+val LocalSessionDirectoryEditor = staticCompositionLocalOf<@Composable (SessionConfigOwner, () -> Unit, () -> Unit) -> Unit> {
+    { _, _, _ -> }
+}

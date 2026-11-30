@@ -159,7 +159,9 @@ class McpServerDetailViewModelTest {
         vm.onNameChange("新名")
         vm.onTransportChange(McpTransport.HTTP)
         vm.onUrlChange("https://new")
-        vm.onHeadersChange("""{"k":"v"}""")
+        val headerId = vm.uiState.value.headers.single().id
+        vm.onHeaderKeyChange(headerId, "k")
+        vm.onHeaderValueChange(headerId, "v")
         assertTrue(vm.onSave())
         advanceUntilIdle()
         val saved = repo.upserts.single()
