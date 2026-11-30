@@ -12,7 +12,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -20,9 +19,6 @@ import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
-import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginPermissionTier
 import com.mine.mio.feature.tools.R
@@ -86,29 +82,23 @@ internal fun PluginInfoSection(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PluginPermissionsCard(permissions: List<PluginPermission>) {
-    val shape = RoundedCornerShape(Dimens.cardGroupCorner)
-    Surface(
-        shape = shape,
-        color = Color.Transparent,
-        modifier = Modifier
-            .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerLow), shape),
+    // 权限标签直接以分组标题 + 流式胶囊呈现，不套独立暗色气泡
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
-        Column(
-            modifier = Modifier.padding(Dimens.spacingL),
+        Text(
+            text = stringResource(R.string.tools_plugin_install_permissions_label),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = Dimens.cardGroupTitleStart),
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+            modifier = Modifier.padding(horizontal = Dimens.cardGroupTitleStart),
         ) {
-            Text(
-                text = stringResource(R.string.tools_plugin_install_permissions_label),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-            ) {
-                permissions.forEach { perm -> PermissionTierPill(perm) }
-            }
+            permissions.forEach { perm -> PermissionTierPill(perm) }
         }
     }
 }

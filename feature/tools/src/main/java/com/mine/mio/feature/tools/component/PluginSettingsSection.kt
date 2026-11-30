@@ -13,7 +13,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,7 +86,7 @@ private fun PluginTextSettingsCard(
         color = Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerLow), shape),
+            .surface(solidStyle(SchemeColorSlot.SurfaceBright), shape),
     ) {
         Column(
             modifier = Modifier.padding(Dimens.spacingL),
@@ -112,29 +111,15 @@ private fun PluginTextSettingField(
     secret: Boolean,
     onValueChange: (String) -> Unit,
 ) {
-    var revealed by remember(spec.key) { mutableStateOf(false) }
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-        EditorTextField(
-            label = spec.displayLabel,
-            value = value,
-            onValueChange = onValueChange,
-            minLines = 1,
-            maxLines = 1,
-            visualTransformation = if (secret && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
-            supportingText = spec.description.takeIf { it.isNotBlank() },
-        )
-        if (secret) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { revealed = !revealed }) {
-                    Text(
-                        stringResource(
-                            if (revealed) R.string.tools_plugin_secret_hide else R.string.tools_plugin_secret_show,
-                        ),
-                    )
-                }
-            }
-        }
-    }
+    EditorTextField(
+        label = spec.displayLabel,
+        value = value,
+        onValueChange = onValueChange,
+        minLines = 1,
+        maxLines = 1,
+        visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+        supportingText = spec.description.takeIf { it.isNotBlank() },
+    )
 }
 
 @Composable
@@ -163,11 +148,12 @@ private fun PluginOptionSettingsGroup(
             } else {
                 val options = pickerOptionsFor(spec, assistants, sessions)
                 val boundLabel = options.firstOrNull { it.id == current }?.label ?: current.takeIf { it.isNotBlank() }
+                val isBindingRow = spec.type == PluginSettingType.ASSISTANT || spec.type == PluginSettingType.SESSION
                 item(
                     onClick = { activePicker = spec },
                     onLongClick = if (current.isNotBlank()) ({ onSettingChange(spec.key, "", true) }) else null,
                     headlineContent = { Text(spec.displayLabel) },
-                    supportingContent = spec.description.takeIf { it.isNotBlank() }?.let { { Text(it) } },
+                    supportingContent = if (isBindingRow) null else spec.description.takeIf { it.isNotBlank() }?.let { { Text(it) } },
                     trailingContent = { PickerValueTrailing(boundLabel) },
                 )
             }
