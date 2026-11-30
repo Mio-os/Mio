@@ -11,9 +11,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -142,6 +144,11 @@ private fun HomeTokenHero(
         HomeRange.All -> stringResource(R.string.home_stats_all_usage)
     }
 
+    val inputColor = MaterialTheme.colorScheme.primary
+    val outputColor = MaterialTheme.colorScheme.secondary
+    val cacheColor = MaterialTheme.colorScheme.tertiary
+    val cachePct = (metrics.cacheHitRate * 100f).roundToInt()
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -151,29 +158,60 @@ private fun HomeTokenHero(
             .padding(horizontal = heroPadH, vertical = heroPadV),
         verticalArrangement = Arrangement.spacedBy(heroGap),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.textColors.secondary,
-            )
-            Row(verticalAlignment = Alignment.Bottom) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
-                    text = metrics.totalTokens.compactNumber(),
-                    style = MaterialTheme.typography.displaySmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.textColors.link,
-                )
-                Spacer(Modifier.width(heroUnitGap))
-                Text(
-                    text = stringResource(R.string.home_stats_token_unit),
+                    text = title,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.textColors.secondary,
-                    modifier = Modifier.padding(bottom = heroUnitBaseline),
+                )
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = metrics.totalTokens.compactNumber(),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.textColors.link,
+                    )
+                    Spacer(Modifier.width(heroUnitGap))
+                    Text(
+                        text = stringResource(R.string.home_stats_token_unit),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.textColors.secondary,
+                        modifier = Modifier.padding(bottom = heroUnitBaseline),
+                    )
+                }
+            }
+            if (metrics.cachedTokens > 0L) {
+                Text(
+                    text = stringResource(R.string.home_stats_cache_hit, cachePct),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.textColors.primary,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.72f))
+                        .border(borderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        TokenCompositionBar(
+            input = metrics.promptTokens,
+            output = metrics.completionTokens,
+            cached = metrics.cachedTokens,
+            inputColor = inputColor,
+            outputColor = outputColor,
+            cacheColor = cacheColor,
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -181,14 +219,15 @@ private fun HomeTokenHero(
             TokenSubColumn(
                 label = stringResource(R.string.home_stats_input),
                 value = metrics.promptTokens.compactNumber(),
+                dotColor = inputColor,
                 modifier = Modifier.weight(1f),
             )
             TokenSubColumn(
                 label = stringResource(R.string.home_stats_output),
                 value = metrics.completionTokens.compactNumber(),
+                dotColor = outputColor,
                 modifier = Modifier.weight(1f),
             )
-            val cachePct = (metrics.cacheHitRate * 100f).roundToInt()
             val cacheText = if (metrics.cachedTokens > 0L) {
                 "${metrics.cachedTokens.compactNumber()} (${cachePct}%)"
             } else {
@@ -197,8 +236,41 @@ private fun HomeTokenHero(
             TokenSubColumn(
                 label = stringResource(R.string.home_stats_cache),
                 value = cacheText,
+                dotColor = cacheColor,
                 modifier = Modifier.weight(1f),
             )
+        }
+    }
+}
+
+@Composable
+private fun TokenCompositionBar(
+    input: Long,
+    output: Long,
+    cached: Long,
+    inputColor: Color,
+    outputColor: Color,
+    cacheColor: Color,
+) {
+    val total = (input + output + cached).coerceAtLeast(0L)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.8f)),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (total > 0L) {
+            if (input > 0L) {
+                Box(Modifier.weight(input.toFloat()).fillMaxHeight().background(inputColor))
+            }
+            if (output > 0L) {
+                Box(Modifier.weight(output.toFloat()).fillMaxHeight().background(outputColor))
+            }
+            if (cached > 0L) {
+                Box(Modifier.weight(cached.toFloat()).fillMaxHeight().background(cacheColor))
+            }
         }
     }
 }
@@ -207,18 +279,30 @@ private fun HomeTokenHero(
 private fun TokenSubColumn(
     label: String,
     value: String,
+    dotColor: Color,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.textColors.secondary,
-            maxLines = 1,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(dotColor),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.textColors.secondary,
+                maxLines = 1,
+            )
+        }
         Text(
             text = value,
             style = MaterialTheme.typography.titleSmall,

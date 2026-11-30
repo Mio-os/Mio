@@ -1,3 +1,13 @@
+## 2026-11-30 · 主页看板精修与「每日趋势」30天挤压修复
+
+- **修复**：[HomeDailyChartCard.kt](file:///d:/Mine/MineChat/feature/home/src/main/java/com/mine/mio/feature/home/component/HomeDailyChartCard.kt) 标题行左侧加 `weight(1f)` 并将选中日读数独立下移为摘要行（左：日期与数值，右：日均），同时为 `MiniSwitchOption` 补上 `softWrap = false`，根治切换 `Token` 时「30天」被挤成「3天」的问题。
+- **精修**：
+  - [HomeDailyChartCard.kt](file:///d:/Mine/MineChat/feature/home/src/main/java/com/mine/mio/feature/home/component/HomeDailyChartCard.kt)：新增最大值刻度标签、日均虚线参考线、选中柱垂线与圆点指示、切换过渡动画及水平滑动选柱交互。
+  - [HomeStatsPanel.kt](file:///d:/Mine/MineChat/feature/home/src/main/java/com/mine/mio/feature/home/component/HomeStatsPanel.kt)：Hero 右上角补齐缓存命中率胶囊，新增输入/输出/缓存 3 段式比例条及对应色点。
+  - [HomeBreakdownCard.kt](file:///d:/Mine/MineChat/feature/home/src/main/java/com/mine/mio/feature/home/component/HomeBreakdownCard.kt)：排行行右侧补充占比百分比，Top 1 与其余项进度条拉开主次透明度。
+  - [HomeAppInfoCard.kt](file:///d:/Mine/MineChat/feature/home/src/main/java/com/mine/mio/feature/home/component/HomeAppInfoCard.kt)：磁贴图标统一收进轻量圆形底托。
+- **验证**：`.\gradlew.bat lineGate :feature:home:compileDebugKotlin :app:compileDebugKotlin --console=plain` 通过。
+
 ## 2026-11-30 · 侧边栏会话切换时机优化（130ms 并行抢跑切壳）
 
 - **改动**：调整 [ChatScreen.kt](file:///d:/Mine/MineChat/feature/chat/src/main/java/com/mine/mio/feature/chat/ChatScreen.kt) 侧边栏 `onSessionClick` 逻辑，由原来的串行等待 `drawerState.close()` 完全结束改为：`viewModel.prefetchSession(id)` 与 `scope.launch { drawerState.close() }` 并行执行，通过 `withTimeoutOrNull(130L) { closeJob.join() }` 在抽屉收起约 130ms 后触发 `viewModel.onSessionSelect(id)`，兼顾切换响应速度与避免第 0 帧动画撞针。

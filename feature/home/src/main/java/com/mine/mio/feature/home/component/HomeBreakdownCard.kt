@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.mine.mio.core.designsystem.component.BrandIconType
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityIcon
@@ -125,10 +126,12 @@ private fun AssistantBreakdownList(
         return
     }
     val maxTokens = items.maxOf { it.totalTokens }.coerceAtLeast(1L)
+    val sumTokens = items.sumOf { it.totalTokens }.coerceAtLeast(1L)
     val visible = if (expanded) items else items.take(DefaultVisibleLimit)
     Column(verticalArrangement = Arrangement.spacedBy(breakdownRowGap)) {
-        visible.forEach { item ->
+        visible.forEachIndexed { index, item ->
             val ratio = (item.totalTokens.toFloat() / maxTokens.toFloat()).coerceIn(0f, 1f)
+            val pct = ((item.totalTokens * 100.0) / sumTokens).roundToInt().coerceIn(0, 100)
             BreakdownItemRow(
                 leading = {
                     EntityIcon(
@@ -143,8 +146,9 @@ private fun AssistantBreakdownList(
                     item.totalMessages.compactNumber(),
                     item.requestCount.compactNumber(),
                 ),
-                value = item.totalTokens.compactNumber(),
+                value = stringResource(R.string.home_breakdown_value_pct, item.totalTokens.compactNumber(), pct),
                 ratio = ratio,
+                isTop = index == 0,
             )
         }
         if (items.size > DefaultVisibleLimit) {
@@ -167,6 +171,7 @@ private fun ModelBreakdownList(
         return
     }
     val maxTokens = items.maxOf { it.totalTokens }.coerceAtLeast(1L)
+    val sumTokens = items.sumOf { it.totalTokens }.coerceAtLeast(1L)
     val visible = if (expanded) items else items.take(DefaultVisibleLimit)
     val iconStyle = EntityIconStyle(
         size = breakdownIconSize,
@@ -175,8 +180,9 @@ private fun ModelBreakdownList(
         background = EntityIconBackground.SurfaceBright,
     )
     Column(verticalArrangement = Arrangement.spacedBy(breakdownRowGap)) {
-        visible.forEach { item ->
+        visible.forEachIndexed { index, item ->
             val ratio = (item.totalTokens.toFloat() / maxTokens.toFloat()).coerceIn(0f, 1f)
+            val pct = ((item.totalTokens * 100.0) / sumTokens).roundToInt().coerceIn(0, 100)
             val reqMeta = stringResource(R.string.home_breakdown_req_only, item.requestCount.compactNumber())
             val subtitle = if (item.displayName.isNotBlank() && item.displayName != item.modelWireId) {
                 "${item.displayName} · $reqMeta"
@@ -194,8 +200,9 @@ private fun ModelBreakdownList(
                 // 严格以请求用模型 ID（wireId）为主标题
                 title = item.modelWireId,
                 subtitle = subtitle,
-                value = item.totalTokens.compactNumber(),
+                value = stringResource(R.string.home_breakdown_value_pct, item.totalTokens.compactNumber(), pct),
                 ratio = ratio,
+                isTop = index == 0,
             )
         }
         if (items.size > DefaultVisibleLimit) {
@@ -211,7 +218,13 @@ private fun BreakdownItemRow(
     subtitle: String,
     value: String,
     ratio: Float,
+    isTop: Boolean,
 ) {
+    val barColor = if (isTop) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.58f)
+    }
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -263,7 +276,7 @@ private fun BreakdownItemRow(
                         .fillMaxWidth(ratio.coerceAtLeast(0.03f))
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
+                        .background(barColor),
                 )
             }
         }
