@@ -1,3 +1,9 @@
+## 2026-11-30 · 去除 ValuePill 黑框底色，颜色模式升级为紧凑三态图标滑块
+
+- **公共行尾值指示器**（[ValuePill.kt](file:///d:/Mine/MineChat/core/designsystem/src/main/java/com/mine/mio/core/designsystem/component/ValuePill.kt)）：去掉原有 `SurfaceContainerHigh` 实心底框，改为无框主题色短文本 + 轻右箭头 `Chevron_Right`，全仓外观设置、全局配置、压缩设置、记忆提取设置 5 处调用同步生效。
+- **颜色模式胶囊**（[ColorModeChip.kt](file:///d:/Mine/MineChat/feature/settings/src/main/java/com/mine/mio/feature/settings/component/ColorModeChip.kt)）：保留原公共枚举滑动件 `SlideSelectChip.kt` 不删，`ColorModeChip` 升级为 `102dp × 32dp` 紧凑三态图标分段滑块（浅色 / 跟随系统 / 深色），采用高阻尼弹簧（`dampingRatio = 0.88f, stiffness = 520f`）支持点选直达与左右轻滑。
+- **验证**：`.\gradlew.bat lineGate :core:designsystem:compileDebugKotlin :feature:settings:compileDebugKotlin :app:compileDebugKotlin --console=plain` 通过。
+
 ## 2026-11-30 · 主页看板精修与「每日趋势」30天挤压修复
 
 - **修复**：[HomeDailyChartCard.kt](file:///d:/Mine/MineChat/feature/home/src/main/java/com/mine/mio/feature/home/component/HomeDailyChartCard.kt) 标题行左侧加 `weight(1f)` 并将选中日读数独立下移为摘要行（左：日期与数值，右：日均），同时为 `MiniSwitchOption` 补上 `softWrap = false`，根治切换 `Token` 时「30天」被挤成「3天」的问题。
