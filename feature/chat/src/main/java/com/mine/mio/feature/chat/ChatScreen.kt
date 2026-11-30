@@ -45,6 +45,7 @@ import com.mine.mio.feature.chat.voice.rememberVoiceInputWiring
 import com.mine.mio.feature.chat.notify.rememberChatNotificationGate
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -203,9 +204,14 @@ fun ChatScreen(
                 if (id == uiState.sessionId) scope.launch { drawerState.close() }
                 else if (onSessionSelect != null) { onSessionSelect(id); scope.launch { drawerState.close() } }
                 else {
+                    // 后台预取与抽屉收起并行，抽屉滑过主体（~130ms）即抢跑切壳，避开第 0 帧撞帧又消除等关完的迟钝感
                     viewModel.prefetchSession(id)
                     pendingSwitch[0]?.cancel()
-                    pendingSwitch[0] = scope.launch { drawerState.close(); viewModel.onSessionSelect(id) }
+                    val closeJob = scope.launch { drawerState.close() }
+                    pendingSwitch[0] = scope.launch {
+                        withTimeoutOrNull(130L) { closeJob.join() }
+                        viewModel.onSessionSelect(id)
+                    }
                 }
             },
         ) {
