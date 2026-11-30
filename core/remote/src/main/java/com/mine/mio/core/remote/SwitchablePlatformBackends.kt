@@ -107,6 +107,8 @@ class SwitchableAttachmentRepository(private val router: BackendRouter) : Attach
     private val cur get() = router.current.attachments
     override suspend fun retainExistingImages() = cur.retainExistingImages()
     override suspend fun sweepOrphans(keepYoungerThanMs: Long): Int = cur.sweepOrphans(keepYoungerThanMs)
+    override suspend fun storeDocument(fileName: String, input: InputStream) = cur.storeDocument(fileName, input)
+    override suspend fun listDocuments() = cur.listDocuments()
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -176,16 +178,16 @@ class SwitchablePluginStore(private val router: BackendRouter) : PluginStore {
         router.activeBackend.flatMapLatest { it.plugins.brokenPlugins }
             .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    override fun configValues(pluginId: String): Map<String, String> = cur.configValues(pluginId)
-    override fun setConfigValue(pluginId: String, key: String, value: String) = cur.setConfigValue(pluginId, key, value)
-    override fun stageFromZip(zipBytes: ByteArray): StagedPlugin = cur.stageFromZip(zipBytes)
-    override fun scanDevPlugins(): List<DevPlugin> = cur.scanDevPlugins()
-    override fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean): PluginManifest =
+    override suspend fun configValues(pluginId: String): Map<String, String> = cur.configValues(pluginId)
+    override suspend fun setConfigValue(pluginId: String, key: String, value: String) = cur.setConfigValue(pluginId, key, value)
+    override suspend fun stageFromZip(zipBytes: ByteArray): StagedPlugin = cur.stageFromZip(zipBytes)
+    override suspend fun scanDevPlugins(): List<DevPlugin> = cur.scanDevPlugins()
+    override suspend fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean): PluginManifest =
         cur.installFrom(stagingDir, existingToolNames, removeSource)
     override fun cancelStaged(staged: StagedPlugin) = cur.cancelStaged(staged)
-    override fun setEnabled(id: String, enabled: Boolean) = cur.setEnabled(id, enabled)
-    override fun setUiEnabled(id: String, enabled: Boolean) = cur.setUiEnabled(id, enabled)
-    override fun uninstall(id: String) = cur.uninstall(id)
+    override suspend fun setEnabled(id: String, enabled: Boolean) = cur.setEnabled(id, enabled)
+    override suspend fun setUiEnabled(id: String, enabled: Boolean) = cur.setUiEnabled(id, enabled)
+    override suspend fun uninstall(id: String) = cur.uninstall(id)
     override fun resolveUiAsset(pluginId: String, relativePath: String): File? = cur.resolveUiAsset(pluginId, relativePath)
     override suspend fun invokeUiAction(pluginId: String, fn: String, args: JsonObject): JsonElement =
         cur.invokeUiAction(pluginId, fn, args)

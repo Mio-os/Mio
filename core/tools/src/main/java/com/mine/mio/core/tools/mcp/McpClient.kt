@@ -1,5 +1,6 @@
 package com.mine.mio.core.tools.mcp
 
+import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.domain.tool.McpAppResource
 import com.mine.mio.core.domain.tool.McpOAuthCoordinator
 import com.mine.mio.core.domain.tool.McpProtocolMode
@@ -22,6 +23,7 @@ import okhttp3.OkHttpClient
 import java.io.File
 import java.io.InterruptedIOException
 import kotlin.coroutines.coroutineContext
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 internal data class McpToolsSnapshot(
     val tools: List<ToolDefinition>,
@@ -39,6 +41,7 @@ internal class McpClient(
     private val oauth: McpOAuthCoordinator = McpOAuthCoordinator.Noop,
     private val imageOutDir: File? = null,
     private val backgroundTasks: McpBackgroundTaskManager? = null,
+    private val media: MediaRepository? = null,
 ) {
     @Volatile private var session: McpSession? = null
     @Volatile var status: McpServerStatus = McpServerStatus()
@@ -47,7 +50,7 @@ internal class McpClient(
         private set
 
     private suspend fun resolvedHeaders(): Map<String, String> {
-        val custom = runCatching {
+        val custom = runSuspendCatching {
             if (server.headersJson.isBlank()) emptyMap()
             else json.parseToJsonElement(server.headersJson).obj()
                 ?.entries?.mapNotNull { (k, v) ->
@@ -75,7 +78,7 @@ internal class McpClient(
     // HTTP 自动协商：先探测 2026-07-28 无状态 server/discover，不支持则回退 2025-11-25 Streamable HTTP initialize。
     private suspend fun negotiateHttpSession(): McpSession {
         val stateless = StatelessHttpMcpSession(http, json, server.url, ::resolvedHeaders)
-        val discover = runCatching {
+        val discover = runSuspendCatching {
             withDeadline(INIT_TIMEOUT_MS, "连接服务器") {
                 stateless.request("server/discover", null, INIT_TIMEOUT_MS)
             }
@@ -188,13 +191,13 @@ internal class McpClient(
         val taskId = obj?.takeIf { it["resultType"]?.str() == "task" }?.get("taskId")?.str()
         if (taskId != null && background && backgroundTasks != null && call != null) {
             val serverLabel = status.serverName?.takeIf(String::isNotBlank) ?: server.name
-            val jobId = backgroundTasks.start(serverLabel, name, s, taskId, obj, timeoutMs, imageOutDir, call, notify)
+            val jobId = backgroundTasks.start(serverLabel, name, s, taskId, obj, timeoutMs, imageOutDir, call, notify, media)
             val tail = if (notify) "完成或失败后会自动通知本会话并返回结果；可继续其他工作，无其他工作时结束当前轮等待通知，不要反复查询。"
             else "此任务为静默后台作业，不自动通知；需要结果时用 job_output 按 job_id 读取，不要反复查询等待完成。"
             return ToolResultContent("已转入后台 MCP 作业 job_id=$jobId（工具：$name，远端任务：$taskId）。$tail")
         }
         val result = if (taskId != null) withDeadline(timeoutMs, "调用工具 $name") { pollMcpTaskWithAuth(taskId, obj, timeoutMs) } else initial
-        val parsed = McpResultParser.parseToolResult(result, imageOutDir)
+        val parsed = McpResultParser.parseToolResult(result, imageOutDir, media)
         val appPart = McpResultParser.parseMcpAppPart(server.id, name, mcpUi, arguments, result, parsed)
         return if (appPart != null) parsed.copy(mcpApp = appPart) else parsed
     }

@@ -46,6 +46,7 @@ class SkillListTool(private val repo: SkillRepository, private val projectSkills
         },
         source = ToolSource.LOCAL,
         group = SKILL_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -96,6 +97,7 @@ class SkillTool(
         },
         source = ToolSource.LOCAL,
         group = SKILL_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {

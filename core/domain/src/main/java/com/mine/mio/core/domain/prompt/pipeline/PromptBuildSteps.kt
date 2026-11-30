@@ -38,6 +38,7 @@ internal fun macroContextOf(d: PipelineCard, config: PipelineConfig) = MacroCont
     skillCatalog = config.skillCatalog,
     // {{hasTool::*}} 门禁取值源 = 当步真实工具表（ChatGenerationRunner 每步现取后下传）
     toolNames = config.toolNames,
+    extraMacros = config.extraMacros,
 )
 
 // 卡字段各自过一遍宏（nz 后 strip 非空才 apply）。

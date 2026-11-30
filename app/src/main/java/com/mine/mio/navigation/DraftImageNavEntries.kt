@@ -8,9 +8,12 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.NavDisplay
+import com.mine.mio.feature.chat.attachments.ChatFileViewerScreen
 import com.mine.mio.feature.chat.attachments.DraftImagePreviewScreen
 import com.mine.mio.feature.chat.attachments.DraftImagePreviewSnapshot
+import com.mine.mio.feature.chat.attachments.LocalOpenChatFile
 import com.mine.mio.feature.chat.attachments.LocalOpenDraftImagePreview
+import com.mine.mio.feature.chat.navigation.ChatFileViewerRoute
 import com.mine.mio.feature.chat.navigation.DraftImagePreviewRoute
 
 @Composable
@@ -28,8 +31,19 @@ internal fun DraftImageSourceBridge(
             }
         }
     }
+    val onOpenFile: (String, String) -> Unit = remember(backStack, source) {
+        { path: String, displayName: String ->
+            if (backStack.lastOrNull() == source) {
+                backStack.add(ChatFileViewerRoute(path = path, displayName = displayName))
+            }
+        }
+    }
     SharedTransitionBridge {
-        CompositionLocalProvider(LocalOpenDraftImagePreview provides onOpen, content = content)
+        CompositionLocalProvider(
+            LocalOpenDraftImagePreview provides onOpen,
+            LocalOpenChatFile provides onOpenFile,
+            content = content,
+        )
     }
 }
 
@@ -55,5 +69,12 @@ internal fun EntryProviderScope<NavKey>.draftImagePreviewEntry(
                 onBack = { if (backStack.lastOrNull() == route) backStack.removeLastOrNull() },
             )
         }
+    }
+    entry<ChatFileViewerRoute> { route ->
+        ChatFileViewerScreen(
+            path = route.path,
+            displayName = route.displayName,
+            onBack = { if (backStack.lastOrNull() == route) backStack.removeLastOrNull() },
+        )
     }
 }

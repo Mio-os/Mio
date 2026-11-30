@@ -43,6 +43,28 @@ class AndroidJsSandboxEngine(
     @Volatile
     private var sandbox: JavaScriptSandbox? = null
 
+    private val pool = AndroidJsSandboxPool(
+        ensureSandbox = ::ensureSandbox,
+        createIsolate = ::createIsolate,
+        invalidateSandbox = ::invalidateSandbox,
+        awaitEval = { isolate, code -> isolate.evaluateJavaScriptAsync(code).awaitFuture() },
+        directExecutor = directExecutor,
+        maxHeapSizeBytes = maxHeapSizeBytes,
+        maxReturnSizeBytes = maxReturnSizeBytes,
+    )
+
+    override suspend fun executePooled(
+        key: PluginSandboxKey,
+        script: String,
+        scriptName: String,
+        bridges: Map<String, PluginBridge>,
+        preamble: String?,
+        entryExpression: String,
+        timeoutMs: Long,
+    ): String? = pool.executePooled(key, script, scriptName, bridges, preamble, entryExpression, timeoutMs)
+
+    override fun evict(pluginId: String) = pool.evict(pluginId)
+
     override suspend fun execute(
         script: String,
         scriptName: String,
@@ -136,6 +158,7 @@ class AndroidJsSandboxEngine(
     }
 
     override fun close() {
+        pool.close()
         val current = sandbox
         sandbox = null
         runCatching { current?.close() }

@@ -1,7 +1,12 @@
 package com.mine.mio.core.workenv.tool
 
+import com.mine.mio.core.domain.tool.AgentEvent
+import com.mine.mio.core.domain.tool.JobArtifact
+import com.mine.mio.core.domain.tool.JobKind
 import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.domain.tool.WORKENV_TOOL_ID
+import com.mine.mio.core.model.ToolAccess
 import com.mine.mio.core.model.ToolApprovalPolicy
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
@@ -11,6 +16,12 @@ import com.mine.mio.core.workenv.env.ShellExecRequest
 import com.mine.mio.core.workenv.env.ShellTarget
 import com.mine.mio.core.workenv.linuxenv.ShellExecutor
 import com.mine.mio.core.workenv.linuxenv.ShellResult
+import com.mine.mio.core.workenv.process.ManagedProcessSnapshot
+import com.mine.mio.core.workenv.process.ProcessLauncher
+import com.mine.mio.core.workenv.process.ProcessStartOutcome
+import com.mine.mio.core.workenv.process.ProcessState
+import com.mine.mio.core.workenv.process.SleepCommandGuard
+import com.mine.mio.core.workenv.tool.WorkEnvToolContext.Companion.bool
 import com.mine.mio.core.workenv.tool.WorkEnvToolContext.Companion.err
 import com.mine.mio.core.workenv.tool.WorkEnvToolContext.Companion.plain
 import com.mine.mio.core.workenv.tool.WorkEnvToolContext.Companion.str
@@ -22,15 +33,15 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-// workenv_shell：proot 容器内执行 shell 命令；审批由分发管道统一（approval = ASK）。
-// 基建失败收敛为 ❌ 可读文本；非零退出码不是失败——原样回填 exit=N 供模型自纠；超时带部分输出。
+// workenv_shell：统一同步/后台/常驻命令启动原语（原生与容器双轨）。
+// 前台 wait_seconds 内结束直接同步返回；未结束不杀进程自动晋升后台并返回 process_id 与实时尾部预览。
 class WorkEnvShellTool(
     private val ctx: WorkEnvToolContext,
 ) : Tool {
 
     override val definition = ToolDefinition(
         name = TOOL_NAME,
-        access = com.mine.mio.core.model.ToolAccess.SHELL,
+        access = ToolAccess.SHELL,
         description = ctx.engine.defaultDescriptor().shellToolSummary,
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -48,7 +59,22 @@ class WorkEnvShellTool(
                             put("description", "执行目标：auto（缺省自动分流）/ native（强制宿主机原生）/ container（强制容器环境）")
                         },
                     )
-                    put("timeout_seconds", prop("超时秒数（$TIMEOUT_MIN_SECONDS..$TIMEOUT_MAX_SECONDS），缺省 $DEFAULT_TIMEOUT_SECONDS", type = "integer"))
+                    put(
+                        "wait_seconds",
+                        prop(
+                            "前台等待秒数（$WAIT_MIN_SECONDS..$WAIT_MAX_SECONDS，缺省 $DEFAULT_WAIT_SECONDS）；超时不杀进程，自动转后台继续运行",
+                            type = "integer",
+                        ),
+                    )
+                    put("run_in_background", prop("true = 立即转入后台并返回 process_id（缺省 false）", type = "boolean"))
+                    put("is_daemon", prop("true = 长期常驻服务（隐含后台运行，不设后台硬超时；缺省 false）", type = "boolean"))
+                    put(
+                        "timeout_seconds",
+                        prop(
+                            "非 daemon 后台硬超时秒数（$BG_TIMEOUT_MIN_SECONDS..$BG_TIMEOUT_MAX_SECONDS，缺省 $DEFAULT_BG_TIMEOUT_SECONDS）",
+                            type = "integer",
+                        ),
+                    )
                 },
             )
             put("required", buildJsonArray { add("command") })
@@ -56,6 +82,7 @@ class WorkEnvShellTool(
         source = ToolSource.LOCAL,
         group = WORKENV_TOOL_ID,
         approval = ToolApprovalPolicy.ASK,
+        timeoutMs = 0L,
     )
 
     override fun approvalDisplay(arguments: JsonObject): String {
@@ -63,51 +90,111 @@ class WorkEnvShellTool(
         val description = str(arguments, "description")?.take(60)
         val detail = if (description == null) command else "$description：$command"
         val requested = ShellTarget.parse(str(arguments, "target")) ?: ShellTarget.AUTO
-        val prefix = ctx.engine.shellRouter.approvalLabel(requested)
-        return "$prefix\n$detail"
+        val envPrefix = ctx.engine.shellRouter.approvalLabel(requested)
+        val modeTag = when {
+            bool(arguments, "is_daemon") -> "常驻服务 · "
+            bool(arguments, "run_in_background") -> "后台执行 · "
+            else -> ""
+        }
+        return "$modeTag$envPrefix\n$detail"
     }
 
-    override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent = ctx.run {
+    override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent = ctx.run {
         when (val root = ctx.resolveRoot(call, shell = true)) {
             is WorkEnvToolContext.Root.Err -> root.content
-            is WorkEnvToolContext.Root.Ok -> execute(root, arguments)
+            is WorkEnvToolContext.Root.Ok -> execute(root, arguments, call)
         }
     }
 
-    // 执行 → 结果文本（shell 执行自带 IO 调度；审批已由管道前置）
     private suspend fun execute(
         root: WorkEnvToolContext.Root.Ok,
         arguments: JsonObject,
+        call: ToolCallContext,
     ): ToolResultContent {
         val command = str(arguments, "command") ?: return err("缺少命令参数 command。")
         val target = ShellTarget.parse(str(arguments, "target"))
             ?: return err("target 只认 auto / native / container。")
-        val timeout = intArg(arguments)?.coerceIn(TIMEOUT_MIN_SECONDS, TIMEOUT_MAX_SECONDS)
-            ?: DEFAULT_TIMEOUT_SECONDS
+        val isDaemon = bool(arguments, "is_daemon")
+        val runInBackground = isDaemon || bool(arguments, "run_in_background")
+        SleepCommandGuard.blockReason(command, runInBackground)?.let { return err(it) }
+
+        val waitSeconds = (arguments["wait_seconds"]?.jsonPrimitive?.intOrNull ?: DEFAULT_WAIT_SECONDS)
+            .coerceIn(WAIT_MIN_SECONDS, WAIT_MAX_SECONDS)
+        val bgTimeoutSeconds = (arguments["timeout_seconds"]?.jsonPrimitive?.intOrNull ?: DEFAULT_BG_TIMEOUT_SECONDS)
+            .coerceIn(BG_TIMEOUT_MIN_SECONDS, BG_TIMEOUT_MAX_SECONDS)
         val (resolvedCwd, resolvedCwdFile) = root.shellCwdResolved(str(arguments, "cwd"))
-        val result = ctx.engine.shellBackend.execute(
-            ShellExecRequest(
-                envId = root.envId,
-                command = command,
-                cwd = resolvedCwd,
-                cwdFile = resolvedCwdFile,
-                timeoutMs = timeout * 1_000L,
-                workspaceDir = root.dir,
-                externalDir = root.external,
-                skillsDir = ctx.engine.skillsDir,
-                allowHostDirect = root.kind == WorkEnvKind.HOST_DIRECT,
-                target = target,
-            ),
+        val request = ShellExecRequest(
+            envId = root.envId,
+            command = command,
+            cwd = resolvedCwd,
+            cwdFile = resolvedCwdFile,
+            timeoutMs = waitSeconds * 1_000L,
+            workspaceDir = root.dir,
+            externalDir = root.external,
+            skillsDir = ctx.engine.skillsDir,
+            allowHostDirect = root.kind == WorkEnvKind.HOST_DIRECT,
+            target = target,
         )
-        return if (result.timedOut) {
-            err(ShellResultText.timeout(timeout, result))
-        } else {
-            plain(ShellResultText.success(result))
+
+        val launchSpec = ctx.engine.shellRouter.prepareLaunch(request)
+        if (launchSpec == null) {
+            // 兼容未实现 prepareLaunch 的自定义测试 ShellBackend
+            val result = ctx.engine.shellBackend.execute(request)
+            return if (result.timedOut) {
+                err(ShellResultText.timeout(waitSeconds, result))
+            } else {
+                plain(ShellResultText.success(result))
+            }
+        }
+
+        val events = ctx.events
+        val sessionId = call.sessionId
+        val shouldNotify = events != null && sessionId.isNotBlank() && !call.context.silentBackgroundJobs
+        val onSettled: (suspend (ManagedProcessSnapshot) -> Unit)? =
+            if (events == null || sessionId.isBlank()) null else { snap ->
+                settlementEvent(snap, sessionId)?.let { event ->
+                    events.submit(
+                        event.copy(
+                            workspaceBindingId = root.environment.bindingId,
+                            context = call.context.continuation(),
+                            notify = !call.context.silentBackgroundJobs,
+                            jobKind = JobKind.SHELL,
+                            artifacts = listOf(JobArtifact("log", "jobs/${snap.id}.log", "终端日志")),
+                        ),
+                    )
+                }
+            }
+
+        val outcome = ctx.engine.processes.launch(
+            envId = root.envId,
+            sessionId = sessionId,
+            workspaceBindingId = root.environment.bindingId,
+            command = command,
+            cwd = resolvedCwd,
+            mode = launchSpec.mode,
+            runInBackground = runInBackground,
+            isDaemon = isDaemon,
+            waitMs = waitSeconds * 1_000L,
+            backgroundTimeoutMs = bgTimeoutSeconds * 1_000L,
+            onBackgroundSettled = onSettled,
+        ) { logFile ->
+            ProcessLauncher.start(launchSpec, logFile, ctx.engine.ptyProvider)
+        }
+
+        return when (outcome) {
+            is ProcessStartOutcome.Completed -> plain(ProcessResultText.completed(outcome.snapshot, outcome.summary))
+            is ProcessStartOutcome.Backgrounded -> plain(
+                ProcessResultText.backgrounded(
+                    snapshot = outcome.snapshot,
+                    promotedFromTimeout = outcome.promotedFromTimeout,
+                    waitSeconds = waitSeconds,
+                    tailPreview = outcome.tailPreview,
+                    notify = shouldNotify,
+                    isAndroidDaemon = isDaemon && ctx.engine.platformProfile.osName.equals("Android", ignoreCase = true),
+                ),
+            )
         }
     }
-
-    private fun intArg(arguments: JsonObject): Int? =
-        arguments["timeout_seconds"]?.jsonPrimitive?.intOrNull
 
     private fun prop(description: String, type: String = "string") = buildJsonObject {
         put("type", type)
@@ -116,13 +203,26 @@ class WorkEnvShellTool(
 
     companion object {
         const val TOOL_NAME = "workenv_shell"
-        const val TIMEOUT_MIN_SECONDS = 5
-        const val TIMEOUT_MAX_SECONDS = 600
-        private val DEFAULT_TIMEOUT_SECONDS = ShellExecutor.DEFAULT_TIMEOUT_SECONDS
+        const val WAIT_MIN_SECONDS = 1
+        const val WAIT_MAX_SECONDS = 300
+        const val DEFAULT_WAIT_SECONDS = ShellExecutor.DEFAULT_TIMEOUT_SECONDS
+        const val BG_TIMEOUT_MIN_SECONDS = 60
+        const val BG_TIMEOUT_MAX_SECONDS = 7_200
+        const val DEFAULT_BG_TIMEOUT_SECONDS = 1_800
+
+        // 终态 → 后台完成事件映射：FINISHED/FAILED 投事件，CANCELLED/RUNNING 不投
+        internal fun settlementEvent(snapshot: ManagedProcessSnapshot, sessionId: String): AgentEvent? =
+            when (snapshot.state) {
+                ProcessState.FINISHED ->
+                    AgentEvent(snapshot.id, sessionId, AgentEvent.Kind.FINISHED, ProcessResultText.settledFinished(snapshot))
+                ProcessState.FAILED ->
+                    AgentEvent(snapshot.id, sessionId, AgentEvent.Kind.FAILED, ProcessResultText.settledFailed(snapshot))
+                else -> null
+            }
     }
 }
 
-// 结果文本拼装（纯函数）：结果行 = `exit=<n> · <ms>ms · mode=<session|oneshot>` + 合流输出
+// 兼容纯单发路径结果文本拼装（纯函数）：结果行 = `exit=<n> · <ms>ms · mode=<mode>` + 合流输出
 internal object ShellResultText {
     const val DENIED = "用户拒绝了该命令"
     const val TRUNCATED_NOTE = "输出超 128KB 已截断（仅保留开头）"

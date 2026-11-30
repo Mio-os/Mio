@@ -60,6 +60,8 @@ data class ChatStreamRequest(
     val videoInputFormat: VideoInputFormat? = null,
     val nativeWebSearch: NativeWebSearch? = null,
     val modelKey: String = "",
+    // 请求级钩子附加的自定义 HTTP 头（由四个流式格式化器透传）。
+    val extraHeaders: Map<String, String> = emptyMap(),
 )
 
 fun ModelInfo.chatRequest(

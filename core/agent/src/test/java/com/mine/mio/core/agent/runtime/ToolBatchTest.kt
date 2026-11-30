@@ -49,7 +49,7 @@ class ChatToolBatchTest {
         val calls = listOf(call("a"), call("b"))
         val result = kotlinx.coroutines.withContext(trace) {
             runToolCalls(FakeDispatcher(mapOf("a" to 100L, "b" to 1L)), calls,
-                com.mine.mio.core.domain.tool.TurnIdentity("s", toolRound = 1), configuredReads = setOf("a","b"))
+                com.mine.mio.core.domain.tool.TurnIdentity("s", toolRound = 1), parallelTools = setOf("a", "b"))
         }
         assertEquals(listOf("c-b","c-a"), finishes)
         assertEquals(calls, result.map { it.call })
@@ -106,5 +106,47 @@ class ChatToolBatchTest {
         assertEquals("written once", saved[0].content)
         assertEquals("c-workenv_write_file", saved[0].toolCallId)
         assertEquals(INTERRUPTED_TOOL_RESULT, saved[1].content)
+    }
+
+    @Test
+    fun `混合批按连续段并发并在独占写工具处设串行屏障`() = runBlocking {
+        val timeline = Collections.synchronizedList(mutableListOf<String>())
+        val dispatcher = object : ToolDispatcher {
+            val parallelInFlight = AtomicInteger()
+            val parallelPeak = AtomicInteger()
+
+            override suspend fun dispatch(
+                name: String,
+                arguments: JsonObject,
+                identity: com.mine.mio.core.domain.tool.TurnIdentity,
+                callId: String?,
+            ): ToolResultContent {
+                timeline += "start:$name"
+                if (name.startsWith("read_")) {
+                    val now = parallelInFlight.incrementAndGet()
+                    parallelPeak.updateAndGet { maxOf(it, now) }
+                    delay(40L)
+                    parallelInFlight.decrementAndGet()
+                } else {
+                    assertEquals(0, parallelInFlight.get(), "独占写工具开始时不得有并行工具在飞")
+                    delay(10L)
+                }
+                timeline += "end:$name"
+                return ToolResultContent("ok-$name")
+            }
+        }
+        val calls = listOf(call("read_1"), call("read_2"), call("write_1"), call("read_3"), call("read_4"))
+        val outcomes = runToolCalls(
+            dispatcher = dispatcher,
+            calls = calls,
+            identity = com.mine.mio.core.domain.tool.TurnIdentity("s-seg"),
+            parallelTools = setOf("read_1", "read_2", "read_3", "read_4"),
+        )
+        assertEquals(calls.map { it.id }, outcomes.map { it.call.id })
+        assertTrue(dispatcher.parallelPeak.get() >= 2, "同段只读工具应真实并发执行")
+        val writeStart = timeline.indexOf("start:write_1")
+        val writeEnd = timeline.indexOf("end:write_1")
+        assertTrue(timeline.indexOf("end:read_1") < writeStart && timeline.indexOf("end:read_2") < writeStart)
+        assertTrue(timeline.indexOf("start:read_3") > writeEnd && timeline.indexOf("start:read_4") > writeEnd)
     }
 }

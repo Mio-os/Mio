@@ -52,7 +52,7 @@ class KernelApiTest {
         val ready = CompletableDeferred<Unit>()
         val done = CompletableDeferred<Unit>()
         val change = launch {
-            kernel.reconfigureSessions(setOf("parent", "child")) {
+            kernel.withSessionSuspended(setOf("parent", "child")) {
                 assertNull(kernel.observe("parent").value.activeRunId)
                 assertNull(kernel.observe("child").value.activeRunId)
                 ready.complete(Unit)

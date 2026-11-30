@@ -109,6 +109,29 @@ class ToolExposureTest {
         assertEquals(listOf(SEARCH_TOOL_NAME, "moegirl_search"), tools.map { it.definition.name })
     }
 
+    @Test
+    fun `激活工具严格按揭示顺序尾追不按pool插队重排`() {
+        val pool = listOf(
+            FakeTool(SEARCH_TOOL_NAME, AGENT_TOOL_ID),
+            FakeTool("alpha_tool", MOEGIRL_TOOL_ID),
+            FakeTool("beta_tool", MOEGIRL_TOOL_ID),
+            FakeTool("gamma_tool", MOEGIRL_TOOL_ID),
+        )
+        val registry = ToolRevealRegistry()
+        registry.reveal("s1", listOf("gamma_tool"))
+        val first = residentToolsWithRevealed(pool, listOf(AGENT_TOOL_ID), registry.revealed("s1"))
+        assertEquals(listOf(SEARCH_TOOL_NAME, "gamma_tool"), first.map { it.definition.name })
+
+        // 新揭示排在 pool 前面的 alpha_tool，必须追加到 gamma_tool 之后，不得插队重排
+        registry.reveal("s1", listOf("alpha_tool", "gamma_tool"))
+        val second = residentToolsWithRevealed(pool, listOf(AGENT_TOOL_ID), registry.revealed("s1"))
+        assertEquals(
+            listOf(SEARCH_TOOL_NAME, "gamma_tool", "alpha_tool"),
+            second.map { it.definition.name },
+            "已揭示工具按首次揭示顺序只追加，保住 tools 前缀稳定性",
+        )
+    }
+
     // ---- poolTools ----
 
     @Test

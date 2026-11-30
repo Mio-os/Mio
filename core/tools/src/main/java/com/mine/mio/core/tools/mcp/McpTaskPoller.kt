@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 private const val TASK_CANCEL_TIMEOUT_MS = 3_000L
 private const val TASK_POLL_RPC_CAP_MS = 30_000L
@@ -60,7 +61,7 @@ internal suspend fun pollMcpTask(
         }
     } catch (e: CancellationException) {
         withContext(NonCancellable) {
-            runCatching {
+            runSuspendCatching {
                 withTimeout(TASK_CANCEL_TIMEOUT_MS) {
                     request("tasks/cancel", buildJsonObject { put("taskId", taskId) }, TASK_CANCEL_TIMEOUT_MS)
                 }

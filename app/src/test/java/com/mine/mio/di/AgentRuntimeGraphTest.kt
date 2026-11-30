@@ -1,17 +1,21 @@
 package com.mine.mio.di
 
+import com.mine.mio.core.agent.orchestrate.InterventionStepStore
 import com.mine.mio.core.domain.automation.AutomationEventPort
+import com.mine.mio.core.domain.memory.MemoryExtractionPort
 import com.mine.mio.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.mio.core.domain.repository.*
 import com.mine.mio.core.domain.session.AgentCommands
 import com.mine.mio.core.domain.session.AgentQueries
 import com.mine.mio.core.domain.session.AgentRunView
 import com.mine.mio.core.domain.session.ContextBudget
+import com.mine.mio.core.domain.tool.ToolRevealRegistry
 import com.mine.mio.core.kernel.KernelStore
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.session.SessionRecorder
+import java.io.File
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -42,6 +46,13 @@ class AgentRuntimeGraphTest {
             single<AutomationRepository> { port() }
             single<PresetRepository> { port() }
             single<SettingsRepository> { port() }
+            single<ProviderRepository> { port() }
+            single<ChatStreamRepository> { port() }
+            single<ToolDescriptionRepository> { port() }
+            single<McpServerRepository> { port() }
+            single<ToolRevealRegistry> { ToolRevealRegistry() }
+            single<MemoryExtractionPort> { port() }
+            single { InterventionStepStore(File(System.getProperty("java.io.tmpdir"), "mio-agent-graph-test")) }
             single<AutomationEventPort> { port() }
         }
         val app = koinApplication { modules(agentRuntimeModule, testPorts) }

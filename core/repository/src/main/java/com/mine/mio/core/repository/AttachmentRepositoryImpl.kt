@@ -3,11 +3,17 @@ package com.mine.mio.core.repository
 import com.mine.mio.core.database.dao.MessagePartDao
 import com.mine.mio.core.domain.MaintenanceGate
 import com.mine.mio.core.domain.attachment.AttachmentPaths
+import com.mine.mio.core.domain.attachment.filekind.FileClassifier
+import com.mine.mio.core.domain.attachment.filekind.FileKind
 import com.mine.mio.core.domain.repository.AttachmentRepository
 import com.mine.mio.core.domain.repository.MediaRepository
+import com.mine.mio.core.model.StoredDocument
+import java.io.File
+import java.io.InputStream
+import java.net.URI
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 // 附件文件仓库实现：差集清扫失去引用的孤儿附件文件；文件操作全走 IO
 class AttachmentRepositoryImpl(
@@ -37,6 +43,82 @@ class AttachmentRepositoryImpl(
                     file.delete()
             } ?: 0
         }
+    }
+
+    override suspend fun storeDocument(fileName: String, input: InputStream): StoredDocument? = withContext(Dispatchers.IO) {
+        val dir = File(filesDir, AttachmentRepository.UploadDirName).apply { if (!exists()) mkdirs() }
+        val ext = fileName.substringAfterLast('.', "")
+            .lowercase()
+            .filter { it.isLetterOrDigit() }
+            .take(12)
+            .ifBlank { "bin" }
+        val temp = File(dir, ".tmp_${System.currentTimeMillis()}_${System.nanoTime()}.$ext")
+        try {
+            val md = MessageDigest.getInstance("SHA-256")
+            var written = 0L
+            temp.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val read = input.read(buf)
+                    if (read <= 0) break
+                    md.update(buf, 0, read)
+                    out.write(buf, 0, read)
+                    written += read
+                }
+            }
+            if (written <= 0L) {
+                temp.delete()
+                return@withContext null
+            }
+            val hex16 = md.digest().take(8).joinToString("") { "%02x".format(it) }
+            val target = File(dir, "upload_$hex16.$ext")
+            val finalFile = when {
+                target.exists() -> {
+                    temp.delete()
+                    target
+                }
+                temp.renameTo(target) -> target
+                target.exists() -> {
+                    temp.delete()
+                    target
+                }
+                else -> {
+                    temp.copyTo(target, overwrite = true)
+                    temp.delete()
+                    target
+                }
+            }
+            StoredDocument(
+                url = finalFile.toFileUrl(),
+                name = fileName.ifBlank { finalFile.name },
+                sizeBytes = finalFile.length(),
+                lastModified = finalFile.lastModified(),
+            )
+        } catch (_: Throwable) {
+            temp.delete()
+            null
+        }
+    }
+
+    override suspend fun listDocuments(): List<StoredDocument> = withContext(Dispatchers.IO) {
+        val dir = File(filesDir, AttachmentRepository.UploadDirName)
+        dir.listFiles().orEmpty()
+            .filter { it.isFile && it.length() > 0L && !it.name.startsWith(".") }
+            .sortedByDescending { it.lastModified() }
+            .filter { file -> FileClassifier.classify(file).kind != FileKind.Image }
+            .map { file ->
+                StoredDocument(
+                    url = file.toFileUrl(),
+                    name = file.name,
+                    sizeBytes = file.length(),
+                    lastModified = file.lastModified(),
+                )
+            }
+    }
+
+    private fun File.toFileUrl(): String {
+        val slashPath = absolutePath.replace('\\', '/').let { if (it.startsWith("/")) it else "/$it" }
+        return URI("file", "", slashPath, null).toASCIIString()
     }
 }
 

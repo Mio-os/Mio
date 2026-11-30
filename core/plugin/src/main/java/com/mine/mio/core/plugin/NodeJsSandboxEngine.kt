@@ -18,6 +18,7 @@ import java.io.BufferedWriter
 import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // 跨进程 Node.js V8 隔离沙箱引擎（Windows / Linux / macOS 纯 JVM 宿主用，需 Node.js 22.13+）：
 // 1. 进程级收口：`--permission`（零 fs / child_process / worker / addon 授权）+
@@ -25,12 +26,37 @@ import java.io.OutputStreamWriter
 //    `--max-old-space-size` 堆限 + 清空宿主敏感环境变量 + 看门狗超时/取消强杀进程树；
 // 2. Realm 级隔离：经 stdin NDJSON 投递脚本并在独立 `vm.createContext` 中执行，
 //    仅暴露 `__mio_has` / `__mio_call` 与纯 Web/ES 基础全局，禁用 `require`/`process`/`fetch`/`import()`。
-class NodeJsSandboxEngine(
-    private val nodeBinary: String = "node",
+class NodeJsSandboxEngine private constructor(
+    private val binaryResolver: suspend () -> String,
     private val maxHeapMb: Int = DEFAULT_MAX_HEAP_MB,
 ) : PluginJsEngine {
 
+    constructor(
+        nodeBinary: String = "node",
+        maxHeapMb: Int = DEFAULT_MAX_HEAP_MB,
+    ) : this(binaryResolver = { nodeBinary }, maxHeapMb = maxHeapMb)
+
+    constructor(
+        managedRuntime: ManagedNodeRuntime,
+        maxHeapMb: Int = DEFAULT_MAX_HEAP_MB,
+    ) : this(binaryResolver = managedRuntime::ensureReady, maxHeapMb = maxHeapMb)
+
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    internal val pool = NodeJsSandboxPool(binaryResolver = binaryResolver, maxHeapMb = maxHeapMb)
+
+    override suspend fun executePooled(
+        key: PluginSandboxKey,
+        script: String,
+        scriptName: String,
+        bridges: Map<String, PluginBridge>,
+        preamble: String?,
+        entryExpression: String,
+        timeoutMs: Long,
+    ): String? = pool.executePooled(key, script, scriptName, bridges, preamble, entryExpression, timeoutMs)
+
+    override fun evict(pluginId: String) = pool.evict(pluginId)
+
+    override fun close() = pool.close()
 
     override suspend fun execute(
         script: String,
@@ -40,6 +66,7 @@ class NodeJsSandboxEngine(
         entryExpression: String,
         timeoutMs: Long,
     ): String? {
+        val resolvedBinary = binaryResolver()
         val pluginCode = buildString {
             if (!preamble.isNullOrBlank()) {
                 append(preamble)
@@ -59,7 +86,7 @@ class NodeJsSandboxEngine(
         )
 
         val pb = ProcessBuilder(
-            nodeBinary,
+            resolvedBinary,
             "--permission",
             "--disallow-code-generation-from-strings",
             "--max-old-space-size=${maxHeapMb.coerceAtLeast(16)}",
@@ -71,14 +98,14 @@ class NodeJsSandboxEngine(
         val proc = try {
             pb.start()
         } catch (e: IOException) {
-            throw PluginSandboxException("未找到可用的 Node.js 运行时（$nodeBinary），请安装 Node.js 22.13+ 后重试", e)
+            throw PluginSandboxException("未找到可用的 Node.js 运行时（$resolvedBinary），请安装 Node.js 22.13+ 后重试", e)
         }
 
         val rpcScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val writeLock = Any()
         val errText = StringBuilder()
         val errJob = rpcScope.launch {
-            runCatching {
+            runSuspendCatching {
                 proc.errorStream.bufferedReader(Charsets.UTF_8).use { errText.append(it.readText()) }
             }
         }
@@ -98,7 +125,7 @@ class NodeJsSandboxEngine(
                             val reader = BufferedReader(InputStreamReader(proc.inputStream, Charsets.UTF_8))
                             val writer = BufferedWriter(OutputStreamWriter(proc.outputStream, Charsets.UTF_8))
                             synchronized(writeLock) {
-                                runCatching {
+                                runSuspendCatching {
                                     writer.write(initLine)
                                     writer.newLine()
                                     writer.flush()
@@ -123,7 +150,7 @@ class NodeJsSandboxEngine(
                                     rpcScope.launch {
                                         val resp = PluginJsRpc.handle(payload, bridges)
                                         synchronized(writeLock) {
-                                            runCatching {
+                                            runSuspendCatching {
                                                 writer.write(resp)
                                                 writer.newLine()
                                                 writer.flush()

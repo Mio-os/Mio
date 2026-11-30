@@ -13,7 +13,10 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.PromptMessage
+import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.ToolDefinition
+import com.mine.mio.core.model.chatRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
@@ -37,7 +40,7 @@ sealed interface CompressionOutcome {
 class ContextCompressor(
     private val models: ModelRepository,
     private val providers: ProviderRepository,
-    streams: ChatStreamRepository,
+    private val streams: ChatStreamRepository,
     private val timeoutMs: Long = TaskDefinitions.COMPRESS_TIMEOUT_MS,
     private val concurrency: Int = TaskDefinitions.COMPRESS_CONCURRENCY,
 ) {
@@ -93,6 +96,54 @@ class ContextCompressor(
             throw e
         } catch (e: Throwable) {
             CompressionOutcome.Failed(e.message?.takeIf { it.isNotBlank() } ?: "压缩失败")
+        }
+    }
+
+    // 同模型 KV 缓存复用压缩：原样保留主对话 tools + system + 待折叠前缀，在最末尾挂一条 user 总结指令。
+    // 若模型未输出纯文本正文（例如误发工具调用）则返回 Failed，由调用方透明降级至常规文本摘要通道。
+    suspend fun compressInlineWithPrefix(
+        prefixMessages: List<PromptMessage>,
+        tools: List<ToolDefinition>,
+        modelId: String,
+        targetTokens: Int,
+        locale: String,
+        additionalInstruction: String? = null,
+    ): CompressionOutcome {
+        if (prefixMessages.isEmpty()) return CompressionOutcome.Failed("待压缩前缀为空")
+        val model = models.getById(modelId)
+            ?: return CompressionOutcome.Failed("压缩模型已不存在（可能刚被删除）")
+        val provider = providers.getById(model.providerId)
+            ?: return CompressionOutcome.Failed("压缩模型「${model.name}」的提供商已不存在")
+        val basePrompt = TaskDefinitions.INLINE_COMPACT_USER_PROMPT
+            .replace(TaskDefinitions.PLACEHOLDER_TARGET_TOKENS, targetTokens.coerceAtLeast(200).toString())
+            .replace(TaskDefinitions.PLACEHOLDER_LOCALE, locale)
+        val userPrompt = additionalInstruction?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { "$basePrompt\n\n补充要求：\n$it" }
+            ?: basePrompt
+        val outgoing = prefixMessages + PromptMessage("user", listOf(userPrompt))
+        val request = model.chatRequest(provider, outgoing, tools)
+        return try {
+            val text = withTimeout(timeoutMs) {
+                val sb = StringBuilder()
+                var streamError: String? = null
+                streams.stream(request).collect { event ->
+                    when (event) {
+                        is ChatStreamEvent.TextDelta -> sb.append(event.text)
+                        is ChatStreamEvent.Failed -> streamError = event.message
+                        else -> Unit
+                    }
+                }
+                streamError?.let { error(it) }
+                sb.toString().trim()
+            }
+            if (text.isEmpty()) CompressionOutcome.Failed("${model.name}：同前缀压缩未返回正文")
+            else CompressionOutcome.Success(text, model.id, chunkCount = 1)
+        } catch (_: TimeoutCancellationException) {
+            CompressionOutcome.Failed("同前缀压缩超时（超过 ${timeoutMs / 1000} 秒）")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            CompressionOutcome.Failed(e.message?.takeIf { it.isNotBlank() } ?: "同前缀压缩失败")
         }
     }
 

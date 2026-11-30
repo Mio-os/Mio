@@ -188,20 +188,22 @@ internal fun buildTurnStack(
         settingsRepo = settings,
         recorder = SessionRecorder.Noop,
     )
-    // 会话生命周期接线（宿主面）：快照口的时间线来源。
-    kernel.getTimelineFn = { sid -> messages.getTimeline(sid).messages }
-    kernel.executor = TurnPipelines(
-        sendPipeline = sendPipeline,
-        flowPort = flowPort,
-        headless = { subagent },
-        runner = { runner },
-        presenter = presenter,
-        sessionRepo = sessions,
-        resolver = resolver,
-        messageRepo = messages,
-        reload = {},
-        errorText = { e -> e.message ?: e.javaClass.simpleName },
-        onFailure = { _, _ -> },
+    // 会话生命周期接线（宿主面）：快照口的时间线来源与执行体一次挂载。
+    kernel.attachHost(
+        config = KernelHostConfig(getTimeline = { sid -> messages.getTimeline(sid).messages }),
+        executor = TurnPipelines(
+            sendPipeline = sendPipeline,
+            flowPort = flowPort,
+            headless = { subagent },
+            runner = { runner },
+            presenter = presenter,
+            sessionRepo = sessions,
+            resolver = resolver,
+            messageRepo = messages,
+            reload = {},
+            errorText = { e -> e.message ?: e.javaClass.simpleName },
+            onFailure = { _, _ -> },
+        ),
     )
     return TurnStack(kernel, sessions, assistants, models, messages, stream, dispatcher, presenter)
 }

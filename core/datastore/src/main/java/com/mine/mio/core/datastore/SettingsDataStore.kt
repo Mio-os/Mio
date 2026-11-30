@@ -36,8 +36,6 @@ class SettingsDataStore(
     private val keyMessageAnimation = booleanPreferencesKey("message_animation")
     private val keyScrollBounce = booleanPreferencesKey("scroll_bounce")
     private val keySurfaceStyleMode = stringPreferencesKey("surface_style_mode")
-    private val legacyKeyGlassBlur = booleanPreferencesKey("glass_blur")
-    private val legacyKeyNavBarMode = stringPreferencesKey("nav_bar_mode")
     private val keySidebarMode = stringPreferencesKey("sidebar_mode")
     private val keyPageLayoutMode = stringPreferencesKey("page_layout_mode")
     private val keyProfileName = stringPreferencesKey("user_name")
@@ -88,10 +86,7 @@ class SettingsDataStore(
     val effectSettings: Flow<EffectSettings> = store.data.map { prefs ->
         val mode = prefs[keySurfaceStyleMode]
             ?.let { runCatching { SurfaceStyleMode.valueOf(it) }.getOrNull() }
-            ?: run {
-                val legacyGlass = (prefs[legacyKeyGlassBlur] == true) || prefs[legacyKeyNavBarMode] == "Glass"
-                if (legacyGlass) SurfaceStyleMode.Glass else SurfaceStyleMode.Texture
-            }
+            ?: SurfaceStyleMode.Texture
         EffectSettings(
             avatarSurge = prefs[keyAvatarSurge] ?: true,
             messageAnimation = prefs[keyMessageAnimation] ?: false,

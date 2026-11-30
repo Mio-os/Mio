@@ -2,16 +2,11 @@ package com.mine.mio.core.repository
 
 import com.mine.mio.core.datastore.ToolSettingsDataStore
 import com.mine.mio.core.domain.repository.WebSearchSettingsRepository
-import com.mine.mio.core.model.WebSearchConnection
-import com.mine.mio.core.model.WebSearchEngine
 import com.mine.mio.core.model.WebSearchService
 import com.mine.mio.core.model.WebSearchSettings
 import com.mine.mio.core.model.WebSearchToolNamePattern
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.decodeFromJsonElement
 
 internal class WebSearchSettingsRepositoryImpl(
     private val dataStore: ToolSettingsDataStore,
@@ -50,28 +45,10 @@ internal class WebSearchSettingsRepositoryImpl(
     }
 }
 
+private val webSearchJson = Json { ignoreUnknownKeys = true }
+
 internal fun decodeWebSearchSettings(raw: String?): WebSearchSettings {
-    if (raw == null) return WebSearchSettings()
-    val node = Json.parseToJsonElement(raw).jsonObject
-    if ("connections" !in node && "defaultEngine" !in node) {
-        val settings = Json.decodeFromJsonElement<WebSearchSettings>(JsonObject(node - "enabled"))
-        if (node["enabled"]?.let { Json.decodeFromJsonElement<Boolean>(it) } == false) {
-            return settings.copy(services = settings.services.map { it.copy(enabled = false) })
-        }
-        return settings
-    }
-    val defaultEngine = node["defaultEngine"]?.let { Json.decodeFromJsonElement<WebSearchEngine?>(it) }
-    val connections = node["connections"]?.let {
-        Json.decodeFromJsonElement<Map<WebSearchEngine, WebSearchConnection>>(it)
-    }.orEmpty()
-    return WebSearchSettings(services = connections.values.map { connection ->
-        val prefix = connection.engine.name.lowercase()
-        WebSearchService(
-            id = "legacy-$prefix",
-            toolName = "${prefix}_search",
-            displayName = "${connection.engine.label} 搜索",
-            connection = connection,
-            enabled = connection.engine == defaultEngine,
-        )
-    })
+    if (raw.isNullOrBlank()) return WebSearchSettings()
+    return runCatching { webSearchJson.decodeFromString<WebSearchSettings>(raw) }
+        .getOrDefault(WebSearchSettings())
 }

@@ -74,7 +74,7 @@ internal object SessionConfigPatch {
         "image_model_id" -> "生图模型 id（\"\" = 解绑）"
         "advanced_image_profile_id" -> "高级图片配置 id（\"\" = 解绑）"
         "video_profile_id" -> "视频配置 id（\"\" = 解绑）"
-        "compress_model_id" -> "压缩模型 id（\"\" = 未配置）"
+        "compress_model_id" -> "压缩模型 id（\"\" = 留空默认复用当前聊天模型）"
         "compress_trigger_percent" -> "自动压缩触发百分比 0..100（0 = 关）"
         "compress_keep_percent" -> "压缩后保留原文百分比 1..100"
         "compress_ratio" -> "压缩比（≥1）"

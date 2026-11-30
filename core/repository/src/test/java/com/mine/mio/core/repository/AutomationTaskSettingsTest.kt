@@ -1,10 +1,8 @@
 package com.mine.mio.core.repository
 
 import com.mine.mio.core.model.AutomationAction
-import com.mine.mio.core.model.AutomationTrigger
 import com.mine.mio.core.model.MEMORY_CONSOLIDATION_TASK_ID
 import com.mine.mio.core.model.STORY_SCENE_TASK_ID
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -40,15 +38,5 @@ class AutomationTaskSettingsTest {
         val raw = """{"triggers":[],"recipe":{"instruction":"根据来源消息整理和核对会话、助手和全局记忆。先读取现有文件，用原消息 ID 标明来源。","mode":"SILENT","input":"INCREMENTAL","requireWindowCommit":true}}"""
         val settings = TaskSettings.decode(json, MEMORY_CONSOLIDATION_TASK_ID, raw)
         assertEquals(com.mine.mio.core.model.memoryConsolidationRecipe(), settings.recipe)
-    }
-
-    @Test
-    fun `existing trigger arrays keep their schedules when saved in the new format`() {
-        val triggers = listOf(AutomationTrigger.Rounds(6))
-        val old = json.encodeToString(ListSerializer(AutomationTrigger.serializer()), triggers)
-        val decoded = TaskSettings.decode(json, MEMORY_CONSOLIDATION_TASK_ID, old)
-
-        assertEquals(TaskSettings(triggers, AutomationAction.MEMORY_CONSOLIDATE), decoded)
-        assertEquals(decoded, TaskSettings.decode(json, MEMORY_CONSOLIDATION_TASK_ID, decoded.encode(json)))
     }
 }

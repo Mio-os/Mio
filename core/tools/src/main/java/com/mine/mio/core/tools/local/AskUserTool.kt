@@ -104,6 +104,10 @@ class AskUserTool(private val bus: QuestionBus) : Tool {
         },
         source = ToolSource.LOCAL,
         group = INTERACTION_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
+        executionMode = com.mine.mio.core.model.ToolExecutionMode.EXCLUSIVE,
+        timeoutMs = 0L,
+        requiresInteractionHost = true,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {

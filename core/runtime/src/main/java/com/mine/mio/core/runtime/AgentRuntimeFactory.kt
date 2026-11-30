@@ -6,10 +6,17 @@ import com.mine.mio.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.mio.core.agent.orchestrate.ReplyCommitter
 import com.mine.mio.core.agent.orchestrate.SendTurnPipeline
 import com.mine.mio.core.agent.orchestrate.SubagentTurnRunner
+import com.mine.mio.core.agent.orchestrate.TurnModeRegistry
 import com.mine.mio.core.agent.orchestrate.TurnPipelines
 import com.mine.mio.core.agent.orchestrate.generationErrorText
+import com.mine.mio.core.agent.orchestrate.hookAuditSink
 import com.mine.mio.core.domain.automation.AutomationEventPort
-import com.mine.mio.core.domain.automation.RoundAutomation
+import com.mine.mio.core.domain.lifecycle.HookScope
+import com.mine.mio.core.domain.lifecycle.SessionLifecycleInput
+import com.mine.mio.core.domain.lifecycle.SessionLifecycleSource
+import com.mine.mio.core.domain.lifecycle.TurnCommittedContext
+import com.mine.mio.core.domain.lifecycle.TurnLifecycleHook
+import com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.domain.repository.FlowExecutionRepository
@@ -25,7 +32,7 @@ import com.mine.mio.core.domain.session.SubagentSettlement
 import com.mine.mio.core.flow.execution.FlowTaskLive
 import com.mine.mio.core.flow.execution.FlowTurnService
 import com.mine.mio.core.kernel.AgentKernel
-import com.mine.mio.core.kernel.GoalContinuation
+import com.mine.mio.core.kernel.KernelHostConfig
 import com.mine.mio.core.kernel.KernelStore
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatSession
@@ -53,10 +60,12 @@ class AgentRuntimeFactory(
     private val recorder: SessionRecorder,
     private val automationTasks: AutomationRepository,
     private val presets: PresetRepository,
-    private val automation: Lazy<RoundAutomation>,
     private val automationEvents: AutomationEventPort,
     private val timeline: RuntimeTimeline,
     private val greetings: com.mine.mio.core.domain.greeting.GreetingSeeder,
+    private val pipelineRegistry: TurnPipelineRegistry? = null,
+    private val modeRegistry: TurnModeRegistry? = null,
+    private val harnessContext: com.mine.mio.core.domain.harness.HarnessContext? = null,
 ) {
     fun create(
         scope: CoroutineScope,
@@ -65,26 +74,46 @@ class AgentRuntimeFactory(
         subagent: () -> SubagentTurnRunner,
         deleteSession: suspend (AgentKernel, String) -> Unit,
     ): AgentRuntime {
-        val kernel = AgentKernel(scope, store).apply { sessionRecorder = recorder }
+        val kernel = AgentKernel(scope, store)
         val generation by lazy { runner { id -> AgentInbox(sharedQueue = kernel.inboxFor(id)) } }
-        val goal = GoalContinuation(kernel)
-        goal.submitFn = { sid, parts, source, context ->
-            kernel.submit(TurnRequest.Send(sid, parts, source, context = context))
-            true
-        }
+        val committedRegistry = harnessContext?.pipelineRegistry ?: pipelineRegistry ?: TurnPipelineRegistry()
+        val automationCommittedHook = object : TurnLifecycleHook {
+            override val id: String = "builtin.automation_committed"
+            override val priority: Int = 90
 
-        fun completed(sid: String, reply: String, source: RunSource?, context: RunContext) {
-            if (source == RunSource.USER && context.userInitiated && context.automationTaskId == null)
-                automationEvents.turnCommitted(sid, reply)
-            runCatching {
-                automation.value.after(sid, reply, source, context) { timeline.changed(sid) }
-            }.onFailure { MineLog.w("AgentRuntime", "Failed to submit reply automation", it) }
+            override fun onTurnCommitted(context: TurnCommittedContext) {
+                if (context.context.capabilities(context.source).allowRoundAutomation) {
+                    automationEvents.turnCommitted(context.sessionId, context.replyId)
+                }
+            }
+        }
+        if (harnessContext != null) {
+            harnessContext.registerTurnHook(automationCommittedHook)
+        } else {
+            committedRegistry.registerTurnHook(automationCommittedHook)
+        }
+        harnessContext?.provide(
+            com.mine.mio.core.domain.harness.HarnessServiceKeys.GOAL_HOST,
+            object : com.mine.mio.core.domain.harness.GoalContinuationHost {
+                override fun isSendHeld(sessionId: String): Boolean = kernel.isSendHeld(sessionId)
+                override fun goalFor(sessionId: String) = kernel.goalFor(sessionId)
+                override fun submitGoalTurn(sessionId: String, parts: List<ChatMessagePart>, context: RunContext): Boolean {
+                    kernel.submit(TurnRequest.Send(sessionId, parts, RunSource.GOAL, context = context))
+                    return true
+                }
+            },
+        )
+
+        fun completed(sid: String, reply: String, parts: List<ChatMessagePart>, source: RunSource?, context: RunContext) {
+            committedRegistry
+                .turnPipeline(sessionId = sid, onRecord = recorder.hookAuditSink(sid))
+                .notifyCommitted(TurnCommittedContext(sid, reply, parts, source, context), backgroundScope = scope)
         }
 
         val committer = ReplyCommitter(messages) { sid, replyId, parts, info ->
             timeline.committed(sid, replyId, parts)
             if (info != null) {
-                completed(sid, replyId, info.source, info.context)
+                completed(sid, replyId, parts, info.source, info.context)
                 if (info.context.automationTaskId == null) {
                     scope.launch { settleManualSubagent(kernel, sid, replyId, parts, info.context) }
                 }
@@ -98,31 +127,45 @@ class AgentRuntimeFactory(
         )
         val flow = FlowTurnService(
             { generation }, sessions, models, messages, flowRepo,
-            executions = flowExecutions, flowLive = flowLive, onCompletedReply = ::completed,
+            executions = flowExecutions, flowLive = flowLive,
+            onCompletedReply = { sid, reply, parts, source, ctx -> completed(sid, reply, parts, source, ctx) },
             onTimelineChanged = { timeline.changed(it) }, recorder = recorder,
+            pipelineRegistry = committedRegistry,
         )
-        kernel.executor = TurnPipelines(
-            sendPipeline = send, flowPort = flow, headless = subagent, runner = { generation },
-            presenter = committer, sessionRepo = sessions, resolver = resolver, messageRepo = messages,
-            reload = { timeline.changed(it) }, errorText = ::generationErrorText, onFailure = { _, _ -> },
-            prepareUser = com.mine.mio.core.agent.orchestrate.UserTurnPreparation(messages, sessions, budget, greetings, timeline::changed),
-            onConversationCompleted = goal::check,
+        kernel.attachHost(
+            config = KernelHostConfig(
+                createSession = { id ->
+                    assistants.getById(id)?.let { assistant ->
+                        val createdId = sessions.createSession(ChatSession(
+                            id = nextId(), title = assistant.name.take(24), assistantId = id,
+                            modelId = assistant.modelId, config = SessionConfig.of(assistant),
+                        )) { it }.id
+                        val startupContexts = committedRegistry.sessionPipeline(createdId, id, recorder.hookAuditSink(createdId)).run(
+                            SessionLifecycleInput(createdId, id, SessionLifecycleSource.STARTUP),
+                        )
+                        committedRegistry.stashPendingSessionContexts(createdId, startupContexts)
+                        createdId
+                    }
+                },
+                // 删会话统一经 deleteSession → SessionLifecycle.notifyDeleted 先跑完 DELETE 钩子（含记忆游标与缓存清理），再自动回收 HookScope.Session。
+                deleteSession = { sid -> deleteSession(kernel, sid) },
+                listAssistants = assistants::assistantsNow,
+                listSessions = { assistant ->
+                    val ids = assistant?.let(::listOf) ?: assistants.assistantsNow().mapNotNull { it.id }
+                    ids.flatMap { sessions.observeByAssistant(it).first() }
+                },
+                getTimeline = { messages.getTimeline(it).messages },
+            ),
+            executor = TurnPipelines(
+                sendPipeline = send, flowPort = flow, headless = subagent, runner = { generation },
+                presenter = committer, sessionRepo = sessions, resolver = resolver, messageRepo = messages,
+                reload = { timeline.changed(it) }, errorText = ::generationErrorText, onFailure = { _, _ -> },
+                prepareUser = com.mine.mio.core.agent.orchestrate.UserTurnPreparation(messages, sessions, budget, greetings, timeline::changed),
+                modeRegistry = modeRegistry,
+                harnessEvents = harnessContext?.events,
+            ),
+            sessionRecorder = recorder,
         )
-        kernel.createSessionFn = { id ->
-            assistants.getById(id)?.let { assistant ->
-                sessions.createSession(ChatSession(
-                    id = nextId(), title = assistant.name.take(24), assistantId = id,
-                    modelId = assistant.modelId, config = SessionConfig.of(assistant),
-                )) { it }.id
-            }
-        }
-        kernel.deleteSessionFn = { deleteSession(kernel, it) }
-        kernel.listAssistantsFn = assistants::assistantsNow
-        kernel.listSessionsFn = { assistant ->
-            val ids = assistant?.let(::listOf) ?: assistants.assistantsNow().mapNotNull { it.id }
-            ids.flatMap { sessions.observeByAssistant(it).first() }
-        }
-        kernel.getTimelineFn = { messages.getTimeline(it).messages }
         return AgentRuntime(kernel)
     }
 

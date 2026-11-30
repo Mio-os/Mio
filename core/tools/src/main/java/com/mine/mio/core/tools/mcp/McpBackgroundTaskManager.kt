@@ -1,5 +1,6 @@
 package com.mine.mio.core.tools.mcp
 
+import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.domain.tool.AgentEvent
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
 import com.mine.mio.core.domain.tool.BackgroundResultSink
@@ -55,6 +56,7 @@ class McpBackgroundTaskManager(
         imageOutDir: File?,
         call: ToolCallContext,
         notify: Boolean,
+        media: MediaRepository? = null,
     ): String {
         val jobId = "mcp-${UUID.randomUUID().toString().take(8)}"
         val title = if (serverName.isNotBlank()) "$serverName / $toolName" else toolName
@@ -77,7 +79,7 @@ class McpBackgroundTaskManager(
                 val settled = withTimeout(timeoutMs) {
                     pollMcpTask(session, taskId, initial, timeoutMs)
                 }
-                val parsed = McpResultParser.parseToolResult(settled, imageOutDir)
+                val parsed = McpResultParser.parseToolResult(settled, imageOutDir, media)
                 val artifacts = parsed.images.mapIndexed { idx, path ->
                     JobArtifact("image", path, "MCP 图片 ${idx + 1}")
                 }

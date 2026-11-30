@@ -14,6 +14,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
@@ -21,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.tooling.preview.Preview
@@ -46,6 +51,7 @@ import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.composer.ComposerBar
 import com.mine.mio.feature.chat.composer.ComposerBindings
 import com.mine.mio.feature.chat.composer.ComposerGlass
+import com.mine.mio.feature.chat.composer.SlashCommandPopup
 import com.mine.mio.feature.chat.composer.LocalComposerGlass
 import com.mine.mio.feature.chat.composer.SessionView
 import com.mine.mio.feature.chat.history.SessionHistoryPane
@@ -88,7 +94,9 @@ internal fun ChatScaffoldContent(
     onJumpToLatest: () -> Unit = {},
     // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；默认空 = 预览/无路由场景）
     onOpenSubagent: (String) -> Unit = {},
+    onOpenTraceDetail: (String, com.mine.mio.core.domain.session.TraceRecord) -> Unit = { _, _ -> },
     taskBar: @Composable () -> Unit = {},
+    taskOverlay: @Composable () -> Unit = {},
     browserPane: (@Composable (Modifier) -> Unit)? = null,
     effectiveConfig: SessionConfig? = null,
     configOwner: SessionConfigOwner? = null,
@@ -98,7 +106,6 @@ internal fun ChatScaffoldContent(
     // 转场快照：按会话缓存（LruMap 加帽），跨 AnimatedContent 与视图切换存活，供退出/回切直出
     var view by rememberSaveable(configOwner) { mutableStateOf(SessionView.Chat) }
     var editDirectory by rememberSaveable(configOwner) { mutableStateOf(false) }
-    var focusRun by rememberSaveable(configOwner) { mutableStateOf<String?>(null) }
     val contentCache = remember { LruMap<String, CachedContent>(contentCacheMax) }
     val preparedCache = remember { LruMap<String, CachedPreparedChat>(contentCacheMax) }
     val historyCache = remember { LruMap<String, HistoryPage>(contentCacheMax) }
@@ -120,6 +127,7 @@ internal fun ChatScaffoldContent(
         LocalSurfaceEngine provides rememberSurfaceEngine(composer.surfaceStyleMode),
     ) {
         Box {
+            var bottomBarHeightPx by remember { mutableIntStateOf(0) }
             Scaffold(
                 containerColor = Color.Transparent,
                 contentWindowInsets = WindowInsets(0),
@@ -133,7 +141,9 @@ internal fun ChatScaffoldContent(
                         exit = fadeOut(tween(viewExitMillis, easing = FastOutSlowInEasing)) +
                             slideOutVertically(tween(composerExitSlideMillis, easing = FastOutSlowInEasing)) { it / 2 },
                     ) {
-                        Column {
+                        Column(
+                            modifier = Modifier.onSizeChanged { bottomBarHeightPx = it.height },
+                        ) {
                             taskBar()
                             ComposerBar(
                                 draft = uiState.draft, attachments = uiState.attachments,
@@ -184,18 +194,15 @@ internal fun ChatScaffoldContent(
                                 sessionId = paneSessionId,
                                 view = targetView,
                                 top = statusBarTop + floatingTopBarSpace,
-                                focus = focusRun,
                                 cachedPage = paneSessionId?.let { historyCache[it] },
                                 onPageLoaded = { sid, page -> historyCache[sid] = page },
-                            ) { run ->
-                                focusRun = run
-                                view = SessionView.Trace
-                            }
+                                onOpenTraceDetail = onOpenTraceDetail,
+                            )
                         }
                     }
                     // 简洁形态顶栏：叠在内容之上（零布局高度），命中区为侧栏按钮与右侧胶囊
                     ChatTopBar(
-                        view = view, select = { focusRun = null; view = it }, editDirectory = { editDirectory = true },
+                        view = view, select = { view = it }, editDirectory = { editDirectory = true },
                         composer = composer,
                         effectiveConfig = effectiveConfig,
                         onMenuClick = onMenuClick,
@@ -206,6 +213,27 @@ internal fun ChatScaffoldContent(
                             // 状态栏（edge-to-edge）让位：悬浮顶栏必须自己躲开刘海/状态栏
                             .windowInsetsPadding(WindowInsets.statusBars),
                     )
+                }
+            }
+            // 独立上层悬浮层：承载 5 类任务展开卡与斜杠命令面板，锚定在输入栏与小胶囊条正上方，
+            // 不参与 Scaffold.bottomBar 高度测量，展开/收起零顶起聊天记录。
+            if (view == SessionView.Chat) {
+                val overlayBottom = with(LocalDensity.current) { bottomBarHeightPx.toDp() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = overlayBottom),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        taskOverlay()
+                        SlashCommandPopup(
+                            draft = uiState.draft,
+                            commands = composer.slashCommands,
+                            hazeState = composer.hazeState,
+                            onCommandClick = composer.onSlashCommandClick,
+                        )
+                    }
                 }
             }
             if (editDirectory && configOwner != null) LocalSessionDirectoryEditor.current(configOwner) { editDirectory = false }

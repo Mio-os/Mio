@@ -1,8 +1,8 @@
 {
   "id": "telegram_bot",
   "name": "Telegram Bot",
-  "version": "3.0.0",
-  "description": "通过 Mio 宿主 API 连接 Telegram Bot：/start 与 /new 立即建真实会话、命令菜单、群聊缓冲、识图、文件与语音识别、AI 生图回发。",
+  "version": "3.1.0",
+  "description": "Telegram 私聊与群聊：逐批回复正文，支持识图、文件与语音识别（含未解析占位），回发图片和视频成品。",
   "permissions": [
     "http",
     "runtime",
@@ -40,6 +40,24 @@
       "label": "允许的 Chat ID 白名单（可选）",
       "type": "text",
       "description": "逗号分隔；留空放行全部，建议先发 /id 获取后填入以防陌生人调用"
+    },
+    {
+      "key": "send_simple_images",
+      "label": "回发普通生图",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "send_advanced_images",
+      "label": "回发高级生图",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "send_videos",
+      "label": "回发高级生视频",
+      "type": "boolean",
+      "default": "true"
     }
   ],
   "runtime": {
@@ -48,6 +66,7 @@
     "pollIntervalMs": 1000,
     "onEvent": "on_event",
     "events": [
+      "output.ready",
       "turn.ended",
       "turn.failed",
       "session.deleted"

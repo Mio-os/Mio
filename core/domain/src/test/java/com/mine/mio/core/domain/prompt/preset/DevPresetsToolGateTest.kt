@@ -19,7 +19,7 @@ class DevPresetsToolGateTest {
     @Test
     fun everyGatedLineOpensWhenAllToolsPresent() {
         val out = apply(
-            setOf("workenv_read_file", "workenv_glob", "workenv_bg_run", "todo_write", "search_tools", "skill", "memory_read"),
+            setOf("workenv_read_file", "workenv_glob", "workenv_process", "todo_write", "search_tools", "skill", "memory_read"),
         )
         listOf(
             "prefer workenv_edit_file",

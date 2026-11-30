@@ -27,10 +27,10 @@ class ToolRevealRegistry(
         }
     }
 
-    // 激活集快照（只读）
+    // 激活集快照（只读且严格保留首次揭示顺序，供 tools 声明尾追保 KV 前缀稳定）
     @Synchronized
     fun revealed(sessionId: String): Set<String> =
-        if (sessionId.isBlank()) emptySet() else sessions[sessionId].orEmpty().toSet()
+        if (sessionId.isBlank()) emptySet() else sessions[sessionId]?.let(::LinkedHashSet) ?: emptySet()
 
     // 清空某会话（删除会话时随清）
     @Synchronized

@@ -43,6 +43,10 @@ class SessionForkOpsTest {
         override suspend fun allSessionIds(): List<String> = rows.map { it.id }
         override fun observeAllMain(): Flow<List<SessionEntity>> = error("unused")
         override suspend fun mainSessionIds(): List<String> = error("unused")
+        override suspend fun countMainSessions(): Int = rows.count { it.sessionType == "MAIN" }
+        override suspend fun countDerivedSessions(): Int = rows.count { it.sessionType != "MAIN" }
+        override suspend fun countMainByAssistant(): List<com.mine.mio.core.database.dao.AssistantSessionCountRow> = emptyList()
+        override suspend fun earliestCreatedAt(): Long? = rows.minOfOrNull { it.createdAt }
     }
 
     // 最小 AgentConfigDao 假件：branchAll 只消费 get/upsert。

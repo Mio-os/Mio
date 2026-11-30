@@ -1,6 +1,6 @@
 # Browser Use 实现
 
-> 截至 2026-11-25（v2 M1 真浏览器多标签 UI / 全局共享入口、M2 内容采集及实测 Bug 根治与 M3 统一 12 工具链已全量落地）。
+> 截至 2026-11-29（v2 M1 真浏览器多标签 UI / 全局共享入口、M2 内容采集及实测 Bug 根治、M3 统一 12 工具链及纯 JVM 跨平台无头 Chromium CDP 引擎已全量落地）。
 
 ## 使用入口与真浏览器外壳
 
@@ -25,7 +25,7 @@
 
 ## 模块与工具
 
-`core:browser` 管理浏览器会话、隔离脚本、消息桥和工具。`feature:browser` 管理浮窗、状态与筛选 UI。`app` 把浏览器插槽装配进主聊天与子代理聊天，聊天骨架把插槽放在 Scaffold 同级上层，并用 Activity 生命周期持有 WebView。HTTP(S) 地址去协议歧义和 WebView 销毁接线复用 `core:tools` 中 `url_content` 的实现。抓取任务继续使用自己的离屏 WebView 和抓取会话。
+`core:browser-core`（纯 JVM）统一承载 `BrowserBackend` 端口、`BrowserBackendRouter`、12 件 `browser_*` 工具、classpath 单源脚本（`browser-frames.js` / `browser-content.js` / `browser-use.js`）以及 Windows / Linux 无头 Chromium CDP 引擎（`ManagedChromiumRuntime` 自动探测系统 Edge/Chrome/Chromium 并在缺失时自动下载 `chrome-headless-shell`，经 OkHttp WebSocket 驱动隔离世界 `"MioBrowser"` 与 OOPIF 跨源 iframe，持久保留 `filesDir/browser-profile` 登录态，`browser_handoff` 在无头服务端返回 `headless=true` 提示）。`core:browser` 为 Android WebView 适配壳（`BrowserSession` + `AndroidBrowserBackend`），`feature:browser` 管理浮窗、状态与筛选 UI。`app` 把浏览器插槽装配进主聊天与子代理聊天，聊天骨架把插槽放在 Scaffold 同级上层，并用 Activity 生命周期持有 WebView。HTTP(S) 地址去协议歧义与文本清洗管线复用 `core:tools`。抓取任务继续使用独立离屏页面，不污染活页标签池。
 
 | 工具 | 输入 | 回执 |
 | --- | --- | --- |

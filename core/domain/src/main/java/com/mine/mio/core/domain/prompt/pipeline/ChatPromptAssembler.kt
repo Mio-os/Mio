@@ -4,6 +4,7 @@ import com.mine.mio.core.a2ui.A2uiSplitEvent
 import com.mine.mio.core.a2ui.A2uiStreamSplitter
 import com.mine.mio.core.domain.automation.actionFor
 import com.mine.mio.core.domain.chat.ChainWindow
+import com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry
 import com.mine.mio.core.domain.prompt.memory.StorySceneMemory
 import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.model.AutomationAction
@@ -32,10 +33,15 @@ import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.UserProfile
 import kotlinx.coroutines.flow.first
 import com.mine.mio.core.domain.workspace.WorkspacePrompt
+import com.mine.mio.core.domain.workspace.WorkspacePromptConfig
 import com.mine.mio.core.domain.workspace.WorkspaceRun
 import com.mine.mio.core.domain.workspace.WorkspaceSource
 import com.mine.mio.core.domain.workspace.WorkspaceSkillSource
-import com.mine.mio.core.domain.workspace.PROJECT_SKILL_RESULT_PREFIX
+import com.mine.mio.core.domain.harness.HarnessEventBus
+import com.mine.mio.core.domain.harness.HarnessEvents
+import com.mine.mio.core.domain.harness.HarnessScopeMatch
+import com.mine.mio.core.domain.harness.PromptAssembleInvocation
+import com.mine.mio.core.domain.prompt.macro.MacroProviderRegistry
 
 // 组装产物：注入后的消息、工作区渲染计划和诊断。
 data class AssembledPrompt(
@@ -43,23 +49,28 @@ data class AssembledPrompt(
     val workspacePrompt: WorkspacePrompt? = null,
 )
 
-// 提示词工程组装管线的聊天接线面：把 助手/预设/世界书/正则 四路库数据解析成 PromptBuilder 入参并组装，供生成链与 VM 消费；编辑落库走 [applyEditReceipt]。
-// 单组装路线（#73 提示词工程统一）：载荷两层（快照绑定 → 内置兜底）；历史只送折叠窗口段，图片挂末条 user 消息。
+// 统一提示词管线装配入口：接入开放 PromptContributor、MacroProviderRegistry 与 prompt.assemble 洋葱中间件。
 class ChatPromptAssembler(
-    private val presetRepo: PresetRepository,
-    private val worldBookRepo: WorldBookRepository,
-    private val regexRepo: RegexRepository,
+    private val presetRepo: PresetRepository? = null,
+    private val worldBookRepo: WorldBookRepository? = null,
+    private val regexRepo: RegexRepository? = null,
     private val settingsRepo: SettingsRepository,
     private val modelRepo: ModelRepository,
-    // 记忆注入池来源（{{memory_*}}/{{profile_*}} 六宏）；null = 不注入（记忆功能未装配/单测）
     private val memoryRepo: MemoryRepository? = null,
-    // 技能目录池来源（{{skill}} 宏，#72 M6 L1）；null = 不注入（技能功能未装配/单测）
     private val skillRepo: SkillRepository? = null,
     private val sessionRepo: SessionRepository? = null,
     private val workspaceSource: WorkspaceSource? = null,
     private val workspaceSkills: WorkspaceSkillSource? = null,
     private val automation: AutomationRepository? = null,
+    private val contextViewStore: com.mine.mio.core.domain.context.ContextViewStore? = null,
+    private val pipelineRegistry: TurnPipelineRegistry? = null,
+    private val requirePreset: Boolean = (presetRepo != null),
+    private val pipelineRegistryProvider: () -> TurnPipelineRegistry? = { pipelineRegistry },
+    private val harnessEventsProvider: () -> HarnessEventBus? = { null },
+    private val macroProvidersProvider: () -> MacroProviderRegistry? = { null },
+    private val workspacePromptConfig: WorkspacePromptConfig = WorkspacePromptConfig(),
 ) {
+    private val fallbackSanitizer = ProjectSkillHistoryContributor()
     suspend fun storyAction(sessionId: String, assistant: Assistant, config: SessionConfig?): AutomationTask? =
         config?.presetId?.takeIf { it.isNotBlank() }?.let { presetId ->
             automation?.actionFor(AutomationAction.STORY_SCENE, sessionId, assistant.id.orEmpty(), presetId)
@@ -90,86 +101,184 @@ class ChatPromptAssembler(
         deferWorkspace: Boolean = false,
         storyAction: AutomationTask? = null,
         requireSelectedPreset: Boolean = false,
+        runId: String? = null,
+        allowPresetless: Boolean = !requirePreset,
     ): AssembledPrompt {
         val (inputText, images) = ChatInputMapper.userInputOf(userInput)
         val videos = ChatInputMapper.videosOf(userInput)
-        // 折叠窗口（阶段 4）：历史只送 ChainWindow.promptWindow 段（压缩后 = 最新摘要行起），老行不删、只是不进 prompt
+        // 折叠窗口 + 无损上下文视图投影：Room 原始记录零修改，仅按 ContextViewState 投影喂给模型的窗口。
+        val rawWindow = ChainWindow.promptWindow(history)
+        val viewState = if (contextViewStore != null && !sessionId.isNullOrBlank()) {
+            contextViewStore.get(sessionId)
+        } else {
+            com.mine.mio.core.domain.context.ContextViewState.EMPTY
+        }
+        val visibleWindow = com.mine.mio.core.domain.context.ContextViewProjector.project(rawWindow, viewState)
         val hist = buildList {
-            addAll(ChatInputMapper.historyOf(ChainWindow.promptWindow(history), thinkingPassback))
+            addAll(ChatInputMapper.historyOf(visibleWindow, thinkingPassback))
             if (inputText.isNotBlank() || images.isNotEmpty() || videos.isNotEmpty()) {
                 add(PipelineHistoryMessage("user", inputText, images = images, videos = videos))
             }
         }
 
-        // 宏接线：{{user}}/{{persona}} ← 用户档案（组装时读当前值）
-        val profile = settingsRepo.userProfile.first()
-        // 记忆六宏取值源：suspend 侧查库算好（宏引擎是同步纯函数，不能自己查库）
-        val memoryPools = memoryRepo?.let {
-            val builder = MemoryPoolBuilder(it)
-            if (sessionRepo != null && !sessionId.isNullOrBlank()) {
-                builder.buildForSession(sessionRepo, sessionId)
-            } else {
-                builder.build(sessionId, assistant.id)
-            }
-        } ?: MemoryPools.EMPTY
-        // 技能目录宏（{{skill}}）取值源：同款 suspend 侧预取——只承载描述，正文由 skill 工具按需加载
-        val skillCatalog = skillRepo?.let { SkillCatalogBuilder.build(it) }.orEmpty()
-        val config = configOf(modelWireId, profile, memoryPools, skillCatalog, systemPromptOverride, toolNames)
-
-        // 单组装路线（提示词工程统一）：载荷两层（快照绑定 → 内置兜底）；系统提示由预设条目承载（2026-11-11）
         val cfg = PromptRouteResolver.effectiveConfig(sessionConfig, assistant)
-        val payload = PromptRouteResolver.resolvePreset(
-            configPresetId = cfg.presetId,
-            lookup = presetRepo::getById,
-            builtin = { presetRepo.getById(BUILTIN_PRESET_ID) },
-        ) ?: error("内置预设缺失（BootstrapService 未播种或被删）——提示词工程管线的地板不可用")
-        check(!requireSelectedPreset || payload.source == PromptRouteResolver.PayloadSource.CONFIG) { "步骤绑定的预设已删除" }
-        val preset = payload.preset
-        val workspacePrompt = WorkspacePrompt.place(preset, workspace, workspaceSkills, skillRepo)
+        val payload = presetRepo?.let { repo ->
+            PromptRouteResolver.resolvePreset(
+                configPresetId = cfg.presetId,
+                lookup = repo::getById,
+                builtin = { repo.getById(BUILTIN_PRESET_ID) },
+            )
+        }
+        if (payload == null) {
+            check(!requireSelectedPreset) { "步骤绑定的预设已删除" }
+            if (!allowPresetless) {
+                error("内置预设缺失（BootstrapService 未播种或被删）——提示词工程管线的地板不可用")
+            }
+        } else {
+            check(!requireSelectedPreset || payload.source == PromptRouteResolver.PayloadSource.CONFIG) { "步骤绑定的预设已删除" }
+        }
+
         // Regenerating an assistant message supplies the original user text in history.
         val knowledgeQuery = if (userInput.isEmpty()) hist.lastOrNull { it.role == "user" }?.content.orEmpty()
             else inputText
-        val storyMacro = PresetTextSlot.place(workspacePrompt?.preset ?: preset, "story_memory")
-        val placedPreset = storyMacro?.preset ?: workspacePrompt?.preset ?: preset
-        val knowledgeMacro = if (beforeRunKnowledge != null && cfg.knowledgeBaseId.isNotBlank() && knowledgeQuery.isNotBlank()) {
-            PresetTextSlot.place(placedPreset, "knowledge_retrieval")
-        } else null
-        val books = if (cfg.worldBookEnabled) {
+        val contributionContext = PromptContributionContext(
+            sessionId = sessionId,
+            assistant = assistant,
+            config = cfg,
+            modelWireId = modelWireId,
+            history = visibleWindow,
+            userInputText = knowledgeQuery,
+            toolNames = toolNames,
+            systemPromptOverride = systemPromptOverride,
+            usingPreset = payload != null,
+        )
+        val contributors = activeContributors(sessionId, assistant.id, runId)
+        val extraMacros = macroProvidersProvider()?.resolveAll(contributionContext, sessionId, assistant.id, runId).orEmpty()
+        val invocation = PromptAssembleInvocation(
+            context = contributionContext,
+            runId = runId,
+            systemPromptOverride = systemPromptOverride,
+            extraMacros = extraMacros,
+        )
+        val terminal: suspend (PromptAssembleInvocation) -> AssembledPrompt = { active ->
+            if (payload == null) {
+                PromptContributionRunner.assemblePresetless(
+                    assistant = assistant, cfg = cfg, hist = hist, knowledgeQuery = knowledgeQuery,
+                    beforeRunKnowledge = beforeRunKnowledge, context = active.context, contributors = contributors,
+                )
+            } else {
+                val profile = settingsRepo.userProfile.first()
+                val memoryPools = memoryRepo?.let {
+                    val builder = MemoryPoolBuilder(it)
+                    if (sessionRepo != null && !sessionId.isNullOrBlank()) builder.buildForSession(sessionRepo, sessionId)
+                    else builder.build(sessionId, assistant.id)
+                } ?: MemoryPools.EMPTY
+                val skillCatalog = skillRepo?.let { SkillCatalogBuilder.build(it) }.orEmpty()
+                val config = configOf(
+                    modelWireId, profile, memoryPools, skillCatalog,
+                    active.systemPromptOverride, toolNames, active.extraMacros,
+                )
+                val preset = payload.preset
+                val workspacePrompt = WorkspacePrompt.place(preset, workspace, workspaceSkills, skillRepo, workspacePromptConfig)
+                val storyMacro = PresetTextSlot.place(workspacePrompt?.preset ?: preset, "story_memory")
+                val placedPreset = storyMacro?.preset ?: workspacePrompt?.preset ?: preset
+                val knowledgeMacro = if (beforeRunKnowledge != null && cfg.knowledgeBaseId.isNotBlank() && knowledgeQuery.isNotBlank()) {
+                    PresetTextSlot.place(placedPreset, "knowledge_retrieval")
+                } else null
+                val books = if (cfg.worldBookEnabled && worldBookRepo != null) {
+                    worldBookRepo.getByIds(cfg.worldBookGroupIds.distinct())
+                        .filter { it.ownerAssistantId == null || it.ownerAssistantId == assistant.id }
+                } else emptyList()
+                val (characterBooks, globalBooks) = books.partition { it.ownerAssistantId != null }
+                val regexScripts = if (cfg.regexEnabled && regexRepo != null) {
+                    regexRepo.getByGroups(cfg.regexGroupIds, assistant.id) + regexRepo.getByPreset(preset.id)
+                } else emptyList()
+                val result = PromptBuilder.build(
+                    card = cardOf(assistant), preset = knowledgeMacro?.preset ?: placedPreset,
+                    characterBooks = characterBooks, globalBooks = globalBooks,
+                    regexScripts = regexScripts, history = hist, config = config,
+                )
+                val messages = if (knowledgeMacro != null && beforeRunKnowledge != null) {
+                    knowledgeMacro.expand(result.messages) { beforeRunKnowledge(cfg.knowledgeBaseId, knowledgeQuery) }
+                } else result.messages
+                val withStory = storyMacro?.expand(messages) {
+                    if (storyAction == null) "" else StorySceneMemory.context(history, knowledgeQuery)
+                } ?: messages
+                val mapped = PromptContributionRunner.apply(
+                    base = ChatInputMapper.toPromptMessages(withStory),
+                    context = active.context,
+                    contributors = contributors,
+                )
+                AssembledPrompt(
+                    messages = if (deferWorkspace) mapped else workspacePrompt?.render(mapped, toolNames) ?: mapped,
+                    workspacePrompt = workspacePrompt.takeIf { deferWorkspace },
+                )
+            }
+        }
+        val events = harnessEventsProvider()
+        return if (events != null) {
+            events.waterfall(HarnessEvents.PROMPT_ASSEMBLE, invocation, HarnessScopeMatch(sessionId, assistant.id, runId), terminal)
+        } else {
+            terminal(invocation)
+        }
+    }
+
+    private fun activeContributors(
+        sessionId: String?,
+        assistantId: String?,
+        runId: String?,
+    ): List<PromptContributor> {
+        val registry = pipelineRegistryProvider() ?: return listOf(fallbackSanitizer)
+        return registry.promptContributors(sessionId, assistantId, runId)
+    }
+
+    // 单回合 KV 静态前缀锁定的轻量配置指纹：只看会影响前缀结构的配置与资产真值
+    // （角色卡 / 会话配置 / 模型 / 系统覆盖 / 用户档案 / 生效预设 / 启用世界书 / 启用正则），
+    // 刻意排除墙钟时间宏、当步揭示工具集与实时记忆池，确保同回合内未改配置时不重拼前缀。
+    suspend fun prefixRevision(
+        assistant: Assistant,
+        sessionConfig: SessionConfig?,
+        modelWireId: String,
+        systemPromptOverride: String = "",
+        sessionId: String? = null,
+        runId: String? = null,
+    ): Any {
+        val profile = settingsRepo.userProfile.first()
+        val cfg = PromptRouteResolver.effectiveConfig(sessionConfig, assistant)
+        val preset = presetRepo?.let { repo ->
+            PromptRouteResolver.resolvePreset(
+                configPresetId = cfg.presetId,
+                lookup = repo::getById,
+                builtin = { repo.getById(BUILTIN_PRESET_ID) },
+            )?.preset
+        }
+        val books = if (cfg.worldBookEnabled && worldBookRepo != null) {
             worldBookRepo.getByIds(cfg.worldBookGroupIds.distinct())
                 .filter { it.ownerAssistantId == null || it.ownerAssistantId == assistant.id }
         } else emptyList()
-        val (characterBooks, globalBooks) = books.partition { it.ownerAssistantId != null }
-        val regexScripts = if (cfg.regexEnabled) {
+        val regexScripts = if (cfg.regexEnabled && preset != null && regexRepo != null) {
             regexRepo.getByGroups(cfg.regexGroupIds, assistant.id) + regexRepo.getByPreset(preset.id)
         } else emptyList()
-
-        val result = PromptBuilder.build(
-            card = cardOf(assistant),
-            preset = knowledgeMacro?.preset ?: placedPreset,
-            characterBooks = characterBooks,
-            globalBooks = globalBooks,
-            regexScripts = regexScripts,
-            history = hist,
-            config = config,
-        )
-        val messages = if (knowledgeMacro != null && beforeRunKnowledge != null) {
-            knowledgeMacro.expand(result.messages) { beforeRunKnowledge(cfg.knowledgeBaseId, knowledgeQuery) }
-        } else result.messages
-        val withStory = storyMacro?.expand(messages) {
-            if (storyAction == null) "" else StorySceneMemory.context(history, knowledgeQuery)
-        } ?: messages
-        val mapped = ChatInputMapper.toPromptMessages(withStory).map { message ->
-            if (message.toolName == "skill" && message.texts.any { it.startsWith(PROJECT_SKILL_RESULT_PREFIX) }) {
-                message.copy(texts = listOf("项目 Skill 正文只用于激活它的运行。"))
-            } else message
+        val viewRev = if (contextViewStore != null && !sessionId.isNullOrBlank()) {
+            contextViewStore.get(sessionId).revision
+        } else 0L
+        val contributorRevs = activeContributors(sessionId, assistant.id, runId).mapNotNull { contributor ->
+            contributor.prefixRevision(sessionId, assistant, cfg, modelWireId)?.let { contributor.id to it }
         }
-        return AssembledPrompt(
-            messages = if (deferWorkspace) mapped else workspacePrompt?.render(mapped, toolNames) ?: mapped,
-            workspacePrompt = workspacePrompt.takeIf { deferWorkspace },
+        return PrefixRevisionKey(
+            card = cardOf(assistant),
+            config = cfg,
+            modelWireId = modelWireId,
+            systemPromptOverride = systemPromptOverride,
+            profile = profile,
+            preset = preset,
+            worldBooks = books,
+            regexScripts = regexScripts,
+            contextViewRevision = viewRev,
+            contributorRevisions = contributorRevs,
         )
     }
 
-    // 两路共用的管线配置（路线差异只在入参面：简单路线不传预设/书/脚本）
     private fun configOf(
         modelWireId: String,
         profile: UserProfile,
@@ -177,25 +286,19 @@ class ChatPromptAssembler(
         skillCatalog: String = "",
         systemPromptOverride: String = "",
         toolNames: Set<String> = emptySet(),
+        extraMacros: Map<String, String> = emptyMap(),
     ) = PipelineConfig(
-        // 客户端容忍：无开场白的助手是常态，只强制角色名
         cardRequire = listOf("name"),
-        // App 语义：登记的脚本即执行（配置.py 的 execute=False 是请求对照实验态）
         regexExecute = true,
-        // ST 语义：聊天双位 + 世界书全开（用户输入/AI输出/世界书条目；
-        // 按消息类型路由见 core:domain PipelineRegexRouting）
-        regexPlacements = listOf(
-            RegexPlacement.USER_INPUT, RegexPlacement.AI_OUTPUT, RegexPlacement.WORLD_INFO),
+        regexPlacements = listOf(RegexPlacement.USER_INPUT, RegexPlacement.AI_OUTPUT, RegexPlacement.WORLD_INFO),
         model = modelWireId,
         userName = profile.name,
         persona = profile.persona,
-        // 记忆注入六宏 + 技能目录宏取值源（本函数调用方在 suspend 侧查库算好后传入）
         memoryPools = memoryPools,
         skillCatalog = skillCatalog,
-        // 按轮系统提示覆盖（流程节点 prompt；空 = 无覆盖）
         systemPromptOverride = systemPromptOverride,
-        // {{hasTool::*}} 门禁取值源（当步真实工具表；空集 = 门禁全关）
         toolNames = toolNames,
+        extraMacros = extraMacros,
     )
 
     // 编辑落库通道（ST messageEditCompleted 的 Mio 形态）：宏落库烘焙（幂等）、正则不落库（消费端补跑默认档）。
@@ -277,4 +380,17 @@ class ChatPromptAssembler(
 
     // 助手 → 角色卡管线视图（PromptBuilder 的 card 段；系统指令已随卡字段退役，常驻系统提示由预设承载）
     private fun cardOf(a: Assistant) = AssistantCardMapper.pipelineCardOf(a)
+
+    private data class PrefixRevisionKey(
+        val card: PipelineCard,
+        val config: SessionConfig,
+        val modelWireId: String,
+        val systemPromptOverride: String,
+        val profile: UserProfile,
+        val preset: com.mine.mio.core.model.TavernPreset?,
+        val worldBooks: List<com.mine.mio.core.model.WorldBook>,
+        val regexScripts: List<com.mine.mio.core.model.RegexScript>,
+        val contextViewRevision: Long = 0L,
+        val contributorRevisions: List<Pair<String, Any>> = emptyList(),
+    )
 }

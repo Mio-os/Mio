@@ -13,6 +13,8 @@ import com.mine.mio.core.model.WorkEnvKind
 import com.mine.mio.core.workenv.env.EnvironmentDescriptor
 import com.mine.mio.core.workenv.env.EnvironmentPathPolicy
 import com.mine.mio.core.workenv.env.ResolvedPath
+import com.mine.mio.core.workenv.filecore.FileOps
+import com.mine.mio.core.workenv.filecore.PatchParser
 import com.mine.mio.core.workenv.filecore.WorkEnvFileException
 import com.mine.mio.core.workenv.linuxenv.WorkEnvShellException
 import kotlinx.coroutines.CancellationException
@@ -22,6 +24,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.regex.PatternSyntaxException
 
 // 工作环境工具共享上下文（工具唯一解析与收敛点）：按本次会话快照解析 workenvId → 工作区根；
@@ -139,9 +142,16 @@ class WorkEnvToolContext(
         }
         val run = call.workspace
         if (run != null) {
-            val paths = if (shell) listOf(root.shellCwd(str(call.arguments, "cwd"))) else
-                listOfNotNull(str(call.arguments, "path"), str(call.arguments, "source"), str(call.arguments, "destination"))
-                    .ifEmpty { listOf("") }
+            val paths = when {
+                shell -> listOf(root.shellCwd(str(call.arguments, "cwd")))
+                call.name == WorkEnvApplyPatchTool.TOOL_NAME ->
+                    PatchParser.extractPaths(
+                        call.arguments["patch_text"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    ).ifEmpty { listOf("") }
+                else ->
+                    listOfNotNull(str(call.arguments, "path"), str(call.arguments, "source"), str(call.arguments, "destination"))
+                        .ifEmpty { listOf("") }
+            }
             if (run.touch(paths, shell || call.name in WRITE_TOOLS)) {
                 return Root.Err(err("目标目录有新的项目指令，请查看下一请求中的项目指令后重试。"))
             }
@@ -152,6 +162,39 @@ class WorkEnvToolContext(
     fun resolvePath(root: Root.Ok, raw: String): ResolvedPath {
         if (root.cwdFile == null && !root.paths.isExplicit(raw)) throw WorkEnvFileException(INVALID_CWD)
         return root.paths.resolve(root.cwd, raw)
+    }
+
+    // 会话级文件读取快照（mtime + 字节数）：防止读后文件被外部改动却被静默覆盖
+    private data class FileReadStamp(val lastModified: Long, val length: Long)
+
+    private val readStamps = ConcurrentHashMap<String, ConcurrentHashMap<String, FileReadStamp>>()
+
+    private fun stampBucket(sessionId: String?): ConcurrentHashMap<String, FileReadStamp> =
+        readStamps.computeIfAbsent(sessionId?.takeIf { it.isNotBlank() } ?: DEFAULT_STAMP_BUCKET) {
+            ConcurrentHashMap()
+        }
+
+    fun targetFile(resolved: ResolvedPath): File = FileOps.resolveOrThrow(resolved.root, resolved.rel).canonicalFile
+
+    fun recordFileRead(sessionId: String?, file: File) {
+        if (file.isFile) {
+            stampBucket(sessionId)[file.canonicalPath] = FileReadStamp(file.lastModified(), file.length())
+        }
+    }
+
+    fun clearFileRead(sessionId: String?, file: File) {
+        stampBucket(sessionId).remove(file.canonicalPath)
+    }
+
+    fun checkNotStale(sessionId: String?, file: File, displayPath: String): String? {
+        val stamp = stampBucket(sessionId)[file.canonicalPath] ?: return null
+        if (!file.exists()) {
+            return "文件 $displayPath 在上次读取后已被删除，请重新确认后再写入。"
+        }
+        if (file.lastModified() != stamp.lastModified || file.length() != stamp.length) {
+            return "文件 $displayPath 在上次读取后已发生外部变更，请先调用 workenv_read_file 重新读取后再修改。"
+        }
+        return null
     }
 
     // 失败态统一收敛。CancellationException 必须先重抛
@@ -170,8 +213,15 @@ class WorkEnvToolContext(
     }
 
     companion object {
+        private const val DEFAULT_STAMP_BUCKET = "_default"
         private const val INVALID_CWD = "工作目录已失效，请在「绑定」页重新选择。"
-        private val WRITE_TOOLS = setOf("workenv_write_file", "workenv_edit_file", "workenv_delete_file", "workenv_move_file")
+        private val WRITE_TOOLS = setOf(
+            "workenv_write_file",
+            "workenv_edit_file",
+            "workenv_apply_patch",
+            "workenv_delete_file",
+            "workenv_move_file",
+        )
         fun err(message: String) = ToolResultContent("❌ $message", isError = true)
         fun ok(message: String) = ToolResultContent("✅ $message")
         fun plain(text: String) = ToolResultContent(text)

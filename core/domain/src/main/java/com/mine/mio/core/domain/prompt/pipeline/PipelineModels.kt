@@ -149,6 +149,8 @@ data class PipelineConfig(
     // 当步真实可调用工具名集（{{hasTool::*}} 门禁取值源，2026-11-14）：常驻 ∪ search_tools 已揭示；
     // 由 ChatGenerationRunner 每步现取后传入。空集 = 门禁全关（照旧不声明，绝不撒谎）。
     val toolNames: Set<String> = emptySet(),
+    // 开放宏提供者注入的自定义宏键值（MacroProviderRegistry 预解析后透传）。
+    val extraMacros: Map<String, String> = emptyMap(),
 )
 
 // 组装产物（build() 返回中 VM/golden 消费的部分）。

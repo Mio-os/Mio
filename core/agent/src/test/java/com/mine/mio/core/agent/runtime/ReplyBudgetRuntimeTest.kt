@@ -153,8 +153,23 @@ class ReplyBudgetRuntimeTest {
         private val model = ModelInfo("model", "wire", "model", "provider")
         private val provider = Provider("provider", "provider", ProviderType.OpenAI)
         private val ports = ChatAgentPorts(
-            scope = null, assistant = Assistant("assistant", "assistant", "", modelId = "model"), identity = TurnIdentity(sessionId = "session"),
-            resolveTurn = { ResolvedTurn(model, provider, null, emptyList()) },
+            assistant = Assistant("assistant", "assistant", "", modelId = "model"), identity = TurnIdentity(sessionId = "session"),
+            resolveTurn = {
+                ResolvedTurn(
+                    model,
+                    provider,
+                    null,
+                    listOf(
+                        ToolDefinition(
+                            name = "workenv_read_file",
+                            description = "",
+                            inputSchema = JsonObject(emptyMap()),
+                            source = ToolSource.LOCAL,
+                            access = ToolAccess.READ,
+                        ),
+                    ),
+                )
+            },
             assembler = { ChatAgentPorts.AssembledPrompt(messages) },
             chatStreamRepo = object : ChatStreamRepository {
                 override fun stream(request: ChatStreamRequest) = flow(scripts[index++])

@@ -28,13 +28,18 @@ import com.mine.mio.core.model.providerTypeOf
 import com.mine.mio.feature.chat.component.ChatScaffoldContent
 import com.mine.mio.feature.chat.component.ChatScreenFrame
 import com.mine.mio.feature.chat.composer.ChatPermissions
+import com.mine.mio.feature.chat.composer.ComposerTaskChipRail
+import com.mine.mio.feature.chat.composer.ComposerTaskOverlayPanel
 import com.mine.mio.feature.chat.composer.ContextRingData
-import com.mine.mio.feature.chat.composer.ComposerTaskBar
+import com.mine.mio.feature.chat.composer.parseSlashDraftQuery
+import com.mine.mio.feature.chat.composer.rememberComposerTaskBarState
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.displaySkinHandle
 import com.mine.mio.feature.chat.navigation.SessionConfigRoute
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.feature.chat.composer.SessionConfigViewModel
+import com.mine.mio.feature.chat.composer.SlashCommandResultSheet
+import com.mine.mio.feature.chat.composer.rememberSlashCommandHostState
 import com.mine.mio.feature.chat.voice.rememberVoiceInputWiring
 import com.mine.mio.feature.chat.notify.rememberChatNotificationGate
 import dev.chrisbanes.haze.rememberHazeState
@@ -58,6 +63,7 @@ fun ChatScreen(
     onOpenSessionMemory: (String) -> Unit = {},
     onOpenSessionAutomation: ((String) -> Unit)? = null,
     onOpenSubagent: (String) -> Unit = {},
+    onOpenTraceDetail: (String, com.mine.mio.core.domain.session.TraceRecord) -> Unit = { _, _ -> },
     onPushTextEditorRoute: ((String) -> Unit)? = null,
     onSessionSelect: ((String) -> Unit)? = null,
     onNewChatClick: (() -> Unit)? = null,
@@ -133,9 +139,23 @@ fun ChatScreen(
     val selectRunMode: (com.mine.mio.core.model.RunMode) -> Unit = remember(configViewModel, configOwner) {
         { mode -> configViewModel.selectRunMode(configOwner, mode); Unit }
     }
+    val slashRegistry = remember { org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<com.mine.mio.core.domain.command.SlashCommandRegistry>() }
+    val slashHost = rememberSlashCommandHostState(
+        registry = slashRegistry,
+        draft = uiState.draft,
+        sessionId = configOwner.sessionId,
+        assistantId = bundles.currentAssistantId,
+        modelId = currentModelId,
+        onClearDraft = { viewModel.onDraftChange("") },
+        onSendExpanded = { expanded -> viewModel.onDraftChange(expanded); notifyGate(); viewModel.onSendClick() },
+        onNotice = { snackbarState.show(it, com.mine.mio.core.designsystem.component.AppSnackbarType.Success) },
+        onError = { snackbarState.show(it, com.mine.mio.core.designsystem.component.AppSnackbarType.Error) },
+        onReloadSession = viewModel::reloadDisplayed,
+    )
     val composer = rememberComposerBindings(viewModel, notifyGate, modelName, permissions, thinking, contextRing, hazeState,
         effectSettings, configOwner.sessionId.orEmpty(), { viewModel.openHome(onHomeClick) }, chatModels, currentModelId,
-        viewModel::onModelSelect, openSessionConfig, onOpenSessionMemory, onOpenSessionAutomation, voiceWiring, selectRunMode)
+        viewModel::onModelSelect, openSessionConfig, onOpenSessionMemory, onOpenSessionAutomation, voiceWiring, selectRunMode,
+        slashHost.commands, slashHost.onTrigger)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App。
     // 栈顶门：push 配置子页转场期间若抽屉开着，以 LocalNavForeground 加门，非栈顶时禁用。
@@ -157,6 +177,16 @@ fun ChatScreen(
         if (browserPane != null) {
             { modifier -> browserPane(sid, modifier, viewModel::onBrowserTarget) }
         } else null
+    }
+    val taskBarState = rememberComposerTaskBarState(
+        sessionId = uiState.sessionId,
+        viewModel = viewModel,
+        activeRunId = uiState.activeRunId,
+        canPromote = uiState.flowNode == null,
+    )
+    val slashDraftActive = parseSlashDraftQuery(uiState.draft) != null
+    LaunchedEffect(slashDraftActive) {
+        if (slashDraftActive) taskBarState?.onSelect(null)
     }
     ChatScreenMounts(uiState, viewModel, bundles.displayConfig, snackbarState, settingsRepository.fontSettings) {
         ChatScreenFrame(
@@ -187,13 +217,24 @@ fun ChatScreen(
                 onLoadPage = viewModel::onLoadPage, onWarmPages = viewModel::onWarmPages, onJumpToLatest = viewModel::onJumpToLatest,
                 // 后台中心子代理弹窗点行 → 进子代理会话页（app 壳接线；原配置区入口已退役）
                 onOpenSubagent = onOpenSubagent,
+                onOpenTraceDetail = onOpenTraceDetail,
                 browserPane = browserSlot,
                 taskBar = {
-                    uiState.sessionId?.takeIf { it.isNotBlank() }?.let { sid ->
-                        ComposerTaskBar(sid, viewModel, uiState.activeRunId, canPromote = uiState.flowNode == null)
+                    taskBarState?.let { state ->
+                        ComposerTaskChipRail(state.tasks, state.expandedKey, state.onSelect)
+                    }
+                },
+                taskOverlay = {
+                    taskBarState?.let { state ->
+                        ComposerTaskOverlayPanel(state.sessionId, state.tasks, state.expandedKey, onClose = { state.onSelect(null) })
                     }
                 },
             )
         }
     }
+    SlashCommandResultSheet(
+        reply = slashHost.reply,
+        onDismiss = slashHost.onDismissReply,
+        onCopied = { snackbarState.show(it, com.mine.mio.core.designsystem.component.AppSnackbarType.Success) },
+    )
 }

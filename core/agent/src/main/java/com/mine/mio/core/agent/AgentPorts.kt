@@ -4,11 +4,12 @@ import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.ToolCall
 
-// 一次运行的身份（会话 / 助手 / 请求用模型名）。
+// 一次运行的身份（会话 / 助手 / 请求用模型名 / 运行 ID）。
 data class AgentSessionInfo(
     val sessionId: String,
     val assistantId: String,
     val modelWireId: String,
+    val runId: String? = null,
 )
 
 // 回合终局（与事件 turn/end 的 reason 一一对应）。
@@ -53,14 +54,26 @@ data class AgentToolsResult(
 interface AgentPorts<I> {
 
     // 组装本步请求（ST 管线 / 压缩都在这层）。
-    // 调用契约：循环在**每个 REQ 开局**都调一次（step=0 首拼，step>0 重拼前缀），
-    // 实现方每次都要现读库（预设/世界书/正则/角色卡/宏取值源），不得缓存跨步复用——
-    // 这就是「改完配置下一个请求即生效」的唯一落点。返回值 = 完整消息表（前缀 + 历史 + 输入）。
+    // 调用契约：step=0 首拼；step>0 时若 prefixRevision() 返回非 null 且未变化，循环冻结复用首拼前缀
+    // （保 KV 缓存不击穿），仅当配置版本变化或 prefixRevision() 返回 null 时重拼前缀。
     // 唯一例外：本 RUN 被轮间瘦身/溢出恢复改写过消息表后循环冻结重拼、不再调用（AgentLoop.prefixFrozen）。
     suspend fun assemble(step: Int, input: I): List<PromptMessage>
 
+    // 前缀配置版本号指纹（KV 静态前缀锁定）：返回非 null 时单回合内默认冻结第 0 步前缀，
+    // 仅当指纹变化（如预设/角色卡/世界书/正则/模型/会话配置被修改）时才重拼前缀；
+    // 返回 null 表示无版本指纹，保持每步重拼。
+    suspend fun prefixRevision(): Any? = null
+
     // 发一次模型请求并消费流。溢出重试时，保留末尾 keepTailMessages 条尚待模型读取的输入。
     suspend fun request(step: Int, messages: List<PromptMessage>, keepTailMessages: Int = 0): AgentStepResult
+
+    // 接收循环层已完成评估的 request 钩子裁决（含 Modify 覆写），避免端口层重复触发 onRequest。
+    suspend fun request(
+        step: Int,
+        messages: List<PromptMessage>,
+        keepTailMessages: Int,
+        requestGate: com.mine.mio.core.domain.tool.RequestGateOutcome?,
+    ): AgentStepResult = request(step, messages, keepTailMessages)
 
     // 执行本步的工具调用；返回回填消息 + 逐调用结果。
     suspend fun executeTools(step: Int, calls: List<ToolCall>): AgentToolsResult

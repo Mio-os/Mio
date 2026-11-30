@@ -50,7 +50,6 @@ internal fun AutomationTaskForm(
         else ExecutionSection(
             task,
             executionSelected,
-            { action -> onChange { it.copy(action = action) } },
             { execution ->
                 onExecutionSelected()
                 onChange { if (it.execution == execution) it else it.copy(execution = execution, returnResult = false) }

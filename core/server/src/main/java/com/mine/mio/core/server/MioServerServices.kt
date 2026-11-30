@@ -1,5 +1,7 @@
 package com.mine.mio.core.server
 
+import com.mine.mio.core.domain.automation.AutomationResultNotices
+import com.mine.mio.core.domain.automation.ManualAutomation
 import com.mine.mio.core.domain.generation.ComfyDefinitions
 import com.mine.mio.core.domain.generation.ComfyImageJobs
 import com.mine.mio.core.domain.generation.ComfyProfileTest
@@ -26,6 +28,7 @@ import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.NetworkLogRepository
+import com.mine.mio.core.domain.repository.NodeFileRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.RegexGroupRepository
@@ -95,6 +98,8 @@ data class MioServerServices(
     val flows: FlowRepository? = null,
     val flowExecutions: FlowExecutionRepository? = null,
     val automations: AutomationRepository? = null,
+    val manualAutomation: ManualAutomation? = null,
+    val automationDeliveries: AutomationResultNotices? = null,
     val media: MediaRepository? = null,
     val usageStats: UsageStatsRepository? = null,
     val storageStats: StorageStatsRepository? = null,
@@ -105,12 +110,14 @@ data class MioServerServices(
     val dataBackup: DataBackupRepository? = null,
     val storageCleaner: StorageCleanerRepository? = null,
     val attachments: AttachmentRepository? = null,
+    val nodeFiles: NodeFileRepository? = null,
     val webSearchSettings: WebSearchSettingsRepository? = null,
     val webSearch: WebSearchRepository? = null,
     val networkLogs: NetworkLogRepository? = null,
     val sessionLogs: SessionLogSource? = null,
     val plugins: PluginStore? = null,
     val pluginRuntimeStatus: PluginRuntimeStatusProvider? = null,
+    val existingToolNames: (() -> Set<String>)? = null,
     // P3 多媒体全云端闭环（语音 + 生图/视频/ComfyUI 创作库）
     val voiceProfiles: VoiceProfilesRepository? = null,
     val asr: AsrRepository? = null,

@@ -104,6 +104,77 @@ data class PluginUiSpec(
     val entry: String = "ui/index.html",
 )
 
+// 插件可挂载的 Agent 运行时钩子事件集合（映射到 TurnPipelineRegistry 四类插槽）。
+object PluginHookEvents {
+    const val TURN_BEFORE = "turn.before"
+    const val TURN_STOPPING = "turn.stopping"
+    const val TURN_AFTER = "turn.after"
+    const val TURN_COMMITTED = "turn.committed"
+    const val TURN_ERROR = "turn.error"
+
+    const val STEP_BEFORE = "step.before"
+    const val STEP_AFTER = "step.after"
+    const val REQUEST_BEFORE = "request.before"
+    const val REQUEST_ERROR = "request.error"
+    const val TOOL_BEFORE = "tool.before"
+    const val TOOL_AFTER = "tool.after"
+    const val TOOL_ADDITIONAL_CONTEXT = "tool.additional_context"
+    const val TOOL_ERROR = "tool.error"
+    const val PERMISSION_REQUEST = "permission.request"
+    const val COMPACT_BEFORE = "compact.before"
+
+    const val SESSION_EVENT = "session.event"
+    const val SESSION_STARTUP = "session.startup"
+    const val SESSION_RESUME = "session.resume"
+    const val SESSION_COMPACT = "session.compact"
+    const val SESSION_DELETE = "session.delete"
+
+    const val FLOW_BEFORE = "flow.before"
+    const val FLOW_NODE_BEFORE = "flow.node.before"
+    const val FLOW_NODE_AFTER = "flow.node.after"
+    const val FLOW_AFTER = "flow.after"
+
+    const val PROMPT_CONTRIBUTE = "prompt.contribute"
+
+    val TURN_EVENTS = setOf(TURN_BEFORE, TURN_STOPPING, TURN_AFTER, TURN_COMMITTED, TURN_ERROR)
+    val STEP_TOOL_EVENTS = setOf(
+        STEP_BEFORE, STEP_AFTER, REQUEST_BEFORE, REQUEST_ERROR,
+        TOOL_BEFORE, TOOL_AFTER, TOOL_ADDITIONAL_CONTEXT, TOOL_ERROR, PERMISSION_REQUEST, COMPACT_BEFORE,
+    )
+    val SESSION_EVENTS = setOf(SESSION_EVENT, SESSION_STARTUP, SESSION_RESUME, SESSION_COMPACT, SESSION_DELETE)
+    val FLOW_EVENTS = setOf(FLOW_BEFORE, FLOW_NODE_BEFORE, FLOW_NODE_AFTER, FLOW_AFTER)
+    val PROMPT_EVENTS = setOf(PROMPT_CONTRIBUTE)
+    val ALL: Set<String> = TURN_EVENTS + STEP_TOOL_EVENTS + SESSION_EVENTS + FLOW_EVENTS + PROMPT_EVENTS
+
+    private val CUSTOM_EVENT_PATTERN = Regex("^custom\\.[a-z][a-z0-9._-]{0,63}$")
+
+    fun isCustomEvent(event: String): Boolean = CUSTOM_EVENT_PATTERN.matches(event.trim())
+
+    fun isSupported(event: String): Boolean = event in ALL || isCustomEvent(event)
+}
+
+// Agent 运行时钩子声明：把 main.js 函数挂到 TurnPipelineRegistry 对应插入点（需声明 "agent.hooks" 高敏权限）。
+// scope 支持 global（默认）/ assistant / session；非 global 时 scopeId 必填。
+@Serializable
+data class PluginHookSpec(
+    val event: String,
+    val handler: String,
+    val priority: Int = 200,
+    val matcher: String? = null,
+    val onError: String = "allow",
+    val timeoutMs: Long? = null,
+    val scope: String = "global",
+    val scopeId: String? = null,
+)
+
+// 声明式 Slash 命令（P1-4 纯 JVM 轻量扩展契约）：用户输入 /name [args] 时调度至 main.js 的 handler 函数。
+@Serializable
+data class PluginCommandSpec(
+    val name: String,
+    val description: String = "",
+    val handler: String,
+)
+
 // manifest.json 数据模型（kotlinx-serialization 解析；未知键由 ignoreUnknownKeys 静默容忍）。
 @Serializable
 data class PluginManifest(
@@ -115,15 +186,21 @@ data class PluginManifest(
     val settings: List<PluginSettingSpec> = emptyList(),
     val tools: List<PluginToolSpec> = emptyList(),
     val runtime: PluginRuntimeSpec? = null,
+    val hooks: List<PluginHookSpec> = emptyList(),
+    val commands: List<PluginCommandSpec> = emptyList(),
     val ui: PluginUiSpec? = null,
 )
 
 // manifest 内单工具声明：name 即 main.js 里的同名函数（仅在需要向大模型暴露工具时声明）。
+// 可选声明 access（read / change）、executionMode（auto / parallel / sequential）与 timeoutMs，对齐内置工具元数据。
 @Serializable
 data class PluginToolSpec(
     val name: String,
     val description: String,
     val inputSchema: JsonObject = JsonObject(emptyMap()),
+    val access: String? = null,
+    val executionMode: String? = null,
+    val timeoutMs: Long? = null,
 )
 
 // manifest 解析与校验：id/工具名/配置键只收小写字母数字下划线；权限只认已知集合（未知权限 = 拒装，fail-closed）。
@@ -156,7 +233,57 @@ object PluginManifestParser {
         validateSettings(manifest.settings)
         validateTools(manifest.tools)
         manifest.runtime?.let { validateRuntime(manifest.permissions, it) }
+        if (manifest.hooks.isNotEmpty()) validateHooks(manifest.permissions, manifest.hooks)
+        if (manifest.commands.isNotEmpty()) validateCommands(manifest.commands)
         manifest.ui?.let(::validateUi)
+    }
+
+    private fun validateCommands(commands: List<PluginCommandSpec>) {
+        commands.forEach { cmd ->
+            if (!NAME_PATTERN.matches(cmd.name)) {
+                throw PluginException("命令名非法（只收小写字母开头 + 数字/下划线，≤64 字符）：${cmd.name}")
+            }
+            if (!NAME_PATTERN.matches(cmd.handler)) {
+                throw PluginException("commands.handler 函数名非法：${cmd.handler}")
+            }
+        }
+        val dup = commands.groupBy { it.name }.filterValues { it.size > 1 }.keys
+        if (dup.isNotEmpty()) throw PluginException("命令名重复：${dup.joinToString()}")
+    }
+
+    private fun validateHooks(permissions: List<String>, hooks: List<PluginHookSpec>) {
+        if (PluginPermission.AGENT_HOOKS.key !in permissions) {
+            throw PluginException("声明 hooks 必须在 permissions 中包含 \"${PluginPermission.AGENT_HOOKS.key}\"")
+        }
+        hooks.forEach { h ->
+            if (!PluginHookEvents.isSupported(h.event)) {
+                throw PluginException("未知运行时钩子事件「${h.event}」——支持内置事件或 custom.* 自定义事件")
+            }
+            if (!NAME_PATTERN.matches(h.handler)) {
+                throw PluginException("hooks.handler 函数名非法（只收小写字母开头 + 数字/下划线）：${h.handler}")
+            }
+            if (h.onError != "allow" && h.onError != "deny") {
+                throw PluginException("hooks.onError 仅支持 allow 或 deny：${h.onError}")
+            }
+            if (h.scope !in setOf("global", "assistant", "session")) {
+                throw PluginException("hooks.scope 仅支持 global / assistant / session：${h.scope}")
+            }
+            if (h.scope != "global" && h.scopeId.isNullOrBlank()) {
+                throw PluginException("hooks.scope=${h.scope} 时必须提供非空 scopeId")
+            }
+            h.timeoutMs?.let { t ->
+                if (t < 500L || t > PluginJsEngine.TOOL_TIMEOUT_MS) {
+                    throw PluginException("hooks.timeoutMs 须在 500..${PluginJsEngine.TOOL_TIMEOUT_MS}ms 之间：$t")
+                }
+            }
+            h.matcher?.trim()?.takeIf { it.isNotEmpty() && it != "*" }?.let { raw ->
+                try {
+                    Regex(raw)
+                } catch (e: Throwable) {
+                    throw PluginException("hooks.matcher 正则非法「$raw」：${e.message}")
+                }
+            }
+        }
     }
 
     private fun validateUi(ui: PluginUiSpec) {
@@ -191,6 +318,21 @@ object PluginManifestParser {
             }
             if (t.description.isBlank()) {
                 throw PluginException("工具 ${t.name} 缺 description（搜索器靠它检索）")
+            }
+            t.access?.let { a ->
+                if (a !in setOf("read", "change")) {
+                    throw PluginException("工具 ${t.name} 的 access 仅支持 read 或 change：$a")
+                }
+            }
+            t.executionMode?.let { mode ->
+                if (mode !in setOf("auto", "parallel", "sequential")) {
+                    throw PluginException("工具 ${t.name} 的 executionMode 仅支持 auto / parallel / sequential：$mode")
+                }
+            }
+            t.timeoutMs?.let { timeout ->
+                if (timeout < 500L || timeout > PluginJsEngine.TOOL_TIMEOUT_MS) {
+                    throw PluginException("工具 ${t.name} 的 timeoutMs 须在 500..${PluginJsEngine.TOOL_TIMEOUT_MS}ms 之间：$timeout")
+                }
             }
         }
         val dup = tools.groupBy { it.name }.filterValues { it.size > 1 }.keys

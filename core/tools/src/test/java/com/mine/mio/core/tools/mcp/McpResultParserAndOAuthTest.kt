@@ -50,7 +50,7 @@ class McpResultParserAndOAuthTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun `解析多模态内容块图像落盘并保留 structuredContent 与 annotations`(@TempDir tempDir: File) {
+    fun `解析多模态内容块图像落盘并保留 structuredContent 与 annotations`(@TempDir tempDir: File) = runBlocking {
         val toolsRaw = json.parseToJsonElement(
             """[
               {"name":"read_doc","description":"read","inputSchema":{"type":"object"},"annotations":{"readOnlyHint":true}},
@@ -86,6 +86,50 @@ class McpResultParserAndOAuthTest {
         assertTrue(parsed.text.contains("https://mcp.dev/spec"))
         assertTrue(parsed.text.contains("inline-body"))
         assertTrue(parsed.text.contains("42"))
+    }
+
+    @Test
+    fun `注入 MediaRepository 时 MCP 返回图片持久入图库且不写缓存文件`(@TempDir tempDir: File) = runBlocking {
+        val imported = mutableListOf<Pair<String, ByteArray>>()
+        val media = object : com.mine.mio.core.domain.repository.MediaRepository {
+            override val settings = MutableStateFlow(com.mine.mio.core.domain.repository.MediaSettings())
+            override suspend fun importImage(image: com.mine.mio.core.domain.attachment.ImageBytes, name: String): String {
+                val out = java.io.ByteArrayOutputStream().also { image.writeTo(it) }.toByteArray()
+                imported += name to out
+                return "${com.mine.mio.core.domain.repository.LibraryImageReferencePrefix}mcp-persisted-1"
+            }
+            override suspend fun connectR2(endpoint: String, bucket: String, accessKey: String, secret: String) = Unit
+            override suspend fun testConnection() = Unit
+            override suspend fun setCloudOutput(enabled: Boolean) = Unit
+            override suspend fun usesImageUrls(provider: com.mine.mio.core.model.Provider, modelKey: String, wireId: String) = false
+            override suspend fun setImageUrls(provider: com.mine.mio.core.model.Provider, modelKey: String, wireId: String, enabled: Boolean) = Unit
+            override suspend fun outboundImageUrl(reference: String) = error("unused")
+            override suspend fun storeGeneratedImage(image: com.mine.mio.core.domain.attachment.ImageBytes, description: String) = error("unused")
+            override fun images() = kotlinx.coroutines.flow.flowOf(emptyList<com.mine.mio.core.domain.repository.MediaImageEntry>())
+            override suspend fun imageInfo(reference: String) = error("unused")
+            override fun imageLink(reference: String) = kotlinx.coroutines.flow.flowOf(null)
+            override suspend fun refreshImageLink(reference: String) = error("unused")
+            override suspend fun previewUrl(reference: String) = reference
+            override suspend fun localCopy(reference: String) = null
+            override suspend fun saveLocal(reference: String) = error("unused")
+            override suspend fun restoreOriginal(reference: String, image: com.mine.mio.core.domain.attachment.ImageBytes) = error("unused")
+            override fun observeImageStorage() = kotlinx.coroutines.flow.flowOf(com.mine.mio.core.domain.repository.GalleryImageStorage(0, 0))
+            override suspend fun exportBase64(reference: String, destination: java.io.OutputStream) = Unit
+        }
+
+        val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A)
+        val b64 = Base64.getEncoder().encodeToString(pngBytes)
+        val resultJson = json.parseToJsonElement(
+            """{"isError": false, "content": [{"type":"image","mimeType":"image/png","data":"$b64"}]}""",
+        ).jsonObject
+
+        val parsed = McpResultParser.parseToolResult(resultJson, tempDir, media)
+        val expectedRef = "${com.mine.mio.core.domain.repository.LibraryImageReferencePrefix}mcp-persisted-1"
+        assertEquals(listOf(expectedRef), parsed.images)
+        assertEquals(listOf(expectedRef), parsed.modelImages)
+        assertEquals(1, imported.size)
+        assertEquals("mcp.png", imported.single().first)
+        assertTrue(tempDir.listFiles().orEmpty().isEmpty(), "已持久入图库时不再写 cacheDir/mcp-images 临时文件")
     }
 
     @Test

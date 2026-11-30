@@ -29,11 +29,11 @@ class KernelRunOutcomeTest {
         val id = kernel.submit(TurnRequest.Send("s", listOf(ChatMessagePart.Text("request"))))
         runCurrent()
         var updated = false
-        val failure = runCatching { kernel.reconfigureSessions(setOf("s")) { updated = true } }.exceptionOrNull()
+        val failure = runCatching { kernel.withSessionSuspended(setOf("s")) { updated = true } }.exceptionOrNull()
         assertEquals("等待会话停止超时", failure?.message)
         assertEquals(false, updated)
         assertEquals(RunState.CANCELLED, kernel.awaitRun(id)?.state)
-        kernel.reconfigureSessions(setOf("s")) { updated = true }
+        kernel.withSessionSuspended(setOf("s")) { updated = true }
         assertEquals(true, updated)
     }
 

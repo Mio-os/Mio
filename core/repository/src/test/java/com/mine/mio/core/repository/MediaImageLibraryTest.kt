@@ -168,6 +168,8 @@ class MediaImageLibraryTest {
     @Test fun generatedPictureAndImportReuseTheSameAssetAndOriginal() = runBlocking {
         val library = fixture().library()
         val generated = library.storeGeneratedImage(bytes(), "绘画说明", storeCloud = false)
+        assertEquals(generated.reference, library.importImage(bytes(), ""))
+        assertNull(library.imageInfo(generated.reference).originalFileName)
         assertEquals(generated.reference, library.importImage(bytes(), "from picker.gif"))
         assertEquals(generated.file, library.saveLocal(generated.reference))
         assertEquals("绘画说明", library.imageInfo(generated.reference).description)

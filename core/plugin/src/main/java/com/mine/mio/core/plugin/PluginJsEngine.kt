@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // 插件沙箱异常：可读中文失败态（超内存/超时/脚本错误/桥失败/环境不支持的统一出口）。
 class PluginSandboxException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
@@ -14,6 +15,14 @@ class PluginSandboxException(message: String, cause: Throwable? = null) : Illega
 fun interface PluginBridge {
     suspend fun call(arguments: List<String>): String?
 }
+
+// 常驻沙箱池复用键：同一插件在脚本与权限桥指纹不变时复用常驻 V8 Isolate / Node Worker，
+// 升级/改配置/停用/卸载时经 evict(pluginId) 即时销毁旧实例，绝不跨插件共享沙箱。
+data class PluginSandboxKey(
+    val pluginId: String,
+    val scriptFingerprint: String,
+    val bridgesFingerprint: String,
+)
 
 // 插件 JS 执行引擎抽象：Android 生产环境由 core:plugin-android 的 AndroidJsSandboxEngine（Jetpack JavaScriptEngine / 跨进程 V8）实现，
 // 桌面 / 服务器 JVM 环境由本模块的 NodeJsSandboxEngine（跨进程 Node.js V8）实现。
@@ -29,6 +38,20 @@ interface PluginJsEngine : AutoCloseable {
         entryExpression: String,
         timeoutMs: Long = DEFAULT_TIMEOUT_MS,
     ): String?
+
+    // 常驻池化执行（P1-4）：复用同插件常驻沙箱免重复冷启编译；不支持池化的实现自动回退 execute。
+    suspend fun executePooled(
+        key: PluginSandboxKey,
+        script: String,
+        scriptName: String = "plugin.js",
+        bridges: Map<String, PluginBridge> = emptyMap(),
+        preamble: String? = null,
+        entryExpression: String,
+        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+    ): String? = execute(script, scriptName, bridges, preamble, entryExpression, timeoutMs)
+
+    // 逐出指定插件的全部常驻沙箱槽位（停用 / 升级 / 卸载 / 改配置时调用）。
+    fun evict(pluginId: String) = Unit
 
     // 安装门预检：在无桥隔离沙箱内验证 main.js 语法正确且所有声明的工具/钩子均为函数。
     suspend fun precheck(
@@ -143,7 +166,7 @@ object PluginJsRpc {
         } catch (e: PluginSandboxException) {
             throw PluginException("main.js 预检失败：${e.message}")
         }
-        val missing = runCatching {
+        val missing = runSuspendCatching {
             json.decodeFromString(ListSerializer(String.serializer()), missingJson)
         }.getOrDefault(emptyList())
         if (missing.isNotEmpty()) {
@@ -159,6 +182,13 @@ object PluginJsRpc {
         preamble: String?,
         userScript: String,
         entryExpression: String,
+    ): String = buildInitScript(allowedBridges, preamble, userScript) + "\n" + buildPooledEntryScript(entryExpression)
+
+    // 常驻 Isolate 首载脚本：仅执行一次 RPC 引导、preamble 与插件主脚本，不运行具体入口调用。
+    fun buildInitScript(
+        allowedBridges: Set<String>,
+        preamble: String?,
+        userScript: String,
     ): String {
         val allowedArray = allowedBridges.joinToString(",") { PluginJsEngine.jsStringLiteral(it) }
         return buildString {
@@ -169,17 +199,17 @@ object PluginJsRpc {
                 append('\n')
             }
             append(userScript)
-            append('\n')
-            append(
-                """
-                (async () => {
-                  const __mio_out = await ($entryExpression);
-                  return (__mio_out === undefined || __mio_out === null) ? "$NULL_SENTINEL" : String(__mio_out);
-                })();
-                """.trimIndent(),
-            )
         }
     }
+
+    // 常驻 Isolate 单次入口表达式包装。
+    fun buildPooledEntryScript(entryExpression: String): String =
+        """
+        (async () => {
+          const __mio_out = await ($entryExpression);
+          return (__mio_out === undefined || __mio_out === null) ? "$NULL_SENTINEL" : String(__mio_out);
+        })();
+        """.trimIndent()
 
     private const val ASYNC_RPC_BOOTSTRAP = """
         const __mio_allowed = new Set([__ALLOWED_BRIDGES__]);

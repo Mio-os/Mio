@@ -186,7 +186,7 @@ class RuntimeRequiredReceiptsTest {
         val interrupted = f.start("等待")
         runCurrent()
         assertEquals(RunState.RUNNING, f.runtime.kernel.getRun(interrupted)?.state)
-        assertEquals(interrupted, f.runtime.kernel.cancelSessionAndHold("s"))
+        assertEquals(interrupted, f.runtime.kernel.stopSession("s"))
         runCurrent()
         assertNull(f.runtime.kernel.observe("s").value.activeRunId)
         assertEquals(RunState.CANCELLED, f.runtime.kernel.getRun(interrupted)?.state)

@@ -83,40 +83,69 @@ private const val chipColorAnimMs = 160
 private const val surfaceFadeThreshold = 0.2f
 private const val contentFadeDelay = 0.15f
 
+internal class ComposerTaskBarState(
+    val sessionId: String,
+    val tasks: List<TaskItem>,
+    val expandedKey: String?,
+    val onSelect: (String?) -> Unit,
+)
+
 @Composable
-internal fun ComposerTaskBar(sessionId: String, viewModel: ChatViewModel, activeRunId: String?, canPromote: Boolean) {
+internal fun rememberComposerTaskBarState(
+    sessionId: String?,
+    viewModel: ChatViewModel,
+    activeRunId: String?,
+    canPromote: Boolean,
+): ComposerTaskBarState? {
+    val sid = sessionId?.takeIf { it.isNotBlank() } ?: return null
     val todos: SessionTodoSource = koinInject()
     // 目标工具把主会话和子代理目标都按会话 ID 写入应用内核。
     val presentation: AgentPresentation = koinInject()
-    key(sessionId) {
-        val pending by remember(viewModel, sessionId) { viewModel.pendingOf(sessionId) }.collectAsStateWithLifecycle(initialValue = emptyList())
-        val goal by remember(presentation, sessionId) { presentation.observeGoal(sessionId) }.collectAsStateWithLifecycle()
-        val checklist by remember(todos, sessionId) {
+    return key(sid) {
+        val pending by remember(viewModel, sid) { viewModel.pendingOf(sid) }.collectAsStateWithLifecycle(initialValue = emptyList())
+        val goal by remember(presentation, sid) { presentation.observeGoal(sid) }.collectAsStateWithLifecycle()
+        val checklist by remember(todos, sid) {
             flow {
-                todos.preload(sessionId)
-                emitAll(todos.list(sessionId))
+                todos.preload(sid)
+                emitAll(todos.list(sid))
             }
         }.collectAsStateWithLifecycle(initialValue = emptyList())
 
         val pendingTasks = pendingTaskItems(
             pending = pending,
             activeRunId = activeRunId,
-            onPromote = if (canPromote) ({ id -> viewModel.onPromoteQueued(sessionId, id) }) else null,
-            onStopAndSend = { runId, id -> viewModel.onStopAndSendPending(sessionId, runId, id) },
-            onEdit = { viewModel.onEditQueued(sessionId, it) },
-            onRemove = { viewModel.onRemoveQueued(sessionId, it) },
+            onPromote = if (canPromote) ({ id -> viewModel.onPromoteQueued(sid, id) }) else null,
+            onStopAndSend = { runId, id -> viewModel.onStopAndSendPending(sid, runId, id) },
+            onEdit = { viewModel.onEditQueued(sid, it) },
+            onRemove = { viewModel.onRemoveQueued(sid, it) },
         )
         val goalTitle = stringResource(R.string.chat_task_goal)
         val todoTitle = stringResource(
             R.string.chat_task_todo, checklist.count { it.status == TodoStatus.COMPLETED }, checklist.size,
         )
-        var expandedKey by remember { mutableStateOf<String?>(null) }
-        ComposerTaskBarContent(sessionId, buildList {
+        var expandedKey by remember(sid) { mutableStateOf<String?>(null) }
+        val tasks = buildList {
             addAll(pendingTasks)
             goal?.let { current -> add(TaskItem("goal", goalTitle, "$goalTitle · ${current.text}") { GoalDetails(current) }) }
             if (checklist.isNotEmpty()) add(TaskItem("todo", todoTitle) { TodoDetails(checklist) })
-        }, expandedKey) { expandedKey = it }
+        }
+        val activeTask = tasks.firstOrNull { it.key == expandedKey }
+        LaunchedEffect(expandedKey, activeTask) {
+            if (expandedKey != null && activeTask == null) expandedKey = null
+        }
+        ComposerTaskBarState(
+            sessionId = sid,
+            tasks = tasks,
+            expandedKey = activeTask?.key,
+            onSelect = { expandedKey = it },
+        )
     }
+}
+
+@Composable
+internal fun ComposerTaskBar(sessionId: String, viewModel: ChatViewModel, activeRunId: String?, canPromote: Boolean) {
+    val state = rememberComposerTaskBarState(sessionId, viewModel, activeRunId, canPromote) ?: return
+    ComposerTaskBarContent(state.sessionId, state.tasks, state.expandedKey, state.onSelect)
 }
 
 internal data class TaskItem(
@@ -125,6 +154,48 @@ internal data class TaskItem(
     val summary: String = title,
     val details: @Composable () -> Unit,
 )
+
+// 输入栏上方常驻小胶囊条：只承接 5 类小气泡，展开详情卡不在这里占位，避免撑高 bottomBar 顶起聊天记录。
+@Composable
+internal fun ComposerTaskChipRail(
+    tasks: List<TaskItem>,
+    expandedKey: String?,
+    onSelect: (String?) -> Unit,
+) {
+    if (tasks.isEmpty()) return
+    val railScroll = rememberScrollState()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = ComposerDimens.barMargin)
+            .padding(bottom = ComposerDimens.cardBottomGap)
+            .horizontalScroll(railScroll),
+        horizontalArrangement = Arrangement.spacedBy(ComposerDimens.cardBottomGap),
+    ) {
+        tasks.forEach { task ->
+            key(task.key) {
+                val isSelected = task.key == expandedKey
+                TaskChip(task.summary, isSelected) { onSelect(if (isSelected) null else task.key) }
+            }
+        }
+    }
+}
+
+// 独立上层详情浮卡：叠放在聊天内容之上（不参与 bottomBar 高度测量），展开/收起不顶起消息列表。
+@Composable
+internal fun ComposerTaskOverlayPanel(
+    sessionId: String,
+    tasks: List<TaskItem>,
+    expandedKey: String?,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val activeTask = tasks.firstOrNull { it.key == expandedKey }
+    BoxWithConstraints(modifier.fillMaxWidth().padding(horizontal = ComposerDimens.barMargin)) {
+        val bodyHeight = (maxHeight * detailHeightFraction).coerceAtMost(detailMaxHeight)
+        AnimatedTaskPanel(sessionId, activeTask, bodyHeight, onClose = onClose)
+    }
+}
 
 @Composable
 internal fun ComposerTaskBarContent(
@@ -135,27 +206,16 @@ internal fun ComposerTaskBarContent(
     LaunchedEffect(expandedKey, expanded) {
         if (expandedKey != null && expanded == null) onSelect(null)
     }
-    val railScroll = rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val density = LocalDensity.current
         val imeHeight = with(density) { WindowInsets.ime.getBottom(density).toDp() }
         val bodyHeight = ((maxHeight - imeHeight).coerceAtLeast(0.dp) * detailHeightFraction)
             .coerceAtMost(detailMaxHeight)
-        Column(Modifier.fillMaxWidth().padding(horizontal = ComposerDimens.barMargin)) {
-            AnimatedTaskPanel(sessionId, activeTask, bodyHeight, onClose = { onSelect(null) })
-            if (tasks.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.padding(bottom = ComposerDimens.cardBottomGap).horizontalScroll(railScroll),
-                    horizontalArrangement = Arrangement.spacedBy(ComposerDimens.cardBottomGap),
-                ) {
-                    tasks.forEach { task ->
-                        key(task.key) {
-                            val isSelected = task.key == expanded
-                            TaskChip(task.summary, isSelected) { onSelect(if (isSelected) null else task.key) }
-                        }
-                    }
-                }
+        Column(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = ComposerDimens.barMargin)) {
+                AnimatedTaskPanel(sessionId, activeTask, bodyHeight, onClose = { onSelect(null) })
             }
+            ComposerTaskChipRail(tasks = tasks, expandedKey = expanded, onSelect = onSelect)
         }
     }
 }

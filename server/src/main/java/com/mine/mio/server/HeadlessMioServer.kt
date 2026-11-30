@@ -1,36 +1,27 @@
 package com.mine.mio.server
 
-import com.mine.mio.core.automation.di.automationModule
+import com.mine.mio.core.assembly.DesktopNodeConfig
+import com.mine.mio.core.assembly.MioCoreScopes
+import com.mine.mio.core.assembly.defaultServerCapabilitiesFor
+import com.mine.mio.core.assembly.mioDesktopNodeModules
 import com.mine.mio.core.automation.trigger.TimeTriggerEngine
-import com.mine.mio.core.backup.BackupHostInfo
-import com.mine.mio.core.backup.BackupPaths
 import com.mine.mio.core.backup.RestoreReconciler
-import com.mine.mio.core.backup.di.dataBackupCoreModule
+import com.mine.mio.core.browser.cdp.CdpBrowserProcessManager
 import com.mine.mio.core.database.db.FlowExecutionDatabase
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.UsageDatabase
 import com.mine.mio.core.database.db.VideoDatabase
-import com.mine.mio.core.database.di.databaseJvmModule
-import com.mine.mio.core.datastore.di.dataStoreCoreModule
 import com.mine.mio.core.knowledge.db.KnowledgeDatabase
-import com.mine.mio.core.knowledge.di.knowledgeJvmModule
 import com.mine.mio.core.memory.db.MemoryDatabase
-import com.mine.mio.core.memory.di.memoryJvmModule
-import com.mine.mio.core.network.di.networkCoreModule
-import com.mine.mio.core.repository.di.RepositoryPaths
-import com.mine.mio.core.repository.di.repositoryCoreModule
 import com.mine.mio.core.runtime.HeadlessBootstrap
 import com.mine.mio.core.server.MioHttpServer
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerConfig
 import com.mine.mio.core.server.ServerRouteContributor
 import com.mine.mio.core.server.api.ServerCapabilities
-import com.mine.mio.core.tools.di.toolCoreModule
-import com.mine.mio.core.workenv.di.hostWorkEnvModule
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
@@ -52,16 +43,9 @@ class HeadlessMioServer private constructor(
     override fun close() {
         runCatching { httpServer.stop() }
         runCatching { koin.get<TimeTriggerEngine>().stop() }
-        runCatching {
-            val scopes = koin.get<ServerRuntimeScopes>()
-            scopes.runtimeScope.cancel()
-            scopes.ioScope.cancel()
-        }
-        runCatching { koin.get<MioDatabase>().close() }
-        runCatching { koin.get<VideoDatabase>().close() }
-        runCatching { koin.get<FlowExecutionDatabase>().close() }
-        runCatching { koin.get<MemoryDatabase>().close() }
-        runCatching { koin.get<KnowledgeDatabase>().close() }
+        runCatching { koin.get<CdpBrowserProcessManager>().close() }
+        runCatching { koin.get<MioCoreScopes>().shutdown() }
+        closeDatabases(koin)
         runCatching { runBlocking { dataStoreScope.coroutineContext.job.cancelAndJoin() } }
         runCatching { koinApp.close() }
     }
@@ -91,47 +75,27 @@ class HeadlessMioServer private constructor(
                 token = identity.state.token,
                 nodeId = identity.state.nodeId,
                 nodeName = identity.state.name,
-                capabilities = DEFAULT_CAPABILITIES,
+                platform = options.platform,
+                capabilities = defaultServerCapabilitiesFor(options.platform),
             )
             serverConfig.validate()
 
-            val dbDir = File(options.dataDir, "databases").apply { mkdirs() }
-            val dsDir = File(options.dataDir, "datastore").apply { mkdirs() }
-            val filesDir = File(options.dataDir, "files").apply { mkdirs() }
-            val cacheDir = File(options.dataDir, "cache").apply { mkdirs() }
-            val noBackupDir = File(options.dataDir, "no-backup").apply { mkdirs() }
-            val backupPaths = BackupPaths(
-                filesDir = filesDir,
-                databasesDir = dbDir,
-                sharedPrefsDir = File(filesDir, "prefs"),
-                datastoreDir = dsDir,
+            val nodeConfig = DesktopNodeConfig(
+                platform = options.platform,
+                dataDir = options.dataDir,
+                nodeName = identity.state.name,
+                directAccess = options.directAccess,
+                nodeBinary = options.nodeBinary,
+                browserBinary = options.browserBinary,
+                autoProvisionRuntime = options.autoProvisionRuntime,
             )
+            val backupPaths = nodeConfig.ensureDirectories()
             // 开库前先完成任何待收敛的覆盖恢复对账（与 Android 启动对账口径一致）
             runCatching { RestoreReconciler(backupPaths).reconcile() }
             val dataStoreScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
             val app = koinApplication {
-                modules(
-                    databaseJvmModule(dbDir),
-                    dataStoreCoreModule({ dsDir }, scope = { dataStoreScope }),
-                    networkCoreModule { cacheDir },
-                    memoryJvmModule(dbDir),
-                    knowledgeJvmModule(dbDir, cacheDir),
-                    repositoryCoreModule(paths = { RepositoryPaths(filesDir, cacheDir, noBackupDir) }),
-                    dataBackupCoreModule(
-                        paths = { backupPaths },
-                        hostInfo = { BackupHostInfo(appVersionName = "mio-server", device = identity.state.name) },
-                    ),
-                    toolCoreModule { cacheDir },
-                    hostWorkEnvModule(
-                        baseDir = File(filesDir, "workenv"),
-                        skillsDir = File(filesDir, "skills"),
-                        defaultDirectAccess = options.directAccess,
-                    ),
-                    automationModule,
-                    headlessRuntimeModule(filesDir, cacheDir),
-                    headlessToolCatalogModule(filesDir, cacheDir),
-                )
+                modules(mioDesktopNodeModules(nodeConfig, backupPaths, dataStoreScope))
             }
 
             try {
@@ -143,15 +107,21 @@ class HeadlessMioServer private constructor(
                 ).start(wait = false)
                 return HeadlessMioServer(identity, http, app, dataStoreScope)
             } catch (t: Throwable) {
-                runCatching { app.koin.get<MioDatabase>().close() }
-                runCatching { app.koin.get<VideoDatabase>().close() }
-                runCatching { app.koin.get<FlowExecutionDatabase>().close() }
-                runCatching { app.koin.get<MemoryDatabase>().close() }
-                runCatching { app.koin.get<KnowledgeDatabase>().close() }
+                runCatching { app.koin.get<MioCoreScopes>().shutdown() }
+                closeDatabases(app.koin)
                 runCatching { dataStoreScope.coroutineContext.job.cancelAndJoin() }
                 runCatching { app.close() }
                 throw t
             }
+        }
+
+        private fun closeDatabases(koin: Koin) {
+            runCatching { koin.get<MioDatabase>().close() }
+            runCatching { koin.get<UsageDatabase>().close() }
+            runCatching { koin.get<VideoDatabase>().close() }
+            runCatching { koin.get<FlowExecutionDatabase>().close() }
+            runCatching { koin.get<MemoryDatabase>().close() }
+            runCatching { koin.get<KnowledgeDatabase>().close() }
         }
     }
 }

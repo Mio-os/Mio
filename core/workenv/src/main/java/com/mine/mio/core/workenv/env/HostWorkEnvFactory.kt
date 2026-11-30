@@ -1,5 +1,6 @@
 package com.mine.mio.core.workenv.env
 
+import com.mine.mio.core.model.HostPlatform
 import com.mine.mio.core.model.WorkEnvKind
 import com.mine.mio.core.workenv.WorkEnvEngine
 import java.io.File
@@ -17,7 +18,8 @@ class DesktopHostStorageGateway(
     override fun deniedReason(): String = "宿主机目录不可访问"
 }
 
-// 纯 JVM 宿主机 WorkEnv 工厂（Windows / Linux 服务端与桌面端直接调用，零 Android 依赖）
+// 纯 JVM 宿主机 WorkEnv 工厂（Windows / Linux 服务端与桌面端直接调用，零 Android 依赖）：
+// 按统一 HostPlatform 分流原生 Shell 与路径策略，并优先从 bundledBinDir 解析自托管工具（如 rg）。
 object HostWorkEnvFactory {
 
     fun create(
@@ -28,21 +30,23 @@ object HostWorkEnvFactory {
         defaultDirectAccess: Boolean = false,
         preferredShell: File? = null,
         optionalContainerBackend: ShellBackend? = null,
+        platform: HostPlatform = HostPlatform.detectJvm(),
     ): WorkEnvEngine {
-        val osName = System.getProperty("os.name").orEmpty().ifBlank { "Linux" }
         val arch = System.getProperty("os.arch").orEmpty().ifBlank { "unknown" }
-        val isWindows = osName.startsWith("Windows", ignoreCase = true)
+        val isWindows = platform.isWindows
         val locator = SystemPathBinaryLocator(bundledBinDir = bundledBinDir, isWindows = isWindows)
         val nativeShellBackend: ShellBackend = if (isWindows) {
             WindowsHostShellBackend(locator = locator, preferredShell = preferredShell)
         } else {
             LinuxHostShellBackend(locator = locator, preferredShell = preferredShell)
         }
+        val containerBackend: ShellBackend? = optionalContainerBackend
+            ?: com.mine.mio.core.workenv.sandbox.DesktopSandboxFactory.create(platform, nativeShellBackend, locator)
         val profile = PlatformWorkEnvProfile(
-            osName = if (isWindows) "Windows" else osName,
+            osName = platform.displayName,
             abi = arch,
             defaultKind = if (defaultDirectAccess) WorkEnvKind.HOST_DIRECT else WorkEnvKind.HOST_SANDBOX,
-            supportsContainer = optionalContainerBackend != null,
+            supportsContainer = containerBackend != null,
             exposeSeparateNativeShell = false,
         )
         return WorkEnvEngine(
@@ -56,7 +60,7 @@ object HostWorkEnvFactory {
             binaryLocator = locator,
             storageGateway = DesktopHostStorageGateway(),
             nativeShellBackendOverride = nativeShellBackend,
-            containerShellBackendOverride = optionalContainerBackend,
+            containerShellBackendOverride = containerBackend,
             preferContainerWhenAvailable = false,
             platformProfile = profile,
             symlinker = { target, link -> Files.createSymbolicLink(Path.of(link), Path.of(target)) },

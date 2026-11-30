@@ -91,10 +91,9 @@ class WorkEnvReadFileTool(
     override val definition = ToolDefinition(
         name = TOOL_NAME,
         access = com.mine.mio.core.model.ToolAccess.READ,
-        description = "读取工作环境中的文本文件：单次提取最多 ${WorkEnvLimits.READ_MAX_BYTES / 1024}KB；" +
-            "最终工具回传另有 24000 字符上限，超出时中间内容会截断。" +
-            "用 offset（起始行号，1 起）/limit（行数）分段读，返回行号、总行数与区间；回传截断时减小 limit 重读该段。" +
-            "图片/视频/音频/压缩包等二进制文件不支持文本读取（返回可读错误并注明类型），不要对其重试。",
+        description = "读取工作环境中的文本文件（单次最多 ${WorkEnvLimits.READ_MAX_BYTES / 1024}KB，返回行号与总行数）。" +
+            "可用 offset（1 起）/limit 按行分段读；单次输出超 24000 字符会自动落盘并返回 spill_id，可用 read_tool_output 分段回查原文。" +
+            "图片/视频/音频/压缩包等二进制文件不支持文本读取，不要重试。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -138,26 +137,37 @@ class WorkEnvReadFileTool(
                     val resolved = ctx.resolvePath(root, path)
                     val offset = int(arguments, "offset")
                     val limit = int(arguments, "limit")
-                    if (offset != null || limit != null) {
+                    val result = if (offset != null || limit != null) {
                         readRange(resolved, offset, limit)
                     } else {
                         readWhole(resolved)
                     }
+                    ctx.recordFileRead(call.sessionId, ctx.targetFile(resolved))
+                    result
                 }
             }
         }
     }
 
-    // 整读（现状语义不变；截断提示改指 offset 续读）
+    // 整读：统一带行号前缀与总行数尾注；超字节帽截断并指 offset/limit 续读
     private fun readWhole(resolved: ResolvedPath): ToolResultContent {
         val text = FileOps.readText(resolved.root, resolved.rel)
-        if (!text.truncated) return plain(text.text)
+        if (text.text.isEmpty() && !text.truncated) return plain("")
+        val lines = splitNumberedLines(text.text)
+        val body = lines.mapIndexed { i, line -> RANGE_LINE.format(i + 1, line) }.joinToString("\n")
+        if (!text.truncated) return plain("$body\n（共 ${lines.size} 行）")
         val remaining = text.totalBytes - text.text.toByteArray(Charsets.UTF_8).size
         return plain(
-            text.text + "\n\n……（已截断：文件共 ${fmtBytes(text.totalBytes)}，" +
+            body + "\n\n……（已截断：文件共 ${fmtBytes(text.totalBytes)}，" +
                 "已提取开头 ${fmtBytes(text.totalBytes - remaining)}，剩余 ${fmtBytes(remaining)}；" +
                 "请改用 offset/limit 按行分段读取后半部分）",
         )
+    }
+
+    private fun splitNumberedLines(raw: String): List<String> {
+        val normalized = raw.replace("\r\n", "\n")
+        val trimmedTail = if (normalized.endsWith('\n')) normalized.dropLast(1) else normalized
+        return trimmedTail.split('\n')
     }
 
     // 分段读：行号前缀 + 尾注（共 X 行，返回 a–b 行）

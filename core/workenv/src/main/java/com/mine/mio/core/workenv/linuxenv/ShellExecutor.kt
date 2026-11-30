@@ -2,6 +2,7 @@ package com.mine.mio.core.workenv.linuxenv
 
 import com.mine.mio.core.model.LinuxEnvStatus
 import com.mine.mio.core.workenv.probe.BinaryLocator
+import com.mine.mio.core.workenv.process.ShellLaunchSpec
 import com.mine.mio.core.workenv.store.WorkEnvStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -41,35 +42,22 @@ class ShellExecutor(
 
     private val farmDir = File(baseDir, BIN_DIR_NAME)
     private val farm = HostBinFarm(farmDir, locator, symlinker)
-    private val manager = ShellSessionManager()
 
-    // 执行一条容器内命令；cwd = 容器内绝对路径或相对 /workspace（空缺省 /workspace）
-    suspend fun execute(
+    // 产出 proot 容器直写启动规格（前置核对容器、挂载、工具农场与五修），供 ProcessSessionManager 启动受管进程。
+    fun prepareAuthorizedLaunch(
         envId: String,
         command: String,
-        cwd: String = "",
-        timeoutSeconds: Int = DEFAULT_TIMEOUT_SECONDS,
-    ): ShellResult = withContext(Dispatchers.IO) {
-        val prep = prepare(envId, cwd)
-        manager.execute(
-            sessionKey = prep.envId,
-            command = command,
-            timeoutMs = timeoutSeconds * 1000L,
-            sessionBuilder = { buildSession(prep) },
-            oneShot = { cmd, timeoutMs -> runOneShot(prep, cmd, timeoutMs) },
+        cwd: String,
+        external: File?,
+        project: File,
+    ): ShellLaunchSpec {
+        val prep = prepare(envId, cwd, external, project)
+        return ShellLaunchSpec(
+            argv = argv(prep, ProotCommand.oneshotTail(prep.cwd, command)),
+            env = env(prep),
+            workingDirectory = null,
+            mode = MODE_PROOT,
         )
-    }
-
-    // 独立通道执行（后台作业）：不占会话锁、不建常驻会话，直接单发跑；
-    // 与 execute 共用同一前置检查与 argv/env
-    suspend fun executeDetached(
-        envId: String,
-        command: String,
-        cwd: String = "",
-        timeoutMs: Long = DEFAULT_TIMEOUT_SECONDS * 1000L,
-    ): ShellResult = withContext(Dispatchers.IO) {
-        val prep = prepare(envId, cwd)
-        runOneShot(prep, command, timeoutMs)
     }
 
     // 会话权限调用使用独立进程和已核准的挂载，避免继承其他会话的 shell 状态。
@@ -84,8 +72,7 @@ class ShellExecutor(
         runOneShot(prepare(envId, cwd, external, project), command, timeoutMs)
     }
 
-    // 收割全部常驻会话（app 生命周期收口；幂等）
-    fun shutdown() = manager.shutdown()
+    fun shutdown() = Unit
 
     // ---- 前置与准备 ----
 
@@ -137,17 +124,7 @@ class ShellExecutor(
         return Prep(envId, imageId, rootDir, workspace, envTmpDir, prootExec, prootLoader, tmpDir, ProotCommand.containerCwd(rawCwd), external, skillsRoot())
     }
 
-    // ---- 两形态执行 ----
-
-    private fun buildSession(prep: Prep): CommandSession? = try {
-        ShellSession(argv(prep, ProotCommand.sessionTail()), env(prep))
-    } catch (e: Exception) {
-        null
-    }
-
-    // 单发执行（会话路径经 Manager 的 oneShot 回调进来；后台作业走 executeDetached）：
-    // 阻塞叶子包 runInterruptible——协程取消（用户按停止）→ 线程中断 → OneShotRunner
-    // 的 InterruptedException 分支杀进程上抛 → 收敛为 CancellationException，命令不再跑到超时。
+    // 单发执行（保留供直接 executeAuthorized 调用）；阻塞叶子包 runInterruptible
     private suspend fun runOneShot(prep: Prep, command: String, timeoutMs: Long): ShellResult {
         val started = System.currentTimeMillis()
         val outcome = runInterruptible {
@@ -163,7 +140,7 @@ class ShellExecutor(
             truncated = outcome.truncated,
             timedOut = outcome.timedOut,
             elapsedMs = System.currentTimeMillis() - started,
-            mode = MODE_ONESHOT,
+            mode = MODE_PROOT,
         )
     }
 
@@ -183,7 +160,7 @@ class ShellExecutor(
     private fun env(prep: Prep): Map<String, String> = ProotCommand.env(prep.prootLoader, prep.tmpDir)
 
     companion object {
-        const val MODE_SESSION = "session"
+        const val MODE_PROOT = "proot"
         const val MODE_ONESHOT = "oneshot"
         const val DEFAULT_TIMEOUT_SECONDS = 30
         private const val BIN_DIR_NAME = "bin"

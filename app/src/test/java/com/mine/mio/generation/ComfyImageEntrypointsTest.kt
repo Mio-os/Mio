@@ -75,7 +75,14 @@ class ComfyImageEntrypointsTest {
             }
             val app = koinApplication {
                 androidContext(RuntimeEnvironment.getApplication())
-                modules(repositoryModule,module { single<AdvancedImageProfileRepository> { profiles }; single { okhttp3.OkHttpClient() } })
+                modules(
+                    repositoryModule,
+                    module {
+                        single<AdvancedImageProfileRepository>(org.koin.core.qualifier.named("local_backend")) { profiles }
+                        single<AdvancedImageProfileRepository> { profiles }
+                        single { okhttp3.OkHttpClient() }
+                    },
+                )
             }
             Dispatchers.setMain(Dispatchers.Unconfined)
             try {
@@ -100,10 +107,11 @@ class ComfyImageEntrypointsTest {
                     for (id in listOf("chat","flow")) {
                         val config = SessionConfig(advancedImageProfileId=id)
                         val def = tool.definitionFor(config)
+                        val offer = tool.resolveComfyOffer(config)
                         val args = buildJsonObject { put("source_$id","attachment:1") }
                         assertEquals(args.keys + "notify",def.inputSchema.getValue("properties").jsonObject.keys)
                         val call = ToolCallContext(tool,def.name,args,"s",replyId="r", callId=id,
-                            workspaceConfig=config.takeIf { id=="flow" },flowTaskId=id.takeIf { id=="flow" },comfyOffer=def.comfyOffer,userMessageId="user")
+                            workspaceConfig=config.takeIf { id=="flow" },flowTaskId=id.takeIf { id=="flow" },comfyOffer=offer,userMessageId="user")
                         repeat(2) { val result = tool.invoke(args,call); assertFalse(result.text,result.isError) }
                     }
                     vm.selectSource(CreationSourceRef(ImageCreationMode.ADVANCED,"library"))

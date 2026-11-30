@@ -152,4 +152,66 @@ internal class ToolLoopCompactorTest {
         assertEquals(ToolLoopCompactor.SUMMARY_PREFIX + "摘要正文", out[1].texts.single())
         assertEquals(split.tail, out.subList(2, out.size)) // tail 原样（含配对）
     }
+
+    @Test
+    fun `超大单条工具结果零 LLM 中段裁剪保头保尾`() {
+        val huge = "H".repeat(5_000) + "M".repeat(6_000) + "T".repeat(2_000)
+        val messages = listOf(
+            PromptMessage("system", listOf("s")),
+            PromptMessage("user", listOf("u")),
+            assistantMsg("a", call("c1")),
+            toolMsg("c1", huge),
+        )
+        val pruned = ToolLoopCompactor.pruneLargeToolResults(messages)
+        val text = pruned[3].texts.single()
+        assertEquals("c1", pruned[3].toolCallId)
+        assertEquals("workenv_shell", pruned[3].toolName)
+        assertEquals(true, text.startsWith("H".repeat(ToolLoopCompactor.LAST_RESULT_HEAD_CHARS)))
+        assertEquals(true, text.endsWith("T".repeat(ToolLoopCompactor.LAST_RESULT_TAIL_CHARS)))
+        assertEquals(true, text.contains(ToolLoopCompactor.PRUNED_MIDDLE_MARKER))
+    }
+
+    @Test
+    fun `shrinkIfNeeded 渐进递减清旧而非递增放回`() = kotlinx.coroutines.runBlocking {
+        // 5 条工具结果，每条 3000 字符（~1000 token）；窗口 4000 → triggerLine = 3200。
+        // 从 keepPairs=4 递减到 2 即可回落到线以下，应保留最新 2 条，不触发 LLM 摘要。
+        val messages = mutableListOf(
+            PromptMessage("system", listOf("s")),
+            PromptMessage("user", listOf("u")),
+        )
+        for (i in 1..5) {
+            messages += assistantMsg("step $i", call("c$i"))
+            messages += toolMsg("c$i", "r$i".repeat(1500))
+        }
+        fun <T> throwingProxy(clazz: Class<T>): T = java.lang.reflect.Proxy.newProxyInstance(
+            clazz.classLoader,
+            arrayOf(clazz),
+        ) { _, method, _ -> error("不应触发 LLM 压缩调用：${clazz.simpleName}.${method.name}") } as T
+        val compactor = ToolLoopCompactor(
+            engine = com.mine.mio.core.domain.task.ContextCompressor(
+                models = throwingProxy(com.mine.mio.core.domain.repository.ModelRepository::class.java),
+                providers = throwingProxy(com.mine.mio.core.domain.repository.ProviderRepository::class.java),
+                streams = throwingProxy(com.mine.mio.core.domain.repository.ChatStreamRepository::class.java),
+            ),
+            settingsRepo = throwingProxy(com.mine.mio.core.domain.repository.SettingsRepository::class.java),
+        )
+        val out = compactor.shrinkIfNeeded(
+            messages = messages,
+            lastUsage = null,
+            newResultChars = 0,
+            toolDefsChars = 0,
+            windowTokens = 4_000,
+            assistant = com.mine.mio.core.model.Assistant(id = "a1", name = "A", avatar = "", modelId = "m1"),
+            sessionConfig = com.mine.mio.core.model.SessionConfig(),
+            chatModelId = "m1",
+            round = 5,
+        )
+        val toolTexts = out.filter { it.role == "tool" }.map { it.texts.single() }
+        // 前 3 条已被清成占位符，后 2 条仍保留原文（不会退回全清，也不会递增放回）
+        assertEquals(ToolLoopCompactor.CLEARED_PLACEHOLDER, toolTexts[0])
+        assertEquals(ToolLoopCompactor.CLEARED_PLACEHOLDER, toolTexts[1])
+        assertEquals(ToolLoopCompactor.CLEARED_PLACEHOLDER, toolTexts[2])
+        assertEquals("r4".repeat(1500), toolTexts[3])
+        assertEquals("r5".repeat(1500), toolTexts[4])
+    }
 }

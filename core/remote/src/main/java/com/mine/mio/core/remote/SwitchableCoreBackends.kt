@@ -228,8 +228,8 @@ class SwitchableAgentInteractions(private val router: BackendRouter) : AgentInte
                 currentClient.value?.answer(questionId, value)
             }
 
-            override fun resolveApproval(requestId: String, allow: Boolean) {
-                currentClient.value?.resolveApproval(requestId, allow)
+            override fun resolveApproval(requestId: String, allow: Boolean, rememberPattern: String?) {
+                currentClient.value?.resolveApproval(requestId, allow, rememberPattern)
             }
 
             override fun close() {
@@ -268,8 +268,8 @@ class SwitchableSessionPermissions(private val router: BackendRouter) : SessionP
     override fun attachApprovalHost(sessionId: String): AutoCloseable =
         router.current.sessionPermissions.attachApprovalHost(sessionId)
     override fun pending(sessionId: String) = router.activeBackend.flatMapLatest { it.sessionPermissions.pending(sessionId) }
-    override fun resolve(sessionId: String, requestId: String, allow: Boolean) =
-        router.current.sessionPermissions.resolve(sessionId, requestId, allow)
+    override fun resolve(sessionId: String, requestId: String, allow: Boolean, rememberPattern: String?) =
+        router.current.sessionPermissions.resolve(sessionId, requestId, allow, rememberPattern)
 }
 
 class SwitchableSessionTodoSource(private val router: BackendRouter) : SessionTodoSource {

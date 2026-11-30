@@ -20,7 +20,11 @@ class SessionLifecycle(
     private val timeline: RuntimeTimeline,
     private val stepStore: com.mine.mio.core.agent.orchestrate.InterventionStepStore? = null,
     private val sessionRecorder: SessionRecorder? = null,
+    private val onDeleteSession: (String) -> Unit = {},
+    private val pipelineRegistry: com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry? = null,
 ) : SessionLifecycleCommands {
+    private suspend fun notifyDeleted(id: String) = notifySessionDeleted(pipelineRegistry, id)
+
     suspend fun withStoppedAssistantSessions(ids: List<String>, delete: suspend () -> Unit) {
         val kernel = runtime.awaitReady()
         holdSessionTree(kernel, sessions, ids.toSet()) { affected ->
@@ -29,6 +33,8 @@ class SessionLifecycle(
                 kernel.forget(id)
                 stepStore?.deleteSession(id)
                 sessionRecorder?.deleteSession(id)
+                onDeleteSession(id)
+                notifyDeleted(id)
             } }
         }
     }
@@ -47,6 +53,8 @@ class SessionLifecycle(
                     todos.delete(id)
                     stepStore?.deleteSession(id)
                     sessionRecorder?.deleteSession(id)
+                    onDeleteSession(id)
+                    notifyDeleted(id)
                     timeline.changed(id)
                 }
             }
@@ -76,4 +84,17 @@ internal suspend fun holdSessionTree(
         }
     }
     hold(roots)
+}
+
+internal suspend fun notifySessionDeleted(
+    pipelineRegistry: com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry?,
+    sessionId: String,
+) {
+    pipelineRegistry?.sessionPipeline(sessionId)?.run(
+        com.mine.mio.core.domain.lifecycle.SessionLifecycleInput(
+            sessionId = sessionId,
+            source = com.mine.mio.core.domain.lifecycle.SessionLifecycleSource.DELETE,
+        ),
+    )
+    pipelineRegistry?.clearScope(com.mine.mio.core.domain.lifecycle.HookScope.Session(sessionId))
 }

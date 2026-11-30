@@ -38,9 +38,7 @@ class SessionHistoryMetricsTest {
         val msg = HistoryMessage("copy", "Assistant", 5, 9, "", 100, 12, 1, 4L, null,null,null)
         val index = IndexedSessionEvent(event("run/start"), 1, 0, 12)
         val page = projectHistory("s", listOf(index), listOf(msg), listOf(HistoryRun("r",5,"completed","USER",null)), 1)
-        assertEquals(listOf(msg),page.legacy); assertNull(page.stats.input)
-        assertEquals(1,page.runs.size); assertEquals(3,page.rows.size)
-        val legacy = projectHistory("s", emptyList(), listOf(msg), listOf(HistoryRun("old",5,"completed","USER","copy")), 1)
-        assertEquals(msg,legacy.runs.single().legacy); assertTrue(legacy.legacy.isEmpty())
+        assertNull(page.stats.input)
+        assertEquals(1, page.runs.size); assertEquals(3, page.rows.size)
     }
 }

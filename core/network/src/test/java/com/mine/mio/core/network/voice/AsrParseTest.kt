@@ -8,51 +8,51 @@ class AsrParseTest {
 
     @Test
     fun `JSON 形态取 text 字段`() {
-        assertEquals("你好世界", parseTranscription("""{"text":"你好世界"}"""))
+        assertEquals("你好世界", parseOpenAiCompatTranscription("""{"text":"你好世界"}"""))
     }
 
     @Test
     fun `verbose_json 形态也取 text 字段`() {
         // verbose_json 多了 segments/language/duration，但只要 text
         val raw = """{"task":"transcribe","language":"zh","duration":2.5,"text":"这是测试","segments":[]}"""
-        assertEquals("这是测试", parseTranscription(raw))
+        assertEquals("这是测试", parseOpenAiCompatTranscription(raw))
     }
 
     @Test
     fun `纯文本形态原样返回`() {
-        assertEquals("这是纯文本结果", parseTranscription("这是纯文本结果"))
+        assertEquals("这是纯文本结果", parseOpenAiCompatTranscription("这是纯文本结果"))
     }
 
     @Test
     fun `文本前后空白被 trim`() {
-        assertEquals("hi", parseTranscription("  hi  "))
-        assertEquals("你好", parseTranscription("""{"text":"  你好  "}"""))
+        assertEquals("hi", parseOpenAiCompatTranscription("  hi  "))
+        assertEquals("你好", parseOpenAiCompatTranscription("""{"text":"  你好  "}"""))
     }
 
     @Test
     fun `空响应返回空串而非抛异常`() {
         // 「没听到声音」不是错误，服务端可能回空
-        assertEquals("", parseTranscription(""))
-        assertEquals("", parseTranscription("   "))
+        assertEquals("", parseOpenAiCompatTranscription(""))
+        assertEquals("", parseOpenAiCompatTranscription("   "))
     }
 
     @Test
     fun `JSON 里没有 text 字段时退化当纯文本`() {
         // 某些网关回 {"error":...} 但 HTTP 200：原样给用户看，比吞掉好
         val raw = """{"code":20012,"message":"bad"}"""
-        assertEquals(raw, parseTranscription(raw))
+        assertEquals(raw, parseOpenAiCompatTranscription(raw))
     }
 
     @Test
     fun `JSON 语法错误时退化当纯文本`() {
         // 残缺 JSON / 半截响应：不抛，让用户看到内容
-        assertEquals("""{"text":"未闭合""", parseTranscription("""{"text":"未闭合"""))
+        assertEquals("""{"text":"未闭合""", parseOpenAiCompatTranscription("""{"text":"未闭合"""))
     }
 
     @Test
     fun `text 为 null 时退化当纯文本`() {
         val raw = """{"text":null}"""
-        assertEquals(raw, parseTranscription(raw))
+        assertEquals(raw, parseOpenAiCompatTranscription(raw))
     }
 
     @Test

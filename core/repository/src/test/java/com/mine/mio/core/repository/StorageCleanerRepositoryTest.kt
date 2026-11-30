@@ -177,6 +177,10 @@ class StorageCleanerRepositoryTest {
         override suspend fun sweepOrphanChildren() = Unit
         override suspend fun derivedIdsExpiredBefore(cutoff: Long) = emptyList<String>()
         override suspend fun sweepEmptySessions(keep: List<String>, cutoff: Long) = Unit
+        override suspend fun countMainSessions(): Int = ids.size
+        override suspend fun countDerivedSessions(): Int = 0
+        override suspend fun countMainByAssistant(): List<com.mine.mio.core.database.dao.AssistantSessionCountRow> = emptyList()
+        override suspend fun earliestCreatedAt(): Long? = null
     }
 
     private class StubAttachmentPartDao(private val paths: List<String>) : com.mine.mio.core.database.dao.MessagePartDao {

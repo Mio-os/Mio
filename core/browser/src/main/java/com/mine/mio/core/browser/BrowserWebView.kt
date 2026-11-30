@@ -17,11 +17,33 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
-import com.mine.mio.core.tools.local.webgrab.WebGrabUrl
-
-internal fun browserUrl(raw: String): String? = WebGrabUrl.normalize(raw)?.takeIf { isWebAddress(Uri.parse(it)) }
 
 private fun isWebAddress(uri: Uri) = uri.scheme in setOf("http", "https") && !uri.host.isNullOrBlank() && uri.userInfo == null
+
+internal fun androidNetworkFailure(url: String, code: Int, description: CharSequence?): BrowserLoadFailure {
+    val reason = description?.toString()?.takeIf { it.isNotBlank() } ?: when (code) {
+        WebViewClient.ERROR_HOST_LOOKUP -> "Host name lookup failed"
+        WebViewClient.ERROR_CONNECT -> "Connection failed"
+        WebViewClient.ERROR_IO -> "Network I/O error"
+        WebViewClient.ERROR_TIMEOUT -> "Connection timed out"
+        WebViewClient.ERROR_REDIRECT_LOOP -> "Too many redirects"
+        WebViewClient.ERROR_FAILED_SSL_HANDSHAKE -> "TLS handshake failed"
+        else -> "WebView network error $code"
+    }
+    return BrowserLoadFailure.network(url, code, reason)
+}
+
+internal fun androidTlsFailure(url: String, code: Int): BrowserLoadFailure {
+    val reason = when (code) {
+        SslError.SSL_NOTYETVALID -> "Certificate is not yet valid"
+        SslError.SSL_EXPIRED -> "Certificate has expired"
+        SslError.SSL_IDMISMATCH -> "Certificate hostname mismatch"
+        SslError.SSL_UNTRUSTED -> "Certificate authority is not trusted"
+        SslError.SSL_DATE_INVALID -> "Certificate date is invalid"
+        else -> "Invalid TLS certificate"
+    }
+    return BrowserLoadFailure.tls(url, code, reason)
+}
 
 internal interface BrowserNavigation {
     fun requested(view: WebView)
@@ -97,7 +119,7 @@ internal fun createBrowserView(
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
             if (request.isForMainFrame) navigation.failed(
                 view,
-                BrowserLoadFailure.network(request.url.toString(), error.errorCode, error.description),
+                androidNetworkFailure(request.url.toString(), error.errorCode, error.description),
             )
         }
 
@@ -110,77 +132,12 @@ internal fun createBrowserView(
 
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
             handler.cancel()
-            // The SSL callback has no isForMainFrame. Confirm its URL on the top-level navigation before reporting.
-            navigation.failed(view, BrowserLoadFailure.tls(error.url, error.primaryError))
+            navigation.failed(view, androidTlsFailure(error.url, error.primaryError))
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             navigation.rendererGone(view)
             return true
-        }
-    }
-}
-
-/** Pause WebView rendering when backgrounded or minimized without an active Agent tool/page load. */
-internal class BrowserPauseGate<V : Any>(
-    private val pause: (V) -> Unit,
-    private val resume: (V) -> Unit,
-) {
-    private var target: V? = null
-    private var paused = false
-    private var foreground = false
-    private var panelVisible = true
-    private var toolInFlight = 0
-    private var loading = false
-
-    val isPaused: Boolean get() = paused
-
-    fun attach(view: V) {
-        target = view
-        paused = false
-        sync()
-    }
-
-    fun detach() {
-        target = null
-        paused = false
-        loading = false
-    }
-
-    fun setForeground(visible: Boolean) {
-        foreground = visible
-        sync()
-    }
-
-    fun setPanelVisible(visible: Boolean) {
-        panelVisible = visible
-        sync()
-    }
-
-    fun setLoading(active: Boolean) {
-        loading = active
-        sync()
-    }
-
-    fun beginTool() {
-        toolInFlight++
-        sync()
-    }
-
-    fun endTool() {
-        if (toolInFlight > 0) toolInFlight--
-        sync()
-    }
-
-    private fun sync() {
-        val view = target ?: return
-        val wantPaused = !foreground || (!panelVisible && toolInFlight == 0 && !loading)
-        if (wantPaused && !paused) {
-            paused = true
-            pause(view)
-        } else if (!wantPaused && paused) {
-            paused = false
-            resume(view)
         }
     }
 }

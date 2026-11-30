@@ -22,6 +22,7 @@ import com.mine.mio.core.domain.tool.McpOAuthCoordinator
 import com.mine.mio.core.model.ColorMode
 import kotlinx.coroutines.launch
 import com.mine.mio.core.browser.BrowserSession
+import com.mine.mio.core.domain.repository.ClientActivityRepository
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.designsystem.component.LocalPageLayoutMode
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -134,6 +135,9 @@ class MainActivity : ComponentActivity() {
         browser.setForeground(this, true)
         petForeground.onStart()
         com.mine.mio.infra.MioDaemonService.ensureRunningIfNeeded(this)
+        lifecycleScope.launch {
+            runCatching { getKoin().get<ClientActivityRepository>().recordForegroundDay() }
+        }
     }
 
     override fun onResume() {

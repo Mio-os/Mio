@@ -3,17 +3,10 @@ package com.mine.mio.feature.assistant
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.CompressWheels
-import com.mine.mio.core.designsystem.component.OptionPickerItem
-import com.mine.mio.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.feature.assistant.component.ChoiceWheelSheet
 
-// 压缩方式枚举的落库前 id（仅 UI 内部约定，不进库）。
-private const val CompressModeManual = "manual"
-private const val CompressModeAuto = "auto"
-
-// 模型配置页弹层宿主：按 [open] 分发压缩四弹层（模型选择已迁 ModelSettingSection 行内锚定菜单；
-// 采样已归模型级，#70 D11）。
+// 模型配置页弹层宿主：按 [open] 分发压缩四弹层（均统一使用 WheelSheet 滚轮）。
 @Composable
 internal fun AssistantModelConfigSheets(
     open: ConfigSheet?,
@@ -24,7 +17,7 @@ internal fun AssistantModelConfigSheets(
     CompressSheets(open = open, assistant = assistant, onClose = onClose, viewModel = viewModel)
 }
 
-// 压缩三弹层：方式枚举弹窗 + 触发 / 保留 / 压缩比滚轮（档位表走公共件 CompressWheels）。
+// 压缩四弹层：压缩方式 / 触发 / 保留 / 压缩比滚轮（档位表走公共件 CompressWheels）。
 @Composable
 private fun CompressSheets(
     open: ConfigSheet?,
@@ -33,21 +26,20 @@ private fun CompressSheets(
     viewModel: AssistantEditViewModel,
 ) {
     val a = assistant ?: return
-    if (open == ConfigSheet.CompressMode) {
-        SingleOptionPickerDialog(
-            title = stringResource(R.string.assistant_compress_mode),
-            options = listOf(
-                OptionPickerItem(CompressModeManual, stringResource(R.string.assistant_compress_mode_manual)),
-                OptionPickerItem(CompressModeAuto, stringResource(R.string.assistant_compress_mode_auto)),
-            ),
-            selectedId = if (a.compressTriggerPercent > 0) CompressModeAuto else CompressModeManual,
-            onSelect = { id ->
-                viewModel.onCompressModeChange(id == CompressModeAuto)
-                onClose()
-            },
-            onDismiss = onClose,
-        )
-    }
+    ChoiceWheelSheet(
+        show = open == ConfigSheet.CompressMode,
+        title = stringResource(R.string.assistant_compress_mode),
+        entries = CompressWheels.modeEntries(
+            thresholdLabel = stringResource(R.string.assistant_compress_mode_threshold),
+            precompactLabel = stringResource(R.string.assistant_compress_mode_precompact),
+        ),
+        initialIndex = CompressWheels.modeIndex(a.compressPrecompact),
+        onConfirm = { index ->
+            viewModel.onCompressModeChange(CompressWheels.modeIsPrecompact(index))
+            onClose()
+        },
+        onDismiss = onClose,
+    )
     ChoiceWheelSheet(
         show = open == ConfigSheet.CompressTrigger,
         title = stringResource(R.string.assistant_compress_threshold),

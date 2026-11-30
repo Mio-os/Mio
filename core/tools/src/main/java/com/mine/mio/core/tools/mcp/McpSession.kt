@@ -23,6 +23,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 internal const val JSON_MEDIA = "application/json"
 
@@ -199,12 +200,12 @@ internal suspend fun executePost(
     val parentJob = currentCoroutineContext().job
     // 子 Job 在父协程进入 Cancelling 时立刻到达 Cancelled，避免阻塞读正文期间 invokeOnCompletion 不触发。
     val cancelSignal = Job(parentJob)
-    cancelSignal.invokeOnCompletion { cause -> if (cause != null) runCatching { call.cancel() } }
+    cancelSignal.invokeOnCompletion { cause -> if (cause != null) runSuspendCatching { call.cancel() } }
     try {
         call.awaitResponse().use { resp ->
             onSessionHeader?.invoke(resp.header(McpJsonRpc.HEADER_SESSION_ID))
             if (resp.code >= 400) {
-                val msg = runCatching { resp.body.string() }.getOrNull().orEmpty().take(240)
+                val msg = runSuspendCatching { resp.body.string() }.getOrNull().orEmpty().take(240)
                 throw McpException(
                     code = resp.code,
                     message = "HTTP ${resp.code}${if (msg.isNotBlank()) ": $msg" else ""}",
@@ -214,7 +215,7 @@ internal suspend fun executePost(
             }
             val ct = resp.header("Content-Type").orEmpty()
             val body = if (resp.code == 202 || resp.code == 204) {
-                runCatching { resp.body.string() }.getOrNull().orEmpty()
+                runSuspendCatching { resp.body.string() }.getOrNull().orEmpty()
             } else {
                 resp.body.string()
             }

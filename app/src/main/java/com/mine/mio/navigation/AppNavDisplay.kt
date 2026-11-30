@@ -152,6 +152,10 @@ internal fun AppNavDisplay(
                                 onOpenSessionMemory = openSessionMemory,
                                 onOpenSessionAutomation = openSessionAutomation,
                                 onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
+                                onOpenTraceDetail = { sid, record ->
+                                    slots.traceRecord.value = sid to record
+                                    backStack.add(com.mine.mio.feature.chat.navigation.TraceDetailRoute(sid, record.key))
+                                },
                                 // 消息「编辑」→ 全屏编辑器（独立路由页，与工作区文件编辑同形态）。
                                 // 本页已自行注册编辑源（写口 = 本页 VM），app 只把路由压栈。
                                 onPushTextEditorRoute = { sessionId -> backStack.add(TextEditorRoute(sessionId)) },
@@ -178,9 +182,22 @@ internal fun AppNavDisplay(
                             onOpenSessionMemory = openSessionMemory,
                             onOpenSessionAutomation = openSessionAutomation,
                             onOpenSubagent = { id -> backStack.add(SubagentChatRoute(id)) },
+                            onOpenTraceDetail = { sid, record ->
+                                slots.traceRecord.value = sid to record
+                                backStack.add(com.mine.mio.feature.chat.navigation.TraceDetailRoute(sid, record.key))
+                            },
                         )
                     }
                 }
+            }
+            entry<com.mine.mio.feature.chat.navigation.TraceDetailRoute> { key ->
+                val snap = slots.traceRecord.value?.takeIf { it.first == key.sessionId && it.second.key == key.recordKey }?.second
+                com.mine.mio.feature.chat.history.TraceDetailScreen(
+                    sessionId = key.sessionId,
+                    recordKey = key.recordKey,
+                    fallback = snap,
+                    onBack = { backStack.removeLastOrNull() },
+                )
             }
             sessionConfigEntries(backStack, configFallback, slots)
             // 会话记忆整页：与全局/助手共用同一身体，点文件进会话级编辑页

@@ -28,7 +28,8 @@ class ComfyToolAsyncTest {
                     assertEquals("string", schema.getValue("properties").jsonObject.getValue("notify").jsonObject.getValue("type").jsonPrimitive.content)
                     assertTrue(JsonPrimitive("notify") in schema.getValue("required").jsonArray)
                     val args = buildJsonObject { put("prompt", "cat"); put("notify", "false") }
-                    val call = ToolCallContext(tool, definition.name, args, "s", callId = "call", comfyOffer = definition.comfyOffer)
+                    val offer = (tool as com.mine.mio.core.domain.tool.ComfyOfferTool).resolveComfyOffer(fixture.config)
+                    val call = ToolCallContext(tool, definition.name, args, "s", callId = "call", comfyOffer = offer)
                     val result = withTimeout(5000) { tool.invoke(args, call) }
                     assertFalse(result.isError, result.text)
                     assertEquals(args, fixture.submitted)
@@ -51,8 +52,9 @@ class ComfyToolAsyncTest {
                         assertEquals(setOf("prompt", "notify"), properties.keys)
                         assertEquals("boolean", properties.getValue("notify").jsonObject.getValue("type").jsonPrimitive.content)
                         val args = buildJsonObject { put("prompt", "cat"); notify?.let { put("notify", it) } }
+                        val offer = (tool as com.mine.mio.core.domain.tool.ComfyOfferTool).resolveComfyOffer(fixture.config)
                         val call = ToolCallContext(tool, definition.name, args, "s", callId = "call",
-                            comfyOffer = definition.comfyOffer, context = RunContext(silentBackgroundJobs = silent))
+                            comfyOffer = offer, context = RunContext(silentBackgroundJobs = silent))
                         val result = withTimeout(5000) { tool.invoke(args, call) }
                         assertFalse(result.isError, result.text)
                         assertTrue(result.images.isEmpty())

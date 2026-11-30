@@ -9,7 +9,11 @@ import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.StartupSnapshot
-import com.mine.mio.core.workenv.linuxenv.BackgroundJobState
+import com.mine.mio.core.workenv.process.ProcessLauncher
+import com.mine.mio.core.workenv.process.ProcessStartOutcome
+import com.mine.mio.core.workenv.process.ProcessState
+import com.mine.mio.core.workenv.tool.WorkEnvApplyPatchTool
+import com.mine.mio.core.workenv.tool.WorkEnvProcessTool
 import com.mine.mio.core.workenv.tool.WorkEnvReadFileTool
 import com.mine.mio.core.workenv.tool.WorkEnvShellTool
 import com.mine.mio.core.workenv.tool.WorkEnvWriteFileTool
@@ -168,47 +172,56 @@ class HostShellAndBinaryLocatorTest {
         }
         assertTrue(cancelled)
 
-        // 5. 后台作业经宿主机后端执行并落盘日志
-        var settledState: BackgroundJobState? = null
-        val bgJob = engine.bgJobs.start(
+        // 5. 后台进程经宿主机后端直写日志执行
+        var settledState: ProcessState? = null
+        val launchSpec = engine.shellRouter.prepareLaunch(
+            ShellExecRequest(
+                envId = env.id,
+                command = echoCmd,
+                cwd = roots.paths.defaultCwd,
+                cwdFile = projectDir,
+                timeoutMs = 15_000L,
+                workspaceDir = projectDir,
+                externalDir = null,
+                skillsDir = null,
+            ),
+        )
+        assertNotNull(launchSpec)
+        val bgOut = engine.processes.launch(
             envId = env.id,
             sessionId = "s-host",
+            workspaceBindingId = "",
             command = echoCmd,
-            outputFile = { id -> engine.jobsDir.resolve("$id.log") },
-            onSettled = { settledState = it.state },
-        ) {
-            engine.shellBackend.execute(
-                ShellExecRequest(
-                    envId = env.id,
-                    command = echoCmd,
-                    cwd = roots.paths.defaultCwd,
-                    cwdFile = projectDir,
-                    timeoutMs = 15_000L,
-                    workspaceDir = projectDir,
-                    externalDir = null,
-                    skillsDir = null,
-                ),
-            )
-        }
+            cwd = roots.paths.defaultCwd,
+            mode = launchSpec!!.mode,
+            runInBackground = true,
+            isDaemon = false,
+            waitMs = 1_000L,
+            backgroundTimeoutMs = 15_000L,
+            onBackgroundSettled = { settledState = it.state },
+        ) { logFile -> ProcessLauncher.start(launchSpec, logFile) } as ProcessStartOutcome.Backgrounded
         val deadline = System.currentTimeMillis() + 15_000L
         while (settledState == null && System.currentTimeMillis() < deadline) {
             delay(50L)
         }
-        assertEquals(BackgroundJobState.FINISHED, settledState)
-        val settled = engine.bgJobs.find(bgJob.id)
+        assertEquals(ProcessState.FINISHED, settledState)
+        val settled = engine.processes.find(bgOut.snapshot.id)
         assertNotNull(settled)
-        assertTrue(settled!!.outputFile.isFile)
-        assertTrue(settled.outputFile.readText().contains("你好Mio"))
+        assertTrue(settled!!.logFile.isFile)
+        assertTrue(settled.logFile.readText().contains("你好Mio"))
 
-        // 6. 能力探针与工具面自适应
+        // 6. 能力探针与工具面自适应（#134 起宿主机工厂默认装配桌面 OS 沙箱槽位）
         val cap = engine.probe.get()
-        assertFalse(cap.supportsContainer)
+        assertTrue(cap.supportsContainer)
         assertTrue(cap.osName.isNotBlank())
         assertTrue(cap.shellName.isNotBlank())
 
         val tools = workenvTools(engine, fakeSelection(), fakeAssistants(), fakeSessions())
-        assertEquals(13, tools.size)
+        assertEquals(11, tools.size)
         assertFalse(tools.any { it.definition.name == "workenv_native_shell" })
+        assertFalse(tools.any { it.definition.name.startsWith("workenv_bg_") })
+        assertTrue(tools.any { it.definition.name == WorkEnvApplyPatchTool.TOOL_NAME })
+        assertTrue(tools.any { it.definition.name == WorkEnvProcessTool.TOOL_NAME })
         val shellTool = tools.first { it.definition.name == WorkEnvShellTool.TOOL_NAME }
         assertFalse(shellTool.definition.description.contains("apk add"))
         assertTrue(shellTool.definition.description.contains(cap.osName))
@@ -233,7 +246,7 @@ class HostShellAndBinaryLocatorTest {
         val rArgs = buildJsonObject { put("path", "hello.txt") }
         val rRes = readTool.invoke(rArgs, ToolCallContext(sessionId = "s-unbound", name = readTool.definition.name, tool = readTool, arguments = rArgs))
         assertFalse(rRes.isError, rRes.text)
-        assertEquals("直接原生运行", rRes.text)
+        assertEquals("     1  直接原生运行\n（共 1 行）", rRes.text)
 
         val sArgs = buildJsonObject { put("command", echoCmd) }
         val sRes = unboundShell.invoke(sArgs, ToolCallContext(sessionId = "s-unbound", name = unboundShell.definition.name, tool = unboundShell, arguments = sArgs))

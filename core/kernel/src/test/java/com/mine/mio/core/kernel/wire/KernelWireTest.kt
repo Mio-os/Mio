@@ -46,6 +46,8 @@ class KernelWireTest {
         assertRoundtrip(KernelEvent.StepEnded(sid, 7))
         assertRoundtrip(KernelEvent.NodeStarted(sid, "节点甲"))
         assertRoundtrip(KernelEvent.NodeEnded(sid, "节点甲"))
+        assertRoundtrip(KernelEvent.ActivityStarted(sid, "builtin.run_intervention", "BEFORE_MAIN", "检索资料"))
+        assertRoundtrip(KernelEvent.ActivityEnded(sid, "builtin.run_intervention", "BEFORE_MAIN"))
         assertRoundtrip(KernelEvent.ModelChanged(sid, "m1", "m2"))
         assertRoundtrip(KernelEvent.TurnEnded(sid, runId, "completed", "msg-9"))
         assertRoundtrip(KernelEvent.TurnEnded(sid, runId, "failed", null))

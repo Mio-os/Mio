@@ -128,4 +128,76 @@ class ClaudePromptCachingTest {
         assertEquals("sys\ndev-rule", sysText)
         assertTrue(gemini["contents"]!!.jsonArray.size == 1)
     }
+
+    @Test
+    fun `Claude与Gemini仅抽提历史前system，历史后system就地转reminder并合并相邻user`() {
+        val msgs = listOf(
+            PromptMessage("system", listOf("top-static")),
+            PromptMessage("user", listOf("你好")),
+            PromptMessage("assistant", listOf("你好呀")),
+            PromptMessage("user", listOf("查一下今天")),
+            PromptMessage("system", listOf("当前时间 17:17")),
+        )
+        fun readJson(req: okhttp3.Request): JsonObject {
+            val buf = Buffer()
+            req.body!!.writeTo(buf)
+            return streamJson.parseToJsonElement(buf.readUtf8()).jsonObject
+        }
+
+        val claude = readJson(ClaudeStreamFormat.buildRequest(ChatStreamRequest(msgs, "claude-sonnet-4-6", provider)))
+        assertEquals("top-static", claude["system"]!!.jsonPrimitive.content, "尾部 system 不得被抽回顶层 system")
+        val claudeMessages = claude["messages"]!!.jsonArray
+        assertEquals(listOf("user", "assistant", "user"), claudeMessages.map { it.jsonObject["role"]!!.jsonPrimitive.content })
+        val lastClaudeBlocks = claudeMessages[2].jsonObject["content"]!!.jsonArray
+        assertEquals(2, lastClaudeBlocks.size, "紧随 user 的尾部 system 合并进同一条 user，防 400")
+        assertEquals("查一下今天", lastClaudeBlocks[0].jsonObject["text"]!!.jsonPrimitive.content)
+        assertEquals("<system-reminder>\n当前时间 17:17\n</system-reminder>", lastClaudeBlocks[1].jsonObject["text"]!!.jsonPrimitive.content)
+
+        val gemini = readJson(
+            GeminiStreamFormat.buildRequest(
+                ChatStreamRequest(msgs, "gemini-2.5-pro", Provider("p", "Gemini", ProviderType.Google, apiKey = "k")),
+            ),
+        )
+        val geminiSys = gemini["systemInstruction"]!!.jsonObject["parts"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        assertEquals("top-static", geminiSys, "Gemini 顶层 systemInstruction 仅收历史前 system")
+        val geminiContents = gemini["contents"]!!.jsonArray
+        assertEquals(listOf("user", "model", "user"), geminiContents.map { it.jsonObject["role"]!!.jsonPrimitive.content })
+        val lastGeminiParts = geminiContents[2].jsonObject["parts"]!!.jsonArray
+        assertEquals(2, lastGeminiParts.size, "Gemini 同样将尾部 reminder 并入相邻 user 轮")
+        assertEquals("查一下今天", lastGeminiParts[0].jsonObject["text"]!!.jsonPrimitive.content)
+        assertEquals("<system-reminder>\n当前时间 17:17\n</system-reminder>", lastGeminiParts[1].jsonObject["text"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `Claude与Gemini对紧跟assistant后的尾部system独立成user且不重复套标签`() {
+        val msgs = listOf(
+            PromptMessage("system", listOf("top-static")),
+            PromptMessage("user", listOf("你好")),
+            PromptMessage("assistant", listOf("回复")),
+            PromptMessage("system", listOf("<system-reminder>\n已包裹\n</system-reminder>")),
+        )
+        fun readJson(req: okhttp3.Request): JsonObject {
+            val buf = Buffer()
+            req.body!!.writeTo(buf)
+            return streamJson.parseToJsonElement(buf.readUtf8()).jsonObject
+        }
+
+        val claude = readJson(ClaudeStreamFormat.buildRequest(ChatStreamRequest(msgs, "claude-sonnet-4-6", provider)))
+        assertEquals("top-static", claude["system"]!!.jsonPrimitive.content)
+        val claudeMessages = claude["messages"]!!.jsonArray
+        assertEquals(listOf("user", "assistant", "user"), claudeMessages.map { it.jsonObject["role"]!!.jsonPrimitive.content })
+        assertEquals("<system-reminder>\n已包裹\n</system-reminder>", claudeMessages[2].jsonObject["content"]!!.jsonPrimitive.content)
+
+        val gemini = readJson(
+            GeminiStreamFormat.buildRequest(
+                ChatStreamRequest(msgs, "gemini-2.5-pro", Provider("p", "Gemini", ProviderType.Google, apiKey = "k")),
+            ),
+        )
+        val geminiContents = gemini["contents"]!!.jsonArray
+        assertEquals(listOf("user", "model", "user"), geminiContents.map { it.jsonObject["role"]!!.jsonPrimitive.content })
+        assertEquals(
+            "<system-reminder>\n已包裹\n</system-reminder>",
+            geminiContents[2].jsonObject["parts"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content,
+        )
+    }
 }

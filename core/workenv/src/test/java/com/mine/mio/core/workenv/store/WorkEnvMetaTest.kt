@@ -87,6 +87,7 @@ class WorkEnvMetaTest {
         val engine = WorkEnvEngine(
             File(dir, "mio"), dir, { "test" },
             allFilesGranted = { granted }, sharedRoot = { shared },
+            platformProfile = com.mine.mio.core.workenv.env.PlatformWorkEnvProfile.android("test"),
         )
         val repo = WorkEnvRepositoryImpl(engine)
         val files = WorkEnvFileRepositoryImpl(engine)

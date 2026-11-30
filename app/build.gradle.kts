@@ -55,6 +55,9 @@ android {
             }
             isMinifyEnabled = true
             isShrinkResources = true
+            ndk {
+                abiFilters += "arm64-v8a"
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -92,6 +95,8 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+            excludes += "/META-INF/INDEX.LIST"
+            excludes += "/META-INF/io.netty.versions.properties"
         }
         // 原生可执行二进制（core:workenv jniLibs 伪装 lib*.so，条款 = design/claude/ops.md §1.5）：
         // useLegacyPackaging = true 让 .so 安装期解压落盘 nativeLibraryDir——压缩在 APK 内不解压则不可 exec
@@ -125,6 +130,7 @@ androidComponents {
 }
 
 dependencies {
+    implementation(project(":core:assembly"))
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
     implementation(project(":core:kernel"))
@@ -133,7 +139,9 @@ dependencies {
     implementation(project(":core:agent"))
     implementation(project(":core:repository"))
     implementation(project(":core:repository-android"))
+    implementation(project(":core:database"))
     implementation(project(":core:server-api"))
+    implementation(project(":core:server"))
     implementation(project(":core:remote"))
     implementation(project(":core:tools"))
     implementation(project(":core:tools-android"))
@@ -147,6 +155,7 @@ dependencies {
     // 通用文本编辑页（输入框放大 → 全屏编辑器路由装配）
     implementation(project(":core:editor"))
     implementation(project(":core:memory"))
+    implementation(project(":core:device"))
     implementation(project(":core:mobile"))
     implementation(project(":core:skill"))
     implementation(project(":core:automation"))

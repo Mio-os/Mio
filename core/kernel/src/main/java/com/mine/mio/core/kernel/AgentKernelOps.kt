@@ -97,6 +97,8 @@ internal fun AgentKernel.restoreSnapshot(snapshot: KernelSnapshot) {
 }
 
 internal fun AgentKernel.purgeSessionLocked(sessionId: String) {
+    unregisterCascadeChildLocked(sessionId)
+    activeChildrenByParent.remove(sessionId)
     val running = slots.remove(sessionId)?.markDestroyed { routing.finishHandoff(sessionId, it, started = false) }
     running?.let { jobs.remove(it)?.cancel() }
     records.values.removeIf { rec ->
@@ -117,6 +119,12 @@ internal fun AgentKernel.startLocked(
     handoffInput: PendingInput? = null,
 ) {
     if (request.context.userInitiated) goalStore.bind(request.sessionId, request.context.continuation())
+    if (request is TurnRequest.Subagent && request.spec.cascadeStopWithParent) {
+        val parentId = request.spec.parentSessionId?.takeIf(String::isNotBlank)
+        if (parentId != null && parentId != request.sessionId) {
+            registerCascadeChildLocked(parentId, request.sessionId)
+        }
+    }
     routing.slot(request.sessionId).onRunStarted(runId)
     records[runId] = records.getValue(runId).copy(state = RunState.RUNNING, startedAt = nowMs(), handoffInputId = handoffInput?.id)
     store.saveRun(records.getValue(runId))
@@ -151,6 +159,7 @@ private fun AgentKernel.runProgress(runId: RunId, sessionId: String, replyId: St
 private suspend fun AgentKernel.finishRun(sessionId: String, runId: RunId, state: RunState, progress: RunProgress): RunState {
     val (terminal, unconfirmed) = synchronized(lock) {
         jobs.remove(runId)
+        unregisterCascadeChildLocked(sessionId)
         val s = slots[sessionId] ?: return state
         if (s.activeRunId != runId) return state
         val rec = records[runId] ?: return state
@@ -191,4 +200,18 @@ internal fun AgentKernel.continueLocked(sessionId: String, userInput: List<ChatM
         item.source != RunSource.GOAL || goalStore.get(sessionId)?.status == Goal.Status.ACTIVE
     }
     if (next != null && exec != null) startLocked(next.first, next.second, exec) else publish(sessionId)
+}
+
+internal fun AgentKernel.registerCascadeChildLocked(parentSessionId: String, childSessionId: String) {
+    unregisterCascadeChildLocked(childSessionId)
+    childParentBinding[childSessionId] = parentSessionId
+    activeChildrenByParent.getOrPut(parentSessionId) { linkedSetOf() }.add(childSessionId)
+}
+
+internal fun AgentKernel.unregisterCascadeChildLocked(childSessionId: String) {
+    val parentId = childParentBinding.remove(childSessionId) ?: return
+    activeChildrenByParent[parentId]?.let { set ->
+        set.remove(childSessionId)
+        if (set.isEmpty()) activeChildrenByParent.remove(parentId)
+    }
 }

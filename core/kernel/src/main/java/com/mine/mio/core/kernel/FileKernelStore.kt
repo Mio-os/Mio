@@ -29,6 +29,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import com.mine.mio.core.domain.session.RunTerminalRepository
 import com.mine.mio.core.domain.session.StoredRunTerminal
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // KernelStore 的文件实现：runs.jsonl + inbox/ + goals/，与事件日志同目录。
 // 写走单消费者协程（trySend 非阻塞），失败只记日志；runs 追加写、load 时按 runId 折叠并压紧。
@@ -207,7 +208,7 @@ class FileKernelStore(
     private suspend fun drain() {
         for (write in writes) {
             ioLock.withLock {
-                runCatching { apply(write) }
+                runSuspendCatching { apply(write) }
                     .onFailure { MineLog.w(TAG, "内核持久化写失败（忽略）：${it.message}") }
             }
         }

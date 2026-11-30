@@ -11,17 +11,17 @@ interface PluginStore {
     val plugins: StateFlow<List<InstalledPlugin>>
     val brokenPlugins: StateFlow<List<BrokenPlugin>>
 
-    fun configValues(pluginId: String): Map<String, String>
-    fun setConfigValue(pluginId: String, key: String, value: String)
-    fun stageFromZip(zipBytes: ByteArray): StagedPlugin
-    fun scanDevPlugins(): List<DevPlugin>
-    fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean = true): PluginManifest
+    suspend fun configValues(pluginId: String): Map<String, String>
+    suspend fun setConfigValue(pluginId: String, key: String, value: String)
+    suspend fun stageFromZip(zipBytes: ByteArray): StagedPlugin
+    suspend fun scanDevPlugins(): List<DevPlugin>
+    suspend fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean = true): PluginManifest
     fun cancelStaged(staged: StagedPlugin) {
         if (!staged.keepSource) staged.stagingDir.deleteRecursively()
     }
-    fun setEnabled(id: String, enabled: Boolean)
-    fun setUiEnabled(id: String, enabled: Boolean)
-    fun uninstall(id: String)
+    suspend fun setEnabled(id: String, enabled: Boolean)
+    suspend fun setUiEnabled(id: String, enabled: Boolean)
+    suspend fun uninstall(id: String)
     fun resolveUiAsset(pluginId: String, relativePath: String): File?
     suspend fun invokeUiAction(pluginId: String, fn: String, args: JsonObject): JsonElement
 }

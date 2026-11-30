@@ -37,7 +37,8 @@ class BackupPaths(
         const val MEMORY_DB = "memory.db"
         const val KNOWLEDGE_DB = "knowledge.db"
         const val VIDEO_DB = "video.db"
-        val DB_NAMES = listOf(MAIN_DB, MEMORY_DB, KNOWLEDGE_DB, VIDEO_DB)
+        const val USAGE_DB = "usage.db"
+        val DB_NAMES = listOf(MAIN_DB, MEMORY_DB, KNOWLEDGE_DB, VIDEO_DB, USAGE_DB)
 
         const val DATASTORE_DIR = "datastore"
         const val BACKUP_DIR = ".backup"

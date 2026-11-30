@@ -11,6 +11,7 @@ import com.mine.mio.core.domain.session.SessionTurnService
 import com.mine.mio.core.domain.tool.AGENT_TOOL_ID
 import com.mine.mio.core.domain.tool.BackgroundResultSink
 import com.mine.mio.core.domain.tool.SubagentLiveBus
+import com.mine.mio.core.domain.tool.SubagentWorktreePort
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.SessionConfig
@@ -34,6 +35,8 @@ class AgentToolDeps(
     val messageRepo: MessageRepository? = null,
     // 真 fork 拷贝口（fork_parent = 父会话窗口按消息树结构拷进子会话；测试可空）。
     val forks: com.mine.mio.core.domain.repository.SessionForkRepository? = null,
+    // 可选 Git Worktree 隔离端口（agent_run isolation="worktree" 消费；测试或无 git 环境可空）。
+    val worktrees: SubagentWorktreePort? = null,
 ) {
     // 后台运行器唯一实例（agent_run 的每会话活跃计数）；lazy 破构造环。
     internal val backgroundJobs: AgentBackgroundJobs by lazy { AgentBackgroundJobs(this) }

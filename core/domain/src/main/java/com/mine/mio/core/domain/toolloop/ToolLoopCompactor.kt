@@ -29,6 +29,15 @@ class ToolLoopCompactor(
     private val settingsRepo: SettingsRepository,
 ) {
 
+    // 连续压缩失败熔断计数（连续失败 3 次即跳过 LLM 摘要，防死循环重复触发报错；任一成功或重置即清零）
+    private var consecutiveCompactFailures = 0
+
+    fun resetCircuitBreaker() {
+        consecutiveCompactFailures = 0
+    }
+
+    val isCircuitOpen: Boolean get() = consecutiveCompactFailures >= MAX_CONSECUTIVE_COMPACT_FAILURES
+
     // 轮间预算编排（两段式）：估算越线 → 清旧 → 仍越线 → 前缀压缩；压缩失败降级为只清
     suspend fun shrinkIfNeeded(
         messages: MutableList<PromptMessage>,
@@ -40,43 +49,69 @@ class ToolLoopCompactor(
         sessionConfig: SessionConfig,
         chatModelId: String,
         round: Int,
+        toolDefinitions: List<com.mine.mio.core.model.ToolDefinition> = emptyList(),
+        additionalCompactInstruction: String? = null,
+        skipLlmCompact: Boolean = false,
     ): MutableList<PromptMessage> {
         if (windowTokens <= 0) return messages
         val line = ToolLoopBudget.triggerLine(windowTokens)
         val estimate = ToolLoopBudget.estimateIncremental(lastUsage, newResultChars)
             ?: ToolLoopBudget.estimateFallback(messages, toolDefsChars)
         if (estimate < line) return messages
-        // 一段：清旧（零网络调用）。按 token 预算清到估算回落到触发线下，只保留最后一条结果作协议安全底线。
+        // 一段：渐进清旧（零网络调用）。从保留最近 4 条工具结果开始逐轮递减至 KEEP_LAST_TOOL_RESULT（1），
+        // 尽量保住近期工具上下文；降到保底 1 条后若仍越线，再对末条超大结果做保头保尾中段裁剪。
         val toolTextBefore = toolResultChars(messages)
-        var shrunk = clearOldToolResults(messages, keepPairs = ToolLoopBudget.KEEP_LAST_TOOL_RESULT).toMutableList()
-        // 清后重估：增量基准（上轮真实数）只减被清走的量；兜底口径直接按清后消息重算
-        var after = ToolLoopBudget.estimateIncremental(lastUsage, newResultChars)
-            ?.let { it - ToolLoopBudget.charsToTokens(toolTextBefore - toolResultChars(shrunk)) }
-            ?: ToolLoopBudget.estimateFallback(shrunk, toolDefsChars)
-        // 仍越线 ⇒ 继续清（每次多放掉一条更早的结果），清到线下一或无可清为止
-        var clearedPairs = ToolLoopBudget.KEEP_LAST_TOOL_RESULT + 1
-        var guard = 0
-        while (after >= line && guard++ < MAX_CLEAR_ROUNDS) {
-            val more = clearOldToolResults(messages, keepPairs = clearedPairs).toMutableList()
-            if (more == shrunk) break
-            val beforeText = toolResultChars(shrunk)
-            shrunk = more
-            clearedPairs++
-            after = ToolLoopBudget.estimateIncremental(lastUsage, newResultChars)
-                ?.let { it - ToolLoopBudget.charsToTokens(toolTextBefore - toolResultChars(shrunk)) }
-                ?: ToolLoopBudget.estimateFallback(shrunk, toolDefsChars)
-            if (toolResultChars(shrunk) == beforeText) break
+        val totalTools = messages.count { it.role == "tool" }
+        var shrunk = messages.toMutableList()
+        var after = estimate
+        if (totalTools > ToolLoopBudget.KEEP_LAST_TOOL_RESULT) {
+            var keepPairs = minOf(INITIAL_KEEP_TOOL_RESULTS, totalTools - 1)
+                .coerceAtLeast(ToolLoopBudget.KEEP_LAST_TOOL_RESULT)
+            var guard = 0
+            while (after >= line && keepPairs >= ToolLoopBudget.KEEP_LAST_TOOL_RESULT && guard++ < MAX_CLEAR_ROUNDS) {
+                val next = clearOldToolResults(messages, keepPairs = keepPairs).toMutableList()
+                shrunk = next
+                after = estimateAfterShrink(lastUsage, newResultChars, toolTextBefore, shrunk, toolDefsChars)
+                if (keepPairs == ToolLoopBudget.KEEP_LAST_TOOL_RESULT) break
+                keepPairs--
+            }
+        }
+        // 二段：保底 1 条工具结果仍越线 ⇒ 对超大单条工具结果做保头保尾中段裁剪（零 LLM 调用）。
+        if (after >= line) {
+            val pruned = pruneLargeToolResults(shrunk)
+            if (pruned != shrunk) {
+                shrunk = pruned.toMutableList()
+                after = estimateAfterShrink(lastUsage, newResultChars, toolTextBefore, shrunk, toolDefsChars)
+            }
         }
         var action = "clear"
-        if (after >= line) {
+        if (after >= line && !skipLlmCompact) {
             action = "clear+compact"
-            compactPrefix(shrunk, assistant, sessionConfig, chatModelId, windowTokens)?.let { shrunk = it.toMutableList() }
+            compactPrefix(
+                messages = shrunk,
+                assistant = assistant,
+                sessionConfig = sessionConfig,
+                chatModelId = chatModelId,
+                windowTokens = windowTokens,
+                toolDefinitions = toolDefinitions,
+                additionalCompactInstruction = additionalCompactInstruction,
+            )?.let { shrunk = it.toMutableList() }
         }
         if (ProbeGate.ON) {
             MineLog.w("Mio", "[工具循环预算] round=$round window=$windowTokens line=$line estimate=$estimate after=$after action=$action")
         }
         return shrunk
     }
+
+    private fun estimateAfterShrink(
+        lastUsage: TokenUsage?,
+        newResultChars: Int,
+        toolTextBefore: Int,
+        shrunk: List<PromptMessage>,
+        toolDefsChars: Int,
+    ): Int = ToolLoopBudget.estimateIncremental(lastUsage, newResultChars)
+        ?.let { it - ToolLoopBudget.charsToTokens(toolTextBefore - toolResultChars(shrunk)) }
+        ?: ToolLoopBudget.estimateFallback(shrunk, toolDefsChars)
 
     // 溢出恢复：已确证超限时直接清旧 + 压缩；压缩失败退化为只清
     suspend fun recoverFromOverflow(
@@ -85,20 +120,33 @@ class ToolLoopCompactor(
         sessionConfig: SessionConfig,
         chatModelId: String,
         windowTokens: Int,
+        toolDefinitions: List<com.mine.mio.core.model.ToolDefinition> = emptyList(),
+        additionalCompactInstruction: String? = null,
     ): MutableList<PromptMessage> {
         val cleared = clearOldToolResults(messages, ToolLoopBudget.KEEP_LAST_TOOL_RESULT).toMutableList()
-        return (compactPrefix(cleared, assistant, sessionConfig, chatModelId, windowTokens) ?: cleared).toMutableList()
+        return (compactPrefix(
+            messages = cleared,
+            assistant = assistant,
+            sessionConfig = sessionConfig,
+            chatModelId = chatModelId,
+            windowTokens = windowTokens,
+            toolDefinitions = toolDefinitions,
+            additionalCompactInstruction = additionalCompactInstruction,
+        ) ?: cleared).toMutableList()
     }
 
-    // 前缀摘要压缩：[system 不动] + [user: 摘要] + 保尾；返回 null = 不压/压失败。
-    // 保尾按 token 预算选边界；摘要模型优先用会话配置的压缩模型，否则聊天模型。
+    // 前缀摘要压缩：[system 不动] + [user: 摘要] + 保尾；返回 null = 不压/熔断/压失败。
+    // 同模型优先走 KV 复用压缩（原 tools + system + prefix + 末尾 user 指令），独立压缩小模型或降级时走文本压缩通道。
     suspend fun compactPrefix(
         messages: List<PromptMessage>,
         assistant: Assistant,
         sessionConfig: SessionConfig,
         chatModelId: String,
         windowTokens: Int,
+        toolDefinitions: List<com.mine.mio.core.model.ToolDefinition> = emptyList(),
+        additionalCompactInstruction: String? = null,
     ): List<PromptMessage>? {
+        if (isCircuitOpen) return null
         val split = splitForCompact(messages, ToolLoopBudget.retainTokens(windowTokens)) ?: return null
         // 前缀 → 伪 ChatMessage 喂引擎（renderHistory 只取 Text part；工具结果此时已清成占位符，天然短）
         val fabricated = split.prefix.mapIndexedNotNull { i, m ->
@@ -112,11 +160,39 @@ class ToolLoopCompactor(
             )
         }
         if (fabricated.isEmpty()) return null
+        val targetModelId = TaskModelResolver.compressModelId(sessionConfig).ifBlank { chatModelId }
+        val targetTokens = CompressionPlanner.targetTokensFor(
+            sessionConfig.compressRatio,
+            CompressionBudget.estimateMessagesTokens(fabricated),
+        )
+        val locale = Locale.getDefault().toLanguageTag()
+        // 同模型优先：复用主对话 tools + system + prefix，直接命中云端 KV 缓存
+        if (targetModelId == chatModelId) {
+            val inline = try {
+                engine.compressInlineWithPrefix(
+                    prefixMessages = split.system + split.prefix,
+                    tools = toolDefinitions,
+                    modelId = chatModelId,
+                    targetTokens = targetTokens,
+                    locale = locale,
+                    additionalInstruction = additionalCompactInstruction,
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                CompressionOutcome.Failed("同前缀压缩异常")
+            }
+            if (inline is CompressionOutcome.Success) {
+                consecutiveCompactFailures = 0
+                return assembleCompacted(split, inline.content)
+            }
+        }
         val profile = try {
             settingsRepo.userProfile.first()
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Throwable) {
+        } catch (_: Throwable) {
+            consecutiveCompactFailures++
             return null // 档案取不到只是少一段宏替换，不至于停整个生成
         }
         val plan = FoldPlan(
@@ -125,23 +201,27 @@ class ToolLoopCompactor(
             foldedFromId = "inloop",
             foldedToId = "inloop",
             keepMessages = emptyList(),
-            modelId = TaskModelResolver.compressModelId(sessionConfig).ifBlank { chatModelId },
+            modelId = targetModelId,
             // 摘要目标 = 折叠区 ÷ 压缩比，与会话级 CompressionPlanner.decide 同源（两条路径一种粒度）
-            targetTokens = CompressionPlanner.targetTokensFor(
-                sessionConfig.compressRatio,
-                CompressionBudget.estimateMessagesTokens(fabricated),
-            ),
+            targetTokens = targetTokens,
         )
         val outcome = try {
-            engine.compress(plan, MacroContext(user = profile.name, char = assistant.name), Locale.getDefault().toLanguageTag())
+            engine.compress(plan, MacroContext(user = profile.name, char = assistant.name), locale)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Throwable) {
+        } catch (_: Throwable) {
+            consecutiveCompactFailures++
             return null
         }
         return when (outcome) {
-            is CompressionOutcome.Failed -> null
-            is CompressionOutcome.Success -> assembleCompacted(split, outcome.content)
+            is CompressionOutcome.Failed -> {
+                consecutiveCompactFailures++
+                null
+            }
+            is CompressionOutcome.Success -> {
+                consecutiveCompactFailures = 0
+                assembleCompacted(split, outcome.content)
+            }
         }
     }
 
@@ -164,6 +244,12 @@ class ToolLoopCompactor(
 
         // 逐级多清一轮的上限（防无限循环）
         private const val MAX_CLEAR_ROUNDS = 8
+        internal const val MAX_CONSECUTIVE_COMPACT_FAILURES = 3
+        private const val INITIAL_KEEP_TOOL_RESULTS = 4
+        internal const val LAST_RESULT_PRUNE_THRESHOLD_CHARS = 8_192
+        internal const val LAST_RESULT_HEAD_CHARS = 4_096
+        internal const val LAST_RESULT_TAIL_CHARS = 1_024
+        internal const val PRUNED_MIDDLE_MARKER = "\n\n[...工具结果中段已压缩裁剪...]\n\n"
 
         // 压缩产物组装：[system 原样] + [user: 摘要] + tail 原样
         internal fun assembleCompacted(split: CompactSplit, summary: String): List<PromptMessage> =
@@ -177,6 +263,24 @@ class ToolLoopCompactor(
             return messages.mapIndexed { i, m ->
                 if (i < cutoff && m.role == "tool") m.copy(texts = listOf(CLEARED_PLACEHOLDER)) else m
             }
+        }
+
+        // 零 LLM 中段裁剪：对超阈值的残留 tool 消息保头保尾，保护配对与非文本块不动。
+        internal fun pruneLargeToolResults(
+            messages: List<PromptMessage>,
+            thresholdChars: Int = LAST_RESULT_PRUNE_THRESHOLD_CHARS,
+            headChars: Int = LAST_RESULT_HEAD_CHARS,
+            tailChars: Int = LAST_RESULT_TAIL_CHARS,
+        ): List<PromptMessage> {
+            var changed = false
+            val out = messages.map { m ->
+                if (m.role != "tool") return@map m
+                val joined = m.texts.joinToString("\n")
+                if (joined.length <= thresholdChars || joined == CLEARED_PLACEHOLDER) return@map m
+                changed = true
+                m.copy(texts = listOf(joined.take(headChars) + PRUNED_MIDDLE_MARKER + joined.takeLast(tailChars)))
+            }
+            return if (changed) out else messages
         }
 
         // 压缩切分：保尾 retainTokens token、整对不切（尾部首条若是 tool 则边界前移吃进 assistant 伙伴）；无可摘要文本返回 null

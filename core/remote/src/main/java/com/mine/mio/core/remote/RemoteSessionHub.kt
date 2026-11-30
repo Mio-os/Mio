@@ -6,6 +6,7 @@ import com.mine.mio.core.domain.session.AgentRetry
 import com.mine.mio.core.domain.session.PendingMessage
 import com.mine.mio.core.domain.tool.PendingQuestion
 import com.mine.mio.core.domain.tool.QuestionOption
+import com.mine.mio.core.domain.tool.ApprovalRememberOption
 import com.mine.mio.core.domain.tool.ToolApprovalRequest
 import com.mine.mio.core.model.Goal
 import com.mine.mio.core.model.PromptMessage
@@ -243,7 +244,14 @@ internal fun LiveViewDto.toDomain(): AgentLiveView = AgentLiveView(
 )
 
 internal fun ToolApprovalDto.toDomain(): ToolApprovalRequest =
-    ToolApprovalRequest(id, sessionId, toolName, displayText)
+    ToolApprovalRequest(
+        id = id,
+        sessionId = sessionId,
+        toolName = toolName,
+        displayText = displayText,
+        rememberOption = rememberOption?.let { ApprovalRememberOption(it.pattern, it.label) },
+        riskWarning = riskWarning,
+    )
 
 internal fun PendingQuestionDto.toDomain(): PendingQuestion = PendingQuestion(
     id = id,

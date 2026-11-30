@@ -259,6 +259,107 @@ class SessionPermissionTest {
         assertEquals(SessionPermission.GUARDED, afterDowngrade.observe("a").first().mode)
     }
 
+    @Test
+    fun `plan mode allows readonly shell and process queries while rejecting writes`() = fixture {
+        controller.requestChange("a", SessionPermission.PLAN)
+        val shellDef = ToolDefinition(
+            "workenv_shell", "", JsonObject(emptyMap()), ToolSource.LOCAL,
+            group = com.mine.mio.core.domain.tool.WORKENV_TOOL_ID,
+            approval = ToolApprovalPolicy.ASK, access = ToolAccess.SHELL,
+        )
+        val procDef = ToolDefinition(
+            "workenv_process", "", JsonObject(emptyMap()), ToolSource.LOCAL,
+            group = com.mine.mio.core.domain.tool.WORKENV_TOOL_ID,
+            approval = ToolApprovalPolicy.ALLOW, access = ToolAccess.WRITE,
+        )
+        val identity = com.mine.mio.core.domain.tool.TurnIdentity(
+            "a", runSource = RunSource.USER, context = com.mine.mio.core.model.RunContext.user("a"),
+        )
+        val offered = controller.filterOffers(identity, listOf(shellDef, procDef))
+        assertEquals(listOf(shellDef, procDef), offered)
+
+        assertFalse(controller.execute(namedCall(shellDef, mapOf("command" to "git status"))) { ToolResultContent("ok") }.isError)
+        assertTrue(controller.execute(namedCall(shellDef, mapOf("command" to "npm run build"))) { error("must deny") }.isError)
+        assertTrue(controller.execute(namedCall(shellDef, mapOf("command" to "ls $(touch x)"))) { error("must deny") }.isError)
+
+        assertFalse(controller.execute(namedCall(procDef, mapOf("action" to "read"))) { ToolResultContent("ok") }.isError)
+        assertFalse(controller.execute(namedCall(procDef, mapOf("action" to "list"))) { ToolResultContent("ok") }.isError)
+        assertTrue(controller.execute(namedCall(procDef, mapOf("action" to "stop"))) { error("must deny") }.isError)
+    }
+
+    @Test
+    fun `guarded mode auto-allows readonly shell, remembers approved prefix, blocks smuggling, and clears on rebind or downgrade`() = fixture {
+        val shellDef = ToolDefinition(
+            "workenv_shell", "", JsonObject(emptyMap()), ToolSource.LOCAL,
+            group = com.mine.mio.core.domain.tool.WORKENV_TOOL_ID,
+            approval = ToolApprovalPolicy.ASK, access = ToolAccess.SHELL,
+        )
+        controller.attachApprovalHost("a").use {
+            // 1. 只读命令免弹窗直通
+            assertFalse(controller.execute(namedCall(shellDef, mapOf("command" to "ls -la && git diff"))) { ToolResultContent("ok") }.isError)
+            assertTrue(controller.pending("a").first().isEmpty())
+
+            // 2. 构建命令首次弹窗带 rememberOption；记住前缀后同类免弹窗
+            val first = async {
+                controller.execute(namedCall(shellDef, mapOf("command" to "./gradlew :core:tools:test"))) { ToolResultContent("ok") }
+            }
+            val card = controller.pending("a").first { it.isNotEmpty() }.single()
+            assertEquals("./gradlew:*", card.rememberOption?.pattern)
+            assertNull(card.riskWarning)
+            controller.resolve("a", card.id, allow = true, rememberPattern = "./gradlew:*")
+            assertFalse(first.await().isError)
+
+            assertFalse(controller.execute(namedCall(shellDef, mapOf("command" to "./gradlew :app:compileDebugKotlin"))) { ToolResultContent("ok") }.isError)
+            assertTrue(controller.pending("a").first().isEmpty())
+
+            // 3. 拼接高危尾段仍被拦截，且带 riskWarning 且无 rememberOption（伪造 pattern 亦不生效）
+            val smuggled = async {
+                controller.execute(namedCall(shellDef, mapOf("command" to "./gradlew test && rm -rf build"))) { ToolResultContent("ok") }
+            }
+            val dangerCard = controller.pending("a").first { it.isNotEmpty() }.single()
+            assertNull(dangerCard.rememberOption)
+            assertTrue(!dangerCard.riskWarning.isNullOrBlank())
+            controller.resolve("a", dangerCard.id, allow = true, rememberPattern = "rm:*")
+            assertFalse(smuggled.await().isError)
+
+            // 伪造的 rm:* 未被记住，下条 rm 仍必须弹窗
+            val rmCall = async {
+                controller.execute(namedCall(shellDef, mapOf("command" to "rm -rf tmp"))) { ToolResultContent("ok") }
+            }
+            val rmCard = controller.pending("a").first { it.isNotEmpty() }.single()
+            controller.resolve("a", rmCard.id, allow = false)
+            assertTrue(rmCall.await().isError)
+
+            // 4. 工作区换绑（bindingId 变化）自动清空已记忆前缀
+            environment.value = PermissionEnvironment(workspaceId = "w2", bindingId = "bind-2")
+            val afterRebind = async {
+                controller.execute(namedCall(shellDef, mapOf("command" to "./gradlew check"))) { ToolResultContent("ok") }
+            }
+            val rebindCard = controller.pending("a").first { it.isNotEmpty() }.single()
+            controller.resolve("a", rebindCard.id, allow = true, rememberPattern = "./gradlew:*")
+            assertFalse(afterRebind.await().isError)
+
+            // 5. 切回 PLAN 再回 GUARDED 同样清空已记忆前缀
+            controller.requestChange("a", SessionPermission.PLAN)
+            controller.requestChange("a", SessionPermission.GUARDED)
+            val afterDowngradeCall = async {
+                controller.execute(namedCall(shellDef, mapOf("command" to "./gradlew check"))) { ToolResultContent("ok") }
+            }
+            val downgradeCard = controller.pending("a").first { it.isNotEmpty() }.single()
+            controller.resolve("a", downgradeCard.id, allow = false)
+            assertTrue(afterDowngradeCall.await().isError)
+        }
+    }
+
+    private fun namedCall(def: ToolDefinition, args: Map<String, String>): ToolCallContext {
+        val json = JsonObject(args.mapValues { JsonPrimitive(it.value) })
+        val tool = object : Tool {
+            override val definition = def
+            override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) = error("stub")
+        }
+        return ToolCallContext(tool, def.name, json, "a", runSource = RunSource.USER, context = com.mine.mio.core.model.RunContext.user("a"))
+    }
+
     private fun fixture(block: suspend Fixture.() -> Unit) = runBlocking {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {

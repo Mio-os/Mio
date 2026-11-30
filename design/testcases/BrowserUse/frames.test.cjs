@@ -5,7 +5,7 @@ const path = require('node:path');
 const test = require('node:test');
 const { JSDOM } = require('jsdom');
 
-const assets = path.resolve(__dirname, '../../../core/browser/src/main/assets');
+const assets = path.resolve(__dirname, '../../../core/browser-core/src/main/resources/browser');
 const source = ['browser-frames.js', 'browser-content.js', 'browser-use.js']
     .map(name => fs.readFileSync(path.join(assets, name), 'utf8')).join('\n');
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));

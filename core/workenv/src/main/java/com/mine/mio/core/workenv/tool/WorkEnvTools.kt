@@ -7,8 +7,9 @@ import com.mine.mio.core.domain.tool.BackgroundResultSink
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.workenv.WorkEnvEngine
 
-// 跨平台工作环境工具十三件套聚合（文件八件 + 统一双轨 workenv_shell + 后台作业四件）。
-// 原生与可选容器统一由 workenv_shell / workenv_bg_run 的 target 参数（auto / native / container）路由分流。
+// 跨平台工作环境工具十一件套聚合（文件九件含多文件原子补丁 + 统一终端 workenv_shell + 实时进程控制 workenv_process）。
+// 原生与可选容器统一由 workenv_shell 的 target 参数（auto / native / container）路由分流；
+// 前台同步、超时自动转后台、显式后台与常驻服务均收敛至 workenv_shell + workenv_process。
 fun workenvTools(
     engine: WorkEnvEngine,
     selection: ChatSelection,
@@ -22,14 +23,12 @@ fun workenvTools(
         WorkEnvReadFileTool(ctx),
         WorkEnvWriteFileTool(ctx),
         WorkEnvEditFileTool(ctx),
+        WorkEnvApplyPatchTool(ctx),
         WorkEnvDeleteFileTool(ctx),
         WorkEnvMoveFileTool(ctx),
         WorkEnvGlobTool(ctx),
         WorkEnvGrepTool(ctx),
         WorkEnvShellTool(ctx),
-        WorkEnvBgRunTool(ctx),
-        WorkEnvBgStatusTool(ctx),
-        WorkEnvBgOutputTool(ctx),
-        WorkEnvBgCancelTool(ctx),
+        WorkEnvProcessTool(ctx),
     )
 }

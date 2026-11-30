@@ -21,19 +21,17 @@ class ComposerSelectionRegressionTest {
     }
 
     @Test
-    fun `invalid compression drafts never execute saved values`() {
-        for ((ratio, keep) in listOf("" to "40", "1" to "40", "101" to "40",
-            "30" to "", "30" to "0", "30" to "91", "999999999999" to "40")) {
-            assertFalse(compressDraftReady(ratio, keep, 30, 40), "$ratio / $keep")
-        }
-    }
-
-    @Test
-    fun `valid edits wait for persisted configuration before enabling execution`() {
-        assertFalse(compressDraftReady("20", "50", 30, 40))
-        assertFalse(compressDraftReady("20", "50", 20, 40))
-        assertTrue(compressDraftReady("20", "50", 20, 50))
-        assertTrue(compressDraftReady("2", "5", 2, 5))
-        assertTrue(compressDraftReady("100", "90", 100, 90))
+    fun `compression wheel mode and legacy trigger round-trip cleanly`() {
+        val entries = com.mine.mio.core.designsystem.component.CompressWheels.modeEntries("触顶压缩", "预压缩")
+        assertEquals(listOf("触顶压缩", "预压缩"), entries)
+        assertEquals(0, com.mine.mio.core.designsystem.component.CompressWheels.modeIndex(false))
+        assertEquals(1, com.mine.mio.core.designsystem.component.CompressWheels.modeIndex(true))
+        assertFalse(com.mine.mio.core.designsystem.component.CompressWheels.modeIsPrecompact(0))
+        assertTrue(com.mine.mio.core.designsystem.component.CompressWheels.modeIsPrecompact(1))
+        val legacyIdx = com.mine.mio.core.designsystem.component.CompressWheels.triggerIndex(0)
+        assertEquals(
+            com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT,
+            com.mine.mio.core.designsystem.component.CompressWheels.triggerValue(legacyIdx),
+        )
     }
 }

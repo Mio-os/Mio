@@ -12,6 +12,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // appconfig 配置工具：指定会话配置与全局默认配置分别写入各自作用域。
 // 两者都是 UI 现有写口的机器面：会话面板 = SessionRepository.updateConfig，全局配置页 = ConfigRepository.updateGlobal。
@@ -42,6 +43,7 @@ class SessionConfigUpdateTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -61,7 +63,7 @@ class SessionConfigUpdateTool(private val deps: AppConfigDeps) : Tool {
             return ToolResultContent("❌ $hint 可用字段见工具说明。", isError = true)
         }
         validate(deps, patched, changed, session.assistantId)?.let { return ToolResultContent("❌ $it", isError = true) }
-        return runCatching { deps.sessions.updateConfig(sessionId) { current -> SessionConfigPatch.apply(current ?: base, arguments).config } }.fold(
+        return runSuspendCatching { deps.sessions.updateConfig(sessionId) { current -> SessionConfigPatch.apply(current ?: base, arguments).config } }.fold(
             onSuccess = {
                 ToolResultContent(
                     "✅ 已更新会话 $sessionId 的配置：${changed.joinToString(", ")}" +
@@ -93,6 +95,7 @@ class GlobalConfigUpdateTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -104,7 +107,7 @@ class GlobalConfigUpdateTool(private val deps: AppConfigDeps) : Tool {
             return ToolResultContent("❌ $hint 可用字段见工具说明。", isError = true)
         }
         validate(deps, patched, changed)?.let { return ToolResultContent("❌ $it", isError = true) }
-        return runCatching { deps.config.updateGlobal { latest -> SessionConfigPatch.apply(latest, arguments).config } }.fold(
+        return runSuspendCatching { deps.config.updateGlobal { latest -> SessionConfigPatch.apply(latest, arguments).config } }.fold(
             onSuccess = {
                 ToolResultContent(
                     "✅ 已更新全局默认配置：${changed.joinToString(", ")}" +

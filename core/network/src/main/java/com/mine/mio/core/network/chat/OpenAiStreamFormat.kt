@@ -28,6 +28,7 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
     override fun buildRequest(request: ChatStreamRequest): Request = Request.Builder()
         .url(Endpoint.url(request.provider))
         .apply { Auth.headers(request.provider).forEach { (k, v) -> addHeader(k, v) } }
+        .apply { request.extraHeaders.forEach { (k, v) -> if (k.isNotBlank()) header(k, v) } }
         .addHeader("Content-Type", "application/json")
         .post(body(request).toRequestBody(jsonMediaType()))
         .build()

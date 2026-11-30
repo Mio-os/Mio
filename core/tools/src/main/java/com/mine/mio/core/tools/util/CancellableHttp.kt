@@ -12,6 +12,7 @@ import okhttp3.ResponseBody
 import okio.Buffer
 import okio.ForwardingSource
 import okio.buffer
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // 可取消的阻塞 HTTP（工具层共用）：OkHttp 不理线程中断，取消唯一手段 = call.cancel() 掐 socket；
 // 取消监听一直保留到正文 EOF/close；响应仍由调用方 use 关闭，收到响应头不代表消费结束。
@@ -19,12 +20,12 @@ suspend fun Call.executeCancellable(): Response {
     val job = currentCoroutineContext().job
     val cancelSignal = Job(job)
     cancelSignal.invokeOnCompletion { cause ->
-        if (cause != null) runCatching { cancel() }
+        if (cause != null) runSuspendCatching { cancel() }
     }
     return try {
         val response = execute()
         if (!job.isActive) {
-            runCatching { response.close() }
+            runSuspendCatching { response.close() }
             job.ensureActive()
         }
         val body = response.body

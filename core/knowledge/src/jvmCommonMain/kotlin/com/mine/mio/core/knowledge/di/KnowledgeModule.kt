@@ -51,7 +51,16 @@ fun knowledgeCoreModule(
     single { KnowledgeBaseRepositoryImpl(get(), get()) }
     single<KnowledgeBaseRepository>(named("local_backend")) { get<KnowledgeBaseRepositoryImpl>() }
     single<KnowledgeBaseRepository> { get<KnowledgeBaseRepositoryImpl>() }
-    single { KnowledgeIndexRepositoryImpl(get(), get(), get(), get(), get(), get()) }
+    single {
+        KnowledgeIndexRepositoryImpl(
+            get(),
+            get(),
+            get(),
+            getOrNull(named("local_backend")) ?: get(),
+            getOrNull(named("local_backend")) ?: get(),
+            get(),
+        )
+    }
     single<KnowledgeIndexRepository>(named("local_backend")) { get<KnowledgeIndexRepositoryImpl>() }
     single<KnowledgeIndexRepository> { get<KnowledgeIndexRepositoryImpl>() }
 }

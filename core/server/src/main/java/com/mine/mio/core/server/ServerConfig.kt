@@ -1,5 +1,7 @@
 package com.mine.mio.core.server
 
+import com.mine.mio.core.model.HostPlatform
+import com.mine.mio.core.model.NodeRuntimeMode
 import com.mine.mio.core.server.api.ServerCapabilities
 import java.util.UUID
 
@@ -9,6 +11,9 @@ data class ServerConfig(
     val token: String = "",
     val nodeId: String = UUID.randomUUID().toString(),
     val nodeName: String = "Mio Server",
+    val osName: String = System.getProperty("os.name").orEmpty(),
+    val platform: HostPlatform = HostPlatform.detectJvm(),
+    val runtimeMode: NodeRuntimeMode = NodeRuntimeMode.SERVER,
     val capabilities: Set<String> = setOf(ServerCapabilities.CORE_CHAT),
 ) {
     fun validate() {

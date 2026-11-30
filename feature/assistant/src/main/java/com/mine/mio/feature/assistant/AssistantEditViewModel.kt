@@ -98,17 +98,12 @@ class AssistantEditViewModel(
     // 触发比例（仅「自动」方式下可改）。
     fun onCompressTriggerPercentChange(value: Int) = update { it.copy(compressTriggerPercent = value) }
 
-    // 压缩方式：存储派生不新增键——「手动」= 触发档归 OFF，「自动」= 关着则落默认档。
-    fun onCompressModeChange(auto: Boolean) = update {
-        if (auto) {
-            it.copy(
-                compressTriggerPercent =
-                    if (it.compressTriggerPercent > 0) it.compressTriggerPercent
-                    else DEFAULT_COMPRESS_TRIGGER_PERCENT,
-            )
-        } else {
-            it.copy(compressTriggerPercent = COMPRESS_TRIGGER_PERCENT_OFF)
-        }
+    // 压缩方式二选一（true = 预压缩，false = 触顶压缩）；兼容旧 0 触发档时自动归一默认档。
+    fun onCompressModeChange(precompact: Boolean) = update {
+        it.copy(
+            compressPrecompact = precompact,
+            compressTriggerPercent = com.mine.mio.core.model.effectiveCompressTriggerPercent(it.compressTriggerPercent),
+        )
     }
     fun onGradientBackgroundToggle(enabled: Boolean) = update { it.copy(useGradientBackground = enabled) }
     fun onBackgroundChange(value: String) = update { it.copy(background = value) }

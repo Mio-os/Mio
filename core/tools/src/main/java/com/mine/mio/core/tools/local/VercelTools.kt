@@ -25,7 +25,7 @@ private const val MAX_URL_CHARS = 8192
 fun vercelTools(settings: ToolSettingsRepository, gateway: VercelGateway): List<Tool> = listOf(
     VercelTool(
         settings = settings,
-        name = "vercel_deepseek_searh",
+        name = "vercel_deepseek_search",
         description = "通过 Vercel AI Gateway 使用 DeepSeek 搜索公开网页，返回整理后的结果及可用来源。",
         input = "query",
         maxChars = MAX_QUERY_CHARS,

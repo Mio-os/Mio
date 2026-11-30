@@ -18,12 +18,10 @@ import com.mine.mio.core.domain.tool.PluginUpdateSessionInput
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
-import kotlinx.serialization.json.Json
 
-// 宿主内部 API 权限门控桥（core:plugin）：
-// 严格按 manifest.permissions 按需挂载，未声明的权限在 JS 沙箱中一律为 undefined，绝不静默放行。
+// 宿主内部 API 权限门控桥（core:plugin）：基于 PluginBridgeGroup 单源声明，未授权方法一律为 undefined。
 internal object PluginHostBridges {
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = PluginBridgeCodec.json
 
     @Serializable
     private data class ListSessionsArgs(val assistantId: String? = null, val limit: Int = 50)
@@ -31,22 +29,168 @@ internal object PluginHostBridges {
     @Serializable
     private data class ListMessagesArgs(val limit: Int = 50, val role: String? = null)
 
+    private fun groupsFor(pluginId: String, api: PluginHostApi?): List<PluginBridgeGroup> = listOf(
+        PluginBridgeGroup(
+            namespace = "log",
+            methods = listOf(
+                PluginBridgeMethod(
+                    method = "info",
+                    bridgeName = "__mio_log",
+                    customJs = { b -> """(msg) => __mio_call("$b", ["info", String(msg ?? "")])""" },
+                    handler = PluginBridge { args ->
+                        checkNotNull(api).log(pluginId, args.getOrNull(0).orEmpty(), args.getOrNull(1).orEmpty())
+                        "ok"
+                    },
+                ),
+                PluginBridgeMethod(
+                    method = "warn",
+                    bridgeName = "__mio_log",
+                    registerBridge = false,
+                    customJs = { b -> """(msg) => __mio_call("$b", ["warn", String(msg ?? "")])""" },
+                ),
+                PluginBridgeMethod(
+                    method = "error",
+                    bridgeName = "__mio_log",
+                    registerBridge = false,
+                    customJs = { b -> """(msg) => __mio_call("$b", ["error", String(msg ?? "")])""" },
+                ),
+            ),
+        ),
+        PluginBridgeGroup(
+            namespace = "sessions",
+            methods = listOf(
+                PluginBridgeMethod("list", "__mio_sessions_list", PluginPermission.SESSIONS_READ.key, argMode = PluginBridgeArgMode.JSON_OBJECT,
+                    handler = PluginBridge { args ->
+                        val q = PluginBridgeCodec.decodeOrDefault(args.getOrNull(0), ListSessionsArgs())
+                        json.encodeToString(ListSerializer(PluginSessionSummary.serializer()), checkNotNull(api).listSessions(q.assistantId?.ifBlank { null }, q.limit.coerceIn(1, 200)))
+                    }),
+                PluginBridgeMethod("get", "__mio_sessions_get", PluginPermission.SESSIONS_READ.key, argMode = PluginBridgeArgMode.STRING_ARGS,
+                    handler = PluginBridge { args ->
+                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.sessions.get", "sessionId")
+                        json.encodeToString(PluginSessionSummary.serializer().nullable, checkNotNull(api).getSession(id))
+                    }),
+                PluginBridgeMethod("create", "__mio_sessions_create", PluginPermission.SESSIONS_WRITE.key, argMode = PluginBridgeArgMode.JSON_OBJECT,
+                    handler = PluginBridge { args ->
+                        val input = PluginBridgeCodec.decodeOrDefault(args.getOrNull(0), PluginCreateSessionInput())
+                        json.encodeToString(PluginSessionSummary.serializer(), checkNotNull(api).createSession(input))
+                    }),
+                PluginBridgeMethod("update", "__mio_sessions_update", PluginPermission.SESSIONS_WRITE.key, argMode = PluginBridgeArgMode.ID_AND_JSON,
+                    handler = PluginBridge { args ->
+                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.sessions.update", "sessionId")
+                        val patch = PluginBridgeCodec.decodeOrDefault(args.getOrNull(1), PluginUpdateSessionInput())
+                        json.encodeToString(PluginSessionSummary.serializer(), checkNotNull(api).updateSession(id, patch))
+                    }),
+                PluginBridgeMethod("delete", "__mio_sessions_delete", PluginPermission.SESSIONS_WRITE.key,
+                    argMode = PluginBridgeArgMode.STRING_ARGS, returnMode = PluginBridgeReturnMode.BOOLEAN,
+                    handler = PluginBridge { args ->
+                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.sessions.delete", "sessionId")
+                        if (checkNotNull(api).deleteSession(id)) "true" else "false"
+                    }),
+            ),
+        ),
+        PluginBridgeGroup(
+            namespace = "assistants",
+            methods = listOf(
+                PluginBridgeMethod("list", "__mio_assistants_list", PluginPermission.ASSISTANTS_READ.key, argMode = PluginBridgeArgMode.NONE,
+                    handler = PluginBridge { json.encodeToString(ListSerializer(PluginAssistantSummary.serializer()), checkNotNull(api).listAssistants()) }),
+                PluginBridgeMethod("get", "__mio_assistants_get", PluginPermission.ASSISTANTS_READ.key, argMode = PluginBridgeArgMode.STRING_ARGS,
+                    handler = PluginBridge { args ->
+                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.assistants.get", "assistantId")
+                        json.encodeToString(PluginAssistantSummary.serializer().nullable, checkNotNull(api).getAssistant(id))
+                    }),
+                PluginBridgeMethod("getDefault", "__mio_assistants_default", PluginPermission.ASSISTANTS_READ.key, argMode = PluginBridgeArgMode.NONE,
+                    handler = PluginBridge { json.encodeToString(PluginAssistantSummary.serializer().nullable, checkNotNull(api).getDefaultAssistant()) }),
+                PluginBridgeMethod("getConfig", "__mio_assistants_config", PluginPermission.ASSISTANTS_READ.key, argMode = PluginBridgeArgMode.STRING_ARGS,
+                    handler = PluginBridge { args ->
+                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.assistants.getConfig", "assistantId")
+                        json.encodeToString(PluginAssistantConfigSummary.serializer().nullable, checkNotNull(api).getAssistantConfig(id))
+                    }),
+                PluginBridgeMethod("create", "__mio_assistants_create", PluginPermission.ASSISTANTS_WRITE.key, argMode = PluginBridgeArgMode.JSON_OBJECT,
+                    handler = PluginBridge { args ->
+                        val input = PluginBridgeCodec.decodeRequired<PluginCreateAssistantInput>(args.getOrNull(0), "mio.assistants.create")
+                        json.encodeToString(PluginAssistantSummary.serializer(), checkNotNull(api).createAssistant(input))
+                    }),
+                PluginBridgeMethod("update", "__mio_assistants_update", PluginPermission.ASSISTANTS_WRITE.key, argMode = PluginBridgeArgMode.ID_AND_JSON,
+                    handler = PluginBridge { args ->
+                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.assistants.update", "assistantId")
+                        val patch = PluginBridgeCodec.decodeOrDefault(args.getOrNull(1), PluginUpdateAssistantInput())
+                        json.encodeToString(PluginAssistantSummary.serializer(), checkNotNull(api).updateAssistant(id, patch))
+                    }),
+                PluginBridgeMethod("delete", "__mio_assistants_delete", PluginPermission.ASSISTANTS_WRITE.key,
+                    argMode = PluginBridgeArgMode.STRING_ARGS, returnMode = PluginBridgeReturnMode.BOOLEAN,
+                    handler = PluginBridge { args ->
+                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.assistants.delete", "assistantId")
+                        if (checkNotNull(api).deleteAssistant(id)) "true" else "false"
+                    }),
+            ),
+        ),
+        PluginBridgeGroup(
+            namespace = "models",
+            methods = listOf(
+                PluginBridgeMethod("list", "__mio_models_list", PluginPermission.MODELS_READ.key, argMode = PluginBridgeArgMode.NONE,
+                    handler = PluginBridge { json.encodeToString(ListSerializer(PluginModelSummary.serializer()), checkNotNull(api).listModels()) }),
+                PluginBridgeMethod("getDefault", "__mio_models_default", PluginPermission.MODELS_READ.key, argMode = PluginBridgeArgMode.NONE,
+                    handler = PluginBridge { json.encodeToString(PluginModelSummary.serializer().nullable, checkNotNull(api).getDefaultModel()) }),
+            ),
+        ),
+        PluginBridgeGroup(
+            namespace = "messages",
+            methods = listOf(
+                PluginBridgeMethod("list", "__mio_messages_list", PluginPermission.MESSAGES_READ.key, argMode = PluginBridgeArgMode.ID_AND_JSON,
+                    handler = PluginBridge { args ->
+                        val sessionId = PluginBridgeCodec.requireArg(args, 0, "mio.messages.list", "sessionId")
+                        val q = PluginBridgeCodec.decodeOrDefault(args.getOrNull(1), ListMessagesArgs())
+                        json.encodeToString(ListSerializer(PluginMessageSummary.serializer()), checkNotNull(api).listMessages(sessionId, q.limit.coerceIn(1, 200), q.role?.ifBlank { null }))
+                    }),
+                PluginBridgeMethod("get", "__mio_messages_get", PluginPermission.MESSAGES_READ.key, argMode = PluginBridgeArgMode.STRING_ARGS,
+                    handler = PluginBridge { args ->
+                        val sessionId = PluginBridgeCodec.requireArg(args, 0, "mio.messages.get", "sessionId")
+                        val messageId = PluginBridgeCodec.requireArg(args, 1, "mio.messages.get", "messageId")
+                        json.encodeToString(PluginMessageSummary.serializer().nullable, checkNotNull(api).getMessage(sessionId, messageId))
+                    }),
+                PluginBridgeMethod("append", "__mio_messages_append", PluginPermission.MESSAGES_WRITE.key, argMode = PluginBridgeArgMode.ID_AND_JSON,
+                    handler = PluginBridge { args ->
+                        val sessionId = PluginBridgeCodec.requireArg(args, 0, "mio.messages.append", "sessionId")
+                        val input = PluginBridgeCodec.decodeRequired<PluginAppendMessageInput>(args.getOrNull(1), "mio.messages.append")
+                        json.encodeToString(PluginMessageSummary.serializer(), checkNotNull(api).appendMessage(sessionId, input))
+                    }),
+                PluginBridgeMethod("delete", "__mio_messages_delete", PluginPermission.MESSAGES_WRITE.key,
+                    argMode = PluginBridgeArgMode.STRING_ARGS, returnMode = PluginBridgeReturnMode.BOOLEAN,
+                    handler = PluginBridge { args ->
+                        val sessionId = PluginBridgeCodec.requireArg(args, 0, "mio.messages.delete", "sessionId")
+                        val messageId = PluginBridgeCodec.requireArg(args, 1, "mio.messages.delete", "messageId")
+                        if (checkNotNull(api).deleteMessage(sessionId, messageId)) "true" else "false"
+                    }),
+            ),
+        ),
+        PluginBridgeGroup(
+            namespace = "agent",
+            methods = listOf(
+                PluginBridgeMethod("send", "__mio_agent_send", PluginPermission.AGENT_SEND.key, argMode = PluginBridgeArgMode.ID_AND_JSON,
+                    handler = PluginBridge { args ->
+                        val sessionId = PluginBridgeCodec.requireArg(args, 0, "mio.agent.send", "sessionId")
+                        val input = PluginBridgeCodec.decodeRequired<PluginAgentSendInput>(args.getOrNull(1), "mio.agent.send")
+                        json.encodeToString(PluginAgentSendResult.serializer(), checkNotNull(api).sendAgentMessage(pluginId, sessionId, input))
+                    }),
+                PluginBridgeMethod("stop", "__mio_agent_stop", PluginPermission.AGENT_SEND.key,
+                    argMode = PluginBridgeArgMode.STRING_ARGS, returnMode = PluginBridgeReturnMode.BOOLEAN,
+                    handler = PluginBridge { args ->
+                        val sessionId = PluginBridgeCodec.requireArg(args, 0, "mio.agent.stop", "sessionId")
+                        if (checkNotNull(api).stopAgent(sessionId)) "true" else "false"
+                    }),
+                PluginBridgeMethod("status", "__mio_agent_status", PluginPermission.AGENT_SEND.key, argMode = PluginBridgeArgMode.STRING_ARGS,
+                    handler = PluginBridge { args ->
+                        val sessionId = PluginBridgeCodec.requireArg(args, 0, "mio.agent.status", "sessionId")
+                        json.encodeToString(PluginAgentStatus.serializer(), checkNotNull(api).agentStatus(sessionId))
+                    }),
+            ),
+        ),
+    )
+
     fun forPlugin(manifest: PluginManifest, hostApi: PluginHostApi?): Map<String, PluginBridge> {
         if (hostApi == null) return emptyMap()
-        val perms = manifest.permissions.toSet()
         return buildMap {
-            put("__mio_log", PluginBridge { args ->
-                hostApi.log(manifest.id, args.getOrNull(0).orEmpty(), args.getOrNull(1).orEmpty())
-                "ok"
-            })
-            if (PluginPermission.SESSIONS_READ.key in perms) putSessionRead(hostApi)
-            if (PluginPermission.SESSIONS_WRITE.key in perms) putSessionWrite(hostApi)
-            if (PluginPermission.ASSISTANTS_READ.key in perms) putAssistantRead(hostApi)
-            if (PluginPermission.ASSISTANTS_WRITE.key in perms) putAssistantWrite(hostApi)
-            if (PluginPermission.MODELS_READ.key in perms) putModelRead(hostApi)
-            if (PluginPermission.MESSAGES_READ.key in perms) putMessageRead(hostApi)
-            if (PluginPermission.MESSAGES_WRITE.key in perms) putMessageWrite(hostApi)
-            if (PluginPermission.AGENT_SEND.key in perms) putAgentSend(manifest.id, hostApi)
+            putAll(groupsFor(manifest.id, hostApi).toBridges(manifest.permissions))
             putAll(PluginExtendedBridges.forPlugin(manifest, hostApi.extended))
             putAll(PluginMediaBridges.forPlugin(manifest, hostApi.media))
             putAll(PluginVoiceBridges.forPlugin(manifest, hostApi.voice))
@@ -56,208 +200,7 @@ internal object PluginHostBridges {
         }
     }
 
-    private fun MutableMap<String, PluginBridge>.putSessionRead(api: PluginHostApi) {
-        put("__mio_sessions_list", PluginBridge { args ->
-            val q = decodeOrDefault(args.getOrNull(0), ListSessionsArgs())
-            val list = api.listSessions(q.assistantId?.ifBlank { null }, q.limit.coerceIn(1, 200))
-            json.encodeToString(ListSerializer(PluginSessionSummary.serializer()), list)
-        })
-        put("__mio_sessions_get", PluginBridge { args ->
-            val id = requireArg(args, 0, "mio.sessions.get", "sessionId")
-            val item = api.getSession(id)
-            json.encodeToString(PluginSessionSummary.serializer().nullable, item)
-        })
-    }
-
-    private fun MutableMap<String, PluginBridge>.putSessionWrite(api: PluginHostApi) {
-        put("__mio_sessions_create", PluginBridge { args ->
-            val input = decodeOrDefault(args.getOrNull(0), PluginCreateSessionInput())
-            val created = api.createSession(input)
-            json.encodeToString(PluginSessionSummary.serializer(), created)
-        })
-        put("__mio_sessions_update", PluginBridge { args ->
-            val id = requireArg(args, 0, "mio.sessions.update", "sessionId")
-            val patch = decodeOrDefault(args.getOrNull(1), PluginUpdateSessionInput())
-            val updated = api.updateSession(id, patch)
-            json.encodeToString(PluginSessionSummary.serializer(), updated)
-        })
-        put("__mio_sessions_delete", PluginBridge { args ->
-            val id = requireArg(args, 0, "mio.sessions.delete", "sessionId")
-            if (api.deleteSession(id)) "true" else "false"
-        })
-    }
-
-    private fun MutableMap<String, PluginBridge>.putAssistantRead(api: PluginHostApi) {
-        put("__mio_assistants_list", PluginBridge {
-            json.encodeToString(ListSerializer(PluginAssistantSummary.serializer()), api.listAssistants())
-        })
-        put("__mio_assistants_get", PluginBridge { args ->
-            val id = requireArg(args, 0, "mio.assistants.get", "assistantId")
-            json.encodeToString(PluginAssistantSummary.serializer().nullable, api.getAssistant(id))
-        })
-        put("__mio_assistants_default", PluginBridge {
-            json.encodeToString(PluginAssistantSummary.serializer().nullable, api.getDefaultAssistant())
-        })
-        put("__mio_assistants_config", PluginBridge { args ->
-            val id = requireArg(args, 0, "mio.assistants.getConfig", "assistantId")
-            json.encodeToString(PluginAssistantConfigSummary.serializer().nullable, api.getAssistantConfig(id))
-        })
-    }
-
-    private fun MutableMap<String, PluginBridge>.putAssistantWrite(api: PluginHostApi) {
-        put("__mio_assistants_create", PluginBridge { args ->
-            val input = decodeRequired<PluginCreateAssistantInput>(args.getOrNull(0), "mio.assistants.create")
-            json.encodeToString(PluginAssistantSummary.serializer(), api.createAssistant(input))
-        })
-        put("__mio_assistants_update", PluginBridge { args ->
-            val id = requireArg(args, 0, "mio.assistants.update", "assistantId")
-            val patch = decodeOrDefault(args.getOrNull(1), PluginUpdateAssistantInput())
-            json.encodeToString(PluginAssistantSummary.serializer(), api.updateAssistant(id, patch))
-        })
-        put("__mio_assistants_delete", PluginBridge { args ->
-            val id = requireArg(args, 0, "mio.assistants.delete", "assistantId")
-            if (api.deleteAssistant(id)) "true" else "false"
-        })
-    }
-
-    private fun MutableMap<String, PluginBridge>.putModelRead(api: PluginHostApi) {
-        put("__mio_models_list", PluginBridge {
-            json.encodeToString(ListSerializer(PluginModelSummary.serializer()), api.listModels())
-        })
-        put("__mio_models_default", PluginBridge {
-            json.encodeToString(PluginModelSummary.serializer().nullable, api.getDefaultModel())
-        })
-    }
-
-    private fun MutableMap<String, PluginBridge>.putMessageRead(api: PluginHostApi) {
-        put("__mio_messages_list", PluginBridge { args ->
-            val sessionId = requireArg(args, 0, "mio.messages.list", "sessionId")
-            val q = decodeOrDefault(args.getOrNull(1), ListMessagesArgs())
-            val list = api.listMessages(sessionId, q.limit.coerceIn(1, 200), q.role?.ifBlank { null })
-            json.encodeToString(ListSerializer(PluginMessageSummary.serializer()), list)
-        })
-        put("__mio_messages_get", PluginBridge { args ->
-            val sessionId = requireArg(args, 0, "mio.messages.get", "sessionId")
-            val messageId = requireArg(args, 1, "mio.messages.get", "messageId")
-            json.encodeToString(PluginMessageSummary.serializer().nullable, api.getMessage(sessionId, messageId))
-        })
-    }
-
-    private fun MutableMap<String, PluginBridge>.putMessageWrite(api: PluginHostApi) {
-        put("__mio_messages_append", PluginBridge { args ->
-            val sessionId = requireArg(args, 0, "mio.messages.append", "sessionId")
-            val input = decodeRequired<PluginAppendMessageInput>(args.getOrNull(1), "mio.messages.append")
-            json.encodeToString(PluginMessageSummary.serializer(), api.appendMessage(sessionId, input))
-        })
-        put("__mio_messages_delete", PluginBridge { args ->
-            val sessionId = requireArg(args, 0, "mio.messages.delete", "sessionId")
-            val messageId = requireArg(args, 1, "mio.messages.delete", "messageId")
-            if (api.deleteMessage(sessionId, messageId)) "true" else "false"
-        })
-    }
-
-    private fun MutableMap<String, PluginBridge>.putAgentSend(pluginId: String, api: PluginHostApi) {
-        put("__mio_agent_send", PluginBridge { args ->
-            val sessionId = requireArg(args, 0, "mio.agent.send", "sessionId")
-            val input = decodeRequired<PluginAgentSendInput>(args.getOrNull(1), "mio.agent.send")
-            val res = api.sendAgentMessage(pluginId, sessionId, input)
-            json.encodeToString(PluginAgentSendResult.serializer(), res)
-        })
-        put("__mio_agent_stop", PluginBridge { args ->
-            val sessionId = requireArg(args, 0, "mio.agent.stop", "sessionId")
-            if (api.stopAgent(sessionId)) "true" else "false"
-        })
-        put("__mio_agent_status", PluginBridge { args ->
-            val sessionId = requireArg(args, 0, "mio.agent.status", "sessionId")
-            json.encodeToString(PluginAgentStatus.serializer(), api.agentStatus(sessionId))
-        })
-    }
-
-    private fun requireArg(args: List<String>, index: Int, apiName: String, param: String): String {
-        val value = args.getOrNull(index).orEmpty().trim()
-        if (value.isBlank()) throw PluginException("$apiName 缺少参数 $param")
-        return value
-    }
-
-    private inline fun <reified T> decodeOrDefault(raw: String?, fallback: T): T {
-        if (raw.isNullOrBlank() || raw == "undefined" || raw == "null") return fallback
-        return try {
-            json.decodeFromString(raw)
-        } catch (e: Throwable) {
-            throw PluginException("参数 JSON 格式非法：${e.message ?: "格式错误"}")
-        }
-    }
-
-    private inline fun <reified T> decodeRequired(raw: String?, apiName: String): T {
-        if (raw.isNullOrBlank() || raw == "undefined" || raw == "null") {
-            throw PluginException("$apiName 缺少必填对象参数")
-        }
-        return try {
-            json.decodeFromString(raw)
-        } catch (e: Throwable) {
-            throw PluginException("$apiName 参数格式非法：${e.message ?: "JSON 错误"}")
-        }
-    }
-
-    // 按需装配现代异步 mio.* 宿主命名空间：只有当对应底层桥已按权限注册时才挂载，未授权方法一律为 undefined。
-    val MIO_HOST_PREAMBLE: String = """
-        mio.log = {
-          info: (msg) => (__mio_has("__mio_log") ? __mio_call("__mio_log", ["info", String(msg ?? "")]) : Promise.resolve()),
-          warn: (msg) => (__mio_has("__mio_log") ? __mio_call("__mio_log", ["warn", String(msg ?? "")]) : Promise.resolve()),
-          error: (msg) => (__mio_has("__mio_log") ? __mio_call("__mio_log", ["error", String(msg ?? "")]) : Promise.resolve())
-        };
-        (() => {
-          const s = {};
-          if (__mio_has("__mio_sessions_list")) {
-            s.list = async (opts) => JSON.parse(await __mio_call("__mio_sessions_list", [JSON.stringify(opts || {})]));
-            s.get = async (id) => JSON.parse(await __mio_call("__mio_sessions_get", [String(id ?? "")]));
-          }
-          if (__mio_has("__mio_sessions_create")) {
-            s.create = async (opts) => JSON.parse(await __mio_call("__mio_sessions_create", [JSON.stringify(opts || {})]));
-            s.update = async (id, patch) => JSON.parse(await __mio_call("__mio_sessions_update", [String(id ?? ""), JSON.stringify(patch || {})]));
-            s.delete = async (id) => (await __mio_call("__mio_sessions_delete", [String(id ?? "")])) === "true";
-          }
-          if (Object.keys(s).length > 0) mio.sessions = s;
-
-          const a = {};
-          if (__mio_has("__mio_assistants_list")) {
-            a.list = async () => JSON.parse(await __mio_call("__mio_assistants_list", []));
-            a.get = async (id) => JSON.parse(await __mio_call("__mio_assistants_get", [String(id ?? "")]));
-            a.getDefault = async () => JSON.parse(await __mio_call("__mio_assistants_default", []));
-            a.getConfig = async (id) => JSON.parse(await __mio_call("__mio_assistants_config", [String(id ?? "")]));
-          }
-          if (__mio_has("__mio_assistants_create")) {
-            a.create = async (opts) => JSON.parse(await __mio_call("__mio_assistants_create", [JSON.stringify(opts || {})]));
-            a.update = async (id, patch) => JSON.parse(await __mio_call("__mio_assistants_update", [String(id ?? ""), JSON.stringify(patch || {})]));
-            a.delete = async (id) => (await __mio_call("__mio_assistants_delete", [String(id ?? "")])) === "true";
-          }
-          if (Object.keys(a).length > 0) mio.assistants = a;
-
-          if (__mio_has("__mio_models_list")) {
-            mio.models = {
-              list: async () => JSON.parse(await __mio_call("__mio_models_list", [])),
-              getDefault: async () => JSON.parse(await __mio_call("__mio_models_default", []))
-            };
-          }
-
-          const m = {};
-          if (__mio_has("__mio_messages_list")) {
-            m.list = async (sid, opts) => JSON.parse(await __mio_call("__mio_messages_list", [String(sid ?? ""), JSON.stringify(opts || {})]));
-            m.get = async (sid, mid) => JSON.parse(await __mio_call("__mio_messages_get", [String(sid ?? ""), String(mid ?? "")]));
-          }
-          if (__mio_has("__mio_messages_append")) {
-            m.append = async (sid, opts) => JSON.parse(await __mio_call("__mio_messages_append", [String(sid ?? ""), JSON.stringify(opts || {})]));
-            m.delete = async (sid, mid) => (await __mio_call("__mio_messages_delete", [String(sid ?? ""), String(mid ?? "")])) === "true";
-          }
-          if (Object.keys(m).length > 0) mio.messages = m;
-
-          if (__mio_has("__mio_agent_send")) {
-            mio.agent = {
-              send: async (sid, opts) => JSON.parse(await __mio_call("__mio_agent_send", [String(sid ?? ""), JSON.stringify(opts || {})])),
-              stop: async (sid) => (await __mio_call("__mio_agent_stop", [String(sid ?? "")])) === "true",
-              status: async (sid) => JSON.parse(await __mio_call("__mio_agent_status", [String(sid ?? "")]))
-            };
-          }
-        })();
-    """.trimIndent()
+    val MIO_HOST_PREAMBLE: String =
+        "mio.log = { info: () => Promise.resolve(), warn: () => Promise.resolve(), error: () => Promise.resolve() };\n" +
+            groupsFor("", null).generateJsPreamble()
 }

@@ -42,16 +42,18 @@
 
     <!-- 模型表单 / 选择器（provider 内嵌；与 chat 模块的 composer picker 共用部分字段） -->
     <string name="model_id_label">模型 ID</string>
+    <string name="model_id_copy">复制模型 ID</string>
+    <string name="model_id_copied">已复制</string>
     <string name="model_display_name_label">显示名称</string>
     <string name="model_type_label">类型</string>
     <string name="model_section_basic">基本信息</string>
     <string name="model_section_chat">聊天参数</string>
     <string name="model_context_tokens_label">上下文窗口（token）</string>
-    <string name="model_context_tokens_placeholder">留空 = 默认 %1$d</string>
+    <string name="model_context_tokens_placeholder">默认 %1$d</string>
     <string name="model_temperature_label">温度（Temperature）</string>
     <string name="model_top_p_label">Top-p</string>
     <string name="model_max_output_tokens_label">最大输出（token）</string>
-    <string name="model_sampling_placeholder">留空 = 关闭（不进请求体）</string>
+    <string name="model_sampling_placeholder">留空关闭</string>
     <string name="model_sampling_out_of_range">超出取值范围</string>
     <string name="model_input_modality_label">输入模态</string>
     <string name="model_discard_title">放弃修改？</string>
@@ -87,7 +89,7 @@
     <string name="model_video_off">关闭</string>
     <string name="model_video_inline">直传</string>
     <string name="model_video_url" translatable="false">video_url</string>
-    <string name="model_video_auto_supported">当前模型可直传视频</string>
-    <string name="model_video_auto_unknown">当前模型未识别到直传能力</string>
+    <string name="model_video_auto_supported">默认开启</string>
+    <string name="model_video_auto_unknown">未匹配预设，需手动开启</string>
     <string name="model_native_web_search">%1$s 内置搜索</string>
 </resources>

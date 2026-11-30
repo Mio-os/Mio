@@ -6,7 +6,7 @@ import com.mine.mio.core.domain.session.SubagentSettlement
 import com.mine.mio.core.domain.tool.AgentEvent
 
 // 子执行无论何种终态均结算一次必需回执，父 run 的唤醒与子执行回调使用同一结果。
-internal fun settleRequiredChild(
+internal suspend fun settleRequiredChild(
     request: TurnRequest,
     state: RunState,
     cause: Throwable?,

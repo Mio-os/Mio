@@ -4,6 +4,7 @@ import com.mine.mio.core.workenv.linuxenv.OneShotRunner
 import com.mine.mio.core.workenv.linuxenv.ShellExecutor
 import com.mine.mio.core.workenv.linuxenv.ShellResult
 import com.mine.mio.core.workenv.linuxenv.WorkEnvShellException
+import com.mine.mio.core.workenv.process.ShellLaunchSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -20,6 +21,15 @@ class ProotShellBackend(
     override val supportsContainer: Boolean = true
 
     override fun isAvailable(envId: String): Boolean = availability(envId)
+
+    override fun prepareLaunch(request: ShellExecRequest): ShellLaunchSpec =
+        executor.prepareAuthorizedLaunch(
+            envId = request.envId,
+            command = request.command,
+            cwd = request.cwd,
+            external = request.externalDir,
+            project = request.workspaceDir,
+        )
 
     override suspend fun execute(request: ShellExecRequest): ShellResult =
         executor.executeAuthorized(
@@ -46,20 +56,30 @@ class AndroidNativeShellBackend(
     override fun isAvailable(envId: String): Boolean =
         File(shellPath).let { it.isFile && it.canExecute() }
 
-    override suspend fun execute(request: ShellExecRequest): ShellResult = withContext(Dispatchers.IO) {
+    override fun prepareLaunch(request: ShellExecRequest): ShellLaunchSpec {
         val shell = File(shellPath)
         if (!shell.isFile || !shell.canExecute()) {
             throw WorkEnvShellException("Android 原生 Shell 不可用: $shellPath")
         }
         val cwdDir = resolveWorkingDir(request)
+        return ShellLaunchSpec(
+            argv = listOf(shell.absolutePath, "-c", request.command),
+            env = emptyMap(),
+            workingDirectory = cwdDir,
+            mode = "android_native",
+        )
+    }
+
+    override suspend fun execute(request: ShellExecRequest): ShellResult = withContext(Dispatchers.IO) {
+        val spec = prepareLaunch(request)
         val started = System.currentTimeMillis()
         val outcome = try {
             runInterruptible {
                 OneShotRunner.run(
-                    argv = listOf(shell.absolutePath, "-c", request.command),
-                    env = emptyMap(),
+                    argv = spec.argv,
+                    env = spec.env,
                     timeoutMs = request.timeoutMs,
-                    workingDirectory = cwdDir,
+                    workingDirectory = spec.workingDirectory,
                 )
             }
         } catch (e: CancellationException) {
@@ -73,7 +93,7 @@ class AndroidNativeShellBackend(
             truncated = outcome.truncated,
             timedOut = outcome.timedOut,
             elapsedMs = System.currentTimeMillis() - started,
-            mode = "android_native",
+            mode = spec.mode,
         )
     }
 
@@ -111,17 +131,27 @@ class LinuxHostShellBackend(
 
     override fun isAvailable(envId: String): Boolean = shellBinary != null
 
-    override suspend fun execute(request: ShellExecRequest): ShellResult = withContext(Dispatchers.IO) {
+    override fun prepareLaunch(request: ShellExecRequest): ShellLaunchSpec {
         val shell = shellBinary ?: throw WorkEnvShellException("未找到可用的 Linux Shell（bash / sh）")
         val cwdDir = resolveStrictWorkingDir(request)
+        return ShellLaunchSpec(
+            argv = buildArgv(shell.absolutePath, request.command),
+            env = mapOf("PYTHONUNBUFFERED" to "1"),
+            workingDirectory = cwdDir,
+            mode = "linux_host",
+        )
+    }
+
+    override suspend fun execute(request: ShellExecRequest): ShellResult = withContext(Dispatchers.IO) {
+        val spec = prepareLaunch(request)
         val started = System.currentTimeMillis()
         val outcome = try {
             runInterruptible {
                 OneShotRunner.run(
-                    argv = buildArgv(shell.absolutePath, request.command),
-                    env = emptyMap(),
+                    argv = spec.argv,
+                    env = spec.env,
                     timeoutMs = request.timeoutMs,
-                    workingDirectory = cwdDir,
+                    workingDirectory = spec.workingDirectory,
                 )
             }
         } catch (e: CancellationException) {
@@ -135,7 +165,7 @@ class LinuxHostShellBackend(
             truncated = outcome.truncated,
             timedOut = outcome.timedOut,
             elapsedMs = System.currentTimeMillis() - started,
-            mode = "linux_host",
+            mode = spec.mode,
         )
     }
 
@@ -174,18 +204,27 @@ class WindowsHostShellBackend(
 
     override fun isAvailable(envId: String): Boolean = shellBinary != null
 
-    override suspend fun execute(request: ShellExecRequest): ShellResult = withContext(Dispatchers.IO) {
+    override fun prepareLaunch(request: ShellExecRequest): ShellLaunchSpec {
         val shell = shellBinary ?: throw WorkEnvShellException("未找到可用的 Windows Shell（pwsh / powershell / cmd）")
         val cwdDir = resolveStrictWorkingDir(request)
+        return ShellLaunchSpec(
+            argv = buildArgv(shell.absolutePath, request.command),
+            env = mapOf("PYTHONIOENCODING" to "utf-8", "PYTHONUNBUFFERED" to "1"),
+            workingDirectory = cwdDir,
+            mode = "windows_host",
+        )
+    }
+
+    override suspend fun execute(request: ShellExecRequest): ShellResult = withContext(Dispatchers.IO) {
+        val spec = prepareLaunch(request)
         val started = System.currentTimeMillis()
-        val argv = buildArgv(shell.absolutePath, request.command)
         val outcome = try {
             runInterruptible {
                 OneShotRunner.run(
-                    argv = argv,
-                    env = mapOf("PYTHONIOENCODING" to "utf-8"),
+                    argv = spec.argv,
+                    env = spec.env,
                     timeoutMs = request.timeoutMs,
-                    workingDirectory = cwdDir,
+                    workingDirectory = spec.workingDirectory,
                 )
             }
         } catch (e: CancellationException) {
@@ -199,7 +238,7 @@ class WindowsHostShellBackend(
             truncated = outcome.truncated,
             timedOut = outcome.timedOut,
             elapsedMs = System.currentTimeMillis() - started,
-            mode = "windows_host",
+            mode = spec.mode,
         )
     }
 

@@ -64,6 +64,28 @@ fun editorFieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
 )
 
+// 只读锁定态配色：灰字 + 静默灰框 + 隐藏光标，允许横滑查看与点按尾部图标（如复制），表达不可更改语义
+@Composable
+fun readOnlyEditorFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Color.Transparent,
+    unfocusedContainerColor = Color.Transparent,
+    disabledContainerColor = Color.Transparent,
+    focusedTextColor = MaterialTheme.colorScheme.outline,
+    unfocusedTextColor = MaterialTheme.colorScheme.outline,
+    disabledTextColor = MaterialTheme.colorScheme.outline,
+    cursorColor = Color.Transparent,
+    focusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+    disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+    focusedLabelColor = MaterialTheme.colorScheme.outline,
+    unfocusedLabelColor = MaterialTheme.colorScheme.outline,
+    disabledLabelColor = MaterialTheme.colorScheme.outline,
+    focusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+    unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+)
+
 // 开关统一配色：全 App 一个风格 = Material3 默认（开 = primary 轨道，关 = 中性轨道）
 @Composable
 fun editorSwitchColors() = SwitchDefaults.colors()
@@ -89,9 +111,10 @@ fun EditorTextField(
     textStyle: TextStyle? = null,
     isError: Boolean = false,
     supportingText: String? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
     colors: TextFieldColors? = null,
 ) {
-    val resolvedColors = colors ?: editorFieldColors()
+    val resolvedColors = colors ?: if (readOnly) readOnlyEditorFieldColors() else editorFieldColors()
     if (minLines > 1) {
         // 多行走公共光标跟随框：限高后框内滚 + 光标始终滚进可见区
         CursorFollowTextField(
@@ -109,6 +132,7 @@ fun EditorTextField(
             textStyle = textStyle ?: MaterialTheme.typography.bodyLarge,
             isError = isError,
             supportingText = supportingText,
+            trailingIcon = trailingIcon,
             shape = EditorFieldShape,
             colors = resolvedColors,
         )
@@ -127,6 +151,7 @@ fun EditorTextField(
             textStyle = textStyle ?: LocalTextStyle.current,
             isError = isError,
             supportingText = supportingText,
+            trailingIcon = trailingIcon,
             colors = resolvedColors,
         )
     }

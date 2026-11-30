@@ -44,6 +44,8 @@ class SessionPermissionController(
     private val sessions: SessionRepository,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val questions: com.mine.mio.core.domain.tool.QuestionBus? = null,
+    private val hooks: com.mine.mio.core.domain.tool.AgentHookBus = com.mine.mio.core.domain.tool.AgentHookBus.EMPTY,
+    private val policyRegistry: ToolPolicyRegistry = SessionToolPolicy.defaultRegistry,
 ) : SessionPermissions, com.mine.mio.core.domain.tool.ToolOfferPolicy {
     private data class Challenge(val id: String, val host: String)
     private data class Session(
@@ -56,6 +58,9 @@ class SessionPermissionController(
     private val states = MutableStateFlow<Map<String, Session>>(emptyMap())
     private val executions = mutableSetOf<Execution>()
     private val approvals = SessionApprovalQueue()
+    // 进程内会话级已记忆命令前缀（按根会话 ID 存储，降档/删除/工作区换绑自动清空，不落盘）
+    private val rememberedPrefixes = mutableMapOf<String, Set<String>>()
+    private val rememberedBindings = mutableMapOf<String, String>()
 
     init {
         scope.launch {
@@ -68,6 +73,7 @@ class SessionPermissionController(
                     val existing = ids + stillPresent
                     tracked.filterNot { it in existing }.forEach { id ->
                         clear(id)
+                        clearRemembered(id)
                         invalidate(id)
                         questions?.cancelSession(id)
                         questions?.cancelOwner(id)
@@ -103,6 +109,7 @@ class SessionPermissionController(
             store.setPlanned(sessionId, mode == SessionPermission.PLAN)
             MineLog.w("SessionPermission", "session=$sessionId mode=$mode")
             clear(sessionId)
+            clearRemembered(sessionId)
             invalidate(sessionId)
         }
     }
@@ -145,19 +152,16 @@ class SessionPermissionController(
         }
     }
     override fun pending(sessionId: String) = approvals.pending(sessionId)
-    override fun resolve(sessionId: String, requestId: String, allow: Boolean) = approvals.resolve(sessionId, requestId, allow)
+    override fun resolve(sessionId: String, requestId: String, allow: Boolean, rememberPattern: String?) =
+        approvals.resolve(sessionId, requestId, allow, rememberPattern)
 
     override suspend fun filterOffers(identity: TurnIdentity, tools: List<ToolDefinition>): List<ToolDefinition> = lock.withLock {
         val root = rootFor(identity.sessionId)
-        val mode = modeFor(identity.sessionId, root, identity.context, store.records.first())
+        val mode = modeFor(identity.sessionId, root, identity.context, store.records.first(), identity.maxPermissionMode)
         val canAsk = identity.context.authority?.interactive == true && hasInteractionHost(root)
         tools.filter {
-            if (it.name == "ask_user_question" && !canAsk) return@filter false
-            when (SessionToolPolicy.decide(mode, it)) {
-                ToolAdmission.ALLOW -> true
-                ToolAdmission.ASK -> canAsk
-                ToolAdmission.DENY -> false
-            }
+            if (it.requiresInteractionHost && !canAsk) return@filter false
+            SessionToolPolicy.canOffer(mode, it, canAsk, policyRegistry)
         }
     }
 
@@ -167,37 +171,78 @@ class SessionPermissionController(
                 call.arguments.keys.any { it in executionConfigKeys }
             ) return@supervisorScope denied("执行能力设置只能由用户更改。")
             val root = rootFor(call.sessionId)
-            if (call.name == "ask_user_question" && (call.context.authority?.interactive != true || !hasInteractionHost(root))) {
+            if (call.tool.definition.requiresInteractionHost && (call.context.authority?.interactive != true || !hasInteractionHost(root))) {
                 return@supervisorScope denied("INTERACTION_UNAVAILABLE: 当前没有可用的会话交互宿主")
             }
             val execution = lock.withLock {
                 val records = store.records.first()
                 val mode = modeFor(call, root, records)
-                val target = targetSession(call)
+                val target = targetSession(call, policyRegistry)
                 val targetMode = if (mode == SessionPermission.FULL) null else target?.let { baseline(it, records.planned) }
-                val decision = SessionToolPolicy.decide(mode, call.tool.definition)
-                val admission = if (targetMode == null) decision else maxOf(
-                    decision, SessionToolPolicy.decide(targetMode, call.tool.definition),
+                val environment = if (call.tool.definition.group == WORKENV_TOOL_ID) {
+                    environments.getForRun(call.sessionId, call.runtimeConfig)
+                } else null
+                // 工作区换绑（bindingId 变化）时清空该根会话已记忆的命令前缀，防止跨工作区沿用旧放行
+                val currentBinding = environment?.bindingId
+                if (currentBinding != null) {
+                    val prevBinding = rememberedBindings[root]
+                    if (prevBinding != null && prevBinding != currentBinding) {
+                        rememberedPrefixes.remove(root)
+                    }
+                    rememberedBindings[root] = currentBinding
+                }
+                val prefixes = if (call.context.authority?.interactive == true) {
+                    rememberedPrefixes[root].orEmpty()
+                } else {
+                    emptySet()
+                }
+                val eval = SessionToolPolicy.evaluate(mode, call.tool.definition, call.arguments, prefixes, policyRegistry)
+                val admission = if (targetMode == null) eval.admission else maxOf(
+                    eval.admission, SessionToolPolicy.decide(targetMode, call.tool.definition, policyRegistry),
                 )
                 if (admission == ToolAdmission.DENY) {
                     return@supervisorScope denied("PERMISSION_DENIED: 当前会话权限禁止此操作。")
                 }
-                if (admission == ToolAdmission.ASK && call.context.authority?.interactive != true) {
-                    return@supervisorScope denied("INTERACTION_UNAVAILABLE: 此操作需要前台会话审批。")
-                }
                 val grantId = records.fullGrants[root].takeIf { mode == SessionPermission.FULL }
-                val environment = if (call.tool.definition.group == WORKENV_TOOL_ID) {
-                    environments.getForRun(call.sessionId, call.runtimeConfig)
-                } else null
                 val authorized = call.copy(
                     permission = mode, permissionEnvironment = environment, rootSessionId = root,
                     context = call.context.copy(authority = call.context.authority?.copy(grantId = grantId)),
                 )
                 val worker = async(start = CoroutineStart.LAZY) {
-                    if (admission == ToolAdmission.ASK && !com.mine.mio.core.domain.session.traceInterval(
-                            "approval", { if (it) "allowed" else "denied" },
-                        ) { approvals.ask(root, authorized) }) {
-                        return@async denied("操作未获当前会话批准。")
+                    if (admission == ToolAdmission.ASK) {
+                        val hookDecision = hooks.evaluatePermissionRequest(
+                            com.mine.mio.core.domain.tool.PermissionRequestContext(
+                                call = authorized,
+                                mode = mode,
+                                riskWarning = eval.riskWarning,
+                            ),
+                        )
+                        when (hookDecision) {
+                            is com.mine.mio.core.domain.tool.PermissionHookDecision.Deny -> {
+                                return@async denied("PERMISSION_DENIED: ${hookDecision.reason}")
+                            }
+                            com.mine.mio.core.domain.tool.PermissionHookDecision.Allow -> Unit
+                            com.mine.mio.core.domain.tool.PermissionHookDecision.Pass -> {
+                                if (call.context.authority?.interactive != true) {
+                                    return@async denied("INTERACTION_UNAVAILABLE: 此操作需要前台会话审批。")
+                                }
+                                val answer = com.mine.mio.core.domain.session.traceInterval(
+                                    "approval", { if (it.allow) "allowed" else "denied" },
+                                ) { approvals.ask(root, authorized, eval.rememberOption, eval.riskWarning) }
+                                if (!answer.allow) {
+                                    return@async denied("操作未获当前会话批准。")
+                                }
+                                val pattern = answer.rememberPattern
+                                if (pattern != null) {
+                                    lock.withLock {
+                                        val current = store.records.first()
+                                        if (modeFor(call, root, current) == SessionPermission.GUARDED) {
+                                            rememberedPrefixes[root] = rememberedPrefixes[root].orEmpty() + pattern
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     lock.withLock {
                         val current = store.records.first()
@@ -231,26 +276,35 @@ class SessionPermissionController(
         }
 
     private fun modeFor(call: ToolCallContext, root: String, records: SessionPermissionRecords) = modeFor(
-        call.sessionId, root, call.context, records,
+        call.sessionId, root, call.context, records, call.maxPermissionMode,
     )
 
     private fun modeFor(
-        sessionId: String, root: String, context: RunContext, records: SessionPermissionRecords,
+        sessionId: String,
+        root: String,
+        context: RunContext,
+        records: SessionPermissionRecords,
+        maxMode: SessionPermission? = null,
     ): SessionPermission {
         val authority = context.authority
         check(authority == null || authority.ownerSessionId == root) { "AUTHORITY_EXPIRED: 任务根归属已改变" }
         val scoped = baseline(sessionId, records.planned)
         val base = minOf(scoped, baseline(root, records.planned))
-        val activeGrant = records.fullGrants[root] ?: return base
-        if (authority?.interactive != true || (sessionId != root && scoped == SessionPermission.PLAN)) return base
-        if (authority.role == RunAuthority.Role.DELEGATED && authority.grantId != activeGrant) return base
-        return SessionPermission.FULL
+        val activeGrant = records.fullGrants[root] ?: return base.narrowWith(maxMode)
+        if (authority?.interactive != true || (sessionId != root && scoped == SessionPermission.PLAN)) return base.narrowWith(maxMode)
+        if (authority.role == RunAuthority.Role.DELEGATED && authority.grantId != activeGrant) return base.narrowWith(maxMode)
+        return SessionPermission.FULL.narrowWith(maxMode)
     }
 
     private suspend fun rootFor(sessionId: String) = sessions.runRoot(sessionId)
 
     private fun clear(sessionId: String) {
         set(sessionId, Session(stopping = state(sessionId).stopping))
+    }
+
+    private fun clearRemembered(sessionId: String) {
+        rememberedPrefixes.remove(sessionId)
+        rememberedBindings.remove(sessionId)
     }
 
     private fun invalidate(sessionId: String) {

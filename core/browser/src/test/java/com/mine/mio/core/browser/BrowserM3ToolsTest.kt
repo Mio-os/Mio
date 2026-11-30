@@ -21,11 +21,33 @@ class BrowserM3ToolsTest {
 
     @Test
     fun `unified toolset registers all 12 tools under single BROWSER_TOOL_ID`() {
-        val session = BrowserSession()
-        val tools = browserSessionTools(session) + browserActionTools(session)
-        // browserReadTools 依赖 Context 实例，此处单独核对 session + action 8 个工具的名称与 group
+        val fakeBackend = object : BrowserBackend {
+            override val platform = com.mine.mio.core.model.HostPlatform.ANDROID
+            private fun stub() = browserErrorPayload("unavailable")
+            override suspend fun sessionStatus() = stub()
+            override suspend fun sessionStart(sessionId: String, rawUrl: String?, desktop: Boolean?, reveal: Boolean) = stub()
+            override suspend fun sessionClose() = stub()
+            override suspend fun tabsList() = stub()
+            override suspend fun tabNew(sessionId: String, rawUrl: String?, desktop: Boolean?) = BrowserResult("unavailable")
+            override suspend fun tabSwitch(tabId: String) = stub()
+            override suspend fun tabClose(tabId: String) = stub()
+            override suspend fun open(sessionId: String, rawUrl: String, newTab: Boolean, desktop: Boolean?, trace: BrowserTraceCall?) = BrowserResult("unavailable")
+            override suspend fun observe(sessionId: String, arguments: kotlinx.serialization.json.JsonObject, trace: BrowserTraceCall?) = BrowserResult("unavailable")
+            override suspend fun readPageContent(sessionId: String, request: BrowserReadRequest) = "" to BrowserReadOutcome.Fail("unavailable", "unavailable")
+            override suspend fun captureScreenshot(sessionId: String, grid: Boolean, numbers: Boolean, quality: Int) = stub() to null
+            override suspend fun waitFor(sessionId: String, condition: String, value: String, timeoutMs: Long) = stub()
+            override suspend fun act(sessionId: String, command: kotlinx.serialization.json.JsonObject, waitText: String, trace: BrowserTraceCall?) = BrowserResult("unavailable")
+            override suspend fun navigate(sessionId: String, action: BrowserHistoryAction, trace: BrowserTraceCall?) = BrowserResult("unavailable")
+            override suspend fun pressKey(sessionId: String, keyName: String) = stub()
+            override suspend fun touch(sessionId: String, action: String, x: Int?, y: Int?, fromX: Int?, fromY: Int?, toX: Int?, toY: Int?, durationMs: Long?) = stub()
+            override suspend fun evalJs(sessionId: String, expression: String, timeoutMs: Long) = stub()
+            override suspend fun cookies(sessionId: String, action: String, domain: String?) = stub()
+            override suspend fun handoff(sessionId: String, reason: String, kind: String) = stub()
+        }
+        val tools = browserTools(fakeBackend)
         val expected = setOf(
             "browser_session", "browser_tabs", "browser_open", "browser_handoff",
+            "browser_observe", "browser_read", "browser_screenshot", "browser_wait",
             "browser_act", "browser_touch", "browser_eval", "browser_cookies",
         )
         assertEquals(expected, tools.map { it.definition.name }.toSet())

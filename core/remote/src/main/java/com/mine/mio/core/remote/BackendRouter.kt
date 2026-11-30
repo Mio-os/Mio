@@ -1,5 +1,7 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.automation.AutomationResultNotices
+import com.mine.mio.core.domain.automation.ManualAutomation
 import com.mine.mio.core.domain.generation.ComfyDefinitions
 import com.mine.mio.core.domain.generation.ComfyImageJobs
 import com.mine.mio.core.domain.generation.ComfyProfileTest
@@ -26,6 +28,7 @@ import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.NetworkLogRepository
+import com.mine.mio.core.domain.repository.NodeFileRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.RegexGroupRepository
@@ -112,6 +115,8 @@ data class BackendHandle(
     val flows: FlowRepository,
     val flowExecutions: FlowExecutionRepository,
     val automations: AutomationRepository,
+    val manualAutomation: ManualAutomation,
+    val automationResultNotices: AutomationResultNotices,
     val media: MediaRepository,
     val usageStats: UsageStatsRepository,
     val storageStats: StorageStatsRepository,
@@ -121,6 +126,7 @@ data class BackendHandle(
     val dataBackup: DataBackupRepository,
     val storageCleaner: StorageCleanerRepository,
     val attachments: AttachmentRepository,
+    val nodeFiles: NodeFileRepository,
     val toolSettings: ToolSettingsRepository,
     val toolDescriptions: ToolDescriptionRepository,
     val webSearchSettings: WebSearchSettingsRepository,
@@ -201,6 +207,7 @@ class BackendRouter(
     private val cacheRoot: File,
     private val httpClientProvider: () -> OkHttpClient = { RemoteHttpClient.defaultClient() },
     private val onBackendSwitched: suspend (ActiveBackendState) -> Unit = {},
+    private val loopbackServerProfileProvider: () -> ServerNodeProfile? = { null },
 ) {
     constructor(
         localBackend: BackendHandle,
@@ -221,20 +228,65 @@ class BackendRouter(
 
     val current: BackendHandle get() = _activeRemote.value ?: localBackend
 
-    suspend fun probe(profile: ServerNodeProfile): Result<ServerInfoResponse> = runCatching {
-        require(profile.normalizedBaseUrl().isNotBlank()) { "服务器地址不能为空" }
-        RemoteHttpClient(profile, httpClientProvider()).probeInfo()
+    /**
+     * 在独立 Server 模式下同步预挂回环远端句柄（零磁盘/网络阻塞），确保 UI 首帧前绝不触碰 `localBackendLazy`。
+     */
+    fun primeLoopbackServer(profile: ServerNodeProfile) {
+        val loopback = profile.copy(id = LOCAL_NODE_ID, name = profile.name.ifBlank { "本机 Server" })
+        val previous = _activeRemote.value
+        _activeRemote.value = buildRemoteBackendHandle(loopback, prewarmNow = false)
+        _state.value = ActiveBackendState(profile = loopback, status = BackendStatus.CONNECTING)
+        if (previous != null) runCatching { previous.close() }
     }
 
-    suspend fun switchToLocal(): Result<ActiveBackendState> = switchMutex.withLock {
+    suspend fun connectLoopbackServer(profile: ServerNodeProfile): Result<ActiveBackendState> = switchMutex.withLock {
+        val loopback = profile.copy(id = LOCAL_NODE_ID, name = profile.name.ifBlank { "本机 Server" })
+        val prevState = _state.value
+        _state.value = prevState.copy(profile = loopback, status = BackendStatus.CONNECTING, errorMessage = null)
+        val info = probe(loopback).getOrElse { err ->
+            _state.value = prevState.copy(profile = loopback, status = BackendStatus.ERROR, errorMessage = err.message ?: "无法连接本机 Server")
+            return@withLock Result.failure(err)
+        }
+        val enriched = loopback.copy(
+            lastNodeId = info.nodeId,
+            lastOsName = info.osName,
+            lastCapabilities = info.capabilities,
+        )
+        val newRemote = createRemoteBackend(enriched)
         val previous = _activeRemote.value
-        _activeRemote.value = null
-        val next = ActiveBackendState(profile = LOCAL_NODE_PROFILE, status = BackendStatus.LOCAL)
+        _activeRemote.value = newRemote
+        val next = ActiveBackendState(
+            profile = enriched,
+            status = BackendStatus.CONNECTED,
+            remoteInfo = info,
+            errorMessage = null,
+        )
         _state.value = next
         nodeStore.setActiveNodeId(LOCAL_NODE_ID)
         if (previous != null) runCatching { previous.close() }
         runCatching { onBackendSwitched(next) }
         Result.success(next)
+    }
+
+    suspend fun probe(profile: ServerNodeProfile): Result<ServerInfoResponse> = runCatching {
+        require(profile.normalizedBaseUrl().isNotBlank()) { "服务器地址不能为空" }
+        RemoteHttpClient(profile, httpClientProvider()).probeInfo()
+    }
+
+    suspend fun switchToLocal(): Result<ActiveBackendState> {
+        loopbackServerProfileProvider()?.let { loopback ->
+            return connectLoopbackServer(loopback)
+        }
+        return switchMutex.withLock {
+            val previous = _activeRemote.value
+            _activeRemote.value = null
+            val next = ActiveBackendState(profile = LOCAL_NODE_PROFILE, status = BackendStatus.LOCAL)
+            _state.value = next
+            nodeStore.setActiveNodeId(LOCAL_NODE_ID)
+            if (previous != null) runCatching { previous.close() }
+            runCatching { onBackendSwitched(next) }
+            Result.success(next)
+        }
     }
 
     suspend fun switchToRemote(profile: ServerNodeProfile): Result<ActiveBackendState> = switchMutex.withLock {
@@ -269,6 +321,17 @@ class BackendRouter(
     }
 
     private suspend fun createRemoteBackend(profile: ServerNodeProfile): BackendHandle {
+        val handle = buildRemoteBackendHandle(profile, prewarmNow = true)
+        (handle.models as? com.mine.mio.core.remote.RemoteModelRepository)?.prewarm()
+        (handle.assistants as? RemoteAssistantRepository)?.prewarm()
+        (handle.selection as? RemoteSelectionStore)?.prewarm()
+        return handle
+    }
+
+    private fun buildRemoteBackendHandle(
+        profile: ServerNodeProfile,
+        prewarmNow: Boolean,
+    ): BackendHandle {
         val client = RemoteHttpClient(profile, httpClientProvider())
         val stream = ServerEventStream(client)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -296,39 +359,42 @@ class BackendRouter(
         val advancedImageProfiles = RemoteAdvancedImageProfileRepository(client, stream)
         val videoProfiles = RemoteVideoProfileRepository(client, stream)
         val comfyImageJobs = RemoteComfyImageJobs(client, stream)
+        val usageStats = RemoteUsageStatsRepository(client, stream)
         val safeNodeDir = profile.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         val mediaCache = File(cacheRoot, "remote-media/$safeNodeDir")
+        val nodeFilesCache = File(cacheRoot, "remote-files/$safeNodeDir")
+        val workEnvFilesCache = File(cacheRoot, "remote-workenv/$safeNodeDir")
         val pluginUiCache = File(cacheRoot, "remote-plugin-ui/$safeNodeDir")
         val videoCache = File(cacheRoot, "remote-videos/$safeNodeDir")
         val videoGeneration = RemoteVideoGenerationService(client, stream, videoCache)
-        models.prewarm()
-        assistants.prewarm()
-        selection.prewarm()
-        // 后台异步预热高频列表与全局配置：用户随后进页直接 0ms 命中热缓存，消除网络延迟闪烁
-        listOf(
-            providers.providers,
-            models.models,
-            assistants.assistants,
-            sessions.observeMainSessions(),
-            config.observeGlobal(),
-            presets.presets,
-            worldBooks.globalWorldBooks,
-            regexGroups.groupsWithCount,
-            workEnvs.workEnvs,
-            knowledgeBases.knowledgeBases,
-            flows.flows,
-            automations.tasks,
-            mcpServers.servers,
-            linuxEnv.snapshotFlow,
-            toolSettings.snapshotFlow,
-            toolDescriptions.overrides,
-            webSearchSettings.settings,
-            voiceProfiles.profilesFlow,
-            advancedImageProfiles.profilesFlow,
-            videoProfiles.profilesFlow,
-            comfyImageJobs.jobsFlow,
-            videoGeneration.tasksFlow,
-        ).filterIsInstance<RemoteCachedFlow<*>>().forEach { it.prewarm() }
+        if (prewarmNow) {
+            // 后台异步预热高频列表与全局配置：用户随后进页直接 0ms 命中热缓存，消除网络延迟闪烁
+            listOf(
+                providers.providers,
+                models.models,
+                assistants.assistants,
+                sessions.observeMainSessions(),
+                config.observeGlobal(),
+                presets.presets,
+                worldBooks.globalWorldBooks,
+                regexGroups.groupsWithCount,
+                workEnvs.workEnvs,
+                knowledgeBases.knowledgeBases,
+                flows.flows,
+                automations.tasks,
+                mcpServers.servers,
+                linuxEnv.snapshotFlow,
+                toolSettings.snapshotFlow,
+                toolDescriptions.overrides,
+                webSearchSettings.settings,
+                voiceProfiles.profilesFlow,
+                advancedImageProfiles.profilesFlow,
+                videoProfiles.profilesFlow,
+                comfyImageJobs.jobsFlow,
+                videoGeneration.tasksFlow,
+                usageStats.statsFlow,
+            ).filterIsInstance<RemoteCachedFlow<*>>().forEach { it.prewarm() }
+        }
         return BackendHandle(
             nodeId = profile.id,
             isRemote = true,
@@ -350,7 +416,7 @@ class BackendRouter(
             sessionPermissions = RemoteSessionPermissions(client, scope, sessionHub),
             todos = RemoteSessionTodoSource(sessionHub),
             workEnvs = workEnvs,
-            workEnvFiles = RemoteWorkEnvFileRepository(client),
+            workEnvFiles = RemoteWorkEnvFileRepository(client, workEnvFilesCache),
             knowledgeBases = knowledgeBases,
             knowledgeIndex = RemoteKnowledgeIndexRepository(client, stream),
             memory = RemoteMemoryRepository(client, stream),
@@ -363,8 +429,10 @@ class BackendRouter(
             flows = flows,
             flowExecutions = RemoteFlowExecutionRepository(client, stream),
             automations = automations,
+            manualAutomation = RemoteManualAutomation(client),
+            automationResultNotices = RemoteAutomationResultNotices(stream),
             media = RemoteMediaRepository(client, stream, mediaCache),
-            usageStats = RemoteUsageStatsRepository(client),
+            usageStats = usageStats,
             storageStats = RemoteStorageStatsRepository(client, stream),
             remoteModels = RemoteRemoteModelRepository(client),
             chatStream = RemoteChatStreamRepository(client),
@@ -372,6 +440,7 @@ class BackendRouter(
             dataBackup = RemoteDataBackupRepository(client, scope),
             storageCleaner = RemoteStorageCleanerRepository(client),
             attachments = RemoteAttachmentRepository(client),
+            nodeFiles = RemoteNodeFileRepository(profile.id, client, nodeFilesCache),
             toolSettings = toolSettings,
             toolDescriptions = toolDescriptions,
             webSearchSettings = webSearchSettings,

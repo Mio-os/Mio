@@ -16,6 +16,7 @@ internal class MessageVersionOps(
     private val messageDao: MessageDao,
     private val messagePartDao: MessagePartDao,
     private val tx: TransactionRunner,
+    private val usageRecorder: UsageLedgerRecorder? = null,
 ) {
 
     suspend fun messageVersion(id: String): ChatMessage? = messageDao.getById(id)?.let {
@@ -75,6 +76,8 @@ internal class MessageVersionOps(
             messageDao.upsert(entity)
             messagePartDao.persistParts(id, parts, stats?.contextBudget)
             entity.toDomain(parts, contextBudget = stats?.contextBudget)
+        }.also {
+            usageRecorder?.recordAssistantReply(existing.sessionId, modelId, usage, stats, createdAt)
         }.recordCommitted(existing.sessionId)
     }
 

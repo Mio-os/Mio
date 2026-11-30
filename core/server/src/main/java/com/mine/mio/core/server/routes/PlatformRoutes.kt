@@ -251,5 +251,21 @@ private fun Route.installBackupAndStorageRoutes(services: MioServerServices, eve
             val deleted = repo.sweepOrphans(body.keepYoungerThanMs)
             call.respond(SweepOrphansResponseDto(deleted))
         }
+        post("/documents/upload") {
+            val repo = services.attachments ?: return@post call.respondNotImplemented("attachments")
+            val name = call.request.queryParameters["name"]?.trim()?.takeIf { it.isNotEmpty() } ?: "file.bin"
+            val stored = withContext(Dispatchers.IO) {
+                call.receiveStream().use { input -> repo.storeDocument(name, input) }
+            } ?: return@post call.respondError(
+                HttpStatusCode.BadRequest,
+                com.mine.mio.core.server.api.ApiErrorCodes.BAD_REQUEST,
+                "Failed to store empty or invalid document '$name'",
+            )
+            call.respond(HttpStatusCode.Created, stored)
+        }
+        get("/documents") {
+            val repo = services.attachments ?: return@get call.respondNotImplemented("attachments")
+            call.respond(repo.listDocuments())
+        }
     }
 }

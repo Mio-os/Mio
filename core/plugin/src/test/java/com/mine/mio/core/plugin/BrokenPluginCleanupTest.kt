@@ -27,7 +27,7 @@ class BrokenPluginCleanupTest {
         assertEquals("legacy_bot", manager.brokenPlugins.value.single().id)
         assertTrue(manager.brokenPlugins.value.single().reason.contains("channel"))
 
-        manager.uninstall("legacy_bot")
+        kotlinx.coroutines.runBlocking { manager.uninstall("legacy_bot") }
         assertTrue(manager.brokenPlugins.value.isEmpty())
         assertFalse(legacyDir.exists())
         assertFalse(legacyData.exists())

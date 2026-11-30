@@ -30,8 +30,8 @@ class WorkEnvWriteFileTool(
     override val definition = ToolDefinition(
         name = TOOL_NAME,
         access = com.mine.mio.core.model.ToolAccess.WRITE,
-        description = "写入文本文件到工作环境：整文件覆盖，父目录不存在会自动创建；" +
-            "单次写入不超过 ${WorkEnvLimits.WRITE_MAX_BYTES / (1024 * 1024)}MB。局部修改请用 workenv_edit_file。",
+        description = "新建或整文件覆盖写入文本文件（自动建父目录，上限 ${WorkEnvLimits.WRITE_MAX_BYTES / (1024 * 1024)}MB）。" +
+            "单文件局部修改请用 workenv_edit_file，多文件联动修改请用 workenv_apply_patch；把本会话已输出的大段代码落盘请用 context_export_file。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -70,7 +70,10 @@ class WorkEnvWriteFileTool(
                     val content = arguments["content"]?.jsonPrimitive?.contentOrNull
                         ?: return@run err("缺少内容参数 content。")
                     val resolved = ctx.resolvePath(root, path)
+                    val targetFile = ctx.targetFile(resolved)
+                    ctx.checkNotStale(call.sessionId, targetFile, path)?.let { return@run err(it) }
                     FileOps.write(resolved.root, resolved.rel, content)
+                    ctx.recordFileRead(call.sessionId, targetFile)
                     ok("已写入 $path（${fmtBytes(content.toByteArray(Charsets.UTF_8).size.toLong())}）")
                 }
             }
@@ -90,8 +93,8 @@ class WorkEnvEditFileTool(
     override val definition = ToolDefinition(
         name = TOOL_NAME,
         access = com.mine.mio.core.model.ToolAccess.WRITE,
-        description = "精确替换工作环境文件中的文本：old_text 必须与原文逐字一致（含空白与换行）且唯一，" +
-            "否则返回匹配数并拒绝修改；replace_all=true 可替换全部匹配。整文件覆盖请用 workenv_write_file。",
+        description = "单文件局部文本替换：优先逐字精确唯一匹配，自动容错换行符与行尾空白（多匹配且未设 replace_all=true 拒绝并报数），返回起始行号与 diff 预览。" +
+            "多文件联动或大块补丁请用 workenv_apply_patch，整文件覆盖请用 workenv_write_file。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -146,6 +149,8 @@ class WorkEnvEditFileTool(
                         ?: return@run err("缺少 new_text 参数。")
                     val replaceAll = WorkEnvToolContext.bool(arguments, "replace_all")
                     val resolved = ctx.resolvePath(root, path)
+                    val targetFile = ctx.targetFile(resolved)
+                    ctx.checkNotStale(call.sessionId, targetFile, path)?.let { return@run err(it) }
                     val current = FileOps.readText(
                         resolved.root,
                         resolved.rel,
@@ -157,10 +162,15 @@ class WorkEnvEditFileTool(
                                 "无法整读改写；请用 workenv_write_file 覆盖或拆分处理。",
                         )
                     }
-                    val patched = EditPatcher.apply(current.text, oldText, newText, replaceAll)
-                    FileOps.write(resolved.root, resolved.rel, patched)
-                    val count = if (replaceAll) EditPatcher.countMatches(current.text, oldText) else 1
-                    ok("已编辑 $path（替换 $count 处）")
+                    val edit = EditPatcher.applyDetailed(current.text, oldText, newText, replaceAll)
+                    FileOps.write(resolved.root, resolved.rel, edit.newText)
+                    ctx.recordFileRead(call.sessionId, targetFile)
+                    val tolerance = when (edit.matchKind) {
+                        EditPatcher.MatchKind.EXACT -> ""
+                        EditPatcher.MatchKind.CRLF_NORMALIZED -> "，已自动容错换行符"
+                        EditPatcher.MatchKind.TRAILING_WHITESPACE -> "，已自动容错行尾空白"
+                    }
+                    ok("已编辑 $path（替换 ${edit.replacements} 处，起始行 L${edit.firstChangedLine}$tolerance）\n${edit.diffPreview}")
                 }
             }
         }

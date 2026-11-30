@@ -19,6 +19,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // 旧式 SSE 传输（2024-11-05 规范）：GET 长连接拿 endpoint 事件，POST 请求，结果经 GET 流按 id 路由。
 internal class SseMcpSession(
@@ -98,7 +99,7 @@ internal class SseMcpSession(
         withContext(Dispatchers.IO) {
             call.awaitResponse().use { resp ->
                 if (resp.code >= 400) {
-                    val msg = runCatching { resp.body?.string() }.getOrNull().orEmpty().take(240)
+                    val msg = runSuspendCatching { resp.body?.string() }.getOrNull().orEmpty().take(240)
                     throw McpException(resp.code, "HTTP ${resp.code}: $msg", resp.code, resp.header("WWW-Authenticate"))
                 }
             }
@@ -147,7 +148,7 @@ internal class SseMcpSession(
                             endpointReady.complete(resolveUrl(url, data))
                             return
                         }
-                        val obj = runCatching { json.parseToJsonElement(data).obj() }.getOrNull() ?: return
+                        val obj = runSuspendCatching { json.parseToJsonElement(data).obj() }.getOrNull() ?: return
                         obj["id"]?.num()?.let { pending[it]?.complete(obj) }
                     }
                     while (true) {

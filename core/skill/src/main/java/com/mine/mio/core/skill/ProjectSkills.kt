@@ -8,7 +8,9 @@ import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.constructor.SafeConstructor
 
-class ProjectSkills : WorkspaceSkillSource {
+class ProjectSkills(
+    private val trustStore: com.mine.mio.core.domain.workspace.WorkspaceTrustStore? = null,
+) : WorkspaceSkillSource {
     override suspend fun list(run: WorkspaceRun): List<WorkspaceSkill> {
         if (!run.config.workspaceContext || !run.files.isCurrent()) return emptyList()
         return run.scopes().asReversed().flatMap { scope ->
@@ -24,6 +26,11 @@ class ProjectSkills : WorkspaceSkillSource {
             for (location in locations) {
                 val manifest = run.files.read("$location/SKILL.md", MAX_MANIFEST_BYTES) ?: continue
                 val metadata = metadata(manifest.content) ?: continue
+                if (trustStore != null) {
+                    val hash = com.mine.mio.core.domain.workspace.WorkspaceHashes.sha256Hex(manifest.content)
+                    val state = trustStore.checkOrRegister(scope, manifest.path, hash, "SKILL")
+                    if (state != com.mine.mio.core.domain.workspace.WorkspaceTrustState.TRUSTED) continue
+                }
                 add(WorkspaceSkill(metadata.first, metadata.second, "project:$location", manifest.path, scope))
                 if (size >= MAX_BUNDLES) return@buildList
             }

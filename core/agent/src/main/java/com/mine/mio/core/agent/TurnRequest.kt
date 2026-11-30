@@ -41,6 +41,10 @@ sealed interface TurnRequest {
         val useFrozenAutomationConfig: Boolean = false,
         val receipts: List<PendingInput> = emptyList(),
         val prepareUser: UserSendPreparation? = null,
+        // 会话级生命周期钩子产出的本轮待注入上下文（如回合前压缩 COMPACT 提醒）。
+        val sessionReminders: List<com.mine.mio.core.model.PromptMessage> = emptyList(),
+        // 停止或崩溃恢复后的续发标记，供首步触发 SessionLifecycleSource.RESUME 钩子。
+        val resumed: Boolean = false,
         override val context: com.mine.mio.core.model.RunContext = com.mine.mio.core.model.RunContext(),
     ) : TurnRequest
 

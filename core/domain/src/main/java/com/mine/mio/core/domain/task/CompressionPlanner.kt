@@ -27,12 +27,14 @@ object CompressionPlanner {
     // 值 × 百分比 / 100，乘法在前避免整除丢精度
     fun rulerTokens(value: Int, percent: Int): Int = value * percent / 100
 
-    // 一次判定：chain = 完整链，函数自己找折叠缝；budgetTokens = CompressionBudget.historyTokens 的结果
+    // 一次判定：chain = 完整链，函数自己找折叠缝；budgetTokens = CompressionBudget.historyTokens 的结果；
+    // pinnedMessageIds = 被无损上下文视图钉选保护的消息 ID（折叠边界收缩至首个钉选消息之前，不吞掉关键约束）。
     fun decide(
         chain: List<ChatMessage>,
         config: CompressConfig,
         trigger: Trigger,
         budgetTokens: Int,
+        pinnedMessageIds: Set<String> = emptySet(),
     ): Decision {
         if (config.modelId.isBlank()) return Decision.Skip(SkipReason.ModelNotConfigured)
         if (config.windowTokens <= 0) return Decision.Skip(SkipReason.WindowNotConfigured)
@@ -47,7 +49,13 @@ object CompressionPlanner {
         // 保留预算的分母是本次实际上下文，不是窗口
         val keepBudget = rulerTokens(budgetTokens, config.keepPercent)
         val keptStart = keepStartIndex(chain, keepBudget, foldStart)
-        val boundary = alignFoldStart(chain, keptStart, floor = foldStart)
+        var boundary = alignFoldStart(chain, keptStart, floor = foldStart)
+        if (pinnedMessageIds.isNotEmpty() && boundary > foldStart) {
+            val firstPinned = (foldStart until boundary).firstOrNull { chain[it].id in pinnedMessageIds }
+            if (firstPinned != null) {
+                boundary = alignFoldStart(chain, firstPinned, floor = foldStart)
+            }
+        }
         val folded = chain.subList(foldStart, boundary)
 
         // 门禁 ③：折叠区里必须有真消息（只折上一条摘要 = 摘要压摘要）

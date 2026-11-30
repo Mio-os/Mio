@@ -121,7 +121,13 @@ class SendTurnPipeline(
             // 压缩下沉：管线自动判断（与 UI 发送路径同一决策）；折叠链进 prompt，原链做锚
             val newText = parts.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
             val sent = if (override == null) budget?.fold(assistant, sessionId, history, Trigger.Auto, newText) else null
-            val promptChain = if (sent is BudgetOutcome.Compressed) sent.chain else history
+            val compressed = sent as? BudgetOutcome.Compressed
+            val promptChain = compressed?.chain ?: history
+            val compactReminder = compressed?.injectedContexts?.let {
+                com.mine.mio.core.domain.lifecycle.SessionContextDiff()
+                    .project(it, com.mine.mio.core.domain.lifecycle.SessionLifecycleSource.COMPACT)
+            }
+            val sessionReminders = if (compactReminder == null) request.sessionReminders else request.sessionReminders + compactReminder
             // 程序化轮身份：会话 + 预生成终稿锚 + 唤醒源（goal 续跑 = GOAL，定时 = SCHEDULE）；根会话 = 自身
             val identity = TurnIdentity(
                 sessionId = sessionId,
@@ -144,7 +150,10 @@ class SendTurnPipeline(
                 userInput = if (automation == null || automation.recipe != null) parts else listOf(ChatMessagePart.Text("自动化任务已触发。")),
                 modelId = modelId,
                 listener = listener,
+                isMainSession = session.sessionType == com.mine.mio.core.model.SessionType.MAIN,
                 receiptMessages = receipts?.messages.orEmpty(),
+                sessionReminders = sessionReminders,
+                resumed = request.resumed,
                 // scope 只带 sessionId（会话行是模型/工具的唯一权威——带快照会遮蔽逐请求刷新）
                 scope = GenerationScope(sessionId = sessionId),
                 // 每步现读整个会话行——中途改模型/配置/工具下一步立刻生效

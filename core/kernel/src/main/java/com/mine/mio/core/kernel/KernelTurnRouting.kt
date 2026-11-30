@@ -28,9 +28,9 @@ internal class KernelTurnRouting(
 
     fun slot(sessionId: String): SessionSlot = slots.getOrPut(sessionId) { SessionSlot(sessionId) }
 
-    // 停止或崩溃恢复后的用户显式续发携带滞留回执；普通排队发送各自开轮。
+    // 停止或崩溃恢复后的用户显式续发携带滞留回执并标记 resumed=true 供首步触发 RESUME 钩子；普通排队发送各自开轮。
     fun prepareResume(request: TurnRequest): TurnRequest = if (request is TurnRequest.Send && request.context.userInitiated) {
-        request.copy(receipts = inboxFor(request.sessionId).claimReceipts(all = true))
+        request.copy(receipts = inboxFor(request.sessionId).claimReceipts(all = true), resumed = true)
     } else request
 
     fun busy(sessionId: String, includeQueued: Boolean = true): Boolean {

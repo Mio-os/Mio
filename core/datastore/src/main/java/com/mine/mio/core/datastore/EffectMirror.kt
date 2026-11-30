@@ -22,7 +22,7 @@ internal class EffectMirror(private val prefs: SyncMirrorPrefs) {
     fun snapshot(): EffectSettings {
         val mode = prefs.getString(FILE_NAME, KEY_SURFACE_STYLE_MODE, null)
             ?.let { runCatching { SurfaceStyleMode.valueOf(it) }.getOrNull() }
-            ?: legacySurfaceStyleMode()
+            ?: SurfaceStyleMode.Texture
         return EffectSettings(
             avatarSurge = prefs.getBoolean(FILE_NAME, KEY_AVATAR_SURGE, true),
             messageAnimation = prefs.getBoolean(FILE_NAME, KEY_MESSAGE_ANIMATION, false),
@@ -37,12 +37,6 @@ internal class EffectMirror(private val prefs: SyncMirrorPrefs) {
         )
     }
 
-    private fun legacySurfaceStyleMode(): SurfaceStyleMode {
-        val legacyGlass = prefs.getBoolean(FILE_NAME, LEGACY_KEY_GLASS_BLUR, false) ||
-            prefs.getString(FILE_NAME, LEGACY_KEY_NAV_BAR_MODE, null) == "Glass"
-        return if (legacyGlass) SurfaceStyleMode.Glass else SurfaceStyleMode.Texture
-    }
-
     private companion object {
         const val FILE_NAME = "effect_mirror"
         const val KEY_AVATAR_SURGE = "avatar_surge"
@@ -51,7 +45,5 @@ internal class EffectMirror(private val prefs: SyncMirrorPrefs) {
         const val KEY_SIDEBAR_MODE = "sidebar_mode"
         const val KEY_PAGE_LAYOUT_MODE = "page_layout_mode"
         const val KEY_SCROLL_BOUNCE = "scroll_bounce"
-        const val LEGACY_KEY_GLASS_BLUR = "glass_blur"
-        const val LEGACY_KEY_NAV_BAR_MODE = "nav_bar_mode"
     }
 }

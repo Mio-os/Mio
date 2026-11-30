@@ -20,7 +20,7 @@ import kotlinx.serialization.json.*
 class AdvancedImageGenTool(private val selection: ChatSelection, private val assistants: AssistantRepository,
     private val sessions: SessionRepository, private val service: AdvancedImageGenerationService,
     private val media: MediaRepository, private val jobs: com.mine.mio.core.domain.generation.ComfyImageJobs? = null,
-    private val attachments: ComfyAttachments? = null, private val mediaJobs: MediaJobProvider) : Tool {
+    private val attachments: ComfyAttachments? = null, private val mediaJobs: MediaJobProvider) : ComfyOfferTool {
     override val definition = ToolDefinition(
         name = "generate_image_advanced", description = "使用当前运行绑定的高级图片配置生成图片，始终后台执行，提交后返回任务 ID。" +
             MEDIA_BACKGROUND_DESCRIPTION,
@@ -36,11 +36,16 @@ class AdvancedImageGenTool(private val selection: ChatSelection, private val ass
             }
             putJsonArray("required") { add("prompt") }
         },
+        access = ToolAccess.CHANGE,
+        timeoutMs = 0L,
     )
 
+    override suspend fun resolveComfyOffer(config: SessionConfig?) =
+        config?.advancedImageProfileId?.takeIf { it.isNotBlank() }?.let { service.offer(it) }
+
     override suspend fun definitionFor(config: SessionConfig?): ToolDefinition {
-        val graph = config?.advancedImageProfileId?.takeIf { it.isNotBlank() }?.let { service.offer(it) } ?: return definition
-        return definition.copy(inputSchema=graph.graph.mediaToolSchema(),comfyOffer=graph)
+        val graph = resolveComfyOffer(config) ?: return definition
+        return definition.copy(inputSchema = graph.graph.mediaToolSchema())
     }
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {

@@ -2,8 +2,10 @@ package com.mine.mio.core.plugin
 
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCallContext
+import com.mine.mio.core.model.ToolAccess
 import com.mine.mio.core.model.ToolApprovalPolicy
 import com.mine.mio.core.model.ToolDefinition
+import com.mine.mio.core.model.ToolExecutionMode
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
 import kotlinx.coroutines.CancellationException
@@ -20,6 +22,8 @@ class PluginTool(
     private val timeoutMs: Long = PluginJsEngine.TOOL_TIMEOUT_MS,
 ) : Tool {
 
+    private val effectiveTimeoutMs: Long = spec.timeoutMs ?: timeoutMs
+
     override val definition: ToolDefinition = ToolDefinition(
         name = spec.name,
         description = spec.description,
@@ -27,6 +31,17 @@ class PluginTool(
         source = ToolSource.PLUGIN,
         group = manifest.id,
         approval = ToolApprovalPolicy.ASK,
+        access = when (spec.access) {
+            "read" -> ToolAccess.READ
+            "change" -> ToolAccess.CHANGE
+            else -> ToolAccess.UNKNOWN
+        },
+        executionMode = when (spec.executionMode) {
+            "parallel" -> ToolExecutionMode.PARALLEL
+            "sequential" -> ToolExecutionMode.EXCLUSIVE
+            else -> ToolExecutionMode.AUTO
+        },
+        timeoutMs = spec.timeoutMs,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent =
@@ -38,7 +53,7 @@ class PluginTool(
                 bridges = bridges,
                 preamble = PluginBridges.MIO_BRIDGE_PREAMBLE,
                 entryExpression = "${spec.name}(JSON.parse($argsLiteral))",
-                timeoutMs = timeoutMs,
+                timeoutMs = effectiveTimeoutMs,
             )
             ToolResultContent(result ?: "（插件 ${spec.name} 无返回值）")
         } catch (e: CancellationException) {

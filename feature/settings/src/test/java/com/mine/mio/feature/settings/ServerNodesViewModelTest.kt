@@ -3,10 +3,13 @@ package com.mine.mio.feature.settings
 import com.mine.mio.core.domain.remote.ActiveServerState
 import com.mine.mio.core.domain.remote.ActiveServerStatus
 import com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID
+import com.mine.mio.core.domain.remote.LocalNodeServerController
+import com.mine.mio.core.domain.remote.LocalNodeServerState
 import com.mine.mio.core.domain.remote.RemoteProbeSummary
 import com.mine.mio.core.domain.remote.RemoteServerNode
 import com.mine.mio.core.domain.remote.RemoteServerNodeDraft
 import com.mine.mio.core.domain.remote.ServerNodesController
+import com.mine.mio.core.model.NodeRuntimeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +22,10 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
@@ -41,7 +47,8 @@ class ServerNodesViewModelTest {
     @Test
     fun `add probe switch remote and switch back to local updates state cleanly`() = runTest {
         val controller = FakeServerNodesController()
-        val vm = ServerNodesViewModel(controller)
+        val localServer = FakeLocalNodeServerController()
+        val vm = ServerNodesViewModel(controller, localServer)
         val collectJob = launch { vm.uiState.collect() }
 
         vm.openAddEditor()
@@ -73,6 +80,83 @@ class ServerNodesViewModelTest {
         assertEquals(0, vm.uiState.value.nodes.size)
 
         collectJob.cancel()
+    }
+
+    @Test
+    fun `toggling local server mode, updating port, LAN exposure and rotating token updates state`() = runTest {
+        val controller = FakeServerNodesController()
+        val localServer = FakeLocalNodeServerController()
+        val vm = ServerNodesViewModel(controller, localServer)
+        val collectJob = launch { vm.uiState.collect() }
+
+        vm.onToggleLocalServerMode(true)
+        advanceUntilIdle()
+        assertEquals(NodeRuntimeMode.SERVER, vm.uiState.value.localServer.mode)
+        assertTrue(vm.uiState.value.localServer.running)
+
+        vm.onToggleLocalServerExposeLan(true)
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.localServer.exposeLan)
+
+        vm.openPortEditor()
+        vm.onPortTextChange("80")
+        vm.savePortEditor()
+        advanceUntilIdle()
+        assertNotNull(vm.uiState.value.portEditor?.errorMessage)
+
+        vm.onPortTextChange("9123")
+        vm.savePortEditor()
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.portEditor)
+        assertEquals(9123, vm.uiState.value.localServer.port)
+
+        val beforeToken = vm.uiState.value.localServer.token
+        vm.onRotateLocalServerToken()
+        advanceUntilIdle()
+        assertNotEquals(beforeToken, vm.uiState.value.localServer.token)
+
+        collectJob.cancel()
+    }
+
+    private class FakeLocalNodeServerController : LocalNodeServerController {
+        override val state = MutableStateFlow(
+            LocalNodeServerState(
+                mode = NodeRuntimeMode.EMBEDDED,
+                port = 8765,
+                token = "tok-initial-123456",
+                loopbackUrl = "http://127.0.0.1:8765",
+            ),
+        )
+        private var tokenSeq = 1
+
+        override suspend fun setServerModeEnabled(enabled: Boolean): Result<LocalNodeServerState> {
+            val next = state.value.copy(
+                mode = if (enabled) NodeRuntimeMode.SERVER else NodeRuntimeMode.EMBEDDED,
+                running = enabled,
+                processPid = if (enabled) 9999 else null,
+            )
+            state.value = next
+            return Result.success(next)
+        }
+
+        override suspend fun updateConfig(port: Int, exposeLan: Boolean): Result<LocalNodeServerState> {
+            val next = state.value.copy(
+                port = port,
+                exposeLan = exposeLan,
+                loopbackUrl = "http://127.0.0.1:$port",
+            )
+            state.value = next
+            return Result.success(next)
+        }
+
+        override suspend fun rotateToken(): Result<LocalNodeServerState> {
+            tokenSeq++
+            val next = state.value.copy(token = "tok-rotated-$tokenSeq")
+            state.value = next
+            return Result.success(next)
+        }
+
+        override suspend fun refreshStatus() {}
     }
 
     private class FakeServerNodesController : ServerNodesController {

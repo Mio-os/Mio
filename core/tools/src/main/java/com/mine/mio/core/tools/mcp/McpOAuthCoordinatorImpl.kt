@@ -23,6 +23,7 @@ import okhttp3.OkHttpClient
 import java.net.URI
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentHashMap
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // MCP OAuth 2.1 协调器实现：管理 PKCE 待回跳表、令牌持久化（经 ToolSettingsRepository 加密落盘）与过期刷新。
 class McpOAuthCoordinatorImpl(
@@ -76,7 +77,7 @@ class McpOAuthCoordinatorImpl(
     }
 
     override suspend fun handleCallback(uri: String): Boolean {
-        val parsed = runCatching { URI.create(uri) }.getOrNull() ?: return false
+        val parsed = runSuspendCatching { URI.create(uri) }.getOrNull() ?: return false
         if (parsed.scheme != McpOAuthCoordinator.CALLBACK_SCHEME ||
             parsed.host != McpOAuthCoordinator.CALLBACK_HOST
         ) return false
@@ -96,7 +97,7 @@ class McpOAuthCoordinatorImpl(
             _results.tryEmit(McpOAuthResult.Failed(pending.serverId, "回调缺少授权码 code"))
             return true
         }
-        runCatching {
+        runSuspendCatching {
             val token = McpOAuthFlow.exchangeCode(
                 http = http,
                 json = json,
@@ -127,7 +128,7 @@ class McpOAuthCoordinatorImpl(
     override suspend fun refreshAccessToken(serverId: String): String? {
         val token = loadToken(serverId) ?: return null
         if (token.refreshToken.isNullOrBlank() || token.tokenEndpoint.isBlank()) return null
-        return runCatching {
+        return runSuspendCatching {
             val fresh = McpOAuthFlow.refreshToken(http, json, token)
             saveToken(serverId, fresh)
             fresh.accessToken
@@ -140,7 +141,7 @@ class McpOAuthCoordinatorImpl(
 
     private suspend fun loadToken(serverId: String): McpOAuthToken? {
         val raw = settings.mcpOAuthTokens.first()[serverId] ?: return null
-        return runCatching { json.decodeFromString<McpOAuthToken>(raw) }.getOrNull()
+        return runSuspendCatching { json.decodeFromString<McpOAuthToken>(raw) }.getOrNull()
     }
 
     private suspend fun saveToken(serverId: String, token: McpOAuthToken) {

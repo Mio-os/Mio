@@ -3,7 +3,9 @@ package com.mine.mio.feature.home.component
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +15,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -27,7 +31,9 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.format.compactNumber
@@ -36,74 +42,127 @@ import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.feature.home.HomeUiState
+import com.mine.mio.core.model.UsageMetrics
+import com.mine.mio.feature.home.HomeRange
 import com.mine.mio.feature.home.R
+import java.util.Locale
+import kotlin.math.roundToInt
 
-private val panelGap = 14.dp
-private val heroCorner = 24.dp
-private val splitCorner = 22.dp
-private val heroPaddingV = 26.dp
-private val heroPaddingH = 20.dp
-private val heroInnerGap = 6.dp
+private val panelGap = 12.dp
+private val rangeTrackPad = 3.dp
+private val rangeItemPadV = 6.dp
+private val heroCorner = 22.dp
+private val splitCorner = 20.dp
+private val heroPadH = 18.dp
+private val heroPadV = 18.dp
+private val heroGap = 12.dp
 private val heroUnitGap = 6.dp
-private val heroUnitBaseline = 6.dp
-private val splitPaddingV = 18.dp
-private val splitPaddingH = 16.dp
-private val splitInnerGap = 4.dp
-private val splitDividerHeight = 36.dp
-private val borderStrokeWidth = 1.dp
+private val heroUnitBaseline = 5.dp
+private val splitPadH = 12.dp
+private val splitPadV = 14.dp
+private val splitDividerHeight = 28.dp
+private val borderWidth = 1.dp
 
-// 主页居中用量看板：居中 Token 主卡 + 双栏分割消息卡
+// 主页总览区：时间范围分段切换 + 紧凑 Token 主卡（含输入/输出/缓存拆分）+ 三格核心指标栏
 @Composable
 internal fun HomeStatsPanel(
-    state: HomeUiState,
+    metrics: UsageMetrics,
+    range: HomeRange,
+    onRangeSelect: (HomeRange) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(panelGap),
     ) {
-        HomeTokenHero(state)
-        HomeMessageSplitCard(state)
+        HomeRangeSelector(selected = range, onSelect = onRangeSelect)
+        HomeTokenHero(metrics = metrics, range = range)
+        HomeCoreMetricsStrip(metrics = metrics)
+    }
+}
+
+@Composable
+private fun HomeRangeSelector(
+    selected: HomeRange,
+    onSelect: (HomeRange) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), CircleShape)
+            .padding(rangeTrackPad),
+        horizontalArrangement = Arrangement.spacedBy(rangeTrackPad),
+    ) {
+        HomeRange.entries.forEach { item ->
+            val active = item == selected
+            val bg = if (active) MaterialTheme.colorScheme.surfaceBright else Color.Transparent
+            val label = when (item) {
+                HomeRange.Today -> stringResource(R.string.home_range_today)
+                HomeRange.Days7 -> stringResource(R.string.home_range_7d)
+                HomeRange.Days30 -> stringResource(R.string.home_range_30d)
+                HomeRange.All -> stringResource(R.string.home_range_all)
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .background(bg)
+                    .clickable(role = Role.Tab, onClick = { onSelect(item) })
+                    .padding(vertical = rangeItemPadV),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (active) MaterialTheme.textColors.primary else MaterialTheme.textColors.secondary,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun HomeTokenHero(
-    state: HomeUiState,
+    metrics: UsageMetrics,
+    range: HomeRange,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(heroCorner)
-    // 预混合为不透明端点并开启 Skia 硬件抖动（DITHER_FLAG），消除大跨度低色差渐变的 8-bit 色带条纹
     val startArgb = MaterialTheme.colorScheme.primaryContainer
-        .copy(alpha = 0.52f)
+        .copy(alpha = 0.50f)
         .compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
         .toArgb()
     val endArgb = MaterialTheme.colorScheme.surfaceContainerHigh.toArgb()
-    Box(
+    val title = when (range) {
+        HomeRange.Today -> stringResource(R.string.home_stats_today_usage)
+        HomeRange.Days7 -> stringResource(R.string.home_stats_7d_usage)
+        HomeRange.Days30 -> stringResource(R.string.home_stats_30d_usage)
+        HomeRange.All -> stringResource(R.string.home_stats_all_usage)
+    }
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .ditheredDiagonalGradient(startArgb, endArgb)
-            .border(borderStrokeWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
-            .padding(horizontal = heroPaddingH, vertical = heroPaddingV),
-        contentAlignment = Alignment.Center,
+            .border(borderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
+            .padding(horizontal = heroPadH, vertical = heroPadV),
+        verticalArrangement = Arrangement.spacedBy(heroGap),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(heroInnerGap),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                text = stringResource(R.string.home_stats_today_usage),
+                text = title,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.textColors.secondary,
             )
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = statNumberText(state.todayTokens, state.isLoading),
-                    style = MaterialTheme.typography.displayMedium,
+                    text = metrics.totalTokens.compactNumber(),
+                    style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.textColors.link,
                 )
                 Spacer(Modifier.width(heroUnitGap))
                 Text(
@@ -113,13 +172,142 @@ private fun HomeTokenHero(
                     modifier = Modifier.padding(bottom = heroUnitBaseline),
                 )
             }
-            Text(
-                text = "${stringResource(R.string.home_stats_total_prefix)} " +
-                    "${statNumberText(state.totalTokens, state.isLoading)} ${stringResource(R.string.home_stats_token_unit)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.textColors.secondary,
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TokenSubColumn(
+                label = stringResource(R.string.home_stats_input),
+                value = metrics.promptTokens.compactNumber(),
+                modifier = Modifier.weight(1f),
+            )
+            TokenSubColumn(
+                label = stringResource(R.string.home_stats_output),
+                value = metrics.completionTokens.compactNumber(),
+                modifier = Modifier.weight(1f),
+            )
+            val cachePct = (metrics.cacheHitRate * 100f).roundToInt()
+            val cacheText = if (metrics.cachedTokens > 0L) {
+                "${metrics.cachedTokens.compactNumber()} (${cachePct}%)"
+            } else {
+                "0"
+            }
+            TokenSubColumn(
+                label = stringResource(R.string.home_stats_cache),
+                value = cacheText,
+                modifier = Modifier.weight(1f),
             )
         }
+    }
+}
+
+@Composable
+private fun TokenSubColumn(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.textColors.secondary,
+            maxLines = 1,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.textColors.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun HomeCoreMetricsStrip(
+    metrics: UsageMetrics,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(splitCorner)
+    val speedOrTtftLabel: String
+    val speedOrTtftValue: String
+    if (metrics.tokensPerSec >= 0.1) {
+        speedOrTtftLabel = stringResource(R.string.home_stats_speed)
+        speedOrTtftValue = String.format(Locale.US, "%.1f t/s", metrics.tokensPerSec)
+    } else if (metrics.avgTtftMs > 0L) {
+        speedOrTtftLabel = stringResource(R.string.home_stats_ttft)
+        speedOrTtftValue = String.format(Locale.US, "%.2fs", metrics.avgTtftMs / 1000.0)
+    } else {
+        speedOrTtftLabel = stringResource(R.string.home_stats_speed)
+        speedOrTtftValue = stringResource(R.string.home_stats_placeholder)
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), shape)
+            .border(borderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
+            .padding(horizontal = splitPadH, vertical = splitPadV),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CompactMetricCell(
+            label = stringResource(R.string.home_stats_messages),
+            value = metrics.totalMessages.compactNumber(),
+            modifier = Modifier.weight(1f),
+        )
+        VerticalDivider(
+            modifier = Modifier.height(splitDividerHeight),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        )
+        CompactMetricCell(
+            label = stringResource(R.string.home_stats_requests),
+            value = metrics.requestCount.compactNumber(),
+            modifier = Modifier.weight(1f),
+        )
+        VerticalDivider(
+            modifier = Modifier.height(splitDividerHeight),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        )
+        CompactMetricCell(
+            label = speedOrTtftLabel,
+            value = speedOrTtftValue,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun CompactMetricCell(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.textColors.secondary,
+            maxLines = 1,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.textColors.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -130,13 +318,8 @@ private fun Modifier.ditheredDiagonalGradient(
     val paint = if (size.width > 0f && size.height > 0f) {
         Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
             shader = LinearGradient(
-                0f,
-                0f,
-                size.width,
-                size.height,
-                startArgb,
-                endArgb,
-                Shader.TileMode.CLAMP,
+                0f, 0f, size.width, size.height,
+                startArgb, endArgb, Shader.TileMode.CLAMP,
             )
         }
     } else null
@@ -147,81 +330,22 @@ private fun Modifier.ditheredDiagonalGradient(
     }
 }
 
-@Composable
-private fun HomeMessageSplitCard(
-    state: HomeUiState,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(splitCorner)
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), shape)
-            .border(borderStrokeWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
-            .padding(horizontal = splitPaddingH, vertical = splitPaddingV),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MessageMetricColumn(
-            label = stringResource(R.string.home_stats_today_messages),
-            value = statNumberText(state.todayMessages, state.isLoading),
-            valueColor = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f),
-        )
-        VerticalDivider(
-            modifier = Modifier.height(splitDividerHeight),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-        )
-        MessageMetricColumn(
-            label = stringResource(R.string.home_stats_total_messages),
-            value = statNumberText(state.totalMessages, state.isLoading),
-            valueColor = MaterialTheme.textColors.primary,
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun MessageMetricColumn(
-    label: String,
-    value: String,
-    valueColor: Color,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(splitInnerGap),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.textColors.secondary,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = valueColor,
-        )
-    }
-}
-
-@Composable
-private fun statNumberText(value: Long, isLoading: Boolean): String =
-    if (isLoading) stringResource(R.string.home_stats_placeholder) else value.compactNumber()
-
 @Preview(showBackground = true, widthDp = 400)
 @Composable
 private fun HomeStatsPanelPreview() {
     MioTheme {
         HomeStatsPanel(
-            state = HomeUiState(
-                isLoading = false,
-                todayTokens = 1_284_300,
-                totalTokens = 8_432_100,
-                todayMessages = 23,
-                totalMessages = 1_284,
+            metrics = UsageMetrics(
+                promptTokens = 920_000,
+                completionTokens = 364_300,
+                cachedTokens = 410_000,
+                userMessages = 23,
+                assistantMessages = 23,
+                requestCount = 31,
+                modelTimeMs = 8_200,
             ),
+            range = HomeRange.Today,
+            onRangeSelect = {},
             modifier = Modifier.padding(16.dp),
         )
     }

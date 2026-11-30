@@ -24,6 +24,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // 定时唤醒·创建：五档时机之一 + 任务预设（后端 = 自动化 SESSION_WAKE 轨任务）。
 class ScheduleCreateTool(
@@ -39,6 +40,7 @@ class ScheduleCreateTool(
         inputSchema = scheduleJson(),
         source = ToolSource.LOCAL,
         group = SCHEDULE_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -67,7 +69,7 @@ class ScheduleCreateTool(
             updatedAt = now,
             nextFireAt = timing.nextFireAt,
         )
-        runCatching { repo.upsert(task) }.onFailure { return err("写入定时唤醒失败：${it.message}") }
+        runSuspendCatching { repo.upsert(task) }.onFailure { return err("写入定时唤醒失败：${it.message}") }
         val state = if (isRecurring) "已停用 · 计划时间" else "下次"
         return ToolResultContent(
             "✅ 已创建定时唤醒 ${task.id} · $state ${ScheduleMath.format(timing.nextFireAt)}（${timing.describe}）\n预设：${preset.name}",
@@ -87,11 +89,12 @@ class ScheduleListTool(
         inputSchema = buildJsonObject { put("type", "object"); put("properties", buildJsonObject { }) },
         source = ToolSource.LOCAL,
         group = SCHEDULE_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val sid = sessionId(call) ?: return err("定时唤醒缺少会话上下文（无选中会话）。")
-        val all = runCatching { repo.tasks.first() }.getOrDefault(emptyList())
+        val all = runSuspendCatching { repo.tasks.first() }.getOrDefault(emptyList())
             .filter { it.anchorId == sid && it.execution == ExecutionKind.SESSION_WAKE }
             .sortedWith(compareBy({ !it.enabled }, { it.nextFireAt ?: Long.MAX_VALUE }))
         if (all.isEmpty()) return ToolResultContent("⏰ 当前会话没有定时唤醒。")
@@ -119,15 +122,16 @@ class ScheduleDeleteTool(
         },
         source = ToolSource.LOCAL,
         group = SCHEDULE_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val sid = sessionId(call) ?: return err("定时唤醒缺少会话上下文（无选中会话）。")
         val id = arguments["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (id.isEmpty()) return err("缺少参数 id。")
-        val target = runCatching { repo.getById(id) }.getOrNull()
+        val target = runSuspendCatching { repo.getById(id) }.getOrNull()
         if (target == null || target.anchorType != "SESSION" || target.anchorId != sid || target.execution != ExecutionKind.SESSION_WAKE) return err("未找到定时唤醒 $id（可能已被删除或属于其他会话）。")
-        runCatching { repo.delete(id) }.onFailure { return err("删除失败：${it.message}") }
+        runSuspendCatching { repo.delete(id) }.onFailure { return err("删除失败：${it.message}") }
         return ToolResultContent("✅ 已删除定时唤醒 $id。")
     }
 }
@@ -157,13 +161,14 @@ class ScheduleUpdateTool(
         },
         source = ToolSource.LOCAL,
         group = SCHEDULE_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val sid = sessionId(call) ?: return err("定时唤醒缺少会话上下文（无选中会话）。")
         val id = arguments["id"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (id.isEmpty()) return err("缺少参数 id。")
-        val current = runCatching { repo.getById(id) }.getOrNull()
+        val current = runSuspendCatching { repo.getById(id) }.getOrNull()
         if (current == null || current.anchorType != "SESSION" || current.anchorId != sid || current.execution != ExecutionKind.SESSION_WAKE) return err("未找到定时唤醒 $id（可能已被删除或属于其他会话）。")
         val now = System.currentTimeMillis()
         val hasTiming = arguments.containsKey("after_seconds") || arguments.containsKey("at") ||
@@ -185,7 +190,7 @@ class ScheduleUpdateTool(
             nextFireAt = timing?.nextFireAt ?: current.nextFireAt,
             updatedAt = now,
         )
-        runCatching { repo.upsert(updated) }.onFailure { return err("修改失败：${it.message}") }
+        runSuspendCatching { repo.upsert(updated) }.onFailure { return err("修改失败：${it.message}") }
         val whenText = if (updated.enabled) "下次 ${ScheduleMath.format(updated.nextFireAt ?: 0)}" else "已停用"
         return ToolResultContent("✅ 已更新定时唤醒 ${updated.id} · $whenText")
     }

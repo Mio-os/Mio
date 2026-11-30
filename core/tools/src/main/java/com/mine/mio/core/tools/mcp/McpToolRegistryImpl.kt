@@ -1,5 +1,6 @@
 package com.mine.mio.core.tools.mcp
 
+import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.domain.repository.ToolSettingsRepository
 import com.mine.mio.core.domain.tool.McpAppResource
 import com.mine.mio.core.domain.tool.McpConnectionState
@@ -31,6 +32,7 @@ class McpToolRegistryImpl(
     private val oauth: McpOAuthCoordinator = McpOAuthCoordinator.Noop,
     private val imageOutDir: File? = null,
     private val backgroundTasks: McpBackgroundTaskManager? = null,
+    private val media: MediaRepository? = null,
 ) : McpToolRegistry {
     private data class CachedTools(val tools: List<Tool>, val expiresAtMs: Long?)
 
@@ -100,7 +102,7 @@ class McpToolRegistryImpl(
         val signature = server.connectionSignature()
         entries[server.id]?.takeIf { it.signature == signature }?.let { return@synchronized it }
         val entry = Entry(server.id, signature,
-            McpClient(http, json, server, longTaskOf(server.id), oauth, imageOutDir, backgroundTasks))
+            McpClient(http, json, server, longTaskOf(server.id), oauth, imageOutDir, backgroundTasks, media))
         entries.put(server.id, entry)?.let(::retireLocked)
         publishLocked()
         entry

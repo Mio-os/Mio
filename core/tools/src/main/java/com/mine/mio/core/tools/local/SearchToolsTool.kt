@@ -33,7 +33,8 @@ class SearchToolsTool(
 
     override val definition: ToolDefinition = ToolDefinition(
         name = SEARCH_TOOL_NAME,
-        description = "按关键词搜索可用工具，并将命中工具加入后续调用列表。",
+        description = "按关键词搜索可用工具池并将命中工具激活进后续调用列表。" +
+            "当用户需求涉及当前工具列表里尚未声明的能力（如搜索、网页抓取、记忆、知识库、技能、无损上下文、浏览器、设备操控、生图/视频、配置管理或 MCP）时，先调用本工具搜索并激活再执行。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put("properties", buildJsonObject {
@@ -56,6 +57,7 @@ class SearchToolsTool(
         },
         source = ToolSource.LOCAL,
         group = SEARCH_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent {

@@ -46,9 +46,7 @@ internal class BrowserBridge(
                 message.data?.let { receive(it, main, proxy, origin.toString()) }
             }
         }
-        val script = listOf("browser-frames.js", "browser-content.js", "browser-use.js").joinToString("\n") { asset ->
-            view.context.assets.open(asset).bufferedReader().use { it.readText() }
-        }
+        val script = BrowserScriptBundle.loadCoreScript()
         WebViewCompat.addJavaScriptOnEvent(view, script, WebViewCompat.INJECTION_EVENT_DOCUMENT_START, origins, world)
     }
 
@@ -138,9 +136,3 @@ internal class BrowserBridge(
         val parser = Json { ignoreUnknownKeys = true }
     }
 }
-
-internal fun JsonObject.string(key: String): String? =
-    (get(key) as? JsonPrimitive)?.contentOrNull
-
-internal fun JsonObject.boolean(key: String): Boolean? =
-    (get(key) as? JsonPrimitive)?.booleanOrNull

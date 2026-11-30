@@ -3,7 +3,22 @@ package com.mine.mio.core.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class SessionPermission { PLAN, GUARDED, FULL }
+enum class SessionPermission {
+    PLAN, GUARDED, FULL;
+
+    // 权限只收不放：永远取两者中更严格的档位（PLAN < GUARDED < FULL）。
+    fun narrowWith(requested: SessionPermission?): SessionPermission =
+        if (requested == null || requested.ordinal >= this.ordinal) this else requested
+
+    companion object {
+        fun parseOrNull(raw: String?): SessionPermission? = when (raw?.trim()?.lowercase()) {
+            "plan" -> PLAN
+            "guarded" -> GUARDED
+            "full" -> FULL
+            else -> null
+        }
+    }
+}
 
 enum class ToolAccess { READ, WRITE, CHANGE, SHELL, NATIVE, ALWAYS_ASK, UNKNOWN }
 

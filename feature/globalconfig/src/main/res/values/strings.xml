@@ -41,10 +41,10 @@
     <string name="global_config_none_selected">未选择</string>
     <string name="global_config_untitled">未命名</string>
 
-    <!-- 上下文压缩分区（2026-10-27 用户令：与助手同款三项，手动/自动枚举居首；global_config_compress = 分区小标题） -->
+    <!-- 上下文压缩分区（压缩方式二选一：触顶压缩 / 预压缩） -->
     <string name="global_config_compress_mode">压缩方式</string>
-    <string name="global_config_compress_mode_manual">手动</string>
-    <string name="global_config_compress_mode_auto">自动</string>
+    <string name="global_config_compress_mode_threshold">触顶压缩</string>
+    <string name="global_config_compress_mode_precompact">预压缩</string>
     <string name="global_config_compress_trigger">触发比例</string>
     <string name="global_config_compress_keep">保留比例</string>
     <string name="global_config_compress_ratio">压缩比</string>

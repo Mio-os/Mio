@@ -1,5 +1,6 @@
 package com.mine.mio.core.plugin
 
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.io.TempDir
@@ -41,7 +42,7 @@ class PluginManagerTest {
     }
 
     @Test
-    fun `生成区扫描收候选且带 env 名`() {
+    fun `生成区扫描收候选且带 env 名`() = runBlocking {
         val m = managerWithDevEnv()
         val found = m.scanDevPlugins()
         assertEquals(1, found.size)
@@ -50,7 +51,7 @@ class PluginManagerTest {
     }
 
     @Test
-    fun `生成区安装保留源目录——重装即升级`() {
+    fun `生成区安装保留源目录——重装即升级`() = runBlocking {
         val m = managerWithDevEnv()
         val dev = m.scanDevPlugins()[0]
         m.installFrom(dev.dir, existingToolNames = emptySet(), removeSource = false)
@@ -60,7 +61,7 @@ class PluginManagerTest {
     }
 
     @Test
-    fun `生成区坏 manifest 跳过不炸`() {
+    fun `生成区坏 manifest 跳过不炸`() = runBlocking {
         val env = File(root, "workenv/envs/env1/files/broken").apply { mkdirs() }
         File(env, "manifest.json").writeText("{ not json")
         File(env, "main.js").writeText("function x(a){return 1;}")
@@ -69,13 +70,13 @@ class PluginManagerTest {
     }
 
     @Test
-    fun `无生成区根时扫描恒空`() {
+    fun `无生成区根时扫描恒空`() = runBlocking {
         val m = PluginManager(File(root, "plugins"))
         assertTrue(m.scanDevPlugins().isEmpty())
     }
 
     @Test
-    fun `合法安装落地且工具面可见`() {
+    fun `合法安装落地且工具面可见`() = runBlocking {
         val m = manager()
         val manifest = m.installFrom(staging(), existingToolNames = emptySet())
         assertEquals("weather", manifest.id)
@@ -84,7 +85,7 @@ class PluginManagerTest {
     }
 
     @Test
-    fun `缺工具函数的脚本拒装——干跑在场检查`() {
+    fun `缺工具函数的脚本拒装——干跑在场检查`() = runBlocking {
         val m = manager()
         val e = assertFailsWith<PluginException> {
             m.installFrom(staging(script = "function not_the_declared_one(a) { return 1; }"), existingToolNames = emptySet())
@@ -93,15 +94,16 @@ class PluginManagerTest {
     }
 
     @Test
-    fun `语法坏的脚本拒装`() {
+    fun `语法坏的脚本拒装`() = runBlocking {
         val m = manager()
         assertFailsWith<PluginException> {
             m.installFrom(staging(script = "function broken( {"), existingToolNames = emptySet())
         }
+        Unit
     }
 
     @Test
-    fun `撞现役工具名拒装`() {
+    fun `撞现役工具名拒装`() = runBlocking {
         val m = manager()
         val e = assertFailsWith<PluginException> {
             m.installFrom(staging(), existingToolNames = setOf("weather_query"))
@@ -110,7 +112,7 @@ class PluginManagerTest {
     }
 
     @Test
-    fun `停用后工具面为空且状态跨实例持久`() {
+    fun `停用后工具面为空且状态跨实例持久`() = runBlocking {
         val m = manager()
         m.installFrom(staging(), existingToolNames = emptySet())
         m.setEnabled("weather", false)
@@ -120,7 +122,7 @@ class PluginManagerTest {
     }
 
     @Test
-    fun `卸载删目录清状态`() {
+    fun `卸载删目录清状态`() = runBlocking {
         val m = manager()
         m.installFrom(staging(), existingToolNames = emptySet())
         m.uninstall("weather")
@@ -129,7 +131,7 @@ class PluginManagerTest {
     }
 
     @Test
-    fun `zip 暂存解包并可授权安装`() {
+    fun `zip 暂存解包并可授权安装`() = runBlocking {
         val m = manager()
         val staged = m.stageFromZip(zipOf("manifest.json" to manifestText(), "main.js" to "function weather_query(a) { return 'ok'; }"), File(root, "cache"))
         assertEquals("weather", staged.manifest.id)
@@ -139,7 +141,7 @@ class PluginManagerTest {
     }
 
     @Test
-    fun `zip-slip 条目拒收`() {
+    fun `zip-slip 条目拒收`() = runBlocking {
         val m = manager()
         val e = assertFailsWith<PluginException> {
             m.stageFromZip(zipOf("../evil.txt" to "pwn"), File(root, "cache"))
@@ -148,7 +150,7 @@ class PluginManagerTest {
     }
 
     @Test
-    fun `同名插件覆盖升级不自撞名且保留配置与KV`() {
+    fun `同名插件覆盖升级不自撞名且保留配置与KV`() = runBlocking {
         val m = manager()
         m.installFrom(staging(), existingToolNames = emptySet(), removeSource = false)
         m.setConfigValue("weather", "api_key", "secret-123")
@@ -173,7 +175,7 @@ class PluginManagerTest {
     }
 
     @Test
-    fun `随包 skills 目录随启停与卸载动态生效`() {
+    fun `随包 skills 目录随启停与卸载动态生效`() = runBlocking {
         val dir = staging()
         val skillDir = File(dir, "skills/weather_style").apply { mkdirs() }
         File(skillDir, "SKILL.md").writeText("---\nname: weather_style\ndescription: 天气播报风格\n---\n简洁输出")

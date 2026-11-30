@@ -23,6 +23,11 @@ data class TurnIdentity(
     val flowTaskId: String? = null,
     val comfyOffers: Map<String,com.mine.mio.core.comfy.ComfyOffer> = emptyMap(),
     val acceptsRequiredReceipts: Boolean = false,
+    val assistantId: String? = null,
+    val runId: String? = null,
+    // 子代理精细化作用域（P1-3）：工具名白名单（与父可用集取交集）与权限上限（只收不放）。
+    val allowedToolNames: Set<String>? = null,
+    val maxPermissionMode: com.mine.mio.core.model.SessionPermission? = null,
 ) {
     val runtimeConfig get() = context.overrideConfig
 }

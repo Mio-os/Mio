@@ -16,6 +16,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // appconfig·助手四件（M2 垂直切片）：list / get / create / update。
 // 全部直调 AssistantRepository 写口（与 UI 四个编辑页同一个函数），原地改库、零中间文件。
@@ -51,6 +52,7 @@ class AssistantListTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -100,6 +102,7 @@ class AssistantGetTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -141,6 +144,7 @@ class AssistantCreateTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -155,7 +159,7 @@ class AssistantCreateTool(private val deps: AppConfigDeps) : Tool {
             Assistant(id = UUID.randomUUID().toString(), name = name, avatar = "", modelId = modelId),
             arguments,
         )
-        return runCatching { deps.assistants.upsert(created) }.fold(
+        return runSuspendCatching { deps.assistants.upsert(created) }.fold(
             onSuccess = { ToolResultContent("✅ 已创建助手 ${created.id}（${created.name}）。") },
             onFailure = { ToolResultContent("❌ 创建失败：${it.message}", isError = true) },
         )
@@ -194,6 +198,7 @@ class AssistantUpdateTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -207,7 +212,7 @@ class AssistantUpdateTool(private val deps: AppConfigDeps) : Tool {
         }
         validateReferences(patched, changed)?.let { return ToolResultContent("❌ $it", isError = true) }
         val unknown = AssistantPatch.unknownKeys(arguments)
-        return runCatching { deps.assistants.upsert(patched) }.fold(
+        return runSuspendCatching { deps.assistants.upsert(patched) }.fold(
             onSuccess = {
                 val note = if (unknown.isEmpty()) "" else "\n⚠ 以下键不认识、已忽略：${unknown.joinToString(", ")}"
                 ToolResultContent(receipt(patched, changed) + note)

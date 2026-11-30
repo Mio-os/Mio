@@ -19,6 +19,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // appconfig·预设六件：list / get / create / update(头级) / entry_update(条目级) / delete。
 // 写口 = PresetRepository.upsert/delete（与 UI 预设页同一个函数）；内置预设可改内容（UI 同样可改），
@@ -43,6 +44,7 @@ class PresetListTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -73,6 +75,7 @@ class PresetGetTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -101,6 +104,7 @@ class PresetCreateTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -114,7 +118,7 @@ class PresetCreateTool(private val deps: AppConfigDeps) : Tool {
         } else {
             DefaultPresetFactory.create().copy(id = newId, name = name)
         }
-        return runCatching {
+        return runSuspendCatching {
             deps.presets.upsert(created)
             // 复制内置正则（UI「复制预设」同口径）
             if (copyFrom != null) {
@@ -147,6 +151,7 @@ class PresetUpdateTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -157,7 +162,7 @@ class PresetUpdateTool(private val deps: AppConfigDeps) : Tool {
         if (name == null && squash == null) return ToolResultContent("❌ 没有可应用的字段。", isError = true)
         val next = preset.copy(name = name ?: preset.name, squashSystemMessages = squash ?: preset.squashSystemMessages)
         val touched = listOfNotNull("name".takeIf { name != null }, "squash_system_messages".takeIf { squash != null }).joinToString()
-        return runCatching { deps.presets.upsert(next) }.fold(
+        return runSuspendCatching { deps.presets.upsert(next) }.fold(
             onSuccess = { ToolResultContent("✅ 已写入预设 ${next.id}（${next.name}）：$touched。下一个请求起生效。") },
             onFailure = { ToolResultContent("❌ 写入失败：${it.message}", isError = true) },
         )
@@ -178,11 +183,12 @@ class PresetDeleteTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val id = arguments.strOrNull("preset_id") ?: return ToolResultContent("❌ 缺少 preset_id。", isError = true)
-        return runCatching { deps.presets.delete(id) }.fold(
+        return runSuspendCatching { deps.presets.delete(id) }.fold(
             onSuccess = { ToolResultContent("✅ 已删除预设 $id（其内置正则随删；绑定它的助手会回落到内置默认）。") },
             onFailure = { ToolResultContent("❌ 无法删除：${it.message}", isError = true) },
         )

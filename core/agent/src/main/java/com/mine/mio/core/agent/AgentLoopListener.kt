@@ -71,6 +71,11 @@ interface AgentLoopListener {
     // 流程节点收口（内核转发 NodeEnded）。
     fun onNodeEnded(name: String) {}
 
+    // 可插拔钩子/阶段活动开始与结束（如运行干预或插件前置/后置步骤正在执行）。
+    fun onActivityStarted(hookId: String, stage: String, label: String) {}
+
+    fun onActivityEnded(hookId: String, stage: String) {}
+
     // ---- 轮相位事实（内核据此维护在飞态单一真相） ----
 
     // 本轮首个内容 delta 到达（每轮各一次）：熄「等首字」与「轮间等待」。

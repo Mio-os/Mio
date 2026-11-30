@@ -4,7 +4,6 @@ package com.mine.mio.core.network.chat
 // StreamFormat.parseDelta 只解析 payload 后委托本文件。新变体 = 加一条探测 + 一条样本单测。
 
 import com.mine.mio.core.model.ChatStreamEvent
-import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.network.util.jsonArrayOrNull
 import com.mine.mio.core.network.util.jsonObjectOrNull
 import com.mine.mio.core.network.util.jsonPrimitiveOrNull
@@ -67,24 +66,9 @@ internal fun geminiPartEvents(p: JsonObject): List<ChatStreamEvent> {
     val thoughtText = thought?.takeIf { it.booleanOrNull == null }?.contentOrNull
     val thoughtFlag = thought?.booleanOrNull == true
     return when {
-        !thoughtText.isNullOrBlank() -> {
-            // TODO(debug) 复现取证（结案后删）：Gemini 思考增量原文
-            MineLog.w(
-                "ThinkProbe",
-                "Gemini思考增量 len=${thoughtText.length} 尾换行=${trailingNl(thoughtText)} 原文=[${esc(thoughtText)}]",
-            )
-            listOf(ChatStreamEvent.ThinkingDelta(thoughtText))
-        }
+        !thoughtText.isNullOrBlank() -> listOf(ChatStreamEvent.ThinkingDelta(thoughtText))
         text == null -> emptyList()
-        thoughtFlag -> {
-            if (text.isBlank()) return emptyList()
-            // TODO(debug) 复现取证（结案后删）：Gemini 思考增量原文
-            MineLog.w(
-                "ThinkProbe",
-                "Gemini思考(布尔) len=${text.length} 尾换行=${trailingNl(text)} 原文=[${esc(text)}]",
-            )
-            listOf(ChatStreamEvent.ThinkingDelta(text))
-        }
+        thoughtFlag -> if (text.isBlank()) emptyList() else listOf(ChatStreamEvent.ThinkingDelta(text))
         else -> listOf(ChatStreamEvent.TextDelta(text))
     }
 }
@@ -92,20 +76,6 @@ internal fun geminiPartEvents(p: JsonObject): List<ChatStreamEvent> {
 // ── Claude：不在本表 ──
 // Claude 思考是块通道（ClaudeStreamFormat.accumulateNativeBlocks 拼块 +
 // ClaudeContentBlocks.claudeNativeBlockOf 封块回传，签名须原样回传），非字段探测。
-
-// TODO(debug) 取证辅助（结案后删）：尾换行计数
-private fun trailingNl(s: String): Int {
-    var n = 0
-    for (i in s.indices.reversed()) {
-        val c = s[i]
-        if (c == '\n') n++ else if (c == ' ' || c == '\t' || c == '\r') continue else break
-    }
-    return n
-}
-
-// TODO(debug) 取证辅助（结案后删）：可见化换行/制表
-private fun esc(s: String): String = s
-    .replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
 
 // 取字符串字段（null/类型不符 → null）
 internal fun JsonObject.string(key: String): String? =

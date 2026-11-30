@@ -8,51 +8,53 @@ import com.mine.mio.core.domain.tool.PluginTtsResult
 import com.mine.mio.core.domain.tool.PluginVoiceApi
 import com.mine.mio.core.domain.tool.PluginVoiceProfileSummary
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
 
-// 语音权限门控桥（core:plugin）：仅声明 "voice" 权限时挂载 mio.voice。
+// 语音权限门控桥（core:plugin）：基于 PluginBridgeGroup 单源声明，仅声明 "voice" 权限时挂载 mio.voice。
 internal object PluginVoiceBridges {
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val json = PluginBridgeCodec.json
     private val profileListSerializer = ListSerializer(PluginVoiceProfileSummary.serializer())
 
-    fun forPlugin(manifest: PluginManifest, api: PluginVoiceApi?): Map<String, PluginBridge> {
-        if (api == null || PluginPermission.VOICE.key !in manifest.permissions) return emptyMap()
-        return mapOf(
-            "__mio_voice_profiles" to PluginBridge {
-                json.encodeToString(profileListSerializer, api.listProfiles())
-            },
-            "__mio_voice_tts" to PluginBridge { args ->
-                val raw = args.getOrNull(0).orEmpty()
-                val input = runCatching { json.decodeFromString(PluginTtsInput.serializer(), raw) }
-                    .getOrElse { throw PluginException("mio.voice.tts 参数非法：${it.message}") }
-                json.encodeToString(PluginTtsResult.serializer(), api.synthesize(input))
-            },
-            "__mio_voice_asr" to PluginBridge { args ->
-                val raw = args.getOrNull(0).orEmpty()
-                val input = runCatching { json.decodeFromString(PluginAsrInput.serializer(), raw) }
-                    .getOrElse { throw PluginException("mio.voice.asr 参数非法：${it.message}") }
-                json.encodeToString(PluginAsrResult.serializer(), api.transcribe(input))
-            },
-        )
-    }
+    private fun groupFor(api: PluginVoiceApi?): PluginBridgeGroup = PluginBridgeGroup(
+        namespace = "voice",
+        methods = listOf(
+            PluginBridgeMethod(
+                method = "profiles",
+                bridgeName = "__mio_voice_profiles",
+                permission = PluginPermission.VOICE.key,
+                argMode = PluginBridgeArgMode.NONE,
+                handler = PluginBridge {
+                    json.encodeToString(profileListSerializer, checkNotNull(api).listProfiles())
+                },
+            ),
+            PluginBridgeMethod(
+                method = "tts",
+                bridgeName = "__mio_voice_tts",
+                permission = PluginPermission.VOICE.key,
+                customJs = { b ->
+                    """async (textOrOpts, opts) => { const req = typeof textOrOpts === "string" ? { text: textOrOpts, profileId: opts?.profileId || null, voice: opts?.voice || null, format: opts?.format || null, instruction: opts?.instruction || null } : (textOrOpts || {}); return JSON.parse(await __mio_call("$b", [JSON.stringify(req)])); }"""
+                },
+                handler = PluginBridge { args ->
+                    val input = PluginBridgeCodec.decodeRequired<PluginTtsInput>(args.getOrNull(0), "mio.voice.tts")
+                    json.encodeToString(PluginTtsResult.serializer(), checkNotNull(api).synthesize(input))
+                },
+            ),
+            PluginBridgeMethod(
+                method = "asr",
+                bridgeName = "__mio_voice_asr",
+                permission = PluginPermission.VOICE.key,
+                customJs = { b ->
+                    """async (b64OrOpts, opts) => { const req = typeof b64OrOpts === "string" ? { audioBase64: b64OrOpts, fileName: opts?.fileName || "audio.wav", language: opts?.language || "", prompt: opts?.prompt || "", profileId: opts?.profileId || null } : (b64OrOpts || {}); return JSON.parse(await __mio_call("$b", [JSON.stringify(req)])); }"""
+                },
+                handler = PluginBridge { args ->
+                    val input = PluginBridgeCodec.decodeRequired<PluginAsrInput>(args.getOrNull(0), "mio.voice.asr")
+                    json.encodeToString(PluginAsrResult.serializer(), checkNotNull(api).transcribe(input))
+                },
+            ),
+        ),
+    )
 
-    val MIO_VOICE_PREAMBLE: String = """
-        if (__mio_has("__mio_voice_profiles")) {
-          mio.voice = {
-            profiles: async () => JSON.parse(await __mio_call("__mio_voice_profiles", [])),
-            tts: async (textOrOpts, opts) => {
-              const req = typeof textOrOpts === "string"
-                ? { text: textOrOpts, profileId: opts?.profileId || null, voice: opts?.voice || null, format: opts?.format || null, instruction: opts?.instruction || null }
-                : (textOrOpts || {});
-              return JSON.parse(await __mio_call("__mio_voice_tts", [JSON.stringify(req)]));
-            },
-            asr: async (b64OrOpts, opts) => {
-              const req = typeof b64OrOpts === "string"
-                ? { audioBase64: b64OrOpts, fileName: opts?.fileName || "audio.wav", language: opts?.language || "", prompt: opts?.prompt || "", profileId: opts?.profileId || null }
-                : (b64OrOpts || {});
-              return JSON.parse(await __mio_call("__mio_voice_asr", [JSON.stringify(req)]));
-            }
-          };
-        }
-    """.trimIndent()
+    fun forPlugin(manifest: PluginManifest, api: PluginVoiceApi?): Map<String, PluginBridge> =
+        if (api == null) emptyMap() else groupFor(api).toBridges(manifest.permissions)
+
+    val MIO_VOICE_PREAMBLE: String = groupFor(null).generateJsPreamble()
 }

@@ -258,8 +258,10 @@ private fun Route.installPluginRoutes(services: MioServerServices, eventBus: Ser
             val store = services.plugins ?: return@post call.respondNotImplemented("plugins")
             val body = call.receive<PluginInstallRequestDto>()
             try {
+                // 优先以服务端真实 ToolCatalog 现役工具名表做撞名校验，避免跨端拿手机本地目录误判。
+                val serverToolNames = services.existingToolNames?.invoke() ?: body.existingToolNames
                 val manifest = withContext(Dispatchers.IO) {
-                    store.installFrom(File(body.stagingPath), body.existingToolNames, body.removeSource)
+                    store.installFrom(File(body.stagingPath), serverToolNames, body.removeSource)
                 }
                 trackedStagedDirs.remove(body.stagingPath)
                 eventBus.invalidate(InvalidateScopes.PLUGINS, manifest.id)

@@ -21,6 +21,7 @@ class TavernMacroResolver(
     val context: MacroContext = MacroContext(),
     internal val nowProvider: () -> ZonedDateTime = { ZonedDateTime.now(CST) },
     internal val random: Random = Random.Default,
+    private val nativeMacroContributors: List<(MacroContext) -> Map<String, String>> = listOf(MioNativeMacros::resolve),
 ) {
 
     // 输出口表（{{outlet::名}} 取值），组装分桶后由管线写入。
@@ -37,6 +38,17 @@ class TavernMacroResolver(
 
     private val registry = MacroRegistry().also {
         registerBuiltinMacros(it, random)
+        context.extraMacros.forEach { (name, value) ->
+            val key = name.trim()
+            if (key.isNotEmpty() && it.getMacro(key) == null) {
+                it.registerMacro(
+                    key,
+                    com.mine.mio.core.domain.prompt.macro.engine.MacroDefinitionOptions(
+                        handler = { context.extraMacros[name] ?: value },
+                    ),
+                )
+            }
+        }
     }
     private val engine = MacroEngine(registry)
 
@@ -83,18 +95,18 @@ class TavernMacroResolver(
                 firstMessage = context.firstMessage,
                 alternateGreetings = context.alternateGreetings,
             ),
-            // {{input}} 与记忆六宏 + 技能目录宏（Mio 原生扩展）：以动态宏覆盖注入，池子由 assemble() 算好此处纯透传。
+            // 原生扩展宏由贡献者表注入，开放 MacroProviderRegistry 产出的 extraMacros 后写覆盖（可覆写任意内置宏）。
             dynamicMacros = buildMap {
-                put("input", DynamicMacroStringValue(context.input))
-                val pools = context.memoryPools
-                put("memory_session", DynamicMacroStringValue(pools.session))
-                put("memory_assistant", DynamicMacroStringValue(pools.assistant))
-                put("memory_global", DynamicMacroStringValue(pools.global))
-                put("profile_session", DynamicMacroStringValue(pools.profileSession))
-                put("profile_assistant", DynamicMacroStringValue(pools.profileAssistant))
-                put("profile_global", DynamicMacroStringValue(pools.profileGlobal))
-                put("skill", DynamicMacroStringValue(context.skillCatalog))
-                put("knowledge_retrieval", DynamicMacroStringValue(""))
+                nativeMacroContributors.forEach { contributor ->
+                    contributor(context).forEach { (name, value) ->
+                        val key = name.trim()
+                        if (key.isNotEmpty()) put(key, DynamicMacroStringValue(value))
+                    }
+                }
+                context.extraMacros.forEach { (name, value) ->
+                    val key = name.trim()
+                    if (key.isNotEmpty()) put(key, DynamicMacroStringValue(value))
+                }
             },
             original = context.original,
             variables = MacroVariableStores(varLocal, varGlobal),

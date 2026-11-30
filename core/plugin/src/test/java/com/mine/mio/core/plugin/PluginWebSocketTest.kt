@@ -61,7 +61,7 @@ class PluginWebSocketTest {
             """.trimIndent(),
         )
         File(staging, "main.js").writeText("""async function probe() { return typeof mio.ws; }""")
-        manager.installFrom(staging, emptySet())
+        runBlocking { manager.installFrom(staging, emptySet()) }
         val tool = manager.pluginTools().single()
         val res = runBlocking {
             tool.invoke(
@@ -106,7 +106,7 @@ class PluginWebSocketTest {
             }
             """.trimIndent(),
         )
-        manager.installFrom(staging, emptySet())
+        runBlocking { manager.installFrom(staging, emptySet()) }
 
         val events = mutableListOf<PluginDirectedEvent>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

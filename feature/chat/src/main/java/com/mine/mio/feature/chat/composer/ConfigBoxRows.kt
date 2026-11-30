@@ -1,6 +1,8 @@
 package com.mine.mio.feature.chat.composer
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenuItem
@@ -25,9 +27,11 @@ import com.mine.mio.feature.chat.R
 // 配置盒菜单行私有尺寸（集中声明）
 private val configRowIconSize = 18.dp
 private val configRowIconGap = 10.dp
-private val configRowValueGap = 12.dp
+private val configRowValueGap = 10.dp
+private val configRowMinHeight = 42.dp
+private val configRowHorizontalPadding = 12.dp
 
-// 菜单行：图标 + 标题 + 右对齐当前值（长值省略）。
+// 菜单行：图标 + 标题 + 右对齐当前值（紧凑排布，避免中间留白过大）。
 @Composable
 internal fun ConfigBoxRow(
     leadingIcon: @Composable () -> Unit,
@@ -37,6 +41,8 @@ internal fun ConfigBoxRow(
     onClick: () -> Unit,
 ) {
     DropdownMenuItem(
+        contentPadding = PaddingValues(horizontal = configRowHorizontalPadding, vertical = 0.dp),
+        modifier = Modifier.defaultMinSize(minHeight = configRowMinHeight),
         text = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 leadingIcon()
@@ -45,17 +51,19 @@ internal fun ConfigBoxRow(
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(start = configRowIconGap),
                 )
-                Text(
-                    text = value,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.textColors.secondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier
-                        .padding(start = configRowValueGap)
-                        .weight(1f),
-                )
+                if (value.isNotEmpty()) {
+                    Text(
+                        text = value,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.textColors.secondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier
+                            .padding(start = configRowValueGap)
+                            .weight(1f),
+                    )
+                }
             }
         },
         trailingIcon = if (selected) { { ConfigBoxIcon(com.mine.mio.core.designsystem.icon.AppIcons.Settings_Check) } } else null,

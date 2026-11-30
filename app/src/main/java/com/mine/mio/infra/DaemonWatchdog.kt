@@ -11,6 +11,8 @@ import android.content.Intent
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.runtime.AgentRuntime
 import com.mine.mio.core.runtime.PluginDaemonRunner
+import com.mine.mio.server.LocalNodeServerConfigStore
+import com.mine.mio.server.MioServerProcessService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,6 +48,10 @@ class DaemonBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         if (action !in ALLOWED_ACTIONS) return
+        if (LocalNodeServerConfigStore.readModeFast(context).isServer) {
+            MioServerProcessService.start(context)
+            return
+        }
         if (!MioDaemonService.shouldKeepAlive(context)) return
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {

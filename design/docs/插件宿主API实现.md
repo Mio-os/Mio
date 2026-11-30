@@ -1,6 +1,6 @@
 # 插件宿主 API 平台实现
 
-> 截至 2026-11-27。范围：`core:domain`（三档权限与全域宿主端口）+ `core:plugin`（纯 JVM：清单校验、跨进程 `NodeJsSandboxEngine`〔Node 22.13+ `--permission` 零 fs/child_process/worker 授权 + `--disallow-code-generation-from-strings` + 清空宿主敏感环境变量 + `vm.createContext` 隔离 Realm〕、共享 `PluginJsRpc` 异步权限门控桥、WebSocket 托管与后台运行适配）+ `core:plugin-android`（Android 适配壳：Jetpack `JavaScriptEngine` 跨进程 V8 沙箱 `AndroidJsSandboxEngine` 与真机 `androidTest`）+ `core:runtime`（纯 JVM：全域宿主 API 实现与 `PluginDaemonRunner`）+ `feature:tools`（三档围栏安装弹窗含第三级二次确认、运行态与详情页）+ `app`（`PluginRuntimeModule` DI 装配、`OkHttpPluginHttpClient` / `OkHttpPluginWebSocketClient` 与 `MioDaemonService` 保活联动）。
+> 截至 2026-11-29。范围：`core:domain`（三档权限与全域宿主端口）+ `core:plugin`（纯 JVM：清单校验、跨进程 `NodeJsSandboxEngine`〔Node 22.13+ `--permission` 零 fs/child_process/worker 授权 + `--disallow-code-generation-from-strings` + 清空宿主敏感环境变量 + `vm.createContext` 隔离 Realm〕、`ManagedNodeRuntime` 跨平台自托管 Node.js 22.13+ 自动下载与版本校验、共享 `PluginJsRpc` 异步权限门控桥、WebSocket 托管、后台运行适配与 `PluginAgentHookBridge` 运行时热插拔桥）+ `core:plugin-android`（Android 适配壳：Jetpack `JavaScriptEngine` 跨进程 V8 沙箱 `AndroidJsSandboxEngine` 与真机 `androidTest`）+ `core:runtime`（纯 JVM：全域宿主 API 实现与 `PluginDaemonRunner`）+ `core:server`（云端插件管理路由、服务端真实工具撞名校验与 `pluginRuntimeStatus` SSE 实时推送）+ `feature:tools`（三档围栏安装弹窗含第三级二次确认、运行态与详情页）+ `app` / `server`（按 `HostPlatform` 统一装配、OkHttp 客户端与 `MioDaemonService` 保活联动）。
 
 ---
 
@@ -19,11 +19,11 @@
 |---|---|---|---|
 | **第一级（`STANDARD`）** | 常规展示，无风险警告，一次安装 | `http` / `ws` / `runtime` / `agent.send` | `mio.http.*`（支持 `responseType: "base64"` 二进制下载与 `multipart/form-data` 上传）、`mio.ws.*` 托管长连接、`manifest.runtime` 后台驱动、`mio.agent.send·stop·status` |
 | **第二级（`PRIVACY`）** | 弹窗内醒目提醒读取范围，一次确认即安装 | `sessions.read` / `messages.read` / `assistants.read` / `models.read` / `memory.read` / `knowledge.read` / `presets.read` / `media.read` / `voice` / `workenv.read` / `flows.read` / `automation.read` / `skills.read` / `settings.read` / `stats.read` | 只读查询会话、消息、助手、脱敏模型、记忆、知识库、提示词资产、媒体库图片与视频（元信息/公网链接/Base64/文件摘要与流式导出）、云端语音 TTS/ASR、工作区文件、流程与执行记录、自动化任务、技能、用户配置/选中态、用量与后台作业统计 |
-| **第三级（`HIGH_RISK`）** | 红色强警告 + **点「安装」后强制弹出二次确认框逐项点名** | `sessions.write` / `messages.write` / `assistants.write` / `tools.invoke` / `memory.write` / `presets.write` / `media.write` / `workenv.write` / `flows.write` / `automation.write` / `skills.write` / `sessions.fork` / `settings.write` / `providers.read` / `providers.write` / `mcp.read` / `mcp.write` / `backup.manage` / `storage.clean` / `debug.read` / `device.control` | 增删改核心资产、直调内置与 MCP 工具（禁插件递归）、导入/删图与兼容读取本地视频、读写工作区/流程/自动化/技能、分叉会话、改配置与选中态、读写服务商（含明文 API Key）与模型、读写 MCP 配置（含请求头 JSON）、整机备份导出、孤儿存储扫描清理、读取网络抓包与 Logcat、读取系统权限/Mobile 状态与读写桌宠设置 |
+| **第三级（`HIGH_RISK`）** | 红色强警告 + **点「安装」后强制弹出二次确认框逐项点名** | `sessions.write` / `messages.write` / `assistants.write` / `tools.invoke` / `memory.write` / `presets.write` / `media.write` / `workenv.write` / `flows.write` / `automation.write` / `skills.write` / `sessions.fork` / `settings.write` / `providers.read` / `providers.write` / `mcp.read` / `mcp.write` / `backup.manage` / `storage.clean` / `debug.read` / `device.control` / `agent.hooks` | 增删改核心资产、直调内置与 MCP 工具（禁插件递归）、导入/删图与兼容读取本地视频、读写工作区/流程/自动化/技能、分叉会话、改配置与选中态、读写服务商（含明文 API Key）与模型、读写 MCP 配置（含请求头 JSON）、整机备份导出、孤儿存储扫描清理、读取网络抓包与 Logcat、读取系统权限/Mobile 状态与读写桌宠设置、以及通过 `manifest.hooks` 挂载 Agent 运行时钩子 |
 
 - **私有内置**（无需声明、按 `pluginId` 隔离）：`mio.config`、`mio.kv`（含 `getJson`/`setJson`，512 KB 上限）、`mio.log`。
 - **无数据红线，只设三档围栏**：凡用户可达的数据与能力均可经标准 `mio.*` 宿主 API 开放；第三级高敏权限经安装二次确认后按交付范围诚实交付完整数据，运行期连续执行不反复打断。
-- **必经围栏出口与运行时硬门禁**：插件脚本运行在 Google Jetpack `androidx.javascriptengine`（系统 WebView V8）**独立隔离进程**（单次 Isolate 64 MiB 堆上限 + 墙钟超时强杀 + 崩溃/OOM 自动恢复，支持 ES2023+ 与 `Promise.all` 并发调用）；各分域门控桥（`PluginHostBridges` / `PluginExtendedBridges` / `PluginWebSocketBridges` / `PluginMediaBridges` / `PluginVoiceBridges` / `PluginWorkspaceBridges` / `PluginConfigBridges` / `PluginSystemBridges`）仅向沙箱白名单挂载已声明权限对应的异步 `mio.*` 方法（全部返回 `Promise`，需 `await` 调用），未声明权限在 JS 中一律 `undefined` 且 Kotlin 侧 MessagePort RPC 派发二次校验白名单，确保任何插件无法绕过权限声明与安装围栏。
+- **必经围栏出口与运行时硬门禁**：插件脚本运行在 Google Jetpack `androidx.javascriptengine`（系统 WebView V8）**独立隔离进程**（单次 Isolate 64 MiB 堆上限 + 墙钟超时强杀 + 崩溃/OOM 自动恢复，支持 ES2023+ 与 `Promise.all` 并发调用）；全部插件桥（`PluginBridges` / `PluginHostBridges` / `PluginExtendedBridges` / `PluginWebSocketBridges` / `PluginMediaBridges` / `PluginVoiceBridges` / `PluginWorkspaceBridges` / `PluginConfigBridges` / `PluginSystemBridges` / `PluginEventBridges`）均统一经声明式 `PluginBridgeGroup`（`PluginBridgeDescriptor.kt`）单源产出权限门控 Kotlin 桥表与异步 `mio.*` JS 代理（全部返回 `Promise`，需 `await` 调用），未声明权限在 JS 中一律 `undefined` 且 Kotlin 侧 RPC 派发二次校验白名单，确保任何插件无法绕过权限声明与安装围栏。
 
 ---
 
@@ -55,17 +55,19 @@
 
 HTTP 桥走可取消的异步执行口。应用 OkHttp 实现绑定协程取消到 `Call.cancel()`，绑定保持到响应正文关闭，并设置总请求 `callTimeout`；持续有字节传输也不能绕过总时限。媒体摘要循环检查协程取消，分片摘要运行于可中断 IO，钩子结束后不会留下继续上传的宿主调用。
 
-### 3.3 QQ Bot 样例
+### 3.3 QQ Bot 与 Telegram Bot 样例
 
-`design/插件样例/qq_bot` 订阅 `output.ready`，每批正文立即按 QQ 文本长度分片发送；`turn.ended` 不发送汇总全文。入站以目标与消息 ID 去重，群 AT 与普通消息共享同一去重键。每个 `mio.agent.send` 返回的 run ID 固定保存原 QQ 目标与 `msg_id`；后续消息和后台续跑不覆盖原目标。出站以 `outputId + 文本分片序号` 确认正文，以 `originRunId + 成品种类 + 引用` 确认媒体，成功后立即保存回执；失败重入沿用该片 `msg_seq`，已成功的分片不重发。不同批次即使正文相同也分别发送。
+`design/插件样例/qq_bot`（v2.2.0）与 `design/插件样例/telegram_bot`（v3.1.0）均订阅 `output.ready`，按原 `originRunId` 固定回复目标，逐批发送正文并去重；`turn.ended` 不再重发汇总全文。两者统一提供三个独立 boolean 开关，默认均为 `true`：`send_simple_images`（普通生图）、`send_advanced_images`（高级生图）、`send_videos`（高级生视频）。开关只控制自动回发，不影响工具生成。某次正文发送失败不阻止同事件内的媒体尝试；媒体错误不会被静默忽略。
 
-插件设置提供三个独立 boolean 开关，默认均为 `true`：`send_simple_images`（普通生图）、`send_advanced_images`（高级生图）、`send_videos`（高级生视频）。开关只控制自动回发，不影响工具生成。图片上传使用 `file_type=1`，视频使用 `file_type=2`，成品消息使用 `msg_type=7`。有可用公网图片地址时先交 QQ 拉取；失败或仅有本地成品时使用官方 `upload_prepare → PUT 分片 → upload_part_finish → files(upload_id)` 流程。某次正文发送失败不阻止同事件内的媒体尝试；媒体错误不会被静默忽略。
+- **QQ Bot 出站与入站**：入站以目标与消息 ID 去重，群 AT 与普通消息共享同一去重键；出站以 `outputId + 文本分片序号` 确认正文，以 `originRunId + 成品种类 + 引用` 确认媒体，失败重入沿用该片 `msg_seq`。图片上传使用 `file_type=1`，视频使用 `file_type=2`，成品消息使用 `msg_type=7`；公网 URL 优先，失败或本地成品走官方 `upload_prepare → PUT 分片 → upload_part_finish → files(upload_id)` 流程。
+- **Telegram Bot 出站**：图片优先使用公网 URL 调 `sendPhoto`，被拉取拒绝或仅本地成品时自动回落 `mio.media.toBase64` + `multipart` 上传；视频支持公网 URL 或 `mio.media.videoToBase64` + `multipart` 调 `sendVideo`。
+- **双端内置语音识别与占位**：两插件均声明 `"voice"` 权限，收到语音/音频附件时在插件内先查 `mio.voice.profiles()` 确认存在就绪的 ASR 配置，再通过 `mio.http.request({ responseType: "base64" })` 下载并调 `mio.voice.asr(...)` 转文字送入上下文；若未配置/未就绪 ASR、超 10MB 上限、下载失败或转写异常（含 QQ SILK 格式不被当前服务商支持），自动注入带明确原因的 `[语音消息（...）·未解析占位：...]` 文本（不泄露 Telegram Bot Token 链接），让大模型准确知晓占位原因。
 
 QQ 被动回复受平台配额约束：当前普通单聊同一 `msg_id` 最多 4 条、群聊默认 5 条，有效期 60 分钟（特殊群权限可不同）。正文分片和媒体均消耗次数；插件不在本地写死额度、不自动改为主动消息，平台拒绝时明确报告失败。见 [QQ 消息概述](https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html)。
 
-上传协议依据：[QQ 文件上传](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_files.post.html)。插件源码 ZIP 与 Android 测试资产 ZIP 同步；导入新版插件需同时使用支持上述事件与媒体接口的宿主版本。
+上传协议依据：[QQ 文件上传](https://bot.q.qq.com/wiki/develop/api-v2/autogen/api/v2_users_user_openid_files.post.html)。两插件源码 ZIP 与 Android 测试资产 ZIP 保持逐文件同步；导入新版插件需同时使用支持上述事件与媒体/语音接口的宿主版本。
 
-本地回归分别覆盖 Agent/kernel 的批次时序与拥塞、runtime 的来源隔离与后台回投、QQ 插件 ZIP 的入站/出站去重与三开关全部组合、媒体原件分片与 HTTP 回环上传。真实 QQ 网络与 UI 验收由用户完成：使用配套宿主导入插件后，检查三个开关默认开启；发起“正文 A → 工具 → 正文 B”，期望 A、成品、B 各发送一次；分别关闭三个开关，确认仅对应成品停止回发。异常反馈附 QQ 消息顺序和插件运行态错误。
+本地回归分别覆盖 Agent/kernel 的批次时序与拥塞、runtime 的来源隔离与后台回投、QQ 与 Telegram 插件 ZIP 的入站/出站去重、图片/视频双通道回发与三开关、语音转写与未配置/失败占位、媒体原件分片与 HTTP 回环上传。真实 QQ/Telegram 网络与 UI 验收由用户完成：使用配套宿主导入新版插件后，检查三个开关默认开启；发起“正文 A → 工具 → 正文 B”，期望 A、成品、B 各发送一次；分别关闭开关验证仅对应成品停止回发；发送语音分别测试已配置 ASR（转文字）与未配置 ASR（明确未解析占位）。异常反馈附消息顺序和插件运行态错误。
 
 ---
 
@@ -74,3 +76,15 @@ QQ 被动回复受平台配额约束：当前普通单聊同一 `msg_id` 最多 
 - 清单可选声明 `"ui": { "title": "页面标题", "entry": "ui/index.html" }`（不写即纯工具/后台插件）；安装门校验 `entry` 为插件目录内相对路径且文件真实存在（拦截 `..`、前导 `/`、反斜杠、控制字符与 `.data`）。
 - 插件详情页提供「插件页面」分组（`uiEnabled` 持久化于 `state.json`，启用插件且启用页面时显示打开入口），经 Nav3 路由 `PluginUiRoute(pluginId)` 进入全屏 `PluginUiScreen`。
 - 页面运行于 `core:websandbox` 离线沙箱（`https://plugin-<id>.mio.local/`，`MioSandbox` 独立 Profile，全断外网、禁访问 `.data/`），自动注入与官方 MCP Apps 统一的标准主题 CSS 变量（`--color-background-primary`、`--color-text-primary`、`--color-border-primary`、`--color-ring-primary` 等）与单一调用桥 `await window.mioApp.invoke(fn, args)`；调用转发至 `PluginManager.invokeUiAction`，完全复用跨进程 V8 沙箱与既有三档 Harness 围栏，零新增权限规则。
+
+---
+
+## 5. 插件接入 Agent 运行时插槽（`manifest.hooks`）
+
+- 清单可选声明 `hooks: [{ event, handler, priority?, matcher?, onError?, timeoutMs? }]`，须同时在 `permissions` 中声明第三级权限 `"agent.hooks"`（缺权、未知事件、非法函数名/正则或越界超时一律在安装门 fail-closed 拒装，且预检强制确认 `main.js` 中存在对应函数）。
+- **支持挂载的四类运行点**（经 `PluginAgentHookBridge` 热插拔注册到 `TurnPipelineRegistry`）：
+  - **轮次级**：`turn.before`（注入 `promptAdditions`/`materialTexts`/`modelImages` 或 `short_circuit` 短路回复）、`turn.stopping`（返回 `{ action: "continue", prompt, reason? }` 同轮续跑）、`turn.after`（`append`/`replace` 回复）、`turn.committed`（固定后台异步执行，不阻塞提交）。
+  - **步与工具级**：`step.before`（`reject` 或 `appendMessages`/`appendText`）、`request.before`（`block`）、`tool.before`（支持 `matcher` 精确/正则过滤与 `onError: "allow" | "deny"`，可 `allow` / `deny` / `modify` 改写实参并附加提醒）、`tool.after`（改写 `output`/`isError` 或附加 `additionalContexts` 提醒）、`tool.error`（工具失败附加恢复提示）。
+  - **会话级**：`session.event` / `session.startup` / `session.resume` / `session.compact`（返回需注入/压缩后重注入的上下文片段）。
+  - **流程级**：`flow.before`（改输入或短路）、`flow.node.before`（改输入或 `skip` 节点）、`flow.node.after`（改输出或 `overrideRoute` 改路由）、`flow.after`（改最终输出）。
+- **生命周期与隔离**：`PluginAgentHookBridge` 在 Android（`PluginRuntimeModule` + `MioApp`）与服务端（`HeadlessRuntimeModule`）同步监听插件启停、升级、卸载与配置变更并自动注册/注销句柄；所有回调在隔离 V8/Node 沙箱中执行并严格继承该插件声明的 `mio.*` 权限白名单，非 `tool.before(onError="deny")` 的脚本异常均隔离记账并回落放行，不拖垮主对话。

@@ -43,6 +43,7 @@ class GoalSetTool(private val access: GoalAccess) : Tool {
         },
         source = ToolSource.LOCAL,
         group = GOAL_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -68,6 +69,7 @@ class GoalCompleteTool(private val access: GoalAccess) : Tool {
         },
         source = ToolSource.LOCAL,
         group = GOAL_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.WRITE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {

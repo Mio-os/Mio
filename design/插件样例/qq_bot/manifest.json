@@ -1,8 +1,8 @@
 {
   "id": "qq_bot",
   "name": "QQ 官方 Bot",
-  "version": "2.1.0",
-  "description": "QQ 私聊与群聊：逐批回复正文，回发图片和视频成品。",
+  "version": "2.2.1",
+  "description": "QQ 私聊与群聊：逐批回复正文，支持语音识别与占位，回发图片和视频成品。",
   "permissions": [
     "http",
     "ws",
@@ -11,7 +11,8 @@
     "sessions.read",
     "sessions.write",
     "assistants.read",
-    "media.read"
+    "media.read",
+    "voice"
   ],
   "settings": [
     {

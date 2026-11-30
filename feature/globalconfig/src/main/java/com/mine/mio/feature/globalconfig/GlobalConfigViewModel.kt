@@ -70,17 +70,12 @@ class GlobalConfigViewModel(
 
 
     // ---- 上下文压缩 ----
-    // 压缩方式枚举（true = 自动）：存储派生不新增键，切手动 = 触发档归 OFF，切自动 = 关着落默认档。
-    fun onCompressModeSelect(auto: Boolean) = write {
-        if (auto) {
-            it.copy(
-                compressTriggerPercent =
-                    if (it.compressTriggerPercent > 0) it.compressTriggerPercent
-                    else DEFAULT_COMPRESS_TRIGGER_PERCENT,
-            )
-        } else {
-            it.copy(compressTriggerPercent = COMPRESS_TRIGGER_PERCENT_OFF)
-        }
+    // 压缩方式二选一（true = 预压缩，false = 触顶压缩）；兼容旧 0 触发档时自动归一默认触发档。
+    fun onCompressModeSelect(precompact: Boolean) = write {
+        it.copy(
+            compressPrecompact = precompact,
+            compressTriggerPercent = com.mine.mio.core.model.effectiveCompressTriggerPercent(it.compressTriggerPercent),
+        )
     }
 
     fun onCompressTriggerSelect(value: Int) = write { it.copy(compressTriggerPercent = value) }

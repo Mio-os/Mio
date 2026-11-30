@@ -3,9 +3,7 @@ package com.mine.mio.feature.creation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
@@ -24,13 +22,13 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.comfyeditor.ComfyArguments
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.TopLevelPage
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.generation.VideoPhase
 import com.mine.mio.core.domain.generation.VideoTask
 import com.mine.mio.core.domain.repository.MediaImageEntry
 import com.mine.mio.core.domain.repository.MediaRepository
-import com.mine.mio.feature.creation.component.CreationHeaderRow
 import com.mine.mio.feature.creation.component.ImageSourceSheet
 import com.mine.mio.feature.creation.component.RecentCreationItem
 import com.mine.mio.feature.creation.component.RecentWorksHeader
@@ -86,50 +84,54 @@ private fun CreationLibraryContent(
             .sortedByDescending { it.time }
     }
 
-    LazyVerticalStaggeredGrid(
-        columns = StaggeredGridCells.Fixed(2),
-        modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding(),
-        contentPadding = PaddingValues(
-            start = Dimens.pageSideInset,
-            end = Dimens.pageSideInset,
-            top = Dimens.spacingL,
-            bottom = inset + Dimens.spacingL,
-        ),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
-        verticalItemSpacing = Dimens.spacingM,
-    ) {
-        item(span = StaggeredGridItemSpan.FullLine) {
-            CreationHeaderRow()
-        }
-        item(span = StaggeredGridItemSpan.FullLine) {
-            if (video) {
-                videoEditor(video) { video = it }
-            } else {
-                SketchComposer(
-                    state = state,
-                    video = video,
-                    onVideoChange = { video = it },
-                    editPrompt = editPrompt,
-                    openSources = { showSources = true },
-                    generate = generate,
-                    extraFields = state.workflow?.let { graph -> { ComfyArguments(graph, state.fields, editField) } },
-                )
-            }
-        }
-        item(span = StaggeredGridItemSpan.FullLine) {
-            RecentWorksHeader(count = recent.size)
-        }
-        if ((video || state.worksLoaded) && recent.isEmpty()) {
+    TopLevelPage(
+        title = stringResource(R.string.creation_library),
+        bottomOverlayInset = inset,
+        contentScrollable = false,
+        applyHorizontalPadding = false,
+    ) { topInset, bottomInset ->
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = Dimens.pageSideInset,
+                end = Dimens.pageSideInset,
+                top = topInset,
+                bottom = bottomInset,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+            verticalItemSpacing = Dimens.spacingM,
+        ) {
             item(span = StaggeredGridItemSpan.FullLine) {
-                EmptyStateHint(
-                    text = stringResource(if (video) R.string.creation_empty_video_works else R.string.creation_empty_works),
-                    modifier = Modifier.padding(vertical = emptyWorksPaddingV),
-                )
+                if (video) {
+                    videoEditor(video) { video = it }
+                } else {
+                    SketchComposer(
+                        state = state,
+                        video = video,
+                        onVideoChange = { video = it },
+                        editPrompt = editPrompt,
+                        openSources = { showSources = true },
+                        generate = generate,
+                        extraFields = state.workflow?.let { graph -> { ComfyArguments(graph, state.fields, editField) } },
+                    )
+                }
             }
-        }
-        items(recent, key = { it.key }, contentType = { if (it.video == null) "image" else "video" }) { item ->
-            item.image?.let { work(it) }
-            item.video?.let { videoWorkItem(it) }
+            item(span = StaggeredGridItemSpan.FullLine) {
+                RecentWorksHeader(count = recent.size)
+            }
+            if ((video || state.worksLoaded) && recent.isEmpty()) {
+                item(span = StaggeredGridItemSpan.FullLine) {
+                    EmptyStateHint(
+                        text = stringResource(if (video) R.string.creation_empty_video_works else R.string.creation_empty_works),
+                        modifier = Modifier.padding(vertical = emptyWorksPaddingV),
+                    )
+                }
+            }
+            items(recent, key = { it.key }, contentType = { if (it.video == null) "image" else "video" }) { item ->
+                item.image?.let { work(it) }
+                item.video?.let { videoWorkItem(it) }
+            }
         }
     }
     if (showSources) {

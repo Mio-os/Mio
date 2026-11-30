@@ -6,6 +6,7 @@ import com.mine.mio.core.model.ChatStreamRequest
 import com.mine.mio.core.model.NativeBlock
 import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.model.TokenUsage
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -15,8 +16,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 // 三种协议格式共用的 JSON 实例（宽松未知字段）
 internal val streamJson = Json { ignoreUnknownKeys = true }
 
-// 提供商原生格式契约：请求构建 + 流式累积 + 增量/用量解析；OpenAI / Claude / Gemini 各一个实现
-internal interface ChatStreamFormat {
+// 开放提供商原生格式契约：请求构建 + 流式累积 + 增量/用量解析 + 可选协议级多轮续流包装。
+interface ChatStreamFormat {
     // 按提供商原生格式构建 HTTP 请求（含鉴权头与端点路径）
     fun buildRequest(request: ChatStreamRequest): Request
 
@@ -40,10 +41,19 @@ internal interface ChatStreamFormat {
 
     // OpenAI / Gemini 成功终态之后仍可能携带独立用量帧；失败立即收流。
     val readsPastCompletion: Boolean get() = false
+
+    // 协议专属流包装口（如 Claude 内置网页搜索多轮 pause_turn 续跑）；默认直通单次执行。
+    fun wrapStream(
+        request: ChatStreamRequest,
+        executeOnce: (ChatStreamRequest) -> Flow<ChatStreamEvent>,
+    ): Flow<ChatStreamEvent> = executeOnce(request)
+
+    // 当协议自带搜索/多轮专有块收集器时，是否抑制通用主干的默认 nativeBlocks/blockOrder 累积。
+    fun suppressDefaultNativeBlocks(request: ChatStreamRequest): Boolean = false
 }
 
 // 流式 tool_calls 的单次调用累积器（id/name 一次性、arguments 分片拼接）
-internal class ToolCallAcc {
+class ToolCallAcc {
     var id: String? = null
     var name: String? = null
     val arguments = StringBuilder()
@@ -54,7 +64,7 @@ internal class ToolCallAcc {
 }
 
 // 流式专有块累积器（Claude thinking 块：文本 + 签名拼装）
-internal class NativeBlockAcc {
+class NativeBlockAcc {
     var type: String? = null
     val text = StringBuilder()
     var signature: String? = null

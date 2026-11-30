@@ -79,12 +79,6 @@ class RunInterventionViewModel(
         config.editSteps { rows -> rows.map { if (it.id == id) it.copy(step = edit(it.step, config)) else it } }
     }
 
-    fun clearLegacy(phase: RunPhase) = update { config ->
-        config.copy(runInterventions = config.runInterventions.map { stage ->
-            if (stage.phase == phase) stage.copy(actions = emptyList(), materials = emptyList(), result = null) else stage
-        }.filter { it.hasLegacyActions || it.steps.isNotEmpty() })
-    }
-
     internal suspend fun lastExecution(stepId: String): StepExecutionSummary? = withContext(Dispatchers.IO) {
         val session = owner.sessionId ?: return@withContext null
         val events = logs.read(session).filter { it.type == "intervention/step" && it.payload["stepId"]?.jsonPrimitive?.content == stepId }

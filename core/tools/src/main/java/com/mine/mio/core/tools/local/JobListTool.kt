@@ -24,6 +24,7 @@ class JobListTool(private val center: BackgroundJobCenter) : Tool {
         },
         source = ToolSource.LOCAL,
         group = JOB_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {

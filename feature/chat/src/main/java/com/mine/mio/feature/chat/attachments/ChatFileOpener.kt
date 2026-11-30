@@ -1,0 +1,78 @@
+package com.mine.mio.feature.chat.attachments
+
+import android.content.Context
+import android.content.Intent
+import android.webkit.MimeTypeMap
+import android.widget.Toast
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import com.mine.mio.core.domain.repository.NodeFileRepository
+import com.mine.mio.feature.chat.R
+import java.io.File
+import kotlinx.coroutines.launch
+import org.koin.core.context.GlobalContext
+
+// 聊天内置文件阅读页路由桥（由 app 导航壳注入，兼容主聊天与子代理页）。
+val LocalOpenChatFile = staticCompositionLocalOf<((path: String, displayName: String) -> Unit)?> { null }
+
+// 统一聊天文件/交付物打开动作（收口 DeliverableBar / DeliverableCard / DocumentAttachment）：
+// - 文本/源码 → 进内置只读高亮阅读页（ChatFileViewerRoute）；
+// - 二进制 → 经 NodeFileRepository.openLocalCopy 获取本地零拷贝或云端流式缓存句柄，交系统 ACTION_VIEW；
+// - 失败给可读提示，绝不静默吞错。
+@Composable
+internal fun rememberChatFileOpener(): (path: String, displayName: String) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val openInApp = LocalOpenChatFile.current
+    val nodeFiles = remember { GlobalContext.getOrNull()?.getOrNull<NodeFileRepository>() }
+    return remember(context, openInApp, nodeFiles) {
+        { path: String, displayName: String ->
+            scope.launch {
+                val repo = nodeFiles
+                if (repo == null) {
+                    Toast.makeText(context, context.getString(R.string.chat_file_open_failed), Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val stat = cachedAttachmentMetadata(repo.scopeNodeId, path)
+                    ?: runCatching { repo.stat(path) }.getOrNull()?.let {
+                        cacheAttachmentMetadata(repo.scopeNodeId, path, it)
+                    }
+                if (stat == null) {
+                    Toast.makeText(context, context.getString(R.string.chat_file_read_failed), Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                if (stat.isText && openInApp != null) {
+                    openInApp(path, displayName.ifBlank { stat.name })
+                    return@launch
+                }
+                val localFile = runCatching { repo.openLocalCopy(path) }.getOrNull()
+                if (localFile == null) {
+                    Toast.makeText(context, context.getString(R.string.chat_file_open_failed), Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                if (!launchExternalFileViewer(context, localFile, stat.mimeType)) {
+                    Toast.makeText(context, context.getString(R.string.chat_file_no_external_app), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+}
+
+internal fun launchExternalFileViewer(
+    context: Context,
+    file: File,
+    mimeHint: String? = null,
+): Boolean = runCatching {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    val mime = mimeHint?.takeIf { it.isNotBlank() && it != "application/octet-stream" }
+        ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
+        ?: "*/*"
+    val intent = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(uri, mime)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(intent, null))
+}.isSuccess

@@ -261,4 +261,10 @@ internal class RemoteAttachmentRepository(
             "/attachments/sweep",
             SweepOrphansRequestDto(keepYoungerThanMs),
         ).deleted
+
+    override suspend fun storeDocument(fileName: String, input: InputStream): com.mine.mio.core.model.StoredDocument? =
+        client.postStreamForJson("/attachments/documents/upload?name=${enc(fileName)}", input)
+
+    override suspend fun listDocuments(): List<com.mine.mio.core.model.StoredDocument> =
+        client.get("/attachments/documents")
 }

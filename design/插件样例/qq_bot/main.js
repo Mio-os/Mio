@@ -1,11 +1,13 @@
-// QQ 官方 Bot 插件 v2.1.0（现代异步 V8 沙箱，基于 Mio 通用 WebSocket + HTTP + Media 宿主 API）
+// QQ 官方 Bot 插件 v2.2.1（现代异步 V8 沙箱，基于 Mio 通用 WebSocket + HTTP + Media + Voice 宿主 API）
 // - on_start：换取 AccessToken → 请求 /gateway → 建立 mio.ws 长连接
-// - on_event：处理 QQ Gateway 握手（Hello/Identify/Resume/READY）、私聊/群聊 @/全量消息（含图片与附件）、
+// - on_event：处理 QQ Gateway 握手（Hello/Identify/Resume/READY）、私聊/群聊 @/全量消息（含图片、语音识别/占位与附件）、
 //   好友与群生命周期事件，以及 output.ready 正文批次和图片/视频成品回发。
 // - on_poll：定时发送 op=1 心跳、检测断连自动重连并刷新临期 AccessToken
 
 const INTENT_GROUP_AND_C2C = 33554432; // 1 << 25
 const MAX_TEXT_LEN = 1800;
+const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+const TOKEN_REFRESH_LEAD_MS = 55 * 1000; // 对齐 QQ 官方 ≤60s 换新窗口，避免提前拉到旧 token
 const NO_REPLY_MARKER = "NO_REPLY";
 const KV_TOKEN = "qq_token_v1";
 const KV_WS_STATE = "qq_ws_state_v1";
@@ -41,7 +43,14 @@ async function getConfig() {
 async function ensureAccessToken(cfg, forceRefresh) {
   const cached = await mio.kv.getJson(KV_TOKEN, null);
   const now = nowMs();
-  if (!forceRefresh && cached && cached.appId === cfg.appId && cached.token && cached.expiresAt > now + 300000) {
+  const cacheMatches = Boolean(
+    cached &&
+    cached.appId === cfg.appId &&
+    cached.tokenUrl === cfg.tokenUrl &&
+    cached.token &&
+    typeof cached.expiresAt === "number",
+  );
+  if (!forceRefresh && cacheMatches && cached.expiresAt > now + TOKEN_REFRESH_LEAD_MS) {
     return cached.token;
   }
   const res = await mio.http.request({
@@ -57,37 +66,57 @@ async function ensureAccessToken(cfg, forceRefresh) {
     const msg = data?.message || `HTTP ${res.status}`;
     throw new Error(`获取 QQ AccessToken 失败：${msg}`);
   }
-  let ttlSec = parseInt(data.expires_in, 10);
-  if (!ttlSec || ttlSec < 120) ttlSec = 7200;
+  const nextToken = String(data.access_token);
+  let ttlSec = Number(data.expires_in);
+  if (!Number.isFinite(ttlSec) || ttlSec <= 0) ttlSec = 7200;
+  let expiresAt = now + ttlSec * 1000;
+  if (!forceRefresh && cacheMatches && cached.token === nextToken) {
+    expiresAt = Math.min(cached.expiresAt, expiresAt);
+  }
   await mio.kv.setJson(KV_TOKEN, {
     appId: cfg.appId,
-    token: String(data.access_token),
-    expiresAt: now + ttlSec * 1000,
+    tokenUrl: cfg.tokenUrl,
+    token: nextToken,
+    expiresAt,
   });
-  return String(data.access_token);
+  return nextToken;
+}
+
+function isAuthFailure(status, parsed) {
+  if (status === 401) return true;
+  const code = parsed?.code;
+  return code === 11242 || code === 11243 || code === 11244;
 }
 
 async function qqApiCall(cfg, method, path, payload, timeoutMs) {
-  const token = await ensureAccessToken(cfg, false);
-  const res = await mio.http.request({
-    url: cfg.apiBase + path,
-    method,
-    headers: {
-      Authorization: `QQBot ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: payload !== undefined ? JSON.stringify(payload) : null,
-    timeoutMs: timeoutMs || 20000,
-  });
-  let parsed = null;
-  try { parsed = JSON.parse(res.body); } catch (_) {}
-  if (!res.ok || (typeof parsed?.code === "number" && parsed.code !== 0)) {
-    const detail = parsed?.message
-      ? `${parsed.message}${parsed.code ? ` (code=${parsed.code})` : ""}`
-      : `HTTP ${res.status}`;
-    throw new Error(`QQ API ${path} 失败：${detail}`);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const token = await ensureAccessToken(cfg, attempt > 0);
+    const res = await mio.http.request({
+      url: cfg.apiBase + path,
+      method,
+      headers: {
+        Authorization: `QQBot ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: payload !== undefined ? JSON.stringify(payload) : null,
+      timeoutMs: timeoutMs || 20000,
+    });
+    let parsed = null;
+    try { parsed = JSON.parse(res.body); } catch (_) {}
+    if (attempt === 0 && isAuthFailure(res.status, parsed)) {
+      await mio.log.warn(`QQ API ${path} 鉴权失效（HTTP ${res.status}${parsed?.code ? `, code=${parsed.code}` : ""}），强制刷新 AccessToken 后重试`);
+      await mio.kv.setJson(KV_TOKEN, null);
+      continue;
+    }
+    if (!res.ok || (typeof parsed?.code === "number" && parsed.code !== 0)) {
+      const detail = parsed?.message
+        ? `${parsed.message}${parsed.code ? ` (code=${parsed.code})` : ""}`
+        : `HTTP ${res.status}`;
+      throw new Error(`QQ API ${path} 失败：${detail}`);
+    }
+    return parsed || {};
   }
-  return parsed || {};
+  throw new Error(`QQ API ${path} 失败：鉴权重试耗尽`);
 }
 
 async function loadLastSeq() {
@@ -452,7 +481,128 @@ function isImageAttachment(att) {
   return /\.(png|jpe?g|gif|webp|bmp)$/.test(name);
 }
 
-function extractAttachments(d) {
+function isAudioAttachment(att, url) {
+  const ct = trimStr(att?.content_type).toLowerCase();
+  if (ct === "voice" || ct.startsWith("audio/") || ct.includes("silk") || ct.includes("amr")) return true;
+  const name = trimStr(att?.filename).toLowerCase();
+  const path = trimStr(url).split(/[?#]/)[0].toLowerCase();
+  return /\.(silk|slk|amr|ogg|oga|opus|wav|mp3|m4a|aac|flac|webm)$/.test(name) ||
+    /\.(silk|slk|amr|ogg|oga|opus|wav|mp3|m4a|aac|flac|webm)$/.test(path);
+}
+
+function sanitizeErrorReason(err) {
+  const raw = trimStr(err?.message || err || "未知错误").replace(/\s+/g, " ");
+  return raw.length > 140 ? `${raw.slice(0, 140)}…` : raw;
+}
+
+function formatQqAudioPlaceholder(label, reason, parsed) {
+  const tag = label ? `语音消息（${label}）` : "语音消息";
+  if (parsed) return `[${tag}·已解析占位：${reason}]`;
+  return `[${tag}·未解析占位：这是一段未解析的音频内容，原因：${reason}]`;
+}
+
+function detectAudioMagic(base64Str) {
+  const head = trimStr(base64Str).slice(0, 24);
+  if (!head) return "";
+  if (head.startsWith("AiMhU0lMS19WMw") || head.startsWith("IyFTSUxLX1Yz")) return "silk";
+  if (head.startsWith("IyFBTVI")) return "amr";
+  if (head.startsWith("T2dnUw")) return "ogg";
+  if (head.startsWith("UklGR")) return "wav";
+  if (head.startsWith("SUQz") || head.startsWith("//s") || head.startsWith("/+")) return "mp3";
+  if (head.startsWith("ZkxhQw")) return "flac";
+  return "";
+}
+
+function inferQqAudioFileName(att, url, magicExt) {
+  const pickExt = (s) => {
+    const m = /\.([a-z0-9]{2,5})$/i.exec(trimStr(s).split(/[?#]/)[0]);
+    return m ? m[1].toLowerCase() : "";
+  };
+  const name = trimStr(att?.filename);
+  const nameExt = pickExt(name);
+  if (magicExt && (!nameExt || (nameExt === "amr" && magicExt === "silk"))) {
+    return name ? `${name.replace(/\.[^.]+$/, "")}.${magicExt}` : `voice.${magicExt}`;
+  }
+  if (name && nameExt) return name;
+  const urlExt = pickExt(url);
+  if (urlExt) return name ? `${name}.${urlExt}` : `voice.${urlExt}`;
+  const ct = trimStr(att?.content_type).toLowerCase();
+  let ext = magicExt || "";
+  if (!ext) {
+    if (ct.includes("silk")) ext = "silk";
+    else if (ct.includes("amr")) ext = "amr";
+    else if (ct.includes("ogg") || ct.includes("opus")) ext = "ogg";
+    else if (ct.includes("mpeg") || ct.includes("mp3")) ext = "mp3";
+    else if (ct.includes("wav")) ext = "wav";
+    else if (ct.includes("m4a") || ct.includes("mp4") || ct.includes("aac")) ext = "m4a";
+    else if (ct.includes("flac")) ext = "flac";
+  }
+  return ext ? (name ? `${name}.${ext}` : `voice.${ext}`) : (name || "voice.amr");
+}
+
+async function checkAsrAvailability() {
+  if (typeof mio.voice?.asr !== "function") {
+    return { ready: false, reason: "插件未启用语音识别（voice）权限" };
+  }
+  if (typeof mio.voice?.profiles === "function") {
+    try {
+      const profiles = await mio.voice.profiles();
+      const list = Array.isArray(profiles) ? profiles : [];
+      const asrList = list.filter((p) => String(p?.kind || "").toLowerCase() === "asr");
+      if (asrList.length === 0) {
+        return { ready: false, reason: "当前未配置语音转文字（ASR）API" };
+      }
+      if (!asrList.some((p) => Boolean(p?.ready))) {
+        return { ready: false, reason: "当前语音转文字（ASR）API 配置不完整或未就绪" };
+      }
+    } catch (e) {
+      await mio.log.warn(`查询语音配置失败：${e.message}`);
+    }
+  }
+  return { ready: true, reason: "" };
+}
+
+async function transcribeQqAudio(att, url) {
+  const label = trimStr(att?.filename);
+  const availability = await checkAsrAvailability();
+  if (!availability.ready) {
+    return formatQqAudioPlaceholder(label, availability.reason, false);
+  }
+  const size = Number(att?.size || 0);
+  if (size > MAX_AUDIO_BYTES) {
+    return formatQqAudioPlaceholder(label, "音频体积超过 10MB 限制", false);
+  }
+  let magicExt = "";
+  try {
+    const audioRes = await mio.http.request({
+      url,
+      method: "GET",
+      responseType: "base64",
+      timeoutMs: 30000,
+    });
+    if (!audioRes?.ok || !audioRes.body) {
+      return formatQqAudioPlaceholder(label, `音频下载失败（HTTP ${audioRes?.status || "异常"}）`, false);
+    }
+    magicExt = detectAudioMagic(audioRes.body);
+    const fileName = inferQqAudioFileName(att, url, magicExt);
+    const asrRes = await mio.voice.asr(audioRes.body, { fileName });
+    const transcript = trimStr(asrRes?.text);
+    if (!transcript) {
+      return formatQqAudioPlaceholder(label, "已完成转写但未识别到有效人声", true);
+    }
+    return `[语音转文字] ${transcript}`;
+  } catch (e) {
+    const rawReason = sanitizeErrorReason(e);
+    const isSilk = magicExt === "silk" || /\.silk$/i.test(label) || trimStr(att?.content_type).toLowerCase().includes("silk");
+    const reason = isSilk
+      ? `QQ SILK 语音格式暂不被当前语音识别 API 支持（${rawReason}）`
+      : `语音转文字失败（${rawReason}）`;
+    await mio.log.warn(`QQ 语音识别失败：${reason}`);
+    return formatQqAudioPlaceholder(label, reason, false);
+  }
+}
+
+async function extractAttachments(d) {
   const list = Array.isArray(d?.attachments) ? d.attachments : [];
   const images = [];
   const notes = [];
@@ -461,6 +611,8 @@ function extractAttachments(d) {
     if (!url) continue;
     if (isImageAttachment(att)) {
       images.push(url);
+    } else if (isAudioAttachment(att, url)) {
+      notes.push(await transcribeQqAudio(att, url));
     } else {
       const label = trimStr(att?.filename) || trimStr(att?.content_type) || "文件";
       const ct = trimStr(att?.content_type);
@@ -510,7 +662,7 @@ async function handleLifecycleEvent(cfg, t, d, eventId) {
   if (t === "FRIEND_ADD") {
     const openid = trimStr(d.openid);
     if (openid && isAllowed(cfg, openid, openid)) {
-      await sendEventWelcome(cfg, "c2c", openid, eventId, "你好，已连接 Mio，直接发消息或图片即可对话。");
+      await sendEventWelcome(cfg, "c2c", openid, eventId, "你好，已连接 Mio，直接发文字、图片或语音即可对话。");
     }
     return true;
   }
@@ -522,7 +674,7 @@ async function handleLifecycleEvent(cfg, t, d, eventId) {
   if (t === "GROUP_ADD_ROBOT") {
     const gid = trimStr(d.group_openid);
     if (gid && isAllowed(cfg, gid, "")) {
-      await sendEventWelcome(cfg, "group", gid, eventId, "已加入本群，@我 即可与 Mio 对话（支持文字与图片）。");
+      await sendEventWelcome(cfg, "group", gid, eventId, "已加入本群，@我 即可与 Mio 对话（支持文字、图片与语音）。");
     }
     return true;
   }
@@ -587,6 +739,7 @@ async function handleGatewayMessage(cfg, rawText) {
 
   if (pkt.op === 9) {
     await mio.ws.close(1000, "invalid_session", "qq_gateway");
+    await ensureAccessToken(cfg, true);
     await connectGateway(cfg, false);
     return;
   }
@@ -614,7 +767,7 @@ async function handleGatewayMessage(cfg, rawText) {
     const inputKey = msgId ? JSON.stringify([kind, targetId, msgId]) : null;
     if (inputKey && (await loadDeliveryStore()).inputs[inputKey]) return;
     let text = cleanContent(d.content);
-    const parsedAtt = extractAttachments(d);
+    const parsedAtt = await extractAttachments(d);
     if (parsedAtt.notes.length > 0) {
       text = text ? `${text}\n${parsedAtt.notes.join("\n")}` : parsedAtt.notes.join("\n");
     }

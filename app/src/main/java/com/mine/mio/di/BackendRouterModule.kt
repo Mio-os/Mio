@@ -1,11 +1,16 @@
 package com.mine.mio.di
 
+import com.mine.mio.core.automation.engine.AutomationDeliverBus
+import com.mine.mio.core.automation.engine.AutomationOrchestrator
 import com.mine.mio.core.backup.DataBackupRepositoryImpl
 import com.mine.mio.core.domain.ChatSelection
+import com.mine.mio.core.domain.automation.AutomationResultNotices
+import com.mine.mio.core.domain.automation.ManualAutomation
 import com.mine.mio.core.domain.generation.ComfyDefinitions
 import com.mine.mio.core.domain.generation.ComfyImageJobs
 import com.mine.mio.core.domain.generation.ComfyProfileTest
 import com.mine.mio.core.domain.generation.VideoGenerationService
+import com.mine.mio.core.domain.remote.LocalNodeServerController
 import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.AdvancedImageGenerationRepository
 import com.mine.mio.core.domain.repository.AdvancedImageProfileRepository
@@ -29,6 +34,7 @@ import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.NetworkLogRepository
+import com.mine.mio.core.domain.repository.NodeFileRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.RegexGroupRepository
@@ -77,6 +83,8 @@ import com.mine.mio.core.remote.SwitchableAsrRepository
 import com.mine.mio.core.remote.SwitchableAssistantRepository
 import com.mine.mio.core.remote.SwitchableAttachmentRepository
 import com.mine.mio.core.remote.SwitchableAutomationRepository
+import com.mine.mio.core.remote.SwitchableAutomationResultNotices
+import com.mine.mio.core.remote.SwitchableManualAutomation
 import com.mine.mio.core.remote.SwitchableChatStreamRepository
 import com.mine.mio.core.remote.SwitchableComfyDefinitions
 import com.mine.mio.core.remote.SwitchableComfyImageJobs
@@ -96,6 +104,7 @@ import com.mine.mio.core.remote.SwitchableMemoryRepository
 import com.mine.mio.core.remote.SwitchableMessageRepository
 import com.mine.mio.core.remote.SwitchableModelRepository
 import com.mine.mio.core.remote.SwitchableNetworkLogRepository
+import com.mine.mio.core.remote.SwitchableNodeFileRepository
 import com.mine.mio.core.remote.SwitchablePluginRuntimeStatusProvider
 import com.mine.mio.core.remote.SwitchablePluginStore
 import com.mine.mio.core.remote.SwitchablePresetRepository
@@ -136,6 +145,7 @@ import com.mine.mio.core.repository.FlowRepositoryImpl
 import com.mine.mio.core.repository.McpServerRepositoryImpl
 import com.mine.mio.core.repository.MessageRepositoryImpl
 import com.mine.mio.core.repository.ModelRepositoryImpl
+import com.mine.mio.core.repository.NodeFileRepositoryImpl
 import com.mine.mio.core.repository.PresetRepositoryImpl
 import com.mine.mio.core.repository.ProviderRepositoryImpl
 import com.mine.mio.core.repository.RegexGroupRepositoryImpl
@@ -162,6 +172,8 @@ import com.mine.mio.core.session.FileSessionLogSource
 import com.mine.mio.core.skill.SkillRepositoryImpl
 import com.mine.mio.core.workenv.WorkEnvFileRepositoryImpl
 import com.mine.mio.core.workenv.WorkEnvRepositoryImpl
+import com.mine.mio.server.LocalNodeServerConfigStore
+import com.mine.mio.server.LocalNodeServerControllerImpl
 import java.io.File
 import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
@@ -174,6 +186,14 @@ internal val backendRouterModule = module {
     single<ServerNodeStore> {
         val dir = androidContext().noBackupFilesDir
         EncryptedFileServerNodeStore(File(dir, "server_nodes.json"), get())
+    }
+    single {
+        val ctx = androidContext()
+        LocalNodeServerConfigStore(
+            configFile = LocalNodeServerConfigStore.configFile(ctx),
+            statusFile = LocalNodeServerConfigStore.statusFile(ctx),
+            cipher = get(),
+        )
     }
     single {
         val koin = getKoin()
@@ -212,6 +232,8 @@ internal val backendRouterModule = module {
                 flows = koin.get<FlowRepositoryImpl>(),
                 flowExecutions = koin.get<FlowExecutionRepositoryImpl>(),
                 automations = koin.get<AutomationRepositoryImpl>(),
+                manualAutomation = koin.get<AutomationOrchestrator>(),
+                automationResultNotices = koin.get<AutomationDeliverBus>(),
                 media = koin.get<MediaRepository>(named("local_backend")),
                 usageStats = koin.get<UsageStatsRepositoryImpl>(),
                 storageStats = koin.get<StorageStatsRepositoryImpl>(),
@@ -221,6 +243,7 @@ internal val backendRouterModule = module {
                 dataBackup = koin.get<DataBackupRepositoryImpl>(),
                 storageCleaner = koin.get<StorageCleanerRepositoryImpl>(),
                 attachments = koin.get<AttachmentRepositoryImpl>(),
+                nodeFiles = koin.get<NodeFileRepositoryImpl>(),
                 toolSettings = koin.get<ToolSettingsRepositoryImpl>(),
                 toolDescriptions = koin.get<ToolDescriptionRepositoryImpl>(),
                 webSearchSettings = koin.get<WebSearchSettingsRepository>(named("local_backend")),
@@ -254,9 +277,18 @@ internal val backendRouterModule = module {
                     .getOrDefault("")
                 koin.get<ChatSelection>().reloadFrom(active.selection.startupSnapshot(), fallbackAssistant)
             },
+            loopbackServerProfileProvider = {
+                val cfg = koin.get<LocalNodeServerConfigStore>().readOrInit()
+                if (cfg.mode.isServer) cfg.toLoopbackProfile() else null
+            },
         )
     }
     single<ServerNodesController> { ServerNodesControllerImpl(get()) }
+    single {
+        val ctx = androidContext()
+        LocalNodeServerControllerImpl(ctx, get(), get())
+    }
+    single<LocalNodeServerController> { get<LocalNodeServerControllerImpl>() }
 
     single<ProviderRepository> { SwitchableProviderRepository(get()) }
     single<ModelRepository> { SwitchableModelRepository(get()) }
@@ -289,6 +321,8 @@ internal val backendRouterModule = module {
     single<FlowRepository> { SwitchableFlowRepository(get()) }
     single<FlowExecutionRepository> { SwitchableFlowExecutionRepository(get()) }
     single<AutomationRepository> { SwitchableAutomationRepository(get()) }
+    single<ManualAutomation> { SwitchableManualAutomation(get()) }
+    single<AutomationResultNotices> { SwitchableAutomationResultNotices(get()) }
     single<MediaRepository> { SwitchableMediaRepository(get()) }
     single<UsageStatsRepository> { SwitchableUsageStatsRepository(get()) }
     single<StorageStatsRepository> { SwitchableStorageStatsRepository(get()) }
@@ -298,6 +332,7 @@ internal val backendRouterModule = module {
     single<DataBackupRepository> { SwitchableDataBackupRepository(get()) }
     single<StorageCleanerRepository> { SwitchableStorageCleanerRepository(get()) }
     single<AttachmentRepository> { SwitchableAttachmentRepository(get()) }
+    single<NodeFileRepository> { SwitchableNodeFileRepository(get()) }
     single<ToolSettingsRepository> { SwitchableToolSettingsRepository(get()) }
     single<ToolDescriptionRepository> { SwitchableToolDescriptionRepository(get()) }
     single<WebSearchSettingsRepository> { SwitchableWebSearchSettingsRepository(get()) }

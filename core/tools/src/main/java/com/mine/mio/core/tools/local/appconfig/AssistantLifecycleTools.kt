@@ -15,6 +15,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // appconfig·助手生命周期三件：delete / copy / card_import。
 // 三者都调 UI 同一个 domain 用例（AssistantDeletion / AssistantRepository.copy / AssistantCardImport），
@@ -45,6 +46,7 @@ class AssistantDeleteTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -52,8 +54,8 @@ class AssistantDeleteTool(private val deps: AppConfigDeps) : Tool {
             ?: return ToolResultContent("❌ 找不到助手（id 不对，或当前没有选中的助手）。", isError = true)
         if (target.id == SYSTEM_ASSISTANT_ID) return ToolResultContent("❌ 系统代理不可删除。", isError = true)
         // 影响面先算（会话 id 列表在删之前取，删后 FK 级联就查不到了）
-        val sessionIds = runCatching { deps.sessions.sessionIdsOfAssistant(target.id) }.getOrDefault(emptyList())
-        return runCatching { deps.deleteAssistant(target.id) }.fold(
+        val sessionIds = runSuspendCatching { deps.sessions.sessionIdsOfAssistant(target.id) }.getOrDefault(emptyList())
+        return runSuspendCatching { deps.deleteAssistant(target.id) }.fold(
             onSuccess = {
                 ToolResultContent(
                     "✅ 已删除助手 ${target.id}（${target.name}）" +
@@ -90,13 +92,14 @@ class AssistantCopyTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val id = arguments.strOrNull("assistant_id")
             ?: return ToolResultContent("❌ 缺少 assistant_id。", isError = true)
         if (deps.assistants.getById(id) == null) return ToolResultContent("❌ 助手不存在（$id）。", isError = true)
-        return runCatching { deps.assistants.copy(id) }.fold(
+        return runSuspendCatching { deps.assistants.copy(id) }.fold(
             onSuccess = { copy ->
                 if (copy == null) ToolResultContent("❌ 复制失败（源助手读取不到）。", isError = true)
                 else ToolResultContent("✅ 已复制为 ${copy.id}（${copy.name}）。私有世界书/正则需要另行创建或复制。")
@@ -128,19 +131,20 @@ class AssistantCardImportTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val text = arguments.strOrNull("card_json")
             ?: return ToolResultContent("❌ 缺少 card_json（角色卡 JSON 全文）。", isError = true)
-        val parsed = runCatching { CharacterCardJsonParser.parse("card.json", text.toByteArray()) }.getOrElse {
+        val parsed = runSuspendCatching { CharacterCardJsonParser.parse("card.json", text.toByteArray()) }.getOrElse {
             return ToolResultContent("❌ 角色卡解析失败：${it.message}", isError = true)
         }
         val modelId = arguments.strOrNull("model_id") ?: defaultModelId(call)
         if (modelId.isNotBlank() && deps.models.getById(modelId) == null) {
             return ToolResultContent("❌ 模型不存在（$modelId）。", isError = true)
         }
-        return runCatching { deps.cardImport.import(parsed, modelId) }.fold(
+        return runSuspendCatching { deps.cardImport.import(parsed, modelId) }.fold(
             onSuccess = { newId ->
                 ToolResultContent(
                     "✅ 已从角色卡导入助手 $newId" +

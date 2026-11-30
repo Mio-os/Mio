@@ -112,6 +112,7 @@ class VideoEntrypointsTest {
                 val graph = koinApplication {
                     androidContext(context)
                     modules(repositoryModule, module {
+                        single<VideoProfileRepository>(org.koin.core.qualifier.named("local_backend")) { profiles }
                         single<VideoProfileRepository> { profiles }
                         single<OkHttpClient> {
                             val (ssl, trust) = ImageTestServer.tls

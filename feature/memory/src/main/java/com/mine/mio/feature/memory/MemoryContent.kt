@@ -1,5 +1,6 @@
 package com.mine.mio.feature.memory
 
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -7,12 +8,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryFile
+import com.mine.mio.feature.memory.component.MemoryExtractionSettingsSheet
 import com.mine.mio.feature.memory.component.MemoryFileActionSheet
 import com.mine.mio.feature.memory.component.MemoryTabBody
 
@@ -34,10 +38,15 @@ internal fun AssistantMemoryContent(
     // 删除确认后回薄壳（VM 直删当前绑定域）；三点与两级弹窗状态留在本体（三级共用）
     onDeleteFile: (MemoryFile) -> Unit = {},
     loaded: Boolean = true,
+    extractionSettings: MemoryExtractionSettingsUiState? = null,
+    onAutoExtractToggle: (Boolean) -> Unit = {},
+    onExtractModelSelect: (String) -> Unit = {},
+    onExtractPresetSelect: (String) -> Unit = {},
 ) {
-    // 三点动作弹层 / 删除确认弹窗的目标（行三点 → 弹层 → 确认）
+    // 三点动作弹层 / 删除确认弹窗 / 自动提取配置弹层状态留在本体（三级共用）
     var menuFor by remember { mutableStateOf<MemoryFile?>(null) }
     var confirmFor by remember { mutableStateOf<MemoryFile?>(null) }
+    var showExtractionSettings by remember { mutableStateOf(false) }
 
     SettingsTabsPage(
         title = title,
@@ -49,8 +58,21 @@ internal fun AssistantMemoryContent(
         selectedTab = tab,
         onTabSelect = onTabSelect,
         topBarActions = {
+            if (extractionSettings != null) {
+                IconButton(onClick = { showExtractionSettings = true }) {
+                    Icon(
+                        AppIcons.Settings_Config,
+                        contentDescription = stringResource(R.string.memory_extract_title),
+                        modifier = Modifier.size(Dimens.iconMedium),
+                    )
+                }
+            }
             IconButton(onClick = onAddFile) {
-                Icon(AppIcons.Add, contentDescription = stringResource(R.string.memory_tab_add_file))
+                Icon(
+                    AppIcons.Add,
+                    contentDescription = stringResource(R.string.memory_tab_add_file),
+                    modifier = Modifier.size(Dimens.iconMedium),
+                )
             }
         },
     ) { animatedTab ->
@@ -85,6 +107,15 @@ internal fun AssistantMemoryContent(
                 onDeleteFile(target)
                 confirmFor = null
             },
+        )
+    }
+    if (showExtractionSettings && extractionSettings != null) {
+        MemoryExtractionSettingsSheet(
+            state = extractionSettings,
+            onAutoExtractToggle = onAutoExtractToggle,
+            onModelSelect = onExtractModelSelect,
+            onPresetSelect = onExtractPresetSelect,
+            onDismiss = { showExtractionSettings = false },
         )
     }
 }

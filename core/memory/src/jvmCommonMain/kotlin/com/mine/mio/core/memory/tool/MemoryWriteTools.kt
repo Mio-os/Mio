@@ -31,11 +31,8 @@ class MemoryWriteTool internal constructor(
 
     override val definition = ToolDefinition(
         name = "memory_write",
-        description = "新建或整体覆盖一份记忆文件。name = 简洁主题词（中文优先，同一主题合并进已有文件别另起新名）。" +
-            "scope = 级（隔离范围）：\"assistant\" = 当前角色自己的记忆〔缺省〕/ \"session\" = 所属主会话的共享记忆" +
-            " / \"global\" = 用户全局记忆〔所有角色可见〕。category = 栏（记什么）：\"comprehensive\" = 综合记忆〔缺省，" +
-            "剧情/设定/关系/事件，什么都可记〕/ \"profile\" = 用户画像〔只记用户本人的事实〕。" +
-            "if_version 传最近一次读到的 version（新建传 \"new\"）。用于用户明确保存或已启动的整理任务。",
+        description = "新建或整体覆写一份长期记忆文件（用于用户明确要求保存或已启动的整理任务；局部修改请用 memory_edit）。" +
+            "name 用简洁主题词，同一主题合并进已有文件别另起新名；scope / category / if_version 见参数说明。",
         inputSchema = writeSchema(
             extra = {
                 put("content", buildJsonObject {
@@ -50,6 +47,7 @@ class MemoryWriteTool internal constructor(
         ),
         source = ToolSource.LOCAL,
         group = MEMORY_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
@@ -94,6 +92,7 @@ class MemoryEditTool internal constructor(
         ),
         source = ToolSource.LOCAL,
         group = MEMORY_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.WRITE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {
@@ -131,6 +130,7 @@ class MemoryDeleteTool internal constructor(
         ),
         source = ToolSource.LOCAL,
         group = MEMORY_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: com.mine.mio.core.domain.tool.ToolCallContext): ToolResultContent = withContext(Dispatchers.IO) {

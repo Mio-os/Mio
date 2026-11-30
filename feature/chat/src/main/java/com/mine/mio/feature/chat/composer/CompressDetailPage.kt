@@ -1,6 +1,9 @@
 package com.mine.mio.feature.chat.composer
 
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -11,85 +14,154 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.mio.core.designsystem.component.EditorTextField
-import com.mine.mio.core.designsystem.component.SheetDetailSection
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.CompressWheels
+import com.mine.mio.core.designsystem.component.ValuePill
+import com.mine.mio.core.designsystem.component.WheelSheet
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.model.COMPRESS_KEEP_PERCENT_MAX
-import com.mine.mio.core.model.COMPRESS_KEEP_PERCENT_MIN
-import com.mine.mio.core.model.COMPRESS_RATIO_MAX
-import com.mine.mio.core.model.COMPRESS_RATIO_MIN
 import com.mine.mio.core.model.DEFAULT_COMPRESS_KEEP_PERCENT
 import com.mine.mio.core.model.DEFAULT_COMPRESS_RATIO
+import com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
+import com.mine.mio.core.model.effectiveCompressTriggerPercent
 import com.mine.mio.feature.chat.R
 
-// 取值范围口径在 core:model（各配置面共用同一常量，不得自写数字）
-private val CompressRatioRange = COMPRESS_RATIO_MIN..COMPRESS_RATIO_MAX
-private val CompressKeepRange = COMPRESS_KEEP_PERCENT_MIN..COMPRESS_KEEP_PERCENT_MAX
+private val compressActionHorizontalStart = 12.dp
+private val compressActionHorizontalEnd = 2.dp
+private val compressActionVertical = 4.dp
 
-// 会话压缩页负责压缩参数和手动压缩。
+private enum class SessionCompressPicker { Mode, Trigger, Keep, Ratio }
+
+// 会话压缩页：与全局配置统一使用 CardGroup + ValuePill + WheelSheet（压缩方式 / 触发比例 / 保留比例 / 压缩比），
+// 并在右侧提供立即压缩触发入口（留空压缩模型时默认复用当前聊天模型）。
 @Composable
 internal fun CompressDetailBody(
-    ratio: Int,
+    precompact: Boolean,
+    triggerPercent: Int,
     keepPercent: Int,
-    modelReady: Boolean,
-    onParamsChange: (Int, Int) -> Unit,
+    ratio: Int,
+    onPrecompactChange: (Boolean) -> Unit,
+    onTriggerChange: (Int) -> Unit,
+    onKeepChange: (Int) -> Unit,
+    onRatioChange: (Int) -> Unit,
     onCompressNow: () -> Unit,
 ) {
-    var ratioText by remember(ratio) { mutableStateOf(ratio.toString()) }
-    var keepText by remember(keepPercent) { mutableStateOf(keepPercent.toString()) }
-    val rangeError = stringResource(R.string.chat_config_compress_field_out_of_range)
-    SheetDetailSection(title = stringResource(R.string.chat_config_section_params)) {
-        EditorTextField(
-            label = stringResource(R.string.chat_config_compress_ratio_label),
-            value = ratioText,
-            onValueChange = {
-                ratioText = it.filter { c -> c.isDigit() }
-                commitCompress(ratioText, keepText, onParamsChange)
+    var openPicker by remember { mutableStateOf<SessionCompressPicker?>(null) }
+    val effectiveTrigger = effectiveCompressTriggerPercent(triggerPercent)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+    ) {
+        CardGroup(
+            title = { Text(stringResource(R.string.chat_config_section_params)) },
+            titleAction = {
+                TextButton(
+                    onClick = onCompressNow,
+                    contentPadding = PaddingValues(
+                        start = compressActionHorizontalStart,
+                        end = compressActionHorizontalEnd,
+                        top = compressActionVertical,
+                        bottom = compressActionVertical,
+                    ),
+                ) {
+                    Text(stringResource(R.string.chat_config_compress_now))
+                }
             },
-            keyboardType = KeyboardType.Number,
-            isError = compressError(ratioText, CompressRatioRange, rangeError) != null,
-            supportingText = compressError(ratioText, CompressRatioRange, rangeError).orEmpty(),
-        )
-        EditorTextField(
-            label = stringResource(R.string.chat_config_compress_keep_label),
-            value = keepText,
-            onValueChange = {
-                keepText = it.filter { c -> c.isDigit() }
-                commitCompress(ratioText, keepText, onParamsChange)
-            },
-            keyboardType = KeyboardType.Number,
-            isError = compressError(keepText, CompressKeepRange, rangeError) != null,
-            supportingText = compressError(keepText, CompressKeepRange, rangeError).orEmpty(),
-        )
-        if (!modelReady) {
-            Text(
-                text = stringResource(R.string.chat_config_compress_model_required),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.textColors.danger,
+        ) {
+            item(
+                onClick = { openPicker = SessionCompressPicker.Mode },
+                headlineContent = { Text(stringResource(R.string.chat_config_compress_mode)) },
+                trailingContent = {
+                    ValuePill(
+                        text = stringResource(
+                            if (precompact) R.string.chat_config_compress_mode_precompact
+                            else R.string.chat_config_compress_mode_threshold,
+                        ),
+                    )
+                },
+            )
+            item(
+                onClick = { openPicker = SessionCompressPicker.Trigger },
+                headlineContent = { Text(stringResource(R.string.chat_config_compress_trigger_label)) },
+                trailingContent = { ValuePill(text = "$effectiveTrigger%") },
+            )
+            item(
+                onClick = { openPicker = SessionCompressPicker.Keep },
+                headlineContent = { Text(stringResource(R.string.chat_config_compress_keep_label)) },
+                trailingContent = { ValuePill(text = "$keepPercent%") },
+            )
+            item(
+                onClick = { openPicker = SessionCompressPicker.Ratio },
+                headlineContent = { Text(stringResource(R.string.chat_config_compress_ratio_label)) },
+                trailingContent = { ValuePill(text = "$ratio") },
             )
         }
-        TextButton(onClick = onCompressNow, enabled = modelReady && compressDraftReady(ratioText, keepText, ratio, keepPercent),
-            modifier = Modifier.align(Alignment.End)) {
-            Text(stringResource(R.string.chat_config_compress_now))
-        }
     }
+
+    SessionCompressPickerHost(
+        open = openPicker,
+        precompact = precompact,
+        triggerPercent = effectiveTrigger,
+        keepPercent = keepPercent,
+        ratio = ratio,
+        onPrecompactChange = onPrecompactChange,
+        onTriggerChange = onTriggerChange,
+        onKeepChange = onKeepChange,
+        onRatioChange = onRatioChange,
+        onDismiss = { openPicker = null },
+    )
 }
 
-// 报错口径：空或不可解析 = 报区间（压缩两项必填，没有「关闭」态）；越界 = 报区间。
-private fun compressError(text: String, range: IntRange, outOfRange: String): String? {
-    val parsed = text.toIntOrNull() ?: return outOfRange
-    return if (parsed in range) null else outOfRange
-}
-
-// 两框都合法才回传（压缩比/保留比例是必填整数，无留空态）。
-private fun commitCompress(ratioText: String, keepText: String, onParamsChange: (Int, Int) -> Unit) {
-    val ratio = ratioText.toIntOrNull() ?: return
-    val keep = keepText.toIntOrNull() ?: return
-    if (ratio !in CompressRatioRange || keep !in CompressKeepRange) return
-    onParamsChange(ratio, keep)
+@Composable
+private fun SessionCompressPickerHost(
+    open: SessionCompressPicker?,
+    precompact: Boolean,
+    triggerPercent: Int,
+    keepPercent: Int,
+    ratio: Int,
+    onPrecompactChange: (Boolean) -> Unit,
+    onTriggerChange: (Int) -> Unit,
+    onKeepChange: (Int) -> Unit,
+    onRatioChange: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    when (open) {
+        null -> Unit
+        SessionCompressPicker.Mode -> WheelSheet(
+            title = stringResource(R.string.chat_config_compress_mode),
+            entries = CompressWheels.modeEntries(
+                thresholdLabel = stringResource(R.string.chat_config_compress_mode_threshold),
+                precompactLabel = stringResource(R.string.chat_config_compress_mode_precompact),
+            ),
+            initialIndex = CompressWheels.modeIndex(precompact),
+            onConfirm = { index -> onPrecompactChange(CompressWheels.modeIsPrecompact(index)); onDismiss() },
+            onDismiss = onDismiss,
+        )
+        SessionCompressPicker.Trigger -> WheelSheet(
+            title = stringResource(R.string.chat_config_compress_trigger_label),
+            entries = CompressWheels.triggerEntries(),
+            initialIndex = CompressWheels.triggerIndex(triggerPercent),
+            onConfirm = { index -> onTriggerChange(CompressWheels.triggerValue(index)); onDismiss() },
+            onDismiss = onDismiss,
+        )
+        SessionCompressPicker.Keep -> WheelSheet(
+            title = stringResource(R.string.chat_config_compress_keep_label),
+            entries = CompressWheels.keepEntries(),
+            initialIndex = CompressWheels.keepIndex(keepPercent),
+            onConfirm = { index -> onKeepChange(CompressWheels.keepValue(index)); onDismiss() },
+            onDismiss = onDismiss,
+        )
+        SessionCompressPicker.Ratio -> WheelSheet(
+            title = stringResource(R.string.chat_config_compress_ratio_label),
+            entries = CompressWheels.ratioEntries(),
+            initialIndex = CompressWheels.ratioIndex(ratio),
+            onConfirm = { index -> onRatioChange(CompressWheels.ratioValue(index)); onDismiss() },
+            onDismiss = onDismiss,
+        )
+    }
 }
 
 @Preview(showBackground = true, widthDp = 400)
@@ -97,16 +169,15 @@ private fun commitCompress(ratioText: String, keepText: String, onParamsChange: 
 private fun CompressDetailBodyPreview() {
     MioTheme {
         CompressDetailBody(
-            ratio = DEFAULT_COMPRESS_RATIO,
+            precompact = true,
+            triggerPercent = DEFAULT_COMPRESS_TRIGGER_PERCENT,
             keepPercent = DEFAULT_COMPRESS_KEEP_PERCENT,
-            modelReady = true,
-            onParamsChange = { _, _ -> },
+            ratio = DEFAULT_COMPRESS_RATIO,
+            onPrecompactChange = {},
+            onTriggerChange = {},
+            onKeepChange = {},
+            onRatioChange = {},
             onCompressNow = {},
         )
     }
 }
-
-// 合法且写回流已确认当前编辑值，才允许按保存配置执行，避免错误值或异步旧值被使用。
-internal fun compressDraftReady(ratioText: String, keepText: String, ratio: Int, keep: Int): Boolean =
-    ratioText.toIntOrNull()?.let { it in CompressRatioRange && it == ratio } == true &&
-        keepText.toIntOrNull()?.let { it in CompressKeepRange && it == keep } == true

@@ -261,35 +261,32 @@ internal class RemotePluginStore(
         }
     }
 
-    override fun configValues(pluginId: String): Map<String, String> = runBlocking(Dispatchers.IO) {
-        runCatching { client.get<Map<String, String>>("/plugins/${enc(pluginId)}/config") }.getOrDefault(emptyMap())
+    override suspend fun configValues(pluginId: String): Map<String, String> =
+        com.mine.mio.core.domain.coroutines.runSuspendCatching {
+            client.get<Map<String, String>>("/plugins/${enc(pluginId)}/config")
+        }.getOrDefault(emptyMap())
+
+    override suspend fun setConfigValue(pluginId: String, key: String, value: String) {
+        client.put<PluginConfigValueDto, BoolResponseDto>(
+            "/plugins/${enc(pluginId)}/config/${enc(key)}",
+            PluginConfigValueDto(value),
+        )
     }
 
-    override fun setConfigValue(pluginId: String, key: String, value: String) {
-        runBlocking(Dispatchers.IO) {
-            client.put<PluginConfigValueDto, BoolResponseDto>(
-                "/plugins/${enc(pluginId)}/config/${enc(key)}",
-                PluginConfigValueDto(value),
-            )
-        }
+    override suspend fun stageFromZip(zipBytes: ByteArray): StagedPlugin = try {
+        val dto: StagedPluginDto = client.postBytesForJson("/plugins/stage-zip", zipBytes)
+        StagedPlugin(
+            manifest = ServerProtocol.json.decodeFromString(PluginManifest.serializer(), dto.manifestJson),
+            stagingDir = File(dto.stagingPath),
+            keepSource = dto.keepSource,
+            skillNames = dto.skillNames,
+        )
+    } catch (e: RemoteApiException) {
+        throw PluginException(e.message)
     }
 
-    override fun stageFromZip(zipBytes: ByteArray): StagedPlugin = runBlocking(Dispatchers.IO) {
-        try {
-            val dto: StagedPluginDto = client.postBytesForJson("/plugins/stage-zip", zipBytes)
-            StagedPlugin(
-                manifest = ServerProtocol.json.decodeFromString(PluginManifest.serializer(), dto.manifestJson),
-                stagingDir = File(dto.stagingPath),
-                keepSource = dto.keepSource,
-                skillNames = dto.skillNames,
-            )
-        } catch (e: RemoteApiException) {
-            throw PluginException(e.message)
-        }
-    }
-
-    override fun scanDevPlugins(): List<DevPlugin> = runBlocking(Dispatchers.IO) {
-        runCatching {
+    override suspend fun scanDevPlugins(): List<DevPlugin> =
+        com.mine.mio.core.domain.coroutines.runSuspendCatching {
             client.get<List<DevPluginDto>>("/plugins/dev").map { d ->
                 DevPlugin(
                     manifest = ServerProtocol.json.decodeFromString(PluginManifest.serializer(), d.manifestJson),
@@ -299,30 +296,27 @@ internal class RemotePluginStore(
                 )
             }
         }.getOrDefault(emptyList())
-    }
 
-    override fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean): PluginManifest =
-        runBlocking(Dispatchers.IO) {
-            try {
-                val res: StringValueDto = client.post(
-                    "/plugins/install",
-                    PluginInstallRequestDto(
-                        stagingPath = stagingDir.path,
-                        existingToolNames = existingToolNames,
-                        removeSource = removeSource,
-                    ),
-                )
-                refreshNow()
-                ServerProtocol.json.decodeFromString(PluginManifest.serializer(), res.value.orEmpty())
-            } catch (e: RemoteApiException) {
-                throw PluginException(e.message)
-            }
+    override suspend fun installFrom(stagingDir: File, existingToolNames: Set<String>, removeSource: Boolean): PluginManifest =
+        try {
+            val res: StringValueDto = client.post(
+                "/plugins/install",
+                PluginInstallRequestDto(
+                    stagingPath = stagingDir.path,
+                    existingToolNames = existingToolNames,
+                    removeSource = removeSource,
+                ),
+            )
+            refreshNow()
+            ServerProtocol.json.decodeFromString(PluginManifest.serializer(), res.value.orEmpty())
+        } catch (e: RemoteApiException) {
+            throw PluginException(e.message)
         }
 
     override fun cancelStaged(staged: StagedPlugin) {
         if (staged.keepSource) return
         scope.launch {
-            runCatching {
+            com.mine.mio.core.domain.coroutines.runSuspendCatching {
                 client.post<PluginStageCleanupDto, BoolResponseDto>(
                     "/plugins/stage/cancel",
                     PluginStageCleanupDto(staged.stagingDir.path),
@@ -331,37 +325,31 @@ internal class RemotePluginStore(
         }
     }
 
-    override fun setEnabled(id: String, enabled: Boolean) {
-        runBlocking(Dispatchers.IO) {
-            client.patch<PluginToggleDto, BoolResponseDto>("/plugins/${enc(id)}/enabled", PluginToggleDto(enabled))
-            refreshNow()
-        }
+    override suspend fun setEnabled(id: String, enabled: Boolean) {
+        client.patch<PluginToggleDto, BoolResponseDto>("/plugins/${enc(id)}/enabled", PluginToggleDto(enabled))
+        refreshNow()
     }
 
-    override fun setUiEnabled(id: String, enabled: Boolean) {
-        runBlocking(Dispatchers.IO) {
-            client.patch<PluginToggleDto, BoolResponseDto>("/plugins/${enc(id)}/ui-enabled", PluginToggleDto(enabled))
-            refreshNow()
-        }
+    override suspend fun setUiEnabled(id: String, enabled: Boolean) {
+        client.patch<PluginToggleDto, BoolResponseDto>("/plugins/${enc(id)}/ui-enabled", PluginToggleDto(enabled))
+        refreshNow()
     }
 
-    override fun uninstall(id: String) {
-        runBlocking(Dispatchers.IO) {
-            client.delete<BoolResponseDto>("/plugins/${enc(id)}")
-            refreshNow()
-        }
+    override suspend fun uninstall(id: String) {
+        client.delete<BoolResponseDto>("/plugins/${enc(id)}")
+        refreshNow()
     }
 
-    override fun resolveUiAsset(pluginId: String, relativePath: String): File? = runBlocking(Dispatchers.IO) {
+    override fun resolveUiAsset(pluginId: String, relativePath: String): File? {
         val clean = relativePath.trimStart('/')
-        if (clean.isEmpty() || clean.contains("..")) return@runBlocking null
+        if (clean.isEmpty() || clean.contains("..")) return null
         val bytes = runCatching {
-            client.getBytesOrNull("/plugins/${enc(pluginId)}/ui-asset?path=${enc(clean)}")
-        }.getOrNull() ?: return@runBlocking null
+            client.openGetStreamBlocking("/plugins/${enc(pluginId)}/ui-asset?path=${enc(clean)}").use { it.readBytes() }
+        }.getOrNull() ?: return null
         val target = File(File(uiCacheDir, pluginId), clean)
         target.parentFile?.mkdirs()
         target.writeBytes(bytes)
-        target
+        return target
     }
 
     override suspend fun invokeUiAction(pluginId: String, fn: String, args: JsonObject): JsonElement =

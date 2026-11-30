@@ -5,14 +5,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal enum class BrowserHistoryAction(val wireName: String, private val offset: Int) {
-    Back("back", -1), Forward("forward", 1), Reload("reload", 0);
+internal fun BrowserHistoryAction.available(view: WebView): Boolean = offset == 0 || view.canGoBackOrForward(offset)
 
-    fun available(view: WebView): Boolean = offset == 0 || view.canGoBackOrForward(offset)
-
-    fun dispatch(view: WebView) {
-        if (offset == 0) view.reload() else view.goBackOrForward(offset)
-    }
+internal fun BrowserHistoryAction.dispatch(view: WebView) {
+    if (offset == 0) view.reload() else view.goBackOrForward(offset)
 }
 
 /** The outgoing index can still publish while WebView is committing a history change. */
@@ -54,7 +50,6 @@ internal class BrowserPageInvalidation {
         return early?.let { loading.withFailure(it) } ?: loading
     }
 
-    // A redirect's resource callback can precede its top-level URL callback.
     fun failed(panel: BrowserPanelState, failure: BrowserLoadFailure): BrowserPanelState? {
         if (failure.kind == "tls") {
             if (pendingCertificate?.matches(panel.url) != true || failure.matches(panel.url)) pendingCertificate = failure
@@ -69,7 +64,6 @@ internal class BrowserPageInvalidation {
     fun failureAt(panel: BrowserPanelState, url: String, finished: Boolean = false): BrowserPanelState? {
         val certificate = pendingCertificate?.takeIf { it.matches(url) }
         if (certificate != null) pendingCertificate = null
-        // A successful commit rules out a canceled certificate challenge as this document's cause of failure.
         val failure = pendingFailure?.takeIf { it.matches(url) } ?: certificate?.takeIf { finished } ?: return null
         if (failure === pendingFailure) pendingFailure = null
         if (departingUrl?.let(failure::matches) == true && !failure.matches(panel.url)) return null
@@ -99,24 +93,6 @@ internal class BrowserPageInvalidation {
     }
 }
 
-// 比较页面 URL：归一化纯主机尾部斜杠差异（https://example.com 与 https://example.com/ 视为同页），保留路径/查询/hash 精确性。
-internal fun samePageUrl(a: String?, b: String?): Boolean {
-    if (a == null || b == null) return false
-    if (a == b) return true
-    return normalizeComparableUrl(a) == normalizeComparableUrl(b)
-}
-
-private fun normalizeComparableUrl(raw: String): String {
-    val schemeEnd = raw.indexOf("://")
-    if (schemeEnd < 0) return raw
-    val rest = raw.substring(schemeEnd + 3)
-    val slash = rest.indexOf('/')
-    val q = rest.indexOf('?')
-    val h = rest.indexOf('#')
-    if (slash < 0 && q < 0 && h < 0) return "$raw/"
-    return raw
-}
-
 internal suspend fun StateFlow<BrowserPanelState?>.awaitBrowserPage(
     owner: BrowserPanelState,
     success: String,
@@ -128,7 +104,6 @@ internal suspend fun StateFlow<BrowserPanelState?>.awaitBrowserPage(
             !belongs(panel) || !foreground() || panel?.manual == true ||
                 panel?.loadFailure != null || panel?.snapshot != null
         }
-        // 首帧快照刚到达但页面仍在加载（如 SPA 水合或资源拉取未完），短等加载完成再放行，避免首访仅返 1~4 个壳控件。
         val arrived = value
         if (arrived != null && belongs(arrived) && arrived.loadFailure == null && !arrived.manual &&
             arrived.snapshot != null && arrived.progress < 100

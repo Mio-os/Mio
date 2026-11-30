@@ -22,7 +22,12 @@ interface ContextBudget {
 // 压缩落点：Compressed = 摘要已落库并接回缝上的新链；其余 = 本轮不压（原链照用）。
 sealed class BudgetOutcome {
     // foldedCount = 折叠区真消息条数（不含被吸收的上一条摘要行；提示文案用）。
-    data class Compressed(val chain: List<ChatMessage>, val foldedCount: Int) : BudgetOutcome()
+    // injectedContexts = 会话 COMPACT 钩子返回的上下文片段，由调用方投影进本轮首步提示词。
+    data class Compressed(
+        val chain: List<ChatMessage>,
+        val foldedCount: Int,
+        val injectedContexts: List<String> = emptyList(),
+    ) : BudgetOutcome()
 
     // reason = null 表示静默不压（会话行不在等边缘态）；非 null = decide 门禁原因（手动档回音用）。
     data class Skipped(val reason: SkipReason?) : BudgetOutcome()

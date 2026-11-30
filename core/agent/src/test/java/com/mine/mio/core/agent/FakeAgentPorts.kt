@@ -19,6 +19,7 @@ internal class FakePorts(
     // 逐请求组装（REQ 级重拼）：null = 恒等回 input；非 null = 按 step 现造前缀（模拟现读库）
     private val onAssemble: ((Int) -> List<PromptMessage>)? = null,
     private val receiptContext: RunContext? = null,
+    private val onPrefixRevision: (() -> Any?)? = null,
 ) : AgentPorts<List<PromptMessage>> {
 
     val requestedMessages = mutableListOf<List<PromptMessage>>()
@@ -37,6 +38,8 @@ internal class FakePorts(
         assembledSteps += step
         return onAssemble?.invoke(step) ?: input
     }
+
+    override suspend fun prefixRevision(): Any? = onPrefixRevision?.invoke()
 
     override suspend fun onStepInputs(inputs: List<PendingInput>): Boolean {
         if (steerThrows) error("注入失败：宿主落库异常")

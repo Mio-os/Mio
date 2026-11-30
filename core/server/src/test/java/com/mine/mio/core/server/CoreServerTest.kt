@@ -393,7 +393,7 @@ class CoreServerTest {
                     override val questions: Flow<List<PendingQuestion>> = flowOf(emptyList())
                     override val approvals: Flow<List<ToolApprovalRequest>> = flowOf(emptyList())
                     override fun answer(questionId: String, value: String) { answeredQuestions += questionId to value }
-                    override fun resolveApproval(requestId: String, allow: Boolean) { resolvedApprovals += requestId to allow }
+                    override fun resolveApproval(requestId: String, allow: Boolean, rememberPattern: String?) { resolvedApprovals += requestId to allow }
                     override fun close() {}
                 }
             },

@@ -4,8 +4,8 @@ import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.attachment.filekind.FileClassifier
 import com.mine.mio.core.domain.attachment.filekind.FileKind
 import com.mine.mio.core.domain.attachment.filekind.FileMagic
-import com.mine.mio.core.domain.media.JvmMediaCodec
 import com.mine.mio.core.domain.media.PlatformMediaCodec
+import com.mine.mio.core.network.media.JvmMediaCodec
 import java.io.File
 import java.util.Base64
 

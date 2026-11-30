@@ -332,12 +332,12 @@ internal class RemoteAgentInteractions(
                 }
             }
 
-            override fun resolveApproval(requestId: String, allow: Boolean) {
+            override fun resolveApproval(requestId: String, allow: Boolean, rememberPattern: String?) {
                 localScope.launch {
                     runCatching {
                         client.post<ApprovalResolveDto, BoolResponseDto>(
                             "/approvals/${enc(requestId)}",
-                            ApprovalResolveDto(sessionId, allow),
+                            ApprovalResolveDto(sessionId, allow, rememberPattern),
                         )
                     }
                     hub.refreshSnapshot(sessionId)
@@ -389,12 +389,12 @@ internal class RemoteSessionPermissions(
 
     override fun pending(sessionId: String): Flow<List<ToolApprovalRequest>> = hub.observeApprovals(sessionId)
 
-    override fun resolve(sessionId: String, requestId: String, allow: Boolean) {
+    override fun resolve(sessionId: String, requestId: String, allow: Boolean, rememberPattern: String?) {
         scope.launch {
             runCatching {
                 client.post<ApprovalResolveDto, BoolResponseDto>(
                     "/approvals/${enc(requestId)}",
-                    ApprovalResolveDto(sessionId, allow),
+                    ApprovalResolveDto(sessionId, allow, rememberPattern),
                 )
             }
             hub.refreshSnapshot(sessionId)

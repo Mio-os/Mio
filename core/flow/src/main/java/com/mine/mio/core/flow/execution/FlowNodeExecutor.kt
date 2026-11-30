@@ -1,17 +1,17 @@
 package com.mine.mio.core.flow.execution
 
-import com.mine.mio.core.domain.session.AgentConfigResolver
 import com.mine.mio.core.agent.AgentLoopListener
-import com.mine.mio.core.domain.automation.CompletedReplySource
-import kotlin.coroutines.coroutineContext
 import com.mine.mio.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.mio.core.agent.runtime.GenerationScope
+import com.mine.mio.core.domain.automation.CompletedReplySource
 import com.mine.mio.core.domain.repository.FlowExecutionRepository
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.domain.session.AgentConfigResolver
 import com.mine.mio.core.domain.tool.TurnIdentity
 import com.mine.mio.core.flow.FlowInfoOutput
 import com.mine.mio.core.model.*
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -29,7 +29,8 @@ internal class FlowNodeExecutor(
     private val modelId: String?,
     private val userId: String,
     private val replyId: String,
-    private val intervention: com.mine.mio.core.agent.orchestrate.MainRunIntervention? = null,
+    private val beforeMaterials: List<ChatMessagePart> = emptyList(),
+    private val afterFinalReply: (suspend (List<ChatMessagePart>) -> List<ChatMessagePart>)? = null,
     private val retainContext: Boolean,
     private val replaceReplyId: String?,
     private val flowLive: FlowTaskLive,
@@ -38,11 +39,14 @@ internal class FlowNodeExecutor(
 ) {
     var finalReply: (suspend () -> Unit)? = null
         private set
+    var finalParts: List<ChatMessagePart> = emptyList()
+        private set
 
     private val mainHistory = mutableListOf<ChatMessage>()
     private val totals = FlowUsageTotals()
     private val flowStartedAt = System.currentTimeMillis()
     private var mainStageCount = 0
+
     // 分支查询历史策略不同，但主链已经发生的输入/正文/工具块始终保留。
     private fun context(history: List<ChatMessage>) = history + mainHistory.toList()
 
@@ -56,7 +60,7 @@ internal class FlowNodeExecutor(
             identity = identity.copy(replyId = id, toolScopeId = id, flowTaskId = id), assistant = assistant,
             sessionConfig = AgentConfigResolver.forFlowNode(config, task.presetId),
             history = context(history), userInput = listOf(ChatMessagePart.Text(input)) + if (mainStageCount == 0) initialAttachments else emptyList(),
-            flowInterventionMaterials = intervention?.materials.orEmpty(),
+            flowBeforeMaterials = beforeMaterials,
             onFirstToken = {}, onRoundAwaiting = {}, onDelta = {},
             persist = { parts, _, usage, _, stats, _, _ ->
                 totals.put(id, usage, stats)
@@ -88,7 +92,7 @@ internal class FlowNodeExecutor(
                 identity = identity.copy(replyId = if (isFinal) replyId else id, flowTaskId = id), assistant = assistant,
                 sessionConfig = AgentConfigResolver.forFlowNode(config, node.presetId),
                 systemPromptOverride = routeHint.orEmpty(), history = prompt.history,
-                userInput = prompt.userInput, flowInterventionMaterials = intervention?.materials.orEmpty(),
+                userInput = prompt.userInput, flowBeforeMaterials = beforeMaterials,
                 receiptMessages = receiptMessages,
                 onFirstToken = {}, onRoundAwaiting = {}, onDelta = {},
                 persist = { parts, mid, usage, lastUsage, stats, _, finishedAt ->
@@ -97,6 +101,7 @@ internal class FlowNodeExecutor(
                     row = row.copy(output = flowOutput(parts),
                         inputTokens = usage?.promptTokens ?: 0, outputTokens = usage?.completionTokens ?: 0, parts = parts)
                     if (isFinal) {
+                        finalParts = parts
                         val (totalUsage, combined) = totals.snapshot()
                         val totalStats = combined.copy(interrupted = stats?.interrupted == true)
                         val write = suspend {
@@ -115,7 +120,7 @@ internal class FlowNodeExecutor(
                 },
                 listener = flowLive.listener(id, FlowMainListener(listener, isFinal, id, totals)),
                 scope = GenerationScope(sessionId = identity.sessionId), sessionModelId = modelId,
-                flowFinalIntervention = intervention.takeIf { isFinal },
+                flowAfterTurn = afterFinalReply.takeIf { isFinal },
                 isolatedInbox = true, recordingSessionId = id.replace('/', '_'),
             )
             if (isFinal) check(captured.isNotEmpty()) { "流程终点未返回可保存的回复" }
@@ -169,7 +174,7 @@ private fun textOf(parts: List<ChatMessagePart>) = parts.filterIsInstance<ChatMe
 internal fun flowOutput(parts: List<ChatMessagePart>): String {
     val text = textOf(parts)
     val receipts = parts.filterIsInstance<ChatMessagePart.Tool>()
-        .filter { it.name in setOf("generate_video","get_video_task","generate_image_advanced","get_image_task") && !it.running }
+        .filter { it.name in setOf("generate_video", "get_video_task", "generate_image_advanced", "get_image_task") && !it.running }
         .mapNotNull { part -> com.mine.mio.core.domain.generation.videoReceiptId(part.content)
             ?.takeUnless(text::contains)?.let { part.content } }
     return (listOf(text).filter(String::isNotEmpty) + receipts.distinct()).joinToString("\n")

@@ -29,6 +29,9 @@ sealed class KernelEvent {
     // 流程节点开始/收口（进度投影消费）。
     data class NodeStarted(override val sessionId: String, val name: String) : KernelEvent()
     data class NodeEnded(override val sessionId: String, val name: String) : KernelEvent()
+    // 可插拔钩子/阶段活动开始与结束（如「正在执行：检索资料」「正在生成配图」）。
+    data class ActivityStarted(override val sessionId: String, val hookId: String, val stage: String, val label: String) : KernelEvent()
+    data class ActivityEnded(override val sessionId: String, val hookId: String, val stage: String) : KernelEvent()
     // 步边界换模标记（T8.2 审计面：中途改模型在哪个请求边界生效）。
     data class ModelChanged(override val sessionId: String, val fromModelId: String, val toModelId: String) : KernelEvent()
     // reason 与 core:model TurnEndReason 字面量一致（completed/aborted/failed）；usage = 回合计账快照
@@ -67,6 +70,8 @@ object KernelEventTypes {
     const val STEP_ENDED = "step/ended"
     const val NODE_STARTED = "node/started"
     const val NODE_ENDED = "node/ended"
+    const val ACTIVITY_STARTED = "activity/started"
+    const val ACTIVITY_ENDED = "activity/ended"
     const val MODEL_CHANGED = "model/changed"
     const val TURN_ENDED = "turn/ended"
 }

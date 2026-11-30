@@ -18,6 +18,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 
 // appconfig·正则五件：list / get / upsert / delete / group。
 // 写口 = RegexRepository.upsert/delete + RegexGroupRepository（与 UI 正则页同一个函数）。
@@ -49,6 +50,7 @@ class RegexListTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -94,6 +96,7 @@ class RegexGetTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -135,6 +138,7 @@ class RegexUpsertTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -177,7 +181,7 @@ class RegexUpsertTool(private val deps: AppConfigDeps) : Tool {
             minDepth = arguments.intOrNull("min_depth") ?: old?.minDepth,
             maxDepth = arguments.intOrNull("max_depth") ?: old?.maxDepth,
         )
-        return runCatching { deps.regexes.upsert(script) }.fold(
+        return runSuspendCatching { deps.regexes.upsert(script) }.fold(
             onSuccess = {
                 ToolResultContent(
                     "✅ 已${if (old == null) "新建" else "更新"}正则 ${script.id}（${script.name}，scope=${script.scope}）。" +
@@ -203,11 +207,12 @@ class RegexDeleteTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val id = arguments.strOrNull("script_id") ?: return ToolResultContent("❌ 缺少 script_id。", isError = true)
-        return runCatching { deps.regexes.delete(id) }.fold(
+        return runSuspendCatching { deps.regexes.delete(id) }.fold(
             onSuccess = { ToolResultContent("✅ 已删除正则 $id（引用它的助手会自动解绑）。") },
             onFailure = { ToolResultContent("❌ 无法删除：${it.message}", isError = true) },
         )
@@ -232,6 +237,7 @@ class RegexGroupTool(private val deps: AppConfigDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = APP_CONFIG_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -244,7 +250,7 @@ class RegexGroupTool(private val deps: AppConfigDeps) : Tool {
             }
             "create" -> {
                 val name = arguments.strOrNull("name") ?: return ToolResultContent("❌ create 需要 name。", isError = true)
-                runCatching { deps.regexGroups.create(name) }.fold(
+                runSuspendCatching { deps.regexGroups.create(name) }.fold(
                     onSuccess = { ToolResultContent("✅ 已创建全局正则组 $it（$name）。") },
                     onFailure = { ToolResultContent("❌ 创建失败：${it.message}", isError = true) },
                 )
@@ -252,14 +258,14 @@ class RegexGroupTool(private val deps: AppConfigDeps) : Tool {
             "rename" -> {
                 val gid = arguments.strOrNull("group_id") ?: return ToolResultContent("❌ rename 需要 group_id。", isError = true)
                 val name = arguments.strOrNull("name") ?: return ToolResultContent("❌ rename 需要 name。", isError = true)
-                runCatching { deps.regexGroups.rename(gid, name) }.fold(
+                runSuspendCatching { deps.regexGroups.rename(gid, name) }.fold(
                     onSuccess = { ToolResultContent("✅ 已重命名组 $gid → $name。") },
                     onFailure = { ToolResultContent("❌ 重命名失败：${it.message}", isError = true) },
                 )
             }
             "delete" -> {
                 val gid = arguments.strOrNull("group_id") ?: return ToolResultContent("❌ delete 需要 group_id。", isError = true)
-                runCatching { deps.regexGroups.delete(gid) }.fold(
+                runSuspendCatching { deps.regexGroups.delete(gid) }.fold(
                     onSuccess = { ToolResultContent("✅ 已删除组 $gid（组内脚本一并删除）。") },
                     onFailure = { ToolResultContent("❌ 删除失败：${it.message}", isError = true) },
                 )

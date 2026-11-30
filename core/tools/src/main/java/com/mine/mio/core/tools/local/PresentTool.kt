@@ -50,6 +50,7 @@ class PresentTool(
         },
         source = ToolSource.LOCAL,
         group = INTERACTION_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {

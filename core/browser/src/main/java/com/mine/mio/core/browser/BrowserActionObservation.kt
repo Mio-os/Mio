@@ -132,8 +132,9 @@ internal suspend fun observeBrowserAction(
 }
 
 internal fun BrowserResult.withClickText(evidence: BrowserResult?): BrowserResult {
-    if (evidence == null || snapshot == null) return this
-    val matched = evidence.status == "expected_text_observed" && evidence.snapshot?.documentId == snapshot.documentId
+    val snap = snapshot
+    if (evidence == null || snap == null) return this
+    val matched = evidence.status == "expected_text_observed" && evidence.snapshot?.documentId == snap.documentId
     return copy(
         status = if (matched) evidence.status else "result_unconfirmed",
         text = if (matched) evidence.text else text,

@@ -28,6 +28,7 @@ class TodoReadTool(
         },
         source = ToolSource.LOCAL,
         group = TODO_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(

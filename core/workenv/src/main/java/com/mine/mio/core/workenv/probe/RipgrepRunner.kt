@@ -21,9 +21,12 @@ sealed interface RgFilesOutcome {
 
 // ripgrep 进程运行器：argv 数组式 ProcessBuilder（零 shell 参与，pattern 只进 -e 参数位），
 // 搜索路径 = 已校验的相对路径；读取有上限（满额即杀）+ 总时限；exit ≥2 = 错误回落 Kotlin。
-class RipgrepRunner(private val binary: File?) {
+// 通过 binaryProvider 动态解析可执行文件，支持自托管 rg 后台就位后即时生效、无需重启。
+class RipgrepRunner(private val binaryProvider: () -> File?) {
 
-    val available: Boolean get() = binary != null
+    constructor(binary: File?) : this({ binary })
+
+    val available: Boolean get() = binaryProvider() != null
 
     fun grep(
         root: File,
@@ -33,7 +36,7 @@ class RipgrepRunner(private val binary: File?) {
         globPattern: String?,
         maxResults: Int,
     ): RgOutcome {
-        val rg = binary ?: return RgOutcome.Failure("ripgrep 不在场")
+        val rg = binaryProvider() ?: return RgOutcome.Failure("ripgrep 不在场")
         val argv = grepArgv(rg.absolutePath, pattern, ignoreCase, globPattern) + (startRel ?: ".")
         return when (val result = runCapped(argv, root, maxResults)) {
             is RunResult.Ok -> parseHits(result.lines, maxResults)
@@ -42,7 +45,7 @@ class RipgrepRunner(private val binary: File?) {
     }
 
     fun listFiles(root: File, startRel: String?, globPattern: String?): RgFilesOutcome {
-        val rg = binary ?: return RgFilesOutcome.Failure("ripgrep 不在场")
+        val rg = binaryProvider() ?: return RgFilesOutcome.Failure("ripgrep 不在场")
         val argv = filesArgv(rg.absolutePath, globPattern) + (startRel ?: ".")
         return when (val result = runCapped(argv, root, WorkEnvLimits.LIST_MAX_ENTRIES)) {
             is RunResult.Ok -> RgFilesOutcome.Files(result.lines)

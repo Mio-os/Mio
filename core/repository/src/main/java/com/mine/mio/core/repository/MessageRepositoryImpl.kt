@@ -26,13 +26,14 @@ class MessageRepositoryImpl(
     // 事务边界注入缝：生产传 RoomTransactionRunner，纯 JVM 单测直通以驱动真实仓储逻辑
     private val tx: TransactionRunner,
     private val media: MediaRepository? = null,
+    private val usageRecorder: UsageLedgerRecorder? = null,
 ) : MessageRepository {
 
     // 摘要插入/展开的事务体，委托给 MessageSummaryOps
     private val summaryOps = MessageSummaryOps(messageDao, messagePartDao, tx)
 
     // 同轮新版本追加（重生成/编辑）的事务体，委托给 MessageVersionOps
-    private val versionOps = MessageVersionOps(messageDao, messagePartDao, tx)
+    private val versionOps = MessageVersionOps(messageDao, messagePartDao, tx, usageRecorder)
 
     override suspend fun getTimeline(sessionId: String): SessionTimeline =
         readFullTimeline(sessionId, messageDao, messagePartDao, tx)
@@ -130,6 +131,7 @@ class MessageRepositoryImpl(
             messageDao.upsert(entity)
             messagePartDao.persistParts(id, storedParts)
         }
+        usageRecorder?.recordUserMessage(sessionId, entity.createdAt)
         return entity.toDomain(storedParts).recordCommitted(sessionId)
     }
 
@@ -209,6 +211,7 @@ class MessageRepositoryImpl(
             messageDao.upsert(entity)
             messagePartDao.persistParts(id, parts, stats?.contextBudget)
         }
+        usageRecorder?.recordAssistantReply(sessionId, modelId, usage, stats, createdAt)
         return entity.toDomain(parts, contextBudget = stats?.contextBudget).recordCommitted(sessionId)
     }
 

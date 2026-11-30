@@ -2,7 +2,8 @@ package com.mine.mio.core.tools
 
 import com.mine.mio.core.agent.TurnRequest
 import com.mine.mio.core.domain.tool.*
-import com.mine.mio.core.kernel.GoalContinuation
+import com.mine.mio.core.domain.harness.GoalContinuationHost
+import com.mine.mio.core.domain.harness.GoalRoundDriverPlugin
 import com.mine.mio.core.model.*
 import com.mine.mio.core.tools.local.SearchToolsTool
 import com.mine.mio.core.tools.local.SubagentRunStore
@@ -83,9 +84,15 @@ class ContinuationBoundaryTest {
         f.full().use {
             val context = RunContext.user("s").continuation()
             f.kernel.goalFor("s").set("s", Goal("finish"), context)
-            GoalContinuation(f.kernel).apply {
-                submitFn = { sid, parts, source, ctx -> f.kernel.submit(TurnRequest.Send(sid, parts, source, context = ctx)); true }
-            }.check("s")
+            val host = object : GoalContinuationHost {
+                override fun isSendHeld(sessionId: String) = f.kernel.isSendHeld(sessionId)
+                override fun goalFor(sessionId: String) = f.kernel.goalFor(sessionId)
+                override fun submitGoalTurn(sessionId: String, parts: List<ChatMessagePart>, context: RunContext): Boolean {
+                    f.kernel.submit(TurnRequest.Send(sessionId, parts, RunSource.GOAL, context = context))
+                    return true
+                }
+            }
+            GoalRoundDriverPlugin.checkAndAdvance(host, "s")
             runCurrent()
             assertTrue(f.stream.requests.single().tools.any { it.name == "agent_run" })
             for (source in listOf(RunSource.SCHEDULE, RunSource.JOB, RunSource.MEMORY, RunSource.EXTERNAL, RunSource.USER)) {
@@ -201,7 +208,7 @@ class ContinuationBoundaryTest {
     @Test
     fun `task bookkeeping is a guarded write and remains prohibited in plan`() {
         for (name in listOf("todo_write", "goal_complete")) {
-            val tool = ToolDefinition(name, "", JsonObject(emptyMap()), ToolSource.LOCAL)
+            val tool = ToolDefinition(name, "", JsonObject(emptyMap()), ToolSource.LOCAL, access = ToolAccess.WRITE)
             assertEquals(ToolAccess.WRITE, SessionToolPolicy.access(tool))
             assertEquals(ToolAdmission.ALLOW, SessionToolPolicy.decide(SessionPermission.GUARDED, tool))
             assertEquals(ToolAdmission.DENY, SessionToolPolicy.decide(SessionPermission.PLAN, tool))

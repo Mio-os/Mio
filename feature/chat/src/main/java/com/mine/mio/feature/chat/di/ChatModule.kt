@@ -18,6 +18,7 @@ import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
+import com.mine.mio.feature.chat.attachments.ChatFileViewerViewModel
 import com.mine.mio.feature.chat.background.BackgroundCenterViewModel
 import com.mine.mio.feature.chat.composer.SessionConfigViewModel
 import com.mine.mio.feature.chat.notify.AppForegroundTracker
@@ -103,6 +104,7 @@ val chatModule = module {
     // 提示词注入模式 sheet VM：当前会话的覆盖值流 + 就地写库；tile 值与 sheet 共用同一实例
     // 执行模式页 VM：runMode/flowId 读·写分流（同注入页口径）
     viewModelOf(::SessionConfigViewModel)
+    viewModelOf(::ChatFileViewerViewModel)
     // 自动化 Deliver 轨：编排器发投递请求 → 内核（source=SCHEDULE 同款通道）
     // 不 createdAtStart：由 ChatWiring 在首个聊天页进场时求值，避免 startKoin 期把整张图拉上主线程。
     single<AutomationDeliverWiring> {

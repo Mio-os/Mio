@@ -1,20 +1,13 @@
 package com.mine.mio.feature.settings
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.component.TopLevelPage
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.feature.settings.component.SettingsDataGroup
@@ -22,7 +15,6 @@ import com.mine.mio.feature.settings.component.SettingsDebugGroup
 import com.mine.mio.feature.settings.component.SettingsFeatureGroup
 import com.mine.mio.feature.settings.component.SettingsGeneralGroup
 import com.mine.mio.feature.settings.component.SettingsServiceGroup
-import com.mine.mio.feature.settings.component.SettingsTabTopBar
 import com.mine.mio.feature.settings.component.SettingsUserHeader
 import org.koin.androidx.compose.koinViewModel
 
@@ -106,52 +98,43 @@ private fun SettingsScreenContent(
     onNetcaptureClick: () -> Unit,
     onLogcatClick: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        SettingsTabTopBar()
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Dimens.pageSideInset)
-                // 底衬 = 页底 inset + 悬浮底栏总高（padding 在 verticalScroll 之后 = 滚动末端内衬）
-                .padding(top = Dimens.spacingL, bottom = Dimens.pageBottomInset + bottomOverlayInset),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
-        ) {
-            // 用户头：无分区裸行，整行进用户资料页
-            SettingsUserHeader(onClick = onUserProfileClick)
-            SettingsGeneralGroup(
-                colorMode = uiState.colorMode,
-                onColorModeSelect = onColorModeSelect,
-                onPreferencesClick = onPreferencesClick,
-                onGlobalConfigClick = onGlobalConfigClick,
-            )
-            // 服务配置：服务器节点 / 助手 / 提供商 / 提示注入聚合页
-            SettingsServiceGroup(
-                onAssistantClick = onAssistantClick,
-                onProviderClick = onProviderClick,
-                onPresetClick = onPresetClick,
-                onServerNodesClick = onServerNodesClick,
-            )
-            SettingsFeatureGroup(
-                onToolsClick = onToolsClick,
-                onKnowledgeClick = onKnowledgeClick,
-                onSkillClick = onSkillClick,
-                onMemoryClick = onMemoryClick,
-                onWorkEnvClick = onWorkEnvClick,
-                onAutomationClick = onAutomationClick,
-                onPermissionsClick = onPermissionsClick,
-            )
-            SettingsDataGroup(
-                onDataUsageClick = onDataUsageClick,
-                onDataManageClick = onDataManageClick,
-                onMediaClick = onMediaClick,
-            )
-            SettingsDebugGroup(
-                onNetcaptureClick = onNetcaptureClick,
-                onLogcatClick = onLogcatClick,
-            )
-        }
+    TopLevelPage(
+        title = stringResource(R.string.settings_title),
+        bottomOverlayInset = bottomOverlayInset,
+    ) { _, _ ->
+        // 用户头：无分区裸行，整行进用户资料页
+        SettingsUserHeader(onClick = onUserProfileClick)
+        SettingsGeneralGroup(
+            colorMode = uiState.colorMode,
+            onColorModeSelect = onColorModeSelect,
+            onPreferencesClick = onPreferencesClick,
+            onGlobalConfigClick = onGlobalConfigClick,
+        )
+        // 服务配置：服务器节点 / 助手 / 提供商 / 提示注入聚合页
+        SettingsServiceGroup(
+            onAssistantClick = onAssistantClick,
+            onProviderClick = onProviderClick,
+            onPresetClick = onPresetClick,
+            onServerNodesClick = onServerNodesClick,
+        )
+        SettingsFeatureGroup(
+            onToolsClick = onToolsClick,
+            onKnowledgeClick = onKnowledgeClick,
+            onSkillClick = onSkillClick,
+            onMemoryClick = onMemoryClick,
+            onWorkEnvClick = onWorkEnvClick,
+            onAutomationClick = onAutomationClick,
+            onPermissionsClick = onPermissionsClick,
+        )
+        SettingsDataGroup(
+            onDataUsageClick = onDataUsageClick,
+            onDataManageClick = onDataManageClick,
+            onMediaClick = onMediaClick,
+        )
+        SettingsDebugGroup(
+            onNetcaptureClick = onNetcaptureClick,
+            onLogcatClick = onLogcatClick,
+        )
     }
 }
 

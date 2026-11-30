@@ -169,6 +169,3 @@ private val jsonForParse = Json { ignoreUnknownKeys = true }
 // 补扩展名兜底：缺扩展名时补 .wav（兼容面最广的无损容器）
 internal fun String.fixExtensionHint(): String =
     if (contains('.')) this else "$this.wav"
-
-// 旧名兼容别名（行为同 parseOpenAiCompatTranscription）
-internal fun parseTranscription(raw: String): String = parseOpenAiCompatTranscription(raw)

@@ -41,7 +41,7 @@ internal fun RunInterventionScreen(owner: SessionConfigOwner, fallback: SessionC
     val config by vm.config.collectAsStateWithLifecycle(fallback)
     val choices by vm.choices.collectAsStateWithLifecycle(InterventionChoices())
     val error by vm.error.collectAsStateWithLifecycle()
-    var menu by remember(owner) { mutableStateOf<Pair<RunPhase, InterventionStep?>?>(null) }
+    var menu by remember(owner) { mutableStateOf<InterventionStep?>(null) }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var creating by remember(owner) { mutableStateOf(false) }
@@ -66,21 +66,21 @@ internal fun RunInterventionScreen(owner: SessionConfigOwner, fallback: SessionC
         config?.let { current ->
             StepList(list, current, steps, choices, error,
                 open = { id -> open(InterventionStepRoute(owner, id), current) },
-                more = { phase, step -> menu = phase to step }, reorder = vm::reorderSteps)
+                more = { step -> menu = step }, reorder = vm::reorderSteps)
         }
     }
-    menu?.let { (phase, step) ->
-        EntityActionSheet(step?.let { choices.presets.label(it.presetId, "步骤") } ?: "旧版动作配置",
+    menu?.let { step ->
+        EntityActionSheet(choices.presets.label(step.presetId, "步骤"),
             listOf(SheetAction(AppIcons.Settings_Delete, "删除", destructive = true) {
                 menu = null
-                if (step == null) vm.clearLegacy(phase) else vm.deleteStep(step.id)
+                vm.deleteStep(step.id)
             }), onDismiss = { menu = null })
     }
 }
 
 @Composable
 private fun StepList(list: LazyListState, config: SessionConfig, steps: List<ListedStep>, choices: InterventionChoices, error: String?,
-    open: (String) -> Unit, more: (RunPhase, InterventionStep?) -> Unit, reorder: (List<String>) -> Unit) {
+    open: (String) -> Unit, more: (InterventionStep) -> Unit, reorder: (List<String>) -> Unit) {
     var dragOrder by remember { mutableStateOf<List<String>?>(null) }
     val displayed = remember(steps, dragOrder) { steps.inOrder(dragOrder.orEmpty()) }
     val state = rememberReorderableLazyListState(list) { from, to ->
@@ -92,7 +92,7 @@ private fun StepList(list: LazyListState, config: SessionConfig, steps: List<Lis
             dragOrder = ids
         }
     }
-    if (displayed.isEmpty() && config.runInterventions.none { it.hasLegacyActions } && error == null) {
+    if (displayed.isEmpty() && error == null) {
         EmptyStateHint(stringResource(R.string.chat_intervention_empty), Modifier.fillMaxSize())
         return
     }
@@ -105,13 +105,8 @@ private fun StepList(list: LazyListState, config: SessionConfig, steps: List<Lis
             ReorderableItem(state, key = row.id, modifier = Modifier.animateItem()) {
                 EntityCard(title = "步骤 ${index + 1}", onClick = { open(step.id) },
                     subtitle = choices.presets.label(step.presetId.ifEmpty { config.presetId }, "沿用") + " · " + step.contextLabel(),
-                    badge = if (step.enabled) null else "已停用", onMore = { more(row.phase, step) },
+                    badge = if (step.enabled) null else "已停用", onMore = { more(step) },
                     modifier = Modifier.longPressDraggableHandle(onDragStopped = { dragOrder?.let(reorder) }))
-            }
-        }
-        config.runInterventions.filter { it.hasLegacyActions }.forEach { stage ->
-            item(key = stage.phase) {
-                EntityCard("旧版动作配置", { more(stage.phase, null) }, onMore = { more(stage.phase, null) })
             }
         }
         if (error != null) item { Text(error, color = MaterialTheme.colorScheme.error) }
@@ -124,5 +119,5 @@ private fun StepList(list: LazyListState, config: SessionConfig, steps: List<Lis
 @Preview
 @Composable
 private fun StepListPreview() {
-    StepList(rememberLazyListState(), SessionConfig(), emptyList(), InterventionChoices(), null, {}, { _, _ -> }, {})
+    StepList(rememberLazyListState(), SessionConfig(), emptyList(), InterventionChoices(), null, {}, {}, {})
 }

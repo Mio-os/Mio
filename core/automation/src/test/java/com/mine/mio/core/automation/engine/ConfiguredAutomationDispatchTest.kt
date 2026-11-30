@@ -75,7 +75,7 @@ class ConfiguredAutomationDispatchTest {
                 return AutomationDeliveryResult(status, resultMessageId = "child-result")
             }
             override fun recoveredResult(runId: String): AutomationDeliveryResult? = null
-        } }, AutomationDeliverBus(), null,
+        } }, AutomationDeliverBus(),
     )
 
     @Test fun `manual and sixth turn use the same child history without consuming each other or returning`() = runBlocking {

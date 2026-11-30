@@ -78,6 +78,55 @@ class ComposerTaskBarLayoutTest {
         assertEquals(null, selection)
     }
 
+    @Test fun overlayExpansionNeverChangesBottomBarHeight() {
+        var selection by mutableStateOf<String?>(null)
+        var bottomBarHeight = -1
+        var overlayHeight = -1
+        val tasks = listOf(
+            TaskItem("queue", "我的待发 2") { Text("排队消息内容", Modifier.height(80.dp)) },
+            TaskItem("goal", "目标", "目标 · 整理") { Text("正在整理文件") },
+        )
+        compose.setContent {
+            MioTheme {
+                Box(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .onGloballyPositioned { bottomBarHeight = it.size.height },
+                    ) {
+                        ComposerTaskChipRail(tasks = tasks, expandedKey = selection) { selection = it }
+                        Box(Modifier.fillMaxWidth().height(48.dp))
+                    }
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .onGloballyPositioned { overlayHeight = it.size.height },
+                    ) {
+                        ComposerTaskOverlayPanel("fixture", tasks, selection, onClose = { selection = null })
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val collapsedBottomBar = bottomBarHeight
+        assertTrue(collapsedBottomBar > 0)
+        assertEquals(0, overlayHeight)
+
+        compose.onNodeWithText("我的待发 2").performClick()
+        compose.waitForIdle()
+        assertEquals("queue", selection)
+        assertEquals(collapsedBottomBar, bottomBarHeight)
+        assertTrue("expanded overlay should render above bottomBar", overlayHeight > 0)
+
+        compose.onNodeWithText("收起").performClick()
+        compose.waitForIdle()
+        assertEquals(null, selection)
+        assertEquals(collapsedBottomBar, bottomBarHeight)
+        assertEquals(0, overlayHeight)
+    }
+
     private fun replay(withGoal: Boolean) {
         var selection by mutableStateOf<String?>(null)
         var height = -1

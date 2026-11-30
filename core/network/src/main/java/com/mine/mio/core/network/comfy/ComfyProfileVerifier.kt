@@ -2,8 +2,8 @@ package com.mine.mio.core.network.comfy
 
 import com.mine.mio.core.comfy.ComfyWorkflow
 import com.mine.mio.core.domain.generation.ComfyProfileTest
-import com.mine.mio.core.domain.media.JvmMediaCodec
 import com.mine.mio.core.domain.media.PlatformMediaCodec
+import com.mine.mio.core.network.media.JvmMediaCodec
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

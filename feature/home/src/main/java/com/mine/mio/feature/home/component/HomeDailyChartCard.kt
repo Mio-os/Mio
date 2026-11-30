@@ -1,0 +1,293 @@
+package com.mine.mio.feature.home.component
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.format.compactNumber
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.solidStyle
+import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.model.DailyUsagePoint
+import com.mine.mio.feature.home.HomeTrendMetric
+import com.mine.mio.feature.home.HomeTrendWindow
+import com.mine.mio.feature.home.R
+
+private val chartCardCorner = 22.dp
+private val chartCardPad = 16.dp
+private val chartSectionGap = 12.dp
+private val chartCanvasHeight = 132.dp
+private val chartBarMinHeight = 3.dp
+private val chartBarCorner = 5.dp
+private val chartBorderWidth = 1.dp
+private val chipPadH = 10.dp
+private val chipPadV = 4.dp
+private val chipTrackPad = 2.dp
+private val emptyChartPadV = 28.dp
+
+// 按天趋势柱状图卡：纯 Canvas 自绘，支持 7天/30天 × Token/消息 切换，点击柱子查看当日精确值。
+@Composable
+internal fun HomeDailyChartCard(
+    points: List<DailyUsagePoint>,
+    metric: HomeTrendMetric,
+    window: HomeTrendWindow,
+    onMetricSelect: (HomeTrendMetric) -> Unit,
+    onWindowSelect: (HomeTrendWindow) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(chartCardCorner)
+    val values = remember(points, metric) {
+        points.map { if (metric == HomeTrendMetric.Tokens) it.totalTokens else it.totalMessages }
+    }
+    val hasData = values.any { it > 0L }
+    val defaultIndex = remember(points, values) {
+        values.indexOfLast { it > 0L }.takeIf { it >= 0 } ?: (points.lastIndex.coerceAtLeast(0))
+    }
+    var selectedIndex by remember(points.size, window) { mutableIntStateOf(defaultIndex) }
+    val safeIndex = selectedIndex.coerceIn(0, (points.lastIndex).coerceAtLeast(0))
+    val activePoint = points.getOrNull(safeIndex)
+    val activeValue = values.getOrNull(safeIndex) ?: 0L
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), shape)
+            .border(chartBorderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
+            .padding(chartCardPad),
+        verticalArrangement = Arrangement.spacedBy(chartSectionGap),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.home_trend_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.textColors.primary,
+                )
+                if (hasData && activePoint != null) {
+                    val unit = if (metric == HomeTrendMetric.Tokens) {
+                        stringResource(R.string.home_stats_token_unit)
+                    } else {
+                        stringResource(R.string.home_trend_msg_unit)
+                    }
+                    Text(
+                        text = "${shortDayLabel(activePoint.day)} · ${activeValue.compactNumber()} $unit",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.textColors.link,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MiniSwitchPill(
+                    firstLabel = stringResource(R.string.home_trend_tokens),
+                    secondLabel = stringResource(R.string.home_trend_messages),
+                    secondSelected = metric == HomeTrendMetric.Messages,
+                    onFirstClick = { onMetricSelect(HomeTrendMetric.Tokens) },
+                    onSecondClick = { onMetricSelect(HomeTrendMetric.Messages) },
+                )
+                MiniSwitchPill(
+                    firstLabel = stringResource(R.string.home_range_7d),
+                    secondLabel = stringResource(R.string.home_range_30d),
+                    secondSelected = window == HomeTrendWindow.Days30,
+                    onFirstClick = { onWindowSelect(HomeTrendWindow.Days7) },
+                    onSecondClick = { onWindowSelect(HomeTrendWindow.Days30) },
+                )
+            }
+        }
+
+        if (!hasData || points.isEmpty()) {
+            EmptyStateHint(
+                text = stringResource(R.string.home_empty),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = emptyChartPadV),
+            )
+        } else {
+            val maxVal = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
+            val activeColor = MaterialTheme.colorScheme.primary
+            val idleColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+            val zeroColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(chartCanvasHeight)
+                    .pointerInput(points.size) {
+                        detectTapGestures { offset ->
+                            if (points.isNotEmpty() && size.width > 0) {
+                                val idx = ((offset.x / size.width) * points.size).toInt()
+                                    .coerceIn(0, points.lastIndex)
+                                selectedIndex = idx
+                            }
+                        }
+                    },
+            ) {
+                val count = values.size
+                val slotW = size.width / count.toFloat()
+                val gap = (slotW * if (count <= 7) 0.34f else 0.28f).coerceAtLeast(2f)
+                val barW = (slotW - gap).coerceAtLeast(3f)
+                val minBarH = chartBarMinHeight.toPx()
+                val radius = CornerRadius(chartBarCorner.toPx(), chartBarCorner.toPx())
+
+                // 两条轻参考线（顶部 / 中位）
+                drawLine(gridColor, Offset(0f, 1f), Offset(size.width, 1f), strokeWidth = 1f)
+                drawLine(gridColor, Offset(0f, size.height * 0.5f), Offset(size.width, size.height * 0.5f), strokeWidth = 1f)
+
+                values.forEachIndexed { idx, v ->
+                    val ratio = (v.toFloat() / maxVal.toFloat()).coerceIn(0f, 1f)
+                    val barH = if (v <= 0L) minBarH else (size.height * ratio).coerceAtLeast(minBarH * 2f)
+                    val left = idx * slotW + (slotW - barW) / 2f
+                    val top = size.height - barH
+                    val color = when {
+                        v <= 0L -> zeroColor
+                        idx == safeIndex -> activeColor
+                        else -> idleColor
+                    }
+                    drawRoundRect(
+                        color = color,
+                        topLeft = Offset(left, top),
+                        size = Size(barW, barH),
+                        cornerRadius = radius,
+                    )
+                }
+            }
+
+            ChartAxisLabels(points = points)
+        }
+    }
+}
+
+@Composable
+private fun ChartAxisLabels(points: List<DailyUsagePoint>) {
+    val labelIndices = remember(points.size) {
+        when {
+            points.size <= 7 -> points.indices.toList()
+            else -> listOf(0, points.size / 3, (points.size * 2) / 3, points.lastIndex).distinct()
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        labelIndices.forEach { idx ->
+            Text(
+                text = shortDayLabel(points[idx].day),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.textColors.tertiary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun MiniSwitchPill(
+    firstLabel: String,
+    secondLabel: String,
+    secondSelected: Boolean,
+    onFirstClick: () -> Unit,
+    onSecondClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .surface(solidStyle(SchemeColorSlot.SurfaceContainerLow), CircleShape)
+            .padding(chipTrackPad),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MiniSwitchOption(firstLabel, selected = !secondSelected, onClick = onFirstClick)
+        MiniSwitchOption(secondLabel, selected = secondSelected, onClick = onSecondClick)
+    }
+}
+
+@Composable
+private fun MiniSwitchOption(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg = if (selected) MaterialTheme.colorScheme.surfaceBright else Color.Transparent
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(bg)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = chipPadH, vertical = chipPadV),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.textColors.primary else MaterialTheme.textColors.secondary,
+            maxLines = 1,
+        )
+    }
+}
+
+private fun shortDayLabel(day: String): String =
+    if (day.length >= 10) day.substring(5, 10) else day
+
+@Preview(showBackground = true, widthDp = 400)
+@Composable
+private fun HomeDailyChartCardPreview() {
+    MioTheme {
+        HomeDailyChartCard(
+            points = listOf(
+                DailyUsagePoint("2026-11-22", 210_000, 80_000, 0, 10, 10, 12),
+                DailyUsagePoint("2026-11-23", 450_000, 170_000, 0, 18, 18, 24),
+                DailyUsagePoint("2026-11-24", 0, 0, 0, 0, 0, 0),
+                DailyUsagePoint("2026-11-25", 720_000, 260_000, 0, 26, 27, 36),
+                DailyUsagePoint("2026-11-26", 510_000, 190_000, 0, 16, 16, 20),
+                DailyUsagePoint("2026-11-27", 890_000, 320_000, 0, 30, 31, 41),
+                DailyUsagePoint("2026-11-28", 640_000, 240_000, 0, 22, 22, 29),
+            ),
+            metric = HomeTrendMetric.Tokens,
+            window = HomeTrendWindow.Days7,
+            onMetricSelect = {},
+            onWindowSelect = {},
+            modifier = Modifier.padding(16.dp),
+        )
+    }
+}

@@ -21,6 +21,12 @@ import com.mine.mio.core.domain.tool.PluginRuntimeEventTypes
 import com.mine.mio.core.domain.tool.PluginSessionSummary
 import com.mine.mio.core.domain.tool.PluginUpdateAssistantInput
 import com.mine.mio.core.domain.tool.PluginUpdateSessionInput
+import com.mine.mio.core.domain.tool.PluginAsrInput
+import com.mine.mio.core.domain.tool.PluginAsrResult
+import com.mine.mio.core.domain.tool.PluginTtsInput
+import com.mine.mio.core.domain.tool.PluginTtsResult
+import com.mine.mio.core.domain.tool.PluginVoiceApi
+import com.mine.mio.core.domain.tool.PluginVoiceProfileSummary
 import com.mine.mio.core.model.RunOutputArtifact
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +64,8 @@ class QqBotPluginPackageTest {
                 req.url.endsWith("/upload_part_finish") || req.method == "PUT" -> "{}"
                 req.url.endsWith("/files") -> """{"file_uuid":"u1","file_info":"FINFO_999","ttl":3600}"""
                 req.url.endsWith("/messages") -> """{"id":"sent-1","timestamp":"2026-11-23T00:00:00Z"}"""
+                req.url.endsWith("/voice.ogg") -> "T2dnUwAC"
+                req.url.endsWith("/voice.amr") -> "AiMhU0lMS19WMw=="
                 else -> """{"code":404,"message":"unknown"}"""
             }
             PluginHttpResponse(status = 200, ok = true, body = body)
@@ -71,8 +79,8 @@ class QqBotPluginPackageTest {
 
         val staged = manager.stageFromZip(locateZip().readBytes(), File(root, "staging"))
         assertEquals("qq_bot", staged.manifest.id)
-        assertEquals("2.1.0", staged.manifest.version)
-        assertTrue("ws" in staged.manifest.permissions && "media.read" in staged.manifest.permissions)
+        assertEquals("2.2.0", staged.manifest.version)
+        assertTrue("ws" in staged.manifest.permissions && "media.read" in staged.manifest.permissions && "voice" in staged.manifest.permissions)
         assertEquals(listOf("qq_style"), staged.skillNames)
 
         manager.installFrom(staged.stagingDir, emptySet())
@@ -137,7 +145,30 @@ class QqBotPluginPackageTest {
             bridge.dispatchEvent("qq_bot", wsMsg("""{"op":0,"s":4,"t":"GROUP_DEL_ROBOT","d":{"group_openid":"GRP_1"}}"""))
             assertTrue(!manager.storage.kvGet("qq_bot", "qq_routes_v1").orEmpty().contains("GRP_1"))
 
-            // 5) 断线重连 Resume
+            // 5) 语音附件：成功转写 + 未配置 ASR 占位 + SILK 格式不支持占位
+            bridge.dispatchEvent(
+                "qq_bot",
+                wsMsg("""{"op":0,"s":5,"t":"C2C_MESSAGE_CREATE","d":{"id":"msg-voice-1","content":"","author":{"user_openid":"USER_1"},"attachments":[{"url":"https://cdn.qq.com/voice.ogg","content_type":"voice","filename":"voice.ogg"}]}}"""),
+            )
+            assertTrue(host.sentInputs[2].second.text.contains("[语音转文字] 你好 QQ"))
+
+            host.voiceProfiles = emptyList()
+            bridge.dispatchEvent(
+                "qq_bot",
+                wsMsg("""{"op":0,"s":6,"t":"C2C_MESSAGE_CREATE","d":{"id":"msg-voice-2","content":"","author":{"user_openid":"USER_1"},"attachments":[{"url":"https://cdn.qq.com/unparsed.amr","content_type":"voice","filename":"unparsed.amr"}]}}"""),
+            )
+            assertTrue(host.sentInputs[3].second.text.contains("未解析占位") && host.sentInputs[3].second.text.contains("未配置语音转文字（ASR）API"))
+            assertTrue(httpCalls.none { it.second.endsWith("/unparsed.amr") })
+
+            host.voiceProfiles = listOf(PluginVoiceProfileSummary("asr-1", "Whisper", "asr", enabled = true, ready = true))
+            host.asrError = IllegalArgumentException("unsupported codec")
+            bridge.dispatchEvent(
+                "qq_bot",
+                wsMsg("""{"op":0,"s":7,"t":"C2C_MESSAGE_CREATE","d":{"id":"msg-voice-3","content":"","author":{"user_openid":"USER_1"},"attachments":[{"url":"https://cdn.qq.com/voice.amr","content_type":"voice","filename":"voice.amr"}]}}"""),
+            )
+            assertTrue(host.sentInputs[4].second.text.contains("未解析占位") && host.sentInputs[4].second.text.contains("QQ SILK"))
+
+            // 6) 断线重连 Resume
             ws1.listener.onClosed(1006, "drop")
             bridge.poll("qq_bot")
             val ws2 = wsSessions[1]
@@ -161,7 +192,18 @@ class QqBotPluginPackageTest {
     private class FakeHost : PluginHostApi {
         val createdSessions = mutableListOf<PluginSessionSummary>()
         val sentInputs = mutableListOf<Pair<String, PluginAgentSendInput>>()
+        var voiceProfiles = listOf(PluginVoiceProfileSummary("asr-1", "Whisper", "asr", enabled = true, ready = true))
+        var asrError: Throwable? = null
         private var seq = 0
+
+        override val voice: PluginVoiceApi = object : PluginVoiceApi {
+            override suspend fun listProfiles() = voiceProfiles
+            override suspend fun synthesize(input: PluginTtsInput) = PluginTtsResult("audio/mpeg", "mp3", "", 0)
+            override suspend fun transcribe(input: PluginAsrInput): PluginAsrResult {
+                asrError?.let { throw it }
+                return PluginAsrResult("你好 QQ")
+            }
+        }
 
         override val media: PluginMediaApi = object : PluginMediaApi {
             override suspend fun getInfo(reference: String) = PluginMediaInfoDto(reference, "img.png", "image/png", 3, 512, 512, "hash", true)

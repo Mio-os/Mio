@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.sqlite.SQLiteConnection
 import com.mine.mio.core.database.db.FlowExecutionDatabase
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.UsageDatabase
 import com.mine.mio.core.database.db.VideoDatabase
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.Module
@@ -22,6 +23,10 @@ val databaseModule: Module = databaseCoreModule(
     mioBuilder = {
         val ctx = androidContext().applicationContext
         Room.databaseBuilder<MioDatabase>(ctx, ctx.getDatabasePath("mio.db").absolutePath)
+    },
+    usageBuilder = {
+        val ctx = androidContext().applicationContext
+        Room.databaseBuilder<UsageDatabase>(ctx, ctx.getDatabasePath("usage.db").absolutePath)
     },
     onOpenLog = { conn ->
         Log.i("MioDatabase", "主库已打开，版本=${readUserVersion(conn)}")

@@ -8,8 +8,9 @@ import com.mine.mio.core.designsystem.component.ValuePill
 import com.mine.mio.core.designsystem.component.WheelSheet
 import com.mine.mio.feature.assistant.R
 
-// 上下文压缩的四项配置（助手级）；windowTokens = 触发线分母，modelReady = 压缩模型已配。
+// 上下文压缩的配置项（助手级）；windowTokens = 触发线分母，precompact = 预压缩/触顶压缩。
 internal data class CompressSetting(
+    val precompact: Boolean,
     val triggerPercent: Int,
     val keepPercent: Int,
     val ratio: Int,
@@ -26,7 +27,7 @@ internal fun CompressSection(
     onKeepClick: () -> Unit,
     onRatioClick: () -> Unit,
 ) {
-    val auto = compress.triggerPercent > 0
+    val triggerPercent = com.mine.mio.core.model.effectiveCompressTriggerPercent(compress.triggerPercent)
     CardGroup(title = { Text(stringResource(R.string.assistant_compress_section)) }) {
         item(
             onClick = onModeClick,
@@ -34,8 +35,8 @@ internal fun CompressSection(
             trailingContent = {
                 ValuePill(
                     text = stringResource(
-                        if (auto) R.string.assistant_compress_mode_auto
-                        else R.string.assistant_compress_mode_manual,
+                        if (compress.precompact) R.string.assistant_compress_mode_precompact
+                        else R.string.assistant_compress_mode_threshold,
                     ),
                 )
             },
@@ -43,7 +44,7 @@ internal fun CompressSection(
         item(
             onClick = onTriggerClick,
             headlineContent = { Text(stringResource(R.string.assistant_compress_threshold)) },
-            trailingContent = { ValuePill(text = "${compress.triggerPercent}%") },
+            trailingContent = { ValuePill(text = "$triggerPercent%") },
         )
         item(
             onClick = onKeepClick,

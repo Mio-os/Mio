@@ -171,8 +171,6 @@ class JsonlSessionRecorder(
         SessionEventTypes.STEP_END,
         buildJsonObject {
             put("step", step)
-            put("promptTokens", usage?.promptTokens)
-            put("completionTokens", usage?.completionTokens)
         },
     )
 

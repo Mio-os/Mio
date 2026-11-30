@@ -18,6 +18,7 @@ fun residentTools(
     }
 
 // 常驻 ∪ 激活：常驻集加上 search_tools 命中记入激活集的工具，下一轮起正式声明进 tools 供模型调用。
+// 激活工具严格按 revealedNames 揭示先后顺序尾追，不按 pool 重排插队，避免破坏顶层 tools 的 KV 缓存前缀。
 fun residentToolsWithRevealed(
     pool: List<Tool>,
     residentGroups: Collection<String>,
@@ -25,15 +26,23 @@ fun residentToolsWithRevealed(
 ): List<Tool> {
     val resident = residentTools(pool, residentGroups)
     if (revealedNames.isEmpty()) return resident
-    val residentNames = resident.map { it.definition.name }.toSet()
-    val revealed = pool.filter { it.definition.name in revealedNames && it.definition.name !in residentNames }
+    val residentNames = resident.mapTo(HashSet()) { it.definition.name }
+    val poolByName = pool.groupBy { it.definition.name }
+    val revealed = buildList {
+        revealedNames.forEach { name ->
+            if (name !in residentNames) {
+                poolByName[name]?.let(::addAll)
+            }
+        }
+    }
     return resident + revealed
 }
 fun modelVisibleTool(
     definition: com.mine.mio.core.model.ToolDefinition,
     identity: TurnIdentity,
     excludedGroups: Set<String> = emptySet(),
-): Boolean = definition.name != com.mine.mio.core.domain.prompt.memory.StorySceneMemory.TOOL &&
+): Boolean = !definition.hiddenFromModelCatalog &&
+    definition.name != com.mine.mio.core.domain.prompt.memory.StorySceneMemory.TOOL &&
     definition.group !in excludedGroups &&
     !(definition.group == SCHEDULE_TOOL_ID &&
-        (identity.runSource == com.mine.mio.core.model.RunSource.SCHEDULE || identity.context.automationTaskId != null))
+        (!identity.context.capabilities(identity.runSource).allowScheduleTools || identity.context.automationTaskId != null))

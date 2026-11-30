@@ -166,11 +166,13 @@ internal fun rememberComposerBindings(
     onOpenSessionAutomation: ((String) -> Unit)?,
     voice: VoiceInputWiring,
     onRunModeSelect: (RunMode) -> Unit,
+    slashCommands: List<com.mine.mio.core.domain.command.SlashCommand> = emptyList(),
+    onSlashCommandClick: (com.mine.mio.core.domain.command.SlashCommand, String) -> Unit = { _, _ -> },
 ): ComposerBindings = remember(
     viewModel, notifyGate, modelName, permissions, thinking, contextRing, hazeState,
     effectSettings.surfaceStyleMode, effectSettings.messageAnimation, sessionId, onHomeClick,
     chatModels, currentModelId, onModelSelect, onOpenSessionConfig, onOpenSessionMemory,
-    onOpenSessionAutomation, voice, onRunModeSelect,
+    onOpenSessionAutomation, voice, onRunModeSelect, slashCommands, onSlashCommandClick,
 ) {
     ComposerBindings(
         modelName = modelName,
@@ -204,6 +206,8 @@ internal fun rememberComposerBindings(
         onOpenSessionConfig = onOpenSessionConfig,
         onOpenSessionMemory = onOpenSessionMemory,
         onOpenSessionAutomation = onOpenSessionAutomation,
+        slashCommands = slashCommands,
+        onSlashCommandClick = onSlashCommandClick,
     )
 }
 

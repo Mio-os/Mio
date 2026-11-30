@@ -41,6 +41,7 @@ class AgentListTool(private val deps: AgentToolDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = AGENT_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -66,7 +67,8 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
 
     override val definition = ToolDefinition(
         name = "agent_send",
-        description = "向当前会话下的空闲子代理发送后续指令，沿用其历史上下文并继续执行。" +
+        description = "向当前会话下的子代理发送后续指令。若子代理空闲，沿用其历史上下文继续执行；" +
+            "若子代理正在运行，向其运行中队列注入插话纠偏指令并在下一步边界生效。" +
             "工具派发的子代理向父会话回报，自动化子会话的续聊结果保存在子会话。",
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -100,6 +102,7 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = AGENT_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
@@ -116,15 +119,19 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
         val turns = deps.turns ?: return ToolResultContent("❌ 生成服务不可用。", isError = true)
         val child = ownedChild(deps, agentId, parent)
             ?: return ToolResultContent("❌ 子代理不存在（id 不对、已删除或不属于当前会话）。", isError = true)
-        if (turns.isRunning(agentId)) {
-            return ToolResultContent("❌ 子代理「${child.title}」还在运行中，等它完成或先用 agent_interrupt 停止。", isError = true)
-        }
         val parentConfig = call.runtimeConfig ?: call.workspaceConfig
         if (parentConfig != null) {
             val childConfig = checkNotNull(child.config) { "子代理配置缺失" }
             if (parentConfig.workenvId != childConfig.workenvId ||
                 parentConfig.workspaceBindingId != childConfig.workspaceBindingId
             ) return ToolResultContent("RESOURCE_CHANGED: 子代理工作区与本次任务范围不一致，请在当前范围派遣新子代理。", isError = true)
+        }
+        val inputParts = listOf(ChatMessagePart.Text(message))
+        val summaryNote = if (summary.isEmpty()) "" else "（摘要：$summary）"
+        if (turns.isRunning(agentId)) {
+            if (turns.steer(agentId, inputParts, preview = summary.ifEmpty { message.take(80) })) {
+                return ToolResultContent("✅ 已向运行中的子代理「${child.title}」注入纠偏指令$summaryNote，将在下一步边界生效。")
+            }
         }
         // 摘要先上实时卡（子代理页立刻可见这次发了什么；子代理开跑后被其输出自然接替）
         if (summary.isNotEmpty()) {
@@ -135,16 +142,18 @@ class AgentSendTool(private val deps: AgentToolDeps) : Tool {
                 sessionId = agentId,
                 context = call.context.continuation().copy(authority = call.context.authority?.delegate(), overrideConfig = null),
                 parentContinuation = call.context.continuation(),
-                input = listOf(ChatMessagePart.Text(message)),
+                input = inputParts,
                 onDelta = { parts -> deps.live?.pushSteps(agentId, parts) },
                 onFinished = { deps.live?.clear(agentId) },
             ),
         )
         if (!accepted) {
             deps.live?.clear(agentId)
-            return ToolResultContent("❌ 续话被拒收（子会话已在运行）。", isError = true)
+            if (turns.steer(agentId, inputParts, preview = summary.ifEmpty { message.take(80) })) {
+                return ToolResultContent("✅ 已向运行中的子代理「${child.title}」注入纠偏指令$summaryNote，将在下一步边界生效。")
+            }
+            return ToolResultContent("❌ 子代理「${child.title}」正在运行且当前不支持插话纠偏，请等待完成或先用 agent_interrupt 停止。", isError = true)
         }
-        val summaryNote = if (summary.isEmpty()) "" else "（摘要：$summary）"
         val destination = if (child.dispatchedByAutomation) "结果保存在子会话。" else "完成时会回报本会话。"
         return ToolResultContent("✅ 已把消息发给子代理「${child.title}」$summaryNote。$destination")
     }
@@ -173,6 +182,7 @@ class AgentInterruptTool(private val deps: AgentToolDeps) : Tool {
         },
         source = ToolSource.LOCAL,
         group = AGENT_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.CHANGE,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {

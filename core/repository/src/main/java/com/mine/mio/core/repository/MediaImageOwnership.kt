@@ -227,12 +227,13 @@ internal class MediaImageOwnership(
         val relative = requireNotNull(catalog.relative(file))
         val owner = catalog.owner(file)?.takeUnless { it.deleted }
         val size = owner?.size ?: originals.readSize(file)
+        val cleanName = name?.takeIf(String::isNotBlank)
         return if (owner == null) {
-            val originalName = if (useImageIdForTitle) name else name ?: file.name
+            val originalName = if (useImageIdForTitle) cleanName else cleanName ?: file.name
             catalog.put(CatalogImage(path = relative, aliases = aliases, name = originalName,
                 time = time ?: file.lastModified(), size = size, useImageIdForTitle = useImageIdForTitle))
         } else {
-            catalog.put(owner.copy(aliases = owner.aliases + aliases, name = owner.name ?: name, size = size))
+            catalog.put(owner.copy(aliases = owner.aliases + aliases, name = owner.name ?: cleanName, size = size))
         }
     }
 }

@@ -37,7 +37,7 @@ private class UrlContentTool(
 
     override val definition = ToolDefinition(
         name = "url_content",
-        description = "读取指定网页的渲染内容，返回 Markdown、HTML 或纯文本，支持截取与筛选。",
+        description = "读取已知具体 URL 的网页正文（返回 Markdown/HTML/纯文本，支持截取与筛选）。只做单页抓取；找网址或查资料请先用搜索工具。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -81,6 +81,7 @@ private class UrlContentTool(
         },
         source = ToolSource.LOCAL,
         group = WEBGRAB_TOOL_ID,
+        access = com.mine.mio.core.model.ToolAccess.READ,
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {

@@ -13,10 +13,6 @@ class SessionMetrics(events: List<SessionEvent>) {
     private fun of(type: String) = groups[type].orEmpty()
     private val ends = of("request/end")
     private val tools = of("tool/dispatch/end")
-    private val legacy = of("step/end").filter { it.field("runId") == null }
-    val legacySteps = legacy.size
-    val legacyInput = sum(legacy, "promptTokens")
-    val legacyOutput = sum(legacy, "completionTokens")
     val attempts = of("request/start").size
     val steps = of("step/start").size
     val calls = of("tool/dispatch/start").size

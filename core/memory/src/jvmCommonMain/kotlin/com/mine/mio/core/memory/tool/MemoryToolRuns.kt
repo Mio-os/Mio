@@ -1,13 +1,16 @@
 package com.mine.mio.core.memory.tool
 
+import com.mine.mio.core.domain.memory.MemoryExtractionPort
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.session.ConversationMemoryOwner
 import com.mine.mio.core.domain.session.resolveMemoryOwner
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.memory.db.MemoryDatabase
+import com.mine.mio.core.memory.entity.MemoryProgressEntity
 import com.mine.mio.core.memory.store.MemoryBatch
 import com.mine.mio.core.memory.store.MemoryRepositoryImpl
+import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.MemoryScope
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.ToolResultContent
@@ -20,43 +23,65 @@ class MemoryToolRuns internal constructor(
     private val db: MemoryDatabase,
     private val repo: MemoryRepositoryImpl,
     private val messages: com.mine.mio.core.domain.repository.MessageRepository,
-) : com.mine.mio.core.domain.automation.AutomationWindowEffects {
+) : MemoryExtractionPort {
     private val active = ConcurrentHashMap<String, MemoryBatch>()
 
-    internal fun batch(id: String, scope: MemoryScope, owner: ConversationMemoryOwner, sources: List<String>,
-                       sourceTimes: Map<String, Long> = emptyMap(), evidenceSession: String = owner.sessionId.orEmpty()) =
-        MemoryBatch(id, scope, sources, owner, sessions, db, repo, sourceTimes, evidenceSession)
+    internal fun batch(
+        id: String,
+        scope: MemoryScope,
+        owner: ConversationMemoryOwner,
+        sources: List<String>,
+        sourceTimes: Map<String, Long> = emptyMap(),
+        evidenceSession: String = owner.sessionId.orEmpty(),
+    ) = MemoryBatch(id, scope, sources, owner, sessions, db, repo, sourceTimes, evidenceSession)
 
     internal suspend fun <T> using(batch: MemoryBatch, block: suspend () -> T): T {
         check(active.putIfAbsent(batch.id, batch) == null)
         return try { block() } finally { active.remove(batch.id, batch) }
     }
 
-    override fun applies(config: com.mine.mio.core.model.SessionConfig) =
-        com.mine.mio.core.domain.tool.MEMORY_TOOL_ID in config.localTools
+    override suspend fun getCursor(sessionId: String): String? =
+        db.memoryRunDao().getExtractionCursor(sessionId)
 
-    override suspend fun excludedSources(sourceSession: String) =
-        db.memoryChangeDao().forgottenSources(sourceSession).toSet()
+    override suspend fun setCursor(sessionId: String, messageId: String, timestamp: Long) {
+        val dao = db.memoryRunDao()
+        dao.clearExtractionCursor(sessionId)
+        dao.insertReceipt(MemoryProgressEntity("EXTRACT_CURSOR", sessionId, messageId, timestamp))
+    }
+
+    override suspend fun clearCursor(sessionId: String) {
+        db.memoryRunDao().clearExtractionCursor(sessionId)
+    }
+
+    override suspend fun forgottenSources(sessionId: String): Set<String> =
+        db.memoryChangeDao().forgottenSources(sessionId).toSet()
 
     override suspend fun sweepExpired(cutoff: Long) {
         db.memoryRunDao().deleteExpiredBefore(cutoff)
         db.memoryRunDao().deleteExpiredWindowReceipts(cutoff)
     }
 
-    override suspend fun committed(executionSession: String) = db.memoryRunDao().hasRunReceipt(executionSession)
-
-    override suspend fun execute(
-        executionSession: String, sourceSession: String, assistantId: String,
-        messages: List<com.mine.mio.core.model.ChatMessage>,
-        run: suspend () -> com.mine.mio.core.domain.automation.AutomationDeliveryResult,
-    ): com.mine.mio.core.domain.automation.AutomationDeliveryResult {
-        val owner = ConversationMemoryOwner(sourceSession, assistantId)
+    override suspend fun <T> runBatch(
+        batchId: String,
+        sessionId: String,
+        assistantId: String,
+        messages: List<ChatMessage>,
+        shouldCommit: (T) -> Boolean,
+        block: suspend () -> T,
+    ): T {
+        val owner = ConversationMemoryOwner(sessionId, assistantId)
         val ids = messages.map { it.id }
-        val draft = batch(executionSession, MemoryScope.session(sourceSession), owner, ids, messages.associate { it.id to it.createdAt })
+        val draft = batch(
+            id = batchId,
+            scope = MemoryScope.session(sessionId),
+            owner = owner,
+            sources = ids,
+            sourceTimes = messages.associate { it.id to it.createdAt },
+        )
         return using(draft) {
-            val result = run()
-            if (result.status == com.mine.mio.core.model.AutomationRunStatus.COMPLETED) {
-                draft.commit(requireRead = draft.used, recordReceipt = true)
+            val result = block()
+            if (shouldCommit(result) && draft.used) {
+                draft.commit(requireRead = false, recordReceipt = false)
             }
             result
         }

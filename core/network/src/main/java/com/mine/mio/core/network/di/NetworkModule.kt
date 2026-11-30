@@ -1,8 +1,8 @@
 package com.mine.mio.core.network.di
 
 import com.mine.mio.core.domain.debug.HttpCaptureGate
-import com.mine.mio.core.domain.media.JvmMediaCodec
 import com.mine.mio.core.domain.media.PlatformMediaCodec
+import com.mine.mio.core.network.media.JvmMediaCodec
 import com.mine.mio.core.domain.repository.AsrRepository
 import com.mine.mio.core.domain.repository.ChatStreamRepository
 import com.mine.mio.core.domain.repository.EmbeddingRepository
@@ -41,7 +41,9 @@ fun networkCoreModule(cacheDir: Scope.() -> File): Module = module {
     single {
         val media = getKoin()
         com.mine.mio.core.network.comfy.ComfyClient(get()) { reference ->
-            media.get<com.mine.mio.core.domain.repository.MediaRepository>().saveLocal(reference)
+            val repo = media.getOrNull<com.mine.mio.core.domain.repository.MediaRepository>(named("local_backend"))
+                ?: media.get()
+            repo.saveLocal(reference)
         }
     }
     single<com.mine.mio.core.domain.generation.ComfyProfileTest>(named("local_backend")) {
@@ -73,10 +75,19 @@ fun networkCoreModule(cacheDir: Scope.() -> File): Module = module {
     single { WebSearchClient(get()) }
     single<WebSearchRepository>(named("local_backend")) { get<WebSearchClient>() }
     single<WebSearchRepository> { get<WebSearchClient>() }
-    single<VercelGateway> { VercelGatewayClient(get(), get<HttpClients>()) }
+    single<VercelGateway> {
+        VercelGatewayClient(getOrNull(named("local_backend")) ?: get(), get<HttpClients>())
+    }
+    single { com.mine.mio.core.network.chat.ChatProtocolRegistry.withBuiltins() }
     single {
+        val koin = getKoin()
         getOrNull<PlatformMediaCodec>()?.let { ImageEncoder.codec = it }
-        ChatStreamRepositoryImpl(get(), media = getOrNull())
+        ChatStreamRepositoryImpl(
+            http = get(),
+            media = getOrNull(named("local_backend")) ?: getOrNull(),
+            protocols = get(),
+            harnessEventsProvider = { koin.getOrNull() },
+        )
     }
     single<ChatStreamRepository>(named("local_backend")) { get<ChatStreamRepositoryImpl>() }
     single<ChatStreamRepository> { get<ChatStreamRepositoryImpl>() }
