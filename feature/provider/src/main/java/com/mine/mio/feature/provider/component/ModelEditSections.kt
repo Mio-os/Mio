@@ -335,7 +335,7 @@ private fun SectionLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.textColors.secondary,
+        color = MaterialTheme.colorScheme.primary,
     )
 }
 

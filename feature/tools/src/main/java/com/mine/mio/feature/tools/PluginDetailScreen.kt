@@ -146,7 +146,7 @@ private fun PluginToolsSection(
         Text(
             text = stringResource(R.string.tools_plugin_section_tools),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = Dimens.cardGroupTitleStart, bottom = Dimens.cardGroupTitleVertical),
         )
         tools.forEach { tool ->

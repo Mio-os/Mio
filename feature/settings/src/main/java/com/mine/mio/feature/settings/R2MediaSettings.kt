@@ -70,7 +70,11 @@ internal fun R2MediaSettings(
     LaunchedEffect(settings.r2Endpoint, settings.r2Bucket) {
         R2MediaDraft.seedIfBlank(settings.r2Endpoint, settings.r2Bucket)
     }
-    Text(stringResource(R.string.settings_media_r2_title), style = MaterialTheme.typography.titleSmall)
+    Text(
+        text = stringResource(R.string.settings_media_r2_title),
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
+    )
     EditorTextField(
         label = stringResource(R.string.settings_media_r2_endpoint),
         value = R2MediaDraft.endpoint,
