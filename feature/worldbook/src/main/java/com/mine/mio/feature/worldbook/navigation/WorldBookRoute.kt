@@ -3,10 +3,6 @@ package com.mine.mio.feature.worldbook.navigation
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
-// 世界书列表页（全局共享库，设置页入口）；助手级单内置书直达详情页。
-@Serializable
-data object WorldBookRoute : NavKey
-
 // 世界书详情（条目 / 设置两页签）；bookId 定位世界书
 @Serializable
 data class WorldBookDetailRoute(val bookId: String) : NavKey

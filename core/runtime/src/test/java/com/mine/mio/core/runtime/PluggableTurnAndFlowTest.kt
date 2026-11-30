@@ -105,7 +105,6 @@ class PluggableTurnAndFlowTest {
         ) { _, _ -> ToolResultContent("ok", images = listOf("file:///poem.png")) }
         val step = InterventionStep(
             id = "illustrate",
-            instruction = "给这首诗配一张图",
             context = StepContext.REPLY,
             toolGroups = listOf("image"),
             replyAction = StepReplyAction.APPEND,

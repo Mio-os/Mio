@@ -92,11 +92,5 @@ data class VoiceProfile(
         const val DEFAULT_MAX_CHARS_PER_SEGMENT = 3000
 
         const val MAX_CHARS_PER_SEGMENT = 128_000
-
-        // 兼容旧的静态入口：默认协议的默认地址；新代码请用 profile.protocol.defaultBaseUrl(kind)
-        fun defaultBaseUrl(kind: VoiceKind): String = VoiceProtocol.DEFAULT.defaultBaseUrl(kind)
-
-        // 同上，默认协议的默认路径
-        fun defaultPath(kind: VoiceKind): String = VoiceProtocol.DEFAULT.defaultPath(kind)
     }
 }

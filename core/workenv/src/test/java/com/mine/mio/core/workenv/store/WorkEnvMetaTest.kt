@@ -122,14 +122,6 @@ class WorkEnvMetaTest {
     }
 
     @Test
-    fun `legacy subset does not expand to full storage`() {
-        metaFile.writeText("""{"id":"legacy","name":"Env","extGlobal":true,"extPath":"/storage/old","projectDirectory":"/storage/project"}""")
-        val meta = requireNotNull(WorkEnvMetaIo.read(metaFile))
-        assertFalse(meta.extension.global)
-        assertTrue(meta.copy(legacyRestrictedPath = "").extension.global)
-    }
-
-    @Test
     fun `工作区删除级联删本区容器`() {
         val store = WorkEnvStore(dir)
         val env = store.create("测试区")

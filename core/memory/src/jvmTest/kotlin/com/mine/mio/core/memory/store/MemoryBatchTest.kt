@@ -183,28 +183,22 @@ class MemoryBatchTest {
     }
 
     @Test
-    fun openingV6RebuildsOnlyTheSelectedMemoryDatabase(@TempDir dir: File) = runBlocking {
-        val dbFile = File(dir, "memory-upgrade-${UUID.randomUUID()}.db")
+    fun betaBaselineOpensCleanlyAtVersion1(@TempDir dir: File) = runBlocking {
+        val dbFile = File(dir, "memory-v1-${UUID.randomUUID()}.db")
         val driver = BundledSQLiteDriver()
-        driver.open(dbFile.absolutePath).use { old ->
-            old.execSQL("CREATE TABLE memory_file (obsolete TEXT)")
-            old.execSQL("INSERT INTO memory_file VALUES ('旧记忆')")
-            old.execSQL("PRAGMA user_version = 6")
-        }
-        val upgraded = Room.databaseBuilder<MemoryDatabase>(name = dbFile.absolutePath)
+        val opened = Room.databaseBuilder<MemoryDatabase>(name = dbFile.absolutePath)
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
-            .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
         try {
-            val version = upgraded.useReaderConnection { conn ->
+            val version = opened.useReaderConnection { conn ->
                 conn.usePrepared("PRAGMA user_version") { stmt -> if (stmt.step()) stmt.getInt(0) else -1 }
             }
-            assertEquals(7, version)
-            assertTrue(upgraded.memoryFileDao().getByScope("GLOBAL", "").isEmpty())
-            assertTrue(upgraded.memoryChangeDao().forgottenSources("root").isEmpty())
+            assertEquals(1, version)
+            assertTrue(opened.memoryFileDao().getByScope("GLOBAL", "").isEmpty())
+            assertTrue(opened.memoryChangeDao().forgottenSources("root").isEmpty())
         } finally {
-            upgraded.close()
+            opened.close()
         }
     }
 }

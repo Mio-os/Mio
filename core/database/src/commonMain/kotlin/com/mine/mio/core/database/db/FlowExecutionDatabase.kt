@@ -48,8 +48,8 @@ interface FlowExecutionDao {
     suspend fun deleteEvents(id: String)
 }
 
-// 试验运行存档独立桶：不修改主库 schema，切回旧 APK 时保留全部原始数据。
-@Database(entities = [FlowExecutionEntity::class, FlowExecutionEventEntity::class], version = 1, exportSchema = false)
+// 流程运行记录独立桶（flow-execution.db）：Beta 1 基线 v1。
+@Database(entities = [FlowExecutionEntity::class, FlowExecutionEventEntity::class], version = 1, exportSchema = true)
 @ConstructedBy(FlowExecutionDatabaseConstructor::class)
 abstract class FlowExecutionDatabase : RoomDatabase() {
     abstract fun executions(): FlowExecutionDao

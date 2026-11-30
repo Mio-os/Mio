@@ -5,7 +5,7 @@ import com.mine.mio.core.model.SessionConfig
 import kotlinx.coroutines.flow.Flow
 
 // 助手仓库接口（实现在 data 模块）；助手是会话的归属根，[Assistant.modelId] 为新会话默认模型。
-// 列表口（assistants/assistantsNow/assistantsSnapshot）一律不含系统代理（SYSTEM_ASSISTANT_ID）。
+// 助手仓库：全局管理助手 CRUD 与复制。
 interface AssistantRepository {
     val assistants: Flow<List<Assistant>>
 

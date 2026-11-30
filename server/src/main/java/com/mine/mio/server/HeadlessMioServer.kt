@@ -43,6 +43,8 @@ class HeadlessMioServer private constructor(
     override fun close() {
         runCatching { httpServer.stop() }
         runCatching { koin.get<TimeTriggerEngine>().stop() }
+        runCatching { koin.getOrNull<com.mine.mio.core.domain.harness.HarnessContext>()?.dispose() }
+        runCatching { (koin.getOrNull<com.mine.mio.core.plugin.PluginJsEngine>() as? AutoCloseable)?.close() }
         runCatching { koin.get<CdpBrowserProcessManager>().close() }
         runCatching { koin.get<MioCoreScopes>().shutdown() }
         closeDatabases(koin)

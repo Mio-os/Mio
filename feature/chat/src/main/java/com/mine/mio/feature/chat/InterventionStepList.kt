@@ -5,6 +5,7 @@ import com.mine.mio.core.model.RunIntervention
 import com.mine.mio.core.model.RunPhase
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.StepContext
+import com.mine.mio.core.model.StepReplyAction
 
 internal data class ListedStep(val phase: RunPhase, val step: InterventionStep) {
     val id get() = step.id
@@ -12,7 +13,7 @@ internal data class ListedStep(val phase: RunPhase, val step: InterventionStep) 
     fun atPhase(target: RunPhase): ListedStep {
         if (phase == target) return this
         val next = if (target == RunPhase.BEFORE_MAIN) step.copy(
-            updateReply = false,
+            replyAction = StepReplyAction.NONE,
             context = if (step.context == StepContext.REPLY) StepContext.NONE else step.context,
         ) else step
         return ListedStep(target, next)

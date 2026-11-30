@@ -11,7 +11,6 @@ import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ConfigScope
 import com.mine.mio.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.mio.core.model.SessionConfig
-import com.mine.mio.core.model.SYSTEM_ASSISTANT_ID
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +42,7 @@ class AssistantRepositoryImpl(
     ) { rows, configRows, global ->
         val configs = configRows.associateBy { it.ownerId }
         val base = global.globalConfig()
-        rows.filter { it.id != SYSTEM_ASSISTANT_ID }.map { it.toDomain(configs[it.id]?.resolve(base)?.values ?: base.values) }
+        rows.map { it.toDomain(configs[it.id]?.resolve(base)?.values ?: base.values) }
     }.stateIn(shareScope, SharingStarted.Eagerly, emptyList())
 
     override val assistants: Flow<List<Assistant>> = shared
@@ -53,7 +52,7 @@ class AssistantRepositoryImpl(
     override suspend fun assistantsNow(): List<Assistant> = db.inWriteTransaction {
         val base = configDao.get(ConfigScope.GLOBAL.name, "").globalConfig()
         val configs = configDao.listByScope(ConfigScope.ASSISTANT.name).associateBy { it.ownerId }
-        assistantDao.getAll().filter { it.id != SYSTEM_ASSISTANT_ID }.map {
+        assistantDao.getAll().map {
             it.toDomain(configs[it.id]?.resolve(base)?.values ?: base.values)
         }
     }
@@ -84,8 +83,6 @@ class AssistantRepositoryImpl(
     }
 
     override suspend fun delete(id: String) {
-        // 系统代理 = 框架事务公共锚，不可删
-        check(id != SYSTEM_ASSISTANT_ID) { "系统代理不可删除" }
         // 内置默认助手 = UI 不给删除入口（列表三点菜单不渲染）⇒ 逻辑层同口径挡死：
         // 会话按 id 可达（AI 工具/内部调用），关系闸不能只住在 UI 菜单里
         check(id != DEFAULT_ASSISTANT_ID) { "默认助手不可删除（要改请先复制一份）" }

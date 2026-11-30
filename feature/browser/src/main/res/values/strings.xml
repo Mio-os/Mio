@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="browser_title">网页浏览器</string>
-    <string name="browser_expand">展开</string>
-    <string name="browser_collapse">收起</string>
     <string name="browser_close">关闭浏览器</string>
     <string name="browser_loading">加载中</string>
     <string name="browser_working">AI 操作中</string>
@@ -33,7 +31,6 @@
     <string name="browser_covered">被遮挡</string>
     <string name="browser_offscreen">屏外</string>
     <string name="browser_needs_user">需手动操作</string>
-    <string name="browser_selected">已指定 #%1$s</string>
     <string name="browser_window_capsule">轻点还原浏览器，按住自由移动</string>
     <string name="browser_window_drag">按住拖动浮窗</string>
     <string name="browser_window_resize">拖动底边或下角缩放窗口</string>
@@ -58,5 +55,4 @@
     <string name="browser_section_aspect">小窗比例</string>
     <string name="browser_section_browse">浏览</string>
     <string name="browser_section_agent">Agent 协作</string>
-    <string name="browser_blank_title">新标签页</string>
 </resources>

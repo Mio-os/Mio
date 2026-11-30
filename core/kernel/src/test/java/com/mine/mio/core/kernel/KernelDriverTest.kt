@@ -76,7 +76,7 @@ class KernelDriverTest {
 
         finishRound(exec) // 最后一轮收口
         runCurrent()
-        assertEquals(SessionState.IDLE, kernel.observe("s1").value.state, "排空后回 IDLE")
+        assertEquals(SessionMode.IDLE, kernel.observe("s1").value.mode, "排空后回 IDLE")
         assertEquals(RunState.COMPLETED, kernel.runs().first { it.runId == steer }.state)
         assertEquals(RunState.COMPLETED, kernel.runs().first { it.runId == report }.state)
     }
@@ -103,7 +103,7 @@ class KernelDriverTest {
         runCurrent()
         assertEquals(RunState.COMPLETED, kernel.runs().first { it.runId == queued }.state)
         assertEquals(RunState.COMPLETED, kernel.runs().first { it.runId == inboxItem }.state)
-        assertEquals(SessionState.IDLE, kernel.observe("s1").value.state)
+        assertEquals(SessionMode.IDLE, kernel.observe("s1").value.mode)
     }
 
     @Test
@@ -126,7 +126,7 @@ class KernelDriverTest {
         assertEquals(RunState.RUNNING, kernel.getRun(regenerate)?.state)
         finishRound(exec)
         runCurrent()
-        assertEquals(SessionState.IDLE, kernel.observe("s1").value.state)
+        assertEquals(SessionMode.IDLE, kernel.observe("s1").value.mode)
     }
 
     @Test
@@ -168,7 +168,7 @@ class KernelDriverTest {
         finishRound(exec)
         runCurrent()
         assertEquals(RunState.CANCELLED, kernel.runs().first { it.runId == first }.state)
-        assertEquals(SessionState.IDLE, kernel.observe("s1").value.state)
+        assertEquals(SessionMode.IDLE, kernel.observe("s1").value.mode)
     }
 
     @Test
@@ -235,7 +235,7 @@ class KernelDriverTest {
         assertEquals(listOf("第一轮", "用户再发送", "排队的插话"), exec.texts, "解除挂起后收口恢复队列消费")
         finishRound(exec)
         runCurrent()
-        assertEquals(SessionState.IDLE, kernel.observe("s1").value.state)
+        assertEquals(SessionMode.IDLE, kernel.observe("s1").value.mode)
     }
 
     @Test

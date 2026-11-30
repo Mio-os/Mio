@@ -26,8 +26,6 @@
     <!-- 本地工具 -->
     <string name="tools_local_title">本地工具</string>
     <!-- 会话版（#54）：读写本会话 config 快照，与助手版（出厂值）同款分区、不同数据面 -->
-    <string name="tools_local_title_session">本地工具 · 本会话</string>
-    <string name="tools_mcp_title_session">MCP · 本会话</string>
     <string name="tools_local_group_moegirl">萌娘百科</string>
     <string name="tools_local_group_moegirl_desc">萌娘百科专用搜索</string>
     <string name="tools_local_group_google">谷歌搜索</string>
@@ -43,7 +41,6 @@
     <string name="tools_local_section_search">搜索</string>
     <string name="tools_local_section_knowledge">知识</string>
     <string name="tools_local_section_workenv">工作环境</string>
-    <string name="tools_local_tool_section">工具</string>
     <string name="tools_local_tool_description_label">描述</string>
     <string name="tools_hub_tab_plugin">插件</string>
     <string name="tools_plugin_import">导入插件</string>
@@ -99,17 +96,10 @@
     <string name="tools_local_settings">设置</string>
     <string name="tools_local_group_search">工具搜索</string>
     <string name="tools_local_group_search_desc">搜索池内工具并按需揭示</string>
-    <string name="tools_local_group_search_builtin">内置揭示通道：始终随请求下发，未勾选的工具靠它搜索后直接调用</string>
 
     <!-- 工具按需暴露（#67）：池子管理开关（组级入池 + 工具级常驻） -->
-    <string name="tools_pool_switch">入池</string>
-    <string name="tools_pool_switch_desc">开启 = 该组工具可被 search_tools 搜索并调用；关闭 = 搜不到、点名被拒</string>
-    <string name="tools_resident_switch">常驻</string>
-    <string name="tools_resident_switch_desc">常驻工具直接进入每次请求；非常驻靠 search_tools 按需揭示</string>
 
     <!-- 助手·工具绑定页（#67：绑定三件自原开关页收编，工具开关全局化） -->
-    <string name="tools_bindings_title">工具绑定</string>
-    <string name="tools_bind_none">未绑定</string>
 
     <!-- Hanime1 工具设置页 -->
     <string name="tools_hanime_settings_title">Hanime1 设置</string>
@@ -138,9 +128,6 @@
     <string name="tools_local_group_read_image">读图</string>
     <string name="tools_local_group_read_image_desc">读取本地图片供模型查看</string>
 
-    <string name="tools_memory_auto">自动记忆</string>
-    <string name="tools_memory_auto_desc">后台自动沉淀对话记忆，无需勾选工具</string>
-
     <!-- 本地工具列表页（记忆分区） -->
     <string name="tools_local_section_memory">记忆</string>
     <string name="tools_local_group_memory">记忆</string>
@@ -155,16 +142,12 @@
     <string name="tools_local_group_agent_desc">把任务派给子代理独立完成</string>
 
     <!-- 任务清单（工具异步 T2：列表页分区 + 助手开关页） -->
-    <string name="tools_local_section_todo">任务清单</string>
     <string name="tools_local_group_todo">任务清单</string>
     <string name="tools_local_group_todo_desc">多步任务的进度清单</string>
-    <string name="tools_assistant_todo_section">任务清单</string>
 
     <!-- 定时唤醒（工具异步 T3：列表页分区 + 助手开关页） -->
-    <string name="tools_local_section_schedule">定时唤醒</string>
     <string name="tools_local_group_schedule">定时唤醒</string>
     <string name="tools_local_group_schedule_desc">到点自动发起一轮对话</string>
-    <string name="tools_assistant_schedule_section">定时唤醒</string>
 
     <!-- 目标（P5 自主推进，2026-11-03 补 UI 暴露面：列表页归 Agent 分区 + 助手/会话开关页第四开关） -->
     <string name="tools_local_group_goal">目标</string>
@@ -181,9 +164,9 @@
     <!-- MCP 服务器 -->
     <string name="tools_mcp_title">MCP</string>
     <string name="tools_mcp_empty">暂无 MCP 服务器，点击右上角 + 添加</string>
-    <string name="tools_mcp_none_enabled">暂无已启用的 MCP 服务器，请先到 MCP 管理页添加并启用</string>
     <string name="tools_mcp_support_with_count">%1$s · %2$d个工具</string>
     <string name="tools_mcp_state_disabled">已禁用</string>
+    <string name="tools_mcp_state_auth_required">需授权</string>
     <string name="tools_mcp_add">添加</string>
     <string name="tools_mcp_create_title">添加服务器</string>
     <string name="tools_mcp_editor_title">编辑服务器</string>
@@ -209,7 +192,6 @@
     <string name="tools_mcp_tools_disabled">服务器未启用</string>
     <string name="tools_mcp_tools_failed">连接失败，请检查服务器地址</string>
     <string name="tools_mcp_delete_confirm">删除后其工具将不可用，确定删除？</string>
-    <string name="tools_mcp_state_auth_required">需授权</string>
     <string name="tools_mcp_protocol_stateless">无状态 HTTP</string>
     <string name="tools_mcp_protocol_streamable">Streamable HTTP</string>
     <string name="tools_mcp_protocol_sse">SSE</string>

@@ -7,10 +7,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object ToolsHubRoute : NavKey
 
-// 本地工具列表页（按工具类型分区）：从设置「功能配置 → 本地工具」进入。
-@Serializable
-data object LocalToolsRoute : NavKey
-
 // 本地工具集详情页（按工具组 id 打开，列出该组工具 + 可编辑「给模型的描述」）。
 @Serializable
 data class LocalToolsDetailRoute(val groupId: String) : NavKey
@@ -34,10 +30,6 @@ data class WebSearchServiceRoute(
 // Mobile use 设置页（无障碍状态 + 后续工具级配置）：从本地工具 → Mobile use 详情右上角设置进入。
 @Serializable
 data object MobileSettingsRoute : NavKey
-
-// MCP 服务器管理页：从设置「功能配置 → MCP」进入。
-@Serializable
-data object McpServersRoute : NavKey
 
 // MCP 服务器编辑页（配置 / 工具两 tab）：点列表条目进入。
 @Serializable

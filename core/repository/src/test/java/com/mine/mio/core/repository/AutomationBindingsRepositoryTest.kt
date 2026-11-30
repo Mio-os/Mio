@@ -15,7 +15,6 @@ import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.AutomationTrigger
 import com.mine.mio.core.model.ConfigScope
 import com.mine.mio.core.model.ExecutionKind
-import com.mine.mio.core.model.MEMORY_CONSOLIDATION_TASK_ID
 import com.mine.mio.core.model.SessionConfig
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -26,10 +25,10 @@ import org.junit.jupiter.api.Test
 
 class AutomationBindingsRepositoryTest {
     @Test
-    fun `复制旧内置任务保留动作和稀疏绑定并清空运行状态`() = runBlocking {
+    fun `复制任务保留动作和稀疏绑定并清空运行状态`() = runBlocking {
         val db = AutomationRepositoryFixture()
-        val id = MEMORY_CONSOLIDATION_TASK_ID
-        val task = AutomationTask(id, "记忆沉淀", AutomationKind.SYSTEM, anchorType = "GLOBAL", anchorId = "")
+        val id = "task-src"
+        val task = AutomationTask(id, "定时总结", AutomationKind.USER, anchorType = "GLOBAL", anchorId = "")
         val overrides = AgentConfigResolver.patchField(
             AgentConfigOverrides(), "workenvId", SessionConfig(workenvId = "custom-workspace"),
         )
@@ -37,7 +36,7 @@ class AutomationBindingsRepositoryTest {
         val original = db.tasks.getValue(id).copy(
             triggersJson = TaskSettings(
                 triggers = listOf(AutomationTrigger.Rounds(6)),
-                action = AutomationAction.MEMORY_CONSOLIDATE,
+                action = AutomationAction.PROMPT,
             ).encode(kotlinx.serialization.json.Json),
             nextFireAt = 200,
             lastRunAt = 100,
@@ -49,14 +48,13 @@ class AutomationBindingsRepositoryTest {
         val cursor = com.mine.mio.core.database.entity.AutomationRoundCursorEntity(id, "s1", 99)
         db.roundCursors[id to "s1"] = cursor
 
-        db.repo.copyTask(id, "记忆沉淀 (副本)")
+        db.repo.copyTask(id, "定时总结 (副本)")
 
-        val copy = db.repo.tasks.first().single()
-        assertTrue(db.repo.tasks.first().none { it.id == id }, "旧内置记忆沉淀任务不再暴露在自动化列表")
-        assertEquals("记忆沉淀 (副本)", copy.title)
+        val copy = db.repo.tasks.first().single { it.id != id }
+        assertEquals("定时总结 (副本)", copy.title)
         assertEquals(AutomationKind.USER, copy.kind)
         assertFalse(copy.enabled)
-        assertEquals(AutomationAction.MEMORY_CONSOLIDATE, copy.action)
+        assertEquals(AutomationAction.PROMPT, copy.action)
         assertEquals(listOf(AutomationTrigger.Rounds(6)), copy.triggers)
         assertEquals(overrides, copy.bindingOverrides)
         assertEquals("global-model", copy.modelId)
@@ -157,11 +155,11 @@ class AutomationBindingsRepositoryTest {
     }
 
     @Test
-    fun `公共任务与内置公开动作同样存取 全部跟随全局并兼容旧空绑定`() = runBlocking {
+    fun `公共任务与系统任务同样存取且全部跟随全局`() = runBlocking {
         val db = AutomationRepositoryFixture()
-        val task = AutomationTask("custom", "记忆沉淀", anchorType = "GLOBAL", anchorId = "",
-            action = AutomationAction.MEMORY_CONSOLIDATE)
-        val builtin = task.copy(id = MEMORY_CONSOLIDATION_TASK_ID, kind = AutomationKind.SYSTEM)
+        val task = AutomationTask("custom", "周期任务", anchorType = "GLOBAL", anchorId = "",
+            action = AutomationAction.PROMPT)
+        val builtin = task.copy(id = "builtin_prompt", kind = AutomationKind.SYSTEM)
         for (candidate in listOf(task, builtin)) {
             assertEquals(AutomationCreateResult.CREATED, db.repo.createWithBindings(candidate, AgentConfigOverrides()))
             db.configs["AUTOMATION" to candidate.id] = AgentConfigEntity("AUTOMATION", candidate.id,
@@ -170,7 +168,7 @@ class AutomationBindingsRepositoryTest {
             assertEquals(candidate.action, saved.action)
             assertEquals(setOf("localTools"), saved.bindingOverrides.fields.keys)
             assertEquals(emptyList<String>(), saved.toolGroups)
-            assertEquals(com.mine.mio.core.model.MEMORY_PRESET_ID, saved.presetId)
+            assertEquals("preset", saved.presetId)
             assertEquals("global-model", saved.resolvedConfig?.values?.chatModelId)
             assertEquals("global-workspace", saved.resolvedConfig?.values?.workenvId)
         }

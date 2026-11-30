@@ -248,21 +248,11 @@
     <string name="provider_add_tts">新建 TTS 配置</string>
     <string name="settings_prompt_injection">提示注入</string>
     <string name="settings_prompt_injection_desc">预设 / 世界书 / 正则表达式</string>
-    <string name="settings_preset">预设</string>
-    <string name="settings_preset_desc">配置提示词预设</string>
-    <string name="settings_worldbook">世界书</string>
-    <string name="settings_worldbook_desc">配置全局世界书</string>
-    <string name="settings_regex">正则表达式</string>
-    <string name="settings_regex_desc">配置全局正则脚本</string>
 
     <!-- 功能配置 -->
     <string name="settings_section_feature">功能配置</string>
     <string name="settings_tools_hub">工具集合</string>
     <string name="settings_tools_hub_desc">本地工具 / MCP 服务器</string>
-    <string name="settings_local_tools">本地工具</string>
-    <string name="settings_local_tools_desc">了解本地工具</string>
-    <string name="settings_mcp">MCP</string>
-    <string name="settings_mcp_desc">管理 MCP 服务器</string>
     <string name="settings_knowledge">知识库</string>
     <string name="settings_knowledge_desc">管理 RAG 检索文档库</string>
     <string name="settings_skill">技能</string>
@@ -312,8 +302,6 @@
     <string name="permissions_state_disabled">未开启</string>
     <string name="permissions_state_ready">已就绪</string>
     <string name="permissions_state_stopped">未启动</string>
-    <string name="settings_voice">语音</string>
-    <string name="settings_voice_desc">云端语音合成与识别</string>
     <string name="settings_automation_flow">自动化与流程图</string>
     <string name="settings_automation_flow_desc">定时与事件触发、流程节点编排</string>
 
@@ -392,7 +380,6 @@
     <string name="settings_server_nodes_empty">暂无</string>
     <string name="settings_server_node_add">添加节点</string>
     <string name="settings_server_node_edit">编辑节点</string>
-    <string name="settings_server_node_delete">删除</string>
     <string name="settings_server_node_switch">切换</string>
     <string name="settings_server_node_cancel">取消</string>
     <string name="settings_server_node_name">名称</string>
@@ -411,7 +398,6 @@
     <string name="settings_local_server_lan_pending">已监听 0.0.0.0（未检测到局域网 IP）</string>
     <string name="settings_local_server_port">端口</string>
     <string name="settings_local_server_port_title">修改服务端口</string>
-    <string name="settings_local_server_port_error">端口范围需为 1024～65535</string>
     <string name="settings_local_server_token">访问令牌</string>
     <string name="settings_local_server_token_rotate">重置</string>
     <string name="settings_local_server_copied">已复制</string>

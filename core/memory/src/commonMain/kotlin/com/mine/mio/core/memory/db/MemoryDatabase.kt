@@ -10,7 +10,7 @@ import com.mine.mio.core.memory.entity.MemoryFileEntity
 import com.mine.mio.core.memory.entity.MemoryProgressEntity
 import com.mine.mio.core.memory.entity.MemoryRunEntity
 
-// 记忆独立桶 memory.db：文件、事务回执、运行摘要和逐条变更四张表，destructive 清库重建（预览期口径）。
+// 记忆独立桶 memory.db：Beta 1 基线 v1，schema 导出留档，后续升级写正式迁移。
 @Database(
     entities = [
         MemoryFileEntity::class,
@@ -18,8 +18,8 @@ import com.mine.mio.core.memory.entity.MemoryRunEntity
         MemoryRunEntity::class,
         com.mine.mio.core.memory.entity.MemoryChangeEntity::class,
     ],
-    version = 7,
-    exportSchema = false,
+    version = 1,
+    exportSchema = true,
 )
 @ConstructedBy(MemoryDatabaseConstructor::class)
 abstract class MemoryDatabase : RoomDatabase() {

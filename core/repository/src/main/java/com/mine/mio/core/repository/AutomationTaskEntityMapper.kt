@@ -41,10 +41,7 @@ internal fun AutomationTaskEntity.toDomain(
 ): AutomationTask {
     val settings = TaskSettings.decode(json, id, triggersJson)
     val defaults = base ?: AgentConfigResolver.builtin
-    val useOrganizer = settings.action == AutomationAction.MEMORY_CONSOLIDATE &&
-        execution == ExecutionKind.CHILD.name && !settings.returnResult
-    val effectiveBase = if (useOrganizer) AgentConfigResolver.legacyMemoryDefaults(defaults) else defaults
-    val resolved = AgentConfigResolver.automation(effectiveBase, id, overrides)
+    val resolved = AgentConfigResolver.automation(defaults, id, overrides)
     val config = resolved.values
     return AutomationTask(
     id = id,
@@ -73,6 +70,6 @@ internal fun AutomationTaskEntity.toDomain(
     bindingOverrides = overrides,
     resolvedConfig = resolved,
     scopeAvailable = base != null,
-    recipe = settings.recipe ?: com.mine.mio.core.model.memoryConsolidationRecipe().takeIf { useOrganizer },
+    recipe = settings.recipe,
     )
 }

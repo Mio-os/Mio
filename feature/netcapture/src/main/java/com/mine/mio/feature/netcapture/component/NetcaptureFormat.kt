@@ -3,12 +3,8 @@ package com.mine.mio.feature.netcapture.component
 import com.mine.mio.core.model.NetworkLogEntry
 import java.util.Locale
 
-// 抓包页展示用格式化纯函数：体积递进格式化、Content-Type 取值、二进制类型判断
-internal fun formatByteSize(bytes: Long): String = when {
-    bytes < 1024 -> "$bytes B"
-    bytes < 1024 * 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
-    else -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
-}
+internal fun formatByteSize(bytes: Long): String =
+    com.mine.mio.core.designsystem.format.formatByteSize(bytes)
 
 // 响应头里的 Content-Type（大小写不敏感）；没有则 null
 internal fun responseContentType(entry: NetworkLogEntry): String? =

@@ -9,6 +9,7 @@ import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.session.AgentConfigResolver
 import com.mine.mio.core.domain.tool.TurnIdentity
+import com.mine.mio.core.flow.FlowExecutionConfig
 import com.mine.mio.core.flow.FlowInfoOutput
 import com.mine.mio.core.model.*
 import kotlin.coroutines.coroutineContext
@@ -36,6 +37,7 @@ internal class FlowNodeExecutor(
     private val flowLive: FlowTaskLive,
     private val receiptMessages: List<PromptMessage>,
     private val initialAttachments: List<ChatMessagePart> = emptyList(),
+    private val executionConfig: FlowExecutionConfig = FlowExecutionConfig(),
 ) {
     var finalReply: (suspend () -> Unit)? = null
         private set
@@ -71,7 +73,7 @@ internal class FlowNodeExecutor(
             receiptMessages = receiptMessages,
             listener = flowLive.listener(id), scope = GenerationScope(sessionId = identity.sessionId),
             sessionModelId = modelId, isolatedInbox = true, toolsEnabled = task.toolsEnabled,
-            maxSteps = 16, recordingSessionId = id.replace('/', '_'),
+            maxSteps = executionConfig.infoTaskMaxSteps, recordingSessionId = id.replace('/', '_'),
         )
         return result
     }

@@ -162,9 +162,6 @@ class McpServerDetailViewModel(
     fun onNameChange(value: String) = _uiState.update { it.copy(name = value) }
     fun onTransportChange(transport: McpTransport) = _uiState.update { it.copy(transport = transport) }
     fun onUrlChange(value: String) = _uiState.update { it.copy(url = value.singleLine()) }
-    fun onHeadersChange(value: String) = _uiState.update {
-        it.copy(headersJson = value, headers = McpHeaderCodec.parse(value, ::allocateHeaderId))
-    }
 
     fun onAddHeader() = _uiState.update {
         it.copy(headers = it.headers + McpHeaderEntry(id = allocateHeaderId()))

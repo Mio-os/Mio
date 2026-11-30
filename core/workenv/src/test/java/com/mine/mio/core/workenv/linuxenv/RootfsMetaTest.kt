@@ -52,7 +52,6 @@ class RootfsMetaTest {
         assertEquals(0L, meta.installedAt)
         assertEquals("", meta.sourceUrl)
         assertEquals("", meta.displayName)
-        assertFalse(meta.verified, "2026-10-29 起一律不校验 ⇒ verified 恒 false")
     }
 
     @Test

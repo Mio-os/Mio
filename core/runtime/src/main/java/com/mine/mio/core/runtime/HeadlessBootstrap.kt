@@ -13,7 +13,6 @@ import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.DEFAULT_ASSISTANT_ID
-import com.mine.mio.core.model.MEMORY_CONSOLIDATION_TASK_ID
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.StartupSnapshot
@@ -56,9 +55,6 @@ class HeadlessBootstrap(
             if (assistantRepo.assistantsNow().isEmpty()) {
                 BuiltinSeeds.assistants.forEach { assistantRepo.upsert(it) }
             }
-            // 清理早期版本遗留的内置「记忆沉淀」自动化行，记忆提取已独立归属记忆页配置。
-            runSuspendCatching { automationRepo.delete(MEMORY_CONSOLIDATION_TASK_ID) }
-                .onFailure { MineLog.w("Automation", "清理旧内置记忆沉淀任务失败", it as? Exception) }
             runtime.awaitReady()
             runSuspendCatching { subagentSupervisor?.reconcileLostOnStartup() }
                 .onFailure { MineLog.w("Subagent", "冷启动子代理状态对账失败", it as? Exception) }

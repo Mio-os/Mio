@@ -122,7 +122,7 @@ class RunContextBoundaryTest {
         kernel.stopSession("s")
         val regen = TurnRequest.Regenerate("s", "u1", replyId = "r1", assistantId = "a", context = RunContext.user("s"))
         assertNull(kernel.tryStartIfIdle(regen))
-        assertEquals(SessionState.IDLE, kernel.observe("s").value.state)
+        assertEquals(SessionMode.STOPPED, kernel.observe("s").value.mode)
         assertTrue(kernel.isSendHeld("s"))
         assertEquals(0, calls)
 
@@ -131,7 +131,7 @@ class RunContextBoundaryTest {
         runCurrent()
         assertFalse(kernel.isSendHeld("s"))
         assertEquals(RunState.COMPLETED, kernel.getRun(run)?.state)
-        assertEquals(SessionState.IDLE, kernel.observe("s").value.state)
+        assertEquals(SessionMode.IDLE, kernel.observe("s").value.mode)
         assertEquals(1, calls)
     }
 

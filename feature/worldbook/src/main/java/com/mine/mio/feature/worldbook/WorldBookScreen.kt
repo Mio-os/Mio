@@ -34,22 +34,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.WorldBook
 import com.mine.mio.feature.worldbook.R
 import com.mine.mio.feature.worldbook.component.WorldBookActionSheet
-import com.mine.mio.feature.worldbook.component.WorldBookListHost
-import org.koin.androidx.compose.koinViewModel
 
-// 世界书列表页（全局共享库）；助手级单内置书由导航层直达详情页。
-@Composable
-fun WorldBookScreen(
-    viewModel: WorldBookViewModel = koinViewModel(),
-    onBack: () -> Unit = {},
-    onBookClick: (WorldBook) -> Unit = {},
-) {
-    WorldBookListHost(
-        viewModel = viewModel,
-        onBookClick = onBookClick,
-        onBack = onBack,
-    )
-}
 // 列表页无状态骨架：只留弹层目标态与挂载顺序，菜单/删除确认内聚为私有子件。
 @Composable
 internal fun WorldBookScreenContent(

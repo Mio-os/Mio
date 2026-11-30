@@ -22,19 +22,13 @@
     <string name="workenv_config_container_info">容器镜像</string>
     <string name="workenv_config_none">暂无</string>
     <string name="workenv_config_reinstall_title">重装容器</string>
-    <string name="workenv_config_container_present">有</string>
-    <string name="workenv_config_container_absent">没有</string>
     <string name="workenv_config_bind_title">绑定容器</string>
     <string name="workenv_config_path_label">容器路径</string>
     <string name="workenv_config_not_created">未创建</string>
     <string name="workenv_config_url_label">rootfs 下载链接</string>
     <string name="workenv_config_url_hint">默认已填入官方 Alpine 链接，可改成其他镜像链接。</string>
     <string name="workenv_config_url_confirm">开始下载</string>
-    <string name="workenv_config_not_installed">点击上面一行，填入链接并下载容器。装好后 AI 才能在这里执行命令。</string>
     <string name="workenv_config_install">安装容器</string>
-    <string name="workenv_config_reinstall">重装</string>
-    <string name="workenv_config_uninstall">卸载</string>
-    <string name="workenv_config_installed_detail">%1$s · %2$s · %3$s · %4$s</string>
     <string name="workenv_config_downloading">下载中 %1$d%%</string>
     <string name="workenv_config_downloading_indeterminate">下载中…</string>
     <string name="workenv_config_extracting">解压中（%1$d 条目）</string>
@@ -83,9 +77,6 @@
     <string name="workenv_cap_rootfs">Linux 镜像</string>
     <string name="workenv_cap_normal">正常</string>
     <string name="workenv_cap_abnormal">不正常</string>
-    <string name="workenv_container_bind_title">绑定容器</string>
-    <string name="workenv_container_bind_default">跟随默认（默认配置第一个）</string>
-    <string name="workenv_container_bind_missing">绑定的容器已删除，请重新绑定</string>
 
     <!-- 数据：导出（配置页右圆） -->
     <string name="workenv_export_success">导出成功</string>
@@ -96,39 +87,8 @@
     <string name="workenv_import_result_mixed">已导入 %1$d 个文件，%2$d 个失败</string>
 
     <!-- 容器列表页（M3 · 容器 = rootfs 镜像登记条目，装/重装/卸载/删登记） -->
-    <string name="workenv_linux_title">容器</string>
-    <string name="workenv_containers_empty">还没有容器，点右上角 + 添加</string>
-    <string name="workenv_linux_status">状态</string>
-    <string name="workenv_linux_status_not_installed">未安装</string>
-    <string name="workenv_linux_status_downloading">下载中（%1$d%%）</string>
-    <string name="workenv_linux_status_downloading_indeterminate">下载中…</string>
-    <string name="workenv_linux_status_extracting">解压中（%1$d 条目）</string>
-    <string name="workenv_linux_status_installed">已安装</string>
-    <string name="workenv_linux_status_broken">损坏</string>
-    <string name="workenv_linux_install">下载安装</string>
-    <string name="workenv_linux_installing">安装中…</string>
-    <string name="workenv_linux_reinstall">重装</string>
-    <string name="workenv_linux_uninstall">卸载</string>
-    <string name="workenv_linux_uninstall_title">卸载容器</string>
-    <string name="workenv_linux_uninstall_message">将删除「%1$s」已安装的 rootfs（其他容器不受影响）；绑定它的工作区 shell 会提示未安装，文件工具不受影响，可随时重新下载安装。</string>
-    <string name="workenv_container_unverified">未校验</string>
-    <string name="workenv_container_unverified_note">该容器未做 sha256 校验，内容安全由来源方自负——AI 将在其中执行命令</string>
-    <string name="workenv_container_remove">删除</string>
-    <string name="workenv_container_remove_title">删除容器</string>
-    <string name="workenv_container_remove_message">将卸载「%1$s」并从列表移除登记（其他容器不受影响）；绑定它的工作区需重新绑定，删除后不可恢复。</string>
-    <string name="workenv_container_add_title">添加容器</string>
-    <string name="workenv_container_add_url_label">rootfs 下载链接</string>
-    <string name="workenv_container_add_submit">添加并下载</string>
 
     <!-- 容器信息页（M3 · 列表行点击进入，M2 状态卡同款内容） -->
-    <string name="workenv_container_detail_title">容器详情</string>
-    <string name="workenv_linux_card_title">容器信息</string>
-    <string name="workenv_linux_broken_reason">原因</string>
-    <string name="workenv_linux_image">镜像</string>
-    <string name="workenv_linux_version">版本</string>
-    <string name="workenv_linux_sha256">校验</string>
-    <string name="workenv_linux_installed_at">安装时间</string>
-    <string name="workenv_container_missing">容器不存在或已删除</string>
     <string name="workenv_open_external_failed">没有可以打开此文件的应用</string>
     <string name="workenv_preview_clipped">文件过大，仅显示前 %1$d 个字符</string>
 </resources>

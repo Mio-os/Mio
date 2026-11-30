@@ -23,7 +23,6 @@ fun memoryCoreModule(
         builder()
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
-            .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
     }
     single { get<MemoryDatabase>().memoryFileDao() }

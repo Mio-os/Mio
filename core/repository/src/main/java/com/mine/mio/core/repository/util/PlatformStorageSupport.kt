@@ -8,21 +8,10 @@ import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.Locale
 
-// 纯 JVM 原子文件读写（兼容旧 Android AtomicFile 留下的 .bak 文件）。
+// 纯 JVM 原子文件读写。
 internal object AtomicFileIo {
-    fun readTextOrNull(file: File): String? {
-        val backup = File("${file.path}.bak")
-        val source = when {
-            backup.isFile -> {
-                file.delete()
-                backup.renameTo(file)
-                file
-            }
-            file.isFile -> file
-            else -> return null
-        }
-        return source.readText(Charsets.UTF_8)
-    }
+    fun readTextOrNull(file: File): String? =
+        if (file.isFile) file.readText(Charsets.UTF_8) else null
 
     fun writeText(file: File, value: String) {
         val parent = file.parentFile
@@ -38,7 +27,6 @@ internal object AtomicFileIo {
             } catch (_: Exception) {
                 Files.move(tmp.toPath(), file.toPath(), REPLACE_EXISTING)
             }
-            File("${file.path}.bak").delete()
         } finally {
             tmp.delete()
         }

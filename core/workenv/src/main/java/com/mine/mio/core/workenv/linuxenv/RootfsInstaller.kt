@@ -205,7 +205,6 @@ class RootfsInstaller(
                     sizeBytes = pkg.length(),
                     installedAt = System.currentTimeMillis(),
                     sourceUrl = sourceUrl,
-                    verified = false, // 一律不校验 sha256
                 ),
             )
             swapIntoPlace(staging, stagingMeta, rootfsDir)

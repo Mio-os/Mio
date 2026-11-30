@@ -26,7 +26,7 @@ data class VideoRow(
     @Update suspend fun update(row: VideoRow)
 }
 
-@Database(entities = [VideoRow::class], version = 1, exportSchema = false)
+@Database(entities = [VideoRow::class], version = 1, exportSchema = true)
 @ConstructedBy(VideoDatabaseConstructor::class)
 abstract class VideoDatabase : RoomDatabase() {
     abstract fun tasks(): VideoDao

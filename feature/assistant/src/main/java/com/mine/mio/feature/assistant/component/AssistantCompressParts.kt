@@ -27,7 +27,7 @@ internal fun CompressSection(
     onKeepClick: () -> Unit,
     onRatioClick: () -> Unit,
 ) {
-    val triggerPercent = com.mine.mio.core.model.effectiveCompressTriggerPercent(compress.triggerPercent)
+    val triggerPercent = compress.triggerPercent
     CardGroup(title = { Text(stringResource(R.string.assistant_compress_section)) }) {
         item(
             onClick = onModeClick,

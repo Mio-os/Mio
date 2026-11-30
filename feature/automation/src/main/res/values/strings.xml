@@ -33,11 +33,7 @@
     <string name="automation_select_date">选择日期</string>
     <string name="automation_select_time">选择时间</string>
     <string name="automation_trigger_label">触发方式</string>
-    <string name="automation_trigger_hint">至少启用一种；多种命中任一即触发（OR）</string>
     <string name="automation_execution_label">执行类型</string>
-    <string name="automation_action_label">任务动作</string>
-    <string name="automation_action_prompt">普通任务</string>
-    <string name="automation_action_memory">整理记忆</string>
     <string name="automation_position_label">插入位置</string>
     <string name="automation_position_timed">按时间触发</string>
     <string name="automation_return_label">结果回传</string>
@@ -60,32 +56,23 @@
     <string name="automation_scope_untitled_session">新聊天</string>
     <string name="automation_scope_session_summary">%1$s · %2$s</string>
     <string name="automation_scope_session_dates">%1$s · 创建于 %2$s</string>
-    <string name="automation_anchor_unpicked">未选择</string>
     <string name="automation_anchor_untitled">（未命名）</string>
-    <string name="automation_assistant_empty">还没有助手</string>
     <!-- 六种触发器（一次性/间隔/每日/每周/cron/每 N 轮；可多选） -->
     <string name="automation_trigger_once">一次性</string>
     <string name="automation_trigger_once_at">指定时刻</string>
     <string name="automation_trigger_once_after">延迟（分钟）</string>
-    <string name="automation_trigger_every">固定间隔（分钟）</string>
     <string name="automation_trigger_every_label">固定间隔</string>
     <string name="automation_trigger_daily">每日</string>
     <string name="automation_trigger_repeat">按星期重复</string>
-    <string name="automation_trigger_weekly">每周</string>
-    <string name="automation_trigger_cron">自定义日程（CRON）</string>
     <string name="automation_trigger_cron_label">自定义日程（CRON）</string>
     <string name="automation_cron_next">下次计划运行 · %1$s（%2$s）</string>
     <string name="automation_cron_invalid">表达式无效或没有可匹配的日期</string>
     <string name="automation_cron_disabled">任务已停用</string>
     <string name="automation_trigger_rounds">每 N 轮</string>
     <string name="automation_trigger_rounds_param">第 N 轮</string>
-    <string name="automation_trigger_rounds_desc">按会话分别累计，达到设定轮数时触发</string>
     <string name="automation_rounds_option">第 %1$d 轮</string>
-    <string name="automation_hint_datetime">yyyy-MM-dd HH:mm</string>
     <string name="automation_hint_minutes">分钟数</string>
-    <string name="automation_hint_time">HH:mm</string>
     <string name="automation_hint_cron">五段 cron，如 0 9 * * 1-5</string>
-    <string name="automation_hint_rounds">轮数，如 6</string>
     <!-- 配置（详情页内联分区：模型 / 预设 / 工具；全局配置同款行 + 胶囊） -->
     <string name="automation_config_section">配置</string>
     <string name="automation_model_label">模型</string>
@@ -116,11 +103,6 @@
     <string name="automation_binding_reset_message">重置后，「%1$s」将%2$s。</string>
     <string name="automation_binding_reset">重置</string>
     <string name="automation_binding_unavailable">绑定资源已失效</string>
-    <string name="automation_binding_workspace">工作区</string>
-    <string name="automation_binding_knowledge">知识库</string>
-    <string name="automation_binding_image">生图模型</string>
-    <string name="automation_binding_world_books">世界书组</string>
-    <string name="automation_binding_regex">正则组</string>
     <string name="automation_run_once">运行一次</string>
     <string name="automation_dispatch_failed">派发失败</string>
 </resources>

@@ -8,7 +8,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 // 容器元数据（envs/<envId>/rootfs.meta.json，与 rootfs/ 同级）：目录 rename 换位即「树+meta」原子提交；
-// 损坏 = null、未知字段容忍、原子写；verified 恒 false（不校验 sha256，保留字段向后兼容）。
+// 损坏 = null、未知字段容忍、原子写。
 @Serializable
 data class RootfsMeta(
     val formatVersion: Int = 1,
@@ -21,7 +21,6 @@ data class RootfsMeta(
     val installedAt: Long = 0L,
     // 实际下载成功的源（failover 落点，排查用）
     val sourceUrl: String = "",
-    val verified: Boolean = false,
 )
 
 // meta.json 读写：损坏 = null 不抛；写 = 临时文件 + 原子替换
@@ -61,6 +60,5 @@ object RootfsMetaIo {
         sha256 = meta.sha256,
         sizeBytes = meta.sizeBytes,
         installedAt = meta.installedAt,
-        verified = meta.verified,
     )
 }

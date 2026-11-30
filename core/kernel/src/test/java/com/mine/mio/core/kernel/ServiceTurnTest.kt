@@ -128,7 +128,7 @@ class ServiceTurnTest {
         assertTrue(stack.presenter.persistReplies[0].parts.any { it is ChatMessagePart.Text && it.content == "你好" })
         // 终局：run 记录 COMPLETED、会话回 IDLE
         assertEquals(RunState.COMPLETED, stack.kernel.runs().single { it.runId == runId }.state)
-        assertEquals(SessionState.IDLE, stack.kernel.observe("s1").value.state)
+        assertEquals(SessionMode.IDLE, stack.kernel.observe("s1").value.mode)
     }
 
     @Test
@@ -238,7 +238,7 @@ class ServiceTurnTest {
         // 快照：终局后状态 + 在飞相位 + 时间线一次拿全（第二消费者中途接入的起手式）
         // 时间线含内核自落的用户行；助手行走表现层端口（假件只记录不落表——落库断言见自持 Send 用例）
         val snap = stack.kernel.snapshot("s1")
-        assertEquals(SessionState.IDLE, snap.view.state)
+        assertEquals(SessionMode.IDLE, snap.view.mode)
         assertNull(snap.live)
         assertEquals(1, snap.timeline.count { it.role == ChatRole.User })
     }

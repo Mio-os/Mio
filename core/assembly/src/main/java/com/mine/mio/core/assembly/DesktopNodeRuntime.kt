@@ -165,6 +165,8 @@ class DesktopNodeRuntime private constructor(
         val koin = koinApp?.koin
         if (koin != null) {
             runCatching { koin.get<TimeTriggerEngine>().stop() }
+            runCatching { koin.getOrNull<com.mine.mio.core.domain.harness.HarnessContext>()?.dispose() }
+            runCatching { (koin.getOrNull<com.mine.mio.core.plugin.PluginJsEngine>() as? AutoCloseable)?.close() }
             runCatching { koin.get<CdpBrowserProcessManager>().close() }
             runCatching { koin.get<MioCoreScopes>().shutdown() }
             closeDesktopDatabases(koin)

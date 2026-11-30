@@ -40,9 +40,6 @@
 
     <!-- 参数页签（按产品裁剪仅露出 温度/Top P/输出预算；其余采样参数模型保留不露出，
          squash 已迁至配置页签） -->
-    <string name="preset_hint_range_0_2">0 - 2</string>
-    <string name="preset_hint_range_0_1">0 - 1</string>
-    <string name="preset_hint_max_tokens">空 = 无限制</string>
 
     <!-- 配置页签（预设正则脚本入口 + 其他设置） -->
     <string name="preset_config_squash">合并相邻 system 消息</string>

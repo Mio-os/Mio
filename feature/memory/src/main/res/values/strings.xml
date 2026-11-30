@@ -2,8 +2,6 @@
 <resources>
     <!-- 记忆三级同构「记忆」（全局 = 设置页入口 / 助手 = 助手详情·功能配置第三项 / 会话 = 聊天配置面板；标题都叫「记忆」） -->
     <string name="memory_title">记忆</string>
-    <string name="memory_tab_profile">用户画像</string>
-    <string name="memory_tab_world">综合记忆</string>
     <string name="memory_tab_add_file">新建记忆文件</string>
     <string name="memory_create_file_title">新建记忆文件</string>
     <string name="memory_create_file_label_profile">文件名（记入用户画像）</string>
@@ -38,9 +36,6 @@
 
     <!-- 注入池（常驻开关 + 拖拽排序）：决定哪些文件进 {{memory_*}}/{{profile_*}} 六宏的池 -->
     <string name="memory_pin_switch">常驻注入</string>
-    <string name="memory_pin_section">常驻注入顺序</string>
-    <string name="memory_pin_empty">还没有常驻文件；打开任意文件行的「常驻注入」开关即可加入</string>
-    <string name="memory_pin_reorder_hint">长按拖拽调整注入顺序（从上到下 = 从前到后）</string>
 
     <!-- 自动提取配置（全局 / 助手 / 会话三域共用） -->
     <string name="memory_extract_title">自动提取</string>

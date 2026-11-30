@@ -20,6 +20,3 @@ internal fun pluginRuntimeModule(localQualifier: Qualifier? = null): Module = mo
         ),
     )
 }
-
-internal val pluginRuntimeModule: Module
-    get() = pluginRuntimeModule(localQualifier = null)

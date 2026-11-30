@@ -92,16 +92,13 @@ fun ToolsHubScreen(
                     toolSets = localToolsViewModel.toolSets,
                     onToolSetClick = onToolSetClick,
                 )
-                1 -> McpServersContent(
+                1 -> McpServersBody(
                     servers = servers,
                     connectionStates = connectionStates,
+                    serverStatuses = serverStatuses,
                     toolCounts = mcpViewModel.toolCounts(),
-                    onBack = {},
-                    onAddClick = { showCreate = true },
                     onServerClick = onServerClick,
                     onMoreClick = { menuFor = it },
-                    serverStatuses = serverStatuses,
-                    embedded = true,
                     loaded = mcpLoaded,
                 )
                 else -> PluginContent(

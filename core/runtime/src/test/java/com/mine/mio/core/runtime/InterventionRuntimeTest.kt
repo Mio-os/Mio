@@ -44,9 +44,9 @@ class InterventionRuntimeTest {
             f.models.rows["m"] = f.models.rows.getValue("m").copy(inputModalities = setOf(Modality.TEXT, Modality.IMAGE))
             val lookup = InterventionStep("lookup", presetId = preset.id,
                 toolGroups = listOf("knowledge"))
-            val draw = InterventionStep("draw", "draw illustration", modelId = "drawing",
-                toolNames = setOf("generate_image"))
-            val polish = InterventionStep("polish", "proofread", context = StepContext.REPLY, updateReply = true)
+            val draw = InterventionStep("draw", modelId = "drawing",
+                toolGroups = listOf("image"))
+            val polish = InterventionStep("polish", context = StepContext.REPLY, replyAction = StepReplyAction.REPLACE)
             f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(config = SessionConfig(chatModelId = "m",
                 runMode = mode, flowId = "g", runInterventions = listOf(
                     RunIntervention(RunPhase.BEFORE_MAIN, steps = listOf(lookup, draw)),
@@ -98,7 +98,7 @@ class InterventionRuntimeTest {
 
     @Test fun `a model may finish without calling an enabled tool`() = runTest {
         val f = Fixture(backgroundScope, answers("step result", "main reply"), tools = listOf(imageTool))
-        val step = InterventionStep("draw", "draw", toolNames = setOf("generate_image"))
+        val step = InterventionStep("draw", toolGroups = listOf("image"))
         f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(config = SessionConfig(chatModelId = "m",
             runInterventions = listOf(RunIntervention(RunPhase.BEFORE_MAIN, steps = listOf(step)))))
         val send = f.send.send(SendChat("s", NewChat("a", "m"), parts("draw"), "request", null)) as SendChatResult.Accepted

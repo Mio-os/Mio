@@ -21,18 +21,14 @@ import com.mine.mio.feature.tools.navigation.WebSearchServiceRoute
 import com.mine.mio.feature.tools.navigation.WebSearchSettingsRoute
 import com.mine.mio.core.domain.tool.WEB_SEARCH_TOOL_ID
 import com.mine.mio.feature.tools.LocalToolsDetailScreen
-import com.mine.mio.feature.tools.LocalToolsScreen
 import com.mine.mio.feature.tools.McpServerDetailScreen
-import com.mine.mio.feature.tools.McpServersScreen
 import com.mine.mio.feature.tools.MobileSettingsScreen
 import com.mine.mio.feature.tools.ToolsHubScreen
 import com.mine.mio.feature.tools.navigation.HanimeSettingsRoute
 import com.mine.mio.feature.tools.navigation.VercelSettingsRoute
 import com.mine.mio.feature.tools.navigation.LocalToolsDetailRoute
-import com.mine.mio.feature.tools.navigation.LocalToolsRoute
 import com.mine.mio.feature.tools.navigation.MobileSettingsRoute
 import com.mine.mio.feature.tools.navigation.McpServerDetailRoute
-import com.mine.mio.feature.tools.navigation.McpServersRoute
 import com.mine.mio.feature.tools.PluginUiScreen
 import com.mine.mio.feature.tools.navigation.PluginPageRoute
 import com.mine.mio.feature.tools.navigation.PluginUiRoute
@@ -66,12 +62,6 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
         PluginUiScreen(
             pluginId = key.pluginId,
             onBack = { backStack.removeLastOrNull() },
-        )
-    }
-    entry<LocalToolsRoute> {
-        LocalToolsScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onToolSetClick = { groupId -> backStack.add(LocalToolsDetailRoute(groupId)) },
         )
     }
     entry<LocalToolsDetailRoute> { key ->
@@ -130,15 +120,6 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
     }
     entry<VercelSettingsRoute> {
         VercelSettingsScreen(onBack = { backStack.removeLastOrNull() })
-    }
-    entry<McpServersRoute> {
-        McpServersScreen(
-            onBack = { backStack.removeLastOrNull() },
-            onServerClick = { server ->
-                slots.mcpServer.value = server
-                backStack.add(McpServerDetailRoute(server.id))
-            },
-        )
     }
     entry<McpServerDetailRoute> { key ->
         McpServerDetailScreen(

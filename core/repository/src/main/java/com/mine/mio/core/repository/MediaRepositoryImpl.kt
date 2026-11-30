@@ -59,7 +59,7 @@ internal class MediaRepositoryImpl(
         boundsDecoder = boundsDecoder,
         activeStorage = ::activeStorage,
     )
-    private val outbound = MediaOutboundSettings(prefs, providers, models, prefsFile)
+    private val outbound = MediaOutboundSettings(prefs, prefsFile)
     private val mutable = MutableStateFlow(MediaSettings(
         cloudOutput = prefs.getBoolean(prefsFile, "cloud", false),
         r2Endpoint = prefs.getString(prefsFile, "r2Endpoint", "").orEmpty(),

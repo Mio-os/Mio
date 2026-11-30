@@ -25,15 +25,6 @@ object Dimens {
     // 页面内容底部留白：滚动到底时最后一项与屏幕（导航条）之间留空隙（8dp）。
     val pageBottomInset = 8.dp
 
-    // ── 公共 Tag 徽章（ui/component/Tag）──
-    val tagWidth = 32.dp
-    val tagHeight = 12.dp
-    val tagCorner = 6.dp
-    // 大号档（类型标签专用：40×15 / 10sp，capsule 全圆 7.5 = 15/2）
-    val tagLargeWidth = 40.dp
-    val tagLargeHeight = 15.dp
-    val tagLargeCorner = 7.5.dp
-
     // ── 实体图标（ui/component/EntityIcon · 全项目列表行首统一分发器）──
     val entityIconBase = 32.dp
     val entityIconSize = 24.dp

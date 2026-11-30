@@ -42,7 +42,7 @@ data class DailyUsageEntity(
     @ColumnInfo(name = "ttft_count") val ttftCount: Long = 0L,
 )
 
-// 单行节点级档案：记录本节点首次使用时间、活跃天数、累计新建会话数及一次性存量回填标记。
+// 单行节点级档案：记录本节点首次使用时间、活跃天数与累计新建会话数。
 @Entity(tableName = "usage_node_meta")
 data class UsageNodeMetaEntity(
     @PrimaryKey val id: Int = SINGLETON_ID,
@@ -50,7 +50,6 @@ data class UsageNodeMetaEntity(
     @ColumnInfo(name = "active_days") val activeDays: Int = 0,
     @ColumnInfo(name = "last_active_day") val lastActiveDay: String = "",
     @ColumnInfo(name = "total_sessions_created") val totalSessionsCreated: Long = 0L,
-    val backfilled: Boolean = false,
 ) {
     companion object {
         const val SINGLETON_ID = 1
@@ -262,16 +261,13 @@ interface UsageLedgerDao {
 
     @Query("SELECT COUNT(DISTINCT day) FROM daily_usage")
     suspend fun distinctActiveDays(): Int
-
-    @Query("SELECT MAX(day) FROM daily_usage")
-    suspend fun latestActiveDay(): String?
 }
 
 // 独立持久化账本数据库（usage.db）：独立于主库 mio.db，主库结构重建时不丢失历史统计。
 @Database(
     entities = [DailyUsageEntity::class, UsageNodeMetaEntity::class],
     version = 1,
-    exportSchema = false,
+    exportSchema = true,
 )
 @ConstructedBy(UsageDatabaseConstructor::class)
 abstract class UsageDatabase : RoomDatabase() {

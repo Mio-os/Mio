@@ -10,9 +10,6 @@ import com.mine.mio.core.model.RunSource
 @JvmInline
 value class RunId(val value: String)
 
-// 会话级状态（兼容视图；新代码优先读 SessionMode / SessionView.isBusy）。
-enum class SessionState { IDLE, RUNNING, QUEUED }
-
 // 会话调度状态机（唯一真相）：把「用户停止」「临时维护」「销毁」与「运行/准备」正交拆开。
 enum class SessionMode { IDLE, PREPARING, RUNNING, STOPPING, STOPPED, SUSPENDED, DESTROYED }
 
@@ -53,15 +50,6 @@ data class SessionView(
 
     /** 该会话上一轮是否进程中断（等价于 STOPPED + CRASH_RECOVERED）。 */
     val interrupted: Boolean get() = mode == SessionMode.STOPPED && stopReason == StopReason.CRASH_RECOVERED
-
-    /** 兼容状态投影：仅 RUNNING/STOPPING 为 RUNNING，其余回 IDLE（退役假死态 QUEUED）。 */
-    val state: SessionState get() = when (mode) {
-        SessionMode.RUNNING, SessionMode.STOPPING -> SessionState.RUNNING
-        else -> SessionState.IDLE
-    }
-
-    /** 兼容字段：待送达延迟项数量（统一邮箱 + 少量非 Send 排队项）。 */
-    val queued: Int get() = pendingCount
 }
 
 // 单次运行的记录（进程内 + 落盘）。

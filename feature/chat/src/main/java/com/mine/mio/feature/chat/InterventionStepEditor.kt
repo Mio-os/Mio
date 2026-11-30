@@ -51,17 +51,11 @@ fun InterventionStepScreen(route: InterventionStepRoute, fallback: SessionConfig
     }
 }
 
-internal fun InterventionStep.enabledGroups(inherited: List<String>, choices: InterventionChoices): List<String> {
-    val legacy = toolNames ?: return toolGroups ?: inherited
-    return choices.namesByGroup.filterValues { names -> names.any { it in legacy } }.keys.toList()
-}
+internal fun InterventionStep.enabledGroups(inherited: List<String>, choices: InterventionChoices): List<String> =
+    toolGroups ?: inherited
 
 internal fun InterventionStep.toggleGroup(group: String, checked: Boolean, inherited: List<String>,
     choices: InterventionChoices): InterventionStep {
-    toolNames?.let { legacy ->
-        val names = choices.namesByGroup[group].orEmpty()
-        return copy(toolNames = if (checked) legacy + names else legacy - names)
-    }
     val current = toolGroups ?: inherited
     return copy(toolGroups = if (checked) (current + group).distinct() else current - group)
 }
@@ -100,20 +94,19 @@ private fun InterventionStepFields(phase: RunPhase, step: InterventionStep, host
         })
         item(headlineContent = { Text("读取上下文") }, supportingContent = { StepContextField(step, change) })
         item(onClick = tools, onLongClick = {
-            if (step.toolGroups != null || step.toolNames != null) change { it.copy(toolNames = null, toolGroups = null) }
+            if (step.toolGroups != null) change { it.copy(toolGroups = null) }
         }, headlineContent = { Text("工具") }, supportingContent = {
             ConfigurationValue("本步可调用的工具") {
-                val summary = step.toolNames?.let { "${it.size} 个工具" } ?: step.toolGroups?.let { "${it.size} 个工具组" }
+                val summary = step.toolGroups?.let { "${it.size} 个工具组" }
                 WideCapsule(summary, "沿用会话")
             }
         })
         if (phase == RunPhase.BEFORE_COMMIT) item(headlineContent = { Text("用步骤结果更新回复") }, trailingContent = {
-            Switch(step.updateReply, { checked -> change { it.copy(updateReply = checked) } })
+            Switch(
+                step.replyAction != StepReplyAction.NONE,
+                { checked -> change { it.copy(replyAction = if (checked) StepReplyAction.REPLACE else StepReplyAction.NONE) } },
+            )
         })
-    }
-    if (step.instruction.isNotBlank()) {
-        Text(step.instruction)
-        TextButton(onClick = { change { it.copy(instruction = "") } }) { Text("清除旧版指令") }
     }
     if (picker == "phase") SingleOptionPickerDialog("执行时机", phaseOptions, phase.name,
         { id -> changePhase(RunPhase.valueOf(id)) }, { picker = "" })

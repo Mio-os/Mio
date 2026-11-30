@@ -107,7 +107,7 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 val sessionId = intent.getStringExtra("sessionId") ?: ""
                 if (sessionId.isBlank()) { Log.e(TAG, "❌ 缺少 sessionId"); return }
                 val view = kernel.observe(sessionId).value
-                Log.i(TAG, "📊 state=${view.state} turn=${view.activeTurn} step=${view.activeStep} queued=${view.queued} interrupted=${view.interrupted}")
+                Log.i(TAG, "📊 mode=${view.mode} turn=${view.activeTurn} step=${view.activeStep} pending=${view.pendingCount} interrupted=${view.interrupted}")
             }
 
             "com.mine.mio.DEBUG_RUNS" -> {

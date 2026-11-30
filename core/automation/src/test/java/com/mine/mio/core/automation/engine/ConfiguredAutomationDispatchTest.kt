@@ -12,8 +12,14 @@ import org.junit.jupiter.api.Test
 
 class ConfiguredAutomationDispatchTest {
     private val source = ChatSession("s", "来源", "a")
+    private val testRecipe = AutomationRecipe(
+        userInput = "根据来源对话整理会话、助手和全局记忆。",
+        mode = DispatchMode.SILENT,
+        history = AutomationHistory.RECENT,
+        recentTurns = 6,
+    )
     private val task = AutomationTask("rule", "普通任务", anchorType = "GLOBAL", anchorId = "", createdAt = 0, triggers = listOf(AutomationTrigger.Rounds(6)),
-        recipe = memoryConsolidationRecipe())
+        recipe = testRecipe)
     private val created = mutableListOf<ChatSession>()
     private val sent = mutableListOf<AutomationDelivery>()
     private val finished = mutableListOf<AutomationRun>()
@@ -109,7 +115,7 @@ class ConfiguredAutomationDispatchTest {
         assertEquals((7..12).flatMap(::turn).map { it.id }, forked.values.last())
         assertTrue(receipts.isEmpty())
         assertEquals("r12", finished.last().sourceReplyId)
-        assertEquals(memoryConsolidationRecipe().userInput, sent.last().prompt)
+        assertEquals(testRecipe.userInput, sent.last().prompt)
     }
 
     @Test fun `history length is independent of the trigger interval during catch up`() = runBlocking {

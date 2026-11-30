@@ -47,9 +47,6 @@ internal fun stateName(value: String?): String = when (value) {
 internal fun isErrorStatus(status: String?): Boolean =
     status == "failed" || status == "cancelled" || status == "aborted" || status == "interrupted"
 
-internal fun isAbnormalStatus(status: String?): Boolean =
-    status != null && status != "completed"
-
 internal fun TraceActor.displayLabel(): String = when (this) {
     TraceActor.User -> "用户"
     TraceActor.Assistant -> "助手"
@@ -89,9 +86,6 @@ internal fun SessionEvent.eventTitle(): String = when (type) {
     "node/end" -> "流程节点结束"
     else -> type
 }
-
-internal fun formatShortDateTime(ts: Long): String =
-    SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date(ts))
 
 internal fun formatExactDateTime(ts: Long): String =
     SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(Date(ts))

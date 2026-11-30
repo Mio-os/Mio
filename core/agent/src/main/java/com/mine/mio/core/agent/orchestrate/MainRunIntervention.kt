@@ -46,9 +46,7 @@ class MainRunIntervention(
                 StepContext.REPLY -> reply.orEmpty()
                 else -> input + products + reply.orEmpty()
             }
-            val label = step.instruction.trim().take(24).ifBlank {
-                if (stage.phase == RunPhase.BEFORE_MAIN) "前置干预" else "后置干预"
-            }
+            val label = if (stage.phase == RunPhase.BEFORE_MAIN) "前置干预" else "后置干预"
             onActivity(stage.phase, label)
             val result = try {
                 executeStep(stage.phase, step, branch, parts)
@@ -56,7 +54,7 @@ class MainRunIntervention(
                 onActivity(stage.phase, null)
             }
             products += result
-            when (step.effectiveReplyAction) {
+            when (step.replyAction) {
                 StepReplyAction.REPLACE -> reply = result + reply.orEmpty().filter { it.isInterventionAttachment() && it !in result }
                 StepReplyAction.APPEND -> {
                     val existing = reply.orEmpty()

@@ -69,7 +69,7 @@ class KernelRecoveryTest {
 
         val states = kernel.runs().filter { it.sessionId == "s1" }.map { it.state }.toSet()
         assertEquals(setOf(RunState.INTERRUPTED), states, "RUNNING/QUEUED 都要标中断")
-        assertEquals(SessionState.IDLE, kernel.observe("s1").value.state)
+        assertEquals(SessionMode.STOPPED, kernel.observe("s1").value.mode)
         assertTrue(kernel.observe("s1").value.interrupted)
         assertEquals(0, gate.requests, "不得自动续跑")
         assertTrue(store.saved.any { it.state == RunState.INTERRUPTED }, "对账结果要回写")
@@ -101,6 +101,6 @@ class KernelRecoveryTest {
         kernel.submit(TurnRequest.Send("s1", listOf(ChatMessagePart.Text("hi"))))
         runCurrent()
         assertFalse(kernel.observe("s1").value.interrupted)
-        assertEquals(SessionState.RUNNING, kernel.observe("s1").value.state)
+        assertEquals(SessionMode.RUNNING, kernel.observe("s1").value.mode)
     }
 }

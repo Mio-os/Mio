@@ -258,9 +258,5 @@ class WorkEnvFileEditViewModel(
         )
     }
 
-    private fun formatBytes(bytes: Long): String = when {
-        bytes >= 1024 * 1024 -> "%.1fMB".format(bytes / 1024.0 / 1024.0)
-        bytes >= 1024 -> "%.1fKB".format(bytes / 1024.0)
-        else -> "${bytes}B"
-    }
+    private fun formatBytes(bytes: Long): String = com.mine.mio.core.designsystem.format.formatByteSize(bytes)
 }
