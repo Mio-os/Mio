@@ -1,3 +1,10 @@
+## 2026-12-01 · 世界书条目页去除冗余组头并居中空态提示
+
+- **世界书条目页**（[WorldBookEntriesTab.kt](file:///d:/Mine/MineChat/feature/worldbook/src/main/java/com/mine/mio/feature/worldbook/component/WorldBookEntriesTab.kt#L50-L72)）：
+  - 移除单分区下冗余的 `SectionLabel("条目")`；
+  - 空态时直接渲染 `EmptyStateHint(modifier = modifier.fillMaxSize())`（对齐正则列表页，垂直水平居中，不再顶置在 `LazyColumn` 顶部）。
+- **验证**：`.\gradlew.bat lineGate :feature:worldbook:compileDebugKotlin :app:compileDebugKotlin --console=plain` 通过。
+
 ## 2026-12-01 · 补全剩余 4 个工具手绘矢量图标，ValuePill 改为轻薄主色胶囊
 
 - **工具集合全量 `AppIcons` 化**（[AppIcons.kt](file:///d:/Mine/MineChat/core/designsystem/src/main/java/com/mine/mio/core/designsystem/icon/AppIcons.kt)、[LocalToolsContent.kt](file:///d:/Mine/MineChat/feature/tools/src/main/java/com/mine/mio/feature/tools/LocalToolsContent.kt#L135-L162)）：新增 `Tool_Vercel`、`Tool_Google`、`Tool_Moegirl`、`Tool_Hanime` 4 个 24×24 线性图标，工具集合全部 25 组均统一为 `32dp` 主色淡底圆托 + `18dp` 线性矢量图标。
