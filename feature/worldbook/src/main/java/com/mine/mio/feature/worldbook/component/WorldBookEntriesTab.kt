@@ -1,7 +1,6 @@
 package com.mine.mio.feature.worldbook.component
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Card
@@ -25,9 +23,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,8 +30,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.mio.core.designsystem.component.BottomCreateToolbar
-import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SectionLabel
@@ -56,20 +49,16 @@ import sh.calvin.reorderable.rememberReorderableLazyListState
 // 拖拽中的卡片缩放比
 private val DraggingScale = 0.95f
 
-// 列表中非条目 item 的 key（名称头 / 组头 / 空提示），与条目 id 不冲突
-private const val KeyNameField = "header_name"
+// 列表中非条目 item 的 key（组头 / 空提示），与条目 id 不冲突
 private const val KeySectionLabel = "label_entries"
 private const val KeyEmptyHint = "hint_empty"
 
-// 详情页主体列表：名称头 + 组头 + 条目卡（拖拽排序 / 左滑删除 / Switch 启停）+ 底部悬浮添加。
+// 条目页签主体列表：组头 + 条目卡（拖拽排序 / 左滑删除 / Switch 启停）。
 // 拖拽 onMove 用 key → entryIds 解析条目相对下标，from.index 带头部偏移不可直接用。
 @Composable
 internal fun WorldBookEntriesTab(
-    name: String,
     entries: List<WorldBookEntryListItem>,
-    onNameChange: (String) -> Unit,
     onEntryClick: (String) -> Unit,
-    onCreateEntry: () -> Unit,
     onToggleEntry: (String, Boolean) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onMove: (Int, Int) -> Unit,
@@ -93,55 +82,35 @@ internal fun WorldBookEntriesTab(
             }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = Dimens.pageSideInset,
-                end = Dimens.pageSideInset,
-                top = LocalSettingsTabsTopInset.current,
-                bottom = Dimens.fabClearance,
-            ),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-        ) {
-            worldBookEntryItems(
-                name = name,
-                entries = entries,
-                reorderableState = reorderableState,
-                onNameChange = onNameChange,
-                onEntryClick = onEntryClick,
-                onToggleEntry = onToggleEntry,
-                onDeleteEntry = onDeleteEntry,
-            )
-        }
-        AddEntryToolbar(
-            onCreateEntry = onCreateEntry,
-            listState = listState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = Dimens.spacingL),
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = Dimens.pageSideInset,
+            end = Dimens.pageSideInset,
+            top = LocalSettingsTabsTopInset.current + Dimens.spacingS,
+            bottom = Dimens.segmentTabClearance,
+        ),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+    ) {
+        worldBookEntryItems(
+            entries = entries,
+            reorderableState = reorderableState,
+            onEntryClick = onEntryClick,
+            onToggleEntry = onToggleEntry,
+            onDeleteEntry = onDeleteEntry,
         )
     }
 }
 
-// 条目列表 item 块：名称头 → 组头 → 条目卡 → 空提示。
+// 条目列表 item 块：组头 → 条目卡 → 空提示。
 private fun LazyListScope.worldBookEntryItems(
-    name: String,
     entries: List<WorldBookEntryListItem>,
     reorderableState: ReorderableLazyListState,
-    onNameChange: (String) -> Unit,
     onEntryClick: (String) -> Unit,
     onToggleEntry: (String, Boolean) -> Unit,
     onDeleteEntry: (String) -> Unit,
 ) {
-    item(key = KeyNameField) {
-        EditorTextField(
-            label = stringResource(R.string.worldbook_name_field),
-            value = name,
-            onValueChange = onNameChange,
-        )
-    }
     item(key = KeySectionLabel) {
         SectionLabel(text = stringResource(R.string.worldbook_section_entries))
     }
@@ -167,25 +136,6 @@ private fun LazyListScope.worldBookEntryItems(
             )
         }
     }
-}
-
-// 底部悬浮「添加条目」：列表在顶展开文字、滚离收起。
-@Composable
-private fun AddEntryToolbar(
-    onCreateEntry: () -> Unit,
-    listState: LazyListState,
-    modifier: Modifier = Modifier,
-) {
-    // 列表在顶展开文字，滚离收起
-    val atTop by remember {
-        derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0 }
-    }
-    BottomCreateToolbar(
-        text = stringResource(R.string.worldbook_add_entry),
-        onClick = onCreateEntry,
-        expanded = atTop,
-        modifier = modifier,
-    )
 }
 
 // 条目卡片：拖拽把手 + 标题/摘要 + 启停 Switch。
@@ -252,14 +202,11 @@ private fun EntryRowCard(
 private fun WorldBookEntriesTabPreview() {
     MioTheme {
         WorldBookEntriesTab(
-            name = "主线设定集",
             entries = listOf(
                 WorldBookEntryListItem("e1", "王城地理", keyCount = 3, constant = false, sortOrder = 0, enabled = true),
                 WorldBookEntryListItem("e2", "", keyCount = 0, constant = true, sortOrder = 1, enabled = false),
             ),
-            onNameChange = {},
             onEntryClick = {},
-            onCreateEntry = {},
             onToggleEntry = { _, _ -> },
             onDeleteEntry = {},
             onMove = { _, _ -> },

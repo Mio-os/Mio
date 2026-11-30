@@ -11,7 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.EditorTextField
-import com.mine.mio.core.designsystem.component.EditorToggleField
+import com.mine.mio.core.designsystem.component.PlainToggleRow
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.regex.R
@@ -88,7 +88,7 @@ internal fun DepthSection(
     }
 }
 
-// 选项四开关：编辑时运行 / 仅格式显示 / 仅格式提示 / 替换串中的宏
+// 选项四开关：透明裸开关行（无气泡），左文字右 Switch
 @Composable
 internal fun OptionsSection(
     uiState: RegexDetailUiState,
@@ -100,24 +100,24 @@ internal fun OptionsSection(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
-        EditorToggleField(
+        PlainToggleRow(
             label = stringResource(R.string.regex_option_run_on_edit),
             checked = uiState.runOnEdit,
             onCheckedChange = onRunOnEditChange,
         )
-        EditorToggleField(
+        PlainToggleRow(
             label = stringResource(R.string.regex_option_markdown_only),
             checked = uiState.markdownOnly,
             onCheckedChange = onMarkdownOnlyChange,
         )
-        EditorToggleField(
+        PlainToggleRow(
             label = stringResource(R.string.regex_option_prompt_only),
             checked = uiState.promptOnly,
             onCheckedChange = onPromptOnlyChange,
         )
-        EditorToggleField(
+        PlainToggleRow(
             label = stringResource(R.string.regex_option_substitute_regex),
             checked = uiState.substituteRegex,
             onCheckedChange = onSubstituteRegexChange,

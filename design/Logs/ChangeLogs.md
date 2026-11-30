@@ -1,3 +1,12 @@
+## 2026-12-01 · 世界书详情双页签重构、移除底部添加条、精简正则条目选项开关
+
+- **世界书详情页（全局与助手共用）**（[WorldBookDetailScreen.kt](file:///d:/Mine/MineChat/feature/worldbook/src/main/java/com/mine/mio/feature/worldbook/WorldBookDetailScreen.kt)、[WorldBookEntriesTab.kt](file:///d:/Mine/MineChat/feature/worldbook/src/main/java/com/mine/mio/feature/worldbook/component/WorldBookEntriesTab.kt)）：
+  - `SettingsTabsPage` 接入底部 `「条目 / 配置」` 页签栏（对齐预设详情页）；
+  - 名称输入框移入右侧「配置」页签，顶栏 `+` 号仅在「条目」页签显示；
+  - 移除 `AddEntryToolbar` 并删除全仓已无引用的 `BottomCreateToolbar.kt`。
+- **正则条目详情页**（[RegexEditorSections.kt](file:///d:/Mine/MineChat/feature/regex/src/main/java/com/mine/mio/feature/regex/component/RegexEditorSections.kt#L91-L125)）：`OptionsSection` 4 个开关由带气泡 `EditorToggleField` 改为透明无气泡 `PlainToggleRow`，全局与助手共用页面同步瘦身。
+- **验证与台账**：`.\gradlew.bat lineGate :core:designsystem:compileDebugKotlin :feature:worldbook:compileDebugKotlin :feature:regex:compileDebugKotlin :app:compileDebugKotlin --console=plain` 通过，同步 [FILETREE.md](file:///d:/Mine/MineChat/design/filetree/FILETREE.md)。
+
 ## 2026-12-01 · 预设配置页正则入口卡收口为公共 EntityCard
 
 - **删除私有组件**（[PresetConfigTab.kt](file:///d:/Mine/MineChat/feature/preset/src/main/java/com/mine/mio/feature/preset/component/PresetConfigTab.kt#L51-L65)）：删除私有 `RegexEntryCard`（原 `SurfaceContainerHigh` 底色），替换为公共 `EntityCard`（`AppIcons.Settings_Regex` 图标 + `ValuePill` 右侧指示）。

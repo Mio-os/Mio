@@ -1,17 +1,32 @@
 package com.mine.mio.feature.worldbook
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
+import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.WorldBook
 import com.mine.mio.core.model.WorldBookEntry
@@ -83,22 +98,70 @@ private fun WorldBookDetailContent(
     onMove: (Int, Int) -> Unit,
     onDragFinished: () -> Unit,
 ) {
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+
     SettingsTabsPage(
         title = uiState.name.ifBlank { stringResource(R.string.worldbook_detail_title) },
+        tabs = listOf(
+            stringResource(R.string.worldbook_section_entries),
+            stringResource(R.string.worldbook_tab_config),
+        ),
+        selectedTab = selectedTab,
+        onTabSelect = { selectedTab = it },
         onBack = onBack,
-    ) { _ ->
-        // 单页形态：无动画，字号恒 0
-        WorldBookEntriesTab(
-            name = uiState.name,
-            entries = uiState.entries,
-            onNameChange = onNameChange,
-            onEntryClick = onEntryClick,
-            onCreateEntry = onCreateEntry,
-            onToggleEntry = onToggleEntry,
-            onDeleteEntry = onDeleteEntry,
-            onMove = onMove,
-            onDragFinished = onDragFinished,
-            modifier = Modifier.weight(1f),
+        topBarActions = {
+            if (selectedTab == 0) {
+                IconButton(onClick = onCreateEntry) {
+                    Icon(
+                        imageVector = AppIcons.Add,
+                        contentDescription = stringResource(R.string.worldbook_add_entry),
+                    )
+                }
+            }
+        },
+    ) { animatedTab ->
+        val tabModifier = Modifier.weight(1f)
+        when (animatedTab) {
+            0 -> WorldBookEntriesTab(
+                entries = uiState.entries,
+                onEntryClick = onEntryClick,
+                onToggleEntry = onToggleEntry,
+                onDeleteEntry = onDeleteEntry,
+                onMove = onMove,
+                onDragFinished = onDragFinished,
+                modifier = tabModifier,
+            )
+            else -> WorldBookConfigTab(
+                name = uiState.name,
+                onNameChange = onNameChange,
+                modifier = tabModifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorldBookConfigTab(
+    name: String,
+    onNameChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(
+                start = Dimens.pageSideInset,
+                end = Dimens.pageSideInset,
+                top = LocalSettingsTabsTopInset.current + Dimens.spacingS,
+                bottom = Dimens.segmentTabClearance,
+            ),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+    ) {
+        EditorTextField(
+            label = stringResource(R.string.worldbook_name_field),
+            value = name,
+            onValueChange = onNameChange,
         )
     }
 }
