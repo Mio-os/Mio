@@ -85,28 +85,26 @@ class ChatDrawerViewModel internal constructor(
         viewModelScope.launch { daylightRepo.refreshIfNeeded(force = force) }
     }
 
-    // 入参已按 pinned DESC, updated_at DESC 排好：置顶块开头插置顶头；非置顶按 LocalDate 变化插日期头。
+    // 入参已按 pinned DESC, updated_at DESC 排好：分区头附着在每组首条会话上，删除分区末条时头与行同帧原子退场。
     private fun groupSessions(sessions: List<ChatSession>): List<SessionListItem> {
         val items = ArrayList<SessionListItem>(sessions.size)
         val zone = ZoneId.systemDefault()
         var previousDate: LocalDate? = null
-        // 置顶头至多一个：用一次性标志位，与入参顺序无关（重复头会让 LazyColumn 重复 key 崩溃）。
         var pinnedHeaderEmitted = false
         for (session in sessions) {
-            if (session.pinned) {
+            val header = if (session.pinned) {
                 previousDate = null
                 if (!pinnedHeaderEmitted) {
-                    items += SessionListItem.PinnedHeader
                     pinnedHeaderEmitted = true
-                }
+                    SessionSectionHeader.Pinned
+                } else null
             } else {
                 val date = Instant.ofEpochMilli(session.updatedAt).atZone(zone).toLocalDate()
-                if (date != previousDate) {
-                    items += SessionListItem.DateHeader(date)
-                }
+                val dateHeader = if (date != previousDate) SessionSectionHeader.Date(date) else null
                 previousDate = date
+                dateHeader
             }
-            items += SessionListItem.Item(session)
+            items += SessionListItem.Item(session = session, header = header)
         }
         return items
     }

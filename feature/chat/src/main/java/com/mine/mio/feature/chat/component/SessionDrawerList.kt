@@ -1,6 +1,12 @@
 package com.mine.mio.feature.chat.component
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -20,6 +26,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.TextInputDialog
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -29,8 +36,11 @@ import com.mine.mio.core.model.ChatSession
 import com.mine.mio.feature.chat.ChatDimens
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.SessionListItem
+import com.mine.mio.feature.chat.SessionSectionHeader
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+
+private const val drawerItemFadeMillis = 160
 
 // 抽屉会话列表：置顶 + 日期分区渲染会话行，含长按菜单 / 多选 / 重命名；分组数据来自 ChatDrawerViewModel。
 // LazyColumn + key + contentType 按可见行渲染；滚动记忆与重命名对话框拆到下方私有组件。
@@ -67,17 +77,34 @@ internal fun SessionDrawerList(
             .onSizeChanged { listWidthPx = it.width },
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
-        items(items, key = { it.key }, contentType = { it.contentTypeTag }) { item ->
-            // 列表项动画：三种 item 一律 animateItem，删除时淡出 + 其余行平滑上移，避免单帧瞬跳。
-            when (item) {
-                is SessionListItem.PinnedHeader -> PinnedSectionHeader(modifier = Modifier.animateItem())
-                is SessionListItem.DateHeader -> DateSectionHeader(item.date, modifier = Modifier.animateItem())
-                is SessionListItem.Item -> DrawerSessionItemRow(
-                    session = item.session,
+        items(items, key = { it.key }) { item ->
+            val entry = item as SessionListItem.Item
+            // 分区头附着在分组首行同一节点内：删除分区最后一条时头与行同帧一起淡出，消除顶部重锚卡顿。
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateItem(
+                        fadeInSpec = tween(drawerItemFadeMillis, easing = FastOutSlowInEasing),
+                        placementSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                            visibilityThreshold = IntOffset.VisibilityThreshold,
+                        ),
+                        fadeOutSpec = tween(drawerItemFadeMillis, easing = FastOutSlowInEasing),
+                    ),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+            ) {
+                when (val header = entry.header) {
+                    SessionSectionHeader.Pinned -> PinnedSectionHeader()
+                    is SessionSectionHeader.Date -> DateSectionHeader(header.date)
+                    null -> Unit
+                }
+                DrawerSessionItemRow(
+                    session = entry.session,
                     selectedSessionId = selectedSessionId,
                     multiSelectMode = multiSelectMode,
-                    inSelection = item.session.id in selectedIds,
-                    menuOpen = menuSessionId == item.session.id,
+                    inSelection = entry.session.id in selectedIds,
+                    menuOpen = menuSessionId == entry.session.id,
                     menuOffsetX = menuOffsetX,
                     onToggleSelect = onToggleSelect,
                     onSessionClick = onSessionClick,
@@ -86,7 +113,6 @@ internal fun SessionDrawerList(
                     onEnterMultiSelect = onEnterMultiSelect,
                     onRenameRequest = { id -> renameTargetId = id; menuSessionId = null },
                     onDeleteRequest = onDeleteRequest,
-                    modifier = Modifier.animateItem(),
                 )
             }
         }

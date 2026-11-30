@@ -1,3 +1,12 @@
+## 2026-11-30 · 根治侧边栏末条删除卡顿、本机 Server 卡圆角对齐 12dp、三点动作全仓统一底部弹窗
+
+- **改了什么**：
+  - **根治侧边栏分区末条删除卡顿（`feature:chat`）**：[SessionListItem.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/SessionListItem.kt)、[ChatDrawerViewModel.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/ChatDrawerViewModel.kt) 与 [SessionDrawerList.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/component/SessionDrawerList.kt) 将置顶/日期分区头附着在各分区首条会话同节点内，并统一 `animateItem` 淡入/淡出与位移弹簧；删除分区最后一条（尤其在顶部时）时分区头与会话行同帧原子退场，消除双项动画与首项重锚引起的卡顿。
+  - **本机独立 Server 模式圆角对齐 Medium（12dp）（`core:designsystem` + `feature:settings`）**：[CardGroup.kt](../../core/designsystem/src/main/java/com/mine/mio/core/designsystem/component/CardGroup.kt) 与 [CardGroupEntries.kt](../../core/designsystem/src/main/java/com/mine/mio/core/designsystem/component/CardGroupEntries.kt) 新增 `outerCorner` 参数（默认仍 `20.dp`），[LocalNodeServerCard.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/component/LocalNodeServerCard.kt) 传入 `12.dp` 与上方 `ServerNodeCard`（`EntityCard`）圆角拉齐。
+  - **三点动作全仓统一走 `EntityActionSheet` 底部弹窗（`feature:settings` + `feature:knowledge`）**：[CustomThemeSection.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/component/CustomThemeSection.kt)、[ServerNodeCard.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/component/ServerNodeCard.kt)、[ServerNodesScreen.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/ServerNodesScreen.kt) 与 [KnowledgeDocumentMenu.kt](../../feature/knowledge/src/main/java/com/mine/mio/feature/knowledge/component/KnowledgeDocumentMenu.kt) 移除各自的 `AppPopover` + `DropdownMenu`，全部统一为公共 `EntityActionSheet` 底部弹窗。
+- **验证与台账**：
+  - 更新 [SettingsThemeConfigScreenLayoutTest.kt](../../feature/settings/src/test/java/com/mine/mio/feature/settings/SettingsThemeConfigScreenLayoutTest.kt)；`lineGate`、`popoverGate`、`:core:designsystem:testDebugUnitTest`、`:feature:settings:testDebugUnitTest`、`:feature:knowledge:testDebugUnitTest`、`:feature:chat:testDebugUnitTest`（`Drawer`/`Slash`/`ConfigBox`）与 `:app:compileDebugKotlin` 全部通过（按要求暂未出包）。
+
 ## 2026-11-30 · 斜杠命令彻底去遮罩：`/mode` 直开右上角权限页、`/help`/`/skills`/`/status` 收回输入栏上方毛玻璃面板
 
 - **改了什么**：

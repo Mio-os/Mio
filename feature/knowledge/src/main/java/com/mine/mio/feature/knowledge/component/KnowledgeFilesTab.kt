@@ -163,6 +163,7 @@ private fun KnowledgeDocumentCard(
                 )
             }
             KnowledgeDocumentMenu(
+                title = doc.name,
                 canRetry = doc.status == KnowledgeDocumentStatus.FAILED && doc.chunkCount > 0,
                 onRename = onRename,
                 onRetry = onRetry,

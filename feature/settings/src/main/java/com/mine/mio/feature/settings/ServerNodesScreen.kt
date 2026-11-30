@@ -14,15 +14,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.R as DesignR
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.SectionLabel
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -103,6 +109,7 @@ internal fun ServerNodesScreenContent(
     onEditorDismiss: () -> Unit,
 ) {
     val isLocalActive = uiState.activeState.activeNodeId == LOCAL_SERVER_NODE_ID
+    var actionNode by remember { mutableStateOf<RemoteServerNode?>(null) }
     val localTitle = stringResource(R.string.settings_server_node_local)
     val localSubtitle = when {
         uiState.localServer.isServerMode -> uiState.localServer.loopbackUrl
@@ -177,7 +184,7 @@ internal fun ServerNodesScreenContent(
                             selectDescription = stringResource(R.string.settings_server_node_switch) + node.name,
                             onSelect = { if (!isActive) onSwitchNode(node.id) },
                             onClick = { onEditClick(node) },
-                            onDelete = { onDeleteNode(node.id) },
+                            onMore = { actionNode = node },
                         )
                     }
                 }
@@ -194,6 +201,23 @@ internal fun ServerNodesScreenContent(
             onTestConnection = onEditorTest,
             onConfirm = onEditorSave,
             onDismiss = onEditorDismiss,
+        )
+    }
+
+    actionNode?.let { node ->
+        EntityActionSheet(
+            title = node.name,
+            actions = listOf(
+                SheetAction(
+                    icon = AppIcons.Settings_Delete,
+                    label = stringResource(DesignR.string.common_delete),
+                    destructive = true,
+                ) {
+                    actionNode = null
+                    onDeleteNode(node.id)
+                },
+            ),
+            onDismiss = { actionNode = null },
         )
     }
 

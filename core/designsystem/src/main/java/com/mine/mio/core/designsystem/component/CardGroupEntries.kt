@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import com.mine.mio.core.designsystem.theme.Dimens
 
 // CardGroup 的实现件：条目模型 + DSL 收集器 + 三种条目渲染器（公共 API 留在 CardGroup.kt）。
@@ -130,17 +131,18 @@ internal fun CardGroupListItem(
     item: CardGroupItem,
     isFirst: Boolean,
     isLast: Boolean,
+    outerCorner: Dp = Dimens.cardGroupCorner,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
     // 首条/末条（或跨子标题的边界）用外圆角、中间 item 用近直角内圆角；按下时整条浮起为全圆角
     val topCorner by animateDpAsState(
-        targetValue = if (isPressed || isFirst) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
+        targetValue = if (isPressed || isFirst) outerCorner else Dimens.cardGroupInnerCorner,
         label = "CardGroupTopCorner",
     )
     val bottomCorner by animateDpAsState(
-        targetValue = if (isPressed || isLast) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
+        targetValue = if (isPressed || isLast) outerCorner else Dimens.cardGroupInnerCorner,
         label = "CardGroupBottomCorner",
     )
 
@@ -182,16 +184,17 @@ internal fun CardGroupExpandableListItem(
     item: CardGroupExpandableItem,
     isFirst: Boolean,
     isLast: Boolean,
+    outerCorner: Dp = Dimens.cardGroupCorner,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
     val topCorner by animateDpAsState(
-        targetValue = if (isPressed || isFirst) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
+        targetValue = if (isPressed || isFirst) outerCorner else Dimens.cardGroupInnerCorner,
         label = "CardGroupExpandableTopCorner",
     )
     val bottomCorner by animateDpAsState(
-        targetValue = if (isPressed || isLast) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
+        targetValue = if (isPressed || isLast) outerCorner else Dimens.cardGroupInnerCorner,
         label = "CardGroupExpandableBottomCorner",
     )
 
@@ -248,9 +251,10 @@ internal fun CardGroupHeader(
     content: @Composable () -> Unit,
     isFirst: Boolean,
     isLast: Boolean,
+    outerCorner: Dp = Dimens.cardGroupCorner,
 ) {
-    val topCorner = if (isFirst) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner
-    val bottomCorner = if (isLast) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner
+    val topCorner = if (isFirst) outerCorner else Dimens.cardGroupInnerCorner
+    val bottomCorner = if (isLast) outerCorner else Dimens.cardGroupInnerCorner
 
     CompositionLocalProvider(
         LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
