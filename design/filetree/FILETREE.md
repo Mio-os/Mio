@@ -3903,10 +3903,17 @@ Mio/  (D:\Mine\MineChat)
 │           │           ├── Ic_Settings_Theme.kt      · 设置·主题
 │           │           ├── Ic_Settings_Tools.kt       · 设置·本地工具
 │           │           ├── Ic_Settings_Ui.kt         · 设置·界面
-│           │           ├── Ic_Settings_WorkEnv.kt    · 设置·工作环境（圆环 + 中心点，fill；源 design/SVG/workenv-new.svg〔Material Symbols 960 栅格 + group 平移〕；功能配置分区入口（知识库下方）+ AppIcons.Settings_WorkEnv）
+│           │           ├── Ic_Settings_WorkEnv.kt    · 设置·工作环境（容器立方体，24×24 线性风格；功能配置分区入口 + 工具集工作环境 + AppIcons.Settings_WorkEnv）
 │           │           ├── Ic_Settings_WorldBook.kt  · 设置·世界书（摊开的书，描边；服务配置入口 + 助手详情复用）
 │           │           ├── Ic_Time_Moon.kt           · 时间卡·月亮（实心新月双弧 + 右上四角 sparkle；源 design/demo/time.html 主卡片滑块图标，0.68 倍中心缩放烘焙进坐标；抽屉昼夜时钟卡夜滑块 + AppIcons.Time_Moon）
 │           │           ├── Ic_Time_Sun.kt            · 时间卡·太阳（实心圆 r4.5 + 8 根圆头光芒描边 1.7；源 design/demo/time.html 主卡片滑块图标；抽屉昼夜时钟卡日滑块 + AppIcons.Time_Sun）
+│           │           ├── Ic_Tool_Browser.kt        · 工具·浏览器（地球经纬线，24×24 线性风格；AppIcons.Tool_Browser）
+│           │           ├── Ic_Tool_Device.kt         · 工具·设备控制（手机设备轮廓，24×24 线性风格；AppIcons.Tool_Device）
+│           │           ├── Ic_Tool_Goal.kt           · 工具·长期目标（同心靶心，24×24 线性风格；AppIcons.Tool_Goal）
+│           │           ├── Ic_Tool_Schedule.kt       · 工具·定时任务（时钟圆盘与指针，24×24 线性风格；AppIcons.Tool_Schedule）
+│           │           ├── Ic_Tool_Todo.kt           · 工具·待办清单（勾选与条目线，24×24 线性风格；AppIcons.Tool_Todo）
+│           │           ├── Ic_Tool_Video.kt          · 工具·视频生成（圆角播放框，24×24 线性风格；AppIcons.Tool_Video）
+│           │           ├── Ic_Tool_WebGrab.kt        · 工具·网页抓取（网页框与提取箭头，24×24 线性风格；AppIcons.Tool_WebGrab）
 │           │           ├── Ic_Settings_Flow.kt       · 设置·流程图（#65 M0：上节点 + 分叉连线 + 双下节点，stroke 1.5 圆头自绘〔PathBuilder.roundedRect 私有扩展〕；设置›功能配置›流程图入口 + 聊天配置区「执行模式」tile + AppIcons.Settings_Flow）
 │           │           ├── Ic_Workenv_Folder.kt      · 工作环境·目录条目（Material folder 实心；源 design/SVG/workenv_folder.svg；FilesTab 条目行 leading + AppIcons.Workenv_Folder）
 │           │           ├── Ic_Workenv_File.kt        · 工作环境·文件条目（Material description 页轮廓 + 两行文字镂空 + 折角；源 design/SVG/workenv_file.svg；FilesTab 条目行 leading）

@@ -2,28 +2,42 @@ package com.mine.mio.core.designsystem.icon.imagevector
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.addPathNodes
-import androidx.compose.ui.graphics.vector.group
+import androidx.compose.ui.graphics.vector.path
 import com.mine.mio.core.designsystem.theme.Dimens
 
-// 设置·工作环境（圆环 + 中心点，fill 风格；源 design/SVG/workenv-new.svg = Material Symbols 960 栅格）。
-// 源 viewBox y 轴 -960..0 ⇒ viewport 取 960、group 平移 +960 还原正坐标（同 Ic_Settings_Tools 手法）。
+// 设置·工作环境（容器立方体，24×24 线性风格，替代原椭圆点阵图标）
 internal val Ic_Settings_WorkEnv: ImageVector by lazy {
     ImageVector.Builder(
         name = "Ic_Settings_WorkEnv",
         defaultWidth = Dimens.iconMedium,
         defaultHeight = Dimens.iconMedium,
-        viewportWidth = 960f,
-        viewportHeight = 960f,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
     ).apply {
-        group(translationY = 960f) {
-            addPath(
-                pathData = addPathNodes(
-                    "M522.5-297.5Q540-315 540-340t-17.5-42.5Q505-400 480-400t-42.5 17.5Q420-365 420-340t17.5 42.5Q455-280 480-280t42.5-17.5ZM360-80q-77 0-124-40t-73-100q-26-61-34.5-130T120-479q0-102 15.5-176.5T192-781q41-50 110-74.5T480-880q109 0 178 24.5T768-781q41 51 56.5 125.5T840-479q0 60-8.5 129T797-220q-26 60-73 100T600-80H360Zm-1-80h240q54 0 85-35t48-86q17-51 22-105.5t5-92.5q0-85-10-145.5T708-724q-30-39-84.5-57.5T479-800q-90 0-144.5 18.5T250-724q-31 39-41 99.5T199-479q0 38 5 92.5T226-281q17 51 48 86t85 35Zm120-320Z",
-                ),
-                fill = SolidColor(Color.Black),
-            )
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            // 六边形外轮廓
+            moveTo(12f, 3f)
+            lineTo(20f, 7.5f)
+            verticalLineTo(16.5f)
+            lineTo(12f, 21f)
+            lineTo(4f, 16.5f)
+            verticalLineTo(7.5f)
+            close()
+            // 内部三棱线
+            moveTo(4f, 7.5f)
+            lineTo(12f, 12f)
+            lineTo(20f, 7.5f)
+            moveTo(12f, 12f)
+            verticalLineTo(21f)
         }
     }.build()
 }

@@ -1,3 +1,10 @@
+## 2026-12-01 · 补全工具集合内置图标并优化工作环境图标
+
+- **新增 `AppIcons` 工具图标**（[AppIcons.kt](file:///d:/Mine/MineChat/core/designsystem/src/main/java/com/mine/mio/core/designsystem/icon/AppIcons.kt)）：补齐 `Tool_Browser`、`Tool_Device`、`Tool_Goal`、`Tool_Schedule`、`Tool_Todo`、`Tool_Video`、`Tool_WebGrab` 共 7 个 24×24 线性 `ImageVector`。
+- **优化工作环境图标**（[Ic_Settings_WorkEnv.kt](file:///d:/Mine/MineChat/core/designsystem/src/main/java/com/mine/mio/core/designsystem/icon/imagevector/Ic_Settings_WorkEnv.kt)）：替换为 24×24 容器立方体线性图标，同步改善设置「功能配置 › 工作环境」与工具集展示。
+- **工具集合图标分流**（[LocalToolsContent.kt](file:///d:/Mine/MineChat/feature/tools/src/main/java/com/mine/mio/feature/tools/LocalToolsContent.kt)）：4 个外部品牌保留 `EntityIcon`（SVG 路线），21 个自研内置工具全部接入 `AppIcons` + 统一 `32dp` 淡色圆底，清除首字母圆圈兜底。
+- **验证与台账**：`.\gradlew.bat lineGate :core:designsystem:compileDebugKotlin :feature:tools:compileDebugKotlin :app:compileDebugKotlin --console=plain` 通过，同步 [FILETREE.md](file:///d:/Mine/MineChat/design/filetree/FILETREE.md)。
+
 ## 2026-11-30 · 去除 ValuePill 黑框底色，颜色模式升级为紧凑三态图标滑块
 
 - **公共行尾值指示器**（[ValuePill.kt](file:///d:/Mine/MineChat/core/designsystem/src/main/java/com/mine/mio/core/designsystem/component/ValuePill.kt)）：去掉原有 `SurfaceContainerHigh` 实心底框，改为无框主题色短文本 + 轻右箭头 `Chevron_Right`，全仓外观设置、全局配置、压缩设置、记忆提取设置 5 处调用同步生效。
