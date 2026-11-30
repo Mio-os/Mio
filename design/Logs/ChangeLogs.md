@@ -1,3 +1,7 @@
+## 2026-12-01 · 精简「无损上下文」工具集副标题
+
+- **文案精简**（[strings.xml](file:///d:/Mine/MineChat/feature/tools/src/main/res/values/strings.xml#L158)）：`tools_local_group_context_view_desc` 由 21 字缩短为 11 字（`折叠、钉选上下文与导出`）。
+
 ## 2026-12-01 · 补全工具集合内置图标并优化工作环境图标
 
 - **新增 `AppIcons` 工具图标**（[AppIcons.kt](file:///d:/Mine/MineChat/core/designsystem/src/main/java/com/mine/mio/core/designsystem/icon/AppIcons.kt)）：补齐 `Tool_Browser`、`Tool_Device`、`Tool_Goal`、`Tool_Schedule`、`Tool_Todo`、`Tool_Video`、`Tool_WebGrab` 共 7 个 24×24 线性 `ImageVector`。
