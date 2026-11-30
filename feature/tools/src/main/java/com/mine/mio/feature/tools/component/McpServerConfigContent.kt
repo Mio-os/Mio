@@ -106,7 +106,7 @@ private fun McpConnectionCard(
         Text(
             text = stringResource(R.string.tools_mcp_section_connection),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = Dimens.cardGroupTitleStart, bottom = Dimens.cardGroupTitleVertical),
         )
         Surface(
@@ -114,7 +114,7 @@ private fun McpConnectionCard(
             color = Color.Transparent,
             modifier = Modifier
                 .fillMaxWidth()
-                .surface(solidStyle(SchemeColorSlot.SurfaceContainerLow), shape),
+                .surface(solidStyle(SchemeColorSlot.SurfaceBright), shape),
         ) {
             Column(
                 modifier = Modifier.padding(Dimens.spacingL),

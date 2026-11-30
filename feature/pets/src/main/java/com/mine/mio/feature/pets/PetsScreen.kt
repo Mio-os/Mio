@@ -1,34 +1,48 @@
 package com.mine.mio.feature.pets
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
-import com.mine.mio.core.designsystem.component.AppPopover
+import com.mine.mio.core.designsystem.component.MorphPopup
 import com.mine.mio.core.designsystem.component.TopLevelPage
+import com.mine.mio.core.designsystem.component.rememberAppPopoverState
+import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.pets.overlay.PetOverlayPhase
 import com.mine.mio.feature.pets.overlay.PetOverlayStatus
+
+private val petSettingsMenuCorner = 20.dp
+private val petSettingsMenuWidth = 216.dp
+private val petSettingsTileCorner = 14.dp
+private val petSettingsTileIconSize = 20.dp
+private val petSettingsTilePaddingV = 14.dp
+private val petSettingsMenuPadding = 10.dp
 
 @Composable
 internal fun PetsScreen(
@@ -60,21 +74,73 @@ internal fun PetsScreen(
 
 @Composable
 private fun PetSettingsMenu(onModels: () -> Unit, onConfig: () -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    AppPopover(expanded = expanded, onDismiss = { expanded = false }) {
-        TextButton(onClick = { expanded = !expanded }) { Text("设置") }
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }, properties = PopupProperties(focusable = false)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                TextButton(onClick = {
-                    expanded = false
+    val menu = rememberAppPopoverState()
+    val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null)
+    MorphPopup(
+        state = menu,
+        cornerRadius = petSettingsMenuCorner,
+        surfaceStyle = surfaceStyle,
+        hideAnchorWhileOpen = false,
+        anchor = {
+            TextButton(onClick = menu::toggle) { Text("设置") }
+        },
+    ) {
+        Row(
+            modifier = Modifier
+                .width(petSettingsMenuWidth)
+                .padding(petSettingsMenuPadding),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
+            PetSettingsTile(
+                icon = AppIcons.Home_Pets,
+                label = "模型",
+                onClick = {
+                    menu.dismiss()
                     onModels()
-                }) { Text("模型") }
-                TextButton(onClick = {
-                    expanded = false
+                },
+                modifier = Modifier.weight(1f),
+            )
+            PetSettingsTile(
+                icon = AppIcons.Settings_Config,
+                label = "绑定",
+                onClick = {
+                    menu.dismiss()
                     onConfig()
-                }) { Text("绑定") }
-            }
+                },
+                modifier = Modifier.weight(1f),
+            )
         }
+    }
+}
+
+@Composable
+private fun PetSettingsTile(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(petSettingsTileCorner))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
+            .clickable(onClick = onClick)
+            .padding(vertical = petSettingsTilePaddingV),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(petSettingsTileIconSize),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.textColors.primary,
+        )
     }
 }
 

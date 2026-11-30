@@ -1,3 +1,11 @@
+## 2026-11-30 · 桌宠设置弹窗重做为 `MorphPopup` 双栏卡片 & MCP「连接」卡配色统一
+
+- **改了什么**：
+  - **桌宠页面「设置」弹窗重做（`feature:pets`）**：[PetsScreen.kt](../../feature/pets/src/main/java/com/mine/mio/feature/pets/PetsScreen.kt) 移除原生 `DropdownMenu`，改为同窗 `MorphPopup` 从右上角「设置」平滑展开左「模型」/ 右「绑定」两张带图标的操作卡片。
+  - **MCP 配置页「连接」卡片配色统一（`feature:tools`）**：[McpServerConfigContent.kt](../../feature/tools/src/main/java/com/mine/mio/feature/tools/component/McpServerConfigContent.kt) 将 `McpConnectionCard` 表面色从 `SurfaceContainerLow` 改为与下方 `CardGroup` 一致的 `SurfaceBright`，分组标题色从 `onSurfaceVariant` 改为 `primary`。
+- **验证与台账**：
+  - `lineGate`、`popoverGate`、`:feature:pets:testDebugUnitTest`、`:feature:tools:testDebugUnitTest` 与 `:app:compileDebugKotlin` 全部通过（按要求暂未出包）。
+
 ## 2026-11-30 · 根治侧边栏末条删除卡顿、本机 Server 卡圆角对齐 12dp、三点动作全仓统一底部弹窗
 
 - **改了什么**：
