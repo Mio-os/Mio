@@ -50,21 +50,26 @@ class PromptRouteResolverTest {
     }
 
     @Test
-    fun `config 空串回落内置 BUILTIN`() = runBlocking {
+    fun `config 空串默认返回 null 进入标准 Agent 模式`() = runBlocking {
+        val p = PromptRouteResolver.resolvePreset(configPresetId = "", lookup = { null })
+        assertNull(p)
+    }
+
+    @Test
+    fun `config 悬空默认返回 null 不强行回退内置预设`() = runBlocking {
+        val p = PromptRouteResolver.resolvePreset(configPresetId = "ghost", lookup = { null })
+        assertNull(p)
+    }
+
+    @Test
+    fun `显式提供 builtin 回退时才落 BUILTIN`() = runBlocking {
         val p = resolve(store = emptyMap(), configPresetId = "", builtin = preset("b"))
         assertEquals(PromptRouteResolver.PayloadSource.BUILTIN, p?.source)
         assertEquals("b", p?.preset?.id)
     }
 
     @Test
-    fun `config 悬空下沉内置不报错`() = runBlocking {
-        // 快照绑定的预设已被删除（库中查不到）⇒ 视为未绑定，下沉内置
-        val p = resolve(store = emptyMap(), configPresetId = "ghost", builtin = preset("b"))
-        assertEquals(PromptRouteResolver.PayloadSource.BUILTIN, p?.source)
-    }
-
-    @Test
-    fun `内置也缺失工程事故得空`() = runBlocking {
+    fun `内置也缺失时得空`() = runBlocking {
         val p = resolve(store = emptyMap(), configPresetId = "", builtin = null)
         assertNull(p)
     }

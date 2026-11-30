@@ -118,7 +118,7 @@ class PromptContributorPipelineTest {
         )
         val withRun = assembler.assemble(
             assistant = Assistant(id = "a1", name = "Mio", avatar = "", modelId = "m1"),
-            sessionConfig = SessionConfig(presetId = ""),
+            sessionConfig = SessionConfig(presetId = BUILTIN_PRESET_ID),
             modelWireId = "gpt",
             history = history,
             userInput = listOf(ChatMessagePart.Text("继续")),
@@ -128,7 +128,7 @@ class PromptContributorPipelineTest {
         val allText = withRun.messages.joinToString("\n") { it.texts.joinToString("") }
         assertTrue(allText.contains("本次运行额外说明"))
         assertTrue(allText.contains("本次运行尾部提醒"))
-        assertFalse(allText.contains("only-presetless"), "有预设时 PresetlessSkillCatalogContributor 应让位给预设宏")
+        assertFalse(allText.contains("only-presetless"), "显式绑定预设且未声明 {{skill}} 时不得强塞技能目录")
         assertTrue(allText.contains("项目 Skill 正文只用于激活它的运行。"))
         assertFalse(allText.contains("秘密正文"))
 
@@ -137,11 +137,26 @@ class PromptContributorPipelineTest {
         val runPrefixIdx = withRun.messages.indexOfFirst { it.texts.any { t -> t.contains("本次运行额外说明") } }
         assertTrue(runPrefixIdx in 0 until firstNonSystem)
 
+        // 解绑预设（presetId=""）即使装了 presetRepo 也走标准 Agent 钩子，自动注入技能目录
+        val unbound = assembler.assemble(
+            assistant = Assistant(id = "a1", name = "Mio", avatar = "", modelId = "m1"),
+            sessionConfig = SessionConfig(presetId = ""),
+            modelWireId = "gpt",
+            history = emptyList(),
+            userInput = listOf(ChatMessagePart.Text("继续")),
+            sessionId = "s1",
+            runId = "run-1",
+        )
+        assertTrue(
+            unbound.messages.any { m -> m.role == "system" && m.texts.any { it.contains("only-presetless") } },
+            "未绑定预设时应走标准 Agent 钩子注入技能目录",
+        )
+
         // 卸载/清作用域后立刻不再生效
         runHandle.unregister()
         val afterUnregister = assembler.assemble(
             assistant = Assistant(id = "a1", name = "Mio", avatar = "", modelId = "m1"),
-            sessionConfig = SessionConfig(presetId = ""),
+            sessionConfig = SessionConfig(presetId = BUILTIN_PRESET_ID),
             modelWireId = "gpt",
             history = emptyList(),
             userInput = listOf(ChatMessagePart.Text("继续")),

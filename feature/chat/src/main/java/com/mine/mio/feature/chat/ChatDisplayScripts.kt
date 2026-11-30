@@ -74,8 +74,9 @@ class ChatDisplayScripts(
             .flatMapLatest { (assistant, cfg, headers) ->
                 if (assistant == null || !cfg.regexEnabled) flowOf(emptyList())
                 else {
-                    val preset = headers.firstOrNull { it.id == cfg.presetId }
-                        ?: headers.firstOrNull { it.id == com.mine.mio.core.model.BUILTIN_PRESET_ID }
+                    val preset = cfg.presetId.takeIf { it.isNotBlank() }?.let { id ->
+                        headers.firstOrNull { it.id == id }
+                    }
                     combine(
                         regexRepo.observeByGroups(cfg.regexGroupIds, assistant.id),
                         preset?.let { regexRepo.observeByPreset(it.id) } ?: flowOf(emptyList()),
