@@ -36,6 +36,7 @@ import com.mine.mio.core.domain.tool.CONTEXT_VIEW_TOOL_ID
 import com.mine.mio.core.domain.tool.DEVICE_TOOL_ID
 import com.mine.mio.core.domain.tool.GOAL_TOOL_ID
 import com.mine.mio.core.domain.tool.GOOGLE_TOOL_ID
+import com.mine.mio.core.domain.tool.HANIME_TOOL_ID
 import com.mine.mio.core.domain.tool.IMAGE_TOOL_ID
 import com.mine.mio.core.domain.tool.INTERACTION_TOOL_ID
 import com.mine.mio.core.domain.tool.JOB_TOOL_ID
@@ -49,6 +50,7 @@ import com.mine.mio.core.domain.tool.SESSION_TOOL_ID
 import com.mine.mio.core.domain.tool.SKILL_TOOL_ID
 import com.mine.mio.core.domain.tool.TODO_TOOL_ID
 import com.mine.mio.core.domain.tool.Tool
+import com.mine.mio.core.domain.tool.VERCEL_GATEWAY_TOOL_ID
 import com.mine.mio.core.domain.tool.VIDEO_TOOL_ID
 import com.mine.mio.core.domain.tool.WEBGRAB_TOOL_ID
 import com.mine.mio.core.domain.tool.WEB_SEARCH_TOOL_ID
@@ -134,6 +136,10 @@ private fun ToolSetLeadingIcon(groupId: String) {
 
 private fun toolSetVectorIcon(groupId: String): ImageVector? = when (groupId) {
     WEB_SEARCH_TOOL_ID -> AppIcons.Search
+    VERCEL_GATEWAY_TOOL_ID -> AppIcons.Tool_Vercel
+    MOEGIRL_TOOL_ID -> AppIcons.Tool_Moegirl
+    GOOGLE_TOOL_ID -> AppIcons.Tool_Google
+    HANIME_TOOL_ID -> AppIcons.Tool_Hanime
     WEBGRAB_TOOL_ID -> AppIcons.Tool_WebGrab
     KNOWLEDGE_TOOL_ID -> AppIcons.Settings_Knowledge
     WORKENV_TOOL_ID -> AppIcons.Settings_WorkEnv

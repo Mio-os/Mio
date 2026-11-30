@@ -1,3 +1,9 @@
+## 2026-12-01 · 补全剩余 4 个工具手绘矢量图标，ValuePill 改为轻薄主色胶囊
+
+- **工具集合全量 `AppIcons` 化**（[AppIcons.kt](file:///d:/Mine/MineChat/core/designsystem/src/main/java/com/mine/mio/core/designsystem/icon/AppIcons.kt)、[LocalToolsContent.kt](file:///d:/Mine/MineChat/feature/tools/src/main/java/com/mine/mio/feature/tools/LocalToolsContent.kt#L135-L162)）：新增 `Tool_Vercel`、`Tool_Google`、`Tool_Moegirl`、`Tool_Hanime` 4 个 24×24 线性图标，工具集合全部 25 组均统一为 `32dp` 主色淡底圆托 + `18dp` 线性矢量图标。
+- **ValuePill 样式调整**（[ValuePill.kt](file:///d:/Mine/MineChat/core/designsystem/src/main/java/com/mine/mio/core/designsystem/component/ValuePill.kt)）：去掉右侧箭头，改为 `primary.copy(alpha = 0.12f)` 轻薄胶囊底 + `primary` 主色文字。
+- **验证与台账**：`.\gradlew.bat lineGate :app:assembleDebug --console=plain` 通过并装机，同步 [FILETREE.md](file:///d:/Mine/MineChat/design/filetree/FILETREE.md)。
+
 ## 2026-12-01 · 图片库改用长按进入多选并移除右上角「选择」按钮
 
 - **交互重构**（[ImageGalleryScreen.kt](file:///d:/Mine/MineChat/feature/datadetails/src/main/java/com/mine/mio/feature/datadetails/ImageGalleryScreen.kt)、[ImageGalleryTile.kt](file:///d:/Mine/MineChat/feature/datadetails/src/main/java/com/mine/mio/feature/datadetails/component/ImageGalleryTile.kt)、[GalleryManagement.kt](file:///d:/Mine/MineChat/feature/datadetails/src/main/java/com/mine/mio/feature/datadetails/component/GalleryManagement.kt)）：
