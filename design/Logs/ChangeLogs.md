@@ -1,3 +1,8 @@
+## 2026-11-30 · 侧边栏会话切换时机优化（130ms 并行抢跑切壳）
+
+- **改动**：调整 [ChatScreen.kt](file:///d:/Mine/MineChat/feature/chat/src/main/java/com/mine/mio/feature/chat/ChatScreen.kt) 侧边栏 `onSessionClick` 逻辑，由原来的串行等待 `drawerState.close()` 完全结束改为：`viewModel.prefetchSession(id)` 与 `scope.launch { drawerState.close() }` 并行执行，通过 `withTimeoutOrNull(130L) { closeJob.join() }` 在抽屉收起约 130ms 后触发 `viewModel.onSessionSelect(id)`，兼顾切换响应速度与避免第 0 帧动画撞针。
+- **验证**：`.\gradlew.bat lineGate :feature:chat:compileDebugKotlin :app:compileDebugKotlin --console=plain` 通过。
+
 ## 2026-11-30 · 插件详情页配置卡配色统一、去密文显示行与权限外置整理
 
 - **改了什么**：
