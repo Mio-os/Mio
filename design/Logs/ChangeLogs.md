@@ -1,3 +1,8 @@
+## 2026-12-01 · 全仓补齐 6 处分组小标题主题主色
+
+- **统一分组小标题配色**：为 [R2MediaSettings.kt](file:///d:/Mine/MineChat/feature/settings/src/main/java/com/mine/mio/feature/settings/R2MediaSettings.kt#L73)、[FontGroupEditorFields.kt](file:///d:/Mine/MineChat/feature/settings/src/main/java/com/mine/mio/feature/settings/component/FontGroupEditorFields.kt#L51)、[McpHeadersSection.kt](file:///d:/Mine/MineChat/feature/tools/src/main/java/com/mine/mio/feature/tools/component/McpHeadersSection.kt#L57)、[PluginDetailScreen.kt](file:///d:/Mine/MineChat/feature/tools/src/main/java/com/mine/mio/feature/tools/PluginDetailScreen.kt#L146)、[ModelEditSections.kt](file:///d:/Mine/MineChat/feature/provider/src/main/java/com/mine/mio/feature/provider/component/ModelEditSections.kt#L334)、[RegexDetailScreen.kt](file:///d:/Mine/MineChat/feature/regex/src/main/java/com/mine/mio/feature/regex/RegexDetailScreen.kt#L170) 的分组标题统一加上 `MaterialTheme.colorScheme.primary`。
+- **验证**：`.\gradlew.bat lineGate :feature:settings:compileDebugKotlin :feature:tools:compileDebugKotlin :feature:provider:compileDebugKotlin :feature:regex:compileDebugKotlin :app:compileDebugKotlin --console=plain` 通过。
+
 ## 2026-12-01 · 世界书详情双页签重构、移除底部添加条、精简正则条目选项开关
 
 - **世界书详情页（全局与助手共用）**（[WorldBookDetailScreen.kt](file:///d:/Mine/MineChat/feature/worldbook/src/main/java/com/mine/mio/feature/worldbook/WorldBookDetailScreen.kt)、[WorldBookEntriesTab.kt](file:///d:/Mine/MineChat/feature/worldbook/src/main/java/com/mine/mio/feature/worldbook/component/WorldBookEntriesTab.kt)）：

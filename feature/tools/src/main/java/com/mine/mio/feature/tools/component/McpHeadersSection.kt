@@ -57,7 +57,7 @@ internal fun McpHeadersSection(
             Text(
                 text = stringResource(R.string.tools_mcp_headers),
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.colorScheme.primary,
             )
             TextButton(onClick = onAddHeader) {
                 Text(stringResource(R.string.tools_mcp_header_add))

@@ -51,6 +51,7 @@ internal fun FontPreview(latinPath: String, cjkPath: String) {
         Text(
             text = stringResource(R.string.settings_theme_preview),
             style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
         )
         // 填充归 surface 收口（surfaceBright 纯色槽）
         val previewShape = RoundedCornerShape(previewCorner)
