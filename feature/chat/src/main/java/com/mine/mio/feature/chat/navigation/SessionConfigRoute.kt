@@ -8,9 +8,9 @@ import kotlinx.serialization.Serializable
 
 // 配置盒整页路由的目标域
 @Serializable
-enum class SessionConfigTarget { Tools, Inject, RunMode, Compress, Intervention }
+enum class SessionConfigTarget { Tools, Inject, Compress, Intervention }
 
-// 会话配置整页路由（配置盒菜单「工具/绑定/执行模式/压缩」四路入口）
+// 会话配置整页路由（配置盒菜单「工具/绑定/压缩/运行干预」入口）
 @Serializable
 data class SessionConfigRoute(
     val target: SessionConfigTarget,

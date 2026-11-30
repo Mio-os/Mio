@@ -4,7 +4,6 @@ import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
 import com.mine.mio.core.domain.workspace.WorkspaceRebinder
-import com.mine.mio.core.model.DEFAULT_WORKSPACE_CWD
 import com.mine.mio.core.model.SessionConfig
 import java.util.UUID
 
@@ -32,7 +31,7 @@ class WorkspaceBindingService(
                 currentBinding = nextBinding
                 current.copy(
                     workenvId = workspaceId,
-                    workspaceCwd = if (current.workenvId == workspaceId) current.workspaceCwd else DEFAULT_WORKSPACE_CWD,
+                    workspaceCwd = if (current.workenvId == workspaceId) current.workspaceCwd else "",
                     workspaceContext = enabled,
                     workspaceBindingId = nextBinding,
                 )
@@ -44,7 +43,11 @@ class WorkspaceBindingService(
         val session = sessions.getById(sessionId) ?: return false
         val inherited = session.config ?: assistants.getById(session.assistantId)?.let(SessionConfig::of) ?: return false
         if (inherited.workenvId != workspaceId) return false
-        val directory = workEnvs.resolveWorkDirectory(workspaceId, path) ?: return false
+        val directory = if (path.isBlank()) {
+            ""
+        } else {
+            workEnvs.resolveWorkDirectory(workspaceId, path) ?: return false
+        }
         if (inherited.workspaceCwd == directory) return true
         var updated = false
         holdSessionTree(

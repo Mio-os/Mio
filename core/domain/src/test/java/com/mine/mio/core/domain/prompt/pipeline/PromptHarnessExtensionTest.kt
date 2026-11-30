@@ -201,4 +201,48 @@ class PromptHarnessExtensionTest {
         )
         assertEquals("|", pureResolver.apply("{{input}}|{{skill}}"))
     }
+
+    @Test
+    fun `WorkspaceEnvironmentContributor 开工具自动注入环境与工作目录、有显式宏时让位、未开工具零输出`() = runBlocking {
+        val fakeFiles = object : com.mine.mio.core.domain.workspace.WorkspaceFiles {
+            override suspend fun isCurrent(): Boolean = true
+            override suspend fun directoryFor(path: String): String? = null
+            override suspend fun directories(path: String, limit: Int): List<String> = emptyList()
+            override suspend fun read(path: String, limit: Int): com.mine.mio.core.domain.workspace.WorkspaceText? = null
+            override suspend fun exists(path: String): Boolean = false
+            override suspend fun environment(tools: Set<String>): String =
+                if ("workenv_shell" in tools) "默认工作目录=/home/ubuntu/workspace，环境=Linux（宿主机直通）" else ""
+        }
+        val run = com.mine.mio.core.domain.workspace.WorkspaceRun(
+            config = SessionConfig(),
+            cwd = "/home/ubuntu/workspace",
+            files = fakeFiles,
+        )
+        val contributor = WorkspaceEnvironmentContributor()
+
+        val withToolCtx = PromptContributionContext(
+            sessionId = "s1",
+            assistant = Assistant(id = "a1", name = "Mio", avatar = "", modelId = ""),
+            config = SessionConfig(),
+            modelWireId = "m1",
+            history = emptyList(),
+            userInputText = "hi",
+            toolNames = setOf("workenv_shell"),
+            systemPromptOverride = "",
+            usingPreset = true,
+            workspace = run,
+            hasExplicitWorkspaceEnvMacro = false,
+        )
+        assertTrue(contributor.appliesTo(withToolCtx))
+        assertEquals(
+            "默认工作目录=/home/ubuntu/workspace，环境=Linux（宿主机直通）",
+            contributor.contribute(withToolCtx).single().content,
+        )
+
+        val noToolCtx = withToolCtx.copy(toolNames = emptySet())
+        assertTrue(contributor.contribute(noToolCtx).isEmpty())
+
+        val explicitMacroCtx = withToolCtx.copy(hasExplicitWorkspaceEnvMacro = true)
+        assertFalse(contributor.appliesTo(explicitMacroCtx))
+    }
 }

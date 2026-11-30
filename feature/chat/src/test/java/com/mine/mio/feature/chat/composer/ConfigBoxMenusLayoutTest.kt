@@ -37,7 +37,6 @@ class ConfigBoxMenusLayoutTest {
                         onToolsClick = {},
                         onMemoryClick = {},
                         onBindingClick = {},
-                        onRunModeDetailClick = {},
                         onCompressClick = {},
                         onCompressNow = {},
                     )
@@ -53,5 +52,34 @@ class ConfigBoxMenusLayoutTest {
         compose.onNodeWithText("思考").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("思考档位").assertExists()
+    }
+
+    @Test
+    fun `执行模式二级菜单仅保留自由模式与流程模式不重复列出流程图`() {
+        compose.setContent {
+            MioTheme {
+                Box(Modifier) {
+                    ConfigBoxMenus(
+                        open = true,
+                        onDismiss = {},
+                        thinking = ThinkingConfig(),
+                        config = SessionConfig(),
+                        onThinkingLevelSelect = {},
+                        onRunModeSelect = {},
+                        onToolsClick = {},
+                        onMemoryClick = {},
+                        onBindingClick = {},
+                        onCompressClick = {},
+                        onCompressNow = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("执行模式").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("自由模式").assertExists()
+        compose.onNodeWithText("流程模式").assertExists()
+        compose.onNodeWithText("流程图").assertDoesNotExist()
     }
 }

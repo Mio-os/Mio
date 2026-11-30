@@ -24,6 +24,11 @@ import org.koin.core.qualifier.named
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+// 进程级 Preferences DataStore 缓存（仅在未传受管 scope 时启用，如 Android 端）：
+// 满足 Jetpack DataStore 同进程同文件严格单实例约束，避免 :mio_server 重建 Koin 时撞 activeFiles 异常。
+private val processScopedStores = ConcurrentHashMap<String, DataStore<Preferences>>()
 
 // 跨平台 Preferences DataStore 装配（Android / Windows / Linux 共用）：
 // 落地文件与旧 Context.preferencesDataStore(name) 完全同径：<dir>/<name>.preferences_pb（Android 传 filesDir/datastore）。
@@ -31,15 +36,24 @@ import java.io.File
 fun dataStoreCoreModule(
     dir: Scope.() -> File,
     mirrors: Scope.() -> SyncMirrorPrefs = { NoOpSyncMirrorPrefs },
-    scope: Scope.() -> CoroutineScope = { CoroutineScope(Dispatchers.IO + SupervisorJob()) },
+    scope: (Scope.() -> CoroutineScope)? = null,
 ): Module = module {
     fun Scope.openStore(name: String): DataStore<Preferences> {
         val root = dir()
         root.mkdirs()
-        return PreferenceDataStoreFactory.createWithPath(
-            scope = scope(),
-            produceFile = { File(root, "$name.preferences_pb").absolutePath.toPath() },
-        )
+        val file = File(root, "$name.preferences_pb").canonicalFile
+        if (scope != null) {
+            return PreferenceDataStoreFactory.createWithPath(
+                scope = scope(),
+                produceFile = { file.absolutePath.toPath() },
+            )
+        }
+        return processScopedStores.computeIfAbsent(file.absolutePath) {
+            PreferenceDataStoreFactory.createWithPath(
+                scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+                produceFile = { file.absolutePath.toPath() },
+            )
+        }
     }
 
     single<SyncMirrorPrefs> { mirrors() }

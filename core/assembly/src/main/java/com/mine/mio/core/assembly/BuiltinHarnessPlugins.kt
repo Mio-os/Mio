@@ -24,6 +24,7 @@ import com.mine.mio.core.domain.prompt.memory.StorySceneMemory
 import com.mine.mio.core.domain.prompt.pipeline.PresetlessMemoryContributor
 import com.mine.mio.core.domain.prompt.pipeline.PresetlessSkillCatalogContributor
 import com.mine.mio.core.domain.prompt.pipeline.ProjectSkillHistoryContributor
+import com.mine.mio.core.domain.prompt.pipeline.WorkspaceEnvironmentContributor
 import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.domain.task.PreCompactionCache
@@ -131,6 +132,7 @@ fun buildBuiltinHarnessCatalog(
         object : UnitHarnessPlugin(BuiltinHarnessPluginIds.PROMPT_CONTRIBUTORS) {
             override fun apply(ctx: HarnessContext) {
                 ctx.registerPromptContributor(ProjectSkillHistoryContributor())
+                ctx.registerPromptContributor(WorkspaceEnvironmentContributor())
                 koin.getOrNull<MemoryRepository>(localQualifier)?.let { memoryRepo ->
                     ctx.registerPromptContributor(
                         PresetlessMemoryContributor(

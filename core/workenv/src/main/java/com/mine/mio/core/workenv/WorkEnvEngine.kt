@@ -54,6 +54,8 @@ class WorkEnvEngine(
         Files.createSymbolicLink(Path.of(l), Path.of(t))
     },
     val ptyProvider: PtyProcessProvider? = null,
+    // 默认用户工作目录提供者（与存放元数据的 baseDir 拆开：Linux/Windows 落用户目录，Android 授权后落 /storage/emulated/0/Mio）
+    private val defaultWorkingDirProvider: (() -> File?)? = null,
 ) {
 
     init {
@@ -142,36 +144,60 @@ class WorkEnvEngine(
 
     fun envDirFor(envId: String): File? = store.envDirFor(envId)
 
-    // 未绑定工作区时的内置默认原生目录（三端开箱可用，免强制先建/绑工作区）
-    val defaultNativeDir: File get() = File(baseDir, "default").apply { mkdirs() }
+    // 应用私有默认工作目录（无外部存储授权或纯单测回退使用）
+    val privateDefaultDir: File get() = File(baseDir, "default").apply { mkdirs() }
+
+    // 未绑定工作区时的默认用户工作目录（优先走平台用户目录/显式 --workspace-dir，回退私有默认目录）
+    val defaultNativeDir: File
+        get() {
+            val candidate = runCatching { defaultWorkingDirProvider?.invoke() }.getOrNull()
+            if (candidate != null) {
+                runCatching { candidate.mkdirs() }
+                if (candidate.isDirectory && candidate.canRead()) return candidate.canonicalFile
+            }
+            return privateDefaultDir
+        }
+
+    internal fun isHostStorageGranted(): Boolean = storageGateway?.isHostAccessGranted() ?: allFilesGranted()
+
+    internal fun defaultSharedStorageRoot(): File? = storageGateway?.defaultSharedRoot() ?: sharedRoot()
 
     fun defaultNativeRoots(): Roots {
         val dir = defaultNativeDir
-        val hostAccess = storageGateway?.isHostAccessGranted() ?: allFilesGranted()
-        val shared = storageGateway?.defaultSharedRoot() ?: sharedRoot()
-        val allowDirect = platformProfile.defaultKind == WorkEnvKind.HOST_DIRECT && hostAccess
-        val kind = if (allowDirect) WorkEnvKind.HOST_DIRECT else WorkEnvKind.HOST_SANDBOX
-        val policy = HostDirectoryPathPolicy(dir, skillsDir, allowHostDirect = allowDirect)
-        val external = if (hostAccess) shared?.takeIf { it.isDirectory && it.canRead() } else null
+        val hostAccess = isHostStorageGranted()
+        val shared = defaultSharedStorageRoot()?.takeIf { it.isDirectory && it.canRead() }
+        val isAndroid = platformProfile.osName.equals("Android", ignoreCase = true)
+        val allowDirect = !isAndroid && platformProfile.defaultKind == WorkEnvKind.HOST_DIRECT && hostAccess
+        val extraRoots = if (isAndroid && hostAccess) {
+            listOfNotNull(shared, privateDefaultDir.canonicalFile)
+        } else {
+            emptyList()
+        }
+        val kind = if (allowDirect || (isAndroid && hostAccess && shared != null)) {
+            WorkEnvKind.HOST_DIRECT
+        } else {
+            WorkEnvKind.HOST_SANDBOX
+        }
+        val policy = HostDirectoryPathPolicy(
+            rootDir = dir,
+            skillsDir = skillsDir,
+            allowHostDirect = allowDirect,
+            additionalAllowedRoots = extraRoots,
+        )
+        val external = if (hostAccess) shared else null
         return Roots(
             kind = kind,
             workspace = dir,
             external = external,
             externalError = null,
-            extension = WorkEnvExtension(global = allowDirect),
+            extension = WorkEnvExtension(global = allowDirect || (isAndroid && hostAccess)),
             paths = policy,
             descriptor = platformProfile.defaultDescriptor(policy.defaultCwd),
         )
     }
 
     fun defaultDescriptor(): EnvironmentDescriptor =
-        platformProfile.defaultDescriptor(
-            if (platformProfile.defaultKind == WorkEnvKind.ANDROID_PROOT) {
-                DEFAULT_WORKSPACE_CWD
-            } else {
-                HostDirectoryPathPolicy.normalizeDisplay(baseDir.canonicalFile)
-            },
-        )
+        platformProfile.defaultDescriptor(defaultNativeRoots().paths.defaultCwd)
 
     class Roots internal constructor(
         val kind: WorkEnvKind,

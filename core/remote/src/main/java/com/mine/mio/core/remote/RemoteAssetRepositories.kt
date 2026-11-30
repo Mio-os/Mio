@@ -57,6 +57,7 @@ import com.mine.mio.core.server.api.NameDto
 import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.SkillListDto
 import com.mine.mio.core.server.api.SkillPathDto
+import com.mine.mio.core.server.api.HostDirectoryCreateDto
 import com.mine.mio.core.server.api.SkillTextWriteDto
 import com.mine.mio.core.server.api.StringValueDto
 import com.mine.mio.core.server.api.WorkEnvCreateEntryDto
@@ -89,7 +90,22 @@ internal class RemoteWorkEnvRepository(
         client.put<WorkEnvExtension, BoolResponseDto>("/workenvs/${enc(id)}/extension", extension)
     }
     override suspend fun resolveWorkDirectory(id: String, path: String): String? =
-        client.get<StringValueDto>("/workenvs/${enc(id)}/resolve-dir?path=${enc(path)}").value
+        if (id.isBlank()) {
+            client.get<StringValueDto>("/workenvs/default/resolve-dir?path=${enc(path)}").value
+        } else {
+            client.get<StringValueDto>("/workenvs/${enc(id)}/resolve-dir?path=${enc(path)}").value
+        }
+    override suspend fun browseRoots(workenvId: String) =
+        client.get<com.mine.mio.core.model.HostDirectoryRoots>("/workenvs/fs/roots?workenvId=${enc(workenvId)}")
+    override suspend fun listDirectories(workenvId: String, path: String) =
+        client.get<com.mine.mio.core.model.HostDirectoryListing>(
+            "/workenvs/fs/dirs?workenvId=${enc(workenvId)}&path=${enc(path)}",
+        )
+    override suspend fun createDirectory(workenvId: String, parentPath: String, name: String): String? =
+        client.post<HostDirectoryCreateDto, StringValueDto>(
+            "/workenvs/fs/mkdir",
+            HostDirectoryCreateDto(workenvId, parentPath, name),
+        ).value
 }
 
 internal class RemoteWorkEnvFileRepository(

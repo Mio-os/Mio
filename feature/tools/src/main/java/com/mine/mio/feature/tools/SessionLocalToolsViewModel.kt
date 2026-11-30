@@ -17,7 +17,8 @@ import com.mine.mio.core.domain.workspace.WorkspacePrompt
 import com.mine.mio.core.domain.workspace.WorkspaceSource
 import com.mine.mio.core.domain.workspace.WorkspaceSkillSource
 import com.mine.mio.core.domain.workspace.WorkspaceRebinder
-import com.mine.mio.core.model.DEFAULT_WORKSPACE_CWD
+import com.mine.mio.core.model.HostDirectoryListing
+import com.mine.mio.core.model.HostDirectoryRoots
 import com.mine.mio.core.model.KnowledgeBase
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -127,19 +129,146 @@ class SessionLocalToolsViewModel(
         _workspaceSources.value = null
     }
 
+    data class DirectoryPickerState(
+        val loading: Boolean = false,
+        val roots: HostDirectoryRoots = HostDirectoryRoots(),
+        val listing: HostDirectoryListing = HostDirectoryListing(currentPath = ""),
+        val creating: Boolean = false,
+        val error: String? = null,
+    )
+
+    private val _directoryPicker = MutableStateFlow(DirectoryPickerState())
+    val directoryPicker: StateFlow<DirectoryPickerState> = _directoryPicker.asStateFlow()
+
     private val _workDirectoryRejected = MutableStateFlow(false)
     val workDirectoryRejected = _workDirectoryRejected.asStateFlow()
 
-    fun openWorkDirectory() { _workDirectoryRejected.value = false }
+    fun openWorkDirectory() {
+        _workDirectoryRejected.value = false
+        viewModelScope.launch {
+            _directoryPicker.value = _directoryPicker.value.copy(loading = true, error = null)
+            try {
+                val current = config.value ?: configWithDraft.first()
+                val workenvId = current?.workenvId.orEmpty()
+                val initialPath = current?.workspaceCwd.orEmpty()
+                val roots = workEnvRepo.browseRoots(workenvId)
+                val targetPath = initialPath.ifBlank { roots.defaultPath }
+                val listing = workEnvRepo.listDirectories(workenvId, targetPath)
+                _directoryPicker.value = DirectoryPickerState(
+                    loading = false,
+                    roots = roots,
+                    listing = listing,
+                    error = listing.error,
+                )
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _directoryPicker.value = _directoryPicker.value.copy(
+                    loading = false,
+                    error = error.message ?: "读取目录失败",
+                )
+            }
+        }
+    }
+
+    fun onBrowseDirectory(path: String) {
+        val workenvId = config.value?.workenvId.orEmpty()
+        viewModelScope.launch {
+            _directoryPicker.value = _directoryPicker.value.copy(loading = true, error = null)
+            try {
+                val listing = workEnvRepo.listDirectories(workenvId, path)
+                _directoryPicker.value = _directoryPicker.value.copy(
+                    loading = false,
+                    listing = listing,
+                    error = listing.error,
+                )
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _directoryPicker.value = _directoryPicker.value.copy(
+                    loading = false,
+                    error = error.message ?: "读取目录失败",
+                )
+            }
+        }
+    }
+
+    fun onBrowseParent() {
+        val parent = _directoryPicker.value.listing.parentPath ?: return
+        onBrowseDirectory(parent)
+    }
+
+    fun onRefreshDirectoryPicker() {
+        val workenvId = config.value?.workenvId.orEmpty()
+        val activePath = _directoryPicker.value.listing.currentPath
+        viewModelScope.launch {
+            _directoryPicker.value = _directoryPicker.value.copy(loading = true, error = null)
+            try {
+                val roots = workEnvRepo.browseRoots(workenvId)
+                val targetPath = activePath.ifBlank { roots.defaultPath }
+                val listing = workEnvRepo.listDirectories(workenvId, targetPath)
+                _directoryPicker.value = DirectoryPickerState(
+                    loading = false,
+                    roots = roots,
+                    listing = listing,
+                    error = listing.error,
+                )
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _directoryPicker.value = _directoryPicker.value.copy(
+                    loading = false,
+                    error = error.message ?: "刷新目录失败",
+                )
+            }
+        }
+    }
+
+    fun onCreateDirectory(name: String, onCreated: () -> Unit = {}) {
+        val workenvId = config.value?.workenvId.orEmpty()
+        val parentPath = _directoryPicker.value.listing.currentPath
+        if (name.isBlank() || _directoryPicker.value.creating) return
+        viewModelScope.launch {
+            _directoryPicker.value = _directoryPicker.value.copy(creating = true, error = null)
+            try {
+                val created = workEnvRepo.createDirectory(workenvId, parentPath, name)
+                if (created != null) {
+                    val listing = workEnvRepo.listDirectories(workenvId, created)
+                    _directoryPicker.value = _directoryPicker.value.copy(
+                        creating = false,
+                        listing = listing,
+                        error = listing.error,
+                    )
+                    onCreated()
+                } else {
+                    _directoryPicker.value = _directoryPicker.value.copy(
+                        creating = false,
+                        error = "新建文件夹失败",
+                    )
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _directoryPicker.value = _directoryPicker.value.copy(
+                    creating = false,
+                    error = error.message ?: "新建文件夹失败",
+                )
+            }
+        }
+    }
 
     fun changeWorkDirectory(path: String, onChanged: () -> Unit = {}) {
         val current = config.value ?: return
-        if (current.workenvId.isBlank() || !_workspaceChanging.compareAndSet(false, true)) return
+        if (!_workspaceChanging.compareAndSet(false, true)) return
         val sid = owner.sessionId
         viewModelScope.launch {
             try {
                 val changed = if (sid == null) {
-                    val directory = workEnvRepo.resolveWorkDirectory(current.workenvId, path)
+                    val directory = if (path.isBlank()) {
+                        ""
+                    } else {
+                        workEnvRepo.resolveWorkDirectory(current.workenvId, path)
+                    }
                     directory != null && ownsActiveDraft() && config.value == current &&
                         saveDraftDirectory(current, directory)
                 } else {
@@ -212,7 +341,7 @@ class SessionLocalToolsViewModel(
                     val previous = config.value ?: return@launch
                     selection.draftWorkspace.value = previous.copy(
                         workenvId = envId, workspaceContext = enabled && envId.isNotBlank(),
-                        workspaceCwd = if (previous.workenvId == envId) previous.workspaceCwd else DEFAULT_WORKSPACE_CWD,
+                        workspaceCwd = if (previous.workenvId == envId) previous.workspaceCwd else "",
                         workspaceBindingId = UUID.randomUUID().toString(),
                     )
                 } else if (workspaceRebinder != null) {

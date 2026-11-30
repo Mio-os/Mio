@@ -35,6 +35,7 @@ internal fun LocalNodeServerCard(
     onCopyToken: () -> Unit,
     onRotateToken: () -> Unit,
     modifier: Modifier = Modifier,
+    showTitle: Boolean = true,
 ) {
     val statusText = when {
         !state.isServerMode -> stringResource(R.string.settings_local_server_mode_embedded)
@@ -54,7 +55,7 @@ internal fun LocalNodeServerCard(
 
     CardGroup(
         modifier = modifier,
-        title = { Text(stringResource(R.string.settings_local_server_section)) },
+        title = if (showTitle) ({ Text(stringResource(R.string.settings_local_server_section)) }) else null,
     ) {
         item(
             onClick = if (!busy) ({ onToggleServerMode(!state.isServerMode) }) else null,

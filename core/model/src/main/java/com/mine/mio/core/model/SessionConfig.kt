@@ -35,7 +35,8 @@ data class SessionConfig(
     val flowId: String = "",
     val workspaceContext: Boolean = false,
     val workspaceBindingId: String = "",
-    val workspaceCwd: String = DEFAULT_WORKSPACE_CWD,
+    // 空串 = 跟随当前节点 / 已绑定工作区的默认工作目录；非空 = 用户显式选定的真实目录路径
+    val workspaceCwd: String = "",
     // ---- 记忆提取（提示词完全由绑定预设承载，零硬编码提示词、零隐式注入）----
     // 开关：开后在主会话每轮提交完成后由后台钩子按游标增量提取记忆。
     val memoryAutoExtract: Boolean = false,

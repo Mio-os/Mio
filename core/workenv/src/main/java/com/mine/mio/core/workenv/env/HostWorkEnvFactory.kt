@@ -31,6 +31,7 @@ object HostWorkEnvFactory {
         preferredShell: File? = null,
         optionalContainerBackend: ShellBackend? = null,
         platform: HostPlatform = HostPlatform.detectJvm(),
+        defaultWorkingDir: File? = null,
     ): WorkEnvEngine {
         val arch = System.getProperty("os.arch").orEmpty().ifBlank { "unknown" }
         val isWindows = platform.isWindows
@@ -49,6 +50,9 @@ object HostWorkEnvFactory {
             supportsContainer = containerBackend != null,
             exposeSeparateNativeShell = false,
         )
+        val resolvedDefaultWorkingDir: () -> File? = {
+            resolveDefaultWorkingDir(platform, baseDir, defaultWorkingDir, defaultDirectAccess)
+        }
         return WorkEnvEngine(
             baseDir = baseDir,
             nativeLibraryDir = bundledBinDir ?: File(baseDir, "bin"),
@@ -64,6 +68,28 @@ object HostWorkEnvFactory {
             preferContainerWhenAvailable = false,
             platformProfile = profile,
             symlinker = { target, link -> Files.createSymbolicLink(Path.of(link), Path.of(target)) },
+            defaultWorkingDirProvider = resolvedDefaultWorkingDir,
         )
+    }
+
+    // 推导宿主机默认用户工作目录（避免落进 /var/lib/...、/opt/... 或内部 AppData）：
+    // 1. 显式传入 defaultWorkingDir（如 --workspace-dir）优先；
+    // 2. 开启宿主机直通时：Windows → %USERPROFILE%/MioWorkspace，Linux → $HOME/workspace；
+    // 3. 沙箱模式回退 baseDir/default 保持隔离。
+    internal fun resolveDefaultWorkingDir(
+        platform: HostPlatform,
+        baseDir: File,
+        explicit: File?,
+        directAccess: Boolean,
+    ): File {
+        if (explicit != null) return explicit.absoluteFile
+        if (!directAccess) return File(baseDir, "default")
+        val home = System.getProperty("user.home")?.takeIf { it.isNotBlank() }?.let(::File)
+            ?.takeIf { it.isDirectory && it.canWrite() }
+        if (home != null) {
+            val childName = if (platform.isWindows) "MioWorkspace" else "workspace"
+            return File(home, childName)
+        }
+        return File(baseDir, "default")
     }
 }

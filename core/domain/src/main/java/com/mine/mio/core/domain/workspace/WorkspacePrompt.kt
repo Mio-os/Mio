@@ -19,6 +19,8 @@ class WorkspacePrompt private constructor(
     private val skills: WorkspaceSkillSource?,
     private val globalSkills: SkillRepository?,
     private val config: WorkspacePromptConfig = WorkspacePromptConfig(),
+    val hasExplicitEnvironmentMacro: Boolean = false,
+    val deferredEnvironmentPlaceholder: String = "",
 ) {
     suspend fun render(
         messages: List<PromptMessage>,
@@ -104,13 +106,45 @@ class WorkspacePrompt private constructor(
             val placements = enabledTextEntries(preset).filter { macro.containsMatchIn(it.content) }
             if (placements.isEmpty()) return null
             val key = "MCWS" + UUID.randomUUID().toString().replace("-", "")
+            var hasExplicitEnv = false
             val entries = preset.entries.map { entry ->
                 if (entry !in placements) entry else entry.copy(content = macro.replace(entry.content) {
                     val name = it.groupValues[1].lowercase()
+                    if (name == "executionenvironment" || name == "cwd") hasExplicitEnv = true
                     if (name == "skill" && run?.config?.workspaceContext != true) it.value else "${key}_${name}_END"
                 })
             }
-            return WorkspacePrompt(preset.copy(entries = entries), Regex("${key}_([a-z_]+)_END"), run, skills, globalSkills, config)
+            return WorkspacePrompt(
+                preset = preset.copy(entries = entries),
+                marker = Regex("${key}_([a-z_]+)_END"),
+                run = run,
+                skills = skills,
+                globalSkills = globalSkills,
+                config = config,
+                hasExplicitEnvironmentMacro = hasExplicitEnv,
+                deferredEnvironmentPlaceholder = "${key}_executionenvironment_END",
+            )
+        }
+
+        // 无显式宏（默认预设或无预设纯 Agent 模式）时，供 WorkspaceEnvironmentContributor 延迟渲染使用：
+        // 仅当某步 offeredTools 实际含 workenv_* 工具时由 render() 动态展开，未开工具自动丢弃零占位。
+        internal fun forDeferredEnvironment(
+            preset: TavernPreset = TavernPreset(id = "", name = "", entries = emptyList()),
+            run: WorkspaceRun?,
+            config: WorkspacePromptConfig = WorkspacePromptConfig(),
+        ): WorkspacePrompt? {
+            if (run == null) return null
+            val key = "MCWS" + UUID.randomUUID().toString().replace("-", "")
+            return WorkspacePrompt(
+                preset = preset,
+                marker = Regex("${key}_([a-z_]+)_END"),
+                run = run,
+                skills = null,
+                globalSkills = null,
+                config = config,
+                hasExplicitEnvironmentMacro = false,
+                deferredEnvironmentPlaceholder = "${key}_executionenvironment_END",
+            )
         }
 
         fun instructionFamilies(preset: TavernPreset): Set<InstructionFamily> {
