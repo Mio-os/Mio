@@ -1,3 +1,9 @@
+## 2026-12-01 · 移除预设列表与自动化任务的「内置」标签
+
+- **预设列表**（[PresetListContent.kt](file:///d:/Mine/MineChat/feature/preset/src/main/java/com/mine/mio/feature/preset/component/PresetListContent.kt#L210-L215)）：移除内置预设 `EntityCard` 的 `badge`（「内置」），保留内置保护逻辑。
+- **自动化列表**（[AutomationListContent.kt](file:///d:/Mine/MineChat/feature/automation/src/main/java/com/mine/mio/feature/automation/component/AutomationListContent.kt#L118-L125)）：移除 `taskBadge` 中 `AutomationKind.SYSTEM` 的「内置」徽标，保留会话上下文来源标签。
+- **验证**：`.\gradlew.bat lineGate :feature:preset:compileDebugKotlin :feature:automation:compileDebugKotlin :app:compileDebugKotlin --console=plain` 通过。
+
 ## 2026-12-01 · 预设条目卡收口到公共 EntityCard
 
 - **组件统一**（[PresetEntryCard.kt](file:///d:/Mine/MineChat/feature/preset/src/main/java/com/mine/mio/feature/preset/component/PresetEntryCard.kt)）：将 `MountedEntryCard` 与 `UnmountedEntryCard` 的私有 `Card` 替换为公共 `EntityCard`，与正则条目保持统一的圆角、底色与排版；保留 `EntrySwipeActions` 左滑卸载/删除及左侧 `Provider_Drag` 长按拖拽换位手柄。
