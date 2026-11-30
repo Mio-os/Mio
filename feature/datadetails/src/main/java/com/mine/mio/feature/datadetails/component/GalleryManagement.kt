@@ -37,9 +37,6 @@ internal fun GalleryActions(
                 Modifier.size(Dimens.iconMedium))
         }
     } else {
-        TextButton(onClick = onToggleSelection, enabled = hasImages && !busy) {
-            Text(stringResource(R.string.image_gallery_select))
-        }
         IconButton(onClick = onAdd, enabled = !busy) {
             Icon(AppIcons.Add, stringResource(R.string.image_gallery_add), Modifier.size(Dimens.iconMedium))
         }

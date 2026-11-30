@@ -1,3 +1,10 @@
+## 2026-12-01 · 图片库改用长按进入多选并移除右上角「选择」按钮
+
+- **交互重构**（[ImageGalleryScreen.kt](file:///d:/Mine/MineChat/feature/datadetails/src/main/java/com/mine/mio/feature/datadetails/ImageGalleryScreen.kt)、[ImageGalleryTile.kt](file:///d:/Mine/MineChat/feature/datadetails/src/main/java/com/mine/mio/feature/datadetails/component/ImageGalleryTile.kt)、[GalleryManagement.kt](file:///d:/Mine/MineChat/feature/datadetails/src/main/java/com/mine/mio/feature/datadetails/component/GalleryManagement.kt)）：
+  - 移除非选择态右上角「选择」按钮，仅保留 `+` 导入按钮；
+  - 图片卡片改用 `combinedClickable` 支持长按直接进入多选并选中当前项（带微震动），支持返回键退出多选，多选态顶栏操作保持不变。
+- **验证**：`.\gradlew.bat lineGate :feature:datadetails:compileDebugKotlin :app:compileDebugKotlin --console=plain` 通过。
+
 ## 2026-12-01 · 数据详情图片卡片改用底部渐进模糊与漂浮文字
 
 - **布局与质感升级**（[ImageGalleryTile.kt](file:///d:/Mine/MineChat/feature/datadetails/src/main/java/com/mine/mio/feature/datadetails/component/ImageGalleryTile.kt#L72-L162)）：
