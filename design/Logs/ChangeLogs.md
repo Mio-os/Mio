@@ -1,3 +1,8 @@
+## 2026-12-01 · 预设条目卡收口到公共 EntityCard
+
+- **组件统一**（[PresetEntryCard.kt](file:///d:/Mine/MineChat/feature/preset/src/main/java/com/mine/mio/feature/preset/component/PresetEntryCard.kt)）：将 `MountedEntryCard` 与 `UnmountedEntryCard` 的私有 `Card` 替换为公共 `EntityCard`，与正则条目保持统一的圆角、底色与排版；保留 `EntrySwipeActions` 左滑卸载/删除及左侧 `Provider_Drag` 长按拖拽换位手柄。
+- **验证**：`.\gradlew.bat lineGate :feature:preset:compileDebugKotlin :app:compileDebugKotlin --console=plain` 通过。
+
 ## 2026-12-01 · 精简「无损上下文」工具集副标题
 
 - **文案精简**（[strings.xml](file:///d:/Mine/MineChat/feature/tools/src/main/res/values/strings.xml#L158)）：`tools_local_group_context_view_desc` 由 21 字缩短为 11 字（`折叠、钉选上下文与导出`）。
