@@ -155,7 +155,7 @@
     <string name="tools_local_group_session">会话检索</string>
     <string name="tools_local_group_session_desc">搜索其他消息和本会话日志</string>
     <string name="tools_local_group_context_view">无损上下文</string>
-    <string name="tools_local_group_context_view_desc">无损隐藏/折叠/钉选上下文与零重吐导出文件</string>
+    <string name="tools_local_group_context_view_desc">折叠、钉选上下文与导出</string>
     <string name="tools_local_group_interaction">提问与交付</string>
     <string name="tools_local_group_interaction_desc">向用户提问并且交付文件</string>
     <string name="tools_local_group_job">后台作业</string>
