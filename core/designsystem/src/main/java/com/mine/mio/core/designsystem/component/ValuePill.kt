@@ -1,41 +1,49 @@
 package com.mine.mio.core.designsystem.component
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
-import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 
-// 值胶囊：设置类行尾「当前值」的唯一件——固定高 32dp、宽随内容、全圆角小气泡；
-// 只承载一行短文本（不换行）
+private val valuePillGap = 2.dp
+private val valuePillChevronSize = 16.dp
+
+// 值指示器：设置类行尾「当前值」的唯一件——无框主题色短文本 + 轻右箭头，
+// 替代原有实心底框，保持紧凑不抢戏。
 @Composable
 fun ValuePill(text: String, modifier: Modifier = Modifier) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .height(Dimens.valuePillHeight)
-            .clip(RoundedCornerShape(percent = 50))
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(percent = 50))
-            .padding(horizontal = Dimens.valuePillPaddingH),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(valuePillGap),
+        modifier = modifier,
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.textColors.primary,
+            color = MaterialTheme.colorScheme.primary,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Icon(
+            imageVector = AppIcons.Chevron_Right,
+            contentDescription = null,
+            tint = MaterialTheme.textColors.tertiary,
+            modifier = Modifier.size(valuePillChevronSize),
         )
     }
 }
