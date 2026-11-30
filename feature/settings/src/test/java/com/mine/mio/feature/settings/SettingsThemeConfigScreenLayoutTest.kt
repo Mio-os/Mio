@@ -19,11 +19,11 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.component.AppPopoverState
-import com.mine.mio.core.designsystem.component.rememberAppPopoverState
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.preset.ClaudePreset
 import com.mine.mio.core.designsystem.theme.preset.MacaronPreset
@@ -34,7 +34,6 @@ import com.mine.mio.core.model.ThemeColorMode
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.newCustomThemeTemplate
 import com.mine.mio.feature.settings.component.CustomThemeList
-import com.mine.mio.feature.settings.component.CustomThemeMoreMenu
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -103,29 +102,36 @@ class SettingsThemeConfigScreenLayoutTest {
     }
 
     @Test
-    fun `三点菜单展开后只有删除且尚未请求确认`() {
-        lateinit var menu: AppPopoverState
+    fun `点击自定义主题三点后弹出底部动作弹层且尚未触发删除确认`() {
         var deleteRequests = 0
+        val sampleTheme = newCustomThemeTemplate(ThemeColorMode.One)
+            .copy(id = "custom_menu", name = "测试主题")
+            .withBakedSchemes()
         compose.setContent {
             MioTheme {
-                menu = rememberAppPopoverState(initiallyExpanded = true)
-                CustomThemeMoreMenu(onDelete = { deleteRequests++ }, menu = menu)
+                androidx.compose.foundation.layout.Column {
+                    CustomThemeList(
+                        customThemes = listOf(sampleTheme),
+                        selectedThemeId = "",
+                        onThemeSelect = {},
+                        onEditClick = {},
+                        onDeleteRequest = { deleteRequests++ },
+                    )
+                }
             }
         }
 
         val resources = RuntimeEnvironment.getApplication().resources
+        val moreDesc = resources.getString(DesignR.string.common_more)
         val delete = resources.getString(DesignR.string.common_delete)
-        val menuPopup = isPopup() and hasAnyDescendant(hasText(delete))
-        val menuActions = compose.onAllNodes(hasAnyAncestor(menuPopup) and hasClickAction())
-        menuActions.assertCountEquals(1)
-        menuActions[0].assert(hasText(delete))
-        compose.onNodeWithText(resources.getString(R.string.settings_theme_delete_title)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(moreDesc).performClick()
+        compose.waitForIdle()
 
-        compose.runOnIdle {
-            assertEquals(0, deleteRequests)
-            menu.dismiss()
+        compose.onAllNodesWithText(delete).fetchSemanticsNodes().let { nodes ->
+            assertEquals(1, nodes.size)
         }
-        compose.onNodeWithText(delete).assertDoesNotExist()
+        compose.onNodeWithText(resources.getString(R.string.settings_theme_delete_title)).assertDoesNotExist()
+        assertEquals(0, deleteRequests)
     }
 
     @Test

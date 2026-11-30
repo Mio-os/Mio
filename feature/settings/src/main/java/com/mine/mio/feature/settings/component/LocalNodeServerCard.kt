@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -23,7 +24,9 @@ import com.mine.mio.core.model.NodeRuntimeMode
 import com.mine.mio.feature.settings.LocalServerPortEditorState
 import com.mine.mio.feature.settings.R
 
-// 本机独立 Server 控制卡：复用公共 CardGroup，与设置页其余开关/条目保持同一视觉语言。
+private val LocalServerCardCorner = 12.dp
+
+// 本机独立 Server 控制卡：复用公共 CardGroup，外圆角对齐上方 EntityCard（Medium 12dp）。
 @Composable
 internal fun LocalNodeServerCard(
     state: LocalNodeServerState,
@@ -56,6 +59,7 @@ internal fun LocalNodeServerCard(
     CardGroup(
         modifier = modifier,
         title = if (showTitle) ({ Text(stringResource(R.string.settings_local_server_section)) }) else null,
+        outerCorner = LocalServerCardCorner,
     ) {
         item(
             onClick = if (!busy) ({ onToggleServerMode(!state.isServerMode) }) else null,

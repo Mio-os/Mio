@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 
@@ -65,6 +66,7 @@ fun CardGroup(
     modifier: Modifier = Modifier,
     title: (@Composable () -> Unit)? = null,
     titleAction: (@Composable () -> Unit)? = null,
+    outerCorner: Dp = Dimens.cardGroupCorner,
     content: CardGroupScope.() -> Unit,
 ) {
     val scope = CardGroupScopeImpl()
@@ -100,9 +102,9 @@ fun CardGroup(
             val isLast = index == scope.entries.lastIndex || nextIsHeader
 
             when (entry) {
-                is CardGroupEntry.Header -> CardGroupHeader(content = entry.content, isFirst = isFirst, isLast = isLast)
-                is CardGroupEntry.Row -> CardGroupListItem(item = entry.item, isFirst = isFirst, isLast = isLast)
-                is CardGroupEntry.Expandable -> CardGroupExpandableListItem(item = entry.item, isFirst = isFirst, isLast = isLast)
+                is CardGroupEntry.Header -> CardGroupHeader(content = entry.content, isFirst = isFirst, isLast = isLast, outerCorner = outerCorner)
+                is CardGroupEntry.Row -> CardGroupListItem(item = entry.item, isFirst = isFirst, isLast = isLast, outerCorner = outerCorner)
+                is CardGroupEntry.Expandable -> CardGroupExpandableListItem(item = entry.item, isFirst = isFirst, isLast = isLast, outerCorner = outerCorner)
             }
             if (index != scope.entries.lastIndex && entry !is CardGroupEntry.Header) {
                 Spacer(modifier = Modifier.height(Dimens.cardGroupItemSpacing))
