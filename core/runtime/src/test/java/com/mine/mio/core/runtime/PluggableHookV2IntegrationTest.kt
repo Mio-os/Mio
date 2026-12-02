@@ -85,40 +85,4 @@ class PluggableHookV2IntegrationTest {
         assertTrue(events.contains("scoped-${SessionLifecycleSource.DELETE}:$createdId"), "Session 作用域 DELETE 钩子应在 clearScope 之前触发")
         assertTrue(f.registry.turnHooks(createdId).none { it.id == "temp.session_hook" })
     }
-
-    @Test
-    fun `FlowTurnService 异常时同样触发 TurnLifecycleHook onTurnError`() = runTest {
-        val f = Fixture(backgroundScope, listOf(listOf(com.mine.mio.core.model.ChatStreamEvent.Failed("flow boom"))))
-        f.graph = com.mine.mio.core.model.FlowGraph(
-            id = "g-err",
-            name = "FailFlow",
-            nodes = listOf(com.mine.mio.core.model.FlowNode("n1", "FailNode")),
-            edges = listOf(
-                com.mine.mio.core.model.FLOW_START to "n1",
-                "n1" to com.mine.mio.core.model.FLOW_END,
-            ).map { com.mine.mio.core.model.FlowEdge(it.first, it.second) },
-        )
-        f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(
-            config = com.mine.mio.core.model.SessionConfig(
-                chatModelId = "m",
-                runMode = com.mine.mio.core.model.RunMode.FLOW,
-                flowId = "g-err",
-            ),
-        )
-        val errorEvents = mutableListOf<Pair<Boolean, String?>>()
-        f.registry.registerTurnHook(
-            object : TurnLifecycleHook {
-                override val id = "test.flow_error_observer"
-                override suspend fun onTurnError(context: com.mine.mio.core.domain.lifecycle.TurnErrorContext) {
-                    errorEvents += context.aborted to context.error.message
-                }
-            },
-        )
-
-        val accepted = f.send.send(SendChat("s", NewChat("a", "m"), parts("go"), "req-flow-err", null)) as SendChatResult.Accepted
-        val run = requireNotNull(f.queries.awaitRun(accepted.runId))
-        assertEquals(AgentRunView.State.FAILED, run.state)
-        assertEquals(1, errorEvents.size)
-        assertEquals(false, errorEvents.single().first)
-    }
 }

@@ -322,8 +322,6 @@ class LocalBackendIsolationGateTest {
         single<RegexGroupRepository> { poisoned() }
         single<SkillRepository> { poisoned() }
         single<McpServerRepository> { poisoned() }
-        single<FlowRepository> { poisoned() }
-        single<FlowExecutionRepository> { poisoned() }
         single<AutomationRepository> { poisoned() }
         single<ManualAutomation> { poisoned() }
         single<AutomationResultNotices> { poisoned() }

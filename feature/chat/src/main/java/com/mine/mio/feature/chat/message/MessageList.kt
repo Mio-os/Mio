@@ -178,10 +178,6 @@ fun MessageList(
         peekMaxPx = peekMaxPx,
     )
 
-    val flowRuns = com.mine.mio.feature.chat.component.LocalFlowRuns.current.value
-    val flowRunsByMessage = remember(flowRuns, messages) {
-        com.mine.mio.feature.chat.component.flowRunsByMessage(flowRuns, messages)
-    }
     // 等待指示器唯一真相：本轮模型请求在途尚未首响应，或处于钩子/自动化等内核活动阶段。
     val awaiting = awaitingFirstToken || !activityLabel.isNullOrBlank()
     val awaitingLabel = flowNode ?: activityLabel
@@ -193,7 +189,7 @@ fun MessageList(
         messages, versions, generating, newerCount, rows, restoredPages, scope,
         config, skin, macroEvaluator, ttsController, ttsState,
         onRegenerate, onSwipeVersion, onDelete, onEdit, onExpandEdit,
-        awaiting, awaitingLabel, awaitingRetry, probeSlot, flowRunsByMessage, readOnly,
+        awaiting, awaitingLabel, awaitingRetry, probeSlot, readOnly,
     ) {
         {
             messageItems(
@@ -209,7 +205,6 @@ fun MessageList(
                 awaitingNode = awaitingLabel,
                 awaitingRetry = awaitingRetry,
                 probeSlot = probeSlot,
-                flowRunsByMessage = flowRunsByMessage,
                 readOnly = readOnly,
             )
         }

@@ -20,7 +20,6 @@ import com.mine.mio.feature.chat.composer.CompressDetailBody
 import com.mine.mio.feature.chat.composer.InjectDetailBody
 import com.mine.mio.feature.chat.composer.SessionConfigViewModel
 import com.mine.mio.feature.chat.composer.rememberCompressModelItem
-import com.mine.mio.feature.chat.composer.rememberFlowBindingItem
 import com.mine.mio.feature.chat.composer.ToolsDetailBody
 import com.mine.mio.feature.chat.navigation.SessionConfigTarget
 import com.mine.mio.feature.chat.navigation.SessionConfigRoute
@@ -72,7 +71,6 @@ private fun InjectPageHost(
     val books by bookOptions.collectAsStateWithLifecycle(initialValue = emptyList())
     val regexes by vm.regexScripts.collectAsStateWithLifecycle()
     val shown = config ?: fallbackConfig
-    val flows by vm.flows.collectAsStateWithLifecycle()
     val modelRepo: ModelRepository = koinInject()
     val models by modelRepo.models.collectAsStateWithLifecycle(
         initialValue = remember(modelRepo) { modelRepo.modelsSnapshot() },
@@ -92,8 +90,7 @@ private fun InjectPageHost(
         val callItem = rememberCompressModelItem(shown?.compressModelId.orEmpty(), models.chatSelectable()) {
             vm.selectCompressModel(owner, it)
         }
-        val agentItem = rememberFlowBindingItem(shown?.flowId.orEmpty(), flows) { vm.selectFlow(owner, it) }
-        resourceBindings(shown, callItem, agentItem)
+        resourceBindings(shown, callItem) {}
     }
 }
 

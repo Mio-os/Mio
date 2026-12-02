@@ -49,8 +49,6 @@ fun sharedServerServicesModule(
             mcpServers = get(),
             toolSettings = get(),
             toolDescriptions = get(),
-            flows = get(),
-            flowExecutions = get(),
             automations = get(),
             manualAutomation = get(),
             automationDeliveries = get(),

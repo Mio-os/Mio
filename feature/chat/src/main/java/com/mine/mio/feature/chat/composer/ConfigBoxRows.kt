@@ -19,7 +19,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.ThinkingConfig
 import com.mine.mio.feature.chat.R
@@ -91,15 +90,6 @@ internal fun thinkingValue(thinking: ThinkingConfig): String =
 internal fun bindingModeValue(config: SessionConfig?): String {
     return if (config?.presetId?.isNotBlank() == true) stringResource(R.string.chat_config_binding_preset_bound)
     else stringResource(R.string.chat_config_binding_builtin)
-}
-
-// 执行模式行值：自由/流程短值（原 ConfigTiles 同口径）。
-@Composable
-internal fun runModeValue(config: SessionConfig?): String {
-    val mode = config?.runMode ?: RunMode.DEFAULT
-    return stringResource(
-        if (mode == RunMode.FLOW) R.string.chat_runmode_flow else R.string.chat_runmode_free
-    )
 }
 
 // 工具行值：常驻本地工具组数（勾选才进上下文），MCP 不计数（原 ConfigTiles 同口径）。

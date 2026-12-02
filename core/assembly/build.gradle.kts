@@ -22,7 +22,6 @@ dependencies {
     implementation(project(":core:agent"))
     implementation(project(":core:kernel"))
     implementation(project(":core:runtime"))
-    implementation(project(":core:flow"))
     implementation(project(":core:automation"))
     implementation(project(":core:database"))
     implementation(project(":core:network"))

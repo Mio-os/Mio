@@ -23,7 +23,6 @@ import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.ModelInfo
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.feature.chat.composer.ComposerBindings
 import com.mine.mio.feature.chat.composer.PermissionControls
@@ -169,14 +168,13 @@ internal fun rememberComposerBindings(
     onOpenSessionMemory: (String) -> Unit,
     onOpenSessionAutomation: ((String) -> Unit)?,
     voice: VoiceInputWiring,
-    onRunModeSelect: (RunMode) -> Unit,
     slashCommands: List<com.mine.mio.core.domain.command.SlashCommand> = emptyList(),
     onSlashCommandClick: (com.mine.mio.core.domain.command.SlashCommand, String) -> Unit = { _, _ -> },
 ): ComposerBindings = remember(
     viewModel, notifyGate, modelName, permissions, thinking, contextRing, hazeState,
     effectSettings.surfaceStyleMode, effectSettings.messageAnimation, sessionId, onHomeClick,
     chatModels, currentModelId, onModelSelect, onOpenSessionConfig, onOpenSessionMemory,
-    onOpenSessionAutomation, voice, onRunModeSelect, slashCommands, onSlashCommandClick,
+    onOpenSessionAutomation, voice, slashCommands, onSlashCommandClick,
 ) {
     ComposerBindings(
         modelName = modelName,
@@ -206,7 +204,6 @@ internal fun rememberComposerBindings(
         currentModelId = currentModelId,
         onModelSelect = onModelSelect,
         onThinkingLevelSelect = viewModel::onThinkingLevelSelect,
-        onRunModeSelect = onRunModeSelect,
         onOpenSessionConfig = onOpenSessionConfig,
         onOpenSessionMemory = onOpenSessionMemory,
         onOpenSessionAutomation = onOpenSessionAutomation,

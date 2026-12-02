@@ -58,7 +58,6 @@ internal object RemoteMioClientFactory {
         val regexes = RemoteRegexRepository(http, stream)
         val regexGroups = RemoteRegexGroupRepository(http, stream)
         val mcpServers = RemoteMcpServerRepository(http, stream)
-        val flows = RemoteFlowRepository(http, stream)
         val automations = RemoteAutomationRepository(http, stream)
         val linuxEnv = RemoteLinuxEnvRepository(http, stream, scope)
         val toolSettings = RemoteToolSettingsRepository(http, stream)
@@ -90,7 +89,6 @@ internal object RemoteMioClientFactory {
                 regexGroups.groupsWithCount,
                 workEnvs.workEnvs,
                 knowledgeBases.knowledgeBases,
-                flows.flows,
                 automations.tasks,
                 mcpServers.servers,
                 linuxEnv.snapshotFlow,
@@ -153,8 +151,6 @@ internal object RemoteMioClientFactory {
                 nodeFiles = RemoteNodeFileRepository(profile.id, http, nodeFilesCache),
             ),
             automation = MioAutomationPorts(
-                flows = flows,
-                flowExecutions = RemoteFlowExecutionRepository(http, stream),
                 automations = automations,
                 manualAutomation = RemoteManualAutomation(http),
                 resultNotices = RemoteAutomationResultNotices(stream),

@@ -25,7 +25,6 @@ import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.FlowExecution
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.InlineNonBodyContent
 import com.mine.mio.feature.chat.message.LocalReadBodySlice
@@ -60,7 +59,6 @@ internal fun BubbleParts(
     config: MessageDisplayConfig,
     messageId: String,
     modifier: Modifier = Modifier,
-    flowRun: FlowExecution? = null,
 ) {
     val prepared = LocalPreparedMarkdown.current
     val blocks = prepared?.blocks ?: remember(renderParts, config.markdownEnabled, isUser) {
@@ -140,10 +138,7 @@ internal fun BubbleParts(
             val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
             if (slice?.partGap == true) Spacer(Modifier.height(BubbleBlockSpacing))
             val docKeys = remember(messageId, renderParts) { contentDocumentKeys(messageId, renderParts) }
-            AssistantBlocks(visibleBlocks, config, messageId, flowRun, a2uiHost, a2uiOrdinals, docKeys)
-            if (section == ReadSlice.Head && flowRun != null) {
-                Spacer(Modifier.height(BubbleBlockSpacing))
-            }
+            AssistantBlocks(visibleBlocks, config, messageId, a2uiHost, a2uiOrdinals, docKeys)
             if (history != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
                 Spacer(Modifier.height(MarkdownBlockGap))
                 val earlier = section == ReadSlice.LoadBefore
@@ -177,16 +172,14 @@ private fun AssistantBlocks(
     blocks: List<MessagePartBlock>,
     config: MessageDisplayConfig,
     messageId: String,
-    flowRun: FlowExecution?,
     a2uiHost: A2uiCardHost?,
     a2uiOrdinals: Map<Int, Int>,
     contentKeys: List<String>,
 ) {
     Column {
-        if (flowRun != null) Box(Modifier.streamBlockEntry()) { InlineNonBodyContent { FlowProcessRow(flowRun) } }
         blocks.forEachIndexed { index, block ->
             key(block::class, block.entryKey) {
-                val gap = if (index > 0 || flowRun != null) BubbleBlockSpacing else 0.dp
+                val gap = if (index > 0) BubbleBlockSpacing else 0.dp
                 Box(Modifier.streamBlockEntry().padding(top = gap)) {
                     CompositionLocalProvider(
                         LocalReadPart provides ReadPart(messageId, block.readPartIndex),

@@ -45,7 +45,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.koin.androidx.compose.koinViewModel
 
 // 后台中心二级弹窗路由
-internal enum class BackgroundDialog { Subagents, Jobs, Flows }
+internal enum class BackgroundDialog { Subagents, Jobs }
 
 // 全局共享浏览器入口槽（app 壳注入稳定柄，状态只在后台中心槽叶节点订阅，避免浏览器进度刷新触发整页 ChatScreen 重组）。
 data class GlobalBrowserStatus(
@@ -95,11 +95,9 @@ internal fun BackgroundCenterPillSlot(
 
     val runningSubagents = children.count { it.id in runningIds } + automationRuns.size
     val runningJobs = jobs.count { it.state == "running" }
-    val flowRuns = com.mine.mio.feature.chat.component.LocalFlowRuns.current.value
-    val runningFlows = flowRuns.count { it.status == com.mine.mio.core.model.FlowExecutionStatus.RUNNING }
     val browserEntry = LocalGlobalBrowserEntry.current
     val browserStatus by (browserEntry?.status ?: remember { MutableStateFlow(GlobalBrowserStatus()) }).collectAsStateWithLifecycle()
-    val activeCount = runningSubagents + runningJobs + runningFlows + if (browserStatus.working) 1 else 0
+    val activeCount = runningSubagents + runningJobs + if (browserStatus.working) 1 else 0
 
     // 保留原毛玻璃 / 噪声颗粒 / 发丝描边材质：同窗 Overlay 下直接采样聊天背景，零跨窗错位
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
@@ -146,11 +144,6 @@ internal fun BackgroundCenterPillSlot(
                 title = stringResource(R.string.chat_background_jobs),
                 status = jobsMenuLine(jobs.size, runningJobs),
             ) { popover.dismiss(); dialog = BackgroundDialog.Jobs }
-            MenuRow(
-                icon = AppIcons.Settings_Flow,
-                title = stringResource(R.string.chat_flow_runs),
-                status = subagentMenuLine(flowRuns.size, runningFlows),
-            ) { popover.dismiss(); dialog = BackgroundDialog.Flows }
             if (browserEntry != null) {
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = MenuRowStartPadding),

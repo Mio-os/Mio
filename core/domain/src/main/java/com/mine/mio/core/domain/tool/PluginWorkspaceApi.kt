@@ -1,6 +1,5 @@
 package com.mine.mio.core.domain.tool
 
-import com.mine.mio.core.model.FlowGraph
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -27,18 +26,6 @@ data class PluginWorkEnvFileTextDto(
     val totalBytes: Long = 0L,
     val binary: Boolean = false,
     val encoding: String = "UTF-8",
-)
-
-@Serializable
-data class PluginFlowExecutionSummary(
-    val runId: String,
-    val flowId: String,
-    val flowName: String,
-    val sessionId: String,
-    val status: String,
-    val startedAt: Long = 0L,
-    val finishedAt: Long? = null,
-    val error: String? = null,
 )
 
 @Serializable
@@ -69,7 +56,7 @@ data class PluginSkillSummaryDto(
     val sourceLabel: String = "",
 )
 
-// Batch B 宿主端口：工作环境、流程、自动化、技能与会话分叉。
+// Batch B 宿主端口：工作环境、自动化、技能与会话分叉。
 interface PluginWorkspaceApi {
     suspend fun listWorkEnvs(): List<PluginWorkEnvSummary>
     suspend fun listWorkEnvFiles(envId: String, relPath: String = ""): List<PluginWorkEnvFileEntryDto>?
@@ -77,12 +64,6 @@ interface PluginWorkspaceApi {
     suspend fun createWorkEnv(name: String): PluginWorkEnvSummary
     suspend fun writeWorkEnvText(envId: String, relPath: String, content: String): Boolean
     suspend fun deleteWorkEnvFile(envId: String, relPath: String): Boolean
-
-    suspend fun listFlows(): List<FlowGraph>
-    suspend fun getFlow(id: String): FlowGraph?
-    suspend fun saveFlow(graph: FlowGraph): FlowGraph
-    suspend fun deleteFlow(id: String): Boolean
-    suspend fun listFlowExecutions(sessionId: String): List<PluginFlowExecutionSummary>
 
     suspend fun listAutomations(): List<PluginAutomationTaskDto>
     suspend fun getAutomation(id: String): PluginAutomationTaskDto?

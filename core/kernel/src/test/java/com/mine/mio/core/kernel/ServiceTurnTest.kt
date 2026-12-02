@@ -26,51 +26,6 @@ import org.junit.jupiter.api.Test
 // 内核自持一轮（会话引擎收编 P9）由本文件机器证明。
 class ServiceTurnTest {
 
-    @Test
-    fun `existing session switched to flow dispatches UI and queued sends with the resolved snapshot`() = runTest {
-        val calls = mutableListOf<Pair<TurnRequest.Send, com.mine.mio.core.model.SessionConfig?>>()
-        val stack = buildTurnStack(backgroundScope, emptyList(), flowPort = { request, _, _, resolution, _, _ ->
-            calls += request to resolution.session.config
-        })
-        val input = listOf(ChatMessagePart.Text("开始"))
-        val flow = com.mine.mio.core.model.SessionConfig(
-            runMode = com.mine.mio.core.model.RunMode.FLOW, flowId = "test-flow",
-        )
-        stack.sessions.rows["s1"] = stack.sessions.rows.getValue("s1").copy(config = flow)
-        val ui = TurnRequest.Send("s1", input, replyId = "reply", persistedUserId = "user", assistantId = "a1")
-        val queued = TurnRequest.Send("s1", input, inboxUserId = "q_Test")
-        for (request in listOf(ui, queued)) {
-            val run = stack.kernel.submit(request)
-            runCurrent()
-            stack.kernel.await(run)
-        }
-        assertEquals(listOf(ui to flow, queued to flow), calls)
-        assertTrue(stack.presenter.persistReplies.isEmpty())
-    }
-
-    @Test
-    fun `mode changed immediately after resolution applies to the following send`() = runTest {
-        val flow = com.mine.mio.core.model.SessionConfig(
-            runMode = com.mine.mio.core.model.RunMode.FLOW, flowId = "test-flow",
-        )
-        val flowCalls = mutableListOf<TurnRequest.Send>()
-        val stack = buildTurnStack(backgroundScope, listOf(listOf(text("自由模式回复"), done())),
-            flowPort = { request, _, _, _, _, _ -> flowCalls += request })
-        stack.sessions.afterRead = { sid ->
-            stack.sessions.afterRead = null
-            stack.sessions.rows[sid] = stack.sessions.rows.getValue(sid).copy(config = flow)
-        }
-        val first = TurnRequest.Send("s1", listOf(ChatMessagePart.Text("first")))
-        val second = first.copy(input = listOf(ChatMessagePart.Text("second")))
-        for (request in listOf(first, second)) {
-            val run = stack.kernel.submit(request)
-            runCurrent()
-            stack.kernel.await(run)
-        }
-        assertEquals(1, stack.presenter.persistReplies.size)
-        assertEquals(listOf(second), flowCalls)
-    }
-
     private fun text(s: String): ChatStreamEvent = ChatStreamEvent.TextDelta(s)
     private fun done(): ChatStreamEvent = ChatStreamEvent.Done(TokenUsage(promptTokens = 10, completionTokens = 5))
     private fun toolCall(id: String, name: String): ToolCall = ToolCall(id, name, buildJsonObject { put("x", 1) })
@@ -80,34 +35,6 @@ class ServiceTurnTest {
 
     private fun assistantRow(id: String, txt: String) =
         ChatMessage(id = id, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(txt)), slotId = id)
-
-    @Test
-    fun `flow retry from user or assistant replays the original turn without deleting history`() = runTest {
-        val calls = mutableListOf<Pair<TurnRequest.Send, String?>>()
-        val stack = buildTurnStack(backgroundScope, emptyList(), flowPort = { request, _, _, _, replay, _ ->
-            calls += request to requireNotNull(replay).replaceReplyId
-        })
-        val config = com.mine.mio.core.model.SessionConfig(
-            runMode = com.mine.mio.core.model.RunMode.FLOW, flowId = "test-flow",
-        )
-        stack.sessions.rows["s1"] = stack.sessions.rows.getValue("s1").copy(config = config)
-        val history = listOf(userRow("prior", "准备"), assistantRow("prior-reply", "已准备"))
-        val original = userRow("u1", "开始")
-        val existing = history + listOf(original, assistantRow("a1", "旧流程结果"), userRow("later", "后续"))
-        stack.messages.rows += existing
-
-        for (target in listOf("u1", "a1", "later")) {
-            val run = stack.kernel.submit(TurnRequest.Regenerate("s1", target, replyId = "retry-$target", assistantId = "a1"))
-            runCurrent()
-            stack.kernel.await(run)
-        }
-
-        assertEquals(listOf("a1", "a1", null), calls.map { it.second })
-        assertEquals(listOf("u1", "u1", "later"), calls.map { it.first.persistedUserId })
-        assertEquals(listOf(history, history, existing.dropLast(1)), calls.map { it.first.promptHistory })
-        assertEquals(listOf(original.parts, original.parts, existing.last().parts), calls.map { it.first.input })
-        assertEquals(existing, stack.messages.rows)
-    }
 
     @Test
     fun `自持 Send：内核自己落用户行并经端口落回复`() = runTest {

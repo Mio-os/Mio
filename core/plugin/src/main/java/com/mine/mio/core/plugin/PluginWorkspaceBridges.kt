@@ -1,7 +1,6 @@
 package com.mine.mio.core.plugin
 
 import com.mine.mio.core.domain.tool.PluginAutomationTaskDto
-import com.mine.mio.core.domain.tool.PluginFlowExecutionSummary
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginSessionSummary
 import com.mine.mio.core.domain.tool.PluginSkillSummaryDto
@@ -9,13 +8,12 @@ import com.mine.mio.core.domain.tool.PluginWorkEnvFileEntryDto
 import com.mine.mio.core.domain.tool.PluginWorkEnvFileTextDto
 import com.mine.mio.core.domain.tool.PluginWorkEnvSummary
 import com.mine.mio.core.domain.tool.PluginWorkspaceApi
-import com.mine.mio.core.model.FlowGraph
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.builtins.serializer
 
-// Batch B 权限门控桥（workenv / flows / automation / skills / sessions.fork），基于 PluginBridgeGroup 单源声明。
+// Batch B 权限门控桥（workenv / automation / skills / sessions.fork），基于 PluginBridgeGroup 单源声明。
 internal object PluginWorkspaceBridges {
     private val json = PluginBridgeCodec.json
 
@@ -65,34 +63,6 @@ internal object PluginWorkspaceBridges {
                         val envId = PluginBridgeCodec.requireArg(args, 0, "mio.workenv.deleteFile", "envId")
                         val path = PluginBridgeCodec.requireArg(args, 1, "mio.workenv.deleteFile", "path")
                         if (checkNotNull(api).deleteWorkEnvFile(envId, path)) "true" else "false"
-                    }),
-            ),
-        ),
-        PluginBridgeGroup(
-            namespace = "flows",
-            methods = listOf(
-                PluginBridgeMethod("list", "__mio_flows_list", PluginPermission.FLOWS_READ.key, argMode = PluginBridgeArgMode.NONE,
-                    handler = PluginBridge { json.encodeToString(ListSerializer(FlowGraph.serializer()), checkNotNull(api).listFlows()) }),
-                PluginBridgeMethod("get", "__mio_flows_get", PluginPermission.FLOWS_READ.key, argMode = PluginBridgeArgMode.STRING_ARGS,
-                    handler = PluginBridge { args ->
-                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.flows.get", "id")
-                        json.encodeToString(FlowGraph.serializer().nullable, checkNotNull(api).getFlow(id))
-                    }),
-                PluginBridgeMethod("executions", "__mio_flows_executions", PluginPermission.FLOWS_READ.key, argMode = PluginBridgeArgMode.STRING_ARGS,
-                    handler = PluginBridge { args ->
-                        val sid = PluginBridgeCodec.requireArg(args, 0, "mio.flows.executions", "sessionId")
-                        json.encodeToString(ListSerializer(PluginFlowExecutionSummary.serializer()), checkNotNull(api).listFlowExecutions(sid))
-                    }),
-                PluginBridgeMethod("upsert", "__mio_flows_upsert", PluginPermission.FLOWS_WRITE.key, argMode = PluginBridgeArgMode.JSON_OBJECT,
-                    handler = PluginBridge { args ->
-                        val g = PluginBridgeCodec.decodeRequired<FlowGraph>(args.getOrNull(0), "mio.flows.upsert")
-                        json.encodeToString(FlowGraph.serializer(), checkNotNull(api).saveFlow(g))
-                    }),
-                PluginBridgeMethod("delete", "__mio_flows_delete", PluginPermission.FLOWS_WRITE.key,
-                    argMode = PluginBridgeArgMode.STRING_ARGS, returnMode = PluginBridgeReturnMode.BOOLEAN,
-                    handler = PluginBridge { args ->
-                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.flows.delete", "id")
-                        if (checkNotNull(api).deleteFlow(id)) "true" else "false"
                     }),
             ),
         ),

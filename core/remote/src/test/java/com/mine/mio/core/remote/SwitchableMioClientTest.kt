@@ -220,8 +220,6 @@ class SwitchableMioClientTest {
             nodeFiles = stubPort(),
         ),
         automation = MioAutomationPorts(
-            flows = stubPort(),
-            flowExecutions = stubPort(),
             automations = stubPort(),
             manualAutomation = stubPort(),
             resultNotices = stubPort(),

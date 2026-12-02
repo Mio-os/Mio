@@ -8,7 +8,6 @@ import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.PresetEntry
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TavernPreset
@@ -51,7 +50,7 @@ class AutomationDeliveryConfigTest {
             StubToolCatalog(listOf(StubTool("task_tool", "task-tools"), StubTool("target_tool", "target-tools"))),
             workspaceSource = source, automationTask = task)
         val original = stack.sessions.rows.getValue("s1").copy(config = SessionConfig(
-            chatModelId = "m1", runMode = RunMode.FLOW, flowId = "target-flow",
+            chatModelId = "m1",
             workenvId = "target-workspace", localTools = listOf("target-tools"),
         ))
         stack.sessions.rows["s1"] = original

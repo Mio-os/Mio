@@ -23,7 +23,7 @@ class ConfigBoxMenusLayoutTest {
     val compose = createComposeRule()
 
     @Test
-    fun `六行菜单齐全且绑定工作区时不重复列出工作区行`() {
+    fun `五项主菜单齐全且绑定工作区时不重复列出工作区行`() {
         compose.setContent {
             MioTheme {
                 Box(Modifier) {
@@ -33,7 +33,6 @@ class ConfigBoxMenusLayoutTest {
                         thinking = ThinkingConfig(),
                         config = SessionConfig(workenvId = "env-1"),
                         onThinkingLevelSelect = {},
-                        onRunModeSelect = {},
                         onToolsClick = {},
                         onMemoryClick = {},
                         onBindingClick = {},
@@ -44,43 +43,15 @@ class ConfigBoxMenusLayoutTest {
             }
         }
         compose.waitForIdle()
-        listOf("思考", "工具", "记忆", "绑定", "执行模式", "上下文压缩").forEach { title ->
+        listOf("思考", "工具", "记忆", "绑定", "上下文压缩").forEach { title ->
             compose.onNodeWithText(title).assertExists()
         }
         compose.onNodeWithText("工作区").assertDoesNotExist()
+        compose.onNodeWithText("执行模式").assertDoesNotExist()
         // 点「思考」行 → 旧版档位弹窗（标题 = 思考档位）
         compose.onNodeWithText("思考").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("思考档位").assertExists()
-    }
-
-    @Test
-    fun `执行模式二级菜单仅保留自由模式与流程模式不重复列出流程图`() {
-        compose.setContent {
-            MioTheme {
-                Box(Modifier) {
-                    ConfigBoxMenus(
-                        open = true,
-                        onDismiss = {},
-                        thinking = ThinkingConfig(),
-                        config = SessionConfig(),
-                        onThinkingLevelSelect = {},
-                        onRunModeSelect = {},
-                        onToolsClick = {},
-                        onMemoryClick = {},
-                        onBindingClick = {},
-                        onCompressClick = {},
-                        onCompressNow = {},
-                    )
-                }
-            }
-        }
-        compose.waitForIdle()
-        compose.onNodeWithText("执行模式").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("自由模式").assertExists()
-        compose.onNodeWithText("流程模式").assertExists()
-        compose.onNodeWithText("流程图").assertDoesNotExist()
     }
 
     @Test
@@ -96,7 +67,6 @@ class ConfigBoxMenusLayoutTest {
                         thinking = ThinkingConfig(),
                         config = SessionConfig(),
                         onThinkingLevelSelect = {},
-                        onRunModeSelect = {},
                         permissions = PermissionControls(
                             state = com.mine.mio.core.model.SessionPermissionState(),
                             enabled = true,

@@ -31,7 +31,6 @@ import com.mine.mio.core.domain.tool.RequestAfterContext
 import com.mine.mio.core.domain.tool.TurnIdentity
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.SessionConfig
 import java.io.File
@@ -118,7 +117,6 @@ class PluginPhase1PrimitivesTest {
                 identity = TurnIdentity("s1", "rep1"),
                 assistant = Assistant("a1", "Assistant", "", "m1"),
                 config = SessionConfig(enabledHooks = listOf("workflow_kit:on_before")),
-                runMode = RunMode.FREE,
                 input = listOf(ChatMessagePart.Text("hi")),
                 reportActivity = { act: TurnActivity? -> act?.label?.let(activities::add) },
             )

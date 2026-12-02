@@ -318,8 +318,8 @@
     <string name="permissions_state_probing">检测中</string>
     <string name="permissions_state_not_detected">未检测到</string>
     <string name="permissions_state_root_granted">已授权 · %1$s</string>
-    <string name="settings_automation_flow">自动化与流程图</string>
-    <string name="settings_automation_flow_desc">定时与事件触发、流程节点编排</string>
+    <string name="settings_automation_flow">自动化</string>
+    <string name="settings_automation_flow_desc">定时与事件触发任务</string>
 
     <!-- 应用数据 -->
     <string name="settings_section_data">应用数据</string>

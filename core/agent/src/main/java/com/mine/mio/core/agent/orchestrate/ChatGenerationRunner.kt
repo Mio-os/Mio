@@ -43,7 +43,6 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.GenerationStatsCollector
 import com.mine.mio.core.model.Modality
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TokenUsage
@@ -104,13 +103,8 @@ class ChatGenerationRunner(
         resumed: Boolean = false,
         allowSteer: Boolean = true,
         isMainSession: Boolean = true,
-        flowAfterTurn: (suspend (List<ChatMessagePart>) -> List<ChatMessagePart>)? = null,
-        flowBeforeMaterials: List<ChatMessagePart> = emptyList(),
         onCheckpoint: (suspend (parts: List<ChatMessagePart>, appendFromIndex: Int, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long) -> Unit)? = null,
     ) {
-        if ((sessionConfig ?: SessionConfig()).runMode == RunMode.FLOW) {
-            error("流程模式会话不经此路径执行（分派层漏接）；请走内核提交或切回自由模式。")
-        }
         val initial = AgentConfigResolver.sessionSnapshot(sessionConfig, assistant)
         val originalInput = userInput.ifEmpty {
             history.lastOrNull { it.id == identity.userMessageId && it.role == com.mine.mio.core.model.ChatRole.User }?.parts.orEmpty()
@@ -133,7 +127,6 @@ class ChatGenerationRunner(
             identity = identity,
             assistant = assistant,
             config = initial,
-            runMode = RunMode.FREE,
             input = originalInput,
             modelId = modelId,
             isMainSession = isMainSession,
@@ -306,10 +299,6 @@ class ChatGenerationRunner(
                         committingAfterTurn = true
                         turnPipeline.runAfterTurn(turnContext, result, before.materials, before.attachments)
                     }
-                    completed && flowAfterTurn != null -> {
-                        committingAfterTurn = true
-                        flowAfterTurn(result)
-                    }
                     else -> result
                 }
                 persist(final, usedModel, usage, lastUsage, stats, started, finished)
@@ -357,7 +346,7 @@ class ChatGenerationRunner(
             )
             true
         }
-        val injectedMaterials = (before.materials + flowBeforeMaterials).adaptMaterialsForModel(model)
+        val injectedMaterials = before.materials.adaptMaterialsForModel(model)
         suspend fun notifyTurnError(err: Throwable, aborted: Boolean) {
             if (turnPipeline != null && turnContext != null) withContext(NonCancellable) {
                 turnPipeline.runTurnError(com.mine.mio.core.domain.lifecycle.TurnErrorContext(turnContext, err, aborted))

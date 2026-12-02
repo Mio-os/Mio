@@ -26,7 +26,6 @@ object InvalidateScopes {
     const val REGEX = "regex"
     const val SKILLS = "skills"
     const val MCP = "mcp"
-    const val FLOWS = "flows"
     const val AUTOMATIONS = "automations"
     const val AUTOMATION_DELIVERIES = "automation_deliveries"
     const val PLUGINS = "plugins"

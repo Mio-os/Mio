@@ -56,8 +56,8 @@ class DualImageDispatchTest {
     }
     @TestFactory fun flowNodeCallsBothToolsWithItsOwnBinding() = AdvancedImageProtocol.entries.filter { it != AdvancedImageProtocol.COMFYUI }.map { protocol -> DynamicTest.dynamicTest(protocol.name) {
         val counts = IntArray(2); val events = mutableListOf<AgentEvent>(); val tools = pair(counts, protocol, events)
-        val config = com.mine.mio.core.domain.session.AgentConfigResolver.forFlowNode(
-            SessionConfig(imageModelId = "simple", advancedImageProfileId = "advanced"), "preset")
+        val config = com.mine.mio.core.domain.session.AgentConfigResolver.forDelegation(
+            SessionConfig(imageModelId = "simple", advancedImageProfileId = "advanced", presetId = "preset"))
         val args = buildJsonObject { put("prompt", "cat") }
         for (tool in tools) {
             val result = runBlocking { tool.invoke(args, ToolCallContext(tool, tool.definition.name, args, "s", context = RunContext(overrideConfig = config))) }

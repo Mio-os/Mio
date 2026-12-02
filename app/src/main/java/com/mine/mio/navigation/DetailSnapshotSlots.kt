@@ -3,7 +3,6 @@ package com.mine.mio.navigation
 import androidx.compose.runtime.mutableStateOf
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.AutomationTask
-import com.mine.mio.core.model.FlowGraph
 import com.mine.mio.core.model.KnowledgeBase
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.MemoryFile
@@ -49,9 +48,6 @@ class DetailSnapshotSlots internal constructor(internal val automationScope: Aut
 
     // 语音详情（语音列表 → VoiceDetailRoute）
     val voiceProfile = mutableStateOf<VoiceProfile?>(null)
-
-    // Flow 编辑（Flow 列表 → FlowDetailRoute）
-    val flow = mutableStateOf<FlowGraph?>(null)
 
     // 助手详情与子页族（助手列表 → AssistantDetailRoute → 各子页）
     val assistant = mutableStateOf<Assistant?>(null)

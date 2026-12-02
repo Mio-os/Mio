@@ -21,7 +21,6 @@ import com.mine.mio.feature.creation.CreationLibraryViewModel
 import com.mine.mio.feature.creation.VideoCreationModel
 import com.mine.mio.feature.datadetails.di.dataDetailsModule
 import com.mine.mio.feature.datamanage.di.dataManageModule
-import com.mine.mio.feature.flow.di.flowFeatureModule
 import com.mine.mio.feature.globalconfig.di.globalConfigModule
 import com.mine.mio.feature.home.di.homeModule
 import com.mine.mio.feature.imagegen.AdvancedImageProfilesViewModel
@@ -130,7 +129,7 @@ val appModule = module {
         toolAndroidModule(localBackend), knowledgeModule, workenvAndroidModule, memoryModule, mobileModule, toolsModule,
         netcaptureModule, logcatModule, presetModule, worldBookModule, regexModule, userProfileModule,
         knowledgeFeatureModule, workenvFeatureModule, memoryFeatureModule, homeModule, petsModule,
-        dataBackupAndroidModule, globalConfigModule, voiceModule, flowFeatureModule,
+        dataBackupAndroidModule, globalConfigModule, voiceModule,
         automationModule(localBackend, managedScope = { get<com.mine.mio.core.assembly.MioCoreScopes>().runtimeScope }),
         agentRuntimeModule(localBackend),
         pluginRuntimeModule(localBackend),

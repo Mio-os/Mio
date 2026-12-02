@@ -100,8 +100,7 @@ val chatModule = module {
     viewModelOf(::ChatDrawerViewModel)
     // 后台中心 VM：右上角入口三分区（子代理/后台作业/沉淀）三源合一
     viewModelOf(::BackgroundCenterViewModel)
-    // 提示词注入模式 sheet VM：当前会话的覆盖值流 + 就地写库；tile 值与 sheet 共用同一实例
-    // 执行模式页 VM：runMode/flowId 读·写分流（同注入页口径）
+    // 会话配置页 VM：绑定/压缩读·写分流
     viewModelOf(::SessionConfigViewModel)
     viewModelOf(::ChatFileViewerViewModel)
     // 自动化 Deliver 轨：编排器发投递请求 → 内核（source=SCHEDULE 同款通道）

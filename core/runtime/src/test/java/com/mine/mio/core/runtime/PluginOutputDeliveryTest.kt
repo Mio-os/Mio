@@ -70,39 +70,23 @@ class PluginOutputDeliveryTest {
     }
 
     @Test
-    fun `direct interventions in FREE and FLOW emit one committed body without model calls`() = runTest {
-        for (mode in RunMode.entries) {
-            val f = Fixture(backgroundScope, answers())
-            f.registry.registerTurnHook(object : com.mine.mio.core.domain.lifecycle.TurnLifecycleHook {
-                override val id = "test.short_circuit"
-                override val priority = 10
-                override suspend fun beforeTurn(context: com.mine.mio.core.domain.lifecycle.TurnBeforeContext) =
-                    com.mine.mio.core.domain.lifecycle.TurnBeforeResult.ShortCircuit(context.turn.input)
-            })
-            f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(config = SessionConfig(
-                chatModelId = "m", runMode = mode, flowId = "g",
-            ))
-            val adapter = Receiver()
-            val daemon = PluginDaemonRunner(adapter, f.runtime, f.messages, backgroundScope)
-            runCurrent()
-            f.runtime.awaitReady().submit(TurnRequest.Send("s", listOf(ChatMessagePart.Text("direct body")),
-                source = RunSource.USER, context = RunContext.user("s").copy(outputOrigin = RunOutputOrigin("owner", "direct"))))
-            runCurrent()
-            assertEquals(listOf("direct body"), adapter.owned().map { it.text }, mode.name)
-            assertEquals(0, f.stream.calls)
-        }
-    }
-
-    @Test
-    fun `FLOW visible main output is forwarded once`() = runTest {
-        val f = Fixture(backgroundScope, answers("flow body"))
-        f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(config = SessionConfig(chatModelId = "m", runMode = RunMode.FLOW, flowId = "g"))
+    fun `direct interventions emit one committed body without model calls`() = runTest {
+        val f = Fixture(backgroundScope, answers())
+        f.registry.registerTurnHook(object : com.mine.mio.core.domain.lifecycle.TurnLifecycleHook {
+            override val id = "test.short_circuit"
+            override val priority = 10
+            override suspend fun beforeTurn(context: com.mine.mio.core.domain.lifecycle.TurnBeforeContext) =
+                com.mine.mio.core.domain.lifecycle.TurnBeforeResult.ShortCircuit(context.turn.input)
+        })
+        f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(config = SessionConfig(chatModelId = "m"))
         val adapter = Receiver()
-        val daemon = PluginDaemonRunner(adapter, f.runtime, f.messages, backgroundScope)
+        PluginDaemonRunner(adapter, f.runtime, f.messages, backgroundScope)
         runCurrent()
-        api(f, daemon).sendAgentMessage("owner", "s", PluginAgentSendInput("flow"))
+        f.runtime.awaitReady().submit(TurnRequest.Send("s", listOf(ChatMessagePart.Text("direct body")),
+            source = RunSource.USER, context = RunContext.user("s").copy(outputOrigin = RunOutputOrigin("owner", "direct"))))
         runCurrent()
-        assertEquals(listOf("flow body"), adapter.owned().map { it.text })
+        assertEquals(listOf("direct body"), adapter.owned().map { it.text })
+        assertEquals(0, f.stream.calls)
     }
 
     @Test

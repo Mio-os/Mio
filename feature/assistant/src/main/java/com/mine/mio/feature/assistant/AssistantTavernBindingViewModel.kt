@@ -84,7 +84,6 @@ class AssistantTavernBindingViewModel(
     fun onImageModelSelect(id: String) = update { it.copy(imageModelId = id) }
     fun onWorkspaceSelect(id: String) = update { it.copy(workenvId = id) }
     fun onCompressModelSelect(id: String) = update { it.copy(compressModelId = id) }
-    fun onFlowSelect(id: String) = update { it.copy(flowId = id) }
 
     fun onPresetSelect(presetId: String) = update { it.copy(presetId = presetId) }
     fun onPresetClear() = update { it.copy(presetId = "") }

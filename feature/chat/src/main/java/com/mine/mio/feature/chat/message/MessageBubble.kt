@@ -31,7 +31,6 @@ import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.core.model.FlowExecution
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.feature.chat.message.parts.BubbleParts
 import com.mine.mio.feature.chat.message.parts.DeliverableBar
@@ -80,7 +79,6 @@ fun MessageBubble(
     ttsPhase: com.mine.mio.core.audio.TtsPlaybackPhase? = null,
     // 听开关（入参 = 待合成文本）；null = 无朗读能力。
     onListen: ((String) -> Unit)? = null,
-    flowRun: FlowExecution? = null,
     readOnly: Boolean = false,
 ) {
     val slice = LocalReadBodySlice.current?.section
@@ -89,7 +87,7 @@ fun MessageBubble(
     val isUser = message.role == ChatRole.User
     val blockEntry = rememberStreamEntryScope()
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
-    if (message.parts.isEmpty() && flowRun == null) return
+    if (message.parts.isEmpty()) return
     val providedPhase = LocalMessagePhase.current
     val finishing = providedPhase == MessagePhase.HandingOff || LocalFinishingReply.current
     val phase = when {
@@ -199,7 +197,7 @@ fun MessageBubble(
                                 horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                             ) {
                                 BubbleParts(
-                                    renderParts = renderParts, isUser = isUser, config = config, messageId = message.id, flowRun = flowRun.takeIf { showStart },
+                                    renderParts = renderParts, isUser = isUser, config = config, messageId = message.id,
                                 )
                             }
                         }

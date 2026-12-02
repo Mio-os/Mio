@@ -10,7 +10,6 @@ import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.domain.tool.TurnIdentity
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SkillFileEntry
@@ -33,7 +32,6 @@ class SlashCommandRegistryTest {
         identity = TurnIdentity(sessionId = "s-1", runSource = source),
         assistant = Assistant(id = "a-1", name = "A", avatar = "", modelId = "m-1"),
         config = SessionConfig(),
-        runMode = RunMode.FREE,
         input = listOf(ChatMessagePart.Text(text)),
         modelId = "m-1",
     )

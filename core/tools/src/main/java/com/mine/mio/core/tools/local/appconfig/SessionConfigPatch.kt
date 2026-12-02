@@ -1,6 +1,5 @@
 package com.mine.mio.core.tools.local.appconfig
 
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.SessionConfig
 import kotlinx.serialization.json.JsonObject
 
@@ -15,7 +14,6 @@ internal object SessionConfigPatch {
         "local_tools",
         "knowledge_base_id", "image_model_id", "advanced_image_profile_id", "video_profile_id",
         "compress_model_id", "compress_trigger_percent", "compress_keep_percent", "compress_ratio",
-        "run_mode", "flow_id",
         "chat_model_id", "enabled_hooks",
     )
 
@@ -54,8 +52,6 @@ internal object SessionConfigPatch {
         int("compress_trigger_percent") { next.copy(compressTriggerPercent = it.coerceIn(0, 100)) }
         int("compress_keep_percent") { next.copy(compressKeepPercent = it.coerceIn(1, 100)) }
         int("compress_ratio") { next.copy(compressRatio = it.coerceAtLeast(1)) }
-        str("run_mode") { raw -> next.copy(runMode = if (raw.equals("FLOW", ignoreCase = true)) RunMode.FLOW else RunMode.FREE) }
-        str("flow_id") { next.copy(flowId = it) }
         str("chat_model_id") { next.copy(chatModelId = it) }
         list("enabled_hooks") { next.copy(enabledHooks = it.distinct()) }
 
@@ -79,8 +75,6 @@ internal object SessionConfigPatch {
         "compress_trigger_percent" -> "自动压缩触发百分比 0..100（0 = 关）"
         "compress_keep_percent" -> "压缩后保留原文百分比 1..100"
         "compress_ratio" -> "压缩比（≥1）"
-        "run_mode" -> "执行路由：FREE | FLOW"
-        "flow_id" -> "流程图 id（\"\" = 未绑定）"
         "chat_model_id" -> "聊天模型 id：会话工具修改该会话的模型，全局工具修改默认模型"
         "enabled_hooks" -> "按需挂载的 opt_in 钩子有序列表（\"pluginId:handler\" 或 \"pluginId\"）"
         else -> key

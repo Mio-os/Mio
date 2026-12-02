@@ -3,7 +3,6 @@ package com.mine.mio.feature.globalconfig.component
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.model.FlowGraph
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.feature.globalconfig.GlobalConfigUiState
@@ -46,9 +45,8 @@ class GlobalConfigContentLayoutTest {
 
     @Test
     fun unrelatedConfigChangesReuseBindingCandidates() {
-        val flows = CountedList(List(256) { FlowGraph("f$it", "Flow $it") })
         val models = CountedList(List(256) { ModelInfo("m$it", "wire$it", "Model $it", "p") })
-        val state = GlobalConfigUiState(models = models, flows = flows)
+        val state = GlobalConfigUiState(models = models)
         val setting = mutableIntStateOf(0)
         val actions = GlobalConfigActions()
         compose.setContent {
@@ -57,13 +55,12 @@ class GlobalConfigContentLayoutTest {
             }
         }
         compose.waitForIdle()
-        flows.reads = 0
         models.reads = 0
         repeat(32) {
             compose.runOnIdle { setting.intValue++ }
             compose.waitForIdle()
         }
-        assertEquals(listOf(0, 0), listOf(flows.reads, models.reads))
+        assertEquals(0, models.reads)
     }
 
     // 空态：候选清单全空 ⇒ 各行全落「未选择 · 未绑定」，手动压缩分支。

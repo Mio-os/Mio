@@ -7,10 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.ConfigurationBinding
-import com.mine.mio.core.designsystem.component.OptionPickerItem
-import com.mine.mio.core.designsystem.component.rememberConfigurationBindingPicker
 import com.mine.mio.core.designsystem.component.rememberConfigurationModelBinding
-import com.mine.mio.core.domain.repository.FlowRepository
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
@@ -31,19 +28,16 @@ fun AssistantToolBindings(
     onWorkspaceSelect: (String) -> Unit,
     onImageModelSelect: (String) -> Unit,
     onCompressModelSelect: (String) -> Unit,
-    onFlowSelect: (String) -> Unit,
     onAdvancedSelect: (String) -> Unit,
     onVideoSelect: (String) -> Unit,
 ) {
     val knowledgeRepo: KnowledgeBaseRepository = koinInject()
     val workEnvRepo: WorkEnvRepository = koinInject()
     val modelRepo: ModelRepository = koinInject()
-    val flowRepo: FlowRepository = koinInject()
     val workEnvFlow = remember(workEnvRepo) { workEnvRepo.workEnvs }
     val knowledgeBases by knowledgeRepo.knowledgeBases.collectAsStateWithLifecycle(emptyList())
     val workEnvs by workEnvFlow.collectAsStateWithLifecycle(emptyList())
     val models by modelRepo.models.collectAsStateWithLifecycle(emptyList())
-    val flows by flowRepo.flows.collectAsStateWithLifecycle(emptyList())
     val imageModels = remember(models) { models.filter { it.type == ModelType.IMAGE } }
     var picker by remember(assistant?.id) { mutableStateOf<AssistantBindingPicker?>(null) }
     val config = assistant?.let(SessionConfig::of) ?: SessionConfig()
@@ -53,8 +47,6 @@ fun AssistantToolBindings(
     val video = videoProfileBinding(config.videoProfileId, onVideoSelect)
     val compress = rememberConfigurationModelBinding(ConfigurationBinding.CompressModel, config.compressModelId,
         remember(models) { models.chatSelectable() }, onCompressModelSelect)
-    val flow = rememberConfigurationBindingPicker(ConfigurationBinding.Flow, config.flowId,
-        remember(flows) { flows.map { OptionPickerItem(it.id, it.name.ifBlank { it.id }) } }, onFlowSelect)
     ToolResourceBindingRows(
         config, knowledgeBases, workEnvs,
         onKnowledge = { picker = AssistantBindingPicker.Knowledge },
@@ -62,7 +54,7 @@ fun AssistantToolBindings(
         onClearKnowledge = { onKnowledgeSelect("") },
         onClearWorkspace = { onWorkspaceSelect("") },
         callItems = { image(); advanced(); video(); compress() },
-        agentItems = flow,
+        agentItems = {},
     )
     if (assistant == null) return
     val dismiss = { picker = null }

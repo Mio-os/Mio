@@ -37,5 +37,4 @@ internal class GlobalConfigActions(
     val writeAdvancedImage: (String) -> Unit = {},
     val writeVideo: (String) -> Unit = {},
     val writeImageModel: (String) -> Unit = {},
-    val writeFlow: (String) -> Unit = {},
 )

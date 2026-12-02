@@ -102,12 +102,6 @@ enum class PluginPermission(
         title = "读取工作环境文件",
         description = "查看工作区列表、浏览目录与读取工作区文本文件",
     ),
-    FLOWS_READ(
-        key = "flows.read",
-        tier = PluginPermissionTier.PRIVACY,
-        title = "读取流程配置",
-        description = "查看流程图定义与会话流程执行记录",
-    ),
     AUTOMATION_READ(
         key = "automation.read",
         tier = PluginPermissionTier.PRIVACY,
@@ -179,12 +173,6 @@ enum class PluginPermission(
         tier = PluginPermissionTier.HIGH_RISK,
         title = "修改工作环境文件",
         description = "创建工作区以及新增、覆写或删除工作区文件",
-    ),
-    FLOWS_WRITE(
-        key = "flows.write",
-        tier = PluginPermissionTier.HIGH_RISK,
-        title = "修改流程图资产",
-        description = "创建、修改或删除流程图定义",
     ),
     AUTOMATION_WRITE(
         key = "automation.write",

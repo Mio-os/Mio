@@ -15,8 +15,6 @@ import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.domain.repository.ChatStreamRepository
 import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.DataBackupRepository
-import com.mine.mio.core.domain.repository.FlowExecutionRepository
-import com.mine.mio.core.domain.repository.FlowRepository
 import com.mine.mio.core.domain.repository.GeminiVoicesRepository
 import com.mine.mio.core.domain.repository.ImageGenerationRepository
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
@@ -129,8 +127,6 @@ fun mioClientPortBindingsModule(
     single<NodeFileRepository> { get<BackendRouter>().socket.assets.nodeFiles }
 
     // automation
-    single<FlowRepository> { get<BackendRouter>().socket.automation.flows }
-    single<FlowExecutionRepository> { get<BackendRouter>().socket.automation.flowExecutions }
     single<AutomationRepository> { get<BackendRouter>().socket.automation.automations }
     single<ManualAutomation> { get<BackendRouter>().socket.automation.manualAutomation }
     single<AutomationResultNotices> { get<BackendRouter>().socket.automation.resultNotices }

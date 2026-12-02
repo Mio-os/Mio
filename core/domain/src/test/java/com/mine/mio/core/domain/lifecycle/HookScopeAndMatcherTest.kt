@@ -4,7 +4,6 @@ import com.mine.mio.core.domain.tool.TurnIdentity
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.RunContext
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.SessionConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -140,7 +139,6 @@ class HookScopeAndMatcherTest {
             identity = TurnIdentity("s9", "m9", RunSource.USER),
             assistant = Assistant(id = "a9", name = "A", avatar = "", modelId = ""),
             config = SessionConfig(),
-            runMode = RunMode.FREE,
             input = listOf(ChatMessagePart.Text("hello")),
         )
         val pipeline = registry.turnPipeline("s9", "a9", "run-9") { records += it }

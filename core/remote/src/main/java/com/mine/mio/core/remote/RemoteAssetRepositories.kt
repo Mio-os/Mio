@@ -8,8 +8,6 @@ import com.mine.mio.core.domain.repository.AutomationCreateResult
 import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.domain.repository.AutomationScopeResult
 import com.mine.mio.core.domain.repository.BundledSkill
-import com.mine.mio.core.domain.repository.FlowExecutionRepository
-import com.mine.mio.core.domain.repository.FlowRepository
 import com.mine.mio.core.domain.repository.ListSkillResult
 import com.mine.mio.core.domain.repository.McpServerRepository
 import com.mine.mio.core.domain.repository.PresetRepository
@@ -26,11 +24,6 @@ import com.mine.mio.core.model.AgentConfigOverrides
 import com.mine.mio.core.model.AutomationRun
 import com.mine.mio.core.model.AutomationTarget
 import com.mine.mio.core.model.AutomationTask
-import com.mine.mio.core.model.FlowExecution
-import com.mine.mio.core.model.FlowExecutionStatus
-import com.mine.mio.core.model.FlowGraph
-import com.mine.mio.core.model.FlowNodeProgress
-import com.mine.mio.core.model.FlowTaskExecution
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.RegexScript
@@ -290,34 +283,6 @@ internal class RemoteMcpServerRepository(
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/mcp-servers/${enc(id)}")
     }
-}
-
-internal class RemoteFlowRepository(
-    private val client: RemoteHttpClient,
-    private val stream: ServerEventStream,
-) : FlowRepository {
-    override val flows: Flow<List<FlowGraph>> =
-        remoteObservedFlow(stream, InvalidateScopes.FLOWS) { client.get("/flows") }
-    override suspend fun getById(id: String): FlowGraph? = client.getOrNull("/flows/${enc(id)}")
-    override suspend fun save(graph: FlowGraph) {
-        client.put<FlowGraph, FlowGraph>("/flows/${enc(graph.id)}", graph)
-    }
-    override suspend fun delete(id: String) {
-        client.delete<BoolResponseDto>("/flows/${enc(id)}")
-    }
-}
-
-internal class RemoteFlowExecutionRepository(
-    private val client: RemoteHttpClient,
-    private val stream: ServerEventStream,
-) : FlowExecutionRepository {
-    override fun observe(sessionId: String): Flow<List<FlowExecution>> =
-        remoteObservedFlow(stream, InvalidateScopes.FLOWS) { client.get("/flows/executions/${enc(sessionId)}") }
-    override suspend fun begin(execution: FlowExecution) = Unit
-    override suspend fun node(runId: String, progress: FlowNodeProgress) = Unit
-    override suspend fun task(runId: String, task: FlowTaskExecution) = Unit
-    override suspend fun finish(runId: String, status: FlowExecutionStatus, error: String?) = Unit
-    override suspend fun delete(runId: String) = Unit
 }
 
 internal class RemoteAutomationRepository(

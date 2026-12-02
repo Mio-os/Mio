@@ -159,7 +159,7 @@ class DaoCrudTest {
         val expected = setOf(
             "provider", "model", "assistant", "session", "agent_config", "message", "message_part", "mcp_server",
             "presets", "preset_entries", "world_books", "world_book_entries", "regex_scripts", "regex_groups",
-            "flow", "automation_tasks", "automation_round_cursors", "run_terminal",
+            "automation_tasks", "automation_round_cursors", "run_terminal",
             "video_task", "session_permission", "media_profile", "server_setting",
         )
         val tables = db.useReaderConnection { conn ->
@@ -305,16 +305,6 @@ class DaoCrudTest {
             assertNull(runs.claimed("t1", "k3", "s1"))
             assertNotNull(runs.claimed("t1", "k4", "s1"))
             assertNotNull(runs.claimed("t1", "k5", "s1"))
-
-            // flow_execution @Upsert 不触发 CASCADE 误删事件；删父行自动级联删 flow_event
-            val flows = runtimeDb.executions()
-            flows.put(com.mine.mio.core.database.db.FlowExecutionEntity("run-1", "s1", 100L, "{}"))
-            flows.event(com.mine.mio.core.database.db.FlowExecutionEventEntity(runId = "run-1", type = "run/start", payload = "{}", timestamp = 100L))
-            flows.put(com.mine.mio.core.database.db.FlowExecutionEntity("run-1", "s1", 100L, """{"done":true}"""))
-            flows.event(com.mine.mio.core.database.db.FlowExecutionEventEntity(runId = "run-1", type = "run/done", payload = "{}", timestamp = 200L))
-            assertEquals(2, flows.events("run-1").size)
-            flows.delete("run-1")
-            assertEquals(0, flows.events("run-1").size)
         } finally {
             runtimeDb.close()
         }

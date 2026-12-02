@@ -1,14 +1,5 @@
 package com.mine.mio.core.plugin
 
-import com.mine.mio.core.domain.lifecycle.FlowAfterContext
-import com.mine.mio.core.domain.lifecycle.FlowAfterResult
-import com.mine.mio.core.domain.lifecycle.FlowBeforeContext
-import com.mine.mio.core.domain.lifecycle.FlowBeforeResult
-import com.mine.mio.core.domain.lifecycle.FlowLifecycleHook
-import com.mine.mio.core.domain.lifecycle.FlowNodeAfterContext
-import com.mine.mio.core.domain.lifecycle.FlowNodeAfterResult
-import com.mine.mio.core.domain.lifecycle.FlowNodeBeforeResult
-import com.mine.mio.core.domain.lifecycle.FlowNodeContext
 import com.mine.mio.core.domain.lifecycle.HookErrorPolicy
 import com.mine.mio.core.domain.lifecycle.HookExecutionMode
 import com.mine.mio.core.domain.lifecycle.HookRegistration
@@ -111,7 +102,6 @@ class PluginAgentHookBridge(
             in PluginHookEvents.STEP_TOOL_EVENTS -> registry.registerStepHook(hookId, buildStepHook(plugin, spec), spec.priority, hookScope)
             in PluginHookEvents.SUBAGENT_EVENTS -> registry.registerSubagentHook(buildSubagentHook(hookId, plugin, spec), hookScope)
             in PluginHookEvents.SESSION_EVENTS -> registry.registerSessionHook(buildSessionHook(hookId, plugin, spec), hookScope)
-            in PluginHookEvents.FLOW_EVENTS -> registry.registerFlowHook(buildFlowHook(hookId, plugin, spec), hookScope)
             in PluginHookEvents.PROMPT_EVENTS -> registry.registerPromptContributor(buildPromptContributor(hookId, plugin, spec), hookScope)
             else -> if (PluginHookEvents.isCustomEvent(spec.event)) {
                 registerCustomEventHook(plugin, spec, hookScope)
@@ -355,40 +345,6 @@ class PluginAgentHookBridge(
                 runHookSafe(plugin, spec, PluginHookCoders.encodeSessionEvent(input), emptyList()) {
                     PluginHookCoders.decodeStringList(it, "contexts")
                 }
-        }
-
-    private fun buildFlowHook(hookId: String, plugin: InstalledPlugin, spec: PluginHookSpec): FlowLifecycleHook =
-        object : FlowLifecycleHook {
-            override val id: String = hookId
-            override val priority: Int = spec.priority
-
-            override suspend fun beforeFlow(context: FlowBeforeContext): FlowBeforeResult {
-                if (spec.event != PluginHookEvents.FLOW_BEFORE) return FlowBeforeResult.PASS
-                return runHookSafe(plugin, spec, PluginHookCoders.encodeFlowBefore(context), FlowBeforeResult.PASS) {
-                    PluginHookCoders.decodeFlowBefore(it)
-                }
-            }
-
-            override suspend fun beforeNode(context: FlowNodeContext): FlowNodeBeforeResult {
-                if (spec.event != PluginHookEvents.FLOW_NODE_BEFORE) return FlowNodeBeforeResult.PASS
-                return runHookSafe(plugin, spec, PluginHookCoders.encodeFlowNodeBefore(context), FlowNodeBeforeResult.PASS) {
-                    PluginHookCoders.decodeFlowNodeBefore(it)
-                }
-            }
-
-            override suspend fun afterNode(context: FlowNodeAfterContext): FlowNodeAfterResult {
-                if (spec.event != PluginHookEvents.FLOW_NODE_AFTER) return FlowNodeAfterResult.PASS
-                return runHookSafe(plugin, spec, PluginHookCoders.encodeFlowNodeAfter(context), FlowNodeAfterResult.PASS) {
-                    PluginHookCoders.decodeFlowNodeAfter(it)
-                }
-            }
-
-            override suspend fun afterFlow(context: FlowAfterContext): FlowAfterResult {
-                if (spec.event != PluginHookEvents.FLOW_AFTER) return FlowAfterResult.PASS
-                return runHookSafe(plugin, spec, PluginHookCoders.encodeFlowAfter(context), FlowAfterResult.PASS) {
-                    PluginHookCoders.decodeFlowAfter(it)
-                }
-            }
         }
 
     private fun buildPromptContributor(hookId: String, plugin: InstalledPlugin, spec: PluginHookSpec): PromptContributor =

@@ -20,7 +20,6 @@ import com.mine.mio.feature.automation.navigation.AutomationRoute
 import com.mine.mio.feature.automation.navigation.AutomationTaskEditorRoute
 import com.mine.mio.feature.automation.navigation.AutomationTaskRoute
 import com.mine.mio.feature.automation.navigation.AutomationTaskToolsRoute
-import com.mine.mio.feature.flow.navigation.FlowDetailRoute
 import com.mine.mio.feature.tools.TaskToolsBody
 
 // 自动化家族 entry 装配（2026-11-10 收口）：列表 → 详情（= 配置页）→ 编辑器/工具页。
@@ -108,7 +107,6 @@ private fun AutomationListDestination(
     backStack: NavBackStack<NavKey>,
     slots: DetailSnapshotSlots,
     anchorSessionId: String? = null,
-    initialTab: AutomationFlowTab = AutomationFlowTab.Automation,
 ) {
     val onBack: () -> Unit = { backStack.removeLastOrNull() }
     val onOpenTask: (AutomationTask) -> Unit = { task ->
@@ -116,23 +114,10 @@ private fun AutomationListDestination(
         backStack.add(AutomationTaskRoute(task.id, anchorSessionId))
     }
     val onCreateTask: () -> Unit = { backStack.add(AutomationTaskEditorRoute(anchorSessionId = anchorSessionId)) }
-    if (anchorSessionId == null) {
-        AutomationFlowScreen(
-            initialTab = initialTab,
-            onBack = onBack,
-            onOpenTask = onOpenTask,
-            onCreateTask = onCreateTask,
-            onOpenFlow = { flow ->
-                slots.flow.value = flow
-                backStack.add(FlowDetailRoute(flowId = flow.id))
-            },
-        )
-    } else {
-        AutomationScreen(
-            anchorSessionId = anchorSessionId,
-            onBack = onBack,
-            onOpenTask = onOpenTask,
-            onCreateTask = onCreateTask,
-        )
-    }
+    AutomationScreen(
+        anchorSessionId = anchorSessionId,
+        onBack = onBack,
+        onOpenTask = onOpenTask,
+        onCreateTask = onCreateTask,
+    )
 }

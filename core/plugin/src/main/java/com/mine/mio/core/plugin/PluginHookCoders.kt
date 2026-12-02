@@ -1,13 +1,5 @@
 package com.mine.mio.core.plugin
 
-import com.mine.mio.core.domain.lifecycle.FlowAfterContext
-import com.mine.mio.core.domain.lifecycle.FlowAfterResult
-import com.mine.mio.core.domain.lifecycle.FlowBeforeContext
-import com.mine.mio.core.domain.lifecycle.FlowBeforeResult
-import com.mine.mio.core.domain.lifecycle.FlowNodeAfterContext
-import com.mine.mio.core.domain.lifecycle.FlowNodeAfterResult
-import com.mine.mio.core.domain.lifecycle.FlowNodeBeforeResult
-import com.mine.mio.core.domain.lifecycle.FlowNodeContext
 import com.mine.mio.core.domain.lifecycle.SessionLifecycleInput
 import com.mine.mio.core.domain.lifecycle.TurnAfterContext
 import com.mine.mio.core.domain.lifecycle.TurnAfterResult
@@ -48,7 +40,6 @@ internal object PluginHookCoders {
         put("assistantId", ctx.turn.assistant.id)
         put("assistantName", ctx.turn.assistant.name)
         put("modelId", ctx.turn.modelId)
-        put("runMode", ctx.turn.runMode.name)
         put("isMainSession", ctx.turn.isMainSession)
         put("inputText", textOf(ctx.turn.input))
         put("promptAdditions", buildJsonArray { ctx.accumulatedPromptAdditions.forEach { add(JsonPrimitive(it)) } })
@@ -274,84 +265,6 @@ internal object PluginHookCoders {
         put("source", input.source.name.lowercase())
         put("foldedCount", input.foldedCount)
     }.toString()
-
-    fun encodeFlowBefore(ctx: FlowBeforeContext): String = buildJsonObject {
-        put("runId", ctx.runId)
-        put("sessionId", ctx.sessionId)
-        put("flowId", ctx.graph.id)
-        put("flowName", ctx.graph.name)
-        ctx.userInput?.let { put("userInput", it) }
-    }.toString()
-
-    fun decodeFlowBefore(raw: String?): FlowBeforeResult {
-        val obj = parseObject(raw) ?: return FlowBeforeResult.PASS
-        if (obj.str("action") == "short_circuit") {
-            return FlowBeforeResult.ShortCircuit(obj.str("output") ?: "")
-        }
-        return if ("userInput" in obj) {
-            FlowBeforeResult.Continue(userInput = obj.str("userInput"), overrideInput = true)
-        } else {
-            FlowBeforeResult.PASS
-        }
-    }
-
-    fun encodeFlowNodeBefore(ctx: FlowNodeContext): String = buildJsonObject {
-        put("runId", ctx.runId)
-        put("sessionId", ctx.sessionId)
-        put("flowId", ctx.graph.id)
-        put("nodeId", ctx.node.id)
-        put("nodeName", ctx.node.name)
-        ctx.input?.let { put("input", it) }
-        put("isFinal", ctx.isFinal)
-        put("ledger", buildJsonObject { ctx.ledger.forEach { (k, v) -> put(k, v) } })
-    }.toString()
-
-    fun decodeFlowNodeBefore(raw: String?): FlowNodeBeforeResult {
-        val obj = parseObject(raw) ?: return FlowNodeBeforeResult.PASS
-        if (obj.str("action") == "skip") {
-            return FlowNodeBeforeResult.SkipNode(obj.str("output") ?: "")
-        }
-        return if ("input" in obj) {
-            FlowNodeBeforeResult.Continue(input = obj.str("input"), overrideInput = true)
-        } else {
-            FlowNodeBeforeResult.PASS
-        }
-    }
-
-    fun encodeFlowNodeAfter(ctx: FlowNodeAfterContext): String = buildJsonObject {
-        put("runId", ctx.runId)
-        put("sessionId", ctx.sessionId)
-        put("flowId", ctx.graph.id)
-        put("nodeId", ctx.node.id)
-        put("nodeName", ctx.node.name)
-        ctx.input?.let { put("input", it) }
-        put("output", ctx.output)
-        put("isFinal", ctx.isFinal)
-        ctx.chosenRoute?.let { put("chosenRoute", it) }
-        put("availableRoutes", buildJsonArray { ctx.availableRoutes.forEach { add(JsonPrimitive(it)) } })
-        put("ledger", buildJsonObject { ctx.ledger.forEach { (k, v) -> put(k, v) } })
-    }.toString()
-
-    fun decodeFlowNodeAfter(raw: String?): FlowNodeAfterResult {
-        val obj = parseObject(raw) ?: return FlowNodeAfterResult.PASS
-        val output = obj.str("output")
-        val route = obj.str("overrideRoute")
-        return if (output == null && route == null) FlowNodeAfterResult.PASS else FlowNodeAfterResult(output, route)
-    }
-
-    fun encodeFlowAfter(ctx: FlowAfterContext): String = buildJsonObject {
-        put("runId", ctx.runId)
-        put("sessionId", ctx.sessionId)
-        put("flowId", ctx.graph.id)
-        ctx.userInput?.let { put("userInput", it) }
-        put("finalOutput", ctx.finalOutput)
-        put("ledger", buildJsonObject { ctx.ledger.forEach { (k, v) -> put(k, v) } })
-    }.toString()
-
-    fun decodeFlowAfter(raw: String?): FlowAfterResult {
-        val obj = parseObject(raw) ?: return FlowAfterResult.PASS
-        return obj.str("finalOutput")?.let { FlowAfterResult(finalOutput = it) } ?: FlowAfterResult.PASS
-    }
 
     private fun textOf(parts: List<ChatMessagePart>): String =
         parts.filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content }

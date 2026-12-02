@@ -74,7 +74,7 @@ internal fun renderAssistant(a: Assistant, b: BindingNames): String = buildStrin
     appendLine("· world_book_group_ids: ${a.worldBookGroupIds.ifEmpty { listOf("（无）") }.joinToString(", ")}")
     appendLine("· regex_group_ids: ${a.regexGroupIds.ifEmpty { listOf("（无）") }.joinToString(", ")}")
     appendLine("· compress: model=${a.compressModelId.ifBlank { "（复用聊天模型）" }} mode=${if (a.compressPrecompact) "预压缩" else "触顶压缩"} trigger=${a.compressTriggerPercent}% keep=${a.compressKeepPercent}% ratio=${a.compressRatio}")
-    appendLine("· run_mode: ${a.runMode} · flow_id: ${a.flowId.ifBlank { "（未绑定）" }}")
+    appendLine("· enabled_hooks: ${if (a.enabledHooks.isEmpty()) "（无）" else a.enabledHooks.joinToString(", ")}")
     appendLine("· background: ${a.background.ifBlank { "（空）" }} · gradient: ${a.useGradientBackground} · opacity: ${a.backgroundOpacity}")
     appendLine("【绑定解析】")
     appendLine("· 生效预设: ${b.presetName}${b.presetSource?.let { "（来源 $it）" }.orEmpty()}")

@@ -18,8 +18,8 @@ class VideoBindingTest {
             val resolved = AgentConfigResolver.resolve(parent, AgentConfigSource(AgentConfigScope.ASSISTANT, "assistant"), overrides).values
             assertEquals(simple ?: "legacy", resolved.imageModelId); assertEquals(advanced ?: "profile", resolved.videoProfileId)
             assertEquals(resolved, Json.decodeFromString<SessionConfig>(Json.encodeToString(resolved)))
-            val flow = AgentConfigResolver.forFlowNode(resolved, "preset")
-            assertEquals(resolved.videoProfileId, flow.videoProfileId); assertEquals(resolved.imageModelId, flow.imageModelId)
+            val delegated = AgentConfigResolver.forDelegation(resolved)
+            assertEquals(resolved.videoProfileId, delegated.videoProfileId); assertEquals(resolved.imageModelId, delegated.imageModelId)
         } }
     }
     @Test fun oldSnapshotHasNoAdvancedBinding() {

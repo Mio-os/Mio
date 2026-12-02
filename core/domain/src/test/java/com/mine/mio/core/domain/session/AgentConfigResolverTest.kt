@@ -36,7 +36,7 @@ class AgentConfigResolverTest {
         assertEquals("model-a", resolved.values.chatModelId)
         assertEquals(assistant, resolved.sources["presetId"])
         assertEquals(global, resolved.sources["chatModelId"])
-        assertEquals(AgentConfigScope.BUILTIN, resolved.sources["runMode"]?.scope)
+        assertEquals(AgentConfigScope.BUILTIN, resolved.sources["workenvId"]?.scope)
 
         val updated = AgentConfigResolver.resolve(
             defaults, global, patch("""{"chatModelId":"model-b","presetId":"other","localTools":["web"]}"""),
@@ -88,12 +88,10 @@ class AgentConfigResolverTest {
     }
 
     @Test
-    fun `流程预设清空后沿用当前会话而显式预设继续覆盖`() {
-        val session = SessionConfig(presetId = "session-preset")
-        assertEquals("node-preset", AgentConfigResolver.forFlowNode(session, "node-preset").presetId)
-        assertEquals("session-preset", AgentConfigResolver.forFlowNode(session, "").presetId)
-        val updated = session.copy(presetId = "updated-preset")
-        assertEquals("updated-preset", AgentConfigResolver.forFlowNode(updated, "").presetId)
+    fun `委托配置保留当前会话预设并支持模型覆盖`() {
+        val session = SessionConfig(presetId = "session-preset", chatModelId = "m1")
+        assertEquals("session-preset", AgentConfigResolver.forDelegation(session).presetId)
+        assertEquals("m2", AgentConfigResolver.forDelegation(session, "m2").chatModelId)
     }
 
     private fun patch(json: String) = AgentConfigOverrides(Json.parseToJsonElement(json).jsonObject)

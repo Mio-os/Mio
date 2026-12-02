@@ -1,7 +1,6 @@
 package com.mine.mio.core.server.routes
 
 import com.mine.mio.core.model.AutomationTask
-import com.mine.mio.core.model.FlowGraph
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.TavernPreset
@@ -33,7 +32,7 @@ import kotlinx.coroutines.flow.first
 internal fun Route.installAssetRoutes(services: MioServerServices, eventBus: ServerEventBus) {
     installPromptAssetRoutes(services, eventBus)
     installSkillAndMcpRoutes(services, eventBus)
-    installFlowAndStatsRoutes(services, eventBus)
+    installStatsRoutes(services)
     installAutomationRoutes(services, eventBus)
 }
 
@@ -292,40 +291,7 @@ private fun Route.installSkillAndMcpRoutes(services: MioServerServices, eventBus
     }
 }
 
-private fun Route.installFlowAndStatsRoutes(services: MioServerServices, eventBus: ServerEventBus) {
-    route("/flows") {
-        get {
-            val repo = services.flows ?: return@get call.respondNotImplemented("flows")
-            call.respond(repo.flows.first())
-        }
-        get("/{id}") {
-            val repo = services.flows ?: return@get call.respondNotImplemented("flows")
-            val id = call.requirePathParam("id") ?: return@get
-            val item = repo.getById(id) ?: return@get call.respondNotFound("Flow '$id' not found")
-            call.respond(item)
-        }
-        put("/{id}") {
-            val repo = services.flows ?: return@put call.respondNotImplemented("flows")
-            val id = call.requirePathParam("id") ?: return@put
-            val graph = call.receive<FlowGraph>().copy(id = id)
-            repo.save(graph)
-            eventBus.invalidate(InvalidateScopes.FLOWS, id)
-            call.respond(graph)
-        }
-        delete("/{id}") {
-            val repo = services.flows ?: return@delete call.respondNotImplemented("flows")
-            val id = call.requirePathParam("id") ?: return@delete
-            repo.delete(id)
-            eventBus.invalidate(InvalidateScopes.FLOWS, id)
-            call.respond(BoolResponseDto(true))
-        }
-        get("/executions/{sessionId}") {
-            val repo = services.flowExecutions ?: return@get call.respondNotImplemented("flowExecutions")
-            val sid = call.requirePathParam("sessionId") ?: return@get
-            call.respond(repo.observe(sid).first())
-        }
-    }
-
+private fun Route.installStatsRoutes(services: MioServerServices) {
     route("/stats") {
         get("/usage") {
             val repo = services.usageStats ?: return@get call.respondNotImplemented("usageStats")

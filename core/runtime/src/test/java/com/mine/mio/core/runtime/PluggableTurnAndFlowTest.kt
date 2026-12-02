@@ -1,11 +1,5 @@
 package com.mine.mio.core.runtime
 
-import com.mine.mio.core.agent.orchestrate.TurnModeExecutor
-import com.mine.mio.core.agent.orchestrate.TurnRegenerateContext
-import com.mine.mio.core.agent.orchestrate.TurnSendContext
-import com.mine.mio.core.domain.lifecycle.FlowLifecycleHook
-import com.mine.mio.core.domain.lifecycle.FlowNodeAfterContext
-import com.mine.mio.core.domain.lifecycle.FlowNodeAfterResult
 import com.mine.mio.core.domain.lifecycle.TurnActivity
 import com.mine.mio.core.domain.lifecycle.TurnAfterContext
 import com.mine.mio.core.domain.lifecycle.TurnAfterResult
@@ -18,21 +12,12 @@ import com.mine.mio.core.domain.session.SendChat
 import com.mine.mio.core.domain.session.SendChatResult
 import com.mine.mio.core.kernel.KernelEvent
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.ChatRole
-import com.mine.mio.core.model.FLOW_END
-import com.mine.mio.core.model.FLOW_START
-import com.mine.mio.core.model.FlowEdge
-import com.mine.mio.core.model.FlowGraph
-import com.mine.mio.core.model.FlowNode
-import com.mine.mio.core.model.RunMode
-import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.runtime.AgentRuntimeFactoryTest.Companion.answers
 import com.mine.mio.core.runtime.AgentRuntimeFactoryTest.Companion.parts
 import com.mine.mio.core.runtime.AgentRuntimeFactoryTest.Fixture
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
-import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -77,61 +62,5 @@ class PluggableTurnAndFlowTest {
         val secondRun = requireNotNull(f.queries.awaitRun(second.runId))
         assertEquals(listOf(ChatMessagePart.Text("plain second reply")), f.messages.rows.single { it.id == secondRun.resultMessageId }.parts)
         collector.cancel()
-    }
-
-    @Test
-    fun `pluggable flow hook dynamically redirects flow route in production FlowTurnService`() = runTest {
-        val f = Fixture(backgroundScope, answers("router says alpha [ROUTE:alpha]", "beta answer"))
-        f.graph = FlowGraph(
-            id = "g",
-            name = "BranchFlow",
-            nodes = listOf(FlowNode("router", "Router"), FlowNode("a", "Alpha"), FlowNode("b", "Beta")),
-            edges = listOf(
-                FlowEdge(FLOW_START, "router"),
-                FlowEdge("router", "a", route = "alpha"),
-                FlowEdge("router", "b", route = "beta"),
-                FlowEdge("a", FLOW_END),
-                FlowEdge("b", FLOW_END),
-            ),
-        )
-        f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(
-            config = SessionConfig(chatModelId = "m", runMode = RunMode.FLOW, flowId = "g"),
-        )
-        f.registry.registerFlowHook(object : FlowLifecycleHook {
-            override val id = "plugin.force_beta"
-            override suspend fun afterNode(context: FlowNodeAfterContext) =
-                if (context.node.id == "router") FlowNodeAfterResult(overrideRoute = "beta")
-                else FlowNodeAfterResult.PASS
-        })
-        val send = f.send.send(SendChat("s", NewChat("a", "m"), parts("go"), "req-flow", null)) as SendChatResult.Accepted
-        val run = requireNotNull(f.queries.awaitRun(send.runId))
-        assertEquals(AgentRunView.State.COMPLETED, run.state)
-        assertEquals(parts("beta answer"), f.messages.rows.single { it.id == run.resultMessageId }.parts)
-    }
-
-    @Test
-    fun `TurnModeRegistry allows hot-swapping mode execution strategy without changing TurnPipelines`() = runTest {
-        val f = Fixture(backgroundScope, answers())
-        var customModeCalled = false
-        f.modeRegistry.register(object : TurnModeExecutor {
-            override val mode = RunMode.FREE
-            override suspend fun executeSend(context: TurnSendContext) {
-                customModeCalled = true
-                context.listener.onTurnStart(1)
-                context.listener.stageFinalReply("custom-reply") {
-                    f.messages.appendAssistant(
-                        context.request.sessionId, "custom-reply",
-                        parts("from-plugin-mode"), null, null, null, null, 0L, 1L,
-                    )
-                }
-                context.listener.onCompleted(com.mine.mio.core.agent.AgentRunResult(com.mine.mio.core.agent.AgentStatus.COMPLETED, 1))
-            }
-            override suspend fun executeRegenerate(context: TurnRegenerateContext) = Unit
-        })
-        val send = f.send.send(SendChat("s", NewChat("a", "m"), parts("hi"), "req-mode", null)) as SendChatResult.Accepted
-        val run = requireNotNull(f.queries.awaitRun(send.runId))
-        assertEquals(AgentRunView.State.COMPLETED, run.state)
-        assertTrue(customModeCalled)
-        assertEquals(parts("from-plugin-mode"), f.messages.rows.single { it.id == "custom-reply" }.parts)
     }
 }

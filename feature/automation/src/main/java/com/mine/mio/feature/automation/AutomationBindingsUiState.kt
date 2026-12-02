@@ -1,7 +1,6 @@
 package com.mine.mio.feature.automation
 
 import com.mine.mio.core.model.AutomationTask
-import com.mine.mio.core.model.FlowGraph
 import com.mine.mio.core.model.KnowledgeBase
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.RegexGroup
@@ -28,5 +27,4 @@ internal data class AutomationBindingResources(
     val images: List<ModelInfo> = emptyList(),
     val workspaces: List<WorkEnv> = emptyList(),
     val compressModels: List<ModelInfo> = emptyList(),
-    val flows: List<FlowGraph> = emptyList(),
 )

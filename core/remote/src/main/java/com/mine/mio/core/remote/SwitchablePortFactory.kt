@@ -190,8 +190,6 @@ internal class SwitchableMioClient(
     )
 
     override val automation: MioAutomationPorts = MioAutomationPorts(
-        flows = router.switchablePort { it.automation.flows },
-        flowExecutions = router.switchablePort { it.automation.flowExecutions },
         automations = router.switchablePort { it.automation.automations },
         manualAutomation = router.switchablePort { it.automation.manualAutomation },
         resultNotices = router.switchablePort { it.automation.resultNotices },

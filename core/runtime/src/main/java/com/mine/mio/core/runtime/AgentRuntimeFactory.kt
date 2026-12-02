@@ -6,7 +6,6 @@ import com.mine.mio.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.mio.core.agent.orchestrate.ReplyCommitter
 import com.mine.mio.core.agent.orchestrate.SendTurnPipeline
 import com.mine.mio.core.agent.orchestrate.SubagentTurnRunner
-import com.mine.mio.core.agent.orchestrate.TurnModeRegistry
 import com.mine.mio.core.agent.orchestrate.TurnPipelines
 import com.mine.mio.core.agent.orchestrate.generationErrorText
 import com.mine.mio.core.agent.orchestrate.hookAuditSink
@@ -19,8 +18,6 @@ import com.mine.mio.core.domain.lifecycle.TurnLifecycleHook
 import com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.AutomationRepository
-import com.mine.mio.core.domain.repository.FlowExecutionRepository
-import com.mine.mio.core.domain.repository.FlowRepository
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.PresetRepository
@@ -29,8 +26,6 @@ import com.mine.mio.core.domain.session.ContextBudget
 import com.mine.mio.core.domain.session.SessionTaskResolver
 import com.mine.mio.core.domain.session.SessionTurnResult
 import com.mine.mio.core.domain.session.SubagentSettlement
-import com.mine.mio.core.flow.execution.FlowTaskLive
-import com.mine.mio.core.flow.execution.FlowTurnService
 import com.mine.mio.core.kernel.AgentKernel
 import com.mine.mio.core.kernel.KernelHostConfig
 import com.mine.mio.core.kernel.KernelStore
@@ -52,9 +47,6 @@ class AgentRuntimeFactory(
     private val assistants: AssistantRepository,
     private val messages: MessageRepository,
     private val models: ModelRepository,
-    private val flowRepo: FlowRepository,
-    private val flowExecutions: FlowExecutionRepository,
-    private val flowLive: FlowTaskLive,
     private val resolver: SessionTaskResolver,
     private val budget: ContextBudget,
     private val recorder: SessionRecorder,
@@ -64,7 +56,6 @@ class AgentRuntimeFactory(
     private val timeline: RuntimeTimeline,
     private val greetings: com.mine.mio.core.domain.greeting.GreetingSeeder,
     private val pipelineRegistry: TurnPipelineRegistry? = null,
-    private val modeRegistry: TurnModeRegistry? = null,
     private val harnessContext: com.mine.mio.core.domain.harness.HarnessContext? = null,
 ) {
     fun create(
@@ -125,13 +116,6 @@ class AgentRuntimeFactory(
             nextId = ::nextId, reload = { timeline.changed(it) }, errorText = ::generationErrorText,
             automationTasks = automationTasks, automationPresets = presets,
         )
-        val flow = FlowTurnService(
-            { generation }, sessions, models, messages, flowRepo,
-            executions = flowExecutions, flowLive = flowLive,
-            onCompletedReply = { sid, reply, parts, source, ctx -> completed(sid, reply, parts, source, ctx) },
-            onTimelineChanged = { timeline.changed(it) }, recorder = recorder,
-            pipelineRegistry = committedRegistry,
-        )
         kernel.attachHost(
             config = KernelHostConfig(
                 createSession = { id ->
@@ -162,11 +146,10 @@ class AgentRuntimeFactory(
                 getTimeline = { messages.getTimeline(it).messages },
             ),
             executor = TurnPipelines(
-                sendPipeline = send, flowPort = flow, headless = subagent, runner = { generation },
+                sendPipeline = send, headless = subagent, runner = { generation },
                 presenter = committer, sessionRepo = sessions, resolver = resolver, messageRepo = messages,
                 reload = { timeline.changed(it) }, errorText = ::generationErrorText, onFailure = { _, _ -> },
                 prepareUser = com.mine.mio.core.agent.orchestrate.UserTurnPreparation(messages, sessions, budget, greetings, timeline::changed),
-                modeRegistry = modeRegistry,
                 harnessEvents = harnessContext?.events,
             ),
             sessionRecorder = recorder,

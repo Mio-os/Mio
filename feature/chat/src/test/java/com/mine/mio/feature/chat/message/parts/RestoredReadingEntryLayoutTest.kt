@@ -18,9 +18,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.FlowExecution
-import com.mine.mio.core.model.FlowExecutionStatus
-import com.mine.mio.core.model.FlowGraph
 import com.mine.mio.feature.chat.A2uiActionBus
 import com.mine.mio.feature.chat.message.FollowState
 import com.mine.mio.feature.chat.message.ListAnchor
@@ -40,14 +37,6 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class RestoredReadingEntryLayoutTest {
     @get:Rule val compose = createComposeRule()
-
-    @Test fun restoredExpandedFlowDoesNotOverrideANewerExplicitReturn() {
-        val run = FlowExecution(
-            "flow", "session", "reply", FlowGraph(), "input", 0,
-            status = FlowExecutionStatus.FAILED, error = "RESTORED_FLOW_DETAIL",
-        )
-        assertRestoredEntry("RESTORED_FLOW_DETAIL") { FlowProcessRow(run) }
-    }
 
     @Test fun restoredExpandedA2uiFallbackDoesNotOverrideANewerExplicitReturn() {
         val raw = "<a2ui-json>RESTORED_A2UI_SOURCE</a2ui-json>"

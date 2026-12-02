@@ -56,9 +56,6 @@ class SessionConfigAccess(
         it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(id, keepLast = true), regexEnabled = true)
     }
     suspend fun clearRegex(owner: SessionConfigOwner) = update(owner) { it.copy(regexGroupIds = emptyList()) }
-    suspend fun setRunMode(owner: SessionConfigOwner, mode: com.mine.mio.core.model.RunMode) =
-        update(owner) { it.withRunMode(mode) }
-    suspend fun setFlow(owner: SessionConfigOwner, id: String) = update(owner) { it.withFlowId(id) }
     suspend fun setCompressModel(owner: SessionConfigOwner, id: String) = update(owner) { it.withCompressModel(id) }
     suspend fun setCompressPrecompact(owner: SessionConfigOwner, precompact: Boolean) =
         update(owner) { it.withCompressPrecompact(precompact) }

@@ -6,7 +6,6 @@ import com.mine.mio.core.model.AgentConfigSource
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.ConfigScope
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.SessionConfig
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
@@ -21,11 +20,10 @@ class SessionConfigRoundTripTest {
         val origin = AgentConfigSource(AgentConfigScope.ASSISTANT, "a")
         val row = configRow(ConfigScope.SESSION, "s").freeze(base, origin, 1)
         val legacy = row.copy(
-            baselineJson = row.baselineJson!!.replaceFirst("{", """{"runInterventions":[{"phase":"BEFORE_MAIN","steps":[]}],"""),
-            overridesJson = """{"runInterventions":[],"chatModelId":"m2"}""",
+            baselineJson = row.baselineJson!!.replaceFirst("{", """{"runMode":"FLOW","flowId":"legacy-flow","runInterventions":[{"phase":"BEFORE_MAIN","steps":[]}],"""),
+            overridesJson = """{"runInterventions":[],"runMode":"FLOW","flowId":"x","chatModelId":"m2"}""",
         )
         assertEquals("m2", legacy.toSessionConfig().chatModelId)
-        assertEquals(RunMode.FREE, AgentConfigResolver.forDelegation(base.values.copy(runMode = RunMode.FLOW)).runMode)
     }
 
     @Test
@@ -46,8 +44,7 @@ class SessionConfigRoundTripTest {
         assertEquals("kb1", c.knowledgeBaseId)
         assertEquals("we1", c.workenvId)
         assertEquals("im1", c.imageModelId)
-        assertEquals(RunMode.FLOW, c.runMode, "#65：执行模式必须进快照列")
-        assertEquals("flow1", c.flowId, "#65：流程图软引用必须进快照列")
+        assertEquals(listOf("p1:pre", "p2:post"), c.enabledHooks)
     }
 
     // 同批列防串位：config 在场不挤错 model_id / parent_session_id / 出生锚
@@ -101,7 +98,8 @@ class SessionConfigRoundTripTest {
         val bound = fullConfig()
         val cleared = bound.copy(
             presetId = "", worldBookGroupIds = emptyList(), regexGroupIds = emptyList(),
-            imageModelId = "", compressModelId = "", flowId = "", knowledgeBaseId = "", workenvId = "",
+            imageModelId = "", compressModelId = "", knowledgeBaseId = "", workenvId = "",
+            enabledHooks = emptyList(),
         )
         val global = configRow(ConfigScope.GLOBAL, "").patch(defaults.values, bound).patch(bound, cleared)
         val inherited = defaults.copy(values = bound)
@@ -134,8 +132,7 @@ class SessionConfigRoundTripTest {
         assertEquals("kb1", config.knowledgeBaseId)
         assertEquals("we1", config.workenvId)
         assertEquals("im1", config.imageModelId)
-        assertEquals(RunMode.FLOW, config.runMode, "of() 漏执行模式 = 快照制被打穿（D5 铁律键）")
-        assertEquals("flow1", config.flowId, "of() 漏流程图引用 = 绑定静默丢失")
+        assertEquals(listOf("p1:pre", "p2:post"), config.enabledHooks)
     }
 
     // 定型 = 整包拷贝：助手后来的变化与快照无关
@@ -165,8 +162,7 @@ class SessionConfigRoundTripTest {
         knowledgeBaseId = "kb1",
         workenvId = "we1",
         imageModelId = "im1",
-        runMode = RunMode.FLOW,
-        flowId = "flow1",
+        enabledHooks = listOf("p1:pre", "p2:post"),
     )
 
     private fun fullAssistant() = Assistant(
@@ -187,8 +183,7 @@ class SessionConfigRoundTripTest {
         knowledgeBaseId = "kb1",
         workenvId = "we1",
         imageModelId = "im1",
-        runMode = RunMode.FLOW,
-        flowId = "flow1",
+        enabledHooks = listOf("p1:pre", "p2:post"),
     )
 
     private fun session(config: SessionConfig?) = ChatSession(

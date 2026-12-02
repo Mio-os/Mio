@@ -9,8 +9,6 @@ import com.mine.mio.core.domain.repository.AttachmentRepository
 import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.DaylightRepository
-import com.mine.mio.core.domain.repository.FlowExecutionRepository
-import com.mine.mio.core.domain.repository.FlowRepository
 import com.mine.mio.core.domain.repository.McpServerRepository
 import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.domain.repository.MessageRepository
@@ -51,8 +49,6 @@ import com.mine.mio.core.repository.AssistantRepositoryImpl
 import com.mine.mio.core.repository.AttachmentRepositoryImpl
 import com.mine.mio.core.repository.AutomationRepositoryImpl
 import com.mine.mio.core.repository.ConfigRepositoryImpl
-import com.mine.mio.core.repository.FlowExecutionRepositoryImpl
-import com.mine.mio.core.repository.FlowRepositoryImpl
 import com.mine.mio.core.repository.McpServerRepositoryImpl
 import com.mine.mio.core.repository.MediaRepositoryImpl
 import com.mine.mio.core.repository.MessageRepositoryImpl
@@ -339,12 +335,6 @@ fun repositoryCoreModule(
         VoiceProfilesRepositoryImpl(get(), get(), get(), RoomTransactionRunner(get()))
     }
     single<VoiceProfilesRepository> { get<VoiceProfilesRepository>(named("local_backend")) }
-    single { FlowRepositoryImpl(get()) }
-    single<FlowRepository>(named("local_backend")) { get<FlowRepositoryImpl>() }
-    single<FlowRepository> { get<FlowRepositoryImpl>() }
-    single { FlowExecutionRepositoryImpl(get(), get()) }
-    single<FlowExecutionRepository>(named("local_backend")) { get<FlowExecutionRepositoryImpl>() }
-    single<FlowExecutionRepository> { get<FlowExecutionRepositoryImpl>() }
     single { FileSessionLogSource(File(paths().filesDir, "session-log")) }
     single<SessionLogSource>(named("local_backend")) { get<FileSessionLogSource>() }
     single<SessionLogSource> { get<FileSessionLogSource>() }

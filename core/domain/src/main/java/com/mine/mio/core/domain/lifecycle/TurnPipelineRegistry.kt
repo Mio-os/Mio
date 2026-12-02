@@ -23,7 +23,6 @@ fun interface HookRegistration {
 class TurnPipelineRegistry {
     private val seq = AtomicLong(0L)
     private val turnEntries = CopyOnWriteArrayList<Entry<TurnLifecycleHook>>()
-    private val flowEntries = CopyOnWriteArrayList<Entry<FlowLifecycleHook>>()
     private val stepEntries = CopyOnWriteArrayList<Entry<AgentHook>>()
     private val sessionEntries = CopyOnWriteArrayList<Entry<SessionLifecycleHook>>()
     private val subagentEntries = CopyOnWriteArrayList<Entry<SubagentLifecycleHook>>()
@@ -60,13 +59,6 @@ class TurnPipelineRegistry {
         turnEntries.removeIf { it.id == hook.id && it.scope == scope }
         turnEntries.add(entry)
         return HookRegistration { turnEntries.remove(entry) }
-    }
-
-    fun registerFlowHook(hook: FlowLifecycleHook, scope: HookScope = HookScope.Global): HookRegistration {
-        val entry = Entry(seq.incrementAndGet(), hook.id, hook.priority, scope, hook)
-        flowEntries.removeIf { it.id == hook.id && it.scope == scope }
-        flowEntries.add(entry)
-        return HookRegistration { flowEntries.remove(entry) }
     }
 
     fun registerStepHook(
@@ -148,7 +140,6 @@ class TurnPipelineRegistry {
         if (scope == HookScope.Global) return
         if (scope is HookScope.Session) pendingSessionContexts.remove(scope.sessionId)
         turnEntries.removeIf { it.scope == scope }
-        flowEntries.removeIf { it.scope == scope }
         stepEntries.removeIf { it.scope == scope }
         sessionEntries.removeIf { it.scope == scope }
         subagentEntries.removeIf { it.scope == scope }
@@ -174,9 +165,6 @@ class TurnPipelineRegistry {
         runId: String? = null,
         enabledHooks: List<String> = emptyList(),
     ): List<TurnLifecycleHook> = turnEntries.select(sessionId, assistantId, runId, enabledHooks)
-
-    fun flowHooks(sessionId: String? = null, runId: String? = null): List<FlowLifecycleHook> =
-        flowEntries.select(sessionId = sessionId, runId = runId)
 
     fun stepHooks(
         sessionId: String? = null,
@@ -204,12 +192,6 @@ class TurnPipelineRegistry {
         enabledHooks: List<String> = emptyList(),
         onRecord: (HookExecutionRecord) -> Unit = {},
     ): TurnLifecyclePipeline = TurnLifecyclePipeline(turnHooks(sessionId, assistantId, runId, enabledHooks), onRecord)
-
-    fun flowPipeline(
-        sessionId: String? = null,
-        runId: String? = null,
-        onRecord: (HookExecutionRecord) -> Unit = {},
-    ): FlowLifecyclePipeline = FlowLifecyclePipeline(flowHooks(sessionId, runId), onRecord)
 
     fun sessionPipeline(
         sessionId: String,

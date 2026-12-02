@@ -5,7 +5,6 @@ import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.RunContext
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.log.MineLog
@@ -28,7 +27,6 @@ data class TurnLifecycleContext(
     val identity: TurnIdentity,
     val assistant: Assistant,
     val config: SessionConfig,
-    val runMode: RunMode,
     val input: List<ChatMessagePart>,
     val modelId: String = config.chatModelId,
     val isMainSession: Boolean = true,

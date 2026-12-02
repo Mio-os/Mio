@@ -12,6 +12,8 @@
 
 当前已落地 **Android 客户端（`:app` + `platform/android/*` + `feature/*`）** 与 **Linux / Windows 无头服务端（`:server` / `mio-server` + `core:assembly` `DesktopNodeRuntime`）**，通过 `MioClient` 单总插座与跨端 HTTP/SSE 协议协同，后续 Windows / Linux / macOS 等多端客户端共享同一套 `core/*` 纯 JVM / KMP 内核与 `client/*` 表现层。
 
+- **跨平台共生铁律：将 Android 视为受限版 Linux，纯 JVM / KMP 真核 `core/*` 100% 逻辑共用**。所有编排原语、生命周期钩子、插件沙箱桥接、工具协议与持久化迁移全部沉淀在纯 JVM / KMP `core/*` 层（Android 与 Linux/Windows 共享同一份业务实现，仅宿主机进程/文件系统/V8 沙箱载体通过 `platform/<os>/*` 窄插头注入）；绝不为单平台另起私有流程或分叉逻辑。
+
 - **触吾之所触**。把用户可接触并愿意交给 Agent 的环境接入运行时，例如工作区、知识库、宿主机与设备能力。
 - **及吾之所及**。Agent 按用户目标组合工具，在交付的范围内持续执行，读取结果、决定下一步并交付成果。宿主机平台赋予的能力是技术前提，用户交付的资源和动作范围是执行依据。
 
@@ -41,10 +43,10 @@
 
 ```
 Mio/
-├── core/               # ① 无头共享内核 = Server 真核（26 模块，100% 纯 JVM / KMP，零 Android、零 UI、零 DataStore）
+├── core/               # ① 无头共享内核 = Server 真核（25 模块，100% 纯 JVM / KMP，零 Android、零 UI、零 DataStore）
 │   ├── model / comfy / domain / server-api           # 契约插座层（领域模型、端口接口、跨端 HTTP/SSE 协议）
 │   ├── database / knowledge / memory / session / backup / network / repository  # 持久化与纯业务仓储
-│   ├── a2ui / agent / kernel / runtime / flow / automation                      # Agent 执行内核
+│   ├── a2ui / agent / kernel / runtime / automation                             # Agent 执行内核（单主循环 + 全生命周期钩子）
 │   ├── tools / workenv / device / plugin / skill / browser-core                 # 跨平台能力引擎
 │   └── server / remote / assembly                                               # 传输插头与内核总装配
 ├── client/             # ② 跨 feature 共享 UI 与端侧表现层（10 模块，Server 绝对禁止依赖）
@@ -54,7 +56,7 @@ Mio/
 │   └── android/        # ③ Android 宿主机平台适配插头（8 模块，Windows/Linux 各自另开兄弟目录）
 │       └── repository-android / tools-android / knowledge-android / plugin-android
 │           workenv-android / browser / mobile / audio
-├── feature/            # ④ Android 业务页面（27 模块，只插 core 契约 + client，禁止 feature 间互依赖）
+├── feature/            # ④ Android 业务页面（26 模块，只插 core 契约 + client，禁止 feature 间互依赖）
 ├── app/                # ⑤ Android 可执行宿主薄壳（装配单进程直通插头 或 :mio_server 双进程插头）
 └── server/             # ⑥ 独立无头服务端发行壳（mio-server，只依赖 core/，0 字节 UI/Android/DataStore）
 ```
@@ -73,7 +75,6 @@ Mio/
 | `core:agent` | Agent 主循环：回合/步/工具状态机 + AgentInbox + AgentPorts 五端口（见 §13） | 碰 Room/Android、实现方在 request 内自行落事件 |
 | `core:runtime` | 进程级执行工厂、命令与查询、人工交互、会话变更、后台回投（纯 JVM，零 Android） | 依赖 Android、app、任意 feature、Activity 或 Compose |
 | `core:kernel` | 运行调度壳：提交/排队/取消/observe/运行态落盘恢复，执行体经 TurnExecutor 装配（见 §14） | 认识任何业务端口、碰 Android |
-| `core:flow` | 流程引擎：FlowGraph DAG 链调度（FlowEngine/Validator/Normalizer），节点协作与历史取段经宿主注入接口 | 碰 Android/UI、绕过 FlowGraphValidator 直跑 |
 | `platform:android:audio` | Android 录音、WAV 封装、音频文件解码、ASR/TTS 交互及播放响度。通过域服务复用语音配置与合成。 | 持有界面与 Agent 任务状态 |
 | `client:pets-core` | 纯 JVM（`kotlin.jvm` + `java-library`，零 Android/Compose 依赖）桌宠动画包协议与 2D 引擎：`mio-pet-v1` / Codex `pet.json` 自动识别、ZIP 解包、文件仓库、泛型帧模型、2D 物理与三层行为状态机、纯 JVM 帧会话时钟。 | 碰 Android/Bitmap/View/Compose、放 UI |
 | `core:automation` | 自动化引擎（纯 JVM，零 Android）：处理任务启停、触发来源和派发，记录运行结果；系统任务经 TaskRunner 接入 | 碰 Android、放 UI、在编排器内实现任务业务 |
@@ -143,8 +144,7 @@ core:network ──→ core:model + core:domain  （纯 JVM：实现接口 + 用
 core:session ──→ core:model + core:domain  （实现会话日志：写口/读口；Kotlin JVM 零 Android，见 §12）
 core:agent ──→ core:model + core:domain + core:session + core:a2ui （主循环状态机 + 端口；纯 JVM，见 §13）
 core:kernel ──→ core:model + core:domain + core:session + core:agent （run 级调度壳：会话串行/跨会话并行/取消/observe；纯 JVM，见 §14）
-core:runtime ──→ core:model + core:domain + core:session + core:agent + core:kernel + core:flow （纯 JVM，无 Android 依赖）
-core:flow ──→ core:model + core:agent （流程引擎：DAG 链调度，节点协作与历史取段经 FlowCollabRunner/FlowHistorySource 宿主注入）
+core:runtime ──→ core:model + core:domain + core:session + core:agent + core:kernel （纯 JVM，无 Android 依赖）
 feature:pets ──→ platform:android:audio + client:pets-core （语音、纯 JVM 桌宠动画包协议与行为引擎；会话和绑定通过 domain 端口）
 client:pets-core ──→ core:model （纯 JVM 零 Android/Compose 依赖；Android 与桌面 JVM 宿主共用动画包与状态机）
 platform:android:audio ──→ core:model + core:domain （音频设备、语音控制器及播放响度）
@@ -223,13 +223,13 @@ feature/<name>/
     └── res/values/strings.xml    # 本模块文案（R 命名空间隔离，每模块一份）
 ```
 
-功能模块（以 `settings.gradle.kts` 为准，当前 27 个）：`chat` / `browser` / `settings` / `imagegen` / `videogen` / `creation` / `provider` / `assistant` / `datadetails` / `datamanage` / `tools` / `netcapture` / `logcat` / `preset` / `worldbook` / `regex` / `userprofile` / `knowledge` / `memory` / `skill` / `home` / `pets` / `workenv` / `globalconfig` / `flow` / `voice` / `automation`。
+功能模块（以 `settings.gradle.kts` 为准，当前 26 个）：`chat` / `browser` / `settings` / `imagegen` / `videogen` / `creation` / `provider` / `assistant` / `datadetails` / `datamanage` / `tools` / `netcapture` / `logcat` / `preset` / `worldbook` / `regex` / `userprofile` / `knowledge` / `memory` / `skill` / `home` / `pets` / `workenv` / `globalconfig` / `voice` / `automation`。
 
 依赖方向 `feature/* → core:domain + core:model + client:designsystem`，**禁止 feature → app、禁止 feature 间互依赖**。
 
 ### 3.1 运行时与聊天入口
 
-`AgentRuntimeFactory` 创建进程级 `AgentKernel`，装配 `TurnPipelines`（经 `TurnModeRegistry` 解析 `FREE`/`FLOW` 或扩展执行模式）、`TurnPipelineRegistry`（按 `HookScope` 四级作用域 `Global`/`Assistant`/`Session`/`Run` 动态托管轮次级 `TurnLifecycleHook`、流程级 `FlowLifecycleHook`、步/工具级 `AgentHook` 与会话/压缩级 `SessionLifecycleHook`，并在运行收尾与删会话时自动回收）、`ReplyCommitter`、FLOW、子代理和运行日志。生产 Koin 定义位于 `app/di/AgentRuntimeModule.kt` 与 `server/.../HeadlessRuntimeModule.kt`。冷启动先恢复账本，再对账交叉会话投递、启动后台回投和时间扫描。AppFunctions、debug、主聊天和子页共用该运行时。冷启动按主库运行终态对账，将尚未提交终态的在途运行记为中断。
+`AgentRuntimeFactory` 创建进程级 `AgentKernel`，装配单一主循环 `TurnPipelines`、`TurnPipelineRegistry`（按五级作用域 `Global`/`Assistant`/`Session`/`Run`/`OptIn(key, pluginId)` 动态托管轮次级 `TurnLifecycleHook`、子代理级 `SubagentLifecycleHook`、步/工具/请求级 `AgentHook` 与会话/压缩级 `SessionLifecycleHook`，支持 `enabledHooks` 按助手/会话按需挂载与排序，并在运行收尾与删会话时自动回收）、`ReplyCommitter`、子代理和运行日志。JS 沙箱插件在 Android 与 Linux/Windows 共用同一套生产级编排原语：`mio.llm.complete`（`PRIVACY`，轻量无会话模型调用）、`mio.agent.runTask`（`HIGH_RISK`，隔离受限小 `AgentLoop` 含最大深度=1 防递归、默认 60s/上限 120s 超时取消继承、最小工具授权且禁 `agent` 组）、`mio.turn.reportActivity`（实时进度广播）、全量生命周期锚点（含 `subagent.start/end`、`request.after`、`compact.error`、`turn.settled`）及 `HookExecutionRecord` 经 `KernelEvent.HookExecuted` → `ServerEvent.HookExecuted` SSE 全端投影；旧流程图模块（`core:flow` / `feature:flow` / `RunMode.FLOW`）已整体退役。生产 Koin 装配单一真相归 `core:assembly`（Android 经 `app/di/AgentRuntimeModule.kt`、桌面/服务端经 `DesktopNodeAssembly` 接入）。冷启动先恢复账本，再对账交叉会话投递、启动后台回投和时间扫描。AppFunctions、debug、主聊天和子页共用该运行时。冷启动按主库运行终态对账，将尚未提交终态的在途运行记为中断。
 
 聊天宿主持有当前选择、草稿、驻留时间线和渲染投影。受信任的 UI 适配器调用 `SessionSendCommands`、`AgentCommands`、`AgentPresentation` 和 `AgentInteractions`。非 UI 调用方使用 `AgentCommands.submitExternal` 和 `AgentQueries`；额外交互能力仅由可信宿主授予。恢复、发送占用、配置有效性、消息持久化、后台回报和业务清理由逻辑层拥有。Gradle `agentBoundaryGate` 检查 runtime 编译依赖闭包和所有功能模块的执行类禁入。
 
@@ -299,12 +299,12 @@ core/domain/src/main/java/com/mine/mio/core/domain/
 ```
 core/database/src/commonMain/kotlin/com/mine/mio/core/database/
 ├── db/
-│   ├── MioDatabase.kt        # 核心业务主库 `mio.db`（Beta 1 基线 `version = 1`，22 表，全列 snake_case）
-│   ├── RuntimeLogDatabase.kt # 运行轨迹独立桶 `runtime.db`（3 表：`flow_execution` / `flow_event`〔FK 级联〕/ `automation_runs`）
+│   ├── MioDatabase.kt        # 核心业务主库 `mio.db`（`version = 2`，21 表，全列 snake_case；`MIO_MIGRATION_1_2` 正式移除旧 `flow` 表）
+│   ├── RuntimeLogDatabase.kt # 运行轨迹独立桶 `runtime.db`（`version = 2`，1 表：`automation_runs`；`RUNTIME_MIGRATION_1_2` 正式移除旧 `flow_event` / `flow_execution`）
 │   ├── UsageDatabase.kt      # 持久化用量账本 `usage.db`（2 表：`daily_usage` / `usage_node_meta`，无外键不随删会话清零）
 │   ├── VideoTaskTable.kt     # `video_task` 实体与 DAO（已并入 `mio.db`）
 │   └── SqlitePragmas.kt      # 统一连接调优（`foreign_keys=ON` / `WAL` / `synchronous=NORMAL` / `busy_timeout=5000`）
-├── entity/                   # 核心业务实体：Provider / Model / Assistant / Session / SessionPermission / AgentConfig / Message（线性槽位 + ≤120 字 preview + receipt_placement + 可空 stats_json）/ MessagePart（纯内容分片，零隐藏元数据）/ McpServer / Preset / PresetEntry / WorldBook / WorldBookEntry / RegexGroup / RegexScript / Flow / AutomationTask / AutomationRoundCursor / RunTerminal / MediaProfile / ServerSetting
+├── entity/                   # 核心业务实体：Provider / Model / Assistant / Session / SessionPermission / AgentConfig / Message（线性槽位 + ≤120 字 preview + receipt_placement + 可空 stats_json）/ MessagePart（纯内容分片，零隐藏元数据）/ McpServer / Preset / PresetEntry / WorldBook / WorldBookEntry / RegexGroup / RegexScript / AutomationTask / AutomationRoundCursor / RunTerminal / MediaProfile / ServerSetting
 ├── dao/                      # 对应 DAO 集合
 └── di/                       # DatabaseModule / DatabaseAndroidModule / DatabaseJvmModule
 ```
@@ -313,7 +313,7 @@ core/database/src/commonMain/kotlin/com/mine/mio/core/database/
 
 - **Beta 1（`0.0.1-beta.1`）为正式第一版基线**：全 5 个 Room 数据库（核心业务四库 `mio.db` / `usage.db` / `knowledge.db` / `memory.db` + 运行轨迹日志库 `runtime.db`，均启用 `foreign_keys=ON`、`WAL`、`synchronous=NORMAL`、`busy_timeout=5000`）全部重置为 `version = 1` 并开启 `exportSchema = true`，导出首份基线 `1.json` 归档于对应模块 `schemas/` 目录；原 `video.db` 并入 `mio.db`，原 `flow-execution.db` 与 `automation_runs` 收拢进 `runtime.db`（自动裁剪、默认不进热备份）。
 - **不兼容早期 Alpha/预览版数据**：此前所有预览期旧列、旧回填、旧迁移代码已彻底清空；用户清空旧预览数据后从 Beta 1 干净起步。
-- **Beta 2 起严格执行正式迁移**：全部数据库已移除 `fallbackToDestructiveMigration`，今后任何 schema 变更必须递增版本号、编写并单测对应 `Migration(old, new)`，确保 Beta 2+ 平滑兼容 Beta 1 用户数据。
+- **Beta 2 起严格执行正式迁移**：全部数据库已移除 `fallbackToDestructiveMigration`，今后任何 schema 变更必须递增版本号、编写并单测对应 `Migration(old, new)`，确保 Beta 2+ 平滑兼容 Beta 1 用户数据（首个正式迁移已落地：`MioDatabase` 与 `RuntimeLogDatabase` `v1 → v2` 退役旧流程表，导出 `2.json` 并经 `DatabaseMigrationTest` 验证平滑无损升级）。
 
 ### 5.2 `client:datastore`（纯客户端契约与本机 UI 偏好 DataStore，包名 `com.mine.mio.core.datastore`）
 
@@ -405,7 +405,7 @@ core/repository/src/main/java/com/mine/mio/core/repository/
 
 ## 6. 包结构：横向共享（`core:model` / `client:designsystem`）
 
-> 三领地模块清单以 `settings.gradle.kts` 为准（防漂移）：**领地 1 `core/*`**（26 个 100% 纯 JVM / KMP 无头真核：`model` / `comfy` / `domain` / `server-api` / `a2ui` / `database` / `knowledge` / `memory` / `session` / `backup` / `network` / `repository` / `agent` / `kernel` / `runtime` / `flow` / `automation` / `tools` / `workenv` / `device` / `plugin` / `skill` / `browser-core` / `server` / `remote` / `assembly`）；**领地 2 `client/*`**（10 个跨 feature 表现层与端侧偏好模块：`designsystem` / `renderengine` / `contentui` / `editor` / `mediaview` / `websandbox` / `comfyeditor` / `highlight` / `pets-core` / `datastore`）；**领地 3 `platform/android/*`**（8 个 Android 宿主机适配插头：`repository-android` / `tools-android` / `knowledge-android` / `plugin-android` / `workenv-android` / `browser` / `mobile` / `audio`，Windows/Linux 各自另开兄弟目录）。
+> 三领地模块清单以 `settings.gradle.kts` 为准（防漂移）：**领地 1 `core/*`**（25 个 100% 纯 JVM / KMP 无头真核：`model` / `comfy` / `domain` / `server-api` / `a2ui` / `database` / `knowledge` / `memory` / `session` / `backup` / `network` / `repository` / `agent` / `kernel` / `runtime` / `automation` / `tools` / `workenv` / `device` / `plugin` / `skill` / `browser-core` / `server` / `remote` / `assembly`）；**领地 2 `client/*`**（10 个跨 feature 表现层与端侧偏好模块：`designsystem` / `renderengine` / `contentui` / `editor` / `mediaview` / `websandbox` / `comfyeditor` / `highlight` / `pets-core` / `datastore`）；**领地 3 `platform/android/*`**（8 个 Android 宿主机适配插头：`repository-android` / `tools-android` / `knowledge-android` / `plugin-android` / `workenv-android` / `browser` / `mobile` / `audio`，Windows/Linux 各自另开兄弟目录）。
 
 ### 6.1 `core:model` — 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 
@@ -495,7 +495,7 @@ core/knowledge/src/main/java/com/mine/mio/core/knowledge/
 
 ## 10. 一句话总结
 
-**双发行壳（`:app` Android 客户端 + `:server` `mio-server` 无头服务端）+ 三领地——领地 1 `core/*`（26 个 100% 纯 JVM/KMP 无头共享真核，零 Android/UI/DataStore）+ 领地 2 `client/*`（10 个跨端表现层与端侧偏好模块，Server 禁止依赖）+ 领地 3 `platform/<os>/*`（当前 `platform/android/*` 8 个宿主机适配插头，Windows/Linux 各自另开兄弟目录）+ `feature/*`（27 个 Android 业务页模块）——模块清单以 `settings.gradle.kts` 为准（防漂移）；依赖单向严守 `architectureBoundaryGate`（`core/*` 与 `:server` 零 `client/*`/`platform/*`/`feature/*` 污染、`feature/*` 零互依赖）；每 feature 自持路由与 `strings.xml`；资源进 `res/` 且带前缀；组件按"两次法则"决定归属。**
+**双发行壳（`:app` Android 客户端 + `:server` `mio-server` 无头服务端）+ 三领地——领地 1 `core/*`（25 个 100% 纯 JVM/KMP 无头共享真核，零 Android/UI/DataStore）+ 领地 2 `client/*`（10 个跨端表现层与端侧偏好模块，Server 禁止依赖）+ 领地 3 `platform/<os>/*`（当前 `platform/android/*` 8 个宿主机适配插头，Windows/Linux 各自另开兄弟目录）+ `feature/*`（26 个 Android 业务页模块）——模块清单以 `settings.gradle.kts` 为准（防漂移）；依赖单向严守 `architectureBoundaryGate`（`core/*` 与 `:server` 零 `client/*`/`platform/*`/`feature/*` 污染、`feature/*` 零互依赖）；每 feature 自持路由与 `strings.xml`；资源进 `res/` 且带前缀；组件按"两次法则"决定归属。**
 
 ---
 

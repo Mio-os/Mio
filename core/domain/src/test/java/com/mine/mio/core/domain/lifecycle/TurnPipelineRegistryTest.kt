@@ -5,13 +5,7 @@ import com.mine.mio.core.domain.tool.PreStepDecision
 import com.mine.mio.core.domain.tool.TurnIdentity
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.FlowEdge
-import com.mine.mio.core.model.FlowGraph
-import com.mine.mio.core.model.FlowNode
-import com.mine.mio.core.model.FLOW_END
-import com.mine.mio.core.model.FLOW_START
 import com.mine.mio.core.model.PromptMessage
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.SessionConfig
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -27,7 +21,6 @@ class TurnPipelineRegistryTest {
         identity = TurnIdentity("s1", "m1"),
         assistant = Assistant("a1", "Bot", "", "model1"),
         config = SessionConfig(chatModelId = "model1"),
-        runMode = RunMode.FREE,
         input = listOf(ChatMessagePart.Text("hello")),
         reportActivity = { activities += it },
     )
@@ -118,31 +111,5 @@ class TurnPipelineRegistryTest {
         assertEquals("blocked", bus.evaluatePreStep(1, emptyList()).rejectedReason)
         reg.unregister()
         assertEquals(null, bus.evaluatePreStep(1, emptyList()).rejectedReason)
-    }
-
-    @Test
-    fun `flow lifecycle pipeline supports node skip, route override, and output rewrite`() = runBlocking {
-        val registry = TurnPipelineRegistry()
-        val node = FlowNode("n1", "Router")
-        val graph = FlowGraph("g1", "Demo", nodes = listOf(node), edges = listOf(FlowEdge(FLOW_START, "n1"), FlowEdge("n1", FLOW_END)))
-        registry.registerFlowHook(object : FlowLifecycleHook {
-            override val id = "flow-ext"
-            override suspend fun beforeNode(context: FlowNodeContext) =
-                FlowNodeBeforeResult.SkipNode("cached-output")
-            override suspend fun afterNode(context: FlowNodeAfterContext) =
-                FlowNodeAfterResult(output = context.output + "+audited", overrideRoute = "fast")
-            override suspend fun afterFlow(context: FlowAfterContext) =
-                FlowAfterResult(finalOutput = context.finalOutput + "+sealed")
-        })
-        val pipeline = registry.flowPipeline()
-        val beforeNode = pipeline.runBeforeNode(FlowNodeContext("r1", "s1", graph, node, "in", emptyList(), true, emptyMap()))
-        assertEquals("cached-output", beforeNode.skippedOutput)
-        val afterNode = pipeline.runAfterNode(
-            FlowNodeAfterContext("r1", "s1", graph, node, "in", "cached-output", true, null, listOf("fast", "slow"), emptyMap()),
-        )
-        assertEquals("cached-output+audited", afterNode.output)
-        assertEquals("fast", afterNode.chosenRoute)
-        val finalOut = pipeline.runAfterFlow(FlowAfterContext("r1", "s1", graph, "in", afterNode.output, emptyMap()))
-        assertEquals("cached-output+audited+sealed", finalOut)
     }
 }

@@ -3,7 +3,6 @@ package com.mine.mio.core.assembly
 import com.mine.mio.core.automation.engine.AutomationExecutionConfig
 import com.mine.mio.core.automation.engine.AutomationOrchestrator
 import com.mine.mio.core.automation.trigger.TimeTriggerEngine
-import com.mine.mio.core.flow.FlowExecutionConfig
 import com.mine.mio.core.domain.MaintenanceGate
 import com.mine.mio.core.domain.command.SkillSlashCommandProvider
 import com.mine.mio.core.domain.command.SlashCommandRegistry
@@ -64,7 +63,6 @@ fun buildDefaultHarnessContext(
     HarnessContext.root(id = "mio-runtime", pipelineRegistry = TurnPipelineRegistry()).apply {
         koin.getOrNull<ToolPolicyRegistry>()?.let { provide(ToolPolicyRegistry.SERVICE_KEY, it) }
         provide(AutomationExecutionConfig.SERVICE_KEY, koin.getOrNull<AutomationExecutionConfig>() ?: AutomationExecutionConfig())
-        provide(FlowExecutionConfig.SERVICE_KEY, koin.getOrNull<FlowExecutionConfig>() ?: FlowExecutionConfig())
         mount(buildBuiltinHarnessCatalog(koin, localQualifier), manifest)
     }
 
