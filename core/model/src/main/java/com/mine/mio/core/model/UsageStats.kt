@@ -87,15 +87,6 @@ data class UsageNodeProfile(
     val providerCount: Int = 0,
 )
 
-// 客户端本机启动与打开活跃统计（仅记录设备侧 App 自身行为，不随切换远端节点清零）
-@Serializable
-data class ClientActivityStats(
-    val firstLaunchAt: Long = 0L,
-    val launchCount: Long = 0L,
-    val activeDays: Int = 0,
-    val lastActiveDay: String = "",
-)
-
 // 主页统计快照（由持久账本 usage.db 聚合生成，删会话/删模型不丢账）
 @Serializable
 data class UsageStats(

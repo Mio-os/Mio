@@ -193,7 +193,7 @@ internal class ToolLoopCompactorTest {
                 providers = throwingProxy(com.mine.mio.core.domain.repository.ProviderRepository::class.java),
                 streams = throwingProxy(com.mine.mio.core.domain.repository.ChatStreamRepository::class.java),
             ),
-            settingsRepo = throwingProxy(com.mine.mio.core.domain.repository.SettingsRepository::class.java),
+            settingsRepo = throwingProxy(com.mine.mio.core.domain.repository.UserProfileRepository::class.java),
         )
         val out = compactor.shrinkIfNeeded(
             messages = messages,

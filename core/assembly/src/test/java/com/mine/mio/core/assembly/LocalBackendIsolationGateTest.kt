@@ -291,40 +291,6 @@ class LocalBackendIsolationGateTest {
                 ) = Unit
             }
         }
-        single<KeepAliveControl> {
-            object : KeepAliveControl {
-                override val daemonState: StateFlow<DaemonState> = MutableStateFlow(DaemonState(running = false))
-                override fun isBatteryOptimizationIgnored() = true
-                override fun requestIgnoreBatteryOptimization() {}
-                override fun isNotificationAllowed() = true
-                override fun openNotificationSettings() {}
-                override fun openAutoStartSettings() {}
-                override fun syncDaemonState() {}
-            }
-        }
-        single<SystemPermissionGateway> {
-            object : SystemPermissionGateway {
-                override fun snapshot() = SystemPermissionSnapshot()
-                override fun openNotificationSettings() {}
-                override fun requestBatteryOptimization() {}
-                override fun openAutoStartSettings() = AutoStartJumpResult.SYSTEM_SETTINGS_FALLBACK
-                override fun openAssociatedStartSettings() = AutoStartJumpResult.SYSTEM_SETTINGS_FALLBACK
-                override fun openOverlaySettings() {}
-                override fun openAllFilesSettings() {}
-                override fun openAccessibilitySettings() {}
-                override fun openShizukuApp() = false
-                override fun openAppDetailsSettings() {}
-            }
-        }
-        single<MobileStatusRepository> {
-            object : MobileStatusRepository {
-                override val accessibilityEnabled: Flow<Boolean> = flowOf(false)
-                override val captureReady: Flow<Boolean> = flowOf(false)
-                override val adbState: Flow<MobileAdbState> = flowOf(MobileAdbState.UNAVAILABLE)
-                override fun requestAdbPermission() {}
-                override suspend fun refresh() {}
-            }
-        }
     }
 
     private fun poisonedSwitchableOverrideModule() = module {
@@ -393,7 +359,6 @@ class LocalBackendIsolationGateTest {
         single<VideoGenerationService> { poisoned() }
         single<BackgroundJobCenter> { poisoned() }
         single<UserProfileRepository> { poisoned() }
-        single<SettingsRepository> { poisoned() }
         single<ToolCatalog> { poisoned() }
         single<VercelGateway> { poisoned() }
         single<McpToolRegistry> { poisoned() }

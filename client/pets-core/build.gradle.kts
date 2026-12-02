@@ -16,6 +16,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core:model"))
+    implementation(project(":client:datastore"))
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
 

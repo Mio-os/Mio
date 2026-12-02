@@ -109,3 +109,21 @@ interface PluginSystemApi {
     suspend fun getPetSettings(): PluginPetSettingsDto
     suspend fun updatePetSettings(patch: PluginPetSettingsDto): PluginPetSettingsDto
 }
+
+/**
+ * 宿主平台能力桥（由客户端/宿主机壳按需注入，无头服务端默认走 [Headless] 空实现）：
+ * 将设备权限、无障碍、桌宠与主题读写隔绝在 `core/` 之外，保持无头真核零客户端契约依赖。
+ */
+interface PluginHostPlatformBridge {
+    suspend fun getSystemPermissions(): PluginSystemPermissionsDto = PluginSystemPermissionsDto()
+    suspend fun getMobileStatus(): PluginMobileStatusDto = PluginMobileStatusDto()
+    suspend fun getPetSettings(): PluginPetSettingsDto =
+        PluginPetSettingsDto(autoRoam = false, showInApp = false)
+    suspend fun updatePetSettings(patch: PluginPetSettingsDto): PluginPetSettingsDto =
+        throw UnsupportedOperationException("当前无头节点未启用桌宠设置")
+    suspend fun getTheme(): PluginThemeDto = PluginThemeDto("system", "default", false)
+
+    companion object {
+        val Headless: PluginHostPlatformBridge = object : PluginHostPlatformBridge {}
+    }
+}

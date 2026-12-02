@@ -11,11 +11,3 @@ interface UserProfileRepository {
     suspend fun setProfileAvatar(avatar: String)
     suspend fun setProfilePersona(persona: String)
 }
-
-fun SettingsRepository.asUserProfileRepository(): UserProfileRepository = object : UserProfileRepository {
-    override val userProfile: Flow<UserProfile> get() = this@asUserProfileRepository.userProfile
-    override fun userProfileSnapshot(): UserProfile = this@asUserProfileRepository.userProfileSnapshot()
-    override suspend fun setProfileName(name: String) = this@asUserProfileRepository.setProfileName(name)
-    override suspend fun setProfileAvatar(avatar: String) = this@asUserProfileRepository.setProfileAvatar(avatar)
-    override suspend fun setProfilePersona(persona: String) = this@asUserProfileRepository.setProfilePersona(persona)
-}

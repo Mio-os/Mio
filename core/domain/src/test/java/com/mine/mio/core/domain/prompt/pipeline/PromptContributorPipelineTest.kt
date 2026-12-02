@@ -6,7 +6,7 @@ import com.mine.mio.core.domain.prompt.preset.DefaultPresetFactory
 import com.mine.mio.core.domain.repository.ListSkillResult
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.PresetRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.domain.workspace.PROJECT_SKILL_RESULT_PREFIX
 import com.mine.mio.core.model.Assistant
@@ -206,15 +206,15 @@ class PromptContributorPipelineTest {
         assertNotEquals(rev1, rev3, "静态贡献者指纹变更必须触发重拼")
     }
 
-    private fun fakeSettings(): SettingsRepository = java.lang.reflect.Proxy.newProxyInstance(
-        SettingsRepository::class.java.classLoader,
-        arrayOf(SettingsRepository::class.java),
+    private fun fakeSettings(): UserProfileRepository = java.lang.reflect.Proxy.newProxyInstance(
+        UserProfileRepository::class.java.classLoader,
+        arrayOf(UserProfileRepository::class.java),
     ) { _, method, _ ->
         when (method.name) {
             "getUserProfile" -> MutableStateFlow(UserProfile(name = "User"))
             else -> error("unused: ${method.name}")
         }
-    } as SettingsRepository
+    } as UserProfileRepository
 
     private fun fakeModels(): ModelRepository = object : ModelRepository {
         override val models: Flow<List<ModelInfo>> = flowOf(emptyList())

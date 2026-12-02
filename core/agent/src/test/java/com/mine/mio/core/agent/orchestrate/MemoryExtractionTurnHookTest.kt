@@ -15,7 +15,7 @@ import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.domain.repository.ToolDescriptionRepository
 import com.mine.mio.core.domain.repository.WorldBookRepository
@@ -116,7 +116,7 @@ class MemoryExtractionTurnHookTest {
                 else -> null
             }
         }
-        val settingsRepo = object : SettingsRepository by unused() {
+        val settingsRepo = object : UserProfileRepository by unused() {
             override val userProfile = flowOf(UserProfile(name = "User"))
         }
         val memoryRepo = object : MemoryRepository by unused() {

@@ -35,6 +35,7 @@ android {
 
 dependencies {
     api(project(":core:model"))
+    api(project(":client:datastore"))
 
     // 毛玻璃配方上提（theme/GlassStyle.kt，2026-10-02 两次法则：chat 玻璃面 7 处 + AppSnackbar）：
     // api 而非 implementation——公共签名类型（HazeState/HazeBlurStyle）须对全部消费方编译期可见
