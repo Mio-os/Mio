@@ -3,15 +3,12 @@ package com.mine.mio.core.repository
 import com.mine.mio.core.database.dao.MessagePartDao
 import com.mine.mio.core.database.entity.MessageEntity
 import com.mine.mio.core.database.entity.MessagePartEntity
-import com.mine.mio.core.domain.chat.ChainPager
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.ReceiptPlacement
-import com.mine.mio.core.model.ReplyContextBudget
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.serialization.json.Json
 
-// 消息分片和回执展示元数据的存取。
+// 消息纯内容分片映射与存取（回执交付边界与上下文预算均住 message 表，message_part 不再混存元数据）。
 
 // 单条分片行 → domain 分片；未知 type 记 W 后丢弃（返回 null，行仍在库）
 internal fun MessagePartEntity.toPart(): ChatMessagePart? = when (type) {
@@ -79,64 +76,35 @@ internal fun ChatMessagePart.toPartEntity(id: String, messageId: String, index: 
 
 // 全量分片落库：先清该消息旧分片再插入
 internal suspend fun MessagePartDao.persistParts(
-    messageId: String, parts: List<ChatMessagePart>, contextBudget: ReplyContextBudget? = null,
+    messageId: String,
+    parts: List<ChatMessagePart>,
 ) {
     deleteByMessage(messageId)
-    val rows = parts.mapIndexed { i, p -> p.toPartEntity("${messageId}_p$i", messageId, i) }.toMutableList()
-    if (contextBudget != null) rows += MessagePartEntity("${messageId}_budget", messageId,
-        MessagePartEntity.CONTEXT_BUDGET, -2, Json.encodeToString(contextBudget))
+    val rows = parts.mapIndexed { i, p -> p.toPartEntity("${messageId}_p$i", messageId, i) }
     if (rows.isNotEmpty()) insertAll(rows)
 }
 
-// 增量分片落库：只插入 [fromIndex .. parts.lastIndex] 的新增分片，并刷新 CONTEXT_BUDGET 行，不碰更早分片。
+// 增量分片落库：只插入 [fromIndex .. parts.lastIndex] 的新增分片，不碰更早分片。
 internal suspend fun MessagePartDao.appendParts(
     messageId: String,
     parts: List<ChatMessagePart>,
     fromIndex: Int,
-    contextBudget: ReplyContextBudget? = null,
 ) {
-    val rows = ArrayList<MessagePartEntity>((parts.size - fromIndex).coerceAtLeast(0) + 1)
+    val rows = ArrayList<MessagePartEntity>((parts.size - fromIndex).coerceAtLeast(0))
     for (i in fromIndex until parts.size) {
         rows += parts[i].toPartEntity("${messageId}_p$i", messageId, i)
-    }
-    deleteContextBudget(messageId)
-    if (contextBudget != null) {
-        rows += MessagePartEntity(
-            "${messageId}_budget",
-            messageId,
-            MessagePartEntity.CONTEXT_BUDGET,
-            -2,
-            Json.encodeToString(contextBudget),
-        )
     }
     if (rows.isNotEmpty()) insertAll(rows)
 }
 
-internal suspend fun MessagePartDao.writeReceiptPlacements(ids: List<String>, placement: ReceiptPlacement?) {
-    for (batch in ids.chunked(ChainPager.PAGE_SIZE)) {
-        deleteReceiptPlacements(batch)
-        if (placement != null) insertAll(batch.map { id ->
-            MessagePartEntity("${id}_placement", id, MessagePartEntity.RECEIPT_PLACEMENT, -1, placement.name)
-        })
-    }
-}
-
 internal class StoredMessageParts(rows: List<MessagePartEntity>, sizeHint: Int) {
     private val partsById = HashMap<String, MutableList<ChatMessagePart>>(sizeHint)
-    private val placements = mutableMapOf<String, ReceiptPlacement>()
-    private val budgets = mutableMapOf<String, ReplyContextBudget>()
 
     init {
         for (row in rows) {
-            if (row.type == MessagePartEntity.RECEIPT_PLACEMENT) {
-                placements[row.messageId] = ReceiptPlacement.valueOf(row.content)
-            } else if (row.type == MessagePartEntity.CONTEXT_BUDGET) {
-                budgets[row.messageId] = Json.decodeFromString<ReplyContextBudget>(row.content)
-            } else {
-                row.toPart()?.let { partsById.getOrPut(row.messageId) { ArrayList(2) }.add(it) }
-            }
+            row.toPart()?.let { partsById.getOrPut(row.messageId) { ArrayList(2) }.add(it) }
         }
     }
 
-    fun read(row: MessageEntity): ChatMessage = row.toDomain(partsById[row.id].orEmpty(), placements[row.id], budgets[row.id])
+    fun read(row: MessageEntity): ChatMessage = row.toDomain(partsById[row.id].orEmpty())
 }

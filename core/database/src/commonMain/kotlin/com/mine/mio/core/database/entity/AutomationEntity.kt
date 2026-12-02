@@ -34,12 +34,18 @@ data class AutomationTaskEntity(
     @ColumnInfo(name = "consecutive_misses") val consecutiveMisses: Int,
 )
 
-// 自动化运行行（automation_runs）：一次触发认领一条宿主运行。倒序限量查询。
-@Entity(tableName = "automation_runs", indices = [Index("taskId"), Index("started_at"),
-    Index(value = ["taskId", "trigger_key", "logical_target"], unique = true)])
+// 自动化运行行（automation_runs）：一次触发认领一条宿主运行。倒序限量查询；
+// 联合唯一索引 (task_id, trigger_key, logical_target) 左前缀已覆盖按 task_id 查询，不设冗余单列索引。
+@Entity(
+    tableName = "automation_runs",
+    indices = [
+        Index("started_at"),
+        Index(value = ["task_id", "trigger_key", "logical_target"], unique = true),
+    ],
+)
 data class AutomationRunEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    @ColumnInfo(name = "taskId") val taskId: String,
+    @ColumnInfo(name = "task_id") val taskId: String,
     @ColumnInfo(name = "session_id") val sessionId: String?,
     @ColumnInfo(name = "kernel_run_id") val kernelRunId: String? = null,
     @ColumnInfo(name = "trigger_key") val triggerKey: String? = null,

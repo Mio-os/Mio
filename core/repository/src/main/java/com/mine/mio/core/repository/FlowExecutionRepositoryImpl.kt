@@ -47,7 +47,6 @@ class FlowExecutionRepositoryImpl(
             }
             dao.deleteOlderThan(retentionCutoff)
             dao.trimToLatest(MAX_RETAINED_EXECUTIONS)
-            dao.deleteOrphanEvents()
         }
         recovered = true
     }
@@ -93,7 +92,7 @@ class FlowExecutionRepositoryImpl(
     }
 
     override suspend fun delete(runId: String) {
-        db.inWriteTransaction { dao.deleteEvents(runId); dao.delete(runId) }
+        db.inWriteTransaction { dao.delete(runId) }
     }
 
     private fun decode(row: FlowExecutionEntity) = json.decodeFromString(FlowExecution.serializer(), row.payload)

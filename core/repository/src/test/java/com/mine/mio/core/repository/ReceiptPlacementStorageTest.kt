@@ -4,7 +4,6 @@ import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.mine.mio.core.database.db.MioDatabase
 import com.mine.mio.core.database.entity.AssistantEntity
-import com.mine.mio.core.database.entity.MessagePartEntity
 import com.mine.mio.core.database.entity.SessionEntity
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.MessageSource
@@ -64,8 +63,9 @@ class ReceiptPlacementStorageTest {
         assertEquals(ids.size, dao.searchContent("%", "s", 100).size)
         assertEquals(listOf("text"), dao.loadUsageAggRows().map { it.type })
         assertEquals(setOf(2L), dao.getWindowSizes(ids).map { it.chars }.toSet())
-        assertEquals("receipt_placement", MessagePartEntity.RECEIPT_PLACEMENT)
-        assertEquals("SAME_RUN", dao.getByMessage("B").single { it.type == MessagePartEntity.RECEIPT_PLACEMENT }.content)
+        assertEquals("SAME_RUN", db.messageDao().getById("B")?.receiptPlacement)
+        // message_part 不再混存回执元数据，仅保留纯正文分片
+        assertEquals(1, dao.getByMessage("B").size)
 
         repo.insertSummary("s", "summary", "摘要", "old", "B", null)
         repo.unfoldSummary("summary")
@@ -88,9 +88,8 @@ class ReceiptPlacementStorageTest {
         repeat(2) { repo.setReceiptPlacement(batch, ReceiptPlacement.NEW_RUN) }
         assertEquals(ids, repo.getTimeline("s").messages.map { it.id })
         for (id in batch) {
-            val rows = db.messagePartDao().getByMessage(id)
-            assertEquals(2, rows.size)
-            assertEquals("NEW_RUN", rows.single { it.type == MessagePartEntity.RECEIPT_PLACEMENT }.content)
+            assertEquals("NEW_RUN", db.messageDao().getById(id)?.receiptPlacement)
+            assertEquals(1, db.messagePartDao().getByMessage(id).size)
         }
         repo.setReceiptPlacement(batch, null)
         assertEquals(listOf(null, null), batch.map { repo.versionsOf(it).single().receiptPlacement })

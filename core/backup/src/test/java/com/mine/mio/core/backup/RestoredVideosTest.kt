@@ -14,7 +14,7 @@ class RestoredVideosTest {
         val file = File(dir, "mio.db")
         val setup = BundledSQLiteDriver().open(file.path)
         try {
-            setup.execSQL("CREATE TABLE video_task(id INTEGER PRIMARY KEY, phase TEXT, remoteId TEXT, detail TEXT, nextAt INTEGER)")
+            setup.execSQL("CREATE TABLE video_task(id INTEGER PRIMARY KEY, phase TEXT, remote_id TEXT, detail TEXT, next_at INTEGER)")
             val rows = listOf(
                 "PENDING" to "",
                 "SUBMITTING" to "",
@@ -41,7 +41,7 @@ class RestoredVideosTest {
         val verify = BundledSQLiteDriver().open(file.path)
         try {
             val phases = mutableListOf<String>()
-            verify.prepare("SELECT phase, nextAt FROM video_task ORDER BY id").use { stmt ->
+            verify.prepare("SELECT phase, next_at FROM video_task ORDER BY id").use { stmt ->
                 while (stmt.step()) {
                     phases += stmt.getText(0)
                     assertTrue(stmt.isNull(1))

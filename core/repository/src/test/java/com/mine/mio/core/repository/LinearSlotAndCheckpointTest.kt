@@ -91,7 +91,7 @@ class LinearSlotAndCheckpointTest {
         val slotOrderAfterFirst = f.messages.getById("r1")!!.slotOrder
         assertTrue(f.repo.messageVersion("r1")!!.stats?.interrupted == true)
 
-        // 第 2 轮检查点：appendFromIndex = 1 → 增量插入，不调用 deleteByMessage，仅写入新增分片 + 新 budget
+        // 第 2 轮检查点：appendFromIndex = 1 → 增量插入，不调用 deleteByMessage，仅写入新增分片（contextBudget 落盘在 message.stats_json）
         f.parts.insertCalls.clear()
         f.repo.persistAssistantCheckpoint(
             sessionId = "s1",
@@ -104,8 +104,10 @@ class LinearSlotAndCheckpointTest {
         )
         assertEquals(deletesAfterFirst, f.parts.deleteByMessageCount, "增量落库不得全删重插旧分片")
         val incrementalInserted = f.parts.insertCalls.single()
-        assertEquals(listOf("r1_p1", "r1_budget"), incrementalInserted.map { it.id })
-        assertEquals(listOf(tool1, tool2), f.repo.messageVersion("r1")!!.parts)
+        assertEquals(listOf("r1_p1"), incrementalInserted.map { it.id })
+        val afterSecond = f.repo.messageVersion("r1")!!
+        assertEquals(listOf(tool1, tool2), afterSecond.parts)
+        assertEquals(ReplyContextBudget(200, 20, 40), afterSecond.stats?.contextBudget)
 
         // 终局落库：复用原槽序，清除 interrupted，写入 finishedAt
         val committed = f.repo.appendAssistant(

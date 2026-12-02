@@ -63,7 +63,7 @@ Mio/
     ├── workenv/        #   AI 工作环境引擎（纯 JVM）：统一路径策略/文件/搜索/后台作业/双轨 Shell 路由 + Windows/Linux 宿主机后端（见 §9）
     ├── workenv-android/#   Android 工作环境适配壳（android-library）：jniLibs（proot/rg）+ AndroidWorkEnvFactory + ExternalStorageAccess + workenvAndroidModule
     ├── audio/         #   录音能力：AudioSource 接口 + AudioRecorder（WAV 封装，纯协程零项目依赖）
-    ├── memory/         #   记忆引擎（KMP: android + jvm）：独立 memory.db + 三层文件、来源会话进度、运行摘要和持久变更记录
+    ├── memory/         #   记忆引擎（KMP: android + jvm）：独立 memory.db + 三层文件、提取游标/回执与持久变更溯源记录
     ├── device/         #   跨平台设备操控核心（纯 JVM）：统一 DeviceBackend 端口、DeviceBackendRouter（Android/Windows/Linux 无头分流）、Windows 桌面操控后端与 device_* 统一工具集
     ├── skill/          #   技能引擎：全局文件资产 filesDir/skills（Agent Skills 开放标准宽容子集）+ SkillRepository 实现 + skill/skill_list 工具（全文回传显式注入；成品文档 = design/docs/技能实现.md）
     ├── mobile/         #   Android 设备操控适配壳（依赖 core:device）：无障碍服务薄壳 + MobileBridge + MobileCapture + MobileAdb + AndroidDeviceBackend 适配器
@@ -320,11 +320,16 @@ core/domain/src/main/java/com/mine/mio/core/domain/
 ### 5.1 `core:database`（持久化，包名 `com.mine.mio.core.database`）
 
 ```
-core/database/src/main/java/com/mine/mio/core/database/
-├── db/MioDatabase.kt  # Room 主库（Beta 1 基线 `version = 1`，`exportSchema = true` 导出基线 JSON 至 `core/database/schemas/`；已移除破坏性清库兜底，后续变更一律写正式 `Migration`）
-├── entity/                 #   18 实体：Assistant/Provider/Model/Session/Message(★树节点)/MessagePart 六基础表 + McpServer + Preset/PresetEntry + WorldBook/WorldBookEntry + RegexScript/RegexGroup + AssistantWorldBook/AssistantRegexScript 交叉表 + Flow/Automation/ConfigSnapshot 三配置表；AssistantEntity 含 knowledge_base_id 知识库软引用列（''=未绑定，删库不回清）与上下文压缩四列（compress_model_id 软引用 / compress_trigger_percent 默认 0=关闭自动 / compress_keep_percent 默认 30 / compress_target_tokens 默认 1000）；MessagePartEntity 含 folded_from_id/folded_to_id 两可空列（仅 type='summary' 摘要分片用）；MessageEntity 含 token 六列——`prompt/completion/cached_tokens` = 本次生成累计（2026-10-17 语义）+ `last_prompt/completion/cached_tokens` = 最后一轮请求真实值（2026-10-22 上下文环）；WorldBookEntryEntity 含 case_sensitive/match_whole_words ST matchKeys 条目匹配选项两列；ModelEntity 含 context_tokens 模型级上下文窗口列（`0` = 未手填 ⇒ 消费侧按 `DEFAULT_CONTEXT_TOKENS` = 262000 生效；★ 消费方 = 自动压缩分母 + 工具循环预算）；⚠ 全项目**五列**声明了 `@ColumnInfo(defaultValue)`（`model.wire_id` / `model.context_tokens` / `assistant.compress_trigger_percent` / `assistant.compress_keep_percent` / `provider.provider_kind`）⇒ 只有这五列的 DEFAULT 由 Room schema 校验硬比，其余各列默认值不参与校验）；ProviderEntity 含 `provider_kind` 列（MODEL / VOICE，默认 MODEL，**语音渠道与通用提供商显式分家**）
-├── dao/                    #   15 DAO（MessageDao 管树·版本；AssistantRefDao 管助手交叉引用）
-└── di/                     #   DatabaseModule.kt（databaseModule：Room 实例 + 15 DAO 单例；清库兜底口径见本节末）
+core/database/src/commonMain/kotlin/com/mine/mio/core/database/
+├── db/
+│   ├── MioDatabase.kt        # 核心业务主库 `mio.db`（Beta 1 基线 `version = 1`，22 表，全列 snake_case）
+│   ├── RuntimeLogDatabase.kt # 运行轨迹独立桶 `runtime.db`（3 表：`flow_execution` / `flow_event`〔FK 级联〕/ `automation_runs`）
+│   ├── UsageDatabase.kt      # 持久化用量账本 `usage.db`（2 表：`daily_usage` / `usage_node_meta`，无外键不随删会话清零）
+│   ├── VideoTaskTable.kt     # `video_task` 实体与 DAO（已并入 `mio.db`）
+│   └── SqlitePragmas.kt      # 统一连接调优（`foreign_keys=ON` / `WAL` / `synchronous=NORMAL` / `busy_timeout=5000`）
+├── entity/                   # 核心业务实体：Provider / Model / Assistant / Session / SessionPermission / AgentConfig / Message（线性槽位 + ≤120 字 preview + receipt_placement + 可空 stats_json）/ MessagePart（纯内容分片，零隐藏元数据）/ McpServer / Preset / PresetEntry / WorldBook / WorldBookEntry / RegexGroup / RegexScript / Flow / AutomationTask / AutomationRoundCursor / RunTerminal / MediaProfile / ServerSetting
+├── dao/                      # 对应 DAO 集合
+└── di/                       # DatabaseModule / DatabaseAndroidModule / DatabaseJvmModule
 ```
 
 **★ Beta 1 基线与迁移口径**（本条为唯一权威详版；根 `AGENTS.md` / `CLAUDE.md` §0 第 1 条只留结论）：

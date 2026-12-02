@@ -100,8 +100,16 @@ class MessageRepositoryImpl(
 
     override suspend fun hasAnyMessage(sessionId: String): Boolean = messageDao.hasAnyInSession(sessionId)
 
-    override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?) =
-        tx.run { messagePartDao.writeReceiptPlacements(receiptIds, placement) }
+    override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?) {
+        val uniqueIds = receiptIds.distinct()
+        if (uniqueIds.isEmpty()) return
+        tx.run {
+            for (batch in uniqueIds.chunked(com.mine.mio.core.domain.chat.ChainPager.PAGE_SIZE)) {
+                val updated = messageDao.updateReceiptPlacement(batch, placement?.name)
+                check(updated == batch.size) { "回执目标消息缺失（期望 ${batch.size}，实更 $updated）" }
+            }
+        }
+    }
 
     override suspend fun appendUser(
         sessionId: String,
@@ -124,6 +132,7 @@ class MessageRepositoryImpl(
                 isSelected = existing?.isSelected ?: true,
                 preview = parts.previewText(),
                 source = source,
+                receiptPlacement = existing?.receiptPlacement,
                 modelId = null,
                 createdAt = existing?.createdAt ?: System.currentTimeMillis(),
             )
@@ -196,11 +205,11 @@ class MessageRepositoryImpl(
                 statsJson = encodeMessageStats(usage, lastUsage, stats),
             )
             messageDao.upsert(created)
-            messagePartDao.persistParts(id, parts, stats?.contextBudget)
+            messagePartDao.persistParts(id, parts)
             created
         }
         usageRecorder?.recordAssistantReply(sessionId, modelId, usage, stats, createdAt)
-        return entity.toDomain(parts, contextBudget = stats?.contextBudget).recordCommitted(sessionId)
+        return entity.toDomain(parts).recordCommitted(sessionId)
     }
 
     override suspend fun persistAssistantCheckpoint(
@@ -256,9 +265,9 @@ class MessageRepositoryImpl(
             )
             messageDao.upsert(entity)
             if (existing != null && appendFromIndex > 0 && messagePartDao.countContentParts(id) == appendFromIndex) {
-                messagePartDao.appendParts(id, parts, appendFromIndex, stats?.contextBudget)
+                messagePartDao.appendParts(id, parts, appendFromIndex)
             } else {
-                messagePartDao.persistParts(id, parts, stats?.contextBudget)
+                messagePartDao.persistParts(id, parts)
             }
         }
     }

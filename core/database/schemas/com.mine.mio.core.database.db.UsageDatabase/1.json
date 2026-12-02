@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "dad5b5e191483ead4bf3dd4cd15d8943",
+    "identityHash": "63ed0876fc113861fd6fc1f9cf3d651f",
     "entities": [
       {
         "tableName": "daily_usage",
@@ -109,15 +109,6 @@
         },
         "indices": [
           {
-            "name": "index_daily_usage_day",
-            "unique": false,
-            "columnNames": [
-              "day"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_daily_usage_day` ON `${TABLE_NAME}` (`day`)"
-          },
-          {
             "name": "index_daily_usage_assistant_id",
             "unique": false,
             "columnNames": [
@@ -182,7 +173,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'dad5b5e191483ead4bf3dd4cd15d8943')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '63ed0876fc113861fd6fc1f9cf3d651f')"
     ]
   }
 }

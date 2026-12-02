@@ -71,6 +71,10 @@ interface MessageDao {
     @Query("UPDATE message SET is_selected = 1 WHERE id = :id")
     suspend fun select(id: String)
 
+    // 批量写入回执交付边界（返回实际更新行数，调用方据此校验整批目标行全部存在）。
+    @Query("UPDATE message SET receipt_placement = :placement WHERE id IN (:ids)")
+    suspend fun updateReceiptPlacement(ids: List<String>, placement: String?): Int
+
     @Upsert
     suspend fun upsert(message: MessageEntity)
 

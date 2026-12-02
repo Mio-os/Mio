@@ -58,7 +58,7 @@ class MemoryBatchTest {
 
     private suspend fun changes(scope: MemoryScope): List<Change> = db.useReaderConnection { conn ->
         conn.usePrepared(
-            "SELECT runId, summary, operation, sourceFile, forgotten FROM memory_changes WHERE scopeType=? AND scopeId=? ORDER BY id DESC",
+            "SELECT run_id, summary, operation, source_file, forgotten FROM memory_changes WHERE scope_type=? AND scope_id=? ORDER BY id DESC",
         ) { stmt ->
             stmt.bindText(1, scope.type.name)
             stmt.bindText(2, scope.id)

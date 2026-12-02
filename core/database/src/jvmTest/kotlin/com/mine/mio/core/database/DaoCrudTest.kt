@@ -305,8 +305,36 @@ class DaoCrudTest {
             assertNull(runs.claimed("t1", "k3", "s1"))
             assertNotNull(runs.claimed("t1", "k4", "s1"))
             assertNotNull(runs.claimed("t1", "k5", "s1"))
+
+            // flow_execution @Upsert 不触发 CASCADE 误删事件；删父行自动级联删 flow_event
+            val flows = runtimeDb.executions()
+            flows.put(com.mine.mio.core.database.db.FlowExecutionEntity("run-1", "s1", 100L, "{}"))
+            flows.event(com.mine.mio.core.database.db.FlowExecutionEventEntity(runId = "run-1", type = "run/start", payload = "{}", timestamp = 100L))
+            flows.put(com.mine.mio.core.database.db.FlowExecutionEntity("run-1", "s1", 100L, """{"done":true}"""))
+            flows.event(com.mine.mio.core.database.db.FlowExecutionEventEntity(runId = "run-1", type = "run/done", payload = "{}", timestamp = 200L))
+            assertEquals(2, flows.events("run-1").size)
+            flows.delete("run-1")
+            assertEquals(0, flows.events("run-1").size)
         } finally {
             runtimeDb.close()
+        }
+
+        // usage_node_meta.active_days 仅在日期严格递增时 +1，回拨旧日期不重复累加
+        val usageDb = com.mine.mio.core.database.di.inMemoryUsageDatabase()
+        try {
+            val ledger = usageDb.usageLedgerDao()
+            ledger.touchActivity(1000L, "2026-12-02", sessionIncrement = 1L)
+            ledger.touchActivity(2000L, "2026-12-02", sessionIncrement = 1L)
+            ledger.touchActivity(500L, "2026-12-01", sessionIncrement = 0L)
+            val meta = ledger.getMeta()!!
+            assertEquals(1, meta.activeDays)
+            assertEquals("2026-12-02", meta.lastActiveDay)
+            assertEquals(500L, meta.firstUsedAt)
+            assertEquals(2L, meta.totalSessionsCreated)
+            ledger.touchActivity(3000L, "2026-12-03", sessionIncrement = 0L)
+            assertEquals(2, ledger.getMeta()!!.activeDays)
+        } finally {
+            usageDb.close()
         }
     }
 }
