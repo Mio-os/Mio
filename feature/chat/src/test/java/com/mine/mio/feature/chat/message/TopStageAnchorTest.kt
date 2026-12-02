@@ -25,6 +25,7 @@ class TopStageAnchorTest {
         items: List<LazyListItemInfo>,
         totalCount: Int = items.size,
         beforePadding: Int = 0,
+        afterPadding: Int = 0,
     ): LazyListLayoutInfo = object : LazyListLayoutInfo {
         override val visibleItemsInfo: List<LazyListItemInfo> = items
         override val viewportStartOffset: Int = -beforePadding
@@ -34,116 +35,211 @@ class TopStageAnchorTest {
         override val orientation: Orientation = Orientation.Vertical
         override val reverseLayout: Boolean = false
         override val beforeContentPadding: Int = beforePadding
-        override val afterContentPadding: Int = 0
+        override val afterContentPadding: Int = afterPadding
         override val mainAxisItemSpacing: Int = 0
     }
 
     @Test
-    fun `stage slack shrinks 1-to-1 as reply grows and hands off cleanly at viewport bottom`() {
+    fun `lastRowMinHeight stays constant while reply grows and survives overflow without self-destructing`() {
         val anchor = TopStageAnchor()
         val baseBottom = 200f
-        // 可视舞台净高 V = 1000 - 200 = 800
-        anchor.beginPin("u10", 800f)
-        assertTrue(anchor.holdingAnchor)
-        assertEquals(800f, anchor.slackPx, 0.01f)
+        // 容器高 1000，顶留白 100，底留白 200 ⇒ 净可视舞台高 V = 900 - 200 = 700
+        anchor.beginPin("u10", 700)
+        anchor.finishProgrammaticScroll("u10", userReleased = false)
+        assertTrue(anchor.pinned)
+        assertEquals(700, anchor.lastRowMinHeightPx)
 
-        // 发送后用户消息停在 offset=0（高 80），回复尚未开始
-        val handedOff1 = anchor.onLayout(
-            layout = fakeLayout(1000, listOf(FakeItem(10, offset = 0, size = 80)), totalCount = 11),
-            baseBottomPaddingPx = baseBottom,
-            anchorRowIndex = 10,
-            peekMaxPx = 240,
-        )
-        assertFalse(handedOff1)
-        assertTrue(anchor.holdingAnchor)
-        assertEquals(720f, anchor.slackPx, 0.01f)
-
-        // 回复长到 400px（总占舞台 480px），余量同步收减到 320px
-        val handedOff2 = anchor.onLayout(
+        // 用户消息高 80，回复初始 40（被 minHeight 撑到 620）⇒ otherHeight = 80, minHeight = 700 - 80 = 620
+        anchor.lastRowNaturalHeightPx = 40
+        val recenter1 = anchor.onLayout(
             layout = fakeLayout(
                 1000,
-                listOf(FakeItem(10, offset = 0, size = 80), FakeItem(11, offset = 80, size = 400)),
+                listOf(FakeItem(10, offset = 0, size = 80), FakeItem(11, offset = 80, size = 620)),
                 totalCount = 12,
+                beforePadding = 100,
+                afterPadding = 200,
             ),
             baseBottomPaddingPx = baseBottom,
             anchorRowIndex = 10,
             peekMaxPx = 240,
         )
-        assertFalse(handedOff2)
-        assertTrue(anchor.holdingAnchor)
-        assertEquals(320f, anchor.slackPx, 0.01f)
+        assertNull(recenter1)
+        assertTrue(anchor.pinned)
+        assertEquals(620, anchor.lastRowMinHeightPx)
 
-        // 回复长到 740px（总占舞台 820px > V=800）：余量归零并交棒
-        val handedOff3 = anchor.onLayout(
+        // 回复自然长到 400（仍 < 620）：minHeight 纹丝不动，仍停在 620
+        anchor.lastRowNaturalHeightPx = 400
+        val recenter2 = anchor.onLayout(
             layout = fakeLayout(
                 1000,
-                listOf(FakeItem(10, offset = 0, size = 80), FakeItem(11, offset = 80, size = 740)),
+                listOf(FakeItem(10, offset = 0, size = 80), FakeItem(11, offset = 80, size = 620)),
                 totalCount = 12,
+                beforePadding = 100,
+                afterPadding = 200,
             ),
             baseBottomPaddingPx = baseBottom,
             anchorRowIndex = 10,
             peekMaxPx = 240,
         )
-        assertTrue(handedOff3)
-        assertFalse(anchor.holdingAnchor)
-        assertEquals(0f, anchor.slackPx, 0.01f)
-        assertNull(anchor.messageId)
+        assertNull(recenter2)
+        assertTrue(anchor.pinned)
+        assertEquals(620, anchor.lastRowMinHeightPx)
+
+        // 回复或思考展开到 900（> 620，overhang = +280）：释放 pinned 交棒给跟随，但保留 lastRowMinHeightPx = 620 防折叠塌底
+        anchor.lastRowNaturalHeightPx = 900
+        val recenter3 = anchor.onLayout(
+            layout = fakeLayout(
+                1000,
+                listOf(FakeItem(10, offset = 0, size = 80), FakeItem(11, offset = 80, size = 900)),
+                totalCount = 12,
+                beforePadding = 100,
+                afterPadding = 200,
+            ),
+            baseBottomPaddingPx = baseBottom,
+            anchorRowIndex = 10,
+            peekMaxPx = 240,
+        )
+        assertNull(recenter3)
+        assertFalse(anchor.pinned)
+        assertEquals("溢出后必须保留 minHeight，避免折叠回缩时塌到底部", 620, anchor.lastRowMinHeightPx)
+        assertEquals("u10", anchor.messageId)
     }
 
     @Test
     fun `tall user message clamps visible peek height and preserves full stage below`() {
         val anchor = TopStageAnchor()
         val baseBottom = 200f
-        anchor.beginPin("u5", 800f)
-        // 用户消息高 500，最大露出 200 ⇒ offset = -300，可见顶边 = 0，底边 = 200
-        val handedOff = anchor.onLayout(
+        anchor.beginPin("u5", 800)
+        anchor.updateAnchorNaturalHeight(500)
+        anchor.finishProgrammaticScroll("u5", userReleased = false)
+        // 用户消息高 500，最大露出 200 ⇒ desiredOffset = 300，neededHeight = 800 + 300 = 1100
+        // otherHeight = lastItem.offset - anchorItem.offset = 200 - (-300) = 500 ⇒ minHeight = 1100 - 500 = 600
+        anchor.lastRowNaturalHeightPx = 100
+        val recenter = anchor.onLayout(
             layout = fakeLayout(
                 1000,
-                listOf(FakeItem(5, offset = -300, size = 500), FakeItem(6, offset = 200, size = 100)),
+                listOf(FakeItem(5, offset = -300, size = 500), FakeItem(6, offset = 200, size = 600)),
                 totalCount = 7,
+                afterPadding = 200,
             ),
             baseBottomPaddingPx = baseBottom,
             anchorRowIndex = 5,
             peekMaxPx = 200,
         )
-        assertFalse(handedOff)
+        assertNull(recenter)
         assertEquals(300, anchor.anchorOffsetPx)
-        // stageTop = -300 + 300 = 0；lastBottom = 300 ⇒ neededSlack = 800 - 300 = 500
-        assertEquals(500f, anchor.slackPx, 0.01f)
+        assertEquals(600, anchor.lastRowMinHeightPx)
     }
 
     @Test
-    fun `user scroll releases anchor without jumping and drops slack once tail passes anchor line`() {
+    fun `keyboard close pushing anchor down triggers recenter back to exact top line`() {
         val anchor = TopStageAnchor()
-        val baseBottom = 200f
-        anchor.beginPin("u3", 800f)
-        val initialLayout = fakeLayout(
-            1000,
-            listOf(FakeItem(3, offset = 0, size = 80), FakeItem(4, offset = 80, size = 120)),
-            totalCount = 5,
+        // 初始键盘弹出：bottom = 500, V = 1000 - 500 = 500, other = 80 ⇒ minHeight = 420
+        anchor.beginPin("u3", 500)
+        anchor.finishProgrammaticScroll("u3", userReleased = false)
+        anchor.lastRowNaturalHeightPx = 100
+        anchor.onLayout(
+            layout = fakeLayout(
+                1000,
+                listOf(FakeItem(3, offset = 0, size = 80), FakeItem(4, offset = 80, size = 420)),
+                totalCount = 5,
+                afterPadding = 500,
+            ),
+            baseBottomPaddingPx = 500f,
+            anchorRowIndex = 3,
+            peekMaxPx = 240,
         )
-        anchor.onLayout(initialLayout, baseBottom, anchorRowIndex = 3, peekMaxPx = 240)
-        assertEquals(600f, anchor.slackPx, 0.01f)
+        assertEquals(420, anchor.lastRowMinHeightPx)
 
-        // 用户轻向上划动，末项底边仍在锚线上方（300 < 800）→ 立即放弃持有但不骤清余量防画面跳动
-        val midScrollLayout = fakeLayout(
-            1000,
-            listOf(FakeItem(3, offset = 100, size = 80), FakeItem(4, offset = 180, size = 120)),
-            totalCount = 5,
+        // 键盘收起：bottom 降到 200，V 涨到 800，LazyColumn 回钳把用户消息顶下到 offset = +300
+        val recenter = anchor.onLayout(
+            layout = fakeLayout(
+                1000,
+                listOf(FakeItem(3, offset = 300, size = 80), FakeItem(4, offset = 380, size = 420)),
+                totalCount = 5,
+                afterPadding = 200,
+            ),
+            baseBottomPaddingPx = 200f,
+            anchorRowIndex = 3,
+            peekMaxPx = 240,
         )
-        anchor.onUserScroll(midScrollLayout, baseBottom)
-        assertFalse(anchor.holdingAnchor)
-        assertEquals(600f, anchor.slackPx, 0.01f)
+        assertEquals("键盘收起后 minHeight 应同步扩大到 720", 720, anchor.lastRowMinHeightPx)
+        assertEquals("被挤偏的锚点应立即返回精确顶线 offset=0 校正", 0, recenter)
+        assertTrue(anchor.pinned)
+    }
 
-        // 用户继续上翻直到末项底边落到锚线以下（820 >= 800）→ 无感清零
-        val farScrollLayout = fakeLayout(
-            1000,
-            listOf(FakeItem(2, offset = 0, size = 620), FakeItem(3, offset = 620, size = 80), FakeItem(4, offset = 700, size = 120)),
-            totalCount = 5,
+    @Test
+    fun `keyboard open shrinking minHeight does not falsely release pin on transient blank overhang`() {
+        val anchor = TopStageAnchor()
+        anchor.beginPin("u3", 800)
+        anchor.finishProgrammaticScroll("u3", userReleased = false)
+        anchor.lastRowNaturalHeightPx = 120
+        anchor.onLayout(
+            layout = fakeLayout(
+                1000,
+                listOf(FakeItem(3, offset = 0, size = 80), FakeItem(4, offset = 80, size = 720)),
+                totalCount = 5,
+                afterPadding = 200,
+            ),
+            baseBottomPaddingPx = 200f,
+            anchorRowIndex = 3,
+            peekMaxPx = 240,
         )
-        anchor.onLayout(farScrollLayout, baseBottom, anchorRowIndex = 3, peekMaxPx = 240)
-        assertEquals(0f, anchor.slackPx, 0.01f)
-        assertFalse(anchor.isActive)
+        assertEquals(720, anchor.lastRowMinHeightPx)
+
+        // 键盘弹出瞬间：bottom 升到 500（V=500），但末行本帧仍保留旧尺寸 720（真实内容仅 120 <= 新 minHeight 420）
+        val recenter = anchor.onLayout(
+            layout = fakeLayout(
+                1000,
+                listOf(FakeItem(3, offset = 0, size = 80), FakeItem(4, offset = 80, size = 720)),
+                totalCount = 5,
+                afterPadding = 500,
+            ),
+            baseBottomPaddingPx = 500f,
+            anchorRowIndex = 3,
+            peekMaxPx = 240,
+        )
+        assertNull(recenter)
+        assertEquals(420, anchor.lastRowMinHeightPx)
+        assertTrue("空白收缩的瞬态过冲绝不能误释放 pinned", anchor.pinned)
+    }
+
+    @Test
+    fun `user scroll unpins recenter without dropping lastRowMinHeight`() {
+        val anchor = TopStageAnchor()
+        anchor.beginPin("u3", 800)
+        anchor.finishProgrammaticScroll("u3", userReleased = false)
+        anchor.lastRowNaturalHeightPx = 120
+        anchor.onLayout(
+            layout = fakeLayout(
+                1000,
+                listOf(FakeItem(3, offset = 0, size = 80), FakeItem(4, offset = 80, size = 720)),
+                totalCount = 5,
+                afterPadding = 200,
+            ),
+            baseBottomPaddingPx = 200f,
+            anchorRowIndex = 3,
+            peekMaxPx = 240,
+        )
+        assertEquals(720, anchor.lastRowMinHeightPx)
+
+        anchor.unpin()
+        assertFalse(anchor.pinned)
+        assertEquals("手动滑动后停止强按回顶，但保留 minHeight 防跳动与塌陷", 720, anchor.lastRowMinHeightPx)
+
+        // 此时锚点偏移不会再触发自动回顶
+        val recenter = anchor.onLayout(
+            layout = fakeLayout(
+                1000,
+                listOf(FakeItem(3, offset = 180, size = 80), FakeItem(4, offset = 260, size = 720)),
+                totalCount = 5,
+                afterPadding = 200,
+            ),
+            baseBottomPaddingPx = 200f,
+            anchorRowIndex = 3,
+            peekMaxPx = 240,
+        )
+        assertNull(recenter)
     }
 
     @Test
@@ -156,18 +252,16 @@ class TopStageAnchorTest {
         controller.pinUserMessageEnabled = false
         assertTrue(controller.canFollow)
 
-        // 2. autoScroll=true, pin=true：置顶期暂不追底，交棒清场后自动恢复跟随
+        // 2. autoScroll=true, pin=true：置顶动画期间暂不追底，动画结束即可按溢出自然续跟
         controller.pinUserMessageEnabled = true
-        controller.topStage.beginPin("u1", 800f)
+        controller.topStage.programmaticScrolling = true
+        controller.topStage.beginPin("u1", 800)
         assertFalse(controller.canFollow)
-        controller.topStage.clear()
+        controller.topStage.finishProgrammaticScroll("u1", userReleased = false)
         assertTrue(controller.canFollow)
 
-        // 3. autoScroll=false, pin=true：交棒清场后依然不跟随
+        // 3. autoScroll=false, pin=true：始终不自动追底
         controller.autoScrollEnabled = false
-        controller.topStage.beginPin("u2", 800f)
-        assertFalse(controller.canFollow)
-        controller.topStage.clear()
         assertFalse(controller.canFollow)
 
         // 4. autoScroll=false, pin=false：永远不跟随

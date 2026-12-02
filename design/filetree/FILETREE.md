@@ -307,7 +307,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── SessionLoadingSkeleton.kt · 会话装载骨架（2026-10-16 方案 A，Discord/Lody「shape without text」模式）：无缓存首切空窗的形状占位——几枚模拟对话节奏的灰底圆角条（surfaceContainerHigh 65% 主题槽随明暗、无文字无动效不闪）；内容到达由 ChatSessionSwitcher 替换（冷启动恢复直接呈现，应用内切换交叉渐显）；缓存命中永不进（渐进管首次、缓存管回滚，§3.9 两环分工）；2026-10-24 增 contentTopInset（静态骨架不滚动，直接让开悬浮顶栏整条）
 │   │       │   │   ├── MessageListScrollEffects.kt · 保存消息与正文读位、Home 离场记录、发送置顶/回底登记及统一跟随反馈接线。
 │   │       │   │   ├── MessageScrollController.kt · 跟随许可、2×2 滚动行为矩阵、可观察恢复等待、展开事务、发送置顶、显式回底与统一执行。
-│   │       │   │   ├── TopStageAnchor.kt · 发送后用户消息置顶舞台余量状态机（动态 contentPadding.bottom 撑开一屏舞台、超长截顶、触底无缝交棒 FollowState 与无感退场）。
+│   │       │   │   ├── TopStageAnchor.kt · 发送后用户消息置顶声明式最小高度舞台（末行 layout 级 `topStageMinHeight` 撑足一屏、超长截顶、键盘升降落点纠偏、满屏无缝交棒 `FollowState` 且保留 `minHeight` 防折回塌底）。
 │   │       │   │   ├── MessageNestedScrollInput.kt · 正文纵向子滚动的共享输入事务协议，保留原生测量和程序可见性滚动。
 │   │       │   │   ├── ReadingEntry.kt · 独立阅读面的单次进入事件。
 │   │       │   │   ├── MessageScrollInput.kt · 原生列表输入事务、实际位移归因、无障碍滚动与分页来源。
@@ -476,8 +476,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── StreamFrameCoalescerTest.kt · 上屏合并窗口与收尾 `flushNow` 单测。
 │   │   │       ├── Stage1And2LifecycleTest.kt · `MessagePhase` 四态解析与硬退出、`ChatTimelineWriter` 尾帧刷新/多段清旧/墓碑防复活、`KernelEventProjection` 异常隔离及 `HistoryBodyRows` `wasLive` 保护单测。
 │   │   │       ├── message/SavedScrollRegistryTest.kt · 滚动位置寄存策略单测（8 例，纯 JVM 前提 = 磁盘口 lambda 注入）：构造期读上回位置入内存表 / 仅当前会话落盘且内存表全量 / 连写去抖只落最后一份 / 切走即取消在飞写 / 新聊空位不落盘但内存表留存 / 等价重写不重开去抖窗口 / 锚 id 解析时间线下标 / 哨兵与失效锚解析为 null；⚠ 去抖走真实时钟（注入 30ms、等待 5× 裕量）——策略类不值当引 coroutines-test，断言只判写没写
-│   │   │       ├── message/TopStageAnchorTest.kt · 置顶舞台余量递减、超长用户消息截顶、手动滑离无感清场与 2×2 滚动矩阵单测
-│   │   │       ├── message/PinUserMessageLayoutTest.kt · 端到端真实 LazyColumn 布局回归：多屏历史下发送置顶、回复生长收缩留白、满屏交棒自动跟随与关跟随止步
+│   │   │       ├── message/TopStageAnchorTest.kt · 末行 `minHeight` 恒定与溢出保留、超长用户消息截顶、键盘收起回顶纠偏、键盘弹出瞬态保护、手动滑离解钉与 2×2 滚动矩阵单测
+│   │   │       ├── message/PinUserMessageLayoutTest.kt · 端到端真实 LazyColumn 布局回归：多屏历史下发送置顶、思考展开再收起防塌底、键盘收起贴齐首屏顶线、键盘弹出保钉、满屏交棒自动跟随与关跟随止步
 │   │   │       ├── viewstate/SessionDraftStoreTest.kt · 按会话草稿冷启 seed、300ms 去抖、flush 补写与清盘单测
 │   │   │       ├── message/RetryLabelTest.kt · 重试态文案单测（2 例，2026-11-12）：次数与原因都在场（「正在重试 2/3 · 429 请求过频」）/ 首次重试同样显次数——用户投诉「转圈看不到在重试」的可见性契约
 │   │   │       ├── message/MessageModelIndexTest.kt · 消息头按条取模型单测 5 例（2026-11-14，用户报「切模型把历史气泡全改成当前模型」）：按自身 modelId 取到当时模型 / 未命中与空 id 返回 null 交调用方回落 / 切模型不改写历史身份（m1 恒 Kimi、m2 恒 Grok）/ **在飞气泡带本轮模型身份**（含基底已含 replyId 的原位替换路径）/ 无模型的在飞气泡不伪造身份

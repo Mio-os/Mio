@@ -14,6 +14,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.roundToInt
 
 // One owner for permission, explicit requests and scroll execution. Rendering reports geometry;
 // it never decides that a temporary gap means the reader has abandoned the tail.
@@ -45,10 +46,10 @@ internal class MessageScrollController(
             !expanding && !recoveringHome
 
     val canFollow: Boolean
-        get() = autoScrollEnabled && follow.isFollowing && environmentReady && !topStage.holdingAnchor
+        get() = autoScrollEnabled && follow.isFollowing && environmentReady && !topStage.programmaticScrolling
 
     val canMaintain: Boolean
-        get() = (canFollow || (requestedBottom && environmentReady && !topStage.holdingAnchor))
+        get() = (canFollow || (requestedBottom && environmentReady && !topStage.programmaticScrolling))
 
     val recoveringHome: Boolean get() = follow.protectsHomeRead && (pendingTail || recovery?.ready != true)
 
@@ -58,7 +59,7 @@ internal class MessageScrollController(
     }
 
     fun requestBottom(followAfter: Boolean = autoScrollEnabled) {
-        topStage.clear()
+        if (pinUserMessageEnabled) topStage.unpin() else topStage.clear()
         clearTransitions()
         if (followAfter) follow.follow() else follow.startDetached("autoScrollOff")
         requestedBottom = true
@@ -103,8 +104,8 @@ internal class MessageScrollController(
         }
     }
 
-    // 发送后用户消息置顶：先用容器尾部余量留足一屏行程，等 LazyColumn 完成新 contentPadding.bottom 测量后
-    // 平滑顶至视口上方（超长消息只露出底部 peekMaxPx）；回复展开触及底部锚线后余量自然归零，按 autoScrollEnabled 交棒。
+    // 发送后用户消息置顶：通过末行 layout 级 minHeight 撑足一屏行程，待末行完成测量后平滑顶至精确顶线
+    // （超长消息只露出底部 peekMaxPx）；回复长破一屏后自然溢出并按 autoScrollEnabled 交棒。
     suspend fun pinMessageToTop(
         messageId: String,
         anchorRowIndex: () -> Int,
@@ -114,25 +115,26 @@ internal class MessageScrollController(
         requestedBottom = false
         if (autoScrollEnabled) follow.follow() else follow.startDetached("autoScrollOff")
         topStage.programmaticScrolling = true
+        var userInterrupted = false
         try {
             if (!foreground) return
             stopActiveFling()
-            var stageHeight = (list.layoutInfo.viewportEndOffset - bottomPadding).coerceAtLeast(0f)
-            if (stageHeight <= 0f) {
+            var stageHeight = (list.layoutInfo.viewportEndOffset - bottomPadding).roundToInt().coerceAtLeast(0)
+            if (stageHeight <= 0) {
                 withFrameNanos {}
-                stageHeight = (list.layoutInfo.viewportEndOffset - bottomPadding).coerceAtLeast(0f)
+                stageHeight = (list.layoutInfo.viewportEndOffset - bottomPadding).roundToInt().coerceAtLeast(0)
             }
             topStage.beginPin(messageId, stageHeight)
-            // 等 LazyColumn 真正消费新 contentPadding.bottom（含 stageSlackDp）且目标行已入列后再滚，
-            // 避免在测量完成前 animateScrollToItem 被旧最大滚动行程截断。
-            val expectedAfterPadding = (bottomPadding + stageHeight).toInt() - 4
+            // 等目标行入列且末行（若当前已在屏内）完成 minHeight 测量后再滚，避免动画被旧滚动行程截断。
             withTimeoutOrNull(300L) {
                 snapshotFlow {
                     val info = list.layoutInfo
                     val idx = anchorRowIndex()
-                    idx in 0 until info.totalItemsCount &&
-                        !rowsPending &&
-                        info.afterContentPadding >= expectedAfterPadding
+                    val lastVisible = info.visibleItemsInfo.lastOrNull()
+                    val tailReady = lastVisible == null ||
+                        lastVisible.index != info.totalItemsCount - 1 ||
+                        lastVisible.size >= topStage.lastRowMinHeightPx - 4
+                    idx in 0 until info.totalItemsCount && !rowsPending && tailReady
                 }.first { it }
             }
             val targetIndex = anchorRowIndex()
@@ -140,28 +142,42 @@ internal class MessageScrollController(
                 topStage.clear()
                 return
             }
-            val measuredSize = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }?.size ?: 0
-            val initialOffset = (measuredSize - peekMaxPx).coerceAtLeast(0)
-            topStage.updateAnchorOffset(initialOffset)
+            val lastIndex = list.layoutInfo.totalItemsCount - 1
+            val fallbackSize = if (targetIndex != lastIndex) {
+                list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }?.size ?: 0
+            } else {
+                0
+            }
+            val initialOffset = topStage.computeAnchorOffset(fallbackSize, peekMaxPx)
             if (list.firstVisibleItemIndex != targetIndex || list.firstVisibleItemScrollOffset != initialOffset) {
                 list.scrollOrYield {
                     animateScrollToItem(targetIndex, initialOffset)
                 }
             }
-            // 目标项首次从屏外滚入后才能拿到真实高度（超长消息按 peekMaxPx 二次微调顶出偏移）。
+            if (touch.touching || userScrolling) {
+                userInterrupted = true
+                return
+            }
+            // 目标项首次从屏外滚入后拿到真实自然高度（超长消息按 peekMaxPx 二次微调顶出偏移）。
+            withFrameNanos {}
             val settledIndex = anchorRowIndex()
-            if (settledIndex >= 0 && topStage.messageId == messageId && topStage.holdingAnchor) {
-                val actualSize = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == settledIndex }?.size ?: 0
-                val finalOffset = (actualSize - peekMaxPx).coerceAtLeast(0)
-                topStage.updateAnchorOffset(finalOffset)
+            if (settledIndex >= 0 && topStage.messageId == messageId) {
+                val settledLastIndex = list.layoutInfo.totalItemsCount - 1
+                val actualFallback = if (settledIndex != settledLastIndex) {
+                    list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == settledIndex }?.size ?: 0
+                } else {
+                    0
+                }
+                val finalOffset = topStage.computeAnchorOffset(actualFallback, peekMaxPx)
                 if (list.firstVisibleItemIndex != settledIndex || list.firstVisibleItemScrollOffset != finalOffset) {
                     list.scrollOrYield {
                         animateScrollToItem(settledIndex, finalOffset)
                     }
                 }
             }
+            if (touch.touching || userScrolling) userInterrupted = true
         } finally {
-            topStage.programmaticScrolling = false
+            topStage.finishProgrammaticScroll(messageId, userReleased = userInterrupted)
         }
     }
 
@@ -177,7 +193,7 @@ internal class MessageScrollController(
     fun read() {
         clearTransitions()
         requestedBottom = false
-        topStage.onUserScroll(list.layoutInfo, bottomPadding)
+        topStage.unpin()
         follow.holdRead("reading")
     }
 
@@ -232,7 +248,7 @@ internal class MessageScrollController(
     val input = MessageScrollInput(list, touch) { away ->
         clearTransitions()
         if (away) requestedBottom = false
-        topStage.onUserScroll(list.layoutInfo, bottomPadding)
+        topStage.unpin()
         val ov = list.layoutInfo.lastItemOverhangPx(bottomPadding)
         ov?.let { follow.onUserScroll(it, away) }
         ChatScrollProbe.ev("ctrl userMove") {
@@ -283,8 +299,9 @@ internal class MessageScrollController(
                 val layout = list.layoutInfo
                 val last = layout.visibleItemsInfo.lastOrNull()
                 val index = last?.index?.takeIf { it == layout.totalItemsCount - 1 && ownsTail(last.key) }
+                val holdInStage = topStage.holdsTailInStage(layout, bottomPadding)
                 present()
-                if (index != null) snapToTail(index)
+                if (index != null && !holdInStage) snapToTail(index)
             }
         } finally {
             present()
