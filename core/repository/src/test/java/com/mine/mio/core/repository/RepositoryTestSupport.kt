@@ -78,6 +78,20 @@ internal class FakeMessageDao(initial: List<MessageEntity> = emptyList()) : Mess
         rows += messages
     }
 
+    override suspend fun updateReceiptPlacement(ids: List<String>, placement: String?): Int {
+        val target = ids.toSet()
+        var updated = 0
+        rows.replaceAll {
+            if (it.id in target) {
+                updated++
+                it.copy(receiptPlacement = placement)
+            } else {
+                it
+            }
+        }
+        return updated
+    }
+
     override suspend fun upsert(message: MessageEntity) {
         val i = rows.indexOfFirst { it.id == message.id }
         if (i >= 0) rows[i] = message else rows.add(message)
@@ -136,16 +150,8 @@ internal class FakeMessagePartDao(private val messages: FakeMessageDao) : Messag
         parts.removeAll { it.messageId == messageId }
     }
 
-    override suspend fun deleteReceiptPlacements(ids: List<String>) {
-        parts.removeAll { it.type == MessagePartEntity.RECEIPT_PLACEMENT && it.messageId in ids }
-    }
-
-    override suspend fun deleteContextBudget(messageId: String) {
-        parts.removeAll { it.messageId == messageId && it.type == MessagePartEntity.CONTEXT_BUDGET }
-    }
-
     override suspend fun countContentParts(messageId: String): Int =
-        parts.count { it.messageId == messageId && it.index >= 0 }
+        parts.count { it.messageId == messageId }
 
     override suspend fun loadUsageAggRows(): List<PartUsageAggRow> =
         error("数据详情占用不属当前测试范围")

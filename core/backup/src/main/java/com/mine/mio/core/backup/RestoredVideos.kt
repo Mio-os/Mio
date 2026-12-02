@@ -15,8 +15,8 @@ internal fun pauseRestoredVideos(file: File) {
     try {
         conn.prepare("PRAGMA journal_mode=DELETE").use { it.step() }
         conn.execSQL(
-            """UPDATE video_task SET nextAt=NULL, phase=CASE WHEN remoteId='' THEN 'UNKNOWN' ELSE 'PAUSED' END,
-            detail=CASE WHEN remoteId='' THEN '从备份恢复，请核对服务商记录' ELSE '从备份恢复，可继续查询原任务' END
+            """UPDATE video_task SET next_at=NULL, phase=CASE WHEN remote_id='' THEN 'UNKNOWN' ELSE 'PAUSED' END,
+            detail=CASE WHEN remote_id='' THEN '从备份恢复，请核对服务商记录' ELSE '从备份恢复，可继续查询原任务' END
             WHERE phase IN ('PENDING','SUBMITTING','QUEUED','RUNNING','DOWNLOADING','PAUSED')""",
         )
     } finally {

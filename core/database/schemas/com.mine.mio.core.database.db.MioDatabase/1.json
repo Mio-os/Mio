@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "ed58bdb01f8651a0ac138aaea51e6727",
+    "identityHash": "9fa38775d3d0f49d61a53bab9be94847",
     "entities": [
       {
         "tableName": "assistant",
@@ -465,7 +465,7 @@
       },
       {
         "tableName": "message",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `session_id` TEXT NOT NULL, `role` TEXT NOT NULL, `slot_id` TEXT NOT NULL, `slot_order` INTEGER NOT NULL, `version_index` INTEGER NOT NULL, `is_selected` INTEGER NOT NULL, `preview` TEXT NOT NULL, `source` TEXT, `model_id` TEXT, `created_at` INTEGER NOT NULL, `finished_at` INTEGER, `stats_json` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`session_id`) REFERENCES `session`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `session_id` TEXT NOT NULL, `role` TEXT NOT NULL, `slot_id` TEXT NOT NULL, `slot_order` INTEGER NOT NULL, `version_index` INTEGER NOT NULL, `is_selected` INTEGER NOT NULL, `preview` TEXT NOT NULL, `source` TEXT, `receipt_placement` TEXT, `model_id` TEXT, `created_at` INTEGER NOT NULL, `finished_at` INTEGER, `stats_json` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`session_id`) REFERENCES `session`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -521,6 +521,11 @@
             "affinity": "TEXT"
           },
           {
+            "fieldPath": "receiptPlacement",
+            "columnName": "receipt_placement",
+            "affinity": "TEXT"
+          },
+          {
             "fieldPath": "modelId",
             "columnName": "model_id",
             "affinity": "TEXT"
@@ -549,15 +554,6 @@
           ]
         },
         "indices": [
-          {
-            "name": "index_message_session_id",
-            "unique": false,
-            "columnNames": [
-              "session_id"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_message_session_id` ON `${TABLE_NAME}` (`session_id`)"
-          },
           {
             "name": "index_message_session_id_is_selected_slot_order",
             "unique": false,
@@ -1687,7 +1683,7 @@
       },
       {
         "tableName": "video_task",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `owner` TEXT NOT NULL, `operation` TEXT NOT NULL, `prompt` TEXT NOT NULL, `profile` TEXT NOT NULL, `profileName` TEXT NOT NULL, `phase` TEXT NOT NULL, `updated` INTEGER NOT NULL, `remoteId` TEXT NOT NULL, `detail` TEXT NOT NULL, `durationMs` INTEGER NOT NULL, `nextAt` INTEGER, `attempts` INTEGER NOT NULL, `width` INTEGER NOT NULL, `height` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `owner` TEXT NOT NULL, `operation` TEXT NOT NULL, `prompt` TEXT NOT NULL, `profile` TEXT NOT NULL, `profile_name` TEXT NOT NULL, `phase` TEXT NOT NULL, `updated` INTEGER NOT NULL, `remote_id` TEXT NOT NULL, `detail` TEXT NOT NULL, `duration_ms` INTEGER NOT NULL, `next_at` INTEGER, `attempts` INTEGER NOT NULL, `width` INTEGER NOT NULL, `height` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -1721,7 +1717,7 @@
           },
           {
             "fieldPath": "profileName",
-            "columnName": "profileName",
+            "columnName": "profile_name",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -1739,7 +1735,7 @@
           },
           {
             "fieldPath": "remoteId",
-            "columnName": "remoteId",
+            "columnName": "remote_id",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -1751,13 +1747,13 @@
           },
           {
             "fieldPath": "durationMs",
-            "columnName": "durationMs",
+            "columnName": "duration_ms",
             "affinity": "INTEGER",
             "notNull": true
           },
           {
             "fieldPath": "nextAt",
-            "columnName": "nextAt",
+            "columnName": "next_at",
             "affinity": "INTEGER"
           },
           {
@@ -1797,13 +1793,13 @@
             "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_video_task_owner_operation` ON `${TABLE_NAME}` (`owner`, `operation`)"
           },
           {
-            "name": "index_video_task_nextAt",
+            "name": "index_video_task_next_at",
             "unique": false,
             "columnNames": [
-              "nextAt"
+              "next_at"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_video_task_nextAt` ON `${TABLE_NAME}` (`nextAt`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_video_task_next_at` ON `${TABLE_NAME}` (`next_at`)"
           }
         ]
       },
@@ -1938,23 +1934,12 @@
             "namespace",
             "key"
           ]
-        },
-        "indices": [
-          {
-            "name": "index_server_setting_namespace",
-            "unique": false,
-            "columnNames": [
-              "namespace"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_server_setting_namespace` ON `${TABLE_NAME}` (`namespace`)"
-          }
-        ]
+        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ed58bdb01f8651a0ac138aaea51e6727')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9fa38775d3d0f49d61a53bab9be94847')"
     ]
   }
 }

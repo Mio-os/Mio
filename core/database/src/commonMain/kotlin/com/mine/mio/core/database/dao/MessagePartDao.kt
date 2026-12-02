@@ -46,14 +46,8 @@ interface MessagePartDao {
     @Query("DELETE FROM message_part WHERE message_id = :messageId")
     suspend fun deleteByMessage(messageId: String)
 
-    @Query("DELETE FROM message_part WHERE message_id = :messageId AND type = '${MessagePartEntity.CONTEXT_BUDGET}'")
-    suspend fun deleteContextBudget(messageId: String)
-
-    @Query("SELECT COUNT(*) FROM message_part WHERE message_id = :messageId AND part_index >= 0")
+    @Query("SELECT COUNT(*) FROM message_part WHERE message_id = :messageId")
     suspend fun countContentParts(messageId: String): Int
-
-    @Query("DELETE FROM message_part WHERE type = '${MessagePartEntity.RECEIPT_PLACEMENT}' AND message_id IN (:ids)")
-    suspend fun deleteReceiptPlacements(ids: List<String>)
 
     // 数据详情占用聚合：SQL 侧按「type × 助手」归纳字节数（UTF-8）/字符数（码点）/分片数，正文不过河。
     // 文档行只消费 partCount，图片总量来自图库。图片和文档的 byteTotal/charTotal 是路径字符串长度。
@@ -70,7 +64,6 @@ interface MessagePartDao {
         JOIN message m ON m.id = mp.message_id
         JOIN session s ON s.id = m.session_id
         JOIN assistant a ON a.id = s.assistant_id
-        WHERE mp.type NOT IN ('${MessagePartEntity.RECEIPT_PLACEMENT}', '${MessagePartEntity.CONTEXT_BUDGET}')
         GROUP BY mp.type, a.id, a.name, a.avatar
         ORDER BY MIN(mp.rowid)
         """
@@ -135,7 +128,6 @@ interface MessagePartDao {
         FROM message_part mp
         INNER JOIN message m ON m.id = mp.message_id
         WHERE mp.content LIKE :pattern ESCAPE '\'
-          AND mp.type NOT IN ('${MessagePartEntity.RECEIPT_PLACEMENT}', '${MessagePartEntity.CONTEXT_BUDGET}')
           AND (:sessionId IS NULL OR m.session_id = :sessionId)
         ORDER BY m.created_at DESC
         LIMIT :limit

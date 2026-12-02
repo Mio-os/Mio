@@ -158,10 +158,8 @@ internal fun SessionEntity.toDomain(config: SessionConfig? = null, automated: Bo
 
 internal fun MessageEntity.toDomain(
     parts: List<ChatMessagePart> = emptyList(),
-    receiptPlacement: ReceiptPlacement? = null,
-    contextBudget: com.mine.mio.core.model.ReplyContextBudget? = null,
 ): ChatMessage {
-    val decoded = decodeMessageStats(statsJson, contextBudget)
+    val decoded = decodeMessageStats(statsJson)
     return ChatMessage(
         id = id,
         role = roleColumnToChatRole(role, id),
@@ -174,7 +172,7 @@ internal fun MessageEntity.toDomain(
         modelId = modelId,
         // null = 旧行 / 用户输入：回落 user
         source = source ?: MessageSource.USER,
-        receiptPlacement = receiptPlacement,
+        receiptPlacement = receiptPlacement?.let { runCatching { ReceiptPlacement.valueOf(it) }.getOrNull() },
         createdAt = createdAt,
         finishedAt = finishedAt,
         usage = decoded.usage,

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "16167210ed5cbcf879d9fb5344b5dc38",
+    "identityHash": "aedad88187980872d9b3e9e7e093e89e",
     "entities": [
       {
         "tableName": "memory_file",
@@ -108,95 +108,8 @@
         }
       },
       {
-        "tableName": "memory_runs",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `scopeType` TEXT NOT NULL, `scopeId` TEXT NOT NULL, `finishedAt` INTEGER NOT NULL, `fullReview` INTEGER NOT NULL, `changedFiles` TEXT NOT NULL, `deletedFiles` TEXT NOT NULL, `error` TEXT, `durationMs` INTEGER NOT NULL, `usagePromptTokens` INTEGER, `usageCompletionTokens` INTEGER)",
-        "fields": [
-          {
-            "fieldPath": "id",
-            "columnName": "id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "scopeType",
-            "columnName": "scopeType",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "scopeId",
-            "columnName": "scopeId",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "finishedAt",
-            "columnName": "finishedAt",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "fullReview",
-            "columnName": "fullReview",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "changedFiles",
-            "columnName": "changedFiles",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "deletedFiles",
-            "columnName": "deletedFiles",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "error",
-            "columnName": "error",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "durationMs",
-            "columnName": "durationMs",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "usagePromptTokens",
-            "columnName": "usagePromptTokens",
-            "affinity": "INTEGER"
-          },
-          {
-            "fieldPath": "usageCompletionTokens",
-            "columnName": "usageCompletionTokens",
-            "affinity": "INTEGER"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": true,
-          "columnNames": [
-            "id"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_memory_runs_scopeType_scopeId",
-            "unique": false,
-            "columnNames": [
-              "scopeType",
-              "scopeId"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_runs_scopeType_scopeId` ON `${TABLE_NAME}` (`scopeType`, `scopeId`)"
-          }
-        ]
-      },
-      {
         "tableName": "memory_changes",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `runId` TEXT NOT NULL, `at` INTEGER NOT NULL, `scopeType` TEXT NOT NULL, `scopeId` TEXT NOT NULL, `category` TEXT NOT NULL, `fileName` TEXT NOT NULL, `operation` TEXT NOT NULL, `summary` TEXT NOT NULL, `factKey` TEXT NOT NULL, `sourceSession` TEXT NOT NULL, `sourceMessage` TEXT NOT NULL, `sourceFile` TEXT NOT NULL, `lineage` TEXT NOT NULL, `sourceAt` INTEGER NOT NULL, `forgotten` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `run_id` TEXT NOT NULL, `at` INTEGER NOT NULL, `scope_type` TEXT NOT NULL, `scope_id` TEXT NOT NULL, `category` TEXT NOT NULL, `file_name` TEXT NOT NULL, `operation` TEXT NOT NULL, `summary` TEXT NOT NULL, `fact_key` TEXT NOT NULL, `source_session` TEXT NOT NULL, `source_message` TEXT NOT NULL, `source_file` TEXT NOT NULL, `lineage` TEXT NOT NULL, `source_at` INTEGER NOT NULL, `forgotten` INTEGER NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -206,7 +119,7 @@
           },
           {
             "fieldPath": "runId",
-            "columnName": "runId",
+            "columnName": "run_id",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -218,13 +131,13 @@
           },
           {
             "fieldPath": "scopeType",
-            "columnName": "scopeType",
+            "columnName": "scope_type",
             "affinity": "TEXT",
             "notNull": true
           },
           {
             "fieldPath": "scopeId",
-            "columnName": "scopeId",
+            "columnName": "scope_id",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -236,7 +149,7 @@
           },
           {
             "fieldPath": "fileName",
-            "columnName": "fileName",
+            "columnName": "file_name",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -254,25 +167,25 @@
           },
           {
             "fieldPath": "factKey",
-            "columnName": "factKey",
+            "columnName": "fact_key",
             "affinity": "TEXT",
             "notNull": true
           },
           {
             "fieldPath": "sourceSession",
-            "columnName": "sourceSession",
+            "columnName": "source_session",
             "affinity": "TEXT",
             "notNull": true
           },
           {
             "fieldPath": "sourceMessage",
-            "columnName": "sourceMessage",
+            "columnName": "source_message",
             "affinity": "TEXT",
             "notNull": true
           },
           {
             "fieldPath": "sourceFile",
-            "columnName": "sourceFile",
+            "columnName": "source_file",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -284,7 +197,7 @@
           },
           {
             "fieldPath": "sourceAt",
-            "columnName": "sourceAt",
+            "columnName": "source_at",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -303,24 +216,24 @@
         },
         "indices": [
           {
-            "name": "index_memory_changes_scopeType_scopeId_at",
+            "name": "index_memory_changes_scope_type_scope_id_at",
             "unique": false,
             "columnNames": [
-              "scopeType",
-              "scopeId",
+              "scope_type",
+              "scope_id",
               "at"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_changes_scopeType_scopeId_at` ON `${TABLE_NAME}` (`scopeType`, `scopeId`, `at`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_changes_scope_type_scope_id_at` ON `${TABLE_NAME}` (`scope_type`, `scope_id`, `at`)"
           },
           {
-            "name": "index_memory_changes_runId",
+            "name": "index_memory_changes_run_id",
             "unique": false,
             "columnNames": [
-              "runId"
+              "run_id"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_changes_runId` ON `${TABLE_NAME}` (`runId`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_changes_run_id` ON `${TABLE_NAME}` (`run_id`)"
           },
           {
             "name": "index_memory_changes_lineage",
@@ -332,34 +245,34 @@
             "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_changes_lineage` ON `${TABLE_NAME}` (`lineage`)"
           },
           {
-            "name": "index_memory_changes_sourceSession_sourceMessage",
+            "name": "index_memory_changes_source_session_source_message",
             "unique": false,
             "columnNames": [
-              "sourceSession",
-              "sourceMessage"
+              "source_session",
+              "source_message"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_changes_sourceSession_sourceMessage` ON `${TABLE_NAME}` (`sourceSession`, `sourceMessage`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_changes_source_session_source_message` ON `${TABLE_NAME}` (`source_session`, `source_message`)"
           },
           {
-            "name": "index_memory_changes_scopeType_scopeId_category_fileName_factKey",
+            "name": "index_memory_changes_scope_type_scope_id_category_file_name_fact_key",
             "unique": false,
             "columnNames": [
-              "scopeType",
-              "scopeId",
+              "scope_type",
+              "scope_id",
               "category",
-              "fileName",
-              "factKey"
+              "file_name",
+              "fact_key"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_changes_scopeType_scopeId_category_fileName_factKey` ON `${TABLE_NAME}` (`scopeType`, `scopeId`, `category`, `fileName`, `factKey`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_memory_changes_scope_type_scope_id_category_file_name_fact_key` ON `${TABLE_NAME}` (`scope_type`, `scope_id`, `category`, `file_name`, `fact_key`)"
           }
         ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '16167210ed5cbcf879d9fb5344b5dc38')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'aedad88187980872d9b3e9e7e093e89e')"
     ]
   }
 }

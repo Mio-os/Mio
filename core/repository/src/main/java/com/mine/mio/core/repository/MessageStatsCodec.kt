@@ -16,7 +16,7 @@ private val messageStatsJson = Json {
     encodeDefaults = false
 }
 
-// 收口原 message 表 12 个统计列到单个可空 JSON 列（用户消息存 null，后续新增指标零表迁移）。
+// 收口消息级统计、用量与上下文预算到单个可空 JSON 列（用户消息存 null，后续新增指标零表迁移）。
 @Serializable
 internal data class MessageStatsPayload(
     val promptTokens: Int? = null,
@@ -31,6 +31,7 @@ internal data class MessageStatsPayload(
     val ttftSumMs: Long? = null,
     val ttftCount: Int? = null,
     val interrupted: Boolean = false,
+    val contextBudget: ReplyContextBudget? = null,
 )
 
 internal data class DecodedMessageStats(
@@ -59,6 +60,7 @@ internal fun encodeMessageStats(
         ttftSumMs = stats?.ttftSumMs,
         ttftCount = stats?.ttftCount,
         interrupted = interrupted,
+        contextBudget = stats?.contextBudget,
     )
     return messageStatsJson.encodeToString(payload)
 }
@@ -68,15 +70,8 @@ internal fun decodeMessageStatsPayload(raw: String?): MessageStatsPayload? {
     return runCatching { messageStatsJson.decodeFromString<MessageStatsPayload>(raw) }.getOrNull()
 }
 
-internal fun decodeMessageStats(
-    raw: String?,
-    contextBudget: ReplyContextBudget? = null,
-): DecodedMessageStats {
-    val payload = decodeMessageStatsPayload(raw)
-    if (payload == null) {
-        val stats = contextBudget?.let { GenerationStats(contextBudget = it) }
-        return DecodedMessageStats(stats = stats)
-    }
+internal fun decodeMessageStats(raw: String?): DecodedMessageStats {
+    val payload = decodeMessageStatsPayload(raw) ?: return DecodedMessageStats()
     val usage = if (payload.promptTokens == null && payload.completionTokens == null && payload.cachedTokens == null) {
         null
     } else {
@@ -99,7 +94,7 @@ internal fun decodeMessageStats(
         payload.requestCount == null &&
         payload.modelTimeMs == null &&
         !payload.interrupted &&
-        contextBudget == null
+        payload.contextBudget == null
     ) {
         null
     } else {
@@ -110,7 +105,7 @@ internal fun decodeMessageStats(
             ttftSumMs = payload.ttftSumMs ?: 0L,
             ttftCount = payload.ttftCount ?: 0,
             interrupted = payload.interrupted,
-            contextBudget = contextBudget,
+            contextBudget = payload.contextBudget,
         )
     }
     return DecodedMessageStats(usage = usage, lastUsage = lastUsage, stats = stats)

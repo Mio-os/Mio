@@ -42,7 +42,7 @@ interface AutomationTaskDao {
 // 自动化运行账本：记录、认领、投递恢复与结算。
 @Dao
 interface AutomationRunDao {
-    @Query("SELECT * FROM automation_runs WHERE taskId = :taskId AND trigger_key = :key AND logical_target = :target LIMIT 1")
+    @Query("SELECT * FROM automation_runs WHERE task_id = :taskId AND trigger_key = :key AND logical_target = :target LIMIT 1")
     suspend fun claimed(taskId: String, key: String, target: String): AutomationRunEntity?
 
     @Query("SELECT error FROM automation_runs WHERE session_id = :sessionId AND status IN ('FAILED', 'SKIPPED') ORDER BY id DESC LIMIT 1")
@@ -63,13 +63,13 @@ interface AutomationRunDao {
     @Query("DELETE FROM automation_runs WHERE started_at < :cutoff")
     suspend fun deleteExpiredBefore(cutoff: Long)
 
-    @Query("DELETE FROM automation_runs WHERE taskId = :taskId")
+    @Query("DELETE FROM automation_runs WHERE task_id = :taskId")
     suspend fun deleteByTask(taskId: String)
 
     @Query("""
         DELETE FROM automation_runs WHERE id IN (
             SELECT id FROM automation_runs ar
-            WHERE (SELECT COUNT(*) FROM automation_runs ar2 WHERE ar2.taskId = ar.taskId AND ar2.id > ar.id) >= :keepPerTask
+            WHERE (SELECT COUNT(*) FROM automation_runs ar2 WHERE ar2.task_id = ar.task_id AND ar2.id > ar.id) >= :keepPerTask
         )
     """)
     suspend fun trimPerTask(keepPerTask: Int)

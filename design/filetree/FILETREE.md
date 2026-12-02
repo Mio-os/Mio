@@ -2355,7 +2355,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── db/MioDatabase.kt · 核心业务主库 Beta 1 基线 v1（`mio.db`，22 表，含视频任务与服务端业务配置，运行日志剥离至 `runtime.db`）。
 │   │       ├── db/VideoTaskTable.kt · 视频任务实体 `VideoRow`（`video_task`）及恢复调度 `VideoDao`（已并入 `mio.db`）。
 │   │       ├── db/UsageDatabase.kt · 持久化用量账本独立 KMP Room 库 `usage.db`（`daily_usage` 原子累加表 + `usage_node_meta` 节点档案，无外键不随删会话清零）。
-│   │       ├── db/RuntimeLogDatabase.kt · 运行轨迹独立 KMP Room 库 `runtime.db`（`flow_execution` / `flow_event` / `automation_runs`，自动按天数/条数裁剪，默认不进热备份）。
+│   │       ├── db/RuntimeLogDatabase.kt · 运行轨迹独立 KMP Room 库 `runtime.db`（`flow_execution` / `flow_event`〔FK 级联删〕 / `automation_runs`，全列 snake_case，自动按天数/条数裁剪，默认不进热备份）。
 │   │       ├── db/SqlitePragmas.kt · 跨平台统一 SQLite 运行参数回调（`foreign_keys=ON`、`WAL`、`synchronous=NORMAL`、`busy_timeout=5000`）。
 │   │       ├── db/RoomTransactions.kt · 跨平台可重入写事务扩展 `RoomDatabase.inWriteTransaction`（同协程 SAVEPOINT 嵌套事务）。
 │   │       ├── entity/             · 核心实体
@@ -2364,8 +2364,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── ModelEntity.kt · 模型持久化，含温度、Top P、最大输出、思考和能力配置。
 │   │       │   ├── SessionEntity.kt · 会话身份、谱系、当前目录与工作区绑定代次。
 │   │       │   ├── RunTerminalEntity.kt · 按 run ID 保存终态，随所属会话级联删除。
-│   │       │   ├── MessageEntity.kt   · 消息实体（自由组合式线性槽位：slot_id/slot_order/version_index/is_selected；仅留 ≤120 字 `preview` 摘要与可空 `stats_json` 统计列，消除与 `message_part` 的全文双写冗余）
-│   │       │   ├── MessagePartEntity.kt · Room 消息分片行，定义正文、摘要、工具和思考分片的存储字段（复合索引 `(message_id, part_index)` + `Index("type")`），另用 receipt_placement/context_budget 行保存展示元数据。
+│   │       │   ├── MessageEntity.kt   · 消息实体（自由组合式线性槽位：slot_id/slot_order/version_index/is_selected；仅留 ≤120 字 `preview` 摘要、`receipt_placement` 回执边界与可空 `stats_json`〔用量/统计/上下文预算〕，消除与 `message_part` 的全文双写与元数据混存）
+│   │       │   ├── MessagePartEntity.kt · Room 纯内容消息分片行（正文/摘要/工具/思考/附件，复合索引 `(message_id, part_index)` + `Index("type")`，零非正文元数据分片）。
 │   │       │   ├── McpServerEntity.kt · MCP 服务器实体（transport/url/command/args/headersJson/enabled/sort_order；**args = JSON 数组列**——参数自由文本可含逗号，旧逗号拼接读侧宽容兼容，2026-11-03）
 │   │       │   ├── FlowEntity.kt  · 流程图表 `flow`（#65 M0，v46：id 主键 + payload=FlowGraph 整包 JSON 单列单一真相 + created_at/updated_at 投影；坏 JSON 读侧回 null 记 W）
 │   │       │   ├── AutomationEntity.kt · 自动化任务、运行历史和按任务及会话隔离的轮次游标。
@@ -3013,7 +3013,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（KMP `android` + `jvm` + Room KSP + JUnit5，导出 schema 至 `schemas/`）
 │   │   ├── schemas/com.mine.mio.core.memory.db.MemoryDatabase/1.json · Room schema 导出（Beta 1 基线 version=1）
 │   │   └── src/
-│   │       ├── commonMain/kotlin/com/mine/mio/core/memory/ · 实体（4）、DAO（3）与 `db/MemoryDatabase.kt`（`@ConstructedBy`）
+│   │       ├── commonMain/kotlin/com/mine/mio/core/memory/ · 实体（3：`MemoryFileEntity`/`MemoryProgressEntity`/`MemoryChangeEntity`）、DAO（3）与 `db/MemoryDatabase.kt`（`@ConstructedBy`）
 │   │       ├── androidMain/kotlin/com/mine/mio/core/memory/di/MemoryAndroidModule.kt · Android `memoryModule`（原 memory.db 路径）
 │   │       ├── jvmMain/kotlin/com/mine/mio/core/memory/di/MemoryJvmModule.kt · 桌面/服务器 JVM `memoryJvmModule(dir)` 与内存测试工厂
 │   │       ├── jvmCommonMain/kotlin/com/mine/mio/core/memory/

@@ -19,7 +19,6 @@ import androidx.room.Upsert
     tableName = "daily_usage",
     primaryKeys = ["day", "assistant_id", "model_wire_id"],
     indices = [
-        Index("day"),
         Index("assistant_id"),
         Index("model_wire_id"),
     ],
@@ -170,7 +169,7 @@ interface UsageLedgerDao {
             now > 0L && now < current.firstUsedAt -> now
             else -> current.firstUsedAt
         }
-        val nextDays = if (day.isNotBlank() && day != current.lastActiveDay) {
+        val nextDays = if (day.isNotBlank() && day > current.lastActiveDay) {
             current.activeDays + 1
         } else {
             current.activeDays

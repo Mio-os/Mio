@@ -1,6 +1,5 @@
 package com.mine.mio.core.repository
 
-import com.mine.mio.core.database.entity.MessagePartEntity
 import com.mine.mio.core.domain.task.CompressionBudget
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.GenerationStats
@@ -8,6 +7,7 @@ import com.mine.mio.core.model.ReplyContextBudget
 import com.mine.mio.core.model.TokenUsage
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
@@ -16,7 +16,7 @@ class ReplyBudgetRoundTripTest {
     private val interrupted = ReplyContextBudget(700, 32, CompressionBudget.estimateTokens(tool.arguments))
 
     @Test
-    fun `append persists budget independently from replay parts and restores interruption estimate`() = runTest {
+    fun `append persists budget in message stats_json independently from replay parts and restores interruption estimate`() = runTest {
         val f = Fixture()
         f.start()
         val result = f.repo.appendAssistant("s", "a", listOf(tool), "model", null,
@@ -26,7 +26,9 @@ class ReplyBudgetRoundTripTest {
         assertEquals(listOf(tool), restored.parts)
         assertEquals(interrupted, restored.stats?.contextBudget)
         assertEquals(2232, CompressionBudget.historyTokens(listOf(restored)))
-        assertEquals(1, f.parts.parts.count { it.type == MessagePartEntity.CONTEXT_BUDGET })
+        // contextBudget 落盘在 message.stats_json，message_part 仅含纯内容分片
+        assertNotNull(f.messages.getById("a")?.statsJson)
+        assertEquals(1, f.parts.parts.count { it.messageId == "a" })
     }
 
     @Test
@@ -60,7 +62,7 @@ class ReplyBudgetRoundTripTest {
         val restored = requireNotNull(f.repo.messageVersion("a"))
         assertNull(restored.stats)
         assertEquals(2232, CompressionBudget.historyTokens(listOf(restored)))
-        assertEquals(0, f.parts.parts.count { it.type == MessagePartEntity.CONTEXT_BUDGET })
+        assertEquals(1, f.parts.parts.count { it.messageId == "a" })
     }
 
     private class Fixture {

@@ -65,8 +65,8 @@ internal class MessageVersionOps(
             )
             messageDao.clearSelectedOfSlot(slotId)
             messageDao.upsert(entity)
-            messagePartDao.persistParts(id, parts, stats?.contextBudget)
-            entity.toDomain(parts, contextBudget = stats?.contextBudget)
+            messagePartDao.persistParts(id, parts)
+            entity.toDomain(parts)
         }.also {
             usageRecorder?.recordAssistantReply(existing.sessionId, modelId, usage, stats, createdAt)
         }.recordCommitted(existing.sessionId)
