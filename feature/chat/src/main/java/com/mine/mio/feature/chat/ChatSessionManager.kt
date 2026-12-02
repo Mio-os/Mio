@@ -45,9 +45,10 @@ internal class ChatSessionManager(
     private val scope: CoroutineScope,
     private val sendCommands: com.mine.mio.core.domain.session.SessionSendCommands,
     private val liveFor: (String) -> LiveGeneration? = { null },
+    internal val sessionDrafts: com.mine.mio.feature.chat.viewstate.SessionDraftStore =
+        com.mine.mio.feature.chat.viewstate.SessionDraftStore(),
 ) {
-    // 会话维度草稿记忆（key = 会话 id；切会话保存旧值/恢复新值，不跨进程持久）；deletedSessions = 已删会话墓碑
-    internal val sessionDrafts = mutableMapOf<String, String>()
+    // deletedSessions = 已删会话墓碑（切会话收集器晚一拍写回草稿/缓存时的门卫）
     internal val deletedSessions = mutableSetOf<String>()
     // 会话维度滚动位置记忆：寄存体为进程级 SavedScrollRegistry（内存全量 + 磁盘只记最后所在会话），
     // 本类只在切壳两处通知「当前显示会话是谁」，读写面全在 MessageList。
@@ -101,9 +102,12 @@ internal class ChatSessionManager(
             }
             return
         }
-        // 切走前保存旧会话草稿；再恢复新会话草稿（「新聊天」sid 为 null → 草稿回空）
+        // 切走前保存并立刻落盘旧会话草稿；再恢复新会话草稿（「新聊天」sid 为 null → 草稿回空）
         val oldSid = _uiState.value.sessionId
-        if (!oldSid.isNullOrBlank() && oldSid !in deletedSessions) sessionDrafts[oldSid] = _uiState.value.draft
+        if (!oldSid.isNullOrBlank() && oldSid !in deletedSessions) {
+            sessionDrafts.set(oldSid, _uiState.value.draft)
+            sessionDrafts.flush(oldSid)
+        }
         val draft = sid?.let { sessionDrafts[it] }.orEmpty()
         // 当前显示会话已变 → 通知滚动寄存体（落盘判据「最后所在会话」随之切换；在飞写被取消，见其 KDoc）
         savedScrolls.switchTo(sid)
@@ -324,7 +328,7 @@ internal class ChatSessionManager(
         reloadWaiters.clear()
         sessionEpochs.clear()
         cacheBySession.clear()
-        sessionDrafts.clear()
+        sessionDrafts.clearAll()
         deletedSessions.clear()
         homeDeparture = null
         _uiState.update {

@@ -101,6 +101,8 @@ class SettingsRepositoryImpl(
 
     override suspend fun setAutoScroll(enabled: Boolean) { preferenceDataStore.setAutoScroll(enabled) }
 
+    override suspend fun setPinUserMessage(enabled: Boolean) { preferenceDataStore.setPinUserMessage(enabled) }
+
     override suspend fun setHaptic(enabled: Boolean) { preferenceDataStore.setHaptic(enabled) }
 
     override suspend fun setNavButton(enabled: Boolean) { preferenceDataStore.setNavButton(enabled) }

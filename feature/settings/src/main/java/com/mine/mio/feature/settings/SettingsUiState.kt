@@ -35,6 +35,7 @@ data class SettingsUiState(
     val mermaid: Boolean = false,
     val html: Boolean = false,
     val autoScroll: Boolean = true,
+    val pinUserMessage: Boolean = false,
     val haptic: Boolean = false,
     val navButton: Boolean = false,
     val restoreLastSession: Boolean = true,

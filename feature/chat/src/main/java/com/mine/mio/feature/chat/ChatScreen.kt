@@ -126,6 +126,7 @@ fun ChatScreen(
     }
     val snackbarState = rememberChatSnackbar(viewModel, uiState.sessionId)
     val voiceWiring = rememberVoiceInputWiring(viewModel.voiceInput, snackbarState, viewModel::onVoiceResult)
+    val voiceState by voiceWiring.state.collectAsStateWithLifecycle()
     val selectedSessionId by selection.selectedSessionId.collectAsStateWithLifecycle()
     val configOwner = remember(uiState.sessionId, selectedSessionId, bundles.currentAssistantId) {
         SessionConfigOwner(uiState.sessionId ?: selectedSessionId, bundles.currentAssistantId)
@@ -198,6 +199,7 @@ fun ChatScreen(
     ChatScreenMounts(
         uiState, viewModel, bundles.displayConfig, snackbarState,
         settingsRepository.fontSettings, settingsRepository::fontSettingsSnapshot,
+        keepScreenOn = foreground && (uiState.generating || voiceState.isRecording),
     ) {
         ChatScreenFrame(
             currentAssistant = bundles.currentAssistant, hazeState = hazeState,

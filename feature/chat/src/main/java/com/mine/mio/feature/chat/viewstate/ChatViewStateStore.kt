@@ -60,6 +60,43 @@ internal class ChatViewStateStore(context: Context) {
             .apply()
     }
 
+    // ---- 按会话持久化输入草稿（跨会话切换与进程重启可恢复）----
+
+    fun readAllDrafts(): Map<String, String> {
+        val result = linkedMapOf<String, String>()
+        for ((k, v) in prefs.all) {
+            if (k.startsWith(KEY_DRAFT_PREFIX) && v is String && v.isNotBlank()) {
+                val sid = k.removePrefix(KEY_DRAFT_PREFIX)
+                if (sid.isNotBlank()) result[sid] = v
+            }
+        }
+        return result
+    }
+
+    fun writeDraft(sessionId: String, draft: String) {
+        if (sessionId.isBlank()) return
+        val editor = prefs.edit()
+        if (draft.isBlank()) {
+            editor.remove(KEY_DRAFT_PREFIX + sessionId)
+        } else {
+            editor.putString(KEY_DRAFT_PREFIX + sessionId, draft)
+        }
+        editor.apply()
+    }
+
+    fun removeDraft(sessionId: String) {
+        if (sessionId.isBlank()) return
+        prefs.edit().remove(KEY_DRAFT_PREFIX + sessionId).apply()
+    }
+
+    fun clearAllDrafts() {
+        val editor = prefs.edit()
+        for (k in prefs.all.keys) {
+            if (k.startsWith(KEY_DRAFT_PREFIX)) editor.remove(k)
+        }
+        editor.apply()
+    }
+
     private companion object {
         // 独立微型 SP 文件，与其他镜像 SP 互不干扰。
         const val FILE_NAME = "chat_view_state"
@@ -71,5 +108,6 @@ internal class ChatViewStateStore(context: Context) {
         const val KEY_SCROLL_BLOCK = "last_scroll_block"
         const val KEY_SCROLL_END = "last_scroll_end"
         const val KEY_SCROLL_BEFORE = "last_scroll_before"
+        const val KEY_DRAFT_PREFIX = "draft:"
     }
 }

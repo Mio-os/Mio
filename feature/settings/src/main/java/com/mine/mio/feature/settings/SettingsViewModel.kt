@@ -56,6 +56,7 @@ class SettingsViewModel(
             mermaid = preference.mermaid,
             html = preference.html,
             autoScroll = preference.autoScroll,
+            pinUserMessage = preference.pinUserMessage,
             haptic = preference.haptic,
             navButton = preference.navButton,
             restoreLastSession = preference.restoreLastSession,
@@ -170,6 +171,10 @@ class SettingsViewModel(
 
     fun onAutoScrollToggle(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setAutoScroll(enabled) }
+    }
+
+    fun onPinUserMessageToggle(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setPinUserMessage(enabled) }
     }
 
     fun onHapticToggle(enabled: Boolean) {

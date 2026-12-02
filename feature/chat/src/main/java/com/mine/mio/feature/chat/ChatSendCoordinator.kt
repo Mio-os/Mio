@@ -52,6 +52,7 @@ internal class ChatSendCoordinator(
         writer.register(LiveGeneration(request.requestId, sid, assistantId = assistantId, modelId = modelId, createdAt = now))
         val message = ChatMessage(request.messageId, ChatRole.User, parts, swipeGroupId = request.messageId, createdAt = now)
         sessions.cancelPage()
+        if (!sid.isNullOrBlank()) sessions.sessionDrafts.remove(sid)
         uiState.update {
             it.copy(draft = "", attachments = emptyList(),
                 sentMessageId = message.id,
@@ -93,7 +94,7 @@ internal class ChatSendCoordinator(
                                 attachments = state.attachments + it.attachments)
                         }
                     } else if (sid != null && sessions.sessionDrafts[sid]?.isBlank() == true) {
-                        sessions.sessionDrafts[sid] = state.draft
+                        sessions.sessionDrafts.set(sid, state.draft)
                     }
                     errors.tryEmit(result.message)
                 }

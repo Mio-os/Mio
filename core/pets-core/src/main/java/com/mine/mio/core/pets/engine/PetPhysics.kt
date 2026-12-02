@@ -1,6 +1,7 @@
 package com.mine.mio.core.pets.engine
 
 import com.mine.mio.core.model.PetSize
+import com.mine.mio.core.pets.pack.PetContentInsets
 import com.mine.mio.core.pets.pack.PetRect
 import kotlin.math.abs
 import kotlin.math.min
@@ -53,11 +54,60 @@ fun defaultPetPosition(size: PetWindowSize, safeArea: PetRect): Pair<Int, Int> {
     return clampPetPosition(desiredX, desiredY, size, safeArea)
 }
 
-fun peekEdgeIfNear(x: Int, size: PetWindowSize, screenWidth: Int): PetEdge? {
-    val threshold = (size.width * PeekTriggerFraction).roundToInt()
+/**
+ * 桌宠本体全屏活动/反弹边界：覆盖整块物理屏幕（不受状态栏与底部导航栏限制），
+ * 并按角色透明留白占比 [insets] 外扩窗口坐标，使角色真实可见身体严丝合缝撞击屏幕四边。
+ */
+fun petPlayBounds(
+    metrics: PetDisplayMetrics,
+    size: PetWindowSize,
+    insets: PetContentInsets = PetContentInsets(),
+): PetRect {
+    val padLeft = (size.width * insets.left.coerceIn(0f, MaxContentInsetRatio)).roundToInt()
+    val padTop = (size.height * insets.top.coerceIn(0f, MaxContentInsetRatio)).roundToInt()
+    val padRight = (size.width * insets.right.coerceIn(0f, MaxContentInsetRatio)).roundToInt()
+    val padBottom = (size.height * insets.bottom.coerceIn(0f, MaxContentInsetRatio)).roundToInt()
+    return PetRect(
+        left = -padLeft,
+        top = -padTop,
+        right = metrics.screenWidth + padRight,
+        bottom = metrics.screenHeight + padBottom,
+    )
+}
+
+/** 桌宠当前可见身体在屏幕上的矩形（供头顶气泡与底部胶囊贴身锚定）。 */
+fun petVisibleRect(
+    windowX: Int,
+    windowY: Int,
+    size: PetWindowSize,
+    insets: PetContentInsets = PetContentInsets(),
+): PetRect {
+    val padLeft = (size.width * insets.left.coerceIn(0f, MaxContentInsetRatio)).roundToInt()
+    val padTop = (size.height * insets.top.coerceIn(0f, MaxContentInsetRatio)).roundToInt()
+    val padRight = (size.width * insets.right.coerceIn(0f, MaxContentInsetRatio)).roundToInt()
+    val padBottom = (size.height * insets.bottom.coerceIn(0f, MaxContentInsetRatio)).roundToInt()
+    val left = windowX + padLeft
+    val top = windowY + padTop
+    val right = (windowX + size.width - padRight).coerceAtLeast(left + 1)
+    val bottom = (windowY + size.height - padBottom).coerceAtLeast(top + 1)
+    return PetRect(left, top, right, bottom)
+}
+
+fun peekEdgeIfNear(
+    x: Int,
+    size: PetWindowSize,
+    screenWidth: Int,
+    insets: PetContentInsets = PetContentInsets(),
+): PetEdge? {
+    val padLeft = (size.width * insets.left.coerceIn(0f, MaxContentInsetRatio)).roundToInt()
+    val padRight = (size.width * insets.right.coerceIn(0f, MaxContentInsetRatio)).roundToInt()
+    val visibleW = (size.width - padLeft - padRight).coerceAtLeast(1)
+    val threshold = (visibleW * PeekTriggerFraction).roundToInt()
+    val visibleLeft = x + padLeft
+    val visibleRight = x + size.width - padRight
     return when {
-        x <= -threshold -> PetEdge.Left
-        x + size.width >= screenWidth + threshold -> PetEdge.Right
+        visibleLeft <= -threshold -> PetEdge.Left
+        visibleRight >= screenWidth + threshold -> PetEdge.Right
         else -> null
     }
 }
@@ -126,6 +176,7 @@ fun stepFlingPhysics(
 
 private const val MinPetPx = 120
 private const val MaxPetPx = 560
+private const val MaxContentInsetRatio = 0.42f
 private const val DefaultEdgeMarginPx = 24
 private const val PeekTriggerFraction = 0.22f
 private const val PeekHiddenFraction = 0.48f

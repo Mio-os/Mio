@@ -12,10 +12,11 @@ import java.util.Base64
 // 已编码图片：raw base64 + mime（供各 provider body 拼装 data URL / inlineData）
 internal data class EncodedImage(val mime: String, val base64: String)
 
-// 图片 → base64：GIF 原样保留，其余经 PlatformMediaCodec 按 Exif 归一方向 → JPEG q85 压缩；上限 10000px / 16M 像素
+// 图片 → base64：GIF 原样保留，其余经 PlatformMediaCodec 按 Exif 归一方向 → JPEG q85 压缩；
+// 上限 8000px（低于 OpenAI 等接口单边 8192px 限制）/ 4M 像素（避免多图原图 base64 OOM）
 internal object ImageEncoder {
-    private const val MAX_DIMENSION = 10_000
-    private const val MAX_PIXELS = 16_000_000L
+    internal const val MAX_DIMENSION = 8_000
+    internal const val MAX_PIXELS = 4_000_000L
     private const val JPEG_QUALITY = 85
 
     @Volatile

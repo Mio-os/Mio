@@ -36,6 +36,15 @@ class ReplyCommitter(
         notifyCommitted(sessionId, replyId, parts)
     }
 
+    override suspend fun persistCheckpoint(
+        replyId: String, sessionId: String, parentId: String, parts: List<ChatMessagePart>,
+        modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?,
+        startedAt: Long,
+    ) {
+        messages.persistAssistantCheckpoint(sessionId, replyId, parentId, parts, modelId, usage,
+            lastUsage, stats, startedAt)
+    }
+
     private suspend fun notifyCommitted(sessionId: String, replyId: String, parts: List<ChatMessagePart>) {
         val source = coroutineContext[CompletedReplySource]
         val actions = coroutineContext[ReplyCommitActions]

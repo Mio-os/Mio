@@ -33,6 +33,7 @@ fun PreferenceChatScreen(
         onDateTimeToggle = viewModel::onDateTimeToggle,
         onTokenStatsToggle = viewModel::onTokenStatsToggle,
         onAutoScrollToggle = viewModel::onAutoScrollToggle,
+        onPinUserMessageToggle = viewModel::onPinUserMessageToggle,
         onHapticToggle = viewModel::onHapticToggle,
         onNavButtonToggle = viewModel::onNavButtonToggle,
     )
@@ -52,6 +53,7 @@ private fun PreferenceChatScreenContent(
     onDateTimeToggle: (Boolean) -> Unit,
     onTokenStatsToggle: (Boolean) -> Unit,
     onAutoScrollToggle: (Boolean) -> Unit,
+    onPinUserMessageToggle: (Boolean) -> Unit,
     onHapticToggle: (Boolean) -> Unit,
     onNavButtonToggle: (Boolean) -> Unit,
 ) {
@@ -83,9 +85,11 @@ private fun PreferenceChatScreenContent(
         )
         ChatBehaviorGroup(
             autoScroll = uiState.autoScroll,
+            pinUserMessage = uiState.pinUserMessage,
             haptic = uiState.haptic,
             navButton = uiState.navButton,
             onAutoScrollToggle = onAutoScrollToggle,
+            onPinUserMessageToggle = onPinUserMessageToggle,
             onHapticToggle = onHapticToggle,
             onNavButtonToggle = onNavButtonToggle,
         )
@@ -109,6 +113,7 @@ private fun PreferenceChatScreenPreview() {
             onDateTimeToggle = {},
             onTokenStatsToggle = {},
             onAutoScrollToggle = {},
+            onPinUserMessageToggle = {},
             onHapticToggle = {},
             onNavButtonToggle = {},
         )

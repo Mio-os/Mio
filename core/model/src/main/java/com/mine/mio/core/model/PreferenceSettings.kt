@@ -11,6 +11,8 @@ data class PreferenceSettings(
     // B 类代码块 HTML 富渲染门；关 = 照旧源码卡
     // 交互
     val autoScroll: Boolean = true,
+    // 发送后将用户消息置顶显示（默认关；与 autoScroll 组成 2×2 滚动行为矩阵）
+    val pinUserMessage: Boolean = false,
     val haptic: Boolean = false,
     val navButton: Boolean = false,
     val restoreLastSession: Boolean = true,

@@ -71,6 +71,7 @@
 
     <!-- 交互组 item -->
     <string name="settings_item_auto_scroll">自动滚动</string>
+    <string name="settings_item_pin_user_message">用户消息置顶</string>
     <string name="settings_item_haptic">消息生成触觉反馈</string>
     <string name="settings_item_nav_button">消息导航按钮</string>
     <string name="settings_item_startup_logic">启动逻辑</string>
@@ -352,6 +353,7 @@
     <string name="settings_item_mermaid_desc">把 mermaid 代码块渲染成图表</string>
     <string name="settings_item_html_desc">渲染消息正文里的 HTML 标签</string>
     <string name="settings_item_auto_scroll_desc">新消息时自动滚动到底部</string>
+    <string name="settings_item_pin_user_message_desc">发送后将用户消息置顶显示</string>
     <string name="settings_item_haptic_desc">消息生成完成时震动反馈</string>
     <string name="settings_item_nav_button_desc">显示消息导航按钮</string>
     <string name="settings_item_startup_logic_desc">启动时回到原会话</string>

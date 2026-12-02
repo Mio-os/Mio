@@ -53,6 +53,19 @@ interface MessageRepository {
         finishedAt: Long? = null,
     ): ChatMessage
 
+    // 长耗时工具调用中途定期落库：幂等 upsert（标记 interrupted=true、无完成时间），不计用量、不发完成通知。
+    suspend fun persistAssistantCheckpoint(
+        sessionId: String,
+        id: String,
+        parentId: String,
+        parts: List<ChatMessagePart>,
+        modelId: String?,
+        usage: TokenUsage? = null,
+        lastUsage: TokenUsage? = null,
+        stats: GenerationStats? = null,
+        createdAt: Long = System.currentTimeMillis(),
+    ) = Unit
+
     // 重生成：给该轮新增一个版本并置为选中
     suspend fun regenerate(
         existingId: String,

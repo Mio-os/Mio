@@ -14,8 +14,10 @@ import com.mine.mio.core.pets.engine.PetBehaviorSnapshot
 import com.mine.mio.core.pets.engine.PetDisplayMetrics
 import com.mine.mio.core.pets.engine.PetPackSession
 import com.mine.mio.core.pets.engine.PetWindowSize
+import com.mine.mio.core.pets.engine.petVisibleRect
 import com.mine.mio.core.pets.engine.solvePetWindowSize
 import com.mine.mio.core.pets.pack.PetClipId
+import com.mine.mio.core.pets.pack.PetContentInsets
 import com.mine.mio.feature.pets.PetConfiguration
 import com.mine.mio.feature.pets.PetInteraction
 import com.mine.mio.feature.pets.PetProgress
@@ -258,6 +260,7 @@ internal class PetRuntime(
             engine.setCapabilities(
                 hasClimbClip = PetClipId.Climb in loaded.clips,
                 hasPeekClip = PetClipId.Peek in loaded.clips,
+                contentInsets = loaded.contentInsets,
                 nowMs = now,
             )
             if (!hadWindow) {
@@ -343,7 +346,8 @@ internal class PetRuntime(
     }
 
     private fun publishAnchor(size: PetWindowSize, windowX: Int, windowY: Int, metrics: PetDisplayMetrics) {
-        val rect = IntRect(windowX, windowY, windowX + size.width, windowY + size.height)
+        val insets = packSession.currentPack()?.contentInsets ?: PetContentInsets()
+        val rect = petVisibleRect(windowX, windowY, size, insets).toIntRect()
         controller.anchor.value = PetAnchor(rect, metrics.safeArea.toIntRect(), metrics.screenHeight)
     }
 

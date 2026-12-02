@@ -22,6 +22,7 @@ class PreferenceSettingsDataStore(
     private val keyMermaid = booleanPreferencesKey("mermaid")
     private val keyHtml = booleanPreferencesKey("html")
     private val keyAutoScroll = booleanPreferencesKey("auto_scroll")
+    private val keyPinUserMessage = booleanPreferencesKey("pin_user_message")
     private val keyHaptic = booleanPreferencesKey("haptic")
     private val keyNavButton = booleanPreferencesKey("nav_button")
     private val keyRestoreLastSession = booleanPreferencesKey("restore_last_session")
@@ -43,6 +44,7 @@ class PreferenceSettingsDataStore(
             mermaid = prefs[keyMermaid] ?: false,
             html = prefs[keyHtml] ?: false,
             autoScroll = prefs[keyAutoScroll] ?: true,
+            pinUserMessage = prefs[keyPinUserMessage] ?: false,
             haptic = prefs[keyHaptic] ?: false,
             navButton = prefs[keyNavButton] ?: false,
             restoreLastSession = prefs[keyRestoreLastSession] ?: true,
@@ -69,6 +71,8 @@ class PreferenceSettingsDataStore(
     suspend fun setHtml(enabled: Boolean) { store.edit { prefs -> prefs[keyHtml] = enabled } }
 
     suspend fun setAutoScroll(enabled: Boolean) { store.edit { prefs -> prefs[keyAutoScroll] = enabled } }
+
+    suspend fun setPinUserMessage(enabled: Boolean) { store.edit { prefs -> prefs[keyPinUserMessage] = enabled } }
 
     suspend fun setHaptic(enabled: Boolean) { store.edit { prefs -> prefs[keyHaptic] = enabled } }
 

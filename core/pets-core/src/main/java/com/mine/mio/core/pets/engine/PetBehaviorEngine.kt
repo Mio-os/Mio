@@ -1,6 +1,7 @@
 package com.mine.mio.core.pets.engine
 
 import com.mine.mio.core.pets.pack.PetClipId
+import com.mine.mio.core.pets.pack.PetContentInsets
 import com.mine.mio.core.pets.pack.PetFacing
 import com.mine.mio.core.pets.pack.PetRect
 import kotlin.math.abs
@@ -47,6 +48,7 @@ class PetBehaviorEngine(
     private var autoRoam = true
     private var hasClimbClip = false
     private var hasPeekClip = false
+    private var contentInsets = PetContentInsets()
     private var posX = 0f
     private var posY = 0f
     private var facing = PetFacing.Right
@@ -54,9 +56,12 @@ class PetBehaviorEngine(
     private var agentMood = PetAgentMood.Idle
     private var bubble: PetBubbleMessage? = null
 
+    private fun playBounds(): PetRect = petPlayBounds(metrics, size, contentInsets)
+
     fun configure(nextMetrics: PetDisplayMetrics, nextSize: PetWindowSize, keepPosition: Boolean, nowMs: Long) {
         metrics = nextMetrics
         size = nextSize
+        val bounds = playBounds()
         if (!keepPosition) {
             val (dx, dy) = defaultPetPosition(size, metrics.safeArea)
             posX = dx.toFloat()
@@ -66,10 +71,10 @@ class PetBehaviorEngine(
             val currentMode = mode
             if (currentMode is Mode.Peek) {
                 posX = peekWindowX(currentMode.edge, size, metrics.screenWidth).toFloat()
-                val (_, cy) = clampPetPosition(0, posY.roundToInt(), size, metrics.safeArea)
+                val (_, cy) = clampPetPosition(0, posY.roundToInt(), size, bounds)
                 posY = cy.toFloat()
             } else {
-                val (cx, cy) = clampPetPosition(posX.roundToInt(), posY.roundToInt(), size, metrics.safeArea)
+                val (cx, cy) = clampPetPosition(posX.roundToInt(), posY.roundToInt(), size, bounds)
                 posX = cx.toFloat()
                 posY = cy.toFloat()
             }
@@ -77,15 +82,16 @@ class PetBehaviorEngine(
     }
 
     fun setPosition(x: Int, y: Int, nowMs: Long) {
-        val edge = if (hasPeekClip) peekEdgeIfNear(x, size, metrics.screenWidth) else null
+        val bounds = playBounds()
+        val edge = if (hasPeekClip) peekEdgeIfNear(x, size, metrics.screenWidth, contentInsets) else null
         if (edge != null) {
             posX = peekWindowX(edge, size, metrics.screenWidth).toFloat()
-            val (_, cy) = clampPetPosition(0, y, size, metrics.safeArea)
+            val (_, cy) = clampPetPosition(0, y, size, bounds)
             posY = cy.toFloat()
             facing = if (edge == PetEdge.Left) PetFacing.Right else PetFacing.Left
             mode = Mode.Peek(edge)
         } else {
-            val (cx, cy) = clampPetPosition(x, y, size, metrics.safeArea)
+            val (cx, cy) = clampPetPosition(x, y, size, bounds)
             posX = cx.toFloat()
             posY = cy.toFloat()
             mode = Mode.Idle(nowMs + randomRangeMs(IdleMinMs, IdleMaxMs))
@@ -99,16 +105,27 @@ class PetBehaviorEngine(
         }
     }
 
-    fun setCapabilities(hasClimbClip: Boolean, hasPeekClip: Boolean = false, nowMs: Long) {
+    fun setCapabilities(
+        hasClimbClip: Boolean,
+        hasPeekClip: Boolean = false,
+        contentInsets: PetContentInsets = PetContentInsets(),
+        nowMs: Long,
+    ) {
         this.hasClimbClip = hasClimbClip
         this.hasPeekClip = hasPeekClip
+        this.contentInsets = contentInsets
+        val bounds = playBounds()
         if (!hasClimbClip && mode is Mode.Climb) {
             mode = Mode.Idle(nowMs + randomRangeMs(IdleMinMs, IdleMaxMs))
         }
         val peek = mode as? Mode.Peek
         if (!hasPeekClip && peek != null) {
-            posX = unpeekWindowX(peek.edge, size, metrics.safeArea).toFloat()
+            posX = unpeekWindowX(peek.edge, size, bounds).toFloat()
             mode = Mode.Idle(nowMs + randomRangeMs(IdleMinMs, IdleMaxMs))
+        } else if (peek == null) {
+            val (cx, cy) = clampPetPosition(posX.roundToInt(), posY.roundToInt(), size, bounds)
+            posX = cx.toFloat()
+            posY = cy.toFloat()
         }
     }
 
@@ -156,12 +173,13 @@ class PetBehaviorEngine(
     }
 
     fun onDragMove(rawX: Int, rawY: Int, vx: Float) {
-        val margin = if (hasPeekClip) (size.width * 0.55f).roundToInt() else 0
-        val minX = if (hasPeekClip) -margin else metrics.safeArea.left
-        val maxX = if (hasPeekClip) metrics.screenWidth - size.width + margin
-            else (metrics.safeArea.right - size.width).coerceAtLeast(minX)
-        val minY = metrics.safeArea.top
-        val maxY = (metrics.safeArea.bottom - size.height).coerceAtLeast(minY)
+        val bounds = playBounds()
+        val peekMargin = (size.width * 0.55f).roundToInt()
+        val minX = if (hasPeekClip) minOf(bounds.left, -peekMargin) else bounds.left
+        val maxX = if (hasPeekClip) maxOf(bounds.right - size.width, metrics.screenWidth - size.width + peekMargin)
+            else (bounds.right - size.width).coerceAtLeast(minX)
+        val minY = bounds.top
+        val maxY = (bounds.bottom - size.height).coerceAtLeast(minY)
         posX = rawX.coerceIn(minX, maxX).toFloat()
         posY = rawY.coerceIn(minY, maxY).toFloat()
         if (abs(vx) > 60f) facing = if (vx > 0f) PetFacing.Right else PetFacing.Left
@@ -170,10 +188,11 @@ class PetBehaviorEngine(
     }
 
     fun onDragEnd(vx: Float, vy: Float, nowMs: Long): Boolean {
-        val edge = if (hasPeekClip) peekEdgeIfNear(posX.roundToInt(), size, metrics.screenWidth) else null
+        val bounds = playBounds()
+        val edge = if (hasPeekClip) peekEdgeIfNear(posX.roundToInt(), size, metrics.screenWidth, contentInsets) else null
         if (edge != null) {
             posX = peekWindowX(edge, size, metrics.screenWidth).toFloat()
-            val (_, cy) = clampPetPosition(0, posY.roundToInt(), size, metrics.safeArea)
+            val (_, cy) = clampPetPosition(0, posY.roundToInt(), size, bounds)
             posY = cy.toFloat()
             facing = if (edge == PetEdge.Left) PetFacing.Right else PetFacing.Left
             mode = Mode.Peek(edge)
@@ -184,7 +203,7 @@ class PetBehaviorEngine(
             mode = Mode.Fling(vx.coerceIn(-MaxFlingSpeed, MaxFlingSpeed), vy.coerceIn(-MaxFlingSpeed, MaxFlingSpeed))
             return false
         }
-        val (cx, cy) = clampPetPosition(posX.roundToInt(), posY.roundToInt(), size, metrics.safeArea)
+        val (cx, cy) = clampPetPosition(posX.roundToInt(), posY.roundToInt(), size, bounds)
         posX = cx.toFloat()
         posY = cy.toFloat()
         mode = Mode.Idle(nowMs + randomRangeMs(IdleMinMs, IdleMaxMs))
@@ -194,7 +213,7 @@ class PetBehaviorEngine(
     /** 若处于贴边探头态则滑回屏内并消费点击；否则返回 false 交由宿主展开菜单。 */
     fun onTap(nowMs: Long): Boolean {
         val current = mode as? Mode.Peek ?: return false
-        posX = unpeekWindowX(current.edge, size, metrics.safeArea).toFloat()
+        posX = unpeekWindowX(current.edge, size, playBounds()).toFloat()
         mode = Mode.Idle(nowMs + randomRangeMs(IdleMinMs, IdleMaxMs))
         return true
     }
@@ -216,8 +235,9 @@ class PetBehaviorEngine(
     }
 
     private fun startWalk(nowMs: Long) {
-        val minX = metrics.safeArea.left
-        val maxX = (metrics.safeArea.right - size.width).coerceAtLeast(minX)
+        val bounds = playBounds()
+        val minX = bounds.left
+        val maxX = (bounds.right - size.width).coerceAtLeast(minX)
         val dir = when {
             posX <= minX + EdgeSnapPx -> 1
             posX >= maxX - EdgeSnapPx -> -1
@@ -237,7 +257,7 @@ class PetBehaviorEngine(
 
         when (val current = mode) {
             is Mode.Fling -> {
-                val step = stepFlingPhysics(posX, posY, current.vx, current.vy, dt, size, metrics.safeArea)
+                val step = stepFlingPhysics(posX, posY, current.vx, current.vy, dt, size, playBounds())
                 posX = step.x
                 posY = step.y
                 if (abs(step.vx) > 25f) facing = if (step.vx > 0f) PetFacing.Right else PetFacing.Left
@@ -312,13 +332,14 @@ class PetBehaviorEngine(
     }
 
     private fun startNextRoam(nowMs: Long) {
-        val minX = metrics.safeArea.left
-        val maxX = (metrics.safeArea.right - size.width).coerceAtLeast(minX)
+        val bounds = playBounds()
+        val minX = bounds.left
+        val maxX = (bounds.right - size.width).coerceAtLeast(minX)
         val nearLeft = posX <= minX + EdgeSnapPx
         val nearRight = posX >= maxX - EdgeSnapPx
         if (hasClimbClip && (nearLeft || nearRight) && randomFloat() < ClimbProbability) {
             val edge = if (nearLeft) PetEdge.Left else PetEdge.Right
-            val midY = metrics.safeArea.top + metrics.safeArea.height / 2
+            val midY = bounds.top + bounds.height / 2
             val dirY = if (posY > midY) -1 else 1
             facing = if (edge == PetEdge.Left) PetFacing.Left else PetFacing.Right
             mode = Mode.Climb(edge, dirY, nowMs + randomRangeMs(ClimbMinMs, ClimbMaxMs))
@@ -338,8 +359,9 @@ class PetBehaviorEngine(
             mode = Mode.Idle(nowMs + randomRangeMs(IdleMinMs, IdleMaxMs))
             return
         }
-        val minX = metrics.safeArea.left.toFloat()
-        val maxX = (metrics.safeArea.right - size.width).coerceAtLeast(metrics.safeArea.left).toFloat()
+        val bounds = playBounds()
+        val minX = bounds.left.toFloat()
+        val maxX = (bounds.right - size.width).coerceAtLeast(bounds.left).toFloat()
         val nextX = posX + current.dir * walkSpeedPxPerSec() * dt
         when {
             nextX <= minX -> {
@@ -378,12 +400,13 @@ class PetBehaviorEngine(
             mode = Mode.Idle(nowMs + randomRangeMs(IdleMinMs, IdleMaxMs))
             return
         }
-        val minY = metrics.safeArea.top.toFloat()
-        val maxY = (metrics.safeArea.bottom - size.height).coerceAtLeast(metrics.safeArea.top).toFloat()
+        val bounds = playBounds()
+        val minY = bounds.top.toFloat()
+        val maxY = (bounds.bottom - size.height).coerceAtLeast(bounds.top).toFloat()
         posX = if (current.edge == PetEdge.Left) {
-            metrics.safeArea.left.toFloat()
+            bounds.left.toFloat()
         } else {
-            (metrics.safeArea.right - size.width).coerceAtLeast(metrics.safeArea.left).toFloat()
+            (bounds.right - size.width).coerceAtLeast(bounds.left).toFloat()
         }
         val nextY = posY + current.dirY * ClimbSpeedPxPerSec * dt
         if (nextY <= minY || nextY >= maxY) {

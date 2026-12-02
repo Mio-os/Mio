@@ -27,6 +27,14 @@ data class LoadedPetClip<Img>(
     val frameDurationMs: Long get() = (1000f / fps.coerceAtLeast(1f)).roundToInt().coerceAtLeast(16).toLong()
 }
 
+/** 帧画布四边透明留白占比（0f..0.42f），用于把活动与反弹墙精准对齐角色真实可见边缘。 */
+data class PetContentInsets(
+    val left: Float = 0f,
+    val top: Float = 0f,
+    val right: Float = 0f,
+    val bottom: Float = 0f,
+)
+
 class LoadedPetPack<Img>(
     val entry: PetPackEntry,
     val frameWidth: Int,
@@ -35,6 +43,7 @@ class LoadedPetPack<Img>(
     val defaultFacing: PetFacing,
     val clips: Map<PetClipId, LoadedPetClip<Img>>,
     val lines: Map<PetClipId, List<String>>,
+    val contentInsets: PetContentInsets = PetContentInsets(),
     private val onRecycle: () -> Unit = {},
 ) {
     val aspectRatio: Float get() = frameWidth.toFloat() / frameHeight.coerceAtLeast(1).toFloat()

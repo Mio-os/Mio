@@ -11,6 +11,8 @@ import com.mine.mio.core.domain.media.ImageBounds
 import com.mine.mio.core.domain.media.PlatformMediaCodec
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlin.math.min
+import kotlin.math.sqrt
 
 // Android 平台媒体编解码实现：BitmapFactory + ExifInterface + MediaExtractor。
 // 通过 toolAndroidModule 注入 PlatformMediaCodec，供 core:network 与 core:tools 共用。
@@ -36,41 +38,38 @@ object AndroidMediaCodec : PlatformMediaCodec {
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-        val sample = computeSampleSize(bounds.outWidth, bounds.outHeight, maxEdge, maxPixels)
+        val (targetW, targetH) = computeTargetSize(bounds.outWidth, bounds.outHeight, maxEdge, maxPixels)
+        // 先用 2 的幂次采样省解码内存且不缩到目标以下，剩余缩放交由 createScaledBitmap 精确收口
+        val sample = computeSampleSize(bounds.outWidth, bounds.outHeight, targetW, targetH)
         val decoded = BitmapFactory.decodeFile(
             file.absolutePath,
             BitmapFactory.Options().apply { inSampleSize = sample },
         ) ?: return null
 
-        val oriented = if (normalizeExif) {
-            try {
-                normalizeByExif(decoded, file.absolutePath)
-            } catch (_: Exception) {
-                decoded
+        val scaled = if (decoded.width > targetW || decoded.height > targetH) {
+            Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
+                if (it !== decoded) decoded.recycle()
             }
         } else {
             decoded
         }
 
-        val finalBitmap = if (maxOf(oriented.width, oriented.height) > maxEdge) {
-            val scale = maxEdge.toFloat() / maxOf(oriented.width, oriented.height)
-            Bitmap.createScaledBitmap(
-                oriented,
-                (oriented.width * scale).toInt().coerceAtLeast(1),
-                (oriented.height * scale).toInt().coerceAtLeast(1),
-                true,
-            )
+        val finalBitmap = if (normalizeExif) {
+            try {
+                normalizeByExif(scaled, file.absolutePath)
+            } catch (_: Exception) {
+                scaled
+            }
         } else {
-            oriented
+            scaled
         }
 
         val out = ByteArrayOutputStream()
         val width = finalBitmap.width
         val height = finalBitmap.height
         val ok = finalBitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(1, 100), out)
-        if (finalBitmap !== oriented) finalBitmap.recycle()
-        if (oriented !== decoded) oriented.recycle()
-        decoded.recycle()
+        if (finalBitmap !== scaled) finalBitmap.recycle()
+        scaled.recycle()
         if (!ok) return null
         return EncodedImageBytes(out.toByteArray(), width, height, "image/jpeg")
     }
@@ -90,12 +89,23 @@ object AndroidMediaCodec : PlatformMediaCodec {
         }
     }
 
-    private fun computeSampleSize(width: Int, height: Int, maxEdge: Int, maxPixels: Long): Int {
+    internal fun computeTargetSize(width: Int, height: Int, maxEdge: Int, maxPixels: Long): Pair<Int, Int> {
+        var scale = 1.0
+        val longEdge = maxOf(width, height)
+        if (longEdge > maxEdge) {
+            scale = min(scale, maxEdge.toDouble() / longEdge.toDouble())
+        }
+        val pixels = width.toLong() * height.toLong()
+        if (pixels > maxPixels) {
+            scale = min(scale, sqrt(maxPixels.toDouble() / pixels.toDouble()))
+        }
+        if (scale >= 1.0) return width to height
+        return (width * scale).toInt().coerceAtLeast(1) to (height * scale).toInt().coerceAtLeast(1)
+    }
+
+    internal fun computeSampleSize(width: Int, height: Int, targetWidth: Int, targetHeight: Int): Int {
         var sample = 1
-        while ((width / sample).toLong() * (height / sample) > maxPixels ||
-            width / (sample * 2) >= maxEdge ||
-            height / (sample * 2) >= maxEdge
-        ) {
+        while (width / (sample * 2) >= targetWidth && height / (sample * 2) >= targetHeight) {
             sample *= 2
         }
         return sample
