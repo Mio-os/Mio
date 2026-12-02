@@ -137,7 +137,7 @@ fun mioDesktopNodeModules(
         },
     ),
     desktopPlatformRuntimeModule(config),
-    sharedServerServicesModule(),
+    sharedServerServicesModule { File(config.filesDir, "avatars") },
 )
 
 private fun desktopPlatformRuntimeModule(config: DesktopNodeConfig): Module = module {

@@ -32,13 +32,14 @@ val workenvCoreModule: Module
     single<WorkEnvFileRepository> { get<WorkEnvFileRepositoryImpl>() }
     single<LinuxEnvRepository>(named("local_backend")) { get<WorkEnvEngine>().linuxEnv }
     single<LinuxEnvRepository> { get<LinuxEnvRepository>(named("local_backend")) }
-    single<PermissionEnvironmentSource> {
+    single<PermissionEnvironmentSource>(named("local_backend")) {
         WorkEnvPermissionEnvironment(
             get(),
             getOrNull(named("local_backend")) ?: get(),
             getOrNull(named("local_backend")) ?: get(),
         )
     }
+    single<PermissionEnvironmentSource> { get<PermissionEnvironmentSource>(named("local_backend")) }
     single { WorkEnvJobProvider(get()) }
 }
 

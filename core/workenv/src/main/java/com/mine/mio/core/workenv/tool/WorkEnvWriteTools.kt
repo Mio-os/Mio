@@ -5,8 +5,8 @@ import com.mine.mio.core.domain.tool.WORKENV_TOOL_ID
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.workenv.env.PrivilegedFileOps
 import com.mine.mio.core.workenv.filecore.EditPatcher
-import com.mine.mio.core.workenv.filecore.FileOps
 import com.mine.mio.core.workenv.filecore.WorkEnvLimits
 import com.mine.mio.core.workenv.tool.WorkEnvToolContext.Companion.err
 import com.mine.mio.core.workenv.tool.WorkEnvToolContext.Companion.fmtBytes
@@ -72,7 +72,7 @@ class WorkEnvWriteFileTool(
                     val resolved = ctx.resolvePath(root, path)
                     val targetFile = ctx.targetFile(resolved)
                     ctx.checkNotStale(call.sessionId, targetFile, path)?.let { return@run err(it) }
-                    FileOps.write(resolved.root, resolved.rel, content)
+                    PrivilegedFileOps.write(resolved.root, resolved.rel, content, ctx.engine.privilegedFileBridge)
                     ctx.recordFileRead(call.sessionId, targetFile)
                     ok("已写入 $path（${fmtBytes(content.toByteArray(Charsets.UTF_8).size.toLong())}）")
                 }
@@ -151,10 +151,11 @@ class WorkEnvEditFileTool(
                     val resolved = ctx.resolvePath(root, path)
                     val targetFile = ctx.targetFile(resolved)
                     ctx.checkNotStale(call.sessionId, targetFile, path)?.let { return@run err(it) }
-                    val current = FileOps.readText(
+                    val current = PrivilegedFileOps.readText(
                         resolved.root,
                         resolved.rel,
                         maxBytes = WorkEnvLimits.WRITE_MAX_BYTES.toInt(),
+                        bridge = ctx.engine.privilegedFileBridge,
                     )
                     if (current.truncated) {
                         return@run err(
@@ -163,7 +164,7 @@ class WorkEnvEditFileTool(
                         )
                     }
                     val edit = EditPatcher.applyDetailed(current.text, oldText, newText, replaceAll)
-                    FileOps.write(resolved.root, resolved.rel, edit.newText)
+                    PrivilegedFileOps.write(resolved.root, resolved.rel, edit.newText, ctx.engine.privilegedFileBridge)
                     ctx.recordFileRead(call.sessionId, targetFile)
                     val tolerance = when (edit.matchKind) {
                         EditPatcher.MatchKind.EXACT -> ""

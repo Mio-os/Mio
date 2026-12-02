@@ -36,6 +36,7 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.domain.attachment.ImageBytes
+import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.mio.core.domain.repository.MediaLink
 import com.mine.mio.core.domain.repository.MediaImageSize
 import com.mine.mio.core.domain.repository.MediaOriginalMissing
@@ -80,11 +81,16 @@ fun MediaImagePreviewContent(
     var expanded by remember(reference) { mutableStateOf(false) }
     var working by remember(reference) { mutableStateOf(false) }
     var problem by remember(reference) { mutableStateOf<Int?>(null) }
-    val loaded = rememberMediaImage(repository, reference, revision)
+    val isLocalDraft = remember(reference, localFile) {
+        !reference.startsWith(LibraryImageReferencePrefix) && localFile?.isFile == true
+    }
+    val loaded = if (isLocalDraft) MediaImageState(source = localFile) else rememberMediaImage(repository, reference, revision)
     val image = initialImage?.takeIf {
         it.source != null && loaded.source == null && !loaded.failed && !loaded.deleted
     } ?: loaded
-    val flowLink by remember(repository, reference) { repository.imageLink(reference) }.collectAsState(initial = null)
+    val flowLink by remember(repository, reference, isLocalDraft) {
+        if (isLocalDraft) kotlinx.coroutines.flow.flowOf(null) else repository.imageLink(reference)
+    }.collectAsState(initial = null)
     var refreshedLink by remember(reference) { mutableStateOf<MediaLink?>(null) }
     LaunchedEffect(flowLink, refreshedLink) {
         if (refreshedLink != null && flowLink == refreshedLink) refreshedLink = null

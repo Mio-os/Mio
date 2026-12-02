@@ -104,6 +104,13 @@ data class RetryDto(
 )
 
 @Serializable
+data class ActivityDto(
+    val hookId: String,
+    val stage: String,
+    val label: String,
+)
+
+@Serializable
 data class LiveViewDto(
     val replyId: String? = null,
     val phase: String,
@@ -112,6 +119,7 @@ data class LiveViewDto(
     val runId: String? = null,
     val output: String? = null,
     val awaitingConfirmation: Boolean = false,
+    val activity: ActivityDto? = null,
 )
 
 @Serializable

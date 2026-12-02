@@ -95,10 +95,10 @@ private fun LazyListScope.presetEntryItems(
     onUnmountEntry: (String) -> Unit,
     onDeleteEntry: (String) -> Unit,
 ) {
-    item(key = KeyMountedLabel) {
+    item(key = KeyMountedLabel, contentType = "section-label") {
         SectionLabel(text = stringResource(R.string.preset_section_mounted))
     }
-    items(mounted, key = { it.identifier }) { entry ->
+    items(mounted, key = { it.identifier }, contentType = { "mounted-entry" }) { entry ->
         ReorderableItem(state = reorderableState, key = entry.identifier) { isDragging ->
             MountedEntryCard(
                 entry = entry,
@@ -112,7 +112,7 @@ private fun LazyListScope.presetEntryItems(
         }
     }
     if (entries.isEmpty()) {
-        item(key = KeyEmptyHint) {
+        item(key = KeyEmptyHint, contentType = "empty-hint") {
             // 区内 in-flow 空态提示：样式统一走公共 EmptyStateHint
             EmptyStateHint(
                 text = stringResource(R.string.preset_entries_empty),
@@ -121,10 +121,10 @@ private fun LazyListScope.presetEntryItems(
         }
     }
     if (unmounted.isNotEmpty()) {
-        item(key = KeyUnmountedLabel) {
+        item(key = KeyUnmountedLabel, contentType = "section-label") {
             SectionLabel(text = stringResource(R.string.preset_section_unmounted))
         }
-        items(unmounted, key = { it.identifier }) { entry ->
+        items(unmounted, key = { it.identifier }, contentType = { "unmounted-entry" }) { entry ->
             UnmountedEntryCard(
                 entry = entry,
                 onClick = { onEntryClick(entry.entryIndex) },

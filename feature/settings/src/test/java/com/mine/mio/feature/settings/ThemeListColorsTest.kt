@@ -1,8 +1,7 @@
 package com.mine.mio.feature.settings
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.colorspace.ColorSpaces
-import com.mine.mio.feature.settings.component.selectedThemeCardColor
+import com.mine.mio.core.designsystem.component.selectedEntityCardColor
 import com.mine.mio.feature.settings.component.themeSwatchDecoration
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -10,26 +9,6 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 class ThemeListColorsTest {
-    @Test
-    fun `selected cards shift lightness by four points and retain the other channels`() {
-        val base = Color(0xCC687383)
-        val original = base.convert(ColorSpaces.Oklab)
-
-        for ((dark, step) in listOf(false to -0.04f, true to 0.04f)) {
-            val selected = selectedThemeCardColor(base, dark).convert(ColorSpaces.Oklab)
-            assertEquals(original.red + step, selected.red, 0.004f)
-            assertEquals(original.green, selected.green, 0.004f)
-            assertEquals(original.blue, selected.blue, 0.004f)
-            assertEquals(original.alpha, selected.alpha, 0.004f)
-        }
-    }
-
-    @Test
-    fun `lightness is clamped at the ends`() {
-        assertEquals(Color.Black, selectedThemeCardColor(Color.Black, dark = false))
-        assertEquals(Color.White, selectedThemeCardColor(Color.White, dark = true))
-    }
-
     @Test
     fun `matching or nearby edges request an outline`() {
         val darkCard = Color(0xFF242424)
@@ -55,7 +34,7 @@ class ThemeListColorsTest {
     @Test
     fun `the shifted card background can bring the same edge within the outline threshold`() {
         val normalCard = Color(0xFF303030)
-        val selectedCard = selectedThemeCardColor(normalCard, dark = true)
+        val selectedCard = selectedEntityCardColor(normalCard, dark = true)
         val edge = Color(0xFF454545)
         assertNull(themeSwatchDecoration(normalCard, edge, edge, edge, Color.White, false).outline)
         assertNotNull(themeSwatchDecoration(selectedCard, edge, edge, edge, Color.White, true).outline)

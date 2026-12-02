@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,8 +14,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.CenteredLoadingIndicator
 import com.mine.mio.core.designsystem.component.CenteredScrollableBox
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.LoadableContent
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -42,13 +43,21 @@ fun McpServerToolsContent(
             text = stringResource(R.string.tools_mcp_tools_disabled),
             topInset = topInset,
         )
-        connectionState == McpConnectionState.Checking -> CenteredScrollableBox(
+        connectionState == McpConnectionState.Checking && tools.isEmpty() -> LoadableContent(
+            loaded = false,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = topInset, bottom = Dimens.segmentTabClearance),
-        ) {
-            CircularProgressIndicator()
-        }
+            placeholder = {
+                CenteredScrollableBox(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = topInset, bottom = Dimens.segmentTabClearance),
+                ) {
+                    CenteredLoadingIndicator()
+                }
+            },
+        ) {}
         connectionState == McpConnectionState.Failed -> CenteredToolsStatus(
             text = serverStatus?.errorMessage?.takeIf { it.isNotBlank() }
                 ?: stringResource(R.string.tools_mcp_tools_failed),

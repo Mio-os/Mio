@@ -101,7 +101,7 @@ class PetPanelActivity : ComponentActivity() {
                             close = ::cancelVoice,
                         )
                     } else {
-                        PetInputCard(state, ::finish, interaction::onDraft, interaction::onSend, ::enterVoice)
+                        PetInputCard(state, interaction::onDraft, { interaction.onSend(::finish) }, ::enterVoice)
                     }
                 }
             }

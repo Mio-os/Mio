@@ -133,7 +133,11 @@ private fun Wheel(
             contentPadding = PaddingValues(vertical = (wheelViewportHeight - wheelItemHeight) / 2),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            itemsIndexed(entries) { index, label ->
+            itemsIndexed(
+                items = entries,
+                key = { index, label -> "$index:$label" },
+                contentType = { _, _ -> "wheel-item" },
+            ) { index, label ->
                 WheelItem(label = label, selected = index == selectedIndex)
             }
         }

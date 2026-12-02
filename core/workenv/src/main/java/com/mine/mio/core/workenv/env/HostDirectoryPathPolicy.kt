@@ -14,14 +14,15 @@ class HostDirectoryPathPolicy(
     private val skillsDir: File? = null,
     private val allowHostDirect: Boolean = false,
     additionalAllowedRoots: List<File> = emptyList(),
+    private val privilegedBridge: PrivilegedFileBridge? = null,
 ) : EnvironmentPathPolicy {
 
-    private val rootCanon: File = rootDir.canonicalFile
+    private val rootCanon: File = PrivilegedFileOps.safeCanonical(rootDir)
     private val extraRootsCanon: List<File> = additionalAllowedRoots
-        .mapNotNull { runCatching { it.canonicalFile }.getOrNull() }
+        .mapNotNull { runCatching { PrivilegedFileOps.safeCanonical(it) }.getOrNull() }
         .filter { it != rootCanon }
         .distinct()
-    private val skillsCanon: File? = skillsDir?.canonicalFile
+    private val skillsCanon: File? = skillsDir?.let { PrivilegedFileOps.safeCanonical(it) }
 
     private fun isInsideAnyAllowedRoot(candidate: File): Boolean =
         PathGuard.isInside(rootCanon, candidate) || extraRootsCanon.any { PathGuard.isInside(it, candidate) }
@@ -69,11 +70,13 @@ class HostDirectoryPathPolicy(
         }
 
         val baseDir = resolveCwdFile(cwd) ?: rootCanon
-        val candidate = when {
-            trimmed.isEmpty() || trimmed == "." -> baseDir
-            isAbsoluteHostPath(trimmed) -> File(trimmed)
-            else -> File(baseDir, trimmed)
-        }.canonicalFile
+        val candidate = PrivilegedFileOps.safeCanonical(
+            when {
+                trimmed.isEmpty() || trimmed == "." -> baseDir
+                isAbsoluteHostPath(trimmed) -> File(trimmed)
+                else -> File(baseDir, trimmed)
+            },
+        )
 
         if (PathGuard.isInside(rootCanon, candidate)) {
             return ResolvedPath(
@@ -101,7 +104,7 @@ class HostDirectoryPathPolicy(
                 prefix = normalizeDisplay(candidate).trimEnd('/') + "/",
             )
         } else {
-            val parentCanon = parent.canonicalFile
+            val parentCanon = PrivilegedFileOps.safeCanonical(parent)
             ResolvedPath(
                 root = parentCanon,
                 rel = candidate.name,
@@ -113,20 +116,21 @@ class HostDirectoryPathPolicy(
     override fun directory(raw: String): Pair<String, File>? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty() || trimmed == DEFAULT_WORKSPACE_CWD || trimmed == WORKSPACE_MOUNT) {
-            return if (rootCanon.isDirectory && rootCanon.canRead()) defaultCwd to rootCanon else null
+            return if (isReadableDirectory(rootCanon)) defaultCwd to rootCanon else null
         }
         if ('\u0000' in trimmed) return null
         val file = runCatching {
             val resolved = resolve(defaultCwd, trimmed)
             target(resolved)
         }.getOrNull() ?: return null
-        if (!file.isDirectory || !file.canRead()) return null
-        val display = normalizeDisplay(file.canonicalFile)
-        return display to file.canonicalFile
+        if (!isReadableDirectory(file)) return null
+        val canon = PrivilegedFileOps.safeCanonical(file)
+        val display = normalizeDisplay(canon)
+        return display to canon
     }
 
     override fun target(path: ResolvedPath): File? =
-        if (path.rel.isEmpty()) path.root.canonicalFile else PathGuard.resolve(path.root, path.rel)
+        if (path.rel.isEmpty()) PrivilegedFileOps.safeCanonical(path.root) else PathGuard.resolve(path.root, path.rel)
 
     override fun prefix(entry: WorkEnvFileEntry, resolved: ResolvedPath): WorkEnvFileEntry =
         entry.copy(relPath = resolved.prefix + entry.relPath)
@@ -138,20 +142,29 @@ class HostDirectoryPathPolicy(
             return normalizeDisplay(dir) to dir
         }
         val resolved = resolve(cwd, targetPath)
-        val dir = target(resolved)?.takeIf { it.isDirectory && it.canRead() }
+        val dir = target(resolved)?.takeIf { isReadableDirectory(it) }
             ?: throw WorkEnvFileException("工作目录不存在或不可读: $targetPath")
-        return normalizeDisplay(dir.canonicalFile) to dir.canonicalFile
+        val canon = PrivilegedFileOps.safeCanonical(dir)
+        return normalizeDisplay(canon) to canon
     }
 
     private fun resolveCwdFile(cwd: String): File? {
         val trimmed = cwd.trim()
         if (trimmed.isEmpty() || trimmed == DEFAULT_WORKSPACE_CWD || trimmed == WORKSPACE_MOUNT) {
-            return rootCanon.takeIf { it.isDirectory }
+            return rootCanon.takeIf { isReadableDirectory(it) }
         }
         val candidate = if (isAbsoluteHostPath(trimmed)) File(trimmed) else File(rootCanon, trimmed)
-        val canon = runCatching { candidate.canonicalFile }.getOrNull() ?: return null
+        val canon = runCatching { PrivilegedFileOps.safeCanonical(candidate) }.getOrNull() ?: return null
         if (!allowHostDirect && !isInsideAnyAllowedRoot(canon)) return null
-        return canon.takeIf { it.isDirectory }
+        return canon.takeIf { isReadableDirectory(it) }
+    }
+
+    private fun isReadableDirectory(file: File): Boolean {
+        if (file.isDirectory && file.canRead()) return true
+        val bridge = privilegedBridge ?: return false
+        if (!bridge.isActive()) return false
+        val st = bridge.stat(file.path)
+        return st.exists && st.isDirectory && st.readable
     }
 
     companion object {

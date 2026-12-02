@@ -74,20 +74,21 @@ internal class RichContentHost(
         RichContentMemoryGate.host = this // T13 内存压力门自注册（app 壳 onTrimMemory 转发进来）
     }
 
-    // 内存压力阶梯（主线程）：RUNNING_CRITICAL = 可见期释放空闲实例；UI_HIDDEN = 后台化释放 + 仓 sweep；
-    // COMPLETE = 可重建资产全清。MODERATE/LOW/BACKGROUND 不动（仓有帽自管）。
+    // 内存压力阶梯（主线程；按常量从大到小判定，修掉原 15 < 20 吞掉 UI_HIDDEN 的顺序缺陷）：
+    // - COMPLETE (80，旧版本极端压力)：全清可再生快照 + 释放空闲 WebView；
+    // - BACKGROUND / UI_HIDDEN (40 / 20，Android 14+ 现行主信号)：修剪溢出孤儿 + 释放空闲 WebView；
+    // - RUNNING_CRITICAL (15，API < 34 前台低内存)：仅释放空闲 WebView。
     fun onTrimMemory(level: Int) {
         when {
             level >= TRIM_COMPLETE -> {
                 scope.launch { store.clear() }
                 releaseIdleWebView(level)
             }
-            level >= TRIM_RUNNING_CRITICAL -> releaseIdleWebView(level)
             level >= TRIM_UI_HIDDEN -> {
                 scope.launch { store.sweep() }
                 releaseIdleWebView(level)
             }
-            // MODERATE/LOW/BACKGROUND：无可停预热、仓有帽自管——不动
+            level >= TRIM_RUNNING_CRITICAL -> releaseIdleWebView(level)
         }
     }
 

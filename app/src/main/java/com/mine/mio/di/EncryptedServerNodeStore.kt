@@ -237,6 +237,7 @@ internal class ServerNodesControllerImpl(
             BackendStatus.ERROR -> ActiveServerStatus.ERROR
         },
         remoteOsName = remoteInfo?.osName ?: profile.lastOsName,
+        capabilities = remoteInfo?.capabilities ?: profile.lastCapabilities,
         errorMessage = errorMessage,
     )
 }

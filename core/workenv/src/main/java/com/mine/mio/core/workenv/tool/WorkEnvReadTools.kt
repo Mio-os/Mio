@@ -5,8 +5,8 @@ import com.mine.mio.core.domain.tool.WORKENV_TOOL_ID
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.workenv.env.PrivilegedFileOps
 import com.mine.mio.core.workenv.env.ResolvedPath
-import com.mine.mio.core.workenv.filecore.FileOps
 import com.mine.mio.core.workenv.filecore.WorkEnvLimits
 import com.mine.mio.core.workenv.tool.WorkEnvToolContext.Companion.err
 import com.mine.mio.core.workenv.tool.WorkEnvToolContext.Companion.fmtBytes
@@ -58,7 +58,7 @@ class WorkEnvListFilesTool(
                 is WorkEnvToolContext.Root.Ok -> {
                     val relPath = str(arguments, "path").orEmpty()
                     val resolved = ctx.resolvePath(root, relPath)
-                    val entries = FileOps.list(resolved.root, resolved.rel)
+                    val entries = PrivilegedFileOps.list(resolved.root, resolved.rel, ctx.engine.privilegedFileBridge)
                         .map { root.paths.prefix(it, resolved) }
                     if (entries.isEmpty()) return@run plain("（目录为空：${relPath.ifBlank { "/" }}）")
                     val lines = entries.map { entry ->
@@ -151,7 +151,11 @@ class WorkEnvReadFileTool(
 
     // 整读：统一带行号前缀与总行数尾注；超字节帽截断并指 offset/limit 续读
     private fun readWhole(resolved: ResolvedPath): ToolResultContent {
-        val text = FileOps.readText(resolved.root, resolved.rel)
+        val text = PrivilegedFileOps.readText(
+            resolved.root,
+            resolved.rel,
+            bridge = ctx.engine.privilegedFileBridge,
+        )
         if (text.text.isEmpty() && !text.truncated) return plain("")
         val lines = splitNumberedLines(text.text)
         val body = lines.mapIndexed { i, line -> RANGE_LINE.format(i + 1, line) }.joinToString("\n")
@@ -174,7 +178,13 @@ class WorkEnvReadFileTool(
     private fun readRange(resolved: ResolvedPath, offset: Int?, limit: Int?): ToolResultContent {
         val start = (offset ?: 1).coerceAtLeast(1)
         val lineCount = limit?.coerceAtLeast(1) ?: Int.MAX_VALUE
-        val range = FileOps.readTextRange(resolved.root, resolved.rel, start, lineCount)
+        val range = PrivilegedFileOps.readTextRange(
+            resolved.root,
+            resolved.rel,
+            start,
+            lineCount,
+            bridge = ctx.engine.privilegedFileBridge,
+        )
         if (range.lines.isEmpty()) return plain("（第 $start 行起无内容：文件共 ${range.totalLines} 行）")
         val body = range.lines.mapIndexed { i, line -> RANGE_LINE.format(start + i, line) }.joinToString("\n")
         val end = range.startLine + range.lines.size - 1

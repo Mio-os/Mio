@@ -15,7 +15,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,8 +84,8 @@ internal fun MarkdownDetailsBlock(
                         .padding(start = DetailsBodyInset, end = DetailsBodyInset, bottom = DetailsHeaderPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    block.children.forEach { child ->
-                        key(child.blockId) { MarkdownDocumentBlock(child, hazeState, htmlEnabled = true) }
+                    ForEachKeyedBlock(block.children) { child ->
+                        MarkdownDocumentBlock(child, hazeState, htmlEnabled = true)
                     }
                 }
             }

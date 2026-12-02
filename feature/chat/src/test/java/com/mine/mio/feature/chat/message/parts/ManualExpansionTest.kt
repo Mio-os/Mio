@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message.parts
 
+import com.mine.mio.feature.chat.message.CollapseHandle
 import com.mine.mio.feature.chat.message.ExpansionHandle
 import com.mine.mio.feature.chat.message.ListAnchor
 import org.junit.Assert.assertEquals
@@ -119,11 +120,47 @@ class ManualExpansionTest {
         assertEquals(0, fixture.requests.single().finishes)
     }
 
+    @Test
+    fun collapseTracksHandleUntilHiddenAndCancelsOnReexpand() {
+        val fixture = Fixture()
+        fixture.expansion.toggle(expanding = true)
+        fixture.expansion.measured(fullHeight = 900, shownHeight = 900, settled = true)
+        fixture.expansion.consumeMeasurement()
+
+        fixture.expansion.toggle(expanding = false)
+        assertEquals(1, fixture.collapses.size)
+        assertEquals(0, fixture.collapses.single().finishes)
+        // 折叠动画中途 cancel()（ContentReveal SideEffect）不能取消折叠事务
+        fixture.expansion.cancel()
+        assertEquals(0, fixture.collapses.single().cancels)
+        fixture.expansion.hidden()
+        assertEquals(1, fixture.collapses.single().finishes)
+
+        // 再次展开并中途反向展开：取消前一个折叠句柄而不触发 finish
+        fixture.expansion.toggle(expanding = true)
+        fixture.expansion.measured(fullHeight = 900, shownHeight = 400, settled = false)
+        fixture.expansion.consumeMeasurement()
+        fixture.expansion.toggle(expanding = false)
+        fixture.expansion.toggle(expanding = true)
+        assertEquals(2, fixture.collapses.size)
+        assertEquals(0, fixture.collapses[1].finishes)
+        assertEquals(1, fixture.collapses[1].cancels)
+    }
+
     private class Fixture {
         val requests = mutableListOf<Request>()
-        val expansion = ManualExpansion(ListAnchor(onExpansionStart = {
-            Request().also { requests += it }
-        }))
+        val collapses = mutableListOf<Collapse>()
+        val expansion = ManualExpansion(ListAnchor(
+            onExpansionStart = { Request().also { requests += it } },
+            onCollapseStart = { Collapse().also { collapses += it } },
+        ))
+    }
+
+    private class Collapse : CollapseHandle {
+        var finishes = 0
+        var cancels = 0
+        override fun finish() { finishes++ }
+        override fun cancel() { cancels++ }
     }
 
     private class Request : ExpansionHandle {

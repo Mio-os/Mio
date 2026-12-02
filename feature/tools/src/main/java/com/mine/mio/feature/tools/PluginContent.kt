@@ -40,7 +40,7 @@ internal fun PluginContent(
             contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current + Dimens.spacingL, bottom = Dimens.segmentTabClearance),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
-            items(plugins, key = { it.manifest.id }) { plugin ->
+            items(plugins, key = { it.manifest.id }, contentType = { "plugin" }) { plugin ->
                 EntityCard(
                     title = plugin.manifest.name,
                     subtitle = pluginSummary(plugin),
@@ -49,7 +49,7 @@ internal fun PluginContent(
                     onMore = { onMoreClick(plugin) },
                 )
             }
-            items(brokenPlugins, key = { "broken:${it.id}" }) { broken ->
+            items(brokenPlugins, key = { "broken:${it.id}" }, contentType = { "broken-plugin" }) { broken ->
                 EntityCard(
                     title = broken.id,
                     subtitle = stringResource(R.string.tools_plugin_broken_subtitle, broken.reason),

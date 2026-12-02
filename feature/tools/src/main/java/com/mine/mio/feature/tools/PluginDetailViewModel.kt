@@ -2,6 +2,7 @@ package com.mine.mio.feature.tools
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.ToolDescriptionRepository
@@ -35,6 +36,7 @@ class PluginDetailViewModel(
     private val keepAliveControl: KeepAliveControl? = null,
     // IO 调度器可注入（测试落虚拟时钟；缺省真 IO——配置与启停是文件操作）
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val serverNodes: ServerNodesController? = null,
 ) : ViewModel() {
 
     val plugins: StateFlow<List<InstalledPlugin>> = pluginManager.plugins
@@ -89,6 +91,7 @@ class PluginDetailViewModel(
     }
 
     fun refreshKeepAliveStatus() {
+        if (serverNodes?.activeState?.value?.isRemote == true) return
         keepAliveControl?.syncDaemonState()
     }
 

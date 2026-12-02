@@ -38,6 +38,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
+import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.trackReadBlock
 import com.mine.mio.feature.chat.message.restoredExpansion
 import com.mine.mio.feature.chat.message.rememberReadExpansion
@@ -92,7 +93,8 @@ internal fun segmentActivityOf(steps: List<ChatMessagePart>): SegmentActivity {
 @Composable
 internal fun ProcessFoldRow(
     steps: List<ChatMessagePart>,
-    hazeState: HazeState? = null,
+    config: MessageDisplayConfig = MessageDisplayConfig(),
+    hazeState: HazeState? = config.hazeState,
     modifier: Modifier = Modifier,
 ) {
     val initialExpansion = restoredExpansion(-1) ?: false
@@ -116,27 +118,54 @@ internal fun ProcessFoldRow(
                     expanded = !expanded
                 },
             )
-            videoTools.forEach { VideoTaskCard(it.content) }
-            imageTools.forEach { ComfyImageTaskCard(it.content) }
+            videoTools.forEachIndexed { idx, tool ->
+                key(tool.toolCallId?.takeIf(String::isNotBlank) ?: "video:$idx") {
+                    VideoTaskCard(tool.content)
+                }
+            }
+            imageTools.forEachIndexed { idx, tool ->
+                key(tool.toolCallId?.takeIf(String::isNotBlank) ?: "image:$idx") {
+                    ComfyImageTaskCard(tool.content)
+                }
+            }
             RevealBox(visible = expanded, releaseWhenClosed = true, expansion = expansion) {
-                ProcessSteps(steps, hazeState)
+                ProcessSteps(steps, config, hazeState)
             }
         }
     }
 }
 
 @Composable
-private fun ProcessSteps(steps: List<ChatMessagePart>, hazeState: HazeState?) {
+private fun ProcessSteps(steps: List<ChatMessagePart>, config: MessageDisplayConfig, hazeState: HazeState?) {
     val chain = remember(steps) { pairToolImages(steps) }
     val entry = rememberStreamEntryScope()
     Column(Modifier.fillMaxWidth()) {
+        var thinkOrd = 0
+        val toolOrd = HashMap<String, Int>()
+        val imgOrd = HashMap<String, Int>()
         chain.forEachIndexed { index, step ->
-            // 工具在原步骤回填，配对的回显图片不占步骤序号。同名调用各有自己的展开状态。
-            key(step::class, index) {
+            val stableKey: String = when (step) {
+                is ChainStep.Think -> "think:${thinkOrd++}"
+                is ChainStep.Tool -> {
+                    val ord = toolOrd[step.part.name] ?: 0
+                    toolOrd[step.part.name] = ord + 1
+                    "tool:${step.part.name}:$ord"
+                }
+                is ChainStep.StandaloneImage -> {
+                    val ord = imgOrd[step.part.url] ?: 0
+                    imgOrd[step.part.url] = ord + 1
+                    "img:${step.part.url}:$ord"
+                }
+            }
+            // 同类/同名步骤按各自出现序号保稳，前序增删或图片配对不引发后续步骤槽位偏移。
+            key(stableKey) {
                 val gap = if (index > 0) FoldStepSpacing else 0.dp
                 Box(Modifier.streamBlockEntry(entry)) {
                     FoldStepItem(
                         step = step,
+                        stepIndex = index,
+                        stepKey = stableKey,
+                        config = config,
                         hazeState = hazeState,
                         timeline = chain.timelineLinksAt(index),
                         topSpacing = gap,

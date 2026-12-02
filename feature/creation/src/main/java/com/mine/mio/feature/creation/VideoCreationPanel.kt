@@ -128,16 +128,16 @@ private fun VideoSourceSheet(
             ),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
-            item { Text(stringResource(R.string.creation_select_video_source), style = MaterialTheme.typography.titleMedium) }
+            item(key = "title", contentType = "title") { Text(stringResource(R.string.creation_select_video_source), style = MaterialTheme.typography.titleMedium) }
             if (profiles.isEmpty()) {
-                item {
+                item(key = "empty", contentType = "empty") {
                     EmptyStateHint(
                         text = stringResource(R.string.creation_empty_source),
                         modifier = Modifier.padding(vertical = Dimens.spacingXl),
                     )
                 }
             } else {
-                items(profiles, key = { it.id }) { profile ->
+                items(profiles, key = { it.id }, contentType = { "profile" }) { profile ->
                     val fallbackIcon = when (profile.protocol) {
                         VideoProtocol.SEEDANCE -> "doubao"
                         VideoProtocol.HAPPYHORSE -> "alibabacloud"

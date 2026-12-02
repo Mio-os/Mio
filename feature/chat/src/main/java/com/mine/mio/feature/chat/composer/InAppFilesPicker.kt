@@ -61,8 +61,24 @@ internal fun InAppFilesPicker(
     onConfirm: (List<ChatMessagePart>) -> Unit,
 ) {
     val selected = remember { mutableStateMapOf<String, Boolean>() }
-    val images = files.filter { it.isImage }
-    val documents = files.filter { !it.isImage }
+    val images = remember(files) {
+        val seen = HashMap<String, Int>()
+        files.filter { it.isImage }.map { f ->
+            val base = "img:${f.part.urlKey()}"
+            val count = (seen[base] ?: 0) + 1
+            seen[base] = count
+            (if (count == 1) base else "$base#$count") to f
+        }
+    }
+    val documents = remember(files) {
+        val seen = HashMap<String, Int>()
+        files.filter { !it.isImage }.map { f ->
+            val base = "doc:${f.part.urlKey()}"
+            val count = (seen[base] ?: 0) + 1
+            seen[base] = count
+            (if (count == 1) base else "$base#$count") to f
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -86,18 +102,18 @@ internal fun InAppFilesPicker(
                     .height(inAppPickerMaxHeight),
             ) {
                 if (images.isNotEmpty()) {
-                    item(span = { GridItemSpan(3) }) { SectionHeader(stringResource(R.string.chat_attach_inapp_images)) }
-                    items(images.size) { i ->
-                        val f = images[i]
+                    item(key = "header:images", span = { GridItemSpan(3) }, contentType = "header") { SectionHeader(stringResource(R.string.chat_attach_inapp_images)) }
+                    items(images.size, key = { i -> images[i].first }, contentType = { "image" }) { i ->
+                        val f = images[i].second
                         ImageCell(f, selected[f.part.urlKey()] == true) {
                             toggleAttachmentSelection(selected, f.part.urlKey())
                         }
                     }
                 }
                 if (documents.isNotEmpty()) {
-                    item(span = { GridItemSpan(3) }) { SectionHeader(stringResource(R.string.chat_attach_inapp_documents)) }
-                    items(documents.size) { i ->
-                        val f = documents[i]
+                    item(key = "header:documents", span = { GridItemSpan(3) }, contentType = "header") { SectionHeader(stringResource(R.string.chat_attach_inapp_documents)) }
+                    items(documents.size, key = { i -> documents[i].first }, contentType = { "document" }) { i ->
+                        val f = documents[i].second
                         DocumentRow(f, selected[f.part.urlKey()] == true) {
                             toggleAttachmentSelection(selected, f.part.urlKey())
                         }

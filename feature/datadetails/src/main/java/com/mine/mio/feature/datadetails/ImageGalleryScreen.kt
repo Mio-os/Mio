@@ -200,7 +200,11 @@ private fun ImageGalleryContent(
                         TextButton(onClick = onRetry) { Text(stringResource(R.string.image_gallery_retry)) }
                     }
                 }
-                entries == null -> CenteredScrollableBox(Modifier.fillMaxSize()) { CircularProgressIndicator() }
+                entries == null -> com.mine.mio.core.designsystem.component.LoadableContent(
+                    loaded = false,
+                    modifier = Modifier.fillMaxSize(),
+                    placeholder = { CenteredScrollableBox(Modifier.fillMaxSize()) { CircularProgressIndicator() } },
+                ) {}
                 else -> EmptyStateHint(stringResource(R.string.image_gallery_empty), Modifier.fillMaxSize())
             }
             if (operation.busy) {

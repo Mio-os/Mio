@@ -5,12 +5,13 @@ import com.mine.mio.core.domain.greeting.GreetingPreview
 import com.mine.mio.core.domain.greeting.GreetingSeeder
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.ModelRepository
+import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownPreheat
+import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +32,8 @@ internal class ChatGreetingSeeder(
     private val seeder: GreetingSeeder,
     private val assistantRepo: AssistantRepository,
     private val modelRepo: ModelRepository,
-    private val markdownPreheat: MarkdownPreheat,
+    private val settingsRepo: SettingsRepository,
+    private val finalMarkdown: FinalMarkdownCache,
     private val richPreheat: RichContentPreheat,
     private val skinSnapshots: DisplaySkinSnapshotStore, // newchat 合成键的皮快照提升口
 ) {
@@ -103,8 +105,12 @@ internal class ChatGreetingSeeder(
                 assistantRepo.assistants.first { it.isNotEmpty() } // getById 已证选中有行，非空必达
                 withTimeoutOrNull(600) { modelRepo.models.first { it.isNotEmpty() } } // 空模型配置不悬挂
                 val allVersions = allVersionMessages()
-                skinSnapshots.promoteNow(DisplaySkinSnapshotStore.NEW_CHAT_SESSION_KEY, allVersions)
-                markdownPreheat.preheatNow(allVersions)
+                val newChatKey = DisplaySkinSnapshotStore.newChatSessionKey()
+                skinSnapshots.promoteNow(newChatKey, allVersions)
+                val prefs = settingsRepo.preferenceSettingsSnapshot()
+                if (prefs.markdown) {
+                    finalMarkdown.warmSession(newChatKey, allVersions, prefs.latex)
+                }
                 richPreheat.seedAspects() // 富块真高先于投影就绪（首帧占位不谎报，见 RichAspectIndex）
             }
             applyVirtual()
@@ -152,7 +158,7 @@ internal class ChatGreetingSeeder(
         // 投影前先挂起等皮快照落地（避免内容两跳导致旧图残留）。
         applyScope.launch {
             if (!preview.isEmpty) {
-                skinSnapshots.promoteNow(DisplaySkinSnapshotStore.NEW_CHAT_SESSION_KEY, allVersionMessages())
+                skinSnapshots.promoteNow(DisplaySkinSnapshotStore.newChatSessionKey(), allVersionMessages())
             }
             projectVirtual()
         }
@@ -185,10 +191,14 @@ internal class ChatGreetingSeeder(
         // 虚拟开场白不落库 ⇒ 三装载点预热输入永远缺它——投影完即发解析/富恢复两预热（抢在组合前填缓存）。
         if (!preview.isEmpty) {
             val allVersions = allVersionMessages()
+            val newChatKey = DisplaySkinSnapshotStore.newChatSessionKey()
             allVersions.forEach { version ->
-                skinSnapshots.promoteAsync(DisplaySkinSnapshotStore.NEW_CHAT_SESSION_KEY, listOf(version))
+                skinSnapshots.promoteAsync(newChatKey, listOf(version))
             }
-            markdownPreheat.preheat(allVersions, null)
+            val prefs = settingsRepo.preferenceSettingsSnapshot()
+            if (prefs.markdown) {
+                finalMarkdown.warmSessionAsync(newChatKey, allVersions, prefs.latex)
+            }
             richPreheat.preheat(allVersions, null)
         }
     }

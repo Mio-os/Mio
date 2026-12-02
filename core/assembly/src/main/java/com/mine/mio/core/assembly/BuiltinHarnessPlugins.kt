@@ -4,7 +4,6 @@ import com.mine.mio.core.agent.orchestrate.ContextBudgetImpl
 import com.mine.mio.core.agent.orchestrate.MemoryExtractionTurnHook
 import com.mine.mio.core.agent.orchestrate.PreCompactionTurnHook
 import com.mine.mio.core.agent.orchestrate.RoundAutomationTurnHook
-import com.mine.mio.core.agent.orchestrate.RunInterventionTurnHook
 import com.mine.mio.core.agent.runtime.DefaultLlmRetryHook
 import com.mine.mio.core.agent.runtime.ImageOffloadConfig
 import com.mine.mio.core.agent.runtime.ImageOffloadRecoveryHook
@@ -47,7 +46,6 @@ object BuiltinHarnessPluginIds {
     const val STORY_SCENE_PERSISTENCE = "builtin.story_scene_persistence"
     const val PROMPT_CONTRIBUTORS = "builtin.prompt_contributors"
     const val SESSION_CLEANUP = "builtin.session_cleanup"
-    const val RUN_INTERVENTION = "builtin.run_intervention"
     const val PRE_COMPACTION = "builtin.pre_compaction"
     const val ROUND_AUTOMATION = "builtin.round_automation"
     const val MEMORY_EXTRACTION = "builtin.memory_extraction"
@@ -63,14 +61,13 @@ fun defaultBuiltinHarnessManifest(): HarnessManifest = HarnessManifest.ofIds(
     BuiltinHarnessPluginIds.STORY_SCENE_PERSISTENCE,
     BuiltinHarnessPluginIds.PROMPT_CONTRIBUTORS,
     BuiltinHarnessPluginIds.SESSION_CLEANUP,
-    BuiltinHarnessPluginIds.RUN_INTERVENTION,
     BuiltinHarnessPluginIds.PRE_COMPACTION,
     BuiltinHarnessPluginIds.ROUND_AUTOMATION,
     BuiltinHarnessPluginIds.MEMORY_EXTRACTION,
     BuiltinHarnessPluginIds.GOAL_CONTINUATION,
 )
 
-// 将出厂 12 项内置管道与事件驱动能力封装为独立声明式 HarnessPlugin（支持强类型 Config 覆盖）。
+// 将出厂 11 项内置管道与事件驱动能力封装为独立声明式 HarnessPlugin（支持强类型 Config 覆盖）。
 fun buildBuiltinHarnessCatalog(
     koin: Koin,
     localQualifier: Qualifier? = null,
@@ -167,26 +164,6 @@ fun buildBuiltinHarnessCatalog(
                 )
             }
         },
-        object : UnitHarnessPlugin(BuiltinHarnessPluginIds.RUN_INTERVENTION) {
-            override fun apply(ctx: HarnessContext) {
-                ctx.registerTurnHook(
-                    RunInterventionTurnHook(
-                        models = koin.get(localQualifier),
-                        providers = koin.get(localQualifier),
-                        streams = koin.get(localQualifier),
-                        catalog = lazy { koin.get() },
-                        dispatcher = lazy { koin.get() },
-                        descriptions = koin.get(localQualifier),
-                        servers = koin.get(localQualifier),
-                        reveals = koin.get(),
-                        assembler = koin.get(),
-                        recorder = koin.get(),
-                        stepStore = koin.get(),
-                        hooksProvider = ctx.pipelineRegistry::stepHookBusFor,
-                    ),
-                )
-            }
-        },
         object : UnitHarnessPlugin(BuiltinHarnessPluginIds.PRE_COMPACTION) {
             override fun apply(ctx: HarnessContext) {
                 ctx.registerTurnHook(
@@ -223,7 +200,7 @@ fun buildBuiltinHarnessCatalog(
                         presets = koin.get(localQualifier),
                         streams = koin.get(localQualifier),
                         assembler = koin.get(),
-                        catalog = lazy { koin.get() },
+                        catalog = lazy { koin.get(localQualifier) },
                         dispatcher = lazy { koin.get() },
                         descriptions = koin.get(localQualifier),
                         servers = koin.get(localQualifier),

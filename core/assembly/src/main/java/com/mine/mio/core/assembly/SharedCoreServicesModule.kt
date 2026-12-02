@@ -14,6 +14,8 @@ import com.mine.mio.core.domain.tool.TodoListStore
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.domain.voice.SpeechService
+import com.mine.mio.core.domain.workspace.LocalWorkspaceSourcesInspector
+import com.mine.mio.core.domain.workspace.WorkspaceSourcesInspector
 import com.mine.mio.core.knowledge.tool.knowledgeTools
 import com.mine.mio.core.memory.tool.memoryTools
 import com.mine.mio.core.plugin.PluginManager
@@ -75,7 +77,11 @@ fun sharedCoreServicesAndToolsModule(
             cache = SpeechSoundCacheImpl(cacheDir()),
         )
     }
-    single<ToolCatalog> {
+    single<WorkspaceSourcesInspector>(named("local_backend")) {
+        LocalWorkspaceSourcesInspector(get(), getOrNull(), getOrNull(localQualifier))
+    }
+    single<WorkspaceSourcesInspector> { get<WorkspaceSourcesInspector>(named("local_backend")) }
+    single<ToolCatalog>(named("local_backend")) {
         val fDir = filesDir()
         val cDir = cacheDir()
         val uploadDir = File(fDir, AttachmentRepository.UploadDirName)
@@ -97,7 +103,7 @@ fun sharedCoreServicesAndToolsModule(
             skillTools(
                 repo = get(localQualifier),
                 project = get(),
-                catalog = lazy { get<ToolCatalog>() },
+                catalog = lazy { get<ToolCatalog>(localQualifier) },
                 mcpServerRepo = get(localQualifier),
                 revealRegistry = get(),
                 admissions = get(),
@@ -124,4 +130,5 @@ fun sharedCoreServicesAndToolsModule(
             localQualifier = localQualifier,
         )
     }
+    single<ToolCatalog> { get<ToolCatalog>(named("local_backend")) }
 }

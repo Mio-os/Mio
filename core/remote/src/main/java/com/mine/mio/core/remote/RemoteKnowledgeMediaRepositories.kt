@@ -157,9 +157,28 @@ internal class RemoteMediaRepository(
     override suspend fun importImage(image: ImageBytes, name: String): String {
         val out = ByteArrayOutputStream()
         image.writeTo(out)
-        val b64 = Base64.getEncoder().encodeToString(out.toByteArray())
-        val resp = client.post<MediaUploadDto, MediaUploadResponseDto>("/media/upload", MediaUploadDto(name, "image/png", b64))
+        val raw = out.toByteArray()
+        val b64 = Base64.getEncoder().encodeToString(raw)
+        val mime = inferImageMime(name)
+        val resp = client.post<MediaUploadDto, MediaUploadResponseDto>("/media/upload", MediaUploadDto(name, mime, b64))
+        // 上传成功后顺手落入当前节点本地缓存，发送后的消息气泡直接 0ms 命中，免二次从 Server 下载
+        runCatching {
+            val target = cachedFileFor(resp.reference)
+            target.parentFile?.mkdirs()
+            val tmp = File(target.parentFile, "${target.name}.tmp")
+            tmp.writeBytes(raw)
+            if (target.exists()) target.delete()
+            if (!tmp.renameTo(target)) tmp.delete()
+        }
         return resp.reference
+    }
+
+    private fun inferImageMime(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "heic", "heif" -> "image/heic"
+        else -> "image/png"
     }
 
     override suspend fun deleteImages(references: Set<String>): Int =

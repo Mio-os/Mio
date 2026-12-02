@@ -15,11 +15,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,20 +47,25 @@ import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.contentui.document.TableCellModel
 import com.mine.mio.core.contentui.document.TableRowModel
 import com.mine.mio.core.contentui.document.TextAlignKind
+import com.mine.mio.core.contentui.rememberStablePrepared
 import com.mine.mio.core.contentui.selection.inlineSelectionText
 import com.mine.mio.core.designsystem.theme.MioTheme
-import kotlinx.coroutines.withContext
 
 // 表格单元格私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7）
 private val CellPaddingHorizontal = 8.dp
 private val CellPaddingVertical = 6.dp
 private val MinCellWidth = 56.dp
+private val EstimatedColdRowHeight = 36.dp
+private val MaxColdPlaceholderHeight = 420.dp
+// 无行内公式且单元格数 ≤240 的常规表格（覆盖 99% 聊天表格）首帧同步完成测量与缓存，
+// 彻底消除冷启动时文字已出而表格塌成 56dp 空框、数帧后爆开顶飞底部元素的闪烁。
+private const val SyncTableMaxCells = 240
 
 // 表格单元格：是否表头 + AST 行内节点 + 对齐。
 data class Cell(val isHeader: Boolean, val inlines: List<InlineNode>, val align: TextAlign)
 
 // 表格模型：按「每行固定 columnCount 格」展平。
-// 结构等价（columnCount + cells）保证流式末帧与落库重新解析的终态表格命中同一 TablePreparation 几何缓存，消除完成瞬间闪烁。
+// 语义签名等价（忽略 s2Span 源码偏移与派生公式序号），保证流式增量、冷编译与磁盘解码终态表格 100% 命中同一几何缓存。
 class TableModel(
     val cells: List<Cell>,
     val columnCount: Int,
@@ -70,18 +73,29 @@ class TableModel(
     internal val sourceAlignments: List<TextAlignKind?> = emptyList(),
 ) {
     internal val hasInlineMath = cells.any { hasInlineMath(it.inlines) }
+    internal val semanticSignature: String by lazy(LazyThreadSafetyMode.NONE) {
+        buildString(cells.size * 16) {
+            append(columnCount).append(':')
+            for (cell in cells) {
+                append(if (cell.isHeader) 'H' else 'D')
+                append(cell.align.toString()).append(':')
+                append(inlineContentSignature(cell.inlines))
+                append('|')
+            }
+        }
+    }
     private var cachedHash: Int = 0
 
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is TableModel) return false
-        return columnCount == other.columnCount && cells == other.cells
+        return columnCount == other.columnCount && semanticSignature == other.semanticSignature
     }
 
     override fun hashCode(): Int {
         val h = cachedHash
         if (h != 0) return h
-        val computed = (31 * columnCount + cells.hashCode()).let { if (it == 0) 1 else it }
+        val computed = (31 * columnCount + semanticSignature.hashCode()).let { if (it == 0) 1 else it }
         cachedHash = computed
         return computed
     }
@@ -179,27 +193,24 @@ private fun TableLayout(
             )
         }
         val cacheable = LocalCacheableContent.current
-        // 交接保底（反完成瞬间闪烁）：model/cacheable 切换且同步未命中缓存时，继续持有上一帧有效几何直到新几何算完，
-        // 绝不回退 null / 56dp 空白 Spacer；仅首次冷表无任何历史几何时才保留单行占位。
-        val cachedGeometry = TablePreparation.get(model, environment)
-        val geometryState = remember { mutableStateOf(cachedGeometry) }
-        if (cachedGeometry != null && geometryState.value !== cachedGeometry) {
-            geometryState.value = cachedGeometry
-        }
-        LaunchedEffect(model, environment, cacheable) {
-            val ready = TablePreparation.get(model, environment)
-            if (ready != null) {
-                geometryState.value = ready
-            } else {
-                geometryState.value = withContext(MarkdownDispatcher) {
-                    TablePreparation.prepare(model, environment, measurer, cacheable, geometryState.value)
-                }
+        val cached = TablePreparation.get(model, environment, promoteToMain = cacheable)
+        val syncBuilt = if (cached == null && !model.hasInlineMath && model.cells.size <= SyncTableMaxCells) {
+            remember(model, environment, cacheable) {
+                TablePreparation.prepareSync(model, environment, measurer, cacheable)
             }
-        }
-        val geometry = cachedGeometry ?: geometryState.value
+        } else null
+        // 常规表格首帧同步直出；超大/含公式表格经统一 SWR 原语异步准备，未命中保住上一帧几何绝不塌回 56dp 占位。
+        val geometry = rememberStablePrepared(
+            ownerKey = Unit,
+            model, environment, cacheable,
+            dispatcher = MarkdownDispatcher,
+            syncGet = { cached ?: syncBuilt },
+            prepare = { previous -> TablePreparation.prepare(model, environment, measurer, cacheable, previous) },
+        )
         if (geometry == null) {
-            // A cold table reserves its first row while preparation runs off the composition thread.
-            Spacer(Modifier.fillMaxWidth().height(MinCellWidth))
+            val rowCount = (model.cells.size / model.columnCount.coerceAtLeast(1)).coerceAtLeast(1)
+            val estimatedHeight = (EstimatedColdRowHeight * rowCount).coerceIn(MinCellWidth, MaxColdPlaceholderHeight)
+            Spacer(Modifier.fillMaxWidth().height(estimatedHeight))
             return@BoxWithConstraints
         }
         if (viewport != null) {
@@ -248,9 +259,11 @@ private fun CanvasTableContent(
             .then(tapModifier)
             .semantics {
                 val window = viewport.bounds.value
-                val oy = originY.floatValue.takeUnless(Float::isNaN) ?: 0f
-                val rows = if (window == null) 0 until geometry.tops.lastIndex else {
-                    visibleTableRows(geometry.tops, window.top - oy, window.bottom - oy)
+                val oy = originY.floatValue
+                val rows = when {
+                    window == null -> 0 until geometry.tops.lastIndex
+                    oy.isNaN() -> visibleTableRows(geometry.tops, 0f, window.height)
+                    else -> visibleTableRows(geometry.tops, window.top - oy, window.bottom - oy)
                 }
                 if (!rows.isEmpty()) {
                     val texts = ArrayList<androidx.compose.ui.text.AnnotatedString>(rows.count() * columns)
@@ -263,9 +276,11 @@ private fun CanvasTableContent(
             }
             .drawBehind {
                 val window = viewport.bounds.value
-                val oy = originY.floatValue.takeUnless(Float::isNaN) ?: 0f
-                val visRows = if (window == null) 0 until geometry.tops.lastIndex else {
-                    visibleTableRows(geometry.tops, window.top - oy, window.bottom - oy)
+                val oy = originY.floatValue
+                val visRows = when {
+                    window == null -> 0 until geometry.tops.lastIndex
+                    oy.isNaN() -> visibleTableRows(geometry.tops, 0f, window.height)
+                    else -> visibleTableRows(geometry.tops, window.top - oy, window.bottom - oy)
                 }
                 if (visRows.isEmpty()) return@drawBehind
                 val scrollX = scrollState.value.toFloat()
@@ -311,9 +326,11 @@ private fun InlineMathTableOverlay(
     val visibleMathIndicesState = remember(geometry, viewport, viewportWidthPx) {
         derivedStateOf {
             val window = viewport.bounds.value
-            val oy = originY.floatValue.takeUnless(Float::isNaN) ?: 0f
-            val visRows = if (window == null) 0 until geometry.tops.lastIndex else {
-                visibleTableRows(geometry.tops, window.top - oy, window.bottom - oy)
+            val oy = originY.floatValue
+            val visRows = when {
+                window == null -> 0 until geometry.tops.lastIndex
+                oy.isNaN() -> visibleTableRows(geometry.tops, 0f, window.height)
+                else -> visibleTableRows(geometry.tops, window.top - oy, window.bottom - oy)
             }
             val scrollX = scrollState.value.toFloat()
             val visCols = if (viewportWidthPx > 0) {
@@ -338,7 +355,9 @@ private fun InlineMathTableOverlay(
     // 彻底消除 Lookahead / 滚动途中 visibleMathIndices 已清空而旧 measurables 仍在场导致的越界崩溃。
     Layout(content = {
         visibleMathIndices.forEach { idx ->
-            androidx.compose.runtime.key(idx) {
+            val row = idx / columns
+            val col = idx % columns
+            androidx.compose.runtime.key(row, col) {
                 TableCellText(geometry.cells[idx], Modifier.layoutId(idx))
             }
         }

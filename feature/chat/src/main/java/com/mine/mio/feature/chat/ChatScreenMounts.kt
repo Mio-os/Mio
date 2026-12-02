@@ -1,6 +1,5 @@
 package com.mine.mio.feature.chat
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -10,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarState
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.rememberSelectedTextFonts
 import com.mine.mio.core.editor.source.LocalEditorSessions
 import com.mine.mio.core.model.FontSettings
@@ -35,12 +35,13 @@ internal fun ChatScreenMounts(
     displayConfig: MessageDisplayConfig,
     snackbarState: AppSnackbarState,
     fontSettings: Flow<FontSettings>,
+    fontSettingsSnapshot: () -> FontSettings = { FontSettings() },
     content: @Composable () -> Unit,
 ) {
     // ===== 富内容宿主穿线：协调器 + 激活器两个 Local 盖住整棵会话树（不捅穿五层参数链） =====
     val richHost: RichContentHost = koinInject()
     val richColorScheme = MaterialTheme.colorScheme
-    val richDark = isSystemInDarkTheme()
+    val richDark = LocalDarkMode.current
     LaunchedEffect(richColorScheme, richDark) { richHost.updateTheme(richDark, richColorScheme) }
     // 首渲成型信号：生成中的末尾消息 id——流式期富内容卡挂起首渲，Done 后一次性渲完整块。
     val richStreamingMessageId = if (uiState.generating) uiState.messages.lastOrNull()?.id else null
@@ -53,7 +54,7 @@ internal fun ChatScreenMounts(
         }
     }
     val flowRuns = rememberSessionFlowRuns(uiState.sessionId)
-    val fonts by fontSettings.collectAsStateWithLifecycle(initialValue = FontSettings())
+    val fonts by fontSettings.collectAsStateWithLifecycle(initialValue = remember { fontSettingsSnapshot() })
     CompositionLocalProvider(
         LocalBodyFonts provides rememberSelectedTextFonts(fonts),
         LocalFlowRuns provides flowRuns,

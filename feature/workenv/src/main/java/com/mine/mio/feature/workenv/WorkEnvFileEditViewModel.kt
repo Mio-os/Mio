@@ -51,13 +51,14 @@ class WorkEnvFileEditViewModel(
     private var loadedSize: Long? = null
     private var loadedMtime: Long? = null
 
-    fun load(envId: String, relPath: String) = viewModelScope.launch {
-        // 复位：同一个 VM 可能被复用来打开另一个文件（路由复用），
-        // 旧的窗口化源必须关掉、只读状态必须清空——否则会拿上一个文件的页缓存渲染新文件。
+    private fun clearReadOnly() {
         windowed?.close()
         windowed = null
         _readOnlyState.value = null
-        _uiState.update { it.copy(loading = true, errorText = null, document = null, dirty = false) }
+    }
+
+    fun load(envId: String, relPath: String) = viewModelScope.launch {
+        _uiState.update { it.copy(loading = true) }
         val entry = fileRepo.listDir(envId, relPath.substringBeforeLast('/', ""))
             ?.firstOrNull { it.relPath == relPath }
         val name = relPath.substringAfterLast('/')
@@ -66,9 +67,12 @@ class WorkEnvFileEditViewModel(
         val heap = Runtime.getRuntime().maxMemory()
         val policy = EditorLimits.policyFor(fileBytes = bytes, maxHeapBytes = heap)
         if (policy == OpenPolicy.ExternalOnly) {
+            clearReadOnly()
             _uiState.update {
                 it.copy(
                     loading = false,
+                    document = null,
+                    dirty = false,
                     title = name,
                     relPath = relPath,
                     errorText = "文件过大（${formatBytes(bytes)}），超出编辑器上限 ${formatBytes(EditorLimits.MAX_READONLY_BYTES)}",
@@ -88,14 +92,30 @@ class WorkEnvFileEditViewModel(
         val editableCap = EditorLimits.editableBytes(heap).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val read = fileRepo.readText(envId, relPath, maxBytes = editableCap)
         if (read == null) {
+            clearReadOnly()
             _uiState.update {
-                it.copy(loading = false, title = name, relPath = relPath, errorText = "读取失败（文件不存在或无权限）")
+                it.copy(
+                    loading = false,
+                    document = null,
+                    dirty = false,
+                    title = name,
+                    relPath = relPath,
+                    errorText = "读取失败（文件不存在或无权限）",
+                )
             }
             return@launch
         }
         if (read.binary) {
+            clearReadOnly()
             _uiState.update {
-                it.copy(loading = false, title = name, relPath = relPath, errorText = "二进制文件不支持文本编辑")
+                it.copy(
+                    loading = false,
+                    document = null,
+                    dirty = false,
+                    title = name,
+                    relPath = relPath,
+                    errorText = "二进制文件不支持文本编辑",
+                )
             }
             return@launch
         }
@@ -111,6 +131,7 @@ class WorkEnvFileEditViewModel(
                 "只读 · 文件过大（${formatBytes(read.totalBytes)}），本机可编辑上限 ${formatBytes(EditorLimits.editableBytes(heap))}"
             else -> null
         }
+        clearReadOnly()
         _uiState.update {
             it.copy(
                 loading = false,
@@ -153,6 +174,9 @@ class WorkEnvFileEditViewModel(
             null
         }
         if (src == null) {
+            windowed?.close()
+            windowed = null
+            _uiState.update { it.copy(loading = false, document = null, errorText = null, dirty = false) }
             _readOnlyState.value = ReadOnlyViewerUiState(
                 title = name,
                 relPath = relPath,
@@ -163,6 +187,7 @@ class WorkEnvFileEditViewModel(
         }
         windowed?.close()
         windowed = src
+        _uiState.update { it.copy(loading = false, document = null, errorText = null, dirty = false) }
         val reason = "只读 · 文件 ${formatBytes(bytes)}，超过本机可编辑上限 " +
             formatBytes(EditorLimits.editableBytes(heap))
         _readOnlyState.value = ReadOnlyViewerUiState(

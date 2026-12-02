@@ -55,14 +55,18 @@ fun MarkdownDocumentBlock(
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (block.summary.isNotEmpty()) InlineParagraphBlock(block.summary, htmlEnabled = false, hazeState = hazeState)
-                block.children.forEach { MarkdownDocumentBlock(it, hazeState, htmlEnabled = false) }
+                ForEachKeyedBlock(block.children) { child ->
+                    MarkdownDocumentBlock(child, hazeState, htmlEnabled = false)
+                }
             }
         }
         is DocumentBlock.StyledContainer -> if (htmlEnabled) {
             HtmlBlockContainer(block, hazeState, htmlEnabled = true)
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                block.children.forEach { MarkdownDocumentBlock(it, hazeState, htmlEnabled = false) }
+                ForEachKeyedBlock(block.children) { child ->
+                    MarkdownDocumentBlock(child, hazeState, htmlEnabled = false)
+                }
             }
         }
     }
@@ -151,29 +155,40 @@ private fun MarkdownListBlock(
         modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
         verticalArrangement = Arrangement.spacedBy(itemSpacing),
     ) {
+        val seenItemKeys = if (block.items.size > 1) HashMap<String, Int>(block.items.size) else null
         block.items.forEachIndexed { idx, item ->
-            val bullet = if (block.ordered) "${item.ordinal ?: (block.startNumber + idx)}. " else "• "
-            val nestedLists = if (level >= MaxListIndentDepth) item.blocks.filterIsInstance<DocumentBlock.ListBlock>() else emptyList()
-            val rowBlocks = if (nestedLists.isEmpty()) item.blocks else item.blocks.filterNot { it is DocumentBlock.ListBlock }
-            Row(modifier = Modifier.padding(vertical = 1.dp)) {
-                Text(
-                    text = LocalBodyFonts.current.rememberText(bullet),
-                    color = MaterialTheme.textColors.link,
-                    style = LocalTextStyle.current,
-                    modifier = Modifier.padding(end = ListBulletEndGap),
-                )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(itemSpacing)) {
-                    rowBlocks.forEach { child ->
-                        if (child is DocumentBlock.ListBlock) {
-                            MarkdownListBlock(child, level = level + 1, hazeState = hazeState, htmlEnabled = htmlEnabled)
-                        } else {
-                            MarkdownDocumentBlock(child, hazeState, htmlEnabled)
+            val rawItemKey = item.blockId.ifEmpty { item.blocks.firstOrNull()?.blockId ?: "li#$idx" }
+            val itemKey = if (seenItemKeys == null) {
+                rawItemKey
+            } else {
+                val count = (seenItemKeys[rawItemKey] ?: 0) + 1
+                seenItemKeys[rawItemKey] = count
+                if (count == 1) rawItemKey else "$rawItemKey#$count"
+            }
+            androidx.compose.runtime.key(itemKey) {
+                val bullet = if (block.ordered) "${item.ordinal ?: (block.startNumber + idx)}. " else "• "
+                val nestedLists = if (level >= MaxListIndentDepth) item.blocks.filterIsInstance<DocumentBlock.ListBlock>() else emptyList()
+                val rowBlocks = if (nestedLists.isEmpty()) item.blocks else item.blocks.filterNot { it is DocumentBlock.ListBlock }
+                Row(modifier = Modifier.padding(vertical = 1.dp)) {
+                    Text(
+                        text = LocalBodyFonts.current.rememberText(bullet),
+                        color = MaterialTheme.textColors.link,
+                        style = LocalTextStyle.current,
+                        modifier = Modifier.padding(end = ListBulletEndGap),
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(itemSpacing)) {
+                        ForEachKeyedBlock(rowBlocks) { child ->
+                            if (child is DocumentBlock.ListBlock) {
+                                MarkdownListBlock(child, level = level + 1, hazeState = hazeState, htmlEnabled = htmlEnabled)
+                            } else {
+                                MarkdownDocumentBlock(child, hazeState, htmlEnabled)
+                            }
                         }
                     }
                 }
-            }
-            nestedLists.forEach { child ->
-                MarkdownListBlock(child, level = level + 1, hazeState = hazeState, htmlEnabled = htmlEnabled)
+                ForEachKeyedBlock(nestedLists) { child ->
+                    MarkdownListBlock(child as DocumentBlock.ListBlock, level = level + 1, hazeState = hazeState, htmlEnabled = htmlEnabled)
+                }
             }
         }
     }
@@ -200,8 +215,32 @@ private fun MarkdownBlockquoteBlock(
                 .padding(start = BlockQuoteContentInset),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            block.children.forEach { MarkdownDocumentBlock(it, hazeState, htmlEnabled) }
+            ForEachKeyedBlock(block.children) { child ->
+                MarkdownDocumentBlock(child, hazeState, htmlEnabled)
+            }
         }
+    }
+}
+
+// 嵌套容器子块统一键控循环：同级按 blockId 锚定身份，并在异常重复时自动追加序号后缀防 Compose 重复键崩溃。
+@Composable
+internal fun ForEachKeyedBlock(
+    blocks: List<DocumentBlock>,
+    content: @Composable (DocumentBlock) -> Unit,
+) {
+    if (blocks.size <= 1) {
+        blocks.forEach { child ->
+            androidx.compose.runtime.key(child.blockId) { content(child) }
+        }
+        return
+    }
+    val seen = HashMap<String, Int>(blocks.size)
+    blocks.forEach { child ->
+        val base = child.blockId
+        val count = (seen[base] ?: 0) + 1
+        seen[base] = count
+        val uniqueKey = if (count == 1) base else "$base#$count"
+        androidx.compose.runtime.key(uniqueKey) { content(child) }
     }
 }
 

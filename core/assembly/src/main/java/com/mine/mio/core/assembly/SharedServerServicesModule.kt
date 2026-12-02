@@ -1,18 +1,26 @@
 package com.mine.mio.core.assembly
 
+import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.asUserProfileRepository
 import com.mine.mio.core.domain.tool.ToolCatalog
+import com.mine.mio.core.domain.workspace.LocalWorkspaceSourcesInspector
 import com.mine.mio.core.server.MioServerServices
+import java.io.File
 import org.koin.core.module.Module
+import org.koin.core.scope.Scope
 import org.koin.dsl.module
 
 /**
  * 跨平台 `MioServerServices` 唯一装配入口：
- * 供无头 `:server`（Windows / Linux）以及未来 Android 独立 `:server` 进程直接复用，
+ * 供无头 `:server`（Windows / Linux）以及 Android 独立 `:server` 进程直接复用，
  * 任意节点只需装载此模块即可经 `MioHttpServer` 对外暴露全套 `/api/v1` 服务。
  */
-fun sharedServerServicesModule(): Module = module {
+fun sharedServerServicesModule(
+    userProfileAvatarDir: (Scope.() -> File)? = null,
+): Module = module {
     single {
         val koin = getKoin()
+        val settings = get<SettingsRepository>()
         MioServerServices(
             providers = get(),
             models = get(),
@@ -78,6 +86,15 @@ fun sharedServerServicesModule(): Module = module {
             comfyProfileTest = get(),
             comfyImageJobs = get(),
             videoGeneration = get(),
+            backgroundJobs = get(),
+            userProfile = settings.asUserProfileRepository(),
+            userProfileAvatarDir = userProfileAvatarDir?.invoke(this),
+            toolCatalog = get(),
+            vercelGateway = get(),
+            mcpToolRegistry = get(),
+            mcpOAuth = get(),
+            permissionEnvironments = get(),
+            workspaceSources = getOrNull() ?: LocalWorkspaceSourcesInspector(get(), getOrNull(), getOrNull()),
         )
     }
 }

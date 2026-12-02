@@ -1,0 +1,32 @@
+package com.mine.mio.core.contentui.render
+
+import com.mine.mio.core.contentui.JsonContentCompiler
+
+// 内容渲染内存压力统一收口门（对齐 Android 14+ 官方 onTrimMemory 契约）：
+// - TRIM_MEMORY_BACKGROUND (40+)：进程退入后台 LRU，清空全部可重建渲染缓存以大幅降低被 LMK 杀进程概率；
+// - TRIM_MEMORY_UI_HIDDEN (20..39)：界面不可见但用户可能短时切回，仅将 UI 重型池裁至 25% 预算，保当前会话热命中。
+object ContentRenderMemoryGate {
+
+    private const val TRIM_UI_HIDDEN = 20
+    private const val TRIM_BACKGROUND = 40
+    private const val UI_HIDDEN_KEEP_FRACTION = 0.25f
+
+    fun onTrimMemory(level: Int) {
+        when {
+            level >= TRIM_BACKGROUND -> {
+                TablePreparation.clear()
+                RichInlineCache.clear()
+                HighlightCache.clear()
+                MarkdownParseCache.clear()
+                JsonContentCompiler.clear()
+                MarkdownImageAspectCache.clear()
+            }
+            level >= TRIM_UI_HIDDEN -> {
+                TablePreparation.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
+                RichInlineCache.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
+                HighlightCache.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
+                JsonContentCompiler.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
+            }
+        }
+    }
+}

@@ -77,7 +77,18 @@ internal fun SessionDrawerList(
             .onSizeChanged { listWidthPx = it.width },
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
-        items(items, key = { it.key }) { item ->
+        items(
+            items = items,
+            key = { it.key },
+            contentType = { item ->
+                val header = (item as SessionListItem.Item).header
+                when (header) {
+                    SessionSectionHeader.Pinned -> "pinned-header-row"
+                    is SessionSectionHeader.Date -> "date-header-row"
+                    null -> "session-row"
+                }
+            },
+        ) { item ->
             val entry = item as SessionListItem.Item
             // 分区头附着在分组首行同一节点内：删除分区最后一条时头与行同帧一起淡出，消除顶部重锚卡顿。
             Column(

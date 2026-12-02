@@ -29,6 +29,7 @@ import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.EditPartsDto
 import com.mine.mio.core.server.api.IdListDto
 import com.mine.mio.core.server.api.InvalidateScopes
+import com.mine.mio.core.server.api.NameDto
 import com.mine.mio.core.server.api.RenameDto
 import com.mine.mio.core.server.api.SelectionDto
 import com.mine.mio.core.server.api.ServerEvent
@@ -39,6 +40,7 @@ import com.mine.mio.core.server.api.UnfoldSummaryDto
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -49,6 +51,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 private sealed interface RemoteCacheSlot<out T> {
     data object Unloaded : RemoteCacheSlot<Nothing>
@@ -64,7 +67,7 @@ private sealed interface RemoteCacheSlot<out T> {
  */
 internal class RemoteCachedFlow<T>(
     private val stream: ServerEventStream,
-    private val scopeKey: String,
+    private val scopeKeys: Set<String>,
     private val loader: suspend () -> T,
 ) : Flow<T> {
     private val slot = MutableStateFlow<RemoteCacheSlot<T>>(RemoteCacheSlot.Unloaded)
@@ -90,7 +93,7 @@ internal class RemoteCachedFlow<T>(
             stream.events
                 .filter { env ->
                     val ev = env.event
-                    ev is ServerEvent.Invalidate && (ev.scope == scopeKey || ev.scope == InvalidateScopes.ALL)
+                    ev is ServerEvent.Invalidate && (ev.scope in scopeKeys || ev.scope == InvalidateScopes.ALL)
                 }
                 .collect { refreshSignal.trySend(Unit) }
         }
@@ -121,9 +124,9 @@ internal class RemoteCachedFlow<T>(
 
 internal fun <T> remoteObservedFlow(
     stream: ServerEventStream,
-    scopeKey: String,
+    vararg scopeKeys: String,
     loader: suspend () -> T,
-): RemoteCachedFlow<T> = RemoteCachedFlow(stream, scopeKey, loader)
+): RemoteCachedFlow<T> = RemoteCachedFlow(stream, scopeKeys.toSet(), loader)
 
 internal class RemoteProviderRepository(
     private val client: RemoteHttpClient,
@@ -179,8 +182,10 @@ internal class RemoteModelRepository(
 internal class RemoteAssistantRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    private val assetCacheDir: java.io.File? = null,
 ) : AssistantRepository {
     private val snapshot = MutableStateFlow<List<Assistant>>(emptyList())
+    private val cachedToServerPath = ConcurrentHashMap<String, String>()
 
     suspend fun prewarm() {
         runCatching { assistantsNow() }.onSuccess { snapshot.value = it }
@@ -192,10 +197,16 @@ internal class RemoteAssistantRepository(
 
     override fun assistantsSnapshot(): List<Assistant> = snapshot.value
     override suspend fun assistantsNow(): List<Assistant> =
-        client.get<List<Assistant>>("/assistants").also { snapshot.value = it }
-    override suspend fun getById(id: String): Assistant? = client.getOrNull("/assistants/${enc(id)}")
+        client.get<List<Assistant>>("/assistants")
+            .map { resolveAssetsForDisplay(it) }
+            .also { snapshot.value = it }
+
+    override suspend fun getById(id: String): Assistant? =
+        client.getOrNull<Assistant>("/assistants/${enc(id)}")?.let { resolveAssetsForDisplay(it) }
+
     override suspend fun upsert(assistant: Assistant) {
-        client.put<Assistant, Assistant>("/assistants/${enc(assistant.id)}", assistant)
+        val synced = uploadLocalAssets(assistant)
+        client.put<Assistant, Assistant>("/assistants/${enc(synced.id)}", synced)
         prewarm()
     }
     override suspend fun delete(id: String) {
@@ -203,7 +214,9 @@ internal class RemoteAssistantRepository(
         prewarm()
     }
     override suspend fun copy(id: String): Assistant? = runCatching {
-        client.postEmpty<Assistant>("/assistants/${enc(id)}/copy").also { prewarm() }
+        client.postEmpty<Assistant>("/assistants/${enc(id)}/copy")
+            .let { resolveAssetsForDisplay(it) }
+            .also { prewarm() }
     }.getOrNull()
     override suspend fun assistantConfig(id: String): SessionConfig =
         client.get("/assistants/${enc(id)}/config")
@@ -213,6 +226,85 @@ internal class RemoteAssistantRepository(
         if (updated != current) {
             client.put<SessionConfig, SessionConfig>("/assistants/${enc(id)}/config", updated)
         }
+    }
+
+    // 上传本机新选的头像/背景图到 Server assistant_assets/，绝不把手机私有路径直接 PUT 进远端库。
+    private suspend fun uploadLocalAssets(assistant: Assistant): Assistant {
+        val avatar = syncOutgoingAsset(assistant.id, "avatar", assistant.avatar)
+        val background = syncOutgoingAsset(assistant.id, "background", assistant.background)
+        return if (avatar == assistant.avatar && background == assistant.background) assistant
+        else assistant.copy(avatar = avatar, background = background)
+    }
+
+    private suspend fun syncOutgoingAsset(assistantId: String, kind: String, value: String): String {
+        if (value.isBlank() || value.startsWith("http://") || value.startsWith("https://")) return value
+        cachedToServerPath[value]?.let { return it }
+        val file = java.io.File(value.removePrefix("file://"))
+        if (!file.isFile || file.length() <= 0L) return value
+        val ext = file.extension.lowercase().ifBlank { "jpg" }
+        val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+        val uploaded = runCatching {
+            client.postBytesForJson<NameDto>(
+                "/assistants/${enc(assistantId)}/asset/$kind?ext=${enc(ext)}",
+                bytes,
+            ).name
+        }.getOrNull() ?: return value
+        cacheAssetBytes(assistantId, kind, uploaded, bytes)
+        return uploaded
+    }
+
+    // 拉取远端助手时将服务端资产路径同步缓存至 cacheDir/remote-assistant-assets/<nodeId>/ 供本地 Coil 直出。
+    private suspend fun resolveAssetsForDisplay(assistant: Assistant): Assistant {
+        if (assetCacheDir == null) return assistant
+        val avatar = resolveIncomingAsset(assistant.id, "avatar", assistant.avatar)
+        val background = resolveIncomingAsset(assistant.id, "background", assistant.background)
+        return if (avatar == assistant.avatar && background == assistant.background) assistant
+        else assistant.copy(avatar = avatar, background = background)
+    }
+
+    private suspend fun resolveIncomingAsset(assistantId: String, kind: String, serverPath: String): String {
+        if (
+            serverPath.isBlank() ||
+            serverPath.startsWith("http://") ||
+            serverPath.startsWith("https://") ||
+            ('/' !in serverPath && '\\' !in serverPath)
+        ) return serverPath
+        val target = assetCacheFile(assistantId, kind, serverPath) ?: return serverPath
+        if (target.isFile && target.length() > 0L) {
+            cachedToServerPath[target.absolutePath] = serverPath
+            return target.absolutePath
+        }
+        val bytes = client.getBytesOrNull("/assistants/${enc(assistantId)}/asset/$kind") ?: return serverPath
+        if (bytes.isEmpty()) return serverPath
+        return cacheAssetBytes(assistantId, kind, serverPath, bytes) ?: serverPath
+    }
+
+    private suspend fun cacheAssetBytes(assistantId: String, kind: String, serverPath: String, bytes: ByteArray): String? {
+        val target = assetCacheFile(assistantId, kind, serverPath) ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                target.parentFile?.mkdirs()
+                val tmp = java.io.File(target.parentFile, "${target.name}.tmp")
+                tmp.writeBytes(bytes)
+                if (target.exists()) target.delete()
+                if (!tmp.renameTo(target)) tmp.delete()
+                if (target.isFile) {
+                    cachedToServerPath[target.absolutePath] = serverPath
+                    target.absolutePath
+                } else null
+            }.getOrNull()
+        }
+    }
+
+    private fun assetCacheFile(assistantId: String, kind: String, serverPath: String): java.io.File? {
+        val dir = assetCacheDir ?: return null
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("$assistantId|$kind|$serverPath".toByteArray(Charsets.UTF_8))
+            .take(12)
+            .joinToString("") { "%02x".format(it) }
+        val ext = serverPath.substringAfterLast('.', "").lowercase()
+            .takeIf { it in setOf("jpg", "jpeg", "png", "webp", "gif") } ?: "jpg"
+        return java.io.File(dir, "${kind}_$digest.$ext")
     }
 }
 

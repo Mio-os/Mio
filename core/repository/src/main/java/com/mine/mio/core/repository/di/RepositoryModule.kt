@@ -196,7 +196,9 @@ fun repositoryCoreModule(
     single<NodeFileRepository> { get<NodeFileRepositoryImpl>() }
     // 硬连接私密图片实时清理器（avatars/backgrounds）与手动孤儿存储扫描器
     single { PrivateImageCleaner(paths().filesDir, get()) { get<SettingsDataStore>().userProfileSnapshot().avatar } }
-    single<SettingsRepository> { SettingsRepositoryImpl(get(), get(), get()) }
+    single { SettingsRepositoryImpl(get(), get(), get()) }
+    single<SettingsRepository>(named("local_backend")) { get<SettingsRepositoryImpl>() }
+    single<SettingsRepository> { get<SettingsRepositoryImpl>() }
     single { ProviderRepositoryImpl(get(), get(), RoomTransactionRunner(get()), get()) }
     single<ProviderRepository>(named("local_backend")) { get<ProviderRepositoryImpl>() }
     single<ProviderRepository> { get<ProviderRepositoryImpl>() }

@@ -4,16 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.MobileAdbState
 import com.mine.mio.core.domain.repository.MobileStatusRepository
+import com.mine.mio.core.domain.workenv.AndroidPrivilegeRepository
+import com.mine.mio.core.model.AndroidPrivilegeStatus
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-// Mobile use 设置页 VM：无障碍启用状态流（服务生命周期 + 系统设置双源）+ 视觉通道就绪流
-// （MediaProjection 截图服务）+ ADB（Shizuku）三态流；init 重查一次兜底
-// 「已启用但服务尚未连上」的窗口期，之后状态变化由服务/binder 生命周期自动驱动。
+// Device use 设置页 VM：仅聚合无障碍 / 截图 / ADB / 三层特权状态供概览展示；配置与授权统一收口在系统权限页。
 class MobileSettingsViewModel(
     private val repo: MobileStatusRepository,
+    private val privilegeRepo: AndroidPrivilegeRepository? = null,
 ) : ViewModel() {
 
     val enabled: StateFlow<Boolean> = repo.accessibilityEnabled
@@ -25,11 +28,17 @@ class MobileSettingsViewModel(
     val adbState: StateFlow<MobileAdbState> = repo.adbState
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MobileAdbState.UNAVAILABLE)
 
+    val privilegeStatus: StateFlow<AndroidPrivilegeStatus> =
+        privilegeRepo?.status ?: MutableStateFlow(AndroidPrivilegeStatus()).asStateFlow()
+
     init {
-        viewModelScope.launch { repo.refresh() }
+        refresh()
     }
 
-    fun onRequestAdbPermission() {
-        viewModelScope.launch { repo.requestAdbPermission() }
+    fun refresh() {
+        viewModelScope.launch {
+            repo.refresh()
+            privilegeRepo?.refreshPassive()
+        }
     }
 }

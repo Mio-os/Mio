@@ -72,7 +72,7 @@ class KnowledgeDetailViewModel(
         }
         docsJob?.cancel()
         docsJob = viewModelScope.launch {
-            indexRepo.documents(kbId).collect { docs -> _uiState.update { it.copy(docs = docs) } }
+            indexRepo.documents(kbId).collect { docs -> _uiState.update { it.copy(docs = docs, docsLoaded = true) } }
         }
     }
 

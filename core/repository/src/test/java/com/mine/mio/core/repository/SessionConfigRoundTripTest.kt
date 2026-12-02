@@ -6,38 +6,26 @@ import com.mine.mio.core.model.AgentConfigSource
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.ConfigScope
-import com.mine.mio.core.model.InterventionStep
-import com.mine.mio.core.model.RunIntervention
-import com.mine.mio.core.model.RunPhase
 import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.SessionConfig
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNotNull
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
 // session.config 快照列往返保真 + 创建定型契约：
-// 映射不漏（键值不丢不串）、SessionConfig.of 全键拷入定型；null 原样往返、坏 JSON 回退 null
+// 映射不漏（键值不丢不串）、SessionConfig.of 全键拷入定型；旧快照含退役键可平滑忽略
 class SessionConfigRoundTripTest {
 
     @Test
-    fun `逐条删除后会话保留空步骤`() {
-        val before = RunIntervention(RunPhase.BEFORE_MAIN, steps = listOf(InterventionStep("before")))
-        val after = RunIntervention(RunPhase.BEFORE_COMMIT, steps = listOf(InterventionStep("after")))
-        val base = AgentConfigResolver.builtin.copy(values = SessionConfig(runInterventions = listOf(before, after)))
+    fun `旧配置快照包含已退役字段时可平滑解码`() {
+        val base = AgentConfigResolver.builtin.copy(values = SessionConfig(chatModelId = "m1"))
         val origin = AgentConfigSource(AgentConfigScope.ASSISTANT, "a")
         val row = configRow(ConfigScope.SESSION, "s").freeze(base, origin, 1)
-        val initial = row.toSessionConfig()
-
-        val remaining = row.patch(initial, initial.copy(runInterventions = listOf(after)))
-        val oneStep = remaining.toSessionConfig()
-        assertEquals(listOf(after), oneStep.runInterventions)
-
-        val empty = remaining.patch(oneStep, oneStep.copy(runInterventions = emptyList()))
-        val reloaded = empty.toSessionConfig()
-        assertEquals(emptyList<RunIntervention>(), reloaded.runInterventions)
-        assertEquals(reloaded.copy(chatModelId = "m2"), empty.patch(reloaded, reloaded.copy(chatModelId = "m2")).toSessionConfig())
-        assertEquals(emptyList<RunIntervention>(), AgentConfigResolver.forDelegation(base.values).runInterventions)
+        val legacy = row.copy(
+            baselineJson = row.baselineJson!!.replaceFirst("{", """{"runInterventions":[{"phase":"BEFORE_MAIN","steps":[]}],"""),
+            overridesJson = """{"runInterventions":[],"chatModelId":"m2"}""",
+        )
+        assertEquals("m2", legacy.toSessionConfig().chatModelId)
+        assertEquals(RunMode.FREE, AgentConfigResolver.forDelegation(base.values.copy(runMode = RunMode.FLOW)).runMode)
     }
 
     @Test

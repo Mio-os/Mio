@@ -114,10 +114,17 @@ internal fun SlashCommandPopup(
     modifier: Modifier = Modifier,
 ) {
     val query = remember(draft) { parseSlashDraftQuery(draft) }
-    val matched = remember(commands, query) {
-        if (query == null) emptyList() else filterSlashCommands(commands, query)
+    val keyedMatched = remember(commands, query) {
+        val raw = if (query == null) emptyList() else filterSlashCommands(commands, query)
+        val seen = HashMap<String, Int>(raw.size)
+        raw.map { cmd ->
+            val base = "${cmd.source.name}:${cmd.name}"
+            val count = (seen[base] ?: 0) + 1
+            seen[base] = count
+            (if (count == 1) base else "$base#$count") to cmd
+        }
     }
-    val visible = query != null && matched.isNotEmpty()
+    val visible = query != null && keyedMatched.isNotEmpty()
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
     val panelShape = RoundedCornerShape(slashPanelCorner)
 
@@ -130,21 +137,21 @@ internal fun SlashCommandPopup(
             .padding(horizontal = ComposerDimens.barMargin)
             .padding(bottom = slashPanelBottomGap),
     ) {
-        if (matched.isEmpty()) return@AnimatedVisibility
+        if (keyedMatched.isEmpty()) return@AnimatedVisibility
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(panelShape)
                 .surface(surfaceStyle, panelShape, hazeState),
         ) {
-            SlashPopupHeader(count = matched.size)
+            SlashPopupHeader(count = keyedMatched.size)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = slashPanelMaxHeight),
             ) {
-                items(matched, key = { "${it.source.name}:${it.name}" }) { command ->
+                items(keyedMatched, key = { it.first }, contentType = { "command" }) { (_, command) ->
                     SlashCommandRow(
                         command = command,
                         activeArgs = query?.args.orEmpty(),

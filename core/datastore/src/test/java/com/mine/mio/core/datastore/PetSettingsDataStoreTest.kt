@@ -7,7 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mine.mio.core.model.PetBinding
-import com.mine.mio.core.model.PetRenderResolution
+import com.mine.mio.core.model.PetSize
 import com.mine.mio.core.model.PetSpeechSettings
 import com.mine.mio.core.model.VoiceKind
 import com.mine.mio.core.model.VoiceProfile
@@ -39,42 +39,43 @@ class PetSettingsDataStoreTest {
 
     @AfterEach fun close() { scope.cancel() }
 
-    @Test fun `an existing fixed binding and model are preserved when configuration is opened again`() = runBlocking {
+    @Test fun `binding size and roam preferences persist across reopen`() = runBlocking {
         val preferences = preferences()
         preferences.edit {
             it[stringPreferencesKey("assistant")] = "assistant"
             it[stringPreferencesKey("session")] = "fixed-session"
-            it[stringPreferencesKey("model_path")] = "one/model.model3.json"
-            it[stringPreferencesKey("binding_code")] = "old-code"
+            it[stringPreferencesKey("model_path")] = "pack-1/manifest.json"
             it[booleanPreferencesKey("auto_speak")] = true
-            it[stringPreferencesKey("tts_profile:assistant")] = "old-profile"
-            it[booleanPreferencesKey("auto_speak:assistant")] = true
         }
         val store = PetSettingsDataStore(preferences)
-        val legacy = store.settings.first()
-        assertEquals(PetBinding("assistant", "fixed-session"), legacy.binding)
-        assertEquals(PetRenderResolution.Display, legacy.resolution)
-        store.setResolution(PetRenderResolution.High)
+        val initial = store.settings.first()
+        assertEquals(PetBinding("assistant", "fixed-session"), initial.binding)
+        assertEquals(PetSize.Medium, initial.size)
+        assertEquals(true, initial.autoRoam)
+
+        store.setSize(PetSize.Large)
+        store.setAutoRoam(false)
         val reopened = PetSettingsDataStore(preferences)
         val fixed = reopened.settings.first()
-        assertEquals(legacy.binding, fixed.binding)
-        assertEquals(legacy.modelPath, fixed.modelPath)
+        assertEquals(initial.binding, fixed.binding)
+        assertEquals(initial.modelPath, fixed.modelPath)
         assertEquals(PetSpeechSettings(), fixed.speech)
-        assertEquals(PetRenderResolution.High, fixed.resolution)
+        assertEquals(PetSize.Large, fixed.size)
+        assertEquals(false, fixed.autoRoam)
 
         val assistant = PetBinding("assistant", null)
         reopened.bind(assistant)
         assertEquals(fixed.copy(binding = assistant), store.settings.first())
     }
 
-    @Test fun `changing or removing a model only affects its own preference`() = runBlocking {
+    @Test fun `changing or removing a pack only affects its own preference`() = runBlocking {
         val store = PetSettingsDataStore(preferences())
         val binding = PetBinding("assistant", "fixed-session")
         store.bind(binding)
-        store.setResolution(PetRenderResolution.Low)
+        store.setSize(PetSize.Small)
         val configured = store.settings.first()
 
-        val path = "new/model.model3.json"
+        val path = "pack-2/manifest.json"
         store.selectModel(path)
         assertEquals(configured.copy(modelPath = path), store.settings.first())
         store.selectModel(null)

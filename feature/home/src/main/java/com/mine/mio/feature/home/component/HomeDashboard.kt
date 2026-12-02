@@ -79,9 +79,10 @@ internal fun HomeDashboard(
             )
         },
     ) { _, _ ->
-        if (state.isLoading) {
-            HomeLoadingSkeleton()
-        } else {
+        com.mine.mio.core.designsystem.component.LoadableContent(
+            loaded = !state.isLoading,
+            placeholder = { HomeLoadingSkeleton() },
+        ) {
             HomeStatsPanel(
                 metrics = state.activeMetrics,
                 range = state.range,

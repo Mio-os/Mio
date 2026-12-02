@@ -75,7 +75,7 @@ internal class ChatSessionManager(
     suspend fun createNewSession(assistant: Assistant): ChatSession {
         val draft = selection.draftWorkspace.value
         val session = sendCommands.create(com.mine.mio.core.domain.session.NewChat(
-            assistant.id, selection.currentModelId.value, draft,
+            assistant.id, "", draft,
         ))
         selection.draftWorkspace.compareAndSet(draft, null)
         return session
@@ -312,6 +312,36 @@ internal class ChatSessionManager(
         if (_uiState.value.sessionId != sid) return
         cacheBySession[sid] = cache
         publish(cache)
+    }
+
+    // 切节点全量清场：停掉旧节点在飞翻页与重载，清空全部会话快照、草稿、墓碑与离场记忆。
+    fun resetForBackendSwitch() {
+        cancelPage()
+        reloadJobs.values.forEach { it.cancel() }
+        reloadJobs.clear()
+        reloadDirty.clear()
+        reloadWaiters.values.flatten().forEach { it.cancel() }
+        reloadWaiters.clear()
+        sessionEpochs.clear()
+        cacheBySession.clear()
+        sessionDrafts.clear()
+        deletedSessions.clear()
+        homeDeparture = null
+        _uiState.update {
+            it.copy(
+                sessionId = null,
+                coldSessionRestore = false,
+                sentMessageId = null,
+                draft = "",
+                attachments = emptyList(),
+                messages = emptyList(),
+                versions = emptyMap(),
+                hasOlder = false,
+                newerCount = 0,
+                loadingOlder = false,
+                sessionLoading = false,
+            )
+        }
     }
 
     // 首发收养新会话：立即置 sessionId 并用乐观现场覆盖消息列表 + 种入切换缓存——

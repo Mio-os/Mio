@@ -48,7 +48,8 @@ internal fun warmAttachmentMetadata(part: ChatMessagePart) {
     val file = File(path)
     if (!file.isFile) return
     val meta = AttachmentMetadata(sizeBytes = file.length(), name = file.name)
-    synchronized(metadataCache) { metadataCache[cacheKey("local", part.url)] = meta }
+    val nodeId = GlobalContext.getOrNull()?.getOrNull<NodeFileRepository>()?.scopeNodeId ?: "local"
+    synchronized(metadataCache) { metadataCache[cacheKey(nodeId, part.url)] = meta }
 }
 
 @Composable

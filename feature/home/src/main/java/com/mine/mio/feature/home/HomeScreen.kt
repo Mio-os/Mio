@@ -28,7 +28,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.mio.core.designsystem.component.LocalNavForeground
-import com.mine.mio.core.designsystem.component.LocalTopLevelGlassBackdrop
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.model.UsageMetrics
@@ -111,35 +110,34 @@ internal fun HomeFamilyContent(
         }
     } else null
     Box(modifier = Modifier.fillMaxSize()) {
-        // 底色与玻璃采样源留在淡出层外，避免切页淡出瞬间露底或折射闪断
+        // 底色与玻璃采样源留在淡出层外，避免切页淡出瞬间露底或折射闪断；
+        // 该 glassBackdrop 仅由下方兄弟 HomeBottomBar 消费，绝不向子树注入（防 layerBackdrop 内自采样 SIGSEGV）
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(pageBg)
                 .then(if (glassBackdrop != null) Modifier.layerBackdrop(glassBackdrop) else Modifier),
         ) {
-            CompositionLocalProvider(LocalTopLevelGlassBackdrop provides glassBackdrop) {
-                HorizontalPager(
-                    state = pagerState,
-                    beyondViewportPageCount = 1,
-                    userScrollEnabled = !keyboardVisible,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = contentAlpha() },
-                ) { page ->
-                    when (HomeTab.entries[page]) {
-                        HomeTab.Home -> HomeDashboard(
-                            state = uiState,
-                            bottomInset = bottomOverlayInset,
-                            onRangeSelect = onRangeSelect,
-                            onTrendMetricSelect = onTrendMetricSelect,
-                            onTrendWindowSelect = onTrendWindowSelect,
-                            onBreakdownTabSelect = onBreakdownTabSelect,
-                        )
-                        HomeTab.Pets -> petsSlot(bottomOverlayInset, pagerState.settledPage == page)
-                        HomeTab.Creation -> creationSlot(bottomOverlayInset)
-                        HomeTab.Settings -> settingsSlot(bottomOverlayInset)
-                    }
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 1,
+                userScrollEnabled = !keyboardVisible,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = contentAlpha() },
+            ) { page ->
+                when (HomeTab.entries[page]) {
+                    HomeTab.Home -> HomeDashboard(
+                        state = uiState,
+                        bottomInset = bottomOverlayInset,
+                        onRangeSelect = onRangeSelect,
+                        onTrendMetricSelect = onTrendMetricSelect,
+                        onTrendWindowSelect = onTrendWindowSelect,
+                        onBreakdownTabSelect = onBreakdownTabSelect,
+                    )
+                    HomeTab.Pets -> petsSlot(bottomOverlayInset, pagerState.settledPage == page)
+                    HomeTab.Creation -> creationSlot(bottomOverlayInset)
+                    HomeTab.Settings -> settingsSlot(bottomOverlayInset)
                 }
             }
         }

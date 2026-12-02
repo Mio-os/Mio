@@ -31,7 +31,6 @@ object ServerCapabilities {
     const val DEVICE = "device"
     const val BROWSER = "browser"
     const val LOCAL_AUDIO = "local_audio"
-    const val LIVE2D = "live2d"
 }
 
 object ApiErrorCodes {

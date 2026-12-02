@@ -1,5 +1,7 @@
 package com.mine.mio.core.workenv.filecore
 
+import com.mine.mio.core.workenv.env.PrivilegedFileBridge
+import com.mine.mio.core.workenv.env.PrivilegedFileOps
 import com.mine.mio.core.workenv.env.ResolvedPath
 import java.io.File
 
@@ -43,10 +45,14 @@ object PatchApplier {
     }
 
     // 通用入口：通过工作环境路径策略解析每个文件路径（兼容 /workspace、/ext、宿主机沙箱与直通）。
-    fun apply(patchText: String, resolvePath: (String) -> ResolvedPath): PatchApplyResult {
+    fun apply(
+        patchText: String,
+        privilegedBridge: PrivilegedFileBridge? = null,
+        resolvePath: (String) -> ResolvedPath,
+    ): PatchApplyResult {
         val ops = PatchParser.parse(patchText)
-        val plan = verifyAll(ops, resolvePath)
-        return commit(plan)
+        val plan = verifyAll(ops, privilegedBridge, resolvePath)
+        return commit(plan, privilegedBridge)
     }
 
     private sealed interface PlannedOp {
@@ -78,7 +84,11 @@ object PatchApplier {
         val displayPath: String,
     )
 
-    private fun verifyAll(ops: List<PatchOp>, resolvePath: (String) -> ResolvedPath): List<PlannedOp> {
+    private fun verifyAll(
+        ops: List<PatchOp>,
+        bridge: PrivilegedFileBridge?,
+        resolvePath: (String) -> ResolvedPath,
+    ): List<PlannedOp> {
         val planned = mutableListOf<PlannedOp>()
         val touchedSources = mutableSetOf<File>()
         val deletedFiles = mutableSetOf<File>()
@@ -91,7 +101,8 @@ object PatchApplier {
             }
             when (op) {
                 is PatchOp.Add -> {
-                    if (target.file.exists() && target.file !in deletedFiles) {
+                    val st = PrivilegedFileOps.stat(target.file, bridge)
+                    if (st.exists && target.file !in deletedFiles) {
                         throw WorkEnvFileException("文件已存在，无法新增: ${op.path}")
                     }
                     if (!createdTargets.add(target.file)) {
@@ -111,10 +122,11 @@ object PatchApplier {
                 }
 
                 is PatchOp.Delete -> {
-                    if (!target.file.exists()) {
+                    val st = PrivilegedFileOps.stat(target.file, bridge)
+                    if (!st.exists) {
                         throw WorkEnvFileException("待删除文件不存在: ${op.path}")
                     }
-                    if (target.file.isDirectory) {
+                    if (st.isDirectory) {
                         throw WorkEnvFileException("目标是目录，补丁仅支持删除文件: ${op.path}")
                     }
                     deletedFiles += target.file
@@ -128,10 +140,11 @@ object PatchApplier {
                 }
 
                 is PatchOp.Update -> {
-                    val current = FileOps.readText(
+                    val current = PrivilegedFileOps.readText(
                         target.root,
                         target.rel,
                         maxBytes = WorkEnvLimits.WRITE_MAX_BYTES.toInt(),
+                        bridge = bridge,
                     )
                     if (current.truncated) {
                         throw WorkEnvFileException(
@@ -144,13 +157,14 @@ object PatchApplier {
                     val movePath = op.moveTo
                     val dest = movePath?.let { mp ->
                         val resolvedDest = resolveFileTarget(mp, resolvePath)
-                        if (target.root.canonicalFile != resolvedDest.root.canonicalFile) {
+                        if (PrivilegedFileOps.safeCanonical(target.root) != PrivilegedFileOps.safeCanonical(resolvedDest.root)) {
                             throw WorkEnvFileException("补丁暂不支持跨挂载根移动: ${op.path} -> $mp")
                         }
                         resolvedDest
                     }
                     if (dest != null && dest.file != target.file) {
-                        if (dest.file.exists() && dest.file !in deletedFiles) {
+                        val dstStat = PrivilegedFileOps.stat(dest.file, bridge)
+                        if (dstStat.exists && dest.file !in deletedFiles) {
                             throw WorkEnvFileException("移动目标已存在（不覆盖）: $movePath")
                         }
                         if (!createdTargets.add(dest.file)) {
@@ -187,15 +201,15 @@ object PatchApplier {
         return planned
     }
 
-    private fun commit(plan: List<PlannedOp>): PatchApplyResult {
+    private fun commit(plan: List<PlannedOp>, bridge: PrivilegedFileBridge?): PatchApplyResult {
         for (op in plan) {
             when (op) {
-                is PlannedOp.Write -> FileOps.write(op.target.root, op.target.rel, op.content)
+                is PlannedOp.Write -> PrivilegedFileOps.write(op.target.root, op.target.rel, op.content, bridge)
                 is PlannedOp.MoveWrite -> {
-                    FileOps.write(op.destination.root, op.destination.rel, op.content)
-                    FileOps.delete(op.source.root, op.source.rel)
+                    PrivilegedFileOps.write(op.destination.root, op.destination.rel, op.content, bridge)
+                    PrivilegedFileOps.delete(op.source.root, op.source.rel, bridge)
                 }
-                is PlannedOp.Delete -> FileOps.delete(op.target.root, op.target.rel)
+                is PlannedOp.Delete -> PrivilegedFileOps.delete(op.target.root, op.target.rel, bridge)
             }
         }
         return PatchApplyResult(changes = plan.map { it.change })

@@ -38,12 +38,14 @@ import com.mine.mio.infra.CrashGuard
 import com.mine.mio.server.LocalNodeServerConfigStore
 import com.mine.mio.server.LocalNodeServerControllerImpl
 import com.mine.mio.core.remote.BackendRouter
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import java.io.File
 import kotlin.jvm.Synchronized
@@ -54,6 +56,21 @@ import org.koin.core.context.startKoin
 class MioApp : Application() {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // 首内容帧提交闸门：非首屏后台杂活等待主界面完成首帧提交（或 2s 后台拉起兜底超时）再启动，
+    // 防止冷启动前 300ms 磁盘清理/队列/定位与当前会话首屏 Room 查询抢锁。
+    private val firstFrameDrawn = CompletableDeferred<Unit>()
+
+    fun notifyFirstFrameDrawn() {
+        firstFrameDrawn.complete(Unit)
+    }
+
+    private fun launchAfterFirstFrame(block: suspend CoroutineScope.() -> Unit) {
+        appScope.launch {
+            withTimeoutOrNull(DEFERRED_STARTUP_FALLBACK_MS) { firstFrameDrawn.await() }
+            block()
+        }
+    }
 
     override fun attachBaseContext(base: Context?) {
         super.attachBaseContext(base)
@@ -116,7 +133,7 @@ class MioApp : Application() {
                 RestorePhase.APPLYING, RestorePhase.ROLLBACK_READY ->
                     runCatching { reconciler.reconcile() }
                         .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（同步回滚）", it) }
-                else -> appScope.launch {
+                else -> launchAfterFirstFrame {
                     runCatching { reconciler.reconcile() }
                         .onFailure { MineLog.e("RestoreReconciler", "启动对账失败（后台清理）", it) }
                 }
@@ -135,20 +152,22 @@ class MioApp : Application() {
             koin.get<BackendRouter>().primeLoopbackServer(cfg.toLoopbackProfile())
             appScope.launch {
                 koin.get<com.mine.mio.feature.chat.notify.ChatRunNotificationRouter>().ensureStarted()
+                koin.get<com.mine.mio.notify.AgentLiveUpdateCoordinator>().ensureStarted()
                 koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
             }
         } else {
             appScope.launch {
                 val koin = GlobalContext.get()
                 koin.get<com.mine.mio.feature.chat.notify.ChatRunNotificationRouter>().ensureStarted()
+                koin.get<com.mine.mio.notify.AgentLiveUpdateCoordinator>().ensureStarted()
                 koin.get<com.mine.mio.core.domain.tool.TodoListStore>()
                 koin.get<com.mine.mio.core.runtime.AgentRuntime>().awaitReady()
                 com.mine.mio.core.assembly.activatePluginBridges(koin)
             }
-            appScope.launch {
+            launchAfterFirstFrame {
                 com.mine.mio.generation.VideoQueue.run(this@MioApp, GlobalContext.get().get())
             }
-            appScope.launch {
+            launchAfterFirstFrame {
                 GlobalContext.get()
                     .get<com.mine.mio.core.domain.generation.ComfyImageJobs>(org.koin.core.qualifier.named("local_backend"))
                     .run()
@@ -186,8 +205,8 @@ class MioApp : Application() {
                 com.mine.mio.infra.AutomationWakeupScheduler.attach(this@MioApp, koin.get())
                 koin.get<BootstrapService>().run()
             }
-            // 附件垃圾回收：upload 真相目录按引用差集清扫，异步不阻塞首帧；年龄闸门保住编辑中的附件
-            appScope.launch {
+            // 附件垃圾回收：首帧提交后再清扫 upload 孤儿，不与冷启动首屏 Room 查询抢 IO/WAL 锁
+            launchAfterFirstFrame {
                 val attachments = GlobalContext.get()
                     .get<AttachmentRepository>(org.koin.core.qualifier.named("local_backend"))
                 attachments.sweepOrphans()
@@ -206,12 +225,11 @@ class MioApp : Application() {
             val gate = koin.get<HttpCaptureGate>()
             koin.get<SettingsRepository>().preferenceSettings.collect { gate.set(it.httpBody) }
         }
-        // 昼夜时钟预热：已有粗定位权限时静默读缓存/按需刷新并重算当日日出日落，不弹权限框、不阻塞首帧
-        appScope.launch {
+        // 昼夜时钟预热与冷启动活跃统计：首帧提交后再跑，零阻塞冷启关键路径
+        launchAfterFirstFrame {
             GlobalContext.get().get<DaylightRepository>().refreshIfNeeded(force = false)
         }
-        // 客户端本机冷启动计数与活跃日记录（仅统计设备侧 App 打开，不与远端节点混账）
-        appScope.launch {
+        launchAfterFirstFrame {
             runCatching { GlobalContext.get().get<ClientActivityRepository>().recordLaunch() }
         }
     }
@@ -248,5 +266,9 @@ class MioApp : Application() {
             val detail = error?.let { "\n${it.stackTraceToString().take(4096).trimEnd()}" }.orEmpty()
             file.appendText("${System.currentTimeMillis()} ${level.name} $tag: $message$detail\n")
         }
+    }
+
+    private companion object {
+        const val DEFERRED_STARTUP_FALLBACK_MS = 2_000L
     }
 }

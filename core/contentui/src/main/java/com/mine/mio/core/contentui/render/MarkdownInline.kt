@@ -22,10 +22,18 @@ internal fun InlineParagraphBlock(
     val segments = nodes.splitByImages()
     if (segments.any { it is ParagraphSegment.Img }) {
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            var inlineOrdinal = 0
+            var imageOrdinal = 0
             segments.forEach { segment ->
-                when (segment) {
-                    is ParagraphSegment.Img -> LocalContentComponents.current.Image(segment.src, hazeState)
-                    is ParagraphSegment.Inline -> InlineParagraphText(segment.nodes, textAlign, htmlEnabled)
+                val segKey = when (segment) {
+                    is ParagraphSegment.Img -> "img:${imageOrdinal++}:${segment.src}"
+                    is ParagraphSegment.Inline -> "inline:${inlineOrdinal++}"
+                }
+                androidx.compose.runtime.key(segKey) {
+                    when (segment) {
+                        is ParagraphSegment.Img -> LocalContentComponents.current.Image(segment.src, hazeState)
+                        is ParagraphSegment.Inline -> InlineParagraphText(segment.nodes, textAlign, htmlEnabled)
+                    }
                 }
             }
         }

@@ -42,6 +42,8 @@ class SettingsRepositoryImpl(
 
     override val fontSettings: Flow<FontSettings> = settingsDataStore.fontSettings
 
+    override fun fontSettingsSnapshot(): FontSettings = settingsDataStore.fontSettingsSnapshot()
+
     override val crashAutoLogEnabled: Flow<Boolean> = settingsDataStore.crashAutoLogEnabled
 
 
@@ -104,6 +106,10 @@ class SettingsRepositoryImpl(
     override suspend fun setNavButton(enabled: Boolean) { preferenceDataStore.setNavButton(enabled) }
 
     override suspend fun setRestoreLastSession(enabled: Boolean) { preferenceDataStore.setRestoreLastSession(enabled) }
+
+    override suspend fun setLiveUpdateNotification(enabled: Boolean) {
+        preferenceDataStore.setLiveUpdateNotification(enabled)
+    }
 
     override suspend fun setUserAvatar(enabled: Boolean) { preferenceDataStore.setUserAvatar(enabled) }
 

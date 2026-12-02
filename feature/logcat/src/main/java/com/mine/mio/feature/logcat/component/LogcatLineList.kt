@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +53,7 @@ internal fun LogcatLineList(uiState: LogcatUiState, listState: LazyListState) {
                     .padding(start = ListSideInset, end = ListSideInset, top = topInset + ListTopInset, bottom = ListTopInset),
             )
         }
+        val baseLineNumber = (uiState.lineCount - uiState.lines.size).coerceAtLeast(0L)
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -63,7 +64,11 @@ internal fun LogcatLineList(uiState: LogcatUiState, listState: LazyListState) {
                 bottom = ListBottomInset,
             ),
         ) {
-            items(uiState.lines) { line -> LogcatLine(line = line) }
+            itemsIndexed(
+                items = uiState.lines,
+                key = { index, _ -> baseLineNumber + index },
+                contentType = { _, _ -> "log-line" },
+            ) { _, line -> LogcatLine(line = line) }
         }
     }
 }

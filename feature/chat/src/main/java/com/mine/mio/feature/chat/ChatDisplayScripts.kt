@@ -57,12 +57,26 @@ class ChatDisplayScripts(
         synchronized(cacheLock) { cachedBySession[session.orEmpty()] = list }
     }
 
-    // 当前会话的配置快照（null = 新聊天未落库态 ⇒ effectiveConfig 回退助手当前值一次）。
-    internal val snapshots = selection.selectedSessionId.flatMapLatest { sid ->
-        val config = if (sid.isNullOrBlank()) flowOf(null) else sessionRepo.observeById(sid).map { it?.config }
-        scriptsFor(config).map { DisplayScriptSnapshot(sid, it) }.onEach { putCached(it.session, it.scripts) }
-    }
+    // 当前会话的配置快照（null = 新聊天未落库态 ⇒ effectiveConfig 回退助手当前值一次）；切节点时清空旧节点缓存。
+    internal val snapshots = combine(selection.backendGeneration, selection.selectedSessionId) { gen, sid -> gen to sid }
+        .distinctUntilChanged()
+        .flatMapLatest { (gen, sid) ->
+            clearCacheIfGenerationChanged(gen)
+            val config = if (sid.isNullOrBlank()) flowOf(null) else sessionRepo.observeById(sid).map { it?.config }
+            scriptsFor(config).map { DisplayScriptSnapshot(sid, it) }.onEach { putCached(it.session, it.scripts) }
+        }
     val scripts: Flow<List<RegexScript>> = snapshots.map { it.scripts }
+
+    private var cachedGeneration = 0L
+
+    private fun clearCacheIfGenerationChanged(gen: Long) {
+        synchronized(cacheLock) {
+            if (gen != cachedGeneration) {
+                cachedGeneration = gen
+                cachedBySession.clear()
+            }
+        }
+    }
 
     private fun scriptsFor(configFlow: Flow<SessionConfig?>): Flow<List<RegexScript>> =
         combine(currentAssistant(), configFlow, presetRepo.presets) { assistant, config, headers ->

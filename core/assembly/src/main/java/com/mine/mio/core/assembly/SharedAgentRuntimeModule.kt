@@ -4,10 +4,8 @@ import com.mine.mio.core.agent.AgentInbox
 import com.mine.mio.core.agent.TurnRequest
 import com.mine.mio.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.mio.core.agent.orchestrate.ContextBudgetImpl
-import com.mine.mio.core.agent.orchestrate.InterventionStepStore
 import com.mine.mio.core.agent.orchestrate.MemoryExtractionTurnHook
 import com.mine.mio.core.agent.orchestrate.RoundAutomationTurnHook
-import com.mine.mio.core.agent.orchestrate.RunInterventionTurnHook
 import com.mine.mio.core.agent.orchestrate.SessionTaskResolverImpl
 import com.mine.mio.core.agent.orchestrate.SubagentTurnRunner
 import com.mine.mio.core.agent.orchestrate.TurnModeRegistry
@@ -98,7 +96,7 @@ fun sharedAgentRuntimeModule(
     single<RuntimeTimelineUpdates> { get<RuntimeTimeline>() }
     single { GreetingSeeder(get(), get()) }
     if (localQualifier != null) {
-        single(localQualifier) { GreetingSeeder(get(), get(localQualifier)) }
+        single(localQualifier) { GreetingSeeder(get(localQualifier), get(localQualifier)) }
     }
     single { FlowTaskLive() }
     single<FlowTaskProgress> { get<FlowTaskLive>() }
@@ -114,7 +112,7 @@ fun sharedAgentRuntimeModule(
             sessionRepo = get(localQualifier),
             modelRepo = get(localQualifier),
             messageRepo = get(localQualifier),
-            settingsRepo = get(),
+            settingsRepo = get(localQualifier),
             compress = engine::compress,
             pipelineRegistry = get(),
             preCompactionCache = get(),
@@ -138,7 +136,7 @@ fun sharedAgentRuntimeModule(
             presetRepo = get(localQualifier),
             worldBookRepo = get(localQualifier),
             regexRepo = get(localQualifier),
-            settingsRepo = get(),
+            settingsRepo = get(localQualifier),
             modelRepo = get(localQualifier),
             memoryRepo = get(localQualifier),
             skillRepo = get(localQualifier),
@@ -152,7 +150,6 @@ fun sharedAgentRuntimeModule(
             macroProvidersProvider = { koin.getOrNull() },
         )
     }
-    single { InterventionStepStore(File(filesDir(), "session-log/interventions")) }
     single<SessionRecorder> {
         val root = File(filesDir(), "session-log")
         JsonlSessionRecorder(
@@ -188,7 +185,7 @@ fun sharedAgentRuntimeModule(
             modelRepo = get(localQualifier),
             providerRepo = get(localQualifier),
             chatStreamRepo = get(localQualifier),
-            toolCatalog = lazy { koin.get() },
+            toolCatalog = lazy { koin.get(localQualifier) },
             toolDispatcher = lazy { koin.get() },
             toolDescriptionRepo = get(localQualifier),
             mcpServerRepo = get(localQualifier),
@@ -197,7 +194,7 @@ fun sharedAgentRuntimeModule(
             messageRepo = get(localQualifier),
             sessionRepo = get(localQualifier),
             resolver = get(),
-            settingsRepo = get(),
+            settingsRepo = get(localQualifier),
             postReceipt = get<AgentKernel>()::postSubagentReceipt,
             recorder = get(),
             inboxFor = { id -> AgentInbox(sharedQueue = koin.get<AgentKernel>().inboxFor(id)) },
@@ -240,11 +237,11 @@ fun sharedAgentRuntimeModule(
             runner = { inboxFor ->
                 ChatGenerationRunner(
                     modelRepo = koin.get(localQualifier), providerRepo = koin.get(localQualifier), chatStreamRepo = koin.get(localQualifier),
-                    toolCatalog = koin.get(), toolDispatcher = koin.get(), toolDescriptionRepo = koin.get(localQualifier),
+                    toolCatalog = koin.get(localQualifier), toolDispatcher = koin.get(), toolDescriptionRepo = koin.get(localQualifier),
                     mcpServerRepo = koin.get(localQualifier), revealRegistry = koin.get(), promptAssembler = koin.get(),
                     compactor = ToolLoopCompactor(
                         ContextCompressor(koin.get(localQualifier), koin.get(localQualifier), koin.get(localQualifier), timeoutMs = 120_000),
-                        koin.get(),
+                        koin.get(localQualifier),
                     ),
                     recorder = koin.get(), inboxFor = inboxFor, hooks = koin.get(), pipelineRegistry = koin.get(),
                     compactionPolicyProvider = {
@@ -307,7 +304,6 @@ fun sharedAgentRuntimeModule(
             automation = get(localQualifier),
             todos = get(),
             timeline = get(),
-            stepStore = get(),
             sessionRecorder = get(),
             pipelineRegistry = get(),
         )
@@ -363,6 +359,7 @@ fun sharedAgentRuntimeModule(
         }
     }
     single<com.mine.mio.core.domain.tool.MutableBackgroundJobCenter> { get<CompositeBackgroundJobCenter>() }
+    single<BackgroundJobCenter>(named("local_backend")) { get<CompositeBackgroundJobCenter>() }
     single<BackgroundJobCenter> { get<CompositeBackgroundJobCenter>() }
     single<SessionTurnService> {
         val runtime = get<AgentRuntime>()

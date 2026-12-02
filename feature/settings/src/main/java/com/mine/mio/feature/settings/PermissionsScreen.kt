@@ -17,6 +17,8 @@ import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.repository.MobileAdbState
 import com.mine.mio.core.domain.repository.SystemPermissionSnapshot
+import com.mine.mio.core.model.AndroidPrivilegeStatus
+import com.mine.mio.core.model.AndroidPrivilegeTier
 import com.mine.mio.feature.settings.component.BasicRuntimePermissionsGroup
 import com.mine.mio.feature.settings.component.DeviceControlPermissionsGroup
 import com.mine.mio.feature.settings.component.KeepAlivePermissionsGroup
@@ -46,6 +48,7 @@ fun PermissionsScreen(
                 viewModel.onOpenNotificationSettings()
             }
         },
+        onPromotedNotificationClick = viewModel::onOpenPromotedNotificationSettings,
         onBatteryOptimizationClick = viewModel::onRequestBatteryOptimization,
         onAutoStartClick = { viewModel.onOpenAutoStartSettings() },
         onAssociatedStartClick = { viewModel.onOpenAssociatedStartSettings() },
@@ -54,6 +57,9 @@ fun PermissionsScreen(
         onAccessibilityClick = viewModel::onOpenAccessibilitySettings,
         onCaptureClick = onEnableCaptureClick,
         onAdbClick = viewModel::onAdbClick,
+        onRootClick = viewModel::onRootClick,
+        onSelectPrivilegeTier = viewModel::onSelectPrivilegeTier,
+        onSelectDefaultTrack = viewModel::onSelectDefaultTrack,
         onCameraClick = { requestRuntime(Manifest.permission.CAMERA, uiState.snapshot.cameraGranted) },
         onRecordAudioClick = { requestRuntime(Manifest.permission.RECORD_AUDIO, uiState.snapshot.recordAudioGranted) },
         onLocationClick = {
@@ -98,6 +104,7 @@ private fun PermissionsScreenContent(
     uiState: PermissionsUiState,
     onBack: () -> Unit,
     onNotificationClick: () -> Unit,
+    onPromotedNotificationClick: () -> Unit,
     onBatteryOptimizationClick: () -> Unit,
     onAutoStartClick: () -> Unit,
     onAssociatedStartClick: () -> Unit,
@@ -106,6 +113,9 @@ private fun PermissionsScreenContent(
     onAccessibilityClick: () -> Unit,
     onCaptureClick: () -> Unit,
     onAdbClick: () -> Unit,
+    onRootClick: () -> Unit,
+    onSelectPrivilegeTier: (AndroidPrivilegeTier) -> Unit,
+    onSelectDefaultTrack: (AndroidPrivilegeTier) -> Unit,
     onCameraClick: () -> Unit,
     onRecordAudioClick: () -> Unit,
     onLocationClick: () -> Unit,
@@ -117,6 +127,7 @@ private fun PermissionsScreenContent(
         KeepAlivePermissionsGroup(
             snapshot = uiState.snapshot,
             onNotificationClick = onNotificationClick,
+            onPromotedNotificationClick = onPromotedNotificationClick,
             onBatteryOptimizationClick = onBatteryOptimizationClick,
             onAutoStartClick = onAutoStartClick,
             onAssociatedStartClick = onAssociatedStartClick,
@@ -131,6 +142,9 @@ private fun PermissionsScreenContent(
             onAccessibilityClick = onAccessibilityClick,
             onCaptureClick = onCaptureClick,
             onAdbClick = onAdbClick,
+            onRootClick = onRootClick,
+            onSelectPrivilegeTier = onSelectPrivilegeTier,
+            onSelectDefaultTrack = onSelectDefaultTrack,
         )
         BasicRuntimePermissionsGroup(
             snapshot = uiState.snapshot,
@@ -149,6 +163,8 @@ private fun PermissionsScreenPreview() {
             uiState = PermissionsUiState(
                 snapshot = SystemPermissionSnapshot(
                     notificationAllowed = true,
+                    promotedNotificationSupported = true,
+                    promotedNotificationAllowed = true,
                     batteryOptimizationIgnored = true,
                     overlayGranted = false,
                     allFilesGranted = true,
@@ -162,9 +178,20 @@ private fun PermissionsScreenPreview() {
                 accessibilityEnabled = true,
                 captureReady = false,
                 adbState = MobileAdbState.UNAUTHORIZED,
+                privilegeSupported = true,
+                privilegeStatus = AndroidPrivilegeStatus(
+                    configuredTier = AndroidPrivilegeTier.ROOT,
+                    defaultShellTrack = AndroidPrivilegeTier.STANDARD,
+                    effectiveTier = AndroidPrivilegeTier.ROOT,
+                    suDetected = true,
+                    rootAvailable = true,
+                    rootProvider = "Magisk",
+                    effectiveUid = 0,
+                ),
             ),
             onBack = {},
             onNotificationClick = {},
+            onPromotedNotificationClick = {},
             onBatteryOptimizationClick = {},
             onAutoStartClick = {},
             onAssociatedStartClick = {},
@@ -173,6 +200,9 @@ private fun PermissionsScreenPreview() {
             onAccessibilityClick = {},
             onCaptureClick = {},
             onAdbClick = {},
+            onRootClick = {},
+            onSelectPrivilegeTier = {},
+            onSelectDefaultTrack = {},
             onCameraClick = {},
             onRecordAudioClick = {},
             onLocationClick = {},

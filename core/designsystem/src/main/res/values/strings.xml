@@ -6,6 +6,7 @@
     <string name="common_delete">删除</string>
     <string name="common_cancel">取消</string>
     <string name="common_close">关闭</string>
+    <string name="common_empty">暂无</string>
 
     <!-- 新建条目弹窗（工作区/技能文件树共用） -->
     <string name="common_new_entry_title">新建</string>

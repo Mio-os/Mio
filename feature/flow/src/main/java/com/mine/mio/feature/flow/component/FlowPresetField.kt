@@ -38,7 +38,6 @@ internal fun FlowPresetField(presetId: String, presets: List<TavernPreset>, onSe
         selectedId = presetId.takeIf(String::isNotBlank),
         onSelect = onSelect,
         onDismiss = { opened = false },
-        emptyMessage = stringResource(R.string.flow_preset_empty),
     )
 }
 

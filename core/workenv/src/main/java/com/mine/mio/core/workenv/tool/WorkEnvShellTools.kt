@@ -55,8 +55,13 @@ class WorkEnvShellTool(
                         "target",
                         buildJsonObject {
                             put("type", "string")
-                            put("enum", buildJsonArray { add("auto"); add("native"); add("container") })
-                            put("description", "执行目标：auto（缺省自动分流）/ native（强制宿主机原生）/ container（强制容器环境）")
+                            val wires = ctx.engine.shellRouter.supportedTargetWires()
+                            put("enum", buildJsonArray { wires.forEach { add(it) } })
+                            val extraHint = buildString {
+                                if ("adb" in wires) append(" / adb（Shizuku uid=2000）")
+                                if ("root" in wires) append(" / root（超级用户 uid=0）")
+                            }
+                            put("description", "执行目标：auto（缺省自动分流）/ native（强制宿主机原生）/ container（强制容器环境）$extraHint")
                         },
                     )
                     put(
@@ -113,7 +118,7 @@ class WorkEnvShellTool(
     ): ToolResultContent {
         val command = str(arguments, "command") ?: return err("缺少命令参数 command。")
         val target = ShellTarget.parse(str(arguments, "target"))
-            ?: return err("target 只认 auto / native / container。")
+            ?: return err("target 只认 ${ctx.engine.shellRouter.supportedTargetWires().joinToString(" / ")}。")
         val isDaemon = bool(arguments, "is_daemon")
         val runInBackground = isDaemon || bool(arguments, "run_in_background")
         SleepCommandGuard.blockReason(command, runInBackground)?.let { return err(it) }

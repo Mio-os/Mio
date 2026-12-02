@@ -1,26 +1,29 @@
 package com.mine.mio.feature.pets.di
 
+import android.graphics.Bitmap
+import android.os.SystemClock
 import com.mine.mio.core.domain.greeting.GreetingSeeder
 import com.mine.mio.core.domain.repository.MessageRepository
+import com.mine.mio.core.pets.engine.PetPackSession
 import com.mine.mio.feature.pets.PetConfiguration
 import com.mine.mio.feature.pets.PetInteraction
 import com.mine.mio.feature.pets.PetTaskTraceReader
 import com.mine.mio.feature.pets.PetTasks
 import com.mine.mio.feature.pets.config.PetConfigViewModel
-import com.mine.mio.feature.pets.model.PetGlSession
-import com.mine.mio.feature.pets.model.PetModelStore
 import com.mine.mio.feature.pets.models.PetModelsViewModel
 import com.mine.mio.feature.pets.overlay.PetOverlayController
+import com.mine.mio.feature.pets.pack.PetPackStore
 import com.mine.mio.feature.pets.runtime.PetForegroundTracker
 import com.mine.mio.feature.pets.runtime.PetPositionStore
 import com.mine.mio.feature.pets.runtime.PetRuntime
+import kotlinx.coroutines.Dispatchers
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
 val petsModule = module {
-    single { PetModelStore(androidContext()) }
-    single { PetGlSession() }
+    single { PetPackStore(androidContext()) }
+    single { PetPackSession<Bitmap>(Dispatchers.Main.immediate) { SystemClock.uptimeMillis() } }
     single { PetForegroundTracker() }
     single { PetPositionStore(androidContext()) }
     single {

@@ -75,4 +75,7 @@ internal object RichInlineCache {
 
     fun put(key: InlineCacheKey, value: RenderedParagraph) = store.put(key, value)
 
+    internal fun trimToFraction(fraction: Float) = store.trimToFraction(fraction)
+
+    internal fun clear() = store.clear()
 }

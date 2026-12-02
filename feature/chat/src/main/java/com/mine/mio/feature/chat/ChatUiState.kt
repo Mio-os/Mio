@@ -25,6 +25,8 @@ data class ChatUiState(
     val awaitingFirstToken: Boolean = false,
     // 流程 Run 当前节点名（null = 非流程/未在飞）——列表底部转圈旁显示「节点 · 名称」
     val flowNode: String? = null,
+    // 生命周期活动阶段文案（如插件钩子或回合自动化活动）；非空时驱动加载指示器与阶段标签
+    val activityLabel: String? = null,
     // 瞬态重试态（null = 不在重试；内核 KernelLive.retry 直投）：转圈旁显「重试 n/m · 原因」
     val retrying: AgentRetry? = null,
     // 输入框草稿文本

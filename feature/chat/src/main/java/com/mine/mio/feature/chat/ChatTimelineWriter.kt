@@ -110,6 +110,13 @@ internal class ChatTimelineWriter(
         }
     }
 
+    // 切节点全量清场：清空旧节点在飞叠加态、待补发帧与墓碑，防跨节点串台。
+    fun clearAll() {
+        coalescer.clearAll()
+        finishedReplyIds.clear()
+        _live.value = emptyMap()
+    }
+
     private fun recordFinished(replyId: String) {
         finishedReplyIds.remove(replyId)
         finishedReplyIds.add(replyId)

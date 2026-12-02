@@ -69,7 +69,7 @@ class HarnessManifestAssemblyTest {
             assertTrue(registry.hasStepHook(DefaultLlmRetryHook.HOOK_ID))
             assertTrue(registry.hasStepHook(ToolOutputSpillHook.HOOK_ID))
             assertTrue(registry.sessionHooks("s1").any { it.id == BuiltinHarnessPluginIds.SESSION_CLEANUP })
-            assertTrue(registry.turnHooks("s1").size >= 4)
+            assertTrue(registry.turnHooks("s1").size >= 3)
             assertTrue(registry.promptContributors("s1").isNotEmpty())
             assertTrue(
                 ctx.serviceOrNull(com.mine.mio.core.tools.ToolPolicyRegistry.SERVICE_KEY) ===

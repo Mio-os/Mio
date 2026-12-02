@@ -115,14 +115,11 @@ private fun SkillListBody(
     onSkillClick: (SkillSummary) -> Unit,
     onMoreClick: (SkillSummary) -> Unit,
 ) {
-    if (uiState.summaries.isEmpty()) {
-        EmptyStateHint(
-            text = stringResource(
-                if (uiState.loading) R.string.skill_empty_loading else R.string.skill_empty,
-            ),
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
+    com.mine.mio.core.designsystem.component.LoadableListContent(
+        loaded = !uiState.loading || uiState.summaries.isNotEmpty(),
+        isEmpty = uiState.summaries.isEmpty(),
+        emptyText = stringResource(R.string.skill_empty),
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
             uiState.summaries.forEach { summary ->
                 EntityCard(

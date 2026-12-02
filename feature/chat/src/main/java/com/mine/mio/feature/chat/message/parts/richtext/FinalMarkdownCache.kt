@@ -127,6 +127,18 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
         }
     }
 
+    // 统一第二代预热入口（含新聊天虚拟开场白）：走同一解析 + .mdpack 磁盘缓存链路，彻底取代第一代 MarkdownPreheat。
+    suspend fun warmSession(session: String, messages: List<ChatMessage>, latex: Boolean) {
+        if (messages.isEmpty()) return
+        val inputs = displayBySession[session] ?: MarkdownDisplayInputs(latex, null, null)
+        warmWith(session, messages, messages.indices, inputs)
+    }
+
+    fun warmSessionAsync(session: String, messages: List<ChatMessage>, latex: Boolean) {
+        if (messages.isEmpty()) return
+        writer.launch { warmSession(session, messages, latex) }
+    }
+
     suspend fun prepare(
         session: String,
         message: ChatMessage,
@@ -200,4 +212,19 @@ internal fun ChatMessagePart.markdownSource(): String? = when (this) {
     is ChatMessagePart.Text -> content
     is ChatMessagePart.Summary -> content
     else -> null
+}
+
+private const val PREHEAT_VISIBLE_SPAN = 8
+private const val PREHEAT_HEADROOM = 2
+
+// 首帧覆盖窗：有效锚 ⇒ 视口窗（下 8 + 上 2）；无效锚（含 Bottom 哨兵 -1）⇒ 链尾一窗（初始视口在链尾）。
+internal fun preheatWindowIndices(size: Int, anchor: Int?): List<Int> {
+    if (size <= 0) return emptyList()
+    if (anchor == null || anchor < 0 || anchor >= size) {
+        val top = (size - PREHEAT_VISIBLE_SPAN - PREHEAT_HEADROOM).coerceAtLeast(0)
+        return (size - 1 downTo top).toList()
+    }
+    val bottom = (anchor + PREHEAT_VISIBLE_SPAN).coerceAtMost(size - 1)
+    val top = (anchor - PREHEAT_HEADROOM).coerceAtLeast(0)
+    return (bottom downTo top).toList()
 }

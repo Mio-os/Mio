@@ -21,7 +21,6 @@ data class RunAuthority(
 
 // 显式运行能力位：取代各钩子与编排器内散落的 RunSource 硬编码分支；支持经 RunContext.capabilitiesOverride 显式覆写。
 data class RunCapabilities(
-    val allowInterventions: Boolean,
     val allowRoundAutomation: Boolean,
     val allowMemoryExtraction: Boolean,
     val allowScheduleTools: Boolean,
@@ -32,7 +31,6 @@ data class RunCapabilities(
             context.capabilitiesOverride?.let { return it }
             val isMainUser = source == RunSource.USER && context.userInitiated && context.automationTaskId == null
             return RunCapabilities(
-                allowInterventions = isMainUser && context.overrideConfig == null,
                 allowRoundAutomation = isMainUser,
                 allowMemoryExtraction = isMainUser,
                 allowScheduleTools = source != RunSource.SCHEDULE,

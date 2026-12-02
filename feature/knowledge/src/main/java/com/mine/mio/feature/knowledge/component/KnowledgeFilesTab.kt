@@ -55,14 +55,45 @@ internal fun KnowledgeFilesTab(
     onDeleteDocument: (String) -> Unit,
     onRebuildClick: () -> Unit,
     modifier: Modifier = Modifier,
+    docsLoaded: Boolean = true,
 ) {
-    if (docs.isEmpty() && staleCount == 0) {
-        EmptyStateHint(
-            text = stringResource(R.string.knowledge_files_empty),
+    com.mine.mio.core.designsystem.component.LoadableListContent(
+        loaded = docsLoaded || staleCount > 0,
+        isEmpty = docs.isEmpty() && staleCount == 0,
+        emptyText = stringResource(R.string.knowledge_files_empty),
+        modifier = modifier,
+        skeleton = { com.mine.mio.core.designsystem.component.EntityCardSkeletonList(scrollable = true) },
+        emptyContent = {
+            EmptyStateHint(
+                text = stringResource(R.string.knowledge_files_empty),
+                modifier = modifier,
+            )
+        },
+    ) {
+        KnowledgeFilesList(
+            docs = docs,
+            staleCount = staleCount,
+            onOpenDocument = onOpenDocument,
+            onRenameDocument = onRenameDocument,
+            onRetryDocument = onRetryDocument,
+            onDeleteDocument = onDeleteDocument,
+            onRebuildClick = onRebuildClick,
             modifier = modifier,
         )
-        return
     }
+}
+
+@Composable
+private fun KnowledgeFilesList(
+    docs: List<KnowledgeDocument>,
+    staleCount: Int,
+    onOpenDocument: (KnowledgeDocument) -> Unit,
+    onRenameDocument: (String, String) -> Unit,
+    onRetryDocument: (String) -> Unit,
+    onDeleteDocument: (String) -> Unit,
+    onRebuildClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var renameTarget by remember { mutableStateOf<KnowledgeDocument?>(null) }
     var deleteTarget by remember { mutableStateOf<KnowledgeDocument?>(null) }
     LazyColumn(
@@ -74,11 +105,11 @@ internal fun KnowledgeFilesTab(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         if (staleCount > 0) {
-            item(key = "stale-notice") {
+            item(key = "stale-notice", contentType = "stale-notice") {
                 StaleNotice(staleCount = staleCount, onRebuildClick = onRebuildClick)
             }
         }
-        items(docs, key = { it.id }) { doc ->
+        items(docs, key = { it.id }, contentType = { "knowledge-doc" }) { doc ->
             KnowledgeDocumentCard(
                 doc = doc,
                 onOpen = { onOpenDocument(doc) },

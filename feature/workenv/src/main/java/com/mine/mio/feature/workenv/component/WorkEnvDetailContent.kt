@@ -189,25 +189,32 @@ private fun WorkEnvDetailTabBody(
             modifier = tabModifier,
             extensionActions = extensionActions,
         )
-        else -> FileBrowser(
-            rootLabel = "/",
-            breadcrumb = uiState.breadcrumb,
-            entries = uiState.entries,
-            entryName = WorkEnvFileEntry::name,
-            entrySizeBytes = { if (it.isDirectory) null else it.sizeBytes },
-            emptyText = stringResource(R.string.workenv_files_empty),
-            onEntryClick = onEntryClick,
-            onBreadcrumbClick = onBreadcrumbClick,
-            onEntryMore = onEntryMore,
+        else -> com.mine.mio.core.designsystem.component.LoadableContent(
+            loaded = uiState.entriesLoaded,
             modifier = tabModifier,
-            listBottomPadding = Dimens.segmentTabClearance,
-        )
+            placeholder = { com.mine.mio.core.designsystem.component.EntityCardSkeletonList(scrollable = true) },
+        ) {
+            FileBrowser(
+                rootLabel = "/",
+                breadcrumb = uiState.breadcrumb,
+                entries = uiState.entries,
+                entryName = WorkEnvFileEntry::name,
+                entrySizeBytes = { if (it.isDirectory) null else it.sizeBytes },
+                emptyText = stringResource(R.string.workenv_files_empty),
+                onEntryClick = onEntryClick,
+                onBreadcrumbClick = onBreadcrumbClick,
+                onEntryMore = onEntryMore,
+                modifier = tabModifier,
+                listBottomPadding = Dimens.segmentTabClearance,
+            )
+        }
     }
 }
 
 // 预览用的共享假数据状态。
 private fun previewUiState(tab: Int) = WorkEnvDetailUiState(
     envId = "env1",
+    entriesLoaded = true,
     name = "测试区",
     tab = tab,
     entries = listOf(

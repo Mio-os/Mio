@@ -1,6 +1,7 @@
 package com.mine.mio.feature.chat.message.parts
 
 import com.mine.mio.core.contentui.component.ReportExpansionReady
+import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,13 +12,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -32,7 +33,11 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.ListTouchFlag
+import com.mine.mio.feature.chat.message.LocalContentDocumentKey
+import com.mine.mio.feature.chat.message.LocalReadBodySlice
 import com.mine.mio.feature.chat.message.LocalThinkingSkin
+import com.mine.mio.feature.chat.message.MessageDisplayConfig
+import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -55,21 +60,27 @@ internal fun List<ChainStep>.timelineLinksAt(index: Int): StepTimelineLinks {
 @Composable
 internal fun FoldStepItem(
     step: ChainStep,
-    hazeState: HazeState? = null,
+    stepIndex: Int = 0,
+    stepKey: String = "step:$stepIndex",
+    config: MessageDisplayConfig = MessageDisplayConfig(),
+    hazeState: HazeState? = config.hazeState,
     timeline: StepTimelineLinks = StepTimelineLinks(),
     topSpacing: Dp = 0.dp,
 ) {
     when (step) {
-        is ChainStep.Think -> FoldThinkRow(step.part, timeline, topSpacing)
+        is ChainStep.Think -> FoldThinkRow(step.part, stepKey, config, hazeState, timeline, topSpacing)
         is ChainStep.Tool -> FoldToolRow(step.part, step.images, hazeState, timeline, topSpacing)
         is ChainStep.StandaloneImage -> Box(Modifier.padding(top = topSpacing)) { ImageAttachment(step.part.url) }
     }
 }
 
-// 思考行：灯泡 + 耗时（运行中实时跳动）+ 点开思考全文
+// 思考行：灯泡 + 耗时（运行中实时跳动）+ 点开思考全文（与正文同构的增量 Markdown 渲染）
 @Composable
 private fun FoldThinkRow(
     part: ChatMessagePart.Thinking,
+    stepKey: String,
+    config: MessageDisplayConfig,
+    hazeState: HazeState?,
     timeline: StepTimelineLinks,
     topSpacing: Dp,
 ) {
@@ -85,6 +96,8 @@ private fun FoldThinkRow(
         }
     }
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val baseDocKey = LocalContentDocumentKey.current
+    val thinkDocKey = remember(baseDocKey, stepKey) { "${baseDocKey ?: "thinking"}:$stepKey" }
     ThinkingStepRow(
         icon = {
             Icon(
@@ -109,12 +122,21 @@ private fun FoldThinkRow(
         timeline = timeline,
         topSpacing = topSpacing,
         content = {
-            ReasoningContent(
-                content = LocalThinkingSkin.current(part),
-                isPreview = false,
-                scrollState = rememberScrollState(),
-                touchFlag = remember { ListTouchFlag() },
-            )
+            CompositionLocalProvider(
+                LocalContentDocumentKey provides thinkDocKey,
+                LocalBodyStreaming provides loading,
+                LocalReadBodySlice provides null,
+                LocalPreparedMarkdown provides null,
+            ) {
+                ReasoningContent(
+                    content = LocalThinkingSkin.current(part),
+                    isPreview = false,
+                    scrollState = rememberScrollState(),
+                    touchFlag = remember { ListTouchFlag() },
+                    config = config,
+                    hazeState = hazeState,
+                )
+            }
         },
     )
 }
@@ -128,13 +150,12 @@ private fun FoldToolRow(
     timeline: StepTimelineLinks,
     topSpacing: Dp,
 ) {
-    val diffResult = if (isDiffTool(part.name)) {
-        key(part.name, part.arguments) {
-            produceState<LoadedToolDiff?>(null) { value = LoadedToolDiff(loadToolDiff(part.name, part.arguments)) }.value
-        }
-    } else {
-        null
-    }
+    val diffResult = com.mine.mio.core.contentui.rememberStablePrepared<LoadedToolDiff>(
+        ownerKey = part.toolCallId ?: part.name,
+        part.name, part.arguments,
+        enabled = isDiffTool(part.name),
+        prepare = { LoadedToolDiff(loadToolDiff(part.name, part.arguments)) },
+    )
     val diff = diffResult?.value
     var expanded by rememberSaveable { mutableStateOf(false) }
     ThinkingStepRow(

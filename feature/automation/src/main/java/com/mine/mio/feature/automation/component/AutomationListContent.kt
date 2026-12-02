@@ -42,17 +42,17 @@ internal fun AutomationListContent(
     var menuTaskId by remember { mutableStateOf<String?>(null) }
     var deleteTarget by remember { mutableStateOf<AutomationTask?>(null) }
 
-    if (!loaded) {
-        com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
-            scrollable = true,
-            contentPadding = PaddingValues(top = Dimens.spacingL),
-        )
-    } else if (tasks.isEmpty()) {
-        EmptyStateHint(
-            text = stringResource(if (anchorSessionId == null) R.string.automation_empty else R.string.automation_session_empty),
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
+    com.mine.mio.core.designsystem.component.LoadableListContent(
+        loaded = loaded,
+        isEmpty = tasks.isEmpty(),
+        emptyText = stringResource(if (anchorSessionId == null) R.string.automation_empty else R.string.automation_session_empty),
+        skeleton = {
+            com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
+                scrollable = true,
+                contentPadding = PaddingValues(top = Dimens.spacingL),
+            )
+        },
+    ) {
         TaskCardList(tasks, anchorSessionId, viewModel, onOpenTask, bottomPadding) { menuTaskId = it.id }
     }
     tasks.firstOrNull { it.id == menuTaskId && it.showActionsIn(anchorSessionId) }?.let { task ->

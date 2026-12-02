@@ -168,4 +168,43 @@ class ChatUiStateProjectionTest {
         testScheduler.runCurrent()
         assertFalse(projection.value.awaitingFirstToken)
     }
+
+    @Test
+    fun activityLabelProjectsWithoutConflatingFlowNodeAndClearsOnSwitch() = runTest {
+        val presentation = Presentation(
+            AgentLiveView(
+                replyId = "a1",
+                phase = AgentLiveView.Phase.ASSEMBLING,
+                flowNode = null,
+                retry = null,
+                runId = "run-A",
+                activity = com.mine.mio.core.domain.session.AgentActivity(
+                    hookId = "plugin.research",
+                    stage = "BEFORE_TURN",
+                    label = "前置检索",
+                ),
+            ),
+        )
+        val base = MutableStateFlow(ChatUiState(sessionId = "A"))
+        val projection = uiStateProjection(backgroundScope, base, MutableStateFlow(emptyMap()), presentation)
+        testScheduler.runCurrent()
+        assertEquals("前置检索", projection.value.activityLabel)
+        assertNull(projection.value.flowNode)
+        assertFalse(projection.value.awaitingFirstToken)
+
+        presentation.currentTurn.value = presentation.currentTurn.value?.copy(activity = null)
+        testScheduler.runCurrent()
+        assertNull(projection.value.activityLabel)
+
+        presentation.currentTurn.value = presentation.currentTurn.value?.copy(
+            activity = com.mine.mio.core.domain.session.AgentActivity("plugin.research", "AFTER_TURN", "后置处理"),
+        )
+        testScheduler.runCurrent()
+        assertEquals("后置处理", projection.value.activityLabel)
+
+        presentation.readyB.complete(Unit)
+        base.value = ChatUiState(sessionId = "B")
+        testScheduler.runCurrent()
+        assertNull(projection.value.activityLabel)
+    }
 }

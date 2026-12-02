@@ -12,13 +12,10 @@ import android.view.WindowInsets
 import android.view.WindowManager
 import androidx.compose.ui.unit.IntRect
 import androidx.core.content.ContextCompat
-import kotlin.math.roundToInt
+import com.mine.mio.core.pets.engine.PetDisplayMetrics
+import com.mine.mio.core.pets.pack.PetRect
 
-internal data class PetDisplayMetrics(
-    val screenWidth: Int,
-    val screenHeight: Int,
-    val safeArea: IntRect,
-)
+internal fun PetRect.toIntRect(): IntRect = IntRect(left, top, right, bottom)
 
 internal class PetPositionStore(context: Context) {
     private val appContext = context.applicationContext
@@ -51,7 +48,7 @@ internal class PetPositionStore(context: Context) {
             val bars = metrics.windowInsets.getInsetsIgnoringVisibility(
                 WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
             )
-            val safe = IntRect(
+            val safe = PetRect(
                 bounds.left + bars.left,
                 bounds.top + bars.top,
                 bounds.right - bars.right,
@@ -67,7 +64,7 @@ internal class PetPositionStore(context: Context) {
         }
         val w = size.x.coerceAtLeast(1)
         val h = size.y.coerceAtLeast(1)
-        return PetDisplayMetrics(w, h, IntRect(0, 0, w, h))
+        return PetDisplayMetrics(w, h, PetRect(0, 0, w, h))
     }
 
     private companion object {

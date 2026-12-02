@@ -193,14 +193,12 @@ class HarnessContainerTest {
     fun `RunCapabilities 默认能力矩阵与 capabilitiesOverride 覆写生效`() {
         val userCtx = com.mine.mio.core.model.RunContext.user("s1")
         val userCaps = userCtx.capabilities(com.mine.mio.core.model.RunSource.USER)
-        assertTrue(userCaps.allowInterventions)
         assertTrue(userCaps.allowRoundAutomation)
         assertTrue(userCaps.allowMemoryExtraction)
         assertTrue(userCaps.allowScheduleTools)
         assertTrue(userCaps.allowGoalContinuation)
 
         val schedCaps = com.mine.mio.core.model.RunContext().capabilities(com.mine.mio.core.model.RunSource.SCHEDULE)
-        assertFalse(schedCaps.allowInterventions)
         assertFalse(schedCaps.allowMemoryExtraction)
         assertFalse(schedCaps.allowScheduleTools)
         assertTrue(schedCaps.allowGoalContinuation)
@@ -209,7 +207,6 @@ class HarnessContainerTest {
         assertFalse(subCaps.allowGoalContinuation)
 
         val custom = com.mine.mio.core.model.RunCapabilities(
-            allowInterventions = false,
             allowRoundAutomation = false,
             allowMemoryExtraction = true,
             allowScheduleTools = false,

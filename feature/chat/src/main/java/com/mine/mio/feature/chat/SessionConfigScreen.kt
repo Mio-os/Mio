@@ -34,13 +34,11 @@ import org.koin.compose.koinInject
 fun SessionConfigScreen(
     route: SessionConfigRoute,
     toolsContent: @Composable (Int, SessionConfig?) -> Unit,
-    onOpenStep: (com.mine.mio.feature.chat.navigation.InterventionStepRoute, SessionConfig) -> Unit,
     fallbackConfig: SessionConfig? = null,
     onBack: () -> Unit,
     resourceBindings: @Composable (SessionConfig?, CardGroupScope.() -> Unit, CardGroupScope.() -> Unit) -> Unit,
 ) {
     when (route.target) {
-        SessionConfigTarget.Intervention -> RunInterventionScreen(route.owner, fallbackConfig, onOpenStep, onBack)
         SessionConfigTarget.Tools -> ToolsPageHost(toolsContent, fallbackConfig, onBack)
         SessionConfigTarget.Inject -> InjectPageHost(route.owner, fallbackConfig, onBack, resourceBindings)
         SessionConfigTarget.Compress -> CompressPageHost(route.owner, fallbackConfig, onBack)

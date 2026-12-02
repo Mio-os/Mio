@@ -30,9 +30,9 @@ class DataDetailsViewModel(
     fun scanOrphans() {
         if (_uiState.value.scanning || _uiState.value.cleaning) return
         viewModelScope.launch {
-            _uiState.update { it.copy(scanning = true, lastCleanResult = null) }
+            _uiState.update { it.copy(scanning = true) }
             val report = runCatching { cleanerRepo.scanOrphans() }.getOrNull()
-            _uiState.update { it.copy(scanning = false, scanReport = report) }
+            _uiState.update { it.copy(scanning = false, scanReport = report, lastCleanResult = null) }
         }
     }
 

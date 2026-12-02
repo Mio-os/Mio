@@ -1,6 +1,7 @@
 package com.mine.mio.infra
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -21,6 +22,8 @@ class SystemPermissionGatewayImpl(
 
     override fun snapshot(): SystemPermissionSnapshot = SystemPermissionSnapshot(
         notificationAllowed = keepAlive.isNotificationAllowed(),
+        promotedNotificationSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA,
+        promotedNotificationAllowed = isPromotedNotificationAllowed(),
         batteryOptimizationIgnored = keepAlive.isBatteryOptimizationIgnored(),
         overlayGranted = Settings.canDrawOverlays(context),
         allFilesGranted = isAllFilesGranted(),
@@ -37,6 +40,17 @@ class SystemPermissionGatewayImpl(
     )
 
     override fun openNotificationSettings() = keepAlive.openNotificationSettings()
+
+    override fun openPromotedNotificationSettings() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            if (tryStart(intent)) return
+        }
+        keepAlive.openNotificationSettings()
+    }
 
     override fun requestBatteryOptimization() = keepAlive.requestIgnoreBatteryOptimization()
 
@@ -81,6 +95,12 @@ class SystemPermissionGatewayImpl(
     }
 
     override fun openAppDetailsSettings() = keepAlive.openAppDetails()
+
+    private fun isPromotedNotificationAllowed(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return false
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return false
+        return runCatching { nm.canPostPromotedNotifications() }.getOrDefault(false)
+    }
 
     private fun isAllFilesGranted(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

@@ -125,6 +125,11 @@ private fun SettingsScreenContent(
             onWorkEnvClick = onWorkEnvClick,
             onAutomationClick = onAutomationClick,
             onPermissionsClick = onPermissionsClick,
+            showKnowledge = uiState.showKnowledge,
+            showSkills = uiState.showSkills,
+            showMemory = uiState.showMemory,
+            showAutomation = uiState.showAutomation,
+            showWorkEnv = uiState.showWorkEnv,
         )
         SettingsDataGroup(
             onDataUsageClick = onDataUsageClick,

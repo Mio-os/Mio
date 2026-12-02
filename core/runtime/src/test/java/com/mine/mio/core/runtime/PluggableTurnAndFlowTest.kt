@@ -16,28 +16,16 @@ import com.mine.mio.core.domain.session.AgentRunView
 import com.mine.mio.core.domain.session.NewChat
 import com.mine.mio.core.domain.session.SendChat
 import com.mine.mio.core.domain.session.SendChatResult
-import com.mine.mio.core.domain.tool.Tool
-import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.kernel.KernelEvent
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.core.model.ChatStreamEvent
 import com.mine.mio.core.model.FLOW_END
 import com.mine.mio.core.model.FLOW_START
 import com.mine.mio.core.model.FlowEdge
 import com.mine.mio.core.model.FlowGraph
 import com.mine.mio.core.model.FlowNode
-import com.mine.mio.core.model.InterventionStep
-import com.mine.mio.core.model.RunIntervention
 import com.mine.mio.core.model.RunMode
-import com.mine.mio.core.model.RunPhase
 import com.mine.mio.core.model.SessionConfig
-import com.mine.mio.core.model.StepContext
-import com.mine.mio.core.model.StepReplyAction
-import com.mine.mio.core.model.ToolCall
-import com.mine.mio.core.model.ToolDefinition
-import com.mine.mio.core.model.ToolResultContent
-import com.mine.mio.core.model.ToolSource
 import com.mine.mio.core.runtime.AgentRuntimeFactoryTest.Companion.answers
 import com.mine.mio.core.runtime.AgentRuntimeFactoryTest.Companion.parts
 import com.mine.mio.core.runtime.AgentRuntimeFactoryTest.Fixture
@@ -89,40 +77,6 @@ class PluggableTurnAndFlowTest {
         val secondRun = requireNotNull(f.queries.awaitRun(second.runId))
         assertEquals(listOf(ChatMessagePart.Text("plain second reply")), f.messages.rows.single { it.id == secondRun.resultMessageId }.parts)
         collector.cancel()
-    }
-
-    @Test
-    fun `intervention BEFORE_COMMIT with APPEND keeps main text and appends generated image`() = runTest {
-        val imageTool = object : Tool {
-            override val definition = ToolDefinition("generate_image", "draw", JsonObject(emptyMap()), ToolSource.LOCAL, "image")
-            override suspend fun invoke(arguments: JsonObject, call: ToolCallContext) = error("unused")
-        }
-        val drawCalls = listOf(ChatStreamEvent.ToolCalls(listOf(ToolCall("c1", "generate_image", JsonObject(emptyMap())))), ChatStreamEvent.Done())
-        val f = Fixture(
-            backgroundScope,
-            answers("poem text") + listOf(drawCalls) + answers("配图完成"),
-            tools = listOf(imageTool),
-        ) { _, _ -> ToolResultContent("ok", images = listOf("file:///poem.png")) }
-        val step = InterventionStep(
-            id = "illustrate",
-            context = StepContext.REPLY,
-            toolGroups = listOf("image"),
-            replyAction = StepReplyAction.APPEND,
-        )
-        f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(
-            config = SessionConfig(
-                chatModelId = "m",
-                runInterventions = listOf(RunIntervention(RunPhase.BEFORE_COMMIT, steps = listOf(step))),
-            ),
-        )
-        val send = f.send.send(SendChat("s", NewChat("a", "m"), parts("写一首诗"), "req-poem", null)) as SendChatResult.Accepted
-        val run = requireNotNull(f.queries.awaitRun(send.runId))
-        assertEquals(AgentRunView.State.COMPLETED, run.state)
-        val saved = f.messages.rows.single { it.role == ChatRole.Assistant }.parts
-        assertEquals(
-            listOf(ChatMessagePart.Text("poem text"), ChatMessagePart.Text("配图完成"), ChatMessagePart.Image("file:///poem.png")),
-            saved,
-        )
     }
 
     @Test

@@ -37,13 +37,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.PageLayoutMode
-
-// 顶层页签共享玻璃采样源（由 HomeScreen 在根层注入，避免每个页签重复建 layerBackdrop）
-val LocalTopLevelGlassBackdrop = compositionLocalOf<Backdrop?> { null }
 
 private val TopLevelExpandedHeaderHeight = 64.dp
 private val TopLevelCollapsedHeaderHeight = 52.dp
@@ -237,7 +237,14 @@ private fun AdvancedTopLevelPage(
     content: @Composable ColumnScope.(topInset: Dp, bottomInset: Dp) -> Unit,
 ) {
     val density = LocalDensity.current
-    val glassBackdrop = LocalTopLevelGlassBackdrop.current
+    val pageBg = MaterialTheme.colorScheme.surfaceContainerLow
+    // 顶层页签自持独立玻璃采样源：仅挂在内层内容兄弟节点上，严禁采样外层 HomeScreen 的 layerBackdrop（防自引用 RenderThread SIGSEGV）
+    val glassBackdrop = if (LocalSurfaceEngine.current.isGlass) {
+        rememberLayerBackdrop {
+            drawRect(pageBg)
+            drawContent()
+        }
+    } else null
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val collapsePx = with(density) { TopLevelCollapseDistance.toPx() }.coerceAtLeast(1f)
     val sidePadding = if (applyHorizontalPadding) Dimens.pageSideInset else 0.dp
@@ -256,66 +263,70 @@ private fun AdvancedTopLevelPage(
         }
     }
 
+    val contentBackdropMod = if (glassBackdrop != null) Modifier.layerBackdrop(glassBackdrop) else Modifier
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .then(if (titleState != null) Modifier.nestedScroll(titleState.nestedScrollConnection) else Modifier),
     ) {
-        if (scrollState != null) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .verticalScroll(scrollState)
-                    .padding(
-                        start = sidePadding,
-                        end = sidePadding,
-                        top = statusBarTop + TopLevelFloatingBarTopSpacing,
-                        bottom = totalBottomInset,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
-            ) {
-                TopLevelLargeTitleHeader(title = title, collapseProgress = collapseProgress)
-                content(0.dp, totalBottomInset)
-            }
-        } else if (collapsible && titleState != null) {
-            val remainingTitle = with(density) { (collapsePx - titleState.scrollPx).toDp() }
-            val effectiveTop = floatingClearance + remainingTitle
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .padding(horizontal = sidePadding),
-            ) {
-                content(effectiveTop, totalBottomInset)
-            }
-            if (collapseProgress < 1f) {
-                TopLevelLargeTitleHeader(
-                    title = title,
-                    collapseProgress = collapseProgress,
+        Box(modifier = Modifier.fillMaxSize().then(contentBackdropMod)) {
+            if (scrollState != null) {
+                Column(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
+                        .fillMaxSize()
+                        .imePadding()
+                        .verticalScroll(scrollState)
                         .padding(
-                            start = Dimens.pageSideInset,
-                            end = Dimens.pageSideInset,
+                            start = sidePadding,
+                            end = sidePadding,
                             top = statusBarTop + TopLevelFloatingBarTopSpacing,
-                        )
-                        .graphicsLayer { translationY = -titleState.scrollPx },
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .padding(
-                        start = sidePadding,
-                        end = sidePadding,
-                        top = statusBarTop + TopLevelFloatingBarTopSpacing,
-                    ),
-            ) {
-                TopLevelLargeTitleHeader(title = title, collapseProgress = 0f)
-                content(Dimens.spacingS, totalBottomInset)
+                            bottom = totalBottomInset,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+                ) {
+                    TopLevelLargeTitleHeader(title = title, collapseProgress = collapseProgress)
+                    content(0.dp, totalBottomInset)
+                }
+            } else if (collapsible && titleState != null) {
+                val remainingTitle = with(density) { (collapsePx - titleState.scrollPx).toDp() }
+                val effectiveTop = floatingClearance + remainingTitle
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding()
+                        .padding(horizontal = sidePadding),
+                ) {
+                    content(effectiveTop, totalBottomInset)
+                }
+                if (collapseProgress < 1f) {
+                    TopLevelLargeTitleHeader(
+                        title = title,
+                        collapseProgress = collapseProgress,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(
+                                start = Dimens.pageSideInset,
+                                end = Dimens.pageSideInset,
+                                top = statusBarTop + TopLevelFloatingBarTopSpacing,
+                            )
+                            .graphicsLayer { translationY = -titleState.scrollPx },
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding()
+                        .padding(
+                            start = sidePadding,
+                            end = sidePadding,
+                            top = statusBarTop + TopLevelFloatingBarTopSpacing,
+                        ),
+                ) {
+                    TopLevelLargeTitleHeader(title = title, collapseProgress = 0f)
+                    content(Dimens.spacingS, totalBottomInset)
+                }
             }
         }
 

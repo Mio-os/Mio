@@ -25,7 +25,9 @@ internal class HtmlTailPreparation private constructor(
         val children = frozen + shifted.mapIndexed { index, block ->
             val prior = old.children.getOrNull(frozen.size + index)
             val revision = if (prior != null && sameSemanticContent(prior, block)) prior.blockDependencyRevision else stamp.revision
-            withBlockIdentity(block, prior?.blockId ?: "${old.blockId}:e${frozen.size + index}", revision)
+            val kind = if (block.blockId.substringAfterLast(':').startsWith('p')) 'p' else 'e'
+            val targetId = prior?.blockId ?: "${old.blockId}:$kind${frozen.size + index}"
+            rebaseBlockIdentity(block, block.blockId, targetId, revision)
         }
         if (closedEnd > from) {
             val completed = parse(header + source.substring(from, closedEnd), previous, stamp, links) ?: return null

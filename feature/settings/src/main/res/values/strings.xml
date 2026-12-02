@@ -74,6 +74,8 @@
     <string name="settings_item_haptic">消息生成触觉反馈</string>
     <string name="settings_item_nav_button">消息导航按钮</string>
     <string name="settings_item_startup_logic">启动逻辑</string>
+    <string name="settings_sub_notification">通知</string>
+    <string name="settings_item_live_update_notification">流体云实时通知</string>
 
     <!-- 展示组 item -->
     <string name="settings_item_user_avatar">显示用户头像</string>
@@ -265,10 +267,12 @@
     <string name="settings_permissions_desc">后台保活、悬浮窗、存储与设备操控</string>
     <string name="permissions_section_keepalive">后台保活</string>
     <string name="permissions_section_window_storage">窗口与存储</string>
-    <string name="permissions_section_device">设备操控与 ADB</string>
+    <string name="permissions_section_device">设备操控与特权</string>
     <string name="permissions_section_basic">常用权限</string>
     <string name="permissions_notification">通知权限</string>
     <string name="permissions_notification_desc">前台保活与后台消息提醒</string>
+    <string name="permissions_promoted_notification">实时更新通知</string>
+    <string name="permissions_promoted_notification_desc">在状态栏胶囊与锁屏展示后台进度与审批</string>
     <string name="permissions_battery">忽略电池优化</string>
     <string name="permissions_battery_desc">后台白名单，防止休眠中断</string>
     <string name="permissions_autostart">应用自启动</string>
@@ -284,8 +288,16 @@
     <string name="permissions_capture">屏幕截图</string>
     <string name="permissions_capture_desc">屏幕视觉读取（重启需重授）</string>
     <string name="permissions_adb">ADB（Shizuku）</string>
-    <string name="permissions_adb_desc">经 Shizuku 执行系统级操作</string>
+    <string name="permissions_adb_desc">经 Shizuku 执行系统命令</string>
     <string name="permissions_adb_not_installed">需安装并启动 Shizuku</string>
+    <string name="permissions_root">Root（su）</string>
+    <string name="permissions_root_desc">超级用户权限</string>
+    <string name="permissions_privilege_tier">最高权限档位</string>
+    <string name="permissions_privilege_default_track">默认 Shell 执行轨</string>
+    <string name="permissions_privilege_tier_standard">标准</string>
+    <string name="permissions_privilege_tier_adb">ADB</string>
+    <string name="permissions_privilege_tier_root">Root</string>
+    <string name="permissions_privilege_track_native">原生</string>
     <string name="permissions_camera">相机</string>
     <string name="permissions_camera_desc">聊天内拍照发送图片</string>
     <string name="permissions_microphone">麦克风</string>
@@ -302,6 +314,9 @@
     <string name="permissions_state_disabled">未开启</string>
     <string name="permissions_state_ready">已就绪</string>
     <string name="permissions_state_stopped">未启动</string>
+    <string name="permissions_state_probing">检测中</string>
+    <string name="permissions_state_not_detected">未检测到</string>
+    <string name="permissions_state_root_granted">已授权 · %1$s</string>
     <string name="settings_automation_flow">自动化与流程图</string>
     <string name="settings_automation_flow_desc">定时与事件触发、流程节点编排</string>
 
@@ -340,6 +355,7 @@
     <string name="settings_item_haptic_desc">消息生成完成时震动反馈</string>
     <string name="settings_item_nav_button_desc">显示消息导航按钮</string>
     <string name="settings_item_startup_logic_desc">启动时回到原会话</string>
+    <string name="settings_item_live_update_notification_desc">退后台时展示运行进度并支持就地审批</string>
     <string name="settings_item_user_avatar_desc">显示用户消息的头像</string>
     <string name="settings_item_assistant_avatar_desc">助手消息头部展示助手或模型</string>
     <string name="settings_item_message_bubble_desc">显示用户与助手消息的气泡背景</string>

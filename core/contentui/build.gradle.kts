@@ -15,9 +15,6 @@ android {
         compose = true
         buildConfig = true
     }
-    composeCompiler {
-        stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose_stability.conf"))
-    }
     testOptions { unitTests.isReturnDefaultValues = true }
 }
 

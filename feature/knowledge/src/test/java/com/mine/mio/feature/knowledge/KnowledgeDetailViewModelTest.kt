@@ -138,7 +138,7 @@ class KnowledgeDetailViewModelTest {
         val ghostVm = KnowledgeDetailViewModel(kbRepo, indexRepo, FakeModelRepository())
         ghostVm.load("ghost")
         advanceUntilIdle()
-        assertEquals(KnowledgeDetailUiState(), ghostVm.uiState.value, "查无此库保持默认配置不崩")
+        assertEquals(KnowledgeDetailUiState(docsLoaded = true), ghostVm.uiState.value, "查无此库保持默认配置不崩")
     }
     @Test
     fun `topK取整并钳位到1到20`() = runTest(mainDispatcher) {

@@ -22,17 +22,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-// 生成通知：进度条渠道（LOW/静默/ongoing，固定 id 一条聚合，「有生成在飞且 App 不在前台」才在）；
-// 完成/失败渠道按会话各一条（id = BASE + sessionId.hashCode()），完成通知仅 isViewing 时抑制，5s 宽限防抖，点击深链回跳。
+// 生成完成通知与已读收口：后台进度条已由 app/notify AgentLiveUpdateCoordinator（Android 16 流体云）统一接管；
+// 本类仅负责关闭流体云时的兜底完成通知（5s 宽限防抖）以及切回该会话时自动撤销同一号段的完成通知。
 internal class ChatGenerationNotifier(
     private val app: Application,
     private val foreground: AppForegroundTracker,
-    // 宿主的在飞生成注册表（判断「全局有无生成在飞」与「该会话是否又起了新生成」）。
+    // 宿主的在飞生成注册表（判断该会话宽限期内是否又起了新生成）。
     private val live: StateFlow<Map<String, LiveGeneration>>,
     // 宿主的 UI 状态基底（取当前显示会话 id）。
     private val uiState: StateFlow<ChatUiState>,
@@ -55,12 +54,9 @@ internal class ChatGenerationNotifier(
     // 待投递的完成通知（会话 id → Job）。
     private val pendingDone = mutableMapOf<String, Job>()
 
-    private var progressShown = false
-
     init {
         createChannels()
-        scope.launch { watchProgress() }
-        // 某会话被「看着」= 视同已读：撤掉它的完成通知（含宽限期内未投递的那条）
+        // 某会话被「看着」= 视同已读：撤掉它的完成通知（含流体云完成通知与宽限期内未投递的那条）
         scope.launch { viewingSession.collect { sid -> if (sid != null) cancelDone(sid) } }
     }
 
@@ -90,42 +86,7 @@ internal class ChatGenerationNotifier(
         }
     }
 
-    // —— 进度条（聚合一条）——
-
-    private suspend fun watchProgress() {
-        combine(live, foreground.isForeground) { generations, foregrounded ->
-            (generations.isNotEmpty() && !foregrounded) to generations.values.firstOrNull()?.sessionId
-        }
-            .distinctUntilChanged()
-            .collect { (show, sessionId) ->
-                // 逐字流式会高频改写 live：只在「该不该出」翻转时才动通知（notify 是跨进程调用，别每 token 打一次）
-                if (show == progressShown) return@collect
-                progressShown = show
-                if (show) postProgress(sessionId) else manager.cancel(ID_PROGRESS)
-            }
-    }
-
-    // canNotify() 已做 POST_NOTIFICATIONS 运行时检查（未授权静默跳过）；lint 数据流看不到该守卫。
-    @SuppressLint("MissingPermission")
-    private fun postProgress(sessionId: String?) {
-        if (!canNotify()) return
-        val notification = NotificationCompat.Builder(app, CHANNEL_PROGRESS)
-            .setSmallIcon(R.drawable.ic_chat_notification)
-            .setContentTitle(app.getString(R.string.chat_notify_progress_title))
-            .setContentText(app.getString(R.string.chat_notify_progress_text))
-            .setContentIntent(contentIntent(sessionId))
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setOngoing(true)
-            .setSilent(true)
-            .setOnlyAlertOnce(true)
-            .setShowWhen(false)
-            .setProgress(0, 0, true)
-            .build()
-        runCatching { manager.notify(ID_PROGRESS, notification) }.onFailure { Log.w(TAG, "进度通知投递失败：$it") }
-    }
-
-    // —— 完成 / 失败（按会话一条）——
+    // —— 完成（按会话一条）——
 
     // 同上：canNotify() 守卫。
     @SuppressLint("MissingPermission")
@@ -156,13 +117,6 @@ internal class ChatGenerationNotifier(
 
     private fun createChannels() {
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
-        nm.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_PROGRESS,
-                app.getString(R.string.chat_notify_channel_progress),
-                NotificationManager.IMPORTANCE_LOW,
-            ).apply { setShowBadge(false) },
-        )
         nm.createNotificationChannel(
             NotificationChannel(
                 CHANNEL_DONE,
@@ -206,10 +160,8 @@ internal class ChatGenerationNotifier(
 
     private companion object {
         const val TAG = "Mio"
-        const val CHANNEL_PROGRESS = "chat_generation_progress"
         const val CHANNEL_DONE = "chat_generation_done"
-        // 进度条固定 id（一条聚合）；完成通知从 BASE 起按会话取 id，两段永不交叉
-        const val ID_PROGRESS = 1
+        // 完成通知从 BASE 起按会话取 id（与 AgentLiveUpdateRenderer.DONE_ID_BASE 保持一致，切回会话自动同号撤销）。
         const val DONE_ID_BASE = 1000
         const val DONE_GRACE_MS = 5_000L
         const val PREVIEW_MAX_CHARS = 80

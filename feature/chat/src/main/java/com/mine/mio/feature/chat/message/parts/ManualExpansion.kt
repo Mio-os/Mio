@@ -6,22 +6,29 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import com.mine.mio.feature.chat.message.CollapseHandle
 import com.mine.mio.feature.chat.message.ExpansionHandle
 import com.mine.mio.feature.chat.message.ListAnchor
 import com.mine.mio.feature.chat.message.LocalListAnchor
 import kotlinx.coroutines.channels.Channel
 
-// 一次点击的展开事务。恢复的展开状态不创建事务，保持展开也不占用跟随暂停。
+// 一次点击的展开/折叠事务。恢复的展开状态不创建事务，保持展开也不占用跟随暂停。
 internal class ManualExpansion(private val anchor: ListAnchor?) {
     private var visibleHeight = 0
     private var pending: Request? = null
+    private var collapsing: CollapseHandle? = null
     private val measurements = Channel<Unit>(Channel.CONFLATED)
     val readiness: ExpansionReadiness? get() = pending?.readiness
 
     fun toggle(expanding: Boolean) {
         cancel()
+        cancelCollapse()
         if (expanding) {
             pending = anchor?.beginExpansion()?.let { Request(it, visibleHeight) }
+        } else if (visibleHeight > 0) {
+            collapsing = anchor?.beginCollapse()
+        } else {
+            anchor?.beginCollapse()?.finish()
         }
     }
 
@@ -67,12 +74,26 @@ internal class ManualExpansion(private val anchor: ListAnchor?) {
 
     fun hidden() {
         visibleHeight = 0
+        val handle = collapsing ?: return
+        collapsing = null
+        handle.finish()
     }
 
     fun cancel() {
         val request = pending ?: return
         pending = null
         request.handle.cancel()
+    }
+
+    fun dispose() {
+        cancel()
+        cancelCollapse()
+    }
+
+    private fun cancelCollapse() {
+        val handle = collapsing ?: return
+        collapsing = null
+        handle.cancel()
     }
 
     private class Request(val handle: ExpansionHandle, val initialHeight: Int) {
@@ -92,7 +113,7 @@ internal fun rememberManualExpansion(): ManualExpansion {
     val expansion = remember(anchor) { ManualExpansion(anchor) }
     LaunchedEffect(expansion) { expansion.consumeMeasurements() }
     DisposableEffect(expansion) {
-        onDispose { expansion.cancel() }
+        onDispose { expansion.dispose() }
     }
     return expansion
 }

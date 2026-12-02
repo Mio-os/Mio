@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.PetSettingsRepository
 import com.mine.mio.core.domain.repository.VoiceProfilesRepository
 import com.mine.mio.core.model.PetBinding
-import com.mine.mio.core.model.PetRenderResolution
+import com.mine.mio.core.model.PetSize
 import com.mine.mio.core.model.VoiceKind
 import com.mine.mio.core.model.VoiceProfile
 import com.mine.mio.core.model.log.MineLog
@@ -54,7 +54,9 @@ internal class PetConfigViewModel(
         preferences.bind(PetBinding(assistantId, sessionId))
     }
 
-    fun resolution(value: PetRenderResolution) = save { preferences.setResolution(value) }
+    fun size(value: PetSize) = save { preferences.setSize(value) }
+
+    fun autoRoam(enabled: Boolean) = save { preferences.setAutoRoam(enabled) }
 
     fun showInApp(enabled: Boolean) = save { preferences.setShowInApp(enabled) }
 

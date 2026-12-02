@@ -45,10 +45,11 @@ class DataStoreCoreJvmTest {
             app1.close()
         }
 
-        // 模拟进程重启后新建 PropertiesSyncMirrorPrefs 读回
+        // 模拟进程重启后新建 PropertiesSyncMirrorPrefs 读回（全部首帧镜像已合一至 ui_startup_mirror）
         val reopenedMirror = PropertiesSyncMirrorPrefs(mirrorDir)
-        assertEquals("a-1", reopenedMirror.getString("startup_mirror", "assistant_id", ""))
-        assertEquals("s-1", reopenedMirror.getString("startup_mirror", "session_id", ""))
+        assertEquals("a-1", reopenedMirror.getString(UI_STARTUP_MIRROR_FILE, "assistant_id", ""))
+        assertEquals("s-1", reopenedMirror.getString(UI_STARTUP_MIRROR_FILE, "session_id", ""))
+        assertEquals(listOf("$UI_STARTUP_MIRROR_FILE.properties"), mirrorDir.listFiles()?.map { it.name }.orEmpty())
     }
 
     @Test
@@ -75,5 +76,55 @@ class DataStoreCoreJvmTest {
         assertEquals("r2-third", reopened.getString("media_settings", "storage", ""))
         assertEquals(false, reopened.getBoolean("media_settings", "cloud", true))
         assertEquals(null, reopened.getString("media_settings", "ephemeral", null))
+    }
+
+    @Test
+    fun `font mirror restores snapshot and skips redundant disk writes when unchanged`(@TempDir root: File) = runBlocking {
+        val dsDir = File(root, "datastore")
+        val backing = PropertiesSyncMirrorPrefs(File(root, "mirrors"))
+        var editCount = 0
+        val counting = object : SyncMirrorPrefs {
+            override fun getString(file: String, key: String, default: String?): String? = backing.getString(file, key, default)
+            override fun getBoolean(file: String, key: String, default: Boolean): Boolean = backing.getBoolean(file, key, default)
+            override fun edit(file: String, commit: Boolean, block: SyncMirrorEditor.() -> Unit): Boolean {
+                editCount++
+                return backing.edit(file, commit, block)
+            }
+        }
+        val app1 = koinApplication {
+            modules(dataStoreCoreModule(dir = { dsDir }, mirrors = { counting }))
+        }
+        try {
+            val settings = app1.koin.get<SettingsDataStore>()
+            settings.setFontGroupId("serif-custom")
+            settings.setFontSize(18)
+            settings.setFontWeight(500)
+            assertEquals("serif-custom", settings.fontSettings.first().fontGroupId)
+            assertEquals(18, settings.fontSettingsSnapshot().fontSize)
+            assertEquals(500, settings.fontSettingsSnapshot().fontWeight)
+            val writesAfterFirstRead = editCount
+            // 再次读取未变更流：内存相等短路，零额外 edit 写盘
+            assertEquals("serif-custom", settings.fontSettings.first().fontGroupId)
+            assertEquals(writesAfterFirstRead, editCount)
+        } finally {
+            app1.close()
+        }
+
+        // 重启后新实例：首帧直接从 theme_mirror 读回字体，且读 DataStore 时零冗余反写
+        val app2 = koinApplication {
+            modules(dataStoreCoreModule(dir = { dsDir }, mirrors = { counting }))
+        }
+        try {
+            val settings = app2.koin.get<SettingsDataStore>()
+            val before = editCount
+            val snap = settings.fontSettingsSnapshot()
+            assertEquals("serif-custom", snap.fontGroupId)
+            assertEquals(18, snap.fontSize)
+            assertEquals(500, snap.fontWeight)
+            assertEquals(snap, settings.fontSettings.first())
+            assertEquals(before, editCount)
+        } finally {
+            app2.close()
+        }
     }
 }

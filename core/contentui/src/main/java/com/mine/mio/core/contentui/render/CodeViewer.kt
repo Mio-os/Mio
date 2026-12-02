@@ -80,9 +80,11 @@ private fun CodeViewerContent(
     language: String,
     onDismiss: () -> Unit,
 ) {
-    val index = androidx.compose.runtime.produceState(CodeLineIndexes.get(code), code) {
-        value = CodeLineIndexes.prepare(code)
-    }.value
+    val index = com.mine.mio.core.contentui.rememberStablePrepared(
+        ownerKey = code,
+        syncGet = { CodeLineIndexes.get(code) },
+        prepare = { CodeLineIndexes.prepare(code) },
+    )
     if (index == null) {
         Text(stringResource(R.string.content_loading))
         return

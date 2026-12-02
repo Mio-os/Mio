@@ -68,8 +68,11 @@ internal fun SessionHistoryPane(
         LaunchedEffect(sessionId, page) { page?.let { onPageLoaded(sessionId, it) } }
         val data = page
         Box(Modifier.fillMaxSize()) {
-            when {
-                data == null || (view == SessionView.Stats && !data.complete) -> {
+            val ready = data != null && (view != SessionView.Stats || data.complete)
+            com.mine.mio.core.designsystem.component.LoadableContent(
+                loaded = ready,
+                modifier = Modifier.fillMaxSize(),
+                placeholder = {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -82,16 +85,21 @@ internal fun SessionHistoryPane(
                     ) {
                         CardGroupSkeleton(groups = 2, rowsPerGroup = 4)
                     }
+                },
+            ) {
+                val loadedPage = data ?: return@LoadableContent
+                if (view == SessionView.Trace) {
+                    TracePane(
+                        sessionId = sessionId,
+                        page = loadedPage,
+                        query = query,
+                        top = top,
+                        bottom = navBottom,
+                        onSelect = { record -> onOpenTraceDetail(sessionId, record) },
+                    )
+                } else {
+                    StatisticsList(page = loadedPage, topInset = top, bottomInset = navBottom)
                 }
-                view == SessionView.Trace -> TracePane(
-                    sessionId = sessionId,
-                    page = data,
-                    query = query,
-                    top = top,
-                    bottom = navBottom,
-                    onSelect = { record -> onOpenTraceDetail(sessionId, record) },
-                )
-                else -> StatisticsList(page = data, topInset = top, bottomInset = navBottom)
             }
         }
     }
@@ -198,14 +206,14 @@ internal fun TraceList(
         contentPadding = PaddingValues(top = topInset, bottom = bottomInset + Dimens.spacingS),
         modifier = Modifier.fillMaxSize(),
     ) {
-        if (hasOlder) item("older") {
+        if (hasOlder) item(key = "older", contentType = "load-older") {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 TextButton(onClick = {
                     if (start > 0) oldest = rows[(start - pageSize).coerceAtLeast(0)].key else loadEarlier()
                 }) { Text("更早记录") }
             }
         }
-        items(visible, key = { it.key }) { row ->
+        items(visible, key = { it.key }, contentType = { "trace-row" }) { row ->
             val time = remember(row.line.event.ts, date) { date.format(Date(row.line.event.ts)) }
             TraceRow(row, time) { select(row) }
             HorizontalDivider(

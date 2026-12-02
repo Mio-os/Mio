@@ -2,6 +2,7 @@ package com.mine.mio.feature.automation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -87,13 +88,14 @@ private fun ScopeAssistantContent(
     onSelect: (String) -> Unit,
 ) {
     ScopePickerPage(R.string.automation_scope_pick_assistant, feedback, onBack) {
-        if (assistants.isNullOrEmpty()) {
-            val message = if (assistants == null) R.string.automation_scope_assistants_loading
-                else R.string.automation_scope_no_assistants
-            EmptyStateHint(stringResource(message), Modifier.fillMaxSize())
-        } else {
+        com.mine.mio.core.designsystem.component.LoadableListContent(
+            loaded = assistants != null,
+            isEmpty = assistants.isNullOrEmpty(),
+            emptyText = stringResource(R.string.automation_scope_no_assistants),
+        ) {
+            val list = assistants.orEmpty()
             LazyColumn(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-                items(assistants, key = { it.id }) { assistant ->
+                items(list, key = { it.id }) { assistant ->
                     EntityOptionRow(
                         name = assistant.name,
                         icon = scopeAssistantIcon(assistant),
@@ -118,25 +120,29 @@ private fun ScopeSessionContent(
     onSelect: (String) -> Unit,
 ) {
     ScopePickerPage(R.string.automation_scope_pick_session, feedback, onBack, onCancel) {
-        val message = when {
-            assistantLoaded && assistant == null -> R.string.automation_scope_assistant_missing
-            assistant == null || rows == null -> R.string.automation_scope_sessions_loading
-            rows.isEmpty() -> R.string.automation_scope_no_sessions
-            else -> null
-        }
-        if (message != null) {
-            EmptyStateHint(stringResource(message), Modifier.weight(1f))
-        } else if (assistant != null && rows != null) {
-            val icon = scopeAssistantIcon(assistant)
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-                items(rows, key = { it.id }) { row ->
-                    val subtitle = row.creationTime?.let {
-                        stringResource(R.string.automation_scope_session_dates, row.activityTime, it)
-                    } ?: row.activityTime
-                    EntityOptionRow(
-                        name = row.title, subtitle = subtitle, icon = icon,
-                        selected = row.id == selectedId, onClick = { onSelect(row.id) },
-                    )
+        if (assistantLoaded && assistant == null) {
+            EmptyStateHint(stringResource(R.string.automation_scope_assistant_missing), Modifier.weight(1f))
+        } else {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                com.mine.mio.core.designsystem.component.LoadableListContent(
+                    loaded = assistant != null && rows != null,
+                    isEmpty = rows.isNullOrEmpty(),
+                    emptyText = stringResource(R.string.automation_scope_no_sessions),
+                ) {
+                    val targetAssistant = assistant ?: return@LoadableListContent
+                    val list = rows.orEmpty()
+                    val icon = scopeAssistantIcon(targetAssistant)
+                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+                        items(list, key = { it.id }) { row ->
+                            val subtitle = row.creationTime?.let {
+                                stringResource(R.string.automation_scope_session_dates, row.activityTime, it)
+                            } ?: row.activityTime
+                            EntityOptionRow(
+                                name = row.title, subtitle = subtitle, icon = icon,
+                                selected = row.id == selectedId, onClick = { onSelect(row.id) },
+                            )
+                        }
+                    }
                 }
             }
         }

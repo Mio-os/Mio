@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 // 应用前后台判定：自建 ActivityLifecycleCallbacks（不引 lifecycle-process）；判定 = 已 start 未 stop 的 Activity 计数 > 0。
 // ⚠ 构造期须补种初始值（Koin 单例首次求值可能晚于首个 Activity.onStart），用进程重要度兜底；一切读写都在主线程。
-internal class AppForegroundTracker(private val app: Application) : Application.ActivityLifecycleCallbacks {
+class AppForegroundTracker(private val app: Application) : Application.ActivityLifecycleCallbacks {
 
     private var startedCount = 0
 

@@ -75,20 +75,6 @@ class ChatGenerationRunner(
     private val declarations = ToolDeclarations(toolCatalog, toolDispatcher, toolDescriptionRepo, mcpServerRepo, revealRegistry)
 
     val pipelineRegistry: TurnPipelineRegistry = pipelineRegistry ?: TurnPipelineRegistry().apply {
-        registerTurnHook(
-            RunInterventionTurnHook(
-                models = modelRepo,
-                providers = providerRepo,
-                streams = chatStreamRepo,
-                catalog = toolCatalog,
-                dispatcher = toolDispatcher,
-                descriptions = toolDescriptionRepo,
-                servers = mcpServerRepo,
-                reveals = revealRegistry,
-                assembler = promptAssembler,
-                recorder = recorder,
-            ),
-        )
         registerPersistencePartsFilter("builtin.story_scene_persistence", StorySceneMemory::forPersistence)
     }
 
@@ -361,7 +347,7 @@ class ChatGenerationRunner(
             )
             true
         }
-        val injectedMaterials = (before.materials + flowBeforeMaterials).forInterventionModel(model)
+        val injectedMaterials = (before.materials + flowBeforeMaterials).adaptMaterialsForModel(model)
         suspend fun notifyTurnError(err: Throwable, aborted: Boolean) {
             if (turnPipeline != null && turnContext != null) withContext(NonCancellable) {
                 turnPipeline.runTurnError(com.mine.mio.core.domain.lifecycle.TurnErrorContext(turnContext, err, aborted))

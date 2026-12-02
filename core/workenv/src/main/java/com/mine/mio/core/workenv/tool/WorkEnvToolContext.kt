@@ -12,6 +12,7 @@ import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.WorkEnvKind
 import com.mine.mio.core.workenv.env.EnvironmentDescriptor
 import com.mine.mio.core.workenv.env.EnvironmentPathPolicy
+import com.mine.mio.core.workenv.env.PrivilegedFileOps
 import com.mine.mio.core.workenv.env.ResolvedPath
 import com.mine.mio.core.workenv.filecore.FileOps
 import com.mine.mio.core.workenv.filecore.PatchParser
@@ -174,24 +175,28 @@ class WorkEnvToolContext(
             ConcurrentHashMap()
         }
 
-    fun targetFile(resolved: ResolvedPath): File = FileOps.resolveOrThrow(resolved.root, resolved.rel).canonicalFile
+    fun targetFile(resolved: ResolvedPath): File =
+        PrivilegedFileOps.safeCanonical(FileOps.resolveOrThrow(resolved.root, resolved.rel))
 
     fun recordFileRead(sessionId: String?, file: File) {
-        if (file.isFile) {
-            stampBucket(sessionId)[file.canonicalPath] = FileReadStamp(file.lastModified(), file.length())
+        val st = PrivilegedFileOps.stat(file, engine.privilegedFileBridge)
+        if (st.exists && st.isFile) {
+            stampBucket(sessionId)[PrivilegedFileOps.safeCanonical(file).path] =
+                FileReadStamp(st.lastModifiedMs, st.sizeBytes)
         }
     }
 
     fun clearFileRead(sessionId: String?, file: File) {
-        stampBucket(sessionId).remove(file.canonicalPath)
+        stampBucket(sessionId).remove(PrivilegedFileOps.safeCanonical(file).path)
     }
 
     fun checkNotStale(sessionId: String?, file: File, displayPath: String): String? {
-        val stamp = stampBucket(sessionId)[file.canonicalPath] ?: return null
-        if (!file.exists()) {
+        val stamp = stampBucket(sessionId)[PrivilegedFileOps.safeCanonical(file).path] ?: return null
+        val st = PrivilegedFileOps.stat(file, engine.privilegedFileBridge)
+        if (!st.exists) {
             return "文件 $displayPath 在上次读取后已被删除，请重新确认后再写入。"
         }
-        if (file.lastModified() != stamp.lastModified || file.length() != stamp.length) {
+        if (st.lastModifiedMs != stamp.lastModified || st.sizeBytes != stamp.length) {
             return "文件 $displayPath 在上次读取后已发生外部变更，请先调用 workenv_read_file 重新读取后再修改。"
         }
         return null

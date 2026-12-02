@@ -35,6 +35,7 @@ class ServerNodesViewModel(
         },
     ) { left, right ->
         ServerNodesUiState(
+            loaded = true,
             activeState = left.first,
             nodes = left.second,
             localServer = left.third,
@@ -44,7 +45,7 @@ class ServerNodesViewModel(
             editor = right.third,
             portEditor = right.fourth,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ServerNodesUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ServerNodesUiState(loaded = false))
 
     init {
         viewModelScope.launch { localServer.refreshStatus() }
@@ -53,9 +54,9 @@ class ServerNodesViewModel(
     fun onToggleLocalServerMode(enabled: Boolean) {
         if (localServerBusy.value) return
         localServerBusy.value = true
-        bannerMessage.value = null
         viewModelScope.launch {
             localServer.setServerModeEnabled(enabled)
+                .onSuccess { bannerMessage.value = null }
                 .onFailure { err -> bannerMessage.value = err.message ?: "切换运行模式失败" }
             localServerBusy.value = false
         }
@@ -64,10 +65,10 @@ class ServerNodesViewModel(
     fun onToggleLocalServerExposeLan(exposeLan: Boolean) {
         if (localServerBusy.value) return
         localServerBusy.value = true
-        bannerMessage.value = null
         val port = localServer.state.value.port
         viewModelScope.launch {
             localServer.updateConfig(port = port, exposeLan = exposeLan)
+                .onSuccess { bannerMessage.value = null }
                 .onFailure { err -> bannerMessage.value = err.message ?: "更新监听地址失败" }
             localServerBusy.value = false
         }
@@ -95,11 +96,13 @@ class ServerNodesViewModel(
         }
         if (localServerBusy.value) return
         localServerBusy.value = true
-        bannerMessage.value = null
         val exposeLan = localServer.state.value.exposeLan
         viewModelScope.launch {
             localServer.updateConfig(port = port, exposeLan = exposeLan)
-                .onSuccess { portEditor.value = null }
+                .onSuccess {
+                    portEditor.value = null
+                    bannerMessage.value = null
+                }
                 .onFailure { err -> portEditor.update { it?.copy(errorMessage = err.message ?: "修改端口失败") } }
             localServerBusy.value = false
         }
@@ -108,9 +111,9 @@ class ServerNodesViewModel(
     fun onRotateLocalServerToken() {
         if (localServerBusy.value) return
         localServerBusy.value = true
-        bannerMessage.value = null
         viewModelScope.launch {
             localServer.rotateToken()
+                .onSuccess { bannerMessage.value = null }
                 .onFailure { err -> bannerMessage.value = err.message ?: "重置令牌失败" }
             localServerBusy.value = false
         }
@@ -151,7 +154,7 @@ class ServerNodesViewModel(
     fun testEditorConnection() {
         val current = editor.value ?: return
         if (current.testing) return
-        editor.value = current.copy(testing = true, errorMessage = null, probeMessage = null)
+        editor.value = current.copy(testing = true)
         viewModelScope.launch {
             val result = controller.probe(current.toDraft())
             editor.update { cur ->
@@ -166,7 +169,7 @@ class ServerNodesViewModel(
                         )
                     },
                     onFailure = { err ->
-                        cur.copy(testing = false, errorMessage = err.message ?: "连接失败")
+                        cur.copy(testing = false, probeMessage = null, errorMessage = err.message ?: "连接失败")
                     },
                 )
             }
@@ -191,9 +194,9 @@ class ServerNodesViewModel(
     fun switchToLocal() {
         if (switchingNodeId.value != null) return
         switchingNodeId.value = LOCAL_SERVER_NODE_ID
-        bannerMessage.value = null
         viewModelScope.launch {
             controller.switchToLocal()
+                .onSuccess { bannerMessage.value = null }
                 .onFailure { err -> bannerMessage.value = err.message ?: "切回本机失败" }
             switchingNodeId.value = null
         }
@@ -202,9 +205,9 @@ class ServerNodesViewModel(
     fun switchToNode(id: String) {
         if (switchingNodeId.value != null) return
         switchingNodeId.value = id
-        bannerMessage.value = null
         viewModelScope.launch {
             controller.switchToNode(id)
+                .onSuccess { bannerMessage.value = null }
                 .onFailure { err -> bannerMessage.value = err.message ?: "连接失败" }
             switchingNodeId.value = null
         }

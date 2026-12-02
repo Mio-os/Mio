@@ -29,16 +29,25 @@ internal class MessageScrollController(
         private set
     val userScrolling: Boolean get() = input.userScrolling
     private val expansions = mutableStateListOf<Expansion>()
-    val expanding: Boolean get() = expansions.isNotEmpty()
+    private val collapses = mutableStateListOf<Collapse>()
+    val expanding: Boolean get() = expansions.isNotEmpty() || collapses.isNotEmpty()
     val awaitingExpansion: Boolean get() = expansions.any { it.pendingContent }
 
-    val canFollow: Boolean get() = follow.isFollowing && foreground && !hasNewer && !rowsPending &&
-        !touch.touching && !userScrolling && expansions.isEmpty() && !recoveringHome
+    private val environmentReady: Boolean
+        get() = foreground && !hasNewer && !rowsPending && !touch.touching && !userScrolling &&
+            !expanding && !recoveringHome
+
+    val canFollow: Boolean get() = follow.isFollowing && environmentReady
 
     val recoveringHome: Boolean get() = follow.protectsHomeRead && (pendingTail || recovery?.ready != true)
 
-    fun requestBottom() {
+    private fun clearTransitions() {
         expansions.clear()
+        collapses.clear()
+    }
+
+    fun requestBottom() {
+        clearTransitions()
         follow.follow()
         requestedBottom = true
         ChatScrollProbe.ev("ctrl requestBottom") {
@@ -92,7 +101,7 @@ internal class MessageScrollController(
     }
 
     fun read() {
-        expansions.clear()
+        clearTransitions()
         requestedBottom = false
         follow.holdRead("reading")
     }
@@ -100,14 +109,23 @@ internal class MessageScrollController(
     fun restoreRead(wasFollowing: Boolean) {
         recovery = null
         requestedBottom = false
-        expansions.clear()
+        clearTransitions()
         follow.restoreRead(wasFollowing)
     }
 
     fun beginExpansion(): ExpansionHandle? {
-        if (!follow.isFollowing) return null
+        if (!follow.isFollowing) {
+            ChatScrollProbe.ev("ctrl expSkip") { "status=${follow.status}" }
+            return null
+        }
         val before = list.layoutInfo.lastItemOverhangPx(bottomPadding) ?: return null
+        ChatScrollProbe.ev("ctrl expStart") { "before=${before.toInt()} cnt=${expansions.size + 1}" }
         return Expansion(before).also(expansions::add)
+    }
+
+    fun beginCollapse(): CollapseHandle {
+        ChatScrollProbe.ev("ctrl colStart") { "status=${follow.status} cnt=${collapses.size + 1}" }
+        return Collapse().also(collapses::add)
     }
 
     private inner class Expansion(private val before: Float) : ExpansionHandle {
@@ -117,15 +135,26 @@ internal class MessageScrollController(
         override fun onMeasured(deltaPx: Float) {
             if (this !in expansions) return
             pendingContent = false
+            ChatScrollProbe.ev("ctrl expMeasure") { "before=${before.toInt()} delta=${deltaPx.toInt()} status=${follow.status}" }
             follow.onExpansion(before + deltaPx)
         }
-        override fun finish() { expansions.remove(this) }
-        override fun cancel() { expansions.remove(this) }
+        override fun finish() { expansions.remove(this); ChatScrollProbe.ev("ctrl expFinish") { "left=${expansions.size}" } }
+        override fun cancel() { expansions.remove(this); ChatScrollProbe.ev("ctrl expCancel") { "left=${expansions.size}" } }
+    }
+
+    private inner class Collapse : CollapseHandle {
+        override fun finish() {
+            val removed = collapses.remove(this)
+            ChatScrollProbe.ev("ctrl colFinish") { "removed=$removed left=${collapses.size} status=${follow.status}" }
+            if (!removed) return
+            follow.onCollapse()
+        }
+        override fun cancel() { collapses.remove(this); ChatScrollProbe.ev("ctrl colCancel") { "left=${collapses.size}" } }
     }
 
     // The input adapter reports only actual list movement inside a user-owned transaction.
     val input = MessageScrollInput(list, touch) { away ->
-        expansions.clear()
+        clearTransitions()
         if (away) requestedBottom = false
         val ov = list.layoutInfo.lastItemOverhangPx(bottomPadding)
         ov?.let { follow.onUserScroll(it, away) }

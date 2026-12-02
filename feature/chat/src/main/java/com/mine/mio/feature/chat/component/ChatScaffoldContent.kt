@@ -149,7 +149,8 @@ internal fun ChatScaffoldContent(
                             taskBar()
                             ComposerBar(
                                 draft = uiState.draft, attachments = uiState.attachments,
-                                generating = uiState.generating, awaitingFirstToken = uiState.awaitingFirstToken,
+                                generating = uiState.generating,
+                                awaitingFirstToken = uiState.awaitingFirstToken || !uiState.activityLabel.isNullOrBlank(),
                                 bindings = composer,
                             )
                         }

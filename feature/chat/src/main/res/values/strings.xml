@@ -125,7 +125,6 @@
     <string name="chat_background_center">后台活动</string>
     <string name="chat_background_subagents">子代理</string>
     <string name="chat_background_jobs">后台任务</string>
-    <string name="chat_intervention_empty">暂无</string>
     <string name="chat_background_none">暂无</string>
     <string name="chat_background_running_count">进行中 %1$d</string>
     <string name="chat_background_total_count">共 %1$d</string>
@@ -162,9 +161,6 @@
     <string name="chat_runmode_flow">流程模式</string>
     <string name="chat_config_flow">流程图</string>
     <string name="chat_flow_unbound">未绑定</string>
-    <string name="chat_flow_dangling">流程图已被删除</string>
-    <string name="chat_flow_cancel">取消</string>
-    <string name="chat_flow_empty_hint">还没有流程图——先到 设置 › 功能配置 › 流程图 创建一张</string>
 
     <!-- 上下文压缩·摘要卡（阶段 4；只读渲染，写操作二期） -->
     <string name="chat_summary_title">上下文摘要</string>

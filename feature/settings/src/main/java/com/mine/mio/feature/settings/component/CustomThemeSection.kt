@@ -40,6 +40,7 @@ import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.SheetAction
+import com.mine.mio.core.designsystem.component.selectedEntityCardColor
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -101,31 +102,30 @@ internal fun CustomThemeList(
     var actionTarget by remember { mutableStateOf<CustomTheme?>(null) }
     val pageScheme = MaterialTheme.colorScheme
     val dark = LocalDarkMode.current
-    val selectedScheme = remember(pageScheme, dark) {
-        pageScheme.copy(surfaceBright = selectedThemeCardColor(pageScheme.surfaceBright, dark))
+    val selectedSurface = remember(pageScheme.surfaceBright, dark) {
+        selectedEntityCardColor(pageScheme.surfaceBright, dark)
     }
     customThemes.forEach { theme ->
         key(theme.id) {
             val title = theme.name.ifEmpty { stringResource(R.string.settings_unnamed_theme) }
             val selected = selectedThemeId == theme.id
-            val cardScheme = if (selected) selectedScheme else pageScheme
-            val cardBackground = cardScheme.surfaceBright.compositeOver(pageScheme.surfaceContainer)
-            MaterialTheme(colorScheme = cardScheme) {
-                EntityCard(
-                    title = title,
-                    onClick = { onEditClick(theme.id) },
-                    leading = {
-                        CustomThemeSwatch(
-                            theme = theme,
-                            cardBackground = cardBackground,
-                            description = stringResource(R.string.settings_apply_custom_theme, title),
-                            selected = selected,
-                            onSelect = { onThemeSelect(theme.id) },
-                        )
-                    },
-                    onMore = { actionTarget = theme },
-                )
-            }
+            val cardSurface = if (selected) selectedSurface else pageScheme.surfaceBright
+            val cardBackground = cardSurface.compositeOver(pageScheme.surfaceContainer)
+            EntityCard(
+                title = title,
+                selected = selected,
+                onClick = { onEditClick(theme.id) },
+                leading = {
+                    CustomThemeSwatch(
+                        theme = theme,
+                        cardBackground = cardBackground,
+                        description = stringResource(R.string.settings_apply_custom_theme, title),
+                        selected = selected,
+                        onSelect = { onThemeSelect(theme.id) },
+                    )
+                },
+                onMore = { actionTarget = theme },
+            )
         }
     }
     actionTarget?.let { theme ->

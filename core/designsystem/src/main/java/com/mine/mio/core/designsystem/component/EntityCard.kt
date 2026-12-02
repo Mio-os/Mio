@@ -27,20 +27,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.R
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 
+private const val SelectedEntityCardLightnessStep = 0.04f
+
+// 选中列表卡底色：在 Oklab 亮度通道偏移 4%（深色提亮、浅色微暗），保持色相与透明度不变。
+fun selectedEntityCardColor(base: Color, dark: Boolean): Color {
+    val lab = base.convert(ColorSpaces.Oklab)
+    val step = if (dark) SelectedEntityCardLightnessStep else -SelectedEntityCardLightnessStep
+    return Color(
+        red = (lab.red + step).coerceIn(0f, 1f),
+        green = lab.green,
+        blue = lab.blue,
+        alpha = lab.alpha,
+        colorSpace = ColorSpaces.Oklab,
+    ).convert(base.colorSpace)
+}
+
 // 类/容器卡片（全项目列表气泡唯一标准，禁止私有变体）：行首图标 + 名称/副标题 + 可选徽标
 // + 可选尾部控件 + 「更多」三点，点卡片进详情；leading 非空时覆盖默认 EntityIcon；
+// selected = true 时走 selectedEntityCardColor 选中底色提亮；
 // grouped = true 时按 isFirst / isLast 派发 CardGroup 同款 20dp/4dp 拼合圆角（按下浮起全圆角）
 @Composable
 fun EntityCard(
@@ -56,18 +76,27 @@ fun EntityCard(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     onMore: (() -> Unit)? = null,
+    selected: Boolean = false,
     grouped: Boolean = false,
     isFirst: Boolean = true,
     isLast: Boolean = true,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val cardShape = rememberEntityCardShape(grouped, isFirst, isLast, interactionSource)
+    val cardStyle = if (selected) {
+        val base = MaterialTheme.colorScheme.surfaceBright
+        val dark = LocalDarkMode.current
+        val highlight = remember(base, dark) { selectedEntityCardColor(base, dark) }
+        SurfaceStyle(fill = SurfaceFill.Solid(highlight))
+    } else {
+        solidStyle(SchemeColorSlot.SurfaceBright)
+    }
     Card(
-        // 填充归 surface 收口（surfaceBright 纯色槽），Card 只做壳与涟漪
+        // 填充归 surface 收口（surfaceBright / 选中提亮纯色槽），Card 只做壳与涟漪
         shape = cardShape,
         modifier = modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceBright), cardShape),
+            .surface(cardStyle, cardShape),
         onClick = onClick,
         interactionSource = interactionSource,
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),

@@ -43,7 +43,8 @@ fun PetConfigRoute(onBack: () -> Unit) {
         state = state,
         onBack = onBack,
         onBind = viewModel::bind,
-        onResolution = viewModel::resolution,
+        onSize = viewModel::size,
+        onAutoRoam = viewModel::autoRoam,
         onShowInApp = viewModel::showInApp,
         onShowOutsideApp = { enabled ->
             if (!enabled || Settings.canDrawOverlays(context)) {

@@ -158,13 +158,6 @@ class StorageCleanerRepositoryImpl(
         scanBySuffix(File(filesDir, "todo"), ".json", liveSessions, cutoff, this)
         scanBySuffix(File(filesDir, "session-log/inbox"), ".inbox.json", liveSessions, cutoff, this)
         scanBySuffix(File(filesDir, "session-log/goals"), ".goal.json", liveSessions, cutoff, this)
-        val interventions = File(filesDir, "session-log/interventions")
-        if (interventions.isDirectory) {
-            interventions.listFiles { f ->
-                val sid = f.name.substringBefore('.')
-                sid.isNotBlank() && sid !in liveSessions && f.lastModified() < cutoff
-            }?.let { addAll(it) }
-        }
     }
 
     private fun scanBySuffix(

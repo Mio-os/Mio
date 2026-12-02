@@ -1,6 +1,5 @@
 package com.mine.mio.di
 
-import com.mine.mio.core.agent.orchestrate.InterventionStepStore
 import com.mine.mio.core.domain.automation.AutomationEventPort
 import com.mine.mio.core.domain.memory.MemoryExtractionPort
 import com.mine.mio.core.domain.prompt.pipeline.ChatPromptAssembler
@@ -52,7 +51,6 @@ class AgentRuntimeGraphTest {
             single<McpServerRepository> { port() }
             single<ToolRevealRegistry> { ToolRevealRegistry() }
             single<MemoryExtractionPort> { port() }
-            single { InterventionStepStore(File(System.getProperty("java.io.tmpdir"), "mio-agent-graph-test")) }
             single<AutomationEventPort> { port() }
         }
         val app = koinApplication { modules(agentRuntimeModule, testPorts) }

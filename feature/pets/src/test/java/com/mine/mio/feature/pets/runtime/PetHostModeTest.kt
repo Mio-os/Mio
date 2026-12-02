@@ -1,9 +1,8 @@
 package com.mine.mio.feature.pets.runtime
 
-import com.mine.mio.feature.pets.model.PetEnvelope
+import com.mine.mio.core.pets.engine.PetWindowSize
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -29,15 +28,12 @@ class PetHostModeTest {
         assertTrue(tracker.state.value.inForeground)
         assertTrue(tracker.state.value.windowFocused)
 
-        // 权限弹窗出现：只丢焦点，不触发 onUserLeaveHint 也不触发 onStop → 应用内保持前台
         tracker.onWindowFocusChanged(false)
         assertTrue(tracker.state.value.inForeground)
 
-        // 用户上滑回桌面：先收 onUserLeaveHint → 立即转后台，提前无缝交接给悬浮窗
         tracker.onUserLeaveHint()
         assertFalse(tracker.state.value.inForeground)
 
-        // 用户中途取消手势返回应用：onResume 立即恢复前台
         tracker.onResume()
         assertTrue(tracker.state.value.inForeground)
 
@@ -46,27 +42,25 @@ class PetHostModeTest {
         assertFalse(tracker.state.value.windowFocused)
     }
 
-    @Test fun `host handoff keeps previous surface mounted until next host draws first frame`() {
-        val fit = PetEnvelope.WindowFit(300, 400, 1f, 0f, 0f)
+    @Test fun `host transition switches cleanly between in-app and overlay hosts`() {
+        val size = PetWindowSize(260, 260)
         val inApp = PetHostRenderState(
-            active = true, windowFit = fit, inAppMounted = true, overlayMounted = false, targetHost = PetHostMode.InApp,
+            active = true, windowSize = size, inAppMounted = true, overlayMounted = false, targetHost = PetHostMode.InApp,
         )
 
         val toOverlay = transitionPetHost(inApp, PetHostMode.Overlay, active = true, windowFocused = false)
-        assertTrue(toOverlay.nextState.inAppMounted)
+        assertFalse(toOverlay.nextState.inAppMounted)
         assertTrue(toOverlay.nextState.overlayMounted)
-        assertEquals(PetHostMode.Overlay, toOverlay.handoffTarget)
+        assertTrue(toOverlay.markRunningNow)
 
-        val steadyOverlay = toOverlay.nextState.copy(inAppMounted = false)
-        val resumeUnfocused = transitionPetHost(steadyOverlay, PetHostMode.InApp, active = true, windowFocused = false)
+        val resumeUnfocused = transitionPetHost(toOverlay.nextState, PetHostMode.InApp, active = true, windowFocused = false)
         assertFalse(resumeUnfocused.nextState.inAppMounted)
         assertTrue(resumeUnfocused.nextState.overlayMounted)
-        assertNull(resumeUnfocused.handoffTarget)
 
         val resumeFocused = transitionPetHost(resumeUnfocused.nextState, PetHostMode.InApp, active = true, windowFocused = true)
         assertTrue(resumeFocused.nextState.inAppMounted)
-        assertTrue(resumeFocused.nextState.overlayMounted)
-        assertEquals(PetHostMode.InApp, resumeFocused.handoffTarget)
+        assertFalse(resumeFocused.nextState.overlayMounted)
+        assertTrue(resumeFocused.markRunningNow)
 
         val hidden = transitionPetHost(inApp, PetHostMode.None, active = true, windowFocused = false)
         assertFalse(hidden.nextState.inAppMounted)

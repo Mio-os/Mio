@@ -45,7 +45,6 @@ data class SessionConfig(
     // 提取用预设（默认内置记忆预设 builtin_memory，用户可在预设页自由编辑）。
     val memoryExtractPresetId: String = MEMORY_PRESET_ID,
     val videoProfileId: String = "",
-    val runInterventions: List<RunIntervention> = emptyList(),
 ) {
     companion object {
         // 新建助手从全局种子物化：配置键整体覆盖助手，身份与内容字段原样不动
@@ -69,7 +68,6 @@ data class SessionConfig(
             videoProfileId = config.videoProfileId,
             runMode = config.runMode,
             flowId = config.flowId,
-            runInterventions = config.runInterventions,
         )
 
         // 创建定型唯一入口：读助手当时值整包合成，只在会话建行时调用一次
@@ -93,7 +91,6 @@ data class SessionConfig(
             videoProfileId = a.videoProfileId,
             runMode = a.runMode,
             flowId = a.flowId,
-            runInterventions = a.runInterventions,
         )
     }
 }

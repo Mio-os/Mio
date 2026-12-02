@@ -1,0 +1,119 @@
+package com.mine.mio.core.workenv.android
+
+import android.util.Base64
+import com.mine.mio.core.domain.workenv.AdbShellExecutor
+import com.mine.mio.core.domain.workenv.AdbShellOutcome
+import com.mine.mio.core.domain.workenv.PrivilegedShellExecutor
+import com.mine.mio.core.model.AndroidPrivilegeTier
+import com.mine.mio.core.workenv.env.HostPrivilegeGateway
+import com.mine.mio.core.workenv.linuxenv.OneShotRunner
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.TimeUnit
+
+// 统一特权 Shell 执行器实现：按当前实得档位自动路由 Root (su -mm) 或 Shizuku ADB，
+// 同时提供无损二进制 stdout 读取供 core:mobile 做免弹窗 screencap -p 截屏。
+class AndroidPrivilegedShellExecutor(
+    private val privilegeGateway: HostPrivilegeGateway,
+    private val rootBackend: RootShellBackend,
+    private val adbExecutor: AdbShellExecutor? = null,
+) : PrivilegedShellExecutor {
+
+    override fun effectiveTier(): AndroidPrivilegeTier = privilegeGateway.effectiveTier()
+
+    override suspend fun exec(command: String, timeoutMs: Long): AdbShellOutcome = withContext(Dispatchers.IO) {
+        when (effectiveTier()) {
+            AndroidPrivilegeTier.ROOT -> {
+                val probe = rootBackend.probe(forceRefresh = false)
+                if (!probe.available || probe.suPath.isBlank()) {
+                    return@withContext AdbShellOutcome(-1, "Root（su）不可用或未授权")
+                }
+                try {
+                    val res = runInterruptible {
+                        OneShotRunner.run(
+                            argv = RootShellBackend.buildSuArgv(probe, command),
+                            timeoutMs = timeoutMs,
+                        )
+                    }
+                    AdbShellOutcome(exitCode = res.exit, output = res.output, timedOut = res.timedOut)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AdbShellOutcome(-1, "Root 命令执行失败：${e.message ?: e.javaClass.simpleName}")
+                }
+            }
+            AndroidPrivilegeTier.ADB -> {
+                adbExecutor?.exec(command, cwd = null, timeoutMs = timeoutMs)
+                    ?: AdbShellOutcome(-1, "ADB（Shizuku）未就绪")
+            }
+            AndroidPrivilegeTier.STANDARD -> AdbShellOutcome(-1, "当前处于标准权限档位")
+        }
+    }
+
+    override suspend fun execRawBytes(command: String, timeoutMs: Long): Pair<Int, ByteArray> =
+        withContext(Dispatchers.IO) {
+            when (effectiveTier()) {
+                AndroidPrivilegeTier.ROOT -> execRootRawBytes(command, timeoutMs)
+                AndroidPrivilegeTier.ADB -> {
+                    val adb = adbExecutor ?: return@withContext (-1 to ByteArray(0))
+                    val res = adb.exec("($command) | base64", cwd = null, timeoutMs = timeoutMs)
+                    if (res.exitCode != 0 || res.output.isBlank()) return@withContext (res.exitCode to ByteArray(0))
+                    val decoded = runCatching { Base64.decode(res.output.trim(), Base64.DEFAULT) }
+                        .getOrElse { ByteArray(0) }
+                    if (decoded.isEmpty()) (-1 to ByteArray(0)) else (0 to decoded)
+                }
+                AndroidPrivilegeTier.STANDARD -> (-1 to ByteArray(0))
+            }
+        }
+
+    private fun execRootRawBytes(command: String, timeoutMs: Long): Pair<Int, ByteArray> {
+        val probe = rootBackend.probe(forceRefresh = false)
+        if (!probe.available || probe.suPath.isBlank()) return -1 to ByteArray(0)
+        val process = runCatching {
+            ProcessBuilder(RootShellBackend.buildSuArgv(probe, command))
+                .redirectErrorStream(false)
+                .start()
+        }.getOrNull() ?: return -1 to ByteArray(0)
+        val buffer = ByteArrayOutputStream()
+        val reader = Thread {
+            runCatching {
+                process.inputStream.use { input ->
+                    val chunk = ByteArray(16 * 1024)
+                    var total = 0
+                    while (true) {
+                        val n = input.read(chunk)
+                        if (n < 0) break
+                        if (total + n <= MAX_RAW_BYTES) {
+                            buffer.write(chunk, 0, n)
+                            total += n
+                        }
+                    }
+                }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+        return try {
+            val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                reader.join(500L)
+                return -1 to ByteArray(0)
+            }
+            reader.join(1_000L)
+            process.exitValue() to buffer.toByteArray()
+        } catch (e: InterruptedException) {
+            process.destroyForcibly()
+            throw e
+        }
+    }
+
+    companion object {
+        // 截屏原始 PNG 安全上限 24MB，防止异常命令撑爆堆内存
+        private const val MAX_RAW_BYTES = 24 * 1024 * 1024
+    }
+}

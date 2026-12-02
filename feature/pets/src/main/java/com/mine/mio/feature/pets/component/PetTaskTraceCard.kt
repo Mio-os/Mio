@@ -51,15 +51,19 @@ internal fun PetTaskTraceCard(
             LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                 if (trace.rows.isEmpty() && failure == null) {
-                    item { Text(trace.error ?: "暂无", style = MaterialTheme.typography.bodySmall) }
+                    item(key = "empty", contentType = "empty") { Text(trace.error ?: "暂无", style = MaterialTheme.typography.bodySmall) }
                 }
-                items(trace.rows, key = PetTraceRow::key) { row ->
+                items(
+                    items = trace.rows,
+                    key = PetTraceRow::key,
+                    contentType = { row -> if (row is PetTraceRow.Message) "message" else "tool" },
+                ) { row ->
                     when (row) {
                         is PetTraceRow.Message -> PetTraceMessage(row)
                         is PetTraceRow.Tool -> PetTraceTool(row, running)
                     }
                 }
-                if (failure != null) item {
+                if (failure != null) item(key = "failure", contentType = "failure") {
                     Text(failure, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.textColors.danger)
                 }
             }

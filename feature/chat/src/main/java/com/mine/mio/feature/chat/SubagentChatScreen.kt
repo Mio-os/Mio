@@ -56,7 +56,11 @@ fun SubagentChatScreen(
     }
     val current = session
     if (current == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        com.mine.mio.core.designsystem.component.LoadableContent(
+            loaded = false,
+            modifier = Modifier.fillMaxSize(),
+            placeholder = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() } },
+        ) {}
         return
     }
 

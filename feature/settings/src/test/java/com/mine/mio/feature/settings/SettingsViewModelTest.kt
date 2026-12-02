@@ -195,4 +195,35 @@ class SettingsViewModelTest {
         assertEquals(true, vm.uiState.value.scrollBounce, "流回流后 uiState 必须同步为 true")
         collectJob.cancel()
     }
+
+    @Test
+    fun `远端节点按 capabilities 动态裁切功能入口`() = runTest {
+        val repo = FakeSettingsRepository()
+        val activeState = MutableStateFlow(
+            com.mine.mio.core.domain.remote.ActiveServerState(
+                activeNodeId = "remote-1",
+                activeNodeName = "云端",
+                status = com.mine.mio.core.domain.remote.ActiveServerStatus.CONNECTED,
+                capabilities = setOf("core.chat", "workenv"),
+            ),
+        )
+        val controller = object : com.mine.mio.core.domain.remote.ServerNodesController {
+            override val nodes = MutableStateFlow(emptyList<com.mine.mio.core.domain.remote.RemoteServerNode>())
+            override val activeState = activeState
+            override suspend fun probe(draft: com.mine.mio.core.domain.remote.RemoteServerNodeDraft) = error("unused")
+            override suspend fun saveNode(draft: com.mine.mio.core.domain.remote.RemoteServerNodeDraft) = error("unused")
+            override suspend fun deleteNode(id: String) = error("unused")
+            override suspend fun switchToLocal() = error("unused")
+            override suspend fun switchToNode(id: String) = error("unused")
+        }
+        val vm = SettingsViewModel(repo, controller)
+        val collectJob = launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+        assertEquals(true, vm.uiState.value.showWorkEnv)
+        assertEquals(false, vm.uiState.value.showKnowledge)
+        assertEquals(false, vm.uiState.value.showSkills)
+        assertEquals(false, vm.uiState.value.showMemory)
+        assertEquals(false, vm.uiState.value.showAutomation)
+        collectJob.cancel()
+    }
 }

@@ -50,6 +50,7 @@ fun MessageList(
     generating: Boolean,
     awaitingFirstToken: Boolean = false,
     flowNode: String? = null,
+    activityLabel: String? = null,
     // 瞬态重试态（内核 KernelLive.retry 直投）：转圈旁显「正在重试 n/m · 原因」
     retrying: AgentRetry? = null,
     hasOlder: Boolean = false,
@@ -152,7 +153,11 @@ fun MessageList(
 
     val bottomPaddingPx = with(density) { bottomAnchorPadding(innerPadding).toPx() }
     val listAnchor = remember(scroll) {
-        ListAnchor(onRead = scroll::read, onExpansionStart = scroll::beginExpansion)
+        ListAnchor(
+            onRead = scroll::read,
+            onExpansionStart = scroll::beginExpansion,
+            onCollapseStart = scroll::beginCollapse,
+        )
     }
 
     val selecting = interaction?.active != null
@@ -173,8 +178,9 @@ fun MessageList(
     val flowRunsByMessage = remember(flowRuns, messages) {
         com.mine.mio.feature.chat.component.flowRunsByMessage(flowRuns, messages)
     }
-    // 等待指示器唯一真相：本轮模型网络请求在途且尚未收到首个响应（与底部胶囊呼吸态同源）。
-    val awaiting = awaitingFirstToken
+    // 等待指示器唯一真相：本轮模型请求在途尚未首响应，或处于钩子/自动化等内核活动阶段。
+    val awaiting = awaitingFirstToken || !activityLabel.isNullOrBlank()
+    val awaitingLabel = flowNode ?: activityLabel
     val awaitingRetry = retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
 
     // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
@@ -183,7 +189,7 @@ fun MessageList(
         messages, versions, generating, newerCount, rows, restoredPages, scope,
         config, skin, macroEvaluator, ttsController, ttsState,
         onRegenerate, onSwipeVersion, onDelete, onEdit, onExpandEdit,
-        awaiting, flowNode, awaitingRetry, probeSlot, flowRunsByMessage, readOnly,
+        awaiting, awaitingLabel, awaitingRetry, probeSlot, flowRunsByMessage, readOnly,
     ) {
         {
             messageItems(
@@ -196,7 +202,7 @@ fun MessageList(
                 ttsController = ttsController,
                 ttsState = ttsState,
                 awaiting = awaiting && newerCount == 0,
-                awaitingNode = flowNode,
+                awaitingNode = awaitingLabel,
                 awaitingRetry = awaitingRetry,
                 probeSlot = probeSlot,
                 flowRunsByMessage = flowRunsByMessage,
@@ -205,11 +211,12 @@ fun MessageList(
         }
     }
 
+    val initialColdTail = remember(sid) { initial.offset == TailScrollOffset }
     MessageListBody(
         scroll = scroll,
         innerPadding = innerPadding, contentTopInset = contentTopInset,
         listAnchor = listAnchor, probeSlot = probeSlot, positions = positions,
-        rows = rows, coldTail = initial.offset == TailScrollOffset, pagePending = pageWindow.pending,
+        rows = rows, coldTail = initialColdTail, pagePending = pageWindow.pending,
         hasOlder = hasOlder, hasNewer = newerCount > 0, loadingOlder = loadingOlder, onLoadPage = onLoadPage,
         onWarmPages = { earlier ->
             onWarmPages(earlier)

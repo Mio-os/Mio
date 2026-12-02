@@ -28,6 +28,10 @@ class ChatSelection(
     private val _selectedSessionId = MutableStateFlow<String?>(null)
     val selectedSessionId: StateFlow<String?> = _selectedSessionId.asStateFlow()
 
+    // 节点热切换世代号：每次 reloadFrom 单调递增，供会话宿主与显示缓存清场，即便新旧节点同 sessionId 也能重装。
+    private val _backendGeneration = MutableStateFlow(0L)
+    val backendGeneration: StateFlow<Long> = _backendGeneration.asStateFlow()
+
     val draftWorkspace = MutableStateFlow<com.mine.mio.core.model.SessionConfig?>(null)
 
     fun applyDraftWorkspace(config: com.mine.mio.core.model.SessionConfig): com.mine.mio.core.model.SessionConfig =
@@ -158,6 +162,7 @@ class ChatSelection(
 
     // 远端/本机节点热切换专用：重置内存寄存表并载入目标节点的选中快照（不回写源节点持久指针）。
     fun reloadFrom(snapshot: com.mine.mio.core.model.StartupSnapshot, fallbackAssistantId: String = "") {
+        writer.enqueue(SelectionWriter.Persist.Reset)
         lastSessionByAssistant.clear()
         draftWorkspace.value = null
         selectionTouched = true
@@ -171,5 +176,6 @@ class ChatSelection(
         if (nextAssistant.isNotBlank() && nextSession != null) {
             lastSessionByAssistant[nextAssistant] = nextSession
         }
+        _backendGeneration.value = _backendGeneration.value + 1L
     }
 }

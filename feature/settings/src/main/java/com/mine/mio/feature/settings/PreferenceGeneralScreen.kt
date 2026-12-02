@@ -12,7 +12,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.settings.component.preferenceSwitch
 import org.koin.androidx.compose.koinViewModel
 
-// 偏好·通用子页：应用级行为开关（现仅「启动回到上次会话」一项）
+// 偏好·通用子页：应用级行为开关（启动逻辑与后台流体云实时通知）
 @Composable
 fun PreferenceGeneralScreen(
     viewModel: SettingsViewModel = koinViewModel(),
@@ -21,16 +21,20 @@ fun PreferenceGeneralScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     PreferenceGeneralScreenContent(
         restoreLastSession = uiState.restoreLastSession,
+        liveUpdateNotification = uiState.liveUpdateNotification,
         onBack = onBack,
         onRestoreLastSessionToggle = viewModel::onRestoreLastSessionToggle,
+        onLiveUpdateNotificationToggle = viewModel::onLiveUpdateNotificationToggle,
     )
 }
 
 @Composable
 private fun PreferenceGeneralScreenContent(
     restoreLastSession: Boolean,
+    liveUpdateNotification: Boolean,
     onBack: () -> Unit,
     onRestoreLastSessionToggle: (Boolean) -> Unit,
+    onLiveUpdateNotificationToggle: (Boolean) -> Unit,
 ) {
     SettingsPage(
         title = stringResource(R.string.settings_group_general),
@@ -44,6 +48,14 @@ private fun PreferenceGeneralScreenContent(
                 onRestoreLastSessionToggle,
             )
         }
+        CardGroup(title = { Text(stringResource(R.string.settings_sub_notification)) }) {
+            preferenceSwitch(
+                R.string.settings_item_live_update_notification,
+                R.string.settings_item_live_update_notification_desc,
+                liveUpdateNotification,
+                onLiveUpdateNotificationToggle,
+            )
+        }
     }
 }
 
@@ -53,8 +65,10 @@ private fun PreferenceGeneralScreenPreview() {
     MioTheme {
         PreferenceGeneralScreenContent(
             restoreLastSession = true,
+            liveUpdateNotification = true,
             onBack = {},
             onRestoreLastSessionToggle = {},
+            onLiveUpdateNotificationToggle = {},
         )
     }
 }

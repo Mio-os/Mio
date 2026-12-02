@@ -5,6 +5,8 @@ import com.mine.mio.core.domain.tool.WORKENV_TOOL_ID
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
+import com.mine.mio.core.workenv.env.PrivilegedFileBridge
+import com.mine.mio.core.workenv.env.PrivilegedFileOps
 import com.mine.mio.core.workenv.env.ResolvedPath
 import com.mine.mio.core.workenv.filecore.FileOps
 import com.mine.mio.core.workenv.filecore.PathGuard
@@ -60,7 +62,7 @@ class WorkEnvGlobTool(
                 is WorkEnvToolContext.Root.Ok -> {
                     val pattern = str(arguments, "pattern") ?: return@run err("缺少模式参数 pattern。")
                     val resolved = ctx.resolvePath(root, str(arguments, "path").orEmpty())
-                    val startRel = normalizedStart(resolved)
+                    val startRel = normalizedStart(resolved, ctx.engine.privilegedFileBridge)
                     val outcome = runInterruptible { ctx.engine.search.glob(resolved.root, startRel, pattern) }
                     if (outcome.entries.isEmpty()) return@run plain("没有匹配的文件（engine=${outcome.engine}）")
                     val entries = outcome.entries.map { root.paths.prefix(it, resolved) }
@@ -140,7 +142,7 @@ class WorkEnvGrepTool(
                         else -> return@run err("output_mode 只认 content / files_with_matches / count。")
                     }
                     val resolved = ctx.resolvePath(root, str(arguments, "path").orEmpty())
-                    val startRel = normalizedStart(resolved)
+                    val startRel = normalizedStart(resolved, ctx.engine.privilegedFileBridge)
                     val headLimit = int(arguments, "head_limit")?.coerceIn(1, WorkEnvLimits.SEARCH_HARD_CAP)
                         ?: WorkEnvLimits.SEARCH_MAX_RESULTS
                     val resultOffset = int(arguments, "offset")?.coerceIn(0, WorkEnvLimits.SEARCH_HARD_CAP) ?: 0
@@ -183,7 +185,15 @@ class WorkEnvGrepTool(
         val prefix = resolved.prefix
         // 全量条目（content = 命中行；files/count = 聚合后的文件条目）
         val all: List<String> = when (mode) {
-            MODE_CONTENT -> GrepPages.contextLines(hits, resolved.root, before, after, showNumbers, prefix)
+            MODE_CONTENT -> GrepPages.contextLines(
+                hits,
+                resolved.root,
+                before,
+                after,
+                showNumbers,
+                prefix,
+                ctx.engine.privilegedFileBridge,
+            )
             MODE_FILES -> GrepPages.fileLines(hits, prefix)
             else -> GrepPages.countLines(hits, prefix)
         }
@@ -221,10 +231,11 @@ private fun prop(description: String, type: String = "string") = buildJsonObject
 }
 
 // 起始目录参数归一：空 = null（根）；校验后转根内相对路径
-private fun normalizedStart(resolved: ResolvedPath): String? {
+private fun normalizedStart(resolved: ResolvedPath, bridge: PrivilegedFileBridge?): String? {
     if (resolved.rel.isBlank()) return null
     val dir = FileOps.resolveOrThrow(resolved.root, resolved.rel)
-    if (!dir.exists()) throw WorkEnvFileException("路径不存在: ${resolved.rel}")
-    if (!dir.isDirectory) throw WorkEnvFileException("不是目录: ${resolved.rel}")
+    val st = PrivilegedFileOps.stat(dir, bridge)
+    if (!st.exists) throw WorkEnvFileException("路径不存在: ${resolved.rel}")
+    if (!st.isDirectory) throw WorkEnvFileException("不是目录: ${resolved.rel}")
     return PathGuard.relativeTo(resolved.root, dir).takeIf { it.isNotEmpty() }
 }

@@ -3,10 +3,15 @@ package com.mine.mio.core.datastore
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.PreferenceSettings
 
-// 偏好开关的同步镜像：DataStore 为唯一权威源，Android 端供首帧同步快照
+// 偏好开关的同步镜像：DataStore 为唯一权威源，Android 端供首帧同步快照；带内存相等短路，未变更零写盘。
 internal class PreferenceMirror(private val prefs: SyncMirrorPrefs) {
 
+    @Volatile
+    private var synced: PreferenceSettings? = null
+
     fun write(p: PreferenceSettings) {
+        val current = synced ?: readFromPrefs().also { synced = it }
+        if (current == p) return
         prefs.edit(FILE_NAME) {
             putBoolean(KEY_MARKDOWN, p.markdown)
             putBoolean(KEY_LATEX, p.latex)
@@ -22,10 +27,14 @@ internal class PreferenceMirror(private val prefs: SyncMirrorPrefs) {
             putBoolean(KEY_DATE_TIME, p.dateTime)
             putBoolean(KEY_TOKEN_STATS, p.tokenStats)
             putBoolean(KEY_HTTP_BODY, p.httpBody)
+            putBoolean(KEY_LIVE_UPDATE_NOTIFICATION, p.liveUpdateNotification)
         }
+        synced = p
     }
 
-    fun snapshot(): PreferenceSettings = PreferenceSettings(
+    fun snapshot(): PreferenceSettings = synced ?: readFromPrefs().also { synced = it }
+
+    private fun readFromPrefs(): PreferenceSettings = PreferenceSettings(
         markdown = prefs.getBoolean(FILE_NAME, KEY_MARKDOWN, true),
         latex = prefs.getBoolean(FILE_NAME, KEY_LATEX, true),
         mermaid = prefs.getBoolean(FILE_NAME, KEY_MERMAID, false),
@@ -42,10 +51,11 @@ internal class PreferenceMirror(private val prefs: SyncMirrorPrefs) {
         dateTime = prefs.getBoolean(FILE_NAME, KEY_DATE_TIME, true),
         tokenStats = prefs.getBoolean(FILE_NAME, KEY_TOKEN_STATS, true),
         httpBody = prefs.getBoolean(FILE_NAME, KEY_HTTP_BODY, false),
+        liveUpdateNotification = prefs.getBoolean(FILE_NAME, KEY_LIVE_UPDATE_NOTIFICATION, true),
     )
 
     private companion object {
-        const val FILE_NAME = "preference_mirror"
+        const val FILE_NAME = UI_STARTUP_MIRROR_FILE
         const val KEY_MARKDOWN = "markdown"
         const val KEY_LATEX = "latex"
         const val KEY_MERMAID = "mermaid"
@@ -60,5 +70,6 @@ internal class PreferenceMirror(private val prefs: SyncMirrorPrefs) {
         const val KEY_DATE_TIME = "date_time"
         const val KEY_TOKEN_STATS = "token_stats"
         const val KEY_HTTP_BODY = "http_body"
+        const val KEY_LIVE_UPDATE_NOTIFICATION = "live_update_notification"
     }
 }

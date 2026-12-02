@@ -87,7 +87,14 @@ fun Modifier.liquidGlassNavBar(
             colorControls(brightness = brightnessBoost)
             blur(blurRadius.toPx())
             val factor = if (samplingLayer) pressProgress() else 1f
-            lens(refractionHeight.toPx() * factor, refractionAmount.toPx() * factor)
+            val minDim = size.minDimension
+            if (minDim > 1f && factor > 0.001f) {
+                val maxH = minDim * 0.45f
+                lens(
+                    refractionHeight = (refractionHeight.toPx() * factor).coerceAtMost(maxH),
+                    refractionAmount = refractionAmount.toPx() * factor,
+                )
+            }
         },
         highlight = {
             Highlight(alpha = if (samplingLayer) pressProgress() else 1f, style = highlightStyle)
@@ -135,11 +142,15 @@ fun Modifier.liquidGlassInteractiveLens(
         shape = { CircleShape },
         effects = {
             val p = pressProgress()
-            lens(
-                refractionHeight = LensRefractionHeight.toPx() * p,
-                refractionAmount = LensRefractionAmount.toPx() * p,
-                chromaticAberration = true,
-            )
+            val minDim = size.minDimension
+            if (minDim > 1f && p > 0.001f) {
+                val maxH = minDim * 0.45f
+                lens(
+                    refractionHeight = (LensRefractionHeight.toPx() * p).coerceAtMost(maxH),
+                    refractionAmount = LensRefractionAmount.toPx() * p,
+                    chromaticAberration = true,
+                )
+            }
         },
         highlight = { Highlight(alpha = pressProgress(), style = highlightStyle) },
         shadow = { Shadow(color = lensShadowColor, alpha = pressProgress()) },

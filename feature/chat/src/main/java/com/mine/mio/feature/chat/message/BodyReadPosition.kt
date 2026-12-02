@@ -8,7 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Density
@@ -72,7 +72,9 @@ internal fun Modifier.trackReadBlock(index: Int): Modifier {
     val width = LocalConfiguration.current.screenWidthDp
     val key = ReadBlockKey(part.message, part.part, index)
     DisposableEffect(positions, key) { onDispose { positions.remove(key) } }
-    return onGloballyPositioned { positions.place(key, it, width, density) }
+    // onPlaced 仅在布局落位时登记活 LayoutCoordinates 引用，纯滚动平移不触发全局位置遍历；
+    // 真实视口坐标在停稳/离场 capture() 时按需懒查。
+    return onPlaced { positions.place(key, it, width, density) }
 }
 
 internal val LocalReadBodySlice = compositionLocalOf<ReadBodySlice?> { null }

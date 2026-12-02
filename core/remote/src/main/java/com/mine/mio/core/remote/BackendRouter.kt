@@ -44,6 +44,7 @@ import com.mine.mio.core.domain.repository.ToolDescriptionRepository
 import com.mine.mio.core.domain.repository.ToolSettingsRepository
 import com.mine.mio.core.domain.repository.TtsRepository
 import com.mine.mio.core.domain.repository.UsageStatsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.repository.VideoProfileRepository
 import com.mine.mio.core.domain.repository.VoiceProfilesRepository
 import com.mine.mio.core.domain.repository.WebSearchRepository
@@ -59,9 +60,16 @@ import com.mine.mio.core.domain.session.RuntimeTimelineUpdates
 import com.mine.mio.core.domain.session.SessionLifecycleCommands
 import com.mine.mio.core.domain.session.SessionLogSource
 import com.mine.mio.core.domain.session.SessionSendCommands
+import com.mine.mio.core.domain.tool.BackgroundJobCenter
+import com.mine.mio.core.domain.tool.McpOAuthCoordinator
+import com.mine.mio.core.domain.tool.McpToolRegistry
+import com.mine.mio.core.domain.tool.PermissionEnvironmentSource
 import com.mine.mio.core.domain.tool.PluginRuntimeStatusProvider
 import com.mine.mio.core.domain.tool.SessionPermissions
 import com.mine.mio.core.domain.tool.SessionTodoSource
+import com.mine.mio.core.domain.tool.ToolCatalog
+import com.mine.mio.core.domain.tool.VercelGateway
+import com.mine.mio.core.domain.workspace.WorkspaceSourcesInspector
 import com.mine.mio.core.plugin.PluginStore
 import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerInfoResponse
@@ -146,6 +154,14 @@ data class BackendHandle(
     val comfyProfileTest: ComfyProfileTest,
     val comfyImageJobs: ComfyImageJobs,
     val videoGeneration: VideoGenerationService,
+    val backgroundJobs: BackgroundJobCenter = NoopBackgroundJobCenter,
+    val userProfile: UserProfileRepository = NoopUserProfileRepository,
+    val toolCatalog: ToolCatalog = NoopToolCatalog,
+    val vercelGateway: VercelGateway = NoopVercelGateway,
+    val mcpToolRegistry: McpToolRegistry = NoopMcpToolRegistry,
+    val mcpOAuth: McpOAuthCoordinator = McpOAuthCoordinator.Noop,
+    val permissionEnvironments: PermissionEnvironmentSource = NoopPermissionEnvironmentSource,
+    val workspaceSources: WorkspaceSourcesInspector = NoopWorkspaceSourcesInspector,
     val onClose: () -> Unit = {},
 ) : AutoCloseable {
     override fun close() = onClose()
@@ -288,35 +304,37 @@ class BackendRouter(
         }
     }
 
-    suspend fun switchToRemote(profile: ServerNodeProfile): Result<ActiveBackendState> = switchMutex.withLock {
-        if (profile.isLocal) return@withLock switchToLocal()
-        val prevState = _state.value
-        _state.value = prevState.copy(status = BackendStatus.CONNECTING, errorMessage = null)
-        val probeResult = probe(profile)
-        val info = probeResult.getOrElse { err ->
-            _state.value = prevState.copy(errorMessage = err.message ?: "无法连接远端服务器")
-            return@withLock Result.failure(err)
+    suspend fun switchToRemote(profile: ServerNodeProfile): Result<ActiveBackendState> {
+        if (profile.isLocal) return switchToLocal()
+        return switchMutex.withLock {
+            val prevState = _state.value
+            _state.value = prevState.copy(status = BackendStatus.CONNECTING, errorMessage = null)
+            val probeResult = probe(profile)
+            val info = probeResult.getOrElse { err ->
+                _state.value = prevState.copy(errorMessage = err.message ?: "无法连接远端服务器")
+                return@withLock Result.failure(err)
+            }
+            val enrichedProfile = profile.copy(
+                lastNodeId = info.nodeId,
+                lastOsName = info.osName,
+                lastCapabilities = info.capabilities,
+            )
+            val newRemote = createRemoteBackend(enrichedProfile)
+            val previous = _activeRemote.value
+            _activeRemote.value = newRemote
+            val next = ActiveBackendState(
+                profile = enrichedProfile,
+                status = BackendStatus.CONNECTED,
+                remoteInfo = info,
+                errorMessage = null,
+            )
+            _state.value = next
+            nodeStore.upsert(enrichedProfile)
+            nodeStore.setActiveNodeId(enrichedProfile.id)
+            if (previous != null) runCatching { previous.close() }
+            runCatching { onBackendSwitched(next) }
+            Result.success(next)
         }
-        val enrichedProfile = profile.copy(
-            lastNodeId = info.nodeId,
-            lastOsName = info.osName,
-            lastCapabilities = info.capabilities,
-        )
-        val newRemote = createRemoteBackend(enrichedProfile)
-        val previous = _activeRemote.value
-        _activeRemote.value = newRemote
-        val next = ActiveBackendState(
-            profile = enrichedProfile,
-            status = BackendStatus.CONNECTED,
-            remoteInfo = info,
-            errorMessage = null,
-        )
-        _state.value = next
-        nodeStore.upsert(enrichedProfile)
-        nodeStore.setActiveNodeId(enrichedProfile.id)
-        if (previous != null) runCatching { previous.close() }
-        runCatching { onBackendSwitched(next) }
-        Result.success(next)
     }
 
     private suspend fun createRemoteBackend(profile: ServerNodeProfile): BackendHandle {
@@ -335,9 +353,18 @@ class BackendRouter(
         val stream = ServerEventStream(client)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val sessionHub = RemoteSessionHub(client, stream)
+        val safeNodeDir = profile.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val mediaCache = File(cacheRoot, "remote-media/$safeNodeDir")
+        val nodeFilesCache = File(cacheRoot, "remote-files/$safeNodeDir")
+        val workEnvFilesCache = File(cacheRoot, "remote-workenv/$safeNodeDir")
+        val pluginUiCache = File(cacheRoot, "remote-plugin-ui/$safeNodeDir")
+        val videoCache = File(cacheRoot, "remote-videos/$safeNodeDir")
+        val avatarCache = File(cacheRoot, "remote-avatars/$safeNodeDir")
+        val assistantAssetsCache = File(cacheRoot, "remote-assistant-assets/$safeNodeDir")
+        val remoteMedia = RemoteMediaRepository(client, stream, mediaCache)
         val providers = RemoteProviderRepository(client, stream)
         val models = RemoteModelRepository(client, stream)
-        val assistants = RemoteAssistantRepository(client, stream)
+        val assistants = RemoteAssistantRepository(client, stream, assistantAssetsCache)
         val sessions = RemoteSessionRepository(client, stream)
         val config = RemoteConfigRepository(client, stream)
         val selection = RemoteSelectionStore(client, stream)
@@ -359,12 +386,12 @@ class BackendRouter(
         val videoProfiles = RemoteVideoProfileRepository(client, stream)
         val comfyImageJobs = RemoteComfyImageJobs(client, stream)
         val usageStats = RemoteUsageStatsRepository(client, stream)
-        val safeNodeDir = profile.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-        val mediaCache = File(cacheRoot, "remote-media/$safeNodeDir")
-        val nodeFilesCache = File(cacheRoot, "remote-files/$safeNodeDir")
-        val workEnvFilesCache = File(cacheRoot, "remote-workenv/$safeNodeDir")
-        val pluginUiCache = File(cacheRoot, "remote-plugin-ui/$safeNodeDir")
-        val videoCache = File(cacheRoot, "remote-videos/$safeNodeDir")
+        val backgroundJobs = RemoteBackgroundJobCenter(client, stream, scope)
+        val agentPresentation = RemoteAgentPresentation(client, stream, sessionHub, scope)
+        val toolCatalog = RemoteToolCatalog(client, stream, scope)
+        val mcpToolRegistry = RemoteMcpToolRegistry(client, stream, scope)
+        val mcpOAuth = RemoteMcpOAuthCoordinator(client, stream, scope)
+        val userProfile = RemoteUserProfileRepository(client, stream, avatarCache)
         val videoGeneration = RemoteVideoGenerationService(client, stream, videoCache)
         if (prewarmNow) {
             // 后台异步预热高频列表与全局配置：用户随后进页直接 0ms 命中热缓存，消除网络延迟闪烁
@@ -392,6 +419,12 @@ class BackendRouter(
                 comfyImageJobs.jobsFlow,
                 videoGeneration.tasksFlow,
                 usageStats.statsFlow,
+                backgroundJobs.jobsFlow,
+                agentPresentation.activeAutomationRunsFlow,
+                userProfile.profileFlow,
+                toolCatalog.toolsFlow,
+                mcpToolRegistry.snapshotFlow,
+                mcpOAuth.stateFlow,
             ).filterIsInstance<RemoteCachedFlow<*>>().forEach { it.prewarm() }
         }
         return BackendHandle(
@@ -405,12 +438,12 @@ class BackendRouter(
             config = config,
             selection = selection,
             sessionFork = RemoteSessionForkRepository(client),
-            sessionSend = RemoteSessionSendCommands(client),
+            sessionSend = RemoteSessionSendCommands(client, remoteMedia),
             sessionLifecycle = RemoteSessionLifecycleCommands(client),
-            agentCommands = RemoteAgentCommands(client, scope, sessionHub),
+            agentCommands = RemoteAgentCommands(client, scope, sessionHub, remoteMedia),
             agentQueries = RemoteAgentQueries(client),
             agentInteractions = RemoteAgentInteractions(client, sessionHub),
-            agentPresentation = RemoteAgentPresentation(stream, sessionHub),
+            agentPresentation = agentPresentation,
             timelineUpdates = RemoteRuntimeTimelineUpdates(stream, sessionHub),
             sessionPermissions = RemoteSessionPermissions(client, scope, sessionHub),
             todos = RemoteSessionTodoSource(sessionHub),
@@ -430,7 +463,7 @@ class BackendRouter(
             automations = automations,
             manualAutomation = RemoteManualAutomation(client),
             automationResultNotices = RemoteAutomationResultNotices(stream),
-            media = RemoteMediaRepository(client, stream, mediaCache),
+            media = remoteMedia,
             usageStats = usageStats,
             storageStats = RemoteStorageStatsRepository(client, stream),
             remoteModels = RemoteRemoteModelRepository(client),
@@ -460,6 +493,14 @@ class BackendRouter(
             comfyProfileTest = RemoteComfyProfileTest(client),
             comfyImageJobs = comfyImageJobs,
             videoGeneration = videoGeneration,
+            backgroundJobs = backgroundJobs,
+            userProfile = userProfile,
+            toolCatalog = toolCatalog,
+            vercelGateway = RemoteVercelGateway(client),
+            mcpToolRegistry = mcpToolRegistry,
+            mcpOAuth = mcpOAuth,
+            permissionEnvironments = RemotePermissionEnvironmentSource(client, stream),
+            workspaceSources = RemoteWorkspaceSourcesInspector(client),
             onClose = {
                 stream.close()
                 scope.cancel()

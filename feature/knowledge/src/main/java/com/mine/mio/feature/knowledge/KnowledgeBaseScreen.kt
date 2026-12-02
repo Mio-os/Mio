@@ -110,14 +110,11 @@ private fun KnowledgeBaseList(
     onKnowledgeBaseClick: (KnowledgeBase) -> Unit,
     onMoreClick: (KnowledgeSummary) -> Unit,
 ) {
-    if (!loaded) {
-        com.mine.mio.core.designsystem.component.EntityCardSkeletonList()
-    } else if (summaries.isEmpty()) {
-        EmptyStateHint(
-            text = stringResource(R.string.knowledge_empty),
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
+    com.mine.mio.core.designsystem.component.LoadableListContent(
+        loaded = loaded,
+        isEmpty = summaries.isEmpty(),
+        emptyText = stringResource(R.string.knowledge_empty),
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
             summaries.forEach { summary ->
                 EntityCard(

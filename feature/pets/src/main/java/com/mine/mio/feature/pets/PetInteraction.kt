@@ -18,8 +18,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -52,10 +54,12 @@ internal class PetInteraction(
         profiles, scope,
     )
     private val playback = TtsPlaybackController(
-        profiles, speech, MediaPlayerSegmentPlayer(), scope, measureVolume = true,
+        profiles, speech, MediaPlayerSegmentPlayer(), scope, measureVolume = false,
     )
 
-    internal val volume: Float get() = playback.volume
+    private val _outcomes = MutableSharedFlow<PetOutcomeNotice>(extraBufferCapacity = 8)
+    internal val outcomes = _outcomes.asSharedFlow()
+
     private val currentSession = combine(catalog, processSessions.sessions) { data, index ->
         data.binding?.let { it.sessionId ?: index[it.assistantId] }
     }.distinctUntilChanged()
@@ -112,9 +116,9 @@ internal class PetInteraction(
         controls.update { it.copy(drafts = it.drafts + (binding to text), error = null, submitted = null) }
     }
 
-    internal fun onSend() {
+    internal fun onSend(onSent: () -> Unit = {}) {
         val binding = catalog.value.binding ?: return
-        sendTask(binding, controls.value.drafts[binding].orEmpty(), consumeDraft = true) {}
+        sendTask(binding, controls.value.drafts[binding].orEmpty(), consumeDraft = true, onSent = onSent)
     }
 
     internal fun sendVoice(draft: PetVoiceDraft, onSent: () -> Unit) {
@@ -152,8 +156,10 @@ internal class PetInteraction(
     private fun onAccepted(binding: PetBinding, draft: String?, sent: SendChatResult.Accepted) {
         processSessions.accepted(binding, sent.sessionId)
         controls.update {
-            it.copy(drafts = if (draft != null) afterPetSend(it.drafts, binding, draft) else it.drafts,
-                submitted = PetSubmission(binding, sent.runId, sent.queued))
+            it.copy(
+                drafts = if (draft != null) afterPetSend(it.drafts, binding, draft) else it.drafts,
+                submitted = PetSubmission(binding, sent.runId, sent.queued),
+            )
         }
         scope.launch { onTerminal(sent.runId, binding, sent.sessionId) }
     }
@@ -163,10 +169,17 @@ internal class PetInteraction(
             val run = tasks.await(runId) ?: return
             if (!isCurrent(binding, sessionId)) return
             controls.update { it.copy(unread = binding) }
-            if (run.state != AgentRunView.State.COMPLETED) return
+            if (run.state != AgentRunView.State.COMPLETED) {
+                _outcomes.tryEmit(PetOutcomeNotice(runId, success = false, summary = run.failureCode ?: "任务未完成"))
+                return
+            }
+            val reply = run.resultMessageId?.let { tasks.reply(it) }
+            if (!isCurrent(binding, sessionId)) return
+            val preview = reply?.text?.trim()?.replace(Regex("\\s+"), " ")?.take(MaxOutcomePreviewChars)
+            _outcomes.tryEmit(PetOutcomeNotice(runId, success = true, summary = preview))
+
             val target = automaticVoice?.takeIf { it.binding == binding } ?: return
-            val reply = run.resultMessageId?.let { tasks.reply(it) } ?: return
-            if (!isCurrent(binding, sessionId) || automaticVoice != target) return
+            if (reply == null || automaticVoice != target) return
             if (recordedReplies.add(reply.id)) {
                 if (recordedReplies.size > MaxRememberedReplies) recordedReplies.remove(recordedReplies.first())
                 autoReplies.addLast(reply)
@@ -237,16 +250,14 @@ internal class PetInteraction(
         MineLog.w("Pets", label, e)
         onError(e.message?.let { "$label · $it" } ?: label)
     }
-
 }
 
 private data class PetAutomaticVoice(val binding: PetBinding, val profile: VoiceProfile)
 
 private const val MaxRecordingMillis = 60_000L
 private const val MaxRememberedReplies = 64
+private const val MaxOutcomePreviewChars = 48
 
 internal fun afterPetSend(
     drafts: Map<PetBinding, String>, binding: PetBinding, sent: String,
-): Map<PetBinding, String> {
-    return if (drafts[binding] == sent) drafts - binding else drafts
-}
+): Map<PetBinding, String> = if (drafts[binding] == sent) drafts - binding else drafts

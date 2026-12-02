@@ -61,6 +61,11 @@ internal fun SettingsFeatureGroup(
     onWorkEnvClick: () -> Unit,
     onAutomationClick: () -> Unit = {},
     onPermissionsClick: () -> Unit = {},
+    showKnowledge: Boolean = true,
+    showSkills: Boolean = true,
+    showMemory: Boolean = true,
+    showAutomation: Boolean = true,
+    showWorkEnv: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_feature)) }) {
@@ -71,36 +76,46 @@ internal fun SettingsFeatureGroup(
             headlineRes = R.string.settings_tools_hub,
             supportingRes = R.string.settings_tools_hub_desc,
         )
-        settingsEntryItem(
-            onClick = onKnowledgeClick,
-            icon = AppIcons.Settings_Knowledge,
-            headlineRes = R.string.settings_knowledge,
-            supportingRes = R.string.settings_knowledge_desc,
-        )
-        settingsEntryItem(
-            onClick = onSkillClick,
-            icon = AppIcons.Settings_Skill,
-            headlineRes = R.string.settings_skill,
-            supportingRes = R.string.settings_skill_desc,
-        )
-        settingsEntryItem(
-            onClick = onMemoryClick,
-            icon = AppIcons.Settings_Memory,
-            headlineRes = R.string.settings_memory,
-            supportingRes = R.string.settings_memory_desc,
-        )
-        settingsEntryItem(
-            onClick = onAutomationClick,
-            icon = AppIcons.Agent,
-            headlineRes = R.string.settings_automation_flow,
-            supportingRes = R.string.settings_automation_flow_desc,
-        )
-        settingsEntryItem(
-            onClick = onWorkEnvClick,
-            icon = AppIcons.Settings_WorkEnv,
-            headlineRes = R.string.settings_workenv,
-            supportingRes = R.string.settings_workenv_desc,
-        )
+        if (showKnowledge) {
+            settingsEntryItem(
+                onClick = onKnowledgeClick,
+                icon = AppIcons.Settings_Knowledge,
+                headlineRes = R.string.settings_knowledge,
+                supportingRes = R.string.settings_knowledge_desc,
+            )
+        }
+        if (showSkills) {
+            settingsEntryItem(
+                onClick = onSkillClick,
+                icon = AppIcons.Settings_Skill,
+                headlineRes = R.string.settings_skill,
+                supportingRes = R.string.settings_skill_desc,
+            )
+        }
+        if (showMemory) {
+            settingsEntryItem(
+                onClick = onMemoryClick,
+                icon = AppIcons.Settings_Memory,
+                headlineRes = R.string.settings_memory,
+                supportingRes = R.string.settings_memory_desc,
+            )
+        }
+        if (showAutomation) {
+            settingsEntryItem(
+                onClick = onAutomationClick,
+                icon = AppIcons.Agent,
+                headlineRes = R.string.settings_automation_flow,
+                supportingRes = R.string.settings_automation_flow_desc,
+            )
+        }
+        if (showWorkEnv) {
+            settingsEntryItem(
+                onClick = onWorkEnvClick,
+                icon = AppIcons.Settings_WorkEnv,
+                headlineRes = R.string.settings_workenv,
+                supportingRes = R.string.settings_workenv_desc,
+            )
+        }
         settingsEntryItem(
             onClick = onPermissionsClick,
             icon = AppIcons.Chat_Permission,

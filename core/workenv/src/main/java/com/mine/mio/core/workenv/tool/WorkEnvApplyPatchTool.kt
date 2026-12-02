@@ -75,7 +75,7 @@ class WorkEnvApplyPatchTool(
                                 ctx.checkNotStale(call.sessionId, target, op.path)?.let { return@run err(it) }
                             }
                         }
-                        val result = PatchApplier.apply(patchText) { rawPath ->
+                        val result = PatchApplier.apply(patchText, ctx.engine.privilegedFileBridge) { rawPath ->
                             ctx.resolvePath(root, rawPath)
                         }
                         for (change in result.changes) {

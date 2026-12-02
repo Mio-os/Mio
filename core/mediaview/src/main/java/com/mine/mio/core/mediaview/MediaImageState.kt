@@ -2,10 +2,12 @@ package com.mine.mio.core.mediaview
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntSize
 import coil3.ImageLoader
@@ -38,16 +40,17 @@ fun rememberMediaImageDeleted(repository: MediaRepository, reference: String): B
 @Composable
 fun rememberMediaImage(repository: MediaRepository, reference: String, revision: Int = 0): MediaImageState {
     val removed = rememberMediaImageDeleted(repository, reference)
-    val state by produceState(MediaImageState(), repository, reference, revision, removed) {
-        if (removed) return@produceState
+    // 状态按 (repository, reference) 持有：revision 刷新期间保留已有 source，真正避免整图与底栏模糊背景闪断一帧。
+    var state by remember(repository, reference) { mutableStateOf(MediaImageState()) }
+    LaunchedEffect(repository, reference, revision, removed) {
+        if (removed) return@LaunchedEffect
         try {
             val info = repository.imageInfo(reference)
             if (info.deleted) {
-                value = MediaImageState(info = info, deleted = true)
-                return@produceState
+                state = MediaImageState(info = info, deleted = true)
+                return@LaunchedEffect
             }
-            // 刷新元数据期间保留已有 source，避免整图与底栏模糊背景闪断一帧。
-            value = value.copy(info = info, failed = false, deleted = false)
+            state = state.copy(info = info, failed = false, deleted = false)
             val remote = info.localFile == null && (info.hasCloudObject || info.sourceUrl != null)
             if (remote && info.size == null) {
                 // First use of a cloud-only image records the original dimensions, independent of thumbnail sampling.
@@ -61,18 +64,18 @@ fun rememberMediaImage(repository: MediaRepository, reference: String, revision:
                     null
                 }
                 if (local != null) {
-                    value = MediaImageState(repository.imageInfo(reference), local)
-                    return@produceState
+                    state = MediaImageState(repository.imageInfo(reference), local)
+                    return@LaunchedEffect
                 }
             }
             val source = info.localFile ?: repository.previewUrl(reference)
-            value = MediaImageState(if (remote && info.hasCloudObject) repository.imageInfo(reference) else info, source)
+            state = MediaImageState(if (remote && info.hasCloudObject) repository.imageInfo(reference) else info, source)
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: MediaImageDeleted) {
-            value = MediaImageState(deleted = true)
+            state = MediaImageState(deleted = true)
         } catch (_: Exception) {
-            value = value.copy(failed = true, source = null)
+            state = state.copy(failed = true, source = null)
         }
     }
     return if (removed) MediaImageState(deleted = true) else state

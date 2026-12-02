@@ -1,7 +1,10 @@
 package com.mine.mio
 
+import android.app.UiModeManager
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -23,7 +26,9 @@ import kotlinx.coroutines.launch
 import com.mine.mio.core.browser.BrowserSession
 import com.mine.mio.core.domain.repository.ClientActivityRepository
 import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.designsystem.component.LocalColdStartReady
 import com.mine.mio.core.designsystem.component.LocalPageLayoutMode
+import java.util.concurrent.atomic.AtomicBoolean
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
 import com.mine.mio.feature.chat.ChatSessionNavigator
@@ -44,10 +49,19 @@ class MainActivity : ComponentActivity() {
 
     // 通知深链待办会话 id（mio://chat/{sid}）：交导航壳消费后置空；读写全在主线程
     private val deepLinkSessionId = mutableStateOf<String?>(null)
+    private val coldStartReady = AtomicBoolean(false)
+    private val coldStartReadyState = mutableStateOf(false)
+    private val fullyDrawnReported = AtomicBoolean(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // 启动屏交接（必须先于 super.onCreate）：首帧就绪立即移除占位，零渐隐直接进入应用
-        installSplashScreen().setOnExitAnimationListener { splashViewProvider ->
+        // 启动屏交接（必须先于 super.onCreate）：保持启动屏直到首内容帧就绪（硬上限 600ms 防阻塞），
+        // 避免冷启动前 1–2 帧露出空白聊天底再闪出内容；就绪后零渐隐直接切入内容帧。
+        val splashDeadline = SystemClock.uptimeMillis() + COLD_START_SPLASH_MAX_MS
+        val splashScreen = installSplashScreen()
+        splashScreen.setKeepOnScreenCondition {
+            !coldStartReady.get() && SystemClock.uptimeMillis() < splashDeadline
+        }
+        splashScreen.setOnExitAnimationListener { splashViewProvider ->
             splashViewProvider.remove()
         }
         enableEdgeToEdge()
@@ -59,6 +73,10 @@ class MainActivity : ComponentActivity() {
         val crashStore: CrashReportStore = koin.get(CrashReportStore::class)
         // 上次会话崩溃收场 → 本次启动进崩溃兜底页；清标记 recreate 后回正常导航
         val showCrashFallback = crashStore.hasCrashMarker()
+        if (showCrashFallback) {
+            coldStartReady.set(true)
+            coldStartReadyState.value = true
+        }
         setContent {
             // initialValue = 同步镜像快照：首帧即真主题，不闪切
             val themeSettings by settingsRepository.themeSettings.collectAsStateWithLifecycle(
@@ -68,6 +86,18 @@ class MainActivity : ComponentActivity() {
                 ColorMode.System -> isSystemInDarkTheme()
                 ColorMode.Light -> false
                 ColorMode.Dark -> true
+            }
+            // Android 12+（API 31+）应用级深浅色同步：通知系统按 Mio 自身设置渲染下次冷启动的黑白动态启动屏；
+            // AndroidManifest 已声明 configChanges="uiMode"，切换时不重建 Activity、保留 360ms 配色渐变。
+            LaunchedEffect(themeSettings.colorMode) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val target = when (themeSettings.colorMode) {
+                        ColorMode.Dark -> UiModeManager.MODE_NIGHT_YES
+                        ColorMode.Light -> UiModeManager.MODE_NIGHT_NO
+                        ColorMode.System -> UiModeManager.MODE_NIGHT_AUTO
+                    }
+                    getSystemService(UiModeManager::class.java)?.setApplicationNightMode(target)
+                }
             }
             // 状态栏/导航条图标黑白跟随「应用内」深浅色；SideEffect 随重组实时翻转，切色即生效
             val window = window
@@ -88,15 +118,29 @@ class MainActivity : ComponentActivity() {
                 customThemes = themeSettings.customThemes,
                 scrollBounce = effectSettings.scrollBounce,
             ) {
-                // 根层注入：全局页面材质（纯色 / 质感 / 玻璃）与公共骨架导航样式（简洁 / 进阶）
+                // 根层注入：全局页面材质（纯色 / 质感 / 玻璃）、公共骨架导航样式与冷启动首帧就绪回调
+                val markColdStartReady = remember {
+                    {
+                        if (coldStartReady.compareAndSet(false, true)) {
+                            coldStartReadyState.value = true
+                        }
+                    }
+                }
                 CompositionLocalProvider(
                     LocalSurfaceEngine provides rememberSurfaceEngine(effectSettings.surfaceStyleMode),
                     LocalPageLayoutMode provides effectSettings.pageLayoutMode,
+                    LocalColdStartReady provides markColdStartReady,
                 ) {
-                    // TTFD 信号：首内容帧提交后再报 reportFullyDrawn，全程只报一次
-                    LaunchedEffect(Unit) {
+                    // TTFD 官方对齐：等冷启首内容帧就绪（或 600ms 兜底）并提交后再报 reportFullyDrawn，同时释放后台杂活闸门
+                    LaunchedEffect(coldStartReadyState.value) {
+                        if (!coldStartReadyState.value) {
+                            kotlinx.coroutines.delay(COLD_START_SPLASH_MAX_MS)
+                        }
                         withFrameNanos { }
-                        reportFullyDrawn()
+                        if (fullyDrawnReported.compareAndSet(false, true)) {
+                            reportFullyDrawn()
+                            (application as? MioApp)?.notifyFirstFrameDrawn()
+                        }
                     }
                     // 提示条全局单宿主（详见 AppSnackbarRoot）；形态浮层宿主已下沉至页面级 NavEntry（NavForegroundDecorator）
                     AppSnackbarRoot {
@@ -178,5 +222,9 @@ class MainActivity : ComponentActivity() {
         }
         if (data.scheme != ChatSessionNavigator.SCHEME || data.host != ChatSessionNavigator.HOST) return
         deepLinkSessionId.value = data.lastPathSegment?.takeIf { it.isNotBlank() } ?: return
+    }
+
+    companion object {
+        private const val COLD_START_SPLASH_MAX_MS = 600L
     }
 }

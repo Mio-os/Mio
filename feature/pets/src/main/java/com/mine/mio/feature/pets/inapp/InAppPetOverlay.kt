@@ -11,8 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -21,8 +19,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.feature.pets.PetInteraction
 import com.mine.mio.feature.pets.PetTaskTraceReader
-import com.mine.mio.feature.pets.model.PetEnvelope
-import com.mine.mio.feature.pets.model.PetHostTextureView
+import com.mine.mio.core.pets.engine.PetWindowSize
 import com.mine.mio.feature.pets.overlay.PetOverlayController
 import com.mine.mio.feature.pets.overlay.PetShortcut
 import com.mine.mio.feature.pets.overlay.badge
@@ -33,15 +30,14 @@ import org.koin.compose.koinInject
 
 /**
  * 应用内最高级图层桌宠容器：
- * - 包裹应用导航壳 [content]，以父层 PointerEventPass.Initial 无感采集注视坐标，不拦截下层触摸；
- * - 桌宠绘制在 [content] 之上，透明留白通过轮廓命中同步放行给下层页面。
+ * - 包裹应用导航壳 [content]，桌宠绘制在顶层；
+ * - 透明区域按像素 alpha 实时放行触摸给下层页面。
  */
 @Composable
 fun InAppPetHost(content: @Composable () -> Unit) {
     val runtime = koinInject<PetRuntime>()
     val renderState by runtime.renderState.collectAsStateWithLifecycle()
-    val fit = renderState.windowFit
-    val visible = renderState.inAppMounted && fit != null
+    val size = renderState.windowSize
     var rootOrigin by remember { mutableStateOf(IntOffset.Zero) }
     val rootView = LocalView.current
     val screenPos = remember { IntArray(2) }
@@ -53,24 +49,11 @@ fun InAppPetHost(content: @Composable () -> Unit) {
                 rootView.getLocationOnScreen(screenPos)
                 val next = IntOffset(screenPos[0], screenPos[1])
                 if (next != rootOrigin) rootOrigin = next
-            }
-            .pointerInput(visible, rootOrigin) {
-                if (!visible) return@pointerInput
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.type == PointerEventType.Press || event.type == PointerEventType.Move) {
-                            event.changes.firstOrNull()?.position?.let { pos ->
-                                runtime.lookAtScreenPoint(rootOrigin.x + pos.x, rootOrigin.y + pos.y)
-                            }
-                        }
-                    }
-                }
             },
     ) {
         content()
-        if (visible && fit != null) {
-            InAppPetLayer(runtime, renderState, fit, rootOrigin)
+        if (renderState.inAppMounted && size != null) {
+            InAppPetLayer(runtime, renderState, size, rootOrigin)
         }
     }
 }
@@ -79,7 +62,7 @@ fun InAppPetHost(content: @Composable () -> Unit) {
 private fun InAppPetLayer(
     runtime: PetRuntime,
     renderState: PetHostRenderState,
-    fit: PetEnvelope.WindowFit,
+    windowSize: PetWindowSize,
     rootOrigin: IntOffset,
 ) {
     val controller = koinInject<PetOverlayController>()
@@ -90,14 +73,12 @@ private fun InAppPetLayer(
     val configuration = LocalConfiguration.current
 
     var panel by remember { mutableStateOf(InAppPetPanel.Closed) }
-    var textureRef by remember { mutableStateOf<PetHostTextureView?>(null) }
 
     LaunchedEffect(configuration.orientation, configuration.screenWidthDp, configuration.screenHeightDp) {
         runtime.refreshDisplayMetrics()
     }
     LaunchedEffect(renderState.targetHost) {
-        if (renderState.targetHost == PetHostMode.InApp) textureRef?.ensureAttached()
-        else panel = InAppPetPanel.Closed
+        if (renderState.targetHost != PetHostMode.InApp) panel = InAppPetPanel.Closed
     }
     BackHandler(enabled = panel != InAppPetPanel.Closed) { panel = InAppPetPanel.Closed }
 
@@ -112,42 +93,52 @@ private fun InAppPetLayer(
         runtime = runtime,
         windowX = renderState.windowX,
         windowY = renderState.windowY,
-        widthPx = fit.width,
-        heightPx = fit.height,
+        widthPx = windowSize.width,
+        heightPx = windowSize.height,
         origin = rootOrigin,
-        onViewBound = { textureRef = it },
         onDragStart = { panel = InAppPetPanel.Closed },
-        onTapPet = { panel = if (panel == InAppPetPanel.Closed) InAppPetPanel.Menu else InAppPetPanel.Closed },
+        onTapPet = {
+            if (panel != InAppPetPanel.Closed) panel = InAppPetPanel.Closed
+            runtime.triggerRandomInteraction()
+        },
+        onLongPressPet = {
+            panel = if (panel == InAppPetPanel.Menu) InAppPetPanel.Closed else InAppPetPanel.Menu
+        },
     )
-    anchor?.let { at ->
-        InAppStatusBadge(at, rootOrigin, uiState.badge())
+    anchor?.let { currentAnchor ->
+        val badgeState = uiState.badge(renderState.bubble)
+        InAppStatusBadge(currentAnchor, rootOrigin, badgeState) {
+            runtime.dismissBubble()
+            if (badgeState.bubbleClickable) {
+                interaction.markTasksRead()
+                panel = InAppPetPanel.Tasks
+            }
+        }
+        val availableClips = remember(renderState.revision) { runtime.availableClips() }
         InAppPetControls(
             panel = panel,
-            anchor = at,
+            anchor = currentAnchor,
             origin = rootOrigin,
             uiState = uiState,
             interaction = interaction,
             traces = traces,
-            onSelectShortcut = { panel = handleShortcut(it, interaction, controller) },
+            availableClips = availableClips,
+            onSelectShortcut = { shortcut ->
+                when (shortcut) {
+                    PetShortcut.Input -> panel = InAppPetPanel.Input
+                    PetShortcut.Voice -> panel = InAppPetPanel.Voice
+                    PetShortcut.Actions -> {
+                        panel = if (panel == InAppPetPanel.Actions) InAppPetPanel.Menu else InAppPetPanel.Actions
+                    }
+                    PetShortcut.Stop -> {
+                        panel = InAppPetPanel.Closed
+                        controller.stop()
+                    }
+                }
+            },
+            onPlayClip = runtime::playAction,
             onOpenVoice = { panel = InAppPetPanel.Voice },
             onDismiss = { panel = InAppPetPanel.Closed },
         )
-    }
-}
-
-private fun handleShortcut(
-    shortcut: PetShortcut,
-    interaction: PetInteraction,
-    controller: PetOverlayController,
-): InAppPetPanel = when (shortcut) {
-    PetShortcut.Input -> InAppPetPanel.Input
-    PetShortcut.Voice -> InAppPetPanel.Voice
-    PetShortcut.Tasks -> {
-        interaction.markTasksRead()
-        InAppPetPanel.Tasks
-    }
-    PetShortcut.Stop -> {
-        controller.stop()
-        InAppPetPanel.Closed
     }
 }

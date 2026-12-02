@@ -1,6 +1,7 @@
 package com.mine.mio.core.mobile.di
 
 import com.mine.mio.core.domain.repository.MobileStatusRepository
+import com.mine.mio.core.domain.workenv.AdbShellExecutor
 import com.mine.mio.core.mobile.MobileAdb
 import com.mine.mio.core.mobile.MobileBridge
 import com.mine.mio.core.mobile.MobileCapture
@@ -14,5 +15,6 @@ val mobileModule = module {
     single { MobileBridge(androidContext()) }
     single { MobileCapture() }
     single { MobileAdb(androidContext()) }
+    single<AdbShellExecutor> { get<MobileAdb>() }
     single<MobileStatusRepository> { MobileStatusRepositoryImpl(get(), get(), get()) }
 }

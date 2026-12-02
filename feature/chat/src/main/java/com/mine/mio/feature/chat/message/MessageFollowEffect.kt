@@ -7,20 +7,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import com.mine.mio.core.model.log.ProbeGate
 
-private data class FollowFrame(
-    val layout: LazyListLayoutInfo,
-    val padding: Float,
-    val foreground: Boolean,
-    val newer: Boolean,
-    val pendingRows: Boolean,
-    val recoveringHome: Boolean,
-    val touching: Boolean,
-    val scrolling: Boolean,
-    val canFollow: Boolean,
-    val mode: FollowMode,
-    val requested: Boolean,
-    val expanding: Boolean,
-)
+private sealed interface FollowTick {
+    data object ActiveScroll : FollowTick
+    data object ActiveTouch : FollowTick
+    data class Frame(
+        val layout: LazyListLayoutInfo,
+        val padding: Float,
+        val foreground: Boolean,
+        val newer: Boolean,
+        val pendingRows: Boolean,
+        val recoveringHome: Boolean,
+        val touching: Boolean,
+        val scrolling: Boolean,
+        val canFollow: Boolean,
+        val mode: FollowMode,
+        val requested: Boolean,
+        val expanding: Boolean,
+    ) : FollowTick
+}
 
 // Permission changes wake the same controller even when no new layout or token arrives.
 @Composable
@@ -30,10 +34,36 @@ internal fun MessageFollowEffect(scroll: MessageScrollController, probeSlot: Int
     LaunchedEffect(scroll) {
         var wasScrolling = false
         snapshotFlow {
-            FollowFrame(list.layoutInfo, scroll.bottomPadding, scroll.foreground, scroll.hasNewer,
-                scroll.rowsPending, scroll.recoveringHome, scroll.touch.touching, list.isScrollInProgress,
-                scroll.canFollow, follow.mode, scroll.requestedBottom, scroll.expanding)
-        }.collect { frame ->
+            val foreground = scroll.foreground
+            val newer = scroll.hasNewer
+            val pendingRows = scroll.rowsPending
+            val recoveringHome = scroll.recoveringHome
+            val touching = scroll.touch.touching
+            val userScrolling = scroll.userScrolling
+            val scrolling = list.isScrollInProgress
+            val status = follow.status
+            // 滑动或按住期间（且非 Home 待裁决 / 非探针取证）不订阅 list.layoutInfo，
+            // 消除 120Hz 静态滑动期间每帧无意义唤醒与 FollowFrame 分配；停稳瞬间立刻恢复一次完整检查。
+            if (!ProbeGate.ON && foreground && !newer && !pendingRows && !recoveringHome &&
+                status != FollowStatus.RestoringHome && (touching || userScrolling || scrolling)
+            ) {
+                if (scrolling) FollowTick.ActiveScroll else FollowTick.ActiveTouch
+            } else {
+                FollowTick.Frame(
+                    list.layoutInfo, scroll.bottomPadding, foreground, newer,
+                    pendingRows, recoveringHome, touching, scrolling,
+                    scroll.canFollow, follow.mode, scroll.requestedBottom, scroll.expanding,
+                )
+            }
+        }.collect { tick ->
+            if (tick === FollowTick.ActiveScroll) {
+                wasScrolling = true
+                return@collect
+            }
+            if (tick === FollowTick.ActiveTouch) {
+                return@collect
+            }
+            val frame = tick as FollowTick.Frame
             if (!frame.foreground) return@collect
             if (frame.newer) {
                 ChatScrollProbe.ev("followHold", slot = probeSlot) {

@@ -9,6 +9,8 @@ enum class AutoStartJumpResult {
 // 应用已声明并使用的系统权限实时快照（只包含现有业务依赖项）。
 data class SystemPermissionSnapshot(
     val notificationAllowed: Boolean = false,
+    val promotedNotificationSupported: Boolean = false,
+    val promotedNotificationAllowed: Boolean = false,
     val batteryOptimizationIgnored: Boolean = false,
     val overlayGranted: Boolean = false,
     val allFilesGranted: Boolean = false,
@@ -27,6 +29,7 @@ data class SystemPermissionSnapshot(
 interface SystemPermissionGateway {
     fun snapshot(): SystemPermissionSnapshot
     fun openNotificationSettings()
+    fun openPromotedNotificationSettings() = openNotificationSettings()
     fun requestBatteryOptimization()
     fun openAutoStartSettings(): AutoStartJumpResult
     fun openAssociatedStartSettings(): AutoStartJumpResult

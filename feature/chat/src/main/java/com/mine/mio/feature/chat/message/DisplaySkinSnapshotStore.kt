@@ -217,7 +217,16 @@ internal class DisplaySkinSnapshotStore(
     internal companion object {
         // 新聊天虚拟期的合成会话键：条目自带全部失效指纹，换助手/换模型/编辑即自动失效重算——
         // 合成键只是一条地址不是第二真相；ChatScreen 记账侧与播种器提升侧共用。
+        // 新聊天虚拟期（sessionId=null）合成缓存键：非本机节点追加 :nodeId 后缀隔离，防止切节点串开场白缓存。
         internal const val NEW_CHAT_SESSION_KEY = "newchat"
+
+        internal fun newChatSessionKey(): String {
+            val nodeId = org.koin.core.context.GlobalContext.getOrNull()
+                ?.getOrNull<com.mine.mio.core.domain.repository.NodeFileRepository>()
+                ?.scopeNodeId
+                ?.takeIf { it.isNotBlank() && it != "local" }
+            return if (nodeId == null) NEW_CHAT_SESSION_KEY else "$NEW_CHAT_SESSION_KEY:$nodeId"
+        }
         const val TAG = "DisplaySkinSnapshotStore"
         const val SUFFIX = ".skin.json"
         const val FILE_VERSION = 1

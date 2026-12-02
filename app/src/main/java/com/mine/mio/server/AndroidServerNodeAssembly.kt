@@ -68,11 +68,11 @@ internal fun startAndroidServerKoin(appContext: Context): KoinApplication = koin
                 ) +
                     webGrabTools(androidContext()) +
                     browserTools(get(), androidContext()) +
-                    mobileTools(get(), get(), get(), File(cDir, "mobile_screenshot"))
+                    mobileTools(get(), get(), get(), File(cDir, "mobile_screenshot"), getOrNull())
             },
         ),
         androidServerPlatformModule(),
-        sharedServerServicesModule(),
+        sharedServerServicesModule { File(androidContext().filesDir, "avatars") },
     )
 }
 

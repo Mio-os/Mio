@@ -97,17 +97,17 @@ private fun FlowListBody(
     onFlowClick: (FlowGraph) -> Unit,
     onMoreClick: (FlowGraph) -> Unit,
 ) {
-    if (!loaded) {
-        com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
-            scrollable = true,
-            contentPadding = PaddingValues(top = Dimens.spacingL),
-        )
-    } else if (flows.isEmpty()) {
-        EmptyStateHint(
-            text = stringResource(R.string.flow_empty),
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
+    com.mine.mio.core.designsystem.component.LoadableListContent(
+        loaded = loaded,
+        isEmpty = flows.isEmpty(),
+        emptyText = stringResource(R.string.flow_empty),
+        skeleton = {
+            com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
+                scrollable = true,
+                contentPadding = PaddingValues(top = Dimens.spacingL),
+            )
+        },
+    ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

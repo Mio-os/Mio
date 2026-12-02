@@ -104,15 +104,46 @@ internal object TablePreparation {
 
     internal fun measureStats() = sizes.stats()
 
+    internal fun trimToFraction(fraction: Float) {
+        sizes.trimToFraction(fraction)
+        tables.trimToFraction(fraction)
+        streamingHandoff.trimToFraction(fraction)
+        nestedModels.trimToFraction(fraction)
+    }
+
+    internal fun clear() {
+        sizes.clear()
+        tables.clear()
+        streamingHandoff.clear()
+        nestedModels.clear()
+    }
+
     fun modelFor(table: DocumentBlock.Table): TableModel? {
         val ref = IdentityTableRef(table)
         nestedModels.get(ref)?.let { return it }
         return buildTableModel(table)?.also { nestedModels.put(ref, it) }
     }
 
-    fun get(model: TableModel, environment: TableEnvironment): TableGeometry? {
+    fun get(model: TableModel, environment: TableEnvironment, promoteToMain: Boolean = false): TableGeometry? {
         val key = tableKey(model, environment)
-        return tables.get(key) ?: streamingHandoff.get(key)
+        tables.get(key)?.let { return it }
+        val handoff = streamingHandoff.get(key) ?: return null
+        if (promoteToMain) tables.put(key, handoff)
+        return handoff
+    }
+
+    fun prepareSync(
+        model: TableModel,
+        environment: TableEnvironment,
+        measurer: TextMeasurer,
+        cacheable: Boolean,
+        previous: TableGeometry? = null,
+    ): TableGeometry {
+        val key = tableKey(model, environment)
+        get(model, environment, promoteToMain = cacheable)?.let { return it }
+        val built = buildGeometry(model, environment, measurer, cacheable, previous)
+        if (cacheable) tables.put(key, built) else streamingHandoff.put(key, built)
+        return built
     }
 
     suspend fun prepare(
@@ -122,7 +153,21 @@ internal object TablePreparation {
         cacheable: Boolean,
         previous: TableGeometry?,
     ): TableGeometry {
-        suspend fun build(): TableGeometry {
+        val key = tableKey(model, environment)
+        return if (cacheable) {
+            pending.get(key) { streamingHandoff.get(key) ?: buildGeometry(model, environment, measurer, cacheable, previous) }
+        } else {
+            buildGeometry(model, environment, measurer, cacheable, previous).also { streamingHandoff.put(key, it) }
+        }
+    }
+
+    private fun buildGeometry(
+        model: TableModel,
+        environment: TableEnvironment,
+        measurer: TextMeasurer,
+        cacheable: Boolean,
+        previous: TableGeometry?,
+    ): TableGeometry {
             val layoutKey = environment.layoutKey()
             val paragraphKey = environment.paragraph.key(emptyList())
             val math = environment.paragraph.math.takeIf { model.hasInlineMath }
@@ -134,7 +179,9 @@ internal object TablePreparation {
                     if (cell.isHeader) it.copy(style = it.style.copy(fontWeight = FontWeight.SemiBold)) else it
                 }
                 val key = env.key(cell.inlines)
-                val old = previous?.cells?.getOrNull(index)?.takeIf { it.source == cell && it.key == key }
+                val old = previous?.cells?.getOrNull(index)?.takeIf {
+                    it.source.isHeader == cell.isHeader && it.source.align == cell.align && it.key == key
+                }
                 if (old != null) old else {
                     val stable = cacheable || index < model.cells.size - model.columnCount
                     val text = RichInlineCache.get(key) ?: env.build(cell.inlines).also { if (stable) RichInlineCache.put(key, it) }
@@ -227,13 +274,6 @@ internal object TablePreparation {
                 math = math,
                 layoutKey = layoutKey,
             )
-        }
-        val key = tableKey(model, environment)
-        return if (cacheable) {
-            pending.get(key) { streamingHandoff.get(key) ?: build() }
-        } else {
-            build().also { streamingHandoff.put(key, it) }
-        }
     }
 }
 

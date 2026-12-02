@@ -1,5 +1,6 @@
 package com.mine.mio.core.workenv.env
 
+import com.mine.mio.core.model.AndroidPrivilegeTier
 import com.mine.mio.core.model.HostDirectoryEntry
 import com.mine.mio.core.model.HostDirectoryListing
 import com.mine.mio.core.model.HostDirectoryRoot
@@ -97,6 +98,40 @@ internal object HostDirectoryBrowser {
             )
         val (displayPath, dir) = resolved
         val parentDisplay = resolveParentDisplay(roots, displayPath, dir)
+        val bridge = engine.privilegedFileBridge
+        if ((!dir.isDirectory || !dir.canRead()) && bridge?.isActive() == true) {
+            val st = bridge.stat(displayPath)
+            val entries = runCatching {
+                bridge.listDir(displayPath, MAX_DIR_ENTRIES)
+                    .asSequence()
+                    .filter { it.isDirectory }
+                    .sortedWith(compareBy<com.mine.mio.core.model.WorkEnvFileEntry>({ it.name.startsWith(".") }, { it.name.lowercase() }))
+                    .take(MAX_DIR_ENTRIES)
+                    .map { child ->
+                        val childPath = if (displayPath == "/") "/${child.name}" else "${displayPath.trimEnd('/')}/${child.name}"
+                        HostDirectoryEntry(
+                            name = child.name,
+                            path = childPath,
+                            hasProjectInstructions = false,
+                            writable = st.writable,
+                        )
+                    }
+                    .toList()
+            }.getOrElse {
+                return HostDirectoryListing(
+                    currentPath = displayPath,
+                    parentPath = parentDisplay,
+                    canCreate = st.writable,
+                    error = "特权读取目录失败：${it.message ?: it.javaClass.simpleName}",
+                )
+            }
+            return HostDirectoryListing(
+                currentPath = displayPath,
+                parentPath = parentDisplay,
+                entries = entries,
+                canCreate = st.writable,
+            )
+        }
         val children = runCatching {
             dir.listFiles()?.asSequence()
                 ?.filter { it.isDirectory && it.canRead() }
@@ -138,10 +173,16 @@ internal object HostDirectoryBrowser {
         val targetParent = parentPath.trim().ifBlank { roots.paths.defaultCwd }
         val (parentDisplay, parentDir) = roots.paths.directory(targetParent) ?: return null
         val newDir = File(parentDir, trimmedName)
-        if (!newDir.exists() && !newDir.mkdir()) return null
-        if (!newDir.isDirectory) return null
-        val display = childDisplayPath(roots, parentDisplay, newDir) ?: return null
-        return roots.paths.directory(display)?.first
+        if (parentDir.isDirectory && parentDir.canWrite()) {
+            if (!newDir.exists() && !newDir.mkdir()) return null
+            if (!newDir.isDirectory) return null
+            val display = childDisplayPath(roots, parentDisplay, newDir) ?: return null
+            return roots.paths.directory(display)?.first
+        }
+        val bridge = engine.privilegedFileBridge?.takeIf { it.isActive() } ?: return null
+        val targetPath = if (parentDisplay == "/") "/$trimmedName" else "${parentDisplay.trimEnd('/')}/$trimmedName"
+        if (!bridge.mkdir(targetPath)) return null
+        return roots.paths.directory(targetPath)?.first
     }
 
     private fun appendHostQuickRoots(
@@ -155,6 +196,7 @@ internal object HostDirectoryBrowser {
         if (isAndroid) {
             val shared = engine.defaultSharedStorageRoot()
             val granted = engine.isHostStorageGranted()
+            val tier = engine.privilegeGateway?.effectiveTier() ?: AndroidPrivilegeTier.STANDARD
             if (shared != null) {
                 val sharedPath = HostDirectoryPathPolicy.normalizeDisplay(shared)
                 if (sharedPath != defaultPath) {
@@ -173,6 +215,36 @@ internal object HostDirectoryBrowser {
                     label = "应用私有目录",
                     path = privateDir,
                 )
+            }
+            if (tier.atLeast(AndroidPrivilegeTier.ADB)) {
+                if (shared != null) {
+                    val androidData = HostDirectoryPathPolicy.normalizeDisplay(File(shared, "Android/data"))
+                    if (list.none { it.path == androidData }) {
+                        list += HostDirectoryRoot(
+                            id = "android_data",
+                            label = "Android/data",
+                            path = androidData,
+                        )
+                    }
+                }
+                if (list.none { it.path == "/data/local/tmp" }) {
+                    list += HostDirectoryRoot(
+                        id = "android_tmp",
+                        label = "/data/local/tmp",
+                        path = "/data/local/tmp",
+                    )
+                }
+            }
+            if (tier == AndroidPrivilegeTier.ROOT) {
+                listOf(
+                    Triple("android_root", "系统根 (/)", "/"),
+                    Triple("android_data_data", "/data/data", "/data/data"),
+                    Triple("android_adb", "/data/adb", "/data/adb"),
+                ).forEach { (id, label, path) ->
+                    if (list.none { it.path == path }) {
+                        list += HostDirectoryRoot(id = id, label = label, path = path)
+                    }
+                }
             }
             return
         }

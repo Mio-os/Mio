@@ -71,7 +71,7 @@ interface AgentLoopListener {
     // 流程节点收口（内核转发 NodeEnded）。
     fun onNodeEnded(name: String) {}
 
-    // 可插拔钩子/阶段活动开始与结束（如运行干预或插件前置/后置步骤正在执行）。
+    // 可插拔钩子/阶段活动开始与结束（如插件前置/后置步骤或回合自动化正在执行）。
     fun onActivityStarted(hookId: String, stage: String, label: String) {}
 
     fun onActivityEnded(hookId: String, stage: String) {}

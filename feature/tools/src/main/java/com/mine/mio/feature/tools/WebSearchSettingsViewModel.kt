@@ -110,7 +110,7 @@ class WebSearchSettingsViewModel(
         val current = mutableState.value
         val draft = current.draft ?: return
         if (current.busy) return
-        mutableState.update { it.copy(busy = true, status = null) }
+        mutableState.update { it.copy(busy = true) }
         viewModelScope.launch {
             val status = try {
                 action(draft, current.creating)

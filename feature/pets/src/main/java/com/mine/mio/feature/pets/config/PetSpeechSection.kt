@@ -45,7 +45,6 @@ internal fun PetSpeechSection(
             selectedId = selectedId,
             onSelect = { bind(it.takeUnless { id -> id == Unbound }) },
             onDismiss = { choosing = false },
-            emptyMessage = "暂无可用 TTS，请到「设置 › 提供商 › TTS」配置",
         )
     }
 }

@@ -83,16 +83,15 @@ class PluginHostApiImpl(
         sessions.getById(sessionId)?.let(::toSessionSummary)
 
     override suspend fun createSession(input: PluginCreateSessionInput): PluginSessionSummary {
-        val assistant = input.assistantId?.takeIf { it.isNotBlank() }?.let { id ->
-            assistants.getById(id) ?: throw IllegalArgumentException("指定的助手不存在：$id")
-        } ?: assistants.assistantsNow().firstOrNull()
-            ?: throw IllegalStateException("当前没有可用助手，无法创建会话")
+        val assistantId = input.assistantId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: throw IllegalArgumentException("未绑定助手，请先选择助手")
+        val assistant = assistants.getById(assistantId)
+            ?: throw IllegalArgumentException("指定的助手不存在：$assistantId")
 
         val baseConfig = assistants.assistantConfig(assistant.id)
         val resolvedModelId = input.modelId?.trim().orEmpty()
-            .ifBlank { assistant.modelId }
-            .ifBlank { baseConfig.chatModelId }
-            .ifBlank { fallbackModelId().orEmpty() }
+            .ifBlank { assistant.modelId.trim() }
+            .ifBlank { baseConfig.chatModelId.trim() }
             .ifBlank { null }
         val now = System.currentTimeMillis()
         val created = sessions.createSession(
@@ -231,7 +230,10 @@ class PluginHostApiImpl(
         sessionId: String,
         input: PluginAgentSendInput,
     ): PluginAgentSendResult {
-        if (sessions.getById(sessionId) == null) throw IllegalArgumentException("会话不存在：$sessionId")
+        val session = sessions.getById(sessionId) ?: throw IllegalArgumentException("会话不存在：$sessionId")
+        if (session.assistantId.isBlank() || assistants.getById(session.assistantId) == null) {
+            throw IllegalStateException("会话绑定的助手已不存在，无法回复")
+        }
         val parts = buildParts(input.text, input.images)
         if (parts.isEmpty()) throw IllegalArgumentException("发送内容不能为空")
         val reserved = RunId(UUID.randomUUID().toString())

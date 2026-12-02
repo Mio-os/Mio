@@ -1,16 +1,28 @@
 package com.mine.mio.feature.pets.component
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -21,25 +33,43 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.feature.pets.PetsUiState
-import com.mine.mio.feature.pets.labelFor
 import kotlinx.coroutines.flow.first
+
+private val InputCapsuleCorner = 24.dp
+private val InputCapsuleElevation = 6.dp
+private val InputCapsuleBorderWidth = 0.5.dp
+private val InputCapsulePaddingStart = 16.dp
+private val InputCapsulePaddingEnd = 8.dp
+private val InputCapsulePaddingV = 8.dp
+private val InputFieldMinHeight = 36.dp
+private val InputActionButtonSize = 36.dp
+private val InputActionIconSize = 18.dp
+private val InputSpinnerStroke = 2.dp
 
 @Composable
 internal fun PetTheme(settings: SettingsRepository, content: @Composable () -> Unit) {
@@ -88,10 +118,13 @@ internal fun PetCard(
     }
 }
 
+/**
+ * 桌宠极简悬浮输入胶囊：单层大圆角气泡、无外框文本区（1..4 行自动长高）+ 右侧单枚 36dp 圆形图标钮
+ * （空草稿显示语音话筒，键入文字切换为主色发送箭头），零标题栏与多余文字按钮。
+ */
 @Composable
 internal fun PetInputCard(
     state: PetsUiState,
-    close: () -> Unit,
     onDraft: (String) -> Unit,
     send: () -> Unit,
     onVoice: (() -> Unit)?,
@@ -99,59 +132,178 @@ internal fun PetInputCard(
     modifier: Modifier = Modifier,
 ) {
     val ready = state.catalog.binding != null
+    val canSend = ready && !state.busy && !state.voice.isBusy && state.draft.isNotBlank()
+    val fieldState = rememberTextFieldState(initialText = state.draft)
+    val latestOnDraft by rememberUpdatedState(onDraft)
+    val latestSend by rememberUpdatedState(send)
+    val latestCanSend by rememberUpdatedState(canSend)
     val requester = remember { FocusRequester() }
     val windowInfo = LocalWindowInfo.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val scheme = MaterialTheme.colorScheme
+    LaunchedEffect(fieldState) {
+        snapshotFlow { fieldState.text.toString() }.collect { current ->
+            latestOnDraft(current)
+        }
+    }
+    LaunchedEffect(state.draft) {
+        if (fieldState.text.toString() != state.draft) {
+            fieldState.setTextAndPlaceCursorAtEnd(state.draft)
+        }
+    }
     LaunchedEffect(ready) {
         if (ready) {
             snapshotFlow { windowInfo.isWindowFocused }.first { it }
             if (requester.requestFocus()) keyboard?.show()
         }
     }
-    PetCard(petTargetTitle(state), close, modifier) {
-        EditorTextField(
-            label = null, value = state.draft, onValueChange = onDraft,
-            modifier = Modifier.focusRequester(requester), minLines = 2, maxLines = 4,
-            placeholder = "输入任务", enabled = ready,
-        )
-        PetSendActions(state, onVoice, send)
-        PetInputFeedback(state)
-        if (fallback != null) TextButton(onClick = fallback) { Text("在 Mio 输入") }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(InputCapsuleCorner),
+        color = scheme.surfaceContainerHigh,
+        tonalElevation = InputCapsuleElevation,
+        shadowElevation = InputCapsuleElevation,
+        border = BorderStroke(InputCapsuleBorderWidth, scheme.outlineVariant.copy(alpha = 0.5f)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = InputCapsulePaddingStart,
+                    end = InputCapsulePaddingEnd,
+                    top = InputCapsulePaddingV,
+                    bottom = InputCapsulePaddingV,
+                ),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = InputFieldMinHeight)
+                        .padding(vertical = Dimens.spacingXs),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    BasicTextField(
+                        state = fieldState,
+                        enabled = ready,
+                        lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 4),
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.textColors.primary),
+                        cursorBrush = SolidColor(scheme.primary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        onKeyboardAction = { if (latestCanSend) latestSend() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(requester),
+                        decorator = { inner ->
+                            if (fieldState.text.isEmpty()) {
+                                Text(
+                                    text = petInputPlaceholder(state),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.textColors.secondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            inner()
+                        },
+                    )
+                }
+                PetInputActionCircle(
+                    hasText = state.draft.isNotBlank(),
+                    busy = state.busy,
+                    canSend = canSend,
+                    canVoice = ready && !state.busy && onVoice != null,
+                    onSend = send,
+                    onVoice = { onVoice?.invoke() },
+                )
+            }
+            state.controls.error?.let { error ->
+                Text(
+                    text = error,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.textColors.danger,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (fallback != null) {
+                TextButton(onClick = fallback) { Text("在 Mio 输入") }
+            }
+        }
     }
 }
 
 @Composable
-private fun PetSendActions(state: PetsUiState, onVoice: (() -> Unit)?, send: () -> Unit) {
-    val ready = state.catalog.binding != null
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-        if (onVoice != null) {
-            TextButton(onClick = onVoice, enabled = ready && !state.busy) { Text("语音") }
-        }
-        Button(onClick = send, enabled = ready && !state.busy && !state.voice.isBusy && state.draft.isNotBlank()) {
-            Text(if (state.busy) "发送中" else "发送")
+private fun PetInputActionCircle(
+    hasText: Boolean,
+    busy: Boolean,
+    canSend: Boolean,
+    canVoice: Boolean,
+    onSend: () -> Unit,
+    onVoice: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val showVoice = !hasText && !busy && canVoice
+    val container = when {
+        busy || canSend -> scheme.primary
+        showVoice -> scheme.surfaceContainerHighest
+        else -> scheme.surfaceContainerHighest.copy(alpha = 0.6f)
+    }
+    val tint = when {
+        busy || canSend -> scheme.onPrimary
+        showVoice -> scheme.onSurface
+        else -> scheme.onSurfaceVariant.copy(alpha = 0.45f)
+    }
+    val enabled = when {
+        busy -> false
+        showVoice -> true
+        else -> canSend
+    }
+    val description = if (showVoice) "语音输入" else "发送"
+    Box(
+        modifier = Modifier
+            .size(InputActionButtonSize)
+            .clip(CircleShape)
+            .background(container)
+            .clickable(enabled = enabled, role = Role.Button, onClick = { if (showVoice) onVoice() else onSend() })
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            busy -> CircularProgressIndicator(
+                modifier = Modifier.size(InputActionIconSize),
+                strokeWidth = InputSpinnerStroke,
+                color = tint,
+            )
+            showVoice -> Icon(AppIcons.Settings_Voice, contentDescription = null, tint = tint, modifier = Modifier.size(InputActionIconSize))
+            else -> Icon(AppIcons.Chat_Send, contentDescription = null, tint = tint, modifier = Modifier.size(InputActionIconSize))
         }
     }
 }
 
-@Composable
-private fun PetInputFeedback(state: PetsUiState) {
-    val submitted = state.submitted
-    val label = when {
-        state.controls.error != null -> state.controls.error
-        submitted != null -> state.tasks.recent.firstOrNull { it.id == submitted.runId }?.let(state.tasks::labelFor)
-            ?: if (submitted.queued && state.tasks.queued > 0) "已排队" else "已发送"
-        else -> null
+private fun petInputPlaceholder(state: PetsUiState): String {
+    val name = state.catalog.assistant?.name?.takeIf(String::isNotBlank)
+    return when {
+        name != null -> "问问 $name…"
+        state.catalog.loaded -> "请先在配置中绑定助手"
+        else -> "说点什么…"
     }
-    label?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 }
 
-private fun petTargetTitle(state: PetsUiState): String =
-    state.taskSession?.title?.ifBlank { "未命名会话" }
-        ?: state.catalog.assistant?.name?.ifBlank { "未命名助手" }
-        ?: if (state.catalog.loaded) "请在桌宠配置中选择目标" else "输入任务"
-
-@Preview
+@Preview(showBackground = true)
 @Composable
 private fun PetInputCardPreview() {
-    MioTheme { PetInputCard(PetsUiState(), {}, {}, {}, {}) }
+    MioTheme {
+        Column(
+            modifier = Modifier.padding(Dimens.spacingM),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        ) {
+            PetInputCard(PetsUiState(), {}, {}, {})
+        }
+    }
 }

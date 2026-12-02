@@ -14,13 +14,17 @@ import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.pets.pack.PetClipId
 import com.mine.mio.feature.pets.PetInteraction
 import com.mine.mio.feature.pets.PetTaskTraceReader
+import com.mine.mio.feature.pets.component.PetActionBar
+import com.mine.mio.feature.pets.component.PetActionBarGapDp
+import com.mine.mio.feature.pets.component.PetActionBarHeightDp
+import com.mine.mio.feature.pets.component.PetActionBarWidthDp
+import com.mine.mio.feature.pets.component.PetClipStrip
 import com.mine.mio.feature.pets.component.PetInputCard
-import com.mine.mio.feature.pets.component.PetShortcutButton
 import com.mine.mio.feature.pets.component.PetTaskPanel
 import com.mine.mio.feature.pets.component.PetTheme
-import kotlin.math.roundToInt
 
 internal class PetOverlayControls(
     private val service: Context,
@@ -30,14 +34,21 @@ internal class PetOverlayControls(
     private val interaction: PetInteraction,
     private val settings: SettingsRepository,
     private val traces: PetTaskTraceReader,
+    private val onRandomInteract: () -> Unit = {},
+    private val availableClips: () -> List<PetClipId> = { listOf(PetClipId.Idle) },
+    private val onPlayClip: (PetClipId) -> Unit = {},
+    private val onDismissBubble: () -> Unit = {},
 ) {
-    private enum class Panel { Closed, Menu, Input, Tasks, Hosted }
+    private enum class Panel { Closed, Menu, Actions, Input, Tasks, Hosted }
 
     private var panel = Panel.Closed
     private var card: PetOverlayCardWindow? = null
-    private val shortcuts = mutableListOf<Pair<ComposeView, WindowManager.LayoutParams>>()
+    private var menuWindow: Pair<ComposeView, WindowManager.LayoutParams>? = null
     private val anchor get() = controller.anchor.value
-    private val badge = PetOverlayBadge(display, owners, settings)
+    private val badge = PetOverlayBadge(display, owners, settings) {
+        onDismissBubble()
+        openTasks()
+    }
 
     fun showStatus(state: PetBadgeState) {
         try {
@@ -47,9 +58,18 @@ internal class PetOverlayControls(
         }
     }
 
-    fun onPetClick() {
+    fun onPetTap() {
         if (panel == Panel.Hosted || controller.activityVisible.value) return
-        if (panel != Panel.Closed) dismiss() else openMenu()
+        if (panel != Panel.Closed) dismiss()
+        onRandomInteract()
+    }
+
+    fun onPetLongPress() {
+        if (panel == Panel.Hosted || controller.activityVisible.value) return
+        if (panel == Panel.Menu) dismiss() else {
+            dismiss()
+            openMenu()
+        }
     }
 
     fun onOutsideTouch() {
@@ -61,10 +81,12 @@ internal class PetOverlayControls(
         badge.move(at)
         card?.reposition(at)
         if (panel == Panel.Menu) {
-            shortcuts.zip(shortcutPositions(at).asIterable()).forEach { (window, next) ->
-                val (view, params) = window
-                if (params.x == next.left && params.y == next.top && params.width == next.width && params.height == next.height) {
-                    return@forEach
+            menuWindow?.let { (view, params) ->
+                val next = actionBarRect(at)
+                if (params.x == next.left && params.y == next.top &&
+                    params.width == next.width && params.height == next.height
+                ) {
+                    return
                 }
                 params.x = next.left
                 params.y = next.top
@@ -83,33 +105,33 @@ internal class PetOverlayControls(
         val at = anchor ?: return
         safely {
             panel = Panel.Menu
-            PetShortcut.entries.zip(shortcutPositions(at)).forEach { (shortcut, rect) ->
-                val view = ComposeView(display.context).apply {
-                    id = View.generateViewId()
-                    alpha = 0f
-                    owners.attach(this)
-                    setContent { PetTheme(settings) { PetShortcutButton(shortcut) { choose(shortcut) } } }
+            val rect = actionBarRect(at)
+            val view = ComposeView(display.context).apply {
+                id = View.generateViewId()
+                alpha = 0f
+                owners.attach(this)
+                setContent {
+                    PetTheme(settings) {
+                        PetActionBar(actionsExpanded = false, onSelect = ::choose)
+                    }
                 }
-                val params = overlayLayout(rect.width, rect.height, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE).apply {
-                    x = rect.left
-                    y = rect.top
-                    setTitle("桌宠快捷操作")
-                }
-                display.manager.addView(view, params)
-                shortcuts.add(view to params)
-                view.fadePetWindowIn()
             }
+            val params = overlayLayout(rect.width, rect.height, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE).apply {
+                x = rect.left
+                y = rect.top
+                setTitle("桌宠快捷操作")
+            }
+            display.manager.addView(view, params)
+            menuWindow = view to params
+            view.fadePetWindowIn()
         }
     }
 
-    private fun shortcutPositions(at: PetAnchor) = petShortcutPositions(
-        at.pet, at.safe,
-        with(display) {
-            val extra = (context.resources.configuration.fontScale - 1f).coerceAtLeast(0f)
-            IntSize(px(ShortcutWidthDp + (ShortcutLabelDp * extra).roundToInt()),
-                px(ShortcutHeightDp + (ShortcutTextHeightDp * extra).roundToInt()))
-        },
-        display.px(ShortcutGapDp), display.px(ShortcutBowDp),
+    private fun actionBarRect(at: PetAnchor) = petActionBarPosition(
+        anchor = at.pet,
+        area = at.safe,
+        size = IntSize(display.px(PetActionBarWidthDp), display.px(PetActionBarHeightDp)),
+        gap = display.px(PetActionBarGapDp),
     )
 
     private fun choose(item: PetShortcut) {
@@ -117,14 +139,19 @@ internal class PetOverlayControls(
         when (item) {
             PetShortcut.Input -> openInput()
             PetShortcut.Voice -> openActivity(voice = true)
-            PetShortcut.Tasks -> openTasks()
+            PetShortcut.Actions -> openActions()
             PetShortcut.Stop -> controller.stop()
         }
     }
 
+    private fun openActions() = showCard(Panel.Actions) {
+        val clips = availableClips()
+        PetClipStrip(clips = clips, onSelectClip = onPlayClip)
+    }
+
     private fun openInput() = showCard(Panel.Input) { showFallback ->
         val state by interaction.state.collectAsStateWithLifecycle()
-        PetInputCard(state, { dismiss() }, interaction::onDraft, interaction::onSend,
+        PetInputCard(state, interaction::onDraft, { interaction.onSend { dismiss() } },
             onVoice = { openActivity(voice = true) },
             fallback = if (showFallback) ({ openActivity(voice = false) }) else null)
     }
@@ -173,11 +200,11 @@ internal class PetOverlayControls(
 
     fun dismiss(keepKeyboard: Boolean = false) {
         panel = Panel.Closed
-        shortcuts.asReversed().forEach { (view, _) ->
+        menuWindow?.let { (view, _) ->
             view.animate().cancel()
             display.manager.removeViewImmediate(view)
         }
-        shortcuts.clear()
+        menuWindow = null
         card?.close(keepKeyboard)
         card = null
     }
@@ -191,10 +218,3 @@ internal class PetOverlayControls(
         badge.close()
     }
 }
-
-private const val ShortcutWidthDp = 112
-private const val ShortcutHeightDp = 48
-private const val ShortcutLabelDp = 56
-private const val ShortcutTextHeightDp = 20
-private const val ShortcutGapDp = 6
-private const val ShortcutBowDp = 24

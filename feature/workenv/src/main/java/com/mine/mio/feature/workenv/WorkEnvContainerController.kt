@@ -49,7 +49,7 @@ internal class WorkEnvContainerController(
             return
         }
         val isReinstall = current.installIsReinstall
-        update { it.copy(showInstallDialog = false, containerBusy = true, containerError = null) }
+        update { it.copy(showInstallDialog = false, containerBusy = true) }
         scope.launch {
             if (isReinstall) {
                 // 重装走阻塞式（新树换位成功才删旧树），在后台协程内不阻塞 UI
@@ -57,7 +57,7 @@ internal class WorkEnvContainerController(
             } else {
                 linuxEnvRepo.startInstall(envId, url)
             }
-            update { it.copy(containerBusy = false) }
+            update { it.copy(containerBusy = false, containerError = null) }
         }
     }
 

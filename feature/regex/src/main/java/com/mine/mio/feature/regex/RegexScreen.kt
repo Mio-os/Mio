@@ -97,21 +97,17 @@ private fun RegexScreenContent(
         },
         contentScrollable = false,
     ) {
-        if (!uiState.loaded) {
-            com.mine.mio.core.designsystem.component.EntityCardSkeletonList()
-        } else if (uiState.scripts.isEmpty()) {
-            // 空态文案按 level 区分
-            EmptyStateHint(
-                text = stringResource(
-                    when (uiState.level) {
-                        RegexLevel.ASSISTANT -> R.string.regex_empty_assistant
-                        RegexLevel.PRESET -> R.string.regex_empty_preset
-                        RegexLevel.GROUP, RegexLevel.GLOBAL -> R.string.regex_empty
-                    },
-                ),
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
+        com.mine.mio.core.designsystem.component.LoadableListContent(
+            loaded = uiState.loaded,
+            isEmpty = uiState.scripts.isEmpty(),
+            emptyText = stringResource(
+                when (uiState.level) {
+                    RegexLevel.ASSISTANT -> R.string.regex_empty_assistant
+                    RegexLevel.PRESET -> R.string.regex_empty_preset
+                    RegexLevel.GROUP, RegexLevel.GLOBAL -> R.string.regex_empty
+                },
+            ),
+        ) {
             RegexScriptList(
                 scripts = uiState.scripts,
                 onScriptClick = onScriptClick,

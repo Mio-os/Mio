@@ -10,7 +10,10 @@ import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.SidebarMode
 import com.mine.mio.core.model.SurfaceStyleMode
+import com.mine.mio.core.domain.remote.ActiveServerState
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.SettingsRepository
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -20,14 +23,19 @@ import kotlinx.coroutines.launch
 
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
+    serverNodes: ServerNodesController? = null,
 ) : ViewModel() {
+
+    private val nodeStateFlow: StateFlow<ActiveServerState> =
+        serverNodes?.activeState ?: MutableStateFlow(ActiveServerState())
 
     val uiState: StateFlow<SettingsUiState> = combine(
         settingsRepository.themeSettings,
         settingsRepository.effectSettings,
         settingsRepository.preferenceSettings,
         settingsRepository.fontSettings,
-    ) { s, effect, preference, font ->
+        nodeStateFlow,
+    ) { s, effect, preference, font, node ->
         SettingsUiState(
             colorMode = s.colorMode,
             themeId = s.themeId,
@@ -51,12 +59,18 @@ class SettingsViewModel(
             haptic = preference.haptic,
             navButton = preference.navButton,
             restoreLastSession = preference.restoreLastSession,
+            liveUpdateNotification = preference.liveUpdateNotification,
             userAvatar = preference.userAvatar,
             messageBubble = preference.messageBubble,
             assistantHeader = preference.assistantHeader,
             dateTime = preference.dateTime,
             tokenStats = preference.tokenStats,
             httpBody = preference.httpBody,
+            showKnowledge = node.hasCapability("knowledge"),
+            showSkills = node.hasCapability("skills"),
+            showMemory = node.hasCapability("memory"),
+            showAutomation = node.hasCapability("automation") || node.hasCapability("flows"),
+            showWorkEnv = node.hasCapability("workenv"),
         )
     }
         .stateIn(
@@ -168,6 +182,10 @@ class SettingsViewModel(
 
     fun onRestoreLastSessionToggle(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setRestoreLastSession(enabled) }
+    }
+
+    fun onLiveUpdateNotificationToggle(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setLiveUpdateNotification(enabled) }
     }
 
     fun onUserAvatarToggle(enabled: Boolean) {

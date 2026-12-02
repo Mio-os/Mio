@@ -21,8 +21,8 @@ dependencies {
     implementation(project(":core:audio"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:domain"))
-    implementation(project(":core:live2d"))
     implementation(project(":core:model"))
+    implementation(project(":core:pets-core"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.foundation)

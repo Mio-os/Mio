@@ -75,9 +75,10 @@ fun networkCoreModule(cacheDir: Scope.() -> File): Module = module {
     single { WebSearchClient(get()) }
     single<WebSearchRepository>(named("local_backend")) { get<WebSearchClient>() }
     single<WebSearchRepository> { get<WebSearchClient>() }
-    single<VercelGateway> {
+    single<VercelGateway>(named("local_backend")) {
         VercelGatewayClient(getOrNull(named("local_backend")) ?: get(), get<HttpClients>())
     }
+    single<VercelGateway> { get<VercelGateway>(named("local_backend")) }
     single { com.mine.mio.core.network.chat.ChatProtocolRegistry.withBuiltins() }
     single {
         val koin = getKoin()

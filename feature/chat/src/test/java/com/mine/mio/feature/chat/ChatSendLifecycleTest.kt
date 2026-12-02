@@ -9,7 +9,6 @@ import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.SavedScrollRegistry
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownPreheat
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import java.lang.reflect.Proxy
@@ -58,11 +57,12 @@ class ChatSendLifecycleTest {
         private val context = RuntimeEnvironment.getApplication()
         private val skins = DisplaySkinSnapshotStore(context.cacheDir.resolve("skins"), scope)
         private val rich = RichContentPreheat(settings, RichContentHost(context))
+        private val finalMarkdown = FinalMarkdownCache(FinalMarkdownDiskStore(context.cacheDir.resolve("markdown")))
         private val greetings = ChatGreetingSeeder(state, selection, GreetingSeeder(settings, messages), assistant,
-            unused<ModelRepository>(), MarkdownPreheat(settings), rich, skins)
+            unused<ModelRepository>(), settings, finalMarkdown, rich, skins)
         val sessions = ChatSessionManager(state, selection, assistant, sessionsRepo, messages, greetings,
             SavedScrollRegistry({ null }, { _, _ -> }, scope), skins,
-            FinalMarkdownCache(FinalMarkdownDiskStore(context.cacheDir.resolve("markdown"))), rich, scope, send)
+            finalMarkdown, rich, scope, send)
         private val steer = ChatSteerController(state, commands, scope, sessions.sessionDrafts) { error(it) }
         val sender = ChatSendCoordinator(scope, state, selection, sessions, greetings, writer, send, errors,
             steer, writer::isGenerating, { false })

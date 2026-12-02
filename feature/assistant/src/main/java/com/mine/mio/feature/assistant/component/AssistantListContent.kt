@@ -77,14 +77,11 @@ internal fun AssistantListContent(
         },
         contentScrollable = !uiState.loaded || uiState.assistants.isNotEmpty(),
     ) {
-        if (!uiState.loaded) {
-            com.mine.mio.core.designsystem.component.EntityCardSkeletonList()
-        } else if (uiState.assistants.isEmpty()) {
-            EmptyStateHint(
-                text = stringResource(R.string.assistant_empty),
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
+        com.mine.mio.core.designsystem.component.LoadableListContent(
+            loaded = uiState.loaded,
+            isEmpty = uiState.assistants.isEmpty(),
+            emptyText = stringResource(R.string.assistant_empty),
+        ) {
             AssistantCards(uiState.assistants, onAssistantClick) { menuFor = it }
         }
     }

@@ -19,7 +19,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 
-private val configJson = Json { encodeDefaults = true }
+private val configJson = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
 @Serializable
 private data class BaselineSource(

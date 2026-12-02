@@ -56,6 +56,7 @@ private val ProviderHeaderBottomPadding = 4.dp
 private val ModelRowVerticalPadding = 7.dp
 private val ModelRowIconGap = 12.dp
 private val ModelSelectedCheckSize = 16.dp
+private val ModelMenuEmptyVerticalPadding = 16.dp
 
 // 水平坐标取弹窗系统实际测量的窗口和菜单宽度。纵向仍先试锚点下方，再试上方。
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,18 +112,28 @@ fun ModelSelectMenu(
                 .surface(surfaceStyle, RoundedCornerShape(ModelMenuCorner), hazeState)
                 .verticalScroll(rememberScrollState()),
         ) {
-            grouped.entries.forEachIndexed { index, entry ->
-                ProviderSectionHeader(
-                    providerName = entry.value.first().providerName,
-                    isFirst = index == 0,
+            if (grouped.isEmpty()) {
+                EmptyStateHint(
+                    text = stringResource(R.string.common_empty),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = ModelMenuEmptyVerticalPadding),
+                    scrollable = false,
                 )
-                entry.value.forEach { model ->
-                    ModelMenuRow(
-                        model = model,
-                        selected = model.id == currentModelId,
-                        onClick = { onSelect(model.id) },
-                        onLongClick = if (model.id == currentModelId) onDeselect else null,
+            } else {
+                grouped.entries.forEachIndexed { index, entry ->
+                    ProviderSectionHeader(
+                        providerName = entry.value.first().providerName,
+                        isFirst = index == 0,
                     )
+                    entry.value.forEach { model ->
+                        ModelMenuRow(
+                            model = model,
+                            selected = model.id == currentModelId,
+                            onClick = { onSelect(model.id) },
+                            onLongClick = if (model.id == currentModelId) onDeselect else null,
+                        )
+                    }
                 }
             }
         }

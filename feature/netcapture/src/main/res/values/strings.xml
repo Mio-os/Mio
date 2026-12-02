@@ -36,14 +36,15 @@
     <string name="netcapture_response_not_captured">请先打开记录 HTTP 响应</string>
     <string name="netcapture_response_binary">非文本响应（%1$s），未采集正文</string>
     <string name="netcapture_response_truncated">响应体超过 %1$d 万字符，采集端已截断：只保留前段（体积按实际到达计）</string>
-    <string name="netcapture_response_chunk_count">%1$d 块</string>
+    <string name="netcapture_response_chunk_count">%1$d 事件</string>
     <string name="netcapture_response_live">接收中…</string>
     <string name="netcapture_response_live_hint">流式接收中：内容持续追加，收口后定稿</string>
-    <string name="netcapture_response_view_chunks">分块</string>
+    <string name="netcapture_response_view_events">事件流</string>
+    <string name="netcapture_response_view_json">格式化</string>
     <string name="netcapture_response_view_raw">原文</string>
-    <string name="netcapture_chunk_index">#%1$d</string>
-    <string name="netcapture_chunk_size">%1$d 字符</string>
-    <string name="netcapture_chunk_event">event: %1$s · %2$s</string>
+    <string name="netcapture_sse_stream_badge">SSE · %1$d 事件</string>
+    <string name="netcapture_collapse_all">折叠全部</string>
+    <string name="netcapture_expand_all">展开全部</string>
     <string name="netcapture_card_response_size">响应 %1$s</string>
     <string name="netcapture_card_response_live">响应 %1$s · 接收中</string>
 </resources>

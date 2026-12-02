@@ -80,9 +80,9 @@ class SessionRepositoryImpl(
             check((birth == null && initialize == null) || existing == null) { "会话出生基线只能在创建时写入" }
             val row = configDao.get(ConfigScope.SESSION.name, session.id) ?: if (birth == null) {
                 newSessionConfig(session, now)
-            } else configRow(ConfigScope.SESSION, session.id).freeze(birth.first.copy(values = session.birthConfig(birth.first.values)), birth.second, now)
+            } else configRow(ConfigScope.SESSION, session.id).freeze(birth.first, birth.second, now)
             val current = row.toSessionConfig()
-            val requested = session.birthConfig(initialize?.invoke(current) ?: session.config ?: current)
+            val requested = initialize?.invoke(current) ?: session.config ?: current
             val entity = session.copy(config = requested).toEntity(existing?.createdAt ?: now, now)
             val model = when {
                 initialize != null -> session.modelId ?: requested.chatModelId
@@ -108,11 +108,8 @@ class SessionRepositoryImpl(
         val base = parent?.frozenSession() ?: configDao.assistantBaseline(session.assistantId)
         val source = if (parent == null) AgentConfigSource(AgentConfigScope.ASSISTANT, session.assistantId)
             else AgentConfigSource(AgentConfigScope.SESSION, parent.ownerId)
-        return configRow(ConfigScope.SESSION, session.id).freeze(base.copy(values = session.birthConfig(base.values)), source, now)
+        return configRow(ConfigScope.SESSION, session.id).freeze(base, source, now)
     }
-
-    private fun ChatSession.birthConfig(config: SessionConfig): SessionConfig =
-        if (sessionType == SessionType.MAIN) config else config.copy(runInterventions = emptyList())
 
     override suspend fun updateConfig(sessionId: String, transform: (SessionConfig?) -> SessionConfig) {
         tx.run {

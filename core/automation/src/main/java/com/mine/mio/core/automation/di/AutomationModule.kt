@@ -31,7 +31,7 @@ fun automationModule(
         com.mine.mio.core.automation.engine.RoundAutomationEngine(
             get(localQualifier), get(localQualifier), get(localQualifier), get(localQualifier),
             get(localQualifier), get(localQualifier), get(localQualifier), get(localQualifier),
-            lazy { getKoin().get() }, lazy { getKoin().get() }, lazy { getKoin().get() }, get(),
+            lazy { getKoin().get() }, lazy { getKoin().get(localQualifier) }, lazy { getKoin().get() }, get(),
             get(localQualifier), get(localQualifier), get(),
             lazy { getKoin().getOrNull<com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry>() },
             executionConfig = get(),

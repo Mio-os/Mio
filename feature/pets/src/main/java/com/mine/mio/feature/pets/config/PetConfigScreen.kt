@@ -20,7 +20,7 @@ import com.mine.mio.core.designsystem.component.WideCapsule
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.model.PetRenderResolution
+import com.mine.mio.core.model.PetSize
 
 private sealed interface TargetPicker {
     data class Assistant(val mode: PetTargetMode) : TargetPicker
@@ -32,18 +32,19 @@ internal fun PetConfigScreen(
     state: PetConfigUiState,
     onBack: () -> Unit,
     onBind: (String, String?) -> Unit,
-    onResolution: (PetRenderResolution) -> Unit,
+    onSize: (PetSize) -> Unit,
+    onAutoRoam: (Boolean) -> Unit,
     onShowInApp: (Boolean) -> Unit,
     onShowOutsideApp: (Boolean) -> Unit,
     onBindTts: (String?) -> Unit,
     onAutoSpeak: (Boolean) -> Unit,
 ) {
     var picker by remember { mutableStateOf<TargetPicker?>(null) }
-    var chooseResolution by remember { mutableStateOf(false) }
+    var chooseSize by remember { mutableStateOf(false) }
     SettingsPage(title = "桌宠配置", onBack = onBack) {
         PetTargetGroup(state) { picker = TargetPicker.Assistant(it) }
         PetSpeechSection(state, onBindTts, onAutoSpeak)
-        PetOptionsGroup(state, onShowInApp, onShowOutsideApp) { chooseResolution = true }
+        PetOptionsGroup(state, onShowInApp, onShowOutsideApp, onAutoRoam) { chooseSize = true }
         state.error?.let { Text(it, color = MaterialTheme.textColors.danger) }
     }
     picker?.let { active ->
@@ -51,13 +52,13 @@ internal fun PetConfigScreen(
             if (picker == active) picker = null
         }
     }
-    if (chooseResolution) {
+    if (chooseSize) {
         SingleOptionPickerDialog(
-            title = "渲染分辨率",
-            options = PetRenderResolution.entries.map { OptionPickerItem(it.name, it.label()) },
-            selectedId = state.catalog.settings.resolution.name,
-            onSelect = { onResolution(PetRenderResolution.valueOf(it)) },
-            onDismiss = { chooseResolution = false },
+            title = "桌宠尺寸",
+            options = PetSize.entries.map { OptionPickerItem(it.name, it.label()) },
+            selectedId = state.catalog.settings.size.name,
+            onSelect = { onSize(PetSize.valueOf(it)) },
+            onDismiss = { chooseSize = false },
         )
     }
 }
@@ -80,11 +81,13 @@ private fun PetTargetGroup(state: PetConfigUiState, onPick: (PetTargetMode) -> U
             supportingContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     WideCapsule(text = state.targetLabel, noneText = if (state.binding == null) "选择助手或会话" else "目标已不可用")
-                    Text(when (state.mode) {
-                        PetTargetMode.Assistant -> "每次完全重开 App 后，首次发送新建会话"
-                        PetTargetMode.Session -> "任务始终发送到指定会话"
-                        null -> "选择桌宠任务的去向"
-                    })
+                    Text(
+                        when (state.mode) {
+                            PetTargetMode.Assistant -> "每次完全重开 App 后，首次发送新建会话"
+                            PetTargetMode.Session -> "任务始终发送到指定会话"
+                            null -> "选择桌宠任务的去向"
+                        },
+                    )
                 }
             },
         )
@@ -96,7 +99,8 @@ private fun PetOptionsGroup(
     state: PetConfigUiState,
     onShowInApp: (Boolean) -> Unit,
     onShowOutsideApp: (Boolean) -> Unit,
-    onResolution: () -> Unit,
+    onAutoRoam: (Boolean) -> Unit,
+    onChooseSize: () -> Unit,
 ) {
     val settings = state.catalog.settings
     val loaded = state.catalog.loaded
@@ -116,9 +120,16 @@ private fun PetOptionsGroup(
             },
         )
         item(
-            onClick = onResolution,
-            headlineContent = { Text("渲染分辨率") },
-            supportingContent = { Text(settings.resolution.label()) },
+            headlineContent = { Text("自主漫游") },
+            supportingContent = { Text("空闲时自由走动与爬边") },
+            trailingContent = {
+                Switch(checked = settings.autoRoam, onCheckedChange = onAutoRoam, enabled = loaded)
+            },
+        )
+        item(
+            onClick = onChooseSize,
+            headlineContent = { Text("桌宠尺寸") },
+            supportingContent = { Text(settings.size.label()) },
         )
     }
 }
@@ -137,7 +148,7 @@ private fun PetTargetDialog(
             options = state.catalog.assistants.map { OptionPickerItem(it.id, it.name.ifBlank { "未命名助手" }) },
             selectedId = state.binding?.assistantId,
             onSelect = { id -> if (picker.mode == PetTargetMode.Assistant) onBind(id, null) else onChooseSession(id) },
-            onDismiss = onDismiss, emptyMessage = "暂无",
+            onDismiss = onDismiss,
         )
         is TargetPicker.Session -> SingleOptionPickerDialog(
             title = "选择会话",
@@ -146,15 +157,19 @@ private fun PetTargetDialog(
             },
             selectedId = state.binding?.sessionId,
             onSelect = { onBind(picker.assistantId, it) },
-            onDismiss = onDismiss, emptyMessage = "暂无",
+            onDismiss = onDismiss,
         )
     }
 }
 
-private fun PetRenderResolution.label(): String = pixels?.let { "$it × $it" } ?: "跟随显示"
+private fun PetSize.label(): String = when (this) {
+    PetSize.Small -> "小"
+    PetSize.Medium -> "中"
+    PetSize.Large -> "大"
+}
 
 @Preview
 @Composable
 private fun PetConfigPreview() {
-    MioTheme { PetConfigScreen(PetConfigUiState(), {}, { _, _ -> }, {}, {}, {}, {}, {}) }
+    MioTheme { PetConfigScreen(PetConfigUiState(), {}, { _, _ -> }, {}, {}, {}, {}, {}, {}) }
 }

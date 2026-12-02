@@ -43,6 +43,7 @@ import com.mine.mio.core.domain.repository.RemoteModelRepository
 import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionForkRepository
 import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.domain.repository.StorageCleanerRepository
 import com.mine.mio.core.domain.repository.StorageStatsRepository
@@ -50,6 +51,7 @@ import com.mine.mio.core.domain.repository.ToolDescriptionRepository
 import com.mine.mio.core.domain.repository.ToolSettingsRepository
 import com.mine.mio.core.domain.repository.TtsRepository
 import com.mine.mio.core.domain.repository.UsageStatsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.repository.VideoProfileRepository
 import com.mine.mio.core.domain.repository.VoiceProfilesRepository
 import com.mine.mio.core.domain.repository.WebSearchRepository
@@ -57,6 +59,7 @@ import com.mine.mio.core.domain.repository.WebSearchSettingsRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
 import com.mine.mio.core.domain.repository.WorldBookRepository
+import com.mine.mio.core.domain.repository.asUserProfileRepository
 import com.mine.mio.core.domain.session.AgentCommands
 import com.mine.mio.core.domain.session.AgentInteractions
 import com.mine.mio.core.domain.session.AgentPresentation
@@ -65,9 +68,16 @@ import com.mine.mio.core.domain.session.RuntimeTimelineUpdates
 import com.mine.mio.core.domain.session.SessionLifecycleCommands
 import com.mine.mio.core.domain.session.SessionLogSource
 import com.mine.mio.core.domain.session.SessionSendCommands
+import com.mine.mio.core.domain.tool.BackgroundJobCenter
+import com.mine.mio.core.domain.tool.McpOAuthCoordinator
+import com.mine.mio.core.domain.tool.McpToolRegistry
+import com.mine.mio.core.domain.tool.PermissionEnvironmentSource
 import com.mine.mio.core.domain.tool.PluginRuntimeStatusProvider
 import com.mine.mio.core.domain.tool.SessionPermissions
 import com.mine.mio.core.domain.tool.SessionTodoSource
+import com.mine.mio.core.domain.tool.ToolCatalog
+import com.mine.mio.core.domain.tool.VercelGateway
+import com.mine.mio.core.domain.workspace.WorkspaceSourcesInspector
 import com.mine.mio.core.plugin.PluginManager
 import com.mine.mio.core.plugin.PluginStore
 import com.mine.mio.core.remote.BackendHandle
@@ -84,7 +94,16 @@ import com.mine.mio.core.remote.SwitchableAssistantRepository
 import com.mine.mio.core.remote.SwitchableAttachmentRepository
 import com.mine.mio.core.remote.SwitchableAutomationRepository
 import com.mine.mio.core.remote.SwitchableAutomationResultNotices
+import com.mine.mio.core.remote.SwitchableBackgroundJobCenter
 import com.mine.mio.core.remote.SwitchableManualAutomation
+import com.mine.mio.core.remote.SwitchableMcpOAuthCoordinator
+import com.mine.mio.core.remote.SwitchableMcpToolRegistry
+import com.mine.mio.core.remote.SwitchablePermissionEnvironmentSource
+import com.mine.mio.core.remote.SwitchableSettingsRepository
+import com.mine.mio.core.remote.SwitchableToolCatalog
+import com.mine.mio.core.remote.SwitchableUserProfileRepository
+import com.mine.mio.core.remote.SwitchableVercelGateway
+import com.mine.mio.core.remote.SwitchableWorkspaceSourcesInspector
 import com.mine.mio.core.remote.SwitchableChatStreamRepository
 import com.mine.mio.core.remote.SwitchableComfyDefinitions
 import com.mine.mio.core.remote.SwitchableComfyImageJobs
@@ -266,6 +285,14 @@ internal val backendRouterModule = module {
                 comfyProfileTest = koin.get<ComfyProfileTest>(named("local_backend")),
                 comfyImageJobs = koin.get<ComfyImageJobs>(named("local_backend")),
                 videoGeneration = koin.get<VideoGenerationService>(named("local_backend")),
+                backgroundJobs = koin.get<BackgroundJobCenter>(named("local_backend")),
+                userProfile = koin.get<SettingsRepository>(named("local_backend")).asUserProfileRepository(),
+                toolCatalog = koin.get<ToolCatalog>(named("local_backend")),
+                vercelGateway = koin.get<VercelGateway>(named("local_backend")),
+                mcpToolRegistry = koin.get<McpToolRegistry>(named("local_backend")),
+                mcpOAuth = koin.get<McpOAuthCoordinator>(named("local_backend")),
+                permissionEnvironments = koin.get<PermissionEnvironmentSource>(named("local_backend")),
+                workspaceSources = koin.get<WorkspaceSourcesInspector>(named("local_backend")),
             )
         }
         BackendRouter(
@@ -356,4 +383,13 @@ internal val backendRouterModule = module {
     single<ComfyProfileTest> { SwitchableComfyProfileTest(get()) }
     single<ComfyImageJobs> { SwitchableComfyImageJobs(get()) }
     single<VideoGenerationService> { SwitchableVideoGenerationService(get()) }
+    single<BackgroundJobCenter> { SwitchableBackgroundJobCenter(get()) }
+    single<UserProfileRepository> { SwitchableUserProfileRepository(get()) }
+    single<SettingsRepository> { SwitchableSettingsRepository(get(named("local_backend")), get()) }
+    single<ToolCatalog> { SwitchableToolCatalog(get()) }
+    single<VercelGateway> { SwitchableVercelGateway(get()) }
+    single<McpToolRegistry> { SwitchableMcpToolRegistry(get()) }
+    single<McpOAuthCoordinator> { SwitchableMcpOAuthCoordinator(get()) }
+    single<PermissionEnvironmentSource> { SwitchablePermissionEnvironmentSource(get()) }
+    single<WorkspaceSourcesInspector> { SwitchableWorkspaceSourcesInspector(get()) }
 }
