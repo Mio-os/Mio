@@ -305,8 +305,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── MessageListItems.kt · 正序消息与连续正文气泡，按稳定键组合正文行。
 │   │       │   │   ├── MessageListBody.kt · 正向 LazyColumn、首测与缓存、触摸与读位、回底按钮及列表级原位选字宿主。
 │   │       │   │   ├── SessionLoadingSkeleton.kt · 会话装载骨架（2026-10-16 方案 A，Discord/Lody「shape without text」模式）：无缓存首切空窗的形状占位——几枚模拟对话节奏的灰底圆角条（surfaceContainerHigh 65% 主题槽随明暗、无文字无动效不闪）；内容到达由 ChatSessionSwitcher 替换（冷启动恢复直接呈现，应用内切换交叉渐显）；缓存命中永不进（渐进管首次、缓存管回滚，§3.9 两环分工）；2026-10-24 增 contentTopInset（静态骨架不滚动，直接让开悬浮顶栏整条）
-│   │       │   │   ├── MessageListScrollEffects.kt · 保存消息与正文读位、Home 离场记录、发送回底登记及统一跟随反馈接线。
-│   │       │   │   ├── MessageScrollController.kt · 跟随许可、可观察恢复等待、展开事务、显式回底与统一执行。
+│   │       │   │   ├── MessageListScrollEffects.kt · 保存消息与正文读位、Home 离场记录、发送置顶/回底登记及统一跟随反馈接线。
+│   │       │   │   ├── MessageScrollController.kt · 跟随许可、2×2 滚动行为矩阵、可观察恢复等待、展开事务、发送置顶、显式回底与统一执行。
+│   │       │   │   ├── TopStageAnchor.kt · 发送后用户消息置顶舞台余量状态机（动态 contentPadding.bottom 撑开一屏舞台、超长截顶、触底无缝交棒 FollowState 与无感退场）。
 │   │       │   │   ├── MessageNestedScrollInput.kt · 正文纵向子滚动的共享输入事务协议，保留原生测量和程序可见性滚动。
 │   │       │   │   ├── ReadingEntry.kt · 独立阅读面的单次进入事件。
 │   │       │   │   ├── MessageScrollInput.kt · 原生列表输入事务、实际位移归因、无障碍滚动与分页来源。
@@ -431,7 +432,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── AppForegroundTracker.kt · 进程前后台真值（自带 ActivityLifecycleCallbacks，以进程重要度补种初始值，供聊天与流体云共享）
 │   │       │   │   └── ChatNotificationWiring.kt · 聊天页 ↔ 通知唯一接线点（internal @Composable rememberChatNotificationGate(notifier)，ChatScreen 只加 2 行）：① DisposableEffect 维护 uiAttached（进入组合 = 在屏，完成抑制判据之一）② RequestPermission 申请 POST_NOTIFICATIONS，时机 = 首次点发送（API 33+ 且未授权才弹，不记「已问过」——两拒后系统静默自动拒）
 │   │       │   ├── viewstate/       · 聊天页视图状态持久化口
-│   │       │   │   └── ChatViewStateStore.kt · 视图状态持久化口（Koin 单例，宿主与抽屉 VM 共用）：chat_view_state SP = 权威源（非镜像）；两组键两种时机——抽屉 drawer_index/offset（开即写，去抖）/ 列表 last_session_id + last_scroll_anchor（锚消息 id）+ last_scroll_offset（只记最后所在会话，⚠ 三键单次 edit 提交；旧 index 格式键只清不写、读侧锚键缺失 = 无记忆一次性作废）；读全同步（调用点在首帧组合前）；写用 apply()（热路径不阻塞）
+│   │       │   │   ├── ChatViewStateStore.kt · 视图状态持久化口（Koin 单例，宿主与抽屉 VM 共用）：chat_view_state SP = 权威源（非镜像）；三组键——抽屉 drawer_index/offset、列表最后会话滚动位置、按会话输入草稿（draft:<sid>）；读全同步、写用 apply() 不阻塞主线程
+│   │       │   │   └── SessionDraftStore.kt · 按会话持久化输入草稿寄存体（冷启同步 seed、300ms 尾随去抖写盘、空草稿即清盘、切会话/退后台 flush 补写、删会话同步清盘）
 │   │       │   ├── LruMap.kt · 有界 LRU map（internal）：LinkedHashMap(accessOrder=true) + removeEldestEntry（形态与 core:model 的 SynchronizedLruCache 同源，差别 = 本类刻意不加锁；不用 android.util.LruCache——纯 JVM 单测可跑，后者在 local test 是空壳 stub）；⚠ 仅主线程访问（无锁：加锁反而掩盖契约违反）；accessOrder=true ⇒ get 也算访问
 │   │       │   ├── voice/           · 语音面（输入：长按胶囊录音 → 松手识别 → 回填草稿；朗读：每条助手消息「听」→ TTS → 分段播放）
 │   │       │   │   ├── TtsPlaybackController.kt · 聊天气泡读取共用朗读控制器的 CompositionLocal。
@@ -474,6 +476,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── StreamFrameCoalescerTest.kt · 上屏合并窗口与收尾 `flushNow` 单测。
 │   │   │       ├── Stage1And2LifecycleTest.kt · `MessagePhase` 四态解析与硬退出、`ChatTimelineWriter` 尾帧刷新/多段清旧/墓碑防复活、`KernelEventProjection` 异常隔离及 `HistoryBodyRows` `wasLive` 保护单测。
 │   │   │       ├── message/SavedScrollRegistryTest.kt · 滚动位置寄存策略单测（8 例，纯 JVM 前提 = 磁盘口 lambda 注入）：构造期读上回位置入内存表 / 仅当前会话落盘且内存表全量 / 连写去抖只落最后一份 / 切走即取消在飞写 / 新聊空位不落盘但内存表留存 / 等价重写不重开去抖窗口 / 锚 id 解析时间线下标 / 哨兵与失效锚解析为 null；⚠ 去抖走真实时钟（注入 30ms、等待 5× 裕量）——策略类不值当引 coroutines-test，断言只判写没写
+│   │   │       ├── message/TopStageAnchorTest.kt · 置顶舞台余量递减、超长用户消息截顶、手动滑离无感清场与 2×2 滚动矩阵单测
+│   │   │       ├── viewstate/SessionDraftStoreTest.kt · 按会话草稿冷启 seed、300ms 去抖、flush 补写与清盘单测
 │   │   │       ├── message/RetryLabelTest.kt · 重试态文案单测（2 例，2026-11-12）：次数与原因都在场（「正在重试 2/3 · 429 请求过频」）/ 首次重试同样显次数——用户投诉「转圈看不到在重试」的可见性契约
 │   │   │       ├── message/MessageModelIndexTest.kt · 消息头按条取模型单测 5 例（2026-11-14，用户报「切模型把历史气泡全改成当前模型」）：按自身 modelId 取到当时模型 / 未命中与空 id 返回 null 交调用方回落 / 切模型不改写历史身份（m1 恒 Kimi、m2 恒 Grok）/ **在飞气泡带本轮模型身份**（含基底已含 replyId 的原位替换路径）/ 无模型的在飞气泡不伪造身份
 │   │   │       ├── message/MessageInteractionStateTest.kt · 验证渲染项选区互斥与过期所有者回收。
@@ -2195,7 +2199,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── RecordingRecorder.kt · 测试装具：只记事件类型序列与终局原因（自 AgentLoopTest 拆出守硬门）
 │   │       ├── orchestrate/GenerationErrorTextTest.kt · 按错误类型映射提示。
 │   │       ├── orchestrate/PreCompactionAndFallbackTest.kt · 压缩模型留空回落主模型、后台预压缩命中零等待秒切与 3 败熔断单测。
-│   │       ├── runtime/            · 运行时测试：RealPortsTest 6 例 + GeminiMultiToolRoundTest 2 例（Gemini 混用工具轮流式展示收口）+ ToolImageChannelTest 3 例 + FinalParts/AppendToolImages/ToolBatch/ToolSelection 共 18 例
+│   │       ├── runtime/            · 运行时测试：RealPortsTest 6 例 + ToolCheckpointTest（长工具调用 30s 中途检查点落库与异常隔离）+ GeminiMultiToolRoundTest 2 例（Gemini 混用工具轮流式展示收口）+ ToolImageChannelTest 3 例 + FinalParts/AppendToolImages/ToolBatch/ToolSelection 共 18 例
 │   │       └── orchestrate/        · SessionTaskResolverTest 5 例（显式命中不读归属 / 显式缺失即 Failed / 缺省回退归属 / 回退后缺失 / 会话缺失不查助手）+ ContextBudgetImplTest 5 例（手动档越线落摘要接缝 / 自动档未越线 Skipped / 引擎失败 / 引擎抛异常不外抛 / 会话行不在静默）
 │   ├── kernel/                     · Agent 内核调度（P1·T1.2；Kotlin JVM · 依赖 model+domain+session+agent，零 Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
@@ -2667,8 +2671,10 @@ Mio/  (D:\Mine\MineChat)
 │   ├── tools-android/              · Android 工具适配壳（Android library · 依赖 core:tools）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（api core:tools + koin-android + JUnit5）
 │   │   └── src/main/java/com/mine/mio/core/tools/
-│   │       ├── android/AndroidMediaCodec.kt · Android 媒体编解码实现（BitmapFactory / ExifInterface / MediaExtractor）
+│   │       ├── android/AndroidMediaCodec.kt · Android 媒体编解码实现（BitmapFactory 精确缩放到目标尺寸 / ExifInterface / MediaExtractor）
 │   │       ├── android/ToolAndroidModule.kt · toolAndroidModule：注册 AndroidMediaCodec 并装配 toolCoreModule
+│   │   └── src/test/java/com/mine/mio/core/tools/android/
+│   │       └── AndroidMediaCodecSizingTest.kt · 目标尺寸与采样倍率计算单测（4MP 像素帽 + 8000px 长边帽）
 │   │       ├── webview/WebViewRelease.kt · 网页抓取与浏览器共用的 WebView 释放逻辑
 │   │       ├── local/webgrab/ · WebGrabEngine / WebGrabSession / WebGrabViewFactory / WebGrabTools（无界面 WebView 抓页）
 │   │       └── local/google/ · AndroidGoogleTools（`GooglePlatformDeps` Android 装配薄壳）与 `GoogleLensSession`（WebView 本地图上传）

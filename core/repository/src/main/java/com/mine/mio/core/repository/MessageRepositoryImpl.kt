@@ -215,6 +215,50 @@ class MessageRepositoryImpl(
         return entity.toDomain(parts, contextBudget = stats?.contextBudget).recordCommitted(sessionId)
     }
 
+    override suspend fun persistAssistantCheckpoint(
+        sessionId: String,
+        id: String,
+        parentId: String,
+        parts: List<ChatMessagePart>,
+        modelId: String?,
+        usage: TokenUsage?,
+        lastUsage: TokenUsage?,
+        stats: GenerationStats?,
+        createdAt: Long,
+    ) {
+        if (parts.isEmpty()) return
+        requireSameSessionParent("中途检查点落库", sessionId, parentId)
+        val entity = MessageEntity(
+            id = id,
+            sessionId = sessionId,
+            role = ChatRole.Assistant.name,
+            parentId = parentId,
+            swipeGroupId = id,
+            versionIndex = 0,
+            isSelected = true,
+            content = parts.joinedText(),
+            modelId = modelId,
+            createdAt = createdAt,
+            finishedAt = null,
+            promptTokens = usage?.promptTokens,
+            completionTokens = usage?.completionTokens,
+            cachedTokens = usage?.cachedTokens,
+            lastPromptTokens = lastUsage?.promptTokens,
+            lastCompletionTokens = lastUsage?.completionTokens,
+            lastCachedTokens = lastUsage?.cachedTokens,
+            statsRequestCount = stats?.requestCount,
+            statsModelTimeMs = stats?.modelTimeMs,
+            statsToolTimeMs = stats?.toolTimeMs,
+            statsTtftSumMs = stats?.ttftSumMs,
+            statsTtftCount = stats?.ttftCount,
+            interrupted = true,
+        )
+        tx.run {
+            messageDao.upsert(entity)
+            messagePartDao.persistParts(id, parts, stats?.contextBudget)
+        }
+    }
+
     override suspend fun regenerate(
         existingId: String,
         id: String,

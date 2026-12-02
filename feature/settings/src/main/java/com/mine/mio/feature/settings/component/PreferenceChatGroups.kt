@@ -63,19 +63,22 @@ internal fun ChatDisplayGroup(
     }
 }
 
-// 聊天行为气泡：自动滚动 / 触觉反馈 / 消息导航按钮（三项仅落盘、未接线）
+// 聊天行为气泡：自动滚动 / 用户消息置顶 / 触觉反馈 / 消息导航按钮
 @Composable
 internal fun ChatBehaviorGroup(
     autoScroll: Boolean,
+    pinUserMessage: Boolean,
     haptic: Boolean,
     navButton: Boolean,
     onAutoScrollToggle: (Boolean) -> Unit,
+    onPinUserMessageToggle: (Boolean) -> Unit,
     onHapticToggle: (Boolean) -> Unit,
     onNavButtonToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_sub_chat_behavior)) }) {
         preferenceSwitch(R.string.settings_item_auto_scroll, R.string.settings_item_auto_scroll_desc, autoScroll, onAutoScrollToggle)
+        preferenceSwitch(R.string.settings_item_pin_user_message, R.string.settings_item_pin_user_message_desc, pinUserMessage, onPinUserMessageToggle)
         preferenceSwitch(R.string.settings_item_haptic, R.string.settings_item_haptic_desc, haptic, onHapticToggle)
         preferenceSwitch(R.string.settings_item_nav_button, R.string.settings_item_nav_button_desc, navButton, onNavButtonToggle)
     }
@@ -110,9 +113,11 @@ private fun ChatGroupsPreview() {
             )
             ChatBehaviorGroup(
                 autoScroll = true,
+                pinUserMessage = false,
                 haptic = false,
                 navButton = false,
                 onAutoScrollToggle = {},
+                onPinUserMessageToggle = {},
                 onHapticToggle = {},
                 onNavButtonToggle = {},
             )

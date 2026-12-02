@@ -6,6 +6,7 @@ import com.mine.mio.core.pets.pack.LoadedPetClip
 import com.mine.mio.core.pets.pack.LoadedPetPack
 import com.mine.mio.core.pets.pack.PetClipId
 import com.mine.mio.core.pets.pack.PetClipSpec
+import com.mine.mio.core.pets.pack.PetContentInsets
 import com.mine.mio.core.pets.pack.PetFrame
 import com.mine.mio.core.pets.pack.PetPackEntry
 import com.mine.mio.core.pets.pack.PetPackManifest
@@ -72,6 +73,7 @@ internal fun decodeExternalPetPack(
             }
         }
         val owned = bitmapCache.values.toList()
+        val contentInsets = measureContentInsets(clips[PetClipId.Idle]?.frames?.firstOrNull())
         return LoadedPetPack(
             entry = entry,
             frameWidth = manifest.frameWidth,
@@ -80,6 +82,7 @@ internal fun decodeExternalPetPack(
             defaultFacing = manifest.defaultFacing,
             clips = clips,
             lines = manifest.lines,
+            contentInsets = contentInsets,
             onRecycle = { owned.forEach { if (!it.isRecycled) it.recycle() } },
         )
     } catch (t: Throwable) {
@@ -105,5 +108,46 @@ private fun decodeSampledBitmap(file: File, maxWidth: Int, maxHeight: Int): Bitm
     return BitmapFactory.decodeFile(file.absolutePath, opts) ?: error("无法解码图片: ${file.name}")
 }
 
+internal fun measureContentInsets(frame: PetFrame<Bitmap>?): PetContentInsets {
+    val bmp = frame?.image ?: return PetContentInsets()
+    if (bmp.isRecycled) return PetContentInsets()
+    val r = frame.srcRect
+    val left = r.left.coerceIn(0, bmp.width)
+    val top = r.top.coerceIn(0, bmp.height)
+    val w = (r.right.coerceIn(left, bmp.width) - left)
+    val h = (r.bottom.coerceIn(top, bmp.height) - top)
+    if (w <= 2 || h <= 2) return PetContentInsets()
+
+    val row = IntArray(w)
+    var minX = w
+    var maxX = -1
+    var minY = h
+    var maxY = -1
+    var y = 0
+    while (y < h) {
+        bmp.getPixels(row, 0, w, left, top + y, w, 1)
+        var x = 0
+        while (x < w) {
+            if ((row[x] ushr 24) >= VisibleAlphaThreshold) {
+                if (x < minX) minX = x
+                if (x > maxX) maxX = x
+                if (y < minY) minY = y
+                if (y > maxY) maxY = y
+            }
+            x += 2
+        }
+        y += 2
+    }
+    if (maxX < minX || maxY < minY) return PetContentInsets()
+    val rawLeft = (minX.toFloat() / w).coerceIn(0f, MaxMeasuredInset)
+    val rawRight = ((w - 1 - maxX).toFloat() / w).coerceIn(0f, MaxMeasuredInset)
+    val side = minOf(rawLeft, rawRight)
+    val insetTop = (minY.toFloat() / h).coerceIn(0f, MaxMeasuredInset)
+    val insetBottom = ((h - 1 - maxY).toFloat() / h).coerceIn(0f, MaxMeasuredInset)
+    return PetContentInsets(left = side, top = insetTop, right = side, bottom = insetBottom)
+}
+
 private const val MaxImageEdgePx = 4096
 private const val MinDecodeEdgePx = 192
+private const val VisibleAlphaThreshold = 24
+private const val MaxMeasuredInset = 0.42f

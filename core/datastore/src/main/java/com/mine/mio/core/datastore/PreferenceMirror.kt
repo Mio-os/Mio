@@ -18,6 +18,7 @@ internal class PreferenceMirror(private val prefs: SyncMirrorPrefs) {
             putBoolean(KEY_MERMAID, p.mermaid)
             putBoolean(KEY_HTML, p.html)
             putBoolean(KEY_AUTO_SCROLL, p.autoScroll)
+            putBoolean(KEY_PIN_USER_MESSAGE, p.pinUserMessage)
             putBoolean(KEY_HAPTIC, p.haptic)
             putBoolean(KEY_NAV_BUTTON, p.navButton)
             putBoolean(KEY_RESTORE_LAST_SESSION, p.restoreLastSession)
@@ -40,6 +41,7 @@ internal class PreferenceMirror(private val prefs: SyncMirrorPrefs) {
         mermaid = prefs.getBoolean(FILE_NAME, KEY_MERMAID, false),
         html = prefs.getBoolean(FILE_NAME, KEY_HTML, false),
         autoScroll = prefs.getBoolean(FILE_NAME, KEY_AUTO_SCROLL, true),
+        pinUserMessage = prefs.getBoolean(FILE_NAME, KEY_PIN_USER_MESSAGE, false),
         haptic = prefs.getBoolean(FILE_NAME, KEY_HAPTIC, false),
         navButton = prefs.getBoolean(FILE_NAME, KEY_NAV_BUTTON, false),
         restoreLastSession = prefs.getBoolean(FILE_NAME, KEY_RESTORE_LAST_SESSION, true),
@@ -61,6 +63,7 @@ internal class PreferenceMirror(private val prefs: SyncMirrorPrefs) {
         const val KEY_MERMAID = "mermaid"
         const val KEY_HTML = "html"
         const val KEY_AUTO_SCROLL = "auto_scroll"
+        const val KEY_PIN_USER_MESSAGE = "pin_user_message"
         const val KEY_HAPTIC = "haptic"
         const val KEY_NAV_BUTTON = "nav_button"
         const val KEY_RESTORE_LAST_SESSION = "restore_last_session"

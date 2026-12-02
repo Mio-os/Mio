@@ -90,6 +90,9 @@ internal fun MessageListScrollEffects(
     messages: List<ChatMessage>,
     rows: List<MessageReadRow>,
     restoredPosition: SavedScroll? = null,
+    autoScroll: Boolean = true,
+    pinUserMessage: Boolean = false,
+    peekMaxPx: Int = 0,
 ) {
     val listState = scroll.list
     val followState = scroll.follow
@@ -110,6 +113,8 @@ internal fun MessageListScrollEffects(
         scroll.pendingTail = pendingTail
         scroll.recovery = recovery
         scroll.bottomPadding = bottomPaddingPx
+        scroll.autoScrollEnabled = autoScroll
+        scroll.pinUserMessageEnabled = pinUserMessage
     }
 
     val latestRows by rememberUpdatedState(rows)
@@ -196,15 +201,32 @@ internal fun MessageListScrollEffects(
         }
     }
 
-    MessageFollowEffect(scroll, probeSlot)
+    MessageFollowEffect(
+        scroll = scroll,
+        probeSlot = probeSlot,
+        anchorRowIndex = {
+            val targetId = scroll.topStage.messageId ?: return@MessageFollowEffect -1
+            latestRows.indexOfLast { latestMessages.getOrNull(it.index)?.id == targetId }
+        },
+        peekMaxPx = peekMaxPx,
+    )
 
-    // 3. 主动发送等自己的消息进入尾部窗口，再按当次布局的末行回底。
+    // 3. 主动发送等自己的消息进入尾部窗口，按 2x2 滚动行为矩阵置顶或回底。
     val sendReady = sentMessageId != null && sentMessageId != handledSend && foreground &&
         rows.any { messages[it.index].id == sentMessageId }
     if (sendReady) LaunchedEffect(listState, sentMessageId) {
-        ChatScrollProbe.ev("newMsg回底", slot = probeSlot) { "total=${latestRows.size}" }
         handledSend = sentMessageId
-        scroll.jumpToBottom()
+        if (scroll.pinUserMessageEnabled) {
+            ChatScrollProbe.ev("newMsg置顶", slot = probeSlot) { "total=${latestRows.size} auto=${scroll.autoScrollEnabled}" }
+            scroll.pinMessageToTop(
+                messageId = sentMessageId,
+                anchorRowIndex = { latestRows.indexOfLast { latestMessages.getOrNull(it.index)?.id == sentMessageId } },
+                peekMaxPx = peekMaxPx,
+            )
+        } else {
+            ChatScrollProbe.ev("newMsg回底", slot = probeSlot) { "total=${latestRows.size} auto=${scroll.autoScrollEnabled}" }
+            scroll.jumpToBottom(followAfter = scroll.autoScrollEnabled)
+        }
     }
 
 }

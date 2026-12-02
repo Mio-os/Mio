@@ -85,6 +85,14 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
                 persisted = true
             }
         },
+        onCheckpoint = { p, usedModelId, usage, lastUsage, stats, startedAt ->
+            if (!persisted && regenerateTargetId == null) {
+                segParentId?.let { parent ->
+                    presenter.persistCheckpoint(segReplyId, sessionId, parent, p, usedModelId, usage,
+                        lastUsage, stats, startedAt)
+                }
+            }
+        },
         // 流式渲染走投影层（kernel.events → 表现层投影）
         onDelta = { },
         listener = listener,

@@ -67,6 +67,7 @@ internal object BuiltInMioPack {
             defaultFacing = PetFacing.Right,
             clips = clips,
             lines = defaultLines,
+            contentInsets = measureContentInsets(clips[PetClipId.Idle]?.frames?.firstOrNull()),
             onRecycle = { owned.forEach { if (!it.isRecycled) it.recycle() } },
         )
     }

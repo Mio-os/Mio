@@ -106,7 +106,7 @@ class ChatSteerControllerTest {
         val image = ChatMessagePart.Image("file:///test.png")
         val original = ChatUiState(sessionId = "s", draft = " 你好 ", attachments = listOf(image))
         val state = MutableStateFlow(original)
-        val saved = mutableMapOf<String, String>()
+        val saved = com.mine.mio.feature.chat.viewstate.SessionDraftStore()
         val sends = mutableListOf<Send>()
         var ready = false
         private val unused = Proxy.newProxyInstance(AgentCommands::class.java.classLoader, arrayOf(AgentCommands::class.java)) {

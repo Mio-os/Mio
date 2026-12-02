@@ -77,9 +77,17 @@ internal class ChatGenerationHost(
     // 首帧即用 StartupSnapshot 预填 sessionId / coldSessionRestore / sessionLoading，
     // 防止冷启动首帧因 combine 尚未发射而误落 sessionId=null 空壳导致空白帧与启动屏提前放行。
     private val initialSessionId = scopedSessionId ?: selection.selectedSessionId.value
+    private val draftStore = com.mine.mio.feature.chat.viewstate.SessionDraftStore(
+        readAll = viewState::readAllDrafts,
+        write = viewState::writeDraft,
+        delete = viewState::removeDraft,
+        clearDisk = viewState::clearAllDrafts,
+        scope = scope,
+    )
     private val _uiState = MutableStateFlow(
         ChatUiState(
             sessionId = initialSessionId,
+            draft = initialSessionId?.let(draftStore::get).orEmpty(),
             coldSessionRestore = scopedSessionId == null && initialSessionId != null && selection.isStartupSession(initialSessionId),
             sessionLoading = initialSessionId != null,
         ),
@@ -112,6 +120,7 @@ internal class ChatGenerationHost(
     internal val sessions = ChatSessionManager(
         _uiState, selection, assistantRepo, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, finalMarkdown, richPreheat, scope, sendCommands,
         liveFor = { _live.value.liveFor(it) },
+        sessionDrafts = draftStore,
     )
 
     internal val writer = ChatTimelineWriter(
@@ -147,7 +156,14 @@ internal class ChatGenerationHost(
     // 会话维度滚动位置记忆（与 sessionDrafts 同域）：跨 Home 真换页存活，且落盘跨进程存活（Phase 3）。
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
     init {
-        scope.launch { foreground.isForeground.collect { if (!it) savedScrolls.flush() } }
+        scope.launch {
+            foreground.isForeground.collect {
+                if (!it) {
+                    savedScrolls.flush()
+                    draftStore.flush()
+                }
+            }
+        }
         // 切会话 / 切节点 → collectLatest 立即中断旧远端在途拉窗；跨节点时先清场旧节点缓存与在飞叠加态。
         scope.launch {
             var lastGeneration = selection.backendGeneration.value

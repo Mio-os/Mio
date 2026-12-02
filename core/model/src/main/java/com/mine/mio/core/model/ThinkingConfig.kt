@@ -39,13 +39,14 @@ val OPENAI_RESPONSES_THINKING_LEVELS: List<ThinkingLevel> = listOf(
     ThinkingLevel("高", "high"),
 )
 
-// Gemini 默认档位表：默认（null）/ 最小 / 低 / 中 / 高；「默认」= 不发 thinkingLevel（部分模型不支持关思考）
+// Gemini 默认档位表：默认（null）/ 最小 / 低 / 中 / 高 / 极高；「默认」= 不发 thinkingLevel（部分模型不支持关思考）
 val GOOGLE_THINKING_LEVELS: List<ThinkingLevel> = listOf(
     ThinkingLevel("默认", ""),
     ThinkingLevel("最小", "minimal"),
     ThinkingLevel("低", "low"),
     ThinkingLevel("中", "medium"),
     ThinkingLevel("高", "high"),
+    ThinkingLevel("极高", "xhigh"),
 )
 
 // Claude 默认档位表：默认（null）/ 低 / 中 / 高 / 极高 / 最大；取值 = 官方 output_config.effort 小写枚举

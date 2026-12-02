@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 
 // One owner for permission, explicit requests and scroll execution. Rendering reports geometry;
 // it never decides that a temporary gap means the reader has abandoned the tail.
@@ -18,6 +19,7 @@ internal class MessageScrollController(
     val list: LazyListState,
     val follow: FollowState,
     val touch: ListTouchFlag,
+    val topStage: TopStageAnchor = TopStageAnchor(),
 ) {
     var foreground by mutableStateOf(true)
     var hasNewer by mutableStateOf(false)
@@ -25,6 +27,8 @@ internal class MessageScrollController(
     var recovery by mutableStateOf<HomeTextRecovery?>(null)
     var pendingTail by mutableStateOf(false)
     var bottomPadding by mutableStateOf(0f)
+    var autoScrollEnabled by mutableStateOf(true)
+    var pinUserMessageEnabled by mutableStateOf(false)
     var requestedBottom by mutableStateOf(false)
         private set
     val userScrolling: Boolean get() = input.userScrolling
@@ -37,7 +41,11 @@ internal class MessageScrollController(
         get() = foreground && !hasNewer && !rowsPending && !touch.touching && !userScrolling &&
             !expanding && !recoveringHome
 
-    val canFollow: Boolean get() = follow.isFollowing && environmentReady
+    val canFollow: Boolean
+        get() = autoScrollEnabled && follow.isFollowing && environmentReady && !topStage.holdingAnchor
+
+    val canMaintain: Boolean
+        get() = (canFollow || (requestedBottom && environmentReady && !topStage.holdingAnchor))
 
     val recoveringHome: Boolean get() = follow.protectsHomeRead && (pendingTail || recovery?.ready != true)
 
@@ -46,9 +54,10 @@ internal class MessageScrollController(
         collapses.clear()
     }
 
-    fun requestBottom() {
+    fun requestBottom(followAfter: Boolean = autoScrollEnabled) {
+        topStage.clear()
         clearTransitions()
-        follow.follow()
+        if (followAfter) follow.follow() else follow.startDetached("autoScrollOff")
         requestedBottom = true
         ChatScrollProbe.ev("ctrl requestBottom") {
             "fg=$foreground newer=$hasNewer pend=$rowsPending rec=$recoveringHome uScr=$userScrolling prog=${list.isScrollInProgress} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset} tot=${list.layoutInfo.totalItemsCount}"
@@ -58,8 +67,8 @@ internal class MessageScrollController(
     // 显式回底指令（点击回底 FAB / 发送新消息）：以同级 UserInput 抢占 LazyListState 互斥锁，
     // 立即取消在途惯性 fling 并当场回底，避免惯性期间被 !userScrolling 拦下形成延时跳底与连点穿透。
     @OptIn(ExperimentalFoundationApi::class)
-    suspend fun jumpToBottom() {
-        requestBottom()
+    suspend fun jumpToBottom(followAfter: Boolean = autoScrollEnabled) {
+        requestBottom(followAfter)
         if (!foreground) return
         if (hasNewer || rowsPending || recoveringHome) {
             ChatScrollProbe.ev("ctrl jumpWait") {
@@ -91,6 +100,53 @@ internal class MessageScrollController(
         }
     }
 
+    // 发送后用户消息置顶：先用容器尾部余量留足一屏行程，平滑顶至视口上方（超长消息只露出底部 peekMaxPx），
+    // 回复展开触及底部锚线后余量自然归零，按 autoScrollEnabled 决定是否交棒给自动跟随。
+    suspend fun pinMessageToTop(
+        messageId: String,
+        anchorRowIndex: () -> Int,
+        peekMaxPx: Int,
+    ) {
+        clearTransitions()
+        requestedBottom = false
+        if (autoScrollEnabled) follow.follow() else follow.startDetached("autoScrollOff")
+        val initialStageHeight = (list.layoutInfo.viewportEndOffset - bottomPadding).coerceAtLeast(0f)
+        topStage.beginPin(messageId, initialStageHeight)
+        if (!foreground) return
+        stopActiveFling()
+        withFrameNanos {}
+        val targetIndex = anchorRowIndex()
+        if (targetIndex < 0) {
+            topStage.clear()
+            return
+        }
+        val measuredSize = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }?.size ?: 0
+        val initialOffset = (measuredSize - peekMaxPx).coerceAtLeast(0)
+        topStage.updateAnchorOffset(initialOffset)
+        topStage.programmaticScrolling = true
+        try {
+            if (list.firstVisibleItemIndex != targetIndex || list.firstVisibleItemScrollOffset != initialOffset) {
+                list.scrollOrYield {
+                    animateScrollToItem(targetIndex, initialOffset)
+                }
+            }
+            withFrameNanos {}
+            val settledIndex = anchorRowIndex()
+            if (settledIndex >= 0 && topStage.messageId == messageId && topStage.holdingAnchor) {
+                val actualSize = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == settledIndex }?.size ?: 0
+                val finalOffset = (actualSize - peekMaxPx).coerceAtLeast(0)
+                topStage.updateAnchorOffset(finalOffset)
+                if (list.firstVisibleItemIndex != settledIndex || list.firstVisibleItemScrollOffset != finalOffset) {
+                    list.scrollOrYield {
+                        animateScrollToItem(settledIndex, finalOffset)
+                    }
+                }
+            }
+        } finally {
+            topStage.programmaticScrolling = false
+        }
+    }
+
     suspend fun stopActiveFling() {
         if (!list.isScrollInProgress && !userScrolling) return
         ChatScrollProbe.ev("ctrl stopFling") { "prog=${list.isScrollInProgress} uScr=$userScrolling" }
@@ -103,12 +159,14 @@ internal class MessageScrollController(
     fun read() {
         clearTransitions()
         requestedBottom = false
+        topStage.onUserScroll(list.layoutInfo, bottomPadding)
         follow.holdRead("reading")
     }
 
     fun restoreRead(wasFollowing: Boolean) {
         recovery = null
         requestedBottom = false
+        topStage.clear()
         clearTransitions()
         follow.restoreRead(wasFollowing)
     }
@@ -156,6 +214,7 @@ internal class MessageScrollController(
     val input = MessageScrollInput(list, touch) { away ->
         clearTransitions()
         if (away) requestedBottom = false
+        topStage.onUserScroll(list.layoutInfo, bottomPadding)
         val ov = list.layoutInfo.lastItemOverhangPx(bottomPadding)
         ov?.let { follow.onUserScroll(it, away) }
         ChatScrollProbe.ev("ctrl userMove") {
@@ -163,11 +222,13 @@ internal class MessageScrollController(
         }
     }
 
-    private suspend fun mutate(block: suspend ScrollScope.() -> Unit) {
-        if (!canFollow || list.isScrollInProgress) return
+    private suspend fun mutate(allowRequestedOnly: Boolean = false, block: suspend ScrollScope.() -> Unit) {
+        val permitted = if (allowRequestedOnly) canMaintain else canFollow
+        if (!permitted || list.isScrollInProgress) return
         list.scrollOrYield {
             scroll {
-                if (canFollow) block()
+                val stillPermitted = if (allowRequestedOnly) canMaintain else canFollow
+                if (stillPermitted) block()
             }
         }
     }
@@ -175,11 +236,11 @@ internal class MessageScrollController(
     @OptIn(ExperimentalFoundationApi::class)
     suspend fun maintainTail() {
         val distance = list.layoutInfo.lastItemOverhangPx(bottomPadding) ?: return
-        if (!requestedBottom && distance <= 0.5f) return
+        if (!requestedBottom && (!canFollow || distance <= 0.5f)) return
         ChatScrollProbe.ev("ctrl maintain") {
             "req=$requestedBottom dist=${distance.toInt()} can=$canFollow prog=${list.isScrollInProgress} uScr=$userScrolling touch=${touch.touching} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset} tot=${list.layoutInfo.totalItemsCount}"
         }
-        mutate {
+        mutate(allowRequestedOnly = requestedBottom) {
             val layout = list.layoutInfo
             val overhang = layout.lastItemOverhangPx(bottomPadding) ?: return@mutate
             if (requestedBottom || !overhang.isFinite()) {
@@ -188,7 +249,7 @@ internal class MessageScrollController(
                 }
                 snapToTail(layout.totalItemsCount - 1)
                 requestedBottom = false
-            } else if (overhang > 0.5f) {
+            } else if (canFollow && overhang > 0.5f) {
                 ChatScrollProbe.ev("ctrl maintainBy") { "ov=${overhang.toInt()}" }
                 scrollBy(overhang)
             }

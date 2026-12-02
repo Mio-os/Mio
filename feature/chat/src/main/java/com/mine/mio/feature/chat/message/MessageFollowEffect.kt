@@ -20,6 +20,9 @@ private sealed interface FollowTick {
         val touching: Boolean,
         val scrolling: Boolean,
         val canFollow: Boolean,
+        val canMaintain: Boolean,
+        val autoScroll: Boolean,
+        val topStageActive: Boolean,
         val mode: FollowMode,
         val requested: Boolean,
         val expanding: Boolean,
@@ -28,10 +31,15 @@ private sealed interface FollowTick {
 
 // Permission changes wake the same controller even when no new layout or token arrives.
 @Composable
-internal fun MessageFollowEffect(scroll: MessageScrollController, probeSlot: Int) {
+internal fun MessageFollowEffect(
+    scroll: MessageScrollController,
+    probeSlot: Int,
+    anchorRowIndex: () -> Int = { -1 },
+    peekMaxPx: Int = 0,
+) {
     val list = scroll.list
     val follow = scroll.follow
-    LaunchedEffect(scroll) {
+    LaunchedEffect(scroll, peekMaxPx) {
         var wasScrolling = false
         snapshotFlow {
             val foreground = scroll.foreground
@@ -52,7 +60,8 @@ internal fun MessageFollowEffect(scroll: MessageScrollController, probeSlot: Int
                 FollowTick.Frame(
                     list.layoutInfo, scroll.bottomPadding, foreground, newer,
                     pendingRows, recoveringHome, touching, scrolling,
-                    scroll.canFollow, follow.mode, scroll.requestedBottom, scroll.expanding,
+                    scroll.canFollow, scroll.canMaintain, scroll.autoScrollEnabled,
+                    scroll.topStage.isActive, follow.mode, scroll.requestedBottom, scroll.expanding,
                 )
             }
         }.collect { tick ->
@@ -90,8 +99,14 @@ internal fun MessageFollowEffect(scroll: MessageScrollController, probeSlot: Int
                 overhang, frame.touching, frame.scrolling, follow.isFollowing,
                 layout.visibleItemsInfo.size, layout.visibleItemsInfo.sumOf { it.size },
                 req = frame.requested, can = frame.canFollow, userScr = scroll.userScrolling, tot = layout.totalItemsCount)
-            if (!frame.expanding && !frame.touching && !scroll.userScrolling) follow.onLayout(overhang)
-            if (scroll.canFollow) scroll.maintainTail()
+            // 先更新置顶舞台余量；若本帧恰好满屏归零，holdingAnchor 立刻释放并在同拍交棒给后续 maintainTail。
+            if (frame.topStageActive) {
+                scroll.topStage.onLayout(layout, frame.padding, anchorRowIndex(), peekMaxPx)
+            }
+            if (!frame.expanding && !frame.touching && !scroll.userScrolling && !scroll.topStage.holdingAnchor) {
+                if (scroll.autoScrollEnabled) follow.onLayout(overhang)
+            }
+            if (scroll.canMaintain) scroll.maintainTail()
         }
     }
 }

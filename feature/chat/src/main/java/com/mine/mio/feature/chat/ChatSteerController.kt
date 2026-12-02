@@ -19,7 +19,7 @@ internal class ChatSteerController(
     private val uiState: MutableStateFlow<ChatUiState>,
     private val commands: com.mine.mio.core.domain.session.AgentCommands,
     private val scope: CoroutineScope,
-    private val savedDrafts: MutableMap<String, String>,
+    private val savedDrafts: com.mine.mio.feature.chat.viewstate.SessionDraftStore,
     private val onError: (String) -> Unit,
 ) {
     private class Draft(val sessionId: String, val text: String, val attachments: List<ChatMessagePart>) {
@@ -40,6 +40,9 @@ internal class ChatSteerController(
     fun changeDraft(transform: (ChatUiState) -> ChatUiState) {
         val previous = uiState.getAndUpdate(transform)
         val current = uiState.value
+        if (current.sessionId != null && (previous.draft != current.draft || previous.sessionId != current.sessionId)) {
+            savedDrafts.set(current.sessionId, current.draft)
+        }
         if (sharedPaths.isNotEmpty()) {
             if (sharedSession != current.sessionId || previous.attachments.isEmpty()) sharedPaths.clear()
             else if (current.attachments != previous.attachments) retainShared(current)
@@ -80,6 +83,7 @@ internal class ChatSteerController(
             if (current.sessionId == draft.sessionId) {
                 uiState.update { state ->
                     if (state.sessionId == draft.sessionId && state.draft == draft.text) {
+                        savedDrafts.remove(draft.sessionId, draft.text)
                         state.copy(draft = "", attachments = emptyList())
                     } else state
                 }

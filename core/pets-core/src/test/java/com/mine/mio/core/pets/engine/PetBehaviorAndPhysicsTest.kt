@@ -2,6 +2,7 @@ package com.mine.mio.core.pets.engine
 
 import com.mine.mio.core.model.PetSize
 import com.mine.mio.core.pets.pack.PetClipId
+import com.mine.mio.core.pets.pack.PetContentInsets
 import com.mine.mio.core.pets.pack.PetRect
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -62,8 +63,39 @@ class PetBehaviorAndPhysicsTest {
         }
         val finalSnap = engine.snapshot()
         assertEquals(PetClipId.Idle, finalSnap.clipId)
-        assertTrue(finalSnap.x in metrics.safeArea.left..(metrics.safeArea.right - size.width))
-        assertTrue(finalSnap.y in metrics.safeArea.top..(metrics.safeArea.bottom - size.height))
+        assertTrue(finalSnap.x in 0..(metrics.screenWidth - size.width))
+        assertTrue(finalSnap.y in 0..(metrics.screenHeight - size.height))
+    }
+
+    @Test fun `fling and drag reach real physical screen edges using visible content insets`() {
+        val insets = PetContentInsets(left = 0.20f, top = 0.30f, right = 0.20f, bottom = 0.10f)
+        val engine = PetBehaviorEngine { 0.5f }
+        engine.configure(metrics, size, keepPosition = false, nowMs = 0L)
+        engine.setCapabilities(hasClimbClip = false, hasPeekClip = false, contentInsets = insets, nowMs = 0L)
+
+        // 拖到顶部可直达物理顶边（不再被状态栏 safeArea.top 拦住），且扣除头顶留白
+        engine.onDragStart()
+        engine.onDragMove(rawX = -500, rawY = -500, vx = -100f)
+        assertTrue(engine.onDragEnd(vx = 0f, vy = 0f, nowMs = 50L))
+        val topLeft = engine.snapshot()
+        val visTopLeft = petVisibleRect(topLeft.x, topLeft.y, size, insets)
+        assertEquals(0, visTopLeft.left)
+        assertEquals(0, visTopLeft.top)
+
+        // 快速向右甩抛：可见右缘可以真正撞到 screenWidth 并回弹，最终落到物理底边
+        engine.onDragStart()
+        engine.onDragMove(rawX = 400, rawY = 400, vx = 2400f)
+        assertFalse(engine.onDragEnd(vx = 2400f, vy = 0f, nowMs = 100L))
+        var maxVisibleRight = 0
+        var t = 100L
+        repeat(240) {
+            t += 16L
+            val s = engine.tick(t, 0.016f)
+            maxVisibleRight = maxOf(maxVisibleRight, petVisibleRect(s.x, s.y, size, insets).right)
+        }
+        assertTrue(maxVisibleRight >= metrics.screenWidth - 2)
+        val settled = engine.snapshot()
+        assertEquals(metrics.screenHeight, petVisibleRect(settled.x, settled.y, size, insets).bottom)
     }
 
     @Test fun `agent mood overrides idle roam and done shows clickable summary bubble`() {

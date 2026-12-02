@@ -54,6 +54,10 @@ class ChatAgentPorts(
     private val onRoundAwaiting: () -> Unit,
     private val persist: suspend (List<ChatMessagePart>, String?, TokenUsage?, TokenUsage?, GenerationStats?, Long, Long) -> Unit,
     private val startedAt: Long,
+    // 长耗时工具调用中途定期落库口（可选）：工具执行完边界触发，失败仅记日志不影响继续执行。
+    private val onCheckpoint: (suspend (List<ChatMessagePart>, String?, TokenUsage?, TokenUsage?, GenerationStats?, Long) -> Unit)? = null,
+    private val checkpointIntervalMs: Long = DEFAULT_CHECKPOINT_INTERVAL_MS,
+    private val nowMs: () -> Long = System::currentTimeMillis,
     // 流式事件上报口（内核转发到 Flow<KernelEvent>）；默认零成本。
     private val streamListener: AgentLoopListener = AgentLoopListener.None,
     private val landInputs: (suspend (List<PendingInput>) -> Boolean)? = null,
@@ -97,6 +101,7 @@ class ChatAgentPorts(
     fun persistenceStats(): GenerationStats = replyBudget.snapshot(stats.stats())
     // 当前段起点（插话段复位时刷新；persist 计时用）
     var segmentStartedAt = startedAt; private set
+    private var lastCheckpointAt = nowMs()
     private var workspacePrompt: com.mine.mio.core.domain.workspace.WorkspacePrompt? = null
     private var streamStarted = false
     private var sawRoundContent = false
@@ -281,10 +286,36 @@ class ChatAgentPorts(
         )
         lastResultChars = output.resultChars
         emitLiveStats(stats, streamListener) // 工具用时已累计：表盘活体段跟上
+        maybeCheckpoint()
         // 轮间等待指示：工具跑完即亮转圈，下一轮首 delta 熄灭
         onRoundAwaiting()
         streamListener.onRoundAwaiting() // 内核事实口与消费方回调并存
         return AgentToolsResult(output.messages, output.resultChars, output.outcomes)
+    }
+
+    private suspend fun maybeCheckpoint() {
+        val save = onCheckpoint ?: return
+        if (checkpointIntervalMs <= 0L) return
+        val now = nowMs()
+        if (now - lastCheckpointAt < checkpointIntervalMs) return
+        lastCheckpointAt = now
+        val snapshot = preparePartsForPersistence(finalParts(parts.toList()), false)
+        if (snapshot.isEmpty()) return
+        try {
+            val cur = resolveTurn()
+            save(
+                snapshot,
+                cur.model.id,
+                stats.usage(),
+                lastRoundUsage,
+                persistenceStats().copy(interrupted = true),
+                segmentStartedAt,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            MineLog.w("ChatAgentPorts", "工具轮中途检查点落库失败，继续执行本轮", e)
+        }
     }
 
     override suspend fun beforeNextStep(step: Int, messages: List<PromptMessage>): List<PromptMessage> {
@@ -343,7 +374,8 @@ class ChatAgentPorts(
         assembledTurn = null
         parts.clear()
         stats.reset()
-        segmentStartedAt = System.currentTimeMillis()
+        segmentStartedAt = nowMs()
+        lastCheckpointAt = segmentStartedAt
         streamStarted = false; sawRoundContent = false
         overflowHook?.reset()
         localImageOffloadHook?.reset(currentIdentity().runId ?: currentIdentity().sessionId)
@@ -359,5 +391,10 @@ class ChatAgentPorts(
         stats.onFirstToken(System.currentTimeMillis())
         onFirstToken()
         streamListener.onFirstToken() // 轮相位是内核事实
+    }
+
+    companion object {
+        // 长耗时工具循环默认每 30 秒在工具执行完边界落一次检查点，防进程被杀后整轮记录全丢。
+        const val DEFAULT_CHECKPOINT_INTERVAL_MS = 30_000L
     }
 }

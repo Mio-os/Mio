@@ -152,6 +152,7 @@ fun MessageList(
     }
 
     val bottomPaddingPx = with(density) { bottomAnchorPadding(innerPadding).toPx() }
+    val peekMaxPx = with(density) { TopStageMaxPeekDp.roundToPx() }
     val listAnchor = remember(scroll) {
         ListAnchor(
             onRead = scroll::read,
@@ -163,7 +164,7 @@ fun MessageList(
     val selecting = interaction?.active != null
     LaunchedEffect(selecting) { if (selecting) scroll.read() }
 
-    // 全部滚动副作用（跟随态 + 主动钉底 / 记录 / 新消息 / 预取）——回底只挂用户显式意图
+    // 全部滚动副作用（跟随态 + 置顶舞台 / 主动钉底 / 记录 / 新消息 / 预取）——回底只挂用户显式意图
     ChatScrollProbe.padding(bottomPaddingPx)
     MessageListScrollEffects(
         scroll = scroll,
@@ -172,6 +173,9 @@ fun MessageList(
         sentMessageId = sentMessageId,
         hasNewer = newerCount > 0, rowsPending = pageWindow.pending,
         positions = positions, messages = messages, rows = rows, restoredPosition = saved,
+        autoScroll = config.autoScroll,
+        pinUserMessage = config.pinUserMessage,
+        peekMaxPx = peekMaxPx,
     )
 
     val flowRuns = com.mine.mio.feature.chat.component.LocalFlowRuns.current.value

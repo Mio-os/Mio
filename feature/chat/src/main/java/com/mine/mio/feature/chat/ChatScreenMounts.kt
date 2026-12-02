@@ -3,9 +3,11 @@ package com.mine.mio.feature.chat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarState
 import com.mine.mio.core.designsystem.component.AppSnackbarType
@@ -36,8 +38,10 @@ internal fun ChatScreenMounts(
     snackbarState: AppSnackbarState,
     fontSettings: Flow<FontSettings>,
     fontSettingsSnapshot: () -> FontSettings = { FontSettings() },
+    keepScreenOn: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    KeepScreenOnEffect(keepScreenOn)
     // ===== 富内容宿主穿线：协调器 + 激活器两个 Local 盖住整棵会话树（不捅穿五层参数链） =====
     val richHost: RichContentHost = koinInject()
     val richColorScheme = MaterialTheme.colorScheme
@@ -72,6 +76,18 @@ internal fun ChatScreenMounts(
 
     // 富内容激活层：全局唯一活 WebView 全屏覆盖，挂根处随激活态显隐
     RichContentActivationLayer(host = richHost)
+}
+
+// 单一入口持有亮屏标记（流式生成 || 语音录音合并判定），避免双挂时先结束的一方清掉另一方的常亮。
+@Composable
+private fun KeepScreenOnEffect(enabled: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, enabled) {
+        if (enabled) view.keepScreenOn = true
+        onDispose {
+            if (enabled) view.keepScreenOn = false
+        }
+    }
 }
 
 // A2UI 卡片交互挂载点（M2）：collect A2uiActionBus（进程级单例，A2uiCardHost 拦截器在点击现场投递），

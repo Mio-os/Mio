@@ -118,11 +118,11 @@ class ThinkingConfigTest {
     }
 
     @Test
-    fun `Gemini 五档且默认档名为默认而非关闭`() {
+    fun `Gemini 六档含极高且默认档名为默认而非关闭`() {
         val cfg = ProviderType.Google.defaultThinking()
-        assertEquals(5, cfg.levels.size)
-        assertEquals(listOf("默认", "最小", "低", "中", "高"), cfg.levels.map { it.label })
-        assertEquals(listOf("", "minimal", "low", "medium", "high"), cfg.levels.map { it.value })
+        assertEquals(6, cfg.levels.size)
+        assertEquals(listOf("默认", "最小", "低", "中", "高", "极高"), cfg.levels.map { it.label })
+        assertEquals(listOf("", "minimal", "low", "medium", "high", "xhigh"), cfg.levels.map { it.value })
         assertEquals(0, cfg.selectedIndex)
         // 3.1 Pro 等模型不支持关思考 ⇒ 该档不能叫「关闭」
         assertTrue(cfg.levels.none { it.label == "关闭" })

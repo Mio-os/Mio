@@ -97,6 +97,9 @@ interface SettingsRepository {
     // 设置自动滚动开关
     suspend fun setAutoScroll(enabled: Boolean)
 
+    // 设置发送后用户消息置顶开关（默认关）
+    suspend fun setPinUserMessage(enabled: Boolean) = Unit
+
     // 设置消息生成触觉反馈开关
     suspend fun setHaptic(enabled: Boolean)
 

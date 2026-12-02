@@ -41,6 +41,9 @@ data class MessageDisplayConfig(
     val assistantHeader: AssistantHeaderDisplay = AssistantHeaderDisplay.Assistant,
     val dateTime: Boolean = true,
     val tokenStats: Boolean = true,
+    // 行为开关（2x2 滚动行为矩阵：自动滚动 × 发送后用户消息置顶）
+    val autoScroll: Boolean = true,
+    val pinUserMessage: Boolean = false,
     // 身份（用户 / 助手 / 当前模型）
     val userName: String = "Mine",
     val userAvatarImage: String = "",

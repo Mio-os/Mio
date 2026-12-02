@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -77,6 +78,8 @@ internal fun MessageListBody(
     val latexEnvironment = rememberLatexEnvironment()
     val contentViewport = remember { com.mine.mio.core.contentui.render.ContentViewport() }
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val stageSlackDp = with(density) { scroll.topStage.slackPx.toDp() }
     val streamPlacement = remember(scroll, scope) {
         StreamTailPlacement(scroll, scope)
     }
@@ -126,7 +129,7 @@ internal fun MessageListBody(
                         start = Dimens.spacingL,
                         end = Dimens.spacingL,
                         top = Dimens.spacingL + contentTopInset,
-                        bottom = bottomAnchorPadding(innerPadding),
+                        bottom = bottomAnchorPadding(innerPadding) + stageSlackDp,
                     ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     content = content,
@@ -168,5 +171,9 @@ private fun FollowFab(
     modifier: Modifier = Modifier,
 ) {
     val canScrollDown by remember(listState) { derivedStateOf { listState.canScrollForward } }
-    JumpToBottomFab(visible = (!scroll.follow.isFollowing || scroll.awaitingExpansion) && canScrollDown, onClick = onClick, modifier = modifier)
+    JumpToBottomFab(
+        visible = (!scroll.follow.isFollowing || !scroll.autoScrollEnabled || scroll.awaitingExpansion) && canScrollDown,
+        onClick = onClick,
+        modifier = modifier,
+    )
 }
