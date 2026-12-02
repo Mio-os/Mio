@@ -17,13 +17,6 @@ import com.mine.mio.core.device.DeviceBackendRouter
 import com.mine.mio.core.device.tool.deviceTools
 import com.mine.mio.core.domain.media.PlatformMediaCodec
 import com.mine.mio.core.network.media.JvmMediaCodec
-import com.mine.mio.core.domain.repository.AutoStartJumpResult
-import com.mine.mio.core.domain.repository.MobileAdbState
-import com.mine.mio.core.domain.repository.MobileStatusRepository
-import com.mine.mio.core.domain.repository.SystemPermissionGateway
-import com.mine.mio.core.domain.repository.SystemPermissionSnapshot
-import com.mine.mio.core.domain.tool.DaemonState
-import com.mine.mio.core.domain.tool.KeepAliveControl
 import com.mine.mio.core.knowledge.di.knowledgeJvmModule
 import com.mine.mio.core.memory.di.memoryJvmModule
 import com.mine.mio.core.model.HostPlatform
@@ -141,9 +134,6 @@ fun mioDesktopNodeModules(
 private fun desktopPlatformRuntimeModule(config: DesktopNodeConfig): Module = module {
     single<HostPlatform> { config.platform }
     single<PlatformMediaCodec> { JvmMediaCodec }
-    single<MobileStatusRepository> { HeadlessMobileStatusRepository }
-    single<SystemPermissionGateway> { HeadlessSystemPermissionGateway }
-    single<KeepAliveControl> { HeadlessKeepAliveControl }
     single {
         ManagedNodeRuntime(
             runtimeDir = config.runtimeDir,
@@ -210,7 +200,7 @@ private fun desktopPlatformRuntimeModule(config: DesktopNodeConfig): Module = mo
         val koin = getKoin()
         HeadlessBootstrap(
             providerRepo = get(), assistantRepo = get(), presetRepo = get(), sessionRepo = get(),
-            settingsRepo = null, selection = get(), selectionStore = get(), memoryExtraction = get(),
+            selection = get(), selectionStore = get(), memoryExtraction = get(),
             automationRepo = get(), runtime = get(), subagentSupervisor = get(),
             onRuntimeReady = {
                 activateHeadlessRuntime(koin) { ioScope ->

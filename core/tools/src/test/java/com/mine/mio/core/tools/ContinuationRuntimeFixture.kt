@@ -95,10 +95,9 @@ internal class ContinuationRuntimeFixture(scope: CoroutineScope, questions: Ques
         "persistAssistantCheckpoint" -> Unit
         else -> error("Unexpected MessageRepository.$method")
     } }
-    val settings = stub<SettingsRepository> { method, _ -> when (method) {
+    val settings = stub<UserProfileRepository> { method, _ -> when (method) {
         "getUserProfile" -> flowOf(UserProfile())
-        "getPreferenceSettings" -> flowOf(PreferenceSettings())
-        else -> error("Unexpected SettingsRepository.$method")
+        else -> error("Unexpected UserProfileRepository.$method")
     } }
     val presets = stub<PresetRepository> { method, _ -> when (method) {
         "getById" -> DefaultPresetFactory.createMinimal()

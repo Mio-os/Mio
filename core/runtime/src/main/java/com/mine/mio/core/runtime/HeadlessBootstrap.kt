@@ -10,7 +10,6 @@ import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.mio.core.model.Provider
@@ -33,7 +32,7 @@ class HeadlessBootstrap(
     private val assistantRepo: AssistantRepository,
     private val presetRepo: PresetRepository,
     private val sessionRepo: SessionRepository,
-    private val settingsRepo: SettingsRepository? = null,
+    private val shouldRestoreLastSession: suspend () -> Boolean = { true },
     private val selection: ChatSelection,
     private val selectionStore: SelectionStore,
     private val memoryExtraction: MemoryExtractionPort,
@@ -47,7 +46,7 @@ class HeadlessBootstrap(
         val modelId = async { selectionStore.modelId.first() }
         val assistantId = async { selectionStore.assistantId.first() }
         val sessionId = async { selectionStore.sessionId.first() }
-        val restoreLastSession = async { settingsRepo?.preferenceSettings?.first()?.restoreLastSession ?: true }
+        val restoreLastSession = async { shouldRestoreLastSession() }
 
         val seeding = launch {
             seedProviders()

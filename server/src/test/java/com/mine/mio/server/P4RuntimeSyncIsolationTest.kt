@@ -1,7 +1,6 @@
 package com.mine.mio.server
 
 import com.mine.mio.core.assembly.embeddedMioClientFromKoin
-import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
 import com.mine.mio.core.domain.tool.JobArtifact
@@ -10,14 +9,11 @@ import com.mine.mio.core.domain.tool.JobProvider
 import com.mine.mio.core.domain.tool.McpConnectionState
 import com.mine.mio.core.domain.tool.MutableBackgroundJobCenter
 import com.mine.mio.core.domain.tool.VercelGatewayResult
-import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.McpTransport
 import com.mine.mio.core.model.SessionConfig
-import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.remote.InMemoryServerNodeStore
-import com.mine.mio.core.remote.SwitchableSettingsRepository
 import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerNodeProfile
 import java.io.File
@@ -69,10 +65,9 @@ class P4RuntimeSyncIsolationTest {
                 val socket = router.socket
 
                 val localProfile = localKoin.get<UserProfileRepository>()
-                val localClientSettings = fakeClientSettings(localProfile)
                 val switchJobs = socket.agent.backgroundJobs
                 val switchPresentation = socket.agent.presentation
-                val switchSettings = SwitchableSettingsRepository(localClientSettings, router)
+                val switchUserProfile = socket.system.userProfile
                 val switchCatalog = socket.tools.toolCatalog
                 val switchVercel = socket.tools.vercelGateway
                 val switchMcpReg = socket.tools.mcpToolRegistry
@@ -156,12 +151,11 @@ class P4RuntimeSyncIsolationTest {
                     // 2) 运行中自动化流在远端节点可用（初始为空）
                     assertEquals(emptyList(), switchPresentation.activeAutomationRuns.value)
 
-                    // 3) 用户资料与头像完全走远端，客户端外观偏好仍留本机
-                    switchSettings.setProfileName("云端用户")
-                    switchSettings.setProfilePersona("云端人设")
+                    // 3) 节点级用户资料与头像完全走远端，本机档案零污染
+                    switchUserProfile.setProfileName("云端用户")
+                    switchUserProfile.setProfilePersona("云端人设")
                     val avatarSrc = File(tempDir, "avatar_upload.jpg").apply { writeBytes(byteArrayOf(1, 2, 3, 4, 5)) }
-                    switchSettings.setProfileAvatar(avatarSrc.absolutePath)
-                    switchSettings.setColorMode(ColorMode.Dark)
+                    switchUserProfile.setProfileAvatar(avatarSrc.absolutePath)
 
                     val remoteProfile = remoteKoin.get<UserProfileRepository>().userProfile.first()
                     assertEquals("云端用户", remoteProfile.name)
@@ -170,9 +164,8 @@ class P4RuntimeSyncIsolationTest {
                     assertEquals(listOf<Byte>(1, 2, 3, 4, 5), File(remoteProfile.avatar).readBytes().toList())
                     assertEquals("本机用户", localProfile.userProfile.first().name)
                     assertEquals("本机人设", localProfile.userProfile.first().persona)
-                    assertEquals(ColorMode.Dark, localClientSettings.themeSettings.first().colorMode)
-                    awaitUntil { switchSettings.userProfileSnapshot().name == "云端用户" }
-                    val clientCachedAvatar = switchSettings.userProfileSnapshot().avatar
+                    awaitUntil { switchUserProfile.userProfileSnapshot().name == "云端用户" }
+                    val clientCachedAvatar = switchUserProfile.userProfileSnapshot().avatar
                     assertTrue(clientCachedAvatar.isNotBlank() && File(clientCachedAvatar).isFile)
 
                     // 4) 工具目录：拉取到远端真实工具集合
@@ -217,7 +210,7 @@ class P4RuntimeSyncIsolationTest {
                     assertTrue(router.switchToLocal().isSuccess)
                     awaitUntil { switchJobs.jobs.value.any { it.id == "local-job-1" } }
                     assertFalse(switchJobs.jobs.value.any { it.id == "remote-job-1" })
-                    assertEquals("本机用户", switchSettings.userProfile.first().name)
+                    assertEquals("本机用户", switchUserProfile.userProfile.first().name)
                 } finally {
                     localProviderReg.dispose()
                     remoteProviderReg.dispose()
@@ -242,25 +235,5 @@ class P4RuntimeSyncIsolationTest {
         withTimeout(timeoutMs) {
             while (!predicate()) delay(30L)
         }
-    }
-
-    private fun fakeClientSettings(profile: UserProfileRepository): SettingsRepository {
-        val theme = MutableStateFlow(ThemeSettings())
-        return java.lang.reflect.Proxy.newProxyInstance(
-            SettingsRepository::class.java.classLoader,
-            arrayOf(SettingsRepository::class.java),
-        ) { _, method, args ->
-            when (method.name) {
-                "getThemeSettings" -> theme
-                "themeSettingsSnapshot" -> theme.value
-                "setColorMode" -> {
-                    theme.value = theme.value.copy(colorMode = args[0] as ColorMode)
-                    Unit
-                }
-                "getUserProfile" -> profile.userProfile
-                "userProfileSnapshot" -> profile.userProfileSnapshot()
-                else -> error("unexpected SettingsRepository call in test: ${method.name}")
-            }
-        } as SettingsRepository
     }
 }

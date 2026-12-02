@@ -3,7 +3,7 @@ package com.mine.mio.core.domain.toolloop
 import com.mine.mio.core.domain.repository.ChatStreamRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.task.ContextCompressor
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatStreamEvent
@@ -37,13 +37,13 @@ class KvCompactAndBreakerTest {
     private val assistant = Assistant(id = "a1", name = "Mio", avatar = "", modelId = "m-main")
     private val toolDef = ToolDefinition("read_file", "read", JsonObject(emptyMap()), ToolSource.LOCAL)
 
-    private fun fakeSettings(): SettingsRepository = Proxy.newProxyInstance(
-        SettingsRepository::class.java.classLoader,
-        arrayOf(SettingsRepository::class.java),
+    private fun fakeSettings(): UserProfileRepository = Proxy.newProxyInstance(
+        UserProfileRepository::class.java.classLoader,
+        arrayOf(UserProfileRepository::class.java),
     ) { _, m, _ ->
         if (m.name == "getUserProfile") MutableStateFlow(UserProfile(name = "User"))
         else throw UnsupportedOperationException(m.name)
-    } as SettingsRepository
+    } as UserProfileRepository
 
     private fun fakeModels(): ModelRepository = Proxy.newProxyInstance(
         ModelRepository::class.java.classLoader,

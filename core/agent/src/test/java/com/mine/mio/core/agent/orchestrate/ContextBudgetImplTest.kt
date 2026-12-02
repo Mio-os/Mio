@@ -4,7 +4,7 @@ import com.mine.mio.core.domain.prompt.macro.MacroContext
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.session.BudgetOutcome
 import com.mine.mio.core.domain.task.CompressionOutcome
 import com.mine.mio.core.domain.task.CompressionBudget
@@ -105,49 +105,12 @@ class ContextBudgetImplTest {
         override suspend fun resetAfter(messageId: String) = TODO()
     }
 
-    private class FakeSettings(private val profile: UserProfile) : SettingsRepository {
+    private class FakeSettings(private val profile: UserProfile) : UserProfileRepository {
         override val userProfile: Flow<UserProfile> = flow { emit(profile) }
         override fun userProfileSnapshot(): UserProfile = profile
-        override val themeSettings: Flow<com.mine.mio.core.model.ThemeSettings> get() = TODO()
-        override fun themeSettingsSnapshot(): com.mine.mio.core.model.ThemeSettings = TODO()
-        override val effectSettings: Flow<com.mine.mio.core.model.EffectSettings> get() = TODO()
-        override fun effectSettingsSnapshot(): com.mine.mio.core.model.EffectSettings = TODO()
-        override val preferenceSettings: Flow<com.mine.mio.core.model.PreferenceSettings> get() = TODO()
-        override fun preferenceSettingsSnapshot(): com.mine.mio.core.model.PreferenceSettings = TODO()
-        override val fontSettings: Flow<com.mine.mio.core.model.FontSettings> get() = TODO()
-        override val crashAutoLogEnabled: Flow<Boolean> get() = TODO()
-        override suspend fun setColorMode(mode: com.mine.mio.core.model.ColorMode) = TODO()
-        override suspend fun setThemeId(id: String) = TODO()
-        override suspend fun setDynamicColor(enabled: Boolean) = TODO()
-        override suspend fun createCustomTheme(theme: com.mine.mio.core.model.CustomTheme): Unit = TODO()
-        override suspend fun updateCustomTheme(theme: com.mine.mio.core.model.CustomTheme): Boolean = TODO()
-        override suspend fun deleteCustomTheme(id: String): Unit = TODO()
-        override suspend fun setMessageAnimation(enabled: Boolean) = TODO()
-        override suspend fun setSidebarMode(mode: com.mine.mio.core.model.SidebarMode) = TODO()
-        override suspend fun setScrollBounce(enabled: Boolean) = TODO()
-        override suspend fun setAvatarSurge(enabled: Boolean) = TODO()
-        override suspend fun setMarkdown(enabled: Boolean) = TODO()
-        override suspend fun setLatex(enabled: Boolean) = TODO()
-        override suspend fun setMermaid(enabled: Boolean) = TODO()
-        override suspend fun setHtml(enabled: Boolean) = TODO()
-        override suspend fun setAutoScroll(enabled: Boolean) = TODO()
-        override suspend fun setHaptic(enabled: Boolean) = TODO()
-        override suspend fun setNavButton(enabled: Boolean) = TODO()
-        override suspend fun setRestoreLastSession(enabled: Boolean) = TODO()
-        override suspend fun setUserAvatar(enabled: Boolean) = TODO()
-        override suspend fun setMessageBubble(enabled: Boolean) = TODO()
-        override suspend fun setAssistantHeader(display: com.mine.mio.core.model.AssistantHeaderDisplay) = TODO()
-        override suspend fun setDateTime(enabled: Boolean) = TODO()
-        override suspend fun setTokenStats(enabled: Boolean) = TODO()
-        override suspend fun setHttpBody(enabled: Boolean) = TODO()
         override suspend fun setProfileName(name: String) = TODO()
         override suspend fun setProfileAvatar(avatar: String) = TODO()
         override suspend fun setProfilePersona(persona: String) = TODO()
-        override suspend fun setFontGroupId(id: String) = TODO()
-        override suspend fun setCustomFontGroups(groups: List<com.mine.mio.core.model.CustomFontGroup>) = TODO()
-        override suspend fun setFontSize(size: Int) = TODO()
-        override suspend fun setFontWeight(weight: Int) = TODO()
-        override suspend fun setCrashAutoLogEnabled(enabled: Boolean) = TODO()
     }
 
     // ---- 夹具 ----

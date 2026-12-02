@@ -5,7 +5,7 @@ import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.session.BudgetOutcome
 import com.mine.mio.core.domain.task.CompressionBudget
 import com.mine.mio.core.domain.task.CompressionOutcome
@@ -249,14 +249,14 @@ class PreCompactionAndFallbackTest {
         override suspend fun resetAfter(messageId: String) {}
     }
 
-    private fun fakeSettings(): SettingsRepository = java.lang.reflect.Proxy.newProxyInstance(
-        SettingsRepository::class.java.classLoader,
-        arrayOf(SettingsRepository::class.java),
+    private fun fakeSettings(): UserProfileRepository = java.lang.reflect.Proxy.newProxyInstance(
+        UserProfileRepository::class.java.classLoader,
+        arrayOf(UserProfileRepository::class.java),
     ) { _, method, _ ->
         when (method.name) {
             "getUserProfile" -> flow { emit(UserProfile(name = "用户")) }
             "userProfileSnapshot" -> UserProfile(name = "用户")
             else -> Unit
         }
-    } as SettingsRepository
+    } as UserProfileRepository
 }

@@ -50,6 +50,9 @@ fun sharedPluginAndSkillModule(
     onActivePluginsChanged: Scope.(Int) -> Unit = {},
     logcatReader: ((Int) -> List<String>)? = null,
     localQualifier: Qualifier? = null,
+    platformBridge: Scope.() -> com.mine.mio.core.domain.tool.PluginHostPlatformBridge = {
+        com.mine.mio.core.domain.tool.PluginHostPlatformBridge.Headless
+    },
 ): Module = module {
     single {
         val koin = getKoin()
@@ -143,29 +146,19 @@ fun sharedPluginAndSkillModule(
             models = get(localQualifier),
             mcpServers = get(localQualifier),
             onMcpServerChanged = { id -> get<McpToolRegistry>(localQualifier).invalidate(id) },
-            themeProvider = {
-                val repo = koin.getOrNull<com.mine.mio.core.domain.repository.SettingsRepository>(localQualifier)
-                    ?: koin.getOrNull<com.mine.mio.core.domain.repository.SettingsRepository>()
-                val t = repo?.themeSettings?.first()
-                if (t != null) {
-                    com.mine.mio.core.domain.tool.PluginThemeDto(t.colorMode.name.lowercase(), t.themeId, t.dynamicColor)
-                } else {
-                    com.mine.mio.core.domain.tool.PluginThemeDto("system", "default", false)
-                }
-            },
+            themeProvider = { platformBridge().getTheme() },
         )
     }
     single<PluginSystemApi> {
         val backupDir = File(filesDir(), "plugin-backups")
+        val bridge = platformBridge()
         if (logcatReader != null) {
             PluginSystemApiImpl(
                 backup = get(localQualifier),
                 backupDir = backupDir,
                 storageCleaner = get(localQualifier),
                 networkLogs = get(localQualifier),
-                systemPermissions = get(),
-                mobileStatus = get(),
-                petSettings = getOrNull(),
+                platformBridge = bridge,
                 logcatReader = logcatReader,
             )
         } else {
@@ -174,9 +167,7 @@ fun sharedPluginAndSkillModule(
                 backupDir = backupDir,
                 storageCleaner = get(localQualifier),
                 networkLogs = get(localQualifier),
-                systemPermissions = get(),
-                mobileStatus = get(),
-                petSettings = getOrNull(),
+                platformBridge = bridge,
             )
         }
     }

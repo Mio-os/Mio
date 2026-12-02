@@ -14,6 +14,7 @@ import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.runtime.AgentRuntime
 import com.mine.mio.core.runtime.HeadlessBootstrap
 import com.mine.mio.core.runtime.SubagentSupervisor
+import kotlinx.coroutines.flow.first
 
 // 应用启动引导薄壳：委托 core:runtime 公共 HeadlessBootstrap，挂接 Android 侧自动化与后台投递初始化。
 class BootstrapService(
@@ -37,7 +38,7 @@ class BootstrapService(
         assistantRepo = assistantRepo,
         presetRepo = presetRepo,
         sessionRepo = sessionRepo,
-        settingsRepo = settingsRepo,
+        shouldRestoreLastSession = { settingsRepo.preferenceSettings.first().restoreLastSession },
         selection = selection,
         selectionStore = selectionStore,
         memoryExtraction = memoryExtraction,

@@ -4,7 +4,7 @@ import com.mine.mio.core.domain.prompt.preset.DefaultPresetFactory
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.BUILTIN_PRESET_ID
@@ -264,49 +264,12 @@ class ChatPromptAssemblerRouteTest {
     }
 
     // 只真实现 userProfile（assemble 唯一消费面）；其余成员零消费即 error。
-    private class FakeSettingsRepo : SettingsRepository {
+    private class FakeSettingsRepo : UserProfileRepository {
         override val userProfile: Flow<UserProfile> = MutableStateFlow(UserProfile())
-        override val themeSettings: Flow<com.mine.mio.core.model.ThemeSettings> get() = error("unused")
-        override fun themeSettingsSnapshot(): com.mine.mio.core.model.ThemeSettings = error("unused")
-        override val effectSettings: Flow<com.mine.mio.core.model.EffectSettings> get() = error("unused")
-        override fun effectSettingsSnapshot(): com.mine.mio.core.model.EffectSettings = error("unused")
-        override val preferenceSettings: Flow<com.mine.mio.core.model.PreferenceSettings> get() = error("unused")
-        override fun preferenceSettingsSnapshot(): com.mine.mio.core.model.PreferenceSettings = error("unused")
         override fun userProfileSnapshot(): UserProfile = error("unused")
-        override val fontSettings: Flow<com.mine.mio.core.model.FontSettings> get() = error("unused")
-        override val crashAutoLogEnabled: Flow<Boolean> get() = error("unused")
-        override suspend fun setColorMode(mode: com.mine.mio.core.model.ColorMode): Unit = error("unused")
-        override suspend fun setThemeId(id: String): Unit = error("unused")
-        override suspend fun setDynamicColor(enabled: Boolean): Unit = error("unused")
-        override suspend fun createCustomTheme(theme: com.mine.mio.core.model.CustomTheme): Unit = error("unused")
-        override suspend fun updateCustomTheme(theme: com.mine.mio.core.model.CustomTheme): Boolean = error("unused")
-        override suspend fun deleteCustomTheme(id: String): Unit = error("unused")
-        override suspend fun setMessageAnimation(enabled: Boolean): Unit = error("unused")
-        override suspend fun setSidebarMode(mode: com.mine.mio.core.model.SidebarMode): Unit = error("unused")
-        override suspend fun setScrollBounce(enabled: Boolean): Unit = error("unused")
-        override suspend fun setAvatarSurge(enabled: Boolean): Unit = error("unused")
-        override suspend fun setMarkdown(enabled: Boolean): Unit = error("unused")
-        override suspend fun setLatex(enabled: Boolean): Unit = error("unused")
-        override suspend fun setMermaid(enabled: Boolean): Unit = error("unused")
-        override suspend fun setHtml(enabled: Boolean): Unit = error("unused")
-        override suspend fun setAutoScroll(enabled: Boolean): Unit = error("unused")
-        override suspend fun setHaptic(enabled: Boolean): Unit = error("unused")
-        override suspend fun setNavButton(enabled: Boolean): Unit = error("unused")
-        override suspend fun setRestoreLastSession(enabled: Boolean): Unit = error("unused")
-        override suspend fun setUserAvatar(enabled: Boolean): Unit = error("unused")
-        override suspend fun setMessageBubble(enabled: Boolean): Unit = error("unused")
-        override suspend fun setAssistantHeader(display: com.mine.mio.core.model.AssistantHeaderDisplay): Unit = error("unused")
-        override suspend fun setDateTime(enabled: Boolean): Unit = error("unused")
-        override suspend fun setTokenStats(enabled: Boolean): Unit = error("unused")
-        override suspend fun setHttpBody(enabled: Boolean): Unit = error("unused")
         override suspend fun setProfileName(name: String): Unit = error("unused")
         override suspend fun setProfileAvatar(avatar: String): Unit = error("unused")
         override suspend fun setProfilePersona(persona: String): Unit = error("unused")
-        override suspend fun setFontGroupId(id: String): Unit = error("unused")
-        override suspend fun setCustomFontGroups(groups: List<com.mine.mio.core.model.CustomFontGroup>): Unit = error("unused")
-        override suspend fun setFontSize(size: Int): Unit = error("unused")
-        override suspend fun setFontWeight(weight: Int): Unit = error("unused")
-        override suspend fun setCrashAutoLogEnabled(enabled: Boolean): Unit = error("unused")
     }
 
     private class FakeModelRepo : ModelRepository {

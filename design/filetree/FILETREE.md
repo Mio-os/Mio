@@ -1422,7 +1422,6 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── SharedCoreServicesModule.kt · 跨平台唯一基础服务（ChatSelection/Todo/Speech/图像）与共享 `ToolCatalog` 装配模块
 │   │   │   ├── SharedServerServicesModule.kt · 跨平台唯一 `MioServerServices` HTTP/SSE 服务门面装配模块
 │   │   │   ├── DesktopNodeAssembly.kt · Windows/Linux 节点配置 `DesktopNodeConfig`、一句话总装配 `mioDesktopNodeModules` 与桌面托管运行时
-│   │   │   ├── HeadlessPlatformStubs.kt · 无头/桌面纯 JVM 节点共享的系统权限/保活/无障碍空实现桩
 │   │   │   ├── DesktopServerNodeStore.kt · 纯 JVM 桌面端加密对等节点存储（`LocalFileAesKeyCipher` AES-256-GCM 原子落盘）
 │   │   │   ├── DesktopNodeRuntime.kt · 桌面端正交双模式运行时门面（`EMBEDDED` 单进程 / `SERVER` `127.0.0.1` 回环与跨节点互连）、全平台默认能力集与局域网 IP 枚举
 │   │   │   ├── EmbeddedMioClientFactory.kt · 全平台唯一本机嵌入式插销工厂（`embeddedMioClientFromKoin`），统一 Android / Desktop / 服务端测试装配
@@ -1484,16 +1483,12 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── ColorMode.kt        · 颜色模式枚举（System/Light/Dark）
 │   │       ├── CustomTheme.kt      · 自定义主题，包含生成参数与可编辑的明暗各 48 个 ARGB 色槽。
 │   │       ├── CustomFontGroup.kt · 可序列化的自定义字体组，保存组 ID、名称以及英文槽和中文槽的文件路径。
-│   │       ├── ThemeSettings.kt    · 主题设置模型（colorMode/themeId/dynamicColor/customThemes）
 │   │       ├── StartupSnapshot.kt  · 冷启动预填快照：模型/助手/会话三指针 + restoreLastSession 开关的 SP 镜像同步读结果，供 ChatSelection 构造期首帧预填；默认全空+开关开，权威源仍 DataStore
-│   │       ├── EffectSettings.kt · 头像涌动、消息动画、界面材质模式（纯色/质感/玻璃）、侧边栏与滚动回弹的特效偏好。
-│   │       ├── PreferenceSettings.kt · 正文白名单 HTML、Mermaid、Markdown、公式及展示交互偏好。
 │   │       ├── UserProfile.kt        · 用户档案（名称+头像+persona）；home 设置页签用户头/用户消息头部/用户资料页消费；persona = {{persona}} 宏数据源
 │   │       ├── AssistantHeaderDisplay.kt · 「助手头像显示」二选一枚举（Assistant 助手 / Model 模型）
 │   │       ├── SidebarMode.kt      · 「侧边栏模式」二选一枚举（Overlay 覆盖默认 / Push 挤压）
 │   │       ├── SurfaceStyleMode.kt · 全局「页面材质」三选一枚举（Plain 纯色 / Texture 质感颗粒描边 / Glass 毛玻璃与液态玻璃）
 │   │       ├── PageLayoutMode.kt   · 公共骨架「导航模式」二选一枚举（Simple 简洁折叠顶栏默认 / Advanced 进阶透明悬浮顶栏）
-│   │       ├── FontSettings.kt    · 字体设置模型，保存已选字体组 ID 与自定义字体组列表。
 │   │       ├── HostPlatform.kt     · 统一宿主平台枚举（`ANDROID` / `WINDOWS` / `LINUX`）与 JVM 平台探测、CLI 别名解析。
 │   │       ├── AndroidPrivilege.kt · Android 三层权限档位枚举（`STANDARD` / `ADB` / `ROOT`）与实时权限状态快照 `AndroidPrivilegeStatus`。
 │   │       ├── ChatMessage.kt      · 聊天消息、角色与来源。消息记录线性槽位（slotId/slotOrder）、同槽版本、内容分片、模型用量与生成统计，子代理报告可携带交付轮次标记。
@@ -1556,7 +1551,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── StorageStats.kt     · 数据占用快照（文本字节/图片·文件磁盘大小 + AssistantUsage 每助手聚合）；⚠ textCharCount 口径 = Unicode 码点（SQLite LENGTH 语义，astral 字符计 1）
 │   │       ├── UsageStats.kt       · 主页统计快照（今日/累计 token + 今日/累计用户消息数；一次性聚合非实时流，Long 防溢出）；token=SUM(prompt)+SUM(completion) 且 cached 不并入、不按 is_selected 过滤；消息数只算 role 用户且 is_selected；权威定义 → design/功能/主页统计/方案.md §4
 │   │       ├── GeminiPrebuiltVoices.kt · Gemini TTS 标准预置名称目录。
-│   │       ├── PetSettings.kt     · 桌宠目标、模型、分辨率与独立的播报设置。
 │   │       ├── VoiceProfile.kt     · 语音配置领域视图，按方向解析有效连接、模型及流式播放方式。
 │   │       ├── VoiceProtocol.kt    · 按语音方向声明端点与默认模型。支持流式播放的协议声明 PCM 格式。
 │   │       ├── Pcm16Format.kt · 原始 PCM 的采样率、声道数和每帧字节数。
@@ -1595,8 +1589,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── ScheduleMath.kt · 定时唤醒时间计算（T3 纯函数）：ONCE/DAILY/WEEKLY 直算 + CRON 五字段子集（*/数字/a-b/列表/步长，逐分钟扫描上限一年）+ parseTimeOfDay/parseDateTime/format/weekdayName；非法 = null
 │   │   │   │   ├── ScheduleRepository.kt · 定时唤醒仓库接口（T3）：all/get/add/update/delete + **deleteBySession（会话删除联动清该会话全部条目，2026-10-31）**；实现 = JSON 文件（filesDir/schedule/schedules.json，零 DB 迁移）——**schedule_* 工具已切 AutomationRepository（2026-11-07），本接口待退役**
 │   │   │   │   ├── AutomationRepository.kt · 任务创建与复制、绑定和默认来源、调度认领及运行记录。
-│   │   │   │   ├── SettingsRepository.kt · 个性化设置接口：themeSettings/effectSettings/preferenceSettings/userProfile/fontSettings Flow + themeSettingsSnapshot()/userProfileSnapshot()/effectSettingsSnapshot()/preferenceSettingsSnapshot() 首帧同步快照四口（均读 SP 镜像非 suspend；特效/偏好两口 2026-10-14 增——重进首帧不闪默认态/富路由门不误判）+ 主题/特效/偏好/用户名头像用户设定/字体组 set 方法 + crashAutoLogEnabled 崩溃常开日志开关（Flow + set，兜底调试页）
-│   │   │   │   ├── UserProfileRepository.kt · 节点级用户档案（名称 / 头像 / 人设）读写端口与 `SettingsRepository.asUserProfileRepository()` 适配器。
+│   │   │   │   ├── UserProfileRepository.kt · 节点级用户档案（名称 / 头像 / 人设）读写端口。
 │   │   │   │   ├── ProviderRepository.kt · 提供商接口：providers Flow + getById + upsert/delete/reorder（拖拽排序；身份定位一律 id，无按名查找 getByName）
 │   │   │   │   ├── ModelRepository.kt · 模型接口：models Flow + getByProvider(providerId)/upsert/delete（upsert：id 空=新挂载，按 (providerId, wireId) 查重铸 UUID 主键）
 │   │   │   │   ├── AssistantRepository.kt · 助手接口：assistants Flow + assistantsSnapshot 同步快照（热流当前值，暖进程首帧 initial 用）+ assistantsNow 直查库真值（suspend 单查绕过 Flow；「刚写完就要读」的路径专用——首启播种后兜底读 Flow 快照会拿写前旧值，2026-10-15 真机定罪）+ upsert/delete
@@ -1609,12 +1602,10 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── StorageStatsRepository.kt · 实时占用快照及按需读取首个快照。
 │   │   │   │   ├── StorageCleanerRepository.kt · 数据详情页手动孤儿扫描与清理端口（七大硬连接孤儿与暂存分类，绝不碰软引用资产）。
 │   │   │   │   ├── UsageStatsRepository.kt · 主页用量统计接口：`load()` 与 `observe()`，由节点级持久账本 `usage.db` 驱动（Android 本机与 Linux 服务端同契约）。
-│   │   │   │   ├── ClientActivityRepository.kt · 客户端本机启动次数与活跃天数统计接口（不随切换远端节点清零）。
 │   │   │   │   ├── McpServerRepository.kt · MCP 服务器接口：servers Flow + getById/upsert/delete
 │   │   │   │   ├── ToolDescriptionRepository.kt · 工具描述覆盖接口：overrides Flow（工具名→描述）+ setOverride(toolName, description)
 │   │   │   │   ├── WebSearchRepository.kt · 搜索和连接配置的域契约
 │   │   │   │   ├── ToolSettingsRepository.kt · 工具配置读写，包含 Gateway Key、Hanime Cookie 和 MCP 长时任务配置。
-│   │   │   │   ├── PetSettingsRepository.kt · 桌宠目标、模型、播报和分辨率的保存接口。
 │   │   │   │   ├── VoiceProfilesRepository.kt · 语音配置仓库接口：profiles Flow + save(整体覆盖)。**存储 = provider + model**（一条 VoiceProfile = 一个 provider 连接 + 一个 type=TTS/ASR 的 model；能力参数落 model.capability_config，密钥只住 provider.api_key）
 │   │   │   │   ├── PresetRepository.kt · 预设接口：presets Flow + getById/upsert/delete（ST 组装管线消费；身份定位一律 id，无默认预设概念——未绑定预设走原生简单路线）
 │   │   │   │   ├── WorldBookRepository.kt · 世界书接口：globalWorldBooks Flow + ensurePrivateBook（助手单内置书：有则取第一本/无则自动建）+ getById/getByIds/getPrivateForAssistant/upsert/delete（ST 组装管线，无 observeByOwner）
@@ -1627,8 +1618,6 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── KnowledgeIndexRepository.kt · 文档列表、原文读取、重命名、导入与级联删除，及索引重试、重建和检索。
 │   │   │   │   ├── EmbeddingRepository.kt · 文本嵌入接口：embed(provider,modelName,texts,dimensions?) → List<FloatArray>（OpenAI 兼容 /embeddings，顺序一致；批量 ≤64 由调用方控制，实现见 core:network）
 │   │   │   │   ├── RerankRepository.kt · 排序精排接口：rerank(provider,modelName,query,documents,topN) → List<RerankHit> 降序（可选增强——失败调用方降级纯向量结果，实现见 core:network）
-│   │   │   │   └── MobileStatusRepository.kt · 无障碍、截图与 ADB（Shizuku）状态口（实现在 core:mobile，由 MobileUse 设置与全局权限页消费）。
-│   │   │   │   ├── SystemPermissionGateway.kt · 全局系统权限快照模型与跳转端口（AutoStartJumpResult / SystemPermissionSnapshot / SystemPermissionGateway）。
 │   │   │   │   ├── MediaRepository.kt · 媒体配置、图库索引、宽高批量读取、短链与原件读写端口。
 │   │   │   │   ├── AdvancedImageGenerationRepository.kt · 高级生图的流式传输端口。
 │   │   │   │   ├── VideoProfileRepository.kt · 视频配置的私有读写契约。
@@ -2247,7 +2236,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── PluginVoiceApiImpl.kt · 插件语音实现：直连 VoiceProfiles / Tts / Asr 仓库提供语音合成与转写。
 │   │   │   ├── PluginWorkspaceApiImpl.kt · 插件工作区与资产实现：直连 WorkEnv、Flow、Automation、Skill 与 SessionFork 仓库。
 │   │   │   ├── PluginConfigAndProviderApiImpl.kt · 插件配置与凭据实现：直连 Settings、Config、ChatSelection、Stats、Provider、Model 与 McpServer 仓库。
-│   │   │   ├── PluginSystemApiImpl.kt · 插件系统与运维实现：直连 Backup、StorageCleaner、NetworkLog、SystemPermission、MobileStatus 与 PetSettings 仓库。
+│   │   │   ├── PluginSystemApiImpl.kt · 插件系统与运维实现：直连 Backup、StorageCleaner、NetworkLog，设备/桌宠能力经 `PluginHostPlatformBridge` 委派宿主机壳。
 │   │   │   ├── PluginDaemonRunner.kt · 插件启动与轮询、有序事件派发；订阅先于启动，完整输出按发起方与读取权限分流。
 │   │   │   ├── PluginOutputDelivery.kt · 完整正文和后台成品的统一事件转换及订阅权限分流。
 │   │   │   ├── RuntimeBackgroundDelivery.kt · 后台结果回投与终态观察者；静默任务仍通知成品消费者。
@@ -3118,7 +3107,7 @@ Mio/  (D:\Mine\MineChat)
 │       │   ├── MioClient.kt        · 单总插座契约 `MioClient`、7 领域子面（`chat`/`agent`/`assets`/`automation`/`tools`/`media`/`system`）与静态插销 `DirectMioClient`。
 │       │   ├── RemoteMioClientFactory.kt · 远端 HTTP/JSON + SSE 插销构建器与高频缓存预热。
 │       │   ├── SwitchablePortFactory.kt · R8 安全动态分流代理、零协程域 `SwitchableStateFlow`/`SwitchableSharedFlow` 与唯一热切插座 `SwitchableMioClient`。
-│       │   ├── SwitchableSpecialPorts.kt · 仅存的 3 个真实客户端编排适配器（`SwitchableAgentInteractions` / `SwitchableWorkspaceRebinder` / `SwitchableSettingsRepository`）。
+│       │   ├── SwitchableSpecialPorts.kt · 仅存的 2 个真实编排适配器（`SwitchableAgentInteractions` / `SwitchableWorkspaceRebinder`）。
 │       │   └── BackendRouter.kt    · `ServerNodeStore` 与惰性 `BackendRouter` 路由状态机（对外暴露唯一热切总插座 `socket: MioClient`）。
 │       └── src/test/java/com/mine/mio/core/remote/
 │           ├── BackendRouterLoopbackServerTest.kt · `SERVER` 模式回环路由端到端单测（验证 `primeLoopbackServer` / `connectLoopbackServer` / `switchToLocal` 全程不触碰 `localClientLazy`）。
@@ -3137,8 +3126,24 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyNodeCard.kt · 原生节点卡、输入输出与端口标记。
 │   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyEditorState.kt · 视口、选择、移动与连线草稿。
 │   │   ├── src/test/java/com/mine/mio/core/comfyeditor/ComfyCanvasInteractionTest.kt · 端口、连线、排版与切页状态回归。
-│   ├── datastore/                  · 纯客户端 UI 偏好 DataStore（纯 JVM · java-library · datastore-preferences-core 1.2.1 + 依赖 core:model；服务端业务配置已迁入 `mio.db`）
+│   ├── datastore/                  · 纯客户端契约与本机 UI 偏好 DataStore（纯 JVM · java-library · 承接全部客户端专属模型/接口与 DataStore 实现，完全隔绝于 `core/` 与 `:server`）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（kotlin.jvm + java-library + JUnit5）
+│   │   ├── src/main/java/com/mine/mio/core/model/
+│   │   │   ├── ThemeSettings.kt · 主题设置模型（colorMode/themeId/dynamicColor/customThemes）
+│   │   │   ├── EffectSettings.kt · 特效偏好模型（头像涌动、消息动画、界面材质、侧边栏、滚动回弹）
+│   │   │   ├── FontSettings.kt · 字体设置模型（已选字体组 ID 与自定义字体组列表）
+│   │   │   ├── PreferenceSettings.kt · 客户端内容渲染、显示与交互偏好模型
+│   │   │   ├── PetSettings.kt · 桌宠目标、模型、分辨率与独立播报设置模型
+│   │   │   └── ClientActivityStats.kt · 客户端本机启动与打开活跃统计模型
+│   │   ├── src/main/java/com/mine/mio/core/domain/
+│   │   │   ├── repository/
+│   │   │   │   ├── SettingsRepository.kt · 客户端个性化设置接口（继承 `UserProfileRepository`）
+│   │   │   │   ├── PetSettingsRepository.kt · 桌宠设置接口
+│   │   │   │   ├── ClientActivityRepository.kt · 客户端本机启动与活跃统计接口
+│   │   │   │   ├── MobileStatusRepository.kt · Android 设备通道（无障碍/截图/ADB）状态接口
+│   │   │   │   └── SystemPermissionGateway.kt · Android 系统权限查询与跳转接口
+│   │   │   └── tool/
+│   │   │       └── KeepAliveControl.kt · Android 后台保活控制接口与 `DaemonState`
 │   │   ├── src/main/java/com/mine/mio/core/datastore/
 │   │   │   ├── SyncMirrorPrefs.kt · 轻量同步键值端口（`SyncMirrorPrefs` / `NoOpSyncMirrorPrefs` / `PropertiesSyncMirrorPrefs`，Android 端由 `core:repository-android` 注入 SharedPreferences 实现）。
 │   │   │   ├── SettingsDataStore.kt · 个性化设置底层读写（createWithPath 零 Context；主题/档案/特效同步更新 SyncMirrorPrefs 镜像）。

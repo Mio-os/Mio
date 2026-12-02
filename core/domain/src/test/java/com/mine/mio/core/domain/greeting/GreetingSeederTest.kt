@@ -1,22 +1,13 @@
 package com.mine.mio.core.domain.greeting
 
 import com.mine.mio.core.domain.repository.MessageRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.model.Assistant
-import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.core.model.ColorMode
-import com.mine.mio.core.model.CustomFontGroup
-import com.mine.mio.core.model.CustomTheme
-import com.mine.mio.core.model.EffectSettings
-import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.GenerationStats
-import com.mine.mio.core.model.PreferenceSettings
 import com.mine.mio.core.model.SessionTimeline
-import com.mine.mio.core.model.SidebarMode
-import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.UserProfile
 import kotlinx.coroutines.flow.Flow
@@ -32,50 +23,13 @@ import kotlin.test.assertTrue
 class GreetingSeederTest {
 
     // 只实现 userProfile（冷流计数取次）；其余成员本测试不触达。
-    private class FakeSettingsRepo(private val profile: UserProfile) : SettingsRepository {
+    private class FakeSettingsRepo(private val profile: UserProfile) : UserProfileRepository {
         var profileFetches = 0
         override val userProfile: Flow<UserProfile> = flow { profileFetches++; emit(profile) }
         override fun userProfileSnapshot(): UserProfile = profile
-        override val themeSettings: Flow<ThemeSettings> get() = TODO()
-        override fun themeSettingsSnapshot(): ThemeSettings = TODO()
-        override val effectSettings: Flow<EffectSettings> get() = TODO()
-        override fun effectSettingsSnapshot(): EffectSettings = TODO()
-        override val preferenceSettings: Flow<PreferenceSettings> get() = TODO()
-        override fun preferenceSettingsSnapshot(): PreferenceSettings = TODO()
-        override val fontSettings: Flow<FontSettings> get() = TODO()
-        override val crashAutoLogEnabled: Flow<Boolean> get() = TODO()
-        override suspend fun setColorMode(mode: ColorMode): Unit = TODO()
-        override suspend fun setThemeId(id: String): Unit = TODO()
-        override suspend fun setDynamicColor(enabled: Boolean): Unit = TODO()
-        override suspend fun createCustomTheme(theme: CustomTheme): Unit = TODO()
-        override suspend fun updateCustomTheme(theme: CustomTheme): Boolean = TODO()
-        override suspend fun deleteCustomTheme(id: String): Unit = TODO()
-        override suspend fun setMessageAnimation(enabled: Boolean): Unit = TODO()
-        override suspend fun setSidebarMode(mode: SidebarMode): Unit = TODO()
-        override suspend fun setScrollBounce(enabled: Boolean): Unit = TODO()
-        override suspend fun setAvatarSurge(enabled: Boolean): Unit = TODO()
-        override suspend fun setMarkdown(enabled: Boolean): Unit = TODO()
-        override suspend fun setLatex(enabled: Boolean): Unit = TODO()
-        override suspend fun setMermaid(enabled: Boolean): Unit = TODO()
-        override suspend fun setHtml(enabled: Boolean): Unit = TODO()
-        override suspend fun setAutoScroll(enabled: Boolean): Unit = TODO()
-        override suspend fun setHaptic(enabled: Boolean): Unit = TODO()
-        override suspend fun setNavButton(enabled: Boolean): Unit = TODO()
-        override suspend fun setRestoreLastSession(enabled: Boolean): Unit = TODO()
-        override suspend fun setUserAvatar(enabled: Boolean): Unit = TODO()
-        override suspend fun setMessageBubble(enabled: Boolean): Unit = TODO()
-        override suspend fun setAssistantHeader(display: AssistantHeaderDisplay): Unit = TODO()
-        override suspend fun setDateTime(enabled: Boolean): Unit = TODO()
-        override suspend fun setTokenStats(enabled: Boolean): Unit = TODO()
-        override suspend fun setHttpBody(enabled: Boolean): Unit = TODO()
         override suspend fun setProfileName(name: String): Unit = TODO()
         override suspend fun setProfileAvatar(avatar: String): Unit = TODO()
         override suspend fun setProfilePersona(persona: String): Unit = TODO()
-        override suspend fun setFontGroupId(id: String): Unit = TODO()
-        override suspend fun setCustomFontGroups(groups: List<CustomFontGroup>): Unit = TODO()
-        override suspend fun setFontSize(size: Int): Unit = TODO()
-        override suspend fun setFontWeight(weight: Int): Unit = TODO()
-        override suspend fun setCrashAutoLogEnabled(enabled: Boolean): Unit = TODO()
     }
 
     // 只实现 hasAnyMessage / seedGreeting（记录调用）；其余成员本测试不触达。

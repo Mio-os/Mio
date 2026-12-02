@@ -37,7 +37,6 @@ import com.mine.mio.core.domain.repository.RemoteModelRepository
 import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionForkRepository
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.domain.repository.StorageCleanerRepository
 import com.mine.mio.core.domain.repository.StorageStatsRepository
@@ -75,7 +74,6 @@ import com.mine.mio.core.domain.workspace.WorkspaceSourcesInspector
 import com.mine.mio.core.plugin.PluginStore
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.remote.MioClient
-import com.mine.mio.core.remote.SwitchableSettingsRepository
 import com.mine.mio.core.remote.SwitchableWorkspaceRebinder
 import org.koin.core.module.Module
 import org.koin.core.qualifier.Qualifier
@@ -89,7 +87,6 @@ import org.koin.dsl.module
  */
 fun mioClientPortBindingsModule(
     localQualifier: Qualifier = named("local_backend"),
-    bindClientSettings: Boolean = true,
 ): Module = module {
     single<MioClient> { get<BackendRouter>().socket }
 
@@ -171,9 +168,6 @@ fun mioClientPortBindingsModule(
 
     // system
     single<UserProfileRepository> { get<BackendRouter>().socket.system.userProfile }
-    if (bindClientSettings) {
-        single<SettingsRepository> { SwitchableSettingsRepository(get(localQualifier), get()) }
-    }
     single<UsageStatsRepository> { get<BackendRouter>().socket.system.usageStats }
     single<StorageStatsRepository> { get<BackendRouter>().socket.system.storageStats }
     single<RemoteModelRepository> { get<BackendRouter>().socket.system.remoteModels }

@@ -5,20 +5,27 @@ import com.mine.mio.core.assembly.mioClientPortBindingsModule
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.remote.LocalNodeServerController
 import com.mine.mio.core.domain.remote.ServerNodesController
+import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.model.UserProfile
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.remote.ServerNodeStore
 import com.mine.mio.server.LocalNodeServerConfigStore
 import com.mine.mio.server.LocalNodeServerControllerImpl
 import java.io.File
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import okhttp3.OkHttpClient
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
 // 单总插座热切换装配：须在 appModule + repositoryModule 之后加载，
-// 将全部 71 个节点归属端口统一投影至 `BackendRouter.socket`（默认命中本机嵌入式插销，零破坏本机库）。
+// 将全部节点归属端口统一投影至 `BackendRouter.socket`；客户端外观与交互偏好永留本机，仅用户资料随节点热切。
 internal val backendRouterModule = module {
-    includes(mioClientPortBindingsModule(localQualifier = named("local_backend"), bindClientSettings = true))
+    includes(mioClientPortBindingsModule(localQualifier = named("local_backend")))
+
+    single<SettingsRepository> { ClientSwitchableSettingsRepository(get(named("local_backend")), get()) }
 
     single<ServerNodeStore> {
         val dir = androidContext().noBackupFilesDir
@@ -58,4 +65,18 @@ internal val backendRouterModule = module {
         LocalNodeServerControllerImpl(ctx, get(), get())
     }
     single<LocalNodeServerController> { get<LocalNodeServerControllerImpl>() }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private class ClientSwitchableSettingsRepository(
+    private val local: SettingsRepository,
+    private val router: BackendRouter,
+) : SettingsRepository by local {
+    override val userProfile: Flow<UserProfile> =
+        router.activeClient.flatMapLatest { it.system.userProfile.userProfile }
+
+    override fun userProfileSnapshot(): UserProfile = router.current.system.userProfile.userProfileSnapshot()
+    override suspend fun setProfileName(name: String) = router.current.system.userProfile.setProfileName(name)
+    override suspend fun setProfileAvatar(avatar: String) = router.current.system.userProfile.setProfileAvatar(avatar)
+    override suspend fun setProfilePersona(persona: String) = router.current.system.userProfile.setProfilePersona(persona)
 }

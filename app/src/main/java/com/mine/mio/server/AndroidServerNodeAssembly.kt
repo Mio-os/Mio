@@ -31,6 +31,7 @@ import com.mine.mio.core.tools.android.toolAndroidModule
 import com.mine.mio.core.tools.local.google.googleTools
 import com.mine.mio.core.tools.local.webgrab.webGrabTools
 import com.mine.mio.core.workenv.android.workenvAndroidModule
+import com.mine.mio.di.AndroidPluginHostPlatformBridge
 import com.mine.mio.di.dataBackupAndroidModule
 import com.mine.mio.infra.SystemPermissionGatewayImpl
 import java.io.File
@@ -54,7 +55,10 @@ internal fun startAndroidServerKoin(appContext: Context): KoinApplication = koin
         dataBackupAndroidModule,
         automationModule(managedScope = { get<MioCoreScopes>().runtimeScope }),
         sharedAgentRuntimeModule { androidContext().filesDir },
-        sharedPluginAndSkillModule(filesDir = { androidContext().filesDir }),
+        sharedPluginAndSkillModule(
+            filesDir = { androidContext().filesDir },
+            platformBridge = { AndroidPluginHostPlatformBridge(get(), get()) },
+        ),
         sharedCoreServicesAndToolsModule(
             filesDir = { androidContext().filesDir },
             cacheDir = { androidContext().cacheDir },
@@ -96,7 +100,6 @@ private fun androidServerPlatformModule() = module {
             assistantRepo = get(),
             presetRepo = get(),
             sessionRepo = get(),
-            settingsRepo = get(),
             selection = get(),
             selectionStore = get(),
             memoryExtraction = get(),

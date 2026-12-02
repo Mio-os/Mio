@@ -252,8 +252,8 @@ feature/<name>/
 ```
 core/domain/src/main/java/com/mine/mio/core/domain/
 ├── repository/      # 仓库「接口」（只定义不实现）：39 个（数量以本目录为准，防漂移。实现分布：聊天系与四件套 CRUD、附件、MCP、工具配置、流程/自动化配置、用量·存储统计在 core/repository；知识库 4 个：KnowledgeBase/KnowledgeIndex 在 core/knowledge、Embedding/Rerank 在 core/network；网络面：ChatStream/RemoteModel/ImageGeneration/NetworkLog/Asr/Tts 在 core/network；工作环境 3 个：WorkEnv/WorkEnvFile/LinuxEnv 在 core/workenv；记忆：MemoryRepository 在 core/memory〔memory.db 独立桶，scope 复合键三域〕+ consolidation 调度接口随记忆域；DataBackup 在 core/backup。下列树为代表性条目，全量以目录为准）
-│   ├── SelectionStore.kt         #   当前选中：modelId/assistantId/sessionId Flow + setModelId/setAssistantId/setSessionId（会话指针持久，供启动恢复「回到退出前会话」，受设置 restoreLastSession 门控，2026-09-21）
-│   ├── SettingsRepository.kt     #   个性化设置：themeSettings/userProfile 等 Flow + themeSettingsSnapshot() / userProfileSnapshot()（两口均首帧同步快照，读 SP 镜像非 suspend；档案口 2026-10-09，供头像共享元素两端预填）+ 四个 set（含自定义主题列表）+ 偏好开关 set（含 setRestoreLastSession 启动逻辑，默认开）
+│   ├── SelectionStore.kt         #   当前选中：modelId/assistantId/sessionId Flow + setModelId/setAssistantId/setSessionId（会话指针持久，供启动恢复「回到退出前会话」）
+│   ├── UserProfileRepository.kt  #   节点级用户档案（名称 / 头像 / 人设）读写端口（纯客户端外观/字体/特效/桌宠/权限接口已整体迁入 `client:datastore`）
 │   ├── ProviderRepository.kt     #   提供商：providers Flow + getById + upsert/delete/reorder（按名查找 getByName 已铲除，身份定位一律 id）
 │   ├── ModelRepository.kt        #   模型：models Flow + getByProvider(providerId)/upsert/delete（upsert：id 空 = 新挂载，按 (providerId, wireId) 查重铸 UUID 主键）
 │   ├── AssistantRepository.kt    #   助手：assistants Flow + upsert/delete
@@ -313,12 +313,17 @@ core/database/src/commonMain/kotlin/com/mine/mio/core/database/
 - **不兼容早期 Alpha/预览版数据**：此前所有预览期旧列、旧回填、旧迁移代码已彻底清空；用户清空旧预览数据后从 Beta 1 干净起步。
 - **Beta 2 起严格执行正式迁移**：全部数据库已移除 `fallbackToDestructiveMigration`，今后任何 schema 变更必须递增版本号、编写并单测对应 `Migration(old, new)`，确保 Beta 2+ 平滑兼容 Beta 1 用户数据。
 
-### 5.2 `client:datastore`（纯客户端 UI 偏好 DataStore 与偏好仓储，包名 `com.mine.mio.core.datastore`）
+### 5.2 `client:datastore`（纯客户端契约与本机 UI 偏好 DataStore，包名 `com.mine.mio.core.datastore`）
 
-服务端业务配置（`session_permission` / `media_profile` / `server_setting`，含 `media_settings` / `user_profile` / `selection`）已全部收口进 `mio.db`，无头 `:server` 零 DataStore 依赖；`client:datastore` 仅归客户端使用，承载本机 UI 偏好、桌宠配置、冷启防闪同步镜像及对应客户端偏好仓储（`clientPrefsModule`）：
+服务端业务配置（`session_permission` / `media_profile` / `server_setting`，含 `media_settings` / `user_profile` / `selection`）已全部收口进 `mio.db`，无头 `:server` 与全部 `core/` 模块零 DataStore / 零纯客户端契约依赖；`client:datastore` 承接全部纯客户端模型/接口契约、本机 UI 偏好、桌宠配置、冷启防闪同步镜像及对应客户端偏好仓储（`clientPrefsModule`）：
 
 ```
 client/datastore/src/main/java/com/mine/mio/core/
+├── model/
+│   └── ThemeSettings.kt / EffectSettings.kt / FontSettings.kt / PreferenceSettings.kt / PetSettings.kt / ClientActivityStats.kt
+├── domain/
+│   ├── repository/ (SettingsRepository / PetSettingsRepository / ClientActivityRepository / MobileStatusRepository / SystemPermissionGateway)
+│   └── tool/KeepAliveControl.kt
 ├── datastore/
 │   ├── SettingsDataStore.kt / PreferenceSettingsDataStore.kt / SelectionDataStore.kt / PetSettingsDataStore.kt / ClientActivityDataStore.kt
 │   ├── ThemeMirror.kt / ProfileMirror.kt / PreferenceMirror.kt / EffectMirror.kt / FontMirror.kt / StartupMirror.kt
@@ -412,7 +417,6 @@ core/model/src/main/java/com/mine/mio/core/model/   # ★ 领域模型
 ├── ModelInfo.kt        # 模型信息（id=UUID 主键 / wireId=请求用模型名 / providerId=身份 FK / providerName=仅展示；+ ModelType/Modality 枚举 + contextTokens 模型级上下文窗口（0=未手填 ⇒ 默认 262000；消费方 = 压缩分母 / 工具预算）+ DEFAULT_CONTEXT_TOKENS 常量）
 ├── Provider.kt         # 提供商（+ ProviderType 枚举 + **ProviderKind 枚举 MODEL/VOICE**：种类决定归属页面与可挂模型类型，`allows/modelTypes` 为单一判据）
 ├── Assistant.kt        # 助手人设
-├── ThemeSettings.kt    # 主题设置模型
 ├── CustomTheme.kt      # 自定义主题（@Serializable）
 ├── ColorMode.kt        # 颜色模式枚举
 ├── log/MineLog.kt      # 进程级日志汇点（预期内失败唯一落点；缺省空实现 ⇒ JVM 单测零副作用，Android 侧由 app 壳装到 android.util.Log）

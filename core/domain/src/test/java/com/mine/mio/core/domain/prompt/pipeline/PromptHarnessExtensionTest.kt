@@ -10,7 +10,7 @@ import com.mine.mio.core.domain.lifecycle.SessionLifecycleSource
 import com.mine.mio.core.domain.prompt.preset.DefaultPresetFactory
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.PresetRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.PromptMessage
@@ -27,15 +27,15 @@ import kotlinx.coroutines.runBlocking
 
 class PromptHarnessExtensionTest {
 
-    private fun settingsRepo(): SettingsRepository = Proxy.newProxyInstance(
-        SettingsRepository::class.java.classLoader,
-        arrayOf(SettingsRepository::class.java),
+    private fun settingsRepo(): UserProfileRepository = Proxy.newProxyInstance(
+        UserProfileRepository::class.java.classLoader,
+        arrayOf(UserProfileRepository::class.java),
     ) { _, method, _ ->
         when (method.name) {
             "getUserProfile" -> flowOf(UserProfile(name = "Tester", persona = ""))
             else -> null
         }
-    } as SettingsRepository
+    } as UserProfileRepository
 
     private fun modelRepo(): ModelRepository = Proxy.newProxyInstance(
         ModelRepository::class.java.classLoader,
