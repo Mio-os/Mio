@@ -160,39 +160,28 @@ internal fun MessageEntity.toDomain(
     parts: List<ChatMessagePart> = emptyList(),
     receiptPlacement: ReceiptPlacement? = null,
     contextBudget: com.mine.mio.core.model.ReplyContextBudget? = null,
-) = ChatMessage(
-    id = id,
-    role = roleColumnToChatRole(role, id),
-    parts = if (parts.isNotEmpty()) parts
-    else buildList { if (content.isNotBlank()) add(ChatMessagePart.Text(content)) },
-    slotId = slotId,
-    slotOrder = slotOrder,
-    versionIndex = versionIndex,
-    isSelected = isSelected,
-    modelId = modelId,
-    // null = 旧行 / 用户输入：回落 user
-    source = source ?: MessageSource.USER,
-    receiptPlacement = receiptPlacement,
-    createdAt = createdAt,
-    finishedAt = finishedAt,
-    usage = if (promptTokens == null && completionTokens == null && cachedTokens == null) null
-    else TokenUsage(
-        promptTokens = promptTokens ?: 0,
-        cachedTokens = cachedTokens ?: 0,
-        completionTokens = completionTokens ?: 0,
-    ),
-    lastUsage = if (lastPromptTokens == null && lastCompletionTokens == null && lastCachedTokens == null) null
-    else TokenUsage(
-        promptTokens = lastPromptTokens ?: 0,
-        cachedTokens = lastCachedTokens ?: 0,
-        completionTokens = lastCompletionTokens ?: 0,
-    ),
-    stats = if (statsRequestCount == null && statsModelTimeMs == null && contextBudget == null) null
-    else GenerationStats(
-        statsRequestCount ?: 0, statsModelTimeMs ?: 0L,
-        statsToolTimeMs ?: 0L, statsTtftSumMs ?: 0L, statsTtftCount ?: 0, interrupted, contextBudget,
-    ),
-)
+): ChatMessage {
+    val decoded = decodeMessageStats(statsJson, contextBudget)
+    return ChatMessage(
+        id = id,
+        role = roleColumnToChatRole(role, id),
+        parts = if (parts.isNotEmpty()) parts
+        else buildList { if (preview.isNotBlank()) add(ChatMessagePart.Text(preview)) },
+        slotId = slotId,
+        slotOrder = slotOrder,
+        versionIndex = versionIndex,
+        isSelected = isSelected,
+        modelId = modelId,
+        // null = 旧行 / 用户输入：回落 user
+        source = source ?: MessageSource.USER,
+        receiptPlacement = receiptPlacement,
+        createdAt = createdAt,
+        finishedAt = finishedAt,
+        usage = decoded.usage,
+        lastUsage = decoded.lastUsage,
+        stats = decoded.stats,
+    )
+}
 
 // message.role 存列字符串 → ChatRole；未知值记 W 后回落 Assistant（时间线仍可读）
 private fun roleColumnToChatRole(column: String, messageId: String): ChatRole =

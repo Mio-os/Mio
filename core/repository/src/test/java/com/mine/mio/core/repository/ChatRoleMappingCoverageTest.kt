@@ -18,7 +18,7 @@ class ChatRoleMappingCoverageTest {
         slotOrder = SLOT_STEP,
         versionIndex = 0,
         isSelected = true,
-        content = "正文",
+        preview = "正文",
         modelId = null,
         createdAt = 1L,
     )

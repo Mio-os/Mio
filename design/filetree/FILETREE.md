@@ -2337,28 +2337,35 @@ Mio/  (D:\Mine\MineChat)
 │   │       └── RuntimeQueuedInputTest.kt · 普通输入在前轮收口前后送达及首条发送准备期间的顺序回归。
 │   ├── database/                   · Room 持久化（KMP：`android` + `jvm`，Room 2.8.5 + BundledSQLiteDriver + kspAndroid/kspJvm）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（`kotlin.multiplatform` + `com.android.kotlin.multiplatform.library`，配置 `room.schemaLocation` 导出正式 schema）
-│   │   ├── schemas/                · 4 独立 Room 库 Beta 1 `1.json` 基线 schema（`MioDatabase` / `UsageDatabase` / `VideoDatabase` / `FlowExecutionDatabase`）
+│   │   ├── schemas/                · 3 独立 Room 库 Beta 1 `1.json` 基线 schema（`MioDatabase` / `RuntimeLogDatabase` / `UsageDatabase`）
 │   │   ├── src/jvmTest/kotlin/com/mine/mio/core/database/
 │   │   │   ├── DaoBehaviorTest.kt · 消息树与可重入嵌套事务真库测试（纯 JVM + BundledSQLiteDriver，零 Robolectric）
-│   │   │   └── DaoCrudTest.kt · Room 真库验证表结构、资产级联、组边界、游标和复合配置主键
-│   │   ├── src/androidMain/kotlin/com/mine/mio/core/database/di/DatabaseAndroidModule.kt · Android 端 `databaseModule`（原 getDatabasePath 路径 + BundledSQLiteDriver）
+│   │   │   └── DaoCrudTest.kt · Room 真库验证表结构、资产级联、组边界、游标、复合配置主键、运行日志裁剪与标准 PRAGMA
+│   │   ├── src/androidMain/kotlin/com/mine/mio/core/database/di/DatabaseAndroidModule.kt · Android 端 `databaseModule`（原 getDatabasePath 路径 + BundledSQLiteDriver + 标准 PRAGMA）
 │   │   ├── src/jvmMain/kotlin/com/mine/mio/core/database/di/DatabaseJvmModule.kt · 桌面/服务器 JVM 端 `databaseJvmModule(dir)` 与内存测试工厂
 │   │   └── src/commonMain/kotlin/com/mine/mio/core/database/
-│   │       ├── dao/AgentConfigDao.kt · 按复合所有者读写配置，清理无主行。
+│   │       ├── dao/AgentConfigDao.kt · 按复合所有者读写配置，清理无主助手/会话/任务配置行。
+│   │       ├── dao/MediaProfileDao.kt · 服务端图片/视频媒体配置表 DAO（按 kind 订阅、单条读写与删除）。
+│   │       ├── dao/ServerSettingDao.kt · 服务端业务设置键值对表 DAO（按 namespace/key 读写与订阅）。
+│   │       ├── dao/SessionPermissionDao.kt · 会话级工具权限表 DAO（随会话外键级联删除）。
 │   │       ├── entity/AgentConfigEntity.kt · 按所有者保存基线、覆盖、来源与版本。
-│   │       ├── db/MioDatabase.kt · 主库 Beta 1 基线 v1（`exportSchema = true`，schema 导出至 `schemas/`；已移除破坏性清库兜底）。
-│   │       ├── db/VideoDatabase.kt · 视频独立 Room 库（`@ConstructedBy`）、唯一操作索引及恢复调度 DAO。
+│   │       ├── entity/MediaProfileEntity.kt · 服务端媒体生成配置实体（`media_profile`：IMAGE/VIDEO 配置 JSON 统一落盘主库）。
+│   │       ├── entity/ServerSettingEntity.kt · 服务端业务设置键值实体（`server_setting`：工具配置、网页搜索、OAuth 与工具描述覆盖）。
+│   │       ├── entity/SessionPermissionEntity.kt · 会话级工具权限实体（`session_permission`：FK 挂 `session.id` 级联删除）。
+│   │       ├── db/MioDatabase.kt · 核心业务主库 Beta 1 基线 v1（`mio.db`，22 表，含视频任务与服务端业务配置，运行日志剥离至 `runtime.db`）。
+│   │       ├── db/VideoTaskTable.kt · 视频任务实体 `VideoRow`（`video_task`）及恢复调度 `VideoDao`（已并入 `mio.db`）。
 │   │       ├── db/UsageDatabase.kt · 持久化用量账本独立 KMP Room 库 `usage.db`（`daily_usage` 原子累加表 + `usage_node_meta` 节点档案，无外键不随删会话清零）。
-│   │       ├── db/FlowExecutionDatabase.kt · 流程运行独立 Room 库（`@ConstructedBy`）：运行快照与事件，按会话及 run 建索引。
+│   │       ├── db/RuntimeLogDatabase.kt · 运行轨迹独立 KMP Room 库 `runtime.db`（`flow_execution` / `flow_event` / `automation_runs`，自动按天数/条数裁剪，默认不进热备份）。
+│   │       ├── db/SqlitePragmas.kt · 跨平台统一 SQLite 运行参数回调（`foreign_keys=ON`、`WAL`、`synchronous=NORMAL`、`busy_timeout=5000`）。
 │   │       ├── db/RoomTransactions.kt · 跨平台可重入写事务扩展 `RoomDatabase.inWriteTransaction`（同协程 SAVEPOINT 嵌套事务）。
-│   │       ├── entity/             · 16 实体
+│   │       ├── entity/             · 核心实体
 │   │       │   ├── AssistantEntity.kt · 助手身份、人设及显示设置。
 │   │       │   ├── ProviderEntity.kt  · 提供商实体（单份 base_url/path + type/apiKey/enabled/sort_order + **thinking_passback（2026-11-10 思考回传开关，默认 1）**——格式创建即定型；**api_key 列存密文 `enc:v1:`**，域模型由 ApiKeyCipher 解密；**provider_kind 列存 MODEL/VOICE**，默认 MODEL，语音仓显式写 VOICE）
 │   │       │   ├── ModelEntity.kt · 模型持久化，含温度、Top P、最大输出、思考和能力配置。
 │   │       │   ├── SessionEntity.kt · 会话身份、谱系、当前目录与工作区绑定代次。
 │   │       │   ├── RunTerminalEntity.kt · 按 run ID 保存终态，随所属会话级联删除。
-│   │       │   ├── MessageEntity.kt   · 消息实体（自由组合式线性槽位：slot_id/slot_order/version_index/is_selected，仅对 session_id 级联删除；含累计 usage、末轮 last_* usage、stats_* 统计列与 source 消息来源列）
-│   │       │   ├── MessagePartEntity.kt · Room 消息分片行，定义正文、摘要、工具和思考分片的存储字段，另用 receipt_placement 行保存回执的交付轮次。
+│   │       │   ├── MessageEntity.kt   · 消息实体（自由组合式线性槽位：slot_id/slot_order/version_index/is_selected；仅留 ≤120 字 `preview` 摘要与可空 `stats_json` 统计列，消除与 `message_part` 的全文双写冗余）
+│   │       │   ├── MessagePartEntity.kt · Room 消息分片行，定义正文、摘要、工具和思考分片的存储字段（复合索引 `(message_id, part_index)` + `Index("type")`），另用 receipt_placement/context_budget 行保存展示元数据。
 │   │       │   ├── McpServerEntity.kt · MCP 服务器实体（transport/url/command/args/headersJson/enabled/sort_order；**args = JSON 数组列**——参数自由文本可含逗号，旧逗号拼接读侧宽容兼容，2026-11-03）
 │   │       │   ├── FlowEntity.kt  · 流程图表 `flow`（#65 M0，v46：id 主键 + payload=FlowGraph 整包 JSON 单列单一真相 + created_at/updated_at 投影；坏 JSON 读侧回 null 记 W）
 │   │       │   ├── AutomationEntity.kt · 自动化任务、运行历史和按任务及会话隔离的轮次游标。
@@ -2383,8 +2390,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── WorldBookDao.kt  · 世界书 DAO（头+明细聚合：observeGlobal/getById/getByIds/getByOwner（创建序，组装+ensurePrivateBook 用）/getEntries/replaceWorldBook 事务，无 observeByOwner）
 │   │       │   ├── RegexScriptDao.kt · 正则 DAO（observeGlobal/observeByOwner/observeByPreset/observeByGroup（管理 UI 反应式）/getByPreset（组装·导出一次性取）/getById/getByIds/getByOwner/upsert/deleteById/deleteByGroupId（删组级联））
 │   │       │   ├── RegexGroupDao.kt · 全局正则组 DAO（observeAll + observeGroupCounts（GROUP BY 聚合流）双流星库层 combine / countScripts / getById / upsert / deleteById + GroupScriptCount 投影）
-│   │       └── di/DatabaseModule.kt · 跨平台 `databaseCoreModule`：三库公共装配（BundledSQLiteDriver + fallbackToDestructiveMigration）与全部 DAO 单例注册。
-│   ├── datastore/                  · DataStore 设置（纯 JVM · java-library · datastore-preferences-core 1.2.1 + 依赖 core:model）
+│   │       └── di/DatabaseModule.kt · 跨平台 `databaseCoreModule`：三库公共装配（`mio.db`/`runtime.db`/`usage.db` + BundledSQLiteDriver + 标准 PRAGMA）与全部 DAO 单例注册。
+│   ├── datastore/                  · 纯客户端 UI 偏好 DataStore（纯 JVM · java-library · datastore-preferences-core 1.2.1 + 依赖 core:model；服务端业务配置已迁入 `mio.db`）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（kotlin.jvm + java-library + JUnit5）
 │   │   ├── src/main/java/com/mine/mio/core/datastore/
 │   │   │   ├── SyncMirrorPrefs.kt · 轻量同步键值端口（`SyncMirrorPrefs` / `NoOpSyncMirrorPrefs` / `PropertiesSyncMirrorPrefs`，Android 端由 `core:repository-android` 注入 SharedPreferences 实现）。
@@ -2399,15 +2406,9 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── ProfileMirror.kt · 用户档案三键同步镜像（internal，合入 ui_startup_mirror 单文件；未变更零写盘）
 │   │   │   ├── StartupMirror.kt · 启动指针四键同步镜像（internal，合入 ui_startup_mirror 单文件：模型/助手/会话三指针 + restoreLastSession 开关）
 │   │   │   ├── SelectionDataStore.kt · 选中态底层读写（模型/助手/会话指针 3 键重启恢复；三 set 顺写启动镜像 + startupSnapshot()/syncStartupMirror() 镜像两口；setAssistantAndSession = 一次镜像提交 + 一次 edit{} 写双键 ⇒ DataStore 与 SP 镜像双双原子）
-│   │   │   ├── ToolDescriptionDataStore.kt · 工具描述覆盖底层读写（工具名→描述 JSON 落盘 1 键）
-│   │   │   ├── SessionPermissionDataStore.kt · 计划模式会话 ID 集合
-│   │   │   ├── ToolSettingsDataStore.kt · 工具配置 Preferences 读写，保存 Gateway Key、Hanime Cookie、MCP 长时任务和网页搜索配置。
 │   │   │   ├── ClientActivityDataStore.kt · 客户端本机冷启动次数与打开活跃天数 4 键标量存储。
-│   │   │   ├── VideoProfileStore.kt · 视频专属 Preferences 文件。
-│   │   │   ├── AdvancedImageProfileStore.kt · 高级配置的独立 Preferences 文件。
-│   │   │   └── di/DataStoreModule.kt · 设置及专用 DataStore 装配，包含高级图片配置存储。
+│   │   │   └── di/DataStoreModule.kt · 纯客户端 UI/选择/桌宠 DataStore 装配。
 │   │   └── src/test/java/com/mine/mio/core/datastore/
-│   │       ├── AdvancedImageProfileStoreTest.kt · 多记录并发编辑、删除与恢复。
 │   │       ├── CustomThemeStoreTest.kt · 旧 JSON、单事务、并发写入及失败保留测试。
 │   │       ├── DataStoreCoreJvmTest.kt · 纯 JVM `dataStoreCoreModule` 落盘与冷重启恢复测试。
 │   │       └── PetSettingsDataStoreTest.kt · 验证旧绑定读取及模型、目标和运行配置独立保存。
@@ -3326,7 +3327,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── TraceMessage.kt · 在消息提交后记录消息 ID、角色与槽位信息。
 │   │       ├── RunTerminalRepositoryImpl.kt · 在主库事务内一起保存最终回复和运行终态。
 │   │       ├── MessageRepositoryImpl.kt · 线性槽位消息的 Room 仓储，处理输入、回复、增量分片检查点、单版本删除（含相邻版本回切、不级联下游）、按槽序截断、版本切换与摘要，按回执消息 ID 在同一事务更新整批交付标记。
-│   │       ├── WebSearchSettingsRepositoryImpl.kt · 网页搜索集合与实例的 DataStore 事务
+│   │       ├── MessageStatsCodec.kt · `message.stats_json` 编解码与 `message.preview` 截断预览提取。
+│   │       ├── WebSearchSettingsRepositoryImpl.kt · 网页搜索集合与实例的 `mio.db` (`server_setting`) 持久化实现。
 │   │       ├── MessagePartMapping.kt · 读写与增量追加（appendParts）消息正文分片和回执展示元数据。
 │   │       ├── MessageSummaryOps.kt · 上下文压缩摘要行增删事务体：insert 取折叠区尾与下一槽位中点槽序（间距 ≤ 1 自动整会话重排槽序），unfold 校验 SUMMARY 分片后单行删除摘要行。
 │   │       ├── MessageVersionOps.kt · 同槽位新版本追加事务体：regenerate（继承 slot_id/slot_order、复用检查点 versionIndex 或事务内取 max+1、不动下游槽位）+ edit（同槽追加新版本并选中、不动下游槽位）。
@@ -3348,8 +3350,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── generation/VideoWorkFiles.kt · 临时文件、视频轨校验、原子发布与删除。
 │   │       ├── generation/AdvancedImageProfiles.kt · 独立保存图片配置与密文，列表只投影元数据。
 │   │       ├── generation/ImageProfileKeys.kt · 图片配置专用 Keystore 别名与按记录 ID 认证的加解密。
-│   │       ├── ToolDescriptionRepositoryImpl.kt · 工具描述覆盖实现（委托 ToolDescriptionDataStore）
-│   │       ├── ToolSettingsRepositoryImpl.kt · 将 Gateway Key、Hanime Cookie 和 MCP 长时任务读写委托给工具配置 DataStore。
+│   │       ├── ToolDescriptionRepositoryImpl.kt · 工具描述覆盖实现（落盘 `mio.db` `server_setting` 表）
+│   │       ├── ToolSettingsRepositoryImpl.kt · 将 Gateway Key、Hanime Cookie、MCP 长时任务与加密 OAuth 令牌落盘至 `mio.db` `server_setting` 表。
 │   │       ├── PetSettingsRepositoryImpl.kt · 桌宠设置的 DataStore 仓库实现。
 │   │       ├── VoiceProfilesRepositoryImpl.kt · 语音配置落盘到 VOICE provider 与 model。密钥独存，播放方式保存在能力 JSON。
 │   │       ├── security/ApiKeyCipher.kt · `ApiKeyCipher` 端口 + 纯 JVM `LocalSecretKeyVault`/`LocalFileAesKeyCipher`（AES-256-GCM、`enc:v1:`、0600 保护）。

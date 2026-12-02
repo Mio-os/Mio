@@ -89,7 +89,7 @@ class LinearSlotAndCheckpointTest {
         )
         val deletesAfterFirst = f.parts.deleteByMessageCount
         val slotOrderAfterFirst = f.messages.getById("r1")!!.slotOrder
-        assertTrue(f.messages.getById("r1")!!.interrupted)
+        assertTrue(f.repo.messageVersion("r1")!!.stats?.interrupted == true)
 
         // 第 2 轮检查点：appendFromIndex = 1 → 增量插入，不调用 deleteByMessage，仅写入新增分片 + 新 budget
         f.parts.insertCalls.clear()
@@ -119,7 +119,7 @@ class LinearSlotAndCheckpointTest {
         )
         assertEquals(slotOrderAfterFirst, committed.slotOrder)
         assertEquals(listOf(tool1, tool2, answer), committed.parts)
-        assertFalse(f.messages.getById("r1")!!.interrupted)
+        assertFalse(f.repo.messageVersion("r1")!!.stats?.interrupted == true)
         assertNotNull(committed.finishedAt)
     }
 

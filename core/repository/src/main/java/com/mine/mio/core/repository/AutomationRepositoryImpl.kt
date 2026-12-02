@@ -204,9 +204,12 @@ class AutomationRepositoryImpl(
     }
 
     override suspend fun delete(id: String) {
-        tx.run {
-            if (taskDao.delete(id) > 0) configs.delete(ConfigScope.AUTOMATION.name, id)
+        val removed = tx.run {
+            val count = taskDao.delete(id)
+            if (count > 0) configs.delete(ConfigScope.AUTOMATION.name, id)
+            count > 0
         }
+        if (removed) runDao.deleteByTask(id)
     }
 
     override suspend fun recordRun(run: AutomationRun) {
@@ -223,7 +226,11 @@ class AutomationRepositoryImpl(
             is AutomationDeliveryClaim.Scheduled -> advanceScheduleSlot(task, claim.nextFireAt, claim.firedAt)
             null -> taskDao.getById(task.id)?.let { it.enabled && it.updatedAt == task.updatedAt } == true
         }
-        if (accepted) runDao.insert(run.toEntity()).also { _runChanges.tryEmit(Unit) } else null
+        if (!accepted) return@run null
+        val rowId = runDao.insert(run.toEntity())
+        if (rowId <= 0L) return@run null
+        _runChanges.tryEmit(Unit)
+        rowId
     }
 
     override suspend fun setTarget(id: Long, sessionId: String) = runDao.setTarget(id, sessionId)
@@ -256,5 +263,10 @@ class AutomationRepositoryImpl(
 
     override suspend fun sweepRuns(cutoff: Long) {
         runDao.deleteExpiredBefore(cutoff)
+        runDao.trimPerTask(MAX_RUNS_PER_TASK)
+    }
+
+    private companion object {
+        const val MAX_RUNS_PER_TASK = 200
     }
 }

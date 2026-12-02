@@ -63,7 +63,7 @@ internal class MessageSummaryOps(
                 slotOrder = summaryOrder,
                 versionIndex = 0,
                 isSelected = true,
-                content = content,
+                preview = content.toPreview(),
                 modelId = modelId,
                 createdAt = createdAt,
             )

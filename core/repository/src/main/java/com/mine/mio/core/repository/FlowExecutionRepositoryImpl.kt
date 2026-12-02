@@ -1,6 +1,6 @@
 package com.mine.mio.core.repository
 
-import com.mine.mio.core.database.db.FlowExecutionDatabase
+import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.inWriteTransaction
 import com.mine.mio.core.database.db.FlowExecutionEntity
 import com.mine.mio.core.database.db.FlowExecutionEventEntity
@@ -19,7 +19,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 
 class FlowExecutionRepositoryImpl(
-    private val db: FlowExecutionDatabase,
+    private val db: RuntimeLogDatabase,
     private val terminals: RunTerminalRepository,
 ) : FlowExecutionRepository {
     private val dao = db.executions()
@@ -29,6 +29,7 @@ class FlowExecutionRepositoryImpl(
 
     private suspend fun recover() = startup.withLock {
         if (recovered) return@withLock
+        val retentionCutoff = System.currentTimeMillis() - RETENTION_MS
         db.inWriteTransaction {
             dao.all().forEach { row ->
                 val run = decode(row)
@@ -44,6 +45,9 @@ class FlowExecutionRepositoryImpl(
                     }), "run/${status.name.lowercase()}")
                 }
             }
+            dao.deleteOlderThan(retentionCutoff)
+            dao.trimToLatest(MAX_RETAINED_EXECUTIONS)
+            dao.deleteOrphanEvents()
         }
         recovered = true
     }
@@ -96,6 +100,8 @@ class FlowExecutionRepositoryImpl(
 
     private companion object {
         val ACTIVE = setOf(FlowExecutionStatus.QUEUED, FlowExecutionStatus.RUNNING)
+        const val RETENTION_MS = 30L * 24 * 60 * 60 * 1000
+        const val MAX_RETAINED_EXECUTIONS = 500
     }
 
     private suspend fun write(run: FlowExecution, type: String, eventPayload: String? = null) {

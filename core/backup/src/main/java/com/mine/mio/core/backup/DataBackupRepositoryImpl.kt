@@ -1,8 +1,8 @@
 package com.mine.mio.core.backup
 
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.UsageDatabase
-import com.mine.mio.core.database.db.VideoDatabase
 import com.mine.mio.core.domain.MaintenanceGate
 import com.mine.mio.core.domain.repository.DataBackupException
 import com.mine.mio.core.domain.repository.DataBackupRepository
@@ -27,15 +27,15 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.ZipInputStream
 
-// 五库 + 设置 + 附件的整机备份/覆盖恢复（纯 JVM，Android 与无头服务端共用同一套 .mcb 协议）
+// 四核心业务库 + 设置 + 附件的整机备份/覆盖恢复（纯 JVM，Android 与无头服务端共用同一套 .mcb 协议；runtime.db 运行日志默认不备份）
 class DataBackupRepositoryImpl(
     private val paths: BackupPaths,
     private val mainDb: MioDatabase,
     private val memoryDb: MemoryDatabase,
     private val knowledgeDb: KnowledgeDatabase,
-    private val videoDb: VideoDatabase,
     private val usageDb: UsageDatabase,
     private val snapshotTaker: SnapshotTaker,
+    private val runtimeLogDb: RuntimeLogDatabase? = null,
 ) : DataBackupRepository {
 
     private val mutex = Mutex()
@@ -164,7 +164,7 @@ class DataBackupRepositoryImpl(
                 ensureBackupNotCancelled()
                 verifyStagedDatabases(extracted.dbFiles, manifest.databases)
                 pauseRestoredImageJobs(staging.resolve("files/comfy-image-jobs"))
-                extracted.dbFiles[BackupPaths.VIDEO_DB]?.let(::pauseRestoredVideos)
+                extracted.dbFiles[BackupPaths.MAIN_DB]?.let(::pauseRestoredVideos)
                 onProgress(DataBackupProgress.Packing(extracted.totalBytes, extracted.totalBytes))
                 ensureBackupNotCancelled()
 
@@ -173,7 +173,7 @@ class DataBackupRepositoryImpl(
                 com.mine.mio.core.domain.generation.VideoMaintenance.lock.withLock {
                     com.mine.mio.core.domain.generation.VideoMaintenance.imageRecords.withLock {
                         dbsClosed = true
-                        videoDb.close()
+                        runtimeLogDb?.close()
                         usageDb.close()
                         mainDb.close()
                         memoryDb.close()
@@ -230,7 +230,6 @@ class DataBackupRepositoryImpl(
         val live = mapOf<String, androidx.room.RoomDatabase>(
             BackupPaths.MAIN_DB to mainDb,
             BackupPaths.MEMORY_DB to memoryDb,
-            BackupPaths.VIDEO_DB to videoDb,
             BackupPaths.KNOWLEDGE_DB to knowledgeDb,
             BackupPaths.USAGE_DB to usageDb,
         )

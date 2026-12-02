@@ -18,7 +18,7 @@ internal fun testMsg(
     slotOrder = slotOrder ?: (createdAt * SLOT_STEP),
     versionIndex = version,
     isSelected = selected,
-    content = id,
+    preview = id,
     modelId = null,
     createdAt = createdAt,
 )

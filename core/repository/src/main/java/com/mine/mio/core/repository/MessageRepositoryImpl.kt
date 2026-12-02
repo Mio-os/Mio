@@ -63,8 +63,12 @@ class MessageRepositoryImpl(
         publishReceipt(messageDao, messagePartDao, sessionId, output, UUID.randomUUID().toString())
     }
 
-    override suspend fun automationUser(sessionId: String, userId: String): ChatMessage? =
-        messageDao.getById(userId)?.takeIf { it.sessionId == sessionId && it.role == ChatRole.User.name }?.toDomain(emptyList())
+    override suspend fun automationUser(sessionId: String, userId: String): ChatMessage? {
+        val row = messageDao.getById(userId)
+            ?.takeIf { it.sessionId == sessionId && it.role == ChatRole.User.name }
+            ?: return null
+        return StoredMessageParts(messagePartDao.getByMessage(row.id), 1).read(row)
+    }
 
     override suspend fun automationBranch(sessionId: String, replyId: String): List<ChatMessage> = tx.run {
         val rows = messageDao.getBySession(sessionId)
@@ -118,7 +122,7 @@ class MessageRepositoryImpl(
                 slotOrder = existing?.slotOrder ?: nextSlotOrder(sessionId),
                 versionIndex = existing?.versionIndex ?: 0,
                 isSelected = existing?.isSelected ?: true,
-                content = parts.joinedText(),
+                preview = parts.previewText(),
                 source = source,
                 modelId = null,
                 createdAt = existing?.createdAt ?: System.currentTimeMillis(),
@@ -149,19 +153,19 @@ class MessageRepositoryImpl(
                 slotOrder = SLOT_STEP,
                 versionIndex = i,
                 isSelected = i == selected,
-                content = text,
+                preview = text.toPreview(),
                 modelId = null,
                 createdAt = createdAt + i,
             )
         }
         tx.run {
-            for (e in entities) {
+            entities.forEachIndexed { i, e ->
                 messageDao.upsert(e)
-                messagePartDao.persistParts(e.id, listOf(ChatMessagePart.Text(e.content)))
+                messagePartDao.persistParts(e.id, listOf(ChatMessagePart.Text(texts[i])))
             }
         }
         val sel = entities[selected]
-        return sel.toDomain(listOf(ChatMessagePart.Text(sel.content)))
+        return sel.toDomain(listOf(ChatMessagePart.Text(texts[selected])))
     }
 
     override suspend fun appendAssistant(
@@ -185,22 +189,11 @@ class MessageRepositoryImpl(
                 slotOrder = existing?.slotOrder ?: nextSlotOrder(sessionId),
                 versionIndex = existing?.versionIndex ?: 0,
                 isSelected = true,
-                content = parts.joinedText(),
+                preview = parts.previewText(),
                 modelId = modelId,
                 createdAt = createdAt,
                 finishedAt = finishedAt,
-                promptTokens = usage?.promptTokens,
-                completionTokens = usage?.completionTokens,
-                cachedTokens = usage?.cachedTokens,
-                lastPromptTokens = lastUsage?.promptTokens,
-                lastCompletionTokens = lastUsage?.completionTokens,
-                lastCachedTokens = lastUsage?.cachedTokens,
-                statsRequestCount = stats?.requestCount,
-                statsModelTimeMs = stats?.modelTimeMs,
-                statsToolTimeMs = stats?.toolTimeMs,
-                statsTtftSumMs = stats?.ttftSumMs,
-                statsTtftCount = stats?.ttftCount,
-                interrupted = stats?.interrupted == true,
+                statsJson = encodeMessageStats(usage, lastUsage, stats),
             )
             messageDao.upsert(created)
             messagePartDao.persistParts(id, parts, stats?.contextBudget)
@@ -255,22 +248,11 @@ class MessageRepositoryImpl(
                 slotOrder = slotOrder,
                 versionIndex = versionIndex,
                 isSelected = true,
-                content = parts.joinedText(),
+                preview = parts.previewText(),
                 modelId = modelId,
                 createdAt = createdAt,
                 finishedAt = null,
-                promptTokens = usage?.promptTokens,
-                completionTokens = usage?.completionTokens,
-                cachedTokens = usage?.cachedTokens,
-                lastPromptTokens = lastUsage?.promptTokens,
-                lastCompletionTokens = lastUsage?.completionTokens,
-                lastCachedTokens = lastUsage?.cachedTokens,
-                statsRequestCount = stats?.requestCount,
-                statsModelTimeMs = stats?.modelTimeMs,
-                statsToolTimeMs = stats?.toolTimeMs,
-                statsTtftSumMs = stats?.ttftSumMs,
-                statsTtftCount = stats?.ttftCount,
-                interrupted = true,
+                statsJson = encodeMessageStats(usage, lastUsage, stats, interrupted = true),
             )
             messageDao.upsert(entity)
             if (existing != null && appendFromIndex > 0 && messagePartDao.countContentParts(id) == appendFromIndex) {

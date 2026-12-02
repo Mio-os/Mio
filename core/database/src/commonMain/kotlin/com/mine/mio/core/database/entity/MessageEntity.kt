@@ -7,7 +7,9 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 // 消息实体（自由组合线性槽位模型），表 `message`：
-// 同一楼（slot_id）所有版本共享 slot_order；时间线 = 各楼 is_selected=1 按 slot_order 升序拼接，切换任一楼版本不影响下游。
+// - 同一楼（slot_id）所有版本共享 slot_order；时间线 = 各楼 is_selected=1 按 slot_order 升序拼接；
+// - 完整正文唯一真相在 message_part，本表只留 preview（≤120 字预览，供历史/统计页零 JOIN 直读）；
+// - 用量与生成统计收口到可空 stats_json（用户消息为 NULL，后续新增指标免表结构迁移）。
 @Entity(
     tableName = "message",
     foreignKeys = [
@@ -33,24 +35,13 @@ data class MessageEntity(
     @ColumnInfo(name = "slot_order") val slotOrder: Long = 0L,
     @ColumnInfo(name = "version_index") val versionIndex: Int = 0,
     @ColumnInfo(name = "is_selected") val isSelected: Boolean = true,
-    val content: String,
+    // 截断短预览（≤120 字符），避免与 message_part 双份存正文。
+    val preview: String = "",
     // 消息来源 kind（MessageSource 小写字面量；null = 旧行，回读侧回落 user）。
     @ColumnInfo(name = "source") val source: String? = null,
-    @ColumnInfo(name = "model_id") val modelId: String?,
+    @ColumnInfo(name = "model_id") val modelId: String? = null,
     @ColumnInfo(name = "created_at") val createdAt: Long = 0L,
     @ColumnInfo(name = "finished_at") val finishedAt: Long? = null,
-    @ColumnInfo(name = "prompt_tokens") val promptTokens: Int? = null,
-    @ColumnInfo(name = "completion_tokens") val completionTokens: Int? = null,
-    @ColumnInfo(name = "cached_tokens") val cachedTokens: Int? = null,
-    // 最后一轮请求的真实 usage（与上面「本次生成累计」分立）。
-    @ColumnInfo(name = "last_prompt_tokens") val lastPromptTokens: Int? = null,
-    @ColumnInfo(name = "last_completion_tokens") val lastCompletionTokens: Int? = null,
-    @ColumnInfo(name = "last_cached_tokens") val lastCachedTokens: Int? = null,
-    // 任务级生成统计。
-    @ColumnInfo(name = "stats_request_count") val statsRequestCount: Int? = null,
-    @ColumnInfo(name = "stats_model_time_ms") val statsModelTimeMs: Long? = null,
-    @ColumnInfo(name = "stats_tool_time_ms") val statsToolTimeMs: Long? = null,
-    @ColumnInfo(name = "stats_ttft_sum_ms") val statsTtftSumMs: Long? = null,
-    @ColumnInfo(name = "interrupted") val interrupted: Boolean = false,
-    @ColumnInfo(name = "stats_ttft_count") val statsTtftCount: Int? = null,
+    // 生成统计与用量 JSON（usage / lastUsage / stats / interrupted）；用户消息为 null。
+    @ColumnInfo(name = "stats_json") val statsJson: String? = null,
 )

@@ -1,14 +1,10 @@
 package com.mine.mio.core.repository.generation
 
-import androidx.datastore.core.okio.OkioStorage
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.PreferencesSerializer
-import com.mine.mio.core.datastore.VideoProfileStore
+import com.mine.mio.core.database.dao.MediaProfileDao
+import com.mine.mio.core.database.di.inMemoryMioDatabase
 import com.mine.mio.core.model.generation.VideoProfile
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
-import okio.FileSystem
-import okio.Path.Companion.toOkioPath
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -24,13 +20,12 @@ class PrivateVideoProfilesTest {
             init(256); generateKey().also { key = it }
         } })
     }
-    private fun fixture(test: suspend (VideoProfileStore) -> Unit) = runBlocking {
-        val job = SupervisorJob()
-        val file = dir.resolve("videos.preferences_pb").toOkioPath()
-        try { test(VideoProfileStore(PreferenceDataStoreFactory.create(
-            storage = OkioStorage(FileSystem.SYSTEM, PreferencesSerializer) { file }, scope = CoroutineScope(Dispatchers.IO + job)))) }
-        finally { job.cancelAndJoin() }
+    private fun fixture(test: suspend (MediaProfileDao) -> Unit) = runBlocking {
+        val db = inMemoryMioDatabase()
+        try { test(db.mediaProfileDao()) }
+        finally { db.close() }
     }
+    private suspend fun MediaProfileDao.read(id: String): String? = getById(id)?.payloadJson
 
     @Test fun editAndDeleteOneProfileKeepsOtherSecretsAndEndpoints() = fixture { store ->
         val repo = VideoProfiles(store, TestVault().keys)

@@ -24,7 +24,7 @@ internal suspend fun publishReceipt(
             role = ChatRole.Assistant.name,
             slotId = id,
             slotOrder = slotOrder,
-            content = output.joinedText(),
+            preview = output.previewText(),
             source = com.mine.mio.core.model.MessageSource.SCHEDULE,
             modelId = null,
             createdAt = now,

@@ -40,10 +40,8 @@ interface MessageDao {
     @Query("UPDATE message SET slot_order = :newOrder WHERE session_id = :sessionId AND slot_id = :slotId")
     suspend fun updateSlotOrder(sessionId: String, slotId: String, newOrder: Long)
 
-    @Query("""SELECT id, role, created_at AS time, finished_at AS ended, substr(content,1,100) AS preview,
-        prompt_tokens AS input, completion_tokens AS output, stats_request_count AS requests,
-        stats_model_time_ms AS modelMs, stats_tool_time_ms AS toolMs, stats_ttft_sum_ms AS firstSum,
-        stats_ttft_count AS firstCount FROM message WHERE session_id = :sessionId ORDER BY slot_order, version_index, created_at, id""")
+    @Query("""SELECT id, role, created_at AS time, finished_at AS ended, preview, stats_json AS statsJson
+        FROM message WHERE session_id = :sessionId ORDER BY slot_order, version_index, created_at, id""")
     fun observeHistory(sessionId: String): kotlinx.coroutines.flow.Flow<List<MessageHistoryRow>>
 
     @Query("SELECT * FROM message WHERE id IN (:ids)")
@@ -102,7 +100,10 @@ data class SlotOrderRow(
 )
 
 data class MessageHistoryRow(
-    val id: String, val role: String, val time: Long, val ended: Long?, val preview: String,
-    val input: Int?, val output: Int?, val requests: Int?, val modelMs: Long?, val toolMs: Long?,
-    val firstSum: Long?, val firstCount: Int?,
+    val id: String,
+    val role: String,
+    val time: Long,
+    val ended: Long?,
+    val preview: String,
+    val statsJson: String?,
 )

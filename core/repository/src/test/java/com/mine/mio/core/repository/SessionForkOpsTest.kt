@@ -63,6 +63,7 @@ class SessionForkOpsTest {
         override fun observeAutomationSessionConfigs(): Flow<List<AgentConfigEntity>> = error("unused")
         override suspend fun delete(scope: String, ownerId: String) = error("unused")
         override suspend fun deleteByIds(scope: String, ownerIds: List<String>) = error("unused")
+        override suspend fun deleteOrphanAssistants() = error("unused")
         override suspend fun deleteOrphanSessions() = error("unused")
         override suspend fun deleteOrphanTasks() = error("unused")
     }
@@ -70,7 +71,7 @@ class SessionForkOpsTest {
     private fun message(id: String, slotOrder: Long, session: String = "s1", createdAt: Long = 0, slotId: String = id) =
         MessageEntity(
             id = id, sessionId = session, role = "User", slotId = slotId, slotOrder = slotOrder, modelId = null,
-            content = "c-$id", createdAt = createdAt,
+            preview = "c-$id", createdAt = createdAt,
         )
 
     private fun part(messageId: String, index: Int = 0, foldedFrom: String? = null, foldedTo: String? = null) =
@@ -149,7 +150,7 @@ class SessionForkOpsTest {
 
         val copied = messages.rows.filter { it.sessionId == "b1" }
         assertEquals(4, copied.size)
-        val byOld = copied.associateBy { it.content }
+        val byOld = copied.associateBy { it.preview }
         val newU1 = byOld.getValue("c-u1")
         val v1 = byOld.getValue("c-a1v1")
         val v2 = byOld.getValue("c-a1v2")
@@ -177,8 +178,8 @@ class SessionForkOpsTest {
             parts += part("sum", foldedFrom = "u2-old", foldedTo = "u2")
         }
         assertTrue(SessionForkOps.branchAll(sessions, FakeConfigDao(), messages, parts, "s1", "b1"))
-        val copiedSum = messages.rows.first { it.sessionId == "b1" && it.content == "c-sum" }
-        val copiedU2 = messages.rows.first { it.sessionId == "b1" && it.content == "c-u2" }
+        val copiedSum = messages.rows.first { it.sessionId == "b1" && it.preview == "c-sum" }
+        val copiedU2 = messages.rows.first { it.sessionId == "b1" && it.preview == "c-u2" }
         assertTrue(copiedSum.slotOrder < copiedU2.slotOrder, "摘要槽序保真")
         val copiedPart = parts.parts.first { it.messageId == copiedSum.id }
         assertEquals(copiedU2.id, copiedPart.foldedToId)
@@ -207,8 +208,8 @@ class SessionForkOpsTest {
 
         val copied = messages.rows.filter { it.sessionId == "m1" }
         assertEquals(2, copied.size, "缺行跳过")
-        val first = copied.first { it.content == "c-a1" }
-        val second = copied.first { it.content == "c-u2" }
+        val first = copied.first { it.preview == "c-a1" }
+        val second = copied.first { it.preview == "c-u2" }
         assertTrue(first.slotOrder < second.slotOrder, "窗口槽序严格递增")
         assertEquals(first.id, first.slotId, "窗口只含选中版本：每条自成单槽")
         assertEquals(2, parts.parts.count { it.messageId in copied.map { it.id } })

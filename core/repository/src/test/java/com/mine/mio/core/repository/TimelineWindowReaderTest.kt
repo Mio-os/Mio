@@ -83,7 +83,7 @@ class TimelineWindowReaderTest {
             role = "Assistant",
             slotId = id,
             slotOrder = slotIndex.toLong() * SLOT_STEP,
-            content = "",
+            preview = "",
             modelId = null,
             createdAt = slotIndex.toLong(),
         )

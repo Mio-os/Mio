@@ -6,10 +6,9 @@ import com.mine.mio.core.automation.engine.AutomationOrchestrator
 import com.mine.mio.core.automation.trigger.TimeTriggerEngine
 import com.mine.mio.core.backup.BackupHostInfo
 import com.mine.mio.core.backup.di.dataBackupCoreModule
-import com.mine.mio.core.database.db.FlowExecutionDatabase
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.UsageDatabase
-import com.mine.mio.core.database.db.VideoDatabase
 import com.mine.mio.core.database.di.databaseJvmModule
 import com.mine.mio.core.datastore.di.dataStoreCoreModule
 import com.mine.mio.core.domain.assistant.AssistantDeletion
@@ -267,8 +266,7 @@ class LocalBackendIsolationGateTest {
             runCatching { app.koin.get<MioCoreScopes>().shutdown() }
             runCatching { app.koin.get<MioDatabase>().close() }
             runCatching { app.koin.get<UsageDatabase>().close() }
-            runCatching { app.koin.get<VideoDatabase>().close() }
-            runCatching { app.koin.get<FlowExecutionDatabase>().close() }
+            runCatching { app.koin.get<RuntimeLogDatabase>().close() }
             runCatching { app.koin.get<MemoryDatabase>().close() }
             runCatching { app.koin.get<KnowledgeDatabase>().close() }
             runCatching { runBlocking { dataStoreScope.coroutineContext.job.cancelAndJoin() } }

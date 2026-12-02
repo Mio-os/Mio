@@ -124,7 +124,7 @@ class DaoBehaviorTest {
     ) = MessageEntity(
         id = id, sessionId = sessionId, role = "User", slotId = slotId,
         slotOrder = slotOrder, versionIndex = version, isSelected = selected,
-        content = id, modelId = null, createdAt = createdAt,
+        preview = id, modelId = null, createdAt = createdAt,
     )
 
     private fun part(id: String, messageId: String, index: Int) = MessagePartEntity(

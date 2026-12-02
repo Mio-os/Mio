@@ -1,17 +1,26 @@
 package com.mine.mio.core.repository
 
-import com.mine.mio.core.datastore.ToolSettingsDataStore
+import com.mine.mio.core.database.dao.ServerSettingDao
+import com.mine.mio.core.database.entity.ServerSettingEntity
 import com.mine.mio.core.domain.repository.WebSearchSettingsRepository
 import com.mine.mio.core.model.WebSearchService
 import com.mine.mio.core.model.WebSearchSettings
 import com.mine.mio.core.model.WebSearchToolNamePattern
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 internal class WebSearchSettingsRepositoryImpl(
-    private val dataStore: ToolSettingsDataStore,
+    private val dao: ServerSettingDao,
 ) : WebSearchSettingsRepository {
-    override val settings = dataStore.webSearchConfig.map(::decodeWebSearchSettings)
+    private val writeMutex = Mutex()
+
+    override val settings = dao.observeValue(
+        ToolSettingsRepositoryImpl.NAMESPACE,
+        ToolSettingsRepositoryImpl.KEY_WEB_SEARCH,
+    ).map(::decodeWebSearchSettings)
 
     override suspend fun save(service: WebSearchService, creating: Boolean) = update { settings ->
         require(WebSearchToolNamePattern.matches(service.toolName) && service.toolName != "web_search") {
@@ -40,8 +49,17 @@ internal class WebSearchSettingsRepositoryImpl(
         settings.copy(services = settings.services.filterNot { it.id == id })
     }
 
-    private suspend fun update(transform: (WebSearchSettings) -> WebSearchSettings) {
-        dataStore.editWebSearchConfig { Json.encodeToString(transform(decodeWebSearchSettings(it))) }
+    private suspend fun update(transform: (WebSearchSettings) -> WebSearchSettings) = writeMutex.withLock {
+        val raw = dao.getValue(ToolSettingsRepositoryImpl.NAMESPACE, ToolSettingsRepositoryImpl.KEY_WEB_SEARCH)
+        val encoded = Json.encodeToString(transform(decodeWebSearchSettings(raw)))
+        dao.upsert(
+            ServerSettingEntity(
+                namespace = ToolSettingsRepositoryImpl.NAMESPACE,
+                key = ToolSettingsRepositoryImpl.KEY_WEB_SEARCH,
+                value = encoded,
+                updatedAt = System.currentTimeMillis(),
+            ),
+        )
     }
 }
 

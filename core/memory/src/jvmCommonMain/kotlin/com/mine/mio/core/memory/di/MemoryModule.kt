@@ -1,6 +1,7 @@
 package com.mine.mio.core.memory.di
 
 import androidx.room.RoomDatabase
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.mine.mio.core.domain.memory.MemoryExtractionPort
@@ -23,6 +24,14 @@ fun memoryCoreModule(
         builder()
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
+            .addCallback(object : RoomDatabase.Callback() {
+                override fun onOpen(connection: SQLiteConnection) {
+                    connection.prepare("PRAGMA foreign_keys = ON").use { it.step() }
+                    connection.prepare("PRAGMA journal_mode = WAL").use { it.step() }
+                    connection.prepare("PRAGMA synchronous = NORMAL").use { it.step() }
+                    connection.prepare("PRAGMA busy_timeout = 5000").use { it.step() }
+                }
+            })
             .build()
     }
     single { get<MemoryDatabase>().memoryFileDao() }

@@ -140,7 +140,3 @@ internal class StoredMessageParts(rows: List<MessagePartEntity>, sizeHint: Int) 
 
     fun read(row: MessageEntity): ChatMessage = row.toDomain(partsById[row.id].orEmpty(), placements[row.id], budgets[row.id])
 }
-
-// 正文冗余列 message.content 的来源：正文分片按序换行拼接
-internal fun List<ChatMessagePart>.joinedText(): String =
-    filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content }

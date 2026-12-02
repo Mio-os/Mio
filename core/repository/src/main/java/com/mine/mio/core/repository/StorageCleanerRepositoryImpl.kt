@@ -1,5 +1,6 @@
 package com.mine.mio.core.repository
 
+import com.mine.mio.core.database.dao.AgentConfigDao
 import com.mine.mio.core.database.dao.AssistantDao
 import com.mine.mio.core.database.dao.MessagePartDao
 import com.mine.mio.core.database.dao.SessionDao
@@ -27,6 +28,7 @@ class StorageCleanerRepositoryImpl(
     private val messagePartDao: MessagePartDao,
     private val memory: MemoryRepository,
     private val imageCleaner: PrivateImageCleaner,
+    private val agentConfigDao: AgentConfigDao? = null,
     private val isOwnedGalleryImage: suspend (File) -> Boolean = { false },
     private val graceMs: Long = DEFAULT_GRACE_MS,
 ) : StorageCleanerRepository {
@@ -76,6 +78,13 @@ class StorageCleanerRepositoryImpl(
                         freed += size
                     }
                 }
+            }
+        }
+        agentConfigDao?.let { dao ->
+            runCatching {
+                dao.deleteOrphanAssistants()
+                dao.deleteOrphanSessions()
+                dao.deleteOrphanTasks()
             }
         }
         OrphanCleanResult(deleted, freed)

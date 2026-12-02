@@ -263,6 +263,7 @@ fun repositoryCoreModule(
             messagePartDao = get(),
             memory = getOrNull(named("local_backend")) ?: get(),
             imageCleaner = get(),
+            agentConfigDao = get(),
             isOwnedGalleryImage = { media.ownsLocalImage(it) },
         )
     }
@@ -277,7 +278,7 @@ fun repositoryCoreModule(
     single<AdvancedImageProfileRepository>(named("local_backend")) {
         val p = paths()
         AdvancedImageProfiles(
-            store = get(),
+            dao = get(),
             keys = imageProfileKeys(p),
             graphs = ComfyWorkflowStore(p.filesDir.resolve("comfy-workflows/image")),
         )
@@ -312,7 +313,7 @@ fun repositoryCoreModule(
     single<VideoProfileRepository>(named("local_backend")) {
         val p = paths()
         VideoProfiles(
-            store = get(),
+            dao = get(),
             keys = videoProfileKeys(p),
             graphs = ComfyWorkflowStore(p.filesDir.resolve("comfy-workflows/video")),
         )

@@ -28,9 +28,7 @@ internal class FakeMessageDao(initial: List<MessageEntity> = emptyList()) : Mess
             .sortedWith(compareBy<MessageEntity>({ it.slotOrder }, { it.versionIndex }, { it.createdAt }))
             .map {
                 com.mine.mio.core.database.dao.MessageHistoryRow(
-                    it.id, it.role, it.createdAt, it.finishedAt, it.content.take(100),
-                    it.promptTokens, it.completionTokens, it.statsRequestCount,
-                    it.statsModelTimeMs, it.statsToolTimeMs, it.statsTtftSumMs, it.statsTtftCount,
+                    it.id, it.role, it.createdAt, it.finishedAt, it.preview, it.statsJson,
                 )
             },
     )
