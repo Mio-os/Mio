@@ -1,5 +1,6 @@
 package com.mine.mio.server
 
+import com.mine.mio.core.assembly.embeddedMioClientFromKoin
 import com.mine.mio.core.domain.repository.OrphanCategory
 import com.mine.mio.core.domain.task.ProviderConnectionResult
 import com.mine.mio.core.domain.task.testConnection
@@ -11,23 +12,8 @@ import com.mine.mio.core.model.ProviderType
 import com.mine.mio.core.model.WebSearchConnection
 import com.mine.mio.core.model.WebSearchEngine
 import com.mine.mio.core.model.WebSearchService
-import com.mine.mio.core.remote.BackendHandle
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.remote.InMemoryServerNodeStore
-import com.mine.mio.core.remote.SwitchableAttachmentRepository
-import com.mine.mio.core.remote.SwitchableChatStreamRepository
-import com.mine.mio.core.remote.SwitchableDataBackupRepository
-import com.mine.mio.core.remote.SwitchableLinuxEnvRepository
-import com.mine.mio.core.remote.SwitchableNetworkLogRepository
-import com.mine.mio.core.remote.SwitchablePluginRuntimeStatusProvider
-import com.mine.mio.core.remote.SwitchablePluginStore
-import com.mine.mio.core.remote.SwitchableRemoteModelRepository
-import com.mine.mio.core.remote.SwitchableSessionLogSource
-import com.mine.mio.core.remote.SwitchableStorageCleanerRepository
-import com.mine.mio.core.remote.SwitchableToolDescriptionRepository
-import com.mine.mio.core.remote.SwitchableToolSettingsRepository
-import com.mine.mio.core.remote.SwitchableWebSearchRepository
-import com.mine.mio.core.remote.SwitchableWebSearchSettingsRepository
 import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerNodeProfile
 import com.sun.net.httpserver.HttpServer
@@ -45,12 +31,11 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.io.TempDir
-import org.koin.core.Koin
 
 /**
  * #129 P2 端到端全节点隔离回归测试：
  * 启动双真实 HeadlessMioServer（本机节点 + 远端节点）+ 回环模拟上游（OpenAI /models + /chat/completions + SearXNG），
- * 验证 P2.1 / P2.2 / P2.3 全部 14 项服务通过 Switchable* 切到远端后 100% 落在远端节点且绝不污染本机节点。
+ * 验证 P2.1 / P2.2 / P2.3 全部 14 项服务通过单总插座 `router.socket` 切到远端后 100% 落在远端节点且绝不污染本机节点。
  */
 class P2FullRemoteIsolationTest {
 
@@ -98,15 +83,20 @@ class P2FullRemoteIsolationTest {
             ServerLaunchOptions(remoteDir, host = "127.0.0.1", port = 0, explicitToken = "remote-tok", explicitName = "Remote"),
         )
         try {
-            val router = BackendRouter(backendHandleFrom(localServer.koin, LOCAL_NODE_ID), InMemoryServerNodeStore(), cacheDir)
+            val router = BackendRouter(
+                embeddedMioClientFromKoin(localServer.koin, nodeId = LOCAL_NODE_ID),
+                InMemoryServerNodeStore(),
+                cacheDir,
+            )
             val remotePort = remoteServer.actualPort()
             val profile = ServerNodeProfile(id = "r1", name = "Remote", baseUrl = "http://127.0.0.1:$remotePort", token = "remote-tok")
             assertTrue(router.switchToRemote(profile).isSuccess)
+            val socket = router.socket
 
             // P2.1: RemoteModelRepository + ChatStreamRepository(testConnection) + LinuxEnvRepository
-            val remoteModels = SwitchableRemoteModelRepository(router)
-            val chatStream = SwitchableChatStreamRepository(router)
-            val linuxEnv = SwitchableLinuxEnvRepository(router)
+            val remoteModels = socket.system.remoteModels
+            val chatStream = socket.system.chatStream
+            val linuxEnv = socket.tools.linuxEnv
             val upstreamBase = "http://127.0.0.1:${mockUpstream.address.port}"
             val provider = Provider(
                 id = "p1",
@@ -127,7 +117,7 @@ class P2FullRemoteIsolationTest {
             assertNotNull(linuxEnv.status.first())
 
             // P2.2: DataBackupRepository (estimate + encrypted export + peek + inspect) + StorageCleaner + Attachment
-            val backup = SwitchableDataBackupRepository(router)
+            val backup = socket.system.dataBackup
             val estimate = backup.estimate()
             assertTrue(estimate.totalBytes > 0L, "Expected non-empty remote backup estimate")
             val exportedBytes = ByteArrayOutputStream()
@@ -140,24 +130,24 @@ class P2FullRemoteIsolationTest {
             assertEquals("Remote", inspection.manifest.device)
             assertTrue(inspection.manifest.filesDir.contains("remote"), "Backup manifest must come from remote node")
 
-            val cleaner = SwitchableStorageCleanerRepository(router)
+            val cleaner = socket.system.storageCleaner
             val scan = cleaner.scanOrphans()
             assertNotNull(scan)
             val cleanRes = cleaner.cleanOrphans(setOf(OrphanCategory.TEMP_DOWNLOADS))
             assertEquals(0, cleanRes.deletedItems)
 
-            val attachments = SwitchableAttachmentRepository(router)
+            val attachments = socket.assets.attachments
             assertEquals(0, attachments.sweepOrphans())
 
             // P2.3: ToolSettings + ToolDescription + WebSearchSettings + WebSearch + NetworkLog + SessionLog + PluginStore
-            val toolSettings = SwitchableToolSettingsRepository(router)
-            val toolDescriptions = SwitchableToolDescriptionRepository(router)
-            val webSearchSettings = SwitchableWebSearchSettingsRepository(router)
-            val webSearch = SwitchableWebSearchRepository(router)
-            val networkLogs = SwitchableNetworkLogRepository(router)
-            val sessionLogs = SwitchableSessionLogSource(router)
-            val plugins = SwitchablePluginStore(router)
-            val pluginStatus = SwitchablePluginRuntimeStatusProvider(router)
+            val toolSettings = socket.tools.toolSettings
+            val toolDescriptions = socket.tools.toolDescriptions
+            val webSearchSettings = socket.tools.webSearchSettings
+            val webSearch = socket.tools.webSearch
+            val networkLogs = socket.system.networkLogs
+            val sessionLogs = socket.agent.sessionLogs
+            val plugins = socket.tools.plugins
+            val pluginStatus = socket.tools.pluginRuntimeStatus
 
             toolSettings.setVercelGatewayApiKey("vk-remote-only")
             toolSettings.setHanimeCookie("cookie-remote")
@@ -179,7 +169,6 @@ class P2FullRemoteIsolationTest {
             val searchResult = webSearch.search(wsService.connection, "hello", 5)
             assertEquals("Cloud Hit", searchResult.results.firstOrNull()?.title)
 
-            // 远端刚打过 /v1/models / /v1/chat/completions / /search，远端抓包日志应有记录且可清
             assertTrue(networkLogs.entries.first().isNotEmpty(), "Expected remote network log entries")
             networkLogs.clear()
             assertEquals(emptyList(), sessionLogs.read("non-existent-session"))
@@ -241,72 +230,4 @@ class P2FullRemoteIsolationTest {
         }
         return out.toByteArray()
     }
-
-    private fun backendHandleFrom(koin: Koin, nodeId: String) = BackendHandle(
-        nodeId = nodeId,
-        isRemote = false,
-        providers = koin.get(),
-        models = koin.get(),
-        assistants = koin.get(),
-        sessions = koin.get(),
-        messages = koin.get(),
-        config = koin.get(),
-        selection = koin.get(),
-        sessionFork = koin.get(),
-        sessionSend = koin.get(),
-        sessionLifecycle = koin.get(),
-        agentCommands = koin.get(),
-        agentQueries = koin.get(),
-        agentInteractions = koin.get(),
-        agentPresentation = koin.get(),
-        timelineUpdates = koin.get(),
-        sessionPermissions = koin.get(),
-        todos = koin.get(),
-        workEnvs = koin.get(),
-        workEnvFiles = koin.get(),
-        knowledgeBases = koin.get(),
-        knowledgeIndex = koin.get(),
-        memory = koin.get(),
-        presets = koin.get(),
-        worldBooks = koin.get(),
-        regexes = koin.get(),
-        regexGroups = koin.get(),
-        skills = koin.get(),
-        mcpServers = koin.get(),
-        flows = koin.get(),
-        flowExecutions = koin.get(),
-        automations = koin.get(),
-        manualAutomation = koin.get(),
-        automationResultNotices = koin.get(),
-        media = koin.get(),
-        usageStats = koin.get(),
-        storageStats = koin.get(),
-        remoteModels = koin.get(),
-        chatStream = koin.get(),
-        linuxEnv = koin.get(),
-        dataBackup = koin.get(),
-        storageCleaner = koin.get(),
-        attachments = koin.get(),
-        nodeFiles = koin.get(),
-        toolSettings = koin.get(),
-        toolDescriptions = koin.get(),
-        webSearchSettings = koin.get(),
-        webSearch = koin.get(),
-        networkLogs = koin.get(),
-        sessionLogs = koin.get(),
-        plugins = koin.get(),
-        pluginRuntimeStatus = koin.get(),
-        voiceProfiles = koin.get(),
-        asr = koin.get(),
-        tts = koin.get(),
-        geminiVoices = koin.get(),
-        advancedImageProfiles = koin.get(),
-        videoProfiles = koin.get(),
-        imageGeneration = koin.get(),
-        advancedImageGeneration = koin.get(),
-        comfyDefinitions = koin.get(),
-        comfyProfileTest = koin.get(),
-        comfyImageJobs = koin.get(),
-        videoGeneration = koin.get(),
-    )
 }

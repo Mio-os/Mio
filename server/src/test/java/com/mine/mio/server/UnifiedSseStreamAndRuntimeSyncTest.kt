@@ -1,17 +1,9 @@
 package com.mine.mio.server
 
+import com.mine.mio.core.assembly.embeddedMioClientFromKoin
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.session.AgentCommands
-import com.mine.mio.core.domain.session.AgentDisplayEvent
-import com.mine.mio.core.domain.session.AgentInteractions
-import com.mine.mio.core.domain.session.AgentPresentation
-import com.mine.mio.core.domain.session.AgentQueries
-import com.mine.mio.core.domain.session.RuntimeTimelineUpdates
-import com.mine.mio.core.domain.session.SessionLifecycleCommands
-import com.mine.mio.core.domain.session.SessionSendCommands
 import com.mine.mio.core.domain.tool.SessionPermissions
-import com.mine.mio.core.domain.tool.SessionTodoSource
 import com.mine.mio.core.domain.tool.TodoListStore
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCallContext
@@ -27,31 +19,23 @@ import com.mine.mio.core.model.ToolAccess
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
-import com.mine.mio.core.remote.BackendHandle
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.remote.InMemoryServerNodeStore
-import com.mine.mio.core.remote.SwitchableAgentCommands
-import com.mine.mio.core.remote.SwitchableAgentInteractions
-import com.mine.mio.core.remote.SwitchableRuntimeTimelineUpdates
-import com.mine.mio.core.remote.SwitchableSessionPermissions
-import com.mine.mio.core.remote.SwitchableSessionTodoSource
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.ServerNodeProfile
-import java.io.File
 import java.nio.file.Files
 import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
-import org.koin.core.Koin
 
 /**
  * 统一单一 SSE 事件流（GET /api/v1/events）+ 分类状态盒全链路端到端验证：
@@ -84,15 +68,16 @@ class UnifiedSseStreamAndRuntimeSyncTest {
             )
             val nodeStore = InMemoryServerNodeStore(listOf(remoteProfile))
             val router = BackendRouter(
-                localBackend = backendHandleFrom(localServer.koin, LOCAL_NODE_ID),
+                localClient = embeddedMioClientFromKoin(localServer.koin, nodeId = LOCAL_NODE_ID),
                 nodeStore = nodeStore,
                 cacheRoot = cacheDir,
             )
-            val switchPermissions = SwitchableSessionPermissions(router)
-            val switchInteractions = SwitchableAgentInteractions(router)
-            val switchCommands = SwitchableAgentCommands(router)
-            val switchTodos = SwitchableSessionTodoSource(router)
-            val switchTimeline = SwitchableRuntimeTimelineUpdates(router)
+            val agent = router.socket.agent
+            val switchPermissions = agent.permissions
+            val switchInteractions = agent.interactions
+            val switchCommands = agent.commands
+            val switchTodos = agent.todos
+            val switchTimeline = agent.timelineUpdates
 
             assertTrue(router.switchToRemote(remoteProfile).isSuccess)
 
@@ -113,7 +98,6 @@ class UnifiedSseStreamAndRuntimeSyncTest {
             switchPermissions.confirmChange(sid, challenged.challengeId!!)
             val fullState = withTimeout(5_000) { permFlow.first { it.mode == SessionPermission.FULL } }
             assertEquals(SessionPermission.FULL, fullState.mode)
-            // 验证云端权威状态确实切到 FULL，且本机仍为默认 GUARDED
             assertEquals(
                 SessionPermission.FULL,
                 remoteServer.koin.get<SessionPermissions>().observe(sid).first().mode,
@@ -132,9 +116,8 @@ class UnifiedSseStreamAndRuntimeSyncTest {
 
             // 2. 高频 DisplayParts 洪流不挤丢审批状态 + 晚订阅者（attach）立刻收到挂起审批
             val remotePerms = remoteServer.koin.get<com.mine.mio.core.tools.SessionPermissionController>()
-            val earlyClient = switchInteractions.attach(sid)
+            val earlyClient = switchInteractions.attach(sid)!!
             try {
-                // 等待远端 watch 建立审批宿主
                 withTimeout(5_000) {
                     while (!remotePerms.hasInteractionHost(sid)) kotlinx.coroutines.delay(30)
                 }
@@ -162,7 +145,6 @@ class UnifiedSseStreamAndRuntimeSyncTest {
                         ),
                     ),
                 )
-                // 在服务端挂起一条真实需要审批的工具调用
                 val execDeferred = async {
                     remotePerms.execute(callCtx) { askTool.invoke(it.arguments, it) }
                 }
@@ -170,15 +152,13 @@ class UnifiedSseStreamAndRuntimeSyncTest {
                 assertEquals(1, seen.size)
                 assertEquals("workenv_shell", seen.first().toolName)
 
-                // 狂灌 20 条高频 DisplayParts 事件到单一事件总线（过去 replay=4 会把审批挤没！）
                 repeat(20) { i ->
                     remoteServer.httpServer.eventBus.publish(
                         ServerEvent.DisplayParts(sid, "reply-flood", listOf(ChatMessagePart.Text("chunk-$i"))),
                     )
                 }
 
-                // 模拟锁屏/重进后新挂载一个晚订阅者，必须立刻拿到同一条挂起审批
-                val lateClient = switchInteractions.attach(sid)
+                val lateClient = switchInteractions.attach(sid)!!
                 try {
                     val lateSeen = withTimeout(5_000) { lateClient.approvals.first { it.isNotEmpty() } }
                     assertEquals(seen.first().id, lateSeen.first().id)
@@ -214,7 +194,7 @@ class UnifiedSseStreamAndRuntimeSyncTest {
             assertTrue(emptied.isEmpty())
 
             // 5. SSE 断线重连发出 Invalidate(ALL) 时，当前被观察会话自动收到时间线重载通知
-            val watcher = switchInteractions.attach(sid)
+            val watcher = switchInteractions.attach(sid)!!
             try {
                 withTimeout(5_000) {
                     while (!remotePerms.hasInteractionHost(sid)) kotlinx.coroutines.delay(30)
@@ -239,72 +219,4 @@ class UnifiedSseStreamAndRuntimeSyncTest {
             cacheDir.deleteRecursively()
         }
     }
-
-    private fun backendHandleFrom(koin: Koin, nodeId: String) = BackendHandle(
-        nodeId = nodeId,
-        isRemote = false,
-        providers = koin.get(),
-        models = koin.get(),
-        assistants = koin.get(),
-        sessions = koin.get(),
-        messages = koin.get(),
-        config = koin.get(),
-        selection = koin.get(),
-        sessionFork = koin.get(),
-        sessionSend = koin.get(),
-        sessionLifecycle = koin.get(),
-        agentCommands = koin.get(),
-        agentQueries = koin.get(),
-        agentInteractions = koin.get(),
-        agentPresentation = koin.get(),
-        timelineUpdates = koin.get(),
-        sessionPermissions = koin.get(),
-        todos = koin.get(),
-        workEnvs = koin.get(),
-        workEnvFiles = koin.get(),
-        knowledgeBases = koin.get(),
-        knowledgeIndex = koin.get(),
-        memory = koin.get(),
-        presets = koin.get(),
-        worldBooks = koin.get(),
-        regexes = koin.get(),
-        regexGroups = koin.get(),
-        skills = koin.get(),
-        mcpServers = koin.get(),
-        flows = koin.get(),
-        flowExecutions = koin.get(),
-        automations = koin.get(),
-        manualAutomation = koin.get(),
-        automationResultNotices = koin.get(),
-        media = koin.get(),
-        usageStats = koin.get(),
-        storageStats = koin.get(),
-        remoteModels = koin.get(),
-        chatStream = koin.get(),
-        linuxEnv = koin.get(),
-        dataBackup = koin.get(),
-        storageCleaner = koin.get(),
-        attachments = koin.get(),
-        nodeFiles = koin.get(),
-        toolSettings = koin.get(),
-        toolDescriptions = koin.get(),
-        webSearchSettings = koin.get(),
-        webSearch = koin.get(),
-        networkLogs = koin.get(),
-        sessionLogs = koin.get(),
-        plugins = koin.get(),
-        pluginRuntimeStatus = koin.get(),
-        voiceProfiles = koin.get(),
-        asr = koin.get(),
-        tts = koin.get(),
-        geminiVoices = koin.get(),
-        advancedImageProfiles = koin.get(),
-        videoProfiles = koin.get(),
-        imageGeneration = koin.get(),
-        advancedImageGeneration = koin.get(),
-        comfyDefinitions = koin.get(),
-        comfyProfileTest = koin.get(),
-        comfyImageJobs = koin.get(),
-        videoGeneration = koin.get(),
-    )
 }

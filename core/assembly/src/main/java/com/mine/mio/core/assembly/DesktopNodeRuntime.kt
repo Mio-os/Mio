@@ -1,87 +1,23 @@
 package com.mine.mio.core.assembly
 
-import com.mine.mio.core.automation.engine.AutomationDeliverBus
-import com.mine.mio.core.automation.engine.AutomationOrchestrator
 import com.mine.mio.core.automation.trigger.TimeTriggerEngine
-import com.mine.mio.core.backup.DataBackupRepositoryImpl
 import com.mine.mio.core.backup.RestoreReconciler
 import com.mine.mio.core.browser.cdp.CdpBrowserProcessManager
 import com.mine.mio.core.database.db.MioDatabase
 import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.UsageDatabase
 import com.mine.mio.core.domain.ChatSelection
-import com.mine.mio.core.domain.generation.ComfyDefinitions
-import com.mine.mio.core.domain.generation.ComfyImageJobs
-import com.mine.mio.core.domain.generation.ComfyProfileTest
-import com.mine.mio.core.domain.generation.VideoGenerationService
-import com.mine.mio.core.domain.repository.AdvancedImageGenerationRepository
-import com.mine.mio.core.domain.repository.AdvancedImageProfileRepository
-import com.mine.mio.core.domain.repository.AsrRepository
-import com.mine.mio.core.domain.repository.ChatStreamRepository
-import com.mine.mio.core.domain.repository.GeminiVoicesRepository
-import com.mine.mio.core.domain.repository.ImageGenerationRepository
-import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
-import com.mine.mio.core.domain.repository.KnowledgeIndexRepository
-import com.mine.mio.core.domain.repository.LinuxEnvRepository
-import com.mine.mio.core.domain.repository.MediaRepository
-import com.mine.mio.core.domain.repository.MemoryRepository
-import com.mine.mio.core.domain.repository.NetworkLogRepository
-import com.mine.mio.core.domain.repository.RemoteModelRepository
-import com.mine.mio.core.domain.repository.SelectionStore
-import com.mine.mio.core.domain.repository.TtsRepository
-import com.mine.mio.core.domain.repository.UserProfileRepository
-import com.mine.mio.core.domain.repository.VideoProfileRepository
-import com.mine.mio.core.domain.repository.VoiceProfilesRepository
-import com.mine.mio.core.domain.repository.WebSearchRepository
-import com.mine.mio.core.domain.repository.WebSearchSettingsRepository
-import com.mine.mio.core.domain.tool.SessionPermissions
-import com.mine.mio.core.domain.tool.SessionTodoSource
 import com.mine.mio.core.knowledge.db.KnowledgeDatabase
 import com.mine.mio.core.memory.db.MemoryDatabase
 import com.mine.mio.core.model.HostPlatform
 import com.mine.mio.core.model.NodeRuntimeMode
-import com.mine.mio.core.plugin.PluginManager
-import com.mine.mio.core.remote.BackendHandle
 import com.mine.mio.core.remote.BackendRouter
+import com.mine.mio.core.remote.MioClient
 import com.mine.mio.core.remote.RemoteHttpClient
-import com.mine.mio.core.repository.AssistantRepositoryImpl
-import com.mine.mio.core.repository.AttachmentRepositoryImpl
-import com.mine.mio.core.repository.AutomationRepositoryImpl
-import com.mine.mio.core.repository.ConfigRepositoryImpl
-import com.mine.mio.core.repository.FlowExecutionRepositoryImpl
-import com.mine.mio.core.repository.FlowRepositoryImpl
-import com.mine.mio.core.repository.McpServerRepositoryImpl
-import com.mine.mio.core.repository.MessageRepositoryImpl
-import com.mine.mio.core.repository.ModelRepositoryImpl
-import com.mine.mio.core.repository.NodeFileRepositoryImpl
-import com.mine.mio.core.repository.PresetRepositoryImpl
-import com.mine.mio.core.repository.ProviderRepositoryImpl
-import com.mine.mio.core.repository.RegexGroupRepositoryImpl
-import com.mine.mio.core.repository.RegexRepositoryImpl
-import com.mine.mio.core.repository.SessionForker
-import com.mine.mio.core.repository.SessionRepositoryImpl
-import com.mine.mio.core.repository.StorageCleanerRepositoryImpl
-import com.mine.mio.core.repository.StorageStatsRepositoryImpl
-import com.mine.mio.core.repository.ToolDescriptionRepositoryImpl
-import com.mine.mio.core.repository.ToolSettingsRepositoryImpl
-import com.mine.mio.core.repository.UsageStatsRepositoryImpl
-import com.mine.mio.core.repository.WorldBookRepositoryImpl
 import com.mine.mio.core.runtime.HeadlessBootstrap
-import com.mine.mio.core.runtime.PluginDaemonRunner
-import com.mine.mio.core.runtime.RuntimeAgentCommands
-import com.mine.mio.core.runtime.RuntimeAgentQueries
-import com.mine.mio.core.runtime.RuntimeInteractions
-import com.mine.mio.core.runtime.RuntimePresentation
-import com.mine.mio.core.runtime.RuntimeSessionSend
-import com.mine.mio.core.runtime.RuntimeTimeline
-import com.mine.mio.core.runtime.SessionLifecycle
 import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerCapabilities
 import com.mine.mio.core.server.api.ServerNodeProfile
-import com.mine.mio.core.session.FileSessionLogSource
-import com.mine.mio.core.skill.SkillRepositoryImpl
-import com.mine.mio.core.workenv.WorkEnvFileRepositoryImpl
-import com.mine.mio.core.workenv.WorkEnvRepositoryImpl
 import java.io.File
 import java.net.Inet4Address
 import java.net.NetworkInterface
@@ -159,6 +95,7 @@ class DesktopNodeRuntime private constructor(
 ) : AutoCloseable {
 
     val koin: Koin? get() = koinApp?.koin
+    val client: MioClient get() = router.socket
 
     override fun close() {
         runCatching { router.current.takeIf { it.isRemote }?.close() }
@@ -192,18 +129,18 @@ class DesktopNodeRuntime private constructor(
             try {
                 app.koin.get<HeadlessBootstrap>().run(waitForSeeding = true)
                 val nodeStore = DesktopServerNodeStore(config.noBackupDir)
-                val localHandleLazy = lazy { buildLocalHandleFromKoin(app.koin) }
+                val localClientLazy = lazy { embeddedMioClientFromKoin(app.koin) }
                 lateinit var router: BackendRouter
                 router = BackendRouter(
-                    localBackendLazy = localHandleLazy,
+                    localClientLazy = localClientLazy,
                     nodeStore = nodeStore,
                     cacheRoot = config.cacheDir,
                     httpClientProvider = { app.koin.get<OkHttpClient>() },
                     onBackendSwitched = {
                         val active = router.current
-                        val fallbackAssistant = runCatching { active.assistants.assistantsNow().firstOrNull()?.id.orEmpty() }
+                        val fallbackAssistant = runCatching { active.chat.assistants.assistantsNow().firstOrNull()?.id.orEmpty() }
                             .getOrDefault("")
-                        app.koin.get<ChatSelection>().reloadFrom(active.selection.startupSnapshot(), fallbackAssistant)
+                        app.koin.get<ChatSelection>().reloadFrom(active.chat.selection.startupSnapshot(), fallbackAssistant)
                     },
                 )
                 return DesktopNodeRuntime(
@@ -238,7 +175,7 @@ class DesktopNodeRuntime private constructor(
             val nodeStore = DesktopServerNodeStore(noBackupDir)
             val normalizedLoopback = loopbackProfile.copy(id = LOCAL_NODE_ID, name = loopbackProfile.name.ifBlank { "本机 Server" })
             val router = BackendRouter(
-                localBackendLazy = lazy { error("SERVER 模式下桌面客户端不打开本地内核库") },
+                localClientLazy = lazy { error("SERVER 模式下桌面客户端不打开本地内核库") },
                 nodeStore = nodeStore,
                 cacheRoot = cacheDir,
                 httpClientProvider = { httpClient },
@@ -255,82 +192,6 @@ class DesktopNodeRuntime private constructor(
                 dataStoreScope = null,
             )
         }
-
-        private fun buildLocalHandleFromKoin(koin: Koin): BackendHandle = BackendHandle(
-            nodeId = LOCAL_NODE_ID,
-            isRemote = false,
-            providers = koin.get<ProviderRepositoryImpl>(),
-            models = koin.get<ModelRepositoryImpl>(),
-            assistants = koin.get<AssistantRepositoryImpl>(),
-            sessions = koin.get<SessionRepositoryImpl>(),
-            messages = koin.get<MessageRepositoryImpl>(),
-            config = koin.get<ConfigRepositoryImpl>(),
-            selection = koin.get<SelectionStore>(),
-            sessionFork = koin.get<SessionForker>(),
-            sessionSend = koin.get<RuntimeSessionSend>(),
-            sessionLifecycle = koin.get<SessionLifecycle>(),
-            agentCommands = koin.get<RuntimeAgentCommands>(),
-            agentQueries = koin.get<RuntimeAgentQueries>(),
-            agentInteractions = koin.get<RuntimeInteractions>(),
-            agentPresentation = koin.get<RuntimePresentation>(),
-            timelineUpdates = koin.get<RuntimeTimeline>(),
-            sessionPermissions = koin.get<SessionPermissions>(),
-            todos = koin.get<SessionTodoSource>(),
-            workEnvs = koin.get<WorkEnvRepositoryImpl>(),
-            workEnvFiles = koin.get<WorkEnvFileRepositoryImpl>(),
-            knowledgeBases = koin.get<KnowledgeBaseRepository>(),
-            knowledgeIndex = koin.get<KnowledgeIndexRepository>(),
-            memory = koin.get<MemoryRepository>(),
-            presets = koin.get<PresetRepositoryImpl>(),
-            worldBooks = koin.get<WorldBookRepositoryImpl>(),
-            regexes = koin.get<RegexRepositoryImpl>(),
-            regexGroups = koin.get<RegexGroupRepositoryImpl>(),
-            skills = koin.get<SkillRepositoryImpl>(),
-            mcpServers = koin.get<McpServerRepositoryImpl>(),
-            flows = koin.get<FlowRepositoryImpl>(),
-            flowExecutions = koin.get<FlowExecutionRepositoryImpl>(),
-            automations = koin.get<AutomationRepositoryImpl>(),
-            manualAutomation = koin.get<AutomationOrchestrator>(),
-            automationResultNotices = koin.get<AutomationDeliverBus>(),
-            media = koin.get<MediaRepository>(),
-            usageStats = koin.get<UsageStatsRepositoryImpl>(),
-            storageStats = koin.get<StorageStatsRepositoryImpl>(),
-            remoteModels = koin.get<RemoteModelRepository>(),
-            chatStream = koin.get<ChatStreamRepository>(),
-            linuxEnv = koin.get<LinuxEnvRepository>(),
-            dataBackup = koin.get<DataBackupRepositoryImpl>(),
-            storageCleaner = koin.get<StorageCleanerRepositoryImpl>(),
-            attachments = koin.get<AttachmentRepositoryImpl>(),
-            nodeFiles = koin.get<NodeFileRepositoryImpl>(),
-            toolSettings = koin.get<ToolSettingsRepositoryImpl>(),
-            toolDescriptions = koin.get<ToolDescriptionRepositoryImpl>(),
-            webSearchSettings = koin.get<WebSearchSettingsRepository>(),
-            webSearch = koin.get<WebSearchRepository>(),
-            networkLogs = koin.get<NetworkLogRepository>(),
-            sessionLogs = koin.get<FileSessionLogSource>(),
-            plugins = koin.get<PluginManager>(),
-            pluginRuntimeStatus = koin.get<PluginDaemonRunner>(),
-            voiceProfiles = koin.get<VoiceProfilesRepository>(),
-            asr = koin.get<AsrRepository>(),
-            tts = koin.get<TtsRepository>(),
-            geminiVoices = koin.get<GeminiVoicesRepository>(),
-            advancedImageProfiles = koin.get<AdvancedImageProfileRepository>(),
-            videoProfiles = koin.get<VideoProfileRepository>(),
-            imageGeneration = koin.get<ImageGenerationRepository>(),
-            advancedImageGeneration = koin.get<AdvancedImageGenerationRepository>(),
-            comfyDefinitions = koin.get<ComfyDefinitions>(),
-            comfyProfileTest = koin.get<ComfyProfileTest>(),
-            comfyImageJobs = koin.get<ComfyImageJobs>(),
-            videoGeneration = koin.get<VideoGenerationService>(),
-            backgroundJobs = koin.get(),
-            userProfile = koin.get<UserProfileRepository>(),
-            toolCatalog = koin.get(),
-            vercelGateway = koin.get(),
-            mcpToolRegistry = koin.get(),
-            mcpOAuth = koin.get(),
-            permissionEnvironments = koin.get(),
-            workspaceSources = koin.get(),
-        )
 
         private fun closeDesktopDatabases(koin: Koin) {
             runCatching { koin.get<MioDatabase>().close() }

@@ -61,19 +61,22 @@ class BackendRouterLoopbackServerTest {
                 token = token,
             )
             val localTouched = AtomicBoolean(false)
-            val localLazy = lazy<BackendHandle> {
+            val localLazy = lazy<MioClient> {
                 localTouched.set(true)
-                error("SERVER 模式下主进程绝不应触碰 localBackendLazy")
+                error("SERVER 模式下主进程绝不应触碰 localClientLazy")
             }
             val store = InMemoryServerNodeStore()
             val router = BackendRouter(
-                localBackendLazy = localLazy,
+                localClientLazy = localLazy,
                 nodeStore = store,
                 cacheRoot = dir,
                 loopbackServerProfileProvider = { loopbackProfile },
             )
 
-            // 同步预挂回环句柄：首帧前 current 即走回环，绝不实例化 localBackendLazy
+            // 同步预挂回环句柄：首帧前 current 即走回环，绝不实例化 localClientLazy
+            // 同时校验单总插座 socket 的 Object 方法（toString/hashCode）绝不触碰 localClientLazy
+            assertTrue(router.socket.chat.providers.toString().contains("ProviderRepository"))
+            assertFalse(localTouched.get())
             router.primeLoopbackServer(loopbackProfile)
             assertFalse(localTouched.get())
             assertEquals(BackendStatus.CONNECTING, router.state.value.status)

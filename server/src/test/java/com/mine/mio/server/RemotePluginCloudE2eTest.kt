@@ -1,16 +1,14 @@
 package com.mine.mio.server
 
+import com.mine.mio.core.assembly.embeddedMioClientFromKoin
 import com.mine.mio.core.domain.tool.PluginRuntimeStatus
 import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.model.HostPlatform
 import com.mine.mio.core.plugin.ManagedNodeRuntime
 import com.mine.mio.core.plugin.ManagedNodeState
 import com.mine.mio.core.plugin.PluginException
-import com.mine.mio.core.remote.BackendHandle
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.remote.InMemoryServerNodeStore
-import com.mine.mio.core.remote.SwitchablePluginRuntimeStatusProvider
-import com.mine.mio.core.remote.SwitchablePluginStore
 import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerNodeProfile
 import java.io.ByteArrayOutputStream
@@ -25,7 +23,6 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.io.TempDir
-import org.koin.core.Koin
 
 class RemotePluginCloudE2eTest {
 
@@ -54,7 +51,7 @@ class RemotePluginCloudE2eTest {
 
         try {
             val router = BackendRouter(
-                localBackend = backendHandleFrom(localServer.koin, LOCAL_NODE_ID),
+                localClient = embeddedMioClientFromKoin(localServer.koin, nodeId = LOCAL_NODE_ID),
                 nodeStore = InMemoryServerNodeStore(),
                 cacheRoot = File(tempDir, "client-cache"),
             )
@@ -65,8 +62,8 @@ class RemotePluginCloudE2eTest {
                 token = "cloud-plugin-e2e-token",
             )
             assertTrue(router.switchToRemote(profile).isSuccess)
-            val plugins = SwitchablePluginStore(router)
-            val statusProvider = SwitchablePluginRuntimeStatusProvider(router)
+            val plugins = router.socket.tools.plugins
+            val statusProvider = router.socket.tools.pluginRuntimeStatus
 
             // 1. Validate unified HostPlatform and shared tool catalog on cloud server.
             assertEquals(cloudOptions.platform, cloudServer.koin.get<HostPlatform>())
@@ -168,72 +165,4 @@ class RemotePluginCloudE2eTest {
         }
         return out.toByteArray()
     }
-
-    private fun backendHandleFrom(koin: Koin, nodeId: String) = BackendHandle(
-        nodeId = nodeId,
-        isRemote = false,
-        providers = koin.get(),
-        models = koin.get(),
-        assistants = koin.get(),
-        sessions = koin.get(),
-        messages = koin.get(),
-        config = koin.get(),
-        selection = koin.get(),
-        sessionFork = koin.get(),
-        sessionSend = koin.get(),
-        sessionLifecycle = koin.get(),
-        agentCommands = koin.get(),
-        agentQueries = koin.get(),
-        agentInteractions = koin.get(),
-        agentPresentation = koin.get(),
-        timelineUpdates = koin.get(),
-        sessionPermissions = koin.get(),
-        todos = koin.get(),
-        workEnvs = koin.get(),
-        workEnvFiles = koin.get(),
-        knowledgeBases = koin.get(),
-        knowledgeIndex = koin.get(),
-        memory = koin.get(),
-        presets = koin.get(),
-        worldBooks = koin.get(),
-        regexes = koin.get(),
-        regexGroups = koin.get(),
-        skills = koin.get(),
-        mcpServers = koin.get(),
-        flows = koin.get(),
-        flowExecutions = koin.get(),
-        automations = koin.get(),
-        manualAutomation = koin.get(),
-        automationResultNotices = koin.get(),
-        media = koin.get(),
-        usageStats = koin.get(),
-        storageStats = koin.get(),
-        remoteModels = koin.get(),
-        chatStream = koin.get(),
-        linuxEnv = koin.get(),
-        dataBackup = koin.get(),
-        storageCleaner = koin.get(),
-        attachments = koin.get(),
-        nodeFiles = koin.get(),
-        toolSettings = koin.get(),
-        toolDescriptions = koin.get(),
-        webSearchSettings = koin.get(),
-        webSearch = koin.get(),
-        networkLogs = koin.get(),
-        sessionLogs = koin.get(),
-        plugins = koin.get(),
-        pluginRuntimeStatus = koin.get(),
-        voiceProfiles = koin.get(),
-        asr = koin.get(),
-        tts = koin.get(),
-        geminiVoices = koin.get(),
-        advancedImageProfiles = koin.get(),
-        videoProfiles = koin.get(),
-        imageGeneration = koin.get(),
-        advancedImageGeneration = koin.get(),
-        comfyDefinitions = koin.get(),
-        comfyProfileTest = koin.get(),
-        comfyImageJobs = koin.get(),
-        videoGeneration = koin.get(),
-    )
 }

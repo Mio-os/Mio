@@ -1,8 +1,8 @@
 package com.mine.mio.server
 
+import com.mine.mio.core.assembly.embeddedMioClientFromKoin
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.domain.repository.UserProfileRepository
-import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
 import com.mine.mio.core.domain.tool.JobArtifact
 import com.mine.mio.core.domain.tool.JobKind
@@ -14,21 +14,10 @@ import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.McpTransport
 import com.mine.mio.core.model.SessionConfig
-import com.mine.mio.core.remote.BackendHandle
+import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.remote.InMemoryServerNodeStore
-import com.mine.mio.core.remote.SwitchableAgentPresentation
-import com.mine.mio.core.remote.SwitchableBackgroundJobCenter
-import com.mine.mio.core.remote.SwitchableMcpOAuthCoordinator
-import com.mine.mio.core.remote.SwitchableMcpToolRegistry
-import com.mine.mio.core.remote.SwitchablePermissionEnvironmentSource
 import com.mine.mio.core.remote.SwitchableSettingsRepository
-import com.mine.mio.core.remote.SwitchableToolCatalog
-import com.mine.mio.core.remote.SwitchableToolSettingsRepository
-import com.mine.mio.core.remote.SwitchableVercelGateway
-import com.mine.mio.core.remote.SwitchableWorkEnvFileRepository
-import com.mine.mio.core.remote.SwitchableWorkEnvRepository
-import com.mine.mio.core.remote.SwitchableWorkspaceSourcesInspector
 import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerNodeProfile
 import java.io.File
@@ -45,7 +34,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.io.TempDir
-import org.koin.core.Koin
 
 /**
  * 全量运行时同步端到端隔离回归测试：
@@ -72,27 +60,28 @@ class P4RuntimeSyncIsolationTest {
                 val localKoin = localServer.koin
                 val remoteKoin = remoteServer.koin
 
-                val localHandle = backendHandleFrom(localKoin, LOCAL_NODE_ID)
+                val localClient = embeddedMioClientFromKoin(localKoin, nodeId = LOCAL_NODE_ID)
                 val router = BackendRouter(
-                    localBackend = localHandle,
+                    localClient = localClient,
                     nodeStore = InMemoryServerNodeStore(),
                     cacheRoot = cacheDir,
                 )
+                val socket = router.socket
 
                 val localProfile = localKoin.get<UserProfileRepository>()
                 val localClientSettings = fakeClientSettings(localProfile)
-                val switchJobs = SwitchableBackgroundJobCenter(router)
-                val switchPresentation = SwitchableAgentPresentation(router)
+                val switchJobs = socket.agent.backgroundJobs
+                val switchPresentation = socket.agent.presentation
                 val switchSettings = SwitchableSettingsRepository(localClientSettings, router)
-                val switchCatalog = SwitchableToolCatalog(router)
-                val switchVercel = SwitchableVercelGateway(router)
-                val switchMcpReg = SwitchableMcpToolRegistry(router)
-                val switchMcpOAuth = SwitchableMcpOAuthCoordinator(router)
-                val switchPermEnv = SwitchablePermissionEnvironmentSource(router)
-                val switchWsSources = SwitchableWorkspaceSourcesInspector(router)
-                val switchToolSettings = SwitchableToolSettingsRepository(router)
-                val switchWorkEnvs = SwitchableWorkEnvRepository(router)
-                val switchWorkEnvFiles = SwitchableWorkEnvFileRepository(router)
+                val switchCatalog = socket.tools.toolCatalog
+                val switchVercel = socket.tools.vercelGateway
+                val switchMcpReg = socket.tools.mcpToolRegistry
+                val switchMcpOAuth = socket.tools.mcpOAuth
+                val switchPermEnv = socket.tools.permissionEnvironments
+                val switchWsSources = socket.tools.workspaceSources
+                val switchToolSettings = socket.tools.toolSettings
+                val switchWorkEnvs = socket.assets.workEnvs
+                val switchWorkEnvFiles = socket.assets.workEnvFiles
 
                 // 本机先挂一个本机后台任务 + 设定本机资料
                 val localJobState = MutableStateFlow(
@@ -179,11 +168,9 @@ class P4RuntimeSyncIsolationTest {
                     assertEquals("云端人设", remoteProfile.persona)
                     assertTrue(remoteProfile.avatar.isNotBlank() && File(remoteProfile.avatar).isFile)
                     assertEquals(listOf<Byte>(1, 2, 3, 4, 5), File(remoteProfile.avatar).readBytes().toList())
-                    // 客户端本机资料未被污染，且本机外观已写入本机
                     assertEquals("本机用户", localProfile.userProfile.first().name)
                     assertEquals("本机人设", localProfile.userProfile.first().persona)
                     assertEquals(ColorMode.Dark, localClientSettings.themeSettings.first().colorMode)
-                    // 客户端通过 switchSettings 读回来的头像已缓存至本地文件可供 EntityIcon 渲染
                     awaitUntil { switchSettings.userProfileSnapshot().name == "云端用户" }
                     val clientCachedAvatar = switchSettings.userProfileSnapshot().avatar
                     assertTrue(clientCachedAvatar.isNotBlank() && File(clientCachedAvatar).isFile)
@@ -193,7 +180,7 @@ class P4RuntimeSyncIsolationTest {
                     assertTrue(remoteTools.isNotEmpty(), "remote ToolCatalog should not be empty")
                     assertNotNull(remoteTools.firstOrNull { it.definition.name == "search_tools" })
 
-                    // 5) Vercel Gateway：远端未配 Key 返回 NOT_CONFIGURED（即使本机配了也不串台）
+                    // 5) Vercel Gateway：远端未配 Key 返回 NOT_CONFIGURED
                     assertEquals(VercelGatewayResult.Failure.NOT_CONFIGURED, switchVercel.search("test"))
 
                     // 6) 会话权限环境与工作区说明文档检查
@@ -256,82 +243,6 @@ class P4RuntimeSyncIsolationTest {
             while (!predicate()) delay(30L)
         }
     }
-
-    private fun backendHandleFrom(koin: Koin, nodeId: String) = BackendHandle(
-        nodeId = nodeId,
-        isRemote = false,
-        providers = koin.get(),
-        models = koin.get(),
-        assistants = koin.get(),
-        sessions = koin.get(),
-        messages = koin.get(),
-        config = koin.get(),
-        selection = koin.get(),
-        sessionFork = koin.get(),
-        sessionSend = koin.get(),
-        sessionLifecycle = koin.get(),
-        agentCommands = koin.get(),
-        agentQueries = koin.get(),
-        agentInteractions = koin.get(),
-        agentPresentation = koin.get(),
-        timelineUpdates = koin.get(),
-        sessionPermissions = koin.get(),
-        todos = koin.get(),
-        workEnvs = koin.get(),
-        workEnvFiles = koin.get(),
-        knowledgeBases = koin.get(),
-        knowledgeIndex = koin.get(),
-        memory = koin.get(),
-        presets = koin.get(),
-        worldBooks = koin.get(),
-        regexes = koin.get(),
-        regexGroups = koin.get(),
-        skills = koin.get(),
-        mcpServers = koin.get(),
-        flows = koin.get(),
-        flowExecutions = koin.get(),
-        automations = koin.get(),
-        manualAutomation = koin.get(),
-        automationResultNotices = koin.get(),
-        media = koin.get(),
-        usageStats = koin.get(),
-        storageStats = koin.get(),
-        remoteModels = koin.get(),
-        chatStream = koin.get(),
-        linuxEnv = koin.get(),
-        dataBackup = koin.get(),
-        storageCleaner = koin.get(),
-        attachments = koin.get(),
-        nodeFiles = koin.get(),
-        toolSettings = koin.get(),
-        toolDescriptions = koin.get(),
-        webSearchSettings = koin.get(),
-        webSearch = koin.get(),
-        networkLogs = koin.get(),
-        sessionLogs = koin.get(),
-        plugins = koin.get(),
-        pluginRuntimeStatus = koin.get(),
-        voiceProfiles = koin.get(),
-        asr = koin.get(),
-        tts = koin.get(),
-        geminiVoices = koin.get(),
-        advancedImageProfiles = koin.get(),
-        videoProfiles = koin.get(),
-        imageGeneration = koin.get(),
-        advancedImageGeneration = koin.get(),
-        comfyDefinitions = koin.get(),
-        comfyProfileTest = koin.get(),
-        comfyImageJobs = koin.get(),
-        videoGeneration = koin.get(),
-        backgroundJobs = koin.get(),
-        userProfile = koin.get<UserProfileRepository>(),
-        toolCatalog = koin.get(),
-        vercelGateway = koin.get(),
-        mcpToolRegistry = koin.get(),
-        mcpOAuth = koin.get(),
-        permissionEnvironments = koin.get(),
-        workspaceSources = koin.get(),
-    )
 
     private fun fakeClientSettings(profile: UserProfileRepository): SettingsRepository {
         val theme = MutableStateFlow(ThemeSettings())

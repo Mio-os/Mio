@@ -34,7 +34,7 @@ Mio/  (D:\Mine\MineChat)
 │           │   ├── PluginRuntimeModule.kt · Android 插件装配薄壳：复用 `sharedPluginAndSkillModule`，仅注入 `AndroidJsSandboxEngine` 与 `MioDaemonService` 保活同步。
 │           │   ├── EncryptedServerNodeStore.kt · 本机加密服务器节点存储（Android Keystore `ApiKeyCipher` 加密令牌，原子落盘）与 `ServerNodesControllerImpl`。
 │           │   ├── DataBackupAndroidModule.kt · Android 端整机备份装配壳（基于 `Context` 构造 `BackupPaths` / `BackupHostInfo`，委托 `core:backup` 纯 JVM `dataBackupCoreModule`）。
-│           │   └── BackendRouterModule.kt · 双实现同契约热切换 Koin 模块：惰性装配 `BackendRouter` 并将全部 58 个节点归属仓库、多媒体与运行时门面路由至 `Switchable*`。
+│           │   └── BackendRouterModule.kt · 单总插座热切换装配薄壳：复用 `embeddedMioClientFromKoin` 与 `mioClientPortBindingsModule`，将全部 71 个节点归属端口统一投影至 `BackendRouter.socket`。
 │           ├── navigation/            · 导航图 + 转场（路由定义已下沉各 feature/navigation）
 │           │   ├── SelectionRepair.kt · 选中助手自愈：ChatSelection.currentAssistantId 悬空（清库/助手重建）⇒ 一切 effectiveConfig 派生面全 null，本效应观察助手清单并把选中重指到第一个（2026-10-26 工具页空白的根因）
 │           │   ├── AppNavHost.kt · nav3 导航宿主：backStack + entryProvider 聚合（chat/子代理/会话配置整页/会话记忆/assistant/settings/tools/mcp/memory/home/userprofile/深链）；聊天与子代理页接线整页路由回调（SessionConfigRoute/SessionMemoryRoute/ProviderRoute），工具内容 slot 注入 SessionConfigScreen；configFallback = 配置子页首帧兜底快照（配置盒点击瞬间随回调写值，push 前先写）；**slots = DetailSnapshotSlots 详情页首帧兜底快照槽（2026-11-10 全局铺开，见该文件）——settingsEntries/assistantEntries/tavernEntries 三装配同收**；转场空窗手势拦截 = `PredictiveBackHandler(enabled = morphActive)` 等手势流结束再 pop（**必须 `lastOrNull()` 不能 `last()`**：空流时 last 抛 NoSuchElementException 且逃出 CancellationException 捕获 → 主线程 FATAL，2026-11-12 真机切后台回前台复现）
@@ -1424,7 +1424,9 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── DesktopNodeAssembly.kt · Windows/Linux 节点配置 `DesktopNodeConfig`、一句话总装配 `mioDesktopNodeModules` 与桌面托管运行时
 │   │   │   ├── HeadlessPlatformStubs.kt · 无头/桌面纯 JVM 节点共享的系统权限/保活/无障碍空实现桩
 │   │   │   ├── DesktopServerNodeStore.kt · 纯 JVM 桌面端加密对等节点存储（`LocalFileAesKeyCipher` AES-256-GCM 原子落盘）
-│   │   │   └── DesktopNodeRuntime.kt · 桌面端正交双模式运行时门面（`EMBEDDED` 单进程 / `SERVER` `127.0.0.1` 回环与跨节点互连）、全平台默认能力集与局域网 IP 枚举
+│   │   │   ├── DesktopNodeRuntime.kt · 桌面端正交双模式运行时门面（`EMBEDDED` 单进程 / `SERVER` `127.0.0.1` 回环与跨节点互连）、全平台默认能力集与局域网 IP 枚举
+│   │   │   ├── EmbeddedMioClientFactory.kt · 全平台唯一本机嵌入式插销工厂（`embeddedMioClientFromKoin`），统一 Android / Desktop / 服务端测试装配
+│   │   │   └── MioClientKoinBindings.kt · 将 `BackendRouter.socket` 单总插座投影为全部 71 个窄领域接口的统一 Koin 模块
 │   │   └── src/test/java/com/mine/mio/core/assembly/
 │   │       ├── DesktopNodeAssemblyTest.kt · Windows（18 设备 + 17 网页/浏览器/谷歌工具）与 Linux 无头（0 设备工具）节点总装配单测
 │   │       ├── HarnessManifestAssemblyTest.kt · 声明式 `HarnessManifest` 全量挂载、按 ID 裁剪与 `dispose()` 级联反注册单测
@@ -3106,21 +3108,21 @@ Mio/  (D:\Mine\MineChat)
 │       │   ├── RemoteCoreRepositories.kt · 远端 Provider/Model/Assistant/Session/Message/Config/Selection/Fork 实现。
 │       │   ├── RemoteRuntimeFacades.kt · 远端 Send/Lifecycle/Commands（含真实待发队列）/Queries/Presentation/Interactions/SessionPermissions/SessionTodoSource 实现。
 │       │   ├── RemoteAssetRepositories.kt · 远端 WorkEnv（含二进制 `/files/raw` 与窗口读）/Preset/WorldBook/Regex/Skill/MCP/Flow/Automation/Stats 实现。
-│       │   ├── RemoteNodeFileRepository.kt · 远端 `NodeFileRepository`（ETag 304 流式落盘缓存）与 `SwitchableNodeFileRepository`。
+│       │   ├── RemoteNodeFileRepository.kt · 远端 `NodeFileRepository`（ETag 304 流式落盘缓存）。
 │       │   ├── RemoteKnowledgeMediaRepositories.kt · 远端 Knowledge/Memory/Media（含只读缓存与签名预览 URL）实现。
 │       │   ├── RemotePlatformRepositories.kt · 远端 RemoteModel/ChatStream 测连/LinuxEnv/流式 DataBackup/StorageCleaner/Attachment 实现。
 │       │   ├── RemoteOpsAndPluginRepositories.kt · 远端 ToolSettings/ToolDescription/WebSearch/NetworkLog/SessionLog/PluginStore/PluginRuntimeStatus 实现。
 │       │   ├── RemoteVoiceAndCreationRepositories.kt · 远端 VoiceProfiles/ASR/TTS(含 PCM 流)/GeminiVoices/生图/视频/ComfyUI 创作库实现。
 │       │   ├── RemoteRuntimeSyncBackends.kt · 远端 BackgroundJobCenter/UserProfile/ToolCatalog/VercelGateway/PermissionEnvironment/WorkspaceSources 实现。
 │       │   ├── RemoteMcpRuntimeBackends.kt · 远端 McpToolRegistry 与 McpOAuthCoordinator 实现。
-│       │   ├── BackendRouter.kt    · `BackendHandle`、`ServerNodeStore` 与惰性 `BackendRouter` 热切换协调器。
-│       │   ├── SwitchableCoreBackends.kt · 核心仓库与运行时门面 `flatMapLatest` 双实现委托包装。
-│       │   ├── SwitchableAssetBackends.kt · 全量资产与媒体仓库双实现委托包装。
-│       │   ├── SwitchablePlatformBackends.kt · P2 14 项平台/运维/插件服务双实现委托包装。
-│       │   ├── SwitchableVoiceAndCreationBackends.kt · P3 12 项语音与多媒体创作库服务双实现委托包装。
-│       │   └── SwitchableRuntimeSyncBackends.kt · 后台任务/用户资料/工具目录/Vercel/MCP 运行时与 OAuth/工作区检查双实现委托包装。
+│       │   ├── MioClient.kt        · 单总插座契约 `MioClient`、7 领域子面（`chat`/`agent`/`assets`/`automation`/`tools`/`media`/`system`）与静态插销 `DirectMioClient`。
+│       │   ├── RemoteMioClientFactory.kt · 远端 HTTP/JSON + SSE 插销构建器与高频缓存预热。
+│       │   ├── SwitchablePortFactory.kt · R8 安全动态分流代理、零协程域 `SwitchableStateFlow`/`SwitchableSharedFlow` 与唯一热切插座 `SwitchableMioClient`。
+│       │   ├── SwitchableSpecialPorts.kt · 仅存的 3 个真实客户端编排适配器（`SwitchableAgentInteractions` / `SwitchableWorkspaceRebinder` / `SwitchableSettingsRepository`）。
+│       │   └── BackendRouter.kt    · `ServerNodeStore` 与惰性 `BackendRouter` 路由状态机（对外暴露唯一热切总插座 `socket: MioClient`）。
 │       └── src/test/java/com/mine/mio/core/remote/
-│           ├── BackendRouterLoopbackServerTest.kt · `SERVER` 模式回环路由端到端单测（验证 `primeLoopbackServer` / `connectLoopbackServer` / `switchToLocal` 全程不触碰 `localBackendLazy`）。
+│           ├── BackendRouterLoopbackServerTest.kt · `SERVER` 模式回环路由端到端单测（验证 `primeLoopbackServer` / `connectLoopbackServer` / `switchToLocal` 全程不触碰 `localClientLazy`）。
+│           ├── SwitchableMioClientTest.kt · 单总插座动态代理、异常解包、默认方法、零协程域 `StateFlow`/`SharedFlow`、一次性流不重订与零触发 `localClientLazy` 单测。
 │           └── RemoteClientUnitTest.kt · 节点存储与协议版本不兼容拦截单测。
 ├── client/                         · ⑤ 领地 2：跨 feature 共享 UI 与端侧表现层（10 模块，Server 绝对禁止依赖）
 │   ├── comfyeditor/ · 图片和视频共用的 Compose 画布、参数与测试表单
