@@ -113,14 +113,16 @@ class SwitchableMessageRepository(private val router: BackendRouter) : MessageRe
     override suspend fun getTimeline(sessionId: String) = router.current.messages.getTimeline(sessionId)
     override suspend fun getWindow(sessionId: String, request: TimelineWindowRequest) = router.current.messages.getWindow(sessionId, request)
     override suspend fun hasAnyMessage(sessionId: String) = router.current.messages.hasAnyMessage(sessionId)
-    override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String) =
-        router.current.messages.appendUser(sessionId, id, parts, parentId, source)
+    override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, source: String) =
+        router.current.messages.appendUser(sessionId, id, parts, source)
     override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?) =
         router.current.messages.setReceiptPlacement(receiptIds, placement)
     override suspend fun seedGreeting(sessionId: String, groupId: String, texts: List<String>, selectedIndex: Int, createdAt: Long) =
         router.current.messages.seedGreeting(sessionId, groupId, texts, selectedIndex, createdAt)
-    override suspend fun appendAssistant(sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?) =
-        router.current.messages.appendAssistant(sessionId, id, parentId, parts, modelId, usage, lastUsage, stats, createdAt, finishedAt)
+    override suspend fun appendAssistant(sessionId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?) =
+        router.current.messages.appendAssistant(sessionId, id, parts, modelId, usage, lastUsage, stats, createdAt, finishedAt)
+    override suspend fun persistAssistantCheckpoint(sessionId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, appendFromIndex: Int, regenerateTargetId: String?) =
+        router.current.messages.persistAssistantCheckpoint(sessionId, id, parts, modelId, usage, lastUsage, stats, createdAt, appendFromIndex, regenerateTargetId)
     override suspend fun regenerate(existingId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?) =
         router.current.messages.regenerate(existingId, id, parts, modelId, usage, lastUsage, stats, createdAt, finishedAt)
     override suspend fun insertSummary(sessionId: String, id: String, content: String, foldedFromId: String, foldedToId: String, modelId: String?) =

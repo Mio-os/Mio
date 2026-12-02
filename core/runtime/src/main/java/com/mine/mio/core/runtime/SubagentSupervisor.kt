@@ -70,12 +70,10 @@ class SubagentSupervisor(
     private suspend fun appendNoticeToParent(parentSessionId: String, text: String) {
         if (parentSessionId.isBlank()) return
         if (sessions.getById(parentSessionId) == null) return
-        val parentMessageId = messages.getTimeline(parentSessionId).messages.lastOrNull()?.id
         messages.appendUser(
             sessionId = parentSessionId,
             id = "sub_notice_${UUID.randomUUID()}",
             parts = listOf(ChatMessagePart.Text(text)),
-            parentId = parentMessageId,
             source = "subagent",
         )
         sessions.touch(parentSessionId)

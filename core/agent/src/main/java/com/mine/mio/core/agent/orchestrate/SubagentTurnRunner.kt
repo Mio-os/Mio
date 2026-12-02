@@ -190,7 +190,6 @@ class SubagentTurnRunner(
             sessionId = session.id,
             id = currentUserId,
             parts = request.input,
-            parentId = history.lastOrNull()?.id,
         )
         sessionRepo.touch(session.id)
         session.parentSessionId?.takeIf { it.isNotBlank() }?.let { parentId ->
@@ -235,13 +234,11 @@ class SubagentTurnRunner(
                 onRoundAwaiting = request.onRoundAwaiting,
                 persist = { parts, usedModelId, usage, lastUsage, stats, startedAt, finishedAt ->
                     val segReplyId = currentReplyId
-                    val segParentId = currentUserId
                     if (persisted?.id != segReplyId) {
                         val write = suspend {
                             messageRepo.appendAssistant(
                                 sessionId = session.id,
                                 id = segReplyId,
-                                parentId = segParentId,
                                 parts = parts,
                                 modelId = usedModelId,
                                 usage = usage,
@@ -258,6 +255,22 @@ class SubagentTurnRunner(
                     }
                 },
                 onDelta = request.onDelta,
+                onCheckpoint = { parts, appendFrom, usedModelId, usage, lastUsage, stats, startedAt ->
+                    val segReplyId = currentReplyId
+                    if (persisted?.id != segReplyId) {
+                        messageRepo.persistAssistantCheckpoint(
+                            sessionId = session.id,
+                            id = segReplyId,
+                            parts = parts,
+                            modelId = usedModelId,
+                            usage = usage,
+                            lastUsage = lastUsage,
+                            stats = stats,
+                            createdAt = startedAt,
+                            appendFromIndex = appendFrom,
+                        )
+                    }
+                },
                 listener = observedListener,
                 isMainSession = false,
                 sessionReminders = startupReminders,
@@ -269,21 +282,20 @@ class SubagentTurnRunner(
                     localTools = effectiveLocalTools,
                 ),
                 onStepInputs = { currentIdentity, inputs ->
-                    var parentId = messageRepo.getTimeline(session.id).messages.lastOrNull()?.id ?: currentUserId
+                    var lastUserId = currentUserId
                     for (input in inputs) {
                         val rowId = inboxRowId(input.id)
                         messageRepo.appendUser(
                             sessionId = session.id,
                             id = rowId,
                             parts = input.deliveryParts(),
-                            parentId = parentId,
                             source = input.source.name.lowercase(),
                         )
-                        parentId = rowId
+                        lastUserId = rowId
                     }
                     sessionRepo.touch(session.id)
                     lifecycleObserver?.onProgress(session.id)
-                    currentUserId = parentId
+                    currentUserId = lastUserId
                     currentReplyId = UUID.randomUUID().toString()
                     persisted = null
                     currentIdentity.copy(replyId = currentReplyId, userMessageId = currentUserId)

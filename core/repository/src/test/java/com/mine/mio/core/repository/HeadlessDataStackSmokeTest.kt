@@ -83,8 +83,8 @@ class HeadlessDataStackSmokeTest {
             models.upsert(ModelInfo(id = "m1", wireId = "gpt-5", name = "GPT-5", providerId = "p1", type = ModelType.CHAT))
             assistants.upsert(Assistant(id = "a1", name = "Mio Headless", avatar = "", modelId = "m1", description = "Be concise."))
             sessions.upsert(ChatSession(id = "s1", title = "JVM 冒烟会话", assistantId = "a1"))
-            messages.appendUser("s1", "msg-u1", listOf(ChatMessagePart.Text("你好 Mio")), null)
-            messages.appendAssistant("s1", "msg-a1", "msg-u1", listOf(ChatMessagePart.Text("纯 JVM 数据层已就绪")), "m1")
+            messages.appendUser("s1", "msg-u1", listOf(ChatMessagePart.Text("你好 Mio")))
+            messages.appendAssistant("s1", "msg-a1", listOf(ChatMessagePart.Text("纯 JVM 数据层已就绪")), "m1")
 
             selection.setModelId("m1")
             selection.setAssistantId("a1")

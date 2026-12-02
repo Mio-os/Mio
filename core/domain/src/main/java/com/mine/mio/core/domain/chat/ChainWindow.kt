@@ -9,12 +9,23 @@ import com.mine.mio.core.model.MessageSource
 // 锚记在消息 id 上，链被改写后要么仍有效、要么明确失效（返回空表，绝不静默挪位）。
 object ChainWindow {
 
-    // 一轮由人工用户消息和成功完成的回复组成，定时唤醒与中断回复不计轮。
+    // 一轮由人工用户消息和紧随其后（至下一条用户消息前）的成功回复组成，定时唤醒与中断回复不计轮。
     fun completedUserTurns(messages: List<ChatMessage>): List<ChatMessage> {
-        val users = messages.filter { it.role == ChatRole.User && it.source == MessageSource.USER }.mapTo(hashSetOf()) { it.id }
-        val replies = messages.filter { it.role == ChatRole.Assistant && it.finishedAt != null && it.stats?.interrupted != true && it.parentId in users }
-        val ids = replies.flatMapTo(hashSetOf()) { listOf(it.parentId, it.id) }
-        return messages.filter { it.id in ids }
+        val kept = hashSetOf<String>()
+        var pendingUser: ChatMessage? = null
+        for (m in messages) {
+            when (m.role) {
+                ChatRole.User -> pendingUser = m.takeIf { it.source == MessageSource.USER }
+                ChatRole.Assistant -> {
+                    val user = pendingUser ?: continue
+                    if (m.finishedAt != null && m.stats?.interrupted != true) {
+                        kept += user.id
+                        kept += m.id
+                    }
+                }
+            }
+        }
+        return messages.filter { it.id in kept }
     }
 
     // 链上最新一条摘要行的下标；无摘要 = 0（全量历史）。取最新以正确处理压缩套娃。

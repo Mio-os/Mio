@@ -23,7 +23,7 @@ class PetTaskTraceTest {
         ChatMessagePart.Text("我来看看"),
         ChatMessagePart.Tool("search", "结果摘要", toolCallId = "call"),
         ChatMessagePart.Text("查完了"),
-    ), parentId = user.id)
+    ))
 
     @Test
     fun `selected run shows text and matched tool results in order without duplicating the committed reply`() = runTest {

@@ -232,10 +232,10 @@ class PreCompactionAndFallbackTest {
         override suspend fun getTimeline(sessionId: String) = SessionTimeline(list, emptyMap())
         override suspend fun getWindow(sessionId: String, request: com.mine.mio.core.model.TimelineWindowRequest) = error("unused")
         override suspend fun hasAnyMessage(sessionId: String) = list.isNotEmpty()
-        override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String) = error("unused")
+        override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, source: String) = error("unused")
         override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: com.mine.mio.core.model.ReceiptPlacement?) {}
         override suspend fun seedGreeting(sessionId: String, groupId: String, texts: List<String>, selectedIndex: Int, createdAt: Long) = error("unused")
-        override suspend fun appendAssistant(sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>, modelId: String?, usage: com.mine.mio.core.model.TokenUsage?, lastUsage: com.mine.mio.core.model.TokenUsage?, stats: com.mine.mio.core.model.GenerationStats?, createdAt: Long, finishedAt: Long?) = error("unused")
+        override suspend fun appendAssistant(sessionId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: com.mine.mio.core.model.TokenUsage?, lastUsage: com.mine.mio.core.model.TokenUsage?, stats: com.mine.mio.core.model.GenerationStats?, createdAt: Long, finishedAt: Long?) = error("unused")
         override suspend fun regenerate(existingId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: com.mine.mio.core.model.TokenUsage?, lastUsage: com.mine.mio.core.model.TokenUsage?, stats: com.mine.mio.core.model.GenerationStats?, createdAt: Long, finishedAt: Long?) = error("unused")
         override suspend fun insertSummary(sessionId: String, id: String, content: String, foldedFromId: String, foldedToId: String, modelId: String?): ChatMessage {
             lastSummary = content

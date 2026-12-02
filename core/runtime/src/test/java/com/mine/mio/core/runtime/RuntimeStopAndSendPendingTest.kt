@@ -173,7 +173,7 @@ class RuntimeStopAndSendPendingTest {
             val rows = f.messages.rows
             assertEquals(listOf(parts("A"), request.parts, parts("B")), rows.filter { it.role == ChatRole.User }.map { it.parts })
             assertEquals(request.parts, rows.single { it.id == request.messageId }.parts)
-            assertEquals(request.messageId, rows.single { it.id == request.requestId }.parentId)
+            assertTrue(rows.single { it.id == request.requestId }.slotOrder > rows.single { it.id == request.messageId }.slotOrder)
             assertEquals(3, f.runtime.kernel.runs().size)
         }
     }

@@ -112,7 +112,7 @@ class BackendRouterHotSwitchTest {
             // 1. Write data on Local node
             providers.upsert(Provider(id = "p-local-only", name = "LocalProvider", type = ProviderType.OpenAI, apiKey = "sk-local"))
             sessions.upsert(ChatSession(id = "s-local", title = "Local Chat", assistantId = "a1"))
-            messages.appendUser("s-local", "m-local-1", listOf(ChatMessagePart.Text("Only on phone")), null)
+            messages.appendUser("s-local", "m-local-1", listOf(ChatMessagePart.Text("Only on phone")))
             assertEquals("LocalProvider", providers.getById("p-local-only")?.name)
 
             // 2. Wrong token must fail cleanly and stay on Local
@@ -140,7 +140,7 @@ class BackendRouterHotSwitchTest {
             // Write data while connected to Remote -> lands ONLY in remote DB & remote WorkEnv
             providers.upsert(Provider(id = "p-remote-only", name = "CloudProvider", type = ProviderType.Claude, apiKey = "sk-cloud"))
             sessions.upsert(ChatSession(id = "s-remote", title = "Cloud Chat", assistantId = "a1"))
-            messages.appendUser("s-remote", "m-remote-1", listOf(ChatMessagePart.Text("Only in cloud")), null)
+            messages.appendUser("s-remote", "m-remote-1", listOf(ChatMessagePart.Text("Only in cloud")))
             val remoteEnv = workEnvs.create("CloudBox")
             assertTrue(workEnvFiles.writeText(remoteEnv.id, "cloud.txt", "from remote"))
             assertEquals("from remote", workEnvFiles.readText(remoteEnv.id, "cloud.txt")?.text)

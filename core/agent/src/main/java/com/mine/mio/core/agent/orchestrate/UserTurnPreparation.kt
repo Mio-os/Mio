@@ -43,7 +43,7 @@ class UserTurnPreparation(
             null
         }
         val message = withContext(NonCancellable) {
-            messages.appendUser(sid, input.messageId, request.input, history.lastOrNull()?.id)
+            messages.appendUser(sid, input.messageId, request.input)
                 .also { sessions.touch(sid) }
         }
         changed(sid)

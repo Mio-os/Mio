@@ -201,7 +201,6 @@ internal class FakeMessageRepository : MessageRepository {
         sessionId: String,
         id: String,
         parts: List<ChatMessagePart>,
-        parentId: String?,
         source: String,
     ): ChatMessage = error("测试假件不支持写")
     override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?) = error("测试假件不支持写")
@@ -215,7 +214,6 @@ internal class FakeMessageRepository : MessageRepository {
     override suspend fun appendAssistant(
         sessionId: String,
         id: String,
-        parentId: String,
         parts: List<ChatMessagePart>,
         modelId: String?,
         usage: TokenUsage?,

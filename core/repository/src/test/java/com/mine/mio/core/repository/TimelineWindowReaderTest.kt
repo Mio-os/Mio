@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test
 class TimelineWindowReaderTest {
     @Test
     fun coldReadAndAdjacentPagesOnlyFetchTheirPayloads() = runBlocking {
-        val rows = (0 until 180).map { index -> row(index.toString(), (index - 1).toString().takeIf { index > 0 }, index) }
+        val rows = (0 until 180).map { index -> row(index.toString(), index + 1) }
         val source = FakeMessageDao(rows)
         val parts = FakeMessagePartDao(source).apply {
             this.parts += rows.map { MessagePartEntity("p" + it.id, it.id, "text", content = "x".repeat(8_000)) }
@@ -45,41 +45,47 @@ class TimelineWindowReaderTest {
     }
 
     @Test
-    fun oldVersionAnchorRestoresSelectedBranchAndTailUsesItsActualLeaf() = runBlocking {
+    fun oldVersionAnchorRestoresSelectedVersionOfSameSlotWithoutHidingDownstream() = runBlocking {
         val rows = listOf(
-            row("root", null, 1),
-            row("old", "root", 2).copy(swipeGroupId = "g", isSelected = false),
-            row("selected", "root", 3).copy(swipeGroupId = "g", versionIndex = 1),
-            row("leaf", "selected", 4),
-            row("discarded", "old", 5),
+            row("root", 1),
+            row("old", 2).copy(slotId = "g", isSelected = false),
+            row("selected", 2).copy(slotId = "g", versionIndex = 1, createdAt = 3),
+            row("leaf", 3),
         )
         val source = FakeMessageDao(rows)
         val parts = FakeMessagePartDao(source)
-        val restored = readTimelineWindow("chat", TimelineWindowRequest("discarded"), source, parts, Direct)
+        val restored = readTimelineWindow("chat", TimelineWindowRequest("old"), source, parts, Direct)
         assertEquals("selected", restored.restoredAnchorId)
         assertEquals(listOf("root", "selected", "leaf"), restored.timeline.messages.map { it.id })
         assertEquals(listOf("old", "selected"), restored.timeline.versions["selected"])
     }
 
     @Test
-    fun cyclicPathFallbackStillReturnsWindowVersionsInVersionOrder() = runBlocking {
-        val source = FakeMessageDao(listOf(
-            row("selected", "child", 1).copy(swipeGroupId = "g", versionIndex = 1),
-            row("child", "selected", 2),
-            row("older", "child", 3).copy(swipeGroupId = "g", isSelected = false),
-        ))
+    fun windowVersionsAlwaysReturnInVersionIndexOrder() = runBlocking {
+        val source = FakeMessageDao(
+            listOf(
+                row("selected", 1).copy(slotId = "g", versionIndex = 1, createdAt = 1),
+                row("child", 2),
+                row("older", 1).copy(slotId = "g", versionIndex = 0, isSelected = false, createdAt = 3),
+            ),
+        )
 
         val timeline = readTimelineWindow("chat", TimelineWindowRequest(), source, FakeMessagePartDao(source), Direct).timeline
 
-        assertEquals(listOf("selected", "child", "older"), timeline.messages.map { it.id })
+        assertEquals(listOf("selected", "child"), timeline.messages.map { it.id })
         assertEquals(listOf("older", "selected"), timeline.versions["selected"])
-        assertEquals(listOf("older", "selected"), timeline.versions["older"])
     }
 
-    private fun row(id: String, parent: String?, order: Int) =
+    private fun row(id: String, slotIndex: Int) =
         MessageEntity(
-            id, "chat", "Assistant", parent, swipeGroupId = id, content = "", modelId = null,
-            createdAt = order.toLong(),
+            id = id,
+            sessionId = "chat",
+            role = "Assistant",
+            slotId = id,
+            slotOrder = slotIndex.toLong() * SLOT_STEP,
+            content = "",
+            modelId = null,
+            createdAt = slotIndex.toLong(),
         )
 
     private object Direct : TransactionRunner {

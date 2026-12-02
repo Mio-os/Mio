@@ -50,7 +50,7 @@ internal class ChatSendCoordinator(
         val modelId = request.newChat.modelId.ifBlank { null }
         val now = System.currentTimeMillis()
         writer.register(LiveGeneration(request.requestId, sid, assistantId = assistantId, modelId = modelId, createdAt = now))
-        val message = ChatMessage(request.messageId, ChatRole.User, parts, swipeGroupId = request.messageId, createdAt = now)
+        val message = ChatMessage(request.messageId, ChatRole.User, parts, slotId = request.messageId, createdAt = now)
         sessions.cancelPage()
         if (!sid.isNullOrBlank()) sessions.sessionDrafts.remove(sid)
         uiState.update {

@@ -59,11 +59,10 @@ class UsageStatsServerSyncTest {
             sessions.upsert(ChatSession(id = "sess-1", assistantId = "asst-1", title = "会话1"))
 
             val now = System.currentTimeMillis()
-            messages.appendUser("sess-1", "u1", listOf(ChatMessagePart.Text("hi")), parentId = null)
+            messages.appendUser("sess-1", "u1", listOf(ChatMessagePart.Text("hi")))
             messages.appendAssistant(
                 sessionId = "sess-1",
                 id = "r1",
-                parentId = "u1",
                 parts = listOf(ChatMessagePart.Text("hello")),
                 modelId = "uuid-model-1",
                 usage = TokenUsage(promptTokens = 1200, cachedTokens = 300, completionTokens = 400),

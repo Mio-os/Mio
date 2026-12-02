@@ -106,7 +106,7 @@ class ChatGenerationRunner(
         isMainSession: Boolean = true,
         flowAfterTurn: (suspend (List<ChatMessagePart>) -> List<ChatMessagePart>)? = null,
         flowBeforeMaterials: List<ChatMessagePart> = emptyList(),
-        onCheckpoint: (suspend (parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long) -> Unit)? = null,
+        onCheckpoint: (suspend (parts: List<ChatMessagePart>, appendFromIndex: Int, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long) -> Unit)? = null,
     ) {
         if ((sessionConfig ?: SessionConfig()).runMode == RunMode.FLOW) {
             error("流程模式会话不经此路径执行（分派层漏接）；请走内核提交或切回自由模式。")

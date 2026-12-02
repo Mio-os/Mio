@@ -16,7 +16,6 @@ interface TurnPresenter {
     suspend fun persistReply(
         replyId: String,
         sessionId: String,
-        parentId: String,
         parts: List<ChatMessagePart>,
         modelId: String?,
         usage: TokenUsage?,
@@ -40,17 +39,18 @@ interface TurnPresenter {
         finishedAt: Long,
     )
 
-    // 长耗时工具调用中途检查点落库（可选，默认空实现）：不触发完成扇出、不影响终局覆盖写。
+    // 工具闭合边界中途检查点落库（可选，默认空实现）：不触发完成扇出、不影响终局落库。
     suspend fun persistCheckpoint(
         replyId: String,
         sessionId: String,
-        parentId: String,
         parts: List<ChatMessagePart>,
         modelId: String?,
         usage: TokenUsage?,
         lastUsage: TokenUsage?,
         stats: GenerationStats?,
         startedAt: Long,
+        appendFromIndex: Int = 0,
+        regenerateTargetId: String? = null,
     ) = Unit
 
     // 摘掉在飞态（失败/取消收尾；幂等）。

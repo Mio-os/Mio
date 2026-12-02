@@ -54,10 +54,8 @@ class ChatAgentPorts(
     private val onRoundAwaiting: () -> Unit,
     private val persist: suspend (List<ChatMessagePart>, String?, TokenUsage?, TokenUsage?, GenerationStats?, Long, Long) -> Unit,
     private val startedAt: Long,
-    // 长耗时工具调用中途定期落库口（可选）：工具执行完边界触发，失败仅记日志不影响继续执行。
-    private val onCheckpoint: (suspend (List<ChatMessagePart>, String?, TokenUsage?, TokenUsage?, GenerationStats?, Long) -> Unit)? = null,
-    private val checkpointIntervalMs: Long = DEFAULT_CHECKPOINT_INTERVAL_MS,
-    private val nowMs: () -> Long = System::currentTimeMillis,
+    // 工具闭合边界即时增量落库口（可选）：每轮工具执行完即增量落库，失败仅记日志不影响继续执行。
+    private val onCheckpoint: (suspend (List<ChatMessagePart>, Int, String?, TokenUsage?, TokenUsage?, GenerationStats?, Long) -> Unit)? = null,
     // 流式事件上报口（内核转发到 Flow<KernelEvent>）；默认零成本。
     private val streamListener: AgentLoopListener = AgentLoopListener.None,
     private val landInputs: (suspend (List<PendingInput>) -> Boolean)? = null,
@@ -101,7 +99,8 @@ class ChatAgentPorts(
     fun persistenceStats(): GenerationStats = replyBudget.snapshot(stats.stats())
     // 当前段起点（插话段复位时刷新；persist 计时用）
     var segmentStartedAt = startedAt; private set
-    private var lastCheckpointAt = nowMs()
+    // 上次检查点已落库的只读分片快照，用于计算增量追加起始下标（appendFromIndex）
+    private var lastCheckpointedParts: List<ChatMessagePart> = emptyList()
     private var workspacePrompt: com.mine.mio.core.domain.workspace.WorkspacePrompt? = null
     private var streamStarted = false
     private var sawRoundContent = false
@@ -295,22 +294,25 @@ class ChatAgentPorts(
 
     private suspend fun maybeCheckpoint() {
         val save = onCheckpoint ?: return
-        if (checkpointIntervalMs <= 0L) return
-        val now = nowMs()
-        if (now - lastCheckpointAt < checkpointIntervalMs) return
-        lastCheckpointAt = now
         val snapshot = preparePartsForPersistence(finalParts(parts.toList()), false)
-        if (snapshot.isEmpty()) return
+        if (snapshot.isEmpty() || snapshot == lastCheckpointedParts) return
+        val appendFrom = if (
+            lastCheckpointedParts.isNotEmpty() &&
+            snapshot.size > lastCheckpointedParts.size &&
+            snapshot.subList(0, lastCheckpointedParts.size) == lastCheckpointedParts
+        ) lastCheckpointedParts.size else 0
         try {
             val cur = resolveTurn()
             save(
                 snapshot,
+                appendFrom,
                 cur.model.id,
                 stats.usage(),
                 lastRoundUsage,
                 persistenceStats().copy(interrupted = true),
                 segmentStartedAt,
             )
+            lastCheckpointedParts = snapshot
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -374,8 +376,8 @@ class ChatAgentPorts(
         assembledTurn = null
         parts.clear()
         stats.reset()
-        segmentStartedAt = nowMs()
-        lastCheckpointAt = segmentStartedAt
+        segmentStartedAt = System.currentTimeMillis()
+        lastCheckpointedParts = emptyList()
         streamStarted = false; sawRoundContent = false
         overflowHook?.reset()
         localImageOffloadHook?.reset(currentIdentity().runId ?: currentIdentity().sessionId)
@@ -391,10 +393,5 @@ class ChatAgentPorts(
         stats.onFirstToken(System.currentTimeMillis())
         onFirstToken()
         streamListener.onFirstToken() // 轮相位是内核事实
-    }
-
-    companion object {
-        // 长耗时工具循环默认每 30 秒在工具执行完边界落一次检查点，防进程被杀后整轮记录全丢。
-        const val DEFAULT_CHECKPOINT_INTERVAL_MS = 30_000L
     }
 }

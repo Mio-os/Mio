@@ -200,18 +200,16 @@ class PluginHostApiImpl(
         val parts = buildParts(input.text, input.images)
         if (parts.isEmpty()) throw IllegalArgumentException("消息内容不能为空")
         val timeline = messages.getTimeline(sessionId).messages
-        val parentId = timeline.lastOrNull()?.id
         val msgId = UUID.randomUUID().toString()
         val created = when (input.role.trim().lowercase()) {
             "assistant" -> {
-                val anchor = parentId ?: throw IllegalStateException("空会话无法直接追加助手消息，请先有前置用户消息")
-                messages.appendAssistant(sessionId = sessionId, id = msgId, parentId = anchor, parts = parts, modelId = null)
+                if (timeline.isEmpty()) throw IllegalStateException("空会话无法直接追加助手消息，请先有前置用户消息")
+                messages.appendAssistant(sessionId = sessionId, id = msgId, parts = parts, modelId = null)
             }
             else -> messages.appendUser(
                 sessionId = sessionId,
                 id = msgId,
                 parts = parts,
-                parentId = parentId,
                 source = MessageSource.EXTERNAL,
             )
         }

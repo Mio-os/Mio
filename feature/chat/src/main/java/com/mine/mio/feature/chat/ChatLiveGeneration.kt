@@ -6,7 +6,7 @@ import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.TokenUsage
 
-// 在飞生成的表现层注册项（进程级宿主持有）：内容累积（parts）与气泡身份（replyId/replacedId/swipeGroupId）。
+// 在飞生成的表现层注册项（进程级宿主持有）：内容累积（parts）与气泡身份（replyId/replacedId/slotId）。
 // 轮相位状态已上提内核（KernelLive），本类不是状态真相源；不落库不进缓存，由 withLive 读取时叠加。
 // 流式内容只对 sessionId 会话可见，切走拿不到本对象 ⇒ 幽灵流式气泡在类型层面不可能。
 internal data class LiveGeneration(
@@ -16,8 +16,8 @@ internal data class LiveGeneration(
     val sessionId: String? = null,
     // 重生成时被原位替换的原消息 id；null = 新轮，气泡追加在末尾。
     val replacedId: String? = null,
-    // 重生成沿用原消息的版本组 id（左右切换可见）；null = 新轮（自成一组）。
-    val swipeGroupId: String? = null,
+    // 重生成沿用原消息的槽位 id（左右切换可见）；null = 新轮（自成一槽）。
+    val slotId: String? = null,
     // 已累积的分片（思考/正文/工具行，含 running 态）——表现层事件累积，不是内核状态。
     val parts: List<ChatMessagePart> = emptyList(),
     // 本次生成的目标助手 id（通知标题/归属校验用）。
@@ -42,7 +42,7 @@ internal fun List<ChatMessage>.withLive(live: LiveGeneration?): List<ChatMessage
         id = live.replyId,
         role = ChatRole.Assistant,
         parts = live.parts,
-        swipeGroupId = live.swipeGroupId ?: live.replyId,
+        slotId = live.slotId ?: live.replyId,
         createdAt = live.createdAt,
         // 在飞气泡也带模型身份：消息头按条取模型，否则生成中会先回落当前模型、落库才跳成真身份
         modelId = live.modelId,

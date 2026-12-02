@@ -137,7 +137,7 @@ class KernelWireTest {
             assistantId = "a1",
             promptHistory = listOf(
                 ChatMessage(id = "u0", role = ChatRole.User, parts = listOf(ChatMessagePart.Text("问"))),
-                ChatMessage(id = "a0", role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text("答")), parentId = "u0"),
+                ChatMessage(id = "a0", role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text("答")), slotId = "a0", slotOrder = 20_000L),
             ),
         )
         val json = KernelWire.encodeRequest(request)!!

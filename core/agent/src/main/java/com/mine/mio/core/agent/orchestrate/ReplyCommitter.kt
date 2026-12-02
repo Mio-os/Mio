@@ -17,11 +17,11 @@ class ReplyCommitter(
     override fun remove(replyId: String) = Unit
 
     override suspend fun persistReply(
-        replyId: String, sessionId: String, parentId: String, parts: List<ChatMessagePart>,
+        replyId: String, sessionId: String, parts: List<ChatMessagePart>,
         modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?,
         startedAt: Long, finishedAt: Long,
     ) {
-        messages.appendAssistant(sessionId, replyId, parentId, parts, modelId, usage,
+        messages.appendAssistant(sessionId, replyId, parts, modelId, usage,
             lastUsage, stats, startedAt, finishedAt)
         notifyCommitted(sessionId, replyId, parts)
     }
@@ -37,12 +37,12 @@ class ReplyCommitter(
     }
 
     override suspend fun persistCheckpoint(
-        replyId: String, sessionId: String, parentId: String, parts: List<ChatMessagePart>,
+        replyId: String, sessionId: String, parts: List<ChatMessagePart>,
         modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?,
-        startedAt: Long,
+        startedAt: Long, appendFromIndex: Int, regenerateTargetId: String?,
     ) {
-        messages.persistAssistantCheckpoint(sessionId, replyId, parentId, parts, modelId, usage,
-            lastUsage, stats, startedAt)
+        messages.persistAssistantCheckpoint(sessionId, replyId, parts, modelId, usage,
+            lastUsage, stats, startedAt, appendFromIndex, regenerateTargetId)
     }
 
     private suspend fun notifyCommitted(sessionId: String, replyId: String, parts: List<ChatMessagePart>) {

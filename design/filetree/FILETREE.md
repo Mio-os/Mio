@@ -1550,7 +1550,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── FontSettings.kt    · 字体设置模型，保存已选字体组 ID 与自定义字体组列表。
 │   │       ├── HostPlatform.kt     · 统一宿主平台枚举（`ANDROID` / `WINDOWS` / `LINUX`）与 JVM 平台探测、CLI 别名解析。
 │   │       ├── AndroidPrivilege.kt · Android 三层权限档位枚举（`STANDARD` / `ADB` / `ROOT`）与实时权限状态快照 `AndroidPrivilegeStatus`。
-│   │       ├── ChatMessage.kt      · 聊天消息、角色与来源。消息记录分支版本、内容分片、模型用量与生成统计，子代理报告可携带交付轮次标记。
+│   │       ├── ChatMessage.kt      · 聊天消息、角色与来源。消息记录线性槽位（slotId/slotOrder）、同槽版本、内容分片、模型用量与生成统计，子代理报告可携带交付轮次标记。
 │   │       ├── ChatMessagePart.kt  · 消息内容块 sealed（Thinking/Text/Tool/Image/Document/Summary/Deliverable/**A2ui**）；思考块唯一来源 = 上游原生思考字段（ChatStreamEvent.ThinkingDelta），正文即正文不做推断性改写；**Thinking.signature = Claude 加密签名、Tool.toolCallId = 服务商原样调用 id（2026-10-28 B 轮，跨任务原样回传的前提：缺签名 Claude 400、缺 id 配对失败）**；**A2ui（2026-11-12 A2UI 迁入）= raw 单一真相**（哨兵标签全文，closed 由尾标签推导不落库）；Summary = 真树一等节点：所在消息 role 恒 Assistant 且唯一 part，树上插在折叠段末条之后并把后续重挂到自己名下，「折叠」只体现在读取窗口 ChainWindow；⚠ modelId 不在 part、落 message.model_id
 │   │       ├── A2uiProtocol.kt    · A2UI 协议常量（哨兵开/闭标签 + v0_9 basic catalog id——单一权威；消费方 = core:a2ui / core:agent / feature:chat）
 │   │       ├── ModelInfo.kt · 领域模型、模态、上下文与模型级请求参数，包括温度、Top P、最大输出、思考配置和能力设置。
@@ -2149,7 +2149,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── TurnRequest.kt    · **sealed 请求家族（P7 收官 / P6 补 replyId 上接口；#81 T9.3 自 core:kernel 下移 core:agent——执行体分派层落 core:agent 的前置，kernel → agent 单向不变）**：Send（replyId/persistedUserId/promptHistory/assistantId——UI 主路径提交前事实全随请求走；**2026-11-14 增 inboxUserId：内核待发队列送达的确定性用户行 id**）/ Regenerate（targetMessageId+replyId+前缀历史）/ Subagent（SessionTurnRequest 回调包透传，不可序列化）；接口级 `replyId` 供内核关联 KernelLive；TurnExecutor 执行缝（同文件）
 │   │   │   ├── runtime/            · 运行时实现（T1.1 自 feature:chat 搬入，2026-11-02；纯 JVM 零 Android/Compose）
 │   │   │       ├── GenerationIdentity.kt · 生成内当前段的统一身份快照，在安全步边界切换。
-│   │   │       ├── ChatAgentPorts.kt · 生成端口适配：模型请求、统一错误恢复钩子链、逐工具结果与媒体发布、委托 `StepCompactionPolicy` 压缩、落库及当前段输入归属校验。
+│   │   │       ├── ChatAgentPorts.kt · 生成端口适配：模型请求、统一错误恢复钩子链、逐工具结果与媒体发布、每轮工具闭合边界即时增量检查点落库、委托 `StepCompactionPolicy` 压缩、终局落库及当前段输入归属校验。
 │   │   │       ├── StepCompactionPolicy.kt · 步级可插拔压缩策略端口（收口换模预压缩与轮间压缩）及默认 `ToolLoopCompactionPolicy` / `Noop` 实现。
 │   │   │       ├── DefaultLlmRetryHook.kt · 内置瞬态网络重试钩子（priority=900）：包装 LlmRetryPolicy 429/5xx/网络瞬断指数退避重试。
 │   │   │       ├── ImageOffloadRecoveryHook.kt · 内置多模态图片超限卸载恢复钩子（priority=820）：每步单次卸载最老历史图片并触发不扣次数重试。
@@ -2356,7 +2356,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── ModelEntity.kt · 模型持久化，含温度、Top P、最大输出、思考和能力配置。
 │   │       │   ├── SessionEntity.kt · 会话身份、谱系、当前目录与工作区绑定代次。
 │   │       │   ├── RunTerminalEntity.kt · 按 run ID 保存终态，随所属会话级联删除。
-│   │       │   ├── MessageEntity.kt   · 消息（★树节点：parent/swipe/version；prompt/completion/cached 三列 2026-10-17 语义升级「末轮快照→本次生成累计」+ last_prompt/last_completion/last_cached 三列 = 最后一轮真实 usage〔2026-10-22 上下文环〕+ stats_* 五任务级统计列〔请求数/模型·工具耗时/TTFT 和与计数，v29〕+ **source 消息来源列**〔v48，2026-11-04：MessageSource 小写字面量，null=旧行→读侧回落 user〕）
+│   │       │   ├── MessageEntity.kt   · 消息实体（自由组合式线性槽位：slot_id/slot_order/version_index/is_selected，仅对 session_id 级联删除；含累计 usage、末轮 last_* usage、stats_* 统计列与 source 消息来源列）
 │   │       │   ├── MessagePartEntity.kt · Room 消息分片行，定义正文、摘要、工具和思考分片的存储字段，另用 receipt_placement 行保存回执的交付轮次。
 │   │       │   ├── McpServerEntity.kt · MCP 服务器实体（transport/url/command/args/headersJson/enabled/sort_order；**args = JSON 数组列**——参数自由文本可含逗号，旧逗号拼接读侧宽容兼容，2026-11-03）
 │   │       │   ├── FlowEntity.kt  · 流程图表 `flow`（#65 M0，v46：id 主键 + payload=FlowGraph 整包 JSON 单列单一真相 + created_at/updated_at 投影；坏 JSON 读侧回 null 记 W）
@@ -2373,8 +2373,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── ModelDao.kt      · 模型 DAO（含 findIdByWire：(provider_id, wire_id) 查重）
 │   │       │   ├── SessionDao.kt    · 会话 DAO（observeByAssistant 按 session_type='MAIN' 过滤侧边栏 / **observeAllMain（v2：全部主会话——自动化「指定会话」锚选择器）+ mainSessionIds（v2：Rounds 冷启补评逐会话扫描）** / **observeChildren 收口只列 SUBAGENT（2026-11-09 面板分家）** / **沉淀会话三查询：observeMemoryChildren（会话域）/ observeGlobalMemorySessions（全局域，builtin_system 名下）/ observeMemorySessionsOfAssistant（助手域源会话并集）** / childIds 按 parent_session_id + SUBAGENT / **idsByAssistant（2026-11-03 删助手前收集会话清单）** / sweepOrphanChildren 按 session_type='SUBAGENT' 扫锚悬空行 / upsert / touch / delete + **subtreeIds（WITH RECURSIVE 取根+全部后代，删会话连子代理/孙代一起删；parent_session_id 是软引用无 FK，2026-10-31）** / latestWithMessages（删除回退：EXISTS message 判真实对话 + 置顶/活跃序取首条））
 │   │       │   ├── RunTerminalDao.kt · 插入运行终态并支持启动和流程查账。
-│   │       │   ├── MessageDao.kt    · 消息 DAO（树·版本查询 + hasAnyInSession 会话空判定 + **insertAll 批量插入（2026-11-09 分叉/fork 事务体：整批新行一次落库，id 均为调用方重铸）** + loadHomeUsageSnapshot 主页统计单遍聚合（口径 → design/功能/主页统计/方案.md；⚠ role 过滤值由调用侧传 ChatRole.User.name 不写字面量）+ reparentChildren 孩子整体改挂（⚠ 只准在 newParentId 行尚不存在时调用，否则新行自环⇒下游从时间线静默消失）+ HomeUsageSnapshot 投影类）
-│   │       │   ├── MessagePartDao.kt · 读写消息分片，支持时间线分页、附件引用与回执标记删除。正文检索和用量统计排除回执展示元数据。
+│   │       │   ├── MessageDao.kt    · 消息 DAO（线性槽位读写、槽序聚合 maxSlotOrder/minSlotOrderAfter/getSlotOrders/updateSlotOrder、同槽版本查询与单选切换、单行删除 deleteById 与按槽序截断 deleteAfterSlotOrder）
+│   │       │   ├── MessagePartDao.kt · 读写消息分片，支持时间线分页、附件引用、回执标记删除与增量检查点（deleteContextBudget/countContentParts）。正文检索和用量统计排除回执展示元数据。
 │   │       │   ├── McpServerDao.kt  · MCP 服务器 DAO（observeAll/getById/upsert/delete）
 │   │       │   ├── FlowDao.kt     · 流程图 DAO（#65 M0：observeAll 更新时间倒序/getById/upsert/deleteById）
 │   │       │   ├── AutomationDao.kt · 自动化任务、运行历史和轮次游标读写。
@@ -3317,18 +3317,18 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── SessionForkOps.kt · 分叉冻结源会话生效配置，重铸消息和分片身份。
 │   │       ├── SessionForker.kt · SessionForkRepository 实现（事务边界 + id 铸造，事务体在 SessionForkOps；**v2 + forkFull = forkAll 整树拷进既有目标**）
 │   │       ├── MessagePartType.kt · `message_part.type` 字面量唯一权威（internal object）：THINKING/TOOL/TEXT/IMAGE/DOCUMENT/SUMMARY/DELIVERABLE/**A2UI（2026-11-12 迁入：content = 标签全文 raw）**；⚠ 写侧落库用常量、读侧 toPart 比的也是同批常量，改名不会报错，库里既有行静默落进 `else -> null` 被丢；internal 而非 private 供同模块契约测试读到常量本身
-│   │       ├── MessageTimeline.kt · 时间线重组纯函数：flattenTimeline（一趟建 byGroup/firstChildOf 索引；根检测三级回退、代表 isSelected→versionIndex 最小回退、孩子挂代表行 id 取 createdAt 最早、visited 防环）+ buildVersions（每 id→全组有序 id）+ resolveRepresentative（代表解析规则成函数，flattenTimeline 与 insertSummary 门卫共用防各写一份漂移）
+│   │       ├── MessageTimeline.kt · 自由组合式线性槽位重组纯函数：SLOT_STEP(10_000) + flattenTimeline（按 slot_id 分槽、按 slot_order 升序排布，每槽独立取 is_selected 代表）+ buildVersions（每 id→同槽全部版本有序 id）+ resolveRepresentative
 │   │       ├── TimelineWindowReader.kt · 在事务中读取选中路径、消息版本、正文和回执交付轮次，向完整时间线与分页窗口返回同一消息投影。
 │   │       ├── SessionQueryImpl.kt · 会话检索实现（#72 M3）：消息全文 = message_part LIKE（标题按命中会话去重解析）+ 事件日志 = SessionLogSource 读口 payload 过滤保最近（行截 300 字）；RepositoryModule 装配 FileSessionLogSource 同 session-log 根
-│   │       ├── AutomationMessageReceipt.kt · 在宿主消息树中持久化定时任务的幂等回执。
+│   │       ├── AutomationMessageReceipt.kt · 在宿主线性槽位表中持久化定时任务的幂等回执。
 │   │       ├── RoomHistoryMessages.kt · 查询会话内各消息版本的时间、摘要及已有计量。
-│   │       ├── TraceMessage.kt · 在消息提交后记录消息 ID 和角色。
+│   │       ├── TraceMessage.kt · 在消息提交后记录消息 ID、角色与槽位信息。
 │   │       ├── RunTerminalRepositoryImpl.kt · 在主库事务内一起保存最终回复和运行终态。
-│   │       ├── MessageRepositoryImpl.kt · 消息树的 Room 仓储，处理输入、回复、版本、摘要与分支清理，按回执消息 ID 在同一事务更新整批交付标记。
+│   │       ├── MessageRepositoryImpl.kt · 线性槽位消息的 Room 仓储，处理输入、回复、增量分片检查点、单版本删除（含相邻版本回切、不级联下游）、按槽序截断、版本切换与摘要，按回执消息 ID 在同一事务更新整批交付标记。
 │   │       ├── WebSearchSettingsRepositoryImpl.kt · 网页搜索集合与实例的 DataStore 事务
-│   │       ├── MessagePartMapping.kt · 读写消息正文分片和回执展示元数据。按消息 ID 汇集正文及交付标记，分别映射到 ChatMessage 的对应字段。
-│   │       ├── MessageSummaryOps.kt · 上下文压缩摘要行增删事务体（insert 四道门卫全抛异常、⚠ **先插摘要行→再改挂(谓词排除摘要自身)**〔2026-10-27 真机外键 787 事故定稿：旧「先改挂」序把下游 parent_id 指向不存在的行当场炸；简单对调又自环〕；unfold 改挂回→断言叶子→删行，不复用 delete；MessageRepositoryImpl 两行委托；假 DAO（RepositoryTestSupport）镜像外键校验作回归护栏）
-│   │       ├── MessageVersionOps.kt · 同轮新版本追加事务体（2026-11-03 自 MessageRepositoryImpl 拆出守 300 硬门，同 MessageSummaryOps 先例）：regenerate（继承 parent、max+1、清场置选中、stats/last_usage 全列）+ edit（role/modelId 继承原行、id 换新开新分支）；⚠ **version_index 在事务内取 max+1**——事务外计算并发撞号（护栏 = MessageWriteGuardTest）
+│   │       ├── MessagePartMapping.kt · 读写与增量追加（appendParts）消息正文分片和回执展示元数据。
+│   │       ├── MessageSummaryOps.kt · 上下文压缩摘要行增删事务体：insert 取折叠区尾与下一槽位中点槽序（间距 ≤ 1 自动整会话重排槽序），unfold 校验 SUMMARY 分片后单行删除摘要行。
+│   │       ├── MessageVersionOps.kt · 同槽位新版本追加事务体：regenerate（继承 slot_id/slot_order、复用检查点 versionIndex 或事务内取 max+1、不动下游槽位）+ edit（同槽追加新版本并选中、不动下游槽位）。
 │   │       ├── TransactionRunner.kt · 事务边界注入缝：suspend fun <R> run(block) 把 RoomDatabase.withTransaction 挡在接口后，生产实现 RoomTransactionRunner（RepositoryModule 装配 RoomTransactionRunner(get())）；本模块单测跑纯 JVM 无 Android/Room，而最需测的恰是事务体，有此缝单测才能驱动真实仓储实现而非另抄等价逻辑
 │   │       ├── StorageStatsRepositoryImpl.kt · 会话数据库快照与图库数量、本机占用合流，按助手归因附件空间。
 │   │       ├── PrivateImageCleaner.kt · 硬连接私密图片实时清理器：删助手或换头像/背景时即时清理不再被引用的 avatars/backgrounds 旧文件。
@@ -3394,7 +3394,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── SummaryFoldTreeTest.kt · 摘要行插进树后选中链形状单测 4 例（行构造器手摆不走 Room；树形态契约见 design/功能/上下文压缩/方案.md §4）：摘要插在折叠段之后、flattenTimeline 不改即穿过（摘要就是链上普通节点）/ tail fork 多孩子整体改挂后取到的仍是压缩前 createdAt 最早者 / 读取窗口从摘要行起算 / 未压缩会话窗口是全量
 │   │       ├── SummaryFoldRoundTripTest.kt · 摘要插入→展开往返单测 10 例（驱动真实 MessageRepositoryImpl，经 TransactionRunner 注入缝绕开 Room）：往返后整张表逐字段回原状 / 展开不碰折叠点之后对话（含前置断言：先证「带着孩子删摘要行会级联删下游」防伪绿）/ fork 多孩子往返回样 / 四门卫各一例（非选中版本行/链尾/跨会话/不存在）+ 展开侧两例（非摘要行/不存在）
 │   │       ├── SessionForkOpsTest.kt · **分叉/窗口 fork 事务体单测（2026-11-09 派发统一）**：branch 全量拷贝（id 重铸 / parent·版本组·摘要折叠锚成对改写 / 同轮版本拷后仍同组 / 配置行随拷）/ 摘要折叠链形保真（父先子后不靠时间序 + 折叠锚集内改写集外置空）/ 源不存在 false / forkWindow 链序线性化（首条挂 null、逐条挂前一条、每条自成版本组、并发缺行跳过）/ 空窗口零写入
-│   │       ├── MessageWriteGuardTest.kt · 消息写入守卫 5 例（2026-11-03，驱动真实 MessageRepositoryImpl + 假 DAO）：appendUser/appendAssistant 跨会话父当场炸且零落库 / 幽灵父当场炸 / 同会话父正常落库 / 连续两次重生成各得新版本号（1、2——事务内 max+1，撞号即红）且组内恒单选
+│   │       ├── MessageWriteGuardTest.kt · 线性槽位消息写入契约测试：单调槽序分配、幂等重投复用原槽位、连续重生成版本号递增与自动化支线读取。
+│   │       ├── LinearSlotAndCheckpointTest.kt · 自由组合式线性槽位（独立切换/编辑新增版本/单版本删除与回切/历史槽位重生成保下文）与增量 message_part 检查点落库测试。
 │   │       ├── CreationOwnershipTest.kt · 同一原件的独立作品、恢复、引用保护和删除。
 │   │       ├── MediaImageLibraryTest.kt · 图库原件、尺寸方向校正与旧图回填、备份恢复和删除状态测试。
 │   │       ├── MediaOutboundLinksTest.kt · 出站链接有效期、并发续签、作用域和对象缺失测试。

@@ -19,7 +19,7 @@ class ReplyBudgetRoundTripTest {
     fun `append persists budget independently from replay parts and restores interruption estimate`() = runTest {
         val f = Fixture()
         f.start()
-        val result = f.repo.appendAssistant("s", "a", "u", listOf(tool), "model", null,
+        val result = f.repo.appendAssistant("s", "a", listOf(tool), "model", null,
             TokenUsage(promptTokens = 700, completionTokens = 32), GenerationStats(contextBudget = interrupted), 1, 2)
         val restored = requireNotNull(f.repo.messageVersion("a"))
         assertEquals(result.stats, restored.stats)
@@ -33,7 +33,7 @@ class ReplyBudgetRoundTripTest {
     fun `regeneration retains its own checkpoint while editing starts without stale usage`() = runTest {
         val f = Fixture()
         f.start()
-        f.repo.appendAssistant("s", "a", "u", listOf(tool), "model", null,
+        f.repo.appendAssistant("s", "a", listOf(tool), "model", null,
             TokenUsage(promptTokens = 700, completionTokens = 32), GenerationStats(contextBudget = interrupted), 1, 2)
         val completedParts = listOf(tool, ChatMessagePart.Text("答复"))
         val completed = ReplyContextBudget(2232, 64, CompressionBudget.replayTokens(completedParts))
@@ -55,7 +55,7 @@ class ReplyBudgetRoundTripTest {
     fun `legacy messages remain readable and conservatively include untracked tool output`() = runTest {
         val f = Fixture()
         f.start()
-        f.repo.appendAssistant("s", "a", "u", listOf(tool), "model", null,
+        f.repo.appendAssistant("s", "a", listOf(tool), "model", null,
             TokenUsage(promptTokens = 700, completionTokens = 32), null, 1, 2)
         val restored = requireNotNull(f.repo.messageVersion("a"))
         assertNull(restored.stats)
@@ -71,7 +71,7 @@ class ReplyBudgetRoundTripTest {
         })
 
         suspend fun start() {
-            repo.appendUser("s", "u", listOf(ChatMessagePart.Text("读文件")), parentId = null)
+            repo.appendUser("s", "u", listOf(ChatMessagePart.Text("读文件")))
         }
     }
 }

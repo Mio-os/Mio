@@ -30,17 +30,17 @@ class RuntimeAutomationHistoryTest {
         f.sessions.rows[child] = f.sessions.rows.getValue("s").copy(id = child, parentSessionId = "s", sessionType = SessionType.SUBAGENT)
         f.task = AutomationTask("task", "整理", anchorType = "SESSION", anchorId = "s",
             enabled = false, triggers = listOf(AutomationTrigger.Rounds(6)), recipe = AutomationRecipe(userInput, DispatchMode.SILENT))
-        f.messages.rows += ChatMessage("fork-user", ChatRole.User, parts("历史提问"))
-        f.messages.rows += ChatMessage("fork-reply", ChatRole.Assistant, parts("历史回复"), parentId = "fork-user", finishedAt = 1)
+        f.messages.rows += ChatMessage("fork-user", ChatRole.User, parts("历史提问"), slotId = "fork-user", slotOrder = 10_000L)
+        f.messages.rows += ChatMessage("fork-reply", ChatRole.Assistant, parts("历史回复"), slotId = "fork-reply", slotOrder = 20_000L, finishedAt = 1)
         val result = RuntimeAutomationTurns(f.runtime).submit(AutomationDelivery("run", "task", child, userInput, useFrozenConfig = true, manual = true))
         assertEquals(AutomationRunStatus.COMPLETED, result.status, result.reason)
         testScheduler.runCurrent()
         assertEquals(0, f.runtime.kernel.runs().count { it.sessionId == "s" })
         assertEquals(0, f.runtime.kernel.inboxFor("s").pending.value.size)
         val input = f.messages.rows.single { it.parts == parts(userInput) }
+        val reply = f.messages.rows.single { it.id == result.resultMessageId }
         assertEquals(ChatRole.User, input.role)
-        assertEquals("fork-reply", input.parentId)
-        assertEquals(input.id, f.messages.rows.single { it.id == result.resultMessageId }.parentId)
+        assertEquals(listOf("fork-user", "fork-reply", input.id, reply.id), f.messages.rows.map { it.id })
         val roles = f.stream.requests.single().messages.filter { it.role in setOf("user", "assistant") }
         assertEquals(listOf("user" to "历史提问", "assistant" to "历史回复", "user" to userInput),
             roles.map { it.role to it.texts.single() })

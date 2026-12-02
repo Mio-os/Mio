@@ -37,7 +37,7 @@ class ReceiptPlacementStorageTest {
         db = open()
         db.assistantDao().upsert(AssistantEntity("a", "a", ""))
         db.sessionDao().upsert(SessionEntity("s", "a", "s"))
-        ids.forEachIndexed { i, id -> repo.appendUser("s", id, parts, ids.getOrNull(i - 1), MessageSource.SUBAGENT) }
+        ids.forEach { id -> repo.appendUser("s", id, parts, MessageSource.SUBAGENT) }
     }
 
     @AfterEach fun close() {

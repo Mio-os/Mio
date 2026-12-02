@@ -27,7 +27,6 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
     presenter: TurnPresenter,
     replyId: String,
     sessionId: String,
-    userId: String?,
     assistant: Assistant,
     sessionConfig: SessionConfig?,
     history: List<ChatMessage>,
@@ -39,7 +38,7 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
     sessionRefresher: (suspend () -> com.mine.mio.core.model.ChatSession?)? = null,
     // 每步现读助手行——改角色卡/背景/备用开场白下一个请求即生效；null = 本 RUN 冻结。
     assistantRefresher: (suspend () -> Assistant?)? = null,
-    landInputs: (suspend (List<PendingInput>) -> Pair<String, String>)? = null,
+    landInputs: (suspend (List<PendingInput>) -> String)? = null,
     receiptMessages: List<com.mine.mio.core.model.PromptMessage> = emptyList(),
     sessionReminders: List<com.mine.mio.core.model.PromptMessage> = emptyList(),
     resumed: Boolean = false,
@@ -50,7 +49,6 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
 ) {
     var persisted = false
     var segReplyId = replyId
-    var segParentId = userId
     generate(
         identity = identity,
         assistant = assistant,
@@ -69,13 +67,12 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
         persist = { p, usedModelId, usage, lastUsage, stats, startedAt, finishedAt ->
             if (!persisted) {
                 val reply = segReplyId
-                val parent = segParentId
                 val save = suspend {
                     if (regenerateTargetId != null && reply == replyId) {
                         presenter.persistRegenerate(reply, sessionId, regenerateTargetId, p, usedModelId, usage,
                             lastUsage, stats, startedAt, finishedAt)
                     } else {
-                        presenter.persistReply(reply, sessionId, checkNotNull(parent), p, usedModelId, usage,
+                        presenter.persistReply(reply, sessionId, p, usedModelId, usage,
                             lastUsage, stats, startedAt, finishedAt)
                     }
                 }
@@ -85,12 +82,15 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
                 persisted = true
             }
         },
-        onCheckpoint = { p, usedModelId, usage, lastUsage, stats, startedAt ->
-            if (!persisted && regenerateTargetId == null) {
-                segParentId?.let { parent ->
-                    presenter.persistCheckpoint(segReplyId, sessionId, parent, p, usedModelId, usage,
-                        lastUsage, stats, startedAt)
-                }
+        onCheckpoint = { p, appendFrom, usedModelId, usage, lastUsage, stats, startedAt ->
+            if (!persisted) {
+                val regenTarget = regenerateTargetId?.takeIf { segReplyId == replyId }
+                presenter.persistCheckpoint(
+                    segReplyId, sessionId, p, usedModelId, usage,
+                    lastUsage, stats, startedAt,
+                    appendFromIndex = appendFrom,
+                    regenerateTargetId = regenTarget,
+                )
             }
         },
         // 流式渲染走投影层（kernel.events → 表现层投影）
@@ -103,10 +103,9 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
         onStepInputs = landInputs?.let { lander ->
             { current, inputs ->
                 val steer = inputs.lastOrNull { it.kind == PendingKind.STEER }
-                val (nextReply, nextParent) = lander(inputs)
+                val nextReply = lander(inputs)
                 persisted = false
                 segReplyId = nextReply
-                segParentId = nextParent
                 listener.onReplyAnchor(nextReply)
                 if (steer == null) current.copy(replyId = nextReply) else {
                     current.copy(replyId = nextReply, userMessageId = inboxRowId(steer.id),

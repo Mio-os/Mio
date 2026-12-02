@@ -36,11 +36,11 @@ class RunTerminalRepositoryTest {
             val tx = RoomTransactionRunner(db)
             val messages = MessageRepositoryImpl(db.messageDao(), db.messagePartDao(), StubAttachmentRepository(), {}, tx)
             val terminals = RunTerminalRepositoryImpl(db.runTerminalDao(), db.sessionDao(), tx)
-            messages.appendUser("s", "user", listOf(ChatMessagePart.Text("问题")), null)
+            messages.appendUser("s", "user", listOf(ChatMessagePart.Text("问题")))
 
             val failure = runCatching {
                 terminals.commit(record) {
-                    messages.appendAssistant("s", "reply", "user", parts, null)
+                    messages.appendAssistant("s", "reply", parts, null)
                     error("rollback")
                 }
             }.exceptionOrNull()
@@ -48,10 +48,10 @@ class RunTerminalRepositoryTest {
             assertNull(db.messageDao().getById("reply"))
             assertNull(terminals.state("run"))
             assertTrue(terminals.commit(record) {
-                messages.appendAssistant("s", "reply", "user", parts, null)
+                messages.appendAssistant("s", "reply", parts, null)
             })
             val duplicate = runCatching {
-                terminals.commit(record) { messages.appendAssistant("s", "duplicate", "user", parts, null) }
+                terminals.commit(record) { messages.appendAssistant("s", "duplicate", parts, null) }
             }
             assertTrue(duplicate.isFailure)
             assertNull(db.messageDao().getById("duplicate"))

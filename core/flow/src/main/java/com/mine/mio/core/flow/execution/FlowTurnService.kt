@@ -68,12 +68,11 @@ class FlowTurnService(
         }
 
         val text = request.input.filterIsInstance<ChatMessagePart.Text>().joinToString("") { it.content }
-        val userId = persistedUserId ?: receipts?.parentId ?: request.inboxUserId ?: UUID.randomUUID().toString()
+        val userId = persistedUserId ?: receipts?.tailId ?: request.inboxUserId ?: UUID.randomUUID().toString()
         val replyId = request.replyId ?: UUID.randomUUID().toString()
         listener.onReplyAnchor(replyId)
         if (persistedUserId == null && receipts == null) {
-            val history = messageRepo.getTimeline(sessionId).messages
-            messageRepo.appendUser(sessionId, userId, request.input, history.lastOrNull { it.id != userId }?.id, request.source.name.lowercase())
+            messageRepo.appendUser(sessionId, userId, request.input, request.source.name.lowercase())
             sessionRepo.touch(sessionId)
             onTimelineChanged(sessionId)
         }
@@ -139,7 +138,7 @@ class FlowTurnService(
             val write = if (before.shortCircuitReply == null) {
                 val nodeExecutor = FlowNodeExecutor(
                     generation, executions, messageRepo, sessionRepo,
-                    runId, identity, assistant, config, modelId, receipts?.parentId ?: userId, replyId,
+                    runId, identity, assistant, config, modelId, receipts?.tailId ?: userId, replyId,
                     beforeMaterials = before.materials,
                     afterFinalReply = { candidate ->
                         turnPipeline.runAfterTurn(turnContext, candidate, before.materials, before.attachments)
@@ -196,7 +195,7 @@ class FlowTurnService(
                     listener.onPartsSnapshot(finalParts)
                     suspend {
                         if (previous == null) messageRepo.appendAssistant(
-                            sessionId, replyId, userId, finalParts, null, null, null, null, finishedAt = System.currentTimeMillis(),
+                            sessionId, replyId, finalParts, null, null, null, null, finishedAt = System.currentTimeMillis(),
                         ) else messageRepo.regenerate(
                             previous, replyId, finalParts, null, null, null, null, finishedAt = System.currentTimeMillis(),
                         )
@@ -211,7 +210,7 @@ class FlowTurnService(
                 listener.onPartsSnapshot(final)
                 suspend {
                     if (previous == null) messageRepo.appendAssistant(
-                        sessionId, replyId, userId, final, null, null, null, null, finishedAt = System.currentTimeMillis(),
+                        sessionId, replyId, final, null, null, null, null, finishedAt = System.currentTimeMillis(),
                     ) else messageRepo.regenerate(
                         previous, replyId, final, null, null, null, null, finishedAt = System.currentTimeMillis(),
                     )

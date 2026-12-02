@@ -15,7 +15,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 data class ReceiptDelivery(
-    val parentId: String,
+    val tailId: String,
     val userMessageId: String?,
     val history: List<ChatMessage>,
     val rowIds: Set<String>,
@@ -34,22 +34,22 @@ internal suspend fun persistReceiptDelivery(
     val existing = timeline.mapTo(HashSet()) { it.id }
     val receipts = request.receipts.associateBy { receiptRowId(sessionId, it.id) }
     val userId = request.persistedUserId ?: (request.inboxUserId ?: nextId()).takeIf { request.input.isNotEmpty() }
-    var parent = timeline.lastOrNull()?.id
+    var lastId = timeline.lastOrNull()?.id
     if (userId != null && userId !in existing) {
-        messages.appendUser(sessionId, userId, request.input, parent, request.source.name.lowercase())
-        parent = userId
+        messages.appendUser(sessionId, userId, request.input, request.source.name.lowercase())
+        lastId = userId
     }
     for ((id, receipt) in receipts) {
         if (id in existing) continue
-        messages.appendUser(sessionId, id, receipt.deliveryParts(), parent, receipt.source.name.lowercase())
-        parent = id
+        messages.appendUser(sessionId, id, receipt.deliveryParts(), receipt.source.name.lowercase())
+        lastId = id
     }
     sessions.touch(sessionId)
     val placement = if (request.source == RunSource.SUBAGENT && userId == null) ReceiptPlacement.NEW_RUN else null
     messages.setReceiptPlacement(receipts.keys.toList(), placement)
     listener.onReceiptsPersisted()
     val rows = receipts.keys
-    ReceiptDelivery(checkNotNull(parent), userId,
+    ReceiptDelivery(checkNotNull(lastId), userId,
         (request.promptHistory ?: timeline).filterNot { it.id == userId || it.id in rows },
         rows, receipts.values.map { it.message })
 }

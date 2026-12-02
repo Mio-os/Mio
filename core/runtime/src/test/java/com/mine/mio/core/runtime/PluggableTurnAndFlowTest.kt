@@ -120,7 +120,7 @@ class PluggableTurnAndFlowTest {
                 context.listener.onTurnStart(1)
                 context.listener.stageFinalReply("custom-reply") {
                     f.messages.appendAssistant(
-                        context.request.sessionId, "custom-reply", context.request.persistedUserId ?: "u",
+                        context.request.sessionId, "custom-reply",
                         parts("from-plugin-mode"), null, null, null, null, 0L, 1L,
                     )
                 }

@@ -56,7 +56,9 @@ internal class ConfiguredAutomationDispatch(
         val triggerUser = counted.lastOrNull()?.id
         val claim = trigger ?: AutomationDeliveryClaim.Window(requireNotNull(sourceId), counted.map { it.id }, requireNotNull(threshold))
         val reply = triggerUser?.let { user ->
-            completed.lastOrNull { it.role == ChatRole.Assistant && it.parentId == user }?.id
+            val idx = completed.indexOfFirst { it.id == user }
+            if (idx < 0) null
+            else completed.drop(idx + 1).takeWhile { it.role != ChatRole.User }.lastOrNull { it.role == ChatRole.Assistant }?.id
         }
         val end = if (reply == null) branch.size else branch.indexOfFirst { it.id == reply } + 1
         val inputBranch = branch.take(end)
@@ -64,8 +66,9 @@ internal class ConfiguredAutomationDispatch(
             AutomationHistory.NONE -> emptyList()
             AutomationHistory.RECENT -> {
                 val turns = ChainWindow.completedUserTurns(inputBranch)
-                val ids = turns.filter { it.role == ChatRole.User }.takeLast(recipe.recentTurns).mapTo(hashSetOf()) { it.id }
-                turns.filter { it.id in ids || it.parentId in ids }
+                val userIndices = turns.indices.filter { turns[it].role == ChatRole.User }.takeLast(recipe.recentTurns)
+                val start = userIndices.firstOrNull() ?: turns.size
+                turns.drop(start)
             }
             AutomationHistory.EFFECTIVE -> ChainWindow.promptWindow(inputBranch)
         }

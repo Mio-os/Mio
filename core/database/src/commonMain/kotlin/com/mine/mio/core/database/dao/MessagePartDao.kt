@@ -46,6 +46,12 @@ interface MessagePartDao {
     @Query("DELETE FROM message_part WHERE message_id = :messageId")
     suspend fun deleteByMessage(messageId: String)
 
+    @Query("DELETE FROM message_part WHERE message_id = :messageId AND type = '${MessagePartEntity.CONTEXT_BUDGET}'")
+    suspend fun deleteContextBudget(messageId: String)
+
+    @Query("SELECT COUNT(*) FROM message_part WHERE message_id = :messageId AND part_index >= 0")
+    suspend fun countContentParts(messageId: String): Int
+
     @Query("DELETE FROM message_part WHERE type = '${MessagePartEntity.RECEIPT_PLACEMENT}' AND message_id IN (:ids)")
     suspend fun deleteReceiptPlacements(ids: List<String>)
 

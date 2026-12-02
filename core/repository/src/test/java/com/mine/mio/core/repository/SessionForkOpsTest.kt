@@ -67,10 +67,10 @@ class SessionForkOpsTest {
         override suspend fun deleteOrphanTasks() = error("unused")
     }
 
-    private fun message(id: String, parent: String?, session: String = "s1", createdAt: Long = 0, group: String? = id) =
+    private fun message(id: String, slotOrder: Long, session: String = "s1", createdAt: Long = 0, slotId: String = id) =
         MessageEntity(
-            id = id, sessionId = session, role = "User", parentId = parent, modelId = null,
-            swipeGroupId = group, content = "c-$id", createdAt = createdAt,
+            id = id, sessionId = session, role = "User", slotId = slotId, slotOrder = slotOrder, modelId = null,
+            content = "c-$id", createdAt = createdAt,
         )
 
     private fun part(messageId: String, index: Int = 0, foldedFrom: String? = null, foldedTo: String? = null) =
@@ -116,7 +116,7 @@ class SessionForkOpsTest {
     }
 
     @Test
-    fun `branch 全量拷贝重铸 id 且 parent 与版本组成对改写`() = runBlocking {
+    fun `branch 全量拷贝重铸 id 且槽位与槽序成对改写`() = runBlocking {
         val sessions = FakeSessionDao().apply {
             rows += SessionEntity(id = "s1", assistantId = "a1", title = "源会话", pinned = true)
         }
@@ -128,12 +128,11 @@ class SessionForkOpsTest {
             ).patch(com.mine.mio.core.model.SessionConfig(), com.mine.mio.core.model.SessionConfig(presetId = "p1"))
         }
         val messages = FakeMessageDao().apply {
-            // 三行链 + 首行双版本（同组两行）
             rows += listOf(
-                message("u1", null, createdAt = 1),
-                message("a1v1", "u1", createdAt = 2, group = "g1"),
-                message("a1v2", "u1", createdAt = 3, group = "g1").copy(isSelected = false),
-                message("u2", "a1v1", createdAt = 4),
+                message("u1", 10_000L, createdAt = 1),
+                message("a1v1", 20_000L, createdAt = 2, slotId = "g1"),
+                message("a1v2", 20_000L, createdAt = 3, slotId = "g1").copy(isSelected = false),
+                message("u2", 30_000L, createdAt = 4),
             )
         }
         val parts = FakeMessagePartDao(messages).apply {
@@ -148,47 +147,40 @@ class SessionForkOpsTest {
         assertNull(branch.parentSessionId)
         assertEquals(false, branch.pinned)
 
-        // 树形保真：4 行全拷、parent/版本组指向新 id、组内两行仍同组
         val copied = messages.rows.filter { it.sessionId == "b1" }
         assertEquals(4, copied.size)
-        val byOld = copied.associateBy { it.content } // content = "c-<oldId>"
+        val byOld = copied.associateBy { it.content }
         val newU1 = byOld.getValue("c-u1")
-        assertNull(newU1.parentId)
         val v1 = byOld.getValue("c-a1v1")
         val v2 = byOld.getValue("c-a1v2")
-        assertEquals(newU1.id, v1.parentId)
-        assertEquals(newU1.id, v2.parentId)
-        assertEquals(v1.swipeGroupId, v2.swipeGroupId, "同轮版本组拷贝后仍同组")
-        assertTrue(v1.swipeGroupId != "g1", "组 id 重铸")
         val u2 = byOld.getValue("c-u2")
-        assertEquals(v1.id, u2.parentId)
-        // 分片随行改挂新消息 id
+        assertEquals(10_000L, newU1.slotOrder)
+        assertEquals(20_000L, v1.slotOrder)
+        assertEquals(v1.slotId, v2.slotId, "同槽多版本拷贝后仍同槽")
+        assertTrue(v1.slotId != "g1", "槽位 id 重铸")
+        assertEquals(30_000L, u2.slotOrder)
         assertEquals(4, parts.parts.count { it.messageId in copied.map { m -> m.id } })
-        // 配置快照行随拷（同 payload 新 owner）
         val forkConfig = checkNotNull(configs.get("SESSION", "b1"))
         assertEquals("{}", forkConfig.overridesJson)
         assertEquals("p1", forkConfig.frozenSession().values.presetId)
     }
 
     @Test
-    fun `branch 摘要折叠锚成对改写指向新树`() = runBlocking {
+    fun `branch 摘要折叠锚成对改写且保留中点槽序`() = runBlocking {
         val sessions = FakeSessionDao().apply { rows += SessionEntity(id = "s1", assistantId = "a1", title = "") }
         val messages = FakeMessageDao().apply {
-            // 折叠后链形：u1 → sum → u2，而 sum 的 created_at（9）晚于下游 u2（2）
-            // ——验证父先子后的插入序不靠时间序
-            rows += message("u1", null, createdAt = 1)
-            rows += message("sum", "u1", createdAt = 9).copy(role = "Assistant")
-            rows += message("u2", "sum", createdAt = 2)
+            rows += message("u1", 10_000L, createdAt = 1)
+            rows += message("sum", 15_000L, createdAt = 9).copy(role = "Assistant")
+            rows += message("u2", 20_000L, createdAt = 2)
         }
         val parts = FakeMessagePartDao(messages).apply {
-            parts += part("sum", foldedFrom = "u2-old", foldedTo = "u2") // 折叠锚指向被折叠区间
+            parts += part("sum", foldedFrom = "u2-old", foldedTo = "u2")
         }
         assertTrue(SessionForkOps.branchAll(sessions, FakeConfigDao(), messages, parts, "s1", "b1"))
         val copiedSum = messages.rows.first { it.sessionId == "b1" && it.content == "c-sum" }
         val copiedU2 = messages.rows.first { it.sessionId == "b1" && it.content == "c-u2" }
-        assertEquals(copiedSum.id, copiedU2.parentId, "折叠链形保真")
+        assertTrue(copiedSum.slotOrder < copiedU2.slotOrder, "摘要槽序保真")
         val copiedPart = parts.parts.first { it.messageId == copiedSum.id }
-        // 折叠锚若指向拷贝集内的行则成对改写；指向集外（悬空）则置 null
         assertEquals(copiedU2.id, copiedPart.foldedToId)
         assertNull(copiedPart.foldedFromId)
     }
@@ -203,25 +195,22 @@ class SessionForkOpsTest {
     fun `forkWindow 链序线性化且并发缺行跳过`() = runBlocking {
         val messages = FakeMessageDao().apply {
             rows += listOf(
-                message("u1", null, createdAt = 1),
-                message("a1", "u1", createdAt = 2),
-                message("u2", "a1", createdAt = 3),
+                message("u1", 10_000L, createdAt = 1),
+                message("a1", 20_000L, createdAt = 2),
+                message("u2", 30_000L, createdAt = 3),
             )
         }
         val parts = FakeMessagePartDao(messages).apply {
             parts += listOf(part("u2"), part("a1"))
         }
-        // 窗口 = [a1, u2]（u1 不在窗内）；「ghost」已并发删除 → 按原序跳过
         SessionForkOps.forkWindow(messages, parts, "s1", "m1", listOf("a1", "ghost", "u2"))
 
         val copied = messages.rows.filter { it.sessionId == "m1" }
         assertEquals(2, copied.size, "缺行跳过")
         val first = copied.first { it.content == "c-a1" }
         val second = copied.first { it.content == "c-u2" }
-        assertNull(first.parentId, "首条挂 null 成根")
-        assertEquals(first.id, second.parentId, "其余逐条挂前一条")
-        assertEquals(first.id, first.swipeGroupId, "窗口只含选中版本：每条自成版本组")
-        // 分片随行改挂
+        assertTrue(first.slotOrder < second.slotOrder, "窗口槽序严格递增")
+        assertEquals(first.id, first.slotId, "窗口只含选中版本：每条自成单槽")
         assertEquals(2, parts.parts.count { it.messageId in copied.map { it.id } })
     }
 

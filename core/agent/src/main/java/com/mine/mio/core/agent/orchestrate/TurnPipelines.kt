@@ -140,7 +140,6 @@ class TurnPipelines(
                 presenter = presenter,
                 replyId = replyId,
                 sessionId = request.sessionId,
-                userId = context.receipts?.parentId ?: userId,
                 assistant = assistant,
                 sessionConfig = config,
                 history = context.receipts?.history ?: request.promptHistory.orEmpty(),
@@ -163,20 +162,24 @@ class TurnPipelines(
 
         override suspend fun executeRegenerate(context: TurnRegenerateContext) {
             val request = context.request
-            val target = context.timeline[context.targetIndex]
+            val timeline = context.timeline
+            val target = timeline[context.targetIndex]
             val fromUser = target.role == ChatRole.User
             if (fromUser) {
                 messageRepo.resetAfter(target.id)
                 reload(request.sessionId)
             }
             sessionRepo.touch(request.sessionId)
+            val precedingUserId = (context.targetIndex - 1 downTo 0)
+                .firstOrNull { timeline[it].role == ChatRole.User }
+                ?.let { timeline[it].id }
             val identity = TurnIdentity(
                 sessionId = request.sessionId,
                 replyId = request.replyId,
                 runSource = request.source,
                 context = sessionRepo.resolveRunContext(request.sessionId, request.context),
                 rootSessionId = request.sessionId,
-                userMessageId = if (fromUser) target.id else target.parentId,
+                userMessageId = if (fromUser) target.id else precedingUserId,
             )
             val assistant = context.resolution.assistant
             runner().generateWithPresenter(
@@ -184,7 +187,6 @@ class TurnPipelines(
                 presenter = presenter,
                 replyId = request.replyId,
                 sessionId = request.sessionId,
-                userId = identity.userMessageId,
                 regenerateTargetId = if (fromUser) null else target.id,
                 allowSteer = false,
                 assistant = assistant,
@@ -217,16 +219,16 @@ class TurnPipelines(
             val timeline = context.timeline
             val target = timeline[context.targetIndex]
             val fromUser = target.role == ChatRole.User
-            val userIndex = if (fromUser) context.targetIndex else timeline.indexOfFirst {
-                it.id == target.parentId && it.role == ChatRole.User
-            }
+            val userIndex = if (fromUser) context.targetIndex else (context.targetIndex - 1 downTo 0).firstOrNull {
+                timeline[it].role == ChatRole.User
+            } ?: -1
             if (userIndex < 0) {
                 context.listener.onTurnFailed("找不到这条回复对应的原始用户消息，无法重跑流程")
                 return
             }
             val user = timeline[userIndex]
             val previousReply = if (fromUser) {
-                timeline.getOrNull(userIndex + 1)?.takeIf { it.parentId == user.id && it.role == ChatRole.Assistant }
+                timeline.getOrNull(userIndex + 1)?.takeIf { it.role == ChatRole.Assistant }
             } else target
             val send = TurnRequest.Send(
                 sessionId = request.sessionId,

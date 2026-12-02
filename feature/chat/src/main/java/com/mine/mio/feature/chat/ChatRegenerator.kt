@@ -27,7 +27,7 @@ internal class ChatRegenerator(
         val replace = target.takeIf { it.role == ChatRole.Assistant }
         writer.register(LiveGeneration(
             replyId, sid, assistantId = selection.currentAssistantId.value,
-            replacedId = replace?.id, swipeGroupId = replace?.let { it.swipeGroupId ?: it.id },
+            replacedId = replace?.id, slotId = replace?.let { it.slotId ?: it.id },
             modelId = selection.currentModelId.value.ifBlank { null },
         ))
         scope.launch {

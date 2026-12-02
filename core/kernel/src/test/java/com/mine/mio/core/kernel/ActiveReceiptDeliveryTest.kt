@@ -102,11 +102,11 @@ class ActiveReceiptDeliveryTest {
     @Test
     fun `重生成助手版本的回执挂到新版本 新段终稿只挂回执`() = runTest {
         val stack = buildTurnStack(backgroundScope, listOf(tools("a"), answer()))
-        val user = ChatMessage("u", ChatRole.User, listOf(ChatMessagePart.Text("原问题")))
-        val old = ChatMessage("old", ChatRole.Assistant, listOf(ChatMessagePart.Text("旧版本")), parentId = user.id)
+        val user = ChatMessage("u", ChatRole.User, listOf(ChatMessagePart.Text("原问题")), slotId = "u", slotOrder = 10_000L)
+        val old = ChatMessage("old", ChatRole.Assistant, listOf(ChatMessagePart.Text("旧版本")), slotId = "old", slotOrder = 20_000L)
         stack.messages.rows += listOf(user, old)
         stack.presenter.onRegenerate = { msg ->
-            stack.messages.regenerate(msg.parentOrTarget, msg.replyId, msg.parts, null, null, null, null, 0, 0)
+            stack.messages.regenerate(msg.targetId!!, msg.replyId, msg.parts, null, null, null, null, 0, 0)
         }
         val regenerate = TurnRequest.Regenerate("s1", old.id, replyId = "new", assistantId = "a1",
             promptHistory = listOf(user), context = RunContext.user("s1"))
@@ -116,13 +116,12 @@ class ActiveReceiptDeliveryTest {
 
         assertEquals(1, stack.kernel.runs().size)
         val replaced = stack.presenter.persistRegenerates.single()
-        assertEquals(old.id, replaced.parentOrTarget)
+        assertEquals(old.id, replaced.targetId)
         assertEquals("new", replaced.replyId)
         val receipt = stack.messages.rows.single { stack.messages.userSources[it.id] == "subagent" }
-        assertEquals("new", receipt.parentId)
-        assertEquals(receipt.id, stack.presenter.persistReplies.single().parentOrTarget)
+        assertTrue(receipt.slotOrder > stack.messages.rows.single { it.id == "new" }.slotOrder)
+        assertEquals(1, stack.presenter.persistReplies.size)
         assertEquals(listOf("结果 1"), stack.stream.requests[1].messages.last().texts)
-        assertEquals(old, stack.messages.rows.single { it.id == old.id })
     }
 
     @Test
