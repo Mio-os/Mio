@@ -223,6 +223,12 @@ fun sharedAgentRuntimeModule(
             pipelineRegistry = get(), harnessContext = get(),
         )
     }
+    single<com.mine.mio.core.domain.workspace.WorkspaceHookLoader> {
+        com.mine.mio.core.workenv.WorkEnvWorkspaceHookLoader(
+            engine = get(),
+            trustStore = getOrNull(),
+        )
+    }
     single {
         val koin = getKoin()
         get<AgentRuntimeFactory>().create(
@@ -242,6 +248,7 @@ fun sharedAgentRuntimeModule(
                         koin.getOrNull<com.mine.mio.core.domain.harness.HarnessContext>()
                             ?.serviceOrNull(com.mine.mio.core.agent.runtime.StepCompactionPolicy.SERVICE_KEY)
                     },
+                    workspaceHookLoader = koin.getOrNull(),
                 )
             },
             subagent = { koin.get() },

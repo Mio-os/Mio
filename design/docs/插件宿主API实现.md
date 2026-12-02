@@ -93,3 +93,18 @@ QQ 被动回复受平台配额约束：当前普通单聊同一 `msg_id` 最多 
   - **会话级**：`session.event` / `session.startup` / `session.resume` / `session.compact` / `session.delete`（返回需注入/压缩后重注入的上下文片段或执行清理）。
 - **审计与全端投影**：每次钩子执行的 `HookExecutionRecord`（钩子 ID、事件、耗时、动作与摘要）同步写入 `SessionRecorder` 并经 `KernelEvent.HookExecuted` → `ServerEvent.HookExecuted` SSE 实时投影到所有客户端。
 - **生命周期与隔离**：`PluginAgentHookBridge` 在 Android（`PluginRuntimeModule` + `MioApp`）与服务端（`core:assembly` `SharedPluginRuntimeModule`）同步监听插件启停、升级、卸载与配置变更并自动注册/注销句柄；所有回调在隔离 V8/Node 沙箱中执行并严格继承该插件声明的 `mio.*` 权限白名单，非 `tool.before(onError="deny")` 的脚本异常均隔离记账并回落放行，不拖垮主对话。
+- **官方多路并行编排样例**：`design/插件样例/parallel_review/`（打包产物 `parallel_review.zip`），演示 `attachment = "opt_in"` 按需挂载、`turn.before` 内 `Promise.all([mio.llm.complete, mio.agent.runTask])` 并发提取与 `mio.turn.reportActivity` 实时进度投影，以及 `turn.after` 回复质量审校，全端（Android / Linux / Windows）通跑。
+
+---
+
+## 6. 跨平台工作区命令钩子（`.mio/hooks.json`）与零信任门
+
+- **定位与三端同源执行**（[WorkspaceHooks.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/workspace/WorkspaceHooks.kt)、[WorkspaceHookAdapters.kt](../../core/domain/src/main/java/com/mine/mio/core/domain/workspace/WorkspaceHookAdapters.kt)、[WorkEnvWorkspaceHookLoader.kt](../../core/workenv/src/main/java/com/mine/mio/core/workenv/WorkEnvWorkspaceHookLoader.kt)）：
+  - 与 JS 插件互补：项目目录内可放置轻量声明式 `.mio/hooks.json`，把本地脚本/CLI（如危险命令拦截、自动 lint/fmt、停机前跑单测）挂到 Agent 生命周期节点（支持 `turn.before`/`turn.stopping`/`turn.after`/`turn.committed`/`turn.error`/`step.before`/`step.after`/`request.before`/`request.after`/`tool.before`/`tool.after`/`tool.error`/`compact.before`/`compact.error`/`permission.request` 共 15 个事件）。
+  - 统一复用 `WorkEnvEngine.shellRouter`：默认 `target = "native"` 在三端直跑原生 Shell（Android `/system/bin/sh`、Linux `bash`/`sh`、Windows `pwsh`/`powershell`/`cmd`），不强制依赖 proot；可选 `target = "container"` 在 Android 上显式进入该工作区的 proot 容器，Linux/Windows 宿主机自动回落原生。
+- **动态切换工作区隔离与零信任门**：
+  - 针对 Mio 会话可随时切换工作区或 `workspaceCwd` 的特性，命令钩子不绑定到会话，而是由 `ChatGenerationRunner` 在每轮开跑前按当下 `WorkspaceRun` 动态装入 `HookScope.Run(runId)`，执行前复核 `workspace.files.isCurrent()`，并在外层 `finally` 中 `clearScope(HookScope.Run(runId))` 保证零残留。
+  - 加载前强制经过 `WorkspaceTrustStore`（按 `"${workenvId}:${cwd}"` + `.mio/hooks.json` + 内容 SHA-256 登记 `assetType = "HOOKS"`）：首次发现或文件发生任何篡改自动置为 `PENDING` 阻断执行并下发 `<system-reminder>` 提示，需用户通过 `/trust allow <id>` 放行或 `/trust deny <id>` 拒绝。
+- **输入输出协议**：
+  - 宿主通过 `stdin` 传入当次事件 JSON 载荷，并注入 `MIO_HOOK_EVENT`/`MIO_HOOK_SESSION_ID`/`MIO_HOOK_RUN_ID`/`MIO_HOOK_CWD`/`MIO_HOOK_WORKSPACE_ID`（工具钩子额外带 `MIO_TOOL_NAME`）。
+  - `exit = 0`：标准输出末行为严格 JSON 对象时按对应决策解析（如 `deny`/`allow`/`modify`/`continue`/`append`/`replace`/`additionalContexts`），否则纯文本输出自动作为上下文注入；`exit = 2`：强拦截（阻断工具、短路本轮或要求 `turn.stopping` 续跑）；其余非零退出码或超时按 `onError = "allow" | "deny"` 处置。

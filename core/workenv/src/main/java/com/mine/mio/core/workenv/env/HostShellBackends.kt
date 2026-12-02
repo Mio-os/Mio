@@ -39,6 +39,8 @@ class ProotShellBackend(
             timeoutMs = request.timeoutMs,
             external = request.externalDir,
             project = request.workspaceDir,
+            stdin = request.stdin,
+            extraEnv = request.extraEnv,
         )
 
     override fun shutdown() = executor.shutdown()
@@ -77,9 +79,10 @@ class AndroidNativeShellBackend(
             runInterruptible {
                 OneShotRunner.run(
                     argv = spec.argv,
-                    env = spec.env,
+                    env = spec.env + request.extraEnv,
                     timeoutMs = request.timeoutMs,
                     workingDirectory = spec.workingDirectory,
+                    stdin = request.stdin,
                 )
             }
         } catch (e: CancellationException) {
@@ -149,9 +152,10 @@ class LinuxHostShellBackend(
             runInterruptible {
                 OneShotRunner.run(
                     argv = spec.argv,
-                    env = spec.env,
+                    env = spec.env + request.extraEnv,
                     timeoutMs = request.timeoutMs,
                     workingDirectory = spec.workingDirectory,
+                    stdin = request.stdin,
                 )
             }
         } catch (e: CancellationException) {
@@ -222,9 +226,10 @@ class WindowsHostShellBackend(
             runInterruptible {
                 OneShotRunner.run(
                     argv = spec.argv,
-                    env = spec.env,
+                    env = spec.env + request.extraEnv,
                     timeoutMs = request.timeoutMs,
                     workingDirectory = spec.workingDirectory,
+                    stdin = request.stdin,
                 )
             }
         } catch (e: CancellationException) {

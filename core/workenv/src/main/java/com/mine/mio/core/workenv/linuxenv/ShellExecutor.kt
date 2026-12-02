@@ -68,8 +68,10 @@ class ShellExecutor(
         timeoutMs: Long,
         external: File?,
         project: File,
+        stdin: String? = null,
+        extraEnv: Map<String, String> = emptyMap(),
     ): ShellResult = withContext(Dispatchers.IO) {
-        runOneShot(prepare(envId, cwd, external, project), command, timeoutMs)
+        runOneShot(prepare(envId, cwd, external, project), command, timeoutMs, stdin, extraEnv)
     }
 
     fun shutdown() = Unit
@@ -125,13 +127,20 @@ class ShellExecutor(
     }
 
     // 单发执行（保留供直接 executeAuthorized 调用）；阻塞叶子包 runInterruptible
-    private suspend fun runOneShot(prep: Prep, command: String, timeoutMs: Long): ShellResult {
+    private suspend fun runOneShot(
+        prep: Prep,
+        command: String,
+        timeoutMs: Long,
+        stdin: String? = null,
+        extraEnv: Map<String, String> = emptyMap(),
+    ): ShellResult {
         val started = System.currentTimeMillis()
         val outcome = runInterruptible {
             OneShotRunner.run(
                 argv = argv(prep, ProotCommand.oneshotTail(prep.cwd, command)),
-                env = env(prep),
+                env = env(prep) + extraEnv,
                 timeoutMs = timeoutMs,
+                stdin = stdin,
             )
         }
         return ShellResult(

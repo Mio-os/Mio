@@ -74,6 +74,8 @@ data class ShellExecRequest(
     val skillsDir: File?,
     val allowHostDirect: Boolean = false,
     val target: ShellTarget = ShellTarget.AUTO,
+    val stdin: String? = null,
+    val extraEnv: Map<String, String> = emptyMap(),
 )
 
 interface ShellBackend {

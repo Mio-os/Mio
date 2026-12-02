@@ -216,7 +216,7 @@ object BuiltinSlashCommands {
 
     private fun trustCommand(store: com.mine.mio.core.domain.workspace.WorkspaceTrustStore) = SlashCommand(
         name = "trust",
-        description = "查看或管理工作区自带技能的零信任审批（/trust [list|allow <id>|deny <id>|reset]）",
+        description = "查看或管理工作区零信任审批（技能 / .mio/hooks.json 命令钩子）（/trust [list|allow <id>|deny <id>|reset]）",
         usage = "/trust [list|allow <id>|deny <id>|reset]",
         source = SlashCommandSource.BUILTIN,
         ownerId = OWNER_ID,
@@ -226,12 +226,12 @@ object BuiltinSlashCommands {
             when (sub) {
                 "list" -> {
                     val items = store.listAll()
-                    if (items.isEmpty()) SlashCommandResult.Reply("暂无工作区技能信任记录。")
+                    if (items.isEmpty()) SlashCommandResult.Reply("暂无工作区零信任记录。")
                     else SlashCommandResult.Reply(
                         buildString {
-                            appendLine("### 工作区技能零信任列表（共 ${items.size} 条）")
+                            appendLine("### 工作区零信任列表（共 ${items.size} 条）")
                             items.forEach { e ->
-                                appendLine("- `${e.id}` [${e.state.name}] `${e.relativePath}` (sha256: `${e.sha256.take(10)}`)")
+                                appendLine("- `${e.id}` [${e.assetType}/${e.state.name}] `${e.relativePath}` @ `${e.workspaceRoot}` (sha256: `${e.sha256.take(10)}`)")
                             }
                             append("用法：`/trust allow <id>` 放行，`/trust deny <id>` 拒绝。")
                         },
