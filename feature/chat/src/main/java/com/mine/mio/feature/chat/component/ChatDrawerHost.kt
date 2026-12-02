@@ -45,21 +45,23 @@ internal fun ChatDrawerHost(
             )
         },
     ) {
-        Box(
+        // 关闭挤压模式时不挂载 graphicsLayer，避免整屏内容常驻额外合成层。
+        val contentModifier = if (pushSidebar) {
             Modifier.graphicsLayer {
-                if (pushSidebar) {
-                    val offset = drawerState.currentOffset
-                    // 锚点未就绪时 offset 为 NaN；宽度未测得前也不变换
-                    if (!offset.isNaN() && drawerWidthPx > 0f) {
-                        // 归一为 0..1 进度
-                        val progress = (1f + offset / drawerWidthPx).coerceIn(0f, 1f)
-                        scaleX = 1f - pushContentScaleDrop * progress
-                        scaleY = 1f - pushContentScaleDrop * progress
-                        translationX = drawerWidthPx * progress
-                    }
+                val offset = drawerState.currentOffset
+                // 锚点未就绪时 offset 为 NaN；宽度未测得前也不变换
+                if (!offset.isNaN() && drawerWidthPx > 0f) {
+                    // 归一为 0..1 进度
+                    val progress = (1f + offset / drawerWidthPx).coerceIn(0f, 1f)
+                    scaleX = 1f - pushContentScaleDrop * progress
+                    scaleY = 1f - pushContentScaleDrop * progress
+                    translationX = drawerWidthPx * progress
                 }
-            },
-        ) {
+            }
+        } else {
+            Modifier
+        }
+        Box(contentModifier) {
             content()
         }
     }

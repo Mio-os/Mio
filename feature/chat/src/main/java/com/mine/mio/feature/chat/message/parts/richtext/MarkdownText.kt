@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
+import com.mine.mio.core.contentui.component.ReportExpansionReady
 import com.mine.mio.core.contentui.render.StableMarkdownBlockContent
 import com.mine.mio.core.contentui.render.PlainContentText
 import com.mine.mio.core.contentui.render.MarkdownArtifact
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import com.mine.mio.feature.chat.message.LocalBodyPaging
+import com.mine.mio.feature.chat.message.LocalContentDocumentKey
 import com.mine.mio.feature.chat.message.LocalReadBodySlice
 import com.mine.mio.feature.chat.message.LocalReadOrdinal
 import com.mine.mio.feature.chat.message.LocalReadPart
@@ -76,6 +78,10 @@ fun MarkdownText(
                 val prepared = slice?.artifact ?: LocalPreparedMarkdown.current?.artifact(part?.part, content, latexEnabled)
                 val contentState = rememberChatMarkdownContent(content, latexEnabled, bodyStreaming, part, prepared)
                 val artifact = contentState.committed?.value
+                ReportExpansionReady(
+                    identity = LocalContentDocumentKey.current ?: part ?: "markdown",
+                    ready = artifact != null || contentState.failure != null,
+                )
                 if (artifact == null) {
                     if (slice == null || slice.range.first == 0) {
                         Text(text = androidx.compose.ui.res.stringResource(if (contentState.failure == null) com.mine.mio.core.contentui.R.string.content_loading

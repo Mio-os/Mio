@@ -2,7 +2,6 @@ package com.mine.mio.core.runtime
 
 import com.mine.mio.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.mio.core.agent.orchestrate.ContextBudgetImpl
-import com.mine.mio.core.agent.orchestrate.RunInterventionTurnHook
 import com.mine.mio.core.agent.orchestrate.SessionTaskResolverImpl
 import com.mine.mio.core.agent.orchestrate.TurnModeRegistry
 import com.mine.mio.core.domain.automation.RoundAutomation
@@ -229,7 +228,7 @@ class AgentRuntimeFactoryTest {
         dispatchTool: suspend (String, TurnIdentity) -> ToolResultContent = { name, _ -> error("Unexpected tool $name") },
     ) {
         val sessions = FakeSessions().apply { rows["s"] = ChatSession("s", "Test", "a", modelId = "m") }
-        private val assistants = FakeAssistants().apply { rows["a"] = Assistant("a", "Test", "", "m") }
+        val assistants = FakeAssistants().apply { rows["a"] = Assistant("a", "Test", "", "m") }
         val models = FakeModels().apply { rows["m"] = ModelInfo(id = "m", wireId = "test", name = "Test", providerId = "p") }
         private val providers = FakeProviders().apply { rows["p"] = Provider(id = "p", name = "Test", type = ProviderType.OpenAI) }
         val messages = FakeMessages()
@@ -268,14 +267,6 @@ class AgentRuntimeFactoryTest {
         private val descRepo = FakeDescRepo()
         private val mcpRepo = FakeMcpRepo()
         private val reveals = ToolRevealRegistry()
-
-        init {
-            registry.registerTurnHook(
-                RunInterventionTurnHook(
-                    models, providers, stream, catalog, dispatcher, descRepo, mcpRepo, reveals, assembler,
-                ),
-            )
-        }
 
         val runtime = AgentRuntimeFactory(
             sessions, assistants, messages, models, port { method, args ->

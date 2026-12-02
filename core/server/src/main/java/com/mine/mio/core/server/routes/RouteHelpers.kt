@@ -54,6 +54,7 @@ internal fun AgentLiveView.toDto(): LiveViewDto = LiveViewDto(
     runId = runId,
     output = output?.name,
     awaitingConfirmation = awaitingConfirmation,
+    activity = activity?.let { com.mine.mio.core.server.api.ActivityDto(it.hookId, it.stage, it.label) },
 )
 
 internal fun AgentRunView.toDto(): RunViewDto = RunViewDto(

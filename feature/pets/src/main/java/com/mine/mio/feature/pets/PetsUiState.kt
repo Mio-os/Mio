@@ -5,14 +5,14 @@ import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.PetBinding
 import com.mine.mio.core.model.PetSettings
-import com.mine.mio.feature.pets.model.PetModelEntry
+import com.mine.mio.core.pets.pack.PetPackEntry
 
 internal data class PetsCatalog(
     val settings: PetSettings = PetSettings(),
     val assistants: List<Assistant> = emptyList(),
     val sessions: List<ChatSession> = emptyList(),
     val loaded: Boolean = false,
-    val models: List<PetModelEntry> = emptyList(),
+    val models: List<PetPackEntry> = emptyList(),
 ) {
     val assistant get() = assistants.firstOrNull { it.id == settings.binding?.assistantId }
     val session get() = sessions.firstOrNull {
@@ -25,6 +25,12 @@ internal data class PetsCatalog(
 internal data class PetSubmission(val binding: PetBinding, val runId: String, val queued: Boolean)
 
 internal data class PetVoiceDraft(val binding: PetBinding, val text: String)
+
+internal data class PetOutcomeNotice(
+    val runId: String,
+    val success: Boolean,
+    val summary: String?,
+)
 
 internal data class PetsControls(
     val drafts: Map<PetBinding, String> = emptyMap(),

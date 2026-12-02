@@ -50,14 +50,25 @@ fun CenteredScrollableBox(
 }
 
 // 列表空态占位唯一标准：灰字提示，盒内双轴居中；
-// 「双轴居中」由调用方给的定高 modifier（fillMaxSize / weight）达成，同时接入垂直嵌套滚动以支持推收大标题。
+// scrollable=true 时走 CenteredScrollableBox（定高页接入垂直嵌套滚动以推收大标题）；
+// 弹窗/菜单内等已有滚动或固有尺寸测量上下文传 scrollable=false，避开 BoxWithConstraints（SubcomposeLayout）。
 @Composable
 fun EmptyStateHint(
     text: String,
     modifier: Modifier = Modifier,
+    scrollable: Boolean = true,
 ) {
-    CenteredScrollableBox(modifier = modifier) {
-        EmptyStateHintText(text)
+    if (scrollable) {
+        CenteredScrollableBox(modifier = modifier) {
+            EmptyStateHintText(text)
+        }
+    } else {
+        Box(
+            modifier = modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            EmptyStateHintText(text)
+        }
     }
 }
 

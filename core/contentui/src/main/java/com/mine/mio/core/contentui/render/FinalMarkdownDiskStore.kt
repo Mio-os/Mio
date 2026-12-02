@@ -31,7 +31,8 @@ data class FinalMarkdownKey(val session: String, val digest: String) {
 
 data class MarkdownDiskUsage(val bytes: Long, val sessionBytes: Long, val charged: Long, val peakCharged: Long)
 
-// Filenames are the index. The store serializes admission, staging and promotion under one lock.
+// Filenames are the index. The store serializes admission, staging and promotion under one lock,
+// keeping a lazy in-memory LRU size index to avoid scanning up to 2,048 files per write or mutating mtime on read.
 class FinalMarkdownDiskStore(
     private val dir: File,
     private val budget: Long = FinalMarkdownDiskBudget,
@@ -40,23 +41,50 @@ class FinalMarkdownDiskStore(
     private var peakCharged = 0L
     private var preferredSession: String? = null
     private val indexReserve = MarkdownIndexReserve.coerceAtMost(budget / 16)
+    // fileName -> charged bytes, accessOrder=true (oldest first)
+    private var index: LinkedHashMap<String, Long>? = null
+    private var indexedCharged = 0L
 
     private fun charge(length: Long): Long = ((length + blockSize - 1) / blockSize) * blockSize
 
+    private fun ensureIndex(): LinkedHashMap<String, Long> {
+        index?.let { return it }
+        val map = LinkedHashMap<String, Long>(64, 0.75f, true)
+        var charged = 0L
+        val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".mdpack") }.orEmpty()
+        for (file in files.sortedBy(File::lastModified)) {
+            val c = charge(file.length())
+            map[file.name] = c
+            charged += c
+        }
+        indexedCharged = charged
+        index = map
+        return map
+    }
+
     @Synchronized
-    fun contains(key: FinalMarkdownKey): Boolean = File(dir, key.fileName).isFile
+    fun contains(key: FinalMarkdownKey): Boolean {
+        val loaded = index
+        return if (loaded != null) key.fileName in loaded else File(dir, key.fileName).isFile
+    }
 
     @Synchronized
     fun invalidate(key: FinalMarkdownKey) {
         File(dir, key.fileName).delete()
+        index?.remove(key.fileName)?.let { indexedCharged -= it }
     }
 
     @Synchronized
     fun read(key: FinalMarkdownKey): ByteArray? {
         val file = File(dir, key.fileName)
         return try {
-            if (!file.isFile || file.length() !in 1..budget) return null
-            file.readBytes().also { file.setLastModified(System.currentTimeMillis()) }
+            if (!file.isFile || file.length() !in 1..budget) {
+                index?.remove(key.fileName)?.let { indexedCharged -= it }
+                return null
+            }
+            // Touch in-memory LRU order without mutating filesystem mtime on pure reads.
+            index?.get(key.fileName)
+            file.readBytes()
         } catch (_: IOException) {
             null
         }
@@ -75,24 +103,31 @@ class FinalMarkdownDiskStore(
         val staging = File(dir, "pending.tmp")
         try {
             if (staging.exists() && !staging.delete()) return false
-            val files = dir.listFiles()?.filter(File::isFile) ?: return false
-            var occupied = indexReserve + files.sumOf { charge(it.length()) }
-            var count = files.size
+            val map = ensureIndex()
+            var occupied = indexReserve + indexedCharged
             peakCharged = maxOf(peakCharged, occupied)
-            if (occupied + newCharge > budget || count >= MaxFiles) {
-                val victims = files.filter { it.name.endsWith(".mdpack") }.sortedWith(
-                    compareBy<File> { preferredSession?.let { session -> it.name.startsWith("$session-") } == true }
-                        .thenBy(File::lastModified),
-                )
-                for (file in victims) {
-                    val size = charge(file.length())
-                    if (file.delete()) {
-                        occupied -= size
-                        count--
-                        if (occupied + newCharge <= budget && count < MaxFiles) break
+            val replacing = key.fileName in map
+            if (occupied + newCharge > budget || (!replacing && map.size >= MaxFiles)) {
+                val victims = buildList(map.size) {
+                    val pref = preferredSession?.let { "$it-" }
+                    if (pref != null) {
+                        for (name in map.keys) if (!name.startsWith(pref)) add(name)
+                        for (name in map.keys) if (name.startsWith(pref)) add(name)
+                    } else {
+                        addAll(map.keys)
                     }
                 }
-                if (occupied + newCharge > budget || count >= MaxFiles) return false
+                for (name in victims) {
+                    val size = map[name] ?: continue
+                    val file = File(dir, name)
+                    if (file.delete() || !file.exists()) {
+                        map.remove(name)
+                        indexedCharged -= size
+                        occupied -= size
+                        if (occupied + newCharge <= budget && (key.fileName in map || map.size < MaxFiles)) break
+                    }
+                }
+                if (occupied + newCharge > budget || (key.fileName !in map && map.size >= MaxFiles)) return false
             }
             staging.writeBytes(bytes)
             peakCharged = maxOf(peakCharged, occupied + newCharge)
@@ -101,6 +136,9 @@ class FinalMarkdownDiskStore(
             } catch (_: AtomicMoveNotSupportedException) {
                 Files.move(staging.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
+            map.remove(key.fileName)?.let { indexedCharged -= it }
+            map[key.fileName] = newCharge
+            indexedCharged += newCharge
             return true
         } catch (_: IOException) {
             return false

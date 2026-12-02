@@ -24,22 +24,15 @@ class SkillFileEditViewModel(
 
     fun load(skillName: String, relPath: String) {
         val name = relPath.substringAfterLast('/')
-        _uiState.update {
-            it.copy(
-                loading = true,
-                errorText = null,
-                document = null,
-                title = name,
-                relPath = relPath,
-                dirty = false,
-            )
-        }
+        _uiState.update { it.copy(loading = true) }
         viewModelScope.launch {
             val text = repo.readText(skillName, relPath)
             if (text == null) {
                 _uiState.update {
                     it.copy(
                         loading = false,
+                        document = null,
+                        dirty = false,
                         title = name,
                         relPath = relPath,
                         errorText = repo.errorMessage ?: "文件不存在",

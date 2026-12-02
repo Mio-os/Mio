@@ -12,10 +12,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.mine.mio.core.contentui.rememberStablePrepared
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
@@ -47,9 +47,12 @@ internal fun ComfyImageTaskCard(receipt: String, showImage: Boolean = true) {
     val scope = rememberCoroutineScope()
     val ref = job.image?.takeIf { showImage }
     val media = koinInject<MediaRepository>()
-    val preview by produceState<String?>(null, ref) {
-        value = ref?.let { media.previewUrl(it) }
-    }
+    val preview = rememberStablePrepared<String>(
+        ownerKey = id,
+        ref,
+        enabled = ref != null,
+        prepare = { ref?.let { media.previewUrl(it) } },
+    )
     var open by remember(ref) { mutableStateOf(false) }
 
     ComfyImageTaskContent(

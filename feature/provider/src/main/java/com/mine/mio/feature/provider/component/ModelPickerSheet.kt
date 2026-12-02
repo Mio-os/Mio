@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -29,7 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.mine.mio.core.designsystem.component.CenteredLoadingIndicator
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.LoadableContent
 import com.mine.mio.core.designsystem.component.ModelCard
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -139,37 +140,40 @@ private fun ModelPickerList(
     onToggle: (ModelInfo, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val filtered = remember(available, query) {
+    val keyedFiltered = remember(available, query) {
         val q = query.trim()
-        if (q.isEmpty()) {
+        val raw = if (q.isEmpty()) {
             available
         } else {
             available.filter {
                 it.name.contains(q, ignoreCase = true) || it.wireId.contains(q, ignoreCase = true)
             }
         }
+        val seen = HashMap<String, Int>(raw.size)
+        raw.map { model ->
+            val count = (seen[model.wireId] ?: 0) + 1
+            seen[model.wireId] = count
+            (if (count == 1) model.wireId else "${model.wireId}#$count") to model
+        }
     }
     // 最近一次被接受的点击：同一行在窗口内的第二击并入上一次意图
     var lastAccepted by remember { mutableStateOf<Pair<String, Long>?>(null) }
-    if (loading) {
-        Box(
-            modifier = modifier,
-            contentAlignment = Alignment.Center,
-        ) {
-            CircularProgressIndicator()
-        }
-    } else {
+    LoadableContent(
+        loaded = !loading || available.isNotEmpty(),
+        modifier = modifier,
+        placeholder = { CenteredLoadingIndicator(modifier = modifier) },
+    ) {
         LazyColumn(
             verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
             contentPadding = PaddingValues(bottom = Dimens.spacingL),
             modifier = modifier,
         ) {
-            itemsIndexed(filtered, key = { _, it -> it.wireId }) { index, model ->
+            itemsIndexed(keyedFiltered, key = { _, pair -> pair.first }, contentType = { _, _ -> "model" }) { index, (_, model) ->
                 val added = model.wireId in selectedIds
                 ModelCard(
                     model = model,
                     isFirst = index == 0,
-                    isLast = index == filtered.lastIndex,
+                    isLast = index == keyedFiltered.lastIndex,
                     trailing = { ModelPickerActionIcon(added = added) },
                     onClick = {
                         val nowNanos = System.nanoTime()

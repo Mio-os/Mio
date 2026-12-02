@@ -1,6 +1,7 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -87,37 +88,40 @@ private fun ScrollableSettingsBody(
             if (!collapsible) 1f else (scrollState.value / largeTitlePx).coerceIn(0f, 1f)
         }
     }
-    BoxWithConstraints(
+    // layerBackdrop 挂在普通 Box 而非 BoxWithConstraints（SubcomposeLayout）上，避免二次录制冲突
+    Box(
         modifier = modifier
             .fillMaxSize()
             .imePadding(),
     ) {
-        val minScrollableHeight = if (collapsible) {
-            maxHeight + SettingsFloatingLargeTitleHeight
-        } else {
-            maxHeight
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .heightIn(min = minScrollableHeight)
-                .padding(
-                    start = Dimens.pageSideInset,
-                    end = Dimens.pageSideInset,
-                    top = topClearance,
-                    bottom = bottomInset,
-                ),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
-        ) {
-            if (collapsible) {
-                SettingsFloatingLargeTitle(
-                    title = title,
-                    collapseProgress = collapseProgress,
-                    startPadding = ScrollableLargeTitleExtraStart,
-                )
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val minScrollableHeight = if (collapsible) {
+                maxHeight + SettingsFloatingLargeTitleHeight
+            } else {
+                maxHeight
             }
-            content()
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .heightIn(min = minScrollableHeight)
+                    .padding(
+                        start = Dimens.pageSideInset,
+                        end = Dimens.pageSideInset,
+                        top = topClearance,
+                        bottom = bottomInset,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+            ) {
+                if (collapsible) {
+                    SettingsFloatingLargeTitle(
+                        title = title,
+                        collapseProgress = collapseProgress,
+                        startPadding = ScrollableLargeTitleExtraStart,
+                    )
+                }
+                content()
+            }
         }
     }
     return collapseProgress

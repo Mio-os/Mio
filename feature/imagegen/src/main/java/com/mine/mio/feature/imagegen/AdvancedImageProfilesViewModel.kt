@@ -129,7 +129,6 @@ class AdvancedImageProfilesViewModel(private val repository: AdvancedImageProfil
     }
     private fun perform(notifySuccess: Boolean = false, markTesting: Boolean = false, block: suspend () -> String?) {
         if (!working.compareAndSet(false, true)) return
-        operation.value = null
         if (markTesting) _testing.value = true
         viewModelScope.launch {
             try {

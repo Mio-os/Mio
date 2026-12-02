@@ -31,6 +31,7 @@ class PreferenceSettingsDataStore(
     private val keyDateTime = booleanPreferencesKey("date_time")
     private val keyTokenStats = booleanPreferencesKey("token_stats")
     private val keyHttpBody = booleanPreferencesKey("http_body")
+    private val keyLiveUpdateNotification = booleanPreferencesKey("live_update_notification")
 
     private val preferenceMirror = PreferenceMirror(mirrors)
     private val startupMirror = StartupMirror(mirrors)
@@ -53,6 +54,7 @@ class PreferenceSettingsDataStore(
             dateTime = prefs[keyDateTime] ?: true,
             tokenStats = prefs[keyTokenStats] ?: true,
             httpBody = prefs[keyHttpBody] ?: false,
+            liveUpdateNotification = prefs[keyLiveUpdateNotification] ?: true,
         )
     }.onEach { preferenceMirror.write(it) }
 
@@ -88,4 +90,8 @@ class PreferenceSettingsDataStore(
     suspend fun setTokenStats(enabled: Boolean) { store.edit { prefs -> prefs[keyTokenStats] = enabled } }
 
     suspend fun setHttpBody(enabled: Boolean) { store.edit { prefs -> prefs[keyHttpBody] = enabled } }
+
+    suspend fun setLiveUpdateNotification(enabled: Boolean) {
+        store.edit { prefs -> prefs[keyLiveUpdateNotification] = enabled }
+    }
 }

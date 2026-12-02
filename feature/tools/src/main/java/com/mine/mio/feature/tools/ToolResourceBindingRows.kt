@@ -8,7 +8,6 @@ import com.mine.mio.core.designsystem.component.ConfigurationBinding
 import com.mine.mio.core.designsystem.component.CardGroupScope
 import com.mine.mio.core.designsystem.component.configurationBindingItem
 import com.mine.mio.core.model.KnowledgeBase
-import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SessionStorageAccess
 import com.mine.mio.core.model.WorkEnv
@@ -18,18 +17,14 @@ internal fun ToolResourceBindingRows(
     config: SessionConfig,
     knowledgeBases: List<KnowledgeBase>,
     workEnvs: List<WorkEnv>,
-    imageModels: List<ModelInfo>,
     onKnowledge: () -> Unit,
     onWorkspace: () -> Unit,
-    onImageModel: () -> Unit,
     onClearKnowledge: () -> Unit,
     onClearWorkspace: () -> Unit,
-    onClearImageModel: () -> Unit,
     callItems: CardGroupScope.() -> Unit,
     agentItems: CardGroupScope.() -> Unit,
 ) {
     BindingSectionCard(BindingSection.Calls) {
-        imageBindingItem(config, imageModels, onImageModel, onClearImageModel)
         callItems()
     }
     BindingSectionCard(BindingSection.Agent) {
@@ -37,17 +32,6 @@ internal fun ToolResourceBindingRows(
         knowledgeBindingItem(config, knowledgeBases, onKnowledge, onClearKnowledge)
         workspaceBindingItem(config, workEnvs, onWorkspace, onClearWorkspace)
     }
-}
-
-internal fun CardGroupScope.imageBindingItem(
-    config: SessionConfig, models: List<ModelInfo>, onClick: () -> Unit, onClear: () -> Unit,
-) {
-    configurationBindingItem(
-        binding = ConfigurationBinding.ImageModel,
-        value = models.firstOrNull { it.id == config.imageModelId }?.name,
-        onClick = onClick,
-        onClear = onClear.takeIf { config.imageModelId.isNotBlank() },
-    )
 }
 
 internal fun CardGroupScope.knowledgeBindingItem(

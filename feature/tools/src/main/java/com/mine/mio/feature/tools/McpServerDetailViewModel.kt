@@ -212,7 +212,7 @@ class McpServerDetailViewModel(
     fun onAuthorizeClick() {
         val s = _uiState.value
         if (s.serverId.isBlank() || s.url.isBlank() || s.oauthBusy) return
-        _uiState.update { it.copy(oauthBusy = true, oauthError = null) }
+        _uiState.update { it.copy(oauthBusy = true) }
         viewModelScope.launch {
             val server = McpServer(
                 id = s.serverId,

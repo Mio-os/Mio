@@ -100,16 +100,48 @@ private object WorkEnvShellPolicyEvaluator : ToolPolicyEvaluator {
         rememberedPrefixes: Set<String>,
     ): PolicyEvaluation {
         val command = (arguments["command"] as? JsonPrimitive)?.contentOrNull.orEmpty()
+        val target = (arguments["target"] as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase().orEmpty()
+        val privilegeTag = when (target) {
+            "root" -> "root"
+            "adb" -> "adb"
+            else -> null
+        }
         val classified = ShellCommandClassifier.classify(command)
         if (classified.isReadOnly) return PolicyEvaluation(ToolAdmission.ALLOW)
-        if (mode == SessionPermission.PLAN) {
-            return PolicyEvaluation(ToolAdmission.DENY, riskWarning = classified.highRiskReason)
+        val riskPrefix = when (privilegeTag) {
+            "root" -> "Root 特权（uid=0）写操作"
+            "adb" -> "ADB 特权（uid=2000）写操作"
+            else -> null
         }
-        if (classified.coveredBy(rememberedPrefixes)) return PolicyEvaluation(ToolAdmission.ALLOW)
+        val mergedRisk = listOfNotNull(riskPrefix, classified.highRiskReason).joinToString("；").ifBlank { null }
+        if (mode == SessionPermission.PLAN) {
+            return PolicyEvaluation(ToolAdmission.DENY, riskWarning = mergedRisk)
+        }
+        // 特权轨记住前缀独立命名空间（root:<pattern> / adb:<pattern>），防止记住普通原生前缀后误放行特权命令
+        val scopedOption = if (privilegeTag == null) {
+            classified.rememberOption
+        } else {
+            classified.rememberOption?.let { opt ->
+                ApprovalRememberOption(
+                    pattern = "$privilegeTag:${opt.pattern}",
+                    label = "[$privilegeTag] ${opt.label}",
+                )
+            }
+        }
+        val covered = if (privilegeTag == null) {
+            classified.coveredBy(rememberedPrefixes)
+        } else {
+            val tagPrefix = "$privilegeTag:"
+            val scopedRemembered = rememberedPrefixes
+                .mapNotNull { if (it.startsWith(tagPrefix)) it.removePrefix(tagPrefix) else null }
+                .toSet()
+            classified.coveredBy(scopedRemembered)
+        }
+        if (covered) return PolicyEvaluation(ToolAdmission.ALLOW)
         return PolicyEvaluation(
             admission = ToolAdmission.ASK,
-            rememberOption = classified.rememberOption,
-            riskWarning = classified.highRiskReason,
+            rememberOption = scopedOption,
+            riskWarning = mergedRisk,
         )
     }
 }

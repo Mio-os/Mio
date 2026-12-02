@@ -1,5 +1,7 @@
 package com.mine.mio.core.workenv.env
 
+import com.mine.mio.core.model.AndroidPrivilegeStatus
+import com.mine.mio.core.model.AndroidPrivilegeTier
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.WorkEnvFileText
 import com.mine.mio.core.model.WorkEnvKind
@@ -40,17 +42,21 @@ interface EnvironmentRootView {
     fun writeText(relPath: String, content: String, encoding: TextEncoding = TextEncoding.Utf8)
 }
 
-// Shell 执行目标：auto 按平台与安装态自动选择；native 强制宿主机原生；container 强制容器环境
+// Shell 执行目标：auto 按平台与配置默认轨分流；native 应用/宿主机原生；container 容器；adb Shizuku (uid 2000)；root 超级用户 (uid 0)
 enum class ShellTarget(val wire: String) {
     AUTO("auto"),
     NATIVE("native"),
-    CONTAINER("container");
+    CONTAINER("container"),
+    ADB("adb"),
+    ROOT("root");
 
     companion object {
         fun parse(raw: String?): ShellTarget? = when (raw?.trim()?.lowercase()) {
             null, "", "auto" -> AUTO
             "native" -> NATIVE
             "container" -> CONTAINER
+            "adb" -> ADB
+            "root" -> ROOT
             else -> null
         }
     }
@@ -93,6 +99,16 @@ interface HostStorageGateway {
     fun isHostAccessGranted(): Boolean
     fun defaultSharedRoot(): File?
     fun deniedReason(): String
+}
+
+// ⑤ Android 三层特权网关端口（纯 JVM 契约）：由 core:workenv-android 实现并注入
+interface HostPrivilegeGateway {
+    fun configuredTier(): AndroidPrivilegeTier
+    fun defaultShellTrack(): AndroidPrivilegeTier
+    fun effectiveTier(): AndroidPrivilegeTier
+    fun isAdbReady(): Boolean
+    fun isRootReady(): Boolean
+    fun currentStatus(): AndroidPrivilegeStatus
 }
 
 // 当前环境的自描述快照：供工具描述、审批文案与 {{executionEnvironment}} 宏动态消费

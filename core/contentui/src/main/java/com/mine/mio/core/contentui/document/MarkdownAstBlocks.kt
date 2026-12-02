@@ -22,11 +22,12 @@ internal fun buildBlocksFromAst(
     sourceMap: PiecewiseIntervalMap,
     slotPrefix: String,
     depRevision: Long,
+    startSlotOrdinal: Int = 0,
 ): List<DocumentBlock> {
     val children = parent.children
     val out = ArrayList<DocumentBlock>(children.size)
     var i = 0
-    var slotOrdinal = 0
+    var slotOrdinal = startSlotOrdinal
     while (i < children.size) {
         val node = children[i]
         when (node.type) {

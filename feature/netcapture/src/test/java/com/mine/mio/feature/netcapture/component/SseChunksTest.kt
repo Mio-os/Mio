@@ -59,16 +59,43 @@ class SseChunksTest {
 
     @Test
     fun `注释与 id 行不污染载荷但计入块大小`() {
-        val chunks = splitSseChunks(": keep-alive\nid: 7\ndata: x\n\n")
+        val chunks = splitSseChunks(": keep-alive\nid: 7\nretry: 3000\ndata: x\n\n")
         assertEquals(1, chunks.size)
-        assertEquals("x", chunks.single().data)
-        assertTrue(chunks.single().rawChars > "data: x".length)
+        val chunk = chunks.single()
+        assertEquals("x", chunk.data)
+        assertEquals("7", chunk.id)
+        assertEquals("3000", chunk.retry)
+        assertEquals(listOf("keep-alive"), chunk.comments)
+        assertTrue(chunk.rawChars > "data: x".length)
+    }
+
+    @Test
+    fun `完整浏览器语义事件流默认全展开并支持事件与 JSON 节点折叠且稳定 Key`() {
+        val raw = "event: delta\nid: 42\ndata: {\"a\":1,\"b\":[2]}\n\ndata: [DONE]\n\n"
+        val chunks = splitSseChunks(raw)
+        assertEquals(2, chunks.size)
+        assertTrue(chunks[0].jsonData != null)
+        assertTrue(chunks[1].jsonData == null)
+
+        val rows = buildSseStreamRows(chunks)
+        // 所有行 key 唯一且稳定
+        assertEquals(rows.size, rows.map { it.stableKey }.toSet().size)
+        assertTrue(rows.any { it is SseStreamRow.MetaField && it.name == "event" && it.value == "delta" })
+        assertTrue(rows.any { it is SseStreamRow.MetaField && it.name == "id" && it.value == "42" })
+        assertTrue(rows.any { it is SseStreamRow.JsonDataLine })
+        assertTrue(rows.any { it is SseStreamRow.RawDataLine && it.text == "[DONE]" })
+
+        // 折叠第 1 条事件后仅保留其 header，第 2 条事件的 key 不漂移
+        val collapsed = buildSseStreamRows(chunks, collapsedEvents = setOf(1))
+        assertEquals("ev:1:hdr", collapsed[0].stableKey)
+        assertEquals("ev:2:hdr", collapsed[1].stableKey)
+        assertEquals("ev:2:raw:0", collapsed[2].stableKey)
     }
 
     @Test
     fun `体积格式化按 B KB MB 递进`() {
         assertEquals("512 B", formatByteSize(512))
         assertEquals("1.5 KB", formatByteSize(1536))
-        assertEquals("2.0 MB", formatByteSize(2L * 1024 * 1024))
+        assertEquals("2 MB", formatByteSize(2L * 1024 * 1024))
     }
 }

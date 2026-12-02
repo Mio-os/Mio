@@ -27,6 +27,7 @@ import com.mine.mio.core.domain.repository.*
 import com.mine.mio.core.domain.session.*
 import com.mine.mio.core.domain.tool.*
 import com.mine.mio.core.domain.workspace.WorkspaceRebinder
+import com.mine.mio.core.domain.workspace.WorkspaceSourcesInspector
 import com.mine.mio.core.knowledge.db.KnowledgeDatabase
 import com.mine.mio.core.knowledge.di.knowledgeJvmModule
 import com.mine.mio.core.memory.db.MemoryDatabase
@@ -100,7 +101,7 @@ class LocalBackendIsolationGateTest {
                 "AutomationOrchestrator" to koin.get<AutomationOrchestrator>(),
                 "TimeTriggerEngine" to koin.get<TimeTriggerEngine>(),
                 "RoundAutomation" to koin.get<RoundAutomation>(),
-                "ToolCatalog" to koin.get<ToolCatalog>().also { it.all() },
+                "ToolCatalog(local)" to koin.get<ToolCatalog>(local).also { it.all() },
                 "ToolDispatcher" to koin.get<ToolDispatcher>(),
                 "SessionPermissions(local)" to koin.get<SessionPermissions>(local),
                 "ChatPromptAssembler" to koin.get<ChatPromptAssembler>(),
@@ -109,8 +110,12 @@ class LocalBackendIsolationGateTest {
                 "SlashCommandRegistry" to koin.get<SlashCommandRegistry>(),
                 "SubagentTurnRunner" to koin.get<SubagentTurnRunner>(),
                 "SubagentSupervisor" to koin.get<SubagentSupervisor>(),
-                "McpToolRegistry" to koin.get<McpToolRegistry>(),
-                "McpOAuthCoordinator" to koin.get<McpOAuthCoordinator>(),
+                "McpToolRegistry(local)" to koin.get<McpToolRegistry>(local),
+                "McpOAuthCoordinator(local)" to koin.get<McpOAuthCoordinator>(local),
+                "BackgroundJobCenter(local)" to koin.get<BackgroundJobCenter>(local),
+                "VercelGateway(local)" to koin.get<VercelGateway>(local),
+                "PermissionEnvironmentSource(local)" to koin.get<PermissionEnvironmentSource>(local),
+                "WorkspaceSourcesInspector(local)" to koin.get<WorkspaceSourcesInspector>(local),
                 "RuntimeSessionSend" to koin.get<RuntimeSessionSend>(),
                 "RuntimeInteractions" to koin.get<RuntimeInteractions>(),
                 "RuntimeAgentCommands" to koin.get<RuntimeAgentCommands>(),
@@ -392,6 +397,15 @@ class LocalBackendIsolationGateTest {
         single<ComfyProfileTest> { poisoned() }
         single<ComfyImageJobs> { poisoned() }
         single<VideoGenerationService> { poisoned() }
+        single<BackgroundJobCenter> { poisoned() }
+        single<UserProfileRepository> { poisoned() }
+        single<SettingsRepository> { poisoned() }
+        single<ToolCatalog> { poisoned() }
+        single<VercelGateway> { poisoned() }
+        single<McpToolRegistry> { poisoned() }
+        single<McpOAuthCoordinator> { poisoned() }
+        single<PermissionEnvironmentSource> { poisoned() }
+        single<WorkspaceSourcesInspector> { poisoned() }
     }
 
     private inline fun <reified T : Any> poisoned(): T {

@@ -73,7 +73,7 @@ class PluginRunFailureDeliveryTest {
     }
 
     private fun api(fixture: Fixture, daemon: PluginDaemonRunner) = PluginHostApiImpl(
-        fixture.sessions, FakeAssistants(), fixture.messages, fixture.models, fixture.runtime,
+        fixture.sessions, fixture.assistants, fixture.messages, fixture.models, fixture.runtime,
         onRunSubmitted = daemon::registerPluginRun,
         onRunSubmitFailed = daemon::unregisterPluginRun,
     )

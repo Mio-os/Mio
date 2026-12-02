@@ -8,7 +8,7 @@ internal data class PetAnchor(val pet: IntRect, val safe: IntRect, val displayBo
         safe.copy(bottom = (displayBottom - imeBottom).coerceIn(safe.top + 1, safe.bottom))
 }
 
-internal enum class PetShortcut { Input, Voice, Tasks, Stop }
+internal enum class PetShortcut { Input, Voice, Actions, Stop }
 
 internal fun petStatusPosition(anchor: PetAnchor, size: IntSize, gap: Int): IntRect {
     val area = anchor.safe
@@ -16,6 +16,21 @@ internal fun petStatusPosition(anchor: PetAnchor, size: IntSize, gap: Int): IntR
     val height = size.height.coerceIn(1, area.height)
     val left = (anchor.pet.left + (anchor.pet.width - width) / 2).coerceIn(area.left, area.right - width)
     val top = (anchor.pet.top - gap - height).coerceIn(area.top, area.bottom - height)
+    return rect(left, top, width, height)
+}
+
+/** 快捷图标胶囊条位置：优先贴在桌宠正下方居中（与上方气泡错开），底部不够再翻到正上方。 */
+internal fun petActionBarPosition(anchor: IntRect, area: IntRect, size: IntSize, gap: Int): IntRect {
+    val width = size.width.coerceIn(1, area.width.coerceAtLeast(1))
+    val height = size.height.coerceIn(1, area.height.coerceAtLeast(1))
+    val left = (anchor.left + (anchor.width - width) / 2).coerceIn(area.left, area.right - width)
+    val belowTop = anchor.bottom + gap
+    val aboveTop = anchor.top - gap - height
+    val top = when {
+        belowTop + height <= area.bottom -> belowTop
+        aboveTop >= area.top -> aboveTop
+        else -> belowTop.coerceIn(area.top, area.bottom - height)
+    }
     return rect(left, top, width, height)
 }
 
@@ -63,35 +78,6 @@ internal fun petPanelPosition(anchor: IntRect, area: IntRect, size: IntSize, gap
     }
     val x = if (side.after) anchor.right + gap else anchor.left - gap - width
     return rect(x.coerceIn(area.left, area.right - width), centeredY, width, height)
-}
-
-internal fun petShortcutPositions(
-    anchor: IntRect, area: IntRect, desired: IntSize, gap: Int, bow: Int,
-): List<IntRect> {
-    val count = PetShortcut.entries.size
-    val side = preferredHorizontalSpace(anchor, area)
-    val width = desired.width.coerceAtMost(area.width)
-    val height = desired.height
-    val stackHeight = count * height + (count - 1) * gap
-    if (stackHeight <= area.height && side.space >= width + gap) {
-        val top = (anchor.top + (anchor.height - stackHeight) / 2).coerceIn(area.top, area.bottom - stackHeight)
-        val inward = bow.takeIf { side.space >= width + gap + it } ?: 0
-        return PetShortcut.entries.mapIndexed { index, _ ->
-            val offset = if (index == 0 || index == count - 1) 0 else inward
-            val x = if (side.after) anchor.right + gap + offset else anchor.left - gap - offset - width
-            rect(x, top + index * (height + gap), width, height)
-        }
-    }
-    val columns = if (stackHeight <= area.height) 1 else 2
-    val rows = (count + columns - 1) / columns
-    val cellWidth = width.coerceAtMost(((area.width - (columns - 1) * gap) / columns).coerceAtLeast(1))
-    val cellHeight = height.coerceAtMost(((area.height - (rows - 1) * gap) / rows).coerceAtLeast(1))
-    val size = IntSize(columns * cellWidth + (columns - 1) * gap, rows * cellHeight + (rows - 1) * gap)
-    val block = petPanelPosition(anchor, area, size, gap)
-    return PetShortcut.entries.mapIndexed { index, _ ->
-        rect(block.left + index % columns * (cellWidth + gap), block.top + index / columns * (cellHeight + gap),
-            cellWidth, cellHeight)
-    }
 }
 
 private data class PetSide(val after: Boolean, val space: Int)

@@ -38,6 +38,11 @@ object InvalidateScopes {
     const val VOICE = "voice"
     const val IMAGE_GEN = "image_gen"
     const val VIDEO_GEN = "video_gen"
+    const val BACKGROUND_JOBS = "background_jobs"
+    const val ACTIVE_AUTOMATIONS = "active_automations"
+    const val USER_PROFILE = "user_profile"
+    const val MCP_RUNTIME = "mcp_runtime"
+    const val TOOL_CATALOG = "tool_catalog"
 }
 
 @Serializable

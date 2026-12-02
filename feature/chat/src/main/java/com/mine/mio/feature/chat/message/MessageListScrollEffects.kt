@@ -11,6 +11,7 @@ import com.mine.mio.feature.chat.component.DepartureRead
 import com.mine.mio.feature.chat.component.LocalHomeChatWindow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -19,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.model.ChatMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.isActive
 
@@ -31,6 +31,14 @@ internal val AttachBandDp = 12.dp
 
 // 贴底容差（px）：位置记忆「贴底哨兵」判据（不是跟随判据）
 private const val BottomTolerancePx = 8
+
+private data class SettledScrollAnchor(
+    val index: Int,
+    val offset: Int,
+    val canScrollForward: Boolean,
+    val itemCount: Int,
+    val atBottomEligible: Boolean,
+)
 
 // 程序滚动统一口：用户手势持有滚动锁时让位（只吞本次），effect 本体被销毁时照常向上抛
 internal suspend fun LazyListState.scrollOrYield(block: suspend LazyListState.() -> Unit) {
@@ -142,16 +150,49 @@ internal fun MessageListScrollEffects(
         onDispose { if (home.onDeparture === reader) home.onDeparture = null }
     }
 
-    // 1. 位置记录：贴底记哨兵，否则记首可见消息 id + 偏移；首帧布局前不记
+    // 1. 位置记录：贴底记哨兵，否则记首可见消息 id + 偏移；首帧布局前不记。
+    // 仅在滚动停稳与离场时抓一次坐标，避免 120Hz 滑动每帧遍历块坐标并反复取消重建去抖协程。
     if (savedScroll != null) {
+        fun snapshotPosition(): SavedScroll? {
+            val layout = listState.layoutInfo
+            return if (!latestHasNewer && !scroll.rowsPending && layout.isAtBottom(latestPadding)) {
+                SavedScroll.Bottom
+            } else {
+                capture()
+            }
+        }
+        val settledInitialized = remember(listState, sid) { BooleanArray(1) }
         LaunchedEffect(listState, sid) {
             snapshotFlow {
-                val layout = listState.layoutInfo
-                if (!latestHasNewer && !scroll.rowsPending && layout.isAtBottom(latestPadding)) SavedScroll.Bottom else capture()
+                val settled = !listState.isScrollInProgress && !scroll.touch.touching && !scroll.userScrolling
+                if (!settled) {
+                    null
+                } else {
+                    SettledScrollAnchor(
+                        index = listState.firstVisibleItemIndex,
+                        offset = listState.firstVisibleItemScrollOffset,
+                        canScrollForward = listState.canScrollForward,
+                        itemCount = listState.layoutInfo.totalItemsCount,
+                        atBottomEligible = !latestHasNewer && !scroll.rowsPending,
+                    )
+                }
             }
                 .filterNotNull()
-                .drop(1)
-                .collect { savedScroll[sid] = it }
+                .collect {
+                    val position = snapshotPosition() ?: return@collect
+                    if (!settledInitialized[0]) {
+                        settledInitialized[0] = true
+                        return@collect
+                    }
+                    savedScroll[sid] = position
+                }
+        }
+        DisposableEffect(savedScroll, listState, sid) {
+            onDispose {
+                if (settledInitialized[0] && !scroll.rowsPending && !scroll.recoveringHome) {
+                    snapshotPosition()?.let { savedScroll[sid] = it }
+                }
+            }
         }
     }
 

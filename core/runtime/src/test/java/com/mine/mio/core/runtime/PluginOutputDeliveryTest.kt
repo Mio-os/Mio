@@ -182,7 +182,7 @@ class PluginOutputDeliveryTest {
     }
 
     private fun api(f: Fixture, daemon: PluginDaemonRunner) = PluginHostApiImpl(
-        f.sessions, FakeAssistants(), f.messages, f.models, f.runtime,
+        f.sessions, f.assistants, f.messages, f.models, f.runtime,
         onRunSubmitted = daemon::registerPluginRun, onRunSubmitFailed = daemon::unregisterPluginRun,
     )
 

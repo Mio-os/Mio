@@ -9,9 +9,20 @@ import kotlin.concurrent.thread
 // ⚠ 类名被 R8 混淆后 ComponentName 反射加载即断链——keep 规则见 consumer-rules.pro。
 class MobileShellService : IMobileShellService.Stub() {
 
-    override fun exec(command: String, timeoutMs: Int): String {
+    override fun exec(command: String, timeoutMs: Int): String = execInDir(command, "", timeoutMs)
+
+    override fun execInDir(command: String, cwd: String?, timeoutMs: Int): String {
         return runCatching {
-            val process = Runtime.getRuntime().exec(arrayOf("sh", "-c", command))
+            val builder = ProcessBuilder("sh", "-c", command)
+            val dirPath = cwd?.trim().orEmpty()
+            if (dirPath.isNotEmpty()) {
+                val dir = java.io.File(dirPath)
+                if (!dir.isDirectory) {
+                    return "exit=$FAILED_EXIT\n工作目录不存在：$dirPath"
+                }
+                builder.directory(dir)
+            }
+            val process = builder.start()
             var stdout = ""
             var stderr = ""
             val readers = listOf(
@@ -21,7 +32,7 @@ class MobileShellService : IMobileShellService.Stub() {
             val exited = runCatching {
                 process.waitFor(timeoutMs.coerceAtLeast(1_000).toLong(), TimeUnit.MILLISECONDS)
             }.getOrDefault(false)
-            if (!exited) process.destroy()
+            if (!exited) process.destroyForcibly()
             readers.forEach { reader -> runCatching { reader.join(JOIN_CAP_MS) } }
             buildString {
                 append("exit=")

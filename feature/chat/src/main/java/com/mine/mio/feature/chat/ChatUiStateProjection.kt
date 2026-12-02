@@ -48,6 +48,7 @@ internal fun uiStateProjection(
             generating = busySession != null && busySession == state.sessionId,
             awaitingFirstToken = turn?.phase == Phase.AWAITING_FIRST,
             flowNode = turn?.flowNode,
+            activityLabel = turn?.activity?.label?.takeIf(String::isNotBlank),
             retrying = turn?.retry,
         )
     }.stateIn(scope, SharingStarted.Eagerly, base.value)

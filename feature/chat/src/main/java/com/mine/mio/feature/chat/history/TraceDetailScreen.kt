@@ -103,8 +103,12 @@ internal fun TraceDetailScreenContent(
 ) {
     if (record == null) {
         SettingsPage(title = "轨迹详情", onBack = onBack, contentScrollable = false) {
-            if (!loaded) CardGroupSkeleton(groups = 2, rowsPerGroup = 3)
-            else EmptyStateHint("暂无", Modifier.fillMaxSize())
+            com.mine.mio.core.designsystem.component.LoadableListContent(
+                loaded = loaded,
+                isEmpty = true,
+                emptyText = "暂无",
+                skeleton = { CardGroupSkeleton(groups = 2, rowsPerGroup = 3) },
+            ) {}
         }
         return
     }

@@ -21,6 +21,7 @@ data class LocalServerPortEditorState(
 )
 
 data class ServerNodesUiState(
+    val loaded: Boolean = true,
     val activeState: ActiveServerState = ActiveServerState(),
     val localServer: LocalNodeServerState = LocalNodeServerState(),
     val localServerBusy: Boolean = false,

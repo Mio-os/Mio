@@ -27,6 +27,7 @@ class RipgrepRunner(private val binaryProvider: () -> File?) {
     constructor(binary: File?) : this({ binary })
 
     val available: Boolean get() = binaryProvider() != null
+    val binaryFile: File? get() = binaryProvider()
 
     fun grep(
         root: File,
@@ -100,7 +101,7 @@ class RipgrepRunner(private val binaryProvider: () -> File?) {
     }
 
     // rg 行 `path:lineno:text` → GrepHit（路径含冒号时贪婪取最后一个 :行号: 组合）
-    private fun parseHits(lines: List<String>, maxResults: Int): RgOutcome {
+    internal fun parseHits(lines: List<String>, maxResults: Int): RgOutcome {
         if (lines.isEmpty()) return RgOutcome.NoHits
         val hits = mutableListOf<GrepHit>()
         for (line in lines) {

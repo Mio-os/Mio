@@ -23,4 +23,6 @@ data class PreferenceSettings(
     val tokenStats: Boolean = true,
     // 功能
     val httpBody: Boolean = false,
+    // 后台实时进度与审批流体云通知（Android 16 Live Updates，低版本自动降级为实时通知）
+    val liveUpdateNotification: Boolean = true,
 )

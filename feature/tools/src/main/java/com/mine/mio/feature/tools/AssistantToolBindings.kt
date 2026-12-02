@@ -18,12 +18,11 @@ import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.chatSelectable
-import com.mine.mio.feature.tools.component.ImageModelBindDialog
 import com.mine.mio.feature.tools.component.KnowledgeBindDialog
 import com.mine.mio.feature.tools.component.WorkEnvBindDialog
 import org.koin.compose.koinInject
 
-private enum class AssistantBindingPicker { Knowledge, Workspace, ImageModel }
+private enum class AssistantBindingPicker { Knowledge, Workspace }
 
 @Composable
 fun AssistantToolBindings(
@@ -48,6 +47,8 @@ fun AssistantToolBindings(
     val imageModels = remember(models) { models.filter { it.type == ModelType.IMAGE } }
     var picker by remember(assistant?.id) { mutableStateOf<AssistantBindingPicker?>(null) }
     val config = assistant?.let(SessionConfig::of) ?: SessionConfig()
+    val image = rememberConfigurationModelBinding(ConfigurationBinding.ImageModel, config.imageModelId,
+        imageModels, onImageModelSelect)
     val advanced = advancedProfileBinding(config.advancedImageProfileId, onAdvancedSelect)
     val video = videoProfileBinding(config.videoProfileId, onVideoSelect)
     val compress = rememberConfigurationModelBinding(ConfigurationBinding.CompressModel, config.compressModelId,
@@ -55,14 +56,12 @@ fun AssistantToolBindings(
     val flow = rememberConfigurationBindingPicker(ConfigurationBinding.Flow, config.flowId,
         remember(flows) { flows.map { OptionPickerItem(it.id, it.name.ifBlank { it.id }) } }, onFlowSelect)
     ToolResourceBindingRows(
-        config, knowledgeBases, workEnvs, imageModels,
+        config, knowledgeBases, workEnvs,
         onKnowledge = { picker = AssistantBindingPicker.Knowledge },
         onWorkspace = { picker = AssistantBindingPicker.Workspace },
-        onImageModel = { picker = AssistantBindingPicker.ImageModel },
         onClearKnowledge = { onKnowledgeSelect("") },
         onClearWorkspace = { onWorkspaceSelect("") },
-        onClearImageModel = { onImageModelSelect("") },
-        callItems = { advanced(); video(); compress() },
+        callItems = { image(); advanced(); video(); compress() },
         agentItems = flow,
     )
     if (assistant == null) return
@@ -80,14 +79,6 @@ fun AssistantToolBindings(
             workEnvs, config.workenvId,
             onSelect = {
                 onWorkspaceSelect(it)
-                dismiss()
-            },
-            onDismiss = dismiss,
-        )
-        AssistantBindingPicker.ImageModel -> ImageModelBindDialog(
-            imageModels, config.imageModelId,
-            onSelect = {
-                onImageModelSelect(it)
                 dismiss()
             },
             onDismiss = dismiss,

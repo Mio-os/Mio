@@ -1,16 +1,10 @@
 package com.mine.mio.navigation
 
-import android.app.Activity
-import android.media.projection.MediaProjectionManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.platform.LocalContext
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.mine.mio.core.domain.tool.HANIME_TOOL_ID
 import com.mine.mio.core.domain.tool.VERCEL_GATEWAY_TOOL_ID
-import com.mine.mio.core.mobile.MobileCaptureController
 import com.mine.mio.feature.settings.navigation.PermissionsRoute
 import com.mine.mio.feature.tools.HanimeSettingsScreen
 import com.mine.mio.feature.tools.VercelSettingsScreen
@@ -86,21 +80,9 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
         )
     }
     entry<MobileSettingsRoute> {
-        // 视觉通道授权流（M2）：系统确认框 + 授权结果都由 app 壳承载——feature:tools 不依赖 core:mobile
-        val context = LocalContext.current
-        val captureLauncher = rememberLauncherForActivityResult(
-            ActivityResultContracts.StartActivityForResult(),
-        ) { result ->
-            if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-                MobileCaptureController.start(context, result.resultCode, result.data!!)
-            }
-        }
         MobileSettingsScreen(
             onBack = { backStack.removeLastOrNull() },
-            onEnableCaptureClick = {
-                context.getSystemService(MediaProjectionManager::class.java)
-                    ?.let { captureLauncher.launch(it.createScreenCaptureIntent()) }
-            },
+            onOpenPermissions = { backStack.add(PermissionsRoute) },
         )
     }
     entry<WebSearchSettingsRoute> {

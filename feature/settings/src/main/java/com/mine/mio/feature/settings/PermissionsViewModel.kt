@@ -6,6 +6,9 @@ import com.mine.mio.core.domain.repository.AutoStartJumpResult
 import com.mine.mio.core.domain.repository.MobileAdbState
 import com.mine.mio.core.domain.repository.MobileStatusRepository
 import com.mine.mio.core.domain.repository.SystemPermissionGateway
+import com.mine.mio.core.domain.workenv.AndroidPrivilegeRepository
+import com.mine.mio.core.model.AndroidPrivilegeStatus
+import com.mine.mio.core.model.AndroidPrivilegeTier
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -13,13 +16,20 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-// 全局权限页 VM：汇总系统保活/悬浮窗/存储/设备操控/常用权限状态，并派发系统跳转动作。
+// 全局权限页 VM：汇总系统保活/悬浮窗/存储/设备操控与三层特权状态，并派发系统跳转与探测动作。
 class PermissionsViewModel(
     private val gateway: SystemPermissionGateway,
     private val mobileStatus: MobileStatusRepository,
+    private val privilegeRepo: AndroidPrivilegeRepository? = null,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(PermissionsUiState(snapshot = gateway.snapshot()))
+    private val _uiState = MutableStateFlow(
+        PermissionsUiState(
+            snapshot = gateway.snapshot(),
+            privilegeSupported = privilegeRepo != null,
+            privilegeStatus = privilegeRepo?.status?.value ?: AndroidPrivilegeStatus(),
+        ),
+    )
     val uiState: StateFlow<PermissionsUiState> = _uiState.asStateFlow()
 
     init {
@@ -39,15 +49,27 @@ class PermissionsViewModel(
                     }
                 }
         }
+        privilegeRepo?.let { repo ->
+            viewModelScope.launch {
+                repo.status.collect { status ->
+                    _uiState.update { current -> current.copy(privilegeStatus = status) }
+                }
+            }
+        }
         refresh()
     }
 
     fun refresh() {
         _uiState.update { it.copy(snapshot = gateway.snapshot()) }
-        viewModelScope.launch { mobileStatus.refresh() }
+        viewModelScope.launch {
+            mobileStatus.refresh()
+            privilegeRepo?.refreshPassive()
+        }
     }
 
     fun onOpenNotificationSettings() = gateway.openNotificationSettings()
+
+    fun onOpenPromotedNotificationSettings() = gateway.openPromotedNotificationSettings()
 
     fun onRequestBatteryOptimization() = gateway.requestBatteryOptimization()
 
@@ -67,6 +89,38 @@ class PermissionsViewModel(
             MobileAdbState.UNAVAILABLE -> gateway.openShizukuApp()
             MobileAdbState.READY -> gateway.openShizukuApp()
         }
+    }
+
+    fun onRootClick() {
+        val target = privilegeRepo ?: return
+        if (_uiState.value.probingRoot) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(probingRoot = true) }
+            try {
+                mobileStatus.refresh()
+                target.refresh()
+            } finally {
+                _uiState.update { it.copy(probingRoot = false) }
+            }
+        }
+    }
+
+    fun onSelectPrivilegeTier(tier: AndroidPrivilegeTier) {
+        val target = privilegeRepo ?: return
+        val probe = tier == AndroidPrivilegeTier.ROOT
+        viewModelScope.launch {
+            if (probe) _uiState.update { it.copy(probingRoot = true) }
+            try {
+                target.setConfiguredTier(tier)
+            } finally {
+                if (probe) _uiState.update { it.copy(probingRoot = false) }
+            }
+        }
+    }
+
+    fun onSelectDefaultTrack(track: AndroidPrivilegeTier) {
+        val target = privilegeRepo ?: return
+        viewModelScope.launch { target.setDefaultShellTrack(track) }
     }
 
     fun onOpenAppDetailsSettings() = gateway.openAppDetailsSettings()

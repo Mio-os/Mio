@@ -21,7 +21,7 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 
 object AgentConfigResolver {
-    private val json = Json { encodeDefaults = true }
+    private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
     private val bindingKeys = setOf(
         SessionConfig::chatModelId.name,
         SessionConfig::presetId.name,
@@ -52,11 +52,13 @@ object AgentConfigResolver {
     ): AgentConfigBaseline {
         val patch = overrides.fields
         if (patch.isEmpty()) return parent
-        val fields = patch.mapValues { (key, value) ->
+        val known = fieldsOf(parent.values)
+        val fields = patch.filterKeys { it in known }.mapValues { (key, value) ->
             if (value == JsonNull && key in bindingKeys) JsonPrimitive("") else value
         }
+        if (fields.isEmpty()) return parent
         return AgentConfigBaseline(
-            values = json.decodeFromJsonElement<SessionConfig>(JsonObject(fieldsOf(parent.values) + fields)),
+            values = json.decodeFromJsonElement<SessionConfig>(JsonObject(known + fields)),
             sources = parent.sources + fields.keys.associateWith { source },
         )
     }
@@ -118,7 +120,7 @@ object AgentConfigResolver {
     }
 
     fun forDelegation(config: SessionConfig, modelId: String? = null): SessionConfig =
-        config.copy(runInterventions = emptyList(), runMode = RunMode.FREE, chatModelId = modelId?.takeIf(String::isNotBlank) ?: config.chatModelId)
+        config.copy(runMode = RunMode.FREE, chatModelId = modelId?.takeIf(String::isNotBlank) ?: config.chatModelId)
 
     fun forFlowNode(config: SessionConfig, presetId: String): SessionConfig =
         forDelegation(config).copy(presetId = presetId.ifBlank { config.presetId })

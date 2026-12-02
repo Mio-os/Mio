@@ -69,9 +69,9 @@ internal class WorkEnvBrowseController(
             val entries = fileRepo.listDir(envId, targetPath)
             update {
                 if (entries == null) {
-                    it.copy(currentPath = targetPath, entries = emptyList(), errorText = R.string.workenv_list_failed)
+                    it.copy(currentPath = targetPath, entries = emptyList(), entriesLoaded = true, errorText = R.string.workenv_list_failed)
                 } else {
-                    it.copy(currentPath = targetPath, entries = entries)
+                    it.copy(currentPath = targetPath, entries = entries, entriesLoaded = true)
                 }
             }
         }
@@ -138,9 +138,9 @@ internal class WorkEnvBrowseController(
         val entries = fileRepo.listDir(current.envId, current.currentPath)
         update {
             if (entries == null) {
-                it.copy(entries = emptyList(), errorText = R.string.workenv_list_failed)
+                it.copy(entries = emptyList(), entriesLoaded = true, errorText = R.string.workenv_list_failed)
             } else {
-                it.copy(entries = entries)
+                it.copy(entries = entries, entriesLoaded = true)
             }
         }
     }

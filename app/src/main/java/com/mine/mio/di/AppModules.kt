@@ -42,6 +42,11 @@ import com.mine.mio.feature.voice.di.voiceModule
 import com.mine.mio.feature.workenv.di.workenvFeatureModule
 import com.mine.mio.feature.worldbook.di.worldBookModule
 import com.mine.mio.infra.BootstrapService
+import com.mine.mio.notify.AgentLiveUpdateCoordinator
+import com.mine.mio.notify.AgentLiveUpdateRenderer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import java.io.File
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModelOf
@@ -57,6 +62,27 @@ val appModule = module {
     viewModelOf(::VideoProfilesViewModel)
     // Android WebView 浏览器会话（工具面经 platformTools 接入）
     single { BrowserSession() }
+    // 后台流体云（Android 16 原生 Live Updates + 就地工具审批，聊天与桌宠统一覆盖）
+    single {
+        val notifyScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        var coordinatorRef: AgentLiveUpdateCoordinator? = null
+        val renderer = AgentLiveUpdateRenderer(
+            app = androidContext() as android.app.Application,
+            scope = notifyScope,
+            onAvatarLoaded = { coordinatorRef?.onAvatarLoaded() },
+        )
+        AgentLiveUpdateCoordinator(
+            presentation = get(),
+            interactions = get(),
+            commands = get(),
+            sessions = get(),
+            assistants = get(),
+            settings = get(),
+            isForeground = get<com.mine.mio.feature.chat.notify.AppForegroundTracker>().isForeground,
+            sink = renderer,
+            scope = notifyScope,
+        ).also { coordinatorRef = it }
+    }
     // 启动引导：首次播种内置服务商/助手/默认预设/系统任务 + 恢复上次选中 + Rounds 冷启补评（幂等）；
     // 全部仓储固定绑定本机后端，避免切远端节点时把本地种子或清理打到远端。
     single {
@@ -66,7 +92,7 @@ val appModule = module {
             assistantRepo = get(localBackend),
             presetRepo = get(localBackend),
             sessionRepo = get(localBackend),
-            settingsRepo = get(),
+            settingsRepo = get(localBackend),
             selection = get(),
             selectionStore = get(localBackend),
             memoryExtraction = get(),
@@ -96,7 +122,7 @@ val appModule = module {
                 ) +
                     webGrabTools(androidContext()) +
                     browserTools(get(), androidContext()) +
-                    mobileTools(get(), get(), get(), File(cDir, "mobile_screenshot"))
+                    mobileTools(get(), get(), get(), File(cDir, "mobile_screenshot"), getOrNull())
             },
             localQualifier = localBackend,
         ),

@@ -20,7 +20,7 @@ import com.mine.mio.core.domain.tool.PluginSystemApi
 import com.mine.mio.core.domain.tool.PluginSystemPermissionsDto
 import com.mine.mio.core.model.DataBackupResult
 import com.mine.mio.core.model.PetBinding
-import com.mine.mio.core.model.PetRenderResolution
+import com.mine.mio.core.model.PetSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -149,7 +149,8 @@ class PluginSystemApiImpl(
             assistantId = s.binding?.assistantId,
             sessionId = s.binding?.sessionId,
             modelPath = s.modelPath,
-            resolution = s.resolution.name.lowercase(),
+            size = s.size.name.lowercase(),
+            autoRoam = s.autoRoam,
             ttsProfileId = s.speech.ttsProfileId,
             autoSpeak = s.speech.autoSpeak,
             showInApp = s.showInApp,
@@ -162,8 +163,9 @@ class PluginSystemApiImpl(
             petSettings.bind(PetBinding(aid, patch.sessionId?.trim()?.ifBlank { null }))
         }
         patch.modelPath?.let { petSettings.selectModel(it.trim().ifBlank { null }) }
-        PetRenderResolution.entries.firstOrNull { it.name.equals(patch.resolution.trim(), ignoreCase = true) }
-            ?.let { petSettings.setResolution(it) }
+        PetSize.entries.firstOrNull { it.name.equals(patch.size.trim(), ignoreCase = true) }
+            ?.let { petSettings.setSize(it) }
+        petSettings.setAutoRoam(patch.autoRoam)
         patch.ttsProfileId?.let { petSettings.bindTts(it.trim().ifBlank { null }) }
         petSettings.setAutoSpeak(patch.autoSpeak)
         petSettings.setShowInApp(patch.showInApp)

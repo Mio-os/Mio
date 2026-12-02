@@ -1,14 +1,12 @@
 package com.mine.mio.feature.pets.models
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -19,86 +17,138 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.window.PopupProperties
-import com.mine.mio.core.designsystem.component.AppPopover
+import com.mine.mio.core.designsystem.R as DesignR
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityCard
+import com.mine.mio.core.designsystem.component.EntitySelectCircle
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.feature.pets.model.PetModelEntry
+import com.mine.mio.core.pets.pack.LoadedPetPack
+import com.mine.mio.core.pets.pack.PetPackEntry
 
 @Composable
 internal fun PetModelsScreen(
     state: PetModelsUiState,
     onBack: () -> Unit,
     onImport: () -> Unit,
-    onUse: (PetModelEntry) -> Unit,
-    onDelete: (PetModelEntry) -> Unit,
+    onUse: (PetPackEntry) -> Unit,
+    onDelete: (PetPackEntry) -> Unit,
+    onLoadPack: suspend (String) -> LoadedPetPack<Bitmap>? = { null },
 ) {
-    var deleteTarget by remember { mutableStateOf<PetModelEntry?>(null) }
+    var actionTarget by remember { mutableStateOf<PetPackEntry?>(null) }
+    var deleteTarget by remember { mutableStateOf<PetPackEntry?>(null) }
+    var inspectTarget by remember { mutableStateOf<PetPackEntry?>(null) }
+
     SettingsPage(
-        title = "桌宠模型", onBack = onBack, contentScrollable = false,
+        title = "桌宠动画包",
+        onBack = onBack,
+        contentScrollable = false,
         topBarActions = {
-            IconButton(onClick = onImport, enabled = state.loaded && !state.busy) {
-                Icon(AppIcons.Add, contentDescription = "导入模型", modifier = Modifier.size(Dimens.iconMedium))
+            IconButton(onClick = onImport, enabled = state.loaded && !state.importing) {
+                Icon(AppIcons.Add, contentDescription = "导入动画包", modifier = Modifier.size(Dimens.iconMedium))
             }
         },
     ) {
         when {
             !state.loaded -> Unit
-            state.models.isEmpty() && state.error == null && !state.busy -> EmptyStateHint("暂无", Modifier.fillMaxSize())
-            else -> PetModelList(state, onUse) { deleteTarget = it }
+            state.models.isEmpty() && state.error == null && !state.importing ->
+                EmptyStateHint("暂无", Modifier.fillMaxSize())
+            else -> PetModelList(
+                state = state,
+                onSelect = onUse,
+                onInspect = { inspectTarget = it },
+                onMore = { actionTarget = it },
+            )
         }
     }
-    deleteTarget?.let { model ->
+
+    inspectTarget?.let { pack ->
+        PetPackActionsSheet(
+            pack = pack,
+            loadPack = onLoadPack,
+            onDismiss = { inspectTarget = null },
+        )
+    }
+
+    actionTarget?.let { pack ->
+        EntityActionSheet(
+            title = pack.name,
+            actions = listOf(
+                SheetAction(
+                    icon = AppIcons.Settings_Delete,
+                    label = stringResource(DesignR.string.common_delete),
+                    destructive = true,
+                ) {
+                    actionTarget = null
+                    deleteTarget = pack
+                },
+            ),
+            onDismiss = { actionTarget = null },
+        )
+    }
+
+    deleteTarget?.let { pack ->
         ConfirmDeleteDialog(
-            title = "删除模型",
-            message = if (model == state.selected) "删除「${model.name}」会清除当前模型选择并停止桌宠。"
-                else "确定删除「${model.name}」？",
+            title = "删除动画包",
+            message = if (pack == state.selected) "删除「${pack.name}」会切回内置默认宠并停止桌宠。"
+                else "确定删除「${pack.name}」？",
             onDismiss = { deleteTarget = null },
             onConfirm = {
                 deleteTarget = null
-                onDelete(model)
+                onDelete(pack)
             },
         )
     }
 }
 
 @Composable
-private fun PetModelList(state: PetModelsUiState, onUse: (PetModelEntry) -> Unit, onDelete: (PetModelEntry) -> Unit) {
+private fun PetModelList(
+    state: PetModelsUiState,
+    onSelect: (PetPackEntry) -> Unit,
+    onInspect: (PetPackEntry) -> Unit,
+    onMore: (PetPackEntry) -> Unit,
+) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current + Dimens.spacingL),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
-        if (state.busy) item { Text("处理中") }
-        state.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
-        items(state.models, key = { it.id }) { model ->
-            PetModelRow(model, state.selected == model, !state.busy, { onUse(model) }, { onDelete(model) })
+        state.error?.let { error ->
+            item(key = "error", contentType = "error") {
+                Text(error, color = MaterialTheme.colorScheme.error)
+            }
         }
-    }
-}
-
-@Composable
-private fun PetModelRow(model: PetModelEntry, selected: Boolean, enabled: Boolean, onUse: () -> Unit, onDelete: () -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    AppPopover(expanded = expanded, onDismiss = { expanded = false }, modifier = Modifier.fillMaxWidth()) {
-        val open = { if (enabled) expanded = true }
-        EntityCard(title = model.name, badge = "使用中".takeIf { selected }, onClick = open, onMore = open)
-        DropdownMenu(expanded, onDismissRequest = { expanded = false }, properties = PopupProperties(focusable = false)) {
-            DropdownMenuItem(text = { Text("使用") }, enabled = enabled && !selected, onClick = {
-                expanded = false
-                onUse()
-            })
-            DropdownMenuItem(text = { Text("删除") }, enabled = enabled, onClick = {
-                expanded = false
-                onDelete()
-            })
+        items(state.models, key = { it.id }, contentType = { "pack" }) { pack ->
+            val selected = state.selected?.id == pack.id
+            val subtitle = buildString {
+                if (pack.builtIn) append("内置 · ")
+                append("${pack.clipCount} 组动作")
+            }
+            EntityCard(
+                title = pack.name,
+                subtitle = subtitle,
+                selected = selected,
+                onClick = { onInspect(pack) },
+                leading = {
+                    EntitySelectCircle(
+                        selected = selected,
+                        unselectedIcon = AppIcons.Home_Pets,
+                        contentDescription = "切换到${pack.name}",
+                        loading = state.switchingId == pack.id,
+                        enabled = !state.importing,
+                        onSelect = { if (!selected) onSelect(pack) },
+                    )
+                },
+                onMore = if (pack.builtIn) null else { { onMore(pack) } },
+            )
         }
     }
 }
@@ -106,5 +156,20 @@ private fun PetModelRow(model: PetModelEntry, selected: Boolean, enabled: Boolea
 @Preview
 @Composable
 private fun PetModelsPreview() {
-    MioTheme { PetModelsScreen(PetModelsUiState(loaded = true), {}, {}, {}, {}) }
+    MioTheme {
+        PetModelsScreen(
+            state = PetModelsUiState(
+                models = listOf(
+                    PetPackEntry("builtin:mio_blob", "Mio 小团子", builtIn = true, clipCount = 12),
+                    PetPackEntry("fish/pet.json", "大肥鱼", builtIn = false, clipCount = 11),
+                ),
+                selected = PetPackEntry("builtin:mio_blob", "Mio 小团子", builtIn = true, clipCount = 12),
+                loaded = true,
+            ),
+            onBack = {},
+            onImport = {},
+            onUse = {},
+            onDelete = {},
+        )
+    }
 }

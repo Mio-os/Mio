@@ -10,22 +10,22 @@ internal object ShellLimits {
 }
 
 // 单发形态原始执行结果（exit=-1 + timedOut=true = 超时强杀；输出为截得的部分输出）
-internal data class OneShotOutcome(
+data class OneShotOutcome(
     val exit: Int,
     val output: String,
     val truncated: Boolean,
     val timedOut: Boolean,
 )
 
-// 单发运行器：argv 数组式 ProcessBuilder 起 proot（零 shell 拼接），stdout+stderr 合流；
-// 超时强杀；输出走限额排水收集器（超限后续读丢弃到 EOF 防反压）。阻塞原语，由 ShellExecutor 在 IO 内调用。
-internal object OneShotRunner {
+// 单发运行器：argv 数组式 ProcessBuilder 起进程（零 shell 拼接），stdout+stderr 合流；
+// 超时强杀；输出走限额排水收集器（超限后续读丢弃到 EOF 防反压）。阻塞原语，由 ShellExecutor / 后端在 IO 内调用。
+object OneShotRunner {
 
     private const val GRACE_JOIN_MS = 1_000L
 
     fun run(
         argv: List<String>,
-        env: Map<String, String>,
+        env: Map<String, String> = emptyMap(),
         timeoutMs: Long,
         // 原生 shell 的宿主 cwd；null = 继承进程 cwd
         workingDirectory: File? = null,

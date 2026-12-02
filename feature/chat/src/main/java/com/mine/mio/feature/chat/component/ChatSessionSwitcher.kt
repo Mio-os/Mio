@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.LocalColdStartReady
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.domain.repository.MediaRepository
@@ -152,9 +154,13 @@ internal fun ChatSessionSwitcher(
             }
         }
         val stage = when {
-            !waiting && prepared != null -> SessionSlotStage.Ready
+            !waiting -> SessionSlotStage.Ready
             showSkeleton -> SessionSlotStage.Skeleton
             else -> SessionSlotStage.Blank
+        }
+        val onColdStartReady = LocalColdStartReady.current
+        if (active && stage != SessionSlotStage.Blank) {
+            SideEffect { onColdStartReady?.invoke() }
         }
         val content: @Composable (SessionSlotStage) -> Unit = { currentStage ->
             when (currentStage) {
@@ -180,8 +186,9 @@ internal fun ChatSessionSwitcher(
                     sentMessageId = uiState.sentMessageId?.takeIf { active && it != sentBeforeReturn },
                             generating = if (sid == uiState.sessionId) uiState.generating else false,
                             awaitingFirstToken = if (sid == uiState.sessionId) uiState.awaitingFirstToken else false,
-                            // 节点进度同款会话闸
+                            // 节点进度与生命周期活动同款会话闸
                             flowNode = if (sid == uiState.sessionId) uiState.flowNode else null,
+                            activityLabel = if (sid == uiState.sessionId) uiState.activityLabel else null,
                             // 重试态同款会话闸：旧槽不吃当前会话的重试
                             retrying = if (sid == uiState.sessionId) uiState.retrying else null,
                             versions = prepared.versions,

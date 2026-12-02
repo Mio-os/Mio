@@ -32,7 +32,9 @@ import com.mine.mio.core.domain.repository.TtsRepository
 import com.mine.mio.core.domain.repository.VideoProfileRepository
 import com.mine.mio.core.domain.repository.VoiceProfilesRepository
 import com.mine.mio.core.domain.repository.WebSearchRepository
+import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.domain.repository.WebSearchSettingsRepository
+import com.mine.mio.core.domain.repository.asUserProfileRepository
 import com.mine.mio.core.domain.tool.SessionPermissions
 import com.mine.mio.core.domain.tool.SessionTodoSource
 import com.mine.mio.core.knowledge.db.KnowledgeDatabase
@@ -322,6 +324,14 @@ class DesktopNodeRuntime private constructor(
             comfyProfileTest = koin.get<ComfyProfileTest>(),
             comfyImageJobs = koin.get<ComfyImageJobs>(),
             videoGeneration = koin.get<VideoGenerationService>(),
+            backgroundJobs = koin.get(),
+            userProfile = koin.get<SettingsRepository>().asUserProfileRepository(),
+            toolCatalog = koin.get(),
+            vercelGateway = koin.get(),
+            mcpToolRegistry = koin.get(),
+            mcpOAuth = koin.get(),
+            permissionEnvironments = koin.get(),
+            workspaceSources = koin.get(),
         )
 
         private fun closeDesktopDatabases(koin: Koin) {

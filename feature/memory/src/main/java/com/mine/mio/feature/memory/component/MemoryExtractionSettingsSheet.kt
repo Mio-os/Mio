@@ -57,7 +57,6 @@ internal fun MemoryExtractionSettingsSheet(
             selectedId = state.presetId,
             onSelect = onPresetSelect,
             onDismiss = { showPresetPicker = false },
-            emptyMessage = stringResource(R.string.memory_extract_empty),
         )
     }
 }

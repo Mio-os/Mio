@@ -32,8 +32,11 @@ HSPLcom/mine/mio/core/model/**->**(**)**
 HSPLcom/mine/mio/core/domain/ChatSelection**->**(**)**
 HSPLcom/mine/mio/core/domain/prompt/macro/**->**(**)**
 
-# ---- 设计系统：主题/组件/图标（首帧 UI 树全量经过） ----
+# ---- 设计系统与内容渲染管线（首帧 UI 树与气泡 Markdown/表格/代码热路径） ----
 HSPLcom/mine/mio/core/designsystem/**->**(**)**
+HSPLcom/mine/mio/core/contentui/**->**(**)**
+HSPLcom/mine/mio/core/renderengine/**->**(**)**
+HSPLcom/mine/mio/core/highlight/**->**(**)**
 
 # ---- vendored markdown 渲染引擎（气泡富文本热路径） ----
 HSPLorg/intellij/markdown/**->**(**)**

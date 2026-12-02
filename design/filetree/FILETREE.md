@@ -52,7 +52,6 @@ Mio/  (D:\Mine\MineChat)
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 + 页面级同窗浮层 entry decorator：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）并包裹独立 MorphOverlayHost，让页面 BackHandler 在转场期间自动失效、MorphPopup 仅画在所属页面顶层且离场即收口
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush/HomePop，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体，时长直接由 `ContainerMorphPreset.FullScreen` 弹簧精确推导（`HomeEnterMillis`/`HomeExitMillis`），与两页弹簧进度同轴
 │           │   ├── AutomationFlowScreen.kt · 设置聚合页，底部页签切换自动化与流程图列表。
-│           │   ├── InterventionStepEntry.kt · 来源会话的配置、步骤详情与工具开关页的导航装配。
 │           │   ├── AutomationNavEntries.kt · 设置聚合页、会话自动化列表及任务详情、新建、绑定与工具设置的路由装配。
 │           │   ├── AutomationScopeNavEntries.kt · 助手与会话选择导航、返回和取消，将结果交回来源表单。
 │           │   ├── SettingsNavEntries.kt · 设置家族导航装配与首页设置入口。知识库含列表、库详情和文档原文三条路由。
@@ -68,19 +67,26 @@ Mio/  (D:\Mine\MineChat)
 │           │   ├── LocalNodeServerConfigStore.kt · 本机运行模式（默认 `EMBEDDED` / 可切 `SERVER`）、端口/局域网暴露、Keystore 加密令牌与跨进程运行态快照原子存储。
 │           │   ├── MioServerProcessService.kt · 独立 `:mio_server` 进程前台服务（独占数据库/内核/插件/自动化并经 `MioHttpServer` 暴露 `/api/v1`）。
 │           │   └── LocalNodeServerControllerImpl.kt · 主进程 Server 控制器（启动回环探测连接、模式切换安全重启交接及端口/局域网/令牌零重启热重载）。
-│           └── infra/                 · 应用级基础设施（启动引导 + 崩溃守护）
+│           ├── infra/                 · 应用级基础设施（启动引导 + 崩溃守护）
 │               ├── BootstrapService.kt · 播种内置数据、恢复运行时、对账后启动后台调度。
 │               ├── AutomationWakeup.kt · 系统级定时唤醒（AlarmManager Doze 穿透 + 持久化 JobScheduler 跨重启兜底 + BroadcastReceiver/JobService）。
 │               ├── MioDaemonService.kt · 强力后台保活前台服务（specialUse + START_STICKY + onTaskRemoved 自恢复），托管活跃通道插件运行。
 │               ├── DaemonWatchdog.kt · 开机自启/覆盖更新/划卡自恢复广播（DaemonBootReceiver）与持久化 15 分钟周期巡检（DaemonWatchdogJob）。
 │               ├── KeepAliveControlImpl.kt · Android 后台保活控制实现（忽略电池优化与多厂商 ROM 自启动/关联启动权限页探测跳转，含 ColorOS `com.oplus.battery` 识别与系统设置路径提示兜底）。
-│               ├── SystemPermissionGatewayImpl.kt · 全局系统权限查询与跳转实现（通知/电池优化/自启动/关联启动/悬浮窗/所有文件/无障碍/Shizuku/相机/麦克风/位置）。
+│               ├── SystemPermissionGatewayImpl.kt · 全局系统权限查询与跳转实现（通知/推广实时通知/电池优化/自启动/关联启动/悬浮窗/所有文件/无障碍/Shizuku/相机/麦克风/位置）。
 │               └── CrashGuard.kt      · 全局未捕获异常钩子：垂死进程经 CrashReportStore 同步留档（堆栈+日志+标记）后交还系统默认处理器（自持 store 实例，不依赖 Koin 就绪）
+│           └── notify/                · Android 16 原生流体云（Live Updates）实时进度与后台工具审批
+│               ├── AgentLiveUpdateState.kt · 纯 Kotlin 流体云状态机与多会话阶段推导（待审批/待回答/调工具/输出/思考/重试/准备）及预览清洗。
+│               ├── AgentLiveUpdateCoordinator.kt · 进程级流体云协调器：监听全内核运行态、持有后台审批宿主引用、800ms 节流刷新并处理按钮决议与完成态收口。
+│               ├── AgentLiveUpdateRenderer.kt · 通知通道与构建器：API 36+ 单一主色 `ProgressStyle` 进度轨与待审批/完成态 `BigTextStyle` 富文本渲染。
+│               ├── AgentLiveUpdateAvatarCache.kt · 通知助手头像异步解码与圆形裁切 LRU 缓存。
+│               └── AgentLiveUpdateActionReceiver.kt · 内部通知按钮广播接收器（`exported=false`），分发审批、停止与划掉事件给协调器。
 │       └── res/                       · 静态资源（只进 app/src/main/res/）
 │           ├── drawable/              · 图标 / 背景 / 分割线 / 选择器
 │           │   ├── ic_launcher_background.xml · 启动图标纯矢量背景层（黑曜石底面 + 石墨银漫反射微光与玻璃倾角光泽）
 │           │   ├── ic_launcher_foreground.xml · 启动图标纯矢量前景层（液态磨砂玻璃折带 M + 悬浮珍珠白水滴圆点，多层 aapt 渐变与边沿高光）
 │           │   ├── ic_launcher_monochrome.xml · 启动图标纯矢量单色层（适配 Android 13+ 系统主题图标）
+│           │   ├── ic_live_update_small.xml · 流体云与完成通知状态栏单色 Mio 折带 M 小图标（24dp 矢量）
 │           │   ├── ic_splash_wordmark.xml · 启动屏矢量文字标基底（288dp 画布 + 居中组 0.89×：顶部双层四芒星徽记 + All That Is , Mine + 所见皆属我 Mio 转曲路径；标题同色描边加重字重 + 标题镜像倒影（scaleY=-1 + aapt:attr 线性渐变 30%→透明 + clip-path 镜像带）；色引 @color/splash_wordmark_*·splash_reflect_*）
 │           │   └── ic_splash_wordmark_anim.xml · 启动屏动态矢量（AnimatedVectorDrawable，引用 ic_splash_wordmark：双层四芒星双向旋转、主标轻浮、倒影漾开、副标渐显，不阻塞加载时长）
 │           ├── mipmap-anydpi-v26/     · 只放启动图标
@@ -97,6 +103,9 @@ Mio/  (D:\Mine\MineChat)
 │               └── file_paths.xml     · cache-path 两面：camera（.）+ rich_external（richcontent_external/ 单目录——富内容 B 类「外部浏览器打开」T7/T8b；宿主只留最新一枚可再生临时文件）
 │               └── file_paths.xml     · 相机拍照临时缓存路径
 │   ├── src/test/java/com/mine/mio/
+│   │   ├── notify/                · 流体云状态机与后台审批协调器单测
+│   │   │   ├── AgentLiveUpdateStateTest.kt · 阶段推导、多会话优先级与预览截断单测
+│   │   │   └── AgentLiveUpdateCoordinatorTest.kt · 800ms 节流、审批宿主交接、按钮决议、划掉释放与开关联动单测
 │   │   ├── navigation/            · 应用导航与提示注入布局测试。
 │   │   │   ├── AutomationScopeNavigationTest.kt · 验证一步与两步选择、返回、取消和失效目标。
 │   │   │   └── HomeReturnTimingTest.kt · 测量 Home 回程开始露出聊天与转场结束的时刻，覆盖进场中立即返回。
@@ -132,6 +141,7 @@ Mio/  (D:\Mine\MineChat)
 │       ├── BackendRouterHotSwitchTest.kt · 双真节点 `Local → Remote → Local` 热切换与数据零污染隔离端到端测试。
 │       ├── P2FullRemoteIsolationTest.kt · P2 14 项关键云端服务全量远端隔离与零污染端到端测试。
 │       ├── P3FullRemoteIsolationTest.kt · P3 12 项语音与多媒体创作库全量远端隔离与零污染端到端测试。
+│       ├── P4RuntimeSyncIsolationTest.kt · 全量运行时同步（后台任务/活跃自动化/用户资料含头像/工具目录/Vercel/工作区检查/MCP 运行时与 OAuth）双真节点端到端隔离回归。
 │       └── UnifiedSseStreamAndRuntimeSyncTest.kt · 单 SSE 权威流、权限模式远端切换与确认弹窗、高频流式不挤掉审批、待发队列/待办同步与重连对账端到端测试。
 │
 ├── feature/                        · ② 功能模块层（19 页面各一 android-library，仅依赖 core:model + core:domain + core:designsystem；chat 另依赖 core:renderengine 渲染引擎 + core:highlight 语法高亮引擎）
@@ -196,11 +206,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── AutomationDeliverWiring.kt · 自动化 Deliver 轨投递接线：收 AutomationDeliverBus.requests → `programmatic.submit(source=SCHEDULE)`；prompt 已由编排器框定 `[自动化]` 前缀
 │   │       │   ├── ChatScreen.kt · 聊天页入口，收集交互状态和字体设置，挂载消息、输入、工具回交及会话配置。
 │   │       │   ├── ChatScreenMounts.kt · 聊天宿主订阅已选字体组，并向正文、富内容、流程、朗读、问答和编辑器提供各自的上下文。
-│   │       │   ├── RunInterventionScreen.kt · 单列步骤、顶栏新增、长按换序及行尾删除。
-│   │       │   ├── InterventionStepList.kt · 将阶段配置映射为一份有序列表，按步骤标识保存位置、修改时机。
-│   │       │   ├── RunInterventionViewModel.kt · 绑定真实资源、配置写入和当前会话最近步骤记录。
-│   │       │   ├── InterventionStepEditor.kt · 步骤详情中的执行时机、模型与预设绑定、工具和上下文配置。
-│   │       │   ├── SessionConfigScreen.kt · 按路由归属装配工具、绑定、执行模式、运行干预和压缩页。
+│   │       │   ├── SessionConfigScreen.kt · 按路由归属装配工具、绑定和压缩页。
 │   │       │   ├── SubagentChatScreen.kt · 复用 ChatScreen，以子会话 ID 创建作用域选中态和宿主，进场刷新时间线。
 │   │       │   ├── ChatScopedHostFactory.kt · 独立页选中态、草稿和呈现缓存，共用应用运行时。
 │   │       │   ├── ScopedChatSelection.kt · 子代理页选中态存储（internal）：SelectionStore 内存实现，模型/助手/会话三指针只回灌本页、不落盘不碰全局；ChatSelection 构造后即固定在该子代理会话
@@ -272,7 +278,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── SlashCommandPopup.kt · 输入框上方悬浮斜杠命令面板：复用输入栏同族表面，按前缀/参数过滤并显式点击触发。
 │   │       │   │   ├── SlashCommandResultSheet.kt · 斜杠命令宿主状态与输入栏上方无遮罩毛玻璃面板（`/help`、`/skills` 点选直接触发，`/status` 等多行回执结构化展示与复制，无参 `/mode` 直开右上角权限页）。
 │   │       │   │   ├── SlashCommandReplyParser.kt · 斜杠命令悬浮面板态模型与轻量 Markdown 回执结构化解析（剥离原始标记为标题/键值/条目块）。
-│   │       │   │   ├── FlowBindingRow.kt · Agent 分区的流程图选择、解绑与失效引用显示。
+│   │       │   │   ├── FlowBindingRow.kt · Agent 分区的流程图选择行，直接复用 `rememberConfigurationBindingPicker`。
 │   │       │   │   ├── InjectPickerDialogs.kt · 会话预设、世界书与正则的实际资源候选。
 │   │       │   │   ├── InjectDetailPage.kt · 提示词注入分区，展示预设、世界书和正则副标题及绑定选择。
 │   │       │   │   └── SendStopIcon.kt     · 发送↔停止图标切换（箭头↔方块，双 Animatable alpha/rotation 旋转交叉淡入淡出，350ms）
@@ -373,8 +379,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   ├── A2uiCard.kt · 渐进投喂 A2UI 信封，按卡片归属渲染；不完整或解析失败的块显示原文与错误状态
 │   │       │   │   │   ├── A2uiEnvelopeMapper.kt · 信封（规范 JSON 串）→ 协议消息对象：渲染前最后一跳（androidx 的 A2uiJsonMessageParser 需自供 A2uiJsonReader 实现〔alpha02 无默认件〕，愈合器产物已是规范 JSON——kotlinx 解析直映更薄）；解析失败 = 该信封被拒（卡片降级）；{"path"} 绑定原样保留为 Map；**纵向 List → Column 映射改写（M2.3 崩溃终刀：官方 List(vertical)=LazyColumn 源码实证，children/align 同构、direction 剥除——零限高零崩全量平铺；横向不动）+ healChoicePicker 字面愈合（M2.4：纯字符串 options 升 {label,value}、单字符串 value 包数组——path 绑定不猜）**
 │   │       │   │   │   ├── ThinkingStepRow.kt · 时间线步骤行，显示图标、标题、补充信息与可折叠详情。
-│   │       │   │   │   ├── ReasoningContent.kt · 思考正文（2026-11-04 二十一拍自 ReasoningStep.kt 拆出守 300 硬门）：预览态底部渐变淡出 + 限高 100dp + 可滚动；预览内容挂 trackListTouch 供尾钉「按下即冻结」电平；展开态不钳、animateContentSize 在 Surface 内侧
-│   │       │   │   │   ├── ReasoningText.kt · 思考纯文本流式排版，按实际折行冻结长段，复用稳定段的测量与绘制层。
+│   │       │   │   │   ├── ReasoningContent.kt · 思考正文（与正文同构的增量 MarkdownText 渲染，保持次要色/小号字与稳定 key 复用；预览态保留底部渐变淡出 + 限高 100dp + 可滚动）
 │   │       │   │   │   ├── ToolResultSections.kt · 工具分区、公共代码内容和实际展开就绪接线。
 │   │       │   │   │   ├── ToolDiff.kt · 工具差异解析、完整计数与有界共享准备。
 │   │       │   │   │   ├── ToolDiffBlock.kt · 工具 diff 渲染件（同方案）：ToolDiffBlock 红绿行块——全宽背景 + 行首 +/- 符号 + 等宽 12sp/16sp + 横向滚动〔单遍 DiffLinesLayout + drawBehind 铺底，无 IntrinsicSize.Max 二遍测量〕，容器复用 codeBlock 风格槽同质感同圆角，长按复制〔「已复制」绿条通道对齐代码块〕，截断尾注 + 覆盖写标注（Kind 派生）；DiffLineRow 行件自管色（按行种类读红绿档，调用点零颜色知识）；ToolDiffBadge 行尾徽章（labelSmall 染色、零值省略、不撑行高）；配色 = ExtendColors 红绿档 slot1 底 + slot8 字〔明暗同索引对称，零新增色板〕）
@@ -393,7 +398,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   │   ├── FinalMarkdownCache.kt · 完成态正文后台加载、解析与落仓，窗口持有已接入产物。
 │   │       │   │   │   │   ├── CachedPreparedMarkdown.kt · 通过已换肤和已解析的内存产物恢复当前消息正文。
 │   │       │   │   │   │   ├── MarkdownSelectionDocument.kt · 从完整显示 Markdown 生成系统全选的剪贴板文本。
-│   │       │   │   │   │   ├── MarkdownPreheat.kt · 视口窗口顺序及开场白后台解析。
 │   │       │   │   │   │   ├── richcontent/
 │   │       │   │   │   │   │   ├── RichContentModels.kt · 块身份、Mermaid SVG 快照、HTML 原文及 SVG 全屏请求的数据契约。
 │   │       │   │   │   │   │   ├── RichContentMemoryGate.kt · **内存压力公共门**（T13：app 壳 onTrimMemory 转发进来；宿主 init 自注册——不对 Koin 解析〔解析即建实例反破惰性〕；未装配 = 无可释放 = 零动作；阶梯本体在宿主 onTrimMemory）
@@ -422,9 +426,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   └── DeliverableCard.kt · 内容语法测试辅助。
 │   │       │   │   ├── ChatContentIdentity.kt · 聊天逻辑 part 到稳定内容键的映射与提供。
 │   │       │   │   └── MessageTextEditorSource.kt · 内容语法测试辅助。
-│   │       │   ├── notify/          · 生成通知（完成通知 + 流式进行中的进度条）
-│   │       │   │   ├── ChatGenerationNotifier.kt · 生成通知器（进程级单例）：双通道幂等：进度（固定 id 单条，仅生成中且非前台发）/ 完成（id 随 sid 变）；完成抑制 = 前台 && 在屏 && 会话选中（5s 宽限）；notifyFailure 失败通知（代替 Snackbar）；contentIntent 经 mio://chat/<sid> 深链（⚠ 不点名 MainActivity——feature→app 红线）；发送闸门 = notificationsEnabled；全成员主线程约定 + **cancelForSession（删会话撤残留完成/失败通知，2026-10-31）**
-│   │       │   │   ├── AppForegroundTracker.kt · 进程前后台真值（internal，自带 ActivityLifecycleCallbacks、不引 lifecycle-process）：startedCount 计数（0→1 前台 / 1→0 后台）+ ⚠ 初始值以 ActivityManager.getMyMemoryState(IMPORTANCE_VISIBLE) 播种——本类懒单例可能在 onStart 后才创建，不播种会漏掉该次 start、真前台误发进度条
+│   │       │   ├── notify/          · 生成通知（兜底完成通知与前后台状态跟踪）
+│   │       │   │   ├── ChatGenerationNotifier.kt · 聊天完成通知与已读自动撤销器（与流体云共用完成通知号段；关闭流体云时兜底发完成通知，切回会话即撤）
+│   │       │   │   ├── AppForegroundTracker.kt · 进程前后台真值（自带 ActivityLifecycleCallbacks，以进程重要度补种初始值，供聊天与流体云共享）
 │   │       │   │   └── ChatNotificationWiring.kt · 聊天页 ↔ 通知唯一接线点（internal @Composable rememberChatNotificationGate(notifier)，ChatScreen 只加 2 行）：① DisposableEffect 维护 uiAttached（进入组合 = 在屏，完成抑制判据之一）② RequestPermission 申请 POST_NOTIFICATIONS，时机 = 首次点发送（API 33+ 且未授权才弹，不记「已问过」——两拒后系统静默自动拒）
 │   │       │   ├── viewstate/       · 聊天页视图状态持久化口
 │   │       │   │   └── ChatViewStateStore.kt · 视图状态持久化口（Koin 单例，宿主与抽屉 VM 共用）：chat_view_state SP = 权威源（非镜像）；两组键两种时机——抽屉 drawer_index/offset（开即写，去抖）/ 列表 last_session_id + last_scroll_anchor（锚消息 id）+ last_scroll_offset（只记最后所在会话，⚠ 三键单次 edit 提交；旧 index 格式键只清不写、读侧锚键缺失 = 无记忆一次性作废）；读全同步（调用点在首帧组合前）；写用 apply()（热路径不阻塞）
@@ -506,6 +510,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── HomeReturnSourceSnapshotTest.kt · 宿主恢复源包含合并器未发布正文与终态的回归。
 │   │   │       ├── message/FocusReadingLayoutTest.kt · 验证短长输入框聚焦及持焦缩窗的真实 BringIntoView 位移保持读位。
 │   │   │       ├── message/StreamFollowSettlingLayoutTest.kt · 验证跨 600ms 弹簧、迟到布局与字流完成持续跟随，以及手动展开和手势读位。
+│   │   │       ├── message/StreamThinkingExpandCollapseLayoutTest.kt · 验证流式生成期间展开思考再折叠后即使下方已有正文仍恢复自动跟随且可上下滑动。
 │   │   │       ├── message/ThinkingExpandScrollLayoutTest.kt · 逐帧验证带内展开停稳后最多补滚一次、大展开保住点击读位及键盘贴底。
 │   │   │       ├── message/ReadWindowTest.kt · 验证首屏位置、多 part 读位拆行、批次接入与手势名额。
 │   │   │       ├── message/WeightedBodyRowRangesTest.kt · 验证正文按块重量切行（表格/折叠/嵌套容器独占行，轻段继续合并）。
@@ -516,6 +521,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── history/TraceListLayoutTest.kt · Robolectric 验证轨迹列表单行/少行顶起不可滚与聚焦首行落位。
 │   │   │       ├── history/TraceDetailAndStatsLayoutTest.kt · Robolectric 验证轨迹详情子页双页签/单页 JSON 高亮渲染及统计页核心指标卡与无跳转展开。
 │   │   │       ├── component/SentImageColdStartLayoutTest.kt · 重建图库与聊天窗口，逐帧核对已发图片首帧布局。
+│   │   │       ├── message/ChatKeyStabilityContractTest.kt · 聊天消息级 Key 稳定性契约测试：剥离空白分片、来源卡重排与工具回显图归并后的身份零漂移。
 │   │   │       ├── message/DisplayRegexPartCacheTest.kt · 换肤逐 part 缓存单测 11 例：对拍等价（缓存路 ≡ transformParts 现算路，角色 × 深度 × part 类型 × 脚本形态 × 求值器在环——防静默旧皮）/ 命中证明（同输入二调同结果实例，现算必是新 copy）/ 流式前缀恒等尾现算 / 滚回冷重组结构相等命中 / 键失效（脚本指纹 · 宏指纹值 · 角色 · 深度窗口 · part 类型防撞键）/ 宏定格语义（同值新实例命中、改值重算）/ 空表短路原列表 / 无变化恒等条目 / LRU 逐出值等实例新
 │   │   │       ├── message/DisplaySkinTest.kt · 异步换肤入口纯函数单测 8 例：空表变换同实例零 fresh / 冷缓存全未命中且保原实例（原文先上屏）/ 热缓存零未命中给皮肤实例 / 流式仅尾 part 未命中而前缀皮肤 / 续接判据（前缀同实例 + 尾纯追加 → 沿用 / 版本切换与内容改写 → 回落原文 / 长度或类型变化 → 不沿用）；调度与去抖不在此测（真机验收 + 编译门覆盖）
 │   │   │       ├── message/DisplaySkinSnapshotStoreTest.kt · 快照磁盘仓单测 9 例：roundtrip（record → flush → 新仓 → promote → L2 命中）/ 全链路经柄记账（fresh → Entry → 落盘 → 提升）/ 原文指纹失配跳过（防新原文贴旧皮）/ 类型翻转与未知消息跳过 / 坏文件当空不炸 / 会话文件隔离 / 条目帽 256 挤最老 / 文件帽 sweep 保 16 新 / 去抖自动落盘
@@ -593,9 +599,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── SettingsViewModel.kt · 设置状态、全局选项、主题列表选择与删除、字体组管理。
 │   │       │   ├── R2MediaSettings.kt · Cloudflare R2 直连表单、连接测试、云端副本开关、加载态操作按钮与进程级草稿缓存（返回不丢、成功清明文密钥并显已加密保存提示）。
 │   │       │   ├── MediaSettingsScreen.kt · 媒体中转页（Cloudflare R2 直连、连接测试、云端副本开关及全局提示条/行内错误反馈）。
-│   │       │   ├── PermissionsUiState.kt · 全局权限页状态（合并系统权限快照与设备操控状态）。
-│   │       │   ├── PermissionsViewModel.kt · 全局权限页 VM（刷新与派发各项系统权限跳转及 Shizuku 授权/启动）。
-│   │       │   ├── PermissionsScreen.kt · 全局权限管理页（后台保活 / 窗口与存储 / 设备操控与 ADB / 常用运行时权限，套 SettingsPage）。
+│   │       │   ├── PermissionsUiState.kt · 全局权限页状态（合并系统权限快照、设备操控通道与 Android 三层特权状态）。
+│   │       │   ├── PermissionsViewModel.kt · 全局权限页 VM（刷新与派发各项系统权限跳转、Shizuku 授权/启动、Root 两段式检测及三层特权与默认执行轨切换）。
+│   │       │   ├── PermissionsScreen.kt · 全局权限管理页（后台保活 / 窗口与存储 / 设备操控与特权 / 常用运行时权限，套 SettingsPage）。
 │   │       │   ├── SettingsScreen.kt · 首页设置页签，包含固定顶栏、用户头和五个配置分组。底栏避让取 bottomOverlayInset。
 │   │       │   ├── SettingsPreferencesScreen.kt · 偏好设置首页：五入口（外观/聊天/**布局**/通用/调试）融合成一个气泡 → 各自子页（布局 2026-10-24 新增，位置 = 聊天下方、通用上方，图标 AppIcons.Layout，副标题「组件的形式以及布局方式」；调试入口图标 = AppIcons.Settings_Developer，2026-10-24 起换源 developer_tiaoshi.svg）
 │   │       │   ├── PreferenceLayoutScreen.kt · 偏好设置的布局页，保留标题和返回入口，内容区为空。
@@ -622,7 +628,7 @@ Mio/  (D:\Mine\MineChat)
 
 │   │       │   │   ├── SettingsServiceGroup.kt · 「服务配置」气泡：助手/提供商/预设/世界书/正则表达式五入口（无状态只发回调）
 │   │       │   │   ├── SettingsGroups.kt · 设置主页的通用、功能、应用数据和功能调试分组。功能配置含「自动化与流程图」「工作环境」「权限」入口。
-│   │       │   │   ├── PermissionSections.kt · 全局权限页四个 CardGroup 分区（后台保活 / 窗口与存储 / 设备操控与 ADB / 常用权限）与状态行组件。
+│   │       │   │   ├── PermissionSections.kt · 全局权限页四个 CardGroup 分区（后台保活 / 窗口与存储 / 设备操控与特权〔含 Root 检测与三档/执行轨选择〕 / 常用权限）与状态行组件。
 │   │       │   │   ├── SettingsUserHeader.kt · 设置页顶部用户头：裸行，左 52dp EntityIcon（entityAvatarStyle）右名称 titleMedium（显式 onSurface：宿主链无 Surface），整行 clickable 进资料页；数据自取 SettingsRepository.userProfile（DataStore 流，首帧值走 userProfileSnapshot() 同步镜像快照而非默认值）；只有头像挂 UserProfileSharedKeys 整元素配对飞行（桥 = app 壳 SharedTransitionBridge，作用域缺失回退）
 │   │       │   │   ├── PresetThemeButton.kt · 预设主题按钮
 │   │       │   │   ├── PresetFontButton.kt  · 预设字体按钮（选中角标 = 私有 PresetFontCheckBadge）
@@ -642,14 +648,14 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── PreferenceVisualGroups.kt · 偏好·外观页三分区气泡（VisualThemeGroup/VisualFontGroup/VisualEffectGroup internal + ValuePill 值胶囊 + fontGroupDisplayName/fontWeightLabelRes；字体组整组仅落盘未接线）
 │   │       │   │   ├── PreferenceChatGroups.kt · 偏好·聊天页三分区气泡（ChatRenderGroup 渲染五门 / ChatDisplayGroup 展示五项〔助手头像 = AssistantHeaderChip 二选一〕/ ChatBehaviorGroup 行为三开关 internal；行为三项仅落盘未接线）
 │   │       │   │   ├── ThemePresetSection.kt · 主题配置页预设主题区块（小标题 + 圆角容器内的预设按钮网格；@Preview）
-│   │       │   │   ├── CustomThemeSection.kt · 自定义主题公共卡片，固定四色圆块、选中底色和三点删除菜单。
-│   │       │   │   ├── ThemeListColors.kt · 选中卡明度、撞色内描边及选中勾对比度计算。
+│   │       │   │   ├── CustomThemeSection.kt · 自定义主题公共卡片（直调 `EntityCard(selected = ...)` 选中提亮、固定四色圆块和三点删除菜单）。
+│   │       │   │   ├── ThemeListColors.kt · 主题色块撞色内描边及选中勾对比度计算。
 │   │       │   │   └── PreferencePlaceholder.kt · 偏好占位（SettingsPage/SettingsLayout 已上提 designsystem）
 │   │       │   ├── ServerNodesUiState.kt · 服务器节点管理页 UI 状态与弹窗草稿。
 │   │       │   ├── ServerNodesViewModel.kt · 服务器节点增删改、探活测试与本机/远端热切换 ViewModel。
 │   │       │   ├── ServerNodesScreen.kt · 服务器节点管理页（`SettingsPage` 骨架 + 本机分区内联独立 Server 模式控制 + 远端列表 + 一键切换/切回本机）。
 │   │       │   ├── component/LocalNodeServerCard.kt · 本机服务控制卡（`CardGroup` 开关独立 Server 模式、局域网暴露、端口弹窗、复制/重置访问令牌）。
-│   │       │   ├── component/ServerNodeCard.kt · 服务器节点公共列表卡（复用 `EntityCard` + `AppPopover` 三点删除，左圆点切换/中进编辑/右删与选中提亮）。
+│   │       │   ├── component/ServerNodeCard.kt · 服务器节点列表卡（薄封装公共 `EntityCard(selected)` + `EntitySelectCircle`，左圆点切换/中进编辑/右三点删除）。
 │   │       │   ├── component/ServerNodeEditorDialog.kt · 节点新建/编辑与连接测试弹窗。
 │   │       │   ├── navigation/SettingsRoute.kt · 设置路由（含服务器节点、全局权限、媒体中转、偏好与主题/字体子页）。
 │   │       │   └── di/SettingsModule.kt · 注册设置、权限、服务器节点、主题创建、主题编辑 ViewModel。
@@ -842,7 +848,7 @@ Mio/  (D:\Mine\MineChat)
 │           │   ├── SessionToolBindings.kt · 资源绑定、项目来源，以及供聊天页调用的会话目录编辑器。
 │           │   ├── AssistantToolBindings.kt · 助手的默认资源绑定正文。
 │           │   ├── ToolResourceBindingRows.kt · 会话与助手共用生图模型、知识库、工作区绑定行。
-│           │   ├── TaskToolsBody.kt · 自动化任务和运行干预步骤共用的工具组开关正文。
+│           │   ├── TaskToolsBody.kt · 自动化任务工具组开关正文。
 │           │   ├── VideoProfileBinding.kt · 助手与会话的视频配置选择器。
 │           │   ├── AdvancedProfileBinding.kt · 助手和会话的独立高级图片配置选择器。
 │           │   ├── LocalToolSection.kt · 本地工具目录与配置共用分区，Auto use 按 Mobile use、Browser use 排列。
@@ -858,14 +864,14 @@ Mio/  (D:\Mine\MineChat)
 │           │   ├── VercelSettingsViewModel.kt · 读写 Gateway 密钥并用已保存配置测试 DeepSeek 搜索。
 │           │   ├── HanimeSettingsScreen.kt · Hanime1 工具设置页（Cookie 配置：说明文 + `ToolDescriptionCard`〔自由容器卡，CursorFollowTextField 3~8 行〕，防抖落盘即时生效；后续该组工具级配置往本页加）
 │           │   ├── HanimeSettingsViewModel.kt · Hanime1 设置 VM（cookie StateFlow + 防抖 500ms 写 ToolSettingsRepository）
-│           │   ├── MobileSettingsScreen.kt · Mobile use 设置页（mobile M1+M2+M3）：分区「无障碍」= 状态行 + 未启用「去启用」行（ACTION_ACCESSIBILITY_SETTINGS）；分区「视觉通道」（M2）= 截图授权状态行 + 未授权「去授权」行（onEnableCaptureClick 回调，系统确认框 launcher 住 app 壳 entry）；分区「ADB（Shizuku）」（M3）= 三态状态行（success/warning/danger）+ 未授权「授权」行；本模块不依赖 core:mobile
-│           │   ├── MobileSettingsViewModel.kt · Mobile use 设置 VM（enabled + captureReady + adbState 三流 stateIn；init refresh 兜底窗口期；onRequestAdbPermission 转发）
+│           │   ├── MobileSettingsScreen.kt · Device use 设置页：精简展示无障碍/截图/ADB/特权档位通道状态，并提供直达「设置 → 权限」的统一管理入口。
+│           │   ├── MobileSettingsViewModel.kt · Device use 设置 VM（聚合无障碍/截图/ADB/三层特权状态流与页面恢复被动刷新）。
 │           │   ├── LocalToolsViewModel.kt · 本地工具 VM（ToolCatalog.all() 按 group 聚合出工具集列表）
 │           │   ├── McpServersViewModel.kt · 提供服务器列表、连接状态、工具计数、保存、删除与刷新。
 │           │   ├── McpServerDetailScreen.kt · MCP 服务器详情页（SettingsTabsPage「配置/工具」两页签；配置保存、工具刷新与浏览器 OAuth 拉起）。
 │           │   ├── McpServerDetailUiState.kt · 详情页状态（配置字段、长时任务开关与 OAuth 授权态）。
 │           │   ├── McpServerDetailViewModel.kt · 详情页 VM（回填、发现/强刷工具、协议诊断、OAuth 授权与回调自动重连、启停与防抖描述覆盖）。
-│           │   ├── component/      · tools 私有子组件（MCP 列表页弹窗 + 编辑页两 tab + 两态图标 + 知识库/工作环境绑定弹窗与工作环境分区）
+│           │   ├── component/      · tools 私有子组件（MCP 列表页弹窗 + 编辑页两 tab + 两态图标 + 知识库/工作环境绑定弹窗与插件分区）
 │           │   │   ├── McpServerEditorDialog.kt · 服务器新建/编辑弹窗（传输二选 HTTP/SSE、名称、URL 与启用开关）。
 │           │   │   ├── McpStatusIcon.kt · MCP 两态图标（实心=已连/描边=未连；管理页 + 助手勾选页共用，两次法则自 McpServersScreen 抽出）
 │           │   │   ├── McpHeadersSection.kt · MCP 请求头键值分组（标题、添加按钮与 `CompactTextField` 键值行，空态显示「暂无」）。
@@ -878,11 +884,10 @@ Mio/  (D:\Mine\MineChat)
 │           │   │   ├── PluginUiSandboxBody.kt · 插件独立页离线 WebView 沙箱体（虚拟域静态资产拦截 + Mio 主题注入 + `window.mioApp.invoke` 转发 V8 沙箱）。
 │           │   │   ├── PluginInfoSection.kt · 插件元数据分组（版本、随包技能 + 三档语义着色 `FlowRow` 权限标签卡）。
 │           │   │   ├── KnowledgeBindDialog.kt · 助手和会话的知识库选择器。
-│           │   │   ├── WorkEnvBindDialog.kt · 工作区选择及会话项目上下文配置。
+│           │   │   ├── WorkEnvBindDialog.kt · 工作区选择及会话项目上下文配置（空列表显示 `EmptyStateHint`「暂无」）。
 │           │   │   ├── WorkspaceDirectoryPanel.kt · 内嵌 `MorphPopup` 的工作目录选择面板（同窗平滑扩充、目录列表、新建文件夹与恢复默认）。
 │           │   │   ├── WorkspaceDirectoryPath.kt · 目录面包屑解析与路径栏、最长前缀根切换条、Android 授权横幅与新建目录弹窗。
 │           │   │   ├── WorkspaceSourcesDialog.kt · 项目规则、技能来源和发现诊断
-│           │   │   ├── ImageModelBindDialog.kt · 助手和会话的生图模型选择器。
 │           │   ├── navigation/ToolsRoute.kt · 工具集合、工具组详情、凭据设置、MCP、助手常驻工具与插件详情导航键。
 │           │   └── di/ToolsModule.kt · 装配工具列表、详情、凭据设置、MCP、插件和常驻工具的 ViewModel。
 │           └── res/values/strings.xml · 本地工具分区、组名和副标题，以及助手工具、移动能力设置、MCP 与插件界面文案。
@@ -916,15 +921,16 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── RequestBodySession.kt · 按需异步读取、复用索引与原字节导出。
 │   │       │   ├── NetcaptureDimens.kt · 抓包 JSON 行的共享尺寸。
 │   │       │   ├── component/      · 抓包页私有子组件
-│   │       │   │   ├── JsonTree.kt · 请求体加载状态、按屏渲染的折叠树、全文懒分段。
-│   │       │   │   ├── RequestBodyDocument.kt · 后台 JSON 行索引、容器范围和 Unicode 安全分段。
-│   │       │   │   ├── JsonTreeRow.kt · 树节点的有界预览、类型着色与展开入口。
+│   │       │   │   ├── VirtualCodeBlock.kt · 统一虚拟化代码块卡片（CodeBlock 质感底板 + LazyColumn 垂直虚拟化 + 共享水平滑动/惯性 Fling + 单行不折行 + O(n) 原文行级语法着色）
+│   │       │   │   ├── JsonTree.kt · 请求体加载态、`JsonBodyCard` 虚拟化折叠树卡片、`RawTextBodyCard` 原文行卡片与超长字段全文弹层
+│   │       │   │   ├── RequestBodyDocument.kt · 后台 JSON 行索引（默认全展开 + 尾逗号标记 + 容器范围）、`TextLineIndex` 自然行 O(1) 虚拟化索引与 Unicode 安全分段
+│   │       │   │   ├── JsonTreeRow.kt · 单行不折行 JSON 节点渲染（Atom One 语法着色、容器折叠箭头与缩进对齐）
 │   │       │   │   ├── NetworkLogCard.kt · 请求气泡卡（方法+时间/URL 等宽两行/状态码+耗时/**响应体积**〔`响应 12.3 KB`，接收中后缀「· 接收中」〕/错误行；方法+时间行与状态码+耗时行为两私有子件，timeFormat 留主件传下）
 │   │       │   │   ├── NetworkLogDetailContent.kt · 详情页内容：`SettingsTabsPage` 四页签（概览/请求头/请求体/响应体）+ **顶栏右上角唯一导出按钮**（目标跟页签走：响应体页导响应体 .txt、其余页导请求体 .json）+ 条目被挤掉时的空态页；@Preview
 │   │       │   │   ├── NetworkLogDetailTabs.kt · 概览、请求头和响应头分区及空态。
-│   │       │   │   ├── NetworkLogResponseTab.kt · 响应体页（调试开关「记录 HTTP 响应体」开时才有内容）：摘要行 `Content-Type · 体积 · N 块 · 接收中`（截断红字）+「分块/原文」两档 + 原文视图（等宽可选中，超 20 万字符只铺头部，底部留页签条避让）+ 未采集时只给一句「请先打开记录 HTTP 响应」（非文本响应单独提示 MIME）；分块解析走 `produceState` 后台线程且**保留上一份结果**（流式增量刷新不闪空）
-│   │       │   │   ├── NetworkLogSseChunkList.kt · 分块列表（LazyColumn：`#序号 · event/字符数 · 载荷预览〔8 行截断〕`，bottom contentPadding 避让页签条；点行进整块全文弹层〔单层〕，按 8K 字符分段铺——一次回复 chunk 可达数千，全量铺进 Column 是白付布局成本）
-│   │       │   │   ├── SseChunks.kt · SSE 分帧纯函数 `splitSseChunks`（空行分帧 / 多行 data 用 `\n` 连接 / `event:` 名 / id·retry·注释行不展示但计入块大小 / **末尾被截断的半帧照样成块** / 非 SSE 正文返回空表隐掉分块视图）+ `SseChunk`
+│   │       │   │   ├── NetworkLogResponseTab.kt · 响应体页：摘要行 +「原文 / 事件流(或格式化 JSON)」切换（默认优先原文，两种视图均完全虚拟化、单行不折行、横向滚动）
+│   │       │   │   ├── NetworkLogSseChunkList.kt · `SseEventStreamCard` 格式化 JSON 事件流卡片（完整浏览器 SSE 语义 + 扁平虚拟化行表 + 稳定 Key + 事件/JSON 节点折叠 + 语法高亮）
+│   │       │   │   ├── SseChunks.kt · 浏览器 EventSource 语义解析 `splitSseChunks`（完整保留 `event`/`id`/`retry`/注释/`data` 与 JSON 解析）与扁平虚拟化投影 `buildSseStreamRows`
 │   │       │   │   ├── NetcaptureFormat.kt · 展示格式化（`formatByteSize` B/KB/MB 递进、`responseContentType` 大小写不敏感、`looksBinaryType` **只用于「非文本未采集」文案**——采集侧是否跳过由 core:network 白名单决定）
 │   │       │   │   └── NetworkLogExportAction.kt · 通过 SAF 流式导出请求原始字节或当前响应文本。
 │   │       │   ├── navigation/NetworkCaptureRoute.kt · NetworkCaptureRoute（列表页 data object）+ **NetworkLogDetailRoute(entryId)**（详情子页，id 定位内存缓冲那一条）
@@ -1120,6 +1126,21 @@ Mio/  (D:\Mine\MineChat)
 │           └── java/com/mine/mio/feature/knowledge/
 │               ├── KnowledgeBaseViewModelTest.kt · 知识库列表 VM 单测 5 例：空列表 combine 守卫不挂 / 文档四态计数（docCount·indexingCount·failedCount）/ 空白名拦截弹窗保持 / 合法创建 trim+UUID v4+createdAt+弹窗复位 / 删除确认清目标
 │               └── KnowledgeDetailViewModelTest.kt · 知识库详情 VM 单测 6 例（虚拟时钟 300ms 防抖，299/301 越排他边界法 + advanceUntilIdle 收尾）：load 灌配置六项+docs 流+staleCount / kb 缺省默认整对象 / topK 取整钳位（0.4→1·25.6→20·10.4→10）/ 维度滤非数字与 persist null 语义 / 防抖合并 + 切页签先冲不双写 / 空名保原名 + 模型槽立即落库
+│   ├── pets-core/                  · 纯 JVM 桌宠动画包协议与 2D 物理行为引擎（零 Android/Compose 依赖，移动端与桌面端共用）。
+│   │   ├── build.gradle.kts        · [构建配置·不展开]（纯 JVM kotlin.jvm + java-library + kotlinx-serialization + coroutines + JUnit5）
+│   │   └── src/
+│   │       ├── main/java/com/mine/mio/core/pets/
+│   │       │   ├── pack/PetFrameTypes.kt · 平台无关矩形 PetRect、泛型帧 PetFrame<Img> 与 LoadedPetPack<Img>。
+│   │       │   ├── pack/PetPackSpec.kt · mio-pet-v1 清单规范、startRow 支持、状态回退链与路径校验。
+│   │       │   ├── pack/CodexPetAdapter.kt · 自动识别与适配 Codex/Petdex/DSH 通用 pet.json 精灵图包（v1 8×9 / v2 8×11）。
+│   │       │   ├── pack/PetPackZip.kt · 有界解压 manifest.json / pet.json 动画包 ZIP（防路径穿越）。
+│   │       │   ├── pack/PetPackFileRepository.kt · 纯 JVM 文件级动画包安装、列举与删除仓库。
+│   │       │   ├── engine/PetPhysics.kt · 桌宠尺寸求解、贴边探头坐标与抛物线弹性物理。
+│   │       │   ├── engine/PetBehaviorEngine.kt · 物理交互／Agent 阶段／自主漫游三层状态机。
+│   │       │   └── engine/PetPackSession.kt · 纯 JVM 泛型帧播放会话与按状态变频时钟（System.nanoTime）。
+│   │       └── test/java/com/mine/mio/core/pets/
+│   │           ├── pack/PetPackArchiveTest.kt · 验证 mio-pet-v1、Codex v1/v2 自动识别、ZIP 防穿越与文件仓库。
+│   │           └── engine/PetBehaviorAndPhysicsTest.kt · 验证贴边探头、甩抛反弹、Agent 优先级与自主漫游。
 │   ├── workenv/                     · 工作环境（M1 文件面管理两页：多区 CRUD + 文件浏览/预览/导入/导出 + 能力档案；AI 侧八件套工具住 core:workenv，本 feature 只吃 domain 两接口**不依赖 core:workenv**；入口 = 设置页「功能配置」知识库下方（T8 接线）；**M4：容器层 UI（容器列表页/信息页/绑定选择器/添加弹窗）已整体删除**——容器归工作区（详情「配置」页签纯安装形态，一个工作区一个容器），本 feature 不再有容器子页，namespace com.mine.mio.feature.workenv）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem；SAF 导入导出走传递 activity-compose，同 knowledge 先例）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -1226,68 +1247,61 @@ Mio/  (D:\Mine\MineChat)
 │       └── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │           └── java/com/mine/mio/feature/datamanage/
 │               └── DataManageViewModelTest.kt · 覆盖备份估算、错误、导入预览、取消操作及一次性提示。
-│   ├── pets/                       · 桌宠设置、全局悬浮窗、任务收发和语音交互。
+│   ├── pets/                       · 桌宠原生动画包、双宿主浮窗、物理漫游、任务收发和语音交互。
 │   │   ├── build.gradle.kts         · 桌宠 Android Library 配置。
 │   │   ├── src/main/AndroidManifest.xml · 模块清单。
 │   │   ├── src/main/java/com/mine/mio/feature/pets/
-│   │   │   ├── PetsRoute.kt · 桌宠页签启停、权限申请与授权返回。
-│   │   │   ├── PetsScreen.kt · 状态栏避让、桌宠设置入口和启停控制。
-│   │   │   ├── PetConfiguration.kt · 汇总绑定、会话和模型目录，协调模型导入、选用与删除。
-│   │   │   ├── PetInteraction.kt · 独立文字和语音发送、任务受理及按桌宠配置播报。
+│   │   │   ├── PetsRoute.kt · 桌宠页签实时预览舞台、启停控制、权限申请与授权返回。
+│   │   │   ├── PetsScreen.kt · 状态栏避让、预览互动舞台、设置入口和启停控制。
+│   │   │   ├── PetConfiguration.kt · 汇总绑定、会话和动画包目录，协调导入、选用与删除。
+│   │   │   ├── PetInteraction.kt · 独立文字和语音发送、任务受理、完成摘要事件及自动播报。
 │   │   │   ├── PetProcessSessions.kt · 按助手记录当前进程受理的会话。
-│   │   │   ├── PetsUiState.kt · 桌宠绑定、任务和输入状态。
+│   │   │   ├── PetsUiState.kt · 桌宠绑定、动画包、任务、完成提示和输入状态。
 │   │   │   ├── PetTasks.kt · 复用会话发送，投影实际进度、队列和历史终态。
 │   │   │   ├── PetTaskTrace.kt · 按运行 ID 读取轨迹并配对聊天消息、工具调用和结果。
 │   │   │   ├── di/PetsModule.kt · 桌宠依赖注册。
-│   │   │   ├── component/PetInteractionCards.kt · 悬浮卡片、主题和绑定目标的任务输入框。
-│   │   │   ├── component/PetShortcuts.kt · 半轮盘按钮及宠物上方进度样式。
+│   │   │   ├── component/PetInteractionCards.kt · 单层圆角悬浮输入胶囊（空草稿话筒/有字主色发送圆钮，无标题栏无双层框）、通用浮卡壳与主题包装。
+│   │   │   ├── component/PetShortcuts.kt · 单行快捷图标胶囊（输入/语音/动作/关闭）、指定动作挑选条及宠物上方摘要气泡／进度样式。
 │   │   │   ├── component/PetTaskCard.kt · 平铺的近期任务列表和小窗详情切换。
 │   │   │   ├── component/PetTaskTraceCard.kt · 单次任务的平铺聊天和工具结果。
 │   │   │   ├── component/PetVoiceCard.kt · 录音计时、转写和语音小窗发送。
-│   │   │   ├── config/PetConfigRoute.kt · 桌宠配置路由与状态收集。
-│   │   │   ├── config/PetConfigScreen.kt · 绑定目标、桌宠播报与渲染分辨率设置。
+│   │   │   ├── config/PetConfigRoute.kt · 桌宠配置路由与悬浮窗授权申请。
+│   │   │   ├── config/PetConfigScreen.kt · 绑定目标、桌宠播报、自主漫游与桌宠尺寸设置。
 │   │   │   ├── config/PetConfigViewModel.kt · 配置页状态和设置保存。
 │   │   │   ├── config/PetSpeechSection.kt · 桌宠的 TTS 选择与完成后播报开关。
-│   │   │   ├── models/PetModelsRoute.kt · 模型页路由和 ZIP 文件选择。
-│   │   │   ├── models/PetModelsScreen.kt · 公共模型列表、选用菜单和删除确认。
-│   │   │   ├── models/PetModelsViewModel.kt · 模型目录状态和导入、选用及删除操作。
+│   │   │   ├── models/PetModelsRoute.kt · 动画包管理页路由、ZIP 文件选择与动作预览加载桥。
+│   │   │   ├── models/PetModelsScreen.kt · 内置宠与外部动画包列表（复用 `EntityCard(selected)` + `EntitySelectCircle`，左点选切换/中看动作预览/右三点删除）。
+│   │   │   ├── models/PetPackActionsSheet.kt · 动画包动作预览底栏弹层（实时舞台 + 全部动作芯片点播）。
+│   │   │   ├── models/PetModelsViewModel.kt · 动画包目录状态和导入、无闪切换及删除操作。
 │   │   │   ├── settings/PetSettingsDestination.kt · 桌宠配置页的导航键。
-│   │   │   ├── overlay/PetOverlayBadge.kt · 跟随宠物锚点的透明触摸进度窗。
+│   │   │   ├── pack/PetPackLoader.kt · 精灵图网格与帧数组降采样解码及资源回收。
+│   │   │   ├── pack/PetPackStore.kt · 内置宠与外部动画包安装、列举、加载与删除。
+│   │   │   ├── pack/BuiltInMioPack.kt · 内置原创默认宠「Mio 小团子」12 状态离屏帧生成器。
+│   │   │   ├── engine/PetSpriteView.kt · 原生悬浮窗与 Compose 共用的 2D 精灵绘制与透明穿透命中。
+│   │   │   ├── overlay/PetOverlayBadge.kt · 跟随宠物锚点的摘要气泡与进度悬浮窗。
 │   │   │   ├── overlay/PetOverlayCardWindow.kt · 局部卡片窗口、输入焦点和首帧落点确认。
-│   │   │   ├── overlay/PetOverlayController.kt · 悬浮服务状态、宠物锚点和当前渲染模型。
-│   │   │   ├── overlay/PetOverlayControls.kt · 半轮盘、输入窗、语音宿主和任务窗切换。
+│   │   │   ├── overlay/PetOverlayController.kt · 悬浮服务状态、宠物锚点和当前渲染包。
+│   │   │   ├── overlay/PetOverlayControls.kt · 快捷图标胶囊、动作挑选窗、气泡直达任务、输入窗与语音宿主切换。
 │   │   │   ├── overlay/PetOverlayDisplay.kt · 系统悬浮窗口参数与屏幕安全区域。
 │   │   │   ├── overlay/PetOverlayIme.kt · 输入法目标区域、逐帧避让与首次显示时限。
 │   │   │   ├── overlay/PetOverlayOwners.kt · Compose 悬浮宿主的生命周期与保存状态。
-│   │   │   ├── overlay/PetOverlayPlacement.kt · 半轮盘、卡片落点和输入窗位置保留。
+│   │   │   ├── overlay/PetOverlayPlacement.kt · 快捷图标胶囊、卡片落点和输入窗位置保留。
 │   │   │   ├── overlay/PetOverlayService.kt · 后台悬浮窗前台服务、权限撤销监听与窗口挂载。
-│   │   │   ├── overlay/PetOverlayWindow.kt · 后台悬浮窗渲染视图、轮廓拖动与窗外注视。
-│   │   │   ├── overlay/PetPanelActivity.kt · 后台悬浮窗录音、原位转写发送与文字输入兼容入口的局部 Activity。
-│   │   │   ├── inapp/InAppPetOverlay.kt · 应用内最高级图层桌宠容器，含全屏无感注视与轮廓穿透。
-│   │   │   ├── inapp/InAppPetSurface.kt · 应用内 Live2D 表面托管、轮廓命中拖动与状态徽标。
-│   │   │   ├── inapp/InAppPetControls.kt · 应用内半轮盘、输入窗、原位录音与任务面板。
+│   │   │   ├── overlay/PetOverlayWindow.kt · 后台悬浮窗 2D 精灵视图与拖拽甩抛探头手势。
+│   │   │   ├── overlay/PetPanelActivity.kt · 后台悬浮窗录音、原位转写发送与文字输入兼容入口。
+│   │   │   ├── inapp/InAppPetOverlay.kt · 应用内最高级图层桌宠容器、单击随机互动、长按唤胶囊与摘要气泡交互。
+│   │   │   ├── inapp/InAppPetSurface.kt · 应用内 2D 精灵托管、像素穿透、单击互动、长按轻震动唤菜单与拖拽甩抛。
+│   │   │   ├── inapp/InAppPetControls.kt · 应用内快捷图标胶囊、动作挑选条、输入窗、原位录音与任务面板。
 │   │   │   ├── runtime/PetForegroundTracker.kt · 追踪 MainActivity 前后台、窗口焦点与离场时机。
-│   │   │   ├── runtime/PetHostMode.kt · 双宿主目标求解与防闪现交接状态机。
+│   │   │   ├── runtime/PetHostMode.kt · 双宿主目标求解与纯 2D 直接切换状态机。
 │   │   │   ├── runtime/PetPositionStore.kt · 屏幕物理坐标持久化、显示区域与息屏监听。
-│   │   │   ├── runtime/PetRuntime.kt · 进程级桌宠双宿主运行时总控，协调前后台无缝切换。
-│   │   │   ├── model/PetModel.kt · 模型描述和包内资源校验。
-│   │   │   ├── model/PetModelStore.kt · 安装、列举、读取和删除用户导入的模型。
-│   │   │   ├── model/PetZip.kt · 有界解压单模型 ZIP。
-│   │   │   ├── model/PetEnvelope.kt · 10-float 动作包络与静止本体双框求解及缓存。
-│   │   │   ├── model/PetMotionMapper.kt · 裸模型动作与表情声明幂等补全。
-│   │   │   ├── model/PetGaze.kt · 屏幕坐标到 Live2D 注视方向的纯函数换算。
-│   │   │   ├── model/PetMotionScheduler.kt · 站桩定时随机动作、渐进回正、物理与口型驱动。
-│   │   │   ├── model/PetEgl.kt · 持久化 EGL 上下文、停泊 Pbuffer 与热替换窗口表面。
-│   │   │   ├── model/PetGlSession.kt · 进程唯一单线程 Live2D 渲染会话，跨宿主零重载切换。
-│   │   │   └── model/PetHostTextureView.kt · 应用内与悬浮窗共用的轻量 Live2D 渲染视图。
+│   │   │   └── runtime/PetRuntime.kt · 进程级桌宠双宿主运行时总控，衔接状态机与前后台切换。
 │   │   └── src/test/java/com/mine/mio/feature/pets/
 │   │       ├── PetBindingTest.kt · 验证固定会话、进程内助手会话、草稿和录音追加。
 │   │       ├── PetTasksTest.kt · 验证发送目标、结果归属、实时进度及排队投影。
 │   │       ├── PetTaskTraceTest.kt · 验证运行隔离、轨迹顺序、去重及保存消息回读。
-│   │       ├── PetSetupTest.kt · 验证绑定目标、当前模型、授权返回及启停状态。
-│   │       ├── model/PetArchiveTest.kt · 验证 ZIP 路径、模型定位、删除和口型映射。
-│   │       ├── model/PetEnvelopeAndGazeTest.kt · 验证动作包络双框、缓存失效、注视方向与分辨率缩放。
-│   │       ├── runtime/PetHostModeTest.kt · 验证双开关宿主路由、离场时机与零闪现交接。
+│   │       ├── PetSetupTest.kt · 验证绑定目标、内置默认宠回退、授权返回及启停状态。
+│   │       ├── runtime/PetHostModeTest.kt · 验证双开关宿主路由、离场时机与双宿主切换。
 │   │       └── overlay/PetOverlayPlacementTest.kt · 验证四角菜单、紧凑排列、输入首帧与键盘避让。
 │   ├── home/                        · 主页、桌宠、创作库与设置共用的导航容器。
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem + androidx.activity.compose 供 BackHandler）
@@ -1531,6 +1545,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── PageLayoutMode.kt   · 公共骨架「导航模式」二选一枚举（Simple 简洁折叠顶栏默认 / Advanced 进阶透明悬浮顶栏）
 │   │       ├── FontSettings.kt    · 字体设置模型，保存已选字体组 ID 与自定义字体组列表。
 │   │       ├── HostPlatform.kt     · 统一宿主平台枚举（`ANDROID` / `WINDOWS` / `LINUX`）与 JVM 平台探测、CLI 别名解析。
+│   │       ├── AndroidPrivilege.kt · Android 三层权限档位枚举（`STANDARD` / `ADB` / `ROOT`）与实时权限状态快照 `AndroidPrivilegeStatus`。
 │   │       ├── ChatMessage.kt      · 聊天消息、角色与来源。消息记录分支版本、内容分片、模型用量与生成统计，子代理报告可携带交付轮次标记。
 │   │       ├── ChatMessagePart.kt  · 消息内容块 sealed（Thinking/Text/Tool/Image/Document/Summary/Deliverable/**A2ui**）；思考块唯一来源 = 上游原生思考字段（ChatStreamEvent.ThinkingDelta），正文即正文不做推断性改写；**Thinking.signature = Claude 加密签名、Tool.toolCallId = 服务商原样调用 id（2026-10-28 B 轮，跨任务原样回传的前提：缺签名 Claude 400、缺 id 配对失败）**；**A2ui（2026-11-12 A2UI 迁入）= raw 单一真相**（哨兵标签全文，closed 由尾标签推导不落库）；Summary = 真树一等节点：所在消息 role 恒 Assistant 且唯一 part，树上插在折叠段末条之后并把后续重挂到自己名下，「折叠」只体现在读取窗口 ChainWindow；⚠ modelId 不在 part、落 message.model_id
 │   │       ├── A2uiProtocol.kt    · A2UI 协议常量（哨兵开/闭标签 + v0_9 basic catalog id——单一权威；消费方 = core:a2ui / core:agent / feature:chat）
@@ -1552,7 +1567,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── RegexGroup.kt       · 全局正则组（RegexGroup id/name/scriptCount；组概念仅 GLOBAL 作用域，成员走 regex_scripts.group_id，删组级联删脚本）
 │   │       ├── ChatSession.kt      · 主会话与子代理的父级、出生锚、配置快照、派发来源与层级。
 │   │       ├── AutomationRecipe.kt · 用户输入、三种历史范围、执行配置校验及旧模板解码。
-│   │       ├── RunIntervention.kt · 主运行的阶段、步骤、消息窗口与工具组配置。
 │   │       ├── Automation.kt · 自动化的动作、触发器、作用范围、执行方式和运行记录模型。
 │   │       ├── SessionPermission.kt · 档位、存储状态和工具访问类别
 │   │       ├── AgentConfigLayer.kt · 稀疏覆盖、字段来源及会话基线的可序列化结构。
@@ -1621,7 +1635,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── ProjectInstructions.kt · 项目指令识别、相对引用及来源诊断
 │   │   │   │   ├── WorkspacePrompt.kt · 在实际请求中展开预设工作区宏
 │   │   │   │   ├── WorkspaceRebinder.kt · 会话工作区绑定、换绑和手动换目录接口
-│   │   │   │   └── WorkspaceSkillSource.kt · 项目技能目录契约
+│   │   │   │   ├── WorkspaceSkillSource.kt · 项目技能目录契约
+│   │   │   │   └── WorkspaceSourcesInspector.kt · 会话工作区说明文档与工作区技能只读检查接口及本地实现
 │   │   │   ├── repository/         · 仓库「接口」（只定义不实现，实现见 core/repository）
 │   │   │   │   ├── SelectionStore.kt · 当前选中接口（DataStore）：modelId/assistantId/sessionId Flow + 对应 setter + setAssistantAndSession 双键一次写齐（单次 edit + 单次镜像提交 ⇒ 防跨助手串台）+ startupSnapshot() 同步读 SP 镜像（非 suspend，首帧预填）+ syncStartupMirror() 权威回填（BootstrapService 冷启调用）；会话指针持久受 restoreLastSession 设置门控
 │   │   │   │   ├── TodoListStore.kt · 会话清单流、整表更新、JSON 持久化与完成清理
@@ -1631,6 +1646,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── ScheduleRepository.kt · 定时唤醒仓库接口（T3）：all/get/add/update/delete + **deleteBySession（会话删除联动清该会话全部条目，2026-10-31）**；实现 = JSON 文件（filesDir/schedule/schedules.json，零 DB 迁移）——**schedule_* 工具已切 AutomationRepository（2026-11-07），本接口待退役**
 │   │   │   │   ├── AutomationRepository.kt · 任务创建与复制、绑定和默认来源、调度认领及运行记录。
 │   │   │   │   ├── SettingsRepository.kt · 个性化设置接口：themeSettings/effectSettings/preferenceSettings/userProfile/fontSettings Flow + themeSettingsSnapshot()/userProfileSnapshot()/effectSettingsSnapshot()/preferenceSettingsSnapshot() 首帧同步快照四口（均读 SP 镜像非 suspend；特效/偏好两口 2026-10-14 增——重进首帧不闪默认态/富路由门不误判）+ 主题/特效/偏好/用户名头像用户设定/字体组 set 方法 + crashAutoLogEnabled 崩溃常开日志开关（Flow + set，兜底调试页）
+│   │   │   │   ├── UserProfileRepository.kt · 节点级用户档案（名称 / 头像 / 人设）读写端口与 `SettingsRepository.asUserProfileRepository()` 适配器。
 │   │   │   │   ├── ProviderRepository.kt · 提供商接口：providers Flow + getById + upsert/delete/reorder（拖拽排序；身份定位一律 id，无按名查找 getByName）
 │   │   │   │   ├── ModelRepository.kt · 模型接口：models Flow + getByProvider(providerId)/upsert/delete（upsert：id 空=新挂载，按 (providerId, wireId) 查重铸 UUID 主键）
 │   │   │   │   ├── AssistantRepository.kt · 助手接口：assistants Flow + assistantsSnapshot 同步快照（热流当前值，暖进程首帧 initial 用）+ assistantsNow 直查库真值（suspend 单查绕过 Flow；「刚写完就要读」的路径专用——首启播种后兜底读 Flow 快照会拿写前旧值，2026-10-15 真机定罪）+ upsert/delete
@@ -1767,6 +1783,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── remote/             · 跨节点与本机 Server 控制契约（纯 JVM）
 │   │   │   │   ├── ServerNodesController.kt · 远端服务器节点增删探活与路由切换契约。
 │   │   │   │   └── LocalNodeServerController.kt · 本机运行模式（`EMBEDDED` / `SERVER`）、端口/局域网暴露与访问令牌控制契约。
+│   │   │   ├── workenv/            · Android 三层权限执行与配置端口（纯 JVM，解耦 `core:workenv-android` 与 `core:mobile`）
+│   │   │   │   └── AndroidPrivilegePorts.kt · `AdbShellOutcome`、`AdbShellExecutor` 与 `AndroidPrivilegeRepository` 领域端口。
 │   │   │   ├── debug/              · 运行时调试闸（包 com.mine.mio.core.domain.debug；纯 Kotlin、零 Android 依赖）
 │   │   │   │   └── HttpCaptureGate.kt · 「记录 HTTP 响应体」**同步快照**（@Volatile 布尔 + set）：app 启动订阅 preferenceSettings 写入，OkHttp 拦截器同步读（拦截器跑在同步栈上，读不了 suspend/Flow 设置；默认关 = 零采集）
 │   │   │   ├── ChatSelection.kt    · 「当前选中」三指针态：selectAssistant 存旧取新（寄存表不落盘）；三写点收敛私有 setSession；restoreXxx 仅 BootstrapService 纯内存回灌；构造期快照预填 ⇒ 首帧即目标会话；isStartupSession 识别显式选中前的启动恢复指针；selectSessionInAssistant = 深链唯一原子写入口；restoreAssistant 让位三态判据（2026-10-15 根治首启空助手卡死：空指针必灌/预填猜测可纠偏/用户确定意图不覆盖——selectionTouched 一刀切旧判据会把首启兜底也挡掉）；⚠ 去重基准与落盘队列住 SelectionWriter；单笔异常不终结循环不崩溃
@@ -2144,14 +2162,10 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   └── orchestrate/        · 会话引擎编排（#81 服务化方案：T9.3 四管道搬家目的地；纯 JVM）
 │   │   │       ├── SessionTaskResolverImpl.kt · 会话任务解析实现：会话 → 助手（显式 id 优先，回退会话归属）；仓库接口注入（SessionRepository + AssistantRepository）
 │   │   │       ├── ContextBudgetImpl.kt · 上下文压缩决策实现（T9.2 自 feature:chat ChatCompressor 下沉）：读会话行快照 → CompressConfig 五件（modelId 经 TaskModelResolver(config) / windowTokens 走 resolveModelId 同发送链路取聊天模型 / trigger·keep·ratio 原样不夹范围）→ CompressionPlanner.decide → 引擎（注入 lambda 保可测，生产 = ContextCompressor::compress）→ insertSummary → 接回缝上；通知/回音留消费方（BudgetOutcome 带原因返回）
-│   │   │       ├── InterventionStepRunner.kt · 使用预设、模型与受宿主授权的工具执行单个步骤。
-│   │       │   ├── InterventionStepStore.kt · 认领本轮步骤、读取已完成产物及清理会话记录。
-│   │       │   ├── AutomationPromptMaterials.kt · 将前置钩子产出的文本和视觉补充资料注入模型请求。
-│   │       │   ├── MainRunIntervention.kt · 控制前后步骤顺序、上下文窗口、材料、活动上报与候选回复（支持 NONE/APPEND/REPLACE）。
+│   │       │   ├── AutomationPromptMaterials.kt · 将前置钩子产出的文本、图片和交付物补充资料适配并注入模型请求。
 │   │       │   ├── TurnActivityBridge.kt · 将可插拔钩子的 TurnActivity 切换桥接为成对的 AgentLoopListener 活动事件。
 │   │       │   ├── HookAuditBridge.kt · 将 HookExecutionRecord 写入 SessionRecorder（hook/run）供回放审计。
 │   │       │   ├── TurnModeExecutor.kt · 可插拔执行模式策略接口与 TurnModeRegistry 注册表（替代硬编码 FREE/FLOW 分支）。
-│   │       │   ├── RunInterventionTurnHook.kt · 将运行干预封装为标准 TurnLifecycleHook 插入件。
 │   │       │   ├── RoundAutomationTurnHook.kt · 将旧回合自动化封装为标准 TurnLifecycleHook 兼容插槽。
 │   │       │   ├── MemoryExtractionTurnHook.kt · 预设驱动的记忆轮后后台提取钩子（BACKGROUND 模式 + 单游标合并防抖 + 受限记忆工具批次）。
 │   │       │   ├── PreCompactionTurnHook.kt · 轮后后台预压缩钩子（BACKGROUND 模式，水位进入 `[trigger-12%, trigger]` 预热区时静默预写 `PreCompactionCache`）。
@@ -2175,7 +2189,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── runtime/ReplyBudgetRuntimeTest.kt · 真实生成端口的工具回放、多轮计量和中断预算回归。
 │   │       ├── runtime/ImagePayloadOffloadTest.kt · 多模态图片超限错误识别与最老图片卸载重试单测
 │   │       ├── runtime/RunOutputReadyTest.kt · 真实生成端口验证正文批次、逐工具媒体时序、失败隔离与等待期间即时交付。
-│   │       ├── orchestrate/MainRunInterventionTest.kt · 验证同一轮的具名材料、两个阶段与无效引用。
 │   │       ├── AgentLoopPostStepTest.kt · 验证 onPostStep 改写消息表生效并自动冻结前缀重拼。
 │   │       ├── AgentLoopHookTest.kt · 验证生成前置钩子和请求钩子能阻断模型调用，空钩子总线放行。
 │   │       ├── FakeAgentPorts.kt  · 生成循环的脚本端口夹具，记录模型请求、组装和分段结果，模拟插话落库、工具回填和溢出恢复。
@@ -2300,8 +2313,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/mio/core/runtime/
 │   │       ├── BuiltinSlashCommandsTest.kt · 验证 /help、/status、/mode（含 FULL 确认挑战）、/compact 与 /skills 端到端闭环。
 │   │       ├── AgentRuntimeFactoryTest.kt · 生产工厂无头集成测试，覆盖 FLOW 节点与子任务的预设继承及回复落库。
-│   │       ├── InterventionRuntimeTest.kt · 验证两种主运行模式下的预设、模型、工具组、图片和单次提交。
-│   │       ├── PluggableTurnAndFlowTest.kt · 生产运行时热插拔回归：自定义轮次钩子/活动事件/热拔除、后置 APPEND 追加配图、流程路由覆写与执行模式热替换。
+│   │       ├── PluggableTurnAndFlowTest.kt · 生产运行时热插拔回归：自定义轮次钩子/活动事件/热拔除、流程路由覆写与执行模式热替换。
 │   │       ├── RuntimeAutomationHistoryTest.kt · 在模型请求和子会话消息中核对 fork 历史的角色、顺序及用户输入。
 │   │       ├── RuntimeAutoCompressionTest.kt · 人工发送跨过压缩阈值时的模型请求、摘要历史、后续对话及压缩失败回退测试。
 │   │       ├── RuntimeReceiptAttributionTest.kt · 通过生产运行时复现 21＋2 次请求与收口后回执开轮，对照主 run ID、回执归属、消息分段及模型收到的正文。
@@ -2377,9 +2389,10 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── PreferenceSettingsDataStore.kt · 读写内容渲染、聊天显示、行为及调试偏好，更新首帧同步读取的镜像。
 │   │   │   ├── PreferenceMirror.kt · 同步读取的偏好镜像，供设置和聊天首帧使用。
 │   │   │   ├── EffectMirror.kt · 特效偏好的首帧同步快照，随 DataStore 特效流更新。
-│   │   │   ├── ThemeMirror.kt · 主题四键 SharedPreferences 镜像（internal，theme_mirror 微型 SP 文件：write 随主题流发射顺写 + snapshot 同步读出供 MainActivity 首帧 initialValue——根治「先默认主题 1-2 秒后闪切」；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
-│   │   │   ├── ProfileMirror.kt · 用户档案三键 SP 镜像（internal，profile_mirror：名称/头像/设定；write 随 userProfile 流发射顺写 + snapshot 同步读出；供头像共享元素两端与聊天页用户头做 initialValue——根治转场首帧飞兜底首字母「M」〔overlay 画的是目标端冷组合首帧〕；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
-│   │   │   ├── StartupMirror.kt · 启动指针四键 SP 镜像（internal，startup_mirror：模型/助手/会话三指针 + restoreLastSession 开关；写入=指针落盘处顺写 + Bootstrap 每次冷启权威回填；供 ChatSelection 构造期同步读首帧预填，镜像失效最坏=退回异步路径；writeAssistantAndSession 助手+会话两键单次提交，防「新助手+旧会话」错配）
+│   │   │   ├── ThemeMirror.kt · 主题四键同步镜像（internal，合入 ui_startup_mirror 单文件；带内存相等短路，未变更零写盘）
+│   │   │   ├── FontMirror.kt · 字体设置同步镜像（internal，合入 ui_startup_mirror 单文件，供聊天页首帧 LocalBodyFonts 同步快照，未变更零写盘）
+│   │   │   ├── ProfileMirror.kt · 用户档案三键同步镜像（internal，合入 ui_startup_mirror 单文件；未变更零写盘）
+│   │   │   ├── StartupMirror.kt · 启动指针四键同步镜像（internal，合入 ui_startup_mirror 单文件：模型/助手/会话三指针 + restoreLastSession 开关）
 │   │   │   ├── SelectionDataStore.kt · 选中态底层读写（模型/助手/会话指针 3 键重启恢复；三 set 顺写启动镜像 + startupSnapshot()/syncStartupMirror() 镜像两口；setAssistantAndSession = 一次镜像提交 + 一次 edit{} 写双键 ⇒ DataStore 与 SP 镜像双双原子）
 │   │   │   ├── ToolDescriptionDataStore.kt · 工具描述覆盖底层读写（工具名→描述 JSON 落盘 1 键）
 │   │   │   ├── SessionPermissionDataStore.kt · 计划模式会话 ID 集合
@@ -2608,6 +2621,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/mio/core/tools/
 │   │       ├── permission/ShellCommandClassifierTest.kt · 只读命令分类、绕过拦截、高危识别与前缀匹配单测。
 │   │       ├── SessionPermissionTest.kt · 档位、命令分级、前缀记忆、换绑/降档清理与撤销测试
+│   │       ├── WorkEnvShellPrivilegePolicyTest.kt · `workenv_shell` 特权轨（`adb`/`root`）只读放行、风险提示与前缀命名空间隔离单测
 │   │       ├── ToolSystemDeclarativeTest.kt · 元数据可见性、`ToolPolicyRegistry` 热插拔、`DynamicToolRegistry`、条件激活与 `tools.execute` 中间件单测
 │   │       ├── mcp/McpProtocolNegotiationTest.kt · 2026-07-28 无状态核心、Streamable HTTP 回退/404 重建/DELETE、分页/tasks 与 401 续票回归。
 │   │       ├── mcp/McpBackgroundTaskManagerTest.kt · MCP 后台任务回流、取消发 tasks/cancel 与 schema 注入单测。
@@ -2839,263 +2853,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── VoiceSamplePcmTest.kt · 验证分块立体声、重采样后的时长和两种录音的时长边界。
 │   │       ├── WavWrapTest.kt · 8 例（总长度/四标记位置/采样率=16000 且与常量同源/声道位深/字节率与块对齐/两长度字段自洽/PCM 原样搬运/空 PCM 不崩）
 │   │       └── AmplitudeTest.kt · 响度换算 8 例（2026-11-04）：纯静音归 0 / 空块不除零 / 恒幅 RMS 与手算一致 / 满幅钳 1 / 映射区间钉死〔-50→0、-10→1、两端钳〕/ 小端字节序对称 / 奇数长度只取整样本 / 说话音量落映射中段
-│   ├── live2d/                     · Live2D Cubism Android SDK 与 alive2d JNI。
-│   │   ├── build.gradle.kts
-│   │   ├── consumer-rules.pro
-│   │   ├── LICENSE-MineAvata
-│   │   ├── NOTICE.md
-│   │   └── src/
-│   │       └── main/
-│   │           ├── AndroidManifest.xml
-│   │           ├── cpp/
-│   │           │   ├── CMakeLists.txt
-│   │           │   ├── JE.h
-│   │           │   ├── Live2D.cpp
-│   │           │   ├── Live2DModel.cpp
-│   │           │   └── Live2D/
-│   │           │       ├── README.md
-│   │           │       ├── cmake/
-│   │           │       │   ├── Core.cmake
-│   │           │       │   ├── Framework.cmake
-│   │           │       │   ├── Glad.cmake
-│   │           │       │   ├── Live2D.cmake
-│   │           │       │   └── Main.cmake
-│   │           │       ├── Core/
-│   │           │       │   ├── CHANGELOG.md
-│   │           │       │   ├── LICENSE.md
-│   │           │       │   ├── README.ja.md
-│   │           │       │   ├── README.md
-│   │           │       │   ├── RedistributableFiles.txt
-│   │           │       │   ├── include/
-│   │           │       │   │   └── Live2DCubismCore.h
-│   │           │       │   └── lib/
-│   │           │       │       └── android/
-│   │           │       │           ├── arm64-v8a/
-│   │           │       │           │   └── libLive2DCubismCore.a
-│   │           │       │           ├── x86/
-│   │           │       │           │   └── libLive2DCubismCore.a
-│   │           │       │           └── x86_64/
-│   │           │       │               └── libLive2DCubismCore.a
-│   │           │       ├── Framework/
-│   │           │       │   ├── CHANGELOG.md
-│   │           │       │   ├── CMakeLists.txt
-│   │           │       │   ├── LICENSE.md
-│   │           │       │   ├── README.ja.md
-│   │           │       │   ├── README.md
-│   │           │       │   ├── TRANSLATION.md
-│   │           │       │   └── src/
-│   │           │       │       ├── CMakeLists.txt
-│   │           │       │       ├── CubismCdiJson.cpp
-│   │           │       │       ├── CubismCdiJson.hpp
-│   │           │       │       ├── CubismDefaultParameterId.cpp
-│   │           │       │       ├── CubismDefaultParameterId.hpp
-│   │           │       │       ├── CubismFramework.cpp
-│   │           │       │       ├── CubismFramework.hpp
-│   │           │       │       ├── CubismFrameworkConfig.hpp
-│   │           │       │       ├── CubismJsonHolder.hpp
-│   │           │       │       ├── CubismModelSettingJson.cpp
-│   │           │       │       ├── CubismModelSettingJson.hpp
-│   │           │       │       ├── ICubismAllocator.hpp
-│   │           │       │       ├── ICubismModelSetting.hpp
-│   │           │       │       ├── Live2DCubismCore.hpp
-│   │           │       │       ├── Effect/
-│   │           │       │       │   ├── CMakeLists.txt
-│   │           │       │       │   ├── CubismBreath.cpp
-│   │           │       │       │   ├── CubismBreath.hpp
-│   │           │       │       │   ├── CubismEyeBlink.cpp
-│   │           │       │       │   ├── CubismEyeBlink.hpp
-│   │           │       │       │   ├── CubismPose.cpp
-│   │           │       │       │   └── CubismPose.hpp
-│   │           │       │       ├── Id/
-│   │           │       │       │   ├── CMakeLists.txt
-│   │           │       │       │   ├── CubismId.cpp
-│   │           │       │       │   ├── CubismId.hpp
-│   │           │       │       │   ├── CubismIdManager.cpp
-│   │           │       │       │   └── CubismIdManager.hpp
-│   │           │       │       ├── Math/
-│   │           │       │       │   ├── CMakeLists.txt
-│   │           │       │       │   ├── CubismMath.cpp
-│   │           │       │       │   ├── CubismMath.hpp
-│   │           │       │       │   ├── CubismMatrix44.cpp
-│   │           │       │       │   ├── CubismMatrix44.hpp
-│   │           │       │       │   ├── CubismModelMatrix.cpp
-│   │           │       │       │   ├── CubismModelMatrix.hpp
-│   │           │       │       │   ├── CubismTargetPoint.cpp
-│   │           │       │       │   ├── CubismTargetPoint.hpp
-│   │           │       │       │   ├── CubismVector2.cpp
-│   │           │       │       │   ├── CubismVector2.hpp
-│   │           │       │       │   ├── CubismViewMatrix.cpp
-│   │           │       │       │   └── CubismViewMatrix.hpp
-│   │           │       │       ├── Model/
-│   │           │       │       │   ├── CMakeLists.txt
-│   │           │       │       │   ├── CubismMoc.cpp
-│   │           │       │       │   ├── CubismMoc.hpp
-│   │           │       │       │   ├── CubismModel.cpp
-│   │           │       │       │   ├── CubismModel.hpp
-│   │           │       │       │   ├── CubismModelUserData.cpp
-│   │           │       │       │   ├── CubismModelUserData.hpp
-│   │           │       │       │   ├── CubismModelUserDataJson.cpp
-│   │           │       │       │   ├── CubismModelUserDataJson.hpp
-│   │           │       │       │   ├── CubismUserModel.cpp
-│   │           │       │       │   └── CubismUserModel.hpp
-│   │           │       │       ├── Motion/
-│   │           │       │       │   ├── ACubismMotion.cpp
-│   │           │       │       │   ├── ACubismMotion.hpp
-│   │           │       │       │   ├── CMakeLists.txt
-│   │           │       │       │   ├── CubismExpressionMotion.cpp
-│   │           │       │       │   ├── CubismExpressionMotion.hpp
-│   │           │       │       │   ├── CubismExpressionMotionManager.cpp
-│   │           │       │       │   ├── CubismExpressionMotionManager.hpp
-│   │           │       │       │   ├── CubismMotion.cpp
-│   │           │       │       │   ├── CubismMotion.hpp
-│   │           │       │       │   ├── CubismMotionInternal.hpp
-│   │           │       │       │   ├── CubismMotionJson.cpp
-│   │           │       │       │   ├── CubismMotionJson.hpp
-│   │           │       │       │   ├── CubismMotionManager.cpp
-│   │           │       │       │   ├── CubismMotionManager.hpp
-│   │           │       │       │   ├── CubismMotionQueueEntry.cpp
-│   │           │       │       │   ├── CubismMotionQueueEntry.hpp
-│   │           │       │       │   ├── CubismMotionQueueManager.cpp
-│   │           │       │       │   └── CubismMotionQueueManager.hpp
-│   │           │       │       ├── Physics/
-│   │           │       │       │   ├── CMakeLists.txt
-│   │           │       │       │   ├── CubismPhysics.cpp
-│   │           │       │       │   ├── CubismPhysics.hpp
-│   │           │       │       │   ├── CubismPhysicsInternal.hpp
-│   │           │       │       │   ├── CubismPhysicsJson.cpp
-│   │           │       │       │   └── CubismPhysicsJson.hpp
-│   │           │       │       ├── Rendering/
-│   │           │       │       │   ├── CMakeLists.txt
-│   │           │       │       │   ├── CubismClippingManager.hpp
-│   │           │       │       │   ├── CubismClippingManager.tpp
-│   │           │       │       │   ├── CubismRenderer.cpp
-│   │           │       │       │   ├── CubismRenderer.hpp
-│   │           │       │       │   ├── D3D11/
-│   │           │       │       │   │   ├── CMakeLists.txt
-│   │           │       │       │   │   ├── CubismNativeInclude_D3D11.hpp
-│   │           │       │       │   │   ├── CubismOffscreenSurface_D3D11.cpp
-│   │           │       │       │   │   ├── CubismOffscreenSurface_D3D11.hpp
-│   │           │       │       │   │   ├── CubismRenderer_D3D11.cpp
-│   │           │       │       │   │   ├── CubismRenderer_D3D11.hpp
-│   │           │       │       │   │   ├── CubismRenderState_D3D11.cpp
-│   │           │       │       │   │   ├── CubismRenderState_D3D11.hpp
-│   │           │       │       │   │   ├── CubismShader_D3D11.cpp
-│   │           │       │       │   │   ├── CubismShader_D3D11.hpp
-│   │           │       │       │   │   └── CubismType_D3D11.hpp
-│   │           │       │       │   ├── D3D9/
-│   │           │       │       │   │   ├── CMakeLists.txt
-│   │           │       │       │   │   ├── CubismNativeInclude_D3D9.hpp
-│   │           │       │       │   │   ├── CubismOffscreenSurface_D3D9.cpp
-│   │           │       │       │   │   ├── CubismOffscreenSurface_D3D9.hpp
-│   │           │       │       │   │   ├── CubismRenderer_D3D9.cpp
-│   │           │       │       │   │   ├── CubismRenderer_D3D9.hpp
-│   │           │       │       │   │   ├── CubismRenderState_D3D9.cpp
-│   │           │       │       │   │   ├── CubismRenderState_D3D9.hpp
-│   │           │       │       │   │   ├── CubismShader_D3D9.cpp
-│   │           │       │       │   │   ├── CubismShader_D3D9.hpp
-│   │           │       │       │   │   └── CubismType_D3D9.hpp
-│   │           │       │       │   ├── Metal/
-│   │           │       │       │   │   ├── CMakeLists.txt
-│   │           │       │       │   │   ├── CubismCommandBuffer_Metal.hpp
-│   │           │       │       │   │   ├── CubismCommandBuffer_Metal.mm
-│   │           │       │       │   │   ├── CubismOffscreenSurface_Metal.hpp
-│   │           │       │       │   │   ├── CubismOffscreenSurface_Metal.mm
-│   │           │       │       │   │   ├── CubismRenderer_Metal.hpp
-│   │           │       │       │   │   ├── CubismRenderer_Metal.mm
-│   │           │       │       │   │   ├── CubismRenderingInstanceSingleton_Metal.h
-│   │           │       │       │   │   ├── CubismRenderingInstanceSingleton_Metal.m
-│   │           │       │       │   │   ├── CubismShader_Metal.hpp
-│   │           │       │       │   │   ├── CubismShader_Metal.mm
-│   │           │       │       │   │   ├── MetalShaders.metal
-│   │           │       │       │   │   └── MetalShaderTypes.h
-│   │           │       │       │   ├── OpenGL/
-│   │           │       │       │   │   ├── CMakeLists.txt
-│   │           │       │       │   │   ├── CubismOffscreenSurface_OpenGLES2.cpp
-│   │           │       │       │   │   ├── CubismOffscreenSurface_OpenGLES2.hpp
-│   │           │       │       │   │   ├── CubismRenderer_OpenGLES2.cpp
-│   │           │       │       │   │   ├── CubismRenderer_OpenGLES2.hpp
-│   │           │       │       │   │   ├── CubismShader_OpenGLES2.cpp
-│   │           │       │       │   │   └── CubismShader_OpenGLES2.hpp
-│   │           │       │       │   └── Vulkan/
-│   │           │       │       │       ├── CMakeLists.txt
-│   │           │       │       │       ├── CubismClass_Vulkan.cpp
-│   │           │       │       │       ├── CubismClass_Vulkan.hpp
-│   │           │       │       │       ├── CubismOffscreenSurface_Vulkan.cpp
-│   │           │       │       │       ├── CubismOffscreenSurface_Vulkan.hpp
-│   │           │       │       │       ├── CubismRenderer_Vulkan.cpp
-│   │           │       │       │       ├── CubismRenderer_Vulkan.hpp
-│   │           │       │       │       └── Shaders/
-│   │           │       │       │           ├── CMakeLists.txt
-│   │           │       │       │           └── src/
-│   │           │       │       │               ├── common.glsl
-│   │           │       │       │               ├── FragShaderSrc.frag
-│   │           │       │       │               ├── FragShaderSrcMask.frag
-│   │           │       │       │               ├── FragShaderSrcMaskInverted.frag
-│   │           │       │       │               ├── FragShaderSrcMaskInvertedPremultipliedAlpha.frag
-│   │           │       │       │               ├── FragShaderSrcMaskPremultipliedAlpha.frag
-│   │           │       │       │               ├── FragShaderSrcPremultipliedAlpha.frag
-│   │           │       │       │               ├── FragShaderSrcSetupMask.frag
-│   │           │       │       │               ├── VertShaderSrc.vert
-│   │           │       │       │               ├── VertShaderSrcMasked.vert
-│   │           │       │       │               └── VertShaderSrcSetupMask.vert
-│   │           │       │       ├── Type/
-│   │           │       │       │   ├── CMakeLists.txt
-│   │           │       │       │   ├── csmMap.hpp
-│   │           │       │       │   ├── csmRectF.cpp
-│   │           │       │       │   ├── csmRectF.hpp
-│   │           │       │       │   ├── csmString.cpp
-│   │           │       │       │   ├── csmString.hpp
-│   │           │       │       │   ├── csmVector.hpp
-│   │           │       │       │   └── CubismBasicType.hpp
-│   │           │       │       └── Utils/
-│   │           │       │           ├── CMakeLists.txt
-│   │           │       │           ├── CubismDebug.cpp
-│   │           │       │           ├── CubismDebug.hpp
-│   │           │       │           ├── CubismJson.cpp
-│   │           │       │           ├── CubismJson.hpp
-│   │           │       │           ├── CubismString.cpp
-│   │           │       │           └── CubismString.hpp
-│   │           │       ├── Glad/
-│   │           │       │   ├── CMakeLists.txt
-│   │           │       │   ├── README.md
-│   │           │       │   ├── include/
-│   │           │       │   │   ├── GL/
-│   │           │       │   │   │   └── glew.h
-│   │           │       │   │   └── KHR/
-│   │           │       │   │       └── khrplatform.h
-│   │           │       │   └── src/
-│   │           │       │       └── glad.c
-│   │           │       └── Main/
-│   │           │           ├── CMakeLists.txt
-│   │           │           └── src/
-│   │           │               ├── CMakeLists.txt
-│   │           │               ├── LAppAllocator.cpp
-│   │           │               ├── LAppAllocator.hpp
-│   │           │               ├── LAppDefine.cpp
-│   │           │               ├── LAppDefine.hpp
-│   │           │               ├── LAppModel.cpp
-│   │           │               ├── LAppModel.hpp
-│   │           │               ├── LAppPal.cpp
-│   │           │               ├── LAppPal.hpp
-│   │           │               ├── LAppTextureManager.cpp
-│   │           │               ├── LAppTextureManager.hpp
-│   │           │               ├── Log.cpp
-│   │           │               ├── Log.hpp
-│   │           │               ├── MatrixManager.cpp
-│   │           │               ├── MatrixManager.hpp
-│   │           │               ├── MotionTag.hpp
-│   │           │               ├── stb_image.h
-│   │           │               └── fine-grained/
-│   │           │                   ├── Model.cpp
-│   │           │                   └── Model.hpp
-│   │           └── java/
-│   │               └── com/
-│   │                   └── arkueid/
-│   │                       └── alive2d/
-│   │                           ├── Live2D.java
-│   │                           ├── Live2DModel.java
-│   │                           ├── MotionPriority.java
-│   │                           └── StandardParams.java
 │   ├── workenv/                    · 跨平台 Agent 执行环境核心（纯 JVM，零 Android 依赖）：四组平台分流端口、文件八件套、搜索、容器协议、后台作业、自适应工具层与 Linux/Windows 宿主机后端
 │   │   ├── CLAUDE.md               · WorkEnv 模块规则与现行实现索引
 │   │   ├── NOTICE.md               · WorkEnv 随包二进制、容器镜像来源、许可证与验证记录
@@ -3111,7 +2868,9 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── HostDirectoryRootView.kt · 宿主机目录浏览视图（WorkEnvFileRepository 宿主机分流实现）
 │   │       │   │   ├── SystemPathBinaryLocator.kt · 桌面/服务器二进制定位器（优先 bundledBinDir，其次按系统 PATH 与 PATHEXT 定位）
 │   │       │   │   ├── HostShellBackends.kt · 命令执行后端分流实现（Proot / AndroidNative / LinuxHost / WindowsHost）
-│   │       │   │   ├── ShellBackendRouter.kt · 双轨 Shell 路由器（支持 target=auto/native/container 同会话自由切换与审批标签）
+│   │       │   │   ├── PrivilegedFileBridge.kt · 跨 UID 透明文件桥端口与 `PrivilegedFileOps`（本地可达零开销直通，不可达透明走特权桥）
+│   │       │   │   ├── RootCommandGuard.kt · UID 0 Root 轨防变砖护栏（单道入口拦截毁机清空根/系统/数据分区与块设备覆写）
+│   │       │   │   ├── ShellBackendRouter.kt · 四轨 Shell 路由器（支持 `target=auto/native/container/adb/root`、全局默认执行轨与审批标签）
 │   │       │   │   └── HostWorkEnvFactory.kt · Windows/Linux 纯 JVM 宿主机 WorkEnv 装配工厂与 DesktopHostStorageGateway（按 HostPlatform 自动装配桌面 OS 沙箱 `containerBackend`）
 │   │       │   ├── sandbox/        · 桌面 OS 沙箱 `containerBackend` 后端集（与 Android proot 同槽位）
 │   │       │   │   └── DesktopSandboxBackends.kt · `DesktopSandboxFactory`、`BwrapShellBackend`（Linux）、`SeatbeltShellBackend`（macOS）与 `WindowsSandboxShellBackend`（Windows）
@@ -3186,6 +2945,8 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── env/HostDirectoryBrowserTest.kt · 宿主机默认工作目录解耦、无绑定浏览/新建与 Android 受控多根单测 2 例
 │   │           ├── env/HostShellAndBinaryLocatorTest.kt · PATH 二进制定位、Linux/Windows argv 规则与宿主机真进程/中文 UTF-8/超时/取消/后台作业实测 3 例
 │   │           ├── env/ShellBackendRouterTest.kt · 双轨路由策略、未装容器自动落原生与 target 显式切换单测 4 例
+│   │           ├── env/ShellBackendRouterPrivilegeTest.kt · 三层权限四轨路由、全局默认执行轨钳制与 `RootCommandGuard` 防变砖单测
+│   │           ├── env/PrivilegedDirectoryAndFileBridgeTest.kt · Android 三档目录白名单与跨 UID 透明文件桥零开销/降级单测
 │   │           ├── WorkEnvStepOneDefectRegressionTest.kt · M10 四项复审缺陷回归（宿主机 pinned cwd 归一 / 三端缺失 cwd 拒回退 / 根目录 PathGuard / 未绑定会话默认原生摘要）4 例
 │   │           ├── filecore/PathGuardTest.kt · 路径守卫 8 例（正常解析/嵌套不存在也可解析/.. 逃逸/绝对路径两形态/空串纯点/同前缀兄弟欺骗/反斜杠归一/符号链接逃逸——Windows 无权限即跳过，真机语义归红队验收）
 │   │           ├── filecore/GlobMatcherTest.kt · glob 翻译 6 例（basename 任意深度/含斜杠全路径/** 匹配零层/单星不跨段+问号恰一字符/花括号可读拒绝/空模式拒绝+正则元字符字面转义）
@@ -3226,10 +2987,18 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── main/AndroidManifest.xml · 空壳模块清单
 │   │       ├── main/jniLibs/arm64-v8a/ · Android 伪装原生二进制三件（libproot_exec.so / libproot_loader.so / librg.so，溯源见 core/workenv/NOTICE.md）
 │   │       ├── main/java/com/mine/mio/core/workenv/android/
+│   │       │   ├── AdbShellBackend.kt · Shizuku ADB（UID 2000）Shell 后端，通过 `AdbShellExecutor` 执行并支持严格 cwd
+│   │       │   ├── AndroidPrivilegeManager.kt · Android 三层权限管理器（实现 `HostPrivilegeGateway` 与 `AndroidPrivilegeRepository`，SP 持久化与零冷启动 su 探测）
+│   │       │   ├── AndroidPrivilegedFileBridge.kt · Android 跨 UID 透明文件桥（Root 常驻 `su -mm` 持久会话 / ADB Shizuku 分块读写与内置 `librg.so` 高权限搜索）
+│   │       │   ├── AndroidPrivilegedShellExecutor.kt · `PrivilegedShellExecutor` 实现（供 `core:mobile` 免弹窗 `screencap -p` 无损 PNG 截屏与系统命令执行）
 │   │       │   ├── AndroidWorkEnvFactory.kt · Android WorkEnvEngine 装配工厂与 AndroidHostStorageGateway
-│   │       │   ├── AndroidWorkEnvModule.kt · Android Koin 模块 workenvAndroidModule（聚合 workenvCoreModule）
-│   │       │   └── ExternalStorageAccess.kt · Android 全文件访问授权查询与系统设置页跳转
-│   │       └── androidTest/java/com/mine/mio/core/workenv/ · 真机冒烟 2 文件 6 例（:core:workenv-android:connectedDebugAndroidTest）
+│   │       │   ├── AndroidWorkEnvModule.kt · Android Koin 模块 workenvAndroidModule（聚合 workenvCoreModule 与三层权限装配）
+│   │       │   ├── ExternalStorageAccess.kt · Android 全文件访问授权查询与系统设置页跳转
+│   │       │   └── RootShellBackend.kt · Android Root（UID 0）Shell 后端（`su -mm -c` / 回退 `su -c`、Magisk/KSU/APatch 识别与 `prepareLaunch` 后台托管复用）
+│   │       └── androidTest/java/com/mine/mio/core/workenv/ · 真机冒烟 5 文件（:core:workenv-android:connectedDebugAndroidTest）
+│   │           ├── android/AndroidPrivilegeShellSmokeTest.kt · M1 真机 Root 探测、三层档位门控、uid=0 执行、cwd、防变砖与后台托管冒烟
+│   │           ├── android/AndroidPrivilegeM2SmokeTest.kt · M2 真机跨 UID 目录浏览、透明读写编辑搬移删除与内置 `librg.so` 高权限搜索冒烟
+│   │           ├── android/AndroidPrivilegeM3SmokeTest.kt · M3 真机免弹窗 `screencap -p` 无损 PNG 解码与 `wm size`/`dumpsys` 冒烟
 │   │           ├── linuxenv/SymlinkSmokeTest.kt · 真机 symlink 冒烟 4 例：HostBinFarm rg 链接幂等与错链重建、TarGzExtractor 相对与绝对目标重锚 symlink 落地
 │   │           └── probe/CapabilityProbeSmokeTest.kt · app-uid 探针冒烟 2 例：验证 rg 与 proot 真 exec 及 proot ptrace 闸门
 │   ├── memory/                     · 三层记忆引擎（KMP：`android` + `jvm`，Room 2.8.5 + BundledSQLiteDriver）
@@ -3274,7 +3043,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── main/res/xml/mobile_accessibility_service.xml · 无障碍服务能力与事件节流配置。
 │   │       ├── main/res/values/strings.xml · 系统无障碍设置展示文案。
 │   │       ├── main/java/com/mine/mio/core/mobile/
-│   │       │   ├── AndroidDeviceBackend.kt · `DeviceBackend` 的 Android 实现，承接无障碍多窗口、MediaProjection 截屏与 Shizuku ADB 手势/shell 通道。
+│   │       │   ├── AndroidDeviceBackend.kt · `DeviceBackend` 的 Android 实现，承接无障碍多窗口、特权免弹窗截屏/手势择优、MediaProjection 与 Shizuku ADB 通道。
+│   │       │   ├── AndroidDevicePrivilegeFallback.kt · Android 设备操控特权择优助手（免弹窗 `screencap -p`、无障碍掉线 `input`/`dumpsys`/`uiautomator` 兜底）。
 │   │       │   ├── MobileAccessibilityService.kt · 系统无障碍服务薄壳，全量转发至 `MobileBridge`。
 │   │       │   ├── MobileCapture.kt · MediaProjection 视觉截屏单例（随旋转现查屏幕真实尺寸、行跨度裁剪与状态流）。
 │   │       │   ├── MobileCaptureService.kt · MediaProjection 前台服务（遵守 API 34+ startForeground 顺序）。
@@ -3287,6 +3057,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── tool/MobileTools.kt · `mobileTools` 入口：经 `DeviceBackendRouter` 装配 `AndroidDeviceBackend` 并返回统一 `deviceTools`。
 │   │       │   └── di/MobileModule.kt · Android 设备操控通道 Koin 装配模块。
 │   │       └── test/java/com/mine/mio/core/mobile/
+│   │           ├── AndroidDevicePrivilegeFallbackTest.kt · 前台窗口与 `wm size` 解析单测。
 │   │           └── MobileUiTreeTest.kt · UI 树瘦身序列化与裁剪单测。
 │   ├── skill/                     · 技能引擎（#72 M6 D8；Kotlin JVM · java-library · 依赖 core:domain api + core:model + serialization/coroutines；技能 = 全局文件资产 filesDir/skills/<name>/SKILL.md〔Agent Skills 开放标准宽容子集〕，文件系统即真相无 Room；设计定稿 = design/功能/工具补全/方案.md D8 增补版——全局目录 + 宿主直读 + workenv skills/ 第三根 + proot /skills bind 原地执行）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（core:domain api + core:model + serialization + coroutines；jupiter 三件套 + coroutines-test）
@@ -3311,6 +3082,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── main/
 │   │       │   ├── java/com/mine/mio/core/contentui/
 │   │       │   │   ├── SharedPreparation.kt · 公共内容 CPU 并发预算与不可变产物同键在飞合并。
+│   │       │   │   ├── StablePrepared.kt · 块级/卡片级统一 SWR 稳定准备原语（同步命中直返、非状态保底槽、按 ownerKey 隔离）。
 │   │       │   │   ├── LoadedCodeCompiler.kt · 带格式器身份的定制代码准备、当前稿保留与成品复用。
 │   │       │   │   ├── PreparedCodeOwners.kt · 按文档和格式器保存唯一当前代码稿，同源结束提升。
 │   │       │   │   ├── ContentState.kt · 内容输入、请求版本、实际提交、失败与准备接口。
@@ -3371,6 +3143,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   ├── MarkdownBlockPreparation.kt · 按节点身份及语义修订复用块模型、来源和段落准备槽。
 │   │       │   │   │   ├── MarkdownDocumentOwners.kt · 有界文档 owner，保留增量编译和当前稿跨重挂。
 │   │       │   │   │   ├── ContentCacheScope.kt · 活动稿与稳定内容缓存资格及复制分隔通道。
+│   │       │   │   │   ├── ContentRenderMemoryGate.kt · 对齐 Android 14+ 的内容渲染内存压力统一收口门（UI_HIDDEN 25% 裁剪、BACKGROUND 全清）。
 │   │       │   │   │   ├── ContentViewport.kt · 宿主可见区域与表格行范围计算。
 │   │       │   │   │   ├── InlineSignatureIndex.kt · 后台行内签名、稳定资格与当前段落槽索引。
 │   │       │   │   │   ├── ParagraphPreparation.kt · 段落语义环境、只保留当前稿的准备槽与行内占位。
@@ -3398,6 +3171,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   └── res/values/strings.xml · 通用代码控件与内容加载状态文案。
 │   │       └── test/java/com/mine/mio/core/contentui/
 │   │           ├── ContentSessionConcurrencyTest.kt · 提交通知与关闭并发、迟到唤醒不覆盖最新来源。
+│   │           ├── DocumentKeyStabilityContractTest.kt · 全 12 类 DocumentBlock 跨流式增量/HTML 活尾/冷编译/磁盘编解码 blockId 与语义缓存契约测试。
+│   │           ├── StablePreparationGateTest.kt · 静态架构门禁：禁止渲染链路裸用 produceState，强制嵌套子块经 ForEachKeyedBlock 防重键。
 │   │           ├── SharedPreparationTest.kt · 并发合并与单读者取消不取消共享结果。
 │   │           ├── ContentSessionTest.kt · 保稿、防饿死、输入失效、终态、取消及失败测试。
 │   │           ├── CodeContentTest.kt · 格式化守恒、普通文本、长全文和大结果预算测试。
@@ -3415,6 +3190,7 @@ Mio/  (D:\Mine\MineChat)
 │   │               ├── HighlightReuseTest.kt · 中间稿不逐出成品、长来源保色与配色失效。
 │   │               ├── StableTextLayoutTest.kt · 真实折行、双向文字、CRLF、链接和样式失效。
 │   │               ├── CanvasTableRenderingTest.kt · 表格单节点 Canvas 直绘、横向列裁剪、零滚动重组与行内公式叠加回归。
+│   │               ├── ContentRenderMemoryGateTest.kt · WeightedLruCache 比例裁剪与 ContentRenderMemoryGate 两级内存压力回收回归。
 │   │               ├── StableTextRenderingTest.kt · 稳定段排版/绘制计数及 500 行表格增量测量。
 │   │               ├── RenderWeightReductionTest.kt · 短文快路径、长文回收缓存、超长单行代码护栏与 SVG 无子组合回归。
 │   │               ├── BodyPagingTest.kt · BodyPaging 回归测试。
@@ -3644,6 +3420,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── AssetDtos.kt        · 工作区/知识库/记忆/技能/工具/媒体上传与签名 URL DTO。
 │   │   │   ├── PlatformDtos.kt     · P2 远端模型目录/连接测试/Linux 容器/备份头/孤儿清理/工具写配置/WebSearch/会话日志/插件管理 DTO。
 │   │   │   ├── MediaGenDtos.kt     · P3 语音配置/ASR/TTS/Gemini 音色与生图/视频/ComfyUI 创作库 DTO。
+│   │   │   ├── RuntimeSyncDtos.kt  · 后台任务、活跃自动化、用户资料、工具目录、Vercel 测试、工作区检查与 MCP 运行时/OAuth DTO。
 │   │   │   └── ServerNodeProfile.kt · 客户端保存的服务器节点档案模型。
 │   │   └── src/test/java/com/mine/mio/core/server/api/
 │   │       └── ServerProtocolTest.kt · 事件信封多态编解码与节点 URL 归一化单测。
@@ -3660,7 +3437,9 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   └── routes/
 │   │   │       ├── RouteHelpers.kt · 错误响应、路径校验与领域↔DTO 映射。
 │   │   │       ├── CoreRoutes.kt   · 唯一权威 `/events` SSE（互斥串行写帧 + 15s 心跳）+ Providers/Models/Assistants/Sessions/Messages/Config/Selection 路由。
+│   │   │       ├── AssistantAssetRoutes.kt · 助手头像/背景图二进制上传与读取路由（`/assistants/{id}/asset/{kind}`），与聊天图库隔离存储于 `assistant_assets/`。
 │   │   │       ├── RuntimeRoutes.kt · 发送/提交/重生成/编辑/停止/取消/压缩/审批/提问/会话 watch·snapshot/权限模式/待发队列/待办路由。
+│   │   │       ├── RuntimeSyncRoutes.kt · 后台任务、活跃自动化、用户资料与头像、工具目录、Vercel 代理、工作区检查与 MCP 运行时/OAuth 路由。
 │   │   │       ├── WorkEnvRoutes.kt · 工作区 CRUD、宿主机绑定、目录/文本/二进制读写与导出路由。
 │   │   │       ├── KnowledgeMemoryRoutes.kt · 知识库文档索引检索与三层记忆乐观锁读写路由。
 │   │   │       ├── AssetsRoutes.kt · 预设/世界书/正则/技能/MCP/工具配置/流程/统计路由（并挂载自动化子路由）。
@@ -3687,11 +3466,14 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── RemotePlatformRepositories.kt · 远端 RemoteModel/ChatStream 测连/LinuxEnv/流式 DataBackup/StorageCleaner/Attachment 实现。
 │   │   │   ├── RemoteOpsAndPluginRepositories.kt · 远端 ToolSettings/ToolDescription/WebSearch/NetworkLog/SessionLog/PluginStore/PluginRuntimeStatus 实现。
 │   │   │   ├── RemoteVoiceAndCreationRepositories.kt · 远端 VoiceProfiles/ASR/TTS(含 PCM 流)/GeminiVoices/生图/视频/ComfyUI 创作库实现。
+│   │   │   ├── RemoteRuntimeSyncBackends.kt · 远端 BackgroundJobCenter/UserProfile/ToolCatalog/VercelGateway/PermissionEnvironment/WorkspaceSources 实现。
+│   │   │   ├── RemoteMcpRuntimeBackends.kt · 远端 McpToolRegistry 与 McpOAuthCoordinator 实现。
 │   │   │   ├── BackendRouter.kt    · `BackendHandle`、`ServerNodeStore` 与惰性 `BackendRouter` 热切换协调器。
 │   │   │   ├── SwitchableCoreBackends.kt · 核心仓库与运行时门面 `flatMapLatest` 双实现委托包装。
 │   │   │   ├── SwitchableAssetBackends.kt · 全量资产与媒体仓库双实现委托包装。
 │   │   │   ├── SwitchablePlatformBackends.kt · P2 14 项平台/运维/插件服务双实现委托包装。
-│   │   │   └── SwitchableVoiceAndCreationBackends.kt · P3 12 项语音与多媒体创作库服务双实现委托包装。
+│   │   │   ├── SwitchableVoiceAndCreationBackends.kt · P3 12 项语音与多媒体创作库服务双实现委托包装。
+│   │   │   └── SwitchableRuntimeSyncBackends.kt · 后台任务/用户资料/工具目录/Vercel/MCP 运行时与 OAuth/工作区检查双实现委托包装。
 │   │   └── src/test/java/com/mine/mio/core/remote/
 │   │       ├── BackendRouterLoopbackServerTest.kt · `SERVER` 模式回环路由端到端单测（验证 `primeLoopbackServer` / `connectLoopbackServer` / `switchToLocal` 全程不触碰 `localBackendLazy`）。
 │   │       └── RemoteClientUnitTest.kt · 节点存储与协议版本不兼容拦截单测。
@@ -3754,7 +3536,8 @@ Mio/  (D:\Mine\MineChat)
 │           │   │   ├── CardGroupEntries.kt · CardGroup 实现件（同包 internal：CardGroupItem/ExpandableItem/Entry 模型 + CardGroupScopeImpl 收集器 + ListItem/ExpandableListItem/Header 三种条目渲染器；internal 不出 designsystem 模块）
 │           │   │   └── [MemoryRunList.kt 已删除 2026-11-09：run 账本行随「沉淀显示 = 会话列表」退役，班由 MemorySessionList 接]
 │           │   │   ├── SettingsEntryItem.kt · 设置页「图标条目」统一构建（CardGroupScope 扩展：`settingsEntryItem(onClick, icon, @StringRes headlineRes, supportingRes)`，图标+标题+说明；五大分区复用；参数 `@StringRes` 因 CardGroup 内容 lambda 非 Composable 上下文）
-│           │   │   ├── EntityCard.kt       · 实体卡片（全项目列表气泡唯一标准：行首图标内置（默认渲染 EntityIcon，iconType/iconImage/iconModifier 逃生参数，leading 槽位可整体覆盖）/ subtitle 第二行小字 / badge 徽标 / trailing 尾部控件槽位；titleModifier = 名称 Text 的共享元素槽位；覆盖 助手/提供商/预设/世界书/正则/知识库）
+│           │   │   ├── EntityCard.kt       · 实体卡片（全项目列表气泡唯一标准：行首图标内置（默认渲染 EntityIcon，iconType/iconImage/iconModifier 逃生参数，leading 槽位可整体覆盖）/ subtitle 第二行小字 / badge 徽标 / trailing 尾部控件槽位 / `selected` 选中底色提亮（`selectedEntityCardColor` Oklab ±4%）；titleModifier = 名称 Text 的共享元素槽位；覆盖 助手/提供商/预设/世界书/正则/知识库/自定义主题/服务器节点/桌宠动画包）
+│           │   │   ├── EntitySelectCircle.kt · 公共列表卡左侧 40dp 圆形单选槽（与 `EntityCard(selected)` 配套：选中主色对勾 / 未选浅底描边图标 / 切换中转圈；服务器节点与桌宠动画包共用）
 │           │   │   ├── FileBrowser.kt · 技能和工作区共用文件浏览组件（可点击的面包屑、文件与文件夹图标、大小格式、条目操作和空态）
 │           │   │   ├── EntityIcon.kt       · **全局唯一图标派发器**：`EntityIcon(name,image,type,style)` + `EntityIconStyle` + `EntityIconSpec` + `providerBrandIconSpec` + `resolveProviderIconName`；三级内容 image→BrandIcon→首字；背景/圆角/尺寸/内缩/着色统一在本件画；ModelCard/EntityCard/OptionRow/消息头/头像全部走它
 │           │   │   ├── EntityImage.kt      · 头像 / 实体图标图片共用底座（EntityImage + EntityImageCache，两次法则上提）：① 固定解码尺寸 EntityImageDecodeSize = Size(320,320)（覆盖最大档 88dp×3.5=308px）⇒ 共享元素两端 Coil 记忆缓存键（含 coil#size）**同键**，源端已解码那份目标端直接命中，12MP 原图解码不再落在转场窗口内；② 进程内 SynchronizedLruCache<String, ImageBitmap>（8 条 ≈3.3MB 上界，键 = 图片引用字符串、文件名带时间戳故天然不失效）组合期同步命中即 Image(bitmap) 首帧直画，未命中才回落 AsyncImage 并在 onSuccess 写回（只取 BitmapImage.bitmap 原样引用 + asImageBitmap 包装，不拷贝）
@@ -3775,7 +3558,7 @@ Mio/  (D:\Mine\MineChat)
 │           │   │   ├── ModelCapsule.kt · 模型宽胶囊，显示品牌图标与名称，未选择时显示占位图标和文案。品牌匹配可使用模型 wireId，点击由外层承载。
 │           │   │   ├── ModelCard.kt        · 模型行卡（单列通栏：EntityIcon 32 + 名称 titleMedium 单行省略 + ModelSubtitleText 副标文字行〔类型中文名；仅 CHAT 追加「 · 文本、图像」输入模态，bodySmall 次色〕 + 可选行尾「更多」三点按钮〔onOpenSettings 非空才渲染：More_Vertical 24dp（EntityCard 行尾同款）、热区=按钮本身、子级 clickable 不连带整卡点击；提供商列表接编辑表单，挑选器/选择器传 null 无按钮〕；横内边距/图标间距走 EntityCard 标准（16/12），竖内边距 12 / 名称→副标 2；已添加模型 / 自动获取 / 模型选择器共用，selected = primaryContainer 高亮不打勾；交互 = M3 标准 combinedClickable〔单击抬手即生效 + 同帧涟漪，onLongClick 传 null 即无长按：提供商列表删除 / 选择器取消选择〕——**禁止改回双击手势层**，理由见 ShortDoubleTapGestureLayer 红线）
 │           │   │   ├── AppPopover.kt      · **锚点浮层唯一收口件（2026-11-13 全局立法，规则 → ui-rules.md §3.12）**：一个 AppPopover 同时给四件事——① 开合语义 AppPopoverState.toggle()/open()/dismiss()〔+Saver，触发点写 state::toggle，禁写 = true〕② 无焦点 PopupProperties(focusable=false)（不抢窗口焦点 / 不收键盘 / 不断焦点链）③ **拦截层**（开着时全屏透明 focusless Popup 接住点按 = 收：二次点锚点 = 收、点外部 = 收，且**不穿透**到底层控件）④ 返回键归属（自注册 BackHandler，宿主不再逐处补）；两形态 = AppPopover(state)（单锚点）/ AppPopover(expanded, onDismiss)（派生状态，多行共用一张菜单）；为什么拦截层不可省 → focusless 窗口收不到 ACTION_OUTSIDE、Popup 的 onDismissRequest 不触发（FocuslessScrimDialog 同款实证），只改取反会「收了又弹」；⚠ content 内必须再嵌独立窗口浮层（DropdownMenu/Popup），行内直挂布局会被拦截层吃点按；机械闸门 = popoverGate；@Stable 状态 + Saver，Preview 无返回键派发者时跳过 BackHandler
-│           │   │   ├── ModelSelectMenu.kt · 公共模型选择菜单，按提供商分组。AppPopover 管理开合，Material3 Popup 定位按实际窗口宽度水平居中，纵向按锚点翻面。
+│           │   │   ├── ModelSelectMenu.kt · 公共模型选择菜单，按提供商分组，空列表弹出同规格壳并显示 `EmptyStateHint`「暂无」。AppPopover 管理开合，Material3 Popup 定位按实际窗口宽度水平居中，纵向按锚点翻面。
 │           │   │   ├── MorphOverlayHost.kt · 页面级同窗浮层宿主（挂在每个 NavEntry 的 `NavForegroundDecorator`）：在当前页面顶层画布承接 `MorphPopup`，消除 Android `Popup` 建窗延迟、支持同窗毛玻璃采样，并提供宿主局部坐标换算以防页面转场缩放/平移导致锚点漂移
 │           │   │   ├── LiquidGlassNavSurface.kt · 导航栏与悬浮胶囊液态玻璃封装（`io.github.kyant0:backdrop`）：仅在 `LocalSurfaceEngine.current.isGlass` 时启用折射与高光，供 `HomeBottomBar`、`SegmentTabRow`、`SegmentTabAction` 与 `SettingsFloatingTopBar` 复用
 │           │   │   ├── LiquidGlassLensState.kt · 液态玻璃水滴透镜统一抬落与连续帧拖动控制器（`rememberGlassLensLift` / `rememberGlassDragFollower` / `stepCriticallyDampedSpring`）：按下鼓起、轻点切页滑到目标位再落平；拖动期由不中断的 `withFrameNanos` 临界阻尼弹簧逐帧追目标（`ACTION_MOVE` 只改目标不重启协程，静止自动休眠），供 `SegmentTabRow` 与 `HomeBottomBar` 共用
@@ -3786,7 +3569,7 @@ Mio/  (D:\Mine\MineChat)
 │           │   │   ├── TopLevelPage.kt     · Home 家族 4 个顶层页签（主页/桌宠/创作库/设置）统一公共骨架（无返回钮、透传外层背景与 `LocalTopLevelGlassBackdrop`、跟随简洁/进阶双模式与底栏避让）。
 │           │   │   ├── TopLevelFloatingBar.kt · `TopLevelPage` 进阶透明悬浮标题胶囊与自适应右侧操作胶囊。
 │           │   │   ├── SettingsFloatingTopBar.kt · 设置页与页签页共用悬浮透明顶栏（44dp 独立返回圆钮 + 独立交替标题胶囊 + 自适应右侧操作胶囊 + 大标题占位；接入 `LocalSurfaceEngine` 三档材质：纯色 / 质感颗粒描边 / 液态玻璃）
-│           │   │   ├── EmptyStateHint.kt   · 列表空态提示（全项目唯一标准，两档规范见 design/claude/ui-rules.md §3.8：bodyMedium 灰字（textColors.secondary）水平居中；整页列表空态双轴居中——调用方传 fillMaxSize + 骨架 contentScrollable 随列表空否 / 页内区块 in-flow 档只传 padding；不自带 fillMaxSize，高度语境归调用方；私有 CenteredHint/CenteredEmptyHint/RegexEmptyHint 变体已铲）
+│           │   │   ├── EmptyStateHint.kt   · 列表空态提示（全项目唯一标准，详见 design/claude/ui-rules.md §3.8）：bodyMedium 灰字（textColors.secondary）居中；`scrollable=true` 走 `CenteredScrollableBox` 支持定高页嵌套滚动推收大标题，`scrollable=false` 用于弹窗与锚定菜单内避免 `SubcomposeLayout` 固有测量冲突。
 │           │   │   ├── GraphPortGestures.kt · 流程图与媒体工作流共用的端口点选和拖线手势。
 │           │   │   ├── SettingsTabsPage.kt · 设置页签骨架：透明悬浮顶栏（保留大标题占位 + 独立返回圆钮 + 交替标题胶囊，接入导航栏玻璃/普通模式）、全出血固定视口翻页器与悬浮分段底栏，顶底共享液态玻璃 backdrop，可设置最大可见项数（默认三项）。
 │           │   │   ├── SettingsTabsPager.kt · 翻页器形态的页签内容分发 + **同步闸 `SwipeTabSync`**（2026-10-27 自骨架文件拆出独立成件守 300 行硬门）：`pagerState` 由骨架持有（= 唯一位置，内容与药丸同读）——本件只做三件事：① 药丸点击（selectedTab 先变）→ animateScrollToPage（先在正位〔currentPage==目标 且 偏移<ε〕则跳过，避免零距离动画白翻滚动状态）；② 拖拽起止〔pagerState.interactionSource 的 Stop/Cancel；气泡拖动经骨架自有 interactionSource 同样记进闸〕→ onDragEnd；③ 落定 consume 掉才回写 selectedTab，药丸点击 invalidate 作废悬挂标记（防 animateScrollToPage 被后一击取消时 isScrollInProgress 回落 + settledPage 抖动的**过路落定**反转点击意图 ⇒ 连点药丸反向弹/页面被拽回）；回写读 rememberUpdatedState；**2026-10-31 起本闸只管语义态、不参与任何动画**（`onProgress` 进度外抛与 `dragging`/`hasPendingDrag` 已删）；契约单测 = SwipeTabSyncTest
@@ -3809,8 +3592,8 @@ Mio/  (D:\Mine\MineChat)
 │           │   │   ├── ScrollableSingleLineText.kt · 单行可横滑文本（公共）：内容未超宽静止零离屏开销，超宽时左右横滑并按可滚侧叠加 DstIn 边缘渐隐；供模型卡、选模型菜单、宽胶囊、只读值行、消息附件文件名、字体文件及浏览器地址消费。
 │           │   │   ├── ValuePill.kt       · 值胶囊（固定高 32dp / 左右 12dp 内衬的圆形小气泡，单行值文字；尺寸 = `Dimens.valuePill*`）——**设置类行尾「当前值」唯一件**（助手模型配置页 + 偏好外观页 + 全局配置页三处同件同尺寸；两处私有副本已并）
 │           │   │   ├── BindingBubble.kt · 独立绑定卡和组内绑定行，支持宽胶囊及可选副标题。
-│           │   │   ├── ConfigurationBinding.kt · 四层绑定页共用分区、资源标题与副标题，以及资源选择行。
-│           │   │   ├── SingleOptionPickerDialog.kt · 共用的单选与多选选项弹层。
+│           │   │   ├── ConfigurationBinding.kt · 四层绑定页共用分区、资源标题与副标题，以及统一资源选择行（`rememberConfigurationBindingPicker` / `rememberConfigurationModelBinding`）。
+│           │   │   ├── SingleOptionPickerDialog.kt · 共用的单选与多选选项弹层，空列表统一以 `EmptyStateHint` 显示「暂无」。
 │           │   │   ├── CompressWheels.kt     · 上下文压缩两把滚轮（触发/保留比例）的档位表与换算。
 │           │   │   ├── ProfileFormFields.kt · 提供商配置的连接分组卡、模板请求路径与短值选择行（文本输入直接走公共 EditorTextField）。
 │           │   │   ├── EditorFields.kt     · 编辑表单三件套（输入行/开关行/只读下拉；editorFieldColors 透明底 + 聚焦描边/label/光标 = primary / **失焦·失能描边 = outline 槽**〔真·M3 出厂同款；旧 outlineVariant 浅一档在 Claude 主题下与弹窗底近同色不可见，2026-10-21 修正〕；editorSwitchColors 开关 M3 默认配色 App 一款；EditorTextField = 全项目单行/多行输入唯一入口（label 可空 / minLines / maxLines / labelStyle / textStyle / visualTransformation / isError / supportingText，**两分支同口径**；⚠ 单行分支必须 singleLine=true（防软换行不可见 + 回车插 \n 两坑）；多行委托 CursorFollowTextField；**visualTransformation 仅单行分支**〔多行走 OutlinedTextField(state=) 重载无此参数〕；各编辑器页共用）
@@ -3822,6 +3605,7 @@ Mio/  (D:\Mine\MineChat)
 │           │   │   ├── AppSnackbarState.kt · 提示语义、FIFO 队列、条目寻址和可暂停计时
 │           │   │   ├── ShimmerBox.kt      · 微光占位块（行业骨架屏样式，自绘 infiniteTransition 不引第三方库：surfaceContainerHighest 灰底 + 白色高光带 1.4s 循环斜扫；尺寸由调用方 modifier 决定；Markdown 图片块加载中占位用，附件图/头像按需再接）
 │           │   │   ├── LoadableContent.kt · 首帧加载骨架占位底座（基于 `ShimmerBox`：`LoadableListContent` 三态收口 `!loaded` 骨架 / `loaded && isEmpty`「暂无」/ 内容，`EntityCardSkeletonList` 与 `EntityCard` 同构圆角内边距，`CardGroupSkeleton` 与 `CardGroup` 同构分组圆角；供全仓 12 个 feature 列表与配置页共用）
+│           │   │   ├── ColdStartGate.kt   · 冷启动首内容帧就绪回调 `LocalColdStartReady`，配合 `MainActivity` `SplashScreen.setKeepOnScreenCondition` 消除冷启动前 1–2 帧空白一闪。
 │           │   │   └── ShortDoubleTapGestureLayer.kt · 胶囊共用手势层：专用 `awaitEachGesture` 三态机（0~270ms 双击窗口消除 40ms 盲区、第二下落下即触发不回退单击、320ms 长按起止、1.5x touchSlop 首击容差、按下内层 0.94x 即时缩放反馈不污染锚点矩形）
 │           │   └── icon/           · 图标（自绘 ImageVector）
 │           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；命名 `页面_作用`，新增图标 = 加一个 Ic_ 文件 + 此处加一行）
@@ -3941,12 +3725,13 @@ Mio/  (D:\Mine\MineChat)
 │       ├── src/test/resources/font-fixtures/CjkSlotFixture.otf · 选字测试用 OpenType 字形样本。
 │       ├── src/test/java/com/mine/mio/core/designsystem/component/
 │       │   ├── AppSnackbarStateTest.kt · 堆叠上限、队列补位、定向关闭和红绿计时契约
+│       │   ├── EntityCardColorTest.kt · 选中列表卡 Oklab 明度偏移 ±4% 与边界钳制单测
 │       │   ├── SvgSilhouetteTest.kt · 剪影判定单测 7 例（JUnit5）：currentColor/无 fill 判剪影 · 写死黑白灰单色仍判剪影（#000 与 black 同色不裂两种）· 写死品牌色（粉/gold/rgb 彩色）不判剪影 · 真彩多色不判 · 黑白双色保守判真彩 · fill-opacity/stroke-width/fill-rule 不误当颜色 · 渐变看 stop-color、none/transparent 跳过
 │       │   ├── BrandIconResolverTest.kt · 提供商图标匹配/主题变体单测 8 例：`N`/`AI` 不命中 · 精确 slug · 腾讯云/腾讯云混元别名 · OpenAI Compatible/Claude/阿里云/百度别名 · 未知自由文本回退 null · `-on-light/-on-dark/-color-light` 解析同 slug · 主题变体优先/base 回退
 │       │   ├── ModelIconMatchTest.kt · 模型图标匹配单测 11 例：归一化（剥多级 `/` 前缀 / 截到首个非字母数字 / 小写 / 中文起点空串 / hybrid 不截断）+ 别名表（混元四别名 hy3·hy4·hunyuan·tencent / GPT 只认 gpt 且 o3 不命中 / agnes·agnesai 同图标 / qwen 版本族 qwen3·qwen4）/ 基名 1:1（glm/muse/nemotron/ling/longcat/llama/qwen/gemma）/ 未登记不误命（hybrid/o3/gemini3/空串）/ 端到端（zai-org/GLM-5.3-Flash→glm、多级前缀、gpt-4o、deepseek-chat、hy3/hy4、muse-1.5、nemotron-3.5、ling-3.1、qwen3/qwen3.5/qwen 3.6/qwen3.7/qwen3.8/qwen4；hy-3 剥成 hy 不命中，规则后果如实钉死）
 │       │   ├── SegmentTabWindowTest.kt · 分段页签条滑动窗口契约 5 例（纯函数）：不足一窗恒 0 / 十段三档整表（1→[1,2,3] … 10→[8,9,10]）/ 奇偶档均偏左 / 单档与非法入参 / 全组合窗口起点永不越界
 │       │   ├── SwipeTabSyncTest.kt · 翻页器 ⇄ 页签同步闸契约 5 例（纯逻辑）：程序化翻页的落定不回写（点击意图不被反转）/ 手势落定回写一次且只一次 / 点击作废此前悬挂的手势标记 / 作废之后的新手势照常回写 / 连击多次点击全程零回写
-│       │   ├── ModelSelectMenuLayoutTest.kt · 模型锚定菜单布局冒烟（Robolectric / JVM，1 例）：`expanded=true` 展开 → 不抛异常 + 两个模型名上屏 + 存在非零尺寸 root。**钉的回归点**：DropdownMenu 索取固有宽度 × 菜单内 LazyColumn（SubcomposeLayout）⇒ 开窗即崩（2026-11-06 真机两次）；不装机即可拦住同类崩溃
+│       │   ├── ModelSelectMenuLayoutTest.kt · 模型锚定菜单与单选弹窗布局冒烟（Robolectric / JVM，3 例）：展开布局与提供商分段、空模型列表弹出非零尺寸并显示「暂无」、单选弹窗空列表默认显示「暂无」；钉住菜单列表不得使用 `LazyColumn` 等 SubcomposeLayout 的回归契约。
 │       │   ├── MorphPopupMathTest.kt · `MorphPopup` 纯几何单测：目标矩形避让、键盘扣除、`[0, 1]` 无超调边界与底部胶囊全屏变形
 │       │   ├── MorphPopupTest.kt · `MorphPopup` 同窗浮层生命周期测试（Robolectric / JVM）：页面切离前台（`LocalNavForeground` 转 false）时立即卸载浮层并收口展开态
 │       │   ├── ShortDoubleTapGestureLayerTest.kt · 胶囊三态手势回归测试（Robolectric / JVM，5 例）：极快双击（15ms 间隔）、常规双击（200ms）、第二下带滑动、单击、长按起止
@@ -3993,6 +3778,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── 后台中心实现.md           · 后台活动入口、作业归属、停止能力与完成通知。
 │   │   ├── 运行身份与授权续接实现.md · 任务授权、回执续跑、段切换、配置派生与问答归属。
 │   │   ├── Harness会话权限实现.md · 会话权限成品规则与真机验收清单
+│   │   ├── 流体云通知实现.md · Android 16 原生流体云（Live Updates）实时进度展示、后台工具就地审批与权限入口实现
 │   │   ├── 记忆整理实现.md · 三层权限、会话与文件整理、事务结算、选区回顾及升级范围。
 │   │   ├── 自动化任务实现.md · 触发器、记忆沉淀、Agent 前后动作与会话规则。
 │   │   ├── 公共媒体转换实现.md     · 图片媒体层实现、网关部署合同和用户验收清单。
@@ -4054,6 +3840,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── BrowserUse/ · 网页控件观察和动作能力的设计档案。
 │   │   │   ├── 方案.md · WebView 会话、控件筛选、用户指认、编号执行和验收。
 │   │   │   └── 待办清单.md · Browser Use 分家台账（全局 #103）。
+│   │   ├── 桌宠动画包/ · 移除 Live2D 并重构为 mio-pet-v1 原生动画包引擎的方案。
+│   │   │   └── 方案.md · 协议规范、内置宠、物理状态机与验收口径。
 │   │   ├── 桌宠悬浮窗/ · 桌宠设置与跨应用悬浮窗设计。
 │   │   │   ├── 方案.md · 模型导入与选择、助手绑定、系统授权和启停。
 │   │   │   ├── 交互改版方案.md · 宠物旁轮盘、输入窗、语音、任务和跨应用交互。
@@ -4120,6 +3908,9 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── workenv/                  · WorkEnv 工作环境（方案.md = M1 文件面档案，已冻结；M2方案.md = M2 Linux 面权威源——rootfs 注册表 + proot 常驻会话 + shell 审批闸门 + workenv_shell 第九件工具；M3方案.md = M3 多容器档案〔**其容器层已被 M4 整体推翻，仅存档**〕；**M4方案.md = 现行形态权威源**——2026-10-29 用户两拍裁定「容器与工作区 1:1 同生共死」+「一个工作区就是一个容器」，判决性理由 = M3 共享 rootfs 造成隔离破洞〔两区绑同一容器 = 共享可变 Linux 文件系统〕；§5 = 已落地清单〔容器层 10 文件删除、env-keyed 内核、配置页签纯安装形态、测试成批改写、验证结果〕；工具异步 T1 = 后台作业四件套〔→ design/功能/工具异步/方案.md〕；**M8方案.md = 工具参数对齐 ZCode 档案（2026-11-12：read 分段读/grep 三模式分页/shell 600s+description，引擎 argv 零改动）**；待办清单.md = 分家台账)
 │   │   │   ├── M9方案.md             · Agent 项目根、工作目录、项目指令与 Skill 的发现、注入及换绑方案
 │   │   │   └── M10方案.md            · 跨平台执行环境抽象与平台分流方案（纯 JVM core:workenv + core:workenv-android + Windows/Linux 宿主机环境）
+│   │   ├── 流体云通知/               · Android 16 原生 Live Updates 实时进度展示与后台工具就地审批方案
+│   │   │   ├── 方案.md               · 拍板项、视觉模板、审批宿主引用计数打通与验收口径
+│   │   │   └── 待办清单.md           · 实施与真机验收分家台账（关联全局 #135）
 │   │   ├── 上下文视图预压缩与工作区沙箱/ · P2-2 压缩免配与后台预压缩、无损上下文视图与零重吐导出、桌面 OS 沙箱槽位与工作区零信任门方案及分家台账（#134）
 │   │   ├── Agent小核心钩子化与命令体系/ · P2-1 补齐五级锚点、内核内置机制钩子插卡化与统一斜杠命令注册体系方案及分家台账（#133）
 │   │   ├── Agent循环加固P1/            · 工具分段并发与超时、KV 复用压缩与三防线、子代理作用域/缓存 fork、插件沙箱常驻池化与钩子升级方案及分家台账（#132）

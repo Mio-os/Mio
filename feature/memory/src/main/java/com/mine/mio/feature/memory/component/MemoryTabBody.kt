@@ -20,19 +20,19 @@ internal fun ColumnScope.MemoryTabBody(
     onFileMore: ((MemoryFile) -> Unit)? = null,
     loaded: Boolean = true,
 ) {
-    if (!loaded) {
-        com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
-            scrollable = true,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                horizontal = com.mine.mio.core.designsystem.theme.Dimens.pageSideInset,
-            ),
-        )
-    } else if (shown.isEmpty()) {
-        EmptyStateHint(
-            text = stringResource(R.string.memory_empty),
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
+    com.mine.mio.core.designsystem.component.LoadableListContent(
+        loaded = loaded,
+        isEmpty = shown.isEmpty(),
+        emptyText = stringResource(R.string.memory_empty),
+        skeleton = {
+            com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
+                scrollable = true,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = com.mine.mio.core.designsystem.theme.Dimens.pageSideInset,
+                ),
+            )
+        },
+    ) {
         MemoryReorderableList(
             files = shown,
             onFileClick = onFileClick,

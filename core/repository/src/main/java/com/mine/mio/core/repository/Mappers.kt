@@ -115,7 +115,6 @@ internal fun AssistantEntity.toDomain(
         regexEnabled = c.regexEnabled,
         runMode = c.runMode,
         flowId = c.flowId,
-        runInterventions = c.runInterventions,
         worldBookGroupIds = c.worldBookGroupIds,
         regexGroupIds = c.regexGroupIds,
     )

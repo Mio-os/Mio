@@ -56,7 +56,6 @@
     <string name="tools_plugin_skills_label">随包技能</string>
     <string name="tools_plugin_secret_show">显示</string>
     <string name="tools_plugin_secret_hide">隐藏</string>
-    <string name="tools_plugin_picker_empty">暂无</string>
     <string name="tools_plugin_install_permissions_label">权限</string>
     <string name="tools_plugin_install_title">安装插件「%1$s」？</string>
     <string name="tools_plugin_install_version">版本：%1$s</string>
@@ -114,12 +113,9 @@
     <string name="tools_assistant_workenv_bind">绑定工作区</string>
     <string name="tools_assistant_workenv_bind_cancel">取消</string>
 
-    <!-- 生图模型绑定 -->
     <string name="tools_session_workspace_storage_shared">共享存储已挂载到 /ext</string>
     <string name="tools_session_workspace_storage_unavailable">共享存储不可用，请检查工作区拓展和 Android 授权</string>
     <string name="tools_binding_unset">未绑定</string>
-    <string name="tools_assistant_image_bind">绑定生图模型</string>
-    <string name="tools_assistant_image_bind_empty">先在模型页添加 IMAGE 类型模型（远端目录含 image 的会自动分类）</string>
 
     <!-- 图片分区 -->
     <string name="tools_local_section_image">图片</string>
@@ -218,34 +214,31 @@
     <string name="tools_local_group_appconfig">配置管理工具</string>
     <string name="tools_local_group_appconfig_desc">修改部分配置数据</string>
 
-    <!-- Device use 设置页 -->
+    <!-- Device use 设置页（精简概览，权限配置统一收口至「设置 → 权限」） -->
     <string name="tools_mobile_settings_title">Device use 设置</string>
-    <string name="tools_mobile_settings_accessibility_section">无障碍</string>
+    <string name="tools_mobile_settings_status_section">通道状态</string>
     <string name="tools_mobile_settings_accessibility_row">无障碍服务</string>
-    <string name="tools_mobile_settings_accessibility_state_on">已启用</string>
-    <string name="tools_mobile_settings_accessibility_state_off">未启用</string>
-    <string name="tools_mobile_settings_accessibility_desc">Mobile use 工具需要无障碍服务才能读取屏幕内容并代替你操作其他应用。去系统设置开启后返回本页，状态会自动更新；部分系统更新后可能需要重新开启。</string>
-    <string name="tools_mobile_settings_accessibility_enable">去启用</string>
-    <string name="tools_mobile_settings_accessibility_enable_desc">跳转到系统无障碍设置，找到「Mio 自动化操控」并开启</string>
-
-    <!-- Mobile use 设置页（视觉通道，M2：MediaProjection 截图） -->
-    <string name="tools_mobile_settings_capture_section">视觉通道</string>
+    <string name="tools_mobile_settings_accessibility_desc">界面读取与点击操控</string>
+    <string name="tools_mobile_settings_accessibility_state_on">已开启</string>
+    <string name="tools_mobile_settings_accessibility_state_off">未开启</string>
     <string name="tools_mobile_settings_capture_row">屏幕截图</string>
-    <string name="tools_mobile_settings_capture_state_on">已授权</string>
+    <string name="tools_mobile_settings_capture_desc">屏幕视觉读取</string>
+    <string name="tools_mobile_settings_capture_state_on">已就绪</string>
     <string name="tools_mobile_settings_capture_state_off">未授权</string>
-    <string name="tools_mobile_settings_capture_desc">授权后 Agent 可截取当前屏幕（作为图片回传给它看），用于无障碍树看不到的界面（Canvas/游戏/图片）。授权在本应用进程存活期间有效，重启后需重新授权。</string>
-    <string name="tools_mobile_settings_capture_enable">去授权</string>
-    <string name="tools_mobile_settings_capture_enable_desc">弹出系统屏幕采集确认框，选择「立即开始」</string>
-
-    <!-- Mobile use 设置页（ADB 通道，M3：Shizuku shell 权限） -->
-    <string name="tools_mobile_settings_adb_section">ADB（Shizuku）</string>
-    <string name="tools_mobile_settings_adb_row">ADB 通道</string>
+    <string name="tools_mobile_settings_adb_row">ADB（Shizuku）</string>
+    <string name="tools_mobile_settings_adb_desc">系统命令与兜底操控</string>
     <string name="tools_mobile_settings_adb_state_ready">已就绪</string>
     <string name="tools_mobile_settings_adb_state_unauthorized">未授权</string>
-    <string name="tools_mobile_settings_adb_state_unavailable">未安装或未运行</string>
-    <string name="tools_mobile_settings_adb_desc">经 Shizuku 以 ADB（shell）权限执行系统级操作：点击被拦截时 input 兜底（安全弹窗/自绘菜单）、uiautomator dump 全量界面 XML、am/pm 等。需先安装「Shizuku」应用并通过无线调试启动，再回来授权。</string>
-    <string name="tools_mobile_settings_adb_authorize">授权</string>
-    <string name="tools_mobile_settings_adb_authorize_desc">Shizuku 已在运行，点此弹出授权确认</string>
+    <string name="tools_mobile_settings_adb_state_unavailable">未启动</string>
+    <string name="tools_mobile_settings_privilege_row">特权档位</string>
+    <string name="tools_mobile_settings_privilege_desc">决定免弹窗截屏与系统执行上限</string>
+    <string name="tools_mobile_settings_privilege_standard">标准</string>
+    <string name="tools_mobile_settings_privilege_adb">ADB</string>
+    <string name="tools_mobile_settings_privilege_root">Root · %1$s</string>
+    <string name="tools_mobile_settings_privilege_adb_unready">ADB · 未就绪</string>
+    <string name="tools_mobile_settings_privilege_root_unready">Root · 未就绪</string>
+    <string name="tools_mobile_settings_open_permissions">前往系统权限设置</string>
+    <string name="tools_mobile_settings_open_permissions_desc">管理无障碍、截图、ADB、Root 与执行轨</string>
     <string name="tools_web_search">网络搜索</string>
     <string name="tools_web_search_desc">配置独立的搜索工具</string>
     <string name="tools_web_search_add">添加搜索服务</string>

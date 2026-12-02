@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
@@ -30,12 +29,17 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.pets.pack.PetClipId
 import com.mine.mio.feature.pets.PetInteraction
 import com.mine.mio.feature.pets.PetTaskTraceReader
 import com.mine.mio.feature.pets.PetVoiceDraft
 import com.mine.mio.feature.pets.PetsUiState
+import com.mine.mio.feature.pets.component.PetActionBar
+import com.mine.mio.feature.pets.component.PetActionBarGapDp
+import com.mine.mio.feature.pets.component.PetActionBarHeightDp
+import com.mine.mio.feature.pets.component.PetActionBarWidthDp
+import com.mine.mio.feature.pets.component.PetClipStrip
 import com.mine.mio.feature.pets.component.PetInputCard
-import com.mine.mio.feature.pets.component.PetShortcutButton
 import com.mine.mio.feature.pets.component.PetTaskPanel
 import com.mine.mio.feature.pets.component.PetVoiceCard
 import com.mine.mio.feature.pets.overlay.CardGapDp
@@ -43,11 +47,10 @@ import com.mine.mio.feature.pets.overlay.CardMarginDp
 import com.mine.mio.feature.pets.overlay.CardWidthDp
 import com.mine.mio.feature.pets.overlay.PetAnchor
 import com.mine.mio.feature.pets.overlay.PetShortcut
+import com.mine.mio.feature.pets.overlay.petActionBarPosition
 import com.mine.mio.feature.pets.overlay.petPanelPosition
-import com.mine.mio.feature.pets.overlay.petShortcutPositions
-import kotlin.math.roundToInt
 
-internal enum class InAppPetPanel { Closed, Menu, Input, Voice, Tasks }
+internal enum class InAppPetPanel { Closed, Menu, Actions, Input, Voice, Tasks }
 
 @Composable
 internal fun InAppPetControls(
@@ -57,19 +60,23 @@ internal fun InAppPetControls(
     uiState: PetsUiState,
     interaction: PetInteraction,
     traces: PetTaskTraceReader,
+    availableClips: List<PetClipId>,
     onSelectShortcut: (PetShortcut) -> Unit,
+    onPlayClip: (PetClipId) -> Unit,
     onOpenVoice: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     when (panel) {
         InAppPetPanel.Closed -> Unit
-        InAppPetPanel.Menu -> InAppShortcutWheel(anchor, origin, onSelectShortcut)
+        InAppPetPanel.Menu -> InAppActionBar(anchor, origin, actionsExpanded = false, onSelect = onSelectShortcut)
+        InAppPetPanel.Actions -> InAppCardHost(anchor, origin, useIme = false, widthDp = ActionsStripWidth) {
+            PetClipStrip(clips = availableClips, onSelectClip = onPlayClip)
+        }
         InAppPetPanel.Input -> InAppCardHost(anchor, origin, useIme = true) {
             PetInputCard(
                 state = uiState,
-                close = onDismiss,
                 onDraft = interaction::onDraft,
-                send = interaction::onSend,
+                send = { interaction.onSend(onDismiss) },
                 onVoice = onOpenVoice,
             )
         }
@@ -83,35 +90,22 @@ internal fun InAppPetControls(
 }
 
 @Composable
-private fun InAppShortcutWheel(
+private fun InAppActionBar(
     anchor: PetAnchor,
     origin: IntOffset,
+    actionsExpanded: Boolean,
     onSelect: (PetShortcut) -> Unit,
 ) {
     val density = LocalDensity.current
-    val fontScale = LocalConfiguration.current.fontScale
-    val extra = (fontScale - 1f).coerceAtLeast(0f)
-    val desired = with(density) {
-        IntSize(
-            (ShortcutWidth + ShortcutLabelExtra * extra).roundToPx(),
-            (ShortcutHeight + ShortcutTextExtra * extra).roundToPx(),
-        )
-    }
-    val gapPx = with(density) { ShortcutGap.roundToPx() }
-    val bowPx = with(density) { ShortcutBow.roundToPx() }
-    val positions = remember(anchor, desired, gapPx, bowPx) {
-        petShortcutPositions(anchor.pet, anchor.safe, desired, gapPx, bowPx)
-    }
-    PetShortcut.entries.zip(positions).forEach { (shortcut, rect) ->
-        val widthDp = with(density) { rect.width.toDp() }
-        val heightDp = with(density) { rect.height.toDp() }
-        Box(
-            modifier = Modifier
-                .offset { IntOffset(rect.left - origin.x, rect.top - origin.y) }
-                .size(widthDp, heightDp),
-        ) {
-            PetShortcutButton(shortcut) { onSelect(shortcut) }
-        }
+    val sizePx = with(density) { IntSize(PetActionBarWidthDp.dp.roundToPx(), PetActionBarHeightDp.dp.roundToPx()) }
+    val gapPx = with(density) { PetActionBarGapDp.dp.roundToPx() }
+    val rect = remember(anchor, sizePx, gapPx) { petActionBarPosition(anchor.pet, anchor.safe, sizePx, gapPx) }
+    Box(
+        modifier = Modifier
+            .offset { IntOffset(rect.left - origin.x, rect.top - origin.y) }
+            .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() }),
+    ) {
+        PetActionBar(actionsExpanded = actionsExpanded, onSelect = onSelect)
     }
 }
 
@@ -120,12 +114,13 @@ private fun InAppCardHost(
     anchor: PetAnchor,
     origin: IntOffset,
     useIme: Boolean,
+    widthDp: androidx.compose.ui.unit.Dp = CardWidthDp.dp,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
     val imeBottom = if (useIme) WindowInsets.ime.getBottom(density) else 0
     val area = remember(anchor, imeBottom) { insetArea(anchor.available(imeBottom), with(density) { CardMarginDp.dp.roundToPx() }) }
-    val widthPx = with(density) { CardWidthDp.dp.roundToPx() }.coerceAtMost(area.width.coerceAtLeast(1))
+    val widthPx = with(density) { widthDp.roundToPx() }.coerceAtMost(area.width.coerceAtLeast(1))
     val gapPx = with(density) { CardGapDp.dp.roundToPx() }
     val estimatePx = with(density) { CardEstimateHeight.roundToPx() }
     var measuredHeight by remember { mutableIntStateOf(0) }
@@ -133,13 +128,13 @@ private fun InAppCardHost(
     val target = remember(anchor.pet, area, widthPx, heightPx, gapPx) {
         petPanelPosition(anchor.pet, area, IntSize(widthPx, heightPx), gapPx)
     }
-    val widthDp = with(density) { widthPx.toDp() }
+    val resolvedWidthDp = with(density) { widthPx.toDp() }
     val maxHeightDp = with(density) { area.height.coerceAtLeast(1).toDp() }
 
     Box(
         modifier = Modifier
             .offset { IntOffset(target.left - origin.x, target.top - origin.y) }
-            .width(widthDp)
+            .width(resolvedWidthDp)
             .heightIn(max = maxHeightDp)
             .onSizeChanged { if (it.height > 0 && it.height != measuredHeight) measuredHeight = it.height },
     ) {
@@ -216,17 +211,12 @@ private fun insetArea(area: IntRect, marginPx: Int): IntRect {
     return IntRect(area.left + m, area.top + m, area.right - m, area.bottom - m)
 }
 
-private val ShortcutWidth = 112.dp
-private val ShortcutHeight = 48.dp
-private val ShortcutLabelExtra = 56.dp
-private val ShortcutTextExtra = 20.dp
-private val ShortcutGap = 6.dp
-private val ShortcutBow = 24.dp
+private val ActionsStripWidth = 248.dp
 private val CardEstimateHeight = 168.dp
 
 @Preview
 @Composable
-private fun InAppShortcutWheelPreview() {
+private fun InAppActionBarPreview() {
     val anchor = PetAnchor(IntRect(24, 240, 200, 480), IntRect(0, 0, 1080, 2200), 2400)
-    MioTheme { Box { InAppShortcutWheel(anchor, IntOffset.Zero) {} } }
+    MioTheme { Box { InAppActionBar(anchor, IntOffset.Zero, actionsExpanded = false) {} } }
 }

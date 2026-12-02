@@ -5,6 +5,7 @@ package com.mine.mio.core.mobile;
 
 interface IMobileShellService {
     String exec(String command, int timeoutMs) = 1;
+    String execInDir(String command, String cwd, int timeoutMs) = 2;
 
     void destroy() = 16777114;
 }

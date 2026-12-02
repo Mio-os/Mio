@@ -37,17 +37,22 @@ internal fun ImageSourceSheet(state: CreationLibraryUiState, select: (CreationSo
     )
     ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheetState) {
         LazyColumn(contentPadding = PaddingValues(start = Dimens.pageSideInset, end = Dimens.pageSideInset, top = Dimens.spacingS, bottom = Dimens.spacingXl)) {
-            item { Text(stringResource(R.string.creation_select_source), style = MaterialTheme.typography.titleMedium) }
+            item(key = "title", contentType = "title") { Text(stringResource(R.string.creation_select_source), style = MaterialTheme.typography.titleMedium) }
             ImageCreationMode.entries.forEach { mode ->
                 val options = if (mode == ImageCreationMode.SIMPLE) models else profiles
-                item {
+                item(key = "header:${mode.name}", contentType = "header") {
                     Text(stringResource(mode.groupLabel), Modifier.padding(top = Dimens.spacingL, bottom = Dimens.spacingXs),
                         style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
                 }
-                if (options.isNullOrEmpty()) item {
-                    val message = if (options == null) R.string.creation_loading_source else R.string.creation_empty_source
-                    EmptyStateHint(stringResource(message))
-                } else items(options, key = { (id, _) -> "${mode.name}:$id" }) { (id, name) ->
+                if (options.isNullOrEmpty()) item(key = "empty:${mode.name}", contentType = "empty") {
+                    com.mine.mio.core.designsystem.component.LoadableListContent(
+                        loaded = options != null,
+                        isEmpty = true,
+                        emptyText = stringResource(R.string.creation_empty_source),
+                        skeleton = { EmptyStateHint(stringResource(R.string.creation_loading_source)) },
+                        emptyContent = { EmptyStateHint(stringResource(R.string.creation_empty_source)) },
+                    ) {}
+                } else items(options, key = { (id, _) -> "${mode.name}:$id" }, contentType = { "option" }) { (id, name) ->
                     val source = CreationSourceRef(mode, id)
                     EntityOptionRow(
                         name = name,

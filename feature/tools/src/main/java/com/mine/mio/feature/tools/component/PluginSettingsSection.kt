@@ -167,7 +167,6 @@ private fun PluginOptionSettingsGroup(
             selectedId = current.takeIf { it.isNotBlank() },
             onSelect = { onSettingChange(spec.key, it, true) },
             onDismiss = { activePicker = null },
-            emptyMessage = stringResource(R.string.tools_plugin_picker_empty),
         )
     }
 }

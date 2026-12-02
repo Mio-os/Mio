@@ -71,4 +71,45 @@ class ModelSelectMenuLayoutTest {
             roots.any { it.size.width > 0 && it.size.height > 0 },
         )
     }
+
+    @Test
+    fun `空模型列表展开菜单有尺寸并显示暂无`() {
+        compose.setContent {
+            MioTheme {
+                ModelSelectMenu(
+                    models = emptyList(),
+                    currentModelId = "",
+                    onSelect = {},
+                    onDismissRequest = {},
+                    expanded = true,
+                )
+            }
+        }
+        compose.waitForIdle()
+        val emptyNodes = compose.onAllNodesWithText("暂无").fetchSemanticsNodes()
+        assertTrue("空态文案未上屏", emptyNodes.isNotEmpty())
+        val roots = compose.onAllNodes(isRoot()).fetchSemanticsNodes()
+        assertTrue(
+            "空态菜单窗未布局出尺寸：${roots.map { it.size }}",
+            roots.any { it.size.width > 0 && it.size.height > 0 },
+        )
+    }
+
+    @Test
+    fun `单选弹窗空列表默认显示暂无`() {
+        compose.setContent {
+            MioTheme {
+                SingleOptionPickerDialog(
+                    title = "选择预设",
+                    options = emptyList(),
+                    selectedId = null,
+                    onSelect = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+        val emptyNodes = compose.onAllNodesWithText("暂无").fetchSemanticsNodes()
+        assertTrue("单选弹窗空态文案未上屏", emptyNodes.isNotEmpty())
+    }
 }

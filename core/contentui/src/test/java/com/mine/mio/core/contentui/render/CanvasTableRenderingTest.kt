@@ -267,4 +267,50 @@ class CanvasTableRenderingTest {
             minHeight > 160,
         )
     }
+
+    @Test
+    fun coldStartNormalTableRendersFullHeightOnFirstFrameWithoutCollapsedSpacer() {
+        // 锁定冷启动首帧：无预热缓存的常规表格（≤240 格且无行内公式）必须在第 1 帧就同步完成测量并全高渲染，
+        // 绝不得先落 56dp（xhdpi=112px）空框、数帧后再爆开顶飞下方内容。
+        val coldTable = DocumentBlock.Table(
+            blockId = "cold-start-table-${System.nanoTime()}",
+            alignments = emptyList(),
+            rows = (0 until 6).map { r ->
+                TableRowModel(
+                    cells = (0 until 4).map { c ->
+                        TableCellModel(listOf(InlineNode.Text("Cold_${System.nanoTime()}_R${r}C${c}")), isHeader = r == 0)
+                    },
+                    isHeader = r == 0,
+                )
+            },
+        )
+        val viewport = ContentViewport().apply { bounds.value = Rect(0f, 0f, 680f, 800f) }
+        val observedHeights = mutableListOf<Int>()
+
+        compose.setContent {
+            MioTheme {
+                CompositionLocalProvider(
+                    LocalContentViewport provides viewport,
+                    LocalCacheableContent provides true,
+                ) {
+                    Box(
+                        Modifier
+                            .width(340.dp)
+                            .onGloballyPositioned { coords ->
+                                observedHeights += coords.size.height
+                            },
+                    ) {
+                        MarkdownTable(table = coldTable, htmlEnabled = true)
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        assertTrue("Expected layout height sample on first frame, saw $observedHeights", observedHeights.isNotEmpty())
+        assertTrue(
+            "Cold MarkdownTable collapsed to 56dp empty box on first frame! heights=$observedHeights",
+            observedHeights.first() > 160 && observedHeights.min() > 160,
+        )
+    }
 }

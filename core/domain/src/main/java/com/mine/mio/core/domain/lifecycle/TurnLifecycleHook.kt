@@ -103,7 +103,7 @@ data class TurnErrorContext(
     val aborted: Boolean = false,
 )
 
-// 轮次级可插拔钩子：用户运行干预、内置扩展、未来 JS 插件统一实现本契约，内核不再写死具体业务。
+// 轮次级可插拔钩子：内置扩展与 JS 插件统一实现本契约，内核不再写死具体业务。
 interface TurnLifecycleHook {
     val id: String
     val priority: Int get() = 100

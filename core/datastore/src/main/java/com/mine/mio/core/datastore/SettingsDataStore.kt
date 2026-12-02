@@ -51,6 +51,7 @@ class SettingsDataStore(
     private val themeMirror = ThemeMirror(mirrors)
     private val profileMirror = ProfileMirror(mirrors)
     private val effectMirror = EffectMirror(mirrors)
+    private val fontMirror = FontMirror(mirrors)
 
     val themeSettings: Flow<ThemeSettings> = store.data.map { prefs ->
         ThemeSettings(
@@ -154,7 +155,9 @@ class SettingsDataStore(
             fontWeight = (prefs[keyFontWeight] ?: FontSettings.DEFAULT_FONT_WEIGHT)
                 .let { if (it in FontSettings.FONT_WEIGHTS) it else FontSettings.DEFAULT_FONT_WEIGHT },
         )
-    }
+    }.onEach { fontMirror.write(it) }
+
+    fun fontSettingsSnapshot(): FontSettings = fontMirror.snapshot()
 
     suspend fun setFontGroupId(id: String) {
         store.edit { prefs -> prefs[keyFontGroupId] = id }

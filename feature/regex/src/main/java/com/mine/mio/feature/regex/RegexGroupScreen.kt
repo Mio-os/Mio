@@ -99,16 +99,16 @@ fun RegexGroupBody(
     // true = 页签形态：本件自建滚动 + 悬浮页签条底部避让；独立页由 SettingsPage 骨架滚
     scrollable: Boolean = false,
 ) {
-    if (!uiState.loaded) {
-        com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
-            scrollable = scrollable,
-        )
-    } else if (uiState.groups.isEmpty()) {
-        EmptyStateHint(
-            text = stringResource(R.string.regex_group_empty),
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
+    com.mine.mio.core.designsystem.component.LoadableListContent(
+        loaded = uiState.loaded,
+        isEmpty = uiState.groups.isEmpty(),
+        emptyText = stringResource(R.string.regex_group_empty),
+        skeleton = {
+            com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
+                scrollable = scrollable,
+            )
+        },
+    ) {
         // 卡片间距用紧一档的 spacingS
         Column(
             modifier = Modifier

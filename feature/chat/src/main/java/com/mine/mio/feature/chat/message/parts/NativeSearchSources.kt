@@ -59,20 +59,25 @@ internal fun NativeSearchSources(snapshot: NativeSearchReport) {
             if (report.answer.isNotEmpty()) Text(report.answer, style = MaterialTheme.typography.bodyMedium)
             Text("${report.channel.label} · $status", style = MaterialTheme.typography.labelMedium)
             val linkColor = MaterialTheme.colorScheme.primary
-            report.citations.distinctBy { it.url to it.quote }.forEach { source ->
-                Text(
-                    text = buildAnnotatedString {
-                        withLink(
-                            LinkAnnotation.Url(source.url, TextLinkStyles(
-                                style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
-                            )),
-                        ) { append(source.title) }
-                        source.quote?.takeIf(String::isNotBlank)?.let { append("\n"); append(it) }
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            val uniqueCitations = remember(report.citations) {
+                report.citations.distinctBy { it.url to it.quote }
             }
-            report.suggestionsHtml?.let { html -> key(html) { SearchSuggestions(html) } }
+            uniqueCitations.forEach { source ->
+                key(source.url, source.quote) {
+                    Text(
+                        text = buildAnnotatedString {
+                            withLink(
+                                LinkAnnotation.Url(source.url, TextLinkStyles(
+                                    style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                                )),
+                            ) { append(source.title) }
+                            source.quote?.takeIf(String::isNotBlank)?.let { append("\n"); append(it) }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            report.suggestionsHtml?.let { html -> SearchSuggestions(html) }
         }
     }
 }
@@ -105,11 +110,22 @@ private fun SearchSuggestions(html: String) {
                         return true
                     }
                 }
-                loadDataWithBaseURL("https://www.google.com", """
-                    <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
-                    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-                    $html
-                """.trimIndent(), "text/html", "UTF-8", null)
+            }
+        },
+        update = { webView ->
+            if (webView.tag != html) {
+                webView.tag = html
+                webView.loadDataWithBaseURL(
+                    "https://www.google.com",
+                    """
+                        <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+                        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+                        $html
+                    """.trimIndent(),
+                    "text/html",
+                    "UTF-8",
+                    null,
+                )
             }
         },
         onRelease = WebView::destroy,

@@ -17,6 +17,8 @@ internal data class StablePrefixSnapshot(
     val linkInfos: Map<String, LinkMap.LinkInfo> = emptyMap(),
     val linkDefinitions: Map<String, LinkDefinition> = emptyMap(),
     val codeCount: Int = 0,
+    // 已冻结的顶层 AST 组计数（与 buildBlocksFromAst 的 slotOrdinal 严格 1:1，确保增量尾段与全量/冷编译产出完全一致的 doc:b<k>/doc:h<k>）。
+    val topSlotOrdinal: Int = 0,
 ) {
     val isEmpty: Boolean get() = s1CutOffset == 0
 }
@@ -229,6 +231,7 @@ internal fun advanceStablePrefix(
     var bestTailS1Cut = 0
     var bestTailS2Cut = 0
     var bestFrozenTailBlockCount = 0
+    var bestFrozenGroupCount = 0
 
     for (g in 0 until groups.size - 1) {
         val current = groups[g]
@@ -267,6 +270,7 @@ internal fun advanceStablePrefix(
         bestTailS1Cut = nextS1Start
         bestTailS2Cut = nextS2Start
         bestFrozenTailBlockCount = frozenCount
+        bestFrozenGroupCount = g + 1
     }
 
     if (bestTailS1Cut <= 0 || bestFrozenTailBlockCount <= 0) return prefix
@@ -312,6 +316,7 @@ internal fun advanceStablePrefix(
         linkInfos = newLinkInfos,
         linkDefinitions = newLinkDefs,
         codeCount = prefix.codeCount + countCodeFences(newlyFrozenBlocks),
+        topSlotOrdinal = prefix.topSlotOrdinal + bestFrozenGroupCount,
     )
 }
 

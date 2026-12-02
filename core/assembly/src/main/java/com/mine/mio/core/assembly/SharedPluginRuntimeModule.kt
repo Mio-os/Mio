@@ -109,7 +109,7 @@ fun sharedPluginAndSkillModule(
             presets = get(localQualifier),
             worldBooks = get(localQualifier),
             regexes = get(localQualifier),
-            toolCatalog = lazy { koin.get() },
+            toolCatalog = lazy { koin.get(localQualifier) },
             toolDispatcher = lazy { koin.get() },
         )
     }
@@ -131,16 +131,16 @@ fun sharedPluginAndSkillModule(
     }
     single<PluginConfigAndProviderApi> {
         PluginConfigAndProviderApiImpl(
-            settings = get(),
+            settings = get(localQualifier),
             config = get(localQualifier),
             selection = get(localQualifier),
             usageStats = get(localQualifier),
             storageStats = get(localQualifier),
-            jobCenter = get(),
+            jobCenter = get(localQualifier),
             providers = get(localQualifier),
             models = get(localQualifier),
             mcpServers = get(localQualifier),
-            onMcpServerChanged = { id -> get<McpToolRegistry>().invalidate(id) },
+            onMcpServerChanged = { id -> get<McpToolRegistry>(localQualifier).invalidate(id) },
         )
     }
     single<PluginSystemApi> {

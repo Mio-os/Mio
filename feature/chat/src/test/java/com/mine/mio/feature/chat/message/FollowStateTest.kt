@@ -147,6 +147,30 @@ class FollowStateTest {
     }
 
     @Test
+    fun collapseAfterExpansionRestoresFollowingEvenWhenContentOverflows() {
+        val s = state()
+        s.onExpansion(600f)
+        assertEquals(FollowStatus.PausedByExpansion, s.status)
+        assertFalse(s.isFollowing)
+        // 下方已有流式正文超出视口（onLayout 无法触发 <= 0.5f），折叠完成后仍应恢复跟随
+        s.onLayout(300f)
+        assertFalse(s.isFollowing)
+        s.onCollapse()
+        assertTrue(s.isFollowing)
+    }
+
+    @Test
+    fun userScrollAwayDuringExpansionUpgradesToDetachedSoCollapseDoesNotHijackRead() {
+        val s = state()
+        s.onExpansion(600f)
+        assertEquals(FollowStatus.PausedByExpansion, s.status)
+        s.onUserScroll(500f, away = true)
+        assertEquals(FollowStatus.Detached(explicit = false), s.status)
+        s.onCollapse()
+        assertFalse(s.isFollowing)
+    }
+
+    @Test
     fun historicalItemAtAnchorCannotRestoreFollowingOrSaveAsBottom() {
         val layout = layoutWithLastVisibleItem(index = 12, total = 50)
         val s = state().apply { startDetached() }

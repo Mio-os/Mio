@@ -1,16 +1,17 @@
 package com.mine.mio.feature.pets
 
+import android.graphics.Bitmap
 import android.net.Uri
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.PetSettingsRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.model.log.MineLog
-import com.mine.mio.feature.pets.model.PetGlSession
-import com.mine.mio.feature.pets.model.PetModelEntry
-import com.mine.mio.feature.pets.model.PetModelStore
-import com.mine.mio.feature.pets.model.selectedModel
+import com.mine.mio.core.pets.engine.PetPackSession
+import com.mine.mio.core.pets.pack.PetPackEntry
+import com.mine.mio.core.pets.pack.selectedPack
 import com.mine.mio.feature.pets.overlay.PetOverlayController
 import com.mine.mio.feature.pets.overlay.PetOverlayPhase
+import com.mine.mio.feature.pets.pack.PetPackStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,74 +31,76 @@ internal class PetConfiguration(
     private val preferences: PetSettingsRepository,
     assistants: AssistantRepository,
     sessions: SessionRepository,
-    private val store: PetModelStore,
+    private val store: PetPackStore,
     private val overlay: PetOverlayController,
-    private val glSession: PetGlSession,
+    private val packSession: PetPackSession<Bitmap>,
 ) {
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val models = MutableStateFlow<List<PetModelEntry>?>(null)
-    private val modelAccess = Mutex()
+    private val packs = MutableStateFlow<List<PetPackEntry>?>(null)
+    private val packAccess = Mutex()
 
-    val catalog = combine(preferences.settings, assistants.assistants, sessions.observeMainSessions(), models) {
+    val catalog = combine(preferences.settings, assistants.assistants, sessions.observeMainSessions(), packs) {
         settings, availableAssistants, availableSessions, installed ->
         PetsCatalog(settings, availableAssistants, availableSessions, installed != null, installed.orEmpty())
     }.stateIn(scope, SharingStarted.Eagerly, PetsCatalog())
 
     init {
-        refreshModels()
+        refreshPacks()
     }
 
-    private fun refreshModels() {
+    private fun refreshPacks() {
         scope.launch {
-            modelAccess.withLock {
+            packAccess.withLock {
                 try {
-                    models.value = store.installed()
+                    packs.value = store.installed()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    MineLog.w("Pets", "无法读取桌宠模型列表", e)
-                    models.value = emptyList()
+                    MineLog.w("Pets", "无法读取桌宠动画包列表", e)
+                    packs.value = listOf(store.builtInEntry)
                 }
             }
         }
     }
 
-    suspend fun import(uri: Uri) = modelAccess.withLock {
+    suspend fun import(uri: Uri) = packAccess.withLock {
         try {
-            store.import(uri)
-            models.value = store.installed()
+            val installedPath = store.import(uri)
+            packs.value = store.installed()
+            preferences.selectModel(installedPath)
         } catch (e: CancellationException) {
-            refreshModels()
+            refreshPacks()
             throw e
         }
     }
 
-    suspend fun use(entry: PetModelEntry) = modelAccess.withLock {
-        require(entry in models.value.orEmpty()) { "模型已不可用" }
-        preferences.selectModel(entry.path)
+    suspend fun use(entry: PetPackEntry) = packAccess.withLock {
+        require(entry in packs.value.orEmpty()) { "动画包已不可用" }
+        preferences.selectModel(if (entry.builtIn) null else entry.path)
     }
 
-    suspend fun delete(entry: PetModelEntry) = modelAccess.withLock {
-        require(entry in models.value.orEmpty()) { "模型已不可用" }
+    suspend fun delete(entry: PetPackEntry) = packAccess.withLock {
+        require(!entry.builtIn) { "内置动画包不可删除" }
+        require(entry in packs.value.orEmpty()) { "动画包已不可用" }
         val selected = preferences.settings.first().modelPath?.substringBefore('/') == entry.id
         val attached = overlay.renderedPath?.substringBefore('/') == entry.id
         withContext(NonCancellable) {
             if (selected || attached) {
                 overlay.stop()
                 overlay.state.first { it.phase == PetOverlayPhase.Stopped }
+                packSession.release()
             }
-            if (selected || attached || overlay.state.value.active) glSession.awaitIdle()
             try {
                 store.delete(entry)
                 if (selected) preferences.selectModel(null)
             } finally {
-                models.value = store.installed()
+                packs.value = store.installed()
             }
         }
     }
 }
 
-internal val PetsCatalog.model get() = models.selectedModel(settings.modelPath)
+internal val PetsCatalog.model get() = models.selectedPack(settings.modelPath)
 
 internal fun PetsCatalog.launchKey(): String? {
     val target = binding ?: return null

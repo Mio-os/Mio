@@ -2,14 +2,17 @@ package com.mine.mio.core.model
 
 data class PetBinding(val assistantId: String, val sessionId: String?)
 
-enum class PetRenderResolution(val pixels: Int?) {
-    Display(null), Low(256), Medium(384), High(512),
+enum class PetSize(val ratio: Float) {
+    Small(0.22f),
+    Medium(0.28f),
+    Large(0.36f),
 }
 
 data class PetSettings(
     val binding: PetBinding? = null,
     val modelPath: String? = null,
-    val resolution: PetRenderResolution = PetRenderResolution.Display,
+    val size: PetSize = PetSize.Medium,
+    val autoRoam: Boolean = true,
     val speech: PetSpeechSettings = PetSpeechSettings(),
     val showInApp: Boolean = true,
     val showOutsideApp: Boolean = false,

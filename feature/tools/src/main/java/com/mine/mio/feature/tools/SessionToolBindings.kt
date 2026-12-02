@@ -9,12 +9,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.BindingSection
 import com.mine.mio.core.designsystem.component.BindingSectionCard
 import com.mine.mio.core.designsystem.component.CardGroupScope
+import com.mine.mio.core.designsystem.component.ConfigurationBinding
+import com.mine.mio.core.designsystem.component.rememberConfigurationModelBinding
 import com.mine.mio.core.domain.tool.PermissionEnvironment
 import com.mine.mio.core.model.KnowledgeBase
-import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.WorkEnv
-import com.mine.mio.feature.tools.component.ImageModelBindDialog
 import com.mine.mio.feature.tools.component.KnowledgeBindDialog
 import com.mine.mio.feature.tools.component.WorkEnvBindDialog
 import com.mine.mio.feature.tools.component.WorkspaceDirectoryPanel
@@ -34,10 +34,12 @@ fun SessionToolBindings(
     val imageModels by viewModel.imageModels.collectAsState()
     val environment by viewModel.workspaceEnvironment.collectAsStateWithLifecycle(PermissionEnvironment())
     val storage = environment.storage.takeIf { environment.workspaceId == shown.workenvId }
+    val image = rememberConfigurationModelBinding(ConfigurationBinding.ImageModel, shown.imageModelId,
+        imageModels, viewModel::onImageModelSelect)
     val advanced = advancedProfileBinding(shown.advancedImageProfileId, viewModel::onAdvancedImageSelect)
     val video = videoProfileBinding(shown.videoProfileId, viewModel::onVideoSelect)
     BindingSectionCard(BindingSection.Calls) {
-        imageBindingItem(shown, imageModels, viewModel::onBindImageModelClick) { viewModel.onImageModelSelect("") }
+        image()
         advanced()
         video()
         callItems()
@@ -57,7 +59,7 @@ fun SessionToolBindings(
             }
         }
     }
-    SessionToolDialogs(viewModel, shown, knowledgeBases, workEnvs, imageModels)
+    SessionToolDialogs(viewModel, shown, knowledgeBases, workEnvs)
 }
 
 @Composable
@@ -66,14 +68,12 @@ private fun SessionToolDialogs(
     shown: SessionConfig,
     knowledgeBases: List<KnowledgeBase>,
     workEnvs: List<WorkEnv>,
-    imageModels: List<ModelInfo>,
 ) {
     val showBindDialog by viewModel.showBindDialog.collectAsState()
     val showWorkEnvBindDialog by viewModel.showWorkEnvBindDialog.collectAsState()
     val workspaceChanging by viewModel.workspaceChanging.collectAsState()
     val workspaceError by viewModel.workspaceError.collectAsState()
     val workspaceSources by viewModel.workspaceSources.collectAsState()
-    val showImageModelBindDialog by viewModel.showImageModelBindDialog.collectAsState()
 
     if (showBindDialog) {
         KnowledgeBindDialog(
@@ -93,14 +93,6 @@ private fun SessionToolDialogs(
             onContextSelect = viewModel::onWorkEnvSelect,
             changing = workspaceChanging,
             error = workspaceError,
-        )
-    }
-    if (showImageModelBindDialog) {
-        ImageModelBindDialog(
-            imageModels = imageModels,
-            currentId = shown.imageModelId,
-            onSelect = viewModel::onImageModelSelect,
-            onDismiss = viewModel::onImageModelBindDialogDismiss,
         )
     }
     workspaceSources?.let {

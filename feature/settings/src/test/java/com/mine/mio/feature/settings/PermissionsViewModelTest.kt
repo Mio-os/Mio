@@ -5,10 +5,15 @@ import com.mine.mio.core.domain.repository.MobileAdbState
 import com.mine.mio.core.domain.repository.MobileStatusRepository
 import com.mine.mio.core.domain.repository.SystemPermissionGateway
 import com.mine.mio.core.domain.repository.SystemPermissionSnapshot
+import com.mine.mio.core.domain.workenv.AndroidPrivilegeRepository
+import com.mine.mio.core.model.AndroidPrivilegeStatus
+import com.mine.mio.core.model.AndroidPrivilegeTier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -16,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -99,6 +105,7 @@ class PermissionsViewModelTest {
         advanceUntilIdle()
 
         vm.onOpenNotificationSettings()
+        vm.onOpenPromotedNotificationSettings()
         vm.onRequestBatteryOptimization()
         val autoRes = vm.onOpenAutoStartSettings()
         val assocRes = vm.onOpenAssociatedStartSettings()
@@ -110,9 +117,75 @@ class PermissionsViewModelTest {
         assertEquals(AutoStartJumpResult.SYSTEM_SETTINGS_FALLBACK, autoRes)
         assertEquals(AutoStartJumpResult.DIRECT, assocRes)
         assertEquals(
-            listOf("notify", "battery", "autostart", "associated", "overlay", "all_files", "a11y", "details"),
+            listOf("notify", "promoted_notify", "battery", "autostart", "associated", "overlay", "all_files", "a11y", "details"),
             gateway.actions,
         )
+    }
+
+    @Test
+    fun `页面刷新走被动探测，点击 Root 与切档位按需触发实测并同步状态`() = runTest(dispatcher) {
+        val gateway = FakeSystemPermissionGateway()
+        val mobile = FakeMobileStatusRepository()
+        val privilege = FakeAndroidPrivilegeRepository()
+        val vm = PermissionsViewModel(gateway, mobile, privilege)
+        advanceUntilIdle()
+
+        assertTrue(vm.uiState.value.privilegeSupported)
+        assertEquals(1, privilege.passiveRefreshCount)
+        assertEquals(0, privilege.activeRefreshCount)
+
+        vm.onRootClick()
+        advanceUntilIdle()
+        assertEquals(1, privilege.activeRefreshCount)
+        assertFalse(vm.uiState.value.probingRoot)
+        assertTrue(vm.uiState.value.privilegeStatus.rootAvailable)
+        assertEquals("Magisk", vm.uiState.value.privilegeStatus.rootProvider)
+
+        vm.onSelectPrivilegeTier(AndroidPrivilegeTier.ROOT)
+        advanceUntilIdle()
+        assertEquals(AndroidPrivilegeTier.ROOT, vm.uiState.value.privilegeStatus.configuredTier)
+
+        vm.onSelectDefaultTrack(AndroidPrivilegeTier.ADB)
+        advanceUntilIdle()
+        assertEquals(AndroidPrivilegeTier.ADB, vm.uiState.value.privilegeStatus.defaultShellTrack)
+    }
+
+    private class FakeAndroidPrivilegeRepository : AndroidPrivilegeRepository {
+        private val _status = MutableStateFlow(AndroidPrivilegeStatus(suDetected = true))
+        override val status: StateFlow<AndroidPrivilegeStatus> = _status.asStateFlow()
+        var activeRefreshCount = 0
+        var passiveRefreshCount = 0
+
+        override suspend fun refresh(): AndroidPrivilegeStatus {
+            activeRefreshCount += 1
+            val next = _status.value.copy(
+                suDetected = true,
+                rootAvailable = true,
+                rootProvider = "Magisk",
+            )
+            _status.value = next
+            return next
+        }
+
+        override suspend fun refreshPassive(): AndroidPrivilegeStatus {
+            passiveRefreshCount += 1
+            return _status.value
+        }
+
+        override suspend fun setConfiguredTier(tier: AndroidPrivilegeTier): AndroidPrivilegeStatus {
+            val next = _status.value.copy(
+                configuredTier = tier,
+                defaultShellTrack = _status.value.defaultShellTrack.coerceAtMost(tier),
+            )
+            _status.value = next
+            return next
+        }
+
+        override suspend fun setDefaultShellTrack(track: AndroidPrivilegeTier): AndroidPrivilegeStatus {
+            val next = _status.value.copy(defaultShellTrack = track.coerceAtMost(_status.value.configuredTier))
+            _status.value = next
+            return next
+        }
     }
 
     private class FakeSystemPermissionGateway(
@@ -123,6 +196,7 @@ class PermissionsViewModelTest {
 
         override fun snapshot(): SystemPermissionSnapshot = current
         override fun openNotificationSettings() { actions += "notify" }
+        override fun openPromotedNotificationSettings() { actions += "promoted_notify" }
         override fun requestBatteryOptimization() { actions += "battery" }
         override fun openAutoStartSettings(): AutoStartJumpResult {
             actions += "autostart"

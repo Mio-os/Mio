@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -14,13 +13,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.lazy.LazyListState
 import com.mine.mio.core.model.ChatMessage
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.conflate
 import com.mine.mio.feature.chat.message.parts.LocalFinishingReplies
 import com.mine.mio.core.contentui.render.loadMarkdownArtifact
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 internal val LocalThinkingSkin =
@@ -29,14 +27,17 @@ internal val LocalThinkingSkin =
 // 换肤现算专用调度器：限 2 路，避免冷路径占满全部核与流式生成抢 CPU。
 private val SkinDispatcher = com.mine.mio.core.contentui.ContentPreparationDispatcher
 
-// 追踪档（增长期）：距上次现算 ≥ 此时长才允许再算一版。
-private const val PERIOD_MS = 250L
+private data class SkinJobInput(
+    val parts: List<ChatMessagePart>,
+    val missing: Int,
+    val frozen: Boolean,
+    val sourceFinished: Boolean,
+    val markdownLatex: Boolean?,
+    val macroEvaluator: DisplayMacroEvaluator?,
+)
 
-// 静默档：内容稳定满此时长才跑终版。
-private const val SETTLE_MS = 50L
-
-// 显示换肤的异步组合入口：初值零正则查缓存（原文先上屏），未命中由后台现算补齐，两档去抖控频。
-// 流式续接：上一版输入原文是本帧纯前缀时继续显示旧皮肤，不闪回素文本；非纯追加一律回落原文。
+// 显示换肤的异步组合入口：初值零正则查缓存（原文先上屏），未命中由单槽 Conflated 后台流水线实时补齐。
+// 绝不因新 token 到达取消在途计算（杜绝取消饥饿）；流式续接仅在纯前缀追加时沿用上一版皮肤，非纯追加立即回落。
 @Composable
 internal fun rememberDisplaySkinnedParts(
     messageId: String,
@@ -57,47 +58,48 @@ internal fun rememberDisplaySkinnedParts(
     val macroStamp = macroEvaluator?.contextStamp.orEmpty()
     val presentation = if (freeze == null) null else remember(messageId) { PresentedSkin() }
     // 皮肤世代内存活：规则指纹/等价深度区间/角色一变即重建 ⇒ 未跨规则边界的 depth+1 不清状态、零重算
-    val lastShown = remember(role, scriptsStamp, effectiveDepth, macroStamp) { LastShown() }
-    val draft = remember(messageId, role, scriptsStamp, effectiveDepth, macroStamp) { DisplayRegexDraft() }
+    val lastShown = remember(messageId, role, scriptsStamp, effectiveDepth, macroStamp, includeThinking) { LastShown() }
+    val draft = remember(messageId, role, scriptsStamp, effectiveDepth, macroStamp, includeThinking) { DisplayRegexDraft() }
+    val computedState = remember(messageId, role, scriptsStamp, effectiveDepth, macroStamp, includeThinking) {
+        mutableStateOf<List<ChatMessagePart>?>(null)
+    }
     val cached = remember(parts, role, scriptsStamp, effectiveDepth, macroStamp, includeThinking) {
         skinnedPartsIfCached(role, parts, effectiveDepth, scriptsStamp, macroStamp, includeThinking)
     }
-    var shown by remember(cached) {
-        val keep = lastShown.parts
-        val keepRaw = lastShown.raw
-        // 判据两端同为**原文**：上一版上屏时的输入原文 是否 本帧原文的纯前缀
-        //（same 内联 keep/keepRaw 判空 ⇒ 此处智能转换非空，无需 !!）
-        val same = cached.missing > 0 && keep != null && keepRaw != null && sameSkinnedShape(keepRaw, parts)
-        val initial = if (same) keep else cached.parts
-        lastShown.parts = initial
-        lastShown.raw = if (same) keepRaw else parts
-        mutableStateOf(initial)
-    }
-    // 现算节流计时器：无键 remember（跨内容变更存活；离开组合自然重置，0 = 首见即算）
-    val lastComputeAt = remember { mutableLongStateOf(0L) }
-    LaunchedEffect(parts, role, scriptsStamp, effectiveDepth, macroStamp, includeThinking, markdownLatex, freeze, sourceFinished) {
-        if (freeze == true || cached.missing == 0) return@LaunchedEffect
-        val sinceComputeMs = (System.nanoTime() - lastComputeAt.longValue) / 1_000_000
-        if (!sourceFinished && sinceComputeMs < PERIOD_MS) delay(PERIOD_MS - sinceComputeMs)
-        val built = withContext(SkinDispatcher) {
-            transformPartsCached(role, parts, effectiveDepth, scripts, scriptsStamp, macroStamp, macroEvaluator, includeThinking, sourceFinished, draft)
-                .also { result ->
-                    if (markdownLatex != null) result.fresh.forEach { fresh ->
-                        val rendered = fresh.part as? ChatMessagePart.Text
-                        if (rendered != null && rendered != parts[fresh.index] && rendered.content.isNotBlank()) {
-                            loadMarkdownArtifact(rendered.content, markdownLatex)
+    val latestInput by rememberUpdatedState(
+        SkinJobInput(parts, cached.missing, freeze == true, sourceFinished, markdownLatex, macroEvaluator),
+    )
+    LaunchedEffect(messageId, role, scriptsStamp, effectiveDepth, macroStamp, includeThinking) {
+        snapshotFlow { latestInput }
+            .conflate()
+            .collect { job ->
+                if (job.frozen || job.missing == 0) return@collect
+                val built = withContext(SkinDispatcher) {
+                    transformPartsCached(
+                        role, job.parts, effectiveDepth, scripts, scriptsStamp, macroStamp,
+                        job.macroEvaluator, includeThinking, job.sourceFinished, draft,
+                    ).also { result ->
+                        if (job.markdownLatex != null) result.fresh.forEach { fresh ->
+                            val rendered = fresh.part as? ChatMessagePart.Text
+                            if (rendered != null && rendered != job.parts[fresh.index] && rendered.content.isNotBlank()) {
+                                loadMarkdownArtifact(rendered.content, job.markdownLatex)
+                            }
                         }
                     }
                 }
-        }
-        // 计算期间键若已变，本效应在 withContext 返回处被取消 → 下列写入不执行（旧结果不回写屏）
-        lastComputeAt.longValue = System.nanoTime()
-        shown = built.parts
-        lastShown.parts = built.parts
-        lastShown.raw = parts
-        // settle 记账：可缓存条目 → 磁盘快照仓（2s 尾随去抖原子写）
-        //（skin 已由上方 scripts 非空早退保证非空）
-        skin.recordSettled(messageId, role, effectiveDepth, macroStamp, parts, built.fresh)
+                lastShown.parts = built.parts
+                lastShown.raw = job.parts
+                computedState.value = built.parts
+                // settle 记账：可缓存条目 → 磁盘快照仓（2s 尾随去抖原子写）
+                skin.recordSettled(messageId, role, effectiveDepth, macroStamp, job.parts, built.fresh)
+            }
+    }
+    val shown = if (cached.missing == 0) {
+        cached.parts
+    } else {
+        val computed = computedState.value
+        val keepRaw = lastShown.raw
+        if (computed != null && keepRaw != null && sameSkinnedShape(keepRaw, parts)) computed else cached.parts
     }
     val presented = if (freeze == true) presentation?.parts ?: shown else shown
     if (freeze == false && presentation != null) SideEffect { presentation.parts = presented }

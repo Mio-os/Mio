@@ -32,11 +32,19 @@ internal fun DeliverableBar(
     modifier: Modifier = Modifier,
 ) {
     if (deliverables.isEmpty()) return
+    val keyed = remember(deliverables) {
+        val seen = HashMap<String, Int>(deliverables.size)
+        deliverables.map { item ->
+            val count = (seen[item.path] ?: 0) + 1
+            seen[item.path] = count
+            (if (count == 1) item.path else "${item.path}#$count") to item
+        }
+    }
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(DeliverableCardSpacing),
         modifier = modifier,
     ) {
-        items(deliverables, key = { it.path }) { item -> DeliverableThinCard(item) }
+        items(keyed, key = { it.first }, contentType = { "deliverable" }) { (_, item) -> DeliverableThinCard(item) }
     }
 }
 

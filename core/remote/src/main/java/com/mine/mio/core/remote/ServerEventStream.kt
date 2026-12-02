@@ -7,6 +7,7 @@ import com.mine.mio.core.server.api.ServerEventEnvelope
 import com.mine.mio.core.server.api.ServerProtocol
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import okhttp3.Call
 import okio.BufferedSource
 
 enum class RemoteConnectionStatus { CONNECTING, CONNECTED, RECONNECTING, CLOSED }
@@ -63,6 +65,7 @@ class ServerEventStream(
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val closed = AtomicBoolean(false)
+    private val activeCall = AtomicReference<Call?>(null)
     private val subscribers = CopyOnWriteArrayList<Subscriber>()
 
     val events: Flow<ServerEventEnvelope> = flow {
@@ -116,6 +119,12 @@ class ServerEventStream(
                     .get()
                     .build(),
             )
+            activeCall.set(call)
+            if (closed.get()) {
+                activeCall.compareAndSet(call, null)
+                call.cancel()
+                break
+            }
             try {
                 val resp = call.execute()
                 resp.use {
@@ -139,16 +148,22 @@ class ServerEventStream(
                             .getOrNull()
                             ?.let(::dispatch)
                     }
-                    MineLog.w(TAG, "SSE 流正常 EOF 结束，准备重连: ${client.baseUrl}")
+                    if (!closed.get()) {
+                        MineLog.w(TAG, "SSE 流正常 EOF 结束，准备重连: ${client.baseUrl}")
+                    }
                 }
             } catch (c: CancellationException) {
                 call.cancel()
                 throw c
             } catch (error: Throwable) {
                 call.cancel()
-                MineLog.w(TAG, "SSE 连接中断，${backoffMs}ms 后重连 (${error.javaClass.simpleName}: ${error.message})")
+                if (!closed.get()) {
+                    MineLog.w(TAG, "SSE 连接中断，${backoffMs}ms 后重连 (${error.javaClass.simpleName}: ${error.message})")
+                }
+            } finally {
+                activeCall.compareAndSet(call, null)
             }
-            if (!scope.isActive) break
+            if (closed.get() || !scope.isActive) break
             _status.value = RemoteConnectionStatus.RECONNECTING
             delay(backoffMs)
             backoffMs = (backoffMs * 2L).coerceAtMost(8_000L)
@@ -158,6 +173,7 @@ class ServerEventStream(
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         _status.value = RemoteConnectionStatus.CLOSED
+        activeCall.getAndSet(null)?.cancel()
         val active = subscribers.toList()
         subscribers.clear()
         active.forEach { it.close() }

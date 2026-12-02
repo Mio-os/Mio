@@ -21,7 +21,7 @@
 
 ### 交互客户端
 
-可信交互宿主通过 `AgentInteractions.attach` 取得根会话作用域客户端。批准与作答都使用该客户端的根会话核对请求，释放最后一个宿主时撤销仍在等待的交互。主聊天在恢复状态注册，离开时释放。无交互宿主的远程执行沿已有的不可交互错误路径结算。 [交互适配](../../core/runtime/src/main/java/com/mine/mio/core/runtime/RuntimeInteractions.kt)
+可信交互宿主通过 `AgentInteractions.attach` 取得根会话作用域客户端。批准与作答都使用该客户端的根会话核对请求，释放最后一个宿主时撤销仍在等待的交互。主聊天在恢复状态注册、离开时释放；流体云协调器（`AgentLiveUpdateCoordinator`，开启实时通知且具备系统通知权限时）在会话活跃期同步持有一份宿主引用，支持退后台后直接在流体云通知按钮中完成工具审批（拒绝 / 允许一次 / 本会话允许），任务结束、用户划掉通知或关闭开关时释放引用。无交互宿主的远程执行沿已有的不可交互错误路径结算。 [交互适配](../../core/runtime/src/main/java/com/mine/mio/core/runtime/RuntimeInteractions.kt)
 
 ### 策略与资源执行
 

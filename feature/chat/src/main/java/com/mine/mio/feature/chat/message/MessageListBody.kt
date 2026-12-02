@@ -10,12 +10,15 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
@@ -60,6 +63,13 @@ internal fun MessageListBody(
     val bodyPages = remember(positions) { BodyPagingEdges(positions) }
     val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, scroll.input, bodyPages, pagePending, interaction)
     val placed = remember(listState) { mutableStateOf(false) }
+    LaunchedEffect(listState) {
+        if (!placed.value) {
+            snapshotFlow { listState.layoutInfo.totalItemsCount > 0 }.first { it }
+            placed.value = true
+            ChatScrollProbe.ev("markdown first body", slot = probeSlot) { "visible=${listState.firstVisibleItemIndex}" }
+        }
+    }
     val cacheEnabled = placed.value
     val cacheWindow = remember(cacheEnabled) {
         LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.2f, isNonScrollCachingEnabled = cacheEnabled)
@@ -111,10 +121,6 @@ internal fun MessageListBody(
                         .onGloballyPositioned {
                             contentViewport.update(it)
                             positions.viewport = it
-                            if (!placed.value && listState.layoutInfo.totalItemsCount > 0) {
-                                placed.value = true
-                                ChatScrollProbe.ev("markdown first body", slot = probeSlot) { "visible=${listState.firstVisibleItemIndex}" }
-                            }
                         },
                     contentPadding = PaddingValues(
                         start = Dimens.spacingL,

@@ -32,17 +32,17 @@ internal fun McpServersBody(
     onMoreClick: (McpServer) -> Unit,
     loaded: Boolean = true,
 ) {
-    if (!loaded) {
-        EntityCardSkeletonList(
-            scrollable = true,
-            contentPadding = PaddingValues(top = Dimens.spacingL),
-        )
-    } else if (servers.isEmpty()) {
-        EmptyStateHint(
-            text = stringResource(R.string.tools_mcp_empty),
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
+    com.mine.mio.core.designsystem.component.LoadableListContent(
+        loaded = loaded,
+        isEmpty = servers.isEmpty(),
+        emptyText = stringResource(R.string.tools_mcp_empty),
+        skeleton = {
+            EntityCardSkeletonList(
+                scrollable = true,
+                contentPadding = PaddingValues(top = Dimens.spacingL),
+            )
+        },
+    ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(

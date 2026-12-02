@@ -18,6 +18,8 @@ internal fun LiveTextSource(
     val foreground = if (com.mine.mio.core.designsystem.component.LocalNavForeground.current) {
         LocalStreamForeground.current?.value
     } else null
-    ContentDelivery(text, LocalReadPart.current, foreground, entry, entry?.isCurrent == true,
+    // 优先使用跨落库去空白分片不变的 LocalContentDocumentKey 作为交付所有者键，防数组下标前移重置打字基线。
+    val ownerKey: Any? = LocalContentDocumentKey.current ?: LocalReadPart.current
+    ContentDelivery(text, ownerKey, foreground, entry, entry?.isCurrent == true,
         baseline, paceRecovery, recoveryHasSpace, render)
 }

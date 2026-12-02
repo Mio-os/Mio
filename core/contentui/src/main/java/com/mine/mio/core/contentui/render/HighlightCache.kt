@@ -37,4 +37,7 @@ internal object HighlightCache {
 
     internal fun stats() = store.stats()
 
+    internal fun trimToFraction(fraction: Float) = store.trimToFraction(fraction)
+
+    internal fun clear() = store.clear()
 }

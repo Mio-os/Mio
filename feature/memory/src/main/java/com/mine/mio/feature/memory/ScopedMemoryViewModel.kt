@@ -184,13 +184,14 @@ class ScopedMemoryViewModel(
         }
     }
 
-    // 薄壳唯一接线：绑定域（同值去重，换域重订并清旧域拖拽等待态）
+    // 薄壳唯一接线：绑定域（同值去重，换域重订并清旧域拖拽等待态；已就绪后切域保旧不闪空）
     fun bind(scope: MemoryScope) {
         if (this.scope.value == scope) return
+        val firstBind = this.scope.value == null
         dragging = false
         dragOrder.value = null
         pendingOrder = null
-        _loaded.value = false
+        if (firstBind) _loaded.value = false
         this.scope.value = scope
     }
 

@@ -44,6 +44,7 @@ import com.mine.mio.core.domain.repository.ToolDescriptionRepository
 import com.mine.mio.core.domain.repository.ToolSettingsRepository
 import com.mine.mio.core.domain.repository.TtsRepository
 import com.mine.mio.core.domain.repository.UsageStatsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.repository.VideoProfileRepository
 import com.mine.mio.core.domain.repository.VoiceProfilesRepository
 import com.mine.mio.core.domain.repository.WebSearchRepository
@@ -59,10 +60,18 @@ import com.mine.mio.core.domain.session.RuntimeTimelineUpdates
 import com.mine.mio.core.domain.session.SessionLifecycleCommands
 import com.mine.mio.core.domain.session.SessionLogSource
 import com.mine.mio.core.domain.session.SessionSendCommands
+import com.mine.mio.core.domain.tool.BackgroundJobCenter
+import com.mine.mio.core.domain.tool.McpOAuthCoordinator
+import com.mine.mio.core.domain.tool.McpToolRegistry
+import com.mine.mio.core.domain.tool.PermissionEnvironmentSource
 import com.mine.mio.core.domain.tool.PluginRuntimeStatusProvider
 import com.mine.mio.core.domain.tool.SessionPermissions
 import com.mine.mio.core.domain.tool.SessionTodoSource
+import com.mine.mio.core.domain.tool.ToolCatalog
+import com.mine.mio.core.domain.tool.VercelGateway
+import com.mine.mio.core.domain.workspace.WorkspaceSourcesInspector
 import com.mine.mio.core.plugin.PluginStore
+import java.io.File
 
 data class MioServerServices(
     val providers: ProviderRepository,
@@ -131,4 +140,14 @@ data class MioServerServices(
     val comfyProfileTest: ComfyProfileTest? = null,
     val comfyImageJobs: ComfyImageJobs? = null,
     val videoGeneration: VideoGenerationService? = null,
+    // 全量节点运行时同步（后台任务 / 自动化活跃态 / 档案 / 工具目录 / Vercel / MCP 运行时与 OAuth / 工作区检查）
+    val backgroundJobs: BackgroundJobCenter? = null,
+    val userProfile: UserProfileRepository? = null,
+    val userProfileAvatarDir: File? = null,
+    val toolCatalog: ToolCatalog? = null,
+    val vercelGateway: VercelGateway? = null,
+    val mcpToolRegistry: McpToolRegistry? = null,
+    val mcpOAuth: McpOAuthCoordinator? = null,
+    val permissionEnvironments: PermissionEnvironmentSource? = null,
+    val workspaceSources: WorkspaceSourcesInspector? = null,
 )

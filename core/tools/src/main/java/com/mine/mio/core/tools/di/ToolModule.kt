@@ -27,19 +27,21 @@ fun toolCoreModule(
     cacheDir: Scope.() -> File,
 ): Module = module {
     // get() = core:network 注册的共享 OkHttpClient（按类型取，无模块依赖）。
-    single<McpOAuthCoordinator> { McpOAuthCoordinatorImpl(get(), get(localQualifier)) }
+    single<McpOAuthCoordinator>(named("local_backend")) { McpOAuthCoordinatorImpl(get(), get(localQualifier)) }
+    single<McpOAuthCoordinator> { get<McpOAuthCoordinator>(named("local_backend")) }
     single { McpBackgroundTaskManager(sink = getOrNull()) }
     single { MediaJobProvider(videos = get(localQualifier), comfyImages = get(localQualifier), sink = getOrNull()) }
-    single<McpToolRegistry> {
+    single<McpToolRegistry>(named("local_backend")) {
         McpToolRegistryImpl(
             base = get(),
             settings = get(localQualifier),
-            oauth = get(),
+            oauth = get(localQualifier),
             imageOutDir = File(cacheDir(), "mcp-images"),
             backgroundTasks = get(),
             media = getOrNull(localQualifier),
         )
     }
+    single<McpToolRegistry> { get<McpToolRegistry>(named("local_backend")) }
     // SessionPermissionController owns tool admission and approval.
     single { AgentHookBus.EMPTY }
     single { ToolPolicyRegistry.withBuiltins() }
@@ -49,7 +51,7 @@ fun toolCoreModule(
         val effectiveHooks = if (dynamicHooks == null) baseHooks else AgentHookBus.composite(baseHooks, dynamicHooks)
         SessionPermissionController(
             get(),
-            get(),
+            get(localQualifier),
             get(localQualifier),
             questions = get(),
             hooks = effectiveHooks,
@@ -69,7 +71,7 @@ fun toolCoreModule(
         val dynamicHooks = registry?.stepHookBus
         val effectiveHooks = if (dynamicHooks == null) baseHooks else AgentHookBus.composite(baseHooks, dynamicHooks)
         ToolDispatcherImpl(
-            catalog = get(),
+            catalog = get(localQualifier),
             hooks = effectiveHooks,
             permissions = get(),
             spillStore = get(),

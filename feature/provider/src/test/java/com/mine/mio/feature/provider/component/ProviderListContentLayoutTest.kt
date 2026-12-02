@@ -82,7 +82,13 @@ class ProviderListContentLayoutTest {
         }
         compose.waitForIdle()
 
-        // 1. 网络在途：骨架在屏、绝不出现「暂无」
+        // 1. 网络在途：静默窗内不闪「暂无」也不闪 1 帧骨架；超过静默窗后显骨架占位
+        assertTrue(
+            "Loading state must never flash empty hint",
+            compose.onAllNodesWithText("暂无").fetchSemanticsNodes().isEmpty(),
+        )
+        compose.mainClock.advanceTimeBy(com.mine.mio.core.designsystem.component.DEFAULT_LOADING_GRACE_MILLIS + 50L)
+        compose.waitForIdle()
         compose.onNodeWithTag(LOADABLE_SKELETON_TAG).assertIsDisplayed()
         assertTrue(
             "Loading state must never flash empty hint",

@@ -199,7 +199,15 @@ internal fun AppNavDisplay(
                     onBack = { backStack.removeLastOrNull() },
                 )
             }
-            sessionConfigEntries(backStack, configFallback, slots)
+            entry<SessionConfigRoute> { key ->
+                com.mine.mio.feature.chat.SessionConfigScreen(
+                    route = key,
+                    toolsContent = rememberSessionToolsSlot(key.owner),
+                    resourceBindings = rememberSessionResourceBindingsSlot(key.owner),
+                    fallbackConfig = configFallback.value?.takeIf { it.first == key }?.second,
+                    onBack = { if (backStack.lastOrNull() == key) backStack.removeLastOrNull() },
+                )
+            }
             // 会话记忆整页：与全局/助手共用同一身体，点文件进会话级编辑页
             entry<SessionMemoryRoute> { key ->
                 SessionMemoryScreen(

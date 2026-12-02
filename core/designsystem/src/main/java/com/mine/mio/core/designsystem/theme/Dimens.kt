@@ -56,6 +56,11 @@ object Dimens {
     val entityCardBadgeCorner = 4.dp
     val entityCardBadgePaddingH = 6.dp
     val entityCardBadgePaddingV = 2.dp
+    // 公共列表卡左侧 40dp 圆形单选槽（自定义外观 / 服务器节点 / 桌宠动画包统一口径）
+    val entitySelectCircleSize = 40.dp
+    val entitySelectIconSize = 18.dp
+    val entitySelectStrokeWidth = 1.dp
+    val entitySelectSpinnerStrokeWidth = 2.dp
 
     // ── 公共 BottomCreateToolbar（ui/component/BottomCreateToolbar）──
     // 底部悬浮「创建」胶囊按钮：高度 / 投影 / 水平内边距

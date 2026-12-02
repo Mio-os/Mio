@@ -163,7 +163,9 @@ private fun ToolOverviewSections(
     DetailFlatCard(rows = rows)
 
     if (inspection == null) {
-        CardGroupSkeleton(groups = 1, rowsPerGroup = 2)
+        if (com.mine.mio.core.designsystem.component.rememberDelayedLoading(true)) {
+            CardGroupSkeleton(groups = 1, rowsPerGroup = 2)
+        }
         return
     }
     inspection.toolArguments?.let { args ->
@@ -201,7 +203,9 @@ private fun GenericOverviewSections(
     )
 
     if (inspection == null) {
-        CardGroupSkeleton(groups = 1, rowsPerGroup = 2)
+        if (com.mine.mio.core.designsystem.component.rememberDelayedLoading(true)) {
+            CardGroupSkeleton(groups = 1, rowsPerGroup = 2)
+        }
         return
     }
     inspection.messageBody?.let { body ->
@@ -247,7 +251,9 @@ internal fun TraceSnapshotTabBody(
                 .fillMaxSize()
                 .padding(horizontal = Dimens.pageSideInset, vertical = topInset + Dimens.spacingM),
         ) {
-            CardGroupSkeleton(groups = 1, rowsPerGroup = 4)
+            if (com.mine.mio.core.designsystem.component.rememberDelayedLoading(true)) {
+                CardGroupSkeleton(groups = 1, rowsPerGroup = 4)
+            }
         }
         return
     }

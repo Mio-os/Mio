@@ -143,8 +143,9 @@ internal class ChatDocumentCompiler {
             formulas = allFormulas,
             options = options,
             sourceMap = tailPrep.s1ToS2,
-            slotPrefix = "doc:f${prefix.blocks.size}",
+            slotPrefix = "doc",
             depRevision = stamp.revision,
+            startSlotOrdinal = prefix.topSlotOrdinal,
         )
         val shiftedTail = shiftBlocksSpans(rawTailBlocks, prefix.s1CutOffset, prefix.s2CutOffset)
         val prevTail = if (prefix.blocks.size <= prev.doc.blocks.size) {
@@ -353,4 +354,47 @@ internal fun withBlockIdentity(block: DocumentBlock, id: String, rev: Long): Doc
     is DocumentBlock.SvgBlock -> block.copy(blockId = id, blockDependencyRevision = rev)
     is DocumentBlock.Details -> block.copy(blockId = id, blockDependencyRevision = rev)
     is DocumentBlock.StyledContainer -> block.copy(blockId = id, blockDependencyRevision = rev)
+}
+
+// 递归将子树所有节点的临时前缀（如 html-active:...）换算为规范前缀，杜绝深层子块在流式→规范切换时 key 重建。
+internal fun rebaseBlockIdentity(
+    block: DocumentBlock,
+    oldPrefix: String,
+    newPrefix: String,
+    rev: Long,
+): DocumentBlock {
+    fun rebaseId(id: String): String = when {
+        id == oldPrefix -> newPrefix
+        id.startsWith("$oldPrefix:") -> newPrefix + id.substring(oldPrefix.length)
+        else -> id
+    }
+    val nextId = rebaseId(block.blockId)
+    return when (block) {
+        is DocumentBlock.Blockquote -> block.copy(
+            blockId = nextId,
+            children = block.children.map { rebaseBlockIdentity(it, oldPrefix, newPrefix, rev) },
+            blockDependencyRevision = rev,
+        )
+        is DocumentBlock.Details -> block.copy(
+            blockId = nextId,
+            children = block.children.map { rebaseBlockIdentity(it, oldPrefix, newPrefix, rev) },
+            blockDependencyRevision = rev,
+        )
+        is DocumentBlock.StyledContainer -> block.copy(
+            blockId = nextId,
+            children = block.children.map { rebaseBlockIdentity(it, oldPrefix, newPrefix, rev) },
+            blockDependencyRevision = rev,
+        )
+        is DocumentBlock.ListBlock -> block.copy(
+            blockId = nextId,
+            items = block.items.map { item ->
+                item.copy(
+                    blockId = rebaseId(item.blockId),
+                    blocks = item.blocks.map { rebaseBlockIdentity(it, oldPrefix, newPrefix, rev) },
+                )
+            },
+            blockDependencyRevision = rev,
+        )
+        else -> withBlockIdentity(block, nextId, rev)
+    }
 }

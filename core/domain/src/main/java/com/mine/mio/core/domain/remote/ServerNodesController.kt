@@ -29,9 +29,14 @@ data class ActiveServerState(
     val activeBaseUrl: String = "",
     val status: ActiveServerStatus = ActiveServerStatus.LOCAL,
     val remoteOsName: String = "",
+    val capabilities: Set<String> = emptySet(),
     val errorMessage: String? = null,
 ) {
     val isRemote: Boolean get() = activeNodeId != LOCAL_SERVER_NODE_ID && status == ActiveServerStatus.CONNECTED
+
+    // 本机模式全开；远端按服务端宣告能力判定（兼容老服务端未填 capabilities 时放行）。
+    fun hasCapability(capability: String): Boolean =
+        !isRemote || capabilities.isEmpty() || capability in capabilities
 }
 
 data class RemoteProbeSummary(

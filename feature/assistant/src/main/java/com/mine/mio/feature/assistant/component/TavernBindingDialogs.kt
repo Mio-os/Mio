@@ -30,7 +30,6 @@ internal fun TavernBindingPickerDialogs(
             selectedId = boundPresetId,
             onSelect = onSelectPreset,
             onDismiss = onDismiss,
-            emptyMessage = stringResource(R.string.assistant_binding_empty),
         )
         BindingKind.WORLD_BOOK -> SingleOptionPickerDialog(
             title = stringResource(R.string.assistant_binding_worldbook),

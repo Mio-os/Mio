@@ -5,10 +5,15 @@ import com.mine.mio.core.model.PageLayoutMode
 import com.mine.mio.core.model.SidebarMode
 import com.mine.mio.core.model.SurfaceStyleMode
 
-// 特效与布局设置的同步镜像：DataStore 为唯一权威源，Android 端供首帧同步快照
+// 特效与布局设置的同步镜像：DataStore 为唯一权威源，Android 端供首帧同步快照；带内存相等短路，未变更零写盘。
 internal class EffectMirror(private val prefs: SyncMirrorPrefs) {
 
+    @Volatile
+    private var synced: EffectSettings? = null
+
     fun write(e: EffectSettings) {
+        val current = synced ?: readFromPrefs().also { synced = it }
+        if (current == e) return
         prefs.edit(FILE_NAME) {
             putBoolean(KEY_AVATAR_SURGE, e.avatarSurge)
             putBoolean(KEY_MESSAGE_ANIMATION, e.messageAnimation)
@@ -17,9 +22,12 @@ internal class EffectMirror(private val prefs: SyncMirrorPrefs) {
             putString(KEY_PAGE_LAYOUT_MODE, e.pageLayoutMode.name)
             putBoolean(KEY_SCROLL_BOUNCE, e.scrollBounce)
         }
+        synced = e
     }
 
-    fun snapshot(): EffectSettings {
+    fun snapshot(): EffectSettings = synced ?: readFromPrefs().also { synced = it }
+
+    private fun readFromPrefs(): EffectSettings {
         val mode = prefs.getString(FILE_NAME, KEY_SURFACE_STYLE_MODE, null)
             ?.let { runCatching { SurfaceStyleMode.valueOf(it) }.getOrNull() }
             ?: SurfaceStyleMode.Texture
@@ -38,7 +46,7 @@ internal class EffectMirror(private val prefs: SyncMirrorPrefs) {
     }
 
     private companion object {
-        const val FILE_NAME = "effect_mirror"
+        const val FILE_NAME = UI_STARTUP_MIRROR_FILE
         const val KEY_AVATAR_SURGE = "avatar_surge"
         const val KEY_MESSAGE_ANIMATION = "message_animation"
         const val KEY_SURFACE_STYLE_MODE = "surface_style_mode"

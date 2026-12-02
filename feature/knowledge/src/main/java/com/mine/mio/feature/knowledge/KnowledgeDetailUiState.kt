@@ -20,6 +20,7 @@ data class KnowledgeDetailUiState(
     val dimensionsText: String = "",
     // 文件 TAB
     val docs: List<KnowledgeDocument> = emptyList(),
+    val docsLoaded: Boolean = false,
     val staleCount: Int = 0,
     // 模型清单，供弹层过滤与 id→显示名解析
     val allModels: List<ModelInfo> = emptyList(),

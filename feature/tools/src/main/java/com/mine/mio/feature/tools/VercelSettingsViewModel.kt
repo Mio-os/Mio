@@ -39,7 +39,7 @@ class VercelSettingsViewModel(
         val draft = mutableState.value
         if (!draft.canSave) return
         val key = draft.draft.trim()
-        mutableState.value = draft.copy(busy = true, status = null)
+        mutableState.value = draft.copy(busy = true)
         viewModelScope.launch {
             mutableState.value = try {
                 settings.setVercelGatewayApiKey(key)

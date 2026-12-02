@@ -95,7 +95,6 @@ class VideoProfilesViewModel(private val repository: VideoProfileRepository) : V
     fun delete(id: String, done: () -> Unit) = perform { repository.delete(id); done(); null }
     private fun perform(notifySuccess: Boolean = false, block: suspend () -> String?) {
         if (!working.compareAndSet(false, true)) return
-        operation.value = null
         viewModelScope.launch {
             try {
                 val msg = block()

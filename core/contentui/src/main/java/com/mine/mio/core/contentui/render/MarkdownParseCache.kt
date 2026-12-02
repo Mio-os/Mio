@@ -121,6 +121,10 @@ object MarkdownParseCache {
     fun clearForTest() {
         store.clear()
     }
+
+    internal fun trimToFraction(fraction: Float) = store.trimToFraction(fraction)
+
+    internal fun clear() = store.clear()
 }
 
 // 带缓存解析（AST-first 完整产物）：命中直返、未命中经 ChatDocumentCompiler 编译；

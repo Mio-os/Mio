@@ -62,7 +62,7 @@ fun HtmlBlockContainer(
     val content: @Composable () -> Unit = {
         val align = if (htmlEnabled) block.textAlign else null
         Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            block.children.forEach { child ->
+            ForEachKeyedBlock(block.children) { child ->
                 val alignedChild = if (align != null && child is DocumentBlock.Paragraph && child.textAlign == null) {
                     child.copy(textAlign = align)
                 } else {

@@ -11,8 +11,8 @@ import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
 val settingsModule = module {
-    viewModelOf(::SettingsViewModel)
-    viewModelOf(::PermissionsViewModel)
+    viewModel { SettingsViewModel(get(), getOrNull()) }
+    viewModel { PermissionsViewModel(get(), get(), getOrNull()) }
     viewModelOf(::ServerNodesViewModel)
     viewModel { (colorMode: ThemeColorMode) -> SettingsThemeCreateViewModel(get(), colorMode) }
     viewModel { (themeId: String) -> SettingsThemeEditViewModel(get(), themeId) }

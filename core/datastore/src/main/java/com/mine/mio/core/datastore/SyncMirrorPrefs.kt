@@ -8,7 +8,9 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.Properties
 
 // 轻量同步键值存储端口：Android 端由 core:repository-android 注入 SharedPreferences 实现
-// （供 5 个首帧镜像与 media_settings 共用）；纯 JVM 端提供 NoOp 镜像与 Properties 文件持久化实现。
+// （全部首帧镜像合一入 ui_startup_mirror，与 media_settings 共用）；纯 JVM 端提供 NoOp 与 Properties 文件实现。
+internal const val UI_STARTUP_MIRROR_FILE = "ui_startup_mirror"
+
 interface SyncMirrorEditor {
     fun putString(key: String, value: String): SyncMirrorEditor
     fun putBoolean(key: String, value: Boolean): SyncMirrorEditor

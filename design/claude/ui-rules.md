@@ -185,7 +185,7 @@ object AppIcons {
 
 - 双轴居中的物理原理：`verticalScroll` 下内容高度约束无穷大，`fillMaxSize()` 撑不满屏 → 空态必须**退出滚动模式**（`contentScrollable` 参数为此而生；非空列表照旧可滚）。
 - 页签空态（`SettingsTabsPage` 承载，如知识库文件页签）：宿主给页签 `Modifier.weight(1f)` 高度有界，`EmptyStateHint` 直接双轴居中，无需 contentScrollable。
-- 空态文案取自本 feature 的 strings.xml，默认只显示「暂无」。
+- 空态文案默认只显示「暂无」（公共资源 `core/designsystem` `common_empty`）；选择弹窗（`SingleOptionPickerDialog`）与模型选择浮层（`ModelSelectMenu`）空列表均正常弹出并显示 `EmptyStateHint(..., scrollable = false)`，避开 `BoxWithConstraints`（SubcomposeLayout）与固有尺寸测量冲突。
 
 ### 3.9 高度动画纪律（反「一帧暴增」/ 反「裁剪闪烁」，2026-10-14 用户裁定全局铁律）
 

@@ -29,6 +29,9 @@ internal class SelectionWriter(
 
         // 深链回跳：助手 + 会话两值均已确定，一笔写齐
         data class AssistantAndSession(val assistantId: String, val sessionId: String) : Persist
+
+        // 切节点重置去重基线：避免目标节点恰好同 id 时被旧节点缓存吞掉落盘
+        data object Reset : Persist
     }
 
     // 消费者依次与上一次成功写入比对，包含队列中排在当前意图前面的写入。
@@ -58,6 +61,11 @@ internal class SelectionWriter(
     // 串行执行一笔落盘意图（分派表见 Persist）
     private suspend fun applyWrite(cmd: Persist) {
         when (cmd) {
+            Persist.Reset -> {
+                persistedModelId = null
+                persistedSessionId = null
+                persistedAssistantId = null
+            }
             is Persist.Model -> {
                 if (persistedModelId == cmd.id) return
                 store.setModelId(cmd.id)

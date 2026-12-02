@@ -14,6 +14,7 @@ import com.mine.mio.core.device.DeviceNotification
 import com.mine.mio.core.device.DeviceOpResult
 import com.mine.mio.core.device.DeviceScreenshot
 import com.mine.mio.core.device.DeviceShellResult
+import com.mine.mio.core.domain.workenv.PrivilegedShellExecutor
 import com.mine.mio.core.model.HostPlatform
 import java.io.File
 import java.util.Locale
@@ -35,7 +36,10 @@ class AndroidDeviceBackend(
     private val capture: MobileCapture,
     private val adb: MobileAdb,
     private val shotDir: File,
+    privilegedShell: PrivilegedShellExecutor? = null,
 ) : DeviceBackend {
+
+    private val privilegeFallback = AndroidDevicePrivilegeFallback(adb, privilegedShell)
 
     override val capabilities = DeviceCapabilities(
         platform = HostPlatform.ANDROID,
@@ -52,25 +56,14 @@ class AndroidDeviceBackend(
         if (bridge.connected) null else DeviceOpResult.Err(MobileBridge.SERVICE_DISABLED_HINT)
 
     override suspend fun dumpUi(full: Boolean, viaAdb: Boolean): DeviceOpResult<String> {
-        if (viaAdb) return dumpViaAdb()
+        if (viaAdb || (!bridge.connected && privilegeFallback.hasPrivilegedShell())) {
+            return privilegeFallback.dumpUiXml(ADB_XML_CAP)
+        }
         requireService()?.let { return it }
         val roots = bridge.allRoots()
         if (roots.isEmpty()) return DeviceOpResult.Err("当前无法读取界面（前台可能是锁屏，或目标界面尚未就绪）")
         val snapshot = MobileNodeFinder.snapshotWindows(roots, MobileTreeOptions.DEFAULT_MAX_DEPTH)
         return DeviceOpResult.Ok(MobileUiTree.serialize(snapshot, MobileTreeOptions(full = full)))
-    }
-
-    private suspend fun dumpViaAdb(): DeviceOpResult<String> {
-        if (!adb.ready) {
-            return DeviceOpResult.Err("ADB（Shizuku）未就绪：请到 本地工具 → Device use 工具 → 右上角设置 → ADB（Shizuku）分区授权")
-        }
-        val dump = adb.run("uiautomator dump /sdcard/window_dump.xml", DUMP_TIMEOUT_MS)
-        if (dump.exitCode != 0) {
-            return DeviceOpResult.Err("uiautomator dump 失败（界面在播放动画或系统限制）：${dump.output.take(200)}")
-        }
-        val xml = adb.run("cat /sdcard/window_dump.xml").output
-        if (xml.isBlank()) return DeviceOpResult.Err("dump 文件为空")
-        return DeviceOpResult.Ok(if (xml.length > ADB_XML_CAP) xml.take(ADB_XML_CAP) + "\n<!-- 超长已截断 -->" else xml)
     }
 
     override suspend fun findElements(
@@ -115,8 +108,10 @@ class AndroidDeviceBackend(
     }
 
     override suspend fun screenshot(): DeviceOpResult<DeviceScreenshot> {
+        // 特权优先：Root / ADB screencap -p 零弹窗且支持后台与安全页面；未开启或失败时平滑回退 MediaProjection
+        privilegeFallback.captureScreenshot(::downscale, ::writeJpeg)?.let { return it }
         if (!capture.ready.value) {
-            return DeviceOpResult.Err("视觉通道未授权：请到 本地工具 → Device use 工具 → 右上角设置 → 视觉通道 → 去授权")
+            return DeviceOpResult.Err("视觉通道未授权：请到 本地工具 → Device use 工具 → 右上角设置 → 视觉通道 → 去授权，或开启 ADB / Root 特权免弹窗截屏")
         }
         return withContext(Dispatchers.IO) {
             val raw = capture.capture()
@@ -139,7 +134,10 @@ class AndroidDeviceBackend(
     }
 
     override suspend fun tap(x: Int, y: Int, button: String, doubleClick: Boolean): DeviceOpResult<String> {
-        requireService()?.let { return it }
+        if (!bridge.connected) {
+            return if (privilegeFallback.hasPrivilegedShell()) privilegeFallback.tap(x, y, doubleClick)
+            else DeviceOpResult.Err(MobileBridge.SERVICE_DISABLED_HINT)
+        }
         val size = bridge.screenSize()
         if (size != null && (x !in 0 until size.first || y !in 0 until size.second)) {
             return DeviceOpResult.Err("坐标 ($x, $y) 超出屏幕范围 ${size.first}x${size.second}")
@@ -151,32 +149,50 @@ class AndroidDeviceBackend(
             }
             return DeviceOpResult.Ok("已点击 ($x, $y)。界面若有变化，可用 device_wait_for 等结果就绪")
         }
-        return adbFallback("input tap $x $y", "点击 ($x, $y)")
+        return if (privilegeFallback.hasPrivilegedShell()) privilegeFallback.tap(x, y, doubleClick)
+        else adbFallback("input tap $x $y", "点击 ($x, $y)")
     }
 
     override suspend fun longPress(x: Int, y: Int, durationMs: Long): DeviceOpResult<String> {
-        requireService()?.let { return it }
+        if (!bridge.connected) {
+            return if (privilegeFallback.hasPrivilegedShell()) privilegeFallback.longPress(x, y, durationMs)
+            else DeviceOpResult.Err(MobileBridge.SERVICE_DISABLED_HINT)
+        }
         val size = bridge.screenSize()
         if (size != null && (x !in 0 until size.first || y !in 0 until size.second)) {
             return DeviceOpResult.Err("坐标 ($x, $y) 超出屏幕范围 ${size.first}x${size.second}")
         }
         if (bridge.longPress(x, y, durationMs)) return DeviceOpResult.Ok("已长按 ($x, $y) ${durationMs}ms")
-        return adbFallback("input swipe $x $y ${x + 1} $y $durationMs", "长按 ($x, $y)")
+        return if (privilegeFallback.hasPrivilegedShell()) privilegeFallback.longPress(x, y, durationMs)
+        else adbFallback("input swipe $x $y ${x + 1} $y $durationMs", "长按 ($x, $y)")
     }
 
     override suspend fun swipe(direction: String, distance: Float): DeviceOpResult<String> {
-        requireService()?.let { return it }
+        if (!bridge.connected) {
+            return if (privilegeFallback.hasPrivilegedShell()) {
+                privilegeFallback.swipe(direction, distance, bridge.screenSize())
+            } else {
+                DeviceOpResult.Err(MobileBridge.SERVICE_DISABLED_HINT)
+            }
+        }
         val coords = bridge.swipeCoords(direction, distance)
             ?: return DeviceOpResult.Err("滑动未完成（方向不合法或屏幕信息未就绪）")
         val (start, end) = coords
         if (bridge.swipe(direction, distance)) {
             return DeviceOpResult.Ok("已向 $direction 滑动（距离比例 $distance）。列表内容变化后可重新 device_dump_ui")
         }
-        return adbFallback("input swipe ${start[0]} ${start[1]} ${end[0]} ${end[1]} 300", "向 $direction 滑动")
+        return if (privilegeFallback.hasPrivilegedShell()) {
+            privilegeFallback.swipe(direction, distance, bridge.screenSize())
+        } else {
+            adbFallback("input swipe ${start[0]} ${start[1]} ${end[0]} ${end[1]} 300", "向 $direction 滑动")
+        }
     }
 
     override suspend fun systemAction(action: String, hotkey: String?): DeviceOpResult<String> {
-        requireService()?.let { return it }
+        if (!bridge.connected) {
+            return if (privilegeFallback.hasPrivilegedShell()) privilegeFallback.systemAction(action)
+            else DeviceOpResult.Err(MobileBridge.SERVICE_DISABLED_HINT)
+        }
         val global = when (action) {
             "back" -> AccessibilityService.GLOBAL_ACTION_BACK
             "home" -> AccessibilityService.GLOBAL_ACTION_HOME
@@ -186,6 +202,8 @@ class AndroidDeviceBackend(
         }
         return if (bridge.globalAction(global)) {
             DeviceOpResult.Ok("已执行系统导航：$action")
+        } else if (privilegeFallback.hasPrivilegedShell()) {
+            privilegeFallback.systemAction(action)
         } else {
             DeviceOpResult.Err("系统导航执行失败（个别 ROM 可能限制 recents）")
         }
@@ -232,7 +250,10 @@ class AndroidDeviceBackend(
     }
 
     override suspend fun getCurrentApp(): DeviceOpResult<DeviceForegroundApp> {
-        requireService()?.let { return it }
+        if (!bridge.connected) {
+            return if (privilegeFallback.hasPrivilegedShell()) privilegeFallback.getCurrentForegroundApp()
+            else DeviceOpResult.Err(MobileBridge.SERVICE_DISABLED_HINT)
+        }
         val root = bridge.rootNode()
         val pkg = bridge.currentPackage.ifBlank { root?.packageName?.toString().orEmpty() }
         if (pkg.isBlank()) return DeviceOpResult.Err("尚未捕获到前台窗口信息，稍等一秒后重试")
@@ -333,10 +354,10 @@ class AndroidDeviceBackend(
     }
 
     override suspend fun runAdbShell(command: String, timeoutMs: Long): DeviceOpResult<DeviceShellResult> {
-        if (!adb.ready) {
-            return DeviceOpResult.Err("ADB（Shizuku）未就绪：请到 本地工具 → Device use 工具 → 右上角设置 → ADB（Shizuku）分区授权")
+        if (!privilegeFallback.hasPrivilegedShell()) {
+            return DeviceOpResult.Err("ADB（Shizuku）或 Root 未就绪：请到 本地工具 → Device use 工具 → 右上角设置中开启")
         }
-        val res = adb.run(command, timeoutMs)
+        val res = privilegeFallback.exec(command, timeoutMs)
         return DeviceOpResult.Ok(DeviceShellResult(exitCode = res.exitCode, output = res.output))
     }
 

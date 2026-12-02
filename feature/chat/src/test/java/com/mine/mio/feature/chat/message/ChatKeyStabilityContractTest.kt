@@ -1,0 +1,97 @@
+package com.mine.mio.feature.chat.message
+
+import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.NativeSearchReport
+import com.mine.mio.core.model.NativeWebSearch
+import com.mine.mio.feature.chat.message.document.PartKey
+import com.mine.mio.feature.chat.message.document.PartKeyMapper
+import com.mine.mio.feature.chat.message.parts.ChainStep
+import com.mine.mio.feature.chat.message.parts.MessagePartBlock
+import com.mine.mio.feature.chat.message.parts.groupMessageParts
+import com.mine.mio.feature.chat.message.parts.pairToolImages
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+/**
+ * 聊天消息级 Key 稳定性契约测试：
+ * 锁死流式→落库剥离空白 Text、联网来源卡重排、工具回显图归并后的身份零漂移。
+ */
+class ChatKeyStabilityContractTest {
+
+    @Test
+    fun `落库剥离前置与中间空白 Text 分片后所有可见段 PartKey、contentDocumentKey 与 entryKey 完全不变`() {
+        val messageId = "msg-contract-1"
+        val streamingParts = listOf(
+            ChatMessagePart.Text(" \n "),
+            ChatMessagePart.Thinking("思考一", createdAt = 100L, finishedAt = 200L),
+            ChatMessagePart.Tool(name = "web_search", content = "ok", toolCallId = "call-1"),
+            ChatMessagePart.Text("\t"),
+            ChatMessagePart.Text("正文第一段"),
+            ChatMessagePart.A2ui("{\"v\":1}"),
+            ChatMessagePart.Text("   "),
+            ChatMessagePart.Text("正文第二段"),
+        )
+        val settledParts = streamingParts.filterNot { it is ChatMessagePart.Text && it.content.isBlank() }
+
+        val streamKeysByContent = PartKeyMapper.map(streamingParts)
+            .filterNot { it.first is PartKey.TransientBlank }
+            .map { it.first to contentDocumentKey(messageId, it.first) }
+        val settledKeysByContent = PartKeyMapper.map(settledParts)
+            .map { it.first to contentDocumentKey(messageId, it.first) }
+
+        assertEquals(streamKeysByContent, settledKeysByContent)
+
+        val streamEntryKeys = streamingParts.groupMessageParts().map { it::class to it.entryKey }
+        val settledEntryKeys = settledParts.groupMessageParts().map { it::class to it.entryKey }
+        assertEquals(streamEntryKeys, settledEntryKeys)
+    }
+
+    @Test
+    fun `联网来源卡从正文前移到正文后时正文与思考块 entryKey 不偏移`() {
+        val search = ChatMessagePart.WebSearch(NativeSearchReport(NativeWebSearch.OPENAI, running = false, used = true))
+        val before = listOf(
+            search,
+            ChatMessagePart.Thinking("推理"),
+            ChatMessagePart.Text("结论"),
+        )
+        val after = listOf(
+            ChatMessagePart.Thinking("推理"),
+            ChatMessagePart.Text("结论"),
+            search,
+        )
+
+        fun nonSearchEntries(parts: List<ChatMessagePart>) = parts.groupMessageParts()
+            .filterNot { (it as? MessagePartBlock.ContentBlock)?.part is ChatMessagePart.WebSearch }
+            .map { it::class to it.entryKey }
+
+        assertEquals(nonSearchEntries(before), nonSearchEntries(after))
+    }
+
+    @Test
+    fun `工具回显图归并进紧邻工具步时不改变思考步与工具步的稳定顺序键`() {
+        val think1 = ChatMessagePart.Thinking("步1", createdAt = 1L, finishedAt = 2L)
+        val tool1 = ChatMessagePart.Tool("draw", "done", toolCallId = "t1")
+        val img = ChatMessagePart.Image("file:///tmp/out.png")
+        val think2 = ChatMessagePart.Thinking("步2", createdAt = 3L, finishedAt = 4L)
+
+        fun stepKeys(steps: List<ChatMessagePart>): List<String> {
+            var thinkOrd = 0
+            val toolOrd = HashMap<String, Int>()
+            return pairToolImages(steps).map { step ->
+                when (step) {
+                    is ChainStep.Think -> "think:${thinkOrd++}"
+                    is ChainStep.Tool -> {
+                        val ord = toolOrd[step.part.name] ?: 0
+                        toolOrd[step.part.name] = ord + 1
+                        "tool:${step.part.name}:$ord"
+                    }
+                    is ChainStep.StandaloneImage -> "img:${step.part.url}"
+                }
+            }
+        }
+
+        val beforeImage = stepKeys(listOf(think1, tool1, think2))
+        val afterImage = stepKeys(listOf(think1, tool1, img, think2))
+        assertEquals(beforeImage, afterImage)
+    }
+}

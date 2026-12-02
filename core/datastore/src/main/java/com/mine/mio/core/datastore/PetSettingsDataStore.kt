@@ -6,8 +6,8 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mine.mio.core.model.PetBinding
-import com.mine.mio.core.model.PetRenderResolution
 import com.mine.mio.core.model.PetSettings
+import com.mine.mio.core.model.PetSize
 import com.mine.mio.core.model.PetSpeechSettings
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -16,7 +16,8 @@ class PetSettingsDataStore(private val store: DataStore<Preferences>) {
     private val assistant = stringPreferencesKey("assistant")
     private val session = stringPreferencesKey("session")
     private val model = stringPreferencesKey("model_path")
-    private val resolution = stringPreferencesKey("render_resolution")
+    private val size = stringPreferencesKey("pet_size")
+    private val autoRoam = booleanPreferencesKey("auto_roam")
     private val ttsProfile = stringPreferencesKey("tts_profile")
     private val ttsAutoSpeak = booleanPreferencesKey("tts_auto_speak")
     private val showInApp = booleanPreferencesKey("show_in_app")
@@ -26,8 +27,8 @@ class PetSettingsDataStore(private val store: DataStore<Preferences>) {
         PetSettings(
             binding = prefs[assistant]?.let { PetBinding(it, prefs[session]) },
             modelPath = prefs[model],
-            resolution = PetRenderResolution.entries.firstOrNull { it.name == prefs[resolution] }
-                ?: PetRenderResolution.Display,
+            size = PetSize.entries.firstOrNull { it.name == prefs[size] } ?: PetSize.Medium,
+            autoRoam = prefs[autoRoam] ?: true,
             speech = PetSpeechSettings(prefs[ttsProfile], prefs[ttsAutoSpeak] == true),
             showInApp = prefs[showInApp] ?: true,
             showOutsideApp = prefs[showOutsideApp] ?: false,
@@ -48,6 +49,14 @@ class PetSettingsDataStore(private val store: DataStore<Preferences>) {
         }
     }
 
+    suspend fun setSize(value: PetSize) {
+        store.edit { it[size] = value.name }
+    }
+
+    suspend fun setAutoRoam(enabled: Boolean) {
+        store.edit { it[autoRoam] = enabled }
+    }
+
     suspend fun bindTts(profileId: String?) {
         store.edit { prefs ->
             if (profileId == null) {
@@ -61,10 +70,6 @@ class PetSettingsDataStore(private val store: DataStore<Preferences>) {
         store.edit { prefs ->
             if (enabled && prefs[ttsProfile] != null) prefs[ttsAutoSpeak] = true else prefs.remove(ttsAutoSpeak)
         }
-    }
-
-    suspend fun setResolution(value: PetRenderResolution) {
-        store.edit { it[resolution] = value.name }
     }
 
     suspend fun setShowInApp(enabled: Boolean) {

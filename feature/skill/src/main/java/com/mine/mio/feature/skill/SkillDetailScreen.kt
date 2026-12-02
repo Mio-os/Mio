@@ -143,24 +143,29 @@ private fun SkillDetailBody(
     onBreadcrumbClick: (Int) -> Unit,
     onMoreClick: (SkillFileEntry) -> Unit,
 ) {
-    val emptyText = when {
-        uiState.loading -> stringResource(R.string.skill_directory_loading)
-        uiState.error != null -> uiState.error
-        uiState.currentPath.isNotEmpty() -> stringResource(R.string.skill_empty_folder)
-        else -> stringResource(R.string.skill_empty_assets)
-    }
-    FileBrowser(
-        rootLabel = uiState.skillName.ifBlank { stringResource(R.string.skill_root_path) },
-        breadcrumb = uiState.breadcrumb,
-        entries = uiState.entries,
-        entryName = SkillFileEntry::name,
-        entrySizeBytes = { if (it.isDir) null else it.sizeBytes },
-        emptyText = emptyText,
-        onBreadcrumbClick = onBreadcrumbClick,
-        onEntryClick = onEntryClick,
-        onEntryMore = onMoreClick,
+    com.mine.mio.core.designsystem.component.LoadableContent(
+        loaded = !uiState.loading,
         modifier = Modifier.fillMaxSize(),
-    )
+        placeholder = { com.mine.mio.core.designsystem.component.EntityCardSkeletonList(scrollable = true) },
+    ) {
+        val emptyText = when {
+            uiState.error != null -> uiState.error
+            uiState.currentPath.isNotEmpty() -> stringResource(R.string.skill_empty_folder)
+            else -> stringResource(R.string.skill_empty_assets)
+        }
+        FileBrowser(
+            rootLabel = uiState.skillName.ifBlank { stringResource(R.string.skill_root_path) },
+            breadcrumb = uiState.breadcrumb,
+            entries = uiState.entries,
+            entryName = SkillFileEntry::name,
+            entrySizeBytes = { if (it.isDir) null else it.sizeBytes },
+            emptyText = emptyText,
+            onBreadcrumbClick = onBreadcrumbClick,
+            onEntryClick = onEntryClick,
+            onEntryMore = onMoreClick,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
 }
 
 @Preview(showBackground = true)

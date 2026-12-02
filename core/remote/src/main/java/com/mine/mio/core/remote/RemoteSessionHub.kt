@@ -241,6 +241,7 @@ internal fun LiveViewDto.toDomain(): AgentLiveView = AgentLiveView(
     runId = runId,
     output = output?.let { name -> AgentOutputKind.entries.firstOrNull { it.name == name } },
     awaitingConfirmation = awaitingConfirmation,
+    activity = activity?.let { com.mine.mio.core.domain.session.AgentActivity(it.hookId, it.stage, it.label) },
 )
 
 internal fun ToolApprovalDto.toDomain(): ToolApprovalRequest =

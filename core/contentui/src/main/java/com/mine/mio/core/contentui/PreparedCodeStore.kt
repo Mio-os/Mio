@@ -14,6 +14,10 @@ internal class PreparedCodeStore(
 
     fun put(code: PreparedCode) = store.put(code.source, code)
 
+    fun trimToFraction(fraction: Float) = store.trimToFraction(fraction)
+
+    fun clear() = store.clear()
+
     private fun weight(code: PreparedCode): Long =
         2L * (code.source.length.toLong() + if (code.text === code.source) 0L else code.text.length.toLong())
 }
@@ -28,4 +32,8 @@ object JsonContentCompiler : ContentCompiler<PreparedCode> {
         if (request.input.sourceFinished) preparation.get(request.input.text) { prepareJson(request.input.text) }
         else prepareJson(request.input.text)
     ).also { PreparedCodeOwners.put(request, this, it) }
+
+    internal fun trimToFraction(fraction: Float) = prepared.trimToFraction(fraction)
+
+    internal fun clear() = prepared.clear()
 }

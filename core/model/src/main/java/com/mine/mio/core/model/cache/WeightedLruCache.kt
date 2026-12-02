@@ -42,6 +42,23 @@ class WeightedLruCache<K : Any, V : Any>(
     fun remove(key: K): V? = entries.remove(key)?.also { weight -= it.weight }?.value
 
     @Synchronized
+    fun trimTo(targetWeight: Long) {
+        val cap = targetWeight.coerceAtLeast(0L)
+        if (weight <= cap) return
+        val iterator = entries.entries.iterator()
+        while (weight > cap && iterator.hasNext()) {
+            weight -= iterator.next().value.weight
+            iterator.remove()
+            evictions++
+        }
+    }
+
+    @Synchronized
+    fun trimToFraction(fraction: Float) {
+        trimTo((maxWeight * fraction.coerceIn(0f, 1f)).toLong())
+    }
+
+    @Synchronized
     fun clear() {
         entries.clear()
         weight = 0

@@ -1,5 +1,6 @@
 package com.mine.mio.core.workenv
 
+import com.mine.mio.core.model.AndroidPrivilegeTier
 import com.mine.mio.core.model.DEFAULT_WORKSPACE_CWD
 import com.mine.mio.core.model.LinuxEnvStatus
 import com.mine.mio.core.model.WorkEnvExtension
@@ -10,8 +11,10 @@ import com.mine.mio.core.workenv.env.EnvironmentDescriptor
 import com.mine.mio.core.workenv.env.EnvironmentPathPolicy
 import com.mine.mio.core.workenv.env.HostBinaryLocator
 import com.mine.mio.core.workenv.env.HostDirectoryPathPolicy
+import com.mine.mio.core.workenv.env.HostPrivilegeGateway
 import com.mine.mio.core.workenv.env.HostStorageGateway
 import com.mine.mio.core.workenv.env.PlatformWorkEnvProfile
+import com.mine.mio.core.workenv.env.PrivilegedFileBridge
 import com.mine.mio.core.workenv.env.ProotShellBackend
 import com.mine.mio.core.workenv.env.ShellBackend
 import com.mine.mio.core.workenv.env.ShellBackendRouter
@@ -48,6 +51,10 @@ class WorkEnvEngine(
     private val shellBackendOverride: ShellBackend? = null,
     private val nativeShellBackendOverride: ShellBackend? = null,
     private val containerShellBackendOverride: ShellBackend? = null,
+    private val adbShellBackendOverride: ShellBackend? = null,
+    private val rootShellBackendOverride: ShellBackend? = null,
+    val privilegeGateway: HostPrivilegeGateway? = null,
+    val privilegedFileBridge: PrivilegedFileBridge? = null,
     private val preferContainerWhenAvailable: Boolean = false,
     val platformProfile: PlatformWorkEnvProfile = PlatformWorkEnvProfile.forCurrentHost(abi = abiProvider()),
     private val symlinker: (target: String, link: String) -> Unit = { t, l ->
@@ -92,7 +99,7 @@ class WorkEnvEngine(
         },
     )
 
-    val search: SearchEngines = SearchEngines(RipgrepRunner { binaryLocator.ripgrep })
+    val search: SearchEngines = SearchEngines(RipgrepRunner { binaryLocator.ripgrep }, privilegedFileBridge)
 
     val linuxEnv: LinuxEnvRepositoryImpl by lazy { LinuxEnvRepositoryImpl(rootfsInstaller) }
 
@@ -130,7 +137,10 @@ class WorkEnvEngine(
         ShellBackendRouter(
             nativeBackend = native,
             containerBackend = container,
+            adbBackend = adbShellBackendOverride,
+            rootBackend = rootShellBackendOverride,
             preferContainerWhenAvailable = preferContainerWhenAvailable,
+            privilegeGateway = privilegeGateway,
         )
     }
 
@@ -167,13 +177,27 @@ class WorkEnvEngine(
         val hostAccess = isHostStorageGranted()
         val shared = defaultSharedStorageRoot()?.takeIf { it.isDirectory && it.canRead() }
         val isAndroid = platformProfile.osName.equals("Android", ignoreCase = true)
-        val allowDirect = !isAndroid && platformProfile.defaultKind == WorkEnvKind.HOST_DIRECT && hostAccess
-        val extraRoots = if (isAndroid && hostAccess) {
-            listOfNotNull(shared, privateDefaultDir.canonicalFile)
+        val tier = if (isAndroid) privilegeGateway?.effectiveTier() ?: AndroidPrivilegeTier.STANDARD else AndroidPrivilegeTier.STANDARD
+        val allowDirect = (!isAndroid && platformProfile.defaultKind == WorkEnvKind.HOST_DIRECT && hostAccess) ||
+            (isAndroid && tier == AndroidPrivilegeTier.ROOT)
+        val extraRoots = if (isAndroid) {
+            buildList {
+                if (hostAccess) {
+                    shared?.let(::add)
+                    add(privateDefaultDir.canonicalFile)
+                }
+                if (tier.atLeast(AndroidPrivilegeTier.ADB)) {
+                    add(File("/data/local/tmp"))
+                    (shared ?: defaultSharedStorageRoot())?.let { ext ->
+                        add(File(ext, "Android/data"))
+                        add(File(ext, "Android/obb"))
+                    }
+                }
+            }
         } else {
             emptyList()
         }
-        val kind = if (allowDirect || (isAndroid && hostAccess && shared != null)) {
+        val kind = if (allowDirect || (isAndroid && ((hostAccess && shared != null) || tier.atLeast(AndroidPrivilegeTier.ADB)))) {
             WorkEnvKind.HOST_DIRECT
         } else {
             WorkEnvKind.HOST_SANDBOX
@@ -183,6 +207,7 @@ class WorkEnvEngine(
             skillsDir = skillsDir,
             allowHostDirect = allowDirect,
             additionalAllowedRoots = extraRoots,
+            privilegedBridge = privilegedFileBridge,
         )
         val external = if (hostAccess) shared else null
         return Roots(

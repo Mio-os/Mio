@@ -94,3 +94,10 @@
 -keep class com.mine.mio.server.StoredLocalServerConfig$** { *; }
 -keep class com.mine.mio.server.LocalServerRuntimeStatus { *; }
 -keep class com.mine.mio.server.LocalServerRuntimeStatus$** { *; }
+
+# ── 液态玻璃 / 毛玻璃渲染库保活（2026-12-01）──────────────────────────────────
+# backdrop-android 未自带 consumer proguard，防止 R8 裁剪或混淆 AGSL RuntimeShader / ModifierNode。
+-keep class com.kyant.backdrop.** { *; }
+-dontwarn com.kyant.backdrop.**
+-keep class dev.chrisbanes.haze.** { *; }
+-dontwarn dev.chrisbanes.haze.**

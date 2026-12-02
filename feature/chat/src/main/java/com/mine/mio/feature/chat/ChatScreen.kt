@@ -89,7 +89,7 @@ fun ChatScreen(
     // 新聊天虚拟期（sessionId=null）用合成键 newchat 落盘：开场白皮肤冷启动不闪原文。
     val skinStore: DisplaySkinSnapshotStore = koinInject()
     val displaySkin = remember(displayScripts, uiState.sessionId, skinStore) {
-        displaySkinHandle(displayScripts.orEmpty(), uiState.sessionId ?: DisplaySkinSnapshotStore.NEW_CHAT_SESSION_KEY, skinStore)
+        displaySkinHandle(displayScripts.orEmpty(), uiState.sessionId ?: DisplaySkinSnapshotStore.newChatSessionKey(), skinStore)
     }
     val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(
         // 首帧同步快照：重进首帧若以默认值起步，毛玻璃/涌动/侧边栏模式会闪一帧默认态再翻真值
@@ -195,7 +195,10 @@ fun ChatScreen(
     LaunchedEffect(slashHost.overlay) {
         if (slashHost.overlay != null) taskBarState?.onSelect(null)
     }
-    ChatScreenMounts(uiState, viewModel, bundles.displayConfig, snackbarState, settingsRepository.fontSettings) {
+    ChatScreenMounts(
+        uiState, viewModel, bundles.displayConfig, snackbarState,
+        settingsRepository.fontSettings, settingsRepository::fontSettingsSnapshot,
+    ) {
         ChatScreenFrame(
             currentAssistant = bundles.currentAssistant, hazeState = hazeState,
             drawerState = drawerState, pushSidebar = pushSidebar,

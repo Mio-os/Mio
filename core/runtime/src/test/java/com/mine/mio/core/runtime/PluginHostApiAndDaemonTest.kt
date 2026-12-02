@@ -37,17 +37,19 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // PluginHostApiImpl + PluginDaemonRunner 单测：
-// 1) createSession 立即真落库并沿用助手/全局默认模型兜底；
+// 1) createSession 必须绑定已存在助手，且只继承助手显式配置的模型（不偷用全局残留模型兜底）；
 // 2) 未获批 messages.read 的插件仅收到自己触发回合的 turn.ended，绝不窃听普通用户聊天；
 // 3) 获批 messages.read 的插件可接收全会话事件；deleteSession 广播 session.deleted。
 class PluginHostApiAndDaemonTest {
 
     @Test
-    fun `createSession 立即建真会话且按助手与全局兜底解析模型`() = runBlocking {
+    fun `createSession 强校验绑定助手且无配置模型时不隐式兜底全局模型`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             val sessions = FakeSessions()
@@ -63,10 +65,25 @@ class PluginHostApiAndDaemonTest {
                 runtime = runtime,
                 fallbackModelId = { "global-model-1" },
             )
-            val created = api.createSession(PluginCreateSessionInput(assistantId = "a1", title = "Telegram · 小明"))
-            assertEquals("global-model-1", created.modelId)
-            assertEquals("global-model-1", sessions.getById(created.id)?.config?.chatModelId)
+            // 未传 assistantId 或助手不存在直接拒绝
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { api.createSession(PluginCreateSessionInput(title = "无助手")) }
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking { api.createSession(PluginCreateSessionInput(assistantId = "missing", title = "不存在")) }
+            }
+
+            // 助手未显式配置模型时，新会话严格为 null（不继承 global-model-1）
+            val noModel = api.createSession(PluginCreateSessionInput(assistantId = "a1", title = "Telegram · 小明"))
+            assertNull(noModel.modelId)
+            assertEquals("", sessions.getById(noModel.id)?.config?.chatModelId)
             assertEquals("global-model-1", api.getDefaultModel()?.id)
+
+            // 删除助手后，旧会话发消息也必须拒绝
+            assistants.delete("a1")
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking { api.sendAgentMessage("tg_bot", noModel.id, PluginAgentSendInput(text = "还在吗")) }
+            }
         } finally {
             scope.cancel()
         }
@@ -123,7 +140,7 @@ class PluginHostApiAndDaemonTest {
             delay(100)
 
             // 1) 普通用户在 App 内发起的会话回合：未声明 messages.read 的 tg_private 绝不能收到
-            val userSession = api.createSession(PluginCreateSessionInput(title = "私人聊天"))
+            val userSession = api.createSession(PluginCreateSessionInput(assistantId = "a1", title = "私人聊天"))
             kernel.submit(TurnRequest.Send(userSession.id, listOf(ChatMessagePart.Text("秘密")), RunSource.USER))
             delay(200)
             assertTrue(receivedByPlugin["tg_private"].orEmpty().isEmpty())
@@ -131,7 +148,7 @@ class PluginHostApiAndDaemonTest {
             assertFalse(receivedByPlugin["auditor"]!!.single().initiatedBySelf)
 
             // 2) tg_private 自己发起的回合：tg_private 能收到且 initiatedBySelf=true
-            val tgSession = api.createSession(PluginCreateSessionInput(title = "TG 会话"))
+            val tgSession = api.createSession(PluginCreateSessionInput(assistantId = "a1", title = "TG 会话"))
             api.sendAgentMessage("tg_private", tgSession.id, PluginAgentSendInput(text = "你好"))
             delay(200)
             val tgEvents = receivedByPlugin["tg_private"].orEmpty()

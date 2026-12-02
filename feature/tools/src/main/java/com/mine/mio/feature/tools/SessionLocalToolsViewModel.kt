@@ -16,6 +16,7 @@ import com.mine.mio.core.domain.workspace.WorkspaceInstructionNotice
 import com.mine.mio.core.domain.workspace.WorkspacePrompt
 import com.mine.mio.core.domain.workspace.WorkspaceSource
 import com.mine.mio.core.domain.workspace.WorkspaceSkillSource
+import com.mine.mio.core.domain.workspace.WorkspaceSourcesInspector
 import com.mine.mio.core.domain.workspace.WorkspaceRebinder
 import com.mine.mio.core.model.HostDirectoryListing
 import com.mine.mio.core.model.HostDirectoryRoots
@@ -50,6 +51,7 @@ class SessionLocalToolsViewModel(
     private val workspaceSource: WorkspaceSource? = null,
     private val workspaceSkills: WorkspaceSkillSource? = null,
     private val presets: PresetRepository? = null,
+    private val workspaceSourcesInspector: WorkspaceSourcesInspector? = null,
 ) : ViewModel() {
 
     private val activeDraft = combine(
@@ -111,13 +113,18 @@ class SessionLocalToolsViewModel(
         val current = config.value ?: return
         val sid = owner.sessionId.orEmpty()
         viewModelScope.launch {
-            val run = workspaceSource?.open(sid, current) ?: return@launch
-            val preset = current.presetId.takeIf { it.isNotBlank() }?.let { presets?.getById(it) }
-            val families = preset?.let(WorkspacePrompt::instructionFamilies).orEmpty()
-            val inspection = run.inspectRoot()
-            val instructions = inspection.documents
-                .groupBy { it.file.path }.map { (path, docs) -> path to docs.any { it.family in families } }
-            val sources = WorkspaceSources(instructions, workspaceSkills?.list(run).orEmpty().map { it.id }, inspection.notices)
+            val sources = if (workspaceSourcesInspector != null) {
+                val snap = workspaceSourcesInspector.inspect(sid, current) ?: return@launch
+                WorkspaceSources(snap.instructions, snap.skills, snap.notices)
+            } else {
+                val run = workspaceSource?.open(sid, current) ?: return@launch
+                val preset = current.presetId.takeIf { it.isNotBlank() }?.let { presets?.getById(it) }
+                val families = preset?.let(WorkspacePrompt::instructionFamilies).orEmpty()
+                val inspection = run.inspectRoot()
+                val instructions = inspection.documents
+                    .groupBy { it.file.path }.map { (path, docs) -> path to docs.any { it.family in families } }
+                WorkspaceSources(instructions, workspaceSkills?.list(run).orEmpty().map { it.id }, inspection.notices)
+            }
             if (config.value == current) {
                 _workspaceSources.value = sources
             }
@@ -129,6 +136,7 @@ class SessionLocalToolsViewModel(
     }
 
     data class DirectoryPickerState(
+        val loaded: Boolean = false,
         val loading: Boolean = false,
         val roots: HostDirectoryRoots = HostDirectoryRoots(),
         val listing: HostDirectoryListing = HostDirectoryListing(currentPath = ""),
@@ -138,14 +146,16 @@ class SessionLocalToolsViewModel(
 
     private val _directoryPicker = MutableStateFlow(DirectoryPickerState())
     val directoryPicker: StateFlow<DirectoryPickerState> = _directoryPicker.asStateFlow()
+    private var directoryJob: kotlinx.coroutines.Job? = null
 
     private val _workDirectoryRejected = MutableStateFlow(false)
     val workDirectoryRejected = _workDirectoryRejected.asStateFlow()
 
     fun openWorkDirectory() {
         _workDirectoryRejected.value = false
-        viewModelScope.launch {
-            _directoryPicker.value = _directoryPicker.value.copy(loading = true, error = null)
+        directoryJob?.cancel()
+        directoryJob = viewModelScope.launch {
+            _directoryPicker.value = _directoryPicker.value.copy(loading = true)
             try {
                 val current = config.value ?: configWithDraft.first()
                 val workenvId = current?.workenvId.orEmpty()
@@ -154,6 +164,7 @@ class SessionLocalToolsViewModel(
                 val targetPath = initialPath.ifBlank { roots.defaultPath }
                 val listing = workEnvRepo.listDirectories(workenvId, targetPath)
                 _directoryPicker.value = DirectoryPickerState(
+                    loaded = true,
                     loading = false,
                     roots = roots,
                     listing = listing,
@@ -163,6 +174,7 @@ class SessionLocalToolsViewModel(
                 throw error
             } catch (error: Exception) {
                 _directoryPicker.value = _directoryPicker.value.copy(
+                    loaded = true,
                     loading = false,
                     error = error.message ?: "读取目录失败",
                 )
@@ -172,11 +184,13 @@ class SessionLocalToolsViewModel(
 
     fun onBrowseDirectory(path: String) {
         val workenvId = config.value?.workenvId.orEmpty()
-        viewModelScope.launch {
-            _directoryPicker.value = _directoryPicker.value.copy(loading = true, error = null)
+        directoryJob?.cancel()
+        directoryJob = viewModelScope.launch {
+            _directoryPicker.value = _directoryPicker.value.copy(loading = true)
             try {
                 val listing = workEnvRepo.listDirectories(workenvId, path)
                 _directoryPicker.value = _directoryPicker.value.copy(
+                    loaded = true,
                     loading = false,
                     listing = listing,
                     error = listing.error,
@@ -185,6 +199,7 @@ class SessionLocalToolsViewModel(
                 throw error
             } catch (error: Exception) {
                 _directoryPicker.value = _directoryPicker.value.copy(
+                    loaded = true,
                     loading = false,
                     error = error.message ?: "读取目录失败",
                 )
@@ -200,13 +215,15 @@ class SessionLocalToolsViewModel(
     fun onRefreshDirectoryPicker() {
         val workenvId = config.value?.workenvId.orEmpty()
         val activePath = _directoryPicker.value.listing.currentPath
-        viewModelScope.launch {
-            _directoryPicker.value = _directoryPicker.value.copy(loading = true, error = null)
+        directoryJob?.cancel()
+        directoryJob = viewModelScope.launch {
+            _directoryPicker.value = _directoryPicker.value.copy(loading = true)
             try {
                 val roots = workEnvRepo.browseRoots(workenvId)
                 val targetPath = activePath.ifBlank { roots.defaultPath }
                 val listing = workEnvRepo.listDirectories(workenvId, targetPath)
                 _directoryPicker.value = DirectoryPickerState(
+                    loaded = true,
                     loading = false,
                     roots = roots,
                     listing = listing,
@@ -216,6 +233,7 @@ class SessionLocalToolsViewModel(
                 throw error
             } catch (error: Exception) {
                 _directoryPicker.value = _directoryPicker.value.copy(
+                    loaded = true,
                     loading = false,
                     error = error.message ?: "刷新目录失败",
                 )
@@ -228,7 +246,7 @@ class SessionLocalToolsViewModel(
         val parentPath = _directoryPicker.value.listing.currentPath
         if (name.isBlank() || _directoryPicker.value.creating) return
         viewModelScope.launch {
-            _directoryPicker.value = _directoryPicker.value.copy(creating = true, error = null)
+            _directoryPicker.value = _directoryPicker.value.copy(creating = true)
             try {
                 val created = workEnvRepo.createDirectory(workenvId, parentPath, name)
                 if (created != null) {
@@ -289,9 +307,6 @@ class SessionLocalToolsViewModel(
         selection.draftWorkspace.value = config.copy(workspaceCwd = directory)
         return true
     }
-
-    private val _showImageModelBindDialog = MutableStateFlow(false)
-    val showImageModelBindDialog: StateFlow<Boolean> = _showImageModelBindDialog.asStateFlow()
 
     // 分流写：已建会话改快照，新聊天态直写助手
     private fun writeConfig(transform: (SessionConfig) -> SessionConfig) {
@@ -357,19 +372,10 @@ class SessionLocalToolsViewModel(
         }
     }
 
-    fun onBindImageModelClick() {
-        _showImageModelBindDialog.value = true
-    }
-
-    fun onImageModelBindDialogDismiss() {
-        _showImageModelBindDialog.value = false
-    }
-
     fun onAdvancedImageSelect(id: String) { writeConfig { it.copy(advancedImageProfileId = id) } }
     fun onVideoSelect(id: String) { writeConfig { it.copy(videoProfileId = id) } }
 
     fun onImageModelSelect(modelId: String) {
-        _showImageModelBindDialog.value = false
         writeConfig { it.copy(imageModelId = modelId) }
     }
 }

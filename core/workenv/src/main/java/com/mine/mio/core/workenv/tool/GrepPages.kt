@@ -1,5 +1,7 @@
 package com.mine.mio.core.workenv.tool
 
+import com.mine.mio.core.workenv.env.PrivilegedFileBridge
+import com.mine.mio.core.workenv.env.PrivilegedFileOps
 import com.mine.mio.core.workenv.filecore.GrepHit
 import com.mine.mio.core.workenv.filecore.KotlinSearch
 import java.io.File
@@ -33,13 +35,14 @@ internal object GrepPages {
         after: Int,
         showLineNumbers: Boolean,
         pathPrefix: String = "",
+        privilegedBridge: PrivilegedFileBridge? = null,
     ): List<String> {
         if (before <= 0 && after <= 0) return contentLines(hits, showLineNumbers, pathPrefix)
         val out = mutableListOf<String>()
         hits.forEachIndexed { index, hit ->
             if (index > 0) out += "--"
-            val file = root?.let { File(it, hit.relPath) }?.takeIf { it.isFile }
-            val window = if (file != null) readWindow(file, hit.lineNumber, before, after) else emptyMap()
+            val file = root?.let { File(it, hit.relPath) }
+            val window = if (file != null) readWindow(file, hit.lineNumber, before, after, privilegedBridge) else emptyMap()
             for (lineNo in (hit.lineNumber - before).coerceAtLeast(1)..hit.lineNumber + after) {
                 // 命中行恒在；上下文行缺（越界/读失败）跳过
                 val text = if (lineNo == hit.lineNumber) hit.text else window[lineNo] ?: continue
@@ -62,19 +65,32 @@ internal object GrepPages {
         hits.groupingBy { it.relPath }.eachCount().map { (path, n) -> "$pathPrefix$path: $n" }
 
     // 读 [center-before, center+after] 窗口行（行号 → 内容；读失败 = 空表）
-    private fun readWindow(file: File, center: Int, before: Int, after: Int): Map<Int, String> {
+    private fun readWindow(
+        file: File,
+        center: Int,
+        before: Int,
+        after: Int,
+        privilegedBridge: PrivilegedFileBridge?,
+    ): Map<Int, String> {
         val from = (center - before).coerceAtLeast(1)
         val to = center + after
         val window = mutableMapOf<Int, String>()
-        runCatching {
-            file.useLines { seq ->
-                var lineNo = 0
-                for (line in seq) {
-                    lineNo++
-                    if (lineNo in from..to) window[lineNo] = line
-                    if (lineNo >= to) break
+        if (file.isFile && file.canRead()) {
+            runCatching {
+                file.useLines { seq ->
+                    var lineNo = 0
+                    for (line in seq) {
+                        lineNo++
+                        if (lineNo in from..to) window[lineNo] = line
+                        if (lineNo >= to) break
+                    }
                 }
             }
+            return window
+        }
+        val lines = PrivilegedFileOps.readAllLinesOrNull(file, privilegedBridge) ?: return window
+        for (lineNo in from..minOf(to, lines.size)) {
+            window[lineNo] = lines[lineNo - 1]
         }
         return window
     }

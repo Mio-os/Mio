@@ -1,16 +1,53 @@
 package com.mine.mio.feature.tools
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.model.ToolSource
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
-// 本地工具列表页 VM：按工具组聚合出「工具集」，一行一个。
-class LocalToolsViewModel(catalog: ToolCatalog) : ViewModel() {
-    val toolSets: List<ToolSet> = catalog.all()
+// 本地工具列表页 VM：按工具组聚合出「工具集」，一行一个；切节点或远端目录到达时异步刷新。
+class LocalToolsViewModel(
+    private val catalog: ToolCatalog,
+    serverNodes: ServerNodesController? = null,
+) : ViewModel() {
+    val toolSets: List<ToolSet> = buildToolSets(catalog.all())
+
+    private val _toolSetsFlow = MutableStateFlow(toolSets)
+    val toolSetsFlow: StateFlow<List<ToolSet>> = _toolSetsFlow.asStateFlow()
+
+    val showPluginsTab: StateFlow<Boolean> = serverNodes?.activeState
+        ?.map { it.hasCapability("plugins") }
+        ?.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+        ?: MutableStateFlow(true)
+
+    init {
+        viewModelScope.launch {
+            runCatching { catalog.currentTools() }
+                .onSuccess { latest -> _toolSetsFlow.value = buildToolSets(latest) }
+        }
+        serverNodes?.let { ctrl ->
+            viewModelScope.launch {
+                ctrl.activeState.collect {
+                    runCatching { catalog.currentTools() }
+                        .onSuccess { latest -> _toolSetsFlow.value = buildToolSets(latest) }
+                }
+            }
+        }
+    }
+
+    private fun buildToolSets(tools: List<Tool>): List<ToolSet> = tools
         .filter { it.definition.source == ToolSource.LOCAL }
         .groupBy { it.definition.group }
-        .map { (group, tools) -> ToolSet(id = group, tools = tools) }
+        .map { (group, members) -> ToolSet(id = group, tools = members) }
 }
 
 // 一个工具集（= 一个工具组，如「萌娘百科」三子工具）。

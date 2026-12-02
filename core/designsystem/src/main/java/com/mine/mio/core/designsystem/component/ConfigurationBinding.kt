@@ -113,6 +113,7 @@ fun rememberConfigurationModelBinding(
                         expanded = open,
                         onSelect = { onSelect(it); open = false },
                         onDismissRequest = { open = false },
+                        onDeselect = { onSelect(""); open = false },
                     )
                 }
             },
@@ -120,7 +121,11 @@ fun rememberConfigurationModelBinding(
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     Text(stringResource(binding.description), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.textColors.secondary)
-                    ModelCapsule(selected?.displayName, stringResource(R.string.binding_none))
+                    ModelCapsule(
+                        modelName = selected?.displayName,
+                        noneText = stringResource(R.string.binding_none),
+                        brandName = selected?.wireId,
+                    )
                 }
             },
         )

@@ -47,10 +47,12 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class SwitchableProviderRepository(private val router: BackendRouter) : ProviderRepository {
@@ -244,9 +246,12 @@ class SwitchableAgentInteractions(private val router: BackendRouter) : AgentInte
 }
 
 class SwitchableAgentPresentation(private val router: BackendRouter) : AgentPresentation {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     override val events: Flow<AgentDisplayEvent> = router.activeBackend.flatMapLatest { it.agentPresentation.events }
     override val terminalEvents: Flow<AgentTerminalEvent> = router.activeBackend.flatMapLatest { it.agentPresentation.terminalEvents }
-    override val activeAutomationRuns: StateFlow<List<ActiveBackgroundRun>> get() = router.current.agentPresentation.activeAutomationRuns
+    override val activeAutomationRuns: StateFlow<List<ActiveBackgroundRun>> =
+        router.activeBackend.flatMapLatest { it.agentPresentation.activeAutomationRuns }
+            .stateIn(scope, SharingStarted.Eagerly, emptyList())
     override fun running(sessionId: String): Flow<Boolean> = router.activeBackend.flatMapLatest { it.agentPresentation.running(sessionId) }
     override fun live(sessionId: String): Flow<AgentLiveView?> = router.activeBackend.flatMapLatest { it.agentPresentation.live(sessionId) }
     override fun observeGoal(sessionId: String): StateFlow<Goal?> = router.current.agentPresentation.observeGoal(sessionId)

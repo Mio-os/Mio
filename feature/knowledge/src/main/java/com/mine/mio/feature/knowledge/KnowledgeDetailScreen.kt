@@ -70,6 +70,7 @@ fun KnowledgeDetailScreen(
         filesContent = { modifier ->
             KnowledgeFilesTab(
                 docs = uiState.docs,
+                docsLoaded = uiState.docsLoaded,
                 staleCount = uiState.staleCount,
                 onOpenDocument = onOpenDocument,
                 onRenameDocument = viewModel::onRenameDocument,

@@ -34,6 +34,7 @@ data class WorkEnvDetailUiState(
     // 当前浏览目录（容器视角、`/` 分隔）："" = 容器根，默认 "workspace" = 真实数据区。
     val currentPath: String = CONTAINER_WORKSPACE,
     val entries: List<WorkEnvFileEntry> = emptyList(),
+    val entriesLoaded: Boolean = false,
     val stats: WorkEnvStats = WorkEnvStats(0, 0L),
     val capability: WorkEnvCapability? = null,
     val createdAt: Long = 0L,

@@ -38,7 +38,7 @@ internal class RichContentPreheat(
         richHost.store.warmUp()
     }
 
-    // 预恢复一窗消息：anchor 语义与 MarkdownPreheat.preheat 同（记忆滚动位/新者先行）。
+    // 预恢复一窗消息：anchor 语义同 preheatWindowIndices（记忆滚动位/新者先行）。
     fun preheat(messages: List<ChatMessage>, anchor: Int?) {
         start(messages, anchor) { message, _, part, prefs ->
             val content = when (part) {

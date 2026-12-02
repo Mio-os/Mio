@@ -51,7 +51,7 @@ internal fun ReadTailText(text: String, render: @Composable (String, Modifier) -
             placement?.liveSource()
         }
     }
-    val body = remember(part) { RecoveryBodyPosition() }
+    val body = remember(LocalContentDocumentKey.current ?: part) { RecoveryBodyPosition() }
     val positions = LocalReadPositions.current
     val before = part?.let { recovery?.initialPart(it) }
     val current = part?.let { source?.parts?.getOrNull(it.part) }

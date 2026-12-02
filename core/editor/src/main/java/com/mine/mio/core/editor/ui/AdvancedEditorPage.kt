@@ -97,11 +97,16 @@ fun AdvancedEditorPage(
         // 单个子项：骨架的 spacedBy 只在多子项间插缝，单子项为零缝
         Column(modifier = Modifier.fillMaxSize()) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when {
-                    state.loading -> EditorHint(stringResource(R.string.editor_loading))
-                    state.errorText != null -> EditorHint(state.errorText)
-                    state.document == null -> EditorHint(stringResource(R.string.editor_empty))
-                    else -> EditorBlocks(state = state, listState = listState, onCommitBlock = onCommitBlock)
+                com.mine.mio.core.designsystem.component.LoadableContent(
+                    loaded = !state.loading || state.document != null,
+                    modifier = Modifier.fillMaxSize(),
+                    placeholder = { EditorHint(stringResource(R.string.editor_loading)) },
+                ) {
+                    when {
+                        state.errorText != null -> EditorHint(state.errorText)
+                        state.document == null -> EditorHint(stringResource(R.string.editor_empty))
+                        else -> EditorBlocks(state = state, listState = listState, onCommitBlock = onCommitBlock)
+                    }
                 }
             }
             EditorStatusBar(state = state)

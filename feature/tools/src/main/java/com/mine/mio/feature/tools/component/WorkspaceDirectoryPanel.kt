@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +42,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.mine.mio.core.designsystem.component.CenteredLoadingIndicator
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.LoadableListContent
+import com.mine.mio.core.designsystem.component.rememberDelayedLoading
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -59,8 +61,7 @@ private val PanelWidth = 328.dp
 private val HeaderHeight = 46.dp
 private val HeaderButtonSize = 32.dp
 private val HeaderIconSize = 18.dp
-private val ListMinHeight = 160.dp
-private val ListMaxHeight = 256.dp
+private val ListFixedHeight = 256.dp
 private val RowHorizontal = 14.dp
 private val RowVertical = 10.dp
 private val RowIconSize = 18.dp
@@ -139,10 +140,11 @@ private fun WorkspaceDirectoryPanelContent(
     val currentPath = state.listing.currentPath
     val switchableRoots = remember(state.roots.roots) { filterSwitchableRoots(state.roots.roots) }
     val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DividerAlpha)
+    val slowLoading = rememberDelayedLoading(state.loading)
 
     Column(modifier = modifier.width(PanelWidth)) {
         DirectoryPanelHeader(
-            canCreate = state.listing.canCreate && !changing && !state.loading,
+            canCreate = state.listing.canCreate && !changing && !slowLoading,
             changing = changing,
             onBack = onBack,
             onNewFolderClick = onNewFolderClick,
@@ -173,24 +175,17 @@ private fun WorkspaceDirectoryPanelContent(
             !state.error.isNullOrBlank() -> state.error
             else -> null
         }
-        if (errorText != null) {
-            Text(
-                text = errorText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.textColors.danger,
-                modifier = Modifier.padding(horizontal = RowHorizontal, vertical = Dimens.spacingXs),
-            )
-        }
         HorizontalDivider(color = dividerColor)
         DirectoryEntryList(
-            loading = state.loading,
+            loaded = state.loaded,
             entries = state.listing.entries,
+            errorText = errorText,
             onOpen = onBrowse,
         )
         HorizontalDivider(color = dividerColor)
         DirectoryPanelFooter(
             changing = changing,
-            canSelect = !changing && !state.loading && currentPath.isNotBlank() && state.error == null,
+            canSelect = !changing && !slowLoading && currentPath.isNotBlank() && state.error == null,
             onResetDefault = onResetDefault,
             onSelectHere = { onSelect(currentPath) },
         )
@@ -266,36 +261,69 @@ private fun HeaderIconAction(
     }
 }
 
+// 固定高度内容区（ListFixedHeight）：报错文案直接收进固定盒内渲染，
+// 无论在有内容/空目录/无权限目录间怎么切换，底栏按钮 0px 跳动。
 @Composable
 private fun DirectoryEntryList(
-    loading: Boolean,
+    loaded: Boolean,
     entries: List<HostDirectoryEntry>,
+    errorText: String?,
     onOpen: (String) -> Unit,
 ) {
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ListMinHeight, max = ListMaxHeight),
-        contentAlignment = Alignment.Center,
+            .height(ListFixedHeight),
     ) {
-        when {
-            loading && entries.isEmpty() -> {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(ProgressSize),
-                    strokeWidth = ProgressStroke,
-                )
-            }
-            entries.isEmpty() -> {
-                EmptyStateHint(
-                    text = stringResource(R.string.tools_workspace_directory_empty),
-                    modifier = Modifier.fillMaxWidth().padding(Dimens.spacingL),
-                )
-            }
-            else -> {
+        if (errorText != null && entries.isNotEmpty()) {
+            Text(
+                text = errorText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.textColors.danger,
+                modifier = Modifier.padding(horizontal = RowHorizontal, vertical = Dimens.spacingXs),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            LoadableListContent(
+                loaded = loaded,
+                isEmpty = entries.isEmpty(),
+                emptyText = errorText ?: stringResource(R.string.tools_workspace_directory_empty),
+                modifier = Modifier.fillMaxSize(),
+                skeleton = {
+                    CenteredLoadingIndicator(
+                        modifier = Modifier.fillMaxSize(),
+                        size = ProgressSize,
+                        strokeWidth = ProgressStroke,
+                    )
+                },
+                emptyContent = {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (errorText != null) {
+                            Text(
+                                text = errorText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.textColors.danger,
+                                modifier = Modifier.padding(Dimens.spacingL),
+                            )
+                        } else {
+                            EmptyStateHint(
+                                text = stringResource(R.string.tools_workspace_directory_empty),
+                                modifier = Modifier.fillMaxWidth().padding(Dimens.spacingL),
+                            )
+                        }
+                    }
+                },
+            ) {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.TopCenter),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(vertical = Dimens.spacingXs),
                 ) {
                     items(entries, key = { it.path }) { entry ->
@@ -400,6 +428,7 @@ private fun WorkspaceDirectoryPanelPreview() {
     MioTheme {
         WorkspaceDirectoryPanelContent(
             state = DirectoryPickerState(
+                loaded = true,
                 roots = HostDirectoryRoots(
                     osName = "Linux",
                     defaultPath = "/home/ubuntu/workspace",

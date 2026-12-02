@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,14 +35,23 @@ import com.mine.mio.core.domain.generation.VideoTask
 import com.mine.mio.core.mediaview.MediaVideoPreview
 import com.mine.mio.core.mediaview.VideoThumbnail
 import com.mine.mio.feature.creation.R
+import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val defaultVideoAspect = 16f / 9f
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun VideoWorkCard(task: VideoTask, service: VideoGenerationService) {
-    val file = remember(task) { service.file(task) }
+    // 异步获取视频文件：远端节点首次访问需流式拉取 MP4 落盘，绝不在主线程组合期同步阻塞网络。
+    var file by remember(task.id, task.phase) { mutableStateOf<File?>(null) }
+    var resolved by remember(task.id, task.phase) { mutableStateOf(false) }
+    LaunchedEffect(task.id, task.phase) {
+        file = withContext(Dispatchers.IO) { service.file(task) }
+        resolved = true
+    }
     var play by rememberSaveable(task.id) { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
     var confirmDelete by rememberSaveable(task.id) { mutableStateOf(false) }
@@ -72,9 +82,10 @@ internal fun VideoWorkCard(task: VideoTask, service: VideoGenerationService) {
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            if (file != null) {
-                VideoThumbnail(file = file, modifier = Modifier.fillMaxSize())
-            } else {
+            val currentFile = file
+            if (currentFile != null) {
+                VideoThumbnail(file = currentFile, modifier = Modifier.fillMaxSize())
+            } else if (resolved) {
                 Text(
                     text = stringResource(R.string.creation_thumbnail_unavailable),
                     style = MaterialTheme.typography.labelSmall,
@@ -89,7 +100,8 @@ internal fun VideoWorkCard(task: VideoTask, service: VideoGenerationService) {
         }
     }
 
-    if (play && file != null) MediaVideoPreview(file) { play = false }
+    val previewFile = file
+    if (play && previewFile != null) MediaVideoPreview(previewFile) { play = false }
     if (showMenu) {
         EntityActionSheet(
             title = task.prompt.ifBlank { task.profileName },

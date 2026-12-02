@@ -40,9 +40,14 @@ class LocalToolsDetailViewModel(
         }
     }
 
-    // 载入某工具组的工具清单。
+    // 载入某工具组的工具清单（先同步读缓存，再异步对齐当前节点最新目录）。
     fun load(groupId: String) {
         _tools.value = catalog.all().filter { it.definition.source == ToolSource.LOCAL && it.definition.group == groupId }
+        viewModelScope.launch {
+            runCatching { catalog.currentTools() }.onSuccess { latest ->
+                _tools.value = latest.filter { it.definition.source == ToolSource.LOCAL && it.definition.group == groupId }
+            }
+        }
     }
 
     override fun onCleared() {

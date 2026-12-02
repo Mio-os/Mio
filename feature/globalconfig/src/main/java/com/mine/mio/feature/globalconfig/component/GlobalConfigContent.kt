@@ -66,9 +66,10 @@ private fun ColumnScope.GlobalConfigTabPage(
             .padding(top = LocalSettingsTabsTopInset.current, bottom = Dimens.segmentTabClearance),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
-        if (!state.loaded) {
-            com.mine.mio.core.designsystem.component.CardGroupSkeleton(groups = 2, rowsPerGroup = 3)
-        } else {
+        com.mine.mio.core.designsystem.component.LoadableContent(
+            loaded = state.loaded,
+            placeholder = { com.mine.mio.core.designsystem.component.CardGroupSkeleton(groups = 2, rowsPerGroup = 3) },
+        ) {
             when (page) {
                 0 -> GlobalModelTab(state = state, actions = actions)
                 else -> GlobalBindingTab(state = state, actions = actions)

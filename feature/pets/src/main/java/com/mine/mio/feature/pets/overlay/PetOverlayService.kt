@@ -16,7 +16,6 @@ import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.pets.PetInteraction
 import com.mine.mio.feature.pets.PetTaskTraceReader
-import com.mine.mio.feature.pets.runtime.PetHostMode
 import com.mine.mio.feature.pets.runtime.PetHostRenderState
 import com.mine.mio.feature.pets.runtime.PetRuntime
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -33,7 +33,7 @@ import org.koin.android.ext.android.inject
 /**
  * 后台系统悬浮窗前台服务：
  * - 仅在开启「应用外显示」且具备悬浮窗权限时运行；
- * - 前台期间待命不挂窗口，退至后台时按 [PetRuntime.renderState] 同步挂载并接管 Live2D 表面。
+ * - 前台期间待命不挂窗口，退至后台时按 [PetRuntime.renderState] 同步挂载 2D 动画包悬浮窗。
  */
 class PetOverlayService : Service() {
     private val runtime: PetRuntime by inject()
@@ -96,6 +96,13 @@ class PetOverlayService : Service() {
             runtime.renderState.collect(::applyRenderState)
         }
         scope.launch {
+            runtime.packSession.frameState.collect { frameState ->
+                if (runtime.renderState.value.overlayMounted) {
+                    window?.updateFrame(frameState)
+                }
+            }
+        }
+        scope.launch {
             controller.anchor.collect { anchor ->
                 if (anchor != null && runtime.renderState.value.overlayMounted) {
                     controls?.onAnchor(anchor)
@@ -103,7 +110,10 @@ class PetOverlayService : Service() {
             }
         }
         scope.launch {
-            interaction.state.map { it.badge() }.distinctUntilChanged().collect { badge ->
+            combine(
+                interaction.state,
+                runtime.renderState.map { it.bubble }.distinctUntilChanged(),
+            ) { ui, bubble -> ui.badge(bubble) }.distinctUntilChanged().collect { badge ->
                 if (runtime.renderState.value.overlayMounted) controls?.showStatus(badge)
             }
         }
@@ -113,26 +123,21 @@ class PetOverlayService : Service() {
     }
 
     private fun applyRenderState(state: PetHostRenderState) {
-        val fit = state.windowFit
-        if (state.overlayMounted && fit != null) {
+        val size = state.windowSize
+        if (state.overlayMounted && size != null) {
             if (!Settings.canDrawOverlays(this)) {
                 runtime.onOverlayPermissionRevoked()
                 stopSelf()
                 return
             }
-            val host = ensureWindow()
-            val reclaim = state.targetHost == PetHostMode.Overlay && wasOverlayMounted
-            try {
-                host.mount(fit, state.windowX, state.windowY, reclaimSurface = reclaim)
+            ensureOverlayShell()
+            window?.mount(size, state.windowX, state.windowY, runtime.packSession.frameState.value)
+            if (!wasOverlayMounted) {
                 wasOverlayMounted = true
                 controller.anchor.value?.let { controls?.onAnchor(it) }
-                controls?.showStatus(interaction.state.value.badge())
-            } catch (e: RuntimeException) {
-                MineLog.w("Pets", "挂载悬浮桌宠窗口失败", e)
-                runtime.onOverlayPermissionRevoked()
-                stopSelf()
+                controls?.showStatus(interaction.state.value.badge(state.bubble))
             }
-        } else if (wasOverlayMounted) {
+        } else if (wasOverlayMounted || window != null) {
             wasOverlayMounted = false
             controls?.dismiss(keepKeyboard = true)
             controls?.hideBadge()
@@ -140,18 +145,32 @@ class PetOverlayService : Service() {
         }
     }
 
-    private fun ensureWindow(): PetOverlayWindow {
-        window?.let { return it }
+    private fun ensureOverlayShell() {
+        if (window != null) return
         val display = PetOverlayDisplay(this)
-        val owner = PetOverlayOwners().also { owners = it }
-        val surface = PetOverlayControls(this, display, owner, controller, interaction, settings, traces)
-            .also { controls = it }
-        return PetOverlayWindow(
+        val lifecycleOwners = PetOverlayOwners()
+        val overlayControls = PetOverlayControls(
+            service = this,
+            display = display,
+            owners = lifecycleOwners,
+            controller = controller,
+            interaction = interaction,
+            settings = settings,
+            traces = traces,
+            onRandomInteract = runtime::triggerRandomInteraction,
+            availableClips = runtime::availableClips,
+            onPlayClip = runtime::playAction,
+            onDismissBubble = runtime::dismissBubble,
+        )
+        owners = lifecycleOwners
+        controls = overlayControls
+        window = PetOverlayWindow(
             display = display,
             runtime = runtime,
-            onClick = { if (controller.state.value.phase == PetOverlayPhase.Running) surface.onPetClick() },
-            onDismiss = surface::onOutsideTouch,
-        ).also { window = it }
+            onTap = overlayControls::onPetTap,
+            onLongPress = overlayControls::onPetLongPress,
+            onDismiss = overlayControls::onOutsideTouch,
+        )
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -160,40 +179,44 @@ class PetOverlayService : Service() {
     }
 
     override fun onDestroy() {
-        scope.cancel()
         permissionMonitor?.stopWatchingMode(permissionListener)
+        permissionMonitor = null
+        scope.cancel()
         controls?.dispose()
+        controls = null
         window?.unmount()
+        window = null
         owners?.close()
-        wasOverlayMounted = false
+        owners = null
         runtime.onOverlayServiceDestroyed()
         super.onDestroy()
     }
 
     private fun publishNotification() {
         val manager = requireNotNull(getSystemService(NotificationManager::class.java))
-        manager.createNotificationChannel(NotificationChannel(PetChannel, "桌宠", NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(this, 0, petPanelIntent(this), PendingIntent.FLAG_IMMUTABLE)
-        val stop = PendingIntent.getService(
-            this, 0, Intent(this, PetOverlayService::class.java).setAction(StopPetAction),
-            PendingIntent.FLAG_IMMUTABLE,
+        manager.createNotificationChannel(
+            NotificationChannel(ChannelId, "桌宠运行中", NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) },
         )
-        val icon = android.R.drawable.ic_menu_view
-        val notification = Notification.Builder(this, PetChannel)
-            .setSmallIcon(icon)
-            .setContentTitle("桌宠正在运行")
-            .setContentIntent(open)
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, PetOverlayService::class.java).setAction(StopPetAction),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = Notification.Builder(this, ChannelId)
+            .setSmallIcon(applicationInfo.icon)
+            .setContentTitle("桌宠运行中")
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, icon), "停止桌宠", stop).build())
+            .addAction(Notification.Action.Builder(null, "停止桌宠", stop).build())
             .build()
         if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(PetNotificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            startForeground(NotificationId, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
-            startForeground(PetNotificationId, notification)
+            startForeground(NotificationId, notification)
         }
     }
-}
 
-private const val PetChannel = "pet_overlay"
-private const val StopPetAction = "com.mine.mio.pets.STOP"
-private const val PetNotificationId = 2116
+    companion object {
+        const val StopPetAction = "com.mine.mio.feature.pets.action.STOP_PET"
+        private const val ChannelId = "mio_pet_overlay"
+        private const val NotificationId = 4102
+    }
+}

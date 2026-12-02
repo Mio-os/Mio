@@ -14,7 +14,6 @@ import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.SavedScrollRegistry
 import com.mine.mio.feature.chat.message.SavedScrollStore
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownPreheat
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import com.mine.mio.feature.chat.notify.AppForegroundTracker
 import com.mine.mio.feature.chat.notify.ChatGenerationNotifier
@@ -30,7 +29,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
@@ -73,7 +74,16 @@ internal class ChatGenerationHost(
         },
     )
     // UI 状态基底（不含在飞生成的叠加，叠加在 uiState 派生）。
-    private val _uiState = MutableStateFlow(ChatUiState())
+    // 首帧即用 StartupSnapshot 预填 sessionId / coldSessionRestore / sessionLoading，
+    // 防止冷启动首帧因 combine 尚未发射而误落 sessionId=null 空壳导致空白帧与启动屏提前放行。
+    private val initialSessionId = scopedSessionId ?: selection.selectedSessionId.value
+    private val _uiState = MutableStateFlow(
+        ChatUiState(
+            sessionId = initialSessionId,
+            coldSessionRestore = scopedSessionId == null && initialSessionId != null && selection.isStartupSession(initialSessionId),
+            sessionLoading = initialSessionId != null,
+        ),
+    )
 
     private val _live = MutableStateFlow<Map<String, LiveGeneration>>(emptyMap())
 
@@ -88,8 +98,10 @@ internal class ChatGenerationHost(
         uiState = _uiState,
         scope = scope,
     )
-    private val markdownPreheat = MarkdownPreheat(settingsRepo)
-    private val greetings = ChatGreetingSeeder(_uiState, selection, GreetingSeeder(settingsRepo, messageRepo), assistantRepo, modelRepo, markdownPreheat, richPreheat, skinSnapshots) // 开场白装配点；域规则半段（候选/宏解析/守卫落库）在 core:domain GreetingSeeder
+    private val greetings = ChatGreetingSeeder(
+        _uiState, selection, GreetingSeeder(settingsRepo, messageRepo), assistantRepo, modelRepo,
+        settingsRepo, finalMarkdown, richPreheat, skinSnapshots,
+    ) // 开场白装配点；统一走第二代 FinalMarkdownCache
     // 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；取舍见 SavedScrollRegistry / ChatViewStateStore。
     private val savedScrolls = SavedScrollRegistry(
         readLastScroll = viewState::readLastScroll,
@@ -136,18 +148,26 @@ internal class ChatGenerationHost(
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
     init {
         scope.launch { foreground.isForeground.collect { if (!it) savedScrolls.flush() } }
-        // 切会话 → 立即切壳 + 异步重载时间线（单次网络失败隔离，不终止监听）
+        // 切会话 / 切节点 → collectLatest 立即中断旧远端在途拉窗；跨节点时先清场旧节点缓存与在飞叠加态。
         scope.launch {
-            selection.selectedSessionId.collect { sid ->
-                try {
-                    sessions.switchSession(sid, mainChat = scopedSessionId == null)
-                } catch (cancel: CancellationException) {
-                    throw cancel
-                } catch (error: Throwable) {
-                    MineLog.w("ChatGenerationHost", "切换会话重载失败", error)
-                    _errorEvents.tryEmit(error.message ?: "加载会话失败")
+            var lastGeneration = selection.backendGeneration.value
+            combine(selection.backendGeneration, selection.selectedSessionId) { gen, sid -> gen to sid }
+                .distinctUntilChanged()
+                .collectLatest { (gen, sid) ->
+                    if (gen != lastGeneration) {
+                        lastGeneration = gen
+                        writer.clearAll()
+                        sessions.resetForBackendSwitch()
+                    }
+                    try {
+                        sessions.switchSession(sid, mainChat = scopedSessionId == null)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (error: Throwable) {
+                        MineLog.w("ChatGenerationHost", "切换会话重载失败", error)
+                        _errorEvents.tryEmit(error.message ?: "加载会话失败")
+                    }
                 }
-            }
         }
         // 换肤快照仓文件数帽清扫（快照层，一次）：按 mtime 保最新 16 个会话文件；孤儿（会话已删/清库）由帽挤出
         scope.launch { skinSnapshots.sweep() }
@@ -192,7 +212,9 @@ internal class ChatGenerationHost(
                             runCatching {
                                 val prefs = settingsRepo.preferenceSettingsSnapshot()
                                 if (prefs.markdown) finalMarkdown.complete(update.sessionId, replyId, update.parts, prefs.latex)
-                                notifier.notifyDone(update.sessionId, update.parts)
+                                if (!prefs.liveUpdateNotification) {
+                                    notifier.notifyDone(update.sessionId, update.parts)
+                                }
                             }
                         }
                     } else if (update.reconcileIdle && !commands.busy(update.sessionId)) {
@@ -210,9 +232,12 @@ internal class ChatGenerationHost(
             if (id.isNullOrBlank()) flowOf(null) else sessionRepo.observeById(id)
         }
         combine(currentSession, selection.currentModelId, selection.currentAssistantId) { session, selected, _ ->
-            session?.modelId to selected
-        }.collect { (sessionModel, selected) ->
-            if (!sessionModel.isNullOrBlank() && sessionModel != selected) selection.selectModel(sessionModel)
+            session to selected
+        }.collect { (session, selected) ->
+            if (session != null) {
+                val target = session.modelId.orEmpty()
+                if (target != selected) selection.selectModel(target)
+            }
             greetings.refreshForNewChat()
         }
     }

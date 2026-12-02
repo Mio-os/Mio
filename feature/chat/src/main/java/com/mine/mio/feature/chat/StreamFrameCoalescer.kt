@@ -64,6 +64,12 @@ internal class StreamFrameCoalescer(
         pending.remove(key)
         scheduled.remove(key)
     }
+
+    // 切节点全量清场：丢弃旧节点的全部待补发帧
+    fun clearAll() {
+        pending.clear()
+        scheduled.clear()
+    }
 }
 
 // 合并窗口宽度（约一帧 @60Hz）

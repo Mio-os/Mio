@@ -1,5 +1,11 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.attachment.AttachmentPaths
+import com.mine.mio.core.domain.attachment.ImageBytes
+import com.mine.mio.core.domain.repository.AttachmentRepository
+import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
+import com.mine.mio.core.domain.repository.MediaRepository
+import com.mine.mio.core.domain.session.ActiveBackgroundRun
 import com.mine.mio.core.domain.session.AgentCommands
 import com.mine.mio.core.domain.session.AgentDisplayEvent
 import com.mine.mio.core.domain.session.AgentInteractions
@@ -32,6 +38,7 @@ import com.mine.mio.core.model.SessionPermission
 import com.mine.mio.core.model.SessionPermissionState
 import com.mine.mio.core.model.SessionTimeline
 import com.mine.mio.core.model.TodoItem
+import com.mine.mio.core.server.api.ActiveBackgroundRunDto
 import com.mine.mio.core.server.api.ApprovalResolveDto
 import com.mine.mio.core.server.api.BoolResponseDto
 import com.mine.mio.core.server.api.ChooseModelDto
@@ -64,27 +71,63 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 
-internal class RemoteSessionSendCommands(private val client: RemoteHttpClient) : SessionSendCommands {
+// 远端发送前将手机本地 file:// 待发图片自动上传至目标节点图库并改写为 mio-image:// 引用，
+// 消除手机私有路径泄漏到 Server 的问题；发送成功后同步清理 image_draft 临时草稿文件。
+private suspend fun uploadLocalDraftImages(
+    parts: List<ChatMessagePart>,
+    media: MediaRepository?,
+): Pair<List<ChatMessagePart>, List<java.io.File>> {
+    if (media == null) return parts to emptyList()
+    val draftsToClean = ArrayList<java.io.File>()
+    val rewritten = parts.map { part ->
+        if (part !is ChatMessagePart.Image || part.url.startsWith(LibraryImageReferencePrefix)) return@map part
+        val localPath = AttachmentPaths.localPathOf(part.url) ?: return@map part
+        val file = java.io.File(localPath)
+        if (!file.isFile || file.length() <= 0L) return@map part
+        val cleanName = file.name.takeUnless { it.startsWith("camera_") }
+            ?.substringAfter('_', file.name)
+            ?.ifBlank { file.name }
+            ?: file.name
+        val ref = media.importImage(
+            ImageBytes { out -> file.inputStream().use { it.copyTo(out) } },
+            cleanName,
+        )
+        if (file.parentFile?.name == AttachmentRepository.ImageDraftDirName) {
+            draftsToClean += file
+        }
+        part.copy(url = ref)
+    }
+    return rewritten to draftsToClean
+}
+
+internal class RemoteSessionSendCommands(
+    private val client: RemoteHttpClient,
+    private val media: MediaRepository? = null,
+) : SessionSendCommands {
     override suspend fun create(input: NewChat): ChatSession =
         client.post("/sessions/new", NewChatDto(input.assistantId, input.modelId, input.workspace))
 
     override suspend fun send(input: SendChat): SendChatResult {
+        val (parts, drafts) = uploadLocalDraftImages(input.parts, media)
         val resp: SendChatResponseDto = client.post(
             "/sessions/send",
             SendChatDto(
                 sessionId = input.sessionId,
                 newChat = NewChatDto(input.newChat.assistantId, input.newChat.modelId, input.newChat.workspace),
-                parts = input.parts,
+                parts = parts,
                 requestId = input.requestId,
                 greeting = input.greeting?.let { GreetingPreviewDto(it.texts, it.selectedIndex) },
             ),
         )
         return if (resp.accepted) {
+            drafts.forEach { runCatching { it.delete() } }
             SendChatResult.Accepted(resp.sessionId, resp.runId, resp.queued)
         } else {
             SendChatResult.Rejected(resp.message ?: "Rejected by remote server")
@@ -102,9 +145,17 @@ internal class RemoteAgentCommands(
     private val client: RemoteHttpClient,
     private val scope: CoroutineScope,
     private val hub: RemoteSessionHub,
+    private val media: MediaRepository? = null,
 ) : AgentCommands {
-    override suspend fun submitExternal(sessionId: String, parts: List<ChatMessagePart>): String =
-        client.post<SubmitExternalDto, RunIdResponseDto>("/sessions/${enc(sessionId)}/submit", SubmitExternalDto(parts)).runId
+    override suspend fun submitExternal(sessionId: String, parts: List<ChatMessagePart>): String {
+        val (uploaded, drafts) = uploadLocalDraftImages(parts, media)
+        return client.post<SubmitExternalDto, RunIdResponseDto>(
+            "/sessions/${enc(sessionId)}/submit",
+            SubmitExternalDto(uploaded),
+        ).runId.also {
+            drafts.forEach { runCatching { it.delete() } }
+        }
+    }
 
     override suspend fun submitCard(sessionId: String, text: String) {
         client.post<SubmitCardDto, BoolResponseDto>("/sessions/${enc(sessionId)}/submit-card", SubmitCardDto(text))
@@ -239,9 +290,26 @@ internal class RemoteAgentQueries(private val client: RemoteHttpClient) : AgentQ
 }
 
 internal class RemoteAgentPresentation(
+    private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
     private val hub: RemoteSessionHub,
+    scope: CoroutineScope,
 ) : AgentPresentation {
+    internal val activeAutomationRunsFlow: RemoteCachedFlow<List<ActiveBackgroundRun>> =
+        remoteObservedFlow(stream, InvalidateScopes.ACTIVE_AUTOMATIONS, InvalidateScopes.AUTOMATIONS) {
+            client.get<List<ActiveBackgroundRunDto>>("/runs/active-automations").map { dto ->
+                ActiveBackgroundRun(
+                    runId = dto.runId,
+                    sessionId = dto.sessionId,
+                    title = dto.title,
+                    startedAt = dto.startedAt,
+                )
+            }
+        }
+
+    override val activeAutomationRuns: StateFlow<List<ActiveBackgroundRun>> =
+        activeAutomationRunsFlow.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
     override val events: Flow<AgentDisplayEvent> = stream.events.mapNotNull { env ->
         when (val ev = env.event) {
             is ServerEvent.DisplayStarted -> AgentDisplayEvent.Started(ev.sessionId, ev.replyId)

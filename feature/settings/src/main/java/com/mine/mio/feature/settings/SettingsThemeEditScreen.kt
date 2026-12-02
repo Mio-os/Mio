@@ -116,7 +116,7 @@ private fun ColumnScope.ThemePalettePageContent(
         ),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
-        item("name") {
+        item(key = "name", contentType = "name-field") {
             EditorTextField(
                 label = stringResource(R.string.settings_theme_name),
                 value = draft.name,
@@ -126,10 +126,10 @@ private fun ColumnScope.ThemePalettePageContent(
             )
         }
         state.error?.let {
-            item("error") { Text(stringResource(it.message), color = MaterialTheme.textColors.danger) }
+            item(key = "error", contentType = "error-text") { Text(stringResource(it.message), color = MaterialTheme.textColors.danger) }
         }
-        item("preview") { ThemeEditorPreview(scheme) }
-        items(themePaletteGroups, key = { it.title }) { group ->
+        item(key = "preview", contentType = "preview") { ThemeEditorPreview(scheme) }
+        items(themePaletteGroups, key = { it.title }, contentType = { "palette-group" }) { group ->
             ThemePaletteGrid(group, colors = colors, onColorOpen = onColorOpen)
         }
     }

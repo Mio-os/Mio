@@ -1,30 +1,33 @@
 package com.mine.mio.feature.pets.inapp
 
 import android.annotation.SuppressLint
+import android.os.Handler
+import android.os.Looper
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.ViewConfiguration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.mine.mio.core.designsystem.theme.MioTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.feature.pets.component.PetRunBadge
-import com.mine.mio.feature.pets.model.PetHostTextureView
+import com.mine.mio.feature.pets.engine.PetSpriteView
 import com.mine.mio.feature.pets.overlay.PetAnchor
 import com.mine.mio.feature.pets.overlay.PetBadgeState
 import com.mine.mio.feature.pets.overlay.petStatusPosition
-import com.mine.mio.feature.pets.runtime.PetHostMode
 import com.mine.mio.feature.pets.runtime.PetRuntime
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @SuppressLint("ClickableViewAccessibility")
@@ -36,19 +39,20 @@ internal fun InAppPetSurface(
     widthPx: Int,
     heightPx: Int,
     origin: IntOffset,
-    onViewBound: (PetHostTextureView) -> Unit,
     onDragStart: () -> Unit,
     onTapPet: () -> Unit,
+    onLongPressPet: () -> Unit,
 ) {
     val density = LocalDensity.current
     val widthDp = with(density) { widthPx.toDp() }
     val heightDp = with(density) { heightPx.toDp() }
-    val hitSlopPx = with(density) { HitSlop.toPx() }
-    val dragState = remember { InAppDragState() }.apply {
+    val frameState by runtime.packSession.frameState.collectAsStateWithLifecycle()
+    val gesture = remember { PetTouchHandler(runtime) }.apply {
         this.windowX = windowX
         this.windowY = windowY
         this.onDragStart = onDragStart
         this.onTapPet = onTapPet
+        this.onLongPressPet = onLongPressPet
     }
 
     AndroidView(
@@ -57,30 +61,32 @@ internal fun InAppPetSurface(
             .size(widthDp, heightDp),
         factory = { context ->
             val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-            PetHostTextureView(
-                context = context,
-                session = runtime.glSession,
-                onFirstFrame = { runtime.onHostFirstFrame(PetHostMode.InApp) },
-                onError = { runtime.onHostRenderError() },
-            ).apply {
-                contentDescription = "桌宠快捷菜单"
+            PetSpriteView(context).apply {
+                contentDescription = "桌宠"
                 setOnTouchListener { v, event ->
-                    handlePetTouch(v as PetHostTextureView, event, hitSlopPx, touchSlop, dragState, runtime)
+                    gesture.onTouch(v as PetSpriteView, event, touchSlop)
                 }
-                onViewBound(this)
             }
         },
-        update = { onViewBound(it) },
+        update = { view -> view.updateFrame(frameState) },
     )
 }
 
 @Composable
-internal fun InAppStatusBadge(anchor: PetAnchor, origin: IntOffset, state: PetBadgeState) {
-    if (state.label == null && !state.unread) return
+internal fun InAppStatusBadge(
+    anchor: PetAnchor,
+    origin: IntOffset,
+    state: PetBadgeState,
+    onClickBubble: () -> Unit,
+) {
+    if (state.bubbleText == null && state.label == null && !state.unread) return
     val density = LocalDensity.current
     val fontScale = LocalConfiguration.current.fontScale.coerceAtLeast(1f)
+    val isBubble = state.bubbleText != null
+    val widthDp = if (isBubble) BubbleWidth else BadgeWidth
+    val heightDp = if (isBubble) BubbleHeight else BadgeHeight
     val sizePx = with(density) {
-        IntSize((BadgeWidth * fontScale).roundToPx(), (BadgeHeight * fontScale).roundToPx())
+        IntSize((widthDp * fontScale).roundToPx(), (heightDp * fontScale).roundToPx())
     }
     val gapPx = with(density) { BadgeGap.roundToPx() }
     val rect = remember(anchor, sizePx, gapPx) { petStatusPosition(anchor, sizePx, gapPx) }
@@ -89,73 +95,116 @@ internal fun InAppStatusBadge(anchor: PetAnchor, origin: IntOffset, state: PetBa
             .offset { IntOffset(rect.left - origin.x, rect.top - origin.y) }
             .size(with(density) { rect.width.toDp() }, with(density) { rect.height.toDp() }),
     ) {
-        PetRunBadge(state.label, state.unread)
+        PetRunBadge(state, onClickBubble)
     }
 }
 
-private class InAppDragState {
+internal class PetTouchHandler(private val runtime: PetRuntime) {
+    private val mainHandler = Handler(Looper.getMainLooper())
     var windowX = 0
     var windowY = 0
-    var downRawX = 0f
-    var downRawY = 0f
-    var startX = 0
-    var startY = 0
-    var dragging = false
     var onDragStart: () -> Unit = {}
     var onTapPet: () -> Unit = {}
+    var onLongPressPet: () -> Unit = {}
+
+    private var activeView: PetSpriteView? = null
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var startX = 0
+    private var startY = 0
+    private var downOnBody = false
+    private var dragging = false
+    private var longPressed = false
+    private var velocityTracker: VelocityTracker? = null
+    private val longPressTask = Runnable {
+        if (downOnBody && !dragging) {
+            longPressed = true
+            activeView?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            onLongPressPet()
+        }
+    }
+
+    fun onTouch(view: PetSpriteView, event: MotionEvent, touchSlop: Int): Boolean {
+        return when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                if (!view.isPointOnSprite(event.x, event.y)) return false
+                activeView = view
+                downOnBody = true
+                dragging = false
+                longPressed = false
+                downRawX = event.rawX
+                downRawY = event.rawY
+                startX = windowX
+                startY = windowY
+                velocityTracker?.recycle()
+                velocityTracker = VelocityTracker.obtain().also { it.addMovement(obtainRawEvent(event)) }
+                mainHandler.removeCallbacks(longPressTask)
+                mainHandler.postDelayed(longPressTask, LongPressMenuMs)
+                true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!downOnBody || longPressed) return downOnBody
+                val dx = event.rawX - downRawX
+                val dy = event.rawY - downRawY
+                velocityTracker?.addMovement(obtainRawEvent(event))
+                if (!dragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                    dragging = true
+                    mainHandler.removeCallbacks(longPressTask)
+                    onDragStart()
+                    runtime.onDragStart()
+                }
+                if (dragging) {
+                    velocityTracker?.computeCurrentVelocity(1000)
+                    val vx = velocityTracker?.xVelocity ?: 0f
+                    runtime.onDragMove((startX + dx).roundToInt(), (startY + dy).roundToInt(), vx)
+                }
+                true
+            }
+            MotionEvent.ACTION_UP -> {
+                mainHandler.removeCallbacks(longPressTask)
+                activeView = null
+                if (!downOnBody) return false
+                downOnBody = false
+                if (dragging) {
+                    dragging = false
+                    velocityTracker?.addMovement(obtainRawEvent(event))
+                    velocityTracker?.computeCurrentVelocity(1000)
+                    runtime.onDragEnd(velocityTracker?.xVelocity ?: 0f, velocityTracker?.yVelocity ?: 0f)
+                } else if (!longPressed) {
+                    if (!runtime.onTapPet()) onTapPet()
+                }
+                recycleVelocity()
+                true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                mainHandler.removeCallbacks(longPressTask)
+                activeView = null
+                if (dragging) {
+                    dragging = false
+                    runtime.onDragEnd(0f, 0f)
+                }
+                downOnBody = false
+                longPressed = false
+                recycleVelocity()
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun obtainRawEvent(event: MotionEvent): MotionEvent =
+        MotionEvent.obtain(event).apply { setLocation(event.rawX, event.rawY) }
+
+    private fun recycleVelocity() {
+        velocityTracker?.recycle()
+        velocityTracker = null
+    }
 }
 
-private fun handlePetTouch(
-    view: PetHostTextureView,
-    event: MotionEvent,
-    hitSlopPx: Float,
-    touchSlop: Int,
-    state: InAppDragState,
-    runtime: PetRuntime,
-): Boolean = when (event.actionMasked) {
-    MotionEvent.ACTION_DOWN -> {
-        if (!view.isPointOnPet(event.x, event.y, hitSlopPx)) false
-        else {
-            state.downRawX = event.rawX
-            state.downRawY = event.rawY
-            state.startX = state.windowX
-            state.startY = state.windowY
-            state.dragging = false
-            true
-        }
-    }
-    MotionEvent.ACTION_MOVE -> {
-        val dx = event.rawX - state.downRawX
-        val dy = event.rawY - state.downRawY
-        if (!state.dragging && dx * dx + dy * dy >= touchSlop * touchSlop) {
-            state.dragging = true
-            state.onDragStart()
-        }
-        if (state.dragging) runtime.moveTo(state.startX + dx.roundToInt(), state.startY + dy.roundToInt(), persist = false)
-        true
-    }
-    MotionEvent.ACTION_UP -> {
-        if (state.dragging) {
-            val dx = event.rawX - state.downRawX
-            val dy = event.rawY - state.downRawY
-            runtime.moveTo(state.startX + dx.roundToInt(), state.startY + dy.roundToInt(), persist = true)
-        } else {
-            state.onTapPet()
-        }
-        true
-    }
-    MotionEvent.ACTION_CANCEL -> true
-    else -> false
-}
+private const val LongPressMenuMs = 350L
 
-private val HitSlop = 8.dp
-private val BadgeWidth = 88.dp
-private val BadgeHeight = 30.dp
+private val BadgeWidth = 96.dp
+private val BadgeHeight = 32.dp
+private val BubbleWidth = 216.dp
+private val BubbleHeight = 64.dp
 private val BadgeGap = 6.dp
-
-@Preview
-@Composable
-private fun InAppStatusBadgePreview() {
-    val anchor = PetAnchor(IntRect(100, 200, 280, 420), IntRect(0, 0, 1080, 2200), 2400)
-    MioTheme { InAppStatusBadge(anchor, IntOffset.Zero, PetBadgeState("思考中", false)) }
-}

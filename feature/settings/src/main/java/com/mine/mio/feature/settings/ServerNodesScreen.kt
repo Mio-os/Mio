@@ -163,12 +163,17 @@ internal fun ServerNodesScreenContent(
 
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
             SectionLabel(text = stringResource(R.string.settings_server_node_remote_section))
-            if (uiState.nodes.isEmpty()) {
-                EmptyStateHint(
-                    text = stringResource(R.string.settings_server_nodes_empty),
-                    modifier = Modifier.padding(EmptyHintPadding),
-                )
-            } else {
+            com.mine.mio.core.designsystem.component.LoadableListContent(
+                loaded = uiState.loaded,
+                isEmpty = uiState.nodes.isEmpty(),
+                emptyText = stringResource(R.string.settings_server_nodes_empty),
+                emptyContent = {
+                    EmptyStateHint(
+                        text = stringResource(R.string.settings_server_nodes_empty),
+                        modifier = Modifier.padding(EmptyHintPadding),
+                    )
+                },
+            ) {
                 uiState.nodes.forEach { node ->
                     key(node.id) {
                         val isActive = uiState.activeState.activeNodeId == node.id

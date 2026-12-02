@@ -1,25 +1,28 @@
 package com.mine.mio.feature.pets.runtime
 
-import com.mine.mio.feature.pets.model.PetEnvelope
+import com.mine.mio.core.pets.engine.PetBubbleMessage
+import com.mine.mio.core.pets.engine.PetEdge
+import com.mine.mio.core.pets.engine.PetWindowSize
 
 internal enum class PetHostMode { None, InApp, Overlay }
 
 internal data class PetHostRenderState(
     val active: Boolean = false,
-    val windowFit: PetEnvelope.WindowFit? = null,
+    val windowSize: PetWindowSize? = null,
     val windowX: Int = 0,
     val windowY: Int = 0,
     val inAppMounted: Boolean = false,
     val overlayMounted: Boolean = false,
     val targetHost: PetHostMode = PetHostMode.None,
+    val peekingEdge: PetEdge? = null,
+    val bubble: PetBubbleMessage? = null,
     val revision: Int = 0,
 ) {
-    val modelReady: Boolean get() = windowFit != null
+    val packReady: Boolean get() = windowSize != null
 }
 
 internal data class PetHostTransition(
     val nextState: PetHostRenderState,
-    val handoffTarget: PetHostMode? = null,
     val markRunningNow: Boolean = false,
 )
 
@@ -36,9 +39,7 @@ internal fun resolvePetHost(
 }
 
 /**
- * 纯函数计算双宿主切换后的挂载状态：
- * - InApp ↔ Overlay 切换期间保留旧宿主直到新宿主首帧呈现，消除闪现；
- * - Overlay → InApp 等 MainActivity 拿到窗口焦点后再挂载应用内宿主，防止进场缩放漂移。
+ * 纯函数计算双宿主挂载状态：纯 2D 帧动画零 GL 表面切换开销，可直接精确切换到目标宿主。
  */
 internal fun transitionPetHost(
     current: PetHostRenderState,
@@ -46,7 +47,7 @@ internal fun transitionPetHost(
     active: Boolean,
     windowFocused: Boolean,
 ): PetHostTransition {
-    if (!active || !current.modelReady) {
+    if (!active || !current.packReady) {
         return PetHostTransition(
             current.copy(active = active, targetHost = target, inAppMounted = false, overlayMounted = false),
         )
@@ -56,20 +57,16 @@ internal fun transitionPetHost(
             if (current.overlayMounted && !windowFocused) {
                 PetHostTransition(current.copy(targetHost = target))
             } else {
-                val handingOff = current.overlayMounted
                 PetHostTransition(
-                    nextState = current.copy(active = true, targetHost = target, inAppMounted = true),
-                    handoffTarget = if (handingOff) PetHostMode.InApp else null,
+                    nextState = current.copy(active = true, targetHost = target, inAppMounted = true, overlayMounted = false),
+                    markRunningNow = true,
                 )
             }
         }
-        PetHostMode.Overlay -> {
-            val handingOff = current.inAppMounted
-            PetHostTransition(
-                nextState = current.copy(active = true, targetHost = target, overlayMounted = true),
-                handoffTarget = if (handingOff) PetHostMode.Overlay else null,
-            )
-        }
+        PetHostMode.Overlay -> PetHostTransition(
+            nextState = current.copy(active = true, targetHost = target, inAppMounted = false, overlayMounted = true),
+            markRunningNow = true,
+        )
         PetHostMode.None -> PetHostTransition(
             nextState = current.copy(active = true, targetHost = target, inAppMounted = false, overlayMounted = false),
             markRunningNow = true,

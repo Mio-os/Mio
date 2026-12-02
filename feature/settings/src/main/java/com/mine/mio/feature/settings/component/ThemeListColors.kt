@@ -1,25 +1,11 @@
 package com.mine.mio.feature.settings.component
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 
-private const val SelectedLightnessStep = 0.04f
 private const val SwatchEdgeContrast = 1.25f
 private const val SwatchOutlineAlpha = 0.35f
-
-internal fun selectedThemeCardColor(base: Color, dark: Boolean): Color {
-    val lab = base.convert(ColorSpaces.Oklab)
-    val step = if (dark) SelectedLightnessStep else -SelectedLightnessStep
-    return Color(
-        red = (lab.red + step).coerceIn(0f, 1f),
-        green = lab.green,
-        blue = lab.blue,
-        alpha = lab.alpha,
-        colorSpace = ColorSpaces.Oklab,
-    ).convert(base.colorSpace)
-}
 
 internal data class ThemeSwatchDecoration(val outline: Color?, val check: Color?)
 

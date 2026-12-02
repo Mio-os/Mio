@@ -1,13 +1,19 @@
 package com.mine.mio.feature.pets.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -15,6 +21,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,56 +32,216 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.pets.pack.PetClipId
+import com.mine.mio.feature.pets.overlay.PetBadgeState
 import com.mine.mio.feature.pets.overlay.PetShortcut
 
+internal const val PetActionBarWidthDp = 180
+internal const val PetActionBarHeightDp = 48
+internal const val PetActionBarGapDp = 8
+
 @Composable
-internal fun PetShortcutButton(item: PetShortcut, onClick: () -> Unit) {
-    val (label, icon) = when (item) {
-        PetShortcut.Input -> "输入" to AppIcons.Chat_Edit
-        PetShortcut.Voice -> "语音" to AppIcons.Settings_Voice
-        PetShortcut.Tasks -> "任务" to AppIcons.Chat_Task
-        PetShortcut.Stop -> "停止桌宠" to AppIcons.Close
-    }
-    val emphasis = item == PetShortcut.Input
+internal fun PetActionBar(
+    actionsExpanded: Boolean,
+    onSelect: (PetShortcut) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val scheme = MaterialTheme.colorScheme
     Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier,
         shape = CircleShape,
-        color = if (emphasis) scheme.primary else scheme.surfaceContainerHigh,
-        contentColor = if (emphasis) scheme.onPrimary else scheme.onSurface,
+        color = scheme.surfaceContainerHigh,
+        tonalElevation = ActionBarElevation,
+        shadowElevation = ActionBarElevation,
     ) {
         Row(
-            Modifier.padding(horizontal = Dimens.spacingS),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs, Alignment.CenterHorizontally),
+            modifier = Modifier.padding(ActionBarPadding),
+            horizontalArrangement = Arrangement.spacedBy(ActionBarItemGap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, null, Modifier.size(ShortcutIconSize))
-            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            PetShortcut.entries.forEach { item ->
+                PetActionBarButton(
+                    item = item,
+                    highlighted = item == PetShortcut.Actions && actionsExpanded,
+                    onClick = { onSelect(item) },
+                )
+            }
         }
     }
 }
 
 @Composable
-internal fun PetRunBadge(label: String?, unread: Boolean) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        if (label != null) {
-            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Text(label, Modifier.padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingXs),
-                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun PetActionBarButton(
+    item: PetShortcut,
+    highlighted: Boolean,
+    onClick: () -> Unit,
+) {
+    val (description, icon) = when (item) {
+        PetShortcut.Input -> "输入" to AppIcons.Chat_Edit
+        PetShortcut.Voice -> "语音" to AppIcons.Settings_Voice
+        PetShortcut.Actions -> "动作" to AppIcons.Home_Pets
+        PetShortcut.Stop -> "停止桌宠" to AppIcons.Close
+    }
+    val scheme = MaterialTheme.colorScheme
+    val container = when {
+        item == PetShortcut.Input -> scheme.primary
+        highlighted -> scheme.primaryContainer
+        else -> Color.Transparent
+    }
+    val content = when {
+        item == PetShortcut.Input -> scheme.onPrimary
+        highlighted -> scheme.onPrimaryContainer
+        else -> scheme.onSurface
+    }
+    Box(
+        modifier = Modifier
+            .size(ActionBarButtonSize)
+            .clip(CircleShape)
+            .background(container)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(ActionBarIconSize))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PetClipStrip(
+    clips: List<PetClipId>,
+    onSelectClip: (PetClipId) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(ClipStripCorner),
+        color = scheme.surfaceContainerHigh,
+        tonalElevation = ActionBarElevation,
+        shadowElevation = ActionBarElevation,
+    ) {
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+        ) {
+            clips.forEach { clip ->
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(scheme.surfaceContainerHighest)
+                        .clickable(role = Role.Button, onClick = { onSelectClip(clip) })
+                        .padding(horizontal = ClipChipPaddingH, vertical = ClipChipPaddingV),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = clip.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = scheme.onSurface,
+                    )
+                }
             }
-        } else if (unread) {
-            Box(Modifier.size(StatusDotSize).background(MaterialTheme.colorScheme.primary, CircleShape)
-                .semantics { contentDescription = "任务有新结果" })
         }
     }
 }
 
-private val ShortcutIconSize = 18.dp
+@Composable
+internal fun PetRunBadge(state: PetBadgeState, onClickBubble: () -> Unit = {}) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        val bubble = state.bubbleText
+        when {
+            bubble != null -> {
+                if (state.bubbleClickable) {
+                    Surface(
+                        onClick = onClickBubble,
+                        shape = RoundedCornerShape(BubbleCorner),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = BubbleElevation,
+                        shadowElevation = BubbleElevation,
+                    ) {
+                        Text(
+                            text = bubble,
+                            modifier = Modifier.padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(BubbleCorner),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        tonalElevation = BubbleElevation,
+                        shadowElevation = BubbleElevation,
+                    ) {
+                        Text(
+                            text = bubble,
+                            modifier = Modifier.padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            state.label != null -> {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Text(
+                        state.label,
+                        Modifier.padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingXs),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            state.unread -> {
+                Box(
+                    Modifier
+                        .size(StatusDotSize)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .semantics { contentDescription = "任务有新结果" },
+                )
+            }
+        }
+    }
+}
+
+private val ActionBarPadding = 4.dp
+private val ActionBarItemGap = 4.dp
+private val ActionBarButtonSize = 40.dp
+private val ActionBarIconSize = 18.dp
+private val ActionBarElevation = 4.dp
+private val ClipStripCorner = 18.dp
+private val ClipChipPaddingH = 12.dp
+private val ClipChipPaddingV = 6.dp
 private val StatusDotSize = 8.dp
+private val BubbleCorner = 16.dp
+private val BubbleElevation = 3.dp
 
 @Preview
 @Composable
-private fun PetShortcutPreview() {
-    MioTheme { Box(Modifier.size(112.dp, 48.dp)) { PetShortcutButton(PetShortcut.Input) {} } }
+private fun PetActionBarPreview() {
+    MioTheme {
+        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS), modifier = Modifier.padding(Dimens.spacingS)) {
+            PetActionBar(actionsExpanded = true, onSelect = {})
+            PetClipStrip(
+                clips = listOf(PetClipId.Idle, PetClipId.Walk, PetClipId.Poke, PetClipId.Done),
+                onSelectClip = {},
+            )
+        }
+    }
+}
+
+@Preview
+@Composable
+private fun PetBubblePreview() {
+    MioTheme {
+        Box(Modifier.size(200.dp, 60.dp)) {
+            PetRunBadge(PetBadgeState(bubbleText = "搞定啦！结果已整理好，点击查看。", bubbleClickable = true))
+        }
+    }
 }

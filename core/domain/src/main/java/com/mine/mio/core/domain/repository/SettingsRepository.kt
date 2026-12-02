@@ -43,6 +43,9 @@ interface SettingsRepository {
     // 字体设置（字体组选中 id）的持久化数据流
     val fontSettings: Flow<FontSettings>
 
+    // 首帧用字体快照（同步读落盘镜像，供聊天页首帧 LocalBodyFonts initialValue，避免自定义字体次帧重排闪烁）
+    fun fontSettingsSnapshot(): FontSettings = FontSettings()
+
     // 崩溃常开日志开关的持久化数据流（开启后启动即录 logcat，崩溃自动留档）
     val crashAutoLogEnabled: Flow<Boolean>
 
@@ -102,6 +105,9 @@ interface SettingsRepository {
 
     // 设置「启动时回到原会话」开关（默认开）
     suspend fun setRestoreLastSession(enabled: Boolean)
+
+    // 设置「后台流体云实时通知」开关（默认开）
+    suspend fun setLiveUpdateNotification(enabled: Boolean) = Unit
 
     // 设置显示用户头像开关
     suspend fun setUserAvatar(enabled: Boolean)

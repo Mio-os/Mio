@@ -44,5 +44,4 @@
     <string name="memory_extract_model_follow">跟随聊天模型</string>
     <string name="memory_extract_preset">提取预设</string>
     <string name="memory_extract_preset_none">未选择</string>
-    <string name="memory_extract_empty">暂无</string>
 </resources>

@@ -5,6 +5,7 @@ import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.ServerInfoResponse
 import com.mine.mio.core.server.api.ServerProtocol
 import com.mine.mio.core.server.routes.installAssetRoutes
+import com.mine.mio.core.server.routes.installAssistantAssetRoutes
 import com.mine.mio.core.server.routes.installCoreRoutes
 import com.mine.mio.core.server.routes.installFileRoutes
 import com.mine.mio.core.server.routes.installKnowledgeAndMemoryRoutes
@@ -12,6 +13,7 @@ import com.mine.mio.core.server.routes.installMediaRoutes
 import com.mine.mio.core.server.routes.installOpsAndPluginRoutes
 import com.mine.mio.core.server.routes.installPlatformRoutes
 import com.mine.mio.core.server.routes.installRuntimeRoutes
+import com.mine.mio.core.server.routes.installRuntimeSyncRoutes
 import com.mine.mio.core.server.routes.installVoiceAndCreationRoutes
 import com.mine.mio.core.server.routes.installWorkEnvRoutes
 import io.ktor.serialization.kotlinx.json.json
@@ -81,6 +83,46 @@ fun Application.installMioServer(
             }
         }
     }
+    services.backgroundJobs?.let { center ->
+        bridgeScope.launch {
+            center.jobs.drop(1).distinctUntilChanged().collect {
+                eventBus.invalidate(InvalidateScopes.BACKGROUND_JOBS)
+            }
+        }
+    }
+    services.agentPresentation?.let { presentation ->
+        bridgeScope.launch {
+            presentation.activeAutomationRuns.drop(1).distinctUntilChanged().collect {
+                eventBus.invalidate(InvalidateScopes.ACTIVE_AUTOMATIONS)
+            }
+        }
+    }
+    services.userProfile?.let { profileRepo ->
+        bridgeScope.launch {
+            profileRepo.userProfile.drop(1).distinctUntilChanged().collect {
+                eventBus.invalidate(InvalidateScopes.USER_PROFILE)
+            }
+        }
+    }
+    services.mcpToolRegistry?.let { reg ->
+        bridgeScope.launch {
+            reg.connectionStates.drop(1).distinctUntilChanged().collect {
+                eventBus.invalidate(InvalidateScopes.MCP_RUNTIME)
+            }
+        }
+        bridgeScope.launch {
+            reg.serverStatuses.drop(1).distinctUntilChanged().collect {
+                eventBus.invalidate(InvalidateScopes.MCP_RUNTIME)
+            }
+        }
+    }
+    services.mcpOAuth?.let { oauth ->
+        bridgeScope.launch {
+            oauth.authorizedServerIds.drop(1).distinctUntilChanged().collect {
+                eventBus.invalidate(InvalidateScopes.MCP_RUNTIME)
+            }
+        }
+    }
     monitor.subscribe(ApplicationStopped) {
         sessionBridge.close()
         eventBus.close()
@@ -113,7 +155,9 @@ fun Application.installMioServer(
                 )
             }
             installCoreRoutes(services, eventBus, sessionBridge)
+            installAssistantAssetRoutes(services)
             installRuntimeRoutes(services, eventBus, sessionBridge)
+            installRuntimeSyncRoutes(services, eventBus)
             installWorkEnvRoutes(services, eventBus)
             installKnowledgeAndMemoryRoutes(services, eventBus)
             installAssetRoutes(services, eventBus)

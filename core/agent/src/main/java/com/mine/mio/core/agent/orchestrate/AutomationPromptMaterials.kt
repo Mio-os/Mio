@@ -3,8 +3,18 @@ package com.mine.mio.core.agent.orchestrate
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.Modality
+import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.PromptImage
 import com.mine.mio.core.model.PromptMessage
+
+internal fun List<ChatMessagePart>.adaptMaterialsForModel(model: ModelInfo): List<ChatMessagePart> = map { part ->
+    when {
+        part is ChatMessagePart.Image && Modality.IMAGE !in model.inputModalities -> ChatMessagePart.Text("图片：${part.url}")
+        part is ChatMessagePart.Deliverable -> ChatMessagePart.Text("交付文件：${part.description} ${part.path}")
+        else -> part
+    }
+}
 
 internal fun List<ChatMessagePart>.overrideInputText(text: String?): List<ChatMessagePart> {
     if (text == null || isEmpty()) return this

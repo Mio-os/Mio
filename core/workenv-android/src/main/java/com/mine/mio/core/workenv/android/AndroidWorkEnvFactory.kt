@@ -3,10 +3,13 @@ package com.mine.mio.core.workenv.android
 import android.content.Context
 import android.os.Build
 import android.system.Os
+import com.mine.mio.core.domain.workenv.AdbShellExecutor
 import com.mine.mio.core.model.WorkEnvKind
 import com.mine.mio.core.workenv.WorkEnvEngine
+import com.mine.mio.core.workenv.env.HostPrivilegeGateway
 import com.mine.mio.core.workenv.env.HostStorageGateway
 import com.mine.mio.core.workenv.env.PlatformWorkEnvProfile
+import com.mine.mio.core.workenv.env.ShellBackend
 import com.mine.mio.core.workenv.probe.BinaryLocator
 import java.io.File
 
@@ -24,11 +27,19 @@ object AndroidWorkEnvFactory {
 
     private const val BASE_DIR_NAME = "workenv"
 
-    fun create(context: Context): WorkEnvEngine {
+    fun create(
+        context: Context,
+        adbExecutor: AdbShellExecutor? = null,
+        rootBackend: RootShellBackend = RootShellBackend(),
+        privilegeGateway: HostPrivilegeGateway? = null,
+    ): WorkEnvEngine {
         val appContext = context.applicationContext
         val nativeLibDir = File(appContext.applicationInfo.nativeLibraryDir)
         val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
         val storageGateway = AndroidHostStorageGateway(appContext)
+        val adbBackend: ShellBackend? = adbExecutor?.let { AdbShellBackend(it) }
+        val resolvedGateway = privilegeGateway ?: AndroidPrivilegeManager(appContext, rootBackend, adbExecutor)
+        val fileBridge = AndroidPrivilegedFileBridge(resolvedGateway, rootBackend, adbExecutor)
         return WorkEnvEngine(
             baseDir = File(appContext.filesDir, BASE_DIR_NAME),
             nativeLibraryDir = nativeLibDir,
@@ -39,6 +50,10 @@ object AndroidWorkEnvFactory {
             jobsDir = File(appContext.filesDir, "jobs"),
             binaryLocator = BinaryLocator(nativeLibDir),
             storageGateway = storageGateway,
+            adbShellBackendOverride = adbBackend,
+            rootShellBackendOverride = rootBackend,
+            privilegeGateway = resolvedGateway,
+            privilegedFileBridge = fileBridge,
             preferContainerWhenAvailable = false,
             platformProfile = PlatformWorkEnvProfile(
                 osName = "Android",

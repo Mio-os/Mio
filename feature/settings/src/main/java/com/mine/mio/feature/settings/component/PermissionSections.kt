@@ -2,7 +2,9 @@ package com.mine.mio.feature.settings.component
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,12 +18,15 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.CardGroupScope
+import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.repository.MobileAdbState
 import com.mine.mio.core.domain.repository.SystemPermissionSnapshot
+import com.mine.mio.core.model.AndroidPrivilegeStatus
+import com.mine.mio.core.model.AndroidPrivilegeTier
 import com.mine.mio.feature.settings.PermissionsUiState
 import com.mine.mio.feature.settings.R
 
@@ -32,6 +37,7 @@ private val TrailingChevronSize = 18.dp
 internal fun KeepAlivePermissionsGroup(
     snapshot: SystemPermissionSnapshot,
     onNotificationClick: () -> Unit,
+    onPromotedNotificationClick: () -> Unit,
     onBatteryOptimizationClick: () -> Unit,
     onAutoStartClick: () -> Unit,
     onAssociatedStartClick: () -> Unit,
@@ -50,6 +56,16 @@ internal fun KeepAlivePermissionsGroup(
             deniedRes = R.string.permissions_state_not_allowed,
             onClick = onNotificationClick,
         )
+        if (snapshot.promotedNotificationSupported) {
+            permissionBooleanItem(
+                titleRes = R.string.permissions_promoted_notification,
+                descRes = R.string.permissions_promoted_notification_desc,
+                granted = snapshot.promotedNotificationAllowed,
+                grantedRes = R.string.permissions_state_allowed,
+                deniedRes = R.string.permissions_state_not_allowed,
+                onClick = onPromotedNotificationClick,
+            )
+        }
         permissionBooleanItem(
             titleRes = R.string.permissions_battery,
             descRes = R.string.permissions_battery_desc,
@@ -101,13 +117,16 @@ internal fun WindowStoragePermissionsGroup(
     }
 }
 
-// 设备操控与 ADB 分区：无障碍 / 屏幕截图（MediaProjection）/ ADB（Shizuku）。
+// 设备操控与特权分区：无障碍 / 屏幕截图 / ADB（Shizuku）/ Root（su）及三档权限策略。
 @Composable
 internal fun DeviceControlPermissionsGroup(
     uiState: PermissionsUiState,
     onAccessibilityClick: () -> Unit,
     onCaptureClick: () -> Unit,
     onAdbClick: () -> Unit,
+    onRootClick: () -> Unit,
+    onSelectPrivilegeTier: (AndroidPrivilegeTier) -> Unit,
+    onSelectDefaultTrack: (AndroidPrivilegeTier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val (adbLabelRes, adbColor) = adbStatusPresentation(uiState.adbState)
@@ -116,6 +135,9 @@ internal fun DeviceControlPermissionsGroup(
     } else {
         R.string.permissions_adb_desc
     }
+    val (rootLabel, rootColor) = rootStatusPresentation(uiState.privilegeStatus, uiState.probingRoot)
+    val tierOptions = AndroidPrivilegeTier.entries
+    val privilegeStatus = uiState.privilegeStatus
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.permissions_section_device)) }) {
         permissionBooleanItem(
             titleRes = R.string.permissions_accessibility,
@@ -140,6 +162,43 @@ internal fun DeviceControlPermissionsGroup(
             statusColor = adbColor,
             onClick = onAdbClick,
         )
+        if (uiState.privilegeSupported) {
+            item(
+                onClick = if (uiState.probingRoot) null else onRootClick,
+                headlineContent = { Text(stringResource(R.string.permissions_root)) },
+                supportingContent = { Text(stringResource(R.string.permissions_root_desc)) },
+                trailingContent = { PermissionStatusTrailing(label = rootLabel, color = rootColor) },
+            )
+            item(
+                headlineContent = { Text(stringResource(R.string.permissions_privilege_tier)) },
+                supportingContent = {
+                    Column(modifier = Modifier.padding(top = Dimens.spacingS)) {
+                        SegmentedChoiceRow(
+                            options = tierOptions,
+                            selected = privilegeStatus.configuredTier,
+                            onSelect = onSelectPrivilegeTier,
+                            label = { privilegeTierLabel(it) },
+                        )
+                    }
+                },
+            )
+            if (privilegeStatus.configuredTier != AndroidPrivilegeTier.STANDARD) {
+                item(
+                    headlineContent = { Text(stringResource(R.string.permissions_privilege_default_track)) },
+                    supportingContent = {
+                        Column(modifier = Modifier.padding(top = Dimens.spacingS)) {
+                            SegmentedChoiceRow(
+                                options = tierOptions,
+                                selected = privilegeStatus.defaultShellTrack.coerceAtMost(privilegeStatus.configuredTier),
+                                onSelect = onSelectDefaultTrack,
+                                selectable = { it.ordinal <= privilegeStatus.configuredTier.ordinal },
+                                label = { defaultTrackLabel(it) },
+                            )
+                        }
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -185,6 +244,31 @@ private fun adbStatusPresentation(state: MobileAdbState): Pair<Int, Color> = whe
     MobileAdbState.READY -> R.string.permissions_state_granted to MaterialTheme.textColors.success
     MobileAdbState.UNAUTHORIZED -> R.string.permissions_state_denied to MaterialTheme.textColors.warning
     MobileAdbState.UNAVAILABLE -> R.string.permissions_state_stopped to MaterialTheme.textColors.danger
+}
+
+@Composable
+private fun rootStatusPresentation(status: AndroidPrivilegeStatus, probing: Boolean): Pair<String, Color> = when {
+    probing -> stringResource(R.string.permissions_state_probing) to MaterialTheme.colorScheme.outline
+    status.rootAvailable -> {
+        val provider = status.rootProvider.ifBlank { "su" }
+        stringResource(R.string.permissions_state_root_granted, provider) to MaterialTheme.textColors.success
+    }
+    status.suDetected -> stringResource(R.string.permissions_state_denied) to MaterialTheme.textColors.warning
+    else -> stringResource(R.string.permissions_state_not_detected) to MaterialTheme.textColors.danger
+}
+
+@Composable
+private fun privilegeTierLabel(tier: AndroidPrivilegeTier): String = when (tier) {
+    AndroidPrivilegeTier.STANDARD -> stringResource(R.string.permissions_privilege_tier_standard)
+    AndroidPrivilegeTier.ADB -> stringResource(R.string.permissions_privilege_tier_adb)
+    AndroidPrivilegeTier.ROOT -> stringResource(R.string.permissions_privilege_tier_root)
+}
+
+@Composable
+private fun defaultTrackLabel(tier: AndroidPrivilegeTier): String = when (tier) {
+    AndroidPrivilegeTier.STANDARD -> stringResource(R.string.permissions_privilege_track_native)
+    AndroidPrivilegeTier.ADB -> stringResource(R.string.permissions_privilege_tier_adb)
+    AndroidPrivilegeTier.ROOT -> stringResource(R.string.permissions_privilege_tier_root)
 }
 
 private fun CardGroupScope.permissionBooleanItem(
@@ -266,12 +350,15 @@ private fun PermissionSectionsPreview() {
         KeepAlivePermissionsGroup(
             snapshot = SystemPermissionSnapshot(
                 notificationAllowed = true,
+                promotedNotificationSupported = true,
+                promotedNotificationAllowed = false,
                 batteryOptimizationIgnored = false,
                 hasAssociatedStart = true,
                 autoStartPathHint = "设置 → 应用 → 应用自启动",
                 associatedStartPathHint = "设置 → 应用 → 关联启动",
             ),
             onNotificationClick = {},
+            onPromotedNotificationClick = {},
             onBatteryOptimizationClick = {},
             onAutoStartClick = {},
             onAssociatedStartClick = {},

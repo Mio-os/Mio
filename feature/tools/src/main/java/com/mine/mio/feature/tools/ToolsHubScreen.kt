@@ -45,6 +45,8 @@ fun ToolsHubScreen(
     // 默认第一位 = 本地工具
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
+    val toolSets by localToolsViewModel.toolSetsFlow.collectAsStateWithLifecycle()
+    val showPluginsTab by localToolsViewModel.showPluginsTab.collectAsStateWithLifecycle()
     val servers by mcpViewModel.servers.collectAsStateWithLifecycle()
     val mcpLoaded by mcpViewModel.loaded.collectAsStateWithLifecycle()
     val connectionStates by mcpViewModel.connectionStates.collectAsStateWithLifecycle()
@@ -60,26 +62,36 @@ fun ToolsHubScreen(
     var pluginDeleteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     LaunchedEffect(Unit) { mcpViewModel.refresh() }
+    LaunchedEffect(showPluginsTab) { if (!showPluginsTab && tab >= 2) tab = 0 }
 
     // 顶栏「+」：MCP 段 = 添加服务；插件段 = 导入二选一（zip / 工作环境）；本地工具段无新建语义
     LaunchedEffect(tab) { if (tab != 1 && tab != 2) showCreate = false }
 
-    SettingsTabsPage(
-        title = stringResource(R.string.tools_hub_title),
-        onBack = onBack,
-        tabs = listOf(
+    val tabs = if (showPluginsTab) {
+        listOf(
             stringResource(R.string.tools_hub_tab_local),
             stringResource(R.string.tools_hub_tab_mcp),
             stringResource(R.string.tools_hub_tab_plugin),
-        ),
-        selectedTab = tab,
+        )
+    } else {
+        listOf(
+            stringResource(R.string.tools_hub_tab_local),
+            stringResource(R.string.tools_hub_tab_mcp),
+        )
+    }
+
+    SettingsTabsPage(
+        title = stringResource(R.string.tools_hub_title),
+        onBack = onBack,
+        tabs = tabs,
+        selectedTab = tab.coerceAtMost(tabs.lastIndex),
         onTabSelect = { tab = it },
         topBarActions = {
             when (tab) {
                 1 -> IconButton(onClick = { showCreate = true }) {
                     Icon(imageVector = AppIcons.Add, contentDescription = stringResource(R.string.tools_mcp_add))
                 }
-                2 -> IconButton(onClick = { showPluginImport = true }) {
+                2 -> if (showPluginsTab) IconButton(onClick = { showPluginImport = true }) {
                     Icon(imageVector = AppIcons.Add, contentDescription = stringResource(R.string.tools_plugin_import))
                 }
             }
@@ -89,7 +101,7 @@ fun ToolsHubScreen(
         Box(modifier = Modifier.fillMaxSize().padding(horizontal = Dimens.pageSideInset)) {
             when (animatedTab) {
                 0 -> LocalToolsContent(
-                    toolSets = localToolsViewModel.toolSets,
+                    toolSets = toolSets,
                     onToolSetClick = onToolSetClick,
                 )
                 1 -> McpServersBody(

@@ -98,7 +98,7 @@ Mio/
 | `core:kernel` | 运行调度壳：提交/排队/取消/observe/运行态落盘恢复，执行体经 TurnExecutor 装配（见 §14） | 认识任何业务端口、碰 Android |
 | `core:flow` | 流程引擎：FlowGraph DAG 链调度（FlowEngine/Validator/Normalizer），节点协作与历史取段经宿主注入接口 | 碰 Android/UI、绕过 FlowGraphValidator 直跑 |
 | `core:audio` | Android 录音、WAV 封装、音频文件解码、ASR/TTS 交互及播放响度。通过域服务复用语音配置与合成。 | 持有界面与 Agent 任务状态 |
-| `core:live2d` | Cubism Android 原生库、Framework 与 alive2d JNI。 | 会话、语音、模型资产与界面状态 |
+| `core:pets-core` | 纯 JVM（`kotlin.jvm` + `java-library`，零 Android/Compose 依赖）桌宠动画包协议与 2D 引擎：`mio-pet-v1` / Codex `pet.json` 自动识别、ZIP 解包、文件仓库、泛型帧模型、2D 物理与三层行为状态机、纯 JVM 帧会话时钟。 | 碰 Android/Bitmap/View/Compose、放 UI |
 | `core:automation` | 自动化引擎（纯 JVM，零 Android）：处理任务启停、触发来源和派发，记录运行结果；系统任务经 TaskRunner 接入 | 碰 Android、放 UI、在编排器内实现任务业务 |
 | `core:plugin` | 插件引擎核心（纯 JVM，零 Android）：`PluginJsEngine` 抽象 + 跨进程 `NodeJsSandboxEngine` + 共享 `PluginJsRpc` 白名单桥 + manifest 解析校验 + `PluginManager` 安装门 + WS 托管 + 插件工具（`ToolSource.PLUGIN`） | 碰 Android、放 UI、绕过权限白名单暴露未授权桥、绕过安装门直写 plugins 目录 |
 | `core:plugin-android` | Android 插件适配壳（`android.library`，依赖 `core:plugin`）：承接 Jetpack `JavaScriptEngine` 跨进程 V8 沙箱（`AndroidJsSandboxEngine`）与真机 `androidTest` | 放 UI、重复实现桥协议与清单校验 |
@@ -168,9 +168,9 @@ core:agent ──→ core:model + core:domain + core:session + core:a2ui （主�
 core:kernel ──→ core:model + core:domain + core:session + core:agent （run 级调度壳：会话串行/跨会话并行/取消/observe；纯 JVM，见 §14）
 core:runtime ──→ core:model + core:domain + core:session + core:agent + core:kernel + core:flow （纯 JVM，无 Android 依赖）
 core:flow ──→ core:model + core:agent （流程引擎：DAG 链调度，节点协作与历史取段经 FlowCollabRunner/FlowHistorySource 宿主注入）
-feature:pets ──→ core:audio + core:live2d （语音与本地 Live2D 渲染；会话和绑定通过 domain 端口）
+feature:pets ──→ core:audio + core:pets-core （语音、纯 JVM 桌宠动画包协议与行为引擎；会话和绑定通过 domain 端口）
+core:pets-core ──→ core:model （纯 JVM 零 Android/Compose 依赖；Android 与桌面 JVM 宿主共用动画包与状态机）
 core:audio ──→ core:model + core:domain （音频设备、语音控制器及播放响度）
-core:live2d ──→ 无内部模块 （Android NDK / CMake + 既有 JNI ABI）
 core:automation ──→ core:model + core:domain （纯 JVM：触发、派发与记录；任务体经 TaskRunner 接口接入）
 core:plugin ──→ core:domain （纯 JVM：NodeJsSandboxEngine + PluginJsRpc + manifest/manager/WS 托管/插件工具；成品 → design/docs/插件宿主API实现.md）
 core:plugin-android ──→ core:plugin （Android 适配壳：AndroidJsSandboxEngine + androidx.javascriptengine + 真机 androidTest）

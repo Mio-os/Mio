@@ -71,9 +71,10 @@ private fun DataDetailsScreenContent(
 ) {
     var confirmClean by remember { mutableStateOf(false) }
     SettingsPage(title = stringResource(R.string.datadetails_title), onBack = onBack) {
-        if (uiState.loading) {
-            DataLoadingIndicator()
-        } else {
+        com.mine.mio.core.designsystem.component.LoadableContent(
+            loaded = !uiState.loading,
+            placeholder = { DataLoadingIndicator() },
+        ) {
             DataDonutSection(stats = uiState.stats)
             DataStatsGroup(
                 uiState = uiState,

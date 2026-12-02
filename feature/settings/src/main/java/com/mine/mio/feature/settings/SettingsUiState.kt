@@ -38,10 +38,17 @@ data class SettingsUiState(
     val haptic: Boolean = false,
     val navButton: Boolean = false,
     val restoreLastSession: Boolean = true,
+    val liveUpdateNotification: Boolean = true,
     val userAvatar: Boolean = false,
     val messageBubble: Boolean = true,
     val assistantHeader: AssistantHeaderDisplay = AssistantHeaderDisplay.Assistant,
     val dateTime: Boolean = true,
     val tokenStats: Boolean = true,
     val httpBody: Boolean = false,
+    // 当前连接节点的动态能力显隐（本机与缺省 capabilities 全开；远端按 Server 宣告能力裁切）
+    val showKnowledge: Boolean = true,
+    val showSkills: Boolean = true,
+    val showMemory: Boolean = true,
+    val showAutomation: Boolean = true,
+    val showWorkEnv: Boolean = true,
 )

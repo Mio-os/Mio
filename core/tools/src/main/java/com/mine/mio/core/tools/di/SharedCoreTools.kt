@@ -85,7 +85,7 @@ fun Scope.buildSharedToolCatalog(
             ),
         )
         addAll(hanimeTools(get(localQualifier), get()))
-        addAll(vercelTools(get(localQualifier), get()))
+        addAll(vercelTools(get(localQualifier), get(localQualifier)))
         addAll(
             videoGenerationTools(
                 get(localQualifier),
@@ -143,7 +143,7 @@ fun Scope.buildSharedToolCatalog(
                 workspaceRootFor = workspaceRootFor,
             ),
         )
-        addAll(backgroundJobTools(get()))
+        addAll(backgroundJobTools(get(localQualifier)))
         add(AskUserTool(get()))
         add(
             PresentTool(
@@ -161,7 +161,7 @@ fun Scope.buildSharedToolCatalog(
         add(ScheduleDeleteTool(get(localQualifier), get(localQualifier)))
         add(
             SearchToolsTool(
-                catalog = lazy { get<ToolCatalog>() },
+                catalog = lazy { get<ToolCatalog>(localQualifier) },
                 mcpServerRepo = get(localQualifier),
                 descriptionRepo = get(localQualifier),
                 revealRegistry = get(),
@@ -173,7 +173,7 @@ fun Scope.buildSharedToolCatalog(
     val webSearch = WebSearchTools(get(localQualifier), get(localQualifier))
     return ToolCatalogImpl(
         localTools = localTools,
-        registry = get(),
+        registry = get(localQualifier),
         mcpServerRepo = get(localQualifier),
         pluginTools = pluginTools,
         configuredTools = webSearch::registered,

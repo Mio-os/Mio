@@ -6,6 +6,8 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
 import com.mine.mio.core.domain.repository.MobileAdbState
+import com.mine.mio.core.domain.workenv.AdbShellExecutor
+import com.mine.mio.core.domain.workenv.AdbShellOutcome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,12 +20,15 @@ import rikka.shizuku.Shizuku
 // uiautomator dump（无障碍树进不去的界面）、am/pm 等。状态三态见 MobileAdbState（domain）。
 // 执行体 = MobileShellService（Shizuku UserService；官方 newProcess 已私有化，UserService 是指定替代）；
 // binder 接上即自动绑定，随 binder 死亡自动重绑（Shizuku 重启后服务会被杀，需重新 bindUserService）。
-class MobileAdb(private val appContext: Context) {
+class MobileAdb(private val appContext: Context) : AdbShellExecutor {
 
     private val _state = MutableStateFlow(MobileAdbState.UNAVAILABLE)
     val state: StateFlow<MobileAdbState> = _state.asStateFlow()
 
-    val ready: Boolean get() = _state.value == MobileAdbState.READY
+    override val ready: Boolean get() = _state.value == MobileAdbState.READY
+
+    override val isRootUid: Boolean
+        get() = ready && runCatching { Shizuku.getUid() == 0 }.getOrDefault(false)
 
     @Volatile
     private var shell: IMobileShellService? = null
@@ -76,23 +81,31 @@ class MobileAdb(private val appContext: Context) {
     }
 
     // shell 执行：经 UserService binder（首次绑定 ~百 ms，未接上等一小会）；未就绪 = 可读错误
-    suspend fun run(command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): AdbResult =
+    suspend fun run(command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): AdbResult {
+        val outcome = exec(command = command, cwd = null, timeoutMs = timeoutMs)
+        return AdbResult(outcome.exitCode, outcome.output)
+    }
+
+    override suspend fun exec(command: String, cwd: String?, timeoutMs: Long): AdbShellOutcome =
         withContext(Dispatchers.IO) {
             if (!ready) {
-                return@withContext AdbResult(FAILED_EXIT, "ADB（Shizuku）未就绪：请安装并启动 Shizuku 后授权")
+                return@withContext AdbShellOutcome(FAILED_EXIT, "ADB（Shizuku）未就绪：请安装并启动 Shizuku 后授权")
             }
             ensureBound()
             val deadline = System.currentTimeMillis() + BIND_WAIT_MS
             while (shell == null && System.currentTimeMillis() < deadline) delay(BIND_POLL_MS)
             val service = shell
-                ?: return@withContext AdbResult(
+                ?: return@withContext AdbShellOutcome(
                     FAILED_EXIT,
                     "ADB 命令服务未接上（Shizuku 会话可能已断开，请重启 Shizuku 后重试）",
                 )
-            val raw = runCatching { service.exec(command, timeoutMs.coerceAtLeast(1_000L).toInt()) }
-                .getOrElse { return@withContext AdbResult(FAILED_EXIT, "ADB 调用失败：${it.message}") }
+            val timeout = timeoutMs.coerceAtLeast(1_000L).toInt()
+            val raw = runCatching {
+                if (cwd.isNullOrBlank()) service.exec(command, timeout) else service.execInDir(command, cwd, timeout)
+            }.getOrElse { return@withContext AdbShellOutcome(FAILED_EXIT, "ADB 调用失败：${it.message}") }
             val exit = raw.removePrefix("exit=").substringBefore('\n').toIntOrNull() ?: FAILED_EXIT
-            AdbResult(exit, raw.substringAfter('\n', ""))
+            val output = raw.substringAfter('\n', "")
+            AdbShellOutcome(exit, output, timedOut = exit == FAILED_EXIT && output.startsWith("[超时 已强杀]"))
         }
 
     private fun ensureBound() {

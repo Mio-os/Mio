@@ -65,11 +65,12 @@ internal fun A2uiCard(
     hazeState: HazeState?,
 ) {
     val streaming = LocalBodyStreaming.current
-    val prepared = androidx.compose.runtime.produceState<PreparedA2ui?>(null, host, ordinal, part.raw) {
-        value = kotlinx.coroutines.withContext(com.mine.mio.core.contentui.ContentPreparationDispatcher) {
-            host.preparation(ordinal).prepare(part.raw)
-        }
-    }.value
+    // 统一 SWR 准备：part.raw 增量更新时持有上一帧有效解析产物，避免卡片被卸载闪回占位行。
+    val prepared = com.mine.mio.core.contentui.rememberStablePrepared<PreparedA2ui>(
+        ownerKey = host to ordinal,
+        part.raw,
+        prepare = { host.preparation(ordinal).prepare(part.raw) },
+    )
     val envelopes = prepared?.result?.envelopes.orEmpty()
     val invalidBody = prepared != null && part.closed && (prepared.result.complete != true || envelopes.isEmpty())
 
@@ -171,7 +172,9 @@ private fun A2uiSurfaceHost(
         }
     }
     val surfaces by host.processor.activeSurfaces.collectAsStateWithLifecycle()
-    val mine = surfaces.filter { host.owner[it.id] == partIndex }
+    val mine by remember(host, partIndex) {
+        androidx.compose.runtime.derivedStateOf { surfaces.filter { host.owner[it.id] == partIndex } }
+    }
     // ⚠ 不限高（用户令 2026-11-12：写多高渲染多高）——List 纵向滚动件的无限高崩溃由
     // A2uiEnvelopeMapper 在映射层把纵向 List 改写为 Column 解决（M2.3），容器不再设界。
     Column(

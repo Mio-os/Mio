@@ -139,7 +139,8 @@ internal fun BubbleParts(
             if (section == null || section == ReadSlice.Head) BubbleVerticalInset()
             val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
             if (slice?.partGap == true) Spacer(Modifier.height(BubbleBlockSpacing))
-            AssistantBlocks(visibleBlocks, config, messageId, flowRun, a2uiHost, a2uiOrdinals, contentDocumentKeys(messageId, renderParts))
+            val docKeys = remember(messageId, renderParts) { contentDocumentKeys(messageId, renderParts) }
+            AssistantBlocks(visibleBlocks, config, messageId, flowRun, a2uiHost, a2uiOrdinals, docKeys)
             if (section == ReadSlice.Head && flowRun != null) {
                 Spacer(Modifier.height(BubbleBlockSpacing))
             }
@@ -193,7 +194,7 @@ private fun AssistantBlocks(
                     ) {
                         when (block) {
                             is MessagePartBlock.ThinkingBlock -> InlineNonBodyContent {
-                                ProcessFoldRow(block.steps, hazeState = config.hazeState)
+                                ProcessFoldRow(block.steps, config = config, hazeState = config.hazeState)
                             }
                             is MessagePartBlock.ContentBlock -> {
                                 val render: @Composable () -> Unit = {

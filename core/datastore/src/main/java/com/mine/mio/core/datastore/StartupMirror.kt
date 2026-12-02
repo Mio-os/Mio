@@ -45,7 +45,7 @@ internal class StartupMirror(private val prefs: SyncMirrorPrefs) {
     )
 
     private companion object {
-        const val FILE_NAME = "startup_mirror"
+        const val FILE_NAME = UI_STARTUP_MIRROR_FILE
         const val KEY_MODEL_ID = "model_id"
         const val KEY_ASSISTANT_ID = "assistant_id"
         const val KEY_SESSION_ID = "session_id"

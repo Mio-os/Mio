@@ -18,7 +18,6 @@ class SessionLifecycle(
     private val automation: AutomationRepository,
     private val todos: TodoListStore,
     private val timeline: RuntimeTimeline,
-    private val stepStore: com.mine.mio.core.agent.orchestrate.InterventionStepStore? = null,
     private val sessionRecorder: SessionRecorder? = null,
     private val onDeleteSession: (String) -> Unit = {},
     private val pipelineRegistry: com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry? = null,
@@ -31,7 +30,6 @@ class SessionLifecycle(
             delete()
             affected.forEach { id -> if (sessions.getById(id) == null) {
                 kernel.forget(id)
-                stepStore?.deleteSession(id)
                 sessionRecorder?.deleteSession(id)
                 onDeleteSession(id)
                 notifyDeleted(id)
@@ -51,7 +49,6 @@ class SessionLifecycle(
                     memory.deleteSessionMemory(id)
                     automation.deleteByAnchor(id)
                     todos.delete(id)
-                    stepStore?.deleteSession(id)
                     sessionRecorder?.deleteSession(id)
                     onDeleteSession(id)
                     notifyDeleted(id)

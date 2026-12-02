@@ -178,17 +178,17 @@ fun PresetBody(
     // true = 页签形态：本件自建滚动 + 悬浮页签条底部避让；独立页由 SettingsPage 骨架滚
     scrollable: Boolean = false,
 ) {
-    if (!uiState.loaded) {
-        com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
-            showSubtitle = false,
-            scrollable = scrollable,
-        )
-    } else if (uiState.presets.isEmpty()) {
-        EmptyStateHint(
-            text = stringResource(R.string.preset_empty),
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
+    com.mine.mio.core.designsystem.component.LoadableListContent(
+        loaded = uiState.loaded,
+        isEmpty = uiState.presets.isEmpty(),
+        emptyText = stringResource(R.string.preset_empty),
+        skeleton = {
+            com.mine.mio.core.designsystem.component.EntityCardSkeletonList(
+                showSubtitle = false,
+                scrollable = scrollable,
+            )
+        },
+    ) {
         // 卡片间距 spacingS（比骨架默认档紧一档）
         Column(
             modifier = Modifier

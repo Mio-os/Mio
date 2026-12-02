@@ -5,15 +5,34 @@ import com.mine.mio.feature.netcapture.RequestBodyState
 import com.mine.mio.feature.netcapture.RequestBodyTab
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class RequestBodyDocumentTest {
-    @Test fun nestedRowsAndDuplicateFieldsKeepIndependentKeys() {
+    @Test fun nestedRowsDefaultExpandedAndSupportCollapsing() {
         val doc = readJsonDocument("""{"a":[{"x":true}],"a":null,"b":[]}""".byteInputStream())
-        assertEquals(listOf(0,1,2,5,6,7,8,9), doc.visibleRows(emptySet()).toList())
-        assertEquals((0..9).toList(), doc.visibleRows(setOf(2)).toList())
+        // 默认以原本格式全部展开
+        assertEquals((0..9).toList(), doc.visibleRows().toList())
+        // 折叠内层对象（index=2..4）
+        assertEquals(listOf(0, 1, 2, 5, 6, 7, 8, 9), doc.visibleRows(setOf(2)).toList())
+        // 折叠根节点（index=0）
         assertEquals(listOf(0), doc.visibleRows(setOf(0)).toList())
+        // 尾逗号按标准 JSON 格式归属前序兄弟的闭合行或值行
+        assertTrue(doc.rows[5].trailingComma)
+        assertTrue(doc.rows[6].trailingComma)
+        assertFalse(doc.rows[8].trailingComma)
+    }
+
+    @Test fun textLineIndexSplitsLinesWithoutLosingContent() {
+        val index = TextLineIndex.build("line1\r\nline2\n\nline4")
+        assertEquals(4, index.lineCount)
+        assertEquals("line1", index.lineAt(0))
+        assertEquals("line2", index.lineAt(1))
+        assertEquals("", index.lineAt(2))
+        assertEquals("line4", index.lineAt(3))
+        assertEquals(0, TextLineIndex.build("").lineCount)
     }
 
     @Test fun chunksKeepUnicodePairsAndTrailingCharacters() {
@@ -30,6 +49,7 @@ class RequestBodyDocumentTest {
             session.select(RequestBodyTab, raw.length.toLong())
             val shown = session.state.first { it is RequestBodyState.Raw } as RequestBodyState.Raw
             assertEquals(raw, shown.text)
+            assertTrue(shown.lines.lineCount >= 1)
         }
     }
 }

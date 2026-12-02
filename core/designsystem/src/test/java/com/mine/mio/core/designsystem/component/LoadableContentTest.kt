@@ -43,7 +43,10 @@ class LoadableContentTest {
         }
         compose.waitForIdle()
 
-        // 1. 冷加载中：必显骨架，绝不闪出「暂无」
+        // 1. 冷加载静默窗内：绝不闪出「暂无」也不闪骨架；超过静默窗后显骨架
+        assertTrue(compose.onAllNodesWithText("暂无").fetchSemanticsNodes().isEmpty())
+        compose.mainClock.advanceTimeBy(DEFAULT_LOADING_GRACE_MILLIS + 50L)
+        compose.waitForIdle()
         compose.onNodeWithTag(LOADABLE_SKELETON_TAG).assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("暂无").fetchSemanticsNodes().isEmpty())
 
@@ -62,6 +65,72 @@ class LoadableContentTest {
         }
         compose.waitForIdle()
         compose.onNodeWithText("暂无").assertIsDisplayed()
+    }
+
+    @Test
+    fun `快加载在静默窗内完成时不闪骨架也不闪暂无，超时慢加载才显骨架`() {
+        var loaded by mutableStateOf(false)
+        var items by mutableStateOf<List<String>>(emptyList())
+
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MioTheme {
+                LoadableListContent(
+                    loaded = loaded,
+                    isEmpty = items.isEmpty(),
+                    emptyText = "暂无",
+                ) {
+                    Text(items.joinToString())
+                }
+            }
+        }
+        compose.mainClock.advanceTimeByFrame()
+
+        // 0ms 与 100ms（静默窗内）：既不闪骨架，也不闪「暂无」
+        assertTrue(compose.onAllNodesWithTag(LOADABLE_SKELETON_TAG).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("暂无").fetchSemanticsNodes().isEmpty())
+        compose.mainClock.advanceTimeBy(100L)
+        assertTrue(compose.onAllNodesWithTag(LOADABLE_SKELETON_TAG).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("暂无").fetchSemanticsNodes().isEmpty())
+
+        // 超过静默窗（>= 150ms）仍未回包：才亮起骨架
+        compose.mainClock.advanceTimeBy(100L)
+        compose.onNodeWithTag(LOADABLE_SKELETON_TAG).assertIsDisplayed()
+
+        // 回包为空：直接切标准空态，骨架消失
+        loaded = true
+        compose.mainClock.advanceTimeByFrame()
+        assertTrue(compose.onAllNodesWithTag(LOADABLE_SKELETON_TAG).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("暂无").assertIsDisplayed()
+    }
+
+    @Test
+    fun `LoadableContent 在静默窗内不闪加载态，超时显占位，就绪后稳态渲染`() {
+        var loaded by mutableStateOf(false)
+
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MioTheme {
+                LoadableContent(loaded = loaded) {
+                    Text("正文内容")
+                }
+            }
+        }
+        compose.mainClock.advanceTimeByFrame()
+
+        // 静默窗内不闪转圈
+        assertTrue(compose.onAllNodesWithTag(LOADABLE_SKELETON_TAG).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodesWithText("正文内容").fetchSemanticsNodes().isEmpty())
+
+        // 超时后显居中加载态
+        compose.mainClock.advanceTimeBy(180L)
+        compose.onNodeWithTag(LOADABLE_SKELETON_TAG).assertIsDisplayed()
+
+        // 就绪后立即切正文
+        loaded = true
+        compose.mainClock.advanceTimeByFrame()
+        assertTrue(compose.onAllNodesWithTag(LOADABLE_SKELETON_TAG).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("正文内容").assertIsDisplayed()
     }
 
     @Test

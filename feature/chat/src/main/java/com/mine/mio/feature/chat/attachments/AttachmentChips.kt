@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.attachments
 
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -42,9 +44,12 @@ import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
+import com.mine.mio.core.domain.repository.MediaImageSize
 import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.mediaview.rememberMediaImage
 import com.mine.mio.core.mediaview.MediaImageThumbnail
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.koin.core.context.GlobalContext
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
@@ -76,8 +81,11 @@ internal fun AttachmentChips(
             horizontalArrangement = Arrangement.spacedBy(AttachmentGap),
             verticalAlignment = Alignment.Bottom,
         ) {
+            val seen = HashMap<ChatMessagePart, Int>(attachments.size)
             attachments.forEachIndexed { index, part ->
-                key(index, part) {
+                val occurrence = seen[part] ?: 0
+                seen[part] = occurrence + 1
+                key(part, occurrence) {
                     when (part) {
                         is ChatMessagePart.Image -> DraftImage(part.url, sessionId, index) { onRemove(index) }
                         is ChatMessagePart.Document -> AttachmentFileCard(
@@ -100,20 +108,28 @@ private fun DraftImage(url: String, sessionId: String, index: Int, onRemove: () 
     val focus = LocalFocusManager.current
     val file = remember(url) { File(AttachmentPaths.localPathOf(url) ?: url) }
     val managed = url.startsWith(LibraryImageReferencePrefix)
+    val localDraft = remember(url, file, managed) { !managed && file.isFile }
     val media = remember { GlobalContext.getOrNull()?.getOrNull<MediaRepository>() }
-    val image = media?.let { rememberMediaImage(it, url) }
+    // 本地未发送草稿图严禁请求远端 MediaRepository（否则次帧被 Server 404 链接顶掉导致变黑）；
+    // 仅已入库引用（mio-image://）或本地缺失的远端图走当前节点 MediaRepository。
+    val image = if (localDraft) null else media?.let { rememberMediaImage(it, url) }
+    val localSize = if (localDraft) rememberLocalImageSize(file) else null
     val route = remember(url, file, sessionId, index) {
         DraftImagePreviewRoute(if (managed) url else Uri.fromFile(file).toString(), sessionId, index)
     }
-    val size = image?.info?.size
+    val size = localSize ?: image?.info?.size
     val shape = RoundedCornerShape(AttachmentThumbnailCorner)
     var thumbnail by remember(file) { mutableStateOf<Painter?>(null) }
     Box(Modifier.attachmentThumbnailSize { size?.aspectRatio ?: 1f }) {
         MediaImageThumbnail(
-            source = if (image?.deleted == true) null else image?.source ?: file.takeUnless { managed },
+            source = when {
+                localDraft -> file
+                image?.deleted == true -> null
+                else -> image?.source ?: file.takeUnless { managed }
+            },
             description = stringResource(R.string.chat_attachment_preview_image),
             scale = ContentScale.Crop,
-            isolated = image?.info?.hasCloudObject == true,
+            isolated = !localDraft && image?.info?.hasCloudObject == true,
             onPainter = { thumbnail = it },
             modifier = Modifier.matchParentSize()
                 .sharedElementTransition(route.sharedImageKey())
@@ -125,6 +141,21 @@ private fun DraftImage(url: String, sessionId: String, index: Int, onRemove: () 
         )
         RemoveImageButton(onRemove, Modifier.align(Alignment.TopEnd))
     }
+}
+
+@Composable
+private fun rememberLocalImageSize(file: File): MediaImageSize? {
+    var size by remember(file) { mutableStateOf<MediaImageSize?>(null) }
+    LaunchedEffect(file) {
+        size = withContext(Dispatchers.IO) {
+            runCatching {
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, opts)
+                MediaImageSize.from(opts.outWidth.takeIf { it > 0 }, opts.outHeight.takeIf { it > 0 })
+            }.getOrNull()
+        }
+    }
+    return size
 }
 
 @Composable

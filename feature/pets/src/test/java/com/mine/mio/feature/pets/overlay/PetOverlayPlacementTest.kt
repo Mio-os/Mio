@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 
 class PetOverlayPlacementTest {
     private val area = IntRect(0, 32, 360, 760)
-    private val button = IntSize(112, 48)
+    private val actionBar = IntSize(180, 48)
 
     @Test
     fun `task status is centered above the pet and respects the top system inset`() {
@@ -23,28 +23,25 @@ class PetOverlayPlacementTest {
     }
 
     @Test
-    fun `half menu mirrors inward and avoids all four corners`() {
-        for (top in listOf(32, 608)) {
-            val left = petShortcutPositions(IntRect(8, top, 160, top + 152), area, button, 6, 24)
-            val right = petShortcutPositions(IntRect(200, top, 352, top + 152), area, button, 6, 24)
-            assertEquals(4, left.size)
-            assertEquals(left.map { 360 - it.right }, right.map { it.left })
-            assertTrue(left[1].left > left[0].left)
-            assertTrue(right[1].right < right[0].right)
-            (left + right).forEach { assertInside(area, it) }
-        }
+    fun `action bar sits below the pet by default and flips above near the bottom edge`() {
+        val mid = IntRect(100, 260, 252, 412)
+        val below = petActionBarPosition(mid, area, actionBar, 8)
+        assertEquals(mid.bottom + 8, below.top)
+        assertInside(area, below)
+
+        val nearBottom = IntRect(200, 600, 352, 752)
+        val above = petActionBarPosition(nearBottom, area, actionBar, 8)
+        assertEquals(nearBottom.top - 8 - actionBar.height, above.top)
+        assertEquals(area.right, above.right)
+        assertInside(area, above)
     }
 
     @Test
-    fun `compact menu places four nonoverlapping targets in a short viewport`() {
-        val short = IntRect(10, 20, 440, 180)
-        val menu = petShortcutPositions(IntRect(10, 20, 150, 160), short, button, 6, 24)
-        assertEquals(4, menu.size)
-        assertTrue(menu.all { it.height >= 48 })
-        assertEquals(menu[0].top, menu[1].top)
-        assertTrue(menu[2].top >= menu[0].bottom)
-        assertTrue(menu[1].left >= menu[0].right)
-        menu.forEach { assertInside(short, it) }
+    fun `action bar clamps cleanly inside a tight viewport`() {
+        val short = IntRect(10, 20, 200, 180)
+        val bar = petActionBarPosition(IntRect(10, 20, 150, 160), short, actionBar, 6)
+        assertEquals(actionBar.height, bar.height)
+        assertInside(short, bar)
     }
 
     @Test
