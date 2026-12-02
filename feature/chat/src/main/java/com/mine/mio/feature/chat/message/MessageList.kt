@@ -131,7 +131,7 @@ fun MessageList(
     val scroll = remember(listState, followState) { MessageScrollController(listState, followState, touchFlag) }
     val pageWindow = rememberPageRowWindow(
         plannedRows, messages, listState, newerCount,
-        fastForward = scroll.requestedBottom && newerCount == 0,
+        fastForward = (scroll.requestedBottom || scroll.topStage.holdingAnchor) && newerCount == 0,
     )
     val rows = pageWindow.rows
     if (config.markdownEnabled && prepared.isEmpty()) {

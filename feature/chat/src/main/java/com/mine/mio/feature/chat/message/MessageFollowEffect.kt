@@ -23,6 +23,7 @@ private sealed interface FollowTick {
         val canMaintain: Boolean,
         val autoScroll: Boolean,
         val topStageActive: Boolean,
+        val topStageScrolling: Boolean,
         val mode: FollowMode,
         val requested: Boolean,
         val expanding: Boolean,
@@ -61,7 +62,8 @@ internal fun MessageFollowEffect(
                     list.layoutInfo, scroll.bottomPadding, foreground, newer,
                     pendingRows, recoveringHome, touching, scrolling,
                     scroll.canFollow, scroll.canMaintain, scroll.autoScrollEnabled,
-                    scroll.topStage.isActive, follow.mode, scroll.requestedBottom, scroll.expanding,
+                    scroll.topStage.isActive, scroll.topStage.programmaticScrolling,
+                    follow.mode, scroll.requestedBottom, scroll.expanding,
                 )
             }
         }.collect { tick ->
