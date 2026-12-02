@@ -2,7 +2,7 @@ package com.mine.mio.core.repository.generation
 
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import com.mine.mio.core.database.db.VideoDatabase
+import com.mine.mio.core.database.db.MioDatabase
 import com.mine.mio.core.domain.generation.RemoteVideo
 import com.mine.mio.core.domain.generation.VideoGateway
 import com.mine.mio.core.domain.generation.VideoHttpFailure
@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class VideoTaskRecoveryTest {
     @TempDir lateinit var dir: File
-    private lateinit var db: VideoDatabase
+    private lateinit var db: MioDatabase
     private val root get() = dir.resolve("videos")
     private val cacheDir get() = dir.resolve("cache").apply { mkdirs() }
     private var clock = 1L
@@ -64,7 +64,7 @@ class VideoTaskRecoveryTest {
         override suspend fun download(url: String, destination: File) = destination.writeBytes(clip)
     }
 
-    private fun open(): VideoDatabase = Room.databaseBuilder<VideoDatabase>(File(dir, "video.db").absolutePath)
+    private fun open(): MioDatabase = Room.databaseBuilder<MioDatabase>(File(dir, "mio.db").absolutePath)
         .setDriver(BundledSQLiteDriver())
         .build()
 
@@ -77,7 +77,7 @@ class VideoTaskRecoveryTest {
     @AfterEach fun cleanup() { db.close() }
 
     private fun service(gateway: VideoGateway = remote) = VideoTasks(
-        db.tasks(), profiles, gateway,
+        db.videoDao(), profiles, gateway,
         VideoWorkFiles(root, cacheDir) {
             require(it.readBytes().contentEquals(clip))
             VideoMetadata(1000, 32, 32)
@@ -93,7 +93,7 @@ class VideoTaskRecoveryTest {
                 val operation = "${protocol.name}-${key.length}"
                 val failure = runCatching { tasks.submit(profile.id, "cat", "owner", operation) }.exceptionOrNull()
                 assertTrue(failure is IllegalArgumentException)
-                assertNull(db.tasks().operation("owner", operation))
+                assertNull(db.videoDao().operation("owner", operation))
             }
         }
         assertEquals(0, creates.get())
@@ -226,7 +226,7 @@ class VideoTaskRecoveryTest {
     @Test fun interruptedAndAmbiguousSubmissionsNeverPostAgain() = runBlocking(Dispatchers.IO) {
         var queue = service()
         val interrupted = queue.submit("id", "one", "chat", "one")
-        db.tasks().update(db.tasks().get(interrupted.id)!!.copy(phase = "SUBMITTING"))
+        db.videoDao().update(db.videoDao().get(interrupted.id)!!.copy(phase = "SUBMITTING"))
         reopen()
         queue = service()
         queue.processDue()
@@ -260,8 +260,8 @@ class VideoTaskRecoveryTest {
         profile = profile.copy(baseUrl = "https://other.test/v3")
         queue.processDue()
         assertEquals(VideoPhase.PAUSED, queue.find(task.id, "flow")!!.phase)
-        val row = db.tasks().get(task.id)!!
-        db.tasks().update(row.copy(phase = "DOWNLOADING", nextAt = clock))
+        val row = db.videoDao().get(task.id)!!
+        db.videoDao().update(row.copy(phase = "DOWNLOADING", nextAt = clock))
         root.resolve("works/${task.id}.mp4").apply { parentFile!!.mkdirs(); writeBytes(clip) }
         reopen()
         queue = service()

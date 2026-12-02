@@ -1,9 +1,8 @@
 package com.mine.mio.core.repository
 
-import com.mine.mio.core.database.db.FlowExecutionDatabase
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.UsageDatabase
-import com.mine.mio.core.database.db.VideoDatabase
 import com.mine.mio.core.database.di.databaseJvmModule
 import com.mine.mio.core.datastore.di.dataStoreCoreModule
 import com.mine.mio.core.domain.repository.AssistantRepository
@@ -93,8 +92,7 @@ class HeadlessDataStackSmokeTest {
         } finally {
             app1.koin.get<MioDatabase>().close()
             app1.koin.get<UsageDatabase>().close()
-            app1.koin.get<VideoDatabase>().close()
-            app1.koin.get<FlowExecutionDatabase>().close()
+            app1.koin.get<RuntimeLogDatabase>().close()
             scope1.coroutineContext.job.cancelAndJoin()
             app1.close()
         }
@@ -123,8 +121,7 @@ class HeadlessDataStackSmokeTest {
         } finally {
             app2.koin.get<MioDatabase>().close()
             app2.koin.get<UsageDatabase>().close()
-            app2.koin.get<VideoDatabase>().close()
-            app2.koin.get<FlowExecutionDatabase>().close()
+            app2.koin.get<RuntimeLogDatabase>().close()
             scope2.cancel()
             app2.close()
         }

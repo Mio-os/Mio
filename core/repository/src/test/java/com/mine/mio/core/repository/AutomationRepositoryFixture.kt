@@ -68,10 +68,19 @@ internal class AutomationRepositoryFixture {
             }
         },
         runDao = dao<AutomationRunDao> { method, args ->
-            check(inTransaction && method == "insert")
-            check(!rejectInsert)
-            runRows.add(args[0] as AutomationRunEntity)
-            runRows.size.toLong()
+            when (method) {
+                "insert" -> {
+                    check(inTransaction)
+                    check(!rejectInsert)
+                    runRows.add(args[0] as AutomationRunEntity)
+                    runRows.size.toLong()
+                }
+                "deleteByTask" -> {
+                    runRows.removeAll { it.taskId == args[0] as String }
+                    Unit
+                }
+                else -> error(method)
+            }
         },
         cursors = dao<AutomationRoundCursorDao> { method, args ->
             check(inTransaction)

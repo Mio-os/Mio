@@ -6,10 +6,9 @@ import com.mine.mio.core.automation.trigger.TimeTriggerEngine
 import com.mine.mio.core.backup.DataBackupRepositoryImpl
 import com.mine.mio.core.backup.RestoreReconciler
 import com.mine.mio.core.browser.cdp.CdpBrowserProcessManager
-import com.mine.mio.core.database.db.FlowExecutionDatabase
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.UsageDatabase
-import com.mine.mio.core.database.db.VideoDatabase
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.generation.ComfyDefinitions
 import com.mine.mio.core.domain.generation.ComfyImageJobs
@@ -337,8 +336,7 @@ class DesktopNodeRuntime private constructor(
         private fun closeDesktopDatabases(koin: Koin) {
             runCatching { koin.get<MioDatabase>().close() }
             runCatching { koin.get<UsageDatabase>().close() }
-            runCatching { koin.get<VideoDatabase>().close() }
-            runCatching { koin.get<FlowExecutionDatabase>().close() }
+            runCatching { koin.get<RuntimeLogDatabase>().close() }
             runCatching { koin.get<MemoryDatabase>().close() }
             runCatching { koin.get<KnowledgeDatabase>().close() }
         }

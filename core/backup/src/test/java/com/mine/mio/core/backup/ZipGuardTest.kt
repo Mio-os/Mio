@@ -68,14 +68,14 @@ class ZipGuardTest {
         val id = java.util.UUID.randomUUID().toString()
         val name = "files/videos/works/$id.mp4"
         staging.resolve(name).apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
-        val videoDb = staging.resolve("db/video.db").apply { writeText("fixture") }
+        val usageDb = staging.resolve("db/usage.db").apply { writeText("fixture") }
         val current = manifest().let {
-            it.copy(databases = it.databases + BackupDatabaseInfo("video.db", 1, "video", videoDb.length(), BackupZip.sha256(videoDb)))
+            it.copy(databases = it.databases + BackupDatabaseInfo("usage.db", 1, "usage", usageDb.length(), BackupZip.sha256(usageDb)))
         }
         val dest = root.resolve("current")
         extract(current, dest)
         assertTrue(dest.resolve(name).readBytes().contentEquals(byteArrayOf(1, 2, 3)))
-        assertEquals("fixture", dest.resolve("db/video.db").readText())
+        assertEquals("fixture", dest.resolve("db/usage.db").readText())
     }
 
     @Test

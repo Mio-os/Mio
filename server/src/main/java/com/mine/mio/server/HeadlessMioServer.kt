@@ -7,10 +7,9 @@ import com.mine.mio.core.assembly.mioDesktopNodeModules
 import com.mine.mio.core.automation.trigger.TimeTriggerEngine
 import com.mine.mio.core.backup.RestoreReconciler
 import com.mine.mio.core.browser.cdp.CdpBrowserProcessManager
-import com.mine.mio.core.database.db.FlowExecutionDatabase
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.UsageDatabase
-import com.mine.mio.core.database.db.VideoDatabase
 import com.mine.mio.core.knowledge.db.KnowledgeDatabase
 import com.mine.mio.core.memory.db.MemoryDatabase
 import com.mine.mio.core.runtime.HeadlessBootstrap
@@ -121,8 +120,7 @@ class HeadlessMioServer private constructor(
         private fun closeDatabases(koin: Koin) {
             runCatching { koin.get<MioDatabase>().close() }
             runCatching { koin.get<UsageDatabase>().close() }
-            runCatching { koin.get<VideoDatabase>().close() }
-            runCatching { koin.get<FlowExecutionDatabase>().close() }
+            runCatching { koin.get<RuntimeLogDatabase>().close() }
             runCatching { koin.get<MemoryDatabase>().close() }
             runCatching { koin.get<KnowledgeDatabase>().close() }
         }

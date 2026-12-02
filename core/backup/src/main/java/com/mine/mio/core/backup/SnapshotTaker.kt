@@ -2,7 +2,6 @@ package com.mine.mio.core.backup
 
 import com.mine.mio.core.database.db.MioDatabase
 import com.mine.mio.core.database.db.UsageDatabase
-import com.mine.mio.core.database.db.VideoDatabase
 import com.mine.mio.core.knowledge.db.KnowledgeDatabase
 import com.mine.mio.core.memory.db.MemoryDatabase
 import com.mine.mio.core.model.BackupSection
@@ -10,14 +9,13 @@ import com.mine.mio.core.model.DataBackupManifest
 import com.mine.mio.core.model.DataBackupProgress
 import java.io.File
 
-// 冻结窗口内快照：五库 checkpoint/复制/自校验 + 设置 + 媒体目录文件
+// 冻结窗口内快照：四核心业务库 checkpoint/复制/自校验 + 设置 + 媒体目录文件（runtime.db 运行日志默认不备份）
 class SnapshotTaker(
     private val hostInfo: BackupHostInfo,
     private val paths: BackupPaths,
     private val mainDb: MioDatabase,
     private val memoryDb: MemoryDatabase,
     private val knowledgeDb: KnowledgeDatabase,
-    private val videoDb: VideoDatabase,
     private val usageDb: UsageDatabase,
 ) {
 
@@ -40,7 +38,6 @@ class SnapshotTaker(
         val dbResults = listOf(
             DbSnapshot.snapshot(mainDb, paths.database(BackupPaths.MAIN_DB), BackupPaths.MAIN_DB, dbDir),
             DbSnapshot.snapshot(memoryDb, paths.database(BackupPaths.MEMORY_DB), BackupPaths.MEMORY_DB, dbDir),
-            DbSnapshot.snapshot(videoDb, paths.database(BackupPaths.VIDEO_DB), BackupPaths.VIDEO_DB, dbDir),
             DbSnapshot.snapshot(knowledgeDb, paths.database(BackupPaths.KNOWLEDGE_DB), BackupPaths.KNOWLEDGE_DB, dbDir),
             DbSnapshot.snapshot(usageDb, paths.database(BackupPaths.USAGE_DB), BackupPaths.USAGE_DB, dbDir),
         )

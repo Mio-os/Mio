@@ -48,7 +48,7 @@ interface AutomationRunDao {
     @Query("SELECT error FROM automation_runs WHERE session_id = :sessionId AND status IN ('FAILED', 'SKIPPED') ORDER BY id DESC LIMIT 1")
     fun observeExecutionError(sessionId: String): kotlinx.coroutines.flow.Flow<String?>
 
-    @androidx.room.Insert
+    @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
     suspend fun insert(entity: AutomationRunEntity): Long
 
     @Query("UPDATE automation_runs SET session_id = :sessionId WHERE id = :id AND status = 'RUNNING'")
@@ -62,6 +62,17 @@ interface AutomationRunDao {
 
     @Query("DELETE FROM automation_runs WHERE started_at < :cutoff")
     suspend fun deleteExpiredBefore(cutoff: Long)
+
+    @Query("DELETE FROM automation_runs WHERE taskId = :taskId")
+    suspend fun deleteByTask(taskId: String)
+
+    @Query("""
+        DELETE FROM automation_runs WHERE id IN (
+            SELECT id FROM automation_runs ar
+            WHERE (SELECT COUNT(*) FROM automation_runs ar2 WHERE ar2.taskId = ar.taskId AND ar2.id > ar.id) >= :keepPerTask
+        )
+    """)
+    suspend fun trimPerTask(keepPerTask: Int)
 }
 
 @Dao

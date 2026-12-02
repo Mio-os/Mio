@@ -329,25 +329,23 @@ core/database/src/main/java/com/mine/mio/core/database/
 
 **★ Beta 1 基线与迁移口径**（本条为唯一权威详版；根 `AGENTS.md` / `CLAUDE.md` §0 第 1 条只留结论）：
 
-- **Beta 1（`0.0.1-beta.1`）为正式第一版基线**：全 6 个 Room 数据库（`mio.db` / `usage.db` / `video.db` / `flow-execution.db` / `knowledge.db` / `memory.db`）全部归零重置为 `version = 1` 并开启 `exportSchema = true`，导出首份基线 `1.json` 归档于对应模块 `schemas/` 目录。
+- **Beta 1（`0.0.1-beta.1`）为正式第一版基线**：全 5 个 Room 数据库（核心业务四库 `mio.db` / `usage.db` / `knowledge.db` / `memory.db` + 运行轨迹日志库 `runtime.db`，均启用 `foreign_keys=ON`、`WAL`、`synchronous=NORMAL`、`busy_timeout=5000`）全部重置为 `version = 1` 并开启 `exportSchema = true`，导出首份基线 `1.json` 归档于对应模块 `schemas/` 目录；原 `video.db` 并入 `mio.db`，原 `flow-execution.db` 与 `automation_runs` 收拢进 `runtime.db`（自动裁剪、默认不进热备份）。
 - **不兼容早期 Alpha/预览版数据**：此前所有预览期旧列、旧回填、旧迁移代码已彻底清空；用户清空旧预览数据后从 Beta 1 干净起步。
 - **Beta 2 起严格执行正式迁移**：全部数据库已移除 `fallbackToDestructiveMigration`，今后任何 schema 变更必须递增版本号、编写并单测对应 `Migration(old, new)`，确保 Beta 2+ 平滑兼容 Beta 1 用户数据。
 
-### 5.2 `core:datastore`（DataStore 设置，包名 `com.mine.mio.core.datastore`）
+### 5.2 `core:datastore`（纯客户端 UI 偏好 DataStore，包名 `com.mine.mio.core.datastore`）
+
+服务端业务配置（`session_permission` / `media_profile` / `server_setting`）已统一迁入 `mio.db` 供多端 Server 共享；`core:datastore` 仅保留设备本机 UI 偏好、桌宠配置、当前选择指针与冷启防闪同步镜像：
 
 ```
 core/datastore/src/main/java/com/mine/mio/core/datastore/
-├── SettingsDataStore.kt          # 个性化设置底层读写（颜色模式/主题/动态颜色/自定义主题 JSON 4 键；themeSettings 每次发射顺写主题 SP 镜像 + themeSettingsSnapshot 首帧同步快照；userProfile 同款顺写档案镜像 + userProfileSnapshot）
-├── PreferenceSettingsDataStore.kt # 偏好开关底层读写（restoreLastSession 等开关键）
+├── SettingsDataStore.kt          # 个性化设置底层读写（主题/特效/档案/字体/崩溃日志；顺写同步镜像）
+├── PreferenceSettingsDataStore.kt # 偏好开关底层读写（渲染/滚动/聊天行为等）
 ├── SelectionDataStore.kt         # 选中态底层读写（当前模型/助手/会话指针 3 键，重启恢复）
-├── ToolDescriptionDataStore.kt   # 工具描述覆盖底层读写（tool_descriptions）
-├── ToolSettingsDataStore.kt      # 工具级配置底层读写（tool_settings）
-├── ThemeMirror.kt                # 主题四键 SP 镜像（internal；首帧同步读出做 MainActivity initialValue，根治启动主题闪变；DataStore 仍为唯一权威源，镜像失效最坏 = 闪一帧等同旧行为）
-├── ProfileMirror.kt              # 用户档案三键 SP 镜像（internal；首帧同步读出做共享元素两端与聊天页用户头的 initialValue，根治头像转场首帧飞兜底字母）
-├── PreferenceMirror.kt           # 偏好开关 SP 镜像（internal；首帧同步快照，防重进首页以默认值起播）
-├── EffectMirror.kt               # 特效五键 SP 镜像（internal；ChatScreen 重进首帧同步快照）
-├── StartupMirror.kt              # 启动指针四键 SP 镜像（internal；ChatSelection 构造期同步读做首帧预填，BootstrapService 冷启动以权威值整体回填）
-└── di/DataStoreModule.kt         # dataStoreModule：五个 DataStore 实例单例（Settings/PreferenceSettings/Selection/ToolDescription/ToolSettings；语音配置已迁主库，无 voice DataStore）
+├── PetSettingsDataStore.kt       # 桌宠目标、模型、分辨率与开关
+├── ClientActivityDataStore.kt    # 本机冷启动次数与活跃天数
+├── ThemeMirror.kt / ProfileMirror.kt / PreferenceMirror.kt / EffectMirror.kt / FontMirror.kt / StartupMirror.kt
+└── di/DataStoreModule.kt         # dataStoreCoreModule：纯本机偏好 DataStore 单例装配
 ```
 
 ### 5.3 `core:network`（网络，包名 `com.mine.mio.core.network`）

@@ -3,22 +3,17 @@ package com.mine.mio.core.database.di
 import android.util.Log
 import androidx.room.Room
 import androidx.sqlite.SQLiteConnection
-import com.mine.mio.core.database.db.FlowExecutionDatabase
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.UsageDatabase
-import com.mine.mio.core.database.db.VideoDatabase
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.Module
 
-// Android 端数据库装配：打开原 getDatabasePath 路径（零存量数据破坏），统一使用 BundledSQLiteDriver。
+// Android 端数据库装配：统一使用 BundledSQLiteDriver 与标准 PRAGMA。
 val databaseModule: Module = databaseCoreModule(
-    videoBuilder = {
+    runtimeLogBuilder = {
         val ctx = androidContext().applicationContext
-        Room.databaseBuilder<VideoDatabase>(ctx, ctx.getDatabasePath("video.db").absolutePath)
-    },
-    flowExecutionBuilder = {
-        val ctx = androidContext().applicationContext
-        Room.databaseBuilder<FlowExecutionDatabase>(ctx, ctx.getDatabasePath("flow-execution.db").absolutePath)
+        Room.databaseBuilder<RuntimeLogDatabase>(ctx, ctx.getDatabasePath("runtime.db").absolutePath)
     },
     mioBuilder = {
         val ctx = androidContext().applicationContext

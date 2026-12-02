@@ -29,7 +29,7 @@ interface MessagePartDao {
 
     @Query("""
         SELECT m.id AS message_id,
-            CASE WHEN COUNT(mp.id) = 0 THEN LENGTH(m.content) ELSE SUM(CASE mp.type
+            CASE WHEN COUNT(mp.id) = 0 THEN LENGTH(m.preview) ELSE SUM(CASE mp.type
                 WHEN 'text' THEN LENGTH(mp.content)
                 WHEN 'summary' THEN LENGTH(mp.content)
                 WHEN 'thinking' THEN LENGTH(mp.content)

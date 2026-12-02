@@ -3,18 +3,23 @@ package com.mine.mio.core.database
 import androidx.room.useReaderConnection
 import com.mine.mio.core.database.db.MioDatabase
 import com.mine.mio.core.database.di.inMemoryMioDatabase
+import com.mine.mio.core.database.di.inMemoryRuntimeLogDatabase
 import com.mine.mio.core.database.entity.AgentConfigEntity
 import com.mine.mio.core.database.entity.AssistantEntity
 import com.mine.mio.core.database.entity.AutomationRoundCursorEntity
+import com.mine.mio.core.database.entity.AutomationRunEntity
 import com.mine.mio.core.database.entity.AutomationTaskEntity
 import com.mine.mio.core.database.entity.McpServerEntity
+import com.mine.mio.core.database.entity.MediaProfileEntity
 import com.mine.mio.core.database.entity.ModelEntity
 import com.mine.mio.core.database.entity.PresetEntity
 import com.mine.mio.core.database.entity.PresetEntryEntity
 import com.mine.mio.core.database.entity.ProviderEntity
 import com.mine.mio.core.database.entity.RegexGroupEntity
 import com.mine.mio.core.database.entity.RegexScriptEntity
+import com.mine.mio.core.database.entity.ServerSettingEntity
 import com.mine.mio.core.database.entity.SessionEntity
+import com.mine.mio.core.database.entity.SessionPermissionEntity
 import com.mine.mio.core.database.entity.WorldBookEntity
 import com.mine.mio.core.database.entity.WorldBookEntryEntity
 import kotlinx.coroutines.flow.first
@@ -154,7 +159,8 @@ class DaoCrudTest {
         val expected = setOf(
             "provider", "model", "assistant", "session", "agent_config", "message", "message_part", "mcp_server",
             "presets", "preset_entries", "world_books", "world_book_entries", "regex_scripts", "regex_groups",
-            "flow", "automation_tasks", "automation_runs", "automation_round_cursors", "run_terminal",
+            "flow", "automation_tasks", "automation_round_cursors", "run_terminal",
+            "video_task", "session_permission", "media_profile", "server_setting",
         )
         val tables = db.useReaderConnection { conn ->
             conn.usePrepared("SELECT name FROM sqlite_master WHERE type = 'table'") { stmt ->
@@ -243,5 +249,64 @@ class DaoCrudTest {
 
         db.mcpServerDao().delete(db.mcpServerDao().getById("m1")!!)
         assertNull(db.mcpServerDao().getById("m1"))
+    }
+
+    @Test
+    fun `session_permission 随会话级联删除且 media_profile 与 server_setting 读写正常`() = runBlocking {
+        db.assistantDao().upsert(assistant("a1"))
+        db.sessionDao().upsert(SessionEntity("s1", "a1", "会话"))
+        db.sessionPermissionDao().upsert(SessionPermissionEntity("s1", SessionPermissionEntity.MODE_FULL, "g1", 100L))
+        assertEquals(1, db.sessionPermissionDao().observeAll().first().size)
+        db.sessionDao().deleteById("s1")
+        assertEquals(0, db.sessionPermissionDao().observeAll().first().size)
+
+        db.mediaProfileDao().upsert(MediaProfileEntity("img-1", MediaProfileEntity.KIND_IMAGE, """{"name":"a"}""", 10L))
+        db.mediaProfileDao().upsert(MediaProfileEntity("vid-1", MediaProfileEntity.KIND_VIDEO, """{"name":"b"}""", 20L))
+        assertEquals(listOf("img-1"), db.mediaProfileDao().observeByKind(MediaProfileEntity.KIND_IMAGE).first().map { it.id })
+        assertEquals(listOf("vid-1"), db.mediaProfileDao().observeByKind(MediaProfileEntity.KIND_VIDEO).first().map { it.id })
+
+        db.serverSettingDao().upsert(ServerSettingEntity("tool_description", "web_search", "desc", 30L))
+        assertEquals("desc", db.serverSettingDao().getValue("tool_description", "web_search"))
+        db.serverSettingDao().delete("tool_description", "web_search")
+        assertNull(db.serverSettingDao().getValue("tool_description", "web_search"))
+    }
+
+    @Test
+    fun `runtime_db 隔离自动化运行日志并按单任务上限裁剪且主库启用标准 PRAGMA`() = runBlocking {
+        val busyTimeout = db.useReaderConnection { conn ->
+            conn.usePrepared("PRAGMA busy_timeout") { stmt -> if (stmt.step()) stmt.getInt(0) else 0 }
+        }
+        assertEquals(5000, busyTimeout)
+
+        val runtimeDb = inMemoryRuntimeLogDatabase()
+        try {
+            val runs = runtimeDb.automationRuns()
+            for (i in 1..5) {
+                runs.insert(
+                    AutomationRunEntity(
+                        taskId = "t1", sessionId = "s1", triggerKey = "k$i", logicalTarget = "s1",
+                        startedAt = i * 1000L, finishedAt = i * 1000L + 50, status = "COMPLETED",
+                        error = null, durationMs = 50, usagePromptTokens = null, usageCompletionTokens = null,
+                    ),
+                )
+            }
+            // 重复 trigger_key 走 IGNORE 不抛异常
+            val dup = runs.insert(
+                AutomationRunEntity(
+                    taskId = "t1", sessionId = "s1", triggerKey = "k1", logicalTarget = "s1",
+                    startedAt = 9999L, finishedAt = null, status = "RUNNING",
+                    error = null, durationMs = 0, usagePromptTokens = null, usageCompletionTokens = null,
+                ),
+            )
+            assertEquals(-1L, dup)
+
+            runs.trimPerTask(keepPerTask = 2)
+            assertNull(runs.claimed("t1", "k1", "s1"))
+            assertNull(runs.claimed("t1", "k3", "s1"))
+            assertNotNull(runs.claimed("t1", "k4", "s1"))
+            assertNotNull(runs.claimed("t1", "k5", "s1"))
+        } finally {
+            runtimeDb.close()
+        }
     }
 }

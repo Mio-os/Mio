@@ -10,10 +10,9 @@ import com.mine.mio.core.assembly.sharedServerServicesModule
 import com.mine.mio.core.automation.di.automationModule
 import com.mine.mio.core.browser.BrowserSession
 import com.mine.mio.core.browser.browserTools
-import com.mine.mio.core.database.db.FlowExecutionDatabase
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.UsageDatabase
-import com.mine.mio.core.database.db.VideoDatabase
 import com.mine.mio.core.domain.repository.SystemPermissionGateway
 import com.mine.mio.core.domain.tool.DaemonState
 import com.mine.mio.core.domain.tool.KeepAliveControl
@@ -79,8 +78,7 @@ internal fun startAndroidServerKoin(appContext: Context): KoinApplication = koin
 internal fun closeAndroidServerDatabases(koin: Koin) {
     runCatching { koin.get<MioDatabase>().close() }
     runCatching { koin.get<UsageDatabase>().close() }
-    runCatching { koin.get<VideoDatabase>().close() }
-    runCatching { koin.get<FlowExecutionDatabase>().close() }
+    runCatching { koin.get<RuntimeLogDatabase>().close() }
     runCatching { koin.get<MemoryDatabase>().close() }
     runCatching { koin.get<KnowledgeDatabase>().close() }
 }

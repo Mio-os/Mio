@@ -36,9 +36,9 @@ class BackupPaths(
         const val MAIN_DB = "mio.db"
         const val MEMORY_DB = "memory.db"
         const val KNOWLEDGE_DB = "knowledge.db"
-        const val VIDEO_DB = "video.db"
         const val USAGE_DB = "usage.db"
-        val DB_NAMES = listOf(MAIN_DB, MEMORY_DB, KNOWLEDGE_DB, VIDEO_DB, USAGE_DB)
+        // 四大核心业务真相库（原 video.db 已并入 mio.db；runtime.db 为可裁剪运行轨迹日志，默认不进备份包）
+        val DB_NAMES = listOf(MAIN_DB, MEMORY_DB, KNOWLEDGE_DB, USAGE_DB)
 
         const val DATASTORE_DIR = "datastore"
         const val BACKUP_DIR = ".backup"

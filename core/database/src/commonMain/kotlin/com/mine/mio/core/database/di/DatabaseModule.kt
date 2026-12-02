@@ -4,20 +4,20 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
-import com.mine.mio.core.database.db.FlowExecutionDatabase
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.UsageDatabase
-import com.mine.mio.core.database.db.VideoDatabase
+import com.mine.mio.core.database.db.standardPragmaCallback
 import kotlinx.coroutines.Dispatchers
 import org.koin.core.module.Module
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
 
 // 跨平台 Room 数据库 + DAO 装配核心（Android / Windows / Linux 共用）。
-// Beta 1 起锁定 v1 基线，不再使用破坏性清库兜底，后续 schema 变更一律走正式迁移。
+// 三库职责：mio.db（核心业务真相 + 视频任务 + 服务端配置）、runtime.db（流程与自动化运行日志，自动裁剪不备份）、
+// usage.db（永久无外键用量账本）；全库启用统一 PRAGMA（foreign_keys / WAL / synchronous=NORMAL / busy_timeout）。
 fun databaseCoreModule(
-    videoBuilder: Scope.() -> RoomDatabase.Builder<VideoDatabase>,
-    flowExecutionBuilder: Scope.() -> RoomDatabase.Builder<FlowExecutionDatabase>,
+    runtimeLogBuilder: Scope.() -> RoomDatabase.Builder<RuntimeLogDatabase>,
     mioBuilder: Scope.() -> RoomDatabase.Builder<MioDatabase>,
     usageBuilder: Scope.() -> RoomDatabase.Builder<UsageDatabase>,
     driver: SQLiteDriver = BundledSQLiteDriver(),
@@ -28,35 +28,23 @@ fun databaseCoreModule(
         usageBuilder()
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
+            .addCallback(standardPragmaCallback())
             .build()
     }
     single { get<UsageDatabase>().usageLedgerDao() }
     single {
-        videoBuilder()
+        runtimeLogBuilder()
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
+            .addCallback(standardPragmaCallback())
             .build()
     }
-    single { get<VideoDatabase>().tasks() }
-    single {
-        flowExecutionBuilder()
-            .setDriver(driver)
-            .setQueryCoroutineContext(Dispatchers.IO)
-            .build()
-    }
+    single { get<RuntimeLogDatabase>().automationRuns() }
     single {
         mioBuilder()
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
-            .addCallback(object : RoomDatabase.Callback() {
-                override fun onDestructiveMigration(connection: SQLiteConnection) {
-                    onDestructiveLog?.invoke(connection)
-                }
-
-                override fun onOpen(connection: SQLiteConnection) {
-                    onOpenLog?.invoke(connection)
-                }
-            })
+            .addCallback(standardPragmaCallback(onOpenLog = onOpenLog, onDestructiveLog = onDestructiveLog))
             .build()
     }
     single { get<MioDatabase>().providerDao() }
@@ -74,6 +62,9 @@ fun databaseCoreModule(
     single { get<MioDatabase>().regexScriptDao() }
     single { get<MioDatabase>().regexGroupDao() }
     single { get<MioDatabase>().automationTaskDao() }
-    single { get<MioDatabase>().automationRunDao() }
     single { get<MioDatabase>().automationRoundCursorDao() }
+    single { get<MioDatabase>().videoDao() }
+    single { get<MioDatabase>().sessionPermissionDao() }
+    single { get<MioDatabase>().mediaProfileDao() }
+    single { get<MioDatabase>().serverSettingDao() }
 }

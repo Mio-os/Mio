@@ -18,7 +18,10 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("message_id")],
+    indices = [
+        Index(value = ["message_id", "part_index"]),
+        Index("type"),
+    ],
 )
 data class MessagePartEntity(
     @PrimaryKey val id: String,

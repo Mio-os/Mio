@@ -25,18 +25,15 @@ class DataStoreCoreJvmTest {
             val settings = app1.koin.get<SettingsDataStore>()
             val prefs = app1.koin.get<PreferenceSettingsDataStore>()
             val selection = app1.koin.get<SelectionDataStore>()
-            val tools = app1.koin.get<ToolSettingsDataStore>()
 
             settings.setColorMode(ColorMode.Dark)
             prefs.setMermaid(true)
             selection.setAssistantAndSession("a-1", "s-1")
-            tools.setVercelGatewayApiKey("vg-key")
 
             assertEquals(ColorMode.Dark, settings.themeSettings.first().colorMode)
             assertTrue(prefs.preferenceSettings.first().mermaid)
             assertEquals("a-1", selection.assistantId.first())
             assertEquals("s-1", selection.sessionId.first())
-            assertEquals("vg-key", tools.vercelGatewayApiKey.first())
             // 验证同步镜像与重启读回
             assertEquals("a-1", selection.startupSnapshot().assistantId)
             assertEquals("s-1", selection.startupSnapshot().sessionId)

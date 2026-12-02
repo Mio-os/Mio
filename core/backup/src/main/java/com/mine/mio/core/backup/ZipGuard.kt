@@ -82,7 +82,6 @@ object ZipGuard {
 
         verifySections(sections, manifest.sections)
         val dbFiles = sectionFiles.getValue("db").associateBy { it.name }
-        if (("video.db" in dbFiles) != manifest.databases.any { it.name == "video.db" }) throw DataBackupException("视频数据库清单不一致")
         verifyDatabases(dbFiles, manifest.databases)
         return ExtractedBackup(sections, dbFiles, totalBytes)
     }
@@ -135,16 +134,14 @@ object ZipGuard {
         }
     }
 
+    private val allowedDbEntries: Set<String> = BackupPaths.DB_NAMES
+        .flatMap { name -> listOf(name, "$name-wal", "$name-shm") }
+        .toSet()
+
     private fun validateSectionPath(section: String, name: String) {
         val rest = name.removePrefix("$section/")
         when (section) {
-            "db" -> if (rest !in setOf(
-                    "mio.db", "mio.db-wal", "mio.db-shm",
-                    "memory.db", "memory.db-wal", "memory.db-shm",
-                    "video.db",
-                    "knowledge.db", "knowledge.db-wal", "knowledge.db-shm",
-                )
-            ) {
+            "db" -> if (rest !in allowedDbEntries) {
                 throw DataBackupException("备份数据库条目非法：$name")
             }
 

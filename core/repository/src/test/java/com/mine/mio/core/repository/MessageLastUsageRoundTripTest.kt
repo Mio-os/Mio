@@ -6,38 +6,29 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
-// MessageEntity.last_* 三列 ↔ ChatMessage.lastUsage 往返保真：三列全空 = null，否则完整 TokenUsage
+// MessageEntity.statsJson ↔ ChatMessage.lastUsage 往返保真：未记录 = null，否则完整 TokenUsage。
 class MessageLastUsageRoundTripTest {
 
     @Test
-    fun `最后一轮 usage 三列往返保真`() {
-        val entity = row(
-            lastPromptTokens = 123_456,
-            lastCompletionTokens = 789,
-            lastCachedTokens = 100,
-        )
-        assertEquals(TokenUsage(promptTokens = 123_456, cachedTokens = 100, completionTokens = 789), entity.toDomain().lastUsage)
+    fun `最后一轮 usage 往返保真`() {
+        val lastUsage = TokenUsage(promptTokens = 123_456, cachedTokens = 100, completionTokens = 789)
+        val entity = row(lastUsage = lastUsage)
+        assertEquals(lastUsage, entity.toDomain().lastUsage)
     }
 
     @Test
-    fun `三列全空时 lastUsage 为 null`() {
+    fun `无统计数据时 lastUsage 为 null`() {
         assertNull(row().toDomain().lastUsage)
     }
 
-    private fun row(
-        lastPromptTokens: Int? = null,
-        lastCompletionTokens: Int? = null,
-        lastCachedTokens: Int? = null,
-    ) = MessageEntity(
+    private fun row(lastUsage: TokenUsage? = null) = MessageEntity(
         id = "m1",
         sessionId = "s1",
         role = "Assistant",
         slotId = "m1",
         slotOrder = SLOT_STEP,
-        content = "hi",
+        preview = "hi",
         modelId = "model",
-        lastPromptTokens = lastPromptTokens,
-        lastCompletionTokens = lastCompletionTokens,
-        lastCachedTokens = lastCachedTokens,
+        statsJson = encodeMessageStats(lastUsage = lastUsage),
     )
 }

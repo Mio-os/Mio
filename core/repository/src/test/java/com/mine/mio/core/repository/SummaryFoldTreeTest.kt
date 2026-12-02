@@ -33,7 +33,7 @@ class SummaryFoldTreeTest {
                 id = e.id,
                 role = ChatRole.Assistant,
                 parts = if (e.id == "S") listOf(ChatMessagePart.Summary("已折叠 u1~a1", "u1", "a1"))
-                else listOf(ChatMessagePart.Text(e.content)),
+                else listOf(ChatMessagePart.Text(e.preview)),
             )
         }
         val fold = ChainWindow.foldStartIndex(chain)
@@ -50,7 +50,7 @@ class SummaryFoldTreeTest {
             testMsg("a1", slotOrder = 30_000L, createdAt = 3),
         )
         val chain = flattenTimeline(rows).map {
-            ChatMessage(id = it.id, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(it.content)))
+            ChatMessage(id = it.id, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(it.preview)))
         }
         assertEquals(0, ChainWindow.foldStartIndex(chain))
         assertEquals(listOf("g", "u1", "a1"), ChainWindow.window(chain, 0, 100).map { it.id })

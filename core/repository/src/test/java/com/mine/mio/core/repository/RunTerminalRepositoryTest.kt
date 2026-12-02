@@ -59,7 +59,7 @@ class RunTerminalRepositoryTest {
         withDatabase { db ->
             val terminals = RunTerminalRepositoryImpl(db.runTerminalDao(), db.sessionDao(), RoomTransactionRunner(db))
             assertEquals(listOf(record), terminals.load())
-            assertEquals("最终回复", db.messageDao().getById("reply")?.content)
+            assertEquals("最终回复", db.messageDao().getById("reply")?.preview)
             assertEquals("最终回复", db.messagePartDao().getByMessage("reply").single().content)
             db.sessionDao().deleteById("s")
             assertNull(terminals.state("run"))

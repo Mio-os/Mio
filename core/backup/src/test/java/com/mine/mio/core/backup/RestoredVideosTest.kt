@@ -11,7 +11,7 @@ import java.io.File
 class RestoredVideosTest {
     @Test
     fun importRequiresExplicitTrackingAndPreservesFinishedWork(@TempDir dir: File) {
-        val file = File(dir, "video.db")
+        val file = File(dir, "mio.db")
         val setup = BundledSQLiteDriver().open(file.path)
         try {
             setup.execSQL("CREATE TABLE video_task(id INTEGER PRIMARY KEY, phase TEXT, remoteId TEXT, detail TEXT, nextAt INTEGER)")
