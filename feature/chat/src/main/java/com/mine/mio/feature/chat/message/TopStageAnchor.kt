@@ -2,155 +2,205 @@ package com.mine.mio.feature.chat.message
 
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 // 置顶时用户消息最多露出的高度（从消息底部往上算）；超长消息把开头滚到顶栏上方，把主屏留给回复。
 internal val TopStageMaxPeekDp = 120.dp
 
-// 发送后「用户消息置顶 → 回复在下方展开 → 触底无缝交棒给 FollowState」的舞台余量状态机。
-// 留白走 LazyColumn 动态 contentPadding.bottom（零污染消息本体、零假 item）：
-// - 首轮 / 历史不足一屏 / 历史多屏统一由单条不变量 slack = max(0, V - H_stage) 驱动；
-// - 回复长破 V 的瞬间 slack 归零，交棒给 FollowState（autoScroll=true 续跟，autoScroll=false 止步）；
-// - 短回复结束后静默维持舞台不瞬掉；用户滑离且末项已离屏时无感归零。
+internal val LocalTopStageAnchor = compositionLocalOf<TopStageAnchor?> { null }
+
+// 发送后「用户消息置顶 → 回复在下方展开 → 超出一屏后按 autoScroll 决定是否续跟」的声明式最小高度舞台。
+// 与 ChatGPT / Claude / RikkaHub 同款原理：
+// - 固定 LazyColumn contentPadding.bottom（只含基础留白，永不动态篡改）；
+// - 给最后一条消息挂 layout 级 minHeight = max(0, V + anchorOffset - otherHeight)，流式吐字与思考展开/收起
+//   在布局期同帧通过 maxOf(真实高度, minHeight) 生效，零延迟、零重算、收起永不塌底；
+// - 键盘收起或高度收缩把锚点挤偏时，只要用户未手动滑离且尚未溢出，自动把锚点按回精确顶线。
 @Stable
 internal class TopStageAnchor {
     var messageId: String? by mutableStateOf(null)
         private set
 
-    var slackPx: Float by mutableFloatStateOf(0f)
+    // 最后一条消息的最小布局高度（px）；在 Modifier.topStageMinHeight 的 layout 阶段读取，不触发条目重组合。
+    var lastRowMinHeightPx: Int by mutableIntStateOf(0)
         private set
 
-    // 置顶动画或首屏展开期持有舞台：阻塞 FollowState 提前追底，交棒后立刻放行。
-    var holdingAnchor: Boolean by mutableStateOf(false)
-        private set
-
-    // 本轮置顶动画执行中（防动画过程中被布局回写提前清场；mutableState 保证结束瞬间唤醒 FollowEffect 校准余量）。
+    // 本轮置顶动画执行中（期间阻塞 FollowState 提前追底；结束瞬间通过状态变化唤醒 FollowEffect 校准）。
     var programmaticScrolling: Boolean by mutableStateOf(false)
         internal set
+
+    // 锚点是否处于自动保顶态（键盘收起或高度收缩挤偏时按回顶线；用户手滑或回复溢出接棒后释放，但保留 minHeight 防收起塌底）。
+    var pinned: Boolean by mutableStateOf(false)
+        private set
+
+    // 置顶用户消息本身未垫高时的自然高度（px），用于超长消息计算顶出偏移。
+    var anchorNaturalHeightPx: Int by mutableIntStateOf(0)
+        private set
 
     // 用户消息超长时的顶出偏移（px）；未超长 = 0。
     var anchorOffsetPx: Int by mutableIntStateOf(0)
         private set
 
-    // 用户是否已手动滑离（滑离后本轮不再重吸，等末项离屏时无感清零余量）。
-    private var releasedByUser: Boolean = false
+    // 缓存「锚点顶边到末行顶边」的距离（不含末行自身高度）；锚点滚出视口上方或末行溢出下方时仍可按最新 V 刷新 minHeight。
+    private var cachedOtherHeightPx: Int? = null
 
-    val isActive: Boolean get() = messageId != null || slackPx > 0.5f
+    // 末行最近一次未垫高时的真实内容高度（px，普通字段零重组开销）；用于区分「真实溢出」与「键盘弹出缩 minHeight 的瞬态过冲」。
+    internal var lastRowNaturalHeightPx: Int = 0
 
-    // 开启新一轮置顶：先给足一屏余量（V），确保 LazyColumn 有足够滚动行程把目标消息顶到视口上方。
-    fun beginPin(targetMessageId: String, initialViewportNetPx: Float) {
+    val isActive: Boolean get() = messageId != null || lastRowMinHeightPx > 0
+
+    // 开启新一轮置顶：先把末行最小高度给足一屏，确保 LazyColumn 有足够滚动行程把用户消息顶到视口顶线。
+    fun beginPin(targetMessageId: String, initialStageHeightPx: Int) {
+        if (targetMessageId != messageId) {
+            anchorNaturalHeightPx = 0
+        }
         messageId = targetMessageId
         anchorOffsetPx = 0
-        releasedByUser = false
-        holdingAnchor = true
-        slackPx = initialViewportNetPx.coerceAtLeast(0f)
+        cachedOtherHeightPx = null
+        lastRowNaturalHeightPx = 0
+        pinned = false
+        lastRowMinHeightPx = initialStageHeightPx.coerceAtLeast(0)
     }
 
-    fun updateAnchorOffset(offsetPx: Int) {
-        anchorOffsetPx = offsetPx.coerceAtLeast(0)
+    fun updateAnchorNaturalHeight(heightPx: Int) {
+        if (heightPx > 0) anchorNaturalHeightPx = heightPx
     }
 
-    // 用户手指主动滑动：立即放弃舞台占用（不抢读位）；余量在无可见位移时再清零。
-    fun onUserScroll(layout: LazyListLayoutInfo, baseBottomPaddingPx: Float) {
+    fun computeAnchorOffset(fallbackHeightPx: Int, peekMaxPx: Int): Int {
+        if (peekMaxPx <= 0) return 0
+        val measured = if (anchorNaturalHeightPx > 0) anchorNaturalHeightPx else fallbackHeightPx
+        return (measured - peekMaxPx).coerceAtLeast(0).also { anchorOffsetPx = it }
+    }
+
+    fun finishProgrammaticScroll(targetMessageId: String, userReleased: Boolean) {
+        programmaticScrolling = false
+        if (!userReleased && messageId == targetMessageId) {
+            pinned = true
+        }
+    }
+
+    // 用户手指主动滑动 / 阅读打断：立即放弃自动保顶（绝不抢回读位），但保留末行 minHeight 防止折叠塌陷。
+    fun unpin() {
         if (programmaticScrolling) return
-        holdingAnchor = false
-        releasedByUser = true
-        tryDropSlackSilently(layout, baseBottomPaddingPx)
+        pinned = false
     }
 
-    // 显式回底 / 恢复离场 / 切会话：立即清场。
+    // 切会话 / 关闭置顶开关 / 恢复读位：彻底清场。
     fun clear() {
         messageId = null
+        lastRowMinHeightPx = 0
+        anchorNaturalHeightPx = 0
         anchorOffsetPx = 0
-        releasedByUser = false
-        holdingAnchor = false
+        cachedOtherHeightPx = null
+        lastRowNaturalHeightPx = 0
+        pinned = false
         programmaticScrolling = false
-        slackPx = 0f
     }
 
-    // 布局驱动更新余量与交棒裁决：返回 true 表示本帧刚好满屏完成向 FollowState 交棒。
+    // 当前是否仍处于舞台未满屏保护期（用于阻止流式首块 placeAtTail 或键盘瞬态过冲提前抢跳）。
+    fun holdsTailInStage(layout: LazyListLayoutInfo, baseBottomPaddingPx: Float): Boolean {
+        if (programmaticScrolling) return true
+        if (!pinned) return false
+        if (lastRowNaturalHeightPx > 0 && lastRowNaturalHeightPx <= lastRowMinHeightPx) return true
+        val overhang = layout.lastItemOverhangPx(baseBottomPaddingPx) ?: return true
+        return overhang <= 0.5f
+    }
+
+    // 根据最新布局几何刷新末行 minHeight；返回需要校正回顶的精确目标 offset（null 表示无需校正）。
     fun onLayout(
         layout: LazyListLayoutInfo,
         baseBottomPaddingPx: Float,
         anchorRowIndex: Int,
         peekMaxPx: Int,
-    ): Boolean {
-        if (!isActive || programmaticScrolling) return false
-
-        if (releasedByUser) {
-            tryDropSlackSilently(layout, baseBottomPaddingPx)
-            return false
-        }
-
+    ): Int? {
+        if (!isActive || programmaticScrolling) return null
         val items = layout.visibleItemsInfo
-        if (items.isEmpty()) return false
-        val stageHeight = (layout.viewportEndOffset - baseBottomPaddingPx).coerceAtLeast(0f)
-        if (anchorRowIndex < 0) {
+        if (items.isEmpty()) return null
+        if (anchorRowIndex < 0 || anchorRowIndex >= layout.totalItemsCount) {
             clear()
-            return false
+            return null
         }
 
-        // 锚点还在视口下方（尚未滚到位）：保持一屏余量
-        if (anchorRowIndex > items.last().index) {
-            slackPx = stageHeight
-            return false
-        }
-
+        val lastRowIndex = layout.totalItemsCount - 1
+        val stageHeight = (layout.viewportEndOffset - baseBottomPaddingPx).roundToInt().coerceAtLeast(0)
         val anchorItem = items.firstOrNull { it.index == anchorRowIndex }
-        if (anchorItem == null) {
-            // 锚点已滚出视口上方：余量归零并交棒
-            val wasHolding = holdingAnchor
-            clear()
-            return wasHolding
+        val lastItem = items.firstOrNull { it.index == lastRowIndex }
+
+        val fallbackHeight = if (anchorItem != null && anchorRowIndex != lastRowIndex) anchorItem.size else 0
+        val desiredOffset = computeAnchorOffset(fallbackHeight, peekMaxPx)
+        val neededHeight = stageHeight + desiredOffset
+
+        // 锚点还在视口下方（尚未滚到位）：维持一整屏最小高度
+        if (anchorRowIndex > items.last().index) {
+            lastRowMinHeightPx = neededHeight
+            return null
         }
 
-        val desiredOffset = (anchorItem.size - peekMaxPx).coerceAtLeast(0)
-        if (desiredOffset != anchorOffsetPx) anchorOffsetPx = desiredOffset
-
-        val lastItem = items.lastOrNull()
-        val hasRealLastVisible = lastItem != null && lastItem.index == layout.totalItemsCount - 1
-        if (!hasRealLastVisible) {
-            // 真实末项已在视口底部之外 ⇒ 当前轮高度已超过一整屏，立即归零并无缝交棒
-            val wasHolding = holdingAnchor
-            clear()
-            return wasHolding
+        // 更新「锚点顶边 → 末行顶边」高度（与末行自身及补白无关）
+        val prevMinHeight = lastRowMinHeightPx
+        val otherHeight: Int? = when {
+            anchorRowIndex == lastRowIndex -> 0
+            anchorItem != null && lastItem != null -> (lastItem.offset - anchorItem.offset).coerceAtLeast(0)
+            anchorItem != null && lastRowIndex == anchorRowIndex + 1 -> anchorItem.size.coerceAtLeast(0)
+            else -> cachedOtherHeightPx
+        }
+        if (otherHeight != null) {
+            cachedOtherHeightPx = otherHeight
+            lastRowMinHeightPx = (neededHeight - otherHeight).coerceAtLeast(0)
         }
 
-        // 当前轮可见舞台高度 = 真实末项底边 − 锚点可见顶边
-        val stageTop = anchorItem.offset + anchorOffsetPx
-        val turnVisibleHeight = ((lastItem.offset + lastItem.size) - stageTop).toFloat().coerceAtLeast(0f)
-        val neededSlack = (stageHeight - turnVisibleHeight).coerceAtLeast(0f)
+        if (!pinned) return null
 
-        if (neededSlack <= 0.5f) {
-            val wasHolding = holdingAnchor
-            clear()
-            return wasHolding
+        // 键盘弹出导致 minHeight 本帧刚收缩，等末行用新 minHeight 重测一帧后再判溢出，避免把空白当成溢出。
+        if (lastRowMinHeightPx < prevMinHeight &&
+            lastRowNaturalHeightPx > 0 && lastRowNaturalHeightPx <= lastRowMinHeightPx
+        ) {
+            return null
         }
 
-        slackPx = neededSlack
-        return false
+        val overhang = layout.lastItemOverhangPx(baseBottomPaddingPx)
+        val genuinelyOverflowed = anchorItem == null || (
+            overhang != null && overhang > 0.5f &&
+                (lastRowNaturalHeightPx == 0 || lastRowNaturalHeightPx > lastRowMinHeightPx)
+            )
+        // 回复已撑破一屏（或锚点已滚出视口上方）：释放自动保顶交棒给 FollowState，但保留 lastRowMinHeightPx 防折回塌底。
+        if (genuinelyOverflowed) {
+            pinned = false
+            return null
+        }
+
+        // 键盘收起 / 输入栏变矮 / 高度微调把锚点挤离精确顶线：返回目标 offset 按回原位。
+        if (anchorItem.offset != -desiredOffset) {
+            return desiredOffset
+        }
+        return null
     }
+}
 
-    // 仅当真实末项已落到基础底锚线或下方（砍掉余量不会造成任何可见跳动）时才清零 slackPx。
-    internal fun tryDropSlackSilently(layout: LazyListLayoutInfo, baseBottomPaddingPx: Float) {
-        if (slackPx <= 0.5f) {
-            clear()
-            return
-        }
-        val items = layout.visibleItemsInfo
-        if (items.isEmpty()) return
-        val lastItem = items.last()
-        val realLastOffBottom = lastItem.index < layout.totalItemsCount - 1
-        val anchorLine = layout.viewportEndOffset - baseBottomPaddingPx
-        val realLastPastAnchor = lastItem.index == layout.totalItemsCount - 1 &&
-            (lastItem.offset + lastItem.size) >= anchorLine - 0.5f
-        if (realLastOffBottom || realLastPastAnchor) {
-            clear()
-        }
+// 挂在最后一条消息外层：仅在置顶舞台激活时挂 layout 级最小高度约束，非置顶态零额外布局节点开销。
+internal fun Modifier.topStageMinHeight(anchor: TopStageAnchor?): Modifier {
+    if (anchor == null || !anchor.isActive) return this
+    return layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        anchor.lastRowNaturalHeightPx = placeable.height
+        val minHeight = anchor.lastRowMinHeightPx
+        val height = maxOf(placeable.height, minHeight).coerceIn(constraints.minHeight, constraints.maxHeight)
+        layout(placeable.width, height) { placeable.place(0, 0) }
+    }
+}
+
+// 挂在置顶消息本体（未垫高内容）上：精准量取其自然高度，供超长消息顶出偏移使用。
+internal fun Modifier.topStageAnchorMeasure(anchor: TopStageAnchor?, messageId: String): Modifier {
+    if (anchor == null || anchor.messageId != messageId) return this
+    return onSizeChanged { size ->
+        anchor.updateAnchorNaturalHeight(size.height)
     }
 }

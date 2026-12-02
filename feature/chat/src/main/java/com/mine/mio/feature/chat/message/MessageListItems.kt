@@ -80,9 +80,11 @@ internal fun LazyListScope.messageItems(
         }
         val flowRun = flowRunsByMessage[message.id]
         val isLast = rowIndex == rows.lastIndex
+        val topStage = LocalTopStageAnchor.current
         val section = row.slice?.section
         val gap = if (section == null || section == ReadSlice.Tail) Dimens.spacingM else 0.dp
         val spacing = if (isLast || gap == 0.dp) Modifier else Modifier.padding(bottom = gap)
+        val rowModifier = if (isLast) spacing.topStageMinHeight(topStage) else spacing
         if (row.history == null && pages != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
             val earlier = section == ReadSlice.LoadBefore
             BodyLoadMoreRow(
@@ -96,8 +98,14 @@ internal fun LazyListScope.messageItems(
         // 渲染触发卡（DSH turn-trigger）——不走气泡 chrome（无操作/统计/朗读行），下方回复照常气泡
         if (message.role == ChatRole.User && message.source != MessageSource.USER) {
             InlineNonBodyContent {
-                Column(spacing) {
-                    EventTriggerCard(message = message, config = config, modifier = Modifier.traceBubbleBounds(probeSlot, message.id))
+                Column(rowModifier) {
+                    EventTriggerCard(
+                        message = message,
+                        config = config,
+                        modifier = Modifier
+                            .traceBubbleBounds(probeSlot, message.id)
+                            .topStageAnchorMeasure(topStage, message.id),
+                    )
                     if (flowRun != null) BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun)
                     if (isLast) TailGeneratingIndicator(awaiting, awaitingNode, awaitingRetry)
                 }
@@ -111,7 +119,7 @@ internal fun LazyListScope.messageItems(
         } else {
             null
         }
-        Column(spacing) {
+        Column(rowModifier) {
             val prepared = LocalPreparedMarkdownWindow.current[message.id]?.takeIf { it.message.parts == message.parts }
             val finishing = message.id in LocalFinishingReplies.current
             val phase = resolveMessagePhase(message, isLast, generating, finishing)
@@ -128,7 +136,9 @@ internal fun LazyListScope.messageItems(
                 MessageBubble(
                     message = message,
                     versions = versions[message.id],
-                    modifier = Modifier.traceBubbleBounds(probeSlot, message.id),
+                    modifier = Modifier
+                        .traceBubbleBounds(probeSlot, message.id)
+                        .topStageAnchorMeasure(topStage, message.id),
                     onRegenerate = onRegenerate,
                     onSwipeVersion = onSwipeVersion,
                     onDelete = onDelete,

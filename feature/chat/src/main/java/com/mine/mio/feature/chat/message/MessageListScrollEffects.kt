@@ -115,6 +115,9 @@ internal fun MessageListScrollEffects(
         scroll.bottomPadding = bottomPaddingPx
         scroll.autoScrollEnabled = autoScroll
         scroll.pinUserMessageEnabled = pinUserMessage
+        if (!pinUserMessage && scroll.topStage.isActive) {
+            scroll.topStage.clear()
+        }
     }
 
     val latestRows by rememberUpdatedState(rows)

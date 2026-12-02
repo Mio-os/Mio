@@ -24,6 +24,7 @@ private sealed interface FollowTick {
         val autoScroll: Boolean,
         val topStageActive: Boolean,
         val topStageScrolling: Boolean,
+        val topStagePinned: Boolean,
         val mode: FollowMode,
         val requested: Boolean,
         val expanding: Boolean,
@@ -62,7 +63,7 @@ internal fun MessageFollowEffect(
                     list.layoutInfo, scroll.bottomPadding, foreground, newer,
                     pendingRows, recoveringHome, touching, scrolling,
                     scroll.canFollow, scroll.canMaintain, scroll.autoScrollEnabled,
-                    scroll.topStage.isActive, scroll.topStage.programmaticScrolling,
+                    scroll.topStage.isActive, scroll.topStage.programmaticScrolling, scroll.topStage.pinned,
                     follow.mode, scroll.requestedBottom, scroll.expanding,
                 )
             }
@@ -101,14 +102,24 @@ internal fun MessageFollowEffect(
                 overhang, frame.touching, frame.scrolling, follow.isFollowing,
                 layout.visibleItemsInfo.size, layout.visibleItemsInfo.sumOf { it.size },
                 req = frame.requested, can = frame.canFollow, userScr = scroll.userScrolling, tot = layout.totalItemsCount)
-            // 先更新置顶舞台余量；若本帧恰好满屏归零，holdingAnchor 立刻释放并在同拍交棒给后续 maintainTail。
+            // 先按最新布局刷新置顶末行 minHeight；若键盘收起或高度收缩把锚点挤偏顶线，立刻按回精确顶线。
             if (frame.topStageActive) {
-                scroll.topStage.onLayout(layout, frame.padding, anchorRowIndex(), peekMaxPx)
+                val anchorIdx = anchorRowIndex()
+                val recenterOffset = scroll.topStage.onLayout(layout, frame.padding, anchorIdx, peekMaxPx)
+                if (recenterOffset != null && anchorIdx >= 0 &&
+                    !frame.expanding && !frame.touching && !scroll.userScrolling && !frame.scrolling
+                ) {
+                    list.requestScrollToItem(anchorIdx, recenterOffset)
+                    return@collect
+                }
             }
-            if (!frame.expanding && !frame.touching && !scroll.userScrolling && !scroll.topStage.holdingAnchor) {
+            val stageHolding = scroll.topStage.holdsTailInStage(layout, frame.padding)
+            if (!frame.expanding && !frame.touching && !scroll.userScrolling && !stageHolding) {
                 if (scroll.autoScrollEnabled) follow.onLayout(overhang)
             }
-            if (scroll.canMaintain) scroll.maintainTail()
+            if (scroll.canMaintain && (scroll.requestedBottom || !stageHolding)) {
+                scroll.maintainTail()
+            }
         }
     }
 }

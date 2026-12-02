@@ -24,7 +24,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -78,8 +77,6 @@ internal fun MessageListBody(
     val latexEnvironment = rememberLatexEnvironment()
     val contentViewport = remember { com.mine.mio.core.contentui.render.ContentViewport() }
     val scope = rememberCoroutineScope()
-    val density = LocalDensity.current
-    val stageSlackDp = with(density) { scroll.topStage.slackPx.toDp() }
     val streamPlacement = remember(scroll, scope) {
         StreamTailPlacement(scroll, scope)
     }
@@ -98,6 +95,7 @@ internal fun MessageListBody(
             LocalMessageScrollInput provides scroll.input,
             LocalStreamForeground provides rememberStreamForeground(),
             LocalStreamTailPlacement provides streamPlacement,
+            LocalTopStageAnchor provides scroll.topStage,
         ) {
             NativeMessageSelection(interaction) {
                 LazyColumn(
@@ -129,7 +127,7 @@ internal fun MessageListBody(
                         start = Dimens.spacingL,
                         end = Dimens.spacingL,
                         top = Dimens.spacingL + contentTopInset,
-                        bottom = bottomAnchorPadding(innerPadding) + stageSlackDp,
+                        bottom = bottomAnchorPadding(innerPadding),
                     ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     content = content,
