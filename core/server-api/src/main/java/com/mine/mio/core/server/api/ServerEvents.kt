@@ -159,4 +159,17 @@ sealed interface ServerEvent {
     data class SessionSnapshot(
         val snapshot: SessionSnapshotDto,
     ) : ServerEvent
+
+    // 钩子执行轨迹投影（P0-3：经唯一 SSE 事件流同步给全部连接端）。
+    @Serializable
+    @SerialName("hook_executed")
+    data class HookExecuted(
+        val sessionId: String,
+        val hookId: String,
+        val event: String,
+        val outcome: String,
+        val durationMs: Long,
+        val detail: String? = null,
+        val runId: String? = null,
+    ) : ServerEvent
 }

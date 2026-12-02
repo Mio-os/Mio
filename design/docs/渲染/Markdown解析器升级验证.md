@@ -1,6 +1,6 @@
 # Markdown 解析器升级验证
 
-截至 2026-11-26。当前 `core:renderengine` 已内置官方 0.7.18 发布源码及必要的 Mio 适配。普通 Markdown 仍从 AST 生成原生内容，原生 HTML 仍按完整上下文适配；本次不改列表、完整 Run 气泡或工具展开交互。
+截至 2026-11-26。当前 `client:renderengine` 已内置官方 0.7.18 发布源码及必要的 Mio 适配。普通 Markdown 仍从 AST 生成原生内容，原生 HTML 仍按完整上下文适配；本次不改列表、完整 Run 气泡或工具展开交互。
 
 ## 来源与实际替换
 
@@ -12,7 +12,7 @@
 | 对应依据 | 发布源包 101 个 common Kotlin 与 1 个 JVM Kotlin 文件逐一相同，只忽略换行符 |
 | 内置范围 | 101 Kotlin + 3 flex + 1 Ruby；CommonDefs 合并 common/JVM，flex/Ruby 来自对应提交 |
 
-使用发布源码，不依赖发布二进制；不混用 master 或另一个补丁标签。完整上游源码进入内置树，新上游的 StreamingMarkdownFile 等能力随源保留，但现有内容编译器没有切换为该 API。原许可证与上游相同。权威登记见 [NOTICE](../../../core/renderengine/NOTICE.md)，逐文件指纹见[升级清单](../../testcases/markdown-upstream-audit/upgrade-inventory-20261126.json)。
+使用发布源码，不依赖发布二进制；不混用 master 或另一个补丁标签。完整上游源码进入内置树，新上游的 StreamingMarkdownFile 等能力随源保留，但现有内容编译器没有切换为该 API。原许可证与上游相同。权威登记见 [NOTICE](../../../client/renderengine/NOTICE.md)，逐文件指纹见[升级清单](../../testcases/markdown-upstream-audit/upgrade-inventory-20261126.json)。
 
 ## 必要适配与退役范围
 
@@ -41,9 +41,9 @@ FinalMarkdownCodec 的版本为 3。它同时进入缓存文件键；旧解析�
 
 | 范围 | 执行结果 |
 |---|---|
-| core:contentui 全量 | 121 项，含新增 9 项断言测试 |
+| client:contentui 全量 | 121 项，含新增 9 项断言测试 |
 | feature:chat 全量 | 582 项，含 31 工具转正文、Home、后台积累和连续性场景 |
-| core:editor 全量 | 63 项 |
+| client:editor 全量 | 63 项 |
 | 四组历史滚动回放 | 45 项 |
 | 原 Home 读位与部分选字探针 | 9 项 |
 | 合计 | 820 个不同测试，0 失败、0 错误、0 跳过；新增 9 项已包含在总数内 |
@@ -67,7 +67,7 @@ FinalMarkdownCodec 的版本为 3。它同时进入缓存文件键；旧解析�
 在仓库根执行常规回归与检查：
 
 ```powershell
-.\gradlew.bat :core:contentui:testDebugUnitTest :feature:chat:testDebugUnitTest :core:editor:testDebugUnitTest :core:renderengine:lintDebug :app:compileDebugKotlin lineGate popoverGate agentBoundaryGate --continue --console=plain
+.\gradlew.bat :client:contentui:testDebugUnitTest :feature:chat:testDebugUnitTest :client:editor:testDebugUnitTest :client:renderengine:lintDebug :app:compileDebugKotlin lineGate popoverGate agentBoundaryGate --continue --console=plain
 ```
 
 历史与原反例采用已存在的入口，不改原输入与断言：
@@ -76,7 +76,7 @@ FinalMarkdownCodec 的版本为 3。它同时进入缓存文件键；旧解析�
 .\gradlew.bat -I design/testcases/chat-scroll/replay.init.gradle -I design/testcases/ui-issues/replay.init.gradle :feature:chat:testDebugUnitTest --tests '*HistoryScrollLayoutTest' --tests '*ForegroundFollowLayoutTest' --tests '*HomeReturnBurstTest' --tests '*ToolCompletionEntryReplayTest' --tests '*UiRecheckHomeReadProbeTest' --tests '*UiRecheckSelectionProbeTest' --console=plain
 ```
 
-本轮另用本机 init 脚本复用独立输出目录并强制执行测试；不以 UP-TO-DATE、NO-SOURCE 或零匹配充当执行。core:renderengine 没有单测源集，解析器的新增断言住在真实消费方 core:contentui，其模块本身以编译、lint 和字节码检查验证。
+本轮另用本机 init 脚本复用独立输出目录并强制执行测试；不以 UP-TO-DATE、NO-SOURCE 或零匹配充当执行。client:renderengine 没有单测源集，解析器的新增断言住在真实消费方 client:contentui，其模块本身以编译、lint 和字节码检查验证。
 
 ## 尚未验收的边界
 

@@ -16,7 +16,7 @@ internal object SessionConfigPatch {
         "knowledge_base_id", "image_model_id", "advanced_image_profile_id", "video_profile_id",
         "compress_model_id", "compress_trigger_percent", "compress_keep_percent", "compress_ratio",
         "run_mode", "flow_id",
-        "chat_model_id",
+        "chat_model_id", "enabled_hooks",
     )
 
     fun apply(current: SessionConfig, args: JsonObject): Applied {
@@ -57,6 +57,7 @@ internal object SessionConfigPatch {
         str("run_mode") { raw -> next.copy(runMode = if (raw.equals("FLOW", ignoreCase = true)) RunMode.FLOW else RunMode.FREE) }
         str("flow_id") { next.copy(flowId = it) }
         str("chat_model_id") { next.copy(chatModelId = it) }
+        list("enabled_hooks") { next.copy(enabledHooks = it.distinct()) }
 
         return Applied(next, changed)
     }
@@ -81,6 +82,7 @@ internal object SessionConfigPatch {
         "run_mode" -> "执行路由：FREE | FLOW"
         "flow_id" -> "流程图 id（\"\" = 未绑定）"
         "chat_model_id" -> "聊天模型 id：会话工具修改该会话的模型，全局工具修改默认模型"
+        "enabled_hooks" -> "按需挂载的 opt_in 钩子有序列表（\"pluginId:handler\" 或 \"pluginId\"）"
         else -> key
     }
 }

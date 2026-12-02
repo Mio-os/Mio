@@ -111,10 +111,12 @@ object PluginHookEvents {
     const val TURN_AFTER = "turn.after"
     const val TURN_COMMITTED = "turn.committed"
     const val TURN_ERROR = "turn.error"
+    const val TURN_SETTLED = "turn.settled"
 
     const val STEP_BEFORE = "step.before"
     const val STEP_AFTER = "step.after"
     const val REQUEST_BEFORE = "request.before"
+    const val REQUEST_AFTER = "request.after"
     const val REQUEST_ERROR = "request.error"
     const val TOOL_BEFORE = "tool.before"
     const val TOOL_AFTER = "tool.after"
@@ -122,6 +124,10 @@ object PluginHookEvents {
     const val TOOL_ERROR = "tool.error"
     const val PERMISSION_REQUEST = "permission.request"
     const val COMPACT_BEFORE = "compact.before"
+    const val COMPACT_ERROR = "compact.error"
+
+    const val SUBAGENT_START = "subagent.start"
+    const val SUBAGENT_END = "subagent.end"
 
     const val SESSION_EVENT = "session.event"
     const val SESSION_STARTUP = "session.startup"
@@ -136,15 +142,17 @@ object PluginHookEvents {
 
     const val PROMPT_CONTRIBUTE = "prompt.contribute"
 
-    val TURN_EVENTS = setOf(TURN_BEFORE, TURN_STOPPING, TURN_AFTER, TURN_COMMITTED, TURN_ERROR)
+    val TURN_EVENTS = setOf(TURN_BEFORE, TURN_STOPPING, TURN_AFTER, TURN_COMMITTED, TURN_ERROR, TURN_SETTLED)
     val STEP_TOOL_EVENTS = setOf(
-        STEP_BEFORE, STEP_AFTER, REQUEST_BEFORE, REQUEST_ERROR,
-        TOOL_BEFORE, TOOL_AFTER, TOOL_ADDITIONAL_CONTEXT, TOOL_ERROR, PERMISSION_REQUEST, COMPACT_BEFORE,
+        STEP_BEFORE, STEP_AFTER, REQUEST_BEFORE, REQUEST_AFTER, REQUEST_ERROR,
+        TOOL_BEFORE, TOOL_AFTER, TOOL_ADDITIONAL_CONTEXT, TOOL_ERROR, PERMISSION_REQUEST,
+        COMPACT_BEFORE, COMPACT_ERROR,
     )
+    val SUBAGENT_EVENTS = setOf(SUBAGENT_START, SUBAGENT_END)
     val SESSION_EVENTS = setOf(SESSION_EVENT, SESSION_STARTUP, SESSION_RESUME, SESSION_COMPACT, SESSION_DELETE)
     val FLOW_EVENTS = setOf(FLOW_BEFORE, FLOW_NODE_BEFORE, FLOW_NODE_AFTER, FLOW_AFTER)
     val PROMPT_EVENTS = setOf(PROMPT_CONTRIBUTE)
-    val ALL: Set<String> = TURN_EVENTS + STEP_TOOL_EVENTS + SESSION_EVENTS + FLOW_EVENTS + PROMPT_EVENTS
+    val ALL: Set<String> = TURN_EVENTS + STEP_TOOL_EVENTS + SUBAGENT_EVENTS + SESSION_EVENTS + FLOW_EVENTS + PROMPT_EVENTS
 
     private val CUSTOM_EVENT_PATTERN = Regex("^custom\\.[a-z][a-z0-9._-]{0,63}$")
 
@@ -154,6 +162,7 @@ object PluginHookEvents {
 }
 
 // Agent 运行时钩子声明：把 main.js 函数挂到 TurnPipelineRegistry 对应插入点（需声明 "agent.hooks" 高敏权限）。
+// attachment 支持 global（默认全局生效）/ opt_in（按助手/会话 enabledHooks 按需挂载并按列表顺序执行）。
 // scope 支持 global（默认）/ assistant / session；非 global 时 scopeId 必填。
 @Serializable
 data class PluginHookSpec(
@@ -165,6 +174,8 @@ data class PluginHookSpec(
     val timeoutMs: Long? = null,
     val scope: String = "global",
     val scopeId: String? = null,
+    val attachment: String = "global",
+    val label: String = "",
 )
 
 // 声明式 Slash 命令（P1-4 纯 JVM 轻量扩展契约）：用户输入 /name [args] 时调度至 main.js 的 handler 函数。
@@ -265,6 +276,9 @@ object PluginManifestParser {
             if (h.onError != "allow" && h.onError != "deny") {
                 throw PluginException("hooks.onError 仅支持 allow 或 deny：${h.onError}")
             }
+            if (h.attachment !in setOf("global", "opt_in")) {
+                throw PluginException("hooks.attachment 仅支持 global 或 opt_in：${h.attachment}")
+            }
             if (h.scope !in setOf("global", "assistant", "session")) {
                 throw PluginException("hooks.scope 仅支持 global / assistant / session：${h.scope}")
             }
@@ -272,8 +286,8 @@ object PluginManifestParser {
                 throw PluginException("hooks.scope=${h.scope} 时必须提供非空 scopeId")
             }
             h.timeoutMs?.let { t ->
-                if (t < 500L || t > PluginJsEngine.TOOL_TIMEOUT_MS) {
-                    throw PluginException("hooks.timeoutMs 须在 500..${PluginJsEngine.TOOL_TIMEOUT_MS}ms 之间：$t")
+                if (t < 500L || t > PluginJsEngine.MAX_HOOK_TIMEOUT_MS) {
+                    throw PluginException("hooks.timeoutMs 须在 500..${PluginJsEngine.MAX_HOOK_TIMEOUT_MS}ms 之间：$t")
                 }
             }
             h.matcher?.trim()?.takeIf { it.isNotEmpty() && it != "*" }?.let { raw ->

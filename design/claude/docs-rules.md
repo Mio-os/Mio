@@ -48,7 +48,7 @@
 
 ### 4.1 镜像范围
 
-- **逐文件镜像区**：`app/`、`feature/`、`core/`（子模块清单以 `settings.gradle.kts` 为准）、`keystore/` + 仓库根文件。其中任何文件/文件夹的创建、删除、移动，必须**同任务内**同步 `FILETREE.md` 对应节点（触发纪律详版 ops.md §3）。
+- **逐文件镜像区**：`app/`、`server/`、`feature/`、`core/`、`client/`、`platform/`（子模块清单以 `settings.gradle.kts` 为准）、`keystore/` + 仓库根文件。其中任何文件/文件夹的创建、删除、移动，必须**同任务内**同步 `FILETREE.md` 对应节点（触发纪律详版 ops.md §3）。
 - **design/ 区**：按下表档位列举；草稿区素材增删**不触发**文件树同步，权威区（claude/ docs/ 功能/）的文档增删按档位同步一行。
 
 ### 4.2 design/ 区列举档位
@@ -62,8 +62,8 @@
 
 ### 4.3 不逐一列举例外清单（仅留目录/模块节点）
 
-1. `core/designsystem/src/main/assets/icons/` 品牌 logo SVG（provider/model 两子目录，存量以目录为准，文件名自描述，直接看目录本身；背景 ops.md §1.4）。
-2. `core/renderengine` vendored 上游源码树（`org/intellij/markdown/…`；固定源码范围与改动清单以其 `NOTICE.md` 为准）。
+1. `client/designsystem/src/main/assets/icons/` 品牌 logo SVG（provider/model/tools 子目录，存量以目录为准，文件名自描述，直接看目录本身；背景 ops.md §1.4）。
+2. `client/renderengine` vendored 上游源码树（`org/intellij/markdown/…`；固定源码范围与改动清单以其 `NOTICE.md` 为准）。
 3. `design/` 全区（按 §4.2 档位）。
 
 ### 4.4 条目写体（2026-09-28 用户拍板：**树只写「现在是什么」，历史一律不进树**）
@@ -138,7 +138,7 @@
 
 | 触发 | 必须更新 |
 |---|---|
-| 代码区（app/feature/core/keystore/根文件）增删移文件 | FILETREE（同任务） |
+| 代码区（app/server/feature/core/client/platform/keystore/根文件）增删移文件 | FILETREE（同任务） |
 | 任何任务完成（改了文件） | ChangeLogs 顶部追加 |
 | 新铁律 / 规则修订 | `design/claude/` 对应权威文档（禁止回填 CLAUDE.md） |
 | 新功能立项 | 建 `功能/<名>/` + 全局台账挂编号 |

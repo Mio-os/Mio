@@ -93,4 +93,6 @@ data class Assistant(
     // 绑定的流程图 id（软引用，"" = 未绑定；删图不动本字段）
     val flowId: String = "",
     val videoProfileId: String = "",
+    // 按需挂载的 opt_in 钩子有序列表（元素为 "pluginId:handler" 或 "pluginId"，顺序即执行顺序）。
+    val enabledHooks: List<String> = emptyList(),
 )

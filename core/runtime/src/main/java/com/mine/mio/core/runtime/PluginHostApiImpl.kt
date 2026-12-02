@@ -60,6 +60,7 @@ class PluginHostApiImpl(
     override val workspace: PluginWorkspaceApi? = null,
     override val configAndProviders: PluginConfigAndProviderApi? = null,
     override val system: PluginSystemApi? = null,
+    private val llmAndTaskRunner: PluginLlmAndTaskRunner? = null,
 ) : PluginHostApi {
 
     override fun log(pluginId: String, level: String, message: String) {
@@ -264,6 +265,23 @@ class PluginHostApiImpl(
             running = snap.mode == SessionMode.RUNNING || snap.mode == SessionMode.STOPPING,
             runId = snap.activeRunId?.value,
         )
+    }
+
+    override suspend fun llmComplete(
+        pluginId: String,
+        input: com.mine.mio.core.domain.tool.PluginLlmCompleteInput,
+    ): com.mine.mio.core.domain.tool.PluginLlmCompleteResult {
+        val runner = llmAndTaskRunner ?: throw UnsupportedOperationException("当前宿主未启用 mio.llm.complete")
+        return runner.llmComplete(pluginId, input)
+    }
+
+    override suspend fun runAgentTask(
+        pluginId: String,
+        input: com.mine.mio.core.domain.tool.PluginAgentTaskInput,
+        allowToolInvoke: Boolean,
+    ): com.mine.mio.core.domain.tool.PluginAgentTaskResult {
+        val runner = llmAndTaskRunner ?: throw UnsupportedOperationException("当前宿主未启用 mio.agent.runTask")
+        return runner.runAgentTask(pluginId, input, allowToolInvoke)
     }
 
     private fun buildParts(text: String, images: List<String>): List<ChatMessagePart> = buildList {

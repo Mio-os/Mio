@@ -24,6 +24,8 @@ class AgentKernel(
 
     var sessionRecorder: com.mine.mio.core.session.SessionRecorder = com.mine.mio.core.session.SessionRecorder.Noop
     var executor: TurnExecutor? = null
+    // 会话彻底空闲沉降回调（P2-5：主运行与必需/级联子代理全部结束且队列为空时触发 turn.settled 钩子）。
+    var onSessionSettled: (suspend (sessionId: String, lastRunId: RunId, state: RunState) -> Unit)? = null
 
     internal val lock = Any()
     internal val slots = ConcurrentHashMap<String, SessionSlot>()

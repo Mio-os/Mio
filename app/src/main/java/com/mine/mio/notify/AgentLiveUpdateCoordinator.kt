@@ -209,6 +209,7 @@ class AgentLiveUpdateCoordinator internal constructor(
             is AgentDisplayEvent.Ended,
             is AgentDisplayEvent.Failed,
             is AgentDisplayEvent.Stats,
+            is AgentDisplayEvent.HookExecuted,
             -> Unit
         }
     }

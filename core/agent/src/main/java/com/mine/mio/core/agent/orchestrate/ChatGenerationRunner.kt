@@ -117,8 +117,15 @@ class ChatGenerationRunner(
         }
         val modelId = scope?.modelId ?: sessionModelId?.takeIf(String::isNotBlank) ?: initial.chatModelId
         val runId = listener.executionId ?: identity.replyId
-        val hookAudit = recorder.hookAuditSink(identity.sessionId)
-        val turnPipeline = if (isolatedInbox) null else pipelineRegistry.turnPipeline(identity.sessionId, assistant.id, runId, hookAudit)
+        val hookAudit = recorder.hookAuditSink(identity.sessionId, listener)
+        val enabledHooks = initial.enabledHooks
+        val turnPipeline = if (isolatedInbox) null else pipelineRegistry.turnPipeline(
+            sessionId = identity.sessionId,
+            assistantId = assistant.id,
+            runId = runId,
+            onRecord = hookAudit,
+            enabledHooks = enabledHooks,
+        )
         val turnContext = if (turnPipeline == null) null else TurnLifecycleContext(
             runId = runId,
             sessionId = identity.sessionId,
@@ -176,7 +183,7 @@ class ChatGenerationRunner(
                 val startup = pipelineRegistry.consumePendingSessionContexts(sid)
                 SessionContextDiff().project(startup, SessionLifecycleSource.STARTUP)?.let(::add)
                 if (resumed) {
-                    val resumeContexts = pipelineRegistry.sessionPipeline(sid, assistant.id, hookAudit).run(
+                    val resumeContexts = pipelineRegistry.sessionPipeline(sid, assistant.id, enabledHooks, hookAudit).run(
                         SessionLifecycleInput(sid, assistant.id.orEmpty(), SessionLifecycleSource.RESUME),
                     )
                     SessionContextDiff().project(resumeContexts, SessionLifecycleSource.RESUME)?.let(::add)
@@ -217,7 +224,7 @@ class ChatGenerationRunner(
         } else null
         val runStepHooks = AgentHookBus.composite(
             hooks,
-            pipelineRegistry.stepHookBusFor(sessionId = sid, assistantId = assistant.id, runId = runId),
+            pipelineRegistry.stepHookBusFor(sessionId = sid, assistantId = assistant.id, runId = runId, enabledHooks = enabledHooks),
             if (overflowRunRegistration == null) AgentHookBus(listOf(runOverflowHook)) else AgentHookBus.EMPTY,
             if (turnPipeline != null && turnContext != null) {
                 AgentHookBus(listOf(turnPipeline.asStopAgentHook(turnContext)))
@@ -231,7 +238,7 @@ class ChatGenerationRunner(
             allowSteer = allowSteer,
             hooks = runStepHooks,
             onCompacted = {
-                val contexts = pipelineRegistry.sessionPipeline(sid, assistant.id, hookAudit).run(
+                val contexts = pipelineRegistry.sessionPipeline(sid, assistant.id, enabledHooks, hookAudit).run(
                     SessionLifecycleInput(sid, assistant.id.orEmpty(), SessionLifecycleSource.COMPACT),
                 )
                 compactDiff.project(contexts, SessionLifecycleSource.COMPACT)
@@ -259,7 +266,7 @@ class ChatGenerationRunner(
             includeOverflowRecoveryHook = false,
             onSegmentReset = runOverflowHook::reset,
             preparePartsForPersistence = { raw, completed ->
-                pipelineRegistry.preparePartsForPersistence(raw, completed, sid, assistant.id, runId)
+                pipelineRegistry.preparePartsForPersistence(raw, completed, sid, assistant.id, runId, enabledHooks)
             },
             resolveTurn = resolveTurn,
             assembler = { input ->
@@ -341,6 +348,7 @@ class ChatGenerationRunner(
                 sessionId = sid,
                 assistantId = assistant.id,
                 runId = runId,
+                enabledHooks = enabledHooks,
             )
             if (final.isEmpty()) return@withContext false
             persist(

@@ -1,6 +1,8 @@
 # Mio Agent 架构与成熟度评估
 
-2026-11-17 · 源码基线 `5d4d3fcf`。评估范围是 Android 宿主、Agent 业务运行时及 core 能力协作。判断依据包括 Gradle 依赖、生产入口和失败路径、现有单测、JVM 投递实验以及公开基准。评估以项目要求的严格两层架构为准。 [项目架构规则](../claude/architecture.md) · [主聊天与项目架构总览](主聊天与项目架构总览.md)
+> **历史审计基线声明（2026-12-02 核注）**：本文正文保留 **2026-11-17（源码基线 `5d4d3fcf`）** 的原始阶段性审计快照，仅供回溯当时问题与整改进度。现行仓库已完成 **三领地 74 模块多平台重构**（`core/*` 26 个纯 JVM/KMP 无头真核 + `client/*` + `platform/android/*` + `feature/*` + `:app` + `:server`）、`core:assembly` 统一无头装配、`MioClient` 单总插座与 `TurnPipelineRegistry` 钩子化底座落地，当前架构真值一律以 [Mio 架构权威文档](../claude/architecture.md) 与 [settings.gradle.kts](../../settings.gradle.kts) 为准。
+
+2026-11-17 · 源码基线 `5d4d3fcf`。评估范围是当时宿主、Agent 业务运行时及 core 能力协作。判断依据包括 Gradle 依赖、生产入口和失败路径、现有单测、JVM 投递实验以及公开基准。评估以项目要求的严格两层架构为准。 [项目架构规则](../claude/architecture.md) · [主聊天与项目架构总览](主聊天与项目架构总览.md)
 
 当前实施及验证见 [P12 台账](../功能/Agent内核/待办清单.md#p12--严格两层架构与无头运行)；2026-11-24 源码协作缺陷与复现见 [Agent 逻辑层协作审计](Agent逻辑层协作审计.md)。下文保留原审计基线。
 

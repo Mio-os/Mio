@@ -1,6 +1,6 @@
 # 插件宿主 API 平台实现
 
-> 截至 2026-11-29。范围：`core:domain`（三档权限与全域宿主端口）+ `core:plugin`（纯 JVM：清单校验、跨进程 `NodeJsSandboxEngine`〔Node 22.13+ `--permission` 零 fs/child_process/worker 授权 + `--disallow-code-generation-from-strings` + 清空宿主敏感环境变量 + `vm.createContext` 隔离 Realm〕、`ManagedNodeRuntime` 跨平台自托管 Node.js 22.13+ 自动下载与版本校验、共享 `PluginJsRpc` 异步权限门控桥、WebSocket 托管、后台运行适配与 `PluginAgentHookBridge` 运行时热插拔桥）+ `core:plugin-android`（Android 适配壳：Jetpack `JavaScriptEngine` 跨进程 V8 沙箱 `AndroidJsSandboxEngine` 与真机 `androidTest`）+ `core:runtime`（纯 JVM：全域宿主 API 实现与 `PluginDaemonRunner`）+ `core:server`（云端插件管理路由、服务端真实工具撞名校验与 `pluginRuntimeStatus` SSE 实时推送）+ `feature:tools`（三档围栏安装弹窗含第三级二次确认、运行态与详情页）+ `app` / `server`（按 `HostPlatform` 统一装配、OkHttp 客户端与 `MioDaemonService` 保活联动）。
+> 截至 2026-12-02。范围：`core:domain`（三档权限与全域宿主端口）+ `core:plugin`（纯 JVM：清单校验、跨进程 `NodeJsSandboxEngine`〔Node 22.13+ `--permission` 零 fs/child_process/worker 授权 + `--disallow-code-generation-from-strings` + 清空宿主敏感环境变量 + `vm.createContext` 隔离 Realm〕、`ManagedNodeRuntime` 跨平台自托管 Node.js 22.13+ 自动下载与版本校验、共享 `PluginJsRpc` 异步权限门控桥、WebSocket 托管、后台运行适配与 `PluginAgentHookBridge` 运行时热插拔桥）+ `platform:android:plugin-android`（Android 适配壳：Jetpack `JavaScriptEngine` 跨进程 V8 沙箱 `AndroidJsSandboxEngine` 与真机 `androidTest`）+ `core:runtime`（纯 JVM：全域宿主 API 实现与 `PluginDaemonRunner`）+ `core:server`（云端插件管理路由、服务端真实工具撞名校验与 `pluginRuntimeStatus` SSE 实时推送）+ `feature:tools`（三档围栏安装弹窗含第三级二次确认、运行态与详情页）+ `:app` / `:server`（经 `core:assembly` 按宿主机平台统一装配、OkHttp 客户端与保活联动）。
 
 ---
 
@@ -23,7 +23,7 @@
 
 - **私有内置**（无需声明、按 `pluginId` 隔离）：`mio.config`、`mio.kv`（含 `getJson`/`setJson`，512 KB 上限）、`mio.log`。
 - **无数据红线，只设三档围栏**：凡用户可达的数据与能力均可经标准 `mio.*` 宿主 API 开放；第三级高敏权限经安装二次确认后按交付范围诚实交付完整数据，运行期连续执行不反复打断。
-- **必经围栏出口与运行时硬门禁**：插件脚本运行在 Google Jetpack `androidx.javascriptengine`（系统 WebView V8）**独立隔离进程**（单次 Isolate 64 MiB 堆上限 + 墙钟超时强杀 + 崩溃/OOM 自动恢复，支持 ES2023+ 与 `Promise.all` 并发调用）；全部插件桥（`PluginBridges` / `PluginHostBridges` / `PluginExtendedBridges` / `PluginWebSocketBridges` / `PluginMediaBridges` / `PluginVoiceBridges` / `PluginWorkspaceBridges` / `PluginConfigBridges` / `PluginSystemBridges` / `PluginEventBridges`）均统一经声明式 `PluginBridgeGroup`（`PluginBridgeDescriptor.kt`）单源产出权限门控 Kotlin 桥表与异步 `mio.*` JS 代理（全部返回 `Promise`，需 `await` 调用），未声明权限在 JS 中一律 `undefined` 且 Kotlin 侧 RPC 派发二次校验白名单，确保任何插件无法绕过权限声明与安装围栏。
+- **必经围栏出口与运行时硬门禁**：插件脚本按宿主机运行在跨进程隔离沙箱中——Android 端走 Google Jetpack `androidx.javascriptengine`（系统 WebView V8 **独立隔离进程**，单次 Isolate 64 MiB 堆上限 + 墙钟超时强杀 + 崩溃/OOM 自动恢复），纯 JVM / Linux / Windows 无头服务端与桌面节点走 `NodeJsSandboxEngine`（Node 22.13+ `--permission` 零 fs/child_process/worker 授权 + 敏感环境变量清空 + `vm.createContext` 隔离 Realm），两端均支持 ES2023+ 与 `Promise.all` 并发调用；全部插件桥（`PluginBridges` / `PluginHostBridges` / `PluginExtendedBridges` / `PluginWebSocketBridges` / `PluginMediaBridges` / `PluginVoiceBridges` / `PluginWorkspaceBridges` / `PluginConfigBridges` / `PluginSystemBridges` / `PluginEventBridges`）均统一经声明式 `PluginBridgeGroup`（`PluginBridgeDescriptor.kt`）单源产出权限门控 Kotlin 桥表与异步 `mio.*` JS 代理（全部返回 `Promise`，需 `await` 调用），未声明权限在 JS 中一律 `undefined` 且 Kotlin 侧 RPC 派发二次校验白名单，确保任何插件无法绕过权限声明与安装围栏。
 
 ---
 
@@ -75,7 +75,7 @@ QQ 被动回复受平台配额约束：当前普通单聊同一 `msg_id` 最多 
 
 - 清单可选声明 `"ui": { "title": "页面标题", "entry": "ui/index.html" }`（不写即纯工具/后台插件）；安装门校验 `entry` 为插件目录内相对路径且文件真实存在（拦截 `..`、前导 `/`、反斜杠、控制字符与 `.data`）。
 - 插件详情页提供「插件页面」分组（`uiEnabled` 持久化于 `state.json`，启用插件且启用页面时显示打开入口），经 Nav3 路由 `PluginUiRoute(pluginId)` 进入全屏 `PluginUiScreen`。
-- 页面运行于 `core:websandbox` 离线沙箱（`https://plugin-<id>.mio.local/`，`MioSandbox` 独立 Profile，全断外网、禁访问 `.data/`），自动注入与官方 MCP Apps 统一的标准主题 CSS 变量（`--color-background-primary`、`--color-text-primary`、`--color-border-primary`、`--color-ring-primary` 等）与单一调用桥 `await window.mioApp.invoke(fn, args)`；调用转发至 `PluginManager.invokeUiAction`，完全复用跨进程 V8 沙箱与既有三档 Harness 围栏，零新增权限规则。
+- 页面运行于 `client:websandbox` 离线沙箱（`https://plugin-<id>.mio.local/`，`MioSandbox` 独立 Profile，全断外网、禁访问 `.data/`），自动注入与官方 MCP Apps 统一的标准主题 CSS 变量（`--color-background-primary`、`--color-text-primary`、`--color-border-primary`、`--color-ring-primary` 等）与单一调用桥 `await window.mioApp.invoke(fn, args)`；调用转发至 `PluginManager.invokeUiAction`，完全复用跨进程隔离沙箱与既有三档 Harness 围栏，零新增权限规则。
 
 ---
 

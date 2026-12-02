@@ -173,6 +173,7 @@ private fun ServerEvent.sessionIdOrNull(): String? = when (this) {
     is ServerEvent.DisplayStats -> sessionId
     is ServerEvent.Terminal -> sessionId
     is ServerEvent.LiveState -> sessionId
+    is ServerEvent.HookExecuted -> sessionId
     is ServerEvent.Invalidate -> id
     else -> null
 }
@@ -198,6 +199,15 @@ internal fun AgentDisplayEvent.toServerEvent(): ServerEvent = when (this) {
         replyId = replyId,
         usage = usage,
         stats = stats,
+    )
+    is AgentDisplayEvent.HookExecuted -> ServerEvent.HookExecuted(
+        sessionId = sessionId,
+        hookId = hookId,
+        event = event,
+        outcome = outcome,
+        durationMs = durationMs,
+        detail = detail,
+        runId = runId,
     )
 }
 

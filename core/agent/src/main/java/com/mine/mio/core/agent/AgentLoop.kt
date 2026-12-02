@@ -158,7 +158,23 @@ class AgentLoop<I>(
                 listener.onStepStart(TURN, step)
                 val firstRequired = if (requiredReceipts.isEmpty()) -1 else receipts.indexOfFirst { it.id in requiredReceipts }
                 val keepTail = if (firstRequired < 0) 0 else receipts.size - firstRequired
+                val reqStartedNano = System.nanoTime()
                 val result = ports.request(step, messages, keepTail, requestGate)
+                hooks.notifyRequestAfter(
+                    com.mine.mio.core.domain.tool.RequestAfterContext(
+                        step = step,
+                        modelId = requestGate.modelIdOverride ?: info.modelWireId,
+                        textLength = result.text.length,
+                        toolCallCount = result.toolCalls.size,
+                        promptTokens = result.usage?.promptTokens ?: 0,
+                        completionTokens = result.usage?.completionTokens ?: 0,
+                        totalTokens = result.usage?.let { it.promptTokens + it.completionTokens } ?: 0,
+                        durationMs = (System.nanoTime() - reqStartedNano) / 1_000_000L,
+                        sessionId = info.sessionId,
+                        assistantId = activeAssistantId,
+                        runId = info.runId,
+                    ),
+                )
                 receipts.forEach { requiredReceipts.remove(it.id) }
                 // 端口回传的改写消息表立刻接管，下一步看到的就是它
                 // （改写 = 溢出恢复等结构性变更 ⇒ 本 RUN 停止重拼，避免与压缩产物打架）

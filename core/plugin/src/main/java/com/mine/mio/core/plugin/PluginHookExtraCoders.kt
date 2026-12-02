@@ -1,13 +1,20 @@
 package com.mine.mio.core.plugin
 
+import com.mine.mio.core.domain.lifecycle.SubagentEndContext
+import com.mine.mio.core.domain.lifecycle.SubagentStartContext
+import com.mine.mio.core.domain.lifecycle.SubagentStartDecision
 import com.mine.mio.core.domain.lifecycle.TurnErrorContext
+import com.mine.mio.core.domain.lifecycle.TurnSettledContext
 import com.mine.mio.core.domain.prompt.pipeline.PromptContributionContext
 import com.mine.mio.core.domain.prompt.pipeline.PromptSection
 import com.mine.mio.core.domain.prompt.pipeline.PromptSlot
+import com.mine.mio.core.domain.tool.CompactErrorContext
 import com.mine.mio.core.domain.tool.PermissionHookDecision
 import com.mine.mio.core.domain.tool.PermissionRequestContext
 import com.mine.mio.core.domain.tool.PostStepDecision
+import com.mine.mio.core.domain.tool.RequestAfterContext
 import com.mine.mio.core.domain.tool.RequestDecision
+import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.PromptMessage
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -31,6 +38,81 @@ internal object PluginHookExtraCoders {
         put("assistantId", ctx.turn.assistant.id)
         put("error", ctx.error.message ?: ctx.error.javaClass.simpleName)
         put("aborted", ctx.aborted)
+    }.toString()
+
+    fun encodeTurnSettled(ctx: TurnSettledContext): String = buildJsonObject {
+        put("sessionId", ctx.sessionId)
+        put("lastRunId", ctx.lastRunId)
+        put("terminalState", ctx.terminalState)
+        ctx.assistantId?.let { put("assistantId", it) }
+    }.toString()
+
+    fun encodeRequestAfter(ctx: RequestAfterContext): String = buildJsonObject {
+        put("step", ctx.step)
+        ctx.modelId?.let { put("modelId", it) }
+        put("textLength", ctx.textLength)
+        put("toolCallCount", ctx.toolCallCount)
+        put("promptTokens", ctx.promptTokens)
+        put("completionTokens", ctx.completionTokens)
+        put("totalTokens", ctx.totalTokens)
+        put("durationMs", ctx.durationMs)
+        ctx.sessionId?.let { put("sessionId", it) }
+        ctx.assistantId?.let { put("assistantId", it) }
+        ctx.runId?.let { put("runId", it) }
+    }.toString()
+
+    fun encodeCompactError(ctx: CompactErrorContext): String = buildJsonObject {
+        put("step", ctx.step)
+        put("messageCount", ctx.messageCount)
+        put("error", ctx.error)
+        ctx.sessionId?.let { put("sessionId", it) }
+        ctx.assistantId?.let { put("assistantId", it) }
+        ctx.runId?.let { put("runId", it) }
+    }.toString()
+
+    fun encodeSubagentStart(ctx: SubagentStartContext): String = buildJsonObject {
+        put("sessionId", ctx.sessionId)
+        ctx.parentSessionId?.let { put("parentSessionId", it) }
+        ctx.assistantId?.let { put("assistantId", it) }
+        put("title", ctx.title)
+        put("modelId", ctx.modelId)
+        put("source", ctx.source.name)
+        put("inputText", ctx.input.filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content })
+        ctx.rolePromptOverride?.let { put("rolePromptOverride", it) }
+        ctx.maxSteps?.let { put("maxSteps", it) }
+        ctx.allowedToolNames?.let { names ->
+            put("allowedToolNames", buildJsonArray { names.sorted().forEach { add(JsonPrimitive(it)) } })
+        }
+    }.toString()
+
+    fun decodeSubagentStart(raw: String?): SubagentStartDecision {
+        val obj = parseObject(raw) ?: return SubagentStartDecision.Allow
+        if (obj.str("action")?.lowercase() == "block") {
+            return SubagentStartDecision.Block(obj.str("reason") ?: "插件钩子阻断子代理启动")
+        }
+        val overrideInputText = obj.str("overrideInputText")
+        val rolePromptOverride = obj.str("rolePromptOverride")
+        val maxSteps = (obj["maxSteps"] as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
+        return if (overrideInputText != null || rolePromptOverride != null || maxSteps != null) {
+            SubagentStartDecision.Modify(
+                overrideInputText = overrideInputText,
+                rolePromptOverride = rolePromptOverride,
+                maxSteps = maxSteps,
+            )
+        } else {
+            SubagentStartDecision.Allow
+        }
+    }
+
+    fun encodeSubagentEnd(ctx: SubagentEndContext): String = buildJsonObject {
+        put("sessionId", ctx.sessionId)
+        ctx.parentSessionId?.let { put("parentSessionId", it) }
+        ctx.assistantId?.let { put("assistantId", it) }
+        put("title", ctx.title)
+        put("status", ctx.status)
+        put("resultText", ctx.resultText)
+        ctx.error?.let { put("error", it) }
+        put("durationMs", ctx.durationMs)
     }.toString()
 
     fun decodePostStep(raw: String?, originalMessages: List<PromptMessage> = emptyList()): PostStepDecision {

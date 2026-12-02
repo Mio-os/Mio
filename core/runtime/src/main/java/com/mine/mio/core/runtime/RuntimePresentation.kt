@@ -34,6 +34,15 @@ class RuntimePresentation(
             is KernelEvent.TurnFailed -> AgentDisplayEvent.Failed(session, event.message, event.runId?.value)
             is KernelEvent.PartsSnapshot -> AgentDisplayEvent.Parts(session, event.replyId, event.parts)
             is KernelEvent.LiveStats -> AgentDisplayEvent.Stats(session, event.replyId, event.usage, event.stats)
+            is KernelEvent.HookExecuted -> AgentDisplayEvent.HookExecuted(
+                sessionId = session,
+                hookId = event.hookId,
+                event = event.event,
+                outcome = event.outcome,
+                durationMs = event.durationMs,
+                detail = event.detail,
+                runId = event.runId?.value,
+            )
             else -> null
         }
     }

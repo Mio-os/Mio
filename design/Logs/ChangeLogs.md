@@ -1,3 +1,12 @@
+## 2026-12-02 · 全仓文档定位与三领地模块坐标漂移清扫
+
+- **校准多平台产品定位与双端沙箱描述**：
+  - [AGENTS.md](file:///d:/Mine/MineChat/AGENTS.md) / [CLAUDE.md](file:///d:/Mine/MineChat/CLAUDE.md)（硬链接同步）与 [architecture.md](file:///d:/Mine/MineChat/design/claude/architecture.md)：将产品定位从「Android 上的 Agent Harness」校准为「从 Android 出发、以纯 JVM / KMP 共享无头内核 `core/*` 为底座的多平台 Agent Harness（当前已落地 Android 客户端 `:app` 与 Linux/Windows 无头服务端 `:server`）」；补齐插件跨进程双端沙箱描述（Android Jetpack `JavaScriptEngine` V8 沙箱 + 纯 JVM / 桌面 / 服务端 `NodeJsSandboxEngine` Node 22.13+ `--permission` 沙箱）；Room 数据库基线计数统一为 5 库（`mio.db` / `usage.db` / `knowledge.db` / `memory.db` + `runtime.db`）。
+- **校准全仓三领地模块坐标与路径**：
+  - 同步 [architecture.md](file:///d:/Mine/MineChat/design/claude/architecture.md)（§2.1/§2.2/§2.3/§3/§5/§6/§8/§9/§10/§11）、[ui-rules.md](file:///d:/Mine/MineChat/design/claude/ui-rules.md)、[ops.md](file:///d:/Mine/MineChat/design/claude/ops.md)、[docs-rules.md](file:///d:/Mine/MineChat/design/claude/docs-rules.md)、[client/renderengine/CLAUDE.md](file:///d:/Mine/MineChat/client/renderengine/CLAUDE.md)、[client/highlight/CLAUDE.md](file:///d:/Mine/MineChat/client/highlight/CLAUDE.md) 与 25 份 `design/docs/` 现行成品文档，将三领地搬迁后残留的旧 `core:*` 模块坐标与路径全部对齐至 `client/*`（10 模块）与 `platform/android/*`（8 模块），同步扩大 `FILETREE` / `lineGate` / `popoverGate` 覆盖说明至 6 顶层代码区（保留原 `com.mine.mio.core.*` Kotlin 包名与 `core:browser-core` 零误伤）。
+  - 校准 [插件宿主API实现.md](file:///d:/Mine/MineChat/design/docs/插件宿主API实现.md) 双端沙箱正文、[主聊天与项目架构总览.md](file:///d:/Mine/MineChat/design/docs/主聊天与项目架构总览.md) 多平台内核总览，并为 [Agent架构与成熟度评估.md](file:///d:/Mine/MineChat/design/docs/Agent架构与成熟度评估.md) 增补 2026-11-17 历史基线核注。
+- **验证**：纯文档改动，未触碰任何源码与 UI；全仓正则复核 `AGENTS.md` / `CLAUDE.md` / `design/claude/*.md` / 成品 `design/docs/` 残余旧坐标与包路径误伤均为 0。
+
 ## 2026-12-02 · 纯客户端契约全量迁入 `client/`，清零无头真核 `core/` 客户端残留
 
 - **纯客户端模型与接口契约收口进 `client:datastore`**（[client/datastore/build.gradle.kts](file:///d:/Mine/MineChat/client/datastore/build.gradle.kts)、[client/designsystem/build.gradle.kts](file:///d:/Mine/MineChat/client/designsystem/build.gradle.kts)、[client/pets-core/build.gradle.kts](file:///d:/Mine/MineChat/client/pets-core/build.gradle.kts)、[platform/android/mobile/build.gradle.kts](file:///d:/Mine/MineChat/platform/android/mobile/build.gradle.kts)）：

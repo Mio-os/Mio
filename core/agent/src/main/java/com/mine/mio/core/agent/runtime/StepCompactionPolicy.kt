@@ -24,6 +24,7 @@ data class StepCompactionInput(
     val newResultChars: Int = 0,
     val additionalCompactInstruction: String? = null,
     val skipLlmCompact: Boolean = false,
+    val onCompactError: (suspend (String) -> Unit)? = null,
 )
 
 // 步级压缩可插拔策略端口：收口 ChatAgentPorts 内原本重复硬编的「换模预压缩」与「轮间压缩」两处逻辑。
@@ -59,6 +60,7 @@ class ToolLoopCompactionPolicy(
             chatModelId = input.turn.model.id,
             round = input.step,
             toolDefinitions = input.turn.toolDefinitions,
+            onCompactError = input.onCompactError,
         )
     }
 
@@ -77,6 +79,7 @@ class ToolLoopCompactionPolicy(
             toolDefinitions = input.turn.toolDefinitions,
             additionalCompactInstruction = input.additionalCompactInstruction,
             skipLlmCompact = input.skipLlmCompact,
+            onCompactError = input.onCompactError,
         )
     }
 }

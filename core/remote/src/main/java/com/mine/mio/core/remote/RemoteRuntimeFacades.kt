@@ -317,6 +317,15 @@ internal class RemoteAgentPresentation(
             is ServerEvent.DisplayFailed -> AgentDisplayEvent.Failed(ev.sessionId, ev.message, ev.runId)
             is ServerEvent.DisplayParts -> AgentDisplayEvent.Parts(ev.sessionId, ev.replyId, ev.parts)
             is ServerEvent.DisplayStats -> AgentDisplayEvent.Stats(ev.sessionId, ev.replyId, ev.usage, ev.stats)
+            is ServerEvent.HookExecuted -> AgentDisplayEvent.HookExecuted(
+                sessionId = ev.sessionId,
+                hookId = ev.hookId,
+                event = ev.event,
+                outcome = ev.outcome,
+                durationMs = ev.durationMs,
+                detail = ev.detail,
+                runId = ev.runId,
+            )
             else -> null
         }
     }

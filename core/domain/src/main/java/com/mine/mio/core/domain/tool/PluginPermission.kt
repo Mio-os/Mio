@@ -262,7 +262,19 @@ enum class PluginPermission(
         key = "agent.hooks",
         tier = PluginPermissionTier.HIGH_RISK,
         title = "挂载 Agent 运行时钩子",
-        description = "介入轮次前后、工具拦截改参、同轮续跑、会话压缩与流程图节点执行",
+        description = "介入轮次前后、工具拦截改参、同轮续跑、会话压缩与子代理执行",
+    ),
+    LLM_COMPLETE(
+        key = "llm.complete",
+        tier = PluginPermissionTier.PRIVACY,
+        title = "调用模型补全",
+        description = "在插件与钩子内发起无会话单次模型补全请求（走统一模型配置，不暴露 API Key）",
+    ),
+    AGENT_RUN_TASK(
+        key = "agent.run_task",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "执行隔离 Agent 子任务",
+        description = "在插件与钩子内启动受步数与权限边界约束的隔离 AgentLoop 子任务并等待结果",
     );
 
     companion object {

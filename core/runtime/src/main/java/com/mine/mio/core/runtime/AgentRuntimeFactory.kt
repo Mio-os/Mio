@@ -140,7 +140,12 @@ class AgentRuntimeFactory(
                             id = nextId(), title = assistant.name.take(24), assistantId = id,
                             modelId = assistant.modelId, config = SessionConfig.of(assistant),
                         )) { it }.id
-                        val startupContexts = committedRegistry.sessionPipeline(createdId, id, recorder.hookAuditSink(createdId)).run(
+                        val startupContexts = committedRegistry.sessionPipeline(
+                            sessionId = createdId,
+                            assistantId = id,
+                            onRecord = recorder.hookAuditSink(createdId),
+                            enabledHooks = assistant.enabledHooks,
+                        ).run(
                             SessionLifecycleInput(createdId, id, SessionLifecycleSource.STARTUP),
                         )
                         committedRegistry.stashPendingSessionContexts(createdId, startupContexts)
@@ -166,6 +171,27 @@ class AgentRuntimeFactory(
             ),
             sessionRecorder = recorder,
         )
+        kernel.onSessionSettled = { sid, lastRunId, state ->
+            val session = sessions.getById(sid)
+            val assistantId = session?.assistantId?.takeIf { it.isNotBlank() }
+            val enabledHooks = session?.config?.enabledHooks.orEmpty()
+            committedRegistry
+                .turnPipeline(
+                    sessionId = sid,
+                    assistantId = assistantId,
+                    runId = lastRunId.value,
+                    onRecord = recorder.hookAuditSink(sid),
+                    enabledHooks = enabledHooks,
+                )
+                .runTurnSettled(
+                    com.mine.mio.core.domain.lifecycle.TurnSettledContext(
+                        sessionId = sid,
+                        lastRunId = lastRunId.value,
+                        terminalState = state.name.lowercase(),
+                        assistantId = assistantId,
+                    ),
+                )
+        }
         return AgentRuntime(kernel)
     }
 

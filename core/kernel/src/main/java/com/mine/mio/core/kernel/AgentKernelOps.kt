@@ -157,17 +157,18 @@ private fun AgentKernel.runProgress(runId: RunId, sessionId: String, replyId: St
 )
 
 private suspend fun AgentKernel.finishRun(sessionId: String, runId: RunId, state: RunState, progress: RunProgress): RunState {
-    val (terminal, unconfirmed) = synchronized(lock) {
+    val (terminal, unconfirmed, settledParentId) = synchronized(lock) {
         jobs.remove(runId)
-        unregisterCascadeChildLocked(sessionId)
+        val freedParent = unregisterCascadeChildLocked(sessionId)
         val s = slots[sessionId] ?: return state
         if (s.activeRunId != runId) return state
         val rec = records[runId] ?: return state
         val returned = inboxes[sessionId]?.finishReceipts(persisted = false) == true
         val failedReceipts = returned && !(state == RunState.CANCELLED && s.selectedHandoff(runId) != null)
-        progress.terminalRecord(rec, state, failedReceipts) to failedReceipts
+        Triple(progress.terminalRecord(rec, state, failedReceipts), failedReceipts, freedParent)
     }
     val saved = progress.commit(terminal)
+    val settledEvents = mutableListOf<Triple<String, RunId, RunState>>()
     synchronized(lock) {
         val s = slots[sessionId] ?: return saved.state
         if (s.activeRunId != runId) return saved.state
@@ -188,8 +189,39 @@ private suspend fun AgentKernel.finishRun(sessionId: String, runId: RunId, state
                 }
             }
         }
+        if (isSessionSettledLocked(sessionId)) {
+            settledEvents += Triple(sessionId, runId, saved.state)
+        }
+        if (settledParentId != null && isSessionSettledLocked(settledParentId)) {
+            val parentLastRun = records.values
+                .filter { it.sessionId == settledParentId }
+                .maxByOrNull { it.startedAt }
+            settledEvents += Triple(
+                settledParentId,
+                parentLastRun?.runId ?: runId,
+                parentLastRun?.state ?: saved.state,
+            )
+        }
+    }
+    val settledCallback = onSessionSettled
+    if (settledCallback != null && settledEvents.isNotEmpty()) {
+        settledEvents.forEach { (sid, lastId, st) ->
+            scope.launch {
+                runCatching { settledCallback(sid, lastId, st) }
+                    .onFailure { com.mine.mio.core.model.log.MineLog.w("AgentKernel", "onSessionSettled 失败：$sid", it) }
+            }
+        }
     }
     return saved.state
+}
+
+private fun AgentKernel.isSessionSettledLocked(sessionId: String): Boolean {
+    val s = slots[sessionId] ?: return false
+    if (s.activeRunId != null || s.isDestroyed || s.deferredNonSend.isNotEmpty()) return false
+    if (activeChildrenByParent[sessionId]?.isNotEmpty() == true) return false
+    val inbox = inboxes[sessionId]
+    if (inbox != null && (inbox.turns.value.isNotEmpty() || inbox.steers.value.isNotEmpty())) return false
+    return true
 }
 
 internal fun AgentKernel.continueLocked(sessionId: String, userInput: List<ChatMessagePart>? = null) {
@@ -208,10 +240,15 @@ internal fun AgentKernel.registerCascadeChildLocked(parentSessionId: String, chi
     activeChildrenByParent.getOrPut(parentSessionId) { linkedSetOf() }.add(childSessionId)
 }
 
-internal fun AgentKernel.unregisterCascadeChildLocked(childSessionId: String) {
-    val parentId = childParentBinding.remove(childSessionId) ?: return
+internal fun AgentKernel.unregisterCascadeChildLocked(childSessionId: String): String? {
+    val parentId = childParentBinding.remove(childSessionId) ?: return null
+    var lastRemoved = false
     activeChildrenByParent[parentId]?.let { set ->
         set.remove(childSessionId)
-        if (set.isEmpty()) activeChildrenByParent.remove(parentId)
+        if (set.isEmpty()) {
+            activeChildrenByParent.remove(parentId)
+            lastRemoved = true
+        }
     }
+    return if (lastRemoved) parentId else null
 }

@@ -350,5 +350,6 @@ private fun ServerEvent.sessionIdOrNull(): String? = when (this) {
     is ServerEvent.PendingQueueState -> sessionId
     is ServerEvent.TodoState -> sessionId
     is ServerEvent.SessionSnapshot -> snapshot.sessionId
+    is ServerEvent.HookExecuted -> sessionId
     is ServerEvent.Heartbeat, is ServerEvent.Invalidate -> null
 }

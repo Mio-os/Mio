@@ -78,6 +78,14 @@ object KernelWire {
                 put("hookId", e.hookId)
                 put("stage", e.stage)
             }
+            is KernelEvent.HookExecuted -> obj {
+                put("hookId", e.hookId)
+                put("event", e.event)
+                put("outcome", e.outcome)
+                put("durationMs", e.durationMs)
+                e.detail?.let { put("detail", it) }
+                e.runId?.let { put("runId", it.value) }
+            }
             is KernelEvent.ModelChanged -> obj {
                 put("fromModelId", e.fromModelId)
                 put("toModelId", e.toModelId)
@@ -99,6 +107,7 @@ object KernelWire {
                 is KernelEvent.OutputReady -> e.runId.value
                 is KernelEvent.TurnEnded -> e.runId.value
                 is KernelEvent.TurnFailed -> e.runId?.value
+                is KernelEvent.HookExecuted -> e.runId?.value
                 else -> null
             },
             type = when (e) {
@@ -117,6 +126,7 @@ object KernelWire {
                 is KernelEvent.NodeEnded -> KernelEventTypes.NODE_ENDED
                 is KernelEvent.ActivityStarted -> KernelEventTypes.ACTIVITY_STARTED
                 is KernelEvent.ActivityEnded -> KernelEventTypes.ACTIVITY_ENDED
+                is KernelEvent.HookExecuted -> KernelEventTypes.HOOK_EXECUTED
                 is KernelEvent.ModelChanged -> KernelEventTypes.MODEL_CHANGED
                 is KernelEvent.TurnEnded -> KernelEventTypes.TURN_ENDED
             },
@@ -153,6 +163,15 @@ object KernelWire {
             )
             KernelEventTypes.ACTIVITY_ENDED -> KernelEvent.ActivityEnded(
                 env.sessionId, str(p, "hookId"), str(p, "stage"),
+            )
+            KernelEventTypes.HOOK_EXECUTED -> KernelEvent.HookExecuted(
+                sessionId = env.sessionId,
+                hookId = str(p, "hookId"),
+                event = str(p, "event"),
+                outcome = str(p, "outcome"),
+                durationMs = p["durationMs"]?.jsonPrimitive?.longOrNull ?: 0L,
+                detail = opt(p, "detail"),
+                runId = (opt(p, "runId") ?: env.runId)?.let(::RunId),
             )
             KernelEventTypes.MODEL_CHANGED -> KernelEvent.ModelChanged(env.sessionId, str(p, "fromModelId"), str(p, "toModelId"))
             KernelEventTypes.TURN_ENDED -> KernelEvent.TurnEnded(

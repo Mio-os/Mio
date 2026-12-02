@@ -126,7 +126,7 @@ class FlowTurnService(
                 val startup = activeRegistry.consumePendingSessionContexts(sessionId)
                 SessionContextDiff().project(startup, SessionLifecycleSource.STARTUP)?.let(::add)
                 if (request.resumed) {
-                    val resumeContexts = activeRegistry.sessionPipeline(sessionId, assistant.id, hookAudit).run(
+                    val resumeContexts = activeRegistry.sessionPipeline(sessionId, assistant.id, onRecord = hookAudit).run(
                         SessionLifecycleInput(sessionId, assistant.id.orEmpty(), SessionLifecycleSource.RESUME),
                     )
                     SessionContextDiff().project(resumeContexts, SessionLifecycleSource.RESUME)?.let(::add)

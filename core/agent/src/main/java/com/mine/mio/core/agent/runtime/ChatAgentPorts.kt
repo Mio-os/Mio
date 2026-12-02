@@ -214,9 +214,35 @@ class ChatAgentPorts(
         if (prevModel != null && prevModel != cur.model.id) {
             if (ProbeGate.ON) MineLog.w("Mio", "[换模] step=$step $prevModel → ${cur.model.id}")
             streamListener.onModelChanged(prevModel, cur.model.id)
-            val shrunk = compactionPolicy.compactOnModelSwitch(
-                StepCompactionInput(step = step, messages = activeMessages, turn = cur, assistant = assistant),
-            )
+            val notifyCompactError: suspend (String) -> Unit = { err ->
+                hooks.notifyCompactError(
+                    com.mine.mio.core.domain.tool.CompactErrorContext(
+                        step = step,
+                        messageCount = activeMessages.size,
+                        error = err,
+                        sessionId = curId.sessionId,
+                        assistantId = curId.assistantId,
+                        runId = curId.runId,
+                    ),
+                )
+            }
+            val shrunk = try {
+                compactionPolicy.compactOnModelSwitch(
+                    StepCompactionInput(
+                        step = step,
+                        messages = activeMessages,
+                        turn = cur,
+                        assistant = assistant,
+                        onCompactError = notifyCompactError,
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                notifyCompactError(t.message ?: t.javaClass.simpleName)
+                MineLog.w("ChatAgentPorts", "换模预压缩异常，保留原消息继续", t)
+                activeMessages
+            }
             if (shrunk != activeMessages) {
                 replyBudget.onHistoryRewritten()
                 activeMessages = shrunk
@@ -325,18 +351,39 @@ class ChatAgentPorts(
         val cur = resolveTurn() // 预算窗口随当前模型走
         val curId = currentIdentity()
         val compactHook = hooks.beforeCompact(step, messages.size, curId.sessionId, curId.assistantId, curId.runId)
-        val shrunk = compactionPolicy.compactBeforeNextStep(
-            StepCompactionInput(
-                step = step,
-                messages = messages,
-                turn = cur,
-                assistant = assistant,
-                lastUsage = lastRoundUsage,
-                newResultChars = lastResultChars,
-                additionalCompactInstruction = compactHook.additionalInstruction,
-                skipLlmCompact = compactHook.skipLlmCompact,
-            ),
-        )
+        val notifyCompactError: suspend (String) -> Unit = { err ->
+            hooks.notifyCompactError(
+                com.mine.mio.core.domain.tool.CompactErrorContext(
+                    step = step,
+                    messageCount = messages.size,
+                    error = err,
+                    sessionId = curId.sessionId,
+                    assistantId = curId.assistantId,
+                    runId = curId.runId,
+                ),
+            )
+        }
+        val shrunk = try {
+            compactionPolicy.compactBeforeNextStep(
+                StepCompactionInput(
+                    step = step,
+                    messages = messages,
+                    turn = cur,
+                    assistant = assistant,
+                    lastUsage = lastRoundUsage,
+                    newResultChars = lastResultChars,
+                    additionalCompactInstruction = compactHook.additionalInstruction,
+                    skipLlmCompact = compactHook.skipLlmCompact,
+                    onCompactError = notifyCompactError,
+                ),
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            notifyCompactError(t.message ?: t.javaClass.simpleName)
+            MineLog.w("ChatAgentPorts", "轮间压缩异常，保留原消息继续", t)
+            messages
+        }
         if (shrunk != messages) {
             replyBudget.onHistoryRewritten()
             val reinjected = onCompacted?.invoke(step)

@@ -61,6 +61,16 @@ sealed interface AgentDisplayEvent {
     data class Stats(
         override val sessionId: String, val replyId: String?, val usage: TokenUsage, val stats: GenerationStats,
     ) : AgentDisplayEvent
+    // 钩子执行轨迹投影（P0-3：全端实时可见钩子耗时/终态/详情）。
+    data class HookExecuted(
+        override val sessionId: String,
+        val hookId: String,
+        val event: String,
+        val outcome: String,
+        val durationMs: Long,
+        val detail: String? = null,
+        val runId: String? = null,
+    ) : AgentDisplayEvent
 }
 
 interface AgentPresentation {

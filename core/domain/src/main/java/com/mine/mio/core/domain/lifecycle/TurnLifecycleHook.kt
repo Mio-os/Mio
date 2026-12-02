@@ -103,6 +103,14 @@ data class TurnErrorContext(
     val aborted: Boolean = false,
 )
 
+// 会话彻底空闲沉降通知（P2-5：对齐 Pi agent_settled；主运行与必需子代理全部收口且无待排水项时触发）。
+data class TurnSettledContext(
+    val sessionId: String,
+    val lastRunId: String,
+    val terminalState: String,
+    val assistantId: String? = null,
+)
+
 // 轮次级可插拔钩子：内置扩展与 JS 插件统一实现本契约，内核不再写死具体业务。
 interface TurnLifecycleHook {
     val id: String
@@ -130,6 +138,9 @@ interface TurnLifecycleHook {
 
     // 回合异常失败或中止时的终局通知点（不得抛错阻断原异常传播）。
     suspend fun onTurnError(context: TurnErrorContext) = Unit
+
+    // 会话彻底空闲沉降通知（主运行 + 级联/必需子代理全部结束且队列已空，后台收尾清理/通知专用）。
+    suspend fun onTurnSettled(context: TurnSettledContext) = Unit
 }
 
 // beforeTurn 链执行汇总。
@@ -306,6 +317,21 @@ class TurnLifecyclePipeline(
             } catch (t: Throwable) {
                 record(hook.id, "turn/error", HookOutcome.FAILED, started, t.message, context.turn.sessionId, context.turn.runId)
                 MineLog.w("TurnLifecyclePipeline", "onTurnError failed for ${hook.id}", t)
+            }
+        }
+    }
+
+    suspend fun runTurnSettled(context: TurnSettledContext) {
+        for (hook in hooks) {
+            val started = System.nanoTime()
+            try {
+                hook.onTurnSettled(context)
+                record(hook.id, "turn/settled", HookOutcome.COMPLETED, started, context.terminalState, context.sessionId, context.lastRunId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                record(hook.id, "turn/settled", HookOutcome.FAILED, started, t.message, context.sessionId, context.lastRunId)
+                MineLog.w("TurnLifecyclePipeline", "onTurnSettled failed for ${hook.id}", t)
             }
         }
     }

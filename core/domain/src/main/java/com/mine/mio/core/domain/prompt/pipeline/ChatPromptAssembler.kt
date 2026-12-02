@@ -160,7 +160,7 @@ class ChatPromptAssembler(
             hasExplicitWorkspaceEnvMacro = effectiveWorkspacePrompt?.hasExplicitEnvironmentMacro == true,
             deferredEnvironmentPlaceholder = if (deferWorkspace) effectiveWorkspacePrompt?.deferredEnvironmentPlaceholder.orEmpty() else "",
         )
-        val contributors = activeContributors(sessionId, assistant.id, runId)
+        val contributors = activeContributors(sessionId, assistant.id, runId, cfg.enabledHooks)
         val extraMacros = macroProvidersProvider()?.resolveAll(contributionContext, sessionId, assistant.id, runId).orEmpty()
         val invocation = PromptAssembleInvocation(
             context = contributionContext,
@@ -236,9 +236,10 @@ class ChatPromptAssembler(
         sessionId: String?,
         assistantId: String?,
         runId: String?,
+        enabledHooks: List<String> = emptyList(),
     ): List<PromptContributor> {
         val registry = pipelineRegistryProvider() ?: return listOf(fallbackSanitizer)
-        return registry.promptContributors(sessionId, assistantId, runId)
+        return registry.promptContributors(sessionId, assistantId, runId, enabledHooks)
     }
 
     // 单回合 KV 静态前缀锁定的轻量配置指纹：只看会影响前缀结构的配置与资产真值

@@ -12,7 +12,7 @@
 |---|---|---|
 | U26 | [DepartureRead.resolve](../../../feature/chat/src/main/java/com/mine/mio/feature/chat/component/HomeChatWindow.kt) 此前只放行相等 part 或 `Text` 前缀追加；现补齐 `preservedBy` 判据，识别 `Thinking` 前缀追加、运行中 `Tool` 演进/完成、`A2ui` 前缀追加与同源 `WebSearch`，改写/替换仍回退邻居 | 定向 2 项转绿；`HomeChatWindowTest` 新增永久回归通过（8/8） |
 | U27 | [MessageListScrollEffects](../../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageListScrollEffects.kt) 离场回调此前在同 `anchorId` 下无条件覆盖为旧 `restoredPosition`；现改为优先采用实时捕获到的 `read.block`，仅当 `read.block == null` 且仍位于原恢复切片行（`row.slice.restore != null`）时回退 `restoredPosition` | 定向 1 项转绿；`HomeProcessRecoveryLayoutTest` 新增永久回归通过（5/5） |
-| U28 | [MarkdownMath.kt](../../../core/contentui/src/main/java/com/mine/mio/core/contentui/render/MarkdownMath.kt) 的 `appendInlineContent` 补传 `alternateText = "\$$latex\$"` 替代默认 `U+FFFD`；[MathBlock.kt](../../../core/contentui/src/main/java/com/mine/mio/core/contentui/render/MathBlock.kt) 叠放 `matchParentSize()` 透明 `BasicText("$$latex$$")` 接入原生 `SelectionContainer` 与 `inlineSelectionText` | 定向 2 项转绿（`Left $a+b$ Right`、`Left\n$$a+b$$\nRight`）；`MessageSelectionBoundaryTest` 新增永久回归通过（6/6）；系统手柄与剪贴板仍待真机验收 |
+| U28 | [MarkdownMath.kt](../../../client/contentui/src/main/java/com/mine/mio/core/contentui/render/MarkdownMath.kt) 的 `appendInlineContent` 补传 `alternateText = "\$$latex\$"` 替代默认 `U+FFFD`；[MathBlock.kt](../../../client/contentui/src/main/java/com/mine/mio/core/contentui/render/MathBlock.kt) 叠放 `matchParentSize()` 透明 `BasicText("$$latex$$")` 接入原生 `SelectionContainer` 与 `inlineSelectionText` | 定向 2 项转绿（`Left $a+b$ Right`、`Left\n$$a+b$$\nRight`）；`MessageSelectionBoundaryTest` 新增永久回归通过（6/6）；系统手柄与剪贴板仍待真机验收 |
 
 U26 的两项使用原三链审查的同一输入和断言；U27 在断言前先确认真实首可见行是 4、偏移为 13px、实时捕获的块确为 4，排除了空布局或未滚到目标的假失败。另两项 Home 正向对照通过：显式阅读意图阻止旧恢复复跟、返回源检查点不会被未来追加移动。
 
@@ -42,18 +42,18 @@ U28 通过当前公共解析与原生组件复验，先确认实际公式、段�
 
 | 模块 | 实际测试数 | 失败 / 错误 / 跳过 |
 |---|---:|---|
-| core:contentui | 112 | 0 / 0 / 0 |
+| client:contentui | 112 | 0 / 0 / 0 |
 | feature:chat | 584 | 0 / 0 / 0 |
-| core:designsystem | 121 | 0 / 0 / 0 |
-| core:editor | 64 | 0 / 0 / 0 |
+| client:designsystem | 121 | 0 / 0 / 0 |
+| client:editor | 64 | 0 / 0 / 0 |
 | core:network | 423 | 0 / 0 / 0 |
 | core:runtime | 58 | 0 / 0 / 0 |
 | core:kernel | 142 | 0 / 0 / 0 |
 | core:domain | 778 | 0 / 0 / 0 |
-| core:highlight | 25 | 0 / 0 / 0 |
+| client:highlight | 25 | 0 / 0 / 0 |
 | 合计 | 2,307 | 0 / 0 / 0 |
 
-上表含 chat 的 9 项及 editor 的 1 项独立探针；常规回归合计 2,297 项。所有 Test 任务强制重新执行并禁用测试结果缓存，按本轮新生成 XML 计数。应用 Kotlin 编译、lineGate、popoverGate、agentBoundaryGate 通过。core:renderengine 没有独立测试源集，未将其算成通过；相关语义由 contentui/chat 覆盖。未执行 APK 打包或安装。
+上表含 chat 的 9 项及 editor 的 1 项独立探针；常规回归合计 2,297 项。所有 Test 任务强制重新执行并禁用测试结果缓存，按本轮新生成 XML 计数。应用 Kotlin 编译、lineGate、popoverGate、agentBoundaryGate 通过。client:renderengine 没有独立测试源集，未将其算成通过；相关语义由 contentui/chat 覆盖。未执行 APK 打包或安装。
 
 本轮重点接线与边界见上表；历史套件还保留首现、程序补滚、收起、读位、Home 和工具完成等对照。所有检查按新生成 XML 的实际用例计数，不把零匹配、跳过或退役代码算通过。
 

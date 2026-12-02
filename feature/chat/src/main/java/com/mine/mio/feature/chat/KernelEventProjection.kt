@@ -38,6 +38,7 @@ internal class KernelEventProjection(
                             writer.updateLiveStats(id, event.usage, event.stats)
                         }
                         is AgentDisplayEvent.Failed -> if (event.runId == null) errorEvents.tryEmit(event.message)
+                        is AgentDisplayEvent.HookExecuted -> Unit
                     }
                 } catch (cancel: CancellationException) {
                     throw cancel
