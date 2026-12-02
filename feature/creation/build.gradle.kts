@@ -32,11 +32,11 @@ android {
 }
 
 dependencies {
-    implementation(project(":core:comfyeditor"))
+    implementation(project(":client:comfyeditor"))
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
-    implementation(project(":core:designsystem"))
-    implementation(project(":core:mediaview"))
+    implementation(project(":client:designsystem"))
+    implementation(project(":client:mediaview"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)

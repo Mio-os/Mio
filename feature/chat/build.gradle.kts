@@ -50,15 +50,15 @@ android {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
-    implementation(project(":core:audio"))
-    implementation(project(":core:designsystem"))
-    implementation(project(":core:mediaview"))
-    implementation(project(":core:websandbox"))
+    implementation(project(":platform:android:audio"))
+    implementation(project(":client:designsystem"))
+    implementation(project(":client:mediaview"))
+    implementation(project(":client:websandbox"))
     // 消息编辑 → 全屏编辑器（EditorSource 契约 + 会话注册）
-    implementation(project(":core:editor"))
-    implementation(project(":core:renderengine"))
-    implementation(project(":core:contentui"))
-    implementation(project(":core:highlight"))
+    implementation(project(":client:editor"))
+    implementation(project(":client:renderengine"))
+    implementation(project(":client:contentui"))
+    implementation(project(":client:highlight"))
     // A2UI（方案档案 D3/D8）：愈合器（信封派生）+ 渲染五工件（alpha02）
     implementation(project(":core:a2ui"))
     implementation(libs.a2ui.compose.runtime)
@@ -106,7 +106,7 @@ dependencies {
     // 纯 JVM 单测（richtext HTML 渲染：透传探针 / 样式子集解析等纯 Kotlin 逻辑，不触 android.util.Log）
     testImplementation(libs.junit.jupiter.api)
     testImplementation(project(":core:repository")) // 冷启动图片布局使用重建后的真实图库记录。
-    testImplementation(project(":core:repository-android"))
+    testImplementation(project(":platform:android:repository-android"))
     testImplementation(libs.androidx.sqlite.bundled.jvm)
     testImplementation(libs.kotlinx.coroutines.test) // 协调器虚拟时钟（runTest/advanceTimeBy）
     testRuntimeOnly(libs.junit.jupiter.engine)

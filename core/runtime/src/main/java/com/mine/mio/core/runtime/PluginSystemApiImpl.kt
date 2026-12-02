@@ -34,7 +34,7 @@ class PluginSystemApiImpl(
     private val networkLogs: NetworkLogRepository,
     private val systemPermissions: SystemPermissionGateway,
     private val mobileStatus: MobileStatusRepository,
-    private val petSettings: PetSettingsRepository,
+    private val petSettings: PetSettingsRepository? = null,
     private val logcatReader: (Int) -> List<String> = ::readDefaultLogcat,
 ) : PluginSystemApi {
 
@@ -144,7 +144,12 @@ class PluginSystemApiImpl(
     )
 
     override suspend fun getPetSettings(): PluginPetSettingsDto {
-        val s = petSettings.settings.first()
+        val repo = petSettings ?: return PluginPetSettingsDto(
+            assistantId = null, sessionId = null, modelPath = null,
+            size = com.mine.mio.core.model.PetSettings().size.name.lowercase(),
+            autoRoam = false, ttsProfileId = null, autoSpeak = false, showInApp = false, showOutsideApp = false,
+        )
+        val s = repo.settings.first()
         return PluginPetSettingsDto(
             assistantId = s.binding?.assistantId,
             sessionId = s.binding?.sessionId,
@@ -159,17 +164,18 @@ class PluginSystemApiImpl(
     }
 
     override suspend fun updatePetSettings(patch: PluginPetSettingsDto): PluginPetSettingsDto {
+        val repo = petSettings ?: throw UnsupportedOperationException("当前无头节点未启用桌宠设置")
         patch.assistantId?.trim()?.takeIf { it.isNotEmpty() }?.let { aid ->
-            petSettings.bind(PetBinding(aid, patch.sessionId?.trim()?.ifBlank { null }))
+            repo.bind(PetBinding(aid, patch.sessionId?.trim()?.ifBlank { null }))
         }
-        patch.modelPath?.let { petSettings.selectModel(it.trim().ifBlank { null }) }
+        patch.modelPath?.let { repo.selectModel(it.trim().ifBlank { null }) }
         PetSize.entries.firstOrNull { it.name.equals(patch.size.trim(), ignoreCase = true) }
-            ?.let { petSettings.setSize(it) }
-        petSettings.setAutoRoam(patch.autoRoam)
-        patch.ttsProfileId?.let { petSettings.bindTts(it.trim().ifBlank { null }) }
-        petSettings.setAutoSpeak(patch.autoSpeak)
-        petSettings.setShowInApp(patch.showInApp)
-        petSettings.setShowOutsideApp(patch.showOutsideApp)
+            ?.let { repo.setSize(it) }
+        repo.setAutoRoam(patch.autoRoam)
+        patch.ttsProfileId?.let { repo.bindTts(it.trim().ifBlank { null }) }
+        repo.setAutoSpeak(patch.autoSpeak)
+        repo.setShowInApp(patch.showInApp)
+        repo.setShowOutsideApp(patch.showOutsideApp)
         return getPetSettings()
     }
 

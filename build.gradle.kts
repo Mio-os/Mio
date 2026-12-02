@@ -112,12 +112,12 @@ tasks.register("lineGate") {
     group = "verification"
     description = "行数门机械校验：生产 .kt ≤600（400 提醒）/ *Screen.kt 250 提醒 / 测试目录 .kt ≤800"
 
-    val codeRoots = listOf("app", "feature", "core", "server")
+    val codeRoots = listOf("app", "feature", "core", "client", "platform", "server")
     val exemptPrefixes = listOf(
         // ops.md §4.1 名册：renderengine vendored（保留上游原包名）
-        "core/renderengine/src/main/java/org/intellij/markdown/",
+        "client/renderengine/src/main/java/org/intellij/markdown/",
         // ops.md §4.1 名册：MCU 色彩移植树（整树 43 文件，与上游 1:1 对应，不拆）
-        "core/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
+        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
     )
     val testSourceDirRegex = Regex("""(^|/)src/(test[^/]*|androidTest[^/]*|commonTest|jvmTest|androidUnitTest|androidInstrumentedTest)/""")
     val prodWarnLimit = 400
@@ -189,8 +189,8 @@ tasks.register("popoverGate") {
     group = "verification"
     description = "浮层收口门：DropdownMenu 必须与 AppPopover 同文件（禁裸菜单绕过无焦点/拦截层/返回键口径）"
 
-    val codeRoots = listOf("app", "feature", "core", "server")
-    val exemptPrefixes = listOf("core/designsystem/src/main/java/com/mine/mio/core/designsystem/component/")
+    val codeRoots = listOf("app", "feature", "core", "client", "platform", "server")
+    val exemptPrefixes = listOf("client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/")
     val menuRegex = Regex("(?<!Exposed)DropdownMenu\\(")
     val adopter = "AppPopover"
 
@@ -224,43 +224,87 @@ tasks.register("popoverGate") {
 
 tasks.register("agentBoundaryGate") {
     group = "verification"
-    description = "校验无头运行依赖闭包及聊天层调用边界"
+    description = "三领地架构与无头边界门禁：校验 core/server 零 client/platform/UI 污染、feature/client 不越权直连内核实现且 feature 间零互依赖"
     doLast {
-        val seen = mutableSetOf<String>()
-        fun visit(module: Project) {
-            if (!seen.add(module.path)) return
-            check(!module.path.startsWith(":feature:") && !module.path.startsWith(":app") &&
-                module.path !in setOf(":core:designsystem", ":core:mediaview", ":core:editor")) {
-                "无头装配依赖表示层 ${module.path}"
+        val prodConfigs = setOf("api", "implementation", "compileOnly", "runtimeOnly", "debugImplementation", "releaseImplementation", "commonMainImplementation", "commonMainApi", "jvmMainImplementation", "jvmMainApi")
+        val uiImport = Regex("""(?m)^\s*import\s+(androidx\.compose\.|androidx\.activity\.|android\.app\.Activity\b|com\.mine\.mio\.feature\.)""")
+        val androidImport = Regex("""(?m)^\s*import\s+android\.""")
+
+        // 1) core/* 与 :server 的完整传递依赖闭包绝不能触碰 client/*、platform/*、feature/*、app
+        val headlessSeen = mutableSetOf<String>()
+        fun visitHeadless(module: Project) {
+            if (!headlessSeen.add(module.path)) return
+            check(
+                !module.path.startsWith(":client:") &&
+                    !module.path.startsWith(":platform:") &&
+                    !module.path.startsWith(":feature:") &&
+                    !module.path.startsWith(":app")
+            ) {
+                "无头真核/服务端越界依赖客户端或平台模块：${module.path}"
             }
-            val production = module.fileTree("src/main") { include("**/*.kt", "**/*.java") }
-            val uiImport = Regex("""(?m)^\s*import\s+(androidx\.compose\.|androidx\.activity\.|android\.app\.Activity\b|com\.mine\.mio\.feature\.)""")
-            for (file in production) {
-                check(!uiImport.containsMatchIn(file.readText())) {
-                    "无头模块引用 UI ${file.relativeTo(rootDir)}"
+            for (srcDir in listOf("src/main", "src/commonMain", "src/jvmMain")) {
+                val tree = module.fileTree(srcDir) { include("**/*.kt", "**/*.java") }
+                for (file in tree) {
+                    val text = file.readText()
+                    check(!uiImport.containsMatchIn(text)) {
+                        "无头模块引用 UI：${file.relativeTo(rootDir)}"
+                    }
+                    check(!androidImport.containsMatchIn(text)) {
+                        "纯 JVM/commonMain 无头模块引用 android.*：${file.relativeTo(rootDir)}"
+                    }
                 }
             }
             module.configurations
-                .filter { it.name in setOf("api", "implementation", "compileOnly", "runtimeOnly", "debugImplementation", "releaseImplementation") }
+                .filter { it.name in prodConfigs }
                 .flatMap { it.dependencies.withType<ProjectDependency>() }
-                .forEach { visit(project(it.path)) }
+                .forEach { visitHeadless(project(it.path)) }
         }
-        visit(project(":core:runtime"))
+        visitHeadless(project(":server"))
+        subprojects.filter { it.path.startsWith(":core:") }.forEach { visitHeadless(it) }
+
+        // 2) feature/* 与 client/* 禁止直连内核/仓储实现，feature/* 之间禁止互依赖
         val executionReference = Regex("""\bcom\.mine\.mio\.core\.(runtime|kernel|agent|flow\.execution)\.""")
+        val forbiddenImpls = setOf(
+            ":core:runtime", ":core:kernel", ":core:agent", ":core:database",
+            ":core:repository", ":core:assembly", ":core:server",
+        )
         val features = subprojects.filter { it.path.startsWith(":feature:") }
         for (feature in features) {
             for (file in feature.fileTree("src/main") { include("**/*.kt", "**/*.java") }) {
                 check(!executionReference.containsMatchIn(file.readText())) {
-                    "功能页面引用执行实现 ${file.relativeTo(rootDir)}"
+                    "功能页面引用执行实现：${file.relativeTo(rootDir)}"
                 }
             }
-            val declared = feature.configurations.getByName("implementation").dependencies.withType<ProjectDependency>()
-            check(declared.none { it.path in setOf(":core:runtime", ":core:kernel", ":core:agent") }) {
-                "功能页面直接依赖执行模块 ${feature.path}"
+            val declared = feature.configurations
+                .filter { it.name in setOf("api", "implementation") }
+                .flatMap { it.dependencies.withType<ProjectDependency>() }
+            check(declared.none { it.path in forbiddenImpls }) {
+                "功能页面直接依赖内核/存储实现模块：${feature.path}"
+            }
+            check(declared.none { it.path.startsWith(":feature:") }) {
+                "功能页面违反禁止互依赖铁律：${feature.path}"
             }
         }
-        logger.lifecycle("agentBoundaryGate ✓ ${seen.size} 个运行时模块及 ${features.size} 个功能模块通过")
+        val clients = subprojects.filter { it.path.startsWith(":client:") }
+        for (client in clients) {
+            val declared = client.configurations
+                .filter { it.name in setOf("api", "implementation") }
+                .flatMap { it.dependencies.withType<ProjectDependency>() }
+            check(declared.none { it.path in forbiddenImpls || it.path.startsWith(":feature:") || it.path.startsWith(":platform:") }) {
+                "共享客户端层越权依赖实现/页面/平台模块：${client.path}"
+            }
+        }
+        logger.lifecycle(
+            "agentBoundaryGate ✓ 三领地门禁通过：${headlessSeen.size} 个无头真核/服务端模块、" +
+                "${clients.size} 个 client 模块、${features.size} 个 feature 模块全部合规"
+        )
     }
+}
+
+tasks.register("architectureBoundaryGate") {
+    group = "verification"
+    description = "三领地架构边界门禁（agentBoundaryGate 别名）"
+    dependsOn("agentBoundaryGate")
 }
 
 /**

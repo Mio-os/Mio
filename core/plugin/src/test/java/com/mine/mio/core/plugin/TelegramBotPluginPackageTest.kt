@@ -312,7 +312,7 @@ class TelegramBotPluginPackageTest {
             }
         }
         val root = zipFile.absoluteFile.parentFile.parentFile.parentFile
-        assertArrayEquals(zipFile.readBytes(), root.resolve("core/plugin-android/src/androidTest/assets/telegram_bot.zip").readBytes())
+        assertArrayEquals(zipFile.readBytes(), root.resolve("platform/android/plugin-android/src/androidTest/assets/telegram_bot.zip").readBytes())
     }
 
     private class FakeHost : PluginHostApi {

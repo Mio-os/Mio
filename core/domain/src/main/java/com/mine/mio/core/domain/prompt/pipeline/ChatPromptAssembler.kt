@@ -18,7 +18,7 @@ import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.domain.repository.WorldBookRepository
@@ -53,7 +53,7 @@ class ChatPromptAssembler(
     private val presetRepo: PresetRepository? = null,
     private val worldBookRepo: WorldBookRepository? = null,
     private val regexRepo: RegexRepository? = null,
-    private val settingsRepo: SettingsRepository,
+    private val settingsRepo: UserProfileRepository,
     private val modelRepo: ModelRepository,
     private val memoryRepo: MemoryRepository? = null,
     private val skillRepo: SkillRepository? = null,

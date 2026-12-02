@@ -5,9 +5,9 @@ import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.McpServerRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.domain.repository.StorageStatsRepository
 import com.mine.mio.core.domain.repository.UsageStatsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.tool.BackgroundJobCenter
 import com.mine.mio.core.domain.tool.PluginBackgroundJobDto
 import com.mine.mio.core.domain.tool.PluginConfigAndProviderApi
@@ -30,9 +30,9 @@ import com.mine.mio.core.model.ProviderType
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 
-// Batch C 宿主实现（core:runtime）：直连用户设置、统计/后台作业、服务商与 MCP 仓库。
+// Batch C 宿主实现（core:runtime）：直连节点用户档案、统计/后台作业、服务商与 MCP 仓库。
 class PluginConfigAndProviderApiImpl(
-    private val settings: SettingsRepository,
+    private val userProfile: UserProfileRepository,
     private val config: ConfigRepository,
     private val selection: ChatSelection,
     private val usageStats: UsageStatsRepository,
@@ -42,10 +42,11 @@ class PluginConfigAndProviderApiImpl(
     private val models: ModelRepository,
     private val mcpServers: McpServerRepository,
     private val onMcpServerChanged: (String) -> Unit = {},
+    private val themeProvider: suspend () -> PluginThemeDto = { PluginThemeDto("system", "default", false) },
 ) : PluginConfigAndProviderApi {
 
     override suspend fun getUserProfile(): PluginUserProfileDto {
-        val p = settings.userProfile.first()
+        val p = userProfile.userProfile.first()
         return PluginUserProfileDto(p.name, p.avatar, p.persona)
     }
 
@@ -60,15 +61,12 @@ class PluginConfigAndProviderApiImpl(
         sessionId = selection.selectedSessionId.value.orEmpty(),
     )
 
-    override suspend fun getTheme(): PluginThemeDto {
-        val t = settings.themeSettings.first()
-        return PluginThemeDto(t.colorMode.name.lowercase(), t.themeId, t.dynamicColor)
-    }
+    override suspend fun getTheme(): PluginThemeDto = themeProvider()
 
     override suspend fun updateUserProfile(patch: PluginUserProfileDto): PluginUserProfileDto {
-        if (patch.name.isNotBlank()) settings.setProfileName(patch.name.trim())
-        if (patch.avatar.isNotEmpty()) settings.setProfileAvatar(patch.avatar.trim())
-        if (patch.persona.isNotEmpty()) settings.setProfilePersona(patch.persona)
+        if (patch.name.isNotBlank()) userProfile.setProfileName(patch.name.trim())
+        if (patch.avatar.isNotEmpty()) userProfile.setProfileAvatar(patch.avatar.trim())
+        if (patch.persona.isNotEmpty()) userProfile.setProfilePersona(patch.persona)
         return getUserProfile()
     }
 

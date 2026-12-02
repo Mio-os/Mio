@@ -1,8 +1,5 @@
 package com.mine.mio.core.repository.di
 
-import com.mine.mio.core.datastore.PropertiesSyncMirrorPrefs
-import com.mine.mio.core.datastore.SettingsDataStore
-import com.mine.mio.core.datastore.SyncMirrorPrefs
 import com.mine.mio.core.domain.automation.AutomationDeliveryLedger
 import com.mine.mio.core.domain.generation.ComfyImageJobs
 import com.mine.mio.core.domain.generation.VideoGenerationService
@@ -10,7 +7,6 @@ import com.mine.mio.core.domain.repository.AdvancedImageProfileRepository
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.AttachmentRepository
 import com.mine.mio.core.domain.repository.AutomationRepository
-import com.mine.mio.core.domain.repository.ClientActivityRepository
 import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.DaylightRepository
 import com.mine.mio.core.domain.repository.FlowExecutionRepository
@@ -20,7 +16,6 @@ import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.NodeFileRepository
-import com.mine.mio.core.domain.repository.PetSettingsRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.RegexGroupRepository
@@ -28,12 +23,12 @@ import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionForkRepository
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.domain.repository.StorageCleanerRepository
 import com.mine.mio.core.domain.repository.StorageStatsRepository
 import com.mine.mio.core.domain.repository.ToolDescriptionRepository
 import com.mine.mio.core.domain.repository.ToolSettingsRepository
 import com.mine.mio.core.domain.repository.UsageStatsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.repository.VideoProfileRepository
 import com.mine.mio.core.domain.repository.VoiceProfilesRepository
 import com.mine.mio.core.domain.repository.WebSearchSettingsRepository
@@ -51,10 +46,10 @@ import com.mine.mio.core.domain.session.SessionHistoryQuery
 import com.mine.mio.core.domain.session.SessionLogSource
 import com.mine.mio.core.domain.session.SessionQuery
 import com.mine.mio.core.domain.tool.SessionPermissionStore
+import com.mine.mio.core.model.UserProfile
 import com.mine.mio.core.repository.AssistantRepositoryImpl
 import com.mine.mio.core.repository.AttachmentRepositoryImpl
 import com.mine.mio.core.repository.AutomationRepositoryImpl
-import com.mine.mio.core.repository.ClientActivityRepositoryImpl
 import com.mine.mio.core.repository.ConfigRepositoryImpl
 import com.mine.mio.core.repository.FlowExecutionRepositoryImpl
 import com.mine.mio.core.repository.FlowRepositoryImpl
@@ -62,7 +57,6 @@ import com.mine.mio.core.repository.McpServerRepositoryImpl
 import com.mine.mio.core.repository.MediaRepositoryImpl
 import com.mine.mio.core.repository.MessageRepositoryImpl
 import com.mine.mio.core.repository.ModelRepositoryImpl
-import com.mine.mio.core.repository.PetSettingsRepositoryImpl
 import com.mine.mio.core.repository.PresetRepositoryImpl
 import com.mine.mio.core.repository.PrivateImageCleaner
 import com.mine.mio.core.repository.ProviderRepositoryImpl
@@ -71,12 +65,12 @@ import com.mine.mio.core.repository.RegexRepositoryImpl
 import com.mine.mio.core.repository.RoomHistoryMessages
 import com.mine.mio.core.repository.RoomTransactionRunner
 import com.mine.mio.core.repository.RunTerminalRepositoryImpl
-import com.mine.mio.core.repository.SelectionStoreImpl
+import com.mine.mio.core.repository.ServerSelectionStoreImpl
+import com.mine.mio.core.repository.ServerUserProfileRepositoryImpl
 import com.mine.mio.core.repository.SessionForker
 import com.mine.mio.core.repository.SessionPermissionStoreImpl
 import com.mine.mio.core.repository.SessionQueryImpl
 import com.mine.mio.core.repository.SessionRepositoryImpl
-import com.mine.mio.core.repository.SettingsRepositoryImpl
 import com.mine.mio.core.repository.StorageCleanerRepositoryImpl
 import com.mine.mio.core.repository.StorageStatsRepositoryImpl
 import com.mine.mio.core.repository.ToolDescriptionRepositoryImpl
@@ -122,8 +116,8 @@ data class RepositoryPaths(
     val noBackupDir: File = filesDir,
 )
 
-// 纯 JVM 仓储装配点：绑定全部 core:domain 仓库接口到实现，零 Android Context 依赖。
-// 宿主需同时装配 database / datastore / network 子模块（Android 由 core:repository-android 的 repositoryModule 聚合）。
+// 纯 JVM 服务端业务仓储装配点：绑定全部无头业务仓库接口，零 Android Context、零客户端 DataStore 依赖。
+// 宿主需同时装配 database / network 子模块（Android 客户端额外装配 clientPrefsModule）。
 fun repositoryCoreModule(
     paths: Scope.() -> RepositoryPaths,
     cipher: Scope.(RepositoryPaths) -> ApiKeyCipher = { p ->
@@ -135,23 +129,20 @@ fun repositoryCoreModule(
     videoProfileKeys: Scope.(RepositoryPaths) -> VideoProfileKeys = { p ->
         VideoProfileKeys.fromFile(File(p.noBackupDir, "keys/video-profile.key"))
     },
-    mediaPrefs: Scope.(RepositoryPaths) -> SyncMirrorPrefs = { p ->
-        PropertiesSyncMirrorPrefs(File(p.filesDir, "prefs"))
-    },
     locationSource: Scope.() -> CoarseLocationSource = { NoOpCoarseLocationSource },
     mediaContentReader: Scope.() -> MediaContentReader = { NoOpMediaContentReader },
     imageBoundsDecoder: Scope.() -> ImageBoundsDecoder = { NoOpImageBoundsDecoder },
     videoFileInspector: Scope.() -> VideoFileInspector = { DefaultVideoFileInspector },
+    initialUserProfile: Scope.() -> UserProfile = { UserProfile() },
+    onUserProfileChanged: Scope.() -> ((UserProfile) -> Unit) = { {} },
 ): Module = module {
-    single<PetSettingsRepository> { PetSettingsRepositoryImpl(get()) }
-
     single<ApiKeyCipher> { cipher(paths()) }
     single {
         val p = paths()
         MediaRepositoryImpl(
             filesDir = p.filesDir,
             noBackupDir = p.noBackupDir,
-            prefs = mediaPrefs(p),
+            settingsDao = get(),
             cipher = get(),
             messageParts = get(),
             providers = get(named("local_backend")),
@@ -163,10 +154,10 @@ fun repositoryCoreModule(
     single<MediaRepository>(named("local_backend")) { get<MediaRepositoryImpl>() }
     single<MediaRepository> { get<MediaRepositoryImpl>() }
 
-    // 启动指针 DataStore（模型/助手/会话三指针，ChatSelection 消费）
-    single { SelectionStoreImpl(get()) }
-    single<SelectionStore>(named("local_backend")) { get<SelectionStoreImpl>() }
-    single<SelectionStore> { get<SelectionStoreImpl>() }
+    // 服务端默认选中指针（落盘 mio.db server_setting；Android 客户端由 clientPrefsModule 覆盖为 DataStore+StartupMirror）
+    single { ServerSelectionStoreImpl(get()) }
+    single<SelectionStore>(named("local_backend")) { get<ServerSelectionStoreImpl>() }
+    single<SelectionStore> { get<ServerSelectionStoreImpl>() }
 
     // 附件文件仓库
     single { AttachmentRepositoryImpl(paths().filesDir, get(), get(named("local_backend"))) }
@@ -194,11 +185,16 @@ fun repositoryCoreModule(
     }
     single<NodeFileRepository>(named("local_backend")) { get<NodeFileRepositoryImpl>() }
     single<NodeFileRepository> { get<NodeFileRepositoryImpl>() }
-    // 硬连接私密图片实时清理器（avatars/backgrounds）与手动孤儿存储扫描器
-    single { PrivateImageCleaner(paths().filesDir, get()) { get<SettingsDataStore>().userProfileSnapshot().avatar } }
-    single { SettingsRepositoryImpl(get(), get(), get()) }
-    single<SettingsRepository>(named("local_backend")) { get<SettingsRepositoryImpl>() }
-    single<SettingsRepository> { get<SettingsRepositoryImpl>() }
+    // 硬连接私密图片实时清理器（avatars/backgrounds）与服务端节点用户档案仓库（落盘 mio.db server_setting）
+    single {
+        val koin = getKoin()
+        PrivateImageCleaner(paths().filesDir, get()) {
+            koin.getOrNull<UserProfileRepository>(named("local_backend"))?.userProfileSnapshot()?.avatar.orEmpty()
+        }
+    }
+    single { ServerUserProfileRepositoryImpl(get(), get(), initialUserProfile(), onUserProfileChanged()) }
+    single<UserProfileRepository>(named("local_backend")) { get<ServerUserProfileRepositoryImpl>() }
+    single<UserProfileRepository> { get<ServerUserProfileRepositoryImpl>() }
     single { ProviderRepositoryImpl(get(), get(), RoomTransactionRunner(get()), get()) }
     single<ProviderRepository>(named("local_backend")) { get<ProviderRepositoryImpl>() }
     single<ProviderRepository> { get<ProviderRepositoryImpl>() }
@@ -221,7 +217,6 @@ fun repositoryCoreModule(
     single<ConfigRepository> { get<ConfigRepositoryImpl>() }
     single<SessionPermissionStore> { SessionPermissionStoreImpl(get()) }
     single { UsageLedgerRecorder(get(), get(), get(), get(), get()) }
-    single<ClientActivityRepository> { ClientActivityRepositoryImpl(get()) }
     single {
         SessionRepositoryImpl(
             sessionDao = get(),

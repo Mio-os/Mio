@@ -33,6 +33,7 @@ import com.mine.mio.core.skill.BundledSkillRoot
 import com.mine.mio.core.skill.ProjectSkills
 import com.mine.mio.core.skill.SkillRepositoryImpl
 import java.io.File
+import kotlinx.coroutines.flow.first
 import org.koin.core.module.Module
 import org.koin.core.qualifier.Qualifier
 import org.koin.core.qualifier.named
@@ -130,8 +131,9 @@ fun sharedPluginAndSkillModule(
         )
     }
     single<PluginConfigAndProviderApi> {
+        val koin = getKoin()
         PluginConfigAndProviderApiImpl(
-            settings = get(localQualifier),
+            userProfile = get(localQualifier),
             config = get(localQualifier),
             selection = get(localQualifier),
             usageStats = get(localQualifier),
@@ -141,6 +143,16 @@ fun sharedPluginAndSkillModule(
             models = get(localQualifier),
             mcpServers = get(localQualifier),
             onMcpServerChanged = { id -> get<McpToolRegistry>(localQualifier).invalidate(id) },
+            themeProvider = {
+                val repo = koin.getOrNull<com.mine.mio.core.domain.repository.SettingsRepository>(localQualifier)
+                    ?: koin.getOrNull<com.mine.mio.core.domain.repository.SettingsRepository>()
+                val t = repo?.themeSettings?.first()
+                if (t != null) {
+                    com.mine.mio.core.domain.tool.PluginThemeDto(t.colorMode.name.lowercase(), t.themeId, t.dynamicColor)
+                } else {
+                    com.mine.mio.core.domain.tool.PluginThemeDto("system", "default", false)
+                }
+            },
         )
     }
     single<PluginSystemApi> {
@@ -153,7 +165,7 @@ fun sharedPluginAndSkillModule(
                 networkLogs = get(localQualifier),
                 systemPermissions = get(),
                 mobileStatus = get(),
-                petSettings = get(),
+                petSettings = getOrNull(),
                 logcatReader = logcatReader,
             )
         } else {
@@ -164,7 +176,7 @@ fun sharedPluginAndSkillModule(
                 networkLogs = get(localQualifier),
                 systemPermissions = get(),
                 mobileStatus = get(),
-                petSettings = get(),
+                petSettings = getOrNull(),
             )
         }
     }

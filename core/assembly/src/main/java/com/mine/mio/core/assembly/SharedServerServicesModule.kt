@@ -1,7 +1,5 @@
 package com.mine.mio.core.assembly
 
-import com.mine.mio.core.domain.repository.SettingsRepository
-import com.mine.mio.core.domain.repository.asUserProfileRepository
 import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.domain.workspace.LocalWorkspaceSourcesInspector
 import com.mine.mio.core.server.MioServerServices
@@ -20,7 +18,6 @@ fun sharedServerServicesModule(
 ): Module = module {
     single {
         val koin = getKoin()
-        val settings = get<SettingsRepository>()
         MioServerServices(
             providers = get(),
             models = get(),
@@ -87,7 +84,7 @@ fun sharedServerServicesModule(
             comfyImageJobs = get(),
             videoGeneration = get(),
             backgroundJobs = get(),
-            userProfile = settings.asUserProfileRepository(),
+            userProfile = get(),
             userProfileAvatarDir = userProfileAvatarDir?.invoke(this),
             toolCatalog = get(),
             vercelGateway = get(),

@@ -17,8 +17,8 @@ android {
 }
 
 dependencies {
-    implementation(project(":core:browser"))
-    implementation(project(":core:designsystem"))
+    implementation(project(":platform:android:browser"))
+    implementation(project(":client:designsystem"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.tooling.preview)

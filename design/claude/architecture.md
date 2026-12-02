@@ -35,54 +35,29 @@
 
 ---
 
-## 2. 分层架构（强制）
+## 2. 分层架构与三领地边界（强制）
 
 ```
 Mio/
-├── app/          # ① 前端壳（presentation）：DI 装配 + 导航 entryProvider 组装 + 应用级资源
-├── feature/      # ② 功能模块（presentation）：每个页面一个 android-library，自持路由 + VM（chat/settings/provider/assistant/datadetails/tools/netcapture/logcat/preset/worldbook/regex/userprofile/knowledge/workenv/memory/skill/home/datamanage/globalconfig/flow/voice/automation）
-└── core/         # ③ 核心（business + data + shared，按依赖分层递进）
-    ├── model/          #   领域模型（纯 Kotlin · java-library，零 Android 依赖）
-    ├── domain/         #   业务：仓库接口 + 提示词管线 + ChatSelection（宏引擎已纯 Kotlin 落地 prompt/macro）
-    ├── session/        #   会话事件日志（M0）：append-only JSONL + prompt 快照（内容寻址）+ 读口/写口/记录器，零 Room/Android（见 §12）
-    ├── agent/          #   Agent 主循环（M1）：回合/步/工具状态机 + inbox + 五端口，纯 JVM 零 Android（见 §13）
-    ├── kernel/         #   运行调度壳（P1）：提交/排队/取消/observe + 运行态落盘恢复，纯 JVM（见 §14）
-    ├── runtime/       #   应用级 Agent 用例装配（纯 JVM）：无需打开页面，按领域契约执行并查询
-    ├── flow/          #   流程引擎：FlowGraph DAG 链调度 + 校验/归一，每场节点协作 = 一次受限 AgentLoop（纯 JVM）
-    ├── database/       #   数据（KMP: android + jvm）：Room 2.8.5 + BundledSQLiteDriver（db/entity/dao + inWriteTransaction，独立不依赖 model）
-    ├── datastore/      #   数据（纯 JVM）：datastore-preferences-core 1.2.1 + SyncMirrorPrefs 端口（依赖 model）
-    ├── network/        #   数据：网络（纯 JVM：SSE / 远端模型目录 / 嵌入·精排 / 图像·视频 / 语音 / 抓包，媒体编解码走 domain PlatformMediaCodec，依赖 domain+model）
-    ├── tools/          #   工具引擎（纯 JVM）：MCP 客户端 + 本地工具组 + HttpWebPageFetcher + Google 共享工具组（含自动取会话图/R2 中转 Lens）+ catalog/dispatcher（依赖 domain+model）
-    ├── tools-android/  #   Android 工具适配壳（android-library）：WebGrab WebView 抓页 + AndroidGoogleTools/LensSession + WebViewRelease + AndroidMediaCodec + toolAndroidModule
-    ├── browser-core/   #   跨平台浏览器核心（纯 JVM）：统一 BrowserBackend 端口、BrowserBackendRouter、12 件 browser_* 工具、共享 JS 注入资源与 Windows/Linux 无头 Chromium CDP 引擎（含自托管 chrome-headless-shell、CdpWebPageFetcher 与 CdpGooglePlatformDeps）
-    ├── browser/        #   Android 浏览器适配壳（android-library，api 暴露 core:browser-core）：全局多标签 WebView BrowserSession 与 AndroidBrowserBackend 适配器
-    ├── plugin/         #   插件引擎（纯 JVM）：清单校验 + 跨进程 NodeJsSandboxEngine + 共享 PluginJsRpc 异步白名单桥 + WS 托管 + PluginManager
-    ├── plugin-android/ #   Android 插件适配壳（android-library）：Jetpack JavaScriptEngine 跨进程 V8 沙箱（AndroidJsSandboxEngine）与真机 androidTest
-    ├── knowledge/      #   知识库引擎（KMP: android + jvm）：RAG 形态 A（独立桶 knowledge.db + FTS4/CJK + AnnEngine 端口 + search_knowledge，见 §5）
-    ├── knowledge-android/ # Android 知识库适配壳（android-library）：NDK/CMake USearch JNI + USearchEngine + knowledgeModule
-    ├── workenv/        #   AI 工作环境引擎（纯 JVM）：统一路径策略/文件/搜索/后台作业/双轨 Shell 路由 + Windows/Linux 宿主机后端（见 §9）
-    ├── workenv-android/#   Android 工作环境适配壳（android-library）：jniLibs（proot/rg）+ AndroidWorkEnvFactory + ExternalStorageAccess + workenvAndroidModule
-    ├── audio/         #   录音能力：AudioSource 接口 + AudioRecorder（WAV 封装，纯协程零项目依赖）
-    ├── memory/         #   记忆引擎（KMP: android + jvm）：独立 memory.db + 三层文件、提取游标/回执与持久变更溯源记录
-    ├── device/         #   跨平台设备操控核心（纯 JVM）：统一 DeviceBackend 端口、DeviceBackendRouter（Android/Windows/Linux 无头分流）、Windows 桌面操控后端与 device_* 统一工具集
-    ├── skill/          #   技能引擎：全局文件资产 filesDir/skills（Agent Skills 开放标准宽容子集）+ SkillRepository 实现 + skill/skill_list 工具（全文回传显式注入；成品文档 = design/docs/技能实现.md）
-    ├── mobile/         #   Android 设备操控适配壳（依赖 core:device）：无障碍服务薄壳 + MobileBridge + MobileCapture + MobileAdb + AndroidDeviceBackend 适配器
-    ├── automation/    #   自动化引擎（纯 JVM）：手动、时间、轮次触发 → AutomationOrchestrator → 投递、子代理或内置任务 → run 记录；内置系统任务（记忆沉淀等）经 TaskRunner 接口接入
-    ├── contentui/      #   自有内容文档、显现交付、原生组件、选择与布局证据（不持有会话和滚动政策）
-    ├── renderengine/   #   渲染引擎：vendored JetBrains/markdown（原包名 + CJK 强调/表格/货币补丁）+ 公式适配层 latex/（huarangmeng/latex，见 §6）
-    ├── editor/         #   公共文本编辑器：分块编辑、编码与格式识别、语法着色
-    ├── highlight/      #   代码语法高亮：自研轻量词法扫描器（无状态线性扫描 + 每语言一文件；2026-10-05 退役 vendored 树，纯 Kotlin JVM 零依赖，5 门语言；历史见其 NOTICE.md）
-    ├── a2ui/           #   A2UI 愈合器（自研独立可删位）：流分裂器 + 信封读取器两纯函数件（哨兵常量住 core:model；官方出 Kotlin Agent SDK 时整删换 adapter，见 §2.1）
-    ├── repository/     #   数据（纯 JVM）：全部 domain 仓库实现 + Mappers + LocalFileAesKeyCipher + ImageHeaderProbe + repositoryCoreModule
-    ├── repository-android/ # Android 仓储适配壳（android-library）：AndroidSyncMirrorPrefs + KeystoreApiKeyCipher + AndroidProfileKeyVaults + 媒体/定位适配 + repositoryModule
-    ├── server-api/     #   跨端协议契约（纯 JVM）：`/api/v1` DTO、`ServerEvent` SSE 信封、`ServerProtocol`、`ServerNodeProfile`（依赖 core:model）
-    ├── server/         #   公共无头 HTTP/SSE 服务模块（纯 JVM，Ktor Server CIO）：Bearer Token 鉴权 + 全量资产/运行时/Range 媒体路由 + `ServerRouteContributor` 扩展口（依赖 server-api + domain + model）
-    ├── remote/         #   远端节点实现与热切换器（纯 JVM，OkHttp + 单连接 SSE）：全套 `Remote*Repository`/`RemoteAgent*` + `BackendRouter` + `Switchable*` 双实现同契约热切换（依赖 server-api + domain + model）
-    ├── assembly/       #   跨平台统一内核装配层（纯 JVM）：收敛全平台共享的 AgentRuntime/TurnHooks、插件引擎与 `mio.*` 宿主 API、共享业务服务与 ToolCatalog、`MioServerServices`、`OkHttpPluginHttpClient`/`WebSocketClient` 及桌面节点总装配（`mioDesktopNodeModules`），零 Android/UI 依赖
-    ├── backup/         #   数据备份引擎：三库文件级快照/恢复（Room KMP SQLite + BundledSQLiteDriver）+ .mcb 加密容器 + 恢复状态机（消费面 = feature:datamanage）
-    └── designsystem/   #   设计系统（theme/component/icon/assets）
-├── server/             #   可执行无头服务端薄壳（纯 JVM `application` · `mio-server`）：CLI 参数/自动 Token 持久化 + 委托 `core:assembly`（`mioDesktopNodeModules`）+ `HeadlessBootstrap` + `MioHttpServer` + 优雅停机
+├── core/               # ① 无头共享内核 = Server 真核（26 模块，100% 纯 JVM / KMP，零 Android、零 UI、零 DataStore）
+│   ├── model / comfy / domain / server-api           # 契约插座层（领域模型、端口接口、跨端 HTTP/SSE 协议）
+│   ├── database / knowledge / memory / session / backup / network / repository  # 持久化与纯业务仓储
+│   ├── a2ui / agent / kernel / runtime / flow / automation                      # Agent 执行内核
+│   ├── tools / workenv / device / plugin / skill / browser-core                 # 跨平台能力引擎
+│   └── server / remote / assembly                                               # 传输插头与内核总装配
+├── client/             # ② 跨 feature 共享 UI 与端侧表现层（10 模块，Server 绝对禁止依赖）
+│   ├── designsystem / renderengine / contentui / editor / mediaview / websandbox / comfyeditor
+│   └── highlight / pets-core / datastore             # 纯端侧渲染辅助、桌宠状态机、本机 UI 偏好与镜像
+├── platform/
+│   └── android/        # ③ Android 宿主机平台适配插头（8 模块，Windows/Linux 各自另开兄弟目录）
+│       └── repository-android / tools-android / knowledge-android / plugin-android
+│           workenv-android / browser / mobile / audio
+├── feature/            # ④ Android 业务页面（27 模块，只插 core 契约 + client，禁止 feature 间互依赖）
+├── app/                # ⑤ Android 可执行宿主薄壳（装配单进程直通插头 或 :mio_server 双进程插头）
+└── server/             # ⑥ 独立无头服务端发行壳（mio-server，只依赖 core/，0 字节 UI/Android/DataStore）
 ```
+
+> 机械门禁：`./gradlew architectureBoundaryGate`（`agentBoundaryGate`）在构建期强制校验 `core/*` 与 `:server` 零 `client/*`/`platform/*`/`feature/*`/UI/Android 污染、`client/*` 与 `feature/*` 不越权直连内核/仓储实现，以及 `feature/*` 之间零互依赖。
 
 ### 2.1 职责边界
 
@@ -338,19 +313,18 @@ core/database/src/commonMain/kotlin/com/mine/mio/core/database/
 - **不兼容早期 Alpha/预览版数据**：此前所有预览期旧列、旧回填、旧迁移代码已彻底清空；用户清空旧预览数据后从 Beta 1 干净起步。
 - **Beta 2 起严格执行正式迁移**：全部数据库已移除 `fallbackToDestructiveMigration`，今后任何 schema 变更必须递增版本号、编写并单测对应 `Migration(old, new)`，确保 Beta 2+ 平滑兼容 Beta 1 用户数据。
 
-### 5.2 `core:datastore`（纯客户端 UI 偏好 DataStore，包名 `com.mine.mio.core.datastore`）
+### 5.2 `client:datastore`（纯客户端 UI 偏好 DataStore 与偏好仓储，包名 `com.mine.mio.core.datastore`）
 
-服务端业务配置（`session_permission` / `media_profile` / `server_setting`）已统一迁入 `mio.db` 供多端 Server 共享；`core:datastore` 仅保留设备本机 UI 偏好、桌宠配置、当前选择指针与冷启防闪同步镜像：
+服务端业务配置（`session_permission` / `media_profile` / `server_setting`，含 `media_settings` / `user_profile` / `selection`）已全部收口进 `mio.db`，无头 `:server` 零 DataStore 依赖；`client:datastore` 仅归客户端使用，承载本机 UI 偏好、桌宠配置、冷启防闪同步镜像及对应客户端偏好仓储（`clientPrefsModule`）：
 
 ```
-core/datastore/src/main/java/com/mine/mio/core/datastore/
-├── SettingsDataStore.kt          # 个性化设置底层读写（主题/特效/档案/字体/崩溃日志；顺写同步镜像）
-├── PreferenceSettingsDataStore.kt # 偏好开关底层读写（渲染/滚动/聊天行为等）
-├── SelectionDataStore.kt         # 选中态底层读写（当前模型/助手/会话指针 3 键，重启恢复）
-├── PetSettingsDataStore.kt       # 桌宠目标、模型、分辨率与开关
-├── ClientActivityDataStore.kt    # 本机冷启动次数与活跃天数
-├── ThemeMirror.kt / ProfileMirror.kt / PreferenceMirror.kt / EffectMirror.kt / FontMirror.kt / StartupMirror.kt
-└── di/DataStoreModule.kt         # dataStoreCoreModule：纯本机偏好 DataStore 单例装配
+client/datastore/src/main/java/com/mine/mio/core/
+├── datastore/
+│   ├── SettingsDataStore.kt / PreferenceSettingsDataStore.kt / SelectionDataStore.kt / PetSettingsDataStore.kt / ClientActivityDataStore.kt
+│   ├── ThemeMirror.kt / ProfileMirror.kt / PreferenceMirror.kt / EffectMirror.kt / FontMirror.kt / StartupMirror.kt
+│   └── di/DataStoreModule.kt + ClientPrefsModule.kt
+└── repository/
+    └── SettingsRepositoryImpl.kt / PetSettingsRepositoryImpl.kt / ClientActivityRepositoryImpl.kt / SelectionStoreImpl.kt
 ```
 
 ### 5.3 `core:network`（网络，包名 `com.mine.mio.core.network`）

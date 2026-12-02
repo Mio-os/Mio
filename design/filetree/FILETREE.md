@@ -1131,21 +1131,6 @@ Mio/  (D:\Mine\MineChat)
 │           └── java/com/mine/mio/feature/knowledge/
 │               ├── KnowledgeBaseViewModelTest.kt · 知识库列表 VM 单测 5 例：空列表 combine 守卫不挂 / 文档四态计数（docCount·indexingCount·failedCount）/ 空白名拦截弹窗保持 / 合法创建 trim+UUID v4+createdAt+弹窗复位 / 删除确认清目标
 │               └── KnowledgeDetailViewModelTest.kt · 知识库详情 VM 单测 6 例（虚拟时钟 300ms 防抖，299/301 越排他边界法 + advanceUntilIdle 收尾）：load 灌配置六项+docs 流+staleCount / kb 缺省默认整对象 / topK 取整钳位（0.4→1·25.6→20·10.4→10）/ 维度滤非数字与 persist null 语义 / 防抖合并 + 切页签先冲不双写 / 空名保原名 + 模型槽立即落库
-│   ├── pets-core/                  · 纯 JVM 桌宠动画包协议与 2D 物理行为引擎（零 Android/Compose 依赖，移动端与桌面端共用）。
-│   │   ├── build.gradle.kts        · [构建配置·不展开]（纯 JVM kotlin.jvm + java-library + kotlinx-serialization + coroutines + JUnit5）
-│   │   └── src/
-│   │       ├── main/java/com/mine/mio/core/pets/
-│   │       │   ├── pack/PetFrameTypes.kt · 平台无关矩形 PetRect、泛型帧 PetFrame<Img> 与 LoadedPetPack<Img>。
-│   │       │   ├── pack/PetPackSpec.kt · mio-pet-v1 清单规范、startRow 支持、状态回退链与路径校验。
-│   │       │   ├── pack/CodexPetAdapter.kt · 自动识别与适配 Codex/Petdex/DSH 通用 pet.json 精灵图包（v1 8×9 / v2 8×11）。
-│   │       │   ├── pack/PetPackZip.kt · 有界解压 manifest.json / pet.json 动画包 ZIP（防路径穿越）。
-│   │       │   ├── pack/PetPackFileRepository.kt · 纯 JVM 文件级动画包安装、列举与删除仓库。
-│   │       │   ├── engine/PetPhysics.kt · 桌宠尺寸求解、贴边探头坐标与抛物线弹性物理。
-│   │       │   ├── engine/PetBehaviorEngine.kt · 物理交互／Agent 阶段／自主漫游三层状态机。
-│   │       │   └── engine/PetPackSession.kt · 纯 JVM 泛型帧播放会话与按状态变频时钟（System.nanoTime）。
-│   │       └── test/java/com/mine/mio/core/pets/
-│   │           ├── pack/PetPackArchiveTest.kt · 验证 mio-pet-v1、Codex v1/v2 自动识别、ZIP 防穿越与文件仓库。
-│   │           └── engine/PetBehaviorAndPhysicsTest.kt · 验证贴边探头、甩抛反弹、Agent 优先级与自主漫游。
 │   ├── workenv/                     · 工作环境（M1 文件面管理两页：多区 CRUD + 文件浏览/预览/导入/导出 + 能力档案；AI 侧八件套工具住 core:workenv，本 feature 只吃 domain 两接口**不依赖 core:workenv**；入口 = 设置页「功能配置」知识库下方（T8 接线）；**M4：容器层 UI（容器列表页/信息页/绑定选择器/添加弹窗）已整体删除**——容器归工作区（详情「配置」页签纯安装形态，一个工作区一个容器），本 feature 不再有容器子页，namespace com.mine.mio.feature.workenv）
 │       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem；SAF 导入导出走传递 activity-compose，同 knowledge 先例）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
@@ -1424,7 +1409,7 @@ Mio/  (D:\Mine\MineChat)
 │       │       ├── VoiceViewModelProtocolTest.kt · 验证两方向的模板分流、默认值、DeepSeek 不填模型以及新建直达详情。
 │       │       └── component/VoiceScreenLayoutTest.kt · **Compose 布局冒烟 6 例**（Robolectric/JVM，详情页 TTS/ASR/空态/载入态 + 列表页有数据/空态）：只 `setContent`+`waitForIdle`，抓布局期约束违反（双层滚动/无限高度测量）；**不点不测外观**，与 UI 禁区不冲突。有效性已验证：注回双层滚动 ⇒ 2/6 红
 │
-├── core/                           · ④ 横向共享层（以 `settings.gradle.kts` 为准）
+├── core/                           · ④ 领地 1：无头共享内核 = Server 真核（26 模块，100% 纯 JVM / KMP，零 Android/UI/DataStore，以 `settings.gradle.kts` 为准）
 │   ├── assembly/                   · 跨平台统一内核装配层（纯 JVM · java-library，零 Android/UI 依赖）
 │   │   ├── build.gradle.kts        · 纯 JVM、Koin Core、OkHttp 与 JUnit5 配置
 │   │   ├── src/main/java/com/mine/mio/core/assembly/
@@ -1473,36 +1458,6 @@ Mio/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/mio/core/browser/
 │   │       ├── ManagedChromiumAndRouterTest.kt · 自托管 Chromium 探测/镜像下载/缺库诊断、脚本包与网格截屏单测
 │   │       └── CdpBrowserLiveLoopbackTest.kt · 本机真实无头 Chromium CDP 12 工具链与 SPA `url_content` 回环端到端实测
-│   ├── browser/ · Android WebView 浏览器适配壳（依赖 `core:browser-core`）
-│   │   ├── build.gradle.kts · Android、WebKit、api `core:browser-core` 和 JVM 单测配置
-│   │   ├── src/main/java/com/mine/mio/core/browser/
-│   │   │   ├── AndroidBrowserBackend.kt · 实现 `BrowserBackend` 委托给 `BrowserSession`，并经 `BrowserBackendRouter` 提供 `browserTools(session, context)`
-│   │   │   ├── BrowserActionObservation.kt · 点击落点、导航完成、文档稳定性与动作后观察
-│   │   │   ├── BrowserBridge.kt · Android WebView 隔离脚本消息桥（复用 `BrowserScriptBundle` 与 `BrowserFrameRelay`）
-│   │   │   ├── BrowserEvalAndCookies.kt · WebView 主世界 JS/Promise 求值与 MioBrowser Profile Cookie 适配
-│   │   │   ├── BrowserHistoryTrace.kt · WebView 原生历史采样与 `BrowserTraceCall.record` 扩展
-│   │   │   ├── BrowserInteractiveOps.kt · 等待、活页深读、截屏、按键/原生触控、JS 求值与 Cookie 会话操作
-│   │   │   ├── BrowserNativeInput.kt · WebView 原生 MotionEvent（tap/double_tap/long_press/swipe）与 KeyEvent 派发
-│   │   │   ├── BrowserPageNavigation.kt · WebView 历史动作、导航失效与 SPA 稳定快照确认
-│   │   │   ├── BrowserReadEngine.kt · WebView 活页只读深读（复用 `BrowserReadScripts` 与 `WebGrabTextPipeline`）
-│   │   │   ├── BrowserScreenshot.kt · WebView 可视区截屏（可选 0..1000 网格）与缓存滚动清理
-│   │   │   ├── BrowserSession.kt · Activity 多标签浏览器会话、用户手动控制与 Agent 工具动作执行
-│   │   │   ├── BrowserSessionCoordinator.kt · 多标签页生命周期、暂停门与 WebView/WebChromeClient 导航回调协调器
-│   │   │   ├── BrowserSessionOps.kt · 全局实例启停/关闭、多标签池操作、增强打开与人工交接
-│   │   │   ├── BrowserTabRuntime.kt · 单标签 WebView 运行时状态
-│   │   │   ├── BrowserState.kt · Android `BrowserPanelState` 面板状态与观察回执适配
-│   │   │   ├── BrowserTextWait.kt · WebView 桥接等待动作后新文字辅助
-│   │   │   └── BrowserWebView.kt · 网页导航、独立 MioBrowser Profile、WebChromeClient 多窗口与 UA 配置
-│   │   └── src/test/java/com/mine/mio/core/browser/
-│   │       ├── BrowserActionObservationTest.kt · 重定向、页内导航、超时与文字证据的回归
-│   │       ├── BrowserAddressAndUaTest.kt · 地址栏 URL/域名/搜索解析与 `; wv` UA 剥离单测
-│   │       ├── BrowserFrameRelayTest.kt · 验证通道归属、来源、导航清理和过期动作
-│   │       ├── BrowserHistoryTraceTest.kt · 诊断回执关联原始调用、历史索引及重复 URL
-│   │       ├── BrowserLoadFailureTest.kt · HTTP、网络及证书失败、迟到回调与重新导航
-│   │       ├── BrowserM3ToolsTest.kt · M3 统一 12 工具组、Playwright locator、坐标/按键、Cookie 脱敏与共享文本管线单测
-│   │       ├── BrowserPageNavigationTest.kt · 历史导航、尾斜杠归一、SPA 稳定等待与手动交回回归
-│   │       ├── BrowserSnapshotTest.kt · 筛选、来源、文档引用、表单回执与分页正文
-│   │       └── BrowserTextWaitTest.kt · 初始匹配、延迟出现、超时和接管回归
 │   ├── comfy/ · 工作流文档、官方节点、导入导出和执行图编译（JVM）
 │   │   ├── build.gradle.kts
 │   │   ├── src/main/java/com/mine/mio/core/comfy/CanvasExecution.kt
@@ -1520,18 +1475,6 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── src/test/resources/official/t2i-workflow.json
 │   │   ├── src/test/resources/official/t2v-prompt.json
 │   │   ├── src/test/resources/official/t2v-workflow.json
-│   ├── comfyeditor/ · 图片和视频共用的 Compose 画布、参数与测试表单
-│   │   ├── build.gradle.kts
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyArguments.kt
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyCanvas.kt
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyEditor.kt
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyInspector.kt
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyProfileEditorScreen.kt · 画布与设置双页签，顶栏放置测试与保存入口。
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyProfileDraft.kt · 配置编辑页草稿与实例节点定义。
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyGraphLayout.kt · 节点尺寸、真实端口、命中与 API 图排版。
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyNodeCard.kt · 原生节点卡、输入输出与端口标记。
-│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyEditorState.kt · 视口、选择、移动与连线草稿。
-│   │   ├── src/test/java/com/mine/mio/core/comfyeditor/ComfyCanvasInteractionTest.kt · 端口、连线、排版与切页状态回归。
 │   ├── model/                      · 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/mio/core/model/
@@ -2391,27 +2334,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── RegexScriptDao.kt · 正则 DAO（observeGlobal/observeByOwner/observeByPreset/observeByGroup（管理 UI 反应式）/getByPreset（组装·导出一次性取）/getById/getByIds/getByOwner/upsert/deleteById/deleteByGroupId（删组级联））
 │   │       │   ├── RegexGroupDao.kt · 全局正则组 DAO（observeAll + observeGroupCounts（GROUP BY 聚合流）双流星库层 combine / countScripts / getById / upsert / deleteById + GroupScriptCount 投影）
 │   │       └── di/DatabaseModule.kt · 跨平台 `databaseCoreModule`：三库公共装配（`mio.db`/`runtime.db`/`usage.db` + BundledSQLiteDriver + 标准 PRAGMA）与全部 DAO 单例注册。
-│   ├── datastore/                  · 纯客户端 UI 偏好 DataStore（纯 JVM · java-library · datastore-preferences-core 1.2.1 + 依赖 core:model；服务端业务配置已迁入 `mio.db`）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]（kotlin.jvm + java-library + JUnit5）
-│   │   ├── src/main/java/com/mine/mio/core/datastore/
-│   │   │   ├── SyncMirrorPrefs.kt · 轻量同步键值端口（`SyncMirrorPrefs` / `NoOpSyncMirrorPrefs` / `PropertiesSyncMirrorPrefs`，Android 端由 `core:repository-android` 注入 SharedPreferences 实现）。
-│   │   │   ├── SettingsDataStore.kt · 个性化设置底层读写（createWithPath 零 Context；主题/档案/特效同步更新 SyncMirrorPrefs 镜像）。
-│   │   │   ├── CustomThemeStore.kt · 在同一 Preferences 事务内维护自定义主题列表及选中 ID。
-│   │   │   ├── PetSettingsDataStore.kt · 保存桌宠目标、模型、分辨率、TTS 绑定和开关。
-│   │   │   ├── PreferenceSettingsDataStore.kt · 读写内容渲染、聊天显示、行为及调试偏好，更新首帧同步读取的镜像。
-│   │   │   ├── PreferenceMirror.kt · 同步读取的偏好镜像，供设置和聊天首帧使用。
-│   │   │   ├── EffectMirror.kt · 特效偏好的首帧同步快照，随 DataStore 特效流更新。
-│   │   │   ├── ThemeMirror.kt · 主题四键同步镜像（internal，合入 ui_startup_mirror 单文件；带内存相等短路，未变更零写盘）
-│   │   │   ├── FontMirror.kt · 字体设置同步镜像（internal，合入 ui_startup_mirror 单文件，供聊天页首帧 LocalBodyFonts 同步快照，未变更零写盘）
-│   │   │   ├── ProfileMirror.kt · 用户档案三键同步镜像（internal，合入 ui_startup_mirror 单文件；未变更零写盘）
-│   │   │   ├── StartupMirror.kt · 启动指针四键同步镜像（internal，合入 ui_startup_mirror 单文件：模型/助手/会话三指针 + restoreLastSession 开关）
-│   │   │   ├── SelectionDataStore.kt · 选中态底层读写（模型/助手/会话指针 3 键重启恢复；三 set 顺写启动镜像 + startupSnapshot()/syncStartupMirror() 镜像两口；setAssistantAndSession = 一次镜像提交 + 一次 edit{} 写双键 ⇒ DataStore 与 SP 镜像双双原子）
-│   │   │   ├── ClientActivityDataStore.kt · 客户端本机冷启动次数与打开活跃天数 4 键标量存储。
-│   │   │   └── di/DataStoreModule.kt · 纯客户端 UI/选择/桌宠 DataStore 装配。
-│   │   └── src/test/java/com/mine/mio/core/datastore/
-│   │       ├── CustomThemeStoreTest.kt · 旧 JSON、单事务、并发写入及失败保留测试。
-│   │       ├── DataStoreCoreJvmTest.kt · 纯 JVM `dataStoreCoreModule` 落盘与冷重启恢复测试。
-│   │       └── PetSettingsDataStoreTest.kt · 验证旧绑定读取及模型、目标和运行配置独立保存。
 │   ├── network/                    · 网络（纯 JVM · java-library · 依赖 core:domain + core:model，媒体编解码委托 PlatformMediaCodec）
 │   │   ├── src/test/resources/comfy/t2i.json
 │   │   ├── src/test/resources/comfy/i2i.json
@@ -2670,16 +2592,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── local/google/ · 谷歌跨平台工具单测：GoogleUrlTest / GoogleJsonTest / GoogleCacheTest / GoogleLensToolTest（含 READ 权限、自动取会话图片与 R2 中转/本地上传双通道）
 │   │       ├── local/webgrab/HttpWebPageFetcherTest.kt · 回环 HTTP 服务抓取 HTML/Markdown/403 契约单测。
 │   │       └── local/AgentToolTestSupport.kt · 子代理工具测试共用的模型流、会话、助手、消息和分叉仓库，以及返回受理执行 ID 的任务夹具。
-│   ├── tools-android/              · Android 工具适配壳（Android library · 依赖 core:tools）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]（api core:tools + koin-android + JUnit5）
-│   │   └── src/main/java/com/mine/mio/core/tools/
-│   │       ├── android/AndroidMediaCodec.kt · Android 媒体编解码实现（BitmapFactory 精确缩放到目标尺寸 / ExifInterface / MediaExtractor）
-│   │       ├── android/ToolAndroidModule.kt · toolAndroidModule：注册 AndroidMediaCodec 并装配 toolCoreModule
-│   │   └── src/test/java/com/mine/mio/core/tools/android/
-│   │       └── AndroidMediaCodecSizingTest.kt · 目标尺寸与采样倍率计算单测（4MP 像素帽 + 8000px 长边帽）
-│   │       ├── webview/WebViewRelease.kt · 网页抓取与浏览器共用的 WebView 释放逻辑
-│   │       ├── local/webgrab/ · WebGrabEngine / WebGrabSession / WebGrabViewFactory / WebGrabTools（无界面 WebView 抓页）
-│   │       └── local/google/ · AndroidGoogleTools（`GooglePlatformDeps` Android 装配薄壳）与 `GoogleLensSession`（WebView 本地图上传）
 │   ├── plugin/                    · 插件引擎核心（纯 JVM · java-library · 依赖 core:domain + serialization/coroutines；跨进程 NodeJsSandboxEngine + 共享 PluginJsRpc 白名单桥）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（kotlin.jvm + java-library + serialization + JUnit5）
 │   │   └── src/
@@ -2744,12 +2656,6 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── PluginUiTest.kt · 插件独立页 `manifest.ui` 校验、入口预检、`uiEnabled` 持久化、资产越界守卫与真 V8 `invokeUiAction` 权限门控单测。
 │   │           ├── PluginAgentHookBridgeTest.kt · `manifest.hooks` 高敏权限校验与真实 JS 沙箱全链路（轮次/工具/压缩/流程/热启停）单测。
 │   │           └── PluginToolTest.kt · 插件工具契约单测（收参返回文本、PLUGIN/ASK 定义面、http 权限门、脚本错误转 ❌、无返回值占位）。
-│   ├── plugin-android/            · Android 插件适配壳（Android library · 依赖 core:plugin + androidx.javascriptengine）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]（api core:plugin + api androidx.javascriptengine + androidTest）
-│   │   └── src/
-│   │       ├── main/java/com/mine/mio/core/plugin/AndroidJsSandboxPool.kt · Android 跨进程 V8 Isolate 常驻池（复用 Isolate + MessagePort、60s 空闲回收、8 槽封顶与超时/OOM 强杀淘汰）。
-│   │       ├── main/java/com/mine/mio/core/plugin/AndroidJsSandboxEngine.kt · Jetpack JavaScriptEngine 跨进程 V8 沙箱实现（单次执行与常驻 Isolate 池复用、64MB 堆上限、超时强杀、OOM/崩溃自愈与 MessagePort 异步双向 RPC 白名单桥）。
-│   │       └── androidTest/java/com/mine/mio/core/plugin/AndroidJsSandboxEngineInstrumentedTest.kt · USB 真机 V8 仪器测试（含 assets/qq_bot.zip、telegram_bot.zip）。
 │   ├── knowledge/                   · 知识库引擎核心（KMP：`android` + `jvm`，Room 2.8.5 + BundledSQLiteDriver + FTS4/CJK + AnnEngine 端口）
 │   │   ├── CLAUDE.md               · 模块铁律（独立桶 knowledge.db / 零隐式注入 / KMP 边界 / jvmTest）
 │   │   ├── build.gradle.kts        · KMP（`android` + `jvm`）与 Room KSP 构建配置。
@@ -2787,14 +2693,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── search/SearchMathTest.kt · 检索数学、余弦相似度、编解码往返与 DocParser 校验单测。
 │   │       ├── search/HybridFusionAndDocxTest.kt · 双语分词提取、RRF 混合重排救回与 DOCX 抽取单测。
 │   │       └── search/QueryVectorCacheTest.kt · 查询向量缓存单测 5 例
-│   ├── knowledge-android/          · Android 知识库适配壳（Android library · 依赖 core:knowledge · NDK/CMake USearch JNI）
-│   │   ├── build.gradle.kts        · NDK/CMake USearch JNI 构建配置。
-│   │   ├── consumer-rules.pro      · 保留 USearch JNI 绑定类与方法。
-│   │   ├── src/main/assets/LICENSES/USearch-Apache-2.0.txt · 随包的上游许可证。
-│   │   ├── src/main/cpp/           · `CMakeLists.txt`、`usearch_jni.cpp`、`vendor/usearch-2.26.6.zip`
-│   │   └── src/main/java/com/mine/mio/core/knowledge/
-│   │       ├── search/ann/USearchJni.kt · Android USearch 引擎与 JNI 句柄封装（保持原包名匹配 C++ 符号）。
-│   │       └── di/KnowledgeAndroidModule.kt · Android 端 `knowledgeModule`（注入 `USearchEngine` + 原 knowledge.db 路径）。
 │   ├── automation/                 · 自动化任务引擎（纯 JVM · java-library · 依赖 core:model/domain + coroutines/serialization/Koin，零 Android 依赖）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（kotlin.jvm + java-library + JUnit5）
 │   │   └── src/
@@ -2845,22 +2743,6 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── ZipGuardTest.kt · 5 例（合法解包、段/库哈希、路径穿越、重复条目）
 │   │           ├── RestoreStateMachineTest.kt · 5 例（apply/rollback/cleanupCommitted/cleanupPrepared/未完成状态拒绝二次 apply）
 │   │           └── RestoreReconcilerTest.kt · 5 例（COMMITTED 清 success / 无状态清旧 success / 保留 failure / APPLYING 经 reconciler 回滚 / PREPARED 只清暂存）
-│   ├── audio/                      · Android 录音、解码、语音交互、播放与响度采样。
-│   │   ├── src/main/java/com/mine/mio/core/audio/
-│   │   │   ├── AudioSource.kt · 录音能力接口：`isRecording` / **`amplitude: StateFlow<Float>`**（0..1 归一化实时响度，录音期才有值 ~20Hz，非录音期恒 0）/ `start(scope)` / `stop(): ByteArray?` / `cancel()`。**语义约定**：start 幂等（已在录不产生第二条流）/ stop 返 WAV 字节、没录到东西返 null（调用方据 null 区分「太短」与「有音频」）/ 异常文案必须面向用户可读。抽接口的唯一目的是让 `VoiceInputController` 状态机可纯 JVM 测（构造真 AudioRecord 必须真机）
-│   │   │   ├── PlaybackLevels.kt · 按 PCM 分箱计算播放响度并按文件播放位置读取。
-│   │   │   ├── TtsPlaybackController.kt · 共用 TTS 播放和响度状态，支持全局默认及显式配置。
-│   │   │   ├── VoiceInputController.kt · 共用语音录制与识别状态机，处理取消及迟到结果。
-│   │   │   ├── VoiceTranscriber.kt · 语音转写调用接口。
-│   │   ├── PcmStreamPlayer.kt · 基于 AudioTrack 的可取消 PCM 播放，包含预缓冲与尾部排空。
-│   │   ├── VoiceSampleDecoder.kt · 从 Android 文件 URI 解码原始或压缩音轨。
-│   │   ├── VoiceSamplePcm.kt · 单声道混音、连续重采样、WAV 封装与时长约束。
-│   │   └── AudioRecorder.kt · 录制单声道 PCM16 WAV，采样率随调用指定，ASR 默认 16 kHz。
-│   │   └── src/test/java/com/mine/mio/core/audio/
-│   │       ├── PlaybackLevelsTest.kt · 验证实际样本分箱、静音及尾部测量。
-│   │       ├── VoiceSamplePcmTest.kt · 验证分块立体声、重采样后的时长和两种录音的时长边界。
-│   │       ├── WavWrapTest.kt · 8 例（总长度/四标记位置/采样率=16000 且与常量同源/声道位深/字节率与块对齐/两长度字段自洽/PCM 原样搬运/空 PCM 不崩）
-│   │       └── AmplitudeTest.kt · 响度换算 8 例（2026-11-04）：纯静音归 0 / 空块不除零 / 恒幅 RMS 与手算一致 / 满幅钳 1 / 映射区间钉死〔-50→0、-10→1、两端钳〕/ 小端字节序对称 / 奇数长度只取整样本 / 说话音量落映射中段
 │   ├── workenv/                    · 跨平台 Agent 执行环境核心（纯 JVM，零 Android 依赖）：四组平台分流端口、文件八件套、搜索、容器协议、后台作业、自适应工具层与 Linux/Windows 宿主机后端
 │   │   ├── CLAUDE.md               · WorkEnv 模块规则与现行实现索引
 │   │   ├── NOTICE.md               · WorkEnv 随包二进制、容器镜像来源、许可证与验证记录
@@ -2989,26 +2871,6 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── tool/WorkEnvProcessToolsTest.kt · `SleepCommandGuard`、`workenv_shell`、`workenv_process` 实时读/会话隔离/停止与 `WorkEnvJobProvider` 端到端单测
 │   │           ├── tool/WorkEnvReadEditGuardTest.kt · `workenv_read_file` 统一行号、`workenv_edit_file` diff 预览及会话级 mtime 防覆盖写守卫单测 2 例
 │   │           └── tool/ShellResultTextTest.kt · shell 结果文本 6 例（成功结果行形态+尾空白裁剪/非零退出码原样回填不转失败/无输出占位/截断尾注限额明示/超时文本带部分输出供自纠/拒绝文本对方案契约+❌ 前缀归工具层）
-│   ├── workenv-android/            · Android 工作环境适配库（依赖 core:workenv）：承接原生二进制、Android 存储授权、proot 装配与真机冒烟测试
-│   │   ├── build.gradle.kts        · [构建配置·不展开]（android.library，api core:workenv，useLegacyPackaging=true 解压 jniLibs）
-│   │   └── src/
-│   │       ├── main/AndroidManifest.xml · 空壳模块清单
-│   │       ├── main/jniLibs/arm64-v8a/ · Android 伪装原生二进制三件（libproot_exec.so / libproot_loader.so / librg.so，溯源见 core/workenv/NOTICE.md）
-│   │       ├── main/java/com/mine/mio/core/workenv/android/
-│   │       │   ├── AdbShellBackend.kt · Shizuku ADB（UID 2000）Shell 后端，通过 `AdbShellExecutor` 执行并支持严格 cwd
-│   │       │   ├── AndroidPrivilegeManager.kt · Android 三层权限管理器（实现 `HostPrivilegeGateway` 与 `AndroidPrivilegeRepository`，SP 持久化与零冷启动 su 探测）
-│   │       │   ├── AndroidPrivilegedFileBridge.kt · Android 跨 UID 透明文件桥（Root 常驻 `su -mm` 持久会话 / ADB Shizuku 分块读写与内置 `librg.so` 高权限搜索）
-│   │       │   ├── AndroidPrivilegedShellExecutor.kt · `PrivilegedShellExecutor` 实现（供 `core:mobile` 免弹窗 `screencap -p` 无损 PNG 截屏与系统命令执行）
-│   │       │   ├── AndroidWorkEnvFactory.kt · Android WorkEnvEngine 装配工厂与 AndroidHostStorageGateway
-│   │       │   ├── AndroidWorkEnvModule.kt · Android Koin 模块 workenvAndroidModule（聚合 workenvCoreModule 与三层权限装配）
-│   │       │   ├── ExternalStorageAccess.kt · Android 全文件访问授权查询与系统设置页跳转
-│   │       │   └── RootShellBackend.kt · Android Root（UID 0）Shell 后端（`su -mm -c` / 回退 `su -c`、Magisk/KSU/APatch 识别与 `prepareLaunch` 后台托管复用）
-│   │       └── androidTest/java/com/mine/mio/core/workenv/ · 真机冒烟 5 文件（:core:workenv-android:connectedDebugAndroidTest）
-│   │           ├── android/AndroidPrivilegeShellSmokeTest.kt · M1 真机 Root 探测、三层档位门控、uid=0 执行、cwd、防变砖与后台托管冒烟
-│   │           ├── android/AndroidPrivilegeM2SmokeTest.kt · M2 真机跨 UID 目录浏览、透明读写编辑搬移删除与内置 `librg.so` 高权限搜索冒烟
-│   │           ├── android/AndroidPrivilegeM3SmokeTest.kt · M3 真机免弹窗 `screencap -p` 无损 PNG 解码与 `wm size`/`dumpsys` 冒烟
-│   │           ├── linuxenv/SymlinkSmokeTest.kt · 真机 symlink 冒烟 4 例：HostBinFarm rg 链接幂等与错链重建、TarGzExtractor 相对与绝对目标重锚 symlink 落地
-│   │           └── probe/CapabilityProbeSmokeTest.kt · app-uid 探针冒烟 2 例：验证 rg 与 proot 真 exec 及 proot ptrace 闸门
 │   ├── memory/                     · 三层记忆引擎（KMP：`android` + `jvm`，Room 2.8.5 + BundledSQLiteDriver）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（KMP `android` + `jvm` + Room KSP + JUnit5，导出 schema 至 `schemas/`）
 │   │   ├── schemas/com.mine.mio.core.memory.db.MemoryDatabase/1.json · Room schema 导出（Beta 1 基线 version=1）
@@ -3042,31 +2904,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   └── tool/DeviceSystemTools.kt · 应用与系统工具族：`device_list_apps` / `device_get_app_info` / `device_launch_app` / `device_open_url` / `device_clipboard_get` / `device_clipboard_set` / `device_adb_shell`。
 │   │       └── test/java/com/mine/mio/core/device/
 │   │           └── DeviceBackendRouterAndToolsTest.kt · 三平台分流、4K 截屏缩放/UIA/右键/热键与真 Windows 只读冒烟单测。
-│   ├── mobile/                     · Android 设备操控适配壳（Android library · 依赖 core:device/domain/model + Shizuku）：承接无障碍、MediaProjection 视觉截屏与 Shizuku ADB 三通道
-│   │   ├── build.gradle.kts        · [构建配置·不展开]
-│   │   ├── consumer-rules.pro      · Shizuku UserService keep 规则（防止 R8 混淆断链）。
-│   │   ├── src/main/aidl/com/mine/mio/core/mobile/IMobileShellService.aidl · Shizuku UserService AIDL 接口。
-│   │   ├── AndroidManifest.xml     · 无障碍服务、MediaProjection 前台服务与 ShizukuProvider 清单声明。
-│   │   └── src/
-│   │       ├── main/res/xml/mobile_accessibility_service.xml · 无障碍服务能力与事件节流配置。
-│   │       ├── main/res/values/strings.xml · 系统无障碍设置展示文案。
-│   │       ├── main/java/com/mine/mio/core/mobile/
-│   │       │   ├── AndroidDeviceBackend.kt · `DeviceBackend` 的 Android 实现，承接无障碍多窗口、特权免弹窗截屏/手势择优、MediaProjection 与 Shizuku ADB 通道。
-│   │       │   ├── AndroidDevicePrivilegeFallback.kt · Android 设备操控特权择优助手（免弹窗 `screencap -p`、无障碍掉线 `input`/`dumpsys`/`uiautomator` 兜底）。
-│   │       │   ├── MobileAccessibilityService.kt · 系统无障碍服务薄壳，全量转发至 `MobileBridge`。
-│   │       │   ├── MobileCapture.kt · MediaProjection 视觉截屏单例（随旋转现查屏幕真实尺寸、行跨度裁剪与状态流）。
-│   │       │   ├── MobileCaptureService.kt · MediaProjection 前台服务（遵守 API 34+ startForeground 顺序）。
-│   │       │   ├── MobileAdb.kt · Shizuku ADB 通道单例与三态流管理。
-│   │       │   ├── MobileShellService.kt · Shizuku UserService 命令执行体（超时强杀与输出上限）。
-│   │       │   ├── MobileBridge.kt · 无障碍通道核心桥（多窗口根、通知/Toast 缓冲、手势与剪贴板）。
-│   │       │   ├── MobileNodeFinder.kt · 多窗口节点查找、相似文本候选、点击上溯与输入焦点定位。
-│   │       │   ├── MobileUiTree.kt · 瘦身 XML 序列化与深度/文本/预算裁剪。
-│   │       │   ├── MobileStatusRepositoryImpl.kt · Android 设备通道状态仓库实现。
-│   │       │   ├── tool/MobileTools.kt · `mobileTools` 入口：经 `DeviceBackendRouter` 装配 `AndroidDeviceBackend` 并返回统一 `deviceTools`。
-│   │       │   └── di/MobileModule.kt · Android 设备操控通道 Koin 装配模块。
-│   │       └── test/java/com/mine/mio/core/mobile/
-│   │           ├── AndroidDevicePrivilegeFallbackTest.kt · 前台窗口与 `wm size` 解析单测。
-│   │           └── MobileUiTreeTest.kt · UI 树瘦身序列化与裁剪单测。
 │   ├── skill/                     · 技能引擎（#72 M6 D8；Kotlin JVM · java-library · 依赖 core:domain api + core:model + serialization/coroutines；技能 = 全局文件资产 filesDir/skills/<name>/SKILL.md〔Agent Skills 开放标准宽容子集〕，文件系统即真相无 Room；设计定稿 = design/功能/工具补全/方案.md D8 增补版——全局目录 + 宿主直读 + workenv skills/ 第三根 + proot /skills bind 原地执行）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（core:domain api + core:model + serialization + coroutines；jupiter 三件套 + coroutines-test）
 │   │   └── src/
@@ -3084,6 +2921,248 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── WorkspaceTrustGateTest.kt · 工作区 `SKILL.md` 零信任拦截、授权放行、篡改自动降级待审与显式拒绝单测
 │   │           ├── BundledSkillTest.kt · 验证随包技能编目、按裸名与 plugin: 前缀加载及停用下架。
 │   │           └── tool/SkillToolsTest.kt · 工具契约 4 例（空目录可读/编目+全文回传含 workenv 指路/缺技能 ❌/缺参 ❌ + 组断言）
+│   ├── a2ui/                     · **A2UI 愈合器（2026-11-12 迁入，方案档案 D3——自研独立可删位）**：纯 Kotlin JVM 零 Android 依赖（依赖 core:model 取协议常量 + kotlinx-serialization-json）；⚠ 替代关系写死：谷歌日后发布 Kotlin Agent SDK 时本模块整体删除换同接口 adapter——对外只暴露两个纯函数件（流分裂器 + 信封读取器）；回归门 = :core:a2ui:test 23 例
+│   │   ├── src/main/java/com/mine/mio/core/a2ui/A2uiEnvelopeCursor.kt · 标准信封的追加扫描游标，编辑重置和规范愈合回退。
+│   │   ├── src/main/java/com/mine/mio/core/a2ui/ · A2uiStreamSplitter.kt（模型文本流逐 chunk 喂入 → Prose/BlockOpened/BlockAppended/BlockClosed 四类事件：哨兵标签跨 chunk 劈半续扫〔真前缀尾巴扣住不放行〕+ 紧邻 markdown 栅栏双侧剥除 + 块内只认闭标签）+ A2uiEnvelopeReader.kt（块体 → 已闭合信封与整块解析完成状态：半截元素丢弃已闭合照收〔信封级渐进派生源〕+ 愈合〔尾逗号/字符串裸换行·Tab 按内容收下/弯引号拉直两段取优〕+ 元素级隔离烂元素截停 + blockBodyOf 剥标签；移植自官方 TS Agent SDK json-reader 语义）
+│   │   ├── src/test/kotlin/com/mine/mio/core/a2ui/A2uiEnvelopeCursorTest.kt · 碎包、嵌套、引号、编辑和累计扫描量对拍。
+│   │   └── src/test/java/com/mine/mio/core/a2ui/ · A2uiStreamSplitterTest 9 例（劈半不丢不裂/前缀扣住/栅栏剥除含跨 chunk/多块/假标签不误伤/收口语义）+ A2uiEnvelopeReaderTest 14 例（渐进闭合数递增/半截丢弃/愈合规则/嵌套保真/unicode/blockBodyOf）——TS 测试套件为移植验收底稿
+│   ├── repository/                 · 实现层（纯 JVM · java-library · 依赖 domain/model/database/datastore/network/session，零 Android 与 org.json）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]（kotlin.jvm + java-library + JUnit5）
+│   │   ├── src/main/java/com/mine/mio/core/repository/
+│   │       ├── util/PlatformStorageSupport.kt · 纯 JVM 原子文件读写 `AtomicFileIo`、`SynchronizedLruCache`、`MediaContentReader`/`ImageBoundsDecoder` 端口与 MIME 映射。
+│   │       ├── util/ImageHeaderProbe.kt · 纯 Kotlin 图像头（PNG/GIF/BMP/WebP/JPEG）与 JPEG Exif IFD0 Orientation 方向探测器。
+│   │       ├── Mappers.kt          · 提供商、助手、会话、消息和 MCP 服务的实体与领域模型映射。聊天消息接收独立于正文分片的回执轮次标记。
+│   │       ├── MappersModel.kt     · Model↔ModelEntity 映射（Mappers.kt 守 300 行硬门，Model 段独立成本文件；含 contextTokens + 采样双件 temperature/topP 双向直通〔#70 D11〕 + wire_id 空串防御回退主键 + modalities 逗号列表解析）
+│   │       ├── MappersCodec.kt     · 库列 JSON 编解码 codec（自 Mappers.kt 拆出守 300 硬门）：toJsonArrayString/fromJsonArrayString（列表列）+ **parseArgsColumn（mcp_server.args 宽容读：JSON 数组优先、旧逗号格式回退切分，2026-11-03——与 modalities 不同源：那是枚举 name 恒无逗号，参数是自由文本）**+ **toColumnString/configFromColumn（session.config 会话快照列：整包编码、坏 JSON 回退 null + 哨兵 W，行不丢）**；消费方 = Mappers.kt 与 TavernMappers.kt 同包 internal 互见
+│   │       ├── TavernMappers.kt    · ST 组装管线实体↔领域模型映射（Preset/WorldBook/Regex；值对象 JSON 列 + 枚举↔整数·名称 + modelParams @Serializable 编解码；WorldBookEntry 全字段直通含 caseSensitive/matchWholeWords）
+│   │       ├── SessionPermissionStoreImpl.kt · 会话权限配置持久化适配器
+│   │       ├── ServerSelectionStoreImpl.kt · 服务端节点选中指针仓库（落盘 `mio.db` `server_setting`，供无头 Server 独立运行，零 DataStore 依赖）
+│   │       ├── ServerUserProfileRepositoryImpl.kt · 服务端节点用户档案仓库（落盘 `mio.db` `server_setting`，支持头像清理与客户端镜像同步）
+│   │       ├── ProviderRepositoryImpl.kt · 提供商 Room 实现（**providers 流只出 `kind=MODEL`**——语音渠道由语音仓直接走 DAO，永不进这条流；upsert 保留库内 kind 与 sort_order，种类是身份不可改；delete 在事务内删提供商〔模型随 FK 级联〕+ 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用——级联碰不到无 FK 的列）
+│   │       ├── ModelRepositoryImpl.kt · 模型 Room 实现（UUID 主键铸造 + (providerId, wireId) 查重；providerName 仅 join 填充展示；delete 在事务内删行 + 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用）
+│   │       ├── AssistantRepositoryImpl.kt · 解析全局默认和助手覆盖，事务保存和复制助手配置。
+│   │       ├── PresetRepositoryImpl.kt · 预设 Room 实现（头+明细聚合，withTransaction 原子重建明细，保 created_at；**delete 对 BUILTIN_PRESET_IDS 抛可读错误**——内置预设不可删，UI 灰显之外的第二道防线）
+│   │       ├── WorldBookRepositoryImpl.kt · 世界书 Room 实现（头+明细聚合，getByIds 保引用序·缺失跳过；ensurePrivateBook 有则取第一本/无则自动建默认名「世界书」；**2026-11-14 delete 守卫：`check(ownerAssistantId == null)`——私有书是助手组成部分（UI 无独立删除入口），删除闸下沉到逻辑层**）
+│   │       ├── RegexRepositoryImpl.kt · 按组或预设读取有序条目，并校验组的私有归属。
+│   │       ├── RegexGroupRepositoryImpl.kt · 读取组及其脚本数，删除由外键级联。
+│   │       ├── AgentConfigRows.kt · 配置行的编码、稀疏写入、基线固定及来源投影。
+│   │       ├── ConfigRepositoryImpl.kt · 全局默认配置的事务读写和生效投影。
+│   │       ├── AutomationConfigBases.kt · 读取全局、指定助手和指定会话的任务默认配置。
+│   │       ├── AutomationRepositoryImpl.kt · Room 任务及绑定写入、停用副本、触发认领和关联运行账。
+│   │       ├── AutomationRunMappings.kt · 运行行及关联内核标识的数据映射。
+│   │       ├── AutomationTaskEntityMapper.kt · 将任务配置编码为存储行。
+│   │       ├── AutomationTaskSettings.kt · 序列化触发、动作、执行位置与结果回传，读取旧触发器数组。
+│   │       ├── SessionRepositoryImpl.kt · 事务保存出生基线、覆盖与工作区状态，管理会话子树。
+│   │       ├── SessionForkOps.kt · 分叉冻结源会话生效配置，重铸消息和分片身份。
+│   │       ├── SessionForker.kt · SessionForkRepository 实现（事务边界 + id 铸造，事务体在 SessionForkOps；**v2 + forkFull = forkAll 整树拷进既有目标**）
+│   │       ├── MessagePartType.kt · `message_part.type` 字面量唯一权威（internal object）：THINKING/TOOL/TEXT/IMAGE/DOCUMENT/SUMMARY/DELIVERABLE/**A2UI（2026-11-12 迁入：content = 标签全文 raw）**；⚠ 写侧落库用常量、读侧 toPart 比的也是同批常量，改名不会报错，库里既有行静默落进 `else -> null` 被丢；internal 而非 private 供同模块契约测试读到常量本身
+│   │       ├── MessageTimeline.kt · 自由组合式线性槽位重组纯函数：SLOT_STEP(10_000) + flattenTimeline（按 slot_id 分槽、按 slot_order 升序排布，每槽独立取 is_selected 代表）+ buildVersions（每 id→同槽全部版本有序 id）+ resolveRepresentative
+│   │       ├── TimelineWindowReader.kt · 在事务中读取选中路径、消息版本、正文和回执交付轮次，向完整时间线与分页窗口返回同一消息投影。
+│   │       ├── SessionQueryImpl.kt · 会话检索实现（#72 M3）：消息全文 = message_part LIKE（标题按命中会话去重解析）+ 事件日志 = SessionLogSource 读口 payload 过滤保最近（行截 300 字）；RepositoryModule 装配 FileSessionLogSource 同 session-log 根
+│   │       ├── AutomationMessageReceipt.kt · 在宿主线性槽位表中持久化定时任务的幂等回执。
+│   │       ├── RoomHistoryMessages.kt · 查询会话内各消息版本的时间、摘要及已有计量。
+│   │       ├── TraceMessage.kt · 在消息提交后记录消息 ID、角色与槽位信息。
+│   │       ├── RunTerminalRepositoryImpl.kt · 在主库事务内一起保存最终回复和运行终态。
+│   │       ├── MessageRepositoryImpl.kt · 线性槽位消息的 Room 仓储，处理输入、回复、增量分片检查点、单版本删除（含相邻版本回切、不级联下游）、按槽序截断、版本切换与摘要，按回执消息 ID 在同一事务更新整批交付标记。
+│   │       ├── MessageStatsCodec.kt · `message.stats_json` 编解码与 `message.preview` 截断预览提取。
+│   │       ├── WebSearchSettingsRepositoryImpl.kt · 网页搜索集合与实例的 `mio.db` (`server_setting`) 持久化实现。
+│   │       ├── MessagePartMapping.kt · 读写与增量追加（appendParts）消息正文分片和回执展示元数据。
+│   │       ├── MessageSummaryOps.kt · 上下文压缩摘要行增删事务体：insert 取折叠区尾与下一槽位中点槽序（间距 ≤ 1 自动整会话重排槽序），unfold 校验 SUMMARY 分片后单行删除摘要行。
+│   │       ├── MessageVersionOps.kt · 同槽位新版本追加事务体：regenerate（继承 slot_id/slot_order、复用检查点 versionIndex 或事务内取 max+1、不动下游槽位）+ edit（同槽追加新版本并选中、不动下游槽位）。
+│   │       ├── TransactionRunner.kt · 事务边界注入缝：suspend fun <R> run(block) 把 RoomDatabase.withTransaction 挡在接口后，生产实现 RoomTransactionRunner（RepositoryModule 装配 RoomTransactionRunner(get())）；本模块单测跑纯 JVM 无 Android/Room，而最需测的恰是事务体，有此缝单测才能驱动真实仓储实现而非另抄等价逻辑
+│   │       ├── StorageStatsRepositoryImpl.kt · 会话数据库快照与图库数量、本机占用合流，按助手归因附件空间。
+│   │       ├── PrivateImageCleaner.kt · 硬连接私密图片实时清理器：删助手或换头像/背景时即时清理不再被引用的 avatars/backgrounds 旧文件。
+│   │       ├── StorageCleanerRepositoryImpl.kt · 手动孤儿残留扫描与清理实现（只清七类失主硬连接与过期暂存，绝不碰工作区/知识库/全局记忆等软引用）。
+│   │       ├── UsageLedgerRecorder.kt · 持久账本增量记账器：用户消息/回复/重生成/建会话原子累加，模型维度严格解析并落盘请求用模型 ID（`wireId`）。
+│   │       ├── UsageStatsRepositoryImpl.kt · 持久账本用量统计实现：首次幂等存量回填 + 聚合今日/7天/30天/累计、30天序列、按助手/按模型 ID 排行与节点档案，支持 `observe()` 实时刷新。
+│   │       ├── McpServerRepositoryImpl.kt · MCP 服务器实现（委托 McpServerDao；upsert 保留 sort_order/created_at，servers Flow 映射）
+│   │       ├── FlowRepositoryImpl.kt · 流程图实现（#65 M0：委托 FlowDao；payload 整包 JSON 编解码〔ignoreUnknownKeys 容旧〕，坏 JSON 回 null 记 W 绝不静默换默认；save 保 created_at；含 toFlowGraph/toEntity 映射对）
+│   │       ├── FlowExecutionRepositoryImpl.kt · 运行快照与事件事务保存、并发合并、启动中断标记。
+│   │       ├── generation/VideoProfileKeys.kt · 视频专用 Keystore 密钥和逐记录加密。
+│   │       ├── generation/VideoProfiles.kt · 视频私有记录的持久化。
+│   │       ├── generation/ComfyImageJobsImpl.kt · 持久图片队列与按操作标识恢复，网络执行与状态文件短锁分离。
+│   │       ├── generation/ComfyWorkflowStore.kt
+│   │       ├── generation/VideoTasks.kt · 持久任务状态机、轮询、去重、恢复与作品索引。
+│   │       ├── generation/VideoWorkFiles.kt · 临时文件、视频轨校验、原子发布与删除。
+│   │       ├── generation/AdvancedImageProfiles.kt · 独立保存图片配置与密文，列表只投影元数据。
+│   │       ├── generation/ImageProfileKeys.kt · 图片配置专用 Keystore 别名与按记录 ID 认证的加解密。
+│   │       ├── ToolDescriptionRepositoryImpl.kt · 工具描述覆盖实现（落盘 `mio.db` `server_setting` 表）
+│   │       ├── ToolSettingsRepositoryImpl.kt · 将 Gateway Key、Hanime Cookie、MCP 长时任务与加密 OAuth 令牌落盘至 `mio.db` `server_setting` 表。
+│   │       ├── VoiceProfilesRepositoryImpl.kt · 语音配置落盘到 VOICE provider 与 model。密钥独存，播放方式保存在能力 JSON。
+│   │       ├── security/ApiKeyCipher.kt · `ApiKeyCipher` 端口 + 纯 JVM `LocalSecretKeyVault`/`LocalFileAesKeyCipher`（AES-256-GCM、`enc:v1:`、0600 保护）。
+│   │       ├── SpeechSoundCacheImpl.kt · cacheDir/tts 朗读缓存实现，流式 PCM 缓存由 PcmWavCache 读写。
+│   │       ├── PcmWavCache.kt · 后台逐块写音频，整段成功后发布 WAV，按 PCM 分块读取。
+│   │       ├── R2MediaStore.kt · 直连 R2 的对象键、存在性检查及读取签名。
+│   │       ├── MediaRepositoryImpl.kt · 存储接入、凭据（AtomicFileIo + kotlinx.serialization）和媒体仓库装配（`mio.db` `server_setting`）。
+│   │       ├── MediaImageLibrary.kt · 图库、宽高批量读取、原件读写及云端链接维护（MediaContentReader / ImageBoundsDecoder 端口）。
+│   │       ├── MediaImageCatalog.kt · 备份目录内的图库记录、命名规则标记、原始宽高、旧引用别名和删除标记（kotlinx.serialization）。
+│   │       ├── MediaImageOwnership.kt · 图库登记、新图统一显示名、旧图尺寸回填、导入去重、待发转正、删除与本机占用统计。
+│   │       ├── MediaOutboundLinks.kt · 按存储作用域复用有效出站链接并在对象缺失时重建（SynchronizedLruCache）。
+│   │       ├── MediaOriginalFiles.kt · 本机原件、ImageHeaderProbe 宽高及 EXIF 方向读取、历史云图索引。
+│   │       ├── MediaCloudObjects.kt · R2 云端原件与出站副本的上传、租约签发和体积校验。
+│   │       ├── MediaShareLinks.kt · 设备私有分享链接与到期时间（AtomicFileIo + kotlinx.serialization）。
+│   │       ├── MediaOutboundSettings.kt · 按已配置的模型和服务商绑定图片 URL 方式（SyncMirrorPrefs）。
+│   │       ├── AttachmentRepositoryImpl.kt · 附件仓库实现（孤儿清扫、内容寻址文档落盘与列表，仅收 `filesDir: File`，零 Context）。
+│   │       ├── NodeFileRepositoryImpl.kt · 本机/服务端节点文件实现（受控根与登记交付物路径校验 + 本地零拷贝 `openLocalCopy`）。
+│   │       └── di/RepositoryModule.kt · 纯 JVM `RepositoryPaths` 与 `repositoryCoreModule(...)`（绑定全部 domain 仓库接口）。
+│   │   └── src/test/java/com/mine/mio/core/repository/
+│   │       ├── HeadlessDataStackSmokeTest.kt · 阶段 3 端到端冷重启冒烟（纯 Windows JVM 装配全数据栈写入/加密/落盘/重开校验）。
+│   │       ├── generation/PrivateVideoProfilesTest.kt · 视频私有密钥、编辑和删除隔离。
+│   │       ├── generation/VideoTaskRecoveryTest.kt · 磁盘 Room 重开、并发、方舟和阿里云任务的断点恢复。
+│   │       ├── generation/ComfyImageRecoveryTest.kt
+│   │       ├── generation/ComfyImageStatusConcurrencyTest.kt · 提交、查询、下载等待中的状态读取及双消费者发布去重回归。
+│   │       ├── generation/PrivateImageProfilesTest.kt · 私有地址与密钥隔离、旧记录断开、加密失败与换机补填回归。
+│   │       ├── AutomationBindingsRepositoryTest.kt · 验证任务绑定、范围、复制及触发认领的事务行为。
+│   │       ├── AutomationRepositoryFixture.kt · 自动化仓库单测共用的内存 DAO 与事务替身。
+│   │       ├── AutomationTaskSettingsTest.kt · 验证内置任务往返、旧模板历史范围和旧触发器兼容。
+│   │       ├── MessagePartTypeContractTest.kt · type 字面量 = 库中存量字面量契约 1 例（与 ChatRoleContractTest 同族）：7 个常量逐个对字面量；⚠ 最刺眼的是 summary——老 APK 回读同一库时 toPart 没这个分支，摘要 part 消失（行仍在库），用户看到压缩过的历史整段不见
+│   │       ├── ModelContextTokensRoundTripTest.kt · contextTokens 往返保真 3 例（0 / 128000 / 同批字段一并往返）：守的是「toEntity·toDomain 两处手写清单漏一列不编译错」——存进去的窗口读回变 0（未手填），表单看着是空的、压缩按默认 262000 静默生效而不报错
+│   │       ├── ModelCapabilityConfigRoundTripTest.kt · capability_config 往返 2 例（TTS JSON 原样往返 / 未配置空串）：非 CHAT 能力参数（voice/format/protocol/path）落库不丢
+│   │       ├── VoiceProfileDaoFakes.kt · 语音仓库测试用的内存模型及提供商 DAO。
+│   │       ├── VoiceProfilesRepositoryImplTest.kt · 语音配置落盘往返测试，覆盖连接隔离、密钥独存、启用态以及无模型的多音色配置。
+│   │       ├── PcmWavCacheTest.kt · 验证 WAV 成功发布、分块读取和取消清理。
+│   │       ├── McpArgsMappingTest.kt · mcp_server.args 列编解码契约 4 例（2026-11-03）：含逗号参数整存整取 / 落库形态 = JSON 数组（旧逗号拼接停写）/ 旧逗号行宽容读回切分 / 空参与空串往返空表
+│   │       ├── MessageLastUsageRoundTripTest.kt · 最后一轮 usage 三列往返保真 2 例（三列真值 / 全空为 null）：上下文环的分子来源，漏列不编译错但环会永远只剩轨道
+│   │       ├── ReplyBudgetRoundTripTest.kt · 回复预算元数据的消息追加、重生成、编辑及读取往返测试。
+│   │       ├── AssistantCompressPercentsRoundTripTest.kt · 压缩两比例往返保真 4 例（关闭档 0 / 真值 75 与 35 / 取值域上界不被夹掉 / 同批压缩列一并往返〔compressModelId、compressTargetTokens〕）：守的是与上一条同源的**静默丢失**——漏一列不编译错，拨好的触发比例读回变 0（= 关闭自动）或默认 30%，界面看着像「我没开过」；口径 = design/功能/自动压缩/方案.md §3.1
+│   │       ├── PromptModeRoundTripTest.kt · assistant.prompt_mode 列往返保真 4 例（SIMPLE 默认 / PRESET 真值 / 库列脏值回退 SIMPLE 不崩 / 同批绑定列防串位）：守映射两侧不漏列不串位——拨好的档位读回变 SIMPLE = 「ST 没生效了」静默丢失；会话侧（config 快照）的守门 = SessionConfigRoundTripTest；口径 = design/功能/提示词模式路由/方案.md
+│   │       ├── SessionConfigRoundTripTest.kt · session.config 快照列（v38）往返保真 + 创建定型契约 6 例（null 往返 / **整包 16 键真值往返不丢不串** / 坏 JSON 回退 null 行不丢 / 同批列防串位 + `SessionConfig.of` **全键拷入定型**〔漏键 = 哨兵回退 = 快照制被静默打穿〕+ 定型后助手再改不影响快照）：口径 = design/功能/会话配置快照化/方案.md
+│   │       ├── AssistantWorkEnvRoundTripTest.kt · workenvId 往返保真 3 例（未绑定空串 / 真值 UUID / 同批软引用列一并往返〔knowledgeBaseId、presetId、modelId〕）：守的是与前两条同源的**静默丢失**——漏一列不编译错，绑好的工作区读回变 ""（=未绑定），工具报「未绑定」而界面看着像「我没绑过」；唯一权威 = DB 列 assistant.workenv_id（v23→v24）；口径 = design/功能/workenv/方案.md D2
+│   │       ├── AssistantImageModelRoundTripTest.kt · imageModelId 往返保真 3 例（2026-10-18 图片生成 M1，形态同 workenvId 版）：未绑定空串 / 真值 id / 同批软引用列一并往返不串位；唯一权威 = DB 列 assistant.image_model_id（v31 清库加列）；静默丢失形态 = 绑好的生图模型读回 ""，工具报「未绑定」而界面看着像绑过
+│   │       ├── SummaryFoldTreeTest.kt · 摘要行插进树后选中链形状单测 4 例（行构造器手摆不走 Room；树形态契约见 design/功能/上下文压缩/方案.md §4）：摘要插在折叠段之后、flattenTimeline 不改即穿过（摘要就是链上普通节点）/ tail fork 多孩子整体改挂后取到的仍是压缩前 createdAt 最早者 / 读取窗口从摘要行起算 / 未压缩会话窗口是全量
+│   │       ├── SummaryFoldRoundTripTest.kt · 摘要插入→展开往返单测 10 例（驱动真实 MessageRepositoryImpl，经 TransactionRunner 注入缝绕开 Room）：往返后整张表逐字段回原状 / 展开不碰折叠点之后对话（含前置断言：先证「带着孩子删摘要行会级联删下游」防伪绿）/ fork 多孩子往返回样 / 四门卫各一例（非选中版本行/链尾/跨会话/不存在）+ 展开侧两例（非摘要行/不存在）
+│   │       ├── SessionForkOpsTest.kt · **分叉/窗口 fork 事务体单测（2026-11-09 派发统一）**：branch 全量拷贝（id 重铸 / parent·版本组·摘要折叠锚成对改写 / 同轮版本拷后仍同组 / 配置行随拷）/ 摘要折叠链形保真（父先子后不靠时间序 + 折叠锚集内改写集外置空）/ 源不存在 false / forkWindow 链序线性化（首条挂 null、逐条挂前一条、每条自成版本组、并发缺行跳过）/ 空窗口零写入
+│   │       ├── MessageWriteGuardTest.kt · 线性槽位消息写入契约测试：单调槽序分配、幂等重投复用原槽位、连续重生成版本号递增与自动化支线读取。
+│   │       ├── LinearSlotAndCheckpointTest.kt · 自由组合式线性槽位（独立切换/编辑新增版本/单版本删除与回切/历史槽位重生成保下文）与增量 message_part 检查点落库测试。
+│   │       ├── CreationOwnershipTest.kt · 同一原件的独立作品、恢复、引用保护和删除。
+│   │       ├── MediaImageLibraryTest.kt · 图库原件、尺寸方向校正与旧图回填、备份恢复和删除状态测试。
+│   │       ├── MediaOutboundLinksTest.kt · 出站链接有效期、并发续签、作用域和对象缺失测试。
+│   │       ├── StorageCleanerRepositoryTest.kt · PrivateImageCleaner 实时清理与 StorageCleanerRepositoryImpl 七类孤儿扫描/清理（含软引用保护）单测。
+│   │       ├── R2EndpointParseTest.kt · R2 Endpoint 规范化（补 `https://`、兼容 `/<bucket>`）与非法路径/协议/端口拒绝单测。
+│   │       ├── RepositoryTestSupport.kt · 仓储测试脚手架：内存版 MessageDao/MessagePartDao + StubAttachmentRepository + DirectExecutor；⚠ 第一原则 = 宁可过度忠实实现危险行为，也不为测试好过而阉割——FakeMessageDao.deleteById 复刻 SQLite ON DELETE CASCADE 递归级联删，简化成只删本行则「展开不删下游」永远为真（假绿比红更危险）；统计聚合三方法一律 error() 炸出不返回假数（引用守卫同律：FakeMessagePartDao.isAttachmentReferenced 亦 error()）
+│   │       ├── TimelineTestSupport.kt · 测试共用行构造器 testMsg（默认「自成一组、被选中」的最小 MessageEntity，四个测试文件共用）
+│   │       ├── TimelineFlattenTest.kt · flattenTimeline 单测 11 例（ChatGPT 式分叉树语义）：空表/线性链/编辑开新分支旧下游隐藏/回切先前版本子树恢复/左右切换两版本各挂各下游/下游延续跨版本/重生成切版本下游随分支/根组选中非 v0/同版本多孩子取最早/组内无选中回退最小 version_index/环状坏数据 visited 终止（JUnit5）
+│   │       ├── TimelineEdgeCaseTest.kt · 边界/坏数据 10 例：同组两版本共父下游互不干扰 / 组内两条 isSelected 取行序首条 / 无选中且下标平局取首条 / 孤儿父回退 / 无根无孤儿第三级兜底返回全部行 / 环状坏数据出口去重前有重复行、去重后唯一（防 LazyColumn key 崩溃）/ 版本图每 id 映射全组按下标升序 / 版本图平局保持行序 / 版本图空表
+│   │       ├── TimelineOracleTest.kt · 新旧实现**逐项对拍**：legacyFlatten/legacyVersions = 整改前旧算法（O(n²)）逐字副本只读 oracle；200 组随机构造树（多版本组/零或两条选中/孤儿父/成环/时间戳小范围高平局/行序打乱）断言新旧 flatten 与 versions **逐项相等**，并带生成器退化守卫（多节点 ≥60、深链 ≥10、重复行路径 ≥1）
+│   │       ├── WebSearchConfigTest.kt · 搜索连接的旧配置兼容和实例化测试
+│   │       ├── MessagePartTypeCoverageTest.kt · type 字面量读侧完备性护栏 4 例（三方对拍：反射取常量集 ↔ 显式样本表 ↔ 读分支）：每个常量都有样本且有读分支、每个样本经落库读回与原文相等、未知 type 丢弃分片并留恰好一行 W、已知分片零日志（热路径禁记）
+│   │       ├── MessagePartExtraColumnsRoundTripTest.kt · tool_call_id / signature 两列往返保真 6 例（2026-10-28 B 轮）：tool 行存原调用 id / thinking 行存签名、老行保持 null 不伪造、空白值不入库、两类列互不串味——跨任务原样回传的落库前提
+│   │       ├── ChatRoleMappingCoverageTest.kt · role 读侧完备性 2 例：每个 ChatRole 往返不落静默默认且零日志、未知 role 仍回落 Assistant 但恰好一行 W（带原始列值与 message.id）
+│   │       ├── MessageSourceRoundTripTest.kt · source 往返契约 2 例（2026-11-04 #68）：appendUser 六种 source 原样落列且读回一致、旧行 source=null 回落 USER（历史行语义不变）
+│   │       ├── UsageLedgerPersistenceTest.kt · 持久账本回归：跨提供商同名 `wireId` 归并、删会话/助手/模型不丢账与一次性存量回填幂等验证。
+│   │       ├── RunTerminalRepositoryTest.kt · 使用 Room 文件库验证回复与终态一起提交及回滚。
+│   │       ├── ReceiptPlacementStorageTest.kt · 使用 Room 文件库验证关库重开后的回执归属、正文检索与统计，以及批量更新的重投与回滚。
+│   │       ├── TimelineWindowReaderTest.kt · 覆盖恢复、相邻页载荷范围和分支锚点。
+│   │       ├── CapturingLogSink.kt · 测试用 MineLog 采集汇点（非测试类）：供上两条断言「该记的记了、不该记的没记」
+│   │       ├── StorageStatsAggTest.kt · 数据详情统计归纳测试，覆盖图库总量与消息引用分开取值及助手附件占用。
+│   │       └── GalleryImageStorageTest.kt · 仅云端图片、原件取回、本机文件去重及删除的占用回归。
+│   ├── server-api/                 · 跨端服务端协议契约（纯 JVM · java-library，依赖 core:model）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]
+│   │   ├── src/main/java/com/mine/mio/core/server/api/
+│   │   │   ├── ServerProtocol.kt   · 协议版本头、能力常量、`ApiError`、`HealthResponse`、`ServerInfoResponse` 与共享 Json。
+│   │   │   ├── ServerEvents.kt     · SSE 统一事件信封 `ServerEventEnvelope` 与多态 `ServerEvent`。
+│   │   │   ├── CoreDtos.kt         · 聊天/会话/消息/运行时/审批/提问/选中指针 DTO。
+│   │   │   ├── AssetDtos.kt        · 工作区/知识库/记忆/技能/工具/媒体上传与签名 URL DTO。
+│   │   │   ├── PlatformDtos.kt     · P2 远端模型目录/连接测试/Linux 容器/备份头/孤儿清理/工具写配置/WebSearch/会话日志/插件管理 DTO。
+│   │   │   ├── MediaGenDtos.kt     · P3 语音配置/ASR/TTS/Gemini 音色与生图/视频/ComfyUI 创作库 DTO。
+│   │   │   ├── RuntimeSyncDtos.kt  · 后台任务、活跃自动化、用户资料、工具目录、Vercel 测试、工作区检查与 MCP 运行时/OAuth DTO。
+│   │   │   └── ServerNodeProfile.kt · 客户端保存的服务器节点档案模型。
+│   │   └── src/test/java/com/mine/mio/core/server/api/
+│   │       └── ServerProtocolTest.kt · 事件信封多态编解码与节点 URL 归一化单测。
+│   ├── server/                     · 公共无头 HTTP/SSE 服务模块（纯 JVM · Ktor Server CIO，仅依赖 server-api/domain/model）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]
+│   │   ├── src/main/java/com/mine/mio/core/server/
+│   │   │   ├── ServerConfig.kt     · 监听地址/端口/Token/节点信息与非回环无 Token fail-closed 校验。
+│   │   │   ├── ServerAuth.kt       · 常量时间 Bearer Token 校验、HMAC-SHA256 短效签名媒体 URL 与鉴权插件。
+│   │   │   ├── ServerEventBus.kt   · 单调序号事件总线与 `AgentPresentation` 事件桥接。
+│   │   │   ├── SessionLiveBridge.kt · 单 SSE 会话实况桥：按需监听目标会话的运行态/审批/提问/权限/待发队列/待办并合流推送至 `ServerEventBus`，提供 `SessionSnapshotDto` 原子快照。
+│   │   │   ├── ServerRouteContributor.kt · 可插拔扩展路由接口（预留第 5 步 A2A 协议挂载点）。
+│   │   │   ├── MioServerServices.kt · 面向 `core:domain` 端口的服务汇聚容器（含 `SessionPermissions` 与 `SessionTodoSource`）。
+│   │   │   ├── MioServerApp.kt     · Ktor `installMioServer` 与 `MioHttpServer` 启停封装。
+│   │   │   └── routes/
+│   │   │       ├── RouteHelpers.kt · 错误响应、路径校验与领域↔DTO 映射。
+│   │   │       ├── CoreRoutes.kt   · 唯一权威 `/events` SSE（互斥串行写帧 + 15s 心跳）+ Providers/Models/Assistants/Sessions/Messages/Config/Selection 路由。
+│   │   │       ├── AssistantAssetRoutes.kt · 助手头像/背景图二进制上传与读取路由（`/assistants/{id}/asset/{kind}`），与聊天图库隔离存储于 `assistant_assets/`。
+│   │   │       ├── RuntimeRoutes.kt · 发送/提交/重生成/编辑/停止/取消/压缩/审批/提问/会话 watch·snapshot/权限模式/待发队列/待办路由。
+│   │   │       ├── RuntimeSyncRoutes.kt · 后台任务、活跃自动化、用户资料与头像、工具目录、Vercel 代理、工作区检查与 MCP 运行时/OAuth 路由。
+│   │   │       ├── WorkEnvRoutes.kt · 工作区 CRUD、宿主机绑定、目录/文本/二进制读写与导出路由。
+│   │   │       ├── KnowledgeMemoryRoutes.kt · 知识库文档索引检索与三层记忆乐观锁读写路由。
+│   │   │       ├── AssetsRoutes.kt · 预设/世界书/正则/技能/MCP/工具配置/流程/统计路由（并挂载自动化子路由）。
+│   │   │       ├── AutomationRoutes.kt · 自动化任务列表、配置基线、执行错误、创建带绑定、复制、范围与绑定单字段修改、手动触发与删除路由。
+│   │   │       ├── MediaRoutes.kt  · 媒体上传、短效签名与 HTTP `Range` 206 分段鉴权流。
+│   │   │       ├── FileRoutes.kt   · 统一节点受控文件 `/api/v1/files/{stat,text,raw}` 路由（64KB 流式输出 + ETag 304 + Range 206）。
+│   │   │       ├── PlatformRoutes.kt · 远端拉模型/测试连接、Linux 容器状态、整机 `.mcb` 流式备份导入导出、孤儿清理与附件清扫路由。
+│   │   │       ├── OpsAndPluginRoutes.kt · 工具配置写入、WebSearch 配置与远端检索、网络抓包流、会话日志与插件全生命周期/UI 资产路由。
+│   │   │       └── VoiceAndCreationRoutes.kt · 语音配置/ASR/TTS（含 PCM 流式）/Gemini 音色库与生图/视频/ComfyUI 创作库全套路由。
+│   │   └── src/test/java/com/mine/mio/core/server/
+│   │       ├── CoreServerTest.kt   · 非回环 fail-closed、401 阻断写入、真实 HTTP/SSE CRUD 与审批/取消单测。
+│   │       └── ServerEventBusOrderingTest.kt · 单一有序事件流溢出保序不丢终态与 `RuntimeTimeline` 桥接单测。
+│   └── remote/                     · 远端 `core:domain` 实现与热切换器（纯 JVM · OkHttp + 单连接 SSE）
+│       ├── build.gradle.kts        · [构建配置·不展开]
+│       ├── src/main/java/com/mine/mio/core/remote/
+│       │   ├── RemoteHttpClient.kt · OkHttp 类型安全 JSON/字节客户端（SSE 45s 读超时防半开假死）、协议版本校验与统一异常映射。
+│       │   ├── ServerEventStream.kt · 唯一权威 `/events` 指数退避重连 SSE 事件总线。
+│       │   ├── RemoteSessionHub.kt · 按会话分箱的强类型 `StateFlow` 投影中心（`watch/unwatch` 引用计数、快照冷启动与断线重连全量对账，消除 `replay=4` 挤掉审批事件）。
+│       │   ├── RemoteCoreRepositories.kt · 远端 Provider/Model/Assistant/Session/Message/Config/Selection/Fork 实现。
+│       │   ├── RemoteRuntimeFacades.kt · 远端 Send/Lifecycle/Commands（含真实待发队列）/Queries/Presentation/Interactions/SessionPermissions/SessionTodoSource 实现。
+│       │   ├── RemoteAssetRepositories.kt · 远端 WorkEnv（含二进制 `/files/raw` 与窗口读）/Preset/WorldBook/Regex/Skill/MCP/Flow/Automation/Stats 实现。
+│       │   ├── RemoteNodeFileRepository.kt · 远端 `NodeFileRepository`（ETag 304 流式落盘缓存）与 `SwitchableNodeFileRepository`。
+│       │   ├── RemoteKnowledgeMediaRepositories.kt · 远端 Knowledge/Memory/Media（含只读缓存与签名预览 URL）实现。
+│       │   ├── RemotePlatformRepositories.kt · 远端 RemoteModel/ChatStream 测连/LinuxEnv/流式 DataBackup/StorageCleaner/Attachment 实现。
+│       │   ├── RemoteOpsAndPluginRepositories.kt · 远端 ToolSettings/ToolDescription/WebSearch/NetworkLog/SessionLog/PluginStore/PluginRuntimeStatus 实现。
+│       │   ├── RemoteVoiceAndCreationRepositories.kt · 远端 VoiceProfiles/ASR/TTS(含 PCM 流)/GeminiVoices/生图/视频/ComfyUI 创作库实现。
+│       │   ├── RemoteRuntimeSyncBackends.kt · 远端 BackgroundJobCenter/UserProfile/ToolCatalog/VercelGateway/PermissionEnvironment/WorkspaceSources 实现。
+│       │   ├── RemoteMcpRuntimeBackends.kt · 远端 McpToolRegistry 与 McpOAuthCoordinator 实现。
+│       │   ├── BackendRouter.kt    · `BackendHandle`、`ServerNodeStore` 与惰性 `BackendRouter` 热切换协调器。
+│       │   ├── SwitchableCoreBackends.kt · 核心仓库与运行时门面 `flatMapLatest` 双实现委托包装。
+│       │   ├── SwitchableAssetBackends.kt · 全量资产与媒体仓库双实现委托包装。
+│       │   ├── SwitchablePlatformBackends.kt · P2 14 项平台/运维/插件服务双实现委托包装。
+│       │   ├── SwitchableVoiceAndCreationBackends.kt · P3 12 项语音与多媒体创作库服务双实现委托包装。
+│       │   └── SwitchableRuntimeSyncBackends.kt · 后台任务/用户资料/工具目录/Vercel/MCP 运行时与 OAuth/工作区检查双实现委托包装。
+│       └── src/test/java/com/mine/mio/core/remote/
+│           ├── BackendRouterLoopbackServerTest.kt · `SERVER` 模式回环路由端到端单测（验证 `primeLoopbackServer` / `connectLoopbackServer` / `switchToLocal` 全程不触碰 `localBackendLazy`）。
+│           └── RemoteClientUnitTest.kt · 节点存储与协议版本不兼容拦截单测。
+├── client/                         · ⑤ 领地 2：跨 feature 共享 UI 与端侧表现层（10 模块，Server 绝对禁止依赖）
+│   ├── comfyeditor/ · 图片和视频共用的 Compose 画布、参数与测试表单
+│   │   ├── build.gradle.kts
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyArguments.kt
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyCanvas.kt
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyEditor.kt
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyInspector.kt
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyProfileEditorScreen.kt · 画布与设置双页签，顶栏放置测试与保存入口。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyProfileDraft.kt · 配置编辑页草稿与实例节点定义。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyGraphLayout.kt · 节点尺寸、真实端口、命中与 API 图排版。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyNodeCard.kt · 原生节点卡、输入输出与端口标记。
+│   │   ├── src/main/java/com/mine/mio/core/comfyeditor/ComfyEditorState.kt · 视口、选择、移动与连线草稿。
+│   │   ├── src/test/java/com/mine/mio/core/comfyeditor/ComfyCanvasInteractionTest.kt · 端口、连线、排版与切页状态回归。
+│   ├── datastore/                  · 纯客户端 UI 偏好 DataStore（纯 JVM · java-library · datastore-preferences-core 1.2.1 + 依赖 core:model；服务端业务配置已迁入 `mio.db`）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]（kotlin.jvm + java-library + JUnit5）
+│   │   ├── src/main/java/com/mine/mio/core/datastore/
+│   │   │   ├── SyncMirrorPrefs.kt · 轻量同步键值端口（`SyncMirrorPrefs` / `NoOpSyncMirrorPrefs` / `PropertiesSyncMirrorPrefs`，Android 端由 `core:repository-android` 注入 SharedPreferences 实现）。
+│   │   │   ├── SettingsDataStore.kt · 个性化设置底层读写（createWithPath 零 Context；主题/档案/特效同步更新 SyncMirrorPrefs 镜像）。
+│   │   │   ├── CustomThemeStore.kt · 在同一 Preferences 事务内维护自定义主题列表及选中 ID。
+│   │   │   ├── PetSettingsDataStore.kt · 保存桌宠目标、模型、分辨率、TTS 绑定和开关。
+│   │   │   ├── PreferenceSettingsDataStore.kt · 读写内容渲染、聊天显示、行为及调试偏好，更新首帧同步读取的镜像。
+│   │   │   ├── PreferenceMirror.kt · 同步读取的偏好镜像，供设置和聊天首帧使用。
+│   │   │   ├── EffectMirror.kt · 特效偏好的首帧同步快照，随 DataStore 特效流更新。
+│   │   │   ├── ThemeMirror.kt · 主题四键同步镜像（internal，合入 ui_startup_mirror 单文件；带内存相等短路，未变更零写盘）
+│   │   │   ├── FontMirror.kt · 字体设置同步镜像（internal，合入 ui_startup_mirror 单文件，供聊天页首帧 LocalBodyFonts 同步快照，未变更零写盘）
+│   │   │   ├── ProfileMirror.kt · 用户档案三键同步镜像（internal，合入 ui_startup_mirror 单文件；未变更零写盘）
+│   │   │   ├── StartupMirror.kt · 启动指针四键同步镜像（internal，合入 ui_startup_mirror 单文件：模型/助手/会话三指针 + restoreLastSession 开关）
+│   │   │   ├── SelectionDataStore.kt · 选中态底层读写（模型/助手/会话指针 3 键重启恢复；三 set 顺写启动镜像 + startupSnapshot()/syncStartupMirror() 镜像两口；setAssistantAndSession = 一次镜像提交 + 一次 edit{} 写双键 ⇒ DataStore 与 SP 镜像双双原子）
+│   │   │   ├── ClientActivityDataStore.kt · 客户端本机冷启动次数与打开活跃天数 4 键标量存储。
+│   │   │   └── di/
+│   │   │       ├── DataStoreModule.kt · 纯客户端 UI/选择/桌宠 DataStore 装配。
+│   │   │       └── ClientPrefsModule.kt · 客户端本机偏好仓储装配（`SettingsRepositoryImpl`/`PetSettingsRepositoryImpl`/`ClientActivityRepositoryImpl`/`SelectionStoreImpl`）。
+│   │   ├── src/main/java/com/mine/mio/core/repository/
+│   │   │   ├── SettingsRepositoryImpl.kt · 客户端个性化设置仓储实现（外观/字体/特效/交互偏好）。
+│   │   │   ├── PetSettingsRepositoryImpl.kt · 桌宠设置的客户端 DataStore 仓库实现。
+│   │   │   ├── ClientActivityRepositoryImpl.kt · 客户端本机冷启动与前台跨日活跃统计实现。
+│   │   │   └── SelectionStoreImpl.kt · 客户端选中态实现（DataStore + StartupMirror 冷启防闪镜像）。
+│   │   └── src/test/java/com/mine/mio/core/datastore/
+│   │       ├── CustomThemeStoreTest.kt · 旧 JSON、单事务、并发写入及失败保留测试。
+│   │       ├── DataStoreCoreJvmTest.kt · 纯 JVM `dataStoreCoreModule` 落盘与冷重启恢复测试。
+│   │       └── PetSettingsDataStoreTest.kt · 验证旧绑定读取及模型、目标和运行配置独立保存。
 │   ├── contentui/ · 自有文档编译、交付、原生内容与选择，宿主保留会话和滚动。
 │   │   ├── build.gradle.kts · 既有渲染引擎、UI 依赖与 JVM/Robolectric 测试构建。
 │   │   └── src/
@@ -3277,482 +3356,411 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── ui/EditableBlock.kt · 单块编辑面（10MB 能成立的关键单元）：只装 blockLines 行，块内编辑回灌文档为一次撤销单位
 │   │       │   └── ui/VisibleBlockHighlighter.kt · 可见块着色器（token → **不跨行**的样式区间）：跨 '\n' 的 addStyle 会着色不均/整段丢失（SyntaxMP 文档实证），故按行切分；只染可见块与染全文排版等价
 │   │       └── test/java/com/mine/mio/core/editor/ · 回归门 68 例：TextBufferTest（7，含 500 步随机对拍）/ LineIndexTest（8，含 400 步随机对拍与全量重建逐项对拍）/ EditorDocumentTest（17，含 200 步随机对拍 + 块回灌不吞输入三例）/ FileKindResolverTest（7）/ EditorLimitsTest（8，含同文件跨堆降档）/ VisibleBlockHighlighterTest（7，含「区间不跨换行」不变量）/ AdvancedEditorBlankTapTest（3，Robolectric 空白区点击落焦文末、空文档聚焦与只读态不抢焦）
-├── highlight/                  · 代码语法高亮（**自研轻量词法扫描器**，纯 Kotlin JVM 零依赖；全模块回归常规行数门约束；配色/渲染禁止回填本模块（归 designsystem/feature:chat/core:editor）；15 门常用语言，加语言=加文件+注册一行；溯源登记 → NOTICE.md ②；回归门 = :core:highlight:test）
+│   ├── highlight/                  · 代码语法高亮（**自研轻量词法扫描器**，纯 Kotlin JVM 零依赖；全模块回归常规行数门约束；配色/渲染禁止回填本模块（归 designsystem/feature:chat/core:editor）；15 门常用语言，加语言=加文件+注册一行；溯源登记 → NOTICE.md ②；回归门 = :core:highlight:test）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（纯 JVM 模板照 core:domain：kotlin.jvm + java-library，JVM 17，JUnit5）
 │   │   ├── NOTICE.md               · 模块档案：现行架构速览（公开 API / 规则模型 / 无状态引擎 / 15 语言注册表）+ 外来源码溯源登记 + 行为基线 + 测试基线 + 消费方表
 │   │   ├── CLAUDE.md               · 模块铁律（子目录记忆文件：包名 com.mine.mio.core.highlight / 纯 Kotlin JVM / 引擎不变式 / 加语言=加文件+注册一行 / 配色与渲染归模块外 / 常规行数门 / 回归门）
 │   │   └── src/
 │   │       ├── main/java/com/mine/mio/core/highlight/ · 自研引擎树（20 .kt：HighlightToken + CodeHighlighter + core/{Syntax,HighlightEngine} + languages/{Languages,BashLanguage,CppLanguage,CssLanguage,GoLanguage,JavaLanguage,JavaScriptLanguage,JsonLanguage,KotlinLanguage,MarkdownLanguage,PythonLanguage,RustLanguage,SqlLanguage,TypeScriptLanguage,XmlLanguage,YamlLanguage}；Xml 内 `<script>` 交 javascript、`<style>` 交 css）
 │   │       └── test/java/com/mine/mio/core/highlight/ · 回归门 25 例（JUnit5）：Samples.kt（15 语言语料）+ LanguageGoldenTest.kt（6 例原 5 语言结构锁）+ ExtendedLanguageGoldenTest.kt（6 例新 10 语言与 HTML `<style>` 回归）+ CodeHighlighterTest.kt（13 例边界/别名/全 15 语言前缀截断/并发守卫）
-│   ├── a2ui/                     · **A2UI 愈合器（2026-11-12 迁入，方案档案 D3——自研独立可删位）**：纯 Kotlin JVM 零 Android 依赖（依赖 core:model 取协议常量 + kotlinx-serialization-json）；⚠ 替代关系写死：谷歌日后发布 Kotlin Agent SDK 时本模块整体删除换同接口 adapter——对外只暴露两个纯函数件（流分裂器 + 信封读取器）；回归门 = :core:a2ui:test 23 例
-│   │   ├── src/main/java/com/mine/mio/core/a2ui/A2uiEnvelopeCursor.kt · 标准信封的追加扫描游标，编辑重置和规范愈合回退。
-│   │   ├── src/main/java/com/mine/mio/core/a2ui/ · A2uiStreamSplitter.kt（模型文本流逐 chunk 喂入 → Prose/BlockOpened/BlockAppended/BlockClosed 四类事件：哨兵标签跨 chunk 劈半续扫〔真前缀尾巴扣住不放行〕+ 紧邻 markdown 栅栏双侧剥除 + 块内只认闭标签）+ A2uiEnvelopeReader.kt（块体 → 已闭合信封与整块解析完成状态：半截元素丢弃已闭合照收〔信封级渐进派生源〕+ 愈合〔尾逗号/字符串裸换行·Tab 按内容收下/弯引号拉直两段取优〕+ 元素级隔离烂元素截停 + blockBodyOf 剥标签；移植自官方 TS Agent SDK json-reader 语义）
-│   │   ├── src/test/kotlin/com/mine/mio/core/a2ui/A2uiEnvelopeCursorTest.kt · 碎包、嵌套、引号、编辑和累计扫描量对拍。
-│   │   └── src/test/java/com/mine/mio/core/a2ui/ · A2uiStreamSplitterTest 9 例（劈半不丢不裂/前缀扣住/栅栏剥除含跨 chunk/多块/假标签不误伤/收口语义）+ A2uiEnvelopeReaderTest 14 例（渐进闭合数递增/半截丢弃/愈合规则/嵌套保真/unicode/blockBodyOf）——TS 测试套件为移植验收底稿
-│   ├── repository/                 · 实现层（纯 JVM · java-library · 依赖 domain/model/database/datastore/network/session，零 Android 与 org.json）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]（kotlin.jvm + java-library + JUnit5）
-│   │   ├── src/main/java/com/mine/mio/core/repository/
-│   │       ├── util/PlatformStorageSupport.kt · 纯 JVM 原子文件读写 `AtomicFileIo`、`SynchronizedLruCache`、`MediaContentReader`/`ImageBoundsDecoder` 端口与 MIME 映射。
-│   │       ├── util/ImageHeaderProbe.kt · 纯 Kotlin 图像头（PNG/GIF/BMP/WebP/JPEG）与 JPEG Exif IFD0 Orientation 方向探测器。
-│   │       ├── Mappers.kt          · 提供商、助手、会话、消息和 MCP 服务的实体与领域模型映射。聊天消息接收独立于正文分片的回执轮次标记。
-│   │       ├── MappersModel.kt     · Model↔ModelEntity 映射（Mappers.kt 守 300 行硬门，Model 段独立成本文件；含 contextTokens + 采样双件 temperature/topP 双向直通〔#70 D11〕 + wire_id 空串防御回退主键 + modalities 逗号列表解析）
-│   │       ├── MappersCodec.kt     · 库列 JSON 编解码 codec（自 Mappers.kt 拆出守 300 硬门）：toJsonArrayString/fromJsonArrayString（列表列）+ **parseArgsColumn（mcp_server.args 宽容读：JSON 数组优先、旧逗号格式回退切分，2026-11-03——与 modalities 不同源：那是枚举 name 恒无逗号，参数是自由文本）**+ **toColumnString/configFromColumn（session.config 会话快照列：整包编码、坏 JSON 回退 null + 哨兵 W，行不丢）**；消费方 = Mappers.kt 与 TavernMappers.kt 同包 internal 互见
-│   │       ├── TavernMappers.kt    · ST 组装管线实体↔领域模型映射（Preset/WorldBook/Regex；值对象 JSON 列 + 枚举↔整数·名称 + modelParams @Serializable 编解码；WorldBookEntry 全字段直通含 caseSensitive/matchWholeWords）
-│   │       ├── SessionPermissionStoreImpl.kt · 会话权限配置持久化适配器
-│   │       ├── SelectionStoreImpl.kt · 选中态实现（委托 SelectionDataStore：DataStore 权威源 + SP 启动镜像两口直透；setAssistantAndSession 直透）
-│   │       ├── SettingsRepositoryImpl.kt · 个性化设置委托，包含自定义主题创建、编辑和删除事务。
-│   │       ├── ProviderRepositoryImpl.kt · 提供商 Room 实现（**providers 流只出 `kind=MODEL`**——语音渠道由语音仓直接走 DAO，永不进这条流；upsert 保留库内 kind 与 sort_order，种类是身份不可改；delete 在事务内删提供商〔模型随 FK 级联〕+ 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用——级联碰不到无 FK 的列）
-│   │       ├── ModelRepositoryImpl.kt · 模型 Room 实现（UUID 主键铸造 + (providerId, wireId) 查重；providerName 仅 join 填充展示；delete 在事务内删行 + 调 AssistantDao.clearOrphanModelRefs 清助手侧悬空软引用）
-│   │       ├── AssistantRepositoryImpl.kt · 解析全局默认和助手覆盖，事务保存和复制助手配置。
-│   │       ├── PresetRepositoryImpl.kt · 预设 Room 实现（头+明细聚合，withTransaction 原子重建明细，保 created_at；**delete 对 BUILTIN_PRESET_IDS 抛可读错误**——内置预设不可删，UI 灰显之外的第二道防线）
-│   │       ├── WorldBookRepositoryImpl.kt · 世界书 Room 实现（头+明细聚合，getByIds 保引用序·缺失跳过；ensurePrivateBook 有则取第一本/无则自动建默认名「世界书」；**2026-11-14 delete 守卫：`check(ownerAssistantId == null)`——私有书是助手组成部分（UI 无独立删除入口），删除闸下沉到逻辑层**）
-│   │       ├── RegexRepositoryImpl.kt · 按组或预设读取有序条目，并校验组的私有归属。
-│   │       ├── RegexGroupRepositoryImpl.kt · 读取组及其脚本数，删除由外键级联。
-│   │       ├── AgentConfigRows.kt · 配置行的编码、稀疏写入、基线固定及来源投影。
-│   │       ├── ConfigRepositoryImpl.kt · 全局默认配置的事务读写和生效投影。
-│   │       ├── AutomationConfigBases.kt · 读取全局、指定助手和指定会话的任务默认配置。
-│   │       ├── AutomationRepositoryImpl.kt · Room 任务及绑定写入、停用副本、触发认领和关联运行账。
-│   │       ├── AutomationRunMappings.kt · 运行行及关联内核标识的数据映射。
-│   │       ├── AutomationTaskEntityMapper.kt · 将任务配置编码为存储行。
-│   │       ├── AutomationTaskSettings.kt · 序列化触发、动作、执行位置与结果回传，读取旧触发器数组。
-│   │       ├── SessionRepositoryImpl.kt · 事务保存出生基线、覆盖与工作区状态，管理会话子树。
-│   │       ├── SessionForkOps.kt · 分叉冻结源会话生效配置，重铸消息和分片身份。
-│   │       ├── SessionForker.kt · SessionForkRepository 实现（事务边界 + id 铸造，事务体在 SessionForkOps；**v2 + forkFull = forkAll 整树拷进既有目标**）
-│   │       ├── MessagePartType.kt · `message_part.type` 字面量唯一权威（internal object）：THINKING/TOOL/TEXT/IMAGE/DOCUMENT/SUMMARY/DELIVERABLE/**A2UI（2026-11-12 迁入：content = 标签全文 raw）**；⚠ 写侧落库用常量、读侧 toPart 比的也是同批常量，改名不会报错，库里既有行静默落进 `else -> null` 被丢；internal 而非 private 供同模块契约测试读到常量本身
-│   │       ├── MessageTimeline.kt · 自由组合式线性槽位重组纯函数：SLOT_STEP(10_000) + flattenTimeline（按 slot_id 分槽、按 slot_order 升序排布，每槽独立取 is_selected 代表）+ buildVersions（每 id→同槽全部版本有序 id）+ resolveRepresentative
-│   │       ├── TimelineWindowReader.kt · 在事务中读取选中路径、消息版本、正文和回执交付轮次，向完整时间线与分页窗口返回同一消息投影。
-│   │       ├── SessionQueryImpl.kt · 会话检索实现（#72 M3）：消息全文 = message_part LIKE（标题按命中会话去重解析）+ 事件日志 = SessionLogSource 读口 payload 过滤保最近（行截 300 字）；RepositoryModule 装配 FileSessionLogSource 同 session-log 根
-│   │       ├── AutomationMessageReceipt.kt · 在宿主线性槽位表中持久化定时任务的幂等回执。
-│   │       ├── RoomHistoryMessages.kt · 查询会话内各消息版本的时间、摘要及已有计量。
-│   │       ├── TraceMessage.kt · 在消息提交后记录消息 ID、角色与槽位信息。
-│   │       ├── RunTerminalRepositoryImpl.kt · 在主库事务内一起保存最终回复和运行终态。
-│   │       ├── MessageRepositoryImpl.kt · 线性槽位消息的 Room 仓储，处理输入、回复、增量分片检查点、单版本删除（含相邻版本回切、不级联下游）、按槽序截断、版本切换与摘要，按回执消息 ID 在同一事务更新整批交付标记。
-│   │       ├── MessageStatsCodec.kt · `message.stats_json` 编解码与 `message.preview` 截断预览提取。
-│   │       ├── WebSearchSettingsRepositoryImpl.kt · 网页搜索集合与实例的 `mio.db` (`server_setting`) 持久化实现。
-│   │       ├── MessagePartMapping.kt · 读写与增量追加（appendParts）消息正文分片和回执展示元数据。
-│   │       ├── MessageSummaryOps.kt · 上下文压缩摘要行增删事务体：insert 取折叠区尾与下一槽位中点槽序（间距 ≤ 1 自动整会话重排槽序），unfold 校验 SUMMARY 分片后单行删除摘要行。
-│   │       ├── MessageVersionOps.kt · 同槽位新版本追加事务体：regenerate（继承 slot_id/slot_order、复用检查点 versionIndex 或事务内取 max+1、不动下游槽位）+ edit（同槽追加新版本并选中、不动下游槽位）。
-│   │       ├── TransactionRunner.kt · 事务边界注入缝：suspend fun <R> run(block) 把 RoomDatabase.withTransaction 挡在接口后，生产实现 RoomTransactionRunner（RepositoryModule 装配 RoomTransactionRunner(get())）；本模块单测跑纯 JVM 无 Android/Room，而最需测的恰是事务体，有此缝单测才能驱动真实仓储实现而非另抄等价逻辑
-│   │       ├── StorageStatsRepositoryImpl.kt · 会话数据库快照与图库数量、本机占用合流，按助手归因附件空间。
-│   │       ├── PrivateImageCleaner.kt · 硬连接私密图片实时清理器：删助手或换头像/背景时即时清理不再被引用的 avatars/backgrounds 旧文件。
-│   │       ├── StorageCleanerRepositoryImpl.kt · 手动孤儿残留扫描与清理实现（只清七类失主硬连接与过期暂存，绝不碰工作区/知识库/全局记忆等软引用）。
-│   │       ├── UsageLedgerRecorder.kt · 持久账本增量记账器：用户消息/回复/重生成/建会话原子累加，模型维度严格解析并落盘请求用模型 ID（`wireId`）。
-│   │       ├── UsageStatsRepositoryImpl.kt · 持久账本用量统计实现：首次幂等存量回填 + 聚合今日/7天/30天/累计、30天序列、按助手/按模型 ID 排行与节点档案，支持 `observe()` 实时刷新。
-│   │       ├── ClientActivityRepositoryImpl.kt · 客户端本机冷启动与前台跨日活跃统计实现。
-│   │       ├── McpServerRepositoryImpl.kt · MCP 服务器实现（委托 McpServerDao；upsert 保留 sort_order/created_at，servers Flow 映射）
-│   │       ├── FlowRepositoryImpl.kt · 流程图实现（#65 M0：委托 FlowDao；payload 整包 JSON 编解码〔ignoreUnknownKeys 容旧〕，坏 JSON 回 null 记 W 绝不静默换默认；save 保 created_at；含 toFlowGraph/toEntity 映射对）
-│   │       ├── FlowExecutionRepositoryImpl.kt · 运行快照与事件事务保存、并发合并、启动中断标记。
-│   │       ├── generation/VideoProfileKeys.kt · 视频专用 Keystore 密钥和逐记录加密。
-│   │       ├── generation/VideoProfiles.kt · 视频私有记录的持久化。
-│   │       ├── generation/ComfyImageJobsImpl.kt · 持久图片队列与按操作标识恢复，网络执行与状态文件短锁分离。
-│   │       ├── generation/ComfyWorkflowStore.kt
-│   │       ├── generation/VideoTasks.kt · 持久任务状态机、轮询、去重、恢复与作品索引。
-│   │       ├── generation/VideoWorkFiles.kt · 临时文件、视频轨校验、原子发布与删除。
-│   │       ├── generation/AdvancedImageProfiles.kt · 独立保存图片配置与密文，列表只投影元数据。
-│   │       ├── generation/ImageProfileKeys.kt · 图片配置专用 Keystore 别名与按记录 ID 认证的加解密。
-│   │       ├── ToolDescriptionRepositoryImpl.kt · 工具描述覆盖实现（落盘 `mio.db` `server_setting` 表）
-│   │       ├── ToolSettingsRepositoryImpl.kt · 将 Gateway Key、Hanime Cookie、MCP 长时任务与加密 OAuth 令牌落盘至 `mio.db` `server_setting` 表。
-│   │       ├── PetSettingsRepositoryImpl.kt · 桌宠设置的 DataStore 仓库实现。
-│   │       ├── VoiceProfilesRepositoryImpl.kt · 语音配置落盘到 VOICE provider 与 model。密钥独存，播放方式保存在能力 JSON。
-│   │       ├── security/ApiKeyCipher.kt · `ApiKeyCipher` 端口 + 纯 JVM `LocalSecretKeyVault`/`LocalFileAesKeyCipher`（AES-256-GCM、`enc:v1:`、0600 保护）。
-│   │       ├── SpeechSoundCacheImpl.kt · cacheDir/tts 朗读缓存实现，流式 PCM 缓存由 PcmWavCache 读写。
-│   │       ├── PcmWavCache.kt · 后台逐块写音频，整段成功后发布 WAV，按 PCM 分块读取。
-│   │       ├── R2MediaStore.kt · 直连 R2 的对象键、存在性检查及读取签名。
-│   │       ├── MediaRepositoryImpl.kt · 存储接入、凭据（AtomicFileIo + kotlinx.serialization）和媒体仓库装配（SyncMirrorPrefs）。
-│   │       ├── MediaImageLibrary.kt · 图库、宽高批量读取、原件读写及云端链接维护（MediaContentReader / ImageBoundsDecoder 端口）。
-│   │       ├── MediaImageCatalog.kt · 备份目录内的图库记录、命名规则标记、原始宽高、旧引用别名和删除标记（kotlinx.serialization）。
-│   │       ├── MediaImageOwnership.kt · 图库登记、新图统一显示名、旧图尺寸回填、导入去重、待发转正、删除与本机占用统计。
-│   │       ├── MediaOutboundLinks.kt · 按存储作用域复用有效出站链接并在对象缺失时重建（SynchronizedLruCache）。
-│   │       ├── MediaOriginalFiles.kt · 本机原件、ImageHeaderProbe 宽高及 EXIF 方向读取、历史云图索引。
-│   │       ├── MediaCloudObjects.kt · R2 云端原件与出站副本的上传、租约签发和体积校验。
-│   │       ├── MediaShareLinks.kt · 设备私有分享链接与到期时间（AtomicFileIo + kotlinx.serialization）。
-│   │       ├── MediaOutboundSettings.kt · 按已配置的模型和服务商绑定图片 URL 方式（SyncMirrorPrefs）。
-│   │       ├── AttachmentRepositoryImpl.kt · 附件仓库实现（孤儿清扫、内容寻址文档落盘与列表，仅收 `filesDir: File`，零 Context）。
-│   │       ├── NodeFileRepositoryImpl.kt · 本机/服务端节点文件实现（受控根与登记交付物路径校验 + 本地零拷贝 `openLocalCopy`）。
-│   │       └── di/RepositoryModule.kt · 纯 JVM `RepositoryPaths` 与 `repositoryCoreModule(...)`（绑定全部 domain 仓库接口）。
-│   │   └── src/test/java/com/mine/mio/core/repository/
-│   │       ├── HeadlessDataStackSmokeTest.kt · 阶段 3 端到端冷重启冒烟（纯 Windows JVM 装配全数据栈写入/加密/落盘/重开校验）。
-│   │       ├── generation/PrivateVideoProfilesTest.kt · 视频私有密钥、编辑和删除隔离。
-│   │       ├── generation/VideoTaskRecoveryTest.kt · 磁盘 Room 重开、并发、方舟和阿里云任务的断点恢复。
-│   │       ├── generation/ComfyImageRecoveryTest.kt
-│   │       ├── generation/ComfyImageStatusConcurrencyTest.kt · 提交、查询、下载等待中的状态读取及双消费者发布去重回归。
-│   │       ├── generation/PrivateImageProfilesTest.kt · 私有地址与密钥隔离、旧记录断开、加密失败与换机补填回归。
-│   │       ├── AutomationBindingsRepositoryTest.kt · 验证任务绑定、范围、复制及触发认领的事务行为。
-│   │       ├── AutomationRepositoryFixture.kt · 自动化仓库单测共用的内存 DAO 与事务替身。
-│   │       ├── AutomationTaskSettingsTest.kt · 验证内置任务往返、旧模板历史范围和旧触发器兼容。
-│   │       ├── MessagePartTypeContractTest.kt · type 字面量 = 库中存量字面量契约 1 例（与 ChatRoleContractTest 同族）：7 个常量逐个对字面量；⚠ 最刺眼的是 summary——老 APK 回读同一库时 toPart 没这个分支，摘要 part 消失（行仍在库），用户看到压缩过的历史整段不见
-│   │       ├── ModelContextTokensRoundTripTest.kt · contextTokens 往返保真 3 例（0 / 128000 / 同批字段一并往返）：守的是「toEntity·toDomain 两处手写清单漏一列不编译错」——存进去的窗口读回变 0（未手填），表单看着是空的、压缩按默认 262000 静默生效而不报错
-│   │       ├── ModelCapabilityConfigRoundTripTest.kt · capability_config 往返 2 例（TTS JSON 原样往返 / 未配置空串）：非 CHAT 能力参数（voice/format/protocol/path）落库不丢
-│   │       ├── VoiceProfileDaoFakes.kt · 语音仓库测试用的内存模型及提供商 DAO。
-│   │       ├── VoiceProfilesRepositoryImplTest.kt · 语音配置落盘往返测试，覆盖连接隔离、密钥独存、启用态以及无模型的多音色配置。
-│   │       ├── PcmWavCacheTest.kt · 验证 WAV 成功发布、分块读取和取消清理。
-│   │       ├── McpArgsMappingTest.kt · mcp_server.args 列编解码契约 4 例（2026-11-03）：含逗号参数整存整取 / 落库形态 = JSON 数组（旧逗号拼接停写）/ 旧逗号行宽容读回切分 / 空参与空串往返空表
-│   │       ├── MessageLastUsageRoundTripTest.kt · 最后一轮 usage 三列往返保真 2 例（三列真值 / 全空为 null）：上下文环的分子来源，漏列不编译错但环会永远只剩轨道
-│   │       ├── ReplyBudgetRoundTripTest.kt · 回复预算元数据的消息追加、重生成、编辑及读取往返测试。
-│   │       ├── AssistantCompressPercentsRoundTripTest.kt · 压缩两比例往返保真 4 例（关闭档 0 / 真值 75 与 35 / 取值域上界不被夹掉 / 同批压缩列一并往返〔compressModelId、compressTargetTokens〕）：守的是与上一条同源的**静默丢失**——漏一列不编译错，拨好的触发比例读回变 0（= 关闭自动）或默认 30%，界面看着像「我没开过」；口径 = design/功能/自动压缩/方案.md §3.1
-│   │       ├── PromptModeRoundTripTest.kt · assistant.prompt_mode 列往返保真 4 例（SIMPLE 默认 / PRESET 真值 / 库列脏值回退 SIMPLE 不崩 / 同批绑定列防串位）：守映射两侧不漏列不串位——拨好的档位读回变 SIMPLE = 「ST 没生效了」静默丢失；会话侧（config 快照）的守门 = SessionConfigRoundTripTest；口径 = design/功能/提示词模式路由/方案.md
-│   │       ├── SessionConfigRoundTripTest.kt · session.config 快照列（v38）往返保真 + 创建定型契约 6 例（null 往返 / **整包 16 键真值往返不丢不串** / 坏 JSON 回退 null 行不丢 / 同批列防串位 + `SessionConfig.of` **全键拷入定型**〔漏键 = 哨兵回退 = 快照制被静默打穿〕+ 定型后助手再改不影响快照）：口径 = design/功能/会话配置快照化/方案.md
-│   │       ├── AssistantWorkEnvRoundTripTest.kt · workenvId 往返保真 3 例（未绑定空串 / 真值 UUID / 同批软引用列一并往返〔knowledgeBaseId、presetId、modelId〕）：守的是与前两条同源的**静默丢失**——漏一列不编译错，绑好的工作区读回变 ""（=未绑定），工具报「未绑定」而界面看着像「我没绑过」；唯一权威 = DB 列 assistant.workenv_id（v23→v24）；口径 = design/功能/workenv/方案.md D2
-│   │       ├── AssistantImageModelRoundTripTest.kt · imageModelId 往返保真 3 例（2026-10-18 图片生成 M1，形态同 workenvId 版）：未绑定空串 / 真值 id / 同批软引用列一并往返不串位；唯一权威 = DB 列 assistant.image_model_id（v31 清库加列）；静默丢失形态 = 绑好的生图模型读回 ""，工具报「未绑定」而界面看着像绑过
-│   │       ├── SummaryFoldTreeTest.kt · 摘要行插进树后选中链形状单测 4 例（行构造器手摆不走 Room；树形态契约见 design/功能/上下文压缩/方案.md §4）：摘要插在折叠段之后、flattenTimeline 不改即穿过（摘要就是链上普通节点）/ tail fork 多孩子整体改挂后取到的仍是压缩前 createdAt 最早者 / 读取窗口从摘要行起算 / 未压缩会话窗口是全量
-│   │       ├── SummaryFoldRoundTripTest.kt · 摘要插入→展开往返单测 10 例（驱动真实 MessageRepositoryImpl，经 TransactionRunner 注入缝绕开 Room）：往返后整张表逐字段回原状 / 展开不碰折叠点之后对话（含前置断言：先证「带着孩子删摘要行会级联删下游」防伪绿）/ fork 多孩子往返回样 / 四门卫各一例（非选中版本行/链尾/跨会话/不存在）+ 展开侧两例（非摘要行/不存在）
-│   │       ├── SessionForkOpsTest.kt · **分叉/窗口 fork 事务体单测（2026-11-09 派发统一）**：branch 全量拷贝（id 重铸 / parent·版本组·摘要折叠锚成对改写 / 同轮版本拷后仍同组 / 配置行随拷）/ 摘要折叠链形保真（父先子后不靠时间序 + 折叠锚集内改写集外置空）/ 源不存在 false / forkWindow 链序线性化（首条挂 null、逐条挂前一条、每条自成版本组、并发缺行跳过）/ 空窗口零写入
-│   │       ├── MessageWriteGuardTest.kt · 线性槽位消息写入契约测试：单调槽序分配、幂等重投复用原槽位、连续重生成版本号递增与自动化支线读取。
-│   │       ├── LinearSlotAndCheckpointTest.kt · 自由组合式线性槽位（独立切换/编辑新增版本/单版本删除与回切/历史槽位重生成保下文）与增量 message_part 检查点落库测试。
-│   │       ├── CreationOwnershipTest.kt · 同一原件的独立作品、恢复、引用保护和删除。
-│   │       ├── MediaImageLibraryTest.kt · 图库原件、尺寸方向校正与旧图回填、备份恢复和删除状态测试。
-│   │       ├── MediaOutboundLinksTest.kt · 出站链接有效期、并发续签、作用域和对象缺失测试。
-│   │       ├── StorageCleanerRepositoryTest.kt · PrivateImageCleaner 实时清理与 StorageCleanerRepositoryImpl 七类孤儿扫描/清理（含软引用保护）单测。
-│   │       ├── R2EndpointParseTest.kt · R2 Endpoint 规范化（补 `https://`、兼容 `/<bucket>`）与非法路径/协议/端口拒绝单测。
-│   │       ├── RepositoryTestSupport.kt · 仓储测试脚手架：内存版 MessageDao/MessagePartDao + StubAttachmentRepository + DirectExecutor；⚠ 第一原则 = 宁可过度忠实实现危险行为，也不为测试好过而阉割——FakeMessageDao.deleteById 复刻 SQLite ON DELETE CASCADE 递归级联删，简化成只删本行则「展开不删下游」永远为真（假绿比红更危险）；统计聚合三方法一律 error() 炸出不返回假数（引用守卫同律：FakeMessagePartDao.isAttachmentReferenced 亦 error()）
-│   │       ├── TimelineTestSupport.kt · 测试共用行构造器 testMsg（默认「自成一组、被选中」的最小 MessageEntity，四个测试文件共用）
-│   │       ├── TimelineFlattenTest.kt · flattenTimeline 单测 11 例（ChatGPT 式分叉树语义）：空表/线性链/编辑开新分支旧下游隐藏/回切先前版本子树恢复/左右切换两版本各挂各下游/下游延续跨版本/重生成切版本下游随分支/根组选中非 v0/同版本多孩子取最早/组内无选中回退最小 version_index/环状坏数据 visited 终止（JUnit5）
-│   │       ├── TimelineEdgeCaseTest.kt · 边界/坏数据 10 例：同组两版本共父下游互不干扰 / 组内两条 isSelected 取行序首条 / 无选中且下标平局取首条 / 孤儿父回退 / 无根无孤儿第三级兜底返回全部行 / 环状坏数据出口去重前有重复行、去重后唯一（防 LazyColumn key 崩溃）/ 版本图每 id 映射全组按下标升序 / 版本图平局保持行序 / 版本图空表
-│   │       ├── TimelineOracleTest.kt · 新旧实现**逐项对拍**：legacyFlatten/legacyVersions = 整改前旧算法（O(n²)）逐字副本只读 oracle；200 组随机构造树（多版本组/零或两条选中/孤儿父/成环/时间戳小范围高平局/行序打乱）断言新旧 flatten 与 versions **逐项相等**，并带生成器退化守卫（多节点 ≥60、深链 ≥10、重复行路径 ≥1）
-│   │       ├── WebSearchConfigTest.kt · 搜索连接的旧配置兼容和实例化测试
-│   │       ├── MessagePartTypeCoverageTest.kt · type 字面量读侧完备性护栏 4 例（三方对拍：反射取常量集 ↔ 显式样本表 ↔ 读分支）：每个常量都有样本且有读分支、每个样本经落库读回与原文相等、未知 type 丢弃分片并留恰好一行 W、已知分片零日志（热路径禁记）
-│   │       ├── MessagePartExtraColumnsRoundTripTest.kt · tool_call_id / signature 两列往返保真 6 例（2026-10-28 B 轮）：tool 行存原调用 id / thinking 行存签名、老行保持 null 不伪造、空白值不入库、两类列互不串味——跨任务原样回传的落库前提
-│   │       ├── ChatRoleMappingCoverageTest.kt · role 读侧完备性 2 例：每个 ChatRole 往返不落静默默认且零日志、未知 role 仍回落 Assistant 但恰好一行 W（带原始列值与 message.id）
-│   │       ├── MessageSourceRoundTripTest.kt · source 往返契约 2 例（2026-11-04 #68）：appendUser 六种 source 原样落列且读回一致、旧行 source=null 回落 USER（历史行语义不变）
-│   │       ├── UsageLedgerPersistenceTest.kt · 持久账本回归：跨提供商同名 `wireId` 归并、删会话/助手/模型不丢账与一次性存量回填幂等验证。
-│   │       ├── RunTerminalRepositoryTest.kt · 使用 Room 文件库验证回复与终态一起提交及回滚。
-│   │       ├── ReceiptPlacementStorageTest.kt · 使用 Room 文件库验证关库重开后的回执归属、正文检索与统计，以及批量更新的重投与回滚。
-│   │       ├── TimelineWindowReaderTest.kt · 覆盖恢复、相邻页载荷范围和分支锚点。
-│   │       ├── CapturingLogSink.kt · 测试用 MineLog 采集汇点（非测试类）：供上两条断言「该记的记了、不该记的没记」
-│   │       ├── StorageStatsAggTest.kt · 数据详情统计归纳测试，覆盖图库总量与消息引用分开取值及助手附件占用。
-│   │       └── GalleryImageStorageTest.kt · 仅云端图片、原件取回、本机文件去重及删除的占用回归。
-│   ├── server-api/                 · 跨端服务端协议契约（纯 JVM · java-library，依赖 core:model）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]
-│   │   ├── src/main/java/com/mine/mio/core/server/api/
-│   │   │   ├── ServerProtocol.kt   · 协议版本头、能力常量、`ApiError`、`HealthResponse`、`ServerInfoResponse` 与共享 Json。
-│   │   │   ├── ServerEvents.kt     · SSE 统一事件信封 `ServerEventEnvelope` 与多态 `ServerEvent`。
-│   │   │   ├── CoreDtos.kt         · 聊天/会话/消息/运行时/审批/提问/选中指针 DTO。
-│   │   │   ├── AssetDtos.kt        · 工作区/知识库/记忆/技能/工具/媒体上传与签名 URL DTO。
-│   │   │   ├── PlatformDtos.kt     · P2 远端模型目录/连接测试/Linux 容器/备份头/孤儿清理/工具写配置/WebSearch/会话日志/插件管理 DTO。
-│   │   │   ├── MediaGenDtos.kt     · P3 语音配置/ASR/TTS/Gemini 音色与生图/视频/ComfyUI 创作库 DTO。
-│   │   │   ├── RuntimeSyncDtos.kt  · 后台任务、活跃自动化、用户资料、工具目录、Vercel 测试、工作区检查与 MCP 运行时/OAuth DTO。
-│   │   │   └── ServerNodeProfile.kt · 客户端保存的服务器节点档案模型。
-│   │   └── src/test/java/com/mine/mio/core/server/api/
-│   │       └── ServerProtocolTest.kt · 事件信封多态编解码与节点 URL 归一化单测。
-│   ├── server/                     · 公共无头 HTTP/SSE 服务模块（纯 JVM · Ktor Server CIO，仅依赖 server-api/domain/model）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]
-│   │   ├── src/main/java/com/mine/mio/core/server/
-│   │   │   ├── ServerConfig.kt     · 监听地址/端口/Token/节点信息与非回环无 Token fail-closed 校验。
-│   │   │   ├── ServerAuth.kt       · 常量时间 Bearer Token 校验、HMAC-SHA256 短效签名媒体 URL 与鉴权插件。
-│   │   │   ├── ServerEventBus.kt   · 单调序号事件总线与 `AgentPresentation` 事件桥接。
-│   │   │   ├── SessionLiveBridge.kt · 单 SSE 会话实况桥：按需监听目标会话的运行态/审批/提问/权限/待发队列/待办并合流推送至 `ServerEventBus`，提供 `SessionSnapshotDto` 原子快照。
-│   │   │   ├── ServerRouteContributor.kt · 可插拔扩展路由接口（预留第 5 步 A2A 协议挂载点）。
-│   │   │   ├── MioServerServices.kt · 面向 `core:domain` 端口的服务汇聚容器（含 `SessionPermissions` 与 `SessionTodoSource`）。
-│   │   │   ├── MioServerApp.kt     · Ktor `installMioServer` 与 `MioHttpServer` 启停封装。
-│   │   │   └── routes/
-│   │   │       ├── RouteHelpers.kt · 错误响应、路径校验与领域↔DTO 映射。
-│   │   │       ├── CoreRoutes.kt   · 唯一权威 `/events` SSE（互斥串行写帧 + 15s 心跳）+ Providers/Models/Assistants/Sessions/Messages/Config/Selection 路由。
-│   │   │       ├── AssistantAssetRoutes.kt · 助手头像/背景图二进制上传与读取路由（`/assistants/{id}/asset/{kind}`），与聊天图库隔离存储于 `assistant_assets/`。
-│   │   │       ├── RuntimeRoutes.kt · 发送/提交/重生成/编辑/停止/取消/压缩/审批/提问/会话 watch·snapshot/权限模式/待发队列/待办路由。
-│   │   │       ├── RuntimeSyncRoutes.kt · 后台任务、活跃自动化、用户资料与头像、工具目录、Vercel 代理、工作区检查与 MCP 运行时/OAuth 路由。
-│   │   │       ├── WorkEnvRoutes.kt · 工作区 CRUD、宿主机绑定、目录/文本/二进制读写与导出路由。
-│   │   │       ├── KnowledgeMemoryRoutes.kt · 知识库文档索引检索与三层记忆乐观锁读写路由。
-│   │   │       ├── AssetsRoutes.kt · 预设/世界书/正则/技能/MCP/工具配置/流程/统计路由（并挂载自动化子路由）。
-│   │   │       ├── AutomationRoutes.kt · 自动化任务列表、配置基线、执行错误、创建带绑定、复制、范围与绑定单字段修改、手动触发与删除路由。
-│   │   │       ├── MediaRoutes.kt  · 媒体上传、短效签名与 HTTP `Range` 206 分段鉴权流。
-│   │   │       ├── FileRoutes.kt   · 统一节点受控文件 `/api/v1/files/{stat,text,raw}` 路由（64KB 流式输出 + ETag 304 + Range 206）。
-│   │   │       ├── PlatformRoutes.kt · 远端拉模型/测试连接、Linux 容器状态、整机 `.mcb` 流式备份导入导出、孤儿清理与附件清扫路由。
-│   │   │       ├── OpsAndPluginRoutes.kt · 工具配置写入、WebSearch 配置与远端检索、网络抓包流、会话日志与插件全生命周期/UI 资产路由。
-│   │   │       └── VoiceAndCreationRoutes.kt · 语音配置/ASR/TTS（含 PCM 流式）/Gemini 音色库与生图/视频/ComfyUI 创作库全套路由。
-│   │   └── src/test/java/com/mine/mio/core/server/
-│   │       ├── CoreServerTest.kt   · 非回环 fail-closed、401 阻断写入、真实 HTTP/SSE CRUD 与审批/取消单测。
-│   │       └── ServerEventBusOrderingTest.kt · 单一有序事件流溢出保序不丢终态与 `RuntimeTimeline` 桥接单测。
-│   ├── remote/                     · 远端 `core:domain` 实现与热切换器（纯 JVM · OkHttp + 单连接 SSE）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]
-│   │   ├── src/main/java/com/mine/mio/core/remote/
-│   │   │   ├── RemoteHttpClient.kt · OkHttp 类型安全 JSON/字节客户端（SSE 45s 读超时防半开假死）、协议版本校验与统一异常映射。
-│   │   │   ├── ServerEventStream.kt · 唯一权威 `/events` 指数退避重连 SSE 事件总线。
-│   │   │   ├── RemoteSessionHub.kt · 按会话分箱的强类型 `StateFlow` 投影中心（`watch/unwatch` 引用计数、快照冷启动与断线重连全量对账，消除 `replay=4` 挤掉审批事件）。
-│   │   │   ├── RemoteCoreRepositories.kt · 远端 Provider/Model/Assistant/Session/Message/Config/Selection/Fork 实现。
-│   │   │   ├── RemoteRuntimeFacades.kt · 远端 Send/Lifecycle/Commands（含真实待发队列）/Queries/Presentation/Interactions/SessionPermissions/SessionTodoSource 实现。
-│   │   │   ├── RemoteAssetRepositories.kt · 远端 WorkEnv（含二进制 `/files/raw` 与窗口读）/Preset/WorldBook/Regex/Skill/MCP/Flow/Automation/Stats 实现。
-│   │   │   ├── RemoteNodeFileRepository.kt · 远端 `NodeFileRepository`（ETag 304 流式落盘缓存）与 `SwitchableNodeFileRepository`。
-│   │   │   ├── RemoteKnowledgeMediaRepositories.kt · 远端 Knowledge/Memory/Media（含只读缓存与签名预览 URL）实现。
-│   │   │   ├── RemotePlatformRepositories.kt · 远端 RemoteModel/ChatStream 测连/LinuxEnv/流式 DataBackup/StorageCleaner/Attachment 实现。
-│   │   │   ├── RemoteOpsAndPluginRepositories.kt · 远端 ToolSettings/ToolDescription/WebSearch/NetworkLog/SessionLog/PluginStore/PluginRuntimeStatus 实现。
-│   │   │   ├── RemoteVoiceAndCreationRepositories.kt · 远端 VoiceProfiles/ASR/TTS(含 PCM 流)/GeminiVoices/生图/视频/ComfyUI 创作库实现。
-│   │   │   ├── RemoteRuntimeSyncBackends.kt · 远端 BackgroundJobCenter/UserProfile/ToolCatalog/VercelGateway/PermissionEnvironment/WorkspaceSources 实现。
-│   │   │   ├── RemoteMcpRuntimeBackends.kt · 远端 McpToolRegistry 与 McpOAuthCoordinator 实现。
-│   │   │   ├── BackendRouter.kt    · `BackendHandle`、`ServerNodeStore` 与惰性 `BackendRouter` 热切换协调器。
-│   │   │   ├── SwitchableCoreBackends.kt · 核心仓库与运行时门面 `flatMapLatest` 双实现委托包装。
-│   │   │   ├── SwitchableAssetBackends.kt · 全量资产与媒体仓库双实现委托包装。
-│   │   │   ├── SwitchablePlatformBackends.kt · P2 14 项平台/运维/插件服务双实现委托包装。
-│   │   │   ├── SwitchableVoiceAndCreationBackends.kt · P3 12 项语音与多媒体创作库服务双实现委托包装。
-│   │   │   └── SwitchableRuntimeSyncBackends.kt · 后台任务/用户资料/工具目录/Vercel/MCP 运行时与 OAuth/工作区检查双实现委托包装。
-│   │   └── src/test/java/com/mine/mio/core/remote/
-│   │       ├── BackendRouterLoopbackServerTest.kt · `SERVER` 模式回环路由端到端单测（验证 `primeLoopbackServer` / `connectLoopbackServer` / `switchToLocal` 全程不触碰 `localBackendLazy`）。
-│   │       └── RemoteClientUnitTest.kt · 节点存储与协议版本不兼容拦截单测。
-│   ├── repository-android/         · Android 仓储适配壳（Android library · 依赖 core:repository/database/datastore/network）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]
-│   │   └── src/main/java/com/mine/mio/core/repository/
-│   │       ├── android/AndroidSyncMirrorPrefs.kt · SharedPreferences 镜像实现（兼容既有 XML 文件）
-│   │       ├── android/AndroidProfileKeyVaults.kt · Android Keystore 图像/视频配置密钥保管库（原 alias 零变更）
-│   │       ├── android/AndroidMediaInspectors.kt · `ContentResolver` / `BitmapFactory`+`ExifInterface` / `MediaExtractor` 适配
-│   │       ├── security/KeystoreApiKeyCipher.kt · Android Keystore AES-256-GCM 字段加密（原 alias `mio.provider.api_key.v1`）
-│   │       ├── daylight/AndroidCoarseLocationSource.kt · Android `LocationManager` 粗定位适配
-│   │       └── di/RepositoryAndroidModule.kt · Android 端 `repositoryModule` 聚合入口（database + dataStoreCore + networkCore + repositoryCore）
-│   └── designsystem/               · 设计系统（Android library · namespace com.mine.mio.core.designsystem · 依赖 core:model）
-│       ├── build.gradle.kts        · [构建配置·不展开]（含 androidTest 三件：testInstrumentationRunner + debugImplementation ui-test-manifest（createComposeRule 宿主 Activity）+ junit/test-runner/ui-test-junit4，版本由 Compose BoM 管）
-│       ├── AndroidManifest.xml     · 模块清单（Android library）
-│       ├── src/main/
-│           ├── assets/icons/       · 品牌 logo SVG（官方全彩/黑白；文件名可带 `-on-light`/`-on-dark` 明暗变体），只住 {provider,model,tools} 子目录——存量以目录为准，解析器也只扫这三目录，根目录不许放散件 [不逐一列举·见 design/claude/ops.md §1.4]
-│           ├── java/com/mine/mio/core/designsystem/
-│           │   ├── format/         · UI 层共享格式化
-│           │   │   ├── CompactNumber.kt · 数字缩写 k/m（<1000 原样、≥1000 用 k、≥100万用 m，四舍五入一位小数、尾数 .0 省略）
-│           │   │   └── ByteSizeFormat.kt · 统一字节数格式化（B / KB / MB / GB / TB），供数据详情、备份、工作区、抓包与文件浏览器共用。
-│           │   │   └── CodeSpanStyles.kt · **语法 scope → SpanStyle 唯一映射表（2026-11-14 自 feature:chat 上提）**：出现第二个消费方（core:editor 编辑面）后触发两次法则，映射只能有一份否则配色必然漂移；codeSpanStyleFor 带层级逐层回退、耗尽落 fallback；配色与映射同处一地（色板本来就在本模块 theme/CodeHighlightColors.kt）
-│           │   ├── theme/          · 主题（颜色/字体/尺寸/形状）
-│           │   │   ├── Theme.kt            · 主题入口（明暗 / 动态色 / 预设主题合并 / LocalTextColors + LocalContentColor 全局默认装配）
-│           │   │   ├── PresetTheme.kt      · 预设主题枚举
-│           │   │   ├── PresetFont.kt       · 定义预设字族与 JetBrains Mono，根据已选组 ID 解析聊天正文使用的预设或自定义字体。
-│           │   │   ├── CustomFont.kt     · 正文与字体设置预览共用的字体选择规则，按当前字符在英文槽、中文槽和系统之间选取字体。
-│           │   │   ├── FontGlyphCoverage.kt · 读取字体文件的 Unicode 映射并检查实际字形边界，判断该字体能否绘制指定字符。
-│           │   │   ├── CustomThemeScheme.kt · 创建时生成明暗两套，供应用按模式读取已存色盘。
-│           │   │   ├── ColorSchemeArgb.kt · ColorScheme 与已保存的 48 个 ARGB 值双向转换。
-│           │   │   ├── ThemeColorSlot.kt · 主题色槽与持久化索引。
-│           │   │   ├── Type.kt             · 字体排版
-│           │   │   ├── Shape.kt            · 形状（圆角）
-│           │   │   ├── Dimens.kt           · 尺寸 / 间距
-│           │   │   ├── NoOverscrollFactory.kt · 空回弹工厂（internal object）：把 overscroll 关成「硬边界」——factory 缺失会回落默认回弹，故须提供真实但不做事的实例
-│           │   │   ├── GlassStyle.kt       · 毛玻璃共享配方（glassHazeStyle 多彩 tint + glassBorderColor 描边：深色=白高光 16%、浅色=outlineVariant 发丝线；GlassTintAlpha 0.6 internal——同时是 MineSolid 混色权重；消费方收敛至 theme/style 渲染收口一处，两次法则）
-│           │   │   ├── ExtendColors.kt     · 扩展颜色槽
-│           │   │   ├── TextColors.kt      · 文字颜色语义层（全局 #74）：AppTextColors 8 角色闭集由 48 槽派生——primary=onSurface / secondary=onSurfaceVariant / tertiary 低对比二分钳 ≥3:1 / disabled=onSurface@38% / link=primary / danger=error / success·warning=extendColors 9 档；textColors() 唯一派生口 + MaterialTheme.textColors；业务 Text 禁直读 colorScheme
-│           │   │   ├── ContextRingColors.kt · 上下文环两档色（output/input 取中性灰阶 gray7/gray10，随 LocalDarkMode 自动换算明暗；**无 track 档**——空着的部分就是胶囊 1dp 透明缝本身，2026-10-25）
-│           │   │   ├── CodeHighlightColors.kt · 代码语法高亮色板：15 语义槽位 + 明暗两工厂 + compositionLocalOf + MaterialTheme.codeHighlightColors 访问器；色值取自 Atom One 官方配色（零依赖定性，溯源见 core/highlight/NOTICE.md ②）；⚠ 唯一偏离 = fallback 取主题 onSurface——未着色文本须与主题正文同色（代码块底 surfaceContainer）；Theme.kt 按明暗 provide；配色规矩见 design/claude/ui-rules.md
-│           │   │   ├── color/              · Material Color Utilities 色彩引擎（HCT，43 文件，vendored 不逐一列举）
-│           │   │   ├── style/             · 表面风格抽象层（方案 → design/功能/材质系统/方案.md P1；前身 表面风格/方案.md）：组件只交「槽位 + 形状 + 采样源」，不认识具体风格；槽位契约 13 槽冻结（加槽兼容、改语义违约）
-│           │   │   │   ├── SurfaceSpec.kt     · 材质 Spec 层（配置态纯数据可序列化，P1）：ColorSpec（Scheme/Extend/GlassBorder/Blend/Absolute 色源）+ FillSpec（None/Solid/Gradient〔P4〕/Image〔P4：ImageSource Uri|Resource，不存 Painter〕）+ EffectSpec（Glass/Grain）+ StrokeSpec + SurfaceSpec
-│           │   │   │   ├── SurfaceSpecPacks.kt · SurfaceSlot 13 槽枚举 + SurfaceSpecPack 槽位容器 + mineGlassSpecs/mineSolidSpecs 两内置包（配方与旧 pack 逐值对齐：块面 16dp/输入框 12dp/发丝 1dp/颗粒 0.2）+ surfaceSpecPack(useGlass) 选择口
-│           │   │   │   ├── SurfaceEngine.kt    · 表面引擎 = 全树唯一渲染派发层：颜色唯一来源 = 主题（SchemeColorSlot）；输出四种填充（无色/纯色/渐变/图片，渐变图片暂无消费方）；玻璃判据唯一居住地（glassEnabled × 采样源在位）+ resolveColorSpec/resolveSurfaceStyle（Spec→SurfaceStyle）+ LocalSurfaceEngine（默认玻璃关）+ rememberSurfaceEngine + surface(slot) 环境重载（取最近祖先 Backdrop，D15）+ solidStyle/solidColor（内联件主题纯色快捷解析）；页面根注入一次，全树单槽解析；无配置层（Spec 由代码声明：内置包/内联）
-│           │   │   │   ├── Backdrop.kt       · 背景作用域（D15/D16）：Backdrop(hazeState, depth) + LocalBackdrop（最近祖先背景）+ MaxGlassDepth=2 嵌套预算 + backdropHazeFor 纯提取（深度超预算玻璃降颗粒）
-│           │   │   │   ├── SurfaceStyle.kt    · 渲染态数据模型：SurfaceFill（Solid 平涂 / Grain 平色+softlight 颗粒 / **Gradient 渐变（色站+CSS 语义角度，P4）** / Glass tint+已解析 HazeBlurStyle）+ SurfaceStroke + SurfaceStyle(fill, stroke, elevation) + untinted()（气泡关 = 无色玻璃 / 完全隐身）
-│           │   │   │   ├── GrainTexture.kt    · 噪点贴图登记处（GrainTextures.softNoise）+ 进程级 BitmapShader REPEAT Brush 缓存（物理像素平铺、一张只解码一次）
-│           │   │   │   └── SurfaceModifier.kt · 表面的投影、填充与描边，支持连续表面的开放边描边。
-│           │   │   └── preset/             · 4 套预设主题（默认 Claude + 马卡龙 + 松烟绿 + 墨岩）；主题 id 命中不到即回落首个（`Theme.kt` 内联 `PresetThemes.first()`）
-│           │   │       ├── ClaudePreset.kt   · Claude（默认，象牙暖底 + 赤陶橙）
-│           │   │       ├── InkstonePreset.kt · 墨岩（极简中性石墨黑白灰阶）
-│           │   │       ├── MacaronPreset.kt  · 马卡龙（樱花粉 + 海盐青 + 薰衣草紫三色容器）
-│           │   │       └── PineInkPreset.kt  · 松烟绿（低饱和松墨青绿 + 青瓷纸底）
-│           │   ├── component/      · 公共组件（两次法则上提于此）
-│           │   │   ├── BrandIcon.kt        · 品牌 SVG **内部渲染器**（internal；不对外派发）：按 `LocalDarkMode.current` 选 `-on-light`/`-on-dark` 变体；剪影随 onSurface 着色 / 真彩原样；背景由 `EntityIcon` 统一画
-│           │   │   ├── BrandIconResolver.kt · 品牌名→资产解析（provider/model/tools 三子目录清单缓存 + 各类别匹配链：提供商 **精确 slug→人工别名→未命中回字母**（无正则/无模糊，`N` 不再误中 tencentcloud）/ **模型 一图标一规则：`modelKeyOf` 归一化（只留最后一个 `/` 之后 → 从首字符起连续取英文字母/数字，撞到别的字符即停，不枚举连接符 → 小写）+ `modelIconKeyFor` 查 `MODEL_ICON_ALIASES`（归一化名与别名集合任一成员完全相等；未登记按图标基名 1:1）——**正则链 matchBrand/BRAND_\* 十八条已整体拆除（2026-11-11 用户令）**；别名现状：hunyuan={hy3,hy4,tencent}、openai={gpt}、agnesai={agnes}、qwen={qwen3,qwen4}/ 工具 精确+别名；**文件名解析 `slug[-color][-on-light|-on-dark|-light|-dark]` → base/light/dark 变体，按当前主题选**；产出 BrandAsset(fileName, silhouette)，剪影判定按文件缓存）
-│           │   │   ├── SvgSilhouette.kt    · SVG 剪影判定 isSilhouetteSvg（纯文本解析 fill/stroke/stop-color，属性式与样式式都收，fill-opacity/fill-rule/stroke-width 天然不命中）：只写 currentColor / 黑白灰且 ≤1 色 = 剪影 → 随主题着色；写死任何有色相颜色 = 真彩 → 原样固色；保守边界（双灰度画稿 / 渐变写死色 / 认不出的色名如 gold / url(#)）一律判真彩
-│           │   │   ├── CardGroup.kt        · 卡片分组容器公共 API 面（item 支持可选 onLongClick；DslMarker + CardGroupScope DSL + CardGroup 容器 + Preview；实现件在 CardGroupEntries.kt）
-│           │   │   ├── CardGroupEntries.kt · CardGroup 实现件（同包 internal：CardGroupItem/ExpandableItem/Entry 模型 + CardGroupScopeImpl 收集器 + ListItem/ExpandableListItem/Header 三种条目渲染器；internal 不出 designsystem 模块）
-│           │   │   └── [MemoryRunList.kt 已删除 2026-11-09：run 账本行随「沉淀显示 = 会话列表」退役，班由 MemorySessionList 接]
-│           │   │   ├── SettingsEntryItem.kt · 设置页「图标条目」统一构建（CardGroupScope 扩展：`settingsEntryItem(onClick, icon, @StringRes headlineRes, supportingRes)`，图标+标题+说明；五大分区复用；参数 `@StringRes` 因 CardGroup 内容 lambda 非 Composable 上下文）
-│           │   │   ├── EntityCard.kt       · 实体卡片（全项目列表气泡唯一标准：行首图标内置（默认渲染 EntityIcon，iconType/iconImage/iconModifier 逃生参数，leading 槽位可整体覆盖）/ subtitle 第二行小字 / badge 徽标 / trailing 尾部控件槽位 / `selected` 选中底色提亮（`selectedEntityCardColor` Oklab ±4%）；titleModifier = 名称 Text 的共享元素槽位；覆盖 助手/提供商/预设/世界书/正则/知识库/自定义主题/服务器节点/桌宠动画包）
-│           │   │   ├── EntitySelectCircle.kt · 公共列表卡左侧 40dp 圆形单选槽（与 `EntityCard(selected)` 配套：选中主色对勾 / 未选浅底描边图标 / 切换中转圈；服务器节点与桌宠动画包共用）
-│           │   │   ├── FileBrowser.kt · 技能和工作区共用文件浏览组件（可点击的面包屑、文件与文件夹图标、大小格式、条目操作和空态）
-│           │   │   ├── EntityIcon.kt       · **全局唯一图标派发器**：`EntityIcon(name,image,type,style)` + `EntityIconStyle` + `EntityIconSpec` + `providerBrandIconSpec` + `resolveProviderIconName`；三级内容 image→BrandIcon→首字；背景/圆角/尺寸/内缩/着色统一在本件画；ModelCard/EntityCard/OptionRow/消息头/头像全部走它
-│           │   │   ├── EntityImage.kt      · 头像 / 实体图标图片共用底座（EntityImage + EntityImageCache，两次法则上提）：① 固定解码尺寸 EntityImageDecodeSize = Size(320,320)（覆盖最大档 88dp×3.5=308px）⇒ 共享元素两端 Coil 记忆缓存键（含 coil#size）**同键**，源端已解码那份目标端直接命中，12MP 原图解码不再落在转场窗口内；② 进程内 SynchronizedLruCache<String, ImageBitmap>（8 条 ≈3.3MB 上界，键 = 图片引用字符串、文件名带时间戳故天然不失效）组合期同步命中即 Image(bitmap) 首帧直画，未命中才回落 AsyncImage 并在 onSuccess 写回（只取 BitmapImage.bitmap 原样引用 + asImageBitmap 包装，不拷贝）
-│           │   │   ├── ReadOnlyFieldRow.kt · 只读「标签—值」行（左灰标签 + 右值；`onClick` 非空 = 可点并补行尾尖角，暗示进下一层选）——创建即定型字段的公共行：提供商 API 格式行、语音协议行、TTS 音频格式行共用（两次法则）
-│           │   │   ├── PlainToggleRow.kt · **裸开关行（2026-11-10 新，两次法则上提）**：透明无气泡无分区标题，左文字右 Switch（editorSwitchColors）；提供商配置页 / 自动化任务详情页底部「启用」共用
-│           │   │   ├── EntityOptionRow.kt  · 单选候选项行（绑定类弹窗统一行：行首 `EntityIconSpec`（不传 → EntityIcon 名称首字 + SurfaceBright 头像底，工作环境仍显「工」）+ 名称 + 可选**副标题**（灰字，用于「名字很像、必须解释差异」的场合，如 OpenAI chat completions vs OpenAI response）+ 行尾 RadioButton 圆圈选中标记〔非对勾〕，整行可点、提交语义归调用方——点行暂选后「确定」或点选即生效皆适用；Tavern 绑定 + 知识库/工作环境/生图模型绑定 + 提供商格式弹层 + 语音协议弹层共用）
-│           │   │   ├── EntityActionSheet.kt · 实体三点动作弹层（全项目唯一标准：提供商/预设/正则组/世界书/助手五处共用）：SheetAction 动作模型（destructive = error 红图标文字 / 默认 primary 图标），头部 avatarText 可选首字头像（avatarImage 图片引用），动作行不自动关弹层——收起时机归调用方（预设导出需保持到文件回调）
-│           │   │   ├── ConfirmDialog.kt    · 公共中性确认弹窗（title/message/confirmLabel/onDismiss/onConfirm + confirmColor 默认 primary；「删除」红按钮的语义由调用方给，不写死成删除——非删除类确认〔取消选择等〕借它避免按钮读成「删掉这个」）
-│           │   │   ├── ConfirmDeleteDialog.kt · 公共删除确认弹窗 = ConfirmDialog 薄委托（按钮走 common_delete 且 error 红 / common_cancel，title/message 参数传入保留各 feature 文案；助手/提供商/预设/世界书/正则组/知识库六处 + 提供商模型卡删除共用）
-│           │   │   ├── CreateImportDialog.kt · 新建+导入双按钮弹窗（全项目唯一标准：名称输入 + 主色「新建」实底 + 描边「导入」竖排全宽，取消走 common_cancel；各 feature Host 持草稿与 launcher；预设/世界书/正则组/正则脚本共用）
-│           │   │   ├── NewEntryDialog.kt    · 新建条目弹窗（2026-11-11 两次法则上提，工作区/技能文件树共用：名称输入 + 文件/文件夹 FilterChip 二选一〔**两 chip 各 weight(1f) 半宽、两端对齐贴满左右缘**〕；草稿住本件关闭即弃，确认上抛 (name, isDirectory)；文案 common_new_entry_title 等；@Preview）
-│           │   │   ├── TextInputDialog.kt  · 单行文本输入弹窗（全项目唯一标准：label/placeholder 可选、confirmEnabled 门控，取消走 common_cancel；背景图 URL/会话重命名/正则组重命名共用；多行编辑弹窗不属本形态不收编）
-│           │   │   ├── SharedTransitions.kt · 共享元素转场桥：LocalSharedTransitionScope / LocalNavAnimatedVisibilityScope（app 壳提供）+ Modifier.sharedElementTransition / sharedBoundsTransition（同 key 配对飞行）及共享层淡入淡出（scope 缺失时回退普通绘制）+ UserProfileSharedKeys（设置用户头 ↔ userprofile 资料页，仅 avatar 整元素 key）
-│           │   │   ├── HomeZoomAnchor.kt   · 主页转场锚点桥（跨 feature 协作：chat 胶囊写、app 壳 morph 层读，feature 互禁依赖故住公共层）：HomeZoomAnchor（**pillRect 根坐标矩形** mutableStateOf——Container Transform 的 bounds+圆角 morph 起点，胶囊 onGloballyPositioned 上报整块 bounds；转场为纯变换不重布局 → 锚点天然冻结）+ LocalHomeZoomAnchor（未 provide 时 null → 消费方回退默认胶囊位形，Preview 安全）
-│           │   │   ├── NavForeground.kt    · 栈顶信号桥（app 壳 → feature 页面下发「本 Nav 页是否为回退栈顶」）：LocalNavForeground（app 壳 NavForegroundDecorator 逐 entry provide；转场进行中——离场被覆盖 / push 了新页 / 已 pop 出栈——读值立即 false；未 provide 默认 true，Preview/单测安全）；存在理由 = 2026-10-16 手势被吞事故——activity 1.13 起 androidx BackHandler 与 nav3 返回手势 handler 汇入同一 NavigationEventDispatcher 且同优先级后注册者在队头，页面内 enabled 的 BackHandler 会在 push 转场期间抢走手势执行不可见操作；页面 BackHandler 的 enabled 一律以本值为门
+│   ├── designsystem/               · 设计系统（Android library · namespace com.mine.mio.core.designsystem · 依赖 core:model）
+│   │   ├── build.gradle.kts        · [构建配置·不展开]（含 androidTest 三件：testInstrumentationRunner + debugImplementation ui-test-manifest（createComposeRule 宿主 Activity）+ junit/test-runner/ui-test-junit4，版本由 Compose BoM 管）
+│   │   ├── AndroidManifest.xml     · 模块清单（Android library）
+│   │   ├── src/main/
+│   │       ├── assets/icons/       · 品牌 logo SVG（官方全彩/黑白；文件名可带 `-on-light`/`-on-dark` 明暗变体），只住 {provider,model,tools} 子目录——存量以目录为准，解析器也只扫这三目录，根目录不许放散件 [不逐一列举·见 design/claude/ops.md §1.4]
+│   │       ├── java/com/mine/mio/core/designsystem/
+│   │       │   ├── format/         · UI 层共享格式化
+│   │       │   │   ├── CompactNumber.kt · 数字缩写 k/m（<1000 原样、≥1000 用 k、≥100万用 m，四舍五入一位小数、尾数 .0 省略）
+│   │       │   │   └── ByteSizeFormat.kt · 统一字节数格式化（B / KB / MB / GB / TB），供数据详情、备份、工作区、抓包与文件浏览器共用。
+│   │       │   │   └── CodeSpanStyles.kt · **语法 scope → SpanStyle 唯一映射表（2026-11-14 自 feature:chat 上提）**：出现第二个消费方（core:editor 编辑面）后触发两次法则，映射只能有一份否则配色必然漂移；codeSpanStyleFor 带层级逐层回退、耗尽落 fallback；配色与映射同处一地（色板本来就在本模块 theme/CodeHighlightColors.kt）
+│   │       │   ├── theme/          · 主题（颜色/字体/尺寸/形状）
+│   │       │   │   ├── Theme.kt            · 主题入口（明暗 / 动态色 / 预设主题合并 / LocalTextColors + LocalContentColor 全局默认装配）
+│   │       │   │   ├── PresetTheme.kt      · 预设主题枚举
+│   │       │   │   ├── PresetFont.kt       · 定义预设字族与 JetBrains Mono，根据已选组 ID 解析聊天正文使用的预设或自定义字体。
+│   │       │   │   ├── CustomFont.kt     · 正文与字体设置预览共用的字体选择规则，按当前字符在英文槽、中文槽和系统之间选取字体。
+│   │       │   │   ├── FontGlyphCoverage.kt · 读取字体文件的 Unicode 映射并检查实际字形边界，判断该字体能否绘制指定字符。
+│   │       │   │   ├── CustomThemeScheme.kt · 创建时生成明暗两套，供应用按模式读取已存色盘。
+│   │       │   │   ├── ColorSchemeArgb.kt · ColorScheme 与已保存的 48 个 ARGB 值双向转换。
+│   │       │   │   ├── ThemeColorSlot.kt · 主题色槽与持久化索引。
+│   │       │   │   ├── Type.kt             · 字体排版
+│   │       │   │   ├── Shape.kt            · 形状（圆角）
+│   │       │   │   ├── Dimens.kt           · 尺寸 / 间距
+│   │       │   │   ├── NoOverscrollFactory.kt · 空回弹工厂（internal object）：把 overscroll 关成「硬边界」——factory 缺失会回落默认回弹，故须提供真实但不做事的实例
+│   │       │   │   ├── GlassStyle.kt       · 毛玻璃共享配方（glassHazeStyle 多彩 tint + glassBorderColor 描边：深色=白高光 16%、浅色=outlineVariant 发丝线；GlassTintAlpha 0.6 internal——同时是 MineSolid 混色权重；消费方收敛至 theme/style 渲染收口一处，两次法则）
+│   │       │   │   ├── ExtendColors.kt     · 扩展颜色槽
+│   │       │   │   ├── TextColors.kt      · 文字颜色语义层（全局 #74）：AppTextColors 8 角色闭集由 48 槽派生——primary=onSurface / secondary=onSurfaceVariant / tertiary 低对比二分钳 ≥3:1 / disabled=onSurface@38% / link=primary / danger=error / success·warning=extendColors 9 档；textColors() 唯一派生口 + MaterialTheme.textColors；业务 Text 禁直读 colorScheme
+│   │       │   │   ├── ContextRingColors.kt · 上下文环两档色（output/input 取中性灰阶 gray7/gray10，随 LocalDarkMode 自动换算明暗；**无 track 档**——空着的部分就是胶囊 1dp 透明缝本身，2026-10-25）
+│   │       │   │   ├── CodeHighlightColors.kt · 代码语法高亮色板：15 语义槽位 + 明暗两工厂 + compositionLocalOf + MaterialTheme.codeHighlightColors 访问器；色值取自 Atom One 官方配色（零依赖定性，溯源见 core/highlight/NOTICE.md ②）；⚠ 唯一偏离 = fallback 取主题 onSurface——未着色文本须与主题正文同色（代码块底 surfaceContainer）；Theme.kt 按明暗 provide；配色规矩见 design/claude/ui-rules.md
+│   │       │   │   ├── color/              · Material Color Utilities 色彩引擎（HCT，43 文件，vendored 不逐一列举）
+│   │       │   │   ├── style/             · 表面风格抽象层（方案 → design/功能/材质系统/方案.md P1；前身 表面风格/方案.md）：组件只交「槽位 + 形状 + 采样源」，不认识具体风格；槽位契约 13 槽冻结（加槽兼容、改语义违约）
+│   │       │   │   │   ├── SurfaceSpec.kt     · 材质 Spec 层（配置态纯数据可序列化，P1）：ColorSpec（Scheme/Extend/GlassBorder/Blend/Absolute 色源）+ FillSpec（None/Solid/Gradient〔P4〕/Image〔P4：ImageSource Uri|Resource，不存 Painter〕）+ EffectSpec（Glass/Grain）+ StrokeSpec + SurfaceSpec
+│   │       │   │   │   ├── SurfaceSpecPacks.kt · SurfaceSlot 13 槽枚举 + SurfaceSpecPack 槽位容器 + mineGlassSpecs/mineSolidSpecs 两内置包（配方与旧 pack 逐值对齐：块面 16dp/输入框 12dp/发丝 1dp/颗粒 0.2）+ surfaceSpecPack(useGlass) 选择口
+│   │       │   │   │   ├── SurfaceEngine.kt    · 表面引擎 = 全树唯一渲染派发层：颜色唯一来源 = 主题（SchemeColorSlot）；输出四种填充（无色/纯色/渐变/图片，渐变图片暂无消费方）；玻璃判据唯一居住地（glassEnabled × 采样源在位）+ resolveColorSpec/resolveSurfaceStyle（Spec→SurfaceStyle）+ LocalSurfaceEngine（默认玻璃关）+ rememberSurfaceEngine + surface(slot) 环境重载（取最近祖先 Backdrop，D15）+ solidStyle/solidColor（内联件主题纯色快捷解析）；页面根注入一次，全树单槽解析；无配置层（Spec 由代码声明：内置包/内联）
+│   │       │   │   │   ├── Backdrop.kt       · 背景作用域（D15/D16）：Backdrop(hazeState, depth) + LocalBackdrop（最近祖先背景）+ MaxGlassDepth=2 嵌套预算 + backdropHazeFor 纯提取（深度超预算玻璃降颗粒）
+│   │       │   │   │   ├── SurfaceStyle.kt    · 渲染态数据模型：SurfaceFill（Solid 平涂 / Grain 平色+softlight 颗粒 / **Gradient 渐变（色站+CSS 语义角度，P4）** / Glass tint+已解析 HazeBlurStyle）+ SurfaceStroke + SurfaceStyle(fill, stroke, elevation) + untinted()（气泡关 = 无色玻璃 / 完全隐身）
+│   │       │   │   │   ├── GrainTexture.kt    · 噪点贴图登记处（GrainTextures.softNoise）+ 进程级 BitmapShader REPEAT Brush 缓存（物理像素平铺、一张只解码一次）
+│   │       │   │   │   └── SurfaceModifier.kt · 表面的投影、填充与描边，支持连续表面的开放边描边。
+│   │       │   │   └── preset/             · 4 套预设主题（默认 Claude + 马卡龙 + 松烟绿 + 墨岩）；主题 id 命中不到即回落首个（`Theme.kt` 内联 `PresetThemes.first()`）
+│   │       │   │       ├── ClaudePreset.kt   · Claude（默认，象牙暖底 + 赤陶橙）
+│   │       │   │       ├── InkstonePreset.kt · 墨岩（极简中性石墨黑白灰阶）
+│   │       │   │       ├── MacaronPreset.kt  · 马卡龙（樱花粉 + 海盐青 + 薰衣草紫三色容器）
+│   │       │   │       └── PineInkPreset.kt  · 松烟绿（低饱和松墨青绿 + 青瓷纸底）
+│   │       │   ├── component/      · 公共组件（两次法则上提于此）
+│   │       │   │   ├── BrandIcon.kt        · 品牌 SVG **内部渲染器**（internal；不对外派发）：按 `LocalDarkMode.current` 选 `-on-light`/`-on-dark` 变体；剪影随 onSurface 着色 / 真彩原样；背景由 `EntityIcon` 统一画
+│   │       │   │   ├── BrandIconResolver.kt · 品牌名→资产解析（provider/model/tools 三子目录清单缓存 + 各类别匹配链：提供商 **精确 slug→人工别名→未命中回字母**（无正则/无模糊，`N` 不再误中 tencentcloud）/ **模型 一图标一规则：`modelKeyOf` 归一化（只留最后一个 `/` 之后 → 从首字符起连续取英文字母/数字，撞到别的字符即停，不枚举连接符 → 小写）+ `modelIconKeyFor` 查 `MODEL_ICON_ALIASES`（归一化名与别名集合任一成员完全相等；未登记按图标基名 1:1）——**正则链 matchBrand/BRAND_\* 十八条已整体拆除（2026-11-11 用户令）**；别名现状：hunyuan={hy3,hy4,tencent}、openai={gpt}、agnesai={agnes}、qwen={qwen3,qwen4}/ 工具 精确+别名；**文件名解析 `slug[-color][-on-light|-on-dark|-light|-dark]` → base/light/dark 变体，按当前主题选**；产出 BrandAsset(fileName, silhouette)，剪影判定按文件缓存）
+│   │       │   │   ├── SvgSilhouette.kt    · SVG 剪影判定 isSilhouetteSvg（纯文本解析 fill/stroke/stop-color，属性式与样式式都收，fill-opacity/fill-rule/stroke-width 天然不命中）：只写 currentColor / 黑白灰且 ≤1 色 = 剪影 → 随主题着色；写死任何有色相颜色 = 真彩 → 原样固色；保守边界（双灰度画稿 / 渐变写死色 / 认不出的色名如 gold / url(#)）一律判真彩
+│   │       │   │   ├── CardGroup.kt        · 卡片分组容器公共 API 面（item 支持可选 onLongClick；DslMarker + CardGroupScope DSL + CardGroup 容器 + Preview；实现件在 CardGroupEntries.kt）
+│   │       │   │   ├── CardGroupEntries.kt · CardGroup 实现件（同包 internal：CardGroupItem/ExpandableItem/Entry 模型 + CardGroupScopeImpl 收集器 + ListItem/ExpandableListItem/Header 三种条目渲染器；internal 不出 designsystem 模块）
+│   │       │   │   └── [MemoryRunList.kt 已删除 2026-11-09：run 账本行随「沉淀显示 = 会话列表」退役，班由 MemorySessionList 接]
+│   │       │   │   ├── SettingsEntryItem.kt · 设置页「图标条目」统一构建（CardGroupScope 扩展：`settingsEntryItem(onClick, icon, @StringRes headlineRes, supportingRes)`，图标+标题+说明；五大分区复用；参数 `@StringRes` 因 CardGroup 内容 lambda 非 Composable 上下文）
+│   │       │   │   ├── EntityCard.kt       · 实体卡片（全项目列表气泡唯一标准：行首图标内置（默认渲染 EntityIcon，iconType/iconImage/iconModifier 逃生参数，leading 槽位可整体覆盖）/ subtitle 第二行小字 / badge 徽标 / trailing 尾部控件槽位 / `selected` 选中底色提亮（`selectedEntityCardColor` Oklab ±4%）；titleModifier = 名称 Text 的共享元素槽位；覆盖 助手/提供商/预设/世界书/正则/知识库/自定义主题/服务器节点/桌宠动画包）
+│   │       │   │   ├── EntitySelectCircle.kt · 公共列表卡左侧 40dp 圆形单选槽（与 `EntityCard(selected)` 配套：选中主色对勾 / 未选浅底描边图标 / 切换中转圈；服务器节点与桌宠动画包共用）
+│   │       │   │   ├── FileBrowser.kt · 技能和工作区共用文件浏览组件（可点击的面包屑、文件与文件夹图标、大小格式、条目操作和空态）
+│   │       │   │   ├── EntityIcon.kt       · **全局唯一图标派发器**：`EntityIcon(name,image,type,style)` + `EntityIconStyle` + `EntityIconSpec` + `providerBrandIconSpec` + `resolveProviderIconName`；三级内容 image→BrandIcon→首字；背景/圆角/尺寸/内缩/着色统一在本件画；ModelCard/EntityCard/OptionRow/消息头/头像全部走它
+│   │       │   │   ├── EntityImage.kt      · 头像 / 实体图标图片共用底座（EntityImage + EntityImageCache，两次法则上提）：① 固定解码尺寸 EntityImageDecodeSize = Size(320,320)（覆盖最大档 88dp×3.5=308px）⇒ 共享元素两端 Coil 记忆缓存键（含 coil#size）**同键**，源端已解码那份目标端直接命中，12MP 原图解码不再落在转场窗口内；② 进程内 SynchronizedLruCache<String, ImageBitmap>（8 条 ≈3.3MB 上界，键 = 图片引用字符串、文件名带时间戳故天然不失效）组合期同步命中即 Image(bitmap) 首帧直画，未命中才回落 AsyncImage 并在 onSuccess 写回（只取 BitmapImage.bitmap 原样引用 + asImageBitmap 包装，不拷贝）
+│   │       │   │   ├── ReadOnlyFieldRow.kt · 只读「标签—值」行（左灰标签 + 右值；`onClick` 非空 = 可点并补行尾尖角，暗示进下一层选）——创建即定型字段的公共行：提供商 API 格式行、语音协议行、TTS 音频格式行共用（两次法则）
+│   │       │   │   ├── PlainToggleRow.kt · **裸开关行（2026-11-10 新，两次法则上提）**：透明无气泡无分区标题，左文字右 Switch（editorSwitchColors）；提供商配置页 / 自动化任务详情页底部「启用」共用
+│   │       │   │   ├── EntityOptionRow.kt  · 单选候选项行（绑定类弹窗统一行：行首 `EntityIconSpec`（不传 → EntityIcon 名称首字 + SurfaceBright 头像底，工作环境仍显「工」）+ 名称 + 可选**副标题**（灰字，用于「名字很像、必须解释差异」的场合，如 OpenAI chat completions vs OpenAI response）+ 行尾 RadioButton 圆圈选中标记〔非对勾〕，整行可点、提交语义归调用方——点行暂选后「确定」或点选即生效皆适用；Tavern 绑定 + 知识库/工作环境/生图模型绑定 + 提供商格式弹层 + 语音协议弹层共用）
+│   │       │   │   ├── EntityActionSheet.kt · 实体三点动作弹层（全项目唯一标准：提供商/预设/正则组/世界书/助手五处共用）：SheetAction 动作模型（destructive = error 红图标文字 / 默认 primary 图标），头部 avatarText 可选首字头像（avatarImage 图片引用），动作行不自动关弹层——收起时机归调用方（预设导出需保持到文件回调）
+│   │       │   │   ├── ConfirmDialog.kt    · 公共中性确认弹窗（title/message/confirmLabel/onDismiss/onConfirm + confirmColor 默认 primary；「删除」红按钮的语义由调用方给，不写死成删除——非删除类确认〔取消选择等〕借它避免按钮读成「删掉这个」）
+│   │       │   │   ├── ConfirmDeleteDialog.kt · 公共删除确认弹窗 = ConfirmDialog 薄委托（按钮走 common_delete 且 error 红 / common_cancel，title/message 参数传入保留各 feature 文案；助手/提供商/预设/世界书/正则组/知识库六处 + 提供商模型卡删除共用）
+│   │       │   │   ├── CreateImportDialog.kt · 新建+导入双按钮弹窗（全项目唯一标准：名称输入 + 主色「新建」实底 + 描边「导入」竖排全宽，取消走 common_cancel；各 feature Host 持草稿与 launcher；预设/世界书/正则组/正则脚本共用）
+│   │       │   │   ├── NewEntryDialog.kt    · 新建条目弹窗（2026-11-11 两次法则上提，工作区/技能文件树共用：名称输入 + 文件/文件夹 FilterChip 二选一〔**两 chip 各 weight(1f) 半宽、两端对齐贴满左右缘**〕；草稿住本件关闭即弃，确认上抛 (name, isDirectory)；文案 common_new_entry_title 等；@Preview）
+│   │       │   │   ├── TextInputDialog.kt  · 单行文本输入弹窗（全项目唯一标准：label/placeholder 可选、confirmEnabled 门控，取消走 common_cancel；背景图 URL/会话重命名/正则组重命名共用；多行编辑弹窗不属本形态不收编）
+│   │       │   │   ├── SharedTransitions.kt · 共享元素转场桥：LocalSharedTransitionScope / LocalNavAnimatedVisibilityScope（app 壳提供）+ Modifier.sharedElementTransition / sharedBoundsTransition（同 key 配对飞行）及共享层淡入淡出（scope 缺失时回退普通绘制）+ UserProfileSharedKeys（设置用户头 ↔ userprofile 资料页，仅 avatar 整元素 key）
+│   │       │   │   ├── HomeZoomAnchor.kt   · 主页转场锚点桥（跨 feature 协作：chat 胶囊写、app 壳 morph 层读，feature 互禁依赖故住公共层）：HomeZoomAnchor（**pillRect 根坐标矩形** mutableStateOf——Container Transform 的 bounds+圆角 morph 起点，胶囊 onGloballyPositioned 上报整块 bounds；转场为纯变换不重布局 → 锚点天然冻结）+ LocalHomeZoomAnchor（未 provide 时 null → 消费方回退默认胶囊位形，Preview 安全）
+│   │       │   │   ├── NavForeground.kt    · 栈顶信号桥（app 壳 → feature 页面下发「本 Nav 页是否为回退栈顶」）：LocalNavForeground（app 壳 NavForegroundDecorator 逐 entry provide；转场进行中——离场被覆盖 / push 了新页 / 已 pop 出栈——读值立即 false；未 provide 默认 true，Preview/单测安全）；存在理由 = 2026-10-16 手势被吞事故——activity 1.13 起 androidx BackHandler 与 nav3 返回手势 handler 汇入同一 NavigationEventDispatcher 且同优先级后注册者在队头，页面内 enabled 的 BackHandler 会在 push 转场期间抢走手势执行不可见操作；页面 BackHandler 的 enabled 一律以本值为门
 │   │   │   │   ├── SwipeDeleteCard.kt  · 左滑删除卡片
-│           │   │   ├── ModelMetaLabel.kt   · 模型元数据中文标签（modelTypeLabel 类型 + modalityLabel 模态，多处消费公共件）
-│           │   │   ├── ModelCapsule.kt · 模型宽胶囊，显示品牌图标与名称，未选择时显示占位图标和文案。品牌匹配可使用模型 wireId，点击由外层承载。
-│           │   │   ├── ModelCard.kt        · 模型行卡（单列通栏：EntityIcon 32 + 名称 titleMedium 单行省略 + ModelSubtitleText 副标文字行〔类型中文名；仅 CHAT 追加「 · 文本、图像」输入模态，bodySmall 次色〕 + 可选行尾「更多」三点按钮〔onOpenSettings 非空才渲染：More_Vertical 24dp（EntityCard 行尾同款）、热区=按钮本身、子级 clickable 不连带整卡点击；提供商列表接编辑表单，挑选器/选择器传 null 无按钮〕；横内边距/图标间距走 EntityCard 标准（16/12），竖内边距 12 / 名称→副标 2；已添加模型 / 自动获取 / 模型选择器共用，selected = primaryContainer 高亮不打勾；交互 = M3 标准 combinedClickable〔单击抬手即生效 + 同帧涟漪，onLongClick 传 null 即无长按：提供商列表删除 / 选择器取消选择〕——**禁止改回双击手势层**，理由见 ShortDoubleTapGestureLayer 红线）
-│           │   │   ├── AppPopover.kt      · **锚点浮层唯一收口件（2026-11-13 全局立法，规则 → ui-rules.md §3.12）**：一个 AppPopover 同时给四件事——① 开合语义 AppPopoverState.toggle()/open()/dismiss()〔+Saver，触发点写 state::toggle，禁写 = true〕② 无焦点 PopupProperties(focusable=false)（不抢窗口焦点 / 不收键盘 / 不断焦点链）③ **拦截层**（开着时全屏透明 focusless Popup 接住点按 = 收：二次点锚点 = 收、点外部 = 收，且**不穿透**到底层控件）④ 返回键归属（自注册 BackHandler，宿主不再逐处补）；两形态 = AppPopover(state)（单锚点）/ AppPopover(expanded, onDismiss)（派生状态，多行共用一张菜单）；为什么拦截层不可省 → focusless 窗口收不到 ACTION_OUTSIDE、Popup 的 onDismissRequest 不触发（FocuslessScrimDialog 同款实证），只改取反会「收了又弹」；⚠ content 内必须再嵌独立窗口浮层（DropdownMenu/Popup），行内直挂布局会被拦截层吃点按；机械闸门 = popoverGate；@Stable 状态 + Saver，Preview 无返回键派发者时跳过 BackHandler
-│           │   │   ├── ModelSelectMenu.kt · 公共模型选择菜单，按提供商分组，空列表弹出同规格壳并显示 `EmptyStateHint`「暂无」。AppPopover 管理开合，Material3 Popup 定位按实际窗口宽度水平居中，纵向按锚点翻面。
-│           │   │   ├── MorphOverlayHost.kt · 页面级同窗浮层宿主（挂在每个 NavEntry 的 `NavForegroundDecorator`）：在当前页面顶层画布承接 `MorphPopup`，消除 Android `Popup` 建窗延迟、支持同窗毛玻璃采样，并提供宿主局部坐标换算以防页面转场缩放/平移导致锚点漂移
-│           │   │   ├── LiquidGlassNavSurface.kt · 导航栏与悬浮胶囊液态玻璃封装（`io.github.kyant0:backdrop`）：仅在 `LocalSurfaceEngine.current.isGlass` 时启用折射与高光，供 `HomeBottomBar`、`SegmentTabRow`、`SegmentTabAction` 与 `SettingsFloatingTopBar` 复用
-│           │   │   ├── LiquidGlassLensState.kt · 液态玻璃水滴透镜统一抬落与连续帧拖动控制器（`rememberGlassLensLift` / `rememberGlassDragFollower` / `stepCriticallyDampedSpring`）：按下鼓起、轻点切页滑到目标位再落平；拖动期由不中断的 `withFrameNanos` 临界阻尼弹簧逐帧追目标（`ACTION_MOVE` 只改目标不重启协程，静止自动休眠），供 `SegmentTabRow` 与 `HomeBottomBar` 共用
-│           │   │   ├── MorphPopup.kt      · 通用「触发态 ↔ 展示态」同窗流式形态弹窗（复用 `AppPopoverState` 与 §3.12 契约）：投递到页面级 `MorphOverlayHost`、就绪后从 `0f` 点火临界阻尼弹簧（无超调、亚像素收尾）、触发态与展示态同壳交叉淡化、离开前台（`LocalNavForeground` 转 false）立刻卸载不播回缩、支持 `SurfaceStyle + HazeState` 与 `anchorRectOverride`（无宿主时回退 `Popup`）；已接入聊天顶栏后台中心、会话配置菜单、底部胶囊附件菜单
-│           │   │   ├── MorphPopupMath.kt  · 统一容器变形引擎（`MorphPopup` 与 `HomeZoomPane` 共用）：`ContainerMorphPreset`（Popup / FullScreen 两档临界阻尼弹簧与时长推导）、防越界目标定位、`[0, 1]` 无超调帧几何、`computeMorphContentAlpha`、`PathFillType.EvenOdd` 镂空外阴影与 `drawMorphContainerFrame` / `drawMorphScaledContent` 绘制原语
-│           │   │   ├── Vibration.kt        · 震动反馈工具
-│           │   │   ├── SettingsPage.kt     · 设置页容器（透明悬浮顶栏 + 全出血滚动骨架，内置 imePadding，接入全局三档材质；contentScrollable=false 且 collapsible=true 时通过 `LocalSettingsTabsTopInset` 与真实滚动追踪器联动；collapsible=false 时常驻标题胶囊并避让顶栏）
-│           │   │   ├── TopLevelPage.kt     · Home 家族 4 个顶层页签（主页/桌宠/创作库/设置）统一公共骨架（无返回钮、透传外层背景与 `LocalTopLevelGlassBackdrop`、跟随简洁/进阶双模式与底栏避让）。
-│           │   │   ├── TopLevelFloatingBar.kt · `TopLevelPage` 进阶透明悬浮标题胶囊与自适应右侧操作胶囊。
-│           │   │   ├── SettingsFloatingTopBar.kt · 设置页与页签页共用悬浮透明顶栏（44dp 独立返回圆钮 + 独立交替标题胶囊 + 自适应右侧操作胶囊 + 大标题占位；接入 `LocalSurfaceEngine` 三档材质：纯色 / 质感颗粒描边 / 液态玻璃）
-│           │   │   ├── EmptyStateHint.kt   · 列表空态提示（全项目唯一标准，详见 design/claude/ui-rules.md §3.8）：bodyMedium 灰字（textColors.secondary）居中；`scrollable=true` 走 `CenteredScrollableBox` 支持定高页嵌套滚动推收大标题，`scrollable=false` 用于弹窗与锚定菜单内避免 `SubcomposeLayout` 固有测量冲突。
-│           │   │   ├── GraphPortGestures.kt · 流程图与媒体工作流共用的端口点选和拖线手势。
-│           │   │   ├── SettingsTabsPage.kt · 设置页签骨架：透明悬浮顶栏（保留大标题占位 + 独立返回圆钮 + 交替标题胶囊，接入导航栏玻璃/普通模式）、全出血固定视口翻页器与悬浮分段底栏，顶底共享液态玻璃 backdrop，可设置最大可见项数（默认三项）。
-│           │   │   ├── SettingsTabsPager.kt · 翻页器形态的页签内容分发 + **同步闸 `SwipeTabSync`**（2026-10-27 自骨架文件拆出独立成件守 300 行硬门）：`pagerState` 由骨架持有（= 唯一位置，内容与药丸同读）——本件只做三件事：① 药丸点击（selectedTab 先变）→ animateScrollToPage（先在正位〔currentPage==目标 且 偏移<ε〕则跳过，避免零距离动画白翻滚动状态）；② 拖拽起止〔pagerState.interactionSource 的 Stop/Cancel；气泡拖动经骨架自有 interactionSource 同样记进闸〕→ onDragEnd；③ 落定 consume 掉才回写 selectedTab，药丸点击 invalidate 作废悬挂标记（防 animateScrollToPage 被后一击取消时 isScrollInProgress 回落 + settledPage 抖动的**过路落定**反转点击意图 ⇒ 连点药丸反向弹/页面被拽回）；回写读 rememberUpdatedState；**2026-10-31 起本闸只管语义态、不参与任何动画**（`onProgress` 进度外抛与 `dragging`/`hasPendingDrag` 已删）；契约单测 = SwipeTabSyncTest
-│           │   │   ├── SettingsTabsBottomBar.kt · 底部悬浮分段条布局；透传最大可见项数、位置与拖动，两侧可放操作按钮。
-│           │   │   ├── SettingsLayout.kt   · 设置页与页签页共用底座（`LocalPageLayoutMode`、`LocalSettingsTabsTopInset`、`CollapsibleTitleState`、`SettingsFloatingScaffold`、`SettingsCollapsibleBody`）：统一进阶透明悬浮顶栏、玻璃采样层与上下限大标题折叠。
-│           │   │   ├── SettingsClassicTopBar.kt · 简洁版公共骨架（`SettingsCollapsingTopBar` + `SimpleSettingsPage` + `SimpleSettingsTabsPage`），`LocalPageLayoutMode` 为 `Simple` 时生效，下发 `LocalSettingsTabsTopInset = 0.dp`。
-│           │   │   ├── SegmentTabRow.kt    · 分段页签条（**动态撑开的悬浮药丸**：父给宽度上限内 fillMaxWidth 撑满〔左右屏幕边距归宿主〕；段高 36/容器 44dp 药丸〔corner 22/18 全圆〕+ 投影 3dp + LocalMinimumInteractiveComponentEnforcement=false 关 M3 48dp 触达虚胖；**滑动窗口**〔maxVisible 默认 3：同屏最多 3 段；**窗口起点 = `segmentWindowStartContinuous`（连续量，跟着位置线性走）**，选中停中格、靠边夹紧；段宽等分 ⇒ 平移 = 起点×等距格；标签层自持 Layout 用无界约束测整条（防父 Box 居中导致整体偏移）、格子 requiredWidth 防逐段压缩；不足一窗时与「全部铺开」逐像素一致；可点范围按窗口四舍五入；整条位移随窗口连续量、**无补间**〕；**唯一位置 + elastic 拉伸**（2026-10-31 定稿；旧「整数窗口 + 260ms 补间」「速度形变」「双 spring」全删）〔`position: State<Float>?` = 外部唯一位置（翻页器给 `currentPage+offsetFraction`，药丸**不自持位置**）；null 时组件自持一个位置弹簧（纯点击宿主用）；指示器 = `SegmentTabMath.indicatorSpan`：以线性位置为中心**对称张开**，张开量 `δ(u) = decelerate(u) − u`（中途峰值 一格+41% 格距、到站收回整格），方向 `[-1,1]` 连续混合（`rememberTabDirection`）⇒ 换向不跳；`onPositionDrag` / `onPositionDragEnd` = 位置第二写入口（`Modifier.draggable`：手指位移 ÷ 格距 = 位置增量，**拖滑块语义、向右=前进**，松手 `SegmentTabMath.settlePage` 吸附；null = 不接手势）；文字色单路连续插值；指示器层在下、透明段文字在上、点击无涟漪〕；页签页唯一标准——SettingsTabsPage / 记忆 sheet / 工具详情页脚；与 SegmentedChoiceRow 的 M3 分段按钮是两个家族）
-│           │   │   ├── SegmentTabWindow.kt · 分段页签条**滑动窗口数学**（纯函数，JVM 可测）：segmentVisibleCount = min(总段数, maxVisible)；segmentWindowStart = clamp(selected − (visible−1)/2, 0, count − visible) —— 选中项停中格、靠边夹紧；偶数档取偏左；**2026-10-31 补 `segmentWindowStartContinuous(position, count, visible)`**——同规则连续版，窗口随位置线性移动（废除「整数窗口 + 260ms 补间」：现在字条与指示器同一时钟）
-│           │   │   ├── SegmentTabMath.kt · 分段页签条**位置→形状数学**（纯函数，JVM 可测，2026-10-31 elastic 定稿）：`emphasis(position, index)` = 1−|位置−该格|（夹 0..1，拖动连续变色）；`decelerate(u)` = sin(πu/2)（领先边 ease-out）；`stretchFactor(u)` = `decelerate(u) − u`（0..0.2071，两端归零、中途峰值）；`indicatorSpan(localPos, stridePx, slotPx, direction)` = 以线性位置为中心**对称张开** `[center − 半格 − δ, center + 半格 + δ]`，方向 `[-1,1]` 连续混合 ⇒ 换向不跳。与 Material `ElasticTabIndicatorInterpolator` / Flutter `TabIndicatorAnimation.elastic` 同源；生产与测试调用同一份实现（`TabFollowProgressTest` 11 例）
-│           │   │   ├── SegmentTabCell.kt · 分段页签**单段 + 行进方向**（2026-10-31 自 `SegmentTabRow.kt` 拆出守 300 行门）：`TabCell`〔requiredWidth 等宽格 + 36dp + 点击无涟漪（indication=null）+ 文字色按 `emphasis` 连续 lerp〕；`rememberTabDirection`〔位置差分归一化到 `[-1,1]` 再指数平滑，`DirectionEpsilon` 以下归零 ⇒ 静置不请求下一帧；连续权重让换向经过「张开量回落」而非硬切〕
-│           │   │   ├── PageBackdrop.kt · 渐变或图片背景、图片内容插槽、遮罩和同窗毛玻璃采样。
-│           │   │   ├── SegmentTabAction.kt · 底部药丸两侧动作圆（2026-10-22）：44dp 圆 + surfaceContainerHigh + 3dp 投影；圆内 20dp 图标或转圈（loading）；enabled=false 降透明度；图标钮必带 contentDescription；转圈⇄图标交接走 Crossfade 200ms 交叉渐变（首次组合不补间 ⇒ 开页不闪）；`badgeCount > 0` 时图标右上角叠**无气泡裸数字**（共享件 `CornerCountBadge`：8sp 中心偏移骑缺口、不参与测量，色 = enabled secondary / 否则 disabled）；提供商详情与记忆页共用
-│           │   │   ├── CornerCountBadge.kt · 图标右上角裸数字角标（两次法则上提，SegmentTabAction 获取模型 + 聊天后台中心共用）：`BoxScope` 扩展、8sp Medium、中心偏移 6.5dp 外溢画不参与测量不撑盒、count ≤ 0 不显示、无气泡无底（不套 M3 Badge 容器）
-│           │   │   ├── SectionLabel.kt     · 列表分区组头（titleSmall 主色小标题；预设条目页「已挂载/未挂载」+ 世界书详情「条目」共用；零字符串资源）
-│           │   │   ├── SegmentedChoiceRow.kt · M3 分段式单选和多选行，单选支持初始未选，选中项高亮显示。
-│           │   │   ├── ThinkingLevelSlider.kt · 思考档位滑条（聊天思考弹窗与模型思考配置共用）：原生 M3 Slider 离散吸附（steps = 档数 - 2）+ 下方对齐刻度的档位名标签行（激活 	extColors.link 加粗，空名显「—」，档位 < 2 不渲染）。
-│           │   │   ├── WheelSheet.kt       · 通用「密码锁式」滚轮底部弹层（LazyColumn + SnapFlingBehavior；字号/字重 / 温度 / Top-p 共用，到达即停）
-│           │   │   ├── SheetDetailSection.kt · 详情页分区（小标题 + 右动作 + surfaceBright 圆角卡；**2026-11-05 SheetDetailPage 退役后仍存**——netcapture 请求/响应头分区与会话配置压缩页消费）
-│           │   │   ├── WideCapsule.kt     · 通用宽胶囊及配置项共用的简介、胶囊布局（文本走 `ScrollableSingleLineText` 支持超宽横滑查看路径/镜像名）。
-│           │   │   ├── ScrollableSingleLineText.kt · 单行可横滑文本（公共）：内容未超宽静止零离屏开销，超宽时左右横滑并按可滚侧叠加 DstIn 边缘渐隐；供模型卡、选模型菜单、宽胶囊、只读值行、消息附件文件名、字体文件及浏览器地址消费。
-│           │   │   ├── ValuePill.kt       · 值胶囊（固定高 32dp / 左右 12dp 内衬的圆形小气泡，单行值文字；尺寸 = `Dimens.valuePill*`）——**设置类行尾「当前值」唯一件**（助手模型配置页 + 偏好外观页 + 全局配置页三处同件同尺寸；两处私有副本已并）
-│           │   │   ├── BindingBubble.kt · 独立绑定卡和组内绑定行，支持宽胶囊及可选副标题。
-│           │   │   ├── ConfigurationBinding.kt · 四层绑定页共用分区、资源标题与副标题，以及统一资源选择行（`rememberConfigurationBindingPicker` / `rememberConfigurationModelBinding`）。
-│           │   │   ├── SingleOptionPickerDialog.kt · 共用的单选与多选选项弹层，空列表统一以 `EmptyStateHint` 显示「暂无」。
-│           │   │   ├── CompressWheels.kt     · 上下文压缩两把滚轮（触发/保留比例）的档位表与换算。
-│           │   │   ├── ProfileFormFields.kt · 提供商配置的连接分组卡、模板请求路径与短值选择行（文本输入直接走公共 EditorTextField）。
-│           │   │   ├── EditorFields.kt     · 编辑表单三件套（输入行/开关行/只读下拉；editorFieldColors 透明底 + 聚焦描边/label/光标 = primary / **失焦·失能描边 = outline 槽**〔真·M3 出厂同款；旧 outlineVariant 浅一档在 Claude 主题下与弹窗底近同色不可见，2026-10-21 修正〕；editorSwitchColors 开关 M3 默认配色 App 一款；EditorTextField = 全项目单行/多行输入唯一入口（label 可空 / minLines / maxLines / labelStyle / textStyle / visualTransformation / isError / supportingText，**两分支同口径**；⚠ 单行分支必须 singleLine=true（防软换行不可见 + 回车插 \n 两坑）；多行委托 CursorFollowTextField；**visualTransformation 仅单行分支**〔多行走 OutlinedTextField(state=) 重载无此参数〕；各编辑器页共用）
-│           │   │   ├── CompactTextField.kt · 紧凑输入框（BasicTextField + 小圆角底盒，36dp 高 / 8dp 圆角 / 左右 10dp 内衬〔Dimens.compactField*〕，空值显灰色斜体占位、持焦 primary 描边 + bringIntoView 滚入视野；**表格化多框一行**场景专用，与 EditorTextField 明确分家；模型编辑页「思考字段」档位行使用，行高 ~52dp）
-│           │   │   ├── CursorFollowTextField.kt · 光标跟随输入框（全项目多行输入标准组件：TextFieldState、min~max 行生长 + 到顶框内滚 + 双向光标跟随 + 键盘 inset 变化向外层可滚祖先发 bringIntoView 顶起请求；效应分置 CursorFieldTextSync/CursorFieldImeLift/CursorFieldFollow 三子件；**colors 默认 = editorFieldColors 统一槽**〔2026-10-21 归一，旧裸出厂与统一槽两档口径曾并存〕；**仅 EditorTextField 多行分支调用，禁止业务侧直调**；圆角统一 editorFieldCorner）
-│           │   │   ├── AppSnackbar.kt · 提示条宿主、三层叠放、动效与无障碍计时
-│           │   │   ├── AppSnackbarContent.kt · 红绿提示条正文、详情折叠和关闭动作
-│           │   │   ├── AppSnackbarPreviews.kt · 单条、三层堆叠及详情收起与展开预览
-│           │   │   ├── AppSnackbarState.kt · 提示语义、FIFO 队列、条目寻址和可暂停计时
-│           │   │   ├── ShimmerBox.kt      · 微光占位块（行业骨架屏样式，自绘 infiniteTransition 不引第三方库：surfaceContainerHighest 灰底 + 白色高光带 1.4s 循环斜扫；尺寸由调用方 modifier 决定；Markdown 图片块加载中占位用，附件图/头像按需再接）
-│           │   │   ├── LoadableContent.kt · 首帧加载骨架占位底座（基于 `ShimmerBox`：`LoadableListContent` 三态收口 `!loaded` 骨架 / `loaded && isEmpty`「暂无」/ 内容，`EntityCardSkeletonList` 与 `EntityCard` 同构圆角内边距，`CardGroupSkeleton` 与 `CardGroup` 同构分组圆角；供全仓 12 个 feature 列表与配置页共用）
-│           │   │   ├── ColdStartGate.kt   · 冷启动首内容帧就绪回调 `LocalColdStartReady`，配合 `MainActivity` `SplashScreen.setKeepOnScreenCondition` 消除冷启动前 1–2 帧空白一闪。
-│           │   │   └── ShortDoubleTapGestureLayer.kt · 胶囊共用手势层：专用 `awaitEachGesture` 三态机（0~270ms 双击窗口消除 40ms 盲区、第二下落下即触发不回退单击、320ms 长按起止、1.5x touchSlop 首击容差、按下内层 0.94x 即时缩放反馈不污染锚点矩形）
-│           │   └── icon/           · 图标（自绘 ImageVector）
-│           │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；命名 `页面_作用`，新增图标 = 加一个 Ic_ 文件 + 此处加一行）
-│           │       └── imagevector/    · 图标原料（81 个 internal，以目录为准）
-│           │           ├── IcAdd.kt               · 新增（加号）
-│           │           ├── Ic_Agent.kt           · 通用·Agent / 自动化 / 子代理（齿轮双节点，fill；2026-11-11 换源 design/SVG/automation.svg〔原 agent.svg 双环交叠退役〕——**内容包围盒归一化**：bbox (1.98,3.00)-(22.04,21.00)、中心 (12.0075,12)、最长边 20.06 ⇒ group 等比 0.89724 + pivot(12.0075,12) + 平移 (−0.0075,0) ⇒ 内容最长边 18、中心 (12,12)，源 viewBox「0 0 24 24」不实，见 ui-rules §3.6 铁律 6；消费 = 设置「自动化」入口 / 聊天后台中心「子代理」行 / EventTriggerCard SUBAGENT 源）
-│           │           ├── Ic_Assistant_CharacterCard.kt · 助手详情·角色卡（人像+文本行卡片，fill；源 Material Symbols 960 空间换算）
-│           │           ├── Ic_Assistant_TavernBinding.kt · 助手详情·Tavern 绑定（圆角方框+中心圆环+顶部圆点 link，fill；源 design/SVG/link.svg，Material Symbols 960 空间换算）
-│           │           ├── Ic_Back.kt             · 返回
-│           │           ├── Ic_Chat_CopyOutline.kt · 聊天·复制（描边）
-│           │           ├── Ic_Chat_Duration.kt    · 聊天·耗时
-│           │           ├── Ic_Chat_Edit.kt        · 聊天·编辑消息（方框+铅笔）
-│           │           ├── Ic_Chat_Expand.kt      · 聊天·展开（四角全屏框，描边；富内容快照卡「展开钮」= 激活层无障碍主入口）
-│           │           ├── Ic_Browser_Minimize.kt · 浏览器窗口最小化
-│           │           ├── Ic_Browser_Restore.kt · 浏览器窗口还原
-│           │           ├── Ic_Open_External.kt   · 打开·外部（开放方框 + 右上斜出箭头，描边 1.5；源 design/SVG/share.svg——包围盒 (3,3)-(21,21) 天然居中 (12,12)/最长边 18，源坐标直落 24 栅格；B 类富内容激活层「用其他应用打开」钮，2026-10-28 换图）
-│           │           ├── Ic_Refresh.kt         · 刷新（Material Symbols refresh filled 路径；富内容激活层刷新钮，2026-10-11）
-│           │           ├── Ic_Save.kt            · 通用·保存（软盘；fill，源 design/SVG/save.svg Material Symbols 960 空间；提供商配置页底部右圆，2026-10-22）
-│           │           ├── Ic_Chat_More.kt        · 聊天·更多（横排三点）
-│           │           ├── Ic_Chat_Menu.kt        · 聊天·菜单（侧边栏）
-│           │           ├── Ic_Chat_New.kt         · 聊天·新建会话（环形箭头 + 中心加号，描边 1.5；源 design/SVG/new-session.svg 原坐标落 24 栅格）
-│           │           ├── Ic_Chat_Task.kt        · 聊天·后台中心（三层堆叠，填充形；源 design/SVG/task.svg 原坐标落 24 栅格，顶层菱形靠绕向成孔）
-│           │           ├── Ic_Chat_Retry.kt       · 聊天·重试
-│           │           ├── Ic_Chat_ScrollToBottom.kt · 聊天·回到底部（下箭头，Material arrow_downward；回底 FAB）
-│           │           ├── Ic_Chat_Send.kt        · 聊天·发送
-│           │           ├── Ic_Chat_Stop.kt        · 聊天·停止（圆角方框，圆角半径 2/24 视口，SVG 风格 arcTo 真圆弧）
-│           │           ├── Ic_Chat_Gauge.kt       · 聊天·表盘（统计栏块 1「req + tok/s」；源 design/SVG/统计1.svg ×1.5 换算 16→24，表盘弧/指针 stroke + 中心点 fill）
-│           │           ├── Ic_Chat_Permission.kt  · 聊天权限盾牌（源 design/SVG/quanxian.svg，按内容边界等比归一化）。
-│           │           ├── Ic_Chat_Text.kt        · 聊天·文本（气泡+两行）
-│           │           ├── Ic_Model_Thinking.kt   · 模型·思考（深度思考/Reasoning）
-│           │           ├── Ic_Model_Test.kt       · 模型·测试（波形/脉冲；fill，源 design/SVG/model-test.svg Material Symbols 960 空间；提供商配置页测连接，2026-10-22）
-│           │           ├── Ic_Model_Get.kt        · 模型·获取（带缺口对号圆，fill；源 design/SVG/modelget.svg Material Symbols 960 空间；圆环右上角留缺口给数字角标让位；提供商模型页获取圆，2026-10-27）
-│           │           ├── Ic_Model_TagArrow.kt   · 模型标签·模态指向右箭（轻量 chevron，fill；源 design/SVG/right.svg〔Material Symbols chevron_right〕960 画布缩至 24 原比例不放大）
-│           │           ├── Ic_Chevron_Right.kt    · 右箭头
-│           │           ├── Ic_Close.kt            · 关闭
-│           │           ├── Ic_Composer_Camera.kt   · 输入区·拍照
-│           │           ├── Ic_Composer_File.kt     · 输入区·文件
-│           │           ├── Ic_Composer_Image.kt    · 输入区·图库
-│           │           ├── Ic_Datamanage_Export.kt · 数据管理·导出（箭头离开托盘；源 design/SVG/daochu.svg，Material Symbols 960 → 24 画布；导入和导出页「导出备份」）
-│           │           ├── Ic_Datamanage_Import.kt · 数据管理·导入（箭头进入托盘；源 design/SVG/daoru.svg，Material Symbols 960 → 24 画布；导入和导出页「导入恢复」）
-│           │           ├── Ic_Home_Generation.kt · 底部导航创作库入口的叠片播放图标。
-│           │           ├── Ic_Home_Pets.kt · 桌宠空心爪印，4 枚独立圆趾与掌垫中心线均匀描边（24×24）。
-│           │           ├── Ic_Home_Tab.kt    · 主页·底部导航（房子线稿：尖顶屋顶 + 两侧墙体 + 中间门下凹；⚠ 渲染为空心环非实心块——两条子路径绕向相反（鞋带和 +456/−198），NonZero 填充把内轮廓减掉 ⇒ 墙/顶带均匀 2 单位厚，与右槽设置齿轮 strokeLineWidth=2f 同一档线稿；第三条子路径是 Symbols 惯有零长光学中心标记，照抄不删，同 Ic_Chat_Text）
-│           │           ├── Ic_More_Vertical.kt    · 更多（竖三点）
-│           │           ├── Ic_Clean.kt            · 通用·清理（扫帚，EvenOdd 单路径；网络请求页「清空」与系统日志页「清理」两处消费，调用点均 tint primary + Modifier.size(Dimens.iconMedium)）
-│           │           ├── Ic_Export.kt           · 通用·导出文件（自绘落盘托盘：向下箭头 + 底部浅 U 形托盘，2dp 圆头线框，与 Ic_Workenv_Import 镜像成套；助手/预设/世界书/正则导出动作 + AppIcons.Export）
-│           │           ├── Ic_Layout.kt            · 布局（方框 + 左栏满高 + 右上下两块，实心单 path 四子路径；源 design/SVG/layout.svg，viewBox 0 -960 960 960 经 svg_to_path.py 转换；AppIcons.Layout 唯一入口，消费方 = 偏好设置首页「布局」入口）
-│           │           ├── Ic_History.kt           · 历史记录图标，聊天事件和会话操作共用。
-│           │           ├── Ic_Netcapture_Export.kt · 网络请求·导出请求体（下载入盘箭头；详情弹层右上导出按钮，tint primary）
-│           │           ├── Ic_Provider_Drag.kt    · 提供商·拖拽（六点）
-│           │           ├── Ic_Search.kt           · 搜索
-│           │           ├── Ic_Settings_Assistant.kt  · 设置·助手
-│           │           ├── Ic_Settings_Check.kt      · 设置·勾选
-│           │           ├── Ic_Settings_ContextCompress.kt · 上下文压缩公共图标（三条逐行缩短的左对齐圆头线）。
-│           │           ├── Ic_Settings_DataUsage.kt  · 设置·数据详情（饼图）
-│           │           ├── Ic_Settings_MediaRelay.kt · 设置·媒体中转（相框与向右传输的箭头）。
-│           │           ├── Ic_Settings_Server.kt · 设置·服务器节点（双层服务器机架描边图标，与媒体中转彻底分家）。
-│           │           ├── Ic_Settings_Delete.kt     · 设置·删除（垃圾桶轮廓 delete outline；源 design/SVG/删除.svg Material Symbols 960 空间换算 ÷40，四子路径单 Path nonZero 环绕镂空）
-│           │           ├── Ic_Settings_Edit.kt       · 设置·编辑
-│           │           ├── Ic_Settings_Feature.kt    · 设置·功能
-│           │           ├── Ic_Settings_Developer.kt · 设置·调试（开发者窗口+三格区块，fill；源 design/SVG/developer_tiaoshi.svg〔Material Symbols 960 栅格 + group 平移〕；偏好首页「调试」入口专用）
-│           │           ├── Ic_Settings_Knowledge.kt  · 设置·知识库（三层数据库圆柱 database，fill；源 design/SVG/rag.svg Material Symbols 960 空间换算（÷40、y+24）；功能配置分区入口（MCP 下方）+ AppIcons.Settings_Knowledge）
-│           │           ├── Ic_Settings_Logcat.kt     · 设置·LogCat（系统日志抓取，功能调试分区入口）
-│           │           ├── Ic_Settings_Mcp.kt        · 设置·MCP
-│           │           ├── Ic_Settings_Mcp_Outline.kt · 设置·MCP（描边，服务器未连接态）
-│           │           ├── Ic_Settings_Memory.kt    · 设置·记忆（cookie 曲奇 fill；源 design/SVG/cookie.svg〔24 栅格 + 铁律 6 包围盒归一化 group：scale 0.89910 / 平移 (-0.0017, 0.01)〕，语义类比 = 本地缓存〔有长短期、可增删改查〕；设置功能配置入口 + 助手详情 + 聊天配置区三处共用，AppIcons.Settings_Memory）
-│           │           ├── Ic_Settings_Skill.kt    · 设置·技能（skill M6：四角闪星双星 fill 自绘——主星中心 (10.5,13.5) + 右上伴星 (17.8,6.2)，喻「按需点亮的能力包」；设置功能配置入口〔知识库下方、记忆上方〕+ AppIcons.Settings_Skill）
-│           │           ├── Ic_Settings_Model.kt      · 设置·模型
-│           │           ├── Ic_Settings_Voice.kt      · 听/语音（喇叭 + 两道声波，**描边稿**：fill=null + stroke-width 2 + 圆头圆角，源 design/SVG/speech2.svg〔24 栅格，Heroicons 风格；a 圆弧交 addPathNodes 直解〕；按铁律 6 **描边稿口径（几何包围盒，不含描边半宽）**归一化 group——几何 bbox 19.5、中心 (12,12) 本就居中 ⇒ scale 0.92308 无平移，落墨 19.85×17.89 / 线宽 1.846；⚠ 不可改回 fill 填充；ASR/TTS 共用，设置功能配置入口 + 聊天听按钮 + 输入胶囊语音区，AppIcons.Settings_Voice）
-│           │           ├── Ic_Settings_Moon.kt       · 设置·月亮（深色）
-│           │           ├── Ic_Settings_Netcapture.kt · 设置·网络捕获（网络请求抓包，功能调试分区入口）
-│           │           ├── Ic_Settings_Config.kt     · 全局配置（设计源 design/SVG/config.svg，单 path + EvenOdd；内容包围盒归一化 group 0.360458 + pivot(28.557,27.147) + 平移(-16.557,-15.147) ⇒ 中心 (12,12)、最长边 18；设置通用气泡「全局配置」入口）
-│           │           ├── Ic_Settings_Preference.kt · 设置·偏好
-│           │           ├── Ic_Settings_Preset.kt     · 设置·预设（方框+铅笔 edit_square，填充；源 design/SVG/预设.svg；服务配置入口；助手详情 Tavern 绑定用 Ic_Assistant_TavernBinding）
-│           │           ├── Ic_Settings_Regex.kt      · 设置·正则表达式（eco 叶子+叶脉，填充；源 design/SVG/正则.svg；服务配置入口 + 助手详情复用）
-│           │           ├── Ic_Settings_Render.kt     · 设置·渲染
-│           │           ├── Ic_Settings_Sun.kt        · 设置·太阳（浅色）
-│           │           ├── Ic_Settings_Theme.kt      · 设置·主题
-│           │           ├── Ic_Settings_Tools.kt       · 设置·本地工具
-│           │           ├── Ic_Settings_Ui.kt         · 设置·界面
-│           │           ├── Ic_Settings_WorkEnv.kt    · 设置·工作环境（容器立方体，24×24 线性风格；功能配置分区入口 + 工具集工作环境 + AppIcons.Settings_WorkEnv）
-│           │           ├── Ic_Settings_WorldBook.kt  · 设置·世界书（摊开的书，描边；服务配置入口 + 助手详情复用）
-│           │           ├── Ic_Time_Moon.kt           · 时间卡·月亮（实心新月双弧 + 右上四角 sparkle；源 design/demo/time.html 主卡片滑块图标，0.68 倍中心缩放烘焙进坐标；抽屉昼夜时钟卡夜滑块 + AppIcons.Time_Moon）
-│           │           ├── Ic_Time_Sun.kt            · 时间卡·太阳（实心圆 r4.5 + 8 根圆头光芒描边 1.7；源 design/demo/time.html 主卡片滑块图标；抽屉昼夜时钟卡日滑块 + AppIcons.Time_Sun）
-│           │           ├── Ic_Tool_Browser.kt        · 工具·浏览器（地球经纬线，24×24 线性风格；AppIcons.Tool_Browser）
-│           │           ├── Ic_Tool_Device.kt         · 工具·设备控制（手机设备轮廓，24×24 线性风格；AppIcons.Tool_Device）
-│           │           ├── Ic_Tool_Goal.kt           · 工具·长期目标（同心靶心，24×24 线性风格；AppIcons.Tool_Goal）
-│           │           ├── Ic_Tool_Google.kt         · 工具·谷歌搜索（字母 G 线性轮廓，24×24 线性风格；AppIcons.Tool_Google）
-│           │           ├── Ic_Tool_Hanime.kt         · 工具·Hanime1（胶片双格与播放三角，24×24 线性风格；AppIcons.Tool_Hanime）
-│           │           ├── Ic_Tool_Moegirl.kt        · 工具·萌娘百科（百科书本，24×24 线性风格；AppIcons.Tool_Moegirl）
-│           │           ├── Ic_Tool_Schedule.kt       · 工具·定时任务（时钟圆盘与指针，24×24 线性风格；AppIcons.Tool_Schedule）
-│           │           ├── Ic_Tool_Todo.kt           · 工具·待办清单（勾选与条目线，24×24 线性风格；AppIcons.Tool_Todo）
-│           │           ├── Ic_Tool_Vercel.kt         · 工具·Vercel AI Gateway（等腰三角线性图标，24×24 线性风格；AppIcons.Tool_Vercel）
-│           │           ├── Ic_Tool_Video.kt          · 工具·视频生成（圆角播放框，24×24 线性风格；AppIcons.Tool_Video）
-│           │           ├── Ic_Tool_WebGrab.kt        · 工具·网页抓取（网页框与提取箭头，24×24 线性风格；AppIcons.Tool_WebGrab）
-│           │           ├── Ic_Settings_Flow.kt       · 设置·流程图（#65 M0：上节点 + 分叉连线 + 双下节点，stroke 1.5 圆头自绘〔PathBuilder.roundedRect 私有扩展〕；设置›功能配置›流程图入口 + 聊天配置区「执行模式」tile + AppIcons.Settings_Flow）
-│           │           ├── Ic_Workenv_Folder.kt      · 工作环境·目录条目（Material folder 实心；源 design/SVG/workenv_folder.svg；FilesTab 条目行 leading + AppIcons.Workenv_Folder）
-│           │           ├── Ic_Workenv_File.kt        · 工作环境·文件条目（Material description 页轮廓 + 两行文字镂空 + 折角；源 design/SVG/workenv_file.svg；FilesTab 条目行 leading）
-│           │           ├── Ic_Workenv_Import.kt      · 工作环境·导入文件（自绘上传托盘：向上箭头 + 底部浅 U 形托盘，2dp 圆头线框；工作区文件页顶栏右上角导入入口 + AppIcons.Workenv_Import）
-│           │           ├── Ic_Workenv_Info.kt       · 工作环境·详情
-│           │           └── Ic_Workenv_Shell.kt       · 工作环境·Shell
-│           ├── res/drawable-nodpi/bg_noise_soft.png · 128×128 灰度高斯噪点平铺贴图（μ=128 softlight 中性、σ≈18，Python+Pillow 生成 seed 固定）——MineSolid 风格磨砂颗粒的唯一纹理源，模块自有 res 规矩见 design/claude/ops.md §1.1
-│           ├── res/font/jetbrains_mono.ttf · 等宽代码字体（预设「等宽」字体组英文槽）
-│           ├── res/values/configuration_bindings.xml · 各配置层共用的绑定分区、行标题和用途说明。
-│           └── res/values/strings.xml · 公共组件文案。
-│       ├── src/test/java/com/mine/mio/core/designsystem/theme/
-│       │   ├── CustomTextFontsTest.kt · 自定义字体组单槽、双槽、缺字和空字形的选字回归。
-│       │   ├── TextColorsTest.kt · 文字角色派生契约 5 例（纯 JVM）：Brand/Claude 明暗四套映射直通 · tertiary 高对比原值直通/低对比钳 ≥3:1 · disabled=onSurface@38%（alpha 按 Color 8bit 量化容差 1/255）
-│       │   ├── ColorSchemeArgbTest.kt · 48 槽历史顺序、alpha 与双向转换回归。
-│       │   └── style/
-│       │       ├── SurfaceSpecPackTest.kt · 材质两内置包契约 7 例（纯 JVM）：13 槽全在册 · 玻璃包块面 16/输入框 12 + 发丝零投影 · 颗粒包混色底+Grain · 同配槽跨包一致（snackbar/底栏/弹窗外壳）· 底栏实底不调和 · snackbar 语义双槽 · 选择器翻包
-│       │       ├── BackdropTest.kt · Backdrop 作用域契约 4 例（纯 JVM）：无背景降颗粒 · 页面 depth0 可采 · 嵌套一层 depth1 可采（侧边栏条目场景）· 深度超预算 depth2/3 降颗粒（D16）
-│       │       ├── GradientEndpointsTest.kt · 渐变端点数学 4 例（纯 JVM）：0° 左→右 · 90° 上→下 · 180° 右→左 · 45° 对角中心对称
-│       │       ├── ImageCoverTest.kt · 图片覆盖铺法数学 3 例（纯 JVM）：宽图高度撑满水平居中 · 高图宽度撑满垂直居中 · 等比零偏移
-│       │       └── SurfaceEnginePackTest.kt · 引擎解析契约 2 例（纯 JVM）：specFor 按玻璃闸索引内置包 · 全槽位一致索引（无配置层，Spec 只来自内置包）
-│       ├── src/test/resources/font-fixtures/LatinSlotFixture.ttf · 选字测试用 TrueType 字形样本。
-│       ├── src/test/resources/font-fixtures/CjkSlotFixture.otf · 选字测试用 OpenType 字形样本。
-│       ├── src/test/java/com/mine/mio/core/designsystem/component/
-│       │   ├── AppSnackbarStateTest.kt · 堆叠上限、队列补位、定向关闭和红绿计时契约
-│       │   ├── EntityCardColorTest.kt · 选中列表卡 Oklab 明度偏移 ±4% 与边界钳制单测
-│       │   ├── SvgSilhouetteTest.kt · 剪影判定单测 7 例（JUnit5）：currentColor/无 fill 判剪影 · 写死黑白灰单色仍判剪影（#000 与 black 同色不裂两种）· 写死品牌色（粉/gold/rgb 彩色）不判剪影 · 真彩多色不判 · 黑白双色保守判真彩 · fill-opacity/stroke-width/fill-rule 不误当颜色 · 渐变看 stop-color、none/transparent 跳过
-│       │   ├── BrandIconResolverTest.kt · 提供商图标匹配/主题变体单测 8 例：`N`/`AI` 不命中 · 精确 slug · 腾讯云/腾讯云混元别名 · OpenAI Compatible/Claude/阿里云/百度别名 · 未知自由文本回退 null · `-on-light/-on-dark/-color-light` 解析同 slug · 主题变体优先/base 回退
-│       │   ├── ModelIconMatchTest.kt · 模型图标匹配单测 11 例：归一化（剥多级 `/` 前缀 / 截到首个非字母数字 / 小写 / 中文起点空串 / hybrid 不截断）+ 别名表（混元四别名 hy3·hy4·hunyuan·tencent / GPT 只认 gpt 且 o3 不命中 / agnes·agnesai 同图标 / qwen 版本族 qwen3·qwen4）/ 基名 1:1（glm/muse/nemotron/ling/longcat/llama/qwen/gemma）/ 未登记不误命（hybrid/o3/gemini3/空串）/ 端到端（zai-org/GLM-5.3-Flash→glm、多级前缀、gpt-4o、deepseek-chat、hy3/hy4、muse-1.5、nemotron-3.5、ling-3.1、qwen3/qwen3.5/qwen 3.6/qwen3.7/qwen3.8/qwen4；hy-3 剥成 hy 不命中，规则后果如实钉死）
-│       │   ├── SegmentTabWindowTest.kt · 分段页签条滑动窗口契约 5 例（纯函数）：不足一窗恒 0 / 十段三档整表（1→[1,2,3] … 10→[8,9,10]）/ 奇偶档均偏左 / 单档与非法入参 / 全组合窗口起点永不越界
-│       │   ├── SwipeTabSyncTest.kt · 翻页器 ⇄ 页签同步闸契约 5 例（纯逻辑）：程序化翻页的落定不回写（点击意图不被反转）/ 手势落定回写一次且只一次 / 点击作废此前悬挂的手势标记 / 作废之后的新手势照常回写 / 连击多次点击全程零回写
-│       │   ├── ModelSelectMenuLayoutTest.kt · 模型锚定菜单与单选弹窗布局冒烟（Robolectric / JVM，3 例）：展开布局与提供商分段、空模型列表弹出非零尺寸并显示「暂无」、单选弹窗空列表默认显示「暂无」；钉住菜单列表不得使用 `LazyColumn` 等 SubcomposeLayout 的回归契约。
-│       │   ├── MorphPopupMathTest.kt · `MorphPopup` 纯几何单测：目标矩形避让、键盘扣除、`[0, 1]` 无超调边界与底部胶囊全屏变形
-│       │   ├── MorphPopupTest.kt · `MorphPopup` 同窗浮层生命周期测试（Robolectric / JVM）：页面切离前台（`LocalNavForeground` 转 false）时立即卸载浮层并收口展开态
-│       │   ├── ShortDoubleTapGestureLayerTest.kt · 胶囊三态手势回归测试（Robolectric / JVM，5 例）：极快双击（15ms 间隔）、常规双击（200ms）、第二下带滑动、单击、长按起止
-│       │   ├── LiquidGlassLensStateTest.kt · 液态玻璃水滴透镜抬落与 120Hz 连续拖动回归测试（Robolectric / JVM，2 例）：轻点切页保持鼓起滑完路程、8ms 高频连续更新目标时滑块持续前进绝不冻结且松手落平
-│       │   ├── SettingsScrollLayoutTest.kt · 进阶公共骨架上下限滚动与大标题折叠回归测试（Robolectric / JVM，4 例）：折叠状态机边界、短单页/短页签页/空态页上滑收起大标题与下拉还原
-│       │   ├── SettingsTabsFocusClearLayoutTest.kt · SettingsTabsPage 点击页签与手势横滑切页清焦点回归测试（Robolectric / NATIVE，2 例）
-│       │   ├── TextFieldInteractionTest.kt · 单行/多行公共输入框交互回归测试（Robolectric / JVM，5 例）：单行横滑获焦保视口、密码掩码同步、CompactTextField 同步、多行框外层裁剪与列表出屏保选区
-│       │   └── ScrollableSingleLineTextTest.kt · 单行可横滑文本集成回归测试（Robolectric / NATIVE，2 例）：ModelCard 超宽横滑不误触点击且轻点正常选中、WideCapsule 与 ReadOnlyFieldRow 超长路径不挤扁标签
-│       └── src/androidTest/java/com/mine/mio/core/designsystem/component/
-│           └── SharedComponentsSmokeTest.kt · 共享件渲染冒烟 6 例（JUnit4）：EntityCard 渲染与「更多」不穿透 onClick · ModelCard · ModelSelectMenu **同名提供商不合并成组**（重名回归钉，2026-11-11 随组件统一自 ModelSelectSheet 版平移——计数「OpenAI」段头 = 2）· CursorFollowTextField snapshotFlow 上报 · EntityOptionRow 名称渲染与整行点击回调；口径 = 假状态渲染不崩 + 关键节点在，不测像素（视觉归 @Preview）
+│   │       │   │   ├── ModelMetaLabel.kt   · 模型元数据中文标签（modelTypeLabel 类型 + modalityLabel 模态，多处消费公共件）
+│   │       │   │   ├── ModelCapsule.kt · 模型宽胶囊，显示品牌图标与名称，未选择时显示占位图标和文案。品牌匹配可使用模型 wireId，点击由外层承载。
+│   │       │   │   ├── ModelCard.kt        · 模型行卡（单列通栏：EntityIcon 32 + 名称 titleMedium 单行省略 + ModelSubtitleText 副标文字行〔类型中文名；仅 CHAT 追加「 · 文本、图像」输入模态，bodySmall 次色〕 + 可选行尾「更多」三点按钮〔onOpenSettings 非空才渲染：More_Vertical 24dp（EntityCard 行尾同款）、热区=按钮本身、子级 clickable 不连带整卡点击；提供商列表接编辑表单，挑选器/选择器传 null 无按钮〕；横内边距/图标间距走 EntityCard 标准（16/12），竖内边距 12 / 名称→副标 2；已添加模型 / 自动获取 / 模型选择器共用，selected = primaryContainer 高亮不打勾；交互 = M3 标准 combinedClickable〔单击抬手即生效 + 同帧涟漪，onLongClick 传 null 即无长按：提供商列表删除 / 选择器取消选择〕——**禁止改回双击手势层**，理由见 ShortDoubleTapGestureLayer 红线）
+│   │       │   │   ├── AppPopover.kt      · **锚点浮层唯一收口件（2026-11-13 全局立法，规则 → ui-rules.md §3.12）**：一个 AppPopover 同时给四件事——① 开合语义 AppPopoverState.toggle()/open()/dismiss()〔+Saver，触发点写 state::toggle，禁写 = true〕② 无焦点 PopupProperties(focusable=false)（不抢窗口焦点 / 不收键盘 / 不断焦点链）③ **拦截层**（开着时全屏透明 focusless Popup 接住点按 = 收：二次点锚点 = 收、点外部 = 收，且**不穿透**到底层控件）④ 返回键归属（自注册 BackHandler，宿主不再逐处补）；两形态 = AppPopover(state)（单锚点）/ AppPopover(expanded, onDismiss)（派生状态，多行共用一张菜单）；为什么拦截层不可省 → focusless 窗口收不到 ACTION_OUTSIDE、Popup 的 onDismissRequest 不触发（FocuslessScrimDialog 同款实证），只改取反会「收了又弹」；⚠ content 内必须再嵌独立窗口浮层（DropdownMenu/Popup），行内直挂布局会被拦截层吃点按；机械闸门 = popoverGate；@Stable 状态 + Saver，Preview 无返回键派发者时跳过 BackHandler
+│   │       │   │   ├── ModelSelectMenu.kt · 公共模型选择菜单，按提供商分组，空列表弹出同规格壳并显示 `EmptyStateHint`「暂无」。AppPopover 管理开合，Material3 Popup 定位按实际窗口宽度水平居中，纵向按锚点翻面。
+│   │       │   │   ├── MorphOverlayHost.kt · 页面级同窗浮层宿主（挂在每个 NavEntry 的 `NavForegroundDecorator`）：在当前页面顶层画布承接 `MorphPopup`，消除 Android `Popup` 建窗延迟、支持同窗毛玻璃采样，并提供宿主局部坐标换算以防页面转场缩放/平移导致锚点漂移
+│   │       │   │   ├── LiquidGlassNavSurface.kt · 导航栏与悬浮胶囊液态玻璃封装（`io.github.kyant0:backdrop`）：仅在 `LocalSurfaceEngine.current.isGlass` 时启用折射与高光，供 `HomeBottomBar`、`SegmentTabRow`、`SegmentTabAction` 与 `SettingsFloatingTopBar` 复用
+│   │       │   │   ├── LiquidGlassLensState.kt · 液态玻璃水滴透镜统一抬落与连续帧拖动控制器（`rememberGlassLensLift` / `rememberGlassDragFollower` / `stepCriticallyDampedSpring`）：按下鼓起、轻点切页滑到目标位再落平；拖动期由不中断的 `withFrameNanos` 临界阻尼弹簧逐帧追目标（`ACTION_MOVE` 只改目标不重启协程，静止自动休眠），供 `SegmentTabRow` 与 `HomeBottomBar` 共用
+│   │       │   │   ├── MorphPopup.kt      · 通用「触发态 ↔ 展示态」同窗流式形态弹窗（复用 `AppPopoverState` 与 §3.12 契约）：投递到页面级 `MorphOverlayHost`、就绪后从 `0f` 点火临界阻尼弹簧（无超调、亚像素收尾）、触发态与展示态同壳交叉淡化、离开前台（`LocalNavForeground` 转 false）立刻卸载不播回缩、支持 `SurfaceStyle + HazeState` 与 `anchorRectOverride`（无宿主时回退 `Popup`）；已接入聊天顶栏后台中心、会话配置菜单、底部胶囊附件菜单
+│   │       │   │   ├── MorphPopupMath.kt  · 统一容器变形引擎（`MorphPopup` 与 `HomeZoomPane` 共用）：`ContainerMorphPreset`（Popup / FullScreen 两档临界阻尼弹簧与时长推导）、防越界目标定位、`[0, 1]` 无超调帧几何、`computeMorphContentAlpha`、`PathFillType.EvenOdd` 镂空外阴影与 `drawMorphContainerFrame` / `drawMorphScaledContent` 绘制原语
+│   │       │   │   ├── Vibration.kt        · 震动反馈工具
+│   │       │   │   ├── SettingsPage.kt     · 设置页容器（透明悬浮顶栏 + 全出血滚动骨架，内置 imePadding，接入全局三档材质；contentScrollable=false 且 collapsible=true 时通过 `LocalSettingsTabsTopInset` 与真实滚动追踪器联动；collapsible=false 时常驻标题胶囊并避让顶栏）
+│   │       │   │   ├── TopLevelPage.kt     · Home 家族 4 个顶层页签（主页/桌宠/创作库/设置）统一公共骨架（无返回钮、透传外层背景与 `LocalTopLevelGlassBackdrop`、跟随简洁/进阶双模式与底栏避让）。
+│   │       │   │   ├── TopLevelFloatingBar.kt · `TopLevelPage` 进阶透明悬浮标题胶囊与自适应右侧操作胶囊。
+│   │       │   │   ├── SettingsFloatingTopBar.kt · 设置页与页签页共用悬浮透明顶栏（44dp 独立返回圆钮 + 独立交替标题胶囊 + 自适应右侧操作胶囊 + 大标题占位；接入 `LocalSurfaceEngine` 三档材质：纯色 / 质感颗粒描边 / 液态玻璃）
+│   │       │   │   ├── EmptyStateHint.kt   · 列表空态提示（全项目唯一标准，详见 design/claude/ui-rules.md §3.8）：bodyMedium 灰字（textColors.secondary）居中；`scrollable=true` 走 `CenteredScrollableBox` 支持定高页嵌套滚动推收大标题，`scrollable=false` 用于弹窗与锚定菜单内避免 `SubcomposeLayout` 固有测量冲突。
+│   │       │   │   ├── GraphPortGestures.kt · 流程图与媒体工作流共用的端口点选和拖线手势。
+│   │       │   │   ├── SettingsTabsPage.kt · 设置页签骨架：透明悬浮顶栏（保留大标题占位 + 独立返回圆钮 + 交替标题胶囊，接入导航栏玻璃/普通模式）、全出血固定视口翻页器与悬浮分段底栏，顶底共享液态玻璃 backdrop，可设置最大可见项数（默认三项）。
+│   │       │   │   ├── SettingsTabsPager.kt · 翻页器形态的页签内容分发 + **同步闸 `SwipeTabSync`**（2026-10-27 自骨架文件拆出独立成件守 300 行硬门）：`pagerState` 由骨架持有（= 唯一位置，内容与药丸同读）——本件只做三件事：① 药丸点击（selectedTab 先变）→ animateScrollToPage（先在正位〔currentPage==目标 且 偏移<ε〕则跳过，避免零距离动画白翻滚动状态）；② 拖拽起止〔pagerState.interactionSource 的 Stop/Cancel；气泡拖动经骨架自有 interactionSource 同样记进闸〕→ onDragEnd；③ 落定 consume 掉才回写 selectedTab，药丸点击 invalidate 作废悬挂标记（防 animateScrollToPage 被后一击取消时 isScrollInProgress 回落 + settledPage 抖动的**过路落定**反转点击意图 ⇒ 连点药丸反向弹/页面被拽回）；回写读 rememberUpdatedState；**2026-10-31 起本闸只管语义态、不参与任何动画**（`onProgress` 进度外抛与 `dragging`/`hasPendingDrag` 已删）；契约单测 = SwipeTabSyncTest
+│   │       │   │   ├── SettingsTabsBottomBar.kt · 底部悬浮分段条布局；透传最大可见项数、位置与拖动，两侧可放操作按钮。
+│   │       │   │   ├── SettingsLayout.kt   · 设置页与页签页共用底座（`LocalPageLayoutMode`、`LocalSettingsTabsTopInset`、`CollapsibleTitleState`、`SettingsFloatingScaffold`、`SettingsCollapsibleBody`）：统一进阶透明悬浮顶栏、玻璃采样层与上下限大标题折叠。
+│   │       │   │   ├── SettingsClassicTopBar.kt · 简洁版公共骨架（`SettingsCollapsingTopBar` + `SimpleSettingsPage` + `SimpleSettingsTabsPage`），`LocalPageLayoutMode` 为 `Simple` 时生效，下发 `LocalSettingsTabsTopInset = 0.dp`。
+│   │       │   │   ├── SegmentTabRow.kt    · 分段页签条（**动态撑开的悬浮药丸**：父给宽度上限内 fillMaxWidth 撑满〔左右屏幕边距归宿主〕；段高 36/容器 44dp 药丸〔corner 22/18 全圆〕+ 投影 3dp + LocalMinimumInteractiveComponentEnforcement=false 关 M3 48dp 触达虚胖；**滑动窗口**〔maxVisible 默认 3：同屏最多 3 段；**窗口起点 = `segmentWindowStartContinuous`（连续量，跟着位置线性走）**，选中停中格、靠边夹紧；段宽等分 ⇒ 平移 = 起点×等距格；标签层自持 Layout 用无界约束测整条（防父 Box 居中导致整体偏移）、格子 requiredWidth 防逐段压缩；不足一窗时与「全部铺开」逐像素一致；可点范围按窗口四舍五入；整条位移随窗口连续量、**无补间**〕；**唯一位置 + elastic 拉伸**（2026-10-31 定稿；旧「整数窗口 + 260ms 补间」「速度形变」「双 spring」全删）〔`position: State<Float>?` = 外部唯一位置（翻页器给 `currentPage+offsetFraction`，药丸**不自持位置**）；null 时组件自持一个位置弹簧（纯点击宿主用）；指示器 = `SegmentTabMath.indicatorSpan`：以线性位置为中心**对称张开**，张开量 `δ(u) = decelerate(u) − u`（中途峰值 一格+41% 格距、到站收回整格），方向 `[-1,1]` 连续混合（`rememberTabDirection`）⇒ 换向不跳；`onPositionDrag` / `onPositionDragEnd` = 位置第二写入口（`Modifier.draggable`：手指位移 ÷ 格距 = 位置增量，**拖滑块语义、向右=前进**，松手 `SegmentTabMath.settlePage` 吸附；null = 不接手势）；文字色单路连续插值；指示器层在下、透明段文字在上、点击无涟漪〕；页签页唯一标准——SettingsTabsPage / 记忆 sheet / 工具详情页脚；与 SegmentedChoiceRow 的 M3 分段按钮是两个家族）
+│   │       │   │   ├── SegmentTabWindow.kt · 分段页签条**滑动窗口数学**（纯函数，JVM 可测）：segmentVisibleCount = min(总段数, maxVisible)；segmentWindowStart = clamp(selected − (visible−1)/2, 0, count − visible) —— 选中项停中格、靠边夹紧；偶数档取偏左；**2026-10-31 补 `segmentWindowStartContinuous(position, count, visible)`**——同规则连续版，窗口随位置线性移动（废除「整数窗口 + 260ms 补间」：现在字条与指示器同一时钟）
+│   │       │   │   ├── SegmentTabMath.kt · 分段页签条**位置→形状数学**（纯函数，JVM 可测，2026-10-31 elastic 定稿）：`emphasis(position, index)` = 1−|位置−该格|（夹 0..1，拖动连续变色）；`decelerate(u)` = sin(πu/2)（领先边 ease-out）；`stretchFactor(u)` = `decelerate(u) − u`（0..0.2071，两端归零、中途峰值）；`indicatorSpan(localPos, stridePx, slotPx, direction)` = 以线性位置为中心**对称张开** `[center − 半格 − δ, center + 半格 + δ]`，方向 `[-1,1]` 连续混合 ⇒ 换向不跳。与 Material `ElasticTabIndicatorInterpolator` / Flutter `TabIndicatorAnimation.elastic` 同源；生产与测试调用同一份实现（`TabFollowProgressTest` 11 例）
+│   │       │   │   ├── SegmentTabCell.kt · 分段页签**单段 + 行进方向**（2026-10-31 自 `SegmentTabRow.kt` 拆出守 300 行门）：`TabCell`〔requiredWidth 等宽格 + 36dp + 点击无涟漪（indication=null）+ 文字色按 `emphasis` 连续 lerp〕；`rememberTabDirection`〔位置差分归一化到 `[-1,1]` 再指数平滑，`DirectionEpsilon` 以下归零 ⇒ 静置不请求下一帧；连续权重让换向经过「张开量回落」而非硬切〕
+│   │       │   │   ├── PageBackdrop.kt · 渐变或图片背景、图片内容插槽、遮罩和同窗毛玻璃采样。
+│   │       │   │   ├── SegmentTabAction.kt · 底部药丸两侧动作圆（2026-10-22）：44dp 圆 + surfaceContainerHigh + 3dp 投影；圆内 20dp 图标或转圈（loading）；enabled=false 降透明度；图标钮必带 contentDescription；转圈⇄图标交接走 Crossfade 200ms 交叉渐变（首次组合不补间 ⇒ 开页不闪）；`badgeCount > 0` 时图标右上角叠**无气泡裸数字**（共享件 `CornerCountBadge`：8sp 中心偏移骑缺口、不参与测量，色 = enabled secondary / 否则 disabled）；提供商详情与记忆页共用
+│   │       │   │   ├── CornerCountBadge.kt · 图标右上角裸数字角标（两次法则上提，SegmentTabAction 获取模型 + 聊天后台中心共用）：`BoxScope` 扩展、8sp Medium、中心偏移 6.5dp 外溢画不参与测量不撑盒、count ≤ 0 不显示、无气泡无底（不套 M3 Badge 容器）
+│   │       │   │   ├── SectionLabel.kt     · 列表分区组头（titleSmall 主色小标题；预设条目页「已挂载/未挂载」+ 世界书详情「条目」共用；零字符串资源）
+│   │       │   │   ├── SegmentedChoiceRow.kt · M3 分段式单选和多选行，单选支持初始未选，选中项高亮显示。
+│   │       │   │   ├── ThinkingLevelSlider.kt · 思考档位滑条（聊天思考弹窗与模型思考配置共用）：原生 M3 Slider 离散吸附（steps = 档数 - 2）+ 下方对齐刻度的档位名标签行（激活 	extColors.link 加粗，空名显「—」，档位 < 2 不渲染）。
+│   │       │   │   ├── WheelSheet.kt       · 通用「密码锁式」滚轮底部弹层（LazyColumn + SnapFlingBehavior；字号/字重 / 温度 / Top-p 共用，到达即停）
+│   │       │   │   ├── SheetDetailSection.kt · 详情页分区（小标题 + 右动作 + surfaceBright 圆角卡；**2026-11-05 SheetDetailPage 退役后仍存**——netcapture 请求/响应头分区与会话配置压缩页消费）
+│   │       │   │   ├── WideCapsule.kt     · 通用宽胶囊及配置项共用的简介、胶囊布局（文本走 `ScrollableSingleLineText` 支持超宽横滑查看路径/镜像名）。
+│   │       │   │   ├── ScrollableSingleLineText.kt · 单行可横滑文本（公共）：内容未超宽静止零离屏开销，超宽时左右横滑并按可滚侧叠加 DstIn 边缘渐隐；供模型卡、选模型菜单、宽胶囊、只读值行、消息附件文件名、字体文件及浏览器地址消费。
+│   │       │   │   ├── ValuePill.kt       · 值胶囊（固定高 32dp / 左右 12dp 内衬的圆形小气泡，单行值文字；尺寸 = `Dimens.valuePill*`）——**设置类行尾「当前值」唯一件**（助手模型配置页 + 偏好外观页 + 全局配置页三处同件同尺寸；两处私有副本已并）
+│   │       │   │   ├── BindingBubble.kt · 独立绑定卡和组内绑定行，支持宽胶囊及可选副标题。
+│   │       │   │   ├── ConfigurationBinding.kt · 四层绑定页共用分区、资源标题与副标题，以及统一资源选择行（`rememberConfigurationBindingPicker` / `rememberConfigurationModelBinding`）。
+│   │       │   │   ├── SingleOptionPickerDialog.kt · 共用的单选与多选选项弹层，空列表统一以 `EmptyStateHint` 显示「暂无」。
+│   │       │   │   ├── CompressWheels.kt     · 上下文压缩两把滚轮（触发/保留比例）的档位表与换算。
+│   │       │   │   ├── ProfileFormFields.kt · 提供商配置的连接分组卡、模板请求路径与短值选择行（文本输入直接走公共 EditorTextField）。
+│   │       │   │   ├── EditorFields.kt     · 编辑表单三件套（输入行/开关行/只读下拉；editorFieldColors 透明底 + 聚焦描边/label/光标 = primary / **失焦·失能描边 = outline 槽**〔真·M3 出厂同款；旧 outlineVariant 浅一档在 Claude 主题下与弹窗底近同色不可见，2026-10-21 修正〕；editorSwitchColors 开关 M3 默认配色 App 一款；EditorTextField = 全项目单行/多行输入唯一入口（label 可空 / minLines / maxLines / labelStyle / textStyle / visualTransformation / isError / supportingText，**两分支同口径**；⚠ 单行分支必须 singleLine=true（防软换行不可见 + 回车插 \n 两坑）；多行委托 CursorFollowTextField；**visualTransformation 仅单行分支**〔多行走 OutlinedTextField(state=) 重载无此参数〕；各编辑器页共用）
+│   │       │   │   ├── CompactTextField.kt · 紧凑输入框（BasicTextField + 小圆角底盒，36dp 高 / 8dp 圆角 / 左右 10dp 内衬〔Dimens.compactField*〕，空值显灰色斜体占位、持焦 primary 描边 + bringIntoView 滚入视野；**表格化多框一行**场景专用，与 EditorTextField 明确分家；模型编辑页「思考字段」档位行使用，行高 ~52dp）
+│   │       │   │   ├── CursorFollowTextField.kt · 光标跟随输入框（全项目多行输入标准组件：TextFieldState、min~max 行生长 + 到顶框内滚 + 双向光标跟随 + 键盘 inset 变化向外层可滚祖先发 bringIntoView 顶起请求；效应分置 CursorFieldTextSync/CursorFieldImeLift/CursorFieldFollow 三子件；**colors 默认 = editorFieldColors 统一槽**〔2026-10-21 归一，旧裸出厂与统一槽两档口径曾并存〕；**仅 EditorTextField 多行分支调用，禁止业务侧直调**；圆角统一 editorFieldCorner）
+│   │       │   │   ├── AppSnackbar.kt · 提示条宿主、三层叠放、动效与无障碍计时
+│   │       │   │   ├── AppSnackbarContent.kt · 红绿提示条正文、详情折叠和关闭动作
+│   │       │   │   ├── AppSnackbarPreviews.kt · 单条、三层堆叠及详情收起与展开预览
+│   │       │   │   ├── AppSnackbarState.kt · 提示语义、FIFO 队列、条目寻址和可暂停计时
+│   │       │   │   ├── ShimmerBox.kt      · 微光占位块（行业骨架屏样式，自绘 infiniteTransition 不引第三方库：surfaceContainerHighest 灰底 + 白色高光带 1.4s 循环斜扫；尺寸由调用方 modifier 决定；Markdown 图片块加载中占位用，附件图/头像按需再接）
+│   │       │   │   ├── LoadableContent.kt · 首帧加载骨架占位底座（基于 `ShimmerBox`：`LoadableListContent` 三态收口 `!loaded` 骨架 / `loaded && isEmpty`「暂无」/ 内容，`EntityCardSkeletonList` 与 `EntityCard` 同构圆角内边距，`CardGroupSkeleton` 与 `CardGroup` 同构分组圆角；供全仓 12 个 feature 列表与配置页共用）
+│   │       │   │   ├── ColdStartGate.kt   · 冷启动首内容帧就绪回调 `LocalColdStartReady`，配合 `MainActivity` `SplashScreen.setKeepOnScreenCondition` 消除冷启动前 1–2 帧空白一闪。
+│   │       │   │   └── ShortDoubleTapGestureLayer.kt · 胶囊共用手势层：专用 `awaitEachGesture` 三态机（0~270ms 双击窗口消除 40ms 盲区、第二下落下即触发不回退单击、320ms 长按起止、1.5x touchSlop 首击容差、按下内层 0.94x 即时缩放反馈不污染锚点矩形）
+│   │       │   └── icon/           · 图标（自绘 ImageVector）
+│   │       │       ├── AppIcons.kt     · 统一入口（object AppIcons 聚合 imagevector 全部图标；命名 `页面_作用`，新增图标 = 加一个 Ic_ 文件 + 此处加一行）
+│   │       │       └── imagevector/    · 图标原料（81 个 internal，以目录为准）
+│   │       │           ├── IcAdd.kt               · 新增（加号）
+│   │       │           ├── Ic_Agent.kt           · 通用·Agent / 自动化 / 子代理（齿轮双节点，fill；2026-11-11 换源 design/SVG/automation.svg〔原 agent.svg 双环交叠退役〕——**内容包围盒归一化**：bbox (1.98,3.00)-(22.04,21.00)、中心 (12.0075,12)、最长边 20.06 ⇒ group 等比 0.89724 + pivot(12.0075,12) + 平移 (−0.0075,0) ⇒ 内容最长边 18、中心 (12,12)，源 viewBox「0 0 24 24」不实，见 ui-rules §3.6 铁律 6；消费 = 设置「自动化」入口 / 聊天后台中心「子代理」行 / EventTriggerCard SUBAGENT 源）
+│   │       │           ├── Ic_Assistant_CharacterCard.kt · 助手详情·角色卡（人像+文本行卡片，fill；源 Material Symbols 960 空间换算）
+│   │       │           ├── Ic_Assistant_TavernBinding.kt · 助手详情·Tavern 绑定（圆角方框+中心圆环+顶部圆点 link，fill；源 design/SVG/link.svg，Material Symbols 960 空间换算）
+│   │       │           ├── Ic_Back.kt             · 返回
+│   │       │           ├── Ic_Chat_CopyOutline.kt · 聊天·复制（描边）
+│   │       │           ├── Ic_Chat_Duration.kt    · 聊天·耗时
+│   │       │           ├── Ic_Chat_Edit.kt        · 聊天·编辑消息（方框+铅笔）
+│   │       │           ├── Ic_Chat_Expand.kt      · 聊天·展开（四角全屏框，描边；富内容快照卡「展开钮」= 激活层无障碍主入口）
+│   │       │           ├── Ic_Browser_Minimize.kt · 浏览器窗口最小化
+│   │       │           ├── Ic_Browser_Restore.kt · 浏览器窗口还原
+│   │       │           ├── Ic_Open_External.kt   · 打开·外部（开放方框 + 右上斜出箭头，描边 1.5；源 design/SVG/share.svg——包围盒 (3,3)-(21,21) 天然居中 (12,12)/最长边 18，源坐标直落 24 栅格；B 类富内容激活层「用其他应用打开」钮，2026-10-28 换图）
+│   │       │           ├── Ic_Refresh.kt         · 刷新（Material Symbols refresh filled 路径；富内容激活层刷新钮，2026-10-11）
+│   │       │           ├── Ic_Save.kt            · 通用·保存（软盘；fill，源 design/SVG/save.svg Material Symbols 960 空间；提供商配置页底部右圆，2026-10-22）
+│   │       │           ├── Ic_Chat_More.kt        · 聊天·更多（横排三点）
+│   │       │           ├── Ic_Chat_Menu.kt        · 聊天·菜单（侧边栏）
+│   │       │           ├── Ic_Chat_New.kt         · 聊天·新建会话（环形箭头 + 中心加号，描边 1.5；源 design/SVG/new-session.svg 原坐标落 24 栅格）
+│   │       │           ├── Ic_Chat_Task.kt        · 聊天·后台中心（三层堆叠，填充形；源 design/SVG/task.svg 原坐标落 24 栅格，顶层菱形靠绕向成孔）
+│   │       │           ├── Ic_Chat_Retry.kt       · 聊天·重试
+│   │       │           ├── Ic_Chat_ScrollToBottom.kt · 聊天·回到底部（下箭头，Material arrow_downward；回底 FAB）
+│   │       │           ├── Ic_Chat_Send.kt        · 聊天·发送
+│   │       │           ├── Ic_Chat_Stop.kt        · 聊天·停止（圆角方框，圆角半径 2/24 视口，SVG 风格 arcTo 真圆弧）
+│   │       │           ├── Ic_Chat_Gauge.kt       · 聊天·表盘（统计栏块 1「req + tok/s」；源 design/SVG/统计1.svg ×1.5 换算 16→24，表盘弧/指针 stroke + 中心点 fill）
+│   │       │           ├── Ic_Chat_Permission.kt  · 聊天权限盾牌（源 design/SVG/quanxian.svg，按内容边界等比归一化）。
+│   │       │           ├── Ic_Chat_Text.kt        · 聊天·文本（气泡+两行）
+│   │       │           ├── Ic_Model_Thinking.kt   · 模型·思考（深度思考/Reasoning）
+│   │       │           ├── Ic_Model_Test.kt       · 模型·测试（波形/脉冲；fill，源 design/SVG/model-test.svg Material Symbols 960 空间；提供商配置页测连接，2026-10-22）
+│   │       │           ├── Ic_Model_Get.kt        · 模型·获取（带缺口对号圆，fill；源 design/SVG/modelget.svg Material Symbols 960 空间；圆环右上角留缺口给数字角标让位；提供商模型页获取圆，2026-10-27）
+│   │       │           ├── Ic_Model_TagArrow.kt   · 模型标签·模态指向右箭（轻量 chevron，fill；源 design/SVG/right.svg〔Material Symbols chevron_right〕960 画布缩至 24 原比例不放大）
+│   │       │           ├── Ic_Chevron_Right.kt    · 右箭头
+│   │       │           ├── Ic_Close.kt            · 关闭
+│   │       │           ├── Ic_Composer_Camera.kt   · 输入区·拍照
+│   │       │           ├── Ic_Composer_File.kt     · 输入区·文件
+│   │       │           ├── Ic_Composer_Image.kt    · 输入区·图库
+│   │       │           ├── Ic_Datamanage_Export.kt · 数据管理·导出（箭头离开托盘；源 design/SVG/daochu.svg，Material Symbols 960 → 24 画布；导入和导出页「导出备份」）
+│   │       │           ├── Ic_Datamanage_Import.kt · 数据管理·导入（箭头进入托盘；源 design/SVG/daoru.svg，Material Symbols 960 → 24 画布；导入和导出页「导入恢复」）
+│   │       │           ├── Ic_Home_Generation.kt · 底部导航创作库入口的叠片播放图标。
+│   │       │           ├── Ic_Home_Pets.kt · 桌宠空心爪印，4 枚独立圆趾与掌垫中心线均匀描边（24×24）。
+│   │       │           ├── Ic_Home_Tab.kt    · 主页·底部导航（房子线稿：尖顶屋顶 + 两侧墙体 + 中间门下凹；⚠ 渲染为空心环非实心块——两条子路径绕向相反（鞋带和 +456/−198），NonZero 填充把内轮廓减掉 ⇒ 墙/顶带均匀 2 单位厚，与右槽设置齿轮 strokeLineWidth=2f 同一档线稿；第三条子路径是 Symbols 惯有零长光学中心标记，照抄不删，同 Ic_Chat_Text）
+│   │       │           ├── Ic_More_Vertical.kt    · 更多（竖三点）
+│   │       │           ├── Ic_Clean.kt            · 通用·清理（扫帚，EvenOdd 单路径；网络请求页「清空」与系统日志页「清理」两处消费，调用点均 tint primary + Modifier.size(Dimens.iconMedium)）
+│   │       │           ├── Ic_Export.kt           · 通用·导出文件（自绘落盘托盘：向下箭头 + 底部浅 U 形托盘，2dp 圆头线框，与 Ic_Workenv_Import 镜像成套；助手/预设/世界书/正则导出动作 + AppIcons.Export）
+│   │       │           ├── Ic_Layout.kt            · 布局（方框 + 左栏满高 + 右上下两块，实心单 path 四子路径；源 design/SVG/layout.svg，viewBox 0 -960 960 960 经 svg_to_path.py 转换；AppIcons.Layout 唯一入口，消费方 = 偏好设置首页「布局」入口）
+│   │       │           ├── Ic_History.kt           · 历史记录图标，聊天事件和会话操作共用。
+│   │       │           ├── Ic_Netcapture_Export.kt · 网络请求·导出请求体（下载入盘箭头；详情弹层右上导出按钮，tint primary）
+│   │       │           ├── Ic_Provider_Drag.kt    · 提供商·拖拽（六点）
+│   │       │           ├── Ic_Search.kt           · 搜索
+│   │       │           ├── Ic_Settings_Assistant.kt  · 设置·助手
+│   │       │           ├── Ic_Settings_Check.kt      · 设置·勾选
+│   │       │           ├── Ic_Settings_ContextCompress.kt · 上下文压缩公共图标（三条逐行缩短的左对齐圆头线）。
+│   │       │           ├── Ic_Settings_DataUsage.kt  · 设置·数据详情（饼图）
+│   │       │           ├── Ic_Settings_MediaRelay.kt · 设置·媒体中转（相框与向右传输的箭头）。
+│   │       │           ├── Ic_Settings_Server.kt · 设置·服务器节点（双层服务器机架描边图标，与媒体中转彻底分家）。
+│   │       │           ├── Ic_Settings_Delete.kt     · 设置·删除（垃圾桶轮廓 delete outline；源 design/SVG/删除.svg Material Symbols 960 空间换算 ÷40，四子路径单 Path nonZero 环绕镂空）
+│   │       │           ├── Ic_Settings_Edit.kt       · 设置·编辑
+│   │       │           ├── Ic_Settings_Feature.kt    · 设置·功能
+│   │       │           ├── Ic_Settings_Developer.kt · 设置·调试（开发者窗口+三格区块，fill；源 design/SVG/developer_tiaoshi.svg〔Material Symbols 960 栅格 + group 平移〕；偏好首页「调试」入口专用）
+│   │       │           ├── Ic_Settings_Knowledge.kt  · 设置·知识库（三层数据库圆柱 database，fill；源 design/SVG/rag.svg Material Symbols 960 空间换算（÷40、y+24）；功能配置分区入口（MCP 下方）+ AppIcons.Settings_Knowledge）
+│   │       │           ├── Ic_Settings_Logcat.kt     · 设置·LogCat（系统日志抓取，功能调试分区入口）
+│   │       │           ├── Ic_Settings_Mcp.kt        · 设置·MCP
+│   │       │           ├── Ic_Settings_Mcp_Outline.kt · 设置·MCP（描边，服务器未连接态）
+│   │       │           ├── Ic_Settings_Memory.kt    · 设置·记忆（cookie 曲奇 fill；源 design/SVG/cookie.svg〔24 栅格 + 铁律 6 包围盒归一化 group：scale 0.89910 / 平移 (-0.0017, 0.01)〕，语义类比 = 本地缓存〔有长短期、可增删改查〕；设置功能配置入口 + 助手详情 + 聊天配置区三处共用，AppIcons.Settings_Memory）
+│   │       │           ├── Ic_Settings_Skill.kt    · 设置·技能（skill M6：四角闪星双星 fill 自绘——主星中心 (10.5,13.5) + 右上伴星 (17.8,6.2)，喻「按需点亮的能力包」；设置功能配置入口〔知识库下方、记忆上方〕+ AppIcons.Settings_Skill）
+│   │       │           ├── Ic_Settings_Model.kt      · 设置·模型
+│   │       │           ├── Ic_Settings_Voice.kt      · 听/语音（喇叭 + 两道声波，**描边稿**：fill=null + stroke-width 2 + 圆头圆角，源 design/SVG/speech2.svg〔24 栅格，Heroicons 风格；a 圆弧交 addPathNodes 直解〕；按铁律 6 **描边稿口径（几何包围盒，不含描边半宽）**归一化 group——几何 bbox 19.5、中心 (12,12) 本就居中 ⇒ scale 0.92308 无平移，落墨 19.85×17.89 / 线宽 1.846；⚠ 不可改回 fill 填充；ASR/TTS 共用，设置功能配置入口 + 聊天听按钮 + 输入胶囊语音区，AppIcons.Settings_Voice）
+│   │       │           ├── Ic_Settings_Moon.kt       · 设置·月亮（深色）
+│   │       │           ├── Ic_Settings_Netcapture.kt · 设置·网络捕获（网络请求抓包，功能调试分区入口）
+│   │       │           ├── Ic_Settings_Config.kt     · 全局配置（设计源 design/SVG/config.svg，单 path + EvenOdd；内容包围盒归一化 group 0.360458 + pivot(28.557,27.147) + 平移(-16.557,-15.147) ⇒ 中心 (12,12)、最长边 18；设置通用气泡「全局配置」入口）
+│   │       │           ├── Ic_Settings_Preference.kt · 设置·偏好
+│   │       │           ├── Ic_Settings_Preset.kt     · 设置·预设（方框+铅笔 edit_square，填充；源 design/SVG/预设.svg；服务配置入口；助手详情 Tavern 绑定用 Ic_Assistant_TavernBinding）
+│   │       │           ├── Ic_Settings_Regex.kt      · 设置·正则表达式（eco 叶子+叶脉，填充；源 design/SVG/正则.svg；服务配置入口 + 助手详情复用）
+│   │       │           ├── Ic_Settings_Render.kt     · 设置·渲染
+│   │       │           ├── Ic_Settings_Sun.kt        · 设置·太阳（浅色）
+│   │       │           ├── Ic_Settings_Theme.kt      · 设置·主题
+│   │       │           ├── Ic_Settings_Tools.kt       · 设置·本地工具
+│   │       │           ├── Ic_Settings_Ui.kt         · 设置·界面
+│   │       │           ├── Ic_Settings_WorkEnv.kt    · 设置·工作环境（容器立方体，24×24 线性风格；功能配置分区入口 + 工具集工作环境 + AppIcons.Settings_WorkEnv）
+│   │       │           ├── Ic_Settings_WorldBook.kt  · 设置·世界书（摊开的书，描边；服务配置入口 + 助手详情复用）
+│   │       │           ├── Ic_Time_Moon.kt           · 时间卡·月亮（实心新月双弧 + 右上四角 sparkle；源 design/demo/time.html 主卡片滑块图标，0.68 倍中心缩放烘焙进坐标；抽屉昼夜时钟卡夜滑块 + AppIcons.Time_Moon）
+│   │       │           ├── Ic_Time_Sun.kt            · 时间卡·太阳（实心圆 r4.5 + 8 根圆头光芒描边 1.7；源 design/demo/time.html 主卡片滑块图标；抽屉昼夜时钟卡日滑块 + AppIcons.Time_Sun）
+│   │       │           ├── Ic_Tool_Browser.kt        · 工具·浏览器（地球经纬线，24×24 线性风格；AppIcons.Tool_Browser）
+│   │       │           ├── Ic_Tool_Device.kt         · 工具·设备控制（手机设备轮廓，24×24 线性风格；AppIcons.Tool_Device）
+│   │       │           ├── Ic_Tool_Goal.kt           · 工具·长期目标（同心靶心，24×24 线性风格；AppIcons.Tool_Goal）
+│   │       │           ├── Ic_Tool_Google.kt         · 工具·谷歌搜索（字母 G 线性轮廓，24×24 线性风格；AppIcons.Tool_Google）
+│   │       │           ├── Ic_Tool_Hanime.kt         · 工具·Hanime1（胶片双格与播放三角，24×24 线性风格；AppIcons.Tool_Hanime）
+│   │       │           ├── Ic_Tool_Moegirl.kt        · 工具·萌娘百科（百科书本，24×24 线性风格；AppIcons.Tool_Moegirl）
+│   │       │           ├── Ic_Tool_Schedule.kt       · 工具·定时任务（时钟圆盘与指针，24×24 线性风格；AppIcons.Tool_Schedule）
+│   │       │           ├── Ic_Tool_Todo.kt           · 工具·待办清单（勾选与条目线，24×24 线性风格；AppIcons.Tool_Todo）
+│   │       │           ├── Ic_Tool_Vercel.kt         · 工具·Vercel AI Gateway（等腰三角线性图标，24×24 线性风格；AppIcons.Tool_Vercel）
+│   │       │           ├── Ic_Tool_Video.kt          · 工具·视频生成（圆角播放框，24×24 线性风格；AppIcons.Tool_Video）
+│   │       │           ├── Ic_Tool_WebGrab.kt        · 工具·网页抓取（网页框与提取箭头，24×24 线性风格；AppIcons.Tool_WebGrab）
+│   │       │           ├── Ic_Settings_Flow.kt       · 设置·流程图（#65 M0：上节点 + 分叉连线 + 双下节点，stroke 1.5 圆头自绘〔PathBuilder.roundedRect 私有扩展〕；设置›功能配置›流程图入口 + 聊天配置区「执行模式」tile + AppIcons.Settings_Flow）
+│   │       │           ├── Ic_Workenv_Folder.kt      · 工作环境·目录条目（Material folder 实心；源 design/SVG/workenv_folder.svg；FilesTab 条目行 leading + AppIcons.Workenv_Folder）
+│   │       │           ├── Ic_Workenv_File.kt        · 工作环境·文件条目（Material description 页轮廓 + 两行文字镂空 + 折角；源 design/SVG/workenv_file.svg；FilesTab 条目行 leading）
+│   │       │           ├── Ic_Workenv_Import.kt      · 工作环境·导入文件（自绘上传托盘：向上箭头 + 底部浅 U 形托盘，2dp 圆头线框；工作区文件页顶栏右上角导入入口 + AppIcons.Workenv_Import）
+│   │       │           ├── Ic_Workenv_Info.kt       · 工作环境·详情
+│   │       │           └── Ic_Workenv_Shell.kt       · 工作环境·Shell
+│   │       ├── res/drawable-nodpi/bg_noise_soft.png · 128×128 灰度高斯噪点平铺贴图（μ=128 softlight 中性、σ≈18，Python+Pillow 生成 seed 固定）——MineSolid 风格磨砂颗粒的唯一纹理源，模块自有 res 规矩见 design/claude/ops.md §1.1
+│   │       ├── res/font/jetbrains_mono.ttf · 等宽代码字体（预设「等宽」字体组英文槽）
+│   │       ├── res/values/configuration_bindings.xml · 各配置层共用的绑定分区、行标题和用途说明。
+│   │       └── res/values/strings.xml · 公共组件文案。
+│   │   ├── src/test/java/com/mine/mio/core/designsystem/theme/
+│   │   │   ├── CustomTextFontsTest.kt · 自定义字体组单槽、双槽、缺字和空字形的选字回归。
+│   │   │   ├── TextColorsTest.kt · 文字角色派生契约 5 例（纯 JVM）：Brand/Claude 明暗四套映射直通 · tertiary 高对比原值直通/低对比钳 ≥3:1 · disabled=onSurface@38%（alpha 按 Color 8bit 量化容差 1/255）
+│   │   │   ├── ColorSchemeArgbTest.kt · 48 槽历史顺序、alpha 与双向转换回归。
+│   │   │   └── style/
+│   │   │       ├── SurfaceSpecPackTest.kt · 材质两内置包契约 7 例（纯 JVM）：13 槽全在册 · 玻璃包块面 16/输入框 12 + 发丝零投影 · 颗粒包混色底+Grain · 同配槽跨包一致（snackbar/底栏/弹窗外壳）· 底栏实底不调和 · snackbar 语义双槽 · 选择器翻包
+│   │   │       ├── BackdropTest.kt · Backdrop 作用域契约 4 例（纯 JVM）：无背景降颗粒 · 页面 depth0 可采 · 嵌套一层 depth1 可采（侧边栏条目场景）· 深度超预算 depth2/3 降颗粒（D16）
+│   │   │       ├── GradientEndpointsTest.kt · 渐变端点数学 4 例（纯 JVM）：0° 左→右 · 90° 上→下 · 180° 右→左 · 45° 对角中心对称
+│   │   │       ├── ImageCoverTest.kt · 图片覆盖铺法数学 3 例（纯 JVM）：宽图高度撑满水平居中 · 高图宽度撑满垂直居中 · 等比零偏移
+│   │   │       └── SurfaceEnginePackTest.kt · 引擎解析契约 2 例（纯 JVM）：specFor 按玻璃闸索引内置包 · 全槽位一致索引（无配置层，Spec 只来自内置包）
+│   │   ├── src/test/resources/font-fixtures/LatinSlotFixture.ttf · 选字测试用 TrueType 字形样本。
+│   │   ├── src/test/resources/font-fixtures/CjkSlotFixture.otf · 选字测试用 OpenType 字形样本。
+│   │   ├── src/test/java/com/mine/mio/core/designsystem/component/
+│   │   │   ├── AppSnackbarStateTest.kt · 堆叠上限、队列补位、定向关闭和红绿计时契约
+│   │   │   ├── EntityCardColorTest.kt · 选中列表卡 Oklab 明度偏移 ±4% 与边界钳制单测
+│   │   │   ├── SvgSilhouetteTest.kt · 剪影判定单测 7 例（JUnit5）：currentColor/无 fill 判剪影 · 写死黑白灰单色仍判剪影（#000 与 black 同色不裂两种）· 写死品牌色（粉/gold/rgb 彩色）不判剪影 · 真彩多色不判 · 黑白双色保守判真彩 · fill-opacity/stroke-width/fill-rule 不误当颜色 · 渐变看 stop-color、none/transparent 跳过
+│   │   │   ├── BrandIconResolverTest.kt · 提供商图标匹配/主题变体单测 8 例：`N`/`AI` 不命中 · 精确 slug · 腾讯云/腾讯云混元别名 · OpenAI Compatible/Claude/阿里云/百度别名 · 未知自由文本回退 null · `-on-light/-on-dark/-color-light` 解析同 slug · 主题变体优先/base 回退
+│   │   │   ├── ModelIconMatchTest.kt · 模型图标匹配单测 11 例：归一化（剥多级 `/` 前缀 / 截到首个非字母数字 / 小写 / 中文起点空串 / hybrid 不截断）+ 别名表（混元四别名 hy3·hy4·hunyuan·tencent / GPT 只认 gpt 且 o3 不命中 / agnes·agnesai 同图标 / qwen 版本族 qwen3·qwen4）/ 基名 1:1（glm/muse/nemotron/ling/longcat/llama/qwen/gemma）/ 未登记不误命（hybrid/o3/gemini3/空串）/ 端到端（zai-org/GLM-5.3-Flash→glm、多级前缀、gpt-4o、deepseek-chat、hy3/hy4、muse-1.5、nemotron-3.5、ling-3.1、qwen3/qwen3.5/qwen 3.6/qwen3.7/qwen3.8/qwen4；hy-3 剥成 hy 不命中，规则后果如实钉死）
+│   │   │   ├── SegmentTabWindowTest.kt · 分段页签条滑动窗口契约 5 例（纯函数）：不足一窗恒 0 / 十段三档整表（1→[1,2,3] … 10→[8,9,10]）/ 奇偶档均偏左 / 单档与非法入参 / 全组合窗口起点永不越界
+│   │   │   ├── SwipeTabSyncTest.kt · 翻页器 ⇄ 页签同步闸契约 5 例（纯逻辑）：程序化翻页的落定不回写（点击意图不被反转）/ 手势落定回写一次且只一次 / 点击作废此前悬挂的手势标记 / 作废之后的新手势照常回写 / 连击多次点击全程零回写
+│   │   │   ├── ModelSelectMenuLayoutTest.kt · 模型锚定菜单与单选弹窗布局冒烟（Robolectric / JVM，3 例）：展开布局与提供商分段、空模型列表弹出非零尺寸并显示「暂无」、单选弹窗空列表默认显示「暂无」；钉住菜单列表不得使用 `LazyColumn` 等 SubcomposeLayout 的回归契约。
+│   │   │   ├── MorphPopupMathTest.kt · `MorphPopup` 纯几何单测：目标矩形避让、键盘扣除、`[0, 1]` 无超调边界与底部胶囊全屏变形
+│   │   │   ├── MorphPopupTest.kt · `MorphPopup` 同窗浮层生命周期测试（Robolectric / JVM）：页面切离前台（`LocalNavForeground` 转 false）时立即卸载浮层并收口展开态
+│   │   │   ├── ShortDoubleTapGestureLayerTest.kt · 胶囊三态手势回归测试（Robolectric / JVM，5 例）：极快双击（15ms 间隔）、常规双击（200ms）、第二下带滑动、单击、长按起止
+│   │   │   ├── LiquidGlassLensStateTest.kt · 液态玻璃水滴透镜抬落与 120Hz 连续拖动回归测试（Robolectric / JVM，2 例）：轻点切页保持鼓起滑完路程、8ms 高频连续更新目标时滑块持续前进绝不冻结且松手落平
+│   │   │   ├── SettingsScrollLayoutTest.kt · 进阶公共骨架上下限滚动与大标题折叠回归测试（Robolectric / JVM，4 例）：折叠状态机边界、短单页/短页签页/空态页上滑收起大标题与下拉还原
+│   │   │   ├── SettingsTabsFocusClearLayoutTest.kt · SettingsTabsPage 点击页签与手势横滑切页清焦点回归测试（Robolectric / NATIVE，2 例）
+│   │   │   ├── TextFieldInteractionTest.kt · 单行/多行公共输入框交互回归测试（Robolectric / JVM，5 例）：单行横滑获焦保视口、密码掩码同步、CompactTextField 同步、多行框外层裁剪与列表出屏保选区
+│   │   │   └── ScrollableSingleLineTextTest.kt · 单行可横滑文本集成回归测试（Robolectric / NATIVE，2 例）：ModelCard 超宽横滑不误触点击且轻点正常选中、WideCapsule 与 ReadOnlyFieldRow 超长路径不挤扁标签
+│   │   └── src/androidTest/java/com/mine/mio/core/designsystem/component/
+│   │       └── SharedComponentsSmokeTest.kt · 共享件渲染冒烟 6 例（JUnit4）：EntityCard 渲染与「更多」不穿透 onClick · ModelCard · ModelSelectMenu **同名提供商不合并成组**（重名回归钉，2026-11-11 随组件统一自 ModelSelectSheet 版平移——计数「OpenAI」段头 = 2）· CursorFollowTextField snapshotFlow 上报 · EntityOptionRow 名称渲染与整行点击回调；口径 = 假状态渲染不崩 + 关键节点在，不测像素（视觉归 @Preview）
 │
+│   └── pets-core/                  · 纯 JVM 桌宠动画包协议与 2D 物理行为引擎（零 Android/Compose 依赖，移动端与桌面端共用）。
+│       ├── build.gradle.kts        · [构建配置·不展开]（纯 JVM kotlin.jvm + java-library + kotlinx-serialization + coroutines + JUnit5）
+│       └── src/
+│           ├── main/java/com/mine/mio/core/pets/
+│           │   ├── pack/PetFrameTypes.kt · 平台无关矩形 PetRect、泛型帧 PetFrame<Img> 与 LoadedPetPack<Img>。
+│           │   ├── pack/PetPackSpec.kt · mio-pet-v1 清单规范、startRow 支持、状态回退链与路径校验。
+│           │   ├── pack/CodexPetAdapter.kt · 自动识别与适配 Codex/Petdex/DSH 通用 pet.json 精灵图包（v1 8×9 / v2 8×11）。
+│           │   ├── pack/PetPackZip.kt · 有界解压 manifest.json / pet.json 动画包 ZIP（防路径穿越）。
+│           │   ├── pack/PetPackFileRepository.kt · 纯 JVM 文件级动画包安装、列举与删除仓库。
+│           │   ├── engine/PetPhysics.kt · 桌宠尺寸求解、贴边探头坐标与抛物线弹性物理。
+│           │   ├── engine/PetBehaviorEngine.kt · 物理交互／Agent 阶段／自主漫游三层状态机。
+│           │   └── engine/PetPackSession.kt · 纯 JVM 泛型帧播放会话与按状态变频时钟（System.nanoTime）。
+│           └── test/java/com/mine/mio/core/pets/
+│               ├── pack/PetPackArchiveTest.kt · 验证 mio-pet-v1、Codex v1/v2 自动识别、ZIP 防穿越与文件仓库。
+│               └── engine/PetBehaviorAndPhysicsTest.kt · 验证贴边探头、甩抛反弹、Agent 优先级与自主漫游。
+├── platform/                       · ⑥ 领地 3：宿主机 OS 平台适配插头（按 OS 隔离，Server 绝对禁止依赖）
+│   └── android/                    · Android 宿主机适配壳（8 模块）
+│       ├── browser/ · Android WebView 浏览器适配壳（依赖 `core:browser-core`）
+│       │   ├── build.gradle.kts · Android、WebKit、api `core:browser-core` 和 JVM 单测配置
+│       │   ├── src/main/java/com/mine/mio/core/browser/
+│       │   │   ├── AndroidBrowserBackend.kt · 实现 `BrowserBackend` 委托给 `BrowserSession`，并经 `BrowserBackendRouter` 提供 `browserTools(session, context)`
+│       │   │   ├── BrowserActionObservation.kt · 点击落点、导航完成、文档稳定性与动作后观察
+│       │   │   ├── BrowserBridge.kt · Android WebView 隔离脚本消息桥（复用 `BrowserScriptBundle` 与 `BrowserFrameRelay`）
+│       │   │   ├── BrowserEvalAndCookies.kt · WebView 主世界 JS/Promise 求值与 MioBrowser Profile Cookie 适配
+│       │   │   ├── BrowserHistoryTrace.kt · WebView 原生历史采样与 `BrowserTraceCall.record` 扩展
+│       │   │   ├── BrowserInteractiveOps.kt · 等待、活页深读、截屏、按键/原生触控、JS 求值与 Cookie 会话操作
+│       │   │   ├── BrowserNativeInput.kt · WebView 原生 MotionEvent（tap/double_tap/long_press/swipe）与 KeyEvent 派发
+│       │   │   ├── BrowserPageNavigation.kt · WebView 历史动作、导航失效与 SPA 稳定快照确认
+│       │   │   ├── BrowserReadEngine.kt · WebView 活页只读深读（复用 `BrowserReadScripts` 与 `WebGrabTextPipeline`）
+│       │   │   ├── BrowserScreenshot.kt · WebView 可视区截屏（可选 0..1000 网格）与缓存滚动清理
+│       │   │   ├── BrowserSession.kt · Activity 多标签浏览器会话、用户手动控制与 Agent 工具动作执行
+│       │   │   ├── BrowserSessionCoordinator.kt · 多标签页生命周期、暂停门与 WebView/WebChromeClient 导航回调协调器
+│       │   │   ├── BrowserSessionOps.kt · 全局实例启停/关闭、多标签池操作、增强打开与人工交接
+│       │   │   ├── BrowserTabRuntime.kt · 单标签 WebView 运行时状态
+│       │   │   ├── BrowserState.kt · Android `BrowserPanelState` 面板状态与观察回执适配
+│       │   │   ├── BrowserTextWait.kt · WebView 桥接等待动作后新文字辅助
+│       │   │   └── BrowserWebView.kt · 网页导航、独立 MioBrowser Profile、WebChromeClient 多窗口与 UA 配置
+│       │   └── src/test/java/com/mine/mio/core/browser/
+│       │       ├── BrowserActionObservationTest.kt · 重定向、页内导航、超时与文字证据的回归
+│       │       ├── BrowserAddressAndUaTest.kt · 地址栏 URL/域名/搜索解析与 `; wv` UA 剥离单测
+│       │       ├── BrowserFrameRelayTest.kt · 验证通道归属、来源、导航清理和过期动作
+│       │       ├── BrowserHistoryTraceTest.kt · 诊断回执关联原始调用、历史索引及重复 URL
+│       │       ├── BrowserLoadFailureTest.kt · HTTP、网络及证书失败、迟到回调与重新导航
+│       │       ├── BrowserM3ToolsTest.kt · M3 统一 12 工具组、Playwright locator、坐标/按键、Cookie 脱敏与共享文本管线单测
+│       │       ├── BrowserPageNavigationTest.kt · 历史导航、尾斜杠归一、SPA 稳定等待与手动交回回归
+│       │       ├── BrowserSnapshotTest.kt · 筛选、来源、文档引用、表单回执与分页正文
+│       │       └── BrowserTextWaitTest.kt · 初始匹配、延迟出现、超时和接管回归
+│       ├── tools-android/              · Android 工具适配壳（Android library · 依赖 core:tools）
+│       │   ├── build.gradle.kts        · [构建配置·不展开]（api core:tools + koin-android + JUnit5）
+│       │   └── src/main/java/com/mine/mio/core/tools/
+│       │       ├── android/AndroidMediaCodec.kt · Android 媒体编解码实现（BitmapFactory 精确缩放到目标尺寸 / ExifInterface / MediaExtractor）
+│       │       ├── android/ToolAndroidModule.kt · toolAndroidModule：注册 AndroidMediaCodec 并装配 toolCoreModule
+│       │   └── src/test/java/com/mine/mio/core/tools/android/
+│       │       └── AndroidMediaCodecSizingTest.kt · 目标尺寸与采样倍率计算单测（4MP 像素帽 + 8000px 长边帽）
+│       │       ├── webview/WebViewRelease.kt · 网页抓取与浏览器共用的 WebView 释放逻辑
+│       │       ├── local/webgrab/ · WebGrabEngine / WebGrabSession / WebGrabViewFactory / WebGrabTools（无界面 WebView 抓页）
+│       │       └── local/google/ · AndroidGoogleTools（`GooglePlatformDeps` Android 装配薄壳）与 `GoogleLensSession`（WebView 本地图上传）
+│       ├── plugin-android/            · Android 插件适配壳（Android library · 依赖 core:plugin + androidx.javascriptengine）
+│       │   ├── build.gradle.kts        · [构建配置·不展开]（api core:plugin + api androidx.javascriptengine + androidTest）
+│       │   └── src/
+│       │       ├── main/java/com/mine/mio/core/plugin/AndroidJsSandboxPool.kt · Android 跨进程 V8 Isolate 常驻池（复用 Isolate + MessagePort、60s 空闲回收、8 槽封顶与超时/OOM 强杀淘汰）。
+│       │       ├── main/java/com/mine/mio/core/plugin/AndroidJsSandboxEngine.kt · Jetpack JavaScriptEngine 跨进程 V8 沙箱实现（单次执行与常驻 Isolate 池复用、64MB 堆上限、超时强杀、OOM/崩溃自愈与 MessagePort 异步双向 RPC 白名单桥）。
+│       │       └── androidTest/java/com/mine/mio/core/plugin/AndroidJsSandboxEngineInstrumentedTest.kt · USB 真机 V8 仪器测试（含 assets/qq_bot.zip、telegram_bot.zip）。
+│       ├── knowledge-android/          · Android 知识库适配壳（Android library · 依赖 core:knowledge · NDK/CMake USearch JNI）
+│       │   ├── build.gradle.kts        · NDK/CMake USearch JNI 构建配置。
+│       │   ├── consumer-rules.pro      · 保留 USearch JNI 绑定类与方法。
+│       │   ├── src/main/assets/LICENSES/USearch-Apache-2.0.txt · 随包的上游许可证。
+│       │   ├── src/main/cpp/           · `CMakeLists.txt`、`usearch_jni.cpp`、`vendor/usearch-2.26.6.zip`
+│       │   └── src/main/java/com/mine/mio/core/knowledge/
+│       │       ├── search/ann/USearchJni.kt · Android USearch 引擎与 JNI 句柄封装（保持原包名匹配 C++ 符号）。
+│       │       └── di/KnowledgeAndroidModule.kt · Android 端 `knowledgeModule`（注入 `USearchEngine` + 原 knowledge.db 路径）。
+│       ├── audio/                      · Android 录音、解码、语音交互、播放与响度采样。
+│       │   ├── src/main/java/com/mine/mio/core/audio/
+│       │   │   ├── AudioSource.kt · 录音能力接口：`isRecording` / **`amplitude: StateFlow<Float>`**（0..1 归一化实时响度，录音期才有值 ~20Hz，非录音期恒 0）/ `start(scope)` / `stop(): ByteArray?` / `cancel()`。**语义约定**：start 幂等（已在录不产生第二条流）/ stop 返 WAV 字节、没录到东西返 null（调用方据 null 区分「太短」与「有音频」）/ 异常文案必须面向用户可读。抽接口的唯一目的是让 `VoiceInputController` 状态机可纯 JVM 测（构造真 AudioRecord 必须真机）
+│       │   │   ├── PlaybackLevels.kt · 按 PCM 分箱计算播放响度并按文件播放位置读取。
+│       │   │   ├── TtsPlaybackController.kt · 共用 TTS 播放和响度状态，支持全局默认及显式配置。
+│       │   │   ├── VoiceInputController.kt · 共用语音录制与识别状态机，处理取消及迟到结果。
+│       │   │   ├── VoiceTranscriber.kt · 语音转写调用接口。
+│       │   ├── PcmStreamPlayer.kt · 基于 AudioTrack 的可取消 PCM 播放，包含预缓冲与尾部排空。
+│       │   ├── VoiceSampleDecoder.kt · 从 Android 文件 URI 解码原始或压缩音轨。
+│       │   ├── VoiceSamplePcm.kt · 单声道混音、连续重采样、WAV 封装与时长约束。
+│       │   └── AudioRecorder.kt · 录制单声道 PCM16 WAV，采样率随调用指定，ASR 默认 16 kHz。
+│       │   └── src/test/java/com/mine/mio/core/audio/
+│       │       ├── PlaybackLevelsTest.kt · 验证实际样本分箱、静音及尾部测量。
+│       │       ├── VoiceSamplePcmTest.kt · 验证分块立体声、重采样后的时长和两种录音的时长边界。
+│       │       ├── WavWrapTest.kt · 8 例（总长度/四标记位置/采样率=16000 且与常量同源/声道位深/字节率与块对齐/两长度字段自洽/PCM 原样搬运/空 PCM 不崩）
+│       │       └── AmplitudeTest.kt · 响度换算 8 例（2026-11-04）：纯静音归 0 / 空块不除零 / 恒幅 RMS 与手算一致 / 满幅钳 1 / 映射区间钉死〔-50→0、-10→1、两端钳〕/ 小端字节序对称 / 奇数长度只取整样本 / 说话音量落映射中段
+│       ├── workenv-android/            · Android 工作环境适配库（依赖 core:workenv）：承接原生二进制、Android 存储授权、proot 装配与真机冒烟测试
+│       │   ├── build.gradle.kts        · [构建配置·不展开]（android.library，api core:workenv，useLegacyPackaging=true 解压 jniLibs）
+│       │   └── src/
+│       │       ├── main/AndroidManifest.xml · 空壳模块清单
+│       │       ├── main/jniLibs/arm64-v8a/ · Android 伪装原生二进制三件（libproot_exec.so / libproot_loader.so / librg.so，溯源见 core/workenv/NOTICE.md）
+│       │       ├── main/java/com/mine/mio/core/workenv/android/
+│       │       │   ├── AdbShellBackend.kt · Shizuku ADB（UID 2000）Shell 后端，通过 `AdbShellExecutor` 执行并支持严格 cwd
+│       │       │   ├── AndroidPrivilegeManager.kt · Android 三层权限管理器（实现 `HostPrivilegeGateway` 与 `AndroidPrivilegeRepository`，SP 持久化与零冷启动 su 探测）
+│       │       │   ├── AndroidPrivilegedFileBridge.kt · Android 跨 UID 透明文件桥（Root 常驻 `su -mm` 持久会话 / ADB Shizuku 分块读写与内置 `librg.so` 高权限搜索）
+│       │       │   ├── AndroidPrivilegedShellExecutor.kt · `PrivilegedShellExecutor` 实现（供 `core:mobile` 免弹窗 `screencap -p` 无损 PNG 截屏与系统命令执行）
+│       │       │   ├── AndroidWorkEnvFactory.kt · Android WorkEnvEngine 装配工厂与 AndroidHostStorageGateway
+│       │       │   ├── AndroidWorkEnvModule.kt · Android Koin 模块 workenvAndroidModule（聚合 workenvCoreModule 与三层权限装配）
+│       │       │   ├── ExternalStorageAccess.kt · Android 全文件访问授权查询与系统设置页跳转
+│       │       │   └── RootShellBackend.kt · Android Root（UID 0）Shell 后端（`su -mm -c` / 回退 `su -c`、Magisk/KSU/APatch 识别与 `prepareLaunch` 后台托管复用）
+│       │       └── androidTest/java/com/mine/mio/core/workenv/ · 真机冒烟 5 文件（:core:workenv-android:connectedDebugAndroidTest）
+│       │           ├── android/AndroidPrivilegeShellSmokeTest.kt · M1 真机 Root 探测、三层档位门控、uid=0 执行、cwd、防变砖与后台托管冒烟
+│       │           ├── android/AndroidPrivilegeM2SmokeTest.kt · M2 真机跨 UID 目录浏览、透明读写编辑搬移删除与内置 `librg.so` 高权限搜索冒烟
+│       │           ├── android/AndroidPrivilegeM3SmokeTest.kt · M3 真机免弹窗 `screencap -p` 无损 PNG 解码与 `wm size`/`dumpsys` 冒烟
+│       │           ├── linuxenv/SymlinkSmokeTest.kt · 真机 symlink 冒烟 4 例：HostBinFarm rg 链接幂等与错链重建、TarGzExtractor 相对与绝对目标重锚 symlink 落地
+│       │           └── probe/CapabilityProbeSmokeTest.kt · app-uid 探针冒烟 2 例：验证 rg 与 proot 真 exec 及 proot ptrace 闸门
+│       ├── mobile/                     · Android 设备操控适配壳（Android library · 依赖 core:device/domain/model + Shizuku）：承接无障碍、MediaProjection 视觉截屏与 Shizuku ADB 三通道
+│       │   ├── build.gradle.kts        · [构建配置·不展开]
+│       │   ├── consumer-rules.pro      · Shizuku UserService keep 规则（防止 R8 混淆断链）。
+│       │   ├── src/main/aidl/com/mine/mio/core/mobile/IMobileShellService.aidl · Shizuku UserService AIDL 接口。
+│       │   ├── AndroidManifest.xml     · 无障碍服务、MediaProjection 前台服务与 ShizukuProvider 清单声明。
+│       │   └── src/
+│       │       ├── main/res/xml/mobile_accessibility_service.xml · 无障碍服务能力与事件节流配置。
+│       │       ├── main/res/values/strings.xml · 系统无障碍设置展示文案。
+│       │       ├── main/java/com/mine/mio/core/mobile/
+│       │       │   ├── AndroidDeviceBackend.kt · `DeviceBackend` 的 Android 实现，承接无障碍多窗口、特权免弹窗截屏/手势择优、MediaProjection 与 Shizuku ADB 通道。
+│       │       │   ├── AndroidDevicePrivilegeFallback.kt · Android 设备操控特权择优助手（免弹窗 `screencap -p`、无障碍掉线 `input`/`dumpsys`/`uiautomator` 兜底）。
+│       │       │   ├── MobileAccessibilityService.kt · 系统无障碍服务薄壳，全量转发至 `MobileBridge`。
+│       │       │   ├── MobileCapture.kt · MediaProjection 视觉截屏单例（随旋转现查屏幕真实尺寸、行跨度裁剪与状态流）。
+│       │       │   ├── MobileCaptureService.kt · MediaProjection 前台服务（遵守 API 34+ startForeground 顺序）。
+│       │       │   ├── MobileAdb.kt · Shizuku ADB 通道单例与三态流管理。
+│       │       │   ├── MobileShellService.kt · Shizuku UserService 命令执行体（超时强杀与输出上限）。
+│       │       │   ├── MobileBridge.kt · 无障碍通道核心桥（多窗口根、通知/Toast 缓冲、手势与剪贴板）。
+│       │       │   ├── MobileNodeFinder.kt · 多窗口节点查找、相似文本候选、点击上溯与输入焦点定位。
+│       │       │   ├── MobileUiTree.kt · 瘦身 XML 序列化与深度/文本/预算裁剪。
+│       │       │   ├── MobileStatusRepositoryImpl.kt · Android 设备通道状态仓库实现。
+│       │       │   ├── tool/MobileTools.kt · `mobileTools` 入口：经 `DeviceBackendRouter` 装配 `AndroidDeviceBackend` 并返回统一 `deviceTools`。
+│       │       │   └── di/MobileModule.kt · Android 设备操控通道 Koin 装配模块。
+│       │       └── test/java/com/mine/mio/core/mobile/
+│       │           ├── AndroidDevicePrivilegeFallbackTest.kt · 前台窗口与 `wm size` 解析单测。
+│       │           └── MobileUiTreeTest.kt · UI 树瘦身序列化与裁剪单测。
+│       └── repository-android/         · Android 仓储适配壳（Android library · 依赖 core:repository/database/datastore/network）
+│       │   ├── build.gradle.kts        · [构建配置·不展开]
+│       │   └── src/main/java/com/mine/mio/core/repository/
+│       │       ├── android/AndroidSyncMirrorPrefs.kt · SharedPreferences 镜像实现（兼容既有 XML 文件）
+│       │       ├── android/AndroidProfileKeyVaults.kt · Android Keystore 图像/视频配置密钥保管库（原 alias 零变更）
+│       │       ├── android/AndroidMediaInspectors.kt · `ContentResolver` / `BitmapFactory`+`ExifInterface` / `MediaExtractor` 适配
+│       │       ├── security/KeystoreApiKeyCipher.kt · Android Keystore AES-256-GCM 字段加密（原 alias `mio.provider.api_key.v1`）
+│       │       ├── daylight/AndroidCoarseLocationSource.kt · Android `LocationManager` 粗定位适配
+│       │       └── di/RepositoryAndroidModule.kt · Android 端 `repositoryModule` 聚合入口（database + dataStoreCore + networkCore + repositoryCore）
 ├── design/                         · 文档与素材区（六文体分类与目录归属权威 = design/claude/docs-rules.md；根目录只许存量散件 svg_to_path.py，禁止新增散件；列举档位按 docs-rules.md §4.2，草稿区素材增删不触发同步）
 │   ├── claude/                     · 权威详版规则区（根 CLAUDE.md 只留铁律速览 + 按需读取路由；细节禁止回填根文件）
 │   │   ├── architecture.md         · 产品边界、模块职责与依赖、技术栈选型、任务和页面状态的归属。

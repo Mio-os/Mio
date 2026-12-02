@@ -34,7 +34,7 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
     implementation(project(":core:automation"))
-    implementation(project(":core:designsystem"))
+    implementation(project(":client:designsystem"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)

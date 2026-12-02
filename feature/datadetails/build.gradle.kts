@@ -34,8 +34,8 @@ android {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
-    implementation(project(":core:designsystem"))
-    implementation(project(":core:mediaview"))
+    implementation(project(":client:designsystem"))
+    implementation(project(":client:mediaview"))
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
@@ -55,7 +55,7 @@ dependencies {
     testImplementation(libs.androidx.navigation3.ui)
     testImplementation(libs.coil.compose)
     testImplementation(project(":core:repository"))
-    testImplementation(project(":core:repository-android"))
+    testImplementation(project(":platform:android:repository-android"))
     testImplementation(libs.androidx.sqlite.bundled.jvm)
     testImplementation(libs.junit.jupiter.api)
     testRuntimeOnly(libs.junit.jupiter.engine)

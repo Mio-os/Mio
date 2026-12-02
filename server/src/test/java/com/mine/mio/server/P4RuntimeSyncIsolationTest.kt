@@ -1,7 +1,8 @@
 package com.mine.mio.server
 
 import com.mine.mio.core.domain.repository.SettingsRepository
-import com.mine.mio.core.domain.repository.asUserProfileRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
+import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
 import com.mine.mio.core.domain.tool.JobArtifact
 import com.mine.mio.core.domain.tool.JobKind
@@ -78,9 +79,11 @@ class P4RuntimeSyncIsolationTest {
                     cacheRoot = cacheDir,
                 )
 
+                val localProfile = localKoin.get<UserProfileRepository>()
+                val localClientSettings = fakeClientSettings(localProfile)
                 val switchJobs = SwitchableBackgroundJobCenter(router)
                 val switchPresentation = SwitchableAgentPresentation(router)
-                val switchSettings = SwitchableSettingsRepository(localKoin.get(), router)
+                val switchSettings = SwitchableSettingsRepository(localClientSettings, router)
                 val switchCatalog = SwitchableToolCatalog(router)
                 val switchVercel = SwitchableVercelGateway(router)
                 val switchMcpReg = SwitchableMcpToolRegistry(router)
@@ -107,9 +110,8 @@ class P4RuntimeSyncIsolationTest {
                 val localProviderReg = localKoin.get<MutableBackgroundJobCenter>().registerProvider(
                     fakeJobProvider(JobKind.SHELL, localJobState),
                 )
-                val localSettings = localKoin.get<SettingsRepository>()
-                localSettings.setProfileName("本机用户")
-                localSettings.setProfilePersona("本机人设")
+                localProfile.setProfileName("本机用户")
+                localProfile.setProfilePersona("本机人设")
 
                 // 远端挂一个远端后台任务（含产物与日志、可取消）
                 val remoteCancelled = CopyOnWriteArrayList<String>()
@@ -172,15 +174,15 @@ class P4RuntimeSyncIsolationTest {
                     switchSettings.setProfileAvatar(avatarSrc.absolutePath)
                     switchSettings.setColorMode(ColorMode.Dark)
 
-                    val remoteProfile = remoteKoin.get<SettingsRepository>().userProfile.first()
+                    val remoteProfile = remoteKoin.get<UserProfileRepository>().userProfile.first()
                     assertEquals("云端用户", remoteProfile.name)
                     assertEquals("云端人设", remoteProfile.persona)
                     assertTrue(remoteProfile.avatar.isNotBlank() && File(remoteProfile.avatar).isFile)
                     assertEquals(listOf<Byte>(1, 2, 3, 4, 5), File(remoteProfile.avatar).readBytes().toList())
                     // 客户端本机资料未被污染，且本机外观已写入本机
-                    assertEquals("本机用户", localSettings.userProfile.first().name)
-                    assertEquals("本机人设", localSettings.userProfile.first().persona)
-                    assertEquals(ColorMode.Dark, localSettings.themeSettings.first().colorMode)
+                    assertEquals("本机用户", localProfile.userProfile.first().name)
+                    assertEquals("本机人设", localProfile.userProfile.first().persona)
+                    assertEquals(ColorMode.Dark, localClientSettings.themeSettings.first().colorMode)
                     // 客户端通过 switchSettings 读回来的头像已缓存至本地文件可供 EntityIcon 渲染
                     awaitUntil { switchSettings.userProfileSnapshot().name == "云端用户" }
                     val clientCachedAvatar = switchSettings.userProfileSnapshot().avatar
@@ -322,7 +324,7 @@ class P4RuntimeSyncIsolationTest {
         comfyImageJobs = koin.get(),
         videoGeneration = koin.get(),
         backgroundJobs = koin.get(),
-        userProfile = koin.get<SettingsRepository>().asUserProfileRepository(),
+        userProfile = koin.get<UserProfileRepository>(),
         toolCatalog = koin.get(),
         vercelGateway = koin.get(),
         mcpToolRegistry = koin.get(),
@@ -330,4 +332,24 @@ class P4RuntimeSyncIsolationTest {
         permissionEnvironments = koin.get(),
         workspaceSources = koin.get(),
     )
+
+    private fun fakeClientSettings(profile: UserProfileRepository): SettingsRepository {
+        val theme = MutableStateFlow(ThemeSettings())
+        return java.lang.reflect.Proxy.newProxyInstance(
+            SettingsRepository::class.java.classLoader,
+            arrayOf(SettingsRepository::class.java),
+        ) { _, method, args ->
+            when (method.name) {
+                "getThemeSettings" -> theme
+                "themeSettingsSnapshot" -> theme.value
+                "setColorMode" -> {
+                    theme.value = theme.value.copy(colorMode = args[0] as ColorMode)
+                    Unit
+                }
+                "getUserProfile" -> profile.userProfile
+                "userProfileSnapshot" -> profile.userProfileSnapshot()
+                else -> error("unexpected SettingsRepository call in test: ${method.name}")
+            }
+        } as SettingsRepository
+    }
 }

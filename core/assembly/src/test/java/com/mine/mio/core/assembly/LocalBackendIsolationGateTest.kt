@@ -10,7 +10,6 @@ import com.mine.mio.core.database.db.MioDatabase
 import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.UsageDatabase
 import com.mine.mio.core.database.di.databaseJvmModule
-import com.mine.mio.core.datastore.di.dataStoreCoreModule
 import com.mine.mio.core.domain.assistant.AssistantDeletion
 import com.mine.mio.core.domain.automation.AutomationResultNotices
 import com.mine.mio.core.domain.automation.ManualAutomation
@@ -233,10 +232,8 @@ class LocalBackendIsolationGateTest {
             autoProvisionRuntime = false,
         )
         val backupPaths = config.ensureDirectories()
-        val dataStoreScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         val baseModules = buildList {
             add(databaseJvmModule(config.dbDir))
-            add(dataStoreCoreModule({ config.dsDir }, scope = { dataStoreScope }))
             add(networkCoreModule { config.cacheDir })
             add(memoryJvmModule(config.dbDir))
             add(knowledgeJvmModule(config.dbDir, config.cacheDir))
@@ -269,7 +266,6 @@ class LocalBackendIsolationGateTest {
             runCatching { app.koin.get<RuntimeLogDatabase>().close() }
             runCatching { app.koin.get<MemoryDatabase>().close() }
             runCatching { app.koin.get<KnowledgeDatabase>().close() }
-            runCatching { runBlocking { dataStoreScope.coroutineContext.job.cancelAndJoin() } }
             runCatching { app.close() }
         }
     }
