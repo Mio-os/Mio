@@ -1,17 +1,34 @@
 package com.mine.mio.core.domain.lifecycle
 
-// 钩子作用域（对齐 DsHerness ScopedLayers）：全局、单助手、单会话或单次运行隔离，销毁即自动卸载。
+// 钩子作用域（对齐 DsHerness ScopedLayers）：全局、单助手、单会话、单次运行或按需挂载隔离，销毁即自动卸载。
 sealed interface HookScope {
     data object Global : HookScope
     data class Assistant(val assistantId: String) : HookScope
     data class Session(val sessionId: String) : HookScope
     data class Run(val runId: String) : HookScope
+    // 按需挂载（P1-4）：仅当会话/助手配置 enabledHooks 包含 key（"pluginId:handler"）或 pluginId 时生效，并按列表顺序执行。
+    data class OptIn(val key: String, val pluginId: String) : HookScope
 
-    fun matches(sessionId: String? = null, assistantId: String? = null, runId: String? = null): Boolean = when (this) {
+    fun matches(
+        sessionId: String? = null,
+        assistantId: String? = null,
+        runId: String? = null,
+        enabledHooks: List<String> = emptyList(),
+    ): Boolean = when (this) {
         Global -> true
         is Assistant -> assistantId != null && this.assistantId == assistantId
         is Session -> sessionId != null && this.sessionId == sessionId
         is Run -> runId != null && this.runId == runId
+        is OptIn -> enabledHooks.any { it == key || it == pluginId }
+    }
+
+    // 返回 OptIn 钩子在 enabledHooks 中的首位匹配索引（精确 key 优先于 pluginId 整包匹配）；非 OptIn 返回 0。
+    fun optInOrderIndex(enabledHooks: List<String>): Int = when (this) {
+        is OptIn -> {
+            val exact = enabledHooks.indexOf(key)
+            if (exact >= 0) exact else enabledHooks.indexOf(pluginId).takeIf { it >= 0 } ?: Int.MAX_VALUE
+        }
+        else -> 0
     }
 }
 

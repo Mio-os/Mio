@@ -76,6 +76,9 @@ interface AgentLoopListener {
 
     fun onActivityEnded(hookId: String, stage: String) {}
 
+    // 钩子单次执行审计事实（P0-3：同时落 session-log 并经内核事件流投影至全端 SSE）。
+    fun onHookExecuted(record: com.mine.mio.core.domain.lifecycle.HookExecutionRecord) {}
+
     // ---- 轮相位事实（内核据此维护在飞态单一真相） ----
 
     // 本轮首个内容 delta 到达（每轮各一次）：熄「等首字」与「轮间等待」。

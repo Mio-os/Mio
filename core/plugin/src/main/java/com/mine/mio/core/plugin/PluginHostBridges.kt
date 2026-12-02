@@ -3,12 +3,16 @@ package com.mine.mio.core.plugin
 import com.mine.mio.core.domain.tool.PluginAgentSendInput
 import com.mine.mio.core.domain.tool.PluginAgentSendResult
 import com.mine.mio.core.domain.tool.PluginAgentStatus
+import com.mine.mio.core.domain.tool.PluginAgentTaskInput
+import com.mine.mio.core.domain.tool.PluginAgentTaskResult
 import com.mine.mio.core.domain.tool.PluginAppendMessageInput
 import com.mine.mio.core.domain.tool.PluginAssistantConfigSummary
 import com.mine.mio.core.domain.tool.PluginAssistantSummary
 import com.mine.mio.core.domain.tool.PluginCreateAssistantInput
 import com.mine.mio.core.domain.tool.PluginCreateSessionInput
 import com.mine.mio.core.domain.tool.PluginHostApi
+import com.mine.mio.core.domain.tool.PluginLlmCompleteInput
+import com.mine.mio.core.domain.tool.PluginLlmCompleteResult
 import com.mine.mio.core.domain.tool.PluginMessageSummary
 import com.mine.mio.core.domain.tool.PluginModelSummary
 import com.mine.mio.core.domain.tool.PluginPermission
@@ -29,7 +33,11 @@ internal object PluginHostBridges {
     @Serializable
     private data class ListMessagesArgs(val limit: Int = 50, val role: String? = null)
 
-    private fun groupsFor(pluginId: String, api: PluginHostApi?): List<PluginBridgeGroup> = listOf(
+    private fun groupsFor(
+        pluginId: String,
+        api: PluginHostApi?,
+        permissions: Collection<String> = emptyList(),
+    ): List<PluginBridgeGroup> = listOf(
         PluginBridgeGroup(
             namespace = "log",
             methods = listOf(
@@ -183,14 +191,52 @@ internal object PluginHostBridges {
                         val sessionId = PluginBridgeCodec.requireArg(args, 0, "mio.agent.status", "sessionId")
                         json.encodeToString(PluginAgentStatus.serializer(), checkNotNull(api).agentStatus(sessionId))
                     }),
+                PluginBridgeMethod("runTask", "__mio_agent_run_task", PluginPermission.AGENT_RUN_TASK.key, argMode = PluginBridgeArgMode.JSON_OBJECT,
+                    handler = PluginBridge { args ->
+                        val input = PluginBridgeCodec.decodeRequired<PluginAgentTaskInput>(args.getOrNull(0), "mio.agent.runTask")
+                        val allowToolInvoke = PluginPermission.TOOLS_INVOKE.key in permissions
+                        json.encodeToString(
+                            PluginAgentTaskResult.serializer(),
+                            checkNotNull(api).runAgentTask(pluginId, input, allowToolInvoke),
+                        )
+                    }),
+            ),
+        ),
+        PluginBridgeGroup(
+            namespace = "llm",
+            methods = listOf(
+                PluginBridgeMethod("complete", "__mio_llm_complete", PluginPermission.LLM_COMPLETE.key, argMode = PluginBridgeArgMode.JSON_OBJECT,
+                    handler = PluginBridge { args ->
+                        val input = PluginBridgeCodec.decodeRequired<PluginLlmCompleteInput>(args.getOrNull(0), "mio.llm.complete")
+                        json.encodeToString(PluginLlmCompleteResult.serializer(), checkNotNull(api).llmComplete(pluginId, input))
+                    }),
+            ),
+        ),
+        PluginBridgeGroup(
+            namespace = "turn",
+            methods = listOf(
+                PluginBridgeMethod(
+                    method = "reportActivity",
+                    bridgeName = TURN_REPORT_ACTIVITY_BRIDGE,
+                    permission = PluginPermission.AGENT_HOOKS.key,
+                    customJs = { b -> """(label) => __mio_call("$b", [String(label ?? "")])""" },
+                    // 默认空操作占位，保证沙箱池 bridgesFingerprint 恒定；进入回合钩子调用时由 PluginAgentHookBridge 覆写为实时上报桥。
+                    handler = PluginBridge { "ok" },
+                ),
             ),
         ),
     )
 
+    const val TURN_REPORT_ACTIVITY_BRIDGE = "__mio_turn_report_activity"
+
     fun forPlugin(manifest: PluginManifest, hostApi: PluginHostApi?): Map<String, PluginBridge> {
-        if (hostApi == null) return emptyMap()
+        if (hostApi == null) {
+            return if (PluginPermission.AGENT_HOOKS.key in manifest.permissions) {
+                mapOf(TURN_REPORT_ACTIVITY_BRIDGE to PluginBridge { "ok" })
+            } else emptyMap()
+        }
         return buildMap {
-            putAll(groupsFor(manifest.id, hostApi).toBridges(manifest.permissions))
+            putAll(groupsFor(manifest.id, hostApi, manifest.permissions).toBridges(manifest.permissions))
             putAll(PluginExtendedBridges.forPlugin(manifest, hostApi.extended))
             putAll(PluginMediaBridges.forPlugin(manifest, hostApi.media))
             putAll(PluginVoiceBridges.forPlugin(manifest, hostApi.voice))

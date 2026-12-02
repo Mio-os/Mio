@@ -260,6 +260,21 @@ internal class RunProgress(
         }
     }
 
+    override fun onHookExecuted(record: com.mine.mio.core.domain.lifecycle.HookExecutionRecord) {
+        val sid = record.sessionId?.takeIf { it.isNotBlank() } ?: sessionId
+        emit(
+            KernelEvent.HookExecuted(
+                sessionId = sid,
+                hookId = record.hookId,
+                event = record.event,
+                outcome = record.outcome.name.lowercase(),
+                durationMs = record.durationMs,
+                detail = record.detail,
+                runId = record.runId?.takeIf { it.isNotBlank() }?.let(::RunId) ?: runId,
+            ),
+        )
+    }
+
     override fun onFirstToken() {
         if (machine.onFirstToken()) publishPhase()
     }

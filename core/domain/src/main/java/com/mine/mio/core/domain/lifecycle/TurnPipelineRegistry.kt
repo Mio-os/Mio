@@ -26,6 +26,7 @@ class TurnPipelineRegistry {
     private val flowEntries = CopyOnWriteArrayList<Entry<FlowLifecycleHook>>()
     private val stepEntries = CopyOnWriteArrayList<Entry<AgentHook>>()
     private val sessionEntries = CopyOnWriteArrayList<Entry<SessionLifecycleHook>>()
+    private val subagentEntries = CopyOnWriteArrayList<Entry<SubagentLifecycleHook>>()
     private val persistenceFilters = CopyOnWriteArrayList<Entry<PersistencePartsFilter>>()
     private val promptEntries = CopyOnWriteArrayList<Entry<PromptContributor>>()
     private val pendingSessionContexts = ConcurrentHashMap<String, List<String>>()
@@ -37,6 +38,22 @@ class TurnPipelineRegistry {
         val scope: HookScope,
         val hook: T,
     )
+
+    private fun <T> List<Entry<T>>.select(
+        sessionId: String? = null,
+        assistantId: String? = null,
+        runId: String? = null,
+        enabledHooks: List<String> = emptyList(),
+    ): List<T> = asSequence()
+        .filter { it.scope.matches(sessionId, assistantId, runId, enabledHooks) }
+        .sortedWith(
+            compareBy<Entry<T>> { if (it.scope is HookScope.OptIn) 1 else 0 }
+                .thenBy { it.scope.optInOrderIndex(enabledHooks) }
+                .thenBy { it.priority }
+                .thenBy { it.token },
+        )
+        .map { it.hook }
+        .toList()
 
     fun registerTurnHook(hook: TurnLifecycleHook, scope: HookScope = HookScope.Global): HookRegistration {
         val entry = Entry(seq.incrementAndGet(), hook.id, hook.priority, scope, hook)
@@ -71,6 +88,13 @@ class TurnPipelineRegistry {
         return HookRegistration { sessionEntries.remove(entry) }
     }
 
+    fun registerSubagentHook(hook: SubagentLifecycleHook, scope: HookScope = HookScope.Global): HookRegistration {
+        val entry = Entry(seq.incrementAndGet(), hook.id, hook.priority, scope, hook)
+        subagentEntries.removeIf { it.id == hook.id && it.scope == scope }
+        subagentEntries.add(entry)
+        return HookRegistration { subagentEntries.remove(entry) }
+    }
+
     fun registerPersistencePartsFilter(
         id: String,
         filter: PersistencePartsFilter,
@@ -89,10 +113,10 @@ class TurnPipelineRegistry {
         sessionId: String? = null,
         assistantId: String? = null,
         runId: String? = null,
-    ): List<ChatMessagePart> = persistenceFilters.asSequence()
-        .filter { it.scope.matches(sessionId, assistantId, runId) }
-        .sortedWith(compareBy<Entry<PersistencePartsFilter>> { it.priority }.thenBy { it.token })
-        .fold(parts) { acc, entry -> entry.hook.filter(acc, completed) }
+        enabledHooks: List<String> = emptyList(),
+    ): List<ChatMessagePart> = persistenceFilters
+        .select(sessionId, assistantId, runId, enabledHooks)
+        .fold(parts) { acc, filter -> filter.filter(acc, completed) }
 
     fun registerPromptContributor(
         contributor: PromptContributor,
@@ -110,15 +134,14 @@ class TurnPipelineRegistry {
         sessionId: String? = null,
         assistantId: String? = null,
         runId: String? = null,
-    ): List<PromptContributor> = promptEntries.asSequence()
-        .filter { it.scope.matches(sessionId, assistantId, runId) }
-        .sortedWith(compareBy<Entry<PromptContributor>> { it.priority }.thenBy { it.token })
-        .map { it.hook }
-        .toList()
+        enabledHooks: List<String> = emptyList(),
+    ): List<PromptContributor> = promptEntries.select(sessionId, assistantId, runId, enabledHooks)
 
     fun hasTurnHook(id: String): Boolean = turnEntries.any { it.id == id }
 
     fun hasStepHook(id: String): Boolean = stepEntries.any { it.id == id }
+
+    fun hasSubagentHook(id: String): Boolean = subagentEntries.any { it.id == id }
 
     // 按作用域批量卸载全部钩子、过滤器与提示词贡献者（如 Run 结束或 Session 删除时自动回收）。
     fun clearScope(scope: HookScope) {
@@ -128,6 +151,7 @@ class TurnPipelineRegistry {
         flowEntries.removeIf { it.scope == scope }
         stepEntries.removeIf { it.scope == scope }
         sessionEntries.removeIf { it.scope == scope }
+        subagentEntries.removeIf { it.scope == scope }
         persistenceFilters.removeIf { it.scope == scope }
         promptEntries.removeIf { it.scope == scope }
     }
@@ -144,40 +168,42 @@ class TurnPipelineRegistry {
     fun consumePendingSessionContexts(sessionId: String): List<String> =
         if (sessionId.isBlank()) emptyList() else pendingSessionContexts.remove(sessionId).orEmpty()
 
-    fun turnHooks(sessionId: String? = null, assistantId: String? = null, runId: String? = null): List<TurnLifecycleHook> =
-        turnEntries.asSequence()
-            .filter { it.scope.matches(sessionId, assistantId, runId) }
-            .sortedWith(compareBy<Entry<TurnLifecycleHook>> { it.priority }.thenBy { it.token })
-            .map { it.hook }
-            .toList()
+    fun turnHooks(
+        sessionId: String? = null,
+        assistantId: String? = null,
+        runId: String? = null,
+        enabledHooks: List<String> = emptyList(),
+    ): List<TurnLifecycleHook> = turnEntries.select(sessionId, assistantId, runId, enabledHooks)
 
     fun flowHooks(sessionId: String? = null, runId: String? = null): List<FlowLifecycleHook> =
-        flowEntries.asSequence()
-            .filter { it.scope.matches(sessionId = sessionId, runId = runId) }
-            .sortedWith(compareBy<Entry<FlowLifecycleHook>> { it.priority }.thenBy { it.token })
-            .map { it.hook }
-            .toList()
+        flowEntries.select(sessionId = sessionId, runId = runId)
 
-    fun stepHooks(sessionId: String? = null, assistantId: String? = null, runId: String? = null): List<AgentHook> =
-        stepEntries.asSequence()
-            .filter { it.scope.matches(sessionId, assistantId, runId) }
-            .sortedWith(compareBy<Entry<AgentHook>> { it.priority }.thenBy { it.token })
-            .map { it.hook }
-            .toList()
+    fun stepHooks(
+        sessionId: String? = null,
+        assistantId: String? = null,
+        runId: String? = null,
+        enabledHooks: List<String> = emptyList(),
+    ): List<AgentHook> = stepEntries.select(sessionId, assistantId, runId, enabledHooks)
 
-    fun sessionHooks(sessionId: String? = null, assistantId: String? = null): List<SessionLifecycleHook> =
-        sessionEntries.asSequence()
-            .filter { it.scope.matches(sessionId = sessionId, assistantId = assistantId) }
-            .sortedWith(compareBy<Entry<SessionLifecycleHook>> { it.priority }.thenBy { it.token })
-            .map { it.hook }
-            .toList()
+    fun sessionHooks(
+        sessionId: String? = null,
+        assistantId: String? = null,
+        enabledHooks: List<String> = emptyList(),
+    ): List<SessionLifecycleHook> = sessionEntries.select(sessionId = sessionId, assistantId = assistantId, enabledHooks = enabledHooks)
+
+    fun subagentHooks(
+        sessionId: String? = null,
+        assistantId: String? = null,
+        enabledHooks: List<String> = emptyList(),
+    ): List<SubagentLifecycleHook> = subagentEntries.select(sessionId = sessionId, assistantId = assistantId, enabledHooks = enabledHooks)
 
     fun turnPipeline(
         sessionId: String? = null,
         assistantId: String? = null,
         runId: String? = null,
+        enabledHooks: List<String> = emptyList(),
         onRecord: (HookExecutionRecord) -> Unit = {},
-    ): TurnLifecyclePipeline = TurnLifecyclePipeline(turnHooks(sessionId, assistantId, runId), onRecord)
+    ): TurnLifecyclePipeline = TurnLifecyclePipeline(turnHooks(sessionId, assistantId, runId, enabledHooks), onRecord)
 
     fun flowPipeline(
         sessionId: String? = null,
@@ -188,17 +214,31 @@ class TurnPipelineRegistry {
     fun sessionPipeline(
         sessionId: String,
         assistantId: String? = null,
+        enabledHooks: List<String> = emptyList(),
         onRecord: (HookExecutionRecord) -> Unit = {},
-    ): SessionLifecyclePipeline = SessionLifecyclePipeline(sessionHooks(sessionId, assistantId), onRecord)
+    ): SessionLifecyclePipeline = SessionLifecyclePipeline(sessionHooks(sessionId, assistantId, enabledHooks), onRecord)
 
-    // 为单次运行构造作用域限定的步/工具级总线：同时命中 Global / Assistant / Session / Run 钩子。
-    fun stepHookBusFor(sessionId: String? = null, assistantId: String? = null, runId: String? = null): AgentHookBus =
-        AgentHookBus.scopedDynamic { callSessionId ->
-            stepHooks(callSessionId ?: sessionId, assistantId, runId)
+    fun subagentPipeline(
+        sessionId: String? = null,
+        assistantId: String? = null,
+        enabledHooks: List<String> = emptyList(),
+        onRecord: (HookExecutionRecord) -> Unit = {},
+    ): SubagentLifecyclePipeline = SubagentLifecyclePipeline(subagentHooks(sessionId, assistantId, enabledHooks), onRecord)
+
+    // 为单次运行构造作用域限定的步/工具级总线：同时命中 Global / Assistant / Session / Run / OptIn 钩子。
+    fun stepHookBusFor(
+        sessionId: String? = null,
+        assistantId: String? = null,
+        runId: String? = null,
+        enabledHooks: List<String> = emptyList(),
+    ): AgentHookBus =
+        AgentHookBus.scopedDynamicWithOptIn { callSessionId, _, _, callEnabled ->
+            val effectiveEnabled = if (callEnabled.isNotEmpty()) callEnabled else enabledHooks
+            stepHooks(callSessionId ?: sessionId, assistantId, runId, effectiveEnabled)
         }
 
-    // 进程级动态步/工具级钩子总线：按调用携带的 sessionId / assistantId / runId 解析四级作用域，热插拔立即生效。
-    val stepHookBus: AgentHookBus = AgentHookBus.scopedDynamicFull { sid, aid, rid ->
-        stepHooks(sessionId = sid, assistantId = aid, runId = rid)
+    // 进程级动态步/工具级钩子总线：按调用携带的 sessionId / assistantId / runId / enabledHooks 解析全五级作用域，热插拔立即生效。
+    val stepHookBus: AgentHookBus = AgentHookBus.scopedDynamicWithOptIn { sid, aid, rid, enabled ->
+        stepHooks(sessionId = sid, assistantId = aid, runId = rid, enabledHooks = enabled)
     }
 }

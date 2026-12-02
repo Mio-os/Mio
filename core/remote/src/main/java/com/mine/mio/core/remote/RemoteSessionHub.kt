@@ -130,7 +130,7 @@ internal class RemoteSessionHub(
                             reconcileWatchedSessions()
                         }
                     }
-                    is ServerEvent.DisplayStats, is ServerEvent.Heartbeat -> Unit
+                    is ServerEvent.DisplayStats, is ServerEvent.Heartbeat, is ServerEvent.HookExecuted -> Unit
                 }
             }
         }

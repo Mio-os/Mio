@@ -40,7 +40,7 @@ client/designsystem/src/main/res/   # 模块自有资源（designsystem 内聚�
 
 1. 启动图标**只进 mipmap**，不进 drawable。
 2. 设计草稿/SVG 源文件（未被代码引用）→ 根目录 `design/`，**不进 res/**。品牌 logo 的成品 SVG 例外，见 §1.4。
-3. 颜色/字体/尺寸主要在 `core/designsystem/theme/` 的 Kotlin 文件里定义，`app` 的 `values/` 只留启动必须的极少量。
+3. 颜色/字体/尺寸主要在 `client/designsystem/theme/` 的 Kotlin 文件里定义，`app` 的 `values/` 只留启动必须的极少量。
 
 ### 1.4 品牌 logo SVG（provider / 模型）—— assets 例外
 
@@ -63,7 +63,7 @@ client/designsystem/src/main/res/   # 模块自有资源（designsystem 内聚�
 
 > 背景：Android 10+ W^X——app 数据区不可 exec，**唯一可执行落点 = `applicationInfo.nativeLibraryDir`**；因此第三方静态/自包含二进制（ripgrep / proot 等）必须伪装成 `.so` 随包解压。
 
-1. **位置与命名**：二进制只住所属 core 模块的 `src/main/jniLibs/<abi>/`（WorkEnv = `core/workenv/src/main/jniLibs/arm64-v8a/`，**单 ABI**——x86_64 原生 Android 真机已绝迹，只保留 arm64-v8a），且强制 `lib*.so` 命名（AGP 只打包 `lib` 前缀 `.so`；如 `librg.so`）。不进 res/、不进 assets/（assets 不解压也不可 exec）。
+1. **位置与命名**：二进制只住所属平台适配模块的 `src/main/jniLibs/<abi>/`（WorkEnv = `platform/android/workenv-android/src/main/jniLibs/arm64-v8a/`，**单 ABI**——x86_64 原生 Android 真机已绝迹，只保留 arm64-v8a），且强制 `lib*.so` 命名（AGP 只打包 `lib` 前缀 `.so`；如 `librg.so`）。不进 res/、不进 assets/（assets 不解压也不可 exec）。
 2. **执行路径唯一**：运行时只从 `applicationInfo.nativeLibraryDir` 取执行件；禁止复制到 filesDir 再 exec（W^X 拒绝）。定位逻辑收口模块内（WorkEnv = `probe/BinaryLocator.kt`），不散落。
 3. **构建强制项**：宿主 `app/build.gradle.kts` 必须 `packaging { jniLibs { useLegacyPackaging = true } }`——AGP 默认（false）把 `.so` 直接 page-align 读自 APK、**不解压**，伪装二进制将不可 exec。改动此配置 = 触碰本条款，须过脑。
 4. **登记义务**：新增/替换任何二进制，**同任务**登记所属模块 `NOTICE.md`（WorkEnv = `core/workenv/NOTICE.md`）：来源 URL/构建方式、许可证、sha256、ABI、真机验证记录。无登记 = 违规。
@@ -95,7 +95,7 @@ client/designsystem/src/main/res/   # 模块自有资源（designsystem 内聚�
 
 > 2026-09-28 文档框架整改：FILETREE 镜像范围、design/ 区列举档位、条目写体（原 §3.1 全文迁居）、不逐一列举例外清单、ChangeLogs 条目格式、待办与功能档案规则的**唯一权威源 = `design/claude/docs-rules.md`**，本文件不再重复维护。本节只管「什么触发必须改什么」。
 
-- **改代码必改树**：只要在 `app`、`feature`、`core`（子模块清单以 `settings.gradle.kts` 为准）、`keystore/` 或仓库根文件内创建、删除、移动文件/文件夹，必须**同任务内**同步更新 `design/filetree/FILETREE.md` 对应节点（新增写进树、删除移出树、移动改路径），不允许「改了代码不改树」。`design/` 区按 docs-rules.md §4 档位列举，不适用逐文件同步。
+- **改代码必改树**：只要在 `app`、`server`、`feature`、`core`、`client`、`platform`（子模块清单以 `settings.gradle.kts` 为准）、`keystore/` 或仓库根文件内创建、删除、移动文件/文件夹，必须**同任务内**同步更新 `design/filetree/FILETREE.md` 对应节点（新增写进树、删除移出树、移动改路径），不允许「改了代码不改树」。`design/` 区按 docs-rules.md §4 档位列举，不适用逐文件同步。
 - **改事必改日志**：每次任务完成后，必须在 `design/Logs/ChangeLogs.md` **顶部追加**一条记录（最新在上；条目格式 docs-rules.md §5.1）；纯问答/分析类（未改任何文件）可不记。
 - **改成品必改成品文档**：触碰已落地的实现逻辑时，**同任务**修订 `design/docs/` 对应成品实现文档（时态与模板 docs-rules.md §5.3）。
 
@@ -112,14 +112,14 @@ client/designsystem/src/main/res/   # 模块自有资源（designsystem 内聚�
 | renderengine vendored | `client/renderengine/…/org/intellij/markdown/` | 保留上游原包名 |
 | **MCU 色彩移植树** | `client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/`（整树 43 文件） | 每文件头带 Google LLC / Apache 2.0 版权块 = Google material-color-utilities Kotlin 移植，包名已改 `com.mine.mio.*`，其余保持上游原样 |
 
-> ✎ 曾有「highlight vendored（`core/highlight/` 全模块）」条目：2026-10-05 vendored 树整棵删除、替换为自研引擎（历史见 `core/highlight/NOTICE.md` ②），该模块回归常规行数门约束，名册条目同步摘除。
+> ✎ 曾有「highlight vendored（`client/highlight/` 全模块）」条目：2026-10-05 vendored 树整棵删除、替换为自研引擎（历史见 `client/highlight/NOTICE.md` ②），该模块回归常规行数门约束，名册条目同步摘除。
 
 ### 4.2 MCU 树条款（2026-09-27 拍板）
 
 - **不拆**。文件组织必须与上游 material-color-utilities **1:1 对应**——以后拉上游新版本时按文件整体 diff / 同步；拆小文件 = 上游同步成本爆炸。用户原话要旨：「不需要拆，以后方便去拉新的」。
 - 现超生产硬门 600 行 4 件（ColorSpec2025 / ColorSpec2021 / ColorSpec2026 / HctSolver，另有 DynamicScheme 超 400 行提醒；全部合法，扫描器归 vendored 豁免桶，行数随上游同步漂移，以 `lineGate` 输出为准）。
 - **改动纪律**：与 vendored 同款——原则上只读不改；确需改动在改动处带 `[Mio patch]` 标记（CLAUDE.md §3 同款约定），拉新版本时靠标记回收本地差异。
-- **边界**：豁免只针对**行数门**；架构铁律照旧（该树属 `core:designsystem`，依赖方向、禁反向依赖等一切照 CLAUDE.md §3 执行）。
+- **边界**：豁免只针对**行数门**；架构铁律照旧（该树属 `client:designsystem`，依赖方向、禁反向依赖等一切照 CLAUDE.md §3 执行）。
 - ⚠ 判据教训：MCU 移植文件的**包名也是 `com.mine.mio.*`**，「按包名认自研」会误伤——认豁免看**本节名册 + 文件头版权块**，不看包名。
 
 ### 4.3 机械门（`./gradlew lineGate`）
@@ -127,7 +127,7 @@ client/designsystem/src/main/res/   # 模块自有资源（designsystem 内聚�
 - 判据 = 本节名册 + `ui-rules.md` §3.3，统计原始总行数、按源码目录区分生产与测试并**分两档如实处理**：
   - **硬门（超即构建失败，必须拆文件）**：生产 `.kt`（含 `XxxScreen.kt`）**600 行**；测试目录 `.kt` **800 行**（按 `src/test*`、`src/androidTest*` 及 `app/baselineprofile/` 源码目录识别，不以文件名判定）。
   - **软提醒（超出需审查，只告警不阻断）**：生产 `.kt` **400 行**、`XxxScreen.kt` **250 行**（同一 `*Screen.kt` 超 400 行时不重复告警）。单函数 / Composable **60 行** 同为审查提醒，需解析函数体、不做机械判定（保持任务零依赖可裸跑）。
-- 扫描面 = `app/`、`feature/`、`core/` 三个代码区（跳过 `build/`、`.gradle/`；`design/` 不进编译面故不扫）。豁免只认 §4.1 名册（+ MCU 树文件头版权块判据），**不按包名判自研**。
+- 扫描面 = `app/`、`server/`、`feature/`、`core/`、`client/`、`platform/` 代码区（跳过 `build/`、`.gradle/`；`design/` 不进编译面故不扫）。豁免只认 §4.1 名册（+ MCU 树文件头版权块判据），**不按包名判自研**。
 - 跑法：改代码后自查 `./gradlew lineGate`；**不挂进 `check` 生命周期**（不拖慢日常构建）。软提醒告警清单用于尽早审查职责与可读性，不构成构建阻断。
 
 ---

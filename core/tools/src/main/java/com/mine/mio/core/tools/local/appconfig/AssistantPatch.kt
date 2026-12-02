@@ -22,7 +22,7 @@ internal object AssistantPatch {
         "model_id", "local_tools", "knowledge_base_id", "image_model_id", "advanced_image_profile_id", "video_profile_id",
         "preset_id", "world_book_enabled", "regex_enabled", "world_book_group_ids",
         "regex_group_ids", "compress_model_id", "compress_trigger_percent",
-        "compress_keep_percent", "compress_ratio", "run_mode", "flow_id",
+        "compress_keep_percent", "compress_ratio", "run_mode", "flow_id", "enabled_hooks",
     )
 
     // 提示词侧（每次组装现读助手行 ⇒ 下一个请求即生效）
@@ -102,6 +102,7 @@ internal object AssistantPatch {
             next.copy(runMode = if (raw.equals("FLOW", ignoreCase = true)) RunMode.FLOW else RunMode.FREE)
         }
         str("flow_id") { next.copy(flowId = it) }
+        list("enabled_hooks") { next.copy(enabledHooks = it.distinct()) }
 
         return Applied(next, changed)
     }
@@ -140,6 +141,7 @@ internal object AssistantPatch {
         "compress_ratio" -> "压缩比（折叠区 ÷ 本值 = 摘要目标）"
         "run_mode" -> "执行路由：FREE | FLOW"
         "flow_id" -> "绑定流程图 id（\"\" = 未绑定）"
+        "enabled_hooks" -> "按需挂载的 opt_in 钩子有序列表（\"pluginId:handler\" 或 \"pluginId\"）"
         else -> key
     }
 }

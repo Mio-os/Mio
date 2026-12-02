@@ -67,6 +67,8 @@ interface PluginJsEngine : AutoCloseable {
         const val TOOL_TIMEOUT_MS = 65_000L
         const val POLL_TIMEOUT_MS = 65_000L
         const val HOOK_TIMEOUT_MS = 35_000L
+        const val ORCHESTRATION_HOOK_TIMEOUT_MS = 60_000L
+        const val MAX_HOOK_TIMEOUT_MS = 120_000L
         const val MEDIA_OUTPUT_TIMEOUT_MS = 300_000L
 
         // 将任意 Kotlin 字符串编码为安全 JS 字符串字面量（含转义 U+2028/U+2029 行分隔符）。

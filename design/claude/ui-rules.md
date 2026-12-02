@@ -8,24 +8,24 @@
 
 ## 1. UI 组件放置规则（两次法则）
 
-> **当第二个 feature 也要用同一个组件时，才把它"上提"到 `core/designsystem/component/`。**
+> **当第二个 feature 也要用同一个组件时，才把它"上提"到 `client/designsystem/component/`。**
 
 | 情况 | 位置 |
 |---|---|
 | 只有一个 feature 用 | `feature/<xxx>/` 内部 |
-| ≥2 个 feature 都要用 | `core/designsystem/component/`（上提） |
-| 全页面共用的主题/字体/尺寸 | `core/designsystem/theme/` |
-| 通用图标 | `core/designsystem/icon/` |
+| ≥2 个 feature 都要用 | `client/designsystem/component/`（上提） |
+| 全页面共用的主题/字体/尺寸 | `client/designsystem/theme/` |
+| 通用图标 | `client/designsystem/icon/` |
 
 不要一开始就堆"以为会复用、其实没人用"的公共组件。
 
-**列表气泡唯一标准 = `EntityCard`**（`core/designsystem/component/`，subtitle / badge / trailing 槽位）；**禁止私有列表卡变体**——第二个 feature 的列表卡必须复用它，而不是新造一个。
+**列表气泡唯一标准 = `EntityCard`**（`client/designsystem/component/`，subtitle / badge / trailing 槽位）；**禁止私有列表卡变体**——第二个 feature 的列表卡必须复用它，而不是新造一个。
 
-**滑条纪律（2026-10-26 事故立规，2026-11-22 收口为原生 M3）**：全仓滑条统一使用谷歌官方 Material 3 `Slider(value = ..., onValueChange = ...)` 值重载（离散带刻度文字行复用公共 [ThinkingLevelSlider](core/designsystem/src/main/java/com/mine/mio/core/designsystem/component/ThinkingLevelSlider.kt)，与 A2UI 卡片保持同一套视觉；旧自绘 `HollowThumbSlider` / `HollowSliderTrack` 已退役）。若特殊场景必须使用 `Slider(state = rememberSliderState(...), onValueChange = ...)` 重载，注意 M3 1.5 陷阱：传入 `onValueChange` 时内部**不会自己写 `state.value`**，调用方必须就地 `state.value = raw`，否则滑块拖动无效。
+**滑条纪律（2026-10-26 事故立规，2026-11-22 收口为原生 M3）**：全仓滑条统一使用谷歌官方 Material 3 `Slider(value = ..., onValueChange = ...)` 值重载（离散带刻度文字行复用公共 [ThinkingLevelSlider](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/ThinkingLevelSlider.kt)，与 A2UI 卡片保持同一套视觉；旧自绘 `HollowThumbSlider` / `HollowSliderTrack` 已退役）。若特殊场景必须使用 `Slider(state = rememberSliderState(...), onValueChange = ...)` 重载，注意 M3 1.5 陷阱：传入 `onValueChange` 时内部**不会自己写 `state.value`**，调用方必须就地 `state.value = raw`，否则滑块拖动无效。
 
 **输入框选件分家（2026-10-26 事故立规；2026-11-14 收敛为唯一入口；2026-11-23 全量迁至 `TextFieldState`）**：**表格化「一行并排多个框」= `CompactTextField`**（36dp 紧凑框、无浮动 label，整行 ≈52dp，走 `BasicTextField(state=)` 单行重载）；**其余一切表单/编辑器/弹窗的单行与多行输入 = `EditorTextField`**（单行 `minLines=1` 与多行 `minLines>1` 均走 M3 `OutlinedTextField(state=)` + `rememberTextFieldState(initialSelection = TextRange.Zero)` + `rememberScrollState()`，规避旧 `CoreTextField` 横滑后点按获焦把视口拽回文首与 `LaunchedEffect(Unit)` 列表出屏重置选区）。两者都住 `component/`，**不得在 feature 内手搓输入框副本**，也**不得绕过 `EditorTextField` 直调 `CursorFollowTextField`**（同款曾散在助手 `LevelField.kt`，已删并入公共件）。教训：聊天「思考」详情页档位行误用 `EditorTextField` ⇒ 每行 72dp，同一功能在设置页是 52dp，用户一眼看出「差那么大、那么高」——**同一视觉语义跨页面必须同一件、同一尺寸**。
 
-**`EditorTextField` 参数面与三处例外**（2026-11-14 全量收敛）：能力面 = `label`（可空）/ `minLines` / `maxLines` / `placeholder` / `readOnly` / `enabled` / `keyboardType` / `labelStyle` / `textStyle` / `visualTransformation` / `isError` / `supportingText`，**单行与多行两分支同口径生效**（`visualTransformation` 除外，见下）。圆角统一 `editorFieldCorner`（12dp），多行同值。**唯一三处不并入**（刻意设计，其余一律不得例外）：① `CompactTextField`（一行多框分家口径）；② `ComposerBar` 的 `TextField`（5 行封顶 + 底部锚线 + 钉底协议绑定聊天列表滚动契约）；③ `core:editor` 的 `EditableBlock` `BasicTextField`（分块虚拟化，每块独立排版）。**A2UI 卡片内输入框同样归口**：`MioA2uiTextField` 渲染器把官方 catalog 的 `TextField` 转派 `EditorTextField`（见 `feature:chat/message/parts/A2uiTextField.kt`）。`visualTransformation` 仅在单行分支经 `OutputTransformation` 适配生效（密码掩码逐字符替换保 1:1 光标映射），项目内无多行遮蔽场景。
+**`EditorTextField` 参数面与三处例外**（2026-11-14 全量收敛）：能力面 = `label`（可空）/ `minLines` / `maxLines` / `placeholder` / `readOnly` / `enabled` / `keyboardType` / `labelStyle` / `textStyle` / `visualTransformation` / `isError` / `supportingText`，**单行与多行两分支同口径生效**（`visualTransformation` 除外，见下）。圆角统一 `editorFieldCorner`（12dp），多行同值。**唯一三处不并入**（刻意设计，其余一律不得例外）：① `CompactTextField`（一行多框分家口径）；② `ComposerBar` 的 `TextField`（5 行封顶 + 底部锚线 + 钉底协议绑定聊天列表滚动契约）；③ `client:editor` 的 `EditableBlock` `BasicTextField`（分块虚拟化，每块独立排版）。**A2UI 卡片内输入框同样归口**：`MioA2uiTextField` 渲染器把官方 catalog 的 `TextField` 转派 `EditorTextField`（见 `feature:chat/message/parts/A2uiTextField.kt`）。`visualTransformation` 仅在单行分支经 `OutputTransformation` 适配生效（密码掩码逐字符替换保 1:1 光标映射），项目内无多行遮蔽场景。
 
 **多行输入框的宿主禁令（2026-10-27 事故立规）**：`CursorFollowTextField` / `EditorTextField(minLines>1)` 这类**带框内滚动的可编辑框，禁止放进 `CardGroup.item(supportingContent = …)`**。那一格是 M3 `ListItem` 的 supporting 槽，不是自由容器：整行 `semantics(mergeDescendants = true)` 把可编辑框并进列表行语义、文本样式被 `ProvideTextStyleFromToken` 改写、高度走「intrinsic 预判 + 两/三行档 + `paddedLooseConstraints`」的非自由测量路径。症状极具误导性——**页面能滚、框内文字拖不动**，而同一个组件换个页面（角色卡 `CardField`）完全正常，容易误判成组件坏了。正确形态 = 自由容器 `Card { Column { 标题; 框 } }`，公共实现见 `feature:tools/component/ToolDescriptionCard`。同页其余纯文本 `supportingContent` 照用无妨，禁的只是**可编辑框**。
 
@@ -75,7 +75,7 @@
 | 单个函数 / Composable | 60 行 | —（不做机械阻断） | 超提醒按职责与可读性审查，必要时拆私有函数 / Composable |
 
 - **统计与审查口径**：继续统计原始总行数（不做简易注释/字符串过滤）。提醒线用于尽早检查，硬上限用于约束规模，无需把文件写到上限附近；软限制超线是否拆分依据职责、状态归属与可读性判定。
-- **例外**：vendored / 外来移植源码不受本表约束——名册（renderengine 上游树 / designsystem MCU 色彩树）与条款详版**唯一权威源在 `design/claude/ops.md` §4**。⚠ 外来移植文件包名也可能是 `com.mine.mio.*`（MCU 即如此），**别按包名认自研**，认 ops.md §4 名册。（`core:highlight` 曾在名册内，2026-10-05 vendored 树退役后回归本表约束。）
+- **例外**：vendored / 外来移植源码不受本表约束——名册（renderengine 上游树 / designsystem MCU 色彩树）与条款详版**唯一权威源在 `design/claude/ops.md` §4**。⚠ 外来移植文件包名也可能是 `com.mine.mio.*`（MCU 即如此），**别按包名认自研**，认 ops.md §4 名册。（`client:highlight` 曾在名册内，2026-10-05 vendored 树退役后回归本表约束。）
 
 ### 3.4 页面骨架（每个页面照此写）
 
@@ -101,7 +101,7 @@
 **目录结构**：图标「原料」和「入口」分开，全项目只从入口引用。
 
 ```
-core/designsystem/src/main/java/com/mine/mio/core/designsystem/icon/
+client/designsystem/src/main/java/com/mine/mio/core/designsystem/icon/
 ├── imagevector/            # 原料库：一个文件 = 一个图标（internal，绕不开入口）
 │   ├── Ic_Chat_CopyOutline.kt
 │   ├── Ic_Chat_Retry.kt
@@ -166,7 +166,7 @@ object AppIcons {
 |---|---|
 | 只被 1 个文件用（私有组件） | 该组件**文件顶部** `private val` 集中声明（加注释分组），构建代码里不写死具体值 |
 | 同 feature 内多个文件共用 | `feature/xxx/` 下建 `XxxDimens.kt`（`internal object XxxDimens`），feature 级共享 |
-| 跨 feature 共用 / 组件上提公共 | 上提 `core/designsystem/theme/Dimens.kt`（**公共组件的尺寸一律进 theme**） |
+| 跨 feature 共用 / 组件上提公共 | 上提 `client/designsystem/theme/Dimens.kt`（**公共组件的尺寸一律进 theme**） |
 
 - 是否抽「独立尺寸文件」看**共享性**而非**数量**：三五个私有尺寸留在组件文件顶部即可，不为数量拆碎文件。
 - 组件从私有上提为公共时，其尺寸随之上提 `Dimens`，不做返工。
@@ -174,7 +174,7 @@ object AppIcons {
 
 ### 3.8 列表空态规范（EmptyStateHint 唯一公共组件，2026-10-02）
 
-> 空态提示唯一组件 = `EmptyStateHint`（`core/designsystem/component/`）：bodyMedium 灰字（onSurfaceVariant）、水平居中、多行文本 textAlign 居中。**禁止私有空态 Text 变体**（历史私有件 CenteredHint / CenteredEmptyHint / RegexEmptyHint 已全部铲除）。
+> 空态提示唯一组件 = `EmptyStateHint`（`client/designsystem/component/`）：bodyMedium 灰字（onSurfaceVariant）、水平居中、多行文本 textAlign 居中。**禁止私有空态 Text 变体**（历史私有件 CenteredHint / CenteredEmptyHint / RegexEmptyHint 已全部铲除）。
 
 按落位语境分两档：
 
@@ -185,7 +185,7 @@ object AppIcons {
 
 - 双轴居中的物理原理：`verticalScroll` 下内容高度约束无穷大，`fillMaxSize()` 撑不满屏 → 空态必须**退出滚动模式**（`contentScrollable` 参数为此而生；非空列表照旧可滚）。
 - 页签空态（`SettingsTabsPage` 承载，如知识库文件页签）：宿主给页签 `Modifier.weight(1f)` 高度有界，`EmptyStateHint` 直接双轴居中，无需 contentScrollable。
-- 空态文案默认只显示「暂无」（公共资源 `core/designsystem` `common_empty`）；选择弹窗（`SingleOptionPickerDialog`）与模型选择浮层（`ModelSelectMenu`）空列表均正常弹出并显示 `EmptyStateHint(..., scrollable = false)`，避开 `BoxWithConstraints`（SubcomposeLayout）与固有尺寸测量冲突。
+- 空态文案默认只显示「暂无」（公共资源 `client/designsystem` `common_empty`）；选择弹窗（`SingleOptionPickerDialog`）与模型选择浮层（`ModelSelectMenu`）空列表均正常弹出并显示 `EmptyStateHint(..., scrollable = false)`，避开 `BoxWithConstraints`（SubcomposeLayout）与固有尺寸测量冲突。
 
 ### 3.9 高度动画纪律（反「一帧暴增」/ 反「裁剪闪烁」，2026-10-14 用户裁定全局铁律）
 
@@ -308,7 +308,7 @@ object AppIcons {
 ### 3.12 浮层语义：锚点菜单唯一收口 `AppPopover`（2026-11-13 用户立法；全局）
 
 - **语义铁律（用户原话）**：**点一次没弹出来就弹出来，已经弹着再点一次就是收回去**。任何「永远只弹不收」的触发点都算违规。
-- **实现口径**：锚点菜单只准走公共件 `AppPopover`（`core/designsystem/component/AppPopover.kt`），它一次给四件事：
+- **实现口径**：锚点菜单只准走公共件 `AppPopover`（`client/designsystem/component/AppPopover.kt`），它一次给四件事：
   1. **toggle**：状态 = `AppPopoverState`（`toggle()` / `open()` / `dismiss()`）；触发点写 `onClick = state::toggle`，**禁止**写 `xxx = true`（「只开不收」事故的根因就是这个赋值）；
   2. **无焦点**：浮层 `PopupProperties(focusable = false)`——不抢窗口焦点、不收键盘、不断焦点链（全局口径）；
   3. **拦截层**：开着时铺一层全屏透明 Popup 接住点按（点它 = 收）⇒「二次点锚点 = 收」「点外部 = 收」同时成立，且**不穿透**到底层控件；
@@ -317,7 +317,7 @@ object AppIcons {
 - **三类浮层，焦点策略别一刀切**：① **锚点菜单** = 无焦点 + 拦截层（`AppPopover`）；② **输入对话框**（`AlertDialog` / `TextInputDialog` 等 40+ 处）= 保持可聚焦——它们的「抢焦点」就是功能本身（要拿键盘，剥掉等于打不了字）；③ **页级浮窗**（思考档位 / 后台中心二级窗）= `FocuslessScrimDialog`（无焦点 + 遮罩）。**表单下拉**（`ExposedDropdownMenuBox`）由 Material 自管开合，不在此列。
 - **锚点唯一**：菜单锚点 = `DropdownMenu` 的宿主节点；想拿整行当锚点会把菜单下移一整行（`DrawerSessionRow` 的 0 尺寸 wrapper 注释即此）。
 - **单个布局根节点**：`AppPopover` 把透明拦截层和锚点放在同一个 `Box` 内。Android Compose 的 `Popup` 会在宿主生成零尺寸节点，放到外部 `Row` 时仍会多占一份子项间距。
-- **机械闸门**：`./gradlew popoverGate`——`app/`、`feature/`、`core/` 任一文件出现 `DropdownMenu(` 必须同文件出现 `AppPopover`（`core/designsystem/component/` 豁免），否则**构建失败**；已并入 `qualityCheck`。
+- **机械闸门**：`./gradlew popoverGate`——`app/`、`feature/`、`client/`、`platform/`、`core/` 任一文件出现 `DropdownMenu(` 必须同文件出现 `AppPopover`（`client/designsystem/component/` 豁免），否则**构建失败**；已并入 `qualityCheck`。
 - **已知取舍**：整段手势归拦截层窗口（点按与拖动都不落到背后）⇒ 浮层开着时底层既不可滚也不会被误触，与 `FocuslessScrimDialog` 同口径；这是标准菜单语义，不算副作用。
 
 **跨应用桌宠**使用 `WindowManager` 的局部窗口。宠物窗口接收窗口外点按以关闭菜单，当前 App 正常处理该次点按。半轮盘和任务卡保持无焦点，只有输入窗接入 IME。应用内锚点菜单继续走 `AppPopover`。
@@ -326,7 +326,7 @@ object AppIcons {
 
 ### 3.15 文字颜色语义层门禁（2026-11-06 #74 P2 落地立规；方案与角色派生 → design/功能/文字颜色语义层/方案.md）
 
-- **文字颜色只准三个入口**：`MaterialTheme.textColors.*`（8 角色闭集，`core/designsystem/theme/TextColors.kt` 唯一派生口）／容器相对 `on*Container`（在对应容器内）／缺省继承 `LocalContentColor`。**`Text` 的 `color=` 直接读 `MaterialTheme.colorScheme.*` 即违规**（背景/描边/图标 tint 不受限，仍走 colorScheme）。
+- **文字颜色只准三个入口**：`MaterialTheme.textColors.*`（8 角色闭集，`client/designsystem/theme/TextColors.kt` 唯一派生口）／容器相对 `on*Container`（在对应容器内）／缺省继承 `LocalContentColor`。**`Text` 的 `color=` 直接读 `MaterialTheme.colorScheme.*` 即违规**（背景/描边/图标 tint 不受限，仍走 colorScheme）。
 - **角色闭集 = 8 个**（primary/secondary/tertiary/disabled/link/danger/success/warning），**新增角色 = 设计决策**，禁止按组件随手加；alpha 收在角色内（disabled=38%），调用点禁止对文字色 `.copy(alpha=)`（装饰性发光/遮罩例外）。
 - **自查命令**：`Select-String -Path (gci -Recurse -Filter *.kt | ? FullName -notmatch '\\build\\').FullName -Pattern 'color\s*=\s*MaterialTheme\.colorScheme\.'`——命中即违规（`on*Container` 与 `tint=`/`containerColor=` 不在违规面）。
 - **存量豁免（P3 清偿前合法）**：`outline/outlineVariant` 当文字 14 处、别名与多行条件表达式约 20 处（分家台账 T3 清偿）；`on*Container` 永久合法。
@@ -338,10 +338,10 @@ object AppIcons {
 **工具配置职责**：工具开关页只管理工具组常驻状态。生图模型、知识库、工作区等资源引用以及挂载相关选项统一由对应作用域的「绑定」页管理。
 
 - 设置/编辑类页面只准套公共骨架：整页单滚动用 `SettingsPage`，固定页签+页签内滚用 `SettingsTabsPage`；**禁止页面手搭 Scaffold**。**收编史（勿再回退）**：`LogcatScreen`、`McpServerDetailScreen` 曾手搭 Scaffold/顶栏/导航栏，2026-10-25 已收编进公共骨架——前者原借口「骨架自带 verticalScroll 不适用终端列表」在 `contentScrollable = false` 落地后即不成立；后者是 `SettingsTabsPage` 的完整重复实现（Scaffold + TopAppBar + NavigationBar 三重自建）。**判定口径：Screen 里出现 `Scaffold(` / `TopAppBar(` / `NavigationBar(` 即违规**（全屏沉浸页如 Chat，以及根级页 Home/设置主页除外——它们没有返回顶栏语义，见下条）。
-- **不受 `SettingsPage` 骨架约束的页面（自建合理，非欠账）**：① 全屏沉浸页 —— `ChatScreen`（聊天主界面，自带毛玻璃背景 + 悬浮顶栏 + 输入栏；子代理入口直接复用同一页，仅会话作用域不同）与 `HomeScreen` 外层页签容器（`HorizontalPager` + 悬浮真实底栏）；② **Home 家族 4 个顶层页签**（`HomeDashboard` / `PetsScreen` / `CreationLibraryScreen` / `SettingsScreen`）——统一收口至无返回钮公共骨架 `TopLevelPage`（`core/designsystem/component/TopLevelPage.kt`，不覆盖外层 `HomeScreen` 底色与 `LocalTopLevelGlassBackdrop`，同时适配简洁/进阶双模式与滚动/瀑布流/居中容器）；③ **经 `component/` 间接套骨架的薄壳页**（Screen 自身不出现骨架调用，属正常分层）—— `PresetScreen`（→ 列表内容）、通用模型/图片生成/ASR/TTS 配置列表（→ `ProviderHubScreen` 统一套骨架）、`PresetDetailScreen`/`ProviderDetailScreen`/`WorkEnvDetailScreen`（→ `XxxDetailContent`）、`DataManageScreen`（→ `DataManageContent`）、记忆三级 `MemoryScreen`/`AssistantMemoryScreen`/`SessionMemoryScreen`（→ `MemoryContent`）。**判定时勿只看 Screen 文件本身**——间接消费是合法形态。
+- **不受 `SettingsPage` 骨架约束的页面（自建合理，非欠账）**：① 全屏沉浸页 —— `ChatScreen`（聊天主界面，自带毛玻璃背景 + 悬浮顶栏 + 输入栏；子代理入口直接复用同一页，仅会话作用域不同）与 `HomeScreen` 外层页签容器（`HorizontalPager` + 悬浮真实底栏）；② **Home 家族 4 个顶层页签**（`HomeDashboard` / `PetsScreen` / `CreationLibraryScreen` / `SettingsScreen`）——统一收口至无返回钮公共骨架 `TopLevelPage`（`client/designsystem/component/TopLevelPage.kt`，不覆盖外层 `HomeScreen` 底色与 `LocalTopLevelGlassBackdrop`，同时适配简洁/进阶双模式与滚动/瀑布流/居中容器）；③ **经 `component/` 间接套骨架的薄壳页**（Screen 自身不出现骨架调用，属正常分层）—— `PresetScreen`（→ 列表内容）、通用模型/图片生成/ASR/TTS 配置列表（→ `ProviderHubScreen` 统一套骨架）、`PresetDetailScreen`/`ProviderDetailScreen`/`WorkEnvDetailScreen`（→ `XxxDetailContent`）、`DataManageScreen`（→ `DataManageContent`）、记忆三级 `MemoryScreen`/`AssistantMemoryScreen`/`SessionMemoryScreen`（→ `MemoryContent`）。**判定时勿只看 Screen 文件本身**——间接消费是合法形态。
 - `SettingsPage` 参数面：`contentScrollable`（false = 内容区不套 verticalScroll、Column 高度有界；列表页/空态双轴居中/自持 LazyColumn 页用，详见 §3.8）、`bottomBar`（可选底栏槽）。折叠联动不受影响——nestedScroll 连接恒在骨架上，子级滚动位移照样冒泡收顶栏。**两骨架一律没有 `snackbarHost` 槽**（见 `design/docs/提示条实现.md`）——页面不得自挂提示条宿主，也不再因此手搭 Scaffold。
 - `SettingsTabsPage` 参数面同款（`bottomBarLeading` / `bottomBarTrailing` / `content(animatedTab)` 三项 + **页签形态恒为翻页器（2026-10-31 统一：`swipeable` 与 `contentTransition` 两参数已删、`AnimatedContent` 分支整段退役）**——`HorizontalPager` 横拖跟手/物理吸附、点药丸 = 同一位置被动画送过去、**视口高度恒定**、每页各自独立竖滚；**唯一位置 = `pagerState`（`currentPage + currentPageOffsetFraction`）**（2026-10-31 重写：内容与药丸**同读这一个量** ⇒ 不存在「等落定才动」，也不存在两段动画交接。旧「拖动双通道 `progress` 插值 / 点击弹簧」已整体删除——那套在落定瞬间会掉回上一页基线再跑一遍 = 用户报的「到站后又瞬移回去」）：点药丸 = 给**同一位置**下达移动任务（`animateScrollToPage`）；横拖页面、**横拖气泡本体**（骨架给药丸 `Modifier.draggable` 回调：手指位移 ÷ 格距 = 位置增量，**拖滑块语义——向右 = 前进**，松手按「就近 + 甩动」吸附）= 直接写位置，上下两个写入口一一对应；指示器形态 = **elastic 拉伸**（`SegmentTabMath.indicatorSpan`：以线性位置为中心对称张开，张开量 `δ(u) = decelerate(u) − u`，中途峰值 ≈ 一格+41% 格距、到站收回整格 ⇒ 拖动/点击/拖药丸三种输入同一套；方向用 `[-1,1]` 连续权重 `rememberTabDirection` 混合，换向不跳），拖动/点击同一套身体感；**窗口起点 = `segmentWindowStartContinuous`（同一位置的连续推导，字条与指示器同一时钟）**——旧「整数窗口 + 260ms 补间」已删（那套跨半格闪一格）；`selectedTab` 仍是**语义**事实源（内容页 + 无障碍选中态），**回写只认手势造成的落定**（`SwipeTabSync`；药丸点击作废悬挂手势 ⇒ 程序化翻页的过路落定静默，2026-10-27 修「快速连点卡手」）；beyondViewportPageCount=1 预组合相邻页；**手势红线改为运行时规则**——键盘在场（IME inset > 0）骨架自动关横拖（`userScrollEnabled = false`，药丸拖动同一闸），框内竖滚让给输入框，**不再有「哪一页能滑」的页级台账**（原「含 CursorFollowTextField 的页面禁用」开关已删））** 等），**同样没有 `snackbarHost` 槽**：提示条调用显式提供 `Success` 或 `Error`，宿主在 app 根层（`design/docs/提示条实现.md`）。
 - **页签条 = 底部悬浮药丸（2026-10-07 批一底部化 + 同日悬浮/宽度/人因学三轮修正，用户拍板）**：`SettingsTabsPage` 的 `tabs`/`selectedTab`/`onTabSelect` 是骨架参数，页签条由骨架渲染为**悬浮覆盖层**（content 全高，`SegmentTabRow` 药丸浮于内容之上 + 投影，内容从条底下穿过——世界书悬浮「添加条目」按钮同款语义）——**调用方 content 里禁止自放页签条**；tabs 传 null = 单页形态（世界书详情同款借用）。**宽度动态撑开（禁止写死）**：左右各留 `pageSideInset` 屏幕边距，药丸在范围内 `fillMaxWidth` 撑满、分段 `weight(1f)` 等分（纯 wrap 随文字 =「小虫」被用户否决；wrap 模式残留 `fillMaxSize` 曾致首段吃满全宽、余段推出屏——悬浮 wrap 结构里子项禁用无约束 fillMaxSize）。**人因学位置/尺寸**：底边距 `segmentTabBottomMargin` 28dp（12dp 贴底被用户判「太低」——落拇指遮挡区 + 周边视野边缘 + 悬浮感不成立）；段高 36 / 容器 44dp（iOS HIG 触控甜区）；分段 Surface 需 `LocalMinimumInteractiveComponentEnforcement=false`（否则 M3 48dp 最小触达把布局撑虚胖）。**键盘沉降内置**：键盘弹出悬浮条沉降隐藏、收起浮回（IME inset 快照态驱动），页面零代码。**宿主滚动容器底部避让规约：各 tab 的列表/表单滚动容器 bottom = `Dimens.segmentTabClearance`**（108dp，内容可穿、静止时最后内容露在条上方；世界书悬浮「添加条目」按钮仍用 `fabClearance`=88，两 token 分工）。选中段 = `surfaceBright` 浮起胶囊（原 primaryContainer 品牌蓝「太重」同日收敛；再早「选中段与容器同色」缺陷批一修复）。**骨架无左右框（2026-11-13 用户裁定「组件自带间距，骨架不套框」；`horizontalPadding` 参数已删）**：骨架只出上（顶栏）/下（页签条避让）两向，content 左右**全出血**；水平边距一律由**页面内容自管**——需要留白的在滚动容器**外侧**静态收 `pageSideInset`（先 padding 后 verticalScroll/LazyColumn），全出血内容（流程图画布等）不补；与独立页共用的列表体（工具集合/提示注入聚合页）由聚合页在 content 外层统一收口，防与 `SettingsPage` 的框叠成双层。裁剪只负责「不画到屏外」，禁止再借它制造内容边界。
 - **页签内容数据必须「按页签可寻址」（2026-10-25 用户逐帧取证，铁律）**：`SettingsTabsPage` 的 `content` 回调入参 `animatedTab` = **该副本自己的页签字号**（离场副本拿旧值、进场副本拿新值），`Slide` 转场靠两份副本各自渲染自己的那一份才能拼成「一张连续胶片」。**页面读全局「当前页签」投影（如 `viewModel.tab` / `uiState.tab` 单值派生的唯一列表）即违规**——点击瞬间该投影已切到新值，两份副本同时重组、离场页被换成新页签数据：左→右时内容原地蒸发、右→左时内容原地冒出，然后才滑一段空动画（与手机翻屏「两页无缝衔接」的根本差别，用户 2026-10-25 逐帧指出）。正确形态 = **VM 暴露按栏/按页签可寻址的多份数据（Map<Key, List<T>>）**，页面在 content 内用 `animatedTab` 取自己那一份；单栏为空是合法独立态（空态页跟着一起滑），不得回落到另一栏。**同病自查清单**：`content(as animatedTab)` 里出现 `selectedTab`/`tab` 派生数据、或 VM 只给单一「当前页签」流 = 违规。无此病参照 = `HomeScreen`（`when (tab)` 按入参分发，两页各自独立，2026-10-25 核）。
 - **硬约束：公共页面骨架必须消费 IME inset（imePadding 内置在骨架里）**——这是 `CursorFollowTextField` 外层顶起（bringIntoView）协议的物理前提；material3 `Scaffold` 的 innerPadding 不含 IME（`ScaffoldDefaults.contentWindowInsets` = systemBars，反编译已证实），骨架不消费键盘 inset 则视口永不压缩、顶起永远空转（历史缺陷：四页手搭骨架全漏 imePadding，键盘盖住多行输入框）。
-- 默认「品牌蓝」主题色板在 `core/designsystem/theme/preset/BrandPreset.kt`（primary `#1F6FEB`、primaryContainer `#D9E2FF`、surfaceContainerLow `#F3F4F9`、surfaceContainerHigh `#E6E8EF`、onSurfaceVariant `#44464F`…），按槽位一一对位即可。
+- 默认「品牌蓝」主题色板在 `client/designsystem/theme/preset/BrandPreset.kt`（primary `#1F6FEB`、primaryContainer `#D9E2FF`、surfaceContainerLow `#F3F4F9`、surfaceContainerHigh `#E6E8EF`、onSurfaceVariant `#44464F`…），按槽位一一对位即可。

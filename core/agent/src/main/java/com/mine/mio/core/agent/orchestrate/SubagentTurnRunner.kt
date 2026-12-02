@@ -166,12 +166,41 @@ class SubagentTurnRunner(
         val modelId = config.chatModelId
         if (modelId.isBlank()) return failed("未绑定聊天模型。")
         modelRepo.getById(modelId) ?: return failed("模型已不存在（id=$modelId）。")
+        val hookAudit = recorder.hookAuditSink(session.id, listener)
+        val subagentPipeline = pipelineRegistry?.subagentPipeline(
+            sessionId = session.id,
+            assistantId = assistant.id,
+            onRecord = hookAudit,
+            enabledHooks = config.enabledHooks,
+        )
+        val startOutcome = subagentPipeline?.runStart(
+            com.mine.mio.core.domain.lifecycle.SubagentStartContext(
+                sessionId = session.id,
+                parentSessionId = session.parentSessionId,
+                assistantId = assistant.id,
+                title = session.title,
+                modelId = modelId,
+                source = request.source ?: RunSource.SUBAGENT,
+                input = request.input,
+                rolePromptOverride = request.rolePromptOverride,
+                maxSteps = request.maxSteps,
+                allowedToolNames = request.allowedToolNames,
+            ),
+        )
+        startOutcome?.blockedReason?.let { reason ->
+            return failed("子代理启动被钩子阻断：$reason")
+        }
+        val effectiveInput = startOutcome?.input ?: request.input
+        val effectiveRolePrompt = startOutcome?.rolePromptOverride ?: request.rolePromptOverride
+        val effectiveRequestedMaxSteps = startOutcome?.maxSteps ?: request.maxSteps
+        val subagentStartedAt = System.nanoTime()
         val history = messageRepo.getTimeline(session.id).messages
         val startupReminders = if (history.isEmpty() && pipelineRegistry != null) {
             val contexts = pipelineRegistry.sessionPipeline(
-                session.id,
-                assistant.id,
-                recorder.hookAuditSink(session.id),
+                sessionId = session.id,
+                assistantId = assistant.id,
+                enabledHooks = config.enabledHooks,
+                onRecord = hookAudit,
             ).run(
                 com.mine.mio.core.domain.lifecycle.SessionLifecycleInput(
                     session.id,
@@ -189,7 +218,7 @@ class SubagentTurnRunner(
         messageRepo.appendUser(
             sessionId = session.id,
             id = currentUserId,
-            parts = request.input,
+            parts = effectiveInput,
         )
         sessionRepo.touch(session.id)
         session.parentSessionId?.takeIf { it.isNotBlank() }?.let { parentId ->
@@ -212,9 +241,28 @@ class SubagentTurnRunner(
             agentId = session.id,
             observer = lifecycleObserver,
         )
+        suspend fun notifySubagentEnd(outcome: SessionTurnResult) {
+            if (subagentPipeline == null || subagentPipeline.isEmpty()) return
+            withContext(NonCancellable) {
+                subagentPipeline.runEnd(
+                    com.mine.mio.core.domain.lifecycle.SubagentEndContext(
+                        sessionId = session.id,
+                        parentSessionId = session.parentSessionId,
+                        assistantId = assistant.id,
+                        title = session.title,
+                        status = outcome.status.name.lowercase(),
+                        resultText = outcome.parts.filterIsInstance<ChatMessagePart.Text>()
+                            .joinToString("\n") { it.content }
+                            .take(4000),
+                        error = outcome.error,
+                        durationMs = (System.nanoTime() - subagentStartedAt) / 1_000_000L,
+                    ),
+                )
+            }
+        }
         try {
             val execConfig = executionConfigProvider() ?: SubagentExecutionConfig()
-            val effectiveMaxSteps = request.maxSteps?.coerceIn(1, execConfig.maxStepsCeiling.coerceAtLeast(1))
+            val effectiveMaxSteps = effectiveRequestedMaxSteps?.coerceIn(1, execConfig.maxStepsCeiling.coerceAtLeast(1))
                 ?: execConfig.defaultMaxSteps.coerceIn(1, execConfig.maxStepsCeiling.coerceAtLeast(1))
             val effectiveLocalTools = if (execConfig.allowNestedAgent) {
                 config.localTools
@@ -226,7 +274,7 @@ class SubagentTurnRunner(
                 assistant = assistant,
                 sessionConfig = config,
                 history = history,
-                userInput = request.input,
+                userInput = effectiveInput,
                 onFirstToken = {
                     lifecycleObserver?.onProgress(session.id)
                     request.onFirstToken()
@@ -274,7 +322,7 @@ class SubagentTurnRunner(
                 listener = observedListener,
                 isMainSession = false,
                 sessionReminders = startupReminders,
-                systemPromptOverride = request.rolePromptOverride.orEmpty(),
+                systemPromptOverride = effectiveRolePrompt.orEmpty(),
                 maxSteps = effectiveMaxSteps,
                 scope = com.mine.mio.core.agent.runtime.GenerationScope(
                     sessionId = session.id,
@@ -302,11 +350,11 @@ class SubagentTurnRunner(
                 },
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
-            return result(persisted, SessionTurnResult.Status.ABORTED)
+            return result(persisted, SessionTurnResult.Status.ABORTED).also { notifySubagentEnd(it) }
         } catch (e: Throwable) {
-            return result(persisted, SessionTurnResult.Status.FAILED, e.message ?: e.javaClass.simpleName)
+            return result(persisted, SessionTurnResult.Status.FAILED, e.message ?: e.javaClass.simpleName).also { notifySubagentEnd(it) }
         }
-        return result(persisted, SessionTurnResult.Status.COMPLETED)
+        return result(persisted, SessionTurnResult.Status.COMPLETED).also { notifySubagentEnd(it) }
     }
 
     private fun result(

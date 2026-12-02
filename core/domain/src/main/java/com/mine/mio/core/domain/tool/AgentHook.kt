@@ -57,15 +57,21 @@ interface AgentHook {
 
     // 轮间压缩触发前：可跳过 LLM 摘要或向压缩指令追加定制要求。
     suspend fun onBeforeCompact(step: Int, messageCount: Int): CompactBeforeDecision = CompactBeforeDecision.Allow
+
+    // 模型单次请求成功返回后（观测/计费/指标采集，不阻断主循环）。
+    suspend fun onRequestAfter(context: RequestAfterContext) = Unit
+
+    // 上下文压缩失败时（可观测/兜底报警，不阻断主循环）。
+    suspend fun onCompactError(context: CompactErrorContext) = Unit
 }
 
 // 一次工具调用的身份已拆到 ToolCallContext.kt，决策与结果数据模型见同包 AgentHookContracts.kt。
 
 class AgentHookBus private constructor(
-    private val provider: (sessionId: String?, assistantId: String?, runId: String?) -> List<AgentHook>,
+    private val provider: (sessionId: String?, assistantId: String?, runId: String?, enabledHooks: List<String>) -> List<AgentHook>,
 ) {
 
-    constructor(hooks: List<AgentHook>) : this({ _, _, _ -> hooks })
+    constructor(hooks: List<AgentHook>) : this({ _, _, _, _ -> hooks })
 
     suspend fun evaluatePreStep(
         step: Int,
@@ -76,7 +82,7 @@ class AgentHookBus private constructor(
     ): PreStepOutcome {
         var current = messages
         var rewritten = false
-        for (hook in provider(sessionId, assistantId, runId)) {
+        for (hook in provider(sessionId, assistantId, runId, emptyList())) {
             when (val decision = hook.onPreStep(step, current)) {
                 PreStepDecision.Allow -> Unit
                 is PreStepDecision.Reject -> return PreStepOutcome(current, rejectedReason = decision.reason, rewritten = rewritten)
@@ -105,7 +111,7 @@ class AgentHookBus private constructor(
         var maxTokensOverride: Int? = null
         var extraBodyPatch: JsonObject? = null
         val headers = linkedMapOf<String, String>()
-        for (hook in provider(sessionId, assistantId, runId)) {
+        for (hook in provider(sessionId, assistantId, runId, emptyList())) {
             when (val decision = hook.onRequest(step, modelOverride ?: model)) {
                 is RequestDecision.Block -> return RequestGateOutcome(blockedReason = decision.reason)
                 is RequestDecision.Modify -> {
@@ -135,11 +141,35 @@ class AgentHookBus private constructor(
     }
 
     suspend fun requestError(context: RequestErrorContext): RequestErrorDecision {
-        provider(context.sessionId, context.assistantId, context.runId).forEach { hook ->
+        provider(context.sessionId, context.assistantId, context.runId, emptyList()).forEach { hook ->
             val decision = hook.onRequestError(context)
             if (decision is RequestErrorDecision.Retry) return decision
         }
         return RequestErrorDecision.Propagate
+    }
+
+    suspend fun notifyRequestAfter(context: RequestAfterContext) {
+        for (hook in provider(context.sessionId, context.assistantId, context.runId, emptyList())) {
+            try {
+                hook.onRequestAfter(context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                MineLog.w("AgentHookBus", "onRequestAfter failed at step=${context.step}", t)
+            }
+        }
+    }
+
+    suspend fun notifyCompactError(context: CompactErrorContext) {
+        for (hook in provider(context.sessionId, context.assistantId, context.runId, emptyList())) {
+            try {
+                hook.onCompactError(context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                MineLog.w("AgentHookBus", "onCompactError failed at step=${context.step}", t)
+            }
+        }
     }
 
     suspend fun evaluatePostStep(
@@ -151,7 +181,7 @@ class AgentHookBus private constructor(
     ): PostStepOutcome {
         var current = messages
         var rewritten = false
-        for (hook in provider(sessionId, assistantId, runId)) {
+        for (hook in provider(sessionId, assistantId, runId, emptyList())) {
             val decision = hook.onPostStep(step, current)
             if (decision is PostStepDecision.Rewrite) {
                 current = decision.messages
@@ -167,7 +197,8 @@ class AgentHookBus private constructor(
         val allowForbidden = def.access == ToolAccess.ALWAYS_ASK || def.approval == ToolApprovalPolicy.DENY
         var allowed = false
         val sid = context.call.sessionId.ifBlank { null }
-        for (hook in provider(sid, context.call.assistantId, context.call.runId)) {
+        val enabled = context.call.workspaceConfig?.enabledHooks.orEmpty()
+        for (hook in provider(sid, context.call.assistantId, context.call.runId, enabled)) {
             if (!HookMatcher.matches(context.call.name, hook.toolMatcher)) continue
             val d = try {
                 hook.onPermissionRequest(context)
@@ -190,7 +221,7 @@ class AgentHookBus private constructor(
     }
 
     suspend fun turnStopping(context: TurnStoppingContext): TurnStoppingDecision {
-        provider(context.sessionId, context.assistantId, context.runId).forEach { hook ->
+        provider(context.sessionId, context.assistantId, context.runId, emptyList()).forEach { hook ->
             val decision = hook.onTurnStopping(context)
             if (decision is TurnStoppingDecision.Continue) return decision
         }
@@ -205,7 +236,7 @@ class AgentHookBus private constructor(
         runId: String? = null,
     ): CompactBeforeOutcome {
         val notes = mutableListOf<String>()
-        for (hook in provider(sessionId, assistantId, runId)) {
+        for (hook in provider(sessionId, assistantId, runId, emptyList())) {
             when (val d = hook.onBeforeCompact(step, messageCount)) {
                 CompactBeforeDecision.Allow -> Unit
                 CompactBeforeDecision.Skip -> return CompactBeforeOutcome(skipLlmCompact = true)
@@ -223,7 +254,8 @@ class AgentHookBus private constructor(
         var currentArgs = call.arguments
         var explicitAllow = false
         val contexts = mutableListOf<String>()
-        for (hook in provider(call.sessionId.ifBlank { null }, call.assistantId, call.runId)) {
+        val enabled = call.workspaceConfig?.enabledHooks.orEmpty()
+        for (hook in provider(call.sessionId.ifBlank { null }, call.assistantId, call.runId, enabled)) {
             if (!HookMatcher.matches(call.name, hook.toolMatcher)) continue
             val currentCall = if (currentArgs === call.arguments) call else call.copy(arguments = currentArgs)
             val decision = try {
@@ -273,7 +305,8 @@ class AgentHookBus private constructor(
         val extraContexts = mutableListOf<String>()
         extraContexts += preAdditionalContexts.map(String::trim).filter(String::isNotEmpty)
         extraContexts += result.additionalContexts.map(String::trim).filter(String::isNotEmpty)
-        for (hook in provider(call.sessionId.ifBlank { null }, call.assistantId, call.runId)) {
+        val enabled = call.workspaceConfig?.enabledHooks.orEmpty()
+        for (hook in provider(call.sessionId.ifBlank { null }, call.assistantId, call.runId, enabled)) {
             if (!HookMatcher.matches(call.name, hook.toolMatcher)) continue
             try {
                 hook.onToolPostExecute(call, current)?.let { next ->
@@ -300,20 +333,25 @@ class AgentHookBus private constructor(
         val EMPTY = AgentHookBus(emptyList())
 
         // 动态视图：运行期注册/注销步级或工具级钩子无需重启即可立即生效。
-        fun dynamic(provider: () -> List<AgentHook>): AgentHookBus = AgentHookBus { _, _, _ -> provider() }
+        fun dynamic(provider: () -> List<AgentHook>): AgentHookBus = AgentHookBus { _, _, _, _ -> provider() }
 
         // 作用域动态视图：按 sessionId 解析全局 + 会话级钩子。
         fun scopedDynamic(provider: (sessionId: String?) -> List<AgentHook>): AgentHookBus =
-            AgentHookBus { sid, _, _ -> provider(sid) }
+            AgentHookBus { sid, _, _, _ -> provider(sid) }
 
         // 全四级作用域动态视图：同时解析 Global / Assistant / Session / Run 钩子。
         fun scopedDynamicFull(
             provider: (sessionId: String?, assistantId: String?, runId: String?) -> List<AgentHook>,
+        ): AgentHookBus = AgentHookBus { sid, aid, rid, _ -> provider(sid, aid, rid) }
+
+        // 全五级作用域动态视图：额外携带 enabledHooks 解析按需挂载（OptIn）钩子与自定义执行顺序。
+        fun scopedDynamicWithOptIn(
+            provider: (sessionId: String?, assistantId: String?, runId: String?, enabledHooks: List<String>) -> List<AgentHook>,
         ): AgentHookBus = AgentHookBus(provider)
 
         // 组合多个总线：保留既有总线并叠加注册表动态钩子。
-        fun composite(vararg buses: AgentHookBus): AgentHookBus = AgentHookBus { sid, aid, rid ->
-            buses.flatMap { it.provider(sid, aid, rid) }
+        fun composite(vararg buses: AgentHookBus): AgentHookBus = AgentHookBus { sid, aid, rid, enabled ->
+            buses.flatMap { it.provider(sid, aid, rid, enabled) }
         }
     }
 }

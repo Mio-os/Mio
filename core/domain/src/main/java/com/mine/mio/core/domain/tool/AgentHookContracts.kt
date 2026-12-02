@@ -141,3 +141,28 @@ sealed interface PermissionHookDecision {
     data object Allow : PermissionHookDecision
     data class Deny(val reason: String) : PermissionHookDecision
 }
+
+// 单次模型请求正常返回后的观测上下文（P2-5：对齐 Pi after_provider_response；用于成本计量/遥测/熔断）。
+data class RequestAfterContext(
+    val step: Int,
+    val modelId: String?,
+    val textLength: Int,
+    val toolCallCount: Int,
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+    val totalTokens: Int = 0,
+    val durationMs: Long = 0L,
+    val sessionId: String? = null,
+    val assistantId: String? = null,
+    val runId: String? = null,
+)
+
+// 上下文压缩失败时的观测上下文（P2-5：对齐 Pi session_compact_failed / DsHerness summary-error）。
+data class CompactErrorContext(
+    val step: Int,
+    val messageCount: Int,
+    val error: String,
+    val sessionId: String? = null,
+    val assistantId: String? = null,
+    val runId: String? = null,
+)

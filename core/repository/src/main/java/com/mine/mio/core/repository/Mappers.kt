@@ -117,6 +117,7 @@ internal fun AssistantEntity.toDomain(
         flowId = c.flowId,
         worldBookGroupIds = c.worldBookGroupIds,
         regexGroupIds = c.regexGroupIds,
+        enabledHooks = c.enabledHooks,
     )
 }
 

@@ -52,6 +52,7 @@ class ToolLoopCompactor(
         toolDefinitions: List<com.mine.mio.core.model.ToolDefinition> = emptyList(),
         additionalCompactInstruction: String? = null,
         skipLlmCompact: Boolean = false,
+        onCompactError: (suspend (String) -> Unit)? = null,
     ): MutableList<PromptMessage> {
         if (windowTokens <= 0) return messages
         val line = ToolLoopBudget.triggerLine(windowTokens)
@@ -95,6 +96,7 @@ class ToolLoopCompactor(
                 windowTokens = windowTokens,
                 toolDefinitions = toolDefinitions,
                 additionalCompactInstruction = additionalCompactInstruction,
+                onCompactError = onCompactError,
             )?.let { shrunk = it.toMutableList() }
         }
         if (ProbeGate.ON) {
@@ -145,6 +147,7 @@ class ToolLoopCompactor(
         windowTokens: Int,
         toolDefinitions: List<com.mine.mio.core.model.ToolDefinition> = emptyList(),
         additionalCompactInstruction: String? = null,
+        onCompactError: (suspend (String) -> Unit)? = null,
     ): List<PromptMessage>? {
         if (isCircuitOpen) return null
         val split = splitForCompact(messages, ToolLoopBudget.retainTokens(windowTokens)) ?: return null
@@ -191,8 +194,9 @@ class ToolLoopCompactor(
             settingsRepo.userProfile.first()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             consecutiveCompactFailures++
+            onCompactError?.invoke(t.message ?: "读取用户档案失败")
             return null // 档案取不到只是少一段宏替换，不至于停整个生成
         }
         val plan = FoldPlan(
@@ -209,13 +213,15 @@ class ToolLoopCompactor(
             engine.compress(plan, MacroContext(user = profile.name, char = assistant.name), locale)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             consecutiveCompactFailures++
+            onCompactError?.invoke(t.message ?: t.javaClass.simpleName)
             return null
         }
         return when (outcome) {
             is CompressionOutcome.Failed -> {
                 consecutiveCompactFailures++
+                onCompactError?.invoke(outcome.reason)
                 null
             }
             is CompressionOutcome.Success -> {

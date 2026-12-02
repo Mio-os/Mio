@@ -106,6 +106,60 @@ data class PluginAgentStatus(
     val runId: String? = null,
 )
 
+// 钩子/插件内轻量无会话模型补全请求与结果（P0-1：不暴露 API Key，继承取消与超时）。
+@Serializable
+data class PluginLlmMessage(
+    val role: String,
+    val content: String,
+)
+
+@Serializable
+data class PluginLlmCompleteInput(
+    val messages: List<PluginLlmMessage> = emptyList(),
+    val prompt: String = "",
+    val systemPrompt: String? = null,
+    val modelId: String? = null,
+    val temperature: Float? = null,
+    val maxTokens: Int? = null,
+    val timeoutMs: Long = 60_000L,
+)
+
+@Serializable
+data class PluginLlmCompleteResult(
+    val text: String,
+    val reasoning: String = "",
+    val modelId: String,
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+    val totalTokens: Int = 0,
+    val durationMs: Long = 0L,
+)
+
+// 钩子/插件内隔离 Agent 子任务请求与结果（P0-1：受嵌套深度/步数/工具最小权限/取消联动护栏保护）。
+@Serializable
+data class PluginAgentTaskInput(
+    val prompt: String,
+    val systemPrompt: String? = null,
+    val modelId: String? = null,
+    val maxSteps: Int = 6,
+    val allowedTools: List<String> = emptyList(),
+    val temperature: Float? = null,
+    val maxTokens: Int? = null,
+    val timeoutMs: Long = 60_000L,
+)
+
+@Serializable
+data class PluginAgentTaskResult(
+    val text: String,
+    val steps: Int,
+    val modelId: String,
+    val toolCallsUsed: Int = 0,
+    val promptTokens: Int = 0,
+    val completionTokens: Int = 0,
+    val totalTokens: Int = 0,
+    val durationMs: Long = 0L,
+)
+
 // Mio 内部宿主 API 统一端口（core:runtime 实现，core:plugin 按 manifest.permissions 门控暴露给 JS 沙箱）。
 // 仅承载标准化领域能力，不替外部插件做任何具体业务决策。
 interface PluginHostApi {
@@ -143,4 +197,13 @@ interface PluginHostApi {
     suspend fun sendAgentMessage(pluginId: String, sessionId: String, input: PluginAgentSendInput): PluginAgentSendResult
     suspend fun stopAgent(sessionId: String): Boolean
     suspend fun agentStatus(sessionId: String): PluginAgentStatus
+
+    suspend fun llmComplete(pluginId: String, input: PluginLlmCompleteInput): PluginLlmCompleteResult =
+        throw UnsupportedOperationException("当前宿主未启用 mio.llm.complete")
+
+    suspend fun runAgentTask(
+        pluginId: String,
+        input: PluginAgentTaskInput,
+        allowToolInvoke: Boolean = false,
+    ): PluginAgentTaskResult = throw UnsupportedOperationException("当前宿主未启用 mio.agent.runTask")
 }

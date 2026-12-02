@@ -8,10 +8,12 @@
 
 ## 1. 产品定位与边界
 
-**Mio 是 Android 上的 Agent Harness。产品边界是「触吾之所触，及吾之所及」。**
+**Mio 是从 Android 出发、以纯 JVM / KMP 共享无头内核为底座的多平台 Agent Harness。产品边界是「触吾之所触，及吾之所及」。**
 
-- **触吾之所触**。把用户可接触并愿意交给 Agent 的环境接入运行时，例如工作区、知识库和设备上的能力。
-- **及吾之所及**。Agent 按用户目标组合工具，在交付的范围内持续执行，读取结果、决定下一步并交付成果。平台赋予 App 的能力是技术前提，用户交付的资源和动作范围是执行依据。
+当前已落地 **Android 客户端（`:app` + `platform/android/*` + `feature/*`）** 与 **Linux / Windows 无头服务端（`:server` / `mio-server` + `core:assembly` `DesktopNodeRuntime`）**，通过 `MioClient` 单总插座与跨端 HTTP/SSE 协议协同，后续 Windows / Linux / macOS 等多端客户端共享同一套 `core/*` 纯 JVM / KMP 内核与 `client/*` 表现层。
+
+- **触吾之所触**。把用户可接触并愿意交给 Agent 的环境接入运行时，例如工作区、知识库、宿主机与设备能力。
+- **及吾之所及**。Agent 按用户目标组合工具，在交付的范围内持续执行，读取结果、决定下一步并交付成果。宿主机平台赋予的能力是技术前提，用户交付的资源和动作范围是执行依据。
 
 ### 1.1 执行主线
 
@@ -23,7 +25,7 @@
 - 同一权限决定归执行入口的一处策略。工具发现和实际调用可以复用该策略，执行器负责按授权解析真实目标、核对当前资源是否仍在同一工作区、处理失败与取消。等待期间授权或目标发生变化时，在产生副作用前核对有效性。新增限制须能指向具体的权限变化、资源边界或执行契约。
 - Harness 的会话档位负责工具调用的放行、拒绝和审批。文件只读放行只读调用，自主模式放行常规操作并对危险调用请求批准，完全访问一次授权后放行可用工具的调用。工作区和各能力模块各自决定资源范围、启用状态与系统权限。切换 Harness 档位只改变工具调用的决策。
 - 用户配置的定时、后台任务和子代理按自己的运行来源和授权范围执行。开发时由用户操作和验收 UI 的规定见 [ops.md](ops.md) §9，作用域是开发协作。App 内 Agent 的设备工具按产品授权执行。
-- **插件与宿主 API 三档围栏（无数据红线）**：凡用户可达的领域数据与能力（含高敏配置、凭据、备份、系统与设备能力）均可经标准 `mio.*` 宿主 API 开放，不设「永远不开放」的数据红线。风险判定集中在安装入口分三档完成：第一级（`STANDARD`）默认无警告放行；第二级（`PRIVACY`）安装弹窗提醒隐私范围；第三级（`HIGH_RISK`）在用户点安装后触发强制二次确认，逐项点名高敏数据与写入控制范围，确认后即按已授范围连续执行。JS 运行于 Jetpack `JavaScriptEngine` 跨进程隔离 V8 沙箱，一切宿主能力必经白名单异步桥与权限门控暴露，无法绕过安装围栏。详版 → [插件宿主 API 平台实现](../docs/插件宿主API实现.md)。
+- **插件与宿主 API 三档围栏（无数据红线）**：凡用户可达的领域数据与能力（含高敏配置、凭据、备份、系统与设备能力）均可经标准 `mio.*` 宿主 API 开放，不设「永远不开放」的数据红线。风险判定集中在安装入口分三档完成：第一级（`STANDARD`）默认无警告放行；第二级（`PRIVACY`）安装弹窗提醒隐私范围；第三级（`HIGH_RISK`）在用户点安装后触发强制二次确认，逐项点名高敏数据与写入控制范围，确认后即按已授范围连续执行。JS 运行于跨进程隔离沙箱（Android 走 Jetpack `JavaScriptEngine` V8 沙箱，纯 JVM / 桌面 / 服务端走 `NodeJsSandboxEngine` Node 22.13+ `--permission` 沙箱），一切宿主能力必经白名单异步桥与权限门控暴露，无法绕过安装围栏。详版 → [插件宿主 API 平台实现](../docs/插件宿主API实现.md)。
 
 当前档位与逐次审批行为见 [Harness 会话权限实现](../docs/Harness会话权限实现.md)。旧版 ST 接入规则归 [历史方案档案](../功能/ST边界/方案.md)。
 
@@ -72,40 +74,41 @@ Mio/
 | `core:runtime` | 进程级执行工厂、命令与查询、人工交互、会话变更、后台回投（纯 JVM，零 Android） | 依赖 Android、app、任意 feature、Activity 或 Compose |
 | `core:kernel` | 运行调度壳：提交/排队/取消/observe/运行态落盘恢复，执行体经 TurnExecutor 装配（见 §14） | 认识任何业务端口、碰 Android |
 | `core:flow` | 流程引擎：FlowGraph DAG 链调度（FlowEngine/Validator/Normalizer），节点协作与历史取段经宿主注入接口 | 碰 Android/UI、绕过 FlowGraphValidator 直跑 |
-| `core:audio` | Android 录音、WAV 封装、音频文件解码、ASR/TTS 交互及播放响度。通过域服务复用语音配置与合成。 | 持有界面与 Agent 任务状态 |
-| `core:pets-core` | 纯 JVM（`kotlin.jvm` + `java-library`，零 Android/Compose 依赖）桌宠动画包协议与 2D 引擎：`mio-pet-v1` / Codex `pet.json` 自动识别、ZIP 解包、文件仓库、泛型帧模型、2D 物理与三层行为状态机、纯 JVM 帧会话时钟。 | 碰 Android/Bitmap/View/Compose、放 UI |
+| `platform:android:audio` | Android 录音、WAV 封装、音频文件解码、ASR/TTS 交互及播放响度。通过域服务复用语音配置与合成。 | 持有界面与 Agent 任务状态 |
+| `client:pets-core` | 纯 JVM（`kotlin.jvm` + `java-library`，零 Android/Compose 依赖）桌宠动画包协议与 2D 引擎：`mio-pet-v1` / Codex `pet.json` 自动识别、ZIP 解包、文件仓库、泛型帧模型、2D 物理与三层行为状态机、纯 JVM 帧会话时钟。 | 碰 Android/Bitmap/View/Compose、放 UI |
 | `core:automation` | 自动化引擎（纯 JVM，零 Android）：处理任务启停、触发来源和派发，记录运行结果；系统任务经 TaskRunner 接入 | 碰 Android、放 UI、在编排器内实现任务业务 |
 | `core:plugin` | 插件引擎核心（纯 JVM，零 Android）：`PluginJsEngine` 抽象 + 跨进程 `NodeJsSandboxEngine` + 共享 `PluginJsRpc` 白名单桥 + manifest 解析校验 + `PluginManager` 安装门 + WS 托管 + 插件工具（`ToolSource.PLUGIN`） | 碰 Android、放 UI、绕过权限白名单暴露未授权桥、绕过安装门直写 plugins 目录 |
-| `core:plugin-android` | Android 插件适配壳（`android.library`，依赖 `core:plugin`）：承接 Jetpack `JavaScriptEngine` 跨进程 V8 沙箱（`AndroidJsSandboxEngine`）与真机 `androidTest` | 放 UI、重复实现桥协议与清单校验 |
+| `platform:android:plugin-android` | Android 插件适配壳（`android.library`，依赖 `core:plugin`）：承接 Jetpack `JavaScriptEngine` 跨进程 V8 沙箱（`AndroidJsSandboxEngine`）与真机 `androidTest` | 放 UI、重复实现桥协议与清单校验 |
 | `core:database` | KMP（`android` + `jvm`）Room 2.8.5 数据库/实体/DAO + `BundledSQLiteDriver` + 可重入 `inWriteTransaction` + 双端建库装配（实体为纯 Room + String） | 依赖 core:model、在 commonMain/jvmMain 碰 Android、放 UI |
-| `core:datastore` | 纯 JVM（`kotlin.jvm`）DataStore 1.2.1 底层读写（`createWithPath`）+ `SyncMirrorPrefs` 端口与首帧镜像逻辑 | 碰 Android、依赖 database/network、放 UI |
+| `client:datastore` | 纯 JVM（`kotlin.jvm`）客户端本机 UI 偏好 DataStore 1.2.1 底层读写（`createWithPath`）+ `SyncMirrorPrefs` 端口、首帧镜像逻辑与客户端偏好仓储 | 碰 Android、依赖 database/network、放 UI、被 `:server` 或 `core/*` 依赖 |
 | `core:network` | 网络请求（纯 JVM，零 Android）：SSE 流式 + 远端模型目录 + 嵌入/精排 + 图像/视频生成 + 语音 ASR/TTS + 抓包采集；媒体编解码委托 `core:domain/media/PlatformMediaCodec` | 碰 Android、依赖 repository、放 UI |
 | `core:tools` | 工具引擎核心（纯 JVM，零 Android）：MCP 客户端 + 本地纯逻辑工具组（含 `HttpWebPageFetcher`、`ReadImageTool`、`google_*` 跨平台共享工具与 `GooglePlatformDeps` 端口、`appconfig`、agent 控制/后台作业/goal/todo/schedule/ask_user/present/检索/生图/视频/moegirl/hanime）+ `WebGrab` 纯逻辑与 classpath `turndown.js` + `toolCoreModule` + ToolCatalog/ToolDispatcher | 碰 Android、依赖 app/feature、放 UI |
-| `core:tools-android` | Android 工具适配壳（`android.library`，依赖 `core:tools`）：承接无界面 WebView 抓页（`WebGrabEngine`/`Session`/`ViewFactory`/`Tools`）、`AndroidGoogleTools`/`GoogleLensSession`、`WebViewRelease`、`AndroidMediaCodec` 与 `toolAndroidModule` | 放 UI、重复实现通用工具调度与文本管线 |
+| `platform:android:tools-android` | Android 工具适配壳（`android.library`，依赖 `core:tools`）：承接无界面 WebView 抓页（`WebGrabEngine`/`Session`/`ViewFactory`/`Tools`）、`AndroidGoogleTools`/`GoogleLensSession`、`WebViewRelease`、`AndroidMediaCodec` 与 `toolAndroidModule` | 放 UI、重复实现通用工具调度与文本管线 |
 | `core:browser-core` | 跨平台浏览器核心（纯 JVM，零 Android）：`BrowserBackend` 端口、`BrowserBackendRouter`、12 件 `browser_*` 工具唯一实现、classpath 共享脚本 `browser-*.js`、自托管 Chromium 运行时（`ManagedChromiumRuntime`）与无头 CDP 引擎（`CdpBrowserBackend`/`CdpWebPageFetcher`/`CdpGooglePlatformDeps`） | 碰 Android、依赖 app/feature、放 UI |
-| `core:browser` | Android 浏览器适配壳（`android.library`，`api core:browser-core`）：全局多标签 WebView `BrowserSession`、`AndroidBrowserBackend` 与浮窗共享面板状态，成品见 [Browser Use 实现](../docs/BrowserUse实现.md) | 依赖 app/feature、放 Compose 界面、重复实现工具契约 |
+| `platform:android:browser` | Android 浏览器适配壳（`android.library`，`api core:browser-core`）：全局多标签 WebView `BrowserSession`、`AndroidBrowserBackend` 与浮窗共享面板状态，成品见 [Browser Use 实现](../docs/BrowserUse实现.md) | 依赖 app/feature、放 Compose 界面、重复实现工具契约 |
 | `core:knowledge` | 知识库引擎核心（KMP: `android` + `jvm`，RAG 形态 A）：knowledge.db 四表 Room + FTS4/CJK（`SQLiteConnection`）+ `AnnEngine` 端口 + 切块/嵌入/余弦检索/精排 + `search_knowledge` 工具 + 两仓库实现 | 依赖 app/feature、在 commonMain/jvmCommonMain/jvmMain 碰 Android、放 UI、碰主库 |
-| `core:knowledge-android` | Android 知识库适配壳（`android.library`，依赖 `core:knowledge`）：承接 NDK/CMake USearch JNI、`USearchEngine`、`consumer-rules.pro`、许可证资产与 `knowledgeModule` | 放 UI、碰主库、重复实现切块/FTS/RRF |
+| `platform:android:knowledge-android` | Android 知识库适配壳（`android.library`，依赖 `core:knowledge`）：承接 NDK/CMake USearch JNI、`USearchEngine`、`consumer-rules.pro`、许可证资产与 `knowledgeModule` | 放 UI、碰主库、重复实现切块/FTS/RRF |
 | `core:workenv` | 跨平台执行环境核心（纯 JVM，零 Android）：统一路径策略、文件八件套、搜索、后台作业、自适应工具层与 Linux/Windows 宿主机后端；工具准入由 `core:tools` 判定 | 依赖 Android/app/feature、放 UI、碰主库 |
-| `core:workenv-android` | Android 工作环境适配壳（`android.library`，依赖 `core:workenv`）：承接 `jniLibs`（proot/rg）、Android 全文件访问网关、`AndroidWorkEnvFactory`、`workenvAndroidModule` 与 `androidTest` 冒烟 | 放 UI、绕过 `core:workenv` 端口另造业务实现 |
+| `platform:android:workenv-android` | Android 工作环境适配壳（`android.library`，依赖 `core:workenv`）：承接 `jniLibs`（proot/rg）、Android 全文件访问网关、`AndroidWorkEnvFactory`、`workenvAndroidModule` 与 `androidTest` 冒烟 | 放 UI、绕过 `core:workenv` 端口另造业务实现 |
 | `core:memory` | KMP（`android` + `jvm`）独立 `memory.db`、记忆工具、会话驱动的三层整理及显式记忆宏的数据源 | 在 commonMain/jvmCommonMain/jvmMain 碰 Android、碰主库、隐式注入 |
-| `core:mobile` | 手机自动化操控引擎（Mobile use M1+M2+M3）：无障碍服务薄壳 + MobileBridge（enabled 状态流/事件流/**多窗口根**/手势/launch/剪贴板）+ MobileUiTree 瘦身 XML + MobileCapture 视觉通道（MediaProjection 截图回传模型）+ MobileAdb ADB 通道（Shizuku UserService shell uid）+ mobile_* 二十件工具 + MobileStatusRepository 实现 | 依赖 app/feature、放 UI、进 workenv（独立能力面，方案 = design/功能/MobileUse/方案.md） |
+| `platform:android:mobile` | Android 手机自动化操控引擎（Mobile use M1+M2+M3）：无障碍服务薄壳 + MobileBridge（enabled 状态流/事件流/**多窗口根**/手势/launch/剪贴板）+ MobileUiTree 瘦身 XML + MobileCapture 视觉通道（MediaProjection 截图回传模型）+ MobileAdb ADB 通道（Shizuku UserService shell uid）+ mobile_* 二十件工具 + MobileStatusRepository 实现 | 依赖 app/feature、放 UI、进 workenv（独立能力面，方案 = design/功能/MobileUse/方案.md） |
 | `core:skill` | 技能引擎：全局技能目录 filesDir/skills 文件系统即真相（frontmatter 宽容解析 + 仓库 + skill/skill_list 工具——全文回传显式注入零隐式管线；附属文件读写走 workenv `skills/` 第三根、脚本执行走 workenv_shell 既有审批闸） | 碰 Android、放 UI、新增执行通道、隐式注入 |
-| `core:backup` | 数据备份引擎：三库文件级快照/恢复 + .mcb 加密容器 + 恢复状态机（消费面 = feature:datamanage） | 依赖 app、放 UI |
-| `core:renderengine` | 渲染引擎：vendored 第三方源码（原包名 `org.intellij.markdown`，可对上游 rebase）+ 自研渲染适配层（`com.mine.mio.core.renderengine` 包；latex/ 公式适配层 = `com.hrm.*` 唯一接触点） | 依赖 app/feature、放 UI、改 vendored 代码原包名、把自研代码混进原包名树、feature 层直接 import `com.hrm.*` |
-| `core:contentui` | 自有文档 AST/HTML 编译、显示面显现、串行版本提交、原生内容组件、代码准备、文本注册与布局回执；实现见 `design/docs/内容公共层实现.md` | 依赖 app/feature 或执行、仓库实现；拥有 Run 分组、主列表滚动或 Home 策略 |
-| `core:editor` | 公共文本查看与编辑、编码和格式识别，复用高亮与设计系统 | 依赖 app/feature |
-| `core:highlight` | 代码语法高亮引擎：**自研轻量词法扫描器**（无状态线性扫描 + 每语言一文件 + 注册表；2026-10-05 整棵删除 vendored highlight.js 移植树并替换为本引擎，历史链路与退役登记 = `core/highlight/NOTICE.md` ②），**包名统一 `com.mine.mio.core.highlight`**，5 门语言（python / xml / json / kotlin / javascript），加语言 = 加文件 + 注册一行（配方见其 CLAUDE.md 第 5 条） | 依赖 app/feature、放 UI、碰 Android/Compose/Koin（纯 Kotlin JVM · java-library）、**引擎/语法引入跨调用共享可变状态**（并发安全靠无状态构造，守卫 = 其并发测试）、**在该模块放配色或渲染功能**（配色归 `core:designsystem/theme/CodeHighlightColors.kt`，token→AnnotatedString 在消费方转换） |
-| `core:repository` | 纯 JVM（`kotlin.jvm`）仓库实现层（全部 domain 接口 impl + Mappers + `LocalFileAesKeyCipher` + `ImageHeaderProbe` + `inspectMp4Metadata` + `repositoryCoreModule`，汇聚 database/datastore/network） | 碰 Android/`org.json`、依赖 app、放 UI |
-| `core:repository-android` | Android 仓储适配壳（`android.library`，依赖 `core:repository` + `core:database` + `core:datastore` + `core:network`）：承接 `AndroidSyncMirrorPrefs`、`KeystoreApiKeyCipher`、`AndroidProfileKeyVaults`、`AndroidCoarseLocationSource`、`AndroidMediaInspectors` 与 `repositoryModule` | 放 UI、重复实现业务仓储逻辑 |
+| `core:backup` | 数据备份引擎：核心业务库文件级快照/恢复 + .mcb 加密容器 + 恢复状态机（消费面 = feature:datamanage） | 依赖 app、放 UI |
+| `client:renderengine` | 渲染引擎：vendored 第三方源码（原包名 `org.intellij.markdown`，可对上游 rebase）+ 自研渲染适配层（`com.mine.mio.core.renderengine` 包；latex/ 公式适配层 = `com.hrm.*` 唯一接触点） | 依赖 app/feature、放 UI、改 vendored 代码原包名、把自研代码混进原包名树、feature 层直接 import `com.hrm.*` |
+| `client:contentui` | 自有文档 AST/HTML 编译、显示面显现、串行版本提交、原生内容组件、代码准备、文本注册与布局回执；实现见 `design/docs/内容公共层实现.md` | 依赖 app/feature 或执行、仓库实现；拥有 Run 分组、主列表滚动或 Home 策略 |
+| `client:editor` | 公共文本查看与编辑、编码和格式识别，复用高亮与设计系统 | 依赖 app/feature |
+| `client:highlight` | 代码语法高亮引擎：**自研轻量词法扫描器**（无状态线性扫描 + 每语言一文件 + 注册表；2026-10-05 整棵删除 vendored highlight.js 移植树并替换为本引擎，历史链路与退役登记 = `client/highlight/NOTICE.md` ②），**包名统一 `com.mine.mio.core.highlight`**，加语言 = 加文件 + 注册一行（配方见其 CLAUDE.md 第 5 条） | 依赖 app/feature、放 UI、碰 Android/Compose/Koin（纯 Kotlin JVM · java-library）、**引擎/语法引入跨调用共享可变状态**（并发安全靠无状态构造，守卫 = 其并发测试）、**在该模块放配色或渲染功能**（配色归 `client:designsystem/theme/CodeHighlightColors.kt`，token→AnnotatedString 在消费方转换） |
+| `core:repository` | 纯 JVM（`kotlin.jvm`）仓库实现层（全部 domain 接口 impl + Mappers + `LocalFileAesKeyCipher` + `ImageHeaderProbe` + `inspectMp4Metadata` + `repositoryCoreModule`，汇聚 database/network/session） | 碰 Android/`org.json`/DataStore、依赖 app、放 UI |
+| `platform:android:repository-android` | Android 仓储适配壳（`android.library`，依赖 `core:repository` + `core:database` + `client:datastore` + `core:network`）：承接 `AndroidSyncMirrorPrefs`、`KeystoreApiKeyCipher`、`AndroidProfileKeyVaults`、`AndroidCoarseLocationSource`、`AndroidMediaInspectors` 与 `repositoryModule` | 放 UI、重复实现业务仓储逻辑 |
 | `core:server-api` | 纯 JVM 跨端协议契约（`ServerProtocol` / `ApiError` / `ServerInfoResponse` / `ServerEvent` SSE 信封 / `CoreDtos` / `AssetDtos` / `ServerNodeProfile`） | 碰 Android、依赖 domain 实现或网络客户端 |
 | `core:server` | 纯 JVM 无头 HTTP/SSE 服务模块（Ktor Server CIO + `ServerAuth` 常量时间 Bearer / 签名媒体 Token + `ServerEventBus` + Core/Runtime/WorkEnv/Knowledge/Memory/Assets/Range Media 路由 + `ServerRouteContributor` 插件口） | 碰 Android、依赖 `core:runtime`/`core:database`/`core:repository`、放 UI |
 | `core:remote` | 纯 JVM 单总插座与远端插销实现（零 Koin / 零 Android）：`MioClient`（7 领域子面单总插座契约）+ `RemoteHttpClient` / `ServerEventStream` 单连接 SSE / `RemoteMioClientFactory` 远端插销 + `BackendRouter`（唯一热切总插座 `socket: MioClient`）+ `SwitchablePortFactory`（R8 安全动态分流与零协程域 `StateFlow`/`SharedFlow`）+ 3 个专用编排适配器 | 碰 Android/Koin、直写本机 Room/DataStore、放 UI |
 | `core:assembly` | 跨平台统一内核装配层（纯 JVM，零 Android）：`MioCoreScopes`、`OkHttpPluginHttpClient`/`WebSocketClient`、`sharedAgentRuntimeModule`、`sharedPluginAndSkillModule`、`sharedCoreServicesAndToolsModule`、`sharedServerServicesModule`、唯一嵌入式插销工厂 `embeddedMioClientFromKoin` 与单总插座投影 `mioClientPortBindingsModule`、桌面节点总装配 `DesktopNodeConfig`/`mioDesktopNodeModules`、正交双模式门面 `DesktopNodeRuntime`（`EMBEDDED` 单进程 / `SERVER` `127.0.0.1` 回环与跨节点互连）、`DesktopServerNodeStore` 与 `defaultServerCapabilitiesFor`，供 `:app`（含 `:mio_server`）、`:server` 及未来全平台节点单源复用 | 碰 Android/UI/feature、写业务规则（只做依赖装配、正交运行时门面与跨平台无头适配） |
 | `:server` | 可执行无头服务端薄壳（`application` · `mio-server`）：`ServerCli`（自动生成 32 字节 Token 落 `server.json`）+ 委托 `core:assembly`（`mioDesktopNodeModules`）+ `HeadlessBootstrap` + `MioHttpServer` + 优雅停机 | 碰 Android、放 UI、重复声明内核 Koin 装配 |
-| `core:designsystem` | 设计系统：theme（主题/字体/尺寸/形状）+ component（公共组件）+ icon（自绘 ImageVector）+ assets（品牌 logo SVG） | 依赖 app 或业务/数据模块、碰 DB/网络、写业务规则 |
-| `core:mediaview` | 聊天、数据详情与创作库共用的媒体呈现层，提供缩略图、全屏图片预览、元数据面板与文件导出，经 `core:domain` 媒体端口读写 | 依赖 app、功能模块或仓库实现 |
-| `core:websandbox` | 聊天富内容、插件独立页与 MCP Apps 共用的受控 WebView 沙箱底座（`MioSandbox` 独立 Profile、视口契约、虚拟域与外网策略、主题 CSS 变量、`WebMessageListener` 双向桥协议/分发/挂载与 Compose 容器壳） | 依赖 app/feature 或业务仓库实现、触碰 `MioBrowser` Profile 或清理全局 Cookie |
+| `client:designsystem` | 设计系统：theme（主题/字体/尺寸/形状）+ component（公共组件）+ icon（自绘 ImageVector）+ assets（品牌 logo SVG） | 依赖 app 或业务/数据模块、碰 DB/网络、写业务规则 |
+| `client:mediaview` | 聊天、数据详情与创作库共用的媒体呈现层，提供缩略图、全屏图片预览、元数据面板与文件导出，经 `core:domain` 媒体端口读写 | 依赖 app、功能模块或仓库实现 |
+| `client:websandbox` | 聊天富内容、插件独立页与 MCP Apps 共用的受控 WebView 沙箱底座（`MioSandbox` 独立 Profile、视口契约、虚拟域与外网策略、主题 CSS 变量、`WebMessageListener` 双向桥协议/分发/挂载与 Compose 容器壳） | 依赖 app/feature 或业务仓库实现、触碰 `MioBrowser` Profile 或清理全局 Cookie |
+| `client:comfyeditor` | ComfyUI 可视化工作流编辑器共享表现层组件 | 依赖 app/feature 或仓储实现 |
 | `core:a2ui` | A2UI 协议愈合器（自研独立可删位）：A2uiStreamSplitter 流分裂 + A2uiEnvelopeReader 信封读取（哨兵常量住 core:model）；官方出 Kotlin Agent SDK 时整删换 adapter | 依赖 core:model 以外的内部模块、碰 Android、放 UI |
 
 ### 2.2 依赖方向（禁止反向 / 循环）
@@ -113,62 +116,61 @@ Mio/
 ```
 app ──→ feature/*               （依赖功能模块：entryProvider 组装其路由 + includes 其 module）
 app ──→ core:domain             （用模型 + 仓库接口 + ChatSelection）
-app ──→ core:browser            （注册 browser_*，绑定 Activity 生命周期）
-  └──→ core:repository          （DI 注入仓库实现：repositoryModule 汇聚 database/datastore/network）
-app ──→ core:designsystem       （主题 / 组件 / 图标 / 品牌 logo 资产）
-app ──→ core:assembly / core:tools / core:plugin / core:skill / core:knowledge / core:workenv / core:memory / core:mobile / core:backup / core:automation / core:agent / core:kernel / core:runtime / core:flow / core:server-api / core:remote （DI 装配复用 `core:assembly` + `backendRouterModule` 双实现热切换 + Android 平台工具汇合）
-server ──→ core:assembly + core:server / core:server-api / core:runtime / core:database / core:browser-core / core:knowledge / core:memory / core:automation / core:backup （纯 JVM 无头服务端薄壳，内核装配单一真相归 `core:assembly`）
+app ──→ platform:android:*      （Android 宿主机适配插头：repository-android / tools-android / knowledge-android / plugin-android / workenv-android / browser / mobile / audio）
+app ──→ client:*                （设计系统 / 渲染 / 编辑器 / 媒体预览 / 沙箱 / 桌宠核心 / 本机偏好 DataStore）
+app ──→ core:assembly + 全部纯 JVM core 装配面（DI 装配复用 `core:assembly` + `backendRouterModule` 双实现热切换 + Android 平台工具汇合）
+server ──→ core:assembly + core:server / core:server-api / core:runtime / core:database / core:browser-core / core:knowledge / core:memory / core:automation / core:backup （纯 JVM 无头服务端薄壳，内核装配单一真相归 `core:assembly`，零 `client/*`/`platform/*`/`feature/*`）
 core:assembly ──→ 全套纯 JVM core 模块（位于 `core:runtime` 上方，不反向被任何业务 core 或 feature 依赖）
 core:server ──→ core:server-api + core:domain + core:model （Ktor Server CIO 薄壳，不依赖执行/仓储实现）
 core:remote ──→ core:server-api + core:domain + core:model （OkHttp + SSE 远端实现与 BackendRouter）
 feature/* ──→ core:domain       （仓库接口 + ChatSelection + 领域模型）
           ──→ core:model        （领域模型）
-          ──→ core:designsystem （主题 / 组件 / 图标）
-feature/chat ──→ core:renderengine （vendored markdown 渲染引擎，唯一消费方）
-feature/chat ──→ core:contentui    （工具内容准备、版本提交和代码显示插槽）
-feature/chat ──→ core:highlight    （聊天代码语法高亮）
-feature/browser ──→ core:browser + core:designsystem （固定网页视口的等比浮窗与筛选，app 装配聊天上层插槽）
-feature/chat、feature/datadetails、feature/creation ──→ core:mediaview ──→ core:domain + core:designsystem
-feature/chat（及后续插件独立页 / MCP Apps）──→ core:websandbox ──→ core:model + core:designsystem
-app / feature:chat / feature:workenv ──→ core:editor （公共文本编辑器）
-core:editor ──→ core:model + core:highlight + core:designsystem
+          ──→ client:designsystem （主题 / 组件 / 图标）
+feature/chat ──→ client:renderengine （vendored markdown 渲染引擎）
+feature/chat ──→ client:contentui    （工具内容准备、版本提交和代码显示插槽）
+feature/chat ──→ client:highlight    （聊天代码语法高亮）
+feature/browser ──→ platform:android:browser + client:designsystem （固定网页视口的等比浮窗与筛选，app 装配聊天上层插槽）
+feature/chat、feature/datadetails、feature/creation ──→ client:mediaview ──→ core:domain + client:designsystem
+feature/chat（及插件独立页 / MCP Apps）──→ client:websandbox ──→ core:model + client:designsystem
+app / feature:chat / feature:workenv ──→ client:editor （公共文本编辑器）
+client:editor ──→ core:model + client:highlight + client:designsystem
 feature/chat ──→ core:a2ui         （A2UI 愈合器）；执行、投影、交互与流程进度走 core:domain 端口
 feature/* ✗──→ app / 其它 feature（禁止反向 / 禁止 feature 间互依赖）
 core:repository ──→ core:domain            （纯 JVM：实现全部仓储接口 + repositoryCoreModule）
-               ──→ core:database/datastore/network/session （跨平台数据叶子）
-core:repository-android ──→ core:repository + core:database + core:datastore + core:network （Android 适配壳：Keystore/SP 镜像/媒体·定位适配/repositoryModule）
+               ──→ core:database/network/session （跨平台数据叶子，零 DataStore）
+platform:android:repository-android ──→ core:repository + core:database + client:datastore + core:network （Android 适配壳：Keystore/SP 镜像/媒体·定位适配/repositoryModule）
 core:network ──→ core:model + core:domain  （纯 JVM：实现接口 + 用模型 + 消费 PlatformMediaCodec）
 core:session ──→ core:model + core:domain  （实现会话日志：写口/读口；Kotlin JVM 零 Android，见 §12）
 core:agent ──→ core:model + core:domain + core:session + core:a2ui （主循环状态机 + 端口；纯 JVM，见 §13）
 core:kernel ──→ core:model + core:domain + core:session + core:agent （run 级调度壳：会话串行/跨会话并行/取消/observe；纯 JVM，见 §14）
 core:runtime ──→ core:model + core:domain + core:session + core:agent + core:kernel + core:flow （纯 JVM，无 Android 依赖）
 core:flow ──→ core:model + core:agent （流程引擎：DAG 链调度，节点协作与历史取段经 FlowCollabRunner/FlowHistorySource 宿主注入）
-feature:pets ──→ core:audio + core:pets-core （语音、纯 JVM 桌宠动画包协议与行为引擎；会话和绑定通过 domain 端口）
-core:pets-core ──→ core:model （纯 JVM 零 Android/Compose 依赖；Android 与桌面 JVM 宿主共用动画包与状态机）
-core:audio ──→ core:model + core:domain （音频设备、语音控制器及播放响度）
+feature:pets ──→ platform:android:audio + client:pets-core （语音、纯 JVM 桌宠动画包协议与行为引擎；会话和绑定通过 domain 端口）
+client:pets-core ──→ core:model （纯 JVM 零 Android/Compose 依赖；Android 与桌面 JVM 宿主共用动画包与状态机）
+platform:android:audio ──→ core:model + core:domain （音频设备、语音控制器及播放响度）
 core:automation ──→ core:model + core:domain （纯 JVM：触发、派发与记录；任务体经 TaskRunner 接口接入）
 core:plugin ──→ core:domain （纯 JVM：NodeJsSandboxEngine + PluginJsRpc + manifest/manager/WS 托管/插件工具；成品 → design/docs/插件宿主API实现.md）
-core:plugin-android ──→ core:plugin （Android 适配壳：AndroidJsSandboxEngine + androidx.javascriptengine + 真机 androidTest）
+platform:android:plugin-android ──→ core:plugin （Android 适配壳：AndroidJsSandboxEngine + androidx.javascriptengine + 真机 androidTest）
 core:tools ──→ core:model + core:domain    （纯 JVM：MCP/本地工具引擎 + HttpWebPageFetcher + WebGrab 公共纯逻辑与 classpath turndown.js）
-core:tools-android ──→ core:tools + core:model + core:domain （Android 适配壳：WebGrab/Google WebView 抓页 + WebViewRelease + AndroidMediaCodec + toolAndroidModule）
+platform:android:tools-android ──→ core:tools + core:model + core:domain （Android 适配壳：WebGrab/Google WebView 抓页 + WebViewRelease + AndroidMediaCodec + toolAndroidModule）
 core:browser-core ──→ core:model + core:domain + core:tools （纯 JVM 浏览器契约、12 工具、共享 JS 与无头 Chromium CDP 引擎）
-core:browser ──→ core:browser-core + core:model + core:domain + core:tools + core:tools-android （Android WebView 适配壳与 Activity 宿主）
+platform:android:browser ──→ core:browser-core + core:model + core:domain + core:tools + platform:android:tools-android （Android WebView 适配壳与 Activity 宿主）
 core:knowledge ──→ core:model + core:domain （KMP `android` + `jvm`：实现知识库两接口；Room 独立桶 knowledge.db 自持，FTS4/CJK 走 SQLiteConnection，ANN 走 AnnEngine 端口）
-core:knowledge-android ──→ core:knowledge （Android 适配壳：NDK/CMake USearch JNI + USearchEngine + knowledgeModule）
+platform:android:knowledge-android ──→ core:knowledge （Android 适配壳：NDK/CMake USearch JNI + USearchEngine + knowledgeModule）
 core:workenv ──→ core:model + core:domain （纯 JVM 跨平台执行环境核心：统一端口 + 文件/搜索/后台作业/工具 + Linux/Windows 宿主机后端，无 Android 依赖）
-core:workenv-android ──→ core:workenv + core:model + core:domain （Android 适配壳：jniLibs/proot 装配/ExternalStorageAccess/workenvAndroidModule）
+platform:android:workenv-android ──→ core:workenv + core:model + core:domain （Android 适配壳：jniLibs/proot 装配/ExternalStorageAccess/workenvAndroidModule）
 core:memory ──→ core:model + core:domain （实现 MemoryRepository 与 MemoryConsolidationScheduler；自持 Room memory.db；文件按会话、助手、全局分域。注入池供 {{memory_*}}/{{profile_*}} 六个显式宏取值。）
-core:mobile ──→ core:model + core:domain （实现 MobileStatusRepository；AccessibilityService 薄壳 + MobileBridge + MobileUiTree 瘦身 XML + MobileCapture 视觉通道〔MediaProjection FGS〕+ MobileAdb ADB 通道〔Shizuku UserService，外部坐标 dev.rikka.shizuku〕+ mobile_* 二十件工具〔组 MOBILE_TOOL_ID，经 mobileTools(…) 汇入 app ToolCatalog；adb_shell 走 ASK 审批〕；服务未启用统一回引导错误，❌ 前缀归工具层；方案 = design/功能/MobileUse/方案.md）
+platform:android:mobile ──→ core:model + core:domain （实现 MobileStatusRepository；AccessibilityService 薄壳 + MobileBridge + MobileUiTree 瘦身 XML + MobileCapture 视觉通道〔MediaProjection FGS〕+ MobileAdb ADB 通道〔Shizuku UserService，外部坐标 dev.rikka.shizuku〕+ mobile_* 二十件工具〔组 MOBILE_TOOL_ID，经 mobileTools(…) 汇入 app ToolCatalog；adb_shell 走 ASK 审批〕；服务未启用统一回引导错误，❌ 前缀归工具层；方案 = design/功能/MobileUse/方案.md）
 core:skill ──→ core:model + core:domain （实现 SkillRepository + skill/skill_list 工具：全局技能目录 filesDir/skills 文件系统即真相；Agent Skills 开放标准宽容子集 frontmatter；全文回传 = 显式注入零隐式管线；附属文件经 workenv skills/ 第三根读写、脚本经 workenv_shell 执行；方案 → design/功能/工具补全/方案.md D8 增补版 + 成品 = design/docs/技能实现.md）
-core:backup ──→ core:model + core:domain + core:database + core:datastore + core:memory + core:knowledge （三库文件级快照/恢复，消费面 = feature:datamanage）
-core:renderengine ──→ core:model  （公式适配层复用中立加权缓存；markdown vendored 树仍零内部依赖）
-core:contentui ──→ 无内部模块       （Compose、Coroutines、JSON；宿主注入编译器与渲染器）
-core:highlight ──→ 无内部模块    （自研轻量引擎：纯 Kotlin JVM · java-library，零依赖）
-core:datastore ──→ core:model
+core:backup ──→ core:model + core:domain + core:database + core:memory + core:knowledge （业务库文件级快照/恢复，消费面 = feature:datamanage）
+client:renderengine ──→ core:model  （公式适配层复用中立加权缓存；markdown vendored 树仍零内部依赖）
+client:contentui ──→ 无内部模块       （Compose、Coroutines、JSON；宿主注入编译器与渲染器）
+client:highlight ──→ 无内部模块    （自研轻量引擎：纯 Kotlin JVM · java-library，零依赖）
+client:datastore ──→ core:model + core:domain
 core:database ──→ 无            （纯 Room + String，独立，不依赖 core:model）
 core:domain ──→ core:model + core:a2ui （api 暴露领域模型 + A2UI 愈合器，经其传递可见）
 core:a2ui ──→ core:model       （A2UI 愈合器：自研独立可删位，纯 JVM 零 Android）
-core:designsystem ──→ core:model
+client:designsystem ──→ core:model
 core:model ──→ 无               （纯 Kotlin · java-library，零依赖）
 ```
 
@@ -178,14 +180,14 @@ core:model ──→ 无               （纯 Kotlin · java-library，零依赖
 
 | 技术 | 负责的工作 | 调用边界 |
 |---|---|---|
-| Kotlin JVM | 领域模型、契约、状态机与纯计算 | 放入对应纯 JVM 模块。Android 生命周期、存储框架和界面类型留在 Android 适配侧。 |
+| Kotlin JVM / KMP | 领域模型、契约、状态机、共享持久化与纯计算 | 放入对应纯 JVM / KMP `core/*` 模块。各端生命周期、宿主机框架和界面类型留在 `platform/<os>/*` 与 `client/*`。 |
 | Kotlin Coroutines、Flow | 并发执行、取消、状态投影和事件订阅 | 启动者绑定拥有该工作的作用域。页面收集使用生命周期感知入口。阻塞 I/O 和大文本处理由负责该工作的实现分派到合适的线程。 |
-| Compose、Material 3、Navigation 3 | 原生 UI、页面状态、导航 | Screen 交 UI 事件给 ViewModel 或已装配的端口。主题、公共控件和页面骨架使用 `core:designsystem`。路由由各 feature 声明，`app` 汇总装配。[UI 开发规范](ui-rules.md) |
-| Koin | 实例装配和作用域 | 在现有模块声明依赖和作用域，由 `app` 汇合。构造参数表达实际依赖。组合中的重复行复用已有实例，首屏重依赖按 §3.1 审查。 |
-| Room、DataStore、文件与缓存 | 结构化数据、设置、文件资产与派生物 | 先按 §5.5 判定数据归属，调用仓库契约。更新关系数据的事务由写入方拥有，Compose 只消费结果。 |
-| OkHttp、kotlinx.serialization | HTTP/SSE、流式协议、JSON 映射 | 网络与协议适配归相应实现层。模型流、工具事件与用户界面快照在各自入口解释，页面重入沿用所属任务和状态源。 |
-| `core:renderengine`、jsoup、原生文本布局 | Markdown、公式、富文本解析与展示 | 引擎边界见 §8。聊天渲染层负责解析产物接入、流式半成品和文本交互。缓存键包含输入与造成输出变化的依赖。 |
-| Coil、WebView、A2UI | 图片请求与解码、网页能力、协议卡片 | 图片使用现有 Coil 装配。网页能力走已有浏览器或富内容宿主。A2UI 数据处理和 Compose 展示分别沿 `core:a2ui` 与 `feature:chat` 的现有入口。 |
+| Compose、Material 3、Navigation 3 | 原生 UI、页面状态、导航 | Screen 交 UI 事件给 ViewModel 或已装配的端口。主题、公共控件和页面骨架使用 `client:designsystem`。路由由各 feature 声明，`app` 汇总装配。[UI 开发规范](ui-rules.md) |
+| Koin | 实例装配和作用域 | 在现有模块声明依赖和作用域，跨平台无头核统一归 `core:assembly`，由 `:app` / `:server` / 未来桌面端汇合。构造参数表达实际依赖。组合中的重复行复用已有实例，首屏重依赖按 §3.1 审查。 |
+| Room (KMP)、DataStore、文件与缓存 | 结构化数据、设置、文件资产与派生物 | 先按 §5.5 判定数据归属，调用仓库契约。业务配置与结构化数据入 KMP `core:database`，纯客户端 UI 偏好入 `client:datastore`。更新关系数据的事务由写入方拥有，Compose 只消费结果。 |
+| OkHttp、Ktor CIO、kotlinx.serialization | HTTP/SSE、跨端服务协议、流式协议、JSON 映射 | 网络与协议适配归相应实现层（`core:network` / `core:server` / `core:remote`）。模型流、工具事件与用户界面快照在各自入口解释，页面重入沿用所属任务和状态源。 |
+| `client:renderengine`、jsoup、原生文本布局 | Markdown、公式、富文本解析与展示 | 引擎边界见 §8。聊天渲染层负责解析产物接入、流式半成品和文本交互。缓存键包含输入与造成输出变化的依赖。 |
+| Coil、WebView / CDP Chromium、A2UI | 图片请求与解码、网页能力、协议卡片 | 图片使用现有 Coil 装配。网页能力走跨平台 `core:browser-core`（无头 CDP / Android WebView）或 `client:websandbox`。A2UI 数据处理和 Compose 展示分别沿 `core:a2ui` 与 `feature:chat` 的现有入口。 |
 
 - 通用库和 Gradle 插件的外部版本写入版本目录。Compose 依赖跟随项目的 BOM，显式版本用于当前已有的系统能力或兼容要求，并在其接入点说明原因。依赖变动一并核对 Kotlin、AGP、KSP、BOM 与消费模块的 SDK 范围。Gradle 由 Wrapper 固定。[Gradle Wrapper](../../gradle/wrapper/gradle-wrapper.properties)
 - 引入第二种能覆盖同一职责的库时，先说明现有入口的能力缺口、新依赖的拥有模块、向外暴露的契约及怎样验证。属于一个功能的适配留在该功能当前边界，共用时遵守模块方向和 UI 组件两次法则。
@@ -207,11 +209,11 @@ app/src/main/
 └── res/                          # 应用级资源（values/strings.xml 仅 app_name；drawable/mipmap/theme 启动资源）
 ```
 
-`feature/<name>`（22 个功能模块〔数量以 `settings.gradle.kts` 为准，防漂移〕，包 `com.mine.mio.feature.<name>`，每模块 = 一个 android-library）：
+`feature/<name>`（功能模块清单与数量以 `settings.gradle.kts` 为准，防漂移；包 `com.mine.mio.feature.<name>`，每模块 = 一个 android-library）：
 
 ```
 feature/<name>/
-├── build.gradle.kts              # namespace com.mine.mio.feature.<name>；依赖 core:model/domain/designsystem（provider 另加 reorderable）
+├── build.gradle.kts              # namespace com.mine.mio.feature.<name>；依赖 core:model/domain + client:designsystem（provider 另加 reorderable）
 ├── src/main/AndroidManifest.xml  # 空壳 <manifest/>
 └── src/main/
     ├── java/com/mine/mio/feature/<name>/
@@ -221,9 +223,9 @@ feature/<name>/
     └── res/values/strings.xml    # 本模块文案（R 命名空间隔离，每模块一份）
 ```
 
-功能模块（以 `settings.gradle.kts` 为准）：`chat`（Agent 主交互面）/ `settings`（设置·个性化）/ `provider`（通用模型）/ `imagegen`（独立高级图片配置）/ `creation`（独立创作库）/ `assistant`（助手）/ `datadetails`（数据详情）/ `tools`（本地工具 + MCP + 知识库绑定）/ `netcapture`（网络抓包调试）/ `logcat`（系统日志抓取调试）/ `preset`（ST 提示词预设）/ `worldbook`（世界书，全局与助手级共用）/ `regex`（正则脚本，全局与助手级共用）/ `userprofile`（用户资料：头像 / 名称 / 用户设定，入口在聊天抽屉底部用户区，与抽屉经 UserProfileSharedKeys 共享元素转场）/ `knowledge`（知识库：RAG 形态 A 管理两页——列表 + 详情文件/配置两 TAB，入口在设置功能配置 MCP 下方）/ `home`（主页：聊天页双击输入栏居中胶囊进入；2026-09-22 用户拍板**真换页**——home 是 nav3 一等路由页（SinglePane），缩放/淡入由 app 壳 HomeZoomPane 按本页「在场度」（nav3 每内容子转场）演：自胶囊锚点 0.72 长出 + 快速淡入、离场镜像回放（2026-09-21 拍板拆共享元素飞行改整页缩放，视觉保留）；底部导航栏三槽位（房子/+/设置），点 + 出栈回聊天页）/ `workenv`（工作环境管理三页，见 §9）/ `memory`（记忆管理三页）/ `skill`（技能管理三页：列表 + 详情文件资产 + 文件编辑；入口在设置功能配置知识库下方、记忆上方，成品 = design/docs/技能实现.md）/ `datamanage`（数据管理单页：三库备份导入和导出）/ `globalconfig`（全局配置：三层配置 GLOBAL 层种子页——新建助手的出厂默认参数，入口在设置·通用设置·偏好设置下方；方案 → `design/功能/全局配置/方案.md`）/ `voice`（语音服务：云端 TTS / ASR 接入配置页；本地 ASR 模型接入后仍在本页选服务来源，不另开页；入口在设置·功能配置；方案 → `design/功能/语音服务/方案.md`）/ `flow`（流程管理两页：列表 + 画布编辑器〔FlowCanvas 节点/边编辑与 FlowActionSheet〕；流程 = FlowGraph DAG，执行走 feature:chat FlowTurnService）/ `automation`（自动化管理单页：时间/事件触发任务与运行记录，触发引擎在 core:automation，入口在设置·功能配置）。
+功能模块（以 `settings.gradle.kts` 为准，当前 27 个）：`chat` / `browser` / `settings` / `imagegen` / `videogen` / `creation` / `provider` / `assistant` / `datadetails` / `datamanage` / `tools` / `netcapture` / `logcat` / `preset` / `worldbook` / `regex` / `userprofile` / `knowledge` / `memory` / `skill` / `home` / `pets` / `workenv` / `globalconfig` / `flow` / `voice` / `automation`。
 
-依赖方向 `feature/* → core:domain + core:model + core:designsystem`，**禁止 feature → app、禁止 feature 间互依赖**。
+依赖方向 `feature/* → core:domain + core:model + client:designsystem`，**禁止 feature → app、禁止 feature 间互依赖**。
 
 ### 3.1 运行时与聊天入口
 
@@ -288,9 +290,9 @@ core/domain/src/main/java/com/mine/mio/core/domain/
 
 ---
 
-## 5. 包结构：数据叶子 + 实现（`core:database` / `core:datastore` / `core:network` / `core:repository`）
+## 5. 包结构：数据叶子 + 实现（`core:database` / `client:datastore` / `core:network` / `core:repository`）
 
-> 原单模块 `data` 拆成 4 个叶子模块：`database`（Room）、`datastore`（DataStore）、`network`（网络）、`repository`（实现汇聚，依赖前三个 + domain + model）。旧 `mcp` / `rag` / `image` 目录未落地（远期预留，届时再建模块）。
+> 业务存储与网络驻留纯 JVM / KMP `core/*`（`core:database` / `core:network` / `core:repository`），客户端本机 UI 偏好 DataStore 驻留 `client:datastore`，Android 平台加密/镜像适配驻留 `platform:android:repository-android`。
 
 ### 5.1 `core:database`（持久化，包名 `com.mine.mio.core.database`）
 
@@ -378,11 +380,11 @@ core/repository/src/main/java/com/mine/mio/core/repository/
 ```
 这份数据丢了，用户能无感或自愈吗？
 ├─ 不能（丢了就是丢用户数据）⇒ 【真相】
-│   ├─ 结构化/要事务/要关系查询        → 主库 Room（core:database，schema 变更走 §5.1 清库口径）
-│   └─ 键值/设置/指针                  → DataStore（core:datastore，唯一权威源）
-│       （真相的义务：必须参与备份/导出/迁移考虑；存储介质由 app 层统一决定）
+│   ├─ 结构化/要事务/要关系查询        → 主库 Room（core:database，schema 变更走 §5.1 迁移口径）
+│   └─ 客户端本机 UI 偏好/指针         → DataStore（client:datastore，唯一权威源；业务级配置入 core:database）
+│       （真相的义务：必须参与备份/导出/迁移考虑；存储介质由所属领地统一决定）
 └─ 能（可由真相重新算出/重建）⇒ 【派生】
-    ├─ 首帧同步要用（慢路径会闪）        → SP 镜像（core:datastore Mirror 族：DataStore 仍是权威源，
+    ├─ 首帧同步要用（慢路径会闪）        → SP 镜像（client:datastore Mirror 族：DataStore 仍是权威源，
     │                                     镜像失效最坏 = 一帧旧值，同款语义自愈）
     ├─ 重建成本高、体积大、按设备级     → 独立桶（knowledge.db：嵌入向量，删桶重建）
     └─ 重建成本低、纯加速               → cacheDir（**系统随时可清** = 免运维的失效路径；
@@ -401,9 +403,9 @@ core/repository/src/main/java/com/mine/mio/core/repository/
 
 ---
 
-## 6. 包结构：横向共享（`core:model` / `core:designsystem`）
+## 6. 包结构：横向共享（`core:model` / `client:designsystem`）
 
-> `core` 拆 **24 个子模块**（数量以 `settings.gradle.kts` 为准，防漂移）：`model`（领域模型）、`domain`（业务 + 接口，见 §4）、`session`（会话事件日志，M0，见 §12）、`agent`（Agent 主循环，M1，见 §13）、`kernel`（运行调度壳，P1，见 §14）、`flow`（流程引擎）、`audio`（录音能力）、`automation`（自动化引擎）、`database` / `datastore` / `network`（数据叶子，见 §5）、`tools`（工具引擎：MCP + 本地工具）、`plugin`（插件引擎：Jetpack JavaScriptEngine 跨进程 V8 沙箱，成品 = design/docs/插件宿主API实现.md）、`knowledge`（知识库引擎，见 §7）、`workenv`（AI 工作环境引擎，见 §9）、`memory`（记忆引擎）、`skill`（技能引擎：全局文件资产 + skill/skill_list 工具，成品 = design/docs/技能实现.md）、`mobile`（手机自动化操控引擎：无障碍/视觉/ADB 三通道 mobile_* 二十件，方案 → design/功能/MobileUse/方案.md）、`backup`（数据备份引擎，消费面 = feature:datamanage）、`renderengine`（渲染引擎，见 §8）、`highlight`（代码语法高亮，自研轻量引擎，历史溯源见其 NOTICE.md）、`a2ui`（A2UI 愈合器，自研独立可删位，见 §2.1）、`repository`（实现汇聚，见 §5.4）、`designsystem`（设计系统）。
+> 三领地模块清单以 `settings.gradle.kts` 为准（防漂移）：**领地 1 `core/*`**（26 个 100% 纯 JVM / KMP 无头真核：`model` / `comfy` / `domain` / `server-api` / `a2ui` / `database` / `knowledge` / `memory` / `session` / `backup` / `network` / `repository` / `agent` / `kernel` / `runtime` / `flow` / `automation` / `tools` / `workenv` / `device` / `plugin` / `skill` / `browser-core` / `server` / `remote` / `assembly`）；**领地 2 `client/*`**（10 个跨 feature 表现层与端侧偏好模块：`designsystem` / `renderengine` / `contentui` / `editor` / `mediaview` / `websandbox` / `comfyeditor` / `highlight` / `pets-core` / `datastore`）；**领地 3 `platform/android/*`**（8 个 Android 宿主机适配插头：`repository-android` / `tools-android` / `knowledge-android` / `plugin-android` / `workenv-android` / `browser` / `mobile` / `audio`，Windows/Linux 各自另开兄弟目录）。
 
 ### 6.1 `core:model` — 领域模型（纯 Kotlin · java-library，零 Android 依赖）
 
@@ -425,11 +427,11 @@ core/model/src/main/java/com/mine/mio/core/model/   # ★ 领域模型
 
 > `core:model` 唯一依赖 `kotlinx-serialization-json`，可 JVM 单元测试。另含两个**零依赖基础设施**子包（`log/` 日志汇点、`cache/` 有界 LRU 原语）：它是全层可见的零依赖叶子，core 与 feature 两侧共用，不为工具类单开模块。
 
-### 6.2 `core:designsystem` — 设计系统（Android library · namespace `com.mine.mio.core.designsystem` · 依赖 `core:model`）
+### 6.2 `client:designsystem` — 设计系统（Android library · namespace `com.mine.mio.core.designsystem` · 依赖 `core:model`）
 
 ```
-core/designsystem/src/main/
-├── assets/icons/                      # 品牌 logo SVG（provider/model 两子目录，存量以目录为准；解析只扫这两子目录，见 ops.md §1.4）
+client/designsystem/src/main/
+├── assets/icons/                      # 品牌 logo SVG（provider/model/tools 子目录，存量以目录为准；解析只扫这三子目录，见 ops.md §1.4）
 ├── java/com/mine/mio/core/designsystem/
 │   ├── theme/                         # 颜色/字体/尺寸/形状/主题（PresetTheme · CustomThemeScheme · Type · Shape · Dimens · ExtendColors · Theme + color/ HCT + preset/ 2 套预设（品牌蓝 + Claude；光谱/马卡龙/莫兰迪/千禧风已删 2026-09-19））
 │   ├── component/                     # 公共组件（Vibration · CardGroup · EntityIcon（全局唯一图标派发器：图片/品牌 SVG/首字 + 背景/尺寸/形状 style）· ModelMetaLabel · Tag · EntityCard（全项目列表气泡唯一标准：subtitle/badge/trailing 槽位，禁止私有列表卡变体） · SwipeDeleteCard · SegmentedChoiceRow/SegmentedMultiChoiceRow（M3 分段单/多选，无打勾仅高亮）· SegmentTabRow（页内胶囊页签）· SectionLabel（列表分区主色小标题，预设条目+世界书详情共用）+ 页面骨架 SettingsPage（整页单滚动）/SettingsTabsPage（固定页签+页签内滚，IME inset 骨架统一消费）· SettingsLayout/SettingsCollapsingTopBar/rememberSettingsTopAppBarState + 编辑器 CursorFollowTextField/EditorFields 家族）
@@ -462,19 +464,19 @@ core/knowledge/src/main/java/com/mine/mio/core/knowledge/
 
 ---
 
-## 8. `core:renderengine`（渲染引擎 · vendored 源码模块）
+## 8. `client:renderengine`（渲染引擎 · vendored 源码模块）
 
-> 富文本渲染引擎（2026-09-19 新建，脱离旧 markdown 依赖的落地载体；Android library · markdown 侧 vendored 零依赖纯 Kotlin，公式侧 api 传递 `latex-renderer` + Compose 基础设施，无内部模块依赖）。**模块铁律：原包名 = 外来源码（可对上游 rebase），`com.mine.mio.core.renderengine` 包名 = 自研适配层**——一眼分清哪块代码从上游同步、哪块自己维护。内容消费方 = `core:contentui`（普通 Markdown AST → 原生 Compose，原生 HTML 按上下文适配），`feature:chat` 仍持有列表级公式测量入口。权威溯源档案：`core/renderengine/NOTICE.md`；局部铁律另见 `core/renderengine/CLAUDE.md`。
+> 富文本渲染引擎（2026-09-19 新建，脱离旧 markdown 依赖的落地载体；Android library · markdown 侧 vendored 零依赖纯 Kotlin，公式侧 api 传递 `latex-renderer` + Compose 基础设施，无内部模块依赖）。**模块铁律：原包名 = 外来源码（可对上游 rebase），`com.mine.mio.core.renderengine` 包名 = 自研适配层**——一眼分清哪块代码从上游同步、哪块自己维护。内容消费方 = `client:contentui`（普通 Markdown AST → 原生 Compose，原生 HTML 按上下文适配），`feature:chat` 仍持有列表级公式测量入口。权威溯源档案：`client/renderengine/NOTICE.md`；局部铁律另见 `client/renderengine/CLAUDE.md`。
 
-**① markdown 引擎**：内置 JetBrains/markdown 的固定发布源码，保留 `org.intellij.markdown.*` 包名；固定版本、源包校验、范围、必要适配与回归入口唯一登记于 `core/renderengine/NOTICE.md`。普通 Markdown 由 `core:contentui` 直接消费 AST，原生 HTML 才走上下文适配；公式预抽取只有一个入口。同步上游时先审计覆盖和失活补丁，只适配仍需保留的能力，不机械重放旧补丁；CommonDefs 按所选版本的 common/JVM 两份源文件核对合并。
+**① markdown 引擎**：内置 JetBrains/markdown 的固定发布源码，保留 `org.intellij.markdown.*` 包名；固定版本、源包校验、范围、必要适配与回归入口唯一登记于 `client/renderengine/NOTICE.md`。普通 Markdown 由 `client:contentui` 直接消费 AST，原生 HTML 才走上下文适配；公式预抽取只有一个入口。同步上游时先审计覆盖和失活补丁，只适配仍需保留的能力，不机械重放旧补丁；CommonDefs 按所选版本的 common/JVM 两份源文件核对合并。
 
 **② 公式引擎（已落地，2026-09-19）**：[huarangmeng/latex](https://github.com/huarangmeng/latex)（MIT），**直接依赖不 vendor**——Maven Central `io.github.huarangmeng:latex-renderer:1.5.5` 单坐标（`latex-parser`/`latex-base` 经其 api 传递；⚠ 伞包 `latex` 是 0.0.1 占位禁用），须打补丁才转 vendor（规则同 ①）。自研适配层 = `com.mine.mio.core.renderengine.latex.LatexEngine.kt`：`LatexFormula`（块级渲染原语）+ `LatexInlineMeasurer`/`rememberLatexInlineMeasurer`（行内同步测量 + LRU 缓存，失败 null → 调用方降级字面量）；**`com.hrm.*` 类型只准出现在适配层文件内**，feature 层零接触。引擎特性：增量解析器（流式半截公式不抛）、未识别命令错误色渲染（可见失败）、KaTeX 字体族 AAR 内置零配置。五项验证：流式容错/版本耦合/真实语料（解析级）✓ = `feature:chat` LatexStreamingToleranceTest（5 例，44/44 全绿）；渲染保真/性能 ✓ 真机验收通过（2026-09-19）。旧 jlatexmath 实现**已铲除**（MathTextJLatexMath.kt 删除 + 三坐标自 toml/build.gradle.kts 移除，2026-09-19 用户明令）。
 
 ---
 
-## 9. `core:workenv`（AI 工作环境引擎 · 文件面 + Linux 面）
+## 9. `core:workenv`（跨平台 AI 工作环境核心 + `platform:android:workenv-android`）
 
-**工作区只提供文件访问范围和内置工具。** 工作区的私有文件根固定挂载到 proot 的 `/workspace`。开启全文件访问且 Android 已授权时，自动将共享存储挂载为 `/ext`。关闭开关或失去系统授权时省略该挂载，访问范围回到容器内。挂载范围由工作区配置与系统授权决定，工具准入和审批由工具分发层负责。
+**工作区只提供文件访问范围和内置工具。** 纯 JVM 核心 `core:workenv` 统一承载路径策略、文件工具、实时进程会话与 Linux / Windows 宿主机后端；Android 宿主机适配位于 `platform:android:workenv-android`（承接 `jniLibs` proot/rg 与全文件访问网关）。在 Android proot 模式下，工作区私有文件根固定挂载到 `/workspace`，开启全文件访问且 Android 已授权时自动将共享存储挂载为 `/ext`，关闭或失权时回到容器内。挂载范围由工作区配置与宿主机授权决定，工具准入和审批由工具分发层负责。
 
 **工作目录归会话。** 绑定时会话以 `/workspace` 为起点，用户在会话内手动切换到访问范围内的目录。工作区配置只设置访问范围。切换会话目录不改挂载，单次命令的 `cwd` 或 `cd` 只影响该命令。绑定工作区只关联该区提供的文件、搜索与命令工具，其他会话能力继续由各自的配置和策略管理。
 
@@ -493,13 +495,13 @@ core/knowledge/src/main/java/com/mine/mio/core/knowledge/
 
 ## 10. 一句话总结
 
-**壳 `app` + 功能层 `feature`（chat / settings / provider / assistant / datadetails / tools / netcapture / logcat / preset / worldbook / regex / userprofile / knowledge / workenv / memory / skill / home / datamanage / globalconfig / voice / flow / automation 二十二模块）+ 核心 `core`（model / domain / session / agent / kernel / flow / audio / automation / database / datastore / network / tools / plugin / knowledge / workenv / memory / skill / mobile / backup / renderengine / highlight / editor / a2ui / repository / designsystem）——模块数以 `settings.gradle.kts` 为准（防漂移）；依赖单向 `app → feature/* → core:domain → core:model`（`core:database` 独立零依赖，`core:renderengine` 无内部模块依赖（markdown vendored + 公式外部坐标），`core:highlight` 无内部模块依赖（自研轻量引擎），`core:a2ui` 仅依赖 core:model（独立可删位），`app → 全部 core 装配面`）；每 feature 自持路由与 `strings.xml`；资源进 `res/` 且带前缀；组件按"两次法则"决定归属。**
+**双发行壳（`:app` Android 客户端 + `:server` `mio-server` 无头服务端）+ 三领地——领地 1 `core/*`（26 个 100% 纯 JVM/KMP 无头共享真核，零 Android/UI/DataStore）+ 领地 2 `client/*`（10 个跨端表现层与端侧偏好模块，Server 禁止依赖）+ 领地 3 `platform/<os>/*`（当前 `platform/android/*` 8 个宿主机适配插头，Windows/Linux 各自另开兄弟目录）+ `feature/*`（27 个 Android 业务页模块）——模块清单以 `settings.gradle.kts` 为准（防漂移）；依赖单向严守 `architectureBoundaryGate`（`core/*` 与 `:server` 零 `client/*`/`platform/*`/`feature/*` 污染、`feature/*` 零互依赖）；每 feature 自持路由与 `strings.xml`；资源进 `res/` 且带前缀；组件按"两次法则"决定归属。**
 
 ---
 
 ## 11. 模块包前缀速查
 
-包名统一 `com.mine.mio`；模块包前缀：`com.mine.mio`（app）、`com.mine.mio.feature.chat`、`com.mine.mio.feature.settings`、`com.mine.mio.feature.provider`、`com.mine.mio.feature.assistant`、`com.mine.mio.feature.datadetails`、`com.mine.mio.feature.tools`、`com.mine.mio.feature.netcapture`、`com.mine.mio.feature.logcat`、`com.mine.mio.feature.preset`、`com.mine.mio.feature.worldbook`、`com.mine.mio.feature.regex`、`com.mine.mio.feature.userprofile`、`com.mine.mio.feature.knowledge`、`com.mine.mio.feature.workenv`、`com.mine.mio.feature.memory`、`com.mine.mio.feature.home`、`com.mine.mio.feature.datamanage`、`com.mine.mio.feature.globalconfig`、`com.mine.mio.feature.voice`、`com.mine.mio.feature.flow`、`com.mine.mio.feature.automation`、`com.mine.mio.feature.skill`、`com.mine.mio.core.model`、`com.mine.mio.core.domain`、`com.mine.mio.core.session`、`com.mine.mio.core.agent`、`com.mine.mio.core.kernel`、`com.mine.mio.core.flow`、`com.mine.mio.core.audio`、`com.mine.mio.core.automation`、`com.mine.mio.core.database`、`com.mine.mio.core.datastore`、`com.mine.mio.core.network`、`com.mine.mio.core.tools`、`com.mine.mio.core.plugin`、`com.mine.mio.core.knowledge`、`com.mine.mio.core.workenv`、`com.mine.mio.core.memory`、`com.mine.mio.core.mobile`、`com.mine.mio.core.skill`、`com.mine.mio.core.backup`、`com.mine.mio.core.renderengine`（其内 vendored markdown 源码保留上游原包名 `org.intellij.markdown`）、`com.mine.mio.core.highlight`（自研引擎，2026-10-05 起零 vendored 代码；前身 vendored 树曾全量统一包名、刻意不留上游原包名例外——2026-09-23 拍板「有了例外就会有第二次例外，越来越多就形成技术债」，历史见 core/highlight/NOTICE.md；⚠ 与 renderengine 的 `org.intellij.markdown` 双轨写法不同，本模块已无双轨）、`com.mine.mio.core.a2ui`（A2UI 愈合器，自研独立可删位，见 §2.1）、`com.mine.mio.core.repository`、`com.mine.mio.core.designsystem`。
+包名统一 `com.mine.mio`（Kotlin 包名保持稳定，与三领地目录解耦；Gradle 模块坐标以 `settings.gradle.kts` 为准）：`:app` 为 `com.mine.mio`，`:server` 为 `com.mine.mio.server`；`feature:<name>` 为 `com.mine.mio.feature.<name>`；`core:*`、`client:*` 与 `platform:android:*` 沿用对应 `com.mine.mio.core.<module>`（其中 `client:renderengine` 内 vendored markdown 源码保留上游原包名 `org.intellij.markdown`，`client:highlight` 全量统一 `com.mine.mio.core.highlight` 零 vendored 双轨）。
 
 ---
 

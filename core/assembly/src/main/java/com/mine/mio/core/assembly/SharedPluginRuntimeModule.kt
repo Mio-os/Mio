@@ -173,16 +173,25 @@ fun sharedPluginAndSkillModule(
     }
     single<PluginHostApi> {
         val koin = getKoin()
+        val fallbackModelProvider: () -> String? = {
+            koin.get<SelectionStore>(localQualifier).startupSnapshot().modelId.ifBlank { null }
+                ?: koin.get<ChatSelection>(localQualifier).currentModelId.value.ifBlank { null }
+        }
+        val llmAndTaskRunner = com.mine.mio.core.runtime.PluginLlmAndTaskRunner(
+            models = get(localQualifier),
+            providers = get(localQualifier),
+            chatStream = get(localQualifier),
+            fallbackModelId = fallbackModelProvider,
+            toolCatalog = { koin.getOrNull(localQualifier) ?: koin.getOrNull() },
+            toolDispatcher = { koin.getOrNull() },
+        )
         PluginHostApiImpl(
             sessions = get(localQualifier),
             assistants = get(localQualifier),
             messages = get(localQualifier),
             models = get(localQualifier),
             runtime = get(),
-            fallbackModelId = {
-                koin.get<SelectionStore>(localQualifier).startupSnapshot().modelId.ifBlank { null }
-                    ?: koin.get<ChatSelection>(localQualifier).currentModelId.value.ifBlank { null }
-            },
+            fallbackModelId = fallbackModelProvider,
             onRunSubmitted = { runId, sessionId, pluginId ->
                 koin.get<PluginDaemonRunner>().registerPluginRun(runId, sessionId, pluginId)
             },
@@ -204,6 +213,7 @@ fun sharedPluginAndSkillModule(
             workspace = get(),
             configAndProviders = get(),
             system = get(),
+            llmAndTaskRunner = llmAndTaskRunner,
         )
     }
 }

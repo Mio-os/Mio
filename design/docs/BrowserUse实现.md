@@ -25,7 +25,7 @@
 
 ## 模块与工具
 
-`core:browser-core`（纯 JVM）统一承载 `BrowserBackend` 端口、`BrowserBackendRouter`、12 件 `browser_*` 工具、classpath 单源脚本（`browser-frames.js` / `browser-content.js` / `browser-use.js`）以及 Windows / Linux 无头 Chromium CDP 引擎（`ManagedChromiumRuntime` 自动探测系统 Edge/Chrome/Chromium 并在缺失时自动下载 `chrome-headless-shell`，经 OkHttp WebSocket 驱动隔离世界 `"MioBrowser"` 与 OOPIF 跨源 iframe，持久保留 `filesDir/browser-profile` 登录态，`browser_handoff` 在无头服务端返回 `headless=true` 提示）。`core:browser` 为 Android WebView 适配壳（`BrowserSession` + `AndroidBrowserBackend`），`feature:browser` 管理浮窗、状态与筛选 UI。`app` 把浏览器插槽装配进主聊天与子代理聊天，聊天骨架把插槽放在 Scaffold 同级上层，并用 Activity 生命周期持有 WebView。HTTP(S) 地址去协议歧义与文本清洗管线复用 `core:tools`。抓取任务继续使用独立离屏页面，不污染活页标签池。
+`core:browser-core`（纯 JVM）统一承载 `BrowserBackend` 端口、`BrowserBackendRouter`、12 件 `browser_*` 工具、classpath 单源脚本（`browser-frames.js` / `browser-content.js` / `browser-use.js`）以及 Windows / Linux 无头 Chromium CDP 引擎（`ManagedChromiumRuntime` 自动探测系统 Edge/Chrome/Chromium 并在缺失时自动下载 `chrome-headless-shell`，经 OkHttp WebSocket 驱动隔离世界 `"MioBrowser"` 与 OOPIF 跨源 iframe，持久保留 `filesDir/browser-profile` 登录态，`browser_handoff` 在无头服务端返回 `headless=true` 提示）。`platform:android:browser` 为 Android WebView 适配壳（`BrowserSession` + `AndroidBrowserBackend`），`feature:browser` 管理浮窗、状态与筛选 UI。`app` 把浏览器插槽装配进主聊天与子代理聊天，聊天骨架把插槽放在 Scaffold 同级上层，并用 Activity 生命周期持有 WebView。HTTP(S) 地址去协议歧义与文本清洗管线复用 `core:tools`。抓取任务继续使用独立离屏页面，不污染活页标签池。
 
 | 工具 | 输入 | 回执 |
 | --- | --- | --- |
@@ -98,13 +98,13 @@
 - `browserWindowDrag` 共用 `detectDragGestures`，三点、缩放柄与最小化胶囊均无长按计时，只用系统触摸位移阈值区分轻点和拖动；拖动消费事件，避免松手误开工具或展开胶囊。三点从最大化开始拖动时恢复普通比例。胶囊同时保存和更新横纵坐标，不吸附右侧。[Compose 手势](https://developer.android.com/develop/ui/compose/touch-input/pointer-input/understand-gestures)
 - 内容与操作区域分开：宿主不添加系统栏 padding，网页可画到系统栏背后；系统栏 inset 以页面逻辑像素交给控件行，因此避让量随窗口比例同步缩小（全屏即 100%，75% 显示即 75%），不做二次回避、不夹屏幕安全区；胶囊是收起态的屏幕代表，仍按 `WindowInsets.safeContent` 在宿主空间夹取。键盘出现时，网页在键盘上方投影显示比例和位置，不覆盖保存的普通窗口/胶囊位置，也不因临时投影低于 30% 自动收起；键盘关闭后还原。首次捕获的逻辑尺寸保持不变。[Android Insets](https://developer.android.com/develop/ui/compose/system/insets) · [内容与 Insets 的应用范围](https://developer.android.com/develop/ui/compose/system/insets-ui)
 - `BrowserTouchHost` 在 WebView 原生事件入口补齐逆变换，覆盖多指和历史采样点。Compose 的 `PointerInteropUtils` 对原始 MotionEvent 只做 `offsetLocation`；本机缓存的 UI 1.12.1 和 1.13.0-alpha03 字节码核对一致。根据实际 Compose 坐标轴求逆，包含聊天抽屉等祖先变换，不能把缩放后的显示坐标直接送给网页，也不能再次减去已由 Compose 处理的位移。升级 Compose 时需核对该转发契约，防止重复换算。[AndroidX 源码](https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/input/pointer/PointerInteropUtils.android.kt)
-- 最小化只隐藏宿主与交互，原 WebView 持续挂载和测量，网页状态与输入留在原实例中。普通浮窗位置/比例、胶囊横纵坐标及展开模式分别保存；胶囊仅首次收起时按窗口位置初始化，之后的手动/自动收起、全屏切换及临时安全区投影均不覆盖用户拖动后的记录。筛选页同样覆盖在原 WebView 上，选择后回到原页。需要可见视口的站点操作仍需展开核对。Activity 销毁或网页渲染进程退出后的会话清理遵循 `core:browser`，浮窗状态不代替网页持久化。
+- 最小化只隐藏宿主与交互，原 WebView 持续挂载和测量，网页状态与输入留在原实例中。普通浮窗位置/比例、胶囊横纵坐标及展开模式分别保存；胶囊仅首次收起时按窗口位置初始化，之后的手动/自动收起、全屏切换及临时安全区投影均不覆盖用户拖动后的记录。筛选页同样覆盖在原 WebView 上，选择后回到原页。需要可见视口的站点操作仍需展开核对。Activity 销毁或网页渲染进程退出后的会话清理遵循 `platform:android:browser`，浮窗状态不代替网页持久化。
 
 ## 机器侧验证
 
 浏览器核心 JVM 用例覆盖分页、消息路由、点击与重定向、加载失败、尾斜杠 URL 归一与 SPA 稳定等待、历史索引及工具回执。在能加载 jsdom 的 Node 环境中，从仓库根目录执行 `node --test design/testcases/BrowserUse/content.test.cjs design/testcases/BrowserUse/frames.test.cjs design/testcases/BrowserUse/scroll.test.cjs design/testcases/BrowserUse/m2_fixes.test.cjs`，可运行表格、JSON、iframe、点击派发、滚动测量、只读代码正文、独立 `<pre>`、`0×0` 视口延迟与原生点击命中点回归。这些测试在内存 DOM 中执行实际网页脚本。设备上的 WebView 互通和触摸由下列真机用例验收。
 
-`feature:browser` 有纯 JVM 几何、控件摆位、胶囊位置与触摸逆矩阵测试，覆盖内容全铺而控件避让、30% 边界和跨阈值恢复、不同尺寸设备、双向胶囊移动与全屏往返保持、两种位置独立保存、键盘临时避让、窄区域和随机连续操作。`core:browser` 有观察契约单测。没有为浮窗建立设备端 UI 自动化测试，窗口观感、实际触摸命中和输入法交互按项目分工由用户验收。
+`feature:browser` 有纯 JVM 几何、控件摆位、胶囊位置与触摸逆矩阵测试，覆盖内容全铺而控件避让、30% 边界和跨阈值恢复、不同尺寸设备、双向胶囊移动与全屏往返保持、两种位置独立保存、键盘临时避让、窄区域和随机连续操作。`platform:android:browser` 有观察契约单测。没有为浮窗建立设备端 UI 自动化测试，窗口观感、实际触摸命中和输入法交互按项目分工由用户验收。
 
 ## 真机验收
 

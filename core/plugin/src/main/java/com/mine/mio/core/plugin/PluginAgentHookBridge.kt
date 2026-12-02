@@ -16,6 +16,11 @@ import com.mine.mio.core.domain.lifecycle.HookScope
 import com.mine.mio.core.domain.lifecycle.SessionLifecycleHook
 import com.mine.mio.core.domain.lifecycle.SessionLifecycleInput
 import com.mine.mio.core.domain.lifecycle.SessionLifecycleSource
+import com.mine.mio.core.domain.lifecycle.SubagentEndContext
+import com.mine.mio.core.domain.lifecycle.SubagentLifecycleHook
+import com.mine.mio.core.domain.lifecycle.SubagentStartContext
+import com.mine.mio.core.domain.lifecycle.SubagentStartDecision
+import com.mine.mio.core.domain.lifecycle.TurnActivity
 import com.mine.mio.core.domain.lifecycle.TurnAfterContext
 import com.mine.mio.core.domain.lifecycle.TurnAfterResult
 import com.mine.mio.core.domain.lifecycle.TurnBeforeContext
@@ -24,6 +29,7 @@ import com.mine.mio.core.domain.lifecycle.TurnCommittedContext
 import com.mine.mio.core.domain.lifecycle.TurnErrorContext
 import com.mine.mio.core.domain.lifecycle.TurnLifecycleHook
 import com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry
+import com.mine.mio.core.domain.lifecycle.TurnSettledContext
 import com.mine.mio.core.domain.lifecycle.TurnStoppingInput
 import com.mine.mio.core.domain.lifecycle.TurnStoppingResult
 import com.mine.mio.core.domain.prompt.pipeline.PromptContributionContext
@@ -31,11 +37,13 @@ import com.mine.mio.core.domain.prompt.pipeline.PromptContributor
 import com.mine.mio.core.domain.prompt.pipeline.PromptSection
 import com.mine.mio.core.domain.tool.AgentHook
 import com.mine.mio.core.domain.tool.CompactBeforeDecision
+import com.mine.mio.core.domain.tool.CompactErrorContext
 import com.mine.mio.core.domain.tool.PermissionHookDecision
 import com.mine.mio.core.domain.tool.PermissionRequestContext
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PostStepDecision
 import com.mine.mio.core.domain.tool.PreStepDecision
+import com.mine.mio.core.domain.tool.RequestAfterContext
 import com.mine.mio.core.domain.tool.RequestDecision
 import com.mine.mio.core.domain.tool.RequestErrorContext
 import com.mine.mio.core.domain.tool.RequestErrorDecision
@@ -97,10 +105,11 @@ class PluginAgentHookBridge(
 
     private fun registerOne(plugin: InstalledPlugin, spec: PluginHookSpec, index: Int): HookRegistration? {
         val hookId = "plugin:${plugin.manifest.id}:${spec.event}:${spec.handler}#$index"
-        val hookScope = resolveScope(spec)
+        val hookScope = resolveScope(plugin, spec)
         return when (spec.event) {
             in PluginHookEvents.TURN_EVENTS -> registry.registerTurnHook(buildTurnHook(hookId, plugin, spec), hookScope)
             in PluginHookEvents.STEP_TOOL_EVENTS -> registry.registerStepHook(hookId, buildStepHook(plugin, spec), spec.priority, hookScope)
+            in PluginHookEvents.SUBAGENT_EVENTS -> registry.registerSubagentHook(buildSubagentHook(hookId, plugin, spec), hookScope)
             in PluginHookEvents.SESSION_EVENTS -> registry.registerSessionHook(buildSessionHook(hookId, plugin, spec), hookScope)
             in PluginHookEvents.FLOW_EVENTS -> registry.registerFlowHook(buildFlowHook(hookId, plugin, spec), hookScope)
             in PluginHookEvents.PROMPT_EVENTS -> registry.registerPromptContributor(buildPromptContributor(hookId, plugin, spec), hookScope)
@@ -140,10 +149,18 @@ class PluginAgentHookBridge(
         return HookRegistration { disposable.dispose() }
     }
 
-    private fun resolveScope(spec: PluginHookSpec): HookScope = when (spec.scope) {
-        "assistant" -> spec.scopeId?.takeIf { it.isNotBlank() }?.let { HookScope.Assistant(it) } ?: HookScope.Global
-        "session" -> spec.scopeId?.takeIf { it.isNotBlank() }?.let { HookScope.Session(it) } ?: HookScope.Global
-        else -> HookScope.Global
+    private fun resolveScope(plugin: InstalledPlugin, spec: PluginHookSpec): HookScope {
+        if (spec.attachment == "opt_in") {
+            return HookScope.OptIn(
+                key = "${plugin.manifest.id}:${spec.handler}",
+                pluginId = plugin.manifest.id,
+            )
+        }
+        return when (spec.scope) {
+            "assistant" -> spec.scopeId?.takeIf { it.isNotBlank() }?.let { HookScope.Assistant(it) } ?: HookScope.Global
+            "session" -> spec.scopeId?.takeIf { it.isNotBlank() }?.let { HookScope.Session(it) } ?: HookScope.Global
+            else -> HookScope.Global
+        }
     }
 
     private fun buildTurnHook(hookId: String, plugin: InstalledPlugin, spec: PluginHookSpec): TurnLifecycleHook =
@@ -154,21 +171,27 @@ class PluginAgentHookBridge(
 
             override suspend fun beforeTurn(context: TurnBeforeContext): TurnBeforeResult {
                 if (spec.event != PluginHookEvents.TURN_BEFORE) return TurnBeforeResult.PASS
-                return runHookSafe(plugin, spec, PluginHookCoders.encodeTurnBefore(context), TurnBeforeResult.PASS) {
+                val reporter = activityReporter(hookId, "turn/before", context.turn.reportActivity)
+                spec.label.takeIf { it.isNotBlank() }?.let(reporter)
+                return runHookSafe(plugin, spec, PluginHookCoders.encodeTurnBefore(context), TurnBeforeResult.PASS, reporter) {
                     PluginHookCoders.decodeTurnBefore(it)
                 }
             }
 
             override suspend fun onTurnStopping(context: TurnStoppingInput): TurnStoppingResult {
                 if (spec.event != PluginHookEvents.TURN_STOPPING) return TurnStoppingResult.AllowStop
-                return runHookSafe(plugin, spec, PluginHookCoders.encodeTurnStopping(context), TurnStoppingResult.AllowStop) {
+                val reporter = activityReporter(hookId, "turn/stopping", context.turn.reportActivity)
+                spec.label.takeIf { it.isNotBlank() }?.let(reporter)
+                return runHookSafe(plugin, spec, PluginHookCoders.encodeTurnStopping(context), TurnStoppingResult.AllowStop, reporter) {
                     PluginHookCoders.decodeTurnStopping(it)
                 }
             }
 
             override suspend fun afterTurn(context: TurnAfterContext): TurnAfterResult {
                 if (spec.event != PluginHookEvents.TURN_AFTER) return TurnAfterResult.Keep
-                return runHookSafe(plugin, spec, PluginHookCoders.encodeTurnAfter(context), TurnAfterResult.Keep) {
+                val reporter = activityReporter(hookId, "turn/after", context.turn.reportActivity)
+                spec.label.takeIf { it.isNotBlank() }?.let(reporter)
+                return runHookSafe(plugin, spec, PluginHookCoders.encodeTurnAfter(context), TurnAfterResult.Keep, reporter) {
                     PluginHookCoders.decodeTurnAfter(it)
                 }
             }
@@ -182,7 +205,21 @@ class PluginAgentHookBridge(
                 if (spec.event != PluginHookEvents.TURN_ERROR) return
                 runHookSafe(plugin, spec, PluginHookExtraCoders.encodeTurnError(context), Unit) { Unit }
             }
+
+            override suspend fun onTurnSettled(context: TurnSettledContext) {
+                if (spec.event != PluginHookEvents.TURN_SETTLED) return
+                runHookSafe(plugin, spec, PluginHookExtraCoders.encodeTurnSettled(context), Unit) { Unit }
+            }
         }
+
+    private fun activityReporter(
+        hookId: String,
+        stage: String,
+        sink: (TurnActivity?) -> Unit,
+    ): (String) -> Unit = { label ->
+        val clean = label.trim()
+        if (clean.isEmpty()) sink(null) else sink(TurnActivity(hookId, stage, clean.take(120)))
+    }
 
     private fun buildStepHook(plugin: InstalledPlugin, spec: PluginHookSpec): AgentHook =
         object : AgentHook {
@@ -270,6 +307,34 @@ class PluginAgentHookBridge(
                     PluginHookCoders.decodeBeforeCompact(it)
                 }
             }
+
+            override suspend fun onRequestAfter(context: RequestAfterContext) {
+                if (spec.event != PluginHookEvents.REQUEST_AFTER) return
+                runHookSafe(plugin, spec, PluginHookExtraCoders.encodeRequestAfter(context), Unit) { Unit }
+            }
+
+            override suspend fun onCompactError(context: CompactErrorContext) {
+                if (spec.event != PluginHookEvents.COMPACT_ERROR) return
+                runHookSafe(plugin, spec, PluginHookExtraCoders.encodeCompactError(context), Unit) { Unit }
+            }
+        }
+
+    private fun buildSubagentHook(hookId: String, plugin: InstalledPlugin, spec: PluginHookSpec): SubagentLifecycleHook =
+        object : SubagentLifecycleHook {
+            override val id: String = hookId
+            override val priority: Int = spec.priority
+
+            override suspend fun onSubagentStart(context: SubagentStartContext): SubagentStartDecision {
+                if (spec.event != PluginHookEvents.SUBAGENT_START) return SubagentStartDecision.Allow
+                return runHookSafe(plugin, spec, PluginHookExtraCoders.encodeSubagentStart(context), SubagentStartDecision.Allow) {
+                    PluginHookExtraCoders.decodeSubagentStart(it)
+                }
+            }
+
+            override suspend fun onSubagentEnd(context: SubagentEndContext) {
+                if (spec.event != PluginHookEvents.SUBAGENT_END) return
+                runHookSafe(plugin, spec, PluginHookExtraCoders.encodeSubagentEnd(context), Unit) { Unit }
+            }
         }
 
     private fun buildSessionHook(hookId: String, plugin: InstalledPlugin, spec: PluginHookSpec): SessionLifecycleHook =
@@ -342,9 +407,10 @@ class PluginAgentHookBridge(
         spec: PluginHookSpec,
         payloadJson: String,
         fallback: T,
+        activityReporter: ((String) -> Unit)? = null,
         decode: (String?) -> T,
     ): T = try {
-        decode(invokeJsHook(plugin, spec, payloadJson))
+        decode(invokeJsHook(plugin, spec, payloadJson, activityReporter))
     } catch (e: CancellationException) {
         throw e
     } catch (t: Throwable) {
@@ -352,14 +418,31 @@ class PluginAgentHookBridge(
         fallback
     }
 
-    private suspend fun invokeJsHook(plugin: InstalledPlugin, spec: PluginHookSpec, payloadJson: String): String? {
+    private suspend fun invokeJsHook(
+        plugin: InstalledPlugin,
+        spec: PluginHookSpec,
+        payloadJson: String,
+        activityReporter: ((String) -> Unit)? = null,
+    ): String? {
         val activeEngine = engine ?: pluginManager.requireJsEngine()
-        val bridges = pluginManager.bridgesFor(plugin.manifest)
-        val payloadLiteral = PluginJsEngine.jsStringLiteral(payloadJson)
-        val defaultTimeout = if (spec.event == PluginHookEvents.TURN_COMMITTED) {
-            PluginJsEngine.HOOK_TIMEOUT_MS
+        val baseBridges = pluginManager.bridgesFor(plugin.manifest)
+        // 保持 bridgesFingerprint 恒定：TURN_REPORT_ACTIVITY_BRIDGE 始终在 agent.hooks 权限下注册，
+        // 每次回合钩子调用时仅就地替换为当前协程的实时活动上报桥，100% 并发安全且不破池化缓存。
+        val bridges = if (activityReporter != null && PluginHostBridges.TURN_REPORT_ACTIVITY_BRIDGE in baseBridges) {
+            baseBridges + (PluginHostBridges.TURN_REPORT_ACTIVITY_BRIDGE to PluginBridge { args ->
+                activityReporter(args.getOrNull(0).orEmpty())
+                "ok"
+            })
         } else {
-            DEFAULT_SYNC_HOOK_TIMEOUT_MS
+            baseBridges
+        }
+        val payloadLiteral = PluginJsEngine.jsStringLiteral(payloadJson)
+        val hasOrchestrationPerm = PluginPermission.LLM_COMPLETE.key in plugin.manifest.permissions ||
+            PluginPermission.AGENT_RUN_TASK.key in plugin.manifest.permissions
+        val defaultTimeout = when {
+            hasOrchestrationPerm -> PluginJsEngine.ORCHESTRATION_HOOK_TIMEOUT_MS
+            spec.event == PluginHookEvents.TURN_COMMITTED -> PluginJsEngine.HOOK_TIMEOUT_MS
+            else -> DEFAULT_SYNC_HOOK_TIMEOUT_MS
         }
         val timeoutMs = spec.timeoutMs ?: defaultTimeout
         val fn = spec.handler
