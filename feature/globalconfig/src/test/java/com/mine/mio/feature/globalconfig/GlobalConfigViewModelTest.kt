@@ -1,8 +1,6 @@
 package com.mine.mio.feature.globalconfig
 
 import com.mine.mio.core.domain.repository.ConfigRepository
-import com.mine.mio.core.domain.repository.FlowRepository
-import com.mine.mio.core.model.FlowGraph
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.PresetRepository
@@ -94,13 +92,6 @@ class GlobalConfigViewModelTest {
         override suspend fun delete(id: String) = Unit
     }
 
-    private val noFlows = object : FlowRepository {
-        override val flows: Flow<List<FlowGraph>> = flowOf(emptyList())
-        override suspend fun getById(id: String): FlowGraph? = null
-        override suspend fun save(graph: FlowGraph) = Unit
-        override suspend fun delete(id: String) = Unit
-    }
-
     private lateinit var config: FakeConfigRepository
     private lateinit var viewModel: GlobalConfigViewModel
 
@@ -116,7 +107,6 @@ class GlobalConfigViewModelTest {
             knowledgeBaseRepository = noKnowledge,
             workEnvRepository = noWorkEnvs,
             modelRepository = noModels,
-            flowRepository = noFlows,
             videos = object : com.mine.mio.core.domain.repository.VideoProfileRepository {
                 override val profiles = kotlinx.coroutines.flow.flowOf(emptyList<com.mine.mio.core.model.generation.VideoProfile>())
                 override suspend fun access(id: String) = null
@@ -132,16 +122,6 @@ class GlobalConfigViewModelTest {
         )
     }
 
-    @Test
-    fun `选择及清除流程只修改全局流程绑定`() {
-        val original = SessionConfig(chatModelId = "chat", compressModelId = "compress")
-        config.stored.value = original
-        viewModel.onFlowSelect("flow")
-        assertEquals(original.copy(flowId = "flow"), config.stored.value)
-        viewModel.onFlowSelect("")
-        assertEquals(original, config.stored.value)
-    }
-
     @AfterEach
     fun tearDown() {
         Dispatchers.resetMain()
@@ -149,13 +129,13 @@ class GlobalConfigViewModelTest {
 
     @Test
     fun `压缩方式枚举与触发保留三键`() {
-        // 方式枚举 = 存储派生（手动 ⇔ 触发档 0；切自动 = 关着落默认档）
         runBlocking {
             viewModel.onCompressModelSelect("m1")
-            viewModel.onCompressModeSelect(auto = true)
+            viewModel.onCompressModeSelect(precompact = true)
         }
         var stored = config.stored.value
         assertEquals("m1", stored.compressModelId)
+        assertEquals(true, stored.compressPrecompact)
         assertEquals(DEFAULT_COMPRESS_TRIGGER_PERCENT, stored.compressTriggerPercent)
         // 触发/保留各自单键独立
         runBlocking { viewModel.onCompressTriggerSelect(85) }
@@ -163,15 +143,16 @@ class GlobalConfigViewModelTest {
         stored = config.stored.value
         assertEquals(85, stored.compressTriggerPercent)
         assertEquals(40, stored.compressKeepPercent)
-        // 切手动 = 触发档归零，其余键不动
-        runBlocking { viewModel.onCompressModeSelect(auto = false) }
+        // 切触顶压缩 = compressPrecompact=false，其余键不动
+        runBlocking { viewModel.onCompressModeSelect(precompact = false) }
         stored = config.stored.value
-        assertEquals(0, stored.compressTriggerPercent)
+        assertEquals(false, stored.compressPrecompact)
+        assertEquals(85, stored.compressTriggerPercent)
         assertEquals(40, stored.compressKeepPercent)
         assertEquals("m1", stored.compressModelId)
-        // 已归零后再切自动 = 落默认档
-        runBlocking { viewModel.onCompressModeSelect(auto = true) }
-        assertEquals(DEFAULT_COMPRESS_TRIGGER_PERCENT, config.stored.value.compressTriggerPercent)
+        // 切回预压缩
+        runBlocking { viewModel.onCompressModeSelect(precompact = true) }
+        assertEquals(true, config.stored.value.compressPrecompact)
     }
 
     @Test

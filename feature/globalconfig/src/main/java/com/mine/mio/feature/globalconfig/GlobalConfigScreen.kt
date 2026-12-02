@@ -41,7 +41,6 @@ fun GlobalConfigScreen(
             writeAdvancedImage = viewModel::onAdvancedImageSelect,
             writeVideo = viewModel::onVideoSelect,
             writeImageModel = viewModel::onImageModelSelect,
-            writeFlow = viewModel::onFlowSelect,
         )
     }
 

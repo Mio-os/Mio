@@ -5,7 +5,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.mine.mio.core.domain.command.SlashCommand
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ModelInfo
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SurfaceStyleMode
 import com.mine.mio.core.model.ThinkingConfig
@@ -50,8 +49,7 @@ data class ComposerBindings(
     val onModelSelect: (String) -> Unit = {},
     // 思考档位点选：写回当前模型（模型页「思考字段」与这里同一份配置）。
     val onThinkingLevelSelect: (Int) -> Unit = {},
-    val onRunModeSelect: (RunMode) -> Unit = {},
-    // 配置盒整页路由四路：工具/绑定(注入)/执行模式详情/压缩；第二参 = 点击瞬间的生效快照（配置子页首帧兜底）。
+    // 配置盒整页路由：工具/绑定(注入)/压缩；第二参 = 点击瞬间的生效快照（配置子页首帧兜底）。
     val onOpenSessionConfig: (SessionConfigTarget, SessionConfig?) -> Unit = { _, _ -> },
     // 会话记忆整页路由（参数 = 会话 id）。
     val onOpenSessionMemory: (String) -> Unit = {},

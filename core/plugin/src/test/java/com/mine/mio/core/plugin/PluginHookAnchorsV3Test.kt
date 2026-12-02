@@ -14,7 +14,6 @@ import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.domain.tool.TurnIdentity
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.PromptMessage
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SessionPermission
 import com.mine.mio.core.model.ToolAccess
@@ -185,7 +184,6 @@ class PluginHookAnchorsV3Test {
                     identity = TurnIdentity(sessionId = "s-v3"),
                     assistant = Assistant("a1", "A", "", "m1"),
                     config = SessionConfig(),
-                    runMode = RunMode.FREE,
                     input = emptyList(),
                 )
                 registry.turnPipeline("s-v3").runTurnError(TurnErrorContext(turnCtx, RuntimeException("boom"), aborted = true))

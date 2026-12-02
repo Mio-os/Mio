@@ -20,7 +20,6 @@ dependencies {
     implementation(project(":core:agent"))
     implementation(project(":core:kernel"))
     implementation(project(":core:session"))
-    implementation(project(":core:flow"))
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     testImplementation(testFixtures(project(":core:kernel")))

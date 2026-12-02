@@ -1,15 +1,12 @@
 package com.mine.mio.core.runtime
 
 import com.mine.mio.core.domain.repository.AutomationRepository
-import com.mine.mio.core.domain.repository.FlowExecutionRepository
-import com.mine.mio.core.domain.repository.FlowRepository
 import com.mine.mio.core.domain.repository.SessionForkRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
 import com.mine.mio.core.domain.tool.PluginAutomationTaskDto
-import com.mine.mio.core.domain.tool.PluginFlowExecutionSummary
 import com.mine.mio.core.domain.tool.PluginSessionSummary
 import com.mine.mio.core.domain.tool.PluginSkillSummaryDto
 import com.mine.mio.core.domain.tool.PluginWorkEnvFileEntryDto
@@ -20,16 +17,13 @@ import com.mine.mio.core.model.AutomationAction
 import com.mine.mio.core.model.AutomationKind
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.ExecutionKind
-import com.mine.mio.core.model.FlowGraph
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 
-// Batch B 宿主实现（core:runtime）：直连工作环境、流程、自动化、技能与会话分叉仓库。
+// Batch B 宿主实现（core:runtime）：直连工作环境、自动化、技能与会话分叉仓库。
 class PluginWorkspaceApiImpl(
     private val workEnvs: WorkEnvRepository,
     private val workEnvFiles: WorkEnvFileRepository,
-    private val flows: FlowRepository,
-    private val flowExecutions: FlowExecutionRepository,
     private val automations: AutomationRepository,
     private val skills: SkillRepository,
     private val sessionForks: SessionForkRepository,
@@ -62,38 +56,6 @@ class PluginWorkspaceApiImpl(
 
     override suspend fun deleteWorkEnvFile(envId: String, relPath: String): Boolean =
         workEnvFiles.delete(envId.trim(), relPath.trim())
-
-    override suspend fun listFlows(): List<FlowGraph> = flows.flows.first()
-
-    override suspend fun getFlow(id: String): FlowGraph? = flows.getById(id.trim())
-
-    override suspend fun saveFlow(graph: FlowGraph): FlowGraph {
-        val id = graph.id.trim().ifBlank { UUID.randomUUID().toString() }
-        val name = graph.name.trim().ifBlank { throw IllegalArgumentException("流程名称不能为空") }
-        val target = graph.copy(id = id, name = name)
-        flows.save(target)
-        return target
-    }
-
-    override suspend fun deleteFlow(id: String): Boolean {
-        val key = id.trim()
-        if (flows.getById(key) == null) return false
-        flows.delete(key)
-        return true
-    }
-
-    override suspend fun listFlowExecutions(sessionId: String): List<PluginFlowExecutionSummary> =
-        flowExecutions.observe(sessionId.trim()).first().map { ex ->
-            PluginFlowExecutionSummary(
-                runId = ex.id,
-                flowId = ex.graph.id,
-                flowName = ex.graph.name,
-                sessionId = ex.sessionId,
-                status = ex.status.name.lowercase(),
-                startedAt = ex.startedAt,
-                error = ex.error,
-            )
-        }
 
     override suspend fun listAutomations(): List<PluginAutomationTaskDto> =
         automations.tasks.first().map(::toAutomationDto)

@@ -2,16 +2,12 @@ package com.mine.mio.core.kernel
 
 import com.mine.mio.core.agent.TurnExecutor
 import com.mine.mio.core.agent.TurnRequest
-import com.mine.mio.core.agent.orchestrate.FlowTurnPort
-import com.mine.mio.core.agent.orchestrate.ReceiptDelivery
 import com.mine.mio.core.domain.tool.AgentEvent
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.ChatStreamEvent
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.RunSource
-import com.mine.mio.core.model.SessionConfig
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -220,29 +216,6 @@ class ReceiptDeliveryTest {
         recovered.submitUser(send("恢复"))
         runCurrent()
         assertEquals(listOf("结果 1", "结果 2"), requests.single().receiptTexts())
-    }
-
-    @Test
-    fun `FLOW 在入口取得独立回执且不改变原始用户输入`() = runTest {
-        val inputs = mutableListOf<Pair<TurnRequest.Send, ReceiptDelivery>>()
-        var flowContext: com.mine.mio.core.model.RunContext? = null
-        val stack = buildTurnStack(backgroundScope, emptyList(), flowPort = FlowTurnPort { request, _, identity, _, _, receipts ->
-            flowContext = identity.context
-            inputs += request to checkNotNull(receipts)
-        })
-        val parent = stack.sessions.rows.getValue("s1")
-        stack.sessions.rows["s1"] = parent.copy(config = SessionConfig(runMode = RunMode.FLOW))
-        stack.kernel.stopSession("s1")
-        stack.kernel.post(2)
-        stack.kernel.post(1)
-        stack.kernel.submitUser(send("原流程输入"))
-        runCurrent()
-        val (request, delivery) = inputs.single()
-        assertEquals(request.context, flowContext)
-        assertEquals(listOf(ChatMessagePart.Text("原流程输入")), request.input)
-        assertEquals(listOf("结果 2", "结果 1"), delivery.messages.flatMap { it.texts })
-        assertEquals(stack.messages.rows.last().id, delivery.tailId)
-        assertTrue(stack.kernel.inboxFor("s1").pending.value.isEmpty())
     }
 
     private fun send(text: String) = TurnRequest.Send("s1", listOf(ChatMessagePart.Text(text)),

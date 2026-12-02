@@ -113,8 +113,6 @@ internal fun AssistantEntity.toDomain(
         presetId = c.presetId,
         worldBookEnabled = c.worldBookEnabled,
         regexEnabled = c.regexEnabled,
-        runMode = c.runMode,
-        flowId = c.flowId,
         worldBookGroupIds = c.worldBookGroupIds,
         regexGroupIds = c.regexGroupIds,
         enabledHooks = c.enabledHooks,

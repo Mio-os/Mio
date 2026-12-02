@@ -37,7 +37,6 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.ExecutionKind
 import com.mine.mio.core.model.MessageSource
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SessionType
@@ -111,8 +110,6 @@ internal class RoundAutomationEngine(
         scope.launch {
             try {
                 val session = sessions.getById(sessionId)?.takeIf { it.sessionType == SessionType.MAIN } ?: return@launch
-                val config = session.config ?: return@launch
-                if (config.runMode == RunMode.FLOW) return@launch
                 val rules = rules(sessionId, session.assistantId, AutomationPosition.AFTER_REPLY)
                 if (rules.isEmpty()) return@launch
                 val assistant = assistants.getById(session.assistantId) ?: return@launch

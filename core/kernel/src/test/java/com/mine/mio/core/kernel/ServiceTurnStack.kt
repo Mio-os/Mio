@@ -2,7 +2,6 @@ package com.mine.mio.core.kernel
 
 import com.mine.mio.core.agent.AgentInbox
 import com.mine.mio.core.agent.orchestrate.ChatGenerationRunner
-import com.mine.mio.core.agent.orchestrate.FlowTurnPort
 import com.mine.mio.core.agent.orchestrate.SendTurnPipeline
 import com.mine.mio.core.agent.orchestrate.SubagentTurnRunner
 import com.mine.mio.core.agent.orchestrate.TurnPipelines
@@ -112,7 +111,6 @@ internal fun buildTurnStack(
     preset: com.mine.mio.core.model.TavernPreset? = null,
     // 可注入工具目录（缺省 = 空）：门禁端到端要能声明真实工具名。
     toolCatalog: ToolCatalog = NoTools(),
-    flowPort: FlowTurnPort = FlowTurnPort { _, _, _, _, _, _ -> error("FLOW 不在本测试面") },
     workspaceSource: com.mine.mio.core.domain.workspace.WorkspaceSource? = null,
     automationTask: com.mine.mio.core.model.AutomationTask? = null,
 ): TurnStack {
@@ -193,7 +191,6 @@ internal fun buildTurnStack(
         config = KernelHostConfig(getTimeline = { sid -> messages.getTimeline(sid).messages }),
         executor = TurnPipelines(
             sendPipeline = sendPipeline,
-            flowPort = flowPort,
             headless = { subagent },
             runner = { runner },
             presenter = presenter,

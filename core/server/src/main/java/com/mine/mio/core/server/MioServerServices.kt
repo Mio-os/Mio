@@ -15,8 +15,6 @@ import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.domain.repository.ChatStreamRepository
 import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.DataBackupRepository
-import com.mine.mio.core.domain.repository.FlowExecutionRepository
-import com.mine.mio.core.domain.repository.FlowRepository
 import com.mine.mio.core.domain.repository.GeminiVoicesRepository
 import com.mine.mio.core.domain.repository.ImageGenerationRepository
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
@@ -104,8 +102,6 @@ data class MioServerServices(
     val mcpServers: McpServerRepository? = null,
     val toolSettings: ToolSettingsRepository? = null,
     val toolDescriptions: ToolDescriptionRepository? = null,
-    val flows: FlowRepository? = null,
-    val flowExecutions: FlowExecutionRepository? = null,
     val automations: AutomationRepository? = null,
     val manualAutomation: ManualAutomation? = null,
     val automationDeliveries: AutomationResultNotices? = null,

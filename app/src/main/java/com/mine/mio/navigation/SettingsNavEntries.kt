@@ -28,8 +28,6 @@ import com.mine.mio.feature.settings.MediaSettingsRouteContent
 import com.mine.mio.feature.settings.ServerNodesScreen
 import com.mine.mio.feature.settings.navigation.MediaSettingsRoute
 import com.mine.mio.feature.settings.navigation.ServerNodesRoute
-import com.mine.mio.feature.flow.FlowEditorScreen
-import com.mine.mio.feature.flow.navigation.FlowDetailRoute
 import com.mine.mio.feature.globalconfig.GlobalConfigScreen
 import com.mine.mio.feature.globalconfig.navigation.GlobalConfigRoute
 
@@ -174,13 +172,6 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
         } else {
             EditorSourcePage(source = source, onBack = { backStack.removeLastOrNull() })
         }
-    }
-    entry<FlowDetailRoute> { key ->
-        FlowEditorScreen(
-            flowId = key.flowId,
-            fallback = slots.flow.value,
-            onBack = { backStack.removeLastOrNull() },
-        )
     }
     entry<DataDetailsRoute> {
         DataDetailsScreen(

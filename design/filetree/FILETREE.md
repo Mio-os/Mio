@@ -51,8 +51,7 @@ Mio/  (D:\Mine\MineChat)
 │           │   ├── HomeZoom.kt        · **Chat ↔ Home 容器变形桥接层**：直接消费 `MorphPopupMath.kt` 的 `ContainerMorphPreset.FullScreen` 临界阻尼弹簧、`computeMorphPopupFrame`、`computeMorphContentAlpha` 与 `drawMorphContainerFrame`（与 `MorphPopup` 同一套容器变形引擎与弹簧物理）；`pageVisibility` 承接 Nav3 预测返回 seek、`ChatZoomPane` 负责旧侧交叉淡化 + `TransitionInputBlocker`
 │           │   ├── NavForegroundDecorator.kt · 栈顶门控 + 页面级同窗浮层 entry decorator：逐 entry（含转场期间的旧页）provide LocalNavForeground（本页 key == 回退栈顶）并包裹独立 MorphOverlayHost，让页面 BackHandler 在转场期间自动失效、MorphPopup 仅画在所属页面顶层且离场即收口
 │           │   ├── NavTransitions.kt  · 页面切换转场（Fade/Push/Pop + HomePush/HomePop，Navigation 3 全局共用）：HomePush/HomePop = chat↔home 专项零视觉时长载体，时长直接由 `ContainerMorphPreset.FullScreen` 弹簧精确推导（`HomeEnterMillis`/`HomeExitMillis`），与两页弹簧进度同轴
-│           │   ├── AutomationFlowScreen.kt · 设置聚合页，底部页签切换自动化与流程图列表。
-│           │   ├── AutomationNavEntries.kt · 设置聚合页、会话自动化列表及任务详情、新建、绑定与工具设置的路由装配。
+│           │   ├── AutomationNavEntries.kt · 自动化列表及任务详情、新建、绑定与工具设置的路由装配。
 │           │   ├── AutomationScopeNavEntries.kt · 助手与会话选择导航、返回和取消，将结果交回来源表单。
 │           │   ├── SettingsNavEntries.kt · 设置家族导航装配与首页设置入口。知识库含列表、库详情和文档原文三条路由。
 │           │   ├── ImageGalleryNavEntries.kt · 图库与全屏图片路由装配、共享元素作用域及首帧快照。
@@ -218,8 +217,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── background/       · 后台中心（右上角入口，#70 M1）：三分区锚定下拉 + 二级弹窗（高度帽 420dp 内滚）
 │   │       │   │   ├── BackgroundCenterViewModel.kt · 汇聚子代理、后台作业和记忆沉淀状态，转发作业操作
 │   │       │   │   ├── BackgroundCenterButton.kt · 后台中心的胶囊按钮、运行徽章与菜单。
-│   │       │   │   ├── BackgroundWorkRow.kt · 子代理、后台作业、流程运行的单行入口。
-│   │       │   │   ├── BackgroundFlowsDialog.kt · 后台中心的会话流程列表与父 run 详情。
+│   │       │   │   ├── BackgroundWorkRow.kt · 子代理与后台作业的单行入口。
 │   │       │   │   ├── BackgroundCenterDialogs.kt · 后台中心共用弹窗与空列表展示。
 │   │       │   │   ├── BackgroundSubagentsDialog.kt · 【2026-11-13 行菜单外层 Box → AppPopover（无焦点 + 拦截层 + 返回键归属）】子代理列表（2026-11-06 侧栏行式：**单行** = 会话名（左，单行省略）+ **运行中 8dp 主色小圆点**（右），行高同侧边栏；点行 = 收弹窗进子代理会话页；**长按只留「删除」**〔单项菜单 → 确认弹窗〔2026-11-13 换 FocuslessScrimDialog 壳：不抢焦点、键盘在场不收〕→ `deleteSubagent` 走 SessionDeletion〕；空态 EmptyLine；短 id 与「已结束」文案退役）
 │   │       │   │   └── BackgroundJobsDialog.kt · 后台作业列表与详情，按作业状态读取日志正文
@@ -227,8 +225,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── AskUserDialog.kt · 模型提问弹窗（#72 M4：消费 QuestionBus 挂卡队首，单选点选项即回/多选 chip 勾选+确认，恒带自填框，不许 dismiss 必须作答；**M8 富选项：标题行显示 header 短标题（缺省默认题头），选项支持 {label, description}——单选 TextButton 内 Column 主文案+说明小字、多选 FilterChip + 说明小字**；@Preview 单/多两枚）
 │   │       │   │   ├── ChatDrawerHost.kt · 抽屉宿主：ModalNavigationDrawer + ChatDrawer 面板（实测宽度由内部 onSizeChanged 收口；drawerState.isOpen 作 active 下传闸时钟卡）+ 挤压模式内容层 graphicsLayer 进度变换（缩放 1→0.92 + 1:1 右移，NaN/未测宽守卫；overlay 模式恒等变换；壁纸层由调用者放内容内部一起变）；drawerState 由页面持有（BackHandler/顶栏层跨用）
 │   │       │   │   ├── ChatScreenFrame.kt · 聊天页抽屉宿主框（internal）：外层 Box 收 ChatDrawerHost（pushSidebar 挤压/覆盖）+ 内衬背景层 AssistantBackground（PageBackdrop 首实例：hazeSource 采样源 + LocalBackdrop provide，随抽屉挤压变换层内一起缩放平移）+ 内容槽（宿主装 ChatScaffoldContent）
-│   │       │   │   ├── FlowExecutionCard.kt · 会话流程快照、回复归属与节点状态投影。
-│   │       │   │   ├── FlowTaskResultDialog.kt · 任务全屏只读过程页，复用聊天消息列表并衔接实时与归档消息块。
 │   │       │   │   ├── ChatScaffoldContent.kt · 聊天页骨架，装配悬浮顶栏、消息区、输入栏与任务卡。
 │   │       │   │   ├── ChatTopBar.kt · 左侧胶囊提供侧栏、会话视图与工作目录，右侧提供配置、后台中心和新建会话。
 │   │       │   │   ├── ChatSessionSwitcher.kt · 会话转场、正文与已发图宽高准备窗口、冷启动无渐显接入。
@@ -278,7 +274,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── SlashCommandPopup.kt · 输入框上方悬浮斜杠命令面板：复用输入栏同族表面，按前缀/参数过滤并显式点击触发。
 │   │       │   │   ├── SlashCommandResultSheet.kt · 斜杠命令宿主状态与输入栏上方无遮罩毛玻璃面板（`/help`、`/skills` 点选直接触发，`/status` 等多行回执结构化展示与复制，无参 `/mode` 直开右上角权限页）。
 │   │       │   │   ├── SlashCommandReplyParser.kt · 斜杠命令悬浮面板态模型与轻量 Markdown 回执结构化解析（剥离原始标记为标题/键值/条目块）。
-│   │       │   │   ├── FlowBindingRow.kt · Agent 分区的流程图选择行，直接复用 `rememberConfigurationBindingPicker`。
 │   │       │   │   ├── InjectPickerDialogs.kt · 会话预设、世界书与正则的实际资源候选。
 │   │       │   │   ├── InjectDetailPage.kt · 提示词注入分区，展示预设、世界书和正则副标题及绑定选择。
 │   │       │   │   └── SendStopIcon.kt     · 发送↔停止图标切换（箭头↔方块，双 Animatable alpha/rotation 旋转交叉淡入淡出，350ms）
@@ -366,7 +361,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   ├── McpAppProtocol.kt · MCP Apps（SEP-1865）纯 JVM JSON-RPC 2.0 宿主协议引擎与跨源沙箱 iframe 宿主薄壳生成。
 │   │       │   │   │   ├── McpAppCard.kt · MCP Apps 聊天固定高度入口卡，点击打开全屏沙箱交互容器。
 │   │       │   │   │   ├── McpAppDialog.kt · MCP Apps 全屏沙箱弹窗：按 `resources/read` 拉取 `ui://` HTML、按 `_meta.ui.csp` 放行 HTTPS 域并运行 JSON-RPC 2.0 双向桥。
-│   │       │   │   │   ├── FlowProcessRow.kt · 回复内默认折叠的流程过程与子代理状态。
 │   │       │   │   │   ├── VideoTaskCard.kt · 订阅视频工具回执，展示状态及本地播放。
 │   │       │   │   │   ├── ComfyImageTaskCard.kt · 内容语法测试辅助。
 │   │       │   │   │   ├── ProcessFoldRow.kt · 过程标题与按需展开的步骤列表，同次工具调用回填时保留节点和展开状态。
@@ -461,7 +455,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── res/values/strings.xml · 聊天、输入与附件、工具过程、事件卡、通知、会话配置、历史和消息操作文案，含子代理报告的同轮与另开轮标题。
 │   │   ├── src/test/                · JVM 单测（JUnit 5；build.gradle.kts 加 jupiter 三件套 + useJUnitPlatform）
 │   │   │   └── java/com/mine/mio/feature/chat/
-│   │   │       ├── FlowExecutionProjectionTest.kt · 流程归档和终局的聊天投影。
 │   │   │       ├── ChatAnimationCompositionTest.kt · 用 Compose 帧时钟检查聊天动画通道与重组，逐帧核对头像角度并采样比较轮廓和字形。
 │   │   │       ├── SessionConfigRouteTest.kt · 子会话配置路由序列化。
 │   │   │       ├── ChatSendLifecycleTest.kt · 发送被拒的原会话草稿恢复，以及重生成的重复提交、失败与取消回归。
@@ -1071,41 +1064,7 @@ Mio/  (D:\Mine\MineChat)
 │           └── java/com/mine/mio/feature/userprofile/
 │               └── UserProfileViewModelTest.kt · 资料页 VM 单测 6 例：快照同步镜像预填首帧（loaded=false 首帧窗口经冷 SharedFlow 模拟 DataStore 首读延迟）/ 首个权威发射灌满纠偏 / loaded 后回流只刷头像不冲草稿 / saveIfDirty 未脏零写 / 空名回退「Mine」/ trim 落盘
 │   ├── knowledge/                   · 知识库（RAG 形态 A 管理两页：多库 CRUD + txt/md 导入索引 + 检索配置五项；入口 = 设置页「功能配置」MCP 下方，namespace com.mine.mio.feature.knowledge）
-│   ├── flow/                        · 流程图资产列表与画布主编辑器；入口在设置页功能配置。
-│       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem；knowledge 同款模板）
-│       ├── AndroidManifest.xml     · 模块清单（空壳）
-│       ├── src/main/
-│           ├── java/com/mine/mio/feature/flow/
-│           │   ├── FlowListUiState.kt · 列表页状态（flows + 创建弹窗草稿 canCreate + 删除目标）
-│           │   ├── FlowListViewModel.kt · 列表 VM（repo.flows 流；onCreateConfirm 建空图 id = UUID v4；删除经确认弹窗〔死引用由消费方读侧过滤〕）
-│           │   ├── FlowList.kt · 流程图页签的列表、空态、新建弹窗和删除确认，列表末端避让底部页签。
-│           │   ├── FlowEditorViewModel.kt · 编辑状态与保存，支持节点增删、拖动落位、端口连线和特殊卡位置。
-│           │   ├── FlowEditorScreen.kt · 编辑页（SettingsTabsPage 双页签〔语音页同款底部公共骨架〕：**流程图 = 画布** + **设置 = 名称/描述**〔滚动体 bottom 让位 segmentTabClearance〕；画布回调接配置/删除/连线弹窗；Preview 带画布样图）
-│           │   ├── component/
-│           │   │   ├── FlowCanvas.kt · 流程画布的拖卡、平移、缩放和连接手势装配。卡片、端口、连线共用在飞坐标。
-│           │   │   ├── FlowEdgeLayer.kt · 绘制带箭头的圆角正交连线、拖线预览，并将标签居中放在路径锚点。
-│           │   │   ├── FlowCanvasParts.kt · 普通节点、起点和终点卡片、连线标签、特殊卡位置及尺寸。
-│           │   │   ├── FlowCanvasConnection.kt · 屏幕尺度下的端口命中、连线手势、预览吸附和提交。
-│           │   │   ├── FlowCanvasPorts.kt · 共用端口几何、可用状态与端口绘制。
-│           │   │   ├── FlowEdgeRouting.kt · 正向圆角路径、反向右侧绕行与标签锚点。
-│           │   │   ├── FlowActionSheet.kt · 三点动作弹层（委托公共 EntityActionSheet：删除 destructive + 首字头像——全项目唯一标准，知识库同款）
-│           │   │   ├── FlowCreateDialog.kt · 新建弹窗（单字段名称，空名禁确认）
-│           │   │   ├── FlowNodeDialog.kt · 节点编辑：分区表单与并行信息组；子任务编辑切换显示，保留节点草稿。
-│           │   │   ├── FlowParallelSettings.kt · 并行组右侧开关、实际任务计数与卡片列表；默认两个、手动添加至八个。
-│           │   │   ├── FlowPresetField.kt · 节点与子任务共用的预设绑定行，轻点选实际预设，长按清空后沿用会话预设。
-│           │   │   ├── FlowInfoTaskDialog.kt · 信息任务编辑：名称、提取指令、预设、右侧工具开关；至少保留两个任务。
-│           │   │   └── FlowEdgeDialog.kt · 连线编辑弹窗（起点 chip〔FLOW_START + 节点，无终点伪节点〕/终点 chip〔节点 + **「最终输出」**〕/路由标签字段〔终点 = 最终输出时隐藏，改显终局说明〕；防自环 + START→END 空图守卫）
-│           │   ├── di/
-│           │   │   └── FlowModule.kt · feature 装配（两 VM viewModelOf；app 壳 includes 汇聚）
-│           │   └── navigation/
-│           │       └── FlowRoute.kt · 流程图列表恢复路由及携带流程图 ID 的画布编辑路由。
-│           └── res/values/strings.xml · 流程图列表、编辑、端口与节点配置文案。
-│       ├── src/test/              · 本地几何和 Compose 交互测试
-│           └── java/com/mine/mio/feature/flow/component/
-│               ├── FlowCanvasJitterTest.kt · 校验节点水平微移时的标签、反向走廊与无连线卡片几何稳定性。
-│               ├── FlowEdgeRoutingTest.kt · 校验正向路径中点、右侧绕行和实际卡片尺寸。
-│               └── FlowCanvasPortsTest.kt · 本地 Compose 验证端口命中、连续点按、拖线吸附、取消与缩放。
-│       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem；SAF 导入走传递 activity-compose，同 assistant 先例；JVM 单测 jupiter 三件套——边路由几何测试，2026-11-13）
+│       ├── build.gradle.kts        · [构建配置·不展开]（依赖 core:model/domain/designsystem；SAF 导入走传递 activity-compose，同 assistant 先例；JVM 单测 jupiter 三件套）
 │       ├── AndroidManifest.xml     · 模块清单（空壳）
 │       ├── src/main/
 │           ├── java/com/mine/mio/feature/knowledge/
@@ -1500,9 +1459,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── Provider.kt         · 提供商（名称仅展示 + **图标精确 slug/别名匹配（无模糊）**/API 格式（**创建即定型、不可切换**）/单份 BaseUrl·Path·ApiKey 共用/启用 + ProviderType 枚举**四档**：OpenAI（/chat/completions）/ OpenAIResponses（/responses）/ Google / Claude，各带默认地址与路径；两种 OpenAI 是两套协议，仅 baseUrl 相同；**`kind: ProviderKind`（MODEL / VOICE）是显式身份**：MODEL = 聊天/嵌入/图像/重排通用提供商，VOICE = TTS/ASR 专用渠道，`allows(type)` / `modelTypes()` 是「谁挂什么模型」的单一判据；**`thinkingPassback`（2026-11-10 默认开）= 思考回传开关**：历史轮思考内容是否随请求发回（OpenAI=reasoning_content / Claude=thinking 签名块），收口在 ChatInputMapper.historyOf）
 │   │       ├── Assistant.kt        · 助手模型（名称/头像/绑定模型/背景/流式/角色卡七字段〔2026-11-11 用户令裁剪：系统指令/附加信息/昵称/群聊开场白等九项已删，提示工程载体只剩预设〕/ST 绑定段（**思考已下沉到模型级，本类不再持有 thinking；采样 temperature/topP 已随 #70 D11 归模型级，本类不再持有**） + presetId + 世界书/正则开关与引用 + knowledgeBaseId 知识库软引用 + workenvId 工作环境软引用 + imageModelId 生图模型软引用（''=未绑定，2026-10-18 图片生成 M1；删模型/删提供商由 clearOrphanModelRefs 主动清空、工具查到悬空报可读错误）+ 压缩四项 compressModelId / compressTriggerPercent / compressKeepPercent / compressTargetTokens + **runMode 执行模式出厂值 / flowId 流程图软引用（#65 M0；D5：绑了图 ≠ 切流程模式）**）；⚠ compressModelId ''=未配置⇒压缩不可用、取值经 TaskModelResolver 勿直读；compressTriggerPercent 0=关闭自动；保留段**不再是配置项**，按 token 累加算（compressKeepCount 与「保留 N 条」均不存在）；compressTargetTokens 生效值只由 CompressionPlanner.effectiveTargetTokens 一处解析；压缩取值域常量十二条落本文件（触发/保留各自 MIN·MAX·STEP + OFF + 两个默认档 + 摘要目标 MIN·MAX·DEFAULT + **DEFAULT_COMPRESS_TRIGGER_PERCENT(75)**〔2026-10-27 压缩方式切「自动」的默认触发档〕）
 │   │       ├── BuiltinPreset.kt · 三枚内置预设标识（默认预设 / Code / 整理记忆）与删除保护集合。
-│   │       ├── RunMode.kt      · 执行模式枚举 FREE/FLOW（#65 流程编排：**Run 的执行器路由**，FREE=AgentLoop / FLOW=FlowEngine 链〔M1 已接：kernel directExecutor 分派〕；**路线唯一权威、永不从 flowId 推导**——D5 铁律，PromptMode 第 5 条的同款场景）+ `DEFAULT`=FREE（保险丝禁改）+ `ofColumn` 未知/空回退 FREE
-│   │       ├── FlowGraph.kt · 可序列化流程图、节点、路由边及信息任务配置；旧节点默认不开启并行。
-│   │       ├── FlowExecution.kt · 流程运行与任务快照、状态枚举。
 │   │       ├── ConfigScope.kt · 主库配置的全局、助手、会话、自动化四种所有者。
 │   │       ├── ThinkingConfig.kt   · 思考（推理强度）配置**模型级一份**（2026-11-01 从助手/会话下沉）：单份 = 请求体模板 + 档位表 ThinkingLevel + 选中位；renderBody 把任意 `$名称` 占位符替换为档位值（空值=null，非空=JSON 字符串·JsonPrimitive 转义），buildExtraBody 解析为 JsonObject（越界/非法 JSON/空模板容错回 null=不注入）；三份默认常量落本文件——OPENAI（`reasoning_effort: $think`，关闭("")/低/中/高）、OPENAI_RESPONSES（`reasoning.effort: $think`，默认("")/最小/低/中/高；**默认不带 summary**——`reasoning` 是非推理模型不认的参数，要思考摘要由用户自己加 `"summary":"auto"`，事件 `response.reasoning_summary_text.delta` 已接通）、GOOGLE（嵌套 `generationConfig.thinkingConfig`，thinkingLevel 默认("")/最小/低/中/高 **五档** + 字面 `includeThoughts: true` 恒发；仅 3.x+、不接 thinkingBudget；默认档不叫「关闭」因 3.1 Pro 关不掉）、CLAUDE（**adaptive 思考**：字面 `thinking:{type:"adaptive",display:"summarized"}` + `output_config.effort:$think`，**六档** 默认("")/低/中/高/极高(xhigh)/最大(max)；默认档渲染 null ⇒ 递归摘键 ⇒ 整个 output_config 被摘除 ⇒ 用模型默认强度〔多数模型 high，Opus 5.5/Haiku 5.5 为 medium〕；⚠ **绝不写旧形态** `type:enabled`+`budget_tokens`——4.7+ 收到即 400；4.5 及更早只认旧形态，按「支持最新的、老的让用户自己填」口径由用户改模板）；读取唯一入口 `ProviderType.defaultThinking()`（模型 `ModelInfo.thinking` 为 null 时回退；**不再有 Map/forType——一个模型只属一个协议**）
 │   │       ├── ProviderResolution.kt · 「当前协议」解析 `providerTypeOf(modelId, models, providers)`：模型 → 归属提供商 → ProviderType（思考已模型级，不再需要它选配置；仍用于展示/兜底）；归属按 providerId 直取（providerName 只是展示字段）；返回 null = 未选/已删 ⇒ 调用方按 OpenAI 口径兜底
@@ -1562,7 +1518,6 @@ Mio/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/mio/core/model/
 │   │       ├── HostPlatformTest.kt · 宿主平台别名解析与 JVM 运行平台探测单测。
 │   │       ├── ThinkingConfigTest.kt · 思考配置 JVM 单测（gradlew :core:model:test；JUnit5 17 例：关闭档→JsonNull / 非空档→字符串 / 任意 `$名称` 占位符 / 引号·反斜杠转义 / 非法模板·顶层非对象→null / 越界选中位容错 / 预览文本 / 嵌套对象模板 + **三协议默认**〔OpenAI 顶层 reasoning_effort 且默认关闭；Gemini 默认档不发 thinkingLevel 但恒带 includeThoughts、五档且无「关闭」档名、选中档出小写枚举值；Claude 空模板零注入〕 + **读取回退**〔缺键回落协议默认 / 有配置不回落 / 协议未知按 OpenAI 兜底〕）
-│   │       ├── FlowExecutionTest.kt · 旧流程默认值与运行快照 JSON 往返测试。
 │   │       ├── ProviderKindTest.kt · 提供商种类→模型类型单一判据 2 例（MODEL 只接 CHAT/EMBEDDING/IMAGE/RERANK、拒 TTS·ASR；VOICE 只接 TTS/ASR、拒 CHAT）——仓库守卫与模型编辑页候选集共用
 │   │       ├── ChatRoleContractTest.kt · 角色枚举名契约单测：钉死 ChatRole.User.name=="User"、Assistant.name=="Assistant" = message.role 列存量行字面量（枚举改名会让新旧行字面量失配⇒统计静默归零，只有钉值能防）
 │   │       ├── cache/WeightedLruCacheTest.kt · 重复替换、批量逐出、超大项拒收与访问顺序。
@@ -1613,8 +1568,6 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── RegexGroupRepository.kt · 全局正则组接口：groupsWithCount Flow + getById/create/rename/delete（删组级联删组内脚本；组制仅全局级）
 │   │   │   │   ├── NetworkLogRepository.kt · 观察与清空抓包记录、按请求 id 打开原始字节流。
 │   │   │   │   ├── KnowledgeBaseRepository.kt · 知识库接口：knowledgeBases Flow + getById/upsert/delete（删库级联删文档与块；助手软引用——删库不动绑定列，实现见 core:knowledge）
-│   │   │   │   ├── FlowRepository.kt · 流程图接口（#65 M0）：flows Flow（更新时间倒序，坏 payload 跳过）+ getById/save（id 空串由实现生成）/delete；死引用读侧过滤不回清（实现见 core:repository）
-│   │   │   │   ├── FlowExecutionRepository.kt · 流程运行存档接口：观察、开始、任务更新、终局与删除。
 │   │   │   │   ├── KnowledgeIndexRepository.kt · 文档列表、原文读取、重命名、导入与级联删除，及索引重试、重建和检索。
 │   │   │   │   ├── EmbeddingRepository.kt · 文本嵌入接口：embed(provider,modelName,texts,dimensions?) → List<FloatArray>（OpenAI 兼容 /embeddings，顺序一致；批量 ≤64 由调用方控制，实现见 core:network）
 │   │   │   │   ├── RerankRepository.kt · 排序精排接口：rerank(provider,modelName,query,documents,topN) → List<RerankHit> 降序（可选增强——失败调用方降级纯向量结果，实现见 core:network）
@@ -1657,13 +1610,13 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   │   ├── HarnessEvents.kt · 标准领域事件键（`CONVERSATION_COMPLETED`）与宿主服务键（`GOAL_HOST`）
 │   │   │   │   ├── GoalRoundDriverPlugin.kt · 事件驱动 Goal 续跑声明式插件（等待 `GOAL_HOST` 拓扑就绪，支持模板配置）
 │   │   │   │   └── HarnessPlugin.kt · `HarnessPlugin` / `UnitHarnessPlugin` / `HarnessManifest` / `HarnessPluginCatalog` 与 `use`/`mount`
-│   │   │   ├── lifecycle/          · 可插拔轮次级、流程级与会话级生命周期契约与作用域注册表（纯 JVM）
-│   │   │   │   ├── HookScope.kt    · 四级作用域（Global/Assistant/Session/Run）、HookMatcher、HookErrorPolicy、HookExecutionMode 与 HookExecutionRecord 审计事实
+│   │   │   ├── lifecycle/          · 可插拔轮次级、子代理级、步级与会话级生命周期契约与作用域注册表（纯 JVM）
+│   │   │   │   ├── HookScope.kt    · 五级作用域（Global/Assistant/Session/Run/OptIn）、HookMatcher、HookErrorPolicy、HookExecutionMode 与 HookExecutionRecord 审计事实
 │   │   │   │   ├── RuntimeReminderEnvelope.kt · 统一 `<system-reminder>` 提醒信封格式化策略（供会话/续跑/工具提醒共用）
 │   │   │   │   ├── SessionLifecycleHook.kt · 会话/压缩级钩子（STARTUP/RESUME/COMPACT）与 SessionContextDiff 去重投影
-│   │   │   │   ├── TurnLifecycleHook.kt · 轮次级插入点（beforeTurn/onTurnStopping/afterTurn/onTurnCommitted 含托管后台模式）、TurnActivity 活动事实与 TurnLifecyclePipeline
-│   │   │   │   ├── FlowLifecycleHook.kt · 流程级插入点（beforeFlow/beforeNode/afterNode/afterFlow，支持跳节点与改路由）与 FlowLifecyclePipeline
-│   │   │   │   └── TurnPipelineRegistry.kt · 进程级热插拔作用域注册表：统一管理轮次级、流程级、步/工具级、会话级动态钩子、落库过滤器与提示词贡献者及按作用域回收
+│   │   │   │   ├── SubagentLifecycleHook.kt · 子代理级插入点（`subagent.start` 拦截/放行/注入提示词、`subagent.end` 结算审计）与 `SubagentLifecyclePipeline`
+│   │   │   │   ├── TurnLifecycleHook.kt · 轮次级插入点（beforeTurn/onTurnStopping/afterTurn/onTurnCommitted/onTurnSettled）与 TurnActivity 活动事实及 TurnLifecyclePipeline
+│   │   │   │   └── TurnPipelineRegistry.kt · 进程级热插拔作用域注册表：统一管理轮次级、子代理级、步/工具/请求级、会话级动态钩子、按需挂载（`OptIn` + `enabledHooks` 排序）、落库过滤器与提示词贡献者及按作用域回收
 │   │   │   ├── tool/               · 工具「接口」（本地/MCP 统一抽象，纯 JVM）
 │   │   │   │   ├── Tool.kt         · 单个工具：definition(ToolDefinition) + suspend invoke(JsonObject, ToolCallContext) → ToolResultContent
 │   │   │   │   ├── ToolCatalog.kt · 工具目录接口（all/findByName/refreshMCP）+ **poolTools 池子**（#67 终版 + D2 + 2026-11-10 D7 退役：本地与插件工具 100% 入池——无入池开关，存在即可搜可调；MCP 按 enabled server id 过滤，refreshMCP 只收启用清单），distinctBy(name) 防撞名
@@ -2053,7 +2006,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   └── src/test/java/com/mine/mio/core/domain/
 │   │       ├── context/ContextViewProjectorTest.kt · 无损视图投影（隐藏/折叠/保底留尾/代码块与行区间抽取）单测。
 │   │       ├── harness/HarnessContainerTest.kt · `HarnessContext` 级联回收、`EventBus` 三语义、`ServiceRegistry` 拓扑就绪与 `HarnessManifest` 单测。
-│   │       ├── lifecycle/TurnPipelineRegistryTest.kt · 轮次级/流程级/步级热插拔注册表、优先级、短路、APPEND 与活动清理单测。
+│   │       ├── lifecycle/TurnPipelineRegistryTest.kt · 轮次级/子代理级/步级热插拔注册表、优先级、短路、APPEND 与活动清理单测。
+│   │       ├── lifecycle/Phase1HooksTest.kt · Phase 1 多平台生产钩子原语单测（`OptIn` 按需挂载与排序、`subagent.start/end`、`request.after`、`compact.error`、`turn.settled`）。
 │   │       └── session/SessionConfigWritesTest.kt · 会话配置更新规则合同。
 │   ├── session/                    · 会话事件日志与无损视图文件存储（Kotlin JVM · java-library，依赖 core:model + core:domain，零 Room/Android）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
@@ -2103,8 +2057,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── ContextBudgetImpl.kt · 上下文压缩决策实现（T9.2 自 feature:chat ChatCompressor 下沉）：读会话行快照 → CompressConfig 五件（modelId 经 TaskModelResolver(config) / windowTokens 走 resolveModelId 同发送链路取聊天模型 / trigger·keep·ratio 原样不夹范围）→ CompressionPlanner.decide → 引擎（注入 lambda 保可测，生产 = ContextCompressor::compress）→ insertSummary → 接回缝上；通知/回音留消费方（BudgetOutcome 带原因返回）
 │   │       │   ├── AutomationPromptMaterials.kt · 将前置钩子产出的文本、图片和交付物补充资料适配并注入模型请求。
 │   │       │   ├── TurnActivityBridge.kt · 将可插拔钩子的 TurnActivity 切换桥接为成对的 AgentLoopListener 活动事件。
-│   │       │   ├── HookAuditBridge.kt · 将 HookExecutionRecord 写入 SessionRecorder（hook/run）供回放审计。
-│   │       │   ├── TurnModeExecutor.kt · 可插拔执行模式策略接口与 TurnModeRegistry 注册表（替代硬编码 FREE/FLOW 分支）。
+│   │       │   ├── HookAuditBridge.kt · 将 HookExecutionRecord 写入 SessionRecorder（hook/run）并实时上报 `AgentLoopListener.onHookExecuted` 供全端 SSE 投影。
 │   │       │   ├── RoundAutomationTurnHook.kt · 将旧回合自动化封装为标准 TurnLifecycleHook 兼容插槽。
 │   │       │   ├── MemoryExtractionTurnHook.kt · 预设驱动的记忆轮后后台提取钩子（BACKGROUND 模式 + 单游标合并防抖 + 受限记忆工具批次）。
 │   │       │   ├── PreCompactionTurnHook.kt · 轮后后台预压缩钩子（BACKGROUND 模式，水位进入 `[trigger-12%, trigger]` 预热区时静默预写 `PreCompactionCache`）。
@@ -2117,8 +2070,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── ReplyCommitter.kt · 回复、重生成的持久化与提交事件。
 │   │   │       ├── UserTurnPreparation.kt · 人工发送的历史、开场白、压缩与原件入库。
 │   │   │       ├── ReceiptDelivery.kt · 保存回执批次并构建首请求内容与回复锚点，回执独立开轮时为整批记录交付轮次标记。
-│   │   │       ├── FlowTurnPort.kt · 流程执行端口：接收发送请求、分派快照、事件监听和可选的重跑版本目标。
-│   │   │       └── TurnPipelines.kt · 内核分派：经 TurnModeRegistry 解析并调度发送与重生成。
+│   │   │       └── TurnPipelines.kt · 内核单一主循环分派：统一调度发送、重生成与子代理回合。
 │   │   └── src/test/java/com/mine/mio/core/agent/
 │   │       ├── AgentLoopTest.kt    · 15 例（单步收口/工具回填/**收段回退（fake 端口不支持注入）**/followup 只入队不续跑/beforeNextStep/rewritten/assistant 原样/显式收口/取消/失败/步数闸 + **轮内注入：工具轮步首领取段1落库步2带插话** + **收口支插话：assistant 回填后继续** + **两段式领取：注入动作抛异常时插话留在档（2026-11-14 A1-steer 验收——未 confirm 不出队、异常原样上抛）**）
 │   │       ├── AgentInboxTest.kt   · 13 例（快照/撤回/FIFO 单条出队/**双档物理分开**/claim TURN 口径/**升级排队→立即**/改写原位/立即档优先/恢复按 kind 还原 + **两段式领取 3 例（2026-11-14）：peek 只读不出队 confirm 才移除 / confirm 幂等且只删命中 id / peek 过的条目仍可撤回**）
@@ -2196,45 +2148,24 @@ Mio/  (D:\Mine\MineChat)
 │   │               └── AguiWireTest.kt · 桥契约门 12 例（逐内核型映射断言 = 方案 §3.2 期望值 / 括号配对与完整流首尾纪律 / 取消显式 outcome / failed 去重与补发 / usage 会计 / 无头事实丢弃 / 入向宽容解析）——方言冻结的机器门
 │   │   └── src/testFixtures/kotlin/com/mine/mio/core/kernel/
 │   │       └── ServiceTurnFakes.kt · 内核和生产运行时测试共享的仓库与模型流夹具。
-│   ├── flow/                       · 流程编排引擎（#65 M1；Kotlin JVM · 依赖 model+agent，零 Android——headless 可测）
-│   │   ├── build.gradle.kts        · [构建配置·不展开]
-│   │   ├── src/main/java/com/mine/mio/core/flow/
-│   │   │   ├── FlowGraphValidator.kt · 装配期验证器（M3 终局卡后）：空图/重复 id/边端点存在/无边指 START/**无边离开 END**/保留字 id/START 出边恰一条/**终局边规则**（→END 必须是唯一出口 + 无路由标签）/**每节点必须有出口**/**至少一条终局边**/**分支节点规则**（出度>1：非空 route 标签唯一 + 至多一条默认边）/**环检测前置**（DFS 三色；环图常同时缺终局边，报环更准；条件环=M4）/孤岛拒收；失败 = FlowValidationException 可读文案
-│   │   │   ├── FlowGraphNormalizer.kt · 旧图兼容 + 特殊节点定位（M3）：`ensureTerminalEdges` 给「无出边的终端节点」补 →END 终局边（已有即跳过）；`ensureSpecialPositions` 首次把起点卡（默认 40,16）与终局卡（内容底部+160）位置写进 payload（已定过原样返回——系统永不自动移动，只有用户拖才变）；`ensureEnd` = 两者串联；纯函数不落库（载入 / mutate 各自调用）
-│   │   │   └── FlowEngine.kt · 流程引擎：节点链调度、路由选边、宏与信息结果注入，接入可插拔 FlowLifecyclePipeline（图前/节点前/节点后/图后）。
-│   │   │   ├── ParallelInfoStage.kt · 父 run 内结构化并行：并发限额、超时、取消、结果汇聚与失败阻断。
-│   │   │   └── execution/
-│   │   │       ├── FlowMainPrompt.kt · 流程主节点输入和历史构建。
-│   │   │       ├── FlowNodeExecutor.kt · 流程节点协作、任务记录与最终回复，仅向外转发可见主节点的完整输出。
-│   │   │       ├── FlowTaskLive.kt · 并行任务实时进度与模型请求等待态投影。
-│   │   │       ├── FlowTurnService.kt · 生产 FLOW 执行与提交结算，经 TurnPipelineRegistry 接入轮次级与流程级可插拔钩子。
-│   │   │       └── FlowUsageTotals.kt · 合并父流程内的模型用量。
-│   │   └── src/test/java/com/mine/mio/core/flow/
-│   │       ├── execution/VideoFlowOutputTest.kt · 视频提交回执传至下游节点。
-│   │       ├── FlowEngineTest.kt   · 执行链（headless）：顺序链全链（传递统一律+事件序+isFinal 唯一）/ 宏展开（登记簿+flow.input+未命中保留）/ 自定义输入槽覆盖信物 / 历史策略 NONE·FULL / **分支四例**（标记剥离进登记簿·全角冒号命中·无标记回落默认边·无默认边可读失败）
-│   │       ├── FlowEngineLifecycleTest.kt · 流程级可插拔钩子测试：改输入、跳节点、改路由、短路与活动事件成对上报。
-│   │       ├── ParallelInfoStageTest.kt · 并行汇聚、限流、失败保留、取消、超时与结果格式测试。
-│   │       └── FlowGraphRulesTest.kt · 装配期规则：空图 / 环（前置报环）/ 孤岛 / 多默认边·标签重复拒收 + 带标签分支合法 / **终局结构六例**（终局边带标签·非唯一出口·节点无出口·无终局边·END 作节点 id·边离开 END）/ **归一化**（补终局边通过验证且幂等）
-│   │       └── execution/
-│   │           ├── FlowExecutionIsolationTest.kt · FLOW 运行与投影隔离回归。
-│   │           └── FlowMainPromptTest.kt · 流程主节点提示词与历史回归。
 │   ├── runtime/                   · 无界面 Agent 用例装配模块（纯 JVM · java-library，零 Android 依赖）
 │   │   ├── build.gradle.kts
 │   │   ├── src/main/java/com/mine/mio/core/runtime/
 │   │   │   ├── AgentRuntime.kt · 进程运行时和一次性恢复门。
 │   │   │   ├── BuiltinSlashCommands.kt · 内置斜杠命令注册器（/help、/status、/mode、/compact、/skills，全部零 Token 短路直答）。
 │   │   │   ├── HeadlessBootstrap.kt · 跨平台共享无头启动引导（内置提供商/默认助手/预设/记忆沉淀任务幂等播种 + 选中纠偏 + 派生清扫，`:app` 与 `:server` 共用）。
-│   │   │   ├── AgentRuntimeFactory.kt · 内核、自由回复、FLOW、回执和工具边界装配。
+│   │   │   ├── AgentRuntimeFactory.kt · 内核、单一主循环、回执、`turn.settled` 与工具边界装配。
 │   │   │   ├── RuntimeAgentCommands.kt · 会话执行、消息与待发用例。
 │   │   │   ├── RuntimeAgentQueries.kt · 执行状态、结果及时间线查询。
 │   │   │   ├── RuntimeAutomationTurns.kt · 关联运行标识的确认式自动化投递。
 │   │   │   ├── CompositeBackgroundJobCenter.kt · 聚合全部 JobProvider（Shell / MCP / Media）为单一后台作业中心。
 │   │   │   ├── PluginHostApiImpl.kt · 插件会话、助手、模型、消息和 Agent 宿主实现；提交前分配运行标识并绑定输出来源。
+│   │   │   ├── PluginLlmAndTaskRunner.kt · 跨平台 `mio.llm.complete` 与 `mio.agent.runTask` 隔离执行器（含最大深度=1 防递归、1s..120s 超时取消继承、最小工具授权且禁 `agent` 组、不泄露 API Key）。
 │   │   │   ├── PluginHostExtendedApiImpl.kt · 二期扩展宿主 API 实现：封装工具直调（禁插件递归）、记忆、知识库与预设/世界书/正则读写。
 │   │   │   ├── PluginMediaApiImpl.kt · 插件媒体读写、视频导出与宿主文件流适配。
 │   │   │   ├── PluginMediaFiles.kt · 媒体引用解析、文件指纹和分段宿主流读取，避免视频整体进入 JS 内存。
 │   │   │   ├── PluginVoiceApiImpl.kt · 插件语音实现：直连 VoiceProfiles / Tts / Asr 仓库提供语音合成与转写。
-│   │   │   ├── PluginWorkspaceApiImpl.kt · 插件工作区与资产实现：直连 WorkEnv、Flow、Automation、Skill 与 SessionFork 仓库。
+│   │   │   ├── PluginWorkspaceApiImpl.kt · 插件工作区与资产实现：直连 WorkEnv、Automation、Skill 与 SessionFork 仓库。
 │   │   │   ├── PluginConfigAndProviderApiImpl.kt · 插件配置与凭据实现：直连 Settings、Config、ChatSelection、Stats、Provider、Model 与 McpServer 仓库。
 │   │   │   ├── PluginSystemApiImpl.kt · 插件系统与运维实现：直连 Backup、StorageCleaner、NetworkLog，设备/桌宠能力经 `PluginHostPlatformBridge` 委派宿主机壳。
 │   │   │   ├── PluginDaemonRunner.kt · 插件启动与轮询、有序事件派发；订阅先于启动，完整输出按发起方与读取权限分流。
@@ -2251,8 +2182,9 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   └── WorkspaceBindingService.kt · 工作目录校验和工作区绑定切换。
 │   │   └── src/test/java/com/mine/mio/core/runtime/
 │   │       ├── BuiltinSlashCommandsTest.kt · 验证 /help、/status、/mode（含 FULL 确认挑战）、/compact 与 /skills 端到端闭环。
-│   │       ├── AgentRuntimeFactoryTest.kt · 生产工厂无头集成测试，覆盖 FLOW 节点与子任务的预设继承及回复落库。
-│   │       ├── PluggableTurnAndFlowTest.kt · 生产运行时热插拔回归：自定义轮次钩子/活动事件/热拔除、流程路由覆写与执行模式热替换。
+│   │       ├── AgentRuntimeFactoryTest.kt · 生产工厂无头集成测试，覆盖自由模式、压缩与回复落库。
+│   │       ├── PluggableTurnAndFlowTest.kt · 生产运行时热插拔回归：自定义轮次钩子/活动事件/热拔除。
+│   │       ├── PluginLlmAndTaskRunnerTest.kt · `mio.llm.complete` 与 `mio.agent.runTask` 四重生产护栏（防递归、超时取消、最小工具授权、脱敏）单测。
 │   │       ├── RuntimeAutomationHistoryTest.kt · 在模型请求和子会话消息中核对 fork 历史的角色、顺序及用户输入。
 │   │       ├── RuntimeAutoCompressionTest.kt · 人工发送跨过压缩阈值时的模型请求、摘要历史、后续对话及压缩失败回退测试。
 │   │       ├── RuntimeReceiptAttributionTest.kt · 通过生产运行时复现 21＋2 次请求与收口后回执开轮，对照主 run ID、回执归属、消息分段及模型收到的正文。
@@ -2271,10 +2203,11 @@ Mio/  (D:\Mine\MineChat)
 │   │       └── RuntimeQueuedInputTest.kt · 普通输入在前轮收口前后送达及首条发送准备期间的顺序回归。
 │   ├── database/                   · Room 持久化（KMP：`android` + `jvm`，Room 2.8.5 + BundledSQLiteDriver + kspAndroid/kspJvm）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（`kotlin.multiplatform` + `com.android.kotlin.multiplatform.library`，配置 `room.schemaLocation` 导出正式 schema）
-│   │   ├── schemas/                · 3 独立 Room 库 Beta 1 `1.json` 基线 schema（`MioDatabase` / `RuntimeLogDatabase` / `UsageDatabase`）
+│   │   ├── schemas/                · 3 独立 Room 库导出 schema（`MioDatabase` v1/v2、`RuntimeLogDatabase` v1/v2、`UsageDatabase` v1）
 │   │   ├── src/jvmTest/kotlin/com/mine/mio/core/database/
 │   │   │   ├── DaoBehaviorTest.kt · 消息树与可重入嵌套事务真库测试（纯 JVM + BundledSQLiteDriver，零 Robolectric）
-│   │   │   └── DaoCrudTest.kt · Room 真库验证表结构、资产级联、组边界、游标、复合配置主键、运行日志裁剪与标准 PRAGMA
+│   │   │   ├── DaoCrudTest.kt · Room 真库验证表结构、资产级联、组边界、游标、复合配置主键、运行日志裁剪与标准 PRAGMA
+│   │   │   └── DatabaseMigrationTest.kt · 正式 Room 迁移回归测试（从真实 `1.json` 建库，验证 `MIO_MIGRATION_1_2` 与 `RUNTIME_MIGRATION_1_2` 无损升级）
 │   │   ├── src/androidMain/kotlin/com/mine/mio/core/database/di/DatabaseAndroidModule.kt · Android 端 `databaseModule`（原 getDatabasePath 路径 + BundledSQLiteDriver + 标准 PRAGMA）
 │   │   ├── src/jvmMain/kotlin/com/mine/mio/core/database/di/DatabaseJvmModule.kt · 桌面/服务器 JVM 端 `databaseJvmModule(dir)` 与内存测试工厂
 │   │   └── src/commonMain/kotlin/com/mine/mio/core/database/
@@ -2286,10 +2219,10 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── entity/MediaProfileEntity.kt · 服务端媒体生成配置实体（`media_profile`：IMAGE/VIDEO 配置 JSON 统一落盘主库）。
 │   │       ├── entity/ServerSettingEntity.kt · 服务端业务设置键值实体（`server_setting`：工具配置、网页搜索、OAuth 与工具描述覆盖）。
 │   │       ├── entity/SessionPermissionEntity.kt · 会话级工具权限实体（`session_permission`：FK 挂 `session.id` 级联删除）。
-│   │       ├── db/MioDatabase.kt · 核心业务主库 Beta 1 基线 v1（`mio.db`，22 表，含视频任务与服务端业务配置，运行日志剥离至 `runtime.db`）。
+│   │       ├── db/MioDatabase.kt · 核心业务主库 v2（`mio.db`，21 表，含视频任务与服务端业务配置，`MIO_MIGRATION_1_2` 退役旧 `flow` 表）。
 │   │       ├── db/VideoTaskTable.kt · 视频任务实体 `VideoRow`（`video_task`）及恢复调度 `VideoDao`（已并入 `mio.db`）。
 │   │       ├── db/UsageDatabase.kt · 持久化用量账本独立 KMP Room 库 `usage.db`（`daily_usage` 原子累加表 + `usage_node_meta` 节点档案，无外键不随删会话清零）。
-│   │       ├── db/RuntimeLogDatabase.kt · 运行轨迹独立 KMP Room 库 `runtime.db`（`flow_execution` / `flow_event`〔FK 级联删〕 / `automation_runs`，全列 snake_case，自动按天数/条数裁剪，默认不进热备份）。
+│   │       ├── db/RuntimeLogDatabase.kt · 运行轨迹独立 KMP Room 库 v2 `runtime.db`（`automation_runs`，`RUNTIME_MIGRATION_1_2` 退役旧 `flow_event`/`flow_execution`，默认不进热备份）。
 │   │       ├── db/SqlitePragmas.kt · 跨平台统一 SQLite 运行参数回调（`foreign_keys=ON`、`WAL`、`synchronous=NORMAL`、`busy_timeout=5000`）。
 │   │       ├── db/RoomTransactions.kt · 跨平台可重入写事务扩展 `RoomDatabase.inWriteTransaction`（同协程 SAVEPOINT 嵌套事务）。
 │   │       ├── entity/             · 核心实体
@@ -2301,7 +2234,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── MessageEntity.kt   · 消息实体（自由组合式线性槽位：slot_id/slot_order/version_index/is_selected；仅留 ≤120 字 `preview` 摘要、`receipt_placement` 回执边界与可空 `stats_json`〔用量/统计/上下文预算〕，消除与 `message_part` 的全文双写与元数据混存）
 │   │       │   ├── MessagePartEntity.kt · Room 纯内容消息分片行（正文/摘要/工具/思考/附件，复合索引 `(message_id, part_index)` + `Index("type")`，零非正文元数据分片）。
 │   │       │   ├── McpServerEntity.kt · MCP 服务器实体（transport/url/command/args/headersJson/enabled/sort_order；**args = JSON 数组列**——参数自由文本可含逗号，旧逗号拼接读侧宽容兼容，2026-11-03）
-│   │       │   ├── FlowEntity.kt  · 流程图表 `flow`（#65 M0，v46：id 主键 + payload=FlowGraph 整包 JSON 单列单一真相 + created_at/updated_at 投影；坏 JSON 读侧回 null 记 W）
 │   │       │   ├── AutomationEntity.kt · 自动化任务、运行历史和按任务及会话隔离的轮次游标。
 │   │       │   ├── PresetEntity.kt · 预设名称与 system 消息合并设置。
 │   │       │   ├── PresetEntryEntity.kt · 预设注入条目与编辑标记。
@@ -2318,7 +2250,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── MessageDao.kt    · 消息 DAO（线性槽位读写、槽序聚合 maxSlotOrder/minSlotOrderAfter/getSlotOrders/updateSlotOrder、同槽版本查询与单选切换、单行删除 deleteById 与按槽序截断 deleteAfterSlotOrder）
 │   │       │   ├── MessagePartDao.kt · 读写消息分片，支持时间线分页、附件引用、回执标记删除与增量检查点（deleteContextBudget/countContentParts）。正文检索和用量统计排除回执展示元数据。
 │   │       │   ├── McpServerDao.kt  · MCP 服务器 DAO（observeAll/getById/upsert/delete）
-│   │       │   ├── FlowDao.kt     · 流程图 DAO（#65 M0：observeAll 更新时间倒序/getById/upsert/deleteById）
 │   │       │   ├── AutomationDao.kt · 自动化任务、运行历史和轮次游标读写。
 │   │       │   ├── PresetDao.kt     · 预设 DAO（头+明细聚合：observeAll/getById/getEntries/replacePreset 事务重建明细）
 │   │       │   ├── WorldBookDao.kt  · 世界书 DAO（头+明细聚合：observeGlobal/getById/getByIds/getByOwner（创建序，组装+ensurePrivateBook 用）/getEntries/replaceWorldBook 事务，无 observeByOwner）
@@ -2598,7 +2529,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── PluginExtendedBridges.kt · 二期扩展宿主 API 权限门控桥与异步 mio.* 命名空间包装（tools / memory / knowledge / presets / worldbooks / regex）。
 │   │       │   ├── PluginMediaBridges.kt · 媒体读写与文件元数据的权限门控桥，向插件暴露媒体引用和流式上传入口。
 │   │       │   ├── PluginVoiceBridges.kt · 语音权限门控 JS 桥与异步 mio.voice 命名空间包装（profiles / tts / asr）。
-│   │       │   ├── PluginWorkspaceBridges.kt · workenv / flows / automation / skills / sessions.fork 权限门控 JS 桥与异步包装。
+│   │       │   ├── PluginWorkspaceBridges.kt · workenv / automation / skills / sessions.fork 权限门控 JS 桥与异步包装。
 │   │       │   ├── PluginConfigBridges.kt · settings / stats / providers / models.write / mcp 权限门控 JS 桥与异步包装。
 │   │       │   ├── PluginSystemBridges.kt · backup / storage / debug / device 第三级系统权限门控 JS 桥与异步包装。
 │   │       │   ├── PluginHttp.kt · 插件 HTTP 请求解析、媒体流请求体、multipart、Base64 响应与默认执行器。
@@ -2610,7 +2541,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── PluginStore.kt · 插件管理异步抽象接口（配置、暂存、预检、安装、启停与卸载均为 `suspend`，本地 `PluginManager` 与远端 `RemotePluginStore` 共用，供 `feature:tools` 无感切换本机/远端插件）。
 │   │       │   ├── PluginManager.kt · 插件管理器（实现 `PluginStore`）：目录扫描、私有存储与 WebSocketHub 管理、zip 暂存、V8 干跑预检、生成区扫描、覆盖升级自排除、随包 skills/ 暴露、页面开关持久化与启停卸载。
 │   │       │   ├── PluginUiRuntime.kt · 插件独立页运行时：入口存在性校验、越界与 `.data` 资产守卫及 `invokeUiAction` V8 执行包装。
-│   │       │   ├── PluginHookCoders.kt · 插件运行时钩子载荷编解码器（Turn/Step/Tool/Session/Flow 上下文 JSON 编码与返回值解码）。
+│   │       │   ├── PluginHookCoders.kt · 插件运行时钩子载荷编解码器（Turn/Subagent/Step/Tool/Session 上下文 JSON 编码与返回值解码）。
 │   │       │   ├── PluginHookExtraCoders.kt · 插件新增钩子编解码器（step.after / turn.error / permission.request / request.before 改参）。
 │   │       │   ├── PluginAgentHookBridge.kt · JS 插件 → `TurnPipelineRegistry` 热插拔桥（监听插件启停/配置动态注册与注销，隔离沙箱执行钩子）。
 │   │       │   ├── PluginSlashCommandBridge.kt · JS 插件 `manifest.commands` → `SlashCommandRegistry` 热同步桥（支持纯文本 Reply 与结构化 ExpandPrompt）。
@@ -2622,6 +2553,7 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── PluginDeclarativeBridgeAndEventBusTest.kt · 声明式桥描述符单源生成与 JS↔Kotlin 开放事件总线双向互通单测。
 │   │           ├── PluginHookUpgradeTest.kt · 插件钩子消息改写、request.error/tool.additional_context/compact.before、作用域隔离与 Slash 命令端到端单测。
 │   │           ├── PluginHookAnchorsV3Test.kt · 真 Node 沙箱端到端单测：验证 request.before 改参、request.error 切模/改消息、step.after、permission.request（含 ALWAYS_ASK 硬门）、turn.error 与 session.delete。
+│   │           ├── PluginPhase1PrimitivesTest.kt · 真 Node 沙箱端到端单测：验证 `Promise.all([mio.llm.complete, mio.agent.runTask])`、`mio.turn.reportActivity`、`opt_in` 挂载与 `subagent.*`/`request.after`/`compact.error`/`turn.settled`。
 │   │           ├── PluginSlashCommandBridgeTest.kt · 插件启停热同步 manifest.commands 与 Reply/ExpandPrompt 调度单测。
 │   │           ├── NodeJsSandboxEngineTest.kt · NodeJsSandboxEngine 并发桥接、死循环超时强杀与缺 Node 可读报错单测。
 │   │           ├── PluginManifestTest.kt · manifest 与 settings 解析校验单测。
@@ -2633,7 +2565,7 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── PluginMediaBridgesTest.kt · 媒体读取权限、命名空间及文件元数据桥接测试。
 │   │           ├── PluginMediaStreamBridgesTest.kt · 媒体文件流桥的引用、范围和请求体传递测试。
 │   │           ├── PluginVoiceAndMediaWriteBridgesTest.kt · 语音及媒体写入权限分级、隔离挂载与调用测试。
-│   │           ├── PluginWorkspaceBridgesTest.kt · workenv / flows / automation / skills / sessions.fork 读写隔离与调用单测。
+│   │           ├── PluginWorkspaceBridgesTest.kt · workenv / automation / skills / sessions.fork 读写隔离与调用单测。
 │   │           ├── PluginConfigBridgesTest.kt · settings / stats / providers / mcp 权限门控与第三级明文凭据交付单测。
 │   │           ├── PluginSystemBridgesTest.kt · backup / storage / debug / device 第三级权限门控与调用闭环单测。
 │   │           ├── PluginWebSocketTest.kt · 通用 WebSocket 权限门禁、URL 校验、代次隔离、上限限制与停用释放单测。
@@ -2967,8 +2899,6 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── UsageLedgerRecorder.kt · 持久账本增量记账器：用户消息/回复/重生成/建会话原子累加，模型维度严格解析并落盘请求用模型 ID（`wireId`）。
 │   │       ├── UsageStatsRepositoryImpl.kt · 持久账本用量统计实现：首次幂等存量回填 + 聚合今日/7天/30天/累计、30天序列、按助手/按模型 ID 排行与节点档案，支持 `observe()` 实时刷新。
 │   │       ├── McpServerRepositoryImpl.kt · MCP 服务器实现（委托 McpServerDao；upsert 保留 sort_order/created_at，servers Flow 映射）
-│   │       ├── FlowRepositoryImpl.kt · 流程图实现（#65 M0：委托 FlowDao；payload 整包 JSON 编解码〔ignoreUnknownKeys 容旧〕，坏 JSON 回 null 记 W 绝不静默换默认；save 保 created_at；含 toFlowGraph/toEntity 映射对）
-│   │       ├── FlowExecutionRepositoryImpl.kt · 运行快照与事件事务保存、并发合并、启动中断标记。
 │   │       ├── generation/VideoProfileKeys.kt · 视频专用 Keystore 密钥和逐记录加密。
 │   │       ├── generation/VideoProfiles.kt · 视频私有记录的持久化。
 │   │       ├── generation/ComfyImageJobsImpl.kt · 持久图片队列与按操作标识恢复，网络执行与状态文件短锁分离。

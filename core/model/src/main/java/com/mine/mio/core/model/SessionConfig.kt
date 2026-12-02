@@ -28,11 +28,6 @@ data class SessionConfig(
     val advancedImageProfileId: String = "",
     // 当前层配置生效后的聊天模型引用。
     val chatModelId: String = "",
-    // ---- 流程编排：执行模式路由 + 流程图软引用；runMode 永不从 flowId 推导 ----
-    // 执行模式（Run 的执行器路由；本会话冻结值）
-    val runMode: RunMode = RunMode.DEFAULT,
-    // 绑定的流程图 id（软引用，"" = 未绑定；死引用读时过滤）
-    val flowId: String = "",
     val workspaceContext: Boolean = false,
     val workspaceBindingId: String = "",
     // 空串 = 跟随当前节点 / 已绑定工作区的默认工作目录；非空 = 用户显式选定的真实目录路径
@@ -68,8 +63,6 @@ data class SessionConfig(
             imageModelId = config.imageModelId,
             advancedImageProfileId = config.advancedImageProfileId,
             videoProfileId = config.videoProfileId,
-            runMode = config.runMode,
-            flowId = config.flowId,
             enabledHooks = config.enabledHooks,
         )
 
@@ -92,8 +85,6 @@ data class SessionConfig(
             imageModelId = a.imageModelId,
             advancedImageProfileId = a.advancedImageProfileId,
             videoProfileId = a.videoProfileId,
-            runMode = a.runMode,
-            flowId = a.flowId,
             enabledHooks = a.enabledHooks,
         )
     }

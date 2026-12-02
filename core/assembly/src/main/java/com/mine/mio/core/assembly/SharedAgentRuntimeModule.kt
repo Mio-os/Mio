@@ -8,7 +8,6 @@ import com.mine.mio.core.agent.orchestrate.MemoryExtractionTurnHook
 import com.mine.mio.core.agent.orchestrate.RoundAutomationTurnHook
 import com.mine.mio.core.agent.orchestrate.SessionTaskResolverImpl
 import com.mine.mio.core.agent.orchestrate.SubagentTurnRunner
-import com.mine.mio.core.agent.orchestrate.TurnModeRegistry
 import com.mine.mio.core.agent.pendingInputMessage
 import com.mine.mio.core.agent.pendingInputPreview
 import com.mine.mio.core.domain.assistant.AssistantDeletion
@@ -17,7 +16,6 @@ import com.mine.mio.core.domain.automation.AutomationTurnPort
 import com.mine.mio.core.domain.greeting.GreetingSeeder
 import com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry
 import com.mine.mio.core.domain.prompt.pipeline.ChatPromptAssembler
-import com.mine.mio.core.domain.repository.FlowTaskProgress
 import com.mine.mio.core.domain.session.AgentCommands
 import com.mine.mio.core.domain.session.AgentInteractions
 import com.mine.mio.core.domain.session.AgentPresentation
@@ -38,7 +36,6 @@ import com.mine.mio.core.domain.tool.BackgroundResultSink
 import com.mine.mio.core.domain.tool.GoalAccess
 import com.mine.mio.core.domain.toolloop.ToolLoopCompactor
 import com.mine.mio.core.domain.workspace.WorkspaceRebinder
-import com.mine.mio.core.flow.execution.FlowTaskLive
 import com.mine.mio.core.kernel.AgentKernel
 import com.mine.mio.core.kernel.FileKernelStore
 import com.mine.mio.core.kernel.KernelHistoryRuns
@@ -98,8 +95,6 @@ fun sharedAgentRuntimeModule(
     if (localQualifier != null) {
         single(localQualifier) { GreetingSeeder(get(localQualifier), get(localQualifier)) }
     }
-    single { FlowTaskLive() }
-    single<FlowTaskProgress> { get<FlowTaskLive>() }
     single<SessionTaskResolver> { SessionTaskResolverImpl(get(localQualifier), get(localQualifier)) }
     single<com.mine.mio.core.domain.context.ContextViewStore> {
         com.mine.mio.core.session.FileContextViewStore(File(filesDir(), "context-views"))
@@ -218,15 +213,14 @@ fun sharedAgentRuntimeModule(
     single { get<com.mine.mio.core.domain.harness.HarnessContext>().services }
     single { get<com.mine.mio.core.domain.harness.HarnessContext>().dynamicTools }
     single { get<com.mine.mio.core.domain.harness.HarnessContext>().macroProviders }
-    single { TurnModeRegistry() }
     single {
         val koin = getKoin()
         AgentRuntimeFactory(
             sessions = get(localQualifier), assistants = get(localQualifier), messages = get(localQualifier), models = get(localQualifier),
-            flowRepo = get(localQualifier), flowExecutions = get(localQualifier), flowLive = get(), resolver = get(), budget = get(),
+            resolver = get(), budget = get(),
             recorder = get(), automationTasks = get(localQualifier), presets = get(localQualifier),
             automationEvents = get(), timeline = get(), greetings = get(localQualifier),
-            pipelineRegistry = get(), modeRegistry = get(), harnessContext = get(),
+            pipelineRegistry = get(), harnessContext = get(),
         )
     }
     single {

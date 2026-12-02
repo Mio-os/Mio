@@ -15,9 +15,6 @@ import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.rememberSelectedTextFonts
 import com.mine.mio.core.editor.source.LocalEditorSessions
 import com.mine.mio.core.model.FontSettings
-import com.mine.mio.feature.chat.component.LocalFlowRuns
-import com.mine.mio.feature.chat.component.LocalFlowTranscriptDisplay
-import com.mine.mio.feature.chat.component.rememberSessionFlowRuns
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageTextEditorSource
 import com.mine.mio.core.contentui.render.LocalBodyFonts
@@ -57,12 +54,9 @@ internal fun ChatScreenMounts(
             viewModel.ttsPlayback.clearError()
         }
     }
-    val flowRuns = rememberSessionFlowRuns(uiState.sessionId)
     val fonts by fontSettings.collectAsStateWithLifecycle(initialValue = remember { fontSettingsSnapshot() })
     CompositionLocalProvider(
         LocalBodyFonts provides rememberSelectedTextFonts(fonts),
-        LocalFlowRuns provides flowRuns,
-        LocalFlowTranscriptDisplay provides displayConfig,
         LocalRichContentCoordinator provides richHost.coordinator,
         LocalRichContentActivator provides richHost::requestActivation,
         LocalRichStreamingMessageId provides richStreamingMessageId,

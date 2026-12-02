@@ -18,8 +18,8 @@ class DualImageBindingTest {
             val resolved = AgentConfigResolver.resolve(parent, AgentConfigSource(AgentConfigScope.ASSISTANT, "assistant"), overrides).values
             assertEquals(simple ?: "legacy", resolved.imageModelId); assertEquals(advanced ?: "profile", resolved.advancedImageProfileId)
             assertEquals(resolved, Json.decodeFromString<SessionConfig>(Json.encodeToString(resolved)))
-            val flow = AgentConfigResolver.forFlowNode(resolved, "preset")
-            assertEquals(resolved.advancedImageProfileId, flow.advancedImageProfileId); assertEquals(resolved.imageModelId, flow.imageModelId)
+            val delegated = AgentConfigResolver.forDelegation(resolved)
+            assertEquals(resolved.advancedImageProfileId, delegated.advancedImageProfileId); assertEquals(resolved.imageModelId, delegated.imageModelId)
         } }
     }
     @Test fun oldSnapshotHasNoAdvancedBinding() {

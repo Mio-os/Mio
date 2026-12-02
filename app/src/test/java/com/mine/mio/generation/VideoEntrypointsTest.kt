@@ -160,7 +160,7 @@ class VideoEntrypointsTest {
             mediaJobs = com.mine.mio.core.tools.local.MediaJobProvider())
         val args = buildJsonObject { put("prompt", "海浪") }
         val chat = ToolCallContext(submit, "generate_video", args, "s", replyId = "r", callId = "call_0")
-        val flow = chat.copy(flowTaskId = "run/node/main", workspaceConfig = AgentConfigResolver.forFlowNode(SessionConfig(videoProfileId = "flow"), "preset"))
+        val flow = chat.copy(flowTaskId = "run/node/main", workspaceConfig = AgentConfigResolver.forDelegation(SessionConfig(videoProfileId = "flow")).copy(presetId = "preset"))
         for (call in listOf(chat, flow, flow)) {
             val result = submit.invoke(args, call)
             assertFalse(result.text, result.isError)

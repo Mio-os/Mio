@@ -135,11 +135,6 @@ object PluginHookEvents {
     const val SESSION_COMPACT = "session.compact"
     const val SESSION_DELETE = "session.delete"
 
-    const val FLOW_BEFORE = "flow.before"
-    const val FLOW_NODE_BEFORE = "flow.node.before"
-    const val FLOW_NODE_AFTER = "flow.node.after"
-    const val FLOW_AFTER = "flow.after"
-
     const val PROMPT_CONTRIBUTE = "prompt.contribute"
 
     val TURN_EVENTS = setOf(TURN_BEFORE, TURN_STOPPING, TURN_AFTER, TURN_COMMITTED, TURN_ERROR, TURN_SETTLED)
@@ -150,9 +145,8 @@ object PluginHookEvents {
     )
     val SUBAGENT_EVENTS = setOf(SUBAGENT_START, SUBAGENT_END)
     val SESSION_EVENTS = setOf(SESSION_EVENT, SESSION_STARTUP, SESSION_RESUME, SESSION_COMPACT, SESSION_DELETE)
-    val FLOW_EVENTS = setOf(FLOW_BEFORE, FLOW_NODE_BEFORE, FLOW_NODE_AFTER, FLOW_AFTER)
     val PROMPT_EVENTS = setOf(PROMPT_CONTRIBUTE)
-    val ALL: Set<String> = TURN_EVENTS + STEP_TOOL_EVENTS + SUBAGENT_EVENTS + SESSION_EVENTS + FLOW_EVENTS + PROMPT_EVENTS
+    val ALL: Set<String> = TURN_EVENTS + STEP_TOOL_EVENTS + SUBAGENT_EVENTS + SESSION_EVENTS + PROMPT_EVENTS
 
     private val CUSTOM_EVENT_PATTERN = Regex("^custom\\.[a-z][a-z0-9._-]{0,63}$")
 

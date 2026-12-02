@@ -13,8 +13,6 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.core.model.FlowExecution
-import com.mine.mio.feature.chat.message.parts.BubbleParts
 import com.mine.mio.feature.chat.message.parts.LocalFinishingReplies
 import com.mine.mio.feature.chat.message.parts.LocalFinishingReply
 import com.mine.mio.feature.chat.message.parts.LocalMessagePhase
@@ -53,7 +51,6 @@ internal fun LazyListScope.messageItems(
     awaitingRetry: String? = null,
     // 取证槽位号（逐气泡坐标探针的来源标）
     probeSlot: Int = 0,
-    flowRunsByMessage: Map<String, FlowExecution> = emptyMap(),
     readOnly: Boolean = false,
     newerCount: Int = 0,
     rows: List<MessageReadRow>,
@@ -78,7 +75,6 @@ internal fun LazyListScope.messageItems(
             ChatScrollProbe.ev("item首组合") { "idx=$index id=${message.id.takeLast(6)} part=${slice?.part} type=${slice?.section} range=${slice?.range}" }
             true
         }
-        val flowRun = flowRunsByMessage[message.id]
         val isLast = rowIndex == rows.lastIndex
         val topStage = LocalTopStageAnchor.current
         val section = row.slice?.section
@@ -106,7 +102,6 @@ internal fun LazyListScope.messageItems(
                             .traceBubbleBounds(probeSlot, message.id)
                             .topStageAnchorMeasure(topStage, message.id),
                     )
-                    if (flowRun != null) BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun)
                     if (isLast) TailGeneratingIndicator(awaiting, awaitingNode, awaitingRetry)
                 }
             }
@@ -156,7 +151,6 @@ internal fun LazyListScope.messageItems(
                     // 读位延后折：只在「末条刚结束、用户还在读」的窗口里生效
                     // 朗读相位与开关（text 由气泡侧从 parts 提取——朗读面与复制面同源）
                     ttsPhase = ttsPhase,
-                    flowRun = flowRun.takeIf { message.role == ChatRole.Assistant },
                     readOnly = readOnly,
                     onListen = remember(ttsController, message.id, ttsPhase != null) {
                         if (ttsPhase != null && ttsController != null) {
@@ -166,9 +160,6 @@ internal fun LazyListScope.messageItems(
                         }
                     },
                 )
-                if (flowRun != null && message.role == ChatRole.User) {
-                    InlineNonBodyContent { BubbleParts(emptyList(), false, config, flowRun.replyId, flowRun = flowRun) }
-                }
             }
             if (isLast) InlineNonBodyContent { TailGeneratingIndicator(awaiting, awaitingNode, awaitingRetry) }
         }

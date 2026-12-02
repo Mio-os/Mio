@@ -4,7 +4,9 @@ import androidx.room.RoomDatabase
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.mine.mio.core.database.db.MIO_MIGRATION_1_2
 import com.mine.mio.core.database.db.MioDatabase
+import com.mine.mio.core.database.db.RUNTIME_MIGRATION_1_2
 import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.UsageDatabase
 import com.mine.mio.core.database.db.standardPragmaCallback
@@ -36,6 +38,7 @@ fun databaseCoreModule(
         runtimeLogBuilder()
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
+            .addMigrations(RUNTIME_MIGRATION_1_2)
             .addCallback(standardPragmaCallback())
             .build()
     }
@@ -44,6 +47,7 @@ fun databaseCoreModule(
         mioBuilder()
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
+            .addMigrations(MIO_MIGRATION_1_2)
             .addCallback(standardPragmaCallback(onOpenLog = onOpenLog, onDestructiveLog = onDestructiveLog))
             .build()
     }
@@ -52,7 +56,6 @@ fun databaseCoreModule(
     single { get<MioDatabase>().assistantDao() }
     single { get<MioDatabase>().sessionDao() }
     single { get<MioDatabase>().agentConfigDao() }
-    single { get<MioDatabase>().flowDao() }
     single { get<MioDatabase>().runTerminalDao() }
     single { get<MioDatabase>().messageDao() }
     single { get<MioDatabase>().messagePartDao() }

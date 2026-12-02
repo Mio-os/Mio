@@ -63,8 +63,6 @@ fun embeddedMioClientFromKoin(
         nodeFiles = koin.get(localQualifier),
     ),
     automation = MioAutomationPorts(
-        flows = koin.get(localQualifier),
-        flowExecutions = koin.get(localQualifier),
         automations = koin.get(localQualifier),
         manualAutomation = koin.get(localQualifier),
         resultNotices = koin.get(localQualifier),

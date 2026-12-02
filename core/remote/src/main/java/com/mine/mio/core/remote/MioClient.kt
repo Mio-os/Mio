@@ -15,8 +15,6 @@ import com.mine.mio.core.domain.repository.AutomationRepository
 import com.mine.mio.core.domain.repository.ChatStreamRepository
 import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.DataBackupRepository
-import com.mine.mio.core.domain.repository.FlowExecutionRepository
-import com.mine.mio.core.domain.repository.FlowRepository
 import com.mine.mio.core.domain.repository.GeminiVoicesRepository
 import com.mine.mio.core.domain.repository.ImageGenerationRepository
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
@@ -131,8 +129,6 @@ data class MioAssetPorts(
 )
 
 data class MioAutomationPorts(
-    val flows: FlowRepository,
-    val flowExecutions: FlowExecutionRepository,
     val automations: AutomationRepository,
     val manualAutomation: ManualAutomation,
     val resultNotices: AutomationResultNotices,

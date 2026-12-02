@@ -4,11 +4,13 @@ import androidx.room.ConstructedBy
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import com.mine.mio.core.database.dao.AgentConfigDao
 import com.mine.mio.core.database.dao.AssistantDao
 import com.mine.mio.core.database.dao.AutomationRoundCursorDao
 import com.mine.mio.core.database.dao.AutomationTaskDao
-import com.mine.mio.core.database.dao.FlowDao
 import com.mine.mio.core.database.dao.McpServerDao
 import com.mine.mio.core.database.dao.MediaProfileDao
 import com.mine.mio.core.database.dao.MessageDao
@@ -27,7 +29,6 @@ import com.mine.mio.core.database.entity.AgentConfigEntity
 import com.mine.mio.core.database.entity.AssistantEntity
 import com.mine.mio.core.database.entity.AutomationRoundCursorEntity
 import com.mine.mio.core.database.entity.AutomationTaskEntity
-import com.mine.mio.core.database.entity.FlowEntity
 import com.mine.mio.core.database.entity.McpServerEntity
 import com.mine.mio.core.database.entity.MediaProfileEntity
 import com.mine.mio.core.database.entity.MessageEntity
@@ -45,7 +46,14 @@ import com.mine.mio.core.database.entity.SessionPermissionEntity
 import com.mine.mio.core.database.entity.WorldBookEntity
 import com.mine.mio.core.database.entity.WorldBookEntryEntity
 
-// Mio 核心业务主数据库（mio.db）：Beta 1 基线 v1（含视频任务与服务端业务配置，运行日志剥离至 runtime.db）。
+// Beta 1 -> v2 正式迁移：退役旧流程图后安全删除 flow 表，其余全部业务表与数据 100% 保留。
+val MIO_MIGRATION_1_2: Migration = object : Migration(1, 2) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("DROP TABLE IF EXISTS flow")
+    }
+}
+
+// Mio 核心业务主数据库（mio.db）：v2（退役旧流程图 flow，含视频任务与服务端业务配置，运行日志剥离至 runtime.db）。
 @Database(
     entities = [
         AssistantEntity::class,
@@ -62,7 +70,6 @@ import com.mine.mio.core.database.entity.WorldBookEntryEntity
         WorldBookEntryEntity::class,
         RegexScriptEntity::class,
         RegexGroupEntity::class,
-        FlowEntity::class,
         AutomationTaskEntity::class,
         AutomationRoundCursorEntity::class,
         RunTerminalEntity::class,
@@ -71,7 +78,7 @@ import com.mine.mio.core.database.entity.WorldBookEntryEntity
         MediaProfileEntity::class,
         ServerSettingEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @ConstructedBy(MioDatabaseConstructor::class)
@@ -81,7 +88,6 @@ abstract class MioDatabase : RoomDatabase() {
     abstract fun modelDao(): ModelDao
     abstract fun sessionDao(): SessionDao
     abstract fun agentConfigDao(): AgentConfigDao
-    abstract fun flowDao(): FlowDao
     abstract fun runTerminalDao(): RunTerminalDao
     abstract fun messageDao(): MessageDao
     abstract fun messagePartDao(): MessagePartDao

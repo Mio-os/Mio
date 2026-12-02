@@ -74,7 +74,7 @@ class RequiredAgentRunIntegrationTest {
             postReceipt = f.kernel::postSubagentReceipt)
         val send = SendTurnPipeline(f.sessions, f.resolver, f.models, f.messages, null, f.presenter, { parentRunner },
             { UUID.randomUUID().toString() }, {}, { it.message.orEmpty() })
-        f.kernel.executor = TurnPipelines(send, { _, _, _, _, _, _ -> error("Unexpected FLOW") },
+        f.kernel.executor = TurnPipelines(send,
             { childRunner }, { parentRunner }, f.presenter, f.sessions, f.resolver, f.messages, {},
             { it.message.orEmpty() }, { _, message -> error(message) })
 

@@ -7,7 +7,6 @@ import com.mine.mio.core.domain.lifecycle.TurnBeforeResult
 import com.mine.mio.core.domain.lifecycle.TurnCommittedContext
 import com.mine.mio.core.domain.lifecycle.TurnLifecycleContext
 import com.mine.mio.core.domain.lifecycle.TurnLifecycleHook
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.log.MineLog
 
 // 回合自动化兼容插槽：将旧 RoundAutomation（before/after）封装为标准可插拔钩子，
@@ -19,8 +18,7 @@ class RoundAutomationTurnHook(
     override val id: String = HOOK_ID
     override val priority: Int = 60
 
-    override fun appliesTo(context: TurnLifecycleContext): Boolean =
-        context.runMode == RunMode.FREE && context.isMainSession
+    override fun appliesTo(context: TurnLifecycleContext): Boolean = context.isMainSession
 
     override suspend fun beforeTurn(context: TurnBeforeContext): TurnBeforeResult {
         val turn = context.turn

@@ -132,16 +132,12 @@ fun ChatScreen(
         SessionConfigOwner(uiState.sessionId ?: selectedSessionId, bundles.currentAssistantId)
     }
     val effectiveConfig = rememberSessionConfig(configOwner)
-    val configViewModel: SessionConfigViewModel = koinViewModel()
     val configMenuController = rememberConfigBoxMenuController()
     val permissions = ChatPermissions(uiState.sessionId.orEmpty(), enabled = onSessionSelect == null)
     val openSessionConfig = remember(onOpenSessionConfig, configOwner) {
         { target: com.mine.mio.feature.chat.navigation.SessionConfigTarget, config: SessionConfig? ->
             onOpenSessionConfig(SessionConfigRoute(target, configOwner), config)
         }
-    }
-    val selectRunMode: (com.mine.mio.core.model.RunMode) -> Unit = remember(configViewModel, configOwner) {
-        { mode -> configViewModel.selectRunMode(configOwner, mode); Unit }
     }
     val slashRegistry = remember { org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<com.mine.mio.core.domain.command.SlashCommandRegistry>() }
     val slashHost = rememberSlashCommandHostState(
@@ -159,7 +155,7 @@ fun ChatScreen(
     )
     val composer = rememberComposerBindings(viewModel, notifyGate, modelName, permissions, thinking, contextRing, hazeState,
         effectSettings, configOwner.sessionId.orEmpty(), { viewModel.openHome(onHomeClick) }, chatModels, currentModelId,
-        viewModel::onModelSelect, openSessionConfig, onOpenSessionMemory, onOpenSessionAutomation, voiceWiring, selectRunMode,
+        viewModel::onModelSelect, openSessionConfig, onOpenSessionMemory, onOpenSessionAutomation, voiceWiring,
         slashHost.commands, slashHost.onTrigger)
 
     // 侧边栏打开时返回键优先关抽屉，避免落到返回栈把根页 Chat pop 掉退出 App。

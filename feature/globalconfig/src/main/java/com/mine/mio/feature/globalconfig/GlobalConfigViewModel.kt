@@ -3,7 +3,6 @@ package com.mine.mio.feature.globalconfig
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.ConfigRepository
-import com.mine.mio.core.domain.repository.FlowRepository
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.PresetRepository
@@ -32,7 +31,6 @@ class GlobalConfigViewModel(
     knowledgeBaseRepository: KnowledgeBaseRepository,
     workEnvRepository: WorkEnvRepository,
     modelRepository: ModelRepository,
-    flowRepository: FlowRepository,
     videos: com.mine.mio.core.domain.repository.VideoProfileRepository,
     advanced: com.mine.mio.core.domain.repository.AdvancedImageProfileRepository,
 ) : ViewModel() {
@@ -47,8 +45,8 @@ class GlobalConfigViewModel(
             Triple(worldBooks, regexScripts, knowledgeBases)
         },
         combine(workEnvRepository.workEnvs, modelRepository.models, ::Pair),
-        combine(flowRepository.flows, advanced.profiles, videos.profiles, ::Triple),
-    ) { (config, presets), (worldBooks, regexScripts, knowledgeBases), (workEnvs, models), (flows, advancedProfiles, videoProfiles) ->
+        combine(advanced.profiles, videos.profiles, ::Pair),
+    ) { (config, presets), (worldBooks, regexScripts, knowledgeBases), (workEnvs, models), (advancedProfiles, videoProfiles) ->
         GlobalConfigUiState(
             config = config,
             presets = presets,
@@ -57,7 +55,6 @@ class GlobalConfigViewModel(
             knowledgeBases = knowledgeBases,
             workEnvs = workEnvs,
             models = models,
-            flows = flows,
             advancedProfiles = advancedProfiles,
             videoProfiles = videoProfiles,
         )
@@ -106,8 +103,6 @@ class GlobalConfigViewModel(
     fun onAdvancedImageSelect(id: String) = write { it.copy(advancedImageProfileId = id) }
     fun onVideoSelect(id: String) = write { it.copy(videoProfileId = id) }
     fun onImageModelSelect(id: String) = write { it.copy(imageModelId = id) }
-
-    fun onFlowSelect(id: String) = write { it.copy(flowId = id) }
 
     private fun write(transform: (SessionConfig) -> SessionConfig) {
         viewModelScope.launch { configRepository.updateGlobal(transform) }

@@ -135,7 +135,6 @@ dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:kernel"))
     implementation(project(":core:runtime"))
-    implementation(project(":core:flow"))
     implementation(project(":core:agent"))
     implementation(project(":core:repository"))
     implementation(project(":platform:android:repository-android"))
@@ -189,7 +188,6 @@ dependencies {
     implementation(project(":feature:pets"))
     implementation(project(":feature:globalconfig"))
     implementation(project(":feature:voice"))
-    implementation(project(":feature:flow"))
 
     implementation(libs.androidx.core.ktx)
     // 静态系统启动屏：Theme.SplashScreen 父主题 + installSplashScreen() 交接（API<31 由兼容层模拟启动屏）

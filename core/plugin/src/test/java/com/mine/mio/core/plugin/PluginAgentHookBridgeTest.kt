@@ -1,6 +1,5 @@
 package com.mine.mio.core.plugin
 
-import com.mine.mio.core.domain.lifecycle.FlowNodeAfterContext
 import com.mine.mio.core.domain.lifecycle.SessionLifecycleInput
 import com.mine.mio.core.domain.lifecycle.SessionLifecycleSource
 import com.mine.mio.core.domain.lifecycle.TurnLifecycleContext
@@ -14,10 +13,7 @@ import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.domain.tool.TurnIdentity
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.FlowGraph
-import com.mine.mio.core.model.FlowNode
 import com.mine.mio.core.model.RunContext
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
@@ -71,7 +67,6 @@ class PluginAgentHookBridgeTest {
         identity = TurnIdentity(sessionId = "s1", replyId = "m1"),
         assistant = Assistant(id = "a1", name = "Mio", avatar = "M", modelId = "m1"),
         config = SessionConfig(),
-        runMode = RunMode.FREE,
         input = listOf(ChatMessagePart.Text(input)),
     )
 
@@ -167,8 +162,7 @@ class PluginAgentHookBridgeTest {
                         {"event": "turn.committed", "handler": "on_committed", "priority": 50},
                         {"event": "tool.before", "handler": "on_tool_before", "matcher": "read_file|shell", "onError": "deny"},
                         {"event": "tool.after", "handler": "on_tool_after", "matcher": "read_file"},
-                        {"event": "session.compact", "handler": "on_compact"},
-                        {"event": "flow.node.after", "handler": "on_flow_node_after"}
+                        {"event": "session.compact", "handler": "on_compact"}
                       ]
                     }
                 """.trimIndent(),
@@ -208,9 +202,6 @@ class PluginAgentHookBridgeTest {
                     }
                     function on_compact(ctx) {
                       return { contexts: ["压缩保留提示:" + ctx.foldedCount] };
-                    }
-                    function on_flow_node_after(ctx) {
-                      return { output: ctx.output + "!", overrideRoute: "review" };
                     }
                 """.trimIndent(),
             )
@@ -273,34 +264,12 @@ class PluginAgentHookBridgeTest {
             assertEquals(listOf("压缩保留提示:12"), compacted)
             assertEquals(emptyList<String>(), sessionPipe.run(SessionLifecycleInput("s1", "a1", SessionLifecycleSource.STARTUP)))
 
-            // 4. 流程级
-            val flowPipe = registry.flowPipeline("s1", "r1")
-            val graph = FlowGraph(id = "f1", name = "审校流")
-            val node = FlowNode(id = "n1", name = "草稿")
-            val nodeAfter = flowPipe.runAfterNode(
-                FlowNodeAfterContext(
-                    runId = "r1",
-                    sessionId = "s1",
-                    graph = graph,
-                    node = node,
-                    input = "hi",
-                    output = "draft",
-                    isFinal = false,
-                    chosenRoute = "default",
-                    availableRoutes = listOf("default", "review"),
-                    ledger = emptyMap(),
-                ),
-            )
-            assertEquals("draft!", nodeAfter.output)
-            assertEquals("review", nodeAfter.chosenRoute)
-
-            // 5. 热停用与热恢复
+            // 4. 热停用与热恢复
             manager.setEnabled("runtime_guard", false)
             bridge.syncNow()
             assertTrue(registry.turnHooks("s1", "a1", "r1").isEmpty())
             assertTrue(registry.stepHooks("s1", "a1", "r1").isEmpty())
             assertTrue(registry.sessionHooks("s1", "a1").isEmpty())
-            assertTrue(registry.flowHooks("s1", "r1").isEmpty())
 
             manager.setEnabled("runtime_guard", true)
             bridge.syncNow()

@@ -2,9 +2,6 @@ package com.mine.mio.feature.chat.composer
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -21,15 +18,14 @@ import com.mine.mio.core.designsystem.component.rememberAppPopoverState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.ThinkingConfig
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.navigation.SessionConfigTarget
 import dev.chrisbanes.haze.HazeState
 
-// 配置盒二级盒：思考档位 / 执行模式 / 权限模式（null = 主菜单）。
-internal enum class ConfigBoxPage { Thinking, RunMode, Permission }
+// 配置盒二级盒：思考档位 / 权限模式（null = 主菜单）。
+internal enum class ConfigBoxPage { Thinking, Permission }
 
 @Stable
 internal class ConfigBoxMenuController(
@@ -82,7 +78,6 @@ internal fun ChatSessionConfigAction(
         thinking = bindings.thinking,
         config = effectiveConfig,
         onThinkingLevelSelect = bindings.onThinkingLevelSelect,
-        onRunModeSelect = bindings.onRunModeSelect,
         permissions = bindings.permissions,
         onToolsClick = { bindings.onOpenSessionConfig(SessionConfigTarget.Tools, effectiveConfig) },
         onMemoryClick = { bindings.onOpenSessionMemory(bindings.sessionId) },
@@ -107,7 +102,6 @@ internal fun ConfigBoxMenus(
     thinking: ThinkingConfig,
     config: SessionConfig?,
     onThinkingLevelSelect: (Int) -> Unit,
-    onRunModeSelect: (RunMode) -> Unit,
     onToolsClick: () -> Unit,
     onMemoryClick: () -> Unit,
     onBindingClick: () -> Unit,
@@ -148,7 +142,6 @@ internal fun ConfigBoxMenus(
                 thinking = thinking,
                 config = config,
                 onThinkingClick = { setPage(ConfigBoxPage.Thinking) },
-                onRunModeClick = { setPage(ConfigBoxPage.RunMode) },
                 onToolsClick = { close(); onToolsClick() },
                 permissions = permissions,
                 onPermissionClick = { setPage(ConfigBoxPage.Permission) },
@@ -157,10 +150,6 @@ internal fun ConfigBoxMenus(
                 onBindingClick = { close(); onBindingClick() },
                 onCompressClick = { close(); onCompressClick() },
                 onCompressNow = { close(); onCompressNow() },
-            )
-            ConfigBoxPage.RunMode -> ConfigBoxRunModeRows(
-                config = config,
-                onSelect = { onRunModeSelect(it); close() },
             )
             ConfigBoxPage.Permission -> {
                 if (permissions != null) ConfigBoxPermissionRows(permissions, close)
@@ -185,7 +174,6 @@ private fun ConfigBoxMainRows(
     thinking: ThinkingConfig,
     config: SessionConfig?,
     onThinkingClick: () -> Unit,
-    onRunModeClick: () -> Unit,
     onToolsClick: () -> Unit,
     onMemoryClick: () -> Unit,
     onBindingClick: () -> Unit,
@@ -235,29 +223,5 @@ private fun ConfigBoxMainRows(
         value = bindingModeValue(config),
         onClick = onBindingClick,
     )
-    ConfigBoxRow(
-        leadingIcon = { ConfigBoxIcon(AppIcons.Settings_Flow) },
-        title = stringResource(R.string.chat_config_runmode),
-        value = runModeValue(config),
-        onClick = onRunModeClick,
-    )
     ConfigBoxCompressRow(config, onCompressClick, onCompressNow)
-}
-
-@Composable
-private fun ConfigBoxRunModeRows(
-    config: SessionConfig?,
-    onSelect: (RunMode) -> Unit,
-) {
-    val mode = config?.runMode ?: RunMode.DEFAULT
-    DropdownMenuItem(
-        text = { Text(stringResource(R.string.chat_runmode_free)) },
-        trailingIcon = { if (mode == RunMode.FREE) Icon(AppIcons.Settings_Check, contentDescription = null) },
-        onClick = { onSelect(RunMode.FREE) },
-    )
-    DropdownMenuItem(
-        text = { Text(stringResource(R.string.chat_runmode_flow)) },
-        trailingIcon = { if (mode == RunMode.FLOW) Icon(AppIcons.Settings_Check, contentDescription = null) },
-        onClick = { onSelect(RunMode.FLOW) },
-    )
 }

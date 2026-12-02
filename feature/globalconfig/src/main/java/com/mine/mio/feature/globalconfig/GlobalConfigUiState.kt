@@ -1,6 +1,5 @@
 package com.mine.mio.feature.globalconfig
 
-import com.mine.mio.core.model.FlowGraph
 import com.mine.mio.core.model.KnowledgeBase
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
@@ -23,7 +22,6 @@ data class GlobalConfigUiState(
     val advancedProfiles: List<com.mine.mio.core.model.generation.AdvancedImageProfile> = emptyList(),
     val videoProfiles: List<com.mine.mio.core.model.generation.VideoProfile> = emptyList(),
     val models: List<ModelInfo> = emptyList(),
-    val flows: List<FlowGraph> = emptyList(),
     val loaded: Boolean = true,
 ) {
     // 压缩模型候选（只留 CHAT）。

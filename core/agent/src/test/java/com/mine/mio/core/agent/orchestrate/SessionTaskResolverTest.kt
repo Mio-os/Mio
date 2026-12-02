@@ -5,7 +5,6 @@ import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.session.SessionResolution
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SessionType
 import kotlinx.coroutines.flow.Flow
@@ -19,8 +18,8 @@ import org.junit.jupiter.api.Test
 class SessionTaskResolverTest {
 
     @Test
-    fun `记忆沉淀续聊使用原预设而不会重跑继承的父流程`() = runTest {
-        val inherited = SessionConfig(presetId = "memory-preset", runMode = RunMode.FLOW, flowId = "parent-flow")
+    fun `记忆沉淀续聊保留原预设配置`() = runTest {
+        val inherited = SessionConfig(presetId = "memory-preset")
         val sessions = FakeSessions().apply {
             rows["memory"] = session("memory", "a1").copy(sessionType = SessionType.SUBAGENT, config = inherited, dispatchedByAutomation = true)
             rows["tool-child"] = session("tool-child", "a1").copy(sessionType = SessionType.SUBAGENT, config = inherited)
@@ -31,7 +30,7 @@ class SessionTaskResolverTest {
         val memory = resolver.resolve("memory") as SessionResolution.Resolved
         val main = resolver.resolve("main") as SessionResolution.Resolved
 
-        assertEquals(inherited.copy(runMode = RunMode.FREE), memory.session.config)
+        assertEquals(inherited, memory.session.config)
         assertEquals(inherited, main.session.config)
         assertEquals(inherited, (resolver.resolve("tool-child") as SessionResolution.Resolved).session.config)
         assertEquals(inherited, sessions.rows["memory"]?.config)

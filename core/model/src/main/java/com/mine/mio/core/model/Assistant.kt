@@ -87,11 +87,6 @@ data class Assistant(
     val worldBookGroupIds: List<String> = emptyList(),
     // 引用的全局正则脚本 id（连接表，按 sort_order 升序）
     val regexGroupIds: List<String> = emptyList(),
-    // ---- 流程编排绑定（runMode 永不从 flowId 推导，绑了图 ≠ 切流程模式） ----
-    // 助手级执行模式出厂值（FREE = 保险丝默认；生效值 = 会话快照 → 本值 → RunMode.DEFAULT）
-    val runMode: RunMode = RunMode.DEFAULT,
-    // 绑定的流程图 id（软引用，"" = 未绑定；删图不动本字段）
-    val flowId: String = "",
     val videoProfileId: String = "",
     // 按需挂载的 opt_in 钩子有序列表（元素为 "pluginId:handler" 或 "pluginId"，顺序即执行顺序）。
     val enabledHooks: List<String> = emptyList(),

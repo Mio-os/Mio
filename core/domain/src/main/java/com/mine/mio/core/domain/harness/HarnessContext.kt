@@ -1,6 +1,5 @@
 package com.mine.mio.core.domain.harness
 
-import com.mine.mio.core.domain.lifecycle.FlowLifecycleHook
 import com.mine.mio.core.domain.lifecycle.HookRegistration
 import com.mine.mio.core.domain.lifecycle.HookScope
 import com.mine.mio.core.domain.lifecycle.PersistencePartsFilter
@@ -120,9 +119,6 @@ class HarnessContext private constructor(
 
     fun registerTurnHook(hook: TurnLifecycleHook): HarnessDisposable =
         bind(pipelineRegistry.registerTurnHook(hook, scope))
-
-    fun registerFlowHook(hook: FlowLifecycleHook): HarnessDisposable =
-        bind(pipelineRegistry.registerFlowHook(hook, scope))
 
     fun registerStepHook(id: String, hook: AgentHook, priority: Int = 100): HarnessDisposable =
         bind(pipelineRegistry.registerStepHook(id, hook, priority, scope))

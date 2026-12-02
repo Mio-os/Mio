@@ -2,14 +2,12 @@ package com.mine.mio.feature.chat.composer
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mine.mio.core.domain.repository.FlowRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexGroupRepository
 import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.domain.session.SessionConfigAccess
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.RegexGroup
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.WorldBook
 import kotlinx.coroutines.flow.SharingStarted
@@ -23,7 +21,6 @@ internal class SessionConfigViewModel(
     presetRepo: PresetRepository,
     private val worldBookRepo: WorldBookRepository,
     regexRepo: RegexGroupRepository,
-    flowRepo: FlowRepository,
 ) : ViewModel() {
 
     // 预设头候选。
@@ -39,8 +36,6 @@ internal class SessionConfigViewModel(
     val regexScripts: StateFlow<List<RegexGroup>> = regexRepo.groupsWithCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val flows = flowRepo.flows.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     fun selectPreset(owner: SessionConfigOwner, presetId: String) =
         viewModelScope.launch { configs.selectPreset(owner, presetId) }
 
@@ -53,12 +48,6 @@ internal class SessionConfigViewModel(
         viewModelScope.launch { configs.toggleRegex(owner, scriptId) }
 
     fun clearRegex(owner: SessionConfigOwner) = viewModelScope.launch { configs.clearRegex(owner) }
-
-    fun selectRunMode(owner: SessionConfigOwner, mode: RunMode) =
-        viewModelScope.launch { configs.setRunMode(owner, mode) }
-
-    fun selectFlow(owner: SessionConfigOwner, flowId: String) =
-        viewModelScope.launch { configs.setFlow(owner, flowId) }
 
     fun selectCompressModel(owner: SessionConfigOwner, modelId: String) =
         viewModelScope.launch { configs.setCompressModel(owner, modelId) }

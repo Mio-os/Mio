@@ -124,8 +124,6 @@ fun sharedPluginAndSkillModule(
         PluginWorkspaceApiImpl(
             workEnvs = get(localQualifier),
             workEnvFiles = get(localQualifier),
-            flows = get(localQualifier),
-            flowExecutions = get(localQualifier),
             automations = get(localQualifier),
             skills = get(localQualifier),
             sessionForks = get(localQualifier),

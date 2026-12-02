@@ -10,7 +10,6 @@ import com.mine.mio.core.domain.lifecycle.TurnLifecycleHook
 import com.mine.mio.core.domain.lifecycle.TurnLifecyclePipeline
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.PromptMessage
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SessionPermission
 import com.mine.mio.core.model.ToolAccess
@@ -144,7 +143,6 @@ class HookAnchorsV3Test {
             identity = TurnIdentity("s1"),
             assistant = Assistant("a1", "Mio", "", "m1"),
             config = SessionConfig(),
-            runMode = RunMode.FREE,
             input = emptyList(),
         )
         turnPipe.runTurnError(TurnErrorContext(turnCtx, IllegalStateException("boom"), aborted = false))

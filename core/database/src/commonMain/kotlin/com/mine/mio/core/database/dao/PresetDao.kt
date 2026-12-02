@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface PresetDao {
     @Query("""SELECT EXISTS(SELECT 1 FROM agent_config WHERE instr(overrides_json,:id)>0 OR instr(baseline_json,:id)>0)
-        OR EXISTS(SELECT 1 FROM flow WHERE instr(payload,:id)>0)
         OR EXISTS(SELECT 1 FROM regex_scripts WHERE preset_id=:id)""")
     suspend fun hasStoredBinding(id: String): Boolean
 

@@ -3,18 +3,15 @@ package com.mine.mio.core.runtime
 import com.mine.mio.core.agent.orchestrate.ChatGenerationRunner
 import com.mine.mio.core.agent.orchestrate.ContextBudgetImpl
 import com.mine.mio.core.agent.orchestrate.SessionTaskResolverImpl
-import com.mine.mio.core.agent.orchestrate.TurnModeRegistry
 import com.mine.mio.core.domain.automation.RoundAutomation
 import com.mine.mio.core.domain.greeting.GreetingSeeder
 import com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry
 import com.mine.mio.core.domain.prompt.pipeline.ChatPromptAssembler
 import com.mine.mio.core.domain.prompt.preset.DefaultPresetFactory
-import com.mine.mio.core.domain.repository.FlowExecutionRepository
 import com.mine.mio.core.domain.session.*
 import com.mine.mio.core.domain.task.ContextCompressor
 import com.mine.mio.core.domain.tool.*
 import com.mine.mio.core.domain.toolloop.ToolLoopCompactor
-import com.mine.mio.core.flow.execution.FlowTaskLive
 import com.mine.mio.core.kernel.*
 import com.mine.mio.core.model.*
 import com.mine.mio.core.session.SessionRecorder
@@ -61,74 +58,23 @@ class AgentRuntimeFactoryTest {
     }
 
     @Test
-    fun `manual direct completion in FREE and FLOW persists one reply without model calls`() = runTest {
-        for (mode in RunMode.entries) {
-            val f = Fixture(backgroundScope, answers())
-            f.registry.registerTurnHook(object : com.mine.mio.core.domain.lifecycle.TurnLifecycleHook {
-                override val id = "test.short_circuit"
-                override val priority = 10
-                override suspend fun beforeTurn(context: com.mine.mio.core.domain.lifecycle.TurnBeforeContext) =
-                    com.mine.mio.core.domain.lifecycle.TurnBeforeResult.ShortCircuit(context.turn.input)
-            })
-            f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(
-                config = SessionConfig(chatModelId = "m", runMode = mode, flowId = "g"),
-            )
-            val send = f.send.send(SendChat("s", NewChat("a", "m"), parts("direct"), "request", null)) as SendChatResult.Accepted
-            val run = f.queries.awaitRun(send.runId)!!
-            assertEquals(AgentRunView.State.COMPLETED, run.state, failures::toString)
-            assertEquals(parts("direct"), f.queries.timeline("s").single { it.id == run.resultMessageId }.parts)
-            assertEquals(0, f.stream.calls)
-            assertEquals(listOf("s"), f.completedSessions)
-        }
-    }
-
-    @Test
-    fun `production FLOW persists node execution and a terminal reply without page objects`() = runTest {
-        val f = Fixture(backgroundScope, answers("flow result"))
+    fun `manual direct completion persists one reply without model calls`() = runTest {
+        val f = Fixture(backgroundScope, answers())
+        f.registry.registerTurnHook(object : com.mine.mio.core.domain.lifecycle.TurnLifecycleHook {
+            override val id = "test.short_circuit"
+            override val priority = 10
+            override suspend fun beforeTurn(context: com.mine.mio.core.domain.lifecycle.TurnBeforeContext) =
+                com.mine.mio.core.domain.lifecycle.TurnBeforeResult.ShortCircuit(context.turn.input)
+        })
         f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(
-            config = SessionConfig(chatModelId = "m", runMode = RunMode.FLOW, flowId = "g"),
+            config = SessionConfig(chatModelId = "m"),
         )
-        val id = f.commands.submitExternal("s", parts("flow input"))
-        val run = f.queries.awaitRun(id)!!
+        val send = f.send.send(SendChat("s", NewChat("a", "m"), parts("direct"), "request", null)) as SendChatResult.Accepted
+        val run = f.queries.awaitRun(send.runId)!!
         assertEquals(AgentRunView.State.COMPLETED, run.state, failures::toString)
-        assertEquals(FlowExecutionStatus.SUCCEEDED, f.flowRows.getValue(id).status)
-        assertEquals(FlowExecutionStatus.SUCCEEDED, f.flowTasks.getValue("$id/n/main").status)
-        assertEquals(parts("flow result"), f.queries.timeline("s").single { it.id == run.resultMessageId }.parts)
-    }
-
-    @Test
-    fun `headless FLOW uses the session preset after the node and information task bindings are cleared`() = runTest {
-        val marker = "Session preset instruction"
-        val minimal = DefaultPresetFactory.createMinimal()
-        val sessionPreset = minimal.copy(id = "session-preset", entries = minimal.entries.map {
-            if (it.identifier == "main") it.copy(content = marker) else it
-        })
-        val f = Fixture(backgroundScope, answers(
-            "info before", "control before", "reply before", "info after", "control after", "reply after",
-        ), sessionPreset)
-        val session = f.sessions.rows.getValue("s")
-        f.sessions.rows["s"] = session.copy(config = SessionConfig(
-            chatModelId = "m", presetId = sessionPreset.id, runMode = RunMode.FLOW, flowId = "g",
-        ))
-        val task = FlowInfoTask("info", "Extract", presetId = BUILTIN_PRESET_ID, instruction = "Extract a fact")
-        val control = task.copy(id = "control", name = "Control")
-        val node = f.graph.nodes.single().copy(
-            presetId = BUILTIN_PRESET_ID, parallelTasks = listOf(task, control), parallelism = 1,
-        )
-        f.graph = f.graph.copy(nodes = listOf(node))
-        val explicit = f.commands.submitExternal("s", parts("before clearing"))
-        assertEquals(AgentRunView.State.COMPLETED, f.queries.awaitRun(explicit)?.state, failures::toString)
-
-        val clearedNode = node.copy(presetId = "", parallelTasks = listOf(task.copy(presetId = ""), control))
-        f.graph = f.graph.copy(nodes = listOf(clearedNode))
-        val cleared = f.commands.submitExternal("s", parts("after clearing"))
-        val run = requireNotNull(f.queries.awaitRun(cleared))
-        assertEquals(AgentRunView.State.COMPLETED, run.state, failures::toString)
-        assertEquals(listOf(false, false, false, true, false, true), f.stream.requests.map { request ->
-            request.messages.any { message -> message.role == "system" && marker in message.texts }
-        })
-        assertEquals("info after", f.flowTasks.getValue("$cleared/n/info").output)
-        assertEquals(parts("reply after"), f.queries.timeline("s").single { it.id == run.resultMessageId }.parts)
+        assertEquals(parts("direct"), f.queries.timeline("s").single { it.id == run.resultMessageId }.parts)
+        assertEquals(0, f.stream.calls)
+        assertEquals(listOf("s"), f.completedSessions)
     }
 
     @Test
@@ -224,7 +170,6 @@ class AgentRuntimeFactoryTest {
         store: KernelStore = KernelStore.Noop,
         tools: List<Tool> = emptyList(),
         val registry: TurnPipelineRegistry = TurnPipelineRegistry(),
-        val modeRegistry: TurnModeRegistry = TurnModeRegistry(),
         dispatchTool: suspend (String, TurnIdentity) -> ToolResultContent = { name, _ -> error("Unexpected tool $name") },
     ) {
         val sessions = FakeSessions().apply { rows["s"] = ChatSession("s", "Test", "a", modelId = "m") }
@@ -234,8 +179,6 @@ class AgentRuntimeFactoryTest {
         val messages = FakeMessages()
         val stream = ScriptedStream(scripts)
         val completedSessions = mutableListOf<String>()
-        val flowRows = mutableMapOf<String, FlowExecution>()
-        val flowTasks = mutableMapOf<String, FlowTaskExecution>()
         var loads = 0
         var task: AutomationTask? = null
         private val preset = FakePresets(sessionPreset)
@@ -244,17 +187,6 @@ class AgentRuntimeFactoryTest {
         private val resolver = SessionTaskResolverImpl(sessions, assistants)
         private val timeline = RuntimeTimeline()
         private val assembler = ChatPromptAssembler(preset, FakeWorldBooks(), FakeRegexes(), settings, models)
-        var graph = FlowGraph(id = "g", name = "Test", nodes = listOf(FlowNode(id = "n", name = "Node")),
-            edges = listOf(FlowEdge(FLOW_START, "n"), FlowEdge("n", FLOW_END)))
-        private val executions = object : FlowExecutionRepository by port<FlowExecutionRepository>() {
-            override fun observe(sessionId: String) = flowOf(flowRows.values.toList())
-            override suspend fun begin(execution: FlowExecution) { flowRows[execution.id] = execution }
-            override suspend fun node(runId: String, progress: FlowNodeProgress) = Unit
-            override suspend fun task(runId: String, task: FlowTaskExecution) { flowTasks[task.id] = task }
-            override suspend fun finish(runId: String, status: FlowExecutionStatus, error: String?) {
-                flowRows[runId] = flowRows.getValue(runId).copy(status = status)
-            }
-        }
         private val catalog = object : ToolCatalog {
             override fun all() = tools
             override fun findByName(name: String) = tools.find { it.definition.name == name }
@@ -269,17 +201,14 @@ class AgentRuntimeFactoryTest {
         private val reveals = ToolRevealRegistry()
 
         val runtime = AgentRuntimeFactory(
-            sessions, assistants, messages, models, port { method, args ->
-                check(method == "getById" && args[0] == graph.id)
-                graph
-            }, executions, FlowTaskLive(), resolver, budget, SessionRecorder.Noop, port { method, args ->
+            sessions, assistants, messages, models, resolver, budget, SessionRecorder.Noop, port { method, args ->
                 check(method == "getById")
                 task?.takeIf { it.id == args[0] }
             }, preset,
             object : com.mine.mio.core.domain.automation.AutomationEventPort {
                 override fun emit(event: String, payload: String?) { completedSessions += requireNotNull(payload) }
             }, timeline, GreetingSeeder(settings, messages),
-            pipelineRegistry = registry, modeRegistry = modeRegistry,
+            pipelineRegistry = registry,
         ).create(scope, object : KernelStore by store {
             override suspend fun load(): KernelSnapshot {
                 loads++

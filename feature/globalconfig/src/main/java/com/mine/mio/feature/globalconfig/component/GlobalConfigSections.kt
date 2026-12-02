@@ -146,8 +146,6 @@ internal fun GlobalBindingTab(state: GlobalConfigUiState, actions: GlobalConfigA
         remember(state.models) { state.imageModels }, actions.writeImageModel)
     val compress = rememberConfigurationModelBinding(ConfigurationBinding.CompressModel, config.compressModelId,
         remember(state.models) { state.chatModels }, actions.writeCompressModel)
-    val flow = rememberConfigurationBindingPicker(ConfigurationBinding.Flow, config.flowId,
-        remember(state.flows) { state.flows.map { OptionPickerItem(it.id, it.name.ifBlank { it.id }) } }, actions.writeFlow)
 
     BindingSectionCard(BindingSection.Prompt) {
         configurationBindingItem(ConfigurationBinding.Preset, state.presetName,
@@ -167,7 +165,6 @@ internal fun GlobalBindingTab(state: GlobalConfigUiState, actions: GlobalConfigA
         compress()
     }
     BindingSectionCard(BindingSection.Agent) {
-        flow()
         configurationBindingItem(ConfigurationBinding.Knowledge, state.knowledgeBaseName,
             onClick = { actions.openPicker(GlobalConfigPicker.KnowledgeBase) },
             onClear = if (config.knowledgeBaseId.isNotBlank()) ({ actions.writeKnowledgeBase("") }) else null)

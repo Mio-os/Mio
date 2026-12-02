@@ -3,7 +3,6 @@ package com.mine.mio.feature.automation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.AutomationRepository
-import com.mine.mio.core.domain.repository.FlowRepository
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.PresetRepository
@@ -34,29 +33,26 @@ class AutomationBindingsViewModel(
     knowledge: KnowledgeBaseRepository,
     models: ModelRepository,
     workspaces: WorkEnvRepository,
-    flows: FlowRepository,
     videos: com.mine.mio.core.domain.repository.VideoProfileRepository,
     advanced: com.mine.mio.core.domain.repository.AdvancedImageProfileRepository,
 ) : ViewModel() {
     private val presets = presets.presets
-    private val resources = combine(knowledge.knowledgeBases, models.models, workspaces.workEnvs, flows.flows, advanced.profiles) {
-        bases, candidates, environments, graphs, profiles ->
+    private val resources = combine(knowledge.knowledgeBases, models.models, workspaces.workEnvs, advanced.profiles, videos.profiles) {
+        bases, candidates, environments, profiles, videoProfiles ->
         AutomationBindingResources(
             knowledge = bases,
             advancedProfiles = profiles,
+            videoProfiles = videoProfiles,
             images = candidates.filter { it.type == ModelType.IMAGE },
             workspaces = environments,
             compressModels = candidates.chatSelectable(),
-            flows = graphs,
         )
     }
-
-    private val allResources = resources.combine(videos.profiles) { current, profiles -> current.copy(videoProfiles = profiles) }
 
     internal fun state(id: String) = state(observe(id))
 
     internal fun state(task: Flow<AutomationTask?>) = combine(
-        task, presets, groups(task), allResources, ::AutomationBindingsUiState,
+        task, presets, groups(task), resources, ::AutomationBindingsUiState,
     )
 
     private fun observe(id: String) = automation.tasks.map { it.firstOrNull { task -> task.id == id } }.distinctUntilChanged()

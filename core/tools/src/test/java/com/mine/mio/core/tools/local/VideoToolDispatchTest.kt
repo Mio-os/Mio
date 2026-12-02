@@ -36,8 +36,8 @@ class VideoToolDispatchTest {
             mediaJobs = MediaJobProvider())
         val args = buildJsonObject { put("prompt", "海浪") }
         val chat = ToolCallContext(submit, submit.definition.name, args, "session", replyId = "reply", callId = "call_0", toolRound = 0)
-        val flow = chat.copy(flowTaskId = "run/node/main", workspaceConfig = AgentConfigResolver.forFlowNode(
-            SessionConfig(videoProfileId = "node-video", advancedImageProfileId = "wrong"), "preset"))
+        val flow = chat.copy(flowTaskId = "run/node/main", workspaceConfig = AgentConfigResolver.forDelegation(
+            SessionConfig(videoProfileId = "node-video", advancedImageProfileId = "wrong", presetId = "preset")))
         for (context in listOf(chat, flow, flow, flow.copy(toolRound = 1))) {
             val receipt = submit.invoke(args, context)
             assertFalse(receipt.isError, receipt.text)

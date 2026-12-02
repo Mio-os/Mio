@@ -123,7 +123,7 @@ internal class ContinuationRuntimeFixture(scope: CoroutineScope, questions: Ques
     val pipeline = SendTurnPipeline(sessions, resolver, models, messages, null, presenter, { runner },
         { UUID.randomUUID().toString() }, {}, { it.message.orEmpty() })
     init {
-        kernel.executor = TurnPipelines(pipeline, { _, _, _, _, _, _ -> error("unexpected FLOW") },
+        kernel.executor = TurnPipelines(pipeline,
             { error("unexpected child execution") }, { runner }, presenter, sessions, resolver, messages,
             {}, { it.message.orEmpty() }, { _, message -> error(message) })
     }

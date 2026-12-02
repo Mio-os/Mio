@@ -30,8 +30,8 @@ fun AssistantTavernBindingScreen(
     viewModel: AssistantTavernBindingViewModel = koinViewModel(),
     onBack: () -> Unit = {},
     resourceBindings: @Composable (
-        Assistant?, (String) -> Unit, (String) -> Unit, (String) -> Unit, (String) -> Unit, (String) -> Unit, (String) -> Unit, (String) -> Unit,
-    ) -> Unit = { _, _, _, _, _, _, _, _ -> },
+        Assistant?, (String) -> Unit, (String) -> Unit, (String) -> Unit, (String) -> Unit, (String) -> Unit, (String) -> Unit,
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
 ) {
     // 首帧兜底（先于 collect）：快照组合期一次种进 VM
     remember(viewModel, fallback) { fallback?.let(viewModel::seed); true }
@@ -62,7 +62,7 @@ fun AssistantTavernBindingScreen(
         resourceBindings = {
             resourceBindings(
                 a, viewModel::onKnowledgeBaseSelect, viewModel::onWorkspaceSelect, viewModel::onImageModelSelect,
-                viewModel::onCompressModelSelect, viewModel::onFlowSelect, viewModel::onAdvancedImageSelect, viewModel::onVideoSelect,
+                viewModel::onCompressModelSelect, viewModel::onAdvancedImageSelect, viewModel::onVideoSelect,
             )
         },
     )

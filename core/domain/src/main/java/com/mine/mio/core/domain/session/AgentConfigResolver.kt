@@ -2,7 +2,6 @@ package com.mine.mio.core.domain.session
 
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.AutomationTask
-import com.mine.mio.core.model.RunMode
 import com.mine.mio.core.domain.tool.SCHEDULE_TOOL_ID
 import com.mine.mio.core.model.AgentConfigBaseline
 import com.mine.mio.core.model.AgentConfigOverrides
@@ -31,7 +30,6 @@ object AgentConfigResolver {
         SessionConfig::imageModelId.name,
         SessionConfig::advancedImageProfileId.name,
         SessionConfig::videoProfileId.name,
-        SessionConfig::flowId.name,
         SessionConfig::workspaceBindingId.name,
         SessionConfig::memoryExtractModelId.name,
         SessionConfig::memoryExtractPresetId.name,
@@ -81,7 +79,6 @@ object AgentConfigResolver {
         SessionConfig::advancedImageProfileId.name,
         SessionConfig::videoProfileId.name,
         SessionConfig::compressModelId.name,
-        SessionConfig::flowId.name,
         SessionConfig::knowledgeBaseId.name,
         SessionConfig::workenvId.name,
     )
@@ -120,10 +117,7 @@ object AgentConfigResolver {
     }
 
     fun forDelegation(config: SessionConfig, modelId: String? = null): SessionConfig =
-        config.copy(runMode = RunMode.FREE, chatModelId = modelId?.takeIf(String::isNotBlank) ?: config.chatModelId)
-
-    fun forFlowNode(config: SessionConfig, presetId: String): SessionConfig =
-        forDelegation(config).copy(presetId = presetId.ifBlank { config.presetId })
+        config.copy(chatModelId = modelId?.takeIf(String::isNotBlank) ?: config.chatModelId)
 
     fun forAutomation(task: AutomationTask): AgentConfigBaseline {
         val base = task.resolvedConfig ?: builtin.copy(values = SessionConfig(
