@@ -100,11 +100,11 @@ class GreetingSeederTest {
 
         override suspend fun getTimeline(sessionId: String): SessionTimeline = TODO()
         override suspend fun appendUser(
-            sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String,
+            sessionId: String, id: String, parts: List<ChatMessagePart>, source: String,
         ): ChatMessage = TODO()
         override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: com.mine.mio.core.model.ReceiptPlacement?) = error("未使用")
         override suspend fun appendAssistant(
-            sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>,
+            sessionId: String, id: String, parts: List<ChatMessagePart>,
             modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?,
             createdAt: Long, finishedAt: Long?,
         ): ChatMessage = TODO()

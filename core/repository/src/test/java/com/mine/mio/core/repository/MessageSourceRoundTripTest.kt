@@ -28,7 +28,7 @@ class MessageSourceRoundTripTest {
             MessageSource.SUBAGENT, MessageSource.JOB, MessageSource.EXTERNAL,
         )) {
             val id = "u_$source"
-            f.repo.appendUser("s1", id, listOf(ChatMessagePart.Text("内容")), parentId = null, source = source)
+            f.repo.appendUser("s1", id, listOf(ChatMessagePart.Text("内容")), source = source)
             val row = f.messages.rows.first { it.id == id }
             assertEquals(source, row.source, "写入侧丢了 source（$source）")
             assertEquals(source, row.toDomain().source, "读侧没原样回（$source）")
@@ -37,7 +37,7 @@ class MessageSourceRoundTripTest {
 
     @Test
     fun `旧行 source 为 null 时回落 user（历史行语义不变）`() {
-        val row = testMsg("m1", parent = null, createdAt = 1).copy(source = null)
+        val row = testMsg("m1", createdAt = 1).copy(source = null)
         assertEquals(MessageSource.USER, row.toDomain().source, "null 必须回落 user，不得原样透传")
     }
 }

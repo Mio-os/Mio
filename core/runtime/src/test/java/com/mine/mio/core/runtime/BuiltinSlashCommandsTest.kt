@@ -159,7 +159,6 @@ class BuiltinSlashCommandsTest {
             sessionId: String,
             id: String,
             parts: List<ChatMessagePart>,
-            parentId: String?,
             source: String,
         ): ChatMessage = error("unused")
         override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?) {}
@@ -173,7 +172,6 @@ class BuiltinSlashCommandsTest {
         override suspend fun appendAssistant(
             sessionId: String,
             id: String,
-            parentId: String,
             parts: List<ChatMessagePart>,
             modelId: String?,
             usage: TokenUsage?,

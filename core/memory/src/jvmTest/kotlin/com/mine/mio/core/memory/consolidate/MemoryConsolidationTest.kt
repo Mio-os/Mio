@@ -23,8 +23,8 @@ class MemoryConsolidationTest {
         val finished = message("human", now)
         val pending = message("pending", now)
         val wake = message("wake", now).copy(source = com.mine.mio.core.model.MessageSource.SCHEDULE)
-        val reply = finished.copy(id = "answer", role = ChatRole.Assistant, parentId = "human", finishedAt = now)
-        val chain = listOf(finished, reply, wake, reply.copy(id = "timer", parentId = "wake"), pending)
+        val reply = finished.copy(id = "answer", role = ChatRole.Assistant, finishedAt = now)
+        val chain = listOf(finished, reply, wake, reply.copy(id = "timer"), pending)
         assertEquals(listOf(finished, reply), ChainWindow.completedUserTurns(chain))
     }
 

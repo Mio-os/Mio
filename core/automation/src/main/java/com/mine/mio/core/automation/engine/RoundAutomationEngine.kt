@@ -273,7 +273,14 @@ internal fun AutomationTask.matchesRound(
     val before = if (includesInput && history.lastOrNull()?.role == ChatRole.User) history.dropLast(1) else history
     val input = if (includesInput) history.lastOrNull() ?: return false else pending
     if (input != null && (input.role != ChatRole.User || input.source != MessageSource.USER || input.createdAt < createdAt)) return false
-    val completed = before.asSequence().filter { it.role == ChatRole.Assistant && it.finishedAt != null }.mapNotNull { it.parentId }.toSet()
+    val completed = hashSetOf<String>()
+    var pendingUser: ChatMessage? = null
+    for (m in before) {
+        when (m.role) {
+            ChatRole.User -> pendingUser = m.takeIf { it.source == MessageSource.USER }
+            ChatRole.Assistant -> if (m.finishedAt != null) pendingUser?.let { completed += it.id }
+        }
+    }
     val round = before.count { it.role == ChatRole.User && it.source == MessageSource.USER && it.createdAt >= createdAt && it.id in completed } + 1
     return trigger > 0 && round % trigger == 0
 }

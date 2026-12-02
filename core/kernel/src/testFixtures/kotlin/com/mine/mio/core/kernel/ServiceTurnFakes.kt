@@ -109,13 +109,19 @@ class FakeMessages : MessageRepository {
         request: com.mine.mio.core.model.TimelineWindowRequest,
     ): com.mine.mio.core.model.TimelineWindow = error("Unexpected display window read")
 
+    private fun nextOrder(): Long = (rows.maxOfOrNull { it.slotOrder } ?: 0L) + 10_000L
+
     override suspend fun getTimeline(sessionId: String): SessionTimeline = SessionTimeline(rows.toList(), emptyMap())
     override suspend fun hasAnyMessage(sessionId: String): Boolean = rows.isNotEmpty()
-    override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String): ChatMessage {
+    override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, source: String): ChatMessage {
         check(rows.size != failUserAppendAtSize) { "injected append failure" }
         lastUserSource = source
         userSources[id] = source
-        return ChatMessage(id = id, role = ChatRole.User, parts = parts, parentId = parentId, source = source).also { rows += it }
+        val existing = rows.indexOfFirst { it.id == id }
+        val order = if (existing >= 0) rows[existing].slotOrder else nextOrder()
+        val msg = ChatMessage(id = id, role = ChatRole.User, parts = parts, slotId = id, slotOrder = order, source = source)
+        if (existing >= 0) rows[existing] = msg else rows += msg
+        return msg
     }
     override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?) {
         for (id in receiptIds) {
@@ -124,20 +130,30 @@ class FakeMessages : MessageRepository {
         }
     }
     override suspend fun seedGreeting(sessionId: String, groupId: String, texts: List<String>, selectedIndex: Int, createdAt: Long): ChatMessage = error("unused")
-    override suspend fun appendAssistant(sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage =
-        ChatMessage(id = id, role = ChatRole.Assistant, parts = parts, parentId = parentId,
-            usage = usage, lastUsage = lastUsage, stats = stats).also { rows += it }
+    override suspend fun appendAssistant(sessionId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage {
+        val existing = rows.indexOfFirst { it.id == id }
+        val order = if (existing >= 0) rows[existing].slotOrder else nextOrder()
+        val msg = ChatMessage(id = id, role = ChatRole.Assistant, parts = parts, slotId = id, slotOrder = order,
+            usage = usage, lastUsage = lastUsage, stats = stats, finishedAt = finishedAt)
+        if (existing >= 0) rows[existing] = msg else rows += msg
+        return msg
+    }
     override suspend fun regenerate(existingId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage {
-        val existing = rows.firstOrNull { it.id == existingId } ?: error("目标行不存在")
-        return ChatMessage(id = id, role = existing.role, parts = parts, parentId = existing.parentId).also { rows += it }
+        val idx = rows.indexOfFirst { it.id == existingId }
+        check(idx >= 0) { "目标行不存在" }
+        val existing = rows[idx]
+        val msg = ChatMessage(id = id, role = existing.role, parts = parts, slotId = existing.slotId ?: existing.id,
+            slotOrder = existing.slotOrder, versionIndex = existing.versionIndex + 1, finishedAt = finishedAt)
+        rows[idx] = msg
+        return msg
     }
     override suspend fun insertSummary(sessionId: String, id: String, content: String, foldedFromId: String, foldedToId: String, modelId: String?): ChatMessage {
-        val keptStart = rows.indexOfFirst { it.parentId == foldedToId }
-        check(keptStart >= 0)
+        val tailIdx = rows.indexOfFirst { it.id == foldedToId }
+        check(tailIdx >= 0 && tailIdx < rows.lastIndex)
+        val summaryOrder = rows[tailIdx].slotOrder + (rows[tailIdx + 1].slotOrder - rows[tailIdx].slotOrder) / 2L
         val summary = ChatMessage(id, ChatRole.Assistant, listOf(ChatMessagePart.Summary(content, foldedFromId, foldedToId)),
-            parentId = foldedToId, modelId = modelId)
-        rows[keptStart] = rows[keptStart].copy(parentId = id)
-        rows.add(keptStart, summary)
+            slotId = id, slotOrder = summaryOrder, modelId = modelId)
+        rows.add(tailIdx + 1, summary)
         return summary
     }
     override suspend fun unfoldSummary(summaryId: String) = error("unused")
@@ -149,9 +165,8 @@ class FakeMessages : MessageRepository {
         check(idx >= 0) { "目标行不存在" }
         val existing = rows[idx]
         val edited = existing.copy(id = java.util.UUID.randomUUID().toString(), parts = parts,
-            swipeGroupId = existing.swipeGroupId ?: existing.id, versionIndex = existing.versionIndex + 1)
+            slotId = existing.slotId ?: existing.id, versionIndex = existing.versionIndex + 1)
         rows[idx] = edited
-        rows.subList(idx + 1, rows.size).clear()
         return edited
     }
     override suspend fun resetAfter(messageId: String) {

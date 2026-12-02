@@ -131,10 +131,12 @@ class RequiredAgentRunIntegrationTest {
             "getTimeline" -> SessionTimeline(rows.toList(), emptyMap())
             "appendUser", "appendAssistant" -> {
                 val user = name == "appendUser"
-                val parts = (args[if (user) 2 else 3] as List<*>).filterIsInstance<ChatMessagePart>()
+                val parts = (args[2] as List<*>).filterIsInstance<ChatMessagePart>()
+                val nextOrder = (rows.maxOfOrNull { it.slotOrder } ?: 0L) + 10_000L
                 ChatMessage(args[1] as String, if (user) ChatRole.User else ChatRole.Assistant, parts,
-                    parentId = args[if (user) 3 else 2] as String?).also(rows::add)
+                    slotId = args[1] as String, slotOrder = nextOrder).also(rows::add)
             }
+            "persistAssistantCheckpoint" -> Unit
             else -> error("Unexpected child message method: $name")
         }
     }

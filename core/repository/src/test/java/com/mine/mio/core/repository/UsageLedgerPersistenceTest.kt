@@ -59,11 +59,10 @@ class UsageLedgerPersistenceTest {
             repeat(3) { recorder.recordSessionCreated(System.currentTimeMillis()) }
 
             val now = System.currentTimeMillis()
-            messageRepo.appendUser("s1", "u1", listOf(ChatMessagePart.Text("你好")), parentId = null)
+            messageRepo.appendUser("s1", "u1", listOf(ChatMessagePart.Text("你好")))
             messageRepo.appendAssistant(
                 sessionId = "s1",
                 id = "r1",
-                parentId = "u1",
                 parts = listOf(ChatMessagePart.Text("你好！")),
                 modelId = "uuid-m1",
                 usage = TokenUsage(promptTokens = 1000, cachedTokens = 400, completionTokens = 300),
@@ -72,11 +71,10 @@ class UsageLedgerPersistenceTest {
                 createdAt = now,
                 finishedAt = now + 3000,
             )
-            messageRepo.appendUser("s2", "u2", listOf(ChatMessagePart.Text("再来一次")), parentId = null)
+            messageRepo.appendUser("s2", "u2", listOf(ChatMessagePart.Text("再来一次")))
             messageRepo.appendAssistant(
                 sessionId = "s2",
                 id = "r2",
-                parentId = "u2",
                 parts = listOf(ChatMessagePart.Text("好的")),
                 modelId = "uuid-m2",
                 usage = TokenUsage(promptTokens = 2000, cachedTokens = 600, completionTokens = 500),
@@ -88,7 +86,6 @@ class UsageLedgerPersistenceTest {
             messageRepo.appendAssistant(
                 sessionId = "s1",
                 id = "r3",
-                parentId = "u1",
                 parts = listOf(ChatMessagePart.Text("Claude 回复")),
                 modelId = "uuid-m3",
                 usage = TokenUsage(promptTokens = 500, cachedTokens = 0, completionTokens = 200),

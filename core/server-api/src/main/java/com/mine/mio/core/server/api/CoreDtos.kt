@@ -199,7 +199,6 @@ data class SessionBranchResponseDto(val sessionId: String? = null)
 data class AppendUserDto(
     val id: String,
     val parts: List<ChatMessagePart>,
-    val parentId: String? = null,
     val source: String = "user",
 )
 

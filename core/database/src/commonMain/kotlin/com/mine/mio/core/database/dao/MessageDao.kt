@@ -7,23 +7,43 @@ import androidx.room.Query
 import androidx.room.Upsert
 import com.mine.mio.core.database.entity.MessageEntity
 
-// 消息树 DAO：承载「多轮 + 版本切换 + 树叉」查询；删消息由 parent_id 自引用级联删子树。
+// 消息线性槽位 DAO：同楼（slot_id）共享 slot_order，主干 = 各楼 is_selected=1 按 slot_order 升序拼接；
+// 无自引用外键树，删除单条/单楼永不级联误伤下游，截断走 slot_order > target 范围删除。
 @Dao
 interface MessageDao {
-    // 取某会话整棵消息树（扁平行，内存按 parent 重组）。
-    @Query("SELECT * FROM message WHERE session_id = :sessionId ORDER BY created_at ASC")
+    // 取某会话全部消息行（按槽位序、版本序排列）。
+    @Query("SELECT * FROM message WHERE session_id = :sessionId ORDER BY slot_order ASC, version_index ASC, created_at ASC")
     suspend fun getBySession(sessionId: String): List<MessageEntity>
 
+    // 取某会话轻量槽位路径（窗口分页与版本图构造用，不拉正文与统计列）。
     @Query("""
-        SELECT id, parent_id, swipe_group_id, version_index, is_selected, created_at
-        FROM message WHERE session_id = :sessionId ORDER BY created_at ASC
+        SELECT id, slot_id, slot_order, version_index, is_selected, created_at
+        FROM message WHERE session_id = :sessionId ORDER BY slot_order ASC, version_index ASC, created_at ASC
     """)
     suspend fun getPath(sessionId: String): List<MessagePathRow>
+
+    // 当前会话所有槽位的去重顺序表（摘要插入重排 slot_order 用）。
+    @Query("""
+        SELECT slot_id, MIN(slot_order) AS slot_order
+        FROM message WHERE session_id = :sessionId
+        GROUP BY slot_id
+        ORDER BY slot_order ASC
+    """)
+    suspend fun getSlotOrders(sessionId: String): List<SlotOrderRow>
+
+    @Query("SELECT MAX(slot_order) FROM message WHERE session_id = :sessionId")
+    suspend fun maxSlotOrder(sessionId: String): Long?
+
+    @Query("SELECT MIN(slot_order) FROM message WHERE session_id = :sessionId AND slot_order > :afterOrder")
+    suspend fun minSlotOrderAfter(sessionId: String, afterOrder: Long): Long?
+
+    @Query("UPDATE message SET slot_order = :newOrder WHERE session_id = :sessionId AND slot_id = :slotId")
+    suspend fun updateSlotOrder(sessionId: String, slotId: String, newOrder: Long)
 
     @Query("""SELECT id, role, created_at AS time, finished_at AS ended, substr(content,1,100) AS preview,
         prompt_tokens AS input, completion_tokens AS output, stats_request_count AS requests,
         stats_model_time_ms AS modelMs, stats_tool_time_ms AS toolMs, stats_ttft_sum_ms AS firstSum,
-        stats_ttft_count AS firstCount FROM message WHERE session_id = :sessionId ORDER BY created_at,id""")
+        stats_ttft_count AS firstCount FROM message WHERE session_id = :sessionId ORDER BY slot_order, version_index, created_at, id""")
     fun observeHistory(sessionId: String): kotlinx.coroutines.flow.Flow<List<MessageHistoryRow>>
 
     @Query("SELECT * FROM message WHERE id IN (:ids)")
@@ -33,53 +53,52 @@ interface MessageDao {
     @Query("SELECT EXISTS(SELECT 1 FROM message WHERE session_id = :sessionId)")
     suspend fun hasAnyInSession(sessionId: String): Boolean
 
-    // 单条消息（重生成/切换时读原行取组信息）。
+    // 单条消息（重生成/编辑/切换/删除时读原行取槽位信息）。
     @Query("SELECT * FROM message WHERE id = :id")
     suspend fun getById(id: String): MessageEntity?
 
-    // 某轮当前激活（显示）的版本。
-    @Query("SELECT * FROM message WHERE swipe_group_id = :groupId AND is_selected = 1 LIMIT 1")
-    suspend fun getSelectedOfGroup(groupId: String): MessageEntity?
+    // 某楼当前激活（显示）的版本。
+    @Query("SELECT * FROM message WHERE slot_id = :slotId AND is_selected = 1 LIMIT 1")
+    suspend fun getSelectedOfSlot(slotId: String): MessageEntity?
 
-    // 某轮全部版本（左右切换时按 version_index 遍历）。
-    @Query("SELECT * FROM message WHERE swipe_group_id = :groupId ORDER BY version_index ASC")
-    suspend fun getVersionsOfGroup(groupId: String): List<MessageEntity>
+    // 某楼全部版本（左右切换、删单版切邻版、取 max versionIndex 用）。
+    @Query("SELECT * FROM message WHERE slot_id = :slotId ORDER BY version_index ASC")
+    suspend fun getVersionsOfSlot(slotId: String): List<MessageEntity>
 
-    // 某条消息的孩子（树叉；内存按 swipe_group_id 去重取代表）。
-    @Query("SELECT * FROM message WHERE parent_id = :parentId ORDER BY created_at ASC")
-    suspend fun getChildren(parentId: String): List<MessageEntity>
-
-    // 把同轮全部版本置为「未选中」（切换选中前的清场）。
-    @Query("UPDATE message SET is_selected = 0 WHERE swipe_group_id = :groupId")
-    suspend fun clearSelectedOfGroup(groupId: String)
+    // 把同楼全部版本置为「未选中」（切换选中前的清场）。
+    @Query("UPDATE message SET is_selected = 0 WHERE slot_id = :slotId")
+    suspend fun clearSelectedOfSlot(slotId: String)
 
     // 把指定行置为「当前选中」。
     @Query("UPDATE message SET is_selected = 1 WHERE id = :id")
     suspend fun select(id: String)
 
-    // 把 oldParentId 名下全部孩子整体改挂到 newParentId（上下文压缩插/展开摘要各用一次）。
-    // newParentId 必须已落库（自引用 FK 即时校验）；excludeId 传新就位节点 id 防自环。
-    @Query("UPDATE message SET parent_id = :newParentId WHERE parent_id = :oldParentId AND id != :excludeId")
-    suspend fun reparentChildren(oldParentId: String, newParentId: String, excludeId: String)
-
     @Upsert
     suspend fun upsert(message: MessageEntity)
 
-    // 批量插入（会话分叉/窗口 fork 的事务体：整批新行一次落库，id 均为调用方重铸的新 id）
+    // 批量插入（会话分叉/窗口 fork 的事务体：整批新行一次落库）。
     @Insert
     suspend fun insertAll(messages: List<MessageEntity>)
 
     @Query("DELETE FROM message WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM message WHERE session_id = :sessionId AND slot_order > :afterOrder")
+    suspend fun deleteAfterSlotOrder(sessionId: String, afterOrder: Long)
 }
 
 data class MessagePathRow(
     val id: String,
-    @ColumnInfo(name = "parent_id") val parentId: String?,
-    @ColumnInfo(name = "swipe_group_id") val swipeGroupId: String?,
+    @ColumnInfo(name = "slot_id") val slotId: String,
+    @ColumnInfo(name = "slot_order") val slotOrder: Long,
     @ColumnInfo(name = "version_index") val versionIndex: Int,
     @ColumnInfo(name = "is_selected") val isSelected: Boolean,
     @ColumnInfo(name = "created_at") val createdAt: Long,
+)
+
+data class SlotOrderRow(
+    @ColumnInfo(name = "slot_id") val slotId: String,
+    @ColumnInfo(name = "slot_order") val slotOrder: Long,
 )
 
 data class MessageHistoryRow(

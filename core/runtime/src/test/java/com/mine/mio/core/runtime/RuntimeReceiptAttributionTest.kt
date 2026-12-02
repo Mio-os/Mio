@@ -23,6 +23,7 @@ import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
 
@@ -77,7 +78,7 @@ class RuntimeReceiptAttributionTest {
         assertEquals(MessageSource.SUBAGENT, receipt.source)
         assertEquals(parts(report), receipt.parts)
         assertEquals(listOf(null, null, ReceiptPlacement.SAME_RUN, null), rows.map { it.receiptPlacement })
-        assertEquals(listOf(null, user.id, first.id, receipt.id), rows.map { it.parentId })
+        assertTrue(rows.zipWithNext().all { (a, b) -> a.slotOrder < b.slotOrder })
         assertEquals(last.id, run.resultMessageId)
     }
 
@@ -120,7 +121,7 @@ class RuntimeReceiptAttributionTest {
         assertEquals(MessageSource.SUBAGENT, receipt.source)
         assertEquals(parts(report), receipt.parts)
         assertEquals(listOf(null, null, ReceiptPlacement.NEW_RUN, null), rows.map { it.receiptPlacement })
-        assertEquals(listOf(null, user.id, first.id, receipt.id), rows.map { it.parentId })
+        assertTrue(rows.zipWithNext().all { (a, b) -> a.slotOrder < b.slotOrder })
         assertEquals(first.id, parent.resultMessageId)
         assertEquals(last.id, next.resultMessageId)
     }

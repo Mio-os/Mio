@@ -8,7 +8,7 @@ import com.mine.mio.core.model.ReceiptPlacement
 import com.mine.mio.core.model.SessionTimeline
 import com.mine.mio.core.model.TokenUsage
 
-// 消息树仓库：会话下的 ChatGPT 式分叉消息树（版本组 + 左右切换），供聊天链路读写消息。
+// 消息仓库：会话下的自由组合式线性槽位列表（每槽位多版本独立切换），供聊天链路读写消息。
 interface MessageRepository {
     // 某会话的时间线 + 版本图，单次往返单一快照，供聊天页渲染
     suspend fun getTimeline(sessionId: String): SessionTimeline
@@ -18,19 +18,18 @@ interface MessageRepository {
     // 会话内是否已有任何消息（开场白播种前的空判定）
     suspend fun hasAnyMessage(sessionId: String): Boolean
 
-    // 追加用户消息（新轮）：parentId 挂前一轮选中版本行，parts 全量落库；source 标记消息来源（UI 发送 = USER）
+    // 追加用户消息（新槽位）：幂等 upsert（重试复用原槽位），parts 全量落库；source 标记消息来源（UI 发送 = USER）
     suspend fun appendUser(
         sessionId: String,
         id: String,
         parts: List<ChatMessagePart>,
-        parentId: String?,
         source: String = MessageSource.USER,
     ): ChatMessage
 
     // 一批回执全部落入消息链后统一记录交付边界；跨 run 重试使用原行 ID 更新归属。
     suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?)
 
-    // 播种开场白：仅全新会话创建时调用，texts 组成根部版本组，返回选中版本行供后续消息挂靠
+    // 播种开场白：仅全新会话创建时调用，texts 组成首个槽位的多版本，返回选中版本行
     suspend fun seedGreeting(
         sessionId: String,
         groupId: String,
@@ -39,11 +38,10 @@ interface MessageRepository {
         createdAt: Long,
     ): ChatMessage
 
-    // 追加助手回复（新轮）：parts 全量落库，usage/stats 供统计行
+    // 追加助手回复（新槽位，若已由中途检查点创建则复用原槽位）：parts 落库，usage/stats 供统计行
     suspend fun appendAssistant(
         sessionId: String,
         id: String,
-        parentId: String,
         parts: List<ChatMessagePart>,
         modelId: String?,
         usage: TokenUsage? = null,
@@ -53,20 +51,22 @@ interface MessageRepository {
         finishedAt: Long? = null,
     ): ChatMessage
 
-    // 长耗时工具调用中途定期落库：幂等 upsert（标记 interrupted=true、无完成时间），不计用量、不发完成通知。
+    // 工具闭合边界增量检查点落库：幂等 upsert（标记 interrupted=true、无完成时间），不计用量、不发完成通知。
+    // appendFromIndex > 0 且前缀未变时只增量插入新增分片；regenerateTargetId 非空时落入目标槽位。
     suspend fun persistAssistantCheckpoint(
         sessionId: String,
         id: String,
-        parentId: String,
         parts: List<ChatMessagePart>,
         modelId: String?,
         usage: TokenUsage? = null,
         lastUsage: TokenUsage? = null,
         stats: GenerationStats? = null,
         createdAt: Long = System.currentTimeMillis(),
+        appendFromIndex: Int = 0,
+        regenerateTargetId: String? = null,
     ) = Unit
 
-    // 重生成：给该轮新增一个版本并置为选中
+    // 重生成：给该槽位新增一个版本并置为选中，不动下游槽位
     suspend fun regenerate(
         existingId: String,
         id: String,
@@ -79,7 +79,7 @@ interface MessageRepository {
         finishedAt: Long? = null,
     ): ChatMessage
 
-    // 插入上下文压缩摘要行并架链：折叠区间后续消息改挂到摘要下；有门卫校验，不满足即抛异常
+    // 插入上下文压缩摘要行：插在折叠区间末条与下一槽位之间（中点槽序）；有门卫校验，不满足即抛异常
     suspend fun insertSummary(
         sessionId: String,
         id: String,
@@ -89,7 +89,7 @@ interface MessageRepository {
         modelId: String?,
     ): ChatMessage
 
-    // 展开摘要：摘掉摘要行并恢复折叠前链形；不可用 delete 代替（会级联删掉下游整段）
+    // 展开摘要：仅移除摘要行本身，恢复折叠前完整上下文
     suspend fun unfoldSummary(summaryId: String)
 
     suspend fun publishAutomationResult(sessionId: String, output: List<ChatMessagePart>): Boolean = false
@@ -105,21 +105,21 @@ interface MessageRepository {
         sessionId: String, replyId: String, taskId: String, output: List<ChatMessagePart>,
     ): Boolean = false
 
-    // 同组全部版本（左右切换时遍历）
+    // 同槽位全部版本（左右切换时遍历）
     suspend fun versionsOf(messageId: String): List<ChatMessage>
 
     suspend fun messageVersion(id: String): ChatMessage? = versionsOf(id).firstOrNull { it.id == id }
 
-    // 左右切换：把该版本置为当前选中
+    // 左右切换：把该版本置为当前槽位选中，不动下游槽位
     suspend fun selectVersion(messageId: String)
 
-    // 删一条消息，级联删其子树
+    // 删当前版本：同槽位仍有其他版本则自动切到相邻版本；若为最后一条则删掉本槽位，不级联下游
     suspend fun delete(messageId: String)
 
-    // 编辑消息：parts 作为同轮新版本追加并置为选中，原版本及子树保留
+    // 编辑消息：parts 作为同槽位新版本追加并置为选中，原版本及下游槽位保留
     suspend fun editMessage(messageId: String, parts: List<ChatMessagePart>): ChatMessage
 
-    // 截断：删除该消息下整棵子树，保留该消息本身与之前；用于用户消息重试
+    // 截断：删除槽序严格大于该消息的所有下游槽位，保留本槽位及之前；用于用户消息重试
     suspend fun resetAfter(messageId: String)
 
     // 附件引用守卫：该本地路径是否仍被任何消息分片引用（图片/文件两类）。

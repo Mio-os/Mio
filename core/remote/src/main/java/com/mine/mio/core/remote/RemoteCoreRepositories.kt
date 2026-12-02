@@ -382,13 +382,12 @@ internal class RemoteMessageRepository(
         sessionId: String,
         id: String,
         parts: List<ChatMessagePart>,
-        parentId: String?,
         source: String,
-    ): ChatMessage = client.post("/sessions/${enc(sessionId)}/messages/user", AppendUserDto(id, parts, parentId, source))
+    ): ChatMessage = client.post("/sessions/${enc(sessionId)}/messages/user", AppendUserDto(id, parts, source))
     override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?) = Unit
     override suspend fun seedGreeting(sessionId: String, groupId: String, texts: List<String>, selectedIndex: Int, createdAt: Long): ChatMessage =
         throw UnsupportedOperationException("Remote greeting seeding is server-owned")
-    override suspend fun appendAssistant(sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage =
+    override suspend fun appendAssistant(sessionId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage =
         throw UnsupportedOperationException("Remote assistant persistence is server-owned")
     override suspend fun regenerate(existingId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?): ChatMessage =
         throw UnsupportedOperationException("Remote regenerate persistence is server-owned")

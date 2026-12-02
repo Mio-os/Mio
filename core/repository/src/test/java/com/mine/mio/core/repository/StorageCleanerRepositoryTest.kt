@@ -189,6 +189,8 @@ class StorageCleanerRepositoryTest {
         override suspend fun insertAll(parts: List<com.mine.mio.core.database.entity.MessagePartEntity>) = Unit
         override suspend fun deleteByMessage(messageId: String) = Unit
         override suspend fun deleteReceiptPlacements(ids: List<String>) = Unit
+        override suspend fun deleteContextBudget(messageId: String) = Unit
+        override suspend fun countContentParts(messageId: String) = 0
         override suspend fun loadUsageAggRows() = emptyList<com.mine.mio.core.database.dao.PartUsageAggRow>()
         override suspend fun loadFilePathRows(types: List<String>) = emptyList<com.mine.mio.core.database.dao.PartFilePathRow>()
         override fun observeImageReferences() = flowOf(emptyList<com.mine.mio.core.database.dao.ImageReferenceRow>())

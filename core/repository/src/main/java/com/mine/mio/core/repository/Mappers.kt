@@ -165,8 +165,8 @@ internal fun MessageEntity.toDomain(
     role = roleColumnToChatRole(role, id),
     parts = if (parts.isNotEmpty()) parts
     else buildList { if (content.isNotBlank()) add(ChatMessagePart.Text(content)) },
-    parentId = parentId,
-    swipeGroupId = swipeGroupId,
+    slotId = slotId,
+    slotOrder = slotOrder,
     versionIndex = versionIndex,
     isSelected = isSelected,
     modelId = modelId,

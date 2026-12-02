@@ -1,37 +1,40 @@
 package com.mine.mio.core.repository
 
 import com.mine.mio.core.database.dao.MessageDao
-import com.mine.mio.core.database.dao.MessagePathRow
 import com.mine.mio.core.database.dao.MessagePartDao
+import com.mine.mio.core.database.dao.MessagePathRow
 import com.mine.mio.core.database.dao.PartFilePathRow
 import com.mine.mio.core.database.dao.PartSearchRow
 import com.mine.mio.core.database.dao.PartUsageAggRow
+import com.mine.mio.core.database.dao.SlotOrderRow
 import com.mine.mio.core.database.entity.MessageEntity
 import com.mine.mio.core.database.entity.MessagePartEntity
 import com.mine.mio.core.domain.repository.AttachmentRepository
 
 private fun MessageEntity.pathRow() =
-    MessagePathRow(id, parentId, swipeGroupId, versionIndex, isSelected, createdAt)
+    MessagePathRow(id, slotId, slotOrder, versionIndex, isSelected, createdAt)
 
-// 仓储测试脚手架：内存版 DAO + 事务直通，让纯 JVM 单测驱动真实 MessageRepositoryImpl；
-// 假 DAO 忠实复刻 SQLite 危险行为（deleteById 按 parent_id 级联删），不许为测试好过而阉割
+// 仓储测试脚手架：内存版 DAO + 事务直通，镜像真 SQLite 线性槽位 DAO 语义（单行删除无级联、按槽序截断）。
 internal class FakeMessageDao(initial: List<MessageEntity> = emptyList()) : MessageDao {
 
     val rows: MutableList<MessageEntity> = initial.toMutableList()
 
-    // 按 parent_id 递归收集整棵子树（= onDelete = CASCADE 的语义）
-    private fun collectSubtree(id: String, acc: MutableSet<String>) {
-        if (!acc.add(id)) return
-        rows.filter { it.parentId == id }.forEach { collectSubtree(it.id, acc) }
-    }
-
     override suspend fun getBySession(sessionId: String): List<MessageEntity> =
-        rows.filter { it.sessionId == sessionId }.sortedBy { it.createdAt }
+        rows.filter { it.sessionId == sessionId }
+            .sortedWith(compareBy<MessageEntity>({ it.slotOrder }, { it.versionIndex }, { it.createdAt }))
 
-    override fun observeHistory(sessionId: String) = kotlinx.coroutines.flow.flowOf(rows.filter { it.sessionId == sessionId }.map {
-        com.mine.mio.core.database.dao.MessageHistoryRow(it.id, it.role, it.createdAt, it.finishedAt, it.content.take(100),
-            it.promptTokens, it.completionTokens, it.statsRequestCount, it.statsModelTimeMs, it.statsToolTimeMs, it.statsTtftSumMs, it.statsTtftCount)
-    })
+    override fun observeHistory(sessionId: String) = kotlinx.coroutines.flow.flowOf(
+        rows.filter { it.sessionId == sessionId }
+            .sortedWith(compareBy<MessageEntity>({ it.slotOrder }, { it.versionIndex }, { it.createdAt }))
+            .map {
+                com.mine.mio.core.database.dao.MessageHistoryRow(
+                    it.id, it.role, it.createdAt, it.finishedAt, it.content.take(100),
+                    it.promptTokens, it.completionTokens, it.statsRequestCount,
+                    it.statsModelTimeMs, it.statsToolTimeMs, it.statsTtftSumMs, it.statsTtftCount,
+                )
+            },
+    )
+
     override suspend fun getPath(sessionId: String) = getBySession(sessionId).map { it.pathRow() }
     override suspend fun getByIds(ids: List<String>) = rows.filter { it.id in ids }
 
@@ -40,28 +43,37 @@ internal class FakeMessageDao(initial: List<MessageEntity> = emptyList()) : Mess
 
     override suspend fun getById(id: String): MessageEntity? = rows.firstOrNull { it.id == id }
 
-    override suspend fun getSelectedOfGroup(groupId: String): MessageEntity? =
-        rows.firstOrNull { (it.swipeGroupId ?: it.id) == groupId && it.isSelected }
+    override suspend fun getSelectedOfSlot(slotId: String): MessageEntity? =
+        rows.firstOrNull { it.slotId == slotId && it.isSelected }
 
-    override suspend fun getVersionsOfGroup(groupId: String): List<MessageEntity> =
-        rows.filter { (it.swipeGroupId ?: it.id) == groupId }.sortedBy { it.versionIndex }
+    override suspend fun getVersionsOfSlot(slotId: String): List<MessageEntity> =
+        rows.filter { it.slotId == slotId }.sortedBy { it.versionIndex }
 
-    override suspend fun getChildren(parentId: String): List<MessageEntity> =
-        rows.filter { it.parentId == parentId }.sortedBy { it.createdAt }
+    override suspend fun maxSlotOrder(sessionId: String): Long? =
+        rows.filter { it.sessionId == sessionId }.maxOfOrNull { it.slotOrder }
 
-    override suspend fun clearSelectedOfGroup(groupId: String) {
-        rows.replaceAll { if ((it.swipeGroupId ?: it.id) == groupId) it.copy(isSelected = false) else it }
+    override suspend fun minSlotOrderAfter(sessionId: String, afterOrder: Long): Long? =
+        rows.filter { it.sessionId == sessionId && it.slotOrder > afterOrder }.minOfOrNull { it.slotOrder }
+
+    override suspend fun getSlotOrders(sessionId: String): List<SlotOrderRow> =
+        rows.filter { it.sessionId == sessionId }
+            .groupBy { it.slotId }
+            .map { (slotId, items) -> SlotOrderRow(slotId, items.minOf { it.slotOrder }) }
+            .sortedBy { it.slotOrder }
+
+    override suspend fun updateSlotOrder(sessionId: String, slotId: String, newOrder: Long) {
+        rows.replaceAll {
+            if (it.sessionId == sessionId && it.slotId == slotId) it.copy(slotOrder = newOrder) else it
+        }
+    }
+
+    override suspend fun clearSelectedOfSlot(slotId: String) {
+        rows.replaceAll { if (it.slotId == slotId) it.copy(isSelected = false) else it }
     }
 
     override suspend fun select(id: String) {
         val i = rows.indexOfFirst { it.id == id }
         if (i >= 0) rows[i] = rows[i].copy(isSelected = true)
-    }
-
-    override suspend fun reparentChildren(oldParentId: String, newParentId: String, excludeId: String) {
-        // 镜像真 SQLite 的 parent_id 外键即时校验：改挂目标不存在 = 当场炸
-        check(rows.any { it.id == newParentId }) { "FOREIGN KEY: 改挂目标不存在（$newParentId）——先插行、再改挂" }
-        rows.replaceAll { if (it.parentId == oldParentId && it.id != excludeId) it.copy(parentId = newParentId) else it }
     }
 
     override suspend fun insertAll(messages: List<MessageEntity>) {
@@ -74,16 +86,22 @@ internal class FakeMessageDao(initial: List<MessageEntity> = emptyList()) : Mess
     }
 
     override suspend fun deleteById(id: String) {
-        val doomed = HashSet<String>()
-        collectSubtree(id, doomed)
-        rows.removeAll { it.id in doomed }
+        rows.removeAll { it.id == id }
+    }
+
+    override suspend fun deleteAfterSlotOrder(sessionId: String, afterOrder: Long) {
+        rows.removeAll { it.sessionId == sessionId && it.slotOrder > afterOrder }
     }
 }
 
-// 内存版 MessagePartDao：只实现压缩路径用到的方法；getBySession 靠 messages 代查「消息 → 会话」映射
+// 内存版 MessagePartDao：镜像增删与增量分片计数
 internal class FakeMessagePartDao(private val messages: FakeMessageDao) : MessagePartDao {
 
     val parts: MutableList<MessagePartEntity> = mutableListOf()
+    var deleteByMessageCount: Int = 0
+        private set
+    var insertCalls: MutableList<List<MessagePartEntity>> = mutableListOf()
+        private set
 
     override suspend fun getByMessage(messageId: String): List<MessagePartEntity> =
         parts.filter { it.messageId == messageId }.sortedBy { it.index }
@@ -108,10 +126,15 @@ internal class FakeMessagePartDao(private val messages: FakeMessageDao) : Messag
         }
 
     override suspend fun insertAll(parts: List<MessagePartEntity>) {
-        this.parts.addAll(parts)
+        insertCalls += parts
+        for (p in parts) {
+            this.parts.removeAll { it.id == p.id }
+            this.parts.add(p)
+        }
     }
 
     override suspend fun deleteByMessage(messageId: String) {
+        deleteByMessageCount++
         parts.removeAll { it.messageId == messageId }
     }
 
@@ -119,28 +142,35 @@ internal class FakeMessagePartDao(private val messages: FakeMessageDao) : Messag
         parts.removeAll { it.type == MessagePartEntity.RECEIPT_PLACEMENT && it.messageId in ids }
     }
 
+    override suspend fun deleteContextBudget(messageId: String) {
+        parts.removeAll { it.messageId == messageId && it.type == MessagePartEntity.CONTEXT_BUDGET }
+    }
+
+    override suspend fun countContentParts(messageId: String): Int =
+        parts.count { it.messageId == messageId && it.index >= 0 }
+
     override suspend fun loadUsageAggRows(): List<PartUsageAggRow> =
-        error("数据详情占用不属树形态测试的范围")
+        error("数据详情占用不属当前测试范围")
 
     override suspend fun loadFilePathRows(types: List<String>): List<PartFilePathRow> =
-        error("数据详情占用不属树形态测试的范围")
+        error("数据详情占用不属当前测试范围")
 
     override suspend fun loadImageSessionReferences() = emptyList<com.mine.mio.core.database.dao.ImageSessionReferenceRow>()
-    override fun observeImageReferences() = error("图库不属树形态测试的范围")
+    override fun observeImageReferences() = error("图库不属当前测试范围")
     override suspend fun firstImageMessageTime(reference: String): Long? =
-        error("图库不属树形态测试的范围")
+        error("图库不属当前测试范围")
 
     override suspend fun loadAllAttachmentPaths(types: List<String>): List<String> =
-        error("附件差集清扫不属树形态测试的范围")
+        error("附件差集清扫不属当前测试范围")
 
     override suspend fun isAttachmentReferenced(types: List<String>, path: String): Boolean =
-        error("附件引用守卫不属树形态测试的范围")
+        error("附件引用守卫不属当前测试范围")
 
     override suspend fun searchContent(pattern: String, sessionId: String?, limit: Int): List<PartSearchRow> =
-        error("会话检索不属树形态测试的范围")
+        error("会话检索不属当前测试范围")
 }
 
-// 附件仓库空实现：压缩的插入/展开不碰附件（真实现要 androidContext()，纯 JVM 构造不出来）
+// 附件仓库空实现：纯 JVM 构造不依赖 androidContext()
 internal class StubAttachmentRepository : AttachmentRepository {
     override suspend fun sweepOrphans(keepYoungerThanMs: Long): Int = 0
 }

@@ -310,7 +310,7 @@ private fun Route.installSessionAndMessageRoutes(services: MioServerServices, ev
         post("/{id}/messages/user") {
             val id = call.requirePathParam("id") ?: return@post
             val body = call.receive<AppendUserDto>()
-            val msg = services.messages.appendUser(id, body.id, body.parts, body.parentId, body.source)
+            val msg = services.messages.appendUser(id, body.id, body.parts, body.source)
             eventBus.invalidate(InvalidateScopes.MESSAGES, id)
             call.respond(HttpStatusCode.Created, msg)
         }

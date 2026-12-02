@@ -62,7 +62,7 @@ internal suspend fun readTimelineWindow(
             val parts = StoredMessageParts(windowParts, ids.size)
             val versions = ids.associateWith { id ->
                 val row = rowsById.getValue(id)
-                groups.getValue(row.swipeGroupId ?: row.id).sortedBy { it.versionIndex }.map { it.id }
+                groups.getValue(row.slotId).sortedBy { it.versionIndex }.map { it.id }
             }
             SessionTimeline(ids.map { parts.read(rowsById.getValue(it)) }, versions)
         }
@@ -74,16 +74,11 @@ private fun resolveAnchor(path: List<MessagePathRow>, rows: List<MessagePathRow>
     if (id == null) return -1
     val exact = path.indexOfFirst { it.id == id }
     if (exact >= 0) return exact
-    val byId = rows.associateBy { it.id }
-    val selectedGroups = path.withIndex().associate { (i, row) -> (row.swipeGroupId ?: row.id) to i }
-    val visited = mutableSetOf<String>()
-    var old = byId[id]
-    while (old != null && visited.add(old.id)) {
-        val row = old
-        selectedGroups[row.swipeGroupId ?: row.id]?.let { return it }
-        old = byId[row.parentId]
-    }
-    return -1
+    val old = rows.firstOrNull { it.id == id } ?: return -1
+    val sameSlot = path.indexOfFirst { it.slotId == old.slotId }
+    if (sameSlot >= 0) return sameSlot
+    val prev = path.indexOfLast { it.slotOrder <= old.slotOrder }
+    return if (prev >= 0) prev else if (path.isNotEmpty()) 0 else -1
 }
 
 private fun candidateRange(

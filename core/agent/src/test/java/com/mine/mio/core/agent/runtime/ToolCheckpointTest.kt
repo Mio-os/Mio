@@ -43,10 +43,15 @@ class ToolCheckpointTest {
         ): ToolResultContent = ToolResultContent("ok:$name")
     }
 
+    private data class SavedCheckpoint(
+        val parts: List<ChatMessagePart>,
+        val appendFromIndex: Int,
+        val stats: GenerationStats?,
+    )
+
     @Test
-    fun `triggers checkpoint after interval and swallows checkpoint failure`() = runTest {
-        var clock = 1_000L
-        val saved = mutableListOf<Pair<List<ChatMessagePart>, GenerationStats?>>()
+    fun `checkpoints immediately after every tool round with incremental appendFromIndex and swallows failure`() = runTest {
+        val saved = mutableListOf<SavedCheckpoint>()
         var failNext = false
         val parts = mutableListOf<ChatMessagePart>()
         val ports = ChatAgentPorts(
@@ -63,32 +68,37 @@ class ToolCheckpointTest {
             onFirstToken = {},
             onRoundAwaiting = {},
             persist = { _, _, _, _, _, _, _ -> },
-            startedAt = clock,
-            onCheckpoint = { p, _, _, _, st, _ ->
+            startedAt = 1_000L,
+            onCheckpoint = { p, appendFrom, _, _, _, st, _ ->
                 if (failNext) error("simulated disk error")
-                saved += p to st
+                saved += SavedCheckpoint(p, appendFrom, st)
             },
-            checkpointIntervalMs = 30_000L,
-            nowMs = { clock },
         )
 
-        // 未满 30 秒：不触发检查点
-        clock = 20_000L
+        // 第 1 轮工具结束：立刻落库（首次 appendFromIndex = 0，标记 interrupted=true）
         ports.executeTools(1, listOf(ToolCall("c1", "echo", buildJsonObject {})))
-        assertEquals(0, saved.size)
-
-        // 满 30 秒：触发一次检查点，标记 interrupted=true
-        clock = 31_000L
-        ports.executeTools(2, listOf(ToolCall("c2", "echo", buildJsonObject {})))
         assertEquals(1, saved.size)
-        assertTrue(saved[0].second?.interrupted == true)
-        assertEquals(2, saved[0].first.filterIsInstance<ChatMessagePart.Tool>().size)
+        assertEquals(0, saved[0].appendFromIndex)
+        assertEquals(1, saved[0].parts.filterIsInstance<ChatMessagePart.Tool>().size)
+        assertTrue(saved[0].stats?.interrupted == true)
 
-        // 再次满 30 秒但落库抛错：不中断本轮工具执行
-        clock = 62_000L
+        // 第 2 轮工具结束：立刻增量落库（前缀一致 → appendFromIndex = 1）
+        ports.executeTools(2, listOf(ToolCall("c2", "echo", buildJsonObject {})))
+        assertEquals(2, saved.size)
+        assertEquals(1, saved[1].appendFromIndex)
+        assertEquals(2, saved[1].parts.filterIsInstance<ChatMessagePart.Tool>().size)
+
+        // 第 3 轮工具落库抛错：不中断本轮工具执行，也不推进已落库基线
         failNext = true
         val res = ports.executeTools(3, listOf(ToolCall("c3", "echo", buildJsonObject {})))
         assertEquals(1, res.outcomes.size)
-        assertEquals(1, saved.size)
+        assertEquals(2, saved.size)
+
+        // 第 4 轮工具恢复成功：appendFromIndex 仍接在上一次成功的基线（2）上
+        failNext = false
+        ports.executeTools(4, listOf(ToolCall("c4", "echo", buildJsonObject {})))
+        assertEquals(3, saved.size)
+        assertEquals(2, saved[2].appendFromIndex)
+        assertEquals(4, saved[2].parts.filterIsInstance<ChatMessagePart.Tool>().size)
     }
 }

@@ -2,31 +2,20 @@ package com.mine.mio.core.repository
 
 import com.mine.mio.core.database.entity.MessageEntity
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// flattenTimeline 单测（ChatGPT 式分叉树语义）：孩子挂当前选中版本行，切版本 = 切整棵下游子树
+// flattenTimeline 单测（自由组合式线性槽位语义）：
+// 按 slot_id 分槽，槽间按 slot_order 升序排布，每槽独立切换版本，互不影响下游槽位。
 class TimelineFlattenTest {
 
     private fun msg(
         id: String,
-        parent: String? = null,
-        group: String? = id,
+        slotId: String = id,
+        slotOrder: Long? = null,
         version: Int = 0,
         selected: Boolean = true,
-        createdAt: Long = 0L,
-    ) = MessageEntity(
-        id = id,
-        sessionId = "s1",
-        role = "User",
-        parentId = parent,
-        swipeGroupId = group,
-        versionIndex = version,
-        isSelected = selected,
-        content = id,
-        modelId = null,
-        createdAt = createdAt,
-    )
+        createdAt: Long = 1L,
+    ) = testMsg(id, slotId = slotId, slotOrder = slotOrder, version = version, selected = selected, createdAt = createdAt)
 
     private fun ids(rows: List<MessageEntity>) = flattenTimeline(rows).map { it.id }
 
@@ -36,135 +25,66 @@ class TimelineFlattenTest {
     }
 
     @Test
-    fun `线性链完整可见`() {
+    fun `线性槽位按 slotOrder 完整可见`() {
         val rows = listOf(
-            msg("g", createdAt = 1),
-            msg("u1", parent = "g", createdAt = 2),
-            msg("a1", parent = "u1", createdAt = 3),
-            msg("u2", parent = "a1", createdAt = 4),
+            msg("u2", slotOrder = 40_000L, createdAt = 4),
+            msg("g", slotOrder = 10_000L, createdAt = 1),
+            msg("a1", slotOrder = 30_000L, createdAt = 3),
+            msg("u1", slotOrder = 20_000L, createdAt = 2),
         )
         assertEquals(listOf("g", "u1", "a1", "u2"), ids(rows))
     }
 
     @Test
-    fun `编辑开新分支_新版本无孩子_旧下游隐藏`() {
-        // 用户消息编辑后：v0 失选、v1（u_edit）选中；旧回复 a1 仍挂 v0 行下
-        val rows = listOf(
-            msg("u", group = "u", version = 0, selected = false, createdAt = 1),
-            msg("u_edit", group = "u", version = 1, selected = true, createdAt = 2),
-            msg("a1", parent = "u", createdAt = 3),
-        )
-        assertEquals(listOf("u_edit"), ids(rows))
-    }
-
-    @Test
-    fun `切回旧版本_旧子树恢复可见`() {
-        val rows = listOf(
-            msg("u", group = "u", version = 0, selected = true, createdAt = 1),
-            msg("u_edit", group = "u", version = 1, selected = false, createdAt = 2),
-            msg("a1", parent = "u", createdAt = 3),
-        )
-        assertEquals(listOf("u", "a1"), ids(rows))
-    }
-
-    @Test
-    fun `左右切换拼接_两版本各挂各的下游`() {
-        // 用户消息 2 版本：v0「你好」→ a_old；v1「我不好」→ a_new（编辑后重生成的新分支）
+    fun `自由组合_切换上游槽位版本不影响下游任何槽位`() {
         val base = listOf(
-            msg("u", group = "u", version = 0, selected = false, createdAt = 1),
-            msg("u_e", group = "u", version = 1, selected = true, createdAt = 2),
-            msg("a_old", parent = "u", createdAt = 3),
-            msg("a_new", parent = "u_e", createdAt = 4),
+            msg("u1", slotId = "s_u1", slotOrder = 10_000L, version = 0, selected = true, createdAt = 1),
+            msg("a1_v0", slotId = "s_a1", slotOrder = 20_000L, version = 0, selected = true, createdAt = 2),
+            msg("a1_v1", slotId = "s_a1", slotOrder = 20_000L, version = 1, selected = false, createdAt = 3),
+            msg("u2", slotId = "s_u2", slotOrder = 30_000L, version = 0, selected = true, createdAt = 4),
+            msg("a2_v0", slotId = "s_a2", slotOrder = 40_000L, version = 0, selected = false, createdAt = 5),
+            msg("a2_v1", slotId = "s_a2", slotOrder = 40_000L, version = 1, selected = true, createdAt = 6),
         )
-        // 选中 v1 → 拼 v1 的下游
-        assertEquals(listOf("u_e", "a_new"), ids(base))
-        // 切回 v0 → 拼 v0 的下游
-        val v0Selected = base.map {
+        assertEquals(listOf("u1", "a1_v0", "u2", "a2_v1"), ids(base))
+
+        // 切换槽位 s_a1 到 v1：下游 u2 / a2_v1 原封不动保留
+        val switched = base.map {
             when (it.id) {
-                "u" -> it.copy(isSelected = true)
-                "u_e" -> it.copy(isSelected = false)
+                "a1_v0" -> it.copy(isSelected = false)
+                "a1_v1" -> it.copy(isSelected = true)
                 else -> it
             }
         }
-        assertEquals(listOf("u", "a_old"), ids(v0Selected))
+        assertEquals(listOf("u1", "a1_v1", "u2", "a2_v1"), ids(switched))
     }
 
     @Test
-    fun `下游延续跨版本_选中版本决定后续整条链`() {
-        // v1 分支下继续聊了两轮；切回 v0 只见 v0 的一轮
+    fun `编辑用户消息新增版本_下游槽位保持可见`() {
         val rows = listOf(
-            msg("u", group = "u", version = 0, selected = true, createdAt = 1),
-            msg("u_e", group = "u", version = 1, selected = false, createdAt = 2),
-            msg("a_old", parent = "u", createdAt = 3),
-            msg("a_new", parent = "u_e", createdAt = 4),
-            msg("u2", parent = "a_new", createdAt = 5),
-            msg("a2", parent = "u2", createdAt = 6),
+            msg("u", slotId = "u", slotOrder = 10_000L, version = 0, selected = false, createdAt = 1),
+            msg("u_edit", slotId = "u", slotOrder = 10_000L, version = 1, selected = true, createdAt = 2),
+            msg("a1", slotId = "a1", slotOrder = 20_000L, createdAt = 3),
         )
-        assertEquals(listOf("u", "a_old"), ids(rows))
-        val v1Selected = rows.map {
-            when (it.id) {
-                "u" -> it.copy(isSelected = false)
-                "u_e" -> it.copy(isSelected = true)
-                else -> it
-            }
-        }
-        assertEquals(listOf("u_e", "a_new", "u2", "a2"), ids(v1Selected))
+        assertEquals(listOf("u_edit", "a1"), ids(rows))
     }
 
     @Test
-    fun `助手重生成切到新版本_下游随分支隐藏`() {
-        // 助手组 2 版本共父 u；对话曾在 v0 下延续（u2），切到 v1 → v1 下游为空
+    fun `首槽选中非v0_时间线从选中版本起`() {
         val rows = listOf(
-            msg("u", createdAt = 1),
-            msg("a", group = "a", version = 0, selected = false, parent = "u", createdAt = 2),
-            msg("a_r1", group = "a", version = 1, selected = true, parent = "u", createdAt = 3),
-            msg("u2", parent = "a", createdAt = 4),
-        )
-        assertEquals(listOf("u", "a_r1"), ids(rows))
-    }
-
-    @Test
-    fun `根组选中非v0_遍历从选中版本起`() {
-        // 开场白组（parent 全 null）v1 选中；首条用户消息挂 v1 行下
-        val rows = listOf(
-            msg("g", group = "g", version = 0, selected = false, createdAt = 1),
-            msg("g_v1", group = "g", version = 1, selected = true, createdAt = 2),
-            msg("u1", parent = "g_v1", createdAt = 3),
+            msg("g", slotId = "g", slotOrder = 10_000L, version = 0, selected = false, createdAt = 1),
+            msg("g_v1", slotId = "g", slotOrder = 10_000L, version = 1, selected = true, createdAt = 2),
+            msg("u1", slotId = "u1", slotOrder = 20_000L, createdAt = 3),
         )
         assertEquals(listOf("g_v1", "u1"), ids(rows))
     }
 
     @Test
-    fun `同版本多孩子取最早一支`() {
+    fun `槽内无选中行_回退最小版本下标`() {
         val rows = listOf(
-            msg("u", createdAt = 1),
-            msg("a_late", parent = "u", createdAt = 3),
-            msg("a_early", parent = "u", createdAt = 2),
-        )
-        assertEquals(listOf("u", "a_early"), ids(rows))
-    }
-
-    @Test
-    fun `组内无选中行_回退最小版本下标`() {
-        val rows = listOf(
-            msg("u", group = "u", version = 0, selected = false, createdAt = 1),
-            msg("u_e", group = "u", version = 1, selected = false, createdAt = 2),
-            msg("a1", parent = "u", createdAt = 3),
+            msg("u", slotId = "u", slotOrder = 10_000L, version = 0, selected = false, createdAt = 1),
+            msg("u_e", slotId = "u", slotOrder = 10_000L, version = 1, selected = false, createdAt = 2),
+            msg("a1", slotId = "a1", slotOrder = 20_000L, createdAt = 3),
         )
         assertEquals(listOf("u", "a1"), ids(rows))
-    }
-
-    @Test
-    fun `环状坏数据_visited兜底终止不无限循环`() {
-        // 人为坏数据成环：c1 的孩子 r_x 属根组 r（组代表解析回 r）→ r → c1 → r…
-        // visited 兜底必须让遍历终止，输出规模不超行数
-        val rows = listOf(
-            msg("r", createdAt = 1),
-            msg("c1", parent = "r", createdAt = 2),
-            msg("r_x", parent = "c1", group = "r", version = 1, selected = false, createdAt = 3),
-        )
-        val result = ids(rows)
-        assertTrue(result.size <= rows.size)
-        assertEquals("r", result.first())
     }
 }

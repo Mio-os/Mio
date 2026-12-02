@@ -88,6 +88,30 @@ internal suspend fun MessagePartDao.persistParts(
     if (rows.isNotEmpty()) insertAll(rows)
 }
 
+// 增量分片落库：只插入 [fromIndex .. parts.lastIndex] 的新增分片，并刷新 CONTEXT_BUDGET 行，不碰更早分片。
+internal suspend fun MessagePartDao.appendParts(
+    messageId: String,
+    parts: List<ChatMessagePart>,
+    fromIndex: Int,
+    contextBudget: ReplyContextBudget? = null,
+) {
+    val rows = ArrayList<MessagePartEntity>((parts.size - fromIndex).coerceAtLeast(0) + 1)
+    for (i in fromIndex until parts.size) {
+        rows += parts[i].toPartEntity("${messageId}_p$i", messageId, i)
+    }
+    deleteContextBudget(messageId)
+    if (contextBudget != null) {
+        rows += MessagePartEntity(
+            "${messageId}_budget",
+            messageId,
+            MessagePartEntity.CONTEXT_BUDGET,
+            -2,
+            Json.encodeToString(contextBudget),
+        )
+    }
+    if (rows.isNotEmpty()) insertAll(rows)
+}
+
 internal suspend fun MessagePartDao.writeReceiptPlacements(ids: List<String>, placement: ReceiptPlacement?) {
     for (batch in ids.chunked(ChainPager.PAGE_SIZE)) {
         deleteReceiptPlacements(batch)

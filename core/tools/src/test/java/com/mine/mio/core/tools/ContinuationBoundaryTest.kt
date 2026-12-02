@@ -139,8 +139,7 @@ class ContinuationBoundaryTest {
             val (old, current) = f.callContexts
             assertNotEquals(old.replyId, current.replyId)
             assertEquals("current-config", current.workspaceConfig?.knowledgeBaseId)
-            assertEquals(f.rows.last { it.role == ChatRole.User }.id,
-                f.rows.last { it.role == ChatRole.Assistant }.parentId)
+            assertTrue(f.rows.last { it.role == ChatRole.Assistant }.slotOrder > f.rows.last { it.role == ChatRole.User }.slotOrder)
             assertEquals(f.rows.last { it.role == ChatRole.Assistant }.id, current.replyId)
             assertNotEquals(old.context.authority?.chainId, current.context.authority?.chainId)
         }

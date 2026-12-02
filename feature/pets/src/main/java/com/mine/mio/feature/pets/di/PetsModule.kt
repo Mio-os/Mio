@@ -29,7 +29,12 @@ val petsModule = module {
     single {
         PetTasks(get(), get(), get(), get(), get<MessageRepository>()::messageVersion, get<GreetingSeeder>()::resolveGreetings)
     }
-    single { PetTaskTraceReader(get(), get(), get<MessageRepository>()::messageVersion) }
+    single {
+        val messages = get<MessageRepository>()
+        PetTaskTraceReader(get(), get(), messages::messageVersion) { sid, replyId ->
+            messages.automationBranch(sid, replyId).dropLast(1).lastOrNull { it.role == com.mine.mio.core.model.ChatRole.User }
+        }
+    }
     single { PetOverlayController() }
     single { PetConfiguration(get(), get(), get(), get(), get(), get()) }
     single { PetInteraction(get(), get(), get(), get(), get(), get()) }

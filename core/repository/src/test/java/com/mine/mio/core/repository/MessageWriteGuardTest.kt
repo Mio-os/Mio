@@ -7,11 +7,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 消息写入侧的两条守卫契约：append 同会话门卫（跨会话父 = 静默错树，必须当场炸）、
-// 版本号在事务内取 max+1（事务外计算并发下撞号）；驱动真实 MessageRepositoryImpl
+// 消息写入侧契约：单调槽序分配、幂等重投复用原槽位、版本号在事务内取 max+1、自动化支线保真。
 class MessageWriteGuardTest {
 
-    // 事务直通：纯 JVM 没有事务可开；生产走 RoomTransactionRunner
     private class DirectTransaction : TransactionRunner {
         override suspend fun <R> run(block: suspend () -> R): R = block()
     }
@@ -22,60 +20,24 @@ class MessageWriteGuardTest {
         val repo = MessageRepositoryImpl(messages, parts, StubAttachmentRepository(), {}, DirectTransaction())
     }
 
-    // 预置一条 s1 的消息（供当父节点 / 被重生成）
     private fun seed(f: Fixture, id: String, createdAt: Long): MessageEntity =
-        testMsg(id, parent = null, createdAt = createdAt).also { f.messages.rows.add(it) }
+        testMsg(id, createdAt = createdAt).also { f.messages.rows.add(it) }
 
     @Test
-    fun `appendUser 父消息属于另一会话时当场炸且零落库`() = runBlocking {
+    fun `appendUser 分配递增槽序且幂等重投复用原槽位`() = runBlocking {
         val f = Fixture()
-        seed(f, "p1", createdAt = 1) // sessionId = "s1"
+        val u1 = f.repo.appendUser("s1", "u1", listOf(ChatMessagePart.Text("hi")))
+        val u2 = f.repo.appendUser("s1", "u2", listOf(ChatMessagePart.Text("next")))
+        assertTrue(u2.slotOrder > u1.slotOrder)
 
-        val ex = runCatching {
-            f.repo.appendUser("s2", "u1", listOf(ChatMessagePart.Text("hi")), parentId = "p1")
-        }.exceptionOrNull()
-
-        assertTrue(ex is IllegalStateException, "跨会话父必须当场炸（实际 $ex）")
-        assertTrue(f.messages.rows.none { it.id == "u1" }, "守卫失败时不得落行")
+        val retried = f.repo.appendUser("s1", "u1", listOf(ChatMessagePart.Text("hi updated")))
+        assertEquals(u1.slotId, retried.slotId)
+        assertEquals(u1.slotOrder, retried.slotOrder)
+        assertEquals(listOf("u1", "u2"), f.repo.getTimeline("s1").messages.map { it.id })
     }
 
     @Test
-    fun `appendUser 父消息不存在时当场炸`() = runBlocking {
-        val f = Fixture()
-        val ex = runCatching {
-            f.repo.appendUser("s1", "u1", listOf(ChatMessagePart.Text("hi")), parentId = "ghost")
-        }.exceptionOrNull()
-        assertTrue(ex is IllegalStateException, "幽灵父必须当场炸（实际 $ex）")
-    }
-
-    @Test
-    fun `appendUser 同会话父正常落库`() = runBlocking {
-        val f = Fixture()
-        seed(f, "p1", createdAt = 1)
-        f.repo.appendUser("s1", "u1", listOf(ChatMessagePart.Text("hi")), parentId = "p1")
-        val row = f.messages.rows.first { it.id == "u1" }
-        assertEquals("s1", row.sessionId)
-        assertEquals("p1", row.parentId)
-    }
-
-    @Test
-    fun `appendAssistant 跨会话父当场炸`() = runBlocking {
-        val f = Fixture()
-        seed(f, "p1", createdAt = 1) // s1
-
-        val ex = runCatching {
-            f.repo.appendAssistant(
-                sessionId = "s2", id = "a1", parentId = "p1",
-                parts = listOf(ChatMessagePart.Text("ok")), modelId = null,
-                usage = null, lastUsage = null, stats = null, createdAt = 2, finishedAt = null,
-            )
-        }.exceptionOrNull()
-
-        assertTrue(ex is IllegalStateException, "跨会话父必须当场炸（实际 $ex）")
-    }
-
-    @Test
-    fun `连续两次重生成各得新版本号且组内单选`() = runBlocking {
+    fun `连续两次重生成各得新版本号且槽内单选`() = runBlocking {
         val f = Fixture()
         seed(f, "a0", createdAt = 1)
 
@@ -92,16 +54,16 @@ class MessageWriteGuardTest {
 
         assertEquals(1, r1.versionIndex, "第一次重生成应得版本号 1")
         assertEquals(2, r2.versionIndex, "第二次重生成应得版本号 2（撞号 = 两个 1）")
-        val group = f.messages.rows.filter { (it.swipeGroupId ?: it.id) == "a0" }
-        assertEquals(1, group.count { it.isSelected }, "组内恒单选")
+        val slot = f.messages.rows.filter { it.slotId == "a0" }
+        assertEquals(1, slot.count { it.isSelected }, "槽内恒单选")
     }
 
     @Test
     fun `automation output follows its original reply after switching to a regenerated version`() = runBlocking {
         val f = Fixture()
-        f.repo.appendUser("s1", "question", listOf(ChatMessagePart.Text("正文")), parentId = null)
+        f.repo.appendUser("s1", "question", listOf(ChatMessagePart.Text("正文")))
         f.repo.appendAssistant(
-            "s1", "original", "question", listOf(ChatMessagePart.Text("原稿")), null, finishedAt = 3,
+            "s1", "original", listOf(ChatMessagePart.Text("原稿")), null, finishedAt = 3,
         )
         f.repo.regenerate("original", "selected", listOf(ChatMessagePart.Text("重写")), null, finishedAt = 4)
         val attachment = ChatMessagePart.Image("file:///sample.png")

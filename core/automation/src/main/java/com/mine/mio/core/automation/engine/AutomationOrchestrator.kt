@@ -17,6 +17,7 @@ import com.mine.mio.core.model.AutomationRun
 import com.mine.mio.core.model.AutomationRunStatus
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.AutomationTrigger
+import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.ExecutionKind
@@ -119,12 +120,16 @@ class AutomationOrchestrator(
 
     private suspend fun completedHumanTurns(sessionId: String): List<Long> {
         val messages = messageRepo.getTimeline(sessionId).messages
-        val completedParents = messages.asSequence()
-            .filter { it.role == ChatRole.Assistant && it.finishedAt != null }
-            .mapNotNull { it.parentId }
-            .toHashSet()
+        val completedUsers = hashSetOf<String>()
+        var pendingUser: ChatMessage? = null
+        for (m in messages) {
+            when (m.role) {
+                ChatRole.User -> pendingUser = m.takeIf { it.source == MessageSource.USER }
+                ChatRole.Assistant -> if (m.finishedAt != null) pendingUser?.let { completedUsers += it.id }
+            }
+        }
         return messages.asSequence()
-            .filter { it.role == ChatRole.User && it.source == MessageSource.USER && it.id in completedParents }
+            .filter { it.role == ChatRole.User && it.source == MessageSource.USER && it.id in completedUsers }
             .map { it.createdAt }
             .sorted()
             .toList()

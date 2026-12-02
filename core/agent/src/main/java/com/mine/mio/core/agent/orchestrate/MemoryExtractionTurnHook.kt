@@ -133,7 +133,7 @@ class MemoryExtractionTurnHook(
             if (idx >= 0) completed.drop(idx + 1) else completed
         }
         val forgotten = memoryPort.forgottenSources(sessionId)
-        val window = incremental.filterNot { it.id in forgotten || it.parentId in forgotten }
+        val window = filterOutForgotten(incremental, forgotten)
         val latestBoundaryId = completed.lastOrNull()?.id ?: replyId
         if (window.isEmpty()) {
             memoryPort.setCursor(sessionId, latestBoundaryId)
@@ -214,6 +214,25 @@ class MemoryExtractionTurnHook(
         } finally {
             reveals.clear(toolScope)
         }
+    }
+
+    private fun filterOutForgotten(
+        messages: List<com.mine.mio.core.model.ChatMessage>,
+        forgotten: Set<String>,
+    ): List<com.mine.mio.core.model.ChatMessage> {
+        if (forgotten.isEmpty()) return messages
+        val out = ArrayList<com.mine.mio.core.model.ChatMessage>(messages.size)
+        var skipReplies = false
+        for (m in messages) {
+            when (m.role) {
+                ChatRole.User -> {
+                    skipReplies = m.id in forgotten
+                    if (!skipReplies) out += m
+                }
+                ChatRole.Assistant -> if (!skipReplies && m.id !in forgotten) out += m
+            }
+        }
+        return out
     }
 
     companion object {

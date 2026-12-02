@@ -307,16 +307,16 @@ class CoreServerTest {
                 override suspend fun getTimeline(sessionId: String) = SessionTimeline(messageMap[sessionId].orEmpty(), emptyMap())
                 override suspend fun getWindow(sessionId: String, request: TimelineWindowRequest) = TimelineWindow(getTimeline(sessionId), false, 0, null)
                 override suspend fun hasAnyMessage(sessionId: String) = messageMap[sessionId].orEmpty().isNotEmpty()
-                override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, parentId: String?, source: String): ChatMessage {
-                    val msg = ChatMessage(id = id, role = ChatRole.User, parts = parts, parentId = parentId, source = source)
+                override suspend fun appendUser(sessionId: String, id: String, parts: List<ChatMessagePart>, source: String): ChatMessage {
+                    val msg = ChatMessage(id = id, role = ChatRole.User, parts = parts, slotId = id, source = source)
                     messageMap.getOrPut(sessionId) { mutableListOf() }.add(msg)
                     return msg
                 }
                 override suspend fun setReceiptPlacement(receiptIds: List<String>, placement: ReceiptPlacement?) {}
                 override suspend fun seedGreeting(sessionId: String, groupId: String, texts: List<String>, selectedIndex: Int, createdAt: Long) =
                     ChatMessage(id = groupId, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(texts[selectedIndex])))
-                override suspend fun appendAssistant(sessionId: String, id: String, parentId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?) =
-                    ChatMessage(id = id, role = ChatRole.Assistant, parts = parts, parentId = parentId, modelId = modelId)
+                override suspend fun appendAssistant(sessionId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?) =
+                    ChatMessage(id = id, role = ChatRole.Assistant, parts = parts, slotId = id, modelId = modelId)
                 override suspend fun regenerate(existingId: String, id: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, createdAt: Long, finishedAt: Long?) =
                     ChatMessage(id = id, role = ChatRole.Assistant, parts = parts, modelId = modelId)
                 override suspend fun insertSummary(sessionId: String, id: String, content: String, foldedFromId: String, foldedToId: String, modelId: String?) =

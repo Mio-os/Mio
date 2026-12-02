@@ -35,7 +35,7 @@ class RuntimeAutoCompressionTest {
         return (0 until 8).map { index ->
             val text = "记录[$index]" + "文".repeat(90)
             val role = if (index % 2 == 0) ChatRole.User else ChatRole.Assistant
-            messages.rows += ChatMessage("old-$index", role, parts(text), parentId = messages.rows.lastOrNull()?.id,
+            messages.rows += ChatMessage("old-$index", role, parts(text), slotId = "old-$index", slotOrder = (index + 1).toLong() * 10_000L,
                 lastUsage = if (index == 7) TokenUsage(promptTokens = 700, completionTokens = 49) else null)
             text
         }
@@ -45,9 +45,11 @@ class RuntimeAutoCompressionTest {
         val result = send.send(SendChat("s", NewChat("a", "m"), parts(input), id)) as SendChatResult.Accepted
         val run = requireNotNull(queries.awaitRun(result.runId))
         assertEquals(AgentRunView.State.COMPLETED, run.state)
-        val message = queries.timeline("s").single { it.id == run.resultMessageId }
+        val timeline = queries.timeline("s")
+        val idx = timeline.indexOfFirst { it.id == run.resultMessageId }
+        val message = timeline[idx]
         assertEquals(parts(reply), message.parts)
-        assertEquals("user_$id", message.parentId)
+        assertEquals("user_$id", timeline[idx - 1].id)
     }
 
     private fun ChatStreamRequest.text() = messages.flatMap { it.texts }.joinToString("\n")

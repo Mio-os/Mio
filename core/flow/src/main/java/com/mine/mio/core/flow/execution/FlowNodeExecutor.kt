@@ -108,7 +108,7 @@ internal class FlowNodeExecutor(
                         val totalStats = combined.copy(interrupted = stats?.interrupted == true)
                         val write = suspend {
                             if (replaceReplyId == null) {
-                                messages.appendAssistant(identity.sessionId, replyId, userId, parts, mid,
+                                messages.appendAssistant(identity.sessionId, replyId, parts, mid,
                                     totalUsage, lastUsage, totalStats, flowStartedAt, finishedAt)
                             } else {
                                 messages.regenerate(replaceReplyId, replyId, parts, mid,

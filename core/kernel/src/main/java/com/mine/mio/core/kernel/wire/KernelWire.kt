@@ -214,7 +214,7 @@ object KernelWire {
 
     // ---- part 编解码（八型；未知 type 解码侧跳过）已拆至同包 KernelWireParts.kt（守 300 硬门）----
 
-    // ---- 历史编解码（消息最小形状：id/role/parts/parentId——组装面只消费这些）----
+    // ---- 历史编解码（消息最小形状：id/role/parts/slotId/slotOrder——组装面只消费这些）----
 
     private fun encodeHistory(history: List<ChatMessage>): JsonArray = buildJsonArray {
         history.forEach { m ->
@@ -223,7 +223,8 @@ object KernelWire {
                     put("id", m.id)
                     put("role", m.role.name)
                     put("parts", encodeParts(m.parts))
-                    m.parentId?.let { put("parentId", it) }
+                    m.slotId?.let { put("slotId", it) }
+                    if (m.slotOrder != 0L) put("slotOrder", m.slotOrder)
                 },
             )
         }
@@ -237,7 +238,8 @@ object KernelWire {
                     id = str(o, "id"),
                     role = ChatRole.valueOf(str(o, "role")),
                     parts = decodeParts(o["parts"]),
-                    parentId = opt(o, "parentId"),
+                    slotId = opt(o, "slotId"),
+                    slotOrder = o["slotOrder"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
                 )
             }.getOrNull()
         }.orEmpty()

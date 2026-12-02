@@ -54,8 +54,8 @@ class ReceiptDeliveryTest {
         assertEquals(receiptTexts, texts.filter { it.startsWith("结果 ") })
         assertEquals(setOf("subagent"), stack.messages.userSources.values.drop(1).toSet())
         val rows = stack.messages.rows
-        assertEquals(rows.dropLast(1).map { it.id }, rows.drop(1).map { it.parentId })
-        assertEquals(rows.last().id, stack.presenter.persistReplies.last().parentOrTarget)
+        assertTrue(rows.zipWithNext().all { (a, b) -> a.slotOrder < b.slotOrder })
+        assertEquals(2, stack.presenter.persistReplies.size)
     }
 
     @Test
@@ -103,10 +103,10 @@ class ReceiptDeliveryTest {
         runCurrent()
         assertTrue(stack.stream.requests.isEmpty())
 
-        val partial = ChatMessage("partial", ChatRole.Assistant, listOf(ChatMessagePart.Text("原半截回复")))
+        val partial = ChatMessage("partial", ChatRole.Assistant, listOf(ChatMessagePart.Text("原半截回复")), slotId = "partial", slotOrder = 10_000L)
         stack.messages.rows += partial
         val input = listOf(ChatMessagePart.Image("https://example.com/a.png"), ChatMessagePart.Text("继续整理"))
-        stack.messages.appendUser("s1", "actual-user", input, partial.id, "user")
+        stack.messages.appendUser("s1", "actual-user", input, "user")
         val request = TurnRequest.Send("s1", input, replyId = "new-reply", persistedUserId = "actual-user",
             promptHistory = listOf(partial), context = com.mine.mio.core.model.RunContext.user("s1"))
         assertNull(kernel.submitReservedSend(request, "failed-preparation"))
@@ -118,10 +118,8 @@ class ReceiptDeliveryTest {
             modelMessages.flatMap { it.texts }.filter { it in setOf("原半截回复", "继续整理", "结果 1", "结果 2") })
         assertEquals("https://example.com/a.png", modelMessages.flatMap { it.images }.single().url)
         assertEquals(RunSource.USER, kernel.runs().single().source)
-        assertEquals("partial", stack.messages.rows[1].parentId)
-        assertEquals("actual-user", stack.messages.rows[2].parentId)
+        assertTrue(stack.messages.rows.zipWithNext().all { (a, b) -> a.slotOrder < b.slotOrder })
         assertEquals("new-reply", stack.presenter.persistReplies.single().replyId)
-        assertEquals(stack.messages.rows.last().id, stack.presenter.persistReplies.single().parentOrTarget)
     }
 
     @Test
@@ -194,7 +192,7 @@ class ReceiptDeliveryTest {
         runCurrent()
         val rows = stack.messages.rows
         assertEquals(4, rows.size)
-        assertEquals(rows.dropLast(1).map { it.id }, rows.drop(1).map { it.parentId })
+        assertTrue(rows.zipWithNext().all { (a, b) -> a.slotOrder < b.slotOrder })
         assertEquals(listOf("结果 1", "结果 2"),
             stack.stream.requests.single().messages.flatMap { it.texts }.filter { it.startsWith("结果 ") })
         assertFalse(kernel.inboxFor("s1").hasPending())
@@ -243,7 +241,7 @@ class ReceiptDeliveryTest {
         assertEquals(request.context, flowContext)
         assertEquals(listOf(ChatMessagePart.Text("原流程输入")), request.input)
         assertEquals(listOf("结果 2", "结果 1"), delivery.messages.flatMap { it.texts })
-        assertEquals(stack.messages.rows.last().id, delivery.parentId)
+        assertEquals(stack.messages.rows.last().id, delivery.tailId)
         assertTrue(stack.kernel.inboxFor("s1").pending.value.isEmpty())
     }
 

@@ -60,11 +60,10 @@ class RemoteNodeFileAndAttachmentTest {
             val sessions = server.koin.get<SessionRepository>()
             val messages = server.koin.get<MessageRepository>()
             sessions.upsert(ChatSession(id = "sess-file", assistantId = DEFAULT_ASSISTANT_ID, title = "文件测试"))
-            messages.appendUser("sess-file", "u1", listOf(ChatMessagePart.Text("写个脚本")), parentId = null)
+            messages.appendUser("sess-file", "u1", listOf(ChatMessagePart.Text("写个脚本")))
             messages.appendAssistant(
                 sessionId = "sess-file",
                 id = "a1",
-                parentId = "u1",
                 parts = listOf(
                     ChatMessagePart.Text("已交付"),
                     ChatMessagePart.Deliverable(

@@ -178,7 +178,7 @@ internal class ChatGreetingSeeder(
                     id = VIRTUAL_ID,
                     role = ChatRole.Assistant,
                     parts = listOf(ChatMessagePart.Text(preview.current)),
-                    swipeGroupId = VIRTUAL_ID,
+                    slotId = VIRTUAL_ID,
                     createdAt = builtAt,
                 )
                 s.copy(

@@ -26,14 +26,14 @@ object MessageSource {
     const val MEMORY = "memory"
 }
 
-// 一条消息：角色 + 有序内容块列表 + 消息树字段（parentId/swipeGroupId/versionIndex/isSelected，同轮多版本左右切换）
+// 一条消息：角色 + 有序内容块列表 + 自由组合线性槽位字段（slotId/slotOrder/versionIndex/isSelected，同楼多版本左右切换）
 @Serializable
 data class ChatMessage(
     val id: String,
     val role: ChatRole,
     val parts: List<ChatMessagePart>,
-    val parentId: String? = null,
-    val swipeGroupId: String? = null,
+    val slotId: String? = null,
+    val slotOrder: Long = 0L,
     val versionIndex: Int = 0,
     val isSelected: Boolean = true,
     val modelId: String? = null,

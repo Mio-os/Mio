@@ -116,14 +116,14 @@ class DaoBehaviorTest {
     private fun message(
         id: String,
         sessionId: String,
-        parentId: String? = null,
-        group: String? = null,
+        slotId: String = id,
+        slotOrder: Long = 10_000L,
         version: Int = 0,
         selected: Boolean = true,
         createdAt: Long = 0L,
     ) = MessageEntity(
-        id = id, sessionId = sessionId, role = "User", parentId = parentId,
-        swipeGroupId = group, versionIndex = version, isSelected = selected,
+        id = id, sessionId = sessionId, role = "User", slotId = slotId,
+        slotOrder = slotOrder, versionIndex = version, isSelected = selected,
         content = id, modelId = null, createdAt = createdAt,
     )
 
@@ -168,42 +168,48 @@ class DaoBehaviorTest {
     }
 
     @Test
-    fun `message 父行删除级联删子树`() = runBlocking {
+    fun `message 单行删除不级联下游槽位，截断按 slot_order 清下游`() = runBlocking {
         db.assistantDao().upsert(assistant("a1"))
         db.sessionDao().upsert(session("s1", "a1"))
-        db.messageDao().upsert(message("m1", "s1"))
-        db.messageDao().upsert(message("m2", "s1", parentId = "m1"))
+        db.messageDao().upsert(message("m1", "s1", slotOrder = 10_000L))
+        db.messageDao().upsert(message("m2", "s1", slotOrder = 20_000L))
+        db.messageDao().upsert(message("m3", "s1", slotOrder = 30_000L))
 
         db.messageDao().deleteById("m1")
+        assertNull(db.messageDao().getById("m1"))
+        assertEquals(listOf("m2", "m3"), db.messageDao().getBySession("s1").map { it.id })
 
-        assertNull(db.messageDao().getById("m2"))
+        db.messageDao().deleteAfterSlotOrder("s1", 20_000L)
+        assertEquals(listOf("m2"), db.messageDao().getBySession("s1").map { it.id })
     }
 
     @Test
-    fun `message 版本组只留一个选中并可切换`() = runBlocking {
+    fun `message 槽位内只留一个选中并可切换`() = runBlocking {
         db.assistantDao().upsert(assistant("a1"))
         db.sessionDao().upsert(session("s1", "a1"))
-        db.messageDao().upsert(message("m1", "s1", group = "g", version = 0))
-        db.messageDao().upsert(message("m2", "s1", group = "g", version = 1, selected = false))
+        db.messageDao().upsert(message("m1", "s1", slotId = "slot-1", slotOrder = 10_000L, version = 0))
+        db.messageDao().upsert(message("m2", "s1", slotId = "slot-1", slotOrder = 10_000L, version = 1, selected = false))
 
-        db.messageDao().clearSelectedOfGroup("g")
+        db.messageDao().clearSelectedOfSlot("slot-1")
         db.messageDao().select("m2")
 
-        assertEquals("m2", db.messageDao().getSelectedOfGroup("g")?.id)
+        assertEquals("m2", db.messageDao().getSelectedOfSlot("slot-1")?.id)
         assertEquals(
             listOf("m1", "m2"),
-            db.messageDao().getVersionsOfGroup("g").map { it.id },
+            db.messageDao().getVersionsOfSlot("slot-1").map { it.id },
         )
     }
 
     @Test
-    fun `message 按 created_at 升序读回`() = runBlocking {
+    fun `message 按 slot_order 与 version_index 升序读回`() = runBlocking {
         db.assistantDao().upsert(assistant("a1"))
         db.sessionDao().upsert(session("s1", "a1"))
-        db.messageDao().upsert(message("m2", "s1", createdAt = 200))
-        db.messageDao().upsert(message("m1", "s1", createdAt = 100))
+        db.messageDao().upsert(message("m2", "s1", slotOrder = 20_000L, createdAt = 100))
+        db.messageDao().upsert(message("m1", "s1", slotOrder = 10_000L, createdAt = 200))
 
         assertEquals(listOf("m1", "m2"), db.messageDao().getBySession("s1").map { it.id })
+        assertEquals(20_000L, db.messageDao().maxSlotOrder("s1"))
+        assertEquals(20_000L, db.messageDao().minSlotOrderAfter("s1", 10_000L))
     }
 
     @Test

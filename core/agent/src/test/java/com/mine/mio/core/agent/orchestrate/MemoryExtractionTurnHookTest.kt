@@ -192,7 +192,7 @@ class MemoryExtractionTurnHookTest {
 
     private fun turn(idx: Int, userText: String): List<ChatMessage> = listOf(
         ChatMessage("u$idx", ChatRole.User, listOf(ChatMessagePart.Text(userText)), createdAt = idx * 10L),
-        ChatMessage("r$idx", ChatRole.Assistant, listOf(ChatMessagePart.Text("答复$idx")), parentId = "u$idx", createdAt = idx * 10L + 1, finishedAt = idx * 10L + 2),
+        ChatMessage("r$idx", ChatRole.Assistant, listOf(ChatMessagePart.Text("答复$idx")), createdAt = idx * 10L + 1, finishedAt = idx * 10L + 2),
     )
 
     @Test

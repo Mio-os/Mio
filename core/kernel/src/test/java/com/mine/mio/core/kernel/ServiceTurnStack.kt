@@ -71,7 +71,7 @@ internal class CountingDispatcher(private val result: String) : ToolDispatcher {
 
 // 表现层端口假实现：登记/落库/摘除全记录——断言「管道经端口够到表现层」的事实。
 internal class FakePresenter : TurnPresenter {
-    data class Persisted(val replyId: String, val sessionId: String, val parentOrTarget: String, val parts: List<ChatMessagePart>)
+    data class Persisted(val replyId: String, val sessionId: String, val targetId: String?, val parts: List<ChatMessagePart>)
     val registers = mutableListOf<Triple<String, String, String>>()
     val persistReplies = mutableListOf<Persisted>()
     val persistRegenerates = mutableListOf<Persisted>()
@@ -80,8 +80,8 @@ internal class FakePresenter : TurnPresenter {
     override fun register(replyId: String, sessionId: String, assistantId: String) {
         registers += Triple(replyId, sessionId, assistantId)
     }
-    override suspend fun persistReply(replyId: String, sessionId: String, parentId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) {
-        persistReplies += Persisted(replyId, sessionId, parentId, parts)
+    override suspend fun persistReply(replyId: String, sessionId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) {
+        persistReplies += Persisted(replyId, sessionId, null, parts)
     }
     override suspend fun persistRegenerate(replyId: String, sessionId: String, existingId: String, parts: List<ChatMessagePart>, modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?, startedAt: Long, finishedAt: Long) {
         val persisted = Persisted(replyId, sessionId, existingId, parts)

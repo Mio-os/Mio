@@ -75,11 +75,11 @@ class ServiceTurnTest {
     private fun done(): ChatStreamEvent = ChatStreamEvent.Done(TokenUsage(promptTokens = 10, completionTokens = 5))
     private fun toolCall(id: String, name: String): ToolCall = ToolCall(id, name, buildJsonObject { put("x", 1) })
 
-    private fun userRow(id: String, txt: String, parent: String? = null) =
-        ChatMessage(id = id, role = ChatRole.User, parts = listOf(ChatMessagePart.Text(txt)), parentId = parent)
+    private fun userRow(id: String, txt: String) =
+        ChatMessage(id = id, role = ChatRole.User, parts = listOf(ChatMessagePart.Text(txt)), slotId = id)
 
-    private fun assistantRow(id: String, txt: String, parent: String? = null) =
-        ChatMessage(id = id, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(txt)), parentId = parent)
+    private fun assistantRow(id: String, txt: String) =
+        ChatMessage(id = id, role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text(txt)), slotId = id)
 
     @Test
     fun `flow retry from user or assistant replays the original turn without deleting history`() = runTest {
@@ -91,9 +91,9 @@ class ServiceTurnTest {
             runMode = com.mine.mio.core.model.RunMode.FLOW, flowId = "test-flow",
         )
         stack.sessions.rows["s1"] = stack.sessions.rows.getValue("s1").copy(config = config)
-        val history = listOf(userRow("prior", "准备"), assistantRow("prior-reply", "已准备", "prior"))
-        val original = userRow("u1", "开始", "prior-reply")
-        val existing = history + listOf(original, assistantRow("a1", "旧流程结果", "u1"), userRow("later", "后续", "a1"))
+        val history = listOf(userRow("prior", "准备"), assistantRow("prior-reply", "已准备"))
+        val original = userRow("u1", "开始")
+        val existing = history + listOf(original, assistantRow("a1", "旧流程结果"), userRow("later", "后续"))
         stack.messages.rows += existing
 
         for (target in listOf("u1", "a1", "later")) {
@@ -149,11 +149,10 @@ class ServiceTurnTest {
         runCurrent()
         stack.kernel.await(runId)
 
-        // 预办尊重：用户行不重落、回复挂预办锚
+        // 预办尊重：用户行不重落
         assertEquals(1, stack.messages.rows.count { it.role == ChatRole.User }, "预办用户行不重复落库")
         assertNull(stack.messages.lastUserSource)
         assertEquals("r1", stack.presenter.persistReplies.single().replyId)
-        assertEquals("u1", stack.presenter.persistReplies.single().parentOrTarget)
     }
 
     @Test
@@ -180,10 +179,10 @@ class ServiceTurnTest {
     }
 
     @Test
-    fun `Regenerate 用户目标：清下游重答，回复挂本版本行`() = runTest {
+    fun `Regenerate 用户目标：清下游重答`() = runTest {
         val stack = buildTurnStack(backgroundScope, listOf(listOf(text("重答"), done())))
         stack.messages.rows += userRow("u0", "原问题")
-        stack.messages.rows += assistantRow("a0", "旧答", parent = "u0")
+        stack.messages.rows += assistantRow("a0", "旧答")
 
         val runId = stack.kernel.submit(
             TurnRequest.Regenerate(sessionId = "s1", targetMessageId = "u0", replyId = "r9", assistantId = "a1"),
@@ -193,14 +192,13 @@ class ServiceTurnTest {
 
         assertEquals("u0", stack.messages.resetAfterCalled, "用户目标先清下游")
         assertEquals("r9", stack.presenter.persistReplies.single().replyId)
-        assertEquals("u0", stack.presenter.persistReplies.single().parentOrTarget, "新回复 parentId = 本版本行")
     }
 
     @Test
     fun `Regenerate 助手目标：原位替换走 persistRegenerate`() = runTest {
         val stack = buildTurnStack(backgroundScope, listOf(listOf(text("新版"), done())))
         stack.messages.rows += userRow("u0", "问题")
-        stack.messages.rows += assistantRow("a0", "旧答", parent = "u0")
+        stack.messages.rows += assistantRow("a0", "旧答")
 
         val runId = stack.kernel.submit(
             TurnRequest.Regenerate(sessionId = "s1", targetMessageId = "a0", replyId = "r8", assistantId = "a1"),
@@ -209,7 +207,7 @@ class ServiceTurnTest {
         stack.kernel.await(runId)
 
         assertNull(stack.messages.resetAfterCalled, "助手目标不清下游")
-        assertEquals("a0", stack.presenter.persistRegenerates.single().parentOrTarget)
+        assertEquals("a0", stack.presenter.persistRegenerates.single().targetId)
         assertTrue(stack.presenter.persistReplies.isEmpty())
     }
 

@@ -10,7 +10,7 @@ internal suspend fun ChatMessage.recordCommitted(sessionId: String): ChatMessage
     val trace = coroutineContext[SessionTrace]?.takeIf { it.sessionId == sessionId } ?: return@apply
     val committed = {
         trace.event("message/committed") {
-            put("messageId", id); put("role", role.name); put("parentId", parentId); put("source", source)
+            put("messageId", id); put("role", role.name); put("slotId", slotId); put("slotOrder", slotOrder); put("source", source)
         }
     }
     val actions = coroutineContext[ReplyCommitActions]

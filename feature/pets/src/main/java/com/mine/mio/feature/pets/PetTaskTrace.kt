@@ -37,13 +37,15 @@ internal class PetTaskTraceReader(
     private val logs: SessionLogSource,
     private val runs: HistoryRuns,
     private val message: suspend (String) -> ChatMessage?,
+    private val precedingUser: suspend (sessionId: String, replyId: String) -> ChatMessage? = { _, _ -> null },
 ) {
     fun observe(sessionId: String, runId: String) = combine(
         traceFacts(sessionId, runId),
         runs.observe(sessionId).map { history -> history.firstOrNull { it.id == runId } }
             .distinctUntilChanged().map { run ->
                 val reply = run?.reply?.let { message(it) }?.takeIf { it.role == ChatRole.Assistant }
-                PetStoredTurn(reply, reply?.parentId?.let { message(it) }?.takeIf { it.role == ChatRole.User }, run?.state)
+                val input = reply?.let { precedingUser(sessionId, it.id) }?.takeIf { it.role == ChatRole.User }
+                PetStoredTurn(reply, input, run?.state)
             },
     ) { facts, stored -> projectPetTaskTrace(facts, stored) }
         .flowOn(Dispatchers.IO)

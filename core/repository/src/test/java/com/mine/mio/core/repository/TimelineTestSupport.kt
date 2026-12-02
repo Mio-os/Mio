@@ -2,20 +2,20 @@ package com.mine.mio.core.repository
 
 import com.mine.mio.core.database.entity.MessageEntity
 
-// 消息树测试的行构造器（三个 Timeline 测试共用）：默认值取「自成一组、被选中」的最小行
+// 线性槽位测试的行构造器：默认单版本槽位，slotOrder 默认按 createdAt * SLOT_STEP 递增。
 internal fun testMsg(
     id: String,
-    parent: String? = null,
-    group: String? = id,
+    slotId: String = id,
+    slotOrder: Long? = null,
     version: Int = 0,
     selected: Boolean = true,
-    createdAt: Long = 0L,
+    createdAt: Long = 1L,
 ) = MessageEntity(
     id = id,
     sessionId = "s1",
     role = "User",
-    parentId = parent,
-    swipeGroupId = group,
+    slotId = slotId,
+    slotOrder = slotOrder ?: (createdAt * SLOT_STEP),
     versionIndex = version,
     isSelected = selected,
     content = id,

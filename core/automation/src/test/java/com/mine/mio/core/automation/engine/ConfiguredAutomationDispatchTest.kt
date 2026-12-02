@@ -31,7 +31,7 @@ class ConfiguredAutomationDispatchTest {
     private var branch = (1..6).flatMap(::turn)
 
     private fun turn(n: Int) = listOf(ChatMessage("u$n", ChatRole.User, listOf(ChatMessagePart.Text("问题$n"))),
-        ChatMessage("r$n", ChatRole.Assistant, listOf(ChatMessagePart.Text("答$n")), parentId = "u$n", finishedAt = 1))
+        ChatMessage("r$n", ChatRole.Assistant, listOf(ChatMessagePart.Text("答$n")), finishedAt = 1))
 
     private val ledger = object : AutomationDeliveryLedger {
         override suspend fun claimedUsers(taskId: String, sessionId: String) = counted.toSet()

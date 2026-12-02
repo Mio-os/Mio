@@ -70,5 +70,5 @@ class RoundAutomationEngineTest {
         ChatMessage(id, ChatRole.User, emptyList(), source = source, createdAt = time)
 
     private fun reply(user: ChatMessage) =
-        ChatMessage("reply-${user.id}", ChatRole.Assistant, emptyList(), parentId = user.id, finishedAt = user.createdAt)
+        ChatMessage("reply-${user.id}", ChatRole.Assistant, emptyList(), finishedAt = user.createdAt)
 }

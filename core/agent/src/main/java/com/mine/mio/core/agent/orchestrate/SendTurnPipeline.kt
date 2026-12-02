@@ -86,9 +86,8 @@ class SendTurnPipeline(
         val effective = override ?: resolution.config
 
         val history = receipts?.history ?: messageRepo.getTimeline(sessionId).messages
-        // 驱动器续跑的待发项带确定性行 id（q_ + inbox id）：崩溃后重投走 upsert 幂等不重复；
-        // 父锚排除自身——重投时链尾可能已含上次半途落库的本行，不自挂。
-        val userId = receipts?.parentId ?: request.inboxUserId ?: nextId()
+        // 驱动器续跑的待发项带确定性行 id（q_ + inbox id）：崩溃后重投走 upsert 幂等复用原槽位。
+        val userId = receipts?.tailId ?: request.inboxUserId ?: nextId()
         val replyId = request.replyId ?: nextId()
         listener.onReplyAnchor(replyId)
         // 永远走 live 叠加，withLive 按会话过滤渲染——无论谁发起（UI/ADB/定时/子代理），UI 都实时看到流式输出。
@@ -100,7 +99,6 @@ class SendTurnPipeline(
                 // 落库口径：role 恒 User（模型历史锚），source 记「谁叫醒的」（RunSource 枚举名小写即 MessageSource 字面量）
                 parts = messageRepo.appendUser(
                     sessionId, userId, parts,
-                    history.lastOrNull { it.id != userId }?.id,
                     request.source.name.lowercase(),
                 ).parts
                 sessionRepo.touch(sessionId)
@@ -143,7 +141,6 @@ class SendTurnPipeline(
                 presenter = presenter,
                 replyId = replyId,
                 sessionId = sessionId,
-                userId = userId,
                 assistant = assistant,
                 sessionConfig = effective,
                 history = promptChain,
@@ -177,11 +174,10 @@ class SendTurnPipeline(
         }
     }
 
-    // 前段已落库。插话和回执各自保留来源、稳定行 ID，同一批输入沿选中链依次落地。
-    suspend fun landInputs(sessionId: String, assistantId: String, inputs: List<PendingInput>): Pair<String, String> {
+    // 前段已落库。插话和回执各自保留来源、稳定行 ID，同一批输入按槽位顺序依次落地。
+    suspend fun landInputs(sessionId: String, assistantId: String, inputs: List<PendingInput>): String {
         val timeline = messageRepo.getTimeline(sessionId).messages
         val existing = timeline.mapTo(HashSet()) { it.id }
-        var parent = timeline.lastOrNull()?.id
         val receiptIds = mutableListOf<String>()
         var written = 0
         try {
@@ -189,8 +185,7 @@ class SendTurnPipeline(
                 val id = if (input.kind == PendingKind.RECEIPT) receiptRowId(sessionId, input.id) else inboxRowId(input.id)
                 if (input.kind == PendingKind.RECEIPT) receiptIds.add(id)
                 if (id !in existing) {
-                    messageRepo.appendUser(sessionId, id, input.deliveryParts(), parent, input.source.name.lowercase())
-                    parent = id
+                    messageRepo.appendUser(sessionId, id, input.deliveryParts(), input.source.name.lowercase())
                 }
                 written++
             }
@@ -198,7 +193,7 @@ class SendTurnPipeline(
             reload(sessionId)
             val newReplyId = nextId()
             presenter.register(newReplyId, sessionId, assistantId)
-            return newReplyId to checkNotNull(parent)
+            return newReplyId
         } catch (failure: Exception) {
             if (written > 0 && inputs.first().kind == PendingKind.STEER && inputs.last().kind == PendingKind.RECEIPT) {
                 throw PartialStepInputWrite(inputs.take(written).takeWhile { it.kind == PendingKind.STEER }, failure)
