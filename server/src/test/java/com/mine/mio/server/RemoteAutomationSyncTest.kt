@@ -78,7 +78,7 @@ class RemoteAutomationSyncTest {
             )
             val store = InMemoryServerNodeStore(listOf(node))
             val router = BackendRouter(
-                localBackendLazy = lazy { error("should not touch local backend") },
+                localClientLazy = lazy { error("should not touch local backend") },
                 nodeStore = store,
                 cacheRoot = File(tempDir, "remote-cache"),
                 httpClientProvider = { http },
@@ -86,7 +86,7 @@ class RemoteAutomationSyncTest {
             try {
                 val switched = router.switchToRemote(node)
                 assertTrue(switched.isSuccess, "switchToRemote failed: ${switched.exceptionOrNull()}")
-                val remoteAuto = router.current.automations
+                val remoteAuto = router.socket.automation.automations
 
                 // 1. 拉取初始任务列表（至少应能正常解码不抛 SerializationException、不永久卡骨架）
                 val initialList = remoteAuto.tasks.first()
@@ -156,20 +156,20 @@ class RemoteAutomationSyncTest {
                     remoteAuto.createWithBindings(runnable, runnableOverrides, DEFAULT_ASSISTANT_ID),
                 )
                 val childSessionId = withTimeout(5_000) {
-                    router.current.manualAutomation.start("task-manual-run", "sess-auto")
+                    router.socket.automation.manualAutomation.start("task-manual-run", "sess-auto")
                 }
                 assertTrue(childSessionId.isNotBlank())
-                assertNotNull(router.current.sessions.getById(childSessionId))
+                assertNotNull(router.socket.chat.sessions.getById(childSessionId))
 
                 val missingEx = assertFailsWith<RemoteApiException> {
-                    router.current.manualAutomation.start("missing-task-id", "sess-auto")
+                    router.socket.automation.manualAutomation.start("missing-task-id", "sess-auto")
                 }
                 assertEquals(400, missingEx.statusCode)
 
                 // 8. 服务端后台投递与后台执行错误经 SSE 实时推送至远端客户端
                 val deliveredDeferred = async {
                     withTimeout(5_000) {
-                        router.current.automationResultNotices.updatedSessions.first { it == "sess-auto" }
+                        router.socket.automation.resultNotices.updatedSessions.first { it == "sess-auto" }
                     }
                 }
                 val errorFlow = remoteAuto.observeExecutionError("sess-auto")

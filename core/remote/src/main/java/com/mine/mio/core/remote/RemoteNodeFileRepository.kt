@@ -57,17 +57,3 @@ internal class RemoteNodeFileRepository(
         return digest.take(8).joinToString("") { "%02x".format(it) }
     }
 }
-
-class SwitchableNodeFileRepository(private val router: BackendRouter) : NodeFileRepository {
-    override val scopeNodeId: String
-        get() = router.current.nodeFiles.scopeNodeId
-
-    override suspend fun stat(path: String): NodeFileStat? =
-        router.current.nodeFiles.stat(path)
-
-    override suspend fun readText(path: String, maxBytes: Int): NodeFileText? =
-        router.current.nodeFiles.readText(path, maxBytes)
-
-    override suspend fun openLocalCopy(path: String): File? =
-        router.current.nodeFiles.openLocalCopy(path)
-}

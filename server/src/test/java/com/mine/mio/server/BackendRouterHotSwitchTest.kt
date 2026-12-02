@@ -1,40 +1,10 @@
 package com.mine.mio.server
 
-import com.mine.mio.core.domain.repository.AssistantRepository
-import com.mine.mio.core.domain.repository.AutomationRepository
-import com.mine.mio.core.domain.repository.ConfigRepository
-import com.mine.mio.core.domain.repository.FlowExecutionRepository
-import com.mine.mio.core.domain.repository.FlowRepository
-import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
-import com.mine.mio.core.domain.repository.KnowledgeIndexRepository
-import com.mine.mio.core.domain.repository.McpServerRepository
-import com.mine.mio.core.domain.repository.MediaRepository
-import com.mine.mio.core.domain.repository.MemoryRepository
-import com.mine.mio.core.domain.repository.MessageRepository
-import com.mine.mio.core.domain.repository.ModelRepository
-import com.mine.mio.core.domain.repository.PresetRepository
+import com.mine.mio.core.assembly.embeddedMioClientFromKoin
 import com.mine.mio.core.domain.repository.ProviderRepository
-import com.mine.mio.core.domain.repository.RegexGroupRepository
-import com.mine.mio.core.domain.repository.RegexRepository
-import com.mine.mio.core.domain.repository.SelectionStore
-import com.mine.mio.core.domain.repository.SessionForkRepository
-import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.SkillRepository
-import com.mine.mio.core.domain.repository.StorageStatsRepository
-import com.mine.mio.core.domain.repository.UsageStatsRepository
-import com.mine.mio.core.domain.repository.WorkEnvFileRepository
-import com.mine.mio.core.domain.repository.WorkEnvRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
-import com.mine.mio.core.domain.session.AgentCommands
-import com.mine.mio.core.domain.session.AgentInteractions
-import com.mine.mio.core.domain.session.AgentPresentation
-import com.mine.mio.core.domain.session.AgentQueries
 import com.mine.mio.core.domain.session.NewChat
-import com.mine.mio.core.domain.session.RuntimeTimelineUpdates
 import com.mine.mio.core.domain.session.SendChat
 import com.mine.mio.core.domain.session.SendChatResult
-import com.mine.mio.core.domain.session.SessionLifecycleCommands
-import com.mine.mio.core.domain.session.SessionSendCommands
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatSession
@@ -43,20 +13,9 @@ import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
-import com.mine.mio.core.remote.BackendHandle
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.remote.BackendStatus
 import com.mine.mio.core.remote.InMemoryServerNodeStore
-import com.mine.mio.core.remote.SwitchableAgentPresentation
-import com.mine.mio.core.remote.SwitchableAssistantRepository
-import com.mine.mio.core.remote.SwitchableMessageRepository
-import com.mine.mio.core.remote.SwitchableModelRepository
-import com.mine.mio.core.remote.SwitchableProviderRepository
-import com.mine.mio.core.remote.SwitchableRuntimeTimelineUpdates
-import com.mine.mio.core.remote.SwitchableSessionRepository
-import com.mine.mio.core.remote.SwitchableSessionSendCommands
-import com.mine.mio.core.remote.SwitchableWorkEnvFileRepository
-import com.mine.mio.core.remote.SwitchableWorkEnvRepository
 import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerNodeProfile
 import com.sun.net.httpserver.HttpServer
@@ -76,12 +35,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.io.TempDir
-import org.koin.core.Koin
 
 /**
  * 阶段 4 P4 端到端热切换测试：
- * 启动两套完全独立的真实 Mio 节点（Local 节点 + Remote 节点，独立 SQLite/DataStore/工作区目录），
- * 通过同一套 Switchable*Repository 经 BackendRouter 执行 Local -> Remote -> Local 热切换：
+ * 启动两套完全独立的真实 Mio 节点（Local 节点 + Remote 节点，独立 SQLite/工作区目录），
+ * 通过唯一单总插座 `router.socket` 执行 Local -> Remote -> Local 热切换：
  * 验证写入严格隔离（远端写入不污染本机库）、断错/错 token 切换回滚安全、切回本机原数据完好无损。
  */
 class BackendRouterHotSwitchTest {
@@ -99,15 +57,16 @@ class BackendRouterHotSwitchTest {
             ServerLaunchOptions(remoteDir, host = "127.0.0.1", port = 0, explicitToken = "remote-tok", explicitName = "CloudServer"),
         )
         try {
-            val localHandle = backendHandleFrom(localServer.koin, LOCAL_NODE_ID)
+            val localClient = embeddedMioClientFromKoin(localServer.koin, nodeId = LOCAL_NODE_ID)
             val nodeStore = InMemoryServerNodeStore()
-            val router = BackendRouter(localHandle, nodeStore, cacheDir)
+            val router = BackendRouter(localClient, nodeStore, cacheDir)
+            val socket = router.socket
 
-            val providers = SwitchableProviderRepository(router)
-            val sessions = SwitchableSessionRepository(router)
-            val messages = SwitchableMessageRepository(router)
-            val workEnvs = SwitchableWorkEnvRepository(router)
-            val workEnvFiles = SwitchableWorkEnvFileRepository(router)
+            val providers = socket.chat.providers
+            val sessions = socket.chat.sessions
+            val messages = socket.chat.messages
+            val workEnvs = socket.assets.workEnvs
+            val workEnvFiles = socket.assets.workEnvFiles
 
             // 1. Write data on Local node
             providers.upsert(Provider(id = "p-local-only", name = "LocalProvider", type = ProviderType.OpenAI, apiKey = "sk-local"))
@@ -171,7 +130,6 @@ class BackendRouterHotSwitchTest {
 
     @Test
     fun `remote presentation running and live never block combine on idle or streaming turns`(@TempDir tempDir: File) = runBlocking {
-        // 模拟慢速分块流式 OpenAI 服务，验证手机端 SSE 能实时切换 generating=true 并逐块收到 DisplayParts
         val mockLlm = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         mockLlm.createContext("/v1/chat/completions") { exchange ->
             exchange.requestBody.readBytes()
@@ -200,16 +158,17 @@ class BackendRouterHotSwitchTest {
         )
         try {
             val router = BackendRouter(
-                localBackend = backendHandleFrom(localServer.koin, LOCAL_NODE_ID),
+                localClient = embeddedMioClientFromKoin(localServer.koin, nodeId = LOCAL_NODE_ID),
                 nodeStore = InMemoryServerNodeStore(),
                 cacheRoot = File(tempDir, "cache"),
             )
-            val providers = SwitchableProviderRepository(router)
-            val models = SwitchableModelRepository(router)
-            val assistants = SwitchableAssistantRepository(router)
-            val sendCommands = SwitchableSessionSendCommands(router)
-            val presentation = SwitchableAgentPresentation(router)
-            val timelineUpdates = SwitchableRuntimeTimelineUpdates(router)
+            val socket = router.socket
+            val providers = socket.chat.providers
+            val models = socket.chat.models
+            val assistants = socket.chat.assistants
+            val sendCommands = socket.chat.sessionSend
+            val presentation = socket.agent.presentation
+            val timelineUpdates = socket.agent.timelineUpdates
 
             assertTrue(
                 router.switchToRemote(
@@ -282,7 +241,6 @@ class BackendRouterHotSwitchTest {
             )
             assertTrue(accepted is SendChatResult.Accepted)
 
-            // 等待流式完成并回到空闲态
             try {
                 withTimeout(5_000) {
                     while (!streamedTexts.any { it.contains("Hello Cloud!") } || runningStates.lastOrNull() != false || timelineSessions.isEmpty()) {
@@ -290,8 +248,8 @@ class BackendRouterHotSwitchTest {
                     }
                 }
             } catch (t: Throwable) {
-                val runs = router.current.agentQueries.runs()
-                val tl = router.current.messages.getTimeline(created.id).messages
+                val runs = router.current.agent.queries.runs()
+                val tl = router.current.chat.messages.getTimeline(created.id).messages
                 throw AssertionError(
                     "Streaming timeout! runningStates=$runningStates liveNonNull=$liveNonNullSeen " +
                         "streamedTexts=$streamedTexts failedErrors=$failedErrors timelineSessions=$timelineSessions runs=$runs msgs=$tl",
@@ -314,72 +272,4 @@ class BackendRouterHotSwitchTest {
             mockLlm.stop(0)
         }
     }
-
-    private fun backendHandleFrom(koin: Koin, nodeId: String) = BackendHandle(
-        nodeId = nodeId,
-        isRemote = false,
-        providers = koin.get<ProviderRepository>(),
-        models = koin.get<ModelRepository>(),
-        assistants = koin.get<AssistantRepository>(),
-        sessions = koin.get<SessionRepository>(),
-        messages = koin.get<MessageRepository>(),
-        config = koin.get<ConfigRepository>(),
-        selection = koin.get<SelectionStore>(),
-        sessionFork = koin.get<SessionForkRepository>(),
-        sessionSend = koin.get<SessionSendCommands>(),
-        sessionLifecycle = koin.get<SessionLifecycleCommands>(),
-        agentCommands = koin.get<AgentCommands>(),
-        agentQueries = koin.get<AgentQueries>(),
-        agentInteractions = koin.get<AgentInteractions>(),
-        agentPresentation = koin.get<AgentPresentation>(),
-        timelineUpdates = koin.get<RuntimeTimelineUpdates>(),
-        sessionPermissions = koin.get(),
-        todos = koin.get(),
-        workEnvs = koin.get<WorkEnvRepository>(),
-        workEnvFiles = koin.get<WorkEnvFileRepository>(),
-        knowledgeBases = koin.get<KnowledgeBaseRepository>(),
-        knowledgeIndex = koin.get<KnowledgeIndexRepository>(),
-        memory = koin.get<MemoryRepository>(),
-        presets = koin.get<PresetRepository>(),
-        worldBooks = koin.get<WorldBookRepository>(),
-        regexes = koin.get<RegexRepository>(),
-        regexGroups = koin.get<RegexGroupRepository>(),
-        skills = koin.get<SkillRepository>(),
-        mcpServers = koin.get<McpServerRepository>(),
-        flows = koin.get<FlowRepository>(),
-        flowExecutions = koin.get<FlowExecutionRepository>(),
-        automations = koin.get<AutomationRepository>(),
-        manualAutomation = koin.get(),
-        automationResultNotices = koin.get(),
-        media = koin.get<MediaRepository>(),
-        usageStats = koin.get<UsageStatsRepository>(),
-        storageStats = koin.get<StorageStatsRepository>(),
-        remoteModels = koin.get(),
-        chatStream = koin.get(),
-        linuxEnv = koin.get(),
-        dataBackup = koin.get(),
-        storageCleaner = koin.get(),
-        attachments = koin.get(),
-        nodeFiles = koin.get(),
-        toolSettings = koin.get(),
-        toolDescriptions = koin.get(),
-        webSearchSettings = koin.get(),
-        webSearch = koin.get(),
-        networkLogs = koin.get(),
-        sessionLogs = koin.get(),
-        plugins = koin.get(),
-        pluginRuntimeStatus = koin.get(),
-        voiceProfiles = koin.get(),
-        asr = koin.get(),
-        tts = koin.get(),
-        geminiVoices = koin.get(),
-        advancedImageProfiles = koin.get(),
-        videoProfiles = koin.get(),
-        imageGeneration = koin.get(),
-        advancedImageGeneration = koin.get(),
-        comfyDefinitions = koin.get(),
-        comfyProfileTest = koin.get(),
-        comfyImageJobs = koin.get(),
-        videoGeneration = koin.get(),
-    )
 }

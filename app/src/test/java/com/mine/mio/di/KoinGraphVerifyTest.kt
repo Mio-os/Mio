@@ -43,7 +43,7 @@ class KoinGraphVerifyTest {
             ),
             extraTypes = listOf(
                 File::class, CoroutineScope::class, Context::class, Application::class, Koin::class,
-                Lazy::class, com.mine.mio.core.remote.BackendHandle::class,
+                Lazy::class, com.mine.mio.core.remote.MioClient::class,
                 Function0::class, Function1::class, Function2::class, Function3::class, Function4::class,
             ),
         )

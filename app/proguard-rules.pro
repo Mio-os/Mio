@@ -101,3 +101,9 @@
 -dontwarn com.kyant.backdrop.**
 -keep class dev.chrisbanes.haze.** { *; }
 -dontwarn dev.chrisbanes.haze.**
+
+# ── MioClient 单总插座热切代理接口保活（2026-12-02）─────────────────────────────
+# SwitchablePortFactory 通过 Proxy.newProxyInstance 统一分流 68 个节点端口；
+# 保留接口契约防止 R8 垂直合并或裁剪接口方法。
+-keep interface com.mine.mio.core.domain.** { *; }
+-keep interface com.mine.mio.core.plugin.PluginStore { *; }

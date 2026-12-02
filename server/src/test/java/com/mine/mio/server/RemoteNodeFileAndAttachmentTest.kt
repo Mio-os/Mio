@@ -81,14 +81,14 @@ class RemoteNodeFileAndAttachmentTest {
                 token = token,
             )
             val router = BackendRouter(
-                localBackendLazy = lazy { error("should not touch local backend") },
+                localClientLazy = lazy { error("should not touch local backend") },
                 nodeStore = InMemoryServerNodeStore(listOf(node)),
                 cacheRoot = File(tempDir, "remote-cache"),
                 httpClientProvider = { http },
             )
             try {
                 assertTrue(router.switchToRemote(node).isSuccess)
-                val files = router.current.nodeFiles
+                val files = router.socket.assets.nodeFiles
                 assertEquals("node-file", files.scopeNodeId)
 
                 // 1. workenv 内源码文件：stat + readText + openLocalCopy（含二次 ETag 304 复用）
@@ -136,17 +136,17 @@ class RemoteNodeFileAndAttachmentTest {
                 assertNull(files.openLocalCopy(secretUri))
 
                 // 5. M3 工作区二进制无损导出 + 云端窗口化大文件分页读
-                val env = router.current.workEnvs.create("m3-env")
+                val env = router.socket.assets.workEnvs.create("m3-env")
                 val rawBinary = ByteArray(4096) { i -> ((i * 31) and 0xFF).toByte() }
-                val importedBin = router.current.workEnvFiles.importFile(env.id, "", "payload.bin", rawBinary)
+                val importedBin = router.socket.assets.workEnvFiles.importFile(env.id, "", "payload.bin", rawBinary)
                 assertNotNull(importedBin)
                 val exportedDest = File(tempDir, "exported-payload.bin")
-                assertTrue(router.current.workEnvFiles.exportTo(env.id, importedBin, exportedDest))
+                assertTrue(router.socket.assets.workEnvFiles.exportTo(env.id, importedBin, exportedDest))
                 assertContentEquals(rawBinary, exportedDest.readBytes())
 
                 val bigText = (1..2200).joinToString("\n") { "line-$it-content" }
-                assertTrue(router.current.workEnvFiles.writeText(env.id, "big.log", bigText))
-                val windowed = router.current.workEnvFiles.openWindowed(env.id, "big.log")
+                assertTrue(router.socket.assets.workEnvFiles.writeText(env.id, "big.log", bigText))
+                val windowed = router.socket.assets.workEnvFiles.openWindowed(env.id, "big.log")
                 assertNotNull(windowed)
                 try {
                     assertEquals(2200, windowed.lineCount)
@@ -158,13 +158,13 @@ class RemoteNodeFileAndAttachmentTest {
 
                 // 6. M4 云端文档流式上传 + 应用内文档库隔离 + 经统一 NodeFileRepository 回读
                 val docContent = "# Cloud Spec\nM4 streaming document upload OK.\n"
-                val stored = router.current.attachments.storeDocument("spec.md", docContent.byteInputStream(Charsets.UTF_8))
+                val stored = router.socket.assets.attachments.storeDocument("spec.md", docContent.byteInputStream(Charsets.UTF_8))
                 assertNotNull(stored)
                 assertEquals("spec.md", stored.name)
                 assertEquals(docContent.toByteArray(Charsets.UTF_8).size.toLong(), stored.sizeBytes)
-                val listed = router.current.attachments.listDocuments()
+                val listed = router.socket.assets.attachments.listDocuments()
                 assertTrue(listed.any { it.url == stored.url && it.sizeBytes == stored.sizeBytes })
-                assertEquals(docContent, router.current.nodeFiles.readText(stored.url)?.text)
+                assertEquals(docContent, router.socket.assets.nodeFiles.readText(stored.url)?.text)
             } finally {
                 router.current.close()
             }

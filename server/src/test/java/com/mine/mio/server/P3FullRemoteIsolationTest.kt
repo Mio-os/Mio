@@ -1,5 +1,6 @@
 package com.mine.mio.server
 
+import com.mine.mio.core.assembly.embeddedMioClientFromKoin
 import com.mine.mio.core.domain.repository.AdvancedImageAccess
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
@@ -10,19 +11,8 @@ import com.mine.mio.core.model.generation.AdvancedImageProfile
 import com.mine.mio.core.model.generation.AdvancedImageProtocol
 import com.mine.mio.core.model.generation.VideoProfile
 import com.mine.mio.core.model.generation.VideoProtocol
-import com.mine.mio.core.remote.BackendHandle
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.core.remote.InMemoryServerNodeStore
-import com.mine.mio.core.remote.SwitchableAdvancedImageGenerationRepository
-import com.mine.mio.core.remote.SwitchableAdvancedImageProfileRepository
-import com.mine.mio.core.remote.SwitchableAsrRepository
-import com.mine.mio.core.remote.SwitchableComfyDefinitions
-import com.mine.mio.core.remote.SwitchableComfyImageJobs
-import com.mine.mio.core.remote.SwitchableImageGenerationRepository
-import com.mine.mio.core.remote.SwitchableTtsRepository
-import com.mine.mio.core.remote.SwitchableVideoGenerationService
-import com.mine.mio.core.remote.SwitchableVideoProfileRepository
-import com.mine.mio.core.remote.SwitchableVoiceProfilesRepository
 import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerNodeProfile
 import com.sun.net.httpserver.HttpServer
@@ -38,12 +28,11 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.io.TempDir
-import org.koin.core.Koin
 
 /**
  * #129 P3 端到端多媒体全云端闭环回归测试：
  * 启动双真实 HeadlessMioServer（本机 + 远端）+ 回环模拟上游（ASR / TTS / OpenAI 生图 / ComfyUI object_info），
- * 验证语音与创作库 12 项服务通过 Switchable* 全部在远端节点执行且切回本机零污染。
+ * 验证语音与创作库 12 项服务通过单总插座 `router.socket` 全部在远端节点执行且切回本机零污染。
  */
 class P3FullRemoteIsolationTest {
 
@@ -53,7 +42,6 @@ class P3FullRemoteIsolationTest {
         val remoteDir = File(tempDir, "remote")
         val cacheDir = File(tempDir, "cache")
         val fakeAudio = byteArrayOf(0x49, 0x44, 0x33, 0x03, 0x00, 0x11, 0x22, 0x33)
-        // 1x1 透明 PNG
         val tinyPng = Base64.getDecoder().decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
         )
@@ -93,22 +81,27 @@ class P3FullRemoteIsolationTest {
             ServerLaunchOptions(remoteDir, host = "127.0.0.1", port = 0, explicitToken = "remote-tok", explicitName = "Remote"),
         )
         try {
-            val router = BackendRouter(backendHandleFrom(localServer.koin, LOCAL_NODE_ID), InMemoryServerNodeStore(), cacheDir)
+            val router = BackendRouter(
+                embeddedMioClientFromKoin(localServer.koin, nodeId = LOCAL_NODE_ID),
+                InMemoryServerNodeStore(),
+                cacheDir,
+            )
             val remotePort = remoteServer.actualPort()
             val profile = ServerNodeProfile(id = "r3", name = "Remote", baseUrl = "http://127.0.0.1:$remotePort", token = "remote-tok")
             assertTrue(router.switchToRemote(profile).isSuccess)
+            val media = router.socket.media
 
             val upstreamBase = "http://127.0.0.1:${mockUpstream.address.port}"
-            val voiceProfiles = SwitchableVoiceProfilesRepository(router)
-            val asr = SwitchableAsrRepository(router)
-            val tts = SwitchableTtsRepository(router)
-            val imageProfiles = SwitchableAdvancedImageProfileRepository(router)
-            val videoProfiles = SwitchableVideoProfileRepository(router)
-            val simpleImageGen = SwitchableImageGenerationRepository(router)
-            val advImageGen = SwitchableAdvancedImageGenerationRepository(router)
-            val comfyDefs = SwitchableComfyDefinitions(router)
-            val comfyJobs = SwitchableComfyImageJobs(router)
-            val videos = SwitchableVideoGenerationService(router)
+            val voiceProfiles = media.voiceProfiles
+            val asr = media.asr
+            val tts = media.tts
+            val imageProfiles = media.advancedImageProfiles
+            val videoProfiles = media.videoProfiles
+            val simpleImageGen = media.imageGeneration
+            val advImageGen = media.advancedImageGeneration
+            val comfyDefs = media.comfyDefinitions
+            val comfyJobs = media.comfyImageJobs
+            val videos = media.videoGeneration
 
             // P3.1: 语音配置 + ASR + TTS 全部落在远端节点
             val vp = VoiceProfile(
@@ -194,72 +187,4 @@ class P3FullRemoteIsolationTest {
             mockUpstream.stop(0)
         }
     }
-
-    private fun backendHandleFrom(koin: Koin, nodeId: String) = BackendHandle(
-        nodeId = nodeId,
-        isRemote = false,
-        providers = koin.get(),
-        models = koin.get(),
-        assistants = koin.get(),
-        sessions = koin.get(),
-        messages = koin.get(),
-        config = koin.get(),
-        selection = koin.get(),
-        sessionFork = koin.get(),
-        sessionSend = koin.get(),
-        sessionLifecycle = koin.get(),
-        agentCommands = koin.get(),
-        agentQueries = koin.get(),
-        agentInteractions = koin.get(),
-        agentPresentation = koin.get(),
-        timelineUpdates = koin.get(),
-        sessionPermissions = koin.get(),
-        todos = koin.get(),
-        workEnvs = koin.get(),
-        workEnvFiles = koin.get(),
-        knowledgeBases = koin.get(),
-        knowledgeIndex = koin.get(),
-        memory = koin.get(),
-        presets = koin.get(),
-        worldBooks = koin.get(),
-        regexes = koin.get(),
-        regexGroups = koin.get(),
-        skills = koin.get(),
-        mcpServers = koin.get(),
-        flows = koin.get(),
-        flowExecutions = koin.get(),
-        automations = koin.get(),
-        manualAutomation = koin.get(),
-        automationResultNotices = koin.get(),
-        media = koin.get(),
-        usageStats = koin.get(),
-        storageStats = koin.get(),
-        remoteModels = koin.get(),
-        chatStream = koin.get(),
-        linuxEnv = koin.get(),
-        dataBackup = koin.get(),
-        storageCleaner = koin.get(),
-        attachments = koin.get(),
-        nodeFiles = koin.get(),
-        toolSettings = koin.get(),
-        toolDescriptions = koin.get(),
-        webSearchSettings = koin.get(),
-        webSearch = koin.get(),
-        networkLogs = koin.get(),
-        sessionLogs = koin.get(),
-        plugins = koin.get(),
-        pluginRuntimeStatus = koin.get(),
-        voiceProfiles = koin.get(),
-        asr = koin.get(),
-        tts = koin.get(),
-        geminiVoices = koin.get(),
-        advancedImageProfiles = koin.get(),
-        videoProfiles = koin.get(),
-        imageGeneration = koin.get(),
-        advancedImageGeneration = koin.get(),
-        comfyDefinitions = koin.get(),
-        comfyProfileTest = koin.get(),
-        comfyImageJobs = koin.get(),
-        videoGeneration = koin.get(),
-    )
 }
