@@ -151,11 +151,15 @@ class TopStageAnchorTest {
         )
         assertEquals(420, anchor.lastRowMinHeightPx)
 
-        // 键盘收起：bottom 降到 200，V 涨到 800，LazyColumn 回钳把用户消息顶下到 offset = +300
+        // 键盘收起：syncBottomPadding 在同帧布局前即把 minHeight 同步扩大到 720，-Δ 与 +Δ 抵消不产生回弹
+        anchor.syncBottomPadding(200f)
+        assertEquals("键盘收起同帧 syncBottomPadding 应立刻扩大 minHeight 到 720", 720, anchor.lastRowMinHeightPx)
+
+        // 若因异常外部扰动导致锚点偏离顶线，onLayout 仍兜底返回精确顶线 offset=0 校正
         val recenter = anchor.onLayout(
             layout = fakeLayout(
                 1000,
-                listOf(FakeItem(3, offset = 300, size = 80), FakeItem(4, offset = 380, size = 420)),
+                listOf(FakeItem(3, offset = 300, size = 80), FakeItem(4, offset = 380, size = 720)),
                 totalCount = 5,
                 afterPadding = 200,
             ),
@@ -163,7 +167,6 @@ class TopStageAnchorTest {
             anchorRowIndex = 3,
             peekMaxPx = 240,
         )
-        assertEquals("键盘收起后 minHeight 应同步扩大到 720", 720, anchor.lastRowMinHeightPx)
         assertEquals("被挤偏的锚点应立即返回精确顶线 offset=0 校正", 0, recenter)
         assertTrue(anchor.pinned)
     }
