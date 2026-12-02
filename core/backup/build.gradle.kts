@@ -19,7 +19,6 @@ dependencies {
     api(project(":core:model"))
     api(project(":core:domain"))
     implementation(project(":core:database"))
-    implementation(project(":core:datastore"))
     implementation(project(":core:memory"))
     implementation(project(":core:knowledge"))
 

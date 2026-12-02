@@ -44,7 +44,7 @@ class AgentRuntimeGraphTest {
             single<FlowExecutionRepository> { port() }
             single<AutomationRepository> { port() }
             single<PresetRepository> { port() }
-            single<SettingsRepository> { port() }
+            single<UserProfileRepository> { port() }
             single<ProviderRepository> { port() }
             single<ChatStreamRepository> { port() }
             single<ToolDescriptionRepository> { port() }

@@ -27,13 +27,13 @@ import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.NetworkLogRepository
 import com.mine.mio.core.domain.repository.RemoteModelRepository
+import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.TtsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.repository.VideoProfileRepository
 import com.mine.mio.core.domain.repository.VoiceProfilesRepository
 import com.mine.mio.core.domain.repository.WebSearchRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.domain.repository.WebSearchSettingsRepository
-import com.mine.mio.core.domain.repository.asUserProfileRepository
 import com.mine.mio.core.domain.tool.SessionPermissions
 import com.mine.mio.core.domain.tool.SessionTodoSource
 import com.mine.mio.core.knowledge.db.KnowledgeDatabase
@@ -58,7 +58,6 @@ import com.mine.mio.core.repository.PresetRepositoryImpl
 import com.mine.mio.core.repository.ProviderRepositoryImpl
 import com.mine.mio.core.repository.RegexGroupRepositoryImpl
 import com.mine.mio.core.repository.RegexRepositoryImpl
-import com.mine.mio.core.repository.SelectionStoreImpl
 import com.mine.mio.core.repository.SessionForker
 import com.mine.mio.core.repository.SessionRepositoryImpl
 import com.mine.mio.core.repository.StorageCleanerRepositoryImpl
@@ -266,7 +265,7 @@ class DesktopNodeRuntime private constructor(
             sessions = koin.get<SessionRepositoryImpl>(),
             messages = koin.get<MessageRepositoryImpl>(),
             config = koin.get<ConfigRepositoryImpl>(),
-            selection = koin.get<SelectionStoreImpl>(),
+            selection = koin.get<SelectionStore>(),
             sessionFork = koin.get<SessionForker>(),
             sessionSend = koin.get<RuntimeSessionSend>(),
             sessionLifecycle = koin.get<SessionLifecycle>(),
@@ -324,7 +323,7 @@ class DesktopNodeRuntime private constructor(
             comfyImageJobs = koin.get<ComfyImageJobs>(),
             videoGeneration = koin.get<VideoGenerationService>(),
             backgroundJobs = koin.get(),
-            userProfile = koin.get<SettingsRepository>().asUserProfileRepository(),
+            userProfile = koin.get<UserProfileRepository>(),
             toolCatalog = koin.get(),
             vercelGateway = koin.get(),
             mcpToolRegistry = koin.get(),

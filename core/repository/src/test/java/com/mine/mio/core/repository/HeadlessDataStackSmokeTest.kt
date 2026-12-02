@@ -4,14 +4,13 @@ import com.mine.mio.core.database.db.MioDatabase
 import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.UsageDatabase
 import com.mine.mio.core.database.di.databaseJvmModule
-import com.mine.mio.core.datastore.di.dataStoreCoreModule
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatSession
@@ -38,32 +37,28 @@ import org.junit.jupiter.api.io.TempDir
 import org.koin.dsl.koinApplication
 import java.io.File
 
-// 阶段 3 端到端冒烟：在纯 JVM（Windows / Linux）下冷启动完整数据栈
-// （databaseJvmModule + dataStoreCoreModule + networkCoreModule + repositoryCoreModule），
-// 写入 Provider（含 AES-GCM 密文校验）/ Model / Assistant / Session / Message / DataStore，
+// 纯 JVM 无头服务端数据栈冒烟（databaseJvmModule + networkCoreModule + repositoryCoreModule，零 DataStore 依赖）：
+// 写入 Provider（含 AES-GCM 密文校验）/ Model / Assistant / Session / Message / Selection / UserProfile，
 // 关库重启后验证全链路零丢失落盘。
 class HeadlessDataStackSmokeTest {
 
     @Test
     fun fullDataStackPersistsAcrossColdRestartOnPureJvm(@TempDir root: File) = runBlocking {
         val dbDir = File(root, "databases")
-        val dsDir = File(root, "datastore")
         val filesDir = File(root, "files")
         val cacheDir = File(root, "cache")
         val noBackupDir = File(root, "no-backup")
 
-        fun boot(dsScope: CoroutineScope) = koinApplication {
+        fun boot() = koinApplication {
             modules(
                 databaseJvmModule(dbDir),
-                dataStoreCoreModule({ dsDir }, scope = { dsScope }),
                 networkCoreModule { cacheDir },
                 repositoryCoreModule(paths = { RepositoryPaths(filesDir, cacheDir, noBackupDir) }),
             )
         }
 
         val secretKey = "sk-mio-headless-test-secret-0123456789"
-        val scope1 = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val app1 = boot(scope1)
+        val app1 = boot()
         try {
             val koin = app1.koin
             val providers = koin.get<ProviderRepository>()
@@ -72,7 +67,7 @@ class HeadlessDataStackSmokeTest {
             val sessions = koin.get<SessionRepository>()
             val messages = koin.get<MessageRepository>()
             val selection = koin.get<SelectionStore>()
-            val settings = koin.get<SettingsRepository>()
+            val userProfile = koin.get<UserProfileRepository>()
 
             providers.upsert(Provider(id = "p1", name = "OpenAI", type = ProviderType.OpenAI, apiKey = secretKey))
             val rawStoredKey = koin.get<MioDatabase>().providerDao().getById("p1")!!.apiKey
@@ -88,17 +83,15 @@ class HeadlessDataStackSmokeTest {
             selection.setModelId("m1")
             selection.setAssistantId("a1")
             selection.setSessionId("s1")
-            settings.setThemeId("ocean")
+            userProfile.setProfileName("HeadlessOwner")
         } finally {
             app1.koin.get<MioDatabase>().close()
             app1.koin.get<UsageDatabase>().close()
             app1.koin.get<RuntimeLogDatabase>().close()
-            scope1.coroutineContext.job.cancelAndJoin()
             app1.close()
         }
 
-        val scope2 = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        val app2 = boot(scope2)
+        val app2 = boot()
         try {
             val koin = app2.koin
             val restoredProvider = koin.get<ProviderRepository>().getById("p1")!!
@@ -110,7 +103,7 @@ class HeadlessDataStackSmokeTest {
             assertEquals("m1", koin.get<SelectionStore>().modelId.first())
             assertEquals("a1", koin.get<SelectionStore>().assistantId.first())
             assertEquals("s1", savedSessionId)
-            assertEquals("ocean", koin.get<SettingsRepository>().themeSettings.first().themeId)
+            assertEquals("HeadlessOwner", koin.get<UserProfileRepository>().userProfile.first().name)
 
             val timeline = koin.get<MessageRepository>().getTimeline(savedSessionId).messages
             assertEquals(listOf("msg-u1", "msg-a1"), timeline.map { it.id })
@@ -122,7 +115,6 @@ class HeadlessDataStackSmokeTest {
             app2.koin.get<MioDatabase>().close()
             app2.koin.get<UsageDatabase>().close()
             app2.koin.get<RuntimeLogDatabase>().close()
-            scope2.cancel()
             app2.close()
         }
     }

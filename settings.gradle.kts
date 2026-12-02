@@ -16,53 +16,63 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Mio"
+
+// ---- 宿主可执行壳 ----
 include(":app")
 include(":server")
-include(":app:baselineprofile") // Baseline Profile 生成模块（2026-10-05 激活：已接线进 :app 依赖，产物并入 release 合并链；采集需真机 API 33+ 或 rooted 28+，伞任务 = :app:generateReleaseBaselineProfile）
+include(":app:baselineprofile") // Baseline Profile 生成模块（2026-10-05 激活：已接线进 :app 依赖，产物并入 release 合并链）
+
+// ---- 领地 1：core/（无头共享内核 = Server 真核，100% 纯 JVM / KMP，零 Android、零 UI、零 DataStore）----
 include(":core:model")
 include(":core:comfy")
-include(":core:comfyeditor")
 include(":core:domain")
+include(":core:server-api")
+include(":core:a2ui") // A2UI 愈合器（自研、独立可删位）
+include(":core:database")
+include(":core:knowledge")
+include(":core:memory")
 include(":core:session")
+include(":core:backup")
+include(":core:network")
+include(":core:repository")
 include(":core:agent")
 include(":core:kernel")
 include(":core:runtime")
 include(":core:flow")
-include(":core:database")
-include(":core:datastore")
-include(":core:network")
-include(":core:tools")
-include(":core:tools-android")
-include(":core:browser-core")
-include(":core:browser")
-include(":core:plugin")
-include(":core:plugin-android")
-include(":core:knowledge")
-include(":core:knowledge-android")
-include(":core:workenv")
-include(":core:workenv-android")
-include(":core:audio")
-include(":core:pets-core")
-include(":core:memory")
-include(":core:device")
-include(":core:mobile")
-include(":core:skill")
 include(":core:automation")
-include(":core:repository")
-include(":core:repository-android")
-include(":core:server-api")
+include(":core:tools")
+include(":core:workenv")
+include(":core:device")
+include(":core:plugin")
+include(":core:skill")
+include(":core:browser-core")
 include(":core:server")
-include(":core:assembly")
 include(":core:remote")
-include(":core:backup")
-include(":core:designsystem")
-include(":core:mediaview")
-include(":core:websandbox") // 公共受控 WebView 沙箱底座（供富内容 / 插件独立页 / MCP Apps 共用，与 MioBrowser 严格隔离）
-include(":core:renderengine")
-include(":core:contentui")
-include(":core:highlight")
-include(":core:editor") // 高级文本编辑器（分块虚拟化 + 编码层 + 格式识别；面向工作区大文本）
-include(":core:a2ui") // A2UI 愈合器（自研、独立可删位——官方出 Kotlin Agent SDK 时整删换 adapter，方案档案 D3）
+include(":core:assembly")
+
+// ---- 领地 2：client/（跨 feature 共享 UI 与端侧表现层，Server 绝对禁止依赖）----
+include(":client:designsystem")
+include(":client:renderengine")
+include(":client:contentui")
+include(":client:editor") // 高级文本编辑器（分块虚拟化 + 编码层 + 格式识别）
+include(":client:mediaview")
+include(":client:websandbox") // 公共受控 WebView 沙箱底座（供富内容 / 插件独立页 / MCP Apps 共用）
+include(":client:comfyeditor")
+include(":client:highlight")
+include(":client:pets-core")
+include(":client:datastore") // 纯客户端本机 UI 偏好（主题/字体/特效/桌宠/活跃统计）与同步镜像
+
+// ---- 领地 3：platform/android/（Android 宿主机平台适配插头）----
+include(":platform:android:repository-android")
+include(":platform:android:tools-android")
+include(":platform:android:knowledge-android")
+include(":platform:android:plugin-android")
+include(":platform:android:workenv-android")
+include(":platform:android:browser")
+include(":platform:android:mobile")
+include(":platform:android:audio")
+
+// ---- Android 业务页面（只插 core 契约 + client，禁止 feature 间互依赖）----
 include(":feature:chat")
 include(":feature:browser")
 include(":feature:settings")

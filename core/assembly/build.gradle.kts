@@ -25,7 +25,6 @@ dependencies {
     implementation(project(":core:flow"))
     implementation(project(":core:automation"))
     implementation(project(":core:database"))
-    implementation(project(":core:datastore"))
     implementation(project(":core:network"))
     implementation(project(":core:repository"))
     implementation(project(":core:tools"))

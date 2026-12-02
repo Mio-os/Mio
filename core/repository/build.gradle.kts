@@ -20,7 +20,6 @@ dependencies {
     api(project(":core:model"))
 
     implementation(project(":core:database"))
-    implementation(project(":core:datastore"))
     implementation(project(":core:network"))
     implementation(project(":core:session"))
 
@@ -31,7 +30,6 @@ dependencies {
     testImplementation(libs.okhttp)
     testImplementation(libs.kotlinx.coroutines.core)
     testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(libs.androidx.datastore.preferences.core)
     testImplementation(libs.junit.jupiter.api)
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)

@@ -1,7 +1,8 @@
 package com.mine.mio.core.repository
 
 import com.mine.mio.core.database.dao.MessagePartDao
-import com.mine.mio.core.datastore.SyncMirrorPrefs
+import com.mine.mio.core.database.dao.ServerSettingDao
+import com.mine.mio.core.database.entity.ServerSettingEntity
 import com.mine.mio.core.domain.attachment.ImageBytes
 import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.domain.repository.MediaSettings
@@ -16,9 +17,13 @@ import com.mine.mio.core.repository.util.ImageBoundsDecoder
 import com.mine.mio.core.repository.util.MediaContentReader
 import com.mine.mio.core.repository.util.NoOpImageBoundsDecoder
 import com.mine.mio.core.repository.util.NoOpMediaContentReader
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -30,11 +35,12 @@ import java.io.File
 import java.io.OutputStream
 import java.net.URI
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicReference
 
 internal class MediaRepositoryImpl(
     filesDir: File,
     noBackupDir: File,
-    private val prefs: SyncMirrorPrefs,
+    private val settingsDao: ServerSettingDao,
     private val cipher: ApiKeyCipher,
     messageParts: MessagePartDao,
     providers: ProviderRepository,
@@ -42,7 +48,7 @@ internal class MediaRepositoryImpl(
     contentReader: MediaContentReader = NoOpMediaContentReader,
     boundsDecoder: ImageBoundsDecoder = NoOpImageBoundsDecoder,
 ) : MediaRepository {
-    private val prefsFile = MediaOutboundSettings.MEDIA_SETTINGS_PREFS
+    private val namespace = MediaOutboundSettings.NAMESPACE
     private val client = MediaGatewayClient()
     private val r2 = R2MediaStore()
     private val credentialsLock = Any()
@@ -59,13 +65,25 @@ internal class MediaRepositoryImpl(
         boundsDecoder = boundsDecoder,
         activeStorage = ::activeStorage,
     )
-    private val outbound = MediaOutboundSettings(prefs, prefsFile)
-    private val mutable = MutableStateFlow(MediaSettings(
-        cloudOutput = prefs.getBoolean(prefsFile, "cloud", false),
-        r2Endpoint = prefs.getString(prefsFile, "r2Endpoint", "").orEmpty(),
-        r2Bucket = prefs.getString(prefsFile, "r2Bucket", "").orEmpty(),
-    ))
+    private val outbound = MediaOutboundSettings(settingsDao)
+    private val storageCache = AtomicReference<String?>(null)
+    private val mutable = MutableStateFlow(MediaSettings())
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     override val settings = mutable.asStateFlow()
+
+    init {
+        syncScope.launch {
+            settingsDao.observeNamespace(namespace).collect { rows ->
+                val map = rows.associate { it.key to it.value }
+                storageCache.set(map["storage"].orEmpty())
+                mutable.value = MediaSettings(
+                    cloudOutput = map["cloud"] == "true",
+                    r2Endpoint = map["r2Endpoint"].orEmpty(),
+                    r2Bucket = map["r2Bucket"].orEmpty(),
+                )
+            }
+        }
+    }
 
     override suspend fun connectR2(endpoint: String, bucket: String, accessKey: String, secret: String) =
         withContext(Dispatchers.IO) {
@@ -73,6 +91,7 @@ internal class MediaRepositoryImpl(
             val host = parseR2EndpointHost(endpoint, name)
             r2.verify(R2Signer(host, name, accessKey.trim(), secret.trim()))
             val storage = "r2-" + mediaHex(MessageDigest.getInstance("SHA-256").digest("$host/$name".toByteArray()))
+            val now = System.currentTimeMillis()
             synchronized(credentialsLock) {
                 saveCredential(storage, buildJsonObject {
                     put("host", host)
@@ -80,22 +99,21 @@ internal class MediaRepositoryImpl(
                     put("access", encrypt(accessKey.trim()))
                     put("secret", encrypt(secret.trim()))
                 })
-                check(prefs.edit(prefsFile, commit = true) {
-                    putString("storage", storage)
-                    putString("r2Endpoint", "https://$host")
-                    putString("r2Bucket", name)
-                    remove("gateway")
-                })
-                mutable.value = mutable.value.copy(r2Endpoint = "https://$host", r2Bucket = name)
             }
+            settingsDao.upsert(ServerSettingEntity(namespace, "storage", storage, now))
+            settingsDao.upsert(ServerSettingEntity(namespace, "r2Endpoint", "https://$host", now))
+            settingsDao.upsert(ServerSettingEntity(namespace, "r2Bucket", name, now))
+            settingsDao.delete(namespace, "gateway")
+            storageCache.set(storage)
+            mutable.value = mutable.value.copy(r2Endpoint = "https://$host", r2Bucket = name)
         }
 
     override suspend fun setCloudOutput(enabled: Boolean) = withContext(Dispatchers.IO) {
         synchronized(credentialsLock) {
             if (enabled) verifyActiveStorage()
-            check(prefs.edit(prefsFile, commit = true) { putBoolean("cloud", enabled) })
-            mutable.value = mutable.value.copy(cloudOutput = enabled)
         }
+        settingsDao.upsert(ServerSettingEntity(namespace, "cloud", enabled.toString(), System.currentTimeMillis()))
+        mutable.value = mutable.value.copy(cloudOutput = enabled)
     }
 
     override suspend fun testConnection() = withContext(Dispatchers.IO) {
@@ -164,7 +182,10 @@ internal class MediaRepositoryImpl(
         AtomicFileIo.writeText(credentialsFile, JsonObject(stored).toString())
     }
 
-    private fun activeStorage() = prefs.getString(prefsFile, "storage", "").orEmpty()
+    private fun activeStorage(): String =
+        storageCache.get() ?: runBlocking(Dispatchers.IO) {
+            settingsDao.getValue(namespace, "storage").orEmpty()
+        }.also { storageCache.set(it) }
 
     private fun hasStorageCredentials(storage: String): Boolean = synchronized(credentialsLock) {
         storage.startsWith("r2-") && storage in loadCredentials()

@@ -19,7 +19,7 @@ app/src/main/res/
 ├── xml/                 # XML 配置
 └── font/                # 字体文件（.ttf）
 
-core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚，禁上提到 app res）
+client/designsystem/src/main/res/   # 模块自有资源（designsystem 内聚，禁上提到 app res）
 ├── drawable-nodpi/      # 运行时平铺纹理（bg_noise_soft.png 噪点颗粒，无密度缩放语义）
 └── font/                # 模块消费字体（jetbrains_mono.ttf）
 ```
@@ -44,9 +44,9 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 
 ### 1.4 品牌 logo SVG（provider / 模型）—— assets 例外
 
-> 品牌 logo（DeepSeek / OpenAI / Claude / Qwen …）与模型图标，是**运行时按 `file:///android_asset` 加载的成品 SVG 文件**，走 `core/designsystem/src/main/assets/icons/`，**不进 res/、不做成 ImageVector/drawable**。
+> 品牌 logo（DeepSeek / OpenAI / Claude / Qwen …）与模型图标，是**运行时按 `file:///android_asset` 加载的成品 SVG 文件**，走 `client/designsystem/src/main/assets/icons/`，**不进 res/、不做成 ImageVector/drawable**。
 
-- **目录**：`core/designsystem/src/main/assets/icons/{provider,model,tools}/`（按类别分子目录，解析只扫这三个；**根目录 `icons/` 下的历史遗留扁平文件不参与解析**）。一个品牌一个 base 文件；需要明暗两版时用 `slug-on-light.svg` / `slug-on-dark.svg`（也兼容 `-light` / `-dark`），**不是把同一张图复制到黑白两个目录**。
+- **目录**：`client/designsystem/src/main/assets/icons/{provider,model,tools}/`（按类别分子目录，解析只扫这三个；**根目录 `icons/` 下的历史遗留扁平文件不参与解析**）。一个品牌一个 base 文件；需要明暗两版时用 `slug-on-light.svg` / `slug-on-dark.svg`（也兼容 `-light` / `-dark`），**不是把同一张图复制到黑白两个目录**。
 - **加载**：Coil 3（`MioApp` 装 `SvgDecoder.Factory()`，`AsyncImage` 解码），按 `提供商名/模型名 → 文件名` 走 `BrandIconResolver` 的匹配链（提供商：精确→别名，**无正则/无模糊**；模型：有序正则→精确→别名，剔 `/` 前缀真实名）。
 - **着色（2026-09-24 落地，按\*\*文件内容\*\*自动分流，非文件名）**：
   - **剪影稿**（文件里只写 `currentColor`，或压根不写颜色 = 黑白灰单色）→ 运行时按**主题前景色 `onSurface`**着色（`ColorFilter` SrcIn，绘制期参数、不进 Coil 缓存键 → 明暗两态共用一份解码）。现存 18 个（`anthropic.svg` / `openai.svg` / `grok.svg` / `xai.svg` / `moonshot.svg` …）走这条，**暗色主题下不再黑成一团**。
@@ -109,8 +109,8 @@ core/designsystem/src/main/res/     # 模块自有资源（designsystem 内聚�
 
 | 名册 | 路径 | 身份判据 |
 |---|---|---|
-| renderengine vendored | `core/renderengine/…/org/intellij/markdown/` | 保留上游原包名 |
-| **MCU 色彩移植树** | `core/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/`（整树 43 文件） | 每文件头带 Google LLC / Apache 2.0 版权块 = Google material-color-utilities Kotlin 移植，包名已改 `com.mine.mio.*`，其余保持上游原样 |
+| renderengine vendored | `client/renderengine/…/org/intellij/markdown/` | 保留上游原包名 |
+| **MCU 色彩移植树** | `client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/`（整树 43 文件） | 每文件头带 Google LLC / Apache 2.0 版权块 = Google material-color-utilities Kotlin 移植，包名已改 `com.mine.mio.*`，其余保持上游原样 |
 
 > ✎ 曾有「highlight vendored（`core/highlight/` 全模块）」条目：2026-10-05 vendored 树整棵删除、替换为自研引擎（历史见 `core/highlight/NOTICE.md` ②），该模块回归常规行数门约束，名册条目同步摘除。
 

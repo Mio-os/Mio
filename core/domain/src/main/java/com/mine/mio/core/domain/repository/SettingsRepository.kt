@@ -14,8 +14,8 @@ import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.UserProfile
 import kotlinx.coroutines.flow.Flow
 
-// 个性化设置仓库接口，实现在 data 模块
-interface SettingsRepository {
+// 个性化设置仓库接口，实现在客户端 client:datastore 模块（继承 UserProfileRepository 以兼容档案读口）
+interface SettingsRepository : UserProfileRepository {
     // 主题设置的持久化数据流
     val themeSettings: Flow<ThemeSettings>
 
@@ -35,10 +35,10 @@ interface SettingsRepository {
     fun preferenceSettingsSnapshot(): PreferenceSettings
 
     // 用户档案（名称 + 头像 + 设定）的持久化数据流，供设置页用户头与用户资料页消费
-    val userProfile: Flow<UserProfile>
+    override val userProfile: Flow<UserProfile>
 
     // 首帧用用户档案快照（同步读落盘镜像，供头像共享元素与聊天页用户头 initialValue）
-    fun userProfileSnapshot(): UserProfile
+    override fun userProfileSnapshot(): UserProfile
 
     // 字体设置（字体组选中 id）的持久化数据流
     val fontSettings: Flow<FontSettings>
@@ -131,13 +131,13 @@ interface SettingsRepository {
     suspend fun setHttpBody(enabled: Boolean)
 
     // 设置用户名称
-    suspend fun setProfileName(name: String)
+    override suspend fun setProfileName(name: String)
 
     // 设置用户头像（私有目录绝对路径，空 = 回落首字符）
-    suspend fun setProfileAvatar(avatar: String)
+    override suspend fun setProfileAvatar(avatar: String)
 
     // 设置用户设定（{{persona}} 宏数据源，空串 = 未设置）
-    suspend fun setProfilePersona(persona: String)
+    override suspend fun setProfilePersona(persona: String)
 
     // 设置选中的字体组 id
     suspend fun setFontGroupId(id: String)

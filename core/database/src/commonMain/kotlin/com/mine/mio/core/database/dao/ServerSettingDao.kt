@@ -11,6 +11,9 @@ interface ServerSettingDao {
     @Query("SELECT * FROM server_setting WHERE namespace = :namespace ORDER BY `key` ASC")
     fun observeNamespace(namespace: String): Flow<List<ServerSettingEntity>>
 
+    @Query("SELECT * FROM server_setting WHERE namespace = :namespace ORDER BY `key` ASC")
+    suspend fun getNamespace(namespace: String): List<ServerSettingEntity>
+
     @Query("SELECT value FROM server_setting WHERE namespace = :namespace AND `key` = :key LIMIT 1")
     fun observeValue(namespace: String, key: String): Flow<String?>
 

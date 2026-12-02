@@ -16,7 +16,7 @@ import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.repository.ToolDescriptionRepository
 import com.mine.mio.core.domain.session.SessionResolution
 import com.mine.mio.core.domain.session.SessionTaskResolver
@@ -74,7 +74,7 @@ class SubagentTurnRunner(
     private val sessionRepo: SessionRepository,
     // 会话任务解析口（T9.1）：会话 + 助手统一解析；失败文案在此映射（与旧逐仓直查逐字一致）。
     private val resolver: SessionTaskResolver,
-    settingsRepo: SettingsRepository,
+    settingsRepo: UserProfileRepository,
     private val postReceipt: (AgentEvent, String) -> Unit = { _, _ -> },
     // 会话事件日志：子代理回合同样留痕，与主聊天共用同一份记录器。
     private val recorder: SessionRecorder = SessionRecorder.Noop,

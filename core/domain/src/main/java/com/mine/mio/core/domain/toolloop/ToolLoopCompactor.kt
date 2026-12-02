@@ -1,7 +1,7 @@
 package com.mine.mio.core.domain.toolloop
 
 import com.mine.mio.core.domain.prompt.macro.MacroContext
-import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.task.CompressionBudget
 import com.mine.mio.core.domain.task.CompressionOutcome
 import com.mine.mio.core.domain.task.CompressionPlanner
@@ -26,7 +26,7 @@ import java.util.Locale
 class ToolLoopCompactor(
     private val engine: ContextCompressor,
     // 只为模板宏 {{user}}（用户档案名）
-    private val settingsRepo: SettingsRepository,
+    private val settingsRepo: UserProfileRepository,
 ) {
 
     // 连续压缩失败熔断计数（连续失败 3 次即跳过 LLM 摘要，防死循环重复触发报错；任一成功或重置即清零）

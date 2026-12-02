@@ -3,7 +3,7 @@ package com.mine.mio.core.domain.greeting
 import com.mine.mio.core.domain.prompt.card.AssistantCardMapper
 import com.mine.mio.core.domain.prompt.macro.TavernMacroResolver
 import com.mine.mio.core.domain.repository.MessageRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.UserProfile
 import kotlinx.coroutines.Dispatchers
@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 // 开场白播种域用例：候选裁决（主开场白空则整组不播，逐条独立宏解析）+ 首发落库（仅新会话，返回选中版本行 id）。
 // 竞态编排与 UI 投影在 feature:chat ChatGreetingSeeder。
 class GreetingSeeder(
-    private val settingsRepo: SettingsRepository,
+    private val settingsRepo: UserProfileRepository,
     private val messageRepo: MessageRepository,
 ) {
 

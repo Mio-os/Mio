@@ -8,7 +8,7 @@ import com.mine.mio.core.domain.prompt.pipeline.PromptRouteResolver
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.session.BudgetOutcome
 import com.mine.mio.core.domain.session.ContextBudget
 import com.mine.mio.core.domain.task.CompressConfig
@@ -34,7 +34,7 @@ class ContextBudgetImpl(
     private val sessionRepo: SessionRepository,
     private val modelRepo: ModelRepository,
     private val messageRepo: MessageRepository,
-    private val settingsRepo: SettingsRepository,
+    private val settingsRepo: UserProfileRepository,
     // 压缩引擎调用口：生产装配 ContextCompressor::compress；测试注入假引擎。
     private val compress: suspend (FoldPlan, MacroContext, String) -> CompressionOutcome,
     private val pipelineRegistry: TurnPipelineRegistry? = null,

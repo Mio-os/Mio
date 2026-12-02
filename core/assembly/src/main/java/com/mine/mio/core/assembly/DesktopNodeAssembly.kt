@@ -13,7 +13,6 @@ import com.mine.mio.core.browser.cdp.CdpGooglePlatformDeps
 import com.mine.mio.core.browser.cdp.CdpWebPageFetcher
 import com.mine.mio.core.browser.cdp.ManagedChromiumRuntime
 import com.mine.mio.core.database.di.databaseJvmModule
-import com.mine.mio.core.datastore.di.dataStoreCoreModule
 import com.mine.mio.core.device.DeviceBackendRouter
 import com.mine.mio.core.device.tool.deviceTools
 import com.mine.mio.core.domain.media.PlatformMediaCodec
@@ -93,10 +92,9 @@ data class DesktopNodeConfig(
 fun mioDesktopNodeModules(
     config: DesktopNodeConfig,
     backupPaths: BackupPaths,
-    dataStoreScope: CoroutineScope,
+    @Suppress("UNUSED_PARAMETER") dataStoreScope: CoroutineScope? = null,
 ): List<Module> = listOf(
     databaseJvmModule(config.dbDir),
-    dataStoreCoreModule({ config.dsDir }, scope = { dataStoreScope }),
     networkCoreModule { config.cacheDir },
     memoryJvmModule(config.dbDir),
     knowledgeJvmModule(config.dbDir, config.cacheDir),
@@ -212,7 +210,7 @@ private fun desktopPlatformRuntimeModule(config: DesktopNodeConfig): Module = mo
         val koin = getKoin()
         HeadlessBootstrap(
             providerRepo = get(), assistantRepo = get(), presetRepo = get(), sessionRepo = get(),
-            settingsRepo = get(), selection = get(), selectionStore = get(), memoryExtraction = get(),
+            settingsRepo = null, selection = get(), selectionStore = get(), memoryExtraction = get(),
             automationRepo = get(), runtime = get(), subagentSupervisor = get(),
             onRuntimeReady = {
                 activateHeadlessRuntime(koin) { ioScope ->

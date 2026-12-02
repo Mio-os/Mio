@@ -33,7 +33,7 @@ class HeadlessBootstrap(
     private val assistantRepo: AssistantRepository,
     private val presetRepo: PresetRepository,
     private val sessionRepo: SessionRepository,
-    private val settingsRepo: SettingsRepository,
+    private val settingsRepo: SettingsRepository? = null,
     private val selection: ChatSelection,
     private val selectionStore: SelectionStore,
     private val memoryExtraction: MemoryExtractionPort,
@@ -47,7 +47,7 @@ class HeadlessBootstrap(
         val modelId = async { selectionStore.modelId.first() }
         val assistantId = async { selectionStore.assistantId.first() }
         val sessionId = async { selectionStore.sessionId.first() }
-        val restoreLastSession = async { settingsRepo.preferenceSettings.first().restoreLastSession }
+        val restoreLastSession = async { settingsRepo?.preferenceSettings?.first()?.restoreLastSession ?: true }
 
         val seeding = launch {
             seedProviders()
