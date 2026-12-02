@@ -31,6 +31,8 @@ object OneShotRunner {
         workingDirectory: File? = null,
         // 进程启动前需从继承环境剥离的敏感变量（大小写不敏感匹配，兼容 Windows/POSIX）。
         unsetEnv: Set<String> = emptySet(),
+        // 可选标准输入载荷（供工作区命令钩子通过 stdin 接收 JSON 上下文）；写入完成后自动关闭 stdin。
+        stdin: String? = null,
     ): OneShotOutcome {
         val process = ProcessBuilder(argv)
             .redirectErrorStream(true)
@@ -44,6 +46,21 @@ object OneShotRunner {
                 procEnv.putAll(env)
             }
             .start()
+        if (stdin != null) {
+            Thread {
+                runCatching {
+                    process.outputStream.use { out ->
+                        out.write(stdin.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    }
+                }
+            }.apply {
+                isDaemon = true
+                start()
+            }
+        } else {
+            runCatching { process.outputStream.close() }
+        }
         val collector = CappedCollector(process.inputStream, ShellLimits.OUTPUT_MAX_CHARS)
         return try {
             val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)

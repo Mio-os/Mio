@@ -70,6 +70,7 @@ class ChatGenerationRunner(
     private val hooks: AgentHookBus = AgentHookBus.EMPTY,
     pipelineRegistry: TurnPipelineRegistry? = null,
     private val compactionPolicyProvider: () -> StepCompactionPolicy? = { null },
+    private val workspaceHookLoader: com.mine.mio.core.domain.workspace.WorkspaceHookLoader? = null,
 ) {
     private val declarations = ToolDeclarations(toolCatalog, toolDispatcher, toolDescriptionRepo, mcpServerRepo, revealRegistry)
 
@@ -113,6 +114,26 @@ class ChatGenerationRunner(
         val runId = listener.executionId ?: identity.replyId
         val hookAudit = recorder.hookAuditSink(identity.sessionId, listener)
         val enabledHooks = initial.enabledHooks
+        val sid = identity.sessionId
+        val workspace = promptAssembler.openWorkspace(sid, initial, temporary = identity.runtimeConfig != null)
+        try {
+        val workspaceHookMount = if (!isolatedInbox && runId != null && workspace != null && workspaceHookLoader != null) {
+            workspaceHookLoader.mountForRun(runId, sid, workspace, pipelineRegistry).also { mount ->
+                if (mount.notice != null) {
+                    hookAudit(
+                        com.mine.mio.core.domain.lifecycle.HookExecutionRecord(
+                            hookId = "workspace.hooks.trust_gate",
+                            event = "workspace.hooks",
+                            outcome = com.mine.mio.core.domain.lifecycle.HookOutcome.SKIPPED,
+                            durationMs = 0L,
+                            detail = mount.notice,
+                            sessionId = sid,
+                            runId = runId,
+                        ),
+                    )
+                }
+            }
+        } else null
         val turnPipeline = if (isolatedInbox) null else pipelineRegistry.turnPipeline(
             sessionId = identity.sessionId,
             assistantId = assistant.id,
@@ -153,7 +174,6 @@ class ChatGenerationRunner(
                     listener.onCompleted(com.mine.mio.core.agent.AgentRunResult(status, 0))
                 }
             }
-            if (runId != null && !isolatedInbox) pipelineRegistry.clearScope(HookScope.Run(runId))
             return
         }
 
@@ -162,8 +182,6 @@ class ChatGenerationRunner(
         val provider = providerRepo.getById(model.providerId) ?: error("未找到服务商「${model.providerName}」，可能已被删除。")
         var lastGoodModel = model
         var lastGoodProvider = provider
-        val sid = identity.sessionId
-        val workspace = promptAssembler.openWorkspace(sid, initial, temporary = identity.runtimeConfig != null)
         val runIdentity = identity.copy(
             workspace = workspace,
             workspaceConfig = initial,
@@ -172,6 +190,9 @@ class ChatGenerationRunner(
             runId = runId,
         )
         val initialReminders = buildList {
+            workspaceHookMount?.notice?.let { notice ->
+                add(com.mine.mio.core.model.PromptMessage(role = "system", texts = listOf("<system-reminder>\n$notice\n</system-reminder>")))
+            }
             if (!isolatedInbox) {
                 val startup = pipelineRegistry.consumePendingSessionContexts(sid)
                 SessionContextDiff().project(startup, SessionLifecycleSource.STARTUP)?.let(::add)
@@ -365,6 +386,8 @@ class ChatGenerationRunner(
             throw if (!committingAfterTurn && persistPartial()) InterruptedWithPersistedPartial(e) else e
         } finally {
             identity.toolScopeId?.let(revealRegistry::clear)
+        }
+        } finally {
             if (runId != null && !isolatedInbox) pipelineRegistry.clearScope(HookScope.Run(runId))
         }
     }

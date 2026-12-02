@@ -1687,8 +1687,10 @@ Mio/  (D:\Mine\MineChat)
 │   │   │   ├── context/            · 无损上下文视图契约与纯投影引擎（不修改底层 Room 历史消息）
 │   │   │   │   ├── ContextView.kt · 会话无损上下文视图模型（隐藏 / 折叠替代 / 钉选防压 / 版本号）与存储端口 `ContextViewStore`
 │   │   │   │   └── ContextViewProjector.kt · 将历史窗口按视图无损投影为入模列表，并解析 Markdown 代码块/行区间导出内容
-│   │   │   ├── workspace/          · 工作区资产信任门控契约
-│   │   │   │   └── WorkspaceTrust.kt · 工作区资产（如项目 `SKILL.md`）信任状态、条目、SHA-256 工具与存储端口 `WorkspaceTrustStore`
+│   │   │   ├── workspace/          · 工作区资产信任门控与命令钩子契约
+│   │   │   │   ├── WorkspaceTrust.kt · 工作区资产（项目 `SKILL.md` / `.mio/hooks.json`）信任状态、条目、SHA-256 工具与存储端口 `WorkspaceTrustStore`
+│   │   │   │   ├── WorkspaceHooks.kt · 工作区命令钩子数据模型、15 事件解析校验器 `WorkspaceHooksParser` 与 `WorkspaceHookLoader` 端口
+│   │   │   │   └── WorkspaceHookAdapters.kt · 纯 JVM 单轮工作区命令钩子装载器 `DefaultWorkspaceHookLoader`（SHA-256 零信任门 + `HookScope.Run` 隔离）及 `TurnLifecycleHook`/`AgentHook` 命令适配器
 │   │   │   ├── session/             · 任意会话生成与结算（包 com.mine.mio.core.domain.session；子代理 = 隐藏普通会话）
 │   │   │   │   ├── SessionTurnService.kt · 无头会话执行的受理、取消和结果回调接口。派遣端可取本次执行 ID，并为必需结果指定接收回执的父会话。
 │   │   │   │   ├── AgentCommands.kt · 会话命令、取消和待发输入合同，支持按预期 run 选择待发接手。
@@ -2554,6 +2556,7 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── PluginHookUpgradeTest.kt · 插件钩子消息改写、request.error/tool.additional_context/compact.before、作用域隔离与 Slash 命令端到端单测。
 │   │           ├── PluginHookAnchorsV3Test.kt · 真 Node 沙箱端到端单测：验证 request.before 改参、request.error 切模/改消息、step.after、permission.request（含 ALWAYS_ASK 硬门）、turn.error 与 session.delete。
 │   │           ├── PluginPhase1PrimitivesTest.kt · 真 Node 沙箱端到端单测：验证 `Promise.all([mio.llm.complete, mio.agent.runTask])`、`mio.turn.reportActivity`、`opt_in` 挂载与 `subagent.*`/`request.after`/`compact.error`/`turn.settled`。
+│   │           ├── ParallelReviewPluginPackageTest.kt · 官方 `design/插件样例/parallel_review.zip` 真 Node 沙箱端到端验证（`opt_in` 按需挂载、`Promise.all` 并行提取、`use_run_task` 切换与 `turn.after` 审校）。
 │   │           ├── PluginSlashCommandBridgeTest.kt · 插件启停热同步 manifest.commands 与 Reply/ExpandPrompt 调度单测。
 │   │           ├── NodeJsSandboxEngineTest.kt · NodeJsSandboxEngine 并发桥接、死循环超时强杀与缺 Node 可读报错单测。
 │   │           ├── PluginManifestTest.kt · manifest 与 settings 解析校验单测。
@@ -2750,6 +2753,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   ├── WorkEnvPermissionEnvironment.kt · 工作区范围及设备授权状态
 │   │       │   ├── WorkEnvEngine.kt · 跨平台工作区与容器执行门面，持有 `ProcessSessionManager`、双轨 `ShellBackendRouter` 与私有 `jobs` 目录
 │   │       │   ├── WorkEnvWorkspaceSource.kt · 受授权项目根解析和运行环境取值
+│   │       │   ├── WorkEnvWorkspaceHookLoader.kt · 基于 `WorkEnvEngine.shellRouter` 的跨平台工作区命令钩子装载器（默认三端原生 Shell，可选 Android proot 容器，执行前复核 `isCurrent()`）
 │   │       │   ├── WorkEnvRepositoryImpl.kt · WorkEnvRepository 实现（Store 阻塞文件操作统一包 Dispatchers.IO；setRootfsId/getRootfsId 容器绑定两腿同 IO 调度；**引擎惰性**：构造收 `() -> WorkEnvEngine` + by lazy，次构造直收引擎给单测）
 │   │       │   ├── WorkEnvFileRepositoryImpl.kt · WorkEnvFileRepository 实现（用户侧 null/false 契约唯一收敛点：io(op){}——CancellationException 先重抛、其余异常收敛 null/false 并落 MineLog.w（TAG=WorkEnvRepo + 操作名）；delete/createEntry 收敛 Boolean、stats 兜零值、capabilities suspend+IO 调度（首调真 exec 多枚））
 │   │       │   └── di/WorkEnvModule.kt · 平台无关公共装配 workenvCoreModule 与纯 JVM 宿主机装配 hostWorkEnvModule
@@ -2793,7 +2797,9 @@ Mio/  (D:\Mine\MineChat)
 │   │           ├── tool/GrepPagesTest.kt · grep 后处理纯函数 6 例（M8 新增：分页跳过再截取/hasMore 两判据/content 行号开关与前缀回填/files 去重保序 + count 聚合/上下文行块现场读文件 + 块间 -- + 越界行缺失/文件缺失只剩命中行）
 │   │           ├── tool/WorkEnvProcessToolsTest.kt · `SleepCommandGuard`、`workenv_shell`、`workenv_process` 实时读/会话隔离/停止与 `WorkEnvJobProvider` 端到端单测
 │   │           ├── tool/WorkEnvReadEditGuardTest.kt · `workenv_read_file` 统一行号、`workenv_edit_file` diff 预览及会话级 mtime 防覆盖写守卫单测 2 例
-│   │           └── tool/ShellResultTextTest.kt · shell 结果文本 6 例（成功结果行形态+尾空白裁剪/非零退出码原样回填不转失败/无输出占位/截断尾注限额明示/超时文本带部分输出供自纠/拒绝文本对方案契约+❌ 前缀归工具层）
+│   │           ├── tool/ShellResultTextTest.kt · shell 结果文本 6 例（成功结果行形态+尾空白裁剪/非零退出码原样回填不转失败/无输出占位/截断尾注限额明示/超时文本带部分输出供自纠/拒绝文本对方案契约+❌ 前缀归工具层）
+│   │           ├── WorkEnvStepOneDefectRegressionTest.kt · 宿主机工作区路径/Shell 严格 cwd/默认原生环境回归单测
+│   │           └── WorkspaceCommandHooksTest.kt · 跨平台 `.mio/hooks.json` 零信任门、SHA-256 防篡改、真实原生 Shell 钩子执行与动态切换工作区零残留端到端单测
 │   ├── memory/                     · 三层记忆引擎（KMP：`android` + `jvm`，Room 2.8.5 + BundledSQLiteDriver）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（KMP `android` + `jvm` + Room KSP + JUnit5，导出 schema 至 `schemas/`）
 │   │   ├── schemas/com.mine.mio.core.memory.db.MemoryDatabase/1.json · Room schema 导出（Beta 1 基线 version=1）
@@ -3985,6 +3991,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── chat-scroll/ · 聊天手势、长内容跟随、Home 回程大段正文、历史思考展开与工具完成空帧的本地 Compose 测试和报告
 │   │   ├── pipeline/                · 提示词管线用例（*.case.json 清单 + 角色卡/世界书/正则材料 + README 格式说明）
 │   │   └── probes/                  · 人工取证探针归档（P1-5：7 个零断言/绝对路径探针移出 feature:chat test 源集，含 README 说明；复核时临时复制回源集）
+│   ├── 插件样例/                    · 官方可导入插件源码与打包产物（`qq_bot/` + `qq_bot.zip`、`telegram_bot/` + `telegram_bot.zip`、`parallel_review/` + `parallel_review.zip`）
 │   ├── demo/                        · UI 预览与请求体原型 HTML（一次性草稿，不逐一列举；think_bodyreq.html = 思考请求体原型，ThinkingConfig 等源注释指向它）
 │   ├── SVG/                         · 图标源 SVG（Material Symbols 自绘稿等，不逐一列举）
 │   ├── icons/                       · 早期图标素材 .kt + README 映射表（不逐一列举）
