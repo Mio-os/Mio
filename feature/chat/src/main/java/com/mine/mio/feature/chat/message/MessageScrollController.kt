@@ -119,12 +119,14 @@ internal class MessageScrollController(
         try {
             if (!foreground) return
             stopActiveFling()
-            var stageHeight = (list.layoutInfo.viewportEndOffset - bottomPadding).roundToInt().coerceAtLeast(0)
+            var viewportEnd = list.layoutInfo.viewportEndOffset
+            var stageHeight = (viewportEnd - bottomPadding.roundToInt()).coerceAtLeast(0)
             if (stageHeight <= 0) {
                 withFrameNanos {}
-                stageHeight = (list.layoutInfo.viewportEndOffset - bottomPadding).roundToInt().coerceAtLeast(0)
+                viewportEnd = list.layoutInfo.viewportEndOffset
+                stageHeight = (viewportEnd - bottomPadding.roundToInt()).coerceAtLeast(0)
             }
-            topStage.beginPin(messageId, stageHeight)
+            topStage.beginPin(messageId, stageHeight, viewportEndOffsetPx = viewportEnd)
             // 等目标行入列且末行（若当前已在屏内）完成 minHeight 测量后再滚，避免动画被旧滚动行程截断。
             withTimeoutOrNull(300L) {
                 snapshotFlow {

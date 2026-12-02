@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // 置顶时用户消息最多露出的高度（从消息底部往上算）；超长消息把开头滚到顶栏上方，把主屏留给回复。
@@ -49,8 +50,10 @@ internal class TopStageAnchor {
     var anchorOffsetPx: Int by mutableIntStateOf(0)
         private set
 
-    // 缓存「锚点顶边到末行顶边」的距离（不含末行自身高度）；锚点滚出视口上方或末行溢出下方时仍可按最新 V 刷新 minHeight。
+    // 缓存「锚点顶边到末行顶边」的距离（不含末行自身高度）与容器视口尺寸，
+    // 供键盘升降同一帧在组合/布局前同步刷新 lastRowMinHeightPx，彻底消除 1 帧异步相位差引起的回弹。
     private var cachedOtherHeightPx: Int? = null
+    private var cachedViewportEndOffsetPx: Int = 0
 
     // 末行最近一次未垫高时的真实内容高度（px，普通字段零重组开销）；用于区分「真实溢出」与「键盘弹出缩 minHeight 的瞬态过冲」。
     internal var lastRowNaturalHeightPx: Int = 0
@@ -58,16 +61,31 @@ internal class TopStageAnchor {
     val isActive: Boolean get() = messageId != null || lastRowMinHeightPx > 0
 
     // 开启新一轮置顶：先把末行最小高度给足一屏，确保 LazyColumn 有足够滚动行程把用户消息顶到视口顶线。
-    fun beginPin(targetMessageId: String, initialStageHeightPx: Int) {
+    fun beginPin(
+        targetMessageId: String,
+        initialStageHeightPx: Int,
+        viewportEndOffsetPx: Int = 0,
+    ) {
         if (targetMessageId != messageId) {
             anchorNaturalHeightPx = 0
         }
         messageId = targetMessageId
         anchorOffsetPx = 0
         cachedOtherHeightPx = null
+        cachedViewportEndOffsetPx = viewportEndOffsetPx
         lastRowNaturalHeightPx = 0
         pinned = false
         lastRowMinHeightPx = initialStageHeightPx.coerceAtLeast(0)
+    }
+
+    // 键盘升降导致 innerPadding.bottom 逐帧变化时，在当前帧 measure/layout 之前同步更新 lastRowMinHeightPx：
+    // contentPadding.bottom 减 -Δ 与 lastRowMinHeightPx 加 +Δ 落在同一布局帧内完全抵消（-Δ + Δ = 0），零位移零回弹。
+    fun syncBottomPadding(baseBottomPaddingPx: Float) {
+        if (!isActive || cachedViewportEndOffsetPx <= 0) return
+        val stageHeight = (cachedViewportEndOffsetPx - baseBottomPaddingPx.roundToInt()).coerceAtLeast(0)
+        val neededHeight = stageHeight + anchorOffsetPx
+        val other = cachedOtherHeightPx ?: 0
+        lastRowMinHeightPx = (neededHeight - other).coerceAtLeast(0)
     }
 
     fun updateAnchorNaturalHeight(heightPx: Int) {
@@ -100,6 +118,7 @@ internal class TopStageAnchor {
         anchorNaturalHeightPx = 0
         anchorOffsetPx = 0
         cachedOtherHeightPx = null
+        cachedViewportEndOffsetPx = 0
         lastRowNaturalHeightPx = 0
         pinned = false
         programmaticScrolling = false
@@ -130,7 +149,8 @@ internal class TopStageAnchor {
         }
 
         val lastRowIndex = layout.totalItemsCount - 1
-        val stageHeight = (layout.viewportEndOffset - baseBottomPaddingPx).roundToInt().coerceAtLeast(0)
+        cachedViewportEndOffsetPx = layout.viewportEndOffset
+        val stageHeight = (layout.viewportEndOffset - baseBottomPaddingPx.roundToInt()).coerceAtLeast(0)
         val anchorItem = items.firstOrNull { it.index == anchorRowIndex }
         val lastItem = items.firstOrNull { it.index == lastRowIndex }
 
@@ -177,8 +197,8 @@ internal class TopStageAnchor {
             return null
         }
 
-        // 键盘收起 / 输入栏变矮 / 高度微调把锚点挤离精确顶线：返回目标 offset 按回原位。
-        if (anchorItem.offset != -desiredOffset) {
+        // 键盘收起 / 输入栏变矮 / 高度微调把锚点挤离精确顶线：返回目标 offset 按回原位（1px 舍入容差防无效重排）。
+        if (abs(anchorItem.offset - (-desiredOffset)) > 1) {
             return desiredOffset
         }
         return null

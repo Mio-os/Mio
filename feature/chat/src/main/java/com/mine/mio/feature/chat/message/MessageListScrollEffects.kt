@@ -117,6 +117,8 @@ internal fun MessageListScrollEffects(
         scroll.pinUserMessageEnabled = pinUserMessage
         if (!pinUserMessage && scroll.topStage.isActive) {
             scroll.topStage.clear()
+        } else if (scroll.topStage.isActive) {
+            scroll.topStage.syncBottomPadding(bottomPaddingPx)
         }
     }
 

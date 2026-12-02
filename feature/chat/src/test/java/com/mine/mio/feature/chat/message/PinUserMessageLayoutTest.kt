@@ -221,8 +221,25 @@ class PinUserMessageLayoutTest {
         assertEquals(0, h.list.firstVisibleItemScrollOffset)
         val minHeightWithIme = h.scroll.topStage.lastRowMinHeightPx
 
-        // 发送后键盘收起（bottom 从 260.dp 骤降到 64.dp）
-        compose.runOnUiThread { h.baseBottomDp = 64.dp }
+        // 发送后键盘逐帧收起（260.dp → 64.dp）：验证每一帧布局期同帧抵消，零偏移、零回弹
+        compose.mainClock.autoAdvance = false
+        try {
+            val steps = listOf(240.dp, 210.dp, 180.dp, 150.dp, 120.dp, 90.dp, 64.dp)
+            for (bottom in steps) {
+                compose.runOnUiThread { h.baseBottomDp = bottom }
+                compose.mainClock.advanceTimeByFrame()
+                val anchorOffset = h.list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == userIndex }?.offset
+                assertEquals(
+                    "键盘收起中途 bottom=$bottom 应同帧零位移（无 1 帧相位差回弹）",
+                    0,
+                    anchorOffset,
+                )
+                assertEquals(userIndex, h.list.firstVisibleItemIndex)
+                assertEquals(0, h.list.firstVisibleItemScrollOffset)
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
         compose.waitForIdle()
 
         assertTrue(
