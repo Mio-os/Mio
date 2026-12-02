@@ -212,9 +212,11 @@ internal fun MessageListScrollEffects(
     )
 
     // 3. 主动发送等自己的消息进入尾部窗口，按 2x2 滚动行为矩阵置顶或回底。
-    val sendReady = sentMessageId != null && sentMessageId != handledSend && foreground &&
-        rows.any { messages[it.index].id == sentMessageId }
-    if (sendReady) LaunchedEffect(listState, sentMessageId) {
+    // 注意：handledSend 不可放在控制 LaunchedEffect 存活的 if 条件里，否则首行赋值 handledSend = sentMessageId
+    // 会立即把 LaunchedEffect 移出组合并取消在途的 pinMessageToTop / animateScrollToItem。
+    val sendInRows = sentMessageId != null && rows.any { messages.getOrNull(it.index)?.id == sentMessageId }
+    LaunchedEffect(listState, sentMessageId, foreground, sendInRows) {
+        if (sentMessageId == null || !foreground || !sendInRows || sentMessageId == handledSend) return@LaunchedEffect
         handledSend = sentMessageId
         if (scroll.pinUserMessageEnabled) {
             ChatScrollProbe.ev("newMsg置顶", slot = probeSlot) { "total=${latestRows.size} auto=${scroll.autoScrollEnabled}" }

@@ -29,8 +29,8 @@ internal class TopStageAnchor {
     var holdingAnchor: Boolean by mutableStateOf(false)
         private set
 
-    // 本轮置顶动画执行中（防动画过程中被布局回写提前清场）。
-    var programmaticScrolling: Boolean = false
+    // 本轮置顶动画执行中（防动画过程中被布局回写提前清场；mutableState 保证结束瞬间唤醒 FollowEffect 校准余量）。
+    var programmaticScrolling: Boolean by mutableStateOf(false)
         internal set
 
     // 用户消息超长时的顶出偏移（px）；未超长 = 0。

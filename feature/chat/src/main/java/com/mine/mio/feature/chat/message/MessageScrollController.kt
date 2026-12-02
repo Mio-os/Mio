@@ -10,7 +10,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 // One owner for permission, explicit requests and scroll execution. Rendering reports geometry;
 // it never decides that a temporary gap means the reader has abandoned the tail.
@@ -100,8 +103,8 @@ internal class MessageScrollController(
         }
     }
 
-    // 发送后用户消息置顶：先用容器尾部余量留足一屏行程，平滑顶至视口上方（超长消息只露出底部 peekMaxPx），
-    // 回复展开触及底部锚线后余量自然归零，按 autoScrollEnabled 决定是否交棒给自动跟随。
+    // 发送后用户消息置顶：先用容器尾部余量留足一屏行程，等 LazyColumn 完成新 contentPadding.bottom 测量后
+    // 平滑顶至视口上方（超长消息只露出底部 peekMaxPx）；回复展开触及底部锚线后余量自然归零，按 autoScrollEnabled 交棒。
     suspend fun pinMessageToTop(
         messageId: String,
         anchorRowIndex: () -> Int,
@@ -110,27 +113,42 @@ internal class MessageScrollController(
         clearTransitions()
         requestedBottom = false
         if (autoScrollEnabled) follow.follow() else follow.startDetached("autoScrollOff")
-        val initialStageHeight = (list.layoutInfo.viewportEndOffset - bottomPadding).coerceAtLeast(0f)
-        topStage.beginPin(messageId, initialStageHeight)
-        if (!foreground) return
-        stopActiveFling()
-        withFrameNanos {}
-        val targetIndex = anchorRowIndex()
-        if (targetIndex < 0) {
-            topStage.clear()
-            return
-        }
-        val measuredSize = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }?.size ?: 0
-        val initialOffset = (measuredSize - peekMaxPx).coerceAtLeast(0)
-        topStage.updateAnchorOffset(initialOffset)
         topStage.programmaticScrolling = true
         try {
+            if (!foreground) return
+            stopActiveFling()
+            var stageHeight = (list.layoutInfo.viewportEndOffset - bottomPadding).coerceAtLeast(0f)
+            if (stageHeight <= 0f) {
+                withFrameNanos {}
+                stageHeight = (list.layoutInfo.viewportEndOffset - bottomPadding).coerceAtLeast(0f)
+            }
+            topStage.beginPin(messageId, stageHeight)
+            // 等 LazyColumn 真正消费新 contentPadding.bottom（含 stageSlackDp）且目标行已入列后再滚，
+            // 避免在测量完成前 animateScrollToItem 被旧最大滚动行程截断。
+            val expectedAfterPadding = (bottomPadding + stageHeight).toInt() - 4
+            withTimeoutOrNull(300L) {
+                snapshotFlow {
+                    val info = list.layoutInfo
+                    val idx = anchorRowIndex()
+                    idx in 0 until info.totalItemsCount &&
+                        !rowsPending &&
+                        info.afterContentPadding >= expectedAfterPadding
+                }.first { it }
+            }
+            val targetIndex = anchorRowIndex()
+            if (targetIndex < 0) {
+                topStage.clear()
+                return
+            }
+            val measuredSize = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }?.size ?: 0
+            val initialOffset = (measuredSize - peekMaxPx).coerceAtLeast(0)
+            topStage.updateAnchorOffset(initialOffset)
             if (list.firstVisibleItemIndex != targetIndex || list.firstVisibleItemScrollOffset != initialOffset) {
                 list.scrollOrYield {
                     animateScrollToItem(targetIndex, initialOffset)
                 }
             }
-            withFrameNanos {}
+            // 目标项首次从屏外滚入后才能拿到真实高度（超长消息按 peekMaxPx 二次微调顶出偏移）。
             val settledIndex = anchorRowIndex()
             if (settledIndex >= 0 && topStage.messageId == messageId && topStage.holdingAnchor) {
                 val actualSize = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == settledIndex }?.size ?: 0
