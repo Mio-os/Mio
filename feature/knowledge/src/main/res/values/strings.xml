@@ -44,7 +44,6 @@
     <string name="knowledge_config_rerank">排序模型</string>
     <string name="knowledge_config_rerank_hint">可选，用于对检索结果重新排序</string>
     <string name="knowledge_config_none_selected">未选择</string>
-    <string name="knowledge_config_rerank_clear">清除排序模型</string>
     <string name="knowledge_config_retrieval">检索</string>
     <string name="knowledge_config_topk">返回条数（Top K）</string>
     <string name="knowledge_config_threshold">相似度阈值</string>

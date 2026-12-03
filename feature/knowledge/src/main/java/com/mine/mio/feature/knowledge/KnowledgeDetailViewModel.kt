@@ -103,38 +103,15 @@ class KnowledgeDetailViewModel(
         scheduleSave()
     }
 
-    // 行点击 = 取反：本行菜单开着就收，开着别的行就切到本行（全局浮层口径 2026-11-13）
-    fun onEmbeddingModelClick() {
-        _uiState.update {
-            it.copy(modelSheet = if (it.modelSheet == KnowledgeModelSheet.EMBEDDING) null else KnowledgeModelSheet.EMBEDDING)
-        }
-    }
-
-    fun onRerankModelClick() {
-        _uiState.update {
-            it.copy(modelSheet = if (it.modelSheet == KnowledgeModelSheet.RERANK) null else KnowledgeModelSheet.RERANK)
-        }
-    }
-
-    fun onModelSheetDismiss() {
-        _uiState.update { it.copy(modelSheet = null) }
-    }
-
-    // 弹层选中模型：写入对应槽位并立即落库（换模型会产生陈旧块，同步刷新提示）
-    fun onModelSelect(modelId: String) {
-        val sheet = _uiState.value.modelSheet ?: return
-        _uiState.update {
-            it.copy(
-                modelSheet = null,
-                embeddingModelId = if (sheet == KnowledgeModelSheet.EMBEDDING) modelId else it.embeddingModelId,
-                rerankModelId = if (sheet == KnowledgeModelSheet.RERANK) modelId else it.rerankModelId,
-            )
-        }
+    // 选中或清除嵌入模型（空串 = 清除）并立即落库（换模型会产生陈旧块，同步刷新提示）
+    fun onEmbeddingModelSelect(modelId: String) {
+        _uiState.update { it.copy(embeddingModelId = modelId) }
         saveNow()
     }
 
-    fun onRerankClear() {
-        _uiState.update { it.copy(rerankModelId = "") }
+    // 选中或清除排序模型（空串 = 清除）并立即落库
+    fun onRerankModelSelect(modelId: String) {
+        _uiState.update { it.copy(rerankModelId = modelId) }
         saveNow()
     }
 

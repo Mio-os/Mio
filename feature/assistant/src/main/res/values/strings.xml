@@ -22,10 +22,6 @@
     <string name="assistant_chat_model">聊天模型</string>
     <string name="assistant_chat_model_desc">设置助手默认使用的聊天模型</string>
     <string name="assistant_chat_model_none">未选择</string>
-    <!-- 模型选择弹层·长按取消选择（2026-09-29 用户拍板：选择题的取消一律长按，先例 = 背景图行的长按移除） -->
-    <string name="assistant_model_deselect">取消选择</string>
-    <string name="assistant_model_deselect_confirm">确定取消选择吗？取消后此处将变为「未选择」。</string>
-    <string name="assistant_model_deselect_action">确定</string>
     <string name="assistant_model_setting_section">模型设置</string>
 
     <!-- 助手·上下文压缩（取值一律经 TaskModelResolver） -->

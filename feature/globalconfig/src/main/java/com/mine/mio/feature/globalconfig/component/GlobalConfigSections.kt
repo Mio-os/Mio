@@ -2,29 +2,21 @@ package com.mine.mio.feature.globalconfig.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.BindingSection
 import com.mine.mio.core.designsystem.component.BindingSectionCard
+import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.ConfigurationBinding
 import com.mine.mio.core.designsystem.component.OptionPickerItem
+import com.mine.mio.core.designsystem.component.ValuePill
 import com.mine.mio.core.designsystem.component.configurationBindingItem
 import com.mine.mio.core.designsystem.component.rememberConfigurationBindingPicker
 import com.mine.mio.core.designsystem.component.rememberConfigurationModelBinding
-import com.mine.mio.core.designsystem.component.AppPopover
-import com.mine.mio.core.designsystem.component.CardGroup
-import com.mine.mio.core.designsystem.component.ModelCapsule
-import com.mine.mio.core.designsystem.component.ModelSelectMenu
-import com.mine.mio.core.designsystem.component.ValuePill
+import com.mine.mio.core.designsystem.component.rememberModelBinding
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.feature.globalconfig.GlobalConfigUiState
 import com.mine.mio.feature.globalconfig.R
@@ -33,70 +25,22 @@ import com.mine.mio.feature.globalconfig.R
 @Composable
 internal fun GlobalModelTab(state: GlobalConfigUiState, actions: GlobalConfigActions) {
     val config = state.config
-    val noneSelected = stringResource(R.string.global_config_none_selected)
-    var showChatModel by remember { mutableStateOf(false) }
+    val chatModel = rememberModelBinding(
+        title = stringResource(R.string.global_config_chat_model),
+        selectedId = config.chatModelId,
+        models = remember(state.models) { state.chatModels },
+        onSelect = actions.writeChatModel,
+        description = stringResource(R.string.global_config_chat_model_desc),
+        noneText = stringResource(R.string.global_config_none_selected),
+        selectedModel = remember(state.models, config.chatModelId) {
+            state.models.firstOrNull { it.id == config.chatModelId }
+        },
+    )
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingL)) {
         CardGroup(title = { Text(stringResource(R.string.global_config_section_model_select)) }) {
-            item(
-                onClick = { showChatModel = !showChatModel },
-                headlineContent = {
-                    ModelMenuHeadline(
-                        titleRes = R.string.global_config_chat_model,
-                        models = remember(state.models) { state.chatModels },
-                        currentModelId = config.chatModelId,
-                        expanded = showChatModel,
-                        onSelect = { actions.writeChatModel(it); showChatModel = false },
-                        onDismiss = { showChatModel = false },
-                    )
-                },
-                supportingContent = {
-                    ModelRowSupport(
-                        descRes = R.string.global_config_chat_model_desc,
-                        modelName = state.chatModelName,
-                        noneSelected = noneSelected,
-                    )
-                },
-            )
-
+            chatModel()
         }
         GlobalCompressSection(config = config, actions = actions)
-    }
-}
-
-// 模型行头：标题 + 行内锚定的平铺模型菜单（长按当前项 = 解绑写空串）。
-// 开合收口在 AppPopover：开着时二次点本行 = 收（点击落在拦截层，不穿透到行）。
-@Composable
-private fun ModelMenuHeadline(
-    titleRes: Int,
-    models: List<ModelInfo>,
-    currentModelId: String,
-    expanded: Boolean,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AppPopover(expanded = expanded, onDismiss = onDismiss) {
-        Text(text = stringResource(titleRes))
-        ModelSelectMenu(
-            models = models,
-            currentModelId = currentModelId,
-            onSelect = onSelect,
-            onDismissRequest = onDismiss,
-            expanded = expanded,
-            onDeselect = { onSelect(""); onDismiss() },
-        )
-    }
-}
-
-// 模型行副内容：副标题 + 模型宽胶囊气泡。
-@Composable
-private fun ModelRowSupport(descRes: Int, modelName: String?, noneSelected: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        Text(
-            text = stringResource(descRes),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.textColors.secondary,
-        )
-        ModelCapsule(modelName = modelName, noneText = noneSelected)
     }
 }
 

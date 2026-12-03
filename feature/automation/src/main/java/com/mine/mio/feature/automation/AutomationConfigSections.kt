@@ -2,49 +2,41 @@ package com.mine.mio.feature.automation
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
-import com.mine.mio.core.designsystem.component.AppPopover
 import com.mine.mio.core.designsystem.component.CardGroup
-import com.mine.mio.core.designsystem.component.ModelCapsule
-import com.mine.mio.core.designsystem.component.ModelSelectMenu
-import com.mine.mio.core.designsystem.component.WideCapsule
 import com.mine.mio.core.designsystem.component.ConfigurationValue
+import com.mine.mio.core.designsystem.component.WideCapsule
+import com.mine.mio.core.designsystem.component.rememberModelBinding
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.ModelInfo
 
 // 模型、资源绑定与工具组共用一个配置分区。
-// 模型行行内锚定平铺菜单（长按当前项 = 解绑写空串）。
+// 模型行复用公共 rememberModelBinding：点击选择/更换，长按整行或菜单内当前项直接清除。
 @Composable
 internal fun ConfigSection(
     task: AutomationTask,
     models: List<ModelInfo>,
-    modelName: String?,
     presetName: String?,
     onModelChange: (String) -> Unit,
     onOpenTools: () -> Unit,
     onOpenBindings: () -> Unit,
 ) {
     val none = stringResource(R.string.automation_none_selected)
-    var showModelPicker by remember { mutableStateOf(false) }
+    val modelRow = rememberModelBinding(
+        title = stringResource(R.string.automation_model_label),
+        selectedId = task.modelId,
+        models = models,
+        onSelect = onModelChange,
+        description = stringResource(R.string.automation_model_desc),
+        noneText = none,
+    )
     val toolsValue = if (task.toolGroups.isEmpty()) {
         stringResource(R.string.automation_tools_none)
     } else {
         stringResource(R.string.automation_tool_count, task.toolGroups.size)
     }
     CardGroup(title = { Text(stringResource(R.string.automation_config_section)) }) {
-        item(
-            onClick = { showModelPicker = !showModelPicker },
-            headlineContent = {
-                TaskModelPicker(task.modelId, models, showModelPicker, onModelChange) { showModelPicker = false }
-            },
-            supportingContent = {
-                ConfigurationValue(stringResource(R.string.automation_model_desc)) { ModelCapsule(modelName = modelName, noneText = none) }
-            },
-        )
+        modelRow()
         item(
             onClick = onOpenBindings,
             headlineContent = { Text(stringResource(R.string.automation_bindings)) },
@@ -58,27 +50,6 @@ internal fun ConfigSection(
             supportingContent = {
                 ConfigurationValue(stringResource(R.string.automation_tools_desc)) { WideCapsule(text = toolsValue, noneText = none) }
             },
-        )
-    }
-}
-
-@Composable
-private fun TaskModelPicker(
-    modelId: String,
-    models: List<ModelInfo>,
-    expanded: Boolean,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AppPopover(expanded = expanded, onDismiss = onDismiss) {
-        Text(stringResource(R.string.automation_model_label))
-        ModelSelectMenu(
-            models = models,
-            currentModelId = modelId,
-            onSelect = { onSelect(it); onDismiss() },
-            onDismissRequest = onDismiss,
-            expanded = expanded,
-            onDeselect = { onSelect(""); onDismiss() },
         )
     }
 }

@@ -1,10 +1,18 @@
 package com.mine.mio.core.designsystem.component
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ModelInfo
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -111,5 +119,68 @@ class ModelSelectMenuLayoutTest {
         compose.waitForIdle()
         val emptyNodes = compose.onAllNodesWithText("暂无").fetchSemanticsNodes()
         assertTrue("单选弹窗空态文案未上屏", emptyNodes.isNotEmpty())
+    }
+
+    @Test
+    fun `通用模型绑定行点击选换且长按整行清除`() {
+        var selectedId by mutableStateOf("")
+        val events = mutableListOf<String>()
+        val models = listOf(
+            ModelInfo(
+                id = "m1",
+                wireId = "bge-reranker",
+                name = "BGE Reranker",
+                providerId = "p1",
+                providerName = "BAAI",
+            ),
+            ModelInfo(
+                id = "m2",
+                wireId = "jina-reranker",
+                name = "Jina Reranker",
+                providerId = "p2",
+                providerName = "Jina",
+            ),
+        )
+        compose.setContent {
+            MioTheme {
+                val row = rememberModelBinding(
+                    title = "排序模型",
+                    selectedId = selectedId,
+                    models = models,
+                    onSelect = {
+                        events += it
+                        selectedId = it
+                    },
+                    description = "可选，用于重排",
+                    noneText = "未选择",
+                )
+                CardGroup { row() }
+            }
+        }
+        compose.waitForIdle()
+        // 点击打开菜单并选中模型
+        compose.onNodeWithText("排序模型").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("BGE Reranker").performClick()
+        compose.waitForIdle()
+        assertEquals("m1", selectedId)
+
+        // 已有模型时再次点击更换
+        compose.onNodeWithText("排序模型").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Jina Reranker").performClick()
+        compose.waitForIdle()
+        assertEquals("m2", selectedId)
+
+        // 已有模型时长按整行直接清除
+        compose.onNodeWithText("排序模型").performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertEquals("", selectedId)
+        assertEquals(listOf("m1", "m2", ""), events)
+
+        // 已清空后再次长按不再触发清除回调
+        compose.onNodeWithText("排序模型").performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertEquals(listOf("m1", "m2", ""), events)
     }
 }

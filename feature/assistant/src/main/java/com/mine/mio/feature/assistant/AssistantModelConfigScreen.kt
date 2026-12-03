@@ -49,7 +49,7 @@ fun AssistantModelConfigScreen(
             // ── 模型设置分区 ──
             ModelSettingSection(
                 models = chatModels,
-                modelName = resolveModelName(models, a.modelId),
+                selectedModel = remember(models, a.modelId) { models.firstOrNull { it.id == a.modelId } },
                 currentModelId = a.modelId,
                 onModelSelect = viewModel::onModelSelect,
             )
