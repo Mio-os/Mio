@@ -91,9 +91,10 @@ object PrivilegedFileOps {
         if (!st.isFile) throw WorkEnvFileException("不是文件: $relPath")
         val (bytes, total) = bridge.readBytes(file.path, maxBytes)
         requireTextualBytes(file.name, bytes, total, relPath)
+        val truncated = total > bytes.size
         return WorkEnvFileText(
-            text = String(bytes, Charsets.UTF_8),
-            truncated = total > bytes.size,
+            text = if (truncated) FileOps.decodeUtf8TrimmingIncompleteTail(bytes) else String(bytes, Charsets.UTF_8),
+            truncated = truncated,
             totalBytes = total,
         )
     }
@@ -104,13 +105,14 @@ object PrivilegedFileOps {
         offset: Int,
         limit: Int,
         maxBytes: Int = WorkEnvLimits.READ_MAX_BYTES,
+        maxLineChars: Int = Int.MAX_VALUE,
         bridge: PrivilegedFileBridge? = null,
     ): FileOps.TextRange {
         val file = FileOps.resolveOrThrow(root, relPath)
         if (file.exists() && file.isFile && file.canRead()) {
-            return FileOps.readTextRange(root, relPath, offset, limit, maxBytes)
+            return FileOps.readTextRange(root, relPath, offset, limit, maxBytes, maxLineChars)
         }
-        if (bridge?.isActive() != true) return FileOps.readTextRange(root, relPath, offset, limit, maxBytes)
+        if (bridge?.isActive() != true) return FileOps.readTextRange(root, relPath, offset, limit, maxBytes, maxLineChars)
         val st = bridge.stat(file.path)
         if (!st.exists) throw WorkEnvFileException("文件不存在: $relPath")
         if (!st.isFile) throw WorkEnvFileException("不是文件: $relPath")
@@ -119,7 +121,7 @@ object PrivilegedFileOps {
         val readCap = WorkEnvLimits.WRITE_MAX_BYTES.toInt()
         val (bytes, total) = bridge.readBytes(file.path, readCap)
         requireTextualBytes(file.name, bytes, total, relPath)
-        val text = String(bytes, Charsets.UTF_8)
+        val text = if (total > bytes.size) FileOps.decodeUtf8TrimmingIncompleteTail(bytes) else String(bytes, Charsets.UTF_8)
         val rawLines = if (text.isEmpty()) emptyList() else text.lineSequence().toList()
         val totalLines = rawLines.size
         if (offset > totalLines) {
@@ -128,22 +130,31 @@ object PrivilegedFileOps {
         val lines = mutableListOf<String>()
         var usedBytes = 0
         var truncatedByBytes = total > bytes.size
+        var truncatedLongLines = 0
         for (idx in (offset - 1) until totalLines) {
             if (lines.size >= limit) break
-            val line = rawLines[idx]
-            val lineBytes = line.toByteArray(Charsets.UTF_8).size + 1
+            val (displayLine, wasLineTruncated) = FileOps.clampLineChars(rawLines[idx], maxLineChars)
+            val lineBytes = displayLine.toByteArray(Charsets.UTF_8).size + 1
             if (usedBytes + lineBytes > maxBytes) {
+                if (lines.isEmpty()) {
+                    val raw = displayLine.toByteArray(Charsets.UTF_8)
+                    val clipped = FileOps.decodeUtf8TrimmingIncompleteTail(raw.copyOf(minOf(raw.size, maxBytes.coerceAtLeast(16))))
+                    lines += "$clipped…（该行超单次读取上限，已按字节截断）"
+                    truncatedLongLines++
+                }
                 truncatedByBytes = true
                 break
             }
+            if (wasLineTruncated) truncatedLongLines++
             usedBytes += lineBytes
-            lines += line
+            lines += displayLine
         }
         return FileOps.TextRange(
             lines = lines,
             startLine = offset,
             totalLines = totalLines,
             truncatedByBytes = truncatedByBytes,
+            truncatedLongLines = truncatedLongLines,
         )
     }
 

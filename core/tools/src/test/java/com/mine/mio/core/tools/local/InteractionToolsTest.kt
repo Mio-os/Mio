@@ -194,6 +194,36 @@ class InteractionToolsTest {
         assertTrue(bus.asked.isEmpty(), "拒在挂卡前")
     }
 
+    @Test
+    fun `多题中后题非法时整单拒绝且绝不先弹前题卡片`() = runBlocking {
+        val bus = FakeBus()
+        val tool = AskUserTool(bus)
+        val out = tool.invoke(
+            buildJsonObject {
+                put(
+                    "questions",
+                    kotlinx.serialization.json.buildJsonArray {
+                        add(
+                            kotlinx.serialization.json.buildJsonObject {
+                                put("question", "第 1 题合法？")
+                                put("options", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.JsonPrimitive("是")) })
+                            },
+                        )
+                        add(
+                            kotlinx.serialization.json.buildJsonObject {
+                                put("question", "第 2 题无选项")
+                                put("options", kotlinx.serialization.json.buildJsonArray { })
+                            },
+                        )
+                    },
+                )
+            },
+            ctx(tool),
+        )
+        assertTrue(out.isError)
+        assertTrue(bus.asked.isEmpty(), "第 2 题非法时不得提前向用户弹出第 1 题")
+    }
+
     // —— present ——
 
     @Test

@@ -99,5 +99,12 @@ class ContextViewToolsTest {
         }
         val escapeOut = export.invoke(escapeArgs, call(export, escapeArgs))
         assertTrue(escapeOut.isError)
+
+        // 5. context_manage Schema 补齐 action enum 与全部参数说明
+        val props = manage.definition.inputSchema["properties"] as JsonObject
+        assertTrue((props["action"] as JsonObject).containsKey("enum"))
+        for (key in listOf("from_message_id", "to_message_id", "summary", "block_index", "start_line", "end_line")) {
+            assertTrue((props[key] as JsonObject).containsKey("description"), "参数 $key 缺少 description")
+        }
     }
 }

@@ -149,7 +149,7 @@ class WorkEnvReadFileTool(
         }
     }
 
-    // 整读：统一带行号前缀与总行数尾注；超字节帽截断并指 offset/limit 续读
+    // 整读：统一带行号前缀与总行数尾注；单行超长行内截断，超字节帽截断并指 offset/limit 续读
     private fun readWhole(resolved: ResolvedPath): ToolResultContent {
         val text = PrivilegedFileOps.readText(
             resolved.root,
@@ -157,13 +157,21 @@ class WorkEnvReadFileTool(
             bridge = ctx.engine.privilegedFileBridge,
         )
         if (text.text.isEmpty() && !text.truncated) return plain("")
-        val lines = splitNumberedLines(text.text)
+        val rawLines = splitNumberedLines(text.text)
+        var longCount = 0
+        val lines = rawLines.map { raw ->
+            val (clamped, wasLong) = com.mine.mio.core.workenv.filecore.FileOps.clampLineChars(raw, WorkEnvLimits.READ_MAX_LINE_CHARS)
+            if (wasLong) longCount++
+            clamped
+        }
         val body = lines.mapIndexed { i, line -> RANGE_LINE.format(i + 1, line) }.joinToString("\n")
-        if (!text.truncated) return plain("$body\n（共 ${lines.size} 行）")
-        val remaining = text.totalBytes - text.text.toByteArray(Charsets.UTF_8).size
+        val longNote = if (longCount > 0) "；其中 $longCount 行超长（>${WorkEnvLimits.READ_MAX_LINE_CHARS} 字符）已行内截断" else ""
+        if (!text.truncated) return plain("$body\n（共 ${lines.size} 行$longNote）")
+        val extractedBytes = text.text.toByteArray(Charsets.UTF_8).size.toLong()
+        val remaining = (text.totalBytes - extractedBytes).coerceAtLeast(0L)
         return plain(
-            body + "\n\n……（已截断：文件共 ${fmtBytes(text.totalBytes)}，" +
-                "已提取开头 ${fmtBytes(text.totalBytes - remaining)}，剩余 ${fmtBytes(remaining)}；" +
+            body + "\n\n……（已按字节截断：文件共 ${fmtBytes(text.totalBytes)}，" +
+                "已提取开头 ${fmtBytes(extractedBytes)}，剩余 ${fmtBytes(remaining)}$longNote；" +
                 "请改用 offset/limit 按行分段读取后半部分）",
         )
     }
@@ -183,6 +191,7 @@ class WorkEnvReadFileTool(
             resolved.rel,
             start,
             lineCount,
+            maxLineChars = WorkEnvLimits.READ_MAX_LINE_CHARS,
             bridge = ctx.engine.privilegedFileBridge,
         )
         if (range.lines.isEmpty()) return plain("（第 $start 行起无内容：文件共 ${range.totalLines} 行）")
@@ -190,7 +199,8 @@ class WorkEnvReadFileTool(
         val end = range.startLine + range.lines.size - 1
         val note = "（共 ${range.totalLines} 行，返回 $start–$end 行" +
             (if (end < range.totalLines) "；还有剩余行可用 offset=${end + 1} 续读" else "") +
-            (if (range.truncatedByBytes) "；输出超 ${WorkEnvLimits.READ_MAX_BYTES / 1024}KB 截断，请减小 limit 或后移 offset" else "") +
+            (if (range.truncatedLongLines > 0) "；其中 ${range.truncatedLongLines} 行超长已行内截断" else "") +
+            (if (range.truncatedByBytes) "；输出超 ${WorkEnvLimits.READ_MAX_BYTES / 1024}KB 字节截断，请减小 limit 或后移 offset" else "") +
             "）"
         return plain("$body\n$note")
     }

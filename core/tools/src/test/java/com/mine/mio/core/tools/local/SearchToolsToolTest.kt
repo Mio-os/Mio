@@ -159,5 +159,24 @@ class SearchToolsToolTest {
         assertTrue(registry.revealed("s1").contains("moegirl_search"), "命中即写激活集")
     }
 
+    @Test
+    fun `无空格中文短语与 select 精确批量激活均可命中`() = runBlocking {
+        val catalog = catalogOf(
+            FakeTool("read_image", "read_image", "读取图库或授权文件范围内的图片供模型分析"),
+            FakeTool("url_content", "webgrab", "读取已知具体 URL 的网页正文"),
+            FakeTool("memory_write", "memory", "写入长期记忆"),
+        )
+        val (tool, registry) = searchTool(catalog)
+
+        val cn = tool.invokeWith(query("查看图片"), "s1")
+        assertFalse(cn.isError)
+        assertTrue(cn.text.contains("read_image"), "中文双字切分召回 read_image: ${cn.text}")
+
+        val sel = tool.invokeWith(query("select:url_content,memory_write"), "s1")
+        assertFalse(sel.isError)
+        assertTrue(sel.text.contains("url_content") && sel.text.contains("memory_write"), sel.text)
+        assertTrue(registry.revealed("s1").containsAll(setOf("read_image", "url_content", "memory_write")))
+    }
+
     private fun catalogOf(vararg tools: Tool) = FakeCatalog(tools.toList())
 }

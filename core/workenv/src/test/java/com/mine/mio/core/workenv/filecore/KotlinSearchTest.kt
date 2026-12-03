@@ -55,11 +55,63 @@ class KotlinSearchTest {
     }
 
     @Test
-    fun `超过单文件上限的大文件跳过`() {
-        File(root, "big.txt").writeText("hit\n".repeat((WorkEnvLimits.GREP_MAX_FILE_BYTES / 2).toInt())) // 远超 512K
+    fun `超过单文件上限的大文件记录到 skippedLargeFiles 不静默丢失`() {
+        File(root, "big.txt").writeText("hit\n".repeat(100))
         File(root, "small.txt").writeText("hit")
-        val (hits, _) = grep("hit")
-        assertEquals(listOf("small.txt"), hits.map { it.relPath })
+        val res = KotlinSearch.grepContent(
+            root = root,
+            start = root,
+            regex = Regex("hit"),
+            globRegex = null,
+            globPattern = null,
+            maxFileBytes = 100L,
+        )
+        assertEquals(listOf("small.txt"), res.hits.map { it.relPath })
+        assertEquals(listOf("big.txt"), res.skippedLargeFiles.map { it.relPath })
+    }
+
+    @Test
+    fun `count 与 files_with_matches 不受 250 行窗口截断且支持单文件与跳过 git`() {
+        File(root, ".git").mkdirs()
+        File(root, ".git/config").writeText("hit inside git\n")
+        File(root, "a_many.txt").writeText((1..400).joinToString("\n") { "hit $it" })
+        File(root, "b_other.txt").writeText("hit once\n")
+
+        val counts = KotlinSearch.grepCounts(root, root, Regex("hit"), null, null, maxFiles = 10)
+        assertEquals(listOf(GrepFileCount("a_many.txt", 400), GrepFileCount("b_other.txt", 1)), counts.counts)
+
+        val files = KotlinSearch.grepFilesWithMatches(root, root, Regex("hit"), null, null, maxFiles = 10)
+        assertEquals(listOf("a_many.txt", "b_other.txt"), files.files)
+
+        // 单文件目标直接搜索
+        val single = KotlinSearch.grepCounts(root, File(root, "a_many.txt"), Regex("hit"), null, null)
+        assertEquals(listOf(GrepFileCount("a_many.txt", 400)), single.counts)
+    }
+
+    @Test
+    fun `multiline 跨行匹配与 glob 按修改时间倒序排列`() {
+        val older = File(root, "old.kt").apply {
+            writeText("fun alpha(\n    x: Int\n)")
+            setLastModified(1_700_000_000_000L)
+        }
+        val newer = File(root, "new.kt").apply {
+            writeText("val ok = 1")
+            setLastModified(1_800_000_000_000L)
+        }
+        val ml = KotlinSearch.grepContent(
+            root = root,
+            start = root,
+            regex = Regex("fun alpha\\(.*?x: Int", setOf(RegexOption.MULTILINE, RegexOption.DOT_MATCHES_ALL)),
+            globRegex = null,
+            globPattern = null,
+            multiline = true,
+        )
+        assertEquals(1, ml.hits.size)
+        assertEquals(older.name, ml.hits[0].relPath)
+        assertEquals(1, ml.hits[0].lineNumber)
+
+        val globbed = KotlinSearch.globWalk(root, root, GlobMatcher.toRegex("*.kt"), "*.kt")
+        assertEquals(listOf(newer.name, older.name), globbed.map { it.relPath })
     }
 
     @Test

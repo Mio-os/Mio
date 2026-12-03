@@ -196,4 +196,43 @@ class FileOpsTest {
                 .message!!.contains("不是文本文件"),
         )
     }
+
+    @Test
+    fun `行区间遇超长行停收不错位且首行超字节帽仍返回截断前缀`() {
+        // 第 1 行 30B，第 2 行 120B（超剩余字节帽），第 3 行 5B（绝不能跳过第 2 行把第 3 行标成第 2 行）
+        File(root, "mix.txt").writeText("${"a".repeat(30)}\n${"b".repeat(120)}\nshort\n")
+        val capped = FileOps.readTextRange(root, "mix.txt", offset = 1, limit = 10, maxBytes = 80)
+        assertTrue(capped.truncatedByBytes)
+        assertEquals(listOf("a".repeat(30)), capped.lines)
+        assertEquals(3, capped.totalLines)
+
+        // 首行自身即超 maxBytes：返回截断前缀而不是空列表
+        val firstHuge = FileOps.readTextRange(root, "mix.txt", offset = 2, limit = 10, maxBytes = 40)
+        assertTrue(firstHuge.truncatedByBytes)
+        assertEquals(1, firstHuge.lines.size)
+        assertTrue(firstHuge.lines[0].contains("已按字节截断"))
+
+        // 单行超 maxLineChars 行内截断
+        val inlineClamped = FileOps.readTextRange(root, "mix.txt", offset = 1, limit = 3, maxLineChars = 20)
+        assertEquals(2, inlineClamped.truncatedLongLines)
+        assertEquals(3, inlineClamped.lines.size)
+        assertTrue(inlineClamped.lines[0].contains("已行内截断"))
+    }
+
+    @Test
+    fun `readText 头部截断不切碎多字节 UTF-8 中文且图片拒读引导 read_image`() {
+        // 每个汉字 3 字节，maxBytes=10 恰好落在第 4 个汉字内部
+        File(root, "zh.txt").writeText("一二三四五六")
+        val cut = FileOps.readText(root, "zh.txt", maxBytes = 10)
+        assertTrue(cut.truncated)
+        assertEquals("一二三", cut.text)
+        assertFalse(cut.text.contains('\uFFFD'))
+
+        // PNG 魔数头触发图片分类提示 read_image
+        File(root, "pic.png").writeBytes(
+            byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + ByteArray(32),
+        )
+        val e = assertThrows(WorkEnvFileException::class.java) { FileOps.readText(root, "pic.png") }
+        assertTrue(e.message!!.contains("read_image"), e.message)
+    }
 }

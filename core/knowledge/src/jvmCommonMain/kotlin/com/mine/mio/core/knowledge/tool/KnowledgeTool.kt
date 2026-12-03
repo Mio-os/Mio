@@ -1,6 +1,7 @@
 package com.mine.mio.core.knowledge.tool
 
 import com.mine.mio.core.domain.ChatSelection
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
 import com.mine.mio.core.domain.repository.KnowledgeIndexRepository
@@ -73,7 +74,7 @@ class KnowledgeTool(
             return@withContext ToolResultContent("❌ 知识库「${kb.name}」未配置嵌入模型，请在知识库详情页配置。", isError = true)
         }
 
-        val result = runCatching { indexRepo.search(kb.id, query) }
+        val result = runSuspendCatching { indexRepo.search(kb.id, query) }
             .getOrElse { return@withContext ToolResultContent("❌ 知识库检索失败：${it.message ?: "未知错误"}", isError = true) }
         if (result.hits.isEmpty()) return@withContext emptyResultContent(result, kb.threshold)
         ToolResultContent(

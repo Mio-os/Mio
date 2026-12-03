@@ -118,9 +118,12 @@ class AskUserTool(private val bus: QuestionBus) : Tool {
         if (questions.size > MAX_QUESTIONS) {
             return ToolResultContent("❌ questions 最多 $MAX_QUESTIONS 题（当前 ${questions.size} 题）。", isError = true)
         }
-        // 逐题挂卡作答（题内校验失败即整单拒，不弹半张卡）
-        val answers = questions.mapIndexed { index, q ->
+        // 先全量校验全部问题（题内校验失败即整单拒，绝不弹出前面问题的卡片）
+        for (q in questions) {
             q.validate()?.let { return it }
+        }
+        // 全部合法后逐题挂卡作答
+        val answers = questions.mapIndexed { index, q ->
             val answer = try { bus.ask(
                 PendingQuestion(
                     id = UUID.randomUUID().toString(),

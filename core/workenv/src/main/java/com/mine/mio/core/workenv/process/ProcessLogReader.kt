@@ -90,8 +90,12 @@ object ProcessLogReader {
                 }
                 val text = String(raw, skip, actual - skip, Charsets.UTF_8)
                 val trimmed = if (text.length > limit) text.takeLast(limit) else text
-                val startOffset = (rawStart + skip + (text.length - trimmed.length).coerceAtLeast(0))
-                    .coerceIn(0L, total)
+                val droppedBytes = if (text.length > limit) {
+                    text.substring(0, text.length - limit).toByteArray(Charsets.UTF_8).size.toLong()
+                } else {
+                    0L
+                }
+                val startOffset = (rawStart + skip + droppedBytes).coerceIn(0L, total)
                 LogSlice(
                     text = trimmed,
                     startOffset = startOffset,

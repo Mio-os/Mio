@@ -112,7 +112,12 @@ internal class PipeProcessHandle(
 
     override fun sendInterrupt() {
         synchronized(writeLock) {
-            if (!stdinClosed && process.isAlive) {
+            if (!process.isAlive) return
+            // 非 Windows 平台在无 PTY 管道下主动投递真实 SIGINT 给子进程树，避免 0x03 被非交互进程静默忽略
+            if (!IS_WINDOWS) {
+                sendPosixSigint(process)
+            }
+            if (!stdinClosed) {
                 runCatching {
                     stdin.write(0x03)
                     stdin.flush()
@@ -130,6 +135,23 @@ internal class PipeProcessHandle(
     }
 
     companion object {
+        private val IS_WINDOWS: Boolean =
+            System.getProperty("os.name").orEmpty().contains("windows", ignoreCase = true)
+
+        internal fun sendPosixSigint(process: Process) {
+            val pids = buildList {
+                runCatching {
+                    process.toHandle().descendants().forEach { child -> add(child.pid()) }
+                }
+                runCatching { add(process.pid()) }
+            }.distinct()
+            if (pids.isEmpty()) return
+            runCatching {
+                val argv = listOf("kill", "-INT") + pids.map { it.toString() }
+                ProcessBuilder(argv).redirectErrorStream(true).start().waitFor(300, TimeUnit.MILLISECONDS)
+            }
+        }
+
         // 尽量递归收割子进程树（Windows/Linux JVM 9+ 与 Android 14+ 生效；低版本 Android 退回 destroyForcibly）
         internal fun destroyProcessTree(process: Process) {
             runCatching {

@@ -162,12 +162,68 @@ class WorkEnvReadEditGuardTest {
         assertTrue(s2NowStale.text.contains("外部变更"), s2NowStale.text)
     }
 
+    @Test
+    fun `workenv_grep 支持单文件精确 count 超 250、多文件 files_with_matches 与超长单行 read 截断`(@TempDir temp: File) = runBlocking {
+        val env = setupTools(temp)
+        File(env.workspaceDir, ".git").mkdirs()
+        File(env.workspaceDir, ".git/ignored.txt").writeText("needle\n")
+        File(env.workspaceDir, "many.log").writeText((1..320).joinToString("\n") { "2026-12-03 12:34:56 needle #$it" })
+        File(env.workspaceDir, "second.log").writeText("2026-12-03 09:00:00 needle once\n")
+        File(env.workspaceDir, "huge_lines.txt").writeText("${"A".repeat(6_000)}\n${"B".repeat(6_000)}\n${"C".repeat(6_000)}\n")
+
+        // 单文件 path 直接 count（必须精确等于 320，而非被截成 250）
+        val countRes = env.call(
+            env.grep,
+            buildJsonObject {
+                put("pattern", "needle")
+                put("path", "many.log")
+                put("output_mode", "count")
+            },
+            "s1",
+        )
+        assertFalse(countRes.isError, countRes.text)
+        assertTrue(countRes.text.contains("many.log: 320"), countRes.text)
+
+        // files_with_matches 必须同时命中 many.log 和 second.log，且不泄露 .git
+        val filesRes = env.call(
+            env.grep,
+            buildJsonObject {
+                put("pattern", "needle")
+                put("output_mode", "files_with_matches")
+            },
+            "s1",
+        )
+        assertFalse(filesRes.isError, filesRes.text)
+        assertTrue(filesRes.text.contains("many.log"), filesRes.text)
+        assertTrue(filesRes.text.contains("second.log"), filesRes.text)
+        assertFalse(filesRes.text.contains(".git"), filesRes.text)
+
+        // content 模式正文含时间戳 12:34:56 不得破坏路径与行号
+        val contentRes = env.call(
+            env.grep,
+            buildJsonObject {
+                put("pattern", "needle #5$")
+                put("path", "many.log")
+            },
+            "s1",
+        )
+        assertFalse(contentRes.isError, contentRes.text)
+        assertTrue(contentRes.text.contains("many.log:5:"), contentRes.text)
+
+        // 3 行每行 6000 字符：read_file 明确提示行内截断，不丢行也不错号
+        val readHuge = env.call(env.read, buildJsonObject { put("path", "huge_lines.txt") }, "s1")
+        assertFalse(readHuge.isError, readHuge.text)
+        assertTrue(readHuge.text.contains("共 3 行"), readHuge.text)
+        assertTrue(readHuge.text.contains("已行内截断"), readHuge.text)
+    }
+
     private class Harness(
         val workspaceDir: File,
         val read: Tool,
         val write: Tool,
         val edit: Tool,
         val patch: Tool,
+        val grep: Tool,
     ) {
         suspend fun call(tool: Tool, args: JsonObject, sessionId: String) =
             tool.invoke(args, ToolCallContext(sessionId = sessionId, name = tool.definition.name, tool = tool, arguments = args))
@@ -184,6 +240,7 @@ class WorkEnvReadEditGuardTest {
             write = tools.first { it.definition.name == WorkEnvWriteFileTool.TOOL_NAME },
             edit = tools.first { it.definition.name == WorkEnvEditFileTool.TOOL_NAME },
             patch = tools.first { it.definition.name == WorkEnvApplyPatchTool.TOOL_NAME },
+            grep = tools.first { it.definition.name == WorkEnvGrepTool.TOOL_NAME },
         )
     }
 

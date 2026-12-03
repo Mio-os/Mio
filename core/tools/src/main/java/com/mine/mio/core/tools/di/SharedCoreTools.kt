@@ -127,6 +127,7 @@ fun Scope.buildSharedToolCatalog(
                 bases = listOf(filesDir, uploadDir),
                 media = get(localQualifier),
                 mediaCodec = get(),
+                workspaceRootFor = workspaceRootFor,
             ),
         )
         add(AgentRunTool(agentDeps))
