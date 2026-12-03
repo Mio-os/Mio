@@ -28,39 +28,39 @@ class PreparedChatContentTest {
     private val finished = live.copy(parts = listOf(ChatMessagePart.Text(live.parts.text() + "Tail")), createdAt = 1L)
 
     @Test
-    fun visibleStreamingReplyStaysWholeUntilItsPreparedReplacementArrives() {
+    fun visibleStreamingReplyPassesThroughLatestContentWithoutFreezing() {
         val streamingContent = CachedContent(listOf(user, live), emptyMap(), live.id)
-        val streaming = page.withPresentedTail(streamingContent, live.id, generating = true, shownReplies = emptyMap())
+        val streaming = page.withPresentedTail(streamingContent, live.id, livePresentedIds = emptySet())
         assertSame(live, streaming.messages.last())
 
-        val shown = mapOf(live.id to live)
-        val afterStop = page.withPresentedTail(streamingContent, live.id, generating = false, shownReplies = shown)
-        assertEquals(setOf(live.id), afterStop.finishingReplies)
-        assertSame(live, afterStop.messages.last())
+        // 即便 generating 已结束但 liveReplyId 仍在，刷出的最新内容直接直通，绝不冻结旧快照
+        val flushed = live.copy(parts = listOf(ChatMessagePart.Text(live.parts.text() + "Flush")))
+        val flushedContent = CachedContent(listOf(user, flushed), emptyMap(), live.id)
+        val afterFlush = page.withPresentedTail(flushedContent, live.id, livePresentedIds = setOf(live.id))
+        assertSame(flushed, afterFlush.messages.last())
 
+        // 原位升格为终态后（liveReplyId=null），已在前台展示过的回复立即直通最新终态内容，不等 FinalMarkdownCache
         val completedContent = CachedContent(listOf(user, finished), emptyMap())
-        val pending = page.withPresentedTail(completedContent, null, generating = false, shownReplies = shown)
-        assertEquals(streaming.messages.map(ChatMessage::id), pending.messages.map(ChatMessage::id))
-        assertEquals(setOf(live.id), pending.finishingReplies)
-        assertSame(live, pending.messages.last())
-        assertTrue(pending.messages.last().parts.text().length > 1_024)
+        val promoted = page.withPresentedTail(completedContent, null, livePresentedIds = setOf(live.id))
+        assertEquals(streaming.messages.map(ChatMessage::id), promoted.messages.map(ChatMessage::id))
+        assertSame(finished, promoted.messages.last())
+        assertTrue(promoted.messages.last().parts.text().length > 1_024)
 
         val artifact = MarkdownArtifact(emptyList(), listOf(DocumentBlock.Paragraph("p0", listOf(InlineNode.Text("Tail")))))
         val body = PreparedMarkdown(finished, finished.parts, mapOf(0 to artifact), 0, MarkdownDisplayInputs(false, null, null))
         val committed = page.copy(messages = completedContent.messages, bodies = mapOf(live.id to body))
-            .withPresentedTail(completedContent, null, generating = false, shownReplies = shown)
-        assertEquals(pending.messages.map(ChatMessage::id), committed.messages.map(ChatMessage::id))
+            .withPresentedTail(completedContent, null, livePresentedIds = setOf(live.id))
+        assertEquals(promoted.messages.map(ChatMessage::id), committed.messages.map(ChatMessage::id))
         assertSame(finished, committed.messages.last())
         assertSame(artifact, committed.bodies.getValue(live.id).artifacts.getValue(0))
-        assertTrue(committed.finishingReplies.isEmpty())
     }
 
     @Test
     fun unseenHistoryStillWaitsAndRemovedRepliesAreNotReinserted() {
         val unseen = CachedContent(listOf(user, finished), emptyMap())
-        assertSame(page, page.withPresentedTail(unseen, null, generating = false, shownReplies = emptyMap()))
+        assertSame(page, page.withPresentedTail(unseen, null, livePresentedIds = emptySet()))
         val removed = CachedContent(listOf(user), emptyMap())
-        assertSame(page, page.withPresentedTail(removed, null, generating = false, shownReplies = mapOf(live.id to live)))
+        assertSame(page, page.withPresentedTail(removed, null, livePresentedIds = setOf(live.id)))
     }
 
     @Test

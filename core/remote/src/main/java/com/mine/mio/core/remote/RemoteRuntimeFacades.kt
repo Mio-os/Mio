@@ -360,16 +360,25 @@ internal class RemoteRuntimeTimelineUpdates(
                 ev.replyId?.let { latestPartsByReply[it] = ev.parts }
             }
             is ServerEvent.DisplayEnded -> {
-                val parts = ev.replyId?.let { latestPartsByReply.remove(it) }.orEmpty()
-                emit(RuntimeTimelineUpdate(ev.sessionId, ev.replyId, parts))
+                // 正常提交已由 Invalidate(MESSAGES) 携带权威终态直达；仅清理暂存表，不再重复发射造成双倍 reload。
+                ev.replyId?.let(latestPartsByReply::remove)
             }
             is ServerEvent.Invalidate -> {
                 val targetId = ev.id
                 when {
                     ev.scope == InvalidateScopes.MESSAGES && !targetId.isNullOrBlank() -> {
                         val rid = ev.replyId
-                        val parts = rid?.let { latestPartsByReply.remove(it) }.orEmpty()
-                        emit(RuntimeTimelineUpdate(targetId, rid, parts))
+                        val cachedParts = rid?.let { latestPartsByReply.remove(it) }.orEmpty()
+                        val parts = ev.message?.parts ?: cachedParts
+                        emit(
+                            RuntimeTimelineUpdate(
+                                sessionId = targetId,
+                                replyId = rid,
+                                parts = parts,
+                                committedMessage = ev.message,
+                                slotVersions = ev.versions,
+                            ),
+                        )
                     }
                     // SSE 断线重连后先拉齐权威快照（仅当成功拿到服务端快照时才允许 reconcileIdle 清理残留 _live，C2）。
                     ev.scope == InvalidateScopes.ALL -> {

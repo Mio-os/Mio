@@ -1,6 +1,6 @@
 package com.mine.mio.core.runtime
 
-import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.domain.session.RuntimeTimelineUpdate
 import com.mine.mio.core.domain.session.RuntimeTimelineUpdates
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -14,7 +14,15 @@ class RuntimeTimeline : RuntimeTimelineUpdates {
         stream.tryEmit(RuntimeTimelineUpdate(sessionId))
     }
 
-    internal fun committed(sessionId: String, replyId: String, parts: List<ChatMessagePart>) {
-        stream.tryEmit(RuntimeTimelineUpdate(sessionId, replyId, parts))
+    internal fun committed(sessionId: String, message: ChatMessage, slotVersions: List<String>) {
+        stream.tryEmit(
+            RuntimeTimelineUpdate(
+                sessionId = sessionId,
+                replyId = message.id,
+                parts = message.parts,
+                committedMessage = message,
+                slotVersions = slotVersions,
+            ),
+        )
     }
 }

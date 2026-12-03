@@ -108,8 +108,14 @@ class ServerEventBus(
         return envelope
     }
 
-    fun invalidate(scope: String, id: String? = null, replyId: String? = null) {
-        publish(ServerEvent.Invalidate(scope = scope, id = id, replyId = replyId))
+    fun invalidate(
+        scope: String,
+        id: String? = null,
+        replyId: String? = null,
+        message: com.mine.mio.core.model.ChatMessage? = null,
+        versions: List<String>? = null,
+    ) {
+        publish(ServerEvent.Invalidate(scope = scope, id = id, replyId = replyId, message = message, versions = versions))
     }
 
     fun bridgePresentation(presentation: AgentPresentation, scope: CoroutineScope): List<Job> = listOf(
@@ -125,10 +131,16 @@ class ServerEventBus(
         },
     )
 
-    // 桥接内核时间线落库通知（用户行真落库、resetAfter 截断、多段 finishSegment 提交）进同一单调 seq 流。
+    // 桥接内核时间线落库通知（用户行真落库、resetAfter 截断、多段 finishSegment / 终态回复提交）进同一单调 seq 流。
     fun bridgeTimeline(timeline: RuntimeTimelineUpdates, scope: CoroutineScope): Job = scope.launch {
         timeline.updates.collect { update ->
-            invalidate(InvalidateScopes.MESSAGES, update.sessionId, replyId = update.replyId)
+            invalidate(
+                scope = InvalidateScopes.MESSAGES,
+                id = update.sessionId,
+                replyId = update.replyId,
+                message = update.committedMessage,
+                versions = update.slotVersions,
+            )
         }
     }
 

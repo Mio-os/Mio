@@ -13,7 +13,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import com.mine.mio.core.contentui.delivery.LocalTextDelivering
 import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.feature.chat.message.parts.LocalBubbleDrainTracker
 import kotlinx.coroutines.flow.first
 
 internal data class TailChange(val previous: ChatMessage?, val current: ChatMessage, val changed: Boolean)
@@ -60,6 +62,14 @@ internal fun ReadTailText(text: String, render: @Composable (String, Modifier) -
         LiveTextSource(text, paceRecovery = paceRecovery, recoveryHasSpace = {
             placement == null || body.hasSpace(positions?.viewport, placement)
         }) { shown, motion ->
+            val delivering = LocalTextDelivering.current
+            val drainTracker = LocalBubbleDrainTracker.current
+            if (delivering && drainTracker != null) {
+                DisposableEffect(drainTracker) {
+                    val lease = drainTracker.acquire()
+                    onDispose { lease.close() }
+                }
+            }
             val measured = if (delivery == null) motion else Modifier.onGloballyPositioned {
                 body.coordinates = it
                 delivery.placed(it.size.height)

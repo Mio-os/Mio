@@ -1,5 +1,6 @@
 package com.mine.mio.core.server.api
 
+import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.Goal
@@ -64,6 +65,9 @@ sealed interface ServerEvent {
         val id: String? = null,
         // 可选回复锚点（默认值 null 保持协议向后兼容）：用于通知多段/终态回复已落库，客户端精准摘除对应在飞气泡。
         val replyId: String? = null,
+        // 可选权威终态消息与同槽版本列表（全默认 null 保持向后兼容）：客户端据此 0ms 原位升格，免收尾 HTTP 重拉。
+        val message: ChatMessage? = null,
+        val versions: List<String>? = null,
     ) : ServerEvent
 
     @Serializable

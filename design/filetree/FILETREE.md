@@ -417,7 +417,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   │   │   │   ├── RichContentAssetMap.kt · Mermaid 壳域、HTML 虚拟域及本地 CDN 资产映射。
 │   │       │   │   │   │   │   └── RichContentActivationLayer.kt · 全屏 WebView 对话框，支持 HTML 原文和 Mermaid SVG。
 │   │       │   │   │   │   └── ChatContentEnvironment.kt · 资源显示、展开保存与阅读意图的聊天适配。
-│   │       │   │   │   ├── BodyStreamingLocal.kt · 统一消息呈现相位 `MessagePhase`（Pending/Streaming/HandingOff/Settled）与 `LocalMessagePhase`、`LocalFinishingReplies`、`LocalFullReplyBody`。
+│   │       │   │   │   ├── BodyStreamingLocal.kt · 统一消息呈现相位 `MessagePhase`（Pending/Streaming/Settled）与 `LocalMessagePhase`、`BubbleDrainTracker`/`LocalBubbleDrainTracker`、`LocalFullReplyBody`。
 │   │       │   │   │   └── DeliverableCard.kt · 内容语法测试辅助。
 │   │       │   │   ├── ChatContentIdentity.kt · 聊天逻辑 part 到稳定内容键的映射与提供。
 │   │       │   │   └── MessageTextEditorSource.kt · 内容语法测试辅助。
@@ -515,7 +515,8 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── component/HomeChatWindowTest.kt · 验证回程记录的会话归属、版本失效和读位覆盖范围。
 │   │   │       ├── component/HomeReturnLayoutTest.kt · 交叉验证 Home 停留时长、任务状态与读位，逐帧检查已放置正文。
 │   │   │       ├── component/HomeDepartureScrollStabilityLayoutTest.kt · 验证从 Home 返回后继续滚至底部，再次双击进 Home 离场期间背景列表不因 `restoreCold` 翻转而换根瞬移。
-│   │   │       ├── component/PreparedChatContentTest.kt · 验证已显示的实时长回复原位交接，以及 DisplaySkinHandle/MarkdownDisplayInputs 渲染键等价。
+│   │   │       ├── component/CloudCompletionTableFlickerReproTest.kt · 单轨 0ms 原位升格 + Drain 排空 + 云端多工具多表格收尾零冻结/零单帧暴增/零强像素闪变与防缓存污染 Compose 回归测试。
+│   │   │       ├── component/PreparedChatContentTest.kt · 验证前台在飞与刚原位升格回复直通零冻结，以及 DisplaySkinHandle/MarkdownDisplayInputs 渲染键等价。
 │   │   │       ├── history/TraceListLayoutTest.kt · Robolectric 验证轨迹列表单行/少行顶起不可滚与聚焦首行落位。
 │   │   │       ├── history/TraceDetailAndStatsLayoutTest.kt · Robolectric 验证轨迹详情子页双页签/单页 JSON 高亮渲染及统计页核心指标卡与无跳转展开。
 │   │   │       ├── component/SentImageColdStartLayoutTest.kt · 重建图库与聊天窗口，逐帧核对已发图片首帧布局。
@@ -3130,7 +3131,7 @@ Mio/  (D:\Mine\MineChat)
 │   │       │   │   ├── selection/
 │   │       │   │   │   └── InlineContentSelection.kt · 文本位置登记、起选字词命中与选择上下文。
 │   │       │   │   ├── delivery/
-│   │       │   │   │   └── ContentDelivery.kt · 显示面自然边界显现游标、帧预算与尺寸交付。
+│   │       │   │   │   └── ContentDelivery.kt · 显示面自然边界显现游标、帧预算、收尾排空（Drain + `LocalTextDelivering`）与尺寸交付。
 │   │       │   │   ├── document/
 │   │       │   │   │   ├── ChatDocument.kt · 不可变 Markdown 文档、块与行内节点模型。
 │   │       │   │   │   ├── ActiveTailPreparation.kt · 普通段、未闭围栏、表格行和平面列表的活动追加状态。

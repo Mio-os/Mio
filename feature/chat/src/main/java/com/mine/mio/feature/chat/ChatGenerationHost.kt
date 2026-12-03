@@ -189,7 +189,11 @@ internal class ChatGenerationHost(
         scope.launch { skinSnapshots.sweep() }
         scope.launch { syncSessionModelAndGreeting() }
         KernelEventProjection(presentation, writer, _errorEvents, scope, scopedSessionId) { sid, replyId ->
-            // 异步执行 reload 后再摘除 replyId，不阻塞 presentation.events 收集队列续跑事件（C12.2）。
+            // 正常完成已由 timelineUpdates 携带权威终态原位升格并摘除 replyId（0 次 HTTP）；
+            // 仅在异常/中断/旧服务端尚未摘除 replyId 时走一次兜底 reload 对齐，绝不重复拉取。
+            if (replyId != null && writer.isFinished(replyId) && writer.live(replyId) == null) {
+                return@KernelEventProjection
+            }
             scope.launch {
                 try {
                     sessions.reload(sid)
@@ -211,7 +215,36 @@ internal class ChatGenerationHost(
             timelineUpdates.updates.collect { update ->
                 if (scopedSessionId != null && update.sessionId != scopedSessionId) return@collect
                 val replyId = update.replyId
-                // 先同步刷出窗口内最后 ≤16ms 增量，再异步重载与摘除，绝不阻塞 SSE 事件流（A12）。
+                val committed = update.committedMessage
+                if (committed != null) {
+                    // 单轨原位升格（0ms 同步原子事务）：原位落定权威终态并摘除 _live，后台静默写 .mdpack 缓存与通知。
+                    val liveId = replyId ?: committed.id
+                    val replacedId = writer.live(liveId)?.replacedId
+                    val promoted = sessions.commitLiveReply(update.sessionId, committed, update.slotVersions, replacedId)
+                    writer.remove(liveId)
+                    if (!promoted) {
+                        scope.launch {
+                            runCatching { sessions.reload(update.sessionId) }
+                                .onFailure { err ->
+                                    if (err is CancellationException) throw err
+                                    MineLog.w("ChatGenerationHost", "未缓存会话终态重载失败", err)
+                                }
+                        }
+                    }
+                    if (scopedSessionId == null) {
+                        scope.launch {
+                            runCatching {
+                                val prefs = settingsRepo.preferenceSettingsSnapshot()
+                                if (prefs.markdown) finalMarkdown.complete(update.sessionId, committed.id, committed.parts, prefs.latex)
+                                if (!prefs.liveUpdateNotification) {
+                                    notifier.notifyDone(update.sessionId, committed.parts)
+                                }
+                            }
+                        }
+                    }
+                    return@collect
+                }
+                // 兼容旧版服务端 / 外部修改 / 断线重连全量对账：先刷尾帧再异步重载。
                 replyId?.let(writer::flush)
                 scope.launch {
                     try {

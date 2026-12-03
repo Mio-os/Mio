@@ -4,6 +4,7 @@ import com.mine.mio.core.domain.automation.CompletedReplySource
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.session.TurnPresenter
 import com.mine.mio.core.domain.session.ReplyCommitActions
+import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.TokenUsage
@@ -11,7 +12,7 @@ import kotlin.coroutines.coroutineContext
 
 class ReplyCommitter(
     private val messages: MessageRepository,
-    private val committed: (String, String, List<ChatMessagePart>, CompletedReplySource?) -> Unit,
+    private val committed: (String, ChatMessage, List<String>, CompletedReplySource?) -> Unit,
 ) : TurnPresenter {
     override fun register(replyId: String, sessionId: String, assistantId: String) = Unit
     override fun remove(replyId: String) = Unit
@@ -21,9 +22,14 @@ class ReplyCommitter(
         modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?,
         startedAt: Long, finishedAt: Long,
     ) {
-        messages.appendAssistant(sessionId, replyId, parts, modelId, usage,
+        val saved = messages.appendAssistant(sessionId, replyId, parts, modelId, usage,
             lastUsage, stats, startedAt, finishedAt)
-        notifyCommitted(sessionId, replyId, parts)
+        val versions = if (saved.versionIndex > 0) {
+            messages.versionsOf(saved.id).map { it.id }.ifEmpty { listOf(saved.id) }
+        } else {
+            listOf(saved.id)
+        }
+        notifyCommitted(sessionId, saved, versions)
     }
 
     override suspend fun persistRegenerate(
@@ -31,9 +37,10 @@ class ReplyCommitter(
         modelId: String?, usage: TokenUsage?, lastUsage: TokenUsage?, stats: GenerationStats?,
         startedAt: Long, finishedAt: Long,
     ) {
-        messages.regenerate(existingId, replyId, parts, modelId, usage, lastUsage, stats,
+        val saved = messages.regenerate(existingId, replyId, parts, modelId, usage, lastUsage, stats,
             startedAt, finishedAt)
-        notifyCommitted(sessionId, replyId, parts)
+        val versions = messages.versionsOf(saved.id).map { it.id }.ifEmpty { listOf(saved.id) }
+        notifyCommitted(sessionId, saved, versions)
     }
 
     override suspend fun persistCheckpoint(
@@ -45,10 +52,10 @@ class ReplyCommitter(
             lastUsage, stats, startedAt, appendFromIndex, regenerateTargetId)
     }
 
-    private suspend fun notifyCommitted(sessionId: String, replyId: String, parts: List<ChatMessagePart>) {
+    private suspend fun notifyCommitted(sessionId: String, message: ChatMessage, slotVersions: List<String>) {
         val source = coroutineContext[CompletedReplySource]
         val actions = coroutineContext[ReplyCommitActions]
-        if (actions == null) committed(sessionId, replyId, parts, source)
-        else actions.add { committed(sessionId, replyId, parts, source) }
+        if (actions == null) committed(sessionId, message, slotVersions, source)
+        else actions.add { committed(sessionId, message, slotVersions, source) }
     }
 }

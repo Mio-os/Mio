@@ -13,8 +13,6 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.feature.chat.message.parts.LocalFinishingReplies
-import com.mine.mio.feature.chat.message.parts.LocalFinishingReply
 import com.mine.mio.feature.chat.message.parts.LocalMessagePhase
 import com.mine.mio.feature.chat.message.parts.MessagePhase
 import com.mine.mio.feature.chat.message.parts.resolveMessagePhase
@@ -116,14 +114,12 @@ internal fun LazyListScope.messageItems(
         }
         Column(rowModifier) {
             val prepared = LocalPreparedMarkdownWindow.current[message.id]?.takeIf { it.message.parts == message.parts }
-            val finishing = message.id in LocalFinishingReplies.current
-            val phase = resolveMessagePhase(message, isLast, generating, finishing)
+            val phase = resolveMessagePhase(message, isLast, generating)
             CompositionLocalProvider(
                 LocalReadBodySlice provides row.slice,
                 LocalHistoryBodyPages provides row.history,
                 LocalPreparedMarkdown provides prepared,
                 LocalMessagePhase provides phase,
-                LocalFinishingReply provides (phase == MessagePhase.HandingOff),
                 LocalStreamTailKey provides message.id.takeIf {
                     phase.isActive && isLast && section == null && message.role == ChatRole.Assistant
                 },

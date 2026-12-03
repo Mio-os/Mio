@@ -35,6 +35,30 @@ internal data class SessionCache(
         )
     }
 
+    // 终结原位升格（对齐 Responses API response.completed）：纯内存替换或追加权威消息并同步同槽版本，零 HTTP 重拉。
+    fun withCommittedMessage(
+        message: ChatMessage,
+        slotVersions: List<String>?,
+        replacedId: String? = null,
+    ): SessionCache {
+        val nextMessages = when {
+            messages.any { it.id == message.id } -> messages.map { if (it.id == message.id) message else it }
+            replacedId != null && messages.any { it.id == replacedId } ->
+                messages.map { if (it.id == replacedId) message else it }
+            else -> messages + message
+        }
+        val nextVersions = if (slotVersions.isNullOrEmpty()) {
+            versions
+        } else {
+            val clean = slotVersions.distinct()
+            versions.toMutableMap().apply {
+                for (vid in clean) put(vid, clean)
+                put(message.id, clean)
+            }
+        }
+        return copy(messages = nextMessages, versions = nextVersions)
+    }
+
     companion object {
         fun from(window: TimelineWindow) = SessionCache(
             window.timeline.messages, window.timeline.versions, window.hasOlder, window.newerCount,

@@ -34,23 +34,52 @@ import org.junit.jupiter.api.Test
 class Stage1And2LifecycleTest {
 
     @Test
-    fun `MessagePhase 四态解析与 HandingOff 硬退出保证`() {
+    fun `MessagePhase 三态解析与 BubbleDrainTracker 排空归零保证`() {
         val pendingUser = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("hi")), createdAt = 0L)
         val settledUser = pendingUser.copy(createdAt = 1000L)
         val emptyAssistant = ChatMessage("a1", ChatRole.Assistant, emptyList(), createdAt = 1000L)
         val streamingAssistant = emptyAssistant.copy(parts = listOf(ChatMessagePart.Text("hello")))
 
-        assertEquals(MessagePhase.Pending, resolveMessagePhase(pendingUser, isLast = true, generating = false, finishing = false))
-        assertEquals(MessagePhase.Settled, resolveMessagePhase(settledUser, isLast = true, generating = false, finishing = false))
-        assertEquals(MessagePhase.Pending, resolveMessagePhase(emptyAssistant, isLast = true, generating = true, finishing = false))
-        assertEquals(MessagePhase.Streaming, resolveMessagePhase(streamingAssistant, isLast = true, generating = true, finishing = false))
-        assertEquals(MessagePhase.HandingOff, resolveMessagePhase(streamingAssistant, isLast = true, generating = false, finishing = true))
+        assertEquals(MessagePhase.Pending, resolveMessagePhase(pendingUser, isLast = true, generating = false))
+        assertEquals(MessagePhase.Settled, resolveMessagePhase(settledUser, isLast = true, generating = false))
+        assertEquals(MessagePhase.Pending, resolveMessagePhase(emptyAssistant, isLast = true, generating = true))
+        assertEquals(MessagePhase.Streaming, resolveMessagePhase(streamingAssistant, isLast = true, generating = true))
         assertTrue(MessagePhase.Streaming.isActive)
-        assertTrue(MessagePhase.HandingOff.isActive)
 
-        // 硬退出：finishing=false 且 generating=false 时，必落入 Settled，绝不卡死隐藏快捷栏
-        assertEquals(MessagePhase.Settled, resolveMessagePhase(streamingAssistant, isLast = true, generating = false, finishing = false))
+        assertEquals(MessagePhase.Settled, resolveMessagePhase(streamingAssistant, isLast = true, generating = false))
         assertFalse(MessagePhase.Settled.isActive)
+
+        val tracker = com.mine.mio.feature.chat.message.parts.BubbleDrainTracker()
+        assertFalse(tracker.draining)
+        val lease = tracker.acquire()
+        assertTrue(tracker.draining)
+        lease.close()
+        assertFalse(tracker.draining)
+    }
+
+    @Test
+    fun `SessionCache 原位升格支持新回复、工具检查点覆盖与重生成多版本`() {
+        val user = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("hi")), createdAt = 10L)
+        val base = SessionCache(listOf(user), mapOf("u1" to listOf("u1")))
+
+        // 1. 新回复直接原位追加
+        val r1 = ChatMessage("r1", ChatRole.Assistant, listOf(ChatMessagePart.Text("first")), slotId = "r1", createdAt = 20L, finishedAt = 30L)
+        val afterNew = base.withCommittedMessage(r1, listOf("r1"))
+        assertEquals(listOf("u1", "r1"), afterNew.messages.map { it.id })
+        assertEquals(listOf("r1"), afterNew.versions["r1"])
+
+        // 2. 工具检查点已存在同 id 时原位覆盖，不产生重复气泡
+        val r1Final = r1.copy(parts = listOf(ChatMessagePart.Text("first+final")), finishedAt = 40L)
+        val afterCheckpoint = afterNew.withCommittedMessage(r1Final, listOf("r1"))
+        assertEquals(listOf("u1", "r1"), afterCheckpoint.messages.map { it.id })
+        assertEquals("first+final", (afterCheckpoint.messages.last().parts.single() as ChatMessagePart.Text).content)
+
+        // 3. 重生成按 replacedId 原位替换并同步多版本列表
+        val r2 = ChatMessage("r2", ChatRole.Assistant, listOf(ChatMessagePart.Text("regen")), slotId = "r1", versionIndex = 1, createdAt = 50L, finishedAt = 60L)
+        val afterRegen = afterCheckpoint.withCommittedMessage(r2, listOf("r1", "r2"), replacedId = "r1")
+        assertEquals(listOf("u1", "r2"), afterRegen.messages.map { it.id })
+        assertEquals(listOf("r1", "r2"), afterRegen.versions["r2"])
+        assertEquals(listOf("r1", "r2"), afterRegen.versions["r1"])
     }
 
     @Test
