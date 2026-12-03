@@ -138,8 +138,13 @@ class SessionPermissionTest {
             controller.requestChange("b", SessionPermission.PLAN)
             grant("a")
             val update = call(ToolAccess.CHANGE).copy(
-                name = "session_config_update",
-                arguments = JsonObject(mapOf("session_id" to JsonPrimitive("b"))),
+                name = "config_patch",
+                arguments = JsonObject(
+                    mapOf(
+                        "domain" to JsonPrimitive("session_config"),
+                        "id" to JsonPrimitive("b"),
+                    ),
+                ),
             )
             assertFalse(controller.execute(update) { ToolResultContent("ok") }.isError)
         }

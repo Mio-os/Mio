@@ -39,7 +39,7 @@ interface ToolPolicyEvaluator {
     fun targetSessionId(call: ToolCallContext): String? = null
 }
 
-// 开放工具策略注册表：内置 workenv_shell / workenv_process / session_config_update 均以求值器形式挂载。
+// 开放工具策略注册表：内置 workenv_shell / workenv_process / config_patch(session_config) 均以求值器形式挂载。
 class ToolPolicyRegistry(initial: List<ToolPolicyEvaluator> = emptyList()) {
     private val evaluators = CopyOnWriteArrayList<ToolPolicyEvaluator>(initial)
 
@@ -168,9 +168,15 @@ private object WorkEnvProcessPolicyEvaluator : ToolPolicyEvaluator {
 private object SessionConfigTargetEvaluator : ToolPolicyEvaluator {
     override val id: String = "builtin.policy.session_config_target"
     override fun matches(tool: ToolDefinition): Boolean =
-        tool.source == ToolSource.LOCAL && tool.name == "session_config_update"
+        tool.source == ToolSource.LOCAL && tool.name == "config_patch"
 
-    override fun targetSessionId(call: ToolCallContext): String? =
-        (call.arguments["session_id"] as? JsonPrimitive)?.content?.trim()
-            ?.takeIf { it.isNotBlank() && it != call.sessionId }
+    override fun targetSessionId(call: ToolCallContext): String? {
+        val domain = (call.arguments["domain"] as? JsonPrimitive)?.content?.trim()?.lowercase()
+        if (domain != "session_config") return null
+        val target = (call.arguments["id"] as? JsonPrimitive)?.content?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: (call.arguments["session_id"] as? JsonPrimitive)?.content?.trim()
+                ?.takeIf { it.isNotBlank() }
+        return target?.takeIf { it != call.sessionId }
+    }
 }

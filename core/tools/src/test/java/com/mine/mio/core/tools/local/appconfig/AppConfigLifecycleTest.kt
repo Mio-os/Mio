@@ -15,85 +15,125 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// appconfig 工具契约（生命周期 + 配置层）：删除影响面 / 卡导入 / 会话配置 / 全局默认 / 补丁数组语义。
+// appconfig 工具契约（生命周期 + 配置层）：读写全局/会话配置、删除影响面、卡导入与补丁数组语义。
 class AppConfigLifecycleTest {
 
-    // ---- 会话快照：唯一能「让绑定改动当轮生效」的口 ----
     @Test
-    fun `session_config_update 拒写死引用且不落半截`() = runTest {
+    fun `session_config 支持读现值、拒写死引用且不落半截、写入新增记忆与工作区字段`() = runTest {
         val assistants = FakeAssistantRepository()
         assistants.add(Assistant(id = "a1", name = "n", avatar = "", modelId = "m1", presetId = "p1"))
         val sessions = FakeSessionRepository()
         sessions.add(
             ChatSession(
-                id = "s1", title = "t", assistantId = "a1", modelId = "m1",
+                id = "s1", title = "编程会话", assistantId = "a1", modelId = "m1",
                 config = SessionConfig(presetId = "p1", regexEnabled = true),
             ),
         )
-        val tool = allAppConfigTools(appConfigTestDeps(assistants = assistants, sessions = sessions))
-            .byName("session_config_update")
+        val tools = allAppConfigTools(appConfigTestDeps(assistants = assistants, sessions = sessions))
+        val get = tools.byName("config_get")
+        val patch = tools.byName("config_patch")
 
-        val bad = tool.invoke(
+        val read = get.invoke(buildJsonObject { put("domain", "session_config") }, toolCall())
+        assertTrue(!read.isError && "编程会话" in read.text && "memory: auto_extract=false" in read.text, read.text)
+
+        val bad = patch.invoke(
             buildJsonObject {
-                put("regex_enabled", false)
-                put("regex_group_ids", buildJsonArray { add(JsonPrimitive("g9")) })
+                put("domain", "session_config")
+                put(
+                    "fields",
+                    buildJsonObject {
+                        put("regex_enabled", false)
+                        put("regex_group_ids", buildJsonArray { add(JsonPrimitive("g9")) })
+                    },
+                )
             },
             toolCall(),
         )
-        assertTrue(bad.isError && "正则组不可用" in bad.text, "引用不存在必须拒写：${bad.text}")
+        assertTrue(bad.isError && "正则组不可用" in bad.text, bad.text)
         assertEquals(true, sessions.getById("s1")!!.config!!.regexEnabled, "校验失败必须整笔不落库")
 
-        val ok = tool.invoke(buildJsonObject { put("regex_enabled", false) }, toolCall())
+        val ok = patch.invoke(
+            buildJsonObject {
+                put("domain", "session_config")
+                put(
+                    "fields",
+                    buildJsonObject {
+                        put("regex_enabled", false)
+                        put("workenv_id", "w1")
+                        put("workspace_context", true)
+                        put("workspace_cwd", "/repo")
+                        put("compress_precompact", false)
+                        put("memory_auto_extract", true)
+                    },
+                )
+            },
+            toolCall(),
+        )
         assertTrue(ok.text.startsWith("✅"), ok.text)
         val cfg = sessions.getById("s1")!!.config!!
         assertEquals(false, cfg.regexEnabled)
+        assertEquals("w1", cfg.workenvId)
+        assertEquals(true, cfg.workspaceContext)
+        assertEquals("/repo", cfg.workspaceCwd)
+        assertEquals(false, cfg.compressPrecompact)
+        assertEquals(true, cfg.memoryAutoExtract)
         assertEquals("p1", cfg.presetId, "未给键必须保留")
-        assertTrue("下一个请求" in ok.text, "会话快照必须回「下一个请求起生效」")
+        assertTrue("下一个请求" in ok.text)
     }
 
-    // ---- 全局默认配置：未覆盖的助手字段继承，已有会话保留自身配置 ----
     @Test
-    fun `global_config_update 写默认且回执说明继承`() = runTest {
+    fun `global_config 支持读现值与修改默认配置`() = runTest {
         val config = FakeConfigRepository()
-        val tool = allAppConfigTools(appConfigTestDeps(config = config)).byName("global_config_update")
+        val tools = allAppConfigTools(appConfigTestDeps(config = config))
+        val get = tools.byName("config_get")
+        val patch = tools.byName("config_patch")
 
-        val r = tool.invoke(
-            buildJsonObject { put("regex_enabled", false); put("local_tools", buildJsonArray { }) },
+        val r = patch.invoke(
+            buildJsonObject {
+                put("domain", "global_config")
+                put(
+                    "fields",
+                    buildJsonObject {
+                        put("regex_enabled", false)
+                        put("memory_auto_extract", true)
+                        put("local_tools", buildJsonArray { })
+                    },
+                )
+            },
             toolCall(),
         )
-
-        assertTrue(r.text.startsWith("✅"), r.text)
+        assertTrue(r.text.startsWith("✅") && "已有会话保持自身配置" in r.text, r.text)
         assertEquals(false, config.seed.regexEnabled)
+        assertEquals(true, config.seed.memoryAutoExtract)
         assertTrue(config.seed.localTools.isEmpty())
-        assertTrue("已有会话保持自身配置" in r.text, r.text)
+
+        val read = get.invoke(buildJsonObject { put("domain", "global_config") }, toolCall())
+        assertTrue(!read.isError && "auto_extract=true" in read.text, read.text)
     }
 
-    // ---- 删除：走与 UI 同一个用例（端口）且回报级联面 ----
     @Test
-    fun `assistant_delete 走删除端口并回报会话影响面`() = runTest {
+    fun `assistant delete 走删除端口并回报会话影响面`() = runTest {
         val assistants = FakeAssistantRepository()
         assistants.add(Assistant(id = "a2", name = "要被删的", avatar = "", modelId = "m1"))
         val sessions = FakeSessionRepository()
         sessions.add(ChatSession(id = "s1", title = "1", assistantId = "a2"))
         sessions.add(ChatSession(id = "s2", title = "2", assistantId = "a2"))
         val deleted = mutableListOf<String>()
-        val tool = allAppConfigTools(appConfigTestDeps(assistants = assistants, sessions = sessions, deleted = deleted))
-            .byName("assistant_delete")
+        val delete = allAppConfigTools(appConfigTestDeps(assistants = assistants, sessions = sessions, deleted = deleted))
+            .byName("config_delete")
 
-        val r = tool.invoke(buildJsonObject { put("assistant_id", "a2") }, toolCall())
+        val r = delete.invoke(buildJsonObject { put("domain", "assistant"); put("id", "a2") }, toolCall())
 
         assertTrue(r.text.startsWith("✅"), r.text)
-        assertEquals(listOf("a2"), deleted, "必须走与 UI 同一个删除用例（此处为端口）")
-        assertTrue("2 个会话" in r.text, "影响面必须如实：${r.text}")
-        assertTrue("级联影响" in r.text, r.text)
-        assertTrue("记忆" in impactText(0), "级联文案须点明记忆/定时/待办")
+        assertEquals(listOf("a2"), deleted)
+        assertTrue("2 个会话" in r.text && "级联影响" in r.text, r.text)
+        assertTrue("记忆" in impactText(0))
     }
 
-    // ---- 卡导入：直接吃 JSON 文本，不落中间文件 ----
     @Test
-    fun `assistant_card_import 直接吃卡 JSON 建助手`() = runTest {
+    fun `assistant create 通过 from_card_json 直接吃卡 JSON 建助手`() = runTest {
         val assistants = FakeAssistantRepository()
-        val tool = allAppConfigTools(appConfigTestDeps(assistants = assistants)).byName("assistant_card_import")
+        val create = allAppConfigTools(appConfigTestDeps(assistants = assistants)).byName("config_create")
 
         val card = """
             {"spec":"chara_card_v2","spec_version":"2.0","data":{
@@ -102,16 +142,18 @@ class AppConfigLifecycleTest {
             }}
         """.trimIndent()
 
-        val r = tool.invoke(buildJsonObject { put("card_json", card) }, toolCall())
+        val r = create.invoke(
+            buildJsonObject { put("domain", "assistant"); put("from_card_json", card) },
+            toolCall(),
+        )
 
-        assertTrue(r.text.startsWith("✅"), "卡导入应成功：${r.text}")
+        assertTrue(r.text.startsWith("✅"), r.text)
         val created = assistants.assistantsNow().first { it.name == "卡角色" }
         assertEquals("卡描述", created.description)
         assertEquals("雨夜", created.scenario)
         assertEquals("你来了", created.firstMessage)
     }
 
-    // ---- 补丁纯函数：数组语义（空数组 = 清空，数字元素丢弃） ----
     @Test
     fun `补丁空数组=清空，非字符串元素被忽略`() {
         val base = Assistant(
@@ -131,8 +173,8 @@ class AppConfigLifecycleTest {
                 )
             },
         )
-        assertTrue(patched.alternateGreetings.isEmpty(), "空数组 = 显式清空")
-        assertEquals(listOf("g2"), patched.regexGroupIds, "非字符串元素忽略，不得抛")
+        assertTrue(patched.alternateGreetings.isEmpty())
+        assertEquals(listOf("g2"), patched.regexGroupIds)
         assertEquals(setOf("alternate_greetings", "regex_group_ids"), changed.toSet())
     }
 }

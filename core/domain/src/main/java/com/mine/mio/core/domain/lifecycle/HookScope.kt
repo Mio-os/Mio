@@ -67,3 +67,10 @@ data class HookExecutionRecord(
     val sessionId: String? = null,
     val runId: String? = null,
 )
+
+// 已注册的按需挂载（OptIn）钩子元数据视图，供配置索引工具只读列出。
+data class RegisteredOptInHook(
+    val key: String,
+    val pluginId: String,
+    val phases: List<String>,
+)

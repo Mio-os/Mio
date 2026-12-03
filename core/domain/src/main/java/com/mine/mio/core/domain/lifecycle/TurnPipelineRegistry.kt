@@ -135,6 +135,27 @@ class TurnPipelineRegistry {
 
     fun hasSubagentHook(id: String): Boolean = subagentEntries.any { it.id == id }
 
+    // 只读列出全部已注册的按需挂载（OptIn）钩子，供配置管理工具查询可用 enabledHooks 候选。
+    fun registeredOptInHooks(): List<RegisteredOptInHook> {
+        val result = linkedMapOf<String, MutableSet<String>>()
+        fun collect(phase: String, entries: List<Entry<*>>) {
+            entries.forEach { entry ->
+                val scope = entry.scope as? HookScope.OptIn ?: return@forEach
+                result.getOrPut("${scope.pluginId}\u0000${scope.key}") { linkedSetOf() }.add(phase)
+            }
+        }
+        collect("turn", turnEntries)
+        collect("step", stepEntries)
+        collect("session", sessionEntries)
+        collect("subagent", subagentEntries)
+        collect("persistence", persistenceFilters)
+        collect("prompt", promptEntries)
+        return result.entries.map { (compound, phases) ->
+            val (pluginId, key) = compound.split('\u0000', limit = 2)
+            RegisteredOptInHook(key = key, pluginId = pluginId, phases = phases.toList())
+        }.sortedBy { it.key }
+    }
+
     // 按作用域批量卸载全部钩子、过滤器与提示词贡献者（如 Run 结束或 Session 删除时自动回收）。
     fun clearScope(scope: HookScope) {
         if (scope == HookScope.Global) return

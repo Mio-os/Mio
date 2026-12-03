@@ -212,7 +212,7 @@
     <string name="tools_local_group_browser_desc">自动操纵浏览器</string>
     <string name="tools_local_section_appconfig">配置管理</string>
     <string name="tools_local_group_appconfig">配置管理工具</string>
-    <string name="tools_local_group_appconfig_desc">修改部分配置数据</string>
+    <string name="tools_local_group_appconfig_desc">统一查询与修改系统配置</string>
 
     <!-- Device use 设置页（精简概览，权限配置统一收口至「设置 → 权限」） -->
     <string name="tools_mobile_settings_title">Device use 设置</string>
