@@ -3,6 +3,7 @@ package com.mine.mio.core.editor.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -81,7 +83,11 @@ private fun Pages(
     val src = state.source ?: return
     val listState = rememberLazyListState()
     val pageCount = (src.lineCount + PAGE_LINES - 1) / PAGE_LINES
-    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current),
+        modifier = Modifier.fillMaxSize(),
+    ) {
         items(count = pageCount, key = { it }) { page ->
             val from = page * PAGE_LINES
             val to = (from + PAGE_LINES).coerceAtMost(src.lineCount)
