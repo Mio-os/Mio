@@ -1,0 +1,174 @@
+package com.mine.mio.feature.chat
+
+import com.mine.mio.core.domain.session.AgentActivity
+import com.mine.mio.core.domain.session.AgentLiveView
+import com.mine.mio.core.domain.session.AgentRetry
+import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatRole
+import com.mine.mio.feature.chat.composer.PendingTaskSection
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class ChatTimelineStoreTest {
+
+    private fun storeFor(sessionId: String? = "A", immediateFlush: Boolean = true): Pair<ChatTimelineStore, MutableList<() -> Unit>> {
+        val queued = mutableListOf<() -> Unit>()
+        val store = ChatTimelineStore(
+            _uiState = MutableStateFlow(ChatUiState(sessionId = sessionId)),
+            scheduleFlush = { block -> if (immediateFlush) block() else queued += block },
+        )
+        return store to queued
+    }
+
+    @Test
+    fun switchingSessionsNeverMixesOldReplyOrControlsIntoNewState() {
+        val (store, _) = storeFor("A")
+        val turnA = AgentLiveView(
+            replyId = "a1",
+            phase = AgentLiveView.Phase.AWAITING_FIRST,
+            flowNode = "node-A",
+            retry = AgentRetry(1, 2, "busy", 100),
+            runId = "run-A",
+            activity = AgentActivity("plugin.research", "BEFORE_TURN", "前置检索"),
+        )
+        store.onReplyStarted("A", "a1")
+        store.submitParts("A", "a1", listOf(ChatMessagePart.Text("hi")))
+        store.applyObservedTurn("A", running = true, live = turnA)
+
+        assertTrue(store.uiState.value.awaitingFirstToken)
+        assertEquals("run-A", store.uiState.value.activeRunId)
+        assertEquals("前置检索", store.uiState.value.activityLabel)
+        assertEquals("a1", store.uiState.value.messages.single().id)
+
+        store.applySessionSwitchPlaceholder("B", placeholder = null, draft = "", coldRestore = false, keepSentId = false)
+        val b = store.uiState.value
+        assertEquals("B", b.sessionId)
+        assertTrue(b.messages.isEmpty())
+        assertNull(b.liveReplyId)
+        assertNull(b.activeRunId)
+        assertFalse(b.generating || b.awaitingFirstToken)
+        assertNull(b.flowNode)
+        assertNull(b.activityLabel)
+        assertNull(b.retrying)
+    }
+
+    @Test
+    fun beginSendAppendsOnlyUserMessageWithoutFakeAssistantBubbleAndCommitsAtomically() {
+        val (store, _) = storeFor("A")
+        val userMsg = ChatMessage("user_r1", ChatRole.User, listOf(ChatMessagePart.Text("hello")), createdAt = 10L)
+        store.beginSend("A", PendingSend("r1", userMsg, assistantId = "asst1", modelId = "m1", createdAt = 10L))
+
+        val afterSend = store.uiState.value
+        assertEquals(listOf("user_r1"), afterSend.messages.map { it.id }, "发送瞬间绝不插入空壳假助手消息")
+        assertTrue(afterSend.generating)
+        assertTrue(afterSend.awaitingFirstToken)
+        assertNull(afterSend.liveReplyId)
+
+        // 首事件到来后原地建立真实助手消息并继承 modelId
+        store.onReplyStarted("A", "r1")
+        store.submitParts("A", "r1", listOf(ChatMessagePart.Text("world")))
+        val streaming = store.uiState.value
+        assertEquals(listOf("user_r1", "r1"), streaming.messages.map { it.id })
+        assertEquals("m1", streaming.messages.last().modelId)
+        assertEquals("r1", streaming.liveReplyId)
+        assertTrue(streaming.generating)
+
+        // 0ms 原位升格：单帧原子更新 messages + liveReplyId=null + generating=false，晚到 running=true 绝不反弹
+        val committed = ChatMessage(
+            id = "r1",
+            role = ChatRole.Assistant,
+            parts = listOf(ChatMessagePart.Text("world!")),
+            slotId = "r1",
+            createdAt = 10L,
+            finishedAt = 20L,
+            modelId = "m1",
+        )
+        store.commitReply("A", committed, listOf("r1"))
+        val done = store.uiState.value
+        assertEquals(listOf("user_r1", "r1"), done.messages.map { it.id })
+        assertEquals("world!", (done.messages.last().parts.single() as ChatMessagePart.Text).content)
+        assertNull(done.liveReplyId)
+        assertFalse(done.generating)
+        assertFalse(done.awaitingFirstToken)
+
+        // 迟到旧帧与旧 running=true 均不能复活或拉回 generating
+        store.submitParts("A", "r1", listOf(ChatMessagePart.Text("stale")))
+        store.applyObservedTurn("A", running = true, live = AgentLiveView("r1", AgentLiveView.Phase.STREAMING, null, null, runId = "run1"))
+        assertEquals("world!", (store.uiState.value.messages.last().parts.single() as ChatMessagePart.Text).content)
+        assertFalse(store.uiState.value.generating)
+    }
+
+    @Test
+    fun openUserQueueRemainsBoundToItsRunAcrossReplySegmentsAndExpiresOnHandoff() {
+        val (store, _) = storeFor("A")
+        val oldTurn = AgentLiveView("a1", AgentLiveView.Phase.AWAITING_FIRST, "node-A", null, runId = "run-A")
+        store.applyObservedTurn("A", true, oldTurn)
+        val queue = PendingTaskSection.User
+        val openedPanel = queue.panelKey(store.uiState.value.activeRunId)
+
+        store.applyObservedTurn("A", true, oldTurn.copy(replyId = "a2"))
+        assertEquals(openedPanel, queue.panelKey(store.uiState.value.activeRunId))
+
+        store.applyObservedTurn("A", false, null)
+        assertNull(store.uiState.value.activeRunId)
+        assertNotEquals(openedPanel, queue.panelKey(store.uiState.value.activeRunId))
+
+        store.applyObservedTurn("A", true, oldTurn.copy(runId = "run-C", replyId = "c1"))
+        assertEquals("run-C", store.uiState.value.activeRunId)
+        assertNotEquals(openedPanel, queue.panelKey(store.uiState.value.activeRunId))
+    }
+
+    @Test
+    fun regenerateKeepsOriginalBubbleUntilFirstTokenThenReplacesInPlace() {
+        val (store, _) = storeFor("A")
+        val u1 = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("q")), createdAt = 1L)
+        val a1 = ChatMessage("a1", ChatRole.Assistant, listOf(ChatMessagePart.Text("old answer")), slotId = "a1", createdAt = 2L, finishedAt = 3L)
+        store.applyWindow("A", SessionCache(listOf(u1, a1), mapOf("a1" to listOf("a1"))))
+
+        store.beginRegenerate("A", PendingRegenerate("a2", replacedId = "a1", slotId = "a1", assistantId = "asst", modelId = "m2", createdAt = 4L))
+        assertEquals(listOf("u1", "a1"), store.uiState.value.messages.map { it.id }, "首字前保留旧气泡防跳空")
+        assertTrue(store.uiState.value.generating)
+
+        store.onReplyStarted("A", "a2")
+        store.submitParts("A", "a2", listOf(ChatMessagePart.Text("new answer")))
+        assertEquals(listOf("u1", "a2"), store.uiState.value.messages.map { it.id }, "首字到达后原位替换旧气泡")
+        assertEquals("m2", store.uiState.value.messages.last().modelId)
+    }
+
+    @Test
+    fun applyWindowPreservesInFlightReplyOnNormalReloadAndClearsOnReconcileIdle() {
+        val (store, _) = storeFor("A")
+        val u1 = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("q")), createdAt = 1L)
+        store.applyWindow("A", SessionCache(listOf(u1), emptyMap()))
+        store.onReplyStarted("A", "r1")
+        store.submitParts("A", "r1", listOf(ChatMessagePart.Text("streaming")))
+
+        // 普通消息失效（如用户消息刚落库）：绝不误杀在飞气泡
+        store.applyWindow("A", SessionCache(listOf(u1), emptyMap()), reconcileIdle = false)
+        assertEquals(listOf("u1", "r1"), store.uiState.value.messages.map { it.id })
+        assertTrue(store.uiState.value.generating)
+
+        // 重连权威空闲快照：彻底清场
+        store.applyWindow("A", SessionCache(listOf(u1), emptyMap()), reconcileIdle = true)
+        assertEquals(listOf("u1"), store.uiState.value.messages.map { it.id })
+        assertFalse(store.uiState.value.generating)
+    }
+
+    @Test
+    fun virtualGreetingSurvivesOptimisticBeginSend() {
+        val (store, _) = storeFor(null)
+        val vg = ChatMessage("vg", ChatRole.Assistant, listOf(ChatMessagePart.Text("你好喵")), slotId = "vg")
+        store.applyVirtualGreeting({ it.startsWith("vg") }, vg, listOf("vg", "vg1"))
+        assertEquals(listOf("vg"), store.uiState.value.messages.map { it.id })
+
+        val u1 = ChatMessage("user_1", ChatRole.User, listOf(ChatMessagePart.Text("hi")))
+        store.beginSend(null, PendingSend("1", u1, "asst", null, 100L))
+        assertEquals(listOf("vg", "user_1"), store.uiState.value.messages.map { it.id })
+    }
+}

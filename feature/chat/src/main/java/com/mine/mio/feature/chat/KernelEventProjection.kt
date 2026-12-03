@@ -10,12 +10,12 @@ import kotlinx.coroutines.launch
 
 internal class KernelEventProjection(
     presentation: AgentPresentation,
-    private val writer: ChatTimelineWriter,
+    private val store: ChatTimelineStore,
     private val errorEvents: MutableSharedFlow<String>,
     scope: CoroutineScope,
     scopedSessionId: String? = null,
-    // 非阻塞结束回调：宿主异步触发 latest-wins reload 并在完成后摘除 replyId，绝不阻塞事件主收集器（C12.2）。
-    onEnded: (sessionId: String, replyId: String?) -> Unit = { _, replyId -> replyId?.let(writer::remove) },
+    // 非阻塞结束回调：仅在终态尚未由 commitReply 原位升格时触发一次兜底 reload，绝不阻塞事件主收集器（C12.2）。
+    onEnded: (sessionId: String, replyId: String?) -> Unit = { sid, replyId -> store.finishReply(sid, replyId) },
 ) {
     init {
         scope.launch {
@@ -23,20 +23,14 @@ internal class KernelEventProjection(
                 if (scopedSessionId != null && event.sessionId != scopedSessionId) return@collect
                 try {
                     when (event) {
-                        is AgentDisplayEvent.Started -> anchor(event.sessionId, event.replyId, allowResurrect = true)
+                        is AgentDisplayEvent.Started -> store.onReplyStarted(event.sessionId, event.replyId)
                         is AgentDisplayEvent.Ended -> {
                             // 先同步刷出窗口内最后 ≤16ms 尾帧，避免交接丢尾字与打断终态复用（A12）。
-                            event.replyId?.let(writer::flush)
+                            event.replyId?.let(store::flush)
                             onEnded(event.sessionId, event.replyId)
                         }
-                        is AgentDisplayEvent.Parts -> {
-                            val id = anchor(event.sessionId, event.replyId, allowResurrect = false) ?: return@collect
-                            writer.updateParts(id, event.parts)
-                        }
-                        is AgentDisplayEvent.Stats -> {
-                            val id = anchor(event.sessionId, event.replyId, allowResurrect = false) ?: return@collect
-                            writer.updateLiveStats(id, event.usage, event.stats)
-                        }
+                        is AgentDisplayEvent.Parts -> store.submitParts(event.sessionId, event.replyId, event.parts)
+                        is AgentDisplayEvent.Stats -> store.submitStats(event.sessionId, event.replyId, event.usage, event.stats)
                         is AgentDisplayEvent.Failed -> if (event.runId == null) errorEvents.tryEmit(event.message)
                         is AgentDisplayEvent.HookExecuted -> Unit
                     }
@@ -49,12 +43,5 @@ internal class KernelEventProjection(
                 }
             }
         }
-    }
-
-    private fun anchor(sessionId: String, replyId: String?, allowResurrect: Boolean): String? {
-        val id = replyId ?: return writer.liveFor(sessionId)?.replyId
-        if (!allowResurrect && writer.isFinished(id)) return null
-        if (writer.live(id) == null) writer.register(replyId = id, sessionId = sessionId, assistantId = "")
-        return id
     }
 }

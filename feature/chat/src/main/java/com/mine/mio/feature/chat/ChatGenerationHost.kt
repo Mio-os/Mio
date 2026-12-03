@@ -22,6 +22,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,14 +33,14 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-// 生成宿主：生成态 + UI 缝装配与投影（进程级单例），ChatViewModel 退化为按 nav entry 创建的门面（只转发）；
-// 调度归 core:kernel（AgentKernel），管道本体归 core:agent/orchestrate（TurnPipelines 等，#81 服务化）——本类只做装配串联与投影。
-// 在飞生成各半有专类（本类只做串联）：内容 ChatTimelineWriter、生命周期 ChatGenerationLauncher、通知 notifier、压缩 compressor。
-// ⚠ 调度器 = Main.immediate：守住 ChatSessionManager 内 LruMap「仅限主线程访问」契约。
+// 生成宿主：单源 ChatTimelineStore + 生命周期投影（进程级单例），ChatViewModel 退化为按 nav entry 创建的门面（只转发）；
+// 调度归 core:kernel（AgentKernel），管道本体归 core:agent/orchestrate——本类只做装配串联与投影。
+// ⚠ 调度器 = Main.immediate：守住 ChatSessionManager 内 LruMap 与 ChatTimelineStore「仅限主线程访问」契约。
 internal class ChatGenerationHost(
     private val application: Application,
     foreground: AppForegroundTracker,
@@ -48,13 +49,10 @@ internal class ChatGenerationHost(
     internal val modelRepo: ModelRepository,
     internal val assistantRepo: AssistantRepository,
     internal val sessionRepo: SessionRepository,
-    // 会话任务解析口（T9.1）：程序化轮与执行体共用；装配在 ChatModule（T9.4 上移 app）。
-    // 上下文压缩决策口（T9.2）：发送前钩子与手动档共用；判定与执行在 core。
-    // 消息仓（消息级操作 / 内核数据查询接线用）；扩展动作面在 ChatGenerationHostActions.kt。
     internal val messageRepo: MessageRepository,
     private val settingsRepo: SettingsRepository,
     private val skinSnapshots: DisplaySkinSnapshotStore,
-    richPreheat: RichContentPreheat, // 装配透传给 sessions；语义与取舍见 RichContentPreheat KDoc
+    richPreheat: RichContentPreheat,
     finalMarkdown: com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache,
     providerRepo: Lazy<ProviderRepository>,
     private val presentation: com.mine.mio.core.domain.session.AgentPresentation,
@@ -73,9 +71,6 @@ internal class ChatGenerationHost(
             _errorEvents.tryEmit(throwable.message ?: "请求异常")
         },
     )
-    // UI 状态基底（不含在飞生成的叠加，叠加在 uiState 派生）。
-    // 首帧即用 StartupSnapshot 预填 sessionId / coldSessionRestore / sessionLoading，
-    // 防止冷启动首帧因 combine 尚未发射而误落 sessionId=null 空壳导致空白帧与启动屏提前放行。
     private val initialSessionId = scopedSessionId ?: selection.selectedSessionId.value
     private val draftStore = com.mine.mio.feature.chat.viewstate.SessionDraftStore(
         readAll = viewState::readAllDrafts,
@@ -93,24 +88,27 @@ internal class ChatGenerationHost(
         ),
     )
 
-    private val _live = MutableStateFlow<Map<String, LiveGeneration>>(emptyMap())
+    // 单源消息时间线 Store（彻底取代旧 _live + 四流 combine + withLive 叠加层）。
+    internal val store = ChatTimelineStore(
+        _uiState = _uiState,
+        scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } },
+    )
+    val uiState: StateFlow<ChatUiState> = store.uiState
 
     private val _noticeEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val noticeEvents: SharedFlow<String> = _noticeEvents.asSharedFlow()
 
-    // 生成通知（Phase 2）：声明序必须早于 writer（其落库回调要引它）。
     internal val notifier = ChatGenerationNotifier(
         app = application,
         foreground = foreground,
-        live = _live,
-        uiState = _uiState,
+        isSessionGenerating = { sid -> store.isGenerating(sid) },
+        uiState = uiState,
         scope = scope,
     )
     private val greetings = ChatGreetingSeeder(
-        _uiState, selection, GreetingSeeder(settingsRepo, messageRepo), assistantRepo, modelRepo,
+        store, selection, GreetingSeeder(settingsRepo, messageRepo), assistantRepo, modelRepo,
         settingsRepo, finalMarkdown, richPreheat, skinSnapshots,
-    ) // 开场白装配点；统一走第二代 FinalMarkdownCache
-    // 滚动位置寄存（Phase 3）：内存全量 + 磁盘只记「最后所在会话」（写盘去抖）；取舍见 SavedScrollRegistry / ChatViewStateStore。
+    )
     private val savedScrolls = SavedScrollRegistry(
         readLastScroll = viewState::readLastScroll,
         writeLastScroll = viewState::writeLastScroll,
@@ -118,26 +116,22 @@ internal class ChatGenerationHost(
     )
 
     internal val sessions = ChatSessionManager(
-        _uiState, selection, assistantRepo, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots, finalMarkdown, richPreheat, scope, sendCommands,
-        liveFor = { _live.value.liveFor(it) },
+        store, selection, assistantRepo, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots,
+        finalMarkdown, richPreheat, scope, sendCommands,
         sessionDrafts = draftStore,
     )
 
-    internal val writer = ChatTimelineWriter(
-        _live = _live,
-        scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } }, // 流式增量落屏合并（#10）：一窗口至多写一次 _live（见 StreamFrameCoalescer）
-    )
     internal val regenerator = ChatRegenerator(
-        scope, _uiState, selection, greetings, writer, ::isSessionBusy, commands::regenerate, ::postErrorInternal,
+        scope, uiState, selection, greetings, store, ::isSessionBusy, commands::regenerate, ::postErrorInternal,
     )
     internal fun isSessionBusy(sessionId: String?): Boolean =
-        writer.isGenerating(sessionId) || (sessionId != null && commands.busy(sessionId))
+        store.isGenerating(sessionId) || (sessionId != null && commands.busy(sessionId))
 
     internal val steerCtl = ChatSteerController(_uiState, commands, scope, sessions.sessionDrafts, ::postErrorInternal)
 
     internal val sender: ChatSendCoordinator by lazy {
         ChatSendCoordinator(
-            scope, _uiState, selection, sessions, greetings, writer, sendCommands, _errorEvents,
+            scope, uiState, selection, sessions, greetings, store, sendCommands, _errorEvents,
             steerCtl, ::isSessionBusy, commands::held,
         )
     }
@@ -146,15 +140,13 @@ internal class ChatGenerationHost(
     }
     internal val modelThinkingOps = ChatModelThinkingOps(scope, selection, modelRepo, providerRepo)
     internal val ops = ChatMessageOps(scope, _uiState, selection, greetings, commands)
-    val uiState: StateFlow<ChatUiState> = uiStateProjection(scope, _uiState, _live, presentation)
 
     internal fun homeReturnSource(session: String): List<com.mine.mio.core.model.ChatMessage> {
-        val current = _uiState.value
-        check(current.sessionId == session)
-        return current.messages.withLive(writer.sourceSnapshot(session))
+        check(_uiState.value.sessionId == session)
+        return store.snapshotMessages(session)
     }
-    // 会话维度滚动位置记忆（与 sessionDrafts 同域）：跨 Home 真换页存活，且落盘跨进程存活（Phase 3）。
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
+
     init {
         scope.launch {
             foreground.isForeground.collect {
@@ -164,7 +156,18 @@ internal class ChatGenerationHost(
                 }
             }
         }
-        // 切会话 / 切节点 → collectLatest 立即中断旧远端在途拉窗；跨节点时先清场旧节点缓存与在飞叠加态。
+        // 监听当前会话内核运行态直写单源 Store（彻底淘汰四流 combine）。
+        scope.launch {
+            _uiState.map { it.sessionId }.distinctUntilChanged().collectLatest { sid ->
+                if (sid == null) return@collectLatest
+                combine(presentation.running(sid), presentation.live(sid)) { running, live ->
+                    running to live
+                }.collect { (running, live) ->
+                    store.applyObservedTurn(sid, running, live)
+                }
+            }
+        }
+        // 切会话 / 切节点 → collectLatest 立即中断旧远端在途拉窗；跨节点时先清场旧节点缓存与在飞态。
         scope.launch {
             var lastGeneration = selection.backendGeneration.value
             combine(selection.backendGeneration, selection.selectedSessionId) { gen, sid -> gen to sid }
@@ -172,7 +175,6 @@ internal class ChatGenerationHost(
                 .collectLatest { (gen, sid) ->
                     if (gen != lastGeneration) {
                         lastGeneration = gen
-                        writer.clearAll()
                         sessions.resetForBackendSwitch()
                     }
                     try {
@@ -185,13 +187,12 @@ internal class ChatGenerationHost(
                     }
                 }
         }
-        // 换肤快照仓文件数帽清扫（快照层，一次）：按 mtime 保最新 16 个会话文件；孤儿（会话已删/清库）由帽挤出
         scope.launch { skinSnapshots.sweep() }
         scope.launch { syncSessionModelAndGreeting() }
-        KernelEventProjection(presentation, writer, _errorEvents, scope, scopedSessionId) { sid, replyId ->
-            // 正常完成已由 timelineUpdates 携带权威终态原位升格并摘除 replyId（0 次 HTTP）；
-            // 仅在异常/中断/旧服务端尚未摘除 replyId 时走一次兜底 reload 对齐，绝不重复拉取。
-            if (replyId != null && writer.isFinished(replyId) && writer.live(replyId) == null) {
+        KernelEventProjection(presentation, store, _errorEvents, scope, scopedSessionId) { sid, replyId ->
+            // 正常完成已由 timelineUpdates 携带权威终态走 commitLiveReply 原子落定（0 次 HTTP）；
+            // 仅在异常/中断/旧服务端尚未落定时走一次兜底 reload 对齐，绝不重复拉取。
+            if (replyId != null && store.isReplySettled(sid, replyId)) {
                 return@KernelEventProjection
             }
             scope.launch {
@@ -204,9 +205,9 @@ internal class ChatGenerationHost(
                     _errorEvents.tryEmit(error.message ?: "刷新消息失败")
                 } finally {
                     if (replyId != null) {
-                        writer.remove(replyId)
+                        store.finishReply(sid, replyId)
                     } else if (!commands.busy(sid)) {
-                        writer.clearSession(sid)
+                        store.clearSessionLive(sid)
                     }
                 }
             }
@@ -217,11 +218,8 @@ internal class ChatGenerationHost(
                 val replyId = update.replyId
                 val committed = update.committedMessage
                 if (committed != null) {
-                    // 单轨原位升格（0ms 同步原子事务）：原位落定权威终态并摘除 _live，后台静默写 .mdpack 缓存与通知。
-                    val liveId = replyId ?: committed.id
-                    val replacedId = writer.live(liveId)?.replacedId
-                    val promoted = sessions.commitLiveReply(update.sessionId, committed, update.slotVersions, replacedId)
-                    writer.remove(liveId)
+                    // 单轨原位升格（0ms 同步原子事务）：原位落定权威终态并清 activeReply/running，后台静默写 .mdpack 与通知。
+                    val promoted = sessions.commitLiveReply(update.sessionId, committed, update.slotVersions)
                     if (!promoted) {
                         scope.launch {
                             runCatching { sessions.reload(update.sessionId) }
@@ -244,8 +242,8 @@ internal class ChatGenerationHost(
                     }
                     return@collect
                 }
-                // 兼容旧版服务端 / 外部修改 / 断线重连全量对账：先刷尾帧再异步重载。
-                replyId?.let(writer::flush)
+                // 兼容旧版服务端 / 外部修改 / 断线超窗全量对账：先刷尾帧再异步重载。
+                replyId?.let(store::flush)
                 scope.launch {
                     try {
                         sessions.reload(update.sessionId)
@@ -256,7 +254,7 @@ internal class ChatGenerationHost(
                         _errorEvents.tryEmit(error.message ?: "刷新消息失败")
                     }
                     if (replyId != null) {
-                        writer.remove(replyId)
+                        store.finishReply(update.sessionId, replyId)
                         if (scopedSessionId == null) {
                             runCatching {
                                 val prefs = settingsRepo.preferenceSettingsSnapshot()
@@ -267,15 +265,15 @@ internal class ChatGenerationHost(
                             }
                         }
                     } else if (update.reconcileIdle && !commands.busy(update.sessionId)) {
-                        // 仅在 SSE 重连已拿到权威空闲快照时才清残留叠加层；普通消息失效（如用户消息刚落库）绝不误杀在飞气泡（C2）。
-                        writer.clearSession(update.sessionId)
+                        // 仅在 SSE 重连已拿到权威空闲快照时才清残留态；普通消息失效（如用户消息刚落库）绝不误杀在飞气泡（C2）。
+                        store.clearSessionLive(update.sessionId)
                     }
                 }
             }
         }
     }
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun syncSessionModelAndGreeting() {
         val currentSession = selection.selectedSessionId.flatMapLatest { id ->
             if (id.isNullOrBlank()) flowOf(null) else sessionRepo.observeById(id)
@@ -296,7 +294,6 @@ internal class ChatGenerationHost(
         if (parts.isEmpty()) return
         updateUiInternal { it.copy(attachments = it.attachments + parts) }
     }
-    // 两个写入口的实现住 composer/ChatAttachmentEntries.kt（守 300 硬门）
     internal fun updateUiInternal(transform: (ChatUiState) -> ChatUiState) = steerCtl.changeDraft(transform)
     internal fun postErrorInternal(message: String) { _errorEvents.tryEmit(message) }
     internal fun launchInternal(block: suspend CoroutineScope.() -> Unit) { scope.launch(block = block) }

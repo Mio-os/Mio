@@ -56,7 +56,11 @@ data class ServerEventEnvelope(
 sealed interface ServerEvent {
     @Serializable
     @SerialName("heartbeat")
-    data class Heartbeat(val serverTimeMs: Long) : ServerEvent
+    data class Heartbeat(
+        val serverTimeMs: Long,
+        // 服务端已支持 Last-Event-ID 环形缓冲续传且受理了本次断点请求时为 true（默认 false 兼容老服务端）。
+        val resumed: Boolean = false,
+    ) : ServerEvent
 
     @Serializable
     @SerialName("invalidate")
@@ -98,6 +102,18 @@ sealed interface ServerEvent {
         val sessionId: String,
         val replyId: String? = null,
         val parts: List<ChatMessagePart>,
+    ) : ServerEvent
+
+    // 增量分片补丁流：替代每帧全量序列化 List<ChatMessagePart>（O(N²) → O(delta)），
+    // baseRev -> rev 严格递增链供客户端 O(1) 连续性校验与异常跳号自愈。
+    @Serializable
+    @SerialName("display_parts_delta")
+    data class DisplayPartsDelta(
+        val sessionId: String,
+        val replyId: String? = null,
+        val baseRev: Long,
+        val rev: Long,
+        val ops: List<PartPatch>,
     ) : ServerEvent
 
     @Serializable
@@ -175,4 +191,28 @@ sealed interface ServerEvent {
         val detail: String? = null,
         val runId: String? = null,
     ) : ServerEvent
+}
+
+// 增量分片补丁原语（纯数据，由 PartPatchCodec 在服务端编码/合并、客户端 O(1) 重建）。
+@Serializable
+sealed interface PartPatch {
+    @Serializable
+    @SerialName("append_text")
+    data class AppendText(val index: Int, val delta: String) : PartPatch
+
+    @Serializable
+    @SerialName("append_thinking")
+    data class AppendThinking(val index: Int, val delta: String, val finishedAt: Long? = null) : PartPatch
+
+    @Serializable
+    @SerialName("append_part")
+    data class AppendPart(val part: ChatMessagePart) : PartPatch
+
+    @Serializable
+    @SerialName("replace_part")
+    data class ReplacePart(val index: Int, val part: ChatMessagePart) : PartPatch
+
+    @Serializable
+    @SerialName("reset")
+    data class Reset(val parts: List<ChatMessagePart>) : PartPatch
 }

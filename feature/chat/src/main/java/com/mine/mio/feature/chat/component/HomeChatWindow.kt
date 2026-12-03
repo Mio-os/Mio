@@ -5,8 +5,7 @@ import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.feature.chat.LiveGeneration
-import com.mine.mio.feature.chat.withLive
+import com.mine.mio.feature.chat.ChatTimelineStore
 import com.mine.mio.feature.chat.message.SavedScroll
 import com.mine.mio.feature.chat.message.HomeTextRecovery
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
@@ -96,11 +95,13 @@ internal class HomeChatWindow {
         // The normal window reload already prepares media and skin data before publication.
         // While Home covers this entry, prepare its newly settled rows at that same boundary.
         suspend fun prepareTimeline(
-            messages: List<ChatMessage>, newerCount: Int, cache: FinalMarkdownCache, live: LiveGeneration? = null,
+            messages: List<ChatMessage>, newerCount: Int, cache: FinalMarkdownCache, liveMessage: ChatMessage? = null,
         ) {
             val request = ++revision
             val previous = page
-            val projected = if (newerCount == 0) messages.withLive(live) else messages
+            val projected = if (newerCount == 0 && liveMessage != null) {
+                ChatTimelineStore.upsertMessage(messages, liveMessage)
+            } else messages
             val inputs = display.copy(macro = display.macro?.forMessages(projected))
             val bodies = if (markdown) messages.mapIndexed { index, message ->
                 val depth = projected.lastIndex - index + newerCount

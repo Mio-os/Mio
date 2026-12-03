@@ -12,9 +12,7 @@ import androidx.core.app.NotificationManagerCompat
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.ChatSessionNavigator
 import com.mine.mio.feature.chat.ChatUiState
-import com.mine.mio.feature.chat.LiveGeneration
 import com.mine.mio.feature.chat.R
-import com.mine.mio.feature.chat.isGeneratingFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -31,8 +29,8 @@ import kotlinx.coroutines.launch
 internal class ChatGenerationNotifier(
     private val app: Application,
     private val foreground: AppForegroundTracker,
-    // 宿主的在飞生成注册表（判断该会话宽限期内是否又起了新生成）。
-    private val live: StateFlow<Map<String, LiveGeneration>>,
+    // 判断指定会话宽限期内是否又起了新生成（由单源 ChatTimelineStore 提供）。
+    private val isSessionGenerating: (String) -> Boolean,
     // 宿主的 UI 状态基底（取当前显示会话 id）。
     private val uiState: StateFlow<ChatUiState>,
     private val scope: CoroutineScope,
@@ -81,7 +79,7 @@ internal class ChatGenerationNotifier(
             delay(DONE_GRACE_MS)
             pendingDone.remove(sessionId)
             // 宽限期内用户已切回该会话 / 该会话又起了新生成 ⇒ 这条完成通知已过时
-            if (isViewing(sessionId) || live.value.isGeneratingFor(sessionId)) return@launch
+            if (isViewing(sessionId) || isSessionGenerating(sessionId)) return@launch
             postDone(sessionId, app.getString(R.string.chat_notify_done_title), previewOf(parts))
         }
     }
