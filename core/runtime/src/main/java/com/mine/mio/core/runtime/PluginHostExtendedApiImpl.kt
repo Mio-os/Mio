@@ -6,8 +6,11 @@ import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.domain.tool.PluginCreateKnowledgeBaseInput
 import com.mine.mio.core.domain.tool.PluginHostExtendedApi
+import com.mine.mio.core.domain.tool.PluginImportKnowledgeTextInput
 import com.mine.mio.core.domain.tool.PluginKnowledgeBaseSummary
+import com.mine.mio.core.domain.tool.PluginKnowledgeDocumentSummary
 import com.mine.mio.core.domain.tool.PluginKnowledgeHitSummary
 import com.mine.mio.core.domain.tool.PluginKnowledgeSearchSummary
 import com.mine.mio.core.domain.tool.PluginMemoryFileSummary
@@ -22,6 +25,7 @@ import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.domain.tool.ToolDispatcher
 import com.mine.mio.core.domain.tool.TurnIdentity
 import com.mine.mio.core.domain.tool.userRunContext
+import com.mine.mio.core.model.KnowledgeBase
 import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryFile
 import com.mine.mio.core.model.MemoryScope
@@ -38,7 +42,7 @@ import kotlinx.serialization.json.JsonObject
 import java.util.UUID
 
 // Mio 二期扩展宿主 API 实现（core:runtime）：
-// 桥接 tools / memory / knowledge / presets / worldbooks / regex；ToolCatalog 与 ToolDispatcher 走 Lazy 破 DI 环。
+// 桥接 tools / memory / knowledge / presets / regex；ToolCatalog 与 ToolDispatcher 走 Lazy 破 DI 环。
 class PluginHostExtendedApiImpl(
     private val sessions: SessionRepository,
     private val memory: MemoryRepository,
@@ -126,6 +130,74 @@ class PluginHostExtendedApiImpl(
             candidateCount = res.candidateCount,
             bestScore = res.bestScore,
         )
+    }
+
+    override suspend fun listKnowledgeDocuments(kbId: String): List<PluginKnowledgeDocumentSummary> =
+        knowledgeIndex.documents(kbId.trim()).first().map { doc ->
+            PluginKnowledgeDocumentSummary(
+                id = doc.id,
+                kbId = doc.kbId,
+                name = doc.name,
+                status = doc.status.name.lowercase(),
+                chunkCount = doc.chunkCount,
+                createdAt = doc.createdAt,
+            )
+        }
+
+    override suspend fun createKnowledgeBase(input: PluginCreateKnowledgeBaseInput): PluginKnowledgeBaseSummary {
+        val name = input.name.trim()
+        if (name.isBlank()) throw IllegalArgumentException("知识库名称不能为空")
+        val kb = KnowledgeBase(
+            id = UUID.randomUUID().toString(),
+            name = name,
+            embeddingModelId = input.embeddingModelId.trim(),
+            rerankModelId = input.rerankModelId.trim(),
+            topK = input.topK.coerceIn(1, 50),
+            threshold = input.threshold.coerceIn(0f, 1f),
+            createdAt = System.currentTimeMillis(),
+        )
+        knowledgeBases.upsert(kb)
+        return PluginKnowledgeBaseSummary(kb.id, kb.name, kb.embeddingModelId, kb.rerankModelId, kb.topK, kb.threshold)
+    }
+
+    override suspend fun deleteKnowledgeBase(kbId: String): Boolean {
+        val id = kbId.trim()
+        if (id.isBlank() || knowledgeBases.getById(id) == null) return false
+        knowledgeBases.delete(id)
+        return true
+    }
+
+    override suspend fun importKnowledgeText(
+        kbId: String,
+        input: PluginImportKnowledgeTextInput,
+    ): PluginKnowledgeDocumentSummary {
+        val id = kbId.trim()
+        if (knowledgeBases.getById(id) == null) throw IllegalArgumentException("知识库不存在：$id")
+        val fileName = input.fileName.trim()
+        if (fileName.isBlank()) throw IllegalArgumentException("文档文件名不能为空")
+        if (input.text.isBlank()) throw IllegalArgumentException("文档正文不能为空")
+        val beforeIds = knowledgeIndex.documents(id).first().mapTo(hashSetOf()) { it.id }
+        val mime = input.mime.trim().ifBlank { "text/plain" }
+        knowledgeIndex.importFile(id, fileName, mime, input.text.toByteArray(Charsets.UTF_8))
+        val after = knowledgeIndex.documents(id).first()
+        val created = after.lastOrNull { it.id !in beforeIds }
+            ?: after.lastOrNull { it.name == fileName }
+            ?: return PluginKnowledgeDocumentSummary(id = "", kbId = id, name = fileName, status = "ready")
+        return PluginKnowledgeDocumentSummary(
+            id = created.id,
+            kbId = created.kbId,
+            name = created.name,
+            status = created.status.name.lowercase(),
+            chunkCount = created.chunkCount,
+            createdAt = created.createdAt,
+        )
+    }
+
+    override suspend fun deleteKnowledgeDocument(docId: String): Boolean {
+        val id = docId.trim()
+        if (id.isBlank()) return false
+        knowledgeIndex.deleteDocument(id)
+        return true
     }
 
     override suspend fun listPresets(): List<PluginPresetDto> =

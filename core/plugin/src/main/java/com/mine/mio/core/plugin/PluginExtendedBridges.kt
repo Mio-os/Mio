@@ -1,7 +1,10 @@
 package com.mine.mio.core.plugin
 
+import com.mine.mio.core.domain.tool.PluginCreateKnowledgeBaseInput
 import com.mine.mio.core.domain.tool.PluginHostExtendedApi
+import com.mine.mio.core.domain.tool.PluginImportKnowledgeTextInput
 import com.mine.mio.core.domain.tool.PluginKnowledgeBaseSummary
+import com.mine.mio.core.domain.tool.PluginKnowledgeDocumentSummary
 import com.mine.mio.core.domain.tool.PluginKnowledgeSearchSummary
 import com.mine.mio.core.domain.tool.PluginMemoryFileSummary
 import com.mine.mio.core.domain.tool.PluginMemoryWriteInput
@@ -16,7 +19,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.json.JsonObject
 
-// 二期扩展宿主 API 权限门控桥（tools / memory / knowledge / presets / worldbooks / regex），单源声明生成。
+// 二期扩展宿主 API 权限门控桥（tools / memory / knowledge / presets / regex），单源声明生成。
 internal object PluginExtendedBridges {
     private val json = PluginBridgeCodec.json
 
@@ -108,6 +111,34 @@ internal object PluginExtendedBridges {
                         json.encodeToString(PluginKnowledgeSearchSummary.serializer(), checkNotNull(api).searchKnowledge(q.kbId, q.query, q.topK))
                     },
                 ),
+                PluginBridgeMethod("listDocuments", "__mio_knowledge_list_docs", PluginPermission.KNOWLEDGE_READ.key, argMode = PluginBridgeArgMode.STRING_ARGS,
+                    handler = PluginBridge { args ->
+                        val kbId = PluginBridgeCodec.requireArg(args, 0, "mio.knowledge.listDocuments", "kbId")
+                        json.encodeToString(ListSerializer(PluginKnowledgeDocumentSummary.serializer()), checkNotNull(api).listKnowledgeDocuments(kbId))
+                    }),
+                PluginBridgeMethod("createBase", "__mio_knowledge_create_base", PluginPermission.KNOWLEDGE_WRITE.key, argMode = PluginBridgeArgMode.JSON_OBJECT,
+                    handler = PluginBridge { args ->
+                        val input = PluginBridgeCodec.decodeRequired<PluginCreateKnowledgeBaseInput>(args.getOrNull(0), "mio.knowledge.createBase")
+                        json.encodeToString(PluginKnowledgeBaseSummary.serializer(), checkNotNull(api).createKnowledgeBase(input))
+                    }),
+                PluginBridgeMethod("deleteBase", "__mio_knowledge_delete_base", PluginPermission.KNOWLEDGE_WRITE.key,
+                    argMode = PluginBridgeArgMode.STRING_ARGS, returnMode = PluginBridgeReturnMode.BOOLEAN,
+                    handler = PluginBridge { args ->
+                        val kbId = PluginBridgeCodec.requireArg(args, 0, "mio.knowledge.deleteBase", "kbId")
+                        if (checkNotNull(api).deleteKnowledgeBase(kbId)) "true" else "false"
+                    }),
+                PluginBridgeMethod("importText", "__mio_knowledge_import_text", PluginPermission.KNOWLEDGE_WRITE.key, argMode = PluginBridgeArgMode.ID_AND_JSON,
+                    handler = PluginBridge { args ->
+                        val kbId = PluginBridgeCodec.requireArg(args, 0, "mio.knowledge.importText", "kbId")
+                        val input = PluginBridgeCodec.decodeRequired<PluginImportKnowledgeTextInput>(args.getOrNull(1), "mio.knowledge.importText")
+                        json.encodeToString(PluginKnowledgeDocumentSummary.serializer(), checkNotNull(api).importKnowledgeText(kbId, input))
+                    }),
+                PluginBridgeMethod("deleteDocument", "__mio_knowledge_delete_doc", PluginPermission.KNOWLEDGE_WRITE.key,
+                    argMode = PluginBridgeArgMode.STRING_ARGS, returnMode = PluginBridgeReturnMode.BOOLEAN,
+                    handler = PluginBridge { args ->
+                        val docId = PluginBridgeCodec.requireArg(args, 0, "mio.knowledge.deleteDocument", "docId")
+                        if (checkNotNull(api).deleteKnowledgeDocument(docId)) "true" else "false"
+                    }),
             ),
         ),
         PluginBridgeGroup(

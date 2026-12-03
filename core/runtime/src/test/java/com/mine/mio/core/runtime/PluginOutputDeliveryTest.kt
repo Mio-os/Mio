@@ -38,7 +38,7 @@ class PluginOutputDeliveryTest {
         }
         f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(config = SessionConfig(chatModelId = "m", localTools = listOf("fixture")))
         val adapter = Receiver()
-        val daemon = PluginDaemonRunner(adapter, f.runtime, f.messages, backgroundScope)
+        val daemon = PluginDaemonRunner(adapter, f.runtime, backgroundScope)
         runCurrent()
         val submitted = api(f, daemon).sendAgentMessage("owner", "s", PluginAgentSendInput("draw"))
         runCurrent()
@@ -61,7 +61,7 @@ class PluginOutputDeliveryTest {
     fun `plain user runs are visible only to messages read subscribers`() = runTest {
         val f = Fixture(backgroundScope, answers("user reply"))
         val adapter = Receiver()
-        PluginDaemonRunner(adapter, f.runtime, f.messages, backgroundScope)
+        PluginDaemonRunner(adapter, f.runtime, backgroundScope)
         runCurrent()
         f.commands.submitExternal("s", listOf(ChatMessagePart.Text("user")))
         runCurrent()
@@ -80,7 +80,7 @@ class PluginOutputDeliveryTest {
         })
         f.sessions.rows["s"] = f.sessions.rows.getValue("s").copy(config = SessionConfig(chatModelId = "m"))
         val adapter = Receiver()
-        PluginDaemonRunner(adapter, f.runtime, f.messages, backgroundScope)
+        PluginDaemonRunner(adapter, f.runtime, backgroundScope)
         runCurrent()
         f.runtime.awaitReady().submit(TurnRequest.Send("s", listOf(ChatMessagePart.Text("direct body")),
             source = RunSource.USER, context = RunContext.user("s").copy(outputOrigin = RunOutputOrigin("owner", "direct"))))
@@ -93,7 +93,7 @@ class PluginOutputDeliveryTest {
     fun `background outputs keep original origin after terminal and also deliver with notify disabled`() = runTest {
         val f = Fixture(backgroundScope, answers("submitted", "later request", "background acknowledged"))
         val adapter = Receiver()
-        val daemon = PluginDaemonRunner(adapter, f.runtime, f.messages, backgroundScope)
+        val daemon = PluginDaemonRunner(adapter, f.runtime, backgroundScope)
         val sink = RuntimeBackgroundDelivery(f.runtime, f.sessions, backgroundScope,
             listOf(BackgroundEventObserver(daemon::notifyBackgroundResult)))
         runCurrent()
@@ -126,7 +126,7 @@ class PluginOutputDeliveryTest {
     fun `failed or unowned background output never guesses a plugin target`() = runTest {
         val f = Fixture(backgroundScope, answers())
         val adapter = Receiver()
-        val daemon = PluginDaemonRunner(adapter, f.runtime, f.messages, backgroundScope)
+        val daemon = PluginDaemonRunner(adapter, f.runtime, backgroundScope)
         runCurrent()
         val event = AgentEvent("job", "s", AgentEvent.Kind.FINISHED, "done", notify = false,
             artifacts = listOf(JobArtifact("video", "video://one")), sourceTool = "generate_video")
@@ -141,7 +141,7 @@ class PluginOutputDeliveryTest {
     fun `first background artifact after lazy daemon construction is delivered`() = runTest {
         val f = Fixture(backgroundScope, answers())
         val adapter = Receiver()
-        val daemon = PluginDaemonRunner(adapter, f.runtime, f.messages, backgroundScope)
+        val daemon = PluginDaemonRunner(adapter, f.runtime, backgroundScope)
         daemon.notifyBackgroundResult(AgentEvent("instant", "s", AgentEvent.Kind.FINISHED, "done",
             context = RunContext(outputOrigin = RunOutputOrigin("owner", "original")), notify = false,
             artifacts = listOf(JobArtifact("image", "mio-image://v1/first")), sourceTool = "generate_image"))
@@ -160,7 +160,7 @@ class PluginOutputDeliveryTest {
                     context = RunContext(outputOrigin = RunOutputOrigin("owner", "startup"))))
             }
         }
-        PluginDaemonRunner(adapter, f.runtime, f.messages, backgroundScope)
+        PluginDaemonRunner(adapter, f.runtime, backgroundScope)
         runCurrent()
         assertEquals("startup body", receiver.owned().single().text)
     }
@@ -176,7 +176,7 @@ class PluginOutputDeliveryTest {
         override val descriptors = MutableStateFlow(listOf("owner", "other", "reader").map { id ->
             PluginRuntimeDescriptor(
                 pluginId = id, pluginName = id, enabled = true, hasOnStart = false, hasOnPoll = false,
-                hasOnEvent = true, pollIntervalMs = 1_000, subscribedEvents = setOf(PluginRuntimeEventTypes.OUTPUT_READY),
+                hasOnEvent = true, pollIntervalMs = 1_000, subscribedEvents = setOf(PluginSignalEvents.OUTPUT_READY),
                 permissions = setOf("runtime", "agent.send") + if (id == "reader") setOf("messages.read") else emptySet(),
                 missingRequiredSettings = emptyList(), configRevision = 0,
             )

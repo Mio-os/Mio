@@ -5,7 +5,7 @@ import com.mine.mio.core.domain.tool.PluginAgentSendInput
 import com.mine.mio.core.domain.tool.PluginRuntimeAdapter
 import com.mine.mio.core.domain.tool.PluginRuntimeDescriptor
 import com.mine.mio.core.domain.tool.PluginRuntimeEvent
-import com.mine.mio.core.domain.tool.PluginRuntimeEventTypes
+import com.mine.mio.core.domain.tool.PluginSignalEvents
 import com.mine.mio.core.kernel.FakeAssistants
 import com.mine.mio.core.kernel.RunId
 import com.mine.mio.core.kernel.RunState
@@ -42,7 +42,7 @@ class PluginRunFailureDeliveryTest {
             if (ordinal == 1) fixture.models.rows.clear()
         }
         val adapter = FailureSubscribers()
-        val api = api(fixture, PluginDaemonRunner(adapter, fixture.runtime, fixture.messages, backgroundScope))
+        val api = api(fixture, PluginDaemonRunner(adapter, fixture.runtime, backgroundScope))
         runCurrent()
         val first = api.sendAgentMessage("other", "s", PluginAgentSendInput("first"))
         runCurrent()
@@ -63,7 +63,7 @@ class PluginRunFailureDeliveryTest {
         val fixture = Fixture(backgroundScope, emptyList())
         fixture.models.rows.clear()
         val adapter = FailureSubscribers()
-        val api = api(fixture, PluginDaemonRunner(adapter, fixture.runtime, fixture.messages, backgroundScope))
+        val api = api(fixture, PluginDaemonRunner(adapter, fixture.runtime, backgroundScope))
         runCurrent()
         val sent = api.sendAgentMessage("owner", "s", PluginAgentSendInput("request"))
         runCurrent()
@@ -95,7 +95,7 @@ class PluginRunFailureDeliveryTest {
             PluginRuntimeDescriptor(
                 pluginId = id, pluginName = id, enabled = true,
                 hasOnStart = false, hasOnPoll = false, hasOnEvent = true, pollIntervalMs = 1_000,
-                subscribedEvents = setOf(PluginRuntimeEventTypes.TURN_FAILED),
+                subscribedEvents = setOf(PluginSignalEvents.TURN_ERROR),
                 permissions = setOf("runtime", "agent.send") + if (id == "reader") setOf("messages.read") else emptySet(),
                 missingRequiredSettings = emptyList(), configRevision = 0,
             )

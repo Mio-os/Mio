@@ -2,7 +2,12 @@ package com.mine.mio.core.plugin
 
 import com.mine.mio.core.domain.harness.HarnessEventBus
 import com.mine.mio.core.domain.harness.HarnessScopeMatch
+import com.mine.mio.core.domain.tool.PluginCustomEventPayload
 import com.mine.mio.core.domain.tool.PluginPermission
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -152,15 +157,15 @@ internal fun List<PluginBridgeGroup>.toBridges(permissions: Collection<String>):
 internal fun List<PluginBridgeGroup>.generateJsPreamble(): String =
     joinToString("\n") { it.generateJsPreamble() }
 
-// JS 插件通过 mio.events.emit 发布的自定义事件载荷（Kotlin 侧可直接模式匹配）。
-data class PluginCustomEventPayload(
-    val sourcePluginId: String,
-    val rawJson: String,
-)
+// 自定义信号灯发射嵌套深度护栏：防插件 A→B→A 无限递归广播。
+private class CustomEventEmitDepth(val depth: Int) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<CustomEventEmitDepth>
+}
 
-// 开放事件总线桥（基于 PluginBridgeGroup 单源声明）：让 JS 插件与 Kotlin 内置插件共用同一条 HarnessEventBus。
+// 开放事件总线桥（基于 PluginBridgeGroup 单源声明）：让 JS 插件（后台 runtime 或同步 hooks）与 Kotlin 内置插件共用同一条 HarnessEventBus。
 internal object PluginEventBridges {
     private val json = Json { ignoreUnknownKeys = true }
+    private const val MAX_CUSTOM_EVENT_DEPTH = 4
 
     private fun groupFor(pluginId: String, bus: HarnessEventBus?): PluginBridgeGroup = PluginBridgeGroup(
         namespace = "events",
@@ -168,13 +173,17 @@ internal object PluginEventBridges {
             PluginBridgeMethod(
                 method = "emit",
                 bridgeName = "__mio_events_emit",
-                permission = PluginPermission.AGENT_HOOKS.key,
+                anyOfPermissions = setOf(PluginPermission.RUNTIME.key, PluginPermission.AGENT_HOOKS.key),
                 argMode = PluginBridgeArgMode.EVENT_EMIT,
                 returnMode = PluginBridgeReturnMode.RAW,
                 handler = PluginBridge { args ->
                     val eventName = args.getOrNull(0)?.trim().orEmpty()
                     if (!PluginHookEvents.isCustomEvent(eventName)) {
                         throw PluginException("自定义事件名须以 custom. 开头（如 custom.ping）：$eventName")
+                    }
+                    val depth = coroutineContext[CustomEventEmitDepth]?.depth ?: 0
+                    if (depth >= MAX_CUSTOM_EVENT_DEPTH) {
+                        throw PluginException("自定义事件嵌套广播超过上限（$MAX_CUSTOM_EVENT_DEPTH），已中止：$eventName")
                     }
                     val targetBus = bus ?: return@PluginBridge "noop"
                     val payloadRaw = args.getOrNull(1).orEmpty()
@@ -187,14 +196,16 @@ internal object PluginEventBridges {
                         assistantId = (scopeObj?.get("assistantId") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() },
                         runId = (scopeObj?.get("runId") as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() },
                     )
-                    targetBus.emitRaw(
-                        eventName = eventName,
-                        payload = PluginCustomEventPayload(
-                            sourcePluginId = pluginId,
-                            rawJson = payloadRaw.ifBlank { "null" },
-                        ),
-                        match = match,
-                    )
+                    withContext(CustomEventEmitDepth(depth + 1)) {
+                        targetBus.emitRaw(
+                            eventName = eventName,
+                            payload = PluginCustomEventPayload(
+                                sourcePluginId = pluginId,
+                                rawJson = payloadRaw.ifBlank { "null" },
+                            ),
+                            match = match,
+                        )
+                    }
                     "ok"
                 },
             ),

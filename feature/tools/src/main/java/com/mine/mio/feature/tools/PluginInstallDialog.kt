@@ -175,7 +175,7 @@ private fun PluginInstallDialogPreview() {
                     name = "Telegram Bot",
                     version = "2.0.0",
                     permissions = listOf("http", "runtime", "agent.send", "sessions.read", "sessions.write"),
-                    runtime = PluginRuntimeSpec(onPoll = "on_poll", onEvent = "on_event", events = listOf("turn.ended")),
+                    runtime = PluginRuntimeSpec(onPoll = "on_poll", onEvent = "on_event", events = listOf("turn.committed", "turn.error")),
                     tools = listOf(PluginToolSpec(name = "telegram_send_message", description = "主动发送消息")),
                 ),
                 stagingDir = java.io.File("."),

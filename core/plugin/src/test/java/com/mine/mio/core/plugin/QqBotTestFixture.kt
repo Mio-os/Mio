@@ -52,7 +52,7 @@ internal class QqBotTestFixture : AutoCloseable {
             }
         }
         bridge.dispatchEvent("qq_bot", PluginRuntimeEvent(
-            type = PluginRuntimeEventTypes.WS_MESSAGE, connectionId = "qq_gateway", text = payload.toString(),
+            type = PluginSignalEvents.WS_MESSAGE, connectionId = "qq_gateway", text = payload.toString(),
         ))
     }
 
@@ -60,13 +60,13 @@ internal class QqBotTestFixture : AutoCloseable {
         id: String, text: String = "", artifacts: List<RunOutputArtifact> = emptyList(),
         run: String = host.sent.last().runId, origin: String = run,
     ) = bridge.dispatchEvent("qq_bot", PluginRuntimeEvent(
-        type = PluginRuntimeEventTypes.OUTPUT_READY, sessionId = host.sent.first { it.runId == origin }.sessionId,
+        type = PluginSignalEvents.OUTPUT_READY, sessionId = host.sent.first { it.runId == origin }.sessionId,
         runId = run, originRunId = origin, outputId = id, text = text, artifacts = artifacts, initiatedBySelf = true,
     ))
 
     suspend fun ended(run: String = host.sent.last().runId, text: String = "汇总不应再发") =
         bridge.dispatchEvent("qq_bot", PluginRuntimeEvent(
-            type = PluginRuntimeEventTypes.TURN_ENDED, sessionId = host.sent.first { it.runId == run }.sessionId,
+            type = PluginSignalEvents.TURN_COMMITTED, sessionId = host.sent.first { it.runId == run }.sessionId,
             runId = run, text = text, reason = "completed", initiatedBySelf = true,
         ))
 

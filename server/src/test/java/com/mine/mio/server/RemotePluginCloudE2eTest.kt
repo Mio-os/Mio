@@ -134,7 +134,7 @@ class RemotePluginCloudE2eTest {
               "version": "1.0.0",
               "permissions": ["runtime"],
               "settings": [{"key": "token", "label": "Token", "type": "secret", "required": true}],
-              "runtime": {"onStart": "on_start", "onEvent": "on_event", "events": ["turn.ended"]},
+              "runtime": {"onStart": "on_start", "onEvent": "on_event", "events": ["turn.committed"]},
               "tools": []
             }
         """.trimIndent(),

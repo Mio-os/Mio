@@ -1,7 +1,7 @@
 package com.mine.mio.core.plugin
 
 import com.mine.mio.core.domain.tool.PluginPermission
-import com.mine.mio.core.domain.tool.PluginRuntimeEventTypes
+import com.mine.mio.core.domain.tool.PluginSignalEvents
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.json.Json
@@ -104,57 +104,53 @@ data class PluginUiSpec(
     val entry: String = "ui/index.html",
 )
 
-// 插件可挂载的 Agent 运行时钩子事件集合（映射到 TurnPipelineRegistry 四类插槽）。
+// 插件可挂载的 Agent 运行时钩子事件集合（与 PluginSignalEvents 单一真相源严格同源）。
 object PluginHookEvents {
-    const val TURN_BEFORE = "turn.before"
-    const val TURN_STOPPING = "turn.stopping"
-    const val TURN_AFTER = "turn.after"
-    const val TURN_COMMITTED = "turn.committed"
-    const val TURN_ERROR = "turn.error"
-    const val TURN_SETTLED = "turn.settled"
+    const val TURN_BEFORE = PluginSignalEvents.TURN_BEFORE
+    const val TURN_STOPPING = PluginSignalEvents.TURN_STOPPING
+    const val TURN_AFTER = PluginSignalEvents.TURN_AFTER
+    const val TURN_COMMITTED = PluginSignalEvents.TURN_COMMITTED
+    const val TURN_ERROR = PluginSignalEvents.TURN_ERROR
+    const val TURN_SETTLED = PluginSignalEvents.TURN_SETTLED
 
-    const val STEP_BEFORE = "step.before"
-    const val STEP_AFTER = "step.after"
-    const val REQUEST_BEFORE = "request.before"
-    const val REQUEST_AFTER = "request.after"
-    const val REQUEST_ERROR = "request.error"
-    const val TOOL_BEFORE = "tool.before"
-    const val TOOL_AFTER = "tool.after"
-    const val TOOL_ADDITIONAL_CONTEXT = "tool.additional_context"
-    const val TOOL_ERROR = "tool.error"
-    const val PERMISSION_REQUEST = "permission.request"
-    const val COMPACT_BEFORE = "compact.before"
-    const val COMPACT_ERROR = "compact.error"
+    const val STEP_BEFORE = PluginSignalEvents.STEP_BEFORE
+    const val STEP_AFTER = PluginSignalEvents.STEP_AFTER
+    const val REQUEST_BEFORE = PluginSignalEvents.REQUEST_BEFORE
+    const val REQUEST_AFTER = PluginSignalEvents.REQUEST_AFTER
+    const val REQUEST_ERROR = PluginSignalEvents.REQUEST_ERROR
+    const val TOOL_BEFORE = PluginSignalEvents.TOOL_BEFORE
+    const val TOOL_AFTER = PluginSignalEvents.TOOL_AFTER
+    const val TOOL_ADDITIONAL_CONTEXT = PluginSignalEvents.TOOL_ADDITIONAL_CONTEXT
+    const val TOOL_ERROR = PluginSignalEvents.TOOL_ERROR
+    const val PERMISSION_REQUEST = PluginSignalEvents.PERMISSION_REQUEST
+    const val COMPACT_BEFORE = PluginSignalEvents.COMPACT_BEFORE
+    const val COMPACT_ERROR = PluginSignalEvents.COMPACT_ERROR
 
-    const val SUBAGENT_START = "subagent.start"
-    const val SUBAGENT_END = "subagent.end"
+    const val SUBAGENT_START = PluginSignalEvents.SUBAGENT_START
+    const val SUBAGENT_END = PluginSignalEvents.SUBAGENT_END
 
-    const val SESSION_EVENT = "session.event"
-    const val SESSION_STARTUP = "session.startup"
-    const val SESSION_RESUME = "session.resume"
-    const val SESSION_COMPACT = "session.compact"
-    const val SESSION_DELETE = "session.delete"
+    const val SESSION_EVENT = PluginSignalEvents.SESSION_EVENT
+    const val SESSION_STARTUP = PluginSignalEvents.SESSION_STARTUP
+    const val SESSION_RESUME = PluginSignalEvents.SESSION_RESUME
+    const val SESSION_COMPACT = PluginSignalEvents.SESSION_COMPACT
+    const val SESSION_DELETED = PluginSignalEvents.SESSION_DELETED
 
-    const val PROMPT_CONTRIBUTE = "prompt.contribute"
-    const val PROMPT_MACROS = "prompt.macros"
+    const val PROMPT_CONTRIBUTE = PluginSignalEvents.PROMPT_CONTRIBUTE
+    const val PROMPT_TRANSFORM = PluginSignalEvents.PROMPT_TRANSFORM
+    const val PROMPT_PREFIX_REVISION = PluginSignalEvents.PROMPT_PREFIX_REVISION
+    const val PROMPT_MACROS = PluginSignalEvents.PROMPT_MACROS
 
-    val TURN_EVENTS = setOf(TURN_BEFORE, TURN_STOPPING, TURN_AFTER, TURN_COMMITTED, TURN_ERROR, TURN_SETTLED)
-    val STEP_TOOL_EVENTS = setOf(
-        STEP_BEFORE, STEP_AFTER, REQUEST_BEFORE, REQUEST_AFTER, REQUEST_ERROR,
-        TOOL_BEFORE, TOOL_AFTER, TOOL_ADDITIONAL_CONTEXT, TOOL_ERROR, PERMISSION_REQUEST,
-        COMPACT_BEFORE, COMPACT_ERROR,
-    )
-    val SUBAGENT_EVENTS = setOf(SUBAGENT_START, SUBAGENT_END)
-    val SESSION_EVENTS = setOf(SESSION_EVENT, SESSION_STARTUP, SESSION_RESUME, SESSION_COMPACT, SESSION_DELETE)
-    val PROMPT_EVENTS = setOf(PROMPT_CONTRIBUTE)
-    val MACRO_EVENTS = setOf(PROMPT_MACROS)
-    val ALL: Set<String> = TURN_EVENTS + STEP_TOOL_EVENTS + SUBAGENT_EVENTS + SESSION_EVENTS + PROMPT_EVENTS + MACRO_EVENTS
+    val TURN_EVENTS: Set<String> = PluginSignalEvents.TURN_EVENTS
+    val STEP_TOOL_EVENTS: Set<String> = PluginSignalEvents.STEP_TOOL_EVENTS
+    val SUBAGENT_EVENTS: Set<String> = PluginSignalEvents.SUBAGENT_EVENTS
+    val SESSION_EVENTS: Set<String> = PluginSignalEvents.SESSION_HOOK_EVENTS
+    val PROMPT_EVENTS: Set<String> = PluginSignalEvents.PROMPT_EVENTS
+    val MACRO_EVENTS: Set<String> = PluginSignalEvents.MACRO_EVENTS
+    val ALL: Set<String> = PluginSignalEvents.HOOK_EVENTS
 
-    private val CUSTOM_EVENT_PATTERN = Regex("^custom\\.[a-z][a-z0-9._-]{0,63}$")
+    fun isCustomEvent(event: String): Boolean = PluginSignalEvents.isCustomEvent(event)
 
-    fun isCustomEvent(event: String): Boolean = CUSTOM_EVENT_PATTERN.matches(event.trim())
-
-    fun isSupported(event: String): Boolean = event in ALL || isCustomEvent(event)
+    fun isSupported(event: String): Boolean = PluginSignalEvents.isSupportedHookEvent(event)
 }
 
 // Agent 运行时钩子声明：把 main.js 函数挂到 TurnPipelineRegistry 对应插入点（需声明 "agent.hooks" 高敏权限）。
@@ -370,14 +366,14 @@ object PluginManifestParser {
             throw PluginException("runtime.pollIntervalMs 不能小于 500ms")
         }
         rt.events.forEach { ev ->
-            if (ev !in PluginRuntimeEventTypes.ALL) {
-                throw PluginException("未知 runtime 事件「$ev」——支持：${PluginRuntimeEventTypes.ALL.sorted().joinToString(" / ")}")
+            if (!PluginSignalEvents.isSupportedRuntimeSubscription(ev)) {
+                throw PluginException("未知 runtime 事件订阅「$ev」——支持标准信号灯、前缀通配（如 turn.* / *）或 custom.* 自定义事件")
             }
         }
         if (rt.events.isNotEmpty() && rt.onEvent.isNullOrBlank()) {
             throw PluginException("runtime 声明了 events 订阅，但缺少 onEvent 回调函数")
         }
-        if (rt.events.any { it in PluginRuntimeEventTypes.WS_EVENTS } && PluginPermission.WEBSOCKET.key !in permissions) {
+        if (rt.events.any { PluginSignalEvents.requiresWebSocketPermission(it) } && PluginPermission.WEBSOCKET.key !in permissions) {
             throw PluginException("订阅 ws.* 事件必须在 permissions 中包含 \"${PluginPermission.WEBSOCKET.key}\"")
         }
     }

@@ -2,7 +2,7 @@ package com.mine.mio.core.plugin
 
 import com.mine.mio.core.domain.tool.PluginDirectedEvent
 import com.mine.mio.core.domain.tool.PluginRuntimeEvent
-import com.mine.mio.core.domain.tool.PluginRuntimeEventTypes
+import com.mine.mio.core.domain.tool.PluginSignalEvents
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -78,7 +78,7 @@ class PluginWebSocketHub(
         val listener = object : PluginWebSocketListener {
             override fun onOpen() {
                 if (!updateIfCurrent(key, token) { state = STATE_OPEN; lastError = null }) return
-                emit(pluginId, PluginRuntimeEvent(type = PluginRuntimeEventTypes.WS_OPEN, connectionId = connId))
+                emit(pluginId, PluginRuntimeEvent(type = PluginSignalEvents.WS_OPEN, connectionId = connId))
             }
 
             override fun onMessage(text: String) {
@@ -86,7 +86,7 @@ class PluginWebSocketHub(
                 emit(
                     pluginId,
                     PluginRuntimeEvent(
-                        type = PluginRuntimeEventTypes.WS_MESSAGE,
+                        type = PluginSignalEvents.WS_MESSAGE,
                         connectionId = connId,
                         text = PluginBridges.truncateBody(text),
                     ),
@@ -98,7 +98,7 @@ class PluginWebSocketHub(
                 emit(
                     pluginId,
                     PluginRuntimeEvent(
-                        type = PluginRuntimeEventTypes.WS_CLOSED,
+                        type = PluginSignalEvents.WS_CLOSED,
                         connectionId = connId,
                         code = code,
                         reason = reason,
@@ -111,7 +111,7 @@ class PluginWebSocketHub(
                 emit(
                     pluginId,
                     PluginRuntimeEvent(
-                        type = PluginRuntimeEventTypes.WS_ERROR,
+                        type = PluginSignalEvents.WS_ERROR,
                         connectionId = connId,
                         error = message,
                     ),

@@ -35,6 +35,7 @@ data class HarnessScopeMatch(
 class HarnessEventBus {
     private val seq = AtomicLong(0L)
     private val listeners = CopyOnWriteArrayList<ListenerEntry>()
+    private val rawObservers = CopyOnWriteArrayList<RawObserverEntry>()
     private val middlewares = CopyOnWriteArrayList<MiddlewareEntry>()
 
     private data class ListenerEntry(
@@ -43,6 +44,12 @@ class HarnessEventBus {
         val priority: Int,
         val scope: HookScope,
         val handler: suspend (Any?) -> Unit,
+    )
+
+    private data class RawObserverEntry(
+        val token: Long,
+        val prefix: String,
+        val handler: suspend (eventName: String, payload: Any?, match: HarnessScopeMatch) -> Unit,
     )
 
     private data class MiddlewareEntry(
@@ -70,6 +77,16 @@ class HarnessEventBus {
         val entry = ListenerEntry(seq.incrementAndGet(), eventName, priority, scope, handler)
         listeners.add(entry)
         return HarnessDisposable { listeners.remove(entry) }
+    }
+
+    // 前缀被动观察器：按事件名前缀（如 "custom."）接收所有广播事件，供统一信号灯总线转发，不干扰同步监听链。
+    fun onRawPrefix(
+        prefix: String,
+        handler: suspend (eventName: String, payload: Any?, match: HarnessScopeMatch) -> Unit,
+    ): HarnessDisposable {
+        val entry = RawObserverEntry(seq.incrementAndGet(), prefix, handler)
+        rawObservers.add(entry)
+        return HarnessDisposable { rawObservers.remove(entry) }
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -106,6 +123,17 @@ class HarnessEventBus {
                 throw e
             } catch (t: Throwable) {
                 MineLog.w("HarnessEventBus", "emit listener failed for $eventName", t)
+            }
+        }
+        for (observer in rawObservers) {
+            if (observer.prefix.isEmpty() || eventName.startsWith(observer.prefix)) {
+                try {
+                    observer.handler(eventName, payload, match)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    MineLog.w("HarnessEventBus", "raw observer failed for $eventName", t)
+                }
             }
         }
     }

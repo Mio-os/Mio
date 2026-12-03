@@ -1,6 +1,7 @@
 package com.mine.mio.core.domain.tool
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 
 // 插件可见的会话摘要（脱敏纯数据，屏蔽内部 Room / 底层细节）。
 @Serializable
@@ -71,6 +72,31 @@ data class PluginModelSummary(
     val wireId: String = "",
 )
 
+// 单条消息的完整分片投影（覆盖 text / thinking / tool / image / document / summary / deliverable / web_search / a2ui / mcp_app）。
+@Serializable
+data class PluginMessagePartDto(
+    val type: String,
+    val content: String = "",
+    val url: String? = null,
+    val fileName: String? = null,
+    val name: String? = null,
+    val arguments: String? = null,
+    val toolCallId: String? = null,
+    val running: Boolean? = null,
+    val createdAt: Long? = null,
+    val finishedAt: Long? = null,
+    val foldedFromId: String? = null,
+    val foldedToId: String? = null,
+    val path: String? = null,
+    val description: String? = null,
+    val closed: Boolean? = null,
+    val serverId: String? = null,
+    val resourceUri: String? = null,
+    val title: String? = null,
+    val resultJson: String? = null,
+    val meta: JsonObject? = null,
+)
+
 @Serializable
 data class PluginMessageSummary(
     val id: String,
@@ -78,6 +104,7 @@ data class PluginMessageSummary(
     val role: String,
     val text: String = "",
     val images: List<String> = emptyList(),
+    val parts: List<PluginMessagePartDto> = emptyList(),
     val createdAt: Long = 0L,
 )
 
@@ -104,6 +131,35 @@ data class PluginAgentSendResult(
 data class PluginAgentStatus(
     val running: Boolean,
     val runId: String? = null,
+)
+
+@Serializable
+data class PluginAgentSteerInput(
+    val text: String = "",
+    val images: List<String> = emptyList(),
+)
+
+@Serializable
+data class PluginAgentSteerResult(
+    val queued: Boolean,
+    val sessionId: String,
+)
+
+@Serializable
+data class PluginAgentRegenerateResult(
+    val started: Boolean,
+    val runId: String? = null,
+    val sessionId: String,
+    val targetMessageId: String? = null,
+)
+
+@Serializable
+data class PluginAgentCompactResult(
+    val compacted: Boolean,
+    val sessionId: String,
+    val summary: String = "",
+    val foldedCount: Int = 0,
+    val reason: String? = null,
 )
 
 // 钩子/插件内轻量无会话模型补全请求与结果（P0-1：不暴露 API Key，继承取消与超时）。
@@ -174,8 +230,11 @@ interface PluginHostApi {
 
     suspend fun listSessions(assistantId: String? = null, limit: Int = 50): List<PluginSessionSummary>
     suspend fun getSession(sessionId: String): PluginSessionSummary?
+    suspend fun getSessionConfig(sessionId: String): JsonObject? = null
     suspend fun createSession(input: PluginCreateSessionInput): PluginSessionSummary
     suspend fun updateSession(sessionId: String, input: PluginUpdateSessionInput): PluginSessionSummary
+    suspend fun updateSessionConfig(sessionId: String, patch: JsonObject): JsonObject =
+        throw UnsupportedOperationException("当前宿主未启用 mio.sessions.updateConfig")
     suspend fun deleteSession(sessionId: String): Boolean
 
     suspend fun listAssistants(): List<PluginAssistantSummary>
@@ -197,6 +256,12 @@ interface PluginHostApi {
     suspend fun sendAgentMessage(pluginId: String, sessionId: String, input: PluginAgentSendInput): PluginAgentSendResult
     suspend fun stopAgent(sessionId: String): Boolean
     suspend fun agentStatus(sessionId: String): PluginAgentStatus
+    suspend fun steerAgent(pluginId: String, sessionId: String, input: PluginAgentSteerInput): PluginAgentSteerResult =
+        throw UnsupportedOperationException("当前宿主未启用 mio.agent.steer")
+    suspend fun regenerateAgent(pluginId: String, sessionId: String, messageId: String? = null): PluginAgentRegenerateResult =
+        throw UnsupportedOperationException("当前宿主未启用 mio.agent.regenerate")
+    suspend fun compactSession(sessionId: String): PluginAgentCompactResult =
+        throw UnsupportedOperationException("当前宿主未启用 mio.agent.compact")
 
     suspend fun llmComplete(pluginId: String, input: PluginLlmCompleteInput): PluginLlmCompleteResult =
         throw UnsupportedOperationException("当前宿主未启用 mio.llm.complete")

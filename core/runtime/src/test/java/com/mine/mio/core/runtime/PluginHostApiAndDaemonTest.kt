@@ -13,7 +13,7 @@ import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginRuntimeAdapter
 import com.mine.mio.core.domain.tool.PluginRuntimeDescriptor
 import com.mine.mio.core.domain.tool.PluginRuntimeEvent
-import com.mine.mio.core.domain.tool.PluginRuntimeEventTypes
+import com.mine.mio.core.domain.tool.PluginSignalEvents
 import com.mine.mio.core.kernel.AgentKernel
 import com.mine.mio.core.kernel.KernelStore
 import com.mine.mio.core.model.Assistant
@@ -124,7 +124,6 @@ class PluginHostApiAndDaemonTest {
             val daemon = PluginDaemonRunner(
                 adapter = adapter,
                 runtime = runtime,
-                messages = messages,
                 scope = scope,
                 onActivePluginsChanged = { activeCounts += it },
             )
@@ -141,26 +140,28 @@ class PluginHostApiAndDaemonTest {
 
             // 1) 普通用户在 App 内发起的会话回合：未声明 messages.read 的 tg_private 绝不能收到
             val userSession = api.createSession(PluginCreateSessionInput(assistantId = "a1", title = "私人聊天"))
-            kernel.submit(TurnRequest.Send(userSession.id, listOf(ChatMessagePart.Text("秘密")), RunSource.USER))
-            delay(200)
+            daemon.emitSignal(PluginRuntimeEvent(type = PluginSignalEvents.TURN_COMMITTED, sessionId = userSession.id, runId = "user-run-1", messageId = "m-user-1"))
+            delay(150)
             assertTrue(receivedByPlugin["tg_private"].orEmpty().isEmpty())
             assertEquals(1, receivedByPlugin["auditor"].orEmpty().size)
             assertFalse(receivedByPlugin["auditor"]!!.single().initiatedBySelf)
+            assertTrue(receivedByPlugin["auditor"]!!.single().seq > 0L)
 
-            // 2) tg_private 自己发起的回合：tg_private 能收到且 initiatedBySelf=true
+            // 2) tg_private 自己发起的回合：tg_private 能收到轻量信号且 initiatedBySelf=true
             val tgSession = api.createSession(PluginCreateSessionInput(assistantId = "a1", title = "TG 会话"))
-            api.sendAgentMessage("tg_private", tgSession.id, PluginAgentSendInput(text = "你好"))
-            delay(200)
+            val sent = api.sendAgentMessage("tg_private", tgSession.id, PluginAgentSendInput(text = "你好"))
+            daemon.emitSignal(PluginRuntimeEvent(type = PluginSignalEvents.TURN_COMMITTED, sessionId = tgSession.id, runId = sent.runId, messageId = "m-tg-1"), originPluginId = "tg_private")
+            delay(150)
             val tgEvents = receivedByPlugin["tg_private"].orEmpty()
             assertEquals(1, tgEvents.size)
-            assertEquals(PluginRuntimeEventTypes.TURN_ENDED, tgEvents[0].type)
+            assertEquals(PluginSignalEvents.TURN_COMMITTED, tgEvents[0].type)
             assertTrue(tgEvents[0].initiatedBySelf)
-            assertEquals("回复:${tgSession.id}", tgEvents[0].text)
+            assertEquals("m-tg-1", tgEvents[0].messageId)
 
             // 3) 删会话事件只推给具备 sessions.read 的订阅者
             api.deleteSession(tgSession.id)
             delay(150)
-            assertTrue(receivedByPlugin["auditor"].orEmpty().any { it.type == PluginRuntimeEventTypes.SESSION_DELETED && it.sessionId == tgSession.id })
+            assertTrue(receivedByPlugin["auditor"].orEmpty().any { it.type == PluginSignalEvents.SESSION_DELETED && it.sessionId == tgSession.id })
             assertTrue(activeCounts.last() == 2)
         } finally {
             scope.cancel()
@@ -194,13 +195,13 @@ class PluginHostApiAndDaemonTest {
                 }
                 override fun stop(pluginId: String) { stopped += pluginId }
             }
-            PluginDaemonRunner(adapter = adapter, runtime = runtime, messages = FakeMessages(), scope = scope)
+            PluginDaemonRunner(adapter = adapter, runtime = runtime, scope = scope)
             delay(100)
 
-            directedFlow.tryEmit(PluginDirectedEvent("ws_ok", PluginRuntimeEvent(PluginRuntimeEventTypes.WS_OPEN, connectionId = "c1")))
-            directedFlow.tryEmit(PluginDirectedEvent("ws_ok", PluginRuntimeEvent(PluginRuntimeEventTypes.WS_MESSAGE, connectionId = "c1", text = "first")))
-            directedFlow.tryEmit(PluginDirectedEvent("ws_ok", PluginRuntimeEvent(PluginRuntimeEventTypes.WS_MESSAGE, connectionId = "c1", text = "second")))
-            directedFlow.tryEmit(PluginDirectedEvent("ws_denied", PluginRuntimeEvent(PluginRuntimeEventTypes.WS_MESSAGE, connectionId = "c1", text = "blocked")))
+            directedFlow.tryEmit(PluginDirectedEvent("ws_ok", PluginRuntimeEvent(PluginSignalEvents.WS_OPEN, connectionId = "c1")))
+            directedFlow.tryEmit(PluginDirectedEvent("ws_ok", PluginRuntimeEvent(PluginSignalEvents.WS_MESSAGE, connectionId = "c1", text = "first")))
+            directedFlow.tryEmit(PluginDirectedEvent("ws_ok", PluginRuntimeEvent(PluginSignalEvents.WS_MESSAGE, connectionId = "c1", text = "second")))
+            directedFlow.tryEmit(PluginDirectedEvent("ws_denied", PluginRuntimeEvent(PluginSignalEvents.WS_MESSAGE, connectionId = "c1", text = "blocked")))
             delay(150)
 
             assertEquals(listOf("ws.open:", "ws.message:first", "ws.message:second"), received["ws_ok"])
@@ -222,7 +223,7 @@ class PluginHostApiAndDaemonTest {
         hasOnPoll = false,
         hasOnEvent = true,
         pollIntervalMs = 5_000L,
-        subscribedEvents = PluginRuntimeEventTypes.ALL,
+        subscribedEvents = PluginSignalEvents.RUNTIME_EVENTS,
         permissions = perms,
         missingRequiredSettings = emptyList(),
         configRevision = 0L,
