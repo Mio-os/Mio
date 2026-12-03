@@ -53,7 +53,7 @@ import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.mediaview.MediaImagePreviewContent
 import com.mine.mio.core.mediaview.MediaImageState
 import com.mine.mio.feature.datadetails.component.ImageGalleryTile
-import com.mine.mio.feature.datadetails.component.galleryImageTileTopShape
+import com.mine.mio.feature.datadetails.component.galleryImageTileShape
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -114,7 +114,7 @@ fun ImageGalleryScreen(
             repository = viewModel.repository,
             imageModifier = Modifier.sharedElementTransition(
                 key = galleryImageKey(entry.reference),
-                restShape = galleryImageTileTopShape(),
+                restShape = galleryImageTileShape(),
             ),
             titleModifier = Modifier.galleryTitleTransition(entry.reference),
             selected = selected,
@@ -155,7 +155,7 @@ fun GalleryImagePreviewScreen(
         imagePlaceholder = snapshot?.thumbnail,
         imageModifier = Modifier.sharedElementTransition(
             key = galleryImageKey(reference),
-            otherShape = galleryImageTileTopShape(),
+            otherShape = galleryImageTileShape(),
         ),
         initialImage = snapshot?.image,
         titleModifier = Modifier.galleryTitleTransition(reference),

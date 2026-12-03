@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -58,17 +56,8 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-internal fun galleryImageTileTopShape(): CornerBasedShape {
-    val card = CardDefaults.shape as? CornerBasedShape ?: MaterialTheme.shapes.medium
-    return remember(card) {
-        RoundedCornerShape(
-            topStart = card.topStart,
-            topEnd = card.topEnd,
-            bottomEnd = ZeroCornerSize,
-            bottomStart = ZeroCornerSize,
-        )
-    }
-}
+internal fun galleryImageTileShape(): CornerBasedShape =
+    CardDefaults.shape as? CornerBasedShape ?: MaterialTheme.shapes.medium
 
 private val MinTileAspect = 0.65f
 private val MaxTileAspect = 1.85f
@@ -122,6 +111,7 @@ internal fun ImageGalleryTile(
                 MediaImageThumbnail(
                     image.source, title, Modifier.matchParentSize().then(imageModifier),
                     isolated = image.info?.hasCloudObject == true,
+                    scale = ContentScale.Crop,
                     onFailure = { thumbnailFailed = true },
                     onPainter = { thumbnail = it },
                 )
