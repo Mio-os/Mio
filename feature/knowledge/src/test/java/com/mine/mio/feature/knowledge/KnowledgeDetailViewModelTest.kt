@@ -207,25 +207,29 @@ class KnowledgeDetailViewModelTest {
     }
 
     @Test
-    fun `弹层选嵌入模型立即落库清排序`() = runTest(mainDispatcher) {
+    fun `嵌入与排序模型选择及清除均立即落库且互不牵连`() = runTest(mainDispatcher) {
         val kbRepo = FakeKnowledgeBaseRepository()
         val vm = loadedVm(
             kbRepo, FakeKnowledgeIndexRepository(), FakeModelRepository(),
             kb = kb(embeddingModelId = "", rerankModelId = "m2"),
         )
-        vm.onEmbeddingModelClick()
-        assertEquals(KnowledgeModelSheet.EMBEDDING, vm.uiState.value.modelSheet)
-        vm.onModelSelect("m1")
-        assertNull(vm.uiState.value.modelSheet, "选中即关弹层")
+        vm.onEmbeddingModelSelect("m1")
         assertEquals("m1", vm.uiState.value.embeddingModelId)
         assertEquals("m2", vm.uiState.value.rerankModelId, "嵌入槽位变动不牵连排序槽位")
         advanceUntilIdle()
         assertEquals(1, kbRepo.upserts.size, "选模型走 saveNow 立即落库（换模型即产陈旧块）")
-        assertEquals("m1", kbRepo.upserts.single().embeddingModelId)
-        vm.onRerankClear()
+        assertEquals("m1", kbRepo.upserts[0].embeddingModelId)
+
+        vm.onRerankModelSelect("")
         assertEquals("", vm.uiState.value.rerankModelId)
+        assertEquals("m1", vm.uiState.value.embeddingModelId, "清排序不牵连嵌入槽位")
         advanceUntilIdle()
-        assertEquals("", kbRepo.upserts[1].rerankModelId, "清排序也立即落库")
-        assertTrue(kbRepo.upserts.size == 2, "每次操作恰一笔，无防抖残留")
+        assertEquals("", kbRepo.upserts[1].rerankModelId, "清排序立即落库")
+
+        vm.onEmbeddingModelSelect("")
+        assertEquals("", vm.uiState.value.embeddingModelId)
+        advanceUntilIdle()
+        assertEquals("", kbRepo.upserts[2].embeddingModelId, "清嵌入模型立即落库")
+        assertEquals(3, kbRepo.upserts.size, "每次操作恰一笔，无防抖残留")
     }
 }

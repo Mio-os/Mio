@@ -59,7 +59,7 @@ internal fun AutomationTaskForm(
         )
         AutomationScopeSection(if (task.execution == com.mine.mio.core.model.ExecutionKind.SESSION_WAKE) scope.copy(fixed = true) else scope, onSetGlobalScope, onPickScope)
         ConfigSection(
-            task, models, models.firstOrNull { it.id == task.modelId }?.displayName, presetName,
+            task, models, presetName,
             onModelChange, onOpenTools, onOpenBindings,
         )
         feedback()

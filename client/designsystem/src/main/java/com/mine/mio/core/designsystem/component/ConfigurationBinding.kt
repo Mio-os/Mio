@@ -1,9 +1,6 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,9 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.R
-import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ModelInfo
 
 enum class BindingSection(@StringRes val title: Int) {
@@ -90,22 +85,29 @@ fun rememberConfigurationBindingPicker(
     }
 }
 
+// 通用模型选择/绑定行：点击整行弹出或收起 ModelSelectMenu（选择/更换），
+// 长按整行或菜单内当前项直接清除（写空串）；不设行尾清除叉号。
 @Composable
-fun rememberConfigurationModelBinding(
-    binding: ConfigurationBinding,
+fun rememberModelBinding(
+    title: String,
     selectedId: String,
     models: List<ModelInfo>,
     onSelect: (String) -> Unit,
+    description: String? = null,
+    noneText: String = stringResource(R.string.binding_none),
+    selectedModel: ModelInfo? = null,
 ): CardGroupScope.() -> Unit {
-    var open by remember(binding) { mutableStateOf(false) }
-    val selected = remember(models, selectedId) { models.firstOrNull { it.id == selectedId } }
+    var open by remember(title) { mutableStateOf(false) }
+    val selected = selectedModel ?: remember(models, selectedId) {
+        selectedId.takeIf(String::isNotBlank)?.let { id -> models.firstOrNull { it.id == id } }
+    }
     return {
         item(
             onClick = { open = !open },
             onLongClick = if (selectedId.isNotBlank()) ({ onSelect("") }) else null,
             headlineContent = {
                 AppPopover(expanded = open, onDismiss = { open = false }) {
-                    Text(stringResource(binding.title))
+                    Text(title)
                     ModelSelectMenu(
                         models = models,
                         currentModelId = selectedId,
@@ -117,19 +119,32 @@ fun rememberConfigurationModelBinding(
                 }
             },
             supportingContent = {
-                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                    Text(stringResource(binding.description), style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.textColors.secondary)
+                val capsule: @Composable () -> Unit = {
                     ModelCapsule(
                         modelName = selected?.displayName,
-                        noneText = stringResource(R.string.binding_none),
+                        noneText = noneText,
                         brandName = selected?.wireId,
                     )
                 }
+                if (description != null) ConfigurationValue(description, capsule) else capsule()
             },
         )
     }
 }
+
+@Composable
+fun rememberConfigurationModelBinding(
+    binding: ConfigurationBinding,
+    selectedId: String,
+    models: List<ModelInfo>,
+    onSelect: (String) -> Unit,
+): CardGroupScope.() -> Unit = rememberModelBinding(
+    title = stringResource(binding.title),
+    selectedId = selectedId,
+    models = models,
+    onSelect = onSelect,
+    description = stringResource(binding.description),
+)
 
 @Preview(showBackground = true)
 @Composable

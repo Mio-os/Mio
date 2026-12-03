@@ -1,6 +1,5 @@
 package com.mine.mio.feature.knowledge.component
 
-import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,12 +7,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,39 +17,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.component.AppPopover
 import com.mine.mio.core.designsystem.component.CardGroup
-import com.mine.mio.core.designsystem.component.CardGroupScope
 import com.mine.mio.core.designsystem.component.EditorTextField
-import com.mine.mio.core.designsystem.component.ModelCapsule
-import com.mine.mio.core.designsystem.component.ModelSelectMenu
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
+import com.mine.mio.core.designsystem.component.rememberModelBinding
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
 import com.mine.mio.feature.knowledge.KnowledgeDetailUiState
-import com.mine.mio.feature.knowledge.KnowledgeModelSheet
 import com.mine.mio.feature.knowledge.R
-
-private val clearModelIconSize = 20.dp
+import androidx.compose.material3.MaterialTheme
 
 @Composable
 internal fun KnowledgeConfigTab(
     uiState: KnowledgeDetailUiState,
     onNameChange: (String) -> Unit,
-    onEmbeddingModelClick: () -> Unit,
-    onRerankModelClick: () -> Unit,
-    onRerankClear: () -> Unit,
+    onEmbeddingModelSelect: (String) -> Unit,
+    onRerankModelSelect: (String) -> Unit,
     onTopKChange: (Float) -> Unit,
     onTopKChangeFinished: () -> Unit,
     onThresholdChange: (Float) -> Unit,
     onThresholdChangeFinished: () -> Unit,
     onDimensionsChange: (String) -> Unit,
-    onModelSelect: (String) -> Unit,
-    onModelSheetDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -71,11 +57,8 @@ internal fun KnowledgeConfigTab(
         )
         ModelSection(
             uiState = uiState,
-            onEmbeddingModelClick = onEmbeddingModelClick,
-            onRerankModelClick = onRerankModelClick,
-            onRerankClear = onRerankClear,
-            onModelSelect = onModelSelect,
-            onModelSheetDismiss = onModelSheetDismiss,
+            onEmbeddingModelSelect = onEmbeddingModelSelect,
+            onRerankModelSelect = onRerankModelSelect,
         )
         RetrievalSection(
             uiState = uiState,
@@ -100,93 +83,29 @@ internal fun KnowledgeConfigTab(
 @Composable
 private fun ModelSection(
     uiState: KnowledgeDetailUiState,
-    onEmbeddingModelClick: () -> Unit,
-    onRerankModelClick: () -> Unit,
-    onRerankClear: () -> Unit,
-    onModelSelect: (String) -> Unit,
-    onModelSheetDismiss: () -> Unit,
+    onEmbeddingModelSelect: (String) -> Unit,
+    onRerankModelSelect: (String) -> Unit,
 ) {
-    CardGroup(title = { Text(stringResource(R.string.knowledge_config_models)) }) {
-        modelItem(
-            titleRes = R.string.knowledge_config_embedding,
-            subtitleRes = R.string.knowledge_config_embedding_hint,
-            models = uiState.embeddingModels,
-            currentModelId = uiState.embeddingModelId,
-            expanded = uiState.modelSheet == KnowledgeModelSheet.EMBEDDING,
-            onClick = onEmbeddingModelClick,
-            onSelect = onModelSelect,
-            onDismiss = onModelSheetDismiss,
-        )
-        modelItem(
-            titleRes = R.string.knowledge_config_rerank,
-            subtitleRes = R.string.knowledge_config_rerank_hint,
-            models = uiState.rerankModels,
-            currentModelId = uiState.rerankModelId,
-            expanded = uiState.modelSheet == KnowledgeModelSheet.RERANK,
-            onClick = onRerankModelClick,
-            onSelect = onModelSelect,
-            onDismiss = onModelSheetDismiss,
-            trailingContent = if (uiState.rerankModelId.isNotBlank()) {
-                { ClearRerankButton(onClick = onRerankClear) }
-            } else {
-                null
-            },
-        )
-    }
-}
-
-private fun CardGroupScope.modelItem(
-    titleRes: Int,
-    subtitleRes: Int,
-    models: List<ModelInfo>,
-    currentModelId: String,
-    expanded: Boolean,
-    onClick: () -> Unit,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-    trailingContent: (@Composable () -> Unit)? = null,
-) {
-    val selected = models.firstOrNull { it.id == currentModelId }
-    item(
-        onClick = onClick,
-        trailingContent = trailingContent,
-        headlineContent = {
-            AppPopover(expanded = expanded, onDismiss = onDismiss) {
-                Text(text = stringResource(titleRes))
-                ModelSelectMenu(
-                    models = models,
-                    currentModelId = currentModelId,
-                    onSelect = onSelect,
-                    onDismissRequest = onDismiss,
-                    expanded = expanded,
-                )
-            }
-        },
-        supportingContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                Text(
-                    text = stringResource(subtitleRes),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.textColors.secondary,
-                )
-                ModelCapsule(
-                    modelName = selected?.displayName,
-                    noneText = stringResource(R.string.knowledge_config_none_selected),
-                    brandName = selected?.wireId,
-                )
-            }
-        },
+    val noneSelected = stringResource(R.string.knowledge_config_none_selected)
+    val embedding = rememberModelBinding(
+        title = stringResource(R.string.knowledge_config_embedding),
+        selectedId = uiState.embeddingModelId,
+        models = uiState.embeddingModels,
+        onSelect = onEmbeddingModelSelect,
+        description = stringResource(R.string.knowledge_config_embedding_hint),
+        noneText = noneSelected,
     )
-}
-
-@Composable
-private fun ClearRerankButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
-        Icon(
-            imageVector = AppIcons.Close,
-            contentDescription = stringResource(R.string.knowledge_config_rerank_clear),
-            modifier = Modifier.size(clearModelIconSize),
-        )
+    val rerank = rememberModelBinding(
+        title = stringResource(R.string.knowledge_config_rerank),
+        selectedId = uiState.rerankModelId,
+        models = uiState.rerankModels,
+        onSelect = onRerankModelSelect,
+        description = stringResource(R.string.knowledge_config_rerank_hint),
+        noneText = noneSelected,
+    )
+    CardGroup(title = { Text(stringResource(R.string.knowledge_config_models)) }) {
+        embedding()
+        rerank()
     }
 }
 
@@ -267,17 +186,14 @@ private fun KnowledgeConfigTabPreview() {
                     ),
                 ),
             ),
-            onEmbeddingModelClick = {},
-            onRerankModelClick = {},
-            onRerankClear = {},
+            onEmbeddingModelSelect = {},
+            onRerankModelSelect = {},
             onNameChange = {},
             onTopKChange = {},
             onTopKChangeFinished = {},
             onThresholdChange = {},
             onThresholdChangeFinished = {},
             onDimensionsChange = {},
-            onModelSelect = {},
-            onModelSheetDismiss = {},
         )
     }
 }

@@ -16,13 +16,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.mio.core.designsystem.component.AppPopover
 import com.mine.mio.core.designsystem.component.CardGroup
-import com.mine.mio.core.designsystem.component.ModelCapsule
-import com.mine.mio.core.designsystem.component.ModelSelectMenu
 import com.mine.mio.core.designsystem.component.OptionPickerItem
 import com.mine.mio.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.mio.core.designsystem.component.ValuePill
+import com.mine.mio.core.designsystem.component.rememberModelBinding
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.memory.MemoryExtractionSettingsUiState
@@ -45,6 +43,7 @@ internal fun MemoryExtractionSettingsSheet(
             onAutoExtractToggle = onAutoExtractToggle,
             onModelSelect = onModelSelect,
             onOpenPresetPicker = { showPresetPicker = true },
+            onPresetClear = { onPresetSelect("") },
         )
     }
 
@@ -67,9 +66,15 @@ private fun MemoryExtractionSettingsBody(
     onAutoExtractToggle: (Boolean) -> Unit,
     onModelSelect: (String) -> Unit,
     onOpenPresetPicker: () -> Unit,
+    onPresetClear: () -> Unit,
 ) {
-    var showModelMenu by remember { mutableStateOf(false) }
-    val followChatModel = stringResource(R.string.memory_extract_model_follow)
+    val extractModel = rememberModelBinding(
+        title = stringResource(R.string.memory_extract_model),
+        selectedId = state.modelId,
+        models = state.chatModels,
+        onSelect = onModelSelect,
+        noneText = stringResource(R.string.memory_extract_model_follow),
+    )
 
     Column(
         modifier = Modifier
@@ -93,27 +98,10 @@ private fun MemoryExtractionSettingsBody(
                     )
                 },
             )
-            item(
-                onClick = { showModelMenu = !showModelMenu },
-                headlineContent = {
-                    AppPopover(expanded = showModelMenu, onDismiss = { showModelMenu = false }) {
-                        Text(stringResource(R.string.memory_extract_model))
-                        ModelSelectMenu(
-                            models = state.chatModels,
-                            currentModelId = state.modelId,
-                            onSelect = { onModelSelect(it); showModelMenu = false },
-                            onDismissRequest = { showModelMenu = false },
-                            expanded = showModelMenu,
-                            onDeselect = { onModelSelect(""); showModelMenu = false },
-                        )
-                    }
-                },
-                supportingContent = {
-                    ModelCapsule(modelName = state.modelName, noneText = followChatModel)
-                },
-            )
+            extractModel()
             item(
                 onClick = onOpenPresetPicker,
+                onLongClick = if (state.presetId.isNotBlank()) onPresetClear else null,
                 headlineContent = { Text(stringResource(R.string.memory_extract_preset)) },
                 trailingContent = {
                     ValuePill(
@@ -137,6 +125,7 @@ private fun MemoryExtractionSettingsPreview() {
             onAutoExtractToggle = {},
             onModelSelect = {},
             onOpenPresetPicker = {},
+            onPresetClear = {},
         )
     }
 }
