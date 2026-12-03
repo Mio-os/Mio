@@ -37,7 +37,7 @@ class DisplaySkinSnapshotStoreTest {
         RegexScript(
             id = "s", name = "s", findRegex = "a", replaceString = "b",
             placement = listOf(RegexPlacement.USER_INPUT, RegexPlacement.AI_OUTPUT, RegexPlacement.REASONING),
-            scope = RegexScope.GLOBAL, markdownOnly = true,
+            scope = RegexScope.GLOBAL,
         ),
     )
     private val stamp = DisplaySkinFingerprints.scriptsStamp(scripts)

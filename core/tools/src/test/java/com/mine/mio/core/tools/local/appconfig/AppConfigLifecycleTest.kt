@@ -36,11 +36,11 @@ class AppConfigLifecycleTest {
         val bad = tool.invoke(
             buildJsonObject {
                 put("regex_enabled", false)
-                put("world_book_group_ids", buildJsonArray { add(JsonPrimitive("b9")) })
+                put("regex_group_ids", buildJsonArray { add(JsonPrimitive("g9")) })
             },
             toolCall(),
         )
-        assertTrue(bad.isError && "世界书不存在" in bad.text, "引用不存在必须拒写：${bad.text}")
+        assertTrue(bad.isError && "正则组不可用" in bad.text, "引用不存在必须拒写：${bad.text}")
         assertEquals(true, sessions.getById("s1")!!.config!!.regexEnabled, "校验失败必须整笔不落库")
 
         val ok = tool.invoke(buildJsonObject { put("regex_enabled", false) }, toolCall())
@@ -58,12 +58,12 @@ class AppConfigLifecycleTest {
         val tool = allAppConfigTools(appConfigTestDeps(config = config)).byName("global_config_update")
 
         val r = tool.invoke(
-            buildJsonObject { put("world_book_enabled", false); put("local_tools", buildJsonArray { }) },
+            buildJsonObject { put("regex_enabled", false); put("local_tools", buildJsonArray { }) },
             toolCall(),
         )
 
         assertTrue(r.text.startsWith("✅"), r.text)
-        assertEquals(false, config.seed.worldBookEnabled)
+        assertEquals(false, config.seed.regexEnabled)
         assertTrue(config.seed.localTools.isEmpty())
         assertTrue("已有会话保持自身配置" in r.text, r.text)
     }
@@ -116,23 +116,23 @@ class AppConfigLifecycleTest {
     fun `补丁空数组=清空，非字符串元素被忽略`() {
         val base = Assistant(
             id = "a", name = "n", avatar = "", modelId = "m",
-            alternateGreetings = listOf("g1", "g2"), worldBookGroupIds = listOf("b1"),
+            alternateGreetings = listOf("g1", "g2"), regexGroupIds = listOf("g1"),
         )
         val (patched, changed) = AssistantPatch.apply(
             base,
             buildJsonObject {
                 put("alternate_greetings", buildJsonArray { })
                 put(
-                    "world_book_group_ids",
+                    "regex_group_ids",
                     buildJsonArray {
                         add(JsonPrimitive(1))
-                        add(JsonPrimitive("b2"))
+                        add(JsonPrimitive("g2"))
                     },
                 )
             },
         )
         assertTrue(patched.alternateGreetings.isEmpty(), "空数组 = 显式清空")
-        assertEquals(listOf("b2"), patched.worldBookGroupIds, "非字符串元素忽略，不得抛")
-        assertEquals(setOf("alternate_greetings", "world_book_group_ids"), changed.toSet())
+        assertEquals(listOf("g2"), patched.regexGroupIds, "非字符串元素忽略，不得抛")
+        assertEquals(setOf("alternate_greetings", "regex_group_ids"), changed.toSet())
     }
 }

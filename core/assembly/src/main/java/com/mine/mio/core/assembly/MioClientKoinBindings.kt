@@ -49,7 +49,6 @@ import com.mine.mio.core.domain.repository.WebSearchRepository
 import com.mine.mio.core.domain.repository.WebSearchSettingsRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.domain.session.AgentCommands
 import com.mine.mio.core.domain.session.AgentInteractions
 import com.mine.mio.core.domain.session.AgentPresentation
@@ -119,7 +118,6 @@ fun mioClientPortBindingsModule(
     single<KnowledgeIndexRepository> { get<BackendRouter>().socket.assets.knowledgeIndex }
     single<MemoryRepository> { get<BackendRouter>().socket.assets.memory }
     single<PresetRepository> { get<BackendRouter>().socket.assets.presets }
-    single<WorldBookRepository> { get<BackendRouter>().socket.assets.worldBooks }
     single<RegexRepository> { get<BackendRouter>().socket.assets.regexes }
     single<RegexGroupRepository> { get<BackendRouter>().socket.assets.regexGroups }
     single<SkillRepository> { get<BackendRouter>().socket.assets.skills }

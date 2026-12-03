@@ -24,7 +24,7 @@ class PresetPressureBudgetTest {
     private fun script(name: String, find: String, replace: String = "") = RegexScript(
         id = name, name = name, findRegex = find, replaceString = replace,
         placement = listOf(RegexPlacement.USER_INPUT, RegexPlacement.AI_OUTPUT),
-        scope = RegexScope.GLOBAL, markdownOnly = true,
+        scope = RegexScope.GLOBAL,
     )
 
     @Test

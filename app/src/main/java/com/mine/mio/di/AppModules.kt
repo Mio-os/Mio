@@ -39,7 +39,6 @@ import com.mine.mio.feature.userprofile.di.userProfileModule
 import com.mine.mio.feature.videogen.VideoProfilesViewModel
 import com.mine.mio.feature.voice.di.voiceModule
 import com.mine.mio.feature.workenv.di.workenvFeatureModule
-import com.mine.mio.feature.worldbook.di.worldBookModule
 import com.mine.mio.infra.BootstrapService
 import com.mine.mio.notify.AgentLiveUpdateCoordinator
 import com.mine.mio.notify.AgentLiveUpdateRenderer
@@ -130,7 +129,7 @@ val appModule = module {
         ),
         chatModule, settingsModule, providerModule, assistantModule, dataDetailsModule, dataManageModule,
         toolAndroidModule(localBackend), knowledgeModule, workenvAndroidModule, memoryModule, mobileModule, toolsModule,
-        netcaptureModule, logcatModule, presetModule, worldBookModule, regexModule, userProfileModule,
+        netcaptureModule, logcatModule, presetModule, regexModule, userProfileModule,
         knowledgeFeatureModule, workenvFeatureModule, memoryFeatureModule, homeModule, petsModule,
         dataBackupAndroidModule, globalConfigModule, voiceModule,
         automationModule(localBackend, managedScope = { get<com.mine.mio.core.assembly.MioCoreScopes>().runtimeScope }),

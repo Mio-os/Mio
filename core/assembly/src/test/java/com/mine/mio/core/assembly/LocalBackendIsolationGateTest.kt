@@ -317,7 +317,6 @@ class LocalBackendIsolationGateTest {
         single<KnowledgeIndexRepository> { poisoned() }
         single<MemoryRepository> { poisoned() }
         single<PresetRepository> { poisoned() }
-        single<WorldBookRepository> { poisoned() }
         single<RegexRepository> { poisoned() }
         single<RegexGroupRepository> { poisoned() }
         single<SkillRepository> { poisoned() }

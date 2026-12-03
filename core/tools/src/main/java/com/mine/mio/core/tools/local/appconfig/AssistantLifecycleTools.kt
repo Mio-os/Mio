@@ -147,8 +147,7 @@ class AssistantCardImportTool(private val deps: AppConfigDeps) : Tool {
                 ToolResultContent(
                     "✅ 已从角色卡导入助手 $newId" +
                         "\n· 角色：${parsed.fields.name}" +
-                        "\n· 内嵌世界书：${parsed.book?.entries?.size ?: 0} 条" +
-                        "\n· 内嵌正则：${parsed.regexScripts.size} 条" +
+                        "\n· 内嵌显示正则：${parsed.regexScripts.size} 条" +
                         "\n· 生效：立即（绑定类只影响之后新建的会话）",
                 )
             },

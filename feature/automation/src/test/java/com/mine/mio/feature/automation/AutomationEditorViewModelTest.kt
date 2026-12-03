@@ -47,15 +47,15 @@ class AutomationEditorViewModelTest {
         advanceUntilIdle()
         assertEquals("global-preset", vm.bindingConfig?.values?.presetId)
 
-        vm.writeBinding(SessionConfig::worldBookGroupIds) { it.copy(worldBookGroupIds = listOf("chosen-book")) }
+        vm.writeBinding(SessionConfig::regexGroupIds) { it.copy(regexGroupIds = listOf("chosen-rx")) }
         vm.writeBinding(SessionConfig::workenvId) { it.copy(workenvId = "chosen-workspace") }
         vm.setScope(AutomationTarget.Assistant("assistant"))
         advanceUntilIdle()
         assertEquals("assistant-preset", vm.bindingConfig?.values?.presetId)
-        assertEquals(listOf("chosen-book"), vm.bindingConfig?.values?.worldBookGroupIds)
+        assertEquals(listOf("chosen-rx"), vm.bindingConfig?.values?.regexGroupIds)
         assertEquals("chosen-workspace", vm.bindingConfig?.values?.workenvId)
-        vm.writeBinding(SessionConfig::worldBookGroupIds)
-        assertEquals(listOf("assistant-book"), vm.bindingConfig?.values?.worldBookGroupIds)
+        vm.writeBinding(SessionConfig::regexGroupIds)
+        assertEquals(listOf("assistant-rx"), vm.bindingConfig?.values?.regexGroupIds)
         assertTrue(repo.writes.isEmpty(), "保存表单前只改草稿")
 
         fillDraft(vm)
@@ -144,7 +144,7 @@ class AutomationEditorViewModelTest {
                 "GLOBAL", "SESSION" -> Global
                 "ASSISTANT" -> Global.copy(values = Global.values.copy(
                     presetId = "assistant-preset",
-                    worldBookGroupIds = listOf("assistant-book"),
+                    regexGroupIds = listOf("assistant-rx"),
                 ))
                 else -> null
             },
@@ -162,7 +162,7 @@ class AutomationEditorViewModelTest {
     private companion object {
         val Global = AgentConfigResolver.builtin.copy(values = SessionConfig(
             presetId = "global-preset",
-            worldBookGroupIds = listOf("global-book"),
+            regexGroupIds = listOf("global-rx"),
             workenvId = "global-workspace",
         ))
     }

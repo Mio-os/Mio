@@ -19,11 +19,10 @@ import com.mine.mio.core.domain.lifecycle.SessionLifecycleHook
 import com.mine.mio.core.domain.lifecycle.SessionLifecycleInput
 import com.mine.mio.core.domain.lifecycle.SessionLifecycleSource
 import com.mine.mio.core.domain.memory.MemoryExtractionPort
+import com.mine.mio.core.domain.prompt.macro.MemoryMacroProvider
+import com.mine.mio.core.domain.prompt.macro.SkillMacroProvider
 import com.mine.mio.core.domain.prompt.memory.StorySceneMemory
-import com.mine.mio.core.domain.prompt.pipeline.PresetlessMemoryContributor
-import com.mine.mio.core.domain.prompt.pipeline.PresetlessSkillCatalogContributor
 import com.mine.mio.core.domain.prompt.pipeline.ProjectSkillHistoryContributor
-import com.mine.mio.core.domain.prompt.pipeline.WorkspaceEnvironmentContributor
 import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.domain.task.PreCompactionCache
@@ -129,17 +128,16 @@ fun buildBuiltinHarnessCatalog(
         object : UnitHarnessPlugin(BuiltinHarnessPluginIds.PROMPT_CONTRIBUTORS) {
             override fun apply(ctx: HarnessContext) {
                 ctx.registerPromptContributor(ProjectSkillHistoryContributor())
-                ctx.registerPromptContributor(WorkspaceEnvironmentContributor())
                 koin.getOrNull<MemoryRepository>(localQualifier)?.let { memoryRepo ->
-                    ctx.registerPromptContributor(
-                        PresetlessMemoryContributor(
+                    ctx.registerMacroProvider(
+                        MemoryMacroProvider(
                             memoryRepo = memoryRepo,
                             sessionRepo = koin.getOrNull(localQualifier),
                         ),
                     )
                 }
                 koin.getOrNull<SkillRepository>(localQualifier)?.let { skillRepo ->
-                    ctx.registerPromptContributor(PresetlessSkillCatalogContributor(skillRepo))
+                    ctx.registerMacroProvider(SkillMacroProvider(skillRepo))
                 }
             }
         },

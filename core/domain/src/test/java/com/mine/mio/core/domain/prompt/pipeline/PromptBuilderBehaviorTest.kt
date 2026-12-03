@@ -5,18 +5,14 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.core.model.PromptImage
-import com.mine.mio.core.model.RegexPlacement
-import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.TavernPreset
-import com.mine.mio.core.model.WorldBook
-import com.mine.mio.core.model.WorldBookEntry
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// PromptBuilder 行为测试：卡校验、激活扫描看原文、cardOverride truthy、wrap/dropEmpty、
-// 扩展提示词注入与 ChatInputMapper 接线面的边界语义。
+// PromptBuilder 行为测试：卡校验、cardOverride truthy、wrap/dropEmpty、
+// 自定义预设深度注入、扩展提示词注入与 ChatInputMapper 接线面的边界语义。
 class PromptBuilderBehaviorTest {
 
     // ── 构造助手 ──
@@ -26,19 +22,6 @@ class PromptBuilderBehaviorTest {
         firstMes: String = "开场",
         description: String = "",
     ) = PipelineCard(name = name, firstMes = firstMes, description = description)
-
-    // 全 marker 槽位预设（chatHistory 由展开器特判，其余槽位动态取内容）。
-    private fun slotPreset(vararg identifiers: String) = TavernPreset(
-        id = "p", name = "p",
-        entries = identifiers.mapIndexed { i, id ->
-            PresetEntry(entryIndex = i, identifier = id, marker = true)
-        })
-
-    private fun afterEntry(uid: String, keys: List<String>, content: String) =
-        WorldBookEntry(entryId = uid, keys = keys, content = content)
-
-    private fun charBook(vararg entries: WorldBookEntry) =
-        WorldBook(id = "b", name = "b", entries = entries.toList())
 
     // ── 卡校验（偏差 1：单源，坏项不带 data./顶层. 前缀） ──
 
@@ -58,25 +41,37 @@ class PromptBuilderBehaviorTest {
         assertEquals("描述", r.messages.first { it.slot == "charDescription" }.content)
     }
 
-    // ── 偏差 2：正则不先跑历史，激活扫描看原文 ──
-
     @Test
-    fun `activation scans pre-regex history text`() {
-        // 脚本把扫描关键词 咖啡→茶；若存在「历史 early 正则」，条目将因扫描文本变『来杯茶』而不激活。
-        val scripts = listOf(RegexScript(
-            id = "r", name = "r", findRegex = "咖啡", replaceString = "茶",
-            placement = listOf(RegexPlacement.USER_INPUT)))
+    fun `custom preset depth injection inserts entry relative to chat history tail`() {
+        val preset = TavernPreset(
+            id = "p",
+            name = "depth",
+            entries = listOf(
+                PresetEntry(entryIndex = 0, identifier = "main", role = "system", content = "系统"),
+                PresetEntry(entryIndex = 1, identifier = "chatHistory", marker = true),
+                PresetEntry(
+                    entryIndex = 2,
+                    identifier = "depth_note",
+                    role = "system",
+                    content = "深度提醒:{{char}}",
+                    injectionPosition = 1,
+                    injectionDepth = 1,
+                ),
+            ),
+        )
         val r = PromptBuilder.build(
-            card = card(description = "描述"),
-            preset = slotPreset("worldInfoAfter", "chatHistory"),
-            characterBooks = listOf(charBook(afterEntry("k1", listOf("咖啡"), "咖啡条目"))),
-            regexScripts = scripts,
-            history = listOf(PipelineHistoryMessage("user", "来杯咖啡")),
-            config = PipelineConfig(regexExecute = true))
-        // 激活成功（槽位有消息）；WI 系统块不吃聊天正则（ST 路由，偏差 5）→ 条目保持原文
-        assertEquals("咖啡条目", r.messages.first { it.slot == "worldInfoAfter" }.content)
-        // user 聊天行命中 placement=[1] → 步骤 9 改写
-        assertEquals("来杯茶", r.messages.first { it.slot == "chatHistory·user" }.content)
+            card = card(name = "爱丽丝"),
+            preset = preset,
+            history = listOf(
+                PipelineHistoryMessage("user", "u1"),
+                PipelineHistoryMessage("assistant", "a1"),
+                PipelineHistoryMessage("user", "u2"),
+            ),
+        )
+        assertEquals(
+            listOf("系统", "u1", "a1", "深度提醒:爱丽丝", "u2"),
+            r.messages.map { it.content },
+        )
     }
 
     // ── 偏差 3：cardOverride 的 Python truthy 语义 ──
@@ -113,20 +108,6 @@ class PromptBuilderBehaviorTest {
             card(description = ""), preset = null,
             config = PipelineConfig(dropEmpty = false))
         assertEquals("", r.messages.first { it.slot == "charDescription" }.content)
-    }
-
-    // ── 偏差 5：扩展提示词按 EXT_KEYS 序注入，未知键忽略 ──
-
-    @Test
-    fun `ext prompts follow EXT_KEYS order and ignore unknown keys`() {
-        val r = PromptBuilder.build(
-            card(), preset = null,
-            config = PipelineConfig(extensionPrompts = mapOf(
-                "chromadb" to "向量库", "1_memory" to "记忆", "unknown_key" to "X")))
-        val slots = r.messages.map { it.slot }
-        assertTrue(slots.indexOf("1_memory") < slots.indexOf("chromadb"))
-        assertTrue("unknown_key" !in slots)
-        assertEquals("记忆", r.messages.first { it.slot == "1_memory" }.content)
     }
 
     // ── {{user}}/{{persona}} 接线（config → 宏上下文 + 卡字段条目宏站位） ──
@@ -169,38 +150,6 @@ class PromptBuilderBehaviorTest {
         )
         val r = PromptBuilder.build(card(), preset = preset)
         assertTrue(r.messages.none { it.slot == "personaDescription" })
-    }
-
-    // ── 正则 macroEval 接线（步骤 9 + 世界书：替换串过宏，ST engine.js:444/:460） ──
-
-    @Test
-    fun `chat regex replacement macro folded via pipeline engine`() {
-        // 替换串含 {{char}}：钩子 = 管线宏引擎（步骤 3 上下文 char=卡名）→ 折叠为卡名
-        val scripts = listOf(RegexScript(
-            id = "r", name = "r", findRegex = "X", replaceString = "[{{char}}]",
-            placement = listOf(RegexPlacement.USER_INPUT)))
-        val r = PromptBuilder.build(
-            card = card(name = "角色"),
-            preset = null,
-            regexScripts = scripts,
-            history = listOf(PipelineHistoryMessage("user", "X")),
-            config = PipelineConfig(regexExecute = true))
-        assertEquals("[角色]", r.messages.first { it.slot == "chatHistory·user" }.content)
-    }
-
-    @Test
-    fun `worldbook regex replacement macro folded via pipeline engine`() {
-        val scripts = listOf(RegexScript(
-            id = "w", name = "w", findRegex = "X", replaceString = "{{char}}说",
-            placement = listOf(RegexPlacement.WORLD_INFO)))
-        val r = PromptBuilder.build(
-            card = card(name = "角色"),
-            preset = slotPreset("worldInfoAfter", "chatHistory"),
-            characterBooks = listOf(charBook(afterEntry("k1", listOf("钥匙"), "X：条目"))),
-            regexScripts = scripts,
-            history = listOf(PipelineHistoryMessage("user", "钥匙")),
-            config = PipelineConfig(regexExecute = true))
-        assertEquals("角色说：条目", r.messages.first { it.slot == "worldInfoAfter" }.content)
     }
 
     // ── ChatInputMapper 接线面 ──

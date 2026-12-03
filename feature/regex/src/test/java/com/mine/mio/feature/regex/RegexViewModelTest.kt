@@ -41,17 +41,13 @@ class RegexViewModelTest {
 
     private class FakeRegexRepository : RegexRepository {
         override val globalScripts = MutableStateFlow<List<RegexScript>>(emptyList())
-        private val presetFlows = mutableMapOf<String, MutableStateFlow<List<RegexScript>>>()
         private val groupFlows = mutableMapOf<String, MutableStateFlow<List<RegexScript>>>()
         private val ownerFlows = mutableMapOf<String, MutableStateFlow<List<RegexScript>>>()
         val upserts = mutableListOf<RegexScript>()
-        fun presetFlow(id: String) = presetFlows.getOrPut(id) { MutableStateFlow(emptyList<RegexScript>()) }
         fun groupFlow(id: String) = groupFlows.getOrPut(id) { MutableStateFlow(emptyList<RegexScript>()) }
         fun ownerFlow(id: String) = ownerFlows.getOrPut(id) { MutableStateFlow(emptyList<RegexScript>()) }
         override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> = ownerFlow(assistantId)
-        override fun observeByPreset(presetId: String): Flow<List<RegexScript>> = presetFlow(presetId)
         override fun observeByGroup(groupId: String): Flow<List<RegexScript>> = groupFlow(groupId)
-        override suspend fun getByPreset(presetId: String): List<RegexScript> = TODO()
         override suspend fun getById(id: String): RegexScript? = TODO()
         override suspend fun getByIds(ids: List<String>): List<RegexScript> = TODO()
         override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> = TODO()
@@ -71,71 +67,50 @@ class RegexViewModelTest {
     private fun script(id: String, disabled: Boolean = false) =
         RegexScript(id = id, name = id, findRegex = "f-$id", disabled = disabled)
 
-    // 打开 WhileSubscribed 订阅，否则 uiState.value 停在初值
     private fun kotlinx.coroutines.test.TestScope.subscribe(vm: RegexViewModel) =
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.toList(mutableListOf()) }
-
-    @Test
-    fun `预设入口走预设流且preset压过group`() = runTest {
-        val repo = FakeRegexRepository().apply {
-            presetFlow("p1").value = listOf(script("ps1"), script("ps2"))
-            groupFlow("g1").value = listOf(script("gs1"))
-        }
-        val vm = RegexViewModel(repo, FakeRegexGroupRepository())
-        subscribe(vm)
-        vm.load(ownerAssistantId = null, presetId = "p1", groupId = null)
-        assertEquals(RegexLevel.PRESET, vm.uiState.value.level)
-        assertEquals(listOf("ps1", "ps2"), vm.uiState.value.scripts.map { it.id }, "数据来自 observeByPreset")
-        vm.load(null, "p1", "g1") // 预设与组同传：互斥优先级 presetId > groupId
-        assertEquals(RegexLevel.PRESET, vm.uiState.value.level, "presetId 非空即预设入口，groupId 不再分岔")
-        assertEquals(listOf("ps1", "ps2"), vm.uiState.value.scripts.map { it.id }, "组流数据不得混入预设入口")
-    }
 
     @Test
     fun `组入口层级组名回填缺失回空`() = runTest {
         val groupRepo = FakeRegexGroupRepository().apply { stored["g1"] = RegexGroup(id = "g1", name = "我的组") }
         val vm = RegexViewModel(FakeRegexRepository(), groupRepo)
         subscribe(vm)
-        vm.load(null, null, "g1")
+        vm.load(null, "g1")
         assertEquals(RegexLevel.GROUP, vm.uiState.value.level)
-        assertEquals("我的组", vm.uiState.value.groupName, "组名作详情页标题回填")
-        vm.load(null, null, "ghost")
+        assertEquals("我的组", vm.uiState.value.groupName)
+        vm.load(null, "ghost")
         assertEquals(RegexLevel.GROUP, vm.uiState.value.level)
-        assertEquals("", vm.uiState.value.groupName, "组已不存在回空串标题不崩")
+        assertEquals("", vm.uiState.value.groupName)
     }
 
     @Test
     fun `新建空白名回落默认名归属随入口`() = runTest {
         val repo = FakeRegexRepository()
-        // 组详情入口：GLOBAL 作用域 + 绑当前组
         val groupVm = RegexViewModel(repo, FakeRegexGroupRepository())
-        groupVm.load(null, null, "g9")
+        groupVm.load(null, "g9")
         var groupCreatedId = ""
         groupVm.onCreate("  ") { script -> groupCreatedId = script.id }
         val inGroup = repo.upserts.single()
-        assertEquals("新建脚本", inGroup.name, "空白名回落默认名")
-        assertEquals(RegexScope.GLOBAL, inGroup.scope, "组详情入口建的仍是全局脚本")
+        assertEquals("新建脚本", inGroup.name)
+        assertEquals(RegexScope.GLOBAL, inGroup.scope)
         assertEquals("g9", inGroup.groupId)
         assertNull(inGroup.ownerAssistantId)
-        assertNull(inGroup.presetId)
-        assertTrue(groupCreatedId.isNotBlank(), "onCreated 回传新脚本（id 供进编辑器路由）")
-        // 助手入口：SCOPED + owner 绑定
+        assertTrue(groupCreatedId.isNotBlank())
+
         repo.upserts.clear()
         val assistantVm = RegexViewModel(repo, FakeRegexGroupRepository())
-        assistantVm.load("a1", null, null)
+        assistantVm.load("a1", null)
         assistantVm.onCreate("  ") {}
         val inAssistant = repo.upserts.single()
-        assertEquals(RegexScope.SCOPED, inAssistant.scope, "助手入口建助手私有脚本")
+        assertEquals(RegexScope.SCOPED, inAssistant.scope)
         assertEquals("a1", inAssistant.ownerAssistantId)
         assertNull(inAssistant.groupId)
-        assertNull(inAssistant.presetId)
-        // 全局入口（未绑路由参数）：三归属键全 null
+
         repo.upserts.clear()
         val globalVm = RegexViewModel(repo, FakeRegexGroupRepository())
         globalVm.onCreate("  ") {}
         val inGlobal = repo.upserts.single()
-        assertNull(inGlobal.ownerAssistantId, "全局入口三归属键全 null")
-        assertNull(inGlobal.presetId)
+        assertNull(inGlobal.ownerAssistantId)
         assertNull(inGlobal.groupId)
         assertEquals(RegexScope.GLOBAL, inGlobal.scope)
     }
@@ -144,7 +119,7 @@ class RegexViewModelTest {
     fun `导入ST正则逐条落库归属随当前入口`() = runTest {
         val repo = FakeRegexRepository()
         val vm = RegexViewModel(repo, FakeRegexGroupRepository())
-        vm.load(null, "p1", null) // 预设入口导入
+        vm.load("a1", null)
         val root = Json.parseToJsonElement(
             """
             {"regex_scripts": [
@@ -154,14 +129,13 @@ class RegexViewModelTest {
             """.trimIndent()
         )
         vm.onImport(root, "回退名")
-        assertEquals(2, repo.upserts.size, "一个文件多条脚本逐条 upsert")
+        assertEquals(2, repo.upserts.size)
         repo.upserts.forEach { s ->
-            assertEquals("p1", s.presetId, "导入归属三键被 copy 成当前 ownership")
-            assertNull(s.ownerAssistantId)
+            assertEquals("a1", s.ownerAssistantId)
             assertNull(s.groupId)
-            assertEquals(RegexScope.PRESET, s.scope, "作用域随入口覆写")
+            assertEquals(RegexScope.SCOPED, s.scope)
         }
-        assertEquals(listOf("脚本一", "脚本二"), repo.upserts.map { it.name }, "StRegexMapper 真实现解析 scriptName")
+        assertEquals(listOf("脚本一", "脚本二"), repo.upserts.map { it.name })
     }
 
     @Test
@@ -170,31 +144,31 @@ class RegexViewModelTest {
             groupFlow("g1").value = listOf(script("s1"), script("s2", disabled = true))
         }
         val vm = RegexViewModel(repo, FakeRegexGroupRepository())
-        subscribe(vm) // uiState 为 WhileSubscribed：不订阅 scripts 停空，取反早退
-        vm.load(null, null, "g1")
+        subscribe(vm)
+        vm.load(null, "g1")
         vm.onToggleDisabled("s1")
         val saved = repo.upserts.single()
         assertEquals("s1", saved.id)
-        assertTrue(saved.disabled, "启用脚本取反回写为禁用")
+        assertTrue(saved.disabled)
         vm.onToggleDisabled("s2")
-        assertFalse(repo.upserts[1].disabled, "已禁用的再取反恢复启用")
+        assertFalse(repo.upserts[1].disabled)
         vm.onToggleDisabled("ghost")
-        assertEquals(2, repo.upserts.size, "列表中不存在的 id 不产空 upsert")
+        assertEquals(2, repo.upserts.size)
     }
 
     @Test
     fun `入口切换换数据源旧流不再回流`() = runTest {
         val repo = FakeRegexRepository().apply {
-            presetFlow("p1").value = listOf(script("ps1"))
+            ownerFlow("a1").value = listOf(script("as1"))
             groupFlow("g1").value = listOf(script("gs1"), script("gs2"))
         }
         val vm = RegexViewModel(repo, FakeRegexGroupRepository())
         subscribe(vm)
-        vm.load(null, "p1", null)
-        assertEquals(listOf("ps1"), vm.uiState.value.scripts.map { it.id })
-        vm.load(null, null, "g1")
-        assertEquals(listOf("gs1", "gs2"), vm.uiState.value.scripts.map { it.id }, "flatMapLatest 切到组流")
-        repo.presetFlow("p1").value = listOf(script("ps1"), script("ps-late")) // 旧流迟发
-        assertEquals(listOf("gs1", "gs2"), vm.uiState.value.scripts.map { it.id }, "旧流已被 flatMapLatest 取消，迟发数据不得回流")
+        vm.load("a1", null)
+        assertEquals(listOf("as1"), vm.uiState.value.scripts.map { it.id })
+        vm.load(null, "g1")
+        assertEquals(listOf("gs1", "gs2"), vm.uiState.value.scripts.map { it.id })
+        repo.ownerFlow("a1").value = listOf(script("as1"), script("as-late"))
+        assertEquals(listOf("gs1", "gs2"), vm.uiState.value.scripts.map { it.id })
     }
 }

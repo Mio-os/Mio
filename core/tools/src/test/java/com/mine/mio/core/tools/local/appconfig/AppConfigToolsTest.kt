@@ -8,7 +8,6 @@ import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.core.model.RegexScope
 import com.mine.mio.core.model.TavernPreset
-import com.mine.mio.core.model.WorldBook
 import com.mine.mio.core.tools.local.FakeAssistantRepository
 import com.mine.mio.core.tools.local.FakeModelRepository
 import com.mine.mio.core.tools.local.FakeSessionRepository
@@ -78,13 +77,13 @@ class AppConfigToolsTest {
         val r = tool.invoke(
             buildJsonObject {
                 put("assistant_id", "a1")
-                put("world_book_enabled", false)
+                put("regex_enabled", false)
                 put("description", "d")
             },
             toolCall(),
         )
         assertTrue("仅影响之后新建的会话" in r.text, "绑定类须如实分档：${r.text}")
-        assertTrue("world_book_enabled" in r.text)
+        assertTrue("regex_enabled" in r.text)
     }
 
     // ---- assistant_create ----
@@ -155,33 +154,6 @@ class AppConfigToolsTest {
         )
         assertTrue(denied.isError && "结构性槽位" in denied.text, "marker 槽不可删：${denied.text}")
         assertEquals(2, presets.byId["p1"]!!.entries.size)
-    }
-
-    // ---- 世界书：条目级 RMW ----
-    @Test
-    fun `worldbook_entry_upsert 新建与更新都不动其它条目`() = runTest {
-        val books = FakeWorldBookRepository()
-        books.byId["b1"] = WorldBook(id = "b1", name = "书", entries = listOf(entry("e1", "旧条目", "旧正文")))
-        val tool = allAppConfigTools(appConfigTestDeps(books = books)).byName("worldbook_entry_upsert")
-
-        tool.invoke(buildJsonObject { put("book_id", "b1"); put("entry_id", "e1"); put("content", "新正文") }, toolCall())
-        assertEquals(1, books.byId["b1"]!!.entries.size, "更新不得新增条目")
-        assertEquals("新正文", books.byId["b1"]!!.entries.single().content)
-        assertEquals("旧条目", books.byId["b1"]!!.entries.single().title, "未给字段保留")
-
-        tool.invoke(buildJsonObject { put("book_id", "b1"); put("title", "加一条"); put("content", "c") }, toolCall())
-        assertEquals(2, books.byId["b1"]!!.entries.size)
-    }
-
-    @Test
-    fun `worldbook_delete 拒绝删除助手私有书`() = runTest {
-        val books = FakeWorldBookRepository()
-        books.byId["priv"] = WorldBook(id = "priv", name = "私有", ownerAssistantId = "a1")
-        val tool = allAppConfigTools(appConfigTestDeps(books = books)).byName("worldbook_delete")
-
-        val r = tool.invoke(buildJsonObject { put("book_id", "priv") }, toolCall())
-        assertTrue(r.isError && "私有世界书" in r.text, "与 UI 口径一致（无独立删除入口）：${r.text}")
-        assertTrue(books.byId.containsKey("priv"))
     }
 
     // ---- 正则：scope 由归属派生 ----

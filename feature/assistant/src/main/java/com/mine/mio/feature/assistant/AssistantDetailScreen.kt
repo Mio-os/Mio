@@ -47,7 +47,6 @@ fun AssistantDetailScreen(
     onSettingsClick: (Assistant) -> Unit = {},
     onTavernBindingClick: (Assistant) -> Unit = {},
     onCardClick: (Assistant) -> Unit = {},
-    onWorldBookClick: (String) -> Unit = {},
     onRegexClick: (String) -> Unit = {},
     onToolsClick: (String) -> Unit = {},
     onMemoryClick: (String) -> Unit = {},
@@ -64,7 +63,6 @@ fun AssistantDetailScreen(
         onSettingsClick = { _ -> a?.let(onSettingsClick) },
         onTavernBindingClick = { _ -> a?.let(onTavernBindingClick) },
         onCardClick = { _ -> a?.let(onCardClick) },
-        onWorldBookClick = onWorldBookClick,
         onRegexClick = onRegexClick,
         onToolsClick = onToolsClick,
         onMemoryClick = onMemoryClick,
@@ -80,7 +78,6 @@ private fun AssistantDetailContent(
     onSettingsClick: (String) -> Unit,
     onTavernBindingClick: (String) -> Unit,
     onCardClick: (String) -> Unit,
-    onWorldBookClick: (String) -> Unit,
     onRegexClick: (String) -> Unit,
     onToolsClick: (String) -> Unit,
     onMemoryClick: (String) -> Unit,
@@ -112,7 +109,6 @@ private fun AssistantDetailContent(
         PromptEngineeringGroup(
             id = id,
             onCardClick = onCardClick,
-            onWorldBookClick = onWorldBookClick,
             onRegexClick = onRegexClick,
         )
     }
@@ -202,12 +198,11 @@ private fun FeatureConfigGroup(
     }
 }
 
-// 提示工程组：角色卡 / 助手级世界书 / 助手级正则三入口（助手级系统提示已移除）。
+// 提示工程组：角色卡 / 助手级正则两入口（助手级系统提示已移除）。
 @Composable
 private fun PromptEngineeringGroup(
     id: String?,
     onCardClick: (String) -> Unit,
-    onWorldBookClick: (String) -> Unit,
     onRegexClick: (String) -> Unit,
 ) {
     CardGroup(title = { Text(stringResource(R.string.assistant_prompt_section)) }) {
@@ -216,12 +211,6 @@ private fun PromptEngineeringGroup(
             leadingContent = { DetailItemIcon(AppIcons.Assistant_CharacterCard) },
             headlineContent = { Text(stringResource(R.string.assistant_card_entry)) },
             supportingContent = { Text(stringResource(R.string.assistant_card_desc)) },
-        )
-        item(
-            onClick = id?.let { i -> { onWorldBookClick(i) } },
-            leadingContent = { DetailItemIcon(AppIcons.Settings_WorldBook) },
-            headlineContent = { Text(stringResource(R.string.assistant_worldbook)) },
-            supportingContent = { Text(stringResource(R.string.assistant_worldbook_desc)) },
         )
         item(
             onClick = id?.let { i -> { onRegexClick(i) } },
@@ -257,7 +246,6 @@ private fun AssistantDetailPreview() {
             onSettingsClick = {},
             onTavernBindingClick = {},
             onCardClick = {},
-            onWorldBookClick = {},
             onRegexClick = {},
             onToolsClick = {},
             onMemoryClick = {},

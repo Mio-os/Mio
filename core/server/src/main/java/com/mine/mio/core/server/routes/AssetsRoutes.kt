@@ -4,7 +4,6 @@ import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.TavernPreset
-import com.mine.mio.core.model.WorldBook
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerEventBus
 import com.mine.mio.core.server.api.BoolResponseDto
@@ -65,52 +64,13 @@ private fun Route.installPromptAssetRoutes(services: MioServerServices, eventBus
         }
     }
 
-    route("/worldbooks") {
-        get {
-            val repo = services.worldBooks ?: return@get call.respondNotImplemented("worldBooks")
-            val assistantId = call.request.queryParameters["assistantId"]
-            val list = if (assistantId.isNullOrBlank()) repo.globalWorldBooks.first() else repo.getPrivateForAssistant(assistantId)
-            call.respond(list)
-        }
-        post("/private/{assistantId}/ensure") {
-            val repo = services.worldBooks ?: return@post call.respondNotImplemented("worldBooks")
-            val aid = call.requirePathParam("assistantId") ?: return@post
-            val id = repo.ensurePrivateBook(aid)
-            eventBus.invalidate(InvalidateScopes.WORLDBOOKS, id)
-            call.respond(StringValueDto(id))
-        }
-        get("/{id}") {
-            val repo = services.worldBooks ?: return@get call.respondNotImplemented("worldBooks")
-            val id = call.requirePathParam("id") ?: return@get
-            val item = repo.getById(id) ?: return@get call.respondNotFound("WorldBook '$id' not found")
-            call.respond(item)
-        }
-        put("/{id}") {
-            val repo = services.worldBooks ?: return@put call.respondNotImplemented("worldBooks")
-            val id = call.requirePathParam("id") ?: return@put
-            val book = call.receive<WorldBook>().copy(id = id)
-            repo.upsert(book)
-            eventBus.invalidate(InvalidateScopes.WORLDBOOKS, id)
-            call.respond(book)
-        }
-        delete("/{id}") {
-            val repo = services.worldBooks ?: return@delete call.respondNotImplemented("worldBooks")
-            val id = call.requirePathParam("id") ?: return@delete
-            repo.delete(id)
-            eventBus.invalidate(InvalidateScopes.WORLDBOOKS, id)
-            call.respond(BoolResponseDto(true))
-        }
-    }
-
     route("/regex") {
         get {
             val repo = services.regexes ?: return@get call.respondNotImplemented("regexes")
             val owner = call.request.queryParameters["assistantId"]
-            val preset = call.request.queryParameters["presetId"]
             val group = call.request.queryParameters["groupId"]
             val list = when {
                 !owner.isNullOrBlank() -> repo.getPrivateForAssistant(owner)
-                !preset.isNullOrBlank() -> repo.getByPreset(preset)
                 !group.isNullOrBlank() -> repo.observeByGroup(group).first()
                 else -> repo.globalScripts.first()
             }

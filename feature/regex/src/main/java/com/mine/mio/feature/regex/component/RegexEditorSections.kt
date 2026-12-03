@@ -11,15 +11,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.EditorTextField
-import com.mine.mio.core.designsystem.component.PlainToggleRow
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.regex.R
 import com.mine.mio.feature.regex.RegexDetailUiState
 
-// 正则编辑器表单分段：基本信息 / 深度过滤 / 选项
-
-// 基本信息：名称 / 查找正则 / 替换为 / 修剪字符串
 @Composable
 internal fun BasicInfoSection(
     uiState: RegexDetailUiState,
@@ -59,7 +55,6 @@ internal fun BasicInfoSection(
     }
 }
 
-// 深度过滤：最小 / 最大深度并排（空串 = 不限）
 @Composable
 internal fun DepthSection(
     uiState: RegexDetailUiState,
@@ -88,43 +83,6 @@ internal fun DepthSection(
     }
 }
 
-// 选项四开关：透明裸开关行（无气泡），左文字右 Switch
-@Composable
-internal fun OptionsSection(
-    uiState: RegexDetailUiState,
-    onRunOnEditChange: (Boolean) -> Unit,
-    onMarkdownOnlyChange: (Boolean) -> Unit,
-    onPromptOnlyChange: (Boolean) -> Unit,
-    onSubstituteRegexChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-    ) {
-        PlainToggleRow(
-            label = stringResource(R.string.regex_option_run_on_edit),
-            checked = uiState.runOnEdit,
-            onCheckedChange = onRunOnEditChange,
-        )
-        PlainToggleRow(
-            label = stringResource(R.string.regex_option_markdown_only),
-            checked = uiState.markdownOnly,
-            onCheckedChange = onMarkdownOnlyChange,
-        )
-        PlainToggleRow(
-            label = stringResource(R.string.regex_option_prompt_only),
-            checked = uiState.promptOnly,
-            onCheckedChange = onPromptOnlyChange,
-        )
-        PlainToggleRow(
-            label = stringResource(R.string.regex_option_substitute_regex),
-            checked = uiState.substituteRegex,
-            onCheckedChange = onSubstituteRegexChange,
-        )
-    }
-}
-
 @Preview(showBackground = true)
 @Composable
 private fun RegexEditorSectionsPreview() {
@@ -138,12 +96,9 @@ private fun RegexEditorSectionsPreview() {
                 name = "去思维链",
                 findRegex = "<think>.*?</think>",
                 minDepthText = "2",
-                runOnEdit = true,
-                substituteRegex = true,
             )
             BasicInfoSection(uiState, {}, {}, {}, {})
             DepthSection(uiState, {}, {})
-            OptionsSection(uiState, {}, {}, {}, {})
         }
     }
 }

@@ -43,7 +43,6 @@ internal fun computeDepthBoundaries(scripts: List<RegexScript>): IntArray {
     val points = HashSet<Int>()
     for (s in scripts) {
         if (s.disabled) continue
-        if (s.promptOnly && !s.markdownOnly) continue
         val min = s.minDepth
         if (min != null && min > 0) points += min
         val max = s.maxDepth

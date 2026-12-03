@@ -30,7 +30,6 @@ import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.repository.VideoProfileRepository
 import com.mine.mio.core.domain.repository.VoiceProfilesRepository
 import com.mine.mio.core.domain.repository.WebSearchSettingsRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.database.dao.MessagePartDao
@@ -76,7 +75,6 @@ import com.mine.mio.core.repository.UsageLedgerRecorder
 import com.mine.mio.core.repository.UsageStatsRepositoryImpl
 import com.mine.mio.core.repository.VoiceProfilesRepositoryImpl
 import com.mine.mio.core.repository.WebSearchSettingsRepositoryImpl
-import com.mine.mio.core.repository.WorldBookRepositoryImpl
 import com.mine.mio.core.repository.daylight.CoarseLocationSource
 import com.mine.mio.core.repository.daylight.DaylightCacheStore
 import com.mine.mio.core.repository.daylight.DaylightRepositoryImpl
@@ -322,9 +320,6 @@ fun repositoryCoreModule(
     single { PresetRepositoryImpl(get(), get()) }
     single<PresetRepository>(named("local_backend")) { get<PresetRepositoryImpl>() }
     single<PresetRepository> { get<PresetRepositoryImpl>() }
-    single { WorldBookRepositoryImpl(get(), get()) }
-    single<WorldBookRepository>(named("local_backend")) { get<WorldBookRepositoryImpl>() }
-    single<WorldBookRepository> { get<WorldBookRepositoryImpl>() }
     single { RegexRepositoryImpl(get(), get()) }
     single<RegexRepository>(named("local_backend")) { get<RegexRepositoryImpl>() }
     single<RegexRepository> { get<RegexRepositoryImpl>() }

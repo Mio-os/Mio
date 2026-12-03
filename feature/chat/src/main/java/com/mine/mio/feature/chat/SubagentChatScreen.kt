@@ -16,7 +16,6 @@ import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.AutomationRepository
-import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.model.ChatSession
@@ -43,7 +42,6 @@ fun SubagentChatScreen(
 ) {
     val sessions: SessionRepository = koinInject()
     val assistantRepo: AssistantRepository = koinInject()
-    val presetRepo: PresetRepository = koinInject()
     val regexRepo: RegexRepository = koinInject()
     val globalSelection: ChatSelection = koinInject()
     val factories: ChatScopedHostFactory = koinInject()
@@ -97,7 +95,7 @@ fun SubagentChatScreen(
         ChatViewModel(host, speech = lazyOf(speech), profiles = voiceProfiles)
     }
     val displayScripts = remember(activeSelection) {
-        ChatDisplayScripts(activeSelection, assistantRepo, presetRepo, regexRepo, sessions)
+        ChatDisplayScripts(activeSelection, assistantRepo, regexRepo, sessions)
     }
 
     ChatScreen(

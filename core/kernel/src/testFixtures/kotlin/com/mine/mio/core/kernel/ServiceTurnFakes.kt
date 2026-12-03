@@ -11,7 +11,6 @@ import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.repository.ToolDescriptionRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
@@ -31,7 +30,6 @@ import com.mine.mio.core.model.ChatStreamRequest
 import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.GenerationStats
-import com.mine.mio.core.model.WorldBook
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -218,22 +216,10 @@ class FakePresets(
     override suspend fun delete(id: String): Unit = error("unused")
 }
 
-class FakeWorldBooks : WorldBookRepository {
-    override val globalWorldBooks: Flow<List<WorldBook>> get() = error("unused")
-    override suspend fun ensurePrivateBook(assistantId: String): String = error("unused")
-    override suspend fun getById(id: String): WorldBook? = error("unused")
-    override suspend fun getByIds(ids: List<String>): List<WorldBook> = emptyList()
-    override suspend fun getPrivateForAssistant(assistantId: String): List<WorldBook> = emptyList()
-    override suspend fun upsert(worldBook: WorldBook): Unit = error("unused")
-    override suspend fun delete(id: String): Unit = error("unused")
-}
-
 class FakeRegexes : RegexRepository {
     override val globalScripts: Flow<List<RegexScript>> get() = error("unused")
     override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> = error("unused")
-    override fun observeByPreset(presetId: String): Flow<List<RegexScript>> = error("unused")
     override fun observeByGroup(groupId: String): Flow<List<RegexScript>> = error("unused")
-    override suspend fun getByPreset(presetId: String): List<RegexScript> = emptyList()
     override suspend fun getById(id: String): RegexScript? = error("unused")
     override suspend fun getByIds(ids: List<String>): List<RegexScript> = emptyList()
     override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> = emptyList()

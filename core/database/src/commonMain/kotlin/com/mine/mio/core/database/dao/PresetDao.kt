@@ -11,8 +11,7 @@ import kotlinx.coroutines.flow.Flow
 // 预设 DAO：头表 presets + 明细表 preset_entries 聚合读写；replacePreset 事务内重建明细。
 @Dao
 interface PresetDao {
-    @Query("""SELECT EXISTS(SELECT 1 FROM agent_config WHERE instr(overrides_json,:id)>0 OR instr(baseline_json,:id)>0)
-        OR EXISTS(SELECT 1 FROM regex_scripts WHERE preset_id=:id)""")
+    @Query("SELECT EXISTS(SELECT 1 FROM agent_config WHERE instr(overrides_json,:id)>0 OR instr(baseline_json,:id)>0)")
     suspend fun hasStoredBinding(id: String): Boolean
 
     @Query("SELECT * FROM presets ORDER BY created_at ASC")

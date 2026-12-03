@@ -3,11 +3,9 @@ package com.mine.mio.navigation
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexGroupRepository
 import com.mine.mio.core.domain.repository.RegexRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.TavernPreset
-import com.mine.mio.core.model.WorldBook
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -35,11 +33,7 @@ internal class FakeRegexRepository : RegexRepository {
 
     override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> = flowOf(emptyList())
 
-    override fun observeByPreset(presetId: String): Flow<List<RegexScript>> = flowOf(emptyList())
-
     override fun observeByGroup(groupId: String): Flow<List<RegexScript>> = flowOf(emptyList())
-
-    override suspend fun getByPreset(presetId: String): List<RegexScript> = emptyList()
 
     override suspend fun getById(id: String): RegexScript? = null
 
@@ -48,26 +42,6 @@ internal class FakeRegexRepository : RegexRepository {
     override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> = emptyList()
 
     override suspend fun upsert(script: RegexScript) = Unit
-
-    override suspend fun delete(id: String) = Unit
-}
-
-internal class FakeWorldBookRepository(
-    seed: List<WorldBook> = emptyList(),
-) : WorldBookRepository {
-
-    override val globalWorldBooks = MutableStateFlow(seed)
-
-    override suspend fun ensurePrivateBook(assistantId: String): String = ""
-
-    override suspend fun getById(id: String): WorldBook? =
-        globalWorldBooks.value.firstOrNull { it.id == id }
-
-    override suspend fun getByIds(ids: List<String>): List<WorldBook> = emptyList()
-
-    override suspend fun getPrivateForAssistant(assistantId: String): List<WorldBook> = emptyList()
-
-    override suspend fun upsert(worldBook: WorldBook) = Unit
 
     override suspend fun delete(id: String) = Unit
 }

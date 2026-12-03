@@ -20,8 +20,6 @@ import com.mine.mio.core.database.entity.RegexScriptEntity
 import com.mine.mio.core.database.entity.ServerSettingEntity
 import com.mine.mio.core.database.entity.SessionEntity
 import com.mine.mio.core.database.entity.SessionPermissionEntity
-import com.mine.mio.core.database.entity.WorldBookEntity
-import com.mine.mio.core.database.entity.WorldBookEntryEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
@@ -121,24 +119,6 @@ class DaoCrudTest {
     }
 
     @Test
-    fun `worldbook 整包替换清掉旧条目`() = runBlocking {
-        db.worldBookDao().replaceWorldBook(
-            WorldBookEntity(id = "w1", name = "书"),
-            listOf(
-                WorldBookEntryEntity(worldBookId = "w1", entryId = "e1", content = "a"),
-                WorldBookEntryEntity(worldBookId = "w1", entryId = "e2", content = "b"),
-            ),
-        )
-        assertEquals(2, db.worldBookDao().getEntries("w1").size)
-
-        db.worldBookDao().replaceWorldBook(
-            WorldBookEntity(id = "w1", name = "书"),
-            listOf(WorldBookEntryEntity(worldBookId = "w1", entryId = "e3", content = "c")),
-        )
-        assertEquals(listOf("e3"), db.worldBookDao().getEntries("w1").map { it.entryId })
-    }
-
-    @Test
     fun `regex 按组计数与按组删脚本`() = runBlocking {
         db.regexGroupDao().upsert(RegexGroupEntity(id = "g1", name = "组"))
         db.regexScriptDao().upsert(
@@ -158,7 +138,7 @@ class DaoCrudTest {
     fun schemaHasOnlyTheExpectedBusinessTables() = runBlocking {
         val expected = setOf(
             "provider", "model", "assistant", "session", "agent_config", "message", "message_part", "mcp_server",
-            "presets", "preset_entries", "world_books", "world_book_entries", "regex_scripts", "regex_groups",
+            "presets", "preset_entries", "regex_scripts", "regex_groups",
             "automation_tasks", "automation_round_cursors", "run_terminal",
             "video_task", "session_permission", "media_profile", "server_setting",
         )
@@ -187,14 +167,11 @@ class DaoCrudTest {
         db.regexScriptDao().upsert(RegexScriptEntity("two", "二", "shared", 2, findRegex = "2"))
         db.regexScriptDao().upsert(RegexScriptEntity("one", "一", "shared", 1, findRegex = "1"))
         db.presetDao().upsert(PresetEntity("preset", "预设", squashSystemMessages = true))
-        db.regexScriptDao().upsert(RegexScriptEntity("owned", "内置", null, findRegex = "x", presetId = "preset"))
-        assertEquals(listOf("owned"), db.regexScriptDao().getByPreset("preset").map { it.id })
         assertEquals(true, db.presetDao().getById("preset")?.squashSystemMessages)
         db.regexScriptDao().upsert(RegexScriptEntity("secret", "私有", "private", 0, findRegex = "secret"))
         assertEquals(listOf("one", "two"), db.regexScriptDao().getByGroups(listOf("shared", "private"), "other").map { it.id })
         assertEquals(listOf("secret", "one", "two"), db.regexScriptDao().getByGroups(listOf("shared", "private"), "a1").map { it.id })
         db.presetDao().deleteById("preset")
-        assertNull(db.regexScriptDao().getById("owned"))
         assertNotNull(db.regexScriptDao().getById("secret"))
         assertNotNull(db.regexScriptDao().getById("one"))
         db.assistantDao().delete(assistant("a1"))

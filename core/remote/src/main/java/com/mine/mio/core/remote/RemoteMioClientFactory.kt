@@ -14,7 +14,6 @@ import com.mine.mio.core.model.StartupSnapshot
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.VoiceProfile
 import com.mine.mio.core.model.WorkEnv
-import com.mine.mio.core.model.WorldBook
 import com.mine.mio.core.model.generation.AdvancedImageProfile
 import com.mine.mio.core.model.generation.VideoProfile
 import com.mine.mio.core.server.api.ServerNodeProfile
@@ -55,7 +54,6 @@ internal object RemoteMioClientFactory {
             client.chat.sessions.observeMainSessions(),
             client.chat.config.observeGlobal(),
             client.assets.presets.presets,
-            client.assets.worldBooks.globalWorldBooks,
             client.assets.regexGroups.groupsWithCount,
             client.assets.workEnvs.workEnvs,
             client.assets.knowledgeBases.knowledgeBases,
@@ -144,10 +142,6 @@ internal object RemoteMioClientFactory {
             http, stream,
             diskSlot = snapshotStore?.metadataSlot("presets", ListSerializer(TavernPreset.serializer())),
         )
-        val worldBooks = RemoteWorldBookRepository(
-            http, stream,
-            diskSlot = snapshotStore?.metadataSlot("worldbooks", ListSerializer(WorldBook.serializer())),
-        )
         val regexes = RemoteRegexRepository(http, stream, flowRegistry)
         val regexGroups = RemoteRegexGroupRepository(
             http, stream,
@@ -223,7 +217,6 @@ internal object RemoteMioClientFactory {
                 knowledgeIndex = RemoteKnowledgeIndexRepository(http, stream, flowRegistry),
                 memory = RemoteMemoryRepository(http, stream, flowRegistry),
                 presets = presets,
-                worldBooks = worldBooks,
                 regexes = regexes,
                 regexGroups = regexGroups,
                 skills = RemoteSkillRepository(http),

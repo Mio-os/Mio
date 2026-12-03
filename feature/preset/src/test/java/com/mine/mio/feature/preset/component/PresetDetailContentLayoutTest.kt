@@ -38,7 +38,6 @@ class PresetDetailContentLayoutTest {
                     onBack = {},
                     onNameChange = {},
                     onEntryClick = {},
-                    onNavigateToRegexList = {},
                     onCreateEntry = {},
                     onToggleEntry = { _, _ -> },
                     onMountEntry = {},
@@ -92,7 +91,6 @@ class PresetDetailContentLayoutTest {
                     onBack = {},
                     onNameChange = {},
                     onEntryClick = {},
-                    onNavigateToRegexList = {},
                     onCreateEntry = {
                         val next = PresetEntry(
                             entryIndex = state.entries.size,
@@ -140,7 +138,6 @@ class PresetDetailContentLayoutTest {
                     onBack = {},
                     onNameChange = {},
                     onEntryClick = {},
-                    onNavigateToRegexList = {},
                     onCreateEntry = {
                         val next = PresetEntry(
                             entryIndex = state.entries.size,

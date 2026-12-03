@@ -34,7 +34,7 @@ class AssistantListTool(private val deps: AppConfigDeps) : Tool {
 
     override val definition = ToolDefinition(
         name = "assistant_list",
-        description = "列出助手索引：id、名称、模型、绑定预设、私有世界书条目数和引用计数。",
+        description = "列出助手索引：id、名称、模型、绑定预设和显示正则组引用计数。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -61,11 +61,9 @@ class AssistantListTool(private val deps: AppConfigDeps) : Tool {
         if (all.isEmpty()) return ToolResultContent("当前还没有助手。")
         val shown = all.take(limit)
         val lines = shown.map { a ->
-            val priv = deps.worldBooks.getPrivateForAssistant(a.id).firstOrNull()
             "· ${a.id}｜${a.name}｜模型=${a.modelId.ifBlank { "未绑定" }}" +
                 "｜预设=${a.presetId.ifBlank { "内置默认" }}" +
-                "｜私有书=${priv?.entries?.size ?: 0} 条" +
-                "｜引用书=${a.worldBookGroupIds.size} 正则=${a.regexGroupIds.size}" +
+                "｜正则=${a.regexGroupIds.size}" +
                 if (a.id == DEFAULT_ASSISTANT_ID) "｜默认助手(不可删)" else ""
         }
         val more = if (all.size > shown.size) "\n（共 ${all.size} 个，仅列前 ${shown.size} 个）" else ""
@@ -228,12 +226,6 @@ class AssistantUpdateTool(private val deps: AppConfigDeps) : Tool {
         }
         if ("preset_id" in changed && patched.presetId.isNotBlank() && deps.presets.getById(patched.presetId) == null) {
             return "预设不存在（${patched.presetId}）；留空 \"\" = 走内置默认。"
-        }
-        if ("world_book_group_ids" in changed) {
-            val found = deps.worldBooks.getByIds(patched.worldBookGroupIds)
-                .filter { it.ownerAssistantId == null || it.ownerAssistantId == patched.id }.map { it.id }.toSet()
-            val missing = patched.worldBookGroupIds.filterNot { it in found }
-            if (missing.isNotEmpty()) return "世界书不存在：${missing.joinToString(", ")}。"
         }
         if ("regex_group_ids" in changed) {
             val found = patched.regexGroupIds.mapNotNull { deps.regexGroups.getById(it) }

@@ -37,7 +37,6 @@ class CardGoldenTest {
         val parsed = CharacterCardJsonParser.parse(c.str("fileName"), bytes)
         val expect = c["expect"]!!.jsonObject
         assertFields(id, expect["fields"]!!.jsonObject, parsed.fields)
-        assertBook(id, expect["book"], parsed.book)
         assertScripts(id, expect["scripts"]!!.jsonArray, parsed.regexScripts)
     }
 
@@ -51,41 +50,10 @@ class CardGoldenTest {
         assertEquals(e.strList("alternateGreetings"), f.alternateGreetings, "$id alternateGreetings")
     }
 
-    private fun assertBook(id: String, e: kotlinx.serialization.json.JsonElement?, actual: ImportedBook?) {
-        if (e == null || e is JsonNull) {
-            assertNull(actual, "$id book 应为 null")
-            return
-        }
-        e as JsonObject
-        val book = actual ?: error("$id book 缺失")
-        assertEquals(e.str("name"), book.name, "$id book.name")
-        val entries = e["entries"]!!.jsonArray
-        assertEquals(entries.size, book.entries.size, "$id book.entries.size")
-        entries.forEachIndexed { i, el ->
-            val x = el.jsonObject
-            val a = book.entries[i]
-            assertEquals(x.str("entryId"), a.entryId, "$id e$i entryId")
-            assertEquals(x.str("title"), a.title, "$id e$i title")
-            assertEquals(x.strList("keys"), a.keys, "$id e$i keys")
-            assertEquals(x.strList("keysecondary"), a.keysecondary, "$id e$i keysecondary")
-            assertEquals(x.str("content"), a.content, "$id e$i content")
-            assertEquals(x.bool("enabled"), a.enabled, "$id e$i enabled")
-            assertEquals(x.bool("constant"), a.constant, "$id e$i constant")
-            assertEquals(x.bool("selective"), a.selective, "$id e$i selective")
-            assertEquals(x.int("selectiveLogic"), a.selectiveLogic, "$id e$i selectiveLogic")
-            assertEquals(x.int("position"), a.position.code, "$id e$i position")
-            assertEquals(x.int("depth"), a.depth, "$id e$i depth")
-            assertEquals(x.int("role"), a.role, "$id e$i role")
-            assertEquals(x.int("sortOrder"), a.sortOrder, "$id e$i sortOrder")
-            assertEquals(x.int("probability"), a.probability, "$id e$i probability")
-            assertEquals(x.bool("useProbability"), a.useProbability, "$id e$i useProbability")
-        }
-    }
-
     private fun assertScripts(id: String, e: JsonArray, actual: List<com.mine.mio.core.model.RegexScript>) {
-        assertEquals(e.size, actual.size, "$id scripts.size")
-        e.forEachIndexed { i, el ->
-            val x = el.jsonObject
+        val displayExpected = e.map { it.jsonObject }.filterNot { it.bool("promptOnly") && !it.bool("markdownOnly") }
+        assertEquals(displayExpected.size, actual.size, "$id scripts.size")
+        displayExpected.forEachIndexed { i, x ->
             val a = actual[i]
             assertEquals(x.str("id"), a.id, "$id s$i id")
             assertEquals(x.str("name"), a.name, "$id s$i name")
@@ -93,18 +61,14 @@ class CardGoldenTest {
             assertEquals(x.str("replaceString"), a.replaceString, "$id s$i replaceString")
             assertEquals(x.strList("trimStrings"), a.trimStrings, "$id s$i trimStrings")
             assertEquals(
-                x["placement"]!!.jsonArray.map { it.jsonPrimitive.int },
+                x["placement"]!!.jsonArray.map { it.jsonPrimitive.int }
+                    .mapNotNull { com.mine.mio.core.model.RegexPlacement.fromCode(it)?.code },
                 a.placement.map { it.code }, "$id s$i placement")
             assertEquals(x.bool("disabled"), a.disabled, "$id s$i disabled")
-            assertEquals(x.bool("markdownOnly"), a.markdownOnly, "$id s$i markdownOnly")
-            assertEquals(x.bool("promptOnly"), a.promptOnly, "$id s$i promptOnly")
-            assertEquals(x.bool("runOnEdit"), a.runOnEdit, "$id s$i runOnEdit")
-            assertEquals(x.bool("substituteRegex"), a.substituteRegex, "$id s$i substituteRegex")
             assertEquals(x.intOrNull("minDepth"), a.minDepth, "$id s$i minDepth")
             assertEquals(x.intOrNull("maxDepth"), a.maxDepth, "$id s$i maxDepth")
             assertEquals(com.mine.mio.core.model.RegexScope.SCOPED, a.scope, "$id s$i scope")
             assertNull(a.ownerAssistantId, "$id s$i owner（parse 期未赋值）")
-            assertNull(a.presetId, "$id s$i presetId")
         }
     }
 

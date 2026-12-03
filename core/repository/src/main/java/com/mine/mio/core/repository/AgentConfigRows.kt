@@ -81,7 +81,6 @@ internal fun AgentConfigEntity.withOverrides(overrides: AgentConfigOverrides, no
 
 private fun SessionConfig.storageFields(): JsonObject = JsonObject(
     configJson.encodeToJsonElement(copy(
-        worldBookGroupIds = worldBookGroupIds.distinct(),
         regexGroupIds = regexGroupIds.distinct(),
     )).jsonObject - setOf(SessionConfig::workspaceCwd.name, SessionConfig::workspaceBindingId.name),
 )

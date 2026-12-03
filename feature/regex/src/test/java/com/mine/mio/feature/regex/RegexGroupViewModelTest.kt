@@ -57,9 +57,7 @@ class RegexGroupViewModelTest {
         val upserts = mutableListOf<RegexScript>()
         fun groupFlow(id: String) = groupFlows.getOrPut(id) { MutableStateFlow(emptyList<RegexScript>()) }
         override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> = MutableStateFlow(emptyList<RegexScript>())
-        override fun observeByPreset(presetId: String): Flow<List<RegexScript>> = MutableStateFlow(emptyList<RegexScript>())
         override fun observeByGroup(groupId: String): Flow<List<RegexScript>> = groupFlow(groupId)
-        override suspend fun getByPreset(presetId: String): List<RegexScript> = TODO()
         override suspend fun getById(id: String): RegexScript? = TODO()
         override suspend fun getByIds(ids: List<String>): List<RegexScript> = TODO()
         override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> = TODO()

@@ -13,12 +13,10 @@ import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
-import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.UserProfileRepository
 import com.mine.mio.core.domain.repository.SkillRepository
 import com.mine.mio.core.domain.repository.ToolDescriptionRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.domain.tool.MEMORY_TOOL_ID
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCallContext
@@ -122,22 +120,8 @@ class MemoryExtractionTurnHookTest {
         val memoryRepo = object : MemoryRepository by unused() {
             override suspend fun getFiles(scope: com.mine.mio.core.model.MemoryScope) = emptyList<com.mine.mio.core.model.MemoryFile>()
         }
-        val worldBookRepo = object : WorldBookRepository by unused() {
-            override val globalWorldBooks = flowOf(emptyList<com.mine.mio.core.model.WorldBook>())
-            override suspend fun getByIds(ids: List<String>) = emptyList<com.mine.mio.core.model.WorldBook>()
-            override suspend fun getPrivateForAssistant(assistantId: String) = emptyList<com.mine.mio.core.model.WorldBook>()
-        }
-        val regexRepo = object : RegexRepository by unused() {
-            override val globalScripts = flowOf(emptyList<com.mine.mio.core.model.RegexScript>())
-            override suspend fun getByPreset(presetId: String) = emptyList<com.mine.mio.core.model.RegexScript>()
-            override suspend fun getByIds(ids: List<String>) = emptyList<com.mine.mio.core.model.RegexScript>()
-            override suspend fun getPrivateForAssistant(assistantId: String) = emptyList<com.mine.mio.core.model.RegexScript>()
-            override suspend fun getByGroups(groupIds: List<String>, assistantId: String?) = emptyList<com.mine.mio.core.model.RegexScript>()
-        }
         val assembler = ChatPromptAssembler(
             presetRepo = presetRepo,
-            worldBookRepo = worldBookRepo,
-            regexRepo = regexRepo,
             settingsRepo = settingsRepo,
             modelRepo = modelRepo,
             memoryRepo = memoryRepo,

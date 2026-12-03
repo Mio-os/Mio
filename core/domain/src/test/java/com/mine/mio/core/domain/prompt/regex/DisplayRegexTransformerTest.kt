@@ -19,8 +19,6 @@ class DisplayRegexTransformerTest {
         replace: String = "",
         trim: List<String> = emptyList(),
         placement: List<RegexPlacement> = emptyList(),
-        markdownOnly: Boolean = false,
-        promptOnly: Boolean = false,
         minDepth: Int? = null,
         maxDepth: Int? = null,
         disabled: Boolean = false,
@@ -28,11 +26,9 @@ class DisplayRegexTransformerTest {
         id = name, name = name, findRegex = find, replaceString = replace,
         trimStrings = trim,
         placement = placement, disabled = disabled, scope = RegexScope.GLOBAL,
-        markdownOnly = markdownOnly, promptOnly = promptOnly,
         minDepth = minDepth, maxDepth = maxDepth,
     )
 
-    // 聊天双位（多数用例的生效位）。
     private val bothChat = listOf(RegexPlacement.USER_INPUT, RegexPlacement.AI_OUTPUT)
 
     private fun transform(
@@ -46,22 +42,7 @@ class DisplayRegexTransformerTest {
     private fun singleText(parts: List<ChatMessagePart>) =
         (parts.single() as ChatMessagePart.Text).content
 
-    // ── ephemerality 四象限（显示语境，ST engine.js:348-354 + 方案 B 默认脚本显示期补跑）──
-
-    @Test
-    fun `all quadrants except pure promptOnly transform`() {
-        val parts = listOf<ChatMessagePart>(ChatMessagePart.Text("描述"))
-        fun run(md: Boolean, po: Boolean) = singleText(transform(
-            parts = parts,
-            scripts = listOf(script(find = "描述", replace = "皮肤", placement = bothChat, markdownOnly = md, promptOnly = po)),
-        ))
-        assertEquals("皮肤", run(md = false, po = false)) // 默认：ST 落库期改写，本 App 显示期补跑（净可见一致）
-        assertEquals("皮肤", run(md = true, po = false))  // markdownOnly：ST 渲染分支 1 照跑
-        assertEquals("描述", run(md = false, po = true))  // promptOnly：纯 prompt 修饰，显示免疫
-        assertEquals("皮肤", run(md = true, po = true))   // 两者皆真：双通道照跑（八股抹除形态）
-    }
-
-    // ── 位置路由（ST script.js:1786-1800）──
+    // ── 位置路由 ──
 
     @Test
     fun `text routes by role and thinking routes to reasoning`() {
@@ -73,7 +54,7 @@ class DisplayRegexTransformerTest {
 
         val asUser = transform(role = ChatRole.User, parts = parts, scripts = scripts)
         assertEquals("U", (asUser[0] as ChatMessagePart.Text).content)
-        assertEquals("R", (asUser[1] as ChatMessagePart.Thinking).content) // isReasoning 判定先于 isUser
+        assertEquals("R", (asUser[1] as ChatMessagePart.Thinking).content)
 
         val asAssistant = transform(role = ChatRole.Assistant, parts = parts, scripts = scripts)
         assertEquals("A", (asAssistant[0] as ChatMessagePart.Text).content)
@@ -81,10 +62,9 @@ class DisplayRegexTransformerTest {
     }
 
     @Test
-    fun `worldInfo and slash placements never run on chat display`() {
-        val wi = script(find = "X", replace = "W", placement = listOf(RegexPlacement.WORLD_INFO))
-        val slash = script(find = "X", replace = "S", placement = listOf(RegexPlacement.SLASH))
-        val out = transform(parts = listOf(ChatMessagePart.Text("X")), scripts = listOf(wi, slash))
+    fun `empty placement never runs on chat display`() {
+        val empty = script(find = "X", replace = "W", placement = emptyList())
+        val out = transform(parts = listOf(ChatMessagePart.Text("X")), scripts = listOf(empty))
         assertEquals("X", singleText(out))
     }
 
@@ -155,7 +135,7 @@ class DisplayRegexTransformerTest {
 
     @Test
     fun `global flag and named group flow through display channel`() {
-        val g = script(find = "/突然|忽然/g", replace = "", placement = bothChat, markdownOnly = true)
+        val g = script(find = "/突然|忽然/g", replace = "", placement = bothChat)
         assertEquals(
             "他停步，回头",
             singleText(transform(parts = listOf(ChatMessagePart.Text("他突然停步，忽然回头")), scripts = listOf(g))),

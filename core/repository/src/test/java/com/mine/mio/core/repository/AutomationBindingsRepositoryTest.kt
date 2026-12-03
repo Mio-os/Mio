@@ -120,7 +120,7 @@ class AutomationBindingsRepositoryTest {
         assertEquals(AutomationCreateResult.CREATED, db.repo.createWithBindings(task, overrides))
         assertTrue(db.sessions.isEmpty())
 
-        db.configs["ASSISTANT" to "a1"] = db.assistantRow("new-kb", "new-book")
+        db.configs["ASSISTANT" to "a1"] = db.assistantRow("new-kb", "new-rx")
         val saved = db.repo.getById(task.id)!!
         val runtime = AgentConfigResolver.forAutomation(saved)
         assertEquals(saved, db.repo.tasks.first().single())
@@ -128,8 +128,8 @@ class AutomationBindingsRepositoryTest {
         assertEquals("preset", runtime.values.presetId)
         assertEquals("assistant-model", runtime.values.chatModelId)
         assertEquals("kb", runtime.values.knowledgeBaseId)
-        assertEquals(db.assistant, runtime.sources["worldBookGroupIds"])
-        assertEquals(listOf("new-book"), runtime.values.worldBookGroupIds)
+        assertEquals(db.assistant, runtime.sources["regexGroupIds"])
+        assertEquals(listOf("new-rx"), runtime.values.regexGroupIds)
         assertEquals("global-workspace", runtime.values.workenvId)
 
         db.repo.updateBinding(task.id, SessionConfig::knowledgeBaseId, null)
@@ -163,7 +163,7 @@ class AutomationBindingsRepositoryTest {
         for (candidate in listOf(task, builtin)) {
             assertEquals(AutomationCreateResult.CREATED, db.repo.createWithBindings(candidate, AgentConfigOverrides()))
             db.configs["AUTOMATION" to candidate.id] = AgentConfigEntity("AUTOMATION", candidate.id,
-                overridesJson = """{"presetId":null,"workenvId":"","worldBookGroupIds":[],"localTools":[]}""")
+                overridesJson = """{"presetId":null,"workenvId":"","regexGroupIds":[],"localTools":[]}""")
             val saved = db.repo.getById(candidate.id)!!
             assertEquals(candidate.action, saved.action)
             assertEquals(setOf("localTools"), saved.bindingOverrides.fields.keys)

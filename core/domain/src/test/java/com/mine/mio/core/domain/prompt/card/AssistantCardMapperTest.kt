@@ -37,8 +37,6 @@ class AssistantCardMapperTest {
         modelId = "m1",
         background = "/bg.png",
         presetId = "p1",
-        worldBookEnabled = false,
-        worldBookGroupIds = listOf("w1"),
     )
 
     @Test
@@ -73,8 +71,6 @@ class AssistantCardMapperTest {
         assertEquals("/sdcard/a.png", a.avatar)
         assertEquals("/bg.png", a.background)
         assertEquals("p1", a.presetId)
-        assertEquals(false, a.worldBookEnabled)
-        assertEquals(listOf("w1"), a.worldBookGroupIds)
     }
 
     @Test

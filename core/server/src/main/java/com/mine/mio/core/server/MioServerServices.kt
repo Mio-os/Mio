@@ -49,7 +49,6 @@ import com.mine.mio.core.domain.repository.WebSearchRepository
 import com.mine.mio.core.domain.repository.WebSearchSettingsRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.domain.session.AgentCommands
 import com.mine.mio.core.domain.session.AgentInteractions
 import com.mine.mio.core.domain.session.AgentPresentation
@@ -95,7 +94,6 @@ data class MioServerServices(
     val knowledgeIndex: KnowledgeIndexRepository? = null,
     val memory: MemoryRepository? = null,
     val presets: PresetRepository? = null,
-    val worldBooks: WorldBookRepository? = null,
     val regexes: RegexRepository? = null,
     val regexGroups: RegexGroupRepository? = null,
     val skills: SkillRepository? = null,

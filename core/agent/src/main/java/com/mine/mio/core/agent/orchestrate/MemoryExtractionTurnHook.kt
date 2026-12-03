@@ -152,7 +152,6 @@ class MemoryExtractionTurnHook(
         val extractConfig = AgentConfigResolver.forDelegation(config, modelId).copy(
             presetId = presetId,
             localTools = listOf(MEMORY_TOOL_ID),
-            worldBookEnabled = false,
             regexEnabled = false,
         )
         val batchId = UUID.randomUUID().toString()

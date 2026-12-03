@@ -18,48 +18,35 @@ import com.mine.mio.core.model.RegexPlacement
 import com.mine.mio.core.model.RegexScript
 import com.mine.mio.feature.regex.R
 
-// 五个生效位置固定展示顺序（对齐 ST placement 码序）
 private val PlacementOrder = listOf(
     RegexPlacement.USER_INPUT,
     RegexPlacement.AI_OUTPUT,
-    RegexPlacement.SLASH,
-    RegexPlacement.WORLD_INFO,
     RegexPlacement.REASONING,
 )
 
-// 生效位置 → 文案资源（列表摘要与 chips 共用）
 internal fun placementLabelRes(placement: RegexPlacement): Int = when (placement) {
     RegexPlacement.USER_INPUT -> R.string.regex_placement_user_input
     RegexPlacement.AI_OUTPUT -> R.string.regex_placement_ai_output
-    RegexPlacement.SLASH -> R.string.regex_placement_slash
-    RegexPlacement.WORLD_INFO -> R.string.regex_placement_world_info
     RegexPlacement.REASONING -> R.string.regex_placement_reasoning
 }
 
-// 列表卡摘要：启停 · 生效位置 · 宏替换（仅 substituteRegex 时追加）
 @Composable
 internal fun regexSummary(script: RegexScript): String {
     val state = stringResource(
-        if (script.disabled) R.string.regex_state_disabled else R.string.regex_state_enabled
+        if (script.disabled) R.string.regex_state_disabled else R.string.regex_state_enabled,
     )
     val placements = if (script.placement.isEmpty()) {
         stringResource(R.string.regex_summary_no_placement)
     } else {
-        // stringResource 不能在非 @Composable lambda 里调用：先收集再拼接
         val labels = ArrayList<String>(script.placement.size)
         for (placement in script.placement) {
             labels += stringResource(placementLabelRes(placement))
         }
         labels.joinToString("/")
     }
-    return if (script.substituteRegex) {
-        "$state · $placements · ${stringResource(R.string.regex_summary_macro)}"
-    } else {
-        "$state · $placements"
-    }
+    return "$state · $placements"
 }
 
-// 影响范围多选 chips：两枚一行等宽（落单补占位），点选切换
 @Composable
 internal fun PlacementChipGrid(
     selected: Set<RegexPlacement>,

@@ -127,9 +127,21 @@ internal object PluginHookExtraCoders {
         put("assistantName", ctx.assistant.name)
         put("modelWireId", ctx.modelWireId)
         put("userInputText", ctx.userInputText)
-        put("usingPreset", ctx.usingPreset)
+        put("usingPreset", true)
         put("toolNames", buildJsonArray { ctx.toolNames.sorted().forEach { add(JsonPrimitive(it)) } })
     }.toString()
+
+    fun decodePromptMacros(raw: String?): Map<String, String> {
+        val obj = parseObject(raw) ?: return emptyMap()
+        val source = (obj["macros"] as? JsonObject) ?: obj
+        return buildMap {
+            source.forEach { (k, v) ->
+                val name = k.trim()
+                val value = (v as? JsonPrimitive)?.contentOrNull
+                if (name.isNotEmpty() && value != null) put(name, value)
+            }
+        }
+    }
 
     fun decodePromptContribute(raw: String?, hookId: String): List<PromptSection> {
         val obj = parseObject(raw) ?: return emptyList()

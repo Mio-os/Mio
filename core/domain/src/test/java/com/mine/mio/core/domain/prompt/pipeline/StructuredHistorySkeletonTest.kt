@@ -49,27 +49,7 @@ class StructuredHistorySkeletonTest {
         assertEquals("c1", line.segments[2].toolCallId)
     }
 
-    // ── ② 正则 / 宏 / squash 不碰结构 ──
-
-    @Test
-    fun `聊天正则不改写带工具结构的历史行`() {
-        val r = PromptBuilder.build(
-            card = PipelineCard(name = "角", description = "描述"),
-            preset = null,
-            regexScripts = listOf(
-                RegexScriptStub(
-                    find = "/(.*)/s",
-                    replace = "«$1»",
-                    placement = listOf(RegexPlacement.AI_OUTPUT, RegexPlacement.USER_INPUT),
-                ),
-            ),
-            history = listOf(toolHistory()),
-            config = config.copy(regexExecute = true),
-        )
-        val line = r.messages.first { it.slot == "chatHistory·assistant" }
-        assertEquals("查完了，结果是 42。", line.content, "正文不得被正则包壳")
-        assertEquals(4, line.segments.size, "段数不得变化")
-    }
+    // ── ② 宏 / squash 不碰结构 ──
 
     @Test
     fun `squash 不吞结构化行`() {
@@ -130,17 +110,4 @@ class StructuredHistorySkeletonTest {
         assertEquals(listOf("喵"), wire.single().texts)
         assertTrue(wire.single().toolCalls.isEmpty())
     }
-
-    // 最小正则脚本替身（只关心改写与否）。
-    private fun RegexScriptStub(
-        find: String,
-        replace: String,
-        placement: List<RegexPlacement>,
-    ) = com.mine.mio.core.model.RegexScript(
-        id = "s1",
-        name = "s1",
-        findRegex = find,
-        replaceString = replace,
-        placement = placement,
-    )
 }

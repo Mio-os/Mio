@@ -83,7 +83,7 @@ data class PluginKnowledgeSearchSummary(
     val bestScore: Float? = null,
 )
 
-// ---- 提示词资产：预设 / 世界书 / 正则（presets.read / presets.write）----
+// ---- 提示词资产：预设 / 显示正则（presets.read / presets.write）----
 
 @Serializable
 data class PluginPresetEntryDto(
@@ -105,41 +105,18 @@ data class PluginPresetDto(
 )
 
 @Serializable
-data class PluginWorldBookEntryDto(
-    val entryId: String = "",
-    val title: String = "",
-    val keys: List<String> = emptyList(),
-    val content: String = "",
-    val enabled: Boolean = true,
-    val constant: Boolean = false,
-    val position: Int = 1,
-    val depth: Int = 4,
-    val sortOrder: Int = 100,
-)
-
-@Serializable
-data class PluginWorldBookDto(
-    val id: String = "",
-    val name: String,
-    val ownerAssistantId: String? = null,
-    val enabled: Boolean = true,
-    val entries: List<PluginWorldBookEntryDto> = emptyList(),
-)
-
-@Serializable
 data class PluginRegexDto(
     val id: String = "",
     val name: String,
     val scope: String = "global",
     val ownerAssistantId: String? = null,
-    val presetId: String? = null,
     val groupId: String? = null,
     val findRegex: String,
     val replaceString: String = "",
     val disabled: Boolean = false,
 )
 
-// 二期扩展宿主 API 端口（tools / memory / knowledge / presets / worldbooks / regex）。
+// 二期扩展宿主 API 端口（tools / memory / knowledge / presets / regex）。
 interface PluginHostExtendedApi {
     suspend fun listTools(): List<PluginToolSummary>
     suspend fun callTool(name: String, arguments: JsonObject, sessionId: String? = null): PluginToolCallResult
@@ -157,12 +134,7 @@ interface PluginHostExtendedApi {
     suspend fun upsertPreset(preset: PluginPresetDto): PluginPresetDto
     suspend fun deletePreset(id: String): Boolean
 
-    suspend fun listWorldBooks(assistantId: String? = null): List<PluginWorldBookDto>
-    suspend fun getWorldBook(id: String): PluginWorldBookDto?
-    suspend fun upsertWorldBook(worldBook: PluginWorldBookDto): PluginWorldBookDto
-    suspend fun deleteWorldBook(id: String): Boolean
-
-    suspend fun listRegex(assistantId: String? = null, presetId: String? = null): List<PluginRegexDto>
+    suspend fun listRegex(assistantId: String? = null): List<PluginRegexDto>
     suspend fun getRegex(id: String): PluginRegexDto?
     suspend fun upsertRegex(script: PluginRegexDto): PluginRegexDto
     suspend fun deleteRegex(id: String): Boolean

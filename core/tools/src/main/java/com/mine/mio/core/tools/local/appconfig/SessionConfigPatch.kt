@@ -9,7 +9,7 @@ internal object SessionConfigPatch {
     data class Applied(val config: SessionConfig, val changed: List<String>)
 
     val KEYS: Set<String> = setOf(
-        "preset_id", "world_book_enabled", "world_book_group_ids",
+        "preset_id",
         "regex_enabled", "regex_group_ids",
         "local_tools",
         "knowledge_base_id", "image_model_id", "advanced_image_profile_id", "video_profile_id",
@@ -39,8 +39,6 @@ internal object SessionConfigPatch {
         }
 
         str("preset_id") { next.copy(presetId = it) }
-        bool("world_book_enabled") { next.copy(worldBookEnabled = it) }
-        list("world_book_group_ids") { next.copy(worldBookGroupIds = it.distinct()) }
         bool("regex_enabled") { next.copy(regexEnabled = it) }
         list("regex_group_ids") { next.copy(regexGroupIds = it.distinct()) }
         list("local_tools") { next.copy(localTools = it.distinct()) }
@@ -62,10 +60,8 @@ internal object SessionConfigPatch {
 
     fun docOf(key: String): String = when (key) {
         "preset_id" -> "绑定预设 id（\"\" = 内置默认）"
-        "world_book_enabled" -> "助手私有世界书总开关（布尔）"
-        "world_book_group_ids" -> "世界书组 ID 列表"
-        "regex_enabled" -> "助手私有正则总开关（布尔）"
-        "regex_group_ids" -> "正则组 ID 列表"
+        "regex_enabled" -> "显示正则总开关（布尔）"
+        "regex_group_ids" -> "显示正则组 ID 列表"
         "local_tools" -> "本地工具组 id 数组（[] = 全关）"
         "knowledge_base_id" -> "知识库 id（\"\" = 解绑）"
         "image_model_id" -> "生图模型 id（\"\" = 解绑）"

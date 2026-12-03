@@ -30,14 +30,6 @@ internal fun GlobalConfigPickerHosts(
             onSelect = actions.writePreset,
             onDismiss = onDismiss,
         )
-        GlobalConfigPicker.WorldBook -> BindingPicker(
-            titleRes = R.string.global_config_pick_world_book,
-            options = state.worldBooks.map { OptionPickerItem(it.id, it.name) },
-            selectedId = null,
-            selectedIds = config.worldBookGroupIds.toSet(),
-            onSelect = actions.writeWorldBook,
-            onDismiss = onDismiss,
-        )
         GlobalConfigPicker.Regex -> BindingPicker(
             titleRes = R.string.global_config_pick_regex,
             options = state.regexScripts.map { OptionPickerItem(it.id, it.name) },

@@ -73,7 +73,6 @@ fun Scope.buildSharedToolCatalog(
                     assistants = get(localQualifier),
                     sessions = get(localQualifier),
                     presets = get(localQualifier),
-                    worldBooks = get(localQualifier),
                     regexes = get(localQualifier),
                     regexGroups = get(localQualifier),
                     models = get(localQualifier),

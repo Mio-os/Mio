@@ -14,8 +14,6 @@ import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.VoiceProfile
 import com.mine.mio.core.model.WorkEnv
-import com.mine.mio.core.model.WorldBook
-import com.mine.mio.core.model.WorldBookEntry
 import com.mine.mio.feature.chat.attachments.DraftImagePreviewSnapshot
 import com.mine.mio.feature.datadetails.GalleryImagePreviewSnapshot
 
@@ -34,10 +32,6 @@ class DetailSnapshotSlots internal constructor(internal val automationScope: Aut
     // 提供商详情 / 模型编辑（提供商列表 → ProviderDetailRoute → 模型页 → ModelEditRoute）
     val provider = mutableStateOf<Provider?>(null)
     val model = mutableStateOf<ModelInfo?>(null)
-
-    // 世界书详情 / 条目编辑（列表或聚合页 → WorldBookDetailRoute → 条目 → WorldBookEntryRoute）
-    val worldBook = mutableStateOf<WorldBook?>(null)
-    val worldBookEntry = mutableStateOf<WorldBookEntry?>(null)
 
     // 预设详情 / 条目编辑（列表或聚合页 → PresetDetailRoute → 条目 → PresetEntryRoute）
     val preset = mutableStateOf<TavernPreset?>(null)

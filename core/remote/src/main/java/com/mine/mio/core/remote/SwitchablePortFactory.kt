@@ -181,7 +181,6 @@ internal class SwitchableMioClient(
         knowledgeIndex = router.switchablePort { it.assets.knowledgeIndex },
         memory = router.switchablePort { it.assets.memory },
         presets = router.switchablePort { it.assets.presets },
-        worldBooks = router.switchablePort { it.assets.worldBooks },
         regexes = router.switchablePort { it.assets.regexes },
         regexGroups = router.switchablePort { it.assets.regexGroups },
         skills = router.switchablePort { it.assets.skills },

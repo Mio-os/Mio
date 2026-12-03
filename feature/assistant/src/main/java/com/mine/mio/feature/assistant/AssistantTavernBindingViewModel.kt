@@ -5,30 +5,24 @@ import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexGroupRepository
-import com.mine.mio.core.model.toggleGroupBinding
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.TavernPreset
-import com.mine.mio.core.model.WorldBook
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
+import com.mine.mio.core.model.toggleGroupBinding
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-// Tavern 绑定页 VM：助手 1:1:1 绑全局预设 / 世界书 / 正则，选中即换绑（即时 upsert）。
-@OptIn(ExperimentalCoroutinesApi::class)
+// 助手绑定页 VM：预设 / 显示正则组 / 资源绑定。
 class AssistantTavernBindingViewModel(
     private val assistantRepo: AssistantRepository,
     presetRepo: PresetRepository,
-    worldBookRepo: WorldBookRepository,
     regexRepo: RegexGroupRepository,
 ) : ViewModel() {
 
@@ -36,18 +30,9 @@ class AssistantTavernBindingViewModel(
     val assistant: StateFlow<Assistant?> = _assistant.asStateFlow()
     private val assistantId = _assistant.map { it?.id }.distinctUntilChanged()
 
-    // 全局预设候选（仅头，名称展示够用）。
     val presets: StateFlow<List<TavernPreset>> = presetRepo.presets
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    // 全局世界书候选（owner=null 共享库，仅头）。
-    val worldBooks: StateFlow<List<WorldBook>> = assistantId
-        .flatMapLatest { id ->
-            combine(worldBookRepo.globalWorldBooks, worldBookRepo.observePrivateForAssistant(id.orEmpty())) { global, owned -> global + owned }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    // 全局正则候选（owner=null 且无 preset 的共享库）。
     val regexScripts: StateFlow<List<RegexGroup>> = combine(regexRepo.groupsWithCount, assistantId) { groups, id ->
         groups.filter { it.ownerAssistantId == null || it.ownerAssistantId == id }
     }
@@ -59,8 +44,6 @@ class AssistantTavernBindingViewModel(
         }
     }
 
-    // 首帧兜底：详情页快照随路由送入、组合期一次种进（幂等）——转场首帧即终态；
-    // load() 到场以库真值接管。
     fun seed(assistant: Assistant) {
         if (_assistant.value != null) return
         _assistant.value = assistant
@@ -87,13 +70,6 @@ class AssistantTavernBindingViewModel(
 
     fun onPresetSelect(presetId: String) = update { it.copy(presetId = presetId) }
     fun onPresetClear() = update { it.copy(presetId = "") }
-
-    // 助手级注入模式：即时 upsert，会话级覆盖另在聊天页。
-
-    fun onWorldBookSelect(bookId: String) = update {
-        it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(bookId, keepLast = true))
-    }
-    fun onWorldBookClear() = update { it.copy(worldBookGroupIds = emptyList()) }
 
     fun onRegexSelect(scriptId: String) = update {
         it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(scriptId, keepLast = true))

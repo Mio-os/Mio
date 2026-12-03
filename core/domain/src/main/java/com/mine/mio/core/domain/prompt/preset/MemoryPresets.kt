@@ -9,9 +9,13 @@ object MemoryPresets {
     const val MEMORY_NAME = "整理记忆"
 
     fun createConversation(): TavernPreset = DefaultPresetFactory.createExtended(
-        disabled = DefaultPresetFactory.CARD_FIELD_MACRO.keys,
+        disabled = DefaultPresetFactory.CARD_FIELD_MACRO.keys + setOf(
+            DefaultPresetFactory.ENTRY_USER_PROFILE,
+            DefaultPresetFactory.ENTRY_LONG_TERM_MEMORY,
+            DefaultPresetFactory.ENTRY_RUNTIME_CONTEXT,
+        ),
         before = mapOf(
-            "worldInfoBefore" to listOf(
+            "personaDescription" to listOf(
                 PresetEntry(
                     entryIndex = 0,
                     identifier = "memoryDiscipline",

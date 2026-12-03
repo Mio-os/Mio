@@ -18,9 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.mio.core.designsystem.component.EmptyStateHint
-import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.EntityCard
+import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SwipeDeleteCard
 import com.mine.mio.core.designsystem.component.editorSwitchColors
@@ -29,23 +28,20 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.RegexPlacement
 import com.mine.mio.core.model.RegexScript
-import com.mine.mio.feature.regex.R
 import com.mine.mio.feature.regex.component.RegexCreateDialogHost
 import com.mine.mio.feature.regex.component.regexSummary
 import org.koin.androidx.compose.koinViewModel
 
-// 正则脚本列表页：组详情 / 助手级 / 预设级 / 全局库四入口共用；卡片左滑删除、Switch 启停
 @Composable
 fun RegexScreen(
     ownerAssistantId: String? = null,
-    presetId: String? = null,
     groupId: String? = null,
     viewModel: RegexViewModel = koinViewModel(),
     onBack: () -> Unit = {},
     onScriptClick: (RegexScript) -> Unit = {},
 ) {
-    LaunchedEffect(ownerAssistantId, presetId, groupId) {
-        viewModel.load(ownerAssistantId, presetId, groupId)
+    LaunchedEffect(ownerAssistantId, groupId) {
+        viewModel.load(ownerAssistantId, groupId)
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -59,7 +55,6 @@ fun RegexScreen(
         onDelete = viewModel::onDelete,
     )
 
-    // 名称草稿与文件选择器由 Host 自持，Screen 只持布尔
     RegexCreateDialogHost(
         visible = showCreateDialog,
         onDismiss = { showCreateDialog = false },
@@ -68,7 +63,6 @@ fun RegexScreen(
     )
 }
 
-// 脚本列表页无状态骨架：SettingsPage 挂载 + 私有 LazyColumn 子件；内容区自持滚动故骨架关纵滚
 @Composable
 private fun RegexScreenContent(
     uiState: RegexUiState,
@@ -79,10 +73,8 @@ private fun RegexScreenContent(
     onDelete: (String) -> Unit,
 ) {
     SettingsPage(
-        // 标题按 level 分四入口
         title = when (uiState.level) {
             RegexLevel.ASSISTANT -> stringResource(R.string.regex_title_assistant)
-            RegexLevel.PRESET -> stringResource(R.string.regex_title_preset)
             RegexLevel.GROUP -> uiState.groupName.ifBlank { stringResource(R.string.regex_title) }
             RegexLevel.GLOBAL -> stringResource(R.string.regex_title)
         },
@@ -103,7 +95,6 @@ private fun RegexScreenContent(
             emptyText = stringResource(
                 when (uiState.level) {
                     RegexLevel.ASSISTANT -> R.string.regex_empty_assistant
-                    RegexLevel.PRESET -> R.string.regex_empty_preset
                     RegexLevel.GROUP, RegexLevel.GLOBAL -> R.string.regex_empty
                 },
             ),
@@ -118,7 +109,6 @@ private fun RegexScreenContent(
     }
 }
 
-// 脚本卡片 LazyColumn（左滑删除 + 启停 Switch）
 @Composable
 private fun RegexScriptList(
     scripts: List<RegexScript>,
@@ -165,10 +155,9 @@ private fun RegexScreenPreview() {
                     ),
                     RegexScript(
                         id = "r2",
-                        name = "宏展开",
-                        findRegex = "\\{\\{user\\}\\}",
-                        placement = listOf(RegexPlacement.USER_INPUT, RegexPlacement.WORLD_INFO),
-                        substituteRegex = true,
+                        name = "推理块清洗",
+                        findRegex = "^> ",
+                        placement = listOf(RegexPlacement.USER_INPUT, RegexPlacement.REASONING),
                         disabled = true,
                     ),
                 ),

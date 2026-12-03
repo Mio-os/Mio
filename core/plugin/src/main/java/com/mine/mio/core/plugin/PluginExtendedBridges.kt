@@ -11,7 +11,6 @@ import com.mine.mio.core.domain.tool.PluginPresetDto
 import com.mine.mio.core.domain.tool.PluginRegexDto
 import com.mine.mio.core.domain.tool.PluginToolCallResult
 import com.mine.mio.core.domain.tool.PluginToolSummary
-import com.mine.mio.core.domain.tool.PluginWorldBookDto
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
@@ -34,7 +33,7 @@ internal object PluginExtendedBridges {
     private data class KnowledgeSearchArgs(val kbId: String, val query: String, val topK: Int? = null)
 
     @Serializable
-    private data class RegexListArgs(val assistantId: String? = null, val presetId: String? = null)
+    private data class RegexListArgs(val assistantId: String? = null)
 
     private fun groupsFor(api: PluginHostExtendedApi?): List<PluginBridgeGroup> = listOf(
         PluginBridgeGroup(
@@ -135,38 +134,12 @@ internal object PluginExtendedBridges {
             ),
         ),
         PluginBridgeGroup(
-            namespace = "worldbooks",
-            methods = listOf(
-                PluginBridgeMethod("list", "__mio_worldbooks_list", PluginPermission.PRESETS_READ.key, argMode = PluginBridgeArgMode.STRING_ARGS,
-                    handler = PluginBridge { args ->
-                        val aid = args.getOrNull(0)?.trim()?.ifBlank { null }
-                        json.encodeToString(ListSerializer(PluginWorldBookDto.serializer()), checkNotNull(api).listWorldBooks(aid))
-                    }),
-                PluginBridgeMethod("get", "__mio_worldbooks_get", PluginPermission.PRESETS_READ.key, argMode = PluginBridgeArgMode.STRING_ARGS,
-                    handler = PluginBridge { args ->
-                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.worldbooks.get", "id")
-                        json.encodeToString(PluginWorldBookDto.serializer().nullable, checkNotNull(api).getWorldBook(id))
-                    }),
-                PluginBridgeMethod("upsert", "__mio_worldbooks_upsert", PluginPermission.PRESETS_WRITE.key, argMode = PluginBridgeArgMode.JSON_OBJECT,
-                    handler = PluginBridge { args ->
-                        val dto = PluginBridgeCodec.decodeRequired<PluginWorldBookDto>(args.getOrNull(0), "mio.worldbooks.upsert")
-                        json.encodeToString(PluginWorldBookDto.serializer(), checkNotNull(api).upsertWorldBook(dto))
-                    }),
-                PluginBridgeMethod("delete", "__mio_worldbooks_delete", PluginPermission.PRESETS_WRITE.key,
-                    argMode = PluginBridgeArgMode.STRING_ARGS, returnMode = PluginBridgeReturnMode.BOOLEAN,
-                    handler = PluginBridge { args ->
-                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.worldbooks.delete", "id")
-                        if (checkNotNull(api).deleteWorldBook(id)) "true" else "false"
-                    }),
-            ),
-        ),
-        PluginBridgeGroup(
             namespace = "regex",
             methods = listOf(
                 PluginBridgeMethod("list", "__mio_regex_list", PluginPermission.PRESETS_READ.key, argMode = PluginBridgeArgMode.JSON_OBJECT,
                     handler = PluginBridge { args ->
                         val q = PluginBridgeCodec.decodeOrDefault(args.getOrNull(0), RegexListArgs())
-                        json.encodeToString(ListSerializer(PluginRegexDto.serializer()), checkNotNull(api).listRegex(q.assistantId?.ifBlank { null }, q.presetId?.ifBlank { null }))
+                        json.encodeToString(ListSerializer(PluginRegexDto.serializer()), checkNotNull(api).listRegex(q.assistantId?.ifBlank { null }))
                     }),
                 PluginBridgeMethod("get", "__mio_regex_get", PluginPermission.PRESETS_READ.key, argMode = PluginBridgeArgMode.STRING_ARGS,
                     handler = PluginBridge { args ->

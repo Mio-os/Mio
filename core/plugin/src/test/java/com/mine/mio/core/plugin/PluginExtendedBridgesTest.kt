@@ -25,7 +25,6 @@ import com.mine.mio.core.domain.tool.PluginToolCallResult
 import com.mine.mio.core.domain.tool.PluginToolSummary
 import com.mine.mio.core.domain.tool.PluginUpdateAssistantInput
 import com.mine.mio.core.domain.tool.PluginUpdateSessionInput
-import com.mine.mio.core.domain.tool.PluginWorldBookDto
 import com.mine.mio.core.domain.tool.ToolCallContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
@@ -82,7 +81,7 @@ class PluginExtendedBridgesTest {
     }
 
     @Test
-    fun `声明全部二期扩展权限时 tools memory knowledge presets worldbooks regex 全通`() = runBlocking {
+    fun `声明全部二期扩展权限时 tools memory knowledge presets regex 全通`() = runBlocking {
         val ext = FakeExtended()
         val manager = PluginManager(tempDir("p3-full"), hostApiProvider = { StubHost(ext) }, jsEngine = NodeTestJsEngine())
         val staging = tempDir("p3-full-stage")
@@ -106,7 +105,6 @@ class PluginExtendedBridgesTest {
               const rMem = await mio.memory.read({ scopeType: "global", category: "profile", name: "prefs" });
               const kbHit = await mio.knowledge.search("kb-1", "架构", 2);
               const preset = await mio.presets.upsert({ name: "默认预设", entries: [] });
-              const wb = await mio.worldbooks.upsert({ name: "设定书", entries: [] });
               const rx = await mio.regex.upsert({ name: "去空行", findRegex: "\\n\\n", replaceString: "\\n" });
               return JSON.stringify({
                 toolCount: tools.length,
@@ -115,7 +113,6 @@ class PluginExtendedBridgesTest {
                 memName: rMem.name,
                 hitCount: kbHit.hits.length,
                 presetId: preset.id,
-                wbId: wb.id,
                 rxId: rx.id
               });
             }
@@ -131,7 +128,6 @@ class PluginExtendedBridgesTest {
         assertTrue(out.contains(""""memName":"prefs""""))
         assertTrue(out.contains(""""hitCount":1"""))
         assertTrue(out.contains(""""presetId":"p-new""""))
-        assertTrue(out.contains(""""wbId":"wb-new""""))
         assertTrue(out.contains(""""rxId":"rx-new""""))
     }
 
@@ -154,11 +150,7 @@ class PluginExtendedBridgesTest {
         override suspend fun getPreset(id: String) = null
         override suspend fun upsertPreset(preset: PluginPresetDto) = preset.copy(id = "p-new")
         override suspend fun deletePreset(id: String) = true
-        override suspend fun listWorldBooks(assistantId: String?) = emptyList<PluginWorldBookDto>()
-        override suspend fun getWorldBook(id: String) = null
-        override suspend fun upsertWorldBook(worldBook: PluginWorldBookDto) = worldBook.copy(id = "wb-new")
-        override suspend fun deleteWorldBook(id: String) = true
-        override suspend fun listRegex(assistantId: String?, presetId: String?) = emptyList<PluginRegexDto>()
+        override suspend fun listRegex(assistantId: String?) = emptyList<PluginRegexDto>()
         override suspend fun getRegex(id: String) = null
         override suspend fun upsertRegex(script: PluginRegexDto) = script.copy(id = "rx-new")
         override suspend fun deleteRegex(id: String) = true

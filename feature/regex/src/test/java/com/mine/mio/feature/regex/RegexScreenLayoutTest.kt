@@ -25,9 +25,7 @@ class RegexScreenLayoutTest {
     private class FakeRegexRepository(scripts: List<RegexScript>) : RegexRepository {
         override val globalScripts: Flow<List<RegexScript>> = MutableStateFlow(scripts)
         override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> = MutableStateFlow(emptyList())
-        override fun observeByPreset(presetId: String): Flow<List<RegexScript>> = MutableStateFlow(emptyList())
         override fun observeByGroup(groupId: String): Flow<List<RegexScript>> = MutableStateFlow(emptyList())
-        override suspend fun getByPreset(presetId: String): List<RegexScript> = emptyList()
         override suspend fun getById(id: String): RegexScript? = null
         override suspend fun getByIds(ids: List<String>): List<RegexScript> = emptyList()
         override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> = emptyList()

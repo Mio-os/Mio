@@ -23,6 +23,8 @@ import com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry
 import com.mine.mio.core.domain.lifecycle.TurnSettledContext
 import com.mine.mio.core.domain.lifecycle.TurnStoppingInput
 import com.mine.mio.core.domain.lifecycle.TurnStoppingResult
+import com.mine.mio.core.domain.prompt.macro.MacroProvider
+import com.mine.mio.core.domain.prompt.macro.MacroProviderRegistry
 import com.mine.mio.core.domain.prompt.pipeline.PromptContributionContext
 import com.mine.mio.core.domain.prompt.pipeline.PromptContributor
 import com.mine.mio.core.domain.prompt.pipeline.PromptSection
@@ -58,6 +60,7 @@ class PluginAgentHookBridge(
     scope: CoroutineScope,
     private val engine: PluginJsEngine? = null,
     private val harnessEvents: com.mine.mio.core.domain.harness.HarnessEventBus? = null,
+    private val macroProviders: MacroProviderRegistry? = null,
 ) : AutoCloseable {
 
     private val lock = Any()
@@ -103,6 +106,7 @@ class PluginAgentHookBridge(
             in PluginHookEvents.SUBAGENT_EVENTS -> registry.registerSubagentHook(buildSubagentHook(hookId, plugin, spec), hookScope)
             in PluginHookEvents.SESSION_EVENTS -> registry.registerSessionHook(buildSessionHook(hookId, plugin, spec), hookScope)
             in PluginHookEvents.PROMPT_EVENTS -> registry.registerPromptContributor(buildPromptContributor(hookId, plugin, spec), hookScope)
+            in PluginHookEvents.MACRO_EVENTS -> registerMacroHook(hookId, plugin, spec, hookScope)
             else -> if (PluginHookEvents.isCustomEvent(spec.event)) {
                 registerCustomEventHook(plugin, spec, hookScope)
             } else null
@@ -346,6 +350,33 @@ class PluginAgentHookBridge(
                     PluginHookCoders.decodeStringList(it, "contexts")
                 }
         }
+
+    private fun registerMacroHook(
+        hookId: String,
+        plugin: InstalledPlugin,
+        spec: PluginHookSpec,
+        hookScope: HookScope,
+    ): HookRegistration? {
+        val macros = macroProviders ?: return null
+        val declared = spec.matcher?.split(',', '|', ' ')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            .orEmpty()
+        val disposable = macros.register(
+            object : MacroProvider {
+                override val id: String = hookId
+                override val priority: Int = spec.priority
+                override val macroNames: Set<String> = declared
+                override suspend fun resolve(context: PromptContributionContext): Map<String, String> =
+                    runHookSafe(plugin, spec, PluginHookExtraCoders.encodePromptContribute(context), emptyMap()) {
+                        PluginHookExtraCoders.decodePromptMacros(it)
+                    }
+            },
+            scope = hookScope,
+        )
+        return HookRegistration { disposable.dispose() }
+    }
 
     private fun buildPromptContributor(hookId: String, plugin: InstalledPlugin, spec: PluginHookSpec): PromptContributor =
         object : PromptContributor {

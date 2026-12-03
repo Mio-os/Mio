@@ -9,6 +9,5 @@ fun appConfigTools(deps: AppConfigDeps): List<Tool> =
     assistantConfigTools(deps) +
         assistantLifecycleTools(deps) +
         presetConfigTools(deps) +
-        worldBookConfigTools(deps) +
         regexConfigTools(deps) +
         sessionConfigTools(deps)

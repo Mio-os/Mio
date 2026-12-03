@@ -33,8 +33,6 @@ class SessionConfigRoundTripTest {
         val c = configRow(com.mine.mio.core.model.ConfigScope.SESSION, "s1").freeze(base, origin, 10).toSessionConfig()
         assertEquals(listOf("moegirl", "workenv"), c.localTools)
         assertEquals("p1", c.presetId)
-        assertEquals(false, c.worldBookEnabled)
-        assertEquals(listOf("w1", "w2"), c.worldBookGroupIds)
         assertEquals(false, c.regexEnabled)
         assertEquals(listOf("r1"), c.regexGroupIds)
         assertEquals("cm1", c.compressModelId)
@@ -97,7 +95,7 @@ class SessionConfigRoundTripTest {
         val defaults = AgentConfigResolver.builtin
         val bound = fullConfig()
         val cleared = bound.copy(
-            presetId = "", worldBookGroupIds = emptyList(), regexGroupIds = emptyList(),
+            presetId = "", regexGroupIds = emptyList(),
             imageModelId = "", compressModelId = "", knowledgeBaseId = "", workenvId = "",
             enabledHooks = emptyList(),
         )
@@ -121,8 +119,6 @@ class SessionConfigRoundTripTest {
         val config = SessionConfig.of(fullAssistant())
         assertEquals(listOf("moegirl"), config.localTools)
         assertEquals("p1", config.presetId)
-        assertEquals(false, config.worldBookEnabled)
-        assertEquals(listOf("w1"), config.worldBookGroupIds)
         assertEquals(false, config.regexEnabled)
         assertEquals(listOf("r1"), config.regexGroupIds)
         assertEquals("cm1", config.compressModelId)
@@ -151,8 +147,6 @@ class SessionConfigRoundTripTest {
         chatModelId = "m1",
         localTools = listOf("moegirl", "workenv"),
         presetId = "p1",
-        worldBookEnabled = false,
-        worldBookGroupIds = listOf("w1", "w2"),
         regexEnabled = false,
         regexGroupIds = listOf("r1"),
         compressModelId = "cm1",
@@ -172,8 +166,6 @@ class SessionConfigRoundTripTest {
         modelId = "m1",
         localTools = listOf("moegirl"),
         presetId = "p1",
-        worldBookEnabled = false,
-        worldBookGroupIds = listOf("w1"),
         regexEnabled = false,
         regexGroupIds = listOf("r1"),
         compressModelId = "cm1",

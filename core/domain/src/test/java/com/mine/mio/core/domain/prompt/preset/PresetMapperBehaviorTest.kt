@@ -1,8 +1,5 @@
 package com.mine.mio.core.domain.prompt.preset
 
-import com.mine.mio.core.domain.prompt.regex.StRegexMapper
-import com.mine.mio.core.model.RegexPlacement
-import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.TavernPreset
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -29,11 +26,11 @@ class PresetMapperBehaviorTest {
                {"identifier":"nsfw","enabled":true}]}]}
         """)
         val preset = StPresetMapper.map(json, "p1")
-        assertEquals(listOf(0, 2), preset.entries.map { it.entryIndex })
-        val r = PresetExpander.expand(preset.entries, emptyMap(), emptyList())
+        assertEquals(listOf(0, 1), preset.entries.map { it.entryIndex })
+        val r = PresetExpander.expand(preset.entries, emptyList())
         assertEquals(
             listOf(Triple(0, "main", "OK role=system 2字符"),
-                Triple(2, "nsfw", PresetExpander.SKIP_EMPTY)),
+                Triple(1, "nsfw", PresetExpander.SKIP_EMPTY)),
             r.trace.map { Triple(it.idx, it.identifier, it.result) })
     }
 
@@ -48,7 +45,7 @@ class PresetMapperBehaviorTest {
         val e = StPresetMapper.map(json, "p2").entries.single()
         assertEquals("system", e.role)
         assertEquals("x", e.name) // name 缺省 = identifier
-        val r = PresetExpander.expand(listOf(e), emptyMap(), emptyList())
+        val r = PresetExpander.expand(listOf(e), emptyList())
         assertEquals("OK role=system 3字符", r.trace.single().result)
         assertEquals("system", r.msgs.single().role)
     }
@@ -62,10 +59,10 @@ class PresetMapperBehaviorTest {
         val preset = StPresetMapper.map(json, "p3")
         assertEquals(false, preset.entries.single().enabled)
         assertEquals(PresetExpander.SKIP_DISABLED,
-            PresetExpander.expand(preset.entries, emptyMap(), emptyList())
+            PresetExpander.expand(preset.entries, emptyList())
                 .trace.single().result)
         assertEquals(1, PresetExpander.expand(
-            preset.entries, emptyMap(), emptyList(), onlyEnabled = false).msgs.size)
+            preset.entries, emptyList(), onlyEnabled = false).msgs.size)
     }
 
     @Test
@@ -106,8 +103,7 @@ class PresetMapperBehaviorTest {
              {"identifier":"x","content":"第二份"}],
              "prompt_order":[{"order":[{"identifier":"x","enabled":true}]}]}
         """)
-        val r = PresetExpander.expand(StPresetMapper.map(json, "p7").entries,
-            emptyMap(), emptyList())
+        val r = PresetExpander.expand(StPresetMapper.map(json, "p7").entries, emptyList())
         assertEquals("第二份", r.msgs.single().content)
     }
 
@@ -148,54 +144,41 @@ class PresetMapperBehaviorTest {
     }
 
     @Test
-    fun `card field marker entries import as macro standing content entries`() {
-        // B 方案：卡字段 marker 条目导入即转普通条目（marker=false），内容 = 对应宏站位；
-        // 非空自有内容保留；结构性槽位（世界书）不动。
+    fun `card field marker entries import as macro standing entries and retired worldbook markers are dropped`() {
         val json = stJson("""
             {"prompts":[
              {"identifier":"charPersonality","name":"性格","content":"","marker":true},
              {"identifier":"worldInfoBefore","name":"世界书","content":"","marker":true},
+             {"identifier":"chatHistory","name":"历史","content":"","marker":true},
              {"identifier":"charDescription","name":"描述","content":"自有内容","marker":true}],
              "prompt_order":[{"order":[
               {"identifier":"charPersonality","enabled":true},
               {"identifier":"worldInfoBefore","enabled":true},
+              {"identifier":"chatHistory","enabled":true},
               {"identifier":"charDescription","enabled":true}]}]}
         """)
         val entries = StPresetMapper.map(json, "pm").entries.associateBy { it.identifier }
         val personality = entries.getValue("charPersonality")
         assertFalse(personality.marker)
         assertEquals("{{personality}}", personality.content)
-        val worldInfo = entries.getValue("worldInfoBefore")
-        assertTrue(worldInfo.marker)
-        assertEquals("", worldInfo.content)
+        assertFalse("worldInfoBefore" in entries, "退役世界书槽位导入时自动过滤")
+        assertTrue(entries.getValue("chatHistory").marker)
         val description = entries.getValue("charDescription")
         assertFalse(description.marker)
         assertEquals("自有内容", description.content)
     }
 
     @Test
-    fun `export skips dropped template keys and round trips built-in regex`() {
+    fun `export skips dropped template keys and omits preset regex extensions`() {
         val preset = TavernPreset(
             id = "x", name = "浴室",
         )
-        val regex = listOf(
-            RegexScript(
-                id = "r1", name = "去思维链", findRegex = "<think>",
-                placement = listOf(RegexPlacement.AI_OUTPUT),
-            ),
-        )
-        val json = StPresetExporter.toJson(preset, regex)
-        // 模板/实用提示词键已裁（B 方案）：导出不落；裁剪面键模型没有自然不出现
+        val json = StPresetExporter.toJson(preset)
         assertFalse(json.containsKey("description_format"))
         assertFalse(json.containsKey("wi_format"))
         assertFalse(json.containsKey("impersonation_prompt"))
         assertFalse(json.containsKey("seed"))
-        // extensions.regex_scripts 再导入拿回（StRegexMapper.mapPresetBuiltIn 对称）
-        val back = StRegexMapper.mapPresetBuiltIn(json, "预设正则").single()
-        assertEquals("去思维链", back.name)
-        assertEquals(listOf(RegexPlacement.AI_OUTPUT), back.placement)
-        // 无内置正则 → 不写 extensions；采样键往返
-        assertFalse(StPresetExporter.toJson(preset).containsKey("extensions"))
+        assertFalse(json.containsKey("extensions"))
         assertFalse(json.containsKey("temperature"))
         assertEquals(preset.squashSystemMessages, StPresetMapper.map(json, "export").squashSystemMessages)
     }

@@ -18,7 +18,6 @@ import com.mine.mio.core.domain.repository.StorageStatsRepository
 import com.mine.mio.core.domain.repository.UsageStatsRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.model.AgentConfigBaseline
 import com.mine.mio.core.model.AgentConfigOverrides
 import com.mine.mio.core.model.AutomationRun
@@ -38,7 +37,6 @@ import com.mine.mio.core.model.WorkEnvExtension
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.WorkEnvFileText
 import com.mine.mio.core.model.WorkEnvStats
-import com.mine.mio.core.model.WorldBook
 import com.mine.mio.core.model.text.FileWindowedTextSource
 import com.mine.mio.core.model.text.WindowedTextSource
 import com.mine.mio.core.server.api.AutomationManualRunDto
@@ -165,27 +163,6 @@ internal class RemotePresetRepository(
     }
 }
 
-internal class RemoteWorldBookRepository(
-    private val client: RemoteHttpClient,
-    private val stream: ServerEventStream,
-    diskSlot: SwrDiskSlot<List<WorldBook>>? = null,
-) : WorldBookRepository {
-    override val globalWorldBooks: Flow<List<WorldBook>> =
-        remoteObservedFlow(stream, InvalidateScopes.WORLDBOOKS, diskSlot = diskSlot) { client.get("/worldbooks") }
-    override suspend fun ensurePrivateBook(assistantId: String): String =
-        client.postEmpty<StringValueDto>("/worldbooks/private/${enc(assistantId)}/ensure").value.orEmpty()
-    override suspend fun getById(id: String): WorldBook? = client.getOrNull("/worldbooks/${enc(id)}")
-    override suspend fun getByIds(ids: List<String>): List<WorldBook> = ids.mapNotNull { getById(it) }
-    override suspend fun getPrivateForAssistant(assistantId: String): List<WorldBook> =
-        client.get("/worldbooks?assistantId=${enc(assistantId)}")
-    override suspend fun upsert(worldBook: WorldBook) {
-        client.put<WorldBook, WorldBook>("/worldbooks/${enc(worldBook.id)}", worldBook)
-    }
-    override suspend fun delete(id: String) {
-        client.delete<BoolResponseDto>("/worldbooks/${enc(id)}")
-    }
-}
-
 internal class RemoteRegexRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
@@ -195,11 +172,8 @@ internal class RemoteRegexRepository(
         remoteObservedFlow(stream, InvalidateScopes.REGEX) { client.get("/regex") }
     override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> =
         flowRegistry.getOrCreate("regex:owner:$assistantId", InvalidateScopes.REGEX) { getPrivateForAssistant(assistantId) }
-    override fun observeByPreset(presetId: String): Flow<List<RegexScript>> =
-        flowRegistry.getOrCreate("regex:preset:$presetId", InvalidateScopes.REGEX) { getByPreset(presetId) }
     override fun observeByGroup(groupId: String): Flow<List<RegexScript>> =
         flowRegistry.getOrCreate("regex:group:$groupId", InvalidateScopes.REGEX) { client.get("/regex?groupId=${enc(groupId)}") }
-    override suspend fun getByPreset(presetId: String): List<RegexScript> = client.get("/regex?presetId=${enc(presetId)}")
     override suspend fun getById(id: String): RegexScript? = client.getOrNull("/regex/${enc(id)}")
     override suspend fun getByIds(ids: List<String>): List<RegexScript> = ids.mapNotNull { getById(it) }
     override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> =

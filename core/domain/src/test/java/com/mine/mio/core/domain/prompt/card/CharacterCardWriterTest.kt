@@ -4,21 +4,16 @@ import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.RegexPlacement
 import com.mine.mio.core.model.RegexScope
 import com.mine.mio.core.model.RegexScript
-import com.mine.mio.core.model.WorldBook
-import com.mine.mio.core.model.WorldBookEntry
-import com.mine.mio.core.model.WorldInfoPosition
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 // CharacterCardWriter 往返测试：「导出 → parse 再导入」无损。
-// 覆盖 7 字段键面、内嵌私有书与脚本、无私有资产整键不落、spec 容器键、prettyJson 文本路径。
-// 2026-11-11 卡字段裁剪：系统指令/附加信息等九项已退役，只往返保留七字段。
+// 覆盖 7 字段键面、内嵌显示正则脚本、无私有资产整键不落、spec 容器键、prettyJson 文本路径。
 class CharacterCardWriterTest {
 
     private val assistant = Assistant(
@@ -34,34 +29,6 @@ class CharacterCardWriterTest {
         alternateGreetings = listOf("备用开场白一", "备用开场白二"),
     )
 
-    private val book = WorldBook(
-        id = "wb1",
-        name = "私有书",
-        ownerAssistantId = "a1",
-        entries = listOf(
-            WorldBookEntry(
-                entryId = "e1",
-                title = "设定",
-                keys = listOf("王国"),
-                keysecondary = listOf("秘闻"),
-                content = "正文",
-                enabled = false,
-                selective = true,
-                selectiveLogic = 3,
-                position = WorldInfoPosition.AT_DEPTH,
-                depth = 2,
-                role = 2,
-                sortOrder = 7,
-                probability = 60,
-                useProbability = true,
-                caseSensitive = true,
-            ),
-            // BEFORE=0：验证卡面 extensions.position 数字码绕开「数字 0 判 AFTER」怪癖
-            WorldBookEntry(entryId = "e2", keys = listOf("k"), content = "v", position = WorldInfoPosition.BEFORE),
-        ),
-    )
-
-    // scope 恒 SCOPED、owner 不写（normScript 不读归属，落库由 VM 覆写）——与解析器产物同形
     private val scripts = listOf(
         RegexScript(
             id = "r1",
@@ -71,13 +38,9 @@ class CharacterCardWriterTest {
             replaceString = "{{match}}",
             trimStrings = listOf("。"),
             placement = listOf(RegexPlacement.USER_INPUT, RegexPlacement.AI_OUTPUT),
-            markdownOnly = true,
-            substituteRegex = true,
-            runOnEdit = true,
             minDepth = 2,
         ),
-        // 全缺省脚本：runOnEdit=false 显式写读对称（模型默认 true ≠ 导入缺省 false）
-        RegexScript(id = "r2", name = "空脚本", scope = RegexScope.SCOPED, findRegex = "x", runOnEdit = false),
+        RegexScript(id = "r2", name = "空脚本", scope = RegexScope.SCOPED, findRegex = "x"),
     )
 
     private fun parse(json: JsonObject) =
@@ -85,7 +48,7 @@ class CharacterCardWriterTest {
 
     @Test
     fun `card json round-trips 7 fields through parser`() {
-        val f = parse(CharacterCardWriter.toJson(assistant, book, scripts)).fields
+        val f = parse(CharacterCardWriter.toJson(assistant, scripts)).fields
         assertEquals(assistant.name, f.name)
         assertEquals(assistant.description, f.description)
         assertEquals(assistant.personality, f.personality)
@@ -96,11 +59,8 @@ class CharacterCardWriterTest {
     }
 
     @Test
-    fun `embedded private book and scripts round-trip`() {
-        val parsed = parse(CharacterCardWriter.toJson(assistant, book, scripts))
-        assertEquals(book.name, parsed.book?.name)
-        assertEquals(book.entries, parsed.book?.entries)
-        // 脚本 id 导入期重生成（rx-下标），拉平后逐字段比对
+    fun `embedded private scripts round-trip`() {
+        val parsed = parse(CharacterCardWriter.toJson(assistant, scripts))
         assertEquals(scripts.map { it.copy(id = "") }, parsed.regexScripts.map { it.copy(id = "") })
     }
 
@@ -108,8 +68,6 @@ class CharacterCardWriterTest {
     fun `spec keys written for st container detection`() {
         val json = CharacterCardWriter.toJson(assistant)
         assertEquals("chara_card_v2", json["spec"]?.jsonPrimitive?.content)
-        // ST 原生卡实证（F:\ST 四张真实卡 + sample-card）：spec_version 是字符串 "2.0"，
-        // 规范以「字符串解析为浮点」判版本——数字面属格式偏差，已修
         assertEquals("2.0", json["spec_version"]?.jsonPrimitive?.content)
     }
 
@@ -120,15 +78,13 @@ class CharacterCardWriterTest {
         assertFalse(data.containsKey("character_book"))
         assertFalse(data.containsKey("extensions"))
         val parsed = parse(json)
-        assertNull(parsed.book)
         assertTrue(parsed.regexScripts.isEmpty())
     }
 
     @Test
     fun `pretty json text parses back the same`() {
-        val text = CharacterCardWriter.toPrettyJson(assistant, book, scripts)
+        val text = CharacterCardWriter.toPrettyJson(assistant, scripts)
         val parsed = CharacterCardJsonParser.parse("爱丽丝.json", text.toByteArray(Charsets.UTF_8))
-        assertEquals(book.entries, parsed.book?.entries)
         assertEquals(scripts.size, parsed.regexScripts.size)
     }
 }

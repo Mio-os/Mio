@@ -8,15 +8,6 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface RegexScriptDao {
-    @Query("SELECT * FROM regex_scripts WHERE preset_id = :id ORDER BY sort_order, id")
-    fun observeByPreset(id: String): Flow<List<RegexScriptEntity>>
-
-    @Query("SELECT * FROM regex_scripts WHERE preset_id = :id ORDER BY sort_order, id")
-    suspend fun getByPreset(id: String): List<RegexScriptEntity>
-
-    @Query("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM regex_scripts WHERE preset_id = :id")
-    suspend fun nextPresetOrder(id: String): Int
-
     @Query("SELECT s.* FROM regex_scripts s JOIN regex_groups g ON s.group_id = g.id WHERE g.owner_assistant_id IS NULL ORDER BY s.group_id, s.sort_order, s.id")
     fun observeGlobal(): Flow<List<RegexScriptEntity>>
 

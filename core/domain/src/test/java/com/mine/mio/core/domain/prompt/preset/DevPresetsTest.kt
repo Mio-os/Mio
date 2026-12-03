@@ -19,18 +19,21 @@ class DevPresetsTest {
     }
 
     @Test
-    fun `default preset enables common built-in switches and puts pluginDev below genUi disabled`() {
+    fun `default preset enables explicit visual entries and puts pluginDev below genUi disabled`() {
         val p = DefaultPresetFactory.createMinimal()
-        assertEquals(14, p.entries.size)
+        assertEquals(13, p.entries.size)
         val byId = p.entries.associateBy { it.identifier }
         listOf(
-            "main", "worldInfoBefore", "personaDescription", "charDescription",
-            "charPersonality", "scenario", "nsfw", "worldInfoAfter",
+            "main", "personaDescription", "charDescription",
+            "charPersonality", "scenario",
+            DefaultPresetFactory.ENTRY_USER_PROFILE,
+            DefaultPresetFactory.ENTRY_LONG_TERM_MEMORY,
+            DefaultPresetFactory.ENTRY_RUNTIME_CONTEXT,
             "dialogueExamples", "chatHistory", "jailbreak",
         ).forEach { id ->
-            assertTrue(byId.getValue(id).enabled, "默认预设常用开关应默认打开：$id")
+            assertTrue(byId.getValue(id).enabled, "默认预设显式条目应默认打开：$id")
         }
-        listOf("enhanceDefinitions", "genUi", "pluginDev").forEach { id ->
+        listOf("genUi", "pluginDev").forEach { id ->
             assertFalse(byId.getValue(id).enabled, "扩展开关应默认关闭：$id")
         }
         val ids = p.entries.map { it.identifier }
@@ -38,29 +41,33 @@ class DevPresetsTest {
         assertEquals("插件开发", byId.getValue("pluginDev").name)
         assertTrue(byId.getValue("pluginDev").content.contains("mio.http.request"))
         assertTrue(byId.getValue("pluginDev").content.contains("mio.media"))
+        val ctx = byId.getValue(DefaultPresetFactory.ENTRY_RUNTIME_CONTEXT).content
+        assertTrue(ctx.contains("{{executionEnvironment}}"))
+        assertTrue(ctx.contains("{{project_instructions}}"))
+        assertTrue(ctx.contains("{{skill}}"))
     }
 
     @Test
     fun `code preset retains standard entries and adds independent instructions`() {
         val p = DevPresets.createZcode()
         assertEquals("Code", p.name)
-        assertEquals(17, p.entries.size)
+        assertEquals(15, p.entries.size)
         assertStandardEntries(p, setOf("charPersonality", "scenario", "dialogueExamples"))
         val ids = p.entries.map { it.identifier }
         val byId = p.entries.associateBy { it.identifier }
         assertEquals(ids.indexOf("main") + 1, ids.indexOf("codeMain"))
         assertEquals(
-            listOf("codeDiscipline", "runtimeContext"),
-            ids.subList(ids.indexOf("worldInfoAfter") - 2, ids.indexOf("worldInfoAfter")),
+            ids.indexOf(DefaultPresetFactory.ENTRY_RUNTIME_CONTEXT) - 1,
+            ids.indexOf("codeDiscipline"),
         )
         assertEquals(
-            listOf("codeMain", "codeDiscipline", "runtimeContext"),
+            listOf("codeMain", "codeDiscipline"),
             ids.filterNot { it in DefaultPresetFactory.DEFAULT_ORDER },
         )
         assertEquals("", byId.getValue("main").content)
         assertTrue(byId.getValue("codeMain").content.startsWith("You are an interactive coding agent"))
         assertFalse("personaAndChar" in byId)
-        val ctx = p.entries.first { it.identifier == "runtimeContext" }.content
+        val ctx = p.entries.first { it.identifier == DefaultPresetFactory.ENTRY_RUNTIME_CONTEXT }.content
         assertTrue(ctx.contains("{{executionEnvironment}}"))
         assertTrue(ctx.contains("{{project_instructions}}"))
         assertTrue(ctx.contains("{{skill}}"))
@@ -81,8 +88,15 @@ class DevPresetsTest {
     fun `memory preset defines three-tier scope rules`() {
         val p = MemoryPresets.createConversation()
         assertEquals("整理记忆", p.name)
-        assertEquals(15, p.entries.size)
-        assertStandardEntries(p, DefaultPresetFactory.CARD_FIELD_MACRO.keys)
+        assertEquals(14, p.entries.size)
+        assertStandardEntries(
+            p,
+            DefaultPresetFactory.CARD_FIELD_MACRO.keys + setOf(
+                DefaultPresetFactory.ENTRY_USER_PROFILE,
+                DefaultPresetFactory.ENTRY_LONG_TERM_MEMORY,
+                DefaultPresetFactory.ENTRY_RUNTIME_CONTEXT,
+            ),
+        )
         val ids = p.entries.map { it.identifier }
         assertEquals(ids.indexOf("main") + 1, ids.indexOf("memoryDiscipline"))
         assertEquals(listOf("memoryDiscipline"), ids.filterNot { it in DefaultPresetFactory.DEFAULT_ORDER })

@@ -4,7 +4,6 @@ package com.mine.mio.feature.globalconfig.component
 // 模型选择不走本枚举：三个模型行各自行内锚定 ModelSelectMenu（2026-11-11 统一换平铺菜单）。
 internal enum class GlobalConfigPicker {
     Preset,
-    WorldBook,
     Regex,
     KnowledgeBase,
     WorkEnv,
@@ -28,8 +27,6 @@ internal class GlobalConfigActions(
     val writeCompressModel: (String) -> Unit = {},
     val writeChatModel: (String) -> Unit = {},
     val writePreset: (String) -> Unit = {},
-    val writeWorldBook: (String) -> Unit = {},
-    val clearWorldBook: () -> Unit = {},
     val writeRegex: (String) -> Unit = {},
     val clearRegex: () -> Unit = {},
     val writeKnowledgeBase: (String) -> Unit = {},

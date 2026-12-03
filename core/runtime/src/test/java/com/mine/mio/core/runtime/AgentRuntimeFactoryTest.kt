@@ -186,7 +186,7 @@ class AgentRuntimeFactoryTest {
         private val budget = ContextBudgetImpl(sessions, models, messages, settings, ContextCompressor(models, providers, stream)::compress)
         private val resolver = SessionTaskResolverImpl(sessions, assistants)
         private val timeline = RuntimeTimeline()
-        private val assembler = ChatPromptAssembler(preset, FakeWorldBooks(), FakeRegexes(), settings, models)
+        private val assembler = ChatPromptAssembler(preset, settings, models)
         private val catalog = object : ToolCatalog {
             override fun all() = tools
             override fun findByName(name: String) = tools.find { it.definition.name == name }

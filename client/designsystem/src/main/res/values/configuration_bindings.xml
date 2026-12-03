@@ -7,10 +7,8 @@
     <string name="binding_unavailable">已绑定的资源不可用</string>
     <string name="binding_preset">预设</string>
     <string name="binding_preset_description">格式化注入请求</string>
-    <string name="binding_world_book">世界书</string>
-    <string name="binding_world_book_description">以内容匹配动态注入</string>
-    <string name="binding_regex">正则</string>
-    <string name="binding_regex_description">修改显示和注入字符逻辑</string>
+    <string name="binding_regex">显示正则</string>
+    <string name="binding_regex_description">仅作用于气泡展示换肤，不修改发给 AI 的内容</string>
     <string name="binding_image_model">简单生图模型</string>
     <string name="binding_image_model_description">生成图片时使用此模型</string>
     <string name="binding_compress_model">压缩模型</string>

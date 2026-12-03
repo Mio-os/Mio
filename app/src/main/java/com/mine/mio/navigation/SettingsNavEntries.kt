@@ -64,10 +64,9 @@ import com.mine.mio.feature.workenv.WorkEnvScreen
 import com.mine.mio.feature.workenv.navigation.WorkEnvDetailRoute
 import com.mine.mio.feature.workenv.navigation.WorkEnvFileEditRoute
 import com.mine.mio.feature.workenv.navigation.WorkEnvRoute
-import com.mine.mio.feature.worldbook.navigation.WorldBookDetailRoute
 
 // 设置家族 entry 装配：偏好/主题/字体/全局配置/工具/知识库/工作环境/数据/提供商/抓包/日志等子页。
-// 设置主页本身降为 home 的一个页签，经 HomeSettingsSlot 注入；跳助手/预设/世界书/正则的 entry 在各自文件
+// 设置主页本身降为 home 的一个页签，经 HomeSettingsSlot 注入；跳助手/预设/显示正则的 entry 在各自文件
 internal fun EntryProviderScope<NavKey>.settingsEntries(
     backStack: NavBackStack<NavKey>,
     // 详情页首帧兜底快照槽：各列表点击先写值再 push，对应 entry 读值送屏（首帧即终态）
@@ -81,10 +80,6 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
             onPresetClick = { preset ->
                 slots.preset.value = preset
                 backStack.add(PresetDetailRoute(preset.id))
-            },
-            onBookClick = { book ->
-                slots.worldBook.value = book
-                backStack.add(WorldBookDetailRoute(book.id))
             },
             onGroupClick = { id -> backStack.add(RegexRoute(groupId = id)) },
         )

@@ -153,13 +153,9 @@ internal fun EntryActivationTab(
 // marker 槽位的内置占位提示：identifier 小写匹配，无匹配返回 null
 private fun builtinPlaceholder(identifier: String): String? = when (identifier.lowercase()) {
     "main" -> "{{main}}"
-    "nsfw" -> "{{nsfw}}"
     "dialogueexamples" -> "{{dialogueExamples}}"
     "jailbreak" -> "{{jailbreak}}"
     "chathistory" -> "{{chatHistory}}"
-    "worldinfoafter" -> "{{worldInfoAfter}}"
-    "worldinfobefore" -> "{{worldInfoBefore}}"
-    "enhancedefinitions" -> "{{enhanceDefinitions}}"
     "chardescription" -> "{{charDescription}}"
     "charpersonality" -> "{{charPersonality}}"
     "scenario" -> "{{scenario}}"

@@ -177,7 +177,6 @@ dependencies {
     implementation(project(":feature:netcapture"))
     implementation(project(":feature:logcat"))
     implementation(project(":feature:preset"))
-    implementation(project(":feature:worldbook"))
     implementation(project(":feature:regex"))
     implementation(project(":feature:userprofile"))
     implementation(project(":feature:knowledge"))

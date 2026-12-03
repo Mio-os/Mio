@@ -9,14 +9,12 @@ import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexGroupRepository
 import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 
 // 配置类工具的依赖包（appconfig 组）：全部是 domain 仓库口 / domain 用例——工具不碰 UI、不碰 ViewModel、不落中间文件。
 class AppConfigDeps(
     val assistants: AssistantRepository,
     val sessions: SessionRepository,
     val presets: PresetRepository,
-    val worldBooks: WorldBookRepository,
     val regexes: RegexRepository,
     val regexGroups: RegexGroupRepository,
     val models: ModelRepository,

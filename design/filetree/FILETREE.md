@@ -18,7 +18,7 @@ MineChat/
 ├── core/                     # 领地 1：25 个纯 JVM / KMP 无头共享真核（零 Android/UI/DataStore）
 ├── client/                   # 领地 2：10 个跨端表现层与本机偏好模块（:server 禁依赖）
 ├── platform/android/         # 领地 3：8 个 Android 宿主机适配插头
-├── feature/                  # 26 个 Android 业务页面模块（禁止 feature 间互依赖）
+├── feature/                  # 25 个 Android 业务页面模块（禁止 feature 间互依赖）
 ├── keystore/                 # 本地签名密钥（.gitignore 排除，绝不入库）
 └── design/
     ├── claude/               # 规则与红线详版（architecture / ui-rules / ops / docs-rules）
@@ -48,14 +48,14 @@ MineChat/
 |---|---|---|
 | `:core:model` | 纯领域模型与轻量数据结构（零内部模块依赖） | `ChatMessage.kt`、`ChatMessagePart.kt`、`cache/WeightedLruCache.kt` |
 | `:core:comfy` | ComfyUI 工作流图纯模型与解析协议 | `core/comfy/` |
-| `:core:domain` | 仓库接口、提示词管线（`prompt/`）、`ChatSelection`、节点隔离契约与运行端口 | `repository/`、`prompt/pipeline/PromptBuilder.kt`、`remote/NodeStorageLayout.kt`、`remote/NodeCacheRegistry.kt` |
+| `:core:domain` | 仓库接口、单轨显式提示词管线（`prompt/` + `BuiltinMacroProviders.kt`）、`ChatSelection`、节点隔离契约与运行端口 | `repository/`、`prompt/pipeline/PromptBuilder.kt`、`prompt/macro/BuiltinMacroProviders.kt`、`remote/NodeStorageLayout.kt` |
 | `:core:server-api` | Client-Server 共享 DTO、`ServerEvent` SSE 信封与 `PartPatchCodec` | `ServerProtocol.kt`、`ServerEvents.kt`、`PartPatchCodec.kt` |
 | `:core:a2ui` | A2UI 协议流分裂与信封愈合器（独立可删位） | `A2uiStreamSplitter.kt`、`A2uiEnvelopeReader.kt` |
 
 ### 3.2 持久化、网络与业务仓储
 | 模块 | 职责 | 关键入口 |
 |---|---|---|
-| `:core:database` | KMP（Android + JVM）Room 2.8.5 五库定义与 `BundledSQLiteDriver`（Beta 1 `version = 1`） | `MioDatabase.kt`、`UsageDatabase.kt`、`RuntimeDatabase.kt` |
+| `:core:database` | KMP（Android + JVM）Room 2.8.5 五库定义与 `BundledSQLiteDriver`（`mio.db` v3 / `runtime.db` v2，正式迁移） | `MioDatabase.kt`、`UsageDatabase.kt`、`RuntimeDatabase.kt` |
 | `:core:knowledge` | KMP 独立 `knowledge.db`、FTS4/CJK、切块嵌入与 `search_knowledge` | `core/knowledge/`（含模块 `CLAUDE.md`） |
 | `:core:memory` | KMP 独立 `memory.db`、三层记忆整理与显式记忆工具 | `core/memory/` |
 | `:core:session` | Append-only JSONL 会话事件日志与内容寻址 Prompt 快照 | `SessionRecorder.kt`、`FileSessionLogSource.kt` |
@@ -118,9 +118,9 @@ MineChat/
 
 ---
 
-## 6. Android 业务页面：`feature/*`（26 模块，禁止互依赖）
+## 6. Android 业务页面：`feature/*`（25 模块，禁止互依赖）
 
 - **主聊天与首页**：`:feature:chat`（核心入口 `ChatGenerationHost.kt` / `ChatTimelineStore.kt` / `ChatSessionManager.kt` / `ChatScreen.kt`）、`:feature:home`、`:feature:pets`
-- **模型、助手与提示词资产**：`:feature:provider`、`:feature:assistant`、`:feature:preset`、`:feature:worldbook`、`:feature:regex`、`:feature:skill`
+- **模型、助手与提示词资产**：`:feature:provider`、`:feature:assistant`、`:feature:preset`、`:feature:regex`、`:feature:skill`
 - **能力与创作**：`:feature:tools`、`:feature:workenv`、`:feature:browser`、`:feature:knowledge`、`:feature:memory`、`:feature:automation`、`:feature:voice`、`:feature:imagegen`、`:feature:videogen`、`:feature:creation`
 - **系统设置、数据与诊断**：`:feature:settings`、`:feature:globalconfig`、`:feature:userprofile`、`:feature:datadetails`、`:feature:datamanage`、`:feature:netcapture`、`:feature:logcat`

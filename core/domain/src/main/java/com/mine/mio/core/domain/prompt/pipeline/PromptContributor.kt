@@ -1,6 +1,5 @@
 package com.mine.mio.core.domain.prompt.pipeline
 
-import com.mine.mio.core.domain.workspace.WorkspacePrompt
 import com.mine.mio.core.domain.workspace.WorkspaceRun
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
@@ -8,14 +7,14 @@ import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.model.SessionConfig
 
 // 提示词片段挂载位置：
-// STATIC_PREFIX 置入系统前缀区并参与单回合 KV 静态前缀指纹锁定（不击穿缓存）；
+// STATIC_PREFIX 置入系统前缀区并参与单回合 KV 静态前缀指纹锁定；
 // DYNAMIC_TAIL 置入消息尾部，承载当轮检索或动态上下文。
 enum class PromptSlot {
     STATIC_PREFIX,
     DYNAMIC_TAIL,
 }
 
-// 一条声明式提示词片段（由内置能力或外部插件产出）。
+// 一条声明式提示词片段（由显式挂接的扩展或插件产出）。
 data class PromptSection(
     val key: String,
     val content: String,
@@ -23,7 +22,7 @@ data class PromptSection(
     val role: String = "system",
 )
 
-// 提示词贡献者上下文（只读快照，供内置贡献者与外部扩展同权消费）。
+// 提示词与宏提供者统一只读上下文快照（供内置 MacroProvider 与外部 PromptContributor/插件同权消费）。
 data class PromptContributionContext(
     val sessionId: String?,
     val assistant: Assistant,
@@ -33,16 +32,13 @@ data class PromptContributionContext(
     val userInputText: String,
     val toolNames: Set<String>,
     val systemPromptOverride: String,
-    val usingPreset: Boolean,
     val workspace: WorkspaceRun? = null,
-    val hasExplicitWorkspaceEnvMacro: Boolean = false,
-    val deferredEnvironmentPlaceholder: String = "",
 )
 
-// 开放提示词扩展点（挂入 TurnPipelineRegistry，支持 Global / Assistant / Session / Run 四级作用域与热卸载）：
-// 1. contribute(...) 产出一组静态前缀或动态尾部提示词段；
-// 2. transformMessages(...) 对最终组装出的 PromptMessage 表做轻量净化/改写；
-// 3. prefixRevision(...) 提供静态前缀缓存指纹（返回 null 表示不改变单回合静态前缀指纹）。
+// 开放提示词扩展点（挂入 TurnPipelineRegistry，支持 Global / Assistant / Session / Run / OptIn 五级作用域）：
+// 1. contribute(...) 产出一组静态前缀或动态尾部提示词段（供显式启用的外部扩展/插件使用；内置能力统一走可见预设宏，不做暗箱隐式注入）；
+// 2. transformMessages(...) 对组装出的 PromptMessage 做结构净化（如回收旧轮项目 Skill 正文）；
+// 3. prefixRevision(...) 提供静态前缀缓存指纹。
 interface PromptContributor {
     val id: String
     val priority: Int get() = 100
@@ -64,8 +60,7 @@ interface PromptContributor {
     ): Any? = null
 }
 
-// 通用提示词贡献管线执行器：把所有注册的 PromptContributor 按 STATIC_PREFIX / DYNAMIC_TAIL
-// 拼入目标消息序列并执行 transformMessages；纯 Agent 无预设拼装也在此收口。
+// 通用提示词贡献管线执行器：把已注册的 PromptContributor 按 STATIC_PREFIX / DYNAMIC_TAIL 拼入消息序列并执行 transformMessages。
 internal object PromptContributionRunner {
 
     suspend fun apply(
@@ -100,50 +95,5 @@ internal object PromptContributionRunner {
             current = contributor.transformMessages(context, current)
         }
         return current
-    }
-
-    suspend fun assemblePresetless(
-        assistant: Assistant,
-        cfg: SessionConfig,
-        hist: List<PipelineHistoryMessage>,
-        knowledgeQuery: String,
-        beforeRunKnowledge: (suspend (knowledgeBaseId: String, input: String) -> String)?,
-        context: PromptContributionContext,
-        contributors: List<PromptContributor>,
-        workspacePrompt: WorkspacePrompt? = null,
-        deferWorkspace: Boolean = false,
-    ): AssembledPrompt {
-        val base = mutableListOf<PromptMessage>()
-        val leadingSystem = context.systemPromptOverride.trim()
-            .ifBlank { assistant.description.trim() }
-        if (leadingSystem.isNotEmpty()) {
-            base += PromptMessage(role = "system", texts = listOf(leadingSystem))
-        }
-        val historyMessages = ChatInputMapper.toPromptMessages(
-            hist.map {
-                PipelineMessage(
-                    role = it.role,
-                    content = it.content,
-                    slot = "chatHistory",
-                    segments = it.segments,
-                    reasoning = it.reasoning,
-                    thinkingSignatures = it.thinkingSignatures,
-                    images = it.images,
-                    videos = it.videos,
-                )
-            },
-        )
-        base += historyMessages
-        if (beforeRunKnowledge != null && cfg.knowledgeBaseId.isNotBlank() && knowledgeQuery.isNotBlank()) {
-            val recalled = beforeRunKnowledge(cfg.knowledgeBaseId, knowledgeQuery).trim()
-            if (recalled.isNotEmpty()) {
-                base += PromptMessage(role = "system", texts = listOf(recalled))
-            }
-        }
-        val applied = apply(base, context, contributors)
-        return AssembledPrompt(
-            messages = if (deferWorkspace) applied else workspacePrompt?.render(applied, context.toolNames) ?: applied,
-            workspacePrompt = workspacePrompt.takeIf { deferWorkspace },
-        )
     }
 }
