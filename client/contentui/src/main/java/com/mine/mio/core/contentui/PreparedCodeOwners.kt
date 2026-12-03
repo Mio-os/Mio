@@ -11,4 +11,5 @@ internal object PreparedCodeOwners {
     private fun key(request: ContentRequest, formatter: Any) = Key(request.input.documentKey, request.input.configurationKey, formatter)
     fun get(request: ContentRequest, formatter: Any): PreparedCode? = current.get(key(request, formatter))?.takeIf { it.source == request.input.text }
     fun put(request: ContentRequest, formatter: Any, prepared: PreparedCode) = current.put(key(request, formatter), prepared)
+    fun clear() = current.clear()
 }

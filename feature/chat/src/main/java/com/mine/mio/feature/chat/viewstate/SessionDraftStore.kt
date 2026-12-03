@@ -1,48 +1,75 @@
 package com.mine.mio.feature.chat.viewstate
 
+import com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID
+import com.mine.mio.core.domain.remote.NodeStorageLayout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// 按会话持久化输入草稿寄存体（与 SavedScrollRegistry 同构）：
-// - 冷启动同步 seed 全量非空草稿，切会话/重启即时恢复；
-// - 输入停顿 300ms 尾随去抖写盘；清空即删；切会话/退后台 flush 补写；删会话同步清盘。
+// 按节点分桶、按会话持久化输入草稿寄存体（与 SavedScrollRegistry 同构）：
+// - 每次写盘均显式绑定所属 nodeId，切节点先将旧节点待落盘草稿刷入旧桶，再切换内存加载新桶（绝不清空旧节点磁盘草稿）。
 internal class SessionDraftStore(
-    readAll: () -> Map<String, String> = { emptyMap() },
-    private val write: (String, String) -> Unit = { _, _ -> },
-    private val delete: (String) -> Unit = {},
-    private val clearDisk: () -> Unit = {},
+    private val readAllByNode: (String) -> Map<String, String> = { emptyMap() },
+    private val writeByNode: (String, String, String) -> Unit = { _, _, _ -> },
+    private val deleteByNode: (String, String) -> Unit = { _, _ -> },
+    private val clearDiskByNode: (String) -> Unit = {},
     private val scope: CoroutineScope? = null,
     private val debounceMillis: Long = WRITE_DEBOUNCE_MS,
+    initialNodeId: String = LOCAL_SERVER_NODE_ID,
 ) {
-    private val memory = LinkedHashMap<String, String>().apply {
-        for ((sid, text) in readAll()) {
-            if (sid.isNotBlank() && text.isNotBlank()) put(sid, text)
-        }
-    }
+    // 兼容单测使用的无 nodeId 简化构造器。
+    constructor(
+        readAll: () -> Map<String, String> = { emptyMap() },
+        write: (String, String) -> Unit = { _, _ -> },
+        delete: (String) -> Unit = {},
+        clearDisk: () -> Unit = {},
+        scope: CoroutineScope? = null,
+        debounceMillis: Long = WRITE_DEBOUNCE_MS,
+    ) : this(
+        readAllByNode = { readAll() },
+        writeByNode = { _, sid, text -> write(sid, text) },
+        deleteByNode = { _, sid -> delete(sid) },
+        clearDiskByNode = { clearDisk() },
+        scope = scope,
+        debounceMillis = debounceMillis,
+    )
+
+    private var activeNodeId: String = NodeStorageLayout.normalizeNodeId(initialNodeId)
+    private val memory = LinkedHashMap<String, String>()
     private val pendingJobs = mutableMapOf<String, Job>()
     private val dirty = mutableSetOf<String>()
 
+    init {
+        seedFromDisk(activeNodeId)
+    }
+
+    private fun seedFromDisk(nodeId: String) {
+        memory.clear()
+        for ((sid, text) in readAllByNode(nodeId)) {
+            if (sid.isNotBlank() && text.isNotBlank()) memory[sid] = text
+        }
+    }
+
     operator fun get(sessionId: String): String? = memory[sessionId]
 
-    // 同步更新内存并按去抖/即时策略写盘：空白草稿立刻清盘（内存留空串以区分「未删空草稿」与「已驱逐会话」），非空停顿 300ms 落盘。
     operator fun set(sessionId: String?, value: String) {
         if (sessionId.isNullOrBlank()) return
+        val node = activeNodeId
         if (value.isBlank()) {
             pendingJobs.remove(sessionId)?.cancel()
             dirty.remove(sessionId)
             val prev = memory.put(sessionId, "")
-            if (prev != null && prev.isNotBlank()) delete(sessionId)
+            if (prev != null && prev.isNotBlank()) deleteByNode(node, sessionId)
             return
         }
         if (memory[sessionId] == value) return
         memory[sessionId] = value
-        trimIfNeeded()
+        trimIfNeeded(node)
         val s = scope
         if (s == null || debounceMillis <= 0L) {
             dirty.remove(sessionId)
-            write(sessionId, value)
+            writeByNode(node, sessionId, value)
             return
         }
         dirty += sessionId
@@ -50,28 +77,29 @@ internal class SessionDraftStore(
         pendingJobs[sessionId] = s.launch {
             delay(debounceMillis)
             pendingJobs.remove(sessionId)
-            if (dirty.remove(sessionId)) {
-                memory[sessionId]?.let { write(sessionId, it) }
+            if (activeNodeId == node && dirty.remove(sessionId)) {
+                memory[sessionId]?.let { writeByNode(node, sessionId, it) }
             }
         }
     }
 
-    // 立即落盘（切会话/退后台时补写全部待落盘草稿）。
     fun flush(sessionId: String? = null) {
+        val node = activeNodeId
         val targets = if (sessionId != null) listOfNotNull(sessionId.takeIf { it in dirty }) else dirty.toList()
         for (sid in targets) {
             pendingJobs.remove(sid)?.cancel()
             dirty.remove(sid)
             val text = memory[sid]
-            if (text.isNullOrBlank()) delete(sid) else write(sid, text)
+            if (text.isNullOrBlank()) deleteByNode(node, sid) else writeByNode(node, sid, text)
         }
     }
 
     fun remove(sessionId: String) {
+        val node = activeNodeId
         pendingJobs.remove(sessionId)?.cancel()
         dirty.remove(sessionId)
         val existed = memory.remove(sessionId) != null
-        if (existed) delete(sessionId)
+        if (existed) deleteByNode(node, sessionId)
     }
 
     fun remove(sessionId: String, expectedValue: String): Boolean {
@@ -80,18 +108,35 @@ internal class SessionDraftStore(
         return true
     }
 
+    /**
+     * 节点切换：先把旧节点待落盘草稿刷回旧桶，再切至新节点并从新桶加载（绝不删除旧节点磁盘草稿）。
+     */
+    fun switchNode(nextNodeId: String) {
+        val normalized = NodeStorageLayout.normalizeNodeId(nextNodeId)
+        flush()
+        pendingJobs.values.forEach { it.cancel() }
+        pendingJobs.clear()
+        dirty.clear()
+        activeNodeId = normalized
+        seedFromDisk(normalized)
+    }
+
     fun clearAll() {
+        val node = activeNodeId
         pendingJobs.values.forEach { it.cancel() }
         pendingJobs.clear()
         dirty.clear()
         memory.clear()
-        clearDisk()
+        clearDiskByNode(node)
     }
 
-    private fun trimIfNeeded() {
+    private fun trimIfNeeded(node: String) {
         while (memory.size > MAX_PERSISTED_DRAFTS) {
             val eldest = memory.keys.firstOrNull() ?: break
-            remove(eldest)
+            pendingJobs.remove(eldest)?.cancel()
+            dirty.remove(eldest)
+            memory.remove(eldest)
+            deleteByNode(node, eldest)
         }
     }
 

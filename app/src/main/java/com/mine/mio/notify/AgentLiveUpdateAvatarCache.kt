@@ -17,26 +17,35 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 // 通知助手头像异步解码与圆形裁切 LRU 缓存：零主线程阻塞，首次就绪回调触发流体云轻刷。
+// 负面缓存（missing）严格带短 TTL（30s），且随节点切换清场，严禁永久拉黑远端瞬态失败头像。
 internal class AgentLiveUpdateAvatarCache(
     private val scope: CoroutineScope,
     private val onLoaded: () -> Unit,
+    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val missingTtlMs: Long = MISSING_TTL_MS,
 ) {
     private val cache = LruCache<String, Bitmap>(CACHE_SIZE)
-    private val missing = ConcurrentHashMap.newKeySet<String>()
+    private val missing = ConcurrentHashMap<String, Long>()
     private val loading = ConcurrentHashMap.newKeySet<String>()
 
     fun resolve(path: String): Bitmap? {
-        if (path.isBlank() || path in missing) return null
+        if (path.isBlank()) return null
+        val failedAt = missing[path]
+        if (failedAt != null) {
+            if (clockMs() - failedAt < missingTtlMs) return null
+            missing.remove(path, failedAt)
+        }
         cache.get(path)?.let { return it }
         if (loading.add(path)) {
             scope.launch(Dispatchers.IO) {
                 try {
                     val decoded = decodeCircular(path)
                     if (decoded != null) {
+                        missing.remove(path)
                         cache.put(path, decoded)
                         onLoaded()
                     } else {
-                        missing.add(path)
+                        missing[path] = clockMs()
                     }
                 } finally {
                     loading.remove(path)
@@ -44,6 +53,12 @@ internal class AgentLiveUpdateAvatarCache(
             }
         }
         return null
+    }
+
+    fun clear() {
+        cache.evictAll()
+        missing.clear()
+        loading.clear()
     }
 
     private fun decodeCircular(rawPath: String): Bitmap? {
@@ -85,5 +100,6 @@ internal class AgentLiveUpdateAvatarCache(
     private companion object {
         const val CACHE_SIZE = 16
         const val AVATAR_SIZE_PX = 96
+        const val MISSING_TTL_MS = 30_000L
     }
 }

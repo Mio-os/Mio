@@ -156,10 +156,29 @@ class MioApp : Application() {
                 koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
             }
         } else {
+            val koin = GlobalContext.get()
+            val router = koin.get<BackendRouter>()
+            val savedActiveNodeId = router.nodeStore.activeNodeId.value
+            val savedRemoteProfile = savedActiveNodeId
+                .takeIf { it.isNotBlank() && it != com.mine.mio.core.server.api.LOCAL_NODE_ID }
+                ?.let { id -> router.nodeStore.nodes.value.firstOrNull { it.id == id } }
+            if (savedRemoteProfile != null) {
+                // 冷启动自动恢复上次远端节点：首帧前同步挂 L2 磁盘 SWR 插销（零网络阻塞），后台异步探活并建连 SSE。
+                router.primeRemoteFromCache(savedRemoteProfile)
+                val cachedAssistants = router.current.chat.assistants.assistantsSnapshot()
+                val fallbackAssistant = cachedAssistants.firstOrNull()?.id.orEmpty()
+                koin.get<com.mine.mio.core.domain.ChatSelection>().reloadFrom(
+                    snapshot = router.current.chat.selection.startupSnapshot(),
+                    fallbackAssistantId = fallbackAssistant,
+                    nodeId = savedRemoteProfile.id,
+                )
+            }
             appScope.launch {
-                val koin = GlobalContext.get()
                 koin.get<com.mine.mio.feature.chat.notify.ChatRunNotificationRouter>().ensureStarted()
                 koin.get<com.mine.mio.notify.AgentLiveUpdateCoordinator>().ensureStarted()
+                if (savedRemoteProfile != null) {
+                    router.reconnectPrimedRemote(savedRemoteProfile)
+                }
                 koin.get<com.mine.mio.core.domain.tool.TodoListStore>()
                 koin.get<com.mine.mio.core.runtime.AgentRuntime>().awaitReady()
                 com.mine.mio.core.assembly.activatePluginBridges(koin)

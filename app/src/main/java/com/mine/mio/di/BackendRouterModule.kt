@@ -4,6 +4,8 @@ import com.mine.mio.core.assembly.embeddedMioClientFromKoin
 import com.mine.mio.core.assembly.mioClientPortBindingsModule
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.remote.LocalNodeServerController
+import com.mine.mio.core.domain.remote.NodeCacheRegistry
+import com.mine.mio.core.domain.remote.NodeStorageLayout
 import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.UserProfile
@@ -27,6 +29,12 @@ internal val backendRouterModule = module {
 
     single<SettingsRepository> { ClientSwitchableSettingsRepository(get(named("local_backend")), get()) }
 
+    single {
+        val ctx = androidContext()
+        NodeStorageLayout(cacheRoot = ctx.cacheDir, filesRoot = ctx.filesDir)
+    }
+    single { NodeCacheRegistry() }
+
     single<ServerNodeStore> {
         val dir = androidContext().noBackupFilesDir
         EncryptedFileServerNodeStore(File(dir, "server_nodes.json"), get())
@@ -47,19 +55,24 @@ internal val backendRouterModule = module {
             nodeStore = get(),
             cacheRoot = androidContext().cacheDir,
             httpClientProvider = { koin.get<OkHttpClient>() },
-            onBackendSwitched = {
+            onBackendSwitched = { next ->
                 val active = koin.get<BackendRouter>().current
                 val fallbackAssistant = runCatching { active.chat.assistants.assistantsNow().firstOrNull()?.id.orEmpty() }
                     .getOrDefault("")
-                koin.get<ChatSelection>().reloadFrom(active.chat.selection.startupSnapshot(), fallbackAssistant)
+                koin.get<ChatSelection>().reloadFrom(
+                    snapshot = active.chat.selection.startupSnapshot(),
+                    fallbackAssistantId = fallbackAssistant,
+                    nodeId = next.profile.id,
+                )
             },
             loopbackServerProfileProvider = {
                 val cfg = koin.get<LocalNodeServerConfigStore>().readOrInit()
                 if (cfg.mode.isServer) cfg.toLoopbackProfile() else null
             },
+            nodeCacheRegistry = get(),
         )
     }
-    single<ServerNodesController> { ServerNodesControllerImpl(get()) }
+    single<ServerNodesController> { ServerNodesControllerImpl(get(), get(), get()) }
     single {
         val ctx = androidContext()
         LocalNodeServerControllerImpl(ctx, get(), get())

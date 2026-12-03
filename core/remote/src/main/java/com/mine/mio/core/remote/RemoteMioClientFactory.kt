@@ -1,11 +1,29 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.remote.NodeStorageLayout
+import com.mine.mio.core.model.Assistant
+import com.mine.mio.core.model.AutomationTask
+import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.model.KnowledgeBase
+import com.mine.mio.core.model.McpServer
+import com.mine.mio.core.model.ModelInfo
+import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.RegexGroup
+import com.mine.mio.core.model.SessionConfig
+import com.mine.mio.core.model.StartupSnapshot
+import com.mine.mio.core.model.TavernPreset
+import com.mine.mio.core.model.VoiceProfile
+import com.mine.mio.core.model.WorkEnv
+import com.mine.mio.core.model.WorldBook
+import com.mine.mio.core.model.generation.AdvancedImageProfile
+import com.mine.mio.core.model.generation.VideoProfile
 import com.mine.mio.core.server.api.ServerNodeProfile
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.serialization.builtins.ListSerializer
 import okhttp3.OkHttpClient
 
 /**
@@ -19,10 +37,47 @@ internal object RemoteMioClientFactory {
         httpClient: OkHttpClient,
     ): MioClient {
         val client = build(profile, cacheRoot, httpClient, prewarmNow = true)
+        prewarmBlockingCore(client)
+        return client
+    }
+
+    suspend fun prewarmBlockingCore(client: MioClient) {
         (client.chat.models as? RemoteModelRepository)?.prewarm()
         (client.chat.assistants as? RemoteAssistantRepository)?.prewarm()
         (client.chat.selection as? RemoteSelectionStore)?.prewarm()
-        return client
+    }
+
+    fun triggerBackgroundPrewarm(client: MioClient) {
+        listOf(
+            client.chat.providers.providers,
+            client.chat.models.models,
+            client.chat.assistants.assistants,
+            client.chat.sessions.observeMainSessions(),
+            client.chat.config.observeGlobal(),
+            client.assets.presets.presets,
+            client.assets.worldBooks.globalWorldBooks,
+            client.assets.regexGroups.groupsWithCount,
+            client.assets.workEnvs.workEnvs,
+            client.assets.knowledgeBases.knowledgeBases,
+            client.automation.automations.tasks,
+            client.tools.mcpServers.servers,
+            (client.tools.linuxEnv as? RemoteLinuxEnvRepository)?.snapshotFlow,
+            (client.tools.toolSettings as? RemoteToolSettingsRepository)?.snapshotFlow,
+            client.tools.toolDescriptions.overrides,
+            client.tools.webSearchSettings.settings,
+            (client.media.voiceProfiles as? RemoteVoiceProfilesRepository)?.profilesFlow,
+            (client.media.advancedImageProfiles as? RemoteAdvancedImageProfileRepository)?.profilesFlow,
+            (client.media.videoProfiles as? RemoteVideoProfileRepository)?.profilesFlow,
+            (client.media.comfyImageJobs as? RemoteComfyImageJobs)?.jobsFlow,
+            (client.media.videoGeneration as? RemoteVideoGenerationService)?.tasksFlow,
+            (client.system.usageStats as? RemoteUsageStatsRepository)?.statsFlow,
+            (client.agent.backgroundJobs as? RemoteBackgroundJobCenter)?.jobsFlow,
+            (client.agent.presentation as? RemoteAgentPresentation)?.activeAutomationRunsFlow,
+            (client.system.userProfile as? RemoteUserProfileRepository)?.profileFlow,
+            (client.tools.toolCatalog as? RemoteToolCatalog)?.toolsFlow,
+            (client.tools.mcpToolRegistry as? RemoteMcpToolRegistry)?.snapshotFlow,
+            (client.tools.mcpOAuth as? RemoteMcpOAuthCoordinator)?.stateFlow,
+        ).filterIsInstance<RemoteCachedFlow<*>>().forEach { it.prewarm() }
     }
 
     fun build(
@@ -30,12 +85,19 @@ internal object RemoteMioClientFactory {
         cacheRoot: File,
         httpClient: OkHttpClient,
         prewarmNow: Boolean,
+        autoStartStream: Boolean = true,
     ): MioClient {
         val http = RemoteHttpClient(profile, httpClient)
-        val stream = ServerEventStream(http)
+        val stream = ServerEventStream(http, autoStart = autoStartStream)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val flowRegistry = RemoteFlowRegistry(stream)
         val sessionHub = RemoteSessionHub(http, stream)
-        val safeNodeDir = profile.id.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val safeNodeDir = NodeStorageLayout.safeNodeId(profile.id)
+        val snapshotStore = if (!profile.isLocal) {
+            RemoteNodeSnapshotStore(NodeStorageLayout(cacheRoot, cacheRoot).swrDir(profile.id))
+        } else {
+            null
+        }
         val mediaCache = File(cacheRoot, "remote-media/$safeNodeDir")
         val nodeFilesCache = File(cacheRoot, "remote-files/$safeNodeDir")
         val workEnvFilesCache = File(cacheRoot, "remote-workenv/$safeNodeDir")
@@ -45,27 +107,76 @@ internal object RemoteMioClientFactory {
         val assistantAssetsCache = File(cacheRoot, "remote-assistant-assets/$safeNodeDir")
 
         val remoteMedia = RemoteMediaRepository(http, stream, mediaCache)
-        val providers = RemoteProviderRepository(http, stream)
-        val models = RemoteModelRepository(http, stream)
-        val assistants = RemoteAssistantRepository(http, stream, assistantAssetsCache)
-        val sessions = RemoteSessionRepository(http, stream)
-        val config = RemoteConfigRepository(http, stream)
-        val selection = RemoteSelectionStore(http, stream)
-        val workEnvs = RemoteWorkEnvRepository(http, stream)
-        val knowledgeBases = RemoteKnowledgeBaseRepository(http, stream)
-        val presets = RemotePresetRepository(http, stream)
-        val worldBooks = RemoteWorldBookRepository(http, stream)
-        val regexes = RemoteRegexRepository(http, stream)
-        val regexGroups = RemoteRegexGroupRepository(http, stream)
-        val mcpServers = RemoteMcpServerRepository(http, stream)
-        val automations = RemoteAutomationRepository(http, stream)
+        val providers = RemoteProviderRepository(
+            http, stream,
+            diskSlot = snapshotStore?.metadataSlot("providers", ListSerializer(Provider.serializer())),
+        )
+        val models = RemoteModelRepository(
+            http, stream,
+            diskSlot = snapshotStore?.metadataSlot("models", ListSerializer(ModelInfo.serializer())),
+        )
+        val assistants = RemoteAssistantRepository(
+            http, stream, assistantAssetsCache,
+            diskSlot = snapshotStore?.metadataSlot("assistants", ListSerializer(Assistant.serializer())),
+        )
+        val sessions = RemoteSessionRepository(
+            http, stream, flowRegistry,
+            mainSessionsDiskSlot = snapshotStore?.metadataSlot("sessions_main", ListSerializer(ChatSession.serializer())),
+            snapshotStore = snapshotStore,
+        )
+        val config = RemoteConfigRepository(
+            http, stream,
+            diskSlot = snapshotStore?.metadataSlot("config_global", SessionConfig.serializer()),
+        )
+        val selection = RemoteSelectionStore(
+            http, stream,
+            diskSlot = snapshotStore?.metadataSlot("selection", StartupSnapshot.serializer()),
+        )
+        val workEnvs = RemoteWorkEnvRepository(
+            http, stream,
+            diskSlot = snapshotStore?.metadataSlot("workenvs", ListSerializer(WorkEnv.serializer())),
+        )
+        val knowledgeBases = RemoteKnowledgeBaseRepository(
+            http, stream,
+            diskSlot = snapshotStore?.metadataSlot("knowledge_bases", ListSerializer(KnowledgeBase.serializer())),
+        )
+        val presets = RemotePresetRepository(
+            http, stream,
+            diskSlot = snapshotStore?.metadataSlot("presets", ListSerializer(TavernPreset.serializer())),
+        )
+        val worldBooks = RemoteWorldBookRepository(
+            http, stream,
+            diskSlot = snapshotStore?.metadataSlot("worldbooks", ListSerializer(WorldBook.serializer())),
+        )
+        val regexes = RemoteRegexRepository(http, stream, flowRegistry)
+        val regexGroups = RemoteRegexGroupRepository(
+            http, stream,
+            diskSlot = snapshotStore?.metadataSlot("regex_groups", ListSerializer(RegexGroup.serializer())),
+        )
+        val mcpServers = RemoteMcpServerRepository(
+            http, stream,
+            diskSlot = snapshotStore?.metadataSlot("mcp_servers", ListSerializer(McpServer.serializer())),
+        )
+        val automations = RemoteAutomationRepository(
+            http, stream, flowRegistry,
+            tasksDiskSlot = snapshotStore?.metadataSlot("automations", ListSerializer(AutomationTask.serializer())),
+        )
         val linuxEnv = RemoteLinuxEnvRepository(http, stream, scope)
         val toolSettings = RemoteToolSettingsRepository(http, stream)
         val toolDescriptions = RemoteToolDescriptionRepository(http, stream)
         val webSearchSettings = RemoteWebSearchSettingsRepository(http, stream)
-        val voiceProfiles = RemoteVoiceProfilesRepository(http, stream)
-        val advancedImageProfiles = RemoteAdvancedImageProfileRepository(http, stream)
-        val videoProfiles = RemoteVideoProfileRepository(http, stream)
+        val voiceProfiles = RemoteVoiceProfilesRepository(
+            http, stream,
+            diskSlot = snapshotStore?.metadataSlot("voice_profiles", ListSerializer(VoiceProfile.serializer())),
+        )
+        val advancedImageProfiles = RemoteAdvancedImageProfileRepository(
+            http, stream,
+            diskSlot = snapshotStore?.metadataSlot("image_profiles", ListSerializer(AdvancedImageProfile.serializer())),
+        )
+        val videoProfiles = RemoteVideoProfileRepository(
+            http, stream,
+            diskSlot = snapshotStore?.metadataSlot("video_profiles", ListSerializer(VideoProfile.serializer())),
+        )
         val comfyImageJobs = RemoteComfyImageJobs(http, stream)
         val usageStats = RemoteUsageStatsRepository(http, stream)
         val backgroundJobs = RemoteBackgroundJobCenter(http, stream, scope)
@@ -73,44 +184,13 @@ internal object RemoteMioClientFactory {
         val toolCatalog = RemoteToolCatalog(http, stream, scope)
         val mcpToolRegistry = RemoteMcpToolRegistry(http, stream, scope)
         val mcpOAuth = RemoteMcpOAuthCoordinator(http, stream, scope)
-        val userProfile = RemoteUserProfileRepository(http, stream, avatarCache)
+        val userProfile = RemoteUserProfileRepository(
+            http, stream, avatarCache,
+            diskSlot = snapshotStore?.userProfileSlot(),
+        )
         val videoGeneration = RemoteVideoGenerationService(http, stream, videoCache)
 
-        if (prewarmNow) {
-            // 后台异步预热高频列表与全局配置：用户随后进页直接 0ms 命中热缓存，消除网络延迟闪烁
-            listOf(
-                providers.providers,
-                models.models,
-                assistants.assistants,
-                sessions.observeMainSessions(),
-                config.observeGlobal(),
-                presets.presets,
-                worldBooks.globalWorldBooks,
-                regexGroups.groupsWithCount,
-                workEnvs.workEnvs,
-                knowledgeBases.knowledgeBases,
-                automations.tasks,
-                mcpServers.servers,
-                linuxEnv.snapshotFlow,
-                toolSettings.snapshotFlow,
-                toolDescriptions.overrides,
-                webSearchSettings.settings,
-                voiceProfiles.profilesFlow,
-                advancedImageProfiles.profilesFlow,
-                videoProfiles.profilesFlow,
-                comfyImageJobs.jobsFlow,
-                videoGeneration.tasksFlow,
-                usageStats.statsFlow,
-                backgroundJobs.jobsFlow,
-                agentPresentation.activeAutomationRunsFlow,
-                userProfile.profileFlow,
-                toolCatalog.toolsFlow,
-                mcpToolRegistry.snapshotFlow,
-                mcpOAuth.stateFlow,
-            ).filterIsInstance<RemoteCachedFlow<*>>().forEach { it.prewarm() }
-        }
-
-        return DirectMioClient(
+        val built = DirectMioClient(
             nodeId = profile.id,
             isRemote = true,
             chat = MioChatPorts(
@@ -118,7 +198,7 @@ internal object RemoteMioClientFactory {
                 models = models,
                 assistants = assistants,
                 sessions = sessions,
-                messages = RemoteMessageRepository(http),
+                messages = RemoteMessageRepository(http, snapshotStore),
                 config = config,
                 selection = selection,
                 sessionFork = RemoteSessionForkRepository(http),
@@ -130,18 +210,18 @@ internal object RemoteMioClientFactory {
                 queries = RemoteAgentQueries(http),
                 interactions = RemoteAgentInteractions(http, sessionHub),
                 presentation = agentPresentation,
-                timelineUpdates = RemoteRuntimeTimelineUpdates(stream, sessionHub),
+                timelineUpdates = RemoteRuntimeTimelineUpdates(stream, sessionHub, snapshotStore),
                 permissions = RemoteSessionPermissions(http, scope, sessionHub),
                 todos = RemoteSessionTodoSource(sessionHub),
-                sessionLogs = RemoteSessionLogSource(http, stream),
+                sessionLogs = RemoteSessionLogSource(http, stream, flowRegistry),
                 backgroundJobs = backgroundJobs,
             ),
             assets = MioAssetPorts(
                 workEnvs = workEnvs,
                 workEnvFiles = RemoteWorkEnvFileRepository(http, workEnvFilesCache),
                 knowledgeBases = knowledgeBases,
-                knowledgeIndex = RemoteKnowledgeIndexRepository(http, stream),
-                memory = RemoteMemoryRepository(http, stream),
+                knowledgeIndex = RemoteKnowledgeIndexRepository(http, stream, flowRegistry),
+                memory = RemoteMemoryRepository(http, stream, flowRegistry),
                 presets = presets,
                 worldBooks = worldBooks,
                 regexes = regexes,
@@ -165,7 +245,7 @@ internal object RemoteMioClientFactory {
                 vercelGateway = RemoteVercelGateway(http),
                 mcpToolRegistry = mcpToolRegistry,
                 mcpOAuth = mcpOAuth,
-                permissionEnvironments = RemotePermissionEnvironmentSource(http, stream),
+                permissionEnvironments = RemotePermissionEnvironmentSource(http, stream, flowRegistry),
                 workspaceSources = RemoteWorkspaceSourcesInspector(http),
                 plugins = RemotePluginStore(http, stream, pluginUiCache, scope),
                 pluginRuntimeStatus = RemotePluginRuntimeStatusProvider(http, stream, scope),
@@ -197,9 +277,15 @@ internal object RemoteMioClientFactory {
                 networkLogs = RemoteNetworkLogRepository(http, stream, scope),
             ),
             onClose = {
+                flowRegistry.clear()
+                snapshotStore?.close()
                 stream.close()
                 scope.cancel()
             },
         )
+        if (prewarmNow) {
+            triggerBackgroundPrewarm(built)
+        }
+        return built
     }
 }

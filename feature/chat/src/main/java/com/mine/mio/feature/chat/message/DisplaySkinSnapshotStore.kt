@@ -20,10 +20,15 @@ import java.util.LinkedHashMap
 // 显示换肤快照仓：cacheDir/display_cache/ 每会话一文件的可再生派生缓存，L2 的跨进程镜像层；真相永远是库里的原文。
 // 组合期零 IO（读取只在时间线加载同程提升进 L2）；条目自带烘焙指纹，内容被编辑/深度漂移即自然失效重算。
 internal class DisplaySkinSnapshotStore(
-    private val dir: File,
+    private val dirProvider: () -> File,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     private val debounceMs: Long = FLUSH_DEBOUNCE_MS,
 ) {
+    constructor(
+        dir: File,
+        scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        debounceMs: Long = FLUSH_DEBOUNCE_MS,
+    ) : this(dirProvider = { dir }, scope = scope, debounceMs = debounceMs)
 
     @Serializable
     internal data class Entry(
@@ -131,12 +136,23 @@ internal class DisplaySkinSnapshotStore(
     // 文件数帽清扫（宿主 init 一次，IO 线程）：按 mtime 保留最新 [MAX_SESSION_FILES] 个会话文件。
     // 刻意不按库差集删孤儿：孤儿文件不再被任何 promote 读到，只占帽内一席、由新会话文件自然挤出。
     suspend fun sweep() = withContext(Dispatchers.IO) {
+        val dir = dirProvider()
         dir.mkdirs()
         val live = dir.listFiles { f -> f.isFile && f.name.endsWith(SUFFIX) } ?: return@withContext
         if (live.size > MAX_SESSION_FILES) {
             live.sortedByDescending { it.lastModified() }
                 .drop(MAX_SESSION_FILES)
                 .forEach { it.delete() }
+        }
+    }
+
+    // 切节点清场：停掉旧节点未落盘的换肤任务并清空缓冲，防旧节点皮肤误写进新节点目录。
+    fun resetForNodeSwitch() {
+        synchronized(lock) {
+            flushJobs.values.forEach { it.cancel() }
+            flushJobs.clear()
+            pending.clear()
+            removed.clear()
         }
     }
 
@@ -192,6 +208,7 @@ internal class DisplaySkinSnapshotStore(
     }
 
     private fun fileOf(sessionId: String): File {
+        val dir = dirProvider().also { it.mkdirs() }
         val safe = sessionId.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.ifEmpty { "x" }
         return File(dir, safe + SUFFIX)
     }

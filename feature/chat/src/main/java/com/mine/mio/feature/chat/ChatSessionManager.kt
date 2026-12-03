@@ -46,6 +46,7 @@ internal class ChatSessionManager(
     private val sendCommands: com.mine.mio.core.domain.session.SessionSendCommands,
     internal val sessionDrafts: com.mine.mio.feature.chat.viewstate.SessionDraftStore =
         com.mine.mio.feature.chat.viewstate.SessionDraftStore(),
+    private val scaffoldCaches: com.mine.mio.feature.chat.component.ChatScaffoldCaches? = null,
 ) {
     private val _uiState: MutableStateFlow<ChatUiState> get() = store._uiState
     // deletedSessions = 已删会话墓碑（切会话收集器晚一拍写回草稿/缓存时的门卫）
@@ -111,9 +112,9 @@ internal class ChatSessionManager(
         val draft = sessionDrafts[sid].orEmpty()
         // 当前显示会话已变 → 通知滚动寄存体（落盘判据「最后所在会话」随之切换；在飞写被取消，见其 KDoc）
         savedScrolls.switchTo(sid)
-        // 立即用缓存占位切壳（无缓存则空），让 AnimatedContent 转场在点击瞬间就启动、不等 Room 读。
-        // 无缓存且非新聊天 ⇒ sessionLoading 置 true（消息区骨架屏判据，方案 A）
+        // 立即用内存缓存或远端 L2 磁盘尾页 SWR 占位切壳，让转场在点击/冷启瞬间 0ms 亮屏、不等网络回包。
         val placeholder = cacheBySession[sid]
+            ?: messageRepo.cachedTailWindow(sid)?.let(SessionCache::from)?.also { cacheBySession[sid] = it }
         val coldRestore = mainChat && selection.isStartupSession(sid)
         store.applySessionSwitchPlaceholder(
             sessionId = sid,
@@ -129,7 +130,17 @@ internal class ChatSessionManager(
             lastId = saved?.lastVisibleId,
             fallbackId = saved?.previousId,
         )
-        val window = messageRepo.getWindow(sid, request)
+        val window = try {
+            messageRepo.getWindow(sid, request)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Throwable) {
+            if (placeholder != null) {
+                com.mine.mio.core.model.log.MineLog.w("ChatSessionManager", "远端拉窗失败，保留 SWR 缓存视图: $sid", error)
+                return
+            }
+            throw error
+        }
         val cache = SessionCache.from(window)
         prepare(sid, cache)
         // 若期间已有更新的 reload/switch 落位，不拿旧回包倒灌覆盖（C4）。
@@ -321,8 +332,8 @@ internal class ChatSessionManager(
         store.applyWindow(sid, cache)
     }
 
-    // 切节点全量清场：停掉旧节点在飞翻页与重载，清空全部会话快照、草稿、墓碑与离场记忆。
-    fun resetForBackendSwitch() {
+    // 切节点全量清场：停掉旧节点在飞翻页与重载，先将旧节点待落盘草稿/滚动位刷回旧桶，再切至新节点桶（绝不删旧节点磁盘草稿）。
+    fun resetForBackendSwitch(nextNodeId: String = selection.activeNodeId.value) {
         cancelPage()
         reloadJobs.values.forEach { it.cancel() }
         reloadJobs.clear()
@@ -331,7 +342,10 @@ internal class ChatSessionManager(
         reloadWaiters.clear()
         sessionEpochs.clear()
         cacheBySession.clear()
-        sessionDrafts.clearAll()
+        sessionDrafts.switchNode(nextNodeId)
+        savedScrolls.switchNode(nextNodeId)
+        scaffoldCaches?.clear()
+        skinSnapshots.resetForNodeSwitch()
         deletedSessions.clear()
         homeDeparture = null
         store.clearAll()
@@ -351,8 +365,7 @@ internal class ChatSessionManager(
         store.adoptNullSession(sessionId, optimistic)
     }
     private companion object {
-        // 驻留快照缓存容量：缓存只为「切壳瞬间有内容可占位」，切回即异步读最新覆盖，8 已远超需求；
-        // 当前会话每帧被读 ⇒ LRU 保活永不被驱逐。
-        const val sessionCacheMax = 8
+        // 驻留快照缓存容量：与远端 12 会话尾页 SWR 配额对齐；当前会话每帧被读 ⇒ LRU 保活永不被驱逐。
+        const val sessionCacheMax = 12
     }
 }

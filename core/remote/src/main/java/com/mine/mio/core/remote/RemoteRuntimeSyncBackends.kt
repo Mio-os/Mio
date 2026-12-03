@@ -79,19 +79,21 @@ internal class RemoteUserProfileRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
     private val avatarCacheDir: File,
+    diskSlot: SwrDiskSlot<UserProfile>? = null,
 ) : UserProfileRepository {
-    private val snapshot = AtomicReference(UserProfile())
     private val cachedAvatarVersion = AtomicReference("")
     private val cachedAvatarPath = AtomicReference("")
 
     internal val profileFlow: RemoteCachedFlow<UserProfile> =
-        remoteObservedFlow(stream, InvalidateScopes.USER_PROFILE) {
+        remoteObservedFlow(stream, InvalidateScopes.USER_PROFILE, diskSlot = diskSlot) {
             val dto: UserProfileDto = client.get("/user-profile")
             val avatarPath = syncAvatarFile(dto)
             UserProfile(name = dto.name, avatar = avatarPath, persona = dto.persona).also {
                 snapshot.set(it)
             }
         }
+
+    private val snapshot = AtomicReference(profileFlow.currentOrNull() ?: UserProfile())
 
     override val userProfile: Flow<UserProfile> = profileFlow
 
@@ -218,9 +220,10 @@ internal class RemoteVercelGateway(
 internal class RemotePermissionEnvironmentSource(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    private val flowRegistry: RemoteFlowRegistry = RemoteFlowRegistry(stream),
 ) : PermissionEnvironmentSource {
     override fun observe(sessionId: String): Flow<PermissionEnvironment> =
-        remoteObservedFlow(stream, InvalidateScopes.SESSIONS, InvalidateScopes.WORKENV) {
+        flowRegistry.getOrCreate("permEnv:$sessionId", InvalidateScopes.SESSIONS, InvalidateScopes.WORKENV) {
             get(sessionId)
         }
 

@@ -97,6 +97,9 @@ class ChatViewModel internal constructor(
     // 会话维度滚动位置记忆（寄存于宿主）：跨 Home 真换页的 pane dispose 存活，返回时按会话恢复；还落盘（只记最后所在会话）。
     val sessionScrolls: SavedScrollStore get() = host.sessionScrolls
 
+    // 跨导航压栈保活的主体转场热快照缓存（随节点切换自动清场）。
+    internal val scaffoldCaches get() = host.scaffoldCaches
+
     // 生成通知器（进程级）：ChatScreen 只用它维护「页面在屏」——通知的收发判断全在通知器内，页面侧不写通知规则。
     internal val notifier: ChatGenerationNotifier get() = host.notifier
 

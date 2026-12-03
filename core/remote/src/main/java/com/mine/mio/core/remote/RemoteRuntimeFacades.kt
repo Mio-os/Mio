@@ -334,6 +334,7 @@ internal class RemoteAgentPresentation(
 internal class RemoteRuntimeTimelineUpdates(
     private val stream: ServerEventStream,
     private val hub: RemoteSessionHub,
+    private val snapshotStore: RemoteNodeSnapshotStore? = null,
 ) : RuntimeTimelineUpdates {
     override val updates: Flow<RuntimeTimelineUpdate> = stream.events.transform { env ->
         when (val ev = env.event) {
@@ -343,7 +344,10 @@ internal class RemoteRuntimeTimelineUpdates(
                     ev.scope == InvalidateScopes.MESSAGES && !targetId.isNullOrBlank() -> {
                         val rid = ev.replyId
                         val parts = ev.message?.parts ?: hub.partsReconstructor.consumeLatest(targetId, rid)
-                        if (ev.message != null) hub.partsReconstructor.clear(targetId, rid ?: ev.message?.id)
+                        if (ev.message != null) {
+                            hub.partsReconstructor.clear(targetId, rid ?: ev.message?.id)
+                            snapshotStore?.recordCommittedTailMessage(targetId, ev.message!!, ev.versions)
+                        }
                         emit(
                             RuntimeTimelineUpdate(
                                 sessionId = targetId,
@@ -467,7 +471,7 @@ internal class RemoteSessionTodoSource(
 ) : SessionTodoSource {
     override fun list(sessionId: String): Flow<List<TodoItem>> = hub.observeTodos(sessionId)
     override suspend fun preload(sessionId: String) {
-        hub.refreshSnapshot(sessionId)
+        hub.ensureHydrated(sessionId)
     }
 }
 

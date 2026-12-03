@@ -39,101 +39,20 @@ import com.mine.mio.core.server.api.SetSelectionDto
 import com.mine.mio.core.server.api.UnfoldSummaryDto
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-
-private sealed interface RemoteCacheSlot<out T> {
-    data object Unloaded : RemoteCacheSlot<Nothing>
-    data class Loaded<T>(val value: T) : RemoteCacheSlot<T>
-}
-
-/**
- * 节点生命周期内热缓存 + SSE 失效后台静默刷新流（SWR）：
- * - 命中缓存时新订阅者 0ms 同步吐出首帧，避免进页先闪「暂无」或骨架；
- * - 未命中时触发单飞拉取（不发射假空值），回包后广播给所有订阅者；
- * - 收到对应 scope / ALL 的 Invalidate 事件后在后台静默刷新并原地更新 StateFlow；
- * - 随 ServerEventStream.close() 自动释放，零跨节点串味。
- */
-internal class RemoteCachedFlow<T>(
-    private val stream: ServerEventStream,
-    private val scopeKeys: Set<String>,
-    private val loader: suspend () -> T,
-) : Flow<T> {
-    private val slot = MutableStateFlow<RemoteCacheSlot<T>>(RemoteCacheSlot.Unloaded)
-    private val refreshLock = Mutex()
-    private val refreshSignal = Channel<Unit>(Channel.CONFLATED)
-    private val watching = AtomicBoolean(false)
-
-    fun prewarm() {
-        ensureWatching()
-        if (slot.value is RemoteCacheSlot.Unloaded) {
-            refreshSignal.trySend(Unit)
-        }
-    }
-
-    private fun ensureWatching() {
-        if (!watching.compareAndSet(false, true)) return
-        stream.scope.launch {
-            for (ignored in refreshSignal) {
-                refresh()
-            }
-        }
-        stream.scope.launch {
-            stream.events
-                .filter { env ->
-                    val ev = env.event
-                    ev is ServerEvent.Invalidate && (ev.scope in scopeKeys || ev.scope == InvalidateScopes.ALL)
-                }
-                .collect { refreshSignal.trySend(Unit) }
-        }
-    }
-
-    internal suspend fun refreshNow() = refresh()
-
-    private suspend fun refresh() {
-        refreshLock.withLock {
-            runCatching { loader() }.onSuccess { value ->
-                slot.value = RemoteCacheSlot.Loaded(value)
-            }
-        }
-    }
-
-    override suspend fun collect(collector: FlowCollector<T>) {
-        ensureWatching()
-        if (slot.value is RemoteCacheSlot.Unloaded) {
-            stream.scope.launch { refresh() }
-        }
-        slot.collect { current ->
-            if (current is RemoteCacheSlot.Loaded<T>) {
-                collector.emit(current.value)
-            }
-        }
-    }
-}
-
-internal fun <T> remoteObservedFlow(
-    stream: ServerEventStream,
-    vararg scopeKeys: String,
-    loader: suspend () -> T,
-): RemoteCachedFlow<T> = RemoteCachedFlow(stream, scopeKeys.toSet(), loader)
 
 internal class RemoteProviderRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    diskSlot: SwrDiskSlot<List<Provider>>? = null,
 ) : ProviderRepository {
     override val providers: Flow<List<Provider>> =
-        remoteObservedFlow(stream, InvalidateScopes.PROVIDERS) { client.get("/providers") }
+        remoteObservedFlow(stream, InvalidateScopes.PROVIDERS, diskSlot = diskSlot) { client.get("/providers") }
 
     override suspend fun getById(id: String): Provider? = client.getOrNull("/providers/${enc(id)}")
     override suspend fun upsert(provider: Provider) {
@@ -150,16 +69,24 @@ internal class RemoteProviderRepository(
 internal class RemoteModelRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    diskSlot: SwrDiskSlot<List<ModelInfo>>? = null,
 ) : ModelRepository {
     private val snapshot = MutableStateFlow<List<ModelInfo>>(emptyList())
+    private val cachedFlow: RemoteCachedFlow<List<ModelInfo>> =
+        remoteObservedFlow(stream, InvalidateScopes.MODELS, diskSlot = diskSlot) {
+            client.get<List<ModelInfo>>("/models").also { snapshot.value = it }
+        }
+
+    init {
+        cachedFlow.currentOrNull()?.let { snapshot.value = it }
+    }
 
     suspend fun prewarm() {
-        runCatching { client.get<List<ModelInfo>>("/models") }.onSuccess { snapshot.value = it }
+        cachedFlow.refreshNow()
+        cachedFlow.currentOrNull()?.let { snapshot.value = it }
     }
 
-    override val models: Flow<List<ModelInfo>> = remoteObservedFlow(stream, InvalidateScopes.MODELS) {
-        client.get<List<ModelInfo>>("/models").also { snapshot.value = it }
-    }
+    override val models: Flow<List<ModelInfo>> = cachedFlow
 
     override fun modelsSnapshot(): List<ModelInfo> = snapshot.value
     override suspend fun getById(id: String): ModelInfo? = client.getOrNull("/models/${enc(id)}")
@@ -183,17 +110,25 @@ internal class RemoteAssistantRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
     private val assetCacheDir: java.io.File? = null,
+    diskSlot: SwrDiskSlot<List<Assistant>>? = null,
 ) : AssistantRepository {
     private val snapshot = MutableStateFlow<List<Assistant>>(emptyList())
     private val cachedToServerPath = ConcurrentHashMap<String, String>()
+    private val cachedFlow: RemoteCachedFlow<List<Assistant>> =
+        remoteObservedFlow(stream, InvalidateScopes.ASSISTANTS, diskSlot = diskSlot) {
+            assistantsNow().also { snapshot.value = it }
+        }
+
+    init {
+        cachedFlow.currentOrNull()?.let { snapshot.value = it }
+    }
 
     suspend fun prewarm() {
-        runCatching { assistantsNow() }.onSuccess { snapshot.value = it }
+        cachedFlow.refreshNow()
+        cachedFlow.currentOrNull()?.let { snapshot.value = it }
     }
 
-    override val assistants: Flow<List<Assistant>> = remoteObservedFlow(stream, InvalidateScopes.ASSISTANTS) {
-        assistantsNow().also { snapshot.value = it }
-    }
+    override val assistants: Flow<List<Assistant>> = cachedFlow
 
     override fun assistantsSnapshot(): List<Assistant> = snapshot.value
     override suspend fun assistantsNow(): List<Assistant> =
@@ -311,20 +246,22 @@ internal class RemoteAssistantRepository(
 internal class RemoteSessionRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    private val flowRegistry: RemoteFlowRegistry = RemoteFlowRegistry(stream),
+    mainSessionsDiskSlot: SwrDiskSlot<List<ChatSession>>? = null,
+    private val snapshotStore: RemoteNodeSnapshotStore? = null,
 ) : SessionRepository {
     private val mainSessionsFlow =
-        remoteObservedFlow(stream, InvalidateScopes.SESSIONS) { client.get<List<ChatSession>>("/sessions") }
-    private val byAssistantFlows = ConcurrentHashMap<String, RemoteCachedFlow<List<ChatSession>>>()
+        remoteObservedFlow(stream, InvalidateScopes.SESSIONS, diskSlot = mainSessionsDiskSlot) {
+            client.get<List<ChatSession>>("/sessions")
+        }
 
     override fun observeByAssistant(assistantId: String): Flow<List<ChatSession>> =
-        byAssistantFlows.computeIfAbsent(assistantId) { id ->
-            remoteObservedFlow(stream, InvalidateScopes.SESSIONS) {
-                client.get("/sessions?assistantId=${enc(id)}")
-            }
+        flowRegistry.getOrCreate("sessions:assistant:$assistantId", InvalidateScopes.SESSIONS) {
+            client.get("/sessions?assistantId=${enc(assistantId)}")
         }
     override fun observeMainSessions(): Flow<List<ChatSession>> = mainSessionsFlow
     override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> =
-        remoteObservedFlow(stream, InvalidateScopes.SESSIONS) {
+        flowRegistry.getOrCreate("sessions:children:$parentSessionId", InvalidateScopes.SESSIONS) {
             client.get("/sessions?parentSessionId=${enc(parentSessionId)}")
         }
     override suspend fun sessionIdsOfAssistant(assistantId: String): List<String> =
@@ -333,7 +270,7 @@ internal class RemoteSessionRepository(
         client.get<List<ChatSession>>("/sessions").map { it.id }
     override suspend fun getById(id: String): ChatSession? = client.getOrNull("/sessions/${enc(id)}")
     override fun observeById(id: String): Flow<ChatSession?> =
-        remoteObservedFlow(stream, InvalidateScopes.SESSIONS) { getById(id) }
+        flowRegistry.getOrCreate("sessions:byId:$id", InvalidateScopes.SESSIONS) { getById(id) }
     override suspend fun latestWithMessages(assistantId: String): ChatSession? =
         client.get<List<ChatSession>>("/sessions?assistantId=${enc(assistantId)}").firstOrNull()
     override suspend fun upsert(session: ChatSession) {
@@ -348,9 +285,11 @@ internal class RemoteSessionRepository(
     }
     override suspend fun delete(id: String) {
         client.delete<BoolResponseDto>("/sessions/${enc(id)}")
+        snapshotStore?.removeSessionWindow(id)
     }
     override suspend fun delete(ids: List<String>) {
         client.post<IdListDto, BoolResponseDto>("/sessions/batch-delete", IdListDto(ids))
+        ids.forEach { snapshotStore?.removeSessionWindow(it) }
     }
     override suspend fun setPinned(id: String, pinned: Boolean) {
         client.patch<SetPinnedDto, BoolResponseDto>("/sessions/${enc(id)}/pinned", SetPinnedDto(pinned))
@@ -371,11 +310,19 @@ internal class RemoteSessionRepository(
 
 internal class RemoteMessageRepository(
     private val client: RemoteHttpClient,
+    private val snapshotStore: RemoteNodeSnapshotStore? = null,
 ) : MessageRepository {
     override suspend fun getTimeline(sessionId: String): SessionTimeline =
         client.get("/sessions/${enc(sessionId)}/messages")
-    override suspend fun getWindow(sessionId: String, request: TimelineWindowRequest): TimelineWindow =
-        client.post("/sessions/${enc(sessionId)}/messages/window", request)
+    override suspend fun getWindow(sessionId: String, request: TimelineWindowRequest): TimelineWindow {
+        val window: TimelineWindow = client.post("/sessions/${enc(sessionId)}/messages/window", request)
+        if (window.newerCount == 0) {
+            snapshotStore?.writeSessionWindow(sessionId, window)
+        }
+        return window
+    }
+    override fun cachedTailWindow(sessionId: String): TimelineWindow? =
+        snapshotStore?.readSessionWindow(sessionId)
     override suspend fun hasAnyMessage(sessionId: String): Boolean =
         client.get<BoolResponseDto>("/sessions/${enc(sessionId)}/messages/exists").ok
     override suspend fun appendUser(
@@ -416,8 +363,9 @@ internal class RemoteMessageRepository(
 internal class RemoteConfigRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    diskSlot: SwrDiskSlot<SessionConfig>? = null,
 ) : ConfigRepository {
-    private val globalFlow = remoteObservedFlow(stream, InvalidateScopes.CONFIG) { global() }
+    private val globalFlow = remoteObservedFlow(stream, InvalidateScopes.CONFIG, diskSlot = diskSlot) { global() }
     override fun observeGlobal(): Flow<SessionConfig> = globalFlow
     override suspend fun global(): SessionConfig = client.get("/config")
     override suspend fun updateGlobal(transform: (SessionConfig) -> SessionConfig) {
@@ -430,43 +378,54 @@ internal class RemoteConfigRepository(
 internal class RemoteSelectionStore(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    private val diskSlot: SwrDiskSlot<StartupSnapshot>? = null,
 ) : SelectionStore {
     private val cached = MutableStateFlow(StartupSnapshot())
+    private val observedFlow: RemoteCachedFlow<StartupSnapshot> =
+        remoteObservedFlow(stream, InvalidateScopes.SELECTION, diskSlot = diskSlot) {
+            val dto = client.get<SelectionDto>("/selection")
+            StartupSnapshot(dto.modelId, dto.assistantId, dto.sessionId, dto.restoreLastSession).also { cached.value = it }
+        }
+
+    init {
+        observedFlow.currentOrNull()?.let { cached.value = it }
+    }
 
     suspend fun prewarm() {
-        runCatching { client.get<SelectionDto>("/selection") }.onSuccess { dto ->
-            cached.value = StartupSnapshot(dto.modelId, dto.assistantId, dto.sessionId, dto.restoreLastSession)
-        }
+        observedFlow.refreshNow()
+        observedFlow.currentOrNull()?.let { cached.value = it }
     }
 
-    private val observed: Flow<StartupSnapshot> = remoteObservedFlow(stream, InvalidateScopes.SELECTION) {
-        val dto = client.get<SelectionDto>("/selection")
-        StartupSnapshot(dto.modelId, dto.assistantId, dto.sessionId, dto.restoreLastSession).also { cached.value = it }
-    }
+    private val observed: Flow<StartupSnapshot> = observedFlow
 
     override val modelId: Flow<String> = observed.map { it.modelId }.distinctUntilChanged()
     override val assistantId: Flow<String> = observed.map { it.assistantId }.distinctUntilChanged()
     override val sessionId: Flow<String> = observed.map { it.sessionId }.distinctUntilChanged()
 
     override suspend fun setModelId(id: String) {
-        cached.value = cached.value.copy(modelId = id)
+        updateCached(cached.value.copy(modelId = id))
         client.put<SetSelectionDto, BoolResponseDto>("/selection", SetSelectionDto(modelId = id))
     }
     override suspend fun setAssistantId(id: String) {
-        cached.value = cached.value.copy(assistantId = id)
+        updateCached(cached.value.copy(assistantId = id))
         client.put<SetSelectionDto, BoolResponseDto>("/selection", SetSelectionDto(assistantId = id))
     }
     override suspend fun setSessionId(id: String) {
-        cached.value = cached.value.copy(sessionId = id)
+        updateCached(cached.value.copy(sessionId = id))
         client.put<SetSelectionDto, BoolResponseDto>("/selection", SetSelectionDto(sessionId = id))
     }
     override suspend fun setAssistantAndSession(assistantId: String, sessionId: String) {
-        cached.value = cached.value.copy(assistantId = assistantId, sessionId = sessionId)
+        updateCached(cached.value.copy(assistantId = assistantId, sessionId = sessionId))
         client.put<SetSelectionDto, BoolResponseDto>("/selection", SetSelectionDto(assistantId = assistantId, sessionId = sessionId))
     }
     override fun startupSnapshot(): StartupSnapshot = cached.value
     override fun syncStartupMirror(snapshot: StartupSnapshot) {
-        cached.value = snapshot
+        updateCached(snapshot)
+    }
+
+    private fun updateCached(next: StartupSnapshot) {
+        cached.value = next
+        diskSlot?.writeCached(next)
     }
 }
 

@@ -56,9 +56,10 @@ import kotlinx.coroutines.flow.flow
 internal class RemoteKnowledgeBaseRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    diskSlot: SwrDiskSlot<List<KnowledgeBase>>? = null,
 ) : KnowledgeBaseRepository {
     override val knowledgeBases: Flow<List<KnowledgeBase>> =
-        remoteObservedFlow(stream, InvalidateScopes.KNOWLEDGE) { client.get("/knowledge/bases") }
+        remoteObservedFlow(stream, InvalidateScopes.KNOWLEDGE, diskSlot = diskSlot) { client.get("/knowledge/bases") }
     override suspend fun getById(id: String): KnowledgeBase? = client.getOrNull("/knowledge/bases/${enc(id)}")
     override suspend fun upsert(knowledgeBase: KnowledgeBase) {
         client.put<KnowledgeBase, KnowledgeBase>("/knowledge/bases/${enc(knowledgeBase.id)}", knowledgeBase)
@@ -71,9 +72,12 @@ internal class RemoteKnowledgeBaseRepository(
 internal class RemoteKnowledgeIndexRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    private val flowRegistry: RemoteFlowRegistry = RemoteFlowRegistry(stream),
 ) : KnowledgeIndexRepository {
     override fun documents(kbId: String): Flow<List<KnowledgeDocument>> =
-        remoteObservedFlow(stream, InvalidateScopes.KNOWLEDGE) { client.get("/knowledge/bases/${enc(kbId)}/documents") }
+        flowRegistry.getOrCreate("kb:docs:$kbId", InvalidateScopes.KNOWLEDGE) {
+            client.get("/knowledge/bases/${enc(kbId)}/documents")
+        }
     override suspend fun readDocumentSource(docId: String): KnowledgeDocumentSource? =
         client.getOrNull<KnowledgeDocSourceDto>("/knowledge/documents/${enc(docId)}/source")
             ?.let { KnowledgeDocumentSource(it.name, it.text) }
@@ -104,9 +108,12 @@ internal class RemoteKnowledgeIndexRepository(
 internal class RemoteMemoryRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    private val flowRegistry: RemoteFlowRegistry = RemoteFlowRegistry(stream),
 ) : MemoryRepository {
     override fun filesFlow(scope: MemoryScope): Flow<List<MemoryFile>> =
-        remoteObservedFlow(stream, InvalidateScopes.MEMORY) { getFiles(scope) }
+        flowRegistry.getOrCreate("memory:files:${scope.type.name}:${scope.id}", InvalidateScopes.MEMORY) {
+            getFiles(scope)
+        }
     override suspend fun getFiles(scope: MemoryScope): List<MemoryFile> =
         client.get("/memory/files?scopeType=${scope.type.name}&scopeId=${enc(scope.id)}")
     override suspend fun getFile(scope: MemoryScope, category: MemoryCategory, name: String): MemoryFile? =
@@ -184,11 +191,18 @@ internal class RemoteMediaRepository(
     override suspend fun deleteImages(references: Set<String>): Int =
         client.post<IdListDto, IntValueDto>("/media/images/delete", IdListDto(references.toList())).value
 
-    override fun images(): Flow<List<MediaImageEntry>> = remoteObservedFlow(stream, InvalidateScopes.MEDIA) {
+    private val imagesFlow: Flow<List<MediaImageEntry>> = remoteObservedFlow(stream, InvalidateScopes.MEDIA) {
         client.get<List<MediaImageEntryDto>>("/media/images").map {
             MediaImageEntry(it.reference, it.time, MediaImageSize.from(it.width, it.height))
         }
     }
+
+    private val imageStorageFlow: Flow<GalleryImageStorage> = remoteObservedFlow(stream, InvalidateScopes.MEDIA) {
+        val dto = client.get<GalleryImageStorageDto>("/media/images/storage")
+        GalleryImageStorage(dto.count, dto.localBytes)
+    }
+
+    override fun images(): Flow<List<MediaImageEntry>> = imagesFlow
 
     override suspend fun imageInfo(reference: String): MediaImageInfo {
         val dto = client.get<MediaImageInfoDto>("/media/images/info?ref=${enc(reference)}")
@@ -237,10 +251,7 @@ internal class RemoteMediaRepository(
         return saveLocal(ref)
     }
 
-    override fun observeImageStorage(): Flow<GalleryImageStorage> = remoteObservedFlow(stream, InvalidateScopes.MEDIA) {
-        val dto = client.get<GalleryImageStorageDto>("/media/images/storage")
-        GalleryImageStorage(dto.count, dto.localBytes)
-    }
+    override fun observeImageStorage(): Flow<GalleryImageStorage> = imageStorageFlow
 
     override suspend fun exportBase64(reference: String, destination: OutputStream) {
         val bytes = client.getBytesOrNull("/media/content?ref=${enc(reference)}")

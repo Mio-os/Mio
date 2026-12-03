@@ -105,12 +105,13 @@ internal fun ChatScaffoldContent(
     configOwner: SessionConfigOwner? = null,
     homeWindow: HomeChatWindow? = null,
     returning: HomeChatWindow.Window? = null,
+    scaffoldCaches: ChatScaffoldCaches = remember { ChatScaffoldCaches() },
 ) {
-    // 转场快照：按会话缓存（LruMap 加帽），跨 AnimatedContent 与视图切换存活，供退出/回切直出
+    // 转场快照：由进程级 ChatGenerationHost 寄存，跨 Nav3 压栈与视图切换保活，节点切换时自动清场
     var view by rememberSaveable(configOwner) { mutableStateOf(SessionView.Chat) }
-    val contentCache = remember { LruMap<String, CachedContent>(contentCacheMax) }
-    val preparedCache = remember { LruMap<String, CachedPreparedChat>(contentCacheMax) }
-    val historyCache = remember { LruMap<String, HistoryPage>(contentCacheMax) }
+    val contentCache = scaffoldCaches.contentCache
+    val preparedCache = scaffoldCaches.preparedCache
+    val historyCache = scaffoldCaches.historyCache
 
     // 切离对话视图时收起键盘，避免输入法压在轨迹/统计列表上
     val keyboard = LocalSoftwareKeyboardController.current

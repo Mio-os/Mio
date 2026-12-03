@@ -1,24 +1,46 @@
 package com.mine.mio.feature.chat.viewstate
 
 import android.content.Context
+import android.content.SharedPreferences
+import com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID
+import com.mine.mio.core.domain.remote.NodeStorageLayout
 import com.mine.mio.feature.chat.message.SavedBodyBlock
 import com.mine.mio.feature.chat.message.SavedScroll
+import java.util.concurrent.ConcurrentHashMap
 
-// 聊天页视图状态的落盘口：抽屉列表位置 + 消息列表位置，feature 自持 SP（SP 即权威源）。
-// 读全同步供首帧组合前使用；写盘走 apply() 不阻塞主线程。
-internal class ChatViewStateStore(context: Context) {
+// 聊天页视图状态的节点隔离落盘口：抽屉列表位置 + 消息列表位置 + 输入草稿。
+// 本机节点沿用既有 `chat_view_state`（零升级数据损耗），远端节点按 `nodeId` 物理分桶 `chat_view_state_node_<safeId>`。
+internal class ChatViewStateStore(
+    private val context: Context,
+    private val currentNodeIdProvider: () -> String = { LOCAL_SERVER_NODE_ID },
+) {
+    private val prefsCache = ConcurrentHashMap<String, SharedPreferences>()
 
-    private val prefs = context.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
+    private fun prefsFor(nodeId: String = currentNodeIdProvider()): SharedPreferences {
+        val name = NodeStorageLayout.nodePrefsName(FILE_NAME, nodeId)
+        return prefsCache.computeIfAbsent(name) { context.getSharedPreferences(it, Context.MODE_PRIVATE) }
+    }
+
+    // 删除远端节点时级联清除其专属视图态 SP（严禁删除本机节点）。
+    fun deleteNodeState(nodeId: String) {
+        val normalized = NodeStorageLayout.normalizeNodeId(nodeId)
+        if (normalized == LOCAL_SERVER_NODE_ID) return
+        val name = NodeStorageLayout.nodePrefsName(FILE_NAME, normalized)
+        prefsCache.remove(name)?.edit()?.clear()?.apply()
+        runCatching { context.deleteSharedPreferences(name) }
+    }
 
     // ---- 抽屉滚动位置 ----
 
-    fun readDrawerIndex(): Int = prefs.getInt(KEY_DRAWER_INDEX, 0)
+    fun readDrawerIndex(nodeId: String = currentNodeIdProvider()): Int =
+        prefsFor(nodeId).getInt(KEY_DRAWER_INDEX, 0)
 
-    fun readDrawerOffset(): Int = prefs.getInt(KEY_DRAWER_OFFSET, 0)
+    fun readDrawerOffset(nodeId: String = currentNodeIdProvider()): Int =
+        prefsFor(nodeId).getInt(KEY_DRAWER_OFFSET, 0)
 
     // 抽屉位置原子写（index + offset 一次提交）。
-    fun writeDrawer(index: Int, offset: Int) {
-        prefs.edit()
+    fun writeDrawer(index: Int, offset: Int, nodeId: String = currentNodeIdProvider()) {
+        prefsFor(nodeId).edit()
             .putInt(KEY_DRAWER_INDEX, index)
             .putInt(KEY_DRAWER_OFFSET, offset)
             .apply()
@@ -26,8 +48,8 @@ internal class ChatViewStateStore(context: Context) {
 
     // ---- 消息列表滚动位置（只记最后所在会话）----
 
-    // 读「最后所在会话 + 其滚动位置」；锚键缺失（旧 index 格式）= 无记忆，一次性作废。
-    fun readLastScroll(): Pair<String, SavedScroll>? {
+    fun readLastScroll(nodeId: String = currentNodeIdProvider()): Pair<String, SavedScroll>? {
+        val prefs = prefsFor(nodeId)
         val sessionId = prefs.getString(KEY_SCROLL_SESSION, null)?.takeIf { it.isNotBlank() } ?: return null
         val anchorId = prefs.getString(KEY_SCROLL_ANCHOR, null) ?: return null
         if (!prefs.contains(KEY_SCROLL_OFFSET)) return null
@@ -46,9 +68,8 @@ internal class ChatViewStateStore(context: Context) {
         )
     }
 
-    // 三键单次提交（会话 id + 锚 id + offset 恒同源）。
-    fun writeLastScroll(sessionId: String, scroll: SavedScroll) {
-        prefs.edit()
+    fun writeLastScroll(sessionId: String, scroll: SavedScroll, nodeId: String = currentNodeIdProvider()) {
+        prefsFor(nodeId).edit()
             .putString(KEY_SCROLL_SESSION, sessionId)
             .putString(KEY_SCROLL_ANCHOR, scroll.anchorId)
             .putInt(KEY_SCROLL_OFFSET, scroll.offset)
@@ -60,11 +81,11 @@ internal class ChatViewStateStore(context: Context) {
             .apply()
     }
 
-    // ---- 按会话持久化输入草稿（跨会话切换与进程重启可恢复）----
+    // ---- 按会话持久化输入草稿（按 nodeId 严格隔离，切节点绝不互删）----
 
-    fun readAllDrafts(): Map<String, String> {
+    fun readAllDrafts(nodeId: String = currentNodeIdProvider()): Map<String, String> {
         val result = linkedMapOf<String, String>()
-        for ((k, v) in prefs.all) {
+        for ((k, v) in prefsFor(nodeId).all) {
             if (k.startsWith(KEY_DRAFT_PREFIX) && v is String && v.isNotBlank()) {
                 val sid = k.removePrefix(KEY_DRAFT_PREFIX)
                 if (sid.isNotBlank()) result[sid] = v
@@ -73,9 +94,9 @@ internal class ChatViewStateStore(context: Context) {
         return result
     }
 
-    fun writeDraft(sessionId: String, draft: String) {
+    fun writeDraft(sessionId: String, draft: String, nodeId: String = currentNodeIdProvider()) {
         if (sessionId.isBlank()) return
-        val editor = prefs.edit()
+        val editor = prefsFor(nodeId).edit()
         if (draft.isBlank()) {
             editor.remove(KEY_DRAFT_PREFIX + sessionId)
         } else {
@@ -84,12 +105,13 @@ internal class ChatViewStateStore(context: Context) {
         editor.apply()
     }
 
-    fun removeDraft(sessionId: String) {
+    fun removeDraft(sessionId: String, nodeId: String = currentNodeIdProvider()) {
         if (sessionId.isBlank()) return
-        prefs.edit().remove(KEY_DRAFT_PREFIX + sessionId).apply()
+        prefsFor(nodeId).edit().remove(KEY_DRAFT_PREFIX + sessionId).apply()
     }
 
-    fun clearAllDrafts() {
+    fun clearAllDrafts(nodeId: String = currentNodeIdProvider()) {
+        val prefs = prefsFor(nodeId)
         val editor = prefs.edit()
         for (k in prefs.all.keys) {
             if (k.startsWith(KEY_DRAFT_PREFIX)) editor.remove(k)
@@ -98,7 +120,6 @@ internal class ChatViewStateStore(context: Context) {
     }
 
     private companion object {
-        // 独立微型 SP 文件，与其他镜像 SP 互不干扰。
         const val FILE_NAME = "chat_view_state"
         const val KEY_DRAWER_INDEX = "drawer_index"
         const val KEY_DRAWER_OFFSET = "drawer_offset"
