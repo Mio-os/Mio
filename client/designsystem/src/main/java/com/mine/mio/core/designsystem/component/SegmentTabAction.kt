@@ -89,7 +89,7 @@ fun SegmentTabAction(
                         CornerCountBadge(
                             count = badgeCount,
                             color = if (enabled) {
-                                MaterialTheme.textColors.secondary
+                                MaterialTheme.textColors.link
                             } else {
                                 MaterialTheme.textColors.disabled
                             },
