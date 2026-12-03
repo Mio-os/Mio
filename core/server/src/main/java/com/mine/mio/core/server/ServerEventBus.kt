@@ -159,7 +159,8 @@ class ServerEventBus(
         message: com.mine.mio.core.model.ChatMessage? = null,
         versions: List<String>? = null,
     ) {
-        if (scope == InvalidateScopes.MESSAGES && !id.isNullOrBlank()) {
+        // 仅在指定 replyId 终态提交时释放差量追踪；replyId=null 的非终态消息刷新（如用户行落库/压缩/回执）绝不清空在飞 rev！
+        if (scope == InvalidateScopes.MESSAGES && !id.isNullOrBlank() && !replyId.isNullOrBlank()) {
             deltaTracker.clear(id, replyId)
         }
         publish(ServerEvent.Invalidate(scope = scope, id = id, replyId = replyId, message = message, versions = versions))

@@ -153,4 +153,50 @@ class ServerEventBusReplayTest {
             bus.close()
         }
     }
+
+    // 回归：回合中途发生非终态 Invalidate(MESSAGES, id=s1, replyId=null)（如用户行落库/压缩/回执）
+    // 绝不能清空 ServerPartsDeltaTracker 导致服务端 rev 归零、后续工具帧被客户端误判 Duplicate 丢弃。
+    @Test
+    fun nonTerminalMessagesInvalidateNeverResetsActiveDeltaRev() = runBlocking {
+        val bus = ServerEventBus(replayCapacity = 64)
+        val displayFlow = MutableSharedFlow<AgentDisplayEvent>(extraBufferCapacity = 16)
+        val presentation = object : AgentPresentation {
+            override val events: Flow<AgentDisplayEvent> = displayFlow
+            override val terminalEvents: Flow<AgentTerminalEvent> = emptyFlow()
+            override fun running(sessionId: String): Flow<Boolean> = emptyFlow()
+            override fun live(sessionId: String): Flow<AgentLiveView?> = emptyFlow()
+            override fun observeGoal(sessionId: String): StateFlow<Goal?> = MutableStateFlow(null)
+        }
+        val jobs = bus.bridgePresentation(presentation, this)
+        val deltas = mutableListOf<ServerEvent.DisplayPartsDelta>()
+        val done = CompletableDeferred<Unit>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            bus.events.collect { env ->
+                val d = env.event as? ServerEvent.DisplayPartsDelta ?: return@collect
+                deltas += d
+                if (deltas.size == 2) done.complete(Unit)
+            }
+        }
+        try {
+            delay(20)
+            val t1 = ChatMessagePart.Tool("workenv_grep", running = true, toolCallId = "c1")
+            val t2 = ChatMessagePart.Tool("workenv_read_file", running = true, toolCallId = "c2")
+            displayFlow.tryEmit(AgentDisplayEvent.Started("s1", "r1"))
+            displayFlow.tryEmit(AgentDisplayEvent.Parts("s1", "r1", listOf(t1)))
+            delay(20)
+            // 模拟中途非终态 MESSAGES 刷新（replyId = null）
+            bus.invalidate(InvalidateScopes.MESSAGES, id = "s1", replyId = null)
+            displayFlow.tryEmit(AgentDisplayEvent.Parts("s1", "r1", listOf(t1, t2)))
+            withTimeout(3_000) { done.await() }
+
+            assertEquals(0L, deltas[0].baseRev)
+            assertEquals(1L, deltas[0].rev)
+            assertEquals(1L, deltas[1].baseRev, "非终态 Invalidate 后 rev 不得归零")
+            assertEquals(2L, deltas[1].rev)
+        } finally {
+            collector.cancel()
+            jobs.forEach { it.cancel() }
+            bus.close()
+        }
+    }
 }

@@ -1,5 +1,6 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.session.AgentDisplayEvent
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.PartPatch
@@ -110,6 +111,63 @@ class RemoteDeltaResumeTest {
             assertTrue(received[4].event is ServerEvent.Invalidate && (received[4].event as ServerEvent.Invalidate).scope == InvalidateScopes.ALL)
         } finally {
             collector.cancel()
+            stream.close()
+        }
+    }
+
+    // 回归：聊天 UI（KernelEventProjection）与流体云通知（AgentLiveUpdateCoordinator）同时订阅 presentation.events 时，
+    // 绝不能互相抢吃 DisplayPartsDelta 导致另一侧连续 5 个工具调用全被判 Duplicate 丢失。
+    @Test
+    fun multipleDisplayCollectorsAllReceiveEveryToolCallDeltaWithoutTheft() = runBlocking {
+        val http = RemoteHttpClient(ServerNodeProfile(id = "n1", name = "test", baseUrl = "http://127.0.0.1:1"), OkHttpClient())
+        val stream = ServerEventStream(http, autoStart = false)
+        val hub = RemoteSessionHub(http, stream)
+        val presentation = RemoteAgentPresentation(http, stream, hub, stream.scope)
+
+        val chatUiParts = mutableListOf<Int>()
+        val liveNotifyParts = mutableListOf<Int>()
+        val chatDone = CompletableDeferred<Unit>()
+        val notifyDone = CompletableDeferred<Unit>()
+
+        val c1 = launch(start = CoroutineStart.UNDISPATCHED) {
+            presentation.events.collect { ev ->
+                if (ev is AgentDisplayEvent.Parts) chatUiParts += ev.parts.size
+                if (ev is AgentDisplayEvent.Ended) chatDone.complete(Unit)
+            }
+        }
+        val c2 = launch(start = CoroutineStart.UNDISPATCHED) {
+            presentation.events.collect { ev ->
+                if (ev is AgentDisplayEvent.Parts) liveNotifyParts += ev.parts.size
+                if (ev is AgentDisplayEvent.Ended) notifyDone.complete(Unit)
+            }
+        }
+        try {
+            kotlinx.coroutines.delay(30)
+            stream.dispatch(ServerEventEnvelope(1L, 1L, ServerEvent.DisplayStarted("s1", "r1")))
+            repeat(5) { idx ->
+                val tool = ChatMessagePart.Tool("tool_$idx", running = true, toolCallId = "c$idx")
+                val ops = if (idx == 0) listOf(PartPatch.Reset(listOf(tool))) else listOf(PartPatch.AppendPart(tool))
+                stream.dispatch(
+                    ServerEventEnvelope(
+                        seq = 2L + idx,
+                        timestampMs = 2L + idx,
+                        event = ServerEvent.DisplayPartsDelta("s1", "r1", baseRev = idx.toLong(), rev = idx + 1L, ops = ops),
+                    ),
+                )
+                // 模拟真实多轮工具调用间隔，避免紧循环在 10µs 内被队列合帧；两个订阅者必须同步实时收到每一轮
+                kotlinx.coroutines.delay(25)
+            }
+            stream.dispatch(ServerEventEnvelope(7L, 7L, ServerEvent.DisplayEnded("s1", "r1")))
+
+            withTimeout(3_000) {
+                chatDone.await()
+                notifyDone.await()
+            }
+            assertEquals(listOf(1, 2, 3, 4, 5), chatUiParts, "聊天 UI 必须实时收到全部 5 次工具调用增量")
+            assertEquals(listOf(1, 2, 3, 4, 5), liveNotifyParts, "通知协调器也必须同步收到全部 5 次工具调用增量")
+        } finally {
+            c1.cancel()
+            c2.cancel()
             stream.close()
         }
     }

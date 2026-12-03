@@ -74,7 +74,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
@@ -311,45 +310,8 @@ internal class RemoteAgentPresentation(
     override val activeAutomationRuns: StateFlow<List<ActiveBackgroundRun>> =
         activeAutomationRunsFlow.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    private val streamEvents: Flow<AgentDisplayEvent> = stream.events.mapNotNull { env ->
-        when (val ev = env.event) {
-            is ServerEvent.DisplayStarted -> AgentDisplayEvent.Started(ev.sessionId, ev.replyId)
-            is ServerEvent.DisplayEnded -> {
-                hub.partsReconstructor.clear(ev.sessionId, ev.replyId)
-                AgentDisplayEvent.Ended(ev.sessionId, ev.replyId)
-            }
-            is ServerEvent.DisplayFailed -> {
-                hub.partsReconstructor.clearSession(ev.sessionId)
-                AgentDisplayEvent.Failed(ev.sessionId, ev.message, ev.runId)
-            }
-            is ServerEvent.DisplayParts -> {
-                val parts = hub.partsReconstructor.applyFull(ev.sessionId, ev.replyId, ev.parts)
-                AgentDisplayEvent.Parts(ev.sessionId, ev.replyId, parts)
-            }
-            is ServerEvent.DisplayPartsDelta -> when (val r = hub.partsReconstructor.applyDelta(ev)) {
-                is RemotePartsReconstructor.DeltaResult.Applied ->
-                    AgentDisplayEvent.Parts(ev.sessionId, ev.replyId, r.parts)
-                RemotePartsReconstructor.DeltaResult.Duplicate -> null
-                RemotePartsReconstructor.DeltaResult.NeedSnapshot -> {
-                    scope.launch { hub.refreshSnapshot(ev.sessionId) }
-                    null
-                }
-            }
-            is ServerEvent.DisplayStats -> AgentDisplayEvent.Stats(ev.sessionId, ev.replyId, ev.usage, ev.stats)
-            is ServerEvent.HookExecuted -> AgentDisplayEvent.HookExecuted(
-                sessionId = ev.sessionId,
-                hookId = ev.hookId,
-                event = ev.event,
-                outcome = ev.outcome,
-                durationMs = ev.durationMs,
-                detail = ev.detail,
-                runId = ev.runId,
-            )
-            else -> null
-        }
-    }
-
-    override val events: Flow<AgentDisplayEvent> = merge(streamEvents, hub.hydratedParts)
+    // 统一从 RemoteSessionHub 单点解码后的热扇出流读取，彻底避免多订阅者（聊天页 + 流体云通知等）竞争同一 partsReconstructor。
+    override val events: Flow<AgentDisplayEvent> = hub.displayEvents
 
     override val terminalEvents: Flow<AgentTerminalEvent> = stream.events.mapNotNull { env ->
         val ev = env.event as? ServerEvent.Terminal ?: return@mapNotNull null
