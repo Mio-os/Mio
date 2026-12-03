@@ -70,7 +70,7 @@ MineChat/
 | `:core:kernel` | 会话串行调度壳（`AgentKernel`、`SessionSlot`、`FileKernelStore`） | `AgentKernel.kt`、`KernelApi.kt` |
 | `:core:runtime` | 进程级 `AgentRuntime`、命令/查询、审批交互、子代理监督与 `HeadlessBootstrap` | `AgentRuntime.kt`、`HeadlessBootstrap.kt` |
 | `:core:automation` | 定时与轮次自动化触发、派发与运行台账 | `core/automation/` |
-| `:core:tools` | 纯 JVM 工具目录/分发器、MCP 客户端、本地工具集、HTTP 抓页与权限分类 | `ToolDispatcherImpl.kt`、`permission/ShellCommandClassifier.kt` |
+| `:core:tools` | 纯 JVM 工具目录/分发器、MCP 客户端、本地工具集（含 5 工具统一 `appconfig`）、HTTP 抓页与权限分类 | `ToolDispatcherImpl.kt`、`local/appconfig/AppConfigTools.kt`、`permission/ShellCommandClassifier.kt` |
 | `:core:workenv` | 跨平台工作区文件/搜索/补丁/终端进程引擎与 OS 沙箱槽位 | `core/workenv/`（含模块 `CLAUDE.md`） |
 | `:core:device` | 跨平台设备能力抽象契约 | `core/device/` |
 | `:core:plugin` | 纯 JVM 插件引擎、三档围栏安装门、`NodeJsSandboxEngine` 与白名单 RPC 桥 | `PluginManager.kt`、`NodeJsSandboxPool.kt` |
