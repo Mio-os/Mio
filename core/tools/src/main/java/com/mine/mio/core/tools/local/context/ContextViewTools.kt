@@ -47,23 +47,49 @@ class ContextManageTool(
             putJsonObject("properties") {
                 putJsonObject("action") {
                     put("type", "string")
+                    putJsonArray("enum") {
+                        add(JsonPrimitive("list"))
+                        add(JsonPrimitive("hide"))
+                        add(JsonPrimitive("collapse"))
+                        add(JsonPrimitive("pin"))
+                        add(JsonPrimitive("restore"))
+                        add(JsonPrimitive("read_message"))
+                    }
                     put("description", "操作类型：list | hide | collapse | pin | restore | read_message")
                 }
                 putJsonObject("message_ids") {
                     put("type", "array")
                     putJsonObject("items") { put("type", "string") }
-                    put("description", "目标消息 ID 列表（hide/pin/restore 使用）")
+                    put("description", "目标消息 ID 列表（hide/pin/restore 使用；restore 传空表示恢复全部）")
                 }
                 putJsonObject("message_id") {
                     put("type", "string")
                     put("description", "单条目标消息 ID（read_message 使用）")
                 }
-                putJsonObject("from_message_id") { put("type", "string") }
-                putJsonObject("to_message_id") { put("type", "string") }
-                putJsonObject("summary") { put("type", "string") }
-                putJsonObject("block_index") { put("type", "integer") }
-                putJsonObject("start_line") { put("type", "integer") }
-                putJsonObject("end_line") { put("type", "integer") }
+                putJsonObject("from_message_id") {
+                    put("type", "string")
+                    put("description", "折叠区间的起始消息 ID（collapse 必填）")
+                }
+                putJsonObject("to_message_id") {
+                    put("type", "string")
+                    put("description", "折叠区间的结束消息 ID（collapse 必填，含该条）")
+                }
+                putJsonObject("summary") {
+                    put("type", "string")
+                    put("description", "折叠段替换展示的摘要文本（collapse 必填）")
+                }
+                putJsonObject("block_index") {
+                    put("type", "integer")
+                    put("description", "可选（read_message）：仅读取第几个 Markdown 代码块（1-based）")
+                }
+                putJsonObject("start_line") {
+                    put("type", "integer")
+                    put("description", "可选（read_message）：起始行号（1-based）")
+                }
+                putJsonObject("end_line") {
+                    put("type", "integer")
+                    put("description", "可选（read_message）：结束行号（1-based，含）")
+                }
             }
             putJsonArray("required") { add(JsonPrimitive("action")) }
         },
@@ -250,6 +276,10 @@ class ContextExportFileTool(
             return ToolResultContent("已从消息 $messageId 零重吐导出至工作区 `$targetPath`（${content.length} 字符 / ${content.lineSequence().count()} 行）。")
         }
 
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        if (bytes.size > MAX_EXPORT_BYTES) {
+            return ToolResultContent("导出内容过大（${bytes.size} 字节，上限 ${MAX_EXPORT_BYTES / (1024 * 1024)}MB），请缩小范围。", isError = true)
+        }
         val root = workspaceRootFor(sid)
             ?: return ToolResultContent("当前会话没有可用的工作区目录，无法导出文件。", isError = true)
         val canonicalRoot = root.canonicalFile
@@ -258,19 +288,28 @@ class ContextExportFileTool(
         if (dest != canonicalRoot && !dest.path.startsWith(rootPrefix)) {
             return ToolResultContent("目标路径越出工作区边界：$targetPath。", isError = true)
         }
+        if (dest.exists() && dest.isDirectory) {
+            return ToolResultContent("目标是目录，无法导出为文件：$targetPath。", isError = true)
+        }
         dest.parentFile?.mkdirs()
-        val tmp = File(dest.parentFile, "${dest.name}.tmp")
-        tmp.writeText(content)
-        runCatching {
-            Files.move(tmp.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        }.onFailure {
-            Files.move(tmp.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        val tmp = File(dest.parentFile, "${dest.name}.tmp-${System.nanoTime()}")
+        try {
+            tmp.writeBytes(bytes)
+            runCatching {
+                Files.move(tmp.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            }.onFailure {
+                Files.move(tmp.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (e: Exception) {
+            tmp.delete()
+            return ToolResultContent("导出文件失败：${e.message ?: e.javaClass.simpleName}", isError = true)
         }
         return ToolResultContent("已从消息 $messageId 零重吐导出至 `$targetPath`（${content.length} 字符 / ${content.lineSequence().count()} 行）。")
     }
 
     companion object {
         const val TOOL_NAME = "context_export_file"
+        private const val MAX_EXPORT_BYTES = 2 * 1024 * 1024
     }
 }
 

@@ -68,6 +68,7 @@ class ProcessLogReaderTest {
         assertTrue(tail.text.endsWith("FINAL_SENTINEL_尾巴\n"), "尾部哨兵丢失: ${tail.text}")
         assertFalse(tail.text.contains('\uFFFD'), "不得出现 UTF-8 断字节乱码: ${tail.text}")
         assertEquals(log.length(), tail.nextOffset)
+        assertEquals(log.length() - tail.text.toByteArray(Charsets.UTF_8).size, tail.startOffset)
     }
 
     @Test

@@ -43,9 +43,19 @@ class GlobMatcherTest {
     }
 
     @Test
-    fun `花括号展开可读拒绝`() {
-        val error = assertThrows(WorkEnvFileException::class.java) { GlobMatcher.toRegex("*.{kt,java}") }
-        assertTrue(error.message!!.contains("花括号"))
+    fun `花括号多选支持展开，非法未闭合可读拒绝`() {
+        val regex = GlobMatcher.toRegex("*.{kt,java}")
+        assertTrue(regex.matches("Main.kt"))
+        assertTrue(regex.matches("Main.java"))
+        assertFalse(regex.matches("Main.py"))
+
+        val nested = GlobMatcher.toRegex("src/{main,test}/**/*.{kt,kts}")
+        assertTrue(nested.matches("src/main/App.kt"))
+        assertTrue(nested.matches("src/test/sub/AppTest.kts"))
+        assertFalse(nested.matches("src/other/App.kt"))
+
+        assertTrue(assertThrows(WorkEnvFileException::class.java) { GlobMatcher.toRegex("*.{kt,java") }.message!!.contains("花括号"))
+        assertTrue(assertThrows(WorkEnvFileException::class.java) { GlobMatcher.toRegex("*.{kt,}") }.message!!.contains("花括号"))
     }
 
     @Test

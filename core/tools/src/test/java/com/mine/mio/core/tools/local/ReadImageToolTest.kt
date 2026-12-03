@@ -202,4 +202,21 @@ class ReadImageToolTest {
         val spaced = File(dir, "a b.png").also { Files.write(it.toPath(), byteArrayOf(1)) }
         assertEquals(spaced.absolutePath, resolveImageFile("file://" + spaced.absolutePath, listOf(dir))?.absolutePath)
     }
+
+    @Test
+    fun `通过 workspaceRootFor 解析默认原生工作目录图片`(@TempDir dir: File) = runBlocking {
+        val appFiles = File(dir, "app").apply { mkdirs() }
+        val workspace = File(dir, "workspace").apply { mkdirs() }
+        val galleryDir = File(dir, "gallery").apply { mkdirs() }
+        File(workspace, "chart.png").writeBytes(byteArrayOf(7, 8, 9))
+        val tool = ReadImageTool(
+            bases = listOf(appFiles),
+            media = FakeGallery(galleryDir),
+            mediaCodec = stubCodec,
+            workspaceRootFor = { sid -> if (sid == "s1") workspace else null },
+        )
+        val res = tool.invoke(buildJsonObject { put("path", "chart.png") }, callContext(tool, "chart.png"))
+        assertFalse(res.isError, res.text)
+        assertEquals(1, res.modelImages.size)
+    }
 }

@@ -30,14 +30,20 @@ object WorkEnvLimits {
     // 搜索结果单行展示上限（字符），超出截断加省略号
     const val MAX_LINE_CHARS: Int = 200
 
+    // workenv_read_file 单行展示上限（字符），超长压缩行按行内截断并显式标注
+    const val READ_MAX_LINE_CHARS: Int = 4_000
+
     // 用户 SAF 导入单文件上限（字节）——与 AI 写入是两把尺子
     const val IMPORT_MAX_BYTES: Long = 20L * 1024 * 1024
 
     // 整包导出 zip 上限（字节），超出拒绝
     const val EXPORT_MAX_BYTES: Long = 20L * 1024 * 1024
 
-    // grep 跳过的文件大小阈值（字节），二进制/大文件防线
-    const val GREP_MAX_FILE_BYTES: Long = WORKENV_READ_MAX_BYTES.toLong()
+    // grep 跳过的文件大小阈值（字节）：流式扫描放宽至 50MB，超限跳过且必须在结果头显式告警
+    const val GREP_MAX_FILE_BYTES: Long = 50L * 1024 * 1024
+
+    // Kotlin 回退引擎 multiline 全文扫描上限（字节）
+    const val GREP_MULTILINE_MAX_BYTES: Long = 4L * 1024 * 1024
 
     // ripgrep 单次运行超时（毫秒），超时强杀并回落 Kotlin 引擎
     const val RG_TIMEOUT_MS: Long = 15_000

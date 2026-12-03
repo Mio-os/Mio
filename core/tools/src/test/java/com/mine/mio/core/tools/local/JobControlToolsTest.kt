@@ -98,4 +98,31 @@ class JobControlToolsTest {
         assertTrue("远端生成不会因此取消" in tracking.text)
         assertEquals(listOf("video"), center.cancelled)
     }
+
+    @Test
+    fun `job 三件套严守会话隔离且 job_output 支持 tail_chars`() = runBlocking {
+        val center = FakeCenter(
+            items = listOf(
+                BackgroundJobSnapshot(id = "j-s1", state = "running", startedAt = 2L, kind = JobKind.SHELL, title = "mine", sessionId = "s1"),
+                BackgroundJobSnapshot(id = "j-s2", state = "running", startedAt = 3L, kind = JobKind.SHELL, title = "other", sessionId = "s2"),
+            ),
+            outputs = mapOf("j-s1" to "0123456789ABCDEF", "j-s2" to "SECRET"),
+        )
+        val listTool = JobListTool(center)
+        val listed = listTool.invoke(JsonObject(emptyMap()), ctx(listTool)).text
+        assertTrue("j-s1" in listed)
+        assertFalse("j-s2" in listed, "不得泄露其他会话后台作业")
+
+        val outputTool = JobOutputTool(center)
+        val deniedRead = outputTool.invoke(buildJsonObject { put("job_id", "j-s2") }, ctx(outputTool))
+        assertTrue(deniedRead.isError)
+        val tail = outputTool.invoke(buildJsonObject { put("job_id", "j-s1"); put("tail_chars", 6) }, ctx(outputTool))
+        assertFalse(tail.isError)
+        assertTrue(tail.text.endsWith("ABCDEF"), tail.text)
+
+        val cancelTool = JobCancelTool(center)
+        val deniedCancel = cancelTool.invoke(buildJsonObject { put("job_id", "j-s2") }, ctx(cancelTool))
+        assertTrue(deniedCancel.isError)
+        assertTrue(center.cancelled.isEmpty())
+    }
 }

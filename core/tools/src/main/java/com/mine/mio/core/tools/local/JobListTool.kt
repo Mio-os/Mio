@@ -28,7 +28,7 @@ class JobListTool(private val center: BackgroundJobCenter) : Tool {
     )
 
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
-        val jobs = center.jobs.value
+        val jobs = center.jobs.value.filter { it.visibleTo(call.sessionId) }
         if (jobs.isEmpty()) return ToolResultContent("当前没有后台作业。")
         val running = jobs.count { it.state == "running" }
         val lines = jobs.take(LIST_CAP).joinToString("\n") { j ->

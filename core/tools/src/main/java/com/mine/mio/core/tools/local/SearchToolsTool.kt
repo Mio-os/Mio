@@ -42,7 +42,7 @@ class SearchToolsTool(
                     "query",
                     buildJsonObject {
                         put("type", "string")
-                        put("description", "搜索关键词：工具名、能力、用途皆可（中英文均可）")
+                        put("description", "搜索关键词：工具名、能力、用途皆可（中英文均可）；也支持 select:toolA,toolB 精确批量激活")
                     },
                 )
                 put(
@@ -74,14 +74,26 @@ class SearchToolsTool(
         val overrides = descriptionRepo.overrides.first()
 
         val offered = admissions?.filterOffers(identity, pool.map { it.definition })?.mapTo(hashSetOf()) { it.name }
-        val hits = pool
-            .asSequence()
-            .filter { offered == null || it.definition.name in offered }
-            .map { tool -> Scored(tool, score(tool, query)) }
-            .filter { it.score > 0 }
-            .sortedByDescending { it.score }
-            .take(limit)
-            .toList()
+        val eligiblePool = pool.filter { offered == null || it.definition.name in offered }
+        val hits = if (query.startsWith(SELECT_PREFIX, ignoreCase = true)) {
+            val wanted = query.substring(SELECT_PREFIX.length)
+                .split(',', ' ', '，')
+                .map { it.trim().lowercase() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+            eligiblePool
+                .filter { it.definition.name.lowercase() in wanted }
+                .map { Scored(it, 100) }
+                .take(limit)
+        } else {
+            eligiblePool
+                .asSequence()
+                .map { tool -> Scored(tool, score(tool, query, overrides[tool.definition.name])) }
+                .filter { it.score > 0 }
+                .sortedByDescending { it.score }
+                .take(limit)
+                .toList()
+        }
 
         if (hits.isEmpty()) {
             return ToolResultContent(
@@ -108,11 +120,11 @@ class SearchToolsTool(
         return ToolResultContent("搜索「$query」命中 ${hits.size} 件：\n\n$text")
     }
 
-    // 四档打分：name 精确 100 / name 包含 80 / 组名包含 60 / 描述分词命中每词 10 封顶 40。
-    private fun score(tool: Tool, query: String): Int {
+    // 五档打分：name 精确 100 / name 包含 80 / 组名包含 60 / 空白分词命中每词 10 封顶 40 / 中文双字 n-gram 命中每组 12 封顶 36。
+    private fun score(tool: Tool, query: String, descOverride: String?): Int {
         val name = tool.definition.name
         val group = tool.definition.group
-        val desc = tool.definition.description
+        val desc = descOverride ?: tool.definition.description
         val q = query.lowercase()
         var score = 0
         when {
@@ -121,17 +133,44 @@ class SearchToolsTool(
             group.contains(q, ignoreCase = true) -> score += 60
         }
         if (score < 80) {
-            // 描述分词：按空白切词，每命中 +10 封顶 40
-            val tokens = query.split(Regex("\\s+")).filter { it.isNotBlank() }
-            val hitCount = tokens.count { token -> desc.contains(token, ignoreCase = true) }
+            val tokens = query.split(Regex("[\\s,，、/]+")).filter { it.isNotBlank() }
+            val hitCount = tokens.count { token ->
+                desc.contains(token, ignoreCase = true) ||
+                    name.contains(token, ignoreCase = true) ||
+                    group.contains(token, ignoreCase = true)
+            }
             score += (hitCount * 10).coerceAtMost(40)
+            if (hitCount == 0) {
+                val bigrams = cjkBigrams(query)
+                if (bigrams.isNotEmpty()) {
+                    val bigramHits = bigrams.count { bg -> desc.contains(bg) }
+                    score += (bigramHits * 12).coerceAtMost(36)
+                }
+            }
         }
         return score
     }
 
+    private fun cjkBigrams(text: String): List<String> {
+        val out = LinkedHashSet<String>()
+        var i = 0
+        while (i + 1 < text.length) {
+            val a = text[i]
+            val b = text[i + 1]
+            if (isCjk(a) && isCjk(b)) {
+                out += "$a$b"
+            }
+            i++
+        }
+        return out.toList()
+    }
+
+    private fun isCjk(c: Char): Boolean = c in '\u4E00'..'\u9FFF'
+
     private data class Scored(val tool: Tool, val score: Int)
 
     private companion object {
+        const val SELECT_PREFIX = "select:"
         const val DEFAULT_LIMIT = 5
         const val MAX_LIMIT = 10
     }

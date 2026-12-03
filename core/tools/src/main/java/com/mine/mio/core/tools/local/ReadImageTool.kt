@@ -33,6 +33,8 @@ class ReadImageTool(
     private val media: MediaRepository? = null,
     // 跨平台媒体编解码器（生产由 JVM/Android DI 注入，默认 Noop 避免把 java.awt 引入 core:tools）
     private val mediaCodec: PlatformMediaCodec = PlatformMediaCodec.Noop,
+    // 会话工作目录解析（对齐 PresentTool，确保默认原生工作目录与绑定工作区的相对路径均可直达）
+    private val workspaceRootFor: (suspend (sessionId: String) -> File?)? = null,
 ) : Tool {
 
     override val definition = ToolDefinition(
@@ -63,9 +65,14 @@ class ReadImageTool(
         val raw = arguments["path"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
         if (raw.isEmpty()) return@withContext ToolResultContent("❌ 缺少参数 path。", isError = true)
         val isLibraryRef = raw.startsWith(LibraryImageReferencePrefix)
+        val effectiveBases = if (workspaceRootFor != null && call.sessionId.isNotBlank()) {
+            (listOfNotNull(workspaceRootFor.invoke(call.sessionId)) + bases).distinctBy { it.canonicalPath }
+        } else {
+            bases
+        }
         val file = (if (isLibraryRef) {
             media?.localCopy(raw)?.takeIf { it.isFile }
-        } else resolvePermittedImage(raw, bases, call))
+        } else resolvePermittedImage(raw, effectiveBases, call))
             ?: return@withContext ToolResultContent("❌ 未找到可读取的图片：$raw", isError = true)
 
         val bounds = mediaCodec.probeImage(file)

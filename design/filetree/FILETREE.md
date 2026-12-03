@@ -2618,7 +2618,8 @@ Mio/  (D:\Mine\MineChat)
 │   │       ├── search/AnnIndexStoreTest.kt · 缓存复用、失效期间取消构建及数据库替换回归。
 │   │       ├── search/SearchMathTest.kt · 检索数学、余弦相似度、编解码往返与 DocParser 校验单测。
 │   │       ├── search/HybridFusionAndDocxTest.kt · 双语分词提取、RRF 混合重排救回与 DOCX 抽取单测。
-│   │       └── search/QueryVectorCacheTest.kt · 查询向量缓存单测 5 例
+│   │       ├── search/QueryVectorCacheTest.kt · 查询向量缓存单测 5 例
+│   │       └── tool/KnowledgeToolCancellationTest.kt · `search_knowledge` 协程取消传播回归单测。
 │   ├── automation/                 · 自动化任务引擎（纯 JVM · java-library · 依赖 core:model/domain + coroutines/serialization/Koin，零 Android 依赖）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]（kotlin.jvm + java-library + JUnit5）
 │   │   └── src/

@@ -54,7 +54,9 @@ class WorkEnvDeleteFileTool(
                 is WorkEnvToolContext.Root.Ok -> {
                     val path = str(arguments, "path") ?: return@run err("缺少路径参数 path。")
                     val resolved = ctx.resolvePath(root, path)
+                    val targetFile = ctx.targetFile(resolved)
                     val count = PrivilegedFileOps.delete(resolved.root, resolved.rel, ctx.engine.privilegedFileBridge)
+                    ctx.clearFileRead(call.sessionId, targetFile)
                     ok(if (count > 1) "已删除 $path（含 $count 个条目）" else "已删除 $path")
                 }
             }
@@ -116,7 +118,11 @@ class WorkEnvMoveFileTool(
                     if (src.root != dst.root) {
                         return@run err("暂不支持跨根移动（workspace ↔ ext ↔ skills）；请先复制到目标根再删除源文件。")
                     }
+                    val srcFile = ctx.targetFile(src)
+                    val dstFile = ctx.targetFile(dst)
                     PrivilegedFileOps.move(src.root, src.rel, dst.rel, ctx.engine.privilegedFileBridge)
+                    ctx.clearFileRead(call.sessionId, srcFile)
+                    ctx.recordFileRead(call.sessionId, dstFile)
                     ok("已移动：$source → $destination")
                 }
             }

@@ -38,17 +38,18 @@ object FileOps {
             return WorkEnvFileText(text = file.readText(), truncated = false, totalBytes = total)
         }
         val head = file.inputStream().use { readUpTo(it, maxBytes) }
-        return WorkEnvFileText(text = String(head, Charsets.UTF_8), truncated = true, totalBytes = total)
+        return WorkEnvFileText(text = decodeUtf8TrimmingIncompleteTail(head), truncated = true, totalBytes = total)
     }
 
     // 按行区间读文本（offset 1 = 第一行；limit 缺省 = 读到 EOF）：逐行扫全文件计总行数，
-    // 收行累计字节超 maxBytes 即停（truncatedByBytes=true）；offset 超总行数抛可读异常
+    // 触发字节帽即立刻停收后续行（绝不跳行导致行号错位），超长单行行内截断并显式计数。
     fun readTextRange(
         root: File,
         relPath: String,
         offset: Int,
         limit: Int,
         maxBytes: Int = WorkEnvLimits.READ_MAX_BYTES,
+        maxLineChars: Int = Int.MAX_VALUE,
     ): TextRange {
         val file = resolveOrThrow(root, relPath)
         if (!file.exists()) throw WorkEnvFileException("文件不存在: $relPath")
@@ -60,17 +61,26 @@ object FileOps {
         var totalLines = 0
         var bytes = 0
         var truncatedByBytes = false
+        var stoppedCollecting = false
+        var truncatedLongLines = 0
         file.useLines { seq ->
             for (line in seq) {
                 totalLines++
-                if (totalLines < offset || lines.size >= limit) continue
-                val lineBytes = line.toByteArray(Charsets.UTF_8).size + 1
-                // 字节帽：只停收行，不停计数（尾注要报全量总行数）
+                if (totalLines < offset || stoppedCollecting || lines.size >= limit) continue
+                val (displayLine, wasLineTruncated) = clampLineChars(line, maxLineChars)
+                val lineBytes = displayLine.toByteArray(Charsets.UTF_8).size + 1
                 if (bytes + lineBytes > maxBytes) {
+                    if (lines.isEmpty()) {
+                        val clipped = clipToUtf8Bytes(displayLine, maxBytes.coerceAtLeast(16))
+                        lines += "$clipped…（该行超单次读取上限，已按字节截断）"
+                        truncatedLongLines++
+                    }
                     truncatedByBytes = true
+                    stoppedCollecting = true
                 } else {
+                    if (wasLineTruncated) truncatedLongLines++
                     bytes += lineBytes
-                    lines += line
+                    lines += displayLine
                 }
             }
         }
@@ -82,6 +92,7 @@ object FileOps {
             startLine = offset,
             totalLines = totalLines,
             truncatedByBytes = truncatedByBytes,
+            truncatedLongLines = truncatedLongLines,
         )
     }
 
@@ -91,6 +102,7 @@ object FileOps {
         val startLine: Int,
         val totalLines: Int,
         val truncatedByBytes: Boolean,
+        val truncatedLongLines: Int = 0,
     )
 
     // 写文本：自动建父目录；超上限拒绝；临时文件 + 原子替换
@@ -198,10 +210,50 @@ object FileOps {
     private fun requireTextual(file: File, relPath: String) {
         val cls = FileClassifier.classify(file)
         if (cls.kind != FileKind.Text) {
+            val hint = if (cls.kind == FileKind.Image) "；读取图片请改用 read_image 工具" else ""
             throw WorkEnvFileException(
-                "不是文本文件（${cls.kind.label}，${FileFormats.fmtBytes(file.length())}）: $relPath——二进制内容不支持文本读取",
+                "不是文本文件（${cls.kind.label}，${FileFormats.fmtBytes(file.length())}）: $relPath——二进制内容不支持文本读取$hint",
             )
         }
+    }
+
+    internal fun clampLineChars(line: String, maxLineChars: Int): Pair<String, Boolean> {
+        if (maxLineChars <= 0 || line.length <= maxLineChars) return line to false
+        return "${line.take(maxLineChars)}…（该行共 ${line.length} 字符，已行内截断）" to true
+    }
+
+    // 截断头部字节时丢弃末尾不完整的 UTF-8 序列，避免拦腰截断多字节中文产生乱码
+    internal fun decodeUtf8TrimmingIncompleteTail(bytes: ByteArray): String {
+        if (bytes.isEmpty()) return ""
+        var end = bytes.size
+        var cont = 0
+        while (end > 0 && cont < 4 && (bytes[end - 1].toInt() and 0xC0) == 0x80) {
+            end--
+            cont++
+        }
+        if (end > 0) {
+            val lead = bytes[end - 1].toInt() and 0xFF
+            val expectedLen = when {
+                lead < 0x80 -> 1
+                (lead and 0xE0) == 0xC0 -> 2
+                (lead and 0xF0) == 0xE0 -> 3
+                (lead and 0xF8) == 0xF0 -> 4
+                else -> 1
+            }
+            val actualLen = bytes.size - (end - 1)
+            if (actualLen < expectedLen) {
+                end--
+            } else {
+                end = bytes.size
+            }
+        }
+        return String(bytes, 0, end.coerceAtLeast(0), Charsets.UTF_8)
+    }
+
+    private fun clipToUtf8Bytes(text: String, maxBytes: Int): String {
+        val raw = text.toByteArray(Charsets.UTF_8)
+        if (raw.size <= maxBytes) return text
+        return decodeUtf8TrimmingIncompleteTail(raw.copyOf(maxBytes))
     }
 
     // 相对路径 → 根内文件；空串 = 根本身；非法/越界抛可读异常
