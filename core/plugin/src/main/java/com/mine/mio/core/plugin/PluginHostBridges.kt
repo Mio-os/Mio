@@ -1,8 +1,12 @@
 package com.mine.mio.core.plugin
 
+import com.mine.mio.core.domain.tool.PluginAgentCompactResult
+import com.mine.mio.core.domain.tool.PluginAgentRegenerateResult
 import com.mine.mio.core.domain.tool.PluginAgentSendInput
 import com.mine.mio.core.domain.tool.PluginAgentSendResult
 import com.mine.mio.core.domain.tool.PluginAgentStatus
+import com.mine.mio.core.domain.tool.PluginAgentSteerInput
+import com.mine.mio.core.domain.tool.PluginAgentSteerResult
 import com.mine.mio.core.domain.tool.PluginAgentTaskInput
 import com.mine.mio.core.domain.tool.PluginAgentTaskResult
 import com.mine.mio.core.domain.tool.PluginAppendMessageInput
@@ -22,6 +26,7 @@ import com.mine.mio.core.domain.tool.PluginUpdateSessionInput
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.json.JsonObject
 
 // 宿主内部 API 权限门控桥（core:plugin）：基于 PluginBridgeGroup 单源声明，未授权方法一律为 undefined。
 internal object PluginHostBridges {
@@ -77,6 +82,11 @@ internal object PluginHostBridges {
                         val id = PluginBridgeCodec.requireArg(args, 0, "mio.sessions.get", "sessionId")
                         json.encodeToString(PluginSessionSummary.serializer().nullable, checkNotNull(api).getSession(id))
                     }),
+                PluginBridgeMethod("getConfig", "__mio_sessions_get_config", PluginPermission.SESSIONS_READ.key, argMode = PluginBridgeArgMode.STRING_ARGS,
+                    handler = PluginBridge { args ->
+                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.sessions.getConfig", "sessionId")
+                        json.encodeToString(JsonObject.serializer().nullable, checkNotNull(api).getSessionConfig(id))
+                    }),
                 PluginBridgeMethod("create", "__mio_sessions_create", PluginPermission.SESSIONS_WRITE.key, argMode = PluginBridgeArgMode.JSON_OBJECT,
                     handler = PluginBridge { args ->
                         val input = PluginBridgeCodec.decodeOrDefault(args.getOrNull(0), PluginCreateSessionInput())
@@ -87,6 +97,12 @@ internal object PluginHostBridges {
                         val id = PluginBridgeCodec.requireArg(args, 0, "mio.sessions.update", "sessionId")
                         val patch = PluginBridgeCodec.decodeOrDefault(args.getOrNull(1), PluginUpdateSessionInput())
                         json.encodeToString(PluginSessionSummary.serializer(), checkNotNull(api).updateSession(id, patch))
+                    }),
+                PluginBridgeMethod("updateConfig", "__mio_sessions_update_config", PluginPermission.SESSIONS_WRITE.key, argMode = PluginBridgeArgMode.ID_AND_JSON,
+                    handler = PluginBridge { args ->
+                        val id = PluginBridgeCodec.requireArg(args, 0, "mio.sessions.updateConfig", "sessionId")
+                        val patch = PluginBridgeCodec.decodeRequired<JsonObject>(args.getOrNull(1), "mio.sessions.updateConfig")
+                        json.encodeToString(JsonObject.serializer(), checkNotNull(api).updateSessionConfig(id, patch))
                     }),
                 PluginBridgeMethod("delete", "__mio_sessions_delete", PluginPermission.SESSIONS_WRITE.key,
                     argMode = PluginBridgeArgMode.STRING_ARGS, returnMode = PluginBridgeReturnMode.BOOLEAN,
@@ -190,6 +206,30 @@ internal object PluginHostBridges {
                     handler = PluginBridge { args ->
                         val sessionId = PluginBridgeCodec.requireArg(args, 0, "mio.agent.status", "sessionId")
                         json.encodeToString(PluginAgentStatus.serializer(), checkNotNull(api).agentStatus(sessionId))
+                    }),
+                PluginBridgeMethod("steer", "__mio_agent_steer", PluginPermission.AGENT_SEND.key, argMode = PluginBridgeArgMode.ID_AND_JSON,
+                    handler = PluginBridge { args ->
+                        val sessionId = PluginBridgeCodec.requireArg(args, 0, "mio.agent.steer", "sessionId")
+                        val input = PluginBridgeCodec.decodeRequired<PluginAgentSteerInput>(args.getOrNull(1), "mio.agent.steer")
+                        json.encodeToString(PluginAgentSteerResult.serializer(), checkNotNull(api).steerAgent(pluginId, sessionId, input))
+                    }),
+                PluginBridgeMethod(
+                    method = "regenerate",
+                    bridgeName = "__mio_agent_regenerate",
+                    permission = PluginPermission.AGENT_SEND.key,
+                    customJs = { b ->
+                        """async (sessionId, messageId) => JSON.parse(await __mio_call("$b", [String(sessionId ?? ""), messageId == null ? "" : String(messageId)]))"""
+                    },
+                    handler = PluginBridge { args ->
+                        val sessionId = PluginBridgeCodec.requireArg(args, 0, "mio.agent.regenerate", "sessionId")
+                        val messageId = args.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+                        json.encodeToString(PluginAgentRegenerateResult.serializer(), checkNotNull(api).regenerateAgent(pluginId, sessionId, messageId))
+                    },
+                ),
+                PluginBridgeMethod("compact", "__mio_agent_compact", PluginPermission.AGENT_SEND.key, argMode = PluginBridgeArgMode.STRING_ARGS,
+                    handler = PluginBridge { args ->
+                        val sessionId = PluginBridgeCodec.requireArg(args, 0, "mio.agent.compact", "sessionId")
+                        json.encodeToString(PluginAgentCompactResult.serializer(), checkNotNull(api).compactSession(sessionId))
                     }),
                 PluginBridgeMethod("runTask", "__mio_agent_run_task", PluginPermission.AGENT_RUN_TASK.key, argMode = PluginBridgeArgMode.JSON_OBJECT,
                     handler = PluginBridge { args ->

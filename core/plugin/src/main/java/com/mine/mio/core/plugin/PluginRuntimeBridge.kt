@@ -53,7 +53,7 @@ class PluginRuntimeBridge(
         val plugin = findEnabled(pluginId) ?: return
         val fn = plugin.manifest.runtime?.onEvent?.takeIf { it.isNotBlank() } ?: return
         val payloadLiteral = PluginJsEngine.jsStringLiteral(json.encodeToString(PluginRuntimeEvent.serializer(), event))
-        val timeout = if (event.type == com.mine.mio.core.domain.tool.PluginRuntimeEventTypes.OUTPUT_READY &&
+        val timeout = if (event.type == com.mine.mio.core.domain.tool.PluginSignalEvents.OUTPUT_READY &&
             event.artifacts.isNotEmpty()) mediaOutputTimeoutMs else hookTimeoutMs
         runHook(plugin, fn, timeout, "$fn(JSON.parse($payloadLiteral))")
     }

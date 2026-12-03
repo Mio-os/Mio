@@ -33,6 +33,7 @@ import com.mine.mio.core.domain.tool.CompactBeforeDecision
 import com.mine.mio.core.domain.tool.CompactErrorContext
 import com.mine.mio.core.domain.tool.PermissionHookDecision
 import com.mine.mio.core.domain.tool.PermissionRequestContext
+import com.mine.mio.core.domain.tool.PluginCustomEventPayload
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PostStepDecision
 import com.mine.mio.core.domain.tool.PreStepDecision
@@ -341,7 +342,7 @@ class PluginAgentHookBridge(
                 PluginHookEvents.SESSION_STARTUP -> input.source == SessionLifecycleSource.STARTUP
                 PluginHookEvents.SESSION_RESUME -> input.source == SessionLifecycleSource.RESUME
                 PluginHookEvents.SESSION_COMPACT -> input.source == SessionLifecycleSource.COMPACT
-                PluginHookEvents.SESSION_DELETE -> input.source == SessionLifecycleSource.DELETE
+                PluginHookEvents.SESSION_DELETED -> input.source == SessionLifecycleSource.DELETE
                 else -> false
             }
 
@@ -383,10 +384,39 @@ class PluginAgentHookBridge(
             override val id: String = hookId
             override val priority: Int = spec.priority
 
-            override suspend fun contribute(context: PromptContributionContext): List<PromptSection> =
-                runHookSafe(plugin, spec, PluginHookExtraCoders.encodePromptContribute(context), emptyList()) {
+            override suspend fun contribute(context: PromptContributionContext): List<PromptSection> {
+                if (spec.event != PluginHookEvents.PROMPT_CONTRIBUTE) return emptyList()
+                return runHookSafe(plugin, spec, PluginHookExtraCoders.encodePromptContribute(context), emptyList()) {
                     PluginHookExtraCoders.decodePromptContribute(it, hookId)
                 }
+            }
+
+            override suspend fun transformMessages(
+                context: PromptContributionContext,
+                messages: List<PromptMessage>,
+            ): List<PromptMessage> {
+                if (spec.event != PluginHookEvents.PROMPT_TRANSFORM) return messages
+                return runHookSafe(plugin, spec, PluginHookExtraCoders.encodePromptTransform(context, messages), messages) {
+                    PluginHookExtraCoders.decodePromptTransform(it, messages)
+                }
+            }
+
+            override suspend fun prefixRevision(
+                sessionId: String?,
+                assistant: com.mine.mio.core.model.Assistant,
+                config: com.mine.mio.core.model.SessionConfig,
+                modelWireId: String,
+            ): Any? {
+                if (spec.event != PluginHookEvents.PROMPT_PREFIX_REVISION) return null
+                return runHookSafe(
+                    plugin,
+                    spec,
+                    PluginHookExtraCoders.encodePromptPrefixRevision(sessionId, assistant, config, modelWireId),
+                    null,
+                ) {
+                    PluginHookExtraCoders.decodePromptPrefixRevision(it)
+                }
+            }
         }
 
     private suspend fun <T> runHookSafe(

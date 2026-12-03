@@ -1,17 +1,15 @@
 package com.mine.mio.core.runtime
 
-import com.mine.mio.core.domain.repository.MessageRepository
+import com.mine.mio.core.domain.tool.AgentEvent
 import com.mine.mio.core.domain.tool.PluginDirectedEvent
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginRuntimeAdapter
 import com.mine.mio.core.domain.tool.PluginRuntimeDescriptor
 import com.mine.mio.core.domain.tool.PluginRuntimeEvent
-import com.mine.mio.core.domain.tool.PluginRuntimeEventTypes
 import com.mine.mio.core.domain.tool.PluginRuntimeStatus
 import com.mine.mio.core.domain.tool.PluginRuntimeStatusProvider
+import com.mine.mio.core.domain.tool.PluginSignalEvents
 import com.mine.mio.core.kernel.KernelEvent
-import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -27,14 +25,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
-// 精简插件后台调度器（core:runtime）：
-// 只做三件事：1) 驱动声明了 runtime 的插件执行 onStart/onPoll；2) 向订阅方转发内核事件；3) 维护实时运行态与保活计数。
-// 绝不内置任何具体平台路由、群聊缓冲或自动建会话规则——全部业务逻辑归外部插件自己实现。
+// 统一信号灯后台调度器（core:runtime）：
+// 只做三件事：1) 驱动声明了 runtime 的插件执行 onStart/onPoll；2) 按统一信号灯订阅表（支持精确/前缀通配/custom.*）有序投递轻信号；3) 维护运行态与保活计数。
+// 绝不内置任何具体平台路由或业务判断——与/或/过滤/丢弃全部由外部插件在 onEvent 中自主决策。
 class PluginDaemonRunner(
     private val adapter: PluginRuntimeAdapter,
     private val runtime: AgentRuntime,
-    private val messages: MessageRepository,
     private val scope: CoroutineScope,
     private val onActivePluginsChanged: (Int) -> Unit = {},
 ) : PluginRuntimeStatusProvider {
@@ -46,7 +44,9 @@ class PluginDaemonRunner(
     private val eventQueues = ConcurrentHashMap<String, Pair<Channel<PluginRuntimeEvent>, Job>>()
     private val latestDescriptors = ConcurrentHashMap<String, PluginRuntimeDescriptor>()
     private val runOrigins = ConcurrentHashMap<String, String>()
-    private val outputs = PluginOutputDelivery(::runnableSubscribers, ::dispatchAsync)
+    private val emittedTurnErrorRuns = ConcurrentHashMap<String, Long>()
+    private val signalSeq = AtomicLong(0L)
+    private val outputs = PluginOutputDelivery(::emitSignal)
     private val descriptorsReady = CompletableDeferred<Unit>()
 
     init {
@@ -76,15 +76,63 @@ class PluginDaemonRunner(
         runOrigins.remove(runId)
     }
 
-    fun notifyBackgroundResult(event: com.mine.mio.core.domain.tool.AgentEvent) {
+    fun notifyBackgroundResult(event: AgentEvent) {
         outputs.background(event)?.let(runtime.kernel::publishOutput)
     }
 
-    fun notifySessionDeleted(sessionId: String) {
-        val event = PluginRuntimeEvent(type = PluginRuntimeEventTypes.SESSION_DELETED, sessionId = sessionId)
-        runnableSubscribers(PluginRuntimeEventTypes.SESSION_DELETED)
-            .filter { PluginPermission.SESSIONS_READ.key in it.permissions || PluginPermission.SESSIONS_WRITE.key in it.permissions }
-            .forEach { desc -> dispatchAsync(desc, event) }
+    fun notifySessionCreated(sessionId: String, assistantId: String? = null) {
+        emitSignal(PluginRuntimeEvent(type = PluginSignalEvents.SESSION_CREATED, sessionId = sessionId, assistantId = assistantId))
+    }
+
+    fun notifySessionUpdated(sessionId: String, assistantId: String? = null) {
+        emitSignal(PluginRuntimeEvent(type = PluginSignalEvents.SESSION_UPDATED, sessionId = sessionId, assistantId = assistantId))
+    }
+
+    fun notifySessionDeleted(sessionId: String, assistantId: String? = null) {
+        emitSignal(PluginRuntimeEvent(type = PluginSignalEvents.SESSION_DELETED, sessionId = sessionId, assistantId = assistantId))
+    }
+
+    // 统一轻信号发射口：自动赋单调递增 seq 与时间戳，按订阅名单 + 隐私围栏精准投递；未订阅插件零唤醒。
+    fun emitSignal(event: PluginRuntimeEvent, originPluginId: String? = null) {
+        val type = event.type
+        if (type == PluginSignalEvents.TURN_ERROR && !markTurnErrorOnce(event.runId)) return
+        val subscribers = runnableSubscribers(type)
+        if (subscribers.isEmpty()) return
+
+        val stamped = event.copy(
+            seq = if (event.seq > 0L) event.seq else signalSeq.incrementAndGet(),
+            timestamp = if (event.timestamp > 0L) event.timestamp else System.currentTimeMillis(),
+        )
+        val owner = originPluginId ?: stamped.runId?.let { runOrigins[it] }
+        val privacy = PluginSignalEvents.privacyOf(type)
+
+        subscribers.forEach { desc ->
+            val self = owner != null && owner == desc.pluginId
+            val allowed = when (privacy) {
+                PluginSignalEvents.SignalPrivacy.OPEN -> true
+                PluginSignalEvents.SignalPrivacy.WEBSOCKET -> PluginPermission.WEBSOCKET.key in desc.permissions
+                PluginSignalEvents.SignalPrivacy.SESSIONS_READ_OR_WRITE ->
+                    PluginPermission.SESSIONS_READ.key in desc.permissions ||
+                        PluginPermission.SESSIONS_WRITE.key in desc.permissions
+                PluginSignalEvents.SignalPrivacy.SELF_OR_MESSAGES_READ ->
+                    self || PluginPermission.MESSAGES_READ.key in desc.permissions
+            }
+            if (allowed) {
+                dispatchAsync(desc, stamped.copy(initiatedBySelf = self))
+            }
+        }
+    }
+
+    private fun markTurnErrorOnce(runId: String?): Boolean {
+        val key = runId?.takeIf { it.isNotBlank() } ?: return true
+        val now = System.currentTimeMillis()
+        if (emittedTurnErrorRuns.putIfAbsent(key, now) != null) return false
+        if (emittedTurnErrorRuns.size > MAX_TRACKED_RUNS) {
+            emittedTurnErrorRuns.keys.take(emittedTurnErrorRuns.size - MAX_TRACKED_RUNS).forEach {
+                emittedTurnErrorRuns.remove(it)
+            }
+        }
+        return true
     }
 
     private fun reconcilePlugins(list: List<PluginRuntimeDescriptor>) {
@@ -136,13 +184,17 @@ class PluginDaemonRunner(
     private fun handleDirectedEvent(directed: PluginDirectedEvent) {
         val desc = latestDescriptors[directed.pluginId] ?: return
         val type = directed.event.type
-        if (!desc.enabled || desc.missingRequiredSettings.isNotEmpty() || !desc.hasOnEvent || type !in desc.subscribedEvents) {
+        if (!desc.enabled || desc.missingRequiredSettings.isNotEmpty() || !desc.hasOnEvent || !desc.subscribesTo(type)) {
             return
         }
-        if (type in PluginRuntimeEventTypes.WS_EVENTS && PluginPermission.WEBSOCKET.key !in desc.permissions) {
+        if (type in PluginSignalEvents.WS_EVENTS && PluginPermission.WEBSOCKET.key !in desc.permissions) {
             return
         }
-        dispatchAsync(desc, directed.event)
+        val stamped = directed.event.copy(
+            seq = if (directed.event.seq > 0L) directed.event.seq else signalSeq.incrementAndGet(),
+            timestamp = if (directed.event.timestamp > 0L) directed.event.timestamp else System.currentTimeMillis(),
+        )
+        dispatchAsync(desc, stamped)
     }
 
     private fun launchWorker(desc: PluginRuntimeDescriptor): Job = scope.launch {
@@ -178,69 +230,24 @@ class PluginDaemonRunner(
         }
     }
 
-    private suspend fun handleKernelEvent(event: KernelEvent) {
+    private fun handleKernelEvent(event: KernelEvent) {
         when (event) {
             is KernelEvent.OutputReady -> outputs.ready(event, runOrigins[event.runId.value])
-            is KernelEvent.TurnFailed -> handleTurnFailed(event)
-            is KernelEvent.TurnEnded -> handleTurnEnded(event)
+            is KernelEvent.TurnFailed -> {
+                val runId = event.runId?.value
+                val owner = runId?.let { runOrigins[it] }
+                emitSignal(
+                    PluginRuntimeEvent(
+                        type = PluginSignalEvents.TURN_ERROR,
+                        sessionId = event.sessionId,
+                        runId = runId,
+                        error = event.message,
+                    ),
+                    originPluginId = owner,
+                )
+            }
+            is KernelEvent.TurnEnded -> runOrigins.remove(event.runId.value)
             else -> Unit
-        }
-    }
-
-    private fun handleTurnFailed(event: KernelEvent.TurnFailed) {
-        val runId = event.runId?.value
-        val originPluginId = runId?.let { runOrigins[it] }
-        val subscribers = runnableSubscribers(PluginRuntimeEventTypes.TURN_FAILED)
-        subscribers.forEach { desc ->
-            val self = originPluginId != null && originPluginId == desc.pluginId
-            if (!self && PluginPermission.MESSAGES_READ.key !in desc.permissions) return@forEach
-            dispatchAsync(
-                desc,
-                PluginRuntimeEvent(
-                    type = PluginRuntimeEventTypes.TURN_FAILED,
-                    sessionId = event.sessionId,
-                    runId = runId,
-                    error = event.message,
-                    initiatedBySelf = self,
-                ),
-            )
-        }
-    }
-
-    private suspend fun handleTurnEnded(event: KernelEvent.TurnEnded) {
-        val runId = event.runId.value
-        val originPluginId = runOrigins.remove(runId)
-        if (event.reason != "completed") return
-
-        val subscribers = runnableSubscribers(PluginRuntimeEventTypes.TURN_ENDED).filter { desc ->
-            val self = originPluginId != null && originPluginId == desc.pluginId
-            self || PluginPermission.MESSAGES_READ.key in desc.permissions
-        }
-        if (subscribers.isEmpty()) return
-
-        val timeline = messages.getTimeline(event.sessionId).messages
-        val assistantMsg = event.messageId?.let { id -> timeline.firstOrNull { it.id == id } }
-            ?: timeline.lastOrNull { it.role == ChatRole.Assistant }
-        val text = assistantMsg?.parts?.filterIsInstance<ChatMessagePart.Text>()
-            ?.joinToString("\n") { it.content }?.trim().orEmpty()
-        val images = assistantMsg?.parts?.filterIsInstance<ChatMessagePart.Image>()
-            ?.map { it.url }?.filter { it.isNotBlank() }.orEmpty()
-
-        subscribers.forEach { desc ->
-            val self = originPluginId != null && originPluginId == desc.pluginId
-            dispatchAsync(
-                desc,
-                PluginRuntimeEvent(
-                    type = PluginRuntimeEventTypes.TURN_ENDED,
-                    sessionId = event.sessionId,
-                    runId = runId,
-                    messageId = assistantMsg?.id ?: event.messageId,
-                    reason = event.reason,
-                    text = text,
-                    images = images,
-                    initiatedBySelf = self,
-                ),
-            )
         }
     }
 
@@ -249,10 +256,10 @@ class PluginDaemonRunner(
             desc.enabled &&
                 desc.missingRequiredSettings.isEmpty() &&
                 desc.hasOnEvent &&
-                eventType in desc.subscribedEvents
+                desc.subscribesTo(eventType)
         }
 
-    // 按插件单通道串行派发事件：保证 ws.open → ws.message → ws.closed 与 turn.ended 严格按到达顺序执行，避免 mio.kv 并发竞态。
+    // 按插件单通道串行派发事件：保证 ws.* 与全套生命周期信号严格按到达顺序执行，避免 mio.kv 并发竞态。
     private fun dispatchAsync(desc: PluginRuntimeDescriptor, event: PluginRuntimeEvent) {
         val pair = eventQueues.computeIfAbsent(desc.pluginId) { pluginId ->
             val ch = Channel<PluginRuntimeEvent>(Channel.UNLIMITED)
@@ -264,8 +271,8 @@ class PluginDaemonRunner(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Throwable) {
-                        MineLog.w("PluginDaemon", "插件事件回调异常：$pluginId (${ev.type})", e)
-                        updateStatus(pluginId, PluginRuntimeStatus.State.ERROR, "事件回调失败：${e.message ?: e.javaClass.simpleName}")
+                        MineLog.w("PluginDaemon", "插件事件回调异常：$pluginId/${ev.type}", e)
+                        updateStatus(pluginId, PluginRuntimeStatus.State.ERROR, e.message ?: e.javaClass.simpleName)
                     }
                 }
             }
@@ -275,15 +282,16 @@ class PluginDaemonRunner(
     }
 
     private fun updateStatus(pluginId: String, state: PluginRuntimeStatus.State, detail: String, touched: Boolean = false) {
+        val now = System.currentTimeMillis()
         _statuses.update { map ->
             val prev = map[pluginId]
-            val at = if (touched) System.currentTimeMillis() else (prev?.lastActivityAt ?: 0L)
-            map + (pluginId to PluginRuntimeStatus(pluginId, state, detail, at))
+            val activity = if (touched) now else (prev?.lastActivityAt ?: now)
+            map + (pluginId to PluginRuntimeStatus(pluginId, state, detail, activity))
         }
     }
 
     companion object {
-        private const val MAX_BACKOFF_MS = 30_000L
+        private const val MAX_BACKOFF_MS = 60_000L
         private const val MAX_TRACKED_RUNS = 512
     }
 }

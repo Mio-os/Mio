@@ -5,9 +5,15 @@ import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.MessageRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.domain.session.AgentCommands
+import com.mine.mio.core.domain.session.BudgetOutcome
+import com.mine.mio.core.domain.tool.PluginAgentCompactResult
+import com.mine.mio.core.domain.tool.PluginAgentRegenerateResult
 import com.mine.mio.core.domain.tool.PluginAgentSendInput
 import com.mine.mio.core.domain.tool.PluginAgentSendResult
 import com.mine.mio.core.domain.tool.PluginAgentStatus
+import com.mine.mio.core.domain.tool.PluginAgentSteerInput
+import com.mine.mio.core.domain.tool.PluginAgentSteerResult
 import com.mine.mio.core.domain.tool.PluginAppendMessageInput
 import com.mine.mio.core.domain.tool.PluginAssistantConfigSummary
 import com.mine.mio.core.domain.tool.PluginAssistantSummary
@@ -36,8 +42,13 @@ import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.MessageSource
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.RunSource
+import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
 import java.util.UUID
 
 // Mio 内部宿主 API 实现（core:runtime）：
@@ -51,6 +62,8 @@ class PluginHostApiImpl(
     private val fallbackModelId: () -> String? = { null },
     private val onRunSubmitted: (runId: String, sessionId: String, pluginId: String) -> Unit = { _, _, _ -> },
     private val onRunSubmitFailed: (runId: String, sessionId: String) -> Unit = { _, _ -> },
+    private val onSessionCreated: (sessionId: String, assistantId: String?) -> Unit = { _, _ -> },
+    private val onSessionUpdated: (sessionId: String, assistantId: String?) -> Unit = { _, _ -> },
     private val onSessionDeleted: (sessionId: String) -> Unit = {},
     private val deleteSessionCascade: (suspend (String) -> Unit)? = null,
     private val deleteAssistantCascade: (suspend (String) -> Unit)? = null,
@@ -61,7 +74,10 @@ class PluginHostApiImpl(
     override val configAndProviders: PluginConfigAndProviderApi? = null,
     override val system: PluginSystemApi? = null,
     private val llmAndTaskRunner: PluginLlmAndTaskRunner? = null,
+    private val agentCommandsProvider: () -> AgentCommands? = { null },
 ) : PluginHostApi {
+
+    private val configJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     override fun log(pluginId: String, level: String, message: String) {
         val tag = "Plugin:$pluginId"
@@ -83,6 +99,12 @@ class PluginHostApiImpl(
     override suspend fun getSession(sessionId: String): PluginSessionSummary? =
         sessions.getById(sessionId)?.let(::toSessionSummary)
 
+    override suspend fun getSessionConfig(sessionId: String): JsonObject? {
+        val session = sessions.getById(sessionId) ?: return null
+        val cfg = session.config ?: assistants.assistantConfig(session.assistantId)
+        return configJson.encodeToJsonElement(SessionConfig.serializer(), cfg) as JsonObject
+    }
+
     override suspend fun createSession(input: PluginCreateSessionInput): PluginSessionSummary {
         val assistantId = input.assistantId?.trim()?.takeIf { it.isNotEmpty() }
             ?: throw IllegalArgumentException("未绑定助手，请先选择助手")
@@ -101,6 +123,7 @@ class PluginHostApiImpl(
         ) {
             if (resolvedModelId != null && baseConfig.chatModelId.isBlank()) baseConfig.copy(chatModelId = resolvedModelId) else baseConfig
         }
+        onSessionCreated(created.id, created.assistantId)
         return toSessionSummary(created)
     }
 
@@ -113,10 +136,32 @@ class PluginHostApiImpl(
         sessions.upsert(updated)
         if (rawModelId != null) {
             sessions.updateConfig(sessionId) { cfg ->
-                (cfg ?: com.mine.mio.core.model.SessionConfig()).copy(chatModelId = nextModelId.orEmpty())
+                (cfg ?: SessionConfig()).copy(chatModelId = nextModelId.orEmpty())
             }
         }
+        onSessionUpdated(updated.id, updated.assistantId)
         return toSessionSummary(updated)
+    }
+
+    override suspend fun updateSessionConfig(sessionId: String, patch: JsonObject): JsonObject {
+        val existing = sessions.getById(sessionId) ?: throw IllegalArgumentException("会话不存在：$sessionId")
+        val current = existing.config ?: assistants.assistantConfig(existing.assistantId)
+        val baseObj = configJson.encodeToJsonElement(SessionConfig.serializer(), current) as JsonObject
+        val merged = JsonObject(baseObj + patch)
+        val updated = try {
+            configJson.decodeFromJsonElement(SessionConfig.serializer(), merged)
+        } catch (e: Throwable) {
+            throw IllegalArgumentException("SessionConfig 补丁字段非法：${e.message ?: "格式错误"}")
+        }
+        sessions.updateConfig(sessionId) { updated }
+        if ("chatModelId" in patch) {
+            val nextModel = updated.chatModelId.trim().ifBlank { null }
+            sessions.upsert(existing.copy(modelId = nextModel, updatedAt = System.currentTimeMillis()))
+        } else {
+            sessions.touch(sessionId)
+        }
+        onSessionUpdated(sessionId, existing.assistantId)
+        return configJson.encodeToJsonElement(SessionConfig.serializer(), updated) as JsonObject
     }
 
     override suspend fun deleteSession(sessionId: String): Boolean {
@@ -267,6 +312,69 @@ class PluginHostApiImpl(
         )
     }
 
+    override suspend fun steerAgent(
+        pluginId: String,
+        sessionId: String,
+        input: PluginAgentSteerInput,
+    ): PluginAgentSteerResult {
+        if (sessions.getById(sessionId) == null) throw IllegalArgumentException("会话不存在：$sessionId")
+        val parts = buildParts(input.text, input.images)
+        if (parts.isEmpty()) throw IllegalArgumentException("插话内容不能为空")
+        val queued = runtime.awaitReady().enqueueUserInput(sessionId, parts)
+        return PluginAgentSteerResult(queued = queued, sessionId = sessionId)
+    }
+
+    override suspend fun regenerateAgent(
+        pluginId: String,
+        sessionId: String,
+        messageId: String?,
+    ): PluginAgentRegenerateResult {
+        if (sessions.getById(sessionId) == null) throw IllegalArgumentException("会话不存在：$sessionId")
+        val commands = agentCommandsProvider() ?: throw UnsupportedOperationException("当前宿主未启用 mio.agent.regenerate")
+        val timeline = messages.getTimeline(sessionId).messages
+        val targetId = messageId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: timeline.lastOrNull { it.role == ChatRole.Assistant }?.id
+            ?: throw IllegalStateException("会话中没有可重新生成的助手消息")
+        val replyId = UUID.randomUUID().toString()
+        val runId = commands.regenerate(sessionId, targetId, replyId)
+        if (runId != null) onRunSubmitted(runId, sessionId, pluginId)
+        return PluginAgentRegenerateResult(
+            started = runId != null,
+            runId = runId,
+            sessionId = sessionId,
+            targetMessageId = targetId,
+        )
+    }
+
+    override suspend fun compactSession(sessionId: String): PluginAgentCompactResult {
+        if (sessions.getById(sessionId) == null) throw IllegalArgumentException("会话不存在：$sessionId")
+        val commands = agentCommandsProvider() ?: throw UnsupportedOperationException("当前宿主未启用 mio.agent.compact")
+        return when (val outcome = commands.compress(sessionId)) {
+            null -> PluginAgentCompactResult(compacted = false, sessionId = sessionId, reason = "会话正忙或不可压缩")
+            is BudgetOutcome.Compressed -> {
+                val summary = outcome.chain.asReversed()
+                    .firstNotNullOfOrNull { msg -> msg.parts.filterIsInstance<ChatMessagePart.Summary>().firstOrNull()?.content }
+                    .orEmpty()
+                PluginAgentCompactResult(
+                    compacted = true,
+                    sessionId = sessionId,
+                    summary = summary,
+                    foldedCount = outcome.foldedCount,
+                )
+            }
+            is BudgetOutcome.Skipped -> PluginAgentCompactResult(
+                compacted = false,
+                sessionId = sessionId,
+                reason = outcome.reason?.name ?: "skipped",
+            )
+            is BudgetOutcome.Failed -> PluginAgentCompactResult(
+                compacted = false,
+                sessionId = sessionId,
+                reason = outcome.reason ?: "压缩失败",
+            )
+        }
+    }
+
     override suspend fun llmComplete(
         pluginId: String,
         input: com.mine.mio.core.domain.tool.PluginLlmCompleteInput,
@@ -296,6 +404,7 @@ class PluginHostApiImpl(
         id = m.id, sessionId = sessionId, role = if (m.role == ChatRole.User) "user" else "assistant",
         text = m.parts.filterIsInstance<ChatMessagePart.Text>().joinToString("\n") { it.content },
         images = m.parts.filterIsInstance<ChatMessagePart.Image>().map { it.url }.filter { it.isNotBlank() },
+        parts = m.parts.map(PluginMessagePartMapper::toDto),
         createdAt = m.createdAt,
     )
 }

@@ -82,7 +82,7 @@ enum class PluginPermission(
         key = "presets.read",
         tier = PluginPermissionTier.PRIVACY,
         title = "读取提示词资产",
-        description = "读取预设、世界书与正则脚本",
+        description = "读取预设与显示正则脚本",
     ),
     MEDIA_READ(
         key = "media.read",
@@ -156,11 +156,17 @@ enum class PluginPermission(
         title = "修改记忆文件",
         description = "写入、覆盖或删除记忆文件",
     ),
+    KNOWLEDGE_WRITE(
+        key = "knowledge.write",
+        tier = PluginPermissionTier.HIGH_RISK,
+        title = "管理知识库与文档",
+        description = "新建或删除知识库，以及导入或删除知识库文档",
+    ),
     PRESETS_WRITE(
         key = "presets.write",
         tier = PluginPermissionTier.HIGH_RISK,
         title = "修改提示词资产",
-        description = "创建、修改或删除预设、世界书与正则脚本",
+        description = "创建、修改或删除预设与显示正则脚本",
     ),
     MEDIA_WRITE(
         key = "media.write",

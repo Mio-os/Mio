@@ -14,7 +14,7 @@ import com.mine.mio.core.domain.tool.PluginModelSummary
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginPermissionTier
 import com.mine.mio.core.domain.tool.PluginRuntimeEvent
-import com.mine.mio.core.domain.tool.PluginRuntimeEventTypes
+import com.mine.mio.core.domain.tool.PluginSignalEvents
 import com.mine.mio.core.domain.tool.PluginSessionSummary
 import com.mine.mio.core.domain.tool.PluginUpdateAssistantInput
 import com.mine.mio.core.domain.tool.PluginUpdateSessionInput
@@ -54,7 +54,7 @@ class PluginHostAndRuntimeTest {
             "onPoll": "on_poll",
             "pollIntervalMs": 1000,
             "onEvent": "on_event",
-            "events": ["turn.ended", "turn.failed"]
+            "events": ["turn.committed", "turn.error"]
           }
         }
     """.trimIndent()
@@ -158,7 +158,7 @@ class PluginHostAndRuntimeTest {
             bridge.dispatchEvent(
                 "echo_runtime",
                 PluginRuntimeEvent(
-                    type = PluginRuntimeEventTypes.TURN_ENDED,
+                    type = PluginSignalEvents.TURN_COMMITTED,
                     sessionId = "s-created",
                     text = "pong",
                     initiatedBySelf = true,
@@ -166,7 +166,7 @@ class PluginHostAndRuntimeTest {
             )
             assertEquals("yes", manager.storage.kvGet("echo_runtime", "started"))
             assertEquals("s-created", manager.storage.kvGet("echo_runtime", "created_sid"))
-            assertEquals("turn.ended:pong", manager.storage.kvGet("echo_runtime", "last_event"))
+            assertEquals("turn.committed:pong", manager.storage.kvGet("echo_runtime", "last_event"))
             assertEquals(1, fakeHost.sent.size)
         } finally {
             scope.cancel()

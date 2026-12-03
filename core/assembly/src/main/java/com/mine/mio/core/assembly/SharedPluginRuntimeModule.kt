@@ -29,6 +29,7 @@ import com.mine.mio.core.runtime.PluginMediaApiImpl
 import com.mine.mio.core.runtime.PluginSystemApiImpl
 import com.mine.mio.core.runtime.PluginVoiceApiImpl
 import com.mine.mio.core.runtime.PluginWorkspaceApiImpl
+import com.mine.mio.core.runtime.UnifiedSignalBridge
 import com.mine.mio.core.skill.BundledSkillRoot
 import com.mine.mio.core.skill.ProjectSkills
 import com.mine.mio.core.skill.SkillRepositoryImpl
@@ -104,9 +105,15 @@ fun sharedPluginAndSkillModule(
         PluginDaemonRunner(
             adapter = get(),
             runtime = get(),
-            messages = get(localQualifier),
             scope = get<MioCoreScopes>().runtimeScope,
             onActivePluginsChanged = { count -> onActivePluginsChanged(count) },
+        )
+    }
+    single {
+        UnifiedSignalBridge(
+            registry = get(),
+            daemon = get(),
+            harnessEvents = getOrNull(),
         )
     }
     single<PluginRuntimeStatusProvider>(named("local_backend")) { get<PluginDaemonRunner>() }
@@ -203,6 +210,12 @@ fun sharedPluginAndSkillModule(
             onRunSubmitFailed = { runId, sessionId ->
                 koin.get<PluginDaemonRunner>().unregisterPluginRun(runId, sessionId)
             },
+            onSessionCreated = { sessionId, assistantId ->
+                koin.get<PluginDaemonRunner>().notifySessionCreated(sessionId, assistantId)
+            },
+            onSessionUpdated = { sessionId, assistantId ->
+                koin.get<PluginDaemonRunner>().notifySessionUpdated(sessionId, assistantId)
+            },
             onSessionDeleted = { sessionId ->
                 koin.get<PluginDaemonRunner>().notifySessionDeleted(sessionId)
             },
@@ -219,6 +232,10 @@ fun sharedPluginAndSkillModule(
             configAndProviders = get(),
             system = get(),
             llmAndTaskRunner = llmAndTaskRunner,
+            agentCommandsProvider = {
+                koin.getOrNull<com.mine.mio.core.domain.session.AgentCommands>(localQualifier)
+                    ?: koin.getOrNull<com.mine.mio.core.domain.session.AgentCommands>()
+            },
         )
     }
 }

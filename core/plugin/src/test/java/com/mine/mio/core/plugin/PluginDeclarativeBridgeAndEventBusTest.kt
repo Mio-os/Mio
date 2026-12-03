@@ -2,6 +2,7 @@ package com.mine.mio.core.plugin
 
 import com.mine.mio.core.domain.harness.HarnessContext
 import com.mine.mio.core.domain.lifecycle.TurnPipelineRegistry
+import com.mine.mio.core.domain.tool.PluginCustomEventPayload
 import com.mine.mio.core.domain.tool.PluginPermission
 import java.io.File
 import kotlinx.coroutines.CoroutineScope

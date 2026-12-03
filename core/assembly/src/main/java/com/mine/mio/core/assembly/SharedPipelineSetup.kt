@@ -19,6 +19,7 @@ import com.mine.mio.core.runtime.BuiltinSlashCommands
 import com.mine.mio.core.runtime.PluginDaemonRunner
 import com.mine.mio.core.runtime.RuntimeBackgroundDelivery
 import com.mine.mio.core.runtime.SubagentSupervisor
+import com.mine.mio.core.runtime.UnifiedSignalBridge
 import com.mine.mio.core.tools.ToolPolicyRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -71,6 +72,7 @@ fun activatePluginBridges(koin: Koin) {
     koin.get<PluginAgentHookBridge>()
     koin.get<PluginSlashCommandBridge>()
     koin.get<PluginDaemonRunner>()
+    koin.get<UnifiedSignalBridge>()
 }
 
 // 无头节点（Desktop / Android Server）统一运行时激活入口：后台投递、插件桥、子代理监督、自动化与媒体队列。

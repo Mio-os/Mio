@@ -131,6 +131,49 @@ internal object PluginHookExtraCoders {
         put("toolNames", buildJsonArray { ctx.toolNames.sorted().forEach { add(JsonPrimitive(it)) } })
     }.toString()
 
+    fun encodePromptTransform(ctx: PromptContributionContext, messages: List<PromptMessage>): String = buildJsonObject {
+        ctx.sessionId?.let { put("sessionId", it) }
+        put("assistantId", ctx.assistant.id)
+        put("assistantName", ctx.assistant.name)
+        put("modelWireId", ctx.modelWireId)
+        put("userInputText", ctx.userInputText)
+        put("messages", encodeMessagesWindow(messages))
+    }.toString()
+
+    fun decodePromptTransform(raw: String?, originalMessages: List<PromptMessage>): List<PromptMessage> {
+        if (raw.isNullOrBlank()) return originalMessages
+        val elem = runCatching { json.parseToJsonElement(raw) }.getOrNull() ?: return originalMessages
+        val arr = when (elem) {
+            is JsonArray -> elem
+            is JsonObject -> (elem["messages"] as? JsonArray) ?: (elem["rewriteMessages"] as? JsonArray)
+            else -> null
+        } ?: return originalMessages
+        return decodeMessages(arr, originalMessages) ?: originalMessages
+    }
+
+    fun encodePromptPrefixRevision(
+        sessionId: String?,
+        assistant: com.mine.mio.core.model.Assistant,
+        config: com.mine.mio.core.model.SessionConfig,
+        modelWireId: String,
+    ): String = buildJsonObject {
+        sessionId?.let { put("sessionId", it) }
+        put("assistantId", assistant.id)
+        put("assistantName", assistant.name)
+        put("presetId", config.presetId)
+        put("modelWireId", modelWireId)
+    }.toString()
+
+    fun decodePromptPrefixRevision(raw: String?): String? {
+        if (raw.isNullOrBlank() || raw == "null") return null
+        val elem = runCatching { json.parseToJsonElement(raw) }.getOrNull() ?: return raw.trim().ifEmpty { null }
+        return when (elem) {
+            is JsonPrimitive -> elem.contentOrNull?.takeIf { it.isNotBlank() }
+            is JsonObject -> elem.str("revision")?.takeIf { it.isNotBlank() } ?: elem.toString()
+            else -> elem.toString()
+        }
+    }
+
     fun decodePromptMacros(raw: String?): Map<String, String> {
         val obj = parseObject(raw) ?: return emptyMap()
         val source = (obj["macros"] as? JsonObject) ?: obj

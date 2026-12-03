@@ -63,7 +63,7 @@ class PluginHookAnchorsV3Test {
                     { "event": "step.after", "handler": "on_step_after" },
                     { "event": "permission.request", "handler": "on_perm_req" },
                     { "event": "turn.error", "handler": "on_turn_err" },
-                    { "event": "session.delete", "handler": "on_sess_del" }
+                    { "event": "session.deleted", "handler": "on_sess_del" }
                   ]
                 }
                 """.trimIndent(),

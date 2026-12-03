@@ -55,7 +55,7 @@ data class PluginMemoryWriteOutcome(
     val reason: String? = null,
 )
 
-// ---- 知识库（knowledge.read）----
+// ---- 知识库（knowledge.read / knowledge.write）----
 
 @Serializable
 data class PluginKnowledgeBaseSummary(
@@ -65,6 +65,32 @@ data class PluginKnowledgeBaseSummary(
     val rerankModelId: String = "",
     val topK: Int = 5,
     val threshold: Float = 0.5f,
+)
+
+@Serializable
+data class PluginCreateKnowledgeBaseInput(
+    val name: String,
+    val embeddingModelId: String = "",
+    val rerankModelId: String = "",
+    val topK: Int = 5,
+    val threshold: Float = 0.5f,
+)
+
+@Serializable
+data class PluginKnowledgeDocumentSummary(
+    val id: String,
+    val kbId: String,
+    val name: String,
+    val status: String = "",
+    val chunkCount: Int = 0,
+    val createdAt: Long = 0L,
+)
+
+@Serializable
+data class PluginImportKnowledgeTextInput(
+    val fileName: String,
+    val text: String,
+    val mime: String = "text/plain",
 )
 
 @Serializable
@@ -128,6 +154,15 @@ interface PluginHostExtendedApi {
 
     suspend fun listKnowledgeBases(): List<PluginKnowledgeBaseSummary>
     suspend fun searchKnowledge(kbId: String, query: String, topK: Int? = null): PluginKnowledgeSearchSummary
+    suspend fun listKnowledgeDocuments(kbId: String): List<PluginKnowledgeDocumentSummary> = emptyList()
+    suspend fun createKnowledgeBase(input: PluginCreateKnowledgeBaseInput): PluginKnowledgeBaseSummary =
+        throw UnsupportedOperationException("当前宿主未启用 mio.knowledge.createBase")
+    suspend fun deleteKnowledgeBase(kbId: String): Boolean =
+        throw UnsupportedOperationException("当前宿主未启用 mio.knowledge.deleteBase")
+    suspend fun importKnowledgeText(kbId: String, input: PluginImportKnowledgeTextInput): PluginKnowledgeDocumentSummary =
+        throw UnsupportedOperationException("当前宿主未启用 mio.knowledge.importText")
+    suspend fun deleteKnowledgeDocument(docId: String): Boolean =
+        throw UnsupportedOperationException("当前宿主未启用 mio.knowledge.deleteDocument")
 
     suspend fun listPresets(): List<PluginPresetDto>
     suspend fun getPreset(id: String): PluginPresetDto?

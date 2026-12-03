@@ -3,7 +3,7 @@ package com.mine.mio.core.plugin
 import com.mine.mio.core.domain.tool.PluginDirectedEvent
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginPermissionTier
-import com.mine.mio.core.domain.tool.PluginRuntimeEventTypes
+import com.mine.mio.core.domain.tool.PluginSignalEvents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -124,12 +124,12 @@ class PluginWebSocketTest {
             // 打开并模拟推送，走 bridge.dispatchEvent 验证 mio.ws.send 与 mio.kv 回写
             s1.listener.onOpen()
             assertEquals("open", manager.webSocketHub.status("ws_demo", "main").state)
-            assertEquals(PluginRuntimeEventTypes.WS_OPEN, events.last().event.type)
+            assertEquals(PluginSignalEvents.WS_OPEN, events.last().event.type)
             bridge.dispatchEvent("ws_demo", events.last().event)
             assertEquals(listOf("""{"ping":1}"""), s1.sent)
 
             s1.listener.onMessage("hello-ws")
-            assertEquals(PluginRuntimeEventTypes.WS_MESSAGE, events.last().event.type)
+            assertEquals(PluginSignalEvents.WS_MESSAGE, events.last().event.type)
             bridge.dispatchEvent("ws_demo", events.last().event)
             assertEquals("hello-ws", manager.storage.kvGet("ws_demo", "last_msg"))
 

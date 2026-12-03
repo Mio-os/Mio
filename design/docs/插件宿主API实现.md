@@ -1,6 +1,6 @@
 # 插件宿主 API 平台实现
 
-> 截至 2026-12-02。范围：`core:domain`（三档权限与全域宿主端口）+ `core:plugin`（纯 JVM：清单校验、跨进程 `NodeJsSandboxEngine`〔Node 22.13+ `--permission` 零 fs/child_process/worker 授权 + `--disallow-code-generation-from-strings` + 清空宿主敏感环境变量 + `vm.createContext` 隔离 Realm〕、`ManagedNodeRuntime` 跨平台自托管 Node.js 22.13+ 自动下载与版本校验、共享 `PluginJsRpc` 异步权限门控桥、WebSocket 托管、后台运行适配与 `PluginAgentHookBridge` 运行时热插拔桥）+ `platform:android:plugin-android`（Android 适配壳：Jetpack `JavaScriptEngine` 跨进程 V8 沙箱 `AndroidJsSandboxEngine` 与真机 `androidTest`）+ `core:runtime`（纯 JVM：全域宿主 API 实现与 `PluginDaemonRunner`）+ `core:server`（云端插件管理路由、服务端真实工具撞名校验与 `pluginRuntimeStatus` SSE 实时推送）+ `feature:tools`（三档围栏安装弹窗含第三级二次确认、运行态与详情页）+ `:app` / `:server`（经 `core:assembly` 按宿主机平台统一装配、OkHttp 客户端与保活联动）。
+> 截至 2026-12-04。范围：`core:domain`（三档权限、全系统统一信号灯事件表 `PluginSignalEvents` 与全域宿主端口）+ `core:plugin`（纯 JVM：清单校验、跨进程 `NodeJsSandboxEngine`〔Node 22.13+ `--permission` 零 fs/child_process/worker 授权 + `--disallow-code-generation-from-strings` + 清空宿主敏感环境变量 + `vm.createContext` 隔离 Realm〕、`ManagedNodeRuntime` 跨平台自托管 Node.js 22.13+ 自动下载与版本校验、共享 `PluginJsRpc` 异步权限门控桥、WebSocket 托管、后台运行适配与 `PluginAgentHookBridge` 运行时热插拔桥）+ `platform:android:plugin-android`（Android 适配壳：Jetpack `JavaScriptEngine` 跨进程 V8 沙箱 `AndroidJsSandboxEngine` 与真机 `androidTest`）+ `core:runtime`（纯 JVM：全域宿主 API 实现、`PluginDaemonRunner` 与 `UnifiedSignalBridge` 统一信号灯观察桥）+ `core:server`（云端插件管理路由、服务端真实工具撞名校验与 `pluginRuntimeStatus` SSE 实时推送）+ `feature:tools`（三档围栏安装弹窗含第三级二次确认、运行态与详情页）+ `:app` / `:server`（经 `core:assembly` 按宿主机平台统一装配、OkHttp 客户端与保活联动）。
 
 ---
 
@@ -17,9 +17,9 @@
 
 | 围栏级别 | 安装交互（`PluginInstallDialog`） | 权限键 | 解锁能力（`mio.*`） |
 |---|---|---|---|
-| **第一级（`STANDARD`）** | 常规展示，无风险警告，一次安装 | `http` / `ws` / `runtime` / `agent.send` | `mio.http.*`（支持 `responseType: "base64"` 二进制下载与 `multipart/form-data` 上传）、`mio.ws.*` 托管长连接、`manifest.runtime` 后台驱动、`mio.agent.send·stop·status` |
-| **第二级（`PRIVACY`）** | 弹窗内醒目提醒读取范围，一次确认即安装 | `sessions.read` / `messages.read` / `assistants.read` / `models.read` / `memory.read` / `knowledge.read` / `presets.read` / `media.read` / `voice` / `workenv.read` / `automation.read` / `skills.read` / `settings.read` / `stats.read` / `llm.complete` | 只读查询会话、消息、助手、脱敏模型、记忆、知识库、提示词资产、媒体库图片与视频（元信息/公网链接/Base64/文件摘要与流式导出）、云端语音 TTS/ASR、工作区文件、自动化任务、技能、用户配置/选中态、用量与后台作业统计，以及通过 `mio.llm.complete` 发起轻量无会话模型补全（走统一计费/取消、不暴露 API Key） |
-| **第三级（`HIGH_RISK`）** | 红色强警告 + **点「安装」后强制弹出二次确认框逐项点名** | `sessions.write` / `messages.write` / `assistants.write` / `tools.invoke` / `memory.write` / `presets.write` / `media.write` / `workenv.write` / `automation.write` / `skills.write` / `sessions.fork` / `settings.write` / `providers.read` / `providers.write` / `mcp.read` / `mcp.write` / `backup.manage` / `storage.clean` / `debug.read` / `device.control` / `agent.hooks` / `agent.run_task` | 增删改核心资产、直调内置与 MCP 工具（禁插件递归）、导入/删图与兼容读取本地视频、读写工作区/自动化/技能、分叉会话、改配置与选中态、读写服务商（含明文 API Key）与模型、读写 MCP 配置（含请求头 JSON）、整机备份导出、孤儿存储扫描清理、读取网络抓包与 Logcat、读取系统权限/Mobile 状态与读写桌宠设置、通过 `manifest.hooks` 挂载 Agent 运行时钩子，以及通过 `mio.agent.runTask` 启动隔离受限子任务循环并同步等待正文结果 |
+| **第一级（`STANDARD`）** | 常规展示，无风险警告，一次安装 | `http` / `ws` / `runtime` / `agent.send` | `mio.http.*`（支持 `responseType: "base64"` 二进制下载与 `multipart/form-data` 上传）、`mio.ws.*` 托管长连接、`manifest.runtime` 后台驱动与 `mio.events.emit("custom.*", ...)` 自定义信号灯发射、`mio.agent.send·stop·status·steer·regenerate·compact` |
+| **第二级（`PRIVACY`）** | 弹窗内醒目提醒读取范围，一次确认即安装 | `sessions.read` / `messages.read` / `assistants.read` / `models.read` / `memory.read` / `knowledge.read` / `presets.read` / `media.read` / `voice` / `workenv.read` / `automation.read` / `skills.read` / `settings.read` / `stats.read` / `llm.complete` | 只读查询会话及完整 `SessionConfig`（`mio.sessions.getConfig`）、消息全量无损分片（`mio.messages` 返回 `parts` 覆盖 10 类分片）、助手、脱敏模型、记忆、知识库与文档清单（`mio.knowledge.listDocuments`）、预设与显示正则、媒体库图片与视频（元信息/公网链接/Base64/文件摘要与流式导出）、云端语音 TTS/ASR、工作区文件、自动化任务、技能、用户配置/选中态、用量与后台作业统计，以及通过 `mio.llm.complete` 发起轻量无会话模型补全（走统一计费/取消、不暴露 API Key） |
+| **第三级（`HIGH_RISK`）** | 红色强警告 + **点「安装」后强制弹出二次确认框逐项点名** | `sessions.write` / `messages.write` / `assistants.write` / `tools.invoke` / `memory.write` / `knowledge.write` / `presets.write` / `media.write` / `workenv.write` / `automation.write` / `skills.write` / `sessions.fork` / `settings.write` / `providers.read` / `providers.write` / `mcp.read` / `mcp.write` / `backup.manage` / `storage.clean` / `debug.read` / `device.control` / `agent.hooks` / `agent.run_task` | 增删改核心资产（含 `mio.sessions.updateConfig` 合并补丁）、直调内置与 MCP 工具（禁插件递归）、知识库建删库与导入/删文档（`mio.knowledge.createBase·deleteBase·importText·deleteDocument`）、导入/删图与兼容读取本地视频、读写工作区/自动化/技能、分叉会话、改配置与选中态、读写服务商（含明文 API Key）与模型、读写 MCP 配置（含请求头 JSON）、整机备份导出、孤儿存储扫描清理、读取网络抓包与 Logcat、读取系统权限/Mobile 状态与读写桌宠设置、通过 `manifest.hooks` 挂载 Agent 运行时钩子（含 `prompt.transform` / `prompt.prefix_revision` / `prompt.macros`），以及通过 `mio.agent.runTask` 启动隔离受限子任务循环并同步等待正文结果 |
 
 - **私有内置**（无需声明、按 `pluginId` 隔离）：`mio.config`、`mio.kv`（含 `getJson`/`setJson`，512 KB 上限）、`mio.log`。
 - **无数据红线，只设三档围栏**：凡用户可达的数据与能力均可经标准 `mio.*` 宿主 API 开放；第三级高敏权限经安装二次确认后按交付范围诚实交付完整数据，运行期连续执行不反复打断。
@@ -27,16 +27,20 @@
 
 ---
 
-## 3. 后台驱动、通用 WebSocket 托管与事件隐私隔离
+## 3. 统一信号灯事件总线、通用 WebSocket 托管与事件隐私隔离
 
-- 清单声明 `manifest.runtime`（需 `"runtime"` 权限）：`onStart`（可选初始化）、`onPoll` + `pollIntervalMs >= 500`（可选轮询）、`onEvent` + `events`（`output.ready` / `turn.ended` / `turn.failed` / `session.deleted` / `ws.open` / `ws.message` / `ws.closed` / `ws.error`；订阅 `ws.*` 须同时声明 `"ws"` 权限）。
+- **单一权威信号灯表（[PluginSignalEvents](../../core/domain/src/main/java/com/mine/mio/core/domain/tool/PluginRuntime.kt)）**：同步钩子（`manifest.hooks`）与异步后台订阅（`manifest.runtime.events`）共用同一套标准事件名，**彻底废除旧版 `turn.ended` / `turn.failed` / `session.delete`**。
+- 清单声明 `manifest.runtime`（需 `"runtime"` 权限）：`onStart`（可选初始化）、`onPoll` + `pollIntervalMs >= 500`（可选轮询）、`onEvent` + `events`（支持精确灯号、前缀通配如 `turn.*` / `tool.*` / `custom.order.*` / `*`，以及插件自定义的 `custom.*`；订阅 `ws.*` 须同时声明 `"ws"` 权限）。
+- **统一轻信号派发（`UnifiedSignalBridge` + `PluginDaemonRunner`）**：
+  - `UnifiedSignalBridge` 以只读被动观察者挂载在 `TurnPipelineRegistry` 与 `HarnessEventBus`（`custom.*`）上，绝不阻塞或改写主链路，将全套回合/步/请求/工具/压缩/子代理/会话/`custom.*` 信号统一赋单调递增 `seq` 与 `timestamp` 后发往 `PluginDaemonRunner`；
+  - 宿主只管按订阅表精准唤醒与顺序投递轻信号（除 `output.ready` 与 `ws.message` 外不查库塞大正文，插件按需调用 `mio.messages.get` 拉完整分片），多灯的「与 / 或 / 过滤 / 丢弃」判断 100% 归插件自主决策；
+  - 持有 `runtime` 或 `agent.hooks` 权限的插件均可调用 `mio.events.emit("custom.*", payload, scope?)`（带最大嵌套深度 4 防环护栏），同时唤醒同步钩子与后台 `onEvent` 订阅者实现多插件联动。
 - **通用 WebSocket 托管（`PluginWebSocketHub` + `OkHttpPluginWebSocketClient`）**：
   - 宿主复用共享 `OkHttpClient` 维持底层 `ws`/`wss` 长连接（单插件最多 4 条，按 `(pluginId, connectionId)` 隔离并以代次令牌屏蔽旧连接迟到回调），向 JS 暴露 `mio.ws.connect / send / close / status / list`。
   - 帧与生命周期事件经 `PluginRuntimeAdapter.directedEvents` 汇入 `PluginDaemonRunner`，按插件单通道严格串行（FIFO）派发至 `onEvent`，避免同插件并发读写 `mio.kv`；插件停用、改配置、缺少必填项或卸载时自动断开其全部长连接。
 - **事件隐私隔离**（`PluginDaemonRunner`）：
-  - 未获批 `messages.read` 的插件，仅接收 `initiatedBySelf == true` 的 `output.ready` / `turn.ended` / `turn.failed`（即该插件自己通过 `mio.agent.send` 发起的回合），绝不广播普通聊天内容。
-  - `mio.agent.send` 在提交前登记 run ID 与发起插件。失败事件由内核 `RunProgress` 携带真实 run ID，派发方据此判断归属；立即失败、排队后在模型检查阶段失败都不依赖 `TurnStarted` 是否已出现。终态后清理来源登记。旧 wire 失败记录可缺 run ID，回读保留未知身份，不按会话猜测发起方。
-  - `session.deleted` 仅派发给具备 `sessions.read` 或 `sessions.write` 的订阅插件；`ws.*` 仅定向派发给持该连接且声明 `"ws"` 权限的所属插件。
+  - 未获批 `messages.read` 的插件，仅接收 `initiatedBySelf == true` 的回合/执行/交付信号（`turn.*`、`step.*`、`request.*`、`tool.*`、`compact.*`、`subagent.*`、`output.ready`），绝不广播普通聊天内容；`turn.error` 按 `runId` 去重，兼顾管线内与管线前早期失败。
+  - `session.created` / `session.updated` / `session.deleted` / `session.startup` / `session.resume` / `session.compact` 仅派发给具备 `sessions.read` 或 `sessions.write` 的订阅插件；`ws.*` 仅定向派发给持该连接且声明 `"ws"` 权限的所属插件；`custom.*` 按订阅名单开放广播。
 - 存在活跃的 `runtime` 插件时，`PluginDaemonRunner` 自动同步 `MioDaemonService` 前台保活服务；全部停用时自动释放。
 
 ### 3.1 正文批次与工具成品
@@ -90,7 +94,8 @@ QQ 被动回复受平台配额约束：当前普通单聊同一 `msg_id` 最多 
   - **轮次级**：`turn.before`（注入 `promptAdditions`/`materialTexts`/`modelImages`、`overrideInputText` 或 `short_circuit` 短路回复）、`turn.stopping`（返回 `{ action: "continue", prompt, reason? }` 同轮续跑）、`turn.after`（`append`/`replace` 回复）、`turn.committed`（固定后台异步执行，不阻塞提交）、`turn.error`（错误/中断观测）、`turn.settled`（整会话含必需子代理彻底空闲收尾通知）。
   - **子代理级**：`subagent.start`（拦截/放行或注入额外提示词）、`subagent.end`（子代理结算审计）。
   - **步、请求与工具级**：`step.before`（`reject` 或 `appendMessages`/`appendText`）、`step.after`（步后改写消息表）、`request.before`（`block` 或改参）、`request.after`（请求后指标/成本观测）、`request.error`（异常恢复切模或改写消息）、`compact.before` / `compact.error`（压缩前置策略与失败兜底）、`permission.request`（审批拦截，服从 `ALWAYS_ASK` 硬门）、`tool.before`（支持 `matcher` 精确/正则过滤与 `onError: "allow" | "deny"`，可 `allow` / `deny` / `modify` 改写实参并附加提醒）、`tool.after`（改写 `output`/`isError` 或附加 `additionalContexts` 提醒）、`tool.error`（工具失败附加恢复提示）。
-  - **会话级**：`session.event` / `session.startup` / `session.resume` / `session.compact` / `session.delete`（返回需注入/压缩后重注入的上下文片段或执行清理）。
+  - **会话级**：`session.event` / `session.startup` / `session.resume` / `session.compact` / `session.deleted`（返回需注入/压缩后重注入的上下文片段或执行清理）。
+  - **提示词编译级**：`prompt.contribute`（声明式段落注入）、`prompt.transform`（无损改写消息文本与编排，Kotlin 侧强制保留原生 `toolCalls`/`images`/`nativeBlocks`）、`prompt.prefix_revision`（返回静态前缀缓存指纹）、`prompt.macros`（注册动态 `{{macro}}` 变量）。
 - **审计与全端投影**：每次钩子执行的 `HookExecutionRecord`（钩子 ID、事件、耗时、动作与摘要）同步写入 `SessionRecorder` 并经 `KernelEvent.HookExecuted` → `ServerEvent.HookExecuted` SSE 实时投影到所有客户端。
 - **生命周期与隔离**：`PluginAgentHookBridge` 在 Android（`PluginRuntimeModule` + `MioApp`）与服务端（`core:assembly` `SharedPluginRuntimeModule`）同步监听插件启停、升级、卸载与配置变更并自动注册/注销句柄；所有回调在隔离 V8/Node 沙箱中执行并严格继承该插件声明的 `mio.*` 权限白名单，非 `tool.before(onError="deny")` 的脚本异常均隔离记账并回落放行，不拖垮主对话。
 - **官方多路并行编排样例**：`design/插件样例/parallel_review/`（打包产物 `parallel_review.zip`），演示 `attachment = "opt_in"` 按需挂载、`turn.before` 内 `Promise.all([mio.llm.complete, mio.agent.runTask])` 并发提取与 `mio.turn.reportActivity` 实时进度投影，以及 `turn.after` 回复质量审校，全端（Android / Linux / Windows）通跑。

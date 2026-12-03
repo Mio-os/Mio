@@ -1,7 +1,7 @@
 package com.mine.mio.core.plugin
 
 import com.mine.mio.core.domain.tool.PluginRuntimeEvent
-import com.mine.mio.core.domain.tool.PluginRuntimeEventTypes
+import com.mine.mio.core.domain.tool.PluginSignalEvents
 import com.mine.mio.core.model.RunOutputArtifact
 import java.io.File
 import java.nio.file.Files
@@ -25,16 +25,16 @@ class PluginOutputTimeoutTest {
         val stage = File(folder, "stage").apply { mkdirs() }
         File(stage, "manifest.json").writeText("""
             {"id":"output_probe","name":"Output","version":"1.0","permissions":["runtime"],
-             "runtime":{"onEvent":"on_event","events":["output.ready","turn.ended"]}}
+             "runtime":{"onEvent":"on_event","events":["output.ready","turn.committed"]}}
         """.trimIndent())
         File(stage, "main.js").writeText("function on_event(ev) {}")
         val manager = PluginManager(File(folder, "plugins"), jsEngine = engine)
         manager.installFrom(stage, emptySet())
         val bridge = PluginRuntimeBridge(manager, backgroundScope)
-        bridge.dispatchEvent("output_probe", PluginRuntimeEvent(PluginRuntimeEventTypes.OUTPUT_READY, text = "batch"))
-        bridge.dispatchEvent("output_probe", PluginRuntimeEvent(PluginRuntimeEventTypes.OUTPUT_READY,
+        bridge.dispatchEvent("output_probe", PluginRuntimeEvent(PluginSignalEvents.OUTPUT_READY, text = "batch"))
+        bridge.dispatchEvent("output_probe", PluginRuntimeEvent(PluginSignalEvents.OUTPUT_READY,
             artifacts = listOf(RunOutputArtifact("video", "video://one", "generate_video"))))
-        bridge.dispatchEvent("output_probe", PluginRuntimeEvent(PluginRuntimeEventTypes.TURN_ENDED))
+        bridge.dispatchEvent("output_probe", PluginRuntimeEvent(PluginSignalEvents.TURN_COMMITTED))
         assertEquals(listOf(35_000L, 300_000L, 35_000L), timeouts)
     }
 }
