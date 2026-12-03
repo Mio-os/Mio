@@ -1,8 +1,8 @@
 # Mio 架构权威文档
 
-> 本文件 = 架构 / 模块边界 / 依赖方向 / 包结构的**唯一权威详版**（原根 CLAUDE.md §2 + §3 + §10 拆出，2026-09-22）。
-> 根 `CLAUDE.md` 只留铁律摘要；改架构 / 加模块 / 动依赖 / 建包前先读本文件。
-> ST 四件套接入历史档案见 `design/功能/ST边界/方案.md`（2026-11-08 立法退役，内容冻结保留）。
+> 本文件 = 架构 / 模块边界 / 依赖方向 / 包结构的**唯一权威详版**。
+> 根 `CLAUDE.md` 只留红线与导航；改架构 / 加模块 / 动依赖 / 建包前先读本文件。
+> 重大架构选型见 `design/docs/adr/README.md`；现行活文档总目录见 `design/docs/README.md`。
 
 ---
 
@@ -546,3 +546,16 @@ core/knowledge/src/main/java/com/mine/mio/core/knowledge/
 - **turn/step 可见（T1.5，2026-11-02）**：`AgentLoop` 经 `AgentLoopListener` 在回合/步边界上报，内核把 `activeTurn/activeStep` 写进 `SessionView` 与 `RunRecord`；这是 P2 落盘 in-flight 轮次的唯一数据源。
 - **运行态持久化**：`FileKernelStore` 以单一 `Mutex` 串行化冷启动 `load()` 与后台 `drain()` 写盘，管在途账本、收件箱与目标，`RunTerminalRepository` 在主库同事务提交最终回复和 run 终态。内核提交后发布结果。冷启动用主库终态覆盖文件快照的同一 run，把没有终态的在途运行结算为中断并置 `STOPPED(CRASH_RECOVERED)`。执行边界见 [发送请求生命周期](../docs/发送请求生命周期.md#运行终态与冷启动恢复)。
 - **已知边界**：per-agent 工具作用域未开（P4）、UI 尚未消费 `SessionView.interrupted`（仅 KernelDebugReceiver 调试打点）。已落地：P3 事件面四闸（AgentHookBus，循环内执行 preStep/request）、P6 UI 投影（`kernel.observe` 消费）；事件面经 #81 T10.1–T10.3 信封化 + wire 编解码 + 快照基线订阅，#87 补齐 run 括号事件与 AG-UI 方言桥（`wire/agui/`）。
+
+---
+
+## 15. 多节点缓存与存储隔离硬约束
+
+Mio 支持「本机节点 + 多个云端/远端节点」热切，缓存与视图态采用四层模型（L0 纯内容寻址共享 / L1 节点内存句柄 `NodeCacheScope` / L2 节点物理落盘 `NodeStorageLayout` / L3 SSE 增量失效与 SWR），详版见 [多节点缓存与存储隔离架构](../docs/多节点缓存与存储隔离架构.md) 与 [ADR-004](../docs/adr/ADR-004-多节点四层缓存与存储隔离.md)。六条不可违背的红线：
+
+1. **物理单根**：节点落盘数据一律通过 `NodeStorageLayout(nodeId)` 申请路径，删节点级联清根，零孤儿文件。
+2. **句柄切换**：非内容寻址进程内缓存接入 `NodeCacheScope`，切节点销毁旧句柄、不删旧节点磁盘数据。
+3. **远端流零裸建**：`core:remote` 带参观测方法禁止直接新建无缓存 `remoteObservedFlow`，必须经 `RemoteFlowRegistry` 按 key 复用。
+4. **转场快照上提宿主**：跨页热视图缓存（`preparedCache`/`contentCache`/`historyCache`）禁止挂在可被导航销毁的 `Composable remember` 中。
+5. **负面缓存必有界**：加载失败/缺失集合必须带 TTL 并随节点切换清空，严禁永久拉黑。
+6. **L0 共享白名单**：跨节点全局共享只允许纯内容哈希+版本戳寻址；凡含实体 ID（`sessionId`/`messageId` 等）一律按 `nodeId` 隔离。
