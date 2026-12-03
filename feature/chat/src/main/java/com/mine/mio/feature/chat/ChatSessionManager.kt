@@ -241,6 +241,37 @@ internal class ChatSessionManager(
         homeDeparture?.takeIf { it.session == sid }?.prepareTimeline(cache.messages, cache.newerCount, finalMarkdown, liveFor(sid))
     }
 
+    // 单轨原位升格：收到服务端/内核权威终态消息时直接同步落入窗口缓存与 _uiState，跳过收尾 HTTP reload，
+    // 同时推进 epoch 防止更早发起的在途 reload 回包倒灌覆盖新终态。
+    fun commitLiveReply(
+        sessionId: String,
+        message: ChatMessage,
+        slotVersions: List<String>? = null,
+        replacedId: String? = null,
+    ): Boolean {
+        if (sessionId in deletedSessions) return true
+        val activeUi = _uiState.value.takeIf { it.sessionId == sessionId }
+        val cached = cacheBySession[sessionId]
+        val base = when {
+            activeUi != null && activeUi.newerCount == 0 &&
+                (cached == null || activeUi.messages.size > cached.messages.size) ->
+                SessionCache(activeUi.messages, activeUi.versions, activeUi.hasOlder, activeUi.newerCount)
+            cached != null -> cached
+            else -> return false
+        }
+        if (base.newerCount > 0) return false
+        nextEpoch(sessionId)
+        val next = base.withCommittedMessage(message, slotVersions, replacedId)
+        cacheBySession[sessionId] = next
+        if (_uiState.value.sessionId == sessionId) {
+            publish(next)
+        }
+        homeDeparture?.takeIf { it.session == sessionId }?.let { departure ->
+            scope.launch { departure.prepareTimeline(next.messages, next.newerCount, finalMarkdown, liveFor(sessionId)) }
+        }
+        return true
+    }
+
     private fun publish(cache: SessionCache) = _uiState.update {
         it.copy(
             messages = cache.messages, versions = cache.versions, hasOlder = cache.hasOlder,

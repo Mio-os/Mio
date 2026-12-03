@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import com.mine.mio.core.model.ChatMessage
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
-import com.mine.mio.feature.chat.message.parts.LocalFinishingReplies
 import com.mine.mio.core.contentui.render.loadMarkdownArtifact
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.model.ChatMessagePart
@@ -122,8 +121,7 @@ internal fun PreheatSkinnedBodyWindow(
     val latestMessages by rememberUpdatedState(messages)
     val latestRows by rememberUpdatedState(rows)
     val liveId = messages.lastOrNull()?.takeIf { generating && newerCount == 0 && it.role == ChatRole.Assistant }?.id
-    val finishing = LocalFinishingReplies.current
-    LaunchedEffect(listState, skin, macroStamp, latex, messages.size, newerCount, liveId, finishing) {
+    LaunchedEffect(listState, skin, macroStamp, latex, messages.size, newerCount, liveId) {
         snapshotFlow {
             val firstIndex = listState.firstVisibleItemIndex
             val key = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == firstIndex }?.key as? String
@@ -134,7 +132,7 @@ internal fun PreheatSkinnedBodyWindow(
             withContext(SkinDispatcher) {
                 for (index in (band * 4 - 4).coerceAtLeast(0) until (band * 4 + 12).coerceAtMost(window.size)) {
                     val message = window[index]
-                    if (message.id == liveId || message.id in finishing) continue
+                    if (message.id == liveId) continue
                     val depth = skin.canonicalDepth(window.lastIndex - index + newerCount)
                     message.parts.forEach { part ->
                         if (part is ChatMessagePart.Text) {

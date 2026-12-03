@@ -32,7 +32,6 @@ internal data class PreparedChatContent(
     val newerCount: Int,
     val canLoadNewer: Boolean = true,
     val tailReady: Boolean = true,
-    val finishingReplies: Set<String> = emptySet(),
     val sentImageSizes: Map<String, MediaImageSize> = emptyMap(),
 )
 
@@ -88,7 +87,9 @@ internal fun rememberPreparedChatContent(
     if (committed == null && active && !loading) {
         restoreImmediate()?.let { committed = it }
     }
-    val shownReplies = remember(session) { ShownReplies() }
+    // 记录本会话已在前台流式挂载过的回复 ID：原位升格成终态时直接直通最新内容，
+    // 绝不冻结旧快照或等待 FinalMarkdownCache 重编才放行（历史冷消息仍走预准备）。
+    val livePresentedIds = remember(session) { mutableSetOf<String>() }
     LaunchedEffect(cache, media, session, settled, content.versions, inputs, hasOlder, newerCount, loading, active, live != null) {
         if (loading || !active) return@LaunchedEffect
         val ready = committed?.bodies.orEmpty().toMutableMap()
@@ -143,41 +144,26 @@ internal fun rememberPreparedChatContent(
         cache?.reportDiskUsage(session, if (firstRange != null) "restore" else "window")
     }
     val page = committed ?: return null
-    val shown = page.withPresentedTail(content, live?.id, generating, shownReplies.messages, waitForSentImages = media != null)
+    val shown = page.withPresentedTail(content, live?.id, livePresentedIds, waitForSentImages = media != null)
     SideEffect {
         if (active && !loading) {
             homeWindow?.displayed(session, page, cache != null, inputs, media, shown.messages.lastOrNull())
             if (page.tailReady) preparedCache?.set(session, CachedPreparedChat(inputs, page))
         }
         val displayedLive = shown.messages.lastOrNull()?.takeIf { it.id == live?.id && it.parts.isNotEmpty() }
-        shownReplies.messages.keys.removeAll { it != displayedLive?.id && it !in shown.finishingReplies }
-        if (displayedLive != null) shownReplies.messages[displayedLive.id] = displayedLive
-        if (ProbeGate.ON && shownReplies.finishing != shown.finishingReplies) {
-            val added = shown.finishingReplies - shownReplies.finishing
-            val removed = shownReplies.finishing - shown.finishingReplies
-            for (id in added) ChatScrollProbe.ev("reply handoff hold") { "id=${id.takeLast(6)}" }
-            for (id in removed) {
-                val prepared = page.bodies.containsKey(id)
-                ChatScrollProbe.ev("reply handoff end") { "id=${id.takeLast(6)} prepared=$prepared" }
-            }
-            shownReplies.finishing = shown.finishingReplies
-        }
+        if (displayedLive != null) livePresentedIds.add(displayedLive.id)
+        val committedIds = page.messages.mapTo(HashSet()) { it.id }
+        val sourceIds = content.messages.mapTo(HashSet()) { it.id }
+        livePresentedIds.retainAll { id -> id == live?.id || (id in sourceIds && id !in committedIds) }
     }
     return shown
 }
 
-private class ShownReplies {
-    val messages = mutableMapOf<String, ChatMessage>()
-    var finishing = emptySet<String>()
-}
-
-// An assistant can bypass preparation only while live or when its previous UI snapshot already
-// occupied this row. Once the prepared page includes the reply, it owns both message and artifact.
+// 历史冷消息等待 FinalMarkdownCache 预热；当前在飞或刚原位升格的前台回复直接直通最新内容（零冻结、零截留）。
 internal fun PreparedChatContent.withPresentedTail(
     content: CachedContent,
     liveReplyId: String?,
-    generating: Boolean,
-    shownReplies: Map<String, ChatMessage>,
+    livePresentedIds: Set<String> = emptySet(),
     waitForSentImages: Boolean = false,
 ): PreparedChatContent {
     if (!tailReady) return this
@@ -185,23 +171,19 @@ internal fun PreparedChatContent.withPresentedTail(
     val lastShown = messages.lastOrNull()
     val start = lastShown?.let { shown -> source.indexOfLast { it.id == shown.id } + 1 } ?: 0
     if (start == source.size || lastShown != null && start == 0) return this
-    val finishing = mutableSetOf<String>()
     val immediate = buildList {
         for (index in start until source.size) {
             val message = source[index]
             if (waitForSentImages && message.hasUnpreparedSentImage(sentImageSizes)) break
-            val previous = shownReplies[message.id]
-            if (message.role != ChatRole.Assistant || message.id == liveReplyId && (generating || previous == null)) {
+            if (message.role != ChatRole.Assistant || message.id == liveReplyId || message.id in livePresentedIds) {
                 add(message)
             } else {
-                if (previous == null) break
-                finishing.add(message.id)
-                add(previous)
+                break
             }
         }
     }
     if (immediate.isEmpty()) return this
-    return copy(messages = messages + immediate, versions = content.versions, finishingReplies = finishing)
+    return copy(messages = messages + immediate, versions = content.versions)
 }
 
 private fun ChatMessage.hasUnpreparedSentImage(sizes: Map<String, MediaImageSize>): Boolean =

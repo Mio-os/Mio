@@ -43,7 +43,6 @@ import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageList
 import com.mine.mio.feature.chat.message.SavedScrollStore
 import com.mine.mio.feature.chat.message.SessionLoadingSkeleton
-import com.mine.mio.feature.chat.message.parts.LocalFinishingReplies
 import com.mine.mio.feature.chat.message.parts.LocalSentImageSizes
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
@@ -178,7 +177,6 @@ internal fun ChatSessionSwitcher(
                         LocalDepartureRead provides read,
                         LocalHomeReturnPresentation provides (returning != null && sid == returning.session && LocalNavForeground.current),
                         LocalPreparedMarkdownWindow provides prepared.bodies,
-                        LocalFinishingReplies provides prepared.finishingReplies,
                         LocalSentImageSizes provides prepared.sentImageSizes,
                     ) {
                         MessageList(

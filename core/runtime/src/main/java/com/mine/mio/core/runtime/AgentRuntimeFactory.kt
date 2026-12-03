@@ -101,12 +101,12 @@ class AgentRuntimeFactory(
                 .notifyCommitted(TurnCommittedContext(sid, reply, parts, source, context), backgroundScope = scope)
         }
 
-        val committer = ReplyCommitter(messages) { sid, replyId, parts, info ->
-            timeline.committed(sid, replyId, parts)
+        val committer = ReplyCommitter(messages) { sid, saved, slotVersions, info ->
+            timeline.committed(sid, saved, slotVersions)
             if (info != null) {
-                completed(sid, replyId, parts, info.source, info.context)
+                completed(sid, saved.id, saved.parts, info.source, info.context)
                 if (info.context.automationTaskId == null) {
-                    scope.launch { settleManualSubagent(kernel, sid, replyId, parts, info.context) }
+                    scope.launch { settleManualSubagent(kernel, sid, saved.id, saved.parts, info.context) }
                 }
             }
         }

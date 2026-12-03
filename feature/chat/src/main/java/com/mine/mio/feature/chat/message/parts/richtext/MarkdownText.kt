@@ -34,6 +34,7 @@ import com.mine.mio.feature.chat.message.LocalReadBodySlice
 import com.mine.mio.feature.chat.message.LocalReadOrdinal
 import com.mine.mio.feature.chat.message.LocalReadPart
 import com.mine.mio.feature.chat.message.ReadSlice
+import com.mine.mio.core.contentui.delivery.LocalTextDelivering
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.LocalFullReplyBody
@@ -59,7 +60,9 @@ fun MarkdownText(
     htmlEnabled: Boolean = false,
     paginate: Boolean = true,
 ) {
-    val bodyStreaming = LocalBodyStreaming.current
+    // 只要后端仍在流式或前端打字机仍在排空（shown < text），编译态严格保持流式（sourceFinished=false），
+    // 消除 Settled 抢跑引发的 ContentSession epoch 颠簸丢编译与残缺前缀缓存污染。
+    val bodyStreaming = LocalBodyStreaming.current || LocalTextDelivering.current
     val fullReplyBody = LocalFullReplyBody.current
     val inChatList = LocalBodyPaging.current != null
     ChatContentEnvironment {

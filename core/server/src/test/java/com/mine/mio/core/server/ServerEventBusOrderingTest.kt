@@ -77,17 +77,36 @@ class ServerEventBusOrderingTest {
         }
         try {
             delay(20)
+            val committed = com.mine.mio.core.model.ChatMessage(
+                id = "seg1",
+                role = com.mine.mio.core.model.ChatRole.Assistant,
+                parts = listOf(ChatMessagePart.Text("done")),
+                slotId = "seg1",
+                createdAt = 100L,
+                finishedAt = 200L,
+            )
             source.tryEmit(RuntimeTimelineUpdate(sessionId = "s1"))
-            source.tryEmit(RuntimeTimelineUpdate(sessionId = "s1", replyId = "seg1"))
+            source.tryEmit(
+                RuntimeTimelineUpdate(
+                    sessionId = "s1",
+                    replyId = "seg1",
+                    parts = committed.parts,
+                    committedMessage = committed,
+                    slotVersions = listOf("seg0", "seg1"),
+                ),
+            )
             withTimeout(3_000) { done.await() }
 
             assertEquals(InvalidateScopes.MESSAGES, received[0].scope)
             assertEquals("s1", received[0].id)
             assertEquals(null, received[0].replyId)
+            assertEquals(null, received[0].message)
 
             assertEquals(InvalidateScopes.MESSAGES, received[1].scope)
             assertEquals("s1", received[1].id)
             assertEquals("seg1", received[1].replyId)
+            assertEquals(committed, received[1].message)
+            assertEquals(listOf("seg0", "seg1"), received[1].versions)
         } finally {
             collector.cancel()
             bridgeJob.cancel()

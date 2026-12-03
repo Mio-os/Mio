@@ -84,7 +84,7 @@ class HomeChatWindowTest {
         val live = message("home-window-live")
         val content = CachedContent(listOf(live), emptyMap(), live.id)
         val base = trip().restore(content, inputs, true, null, false, 0)!!
-        val visible = base.withPresentedTail(content, live.id, true, emptyMap())
+        val visible = base.withPresentedTail(content, live.id, emptySet())
         assertEquals(listOf(live), visible.messages)
     }
 

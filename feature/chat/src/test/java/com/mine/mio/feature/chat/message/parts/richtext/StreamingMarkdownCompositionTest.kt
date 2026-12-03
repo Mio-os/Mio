@@ -27,8 +27,6 @@ import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageList
 import com.mine.mio.feature.chat.message.displaySkinHandle
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
-import com.mine.mio.feature.chat.message.parts.LocalFinishingReply
-import com.mine.mio.feature.chat.message.parts.LocalFinishingReplies
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.feature.chat.message.transformPartsCached
@@ -54,7 +52,6 @@ class StreamingMarkdownCompositionTest {
     @get:Rule val folder = TemporaryFolder()
     private var content by mutableStateOf("opening")
     private var streaming by mutableStateOf(true)
-    private var finishing by mutableStateOf(false)
     private var latex by mutableStateOf(false)
     private var messageId by mutableStateOf(0)
 
@@ -70,7 +67,7 @@ class StreamingMarkdownCompositionTest {
     private fun mount() {
         compose.setContent {
             key(messageId) {
-                CompositionLocalProvider(LocalBodyStreaming provides streaming, LocalFinishingReply provides finishing) {
+                CompositionLocalProvider(LocalBodyStreaming provides streaming) {
                     MarkdownText(content, latexEnabled = latex)
                 }
             }
@@ -103,9 +100,7 @@ class StreamingMarkdownCompositionTest {
         history.forEach { assertSame(sentinel, MarkdownParseCache.get(it, false)) }
 
         val beforeSettlement = parsesOf(accumulated)
-        compose.runOnIdle { finishing = true }
-        awaitText(accumulated)
-        compose.runOnIdle { finishing = false; streaming = false }
+        compose.runOnIdle { streaming = false }
         compose.waitForIdle()
         val final = MarkdownParseCache.get(accumulated, false)
         assertNotNull(final)
@@ -157,10 +152,10 @@ class StreamingMarkdownCompositionTest {
         compose.runOnIdle { content = draft }
         awaitText(draft)
         val final = draft + "\n\n[target]: https://example.org/docs"
-        compose.runOnIdle { finishing = true; content = final }
+        compose.runOnIdle { content = final }
         awaitText(draft)
         assertNull(MarkdownParseCache.get(final, false))
-        compose.runOnIdle { finishing = false; streaming = false }
+        compose.runOnIdle { streaming = false }
         awaitText("A reference")
         val para = MarkdownParseCache.get(final, false)!!.blocks.single() as DocumentBlock.Paragraph
         val link = para.inlines.filterIsInstance<InlineNode.Link>().single()
@@ -181,7 +176,7 @@ class StreamingMarkdownCompositionTest {
                 generating = streaming, cold = false, loading = false, active = true, hasOlder = false, newerCount = 0)
             if (page != null) {
                 SideEffect { preparedArtifact = page.bodies[message.id]?.artifacts?.get(0) }
-                CompositionLocalProvider(LocalPreparedMarkdownWindow provides page.bodies, LocalFinishingReplies provides page.finishingReplies) {
+                CompositionLocalProvider(LocalPreparedMarkdownWindow provides page.bodies) {
                     MessageList(messages = page.messages, generating = streaming, versions = emptyMap(),
                         onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
                         sessionId = session, config = MessageDisplayConfig(latexEnabled = false, avatarSurge = false),

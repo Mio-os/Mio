@@ -2,8 +2,10 @@ package com.mine.mio.core.contentui.delivery
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -16,7 +18,13 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import kotlin.math.ceil
 
 const val LiveTextCatchUpMs = 100L
+// 后端流已闭合时的排空（Drain）追赶时长：顺滑加速落地最后几行/表格，杜绝 1 帧砸出或拖尾过慢。
+const val DrainTextCatchUpMs = 70L
 const val MaxLiveTextCharsPerFrame = 160
+
+// 当前正文是否仍在本地打字机排空中（shown.length < text.length）：
+// 供下游 Markdown 编译（保持 sourceFinished=false 防 epoch 颠簸）与气泡级 Drain 追踪共用。
+val LocalTextDelivering = compositionLocalOf { false }
 
 /** The displayed baseline survives a source handoff without replaying already visible text. */
 class LiveTextBaseline {
@@ -24,9 +32,10 @@ class LiveTextBaseline {
     var presented: Int = 0
 }
 
-private class LiveTextWriter(start: Int, val recovery: Boolean) {
+private class LiveTextWriter(start: Int, val recovery: Boolean, draining: Boolean = false) {
     var count by mutableIntStateOf(start)
     var done by mutableStateOf(false)
+    var draining by mutableStateOf(draining)
     var placed = false
 }
 
@@ -35,6 +44,9 @@ private class TextSourceObservation(val baseline: LiveTextBaseline, foreground: 
     var epoch: Any? = if (source == null) null else foreground
     var writer: LiveTextWriter? = null
     var motion = false
+    // 只要本正文块在当前前台世代内处于过活跃流式态（allowNew=true），
+    // 即便此前尚未触发过二次追加，后端结束符同帧带入的新尾字仍须走 Drain 平滑排空。
+    var liveForeground = false
 }
 
 /** One adaptive source delivery path. An initial snapshot stays complete; a new source
@@ -53,17 +65,24 @@ fun ContentDelivery(
 ) {
     val observation = remember(ownerKey) { TextSourceObservation(baseline ?: LiveTextBaseline(), foreground) }
     val state = observation.baseline
-    val writer = remember(text, foreground, entryKey, paceRecovery) {
+    val writer = remember(text, foreground, entryKey, paceRecovery, allowNew) {
         val before = observation.source
         val appended = before == null || (text.length > before.length && text.startsWith(before))
         val continuous = before == null || observation.epoch === foreground
+        val activeForeground = (observation.motion || observation.liveForeground) && observation.epoch === foreground
         when {
             foreground == null || !continuous -> null
-            observation.writer?.done == false && (before == null || text.startsWith(before)) -> observation.writer
-            !paceRecovery && !allowNew -> null
-            appended -> {
+            observation.writer?.done == false && (before == null || text.startsWith(before)) -> {
+                observation.writer?.also { if (!allowNew && !paceRecovery) it.draining = true }
+            }
+            // 对已在前台活跃流式过的正文块，即便后端已发送结束符（allowNew=false），
+            // 收到追加尾字仍继续由打字机顺滑排空（Drain），绝不判 null 1 帧硬砸。
+            !paceRecovery && !allowNew && !activeForeground -> null
+            appended && (allowNew || paceRecovery || (before != null && activeForeground)) -> {
                 val start = if (before == null) firstTextPrefixEnd(text) else state.presented.coerceIn(0, text.length)
-                LiveTextWriter(start, paceRecovery).apply { if (start >= text.length) done = true }
+                LiveTextWriter(start, paceRecovery, draining = !allowNew && !paceRecovery).apply {
+                    if (start >= text.length) done = true
+                }
             }
             else -> null
         }
@@ -79,26 +98,32 @@ fun ContentDelivery(
             if (writer.count >= target.length) { writer.done = true; break }
             val deltaMs = if (lastFrameNs == 0L) 16L else ((frameNs - lastFrameNs) / 1_000_000L).coerceAtLeast(1L)
             lastFrameNs = frameNs
+            val catchUpMs = if (writer.draining) DrainTextCatchUpMs else LiveTextCatchUpMs
             writer.count = if (writer.recovery && !hasSpace()) target.length else {
-                val proposed = nextLiveTextCount(writer.count, target.length, deltaMs)
+                val proposed = nextLiveTextCount(writer.count, target.length, deltaMs, catchUpMs = catchUpMs)
                 naturalTextPrefixEnd(target, writer.count, proposed, deltaMs)
             }
         }
     }
     val shown = if (writer != null && writer.count < text.length) text.substring(0, writer.count) else text
+    val delivering = shown.length < text.length
     val motion = writer != null || observation.motion && observation.epoch === foreground
+    val liveForeground = foreground != null && (allowNew || observation.liveForeground && observation.epoch === foreground)
     SideEffect {
         observation.source = text
         observation.epoch = foreground
         observation.writer = writer
         observation.motion = motion
+        observation.liveForeground = liveForeground
         state.source = text
         state.presented = shown.length
     }
     // A snapshot's parser can replace an older retained artifact after this composition.
     // Only the verified writer owns size motion; restored parse delivery stays natural.
     val modifier = if (motion) Modifier.animateContentSize() else Modifier
-    render(shown, if (writer == null) modifier else modifier.onGloballyPositioned { writer.placed = true })
+    CompositionLocalProvider(LocalTextDelivering provides delivering) {
+        render(shown, if (writer == null) modifier else modifier.onGloballyPositioned { writer.placed = true })
+    }
 }
 
 fun nextLiveTextCount(
