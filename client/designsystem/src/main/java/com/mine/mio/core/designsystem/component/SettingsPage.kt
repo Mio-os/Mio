@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -129,7 +130,8 @@ private fun ScrollableSettingsBody(
 
 // 高度有界分支：
 // · collapsible = true（自持列表/空态居中）：复用共享 SettingsCollapsibleBody，短页与空态均可推收大标题；
-// · collapsible = false（编辑器/选择器）：常驻标题胶囊，内容从 topClearance 下方起排。
+// · collapsible = false（编辑器/选择器）：常驻标题胶囊，下发 LocalSettingsTabsTopInset = topClearance，
+//   由内部滚动容器以 contentPadding 承接顶部让位，实现全出血穿行悬浮顶栏。
 @Composable
 private fun BoundedSettingsBody(
     title: String,
@@ -140,19 +142,20 @@ private fun BoundedSettingsBody(
     content: @Composable ColumnScope.() -> Unit,
 ): Float {
     if (!collapsible) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .imePadding()
-                .padding(
-                    start = Dimens.pageSideInset,
-                    end = Dimens.pageSideInset,
-                    top = topClearance,
-                    bottom = bottomInset,
-                ),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
-            content = content,
-        )
+        CompositionLocalProvider(LocalSettingsTabsTopInset provides topClearance) {
+            Column(
+                modifier = modifier
+                    .fillMaxSize()
+                    .imePadding()
+                    .padding(
+                        start = Dimens.pageSideInset,
+                        end = Dimens.pageSideInset,
+                        bottom = bottomInset,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
+                content = content,
+            )
+        }
         return 1f
     }
     return SettingsCollapsibleBody(

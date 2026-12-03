@@ -230,6 +230,46 @@ class SettingsScrollLayoutTest {
         )
     }
 
+    @Test
+    fun `进阶非折叠有界页下发顶栏让位且滚动内容可全出血穿行顶栏下方`() {
+        val rows = (0 until 30).toList()
+        setAdvancedContent {
+            SettingsPage(
+                title = "文本编辑",
+                onBack = {},
+                contentScrollable = false,
+                collapsible = false,
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize().testTag("editor_list"),
+                    contentPadding = PaddingValues(top = LocalSettingsTabsTopInset.current),
+                ) {
+                    items(rows, key = { it }) { i ->
+                        Text("第 $i 行", modifier = Modifier.fillMaxWidth().height(56.dp).testTag("line_$i"))
+                    }
+                }
+            }
+        }
+        // 容器本身顶边贴齐视口顶（0dp），不被外层 padding 硬裁切
+        assertEquals(0f, nodeTop("editor_list").value, 1f)
+        // 首行在初始态处于悬浮顶栏下方，不被胶囊遮挡
+        val line0Top = nodeTop("line_0")
+        assertTrue(
+            "首行应避让悬浮顶栏（line0Top=$line0Top, topBar=$SettingsFloatingTopBarHeight）",
+            line0Top >= SettingsFloatingTopBarHeight - 1.dp,
+        )
+        // 上滑后内容可进入悬浮顶栏背后区域展示
+        compose.onNodeWithTag("editor_list").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        val anyBehindTopBar = rows.any { i ->
+            runCatching {
+                val bounds = compose.onNodeWithTag("line_$i").getUnclippedBoundsInRoot()
+                bounds.bottom > 0.dp && bounds.top < SettingsFloatingTopBarHeight
+            }.getOrDefault(false)
+        }
+        assertTrue("上滑后应有行进入悬浮顶栏下方区域全出血展示", anyBehindTopBar)
+    }
+
     private fun setAdvancedContent(content: @Composable () -> Unit) {
         compose.setContent {
             MioTheme {

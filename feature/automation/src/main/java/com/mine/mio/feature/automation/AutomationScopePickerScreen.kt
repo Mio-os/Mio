@@ -4,8 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
@@ -18,10 +20,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityOptionRow
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -94,7 +98,11 @@ private fun ScopeAssistantContent(
             emptyText = stringResource(R.string.automation_scope_no_assistants),
         ) {
             val list = assistants.orEmpty()
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+            val listTopInset = if (feedback.error == null) LocalSettingsTabsTopInset.current else 0.dp
+            LazyColumn(
+                contentPadding = PaddingValues(top = listTopInset),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+            ) {
                 items(list, key = { it.id }) { assistant ->
                     EntityOptionRow(
                         name = assistant.name,
@@ -132,7 +140,12 @@ private fun ScopeSessionContent(
                     val targetAssistant = assistant ?: return@LoadableListContent
                     val list = rows.orEmpty()
                     val icon = scopeAssistantIcon(targetAssistant)
-                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+                    val listTopInset = if (feedback.error == null) LocalSettingsTabsTopInset.current else 0.dp
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(top = listTopInset),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                    ) {
                         items(list, key = { it.id }) { row ->
                             val subtitle = row.creationTime?.let {
                                 stringResource(R.string.automation_scope_session_dates, row.activityTime, it)
@@ -170,7 +183,13 @@ private fun ScopePickerPage(
         },
     ) {
         feedback.error?.let {
-            Text(stringResource(it), modifier = Modifier.fillMaxWidth(), color = MaterialTheme.textColors.danger)
+            Text(
+                stringResource(it),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = LocalSettingsTabsTopInset.current),
+                color = MaterialTheme.textColors.danger,
+            )
         }
         content()
     }
