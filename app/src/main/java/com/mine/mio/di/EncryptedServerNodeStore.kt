@@ -137,6 +137,8 @@ internal class EncryptedFileServerNodeStore(
 
 internal class ServerNodesControllerImpl(
     private val router: BackendRouter,
+    private val storageLayout: com.mine.mio.core.domain.remote.NodeStorageLayout? = null,
+    private val cacheRegistry: com.mine.mio.core.domain.remote.NodeCacheRegistry? = null,
 ) : ServerNodesController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -194,6 +196,8 @@ internal class ServerNodesControllerImpl(
             router.switchToLocal()
         }
         router.nodeStore.delete(id)
+        storageLayout?.purgeNode(id)
+        cacheRegistry?.notifyNodeDeleted(id)
     }
 
     override suspend fun switchToLocal(): Result<ActiveServerState> =

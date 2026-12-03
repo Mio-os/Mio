@@ -32,6 +32,10 @@ class ChatSelection(
     private val _backendGeneration = MutableStateFlow(0L)
     val backendGeneration: StateFlow<Long> = _backendGeneration.asStateFlow()
 
+    // 当前激活节点 ID（"local" 或远端节点 profile.id），作为视图态分桶与缓存作用域唯一真相。
+    private val _activeNodeId = MutableStateFlow(com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID)
+    val activeNodeId: StateFlow<String> = _activeNodeId.asStateFlow()
+
     val draftWorkspace = MutableStateFlow<com.mine.mio.core.model.SessionConfig?>(null)
 
     fun applyDraftWorkspace(config: com.mine.mio.core.model.SessionConfig): com.mine.mio.core.model.SessionConfig =
@@ -131,22 +135,25 @@ class ChatSelection(
         writer.enqueue(SelectionWriter.Persist.Session(id.orEmpty()))
     }
 
-    // 启动灌入（仅 BootstrapService 调用）：把盘上权威值或首启兜底值灌进内存助手指针；用户显式意图不覆盖
+    // 启动灌入（仅 BootstrapService 调用）：把盘上权威值或首启兜底值灌进内存助手指针；用户显式意图或远端节点态不覆盖
     fun restoreAssistant(id: String) {
+        if (_activeNodeId.value != com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID) return
         val current = _currentAssistantId.value
         if (current.isNotBlank() && current != primedAssistantId) return
         _currentAssistantId.value = id
         primedAssistantId = null
     }
 
-    // 启动恢复专用（仅 BootstrapService）：只回灌内存会话 id，不回写 DataStore
+    // 启动恢复专用（仅 BootstrapService）：只回灌内存会话 id，不回写 DataStore；远端节点态跳过
     fun restoreSession(id: String) {
+        if (_activeNodeId.value != com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID) return
         if (selectionTouched) return
         setSession(id, persist = false)
     }
 
-    // 启动纠偏专用（仅 BootstrapService）：预填助手在库中不存在（如清库后）时撤销回空，让兜底播种选中默认助手；用户已显式切换则不动
+    // 启动纠偏专用（仅 BootstrapService）：预填助手在库中不存在（如清库后）时撤销回空，让兜底播种选中默认助手；用户已显式切换或远端节点态不动
     fun revokePrimedAssistant() {
+        if (_activeNodeId.value != com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID) return
         val primed = primedAssistantId ?: return
         if (_currentAssistantId.value == primed) {
             _currentAssistantId.value = ""
@@ -154,14 +161,21 @@ class ChatSelection(
         }
     }
 
-    // 启动纠偏专用（仅 BootstrapService）：预填指针失效时撤销回 null；用户已切到新会话则不动
+    // 启动纠偏专用（仅 BootstrapService）：预填指针失效时撤销回 null；用户已切到新会话或远端节点态不动
     fun revokePrimedSession() {
+        if (_activeNodeId.value != com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID) return
         val primed = primedSessionId ?: return
         if (_selectedSessionId.value == primed) _selectedSessionId.value = null
     }
 
     // 远端/本机节点热切换专用：重置内存寄存表并载入目标节点的选中快照（不回写源节点持久指针）。
-    fun reloadFrom(snapshot: com.mine.mio.core.model.StartupSnapshot, fallbackAssistantId: String = "") {
+    fun reloadFrom(
+        snapshot: com.mine.mio.core.model.StartupSnapshot,
+        fallbackAssistantId: String = "",
+        nodeId: String = _activeNodeId.value,
+    ) {
+        val normalizedNode = com.mine.mio.core.domain.remote.NodeStorageLayout.normalizeNodeId(nodeId)
+        _activeNodeId.value = normalizedNode
         writer.enqueue(SelectionWriter.Persist.Reset)
         lastSessionByAssistant.clear()
         draftWorkspace.value = null

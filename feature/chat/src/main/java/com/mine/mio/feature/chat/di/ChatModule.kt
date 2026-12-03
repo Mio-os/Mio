@@ -76,16 +76,27 @@ val chatModule = module {
             postSystemFailure = poster::postFailure,
         )
     }
-    // 视图状态落盘口：chat_view_state SP 是权威源本身，本模块自持；single 使宿主与抽屉 VM 共用同一实例一处收口。
-    single { ChatViewStateStore(get()) }
+    // 视图状态落盘口：按 nodeId 分桶（本机保原名，远端独立 SP），删节点级联清盘。
+    single {
+        val selection = get<com.mine.mio.core.domain.ChatSelection>()
+        val store = ChatViewStateStore(get(), currentNodeIdProvider = { selection.activeNodeId.value })
+        get<com.mine.mio.core.domain.remote.NodeCacheRegistry>().registerOnDelete { deletedNodeId ->
+            store.deleteNodeState(deletedNodeId)
+        }
+        store
+    }
     // 深链回跳落点（通知点击 → mio://chat/{sid}）：无状态、随取随用
     single { ChatSessionNavigator(get(), get()) }
-    // 显示换肤快照仓：cacheDir/display_cache 每会话一文件的可再生缓存（丢了退回现算，不进备份/导出）。
-    // 工厂内顺带把慢名单 SP 仓装进 DisplayRegexTransformer，冷进程开局即跳过病态脚本；宿主与 ChatScreen 共用。
+    // 显示换肤快照仓：按 nodeId 落 `cacheDir/nodes/<nodeId>/display_skin/`，慢脚本黑名单同步按 nodeId 分桶。
     single {
         val context: Context = get()
-        DisplayRegexTransformer.installSlowScriptStore(DisplayRegexSlowListStore(context))
-        DisplaySkinSnapshotStore(File(context.cacheDir, "display_cache"))
+        val selection = get<com.mine.mio.core.domain.ChatSelection>()
+        val layout = get<com.mine.mio.core.domain.remote.NodeStorageLayout>()
+        val registry = get<com.mine.mio.core.domain.remote.NodeCacheRegistry>()
+        val slowListStore = DisplayRegexSlowListStore(context, currentNodeIdProvider = { selection.activeNodeId.value })
+        DisplayRegexTransformer.installSlowScriptStore(slowListStore)
+        registry.registerOnDelete { deletedNodeId -> slowListStore.deleteNodeState(deletedNodeId) }
+        DisplaySkinSnapshotStore(dirProvider = { layout.displaySkinDir(selection.activeNodeId.value) })
     }
     // 富内容进程宿主：全局唯一 WebView（惰性首任务建）+ 协调器 + 快照仓 + 激活态；开关默认关，零冷启动成本。
     // T12 公用桥挂载面：命令集注册制扩展，当前空置。
@@ -111,6 +122,14 @@ val chatModule = module {
     }
     // A2UI 卡片交互总线（M2）：A2uiCardHost 拦截器投递 → ChatScreen 挂载点消费成程序化一轮（EXTERNAL）
     single { A2uiActionBus() }
-    // A2UI 宿主寄存表（M2.1 修复：宿主出组合域，messageId→host 访问序 LRU 32——出屏不销毁、回屏复用）
-    single { com.mine.mio.feature.chat.message.parts.A2uiCardHostRegistry() }
+    // A2UI 宿主寄存表（M2.1 修复：宿主出组合域，messageId→host 访问序 LRU 32——出屏不销毁、回屏复用；切节点自动清场）
+    single {
+        val registry = get<com.mine.mio.core.domain.remote.NodeCacheRegistry>()
+        val hosts = com.mine.mio.feature.chat.message.parts.A2uiCardHostRegistry()
+        registry.registerOnSwitch { _, _ ->
+            hosts.clear()
+            com.mine.mio.core.contentui.ContentUiNodeCaches.clearOnNodeSwitch()
+        }
+        hosts
+    }
 }

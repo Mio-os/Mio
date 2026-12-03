@@ -70,6 +70,9 @@ val appModule = module {
             scope = notifyScope,
             onAvatarLoaded = { coordinatorRef?.onAvatarLoaded() },
         )
+        get<com.mine.mio.core.domain.remote.NodeCacheRegistry>().registerOnSwitch { _, _ ->
+            renderer.clearAvatarCache()
+        }
         AgentLiveUpdateCoordinator(
             presentation = get(),
             interactions = get(),

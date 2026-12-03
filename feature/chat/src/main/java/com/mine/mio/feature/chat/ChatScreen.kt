@@ -222,6 +222,7 @@ fun ChatScreen(
                 displayConfig = bundles.displayConfig, skin = displaySkin,
                 skinReady = displayScripts != null, homeWindow = viewModel.homeWindow, returning = returning,
                 macroEvaluator = bundles.macroEvaluator, savedScroll = viewModel.sessionScrolls,
+                scaffoldCaches = viewModel.scaffoldCaches,
                 onMenuClick = onMenuClick,
                 onNewChatClick = onNewChatClick ?: viewModel::onNewChat, onRegenerate = viewModel::onRegenerate,
                 onSwipeVersion = viewModel::onSwipeVersion, onDeleteMessage = viewModel::onDeleteMessage,

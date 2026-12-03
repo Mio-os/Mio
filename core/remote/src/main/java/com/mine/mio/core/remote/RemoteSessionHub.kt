@@ -24,6 +24,7 @@ import com.mine.mio.core.server.api.SessionSnapshotDto
 import com.mine.mio.core.server.api.ToolApprovalDto
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -53,6 +54,7 @@ internal class RemoteSessionHub(
         val pending = MutableStateFlow<List<PendingMessage>>(emptyList())
         val todos = MutableStateFlow<List<TodoItem>>(emptyList())
         val refs = AtomicInteger(0)
+        val hydrated = AtomicBoolean(false)
     }
 
     internal val partsReconstructor = RemotePartsReconstructor()
@@ -154,6 +156,7 @@ internal class RemoteSessionHub(
                     is ServerEvent.SessionSnapshot -> applySnapshot(ev.snapshot)
                     is ServerEvent.Invalidate -> {
                         if (ev.scope == InvalidateScopes.ALL) {
+                            boxes.values.forEach { it.hydrated.set(false) }
                             reconcileWatchedSessions()
                         }
                     }
@@ -185,6 +188,7 @@ internal class RemoteSessionHub(
 
     fun applySnapshot(snapshot: SessionSnapshotDto) {
         val b = box(snapshot.sessionId)
+        b.hydrated.set(true)
         b.running.value = snapshot.running
         b.live.value = snapshot.live?.toDomain()
         b.goal.value = snapshot.goal
@@ -203,6 +207,13 @@ internal class RemoteSessionHub(
         } else if (!snapshot.running) {
             partsReconstructor.clearSession(snapshot.sessionId)
         }
+    }
+
+    suspend fun ensureHydrated(sessionId: String): Boolean {
+        if (sessionId.isBlank()) return false
+        val existing = boxes[sessionId]
+        if (existing != null && existing.hydrated.get() && existing.refs.get() > 0) return true
+        return refreshSnapshot(sessionId)
     }
 
     suspend fun refreshSnapshot(sessionId: String): Boolean {

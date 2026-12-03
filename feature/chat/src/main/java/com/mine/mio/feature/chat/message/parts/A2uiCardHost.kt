@@ -124,6 +124,11 @@ internal class A2uiCardHostRegistry(private val limit: Int = 32) {
     }
 
     fun hostOf(messageId: String, create: () -> A2uiCardHost): A2uiCardHost = hosts.getOrPut(messageId, create)
+
+    fun clear() {
+        hosts.values.forEach { it.dispose() }
+        hosts.clear()
+    }
 }
 
 // 媒体三渲染器空桩（图/视/音走 Coil/Media3 = 远期；openUrl 默认 Functions(context) 已真开 Intent）

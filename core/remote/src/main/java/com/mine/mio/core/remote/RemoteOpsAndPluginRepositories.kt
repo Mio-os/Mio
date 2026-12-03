@@ -170,13 +170,14 @@ internal class RemoteNetworkLogRepository(
 internal class RemoteSessionLogSource(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    private val flowRegistry: RemoteFlowRegistry = RemoteFlowRegistry(stream),
 ) : SessionLogSource {
     override fun read(sessionId: String): List<SessionEvent> = runBlocking(Dispatchers.IO) {
         runCatching { client.get<List<SessionEvent>>("/session-logs/${enc(sessionId)}") }.getOrDefault(emptyList())
     }
 
     override fun observe(sessionId: String): Flow<List<IndexedSessionEvent>> =
-        remoteObservedFlow(stream, InvalidateScopes.MESSAGES) {
+        flowRegistry.getOrCreate("sessionLog:$sessionId", InvalidateScopes.MESSAGES) {
             client.get<List<IndexedSessionEventDto>>("/session-logs/${enc(sessionId)}/indexed").map { it.toDomain() }
         }
 

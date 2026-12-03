@@ -15,6 +15,9 @@ interface MessageRepository {
 
     suspend fun getWindow(sessionId: String, request: com.mine.mio.core.model.TimelineWindowRequest): com.mine.mio.core.model.TimelineWindow
 
+    // 可选 L2 尾页 SWR 快照读口（远端节点 0ms 秒开用，本机节点直读 Room 返回 null）。
+    fun cachedTailWindow(sessionId: String): com.mine.mio.core.model.TimelineWindow? = null
+
     // 会话内是否已有任何消息（开场白播种前的空判定）
     suspend fun hasAnyMessage(sessionId: String): Boolean
 

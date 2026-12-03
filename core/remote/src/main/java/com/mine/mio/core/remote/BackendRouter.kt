@@ -1,5 +1,6 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.remote.NodeCacheRegistry
 import com.mine.mio.core.server.api.LOCAL_NODE_ID
 import com.mine.mio.core.server.api.ServerInfoResponse
 import com.mine.mio.core.server.api.ServerNodeProfile
@@ -69,6 +70,7 @@ class BackendRouter(
     private val httpClientProvider: () -> OkHttpClient = { RemoteHttpClient.defaultClient() },
     private val onBackendSwitched: suspend (ActiveBackendState) -> Unit = {},
     private val loopbackServerProfileProvider: () -> ServerNodeProfile? = { null },
+    private val nodeCacheRegistry: NodeCacheRegistry = NodeCacheRegistry(),
 ) {
     constructor(
         localClient: MioClient,
@@ -130,6 +132,7 @@ class BackendRouter(
         _state.value = next
         nodeStore.setActiveNodeId(LOCAL_NODE_ID)
         if (previous != null) runCatching { previous.close() }
+        nodeCacheRegistry.notifyNodeSwitched(prevState.profile.id, LOCAL_NODE_ID)
         runCatching { onBackendSwitched(next) }
         Result.success(next)
     }
@@ -139,17 +142,84 @@ class BackendRouter(
         RemoteHttpClient(profile, httpClientProvider()).probeInfo()
     }
 
+    /**
+     * 冷启动无缝恢复远端节点（零网络阻塞）：首帧前同步挂载从 L2 磁盘 SWR 注水的远端插销，
+     * 立即呈现缓存会话与列表，随后由 [reconnectPrimedRemote] 在后台建连校对。
+     */
+    fun primeRemoteFromCache(profile: ServerNodeProfile) {
+        if (profile.isLocal) return
+        val prevId = _state.value.profile.id
+        val previous = _activeRemote.value
+        _activeRemote.value = RemoteMioClientFactory.build(
+            profile = profile,
+            cacheRoot = cacheRoot,
+            httpClient = httpClientProvider(),
+            prewarmNow = false,
+        )
+        _state.value = ActiveBackendState(profile = profile, status = BackendStatus.CONNECTING)
+        if (previous != null) runCatching { previous.close() }
+        nodeCacheRegistry.notifyNodeSwitched(prevId, profile.id)
+    }
+
+    /**
+     * 后台完成 [primeRemoteFromCache] 的探活与 SWR 对齐；失败保留当前 SWR 视图并置 ERROR 供重试或切回本机。
+     */
+    suspend fun reconnectPrimedRemote(profile: ServerNodeProfile): Result<ActiveBackendState> = switchMutex.withLock {
+        if (profile.isLocal) return@withLock Result.success(_state.value)
+        if (_state.value.profile.id != profile.id) return@withLock Result.success(_state.value)
+        val info = probe(profile).getOrElse { err ->
+            if (_state.value.profile.id == profile.id) {
+                _state.value = _state.value.copy(
+                    status = BackendStatus.ERROR,
+                    errorMessage = err.message ?: "无法连接远端服务器",
+                )
+            }
+            return@withLock Result.failure(err)
+        }
+        val enrichedProfile = profile.copy(
+            lastNodeId = info.nodeId,
+            lastOsName = info.osName,
+            lastCapabilities = info.capabilities,
+        )
+        val active = _activeRemote.value
+        val client = if (active != null && active.nodeId == profile.id) {
+            RemoteMioClientFactory.triggerBackgroundPrewarm(active)
+            RemoteMioClientFactory.prewarmBlockingCore(active)
+            active
+        } else {
+            RemoteMioClientFactory.createAndPrewarm(enrichedProfile, cacheRoot, httpClientProvider()).also {
+                _activeRemote.value = it
+                if (active != null) runCatching { active.close() }
+            }
+        }
+        val next = ActiveBackendState(
+            profile = enrichedProfile,
+            status = BackendStatus.CONNECTED,
+            remoteInfo = info,
+            errorMessage = null,
+        )
+        _state.value = next
+        nodeStore.upsert(enrichedProfile)
+        nodeStore.setActiveNodeId(enrichedProfile.id)
+        if (client.chat.selection.startupSnapshot().sessionId.isNotBlank()) {
+            runCatching { onBackendSwitched(next) }
+        }
+        Result.success(next)
+    }
+
     suspend fun switchToLocal(): Result<ActiveBackendState> {
         loopbackServerProfileProvider()?.let { loopback ->
             return connectLoopbackServer(loopback)
         }
         return switchMutex.withLock {
+            val prevId = _state.value.profile.id
             val previous = _activeRemote.value
             _activeRemote.value = null
             val next = ActiveBackendState(profile = LOCAL_NODE_PROFILE, status = BackendStatus.LOCAL)
             _state.value = next
             nodeStore.setActiveNodeId(LOCAL_NODE_ID)
             if (previous != null) runCatching { previous.close() }
+            nodeCacheRegistry.notifyNodeSwitched(prevId, LOCAL_NODE_ID)
             runCatching { onBackendSwitched(next) }
             Result.success(next)
         }
@@ -159,6 +229,7 @@ class BackendRouter(
         if (profile.isLocal) return switchToLocal()
         return switchMutex.withLock {
             val prevState = _state.value
+            val prevId = prevState.profile.id
             _state.value = prevState.copy(status = BackendStatus.CONNECTING, errorMessage = null)
             val probeResult = probe(profile)
             val info = probeResult.getOrElse { err ->
@@ -183,6 +254,7 @@ class BackendRouter(
             nodeStore.upsert(enrichedProfile)
             nodeStore.setActiveNodeId(enrichedProfile.id)
             if (previous != null) runCatching { previous.close() }
+            nodeCacheRegistry.notifyNodeSwitched(prevId, enrichedProfile.id)
             runCatching { onBackendSwitched(next) }
             Result.success(next)
         }

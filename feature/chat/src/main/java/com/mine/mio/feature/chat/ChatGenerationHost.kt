@@ -72,13 +72,16 @@ internal class ChatGenerationHost(
         },
     )
     private val initialSessionId = scopedSessionId ?: selection.selectedSessionId.value
+    private val initialNodeId = selection.activeNodeId.value
     private val draftStore = com.mine.mio.feature.chat.viewstate.SessionDraftStore(
-        readAll = viewState::readAllDrafts,
-        write = viewState::writeDraft,
-        delete = viewState::removeDraft,
-        clearDisk = viewState::clearAllDrafts,
+        readAllByNode = viewState::readAllDrafts,
+        writeByNode = { nodeId, sid, text -> viewState.writeDraft(sid, text, nodeId) },
+        deleteByNode = { nodeId, sid -> viewState.removeDraft(sid, nodeId) },
+        clearDiskByNode = viewState::clearAllDrafts,
         scope = scope,
+        initialNodeId = initialNodeId,
     )
+    internal val scaffoldCaches = com.mine.mio.feature.chat.component.ChatScaffoldCaches()
     private val _uiState = MutableStateFlow(
         ChatUiState(
             sessionId = initialSessionId,
@@ -110,15 +113,17 @@ internal class ChatGenerationHost(
         settingsRepo, finalMarkdown, richPreheat, skinSnapshots,
     )
     private val savedScrolls = SavedScrollRegistry(
-        readLastScroll = viewState::readLastScroll,
-        writeLastScroll = viewState::writeLastScroll,
+        readLastScrollByNode = viewState::readLastScroll,
+        writeLastScrollByNode = { nodeId, sid, scroll -> viewState.writeLastScroll(sid, scroll, nodeId) },
         scope = scope,
+        initialNodeId = initialNodeId,
     )
 
     internal val sessions = ChatSessionManager(
         store, selection, assistantRepo, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots,
         finalMarkdown, richPreheat, scope, sendCommands,
         sessionDrafts = draftStore,
+        scaffoldCaches = scaffoldCaches,
     )
 
     internal val regenerator = ChatRegenerator(
@@ -175,7 +180,7 @@ internal class ChatGenerationHost(
                 .collectLatest { (gen, sid) ->
                     if (gen != lastGeneration) {
                         lastGeneration = gen
-                        sessions.resetForBackendSwitch()
+                        sessions.resetForBackendSwitch(selection.activeNodeId.value)
                     }
                     try {
                         sessions.switchSession(sid, mainChat = scopedSessionId == null)

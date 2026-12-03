@@ -48,7 +48,7 @@ MineChat/
 |---|---|---|
 | `:core:model` | 纯领域模型与轻量数据结构（零内部模块依赖） | `ChatMessage.kt`、`ChatMessagePart.kt`、`cache/WeightedLruCache.kt` |
 | `:core:comfy` | ComfyUI 工作流图纯模型与解析协议 | `core/comfy/` |
-| `:core:domain` | 仓库接口、提示词管线（`prompt/`）、`ChatSelection`、工具/运行端口契约 | `repository/`、`prompt/pipeline/PromptBuilder.kt`、`session/` |
+| `:core:domain` | 仓库接口、提示词管线（`prompt/`）、`ChatSelection`、节点隔离契约与运行端口 | `repository/`、`prompt/pipeline/PromptBuilder.kt`、`remote/NodeStorageLayout.kt`、`remote/NodeCacheRegistry.kt` |
 | `:core:server-api` | Client-Server 共享 DTO、`ServerEvent` SSE 信封与 `PartPatchCodec` | `ServerProtocol.kt`、`ServerEvents.kt`、`PartPatchCodec.kt` |
 | `:core:a2ui` | A2UI 协议流分裂与信封愈合器（独立可删位） | `A2uiStreamSplitter.kt`、`A2uiEnvelopeReader.kt` |
 
@@ -81,7 +81,7 @@ MineChat/
 | 模块 | 职责 | 关键入口 |
 |---|---|---|
 | `:core:server` | Ktor CIO HTTP/SSE 服务端、`ServerAuth`、`ServerEventBus`（1024 槽续传）与全路由 | `MioServerApp.kt`、`ServerEventBus.kt`、`routes/` |
-| `:core:remote` | `MioClient` 单总插座、`BackendRouter` 热切路由、`RemoteSessionHub` 单点热扇出 | `BackendRouter.kt`、`RemoteMioClientFactory.kt`、`RemoteSessionHub.kt` |
+| `:core:remote` | `MioClient` 单总插座、`BackendRouter` 热切、远端流注册表、L2 SWR 仓与 `RemoteSessionHub` | `BackendRouter.kt`、`RemoteFlowRegistry.kt`、`RemoteNodeSnapshotStore.kt`、`RemoteSessionHub.kt` |
 | `:core:assembly` | 跨平台内核总装配单源（供 `:app`、`:mio_server`、`:server` 共用） | `DesktopNodeRuntime.kt`、`embeddedMioClientFromKoin` |
 
 ---

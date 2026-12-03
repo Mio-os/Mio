@@ -57,9 +57,10 @@ import kotlinx.serialization.json.JsonObject
 internal class RemoteVoiceProfilesRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    diskSlot: SwrDiskSlot<List<VoiceProfile>>? = null,
 ) : VoiceProfilesRepository {
     internal val profilesFlow: RemoteCachedFlow<List<VoiceProfile>> =
-        remoteObservedFlow(stream, InvalidateScopes.VOICE) { client.get("/voice/profiles") }
+        remoteObservedFlow(stream, InvalidateScopes.VOICE, diskSlot = diskSlot) { client.get("/voice/profiles") }
 
     override val profiles: Flow<List<VoiceProfile>> = profilesFlow
 
@@ -160,9 +161,10 @@ internal class RemoteGeminiVoicesRepository(
 internal class RemoteAdvancedImageProfileRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    diskSlot: SwrDiskSlot<List<AdvancedImageProfile>>? = null,
 ) : AdvancedImageProfileRepository {
     internal val profilesFlow: RemoteCachedFlow<List<AdvancedImageProfile>> =
-        remoteObservedFlow(stream, InvalidateScopes.IMAGE_GEN) { client.get("/creation/image-profiles") }
+        remoteObservedFlow(stream, InvalidateScopes.IMAGE_GEN, diskSlot = diskSlot) { client.get("/creation/image-profiles") }
 
     override val profiles: Flow<List<AdvancedImageProfile>> = profilesFlow
 
@@ -184,9 +186,10 @@ internal class RemoteAdvancedImageProfileRepository(
 internal class RemoteVideoProfileRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    diskSlot: SwrDiskSlot<List<VideoProfile>>? = null,
 ) : VideoProfileRepository {
     internal val profilesFlow: RemoteCachedFlow<List<VideoProfile>> =
-        remoteObservedFlow(stream, InvalidateScopes.VIDEO_GEN) { client.get("/creation/video-profiles") }
+        remoteObservedFlow(stream, InvalidateScopes.VIDEO_GEN, diskSlot = diskSlot) { client.get("/creation/video-profiles") }
 
     override val profiles: Flow<List<VideoProfile>> = profilesFlow
 

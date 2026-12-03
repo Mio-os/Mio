@@ -45,6 +45,8 @@ internal class AgentLiveUpdateRenderer(
         createChannels()
     }
 
+    fun clearAvatarCache() = avatars.clear()
+
     override fun canNotify(): Boolean = manager.areNotificationsEnabled()
 
     @SuppressLint("MissingPermission")

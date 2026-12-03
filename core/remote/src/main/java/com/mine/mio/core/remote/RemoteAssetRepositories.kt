@@ -65,9 +65,10 @@ import kotlinx.coroutines.flow.mapNotNull
 internal class RemoteWorkEnvRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    diskSlot: SwrDiskSlot<List<WorkEnv>>? = null,
 ) : WorkEnvRepository {
     override val workEnvs: Flow<List<WorkEnv>> =
-        remoteObservedFlow(stream, InvalidateScopes.WORKENV) { client.get("/workenvs") }
+        remoteObservedFlow(stream, InvalidateScopes.WORKENV, diskSlot = diskSlot) { client.get("/workenvs") }
     override suspend fun getById(id: String): WorkEnv? = client.getOrNull("/workenvs/${enc(id)}")
     override suspend fun create(name: String): WorkEnv = client.post("/workenvs", NameDto(name))
     override suspend fun createHost(name: String, hostPath: String, directAccess: Boolean): WorkEnv =
@@ -151,9 +152,10 @@ internal class RemoteWorkEnvFileRepository(
 internal class RemotePresetRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    diskSlot: SwrDiskSlot<List<TavernPreset>>? = null,
 ) : PresetRepository {
     override val presets: Flow<List<TavernPreset>> =
-        remoteObservedFlow(stream, InvalidateScopes.PRESETS) { client.get("/presets") }
+        remoteObservedFlow(stream, InvalidateScopes.PRESETS, diskSlot = diskSlot) { client.get("/presets") }
     override suspend fun getById(id: String): TavernPreset? = client.getOrNull("/presets/${enc(id)}")
     override suspend fun upsert(preset: TavernPreset) {
         client.put<TavernPreset, TavernPreset>("/presets/${enc(preset.id)}", preset)
@@ -166,9 +168,10 @@ internal class RemotePresetRepository(
 internal class RemoteWorldBookRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    diskSlot: SwrDiskSlot<List<WorldBook>>? = null,
 ) : WorldBookRepository {
     override val globalWorldBooks: Flow<List<WorldBook>> =
-        remoteObservedFlow(stream, InvalidateScopes.WORLDBOOKS) { client.get("/worldbooks") }
+        remoteObservedFlow(stream, InvalidateScopes.WORLDBOOKS, diskSlot = diskSlot) { client.get("/worldbooks") }
     override suspend fun ensurePrivateBook(assistantId: String): String =
         client.postEmpty<StringValueDto>("/worldbooks/private/${enc(assistantId)}/ensure").value.orEmpty()
     override suspend fun getById(id: String): WorldBook? = client.getOrNull("/worldbooks/${enc(id)}")
@@ -186,15 +189,16 @@ internal class RemoteWorldBookRepository(
 internal class RemoteRegexRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    private val flowRegistry: RemoteFlowRegistry = RemoteFlowRegistry(stream),
 ) : RegexRepository {
     override val globalScripts: Flow<List<RegexScript>> =
         remoteObservedFlow(stream, InvalidateScopes.REGEX) { client.get("/regex") }
     override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> =
-        remoteObservedFlow(stream, InvalidateScopes.REGEX) { getPrivateForAssistant(assistantId) }
+        flowRegistry.getOrCreate("regex:owner:$assistantId", InvalidateScopes.REGEX) { getPrivateForAssistant(assistantId) }
     override fun observeByPreset(presetId: String): Flow<List<RegexScript>> =
-        remoteObservedFlow(stream, InvalidateScopes.REGEX) { getByPreset(presetId) }
+        flowRegistry.getOrCreate("regex:preset:$presetId", InvalidateScopes.REGEX) { getByPreset(presetId) }
     override fun observeByGroup(groupId: String): Flow<List<RegexScript>> =
-        remoteObservedFlow(stream, InvalidateScopes.REGEX) { client.get("/regex?groupId=${enc(groupId)}") }
+        flowRegistry.getOrCreate("regex:group:$groupId", InvalidateScopes.REGEX) { client.get("/regex?groupId=${enc(groupId)}") }
     override suspend fun getByPreset(presetId: String): List<RegexScript> = client.get("/regex?presetId=${enc(presetId)}")
     override suspend fun getById(id: String): RegexScript? = client.getOrNull("/regex/${enc(id)}")
     override suspend fun getByIds(ids: List<String>): List<RegexScript> = ids.mapNotNull { getById(it) }
@@ -211,9 +215,10 @@ internal class RemoteRegexRepository(
 internal class RemoteRegexGroupRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    diskSlot: SwrDiskSlot<List<RegexGroup>>? = null,
 ) : RegexGroupRepository {
     override val groupsWithCount: Flow<List<RegexGroup>> =
-        remoteObservedFlow(stream, InvalidateScopes.REGEX) { client.get("/regex-groups") }
+        remoteObservedFlow(stream, InvalidateScopes.REGEX, diskSlot = diskSlot) { client.get("/regex-groups") }
     override suspend fun getById(id: String): RegexGroup? =
         client.get<List<RegexGroup>>("/regex-groups").firstOrNull { it.id == id }
     override suspend fun create(name: String): String =
@@ -273,9 +278,10 @@ internal class RemoteSkillRepository(
 internal class RemoteMcpServerRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    diskSlot: SwrDiskSlot<List<McpServer>>? = null,
 ) : McpServerRepository {
     override val servers: Flow<List<McpServer>> =
-        remoteObservedFlow(stream, InvalidateScopes.MCP) { client.get("/mcp-servers") }
+        remoteObservedFlow(stream, InvalidateScopes.MCP, diskSlot = diskSlot) { client.get("/mcp-servers") }
     override suspend fun getById(id: String): McpServer? = client.getOrNull("/mcp-servers/${enc(id)}")
     override suspend fun upsert(server: McpServer) {
         client.put<McpServer, McpServer>("/mcp-servers/${enc(server.id)}", server)
@@ -288,9 +294,11 @@ internal class RemoteMcpServerRepository(
 internal class RemoteAutomationRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
+    private val flowRegistry: RemoteFlowRegistry = RemoteFlowRegistry(stream),
+    tasksDiskSlot: SwrDiskSlot<List<AutomationTask>>? = null,
 ) : AutomationRepository {
     override val tasks: Flow<List<AutomationTask>> =
-        remoteObservedFlow(stream, InvalidateScopes.AUTOMATIONS) { client.get("/automations") }
+        remoteObservedFlow(stream, InvalidateScopes.AUTOMATIONS, diskSlot = tasksDiskSlot) { client.get("/automations") }
 
     override suspend fun getById(id: String): AutomationTask? = client.getOrNull("/automations/${enc(id)}")
 
@@ -300,7 +308,7 @@ internal class RemoteAutomationRepository(
 
     override fun observeConfigBase(anchorType: String, anchorId: String): Flow<AgentConfigBaseline?> {
         if (anchorType.isBlank()) return flowOf(null)
-        return remoteObservedFlow(stream, InvalidateScopes.CONFIG) {
+        return flowRegistry.getOrCreate("automation:configBase:$anchorType:$anchorId", InvalidateScopes.CONFIG) {
             client.get<com.mine.mio.core.server.api.AutomationConfigBaseResponseDto>(
                 "/automations/config-base?anchorType=${enc(anchorType)}&anchorId=${enc(anchorId)}",
             ).baseline
@@ -364,7 +372,7 @@ internal class RemoteAutomationRepository(
     }
 
     override fun observeExecutionError(sessionId: String): Flow<String?> =
-        remoteObservedFlow(stream, InvalidateScopes.AUTOMATIONS) {
+        flowRegistry.getOrCreate("automation:execError:$sessionId", InvalidateScopes.AUTOMATIONS) {
             client.get<StringValueDto>("/automations/execution-error/${enc(sessionId)}").value
         }
 
@@ -409,7 +417,8 @@ internal class RemoteStorageStatsRepository(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
 ) : StorageStatsRepository {
-    override fun observeStats(): Flow<StorageStats> =
+    private val statsFlow: Flow<StorageStats> =
         remoteObservedFlow(stream, InvalidateScopes.ALL) { computeStats() }
+    override fun observeStats(): Flow<StorageStats> = statsFlow
     override suspend fun computeStats(): StorageStats = client.get("/stats/storage")
 }
