@@ -121,6 +121,21 @@ class HeadlessAssetsAndMediaTest {
                     ServerProtocol.json.encodeToString(SkillTextWriteDto("SKILL.md", "---\nname: demo-skill\ndescription: hi\n---\n")).toRequestBody(jsonMedia),
                 ).build(),
             ).execute().use { assertEquals(200, it.code) }
+            // 错误字段名（path 替代 relPath）必须返回带可读提示的 JSON 400，而非空体 400
+            http.newCall(
+                req("/skills/demo-skill/text").put(
+                    """{"path":"SKILL.md","content":"bad"}""".toRequestBody(jsonMedia),
+                ).build(),
+            ).execute().use { resp ->
+                assertEquals(400, resp.code)
+                val body = resp.body.string()
+                assertTrue(body.contains("BAD_REQUEST") && body.contains("relPath"), "400 响应缺少可读提示: $body")
+            }
+            // 服务端 SLF4J 已绑定非 NOP 实现（日志不再静默丢失）
+            assertTrue(
+                !org.slf4j.LoggerFactory.getLogger("mio-test").javaClass.name.contains("NOPLogger"),
+                "mio-server 运行时必须绑定真实 SLF4J provider",
+            )
             val skills = http.newCall(req("/skills").get().build()).execute().use { resp ->
                 assertEquals(200, resp.code)
                 ServerProtocol.json.decodeFromString<SkillListDto>(resp.body.string())

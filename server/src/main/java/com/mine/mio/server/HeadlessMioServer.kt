@@ -12,7 +12,11 @@ import com.mine.mio.core.database.db.RuntimeLogDatabase
 import com.mine.mio.core.database.db.UsageDatabase
 import com.mine.mio.core.knowledge.db.KnowledgeDatabase
 import com.mine.mio.core.memory.db.MemoryDatabase
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.runtime.HeadlessBootstrap
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.time.Instant
 import com.mine.mio.core.server.MioHttpServer
 import com.mine.mio.core.server.MioServerServices
 import com.mine.mio.core.server.ServerConfig
@@ -69,6 +73,7 @@ class HeadlessMioServer private constructor(
             options: ServerLaunchOptions,
             contributors: List<ServerRouteContributor> = emptyList(),
         ): HeadlessMioServer {
+            installConsoleLogging()
             val identity = ServerCli.resolveIdentity(options)
             val serverConfig = ServerConfig(
                 host = options.host,
@@ -114,6 +119,23 @@ class HeadlessMioServer private constructor(
                 runCatching { dataStoreScope.coroutineContext.job.cancelAndJoin() }
                 runCatching { app.close() }
                 throw t
+            }
+        }
+
+        // 服务端 MineLog 汇点：把插件/内核/工作区/浏览器的告警与错误直写 stderr，供 systemd/journalctl 完整采集。
+        fun installConsoleLogging() {
+            MineLog.install { level, tag, message, error ->
+                val ts = Instant.now().toString()
+                val lvl = if (level == MineLog.Level.E) "ERROR" else "WARN"
+                val line = buildString {
+                    append(ts).append(" [").append(lvl).append("] [").append(tag).append("] ").append(message)
+                    if (error != null) {
+                        val sw = StringWriter()
+                        error.printStackTrace(PrintWriter(sw))
+                        append('\n').append(sw.toString().trimEnd())
+                    }
+                }
+                System.err.println(line)
             }
         }
 

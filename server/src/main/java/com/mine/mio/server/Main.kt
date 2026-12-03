@@ -7,6 +7,8 @@ import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.runBlocking
 
 fun main(args: Array<String>) {
+    configureDefaultSlf4jProperties()
+    HeadlessMioServer.installConsoleLogging()
     val options = try {
         ServerCli.parse(args)
     } catch (e: HelpRequestedException) {
@@ -42,4 +44,16 @@ fun main(args: Array<String>) {
         println("Generated Bearer token saved in: ${server.identity.stateFile.absolutePath}")
     }
     latch.await()
+}
+
+private fun configureDefaultSlf4jProperties() {
+    val defaults = mapOf(
+        "org.slf4j.simpleLogger.showDateTime" to "true",
+        "org.slf4j.simpleLogger.dateTimeFormat" to "yyyy-MM-dd HH:mm:ss.SSS",
+        "org.slf4j.simpleLogger.showThreadName" to "false",
+        "org.slf4j.simpleLogger.defaultLogLevel" to "info",
+    )
+    defaults.forEach { (k, v) ->
+        if (System.getProperty(k) == null) System.setProperty(k, v)
+    }
 }

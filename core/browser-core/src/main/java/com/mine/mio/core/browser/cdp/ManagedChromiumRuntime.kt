@@ -299,7 +299,8 @@ class ManagedChromiumRuntime(
                 val lib = Regex("""error while loading shared libraries:\s*([^\s:]+)""")
                     .find(stderr)?.groupValues?.getOrNull(1)
                 val libHint = lib?.let { "缺少系统动态库 $it" } ?: "缺少系统共享库"
-                return "无头浏览器启动失败（$libHint），请在宿主机安装 Chromium 运行依赖（如 libnss3 libgbm1 libasound2 libatk-bridge2.0-0）"
+                return "无头浏览器启动失败（$libHint），请在宿主机安装 Chromium 运行依赖：" +
+                    "apt-get install -y libatk1.0-0 libatk-bridge2.0-0 libatspi2.0-0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libnss3 libasound2"
             }
             if ("no usable sandbox" in lower || "setuid_sandbox" in lower) {
                 return "无头浏览器沙箱启动受限，请检查容器权限或使用 --browser-bin 指定可用浏览器"

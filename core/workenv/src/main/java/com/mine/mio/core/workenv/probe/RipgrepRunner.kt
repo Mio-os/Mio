@@ -39,7 +39,7 @@ sealed interface RgOutcome {
 
 // rg --files 结果二分
 sealed interface RgFilesOutcome {
-    data class Files(val relPaths: List<String>) : RgFilesOutcome
+    data class Files(val relPaths: List<String>, val truncated: Boolean = false) : RgFilesOutcome
     data class Failure(val reason: String) : RgFilesOutcome
 }
 
@@ -100,11 +100,15 @@ class RipgrepRunner(private val binaryProvider: () -> File?) {
         globPattern: String?,
         includeHidden: Boolean = false,
         noIgnore: Boolean = false,
+        maxEntries: Int = WorkEnvLimits.LIST_MAX_ENTRIES,
     ): RgFilesOutcome {
         val rg = binaryProvider() ?: return RgFilesOutcome.Failure("ripgrep 不在场")
         val argv = filesArgv(rg.absolutePath, globPattern, includeHidden, noIgnore) + listOf("--", startRel ?: ".")
-        return when (val result = runCapped(argv, root, WorkEnvLimits.LIST_MAX_ENTRIES)) {
-            is RunResult.Ok -> RgFilesOutcome.Files(result.lines.map { normalizeRelPath(it) }.filter { it.isNotEmpty() })
+        return when (val result = runCapped(argv, root, maxEntries)) {
+            is RunResult.Ok -> RgFilesOutcome.Files(
+                relPaths = result.lines.map { normalizeRelPath(it) }.filter { it.isNotEmpty() },
+                truncated = result.capped,
+            )
             is RunResult.Error -> RgFilesOutcome.Failure(result.reason)
         }
     }

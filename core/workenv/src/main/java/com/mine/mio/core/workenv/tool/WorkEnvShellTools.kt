@@ -58,10 +58,11 @@ class WorkEnvShellTool(
                             val wires = ctx.engine.shellRouter.supportedTargetWires()
                             put("enum", buildJsonArray { wires.forEach { add(it) } })
                             val extraHint = buildString {
+                                if ("container" in wires) append(" / container（强制容器环境）")
                                 if ("adb" in wires) append(" / adb（Shizuku uid=2000）")
                                 if ("root" in wires) append(" / root（超级用户 uid=0）")
                             }
-                            put("description", "执行目标：auto（缺省自动分流）/ native（强制宿主机原生）/ container（强制容器环境）$extraHint")
+                            put("description", "执行目标：auto（缺省自动分流）/ native（强制宿主机原生）$extraHint")
                         },
                     )
                     put(

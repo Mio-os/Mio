@@ -32,6 +32,19 @@
   - 新增 [CloudCompletionTableFlickerReproTest.kt](file:///d:/Mine/MineChat/feature/chat/src/test/java/com/mine/mio/feature/chat/component/CloudCompletionTableFlickerReproTest.kt)（覆盖云端等待期零冻结、0ms 原位升格带尾表格行平滑 Drain 与零缓存污染、`LookaheadScope + pinUserMessage` 多工具三表格回归），同步更新 `ServerEventBusOrderingTest`、`Stage1And2LifecycleTest`、`PreparedChatContentTest`、`HomeChatWindowTest`、`StreamingMarkdownCompositionTest`。
   - `:core:domain`/`agent`/`runtime`/`server`/`remote`、`:server:test`、`:client:contentui:testDebugUnitTest`、`:feature:chat` 生命周期/渲染/布局回归、`:app:compileDebugKotlin`、`architectureBoundaryGate`、`lineGate`、`popoverGate` 全绿；同步 [内容公共层实现.md](file:///d:/Mine/MineChat/design/docs/内容公共层实现.md)、[渲染管线与流式时序.md](file:///d:/Mine/MineChat/design/docs/渲染/渲染管线与流式时序.md) 与 [FILETREE.md](file:///d:/Mine/MineChat/design/filetree/FILETREE.md)。
 
+## 2026-12-03 · 复测收口：`workenv_grep` 截断计数口径、`workenv_glob` 翻页、`mio-server` 日志与 400 可读报错
+
+- **`core:workenv` 搜索与 Shell 枚举收口**：
+  - [WorkEnvSearchTools.kt](file:///d:/Mine/MineChat/core/workenv/src/main/java/com/mine/mio/core/workenv/tool/WorkEnvSearchTools.kt)、[KotlinSearch.kt](file:///d:/Mine/MineChat/core/workenv/src/main/java/com/mine/mio/core/workenv/filecore/KotlinSearch.kt)：修复 `workenv_grep` 在截断态头部将窗口末端 `offset + returned` 冒称「共 N」的误导口径（`truncated=true` 改报当前窗口区间并标明已截断，`files_with_matches` / `count` 扫至硬上限 1000 后分页以展示真实总数；修正 Kotlin 引擎刚好命中上限时误判截断边界）。
+  - [WorkEnvLimits.kt](file:///d:/Mine/MineChat/core/workenv/src/main/java/com/mine/mio/core/workenv/filecore/WorkEnvLimits.kt)、[RipgrepRunner.kt](file:///d:/Mine/MineChat/core/workenv/src/main/java/com/mine/mio/core/workenv/probe/RipgrepRunner.kt)、[SearchEngines.kt](file:///d:/Mine/MineChat/core/workenv/src/main/java/com/mine/mio/core/workenv/probe/SearchEngines.kt)、[WorkEnvSearchTools.kt](file:///d:/Mine/MineChat/core/workenv/src/main/java/com/mine/mio/core/workenv/tool/WorkEnvSearchTools.kt)：为 `workenv_glob` 新增 `offset` / `head_limit` 翻页能力（扫描硬上限 `GLOB_HARD_CAP = 5000`）。
+  - [ShellBackendRouter.kt](file:///d:/Mine/MineChat/core/workenv/src/main/java/com/mine/mio/core/workenv/env/ShellBackendRouter.kt)、[WorkEnvShellTools.kt](file:///d:/Mine/MineChat/core/workenv/src/main/java/com/mine/mio/core/workenv/tool/WorkEnvShellTools.kt)：`supportedTargetWires()` 与 Schema 文案按 `containerBackend != null` 动态暴露 `container`，避免无容器后端平台（Linux/Windows 服务端）在工具枚举中提供不可用选项。
+- **`mio-server` / `core:server` / `core:browser-core` 服务端可观测性与报错收口**：
+  - [libs.versions.toml](file:///d:/Mine/MineChat/gradle/libs.versions.toml)、[server/build.gradle.kts](file:///d:/Mine/MineChat/server/build.gradle.kts)、[Main.kt](file:///d:/Mine/MineChat/server/src/main/java/com/mine/mio/server/Main.kt)、[HeadlessMioServer.kt](file:///d:/Mine/MineChat/server/src/main/java/com/mine/mio/server/HeadlessMioServer.kt)：接入 `slf4j-simple:2.0.16` 消除 SLF4J NOP 警告，并在服务端入口装配 `MineLog.install` 直写带时间戳的 `stderr`，恢复插件/内核/工具在 `journalctl` 的全量日志可观测性。
+  - [MioServerApp.kt](file:///d:/Mine/MineChat/core/server/src/main/java/com/mine/mio/core/server/MioServerApp.kt)：底座新增 `readableBadRequestPlugin` 统一拦截 `BadRequestException` / `ContentTransformationException`，全站 JSON DTO 缺字段或类型错统一返回可读 JSON `ApiError(code="BAD_REQUEST", message=...)`（消除 `SkillTextWriteDto` 等接口返回空体 400）。
+  - [ManagedChromiumRuntime.kt](file:///d:/Mine/MineChat/core/browser-core/src/main/java/com/mine/mio/core/browser/cdp/ManagedChromiumRuntime.kt)：共享库缺失诊断补全 Linux 宿主机 8 项 Chromium `apt-get install` 依赖清单。
+- **单测、验证与台账**：
+  - 扩充 `WorkEnvReadEditGuardTest`、`ShellBackendRouterTest` 与 `HeadlessAssetsAndMediaTest`；`:core:workenv:test`、`:core:browser-core:test`、`:core:server:test`、`:server:test`、`:platform:android:workenv-android:compileDebugKotlin`、`:app:compileDebugKotlin` 与 `lineGate` 全部通过；同步 [工作环境实现.md](file:///d:/Mine/MineChat/design/docs/工作环境实现.md)。
+
 ## 2026-12-03 · `core:workenv`、`core:tools` 与 `core:knowledge` 工具层集中缺陷修补与单测补全
 
 - **`core:workenv` 搜索、读文件与终端进程缺陷集中修补**：

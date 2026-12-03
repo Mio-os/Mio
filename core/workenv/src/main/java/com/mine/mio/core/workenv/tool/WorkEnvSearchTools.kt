@@ -43,7 +43,7 @@ class WorkEnvGlobTool(
         access = com.mine.mio.core.model.ToolAccess.READ,
         description = "按 glob 模式查找工作环境中的文件（按修改时间倒序，默认遵循 .gitignore 且跳过 .git）：" +
             "模式不含斜杠 = 匹配文件名（任意深度），含斜杠 = 匹配完整相对路径；支持 **、*、? 与 {a,b} 花括号多选。" +
-            "最多返回 ${WorkEnvLimits.LIST_MAX_ENTRIES} 条。",
+            "单页默认 ${WorkEnvLimits.LIST_MAX_ENTRIES} 条，支持 offset/head_limit 翻页（硬上限 ${WorkEnvLimits.GLOB_HARD_CAP} 条）。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -53,6 +53,8 @@ class WorkEnvGlobTool(
                     put("path", prop("起始目录（相对会话工作目录），省略 = 当前工作目录"))
                     put("hidden", prop("是否包含隐藏文件/目录（默认 false，始终跳过 .git）", type = "boolean"))
                     put("no_ignore", prop("是否忽略 .gitignore 规则（默认 false，始终跳过 .git）", type = "boolean"))
+                    put("head_limit", prop("单次返回条数上限，缺省 ${WorkEnvLimits.LIST_MAX_ENTRIES}", type = "integer"))
+                    put("offset", prop("跳过前 N 条再返回（翻页），缺省 0", type = "integer"))
                 },
             )
             put("required", buildJsonArray { add("pattern") })
@@ -71,25 +73,41 @@ class WorkEnvGlobTool(
                     val startRel = normalizedStartDir(resolved, ctx.engine.privilegedFileBridge)
                     val includeHidden = bool(arguments, "hidden")
                     val noIgnore = bool(arguments, "no_ignore")
+                    val headLimit = int(arguments, "head_limit")?.coerceIn(1, WorkEnvLimits.GLOB_HARD_CAP)
+                        ?: WorkEnvLimits.LIST_MAX_ENTRIES
+                    val resultOffset = int(arguments, "offset")?.coerceIn(0, WorkEnvLimits.GLOB_HARD_CAP) ?: 0
                     val outcome = runInterruptible {
                         ctx.engine.search.glob(
                             root = resolved.root,
                             startRel = startRel,
                             pattern = pattern,
+                            maxEntries = WorkEnvLimits.GLOB_HARD_CAP,
                             includeHidden = includeHidden,
                             noIgnore = noIgnore,
                         )
                     }
                     if (outcome.entries.isEmpty()) return@run plain("没有匹配的文件（engine=${outcome.engine}）")
                     val entries = outcome.entries.map { root.paths.prefix(it, resolved) }
-                    val lines = entries.map { entry ->
+                    val page = GrepPages.page(entries, resultOffset, headLimit)
+                    if (page.isEmpty()) {
+                        return@run plain("offset=$resultOffset 超出匹配范围（共 ${entries.size} 条，engine=${outcome.engine}）")
+                    }
+                    val lines = page.map { entry ->
                         if (entry.isDirectory) "${entry.relPath}/" else "${entry.relPath} (${fmtBytes(entry.sizeBytes)})"
                     }
-                    val cap = outcome.entries.size >= WorkEnvLimits.LIST_MAX_ENTRIES
-                    plain(
-                        "匹配 ${outcome.entries.size} 条（engine=${outcome.engine}）" +
-                            (if (cap) "，已达上限可能截断" else "") + "\n" + lines.joinToString("\n"),
-                    )
+                    val head = buildString {
+                        if (outcome.truncated) {
+                            append("返回第 ${resultOffset + 1}–${resultOffset + page.size} 条（匹配文件超过 ${WorkEnvLimits.GLOB_HARD_CAP} 上限已截断，engine=${outcome.engine}）")
+                        } else if (resultOffset == 0 && page.size == entries.size) {
+                            append("匹配 ${entries.size} 条（engine=${outcome.engine}）")
+                        } else {
+                            append("共 ${entries.size} 条（engine=${outcome.engine}），返回第 ${resultOffset + 1}–${resultOffset + page.size} 条")
+                        }
+                        if (resultOffset + page.size < entries.size) {
+                            append("，更多可用 offset=${resultOffset + page.size} 翻页")
+                        }
+                    }
+                    plain(head + "\n" + lines.joinToString("\n"))
                 }
             }
         }
@@ -167,7 +185,11 @@ class WorkEnvGrepTool(
                     val before = maxOf(int(arguments, "context_before")?.coerceAtLeast(0) ?: 0, context)
                     val after = maxOf(int(arguments, "context_after")?.coerceAtLeast(0) ?: 0, context)
                     val showNumbers = arguments["show_line_numbers"]?.jsonPrimitive?.booleanOrNull ?: true
-                    val scan = (resultOffset + headLimit).coerceAtMost(WorkEnvLimits.SEARCH_HARD_CAP)
+                    // files_with_matches / count 扫满硬上限以拿到真实文件总数再分页；content 按需扫至本页末端避免大日志浪费
+                    val scan = when (mode) {
+                        GrepMode.FILES_WITH_MATCHES, GrepMode.COUNT -> WorkEnvLimits.SEARCH_HARD_CAP
+                        GrepMode.CONTENT -> (resultOffset + headLimit).coerceAtMost(WorkEnvLimits.SEARCH_HARD_CAP)
+                    }
                     val options = GrepOptions(
                         ignoreCase = bool(arguments, "ignore_case"),
                         globPattern = str(arguments, "glob"),
@@ -225,17 +247,29 @@ class WorkEnvGrepTool(
             }
         }
         val page = GrepPages.page(all, offset, headLimit)
+        val unit = if (mode == GrepMode.CONTENT) "条" else "个文件"
         if (page.isEmpty()) {
-            val base = "offset=$offset 超出本次扫描窗口（共 ${all.size} 条，engine=${outcome.engine}）"
+            val base = if (outcome.truncated) {
+                "offset=$offset 超出本次扫描硬上限（当前窗口已扫 ${all.size} $unit，engine=${outcome.engine}），请缩小 path/glob 范围"
+            } else {
+                "offset=$offset 超出命中总数（共 ${all.size} $unit，engine=${outcome.engine}）"
+            }
             return plain(if (skippedNotice != null) "$base\n$skippedNotice" else base)
         }
-        val unit = if (mode == GrepMode.CONTENT) "条" else "个文件"
         val head = buildString {
-            append("共 ${all.size} $unit（engine=${outcome.engine}）")
-            if (outcome.truncated) append("，已按上限截断")
-            append("，返回第 ${offset + 1}–${offset + page.size} $unit")
+            if (outcome.truncated) {
+                // 截断时绝不冒称「共 N」，只报本页区间与当前窗口说明
+                append("返回第 ${offset + 1}–${offset + page.size} $unit（总数超过当前扫描窗口 ${all.size} $unit，已截断，engine=${outcome.engine}）")
+            } else {
+                append("共 ${all.size} $unit（engine=${outcome.engine}），返回第 ${offset + 1}–${offset + page.size} $unit")
+            }
+            val nextOffset = offset + page.size
             if (GrepPages.hasMore(all.size, offset, page.size, outcome.truncated)) {
-                append("，更多可用 offset=${offset + page.size} 翻页")
+                if (nextOffset < WorkEnvLimits.SEARCH_HARD_CAP) {
+                    append("，更多可用 offset=$nextOffset 翻页")
+                } else {
+                    append("，已达单次扫描硬上限 ${WorkEnvLimits.SEARCH_HARD_CAP}，请缩小 path/glob 范围")
+                }
             }
             if (skippedNotice != null) {
                 append('\n').append(skippedNotice)

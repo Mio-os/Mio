@@ -143,7 +143,6 @@ object KotlinSearch {
         var truncated = false
         val typeExts = resolveTypeExtensions(fileType)
         for (file in walkFiles(start, includeHidden = includeHidden, noIgnore = noIgnore)) {
-            if (matchedFiles.size >= maxFiles) { truncated = true; break }
             val relPath = safeRelPath(root, file)
             if (!matchesFilters(relPath, file, globRegex, globPattern, typeExts)) continue
             val limitBytes = if (multiline) minOf(maxFileBytes, WorkEnvLimits.GREP_MULTILINE_MAX_BYTES) else maxFileBytes
@@ -160,7 +159,13 @@ object KotlinSearch {
                     file.useLines { lines -> lines.any { regex.containsMatchIn(it) } }
                 }.getOrDefault(false)
             }
-            if (found) matchedFiles += relPath
+            if (found) {
+                if (matchedFiles.size >= maxFiles) {
+                    truncated = true
+                    break
+                }
+                matchedFiles += relPath
+            }
         }
         return KotlinGrepResult(files = matchedFiles, truncated = truncated, skippedLargeFiles = skipped)
     }
@@ -184,7 +189,6 @@ object KotlinSearch {
         var truncated = false
         val typeExts = resolveTypeExtensions(fileType)
         for (file in walkFiles(start, includeHidden = includeHidden, noIgnore = noIgnore)) {
-            if (counts.size >= maxFiles) { truncated = true; break }
             val relPath = safeRelPath(root, file)
             if (!matchesFilters(relPath, file, globRegex, globPattern, typeExts)) continue
             val limitBytes = if (multiline) minOf(maxFileBytes, WorkEnvLimits.GREP_MULTILINE_MAX_BYTES) else maxFileBytes
@@ -201,7 +205,13 @@ object KotlinSearch {
                     file.useLines { lines -> lines.count { regex.containsMatchIn(it) } }
                 }.getOrDefault(0)
             }
-            if (count > 0) counts += GrepFileCount(relPath, count)
+            if (count > 0) {
+                if (counts.size >= maxFiles) {
+                    truncated = true
+                    break
+                }
+                counts += GrepFileCount(relPath, count)
+            }
         }
         return KotlinGrepResult(counts = counts, truncated = truncated, skippedLargeFiles = skipped)
     }

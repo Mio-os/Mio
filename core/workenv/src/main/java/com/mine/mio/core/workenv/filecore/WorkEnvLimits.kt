@@ -18,8 +18,11 @@ object WorkEnvLimits {
     // （64MB 钳制值），实际可达大小由 EditorLimits 按堆动态算，本值只是最后一道物理护栏。
     const val EDITOR_WRITE_MAX_BYTES: Long = 64L * 1024 * 1024
 
-    // 单次目录列表 / glob 结果上限（条）
+    // 单次目录列表 / glob 默认返回上限（条）
     const val LIST_MAX_ENTRIES: Int = 500
+
+    // glob 翻页扫描硬上限（条），配合 offset/head_limit 支持大目录翻页
+    const val GLOB_HARD_CAP: Int = 5_000
 
     // 单次 grep 返回条数默认上限（head_limit 缺省值；对齐 ZCode Grep 默认 250）
     const val SEARCH_MAX_RESULTS: Int = 250

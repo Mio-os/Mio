@@ -1,5 +1,7 @@
 package com.mine.mio.core.server
 
+import com.mine.mio.core.server.api.ApiError
+import com.mine.mio.core.server.api.ApiErrorCodes
 import com.mine.mio.core.server.api.HealthResponse
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.ServerInfoResponse
@@ -16,14 +18,19 @@ import com.mine.mio.core.server.routes.installRuntimeRoutes
 import com.mine.mio.core.server.routes.installRuntimeSyncRoutes
 import com.mine.mio.core.server.routes.installVoiceAndCreationRoutes
 import com.mine.mio.core.server.routes.installWorkEnvRoutes
+import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationStopped
+import io.ktor.server.application.createApplicationPlugin
+import io.ktor.server.application.hooks.CallFailed
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
 import io.ktor.server.cio.CIOApplicationEngine
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.ContentTransformationException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
@@ -132,6 +139,7 @@ fun Application.installMioServer(
     install(ContentNegotiation) {
         json(ServerProtocol.json)
     }
+    install(readableBadRequestPlugin)
     install(SSE)
 
     routing {
@@ -202,4 +210,37 @@ class MioHttpServer(
     }
 
     override fun close() = stop()
+}
+
+// 统一拦截 JSON 反序列化/请求体缺失导致的 400 异常，避免 Ktor 默认返回空体 400 让调用方盲猜字段名。
+private val readableBadRequestPlugin = createApplicationPlugin("MioReadableBadRequest") {
+    on(CallFailed) { call, cause ->
+        if (call.response.isCommitted) return@on
+        val badRequest = cause as? BadRequestException
+            ?: cause as? ContentTransformationException
+            ?: return@on
+        call.respond(
+            HttpStatusCode.BadRequest,
+            ApiError(code = ApiErrorCodes.BAD_REQUEST, message = formatBadRequestMessage(badRequest)),
+        )
+    }
+}
+
+internal fun formatBadRequestMessage(error: Throwable): String {
+    var deepest: Throwable = error
+    var depth = 0
+    while (deepest.cause != null && deepest.cause !== deepest && depth < 8) {
+        deepest = deepest.cause!!
+        depth++
+    }
+    val raw = deepest.message?.trim().takeIf { !it.isNullOrBlank() }
+        ?: error.message?.trim().takeIf { !it.isNullOrBlank() }
+        ?: "Invalid request payload"
+    val cleaned = raw
+        .replace(Regex("com\\.mine\\.mio\\.[a-zA-Z0-9_.]+\\."), "")
+        .lineSequence()
+        .firstOrNull()
+        .orEmpty()
+        .take(260)
+    return if (cleaned.isNotBlank()) "Invalid request body: $cleaned" else "Invalid request body"
 }
