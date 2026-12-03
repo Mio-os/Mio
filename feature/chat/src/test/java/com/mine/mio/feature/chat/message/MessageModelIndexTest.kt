@@ -4,8 +4,10 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.ModelInfo
-import com.mine.mio.feature.chat.LiveGeneration
-import com.mine.mio.feature.chat.withLive
+import com.mine.mio.feature.chat.ChatTimelineStore
+import com.mine.mio.feature.chat.ChatUiState
+import com.mine.mio.feature.chat.PendingSend
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -42,24 +44,25 @@ class MessageModelIndexTest {
 
     @Test
     fun `在飞气泡带本轮模型身份`() {
-        val live = LiveGeneration(replyId = "r1", sessionId = "s1", modelId = "m1")
-        val merged = emptyList<ChatMessage>().withLive(live)
-        assertEquals("m1", merged.single().modelId, "流式气泡也要显自己那轮的模型，否则落库瞬间会跳变")
+        val store = ChatTimelineStore(MutableStateFlow(ChatUiState(sessionId = "s1"))) { it() }
+        val user = ChatMessage("user_r1", ChatRole.User, listOf(ChatMessagePart.Text("hi")))
+        store.beginSend("s1", PendingSend("r1", user, assistantId = "a1", modelId = "m1", createdAt = 10L))
+        store.onReplyStarted("s1", "r1")
+        store.submitParts("s1", "r1", listOf(ChatMessagePart.Text("流式正文")))
+        assertEquals("m1", store.uiState.value.messages.last().modelId, "流式气泡也要显自己那轮的模型，否则落库瞬间会跳变")
 
-        val store = listOf(
-            ChatMessage(
-                id = "r1",
-                role = ChatRole.Assistant,
-                parts = listOf(ChatMessagePart.Text("旧内容")),
-                modelId = "m2",
-            ),
+        val replaced = ChatTimelineStore.upsertMessage(
+            listOf(ChatMessage(id = "r1", role = ChatRole.Assistant, parts = listOf(ChatMessagePart.Text("旧内容")), modelId = "m2")),
+            store.uiState.value.messages.last(),
         )
-        assertEquals("m1", store.withLive(live).single().modelId, "基底已含 replyId ⇒ 原位替换为该轮模型")
+        assertEquals("m1", replaced.single().modelId, "基底已含 replyId ⇒ 原位替换为该轮模型")
     }
 
     @Test
     fun `无模型的在飞气泡不伪造身份`() {
-        val live = LiveGeneration(replyId = "r1", sessionId = "s1")
-        assertNull(emptyList<ChatMessage>().withLive(live).single().modelId)
+        val store = ChatTimelineStore(MutableStateFlow(ChatUiState(sessionId = "s1"))) { it() }
+        store.onReplyStarted("s1", "r1")
+        store.submitParts("s1", "r1", listOf(ChatMessagePart.Text("流式正文")))
+        assertNull(store.uiState.value.messages.last().modelId)
     }
 }

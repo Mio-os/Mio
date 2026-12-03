@@ -33,8 +33,8 @@ import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.repository.di.repositoryModule
+import com.mine.mio.feature.chat.ChatTimelineStore
 import com.mine.mio.feature.chat.ChatUiState
-import com.mine.mio.feature.chat.LiveGeneration
 import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.message.DisplayRegexPartCache
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
@@ -43,7 +43,6 @@ import com.mine.mio.feature.chat.message.SavedScrollStore
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
-import com.mine.mio.feature.chat.withLive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -207,8 +206,9 @@ class CloudCompletionTableFlickerReproTest {
         val midTable3 = endOfTable3.indexOf("| 3MB 文件读取 |")
         mountSwitcher(
             ChatUiState(
-                messages = listOf(userMsg, checkpointMsg).withLive(
-                    LiveGeneration(replyId, "session", parts = prefixLive + ChatMessagePart.Text(endOfTable3.take(80))),
+                messages = ChatTimelineStore.upsertMessage(
+                    listOf(userMsg, checkpointMsg),
+                    ChatMessage(replyId, ChatRole.Assistant, prefixLive + ChatMessagePart.Text(endOfTable3.take(80)), createdAt = 200L, modelId = "m1"),
                 ),
                 liveReplyId = replyId,
                 generating = true,
@@ -218,14 +218,15 @@ class CloudCompletionTableFlickerReproTest {
         var pos = 80
         while (pos < midTable3) {
             pos = (pos + 220).coerceAtMost(midTable3)
-            val live = LiveGeneration(
-                replyId, "session",
+            val live = ChatMessage(
+                replyId, ChatRole.Assistant,
                 parts = prefixLive + ChatMessagePart.Text(endOfTable3.substring(0, pos)),
+                createdAt = 200L, modelId = "m1",
                 usage = TokenUsage(1000, pos / 2),
                 stats = GenerationStats(requestCount = 8, modelTimeMs = 11000L),
             )
             compose.runOnIdle {
-                state = state.copy(messages = listOf(userMsg, checkpointMsg).withLive(live), liveReplyId = replyId, generating = true)
+                state = state.copy(messages = ChatTimelineStore.upsertMessage(listOf(userMsg, checkpointMsg), live), liveReplyId = replyId, generating = true)
             }
             repeat(3) { step() }
         }
@@ -235,14 +236,15 @@ class CloudCompletionTableFlickerReproTest {
         val startHeight = beforeEnd.lastTableHeight!!
 
         // 云端 DisplayEnded 立刻把 generating 翻 false + flush 最后 3 行表格（HTTP reload 延迟 8 帧）
-        val fullLive = LiveGeneration(
-            replyId, "session",
+        val fullLive = ChatMessage(
+            replyId, ChatRole.Assistant,
             parts = prefixLive + ChatMessagePart.Text(endOfTable3),
+            createdAt = 200L, modelId = "m1",
             usage = TokenUsage(1000, 880),
             stats = GenerationStats(requestCount = 8, modelTimeMs = 12000L),
         )
         compose.runOnIdle {
-            state = state.copy(messages = listOf(userMsg, checkpointMsg).withLive(fullLive), liveReplyId = replyId, generating = false)
+            state = state.copy(messages = ChatTimelineStore.upsertMessage(listOf(userMsg, checkpointMsg), fullLive), liveReplyId = replyId, generating = false)
         }
         val waitFrames = mutableListOf<FrameDiag>()
         repeat(10) { i ->
@@ -291,8 +293,9 @@ class CloudCompletionTableFlickerReproTest {
         val midTable3 = endOfTable3.indexOf("| 3MB 文件读取 |")
         mountSwitcher(
             ChatUiState(
-                messages = listOf(userMsg, checkpointMsg).withLive(
-                    LiveGeneration(replyId, "session", parts = prefixLive + ChatMessagePart.Text(endOfTable3.take(80))),
+                messages = ChatTimelineStore.upsertMessage(
+                    listOf(userMsg, checkpointMsg),
+                    ChatMessage(replyId, ChatRole.Assistant, prefixLive + ChatMessagePart.Text(endOfTable3.take(80)), createdAt = 200L, modelId = "m1"),
                 ),
                 liveReplyId = replyId,
                 generating = true,
@@ -302,14 +305,15 @@ class CloudCompletionTableFlickerReproTest {
         var pos = 80
         while (pos < midTable3) {
             pos = (pos + 220).coerceAtMost(midTable3)
-            val live = LiveGeneration(
-                replyId, "session",
+            val live = ChatMessage(
+                replyId, ChatRole.Assistant,
                 parts = prefixLive + ChatMessagePart.Text(endOfTable3.substring(0, pos)),
+                createdAt = 200L, modelId = "m1",
                 usage = TokenUsage(1000, pos / 2),
                 stats = GenerationStats(requestCount = 8, modelTimeMs = 11000L),
             )
             compose.runOnIdle {
-                state = state.copy(messages = listOf(userMsg, checkpointMsg).withLive(live), liveReplyId = replyId, generating = true)
+                state = state.copy(messages = ChatTimelineStore.upsertMessage(listOf(userMsg, checkpointMsg), live), liveReplyId = replyId, generating = true)
             }
             repeat(3) { step() }
         }
@@ -361,8 +365,9 @@ class CloudCompletionTableFlickerReproTest {
         val cut = finalReportMarkdown.length - 80
         compose.runOnIdle {
             state = state.copy(
-                messages = (history + userMsg).withLive(
-                    LiveGeneration(replyId, "session", parts = prefixLive + ChatMessagePart.Text(finalReportMarkdown.take(100))),
+                messages = ChatTimelineStore.upsertMessage(
+                    history + userMsg,
+                    ChatMessage(replyId, ChatRole.Assistant, prefixLive + ChatMessagePart.Text(finalReportMarkdown.take(100)), createdAt = 200L, modelId = "m1"),
                 ),
                 sentMessageId = userMsg.id,
                 liveReplyId = replyId,
@@ -374,14 +379,15 @@ class CloudCompletionTableFlickerReproTest {
         var pos = 100
         while (pos < cut) {
             pos = (pos + 220).coerceAtMost(cut)
-            val live = LiveGeneration(
-                replyId, "session",
+            val live = ChatMessage(
+                replyId, ChatRole.Assistant,
                 parts = prefixLive + ChatMessagePart.Text(finalReportMarkdown.substring(0, pos)),
+                createdAt = 200L, modelId = "m1",
                 usage = TokenUsage(1000, pos / 2),
                 stats = GenerationStats(requestCount = 8, modelTimeMs = 11000L),
             )
             compose.runOnIdle {
-                state = state.copy(messages = (history + userMsg + checkpointMsg).withLive(live), liveReplyId = replyId, generating = true)
+                state = state.copy(messages = ChatTimelineStore.upsertMessage(history + userMsg + checkpointMsg, live), liveReplyId = replyId, generating = true)
             }
             repeat(3) { step() }
         }

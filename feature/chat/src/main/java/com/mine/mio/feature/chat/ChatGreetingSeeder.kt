@@ -26,7 +26,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 // 新聊天态以虚拟开场白（内存态、不落库）预览；首次发送时经守卫落库为会话根部真实版本组，用户消息挂其下。
 // 切入已有会话立即清空待发态；主开场白为空则整组不播种。
 internal class ChatGreetingSeeder(
-    private val _uiState: MutableStateFlow<ChatUiState>,
+    private val store: ChatTimelineStore,
     private val selection: ChatSelection,
     // 域规则半段（候选裁决/宏解析/守卫落库）；本类只留编排与投影。
     private val seeder: GreetingSeeder,
@@ -37,6 +37,7 @@ internal class ChatGreetingSeeder(
     private val richPreheat: RichContentPreheat,
     private val skinSnapshots: DisplaySkinSnapshotStore, // newchat 合成键的皮快照提升口
 ) {
+    private val _uiState: MutableStateFlow<ChatUiState> get() = store._uiState
 
     // 预览态值对象（宏解析后的全部版本 + 当前预览版本位；空 = 无待发开场白）
     private var preview = GreetingPreview()
@@ -166,27 +167,21 @@ internal class ChatGreetingSeeder(
 
     // uiState 投影 + 即发即忘预热（预热只与卡片层竞速，不参与首帧内容；空投影零成本跳过）。
     private fun projectVirtual() {
-        _uiState.update { s ->
-            val restMessages = s.messages.filterNot { isVirtual(it.id) }
-            val restVersions = s.versions.filterKeys { !isVirtual(it) }
-            if (preview.isEmpty) {
-                s.copy(messages = restMessages, versions = restVersions)
-            } else {
-                val ids = preview.texts.indices.map { VIRTUAL_ID_PREFIX + it }
-                val virtual = ChatMessage(
-                    // 稳定 id：id 随版本变 ⇒ 列表按 id 拆 item ⇒ 跨 item 高度跳变不过动画；稳定后 = 同气泡重组。
-                    id = VIRTUAL_ID,
-                    role = ChatRole.Assistant,
-                    parts = listOf(ChatMessagePart.Text(preview.current)),
-                    slotId = VIRTUAL_ID,
-                    createdAt = builtAt,
-                )
-                s.copy(
-                    messages = listOf(virtual) + restMessages,
-                    // 当前位 = 稳定 id（切换器定位用）；其余位 = 占位标记，永不成为消息 id。
-                    versions = restVersions + (VIRTUAL_ID to ids.toMutableList().also { it[preview.selectedIndex] = VIRTUAL_ID }),
-                )
+        if (preview.isEmpty) {
+            store.applyVirtualGreeting(::isVirtual, virtual = null, versionIds = null)
+        } else {
+            val ids = preview.texts.indices.map { VIRTUAL_ID_PREFIX + it }.toMutableList().also {
+                it[preview.selectedIndex] = VIRTUAL_ID
             }
+            val virtual = ChatMessage(
+                // 稳定 id：id 随版本变 ⇒ 列表按 id 拆 item ⇒ 跨 item 高度跳变不过动画；稳定后 = 同气泡重组。
+                id = VIRTUAL_ID,
+                role = ChatRole.Assistant,
+                parts = listOf(ChatMessagePart.Text(preview.current)),
+                slotId = VIRTUAL_ID,
+                createdAt = builtAt,
+            )
+            store.applyVirtualGreeting(::isVirtual, virtual = virtual, versionIds = ids)
         }
         // 虚拟开场白不落库 ⇒ 三装载点预热输入永远缺它——投影完即发解析/富恢复两预热（抢在组合前填缓存）。
         if (!preview.isEmpty) {

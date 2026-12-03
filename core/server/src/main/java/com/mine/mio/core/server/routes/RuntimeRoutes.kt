@@ -342,6 +342,7 @@ private fun ServerEvent.sessionIdOrNull(): String? = when (this) {
     is ServerEvent.DisplayEnded -> sessionId
     is ServerEvent.DisplayFailed -> sessionId
     is ServerEvent.DisplayParts -> sessionId
+    is ServerEvent.DisplayPartsDelta -> sessionId
     is ServerEvent.DisplayStats -> sessionId
     is ServerEvent.Terminal -> sessionId
     is ServerEvent.LiveState -> sessionId

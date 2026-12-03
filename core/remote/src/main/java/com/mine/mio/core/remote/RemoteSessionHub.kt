@@ -1,5 +1,6 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.domain.session.AgentDisplayEvent
 import com.mine.mio.core.domain.session.AgentLiveView
 import com.mine.mio.core.domain.session.AgentOutputKind
 import com.mine.mio.core.domain.session.AgentRetry
@@ -24,8 +25,11 @@ import com.mine.mio.core.server.api.ToolApprovalDto
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -34,7 +38,7 @@ import kotlinx.coroutines.launch
 // 远端会话分类状态盒中心（对齐 OpenCode / Pi 统一事件流 + 薄投影模型）：
 // 消费唯一 /events 流，将各会话的 running/live/goal/approvals/questions/permission/pending/todos
 // 分盒存进独立 StateFlow，彻底消灭 replay 缓冲区挤丢审批弹窗；并在首次 watch 及断线重连时通过
-// POST /sessions/{id}/watch 一次性原子拉齐全部实时快照。
+// POST /sessions/{id}/watch 一次性原子拉齐全部实时快照（含 liveReplyParts/liveReplyRev 水合）。
 internal class RemoteSessionHub(
     private val client: RemoteHttpClient,
     private val stream: ServerEventStream,
@@ -49,32 +53,11 @@ internal class RemoteSessionHub(
         val pending = MutableStateFlow<List<PendingMessage>>(emptyList())
         val todos = MutableStateFlow<List<TodoItem>>(emptyList())
         val refs = AtomicInteger(0)
-        // 近期已终结 replyId 墓碑（防晚到 DisplayParts 把 running 翻回 true，C12.1）
-        private val endedLock = Any()
-        private val endedReplies = LinkedHashSet<String>()
-
-        fun markStarted(replyId: String?) {
-            if (replyId.isNullOrBlank()) return
-            synchronized(endedLock) { endedReplies.remove(replyId) }
-        }
-
-        fun markEnded(replyId: String?) {
-            if (replyId.isNullOrBlank()) return
-            synchronized(endedLock) {
-                endedReplies.remove(replyId)
-                endedReplies.add(replyId)
-                while (endedReplies.size > 32) {
-                    val first = endedReplies.iterator().next()
-                    endedReplies.remove(first)
-                }
-            }
-        }
-
-        fun isEnded(replyId: String?): Boolean {
-            if (replyId.isNullOrBlank()) return false
-            return synchronized(endedLock) { replyId in endedReplies }
-        }
     }
+
+    internal val partsReconstructor = RemotePartsReconstructor()
+    private val _hydratedParts = MutableSharedFlow<AgentDisplayEvent.Parts>(extraBufferCapacity = 32)
+    internal val hydratedParts: SharedFlow<AgentDisplayEvent.Parts> = _hydratedParts.asSharedFlow()
 
     private val boxes = ConcurrentHashMap<String, SessionBox>()
 
@@ -83,26 +66,18 @@ internal class RemoteSessionHub(
             stream.events.collect { env ->
                 when (val ev = env.event) {
                     is ServerEvent.DisplayStarted -> {
-                        val b = box(ev.sessionId)
-                        b.markStarted(ev.replyId)
-                        b.running.value = true
+                        box(ev.sessionId).running.value = true
                     }
-                    is ServerEvent.DisplayParts -> {
-                        val b = box(ev.sessionId)
-                        if (!b.isEnded(ev.replyId)) {
-                            b.running.value = true
-                        }
+                    is ServerEvent.DisplayParts, is ServerEvent.DisplayPartsDelta -> {
+                        val sid = if (ev is ServerEvent.DisplayParts) ev.sessionId else (ev as ServerEvent.DisplayPartsDelta).sessionId
+                        box(sid).running.value = true
                     }
                     is ServerEvent.DisplayEnded -> {
-                        val b = box(ev.sessionId)
-                        b.markEnded(ev.replyId)
-                        b.running.value = false
+                        box(ev.sessionId).running.value = false
                     }
                     is ServerEvent.DisplayFailed -> box(ev.sessionId).running.value = false
                     is ServerEvent.Terminal -> {
-                        val b = box(ev.sessionId)
-                        b.markEnded(ev.replyId)
-                        b.running.value = false
+                        box(ev.sessionId).running.value = false
                     }
                     is ServerEvent.LiveState -> {
                         val b = box(ev.sessionId)
@@ -166,6 +141,16 @@ internal class RemoteSessionHub(
         b.permission.value = snapshot.permission
         b.pending.value = snapshot.pending.map { it.toDomain() }
         b.todos.value = snapshot.todos
+        val liveReplyId = snapshot.liveReplyId
+        val liveReplyParts = snapshot.liveReplyParts
+        if (snapshot.running && !liveReplyId.isNullOrBlank() && liveReplyParts != null) {
+            val hydrated = partsReconstructor.hydrate(snapshot.sessionId, liveReplyId, liveReplyParts, snapshot.liveReplyRev)
+            if (hydrated != null) {
+                _hydratedParts.tryEmit(AgentDisplayEvent.Parts(snapshot.sessionId, liveReplyId, hydrated))
+            }
+        } else if (!snapshot.running) {
+            partsReconstructor.clearSession(snapshot.sessionId)
+        }
     }
 
     suspend fun refreshSnapshot(sessionId: String): Boolean {

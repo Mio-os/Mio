@@ -34,7 +34,6 @@ import com.mine.mio.core.model.RegexPlacement
 import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.MessageSource
 import com.mine.mio.core.repository.di.repositoryModule
-import com.mine.mio.feature.chat.LiveGeneration
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.displaySkinHandle
 import com.mine.mio.feature.chat.ChatUiState
@@ -198,7 +197,7 @@ class HomeReturnLayoutTest {
             assertTrue("Chat must have left composition", compose.onAllNodesWithTag("chat").fetchSemanticsNodes().isEmpty())
             if (receipt || phase == Phase.Finished) {
                 val settled = if (after) currentMessages.dropLast(1) else currentMessages
-                val live = if (after) LiveGeneration("a", session, parts = currentMessages.last().parts) else null
+                val live = if (after) currentMessages.last() else null
                 kotlinx.coroutines.runBlocking { requireNotNull(homeWindow.departure).prepareTimeline(settled, 0, markdown, live) }
             }
             val halfway = away / 2

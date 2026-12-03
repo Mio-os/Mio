@@ -5,11 +5,9 @@ import com.mine.mio.core.domain.session.AgentPresentation
 import com.mine.mio.core.domain.session.AgentTerminalEvent
 import com.mine.mio.core.domain.session.RuntimeTimelineUpdates
 import com.mine.mio.core.server.api.InvalidateScopes
+import com.mine.mio.core.server.api.PartPatchCodec
 import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.ServerEventEnvelope
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -17,19 +15,37 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
-// 服务端单一权威事件总线（按订阅者隔离的有序队列）：
+// 服务端单一权威事件总线（按订阅者隔离的有序队列 + 有界环形回放窗）：
 // - 每个 SSE 客户端独享独立有序队列，彻底消灭 SharedFlow(SUSPEND) 中「单个慢/半开移动连接拖死全服 SSE」；
-// - 队列内按 (sessionId, replyId) 在同一生命周期段内就地合并高频 DisplayParts/DisplayStats，
-//   生命周期关键事件（Started/Ended/Failed/Terminal/Invalidate/LiveState/Approvals/Permission 等）永不丢弃；
-// - 单个僵死订阅者队列超限时仅驱逐该死连接，不影响其他健康客户端。
+// - 单一 busLock 原子协调 seq、1024 槽环形回放窗与订阅者注册，Last-Event-ID 断点续传零漏帧、零重复，超窗或重启自动发 Invalidate(ALL)；
+// - 队列内按 (sessionId, replyId) 在同一生命周期段内就地合并高频 DisplayParts/DisplayPartsDelta/DisplayStats，
+//   DisplayPartsDelta 合并严格保持 baseRev -> rev 连续链，关键事件永不丢弃。
 class ServerEventBus(
     private val clock: () -> Long = System::currentTimeMillis,
+    private val replayCapacity: Int = DEFAULT_REPLAY_CAPACITY,
 ) {
     private class Subscriber {
         private val lock = Any()
         private val queue = ArrayDeque<ServerEventEnvelope>()
         private var evicted = false
         val signal = Channel<Unit>(Channel.CONFLATED)
+
+        fun seedLocked(envelopes: List<ServerEventEnvelope>) {
+            synchronized(lock) {
+                if (evicted) return
+                for (env in envelopes) {
+                    if (!coalesceTailLocked(queue, env)) {
+                        if (queue.size >= MAX_SUBSCRIBER_QUEUE) {
+                            evicted = true
+                            queue.clear()
+                            break
+                        }
+                        queue.addLast(env)
+                    }
+                }
+            }
+            if (evicted) signal.close() else if (envelopes.isNotEmpty()) signal.trySend(Unit)
+        }
 
         fun enqueue(envelope: ServerEventEnvelope) {
             var shouldClose = false
@@ -65,21 +81,37 @@ class ServerEventBus(
         }
     }
 
-    private val seq = AtomicLong(0L)
-    private val closed = AtomicBoolean(false)
-    private val subscribers = CopyOnWriteArrayList<Subscriber>()
+    private val busLock = Any()
+    private var seq = 0L
+    private var closed = false
+    private val subscribers = ArrayList<Subscriber>()
+    private val replayBuffer = ArrayDeque<ServerEventEnvelope>()
+    private val deltaTracker = ServerPartsDeltaTracker()
 
-    val events: Flow<ServerEventEnvelope> = flow {
-        if (closed.get()) return@flow
+    val events: Flow<ServerEventEnvelope> = events(afterSeq = null)
+
+    fun events(afterSeq: Long?): Flow<ServerEventEnvelope> = flow {
         val sub = Subscriber()
-        subscribers.add(sub)
+        val initialSeed: List<ServerEventEnvelope>
+        val accepted = synchronized(busLock) {
+            if (closed) {
+                initialSeed = emptyList()
+                false
+            } else {
+                initialSeed = computeReplaySeedLocked(afterSeq)
+                if (initialSeed.isNotEmpty()) sub.seedLocked(initialSeed)
+                subscribers.add(sub)
+                true
+            }
+        }
+        if (!accepted) return@flow
         try {
             while (true) {
                 while (true) {
                     val next = sub.poll() ?: break
                     emit(next)
                 }
-                if (sub.isEvicted() || closed.get()) break
+                if (sub.isEvicted() || isClosed()) break
                 val got = sub.signal.receiveCatching()
                 if (got.isClosed) {
                     while (true) {
@@ -90,19 +122,31 @@ class ServerEventBus(
                 }
             }
         } finally {
-            subscribers.remove(sub)
+            synchronized(busLock) { subscribers.remove(sub) }
             sub.close()
         }
     }
 
     fun publish(event: ServerEvent): ServerEventEnvelope {
-        val envelope = ServerEventEnvelope(
-            seq = seq.incrementAndGet(),
-            timestampMs = clock(),
-            event = event,
-        )
-        if (closed.get()) return envelope
-        for (sub in subscribers) {
+        val targets: List<Subscriber>
+        val envelope: ServerEventEnvelope
+        synchronized(busLock) {
+            val nextSeq = ++seq
+            envelope = ServerEventEnvelope(
+                seq = nextSeq,
+                timestampMs = clock(),
+                event = event,
+            )
+            if (closed) return envelope
+            if (replayCapacity > 0) {
+                replayBuffer.addLast(envelope)
+                while (replayBuffer.size > replayCapacity) {
+                    replayBuffer.removeFirst()
+                }
+            }
+            targets = ArrayList(subscribers)
+        }
+        for (sub in targets) {
             sub.enqueue(envelope)
         }
         return envelope
@@ -115,17 +159,46 @@ class ServerEventBus(
         message: com.mine.mio.core.model.ChatMessage? = null,
         versions: List<String>? = null,
     ) {
+        if (scope == InvalidateScopes.MESSAGES && !id.isNullOrBlank()) {
+            deltaTracker.clear(id, replyId)
+        }
         publish(ServerEvent.Invalidate(scope = scope, id = id, replyId = replyId, message = message, versions = versions))
     }
+
+    internal fun activePartsSnapshot(sessionId: String): ServerPartsDeltaTracker.ActiveSnapshot? =
+        deltaTracker.activeSnapshot(sessionId)
 
     fun bridgePresentation(presentation: AgentPresentation, scope: CoroutineScope): List<Job> = listOf(
         scope.launch {
             presentation.events.collect { display ->
-                publish(display.toServerEvent())
+                when (display) {
+                    is AgentDisplayEvent.Started -> {
+                        deltaTracker.onStarted(display.sessionId, display.replyId)
+                        publish(display.toServerEvent())
+                    }
+                    is AgentDisplayEvent.Parts -> {
+                        val delta = deltaTracker.encode(display.sessionId, display.replyId, display.parts)
+                        if (delta != null) {
+                            publish(delta)
+                        } else if (display.replyId.isNullOrBlank()) {
+                            publish(display.toServerEvent())
+                        }
+                    }
+                    is AgentDisplayEvent.Ended -> {
+                        deltaTracker.clear(display.sessionId, display.replyId)
+                        publish(display.toServerEvent())
+                    }
+                    is AgentDisplayEvent.Failed -> {
+                        deltaTracker.clear(display.sessionId)
+                        publish(display.toServerEvent())
+                    }
+                    else -> publish(display.toServerEvent())
+                }
             }
         },
         scope.launch {
             presentation.terminalEvents.collect { terminal ->
+                deltaTracker.clear(terminal.sessionId, terminal.replyId)
                 publish(terminal.toServerEvent())
             }
         },
@@ -145,31 +218,87 @@ class ServerEventBus(
     }
 
     fun close() {
-        if (!closed.compareAndSet(false, true)) return
-        val active = subscribers.toList()
-        subscribers.clear()
+        val active: List<Subscriber>
+        synchronized(busLock) {
+            if (closed) return
+            closed = true
+            active = ArrayList(subscribers)
+            subscribers.clear()
+            replayBuffer.clear()
+        }
+        deltaTracker.clearAll()
         active.forEach { it.close() }
+    }
+
+    private fun isClosed(): Boolean = synchronized(busLock) { closed }
+
+    // 在 busLock 内计算断点续传种子：命中回放窗则精确补发缺口；重启或超窗则下发单条 Invalidate(ALL)。
+    private fun computeReplaySeedLocked(afterSeq: Long?): List<ServerEventEnvelope> {
+        if (afterSeq == null || afterSeq <= 0L) return emptyList()
+        val currentSeq = seq
+        if (afterSeq == currentSeq) return emptyList()
+        if (afterSeq < currentSeq && replayBuffer.isNotEmpty() && afterSeq >= replayBuffer.first().seq - 1L) {
+            val missed = ArrayList<ServerEventEnvelope>()
+            for (env in replayBuffer) {
+                if (env.seq > afterSeq) missed.add(env)
+            }
+            return missed
+        }
+        return listOf(
+            ServerEventEnvelope(
+                seq = currentSeq,
+                timestampMs = clock(),
+                event = ServerEvent.Invalidate(InvalidateScopes.ALL),
+            ),
+        )
     }
 
     private companion object {
         const val MAX_SUBSCRIBER_QUEUE = 2048
+        const val DEFAULT_REPLAY_CAPACITY = 1024
 
         fun coalesceTailLocked(queue: ArrayDeque<ServerEventEnvelope>, incoming: ServerEventEnvelope): Boolean {
             val ev = incoming.event
-            if (ev !is ServerEvent.DisplayParts && ev !is ServerEvent.DisplayStats) return false
-            val sessionId = if (ev is ServerEvent.DisplayParts) ev.sessionId else (ev as ServerEvent.DisplayStats).sessionId
-            val replyId = if (ev is ServerEvent.DisplayParts) ev.replyId else (ev as ServerEvent.DisplayStats).replyId
+            if (ev !is ServerEvent.DisplayParts &&
+                ev !is ServerEvent.DisplayPartsDelta &&
+                ev !is ServerEvent.DisplayStats
+            ) {
+                return false
+            }
+            val sessionId = ev.sessionIdOrNull() ?: return false
+            val replyId = ev.replyIdOrNull()
             for (i in queue.lastIndex downTo 0) {
                 val existing = queue[i].event
                 if (existing.sessionIdOrNull() != sessionId) continue
                 if (existing.isLifecycleBarrier()) return false
-                if (ev is ServerEvent.DisplayParts && existing is ServerEvent.DisplayParts && existing.replyId == replyId) {
-                    queue[i] = incoming
-                    return true
-                }
-                if (ev is ServerEvent.DisplayStats && existing is ServerEvent.DisplayStats && existing.replyId == replyId) {
-                    queue[i] = incoming
-                    return true
+                when {
+                    ev is ServerEvent.DisplayPartsDelta &&
+                        existing is ServerEvent.DisplayPartsDelta &&
+                        existing.replyId == replyId &&
+                        existing.rev == ev.baseRev -> {
+                        queue[i] = incoming.copy(
+                            event = ServerEvent.DisplayPartsDelta(
+                                sessionId = sessionId,
+                                replyId = replyId,
+                                baseRev = existing.baseRev,
+                                rev = ev.rev,
+                                ops = PartPatchCodec.merge(existing.ops, ev.ops),
+                            ),
+                        )
+                        return true
+                    }
+                    ev is ServerEvent.DisplayParts &&
+                        existing is ServerEvent.DisplayParts &&
+                        existing.replyId == replyId -> {
+                        queue[i] = incoming
+                        return true
+                    }
+                    ev is ServerEvent.DisplayStats &&
+                        existing is ServerEvent.DisplayStats &&
+                        existing.replyId == replyId -> {
+                        queue[i] = incoming
+                        return true
+                    }
                 }
             }
             return false
@@ -182,11 +311,19 @@ private fun ServerEvent.sessionIdOrNull(): String? = when (this) {
     is ServerEvent.DisplayEnded -> sessionId
     is ServerEvent.DisplayFailed -> sessionId
     is ServerEvent.DisplayParts -> sessionId
+    is ServerEvent.DisplayPartsDelta -> sessionId
     is ServerEvent.DisplayStats -> sessionId
     is ServerEvent.Terminal -> sessionId
     is ServerEvent.LiveState -> sessionId
     is ServerEvent.HookExecuted -> sessionId
     is ServerEvent.Invalidate -> id
+    else -> null
+}
+
+private fun ServerEvent.replyIdOrNull(): String? = when (this) {
+    is ServerEvent.DisplayParts -> replyId
+    is ServerEvent.DisplayPartsDelta -> replyId
+    is ServerEvent.DisplayStats -> replyId
     else -> null
 }
 

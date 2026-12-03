@@ -178,15 +178,13 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── src/main/
 │   │       ├── java/com/mine/mio/feature/chat/
 │   │       │   ├── ChatUiState.kt · 聊天状态、实时回复身份、双向分页进度与启动恢复会话槽。
-│   │       │   ├── ChatUiStateProjection.kt · 按当前会话合并历史消息、在飞回复与内核轮状态。历史和回复均未变化时复用已投影的消息列表。
+│   │       │   ├── ChatTimelineStore.kt · 单源消息时间线 Store（主线程单写入器：统一管理 `messages`/版本/分页与 `PendingSend`/`PendingRegenerate`/`ActiveReply`/`ObservedTurn`，原子落定 `ChatUiState`，零四流 `combine` 与发送假占位）。
 │   │       │   ├── ChatViewModel.kt · 聊天页门面（薄壳）：按 nav entry 创建随页面销毁，只转发不起协程不持生成态——构造器 internal 收 ChatGenerationHost（进程级单例），转发 uiState/errorEvents/noticeEvents/sessionScrolls + notifier（只维护在屏态）+ 16 个入口（发送/重生成/滑版本/删/编辑/loadOlder/思考档/压缩/会话选建新/取消等）；生成态与编排全在宿主 ⇒ 换页不断生成、VM 重建读同一 StateFlow 气泡不丢；**onA2uiAction（M2）：A2UI 卡片按钮回传 → programmaticTurns.submit(EXTERNAL)（生成中内核排队；空会话静默返回）**
 │   │       │   ├── ChatWiring.kt · 聊天页面呈现生命周期与通知处理。
-│   │       │   ├── ChatGenerationHost.kt · 主聊天或子代理页面的状态合成、流式投影和通知适配。
+│   │       │   ├── ChatGenerationHost.kt · 主聊天或子代理页面的单源 Store 装配、事件投影与通知适配。
 │   │       │   ├── ChatGenerationHostActions.kt · 用户动作到领域命令和视图投影的转发。
 │   │       │   ├── ChatSteerController.kt · 会话待发的草稿快照、接纳确认、上提、编辑与撤回。
-│   │       │   ├── ChatLiveGeneration.kt · 在飞生成**表现层注册项** + 叠加（internal 纯函数，JVM 可测；#64 P6 后只剩表现职责）：LiveGeneration（replyId/sessionId/replacedId/swipeGroupId/parts〔事件累积+#10 合并窗〕/assistantId/**modelId〔2026-11-14：本轮实际模型库主键，登记时写一次；消息头按条显模型图标靠它，中途切模型不回溯〕**/**usage+stats〔流式期实时统计 2026-11-11：req 数/token 估算/活体耗时，首个请求发出即有；null = 统计未到占位撑着〕**——**轮相位三旗〔awaitingFirstToken/awaitingRound/flowNode〕已上提内核 KernelLive**，本类不再是状态真相源）+ withLive 幂等叠加三分支（含 replyId 替该条/replacedId 原位替/否则追加；**空占位**——新轮从 register 起叠加空 parts 占位、首 delta 原地长出〔§3.9 首现语义〕；重生成等待期豁免；**modelId 随气泡叠加**——否则流式期先回落当前模型、落库瞬间跳变；usage/stats 随气泡叠加）+ liveFor/isGeneratingFor 按会话判；**门卫边界知情项**：isGenerating 守 UI 发送意图（③ 登记→submit 间最长 60s 压缩窗，内核尚不知情），与 kernel.observe 的 run 真相是两段生命周期
-│   │       │   ├── ChatTimelineWriter.kt · 流式内容和统计的帧合并、提交后的在飞状态交接。
-│   │       │   ├── StreamFrameCoalescer.kt · 流式增量落屏合并窗口（internal）：**双槽帧（2026-11-11）**——窗口内同 key 多次 delta 只留最后一份 parts、实时统计（usage/stats）各写各的槽共一个窗口（统计跳动与内容渲染同节奏，不多付一次重组）、到期尾随补发一次 ⇒ 下游链（withLive 叠加/气泡重组/换肤变换/Markdown 重解析）每帧至多一遍；**补发后帧留在 pending**（只来统计没来内容的窗口带最后已知 parts 落屏——摘掉会让统计帧清空内容槽把气泡闪没）；parts 是全量快照，合并只改「何时写」不改「写什么」，不丢字；⚠ 只在主线程用（HashMap 不加锁）；STREAM_COALESCE_MS = 16L；承重论证详版在类 KDoc
+│   │       │   ├── StreamFrameCoalescer.kt · 流式增量落屏合并窗口（16ms 节流 + 双槽 parts/stats + 收尾 `flushNow`）。
 │   │       │   ├── ChatMessageOps.kt · 处理消息编辑、删除、版本切换及模型选择。模型写入按点击时的会话或助手定位。
 │   │       │   ├── ChatModelThinkingOps.kt · 聊天面板思考档位写口（internal）：读 `selection.currentModelId` → 模型 → provider type，基座 = `model.thinking ?: type.defaultThinking()`；改 selectedIndex 后 `modelRepo.upsert`，等于协议默认归一 null；纯函数 `nextThinkingSelection` 供 JVM 单测；不碰会话/助手
 │   │       │   ├── SessionCache.kt · 会话驻留窗口、版本图与两侧页界。已看过的区域在重载时延续。
@@ -459,7 +457,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── SessionConfigRouteTest.kt · 子会话配置路由序列化。
 │   │   │       ├── ChatSendLifecycleTest.kt · 发送被拒的原会话草稿恢复，以及重生成的重复提交、失败与取消回归。
 │   │   │       ├── ChatSteerControllerTest.kt · 待发接纳期间的重复点击、草稿编辑和会话切换回归。
-│   │   │       ├── ChatUiStateProjectionTest.kt · 切换会话时的在飞回复、生成指示与新会话收养回归。
+│   │   │       ├── ChatTimelineStoreTest.kt · 单源 Store 切会话隔离、零假占位发送与原子原位升格、重生成首字替换、多段 runId 绑定与虚拟开场白单测。
 │   │   │       ├── FinalPartsTest.kt          · 收尾归一单测（6 例）：全空·纯空白返回空列表（不再落「（空回复）」兜底）/ 正常正文原样保留 / 思考段未结束补结束时间 / 工具执行中态去除 / **markInterruptedTools 执行中行写标记且已完成行不动（B1，2026-11-14）** / **标记后接 finalParts 不再产出空结果工具行（B1）**
 │   │   │       ├── ToolSelectionTest.kt · 生成配置解析单测（#67 终版 7 例）：本地组勾选解析四态（快照优先 / scope 优先 / 回退助手 / 空快照显式全关）+ 模型解析三态
 │   │   │       ├── AdjacentSessionPagesTest.kt · 验证方向优先、每侧复用同一个请求和切会话取消。
@@ -467,7 +465,7 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       ├── AppendToolImagesTest.kt   · 工具回媒体追加单测（2 例，2026-10-18 图片生成 D6）：带图按序追加 Image part 落工具行后 / 空列表零变化（普通工具结果现行为不动）
 │   │   │       ├── LruMapTest.kt              · LRU 单测（4 例）：满容淘汰最久未用 / get 触碰刷新热度免于淘汰 / 重写已有键不增容量并刷新热度 / 容量 1 只留最近写入
 │   │   │       ├── StreamFrameCoalescerTest.kt · 上屏合并窗口与收尾 `flushNow` 单测。
-│   │   │       ├── Stage1And2LifecycleTest.kt · `MessagePhase` 四态解析与硬退出、`ChatTimelineWriter` 尾帧刷新/多段清旧/墓碑防复活、`KernelEventProjection` 异常隔离及 `HistoryBodyRows` `wasLive` 保护单测。
+│   │   │       ├── Stage1And2LifecycleTest.kt · `MessagePhase` 三态解析与 `BubbleDrainTracker` 排空、`ChatTimelineStore` 尾帧刷新/多段清旧/防复活、`KernelEventProjection` 异常隔离及 `HistoryBodyRows` `wasLive` 保护单测。
 │   │   │       ├── message/SavedScrollRegistryTest.kt · 滚动位置寄存策略单测（8 例，纯 JVM 前提 = 磁盘口 lambda 注入）：构造期读上回位置入内存表 / 仅当前会话落盘且内存表全量 / 连写去抖只落最后一份 / 切走即取消在飞写 / 新聊空位不落盘但内存表留存 / 等价重写不重开去抖窗口 / 锚 id 解析时间线下标 / 哨兵与失效锚解析为 null；⚠ 去抖走真实时钟（注入 30ms、等待 5× 裕量）——策略类不值当引 coroutines-test，断言只判写没写
 │   │   │       ├── message/TopStageAnchorTest.kt · 末行 `minHeight` 恒定与溢出保留、超长用户消息截顶、键盘收起回顶纠偏、键盘弹出瞬态保护、手动滑离解钉与 2×2 滚动矩阵单测
 │   │   │       ├── message/PinUserMessageLayoutTest.kt · 端到端真实 LazyColumn 布局回归：多屏历史下发送置顶、思考展开再收起防塌底、键盘收起贴齐首屏顶线、键盘弹出保钉、满屏交棒自动跟随与关跟随止步
@@ -2989,22 +2987,25 @@ Mio/  (D:\Mine\MineChat)
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/mio/core/server/api/
 │   │   │   ├── ServerProtocol.kt   · 协议版本头、能力常量、`ApiError`、`HealthResponse`、`ServerInfoResponse` 与共享 Json。
-│   │   │   ├── ServerEvents.kt     · SSE 统一事件信封 `ServerEventEnvelope` 与多态 `ServerEvent`。
-│   │   │   ├── CoreDtos.kt         · 聊天/会话/消息/运行时/审批/提问/选中指针 DTO。
+│   │   │   ├── ServerEvents.kt     · SSE 统一事件信封 `ServerEventEnvelope`、多态 `ServerEvent`（含 `DisplayPartsDelta`、`Heartbeat.resumed`）与增量 `PartPatch`。
+│   │   │   ├── PartPatchCodec.kt   · 流式分片差量编码（`compute`）、O(1) 重建（`apply`）与背压队列合并（`merge`）纯函数。
+│   │   │   ├── CoreDtos.kt         · 聊天/会话/消息/运行时/审批/提问/选中指针 DTO（含 `SessionSnapshotDto.liveReply*` 水合基线）。
 │   │   │   ├── AssetDtos.kt        · 工作区/知识库/记忆/技能/工具/媒体上传与签名 URL DTO。
 │   │   │   ├── PlatformDtos.kt     · P2 远端模型目录/连接测试/Linux 容器/备份头/孤儿清理/工具写配置/WebSearch/会话日志/插件管理 DTO。
 │   │   │   ├── MediaGenDtos.kt     · P3 语音配置/ASR/TTS/Gemini 音色与生图/视频/ComfyUI 创作库 DTO。
 │   │   │   ├── RuntimeSyncDtos.kt  · 后台任务、活跃自动化、用户资料、工具目录、Vercel 测试、工作区检查与 MCP 运行时/OAuth DTO。
 │   │   │   └── ServerNodeProfile.kt · 客户端保存的服务器节点档案模型。
 │   │   └── src/test/java/com/mine/mio/core/server/api/
+│   │       ├── PartPatchCodecTest.kt · 差量编码、重建、合并等价性与多工具长回复 >95% 带宽缩减单测。
 │   │       └── ServerProtocolTest.kt · 事件信封多态编解码与节点 URL 归一化单测。
 │   ├── server/                     · 公共无头 HTTP/SSE 服务模块（纯 JVM · Ktor Server CIO，仅依赖 server-api/domain/model）
 │   │   ├── build.gradle.kts        · [构建配置·不展开]
 │   │   ├── src/main/java/com/mine/mio/core/server/
 │   │   │   ├── ServerConfig.kt     · 监听地址/端口/Token/节点信息与非回环无 Token fail-closed 校验。
 │   │   │   ├── ServerAuth.kt       · 常量时间 Bearer Token 校验、HMAC-SHA256 短效签名媒体 URL 与鉴权插件。
-│   │   │   ├── ServerEventBus.kt   · 单调序号事件总线与 `AgentPresentation` 事件桥接。
-│   │   │   ├── SessionLiveBridge.kt · 单 SSE 会话实况桥：按需监听目标会话的运行态/审批/提问/权限/待发队列/待办并合流推送至 `ServerEventBus`，提供 `SessionSnapshotDto` 原子快照。
+│   │   │   ├── ServerPartsDeltaTracker.kt · 服务端按会话在飞回复差量编码器与 `SessionSnapshotDto` 活跃分片取数器。
+│   │   │   ├── ServerEventBus.kt   · 单调序号事件总线、1024 槽原子环形回放窗（`Last-Event-ID` 断点续传）、连续 Delta 队列合并与事件桥接。
+│   │   │   ├── SessionLiveBridge.kt · 单 SSE 会话实况桥：按需监听目标会话的运行态/审批/提问/权限/待发队列/待办并合流推送至 `ServerEventBus`，提供含活跃分片水合基线的 `SessionSnapshotDto` 原子快照。
 │   │   │   ├── ServerRouteContributor.kt · 可插拔扩展路由接口（预留第 5 步 A2A 协议挂载点）。
 │   │   │   ├── MioServerServices.kt · 面向 `core:domain` 端口的服务汇聚容器（含 `SessionPermissions` 与 `SessionTodoSource`）。
 │   │   │   ├── MioServerApp.kt     · Ktor `installMioServer` 与 `MioHttpServer` 启停封装。
@@ -3025,13 +3026,15 @@ Mio/  (D:\Mine\MineChat)
 │   │   │       └── VoiceAndCreationRoutes.kt · 语音配置/ASR/TTS（含 PCM 流式）/Gemini 音色库与生图/视频/ComfyUI 创作库全套路由。
 │   │   └── src/test/java/com/mine/mio/core/server/
 │   │       ├── CoreServerTest.kt   · 非回环 fail-closed、401 阻断写入、真实 HTTP/SSE CRUD 与审批/取消单测。
-│   │       └── ServerEventBusOrderingTest.kt · 单一有序事件流溢出保序不丢终态与 `RuntimeTimeline` 桥接单测。
+│   │       ├── ServerEventBusOrderingTest.kt · 单一有序事件流溢出保序不丢终态与 `RuntimeTimeline` 桥接单测。
+│   │       └── ServerEventBusReplayTest.kt · `Last-Event-ID` 精准回放、超窗/重启 `Invalidate(ALL)` 与连续 Delta 背压合并单测。
 │   └── remote/                     · 远端 `core:domain` 实现与热切换器（纯 JVM · OkHttp + 单连接 SSE）
 │       ├── build.gradle.kts        · [构建配置·不展开]
 │       ├── src/main/java/com/mine/mio/core/remote/
 │       │   ├── RemoteHttpClient.kt · OkHttp 类型安全 JSON/字节客户端（SSE 45s 读超时防半开假死）、协议版本校验与统一异常映射。
-│       │   ├── ServerEventStream.kt · 唯一权威 `/events` 指数退避重连 SSE 事件总线。
-│       │   ├── RemoteSessionHub.kt · 按会话分箱的强类型 `StateFlow` 投影中心（`watch/unwatch` 引用计数、快照冷启动与断线重连全量对账，消除 `replay=4` 挤掉审批事件）。
+│       │   ├── RemotePartsReconstructor.kt · 客户端 `DisplayPartsDelta` O(1) 重建、`rev` 连续校验、快照水合与旧版 `DisplayParts` 兼容。
+│       │   ├── ServerEventStream.kt · 唯一权威 `/events` 指数退避重连 SSE 事件总线（带 `Last-Event-ID` 断点续传、`Heartbeat.resumed` 协商与连续 Delta 合并）。
+│       │   ├── RemoteSessionHub.kt · 按会话分箱的强类型 `StateFlow` 投影中心（`watch/unwatch` 引用计数、快照冷启动水合与断线对账）。
 │       │   ├── RemoteCoreRepositories.kt · 远端 Provider/Model/Assistant/Session/Message/Config/Selection/Fork 实现。
 │       │   ├── RemoteRuntimeFacades.kt · 远端 Send/Lifecycle/Commands（含真实待发队列）/Queries/Presentation/Interactions/SessionPermissions/SessionTodoSource 实现。
 │       │   ├── RemoteAssetRepositories.kt · 远端 WorkEnv（含二进制 `/files/raw` 与窗口读）/Preset/WorldBook/Regex/Skill/MCP/Flow/Automation/Stats 实现。
@@ -3050,6 +3053,7 @@ Mio/  (D:\Mine\MineChat)
 │       └── src/test/java/com/mine/mio/core/remote/
 │           ├── BackendRouterLoopbackServerTest.kt · `SERVER` 模式回环路由端到端单测（验证 `primeLoopbackServer` / `connectLoopbackServer` / `switchToLocal` 全程不触碰 `localClientLazy`）。
 │           ├── SwitchableMioClientTest.kt · 单总插座动态代理、异常解包、默认方法、零协程域 `StateFlow`/`SharedFlow`、一次性流不重订与零触发 `localClientLazy` 单测。
+│           ├── RemoteDeltaResumeTest.kt · 客户端差量重建、重复/跳号自愈、快照水合与 `Last-Event-ID` 续传/老服降级单测。
 │           └── RemoteClientUnitTest.kt · 节点存储与协议版本不兼容拦截单测。
 ├── client/                         · ⑤ 领地 2：跨 feature 共享 UI 与端侧表现层（10 模块，Server 绝对禁止依赖）
 │   ├── comfyeditor/ · 图片和视频共用的 Compose 画布、参数与测试表单

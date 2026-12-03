@@ -30,8 +30,7 @@ class ChatSendLifecycleTest {
         val photo = ChatMessagePart.Image("file:///a.png")
         val draft = ChatUiState(sessionId = "A", draft = "draft A", attachments = listOf(photo))
         val state = MutableStateFlow(draft)
-        val live = MutableStateFlow<Map<String, LiveGeneration>>(emptyMap())
-        val writer = ChatTimelineWriter(live) { it() }
+        val timelineStore = ChatTimelineStore(state) { it() }
         val accepted = CompletableDeferred<SendChatResult>()
         val regenerate = CompletableDeferred<String?>()
         var regenCalls = 0
@@ -58,16 +57,16 @@ class ChatSendLifecycleTest {
         private val skins = DisplaySkinSnapshotStore(context.cacheDir.resolve("skins"), scope)
         private val rich = RichContentPreheat(settings, RichContentHost(context))
         private val finalMarkdown = FinalMarkdownCache(FinalMarkdownDiskStore(context.cacheDir.resolve("markdown")))
-        private val greetings = ChatGreetingSeeder(state, selection, GreetingSeeder(settings, messages), assistant,
+        private val greetings = ChatGreetingSeeder(timelineStore, selection, GreetingSeeder(settings, messages), assistant,
             unused<ModelRepository>(), settings, finalMarkdown, rich, skins)
-        val sessions = ChatSessionManager(state, selection, assistant, sessionsRepo, messages, greetings,
+        val sessions = ChatSessionManager(timelineStore, selection, assistant, sessionsRepo, messages, greetings,
             SavedScrollRegistry({ null }, { _, _ -> }, scope), skins,
             finalMarkdown, rich, scope, send)
         private val steer = ChatSteerController(state, commands, scope, sessions.sessionDrafts) { error(it) }
-        val sender = ChatSendCoordinator(scope, state, selection, sessions, greetings, writer, send, errors,
-            steer, writer::isGenerating, { false })
-        val regenerator = ChatRegenerator(scope, state, selection, greetings, writer,
-            { writer.isGenerating(it) || commands.busy(it) }, commands::regenerate, { errors.tryEmit(it) })
+        val sender = ChatSendCoordinator(scope, timelineStore.uiState, selection, sessions, greetings, timelineStore, send, errors,
+            steer, timelineStore::isGenerating, { false })
+        val regenerator = ChatRegenerator(scope, timelineStore.uiState, selection, greetings, timelineStore,
+            { timelineStore.isGenerating(it) || commands.busy(it) }, commands::regenerate, { errors.tryEmit(it) })
     }
 
     @Test fun rejectedSendAfterSwitchRestoresOnlyItsSavedText() = runTest {
@@ -75,7 +74,7 @@ class ChatSendLifecycleTest {
             val f = Fixture(backgroundScope)
             f.sender.send()
             testScheduler.runCurrent()
-            assertTrue(f.writer.isGenerating("A"))
+            assertTrue(f.timelineStore.isGenerating("A"))
             if (saved != null) f.sessions.sessionDrafts["A"] = saved
             val other = ChatUiState(sessionId = "B", attachments = listOf(ChatMessagePart.Image("file:///b.png")))
             f.state.value = other
@@ -85,16 +84,19 @@ class ChatSendLifecycleTest {
             assertEquals(other, f.state.value)
             assertEquals(if (saved == "") f.draft.draft else saved, f.sessions.sessionDrafts["A"])
             assertEquals(listOf("offline"), f.errors.replayCache)
-            assertFalse(f.writer.isGenerating("A"))
+            assertFalse(f.timelineStore.isGenerating("A"))
         }
     }
 
     @Test fun rejectedSendInCurrentSessionPreservesNewDraftAndBothAttachments() = runTest {
         val f = Fixture(backgroundScope)
         f.sender.send()
-        val projected = f.state.value.messages.withLive(f.writer.liveFor("A"))
-        assertEquals(projected.first().id, f.state.value.sentMessageId)
-        assertEquals(ChatRole.Assistant, projected.last().role)
+        // 单源 Store：发送瞬间只追用户行 + awaitingFirstToken=true，不再塞空壳假助手气泡
+        assertEquals(1, f.state.value.messages.size)
+        assertEquals(f.state.value.messages.first().id, f.state.value.sentMessageId)
+        assertEquals(ChatRole.User, f.state.value.messages.first().role)
+        assertTrue(f.state.value.generating)
+        assertTrue(f.state.value.awaitingFirstToken)
         val newPhoto = ChatMessagePart.Image("file:///later.png")
         f.state.value = f.state.value.copy(draft = "next", attachments = listOf(newPhoto))
         f.accepted.complete(SendChatResult.Rejected("offline"))
@@ -104,33 +106,33 @@ class ChatSendLifecycleTest {
 
     @Test fun repeatedRegenerationWhileCommandAwaitsAcceptanceUsesOneRegistration() = runTest {
         val f = Fixture(backgroundScope)
-        f.state.value = f.draft.copy(messages = listOf(ChatMessage("m", ChatRole.Assistant, emptyList())))
+        f.timelineStore.applyWindow("A", SessionCache(listOf(ChatMessage("m", ChatRole.Assistant, emptyList())), emptyMap()))
         repeat(2) { f.regenerator.regenerate("m") }
         testScheduler.runCurrent()
         assertEquals(1, f.regenCalls)
-        assertEquals(1, f.live.value.size)
+        assertTrue(f.timelineStore.isGenerating("A"))
         f.regenerate.complete(null)
         testScheduler.runCurrent()
-        assertFalse(f.writer.isGenerating("A"))
+        assertFalse(f.timelineStore.isGenerating("A"))
     }
 
     @Test fun failedRegenerationReleasesRegistrationAndReportsTheFailure() = runTest {
         val f = Fixture(backgroundScope)
-        f.state.value = f.draft.copy(messages = listOf(ChatMessage("m", ChatRole.Assistant, emptyList())))
+        f.timelineStore.applyWindow("A", SessionCache(listOf(ChatMessage("m", ChatRole.Assistant, emptyList())), emptyMap()))
         f.regenerator.regenerate("m")
         f.regenerate.completeExceptionally(IllegalStateException("unavailable"))
         testScheduler.runCurrent()
-        assertFalse(f.writer.isGenerating("A"))
+        assertFalse(f.timelineStore.isGenerating("A"))
         assertEquals(listOf("unavailable"), f.errors.replayCache)
     }
 
     @Test fun cancelledRegenerationReleasesItsRegistrationSilently() = runTest {
         val f = Fixture(backgroundScope)
-        f.state.value = f.draft.copy(messages = listOf(ChatMessage("m", ChatRole.Assistant, emptyList())))
+        f.timelineStore.applyWindow("A", SessionCache(listOf(ChatMessage("m", ChatRole.Assistant, emptyList())), emptyMap()))
         f.regenerator.regenerate("m")
         f.regenerate.cancel()
         testScheduler.runCurrent()
-        assertFalse(f.writer.isGenerating("A"))
+        assertFalse(f.timelineStore.isGenerating("A"))
         assertTrue(f.errors.replayCache.isEmpty())
     }
 

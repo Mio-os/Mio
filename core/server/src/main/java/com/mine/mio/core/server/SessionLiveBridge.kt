@@ -191,6 +191,7 @@ internal class SessionLiveBridge(
                 src.list(sessionId).first()
             }.getOrDefault(emptyList())
         }.orEmpty()
+        val activeParts = eventBus.activePartsSnapshot(sessionId)
         return SessionSnapshotDto(
             sessionId = sessionId,
             running = running,
@@ -201,6 +202,9 @@ internal class SessionLiveBridge(
             permission = permission,
             pending = pending,
             todos = todos,
+            liveReplyId = activeParts?.replyId,
+            liveReplyParts = activeParts?.parts,
+            liveReplyRev = activeParts?.rev ?: 0L,
         )
     }
 

@@ -83,39 +83,35 @@ class Stage1And2LifecycleTest {
     }
 
     @Test
-    fun `ChatTimelineWriter 收尾前 flush 保留尾帧、多段换棒清旧段、墓碑防复活、clearSession 解锁会话`() {
-        val live = MutableStateFlow<Map<String, LiveGeneration>>(emptyMap())
+    fun `ChatTimelineStore 收尾前 flush 保留尾帧、多段换棒清旧段、墓碑防复活、clearSessionLive 解锁会话`() {
         val scheduled = mutableListOf<() -> Unit>()
-        val writer = ChatTimelineWriter(live) { scheduled += it }
+        val store = ChatTimelineStore(MutableStateFlow(ChatUiState(sessionId = "s1"))) { scheduled += it }
 
-        writer.register(LiveGeneration(replyId = "seg1", sessionId = "s1", createdAt = 1234L))
-        writer.updateParts("seg1", listOf(ChatMessagePart.Text("尾巴最后三个字")))
-        assertTrue(writer.live("seg1")!!.parts.isEmpty(), "窗口尚未到期不应先落屏")
+        store.onReplyStarted("s1", "seg1")
+        store.submitParts("s1", "seg1", listOf(ChatMessagePart.Text("尾巴最后三个字")))
+        assertNull(store.activeReplyMessage("s1"), "窗口尚未到期不应先落屏")
 
         // A12: 收尾前强制刷出未落屏尾帧
-        writer.flush("seg1")
+        store.flush("seg1")
         assertEquals(
             "尾巴最后三个字",
-            (writer.live("seg1")!!.parts.single() as ChatMessagePart.Text).content,
+            (store.activeReplyMessage("s1")!!.parts.single() as ChatMessagePart.Text).content,
         )
-        assertTrue(writer.live("seg1")!!.createdAt == 1234L)
 
-        // C3: 同会话开启新段 seg2 自动摘除旧段 seg1 并写入墓碑
-        writer.register(LiveGeneration(replyId = "seg2", sessionId = "s1"))
-        assertNull(writer.live("seg1"))
-        assertTrue(writer.isFinished("seg1"))
-        assertTrue(writer.isGenerating("s1"))
+        // C3: 同会话开启新段 seg2 自动摘除旧段 seg1 并标记已终结
+        store.onReplyStarted("s1", "seg2")
+        assertTrue(store.isReplySettled("s1", "seg1"))
+        assertTrue(store.isGenerating("s1"))
 
-        // C2: 重连对账发现服务端已空闲，clearSession 清空该会话全部残留并解锁
-        writer.clearSession("s1")
-        assertFalse(writer.isGenerating("s1"))
-        assertTrue(writer.isFinished("seg2"))
+        // C2: 重连对账发现服务端已空闲，clearSessionLive 清空该会话全部残留并解锁
+        store.clearSessionLive("s1")
+        assertFalse(store.isGenerating("s1"))
+        assertTrue(store.isReplySettled("s1", "seg2"))
     }
 
     @Test
     fun `KernelEventProjection 迟到 Parts 不复活已终结气泡且异常不杀事件流`() = runTest(UnconfinedTestDispatcher()) {
-        val live = MutableStateFlow<Map<String, LiveGeneration>>(emptyMap())
-        val writer = ChatTimelineWriter(live) { /* 故意滞留窗口 */ }
+        val store = ChatTimelineStore(MutableStateFlow(ChatUiState(sessionId = "s1"))) { /* 故意滞留窗口 */ }
         val events = MutableSharedFlow<AgentDisplayEvent>(extraBufferCapacity = 16)
         val errors = MutableSharedFlow<String>(extraBufferCapacity = 8)
         val presentation = object : AgentPresentation {
@@ -128,32 +124,32 @@ class Stage1And2LifecycleTest {
         val endedCalls = mutableListOf<Pair<String, String?>>()
         var failOnce = true
 
-        KernelEventProjection(presentation, writer, errors, backgroundScope) { sid, rid ->
+        KernelEventProjection(presentation, store, errors, backgroundScope) { sid, rid ->
             endedCalls += sid to rid
             if (failOnce) {
                 failOnce = false
                 error("模拟网络抖动")
             }
-            rid?.let(writer::remove)
+            store.finishReply(sid, rid)
         }
 
         // 1. 正常开始 + 写入滞留帧 + Ended 回调抛异常（验证 flush 生效且异常被隔离不杀死 collector）
         events.tryEmit(AgentDisplayEvent.Started("s1", "r1"))
         events.tryEmit(AgentDisplayEvent.Parts("s1", "r1", listOf(ChatMessagePart.Text("尾字"))))
         events.tryEmit(AgentDisplayEvent.Ended("s1", "r1"))
-        assertEquals("尾字", (writer.live("r1")!!.parts.single() as ChatMessagePart.Text).content)
+        assertEquals("尾字", (store.activeReplyMessage("s1")!!.parts.single() as ChatMessagePart.Text).content)
         assertEquals(listOf("s1" to "r1"), endedCalls)
 
-        // 2. 主动 remove 后，迟到 Parts 绝不复活 r1 幽灵（C10）
-        writer.remove("r1")
+        // 2. 主动 finishReply 后，迟到 Parts 绝不复活 r1 幽灵（C10）
+        store.finishReply("s1", "r1")
         events.tryEmit(AgentDisplayEvent.Parts("s1", "r1", listOf(ChatMessagePart.Text("幽灵"))))
-        assertNull(writer.live("r1"))
+        assertNull(store.activeReplyMessage("s1"))
 
         // 3. collector 在经历上一次异常后仍然存活，能正常处理下一轮 r2（C11）
         events.tryEmit(AgentDisplayEvent.Started("s1", "r2"))
         events.tryEmit(AgentDisplayEvent.Ended("s1", "r2"))
         assertEquals(listOf("s1" to "r1", "s1" to "r2"), endedCalls)
-        assertNull(writer.live("r2"))
+        assertNull(store.activeReplyMessage("s1"))
     }
 
     @Test

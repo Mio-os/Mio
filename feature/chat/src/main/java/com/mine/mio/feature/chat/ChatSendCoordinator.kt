@@ -11,17 +11,16 @@ import com.mine.mio.core.model.ChatRole
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 internal class ChatSendCoordinator(
     private val scope: CoroutineScope,
-    private val uiState: MutableStateFlow<ChatUiState>,
+    private val uiState: StateFlow<ChatUiState>,
     private val selection: ChatSelection,
     private val sessions: ChatSessionManager,
     private val greetings: ChatGreetingSeeder,
-    private val writer: ChatTimelineWriter,
+    private val store: ChatTimelineStore,
     private val commands: SessionSendCommands,
     private val errors: MutableSharedFlow<String>,
     private val steer: ChatSteerController,
@@ -49,15 +48,11 @@ internal class ChatSendCoordinator(
             parts, sessions.nextId(), greetings.previewForSend(assistantId))
         val modelId = request.newChat.modelId.ifBlank { null }
         val now = System.currentTimeMillis()
-        writer.register(LiveGeneration(request.requestId, sid, assistantId = assistantId, modelId = modelId, createdAt = now))
         val message = ChatMessage(request.messageId, ChatRole.User, parts, slotId = request.messageId, createdAt = now)
         sessions.cancelPage()
         if (!sid.isNullOrBlank()) sessions.sessionDrafts.remove(sid)
-        uiState.update {
-            it.copy(draft = "", attachments = emptyList(),
-                sentMessageId = message.id,
-                messages = if (it.newerCount == 0) it.messages + message else it.messages)
-        }
+        // 只追用户行 + 置独立 PendingSend 回合态，不往消息表塞空壳假助手气泡。
+        store.beginSend(sid, PendingSend(request.requestId, message, assistantId, modelId, now))
         scope.launch {
             val result = try {
                 commands.send(request)
@@ -76,25 +71,20 @@ internal class ChatSendCoordinator(
                         selection.selectSession(result.sessionId)
                     }
                     if (result.queued) {
-                        writer.remove(request.requestId)
-                        uiState.update {
-                            it.copy(messages = it.messages.filterNot { item -> item.id == message.id },
-                                sentMessageId = it.sentMessageId.takeUnless { id -> id == message.id })
-                        }
-                    } else writer.attachSession(request.requestId, result.sessionId)
+                        store.rollbackSend(result.sessionId, request.requestId)
+                    }
                     if (state.newerCount > 0) sessions.jumpToLatest(result.sessionId)
                 }
                 is SendChatResult.Rejected -> {
-                    writer.remove(request.requestId)
-                    if (uiState.value.sessionId == sid && (sid != null || selection.currentAssistantId.value == assistantId)) {
-                        uiState.update {
-                            it.copy(messages = it.messages.filterNot { item -> item.id == request.messageId },
-                                sentMessageId = it.sentMessageId.takeUnless { id -> id == message.id },
-                                draft = it.draft.ifBlank { state.draft },
-                                attachments = state.attachments + it.attachments)
+                    val sameActive = uiState.value.sessionId == sid &&
+                        (sid != null || selection.currentAssistantId.value == assistantId)
+                    if (sameActive) {
+                        store.rollbackSend(sid, request.requestId, restoreDraft = state.draft, restoreAttachments = state.attachments)
+                    } else {
+                        store.rollbackSend(sid, request.requestId)
+                        if (sid != null && sessions.sessionDrafts[sid]?.isBlank() == true) {
+                            sessions.sessionDrafts.set(sid, state.draft)
                         }
-                    } else if (sid != null && sessions.sessionDrafts[sid]?.isBlank() == true) {
-                        sessions.sessionDrafts.set(sid, state.draft)
                     }
                     errors.tryEmit(result.message)
                 }

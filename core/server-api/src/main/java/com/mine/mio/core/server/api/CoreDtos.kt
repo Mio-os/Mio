@@ -251,4 +251,8 @@ data class SessionSnapshotDto(
     val permission: SessionPermissionState = SessionPermissionState(),
     val pending: List<PendingMessageDto> = emptyList(),
     val todos: List<TodoItem> = emptyList(),
+    // 中途接入或断线超窗降级时随快照带出当前在飞回复分片与 rev 基线，客户端立即可续接 DisplayPartsDelta。
+    val liveReplyId: String? = null,
+    val liveReplyParts: List<ChatMessagePart>? = null,
+    val liveReplyRev: Long = 0L,
 )

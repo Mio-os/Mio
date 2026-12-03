@@ -2,11 +2,13 @@ package com.mine.mio.core.remote
 
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.server.api.InvalidateScopes
+import com.mine.mio.core.server.api.PartPatchCodec
 import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.ServerEventEnvelope
 import com.mine.mio.core.server.api.ServerProtocol
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -27,13 +29,13 @@ import okio.BufferedSource
 
 enum class RemoteConnectionStatus { CONNECTING, CONNECTED, RECONNECTING, CLOSED }
 
-// 节点级唯一权威 SSE 长连接（GET /api/v1/events，对齐 OpenCode / Pi 单事件流范式）：
-// - 全部实时事件（流式正文、运行态、审批/提问、权限模式、排队消息、待办与数据失效）均由本流单管下发；
-// - 配合客户端 45s 读超时与服务端 15s 心跳，半开断链自动判死重连并触发 Invalidate(ALL) 全量快照对账；
-// - 按订阅者隔离的有序队列：readSseLines 永不被任一慢订阅者（如 HTTP 刷新仓库）反压阻塞，
-//   单订阅者队列内仅按 (sessionId, replyId) 合并同段高频 DisplayParts/DisplayStats，关键事件永不丢弃。
+// 节点级唯一权威 SSE 长连接（GET /api/v1/events，对齐 OpenCode / Pi 单事件流 + Last-Event-ID 断点续传）：
+// - 全部实时事件（流式增量补丁、运行态、审批/提问、权限模式、排队消息、待办与数据失效）均由本流单管下发；
+// - 重连自动携带 Last-Event-ID：服务端回放窗内闪断无缝补齐缺失帧（零 HTTP 重载），超窗/重启/老服自动降级 Invalidate(ALL)；
+// - 按订阅者隔离的有序队列：readSseLines 永不被任一慢订阅者反压阻塞，相邻 DisplayPartsDelta 按 baseRev->rev 连续合并。
 class ServerEventStream(
     private val client: RemoteHttpClient,
+    autoStart: Boolean = true,
 ) : AutoCloseable {
     private class Subscriber {
         private val lock = Any()
@@ -67,6 +69,7 @@ class ServerEventStream(
     private val closed = AtomicBoolean(false)
     private val activeCall = AtomicReference<Call?>(null)
     private val subscribers = CopyOnWriteArrayList<Subscriber>()
+    private val lastSeq = AtomicLong(0L)
 
     val events: Flow<ServerEventEnvelope> = flow {
         if (closed.get()) return@flow
@@ -98,27 +101,60 @@ class ServerEventStream(
     val status: StateFlow<RemoteConnectionStatus> = _status.asStateFlow()
 
     init {
-        scope.launch { runLoop() }
+        if (autoStart) {
+            scope.launch { runLoop() }
+        }
     }
+
+    internal fun currentLastSeq(): Long = lastSeq.get()
 
     internal fun dispatch(envelope: ServerEventEnvelope) {
         if (closed.get()) return
+        if (envelope.seq > 0L) {
+            lastSeq.set(envelope.seq)
+        }
         for (sub in subscribers) {
             sub.enqueue(envelope)
         }
+    }
+
+    // 处理重连后的首帧协商与老服兜底：
+    // - 新版服务端首帧心跳携带 resumed=true（由服务端权威决定精确补发或下发 Invalidate(ALL)），解除本地猜跳号；
+    // - 连到忽略 Last-Event-ID 的老服务端（resumed=false）或重启导致 seq 回卷时，自动补发一次 Invalidate(ALL)。
+    internal fun dispatchFromNetwork(envelope: ServerEventEnvelope, resumedFromSeq: Long?): Long? {
+        var pendingResume = resumedFromSeq
+        val ev = envelope.event
+        if (pendingResume != null && ev is ServerEvent.Heartbeat && ev.resumed) {
+            pendingResume = null
+        } else if (pendingResume != null && envelope.seq > 0L) {
+            val isServerInvalidateAll = ev is ServerEvent.Invalidate && ev.scope == InvalidateScopes.ALL
+            if (!isServerInvalidateAll && (envelope.seq > pendingResume + 1L || envelope.seq <= pendingResume)) {
+                dispatch(
+                    ServerEventEnvelope(
+                        seq = 0L,
+                        timestampMs = System.currentTimeMillis(),
+                        event = ServerEvent.Invalidate(InvalidateScopes.ALL),
+                    ),
+                )
+            }
+            pendingResume = null
+        }
+        dispatch(envelope)
+        return pendingResume
     }
 
     private suspend fun runLoop() {
         var backoffMs = 500L
         var hadConnectedOnce = false
         while (scope.isActive) {
-            val call = client.sseClient.newCall(
-                client.newRequestBuilder("/events")
-                    .header("Accept", "text/event-stream")
-                    .header("Cache-Control", "no-cache")
-                    .get()
-                    .build(),
-            )
+            val resumeSeq = if (hadConnectedOnce) lastSeq.get().takeIf { it > 0L } else null
+            val builder = client.newRequestBuilder("/events")
+                .header("Accept", "text/event-stream")
+                .header("Cache-Control", "no-cache")
+            if (resumeSeq != null) {
+                builder.header("Last-Event-ID", resumeSeq.toString())
+            }
+            val call = client.sseClient.newCall(builder.get().build())
             activeCall.set(call)
             if (closed.get()) {
                 activeCall.compareAndSet(call, null)
@@ -133,7 +169,8 @@ class ServerEventStream(
                     }
                     _status.value = RemoteConnectionStatus.CONNECTED
                     backoffMs = 500L
-                    if (hadConnectedOnce) {
+                    if (hadConnectedOnce && resumeSeq == null) {
+                        // 此前尚未收到过有效 seq，退回一次全量快照对账。
                         dispatch(
                             ServerEventEnvelope(
                                 seq = 0L,
@@ -143,10 +180,12 @@ class ServerEventStream(
                         )
                     }
                     hadConnectedOnce = true
+                    var pendingResume = resumeSeq
                     readSseLines(it.body.source()) { payload ->
-                        runCatching { ServerProtocol.json.decodeFromString<ServerEventEnvelope>(payload) }
-                            .getOrNull()
-                            ?.let(::dispatch)
+                        val decoded = runCatching {
+                            ServerProtocol.json.decodeFromString<ServerEventEnvelope>(payload)
+                        }.getOrNull() ?: return@readSseLines
+                        pendingResume = dispatchFromNetwork(decoded, pendingResume)
                     }
                     if (!closed.get()) {
                         MineLog.w(TAG, "SSE 流正常 EOF 结束，准备重连: ${client.baseUrl}")
@@ -185,20 +224,46 @@ class ServerEventStream(
 
         private fun coalesceTailLocked(queue: ArrayDeque<ServerEventEnvelope>, incoming: ServerEventEnvelope): Boolean {
             val ev = incoming.event
-            if (ev !is ServerEvent.DisplayParts && ev !is ServerEvent.DisplayStats) return false
-            val sessionId = if (ev is ServerEvent.DisplayParts) ev.sessionId else (ev as ServerEvent.DisplayStats).sessionId
-            val replyId = if (ev is ServerEvent.DisplayParts) ev.replyId else (ev as ServerEvent.DisplayStats).replyId
+            if (ev !is ServerEvent.DisplayParts &&
+                ev !is ServerEvent.DisplayPartsDelta &&
+                ev !is ServerEvent.DisplayStats
+            ) {
+                return false
+            }
+            val sessionId = ev.sessionIdOrNull() ?: return false
+            val replyId = ev.replyIdOrNull()
             for (i in queue.lastIndex downTo 0) {
                 val existing = queue[i].event
                 if (existing.sessionIdOrNull() != sessionId) continue
                 if (existing.isLifecycleBarrier()) return false
-                if (ev is ServerEvent.DisplayParts && existing is ServerEvent.DisplayParts && existing.replyId == replyId) {
-                    queue[i] = incoming
-                    return true
-                }
-                if (ev is ServerEvent.DisplayStats && existing is ServerEvent.DisplayStats && existing.replyId == replyId) {
-                    queue[i] = incoming
-                    return true
+                when {
+                    ev is ServerEvent.DisplayPartsDelta &&
+                        existing is ServerEvent.DisplayPartsDelta &&
+                        existing.replyId == replyId &&
+                        existing.rev == ev.baseRev -> {
+                        queue[i] = incoming.copy(
+                            event = ServerEvent.DisplayPartsDelta(
+                                sessionId = sessionId,
+                                replyId = replyId,
+                                baseRev = existing.baseRev,
+                                rev = ev.rev,
+                                ops = PartPatchCodec.merge(existing.ops, ev.ops),
+                            ),
+                        )
+                        return true
+                    }
+                    ev is ServerEvent.DisplayParts &&
+                        existing is ServerEvent.DisplayParts &&
+                        existing.replyId == replyId -> {
+                        queue[i] = incoming
+                        return true
+                    }
+                    ev is ServerEvent.DisplayStats &&
+                        existing is ServerEvent.DisplayStats &&
+                        existing.replyId == replyId -> {
+                        queue[i] = incoming
+                        return true
+                    }
                 }
             }
             return false
@@ -209,10 +274,18 @@ class ServerEventStream(
             is ServerEvent.DisplayEnded -> sessionId
             is ServerEvent.DisplayFailed -> sessionId
             is ServerEvent.DisplayParts -> sessionId
+            is ServerEvent.DisplayPartsDelta -> sessionId
             is ServerEvent.DisplayStats -> sessionId
             is ServerEvent.Terminal -> sessionId
             is ServerEvent.LiveState -> sessionId
             is ServerEvent.Invalidate -> id
+            else -> null
+        }
+
+        private fun ServerEvent.replyIdOrNull(): String? = when (this) {
+            is ServerEvent.DisplayParts -> replyId
+            is ServerEvent.DisplayPartsDelta -> replyId
+            is ServerEvent.DisplayStats -> replyId
             else -> null
         }
 

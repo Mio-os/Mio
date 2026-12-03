@@ -74,6 +74,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
@@ -310,12 +311,30 @@ internal class RemoteAgentPresentation(
     override val activeAutomationRuns: StateFlow<List<ActiveBackgroundRun>> =
         activeAutomationRunsFlow.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    override val events: Flow<AgentDisplayEvent> = stream.events.mapNotNull { env ->
+    private val streamEvents: Flow<AgentDisplayEvent> = stream.events.mapNotNull { env ->
         when (val ev = env.event) {
             is ServerEvent.DisplayStarted -> AgentDisplayEvent.Started(ev.sessionId, ev.replyId)
-            is ServerEvent.DisplayEnded -> AgentDisplayEvent.Ended(ev.sessionId, ev.replyId)
-            is ServerEvent.DisplayFailed -> AgentDisplayEvent.Failed(ev.sessionId, ev.message, ev.runId)
-            is ServerEvent.DisplayParts -> AgentDisplayEvent.Parts(ev.sessionId, ev.replyId, ev.parts)
+            is ServerEvent.DisplayEnded -> {
+                hub.partsReconstructor.clear(ev.sessionId, ev.replyId)
+                AgentDisplayEvent.Ended(ev.sessionId, ev.replyId)
+            }
+            is ServerEvent.DisplayFailed -> {
+                hub.partsReconstructor.clearSession(ev.sessionId)
+                AgentDisplayEvent.Failed(ev.sessionId, ev.message, ev.runId)
+            }
+            is ServerEvent.DisplayParts -> {
+                val parts = hub.partsReconstructor.applyFull(ev.sessionId, ev.replyId, ev.parts)
+                AgentDisplayEvent.Parts(ev.sessionId, ev.replyId, parts)
+            }
+            is ServerEvent.DisplayPartsDelta -> when (val r = hub.partsReconstructor.applyDelta(ev)) {
+                is RemotePartsReconstructor.DeltaResult.Applied ->
+                    AgentDisplayEvent.Parts(ev.sessionId, ev.replyId, r.parts)
+                RemotePartsReconstructor.DeltaResult.Duplicate -> null
+                RemotePartsReconstructor.DeltaResult.NeedSnapshot -> {
+                    scope.launch { hub.refreshSnapshot(ev.sessionId) }
+                    null
+                }
+            }
             is ServerEvent.DisplayStats -> AgentDisplayEvent.Stats(ev.sessionId, ev.replyId, ev.usage, ev.stats)
             is ServerEvent.HookExecuted -> AgentDisplayEvent.HookExecuted(
                 sessionId = ev.sessionId,
@@ -329,6 +348,8 @@ internal class RemoteAgentPresentation(
             else -> null
         }
     }
+
+    override val events: Flow<AgentDisplayEvent> = merge(streamEvents, hub.hydratedParts)
 
     override val terminalEvents: Flow<AgentTerminalEvent> = stream.events.mapNotNull { env ->
         val ev = env.event as? ServerEvent.Terminal ?: return@mapNotNull null
@@ -352,24 +373,15 @@ internal class RemoteRuntimeTimelineUpdates(
     private val stream: ServerEventStream,
     private val hub: RemoteSessionHub,
 ) : RuntimeTimelineUpdates {
-    private val latestPartsByReply = ConcurrentHashMap<String, List<ChatMessagePart>>()
-
     override val updates: Flow<RuntimeTimelineUpdate> = stream.events.transform { env ->
         when (val ev = env.event) {
-            is ServerEvent.DisplayParts -> {
-                ev.replyId?.let { latestPartsByReply[it] = ev.parts }
-            }
-            is ServerEvent.DisplayEnded -> {
-                // 正常提交已由 Invalidate(MESSAGES) 携带权威终态直达；仅清理暂存表，不再重复发射造成双倍 reload。
-                ev.replyId?.let(latestPartsByReply::remove)
-            }
             is ServerEvent.Invalidate -> {
                 val targetId = ev.id
                 when {
                     ev.scope == InvalidateScopes.MESSAGES && !targetId.isNullOrBlank() -> {
                         val rid = ev.replyId
-                        val cachedParts = rid?.let { latestPartsByReply.remove(it) }.orEmpty()
-                        val parts = ev.message?.parts ?: cachedParts
+                        val parts = ev.message?.parts ?: hub.partsReconstructor.consumeLatest(targetId, rid)
+                        if (ev.message != null) hub.partsReconstructor.clear(targetId, rid ?: ev.message?.id)
                         emit(
                             RuntimeTimelineUpdate(
                                 sessionId = targetId,

@@ -32,7 +32,7 @@ import java.util.UUID
 // 会话/消息列表状态管理：切壳与缓存、时间线重载、会话确保与 id 生成；不碰在飞生成态（叠加在宿主），
 // messages 是供呈现读取的分页驻留窗口。
 internal class ChatSessionManager(
-    private val _uiState: MutableStateFlow<ChatUiState>,
+    private val store: ChatTimelineStore,
     private val selection: ChatSelection,
     private val assistantRepo: com.mine.mio.core.domain.repository.AssistantRepository,
     private val sessionRepo: SessionRepository,
@@ -44,10 +44,10 @@ internal class ChatSessionManager(
     private val richPreheat: RichContentPreheat,
     private val scope: CoroutineScope,
     private val sendCommands: com.mine.mio.core.domain.session.SessionSendCommands,
-    private val liveFor: (String) -> LiveGeneration? = { null },
     internal val sessionDrafts: com.mine.mio.feature.chat.viewstate.SessionDraftStore =
         com.mine.mio.feature.chat.viewstate.SessionDraftStore(),
 ) {
+    private val _uiState: MutableStateFlow<ChatUiState> get() = store._uiState
     // deletedSessions = 已删会话墓碑（切会话收集器晚一拍写回草稿/缓存时的门卫）
     internal val deletedSessions = mutableSetOf<String>()
     // 会话维度滚动位置记忆：寄存体为进程级 SavedScrollRegistry（内存全量 + 磁盘只记最后所在会话），
@@ -92,13 +92,13 @@ internal class ChatSessionManager(
             if (created != null) {
                 selection.selectSession(created.id)
             } else {
-                _uiState.update {
-                    it.copy(
-                        sessionId = null, coldSessionRestore = false, sentMessageId = null,
-                        messages = emptyList(), versions = emptyMap(),
-                        hasOlder = false, newerCount = 0, loadingOlder = false, sessionLoading = false,
-                    )
-                }
+                store.applySessionSwitchPlaceholder(
+                    sessionId = null,
+                    placeholder = null,
+                    draft = _uiState.value.draft,
+                    coldRestore = false,
+                    keepSentId = false,
+                )
             }
             return
         }
@@ -108,28 +108,20 @@ internal class ChatSessionManager(
             sessionDrafts.set(oldSid, _uiState.value.draft)
             sessionDrafts.flush(oldSid)
         }
-        val draft = sid?.let { sessionDrafts[it] }.orEmpty()
+        val draft = sessionDrafts[sid].orEmpty()
         // 当前显示会话已变 → 通知滚动寄存体（落盘判据「最后所在会话」随之切换；在飞写被取消，见其 KDoc）
         savedScrolls.switchTo(sid)
         // 立即用缓存占位切壳（无缓存则空），让 AnimatedContent 转场在点击瞬间就启动、不等 Room 读。
         // 无缓存且非新聊天 ⇒ sessionLoading 置 true（消息区骨架屏判据，方案 A）
-        val placeholder = sid?.let { cacheBySession[it] }
+        val placeholder = cacheBySession[sid]
         val coldRestore = mainChat && selection.isStartupSession(sid)
-        _uiState.update {
-            it.copy(
-                sessionId = sid,
-                coldSessionRestore = coldRestore,
-                sentMessageId = it.sentMessageId.takeIf { oldSid == sid },
-                draft = draft,
-                attachments = emptyList(),
-                messages = placeholder?.messages ?: emptyList(),
-                versions = placeholder?.versions ?: emptyMap(),
-                hasOlder = placeholder?.hasOlder == true,
-                newerCount = placeholder?.newerCount ?: 0,
-                loadingOlder = false,
-                sessionLoading = sid != null && placeholder == null,
-            )
-        }
+        store.applySessionSwitchPlaceholder(
+            sessionId = sid,
+            placeholder = placeholder,
+            draft = draft,
+            coldRestore = coldRestore,
+            keepSentId = oldSid == sid,
+        )
         val switchEpoch = nextEpoch(sid)
         val saved = savedScrolls[sid]
         val request = placeholder?.refreshRequest() ?: TimelineWindowRequest(
@@ -152,7 +144,7 @@ internal class ChatSessionManager(
             }
             if (cache != placeholder) {
                 cacheBySession[sid] = cache
-                publish(cache)
+                store.applyWindow(sid, cache)
             }
             greetings.onSessionChanged(sid, empty = !cache.paged && cache.messages.isEmpty())
         }
@@ -216,7 +208,7 @@ internal class ChatSessionManager(
                     prepare(sessionId, cache)
                     if (sessionEpochs[sessionId] == epoch && sessionId !in deletedSessions) {
                         cacheBySession[sessionId] = cache
-                        if (_uiState.value.sessionId == sessionId) publish(cache)
+                        store.applyWindow(sessionId, cache)
                     }
                     batchWaiters.forEach { it.complete(Unit) }
                 } catch (cancel: CancellationException) {
@@ -238,45 +230,25 @@ internal class ChatSessionManager(
     private suspend fun prepare(sid: String, cache: SessionCache) {
         skinSnapshots.promote(sid, cache.messages)
         richPreheat.seedAspects()
-        homeDeparture?.takeIf { it.session == sid }?.prepareTimeline(cache.messages, cache.newerCount, finalMarkdown, liveFor(sid))
+        homeDeparture?.takeIf { it.session == sid }?.prepareTimeline(cache.messages, cache.newerCount, finalMarkdown, store.activeReplyMessage(sid))
     }
 
-    // 单轨原位升格：收到服务端/内核权威终态消息时直接同步落入窗口缓存与 _uiState，跳过收尾 HTTP reload，
+    // 单轨原位升格：收到服务端/内核权威终态消息时直接同步落入单源 Store 与窗口缓存，跳过收尾 HTTP reload，
     // 同时推进 epoch 防止更早发起的在途 reload 回包倒灌覆盖新终态。
     fun commitLiveReply(
         sessionId: String,
         message: ChatMessage,
         slotVersions: List<String>? = null,
-        replacedId: String? = null,
     ): Boolean {
         if (sessionId in deletedSessions) return true
-        val activeUi = _uiState.value.takeIf { it.sessionId == sessionId }
-        val cached = cacheBySession[sessionId]
-        val base = when {
-            activeUi != null && activeUi.newerCount == 0 &&
-                (cached == null || activeUi.messages.size > cached.messages.size) ->
-                SessionCache(activeUi.messages, activeUi.versions, activeUi.hasOlder, activeUi.newerCount)
-            cached != null -> cached
-            else -> return false
-        }
-        if (base.newerCount > 0) return false
         nextEpoch(sessionId)
-        val next = base.withCommittedMessage(message, slotVersions, replacedId)
-        cacheBySession[sessionId] = next
-        if (_uiState.value.sessionId == sessionId) {
-            publish(next)
-        }
+        val committed = store.commitReply(sessionId, message, slotVersions, baseCache = cacheBySession[sessionId])
+            ?: return false
+        cacheBySession[sessionId] = committed
         homeDeparture?.takeIf { it.session == sessionId }?.let { departure ->
-            scope.launch { departure.prepareTimeline(next.messages, next.newerCount, finalMarkdown, liveFor(sessionId)) }
+            scope.launch { departure.prepareTimeline(committed.messages, committed.newerCount, finalMarkdown, store.activeReplyMessage(sessionId)) }
         }
         return true
-    }
-
-    private fun publish(cache: SessionCache) = _uiState.update {
-        it.copy(
-            messages = cache.messages, versions = cache.versions, hasOlder = cache.hasOlder,
-            newerCount = cache.newerCount, sessionLoading = false,
-        )
     }
 
     private fun edge(sid: String, cache: SessionCache, older: Boolean): SessionPageEdge? {
@@ -313,19 +285,19 @@ internal class ChatSessionManager(
         val target = edge(sid, current, older) ?: return
         val job = currentCoroutineContext().job
         pageJob = job
-        _uiState.update { it.copy(loadingOlder = older) }
+        store.setLoadingOlder(sid, older)
         try {
             val page = adjacent.request(target).await() ?: return
             if (_uiState.value.sessionId == sid && cacheBySession[sid] === current) {
                 val next = current.withPage(page, older)
                 cacheBySession[sid] = next
-                publish(next)
+                store.applyWindow(sid, next)
             }
         } finally {
             if (pageJob === job) {
                 adjacent.forget(target)
                 pageJob = null
-                _uiState.update { it.copy(loadingOlder = false) }
+                store.setLoadingOlder(sid, false)
             }
         }
     }
@@ -334,7 +306,7 @@ internal class ChatSessionManager(
         pageJob?.cancel()
         pageJob = null
         adjacent.clear()
-        _uiState.update { it.copy(loadingOlder = false) }
+        store.setLoadingOlder(_uiState.value.sessionId, false)
     }
 
     suspend fun jumpToLatest(sid: String? = _uiState.value.sessionId) {
@@ -346,7 +318,7 @@ internal class ChatSessionManager(
         prepare(sid, cache)
         if (_uiState.value.sessionId != sid) return
         cacheBySession[sid] = cache
-        publish(cache)
+        store.applyWindow(sid, cache)
     }
 
     // 切节点全量清场：停掉旧节点在飞翻页与重载，清空全部会话快照、草稿、墓碑与离场记忆。
@@ -362,21 +334,7 @@ internal class ChatSessionManager(
         sessionDrafts.clearAll()
         deletedSessions.clear()
         homeDeparture = null
-        _uiState.update {
-            it.copy(
-                sessionId = null,
-                coldSessionRestore = false,
-                sentMessageId = null,
-                draft = "",
-                attachments = emptyList(),
-                messages = emptyList(),
-                versions = emptyMap(),
-                hasOlder = false,
-                newerCount = 0,
-                loadingOlder = false,
-                sessionLoading = false,
-            )
-        }
+        store.clearAll()
     }
 
     // 首发收养新会话：立即置 sessionId 并用乐观现场覆盖消息列表 + 种入切换缓存——
@@ -390,15 +348,7 @@ internal class ChatSessionManager(
         )
         // 与 switchSession 同理：新聊天槽位 → 真实会话的切壳也要通知寄存体（否则新会话期间滚动位置不落盘）
         savedScrolls.switchTo(sessionId)
-        _uiState.update {
-            it.copy(
-                sessionId = sessionId, messages = optimistic, hasOlder = false, loadingOlder = false,
-                newerCount = 0,
-                coldSessionRestore = false,
-                // 乐观现场即内容（收养 = 从不骨架）
-                sessionLoading = false,
-            )
-        }
+        store.adoptNullSession(sessionId, optimistic)
     }
     private companion object {
         // 驻留快照缓存容量：缓存只为「切壳瞬间有内容可占位」，切回即异步读最新覆盖，8 已远超需求；
