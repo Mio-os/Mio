@@ -41,7 +41,6 @@ import java.nio.file.Files
 
 // 验证打包产物 design/插件样例/qq_bot.zip (v2.2.1) 全链路闭环：
 // Gateway 握手 → 纯图/图文收发 → R2 URL 与本地分片回发图片(msg_type=7) → 好友/群生命周期事件 → 断线 Resume。
-@org.junit.jupiter.api.Disabled("待下一次任务将 design/插件样例/qq_bot.zip 迁移至统一信号灯事件表后恢复")
 class QqBotPluginPackageTest {
 
     private fun locateZip(): File {
@@ -80,7 +79,7 @@ class QqBotPluginPackageTest {
 
         val staged = manager.stageFromZip(locateZip().readBytes(), File(root, "staging"))
         assertEquals("qq_bot", staged.manifest.id)
-        assertEquals("2.2.1", staged.manifest.version)
+        assertEquals("3.0.0", staged.manifest.version)
         assertTrue("ws" in staged.manifest.permissions && "media.read" in staged.manifest.permissions && "voice" in staged.manifest.permissions)
         assertEquals(listOf("qq_style"), staged.skillNames)
 
