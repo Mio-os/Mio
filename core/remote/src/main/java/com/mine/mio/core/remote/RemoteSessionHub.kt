@@ -23,16 +23,16 @@ import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.SessionSnapshotDto
 import com.mine.mio.core.server.api.ToolApprovalDto
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
 // 远端会话分类状态盒中心（对齐 OpenCode / Pi 统一事件流 + 薄投影模型）：
@@ -56,8 +56,25 @@ internal class RemoteSessionHub(
     }
 
     internal val partsReconstructor = RemotePartsReconstructor()
-    private val _hydratedParts = MutableSharedFlow<AgentDisplayEvent.Parts>(extraBufferCapacity = 32)
-    internal val hydratedParts: SharedFlow<AgentDisplayEvent.Parts> = _hydratedParts.asSharedFlow()
+    // 单点解码后热扇出到全部展示事件订阅者（ChatGenerationHost、AgentLiveUpdateCoordinator、子代理等）：
+    // 绝不在冷 Flow 的 mapNotNull 里按订阅者重复调 partsReconstructor.applyDelta，彻底根除多订阅者互相吞帧（Duplicate）。
+    private val displaySubscribers = CopyOnWriteArrayList<Channel<AgentDisplayEvent>>()
+    internal val displayEvents: Flow<AgentDisplayEvent> = flow {
+        val ch = Channel<AgentDisplayEvent>(Channel.UNLIMITED)
+        displaySubscribers.add(ch)
+        try {
+            for (event in ch) emit(event)
+        } finally {
+            displaySubscribers.remove(ch)
+            ch.close()
+        }
+    }
+
+    private fun broadcastDisplay(event: AgentDisplayEvent) {
+        for (sub in displaySubscribers) {
+            sub.trySend(event)
+        }
+    }
 
     private val boxes = ConcurrentHashMap<String, SessionBox>()
 
@@ -67,15 +84,50 @@ internal class RemoteSessionHub(
                 when (val ev = env.event) {
                     is ServerEvent.DisplayStarted -> {
                         box(ev.sessionId).running.value = true
+                        broadcastDisplay(AgentDisplayEvent.Started(ev.sessionId, ev.replyId))
                     }
-                    is ServerEvent.DisplayParts, is ServerEvent.DisplayPartsDelta -> {
-                        val sid = if (ev is ServerEvent.DisplayParts) ev.sessionId else (ev as ServerEvent.DisplayPartsDelta).sessionId
-                        box(sid).running.value = true
+                    is ServerEvent.DisplayParts -> {
+                        box(ev.sessionId).running.value = true
+                        val parts = partsReconstructor.applyFull(ev.sessionId, ev.replyId, ev.parts)
+                        broadcastDisplay(AgentDisplayEvent.Parts(ev.sessionId, ev.replyId, parts))
+                    }
+                    is ServerEvent.DisplayPartsDelta -> {
+                        box(ev.sessionId).running.value = true
+                        when (val r = partsReconstructor.applyDelta(ev)) {
+                            is RemotePartsReconstructor.DeltaResult.Applied ->
+                                broadcastDisplay(AgentDisplayEvent.Parts(ev.sessionId, ev.replyId, r.parts))
+                            RemotePartsReconstructor.DeltaResult.Duplicate -> Unit
+                            RemotePartsReconstructor.DeltaResult.NeedSnapshot -> {
+                                stream.scope.launch { refreshSnapshot(ev.sessionId) }
+                            }
+                        }
+                    }
+                    is ServerEvent.DisplayStats -> {
+                        broadcastDisplay(AgentDisplayEvent.Stats(ev.sessionId, ev.replyId, ev.usage, ev.stats))
                     }
                     is ServerEvent.DisplayEnded -> {
                         box(ev.sessionId).running.value = false
+                        partsReconstructor.clear(ev.sessionId, ev.replyId)
+                        broadcastDisplay(AgentDisplayEvent.Ended(ev.sessionId, ev.replyId))
                     }
-                    is ServerEvent.DisplayFailed -> box(ev.sessionId).running.value = false
+                    is ServerEvent.DisplayFailed -> {
+                        box(ev.sessionId).running.value = false
+                        partsReconstructor.clearSession(ev.sessionId)
+                        broadcastDisplay(AgentDisplayEvent.Failed(ev.sessionId, ev.message, ev.runId))
+                    }
+                    is ServerEvent.HookExecuted -> {
+                        broadcastDisplay(
+                            AgentDisplayEvent.HookExecuted(
+                                sessionId = ev.sessionId,
+                                hookId = ev.hookId,
+                                event = ev.event,
+                                outcome = ev.outcome,
+                                durationMs = ev.durationMs,
+                                detail = ev.detail,
+                                runId = ev.runId,
+                            ),
+                        )
+                    }
                     is ServerEvent.Terminal -> {
                         box(ev.sessionId).running.value = false
                     }
@@ -105,7 +157,7 @@ internal class RemoteSessionHub(
                             reconcileWatchedSessions()
                         }
                     }
-                    is ServerEvent.DisplayStats, is ServerEvent.Heartbeat, is ServerEvent.HookExecuted -> Unit
+                    is ServerEvent.Heartbeat -> Unit
                 }
             }
         }
@@ -146,7 +198,7 @@ internal class RemoteSessionHub(
         if (snapshot.running && !liveReplyId.isNullOrBlank() && liveReplyParts != null) {
             val hydrated = partsReconstructor.hydrate(snapshot.sessionId, liveReplyId, liveReplyParts, snapshot.liveReplyRev)
             if (hydrated != null) {
-                _hydratedParts.tryEmit(AgentDisplayEvent.Parts(snapshot.sessionId, liveReplyId, hydrated))
+                broadcastDisplay(AgentDisplayEvent.Parts(snapshot.sessionId, liveReplyId, hydrated))
             }
         } else if (!snapshot.running) {
             partsReconstructor.clearSession(snapshot.sessionId)

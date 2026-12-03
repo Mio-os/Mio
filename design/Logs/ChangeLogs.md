@@ -1,3 +1,9 @@
+## 2026-12-03 · 修复云端多工具调用实时流丢失（多订阅者 Delta 互吞 + 非终态 `Invalidate` 误清 `rev`）
+
+- **单点解码热扇出根除多订阅者竞争吞帧**（[RemoteSessionHub.kt](file:///d:/Mine/MineChat/core/remote/src/main/java/com/mine/mio/core/remote/RemoteSessionHub.kt)、[RemoteRuntimeFacades.kt](file:///d:/Mine/MineChat/core/remote/src/main/java/com/mine/mio/core/remote/RemoteRuntimeFacades.kt)）：将 `DisplayPartsDelta` / `DisplayParts` / `Started` / `Ended` / `Stats` 解码收拢到 `RemoteSessionHub` 单一收集器内，解码后经按订阅者隔离的无界通道热扇出至 `RemoteAgentPresentation.events`，彻底根除聊天 UI（`KernelEventProjection`）与流体云通知（`AgentLiveUpdateCoordinator`）同时订阅冷 Flow 时竞争同一 `RemotePartsReconstructor`、互相把对方增量判为 `Duplicate` 丢弃的缺陷。
+- **非终态 `MESSAGES` 刷新不再误清服务端差量 `rev`**（[ServerEventBus.kt](file:///d:/Mine/MineChat/core/server/src/main/java/com/mine/mio/core/server/ServerEventBus.kt)）：仅在 `replyId` 非空（终态提交）时清理 `ServerPartsDeltaTracker`，避免用户行落库/压缩/回执等 `replyId = null` 刷新把在飞回复 `rev` 归零导致后续工具帧被客户端丢弃。
+- **验证**：新增 `RemoteDeltaResumeTest.multipleDisplayCollectorsAllReceiveEveryToolCallDeltaWithoutTheft` 与 `ServerEventBusReplayTest.nonTerminalMessagesInvalidateNeverResetsActiveDeltaRev`，`:core:server:test`、`:core:remote:test`、`:server:test`、`:app:compileDebugKotlin`、`architectureBoundaryGate`、`lineGate` 全绿。
+
 ## 2026-12-03 · 云端 SSE 增量 Delta + `Last-Event-ID` 断点续传与客户端单源 `ChatTimelineStore` 重构
 
 - **云端 SSE 增量 Delta 协议（消除长回复 `O(N²)` 传输与序列化爆炸）**：
