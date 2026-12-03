@@ -124,7 +124,7 @@ internal fun BackgroundCenterPillSlot(
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(pillSlotIconSize),
                     )
-                    CornerCountBadge(count = activeCount, color = MaterialTheme.textColors.secondary)
+                    CornerCountBadge(count = activeCount)
                 }
             }
         },
