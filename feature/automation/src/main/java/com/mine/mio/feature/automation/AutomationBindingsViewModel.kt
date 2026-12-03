@@ -9,7 +9,6 @@ import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexGroupRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.SessionConfig
@@ -27,7 +26,6 @@ import kotlin.reflect.KProperty1
 class AutomationBindingsViewModel(
     private val automation: AutomationRepository,
     presets: PresetRepository,
-    private val books: WorldBookRepository,
     private val regexes: RegexGroupRepository,
     private val sessions: SessionRepository,
     knowledge: KnowledgeBaseRepository,
@@ -66,9 +64,8 @@ class AutomationBindingsViewModel(
                 else -> flowOf(null)
             }
         }.distinctUntilChanged().flatMapLatest { assistantId ->
-            val privateBooks = assistantId?.let(books::observePrivateForAssistant) ?: flowOf(emptyList())
-            combine(books.globalWorldBooks, privateBooks, regexes.groupsWithCount) { shared, owned, groups ->
-                AutomationBindingGroups(shared + owned, groups.filter { it.ownerAssistantId == null || it.ownerAssistantId == assistantId })
+            regexes.groupsWithCount.map { groups ->
+                AutomationBindingGroups(groups.filter { it.ownerAssistantId == null || it.ownerAssistantId == assistantId })
             }
         }
 

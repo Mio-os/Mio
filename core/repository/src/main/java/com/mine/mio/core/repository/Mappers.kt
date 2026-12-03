@@ -111,9 +111,7 @@ internal fun AssistantEntity.toDomain(
         compressKeepPercent = c.compressKeepPercent,
         compressRatio = c.compressRatio,
         presetId = c.presetId,
-        worldBookEnabled = c.worldBookEnabled,
         regexEnabled = c.regexEnabled,
-        worldBookGroupIds = c.worldBookGroupIds,
         regexGroupIds = c.regexGroupIds,
         enabledHooks = c.enabledHooks,
     )

@@ -7,13 +7,10 @@ import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.domain.tool.PluginMemoryWriteInput
 import com.mine.mio.core.domain.tool.PluginPresetDto
 import com.mine.mio.core.domain.tool.PluginPresetEntryDto
 import com.mine.mio.core.domain.tool.PluginRegexDto
-import com.mine.mio.core.domain.tool.PluginWorldBookDto
-import com.mine.mio.core.domain.tool.PluginWorldBookEntryDto
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.domain.tool.ToolCatalog
@@ -34,7 +31,6 @@ import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
-import com.mine.mio.core.model.WorldBook
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -88,11 +84,6 @@ class PluginHostExtendedApiTest {
         assertEquals("测试预设", api.getPreset(preset.id)?.name)
         assertTrue(api.deletePreset(preset.id))
 
-        val wb = api.upsertWorldBook(
-            PluginWorldBookDto(name = "设定书", entries = listOf(PluginWorldBookEntryDto(title = "城市", keys = listOf("东京"), content = "描述"))),
-        )
-        assertEquals(1, api.getWorldBook(wb.id)?.entries?.size)
-
         val rx = api.upsertRegex(PluginRegexDto(name = "清洗", findRegex = "foo", replaceString = "bar"))
         assertEquals("bar", api.getRegex(rx.id)?.replaceString)
     }
@@ -118,7 +109,6 @@ class PluginHostExtendedApiTest {
             knowledgeBases = InMemoryKbRepo(),
             knowledgeIndex = InMemoryKbIndex(),
             presets = InMemoryPresets(),
-            worldBooks = InMemoryWorldBooks(),
             regexes = InMemoryRegex(),
             toolCatalog = lazy { catalog },
             toolDispatcher = lazy { dispatcher },
@@ -179,24 +169,11 @@ class PluginHostExtendedApiTest {
         override suspend fun delete(id: String) { map.remove(id) }
     }
 
-    private class InMemoryWorldBooks : WorldBookRepository {
-        private val map = linkedMapOf<String, WorldBook>()
-        override val globalWorldBooks = flowOf(emptyList<WorldBook>())
-        override suspend fun ensurePrivateBook(assistantId: String) = "wb-p"
-        override suspend fun getById(id: String) = map[id]
-        override suspend fun getByIds(ids: List<String>) = ids.mapNotNull { map[it] }
-        override suspend fun getPrivateForAssistant(assistantId: String) = map.values.filter { it.ownerAssistantId == assistantId }
-        override suspend fun upsert(worldBook: WorldBook) { map[worldBook.id] = worldBook }
-        override suspend fun delete(id: String) { map.remove(id) }
-    }
-
     private class InMemoryRegex : RegexRepository {
         private val map = linkedMapOf<String, RegexScript>()
         override val globalScripts = flowOf(emptyList<RegexScript>())
         override fun observeByOwner(assistantId: String) = flowOf(emptyList<RegexScript>())
-        override fun observeByPreset(presetId: String) = flowOf(emptyList<RegexScript>())
         override fun observeByGroup(groupId: String) = flowOf(emptyList<RegexScript>())
-        override suspend fun getByPreset(presetId: String) = map.values.filter { it.presetId == presetId }
         override suspend fun getById(id: String) = map[id]
         override suspend fun getByIds(ids: List<String>) = ids.mapNotNull { map[it] }
         override suspend fun getPrivateForAssistant(assistantId: String) = map.values.filter { it.ownerAssistantId == assistantId }

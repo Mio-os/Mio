@@ -10,7 +10,7 @@ import org.koin.dsl.module
 
 val assistantModule = module {
     // 助手生命周期级联用例（core:domain；VM 只做委托）
-    single { AssistantCardImport(get(), get(), get()) }
+    single { AssistantCardImport(get(), get()) }
     viewModelOf(::AssistantViewModel)
     viewModelOf(::AssistantDetailViewModel)
     viewModelOf(::AssistantEditViewModel)

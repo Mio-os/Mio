@@ -7,10 +7,8 @@ import kotlinx.serialization.Serializable
 data class SessionConfig(
     // 本地工具勾组 / MCP server 勾选
     val localTools: List<String> = emptyList(),
-    // ---- 绑定四件（预设 + 世界书 + 正则） ----
+    // ---- 预设与显示正则绑定 ----
     val presetId: String = "",
-    val worldBookEnabled: Boolean = true,
-    val worldBookGroupIds: List<String> = emptyList(),
     val regexEnabled: Boolean = true,
     val regexGroupIds: List<String> = emptyList(),
     // ---- 压缩配置（快照后互不相扰） ----
@@ -49,8 +47,6 @@ data class SessionConfig(
             modelId = config.chatModelId,
             localTools = config.localTools,
             presetId = config.presetId,
-            worldBookEnabled = config.worldBookEnabled,
-            worldBookGroupIds = config.worldBookGroupIds,
             regexEnabled = config.regexEnabled,
             regexGroupIds = config.regexGroupIds,
             compressModelId = config.compressModelId,
@@ -71,8 +67,6 @@ data class SessionConfig(
             chatModelId = a.modelId,
             localTools = a.localTools,
             presetId = a.presetId,
-            worldBookEnabled = a.worldBookEnabled,
-            worldBookGroupIds = a.worldBookGroupIds,
             regexEnabled = a.regexEnabled,
             regexGroupIds = a.regexGroupIds,
             compressModelId = a.compressModelId,

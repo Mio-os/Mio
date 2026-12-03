@@ -27,7 +27,7 @@ class DisplaySkinTest {
     ) = RegexScript(
         id = name, name = name, findRegex = find, replaceString = replace,
         placement = listOf(RegexPlacement.USER_INPUT, RegexPlacement.AI_OUTPUT),
-        scope = RegexScope.GLOBAL, markdownOnly = true,
+        scope = RegexScope.GLOBAL,
     )
 
     // 真实脚本表指纹（快照层键分量）。

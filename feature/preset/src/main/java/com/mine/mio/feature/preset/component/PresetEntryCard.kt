@@ -33,10 +33,8 @@ import kotlinx.coroutines.launch
 // 拖拽中的卡片缩放比
 private val DraggingScale = 0.95f
 
-// 仍显示启停开关的 marker 标识符白名单：结构性槽位（世界书两槽 + 聊天历史）内容实际参与拼装
+// 仍显示启停开关的 marker 标识符白名单：chatHistory 聊天历史槽位
 private val ForceToggleIdentifiers = setOf(
-    "worldInfoBefore",
-    "worldInfoAfter",
     "chatHistory",
 )
 

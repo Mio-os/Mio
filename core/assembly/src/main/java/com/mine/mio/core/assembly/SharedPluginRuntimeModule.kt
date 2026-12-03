@@ -90,7 +90,15 @@ fun sharedPluginAndSkillModule(
     }
     single<WorkspaceSkillSource> { ProjectSkills(get()) }
     single<PluginRuntimeAdapter> { PluginRuntimeBridge(get(), get<MioCoreScopes>().runtimeScope) }
-    single { PluginAgentHookBridge(get(), get(), get<MioCoreScopes>().runtimeScope, harnessEvents = getOrNull()) }
+    single {
+        PluginAgentHookBridge(
+            pluginManager = get(),
+            registry = get(),
+            scope = get<MioCoreScopes>().runtimeScope,
+            harnessEvents = getOrNull(),
+            macroProviders = getOrNull(),
+        )
+    }
     single { com.mine.mio.core.plugin.PluginSlashCommandBridge(get(), get(), get<MioCoreScopes>().runtimeScope) }
     single {
         PluginDaemonRunner(
@@ -111,7 +119,6 @@ fun sharedPluginAndSkillModule(
             knowledgeBases = get(localQualifier),
             knowledgeIndex = get(localQualifier),
             presets = get(localQualifier),
-            worldBooks = get(localQualifier),
             regexes = get(localQualifier),
             toolCatalog = lazy { koin.get(localQualifier) },
             toolDispatcher = lazy { koin.get() },

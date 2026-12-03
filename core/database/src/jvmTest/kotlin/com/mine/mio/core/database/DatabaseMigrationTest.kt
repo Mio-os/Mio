@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import com.mine.mio.core.database.db.MIO_MIGRATION_1_2
+import com.mine.mio.core.database.db.MIO_MIGRATION_2_3
 import com.mine.mio.core.database.db.MioDatabase
 import com.mine.mio.core.database.db.RUNTIME_MIGRATION_1_2
 import com.mine.mio.core.database.db.RuntimeLogDatabase
@@ -36,27 +37,75 @@ class DatabaseMigrationTest {
             conn.execSQL("PRAGMA user_version = 1")
         }
 
-        // 2. 用 v2 MioDatabase + MIO_MIGRATION_1_2 打开并校验
+        // 2. 用 v3 MioDatabase + MIO_MIGRATION_1_2 + MIO_MIGRATION_2_3 打开并校验全链升级
         val db = Room.databaseBuilder<MioDatabase>(name = dbFile.absolutePath)
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
-            .addMigrations(MIO_MIGRATION_1_2)
+            .addMigrations(MIO_MIGRATION_1_2, MIO_MIGRATION_2_3)
             .addCallback(standardPragmaCallback())
             .build()
         try {
             val p1 = db.providerDao().getById("p1")
-            assertNotNull(p1, "provider 数据必须在 v1->v2 迁移后完好保留")
+            assertNotNull(p1, "provider 数据必须在 v1->v3 迁移后完好保留")
             assertEquals("OpenAI", p1?.name)
         } finally {
             db.close()
         }
 
-        // 3. 确认 flow 表已彻底清理且 user_version = 2
+        // 3. 确认 flow / world_books / world_book_entries 已彻底清理且 user_version = 3
         driver.open(dbFile.absolutePath).use { conn ->
             val hasFlow = conn.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='flow'").use { it.step() }
             assertFalse(hasFlow, "flow 表应已被迁移删除")
+            val hasWb = conn.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='world_books'").use { it.step() }
+            assertFalse(hasWb, "world_books 表应已被迁移删除")
+            val hasWbEntry = conn.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='world_book_entries'").use { it.step() }
+            assertFalse(hasWbEntry, "world_book_entries 表应已被迁移删除")
             val version = conn.prepare("PRAGMA user_version").use { if (it.step()) it.getInt(0) else -1 }
-            assertEquals(2, version)
+            assertEquals(3, version)
+        }
+    }
+
+    @Test
+    fun `MioDatabase v2 to v3 drops worldbooks and cleans regex_scripts while keeping display scripts`(@TempDir tempDir: File) = runBlocking {
+        val dbFile = File(tempDir, "mio_v2.db")
+        val driver = BundledSQLiteDriver()
+        val v2SchemaSql = readSchemaCreateSql("com.mine.mio.core.database.db.MioDatabase/2.json")
+        driver.open(dbFile.absolutePath).use { conn ->
+            v2SchemaSql.forEach { conn.execSQL(it) }
+            conn.execSQL("INSERT INTO presets(id, name, squash_system_messages, created_at, updated_at) VALUES('pr1', 'P', 0, 1, 1)")
+            conn.execSQL("INSERT INTO world_books(id, name, owner_assistant_id, enabled, created_at, updated_at) VALUES('wb1', '书', NULL, 1, 1, 1)")
+            conn.execSQL("INSERT INTO world_book_entries(world_book_id, entry_id, title, keys_json, keysecondary_json, content, enabled, constant, selective, selective_logic, position, depth, role, sort_order, probability, use_probability, case_sensitive, match_whole_words) VALUES('wb1', 'e1', 't', '[]', '[]', 'c', 1, 0, 0, 0, 1, 4, 0, 0, 100, 0, 0, 0)")
+            conn.execSQL("INSERT INTO regex_groups(id, name, owner_assistant_id, created_at, updated_at) VALUES('g1', '显示组', NULL, 1, 1)")
+            // 1. 纯显示正则 -> 必须保留
+            conn.execSQL("INSERT INTO regex_scripts(id, name, group_id, sort_order, find_regex, replace_string, trim_strings_json, placement_json, disabled, markdown_only, prompt_only, substitute_regex, run_on_edit, min_depth, max_depth, created_at, preset_id, updated_at) VALUES('s_display', '显示脚本', 'g1', 0, 'foo', 'bar', '[]', '[2]', 0, 1, 0, 0, 1, NULL, NULL, 1, NULL, 1)")
+            // 2. 纯 promptOnly 正则 -> 应被清理
+            conn.execSQL("INSERT INTO regex_scripts(id, name, group_id, sort_order, find_regex, replace_string, trim_strings_json, placement_json, disabled, markdown_only, prompt_only, substitute_regex, run_on_edit, min_depth, max_depth, created_at, preset_id, updated_at) VALUES('s_prompt', '发包脚本', 'g1', 1, 'a', 'b', '[]', '[2]', 0, 0, 1, 0, 1, NULL, NULL, 1, NULL, 1)")
+            // 3. 预设内置正则 -> 应被清理
+            conn.execSQL("INSERT INTO regex_scripts(id, name, group_id, sort_order, find_regex, replace_string, trim_strings_json, placement_json, disabled, markdown_only, prompt_only, substitute_regex, run_on_edit, min_depth, max_depth, created_at, preset_id, updated_at) VALUES('s_preset', '预设脚本', NULL, 0, 'x', 'y', '[]', '[2]', 0, 1, 0, 0, 1, NULL, NULL, 1, 'pr1', 1)")
+            conn.execSQL("PRAGMA user_version = 2")
+        }
+
+        val db = Room.databaseBuilder<MioDatabase>(name = dbFile.absolutePath)
+            .setDriver(driver)
+            .setQueryCoroutineContext(Dispatchers.IO)
+            .addMigrations(MIO_MIGRATION_1_2, MIO_MIGRATION_2_3)
+            .addCallback(standardPragmaCallback())
+            .build()
+        try {
+            assertNotNull(db.presetDao().getById("pr1"))
+            val kept = db.regexScriptDao().getById("s_display")
+            assertNotNull(kept, "显示正则必须在 v2->v3 后完好保留")
+            assertEquals("foo", kept?.findRegex)
+            assertEquals(null, db.regexScriptDao().getById("s_prompt"))
+            assertEquals(null, db.regexScriptDao().getById("s_preset"))
+        } finally {
+            db.close()
+        }
+
+        driver.open(dbFile.absolutePath).use { conn ->
+            assertFalse(conn.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='world_books'").use { it.step() })
+            assertFalse(conn.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='world_book_entries'").use { it.step() })
+            assertEquals(3, conn.prepare("PRAGMA user_version").use { if (it.step()) it.getInt(0) else -1 })
         }
     }
 

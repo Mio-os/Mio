@@ -9,8 +9,6 @@ import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexGroupRepository
 import com.mine.mio.core.model.toggleGroupBinding
 import com.mine.mio.core.domain.repository.WorkEnvRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
-import com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
 import com.mine.mio.core.model.SessionConfig
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +24,6 @@ private const val StopTimeoutMillis = 5_000L
 class GlobalConfigViewModel(
     private val configRepository: ConfigRepository,
     presetRepository: PresetRepository,
-    worldBookRepository: WorldBookRepository,
     regexRepository: RegexGroupRepository,
     knowledgeBaseRepository: KnowledgeBaseRepository,
     workEnvRepository: WorkEnvRepository,
@@ -38,19 +35,16 @@ class GlobalConfigViewModel(
     val uiState: StateFlow<GlobalConfigUiState> = combine(
         combine(configRepository.observeGlobal(), presetRepository.presets, ::Pair),
         combine(
-            worldBookRepository.globalWorldBooks,
             regexRepository.groupsWithCount.map { groups -> groups.filter { it.ownerAssistantId == null } },
             knowledgeBaseRepository.knowledgeBases,
-        ) { worldBooks, regexScripts, knowledgeBases ->
-            Triple(worldBooks, regexScripts, knowledgeBases)
-        },
+            ::Pair,
+        ),
         combine(workEnvRepository.workEnvs, modelRepository.models, ::Pair),
         combine(advanced.profiles, videos.profiles, ::Pair),
-    ) { (config, presets), (worldBooks, regexScripts, knowledgeBases), (workEnvs, models), (advancedProfiles, videoProfiles) ->
+    ) { (config, presets), (regexScripts, knowledgeBases), (workEnvs, models), (advancedProfiles, videoProfiles) ->
         GlobalConfigUiState(
             config = config,
             presets = presets,
-            worldBooks = worldBooks,
             regexScripts = regexScripts,
             knowledgeBases = knowledgeBases,
             workEnvs = workEnvs,
@@ -83,12 +77,6 @@ class GlobalConfigViewModel(
     fun onChatModelSelect(modelId: String) = write { it.copy(chatModelId = modelId) }
 
     fun onPresetSelect(presetId: String) = write { it.copy(presetId = presetId) }
-
-    fun onWorldBookSelect(id: String) = write {
-        it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(id, keepLast = true))
-    }
-
-    fun onWorldBookClear() = write { it.copy(worldBookGroupIds = emptyList()) }
 
     fun onRegexSelect(id: String) = write {
         it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(id, keepLast = true))

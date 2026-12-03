@@ -136,8 +136,6 @@ internal fun buildTurnStack(
     val resolver = com.mine.mio.core.agent.orchestrate.SessionTaskResolverImpl(sessions, assistants)
     val assembler = ChatPromptAssembler(
         presetRepo = FakePresets(preset),
-        worldBookRepo = FakeWorldBooks(),
-        regexRepo = FakeRegexes(),
         settingsRepo = settings,
         modelRepo = models,
         workspaceSource = workspaceSource,

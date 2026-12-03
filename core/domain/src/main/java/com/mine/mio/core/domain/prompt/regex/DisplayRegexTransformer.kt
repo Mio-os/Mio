@@ -1,13 +1,11 @@
 package com.mine.mio.core.domain.prompt.regex
 
-import com.mine.mio.core.domain.prompt.pipeline.PipelineRegexRouting
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.RegexPlacement
 import com.mine.mio.core.model.RegexScript
 
-// 显示端正则通道：库永远存原文，渲染前经此换肤；产物不落库、不进 prompt 管线。
-// ST 显示变换（messageFormatting）的对等实现，宏求值经 [macroEval] 钩子注入。
+// 纯显示端正则通道：库永远存原文，渲染前经此换肤；产物不落库、不进 prompt 管线。
 object DisplayRegexTransformer {
 
     private val engine = RegexEngine()
@@ -19,11 +17,19 @@ object DisplayRegexTransformer {
 
     // 慢名单持久化契约（feature/chat 以 SP 实现）。
     interface SlowScriptStore {
-        // 进程装配期同步读。
         fun load(): Set<String>
-
-        // 记名后回调（罕见事件）。
         fun save(keys: Set<String>)
+    }
+
+    // 显示语境过滤：未禁用 + 命中目标位置 + 落在显示深度闭区间（最新消息 = 0）。
+    fun displayApplies(script: RegexScript, kind: RegexPlacement, depth: Int): Boolean {
+        if (script.disabled) return false
+        if (kind !in script.placement) return false
+        val min = script.minDepth
+        if (min != null && min >= 0 && depth < min) return false
+        val max = script.maxDepth
+        if (max != null && max >= 0 && depth > max) return false
+        return true
     }
 
     // 渲染前临时变换一条消息的 parts（Text/Thinking 换肤，其余原样）；无脚本/无变化 → 原实例返回。
@@ -38,7 +44,6 @@ object DisplayRegexTransformer {
         return parts.map { part -> transformPart(role, part, depth, scripts, macroEval) }
     }
 
-    // [transformParts] 的单 part 形态，供消费侧逐 part 记忆化复用；纯函数，无变化返回原实例。
     fun transformPart(
         role: ChatRole,
         part: ChatMessagePart,
@@ -47,8 +52,6 @@ object DisplayRegexTransformer {
         macroEval: ((String) -> String)? = null,
     ): ChatMessagePart = transformPartResult(role, part, depth, scripts, macroEval).part
 
-    // [transformPart] 的带可缓存性形态（快照层消费）：
-    // 仅总耗时停链（时序依赖）判不可缓存，其余停链皆可缓存。
     fun transformPartResult(
         role: ChatRole,
         part: ChatMessagePart,
@@ -70,7 +73,6 @@ object DisplayRegexTransformer {
         }
     }
 
-    // 跑显示语境脚本；无变化返回原 part。预算在环：超限即停并返回已得产物，防病态正则挂死线程。
     private fun withTransformed(
         part: ChatMessagePart,
         content: String,
@@ -80,15 +82,13 @@ object DisplayRegexTransformer {
         macroEval: ((String) -> String)?,
         copy: (String) -> ChatMessagePart,
     ): PartTransformResult {
-        val applicable = scripts.filter { PipelineRegexRouting.displayApplies(it, kind, depth) }
+        val applicable = scripts.filter { displayApplies(it, kind, depth) }
         if (applicable.isEmpty()) return PartTransformResult(part, cacheable = true)
         val result = engine.run(content, applicable, macroEval = macroEval, budget = RegexRunBudget.Display)
         val out = result.text
-        // 总耗时停链 = 时序依赖产物，不可缓存
         val cacheable = !result.applied.any { it.why == WHY_BUDGET_TOTAL }
         return PartTransformResult(if (out == content) part else copy(out), cacheable)
     }
 }
 
-// [transformPartResult] 的产物：part + 可缓存性。
 class PartTransformResult(val part: ChatMessagePart, val cacheable: Boolean)

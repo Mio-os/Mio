@@ -48,10 +48,6 @@ class SessionConfigAccess(
     }
 
     suspend fun selectPreset(owner: SessionConfigOwner, id: String) = update(owner) { it.copy(presetId = id) }
-    suspend fun toggleWorldBook(owner: SessionConfigOwner, id: String) = update(owner) {
-        it.copy(worldBookGroupIds = it.worldBookGroupIds.toggleGroupBinding(id, keepLast = true), worldBookEnabled = true)
-    }
-    suspend fun clearWorldBooks(owner: SessionConfigOwner) = update(owner) { it.copy(worldBookGroupIds = emptyList()) }
     suspend fun toggleRegex(owner: SessionConfigOwner, id: String) = update(owner) {
         it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(id, keepLast = true), regexEnabled = true)
     }

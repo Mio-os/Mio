@@ -6,7 +6,6 @@ import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.WorkEnv
-import com.mine.mio.core.model.WorldBook
 
 internal data class AutomationBindingsUiState(
     val task: AutomationTask? = null,
@@ -16,7 +15,6 @@ internal data class AutomationBindingsUiState(
 )
 
 internal data class AutomationBindingGroups(
-    val books: List<WorldBook> = emptyList(),
     val regexes: List<RegexGroup> = emptyList(),
 )
 

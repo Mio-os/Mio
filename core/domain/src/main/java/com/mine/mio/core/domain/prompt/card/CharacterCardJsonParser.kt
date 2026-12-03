@@ -28,7 +28,6 @@ object CharacterCardJsonParser {
         val fields = mapFields(normalized, fileName.substringBeforeLast('.'))
         return ParsedCharacterCard(
             fields = fields,
-            book = CharacterCardAssetMapper.bookOf(data, fields.name),
             regexScripts = CharacterCardAssetMapper.scriptsOf(data),
         )
     }

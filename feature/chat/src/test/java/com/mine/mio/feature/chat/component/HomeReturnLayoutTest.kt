@@ -99,7 +99,7 @@ class HomeReturnLayoutTest {
     private fun runMatrix(phase: Phase) {
         val homeWindow = HomeChatWindow()
         val historySkin = displaySkinHandle(listOf(RegexScript("history", "history", findRegex = "/encoded block/g",
-            replaceString = "historical block", placement = listOf(RegexPlacement.AI_OUTPUT), markdownOnly = true, minDepth = 2)),
+            replaceString = "historical block", placement = listOf(RegexPlacement.AI_OUTPUT), minDepth = 2)),
             null, DisplaySkinSnapshotStore(files.newFolder()))
         var skinEnabled by mutableStateOf(false)
         val markdown = org.koin.core.context.GlobalContext.get().get<FinalMarkdownCache>()

@@ -5,10 +5,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.TavernPreset
-import com.mine.mio.core.model.WorldBook
 import com.mine.mio.feature.preset.PresetViewModel
 import com.mine.mio.feature.regex.RegexGroupViewModel
-import com.mine.mio.feature.worldbook.WorldBookViewModel
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,22 +24,17 @@ class PromptInjectionScreenLayoutTest {
 
     private fun screen(
         presets: List<TavernPreset> = emptyList(),
-        books: List<WorldBook> = emptyList(),
         groups: List<RegexGroup> = emptyList(),
     ) {
-        // VM 必须在 setContent 之前建好：放进组合里会随重组重建
-        val presetViewModel = PresetViewModel(FakePresetRepository(presets), FakeRegexRepository())
-        val worldBookViewModel = WorldBookViewModel(FakeWorldBookRepository(books))
+        val presetViewModel = PresetViewModel(FakePresetRepository(presets))
         val regexGroupViewModel = RegexGroupViewModel(FakeRegexGroupRepository(groups), FakeRegexRepository())
         compose.setContent {
             MioTheme {
                 PromptInjectionScreen(
                     onBack = {},
                     onPresetClick = {},
-                    onBookClick = {},
                     onGroupClick = {},
                     presetViewModel = presetViewModel,
-                    worldBookViewModel = worldBookViewModel,
                     regexGroupViewModel = regexGroupViewModel,
                 )
             }
@@ -49,18 +42,15 @@ class PromptInjectionScreenLayoutTest {
         compose.waitForIdle()
     }
 
-    // 空态：三段数据全空
     @Test
     fun `提示注入页空态能完成布局`() {
         screen()
     }
 
-    // 有数据：三段各一条最简记录
     @Test
     fun `提示注入页有数据能完成布局`() {
         screen(
             presets = listOf(TavernPreset(id = "p1", name = "默认预设")),
-            books = listOf(WorldBook(id = "w1", name = "主线设定集")),
             groups = listOf(RegexGroup(id = "g1", name = "去思维链套装")),
         )
     }

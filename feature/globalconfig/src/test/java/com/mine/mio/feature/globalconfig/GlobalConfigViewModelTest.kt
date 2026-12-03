@@ -7,7 +7,6 @@ import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexGroupRepository
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.domain.repository.WorkEnvRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.model.DEFAULT_COMPRESS_TRIGGER_PERCENT
 import com.mine.mio.core.model.KnowledgeBase
 import com.mine.mio.core.model.ModelInfo
@@ -15,7 +14,6 @@ import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.WorkEnv
-import com.mine.mio.core.model.WorldBook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -52,15 +50,6 @@ class GlobalConfigViewModelTest {
         override val presets: Flow<List<TavernPreset>> = flowOf(emptyList())
         override suspend fun getById(id: String): TavernPreset? = null
         override suspend fun upsert(preset: TavernPreset) = Unit
-        override suspend fun delete(id: String) = Unit
-    }
-    private val noWorldBooks = object : WorldBookRepository {
-        override val globalWorldBooks: Flow<List<WorldBook>> = flowOf(emptyList())
-        override suspend fun ensurePrivateBook(assistantId: String): String = ""
-        override suspend fun getById(id: String): WorldBook? = null
-        override suspend fun getByIds(ids: List<String>): List<WorldBook> = emptyList()
-        override suspend fun getPrivateForAssistant(assistantId: String): List<WorldBook> = emptyList()
-        override suspend fun upsert(worldBook: WorldBook) = Unit
         override suspend fun delete(id: String) = Unit
     }
     private val noRegex = object : RegexGroupRepository {
@@ -102,7 +91,6 @@ class GlobalConfigViewModelTest {
         viewModel = GlobalConfigViewModel(
             configRepository = config,
             presetRepository = noPresets,
-            worldBookRepository = noWorldBooks,
             regexRepository = noRegex,
             knowledgeBaseRepository = noKnowledge,
             workEnvRepository = noWorkEnvs,
@@ -156,27 +144,19 @@ class GlobalConfigViewModelTest {
     }
 
     @Test
-    fun `世界书与正则单绑定与长按解绑`() {
+    fun `正则单绑定与长按解绑`() {
         runBlocking {
-            viewModel.onWorldBookSelect("b1")
             viewModel.onRegexSelect("r1")
         }
-        assertEquals(listOf("b1"), config.stored.value.worldBookGroupIds)
         assertEquals(listOf("r1"), config.stored.value.regexGroupIds)
-        viewModel.onWorldBookSelect("b2")
-        viewModel.onWorldBookSelect("b1")
-        viewModel.onWorldBookSelect("b2")
+        viewModel.onRegexSelect("r2")
         viewModel.onRegexSelect("r1")
-        assertEquals(listOf("b2"), config.stored.value.worldBookGroupIds)
-        assertEquals(listOf("r1"), config.stored.value.regexGroupIds)
+        viewModel.onRegexSelect("r2")
+        assertEquals(listOf("r2"), config.stored.value.regexGroupIds)
         runBlocking {
-            viewModel.onWorldBookClear()
             viewModel.onRegexClear()
         }
-        assertEquals(emptyList<String>(), config.stored.value.worldBookGroupIds)
         assertEquals(emptyList<String>(), config.stored.value.regexGroupIds)
-        // 开关两列本页不碰
-        assertEquals(true, config.stored.value.worldBookEnabled)
         assertEquals(true, config.stored.value.regexEnabled)
     }
 

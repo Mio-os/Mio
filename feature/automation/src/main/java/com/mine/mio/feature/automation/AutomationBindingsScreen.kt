@@ -101,8 +101,6 @@ private fun taskBindingFields(
     return listOf(
         single(ConfigurationBinding.Preset, SessionConfig::presetId, state.presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
             { config, id -> config.copy(presetId = id) }),
-        groups(ConfigurationBinding.WorldBook, SessionConfig::worldBookGroupIds, state.groups.books.map { OptionPickerItem(it.id, it.name) },
-            { config, ids -> config.copy(worldBookGroupIds = ids) }),
         groups(ConfigurationBinding.Regex, SessionConfig::regexGroupIds, state.groups.regexes.map { OptionPickerItem(it.id, it.name) },
             { config, ids -> config.copy(regexGroupIds = ids) }),
         single(ConfigurationBinding.AdvancedImage, SessionConfig::advancedImageProfileId, state.resources.advancedProfiles.map { OptionPickerItem(it.id, it.name) },

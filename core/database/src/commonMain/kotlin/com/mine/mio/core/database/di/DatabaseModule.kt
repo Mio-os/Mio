@@ -5,6 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.mine.mio.core.database.db.MIO_MIGRATION_1_2
+import com.mine.mio.core.database.db.MIO_MIGRATION_2_3
 import com.mine.mio.core.database.db.MioDatabase
 import com.mine.mio.core.database.db.RUNTIME_MIGRATION_1_2
 import com.mine.mio.core.database.db.RuntimeLogDatabase
@@ -47,7 +48,7 @@ fun databaseCoreModule(
         mioBuilder()
             .setDriver(driver)
             .setQueryCoroutineContext(Dispatchers.IO)
-            .addMigrations(MIO_MIGRATION_1_2)
+            .addMigrations(MIO_MIGRATION_1_2, MIO_MIGRATION_2_3)
             .addCallback(standardPragmaCallback(onOpenLog = onOpenLog, onDestructiveLog = onDestructiveLog))
             .build()
     }
@@ -61,7 +62,6 @@ fun databaseCoreModule(
     single { get<MioDatabase>().messagePartDao() }
     single { get<MioDatabase>().mcpServerDao() }
     single { get<MioDatabase>().presetDao() }
-    single { get<MioDatabase>().worldBookDao() }
     single { get<MioDatabase>().regexScriptDao() }
     single { get<MioDatabase>().regexGroupDao() }
     single { get<MioDatabase>().automationTaskDao() }

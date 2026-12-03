@@ -1,8 +1,6 @@
 package com.mine.mio.core.domain.prompt.preset
 
-import com.mine.mio.core.domain.prompt.regex.StRegexWriter
 import com.mine.mio.core.model.PresetEntry
-import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.TavernPreset
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -10,28 +8,19 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-// ST 预设导出：TavernPreset → SillyTavern preset JSON，与 StPresetMapper 对称。
-// 身份面只写 identifier（ST 按 prompt.identifier 索引），条目内部 id 不进文件。
+// 预设导出：TavernPreset → 兼容 ST preset JSON，与 StPresetMapper 对称；不再夹带正则脚本。
 object StPresetExporter {
 
     private val prettyJson = Json { prettyPrint = true }
 
-    // 完整 ST preset JSON 文本（prettyPrint 导出形态）
-    fun toPrettyJson(preset: TavernPreset, builtInRegex: List<RegexScript> = emptyList()): String =
-        prettyJson.encodeToString(JsonObject.serializer(), toJson(preset, builtInRegex))
+    fun toPrettyJson(preset: TavernPreset): String =
+        prettyJson.encodeToString(JsonObject.serializer(), toJson(preset))
 
-    // 领域聚合 → ST preset JSON 树
-    fun toJson(preset: TavernPreset, builtInRegex: List<RegexScript> = emptyList()): JsonObject = buildJsonObject {
+    fun toJson(preset: TavernPreset): JsonObject = buildJsonObject {
         put("name", preset.name)
         put("squash_system_messages", preset.squashSystemMessages)
         put("prompts", promptsOf(preset.entries))
         put("prompt_order", promptOrderOf(preset.entries))
-        if (builtInRegex.isNotEmpty()) {
-            put(
-                "extensions",
-                buildJsonObject { put("regex_scripts", StRegexWriter.toJsonArray(builtInRegex)) },
-            )
-        }
     }
 
     private fun promptsOf(entries: List<PresetEntry>) = buildJsonArray {

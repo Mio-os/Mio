@@ -8,14 +8,16 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 
-// 开放宏提供者：任意业务模块或插件均可声明式注册自定义 {{宏}}，无需修改 MacroSystem 或 ChatPromptAssembler。
+// 开放宏提供者：内置业务模块（记忆/技能/工作区）与外部插件均通过本接口统一声明式注册 {{宏}}。
+// 声明 macroNames 后可启用按需懒求值：仅当当前预设实际引用了其中宏名时才触发查库/计算。
 interface MacroProvider {
     val id: String
     val priority: Int get() = 100
+    val macroNames: Set<String> get() = emptySet()
     suspend fun resolve(context: PromptContributionContext): Map<String, String>
 }
 
-// 进程级动态宏提供者注册表：支持四级 HookScope 隔离、优先级叠加与随 HarnessContext.dispose() 自动回收。
+// 进程级动态宏提供者注册表：支持四级 HookScope 隔离、优先级叠加、按需懒求值与随 HarnessContext.dispose() 自动回收。
 class MacroProviderRegistry {
     private val seq = AtomicLong(0L)
     private val entries = CopyOnWriteArrayList<Entry>()
@@ -42,25 +44,36 @@ class MacroProviderRegistry {
         id: String,
         priority: Int = 100,
         scope: HookScope = HookScope.Global,
+        macroNames: Set<String> = emptySet(),
         resolve: suspend (PromptContributionContext) -> Map<String, String>,
     ): HarnessDisposable = register(
         object : MacroProvider {
             override val id: String = id
             override val priority: Int = priority
+            override val macroNames: Set<String> = macroNames
             override suspend fun resolve(context: PromptContributionContext): Map<String, String> = resolve(context)
         },
         scope = scope,
     )
+
+    fun hasProvider(id: String): Boolean = entries.any { it.id == id }
 
     suspend fun resolveAll(
         context: PromptContributionContext,
         sessionId: String? = context.sessionId,
         assistantId: String? = context.assistant.id,
         runId: String? = null,
+        referencedMacros: Set<String>? = null,
     ): Map<String, String> {
         if (entries.isEmpty()) return emptyMap()
+        val normalizedRefs = referencedMacros?.mapTo(HashSet()) { it.trim().lowercase() }
         val matched = entries.asSequence()
             .filter { it.scope.matches(sessionId, assistantId, runId) }
+            .filter { entry ->
+                val declared = entry.provider.macroNames
+                if (normalizedRefs == null || declared.isEmpty()) true
+                else declared.any { it.trim().lowercase() in normalizedRefs }
+            }
             .sortedWith(compareBy<Entry> { it.priority }.thenBy { it.token })
             .toList()
         if (matched.isEmpty()) return emptyMap()

@@ -73,7 +73,6 @@ object AgentConfigResolver {
 
     private val automationBindingKeys = setOf(
         SessionConfig::presetId.name,
-        SessionConfig::worldBookGroupIds.name,
         SessionConfig::regexGroupIds.name,
         SessionConfig::imageModelId.name,
         SessionConfig::advancedImageProfileId.name,
@@ -102,7 +101,6 @@ object AgentConfigResolver {
     fun patchField(overrides: AgentConfigOverrides, key: String, values: SessionConfig?): AgentConfigOverrides {
         val fields = if (values == null) overrides.fields - key else {
             val normalized = values.copy(
-                worldBookGroupIds = values.worldBookGroupIds.distinct(),
                 regexGroupIds = values.regexGroupIds.distinct(),
             )
             overrides.fields + (key to storedValue(key, fieldsOf(normalized).getValue(key)))

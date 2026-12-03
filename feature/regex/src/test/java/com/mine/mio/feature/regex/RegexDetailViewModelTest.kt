@@ -41,9 +41,7 @@ class RegexDetailViewModelTest {
         val stored = mutableMapOf<String, RegexScript>()
         val upserts = mutableListOf<RegexScript>()
         override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> = MutableStateFlow(emptyList<RegexScript>())
-        override fun observeByPreset(presetId: String): Flow<List<RegexScript>> = MutableStateFlow(emptyList<RegexScript>())
         override fun observeByGroup(groupId: String): Flow<List<RegexScript>> = MutableStateFlow(emptyList<RegexScript>())
-        override suspend fun getByPreset(presetId: String): List<RegexScript> = TODO()
         override suspend fun getById(id: String): RegexScript? = stored[id]
         override suspend fun getByIds(ids: List<String>): List<RegexScript> = TODO()
         override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> = TODO()
@@ -154,7 +152,7 @@ class RegexDetailViewModelTest {
     fun `编辑模式按old复制保留归属查无脚本不落库`() = runTest {
         val repo = FakeRegexRepository().apply {
             stored["s1"] = RegexScript(
-                id = "s1", name = "旧名", ownerAssistantId = "a1", presetId = "p1",
+                id = "s1", name = "旧名", ownerAssistantId = "a1",
                 groupId = "g1", scope = RegexScope.SCOPED, findRegex = "old",
                 replaceString = "r", disabled = true,
             )
@@ -168,8 +166,7 @@ class RegexDetailViewModelTest {
         assertEquals("s1", saved.id, "编辑按 id 覆盖不铸新行")
         assertEquals("新名", saved.name)
         assertEquals("new", saved.findRegex)
-        assertEquals("a1", saved.ownerAssistantId, "old.copy 保留归属四键不丢")
-        assertEquals("p1", saved.presetId)
+        assertEquals("a1", saved.ownerAssistantId, "old.copy 保留归属键不丢")
         assertEquals("g1", saved.groupId)
         assertEquals(RegexScope.SCOPED, saved.scope)
         assertTrue(saved.disabled, "表单未覆盖的字段原样保留")

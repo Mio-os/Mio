@@ -23,9 +23,6 @@ class RegexRepositoryImpl(
     override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> =
         scripts.observeByOwner(assistantId).map { rows -> rows.map { it.toDomain(assistantId) } }
 
-    override fun observeByPreset(presetId: String): Flow<List<RegexScript>> =
-        scripts.observeByPreset(presetId).map { rows -> rows.map { it.toDomain() } }
-
     override fun observeByGroup(groupId: String): Flow<List<RegexScript>> =
         scripts.observeByGroup(groupId).map { list ->
             val owner = groups.getById(groupId)?.ownerAssistantId
@@ -44,9 +41,6 @@ class RegexRepositoryImpl(
         return groupIds.distinct().flatMap { id -> byGroup[id].orEmpty().map { it.toDomain() } }
     }
 
-    override suspend fun getByPreset(presetId: String): List<RegexScript> =
-        scripts.getByPreset(presetId).map { it.toDomain() }
-
     override suspend fun getById(id: String): RegexScript? = scripts.getById(id)?.withOwner()
 
     override suspend fun getByIds(ids: List<String>): List<RegexScript> {
@@ -64,10 +58,12 @@ class RegexRepositoryImpl(
         db.inWriteTransaction {
             val now = System.currentTimeMillis()
             val existing = scripts.getById(script.id)
-            val groupId = if (script.presetId == null) groupFor(script, now) else null
-            val order = if (existing != null && existing.groupId == groupId && existing.presetId == script.presetId) {
+            val groupId = groupFor(script, now)
+            val order = if (existing != null && existing.groupId == groupId) {
                 script.sortOrder.takeIf { it >= 0 } ?: existing.sortOrder
-            } else if (groupId != null) scripts.nextOrder(groupId) else scripts.nextPresetOrder(requireNotNull(script.presetId))
+            } else {
+                scripts.nextOrder(groupId)
+            }
             scripts.upsert(script.copy(groupId = groupId, sortOrder = order).toEntity(existing?.createdAt ?: now, now))
         }
     }

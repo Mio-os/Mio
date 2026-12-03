@@ -49,7 +49,6 @@ import com.mine.mio.core.domain.repository.WebSearchRepository
 import com.mine.mio.core.domain.repository.WebSearchSettingsRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.domain.session.AgentCommands
 import com.mine.mio.core.domain.session.AgentInteractions
 import com.mine.mio.core.domain.session.AgentPresentation
@@ -120,7 +119,6 @@ data class MioAssetPorts(
     val knowledgeIndex: KnowledgeIndexRepository,
     val memory: MemoryRepository,
     val presets: PresetRepository,
-    val worldBooks: WorldBookRepository,
     val regexes: RegexRepository,
     val regexGroups: RegexGroupRepository,
     val skills: SkillRepository,

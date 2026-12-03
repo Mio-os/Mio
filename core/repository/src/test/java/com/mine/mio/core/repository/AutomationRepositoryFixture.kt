@@ -30,7 +30,7 @@ internal class AutomationRepositoryFixture {
     val configs = mutableMapOf(
         ("GLOBAL" to "") to AgentConfigEntity("GLOBAL", "",
             overridesJson = """{"chatModelId":"global-model","presetId":"preset","workenvId":"global-workspace"}"""),
-        ("ASSISTANT" to "a1") to assistantRow("kb", "book"),
+        ("ASSISTANT" to "a1") to assistantRow("kb", "rx"),
     )
     private val preset = PresetEntity("preset", "日报预设")
     private var inTransaction = false
@@ -152,8 +152,8 @@ internal class AutomationRepositoryFixture {
         },
     )
 
-    fun assistantRow(knowledge: String, book: String) = AgentConfigEntity("ASSISTANT", "a1",
-        overridesJson = """{"chatModelId":"assistant-model","knowledgeBaseId":"$knowledge","worldBookGroupIds":["$book"]}""")
+    fun assistantRow(knowledge: String, regexGroup: String) = AgentConfigEntity("ASSISTANT", "a1",
+        overridesJson = """{"chatModelId":"assistant-model","knowledgeBaseId":"$knowledge","regexGroupIds":["$regexGroup"]}""")
 }
 
 private inline fun <reified T> dao(noinline call: (String, Array<Any?>) -> Any? = { method, _ -> error(method) }): T =

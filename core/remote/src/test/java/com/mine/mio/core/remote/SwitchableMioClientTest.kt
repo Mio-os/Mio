@@ -212,7 +212,6 @@ class SwitchableMioClientTest {
             knowledgeIndex = stubPort(),
             memory = stubPort(),
             presets = stubPort(),
-            worldBooks = stubPort(),
             regexes = stubPort(),
             regexGroups = stubPort(),
             skills = stubPort(),

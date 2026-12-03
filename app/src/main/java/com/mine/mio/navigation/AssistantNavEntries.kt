@@ -2,13 +2,11 @@ package com.mine.mio.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.mine.mio.core.designsystem.component.LocalNavAnimatedVisibilityScope
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.feature.assistant.AssistantAltGreetingsScreen
 import com.mine.mio.feature.assistant.AssistantDetailScreen
 import com.mine.mio.feature.memory.AssistantMemoryScreen
@@ -30,9 +28,6 @@ import com.mine.mio.feature.regex.navigation.RegexRoute
 import com.mine.mio.feature.tools.AssistantLocalToolsScreen
 import com.mine.mio.feature.tools.AssistantToolBindings
 import com.mine.mio.feature.tools.navigation.AssistantLocalToolsRoute
-import com.mine.mio.feature.worldbook.navigation.WorldBookDetailRoute
-import kotlinx.coroutines.launch
-import org.koin.core.context.GlobalContext
 
 // 助手 feature 导航装配：列表 → 详情 → 模型配置/设置/系统提示词/提示工程/工具/记忆等子页；只有 app 壳认识 feature Screen
 internal fun EntryProviderScope<NavKey>.assistantEntries(
@@ -51,9 +46,6 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(
     }
     entry<AssistantDetailRoute> { key ->
         SharedTransitionBridge {
-            // 助手级世界书 = 单内置书：点击处 ensure（无则自动建）后直达书详情，不经列表页
-            val scope = rememberCoroutineScope()
-            val worldBookRepo = GlobalContext.get().get<WorldBookRepository>()
             AssistantDetailScreen(
                 assistantId = key.assistantId,
                 onBack = { backStack.removeLastOrNull() },
@@ -72,11 +64,6 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(
                 onCardClick = { a ->
                     slots.assistant.value = a
                     backStack.add(AssistantPromptRoute(a.id))
-                },
-                onWorldBookClick = { id ->
-                    scope.launch {
-                        backStack.add(WorldBookDetailRoute(worldBookRepo.ensurePrivateBook(id)))
-                    }
                 },
                 onRegexClick = { id -> backStack.add(RegexRoute(ownerAssistantId = id)) },
                 onToolsClick = { id -> backStack.add(AssistantLocalToolsRoute(id)) },

@@ -81,7 +81,6 @@ import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Ui
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Edit
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Assistant
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Preset
-import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_WorldBook
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Regex
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Provider_Drag
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Time_Moon
@@ -153,7 +152,6 @@ object AppIcons {
     val Settings_Config: ImageVector get() = Ic_Settings_Config
     val Settings_Assistant: ImageVector get() = Ic_Settings_Assistant
     val Settings_Preset: ImageVector get() = Ic_Settings_Preset
-    val Settings_WorldBook: ImageVector get() = Ic_Settings_WorldBook
     val Settings_Regex: ImageVector get() = Ic_Settings_Regex
     val Settings_Model: ImageVector get() = Ic_Settings_Model
     val Settings_Ui: ImageVector get() = Ic_Settings_Ui

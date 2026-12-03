@@ -55,7 +55,6 @@ fun embeddedMioClientFromKoin(
         knowledgeIndex = koin.get(localQualifier),
         memory = koin.get(localQualifier),
         presets = koin.get(localQualifier),
-        worldBooks = koin.get(localQualifier),
         regexes = koin.get(localQualifier),
         regexGroups = koin.get(localQualifier),
         skills = koin.get(localQualifier),

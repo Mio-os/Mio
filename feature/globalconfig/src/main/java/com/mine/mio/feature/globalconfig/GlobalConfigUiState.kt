@@ -7,7 +7,6 @@ import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.WorkEnv
-import com.mine.mio.core.model.WorldBook
 import com.mine.mio.core.model.chatSelectable
 
 // 全局配置页状态：全局种子（agent_config 的 GLOBAL 行）+ 各类绑定候选清单。
@@ -15,7 +14,6 @@ import com.mine.mio.core.model.chatSelectable
 data class GlobalConfigUiState(
     val config: SessionConfig = SessionConfig(),
     val presets: List<TavernPreset> = emptyList(),
-    val worldBooks: List<WorldBook> = emptyList(),
     val regexScripts: List<RegexGroup> = emptyList(),
     val knowledgeBases: List<KnowledgeBase> = emptyList(),
     val workEnvs: List<WorkEnv> = emptyList(),
@@ -36,10 +34,6 @@ data class GlobalConfigUiState(
     val chatModelName: String? get() = models.firstOrNull { it.id == config.chatModelId }?.displayName
 
     val presetName: String? get() = presets.firstOrNull { it.id == config.presetId }?.name
-
-    val worldBookName: String?
-        get() = config.worldBookGroupIds.map { id -> worldBooks.firstOrNull { it.id == id }?.name ?: id }
-            .joinToString("、").ifEmpty { null }
 
     val regexName: String?
         get() = config.regexGroupIds.map { id -> regexScripts.firstOrNull { it.id == id }?.name ?: id }

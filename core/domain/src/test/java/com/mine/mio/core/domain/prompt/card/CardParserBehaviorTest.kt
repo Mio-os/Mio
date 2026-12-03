@@ -134,7 +134,6 @@ class CardParserBehaviorTest {
         assertEquals("空data卡", parsed.fields.name)
         assertEquals("d", parsed.fields.description)
         assertEquals("f", parsed.fields.firstMessage)
-        assertNull(parsed.book)
         assertTrue(parsed.regexScripts.isEmpty())
     }
 }

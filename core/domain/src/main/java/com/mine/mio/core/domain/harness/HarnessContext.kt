@@ -149,8 +149,9 @@ class HarnessContext private constructor(
     fun registerMacroProvider(
         id: String,
         priority: Int = 100,
+        macroNames: Set<String> = emptySet(),
         resolve: suspend (PromptContributionContext) -> Map<String, String>,
-    ): HarnessDisposable = effect(macroProviders.register(id, priority, scope, resolve))
+    ): HarnessDisposable = effect(macroProviders.register(id, priority, scope, macroNames, resolve))
 
     private fun bind(registration: HookRegistration): HarnessDisposable =
         effect { registration.unregister() }

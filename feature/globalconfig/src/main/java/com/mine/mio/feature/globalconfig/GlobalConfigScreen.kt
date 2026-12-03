@@ -32,8 +32,6 @@ fun GlobalConfigScreen(
             writeCompressModel = viewModel::onCompressModelSelect,
             writeChatModel = viewModel::onChatModelSelect,
             writePreset = viewModel::onPresetSelect,
-            writeWorldBook = viewModel::onWorldBookSelect,
-            clearWorldBook = viewModel::onWorldBookClear,
             writeRegex = viewModel::onRegexSelect,
             clearRegex = viewModel::onRegexClear,
             writeKnowledgeBase = viewModel::onKnowledgeBaseSelect,

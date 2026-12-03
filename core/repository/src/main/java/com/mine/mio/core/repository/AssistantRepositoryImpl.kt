@@ -127,7 +127,6 @@ class AssistantRepositoryImpl(
         val now = System.currentTimeMillis()
         val copy = source.copy(id = newId, name = source.name + "（副本）", createdAt = now, updatedAt = now)
         val shared = effective.copy(
-            worldBookGroupIds = effective.worldBookGroupIds.filterNot { db.worldBookDao().getById(it)?.ownerAssistantId != null },
             regexGroupIds = effective.regexGroupIds.filterNot { db.regexGroupDao().getById(it)?.ownerAssistantId != null },
         )
         val seed = sourceConfig?.copy(ownerId = newId, updatedAt = now) ?: configRow(ConfigScope.ASSISTANT, newId)

@@ -3,28 +3,41 @@ package com.mine.mio.core.domain.prompt.preset
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.core.model.TavernPreset
 
-// 预设工厂：统一 14 条目结构（ST 兼容槽位 + 尾部 Gen-UI / 插件开发能力开关）。
-// 常见内置槽位（用户设定、角色描述、角色性格、场景、示例、历史等）默认开启；
-// 仅 enhanceDefinitions、Gen-UI、插件开发默认关闭，按需开启。
+// 默认预设工厂：全显式可视化条目（零世界书槽位、零暗箱隐式注入），开箱按 KV-Cache 友好前缀排布，
+// 用户可随时在预设页自由开关、编辑与拖拽任意条目位置。
 object DefaultPresetFactory {
 
-    // 全零 UUID：内置默认预设的固定 id（不与用户导入预设撞号）。
+    // 全零 UUID：独立默认预设模板固定 id；播种入库时由 BuiltinPresetSeeder 覆写为 BUILTIN_PRESET_ID。
     const val DEFAULT_PRESET_ID = "00000000-0000-0000-0000-000000000000"
     const val DEFAULT_NAME = "默认预设"
 
+    const val ENTRY_USER_PROFILE = "userProfile"
+    const val ENTRY_LONG_TERM_MEMORY = "longTermMemory"
+    const val ENTRY_RUNTIME_CONTEXT = "runtimeContext"
+
     val DEFAULT_ORDER = listOf(
-        "main", "worldInfoBefore", "personaDescription", "charDescription",
-        "charPersonality", "scenario", "enhanceDefinitions", "nsfw",
-        "worldInfoAfter", "dialogueExamples", "chatHistory", "jailbreak",
+        "main",
+        "personaDescription",
+        "charDescription",
+        "charPersonality",
+        "scenario",
+        ENTRY_USER_PROFILE,
+        ENTRY_LONG_TERM_MEMORY,
+        ENTRY_RUNTIME_CONTEXT,
+        "dialogueExamples",
+        "chatHistory",
+        "jailbreak",
         GenUiInstructions.ENTRY_IDENTIFIER,
         PluginDevInstructions.ENTRY_IDENTIFIER,
     )
 
-    // 结构性槽位（盒子，组装期动态填内容）：世界书两槽 + 聊天历史；此外不存在任何 marker。
-    val STRUCTURAL_MARKERS = setOf("worldInfoBefore", "worldInfoAfter", "chatHistory")
+    // 唯一结构性槽位：chatHistory（聊天历史锚点）；其余条目均为可编辑/可拖拽普通内容块。
+    val STRUCTURAL_MARKERS = setOf("chatHistory")
 
-    // 内置条目的宏站位（单一权威源）：marker=false 普通内容条目，默认内容 = 对应卡字段宏；
-    // StPresetMapper 导入换算与专用预设的卡字段开关同源取此表。
+    // 退役的世界书槽位标识：外部 ST 预设导入时自动平滑过滤，不再带入空壳。
+    val RETIRED_MARKER_IDS = setOf("worldInfoBefore", "worldInfoAfter")
+
+    // 内置卡字段宏占位（单一权威源）
     val CARD_FIELD_MACRO = mapOf(
         "charDescription" to "{{description}}",
         "charPersonality" to "{{personality}}",
@@ -33,25 +46,21 @@ object DefaultPresetFactory {
         "dialogueExamples" to "{{mesExamplesRaw}}",
     )
 
-    // 导入期 marker → 普通内容条目的转换面（StPresetMapper 消费）：卡字段宏站位条目 + main/jailbreak
+    // 导入期 marker → 普通内容条目的转换面（StPresetMapper 消费）
     val CONTENT_MARKER_IDS: Set<String> = CARD_FIELD_MACRO.keys + setOf("main", "jailbreak")
 
-    // 默认关闭的可选扩展项（其余常见内置槽位一律默认开启）
+    // 默认关闭的可选扩展项（其余内置显式槽位一律默认开启，内容为空时编译期自动省略零占位）
     private val DEFAULT_DISABLED = setOf(
-        "enhanceDefinitions",
         GenUiInstructions.ENTRY_IDENTIFIER,
         PluginDevInstructions.ENTRY_IDENTIFIER,
     )
 
     private val DEFAULT_ENABLED = DEFAULT_ORDER.filterNot { it in DEFAULT_DISABLED }.toSet()
 
-    // 用户新建预设模板：常见内置槽位全开，可选扩展项默认关
     fun create(): TavernPreset = build(enabled = DEFAULT_ENABLED)
 
-    // 内置默认预设（BootstrapService 播种入口）：与 create() 同口径，开箱即用
     fun createMinimal(): TavernPreset = build(enabled = DEFAULT_ENABLED)
 
-    // 专用预设保留标准条目，仅关闭指定条目并在标准槽位前插入独立扩展。
     fun createExtended(
         disabled: Set<String> = emptySet(),
         before: Map<String, List<PresetEntry>> = emptyMap(),
@@ -86,6 +95,9 @@ object DefaultPresetFactory {
     )
 
     private fun contentOf(identifier: String): String = when (identifier) {
+        ENTRY_USER_PROFILE -> "{{profile_global}}\n\n{{profile_assistant}}\n\n{{profile_session}}"
+        ENTRY_LONG_TERM_MEMORY -> "{{memory_global}}\n\n{{memory_assistant}}\n\n{{memory_session}}"
+        ENTRY_RUNTIME_CONTEXT -> "{{executionEnvironment}}\n\n{{project_instructions}}\n\n{{skill}}"
         GenUiInstructions.ENTRY_IDENTIFIER -> GenUiInstructions.TEXT
         PluginDevInstructions.ENTRY_IDENTIFIER -> PluginDevInstructions.TEXT
         else -> ""
@@ -113,17 +125,16 @@ object DefaultPresetFactory {
 
     private fun nameOf(identifier: String) = when (identifier) {
         "main" -> "Main Prompt"
-        "nsfw" -> "Auxiliary Prompt"
         "dialogueExamples" -> "Chat Examples"
         "jailbreak" -> "Post-History Instructions"
         "chatHistory" -> "Chat History"
-        "worldInfoAfter" -> "World Info (after)"
-        "worldInfoBefore" -> "World Info (before)"
-        "enhanceDefinitions" -> "Enhance Definitions"
         "charDescription" -> "Char Description"
         "charPersonality" -> "Char Personality"
         "scenario" -> "Scenario"
         "personaDescription" -> "Persona Description"
+        ENTRY_USER_PROFILE -> "用户画像"
+        ENTRY_LONG_TERM_MEMORY -> "长期记忆"
+        ENTRY_RUNTIME_CONTEXT -> "运行上下文"
         GenUiInstructions.ENTRY_IDENTIFIER -> GenUiInstructions.ENTRY_NAME
         PluginDevInstructions.ENTRY_IDENTIFIER -> PluginDevInstructions.ENTRY_NAME
         else -> identifier

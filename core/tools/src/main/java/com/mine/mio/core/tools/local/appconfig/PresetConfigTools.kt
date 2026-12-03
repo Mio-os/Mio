@@ -90,7 +90,7 @@ class PresetGetTool(private val deps: AppConfigDeps) : Tool {
 class PresetCreateTool(private val deps: AppConfigDeps) : Tool {
     override val definition = ToolDefinition(
         name = "preset_create",
-        description = "按默认结构创建预设；copy_from 指定现有预设时，复制其条目和内置正则。",
+        description = "按默认结构创建预设；copy_from 指定现有预设时，复制其条目。",
         inputSchema = buildJsonObject {
             put("type", "object")
             put(
@@ -120,12 +120,6 @@ class PresetCreateTool(private val deps: AppConfigDeps) : Tool {
         }
         return runSuspendCatching {
             deps.presets.upsert(created)
-            // 复制内置正则（UI「复制预设」同口径）
-            if (copyFrom != null) {
-                deps.regexes.getByPreset(copyFrom).forEach { script ->
-                    deps.regexes.upsert(script.copy(id = UUID.randomUUID().toString(), presetId = newId))
-                }
-            }
         }.fold(
             onSuccess = { ToolResultContent("✅ 已创建预设 $newId（$name，${created.entries.size} 条）。") },
             onFailure = { ToolResultContent("❌ 创建失败：${it.message}", isError = true) },
@@ -189,7 +183,7 @@ class PresetDeleteTool(private val deps: AppConfigDeps) : Tool {
     override suspend fun invoke(arguments: JsonObject, call: ToolCallContext): ToolResultContent {
         val id = arguments.strOrNull("preset_id") ?: return ToolResultContent("❌ 缺少 preset_id。", isError = true)
         return runSuspendCatching { deps.presets.delete(id) }.fold(
-            onSuccess = { ToolResultContent("✅ 已删除预设 $id（其内置正则随删；绑定它的助手会回落到内置默认）。") },
+            onSuccess = { ToolResultContent("✅ 已删除预设 $id（绑定它的助手会回落到内置默认）。") },
             onFailure = { ToolResultContent("❌ 无法删除：${it.message}", isError = true) },
         )
     }

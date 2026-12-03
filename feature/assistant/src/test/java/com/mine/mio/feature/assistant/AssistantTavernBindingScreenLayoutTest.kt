@@ -4,7 +4,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.Assistant
@@ -44,7 +43,6 @@ class AssistantTavernBindingScreenLayoutTest {
         val viewModel = AssistantTavernBindingViewModel(
             assistantRepo = LayoutAssistantRepository(listOfNotNull(seed)),
             presetRepo = LayoutPresetRepository(),
-            worldBookRepo = LayoutWorldBookRepository(),
             regexRepo = LayoutRegexGroups,
         )
         seed?.let { viewModel.load(it.id) }
@@ -72,7 +70,7 @@ class AssistantTavernBindingScreenLayoutTest {
         }
         val assistant = layoutAssistant().copy(presetId = "")
         val vm = AssistantTavernBindingViewModel(LayoutAssistantRepository(listOf(assistant)),
-            presets, LayoutWorldBookRepository(), LayoutRegexGroups)
+            presets, LayoutRegexGroups)
         val epoch = mutableIntStateOf(0)
         compose.setContent {
             MioTheme {
@@ -92,31 +90,11 @@ class AssistantTavernBindingScreenLayoutTest {
     }
 
     @Test
-    fun resourceChangesWithinAssistantKeepBookSubscription() = runTest {
-        val assistant = layoutAssistant()
-        val observed = mutableListOf<String>()
-        val books = object : WorldBookRepository by LayoutWorldBookRepository() {
-            override fun observePrivateForAssistant(assistantId: String) =
-                flowOf(emptyList<com.mine.mio.core.model.WorldBook>()).also { observed += assistantId }
-        }
-        val vm = AssistantTavernBindingViewModel(LayoutAssistantRepository(listOf(assistant)),
-            LayoutPresetRepository(), books, LayoutRegexGroups)
-        vm.load(assistant.id)
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.worldBooks.collect {} }
-        testScheduler.runCurrent()
-        repeat(32) {
-            vm.onWorkspaceSelect("workspace-$it")
-            testScheduler.runCurrent()
-        }
-        assertEquals(listOf(assistant.id), observed)
-    }
-
-    @Test
     fun `资源绑定保留工具开关与已有预设`() = runTest {
         val initial = layoutAssistant().copy(localTools = listOf("image"), presetId = "preset")
         val repo = LayoutAssistantRepository(listOf(initial))
         val viewModel = AssistantTavernBindingViewModel(
-            repo, LayoutPresetRepository(), LayoutWorldBookRepository(), LayoutRegexGroups,
+            repo, LayoutPresetRepository(), LayoutRegexGroups,
         )
         viewModel.load(initial.id)
         viewModel.onImageModelSelect("image-model")

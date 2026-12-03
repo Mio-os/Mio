@@ -129,8 +129,6 @@ fun sharedAgentRuntimeModule(
         val koin = getKoin()
         ChatPromptAssembler(
             presetRepo = get(localQualifier),
-            worldBookRepo = get(localQualifier),
-            regexRepo = get(localQualifier),
             settingsRepo = get(localQualifier),
             modelRepo = get(localQualifier),
             memoryRepo = get(localQualifier),

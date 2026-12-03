@@ -3,19 +3,15 @@ package com.mine.mio.core.domain.prompt.pipeline
 import com.mine.mio.core.domain.prompt.preset.DefaultPresetFactory
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.PresetRepository
-import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.domain.repository.UserProfileRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.PresetEntry
-import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.UserProfile
-import com.mine.mio.core.model.WorldBook
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -23,8 +19,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-// [ChatPromptAssembler] 单组装路线回归（#73 提示词工程统一）：载荷两层（快照绑定 → 内置兜底）、
-// 冻结不回溯、config 缺失回退、内置缺失 = 工程事故（可读报错非静默），仓库全 fake。
+// [ChatPromptAssembler] 单轨显式预设路线回归：快照绑定 → 内置默认预设兜底、
+// 冻结不回溯、config 缺失回退、requireSelectedPreset 缺失可读报错、零 prompt 侧正则改写。
 class ChatPromptAssemblerRouteTest {
 
     internal val userInput = listOf(ChatMessagePart.Text("你好"))
@@ -44,47 +40,29 @@ class ChatPromptAssemblerRouteTest {
         assertEquals("【并行信息提取结果】\n【资料】\n已收集的信息", result.messages[2].texts.single())
     }
 
-
-    @Test
-    fun `发送只使用当前预设内置正则而无需绑定组`() = runBlocking {
-        val base = DefaultPresetFactory.createMinimal()
-        val rules = listOf("p1", "p2").map { id ->
-            RegexScript(id, id, presetId = id, findRegex = "你好", replaceString = id,
-                placement = listOf(com.mine.mio.core.model.RegexPlacement.USER_INPUT))
-        }
-        val runner = assembler(rules.associate { it.id to base.copy(id = it.id) }, rules)
-        for (rule in rules) {
-            val result = runner.assemble(assistant(presetId = rule.id), SessionConfig(presetId = rule.id),
-                modelWireId = "gpt", history = emptyList(), userInput = userInput)
-            assertEquals(rule.id, result.messages.last().texts.single())
-        }
-    }
-
     // ---- 单路线组合 ----
 
     @Test
     fun `快照绑定生效压过助手行`() = runBlocking {
-        // 会话快照自带绑定（与助手行不同）——会话级换预设的分叉面
         val result = assembler(presets = mapOf("p1" to customPreset("p1")))
             .assemble(assistant(presetId = "别的"), sessionConfig = SessionConfig(presetId = "p1"), modelWireId = "gpt", history = emptyList(), userInput = userInput)
         assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "快照绑定压过助手行")
     }
 
     @Test
-    fun `未绑预设走标准 Agent 无预设管线并注入助手系统说明`() = runBlocking {
-        // 未绑定预设（presetId=""）不再强行回退内置预设，直接走标准 Agent 管线
+    fun `未绑预设回落内置默认显式预设并展开助手描述`() = runBlocking {
         val result = assembler(presets = builtinOnly())
             .assemble(assistant(presetId = ""), sessionConfig = SessionConfig(presetId = ""), modelWireId = "gpt", history = emptyList(), userInput = userInput)
-        assertTrue(result.messages.any { m -> m.role == "system" && m.texts.any { it.contains("角色描述正文") } }, "无预设模式应将助手 description 作为系统前缀")
+        assertTrue(result.messages.any { m -> m.role == "system" && m.texts.any { it.contains("角色描述正文") } }, "空 presetId 应回落内置默认显式预设")
         assertEquals("user", result.messages.last().role)
         assertEquals("你好", result.messages.last().texts.joinToString(""))
     }
 
     @Test
-    fun `悬空预设视为未绑定回落标准 Agent 不报错`() = runBlocking {
+    fun `悬空预设回落内置默认显式预设不报错`() = runBlocking {
         val result = assembler(presets = builtinOnly())
             .assemble(assistant(presetId = "ghost"), sessionConfig = SessionConfig(presetId = "ghost"), modelWireId = "gpt", history = emptyList(), userInput = userInput)
-        assertEquals("user", result.messages.last().role, "悬空引用回落标准 Agent 且保留用户输入")
+        assertEquals("user", result.messages.last().role, "悬空引用回落默认显式预设且保留用户输入")
         assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } })
     }
 
@@ -104,17 +82,15 @@ class ChatPromptAssemblerRouteTest {
         assertTrue(error is IllegalStateException && error.message?.contains("预设已删除") == true, "requireSelectedPreset 应可读报错")
     }
 
-    // #47 核心断言：助手行后改不回溯老快照会话的产出（冻结 = 零引用的行为面证明）。
     @Test
     fun `助手后改不回溯老快照`() = runBlocking {
         val oldConfig = SessionConfig(presetId = "p1")
-        val mutatedAssistant = assistant(presetId = "面目全非").copy(worldBookEnabled = false, regexEnabled = false)
+        val mutatedAssistant = assistant(presetId = "面目全非").copy(regexEnabled = false)
         val result = assembler(presets = mapOf("p1" to customPreset("p1")))
             .assemble(mutatedAssistant, sessionConfig = oldConfig, modelWireId = "gpt", history = emptyList(), userInput = userInput)
         assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "快照冻结：助手改绑定/开关都不回溯")
     }
 
-    // config 缺失（新聊天/坏 JSON 哨兵）⇒ 助手当前值回退一次。
     @Test
     fun `config 缺失哨兵回退助手当前值`() = runBlocking {
         val result = assembler(presets = mapOf("p1" to customPreset("p1")))
@@ -122,9 +98,7 @@ class ChatPromptAssemblerRouteTest {
         assertTrue(result.messages.any { m -> m.texts.any { it.contains("角色描述正文") } }, "哨兵回退 = 助手当时值")
     }
 
-    // ---- {{hasTool::*}} 门禁经 assemble 全链（2026-11-14）----
-    // 覆盖此前唯一没测到的接缝：assemble(toolNames=) → configOf → PromptBuilder，
-    // 而不只是 PromptBuilder.build(PipelineConfig(toolNames=)) 那一层。
+    // ---- {{hasTool::*}} 门禁经 assemble 全链 ----
 
     private val gatedRule = "{{if::{{hasTool::workenv_glob}}::- Use workenv_glob instead of shell find.}}"
 
@@ -169,7 +143,6 @@ class ChatPromptAssemblerRouteTest {
 
     @Test
     fun `不传 toolNames 默认为全关`() = runBlocking {
-        // 旧调用方（未接线 / 未升级）零改动 = 门禁全关，绝不因缺省而误开
         val result = assembler(presets = mapOf("p1" to gatedPreset()))
             .assemble(
                 assistant(presetId = "p1"), sessionConfig = SessionConfig(presetId = "p1"),
@@ -201,7 +174,6 @@ class ChatPromptAssemblerRouteTest {
 
     // ---- 夹具 ----
 
-    // 自定义预设夹具：main 覆盖位 + charDescription 宏站位条目（注入判据）。
     internal fun customPreset(id: String) = TavernPreset(
         id = id,
         name = "自定义预设",
@@ -211,7 +183,6 @@ class ChatPromptAssemblerRouteTest {
         ),
     )
 
-    // 内置默认预设夹具：DefaultPresetFactory.createMinimal() 内容换 id，作回落对拍基准。
     private fun builtinOnly(): Map<String, TavernPreset> = mapOf(
         BUILTIN_PRESET_ID to DefaultPresetFactory.createMinimal().copy(id = BUILTIN_PRESET_ID, name = "内置默认预设"),
     )
@@ -225,10 +196,8 @@ class ChatPromptAssemblerRouteTest {
         presetId = presetId,
     )
 
-    internal fun assembler(presets: Map<String, TavernPreset>, rules: List<RegexScript> = emptyList()) = ChatPromptAssembler(
+    internal fun assembler(presets: Map<String, TavernPreset>) = ChatPromptAssembler(
         presetRepo = FakePresetRepo(presets),
-        worldBookRepo = FakeWorldBookRepo(),
-        regexRepo = FakeRegexRepo(rules),
         settingsRepo = FakeSettingsRepo(),
         modelRepo = FakeModelRepo(),
     )
@@ -240,30 +209,6 @@ class ChatPromptAssemblerRouteTest {
         override suspend fun delete(id: String): Unit = error("unused")
     }
 
-    private class FakeWorldBookRepo : WorldBookRepository {
-        override val globalWorldBooks: Flow<List<WorldBook>> get() = error("unused")
-        override suspend fun ensurePrivateBook(assistantId: String): String = error("unused")
-        override suspend fun getById(id: String): WorldBook? = error("unused")
-        override suspend fun getByIds(ids: List<String>): List<WorldBook> = emptyList()
-        override suspend fun getPrivateForAssistant(assistantId: String): List<WorldBook> = emptyList()
-        override suspend fun upsert(worldBook: WorldBook): Unit = error("unused")
-        override suspend fun delete(id: String): Unit = error("unused")
-    }
-
-    private class FakeRegexRepo(private val rules: List<RegexScript>) : RegexRepository {
-        override val globalScripts: Flow<List<RegexScript>> get() = error("unused")
-        override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> = error("unused")
-        override fun observeByPreset(presetId: String): Flow<List<RegexScript>> = error("unused")
-        override fun observeByGroup(groupId: String): Flow<List<RegexScript>> = error("unused")
-        override suspend fun getByPreset(presetId: String): List<RegexScript> = rules.filter { it.presetId == presetId }
-        override suspend fun getById(id: String): RegexScript? = error("unused")
-        override suspend fun getByIds(ids: List<String>): List<RegexScript> = emptyList()
-        override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> = emptyList()
-        override suspend fun upsert(script: RegexScript): Unit = error("unused")
-        override suspend fun delete(id: String): Unit = error("unused")
-    }
-
-    // 只真实现 userProfile（assemble 唯一消费面）；其余成员零消费即 error。
     private class FakeSettingsRepo : UserProfileRepository {
         override val userProfile: Flow<UserProfile> = MutableStateFlow(UserProfile())
         override fun userProfileSnapshot(): UserProfile = error("unused")

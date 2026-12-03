@@ -4,10 +4,8 @@ import com.mine.mio.core.domain.prompt.pipeline.PromptRouteResolver
 import com.mine.mio.core.domain.tool.ToolCallContext
 import com.mine.mio.core.model.Assistant
 
-// appconfig·助手视图层：目标解析 + 绑定翻译 + 详情渲染（工具类只管参数与回执，渲染住这里）。
-// 单独成文件的理由：渲染段是纯字符串拼装，与写口无耦合，且守 300 行硬门。
+// appconfig·助手视图层：目标解析 + 绑定翻译 + 详情渲染。
 
-// 目标助手：显式 id > 调用方所在会话归属（子代理/记忆会话按各自行解析）。
 internal suspend fun resolveTarget(
     deps: AppConfigDeps,
     call: ToolCallContext,
@@ -17,36 +15,26 @@ internal suspend fun resolveTarget(
     return id.takeIf { it.isNotBlank() }?.let { deps.assistants.getById(it) }
 }
 
-// 绑定解析结果：把裸 id 翻成人读名，模型据此决定下一步调哪个工具。
 internal class BindingNames(
     val presetName: String,
-    val presetSource: PromptRouteResolver.PayloadSource?,
-    val bookNames: List<String>,
+    val presetSource: PromptRouteResolver.PayloadSource,
     val regexNames: List<String>,
-    val privateBookId: String?,
-    val privateBookEntries: Int,
 )
 
 internal suspend fun bindingNames(deps: AppConfigDeps, a: Assistant): BindingNames {
-    // 预设名走管线同一个入口（未绑定或悬空 = 标准 Agent 无预设模式）
     val payload = PromptRouteResolver.resolvePreset(
         configPresetId = a.presetId,
         lookup = deps.presets::getById,
     )
-    val books = deps.worldBooks.getByIds(a.worldBookGroupIds)
-    val regexes = a.regexGroupIds.mapNotNull { deps.regexGroups.getById(it) }.filter { it.ownerAssistantId == null || it.ownerAssistantId == a.id }
-    val priv = deps.worldBooks.getPrivateForAssistant(a.id).firstOrNull()
+    val regexes = a.regexGroupIds.mapNotNull { deps.regexGroups.getById(it) }
+        .filter { it.ownerAssistantId == null || it.ownerAssistantId == a.id }
     return BindingNames(
-        presetName = payload?.preset?.name ?: "（未绑定 · 标准 Agent）",
-        presetSource = payload?.source,
-        bookNames = books.map { it.name },
+        presetName = payload.preset.name,
+        presetSource = payload.source,
         regexNames = regexes.map { it.name },
-        privateBookId = priv?.id,
-        privateBookEntries = priv?.entries?.size ?: 0,
     )
 }
 
-// 详情渲染：角色卡 / 常用配置 / 绑定解析；备用开场白逐条返回摘要。
 internal fun renderAssistant(a: Assistant, b: BindingNames): String = buildString {
     appendLine("助手 ${a.id}")
     appendLine("【角色卡】")
@@ -70,15 +58,12 @@ internal fun renderAssistant(a: Assistant, b: BindingNames): String = buildStrin
             " · video_profile_id: ${a.videoProfileId.ifBlank { "（未绑定）" }}" +
             " · image_model_id: ${a.imageModelId.ifBlank { "（未绑定）" }}",
     )
-    appendLine("· preset_id: ${a.presetId.ifBlank { "（未绑定 · 标准 Agent）" }} · world_book_enabled: ${a.worldBookEnabled} · regex_enabled: ${a.regexEnabled}")
-    appendLine("· world_book_group_ids: ${a.worldBookGroupIds.ifEmpty { listOf("（无）") }.joinToString(", ")}")
+    appendLine("· preset_id: ${a.presetId.ifBlank { "（内置默认）" }} · regex_enabled: ${a.regexEnabled}")
     appendLine("· regex_group_ids: ${a.regexGroupIds.ifEmpty { listOf("（无）") }.joinToString(", ")}")
     appendLine("· compress: model=${a.compressModelId.ifBlank { "（复用聊天模型）" }} mode=${if (a.compressPrecompact) "预压缩" else "触顶压缩"} trigger=${a.compressTriggerPercent}% keep=${a.compressKeepPercent}% ratio=${a.compressRatio}")
     appendLine("· enabled_hooks: ${if (a.enabledHooks.isEmpty()) "（无）" else a.enabledHooks.joinToString(", ")}")
     appendLine("· background: ${a.background.ifBlank { "（空）" }} · gradient: ${a.useGradientBackground} · opacity: ${a.backgroundOpacity}")
     appendLine("【绑定解析】")
-    appendLine("· 生效预设: ${b.presetName}${b.presetSource?.let { "（来源 $it）" }.orEmpty()}")
-    appendLine("· 私有世界书: ${b.privateBookId ?: "（尚未创建）"}${if (b.privateBookId != null) "，${b.privateBookEntries} 条" else ""}")
-    appendLine("· 引用世界书: ${b.bookNames.ifEmpty { listOf("（无）") }.joinToString("、")}")
-    appendLine("· 引用正则: ${b.regexNames.ifEmpty { listOf("（无）") }.joinToString("、")}")
+    appendLine("· 生效预设: ${b.presetName}（来源 ${b.presetSource}）")
+    appendLine("· 引用显示正则: ${b.regexNames.ifEmpty { listOf("（无）") }.joinToString("、")}")
 }

@@ -11,7 +11,6 @@ import com.mine.mio.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.RegexRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.domain.prompt.card.CharacterCardWriter
 import com.mine.mio.core.domain.prompt.card.ParsedCharacterCard
 import com.mine.mio.core.model.Assistant
@@ -26,7 +25,6 @@ import java.util.UUID
 class AssistantViewModel(
     private val assistantRepo: AssistantRepository,
     private val modelRepo: ModelRepository,
-    private val worldBookRepo: WorldBookRepository,
     private val regexRepo: RegexRepository,
     private val cardImport: AssistantCardImport,
     private val deletion: AssistantDeletion,
@@ -85,9 +83,8 @@ class AssistantViewModel(
     // 导出第一段：助手 + 私有书/正则序列化为 V2 卡 JSON 暂存，文件名回传 Screen 拉起 SAF。
     fun onExport(id: String, onReady: (fileName: String) -> Unit) = viewModelScope.launch {
         val assistant = assistantRepo.getById(id) ?: return@launch
-        val book = worldBookRepo.getPrivateForAssistant(id).firstOrNull()
         val scripts = regexRepo.getPrivateForAssistant(id)
-        pendingExportJson = CharacterCardWriter.toPrettyJson(assistant, book, scripts)
+        pendingExportJson = CharacterCardWriter.toPrettyJson(assistant, scripts)
         onReady("${assistant.name}.json")
     }
 

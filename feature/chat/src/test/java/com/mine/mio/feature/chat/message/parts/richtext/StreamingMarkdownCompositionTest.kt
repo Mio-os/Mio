@@ -120,7 +120,7 @@ class StreamingMarkdownCompositionTest {
 
     @Test fun aWarmDisplayRegexOnReentryKeepsTheGeneratingTailOutOfHistoryCache() {
         val script = RegexScript("skin", "skin", findRegex = "raw", replaceString = "styled",
-            placement = listOf(RegexPlacement.AI_OUTPUT), markdownOnly = true)
+            placement = listOf(RegexPlacement.AI_OUTPUT))
         val dir = ApplicationProvider.getApplicationContext<Context>().cacheDir
         val skin = displaySkinHandle(listOf(script), null, DisplaySkinSnapshotStore(dir))
         val messages = listOf("raw history", "raw draft").mapIndexed { index, text ->

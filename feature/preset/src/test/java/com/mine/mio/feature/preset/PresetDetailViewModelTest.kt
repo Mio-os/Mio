@@ -1,14 +1,11 @@
 package com.mine.mio.feature.preset
 
 import com.mine.mio.core.domain.repository.PresetRepository
-import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.model.PresetEntry
-import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.TavernPreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -57,26 +54,6 @@ class PresetDetailViewModelTest {
         }
     }
 
-    // 正则仓库 fake：只实现计数收集用到的 observeByPreset（空流）
-    private class FakeRegexRepository : RegexRepository {
-        private val flows = mutableMapOf<String, MutableStateFlow<List<RegexScript>>>()
-        override fun observeByPreset(presetId: String): Flow<List<RegexScript>> =
-            flows.getOrPut(presetId) { MutableStateFlow(emptyList()) }
-        override val globalScripts: Flow<List<RegexScript>> get() = TODO()
-        override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> = TODO()
-        override fun observeByGroup(groupId: String): Flow<List<RegexScript>> = TODO()
-        override suspend fun getByPreset(presetId: String): List<RegexScript> = TODO()
-        override suspend fun getById(id: String): RegexScript? = TODO()
-        override suspend fun getByIds(ids: List<String>): List<RegexScript> = TODO()
-        override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> = TODO()
-        override suspend fun upsert(script: RegexScript) {
-            TODO()
-        }
-        override suspend fun delete(id: String) {
-            TODO()
-        }
-    }
-
     private fun e(
         index: Int,
         identifier: String,
@@ -98,7 +75,7 @@ class PresetDetailViewModelTest {
     @Test
     fun `preset persists squash switch in both directions`() = runTest {
         val repo = FakePresetRepository().apply { seed(TavernPreset("p1", "预设")) }
-        val vm = PresetDetailViewModel(repo, FakeRegexRepository())
+        val vm = PresetDetailViewModel(repo)
         vm.load("p1")
         vm.onSquashChange(true)
         vm.saveIfDirty()
@@ -115,7 +92,7 @@ class PresetDetailViewModelTest {
             seed(preset("p1", "甲", listOf(e(0, "a"), e(1, "b"))))
             seed(preset("p2", "乙", listOf(e(0, "c"))))
         }
-        val vm = PresetDetailViewModel(repo, FakeRegexRepository())
+        val vm = PresetDetailViewModel(repo)
         vm.load("p1")
         assertEquals("甲", vm.uiState.value.name)
         vm.onNameChange("草稿") // 制造脏草稿
@@ -149,7 +126,7 @@ class PresetDetailViewModelTest {
                 ),
             )
         }
-        val vm = PresetDetailViewModel(repo, FakeRegexRepository())
+        val vm = PresetDetailViewModel(repo)
         vm.load("p1")
         vm.onMountEntry("target")
         val state = vm.uiState.value
@@ -172,7 +149,7 @@ class PresetDetailViewModelTest {
                 ),
             )
         }
-        val vm = PresetDetailViewModel(repo, FakeRegexRepository())
+        val vm = PresetDetailViewModel(repo)
         vm.load("p1")
         val before = vm.uiState.value
         vm.onUnmountEntry("sys")
@@ -200,7 +177,7 @@ class PresetDetailViewModelTest {
                 ),
             )
         }
-        val vm = PresetDetailViewModel(repo, FakeRegexRepository())
+        val vm = PresetDetailViewModel(repo)
         vm.load("p1")
         val before = vm.uiState.value
         vm.onMoveEntry(-1, 0)
@@ -220,7 +197,7 @@ class PresetDetailViewModelTest {
         val repo = FakePresetRepository().apply {
             seed(preset("p1", "甲", listOf(e(0, "m0"), e(1, "m1"), e(2, "u0", mounted = false))))
         }
-        val vm = PresetDetailViewModel(repo, FakeRegexRepository())
+        val vm = PresetDetailViewModel(repo)
         vm.load("p1")
         vm.onCreateEntry()
         val entries = vm.uiState.value.entries
@@ -240,7 +217,7 @@ class PresetDetailViewModelTest {
         val repo = FakePresetRepository().apply {
             seed(preset("p1", "甲", listOf(e(0, "a", enabled = false), e(1, "b"))))
         }
-        val vm = PresetDetailViewModel(repo, FakeRegexRepository())
+        val vm = PresetDetailViewModel(repo)
         vm.saveIfDirty()
         assertTrue(repo.upserts.isEmpty(), "未 loaded 零落库")
         vm.load("p1")

@@ -23,7 +23,6 @@ object InvalidateScopes {
     const val KNOWLEDGE = "knowledge"
     const val MEMORY = "memory"
     const val PRESETS = "presets"
-    const val WORLDBOOKS = "worldbooks"
     const val REGEX = "regex"
     const val SKILLS = "skills"
     const val MCP = "mcp"

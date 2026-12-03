@@ -11,7 +11,6 @@ import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.domain.tool.TodoListStore
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.DEFAULT_ASSISTANT_ID
@@ -24,7 +23,6 @@ import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.StartupSnapshot
-import com.mine.mio.core.model.WorldBook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -87,25 +85,11 @@ class AssistantViewModelTest {
         override suspend fun delete(id: String) { TODO() }
     }
 
-    private class FakeWorldBookRepository : WorldBookRepository {
-        override val globalWorldBooks = MutableStateFlow<List<WorldBook>>(emptyList())
-        val books = mutableListOf<WorldBook>()
-        override suspend fun ensurePrivateBook(assistantId: String): String = TODO()
-        override suspend fun getById(id: String): WorldBook? = TODO()
-        override suspend fun getByIds(ids: List<String>): List<WorldBook> = TODO()
-        override suspend fun getPrivateForAssistant(assistantId: String): List<WorldBook> =
-            books.filter { it.ownerAssistantId == assistantId }
-        override suspend fun upsert(worldBook: WorldBook) { books += worldBook }
-        override suspend fun delete(id: String) { TODO() }
-    }
-
     private class FakeRegexRepository : RegexRepository {
         override val globalScripts = MutableStateFlow<List<RegexScript>>(emptyList())
         val scripts = mutableListOf<RegexScript>()
         override fun observeByOwner(assistantId: String): Flow<List<RegexScript>> = TODO()
-        override fun observeByPreset(presetId: String): Flow<List<RegexScript>> = TODO()
         override fun observeByGroup(groupId: String): Flow<List<RegexScript>> = TODO()
-        override suspend fun getByPreset(presetId: String): List<RegexScript> = TODO()
         override suspend fun getById(id: String): RegexScript? = TODO()
         override suspend fun getByIds(ids: List<String>): List<RegexScript> = TODO()
         override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> =
@@ -186,7 +170,6 @@ class AssistantViewModelTest {
     private fun buildVm(
         assistantRepo: FakeAssistantRepository,
         modelRepo: FakeModelRepository,
-        worldBookRepo: FakeWorldBookRepository = FakeWorldBookRepository(),
         regexRepo: FakeRegexRepository = FakeRegexRepository(),
     ): AssistantViewModel {
         val deletion = AssistantDeletion(
@@ -194,8 +177,8 @@ class AssistantViewModelTest {
             LayoutAutomationRepository(), TodoListStore(),
             ChatSelection(FakeSelectionStore(), FakeSessionRepository()),
         )
-        val cardImport = AssistantCardImport(assistantRepo, worldBookRepo, regexRepo)
-        return AssistantViewModel(assistantRepo, modelRepo, worldBookRepo, regexRepo, cardImport, deletion)
+        val cardImport = AssistantCardImport(assistantRepo, regexRepo)
+        return AssistantViewModel(assistantRepo, modelRepo, regexRepo, cardImport, deletion)
     }
 
     private fun assistant(id: String, name: String, modelId: String) =
@@ -209,7 +192,6 @@ class AssistantViewModelTest {
             name = "Seraphina",
             description = "吸血鬼猎人",
         ),
-        book = null,
         regexScripts = emptyList(),
     )
 
@@ -260,16 +242,14 @@ class AssistantViewModelTest {
     @Test
     fun `onCreateFromCard按首模型回填空库空串卡字段壳落位`() = runTest {
         val repo = FakeAssistantRepository()
-        val worldBookRepo = FakeWorldBookRepository()
         val regexRepo = FakeRegexRepository()
-        val vm = buildVm(repo, FakeModelRepository().apply { models.value = listOf(model("m1", name = "首模型")) }, worldBookRepo, regexRepo)
+        val vm = buildVm(repo, FakeModelRepository().apply { models.value = listOf(model("m1", name = "首模型")) }, regexRepo)
         var created = ""
         vm.onCreateFromCard(card(), onFailed = { error("导入不应失败") }) { created = it }
         val saved = repo.upserts.single()
         assertEquals("m1", saved.modelId, "有模型 → 首模型 id")
         assertEquals("Seraphina", saved.name, "卡名即助手名（列表展示名同源）")
         assertEquals(saved.id, created)
-        assertTrue(worldBookRepo.books.isEmpty(), "卡无内嵌书 → 不建私有书")
         assertTrue(regexRepo.scripts.isEmpty(), "卡无内嵌正则 → 不落私有脚本")
         val emptyRepo = FakeAssistantRepository()
         buildVm(emptyRepo, FakeModelRepository()).onCreateFromCard(card(), onFailed = { error("导入不应失败") }) {}

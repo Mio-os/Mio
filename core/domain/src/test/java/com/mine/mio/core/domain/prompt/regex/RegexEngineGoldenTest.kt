@@ -45,9 +45,16 @@ class RegexEngineGoldenTest {
         assertTrue(cases.size >= 30, "golden 用例数异常: ${cases.size}")
         for (case in cases) {
             val id = case["id"]!!.jsonPrimitive.content
-            val scripts = case["scripts"]!!.jsonArray.map { scriptOf(it.jsonObject) }
-            val placements = (case["placements"] as? JsonArray)
-                ?.map { RegexPlacement.fromCode(it.jsonPrimitive.int)!! }
+            val rawScripts = case["scripts"]!!.jsonArray.map { it.jsonObject }
+            val rawPlacements = (case["placements"] as? JsonArray)?.map { it.jsonPrimitive.int }
+            val usesRetired = rawPlacements.orEmpty().any { RegexPlacement.fromCode(it) == null } ||
+                rawScripts.any { s ->
+                    s["scope"]!!.jsonPrimitive.int == 2 ||
+                        s["placement"]!!.jsonArray.any { RegexPlacement.fromCode(it.jsonPrimitive.int) == null }
+                }
+            if (usesRetired) continue
+            val scripts = rawScripts.map { scriptOf(it) }
+            val placements = rawPlacements?.mapNotNull { RegexPlacement.fromCode(it) }
             val onlyNames = (case["onlyNames"] as? JsonArray)?.map { it.jsonPrimitive.content }
             val result = engine.run(case["input"]!!.jsonPrimitive.content, scripts, placements, onlyNames)
             assertEquals(case["output"]!!.jsonPrimitive.content, result.text, "case=$id 输出文本")

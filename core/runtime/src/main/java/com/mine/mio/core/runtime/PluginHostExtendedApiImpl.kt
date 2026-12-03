@@ -6,7 +6,6 @@ import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.domain.tool.PluginHostExtendedApi
 import com.mine.mio.core.domain.tool.PluginKnowledgeBaseSummary
 import com.mine.mio.core.domain.tool.PluginKnowledgeHitSummary
@@ -19,8 +18,6 @@ import com.mine.mio.core.domain.tool.PluginPresetEntryDto
 import com.mine.mio.core.domain.tool.PluginRegexDto
 import com.mine.mio.core.domain.tool.PluginToolCallResult
 import com.mine.mio.core.domain.tool.PluginToolSummary
-import com.mine.mio.core.domain.tool.PluginWorldBookDto
-import com.mine.mio.core.domain.tool.PluginWorldBookEntryDto
 import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.domain.tool.ToolDispatcher
 import com.mine.mio.core.domain.tool.TurnIdentity
@@ -36,9 +33,6 @@ import com.mine.mio.core.model.RunContext
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.ToolSource
-import com.mine.mio.core.model.WorldBook
-import com.mine.mio.core.model.WorldBookEntry
-import com.mine.mio.core.model.WorldInfoPosition
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonObject
 import java.util.UUID
@@ -51,7 +45,6 @@ class PluginHostExtendedApiImpl(
     private val knowledgeBases: KnowledgeBaseRepository,
     private val knowledgeIndex: KnowledgeIndexRepository,
     private val presets: PresetRepository,
-    private val worldBooks: WorldBookRepository,
     private val regexes: RegexRepository,
     private val toolCatalog: Lazy<ToolCatalog>,
     private val toolDispatcher: Lazy<ToolDispatcher>,
@@ -171,52 +164,11 @@ class PluginHostExtendedApiImpl(
         return true
     }
 
-    override suspend fun listWorldBooks(assistantId: String?): List<PluginWorldBookDto> {
-        val aid = assistantId?.trim()?.ifBlank { null }
-        val list = if (aid != null) worldBooks.getPrivateForAssistant(aid) else worldBooks.globalWorldBooks.first()
-        return list.map(::toWorldBookDto)
-    }
-
-    override suspend fun getWorldBook(id: String): PluginWorldBookDto? =
-        worldBooks.getById(id)?.let(::toWorldBookDto)
-
-    override suspend fun upsertWorldBook(worldBook: PluginWorldBookDto): PluginWorldBookDto {
-        val id = worldBook.id.trim().ifBlank { UUID.randomUUID().toString() }
-        val name = worldBook.name.trim().ifBlank { throw IllegalArgumentException("世界书名称不能为空") }
-        val model = WorldBook(
-            id = id,
-            name = name,
-            ownerAssistantId = worldBook.ownerAssistantId?.trim()?.ifBlank { null },
-            enabled = worldBook.enabled,
-            entries = worldBook.entries.map { e ->
-                WorldBookEntry(
-                    entryId = e.entryId.trim().ifBlank { UUID.randomUUID().toString() },
-                    title = e.title,
-                    keys = e.keys,
-                    content = e.content,
-                    enabled = e.enabled,
-                    constant = e.constant,
-                    position = WorldInfoPosition.entries.firstOrNull { it.code == e.position } ?: WorldInfoPosition.AFTER,
-                    depth = e.depth,
-                    sortOrder = e.sortOrder,
-                )
-            },
-        )
-        worldBooks.upsert(model)
-        return toWorldBookDto(model)
-    }
-
-    override suspend fun deleteWorldBook(id: String): Boolean {
-        if (worldBooks.getById(id) == null) return false
-        worldBooks.delete(id)
-        return true
-    }
-
-    override suspend fun listRegex(assistantId: String?, presetId: String?): List<PluginRegexDto> {
-        val list = when {
-            !presetId.isNullOrBlank() -> regexes.getByPreset(presetId.trim())
-            !assistantId.isNullOrBlank() -> regexes.getPrivateForAssistant(assistantId.trim())
-            else -> regexes.globalScripts.first()
+    override suspend fun listRegex(assistantId: String?): List<PluginRegexDto> {
+        val list = if (!assistantId.isNullOrBlank()) {
+            regexes.getPrivateForAssistant(assistantId.trim())
+        } else {
+            regexes.globalScripts.first()
         }
         return list.map(::toRegexDto)
     }
@@ -230,14 +182,12 @@ class PluginHostExtendedApiImpl(
         if (script.findRegex.isBlank()) throw IllegalArgumentException("findRegex 不能为空")
         val scope = when (script.scope.trim().lowercase()) {
             "scoped" -> RegexScope.SCOPED
-            "preset" -> RegexScope.PRESET
             else -> RegexScope.GLOBAL
         }
         val model = RegexScript(
             id = id,
             name = name,
             ownerAssistantId = script.ownerAssistantId?.trim()?.ifBlank { null },
-            presetId = script.presetId?.trim()?.ifBlank { null },
             groupId = script.groupId?.trim()?.ifBlank { null },
             scope = scope,
             findRegex = script.findRegex,
@@ -289,12 +239,7 @@ class PluginHostExtendedApiImpl(
         entries = p.entries.map { PluginPresetEntryDto(it.identifier, it.name, it.enabled, it.role, it.content, it.marker, it.mounted) },
     )
 
-    private fun toWorldBookDto(w: WorldBook) = PluginWorldBookDto(
-        id = w.id, name = w.name, ownerAssistantId = w.ownerAssistantId, enabled = w.enabled,
-        entries = w.entries.map { PluginWorldBookEntryDto(it.entryId, it.title, it.keys, it.content, it.enabled, it.constant, it.position.code, it.depth, it.sortOrder) },
-    )
-
     private fun toRegexDto(r: RegexScript) = PluginRegexDto(
-        r.id, r.name, r.scope.name.lowercase(), r.ownerAssistantId, r.presetId, r.groupId, r.findRegex, r.replaceString, r.disabled,
+        r.id, r.name, r.scope.name.lowercase(), r.ownerAssistantId, r.groupId, r.findRegex, r.replaceString, r.disabled,
     )
 }

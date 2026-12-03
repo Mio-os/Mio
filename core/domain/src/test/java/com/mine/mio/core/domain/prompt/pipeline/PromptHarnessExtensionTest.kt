@@ -121,7 +121,6 @@ class PromptHarnessExtensionTest {
             settingsRepo = settingsRepo(),
             modelRepo = modelRepo(),
             pipelineRegistry = root.pipelineRegistry,
-            requirePreset = false,
             harnessEventsProvider = { root.events },
             macroProvidersProvider = { root.macroProviders },
         )
@@ -203,45 +202,49 @@ class PromptHarnessExtensionTest {
     }
 
     @Test
-    fun `WorkspaceEnvironmentContributor 无预设开工具注入环境与工作目录、绑定预设时完全让位、未开工具零输出`() = runBlocking {
-        val fakeFiles = object : com.mine.mio.core.domain.workspace.WorkspaceFiles {
-            override suspend fun isCurrent(): Boolean = true
-            override suspend fun directoryFor(path: String): String? = null
-            override suspend fun directories(path: String, limit: Int): List<String> = emptyList()
-            override suspend fun read(path: String, limit: Int): com.mine.mio.core.domain.workspace.WorkspaceText? = null
-            override suspend fun exists(path: String): Boolean = false
-            override suspend fun environment(tools: Set<String>): String =
-                if ("workenv_shell" in tools) "默认工作目录=/home/ubuntu/workspace，环境=Linux（宿主机直通）" else ""
+    fun `MacroProviderRegistry 按预设引用的宏名懒惰求值，未引用提供者零 I-O`() = runBlocking {
+        var expensiveCalled = 0
+        var usedCalled = 0
+        val root = HarnessContext.root()
+        root.registerMacroProvider("p.expensive", macroNames = setOf("never_used")) {
+            expensiveCalled++
+            mapOf("never_used" to "EXPENSIVE")
         }
-        val run = com.mine.mio.core.domain.workspace.WorkspaceRun(
-            config = SessionConfig(),
-            cwd = "/home/ubuntu/workspace",
-            files = fakeFiles,
+        root.registerMacroProvider("p.used", macroNames = setOf("used_macro")) {
+            usedCalled++
+            mapOf("used_macro" to "HELLO_LAZY")
+        }
+        val preset = TavernPreset(
+            id = "p_lazy",
+            name = "懒求值测试",
+            entries = listOf(
+                com.mine.mio.core.model.PresetEntry(
+                    entryIndex = 0,
+                    identifier = "main",
+                    role = "system",
+                    content = "Val={{used_macro}}",
+                ),
+            ),
         )
-        val contributor = WorkspaceEnvironmentContributor()
-
-        val presetlessWithTool = PromptContributionContext(
-            sessionId = "s1",
-            assistant = Assistant(id = "a1", name = "Mio", avatar = "", modelId = ""),
-            config = SessionConfig(),
-            modelWireId = "m1",
+        val assembler = ChatPromptAssembler(
+            presetRepo = presetRepo(preset),
+            settingsRepo = settingsRepo(),
+            modelRepo = modelRepo(),
+            pipelineRegistry = root.pipelineRegistry,
+            harnessEventsProvider = { root.events },
+            macroProvidersProvider = { root.macroProviders },
+        )
+        val out = assembler.assemble(
+            assistant = Assistant("a1", "Mio", "", "m1"),
+            sessionConfig = SessionConfig(presetId = "p_lazy"),
+            modelWireId = "gpt-5",
             history = emptyList(),
-            userInputText = "hi",
-            toolNames = setOf("workenv_shell"),
-            systemPromptOverride = "",
-            usingPreset = false,
-            workspace = run,
+            userInput = listOf(ChatMessagePart.Text("hi")),
+            sessionId = "s1",
         )
-        assertTrue(contributor.appliesTo(presetlessWithTool))
-        assertEquals(
-            "默认工作目录=/home/ubuntu/workspace，环境=Linux（宿主机直通）",
-            contributor.contribute(presetlessWithTool).single().content,
-        )
-
-        val noToolCtx = presetlessWithTool.copy(toolNames = emptySet())
-        assertTrue(contributor.contribute(noToolCtx).isEmpty())
-
-        val presetBoundCtx = presetlessWithTool.copy(usingPreset = true)
-        assertFalse(contributor.appliesTo(presetBoundCtx))
+        val text = out.messages.flatMap { it.texts }.joinToString("\n")
+        assertTrue("Val=HELLO_LAZY" in text, "实际文本: $text")
+        assertEquals(1, usedCalled)
+        assertEquals(0, expensiveCalled, "预设未引用 {{never_used}} 时，对应提供者不得被调用")
     }
 }

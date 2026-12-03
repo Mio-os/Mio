@@ -13,10 +13,9 @@ object DevPresets {
     fun createZcode(): TavernPreset = DefaultPresetFactory.createExtended(
         disabled = setOf("charPersonality", "scenario", "dialogueExamples"),
         before = mapOf(
-            "worldInfoBefore" to listOf(text("codeMain", "编程主提示词", CODE_MAIN)),
-            "worldInfoAfter" to listOf(
+            "personaDescription" to listOf(text("codeMain", "编程主提示词", CODE_MAIN)),
+            DefaultPresetFactory.ENTRY_RUNTIME_CONTEXT to listOf(
                 text("codeDiscipline", "工程与工具纪律", CODE_DISCIPLINE),
-                text("runtimeContext", "运行上下文", "{{executionEnvironment}}\n\n{{project_instructions}}\n\n{{skill}}"),
             ),
         ),
     ).copy(name = ZCODE_NAME)

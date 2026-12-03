@@ -5,14 +5,12 @@ import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
 import com.mine.mio.core.domain.repository.RegexRepository
-import com.mine.mio.core.domain.repository.WorldBookRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TavernPreset
-import com.mine.mio.core.model.WorldBook
 import kotlinx.coroutines.flow.MutableStateFlow
 
 // 布局冒烟测试用的仓库替身（只服务 `*LayoutTest`）：读给种子 / 空集合，写落内存。
@@ -81,24 +79,11 @@ internal class LayoutPresetRepository : PresetRepository {
     override suspend fun delete(id: String) = Unit
 }
 
-// 世界书仓库：恒空。
-internal class LayoutWorldBookRepository : WorldBookRepository {
-    override val globalWorldBooks = MutableStateFlow<List<WorldBook>>(emptyList())
-    override suspend fun ensurePrivateBook(assistantId: String): String = "book-$assistantId"
-    override suspend fun getById(id: String): WorldBook? = null
-    override suspend fun getByIds(ids: List<String>): List<WorldBook> = emptyList()
-    override suspend fun getPrivateForAssistant(assistantId: String): List<WorldBook> = emptyList()
-    override suspend fun upsert(worldBook: WorldBook) = Unit
-    override suspend fun delete(id: String) = Unit
-}
-
 // 正则仓库：恒空。
 internal class LayoutRegexRepository : RegexRepository {
     override val globalScripts = MutableStateFlow<List<RegexScript>>(emptyList())
     override fun observeByOwner(assistantId: String) = MutableStateFlow<List<RegexScript>>(emptyList())
-    override fun observeByPreset(presetId: String) = MutableStateFlow<List<RegexScript>>(emptyList())
     override fun observeByGroup(groupId: String) = MutableStateFlow<List<RegexScript>>(emptyList())
-    override suspend fun getByPreset(presetId: String): List<RegexScript> = emptyList()
     override suspend fun getById(id: String): RegexScript? = null
     override suspend fun getByIds(ids: List<String>): List<RegexScript> = emptyList()
     override suspend fun getPrivateForAssistant(assistantId: String): List<RegexScript> = emptyList()

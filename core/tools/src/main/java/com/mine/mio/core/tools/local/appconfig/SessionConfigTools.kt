@@ -129,12 +129,6 @@ private suspend fun validate(
     if ("chat_model_id" in changed && cfg.chatModelId.isNotBlank() && deps.models.getById(cfg.chatModelId) == null) {
         return "chat_model_id 指向的模型不存在（${cfg.chatModelId}）。"
     }
-    if ("world_book_group_ids" in changed) {
-        val found = deps.worldBooks.getByIds(cfg.worldBookGroupIds)
-            .filter { it.ownerAssistantId == null || it.ownerAssistantId == assistantId }.map { it.id }.toSet()
-        val missing = cfg.worldBookGroupIds.filterNot { it in found }
-        if (missing.isNotEmpty()) return "世界书不存在：${missing.joinToString(", ")}。"
-    }
     if ("regex_group_ids" in changed) {
         val found = cfg.regexGroupIds.mapNotNull { deps.regexGroups.getById(it) }
             .filter { it.ownerAssistantId == null || it.ownerAssistantId == assistantId }.map { it.id }.toSet()

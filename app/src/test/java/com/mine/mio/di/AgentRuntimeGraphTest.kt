@@ -30,7 +30,7 @@ class AgentRuntimeGraphTest {
             single<KernelStore> { KernelStore.Noop }
             single<SessionRecorder> { SessionRecorder.Noop }
             single<ContextBudget> { port() }
-            single<ChatPromptAssembler> { ChatPromptAssembler(get(), port(), port(), get(), get()) }
+            single<ChatPromptAssembler> { ChatPromptAssembler(get(), get(), get()) }
             single<SessionRepository> {
                 port { method, args ->
                     check(method == "getById" && args.first() == "test")

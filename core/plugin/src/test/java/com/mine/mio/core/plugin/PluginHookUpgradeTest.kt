@@ -204,7 +204,6 @@ class PluginHookUpgradeTest {
                         history = emptyList(),
                         userInputText = "hi",
                         toolNames = emptySet(),
-                        usingPreset = false,
                         systemPromptOverride = "",
                     ),
                 )

@@ -75,17 +75,12 @@ data class Assistant(
     val compressKeepPercent: Int = DEFAULT_COMPRESS_KEEP_PERCENT,
     // 压缩比：折叠区 ÷ 本值 = 摘要目标；越界由 CompressionPlanner 夹取
     val compressRatio: Int = DEFAULT_COMPRESS_RATIO,
-    // ---- ST 组装管线绑定 ----
-    // 助手级注入模式（路线唯一权威）：SIMPLE = 零注入，PRESET = 预设路线；生效值 = 会话覆盖 → 本值 → DEFAULT
-    // 绑定的预设 id（软引用，"" = 回落内置默认预设；SIMPLE 模式绑定不消费）
+    // ---- 提示词与显示正则绑定 ----
+    // 绑定的预设 id（软引用，"" = 回落内置默认预设）
     val presetId: String = "",
-    // 助手级世界书总开关（管整坨私有世界书；全局引用项另由各自 enabled 决定）
-    val worldBookEnabled: Boolean = true,
-    // 助手级正则总开关（管整坨助手私有正则）
+    // 助手级显示正则总开关
     val regexEnabled: Boolean = true,
-    // 引用的全局世界书 id（连接表，按 sort_order 升序；私有书不在此列）
-    val worldBookGroupIds: List<String> = emptyList(),
-    // 引用的全局正则脚本 id（连接表，按 sort_order 升序）
+    // 引用的全局显示正则组 id（按 sort_order 升序）
     val regexGroupIds: List<String> = emptyList(),
     val videoProfileId: String = "",
     // 按需挂载的 opt_in 钩子有序列表（元素为 "pluginId:handler" 或 "pluginId"，顺序即执行顺序）。

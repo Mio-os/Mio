@@ -132,12 +132,9 @@ class RegexEngine {
         // 与 Python why='无匹配' 逐字一致。
         const val WHY_NO_MATCH = "无匹配"
 
-        // Python PLACEMENT_NAME（0=已废弃 MD_DISPLAY 不建模）。
         val PLACEMENT_NAME = mapOf(
             RegexPlacement.USER_INPUT to "用户输入",
             RegexPlacement.AI_OUTPUT to "AI输出",
-            RegexPlacement.SLASH to "斜杠命令",
-            RegexPlacement.WORLD_INFO to "世界书",
             RegexPlacement.REASONING to "推理块",
         )
 

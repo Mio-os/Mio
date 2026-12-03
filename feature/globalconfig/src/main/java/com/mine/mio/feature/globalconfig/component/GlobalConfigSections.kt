@@ -95,9 +95,6 @@ internal fun GlobalBindingTab(state: GlobalConfigUiState, actions: GlobalConfigA
         configurationBindingItem(ConfigurationBinding.Preset, state.presetName,
             onClick = { actions.openPicker(GlobalConfigPicker.Preset) },
             onClear = if (config.presetId.isNotBlank()) ({ actions.writePreset("") }) else null)
-        configurationBindingItem(ConfigurationBinding.WorldBook, state.worldBookName,
-            onClick = { actions.openPicker(GlobalConfigPicker.WorldBook) },
-            onClear = actions.clearWorldBook.takeIf { config.worldBookGroupIds.isNotEmpty() })
         configurationBindingItem(ConfigurationBinding.Regex, state.regexName,
             onClick = { actions.openPicker(GlobalConfigPicker.Regex) },
             onClear = actions.clearRegex.takeIf { config.regexGroupIds.isNotEmpty() })

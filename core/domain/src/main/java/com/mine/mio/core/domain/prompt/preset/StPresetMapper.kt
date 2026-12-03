@@ -28,20 +28,22 @@ object StPresetMapper {
         val order = (group?.get("order") as? JsonArray).orEmpty()
 
         val mounted = mutableListOf<PresetEntry>()
-        order.forEachIndexed { idx, el ->
-            val o = el as? JsonObject ?: return@forEachIndexed
-            val identifier = o.strOrNull("identifier") ?: return@forEachIndexed
-            val p = repo[identifier] ?: return@forEachIndexed // repo-miss：丢弃（见 KDoc 偏差）
+        order.forEach { el ->
+            val o = el as? JsonObject ?: return@forEach
+            val identifier = o.strOrNull("identifier") ?: return@forEach
+            if (identifier in DefaultPresetFactory.RETIRED_MARKER_IDS) return@forEach
+            val p = repo[identifier] ?: return@forEach // repo-miss：丢弃
             mounted += entryOf(
-                p, identifier, entryIndex = idx, mounted = true,
-                enabled = o.boolOrNull("enabled") ?: false, // Python：缺键 = 停用
+                p, identifier, entryIndex = mounted.size, mounted = true,
+                enabled = o.boolOrNull("enabled") ?: false, // 缺键 = 停用
             )
         }
         val orderIds = order.mapNotNull { (it as? JsonObject)?.strOrNull("identifier") }.toSet()
-        val unmounted = repo.values.filter { it.str("identifier") !in orderIds }
+        val unmounted = repo.values
+            .filter { it.str("identifier") !in orderIds && it.str("identifier") !in DefaultPresetFactory.RETIRED_MARKER_IDS }
             .mapIndexed { i, p ->
                 entryOf(
-                    p, p.str("identifier"), entryIndex = order.size + i, mounted = false,
+                    p, p.str("identifier"), entryIndex = mounted.size + i, mounted = false,
                     enabled = p.boolOrNull("enabled") ?: true, // 仓库项自身开关，缺省启用
                 )
             }

@@ -45,10 +45,10 @@ fun sharedCoreServicesAndToolsModule(
     platformTools: Scope.(filesDir: File, uploadDir: File, cacheDir: File) -> List<Tool>,
     localQualifier: Qualifier? = null,
 ): Module = module {
-    single { AssistantCardImport(get(), get(), get()) }
+    single { AssistantCardImport(get(), get()) }
     if (localQualifier != null) {
         single(localQualifier) {
-            AssistantCardImport(get(localQualifier), get(localQualifier), get(localQualifier))
+            AssistantCardImport(get(localQualifier), get(localQualifier))
         }
     }
     single { ComfyAttachments(get(localQualifier), get(localQualifier)) }

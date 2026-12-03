@@ -27,14 +27,11 @@ class DisplayRegexPartCacheTest {
         find: String,
         replace: String = "",
         placement: List<RegexPlacement> = emptyList(),
-        markdownOnly: Boolean = false,
-        promptOnly: Boolean = false,
         minDepth: Int? = null,
         maxDepth: Int? = null,
     ) = RegexScript(
         id = name, name = name, findRegex = find, replaceString = replace,
         placement = placement, scope = RegexScope.GLOBAL,
-        markdownOnly = markdownOnly, promptOnly = promptOnly,
         minDepth = minDepth, maxDepth = maxDepth,
     )
 
@@ -55,8 +52,7 @@ class DisplayRegexPartCacheTest {
             script(name = "r", find = "X", replace = "R", placement = listOf(RegexPlacement.REASONING)),
             script(name = "u", find = "U", replace = "你", placement = listOf(RegexPlacement.USER_INPUT)),
             script(name = "d", find = "深", replace = "浅", placement = bothChat, minDepth = 2),
-            script(name = "md", find = "M", replace = "N", placement = bothChat, markdownOnly = true),
-            script(name = "po", find = "P", replace = "Q", placement = bothChat, promptOnly = true),
+            script(name = "md", find = "M", replace = "N", placement = bothChat),
         )
         val parts = listOf(
             ChatMessagePart.Text("好一句话深 MP"),

@@ -26,11 +26,10 @@ object DisplaySkinFingerprints {
 
     // 单脚本全值编码：RegexScript 每个字段都必须出现（加字段时同步补这里）
     private fun encodeScript(s: RegexScript): String = listOf(
-        s.id, s.name, s.ownerAssistantId.orEmpty(), s.presetId.orEmpty(), s.groupId.orEmpty(),
+        s.id, s.name, s.ownerAssistantId.orEmpty(), s.groupId.orEmpty(),
         s.scope.name, s.findRegex, s.replaceString,
         s.trimStrings.joinToString("\u0001"), s.placement.joinToString("\u0001") { it.name },
-        s.disabled.toString(), s.markdownOnly.toString(), s.promptOnly.toString(),
-        s.substituteRegex.toString(), s.runOnEdit.toString(),
+        s.disabled.toString(),
         s.minDepth.toString(), s.maxDepth.toString(),
     ).joinToString("\u0001")
 

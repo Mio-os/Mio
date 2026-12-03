@@ -42,7 +42,6 @@ fun sharedServerServicesModule(
             knowledgeIndex = get(),
             memory = get(),
             presets = get(),
-            worldBooks = get(),
             regexes = get(),
             regexGroups = get(),
             skills = get(),

@@ -44,34 +44,28 @@ class PromptRouteResolverTest {
 
     @Test
     fun `config 绑定命中取 CONFIG`() = runBlocking {
-        val p = resolve(store = mapOf("p1" to preset("p1")), configPresetId = "p1", builtin = null)
-        assertEquals(PromptRouteResolver.PayloadSource.CONFIG, p?.source)
-        assertEquals("p1", p?.preset?.id)
+        val p = resolve(store = mapOf("p1" to preset("p1")), configPresetId = "p1", builtin = preset("b"))
+        assertEquals(PromptRouteResolver.PayloadSource.CONFIG, p.source)
+        assertEquals("p1", p.preset.id)
     }
 
     @Test
-    fun `config 空串默认返回 null 进入标准 Agent 模式`() = runBlocking {
+    fun `config 空串回落 BUILTIN 默认显式预设`() = runBlocking {
         val p = PromptRouteResolver.resolvePreset(configPresetId = "", lookup = { null })
-        assertNull(p)
+        assertEquals(PromptRouteResolver.PayloadSource.BUILTIN, p.source)
     }
 
     @Test
-    fun `config 悬空默认返回 null 不强行回退内置预设`() = runBlocking {
+    fun `config 悬空回落 BUILTIN 默认显式预设`() = runBlocking {
         val p = PromptRouteResolver.resolvePreset(configPresetId = "ghost", lookup = { null })
-        assertNull(p)
+        assertEquals(PromptRouteResolver.PayloadSource.BUILTIN, p.source)
     }
 
     @Test
-    fun `显式提供 builtin 回退时才落 BUILTIN`() = runBlocking {
+    fun `显式提供 builtin 时落给定内置预设`() = runBlocking {
         val p = resolve(store = emptyMap(), configPresetId = "", builtin = preset("b"))
-        assertEquals(PromptRouteResolver.PayloadSource.BUILTIN, p?.source)
-        assertEquals("b", p?.preset?.id)
-    }
-
-    @Test
-    fun `内置也缺失时得空`() = runBlocking {
-        val p = resolve(store = emptyMap(), configPresetId = "", builtin = null)
-        assertNull(p)
+        assertEquals(PromptRouteResolver.PayloadSource.BUILTIN, p.source)
+        assertEquals("b", p.preset.id)
     }
 
     // ---- 夹具 ----
@@ -79,8 +73,8 @@ class PromptRouteResolverTest {
     private suspend fun resolve(
         store: Map<String, TavernPreset>,
         configPresetId: String,
-        builtin: TavernPreset?,
-    ): PromptRouteResolver.Payload? = PromptRouteResolver.resolvePreset(
+        builtin: TavernPreset,
+    ): PromptRouteResolver.Payload = PromptRouteResolver.resolvePreset(
         configPresetId = configPresetId,
         lookup = { store[it] },
         builtin = { builtin },

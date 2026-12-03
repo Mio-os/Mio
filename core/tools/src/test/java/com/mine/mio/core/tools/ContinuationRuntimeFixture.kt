@@ -105,9 +105,7 @@ internal class ContinuationRuntimeFixture(scope: CoroutineScope, questions: Ques
     } }
     val desc = stub<ToolDescriptionRepository> { _, _ -> flowOf(emptyMap<String, String>()) }
     val mcp = stub<McpServerRepository> { _, _ -> flowOf(emptyList<McpServer>()) }
-    val assembler = ChatPromptAssembler(presets,
-        stub<WorldBookRepository> { _, _ -> emptyList<WorldBook>() },
-        stub<RegexRepository> { _, _ -> emptyList<RegexScript>() }, settings, models)
+    val assembler = ChatPromptAssembler(presets, settings, models)
     val presenter = stub<TurnPresenter> { method, a ->
         if (method == "persistReply") {
             val nextOrder = (rows.maxOfOrNull { it.slotOrder } ?: 0L) + 10_000L

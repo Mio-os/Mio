@@ -136,14 +136,12 @@ internal class LayoutAutomationRepository : com.mine.mio.core.domain.repository.
 // 组一个列表页 VM（seed 为空 = 空态分支）。
 internal fun layoutListViewModel(seed: List<Assistant> = emptyList()): AssistantViewModel {
     val assistantRepo = LayoutAssistantRepository(seed)
-    val worldBookRepo = LayoutWorldBookRepository()
     val regexRepo = LayoutRegexRepository()
     return AssistantViewModel(
         assistantRepo = assistantRepo,
         modelRepo = LayoutModelRepository(),
-        worldBookRepo = worldBookRepo,
         regexRepo = regexRepo,
-        cardImport = AssistantCardImport(assistantRepo, worldBookRepo, regexRepo),
+        cardImport = AssistantCardImport(assistantRepo, regexRepo),
         deletion = AssistantDeletion(
             assistantRepo = assistantRepo,
             memoryRepo = LayoutMemoryRepository(),

@@ -35,33 +35,23 @@ class RegexEngineTest {
     }
 
     @Test
-    fun ephemeralityAndDepthMetadataDoNotAffectRun() {
-        // markdownOnly/promptOnly 四象限与 minDepth/maxDepth 由组装层判定（阶段 F），引擎照常执行
+    fun depthMetadataDoesNotAffectRun() {
         val plain = script(find = "b", replace = "B")
         val meta = plain.copy(
-            markdownOnly = true, promptOnly = true, minDepth = 2, maxDepth = 5,
-            scope = RegexScope.PRESET, ownerAssistantId = "a1", presetId = "p1",
+            minDepth = 2, maxDepth = 5,
+            scope = RegexScope.SCOPED, ownerAssistantId = "a1",
         )
         assertEquals(engine.run("abc", listOf(plain)).text, engine.run("abc", listOf(meta)).text)
         assertEquals("aBc", engine.run("abc", listOf(meta)).text)
     }
 
     @Test
-    fun substituteRegexNotImplementedReplacementStaysLiteral() {
-        // Python run() 读到 substituteRegex 但未使用 → 替换串永远是纯文本，不当正则二次解析
-        val s = script(find = "a", replace = "\\d+").copy(substituteRegex = true)
-        assertEquals("\\d+x", engine.run("ax", listOf(s)).text)
-    }
-
-    @Test
     fun emptyFilterListsMeanNoFilter() {
-        // Python `if placements and …`：空列表 falsy = 不过滤（null 同）
         val s = script(find = "a", replace = "X", placement = listOf(RegexPlacement.USER_INPUT))
         assertEquals("Xbc", engine.run("abc", listOf(s), placements = emptyList()).text)
         assertEquals("Xbc", engine.run("abc", listOf(s), onlyNames = emptyList()).text)
-        // 过滤命中交集才跑
-        assertEquals("abc", engine.run("abc", listOf(s), placements = listOf(RegexPlacement.WORLD_INFO)).text)
-        assertEquals("Xbc", engine.run("abc", listOf(s), placements = listOf(RegexPlacement.WORLD_INFO, RegexPlacement.USER_INPUT)).text)
+        assertEquals("abc", engine.run("abc", listOf(s), placements = listOf(RegexPlacement.REASONING)).text)
+        assertEquals("Xbc", engine.run("abc", listOf(s), placements = listOf(RegexPlacement.REASONING, RegexPlacement.USER_INPUT)).text)
     }
 
     @Test

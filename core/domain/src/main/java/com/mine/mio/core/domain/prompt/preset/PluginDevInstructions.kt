@@ -62,7 +62,7 @@ Runtime is Google Jetpack **JavaScriptEngine** (out-of-process isolated **V8**, 
   - `agent.send`: `await mio.agent.send(sessionId, { text, images })` -> `{ runId, sessionId }`, `stop(sessionId)`, `status(sessionId)`.
   - `tools.invoke`: `await mio.tools.list()` / `call(name, argsObj, sessionId?)`.
   - `memory.*`: `list`, `read`, `write`, `delete`. `knowledge.read`: `list()`, `search(kbId, query, topK?)`.
-  - `presets.*`: `mio.presets` / `mio.worldbooks` / `mio.regex` (`list`, `get`, `upsert`, `delete`).
+  - `presets.*`: `mio.presets` / `mio.regex` (`list`, `get`, `upsert`, `delete`).
   - `media.read`/`write`: `await mio.media.info(ref)` / `outboundUrl(ref)` (R2 HTTPS URL or `null`) / `toBase64(ref)` / `importImage(base64, name?)` / `delete(refs)` / `videoInfo(ref)` / `videoToBase64(ref)`. For outbound images, prefer `outboundUrl(ref)` and fall back to `toBase64(ref)` + `multipart` upload.
   - `voice`: `await mio.voice.profiles()` / `tts(text, opts?)` / `asr(audioBase64, { fileName?, language?, prompt?, profileId? })`.
   - `workenv.*` / `flows.*` / `automation.*` / `skills.*`: full CRUD + `automation.trigger(taskId, sessionId)`.

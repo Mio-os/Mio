@@ -19,7 +19,7 @@ internal object AssistantPatch {
         "name", "description", "personality", "scenario", "first_message", "mes_examples",
         "alternate_greetings", "avatar", "background", "use_gradient_background", "background_opacity",
         "model_id", "local_tools", "knowledge_base_id", "image_model_id", "advanced_image_profile_id", "video_profile_id",
-        "preset_id", "world_book_enabled", "regex_enabled", "world_book_group_ids",
+        "preset_id", "regex_enabled",
         "regex_group_ids", "compress_model_id", "compress_trigger_percent",
         "compress_keep_percent", "compress_ratio", "enabled_hooks",
     )
@@ -85,9 +85,7 @@ internal object AssistantPatch {
 
         // ---- 注入绑定 ----
         str("preset_id") { next.copy(presetId = it) }
-        bool("world_book_enabled") { next.copy(worldBookEnabled = it) }
         bool("regex_enabled") { next.copy(regexEnabled = it) }
-        list("world_book_group_ids") { next.copy(worldBookGroupIds = it.distinct()) }
         list("regex_group_ids") { next.copy(regexGroupIds = it.distinct()) }
 
         // ---- 压缩 ----
@@ -126,10 +124,8 @@ internal object AssistantPatch {
         "advanced_image_profile_id" -> "绑定高级图片配置 id（\"\" = 解绑）"
         "video_profile_id" -> "绑定视频配置 id（\"\" = 解绑）"
         "preset_id" -> "绑定预设 id（\"\" = 内置默认）"
-        "world_book_enabled" -> "助手私有世界书总开关（布尔）"
-        "regex_enabled" -> "助手私有正则总开关（布尔）"
-        "world_book_group_ids" -> "世界书组 ID 列表"
-        "regex_group_ids" -> "正则组 ID 列表"
+        "regex_enabled" -> "显示正则总开关（布尔）"
+        "regex_group_ids" -> "显示正则组 ID 列表"
         "compress_model_id" -> "压缩模型 id（\"\" = 留空默认复用当前聊天模型）"
         "compress_trigger_percent" -> "自动压缩触发百分比 0..100（0 = 关）"
         "compress_keep_percent" -> "压缩后保留原文百分比 1..100"

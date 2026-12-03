@@ -4,25 +4,17 @@ import com.mine.mio.core.database.entity.PresetEntity
 import com.mine.mio.core.database.entity.PresetEntryEntity
 import com.mine.mio.core.database.entity.RegexGroupEntity
 import com.mine.mio.core.database.entity.RegexScriptEntity
-import com.mine.mio.core.database.entity.WorldBookEntity
-import com.mine.mio.core.database.entity.WorldBookEntryEntity
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.RegexPlacement
 import com.mine.mio.core.model.RegexScope
 import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.TavernPreset
-import com.mine.mio.core.model.WorldBook
-import com.mine.mio.core.model.WorldBookEntry
-import com.mine.mio.core.model.WorldInfoPosition
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 
-// ST 组装管线实体 ↔ 领域模型映射：枚举存 .name 或整数 code（解析失败回退默认），
-// 值对象存 JSON 字符串列，时间戳由各 RepositoryImpl 补齐
-
-// ---- Preset ----
+// 预设与纯显示正则实体 ↔ 领域模型映射
 
 internal fun TavernPreset.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) = PresetEntity(
     id = id,
@@ -32,7 +24,6 @@ internal fun TavernPreset.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) =
     updatedAt = updatedAt,
 )
 
-// entries 由调用方从明细表读出后回填；列表流不携带明细时传空表
 internal fun PresetEntity.toDomain(entries: List<PresetEntry> = emptyList()) = TavernPreset(
     id = id,
     name = name,
@@ -73,67 +64,6 @@ internal fun PresetEntryEntity.toDomain() = PresetEntry(
     mounted = mounted,
 )
 
-// ---- WorldBook ----
-
-internal fun WorldBook.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) = WorldBookEntity(
-    id = id,
-    name = name,
-    ownerAssistantId = ownerAssistantId,
-    enabled = enabled,
-    createdAt = createdAt,
-    updatedAt = updatedAt,
-)
-
-// entries 由调用方从明细表读出后回填
-internal fun WorldBookEntity.toDomain(entries: List<WorldBookEntry> = emptyList()) = WorldBook(
-    id = id,
-    name = name,
-    ownerAssistantId = ownerAssistantId,
-    enabled = enabled,
-    entries = entries,
-)
-
-internal fun WorldBookEntry.toEntity(worldBookId: String) = WorldBookEntryEntity(
-    worldBookId = worldBookId,
-    entryId = entryId,
-    title = title,
-    keysJson = keys.toJsonArrayString(),
-    keysecondaryJson = keysecondary.toJsonArrayString(),
-    content = content,
-    enabled = enabled,
-    constant = constant,
-    selective = selective,
-    selectiveLogic = selectiveLogic,
-    position = position.code,
-    depth = depth,
-    role = role,
-    sortOrder = sortOrder,
-    probability = probability,
-    useProbability = useProbability,
-    caseSensitive = caseSensitive,
-    matchWholeWords = matchWholeWords,
-)
-
-internal fun WorldBookEntryEntity.toDomain() = WorldBookEntry(
-    entryId = entryId,
-    title = title,
-    keys = keysJson.fromJsonArrayString(),
-    keysecondary = keysecondaryJson.fromJsonArrayString(),
-    content = content,
-    enabled = enabled,
-    constant = constant,
-    selective = selective,
-    selectiveLogic = selectiveLogic,
-    position = WorldInfoPosition.fromCode(position),
-    depth = depth,
-    role = role,
-    sortOrder = sortOrder,
-    probability = probability,
-    useProbability = useProbability,
-    caseSensitive = caseSensitive,
-    matchWholeWords = matchWholeWords,
-)
-
 // ---- RegexScript ----
 
 internal fun RegexGroupEntity.toDomain(scriptCount: Int = 0) = RegexGroup(
@@ -147,17 +77,12 @@ internal fun RegexScript.toEntity(createdAt: Long = 0L, updatedAt: Long = 0L) = 
     id = id,
     name = name,
     groupId = groupId,
-    presetId = presetId,
     sortOrder = sortOrder,
     findRegex = findRegex,
     replaceString = replaceString,
     trimStringsJson = trimStrings.toJsonArrayString(),
     placementJson = placement.map { it.code }.toIntJsonArrayString(),
     disabled = disabled,
-    markdownOnly = markdownOnly,
-    promptOnly = promptOnly,
-    substituteRegex = substituteRegex,
-    runOnEdit = runOnEdit,
     minDepth = minDepth,
     maxDepth = maxDepth,
     createdAt = createdAt,
@@ -168,32 +93,21 @@ internal fun RegexScriptEntity.toDomain(ownerAssistantId: String? = null) = Rege
     id = id,
     name = name,
     ownerAssistantId = ownerAssistantId,
-    presetId = presetId,
     groupId = groupId,
     sortOrder = sortOrder,
-    scope = when {
-        ownerAssistantId != null -> RegexScope.SCOPED
-        presetId != null -> RegexScope.PRESET
-        else -> RegexScope.GLOBAL
-    },
+    scope = if (ownerAssistantId != null) RegexScope.SCOPED else RegexScope.GLOBAL,
     findRegex = findRegex,
     replaceString = replaceString,
     trimStrings = trimStringsJson.fromJsonArrayString(),
     placement = placementJson.fromIntJsonArrayString().mapNotNull { RegexPlacement.fromCode(it) },
     disabled = disabled,
-    markdownOnly = markdownOnly,
-    promptOnly = promptOnly,
-    substituteRegex = substituteRegex,
-    runOnEdit = runOnEdit,
     minDepth = minDepth,
     maxDepth = maxDepth,
 )
 
-// 整数列表 → JSON 数组字符串（placement 存 code 数组）
 private fun List<Int>.toIntJsonArrayString(): String =
     JsonArray(map { JsonPrimitive(it) }).toString()
 
-// JSON 数组字符串 → 整数列表（解析失败/非数字项丢弃）
 private fun String.fromIntJsonArrayString(): List<Int> =
     runCatching {
         val array = Json.parseToJsonElement(this) as? JsonArray ?: return emptyList()
