@@ -177,6 +177,73 @@ class ImageGalleryTransitionDrawingTest {
         }
     }
 
+    @Test fun extremePortraitAndLandscapeFillTileWithoutLetterboxMargins() {
+        val portraitSize = MediaImageSize(90, 200) // 9:20 < MinTileAspect(0.65)
+        val landscapeSize = MediaImageSize(200, 90) // 20:9 > MaxTileAspect(1.85)
+        val portraitRef = "mio-image://v1/portrait-9-20"
+        val landscapeRef = "mio-image://v1/landscape-20-9"
+        loader.shutdown()
+        loader = ImageLoader.Builder(ApplicationProvider.getApplicationContext<Context>())
+            .components {
+                add(Interceptor { chain ->
+                    val data = chain.request.data.toString()
+                    val size = if (data.contains("landscape")) landscapeSize else portraitSize
+                    SuccessResult(
+                        image = ColorImage(Color.Red.toArgb(), size.width, size.height),
+                        request = chain.request,
+                        dataSource = DataSource.MEMORY,
+                    )
+                })
+            }.build()
+        SingletonImageLoader.setUnsafe(loader)
+
+        val repository = object : MediaRepository by GalleryMedia() {
+            override fun images() = flowOf(
+                listOf(
+                    MediaImageEntry(portraitRef, size = portraitSize),
+                    MediaImageEntry(landscapeRef, size = landscapeSize),
+                ),
+            )
+            override suspend fun imageInfo(reference: String) = if (reference == landscapeRef) {
+                MediaImageInfo("wide.png", null, width = landscapeSize.width, height = landscapeSize.height)
+            } else {
+                MediaImageInfo("tall.png", null, width = portraitSize.width, height = portraitSize.height)
+            }
+            override suspend fun previewUrl(reference: String) = if (reference == landscapeRef) {
+                "file:///fixture/landscape.png"
+            } else {
+                "file:///fixture/portrait.png"
+            }
+        }
+        val viewModel = ImageGalleryViewModel(repository)
+        compose.setContent {
+            MioTheme {
+                ImageGalleryScreen(onBack = {}, onImageClick = {}, viewModel = viewModel)
+            }
+        }
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodes(hasText("tall.png"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodes(hasText("wide.png"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+
+        val pixels = compose.onRoot().captureToImage().toPixelMap()
+        fun assertPhotoRed(label: String, x: Int, y: Int) {
+            val c = pixels[x.coerceIn(0, pixels.width - 1), y.coerceIn(0, pixels.height - 1)]
+            assertTrue("$label 应被红色图片铺满无灰边（$x,$y => $c）", c.red - c.green > 0.6f)
+        }
+
+        val tallCard = compose.onNodeWithText("tall.png").fetchSemanticsNode().boundsInRoot
+        val tallMidY = (tallCard.top + tallCard.height * 0.25f).toInt()
+        assertPhotoRed("9:20 竖图左缘", (tallCard.left + 8f).toInt(), tallMidY)
+        assertPhotoRed("9:20 竖图右缘", (tallCard.right - 8f).toInt(), tallMidY)
+
+        val wideCard = compose.onNodeWithText("wide.png").fetchSemanticsNode().boundsInRoot
+        val wideMidX = wideCard.center.x.toInt()
+        assertPhotoRed("20:9 横图顶缘", wideMidX, (wideCard.top + 8f).toInt())
+        assertPhotoRed("20:9 横图中上", wideMidX, (wideCard.top + wideCard.height * 0.30f).toInt())
+    }
+
     private fun titlePositions() = compose.onAllNodes(hasText(Title), useUnmergedTree = true)
         .fetchSemanticsNodes().map { it.boundsInRoot.center.y }
 
