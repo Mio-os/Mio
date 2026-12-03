@@ -45,7 +45,7 @@ class ShellBackendRouter(
     fun supportedTargetWires(): List<String> = buildList {
         add(ShellTarget.AUTO.wire)
         add(ShellTarget.NATIVE.wire)
-        add(ShellTarget.CONTAINER.wire)
+        if (containerBackend != null) add(ShellTarget.CONTAINER.wire)
         if (adbBackend != null) add(ShellTarget.ADB.wire)
         if (rootBackend != null) add(ShellTarget.ROOT.wire)
     }

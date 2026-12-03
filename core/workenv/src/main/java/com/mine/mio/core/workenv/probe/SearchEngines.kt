@@ -21,10 +21,11 @@ data class GrepOutcome(
     val skippedLargeFiles: List<SkippedLargeFile> = emptyList(),
 )
 
-// glob 结果 + 实际生效引擎名
+// glob 结果 + 实际生效引擎名 + 是否超扫描硬上限截断
 data class GlobOutcome(
     val entries: List<WorkEnvFileEntry>,
     val engine: String,
+    val truncated: Boolean = false,
 )
 
 // 搜索引擎选择器（降级链执行点）：ripgrep 在场先跑，任何失败即时回落 Kotlin（尾注 engine）。
@@ -186,7 +187,7 @@ class SearchEngines(
             }
         }
         if (ripgrep.available) {
-            when (val outcome = ripgrep.listFiles(root, startRel, pattern, includeHidden, noIgnore)) {
+            when (val outcome = ripgrep.listFiles(root, startRel, pattern, includeHidden, noIgnore, maxEntries = maxEntries)) {
                 is RgFilesOutcome.Files -> {
                     val entries = outcome.relPaths
                         .take(maxEntries)
@@ -195,22 +196,23 @@ class SearchEngines(
                             if (!f.exists()) null else toEntry(rel, f)
                         }
                         .sortedWith(compareByDescending<WorkEnvFileEntry> { it.lastModified }.thenBy { it.relPath })
-                    return GlobOutcome(entries, ENGINE_RIPGREP)
+                    return GlobOutcome(entries, ENGINE_RIPGREP, truncated = outcome.truncated)
                 }
                 is RgFilesOutcome.Failure -> Unit // 落下去走 Kotlin 回退
             }
         }
         val regex = GlobMatcher.toRegex(pattern)
-        val entries = KotlinSearch.globWalk(
+        val probe = KotlinSearch.globWalk(
             root = root,
             start = start,
             regex = regex,
             pattern = pattern,
-            maxEntries = maxEntries,
+            maxEntries = (maxEntries + 1).coerceAtMost(Int.MAX_VALUE),
             includeHidden = includeHidden,
             noIgnore = noIgnore,
         )
-        return GlobOutcome(entries, ENGINE_KOTLIN)
+        val truncated = probe.size > maxEntries
+        return GlobOutcome(probe.take(maxEntries), ENGINE_KOTLIN, truncated = truncated)
     }
 
     private fun parsePrivileged(mode: GrepMode, lines: List<String>, maxResults: Int): RgOutcome = when (mode) {

@@ -42,6 +42,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     runtimeOnly(libs.androidx.sqlite.bundled.jvm)
+    runtimeOnly(libs.slf4j.simple)
 
     testImplementation(project(":core:remote"))
     testImplementation(project(":core:plugin"))

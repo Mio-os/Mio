@@ -78,14 +78,18 @@ class ShellBackendRouterTest {
     }
 
     @Test
-    fun `未配置容器后端时显式 target=container 返回清晰可读错误`() {
+    fun `未配置容器后端时显式 target=container 返回清晰可读错误且枚举不含 container`() {
         val native = FakeBackend("linux_host", "bash", supportsContainer = false, available = true)
         val router = ShellBackendRouter(native, containerBackend = null)
+        assertEquals(listOf("auto", "native"), router.supportedTargetWires())
 
         val ex = assertThrows(WorkEnvShellException::class.java) {
             runBlocking { router.execute(req(ShellTarget.CONTAINER)) }
         }
         assertTrue(ex.message.orEmpty().contains("target=native"))
+
+        val withContainer = ShellBackendRouter(native, containerBackend = FakeBackend("proot", "sh (proot)", true, true))
+        assertEquals(listOf("auto", "native", "container"), withContainer.supportedTargetWires())
     }
 
     @Test

@@ -217,6 +217,79 @@ class WorkEnvReadEditGuardTest {
         assertTrue(readHuge.text.contains("已行内截断"), readHuge.text)
     }
 
+    @Test
+    fun `workenv_grep 截断时不虚报共 N 且 300 文件 count 与 files 翻页保持真总数，workenv_glob 支持翻页`(@TempDir temp: File) = runBlocking {
+        val env = setupTools(temp)
+        val dir = File(env.workspaceDir, "many300").apply { mkdirs() }
+        repeat(300) { idx ->
+            File(dir, "f_%03d.txt".format(idx)).writeText("needle line $idx\n")
+        }
+
+        // content 截断：head_limit=5 时绝不可谎称「共 5 条」
+        val contentPage = env.call(
+            env.grep,
+            buildJsonObject {
+                put("pattern", "needle")
+                put("path", "many300")
+                put("head_limit", 5)
+                put("offset", 0)
+            },
+            "s1",
+        )
+        assertFalse(contentPage.isError, contentPage.text)
+        assertFalse(contentPage.text.contains("共 5 条"), "截断态不得冒称共 5 条: ${contentPage.text}")
+        assertTrue(contentPage.text.contains("返回第 1–5 条"), contentPage.text)
+        assertTrue(contentPage.text.contains("offset=5"), contentPage.text)
+
+        // count 跨翻页：300 个文件在 head_limit=5, offset=100 时仍精确报告「共 300 个文件」
+        val countPage = env.call(
+            env.grep,
+            buildJsonObject {
+                put("pattern", "needle")
+                put("path", "many300")
+                put("output_mode", "count")
+                put("head_limit", 5)
+                put("offset", 100)
+            },
+            "s1",
+        )
+        assertFalse(countPage.isError, countPage.text)
+        assertTrue(countPage.text.contains("共 300 个文件"), countPage.text)
+        assertTrue(countPage.text.contains("返回第 101–105 个文件"), countPage.text)
+
+        // files_with_matches 跨翻页同样精确报告「共 300 个文件」
+        val filesPage = env.call(
+            env.grep,
+            buildJsonObject {
+                put("pattern", "needle")
+                put("path", "many300")
+                put("output_mode", "files_with_matches")
+                put("head_limit", 10)
+                put("offset", 20)
+            },
+            "s1",
+        )
+        assertFalse(filesPage.isError, filesPage.text)
+        assertTrue(filesPage.text.contains("共 300 个文件"), filesPage.text)
+        assertTrue(filesPage.text.contains("返回第 21–30 个文件"), filesPage.text)
+
+        // glob 支持 offset / head_limit 翻页
+        val globPage = env.call(
+            env.glob,
+            buildJsonObject {
+                put("pattern", "*.txt")
+                put("path", "many300")
+                put("head_limit", 10)
+                put("offset", 10)
+            },
+            "s1",
+        )
+        assertFalse(globPage.isError, globPage.text)
+        assertTrue(globPage.text.contains("共 300 条"), globPage.text)
+        assertTrue(globPage.text.contains("返回第 11–20 条"), globPage.text)
+        assertTrue(globPage.text.contains("offset=20"), globPage.text)
+    }
+
     private class Harness(
         val workspaceDir: File,
         val read: Tool,
@@ -224,6 +297,7 @@ class WorkEnvReadEditGuardTest {
         val edit: Tool,
         val patch: Tool,
         val grep: Tool,
+        val glob: Tool,
     ) {
         suspend fun call(tool: Tool, args: JsonObject, sessionId: String) =
             tool.invoke(args, ToolCallContext(sessionId = sessionId, name = tool.definition.name, tool = tool, arguments = args))
@@ -241,6 +315,7 @@ class WorkEnvReadEditGuardTest {
             edit = tools.first { it.definition.name == WorkEnvEditFileTool.TOOL_NAME },
             patch = tools.first { it.definition.name == WorkEnvApplyPatchTool.TOOL_NAME },
             grep = tools.first { it.definition.name == WorkEnvGrepTool.TOOL_NAME },
+            glob = tools.first { it.definition.name == WorkEnvGlobTool.TOOL_NAME },
         )
     }
 
