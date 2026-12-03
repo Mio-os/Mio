@@ -1,8 +1,8 @@
 {
   "id": "qq_bot",
   "name": "QQ 官方 Bot",
-  "version": "2.2.1",
-  "description": "QQ 私聊与群聊：逐批回复正文，支持语音识别与占位，回发图片和视频成品。",
+  "version": "3.0.0",
+  "description": "QQ 私聊与群聊远程终端：统一信号灯驱动，支持绑定会话自动化回复自动回推（被动窗内复用 msg_id、超窗自动切主动消息）、运行中智能插话、远程操控指令、识图/文本文件/语音转写与图片/视频成品回发，以及 AI 主动推送工具。",
   "permissions": [
     "http",
     "ws",
@@ -10,7 +10,9 @@
     "agent.send",
     "sessions.read",
     "sessions.write",
+    "messages.read",
     "assistants.read",
+    "models.read",
     "media.read",
     "voice"
   ],
@@ -57,6 +59,13 @@
       "description": "逗号分隔的用户/群 OpenID；留空放行全部，可发 /id 获取"
     },
     {
+      "key": "sync_external_replies",
+      "label": "同步转发自动化/App 内回复",
+      "type": "boolean",
+      "description": "当定时自动化任务或在 App 内向已绑定的 QQ 会话产出回复时自动同步推送（超过 60 分钟被动窗自动走主动消息）",
+      "default": "true"
+    },
+    {
       "key": "send_simple_images",
       "label": "回发普通生图",
       "type": "boolean",
@@ -85,11 +94,50 @@
       "ws.message",
       "ws.closed",
       "ws.error",
-      "turn.ended",
       "output.ready",
-      "turn.failed",
+      "turn.committed",
+      "turn.error",
       "session.deleted"
     ]
   },
-  "tools": []
+  "tools": [
+    {
+      "name": "qq_list_targets",
+      "description": "列出已与 Mio 建立绑定的 QQ 私聊好友与群聊目标（含 target_id、kind、标题与绑定会话 ID）",
+      "access": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "qq_send_message",
+      "description": "主动向指定（或最近活跃的）QQ 好友或群发送文本消息（受 QQ 官方主动消息频次配额约束）",
+      "access": "change",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": { "type": "string", "description": "目标好友或群 OpenID；留空默认发往最近活跃绑定目标" },
+          "kind": { "type": "string", "enum": ["c2c", "group"], "description": "目标类型（c2c 私聊 / group 群聊），默认按绑定记录推断" },
+          "text": { "type": "string", "description": "要发送的文本正文" }
+        },
+        "required": ["text"]
+      }
+    },
+    {
+      "name": "qq_send_media",
+      "description": "主动将 Mio 图库图片（mio-image://...）、视频（mio-video://...）或公网图片/视频链接发送到 QQ 好友或群",
+      "access": "change",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "target_id": { "type": "string", "description": "目标好友或群 OpenID；留空默认发往最近活跃绑定目标" },
+          "kind": { "type": "string", "enum": ["c2c", "group"], "description": "目标类型（c2c 私聊 / group 群聊），默认按绑定记录推断" },
+          "reference": { "type": "string", "description": "媒体引用（mio-image://v1/...、mio-video://v1/... 或 https://...）" },
+          "media_kind": { "type": "string", "enum": ["image", "video"], "description": "媒体类型，默认按引用自动推断" }
+        },
+        "required": ["reference"]
+      }
+    }
+  ]
 }

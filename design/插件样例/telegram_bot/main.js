@@ -1,8 +1,8 @@
-// Telegram Bot 插件 v3.1.0（现代异步 V8 沙箱，基于 Mio 宿主 API）
+// Telegram Bot 插件 v4.0.0（统一信号灯驱动，基于 Mio 全量宿主 API）
 // - on_start：自动获取 Bot 身份并向 Telegram 注册官方 / 命令菜单
-// - /start 与 /new：立即调用 mio.sessions.create(...) 创建真实 Mio 会话并绑定
-// - 多模态入站：支持图片（photo / 原图 document / 静态贴纸）、文本与二进制文件、语音/音频内置 ASR 转文字与明确原因占位
-// - 逐批出站：订阅 output.ready，按 run 固定回复目标，逐批发送正文与图片/视频成品（带独立开关与 URL→本地回落）
+// - 远程操控：/start /new /stop /compact /retry /model /status /assistant /id /sync /help + 运行中智能插话（mio.agent.steer）
+// - 多模态入站：图片（photo/原图/静态贴纸）、多图相册合并、引用回复上下文、文本与二进制文件、内置 ASR 语音识别
+// - 统一信号灯出站：output.ready 逐批回复与成品/文档回发、绑定会话自动化回复自动同步、turn.before/tool.before 刷新 typing 状态、可选 TTS 语音条与 AI 主动推送工具
 
 const MAX_TEXT_LEN = 4000;
 const GROUP_BUFFER_LIMIT = 30;
@@ -11,6 +11,7 @@ const TEXT_DOC_MAX_BYTES = 65536;
 const TEXT_DOC_EXCERPT_LEN = 8000;
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 const MAX_RUN_RECEIPTS = 128;
+const TYPING_THROTTLE_MS = 4000;
 const TEXT_EXT_RE = /\.(txt|md|markdown|json|csv|tsv|log|py|js|ts|jsx|tsx|kt|kts|java|c|cpp|h|hpp|go|rs|xml|yaml|yml|toml|ini|conf|sh|sql|html|css)$/i;
 const KV_OFFSET = "tg_offset";
 const KV_BOT_USER = "tg_bot_username";
@@ -18,11 +19,17 @@ const KV_CMD_SIG = "tg_cmd_sig";
 const KV_ROUTES = "tg_routes_v2";
 const KV_GROUP_BUF = "tg_group_buf_v2";
 const KV_DELIVERY = "tg_delivery_v1";
+const KV_TYPING_TS = "tg_typing_ts_v1";
 
 const PRIVATE_COMMANDS = [
   { command: "start", description: "连接并立即创建 Mio 会话" },
   { command: "new", description: "新建全新 Mio 会话" },
   { command: "stop", description: "停止当前正在生成的回复" },
+  { command: "retry", description: "重新生成上一条回复" },
+  { command: "compact", description: "压缩当前会话上下文" },
+  { command: "model", description: "查看或切换当前会话模型" },
+  { command: "assistant", description: "查看或切换默认绑定助手" },
+  { command: "status", description: "查看当前会话与运行状态" },
   { command: "id", description: "查看当前会话 Chat ID" },
   { command: "sync", description: "重新同步官方命令菜单" },
   { command: "help", description: "查看可用指令说明" },
@@ -31,6 +38,10 @@ const PRIVATE_COMMANDS = [
 const GROUP_COMMANDS = [
   { command: "new", description: "重置本群/话题 Mio 会话" },
   { command: "stop", description: "停止当前正在生成的回复" },
+  { command: "retry", description: "重新生成上一条回复" },
+  { command: "compact", description: "压缩当前会话上下文" },
+  { command: "model", description: "查看或切换当前会话模型" },
+  { command: "status", description: "查看当前会话与运行状态" },
   { command: "id", description: "查看当前群组与话题 ID" },
   { command: "sync", description: "重新同步官方命令菜单" },
   { command: "help", description: "查看可用指令说明" },
@@ -47,15 +58,20 @@ async function getConfig() {
   const allowed = trimStr(all.allowed_chat_ids)
     ? trimStr(all.allowed_chat_ids).split(/[\s,，]+/).map(trimStr).filter(Boolean)
     : [];
-  const enabled = (key) => String(all[key] ?? "true").toLowerCase() !== "false";
+  const enabled = (key, fallback = true) =>
+    all[key] === undefined || all[key] === null || all[key] === ""
+      ? fallback
+      : String(all[key]).toLowerCase() !== "false";
   return {
     token,
     apiBase,
     assistantId,
     allowed,
-    sendSimpleImages: enabled("send_simple_images"),
-    sendAdvancedImages: enabled("send_advanced_images"),
-    sendVideos: enabled("send_videos"),
+    syncExternalReplies: enabled("sync_external_replies", true),
+    sendSimpleImages: enabled("send_simple_images", true),
+    sendAdvancedImages: enabled("send_advanced_images", true),
+    sendVideos: enabled("send_videos", true),
+    sendVoiceReplies: enabled("send_voice_replies", false),
   };
 }
 
@@ -522,7 +538,52 @@ async function rememberRunRoute(runId, route) {
   await saveDeliveryStore(store);
 }
 
-async function resolveRunRecord(runId, sessionId) {
+async function sendTelegramVoice(cfg, chatId, threadId, replyToId, text, profileId) {
+  if (typeof mio.voice?.tts !== "function") {
+    throw new Error("当前宿主未启用语音合成（mio.voice.tts）");
+  }
+  const cleanText = trimStr(text);
+  if (!cleanText) throw new Error("语音合成正文不能为空");
+  const tts = await mio.voice.tts(cleanText, { profileId: trimStr(profileId) || null, format: "opus" });
+  if (!tts?.base64) throw new Error("TTS 未返回音频数据");
+  const ext = trimStr(tts.format) || "ogg";
+  const mime = trimStr(tts.mime) || "audio/ogg";
+  const parts = [{ name: "chat_id", value: String(chatId) }];
+  if (threadId) parts.push({ name: "message_thread_id", value: String(threadId) });
+  if (replyToId) {
+    parts.push({
+      name: "reply_parameters",
+      value: JSON.stringify({ message_id: Number(replyToId), allow_sending_without_reply: true }),
+    });
+  }
+  parts.push({
+    name: "voice",
+    filename: `voice.${ext}`,
+    contentType: mime,
+    base64: tts.base64,
+  });
+  return await tgMultipartCall(cfg, "sendVoice", parts, 45000);
+}
+
+async function sendTypingAction(cfg, sessionId) {
+  if (!sessionId) return;
+  try {
+    const routeStore = await loadRouteStore();
+    const rKey = routeStore.bySession[sessionId];
+    const route = rKey ? routeStore.byRoute[rKey] : null;
+    if (!route?.chatId) return;
+    const now = Date.now();
+    const map = (await mio.kv.getJson(KV_TYPING_TS, null)) || {};
+    if (now - (Number(map[route.routeKey]) || 0) < TYPING_THROTTLE_MS) return;
+    map[route.routeKey] = now;
+    await mio.kv.setJson(KV_TYPING_TS, map);
+    const body = { chat_id: route.chatId, action: "typing" };
+    if (route.threadId) body.message_thread_id = Number(route.threadId);
+    await tgCall(cfg, "sendChatAction", body, 8000);
+  } catch (_) {}
+}
+
+async function resolveRunRecord(runId, sessionId, initiatedBySelf) {
   const store = await loadDeliveryStore();
   if (runId && store.runs[runId]) return { store, key: runId, record: store.runs[runId] };
   const routeStore = await loadRouteStore();
@@ -534,7 +595,8 @@ async function resolveRunRecord(runId, sessionId) {
     route: {
       chatId: route.chatId,
       threadId: route.threadId || null,
-      lastMessageId: route.lastMessageId || null,
+      // 自动化或 App 内发起的回复（initiatedBySelf === false）不挂旧消息 reply_parameters，直接发往对应聊天
+      lastMessageId: initiatedBySelf ? (route.lastMessageId || null) : null,
     },
     replied: false,
     deliveries: {},
@@ -543,11 +605,13 @@ async function resolveRunRecord(runId, sessionId) {
   return { store, key: fallbackKey, record: store.runs[fallbackKey] };
 }
 
-async function deliverText(cfg, runId, sessionId, outputId, text) {
+async function deliverText(cfg, runId, sessionId, outputId, text, initiatedBySelf) {
   const chunks = splitChunks(text, MAX_TEXT_LEN);
+  let deliveredRoute = null;
   for (let index = 0; index < chunks.length; index++) {
-    const resolved = await resolveRunRecord(runId, sessionId);
+    const resolved = await resolveRunRecord(runId, sessionId, initiatedBySelf);
     if (!resolved) throw new Error("找不到此运行的 Telegram 回复目标");
+    deliveredRoute = resolved.record.route;
     const dKey = JSON.stringify(["text", outputId, index]);
     if (resolved.record.deliveries[dKey]) continue;
     const { chatId, threadId, lastMessageId } = resolved.record.route;
@@ -562,10 +626,27 @@ async function deliverText(cfg, runId, sessionId, outputId, text) {
     resolved.record.replied = true;
     await saveDeliveryStore(resolved.store);
   }
+  if (cfg.sendVoiceReplies && deliveredRoute && typeof mio.voice?.tts === "function") {
+    try {
+      const profiles = typeof mio.voice?.profiles === "function" ? await mio.voice.profiles() : [];
+      const readyTts = Array.isArray(profiles) && profiles.some((p) => String(p?.kind || "").toLowerCase() === "tts" && p?.ready);
+      if (readyTts) {
+        const resolved = await resolveRunRecord(runId, sessionId, initiatedBySelf);
+        const vKey = JSON.stringify(["voice", outputId]);
+        if (resolved && !resolved.record.deliveries[vKey]) {
+          await sendTelegramVoice(cfg, deliveredRoute.chatId, deliveredRoute.threadId, null, text.slice(0, 1000));
+          resolved.record.deliveries[vKey] = true;
+          await saveDeliveryStore(resolved.store);
+        }
+      }
+    } catch (e) {
+      await mio.log.warn(`Telegram 自动语音条发送跳过：${e.message}`);
+    }
+  }
 }
 
-async function deliverArtifact(cfg, runId, sessionId, artifact) {
-  const resolved = await resolveRunRecord(runId, sessionId);
+async function deliverArtifact(cfg, runId, sessionId, artifact, initiatedBySelf) {
+  const resolved = await resolveRunRecord(runId, sessionId, initiatedBySelf);
   if (!resolved) throw new Error("找不到此运行的 Telegram 回复目标");
   const dKey = JSON.stringify([artifact.kind, artifact.reference]);
   if (resolved.record.deliveries[dKey]) return;
@@ -581,17 +662,26 @@ async function deliverArtifact(cfg, runId, sessionId, artifact) {
   await saveDeliveryStore(resolved.store);
 }
 
+async function shouldDeliverEvent(cfg, ev) {
+  if (ev.initiatedBySelf) return true;
+  if (!cfg.syncExternalReplies) return false;
+  if (!ev.sessionId) return false;
+  const routeStore = await loadRouteStore();
+  return Boolean(routeStore.bySession[ev.sessionId]);
+}
+
 async function handleOutput(cfg, ev) {
+  if (!(await shouldDeliverEvent(cfg, ev))) return;
   const runId = trimStr(ev.originRunId || ev.runId);
   if (!runId || !ev.outputId) throw new Error("输出事件缺少运行或批次标识");
   const errors = [];
   const text = trimStr(ev.text);
   if (text && text !== NO_REPLY_MARKER) {
-    try { await deliverText(cfg, runId, ev.sessionId, ev.outputId, text); } catch (e) { errors.push(e.message); }
+    try { await deliverText(cfg, runId, ev.sessionId, ev.outputId, text, Boolean(ev.initiatedBySelf)); } catch (e) { errors.push(e.message); }
   }
   for (const artifact of ev.artifacts || []) {
     if (!artifactEnabled(cfg, artifact)) continue;
-    try { await deliverArtifact(cfg, runId, ev.sessionId, artifact); } catch (e) { errors.push(e.message); }
+    try { await deliverArtifact(cfg, runId, ev.sessionId, artifact, Boolean(ev.initiatedBySelf)); } catch (e) { errors.push(e.message); }
   }
   if (errors.length) throw new Error(`Telegram 回发失败：${errors.join("；")}`);
 }
@@ -633,7 +723,8 @@ async function ensureSession(cfg, chatId, threadId, displayName, forceNew) {
   if (existing?.sessionId) delete store.bySession[existing.sessionId];
   const label = trimStr(displayName) || String(chatId);
   const title = `Telegram · ${label.slice(0, 24)}`;
-  const created = await mio.sessions.create({ assistantId: cfg.assistantId || null, title });
+  const overrideAssistant = trimStr(await mio.kv.get(`tg_assistant_override:${rKey}`));
+  const created = await mio.sessions.create({ assistantId: overrideAssistant || cfg.assistantId || null, title });
   const record = {
     routeKey: rKey,
     sessionId: created.id,
@@ -641,6 +732,7 @@ async function ensureSession(cfg, chatId, threadId, displayName, forceNew) {
     threadId: threadId ? String(threadId) : null,
     lastMessageId: null,
     title: created.title,
+    updatedAt: Date.now(),
   };
   store.byRoute[rKey] = record;
   store.bySession[created.id] = rKey;
@@ -653,6 +745,7 @@ async function updateLastMessageId(chatId, threadId, messageId) {
   const store = await loadRouteStore();
   if (store.byRoute[rKey]) {
     store.byRoute[rKey].lastMessageId = messageId ? String(messageId) : null;
+    store.byRoute[rKey].updatedAt = Date.now();
     await saveRouteStore(store);
     return store.byRoute[rKey];
   }
@@ -730,7 +823,7 @@ async function handleCommand(cfg, cmd, msg, chatId, threadId, msgId) {
       chatId,
       threadId,
       msgId,
-      `${statusText}\n直接发送文字、图片、文件或语音即可对话。\n\n常用指令：\n/new 新建会话\n/stop 停止当前回复\n/id 查看 Chat ID\n/help 查看说明`,
+      `${statusText}\n直接发送文字、图片、文件或语音即可对话。\n\n常用指令：\n/new 新建会话 · /stop 停止 · /retry 重试\n/compact 压缩上下文 · /model 切换模型\n/assistant 切换助手 · /status 状态\n/id 查看 ID · /help 查看说明`,
     );
     return true;
   }
@@ -745,6 +838,119 @@ async function handleCommand(cfg, cmd, msg, chatId, threadId, msgId) {
     const rec = store.byRoute[rKey];
     const stopped = rec?.sessionId ? await mio.agent.stop(rec.sessionId) : false;
     await sendTelegramText(cfg, chatId, threadId, msgId, stopped ? "已停止当前生成。" : "当前没有正在运行的回复。");
+    return true;
+  }
+  if (cmd.name === "retry") {
+    const store = await loadRouteStore();
+    const rec = store.byRoute[rKey];
+    if (!rec?.sessionId) {
+      await sendTelegramText(cfg, chatId, threadId, msgId, "尚未绑定会话，请先发消息或使用 /start。");
+      return true;
+    }
+    const res = await mio.agent.regenerate(rec.sessionId);
+    if (res?.started && res.runId) {
+      await rememberRunRoute(res.runId, { chatId: String(chatId), threadId, lastMessageId: msgId });
+      await sendTelegramText(cfg, chatId, threadId, msgId, "正在重新生成上一条回复…");
+    } else {
+      await sendTelegramText(cfg, chatId, threadId, msgId, "当前会话忙或无可重新生成的助手回复。");
+    }
+    return true;
+  }
+  if (cmd.name === "compact") {
+    const store = await loadRouteStore();
+    const rec = store.byRoute[rKey];
+    if (!rec?.sessionId) {
+      await sendTelegramText(cfg, chatId, threadId, msgId, "尚未绑定会话，请先发消息或使用 /start。");
+      return true;
+    }
+    const res = await mio.agent.compact(rec.sessionId);
+    const reply = res?.compacted
+      ? `上下文压缩完成，已折叠 ${res.foldedCount || 0} 条消息。`
+      : `未执行压缩：${res?.reason || "当前上下文无需压缩或会话正忙"}。`;
+    await sendTelegramText(cfg, chatId, threadId, msgId, reply);
+    return true;
+  }
+  if (cmd.name === "model") {
+    const bound = await ensureSession(cfg, chatId, threadId, titleLabel, false);
+    const models = typeof mio.models?.list === "function" ? await mio.models.list() : [];
+    const sessCfg = typeof mio.sessions?.getConfig === "function" ? await mio.sessions.getConfig(bound.session.id) : null;
+    const currentId = trimStr(sessCfg?.chatModelId || bound.session.modelId);
+    const query = trimStr(cmd.arg);
+    if (!query) {
+      const curModel = models.find((m) => m.id === currentId);
+      const lines = [
+        `当前模型：${curModel ? `${curModel.name} (${curModel.wireId || curModel.id})` : (currentId || "跟随默认")}`,
+        "",
+        "可用模型（发 /model 关键词 切换）：",
+        ...models.slice(0, 20).map((m) => `· ${m.name} (${m.wireId || m.id})`),
+      ];
+      await sendTelegramText(cfg, chatId, threadId, msgId, lines.join("\n"));
+      return true;
+    }
+    const q = query.toLowerCase();
+    const matched = models.find((m) =>
+      m.id.toLowerCase() === q ||
+      String(m.wireId || "").toLowerCase() === q ||
+      String(m.name || "").toLowerCase().includes(q) ||
+      String(m.wireId || "").toLowerCase().includes(q),
+    );
+    if (!matched) {
+      await sendTelegramText(cfg, chatId, threadId, msgId, `未找到匹配「${query}」的模型，可发 /model 查看完整列表。`);
+      return true;
+    }
+    await mio.sessions.updateConfig(bound.session.id, { chatModelId: matched.id });
+    await sendTelegramText(cfg, chatId, threadId, msgId, `已切换当前会话模型为：${matched.name} (${matched.wireId || matched.id})`);
+    return true;
+  }
+  if (cmd.name === "assistant") {
+    const list = typeof mio.assistants?.list === "function" ? await mio.assistants.list() : [];
+    const query = trimStr(cmd.arg);
+    if (!query) {
+      const overrideId = trimStr(await mio.kv.get(`tg_assistant_override:${rKey}`)) || cfg.assistantId;
+      const cur = list.find((a) => a.id === overrideId);
+      const lines = [
+        `当前默认助手：${cur ? cur.name : (overrideId || "未指定")}`,
+        "",
+        "可用助手（发 /assistant 名称 切换并新建会话）：",
+        ...list.slice(0, 20).map((a) => `· ${a.name} (${a.id.slice(0, 8)})`),
+      ];
+      await sendTelegramText(cfg, chatId, threadId, msgId, lines.join("\n"));
+      return true;
+    }
+    const q = query.toLowerCase();
+    const matched = list.find((a) => a.id.toLowerCase() === q || String(a.name || "").toLowerCase().includes(q));
+    if (!matched) {
+      await sendTelegramText(cfg, chatId, threadId, msgId, `未找到匹配「${query}」的助手。`);
+      return true;
+    }
+    await mio.kv.set(`tg_assistant_override:${rKey}`, matched.id);
+    const fresh = await ensureSession(cfg, chatId, threadId, titleLabel, true);
+    await sendTelegramText(cfg, chatId, threadId, msgId, `已切换默认助手为「${matched.name}」，并新建会话「${fresh.session.title}」。`);
+    return true;
+  }
+  if (cmd.name === "status") {
+    const store = await loadRouteStore();
+    const rec = store.byRoute[rKey];
+    if (!rec?.sessionId) {
+      await sendTelegramText(cfg, chatId, threadId, msgId, "尚未绑定会话，请发 /start 或直接发消息开始。");
+      return true;
+    }
+    const [session, status, sessCfg, models] = await Promise.all([
+      mio.sessions.get(rec.sessionId),
+      mio.agent.status(rec.sessionId),
+      typeof mio.sessions?.getConfig === "function" ? mio.sessions.getConfig(rec.sessionId) : null,
+      typeof mio.models?.list === "function" ? mio.models.list() : [],
+    ]);
+    const modelId = trimStr(sessCfg?.chatModelId || session?.modelId);
+    const modelObj = Array.isArray(models) ? models.find((m) => m.id === modelId) : null;
+    const lines = [
+      `会话：${session?.title || rec.title || rec.sessionId}`,
+      `状态：${status?.running ? "生成中" : "空闲"}`,
+      `模型：${modelObj ? `${modelObj.name} (${modelObj.wireId || modelObj.id})` : (modelId || "跟随默认")}`,
+      `预设：${trimStr(sessCfg?.presetId) || "builtin_default"}`,
+      `自动化/外部同步：${cfg.syncExternalReplies ? "开启" : "关闭"}`,
+    ];
+    await sendTelegramText(cfg, chatId, threadId, msgId, lines.join("\n"));
     return true;
   }
   if (cmd.name === "id") {
@@ -767,13 +973,58 @@ async function handleCommand(cfg, cmd, msg, chatId, threadId, msgId) {
         "/start - 连接并立即创建 Mio 会话\n" +
         "/new - 创建全新 Mio 会话\n" +
         "/stop - 停止当前正在生成的回复\n" +
+        "/retry - 重新生成上一条回复\n" +
+        "/compact - 压缩当前会话上下文\n" +
+        "/model [关键词] - 查看或切换会话模型\n" +
+        "/assistant [名称] - 查看或切换绑定助手\n" +
+        "/status - 查看当前会话与运行状态\n" +
         "/id - 查看当前 Chat ID 与话题 ID\n" +
         "/sync - 重新同步官方命令菜单\n" +
-        "支持文字、图片、文件与语音消息；群聊中 @机器人 或回复机器人消息即可触发。",
+        "支持文字、引用消息、多图相册、文件与语音识别；生成中继续发消息将自动实时插话。",
     );
     return true;
   }
   return false;
+}
+
+async function extractReplyQuote(cfg, msg) {
+  const quoted = msg?.reply_to_message;
+  if (!quoted) return { quoteText: "", quoteImages: [] };
+  const qSender = senderDisplayName(quoted);
+  const qBody = trimStr(quoted.text || quoted.caption || "");
+  const qImages = [];
+  if (quoted.photo?.length > 0) {
+    const best = quoted.photo[quoted.photo.length - 1];
+    const f = await resolveTelegramFile(cfg, best?.file_id);
+    if (f?.url) qImages.push(f.url);
+  }
+  const lines = [];
+  if (qBody) lines.push(`[引用消息 · ${qSender}]\n${qBody}`);
+  else if (qImages.length > 0) lines.push(`[引用了 ${qSender} 发送的图片]`);
+  return { quoteText: lines.join("\n"), quoteImages: qImages };
+}
+
+function coalesceAlbumUpdates(updates) {
+  const grouped = [];
+  const albumIndex = new Map();
+  for (const u of updates) {
+    const msg = u?.message;
+    const mgid = trimStr(msg?.media_group_id);
+    if (msg?.chat && mgid) {
+      const key = `${msg.chat.id}:${msg.message_thread_id || ""}:${mgid}`;
+      const existing = albumIndex.get(key);
+      if (existing) {
+        existing.messages.push(msg);
+        continue;
+      }
+      const item = { primary: msg, messages: [msg] };
+      albumIndex.set(key, item);
+      grouped.push(item);
+    } else if (msg) {
+      grouped.push({ primary: msg, messages: [msg] });
+    }
+  }
+  return grouped;
 }
 
 async function on_start() {
@@ -798,7 +1049,11 @@ async function on_poll() {
   let nextOffset = offset;
   for (const u of updates) {
     if (u.update_id >= nextOffset) nextOffset = u.update_id + 1;
-    const msg = u.message;
+  }
+
+  const bundles = coalesceAlbumUpdates(updates);
+  for (const bundle of bundles) {
+    const msg = bundle.primary;
     if (!msg?.chat) continue;
     if (msg.from?.is_bot) continue;
 
@@ -807,19 +1062,30 @@ async function on_poll() {
 
     const threadId = msg.message_thread_id ? String(msg.message_thread_id) : null;
     const msgId = msg.message_id ? String(msg.message_id) : null;
-    const rawText = trimStr(msg.text || msg.caption || "");
+    const rawText = bundle.messages.map((m) => trimStr(m.text || m.caption || "")).filter(Boolean).join("\n");
 
-    if (rawText) {
+    if (rawText && bundle.messages.length === 1) {
       const cmd = parseCommand(rawText, botUsername);
       if (cmd && (await handleCommand(cfg, cmd, msg, chatId, threadId, msgId))) continue;
     }
 
-    const media = await extractMediaFromMessage(cfg, msg);
+    const images = [];
+    const notes = [];
+    for (const subMsg of bundle.messages) {
+      const media = await extractMediaFromMessage(cfg, subMsg);
+      for (const img of media.images) images.push(img);
+      for (const note of media.notes) notes.push(note);
+    }
+    const quote = await extractReplyQuote(cfg, msg);
+    if (images.length === 0 && quote.quoteImages.length > 0) {
+      for (const qImg of quote.quoteImages) images.push(qImg);
+    }
+
     const parts = [];
+    if (quote.quoteText) parts.push(quote.quoteText);
     if (rawText) parts.push(rawText);
-    for (const note of media.notes) parts.push(note);
+    for (const note of notes) parts.push(note);
     let text = parts.join("\n\n");
-    const images = media.images;
     if (!text && images.length === 0) continue;
 
     const isGroup = msg.chat.type === "group" || msg.chat.type === "supergroup";
@@ -848,10 +1114,22 @@ async function on_poll() {
       lastMessageId: msgId,
     };
     const sendInput = images.length > 0 ? { text, images } : { text };
-    const submitted = await mio.agent.send(bound.session.id, sendInput);
-    const runId = trimStr(submitted?.runId);
-    if (runId) {
-      await rememberRunRoute(runId, { ...pinnedRoute });
+    let usedSteer = false;
+    if (typeof mio.agent?.status === "function" && typeof mio.agent?.steer === "function") {
+      try {
+        const st = await mio.agent.status(bound.session.id);
+        if (st?.running) {
+          const steered = await mio.agent.steer(bound.session.id, sendInput);
+          usedSteer = Boolean(steered?.queued);
+        }
+      } catch (_) {}
+    }
+    if (!usedSteer) {
+      const submitted = await mio.agent.send(bound.session.id, sendInput);
+      const runId = trimStr(submitted?.runId);
+      if (runId) {
+        await rememberRunRoute(runId, { ...pinnedRoute });
+      }
     }
   }
 
@@ -865,15 +1143,79 @@ async function on_event(ev) {
     return;
   }
   const cfg = await getConfig();
+  if (ev.type === "turn.before" || ev.type === "tool.before") {
+    if (await shouldDeliverEvent(cfg, ev)) {
+      await sendTypingAction(cfg, ev.sessionId);
+    }
+    return;
+  }
   if (ev.type === "output.ready") {
     await handleOutput(cfg, ev);
     return;
   }
-  if (ev.type === "turn.failed") {
+  if (ev.type === "turn.error") {
+    if (!(await shouldDeliverEvent(cfg, ev))) return;
     const runId = trimStr(ev.originRunId || ev.runId);
-    const target = await resolveRunRecord(runId, ev.sessionId);
+    const target = await resolveRunRecord(runId, ev.sessionId, Boolean(ev.initiatedBySelf));
     if (!target) return;
-    await deliverText(cfg, runId, ev.sessionId, `failure:${ev.runId || ev.sessionId}`, `回复失败：${ev.error || "未知错误"}`);
+    await deliverText(cfg, runId, ev.sessionId, `failure:${ev.runId || ev.sessionId}`, `回复失败：${ev.error || "未知错误"}`, Boolean(ev.initiatedBySelf));
   }
-  // turn.ended 不重发汇总全文；正文批次与成品均通过 output.ready 交付。
+  // turn.committed 为轻量终态信号；正文批次与成品均通过 output.ready 交付。
+}
+
+// ---- 主动推送工具（供大模型跨会话/自动化调用） ----
+
+async function resolveProactiveTarget(chatIdArg, threadIdArg) {
+  const store = await loadRouteStore();
+  const explicitChat = trimStr(chatIdArg);
+  const explicitThread = trimStr(threadIdArg) || null;
+  if (explicitChat) return { chatId: explicitChat, threadId: explicitThread };
+  const all = Object.values(store.byRoute || {});
+  if (all.length === 0) throw new Error("尚未有任何已绑定的 Telegram 聊天，请先传 chat_id 或在 Telegram 发一条消息给机器人");
+  all.sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+  return { chatId: all[0].chatId, threadId: explicitThread || all[0].threadId || null };
+}
+
+async function telegram_list_chats() {
+  const store = await loadRouteStore();
+  const items = Object.values(store.byRoute || {}).map((r) => ({
+    chatId: r.chatId,
+    threadId: r.threadId || null,
+    title: r.title || "",
+    sessionId: r.sessionId || "",
+    updatedAt: r.updatedAt || 0,
+  }));
+  return JSON.stringify({ count: items.length, chats: items });
+}
+
+async function telegram_send_message(args) {
+  const cfg = await getConfig();
+  const text = trimStr(args?.text);
+  if (!text) throw new Error("text 不能为空");
+  const target = await resolveProactiveTarget(args?.chat_id, args?.thread_id);
+  await sendTelegramText(cfg, target.chatId, target.threadId, null, text);
+  return JSON.stringify({ ok: true, chatId: target.chatId, threadId: target.threadId });
+}
+
+async function telegram_send_media(args) {
+  const cfg = await getConfig();
+  const ref = trimStr(args?.reference);
+  if (!ref) throw new Error("reference 不能为空");
+  const target = await resolveProactiveTarget(args?.chat_id, args?.thread_id);
+  const kind = trimStr(args?.kind).toLowerCase() || (ref.startsWith("mio-video://") ? "video" : "image");
+  if (kind === "video") {
+    await sendTelegramVideo(cfg, target.chatId, target.threadId, null, ref);
+  } else {
+    await sendTelegramPhoto(cfg, target.chatId, target.threadId, null, ref);
+  }
+  return JSON.stringify({ ok: true, kind, chatId: target.chatId, threadId: target.threadId });
+}
+
+async function telegram_send_voice(args) {
+  const cfg = await getConfig();
+  const text = trimStr(args?.text);
+  if (!text) throw new Error("text 不能为空");
+  const target = await resolveProactiveTarget(args?.chat_id, args?.thread_id);
+  await sendTelegramVoice(cfg, target.chatId, target.threadId, null, text, args?.profile_id);
+  return JSON.stringify({ ok: true, chatId: target.chatId, threadId: target.threadId });
 }

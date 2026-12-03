@@ -46,7 +46,6 @@ import java.util.zip.ZipFile
 // 验证打包产物 design/插件样例/telegram_bot.zip (v3.1.0) 全链路闭环：
 // 1) on_start 同步命令 → /start 建会话 → 私聊复用 → output.ready 逐批文本+图片/视频成品（含三开关与 URL→本地回落）
 // 2) 多模态入站：图片/文本与二进制文件 + 语音/音频内置 ASR 转写与未配置/失败明确占位（不泄露 Token）
-@org.junit.jupiter.api.Disabled("待下一次任务将 design/插件样例/telegram_bot.zip 迁移至统一信号灯事件表后恢复")
 class TelegramBotPluginPackageTest {
 
     private fun locateZip(): File = listOf(
@@ -114,8 +113,8 @@ class TelegramBotPluginPackageTest {
         val staged = manager.stageFromZip(locateZip().readBytes(), File(root, "staging"))
 
         assertEquals("telegram_bot", staged.manifest.id)
-        assertEquals("3.1.0", staged.manifest.version)
-        assertEquals(7, staged.manifest.settings.size)
+        assertEquals("4.0.0", staged.manifest.version)
+        assertEquals(9, staged.manifest.settings.size)
         listOf("send_simple_images", "send_advanced_images", "send_videos").forEach { key ->
             val setting = staged.manifest.settings.first { it.key == key }
             assertEquals(PluginSettingType.BOOLEAN, setting.type)
@@ -124,8 +123,11 @@ class TelegramBotPluginPackageTest {
         assertTrue("output.ready" in staged.manifest.runtime!!.events)
         assertTrue("media.read" in staged.manifest.permissions)
         assertTrue("voice" in staged.manifest.permissions)
-        assertFalse("messages.read" in staged.manifest.permissions)
-        assertTrue(staged.manifest.tools.isEmpty())
+        assertTrue("messages.read" in staged.manifest.permissions)
+        assertEquals(
+            setOf("telegram_list_chats", "telegram_send_message", "telegram_send_media", "telegram_send_voice"),
+            staged.manifest.tools.map { it.name }.toSet(),
+        )
         assertEquals(listOf("telegram_style"), staged.skillNames)
 
         manager.installFrom(staged.stagingDir, existingToolNames = emptySet())

@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 import java.util.zip.ZipFile
 
-@org.junit.jupiter.api.Disabled("待下一次任务将 design/插件样例/qq_bot.zip 迁移至统一信号灯事件表后恢复")
 class QqBotMediaDeliveryTest {
     private val simple = RunOutputArtifact("image", "mio-image://v1/public-simple", "generate_image")
     private val advanced = RunOutputArtifact("image", "mio-image://v1/public-advanced", "generate_image_advanced")

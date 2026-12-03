@@ -1,15 +1,17 @@
 {
   "id": "telegram_bot",
   "name": "Telegram Bot",
-  "version": "3.1.0",
-  "description": "Telegram 私聊与群聊：逐批回复正文，支持识图、文件与语音识别（含未解析占位），回发图片和视频成品。",
+  "version": "4.0.0",
+  "description": "Telegram 全能远程终端：统一信号灯驱动，支持私聊/群聊/话题、绑定会话自动化回复自动回推、运行中智能插话、远程控制指令、引用回复与多图相册、识图/文档/语音转写与语音条回复（TTS），以及 AI 主动推送工具。",
   "permissions": [
     "http",
     "runtime",
     "agent.send",
     "sessions.read",
     "sessions.write",
+    "messages.read",
     "assistants.read",
+    "models.read",
     "media.read",
     "voice"
   ],
@@ -42,6 +44,13 @@
       "description": "逗号分隔；留空放行全部，建议先发 /id 获取后填入以防陌生人调用"
     },
     {
+      "key": "sync_external_replies",
+      "label": "同步转发自动化/App 内回复",
+      "type": "boolean",
+      "description": "当定时自动化任务或在 App 内向已绑定的 Telegram 会话产出回复时，自动同步推送到对应聊天",
+      "default": "true"
+    },
+    {
       "key": "send_simple_images",
       "label": "回发普通生图",
       "type": "boolean",
@@ -58,6 +67,13 @@
       "label": "回发高级生视频",
       "type": "boolean",
       "default": "true"
+    },
+    {
+      "key": "send_voice_replies",
+      "label": "附带语音条回复（TTS）",
+      "type": "boolean",
+      "description": "开启且已配置就绪 TTS 服务时，同步将正文合成语音条发送",
+      "default": "false"
     }
   ],
   "runtime": {
@@ -67,10 +83,66 @@
     "onEvent": "on_event",
     "events": [
       "output.ready",
-      "turn.ended",
-      "turn.failed",
+      "turn.before",
+      "tool.before",
+      "turn.committed",
+      "turn.error",
       "session.deleted"
     ]
   },
-  "tools": []
+  "tools": [
+    {
+      "name": "telegram_list_chats",
+      "description": "列出已与 Mio 建立绑定的 Telegram 私聊、群聊与话题列表（含 chat_id、thread_id、标题与绑定会话 ID）",
+      "access": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "telegram_send_message",
+      "description": "主动向指定（或最近活跃的）Telegram 聊天发送文本消息，适合跨会话提醒或通知",
+      "access": "change",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chat_id": { "type": "string", "description": "目标 Chat ID；留空默认发往最近活跃的绑定聊天" },
+          "thread_id": { "type": "string", "description": "可选：论坛群组的话题 Thread ID" },
+          "text": { "type": "string", "description": "要发送的文本正文" }
+        },
+        "required": ["text"]
+      }
+    },
+    {
+      "name": "telegram_send_media",
+      "description": "主动将 Mio 图库图片（mio-image://...）、视频（mio-video://...）或公网图片/视频链接发送到 Telegram 聊天",
+      "access": "change",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chat_id": { "type": "string", "description": "目标 Chat ID；留空默认发往最近活跃的绑定聊天" },
+          "thread_id": { "type": "string", "description": "可选：论坛群组的话题 Thread ID" },
+          "reference": { "type": "string", "description": "媒体引用（mio-image://v1/...、mio-video://v1/... 或 https://...）" },
+          "kind": { "type": "string", "enum": ["image", "video"], "description": "媒体类型，默认按引用自动推断" }
+        },
+        "required": ["reference"]
+      }
+    },
+    {
+      "name": "telegram_send_voice",
+      "description": "使用 Mio 已配置的 TTS 语音合成服务将文本合成语音条并发送到指定 Telegram 聊天",
+      "access": "change",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chat_id": { "type": "string", "description": "目标 Chat ID；留空默认发往最近活跃的绑定聊天" },
+          "thread_id": { "type": "string", "description": "可选：论坛群组的话题 Thread ID" },
+          "text": { "type": "string", "description": "要合成为语音条的文本内容" },
+          "profile_id": { "type": "string", "description": "可选：指定 TTS 语音配置 ID" }
+        },
+        "required": ["text"]
+      }
+    }
+  ]
 }

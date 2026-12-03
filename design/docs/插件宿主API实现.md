@@ -59,9 +59,16 @@
 
 HTTP 桥走可取消的异步执行口。应用 OkHttp 实现绑定协程取消到 `Call.cancel()`，绑定保持到响应正文关闭，并设置总请求 `callTimeout`；持续有字节传输也不能绕过总时限。媒体摘要循环检查协程取消，分片摘要运行于可中断 IO，钩子结束后不会留下继续上传的宿主调用。
 
-### 3.3 QQ Bot 与 Telegram Bot 样例
+### 3.3 QQ Bot（v3.0.0）与 Telegram Bot（v4.0.0）样例
 
-`design/插件样例/qq_bot`（v2.2.0）与 `design/插件样例/telegram_bot`（v3.1.0）均订阅 `output.ready`，按原 `originRunId` 固定回复目标，逐批发送正文并去重；`turn.ended` 不再重发汇总全文。两者统一提供三个独立 boolean 开关，默认均为 `true`：`send_simple_images`（普通生图）、`send_advanced_images`（高级生图）、`send_videos`（高级生视频）。开关只控制自动回发，不影响工具生成。某次正文发送失败不阻止同事件内的媒体尝试；媒体错误不会被静默忽略。
+`design/插件样例/qq_bot`（v3.0.0）与 `design/插件样例/telegram_bot`（v4.0.0）已全面迁至**统一信号灯事件表**（移除旧 `turn.ended` / `turn.failed`，改为订阅 `output.ready` / `turn.committed` / `turn.error` / `session.deleted`，TG 额外订阅 `turn.before` / `tool.before` 节流刷新 `typing`），并共同具备以下能力：
+
+- **绑定会话自动化/App 内回复自动回推**：新增 `messages.read` 权限与默认开启的 `sync_external_replies` 开关；当定时自动化或在 App 内向已绑定的 QQ/TG 会话产出回复（`initiatedBySelf=false`）时，按 `bySession` 反查绑定目标自动回推（未绑定会话静默跳过绝不串台）；QQ 端在 55 分钟被动回复窗内复用 `msg_id`，超窗自动切为主动消息。
+- **运行中智能插话 & 远程操控指令**：AI 正在运行（`mio.agent.status().running === true`）时补发消息自动改走 `mio.agent.steer` 实时插话；双端统一支持 `/new` `/stop` `/retry`（`mio.agent.regenerate`）`/compact`（`mio.agent.compact`）`/model [关键词]`（`mio.models.list` + `mio.sessions.updateConfig`）`/assistant [名称]` `/status` `/id` `/help`（TG 自动 `setMyCommands` 同步官方菜单，QQ 支持文本拦截免后台注册）。
+- **多模态与主动推送工具**：
+  - **QQ Bot（v3.0.0）**：在原有图片/语音 ASR 占位与 R2 URL→官方分片上传基础上，补齐 `.txt/.md/.json/.py` 等文本附件下载读入；暴露 `qq_list_targets`、`qq_send_message`、`qq_send_media` 三个主动推送工具。
+  - **Telegram Bot（v4.0.0）**：在原有识图/文本文件/语音 ASR 基础上，补齐引用回复（`reply_to_message`）上下文注入、同批多图相册（`media_group_id`）合并、可选 TTS 语音条回复开关（`send_voice_replies`）；暴露 `telegram_list_chats`、`telegram_send_message`、`telegram_send_media`、`telegram_send_voice` 四个主动推送工具。
+- 两者仍保留三个成品回发开关（`send_simple_images`、`send_advanced_images`、`send_videos`，默认 `true`），且源码 ZIP 与 `platform/android/plugin-android/src/androidTest/assets/` 下测试资产 ZIP 保持逐字节同步。
 
 - **QQ Bot 出站与入站**：入站以目标与消息 ID 去重，群 AT 与普通消息共享同一去重键；出站以 `outputId + 文本分片序号` 确认正文，以 `originRunId + 成品种类 + 引用` 确认媒体，失败重入沿用该片 `msg_seq`。图片上传使用 `file_type=1`，视频使用 `file_type=2`，成品消息使用 `msg_type=7`；公网 URL 优先，失败或本地成品走官方 `upload_prepare → PUT 分片 → upload_part_finish → files(upload_id)` 流程。
 - **Telegram Bot 出站**：图片优先使用公网 URL 调 `sendPhoto`，被拉取拒绝或仅本地成品时自动回落 `mio.media.toBase64` + `multipart` 上传；视频支持公网 URL 或 `mio.media.videoToBase64` + `multipart` 调 `sendVideo`。

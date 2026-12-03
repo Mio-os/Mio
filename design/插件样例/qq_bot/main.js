@@ -1,12 +1,16 @@
-// QQ 官方 Bot 插件 v2.2.1（现代异步 V8 沙箱，基于 Mio 通用 WebSocket + HTTP + Media + Voice 宿主 API）
+// QQ 官方 Bot 插件 v3.0.0（统一信号灯驱动，基于 Mio 通用 WebSocket + HTTP + Media + Voice 宿主 API）
 // - on_start：换取 AccessToken → 请求 /gateway → 建立 mio.ws 长连接
-// - on_event：处理 QQ Gateway 握手（Hello/Identify/Resume/READY）、私聊/群聊 @/全量消息（含图片、语音识别/占位与附件）、
-//   好友与群生命周期事件，以及 output.ready 正文批次和图片/视频成品回发。
-// - on_poll：定时发送 op=1 心跳、检测断连自动重连并刷新临期 AccessToken
+// - on_event：处理 QQ Gateway 握手（Hello/Identify/Resume/READY）、私聊/群聊 @/全量消息（含图片、文本文件、语音转写/占位）、
+//   好友与群生命周期事件、output.ready 正文批次与成品回发、绑定会话自动化回复自动回推（超被动窗自动切主动消息）与 turn.error。
+// - 远程操控：/new /stop /retry /compact /model /assistant /status /id /help + 运行中智能插话（mio.agent.steer）+ 主动推送工具
 
 const INTENT_GROUP_AND_C2C = 33554432; // 1 << 25
 const MAX_TEXT_LEN = 1800;
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
+const TEXT_DOC_MAX_BYTES = 65536;
+const TEXT_DOC_EXCERPT_LEN = 8000;
+const PASSIVE_REPLY_WINDOW_MS = 55 * 60 * 1000; // 安全落在 QQ 官方 60 分钟被动回复窗内
+const TEXT_EXT_RE = /\.(txt|md|markdown|json|csv|tsv|log|py|js|ts|jsx|tsx|kt|kts|java|c|cpp|h|hpp|go|rs|xml|yaml|yml|toml|ini|conf|sh|sql|html|css)$/i;
 const TOKEN_REFRESH_LEAD_MS = 55 * 1000; // 对齐 QQ 官方 ≤60s 换新窗口，避免提前拉到旧 token
 const NO_REPLY_MARKER = "NO_REPLY";
 const KV_TOKEN = "qq_token_v1";
@@ -32,11 +36,21 @@ async function getConfig() {
   const allowed = trimStr(all.allowed_openids)
     ? trimStr(all.allowed_openids).split(/[\s,，]+/).map(trimStr).filter(Boolean)
     : [];
-  const enabled = (key) => String(all[key] ?? "true").toLowerCase() !== "false";
-  return { appId, appSecret, apiBase, tokenUrl, assistantId, allowed,
-    sendSimpleImages: enabled("send_simple_images"),
-    sendAdvancedImages: enabled("send_advanced_images"),
-    sendVideos: enabled("send_videos"),
+  const enabled = (key, fallback = true) =>
+    all[key] === undefined || all[key] === null || all[key] === ""
+      ? fallback
+      : String(all[key]).toLowerCase() !== "false";
+  return {
+    appId,
+    appSecret,
+    apiBase,
+    tokenUrl,
+    assistantId,
+    allowed,
+    syncExternalReplies: enabled("sync_external_replies", true),
+    sendSimpleImages: enabled("send_simple_images", true),
+    sendAdvancedImages: enabled("send_advanced_images", true),
+    sendVideos: enabled("send_videos", true),
   };
 }
 
@@ -245,9 +259,42 @@ async function rememberInput(key, runId, route) {
   await saveDeliveryStore(store);
 }
 
-async function reserveDelivery(runId, key) {
+function resolveMsgIdForDelivery(route, initiatedBySelf) {
+  if (!route?.lastMessageId) return null;
+  if (initiatedBySelf) return route.lastMessageId;
+  // 非插件发起（如定时自动化/App 内对话）：仅在 55 分钟被动回复窗内复用 msg_id，超窗自动省去 msg_id 切主动消息
+  const lastAt = Number(route.lastMessageAt) || 0;
+  if (lastAt > 0 && nowMs() - lastAt < PASSIVE_REPLY_WINDOW_MS) {
+    return route.lastMessageId;
+  }
+  return null;
+}
+
+async function reserveDelivery(runId, sessionId, key, initiatedBySelf) {
   const store = await loadDeliveryStore();
-  const record = store.runs[runId];
+  let recordKey = runId;
+  let record = runId ? store.runs[runId] : null;
+  if (!record && sessionId) {
+    const routeStore = await loadRouteStore();
+    const rKey = routeStore.bySession[sessionId];
+    const boundRoute = rKey ? routeStore.byRoute[rKey] : null;
+    if (boundRoute) {
+      recordKey = runId || `session:${sessionId}`;
+      record = store.runs[recordKey];
+      if (!record) {
+        const usableMsgId = resolveMsgIdForDelivery(boundRoute, initiatedBySelf);
+        record = {
+          route: {
+            ...boundRoute,
+            lastMessageId: usableMsgId,
+          },
+          nextSeq: usableMsgId ? (boundRoute.msgSeq || 0) : 0,
+          deliveries: {},
+        };
+        store.runs[recordKey] = record;
+      }
+    }
+  }
   if (!record) throw new Error("找不到此运行的 QQ 回复目标");
   let receipt = record.deliveries[key];
   if (!receipt) {
@@ -255,25 +302,27 @@ async function reserveDelivery(runId, key) {
     record.deliveries[key] = receipt;
     await saveDeliveryStore(store);
   }
-  return { route: record.route, receipt };
+  return { recordKey, route: record.route, receipt };
 }
 
-async function confirmDelivery(runId, key) {
+async function confirmDelivery(recordKey, key) {
   const store = await loadDeliveryStore();
-  store.runs[runId].deliveries[key].sent = true;
-  await saveDeliveryStore(store);
+  if (store.runs[recordKey]?.deliveries?.[key]) {
+    store.runs[recordKey].deliveries[key].sent = true;
+    await saveDeliveryStore(store);
+  }
 }
 
-async function deliverText(cfg, runId, outputId, text) {
+async function deliverText(cfg, runId, sessionId, outputId, text, initiatedBySelf) {
   const chunks = splitChunks(text, MAX_TEXT_LEN);
   for (let index = 0; index < chunks.length; index++) {
     const key = JSON.stringify(["text", outputId, index]);
-    const { route, receipt } = await reserveDelivery(runId, key);
+    const { recordKey, route, receipt } = await reserveDelivery(runId, sessionId, key, initiatedBySelf);
     if (receipt.sent) continue;
-    await qqApiCall(cfg, "POST", messagePathOf(route.kind, route.targetId), {
-      content: chunks[index], msg_type: 0, msg_seq: receipt.seq, msg_id: route.lastMessageId,
-    });
-    await confirmDelivery(runId, key);
+    const body = { content: chunks[index], msg_type: 0, msg_seq: receipt.seq };
+    if (route.lastMessageId) body.msg_id = route.lastMessageId;
+    await qqApiCall(cfg, "POST", messagePathOf(route.kind, route.targetId), body);
+    await confirmDelivery(recordKey, key);
   }
 }
 
@@ -342,28 +391,37 @@ async function uploadArtifact(cfg, route, artifact) {
   }
 }
 
-async function deliverArtifact(cfg, runId, artifact) {
+async function deliverArtifact(cfg, runId, sessionId, artifact, initiatedBySelf) {
   const key = JSON.stringify([artifact.kind, artifact.reference]);
-  const { route, receipt } = await reserveDelivery(runId, key);
+  const { recordKey, route, receipt } = await reserveDelivery(runId, sessionId, key, initiatedBySelf);
   if (receipt.sent) return;
   const fileInfo = await uploadArtifact(cfg, route, artifact);
-  await qqApiCall(cfg, "POST", messagePathOf(route.kind, route.targetId), {
-    msg_type: 7, media: { file_info: fileInfo }, msg_seq: receipt.seq, msg_id: route.lastMessageId,
-  });
-  await confirmDelivery(runId, key);
+  const body = { msg_type: 7, media: { file_info: fileInfo }, msg_seq: receipt.seq };
+  if (route.lastMessageId) body.msg_id = route.lastMessageId;
+  await qqApiCall(cfg, "POST", messagePathOf(route.kind, route.targetId), body);
+  await confirmDelivery(recordKey, key);
+}
+
+async function shouldDeliverEvent(cfg, ev) {
+  if (ev.initiatedBySelf) return true;
+  if (!cfg.syncExternalReplies) return false;
+  if (!ev.sessionId) return false;
+  const routeStore = await loadRouteStore();
+  return Boolean(routeStore.bySession[ev.sessionId]);
 }
 
 async function handleOutput(cfg, ev) {
+  if (!(await shouldDeliverEvent(cfg, ev))) return;
   const runId = trimStr(ev.originRunId || ev.runId);
   if (!runId || !ev.outputId) throw new Error("输出事件缺少运行或批次标识");
   const errors = [];
   const text = trimStr(ev.text);
   if (text && text !== NO_REPLY_MARKER) {
-    try { await deliverText(cfg, runId, ev.outputId, text); } catch (error) { errors.push(error.message); }
+    try { await deliverText(cfg, runId, ev.sessionId, ev.outputId, text, Boolean(ev.initiatedBySelf)); } catch (error) { errors.push(error.message); }
   }
   for (const artifact of ev.artifacts || []) {
     if (!artifactEnabled(cfg, artifact)) continue;
-    try { await deliverArtifact(cfg, runId, artifact); } catch (error) { errors.push(error.message); }
+    try { await deliverArtifact(cfg, runId, ev.sessionId, artifact, Boolean(ev.initiatedBySelf)); } catch (error) { errors.push(error.message); }
   }
   if (errors.length) throw new Error(`QQ 回发失败：${errors.join("；")}`);
 }
@@ -434,8 +492,12 @@ async function ensureSession(cfg, kind, targetId, msgId, forceNew) {
   if (!forceNew && existing?.sessionId) {
     const live = await mio.sessions.get(existing.sessionId);
     if (live) {
-      existing.lastMessageId = msgId || existing.lastMessageId;
+      if (msgId) {
+        existing.lastMessageId = msgId;
+        existing.lastMessageAt = nowMs();
+      }
       existing.msgSeq = 0;
+      existing.updatedAt = nowMs();
       store.byRoute[rKey] = existing;
       await saveRouteStore(store);
       return { session: live, route: existing, created: false };
@@ -445,18 +507,22 @@ async function ensureSession(cfg, kind, targetId, msgId, forceNew) {
   if (existing?.sessionId) delete store.bySession[existing.sessionId];
 
   const prefix = kind === "group" ? "QQ群 · " : "QQ · ";
+  const overrideAssistant = trimStr(await mio.kv.get(`qq_assistant_override:${rKey}`));
   const created = await mio.sessions.create({
-    assistantId: cfg.assistantId || null,
+    assistantId: overrideAssistant || cfg.assistantId || null,
     title: prefix + String(targetId).slice(0, 12),
   });
+  const now = nowMs();
   const record = {
     routeKey: rKey,
     sessionId: created.id,
     kind,
     targetId: String(targetId),
     lastMessageId: msgId || null,
+    lastMessageAt: msgId ? now : 0,
     msgSeq: 0,
     title: created.title,
+    updatedAt: now,
   };
   store.byRoute[rKey] = record;
   store.bySession[created.id] = rKey;
@@ -602,6 +668,16 @@ async function transcribeQqAudio(att, url) {
   }
 }
 
+function isTextAttachment(att, url) {
+  if (att?.size && Number(att.size) > TEXT_DOC_MAX_BYTES) return false;
+  const ct = trimStr(att?.content_type).toLowerCase();
+  if (ct.startsWith("text/") || ct === "application/json" || ct === "application/xml" || ct === "application/javascript") {
+    return true;
+  }
+  const name = trimStr(att?.filename) || trimStr(url).split(/[?#]/)[0];
+  return TEXT_EXT_RE.test(name);
+}
+
 async function extractAttachments(d) {
   const list = Array.isArray(d?.attachments) ? d.attachments : [];
   const images = [];
@@ -613,6 +689,22 @@ async function extractAttachments(d) {
       images.push(url);
     } else if (isAudioAttachment(att, url)) {
       notes.push(await transcribeQqAudio(att, url));
+    } else if (isTextAttachment(att, url)) {
+      const label = trimStr(att?.filename) || "text.txt";
+      try {
+        const dl = await mio.http.get(url);
+        if (dl?.ok && dl.body) {
+          const content = dl.body.length > TEXT_DOC_EXCERPT_LEN
+            ? `${dl.body.slice(0, TEXT_DOC_EXCERPT_LEN)}\n…（已截断）`
+            : dl.body;
+          notes.push(`[文件内容 · ${label}]\n${content}`);
+        } else {
+          notes.push(`[附件 · ${label}] ${url}`);
+        }
+      } catch (e) {
+        await mio.log.warn(`读取 QQ 文本附件失败：${e.message}`);
+        notes.push(`[附件 · ${label}] ${url}`);
+      }
     } else {
       const label = trimStr(att?.filename) || trimStr(att?.content_type) || "文件";
       const ct = trimStr(att?.content_type);
@@ -626,6 +718,7 @@ async function handleCommand(cfg, text, kind, targetId, senderId, msgId) {
   const m = /^\/([a-zA-Z0-9_]+)(?:\s+([\s\S]*))?$/.exec(text);
   if (!m) return false;
   const name = m[1].toLowerCase();
+  const args = trimStr(m[2]);
   const rKey = `qq:${kind}:${targetId}`;
   const tempRoute = { routeKey: rKey, kind, targetId, lastMessageId: msgId, msgSeq: 0 };
 
@@ -641,6 +734,114 @@ async function handleCommand(cfg, text, kind, targetId, senderId, msgId) {
     await sendQqText(cfg, tempRoute, stopped ? "已停止当前生成。" : "当前没有正在运行的回复。");
     return true;
   }
+  if (name === "retry") {
+    const store = await loadRouteStore();
+    const rec = store.byRoute[rKey];
+    if (!rec?.sessionId) {
+      await sendQqText(cfg, tempRoute, "尚未绑定会话，请先发消息开始对话。");
+      return true;
+    }
+    const res = await mio.agent.regenerate(rec.sessionId);
+    if (res?.started && res.runId) {
+      await rememberInput(null, res.runId, { ...tempRoute, sessionId: rec.sessionId, lastMessageAt: nowMs() });
+    } else {
+      await sendQqText(cfg, tempRoute, "当前会话忙或无可重新生成的助手回复。");
+    }
+    return true;
+  }
+  if (name === "compact") {
+    const store = await loadRouteStore();
+    const rec = store.byRoute[rKey];
+    if (!rec?.sessionId) {
+      await sendQqText(cfg, tempRoute, "尚未绑定会话，请先发消息开始对话。");
+      return true;
+    }
+    const res = await mio.agent.compact(rec.sessionId);
+    const reply = res?.compacted
+      ? `上下文压缩完成，已折叠 ${res.foldedCount || 0} 条消息。`
+      : `未执行压缩：${res?.reason || "当前上下文无需压缩或会话正忙"}。`;
+    await sendQqText(cfg, tempRoute, reply);
+    return true;
+  }
+  if (name === "model") {
+    const bound = await ensureSession(cfg, kind, targetId, msgId, false);
+    const models = typeof mio.models?.list === "function" ? await mio.models.list() : [];
+    const sessCfg = typeof mio.sessions?.getConfig === "function" ? await mio.sessions.getConfig(bound.session.id) : null;
+    const currentId = trimStr(sessCfg?.chatModelId || bound.session.modelId);
+    if (!args) {
+      const cur = models.find((item) => item.id === currentId);
+      const lines = [
+        `当前模型：${cur ? `${cur.name} (${cur.wireId || cur.id})` : (currentId || "跟随默认")}`,
+        "可用模型（发 /model 关键词 切换）：",
+        ...models.slice(0, 15).map((item) => `· ${item.name} (${item.wireId || item.id})`),
+      ];
+      await sendQqText(cfg, tempRoute, lines.join("\n"));
+      return true;
+    }
+    const q = args.toLowerCase();
+    const matched = models.find((item) =>
+      item.id.toLowerCase() === q ||
+      String(item.wireId || "").toLowerCase() === q ||
+      String(item.name || "").toLowerCase().includes(q) ||
+      String(item.wireId || "").toLowerCase().includes(q),
+    );
+    if (!matched) {
+      await sendQqText(cfg, tempRoute, `未找到匹配「${args}」的模型，可发 /model 查看列表。`);
+      return true;
+    }
+    await mio.sessions.updateConfig(bound.session.id, { chatModelId: matched.id });
+    await sendQqText(cfg, tempRoute, `已切换当前会话模型为：${matched.name} (${matched.wireId || matched.id})`);
+    return true;
+  }
+  if (name === "assistant") {
+    const list = typeof mio.assistants?.list === "function" ? await mio.assistants.list() : [];
+    if (!args) {
+      const overrideId = trimStr(await mio.kv.get(`qq_assistant_override:${rKey}`)) || cfg.assistantId;
+      const cur = list.find((a) => a.id === overrideId);
+      const lines = [
+        `当前默认助手：${cur ? cur.name : (overrideId || "未指定")}`,
+        "可用助手（发 /assistant 名称 切换并新建会话）：",
+        ...list.slice(0, 15).map((a) => `· ${a.name} (${a.id.slice(0, 8)})`),
+      ];
+      await sendQqText(cfg, tempRoute, lines.join("\n"));
+      return true;
+    }
+    const q = args.toLowerCase();
+    const matched = list.find((a) => a.id.toLowerCase() === q || String(a.name || "").toLowerCase().includes(q));
+    if (!matched) {
+      await sendQqText(cfg, tempRoute, `未找到匹配「${args}」的助手。`);
+      return true;
+    }
+    await mio.kv.set(`qq_assistant_override:${rKey}`, matched.id);
+    const fresh = await ensureSession(cfg, kind, targetId, msgId, true);
+    await sendQqText(cfg, fresh.route, `已切换默认助手为「${matched.name}」，并新建会话「${fresh.session.title}」。`);
+    return true;
+  }
+  if (name === "status") {
+    const store = await loadRouteStore();
+    const rec = store.byRoute[rKey];
+    if (!rec?.sessionId) {
+      await sendQqText(cfg, tempRoute, "尚未绑定会话，直接发消息即可创建会话。");
+      return true;
+    }
+    const [session, status, sessCfg, models] = await Promise.all([
+      mio.sessions.get(rec.sessionId),
+      mio.agent.status(rec.sessionId),
+      typeof mio.sessions?.getConfig === "function" ? mio.sessions.getConfig(rec.sessionId) : null,
+      typeof mio.models?.list === "function" ? mio.models.list() : [],
+    ]);
+    const modelId = trimStr(sessCfg?.chatModelId || session?.modelId);
+    const modelObj = Array.isArray(models) ? models.find((item) => item.id === modelId) : null;
+    const lines = [
+      `会话：${session?.title || rec.title || rec.sessionId}`,
+      `状态：${status?.running ? "生成中" : "空闲"}`,
+      `模型：${modelObj ? `${modelObj.name} (${modelObj.wireId || modelObj.id})` : (modelId || "跟随默认")}`,
+      `预设：${trimStr(sessCfg?.presetId) || "builtin_default"}`,
+      `自动化/外部同步：${cfg.syncExternalReplies ? "开启" : "关闭"}`,
+    ];
+    await sendQqText(cfg, tempRoute, lines.join("\n"));
+    return true;
+  }
   if (name === "id") {
     const lines = [`Target OpenID: ${targetId}`];
     if (senderId && senderId !== targetId) lines.push(`Sender OpenID: ${senderId}`);
@@ -651,7 +852,7 @@ async function handleCommand(cfg, text, kind, targetId, senderId, msgId) {
     await sendQqText(
       cfg,
       tempRoute,
-      "QQ Bot × Mio 指令：\n/new 新建会话\n/stop 停止当前回复\n/id 查看 OpenID\n/help 查看说明",
+      "QQ Bot × Mio 指令：\n/new 新建会话 · /stop 停止 · /retry 重试\n/compact 压缩上下文 · /model [关键词] 切模型\n/assistant [名称] 切助手 · /status 状态\n/id 查看 OpenID · /help 说明",
     );
     return true;
   }
@@ -782,10 +983,25 @@ async function handleGatewayMessage(cfg, rawText) {
     const promptText = kind === "group"
       ? `[QQ群成员 · ${senderId.slice(0, 8)}]${text ? `\n${text}` : ""}`
       : text;
-    const submitted = await mio.agent.send(bound.session.id, { text: promptText, images: parsedAtt.images });
-    const runId = trimStr(submitted?.runId);
-    if (!runId) throw new Error("Agent 未返回运行标识");
-    await rememberInput(inputKey, runId, { ...bound.route });
+    const sendInput = { text: promptText, images: parsedAtt.images };
+    let usedSteer = false;
+    if (typeof mio.agent?.status === "function" && typeof mio.agent?.steer === "function") {
+      try {
+        const st = await mio.agent.status(bound.session.id);
+        if (st?.running) {
+          const steered = await mio.agent.steer(bound.session.id, sendInput);
+          usedSteer = Boolean(steered?.queued);
+        }
+      } catch (_) {}
+    }
+    if (usedSteer) {
+      await rememberInput(inputKey);
+    } else {
+      const submitted = await mio.agent.send(bound.session.id, sendInput);
+      const runId = trimStr(submitted?.runId);
+      if (!runId) throw new Error("Agent 未返回运行标识");
+      await rememberInput(inputKey, runId, { ...bound.route });
+    }
   }
 }
 
@@ -836,9 +1052,69 @@ async function on_event(ev) {
     await handleOutput(cfg, ev);
     return;
   }
-  if (ev.type === "turn.failed") {
+  if (ev.type === "turn.error") {
+    if (!(await shouldDeliverEvent(cfg, ev))) return;
     const runId = trimStr(ev.originRunId || ev.runId);
-    await deliverText(cfg, runId, `failure:${ev.runId}`, `回复失败：${ev.error || "未知错误"}`);
+    await deliverText(cfg, runId, ev.sessionId, `failure:${ev.runId || ev.sessionId}`, `回复失败：${ev.error || "未知错误"}`, Boolean(ev.initiatedBySelf));
   }
-  // turn.ended 不重发汇总全文；原始 run 的路由仍供后台成品回发。
+  // turn.committed 为轻量终态信号；正文批次与成品均通过 output.ready 交付。
+}
+
+// ---- 主动推送工具（供大模型跨会话/自动化调用） ----
+
+async function resolveProactiveTarget(targetIdArg, kindArg) {
+  const store = await loadRouteStore();
+  const explicitTarget = trimStr(targetIdArg);
+  const explicitKind = trimStr(kindArg).toLowerCase();
+  const all = Object.values(store.byRoute || {});
+  if (explicitTarget) {
+    const matched = all.find((r) => r.targetId === explicitTarget && (!explicitKind || r.kind === explicitKind));
+    return {
+      targetId: explicitTarget,
+      kind: explicitKind === "group" || explicitKind === "c2c" ? explicitKind : (matched?.kind || "c2c"),
+    };
+  }
+  if (all.length === 0) throw new Error("尚未有任何已绑定的 QQ 好友或群，请先传 target_id 或在 QQ 发一条消息给机器人");
+  all.sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0));
+  return { targetId: all[0].targetId, kind: explicitKind === "group" || explicitKind === "c2c" ? explicitKind : all[0].kind };
+}
+
+async function qq_list_targets() {
+  const store = await loadRouteStore();
+  const items = Object.values(store.byRoute || {}).map((r) => ({
+    targetId: r.targetId,
+    kind: r.kind,
+    title: r.title || "",
+    sessionId: r.sessionId || "",
+    updatedAt: r.updatedAt || 0,
+  }));
+  return JSON.stringify({ count: items.length, targets: items });
+}
+
+async function qq_send_message(args) {
+  const cfg = await getConfig();
+  const text = trimStr(args?.text);
+  if (!text) throw new Error("text 不能为空");
+  const target = await resolveProactiveTarget(args?.target_id, args?.kind);
+  const chunks = splitChunks(text, MAX_TEXT_LEN);
+  const path = messagePathOf(target.kind, target.targetId);
+  for (let i = 0; i < chunks.length; i += 1) {
+    await qqApiCall(cfg, "POST", path, { content: chunks[i], msg_type: 0, msg_seq: i + 1 });
+  }
+  return JSON.stringify({ ok: true, targetId: target.targetId, kind: target.kind });
+}
+
+async function qq_send_media(args) {
+  const cfg = await getConfig();
+  const ref = trimStr(args?.reference);
+  if (!ref) throw new Error("reference 不能为空");
+  const target = await resolveProactiveTarget(args?.target_id, args?.kind);
+  const mediaKind = trimStr(args?.media_kind).toLowerCase() || (ref.startsWith("mio-video://") ? "video" : "image");
+  const fileInfo = await uploadArtifact(cfg, target, { kind: mediaKind, reference: ref });
+  await qqApiCall(cfg, "POST", messagePathOf(target.kind, target.targetId), {
+    msg_type: 7,
+    media: { file_info: fileInfo },
+    msg_seq: 1,
+  });
+  return JSON.stringify({ ok: true, mediaKind, targetId: target.targetId, kind: target.kind });
 }
