@@ -51,9 +51,11 @@ internal class TopStageAnchor {
         private set
 
     // 缓存「锚点顶边到末行顶边」的距离（不含末行自身高度）与容器视口尺寸，
-    // 供键盘升降同一帧在组合/布局前同步刷新 lastRowMinHeightPx，彻底消除 1 帧异步相位差引起的回弹。
-    private var cachedOtherHeightPx: Int? = null
+    // 供键盘升降及重试切走/重建回复行的同一帧同步算出精确 minHeight，彻底消除 1 帧异步相位差引起的下掉/回推。
+    private var cachedOtherHeightPx: Int? by mutableStateOf(null)
+    private var cachedStageHeightPx: Int by mutableIntStateOf(0)
     private var cachedViewportEndOffsetPx: Int = 0
+    private var lastRowIsAnchor: Boolean = true
 
     // 末行最近一次未垫高时的真实内容高度（px，普通字段零重组开销）；用于区分「真实溢出」与「键盘弹出缩 minHeight 的瞬态过冲」。
     internal var lastRowNaturalHeightPx: Int = 0
@@ -69,13 +71,16 @@ internal class TopStageAnchor {
         if (targetMessageId != messageId) {
             anchorNaturalHeightPx = 0
         }
+        val stage = initialStageHeightPx.coerceAtLeast(0)
         messageId = targetMessageId
         anchorOffsetPx = 0
         cachedOtherHeightPx = null
+        cachedStageHeightPx = stage
         cachedViewportEndOffsetPx = viewportEndOffsetPx
+        lastRowIsAnchor = true
         lastRowNaturalHeightPx = 0
         pinned = false
-        lastRowMinHeightPx = initialStageHeightPx.coerceAtLeast(0)
+        lastRowMinHeightPx = stage
     }
 
     // 键盘升降导致 innerPadding.bottom 逐帧变化时，在当前帧 measure/layout 之前同步更新 lastRowMinHeightPx：
@@ -83,9 +88,29 @@ internal class TopStageAnchor {
     fun syncBottomPadding(baseBottomPaddingPx: Float) {
         if (!isActive || cachedViewportEndOffsetPx <= 0) return
         val stageHeight = (cachedViewportEndOffsetPx - baseBottomPaddingPx.roundToInt()).coerceAtLeast(0)
+        cachedStageHeightPx = stageHeight
         val neededHeight = stageHeight + anchorOffsetPx
-        val other = cachedOtherHeightPx ?: 0
+        val other = if (lastRowIsAnchor) 0 else (cachedOtherHeightPx ?: 0)
         lastRowMinHeightPx = (neededHeight - other).coerceAtLeast(0)
+    }
+
+    // 布局期同帧按当前末行身份解析精确最小高：
+    // - 末行是锚点本人（首发首帧 / 点击重试旧回复被切走的一瞬）：当帧直接给整屏 neededHeight，不沿用旧回复的矮高度 ⇒ 锚点一像素不下掉；
+    // - 末行是锚点下方的新回复（重试首包到达入列的一瞬）：当帧直接扣除已缓存的 otherHeight，零过冲零回弹。
+    internal fun minHeightForLastRow(lastRowMessageId: String?): Int {
+        if (!isActive) return 0
+        if (lastRowMessageId == null) return lastRowMinHeightPx
+        val neededHeight = (cachedStageHeightPx + anchorOffsetPx).coerceAtLeast(0)
+        if (lastRowMessageId == messageId) {
+            lastRowIsAnchor = true
+            return if (neededHeight > 0) neededHeight else lastRowMinHeightPx
+        }
+        lastRowIsAnchor = false
+        val other = cachedOtherHeightPx
+        if (other != null && neededHeight > 0) {
+            return (neededHeight - other).coerceAtLeast(0)
+        }
+        return lastRowMinHeightPx
     }
 
     fun updateAnchorNaturalHeight(heightPx: Int) {
@@ -118,7 +143,9 @@ internal class TopStageAnchor {
         anchorNaturalHeightPx = 0
         anchorOffsetPx = 0
         cachedOtherHeightPx = null
+        cachedStageHeightPx = 0
         cachedViewportEndOffsetPx = 0
+        lastRowIsAnchor = true
         lastRowNaturalHeightPx = 0
         pinned = false
         programmaticScrolling = false
@@ -151,6 +178,7 @@ internal class TopStageAnchor {
         val lastRowIndex = layout.totalItemsCount - 1
         cachedViewportEndOffsetPx = layout.viewportEndOffset
         val stageHeight = (layout.viewportEndOffset - baseBottomPaddingPx.roundToInt()).coerceAtLeast(0)
+        cachedStageHeightPx = stageHeight
         val anchorItem = items.firstOrNull { it.index == anchorRowIndex }
         val lastItem = items.firstOrNull { it.index == lastRowIndex }
 
@@ -166,15 +194,22 @@ internal class TopStageAnchor {
 
         // 更新「锚点顶边 → 末行顶边」高度（与末行自身及补白无关）
         val prevMinHeight = lastRowMinHeightPx
-        val otherHeight: Int? = when {
-            anchorRowIndex == lastRowIndex -> 0
-            anchorItem != null && lastItem != null -> (lastItem.offset - anchorItem.offset).coerceAtLeast(0)
-            anchorItem != null && lastRowIndex == anchorRowIndex + 1 -> anchorItem.size.coerceAtLeast(0)
-            else -> cachedOtherHeightPx
-        }
-        if (otherHeight != null) {
-            cachedOtherHeightPx = otherHeight
-            lastRowMinHeightPx = (neededHeight - otherHeight).coerceAtLeast(0)
+        if (anchorRowIndex == lastRowIndex) {
+            // 末行就是置顶消息本人（首发首帧或重试切走旧回复期间）：
+            // 末行需撑满整屏 neededHeight，但保留既有 cachedOtherHeightPx，供重试新回复入列首帧零延迟扣除。
+            lastRowIsAnchor = true
+            lastRowMinHeightPx = neededHeight
+        } else {
+            lastRowIsAnchor = false
+            val otherHeight: Int? = when {
+                anchorItem != null && lastItem != null -> (lastItem.offset - anchorItem.offset).coerceAtLeast(0)
+                anchorItem != null && lastRowIndex == anchorRowIndex + 1 -> anchorItem.size.coerceAtLeast(0)
+                else -> cachedOtherHeightPx
+            }
+            if (otherHeight != null) {
+                cachedOtherHeightPx = otherHeight
+                lastRowMinHeightPx = (neededHeight - otherHeight).coerceAtLeast(0)
+            }
         }
 
         if (!pinned) return null
@@ -206,12 +241,12 @@ internal class TopStageAnchor {
 }
 
 // 挂在最后一条消息外层：仅在置顶舞台激活时挂 layout 级最小高度约束，非置顶态零额外布局节点开销。
-internal fun Modifier.topStageMinHeight(anchor: TopStageAnchor?): Modifier {
+internal fun Modifier.topStageMinHeight(anchor: TopStageAnchor?, messageId: String? = null): Modifier {
     if (anchor == null || !anchor.isActive) return this
     return layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
         anchor.lastRowNaturalHeightPx = placeable.height
-        val minHeight = anchor.lastRowMinHeightPx
+        val minHeight = anchor.minHeightForLastRow(messageId)
         val height = maxOf(placeable.height, minHeight).coerceIn(constraints.minHeight, constraints.maxHeight)
         layout(placeable.width, height) { placeable.place(0, 0) }
     }

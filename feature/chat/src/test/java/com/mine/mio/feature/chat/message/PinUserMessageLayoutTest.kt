@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -93,7 +94,8 @@ class PinUserMessageLayoutTest {
             val positions = remember { BodyReadPositions() }
             h.list = listState
             h.scroll = scroll
-            val rows = remember(h.messages) { h.messages.indices.map { MessageReadRow(it) } }
+            val messages = h.messages
+            val rows = remember(messages) { messages.indices.map { MessageReadRow(it) } }
             CompositionLocalProvider(
                 LocalNavForeground provides true,
                 LocalTopStageAnchor provides scroll.topStage,
@@ -107,7 +109,7 @@ class PinUserMessageLayoutTest {
                     sentMessageId = h.sentMessageId,
                     hasNewer = false,
                     positions = positions,
-                    messages = h.messages,
+                    messages = messages,
                     rows = rows,
                     autoScroll = h.autoScroll,
                     pinUserMessage = h.pinUserMessage,
@@ -119,11 +121,15 @@ class PinUserMessageLayoutTest {
                     // 模拟真实聊天页：顶部含状态栏 + 悬浮顶栏 + spacingL，底部固定基础留白
                     contentPadding = PaddingValues(top = 96.dp, bottom = h.baseBottomDp),
                 ) {
-                    itemsIndexed(rows, key = { _, row -> row.key(h.messages) }) { rowIndex, row ->
-                        val msg = h.messages[row.index]
+                    itemsIndexed(rows, key = { _, row -> row.key(messages) }) { rowIndex, row ->
+                        val msg = messages[row.index]
                         val isLast = rowIndex == rows.lastIndex
                         val spacing = if (isLast) Modifier else Modifier.padding(bottom = 12.dp)
-                        val rowModifier = if (isLast) spacing.topStageMinHeight(scroll.topStage) else spacing
+                        val rowModifier = if (isLast && h.pinUserMessage) {
+                            spacing.topStageMinHeight(scroll.topStage, msg.id)
+                        } else {
+                            spacing
+                        }
                         Column(rowModifier) {
                             Box(
                                 Modifier
@@ -316,5 +322,103 @@ class PinUserMessageLayoutTest {
         assertTrue(h.scroll.follow.isFollowing)
         val overhang = h.list.layoutInfo.lastItemOverhangPx(h.baseBottomPx.toFloat()) ?: Float.POSITIVE_INFINITY
         assertTrue("关闭置顶+开启跟随时应直接贴底，实际 overhang=$overhang", overhang <= 4f)
+    }
+
+    @Test
+    fun `regenerating while pinned keeps user message stationary on every frame without drop and pushback`() {
+        val h = mount(autoScroll = true, pinUserMessage = true)
+        val userIndex = h.messages.size
+        val userMsg = ChatMessage("u_new", ChatRole.User, listOf(ChatMessagePart.Text("写一首诗")))
+        val oldReply = ChatMessage("a_old", ChatRole.Assistant, listOf(ChatMessagePart.Text("旧回答")))
+        compose.runOnUiThread {
+            h.heights = h.heights + ("u_new" to 60.dp) + ("a_old" to 80.dp)
+            h.messages = h.messages + userMsg + oldReply
+            h.sentMessageId = "u_new"
+        }
+        compose.waitForIdle()
+        assertEquals(userIndex, h.list.firstVisibleItemIndex)
+        assertEquals(0, h.list.firstVisibleItemScrollOffset)
+        assertTrue(h.scroll.topStage.pinned)
+
+        compose.mainClock.autoAdvance = false
+        try {
+            // 1. 点击重试：旧回复切走，用户消息临时成为末行 → 首帧零下掉
+            compose.runOnUiThread {
+                h.messages = h.messages.dropLast(1)
+                Snapshot.sendApplyNotifications()
+            }
+            compose.mainClock.advanceTimeByFrame()
+            assertEquals("首帧应已生效移除旧回复", userIndex + 1, h.list.layoutInfo.totalItemsCount)
+            val anchorOffsetAfterRemove = h.list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == userIndex }?.offset
+            assertEquals("重试切走旧回复首帧用户消息绝不能下掉", 0, anchorOffsetAfterRemove)
+            assertEquals(userIndex, h.list.firstVisibleItemIndex)
+            assertEquals(0, h.list.firstVisibleItemScrollOffset)
+
+            // 2. 等待首包期间再走一帧 → 仍然纹丝不动
+            compose.mainClock.advanceTimeByFrame()
+            val anchorOffsetWaiting = h.list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == userIndex }?.offset
+            assertEquals("等待新回复期间用户消息应稳停顶线", 0, anchorOffsetWaiting)
+
+            // 3. 新回复入列 → 首帧同帧扣除 otherHeight，零回推、零过冲
+            compose.runOnUiThread {
+                h.heights = h.heights + ("a_retry" to 40.dp)
+                h.messages = h.messages + ChatMessage("a_retry", ChatRole.Assistant, listOf(ChatMessagePart.Text("新")))
+                Snapshot.sendApplyNotifications()
+            }
+            compose.mainClock.advanceTimeByFrame()
+            assertEquals("首帧应已生效接入新回复", userIndex + 2, h.list.layoutInfo.totalItemsCount)
+            val anchorOffsetAfterNewReply = h.list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == userIndex }?.offset
+            assertEquals("新回复入列首帧用户消息绝不能位移或回推", 0, anchorOffsetAfterNewReply)
+            assertEquals(userIndex, h.list.firstVisibleItemIndex)
+            assertEquals(0, h.list.firstVisibleItemScrollOffset)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.waitForIdle()
+        assertEquals(userIndex, h.list.firstVisibleItemIndex)
+        assertEquals(0, h.list.firstVisibleItemScrollOffset)
+        assertTrue(h.scroll.topStage.pinned)
+    }
+
+    @Test
+    fun `disabling pinUserMessage removes top stage on the very first frame without top flash`() {
+        val h = mount(autoScroll = true, pinUserMessage = true)
+        val userIndex = h.messages.size
+        compose.runOnUiThread {
+            h.heights = h.heights + ("u_new" to 60.dp) + ("a_new" to 40.dp)
+            h.messages = h.messages +
+                ChatMessage("u_new", ChatRole.User, listOf(ChatMessagePart.Text("你"))) +
+                ChatMessage("a_new", ChatRole.Assistant, listOf(ChatMessagePart.Text("你好")))
+            h.sentMessageId = "u_new"
+        }
+        compose.waitForIdle()
+        assertEquals(userIndex, h.list.firstVisibleItemIndex)
+        assertEquals(0, h.list.firstVisibleItemScrollOffset)
+        val pinnedStageMinHeight = h.scroll.topStage.lastRowMinHeightPx
+        assertTrue(pinnedStageMinHeight > 200)
+
+        compose.mainClock.autoAdvance = false
+        try {
+            // 模拟从设置页关闭「用户消息置顶」后回到聊天页的首帧：无需等 SideEffect 补清，首帧即撤除舞台高度并贴底
+            compose.runOnUiThread {
+                h.pinUserMessage = false
+                Snapshot.sendApplyNotifications()
+            }
+            compose.mainClock.advanceTimeByFrame()
+            val lastItem = h.list.layoutInfo.visibleItemsInfo.lastOrNull()
+            assertTrue(
+                "关闭置顶首帧末行应恢复自然高度而非继续被舞台撑高，实际 size=${lastItem?.size}, stage=$pinnedStageMinHeight",
+                lastItem != null && lastItem.size < pinnedStageMinHeight / 2,
+            )
+            assertTrue(
+                "关闭置顶首帧应直接贴底呈现历史上下文，不能先在顶部闪一帧（firstIndex=${h.list.firstVisibleItemIndex}, userIndex=$userIndex）",
+                h.list.firstVisibleItemIndex < userIndex,
+            )
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.waitForIdle()
+        assertFalse(h.scroll.topStage.isActive)
+        assertTrue(h.list.layoutInfo.isAtBottom(h.baseBottomPx.toFloat()))
     }
 }
