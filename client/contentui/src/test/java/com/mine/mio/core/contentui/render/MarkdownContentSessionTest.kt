@@ -17,7 +17,7 @@ class MarkdownContentSessionTest {
     @Test fun terminalCacheNeverSuppliesStreamingRepairAndCompletionStillUsesCanonicalSemantics() = runTest {
         val text = "<section"
         val terminal = parseToArtifactCached(text, false)
-        val compiler = MarkdownContentCompiler(latex = false, eagerFirst = true)
+        val compiler = MarkdownContentCompiler(latex = false)
         val request = ContentRequest(ContentInput("repair-document", text, false), 1, 1)
         assertNull(compiler.cached(request), "A cold lookup must not parse on the composition thread")
         val repaired = compiler.prepare(request)

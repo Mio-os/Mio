@@ -271,11 +271,12 @@ internal class ChatDocumentCompiler {
         previous: List<DocumentBlock>?,
         fresh: List<DocumentBlock>,
     ): List<DocumentBlock> {
-        if (previous.isNullOrEmpty() || fresh.isEmpty()) return fresh
+        if (fresh.isEmpty()) return fresh
+        if (previous.isNullOrEmpty()) return ensureUniqueSiblingBlockIds(fresh)
         val usedOldIds = HashSet<String>(previous.size)
         val byStart = HashMap<Int, java.util.ArrayDeque<DocumentBlock>>()
         previous.forEach { byStart.getOrPut(it.s1Span.start) { java.util.ArrayDeque() }.add(it) }
-        return fresh.mapIndexed { idx, block ->
+        val reconciled = fresh.mapIndexed { idx, block ->
             val candidates = byStart[block.s1Span.start]
             while (candidates?.peekFirst()?.blockId in usedOldIds) candidates?.removeFirst()
             val matched = candidates?.pollFirst() ?: previous.getOrNull(idx)?.takeIf { it.blockId !in usedOldIds }
@@ -293,6 +294,7 @@ internal class ChatDocumentCompiler {
                 }
             } else block
         }
+        return ensureUniqueSiblingBlockIds(reconciled)
     }
 
     private fun reconcileContainerChildren(matched: DocumentBlock, fresh: DocumentBlock): DocumentBlock = when {
@@ -324,6 +326,33 @@ internal class ChatDocumentCompiler {
             s1Source: String,
         ): ChatDocument = ChatDocumentCompiler().compile(id, stamp, options, s1Source)
     }
+}
+
+// 入口不变量：确保同级块列表中绝不出现重复 blockId（流式仅对活动尾段 O(tail) 执行，冷编译一次执行），
+// 下游渲染产物可直接信任 blockId 唯一性，无需全表 HashMap 复查。
+internal fun ensureUniqueSiblingBlockIds(blocks: List<DocumentBlock>): List<DocumentBlock> {
+    if (blocks.size <= 1) return blocks
+    val seen = HashMap<String, Int>(blocks.size * 2)
+    var mutated = false
+    val out = ArrayList<DocumentBlock>(blocks.size)
+    for (block in blocks) {
+        val base = block.blockId
+        val count = (seen[base] ?: 0) + 1
+        seen[base] = count
+        if (count == 1) {
+            out.add(block)
+        } else {
+            mutated = true
+            var candidate = "$base#$count"
+            var seq = count
+            while (seen.containsKey(candidate)) {
+                candidate = "$base#${++seq}"
+            }
+            seen[candidate] = 1
+            out.add(withBlockIdentity(block, candidate, block.blockDependencyRevision))
+        }
+    }
+    return if (mutated) out else blocks
 }
 
 private fun collectNormalizedLinkTable(

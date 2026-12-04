@@ -307,6 +307,12 @@ internal fun advanceStablePrefix(
         addAll(newlyFrozenBlocks)
     }
 
+    var nextTopSlotOrdinal = prefix.topSlotOrdinal + bestFrozenGroupCount
+    for (block in newlyFrozenBlocks) {
+        val ord = parseDocTopSlotOrdinal(block.blockId)
+        if (ord >= nextTopSlotOrdinal) nextTopSlotOrdinal = ord + 1
+    }
+
     return StablePrefixSnapshot(
         s1CutOffset = cutS1 + bestTailS1Cut,
         s2CutOffset = cutS2 + bestTailS2Cut,
@@ -316,8 +322,25 @@ internal fun advanceStablePrefix(
         linkInfos = newLinkInfos,
         linkDefinitions = newLinkDefs,
         codeCount = prefix.codeCount + countCodeFences(newlyFrozenBlocks),
-        topSlotOrdinal = prefix.topSlotOrdinal + bestFrozenGroupCount,
+        topSlotOrdinal = nextTopSlotOrdinal,
     )
+}
+
+internal fun parseDocTopSlotOrdinal(blockId: String): Int {
+    if (blockId.length < 6 || !blockId.startsWith("doc:")) return -1
+    val tag = blockId[4]
+    if (tag != 'b' && tag != 'h') return -1
+    var value = 0
+    var digits = 0
+    for (i in 5 until blockId.length) {
+        val c = blockId[i]
+        if (c == ':' || c == '#') break
+        val d = c - '0'
+        if (d !in 0..9) return -1
+        value = value * 10 + d
+        digits++
+    }
+    return if (digits > 0) value else -1
 }
 
 private fun collectTopAstGroups(root: ASTNode, prep: PreprocessedMarkdown): List<TopAstGroup> {

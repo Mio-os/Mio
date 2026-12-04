@@ -1,13 +1,19 @@
 package com.mine.mio.core.server.api
 
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.LivePartBuffer
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PartPatchCodecTest {
+
+    private fun replay(base: List<ChatMessagePart>, ops: List<PartPatch>): List<ChatMessagePart>? {
+        val buf = LivePartBuffer(base)
+        return if (buf.apply(PartPatchCodec.toDeltas(ops))) buf.snapshot() else null
+    }
 
     @Test
     fun computesAndAppliesTextThinkingToolAndAppendDeltas() {
@@ -15,18 +21,18 @@ class PartPatchCodecTest {
         val p1 = listOf(ChatMessagePart.Thinking("先查", createdAt = 10L))
         val ops1 = PartPatchCodec.compute(p0, p1)
         assertEquals(listOf(PartPatch.Reset(p1)), ops1)
-        assertEquals(p1, PartPatchCodec.apply(p0, ops1))
+        assertEquals(p1, replay(p0, ops1))
 
         val p2 = listOf(ChatMessagePart.Thinking("先查文件", createdAt = 10L, finishedAt = 20L))
         val ops2 = PartPatchCodec.compute(p1, p2)
         assertEquals(listOf(PartPatch.AppendThinking(0, "文件", finishedAt = 20L)), ops2)
-        assertEquals(p2, PartPatchCodec.apply(p1, ops2))
+        assertEquals(p2, replay(p1, ops2))
 
         val toolRunning = ChatMessagePart.Tool("workenv_grep", "", """{"pattern":"foo"}""", running = true, toolCallId = "c1")
         val p3 = p2 + toolRunning
         val ops3 = PartPatchCodec.compute(p2, p3)
         assertEquals(listOf(PartPatch.AppendPart(toolRunning)), ops3)
-        assertEquals(p3, PartPatchCodec.apply(p2, ops3))
+        assertEquals(p3, replay(p2, ops3))
 
         val toolDone = toolRunning.copy(content = "19654 matches", running = false)
         val p4 = listOf(p2[0], toolDone, ChatMessagePart.Text("结论："))
@@ -38,12 +44,12 @@ class PartPatchCodecTest {
             ),
             ops4,
         )
-        assertEquals(p4, PartPatchCodec.apply(p3, ops4))
+        assertEquals(p4, replay(p3, ops4))
 
         val p5 = listOf(p2[0], toolDone, ChatMessagePart.Text("结论：通过"))
         val ops5 = PartPatchCodec.compute(p4, p5)
         assertEquals(listOf(PartPatch.AppendText(2, "通过")), ops5)
-        assertEquals(p5, PartPatchCodec.apply(p4, ops5))
+        assertEquals(p5, replay(p4, ops5))
         assertTrue(PartPatchCodec.compute(p5, p5).isEmpty())
     }
 
@@ -57,7 +63,7 @@ class PartPatchCodecTest {
         )
         val shrunk = prev.take(2)
         assertEquals(listOf(PartPatch.Reset(shrunk)), PartPatchCodec.compute(prev, shrunk))
-        assertEquals(shrunk, PartPatchCodec.apply(prev, listOf(PartPatch.Reset(shrunk))))
+        assertEquals(shrunk, replay(prev, listOf(PartPatch.Reset(shrunk))))
 
         val rewritten = listOf(
             ChatMessagePart.Text("x1"),
@@ -79,9 +85,12 @@ class PartPatchCodecTest {
         val c = listOf(PartPatch.AppendText(1, "追加2"))
 
         val merged = PartPatchCodec.merge(PartPatchCodec.merge(a, b), c)
-        val seqApplied = PartPatchCodec.apply(PartPatchCodec.apply(PartPatchCodec.apply(base, a)!!, b)!!, c)
-        val mergedApplied = PartPatchCodec.apply(base, merged)
-        assertEquals(seqApplied, mergedApplied)
+        val seqBuf = LivePartBuffer(base)
+        assertTrue(seqBuf.apply(PartPatchCodec.toDeltas(a)))
+        assertTrue(seqBuf.apply(PartPatchCodec.toDeltas(b)))
+        assertTrue(seqBuf.apply(PartPatchCodec.toDeltas(c)))
+        val mergedApplied = replay(base, merged)
+        assertEquals(seqBuf.snapshot(), mergedApplied)
         assertEquals(
             listOf(PartPatch.AppendThinking(0, "考"), PartPatch.AppendText(1, "部追加1追加2")),
             merged,
@@ -89,11 +98,11 @@ class PartPatchCodecTest {
     }
 
     @Test
-    fun invalidIndexOrTypeMismatchReturnsNullForSnapshotSelfHeal() {
+    fun invalidIndexOrTypeMismatchReturnsFalseForSnapshotSelfHeal() {
         val base = listOf(ChatMessagePart.Text("hello"))
-        assertNull(PartPatchCodec.apply(base, listOf(PartPatch.AppendText(3, "x"))))
-        assertNull(PartPatchCodec.apply(base, listOf(PartPatch.AppendThinking(0, "x"))))
-        assertNull(PartPatchCodec.apply(base, listOf(PartPatch.ReplacePart(5, ChatMessagePart.Text("y")))))
+        assertFalse(LivePartBuffer(base).apply(PartPatchCodec.toDeltas(listOf(PartPatch.AppendText(3, "x")))))
+        assertFalse(LivePartBuffer(base).apply(PartPatchCodec.toDeltas(listOf(PartPatch.AppendThinking(0, "x")))))
+        assertFalse(LivePartBuffer(base).apply(PartPatchCodec.toDeltas(listOf(PartPatch.ReplacePart(5, ChatMessagePart.Text("y"))))))
     }
 
     @Test
@@ -109,6 +118,7 @@ class PartPatchCodecTest {
         }
         var fullBytes = 0L
         var deltaBytes = 0L
+        val rebuiltBuf = LivePartBuffer()
         var prev: List<ChatMessagePart> = emptyList()
         val body = StringBuilder()
         repeat(120) { step ->
@@ -121,7 +131,8 @@ class PartPatchCodecTest {
             val encoded = ServerProtocol.json.encodeToString(ServerEvent.serializer(), deltaEvent)
             deltaBytes += encoded.length
             val decoded = ServerProtocol.json.decodeFromString(ServerEvent.serializer(), encoded) as ServerEvent.DisplayPartsDelta
-            val rebuilt = PartPatchCodec.apply(prev, decoded.ops)
+            assertTrue(rebuiltBuf.apply(PartPatchCodec.toDeltas(decoded.ops)))
+            val rebuilt = rebuiltBuf.snapshot()
             assertNotNull(rebuilt)
             assertEquals(next, rebuilt)
             prev = rebuilt

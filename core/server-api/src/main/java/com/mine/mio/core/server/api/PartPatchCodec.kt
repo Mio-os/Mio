@@ -28,39 +28,8 @@ object PartPatchCodec {
         return ops
     }
 
-    // 按序应用补丁到 base；索引越界或分片类型失配返回 null（调用方降级拉快照自愈，绝不静默错拼）。
-    fun apply(base: List<ChatMessagePart>, ops: List<PartPatch>): List<ChatMessagePart>? {
-        if (ops.isEmpty()) return base
-        val out = base.toMutableList()
-        for (op in ops) {
-            when (op) {
-                is PartPatch.Reset -> {
-                    out.clear()
-                    out.addAll(op.parts)
-                }
-                is PartPatch.AppendPart -> out.add(op.part)
-                is PartPatch.ReplacePart -> {
-                    if (op.index !in out.indices) return null
-                    out[op.index] = op.part
-                }
-                is PartPatch.AppendText -> {
-                    val existing = out.getOrNull(op.index) as? ChatMessagePart.Text ?: return null
-                    out[op.index] = existing.copy(content = existing.content + op.delta)
-                }
-                is PartPatch.AppendThinking -> {
-                    val existing = out.getOrNull(op.index) as? ChatMessagePart.Thinking ?: return null
-                    out[op.index] = existing.copy(
-                        content = existing.content + op.delta,
-                        finishedAt = op.finishedAt ?: existing.finishedAt,
-                    )
-                }
-            }
-        }
-        return out
-    }
-
     // 队列背压合并：将同一 (sessionId, replyId) 的相邻 DisplayPartsDelta 合并为单一连续补丁集，
-    // 保证 apply(base, merge(a, b)) == apply(apply(base, a), b) 且 baseRev -> rev 链零断号。
+    // 保证按 LivePartBuffer 顺序重放 merge(a, b) 与依次重放 a、b 完全等价且 baseRev -> rev 链零断号。
     fun merge(first: List<PartPatch>, second: List<PartPatch>): List<PartPatch> {
         if (first.isEmpty()) return second
         if (second.isEmpty()) return first

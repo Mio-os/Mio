@@ -61,7 +61,6 @@ class FinalMarkdownCacheTest {
         val restored = requireNotNull(FinalMarkdownCodec.decode(bytes))
         assertEquals(artifact.blocks, restored.blocks)
         assertEquals(artifact.formulas, restored.formulas)
-        assertArrayEquals(artifact.blockPrefixChars, restored.blockPrefixChars)
         assertEquals(artifact.codeSources, restored.codeSources)
         bytes[bytes.lastIndex - 4] = 99
         assertNull(FinalMarkdownCodec.decode(bytes))

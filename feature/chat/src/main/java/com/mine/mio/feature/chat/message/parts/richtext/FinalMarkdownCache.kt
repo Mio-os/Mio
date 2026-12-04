@@ -7,6 +7,7 @@ import com.mine.mio.core.contentui.render.FinalMarkdownMaxEntry
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.MarkdownParseCache
 import com.mine.mio.core.contentui.render.loadMarkdownArtifact
+import com.mine.mio.core.contentui.render.prepareTerminalMarkdownIfCurrent
 import androidx.compose.runtime.compositionLocalOf
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.model.ChatMessage
@@ -176,7 +177,7 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
         latex: Boolean,
         persist: Boolean,
     ): MarkdownArtifact {
-        val cached = MarkdownParseCache.get(text, latex) ?: MountedMarkdownSources.prepareFinal(contentKey, text, latex)
+        val cached = MarkdownParseCache.get(text, latex) ?: prepareTerminalMarkdownIfCurrent(contentKey, text, latex)
             ?.also { MarkdownParseCache.put(text, latex, it) }
         if (!persist || session.isBlank()) return cached ?: loadMarkdownArtifact(text, latex)
         val key = FinalMarkdownKey.of(session, message, part, latex, text)

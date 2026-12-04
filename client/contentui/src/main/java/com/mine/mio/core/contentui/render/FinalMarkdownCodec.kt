@@ -20,7 +20,7 @@ import java.util.zip.CRC32
 // Stores the AST-first DocumentBlock tree. Reading it does not tokenize Markdown or parse HTML again.
 object FinalMarkdownCodec {
     // Parser semantics are part of the persisted artifact identity, even when the wire layout is unchanged.
-    const val VERSION = 4 // Adds DocumentBlock.SvgBlock + GFM table separator repair; also changes FinalMarkdownKey filenames.
+    const val VERSION = 5 // Removed deprecated BodyPaging blockPrefixChars index.
 
     private const val BLK_PARAGRAPH = 1
     private const val BLK_HEADING = 2
@@ -54,8 +54,6 @@ object FinalMarkdownCodec {
         out.writeInt(VERSION)
         out.writeInt(artifact.formulas.size)
         artifact.formulas.forEach { out.writeString(it) }
-        out.writeInt(artifact.blockPrefixChars.size)
-        artifact.blockPrefixChars.forEach(out::writeInt)
         out.writeBlocks(artifact.blocks, 0)
         out.writeInt(bytes.checksum())
         bytes.toByteArray()
@@ -72,12 +70,11 @@ object FinalMarkdownCodec {
         val input = DataInputStream(ByteArrayInputStream(bytes, 0, length))
         if (input.readInt() != VERSION) throw IOException("Unsupported Markdown cache version")
         val formulas = List(input.readCount(Int.SIZE_BYTES)) { input.readString() }
-        val prefix = IntArray(input.readCount(Int.SIZE_BYTES)) { input.readInt() }
         val blocks = input.readBlocks(0)
-        if (input.available() != 0 || (prefix.isNotEmpty() && prefix.size != blocks.size + 1)) {
-            throw IOException("Invalid Markdown block index")
+        if (input.available() != 0) {
+            throw IOException("Trailing bytes in Markdown artifact")
         }
-        MarkdownArtifact(formulas = formulas, blocks = blocks, savedPrefix = prefix)
+        MarkdownArtifact(formulas = formulas, blocks = blocks)
     } catch (_: IOException) {
         null
     } catch (_: IllegalArgumentException) {

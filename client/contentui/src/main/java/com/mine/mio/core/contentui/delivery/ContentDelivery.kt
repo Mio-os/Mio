@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
+import com.mine.mio.core.model.MonotonicTextStamps
 import kotlin.math.ceil
 
 const val LiveTextCatchUpMs = 100L
@@ -85,12 +86,13 @@ fun ContentDelivery(
     }
     val writer = remember(text, foreground, entryKey, paceRecovery, allowNew) {
         val before = observation.source
-        val appended = before == null || (text.length > before.length && text.startsWith(before))
+        val isPrefix = before == null || isMonotonicPrefix(before, text)
+        val appended = before == null || (text.length > before.length && isPrefix)
         val continuous = before == null || observation.epoch === foreground
         val activeForeground = (observation.motion || observation.liveForeground) && observation.epoch === foreground
         when {
             foreground == null || !continuous -> null
-            observation.writer?.done == false && (before == null || text.startsWith(before)) -> {
+            observation.writer?.done == false && isPrefix -> {
                 observation.writer?.also { if (!allowNew && !paceRecovery) it.draining = true }
             }
             // 对已在前台活跃流式过的正文块，即便后端已发送结束符（allowNew=false），
@@ -159,6 +161,17 @@ fun nextLiveTextCount(
     val step = ceil(pending * (deltaMs.coerceAtLeast(1L).toDouble() / catchUpMs.coerceAtLeast(1L)))
         .toInt().coerceIn(1, maxCharsPerFrame)
     return (current + step).coerceAtMost(target)
+}
+
+private fun isMonotonicPrefix(before: String, text: String): Boolean {
+    if (before === text) return true
+    if (text.length < before.length) return false
+    val prevStamp = MonotonicTextStamps.lookup(before)
+    val nextStamp = MonotonicTextStamps.lookup(text)
+    if (prevStamp != null && nextStamp != null && prevStamp.chainId == nextStamp.chainId) {
+        return nextStamp.version >= prevStamp.version
+    }
+    return text.startsWith(before)
 }
 
 private fun firstTextPrefixEnd(text: String): Int = if (text.isEmpty()) 0 else Character.charCount(text.codePointAt(0))

@@ -86,7 +86,7 @@ class MonotonicCompilerAndPrefixReuseTest {
         }
         val first = compileStreamingArtifact(
             compiler = compiler,
-            content = prefix + "Active tail paragraph one",
+            content = prefix + "<div><p>Embedded HTML block</p></div>\n\nActive tail paragraph one",
             latex = true,
             revision = 1L,
             terminal = false,
@@ -94,12 +94,12 @@ class MonotonicCompilerAndPrefixReuseTest {
             epoch = 1L,
             reuse = null,
         )
-        assertTrue(first.allMonotonicDocIds)
         assertTrue(first.frozenBlockCount >= 20)
+        assertEquals(first.stableBlocks.size, first.stableBlocks.map { it.stableKey }.toSet().size)
 
         val second = compileStreamingArtifact(
             compiler = compiler,
-            content = prefix + "Active tail paragraph one extended with more words\n\n```kotlin\nval tail = 99\n```\n",
+            content = prefix + "<div><p>Embedded HTML block</p></div>\n\nActive tail paragraph one extended with more words\n\n```kotlin\nval tail = 99\n```\n",
             latex = true,
             revision = 2L,
             terminal = false,
@@ -108,10 +108,10 @@ class MonotonicCompilerAndPrefixReuseTest {
             reuse = first,
             monotonicAppendVerified = true,
         )
-        assertTrue(second.allMonotonicDocIds)
+        assertEquals(second.stableBlocks.size, second.stableBlocks.map { it.stableKey }.toSet().size)
         val frozenPrefix = minOf(first.frozenBlockCount, second.stableBlocks.size)
         for (i in 0 until frozenPrefix) {
-            assertSame(first.stableBlocks[i], second.stableBlocks[i], "Frozen block $i must be reused by identity")
+            assertSame(first.stableBlocks[i], second.stableBlocks[i], "Frozen block $i must be reused by identity even after HTML blocks")
         }
         for (c in first.codeSources.indices) {
             assertSame(first.codeSources[c], second.codeSources[c], "Frozen code source $c must be reused by identity")
