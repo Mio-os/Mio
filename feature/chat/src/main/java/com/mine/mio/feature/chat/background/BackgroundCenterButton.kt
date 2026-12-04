@@ -75,25 +75,29 @@ private val MenuRowVerticalPadding = 12.dp
 // 宽度上限：运行状态文案过长时别把菜单撑出屏
 private val MenuMaxWidth = 320.dp
 
-// 后台中心入口（简洁顶栏胶囊中槽）：裸图标 + 角标 + 菜单/弹窗路由，底盘由宿主胶囊统一渲染
+// 后台中心入口（简洁顶栏胶囊中槽）：裸图标 + 角标 + 菜单/弹窗路由，底盘由宿主胶囊统一渲染。
+// 子代理与后台作业严格按当前页面 sessionId 隔离；仅全局共享浏览器跨会话可见。
 @Composable
 internal fun BackgroundCenterPillSlot(
+    sessionId: String?,
     onOpenSubagent: (String) -> Unit = {},
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
     val viewModel: BackgroundCenterViewModel = koinViewModel()
-    val children by viewModel.children.collectAsStateWithLifecycle()
-    val runningIds by viewModel.runningSubagentIds.collectAsStateWithLifecycle()
-    val automationRuns by viewModel.activeAutomationRuns.collectAsStateWithLifecycle()
-    val jobs by viewModel.jobs.collectAsStateWithLifecycle()
+    val children by remember(viewModel, sessionId) { viewModel.childrenFor(sessionId) }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val runningIds by remember(viewModel, sessionId) { viewModel.runningSubagentIdsFor(sessionId) }
+        .collectAsStateWithLifecycle(initialValue = emptySet())
+    val jobs by remember(viewModel, sessionId) { viewModel.jobsFor(sessionId) }
+        .collectAsStateWithLifecycle(initialValue = viewModel.currentJobsFor(sessionId))
     var dialog by remember { mutableStateOf<BackgroundDialog?>(null) }
     // 锚点浮层收口：菜单开合/拦截层/返回键归属统一走 AppPopover（二次点入口 = 收）
     val popover = rememberAppPopoverState()
     // 无焦点弹窗收不到返回键：开着时由本件兜「先关」（否则返回会直接 pop 聊天页）
     BackHandler(enabled = dialog != null) { dialog = null }
 
-    val runningSubagents = children.count { it.id in runningIds } + automationRuns.size
+    val runningSubagents = children.count { it.id in runningIds }
     val runningJobs = jobs.count { it.state == "running" }
     val browserEntry = LocalGlobalBrowserEntry.current
     val browserStatus by (browserEntry?.status ?: remember { MutableStateFlow(GlobalBrowserStatus()) }).collectAsStateWithLifecycle()
@@ -159,7 +163,17 @@ internal fun BackgroundCenterPillSlot(
     }
 
     dialog?.let { target ->
-        BackgroundCenterDialogHost(dialog = target, onOpenSubagent = onOpenSubagent, onDismiss = { dialog = null })
+        BackgroundCenterDialogHost(
+            dialog = target,
+            children = children,
+            runningSubagentIds = runningIds,
+            jobs = jobs,
+            onOpenSubagent = onOpenSubagent,
+            onDeleteSubagent = viewModel::deleteSubagent,
+            onCancelJob = viewModel::cancelJob,
+            readJobOutput = viewModel::readJobOutput,
+            onDismiss = { dialog = null },
+        )
     }
 }
 

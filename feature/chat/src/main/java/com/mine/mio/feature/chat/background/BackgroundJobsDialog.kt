@@ -15,19 +15,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
 import com.mine.mio.core.domain.tool.JobKind
 import com.mine.mio.feature.chat.R
-import org.koin.androidx.compose.koinViewModel
 
 // 后台任务弹窗：列表两态——默认分区列表（运行中在前），点行进单条详情
 @Composable
-internal fun BackgroundJobsDialog(onDismiss: () -> Unit) {
-    val viewModel: BackgroundCenterViewModel = koinViewModel()
-    val jobs by viewModel.jobs.collectAsStateWithLifecycle()
+internal fun BackgroundJobsDialog(
+    jobs: List<BackgroundJobSnapshot>,
+    onCancel: (String) -> Unit,
+    readOutput: suspend (String) -> String,
+    onDismiss: () -> Unit,
+) {
     var detailId by remember { mutableStateOf<String?>(null) }
     val detail = jobs.firstOrNull { it.id == detailId }
 
@@ -42,7 +43,7 @@ internal fun BackgroundJobsDialog(onDismiss: () -> Unit) {
         if (detail != null) {
             BackgroundJobDetailContent(
                 job = detail,
-                readOutput = viewModel::readJobOutput,
+                readOutput = readOutput,
                 onBack = { detailId = null },
             )
         } else if (jobs.isEmpty()) {
@@ -51,7 +52,7 @@ internal fun BackgroundJobsDialog(onDismiss: () -> Unit) {
             JobsSection(
                 title = stringResource(R.string.chat_background_jobs_running_section),
                 rows = jobs.filter { it.state == "running" },
-                onCancel = viewModel::cancelJob,
+                onCancel = onCancel,
                 onOpen = { detailId = it.id },
             )
             JobsSection(

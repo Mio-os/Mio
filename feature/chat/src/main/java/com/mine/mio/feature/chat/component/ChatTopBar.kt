@@ -50,6 +50,7 @@ internal val chatTopBarFloatingHeight: Dp = topBarCircleSize + topBarCircleTopIn
 // 简洁顶栏：左侧栏圆按钮，右侧会话配置 / 后台中心 / 新建共享悬浮胶囊。
 @Composable
 internal fun ChatTopBar(
+    sessionId: String?,
     composer: ComposerBindings,
     effectiveConfig: SessionConfig?,
     configOwner: SessionConfigOwner?,
@@ -98,6 +99,7 @@ internal fun ChatTopBar(
                 )
             }
             BackgroundCenterPillSlot(
+                sessionId = sessionId,
                 onOpenSubagent = onOpenSubagent,
                 hazeState = hazeState,
             )

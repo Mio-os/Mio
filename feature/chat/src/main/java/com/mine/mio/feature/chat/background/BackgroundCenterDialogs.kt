@@ -18,6 +18,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
+import com.mine.mio.core.model.ChatSession
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.component.FocuslessScrimDialog
 
@@ -25,19 +27,33 @@ import com.mine.mio.feature.chat.component.FocuslessScrimDialog
 private val dialogMaxHeight = 420.dp
 private val dialogContentPadding = 20.dp
 
-// 弹窗路由：一分区一弹窗
+// 弹窗路由：一分区一弹窗（与顶栏共享当前会话隔离后的同一份快照，避免重复订阅或口径漂移）
 @Composable
 internal fun BackgroundCenterDialogHost(
     dialog: BackgroundDialog,
+    children: List<ChatSession>,
+    runningSubagentIds: Set<String>,
+    jobs: List<BackgroundJobSnapshot>,
     onOpenSubagent: (String) -> Unit,
+    onDeleteSubagent: (String) -> Unit,
+    onCancelJob: (String) -> Unit,
+    readJobOutput: suspend (String) -> String,
     onDismiss: () -> Unit,
 ) {
     when (dialog) {
         BackgroundDialog.Subagents -> BackgroundSubagentsDialog(
+            children = children,
+            runningIds = runningSubagentIds,
             onOpen = onOpenSubagent,
+            onDelete = onDeleteSubagent,
             onDismiss = onDismiss,
         )
-        BackgroundDialog.Jobs -> BackgroundJobsDialog(onDismiss = onDismiss)
+        BackgroundDialog.Jobs -> BackgroundJobsDialog(
+            jobs = jobs,
+            onCancel = onCancelJob,
+            readOutput = readJobOutput,
+            onDismiss = onDismiss,
+        )
     }
 }
 
