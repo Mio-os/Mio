@@ -236,7 +236,7 @@ class JumpToBottomDuringFlingLayoutTest {
                 val paging = rememberPageScroll(
                     state = list, rows = window.rows, hasOlder = false, hasNewer = false,
                     onLoadPage = {}, onWarmPages = {}, touch = touch, input = controller.input,
-                    body = remember { BodyPagingEdges(positions) }, pagePending = window.pending,
+                    pagePending = window.pending,
                 )
                 SideEffect {
                     listState = list

@@ -147,7 +147,7 @@ class PageInputSourceLayoutTest {
                 list, listOf(MessageReadRow(0)), hasOlder = true, hasNewer = false,
                 onLoadPage = { assertTrue(it); fixture.loaded++ },
                 onWarmPages = { assertTrue(it); fixture.warm++ },
-                touch = touch, input = scroll.input, body = remember { BodyPagingEdges(positions) },
+                touch = touch, input = scroll.input,
                 pagePending = false,
             )
             SideEffect { fixture.list = list; fixture.scope = scope; fixture.inner = inner; fixture.scroll = scroll }

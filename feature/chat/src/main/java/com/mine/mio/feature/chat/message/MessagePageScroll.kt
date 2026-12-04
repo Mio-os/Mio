@@ -58,7 +58,6 @@ internal fun rememberPageScroll(
     onWarmPages: (Boolean) -> Unit,
     touch: ListTouchFlag,
     input: MessageScrollInput,
-    body: BodyPagingEdges,
     pagePending: Boolean,
     interaction: MessageInteractionState? = null,
 ): NestedScrollConnection {
@@ -69,7 +68,7 @@ internal fun rememberPageScroll(
     val latestRows by rememberUpdatedState(rows)
     val pending by rememberUpdatedState(pagePending)
     val scope = rememberCoroutineScope()
-    return remember(state, touch, input, body, interaction) {
+    return remember(state, touch, input, interaction) {
         object : NestedScrollConnection {
             private val intent = PageScrollIntent()
             private var gesture = touch.gestureSerial
@@ -90,19 +89,6 @@ internal fun rememberPageScroll(
                 val ownConsumed = if (userInput) input.consumedInPacket else if (moved) consumed.y else 0f
                 val delta = ownConsumed + available.y
                 if (delta == 0f) return Offset.Zero
-                val selection = interaction?.active as? MessageInteraction.Selecting
-                // Compose BringIntoView dispatches UserInput for its handle scroll, without a list touch.
-                if (selection != null && !userInput) {
-                    val edge = body.nearest(earlier = delta > 0f, messageId = selection.message.id)
-                    if (edge != null && !pending && edge.selectionRequest !== selection.menu) {
-                        edge.selectionRequest = selection.menu
-                        scope.launch {
-                            yield()
-                            if (interaction?.active === selection) edge.load()
-                        }
-                    }
-                    return Offset.Zero
-                }
                 if (!userInput) return Offset.Zero
                 if (gesture != touch.gestureSerial || action != input.actionSerial) {
                     gesture = touch.gestureSerial
@@ -130,13 +116,12 @@ internal fun rememberPageScroll(
                 val untilEnd = shown.last().index - lastMessage
                 val nearEnd = untilEnd in 1..PagePrefetchMessages ||
                     last.index == shown.lastIndex && last.offset + last.size - layout.viewportEndOffset <= viewport
-                val bodyEdge = body.nearest(earlier)
                 val sessionEdge = if (earlier) older && nearStart else newer && nearEnd
-                if ((bodyEdge != null || sessionEdge) && intent.takePage()) {
-                    ChatScrollProbe.ev("page") { "body=${bodyEdge != null} earlier=$earlier" }
+                if (sessionEdge && intent.takePage()) {
+                    ChatScrollProbe.ev("page") { "earlier=$earlier" }
                     scope.launch {
                         yield()
-                        if (bodyEdge != null) bodyEdge.load() else load(earlier)
+                        load(earlier)
                     }
                 }
                 return Offset.Zero

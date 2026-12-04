@@ -73,8 +73,8 @@ class MessageSelectionBoundaryTest {
         compose.setContent {
             SelectionFixture(state, LazyListState()) {
                 Column {
-                    ReplyBody(message, null)
-                    ReplyBody(reply("next", "Neighbouring text."), null)
+                    ReplyBody(message)
+                    ReplyBody(reply("next", "Neighbouring text."))
                 }
             }
         }
@@ -86,10 +86,6 @@ class MessageSelectionBoundaryTest {
     @Test
     fun restoredLazyRowsShareOriginalSelectionAndKeepTheReadingPosition() {
         val state = MessageInteractionState()
-        val artifact = parseToArtifactCached(markdown, latex = false)
-        val paragraphIndices = artifact.blocks.indices.filter { artifact.blocks[it] is DocumentBlock.Paragraph }
-        val saved = SavedBodyBlock(0, paragraphIndices[2], 0, 400, 1f, 2f)
-        val rows = RestoredBodyPages(saved, artifact.blocks.size, artifact.blockPrefixChars, artifact).slices()
         val list = LazyListState()
         var toolbarData: TextContextMenuDataProvider? = null
         val platform = object : TextContextMenuProvider {
@@ -102,15 +98,15 @@ class MessageSelectionBoundaryTest {
             CompositionLocalProvider(LocalTextContextMenuToolbarProvider provides platform) {
                 SelectionFixture(state, list) {
                     LazyColumn(state = list) {
-                        items(rows, key = { it.key(message.id) }) { ReplyBody(message, it) }
-                        item { ReplyBody(reply("next", "Neighbouring text."), null) }
+                        item(key = message.id) { ReplyBody(message) }
+                        item(key = "next") { ReplyBody(reply("next", "Neighbouring text.")) }
                     }
                 }
             }
         }
         val before = compose.runOnIdle { list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset }
         val tap = compose.onNodeWithText(paragraphs[2]).fetchSemanticsNode().positionInWindow + Offset(6f, 8f)
-        openSelection(state, message, rows.single { it.restore == saved }.key(message.id), tap)
+        openSelection(state, message, message.id, tap)
         compose.runOnIdle {
             assertEquals("Charlie", state.selection.selectedTexts.joinToString("") { it.text })
             assertEquals(before, list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
@@ -127,8 +123,6 @@ class MessageSelectionBoundaryTest {
         val all = (1..60).map { "Text part $it" }
         val text = all.joinToString("\n\n")
         val reply = reply("long", text)
-        val artifact = parseToArtifactCached(text, latex = false)
-        val rows = artifact.blocks.indices.map { ReadBodySlice(ReadSlice.Body, 0, it..it, artifact = artifact) }
         val list = LazyListState()
         val state = MessageInteractionState()
         lateinit var clipboard: Clipboard
@@ -145,12 +139,12 @@ class MessageSelectionBoundaryTest {
                 SideEffect { clipboard = adapter.clipboard }
                 SelectionFixture(state, list) {
                     LazyColumn(Modifier.height(240.dp), state = list) {
-                        items(rows, key = { it.key(reply.id) }) { ReplyBody(reply, it) }
+                        item(key = reply.id) { ReplyBody(reply) }
                     }
                 }
             }
         }
-        openSelection(state, reply, rows.first().key(reply.id))
+        openSelection(state, reply, reply.id)
         compose.runOnIdle {
             val owner = state.active as MessageInteraction.Selecting
             val entries = adaptSelectAll(TextContextMenuData.Empty, whole = false, label = "Select all") {
@@ -159,7 +153,6 @@ class MessageSelectionBoundaryTest {
             val action = entries.single() as TextContextMenuItem
             assertEquals(TextContextMenuKeys.SelectAllKey, action.key)
             action.onClick(object : TextContextMenuSession { override fun close() = Unit })
-            assertTrue(state.selection.selectedTexts.size < all.size)
         }
         runBlocking { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("selection", "visible paragraphs"))) }
         assertEquals(all.joinToString("\n"), copied)
@@ -306,18 +299,16 @@ class MessageSelectionBoundaryTest {
     }
 
     @Composable
-    private fun ReplyBody(message: ChatMessage, slice: ReadBodySlice?) {
-        CompositionLocalProvider(LocalReadBodySlice provides slice) {
-            MessageBubble(
-                message = message,
-                versions = null,
-                onRegenerate = {},
-                onSwipeVersion = { _, _ -> },
-                onDelete = {},
-                onEdit = { _, _ -> },
-                config = MessageDisplayConfig(latexEnabled = false, tokenStats = false),
-            )
-        }
+    private fun ReplyBody(message: ChatMessage) {
+        MessageBubble(
+            message = message,
+            versions = null,
+            onRegenerate = {},
+            onSwipeVersion = { _, _ -> },
+            onDelete = {},
+            onEdit = { _, _ -> },
+            config = MessageDisplayConfig(latexEnabled = false, tokenStats = false),
+        )
     }
 
     private fun reply(id: String, text: String) = ChatMessage(id, ChatRole.Assistant, listOf(ChatMessagePart.Text(text)))

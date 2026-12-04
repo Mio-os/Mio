@@ -66,8 +66,7 @@ internal fun MessageListBody(
     val rawTail = LocalTailChange.current?.current
     val touchFlag = scroll.touch
     val scrollInput = rememberMessageScrollInputModifier(scroll.input)
-    val bodyPages = remember(positions) { BodyPagingEdges(positions) }
-    val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, scroll.input, bodyPages, pagePending, interaction)
+    val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, scroll.input, pagePending, interaction)
     val placed = remember(listState) { mutableStateOf(false) }
     LaunchedEffect(listState) {
         if (!placed.value) {
@@ -120,7 +119,6 @@ internal fun MessageListBody(
             LocalMessageInteraction provides interaction,
             LocalListAnchor provides listAnchor,
             LocalReadPositions provides positions,
-            LocalBodyPaging provides bodyPages,
             LocalMessageScrollInput provides scroll.input,
             LocalStreamForeground provides rememberStreamForeground(),
             LocalStreamTailPlacement provides streamPlacement,

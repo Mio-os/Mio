@@ -43,9 +43,28 @@ private data class MeasuredBlockHeight(
 
 private class VirtualizedBlockRegistry {
     var lastWidthPx: Int = -1
+    var lastGapPx: Int = -1
     var lastLayoutWidth: Int = 0
     var lastWindow: IntRange = IntRange.EMPTY
+    var lastBlocks: List<StableMarkdownBlock> = emptyList()
+    var lastCount: Int = 0
+    val fenwick = FenwickHeightIndex()
     val measured = HashMap<String, MeasuredBlockHeight>()
+}
+
+internal fun computeVirtualizedBlockWindow(
+    index: FenwickHeightIndex,
+    localTop: Float,
+    localBottom: Float,
+    overscanPx: Float,
+    previous: IntRange,
+): IntRange {
+    val totalCount = index.size
+    if (totalCount <= 0) return IntRange.EMPTY
+    val visible = index.intersectingRange(localTop, localBottom)
+    val target = index.intersectingRange(localTop - overscanPx, localBottom + overscanPx)
+    if (target.isEmpty()) return IntRange.EMPTY
+    return applyWindowHysteresis(visible, target, totalCount, previous)
 }
 
 /**
@@ -76,7 +95,15 @@ internal fun computeVirtualizedBlockWindow(
         endY = localBottom + overscanPx,
     )
     if (target.isEmpty()) return IntRange.EMPTY
+    return applyWindowHysteresis(visible, target, totalCount, previous)
+}
 
+private fun applyWindowHysteresis(
+    visible: IntRange,
+    target: IntRange,
+    totalCount: Int,
+    previous: IntRange,
+): IntRange {
     if (!previous.isEmpty() && previous.first >= 0 && previous.last < totalCount) {
         val coversVisible = visible.isEmpty() ||
             (previous.first <= visible.first && previous.last >= visible.last)
@@ -259,21 +286,41 @@ fun VirtualizedMarkdownColumn(
     ) { constraints ->
         val gapPx = gap.roundToPx()
         val widthPx = constraints.maxWidth.takeIf { it != Constraints.Infinity && it > 0 } ?: constraints.minWidth
-        if (!isLookingAhead && widthPx > 0 && registry.lastWidthPx != widthPx) {
-            registry.measured.clear()
+        val widthChanged = widthPx > 0 && registry.lastWidthPx != widthPx
+        val gapChanged = registry.lastGapPx != gapPx
+        if (widthChanged) {
+            if (!isLookingAhead) registry.measured.clear()
             registry.lastWidthPx = widthPx
         }
+        if (gapChanged) {
+            registry.lastGapPx = gapPx
+        }
 
-        val heights = IntArray(count)
-        val tops = IntArray(count)
-        var cursorY = 0
-        for (i in 0 until count) {
-            val block = blocks[i]
-            val cached = registry.measured[block.stableKey]?.takeIf { it.signature == block.signature }?.heightPx
-            val h = cached ?: estimateMarkdownBlockHeightPx(block, widthPx, this)
-            heights[i] = h
-            tops[i] = cursorY
-            cursorY += h + if (i < count - 1) gapPx else 0
+        fun resolveHeight(block: StableMarkdownBlock): Int =
+            registry.measured[block.stableKey]?.takeIf { it.signature == block.signature }?.heightPx
+                ?: estimateMarkdownBlockHeightPx(block, widthPx, this)
+
+        val fenwick = registry.fenwick
+        if (widthChanged || gapChanged || fenwick.size == 0) {
+            val initHeights = IntArray(count) { resolveHeight(blocks[it]) }
+            fenwick.reset(initHeights, count, gapPx)
+            registry.lastBlocks = blocks
+            registry.lastCount = count
+        } else if (blocks !== registry.lastBlocks || count != registry.lastCount) {
+            val prevBlocks = registry.lastBlocks
+            val prevCount = fenwick.size
+            val shared = minOf(prevCount, count)
+            if (count < prevCount) fenwick.truncate(count)
+            for (i in 0 until shared) {
+                if (i >= prevBlocks.size || blocks[i] !== prevBlocks[i]) {
+                    fenwick.update(i, resolveHeight(blocks[i]))
+                }
+            }
+            for (i in prevCount until count) {
+                fenwick.append(resolveHeight(blocks[i]))
+            }
+            registry.lastBlocks = blocks
+            registry.lastCount = count
         }
 
         val window = viewport.boundsInWindow()
@@ -288,9 +335,7 @@ fun VirtualizedMarkdownColumn(
         }
 
         val activeRange = computeVirtualizedBlockWindow(
-            tops = tops,
-            heights = heights,
-            totalCount = count,
+            index = fenwick,
             localTop = localTop,
             localBottom = localBottom,
             overscanPx = effectiveOverscan,
@@ -306,7 +351,6 @@ fun VirtualizedMarkdownColumn(
         val seenSlots = HashSet<String>(activeCount * 2 + 1)
         var maxChildWidth = constraints.minWidth
         var aboveDelta = 0
-        var heightChanged = false
 
         if (!activeRange.isEmpty()) {
             for (idx in activeRange) {
@@ -323,11 +367,10 @@ fun VirtualizedMarkdownColumn(
                 }
                 placed.add(idx to placeables)
 
-                val oldHeight = heights[idx]
-                val oldBottom = tops[idx] + oldHeight
+                val oldHeight = fenwick.heightAt(idx)
+                val oldBottom = fenwick.offsetOf(idx) + oldHeight
                 if (measuredHeight != oldHeight) {
-                    heights[idx] = measuredHeight
-                    heightChanged = true
+                    fenwick.update(idx, measuredHeight)
                     if (!isLookingAhead && localTop > 0f && oldBottom <= localTop) {
                         aboveDelta += measuredHeight - oldHeight
                     }
@@ -338,15 +381,7 @@ fun VirtualizedMarkdownColumn(
             }
         }
 
-        var totalHeight = cursorY
-        if (heightChanged) {
-            cursorY = 0
-            for (i in 0 until count) {
-                tops[i] = cursorY
-                cursorY += heights[i] + if (i < count - 1) gapPx else 0
-            }
-            totalHeight = cursorY
-        }
+        val totalHeight = fenwick.totalHeight
 
         if (!isLookingAhead && aboveDelta != 0 && onAboveViewportHeightDelta != null) {
             val deltaToApply = aboveDelta
@@ -365,7 +400,7 @@ fun VirtualizedMarkdownColumn(
 
         layout(resolvedWidth, resolvedHeight) {
             for ((idx, placeables) in placed) {
-                var y = tops[idx]
+                var y = fenwick.offsetOf(idx)
                 for (p in placeables) {
                     p.placeRelative(0, y)
                     y += p.height

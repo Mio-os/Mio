@@ -84,9 +84,10 @@ class HomeProcessRecoveryLayoutTest {
         val localHome = HomeChatWindow()
         val msg = ChatMessage("reply", ChatRole.Assistant, listOf(ChatMessagePart.Text((0..20).joinToString("\n\n") { "body-$it" })))
         val messages = listOf(msg)
-        val rows = (0..9).map { ordinal -> MessageReadRow(0, ReadBodySlice(ReadSlice.Body, 0, ordinal..ordinal)) }
+        val rows = listOf(MessageReadRow(0))
         val restored = SavedScroll("reply", 7, SavedBodyBlock(0, 0, 7, 393, 1f, 1f))
-        val list = LazyListState(firstVisibleItemIndex = 4, firstVisibleItemScrollOffset = 13)
+        // 100.dp at xhdpi (density = 2f) = 200px -> block #4 + 13px = 813px
+        val list = LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 813)
         val positions = BodyReadPositions()
         val follow = FollowState(24f, 12f).also { it.holdRead("fixture") }
         val scroll = MessageScrollController(list, follow, ListTouchFlag())
@@ -103,10 +104,14 @@ class HomeProcessRecoveryLayoutTest {
                         Modifier.width(240.dp).height(180.dp).onGloballyPositioned { positions.viewport = it },
                         state = list,
                     ) {
-                        items(rows.size, key = { rows[it].key(messages) }) { index ->
-                            Box(Modifier.width(240.dp).height(100.dp).onGloballyPositioned {
-                                positions.place(ReadBlockKey("reply", 0, index), it, 393, Density(1f))
-                            })
+                        item(key = rows[0].key(messages)) {
+                            androidx.compose.foundation.layout.Column {
+                                repeat(10) { index ->
+                                    Box(Modifier.width(240.dp).height(100.dp).onGloballyPositioned {
+                                        positions.place(ReadBlockKey("reply", 0, index), it, 393, Density(1f))
+                                    })
+                                }
+                            }
                         }
                     }
                 }
@@ -243,7 +248,7 @@ class HomeProcessRecoveryLayoutTest {
         val y = nodes.firstOrNull { text(it) == "history-27" }?.layoutInfo?.coordinates?.localToRoot(Offset.Zero)?.y ?: Float.NaN
         val axis = nodes.first { it.config.getOrNull(SemanticsActions.ScrollToIndex) != null }
             .config[SemanticsProperties.VerticalScrollAxisRange]
-        Sample(axis.value(), y, height("THINK"), height("TOOL_MARKER"),
+        Sample(axis.value(), y, height("THINK"), height("TOOL"),
             nodes.any { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("回到底部") == true })
     }
 

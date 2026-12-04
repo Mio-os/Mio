@@ -13,6 +13,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Density
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
+import com.mine.mio.core.model.ChatMessage
+
+internal data class MessageReadRow(val index: Int) {
+    fun key(messages: List<ChatMessage>): String = messages[index].id
+}
 
 internal data class ReadBlockKey(val message: String, val part: Int, val ordinal: Int)
 internal data class ReadPart(val message: String, val part: Int)
@@ -77,7 +82,7 @@ internal fun Modifier.trackReadBlock(index: Int): Modifier {
     return onPlaced { positions.place(key, it, width, density) }
 }
 
-internal val LocalReadBodySlice = compositionLocalOf<ReadBodySlice?> { null }
+internal val LocalRestoredReadBlock = compositionLocalOf<SavedBodyBlock?> { null }
 
 internal fun messageIdForReadKey(key: String): String = key.substringBefore("#read-")
 
@@ -92,6 +97,6 @@ internal fun rememberReadExpansion(ordinal: Int, expanded: Boolean) {
 @Composable
 internal fun restoredExpansion(ordinal: Int): Boolean? {
     val part = LocalReadPart.current ?: return null
-    val block = LocalReadBodySlice.current?.restore ?: return null
+    val block = LocalRestoredReadBlock.current ?: return null
     return block.expanded.takeIf { part.part == block.part && ordinal == block.ordinal }
 }

@@ -8,14 +8,8 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.Goal
-import com.mine.mio.core.contentui.document.DocumentBlock
-import com.mine.mio.core.contentui.document.InlineNode
-import com.mine.mio.core.contentui.render.MarkdownArtifact
-import com.mine.mio.feature.chat.message.HistoryBodyRows
 import com.mine.mio.feature.chat.message.parts.MessagePhase
 import com.mine.mio.feature.chat.message.parts.resolveMessagePhase
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
-import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -150,50 +144,5 @@ class Stage1And2LifecycleTest {
         events.tryEmit(AgentDisplayEvent.Ended("s1", "r2"))
         assertEquals(listOf("s1" to "r1", "s1" to "r2"), endedCalls)
         assertNull(store.activeReplyMessage("s1"))
-    }
-
-    @Test
-    fun `HistoryBodyRows 在 splitHistory 由关转开时不劈分刚流式结束的首条长回复`() {
-        val longText = "a".repeat(3000)
-        val message = ChatMessage("r1", ChatRole.Assistant, listOf(ChatMessagePart.Text(longText)), createdAt = 1000L)
-        val artifact = MarkdownArtifact(
-            emptyList(),
-            listOf(DocumentBlock.Paragraph("p0", listOf(InlineNode.Text(longText)))),
-            sourceLength = longText.length,
-        )
-        val prepared = PreparedMarkdown(
-            message,
-            message.parts,
-            mapOf(0 to artifact),
-            depth = 0,
-            inputs = MarkdownDisplayInputs(latex = false, skin = null, macro = null),
-        )
-        val rows = HistoryBodyRows()
-
-        // 流式期：prepared 为空、splitHistory = false，记下 wasLive
-        val livePlans = rows.update(
-            messages = listOf(message),
-            savedAnchor = null,
-            restoredPart = null,
-            liveId = "r1",
-            latex = false,
-            enabled = false,
-            prepared = emptyMap(),
-            coldTail = false,
-        )
-        assertTrue(livePlans.isEmpty())
-
-        // T1 交接：generating=false，prepared 变非空、splitHistory 翻为 true，原实例不重建且保住 wasLive
-        val settledPlans = rows.update(
-            messages = listOf(message),
-            savedAnchor = null,
-            restoredPart = null,
-            liveId = null,
-            latex = false,
-            enabled = true,
-            prepared = mapOf("r1" to prepared),
-            coldTail = false,
-        )
-        assertTrue(settledPlans.isEmpty(), "已流式展示过的首条长回复交接时不得被拆行")
     }
 }
