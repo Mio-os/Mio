@@ -54,14 +54,15 @@ fun ContentReveal(
     val ancestors = LocalExpansionReadiness.current
     val scopes = remember(ancestors, readiness) { if (readiness == null) ancestors else ancestors + readiness }
     if (visible || (if (releaseWhenClosed) closing else everComposed)) {
+        val settledOpen = visible && progress == 1f
         Box(
             Modifier
-                .clipToBounds()
+                .then(if (settledOpen) Modifier else Modifier.clipToBounds())
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
-                    val h = (placeable.height * progress).roundToInt()
+                    val h = if (settledOpen) placeable.height else (placeable.height * progress).roundToInt()
                     if (!isLookingAhead) {
-                        onMeasured(placeable.height, h, visible && progress == 1f)
+                        onMeasured(placeable.height, h, settledOpen)
                     }
                     // 顶边钉死：展开从首行起揭示（阅读序）
                     layout(placeable.width, h) { placeable.place(0, 0) }

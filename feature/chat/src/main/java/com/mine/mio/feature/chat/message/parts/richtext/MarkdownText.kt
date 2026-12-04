@@ -1,11 +1,16 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
 import com.mine.mio.core.contentui.component.ReportExpansionReady
+import com.mine.mio.core.contentui.render.LocalAboveViewportScrollAdjust
+import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.contentui.render.StableMarkdownBlockContent
 import com.mine.mio.core.contentui.render.PlainContentText
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.StableMarkdownBlock
+import com.mine.mio.core.contentui.render.VirtualizeMinBlocks
+import com.mine.mio.core.contentui.render.VirtualizedMarkdownColumn
 import com.mine.mio.core.contentui.render.bodyVisibleEnd
+import com.mine.mio.core.contentui.selection.isInlineSelectionActive
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -114,12 +119,30 @@ fun MarkdownText(
                     }
                     val stagePages = inChatList && part != null && usePages
                     val visibleEnd = if (stagePages) stagedBodyEnd(artifact, requestedEnd) else requestedEnd
-                    for (index in 0 until visibleEnd) {
-                        val block = blocks[index]
-                        key(block.stableKey) {
+                    val viewport = LocalContentViewport.current
+                    val selecting = isInlineSelectionActive()
+                    val onAboveViewportAdjust = LocalAboveViewportScrollAdjust.current
+                    if (visibleEnd >= VirtualizeMinBlocks && viewport != null && !selecting) {
+                        VirtualizedMarkdownColumn(
+                            blocks = blocks,
+                            visibleCount = visibleEnd,
+                            gap = MarkdownBlockGap,
+                            viewport = viewport,
+                            onAboveViewportHeightDelta = onAboveViewportAdjust,
+                        ) { index, block ->
                             CompositionLocalProvider(com.mine.mio.core.contentui.render.LocalCacheableContent provides
                                 (!bodyStreaming || index < artifact.frozenBlockCount)) {
                                 ReadableMarkdownBlock(block, index, hazeState, htmlEnabled)
+                            }
+                        }
+                    } else {
+                        for (index in 0 until visibleEnd) {
+                            val block = blocks[index]
+                            key(block.stableKey) {
+                                CompositionLocalProvider(com.mine.mio.core.contentui.render.LocalCacheableContent provides
+                                    (!bodyStreaming || index < artifact.frozenBlockCount)) {
+                                    ReadableMarkdownBlock(block, index, hazeState, htmlEnabled)
+                                }
                             }
                         }
                     }

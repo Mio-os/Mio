@@ -10,9 +10,16 @@ import androidx.compose.ui.layout.boundsInWindow
 class ContentViewport {
     internal val bounds = mutableStateOf<Rect?>(null)
     fun update(coordinates: LayoutCoordinates) { bounds.value = coordinates.boundsInWindow() }
+    fun updateBounds(rect: Rect?) { bounds.value = rect }
     fun boundsInWindow(): Rect? = bounds.value
 }
 val LocalContentViewport = compositionLocalOf<ContentViewport?> { null }
+
+/**
+ * Optional callback provided by the outer scroll container to keep on-screen text pixel-locked
+ * when a virtualized child above the visible viewport corrects its estimated height.
+ */
+val LocalAboveViewportScrollAdjust = compositionLocalOf<((Int) -> Unit)?> { null }
 
 internal fun visibleTableRows(tops: IntArray, top: Float, bottom: Float): IntRange =
     visibleTableAxisRange(tops, top, bottom)

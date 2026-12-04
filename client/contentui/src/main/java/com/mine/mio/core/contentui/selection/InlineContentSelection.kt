@@ -92,6 +92,9 @@ fun inlineSelectionText(text: String): InlineSelectionText? {
 
 
 @Composable
+fun isInlineSelectionActive(): Boolean = LocalSelectionStart.current != null
+
+@Composable
 fun ContentSelectionStart(start: InlineSelectionStart?, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalSelectionStart provides start, content = content)
 }

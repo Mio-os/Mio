@@ -10,22 +10,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.surface
-import com.mine.mio.core.designsystem.theme.style.LocalInsideGlassSurface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.ViewportClampedGlassSurface
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.InlineNonBodyContent
@@ -42,6 +38,7 @@ import com.mine.mio.feature.chat.message.parts.richtext.richcontent.ProvideRichC
 import com.mine.mio.feature.chat.message.parts.richtext.BodyLoadMoreRow
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownBlockGap
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
+import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.contentui.render.respectMessageSurface
 import org.koin.compose.koinInject
 
@@ -123,41 +120,40 @@ internal fun BubbleParts(
         null
     }
     val surfaceModifier = if (section == null) modifier else modifier.fillMaxWidth()
-    Surface(
+    val viewport = LocalContentViewport.current
+    val viewportBounds = remember(viewport) { viewport?.let { vp -> { vp.boundsInWindow() } } }
+    // 外层气泡保持连续圆角壳 + 描边，Glass 模式下将内部模糊层视口裁剪为 <= 1.2 屏高（长思考 30,000px 不建巨型模糊层），
+    // 同时经 LocalInsideGlassSurface 通知内部嵌套代码块/详情卡免二次模糊。
+    ViewportClampedGlassSurface(
+        style = style,
         shape = shape,
-        // 填充/描边全由 Modifier.surface 收口，Surface 只做壳（同旧气泡写法）
-        color = Color.Transparent,
+        hazeState = haze,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = surfaceModifier.surface(
-            style, shape, haze,
-            openTop = section != null && section != ReadSlice.Head,
-            openBottom = section != null && section != ReadSlice.Tail,
-        ),
+        viewportBounds = viewportBounds,
+        openTop = section != null && section != ReadSlice.Head,
+        openBottom = section != null && section != ReadSlice.Tail,
+        modifier = surfaceModifier,
     ) {
         // 垂直内边距在气泡首次生成时一起长出，后续新块不再动已有块的几何。
-        // 外层气泡已对背景墙纸执行一次毛玻璃模糊，内部嵌套代码块/详情卡改走轻量半透明玻璃底免二次模糊。
-        val insideGlass = style.fill is SurfaceFill.Glass && haze != null
-        CompositionLocalProvider(LocalInsideGlassSurface provides insideGlass) {
-            Column(Modifier.padding(horizontal = Dimens.spacingM)) {
-                if (section == null || section == ReadSlice.Head) BubbleVerticalInset()
-                val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
-                if (slice?.partGap == true) Spacer(Modifier.height(BubbleBlockSpacing))
-                val docKeys = remember(messageId, renderParts) { contentDocumentKeys(messageId, renderParts) }
-                AssistantBlocks(visibleBlocks, config, messageId, a2uiHost, a2uiOrdinals, docKeys)
-                if (history != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
-                    Spacer(Modifier.height(MarkdownBlockGap))
-                    val earlier = section == ReadSlice.LoadBefore
-                    BodyLoadMoreRow(
-                        if (earlier) history.remainingBefore else history.remaining,
-                        autoPrefetch = true, earlier = earlier,
-                        messageId = messageId,
-                        onLoad = if (earlier) history::loadPrevious else history::loadNext,
-                    )
-                }
-                if (section == null || section == ReadSlice.Tail) {
-                    InlineNonBodyContent { ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing) }
-                    BubbleVerticalInset()
-                }
+        Column(Modifier.padding(horizontal = Dimens.spacingM)) {
+            if (section == null || section == ReadSlice.Head) BubbleVerticalInset()
+            val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
+            if (slice?.partGap == true) Spacer(Modifier.height(BubbleBlockSpacing))
+            val docKeys = remember(messageId, renderParts) { contentDocumentKeys(messageId, renderParts) }
+            AssistantBlocks(visibleBlocks, config, messageId, a2uiHost, a2uiOrdinals, docKeys)
+            if (history != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
+                Spacer(Modifier.height(MarkdownBlockGap))
+                val earlier = section == ReadSlice.LoadBefore
+                BodyLoadMoreRow(
+                    if (earlier) history.remainingBefore else history.remaining,
+                    autoPrefetch = true, earlier = earlier,
+                    messageId = messageId,
+                    onLoad = if (earlier) history::loadPrevious else history::loadNext,
+                )
+            }
+            if (section == null || section == ReadSlice.Tail) {
+                InlineNonBodyContent { ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing) }
+                BubbleVerticalInset()
             }
         }
     }

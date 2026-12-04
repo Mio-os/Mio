@@ -1,0 +1,376 @@
+package com.mine.mio.core.contentui.render
+
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mine.mio.core.contentui.document.DocumentBlock
+import com.mine.mio.core.contentui.document.InlineNode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+/**
+ * Minimum block count required before engaging SubcomposeLayout viewport virtualization.
+ * Keeps ordinary (<48 block) streaming/settled replies on direct Column composition with zero
+ * mid-stream container transitions, while virtualizing giant thinking traces & mega-long replies
+ * (e.g. 250+ blocks / 60+ code fences) down to ~15-25 mounted blocks.
+ */
+const val VirtualizeMinBlocks = 48
+
+private const val HysteresisExtraBlockAllowance = 12
+private const val DefaultFallbackViewportPx = 1600f
+private const val MinOverscanPx = 160f
+private const val MaxOverscanPx = 1200f
+private const val OverscanViewportRatio = 0.5f
+
+private data class MeasuredBlockHeight(
+    val signature: String,
+    val heightPx: Int,
+)
+
+private class VirtualizedBlockRegistry {
+    var lastWidthPx: Int = -1
+    var lastLayoutWidth: Int = 0
+    var lastWindow: IntRange = IntRange.EMPTY
+    val measured = HashMap<String, MeasuredBlockHeight>()
+}
+
+/**
+ * Pure block-window selector with hysteresis for [VirtualizedMarkdownColumn].
+ *
+ * Returns the inclusive index range of blocks to keep subcomposed so that:
+ * - Every block intersecting `[localTop - overscanPx, localBottom + overscanPx]` is mounted.
+ * - Small scrolls reuse [previous] while it still covers the visible viewport, avoiding
+ *   composition churn on every frame.
+ * - Newly appended tail blocks falling inside the overscan band enter immediately.
+ */
+internal fun computeVirtualizedBlockWindow(
+    tops: IntArray,
+    heights: IntArray,
+    totalCount: Int,
+    localTop: Float,
+    localBottom: Float,
+    overscanPx: Float,
+    previous: IntRange,
+): IntRange {
+    if (totalCount <= 0) return IntRange.EMPTY
+    val visible = intersectingBlockRange(tops, heights, totalCount, localTop, localBottom)
+    val target = intersectingBlockRange(
+        tops = tops,
+        heights = heights,
+        totalCount = totalCount,
+        startY = localTop - overscanPx,
+        endY = localBottom + overscanPx,
+    )
+    if (target.isEmpty()) return IntRange.EMPTY
+
+    if (!previous.isEmpty() && previous.first >= 0 && previous.last < totalCount) {
+        val coversVisible = visible.isEmpty() ||
+            (previous.first <= visible.first && previous.last >= visible.last)
+        val tailInsideTarget = target.last == totalCount - 1
+        val missesTail = tailInsideTarget && previous.last < totalCount - 1
+        val notBloated = previous.count() <= target.count() + HysteresisExtraBlockAllowance
+        if (coversVisible && !missesTail && notBloated) {
+            return previous
+        }
+    }
+    return target
+}
+
+private fun intersectingBlockRange(
+    tops: IntArray,
+    heights: IntArray,
+    totalCount: Int,
+    startY: Float,
+    endY: Float,
+): IntRange {
+    if (totalCount <= 0 || endY < startY) return IntRange.EMPTY
+    var lo = 0
+    var hi = totalCount - 1
+    while (lo < hi) {
+        val mid = (lo + hi) ushr 1
+        if (tops[mid] + heights[mid] < startY) lo = mid + 1 else hi = mid
+    }
+    val first = lo
+    if (tops[first] + heights[first] < startY || tops[first] > endY) return IntRange.EMPTY
+
+    lo = first
+    hi = totalCount - 1
+    while (lo < hi) {
+        val mid = (lo + hi + 1) ushr 1
+        if (tops[mid] <= endY) lo = mid else hi = mid - 1
+    }
+    return first..lo
+}
+
+/**
+ * Fast O(1) deterministic height estimate for unmeasured Markdown blocks.
+ * Code fences match [MarkdownCodeBlock] metrics closely using `previewLines.lineCount`.
+ */
+internal fun estimateMarkdownBlockHeightPx(
+    block: StableMarkdownBlock,
+    widthPx: Int,
+    density: Density,
+): Int = estimateDocumentBlockHeightPx(
+    block = block.block,
+    codeSource = block.codeSource,
+    widthPx = widthPx,
+    density = density,
+)
+
+private fun estimateDocumentBlockHeightPx(
+    block: DocumentBlock,
+    codeSource: MarkdownCodeSource?,
+    widthPx: Int,
+    density: Density,
+): Int = with(density) {
+    val safeWidthDp = if (widthPx > 0) (widthPx / this.density).coerceAtLeast(120f) else 320f
+    val charsPerLine = (safeWidthDp / 9f).coerceAtLeast(16f)
+    when (block) {
+        is DocumentBlock.CodeFence -> {
+            val lines = codeSource?.previewLines?.lineCount
+                ?: (block.code.count { it == '\n' } + 1).coerceAtMost(CodePreviewLines)
+            val exceeds = codeSource?.exceedsPreview ?: (lines >= CodePreviewLines)
+            val linePx = 16.sp.toPx()
+            val padPx = 20.dp.toPx()
+            val footerPx = if (exceeds) 36.dp.toPx() else 0f
+            (lines * linePx + padPx + footerPx).roundToInt().coerceAtLeast(40.dp.toPx().roundToInt())
+        }
+        is DocumentBlock.Paragraph -> {
+            val chars = estimateInlineChars(block.inlines, charsPerLine)
+            val lines = ceil(chars / charsPerLine).toInt().coerceAtLeast(1)
+            (lines * 22.sp.toPx()).roundToInt()
+        }
+        is DocumentBlock.Heading -> {
+            val scale = when (block.level) {
+                1 -> 1.45f
+                2 -> 1.3f
+                3 -> 1.15f
+                else -> 1.05f
+            }
+            val effectiveCharsPerLine = (charsPerLine / scale).coerceAtLeast(10f)
+            val chars = estimateInlineChars(block.inlines, effectiveCharsPerLine)
+            val lines = ceil(chars / effectiveCharsPerLine).toInt().coerceAtLeast(1)
+            (lines * 24.sp.toPx() * scale + 6.dp.toPx()).roundToInt()
+        }
+        is DocumentBlock.ListBlock -> {
+            val innerWidth = (widthPx - 20.dp.toPx().roundToInt()).coerceAtLeast(120)
+            val itemGap = 4.dp.toPx().roundToInt()
+            var sum = 0
+            for (i in block.items.indices) {
+                for (child in block.items[i].blocks) {
+                    sum += estimateDocumentBlockHeightPx(child, null, innerWidth, density)
+                }
+                if (i < block.items.lastIndex) sum += itemGap
+            }
+            sum.coerceAtLeast(24.dp.toPx().roundToInt())
+        }
+        is DocumentBlock.Blockquote -> {
+            val innerWidth = (widthPx - 16.dp.toPx().roundToInt()).coerceAtLeast(120)
+            var sum = 8.dp.toPx().roundToInt()
+            for (child in block.children) {
+                sum += estimateDocumentBlockHeightPx(child, null, innerWidth, density)
+            }
+            sum.coerceAtLeast(28.dp.toPx().roundToInt())
+        }
+        is DocumentBlock.Table -> {
+            val rows = block.rows.size.coerceAtLeast(1)
+            (rows * 36.dp.toPx() + 12.dp.toPx()).roundToInt()
+        }
+        is DocumentBlock.ThematicBreak -> 16.dp.toPx().roundToInt()
+        is DocumentBlock.MathBlock -> 56.dp.toPx().roundToInt()
+        is DocumentBlock.ImageBlock -> 180.dp.toPx().roundToInt()
+        is DocumentBlock.SvgBlock -> (if (block.heightDp > 0f) block.heightDp else 140f).dp.toPx().roundToInt()
+        is DocumentBlock.Details -> {
+            val header = 36.dp.toPx().roundToInt()
+            if (!block.openByDefault) header
+            else header + block.children.sumOf { estimateDocumentBlockHeightPx(it, null, widthPx, density) }
+        }
+        is DocumentBlock.StyledContainer -> {
+            val pad = 8.dp.toPx().roundToInt()
+            (pad + block.children.sumOf { estimateDocumentBlockHeightPx(it, null, widthPx, density) })
+                .coerceAtLeast(24.dp.toPx().roundToInt())
+        }
+    }
+}
+
+private fun estimateInlineChars(inlines: List<InlineNode>, charsPerLine: Float): Int {
+    var total = 0
+    for (node in inlines) {
+        total += when (node) {
+            is InlineNode.Text -> node.value.length
+            is InlineNode.LineBreak -> charsPerLine.roundToInt()
+            is InlineNode.CodeSpan -> node.code.length + 2
+            is InlineNode.InlineMath -> node.latex.length + 4
+            is InlineNode.InlineImage -> 12
+            is InlineNode.Strong -> estimateInlineChars(node.children, charsPerLine)
+            is InlineNode.Emphasis -> estimateInlineChars(node.children, charsPerLine)
+            is InlineNode.Strikethrough -> estimateInlineChars(node.children, charsPerLine)
+            is InlineNode.Link -> estimateInlineChars(node.children, charsPerLine)
+            is InlineNode.StyledSpan -> estimateInlineChars(node.children, charsPerLine)
+        }
+    }
+    return total
+}
+
+/**
+ * Viewport-virtualized vertical Markdown block container powered by [SubcomposeLayout] and
+ * [ContentViewport]. Keeps a single outer container (zero visual seams, full bubble/reveal
+ * compatibility) while only composing & measuring blocks within the visible viewport + overscan.
+ */
+@Composable
+fun VirtualizedMarkdownColumn(
+    blocks: List<StableMarkdownBlock>,
+    visibleCount: Int,
+    gap: Dp,
+    viewport: ContentViewport,
+    modifier: Modifier = Modifier,
+    overscanPx: Float = Float.NaN,
+    onAboveViewportHeightDelta: ((Int) -> Unit)? = null,
+    itemContent: @Composable (index: Int, block: StableMarkdownBlock) -> Unit,
+) {
+    val count = visibleCount.coerceIn(0, blocks.size)
+    if (count == 0) {
+        Spacer(modifier)
+        return
+    }
+
+    val registry = remember { VirtualizedBlockRegistry() }
+    val originY = remember { mutableFloatStateOf(Float.NaN) }
+    val coroutineScope = rememberCoroutineScope()
+
+    SubcomposeLayout(
+        modifier = modifier.onGloballyPositioned { coords ->
+            originY.floatValue = coords.positionInWindow().y
+        },
+    ) { constraints ->
+        val gapPx = gap.roundToPx()
+        val widthPx = constraints.maxWidth.takeIf { it != Constraints.Infinity && it > 0 } ?: constraints.minWidth
+        if (!isLookingAhead && widthPx > 0 && registry.lastWidthPx != widthPx) {
+            registry.measured.clear()
+            registry.lastWidthPx = widthPx
+        }
+
+        val heights = IntArray(count)
+        val tops = IntArray(count)
+        var cursorY = 0
+        for (i in 0 until count) {
+            val block = blocks[i]
+            val cached = registry.measured[block.stableKey]?.takeIf { it.signature == block.signature }?.heightPx
+            val h = cached ?: estimateMarkdownBlockHeightPx(block, widthPx, this)
+            heights[i] = h
+            tops[i] = cursorY
+            cursorY += h + if (i < count - 1) gapPx else 0
+        }
+
+        val window = viewport.boundsInWindow()
+        val oy = originY.floatValue
+        val vpHeight = window?.height?.takeIf { it > 0f } ?: DefaultFallbackViewportPx
+        val localTop = if (window == null || oy.isNaN()) 0f else window.top - oy
+        val localBottom = if (window == null || oy.isNaN()) vpHeight else window.bottom - oy
+        val effectiveOverscan = if (overscanPx.isFinite()) {
+            overscanPx.coerceAtLeast(0f)
+        } else {
+            (vpHeight * OverscanViewportRatio).coerceIn(MinOverscanPx, MaxOverscanPx)
+        }
+
+        val activeRange = computeVirtualizedBlockWindow(
+            tops = tops,
+            heights = heights,
+            totalCount = count,
+            localTop = localTop,
+            localBottom = localBottom,
+            overscanPx = effectiveOverscan,
+            previous = registry.lastWindow,
+        )
+        if (!isLookingAhead) {
+            registry.lastWindow = activeRange
+        }
+
+        val childConstraints = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        val activeCount = if (activeRange.isEmpty()) 0 else activeRange.count()
+        val placed = ArrayList<Pair<Int, List<Placeable>>>(activeCount)
+        val seenSlots = HashSet<String>(activeCount * 2 + 1)
+        var maxChildWidth = constraints.minWidth
+        var aboveDelta = 0
+        var heightChanged = false
+
+        if (!activeRange.isEmpty()) {
+            for (idx in activeRange) {
+                val block = blocks[idx]
+                val slotKey = if (seenSlots.add(block.stableKey)) block.stableKey else "${block.stableKey}#$idx"
+                val measurables = subcompose(slotKey) { itemContent(idx, block) }
+                val placeables = ArrayList<Placeable>(measurables.size)
+                var measuredHeight = 0
+                for (m in measurables) {
+                    val p = m.measure(childConstraints)
+                    placeables.add(p)
+                    measuredHeight += p.height
+                    if (p.width > maxChildWidth) maxChildWidth = p.width
+                }
+                placed.add(idx to placeables)
+
+                val oldHeight = heights[idx]
+                val oldBottom = tops[idx] + oldHeight
+                if (measuredHeight != oldHeight) {
+                    heights[idx] = measuredHeight
+                    heightChanged = true
+                    if (!isLookingAhead && localTop > 0f && oldBottom <= localTop) {
+                        aboveDelta += measuredHeight - oldHeight
+                    }
+                }
+                if (!isLookingAhead) {
+                    registry.measured[block.stableKey] = MeasuredBlockHeight(block.signature, measuredHeight)
+                }
+            }
+        }
+
+        var totalHeight = cursorY
+        if (heightChanged) {
+            cursorY = 0
+            for (i in 0 until count) {
+                tops[i] = cursorY
+                cursorY += heights[i] + if (i < count - 1) gapPx else 0
+            }
+            totalHeight = cursorY
+        }
+
+        if (!isLookingAhead && aboveDelta != 0 && onAboveViewportHeightDelta != null) {
+            val deltaToApply = aboveDelta
+            coroutineScope.launch(Dispatchers.Main.immediate) {
+                onAboveViewportHeightDelta(deltaToApply)
+            }
+        }
+
+        val resolvedWidth = if (placed.isNotEmpty()) {
+            if (!isLookingAhead) registry.lastLayoutWidth = maxChildWidth
+            maxChildWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+        } else {
+            registry.lastLayoutWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+        }
+        val resolvedHeight = totalHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
+
+        layout(resolvedWidth, resolvedHeight) {
+            for ((idx, placeables) in placed) {
+                var y = tops[idx]
+                for (p in placeables) {
+                    p.placeRelative(0, y)
+                    y += p.height
+                }
+            }
+        }
+    }
+}

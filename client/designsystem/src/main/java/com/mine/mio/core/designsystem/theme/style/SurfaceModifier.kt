@@ -95,7 +95,7 @@ fun Modifier.surface(
 }
 
 // The outline extends past open edges, leaving only the sides and any exterior rounded end.
-private fun Modifier.segmentStroke(
+internal fun Modifier.segmentStroke(
     stroke: SurfaceStroke,
     shape: Shape,
     openTop: Boolean,
