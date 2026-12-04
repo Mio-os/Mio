@@ -9,7 +9,8 @@ import com.mine.mio.core.contentui.render.MarkdownDocumentOwners
  */
 object ContentUiNodeCaches {
     fun clearOnNodeSwitch() {
-        MarkdownDocumentOwners.clearForTest()
+        MarkdownDocumentOwners.clear()
         PreparedCodeOwners.clear()
+        clearLoadedCodes()
     }
 }

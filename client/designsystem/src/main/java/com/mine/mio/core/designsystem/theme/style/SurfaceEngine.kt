@@ -156,8 +156,7 @@ fun solidStyle(slot: SchemeColorSlot, alpha: Float = 1f): SurfaceStyle =
 // M3 宿主 adapter：槽位纯色 → Color 值（Scaffold containerColor / 渐隐 Brush 等
 // 需要「色值」而非 Modifier 的场合）
 @Composable
-fun solidColor(slot: SchemeColorSlot): Color =
-    (solidStyle(slot).fill as? SurfaceFill.Solid)?.color ?: Color.Transparent
+fun solidColor(slot: SchemeColorSlot): Color = resolveColorSpec(ColorSpec.Scheme(slot))
 
 // 默认引擎 = 质感档（@Preview / 未注入页面保持噪点颗粒 + 描边观感）
 private val DefaultEngine = SurfaceEngine(mode = SurfaceStyleMode.Texture)

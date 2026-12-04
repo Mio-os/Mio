@@ -16,6 +16,7 @@ import java.util.regex.Pattern
 internal object LineHighlightEngine {
 
     private const val MaxSubDepth = 3
+    private const val MaxDynamicPatterns = 256
     private val dynamicPatternCache = ConcurrentHashMap<String, Pattern>()
 
     fun tokenizeLine(
@@ -47,6 +48,7 @@ internal object LineHighlightEngine {
                     continue@scan
                 }
                 val closePattern = if (state.dynamicCloseRegex.isNotEmpty()) {
+                    if (dynamicPatternCache.size >= MaxDynamicPatterns) dynamicPatternCache.clear()
                     dynamicPatternCache.computeIfAbsent(state.dynamicCloseRegex) { Pattern.compile(it) }
                 } else {
                     activeSpan.closePattern

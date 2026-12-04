@@ -87,6 +87,7 @@ class MarkdownArtifact(
         stableBlocks = outBlocks
         blockCodePrefixCounts = codeCounts
         codeSources = outCodes
+        preparation.releasePrevious()
     }
 }
 

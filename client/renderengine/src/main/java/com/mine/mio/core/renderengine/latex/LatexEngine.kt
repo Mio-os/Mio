@@ -91,6 +91,15 @@ private object BlockLatexBitmapCache {
         task.start()
         return task.await()
     }
+
+    fun trimToFraction(fraction: Float) = store.trimToFraction(fraction)
+    fun clear() = store.clear()
+}
+
+// 块级公式位图缓存的内存压力收口入口（由 ContentRenderMemoryGate 统一调度）。
+object LatexRenderMemoryGate {
+    fun trimToFraction(fraction: Float) = BlockLatexBitmapCache.trimToFraction(fraction)
+    fun clear() = BlockLatexBitmapCache.clear()
 }
 
 // 栅格化配置：1:1 屏幕像素、PNG、透明背景。

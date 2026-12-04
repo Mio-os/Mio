@@ -124,52 +124,18 @@ class HtmlStyleTest {
         assertTrue(adjusted.blue > adjusted.red)
     }
 
-    // hasVisuals / blockSpanStyle
-
-    @Test
-    fun `hasVisuals 视觉属性判据 对齐不算`() {
-        assertTrue(parseInlineStyle("color:red").hasVisuals())
-        assertTrue(parseInlineStyle("font-weight:bold").hasVisuals())
-        assertTrue(parseInlineStyle("font-size:1.2em").hasVisuals())
-        assertFalse(parseInlineStyle("text-align:center").hasVisuals())
-        assertFalse(parseInlineStyle("position:absolute").hasVisuals())
-        assertFalse(parseInlineStyle("").hasVisuals())
-    }
-
-    @Test
-    fun `块级 style 属性转 SpanStyle 无样式或仅对齐返回 null`() {
-        val div = Jsoup.parseBodyFragment("""<div style="color:#ff0000;text-align:center">x</div>""").selectFirst("div")!!
-        assertEquals(Color.Red, div.blockSpanStyle(backgroundLuminance = 1f)!!.color)
-        // 无 style → null
-        val plain = Jsoup.parseBodyFragment("<div>x</div>").selectFirst("div")!!
-        assertNull(plain.blockSpanStyle(backgroundLuminance = 1f))
-        // 仅对齐 → null（跳过空包装，对齐由 HtmlBlockContainer/center 分支另走通道）
-        val aligned = Jsoup.parseBodyFragment("""<div style="text-align:center">x</div>""").selectFirst("div")!!
-        assertNull(aligned.blockSpanStyle(backgroundLuminance = 1f))
-    }
-
-    @Test
-    fun `块级 text-align 提取 居中右对齐与缺省`() {
-        // 用户实测片段「text-align 的居中段落/居中标题」：p/h3/div 家族共用的对齐通道
-        val center = Jsoup.parseBodyFragment("""<p style="text-align:center; color:#6B7280;">x</p>""").selectFirst("p")!!
-        assertEquals(TextAlign.Center, center.styleTextAlign())
-        val right = Jsoup.parseBodyFragment("""<div style="color:red; text-align:right">x</div>""").selectFirst("div")!!
-        assertEquals(TextAlign.End, right.styleTextAlign())
-        val none = Jsoup.parseBodyFragment("<div>x</div>").selectFirst("div")!!
-        assertNull(none.styleTextAlign())
-    }
-
-    // toSpanStyle
+    // InlineStyleSpec.toComposeSpanStyle（AST-first 生产样式通道）
 
     @Test
     fun `SpanStyle 映射 亮底红字粗斜下划线`() {
-        val span = HtmlInlineStyle(
-            color = Color.Red,
-            bold = true,
-            italic = true,
+        val scheme = androidx.compose.material3.lightColorScheme()
+        val span = com.mine.mio.core.contentui.document.InlineStyleSpec(
+            colorArgb = 0xFFFF0000L,
+            fontWeightBold = true,
+            fontStyleItalic = true,
             underline = true,
             fontSizeEm = 1.2f,
-        ).toSpanStyle(backgroundLuminance = 1f)
+        ).toComposeSpanStyle(scheme, backgroundLuminance = 1f)
         assertEquals(Color.Red, span.color)
         assertEquals(FontWeight.Bold, span.fontWeight)
         assertEquals(FontStyle.Italic, span.fontStyle)
@@ -179,7 +145,8 @@ class HtmlStyleTest {
 
     @Test
     fun `SpanStyle 空样式不覆盖继承 全 Unspecified`() {
-        val span = HtmlInlineStyle().toSpanStyle(backgroundLuminance = 1f)
+        val span = com.mine.mio.core.contentui.document.InlineStyleSpec()
+            .toComposeSpanStyle(androidx.compose.material3.lightColorScheme(), backgroundLuminance = 1f)
         assertEquals(Color.Unspecified, span.color)
         assertNull(span.fontWeight)
         assertNull(span.fontStyle)
@@ -188,29 +155,31 @@ class HtmlStyleTest {
 
     @Test
     fun `SpanStyle 双装饰线叠加`() {
-        val span = HtmlInlineStyle(underline = true, lineThrough = true).toSpanStyle(backgroundLuminance = 1f)
+        val span = com.mine.mio.core.contentui.document.InlineStyleSpec(underline = true, lineThrough = true)
+            .toComposeSpanStyle(androidx.compose.material3.lightColorScheme(), backgroundLuminance = 1f)
         assertEquals(TextDecoration.Underline + TextDecoration.LineThrough, span.textDecoration)
     }
 
     @Test
     fun `自带背景参与对比度 红底白字不被亮色主题压暗`() {
-        // 用户实测片段「红底白字标签」：<span style="color:#fff; background-color:#EF4444">
-        // 历史缺陷：白字按主题亮底算对比度被压暗发灰；现按自身红底算 → 纯白保留
-        val badge = HtmlInlineStyle(
-            color = Color.White,
-            backgroundColor = Color(0xffef4444),
-        ).toSpanStyle(backgroundLuminance = 1f)
+        val badge = com.mine.mio.core.contentui.document.InlineStyleSpec(
+            colorArgb = 0xFFFFFFFFL,
+            backgroundArgb = 0xFFEF4444L,
+        ).toComposeSpanStyle(androidx.compose.material3.lightColorScheme(), backgroundLuminance = 1f)
         assertEquals(Color.White, badge.color)
         assertEquals(Color(0xffef4444), badge.background)
     }
 
     @Test
     fun `只给背景的荧光笔 浅底自动黑字 深底自动白字`() {
-        // 用户实测片段「黄色荧光笔」：<span style="background:#FDE68A"> 未给字色——
-        // 暗色主题若继承白字会糊在浅黄底上，现按背景明暗自动配字色，与主题底色无关
-        val light = HtmlInlineStyle(backgroundColor = Color(0xfffde68a)).toSpanStyle(backgroundLuminance = 0.005f)
+        val scheme = androidx.compose.material3.lightColorScheme()
+        val light = com.mine.mio.core.contentui.document.InlineStyleSpec(
+            backgroundArgb = 0xFFFDE68AL,
+        ).toComposeSpanStyle(scheme, backgroundLuminance = 0.005f)
         assertEquals(Color.Black, light.color)
-        val dark = HtmlInlineStyle(backgroundColor = Color(0xff1f2937)).toSpanStyle(backgroundLuminance = 1f)
+        val dark = com.mine.mio.core.contentui.document.InlineStyleSpec(
+            backgroundArgb = 0xFF1F2937L,
+        ).toComposeSpanStyle(scheme, backgroundLuminance = 1f)
         assertEquals(Color.White, dark.color)
     }
 }

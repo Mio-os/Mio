@@ -60,7 +60,6 @@ import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Mcp
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Mcp_Outline
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Knowledge
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_WorkEnv
-import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Flow
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Memory
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Skill
 import com.mine.mio.core.designsystem.icon.imagevector.Ic_Settings_Netcapture
@@ -161,7 +160,6 @@ object AppIcons {
     val Settings_Mcp_Outline: ImageVector get() = Ic_Settings_Mcp_Outline
     val Settings_Knowledge: ImageVector get() = Ic_Settings_Knowledge
     val Settings_WorkEnv: ImageVector get() = Ic_Settings_WorkEnv
-    val Settings_Flow: ImageVector get() = Ic_Settings_Flow
     val Settings_Memory: ImageVector get() = Ic_Settings_Memory
     val Settings_Skill: ImageVector get() = Ic_Settings_Skill
     val Settings_Voice: ImageVector get() = Ic_Settings_Voice

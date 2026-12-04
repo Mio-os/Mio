@@ -32,4 +32,6 @@ internal object CodeLineIndexes {
     private val preparation = SharedPreparation(cache)
     fun get(code: String) = cache.get(code)
     suspend fun prepare(code: String) = preparation.get(code) { CodeLineIndex(code) }
+    fun trimToFraction(fraction: Float) = cache.trimToFraction(fraction)
+    fun clear() = cache.clear()
 }

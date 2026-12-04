@@ -21,7 +21,6 @@ internal class TableGeometry(
     val widths: IntArray,
     val columnLefts: IntArray,
     val tops: IntArray,
-    val naturalWidths: IntArray,
     val naturalMeasures: Array<CellMeasure>,
     val cellHeights: IntArray,
     val layouts: List<TextLayoutResult>,
@@ -191,9 +190,10 @@ internal object TablePreparation {
             val sameLayout = previous != null && previous.layoutKey.copy(viewport = 0) == layoutKey.copy(viewport = 0)
             fun unchanged(index: Int) = sameLayout && previous.cells.getOrNull(index) === cells[index]
 
+            val cellMeasureLayoutKey = layoutKey.copy(viewport = 0)
             fun measure(index: Int, width: Int, align: TextAlign): CellMeasure {
                 val cell = cells[index]
-                val key = CellMeasureKey(cell.key, width, align, layoutKey)
+                val key = CellMeasureKey(cell.key, width, align, cellMeasureLayoutKey)
                 sizes.get(key)?.let { return it }
                 val text = cell.styled
                 val baseStyle = if (cell.paragraph.hasInlineMath) {
@@ -221,10 +221,8 @@ internal object TablePreparation {
 
             val columns = model.columnCount
             val widths = IntArray(columns) { environment.minCellWidth }
-            val naturalWidths = IntArray(cells.size)
             val naturalMeasures = Array(cells.size) { index ->
                 val measured = if (unchanged(index)) previous!!.naturalMeasures[index] else measure(index, Constraints.Infinity, TextAlign.Unspecified)
-                naturalWidths[index] = measured.width
                 val column = index % columns
                 widths[column] = maxOf(
                     widths[column],
@@ -266,7 +264,6 @@ internal object TablePreparation {
                 widths = widths,
                 columnLefts = columnLefts,
                 tops = tops,
-                naturalWidths = naturalWidths,
                 naturalMeasures = naturalMeasures,
                 cellHeights = heights,
                 layouts = layouts,

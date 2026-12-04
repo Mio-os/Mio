@@ -129,6 +129,9 @@ internal class StableTextLayout private constructor(
         private val settledCache = WeightedLruCache<StableLayoutCacheKey, StableTextLayout>(64, 4L * 1024 * 1024) { key, layout ->
             key.text.length * 2L + (layout.sealed.size + 1) * 160L
         }
+
+        internal fun trimToFraction(fraction: Float) = settledCache.trimToFraction(fraction)
+        internal fun clearCache() = settledCache.clear()
     }
 }
 
