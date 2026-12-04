@@ -30,11 +30,13 @@ internal fun preprocessMarkdownForAst(
     completionMode: CompletionMode,
     formulaIndexOffset: Int = 0,
 ): PreprocessedMarkdown {
-    val held = if (completionMode == CompletionMode.STREAMING_REPAIR) holdTrailingHalfTag(s1) else s1
+    val (normalized, normMap) = normalizeLineEndingsWithMap(s1)
+    val held = if (completionMode == CompletionMode.STREAMING_REPAIR) holdTrailingHalfTag(normalized) else normalized
     val protected = protectFenceLines(held)
-    // 记录 S1→protected 的变化（半标签暂扣或围栏插空行）
-    val baseEdits = buildBaseEdits(s1, held, protected)
-    val baseMap = PiecewiseIntervalMap(baseEdits, s1.length, protected.length)
+    // 记录 normalized→protected 的变化（半标签暂扣或围栏插空行），并与 CRLF 规范化映射复合
+    val baseEdits = buildBaseEdits(normalized, held, protected)
+    val rawBaseMap = PiecewiseIntervalMap(baseEdits, normalized.length, protected.length)
+    val baseMap = if (normMap.edits.isEmpty()) rawBaseMap else PiecewiseIntervalMap.compose(normMap, rawBaseMap)
     val (tableFixed, tableEdits) = repairTableSeparators(protected)
     val preMathMap = if (tableEdits.isEmpty()) baseMap else {
         PiecewiseIntervalMap.compose(baseMap, PiecewiseIntervalMap(tableEdits, protected.length, tableFixed.length))
@@ -58,6 +60,32 @@ internal fun preprocessMarkdownForAst(
         s1ToS2 = PiecewiseIntervalMap.compose(preMathMap, mathMap),
         formulaS1Ends = formulaS1Ends,
     )
+}
+
+private fun normalizeLineEndingsWithMap(s1: String): Pair<String, PiecewiseIntervalMap> {
+    if (s1.indexOf('\r') < 0) return s1 to PiecewiseIntervalMap.identity(s1.length)
+    val out = StringBuilder(s1.length)
+    val edits = ArrayList<IntervalEdit>()
+    var i = 0
+    val len = s1.length
+    while (i < len) {
+        val c = s1[i]
+        if (c == '\r') {
+            if (i + 1 < len && s1[i + 1] == '\n') {
+                val outPos = out.length
+                edits += IntervalEdit(SourceSpan(i, i + 1), SourceSpan(outPos, outPos), SpanRelation.REPLACED)
+                out.append('\n')
+                i += 2
+            } else {
+                out.append('\n')
+                i++
+            }
+        } else {
+            out.append(c)
+            i++
+        }
+    }
+    return out.toString() to PiecewiseIntervalMap(edits, len, out.length)
 }
 
 private fun buildBaseEdits(s1: String, held: String, protected: String): List<IntervalEdit> {

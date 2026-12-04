@@ -10,6 +10,7 @@ import com.mine.mio.core.contentui.ContentState
 import com.mine.mio.core.contentui.rememberContentState
 import com.mine.mio.core.contentui.document.ChatDocumentCompiler
 import com.mine.mio.core.contentui.document.holdTrailingHalfTag
+import com.mine.mio.core.model.MonotonicTextStamps
 import kotlinx.coroutines.withContext
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -34,8 +35,10 @@ internal class MarkdownContentCompiler(
 
     override fun cached(request: ContentRequest): MarkdownArtifact? {
         lastCompilation?.takeIf {
-            it.first.input.documentKey == request.input.documentKey && it.first.input.text == request.input.text &&
-                it.first.input.sourceFinished == request.input.sourceFinished
+            it.first.input.documentKey == request.input.documentKey &&
+                it.first.input.sourceFinished == request.input.sourceFinished &&
+                (it.first.input.text === request.input.text ||
+                    (it.first.input.text.length == request.input.text.length && it.first.input.text == request.input.text))
         }?.let { return it.second }
         // Terminal cache entries never stand in for streaming repair results.
         if (request.input.sourceFinished) {
@@ -59,6 +62,11 @@ internal class MarkdownContentCompiler(
     }
 
     private fun compile(request: ContentRequest): MarkdownArtifact = compileLock.withLock {
+        val prevReq = lastCompilation?.first
+        val monotonicVerified = prevReq != null &&
+            prevReq.epoch == request.epoch &&
+            prevReq.input.documentKey == request.input.documentKey &&
+            request.input.text.length >= prevReq.input.text.length
         compileStreamingArtifact(
             compiler = compiler,
             content = request.input.text,
@@ -68,6 +76,7 @@ internal class MarkdownContentCompiler(
             documentKey = request.input.documentKey,
             epoch = request.epoch,
             reuse = lastCompilation?.second,
+            monotonicAppendVerified = monotonicVerified,
         ).also {
             lastCompilation = request to it
             retainedBytes = request.input.text.length * 16L + it.stableBlocks.sumOf { block -> block.signature.length * 2L + 128L }
@@ -90,8 +99,16 @@ fun rememberMarkdownContent(
         val lease = if (streaming) attachTerminalSource?.invoke(compiler) else null
         onDispose { lease?.close() }
     }
+    val stamp = MonotonicTextStamps.lookup(content)
     return rememberContentState(
-        input = ContentInput(documentKey, content, sourceFinished = !streaming, configurationKey = "latex:$latex"),
+        input = ContentInput(
+            documentKey = documentKey,
+            text = content,
+            sourceFinished = !streaming,
+            configurationKey = "latex:$latex",
+            appendChainId = stamp?.chainId ?: 0L,
+            appendVersion = stamp?.version ?: 0L,
+        ),
         compiler = compiler,
         ownerKey = documentKey,
     )

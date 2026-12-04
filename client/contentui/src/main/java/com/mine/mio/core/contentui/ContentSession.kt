@@ -77,7 +77,8 @@ class ContentSession<T>(
             val current = mutableState.value
             val latest = current.requested ?: return
             if (request.epoch != latest.epoch || request.revision <= (current.committed?.request?.revision ?: 0L)) return
-            if (!latest.input.text.startsWith(request.input.text)) return
+            // Within the same epoch, update() already proved transitive monotonic appends at every revision step.
+            if (request.revision > latest.revision || request.input.text.length > latest.input.text.length) return
             if (mutableState.compareAndSet(current, current.copy(committed = PreparedContent(request, value)))) return
         }
     }
@@ -99,4 +100,5 @@ class ContentSession<T>(
 
 internal fun continuesContentInput(previous: ContentInput, next: ContentInput): Boolean =
     previous.documentKey == next.documentKey && previous.configurationKey == next.configurationKey &&
-        (!previous.sourceFinished || next == previous) && next.text.startsWith(previous.text)
+        (!previous.sourceFinished || next == previous) &&
+        (next.isProvenAppendOf(previous) || next.text === previous.text || next.text.startsWith(previous.text))

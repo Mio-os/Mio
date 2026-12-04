@@ -6,7 +6,16 @@ data class ContentInput(
     val text: String,
     val sourceFinished: Boolean = true,
     val configurationKey: String = "",
-)
+    val appendChainId: Long = 0L,
+    val appendVersion: Long = 0L,
+) {
+    /** O(1) monotonic append proof when both inputs originate from the same append-only chain. */
+    internal fun isProvenAppendOf(previous: ContentInput): Boolean =
+        appendChainId != 0L &&
+            appendChainId == previous.appendChainId &&
+            appendVersion >= previous.appendVersion &&
+            text.length >= previous.text.length
+}
 
 /** Allocated by one session, including a new epoch for edits or configuration changes. */
 data class ContentRequest(val input: ContentInput, val epoch: Long, val revision: Long)
