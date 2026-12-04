@@ -82,9 +82,6 @@ fun MessageBubble(
     onListen: ((String) -> Unit)? = null,
     readOnly: Boolean = false,
 ) {
-    val slice = LocalReadBodySlice.current?.section
-    val showStart = slice == null || slice == ReadSlice.Head
-    val showEnd = slice == null || slice == ReadSlice.Tail
     val isUser = message.role == ChatRole.User
     val blockEntry = rememberStreamEntryScope()
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
@@ -143,7 +140,7 @@ fun MessageBubble(
         ) {
         // 头部行：助手侧始终显示（二选一发头像内容）；用户侧随「显示用户头像」开关（关则整行不显示，也不留间距）
             val showHeader = if (isUser) config.userAvatar else true
-            if (showHeader && showStart) {
+            if (showHeader) {
                 // modelId 传本条的模型（落库字段）：切模型不改写历史气泡的头像/名称
                 Column(
                     horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
@@ -182,8 +179,7 @@ fun MessageBubble(
                         MessageBubbleContent(
                             message = message,
                             displayedParts = renderParts,
-                            enabled = !streaming && !activeStreaming &&
-                                (slice == null || slice == ReadSlice.Part || slice == ReadSlice.Body),
+                            enabled = !streaming && !activeStreaming,
                             readOnly = readOnly,
                             config = config,
                             ttsPhase = listenPhase,
@@ -209,13 +205,13 @@ fun MessageBubble(
                     val deliverables = remember(renderParts) {
                         renderParts.filterIsInstance<ChatMessagePart.Deliverable>()
                     }
-                    if (showEnd && deliverables.isNotEmpty()) {
+                    if (deliverables.isNotEmpty()) {
                         Box(Modifier.streamBlockEntry(blockEntry)) { DisableSelection { DeliverableBar(deliverables) } }
                     }
                 }
                 // 快捷栏（交付栏之下、统计栏之上；竖序恒定——流式与排空期隐藏，后端结束且缓冲排空后平滑长出）
                 AnimatedVisibility(
-                    visible = showEnd && !activeStreaming && !readOnly,
+                    visible = !activeStreaming && !readOnly,
                     enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
                         fadeIn(tween(ChromeEnterMillis)),
                     exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
@@ -234,7 +230,7 @@ fun MessageBubble(
                     }
                 }
                 // 统计栏（最底；竖序恒定）：流式期实时跳动，统计没到/无统计不占位——首现原地长出，重入不重播
-                if (showEnd && config.tokenStats) {
+                if (config.tokenStats) {
                     val hasStats = message.usage != null || message.stats != null
                     val statsVisibility = remember { MutableTransitionState(hasStats) }
                     statsVisibility.targetState = hasStats

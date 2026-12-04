@@ -16,7 +16,6 @@ import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.parts.LocalMessagePhase
 import com.mine.mio.feature.chat.message.parts.MessagePhase
 import com.mine.mio.feature.chat.message.parts.resolveMessagePhase
-import com.mine.mio.feature.chat.message.parts.richtext.BodyLoadMoreRow
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
 import com.mine.mio.core.model.MessageSource
@@ -52,8 +51,8 @@ internal fun LazyListScope.messageItems(
     readOnly: Boolean = false,
     newerCount: Int = 0,
     rows: List<MessageReadRow>,
-    pages: RestoredBodyPages? = null,
-    pageScope: CoroutineScope,
+    restoredAnchorId: String? = null,
+    restoredBlock: SavedBodyBlock? = null,
 ) {
     // 头像涌动：仅命中「正在流式/交接中的末尾助手消息」（流式回复经 withLive 叠加恒在数据链尾）
     val lastMessageId = messages.lastOrNull()?.id
@@ -62,35 +61,23 @@ internal fun LazyListScope.messageItems(
         key = { _, row -> row.key(messages) },
         contentType = { _, row ->
             val message = messages[row.index]
-            row.slice?.section ?: if (message.role == ChatRole.User && message.source != MessageSource.USER) "trigger" else "message"
+            if (message.role == ChatRole.User && message.source != MessageSource.USER) "trigger" else "message"
         },
     ) { rowIndex, row ->
         val index = row.index
         val message = messages[index]
         // 取证（随全局 ProbeGate）：条目首次进屏组合时刻（冷组合成本归属判据）
         if (ProbeGate.ON) remember(row.key(messages)) {
-            val slice = row.slice
-            ChatScrollProbe.ev("item首组合") { "idx=$index id=${message.id.takeLast(6)} part=${slice?.part} type=${slice?.section} range=${slice?.range}" }
+            ChatScrollProbe.ev("item首组合") { "idx=$index id=${message.id.takeLast(6)}" }
             true
         }
         val isLast = rowIndex == rows.lastIndex
         val topStage = LocalTopStageAnchor.current
-        val section = row.slice?.section
-        val gap = if (section == null || section == ReadSlice.Tail) Dimens.spacingM else 0.dp
-        val spacing = if (isLast || gap == 0.dp) Modifier else Modifier.padding(bottom = gap)
+        val spacing = if (isLast) Modifier else Modifier.padding(bottom = Dimens.spacingM)
         val rowModifier = if (isLast && config.pinUserMessage) {
             spacing.topStageMinHeight(topStage, message.id)
         } else {
             spacing
-        }
-        if (row.history == null && pages != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
-            val earlier = section == ReadSlice.LoadBefore
-            BodyLoadMoreRow(
-                if (earlier) pages.remainingBefore else pages.remainingAfter,
-                autoPrefetch = !pages.loading, earlier = earlier,
-                messageId = message.id,
-            ) { pages.request(pageScope, earlier) }
-            return@itemsIndexed
         }
         // 事件驱动唤醒（role=User 但 source≠user：定时/目标续跑/子代理回报/后台作业/外部调用）：
         // 渲染触发卡（DSH turn-trigger）——不走气泡 chrome（无操作/统计/朗读行），下方回复照常气泡
@@ -120,12 +107,11 @@ internal fun LazyListScope.messageItems(
             val prepared = LocalPreparedMarkdownWindow.current[message.id]?.takeIf { it.message.parts == message.parts }
             val phase = resolveMessagePhase(message, isLast, generating)
             CompositionLocalProvider(
-                LocalReadBodySlice provides row.slice,
-                LocalHistoryBodyPages provides row.history,
+                LocalRestoredReadBlock provides restoredBlock.takeIf { message.id == restoredAnchorId },
                 LocalPreparedMarkdown provides prepared,
                 LocalMessagePhase provides phase,
                 LocalStreamTailKey provides message.id.takeIf {
-                    phase.isActive && isLast && section == null && message.role == ChatRole.Assistant
+                    phase.isActive && isLast && message.role == ChatRole.Assistant
                 },
             ) {
                 MessageBubble(

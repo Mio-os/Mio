@@ -22,8 +22,8 @@ const val LiveTextCatchUpMs = 100L
 const val DrainTextCatchUpMs = 70L
 const val MaxLiveTextCharsPerFrame = 160
 // 大文本保护阈值：超过此长度禁止在主线程每 VSYNC 帧做全串 text.substring(0, count) 拷贝，
-// 由上游增量中转站 AdaptiveDeltaDepot 负责平滑发货。
-private const val MaxTypewriterFullCopyChars = 4_096
+// 由上游增量中转站 AdaptiveDeltaDepot 负责平滑发货（≤16KB 仍走本地平滑揭示，兼容短/中段突发与回屏追赶）。
+private const val MaxTypewriterFullCopyChars = 16_384
 
 // 当前正文是否仍在本地打字机排空中（shown.length < text.length）：
 // 供下游 Markdown 编译（保持 sourceFinished=false 防 epoch 颠簸）与气泡级 Drain 追踪共用。

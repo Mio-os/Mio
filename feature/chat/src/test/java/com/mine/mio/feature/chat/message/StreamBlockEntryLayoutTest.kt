@@ -184,7 +184,7 @@ class StreamBlockEntryLayoutTest {
                         messageItems(
                             messages, emptyMap(), generating = generating, config = config, skin = null, macroEvaluator = null,
                             onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
-                            awaiting = awaiting, awaitingNode = "WAIT_MARKER", rows = rows, pageScope = scope,
+                            awaiting = awaiting, awaitingNode = "WAIT_MARKER", rows = rows,
                         )
                     }
                     Spacer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(80.dp)

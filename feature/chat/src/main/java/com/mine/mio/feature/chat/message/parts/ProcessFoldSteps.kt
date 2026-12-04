@@ -34,7 +34,6 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.ListTouchFlag
 import com.mine.mio.feature.chat.message.LocalContentDocumentKey
-import com.mine.mio.feature.chat.message.LocalReadBodySlice
 import com.mine.mio.feature.chat.message.LocalThinkingSkin
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
@@ -125,7 +124,6 @@ private fun FoldThinkRow(
             CompositionLocalProvider(
                 LocalContentDocumentKey provides thinkDocKey,
                 LocalBodyStreaming provides loading,
-                LocalReadBodySlice provides null,
                 LocalPreparedMarkdown provides null,
             ) {
                 ReasoningContent(

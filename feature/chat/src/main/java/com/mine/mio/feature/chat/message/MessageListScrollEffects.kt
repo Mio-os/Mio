@@ -140,12 +140,10 @@ internal fun MessageListScrollEffects(
     if (home != null) DisposableEffect(home, listState, sid) {
         val reader: (String) -> DepartureRead? = { session ->
             if (session != sid) null else capture()?.let { read ->
-                val row = latestRows.getOrNull(listState.firstVisibleItemIndex)
                 val restored = latestRestored
                 val position = when {
-                    row?.slice == null -> read.copy(block = null)
                     read.block != null -> read
-                    row.slice.restore != null && restored?.anchorId == read.anchorId && restored.block != null -> restored
+                    restored?.anchorId == read.anchorId && restored.block != null -> restored
                     else -> read
                 }
                 val key = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listState.firstVisibleItemIndex }?.key

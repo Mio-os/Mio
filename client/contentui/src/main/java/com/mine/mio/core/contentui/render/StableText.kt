@@ -1,5 +1,6 @@
 package com.mine.mio.core.contentui.render
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.InlineTextContent
@@ -43,20 +44,36 @@ internal fun StableText(
     overflow: TextOverflow = TextOverflow.Visible,
     cacheable: Boolean = LocalCacheableContent.current,
 ) {
-    // 仅真正超过 Lookahead（2,048 字）的超长单段才切入分段冻结路径并单调锁定；
-    // 常规短段落与列表项（无论是否处于流式态）一律走轻量 ShortTextContent，
-    // 彻底避免流式期间为几百个短块各建 BoxWithConstraints（SubcomposeLayout）、TextMeasurer 与独立硬件层。
-    val segmented = remember { mutableStateOf(text.length > StableTextLayout.Lookahead) }
-    if (!segmented.value && text.length > StableTextLayout.Lookahead) {
+    // 冻结短块（cacheable && <= 2,048 字，占 99.9%+ 历史与已闭合块）直走轻量 ShortTextContent；
+    // 仅当前唯一活动尾块（!cacheable）或已跨过 2,048 字的超长单段单调锁在分段冻结路径，
+    // 绝不在流式增长中途跨 2048 阈值切分支，杜绝 BoxWithConstraints 子组合切换引发的单帧跳高与字符回退。
+    val segmented = remember { mutableStateOf(!cacheable || text.length > StableTextLayout.Lookahead) }
+    if (!segmented.value && (!cacheable || text.length > StableTextLayout.Lookahead)) {
         segmented.value = true
     }
-    if (!segmented.value) {
-        ShortTextContent(text, style, modifier, textAlign, overflow, inlineContent, fonts, cacheable)
-        return
+    // 保持外层 modifier（含 animateContentSize / 坐标回执）跨轻重切换不卸载，避免超过 2048 字切换时弹簧复位跳高。
+    Box(modifier) {
+        if (!segmented.value) {
+            ShortTextContent(text, style, Modifier, textAlign, overflow, inlineContent, fonts, cacheable)
+        } else {
+            SegmentedStableText(text, style, textAlign, overflow, inlineContent, fonts, cacheable)
+        }
     }
+}
+
+@Composable
+private fun SegmentedStableText(
+    text: AnnotatedString,
+    style: TextStyle,
+    textAlign: TextAlign?,
+    overflow: TextOverflow,
+    inlineContent: Map<String, InlineTextContent>,
+    fonts: CustomTextFonts,
+    cacheable: Boolean,
+) {
     val measurer = rememberTextMeasurer(cacheSize = 16)
     val placeholderSizes = remember(inlineContent) { inlineContent.mapValues { it.value.placeholder } }
-    BoxWithConstraints(modifier) {
+    BoxWithConstraints {
         val width = constraints.maxWidth
         val slot = remember(style, width, measurer, fonts, textAlign, placeholderSizes) { TextLayoutSlot() }
         val model = remember(text, slot, inlineContent, cacheable) {

@@ -25,18 +25,13 @@ import com.mine.mio.core.designsystem.theme.style.ViewportClampedGlassSurface
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.InlineNonBodyContent
-import com.mine.mio.feature.chat.message.LocalReadBodySlice
 import com.mine.mio.feature.chat.message.LocalReadPart
-import com.mine.mio.feature.chat.message.LocalHistoryBodyPages
 import com.mine.mio.feature.chat.message.ReadPart
-import com.mine.mio.feature.chat.message.ReadSlice
 import com.mine.mio.feature.chat.message.trackReadBlock
 import com.mine.mio.feature.chat.message.UserBodyBubble
 import com.mine.mio.feature.chat.message.ReadTailText
 import com.mine.mio.feature.chat.message.streamBlockEntry
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
-import com.mine.mio.feature.chat.message.parts.richtext.BodyLoadMoreRow
-import com.mine.mio.feature.chat.message.parts.richtext.MarkdownBlockGap
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
 import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.contentui.render.respectMessageSurface
@@ -89,24 +84,10 @@ internal fun BubbleParts(
         }
         return
     }
-    val slice = LocalReadBodySlice.current
-    val section = slice?.section
-    val history = LocalHistoryBodyPages.current
-    val visibleBlocks = remember(blocks, slice, prepared) {
-        when (slice?.section) {
-            null -> blocks.filter { it.isVisibleAssistantBlock() }
-            ReadSlice.Body, ReadSlice.Part -> {
-                val block = prepared?.blocksByPart?.get(slice.part) ?: blocks.firstOrNull { it.readPartIndex == slice.part }
-                listOfNotNull(block?.takeIf { it.isVisibleAssistantBlock() })
-            }
-            else -> emptyList()
-        }
-    }
+    val visibleBlocks = remember(blocks) { blocks.filter { it.isVisibleAssistantBlock() } }
     val haze = config.hazeState
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.AssistantBubble, haze).respectMessageSurface()
-    val top = if (section == null || section == ReadSlice.Head) 16.dp else 0.dp
-    val bottom = if (section == null || section == ReadSlice.Tail) 16.dp else 0.dp
-    val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomEnd = bottom, bottomStart = bottom)
+    val shape = RoundedCornerShape(16.dp)
     // A2UI 消息级宿主（M2.1 修复：住进程级寄存表，**出屏不销毁、回屏原样复**——状态不回炉 + 首帧全高不弹跳）；
     // applicationContext 入宿主（IntentUrlOpener 内部本就自持 app context，宿主常驻不持 Activity 引用）；
     // 收集循环住宿主自己的 scope（M2.7 修复：组合域 LaunchedEffect 会在 activity 销毁时取消收集，
@@ -119,10 +100,9 @@ internal fun BubbleParts(
     } else {
         null
     }
-    val surfaceModifier = if (section == null) modifier else modifier.fillMaxWidth()
     val viewport = LocalContentViewport.current
     val viewportBounds = remember(viewport) { viewport?.let { vp -> { vp.boundsInWindow() } } }
-    // 外层气泡保持连续圆角壳 + 描边，Glass 模式下将内部模糊层视口裁剪为 <= 1.2 屏高（长思考 30,000px 不建巨型模糊层），
+    // 外层气泡保持连续圆角壳 + 描边，Glass 模式下将内部模糊层视口裁剪为 <= 1.2 屏高（长思考/巨型正文零巨层、零拆缝），
     // 同时经 LocalInsideGlassSurface 通知内部嵌套代码块/详情卡免二次模糊。
     ViewportClampedGlassSurface(
         style = style,
@@ -130,31 +110,16 @@ internal fun BubbleParts(
         hazeState = haze,
         contentColor = MaterialTheme.colorScheme.onSurface,
         viewportBounds = viewportBounds,
-        openTop = section != null && section != ReadSlice.Head,
-        openBottom = section != null && section != ReadSlice.Tail,
-        modifier = surfaceModifier,
+        modifier = modifier,
     ) {
         // 垂直内边距在气泡首次生成时一起长出，后续新块不再动已有块的几何。
         Column(Modifier.padding(horizontal = Dimens.spacingM)) {
-            if (section == null || section == ReadSlice.Head) BubbleVerticalInset()
+            BubbleVerticalInset()
             val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
-            if (slice?.partGap == true) Spacer(Modifier.height(BubbleBlockSpacing))
             val docKeys = remember(messageId, renderParts) { contentDocumentKeys(messageId, renderParts) }
             AssistantBlocks(visibleBlocks, config, messageId, a2uiHost, a2uiOrdinals, docKeys)
-            if (history != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
-                Spacer(Modifier.height(MarkdownBlockGap))
-                val earlier = section == ReadSlice.LoadBefore
-                BodyLoadMoreRow(
-                    if (earlier) history.remainingBefore else history.remaining,
-                    autoPrefetch = true, earlier = earlier,
-                    messageId = messageId,
-                    onLoad = if (earlier) history::loadPrevious else history::loadNext,
-                )
-            }
-            if (section == null || section == ReadSlice.Tail) {
-                InlineNonBodyContent { ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing) }
-                BubbleVerticalInset()
-            }
+            InlineNonBodyContent { ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing) }
+            BubbleVerticalInset()
         }
     }
 }

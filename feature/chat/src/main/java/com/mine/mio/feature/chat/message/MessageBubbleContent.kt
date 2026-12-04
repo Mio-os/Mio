@@ -57,8 +57,7 @@ internal fun MessageBubbleContent(
         return
     }
 
-    val slice = LocalReadBodySlice.current
-    val rowKey = slice?.key(message.id) ?: message.id
+    val rowKey = message.id
     val owner by remember(state, rowKey) {
         derivedStateOf { (state.active as? MessageInteraction.Menu)?.takeIf { it.rowKey == rowKey } }
     }

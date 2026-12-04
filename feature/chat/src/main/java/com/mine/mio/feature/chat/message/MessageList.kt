@@ -85,28 +85,15 @@ fun MessageList(
     val departure = LocalDepartureRead.current
     val saved = remember(sid) { if (departure == null) savedScroll?.get(sid) else departure.resolve(messages) }
     val anchorDataIndex = saved?.dataIndexOf(messages)
-    val anchor = anchorDataIndex?.let(messages::get)
-    val restoredPages = rememberRestoredBodyPages(sid, saved?.block, anchor, anchor?.id?.let(prepared::get), config)
-    val restoreBlock = restoredPages?.block
-    val restoredSlices = restoredPages?.slices().orEmpty()
-    val width = LocalConfiguration.current.screenWidthDp
-    val readOffset = if (restoreBlock != null) {
-        if (restoreBlock.width == width && restoreBlock.fontScale == density.fontScale &&
-            restoreBlock.density == density.density
-        ) restoreBlock.offset else 0
-    } else if (anchorDataIndex != null) saved?.offset ?: 0 else 0
+    val restoreBlock = saved?.block
+    val readOffset = if (anchorDataIndex != null) saved.offset else 0
     val positions = remember { BodyReadPositions() }
     // 首挂即锁定初始化模式：restoreCold 只决定初次挂载时是否绕过 SaveableStateHolder 构造新 LazyListState，
     // 绝不能随 LocalNavForeground 离场翻转在线切换 if/else 分支，避免双击进 Home 首帧把在用 listState 换掉导致背景瞬移。
     val mountRestoreCold = remember(sid) { restoreCold }
     val coldTail = mountRestoreCold && newerCount == 0 && anchorDataIndex == null
-    val plannedRows = rememberMessageReadRows(
-        sid, messages, saved?.anchorId, restoredSlices, generating && newerCount == 0,
-        config.latexEnabled, config.markdownEnabled && (prepared.isNotEmpty() || skin?.scripts.isNullOrEmpty()), coldTail,
-    )
-    val readIndex = anchorDataIndex?.let { index ->
-        plannedRows.indexOfFirst { it.index == index && (restoreBlock == null || it.slice?.restore == restoreBlock) }
-    }
+    val plannedRows = remember(messages.size) { List(messages.size) { MessageReadRow(it) } }
+    val readIndex = anchorDataIndex
     val departedRow = remember(departure, plannedRows) {
         departure?.takeIf { it.position.anchorId == saved?.anchorId }?.let { read -> plannedRows.indexOfFirst { it.key(messages) == read.rowKey } }?.takeIf { it >= 0 }
     }
@@ -186,7 +173,7 @@ fun MessageList(
     // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
     // 不再重建 itemProvider ⇒ 可见项零重组合；键判等同值即命中（值语义，compose_stability.conf 同口径）
     val listContent: LazyListScope.() -> Unit = remember(
-        messages, versions, generating, newerCount, rows, restoredPages, scope,
+        messages, versions, generating, newerCount, rows, saved?.anchorId, restoreBlock,
         config, skin, macroEvaluator, ttsController, ttsState,
         onRegenerate, onSwipeVersion, onDelete, onEdit, onExpandEdit,
         awaiting, awaitingLabel, awaitingRetry, probeSlot, readOnly,
@@ -195,7 +182,7 @@ fun MessageList(
             messageItems(
                 messages = messages, versions = versions,
                 generating = generating && newerCount == 0, newerCount = newerCount,
-                rows = rows, pages = restoredPages, pageScope = scope,
+                rows = rows, restoredAnchorId = saved?.anchorId, restoredBlock = restoreBlock,
                 config = config, skin = skin, macroEvaluator = macroEvaluator,
                 onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                 onDelete = onDelete, onEdit = onEdit, onExpandEdit = onExpandEdit,
@@ -217,10 +204,7 @@ fun MessageList(
         listAnchor = listAnchor, probeSlot = probeSlot, positions = positions,
         rows = rows, coldTail = initialColdTail, pagePending = pageWindow.pending,
         hasOlder = hasOlder, hasNewer = newerCount > 0, loadingOlder = loadingOlder, onLoadPage = onLoadPage,
-        onWarmPages = { earlier ->
-            onWarmPages(earlier)
-            restoredPages?.warm(scope, earlier)
-        },
+        onWarmPages = onWarmPages,
         onJumpToBottom = {
             ChatScrollProbe.ev("fab onClick") {
                 "newer=$newerCount pend=${pageWindow.pending} req=${scroll.requestedBottom} mode=${scroll.follow.mode} uScr=${scroll.userScrolling} prog=${listState.isScrollInProgress} rows=${rows.size}/${plannedRows.size} msgs=${messages.size} idx=${listState.firstVisibleItemIndex} off=${listState.firstVisibleItemScrollOffset}"
