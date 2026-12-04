@@ -1,10 +1,8 @@
 package com.mine.mio.feature.chat.message.parts.richtext
 
-import com.mine.mio.core.contentui.render.BodyPagingEnableChars
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.MarkdownParseCache
 import com.mine.mio.core.contentui.render.blockContentSignature
-import com.mine.mio.core.contentui.render.bodyVisibleEnd
 import com.mine.mio.core.contentui.render.inlineContentSignature
 import com.mine.mio.core.contentui.render.parseToArtifactCached
 import com.mine.mio.core.contentui.document.DocumentBlock
@@ -45,15 +43,6 @@ class MarkdownParseCacheTest {
         is InlineNode.Text -> InlineNode.Text(node.value)
         is InlineNode.Strong -> InlineNode.Strong(node.children.map(::stripSpans))
         else -> node
-    }
-
-    @Test
-    fun `only long source uses the paging budget`() {
-        val dense = List(50) { para("x", "p$it") }
-        assertTrue(artifact(dense, sourceLength = BodyPagingEnableChars).blockPrefixChars.isEmpty())
-        val long = artifact(dense, sourceLength = BodyPagingEnableChars + 1)
-        assertEquals(long.blocks.size + 1, long.blockPrefixChars.size)
-        assertTrue(bodyVisibleEnd(long.blockPrefixChars, 1) < long.blocks.size)
     }
 
     @Test

@@ -1,7 +1,6 @@
 package com.mine.mio.core.contentui.render
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import com.mine.mio.core.contentui.ContentCompiler
 import com.mine.mio.core.contentui.ContentInput
@@ -15,15 +14,9 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/** The retained document prepares values; each ContentSession alone owns its reader's commit eligibility. */
-interface TerminalMarkdownSource {
-    fun prepareTerminalIfCurrent(content: String, latex: Boolean): MarkdownArtifact?
-}
-
 internal class MarkdownContentCompiler(
     private val latex: Boolean,
-    @Suppress("UNUSED_PARAMETER") eagerFirst: Boolean = false,
-) : ContentCompiler<MarkdownArtifact>, TerminalMarkdownSource {
+) : ContentCompiler<MarkdownArtifact> {
     private val compiler = ChatDocumentCompiler()
     private val compileLock = ReentrantLock()
     private var revision = 0L
@@ -51,12 +44,14 @@ internal class MarkdownContentCompiler(
     override suspend fun prepare(request: ContentRequest): MarkdownArtifact =
         withContext(MarkdownDispatcher) { compile(request) }
 
-    override fun prepareTerminalIfCurrent(content: String, latex: Boolean): MarkdownArtifact? {
+    fun prepareTerminalIfCurrent(content: String, latex: Boolean): MarkdownArtifact? {
         // A UI cache lookup must never wait for a background parse holding this compiler.
         if (!compileLock.tryLock()) return null
         try {
             if (holdTrailingHalfTag(content) != content) return null
-            val previous = lastCompilation?.first?.takeIf { it.input.text == content && this.latex == latex } ?: return null
+            val previous = lastCompilation?.first?.takeIf {
+                !it.input.sourceFinished && it.input.text == content && this.latex == latex
+            } ?: return null
             return compile(previous.copy(input = previous.input.copy(sourceFinished = true)))
         } finally { compileLock.unlock() }
     }
@@ -86,19 +81,20 @@ internal class MarkdownContentCompiler(
     }
 }
 
+fun prepareTerminalMarkdownIfCurrent(
+    documentKey: String,
+    content: String,
+    latex: Boolean,
+): MarkdownArtifact? = MarkdownDocumentOwners.prepareTerminalIfCurrent(documentKey, content, latex)
+
 @Composable
 fun rememberMarkdownContent(
     content: String,
     documentKey: String,
     latex: Boolean,
     streaming: Boolean,
-    attachTerminalSource: ((TerminalMarkdownSource) -> AutoCloseable)? = null,
 ): ContentState<MarkdownArtifact> {
     val compiler = remember(documentKey, latex) { MarkdownDocumentOwners.get(documentKey, latex) }
-    DisposableEffect(compiler, streaming) {
-        val lease = if (streaming) attachTerminalSource?.invoke(compiler) else null
-        onDispose { lease?.close() }
-    }
     val stamp = MonotonicTextStamps.lookup(content)
     return rememberContentState(
         input = ContentInput(

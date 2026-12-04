@@ -4,6 +4,7 @@ import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
 import com.mine.mio.core.contentui.render.FinalMarkdownKey
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.MarkdownParseCache
+import com.mine.mio.core.contentui.render.prepareTerminalMarkdownIfCurrent
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -191,20 +192,20 @@ class StreamingMarkdownCompositionTest {
         val before = parsesOf(final)
         assertEquals(1, before)
         assertNull(MarkdownParseCache.get(final, false))
-        val shown = MountedMarkdownSources.prepareFinal(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), final, false)
+        val shown = prepareTerminalMarkdownIfCurrent(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), final, false)
         assertNotNull(shown)
         assertSame(shown, MarkdownParseCache.get(final, false))
-        assertNull(MountedMarkdownSources.prepareFinal(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), "opening", false))
-        assertNull(MountedMarkdownSources.prepareFinal(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), final, true))
-        assertNull(MountedMarkdownSources.prepareFinal(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(1)), final, false))
-        assertNull(MountedMarkdownSources.prepareFinal(com.mine.mio.feature.chat.message.contentDocumentKey("other", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), final, false))
+        assertNull(prepareTerminalMarkdownIfCurrent(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), "opening", false))
+        assertNull(prepareTerminalMarkdownIfCurrent(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), final, true))
+        assertNull(prepareTerminalMarkdownIfCurrent(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(1)), final, false))
+        assertNull(prepareTerminalMarkdownIfCurrent(com.mine.mio.feature.chat.message.contentDocumentKey("other", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), final, false))
         compose.runOnIdle { streaming = false }
         val key = FinalMarkdownKey.of(session, "reply", 0, false, final)
         compose.waitUntil(10_000) { compose.runOnIdle { preparedArtifact != null } }
         compose.waitUntil(10_000) { disk.contains(key) }
         assertSame(shown, preparedArtifact)
         assertSame(preparedArtifact, MarkdownParseCache.get(final, false))
-        assertNull(MountedMarkdownSources.prepareFinal(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), final, false))
+        assertNull(prepareTerminalMarkdownIfCurrent(com.mine.mio.feature.chat.message.contentDocumentKey("reply", com.mine.mio.feature.chat.message.document.PartKey.Body(0)), final, false))
         assertEquals("Additional parse during session handoff", before, parsesOf(final))
     }
 

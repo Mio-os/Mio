@@ -19,6 +19,10 @@ internal object MarkdownDocumentOwners {
     }
 
     @Synchronized
+    fun prepareTerminalIfCurrent(document: String, content: String, latex: Boolean): MarkdownArtifact? =
+        owners.get(Key(document, latex))?.prepareTerminalIfCurrent(content, latex)
+
+    @Synchronized
     internal fun trimToFraction(fraction: Float) = owners.trimToFraction(fraction)
 
     @Synchronized

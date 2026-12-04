@@ -56,8 +56,9 @@ class ServerEventBusReplayTest {
             val deltas = received.mapNotNull { it.event as? ServerEvent.DisplayPartsDelta }
             assertEquals(0L, deltas.first().baseRev)
             assertEquals(2L, deltas.last().rev)
-            var rebuilt = emptyList<ChatMessagePart>()
-            for (d in deltas) rebuilt = PartPatchCodec.apply(rebuilt, d.ops)!!
+            val buf = com.mine.mio.core.model.LivePartBuffer()
+            for (d in deltas) assertTrue(buf.apply(PartPatchCodec.toDeltas(d.ops)))
+            val rebuilt = buf.snapshot()
             assertEquals("AB", (rebuilt.single() as ChatMessagePart.Text).content)
         } finally {
             bus.close()
@@ -141,10 +142,11 @@ class ServerEventBusReplayTest {
             assertEquals(50L, deltas.last().rev)
             assertTrue(deltas.zipWithNext().all { (a, b) -> a.rev == b.baseRev })
 
-            var rebuilt = emptyList<ChatMessagePart>()
+            val buf = com.mine.mio.core.model.LivePartBuffer()
             for (d in deltas) {
-                rebuilt = PartPatchCodec.apply(rebuilt, d.ops)!!
+                assertTrue(buf.apply(PartPatchCodec.toDeltas(d.ops)))
             }
+            val rebuilt = buf.snapshot()
             assertEquals(text.toString(), (rebuilt.single() as ChatMessagePart.Text).content)
             assertNull(bus.activePartsSnapshot("s1"), "Ended 后应释放差量追踪条目")
         } finally {

@@ -16,14 +16,15 @@ import org.junit.jupiter.api.Test
 class StableMarkdownKeyUniquenessTest {
 
     @Test
-    fun `同文档出现重复 blockId 时自动生成唯一确定性 stableKey 防重键崩溃`() {
+    fun `编译器入口同级去重保证不产出重复 blockId 防重键崩溃`() {
         val blocks = listOf(
             DocumentBlock.Paragraph("dup", listOf(InlineNode.Text("first"))),
             DocumentBlock.Paragraph("unique", listOf(InlineNode.Text("second"))),
             DocumentBlock.Paragraph("dup", listOf(InlineNode.Text("third"))),
             DocumentBlock.Paragraph("dup", listOf(InlineNode.Text("fourth"))),
         )
-        val artifact = MarkdownArtifact(emptyList(), blocks)
+        val normalized = com.mine.mio.core.contentui.document.ensureUniqueSiblingBlockIds(blocks)
+        val artifact = MarkdownArtifact(emptyList(), normalized)
         val keys = artifact.stableBlocks.map { it.stableKey }
 
         assertEquals(listOf("dup", "unique", "dup#2", "dup#3"), keys)
