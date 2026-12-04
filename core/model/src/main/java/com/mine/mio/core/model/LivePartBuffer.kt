@@ -1,5 +1,43 @@
 package com.mine.mio.core.model
 
+import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReferenceArray
+
+/**
+ * Monotonic append identity stamp attached by [LivePartBuffer] to materialized live strings.
+ * Allows downstream compilers ([ContentSession] / [ChatDocumentCompiler]) to prove pure-append
+ * continuation in O(1) via object identity without rescanning 500k+ chars with `startsWith()`.
+ */
+data class MonotonicTextStamp(val chainId: Long, val version: Long)
+
+object MonotonicTextStamps {
+    private const val RING_SIZE = 32
+    private class Entry(val ref: WeakReference<String>, val stamp: MonotonicTextStamp)
+
+    private val nextChain = AtomicLong(1L)
+    private val cursor = AtomicInteger(0)
+    private val entries = AtomicReferenceArray<Entry?>(RING_SIZE)
+
+    fun nextChainId(): Long = nextChain.getAndIncrement()
+
+    fun record(text: String, chainId: Long, version: Long) {
+        if (text.isEmpty()) return
+        val idx = cursor.getAndIncrement() and (RING_SIZE - 1)
+        entries.set(idx, Entry(WeakReference(text), MonotonicTextStamp(chainId, version)))
+    }
+
+    fun lookup(text: String): MonotonicTextStamp? {
+        if (text.isEmpty()) return null
+        for (i in 0 until RING_SIZE) {
+            val e = entries.get(i) ?: continue
+            if (e.ref.get() === text) return e.stamp
+        }
+        return null
+    }
+}
+
 /**
  * Native incremental delta operations on a live assistant message's parts list.
  * Flows end-to-end across core:agent -> core:kernel -> core:server -> core:remote -> feature:chat
@@ -99,9 +137,18 @@ class LivePartBuffer(initial: List<ChatMessagePart> = emptyList()) {
     private class TextSlot(
         val buf: StringBuilder,
         var cached: ChatMessagePart.Text? = null,
+        val chainId: Long = MonotonicTextStamps.nextChainId(),
+        var appendVersion: Long = 1L,
     ) : Slot {
+        init {
+            cached?.let { MonotonicTextStamps.record(it.content, chainId, appendVersion) }
+        }
+
         override fun materialize(): ChatMessagePart.Text =
-            cached ?: ChatMessagePart.Text(buf.toString()).also { cached = it }
+            cached ?: ChatMessagePart.Text(buf.toString()).also {
+                MonotonicTextStamps.record(it.content, chainId, appendVersion)
+                cached = it
+            }
     }
 
     private class ThinkingSlot(
@@ -110,14 +157,23 @@ class LivePartBuffer(initial: List<ChatMessagePart> = emptyList()) {
         var finishedAt: Long?,
         var signature: String?,
         var cached: ChatMessagePart.Thinking? = null,
+        val chainId: Long = MonotonicTextStamps.nextChainId(),
+        var appendVersion: Long = 1L,
     ) : Slot {
+        init {
+            cached?.let { MonotonicTextStamps.record(it.content, chainId, appendVersion) }
+        }
+
         override fun materialize(): ChatMessagePart.Thinking =
             cached ?: ChatMessagePart.Thinking(
                 content = buf.toString(),
                 createdAt = createdAt,
                 finishedAt = finishedAt,
                 signature = signature,
-            ).also { cached = it }
+            ).also {
+                MonotonicTextStamps.record(it.content, chainId, appendVersion)
+                cached = it
+            }
     }
 
     private class StaticSlot(var part: ChatMessagePart) : Slot {
@@ -155,6 +211,7 @@ class LivePartBuffer(initial: List<ChatMessagePart> = emptyList()) {
         val last = slots.lastOrNull() as? ThinkingSlot
         if (last != null) {
             last.buf.append(delta)
+            last.appendVersion++
             last.cached = null
             return PartDelta.AppendThinking(slots.lastIndex, delta)
         }
@@ -180,6 +237,7 @@ class LivePartBuffer(initial: List<ChatMessagePart> = emptyList()) {
             }
             is TextSlot -> {
                 last.buf.append(delta)
+                last.appendVersion++
                 last.cached = null
                 ops.add(PartDelta.AppendText(slots.lastIndex, delta))
             }
@@ -232,6 +290,7 @@ class LivePartBuffer(initial: List<ChatMessagePart> = emptyList()) {
                     val slot = slots.getOrNull(op.index) as? TextSlot ?: return false
                     if (op.delta.isNotEmpty()) {
                         slot.buf.append(op.delta)
+                        slot.appendVersion++
                         slot.cached = null
                     }
                 }
@@ -239,6 +298,7 @@ class LivePartBuffer(initial: List<ChatMessagePart> = emptyList()) {
                     val slot = slots.getOrNull(op.index) as? ThinkingSlot ?: return false
                     if (op.delta.isNotEmpty()) {
                         slot.buf.append(op.delta)
+                        slot.appendVersion++
                         slot.cached = null
                     }
                     if (op.finishedAt != null && slot.finishedAt != op.finishedAt) {

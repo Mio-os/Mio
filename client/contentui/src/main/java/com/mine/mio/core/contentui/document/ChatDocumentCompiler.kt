@@ -39,7 +39,7 @@ internal class ChatDocumentCompiler {
         val prev = session
         // 1) 同源同选项复用（含 STREAMING_REPAIR → TERMINAL 无暂扣半标签的零重编转正）
         if (prev != null &&
-            prev.s1 == s1Source &&
+            (prev.s1 === s1Source || (prev.s1.length == s1Source.length && prev.s1 == s1Source)) &&
             prev.options == options &&
             prev.doc.id == id &&
             (prev.mode == stamp.completionMode ||
@@ -70,8 +70,17 @@ internal class ChatDocumentCompiler {
             return doc
         }
 
-        if (prev != null && prev.options == options && prev.doc.id == id && s1Source.startsWith(prev.s1) &&
-            prev.doc.linkDefinitions.keys.all { it in prev.stablePrefix.linkInfos }) {
+        // 2.5) 纯追加单次判定（上游已证单调追加时 O(1)，否则至多扫描一次 startsWith）
+        val isMonotonicAppend = prev != null &&
+            prev.options == options &&
+            prev.doc.id == id &&
+            s1Source.length >= prev.s1.length &&
+            ((stamp.monotonicAppendVerified && stamp.chainEpoch == prev.doc.stamp.chainEpoch) ||
+                s1Source.startsWith(prev.s1))
+
+        if (isMonotonicAppend &&
+            prev!!.doc.linkDefinitions.keys.all { it in prev.stablePrefix.linkInfos }
+        ) {
             activeTail.append(prev.doc, s1Source, stamp, prev.stablePrefix.linkInfos)?.let { prepared ->
                 val blocks = prev.doc.blocks.dropLast(1) + prepared.block
                 val oldMap = prev.doc.sourceMap.s1ToS2
@@ -89,12 +98,9 @@ internal class ChatDocumentCompiler {
         }
 
         // 3) 尝试 O(tail) 增量尾段编译：仅在存在冻结前缀且本次为纯追加时进入
-        if (prev != null &&
-            prev.options == options &&
-            prev.doc.id == id &&
-            !prev.stablePrefix.isEmpty &&
-            s1Source.length >= prev.stablePrefix.s1CutOffset &&
-            s1Source.startsWith(prev.s1)
+        if (isMonotonicAppend &&
+            !prev!!.stablePrefix.isEmpty &&
+            s1Source.length >= prev.stablePrefix.s1CutOffset
         ) {
             tryIncrementalTailCompile(prev, id, stamp, options, s1Source, s0ToS1)?.let { return it }
         }

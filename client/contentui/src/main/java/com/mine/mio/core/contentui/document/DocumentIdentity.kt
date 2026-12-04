@@ -16,11 +16,13 @@ data class DisplayOptions(
     val macroFingerprint: Long = 0L,
 )
 
-// 源版本戳：chainEpoch 区分纯追加链与非追加重置（编辑/换肤/重生成）；revision 单调递增。
+// 源版本戳：chainEpoch 区分纯追加链与非追加重置（编辑/换肤/重生成）；revision 单调递增；
+// monotonicAppendVerified=true 表示上游会话已证明本次为同 epoch 纯追加，编译器可免全串 startsWith 扫描。
 data class SourceStamp(
     val chainEpoch: Long,
     val revision: Long,
     val completionMode: CompletionMode,
+    val monotonicAppendVerified: Boolean = false,
 )
 
 // 半开 UTF-16 字符区间 [start, end)。

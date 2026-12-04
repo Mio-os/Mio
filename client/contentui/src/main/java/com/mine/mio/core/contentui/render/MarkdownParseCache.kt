@@ -56,31 +56,117 @@ class MarkdownArtifact(
 ) {
     internal val preparation: MarkdownBlockPreparation = MarkdownBlockPreparation(previous?.preparation)
     var sourceText: String? = null
-    val blockPrefixChars: IntArray = savedPrefix ?: if (sourceLength > BodyPagingEnableChars) {
-        IntArray(blocks.size + 1).apply {
-            for (index in blocks.indices) {
-                val old = previous?.takeIf { it.blocks.getOrNull(index) === blocks[index] && it.blockPrefixChars.size > index + 1 }
-                val count = if (old != null) old.blockPrefixChars[index + 1] - old.blockPrefixChars[index] else bodyBlockChars(blocks[index])
-                this[index + 1] = this[index] + count
-            }
-        }
-    } else {
-        IntArray(0)
-    }
+    internal val blockCodePrefixCounts: IntArray
+    internal val allMonotonicDocIds: Boolean
+    val blockPrefixChars: IntArray
     val codeSources: List<MarkdownCodeSource>
     val stableBlocks: List<StableMarkdownBlock>
 
     init {
-        val seenKeys = HashMap<String, Int>(blocks.size)
-        stableBlocks = blocks.map { block ->
-            val prepared = preparation.prepare(block)
-            val base = block.blockId
-            val count = (seenKeys[base] ?: 0) + 1
-            seenKeys[base] = count
-            if (count == 1) prepared else prepared.withStableKey("$base#$count")
+        val reusePrefix = if (previous != null) {
+            val limit = minOf(previous.blocks.size, blocks.size)
+            var n = 0
+            while (n < limit && previous.blocks[n] === blocks[n]) n++
+            n
+        } else {
+            0
         }
-        codeSources = preparation.codes(blocks)
+
+        blockPrefixChars = savedPrefix ?: if (sourceLength > BodyPagingEnableChars) {
+            IntArray(blocks.size + 1).apply {
+                val startIdx = if (reusePrefix > 0 && previous != null && previous.blockPrefixChars.size > reusePrefix) {
+                    System.arraycopy(previous.blockPrefixChars, 0, this, 0, reusePrefix + 1)
+                    reusePrefix
+                } else {
+                    0
+                }
+                for (index in startIdx until blocks.size) {
+                    val old = previous?.takeIf { it.blocks.getOrNull(index) === blocks[index] && it.blockPrefixChars.size > index + 1 }
+                    val count = if (old != null) old.blockPrefixChars[index + 1] - old.blockPrefixChars[index] else bodyBlockChars(blocks[index])
+                    this[index + 1] = this[index] + count
+                }
+            }
+        } else {
+            IntArray(0)
+        }
+
+        val canFastReusePrefix = reusePrefix > 0 && previous != null && previous.allMonotonicDocIds &&
+            isStrictlyIncreasingMonotonicTail(blocks, reusePrefix, monotonicDocOrdinal(previous.stableBlocks[reusePrefix - 1].block.blockId))
+
+        if (canFastReusePrefix) {
+            val prev = previous!!
+            val outBlocks = ArrayList<StableMarkdownBlock>(blocks.size)
+            outBlocks.addAll(prev.stableBlocks.subList(0, reusePrefix))
+            val codeCounts = IntArray(blocks.size + 1)
+            System.arraycopy(prev.blockCodePrefixCounts, 0, codeCounts, 0, reusePrefix + 1)
+            val prevCodeCount = codeCounts[reusePrefix]
+            val outCodes = ArrayList<MarkdownCodeSource>(prevCodeCount + (blocks.size - reusePrefix))
+            if (prevCodeCount > 0) outCodes.addAll(prev.codeSources.subList(0, prevCodeCount))
+            for (i in reusePrefix until blocks.size) {
+                val b = blocks[i]
+                outBlocks.add(preparation.prepare(b))
+                val tailCodes = preparation.codesForBlock(b)
+                if (tailCodes.isNotEmpty()) outCodes.addAll(tailCodes)
+                codeCounts[i + 1] = outCodes.size
+            }
+            stableBlocks = outBlocks
+            blockCodePrefixCounts = codeCounts
+            codeSources = outCodes
+            allMonotonicDocIds = true
+        } else {
+            val seenKeys = HashMap<String, Int>(blocks.size)
+            val outBlocks = ArrayList<StableMarkdownBlock>(blocks.size)
+            val codeCounts = IntArray(blocks.size + 1)
+            val outCodes = ArrayList<MarkdownCodeSource>()
+            var lastOrdinal = -1
+            var monotonic = blocks.isNotEmpty()
+            for (i in blocks.indices) {
+                val block = blocks[i]
+                val prepared = preparation.prepare(block)
+                val base = block.blockId
+                val ord = if (monotonic) monotonicDocOrdinal(base) else -1
+                if (ord > lastOrdinal) {
+                    lastOrdinal = ord
+                } else {
+                    monotonic = false
+                }
+                val count = (seenKeys[base] ?: 0) + 1
+                seenKeys[base] = count
+                outBlocks.add(if (count == 1) prepared else prepared.withStableKey("$base#$count"))
+                val blockCodes = preparation.codesForBlock(block)
+                if (blockCodes.isNotEmpty()) outCodes.addAll(blockCodes)
+                codeCounts[i + 1] = outCodes.size
+            }
+            stableBlocks = outBlocks
+            blockCodePrefixCounts = codeCounts
+            codeSources = outCodes
+            allMonotonicDocIds = monotonic
+        }
     }
+}
+
+private fun monotonicDocOrdinal(blockId: String): Int {
+    if (blockId.length < 6 || !blockId.startsWith("doc:")) return -1
+    val tag = blockId[4]
+    if (tag != 'b' && tag != 'h') return -1
+    var value = 0
+    for (i in 5 until blockId.length) {
+        val d = blockId[i] - '0'
+        if (d !in 0..9) return -1
+        value = value * 10 + d
+    }
+    return value
+}
+
+private fun isStrictlyIncreasingMonotonicTail(blocks: List<DocumentBlock>, startIndex: Int, prevOrdinal: Int): Boolean {
+    if (prevOrdinal < 0) return false
+    var last = prevOrdinal
+    for (i in startIndex until blocks.size) {
+        val ord = monotonicDocOrdinal(blocks[i].blockId)
+        if (ord <= last) return false
+        last = ord
+    }
+    return true
 }
 
 val MarkdownDispatcher = com.mine.mio.core.contentui.ContentPreparationDispatcher
@@ -105,7 +191,7 @@ object MarkdownParseCache {
 
     private data class Key(val latex: Boolean, val content: String)
 
-    private val store = WeightedLruCache<Key, MarkdownArtifact>(MAX_ENTRIES, 32L * 1024 * 1024) { key, value ->
+    private val store = WeightedLruCache<Key, MarkdownArtifact>(MAX_ENTRIES, 24L * 1024 * 1024) { key, value ->
         16L * key.content.length + value.stableBlocks.sumOf { 2L * it.signature.length + 128L } +
             value.codeSources.sumOf { 2L * it.code.length } + value.blockPrefixChars.size * 4L
     }
@@ -166,6 +252,7 @@ internal fun compileStreamingArtifact(
     documentKey: String = StreamDocumentId.value,
     epoch: Long = 1L,
     reuse: MarkdownArtifact? = null,
+    monotonicAppendVerified: Boolean = false,
 ): MarkdownArtifact {
     val doc = compiler.compile(
         id = DocumentId(documentKey),
@@ -173,6 +260,7 @@ internal fun compileStreamingArtifact(
             chainEpoch = epoch,
             revision = revision,
             completionMode = if (terminal) CompletionMode.TERMINAL else CompletionMode.STREAMING_REPAIR,
+            monotonicAppendVerified = monotonicAppendVerified,
         ),
         options = DisplayOptions(markdownEnabled = true, latexEnabled = latex, htmlEnabled = true),
         s1Source = content,

@@ -18,6 +18,7 @@ object ContentRenderMemoryGate {
                 RichInlineCache.clear()
                 HighlightCache.clear()
                 MarkdownParseCache.clear()
+                MarkdownDocumentOwners.clear()
                 JsonContentCompiler.clear()
                 // MarkdownImageAspectCache 仅占几十 KB 且有磁盘镜像，保留在内存以免返前景图片二次重排。
             }
@@ -25,6 +26,8 @@ object ContentRenderMemoryGate {
                 TablePreparation.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
                 RichInlineCache.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
                 HighlightCache.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
+                MarkdownParseCache.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
+                MarkdownDocumentOwners.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
                 JsonContentCompiler.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
             }
         }

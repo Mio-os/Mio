@@ -28,6 +28,8 @@ internal class MarkdownBlockPreparation(previous: MarkdownBlockPreparation? = nu
 
     fun prepare(block: DocumentBlock): StableMarkdownBlock = node(block).block
 
+    fun codesForBlock(block: DocumentBlock): List<MarkdownCodeSource> = node(block).codes
+
     fun codes(blocks: List<DocumentBlock>): List<MarkdownCodeSource> = buildList {
         blocks.forEach { addAll(node(it).codes) }
     }

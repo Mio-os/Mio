@@ -5,7 +5,7 @@ import com.mine.mio.core.model.cache.WeightedLruCache
 /** Readable draft and incremental compiler survive a lazy-item remount. Active readers own their value. */
 internal object MarkdownDocumentOwners {
     private data class Key(val document: String, val latex: Boolean)
-    private val owners = WeightedLruCache<Key, MarkdownContentCompiler>(64, 32L * 1024 * 1024) { key, value ->
+    private val owners = WeightedLruCache<Key, MarkdownContentCompiler>(64, 12L * 1024 * 1024) { key, value ->
         key.document.length * 2L + value.retainedBytes
     }
 
@@ -18,5 +18,11 @@ internal object MarkdownDocumentOwners {
         }
     }
 
-    internal fun clearForTest() = owners.clear()
+    @Synchronized
+    internal fun trimToFraction(fraction: Float) = owners.trimToFraction(fraction)
+
+    @Synchronized
+    internal fun clear() = owners.clear()
+
+    internal fun clearForTest() = clear()
 }
