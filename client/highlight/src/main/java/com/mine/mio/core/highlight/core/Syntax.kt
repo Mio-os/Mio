@@ -79,10 +79,14 @@ internal class FirstCharGate private constructor(
 
         fun fromPattern(raw: String): FirstCharGate {
             var p = raw
+            var caseInsensitive = false
             // 剥离已知无宽前缀：(?i) / \b
             while (true) {
                 p = when {
-                    p.startsWith("(?i)") -> p.substring(4)
+                    p.startsWith("(?i)") -> {
+                        caseInsensitive = true
+                        p.substring(4)
+                    }
                     p.startsWith("\\b") -> p.substring(2)
                     else -> break
                 }
@@ -94,13 +98,12 @@ internal class FirstCharGate private constructor(
             val c = p[0]
             return when {
                 c == '(' -> Any
-                c == '[' -> parseSingleCharClassGate(p) ?: Any
-                c == '\\' -> parseEscapeGate(p) ?: Any
+                c == '[' -> if (caseInsensitive) Any else (parseSingleCharClassGate(p) ?: Any)
+                c == '\\' -> if (caseInsensitive) Any else (parseEscapeGate(p) ?: Any)
                 c in ".^$*+?{|" -> Any
                 // 后接 ? 或 * 表示首字符可选，保守放行
                 p.length > 1 && (p[1] == '?' || p[1] == '*') -> Any
                 else -> {
-                    val caseInsensitive = raw.startsWith("(?i)")
                     if (caseInsensitive && c.isLetter()) chars(c.lowercaseChar(), c.uppercaseChar())
                     else single(c)
                 }

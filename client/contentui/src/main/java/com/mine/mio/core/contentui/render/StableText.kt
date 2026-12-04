@@ -47,7 +47,7 @@ internal fun StableText(
     // 冻结短块（cacheable && <= 2,048 字，占 99.9%+ 历史与已闭合块）直走轻量 ShortTextContent；
     // 仅当前唯一活动尾块（!cacheable）或已跨过 2,048 字的超长单段单调锁在分段冻结路径，
     // 绝不在流式增长中途跨 2048 阈值切分支，杜绝 BoxWithConstraints 子组合切换引发的单帧跳高与字符回退。
-    val segmented = remember { mutableStateOf(!cacheable || text.length > StableTextLayout.Lookahead) }
+    val segmented = remember { BooleanRef(!cacheable || text.length > StableTextLayout.Lookahead) }
     if (!segmented.value && (!cacheable || text.length > StableTextLayout.Lookahead)) {
         segmented.value = true
     }
@@ -192,3 +192,5 @@ private fun StableTextPieceContent(
         },
     )
 }
+
+private class BooleanRef(var value: Boolean)

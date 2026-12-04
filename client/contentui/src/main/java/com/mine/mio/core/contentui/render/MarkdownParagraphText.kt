@@ -120,9 +120,10 @@ internal fun buildRenderedParagraph(
     latexMeasurer: LatexInlineMeasurer,
     contentColor: Color,
 ): RenderedParagraph {
-    val buildStart = System.nanoTime()
+    val probeOn = com.mine.mio.core.model.log.ProbeGate.ON
+    val buildStart = if (probeOn) System.nanoTime() else 0L
     (nodes.singleOrNull() as? InlineNode.Text)?.let {
-        BodyBuildProbe.record(System.nanoTime() - buildStart, 1, 0, 0)
+        if (probeOn) BodyBuildProbe.record(System.nanoTime() - buildStart, 1, 0, 0)
         return RenderedParagraph(AnnotatedString(it.value), emptyMap(), false)
     }
     val inlineContents = mutableMapOf<String, InlineTextContent>()
@@ -131,12 +132,14 @@ internal fun buildRenderedParagraph(
             appendInlineNode(this, it, colorScheme, inlineContents, textStyle, htmlEnabled, backgroundLuminance, latexMeasurer, contentColor)
         }
     }
-    BodyBuildProbe.record(
-        nanos = System.nanoTime() - buildStart,
-        nodes = nodes.size,
-        spans = text.spanStyles.size + text.paragraphStyles.size,
-        inlineFormulas = inlineContents.size,
-    )
+    if (probeOn) {
+        BodyBuildProbe.record(
+            nanos = System.nanoTime() - buildStart,
+            nodes = nodes.size,
+            spans = text.spanStyles.size + text.paragraphStyles.size,
+            inlineFormulas = inlineContents.size,
+        )
+    }
     return RenderedParagraph(text, inlineContents, inlineContents.isNotEmpty())
 }
 

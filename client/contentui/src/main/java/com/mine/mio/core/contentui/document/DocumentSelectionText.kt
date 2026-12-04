@@ -97,19 +97,11 @@ internal fun assignDocumentCodeOrdinals(
 
 // 构建真实分段 S2→S3 区间映射：原样文本片段保持 IDENTITY 精确偏移，语法分隔符记为本地跳过编辑，
 // 虚拟分隔符（块间换行/列表符号）记为 VIRTUAL，绝不把整篇折成一个粗替换区间。
-internal fun buildS2ToS3Map(blocks: List<DocumentBlock>, s2Length: Int, reuse: SelectionMapPreparation? = null): PiecewiseIntervalMap {
+internal fun buildS2ToS3Map(blocks: List<DocumentBlock>, s2Length: Int): PiecewiseIntervalMap {
     val edits = ArrayList<IntervalEdit>()
     var s2Cursor = 0
     var s3Cursor = 0
     var hasEmittedLine = false
-    val prefix = reuse?.reusablePrefix(blocks) ?: 0
-    val checkpoints = ArrayList<SelectionMapPreparation.Checkpoint>(blocks.size)
-    if (prefix > 0) {
-        val checkpoint = reuse!!.checkpoints[prefix - 1]
-        s2Cursor = checkpoint.s2; s3Cursor = checkpoint.s3; hasEmittedLine = checkpoint.emitted
-        edits.addAll(reuse.edits.subList(0, checkpoint.edits))
-        checkpoints.addAll(reuse.checkpoints.subList(0, prefix))
-    }
 
     fun emitVirtual(len: Int) {
         if (len <= 0) return
@@ -190,11 +182,7 @@ internal fun buildS2ToS3Map(blocks: List<DocumentBlock>, s2Length: Int, reuse: S
         }
     }
 
-    for (index in prefix until blocks.size) {
-        walkBlocks(listOf(blocks[index]))
-        checkpoints += SelectionMapPreparation.Checkpoint(s2Cursor, s3Cursor, hasEmittedLine, edits.size)
-    }
-    reuse?.let { it.blocks = blocks; it.checkpoints = checkpoints; it.edits = edits.toList() }
+    walkBlocks(blocks)
     if (s2Cursor < s2Length) {
         edits += IntervalEdit(SourceSpan(s2Cursor, s2Length), SourceSpan(s3Cursor, s3Cursor), SpanRelation.REPLACED)
     }

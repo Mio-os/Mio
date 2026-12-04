@@ -141,53 +141,6 @@ internal fun readableTextColor(color: Color?, backgroundLuminance: Float): Color
     return target
 }
 
-// 是否含视觉属性（颜色/背景/粗斜/装饰线/字号）——块级 style 是否需要包 ProvideTextStyle 的判据。
-internal fun HtmlInlineStyle.hasVisuals(): Boolean =
-    color != null || backgroundColor != null || bold || italic || underline || lineThrough || fontSizeEm != null
-
-// 块级元素 style 属性 → 可继承 SpanStyle（经暗色修正）；无 style 或仅含对齐等非视觉属性 → null。
-// ST 卡高频用 div/p 包整段文字并在 style 里写 color，此函数是块级颜色生效的入口。
-internal fun Element.blockSpanStyle(backgroundLuminance: Float): SpanStyle? {
-    val raw = attr("style")
-    if (raw.isBlank()) return null
-    val parsed = parseInlineStyle(raw)
-    return if (parsed.hasVisuals()) parsed.toSpanStyle(backgroundLuminance) else null
-}
-
-// 元素 style 的 text-align → Compose 对齐（center→Center / right→End）；无对齐声明返回 null。
-internal fun Element.styleTextAlign(): TextAlign? {
-    val style = parseInlineStyle(attr("style"))
-    return when {
-        style.alignCenter -> TextAlign.Center
-        style.alignRight -> TextAlign.End
-        else -> null
-    }
-}
-
-// 样式子集 → SpanStyle（暗色修正后）；未设置的字段一律 Unspecified/null = 不覆盖继承样式。
-internal fun HtmlInlineStyle.toSpanStyle(backgroundLuminance: Float): SpanStyle {
-    val decoration = buildList {
-        if (underline) add(TextDecoration.Underline)
-        if (lineThrough) add(TextDecoration.LineThrough)
-    }.fold(TextDecoration.None) { acc, d -> acc + d }
-    // 自带背景色时对比度按自身背景算（红底白字不能被主题底色「修正」掉）；
-    // 只给背景没给字色（荧光笔）时按背景明暗自动配黑/白字，避免暗色主题继承白字糊在浅底上
-    val effectiveBackgroundLuminance = backgroundColor?.luminance() ?: backgroundLuminance
-    val textColor = when {
-        color != null -> readableTextColor(color, effectiveBackgroundLuminance)
-        backgroundColor != null -> if (effectiveBackgroundLuminance > 0.5f) Color.Black else Color.White
-        else -> null
-    }
-    return SpanStyle(
-        color = textColor ?: Color.Unspecified,
-        background = backgroundColor ?: Color.Unspecified,
-        fontWeight = if (bold) FontWeight.Bold else null,
-        fontStyle = if (italic) FontStyle.Italic else null,
-        textDecoration = decoration.takeIf { it != TextDecoration.None },
-        fontSize = fontSizeEm?.em ?: TextUnit.Unspecified,
-    )
-}
-
 internal fun TextAlignKind.toComposeTextAlign(): TextAlign = when (this) {
     TextAlignKind.START -> TextAlign.Start
     TextAlignKind.CENTER -> TextAlign.Center

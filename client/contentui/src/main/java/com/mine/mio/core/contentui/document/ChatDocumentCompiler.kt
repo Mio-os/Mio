@@ -82,7 +82,11 @@ internal class ChatDocumentCompiler {
             prev!!.doc.linkDefinitions.keys.all { it in prev.stablePrefix.linkInfos }
         ) {
             activeTail.append(prev.doc, s1Source, stamp, prev.stablePrefix.linkInfos)?.let { prepared ->
-                val blocks = prev.doc.blocks.dropLast(1) + prepared.block
+                val oldBlocks = prev.doc.blocks
+                val blocks = ArrayList<DocumentBlock>(oldBlocks.size.coerceAtLeast(1)).apply {
+                    if (oldBlocks.size > 1) addAll(oldBlocks.subList(0, oldBlocks.size - 1))
+                    add(prepared.block)
+                }
                 val oldMap = prev.doc.sourceMap.s1ToS2
                 val s1ToS2 = prepared.s1ToS2 ?: PiecewiseIntervalMap(oldMap.edits, s1Source.length,
                     oldMap.toLength + s1Source.length - prev.s1.length)

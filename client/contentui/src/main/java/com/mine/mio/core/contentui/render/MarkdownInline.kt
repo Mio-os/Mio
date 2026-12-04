@@ -19,6 +19,10 @@ internal fun InlineParagraphBlock(
     hazeState: HazeState? = null,
 ) {
     if (nodes.isEmpty()) return
+    if (nodes.none { it is InlineNode.InlineImage }) {
+        InlineParagraphText(nodes, textAlign, htmlEnabled, modifier)
+        return
+    }
     val segments = nodes.splitByImages()
     if (segments.any { it is ParagraphSegment.Img }) {
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {

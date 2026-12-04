@@ -73,7 +73,7 @@ class TableModel(
     internal val sourceAlignments: List<TextAlignKind?> = emptyList(),
 ) {
     internal val hasInlineMath = cells.any { hasInlineMath(it.inlines) }
-    internal val semanticSignature: String by lazy(LazyThreadSafetyMode.NONE) {
+    internal val semanticSignature: String by lazy(LazyThreadSafetyMode.PUBLICATION) {
         buildString(cells.size * 16) {
             append(columnCount).append(':')
             for (cell in cells) {
@@ -84,6 +84,7 @@ class TableModel(
             }
         }
     }
+    @Volatile
     private var cachedHash: Int = 0
 
     override fun equals(other: Any?): Boolean {

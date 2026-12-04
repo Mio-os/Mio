@@ -5,11 +5,11 @@ import java.util.IdentityHashMap
 
 /** Node identity already incorporates the compiler's dependency reconciliation. */
 internal class MarkdownBlockPreparation(previous: MarkdownBlockPreparation? = null) {
-    private val previousNodes = previous?.nodes
-    private val previousKeys = previous?.keys
-    private val previousCodes = previous?.codesBySlot
-    private val previousDrafts = previous?.draftsBySlot
-    private val previousTables = previous?.tablesBySlot
+    private var previousNodes = previous?.nodes
+    private var previousKeys = previous?.keys
+    private var previousCodes = previous?.codesBySlot
+    private var previousDrafts = previous?.draftsBySlot
+    private var previousTables = previous?.tablesBySlot
     private val nodes = IdentityHashMap<DocumentBlock, PreparedNode>()
     private val keys = HashMap<NodeKey, PreparedNode>()
     private val codesBySlot = HashMap<String, MarkdownCodeSource>()
@@ -30,8 +30,13 @@ internal class MarkdownBlockPreparation(previous: MarkdownBlockPreparation? = nu
 
     fun codesForBlock(block: DocumentBlock): List<MarkdownCodeSource> = node(block).codes
 
-    fun codes(blocks: List<DocumentBlock>): List<MarkdownCodeSource> = buildList {
-        blocks.forEach { addAll(node(it).codes) }
+    // 构造完成后立刻断开上一帧 5 张临时 Map 引用，杜绝缓存 MarkdownArtifact 隐性滞留双倍对象图。
+    fun releasePrevious() {
+        previousNodes = null
+        previousKeys = null
+        previousCodes = null
+        previousDrafts = null
+        previousTables = null
     }
 
     private fun node(block: DocumentBlock): PreparedNode {

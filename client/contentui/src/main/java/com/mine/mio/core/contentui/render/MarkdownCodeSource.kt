@@ -74,8 +74,8 @@ fun markdownCodeSource(block: DocumentBlock.CodeFence, previous: MarkdownCodeSou
     return MarkdownCodeSource(language, block.code, block.rawCode, previous)
 }
 
-// 供原生 HTML 上下文适配层（HtmlContextAdapter）提取 <pre> 代码块。
-fun markdownCodeSource(element: Element): MarkdownCodeSource {
+// 供原生 HTML 上下文适配层（HtmlContextAdapter）提取 <pre> 原始语言与源码（零高亮开销，避免后续 MarkdownBlockPreparation 重复高亮）。
+internal fun extractHtmlPreCode(element: Element): Triple<String, String, String> {
     val codeElement = element.selectFirst("code")
     val languageRaw = codeElement?.classNames()
         ?.find { it.startsWith("language-") }
@@ -84,5 +84,10 @@ fun markdownCodeSource(element: Element): MarkdownCodeSource {
     val raw = codeElement?.wholeText() ?: element.wholeText()
     val code = raw.trimEnd('\n')
     val language = if (languageRaw == "plaintext" && looksLikeHtmlDocument(code)) "html" else languageRaw
+    return Triple(language, code, raw)
+}
+
+fun markdownCodeSource(element: Element): MarkdownCodeSource {
+    val (language, code, raw) = extractHtmlPreCode(element)
     return MarkdownCodeSource(language, code, raw)
 }

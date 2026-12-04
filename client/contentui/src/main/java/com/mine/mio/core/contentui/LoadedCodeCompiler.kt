@@ -19,3 +19,6 @@ class LoadedCodeCompiler(private val load: suspend (String) -> String) : Content
             .also { PreparedCodeOwners.put(request, load, it) }
     }
 }
+
+internal fun trimLoadedCodesToFraction(fraction: Float) = loadedCodes.trimToFraction(fraction)
+internal fun clearLoadedCodes() = loadedCodes.clear()

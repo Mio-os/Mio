@@ -16,7 +16,7 @@ import com.mine.mio.core.contentui.document.blockMathLatex
 import com.mine.mio.core.contentui.document.html.detailsParts
 import com.mine.mio.core.contentui.document.flavour
 import com.mine.mio.core.contentui.render.hasBlockChildren
-import com.mine.mio.core.contentui.render.markdownCodeSource
+import com.mine.mio.core.contentui.render.extractHtmlPreCode
 import com.mine.mio.core.contentui.render.singleBlockImageSrc
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.ast.ASTNode
@@ -135,9 +135,9 @@ private fun domElementToBlocks(
             listOf(DocumentBlock.Heading(blockId, level, inlines, align, style, s1Span, depRevision))
         }
         "pre" -> {
-            val src = markdownCodeSource(el)
+            val (language, code, rawCode) = extractHtmlPreCode(el)
             val codeSpan = origin.span(el)
-            listOf(DocumentBlock.CodeFence(blockId, src.language, src.code, closed = true, s1Span = s1Span, blockDependencyRevision = depRevision, rawCode = src.rawCode, codeS2Span = codeSpan))
+            listOf(DocumentBlock.CodeFence(blockId, language, code, closed = true, s1Span = s1Span, blockDependencyRevision = depRevision, rawCode = rawCode, codeS2Span = codeSpan))
         }
         "hr" -> listOf(DocumentBlock.ThematicBreak(blockId, s1Span, depRevision))
         "blockquote" -> listOf(
