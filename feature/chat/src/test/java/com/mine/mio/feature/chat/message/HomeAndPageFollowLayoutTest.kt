@@ -153,7 +153,7 @@ class HomeAndPageFollowLayoutTest {
         compose.mainClock.autoAdvance = false
         try {
             compose.runOnUiThread {
-                fixture.placement.liveSource()
+                fixture.follow.finishHomeCatchUp()
                 fixture.tailHeight += 4
             }
             repeat(50) { frame() }
@@ -163,7 +163,7 @@ class HomeAndPageFollowLayoutTest {
             compose.runOnUiThread {
                 fixture.tailHeight += 500
             }
-            repeat(16) { frame() }
+            repeat(60) { frame() }
             assertTrue("Normal foreground growth must not regain Home protection after a quiet period", fixture.follow.isFollowing)
             assertAtTrueTail(fixture, "m4")
         } finally {
@@ -183,8 +183,6 @@ class HomeAndPageFollowLayoutTest {
             }
             val touch = remember { ListTouchFlag() }
             val scroll = remember { MessageScrollController(list, follow, touch) }
-            val scope = rememberCoroutineScope()
-            val placement = remember { StreamTailPlacement(scroll, scope) }
             val messages = fixture.messages
             val wanted = remember(messages) { messages.indices.map { MessageReadRow(it) } }
             val window = rememberPageRowWindow(wanted, messages, list, fixture.newerCount)
@@ -192,7 +190,6 @@ class HomeAndPageFollowLayoutTest {
                 fixture.list = list
                 fixture.follow = follow
                 fixture.scroll = scroll
-                fixture.placement = placement
                 fixture.window = window
             }
             CompositionLocalProvider(LocalHomeTextRecovery provides fixture.recovery) {
@@ -241,7 +238,6 @@ class HomeAndPageFollowLayoutTest {
         lateinit var list: LazyListState
         lateinit var follow: FollowState
         lateinit var scroll: MessageScrollController
-        lateinit var placement: StreamTailPlacement
         lateinit var window: PageRowWindow
 
         fun anchor(): Pair<Any?, Int> = list.layoutInfo.visibleItemsInfo.firstOrNull()?.key to list.firstVisibleItemScrollOffset

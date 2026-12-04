@@ -10,6 +10,8 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.node.LayoutModifierNode
@@ -106,6 +108,17 @@ internal class HomeProcessMotion(private val owner: HomeProcessRecovery) {
         }
     }
     fun dispose() { release?.invoke(); owner.motionPlaced() }
+}
+
+// Home 恢复期过程段测量回执（无流式高度弹簧，仅在 Home 返回恢复时登记真实落位尺寸）。
+@Composable
+internal fun Modifier.homeProcessReceipt(sourceReady: Boolean = true): Modifier {
+    val owner = LocalHomeProcessRecovery.current ?: return this
+    val receipt = remember(owner) { owner.takeIf { it.pending }?.let(::HomeProcessMotion) } ?: return this
+    receipt.sourceReady = sourceReady
+    DisposableEffect(receipt) { onDispose { receipt.dispose() } }
+    return onGloballyPositioned { receipt.placed(it.size.height) }
+        .onSizeChanged { receipt.natural(it.height) }
 }
 
 private data class HomeProcessPlacement(val owner: HomeProcessRecovery, val reached: Boolean) : ModifierNodeElement<HomeProcessNode>() {

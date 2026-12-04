@@ -150,7 +150,6 @@ class HomeProcessRecoveryLayoutTest {
                             LocalHomeChatWindow provides home,
                             LocalDepartureRead provides returning?.read,
                             LocalHomeTextRecovery provides recovery,
-                            LocalHomeReturnPresentation provides (returning != null),
                             LocalPendingTail provides (recovery?.pending(tail) == true),
                             LocalTailChange provides rememberTailChange("main", tail),
                             LocalMainTailId provides tail.id,

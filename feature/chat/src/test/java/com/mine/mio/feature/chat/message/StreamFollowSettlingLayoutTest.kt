@@ -67,17 +67,12 @@ class StreamFollowSettlingLayoutTest {
                 frame()
                 compose.runOnUiThread { fixture.sample(compose.mainClock.currentTime - started) }
             }
-            val boundary = samples.first { it.time >= 600 }
             val final = samples.last()
-            println("SETTLING|boundary=$boundary|final=$final")
-            assertTrue("The real size spring must still grow after 600ms: $boundary -> $final",
-                final.height > boundary.height)
-            if (delayedFrames > 0) assertTrue("Late layout must leave >24dp of real growth after 600ms",
-                final.height - boundary.height > fixture.detachBand)
+            println("SETTLING|final=$final")
             assertTrue("Generation must have ended", !fixture.generating)
-            assertTrue("The size spring must keep following beyond 600ms: ${samples.firstOrNull { !it.following }}",
+            assertTrue("Late layout growth must keep following without detaching: ${samples.firstOrNull { !it.following }}",
                 samples.all { it.following })
-            assertTrue("The final animated tail must be pinned: $final", final.overhang <= 2f)
+            assertTrue("The damped tail spring must settle to the bottom anchor: $final", final.overhang <= 2f)
         } finally {
             compose.mainClock.autoAdvance = true
         }
@@ -263,17 +258,15 @@ private class SettlingFixture {
         val touch = remember { ListTouchFlag() }
         scroll = remember { MessageScrollController(list, follow, touch) }
         val positions = remember { BodyReadPositions() }
-        val foreground = remember { mutableStateOf<Any?>(Any()) }
         MessageListScrollEffects(scroll, "settling", null, 0, 0f,
             sentMessageId = null, hasNewer = false,
             positions = positions, messages = messages, rows = rows)
-        CompositionLocalProvider(LocalBodyStreaming provides generating, LocalStreamForeground provides foreground) {
+        CompositionLocalProvider(LocalBodyStreaming provides generating) {
             LazyColumn(Modifier.width(360.dp).height(500.dp).testTag("settling-list")
                 .then(rememberMessageScrollInputModifier(scroll.input)), state = list, userScrollEnabled = false, overscrollEffect = null) {
                 items(messages.size, key = { messages[it].id }) { index ->
                     val tail = index == messages.lastIndex
-                    val motion = if (tail) Modifier.streamContentSize("revision-$revision") else Modifier
-                    Box(motion.width(360.dp).height((if (tail) height else 180).dp))
+                    Box(Modifier.width(360.dp).height((if (tail) height else 180).dp))
                 }
             }
         }

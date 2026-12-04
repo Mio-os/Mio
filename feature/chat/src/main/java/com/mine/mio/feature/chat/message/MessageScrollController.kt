@@ -24,6 +24,7 @@ internal class MessageScrollController(
     val follow: FollowState,
     val touch: ListTouchFlag,
     val topStage: TopStageAnchor = TopStageAnchor(),
+    private val tailSpring: StickToBottomSpring = StickToBottomSpring(),
 ) {
     var foreground by mutableStateOf(true)
     var hasNewer by mutableStateOf(false)
@@ -59,6 +60,7 @@ internal class MessageScrollController(
     }
 
     fun requestBottom(followAfter: Boolean = autoScrollEnabled) {
+        tailSpring.reset()
         if (pinUserMessageEnabled) topStage.unpin() else topStage.clear()
         clearTransitions()
         if (followAfter) follow.follow() else follow.startDetached("autoScrollOff")
@@ -115,6 +117,7 @@ internal class MessageScrollController(
         requestedBottom = false
         if (autoScrollEnabled) follow.follow() else follow.startDetached("autoScrollOff")
         topStage.programmaticScrolling = true
+        tailSpring.reset()
         var userInterrupted = false
         try {
             if (!foreground) return
@@ -193,6 +196,7 @@ internal class MessageScrollController(
     }
 
     fun read() {
+        tailSpring.reset()
         clearTransitions()
         requestedBottom = false
         topStage.unpin()
@@ -200,6 +204,7 @@ internal class MessageScrollController(
     }
 
     fun restoreRead(wasFollowing: Boolean) {
+        tailSpring.reset()
         recovery = null
         requestedBottom = false
         topStage.clear()
@@ -208,6 +213,7 @@ internal class MessageScrollController(
     }
 
     fun beginExpansion(): ExpansionHandle? {
+        tailSpring.reset()
         if (!follow.isFollowing) {
             ChatScrollProbe.ev("ctrl expSkip") { "status=${follow.status}" }
             return null
@@ -248,6 +254,7 @@ internal class MessageScrollController(
 
     // The input adapter reports only actual list movement inside a user-owned transaction.
     val input = MessageScrollInput(list, touch) { away ->
+        tailSpring.reset()
         clearTransitions()
         if (away) requestedBottom = false
         topStage.unpin()
@@ -272,41 +279,60 @@ internal class MessageScrollController(
     @OptIn(ExperimentalFoundationApi::class)
     suspend fun maintainTail() {
         val distance = list.layoutInfo.lastItemOverhangPx(bottomPadding) ?: return
-        if (!requestedBottom && (!canFollow || distance <= 0.5f)) return
+        if (!requestedBottom && (!canFollow || distance <= StickToBottomSpring.SettleThresholdPx)) return
         ChatScrollProbe.ev("ctrl maintain") {
             "req=$requestedBottom dist=${distance.toInt()} can=$canFollow prog=${list.isScrollInProgress} uScr=$userScrolling touch=${touch.touching} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset} tot=${list.layoutInfo.totalItemsCount}"
         }
         mutate(allowRequestedOnly = requestedBottom) {
-            val layout = list.layoutInfo
-            val overhang = layout.lastItemOverhangPx(bottomPadding) ?: return@mutate
-            if (requestedBottom || !overhang.isFinite()) {
+            val initialLayout = list.layoutInfo
+            val initialOverhang = initialLayout.lastItemOverhangPx(bottomPadding) ?: return@mutate
+            if (requestedBottom || !initialOverhang.isFinite()) {
                 ChatScrollProbe.ev("ctrl maintainSnap") {
-                    "req=$requestedBottom ov=${overhang.toInt()} tot=${layout.totalItemsCount}"
+                    "req=$requestedBottom ov=${initialOverhang.toInt()} tot=${initialLayout.totalItemsCount}"
                 }
-                snapToTail(layout.totalItemsCount - 1)
+                snapToTail(initialLayout.totalItemsCount - 1)
                 requestedBottom = false
-            } else if (canFollow && overhang > 0.5f) {
-                ChatScrollProbe.ev("ctrl maintainBy") { "ov=${overhang.toInt()}" }
-                scrollBy(overhang)
+                tailSpring.reset()
+                return@mutate
             }
+            chaseTailWithSpring()
         }
     }
 
-    // The initial placement uses the same permission and mutation entry as later growth.
-    // A cancelled/blocked placement still publishes content; layout feedback completes the work.
+    // 速度惯性阻尼弹簧追底循环（对齐 use-stick-to-bottom）：
+    // 持久持有 Default 优先级滚动锁逐 VSYNC 丝滑追赶底边；用户触摸/拖动（UserInput）同毫秒抢占取消并清零动量。
     @OptIn(ExperimentalFoundationApi::class)
-    suspend fun placeAtTail(ownsTail: (Any) -> Boolean, present: () -> Unit) {
+    private suspend fun ScrollScope.chaseTailWithSpring() {
+        var lastFrameNs = 0L
         try {
-            mutate {
+            while (canFollow) {
+                val frameNs = withFrameNanos { it }
+                val dtSec = if (lastFrameNs == 0L) {
+                    StickToBottomSpring.DefaultFrameDtSec
+                } else {
+                    (frameNs - lastFrameNs) / 1_000_000_000f
+                }
+                lastFrameNs = frameNs
+                if (!canFollow) break
                 val layout = list.layoutInfo
-                val last = layout.visibleItemsInfo.lastOrNull()
-                val index = last?.index?.takeIf { it == layout.totalItemsCount - 1 && ownsTail(last.key) }
-                val holdInStage = topStage.holdsTailInStage(layout, bottomPadding)
-                present()
-                if (index != null && !holdInStage) snapToTail(index)
+                if (topStage.holdsTailInStage(layout, bottomPadding)) break
+                val overhang = layout.lastItemOverhangPx(bottomPadding) ?: break
+                if (requestedBottom || !overhang.isFinite()) {
+                    snapToTail(layout.totalItemsCount - 1)
+                    requestedBottom = false
+                    break
+                }
+                if (overhang <= StickToBottomSpring.SettleThresholdPx) {
+                    if (overhang > 0f) scrollBy(overhang)
+                    break
+                }
+                val step = tailSpring.step(overhang, dtSec)
+                if (step <= 0f) break
+                val consumed = scrollBy(step)
+                if (consumed < 0.01f) break
             }
         } finally {
-            present()
+            tailSpring.reset()
         }
     }
 

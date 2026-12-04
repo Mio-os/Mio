@@ -22,7 +22,6 @@ import com.mine.mio.core.contentui.rememberContentState
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.LocalReadPart
 import com.mine.mio.feature.chat.message.LocalContentDocumentKey
-import com.mine.mio.feature.chat.message.streamContentSize
 import com.mine.mio.core.contentui.render.MarkdownCodeBlock
 import dev.chrisbanes.haze.HazeState
 
@@ -62,11 +61,10 @@ internal fun ToolJsonSection(
         }
         val state = rememberContentState(input, compiler)
         val ready = state.committed?.request?.input == input
-        val shown = if (state.failure != null) body else state.committed?.value?.text.orEmpty()
         ReportExpansionReady(identity = body, ready = ready || state.failure != null)
         CodeContent(
             state = state,
-            modifier = Modifier.streamContentSize(shown, sourceReady = ready || state.failure != null),
+            modifier = Modifier.homeProcessReceipt(sourceReady = ready || state.failure != null),
             unavailable = { pending ->
                 if (pending.failure != null) {
                     CompositionLocalProvider(LocalBodyStreaming provides false) {
