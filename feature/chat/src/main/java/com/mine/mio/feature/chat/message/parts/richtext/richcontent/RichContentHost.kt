@@ -29,74 +29,43 @@ import java.io.File
 // B 激活期另挂公用桥。渲染进程崩溃即销毁重建，收层归还销毁实例；全入口仅主线程。
 internal class RichContentHost(
     context: Context,
-    rendererVersion: String = MERMAID_RENDERER_VERSION,
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    // 域 + 源 + client 装配。
     private val wiring = RichContentWebViewWiring(appContext)
-
-    // 主题快照（chat 根组合每次换肤钉进来；主题变更经 spec.themeStamp 成新代次重渲）。
     private var themeColors: Pair<String, Map<String, String>> = "default" to emptyMap()
-
     private var webView: WebView? = null
-    private val mermaidEngine = MermaidShellEngine({ currentWebView() }, { themeColors })
-    val store = RichContentSnapshotStore(File(appContext.cacheDir, CACHE_DIR), rendererVersion) // 预恢复反查用（RichContentPreheat）
 
-    private val cachedEngine = CachedRichRenderEngine(store, mermaidEngine)
-
-    val coordinator = RichContentCoordinator(scope, cachedEngine, store = store)
-
-    // 激活会话控制器。
     private val activationSession = RichActivationSession(
         scope = scope,
         view = ::currentWebView,
         resetView = ::destroySharedWebView,
         hasView = { webView != null },
-        store = store,
-        coordinator = coordinator,
         load = ::loadActivationContent,
     )
 
     private val bridgeMount: SandboxBridgeMount = SandboxBridgeMount(
         scope = scope,
-        dispatcher = SandboxBridgeDispatcher(), // 命令集空置：新命令面注册进分发器即可
-        allowedOriginRules = setOf(SHELL_ORIGIN, RichContentAssetMap.CARD_ORIGIN), // 真源门（A 壳 + 卡片域；安全边界 = 命令白名单）
+        dispatcher = SandboxBridgeDispatcher(),
+        allowedOriginRules = setOf(SHELL_ORIGIN, RichContentAssetMap.CARD_ORIGIN),
         logTag = "RichBridgeMount",
     )
 
-    private var vhBroken: Boolean? = null // 进程级校准：本机 WebView 的 vh 通道坏否（见 RichViewportContract）
+    private var vhBroken: Boolean? = null
     private val _activation = MutableStateFlow<RichActivation?>(null)
     val activation: StateFlow<RichActivation?> = _activation
 
     init {
-        scope.launch { store.sweep() } // 宿主 init 一次（方案 §3.7：文件数帽 + 字节帽 + 孤儿）
-        RichContentMemoryGate.host = this // T13 内存压力门自注册（app 壳 onTrimMemory 转发进来）
+        RichContentMemoryGate.host = this
     }
 
-    // 内存压力阶梯（主线程；按常量从大到小判定，修掉原 15 < 20 吞掉 UI_HIDDEN 的顺序缺陷）：
-    // - COMPLETE (80，旧版本极端压力)：全清可再生快照 + 释放空闲 WebView；
-    // - BACKGROUND / UI_HIDDEN (40 / 20，Android 14+ 现行主信号)：修剪溢出孤儿 + 释放空闲 WebView；
-    // - RUNNING_CRITICAL (15，API < 34 前台低内存)：仅释放空闲 WebView。
     fun onTrimMemory(level: Int) {
-        when {
-            level >= TRIM_COMPLETE -> {
-                scope.launch { store.clear() }
-                releaseIdleWebView(level)
-            }
-            level >= TRIM_UI_HIDDEN -> {
-                scope.launch { store.sweep() }
-                releaseIdleWebView(level)
-            }
-            level >= TRIM_RUNNING_CRITICAL -> releaseIdleWebView(level)
-        }
+        if (level >= TRIM_RUNNING_CRITICAL) releaseIdleWebView(level)
     }
 
-    // 释放空闲实例（只动真闲：激活在席/协调器非闲即跳过；销毁 = 真释放）。
     private fun releaseIdleWebView(level: Int) {
-        if (webView == null || _activation.value != null || !coordinator.isIdle()) return
-        mermaidEngine.invalidate() // 壳态归零保险（ensureBound 身份比对双保险）
-        destroySharedWebView() // 主线程（trim 契约）；摘父后 destroy
+        if (webView == null || _activation.value != null) return
+        destroySharedWebView()
         MineLog.w(TAG, "内存压力释放空闲 WebView（level=$level）")
     }
 
@@ -104,27 +73,22 @@ internal class RichContentHost(
         themeColors = MermaidThemeVariables.themeName(dark) to MermaidThemeVariables.from(colorScheme, dark)
     }
 
-    // Mermaid 源码 / SVG 与 HTML 全屏均在此入口激活。
+    // Mermaid 源码与 HTML 全屏激活唯一入口。
     fun requestActivation(request: RichActivationRequest) {
-        mermaidEngine.invalidate()
         _activation.value = when (request) {
-            is RichActivationRequest.Mermaid ->
-                RichActivation(request.spec.language, request.svg, null, activationSession.begin(request.spec))
             is RichActivationRequest.MermaidSource ->
-                RichActivation("mermaid", null, null, activationSession.begin(), mermaidSource = request.source)
-            is RichActivationRequest.Html -> RichActivation("html", null, request.source, activationSession.begin())
+                RichActivation("mermaid", null, activationSession.begin(), mermaidSource = request.source)
+            is RichActivationRequest.Html ->
+                RichActivation("html", request.source, activationSession.begin())
         }
     }
 
     fun dismiss() {
         _activation.value = null
-        activationSession.endActivation() // 代次作废：迟到撤罩/超时回调全弃（边界 3）
-        wiring.panelSource = null // 激活卡片源同口径下回空供
+        activationSession.endActivation()
+        wiring.panelSource = null
         bridgeMount.detach()
-        activationSession.clear() // Mermaid 刷新后的快照结算
-        // 激活后实例污染（attach→detach 后渲染器视口滞留）⇒ 收层即销毁。
-        mermaidEngine.invalidate()
-        scope.launch { destroySharedWebView() } // 下一轮主线程 = compose 先收层
+        scope.launch { destroySharedWebView() }
     }
 
     private fun destroySharedWebView() {
@@ -169,8 +133,6 @@ internal class RichContentHost(
             val (themeName, themeVariables) = themeColors
             val doc = wrapMermaidDocument(activation.mermaidSource, themeName, themeVariables)
             view.loadDataWithBaseURL(SHELL_ORIGIN, doc, "text/html", "utf-8", null)
-        } else { // A 类：快照 SVG 包壳直载（SHELL_ORIGIN 真源）
-            view.loadDataWithBaseURL(SHELL_ORIGIN, wrapSvgDocument(activation.svg.orEmpty()), "text/html", "utf-8", null)
         }
         activationSession.markLoadStarted(activation.gen) // 装载已发：此后本次代次 pageFinished 才配 arm 就绪链
         // 兜底修复先行（400ms 少露破相帧），几何探针随后复核；修复 = 功能不随闸，B 系列读数随全局 ProbeGate
@@ -212,29 +174,21 @@ internal class RichContentHost(
     private fun handleRenderProcessGone(view: WebView): Boolean {
         if (view === webView) {
             MineLog.w(TAG, "WebView 渲染进程崩溃：销毁重建（在飞任务转失败，D5）")
-            _activation.value = null // 激活中崩溃 → 收层（重建零语义损失）
-            activationSession.endActivation() // 代次作废（崩溃实例的一切迟到回调全弃）
-            mermaidEngine.invalidate() // A 在飞即刻 Failed ⇒ 降级源码卡
+            _activation.value = null
+            activationSession.endActivation()
             view.destroy()
-            webView = null // 下次任务惰性新实例
+            webView = null
         }
-        return true // 实例已自处理（非正常返回路径）
+        return true
     }
 
     private fun currentWebView(): WebView = webView ?: createWebView().also { webView = it }
 
     private companion object {
         const val TAG = "RichContentHost"
-        const val CACHE_DIR = "richcontent_cache"
         const val EXTERNAL_DIR = "richcontent_external"
         const val SHELL_ORIGIN = RichContentAssetMap.SHELL_ORIGIN
         const val CARD_PANEL_URL = RichContentAssetMap.CARD_PANEL_URL
-        // 资产版本钉死（缓存键五元组分量，换资产必同步）；并入本地资产版本——换 CDN 资产必须换代。
-        const val MERMAID_RENDERER_VERSION = "mermaid-11.17.2+vis4+" + RichContentAssetMap.VENDOR_VERSION
-
-        // ComponentCallbacks2 同值字面（API 35 起官方弃用常量本体，数值契约不变）
-        const val TRIM_UI_HIDDEN = 20
         const val TRIM_RUNNING_CRITICAL = 15
-        const val TRIM_COMPLETE = 80
     }
 }

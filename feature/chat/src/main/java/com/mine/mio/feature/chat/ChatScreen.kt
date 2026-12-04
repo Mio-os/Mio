@@ -153,8 +153,9 @@ fun ChatScreen(
         onError = { snackbarState.show(it, com.mine.mio.core.designsystem.component.AppSnackbarType.Error) },
         onReloadSession = viewModel::reloadDisplayed,
     )
+    val onHome = remember(viewModel, onHomeClick) { { viewModel.openHome(onHomeClick) } }
     val composer = rememberComposerBindings(viewModel, notifyGate, modelName, permissions, thinking, contextRing, hazeState,
-        effectSettings, configOwner.sessionId.orEmpty(), { viewModel.openHome(onHomeClick) }, chatModels, currentModelId,
+        effectSettings, configOwner.sessionId.orEmpty(), onHome, chatModels, currentModelId,
         viewModel::onModelSelect, openSessionConfig, onOpenSessionMemory, onOpenSessionAutomation, voiceWiring,
         slashHost.commands, slashHost.onTrigger)
 

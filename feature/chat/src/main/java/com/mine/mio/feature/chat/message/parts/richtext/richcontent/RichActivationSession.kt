@@ -20,15 +20,8 @@ internal class RichActivationSession(
     private val view: () -> WebView,
     private val resetView: () -> Unit,
     private val hasView: () -> Boolean,
-    private val store: RichContentSnapshotStore,
-    private val coordinator: RichContentCoordinator,
     private val load: suspend (RichActivation) -> Unit,
 ) {
-
-    // 当前激活会话 spec（刷新重截要键五元组；收层清空）。
-    private var activationSpec: RichRenderSpec? = null
-
-    private val pendingRecapture = mutableListOf<RichRenderSpec>()
     // 首帧隔离活态机：gen 代次令牌验身一切迟到回调；撤罩唯一条件 = 本次代次视觉就绪回调；
     // 失败/超时保罩转 Failed + 重试出口。
     private val _liveState = MutableStateFlow<RichActivationLiveState>(RichActivationLiveState.Masked)
@@ -38,12 +31,11 @@ internal class RichActivationSession(
     private var liveWaitJob: Job? = null
 
     // 新激活开始：代次 +1 + 罩复位（遮罩由层同帧前置）。
-    fun begin(spec: RichRenderSpec? = null): Long {
+    fun begin(): Long {
         gen++
         loadArmedGen = -1L
         liveWaitJob?.cancel()
         _liveState.value = RichActivationLiveState.Masked
-        activationSpec = spec
         return gen
     }
 
@@ -112,54 +104,16 @@ internal class RichActivationSession(
         load(activation)
     }
 
-    // 刷新钮：仅 Mermaid 标记待重渲 + reload 活页（reload 不压历史栈，手势返回才不会退到刷新前同一页）。
+    // 刷新钮：reload 活页（不压历史栈，手势返回不会退到刷新前同一页）。
     fun refresh() {
-        activationSpec?.let { spec ->
-            if (pendingRecapture.none { it.id == spec.id }) pendingRecapture += spec
-        }
         view().reload()
     }
 
-    // 返回 true = 已暂存（调用方随即收层，结算在 drain）；失败 = false，活页原地保留。
     // 手势返回 = 页内历史回退；无历史 = 无操作（退出只认激活层左上钮）。
     fun back() {
         val v = view()
         if (v.canGoBack()) v.goBack()
     }
-
-    // 收层：清 spec + 结算待重截。
-    fun clear() {
-        activationSpec = null
-        drain()
-    }
-
-    private fun drain() {
-        if (pendingRecapture.isEmpty()) return
-        val specs = pendingRecapture.toList()
-        pendingRecapture.clear()
-        scope.launch {
-            for (spec in specs) {
-                store.remove(
-                    RichContentSnapshotStore.Key(
-                        language = spec.language,
-                        sourceHash = spec.sourceHash,
-                        themeStamp = spec.themeStamp,
-                        widthPx = spec.widthPx,
-                    ),
-                )
-                coordinator.cancel(spec.id) // Ready+同代次会被幂等门拒，先归零
-                coordinator.request(spec)
-            }
-        }
-    }
-}
-
-// A 类快照 SVG 包壳直载文档（透明底 + 视口契约 meta）。
-internal fun wrapSvgDocument(svg: String): String = buildString {
-    append("<!DOCTYPE html><html><head><meta charset=\"utf-8\">")
-    append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
-    append("<style>html,body{margin:0;padding:0;background:transparent;}svg{display:block;}</style>")
-    append("</head><body>").append(svg).append("</body></html>")
 }
 
 // Mermaid 源码全屏直渲文档：复用 APK 内置 mermaid.min.js（SHELL_ORIGIN 离线直供），

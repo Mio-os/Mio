@@ -19,8 +19,6 @@ import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageTextEditorSource
 import com.mine.mio.core.contentui.render.LocalBodyFonts
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichStreamingMessageId
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentActivationLayer
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.mio.feature.chat.voice.LocalTtsPlayback
@@ -44,8 +42,6 @@ internal fun ChatScreenMounts(
     val richColorScheme = MaterialTheme.colorScheme
     val richDark = LocalDarkMode.current
     LaunchedEffect(richColorScheme, richDark) { richHost.updateTheme(richDark, richColorScheme) }
-    // 首渲成型信号：生成中的末尾消息 id——流式期富内容卡挂起首渲，Done 后一次性渲完整块。
-    val richStreamingMessageId = if (uiState.generating) uiState.messages.lastOrNull()?.id else null
     // 消息朗读错误 → 全局提示条（一次性，消费后清空）——与语音输入同一通道
     val ttsState by viewModel.ttsPlayback.state.collectAsStateWithLifecycle()
     LaunchedEffect(ttsState.error) {
@@ -57,9 +53,7 @@ internal fun ChatScreenMounts(
     val fonts by fontSettings.collectAsStateWithLifecycle(initialValue = remember { fontSettingsSnapshot() })
     CompositionLocalProvider(
         LocalBodyFonts provides rememberSelectedTextFonts(fonts),
-        LocalRichContentCoordinator provides richHost.coordinator,
         LocalRichContentActivator provides richHost::requestActivation,
-        LocalRichStreamingMessageId provides richStreamingMessageId,
         LocalTtsPlayback provides viewModel.ttsPlayback,
     ) {
         content()

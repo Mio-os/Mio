@@ -12,7 +12,6 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,7 +33,6 @@ internal class ChatGreetingSeeder(
     private val modelRepo: ModelRepository,
     private val settingsRepo: SettingsRepository,
     private val finalMarkdown: FinalMarkdownCache,
-    private val richPreheat: RichContentPreheat,
     private val skinSnapshots: DisplaySkinSnapshotStore, // newchat 合成键的皮快照提升口
 ) {
     private val _uiState: MutableStateFlow<ChatUiState> get() = store._uiState
@@ -112,9 +110,8 @@ internal class ChatGreetingSeeder(
                 if (prefs.markdown) {
                     finalMarkdown.warmSession(newChatKey, allVersions, prefs.latex)
                 }
-                richPreheat.seedAspects() // 富块真高先于投影就绪（首帧占位不谎报，见 RichAspectIndex）
             }
-            applyVirtual()
+            applyVirtual(prewarmed = !preview.isEmpty)
         } finally {
             if (token == rebuildToken) rebuildingAssistantId = null
         }
@@ -155,18 +152,21 @@ internal class ChatGreetingSeeder(
     }
 
     // 把当前待发态投影进 uiState：清掉旧虚拟气泡，预览非空则前置当前版本的虚拟消息 + 版本表。
-    private fun applyVirtual() {
-        // 投影前先挂起等皮快照落地（避免内容两跳导致旧图残留）。
+    private fun applyVirtual(prewarmed: Boolean = false) {
+        if (prewarmed) {
+            projectVirtual(skipAsyncWarm = true)
+            return
+        }
         applyScope.launch {
             if (!preview.isEmpty) {
                 skinSnapshots.promoteNow(DisplaySkinSnapshotStore.newChatSessionKey(), allVersionMessages())
             }
-            projectVirtual()
+            projectVirtual(skipAsyncWarm = false)
         }
     }
 
-    // uiState 投影 + 即发即忘预热（预热只与卡片层竞速，不参与首帧内容；空投影零成本跳过）。
-    private fun projectVirtual() {
+    // uiState 投影 + 按需异步预热（refreshForNewChat 已同步预热时跳过重复落盘与 JSON 解码）。
+    private fun projectVirtual(skipAsyncWarm: Boolean) {
         if (preview.isEmpty) {
             store.applyVirtualGreeting(::isVirtual, virtual = null, versionIds = null)
         } else {
@@ -183,18 +183,13 @@ internal class ChatGreetingSeeder(
             )
             store.applyVirtualGreeting(::isVirtual, virtual = virtual, versionIds = ids)
         }
-        // 虚拟开场白不落库 ⇒ 三装载点预热输入永远缺它——投影完即发解析/富恢复两预热（抢在组合前填缓存）。
-        if (!preview.isEmpty) {
+        if (!preview.isEmpty && !skipAsyncWarm) {
             val allVersions = allVersionMessages()
             val newChatKey = DisplaySkinSnapshotStore.newChatSessionKey()
-            allVersions.forEach { version ->
-                skinSnapshots.promoteAsync(newChatKey, listOf(version))
-            }
             val prefs = settingsRepo.preferenceSettingsSnapshot()
             if (prefs.markdown) {
                 finalMarkdown.warmSessionAsync(newChatKey, allVersions, prefs.latex)
             }
-            richPreheat.preheat(allVersions, null)
         }
     }
     // 全版本虚拟消息列表（冷启等待与 applyVirtual 预热共用；id = 稳定 vg）。

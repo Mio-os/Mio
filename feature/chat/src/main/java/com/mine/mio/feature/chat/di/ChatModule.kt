@@ -17,7 +17,6 @@ import com.mine.mio.feature.chat.message.DisplayRegexSlowListStore
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import com.mine.mio.feature.chat.attachments.ChatFileViewerViewModel
 import com.mine.mio.feature.chat.background.BackgroundCenterViewModel
 import com.mine.mio.feature.chat.composer.SessionConfigViewModel
@@ -52,14 +51,17 @@ val chatModule = module {
             messageRepo = get(),
             settingsRepo = get(),
             skinSnapshots = get(),
-            richPreheat = get(),
             finalMarkdown = get(),
             providerRepo = lazy { koin.get() },
             commands = get(), sendCommands = get(), timelineUpdates = get(),
         )
     }
-    // 子代理页的会话作用域宿主工厂：主聊天宿主仍是进程单例，只在子代理入口按会话建一份。
-    single { ChatScopedHostFactory(getKoin()) }
+    // 子代理页的会话作用域宿主工厂：主聊天宿主仍是进程单例，只在子代理入口按会话建一份；切节点时清场防泄漏。
+    single {
+        val factory = ChatScopedHostFactory(getKoin())
+        get<com.mine.mio.core.domain.remote.NodeCacheRegistry>().registerOnSwitch { _, _ -> factory.clearAll() }
+        factory
+    }
     // 删除会话唯一用例：取消生成 → 事务删主库子树/config → 清附属存储（memory/todo/schedule/skin）→ 内存清场。
     // 自带进程级 scope（删除必须比抽屉活得久）；单删/多选删都走这里。
     single { SessionDeletion(get(), get(), get(), get(), get()) }
@@ -98,11 +100,8 @@ val chatModule = module {
         registry.registerOnDelete { deletedNodeId -> slowListStore.deleteNodeState(deletedNodeId) }
         DisplaySkinSnapshotStore(dirProvider = { layout.displaySkinDir(selection.activeNodeId.value) })
     }
-    // 富内容进程宿主：全局唯一 WebView（惰性首任务建）+ 协调器 + 快照仓 + 激活态；开关默认关，零冷启动成本。
-    // T12 公用桥挂载面：命令集注册制扩展，当前空置。
+    // 富内容全屏 WebView 宿主（仅按需全屏打开 HTML / Mermaid 时懒创建 WebView，零冷启动成本）。
     single { RichContentHost(get()) }
-    // 富内容装载期预恢复：磁盘快照态先于组合回填协调器 + 视口位图预解码；开关全关时读一次偏好即退出。
-    single { RichContentPreheat(get(), get()) }
     single { FinalMarkdownDiskStore(File(get<Context>().cacheDir, "final_markdown")) }
     single { FinalMarkdownCache(get()) }
     // speech 传 Lazy：VM 构造不再解析 SpeechService（它摸 cacheDir + DataStore）

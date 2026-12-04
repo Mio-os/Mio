@@ -45,7 +45,6 @@ import com.mine.mio.feature.chat.message.bottomAnchorPadding
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,8 +92,7 @@ class HomeReturnLiveSourceLayoutTest {
             androidContext(context)
             modules(repositoryModule, module {
                 single { FinalMarkdownCache(FinalMarkdownDiskStore(files.newFolder())) }
-                single { RichContentPreheat(get<SettingsRepository>(), RichContentHost(context)) }
-            })
+                })
         }
         compose.mainClock.autoAdvance = false
         compose.setContent {

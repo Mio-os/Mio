@@ -37,7 +37,6 @@ import com.mine.mio.feature.chat.message.SavedScroll
 import com.mine.mio.feature.chat.message.SavedScrollStore
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -69,8 +68,7 @@ class HomeDepartureScrollStabilityLayoutTest {
                 repositoryModule,
                 module {
                     single { FinalMarkdownCache(FinalMarkdownDiskStore(files.newFolder())) }
-                    single { RichContentPreheat(get<SettingsRepository>(), RichContentHost(context)) }
-                },
+                        },
             )
         }
         try {

@@ -21,7 +21,6 @@ import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
 import com.mine.mio.feature.chat.message.parts.richtext.cachedPreparedMarkdown
 import com.mine.mio.feature.chat.message.parts.richtext.preheatWindowIndices
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import kotlinx.coroutines.yield
 
 internal data class PreparedChatContent(
@@ -43,7 +42,6 @@ internal data class CachedPreparedChat(
 @Composable
 internal fun rememberPreparedChatContent(
     cache: FinalMarkdownCache?,
-    richPreheat: RichContentPreheat?,
     session: String?,
     content: CachedContent,
     inputs: MarkdownDisplayInputs,
@@ -119,7 +117,6 @@ internal fun rememberPreparedChatContent(
             val pendingNewer = settled.lastIndex - firstRange.last
             val initialMessages = settled.subList(firstRange.first, firstRange.last + 1)
             val initialBodies = ready.toMap()
-            richPreheat?.preheatPrepared(initialMessages, initialBodies, saved?.dataIndexOf(initialMessages))
             committed = PreparedChatContent(
                 initialMessages, content.versions, initialBodies,
                 hasOlder && firstRange.first == 0, newerCount + pendingNewer,
@@ -134,11 +131,6 @@ internal fun rememberPreparedChatContent(
             prepare(settled.indices.reversed())
         }
         val bodies = ready.toMap()
-        val previous = committed
-        if (cache != null && richPreheat != null && firstRange == null && previous?.messages != settled) {
-            val added = settled.filter { it.id !in previous?.bodies.orEmpty() }
-            richPreheat.preheatPrepared(added, bodies, if (previous?.messages?.firstOrNull() != settled.firstOrNull()) null else 0)
-        }
         committed = PreparedChatContent(settled, content.versions, bodies, hasOlder, newerCount,
             sentImageSizes = imageSizes.toMap())
         cache?.reportDiskUsage(session, if (firstRange != null) "restore" else "window")
@@ -152,9 +144,11 @@ internal fun rememberPreparedChatContent(
         }
         val displayedLive = shown.messages.lastOrNull()?.takeIf { it.id == live?.id && it.parts.isNotEmpty() }
         if (displayedLive != null) livePresentedIds.add(displayedLive.id)
-        val committedIds = page.messages.mapTo(HashSet()) { it.id }
-        val sourceIds = content.messages.mapTo(HashSet()) { it.id }
-        livePresentedIds.retainAll { id -> id == live?.id || (id in sourceIds && id !in committedIds) }
+        if (livePresentedIds.any { it != live?.id }) {
+            val committedIds = page.messages.mapTo(HashSet(page.messages.size)) { it.id }
+            val sourceIds = content.messages.mapTo(HashSet(content.messages.size)) { it.id }
+            livePresentedIds.retainAll { id -> id == live?.id || (id in sourceIds && id !in committedIds) }
+        }
     }
     return shown
 }

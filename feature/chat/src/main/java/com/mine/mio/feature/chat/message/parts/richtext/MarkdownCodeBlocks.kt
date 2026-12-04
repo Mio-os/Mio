@@ -13,7 +13,6 @@ import com.mine.mio.core.contentui.render.MarkdownCodeSource
 import com.mine.mio.core.contentui.render.markdownCodeSource
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichContentContext
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichActivationRequest
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentRoute
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichRoute
@@ -33,9 +32,8 @@ internal fun MarkdownCodeBlockElement(
     val language = source.language
     val code = source.code
     val richContext = LocalRichContentContext.current
-    val coordinator = LocalRichContentCoordinator.current
-    val route = RichContentRoute.decide(language, richContext?.mermaidEnabled == true && coordinator != null)
     val activate = rememberRichContentActivator()
+    val route = RichContentRoute.decide(language, richContext?.mermaidEnabled == true && activate != null)
     val html = route == RichRoute.HtmlSource
     val mermaid = route is RichRoute.Rich && route.language == "mermaid"
     val onExpand: (() -> Unit)? = when {

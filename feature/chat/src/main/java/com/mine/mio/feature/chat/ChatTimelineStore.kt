@@ -574,14 +574,14 @@ internal class ChatTimelineStore(
         private const val NULL_SESSION_KEY = ""
         private const val MAX_SETTLED_IDS = 64
 
-        fun upsertMessage(
-            list: List<ChatMessage>,
-            message: ChatMessage,
-            replacedId: String? = null,
-        ): List<ChatMessage> = when {
-            list.any { it.id == message.id } -> list.map { if (it.id == message.id) message else it }
-            replacedId != null && list.any { it.id == replacedId } -> list.map { if (it.id == replacedId) message else it }
-            else -> list + message
+        fun upsertMessage(list: List<ChatMessage>, message: ChatMessage, replacedId: String? = null): List<ChatMessage> {
+            val last = list.lastIndex
+            if (last >= 0 && (list[last].id == message.id || (replacedId != null && list[last].id == replacedId))) {
+                return ArrayList(list).apply { this[last] = message }
+            }
+            var idx = list.indexOfFirst { it.id == message.id }
+            if (idx < 0 && replacedId != null) idx = list.indexOfFirst { it.id == replacedId }
+            return if (idx >= 0) ArrayList(list).apply { this[idx] = message } else list + message
         }
     }
 }

@@ -173,7 +173,7 @@ class StreamingMarkdownCompositionTest {
         compose.setContent {
             val message = ChatMessage("reply", ChatRole.Assistant, listOf(ChatMessagePart.Text(content)), createdAt = 1L)
             val source = CachedContent(listOf(message), emptyMap(), message.id.takeIf { streaming })
-            val page = rememberPreparedChatContent(cache, null, session, source, inputs, saved = null,
+            val page = rememberPreparedChatContent(cache, session, source, inputs, saved = null,
                 generating = streaming, cold = false, loading = false, active = true, hasOlder = false, newerCount = 0)
             if (page != null) {
                 SideEffect { preparedArtifact = page.bodies[message.id]?.artifacts?.get(0) }
