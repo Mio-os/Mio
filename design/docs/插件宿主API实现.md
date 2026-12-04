@@ -86,7 +86,7 @@ QQ 被动回复受平台配额约束：当前普通单聊同一 `msg_id` 最多 
 
 - 清单可选声明 `"ui": { "title": "页面标题", "entry": "ui/index.html" }`（不写即纯工具/后台插件）；安装门校验 `entry` 为插件目录内相对路径且文件真实存在（拦截 `..`、前导 `/`、反斜杠、控制字符与 `.data`）。
 - 插件详情页提供「插件页面」分组（`uiEnabled` 持久化于 `state.json`，启用插件且启用页面时显示打开入口），经 Nav3 路由 `PluginUiRoute(pluginId)` 进入全屏 `PluginUiScreen`。
-- 页面运行于 `client:websandbox` 离线沙箱（`https://plugin-<id>.mio.local/`，`MioSandbox` 独立 Profile，全断外网、禁访问 `.data/`），自动注入与官方 MCP Apps 统一的标准主题 CSS 变量（`--color-background-primary`、`--color-text-primary`、`--color-border-primary`、`--color-ring-primary` 等）与单一调用桥 `await window.mioApp.invoke(fn, args)`；调用转发至 `PluginManager.invokeUiAction`，完全复用跨进程隔离沙箱与既有三档 Harness 围栏，零新增权限规则。
+- 页面运行于 `client:websandbox` 沙箱（`https://plugin-<id>.mio.local/`，`MioSandbox` 独立 Profile，默认放行 `http/https` 外部子资源并启用标准 HTTP 缓存，仍严禁本地 `file://`/`content://` 与 `.data/` 访问），自动注入与官方 MCP Apps 统一的标准主题 CSS 变量（`--color-background-primary`、`--color-text-primary`、`--color-border-primary`、`--color-ring-primary` 等）与单一调用桥 `await window.mioApp.invoke(fn, args)`；调用转发至 `PluginManager.invokeUiAction`，完全复用跨进程隔离沙箱与既有三档 Harness 围栏，零新增权限规则。
 
 ---
 

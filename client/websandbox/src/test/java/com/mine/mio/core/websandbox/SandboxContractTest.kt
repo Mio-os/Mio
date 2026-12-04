@@ -18,7 +18,13 @@ class SandboxContractTest {
     }
 
     @Test
-    fun `外网策略默认全断并支持精确 HTTPS 白名单`() {
+    fun `外网策略支持全放行与离线及精确 HTTPS 白名单`() {
+        assertTrue(SandboxNetworkPolicy.AllowAllExternal.allowsExternal("https", "cdn.jsdelivr.net"))
+        assertTrue(SandboxNetworkPolicy.AllowAllExternal.allowsExternal("http", "example.com"))
+        assertFalse(SandboxNetworkPolicy.AllowAllExternal.allowsExternal("file", "localhost"))
+        assertFalse(SandboxNetworkPolicy.AllowAllExternal.allowsExternal("content", "media"))
+        assertFalse(SandboxNetworkPolicy.AllowAllExternal.allowsExternal("https", ""))
+
         assertFalse(SandboxNetworkPolicy.Offline.allowsExternal("https", "example.com"))
         assertFalse(SandboxNetworkPolicy.Offline.allowsExternal("http", "example.com"))
 

@@ -119,8 +119,11 @@ fun ContentDelivery(
         state.presented = shown.length
     }
     // A snapshot's parser can replace an older retained artifact after this composition.
-    // Only the verified writer owns size motion; restored parse delivery stays natural.
-    val modifier = if (motion) Modifier.animateContentSize() else Modifier
+    // Only active streaming / typewriter drain owns outer size motion; once settled, remove the
+    // outer spring so async Markdown images animate cleanly inside their own rounded cards without
+    // restarting or clipping the whole message column.
+    val animateGrowth = motion && (delivering || allowNew)
+    val modifier = if (animateGrowth) Modifier.animateContentSize() else Modifier
     CompositionLocalProvider(LocalTextDelivering provides delivering) {
         render(shown, if (writer == null) modifier else modifier.onGloballyPositioned { writer.placed = true })
     }

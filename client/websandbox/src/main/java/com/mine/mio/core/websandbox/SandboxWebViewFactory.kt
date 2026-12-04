@@ -21,10 +21,11 @@ data class SandboxWebViewConfig(
     val profileName: String = SANDBOX_WEBVIEW_PROFILE,
     val supportZoom: Boolean = true,
     val domStorageEnabled: Boolean = true,
+    val cacheMode: Int = WebSettings.LOAD_DEFAULT,
     val consoleLogTag: String = "SandboxConsole",
 )
 
-// 受控沙箱 WebView 统一工厂：独立 Profile + MATCH_PARENT 防 vh 塌 0 + JS 开 + file/content 四关 + 无缓存 + 禁下载。
+// 受控沙箱 WebView 统一工厂：独立 Profile + MATCH_PARENT 防 vh 塌 0 + JS 开 + file/content 四关 + 标准 HTTP 缓存 + 禁下载。
 @SuppressLint("SetJavaScriptEnabled")
 fun createSandboxWebView(
     appContext: Context,
@@ -49,7 +50,9 @@ fun createSandboxWebView(
         allowFileAccessFromFileURLs = false
         @Suppress("DEPRECATION")
         allowUniversalAccessFromFileURLs = false
-        cacheMode = WebSettings.LOAD_NO_CACHE
+        cacheMode = config.cacheMode
+        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        mediaPlaybackRequiresUserGesture = false
         domStorageEnabled = config.domStorageEnabled
         setSupportZoom(config.supportZoom)
         builtInZoomControls = config.supportZoom

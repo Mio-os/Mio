@@ -79,7 +79,7 @@ internal fun PluginUiSandboxBody(
         createWebView = { appContext, onCrashed ->
             val client = SandboxWebViewClient(
                 virtualHosts = setOf(host),
-                networkPolicy = SandboxNetworkPolicy.Offline,
+                networkPolicy = SandboxNetworkPolicy.AllowAllExternal,
                 interceptRequest = { req -> interceptPluginAsset(req, host, pluginId, entryPath, themeTag, pluginManager) },
                 openExternal = { uri ->
                     runCatching {
