@@ -31,10 +31,7 @@ import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageInteraction
 import com.mine.mio.feature.chat.message.MessageInteractionState
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichContentCoordinator
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichBlockId
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichBlockState
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.wrapMermaidDocument
 import org.junit.Assert.assertEquals
@@ -96,7 +93,6 @@ class HtmlCodeBlockLayoutTest {
         compose.onNodeWithContentDescription(context.getString(com.mine.mio.core.contentui.R.string.chat_html_open_fullscreen)).performClick()
         assertEquals(html, host.activation.value?.html)
         assertEquals("html", host.activation.value?.title)
-        assertEquals(RichBlockState.Idle, host.coordinator.stateFor(RichBlockId("message", 0, 0)).value)
     }
 
     @Test fun unlabelledHtmlDocumentAlsoUsesSourceAndFloatingExpand() {
@@ -128,7 +124,6 @@ class HtmlCodeBlockLayoutTest {
         compose.setContent {
             MioTheme {
                 CompositionLocalProvider(
-                    LocalRichContentCoordinator provides host.coordinator,
                     LocalRichContentActivator provides host::requestActivation,
                 ) {
                     ProvideRichContentContext("message", 0, mermaidEnabled = false) {
@@ -216,7 +211,6 @@ class HtmlCodeBlockLayoutTest {
     private fun assertListOnly(host: RichContentHost) {
         assertNull(host.activation.value)
         assertFalse(host.isWebViewCreated())
-        assertEquals(RichBlockState.Idle, host.coordinator.stateFor(RichBlockId("message", 0, 0)).value)
     }
 
     private fun render(
@@ -229,7 +223,6 @@ class HtmlCodeBlockLayoutTest {
         compose.setContent {
             MioTheme {
                 CompositionLocalProvider(
-                    LocalRichContentCoordinator provides host.coordinator,
                     LocalRichContentActivator provides host::requestActivation,
                 ) {
                     ProvideRichContentContext("message", 0, mermaidEnabled = true) {

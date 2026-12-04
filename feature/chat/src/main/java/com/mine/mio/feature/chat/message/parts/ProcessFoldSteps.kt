@@ -84,14 +84,19 @@ private fun FoldThinkRow(
     topSpacing: Dp,
 ) {
     val loading = part.finishedAt == null
-    var seconds by remember { mutableFloatStateOf(initialFoldSeconds(part)) }
-    LaunchedEffect(loading) {
+    var seconds by remember(part.createdAt) { mutableFloatStateOf(initialFoldSeconds(part)) }
+    LaunchedEffect(loading, part.createdAt, part.finishedAt) {
         if (loading) {
+            if (part.createdAt <= 0L) {
+                seconds = 0f
+                return@LaunchedEffect
+            }
             while (isActive) {
-                seconds = ((part.finishedAt ?: System.currentTimeMillis()) - part.createdAt)
-                    .coerceAtLeast(0) / 1000f
+                seconds = (System.currentTimeMillis() - part.createdAt).coerceAtLeast(0L) / 1000f
                 delay(50)
             }
+        } else {
+            seconds = initialFoldSeconds(part)
         }
     }
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -128,9 +133,6 @@ private fun FoldThinkRow(
             ) {
                 ReasoningContent(
                     content = LocalThinkingSkin.current(part),
-                    isPreview = false,
-                    scrollState = rememberScrollState(),
-                    touchFlag = remember { ListTouchFlag() },
                     config = config,
                     hazeState = hazeState,
                 )

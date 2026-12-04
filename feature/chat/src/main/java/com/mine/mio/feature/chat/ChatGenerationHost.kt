@@ -14,7 +14,6 @@ import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.SavedScrollRegistry
 import com.mine.mio.feature.chat.message.SavedScrollStore
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import com.mine.mio.feature.chat.notify.AppForegroundTracker
 import com.mine.mio.feature.chat.notify.ChatGenerationNotifier
 import com.mine.mio.feature.chat.viewstate.ChatViewStateStore
@@ -52,7 +51,6 @@ internal class ChatGenerationHost(
     internal val messageRepo: MessageRepository,
     private val settingsRepo: SettingsRepository,
     private val skinSnapshots: DisplaySkinSnapshotStore,
-    richPreheat: RichContentPreheat,
     finalMarkdown: com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache,
     providerRepo: Lazy<ProviderRepository>,
     private val presentation: com.mine.mio.core.domain.session.AgentPresentation,
@@ -110,7 +108,7 @@ internal class ChatGenerationHost(
     )
     private val greetings = ChatGreetingSeeder(
         store, selection, GreetingSeeder(settingsRepo, messageRepo), assistantRepo, modelRepo,
-        settingsRepo, finalMarkdown, richPreheat, skinSnapshots,
+        settingsRepo, finalMarkdown, skinSnapshots,
     )
     private val savedScrolls = SavedScrollRegistry(
         readLastScrollByNode = viewState::readLastScroll,
@@ -121,7 +119,7 @@ internal class ChatGenerationHost(
 
     internal val sessions = ChatSessionManager(
         store, selection, assistantRepo, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots,
-        finalMarkdown, richPreheat, scope, sendCommands,
+        finalMarkdown, scope, sendCommands,
         sessionDrafts = draftStore,
         scaffoldCaches = scaffoldCaches,
     )

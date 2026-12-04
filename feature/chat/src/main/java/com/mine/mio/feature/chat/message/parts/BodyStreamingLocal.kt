@@ -41,4 +41,3 @@ internal class BubbleDrainTracker {
 
 internal val LocalMessagePhase = compositionLocalOf { MessagePhase.Settled }
 internal val LocalBubbleDrainTracker = compositionLocalOf<BubbleDrainTracker?> { null }
-internal val LocalFullReplyBody = compositionLocalOf { false }

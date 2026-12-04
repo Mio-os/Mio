@@ -44,7 +44,6 @@ import com.mine.mio.feature.chat.message.SavedScrollStore
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -85,8 +84,7 @@ class HomeReturnLayoutTest {
             androidContext(context)
             modules(repositoryModule, module {
                 single { FinalMarkdownCache(FinalMarkdownDiskStore(files.newFolder())) }
-                single { RichContentPreheat(get<SettingsRepository>(), RichContentHost(context)) }
-            })
+                })
         }
         try {
             runMatrix(phase)

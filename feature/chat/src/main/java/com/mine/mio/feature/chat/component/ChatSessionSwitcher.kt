@@ -47,7 +47,6 @@ import com.mine.mio.feature.chat.message.parts.LocalSentImageSizes
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import com.mine.mio.feature.chat.message.rememberTailChange
 import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
@@ -101,7 +100,6 @@ internal fun ChatSessionSwitcher(
     }
     val enterShiftPx = with(LocalDensity.current) { sessionEnterShift.roundToPx() }
     val finalMarkdown: FinalMarkdownCache = koinInject()
-    val richPreheat: RichContentPreheat = koinInject()
     val media: MediaRepository = koinInject()
     AnimatedContent(
         targetState = targetSlot,
@@ -137,7 +135,7 @@ internal fun ChatSessionSwitcher(
         val sentBeforeReturn = remember(sid, read) { uiState.sentMessageId.takeIf { read != null } }
         val homeRead = remember(sid, read) { read?.resolve(cached.messages) }
         val prepared = rememberPreparedChatContent(
-            markdownCache, richPreheat, sid, cached, inputs,
+            markdownCache, sid, cached, inputs,
             if (read == null) sid?.let { savedScroll?.get(it) } else homeRead, active && uiState.generating, slot.coldRestore, loading || !skinReady, active,
             active && uiState.hasOlder, if (active) uiState.newerCount else 0,
             media = media, homeWindow = homeWindow, returning = returning, preparedCache = preparedCache,

@@ -123,11 +123,18 @@ private fun TracePane(
         if (!loading) scope.launch {
             loading = true
             try {
-                val older = query.earlier(sessionId, before)
                 val current = extended
-                if (older.isNotEmpty()) extended = withContext(Dispatchers.Default) {
-                    page.copy(rows = older + current.rows)
+                val cursor = current.rows.firstOrNull()?.index ?: return@launch
+                val older = query.earlier(sessionId, cursor)
+                extended = if (older.isNotEmpty()) {
+                    withContext(Dispatchers.Default) { current.copy(rows = older + current.rows) }
+                } else {
+                    current.copy(complete = true)
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                com.mine.mio.core.model.log.MineLog.w("SessionHistoryPane", "加载更早记录失败: ${t.message}")
             } finally {
                 loading = false
             }

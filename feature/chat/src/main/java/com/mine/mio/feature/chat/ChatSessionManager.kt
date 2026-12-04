@@ -15,7 +15,6 @@ import com.mine.mio.core.model.SessionType
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.SavedScrollRegistry
 import com.mine.mio.feature.chat.message.SavedScrollStore
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +40,6 @@ internal class ChatSessionManager(
     private val savedScrolls: SavedScrollRegistry,
     private val skinSnapshots: DisplaySkinSnapshotStore,
     private val finalMarkdown: com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache,
-    private val richPreheat: RichContentPreheat,
     private val scope: CoroutineScope,
     private val sendCommands: com.mine.mio.core.domain.session.SessionSendCommands,
     internal val sessionDrafts: com.mine.mio.feature.chat.viewstate.SessionDraftStore =
@@ -240,7 +238,6 @@ internal class ChatSessionManager(
 
     private suspend fun prepare(sid: String, cache: SessionCache) {
         skinSnapshots.promote(sid, cache.messages)
-        richPreheat.seedAspects()
         homeDeparture?.takeIf { it.session == sid }?.prepareTimeline(cache.messages, cache.newerCount, finalMarkdown, store.activeReplyMessage(sid))
     }
 
@@ -285,7 +282,6 @@ internal class ChatSessionManager(
         finalMarkdown.warm(edge.session, prioritized) { index ->
             tail + if (edge.older) index else messages.lastIndex - index
         }
-        richPreheat.seedAspects()
         return page
     }
 

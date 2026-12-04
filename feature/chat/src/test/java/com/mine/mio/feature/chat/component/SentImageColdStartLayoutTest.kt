@@ -29,7 +29,6 @@ import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
-import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentPreheat
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
@@ -101,8 +100,7 @@ class SentImageColdStartLayoutTest {
                 modules(module {
                     single<MediaRepository> { delayed }
                     single { FinalMarkdownCache(FinalMarkdownDiskStore(cold.filesDir.resolve("markdown"))) }
-                    single { RichContentPreheat(settings, RichContentHost(cold)) }
-                })
+                        })
             }
             try {
                 val cache = LruMap<String, CachedContent>(1)

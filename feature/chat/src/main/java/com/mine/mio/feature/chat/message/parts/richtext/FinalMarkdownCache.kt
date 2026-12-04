@@ -65,7 +65,6 @@ internal class PreparedMarkdown(
                 macroStamp == display.macroStamp)
 
     val blocks = parts.groupMessageParts()
-    val blocksByPart = blocks.associateBy { it.readPartIndex }
 
     fun artifact(part: Int?, text: String, latex: Boolean): MarkdownArtifact? {
         if (latex != latexEnabled) return null

@@ -81,7 +81,8 @@ private fun ActiveChatPermissions(sessionId: String, viewModel: ChatPermissionsV
         }
     }
     ChatPermissionDialogs(state, attached) { id, allow -> viewModel.respond(sessionId, id, allow) }
-    return PermissionControls(state, true) { viewModel.select(sessionId, it) }
+    val onSelect = remember(viewModel, sessionId) { { mode: com.mine.mio.core.model.SessionPermission -> viewModel.select(sessionId, mode) } }
+    return remember(state, onSelect) { PermissionControls(state, true, onSelect) }
 }
 
 @Composable

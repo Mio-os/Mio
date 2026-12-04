@@ -37,7 +37,6 @@ import com.mine.mio.feature.chat.message.parts.BubbleParts
 import com.mine.mio.feature.chat.message.parts.DeliverableBar
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.LocalBubbleDrainTracker
-import com.mine.mio.feature.chat.message.parts.LocalFullReplyBody
 import com.mine.mio.feature.chat.message.parts.LocalMessagePhase
 import com.mine.mio.feature.chat.message.parts.MessagePhase
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
@@ -97,8 +96,6 @@ fun MessageBubble(
     val draining = !isUser && drainTracker.draining
     val bodyStreaming = !isUser && phase.isActive
     val activeStreaming = bodyStreaming || draining
-    var fullBody by rememberSaveable(message.id) { mutableStateOf(false) }
-    if (activeStreaming && !fullBody) SideEffect { fullBody = true }
     val context = LocalContext.current
     val copy = remember(context, message.parts) { { copyTextToClipboard(context, message.parts.copyableText()) } }
     val retry = remember(onRegenerate, message.id) { { onRegenerate(message.id) } }
@@ -170,7 +167,6 @@ fun MessageBubble(
                     CompositionLocalProvider(
                         LocalBodyStreaming provides bodyStreaming,
                         LocalBubbleDrainTracker provides drainTracker,
-                        LocalFullReplyBody provides (activeStreaming || fullBody),
                         LocalThinkingSkin provides thinkingSkin,
                         LocalStreamBlockEntry provides blockEntry,
                         // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。

@@ -75,7 +75,7 @@ private const val dividerAlpha = 0.45f
 private const val shortReplyMaxChars = 64
 
 // 聊天页斜杠命令宿主状态：草稿以 `/` 开头时按需拉取全量命令（内置/插件/技能），点击条目后显式触发执行。
-internal class SlashCommandHostState(
+internal data class SlashCommandHostState(
     val commands: List<SlashCommand>,
     val overlay: SlashCommandOverlayState?,
     val onTrigger: (SlashCommand, String) -> Unit,
@@ -107,80 +107,98 @@ internal fun rememberSlashCommandHostState(
         commands = withContext(Dispatchers.IO) { runCatching { registry.listAll() }.getOrDefault(emptyList()) }
     }
 
-    val onTrigger: (SlashCommand, String) -> Unit = { command, args ->
-        onClearDraft()
-        val trimmedArgs = args.trim()
-        when {
-            // 无参 `/mode` 等效于点开右上角配置盒的权限三选一菜单（无遮罩、自动避让键盘）。
-            command.name == "mode" && trimmedArgs.isEmpty() && onOpenPermissionMenu != null -> {
-                overlay = null
-                onOpenPermissionMenu()
-            }
-            command.name == "help" && trimmedArgs.isEmpty() -> {
-                scope.launch {
-                    val all = withContext(Dispatchers.IO) {
-                        runCatching { registry?.listAll() }.getOrNull() ?: commands
-                    }
-                    overlay = SlashCommandOverlayState.HelpList(all)
+    val latestRegistry by androidx.compose.runtime.rememberUpdatedState(registry)
+    val latestSessionId by androidx.compose.runtime.rememberUpdatedState(sessionId)
+    val latestAssistantId by androidx.compose.runtime.rememberUpdatedState(assistantId)
+    val latestModelId by androidx.compose.runtime.rememberUpdatedState(modelId)
+    val latestCommands by androidx.compose.runtime.rememberUpdatedState(commands)
+    val latestOpenPermissionMenu by androidx.compose.runtime.rememberUpdatedState(onOpenPermissionMenu)
+    val latestClearDraft by androidx.compose.runtime.rememberUpdatedState(onClearDraft)
+    val latestSendExpanded by androidx.compose.runtime.rememberUpdatedState(onSendExpanded)
+    val latestNotice by androidx.compose.runtime.rememberUpdatedState(onNotice)
+    val latestError by androidx.compose.runtime.rememberUpdatedState(onError)
+    val latestReloadSession by androidx.compose.runtime.rememberUpdatedState(onReloadSession)
+
+    val onTrigger: (SlashCommand, String) -> Unit = remember(scope) {
+        { command, args ->
+            latestClearDraft()
+            val trimmedArgs = args.trim()
+            val openPerm = latestOpenPermissionMenu
+            when {
+                // 无参 `/mode` 等效于点开右上角配置盒的权限三选一菜单（无遮罩、自动避让键盘）。
+                command.name == "mode" && trimmedArgs.isEmpty() && openPerm != null -> {
+                    overlay = null
+                    openPerm()
                 }
-            }
-            command.name == "skills" && trimmedArgs.isEmpty() -> {
-                scope.launch {
-                    val all = withContext(Dispatchers.IO) {
-                        runCatching { registry?.listAll() }.getOrNull() ?: commands
+                command.name == "help" && trimmedArgs.isEmpty() -> {
+                    scope.launch {
+                        val all = withContext(Dispatchers.IO) {
+                            runCatching { latestRegistry?.listAll() }.getOrNull() ?: latestCommands
+                        }
+                        overlay = SlashCommandOverlayState.HelpList(all)
                     }
-                    overlay = SlashCommandOverlayState.SkillList(all.filter { it.source == SlashCommandSource.SKILL })
                 }
-            }
-            else -> {
-                overlay = null
-                scope.launch {
-                    val rawInput = if (trimmedArgs.isBlank()) "/${command.name}" else "/${command.name} $trimmedArgs"
-                    val ctx = SlashCommandContext(
-                        sessionId = sessionId.orEmpty(),
-                        assistantId = assistantId,
-                        modelId = modelId,
-                        args = trimmedArgs,
-                        rawInput = rawInput,
-                        turn = null,
-                    )
-                    val result = try {
-                        withContext(Dispatchers.IO) { command.execute(ctx) }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (t: Throwable) {
-                        onError(t.message ?: "命令 /${command.name} 执行失败")
-                        return@launch
+                command.name == "skills" && trimmedArgs.isEmpty() -> {
+                    scope.launch {
+                        val all = withContext(Dispatchers.IO) {
+                            runCatching { latestRegistry?.listAll() }.getOrNull() ?: latestCommands
+                        }
+                        overlay = SlashCommandOverlayState.SkillList(all.filter { it.source == SlashCommandSource.SKILL })
                     }
-                    when (result) {
-                        is SlashCommandResult.Reply -> {
-                            if (command.name == "compact") onReloadSession()
-                            val clean = result.text.trim()
-                            if (!clean.contains('\n') && clean.length <= shortReplyMaxChars) {
-                                onNotice(clean)
-                            } else {
-                                overlay = SlashCommandOverlayState.StructuredReply(command.name, clean)
+                }
+                else -> {
+                    overlay = null
+                    scope.launch {
+                        val rawInput = if (trimmedArgs.isBlank()) "/${command.name}" else "/${command.name} $trimmedArgs"
+                        val ctx = SlashCommandContext(
+                            sessionId = latestSessionId.orEmpty(),
+                            assistantId = latestAssistantId,
+                            modelId = latestModelId,
+                            args = trimmedArgs,
+                            rawInput = rawInput,
+                            turn = null,
+                        )
+                        val result = try {
+                            withContext(Dispatchers.IO) { command.execute(ctx) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (t: Throwable) {
+                            latestError(t.message ?: "命令 /${command.name} 执行失败")
+                            return@launch
+                        }
+                        when (result) {
+                            is SlashCommandResult.Reply -> {
+                                if (command.name == "compact") latestReloadSession()
+                                val clean = result.text.trim()
+                                if (!clean.contains('\n') && clean.length <= shortReplyMaxChars) {
+                                    latestNotice(clean)
+                                } else {
+                                    overlay = SlashCommandOverlayState.StructuredReply(command.name, clean)
+                                }
                             }
+                            is SlashCommandResult.ExpandPrompt -> {
+                                val merged = (result.promptAdditions + result.inputText)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString("\n\n")
+                                if (merged.isNotBlank()) latestSendExpanded(merged)
+                            }
+                            SlashCommandResult.Pass -> Unit
                         }
-                        is SlashCommandResult.ExpandPrompt -> {
-                            val merged = (result.promptAdditions + result.inputText)
-                                .filter { it.isNotBlank() }
-                                .joinToString("\n\n")
-                            if (merged.isNotBlank()) onSendExpanded(merged)
-                        }
-                        SlashCommandResult.Pass -> Unit
                     }
                 }
             }
         }
     }
+    val onDismissOverlay: () -> Unit = remember { { overlay = null } }
 
-    return SlashCommandHostState(
-        commands = commands,
-        overlay = overlay,
-        onTrigger = onTrigger,
-        onDismissOverlay = { overlay = null },
-    )
+    return remember(commands, overlay, onTrigger, onDismissOverlay) {
+        SlashCommandHostState(
+            commands = commands,
+            overlay = overlay,
+            onTrigger = onTrigger,
+            onDismissOverlay = onDismissOverlay,
+        )
+    }
 }
 
 // 输入框上方无遮罩毛玻璃面板（与 SlashCommandPopup 同槽同外观），承载 `/help`、`/skills`、`/status` 等回执。
