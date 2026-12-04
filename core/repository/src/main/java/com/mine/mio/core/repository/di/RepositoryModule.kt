@@ -50,6 +50,7 @@ import com.mine.mio.core.repository.AutomationRepositoryImpl
 import com.mine.mio.core.repository.ConfigRepositoryImpl
 import com.mine.mio.core.repository.McpServerRepositoryImpl
 import com.mine.mio.core.repository.MediaRepositoryImpl
+import com.mine.mio.core.repository.MessagePartBlobStore
 import com.mine.mio.core.repository.MessageRepositoryImpl
 import com.mine.mio.core.repository.ModelRepositoryImpl
 import com.mine.mio.core.repository.PresetRepositoryImpl
@@ -226,6 +227,7 @@ fun repositoryCoreModule(
     single { SessionForker(get(), get(), get(), get(), RoomTransactionRunner(get())) }
     single<SessionForkRepository>(named("local_backend")) { get<SessionForker>() }
     single<SessionForkRepository> { get<SessionForker>() }
+    single { MessagePartBlobStore(File(paths().filesDir, MessagePartBlobStore.DIR_NAME)) }
     single {
         MessageRepositoryImpl(
             messageDao = get(),
@@ -235,6 +237,7 @@ fun repositoryCoreModule(
             tx = RoomTransactionRunner(get()),
             media = get(named("local_backend")),
             usageRecorder = get(),
+            blobStore = get(),
         )
     }
     single<MessageRepository>(named("local_backend")) { get<MessageRepositoryImpl>() }

@@ -13,6 +13,7 @@ internal class MessageSummaryOps(
     private val messageDao: MessageDao,
     private val messagePartDao: MessagePartDao,
     private val tx: TransactionRunner,
+    private val blobStore: MessagePartBlobStore? = null,
 ) {
 
     suspend fun insert(
@@ -68,7 +69,7 @@ internal class MessageSummaryOps(
                 createdAt = createdAt,
             )
             messageDao.upsert(created)
-            messagePartDao.persistParts(id, listOf(part))
+            messagePartDao.persistParts(id, listOf(part), blobStore)
             created
         }
         return entity.toDomain(listOf(part))

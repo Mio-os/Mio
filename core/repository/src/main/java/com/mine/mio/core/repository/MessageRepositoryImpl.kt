@@ -27,22 +27,23 @@ class MessageRepositoryImpl(
     private val tx: TransactionRunner,
     private val media: MediaRepository? = null,
     private val usageRecorder: UsageLedgerRecorder? = null,
+    private val blobStore: MessagePartBlobStore? = null,
 ) : MessageRepository {
 
-    private val summaryOps = MessageSummaryOps(messageDao, messagePartDao, tx)
-    private val versionOps = MessageVersionOps(messageDao, messagePartDao, tx, usageRecorder)
+    private val summaryOps = MessageSummaryOps(messageDao, messagePartDao, tx, blobStore)
+    private val versionOps = MessageVersionOps(messageDao, messagePartDao, tx, usageRecorder, blobStore)
 
     private suspend fun nextSlotOrder(sessionId: String): Long =
         (messageDao.maxSlotOrder(sessionId) ?: 0L) + SLOT_STEP
 
     override suspend fun getTimeline(sessionId: String): SessionTimeline =
-        readFullTimeline(sessionId, messageDao, messagePartDao, tx)
+        readFullTimeline(sessionId, messageDao, messagePartDao, tx, blobStore)
 
     override suspend fun getWindow(
         sessionId: String,
         request: com.mine.mio.core.model.TimelineWindowRequest,
     ): com.mine.mio.core.model.TimelineWindow =
-        readTimelineWindow(sessionId, request, messageDao, messagePartDao, tx)
+        readTimelineWindow(sessionId, request, messageDao, messagePartDao, tx, blobStore)
 
     override suspend fun deliverAutomationReceipt(
         sessionId: String,
@@ -52,7 +53,7 @@ class MessageRepositoryImpl(
     ): Boolean = tx.run {
         if (replyId == null) {
             val id = "automation-receipt:$runId"
-            messageDao.getById(id)?.sessionId == sessionId || publishReceipt(messageDao, messagePartDao, sessionId, output, id)
+            messageDao.getById(id)?.sessionId == sessionId || publishReceipt(messageDao, messagePartDao, sessionId, output, id, blobStore)
         } else {
             val prefix = "automation:$replyId:$runId:"
             messagePartDao.getByMessage(replyId).any { it.id.startsWith(prefix) } || appendAutomationResult(sessionId, replyId, runId, output)
@@ -60,14 +61,14 @@ class MessageRepositoryImpl(
     }
 
     override suspend fun publishAutomationResult(sessionId: String, output: List<ChatMessagePart>): Boolean = tx.run {
-        publishReceipt(messageDao, messagePartDao, sessionId, output, UUID.randomUUID().toString())
+        publishReceipt(messageDao, messagePartDao, sessionId, output, UUID.randomUUID().toString(), blobStore)
     }
 
     override suspend fun automationUser(sessionId: String, userId: String): ChatMessage? {
         val row = messageDao.getById(userId)
             ?.takeIf { it.sessionId == sessionId && it.role == ChatRole.User.name }
             ?: return null
-        return StoredMessageParts(messagePartDao.getByMessage(row.id), 1).read(row)
+        return StoredMessageParts(messagePartDao.getByMessage(row.id), 1, blobStore).read(row)
     }
 
     override suspend fun automationBranch(sessionId: String, replyId: String): List<ChatMessage> = tx.run {
@@ -76,7 +77,7 @@ class MessageRepositoryImpl(
             ?.takeIf { it.role == ChatRole.Assistant.name && it.finishedAt != null }
             ?: return@run emptyList()
         val chain = flattenTimeline(rows).filter { it.slotOrder < reply.slotOrder } + reply
-        val parts = StoredMessageParts(messagePartDao.getBySession(sessionId), rows.size)
+        val parts = StoredMessageParts(messagePartDao.getBySession(sessionId), rows.size, blobStore)
         chain.map(parts::read)
     }
 
@@ -94,7 +95,7 @@ class MessageRepositoryImpl(
         val prefix = "automation:$replyId:$taskId:"
         if (existing.any { it.id.startsWith(prefix) }) return@run false
         val start = (existing.lastOrNull()?.index ?: -1) + 1
-        messagePartDao.insertAll(output.mapIndexed { index, part -> part.toPartEntity(prefix + index, replyId, start + index) })
+        messagePartDao.insertAll(output.mapIndexed { index, part -> part.toPartEntity(prefix + index, replyId, start + index, blobStore) })
         true
     }
 
@@ -137,7 +138,7 @@ class MessageRepositoryImpl(
                 createdAt = existing?.createdAt ?: System.currentTimeMillis(),
             )
             messageDao.upsert(created)
-            messagePartDao.persistParts(id, storedParts)
+            messagePartDao.persistParts(id, storedParts, blobStore)
             created
         }
         usageRecorder?.recordUserMessage(sessionId, entity.createdAt)
@@ -170,7 +171,7 @@ class MessageRepositoryImpl(
         tx.run {
             entities.forEachIndexed { i, e ->
                 messageDao.upsert(e)
-                messagePartDao.persistParts(e.id, listOf(ChatMessagePart.Text(texts[i])))
+                messagePartDao.persistParts(e.id, listOf(ChatMessagePart.Text(texts[i])), blobStore)
             }
         }
         val sel = entities[selected]
@@ -205,7 +206,7 @@ class MessageRepositoryImpl(
                 statsJson = encodeMessageStats(usage, lastUsage, stats),
             )
             messageDao.upsert(created)
-            messagePartDao.persistParts(id, parts)
+            messagePartDao.persistParts(id, parts, blobStore)
             created
         }
         usageRecorder?.recordAssistantReply(sessionId, modelId, usage, stats, createdAt)
@@ -265,9 +266,9 @@ class MessageRepositoryImpl(
             )
             messageDao.upsert(entity)
             if (existing != null && appendFromIndex > 0 && messagePartDao.countContentParts(id) == appendFromIndex) {
-                messagePartDao.appendParts(id, parts, appendFromIndex)
+                messagePartDao.appendParts(id, parts, appendFromIndex, blobStore)
             } else {
-                messagePartDao.persistParts(id, parts)
+                messagePartDao.persistParts(id, parts, blobStore)
             }
         }
     }
@@ -333,6 +334,7 @@ class MessageRepositoryImpl(
             }
         }
         attachments.sweepOrphans()
+        sweepOrphanBlobs()
         sweepSubagentOrphans()
     }
 
@@ -346,7 +348,16 @@ class MessageRepositoryImpl(
             messageDao.deleteAfterSlotOrder(target.sessionId, target.slotOrder)
         }
         attachments.sweepOrphans()
+        sweepOrphanBlobs()
         sweepSubagentOrphans()
+    }
+
+    private suspend fun sweepOrphanBlobs() {
+        val store = blobStore ?: return
+        val referenced = messagePartDao.loadBlobSentinelContents()
+            .mapNotNull(MessagePartBlobStore::extractBlobHash)
+            .toSet()
+        store.sweepOrphans(referenced)
     }
 
     override suspend fun isAttachmentReferenced(path: String): Boolean =
