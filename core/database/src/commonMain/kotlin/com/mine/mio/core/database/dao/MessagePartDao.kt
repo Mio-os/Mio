@@ -116,6 +116,9 @@ interface MessagePartDao {
     @Query("SELECT EXISTS(SELECT 1 FROM message_part WHERE type IN (:types) AND content = :path LIMIT 1)")
     suspend fun isAttachmentReferenced(types: List<String>, path: String): Boolean
 
+    @Query("SELECT content FROM message_part WHERE content LIKE 'mio-blob://v1/%'")
+    suspend fun loadBlobSentinelContents(): List<String>
+
     // 会话检索（#72 M3）：content LIKE 全文命中，跨会话（sessionId 空 = 全部）；ESCAPE '\' 防通配注入。
     @Query(
         """

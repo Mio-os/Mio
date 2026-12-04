@@ -17,17 +17,18 @@ internal class MessageVersionOps(
     private val messagePartDao: MessagePartDao,
     private val tx: TransactionRunner,
     private val usageRecorder: UsageLedgerRecorder? = null,
+    private val blobStore: MessagePartBlobStore? = null,
 ) {
 
     suspend fun messageVersion(id: String): ChatMessage? = messageDao.getById(id)?.let {
-        StoredMessageParts(messagePartDao.getByMessage(id), 1).read(it)
+        StoredMessageParts(messagePartDao.getByMessage(id), 1, blobStore).read(it)
     }
 
     suspend fun versionsOf(messageId: String): List<ChatMessage> {
         val target = messageDao.getById(messageId) ?: return emptyList()
         val entities = messageDao.getVersionsOfSlot(target.slotId)
         return buildList {
-            for (e in entities) add(StoredMessageParts(messagePartDao.getByMessage(e.id), 1).read(e))
+            for (e in entities) add(StoredMessageParts(messagePartDao.getByMessage(e.id), 1, blobStore).read(e))
         }
     }
 
@@ -65,7 +66,7 @@ internal class MessageVersionOps(
             )
             messageDao.clearSelectedOfSlot(slotId)
             messageDao.upsert(entity)
-            messagePartDao.persistParts(id, parts)
+            messagePartDao.persistParts(id, parts, blobStore)
             entity.toDomain(parts)
         }.also {
             usageRecorder?.recordAssistantReply(existing.sessionId, modelId, usage, stats, createdAt)
@@ -93,7 +94,7 @@ internal class MessageVersionOps(
             )
             messageDao.clearSelectedOfSlot(slotId)
             messageDao.upsert(entity)
-            messagePartDao.persistParts(newId, parts)
+            messagePartDao.persistParts(newId, parts, blobStore)
             entity.toDomain(parts)
         }
     }

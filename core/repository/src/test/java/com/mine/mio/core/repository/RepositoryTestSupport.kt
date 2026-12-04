@@ -153,6 +153,15 @@ internal class FakeMessagePartDao(private val messages: FakeMessageDao) : Messag
     override suspend fun countContentParts(messageId: String): Int =
         parts.count { it.messageId == messageId }
 
+    override suspend fun loadBlobSentinelContents(): List<String> {
+        val liveIds = messages.rows.mapTo(HashSet()) { it.id }
+        return parts.asSequence()
+            .filter { it.messageId in liveIds }
+            .map { it.content }
+            .filter { it.startsWith(MessagePartBlobStore.SENTINEL_PREFIX) }
+            .toList()
+    }
+
     override suspend fun loadUsageAggRows(): List<PartUsageAggRow> =
         error("数据详情占用不属当前测试范围")
 

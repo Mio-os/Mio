@@ -195,6 +195,7 @@ class StorageCleanerRepositoryTest {
         override suspend fun loadImageSessionReferences() = emptyList<com.mine.mio.core.database.dao.ImageSessionReferenceRow>()
         override suspend fun firstImageMessageTime(reference: String): Long? = null
         override suspend fun isAttachmentReferenced(types: List<String>, path: String) = false
+        override suspend fun loadBlobSentinelContents() = emptyList<String>()
         override suspend fun searchContent(pattern: String, sessionId: String?, limit: Int) = emptyList<com.mine.mio.core.database.dao.PartSearchRow>()
     }
 

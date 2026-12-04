@@ -19,11 +19,12 @@ internal suspend fun readFullTimeline(
     messages: MessageDao,
     parts: MessagePartDao,
     tx: TransactionRunner,
+    blobStore: MessagePartBlobStore? = null,
 ): SessionTimeline {
     val (rows, partRows) = tx.run { messages.getBySession(sessionId) to parts.getBySession(sessionId) }
     if (rows.isEmpty()) return SessionTimeline(emptyList(), emptyMap())
     return withContext(Dispatchers.Default) {
-        val parts = StoredMessageParts(partRows, rows.size)
+        val parts = StoredMessageParts(partRows, rows.size, blobStore)
         val timeline = flattenTimeline(rows).distinctBy { it.id }
         SessionTimeline(timeline.map(parts::read), buildVersions(rows))
     }
@@ -35,6 +36,7 @@ internal suspend fun readTimelineWindow(
     messages: MessageDao,
     parts: MessagePartDao,
     tx: TransactionRunner,
+    blobStore: MessagePartBlobStore? = null,
 ): TimelineWindow = withContext(Dispatchers.Default) {
     tx.run {
         // Resolve the branch from narrow rows. Payload and part-size queries are scoped to page IDs.
@@ -59,7 +61,7 @@ internal suspend fun readTimelineWindow(
             val rowsById = ids.chunked(ChainPager.PAGE_SIZE)
                 .flatMap { messages.getByIds(it) }.associateBy { it.id }
             val windowParts = ids.chunked(ChainPager.PAGE_SIZE).flatMap { parts.getByMessages(it) }
-            val parts = StoredMessageParts(windowParts, ids.size)
+            val parts = StoredMessageParts(windowParts, ids.size, blobStore)
             val versions = ids.associateWith { id ->
                 val row = rowsById.getValue(id)
                 groups.getValue(row.slotId).sortedBy { it.versionIndex }.map { it.id }

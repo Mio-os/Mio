@@ -12,6 +12,7 @@ internal suspend fun publishReceipt(
     sessionId: String,
     output: List<ChatMessagePart>,
     id: String,
+    blobStore: MessagePartBlobStore? = null,
 ): Boolean {
     val tail = flattenTimeline(messageDao.getBySession(sessionId)).lastOrNull()
     if (tail?.role == ChatRole.User.name) return false
@@ -31,6 +32,6 @@ internal suspend fun publishReceipt(
             finishedAt = now,
         ),
     )
-    messagePartDao.persistParts(id, output)
+    messagePartDao.persistParts(id, output, blobStore)
     return true
 }

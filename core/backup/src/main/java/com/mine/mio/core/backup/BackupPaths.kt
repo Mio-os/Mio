@@ -46,6 +46,6 @@ class BackupPaths(
         const val ROLLBACK_DIR = ".rollback"
         const val STATE_DIR = ".backup-state"
 
-        val MEDIA_DIR_NAMES = listOf("upload", "avatars", "backgrounds", "fonts", "videos/works", "comfy-workflows", "comfy-image-jobs")
+        val MEDIA_DIR_NAMES = listOf("upload", "avatars", "backgrounds", "fonts", "videos/works", "comfy-workflows", "comfy-image-jobs", "part_blobs")
     }
 }
