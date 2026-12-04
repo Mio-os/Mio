@@ -1,5 +1,6 @@
 package com.mine.mio.core.highlight.languages
 
+import com.mine.mio.core.highlight.core.Emission
 import com.mine.mio.core.highlight.core.Syntax
 import com.mine.mio.core.highlight.core.scoped
 import com.mine.mio.core.highlight.core.sub
@@ -7,11 +8,17 @@ import com.mine.mio.core.highlight.core.syntax
 
 // TypeScript 词法：复用 js-template 内部子语法，在 JS 基础上补齐 TS 类型关键字、原始类型与装饰器。
 internal val TYPESCRIPT: Syntax = syntax("typescript", setOf("ts", "tsx", "mts", "cts")) {
-    rule("""/\*[\s\S]*?\*/""", "comment")
+    multilineRule("block-comment", """/\*[\s\S]*?\*/""", """/\*""", """\*/""", "comment")
     rule("""//[^\n]*""", "comment")
-    rule(
-        """(`)((?:[^`\\]|\\.)*)(`)""",
-        scoped("string"), sub("js-template", "string"), scoped("string"),
+    multilineRule(
+        id = "template",
+        fullPattern = """(`)((?:[^`\\]|\\.)*)(`)""",
+        openPattern = """`""",
+        closePattern = """`""",
+        scope = "string",
+        subLanguage = "js-template",
+        allowEscapeInClose = true,
+        fullEmission = Emission.Groups(listOf(scoped("string"), sub("js-template", "string"), scoped("string"))),
     )
     rule("""["](?:[^"\\\n]|\\.)*["]|['](?:[^'\\\n]|\\.)*[']""", "string")
     rule("""\b(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?n?)\b""", "number")

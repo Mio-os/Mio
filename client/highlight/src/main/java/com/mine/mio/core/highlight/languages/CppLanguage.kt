@@ -6,7 +6,7 @@ import com.mine.mio.core.highlight.core.syntax
 
 // C / C++ 词法：注释 → 预处理指令 → 字符串/字符 → 数字 → 字面量 → 类/结构体声明头 → 关键字 → 常见类型 → 函数名 → 操作符。
 internal val CPP: Syntax = syntax("cpp", setOf("c", "cc", "cxx", "c++", "h", "hh", "hpp", "hxx")) {
-    rule("""/\*[\s\S]*?\*/""", "comment")
+    multilineRule("block-comment", """/\*[\s\S]*?\*/""", """/\*""", """\*/""", "comment")
     rule("""//[^\n]*""", "comment")
     rule("""(?<!.)[ \t]*#\s*\w+[^\n]*""", "meta")
     rule("""(?:u8|u|U|L)?["](?:[^"\\\n]|\\.)*["]|(?:u8|u|U|L)?['](?:[^'\\\n]|\\.)[']""", "string")

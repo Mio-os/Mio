@@ -1,5 +1,6 @@
 package com.mine.mio.core.highlight.languages
 
+import com.mine.mio.core.highlight.core.Emission
 import com.mine.mio.core.highlight.core.Syntax
 import com.mine.mio.core.highlight.core.scoped
 import com.mine.mio.core.highlight.core.sub
@@ -10,11 +11,17 @@ import com.mine.mio.core.highlight.core.syntax
 internal val JAVASCRIPT: Syntax = syntax("javascript", setOf("js", "jsx", "mjs", "cjs")) {
     rule("""["](?:[^"\\\n]|\\.)*["]""", "string")
     rule("""['](?:[^'\\\n]|\\.)[']""", "string")
-    rule(
-        """([`])([\s\S]*?)([`])""",
-        scoped("string"), sub("js-template", "string"), scoped("string"),
+    multilineRule(
+        id = "template",
+        fullPattern = """([`])([\s\S]*?)([`])""",
+        openPattern = """`""",
+        closePattern = """`""",
+        scope = "string",
+        subLanguage = "js-template",
+        allowEscapeInClose = true,
+        fullEmission = Emission.Groups(listOf(scoped("string"), sub("js-template", "string"), scoped("string"))),
     )
-    rule("""/\*[\s\S]*?\*/""", "comment")
+    multilineRule("block-comment", """/\*[\s\S]*?\*/""", """/\*""", """\*/""", "comment")
     rule("""//[^\n]*""", "comment")
     rule(
         """\b(?:0[xX][\da-fA-F]+|0[bB][01]+|0[oO][0-7]+|\d[\d_]*(?:\.\d[\d_]*)?)(?:[eE][+-]?\d+)?n?\b""",

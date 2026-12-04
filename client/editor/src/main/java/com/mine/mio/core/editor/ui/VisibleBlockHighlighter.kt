@@ -24,31 +24,25 @@ object VisibleBlockHighlighter {
     // 该语言是否可着色（false = 纯文本，不染色但内容照常可编辑）
     fun supports(language: String?): Boolean = language != null && engine.supports(language)
 
-    // 计算块着色区间；language 为 null / 未收录 → 空列表（纯文本）
+    // 计算块着色区间；language 为 null / 未收录 → 空列表（纯文本）。
+    // 直接走行级状态机（单行内 token 永不跨 '\n'），天然满足 TextFieldBuffer 不跨行区间约束，
+    // 且块内多行注释/多行串在未闭合时也能实时着色。
     fun spans(text: String, language: String?, colors: CodeHighlightColors): List<Span> {
         if (language.isNullOrEmpty() || text.isEmpty() || !engine.supports(language)) return emptyList()
-        val tokens = engine.highlight(text, language)
-        if (tokens.isEmpty()) return emptyList()
+        val highlighted = engine.highlightLines(text, language)
+        if (highlighted.lineCount == 0) return emptyList()
 
-        val out = ArrayList<Span>(tokens.size.coerceAtMost(256))
+        val out = ArrayList<Span>((highlighted.lineCount * 4).coerceAtMost(256))
         var cursor = 0
-        tokens.forEach { token ->
-            val content = token.content
-            if (token is HighlightToken.Styled && content.isNotEmpty()) {
-                val style = codeSpanStyleFor(token.type, colors)
-                // 逐行切：遇 '\n' 收口当前区间，下一行从换行符之后重新起
-                var runStart = cursor
-                var i = 0
-                while (i < content.length) {
-                    if (content[i] == '\n') {
-                        if (cursor + i > runStart) out += Span(runStart, cursor + i, style)
-                        runStart = cursor + i + 1
-                    }
-                    i++
+        for (lineIdx in 0 until highlighted.lineCount) {
+            if (lineIdx > 0) cursor++ // 跳过 '\n'
+            for (token in highlighted.tokensByLine[lineIdx]) {
+                val len = token.content.length
+                if (token is HighlightToken.Styled && len > 0) {
+                    out += Span(cursor, cursor + len, codeSpanStyleFor(token.type, colors))
                 }
-                if (cursor + content.length > runStart) out += Span(runStart, cursor + content.length, style)
+                cursor += len
             }
-            cursor += content.length
         }
         return out
     }

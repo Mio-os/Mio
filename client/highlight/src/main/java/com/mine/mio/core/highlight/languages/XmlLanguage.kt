@@ -1,5 +1,6 @@
 package com.mine.mio.core.highlight.languages
 
+import com.mine.mio.core.highlight.core.Emission
 import com.mine.mio.core.highlight.core.Syntax
 import com.mine.mio.core.highlight.core.scoped
 import com.mine.mio.core.highlight.core.sub
@@ -11,18 +12,32 @@ internal val XML: Syntax = syntax(
     "xml",
     setOf("html", "htm", "xhtml", "rss", "atom", "xjb", "xsd", "xsl", "plist", "wsf", "svg"),
 ) {
-    rule("""<!--[\s\S]*?-->""", "comment")
-    rule("""<!\[CDATA\[[\s\S]*?\]\]>""", "string")
-    rule(
-        """(<script\b[^>]*>)([\s\S]*?)(</script[^>]*>)""",
-        scoped("tag"), sub("javascript"), scoped("tag"),
+    multilineRule("xml-comment", """<!--[\s\S]*?-->""", """<!--""", """-->""", "comment")
+    multilineRule("cdata", """<!\[CDATA\[[\s\S]*?\]\]>""", """<!\[CDATA\[""", """\]\]>""", "string")
+    multilineRule(
+        id = "script",
+        fullPattern = """(<script\b[^>]*>)([\s\S]*?)(</script[^>]*>)""",
+        openPattern = """<script\b[^>]*>""",
+        closePattern = """</script[^>]*>""",
+        scope = null,
+        subLanguage = "javascript",
+        openScope = "tag",
+        closeScope = "tag",
+        fullEmission = Emission.Groups(listOf(scoped("tag"), sub("javascript"), scoped("tag"))),
     )
-    rule(
-        """(<style\b[^>]*>)([\s\S]*?)(</style[^>]*>)""",
-        scoped("tag"), sub("css"), scoped("tag"),
+    multilineRule(
+        id = "style",
+        fullPattern = """(<style\b[^>]*>)([\s\S]*?)(</style[^>]*>)""",
+        openPattern = """<style\b[^>]*>""",
+        closePattern = """</style[^>]*>""",
+        scope = null,
+        subLanguage = "css",
+        openScope = "tag",
+        closeScope = "tag",
+        fullEmission = Emission.Groups(listOf(scoped("tag"), sub("css"), scoped("tag"))),
     )
     rule("""<!DOCTYPE[^>]*>""", "meta")
-    rule("""<\?[\s\S]*?\?>""", "meta")
+    multilineRule("pi", """<\?[\s\S]*?\?>""", """<\?""", """\?>""", "meta")
     rule("""(</?)([\w:.-]+)""", scoped("tag"), scoped("name"))
     rule("""[\w:.-]+(?=\s*=)""", "attr")
     rule("""["][^"]*["]|['][^']*[']""", "string")

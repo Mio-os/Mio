@@ -6,9 +6,9 @@ import com.mine.mio.core.highlight.core.syntax
 
 // Go 词法：注释 → 原始串/普通串/rune → 数字 → 字面量 → type/func 声明头 → 关键字 → 内建类型/函数 → 函数名 → 操作符。
 internal val GO: Syntax = syntax("go", setOf("golang")) {
-    rule("""/\*[\s\S]*?\*/""", "comment")
+    multilineRule("block-comment", """/\*[\s\S]*?\*/""", """/\*""", """\*/""", "comment")
     rule("""//[^\n]*""", "comment")
-    rule("""`[^`]*`""", "string")
+    multilineRule("raw-string", """`[^`]*`""", """`""", """`""", "string")
     rule("""["](?:[^"\\\n]|\\.)*["]|['](?:[^'\\\n]|\\.)[']""", "string")
     rule("""\b(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?i?)\b""", "number")
     rule("""\b(?:true|false|nil|iota)\b""", "literal")

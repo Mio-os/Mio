@@ -1,5 +1,6 @@
 package com.mine.mio.core.highlight.languages
 
+import com.mine.mio.core.highlight.core.Emission
 import com.mine.mio.core.highlight.core.Syntax
 import com.mine.mio.core.highlight.core.scoped
 import com.mine.mio.core.highlight.core.sub
@@ -10,10 +11,16 @@ import com.mine.mio.core.highlight.core.syntax
 internal val BASH: Syntax = syntax("bash", setOf("sh", "shell", "zsh")) {
     rule("""(?<!.)#![^\n]*""", "meta")
     rule("""#[^\n]*""", "comment")
-    rule("""'[^']*'""", "string")
-    rule(
-        """(["])((?:[^"\\]|\\.)*)(["])""",
-        scoped("string"), sub("bash-string", "string"), scoped("string"),
+    multilineRule("single-quote", """'[^']*'""", """'""", """'""", "string")
+    multilineRule(
+        id = "double-quote",
+        fullPattern = """(["])((?:[^"\\]|\\.)*)(["])""",
+        openPattern = """"""",
+        closePattern = """"""",
+        scope = "string",
+        subLanguage = "bash-string",
+        allowEscapeInClose = true,
+        fullEmission = Emission.Groups(listOf(scoped("string"), sub("bash-string", "string"), scoped("string"))),
     )
     rule("""\$\{[^}\n]*\}|\$[A-Za-z_]\w*|\$[0-9?#@*$!-]""", "variable")
     rule("""\b([A-Za-z_]\w*)(=)""", scoped("attr"), scoped("operator"))

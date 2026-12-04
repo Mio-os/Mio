@@ -26,6 +26,7 @@ internal object Languages {
         register(PYTHON)
         register(RUST)
         register(SQL)
+        register(SSE)
         register(TYPESCRIPT)
         register(XML)
         register(YAML)
@@ -37,6 +38,7 @@ internal object Languages {
         "python-fstring" to PYTHON_FSTRING,
         "js-template" to JS_TEMPLATE,
         "kotlin-template" to KOTLIN_TEMPLATE,
+        "sse-json" to SSE_JSON,
     )
 
     // 语言名或别名（容忍大小写 / 首尾空白）→ 语法；未收录返回 null。

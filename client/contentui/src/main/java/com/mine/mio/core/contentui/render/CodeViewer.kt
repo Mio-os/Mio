@@ -156,20 +156,45 @@ private fun CodeViewerHeader(title: String, code: String, onDismiss: () -> Unit)
 }
 
 // 代码区：行号列固定 + 代码横向滚动，两者共用一条纵向滚动（等宽同 lineHeight 逐行对齐）。
-// 超长单行按 ViewerMaxSegmentChars 字符切段并封顶横向宽，避免一行十万字压缩文本撑爆画布或单 Text。
+// 行状态机一次性扫描全量词法（与主题色板解耦），LazyColumn 滚动时仅对当前可见段按需贴色，不构造整文档 AnnotatedString。
 @Composable
 private fun CodeViewerBody(code: String, language: String, totalLines: Int, index: CodeLineIndex, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.codeHighlightColors
-    val highlighted = rememberHighlightedAsync(code, language, colors, cacheable = true)
-    // Lex the complete source once (multiline strings/comments keep their state), slice only for layout.
+    val highlightedLines = com.mine.mio.core.contentui.rememberStablePrepared(
+        ownerKey = code to language,
+        syncGet = {
+            HighlightLinesCache.get(code, language)
+                ?: if (code.length <= CodePreviewMaxChars) {
+                    sharedCodeHighlighter.highlightLines(code, language).also { HighlightLinesCache.put(code, language, it) }
+                } else {
+                    null
+                }
+        },
+        prepare = { HighlightLinesCache.prepare(code, language) },
+    )
     val segments = remember(index) { buildViewerSegments(index) }
     val cappedUnits = minOf(index.maxLineUnits, ViewerMaxLineUnits)
     val width = with(LocalDensity.current) { (cappedUnits * ViewerCodeFontSize.toPx()).toDp() } + ViewerContentPadding
     Box(modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
         LazyColumn(Modifier.requiredWidth(width + ViewerGutterWidth)) {
             items(segments, key = { it.start }) { seg ->
-                val slice = remember(highlighted.value, seg.start, seg.end) {
-                    highlighted.value.subSequence(seg.start, seg.end)
+                val slice = remember(highlightedLines, colors, seg) {
+                    when {
+                        highlightedLines == null -> AnnotatedString(code.substring(seg.start, seg.end))
+                        seg.sliceEndInLine >= 0 -> buildLineSliceAnnotatedString(
+                            lines = highlightedLines,
+                            lineIndex = seg.startLine,
+                            sliceStart = seg.sliceStartInLine,
+                            sliceEnd = seg.sliceEndInLine,
+                            colors = colors,
+                        )
+                        else -> buildLineAnnotatedString(
+                            lines = highlightedLines,
+                            startLine = seg.startLine,
+                            endLineExclusive = seg.endLineExclusive,
+                            colors = colors,
+                        )
+                    }
                 }
                 Row {
                     Text(
@@ -195,7 +220,16 @@ private fun CodeViewerBody(code: String, language: String, totalLines: Int, inde
     }
 }
 
-internal data class CodeViewerSegment(val start: Int, val end: Int, val gutter: String, val wrapped: Boolean)
+internal data class CodeViewerSegment(
+    val start: Int,
+    val end: Int,
+    val gutter: String,
+    val wrapped: Boolean,
+    val startLine: Int = 0,
+    val endLineExclusive: Int = 0,
+    val sliceStartInLine: Int = 0,
+    val sliceEndInLine: Int = -1,
+)
 
 private fun exceedsLineUnitCap(source: String, start: Int, end: Int): Boolean {
     if ((end - start) * 4 <= ViewerMaxLineUnits) return false
@@ -221,7 +255,16 @@ internal fun buildViewerSegments(index: CodeLineIndex): List<CodeViewerSegment> 
             while (pos < lineEnd) {
                 var next = minOf(lineEnd, pos + ViewerMaxSegmentChars)
                 if (next < lineEnd && index.source[next - 1].isHighSurrogate()) next--
-                out += CodeViewerSegment(pos, next, if (firstChunk) (line + 1).toString() else "", wrapped = true)
+                out += CodeViewerSegment(
+                    start = pos,
+                    end = next,
+                    gutter = if (firstChunk) (line + 1).toString() else "",
+                    wrapped = true,
+                    startLine = line,
+                    endLineExclusive = line + 1,
+                    sliceStartInLine = pos - lineStart,
+                    sliceEndInLine = next - lineStart,
+                )
                 firstChunk = false
                 pos = next
             }
@@ -247,6 +290,8 @@ internal fun buildViewerSegments(index: CodeLineIndex): List<CodeViewerSegment> 
             end = index.end(groupEnd),
             gutter = (groupStart + 1..groupEnd).joinToString("\n"),
             wrapped = false,
+            startLine = groupStart,
+            endLineExclusive = groupEnd,
         )
         line = groupEnd
     }

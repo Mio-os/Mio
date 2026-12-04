@@ -5,62 +5,71 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 
-// scope → SpanStyle 的唯一映射表（2026-11-14 自 feature:chat 上提）：
-// 出现第二个消费方（core:editor 编辑面）后触发"两次法则"，映射必须唯一的住在这里，
-// 否则配色一改就要改两处、必然漂移。
-//
-// 住 core:designsystem 的理由：CodeHighlightColors（色板）本来就在本模块 theme/ 下，
-// 配色与映射同处一地；feature:chat 与 core:editor 都依赖本模块，不存在反向依赖。
-//
-// scope 词表沿用 highlight.js 习惯（含层级如 title.function），
-// 槽位分配与 Atom One 官方主题的 class→色分组一致，溯源见 core/highlight/NOTICE.md。
-
-// token 的 scope 解析成 SpanStyle：scope 可带层级，先整串查表，未命中逐层回退到父 scope，
-// 耗尽则用 fallback 色
+// scope → SpanStyle 的唯一映射表（全仓 6 处高亮消费点共用，零漂移）：
+// 按 CodeHighlightColors 预建固定 17 槽位 SpanStyle 缓存，热路径零对象分配。
 fun codeSpanStyleFor(scope: String, colors: CodeHighlightColors): SpanStyle {
+    val palette = CodeSpanStylePalette.forColors(colors)
     var current = scope
     while (true) {
-        codeSpanStyleOf(current, colors)?.let { return it }
+        palette.lookup(current)?.let { return it }
         val separator = current.lastIndexOf('.')
-        if (separator == -1) return SpanStyle(color = colors.fallback)
+        if (separator == -1) return palette.fallback
         current = current.substring(0, separator)
     }
 }
 
-// scope → 样式表；若干 scope 刻意共用一个色槽，是官方主题的既定映射
-private fun codeSpanStyleOf(scope: String, colors: CodeHighlightColors): SpanStyle? = when (scope) {
-    "comment", "quote" -> SpanStyle(color = colors.comment, fontStyle = FontStyle.Italic)
+private class CodeSpanStylePalette(colors: CodeHighlightColors) {
+    val comment = SpanStyle(color = colors.comment, fontStyle = FontStyle.Italic)
+    val keyword = SpanStyle(color = colors.keyword)
+    val string = SpanStyle(color = colors.string)
+    val attrValue = SpanStyle(color = colors.attrValue)
+    val attrName = SpanStyle(color = colors.attrName)
+    val number = SpanStyle(color = colors.number)
+    val boolean = SpanStyle(color = colors.boolean)
+    val operator = SpanStyle(color = colors.operator)
+    val className = SpanStyle(color = colors.className)
+    val function = SpanStyle(color = colors.function)
+    val property = SpanStyle(color = colors.property)
+    val tag = SpanStyle(color = colors.tag)
+    val variable = SpanStyle(color = colors.variable)
+    val punctuation = SpanStyle(color = colors.punctuation)
+    val emphasis = SpanStyle(color = colors.fallback, fontStyle = FontStyle.Italic)
+    val strong = SpanStyle(color = colors.fallback, fontWeight = FontWeight.Bold)
+    val fallback = SpanStyle(color = colors.fallback)
 
-    "keyword", "doctag", "formula" -> SpanStyle(color = colors.keyword)
+    fun lookup(scope: String): SpanStyle? = when (scope) {
+        "comment", "quote" -> comment
+        "keyword", "doctag", "formula" -> keyword
+        "string", "regexp", "addition" -> string
+        "attribute" -> attrValue
+        "attr", "template-variable" -> attrName
+        "number", "type", "selector-class", "selector-attr", "selector-pseudo" -> number
+        "boolean" -> boolean
+        "literal", "char", "operator" -> operator
+        "built_in" -> className
+        "title", "function", "symbol", "bullet", "link", "meta", "selector-id" -> function
+        "section", "name", "selector-tag", "deletion", "subst", "property" -> property
+        "tag" -> tag
+        "variable" -> variable
+        "punctuation", "params" -> punctuation
+        "emphasis" -> emphasis
+        "strong" -> strong
+        else -> null
+    }
 
-    "string", "regexp", "addition" -> SpanStyle(color = colors.string)
+    companion object {
+        private const val MaxPalettes = 8
+        private val lock = Any()
+        private val cache = LinkedHashMap<CodeHighlightColors, CodeSpanStylePalette>(MaxPalettes, 0.75f, true)
 
-    "attribute" -> SpanStyle(color = colors.attrValue)
-
-    "attr", "template-variable" -> SpanStyle(color = colors.attrName)
-
-    "number", "type", "selector-class", "selector-attr", "selector-pseudo" ->
-        SpanStyle(color = colors.number)
-
-    "literal", "char", "operator" -> SpanStyle(color = colors.operator)
-
-    "built_in" -> SpanStyle(color = colors.className)
-
-    "title", "function", "symbol", "bullet", "link", "meta", "selector-id" ->
-        SpanStyle(color = colors.function)
-
-    "section", "name", "selector-tag", "deletion", "subst", "property" ->
-        SpanStyle(color = colors.property)
-
-    "tag" -> SpanStyle(color = colors.tag)
-
-    "variable" -> SpanStyle(color = colors.variable)
-
-    "punctuation", "params" -> SpanStyle(color = colors.punctuation)
-
-    "emphasis" -> SpanStyle(color = colors.fallback, fontStyle = FontStyle.Italic)
-
-    "strong" -> SpanStyle(color = colors.fallback, fontWeight = FontWeight.Bold)
-
-    else -> null
+        fun forColors(colors: CodeHighlightColors): CodeSpanStylePalette = synchronized(lock) {
+            cache[colors] ?: CodeSpanStylePalette(colors).also {
+                cache[colors] = it
+                if (cache.size > MaxPalettes) {
+                    val eldest = cache.entries.iterator().next().key
+                    cache.remove(eldest)
+                }
+            }
+        }
+    }
 }

@@ -35,7 +35,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -43,12 +42,15 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mine.mio.core.designsystem.format.codeSpanStyleFor
 import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.designsystem.theme.codeHighlightColors
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.highlight.CodeHighlighter
+import com.mine.mio.core.highlight.HighlightToken
 import kotlin.math.roundToInt
 
 // ── 虚拟化代码块私有尺寸（与 MarkdownCodeBlock 观感对齐） ──
@@ -178,7 +180,9 @@ internal fun VirtualCodeBlockCard(
     }
 }
 
-// 单行原文（SSE/JSON/纯文本）轻量级 O(n) 语法高亮：单行不折行，超长截尾并可点开弹层看全文。
+// 单行原文（SSE/JSON/纯文本）语法高亮：复用统一 client:highlight("sse") 行级引擎与共享色板，单行不折行。
+private val netCaptureHighlighter by lazy { CodeHighlighter() }
+
 @Composable
 internal fun HighlightedRawLine(
     line: String,
@@ -197,6 +201,7 @@ internal fun HighlightedRawLine(
     Text(
         text = display,
         style = VirtualCodeTextStyle,
+        color = colors.fallback,
         softWrap = false,
         maxLines = 1,
         modifier = modifier
@@ -208,98 +213,12 @@ internal fun HighlightedRawLine(
 
 internal fun highlightRawLine(line: String, colors: CodeHighlightColors): AnnotatedString = buildAnnotatedString {
     if (line.isEmpty()) return@buildAnnotatedString
-    // SSE 注释行
-    if (line.startsWith(":")) {
-        withStyle(SpanStyle(color = colors.comment)) { append(line) }
-        return@buildAnnotatedString
-    }
-    // SSE 字段前缀（data: / event: / id: / retry:）
-    val ssePrefix = when {
-        line.startsWith("data:") -> "data:"
-        line.startsWith("event:") -> "event:"
-        line.startsWith("id:") -> "id:"
-        line.startsWith("retry:") -> "retry:"
-        else -> null
-    }
-    var pos = 0
-    if (ssePrefix != null) {
-        withStyle(SpanStyle(color = colors.keyword)) { append(ssePrefix) }
-        pos = ssePrefix.length
-        if (pos < line.length && line[pos] == ' ') {
-            append(' ')
-            pos++
-        }
-        if (ssePrefix != "data:") {
-            withStyle(SpanStyle(color = colors.string)) { append(line, pos, line.length) }
-            return@buildAnnotatedString
-        }
-    }
-    appendJsonTokens(line, pos, colors)
-}
-
-// 轻量级单行 JSON token 着色（O(n) 无回溯），对非 JSON 文本自动落回 fallback 颜色。
-private fun AnnotatedString.Builder.appendJsonTokens(
-    line: String,
-    start: Int,
-    colors: CodeHighlightColors,
-) {
-    val len = line.length
-    var i = start
-    while (i < len) {
-        val ch = line[i]
-        when {
-            ch == '"' -> {
-                val end = scanJsonStringEnd(line, i)
-                var look = end
-                while (look < len && line[look] == ' ') look++
-                val color = if (look < len && line[look] == ':') colors.property else colors.string
-                withStyle(SpanStyle(color = color)) { append(line, i, end) }
-                i = end
-            }
-            ch == '{' || ch == '}' || ch == '[' || ch == ']' || ch == ':' || ch == ',' -> {
-                withStyle(SpanStyle(color = colors.punctuation)) { append(ch) }
-                i++
-            }
-            ch.isDigit() || (ch == '-' && i + 1 < len && line[i + 1].isDigit()) -> {
-                var end = i + 1
-                while (end < len && line[end] in "0123456789.eE+-") end++
-                withStyle(SpanStyle(color = colors.number)) { append(line, i, end) }
-                i = end
-            }
-            line.startsWith("true", i) && isWordBoundary(line, i + 4) -> {
-                withStyle(SpanStyle(color = colors.boolean)) { append("true") }
-                i += 4
-            }
-            line.startsWith("false", i) && isWordBoundary(line, i + 5) -> {
-                withStyle(SpanStyle(color = colors.boolean)) { append("false") }
-                i += 5
-            }
-            line.startsWith("null", i) && isWordBoundary(line, i + 4) -> {
-                withStyle(SpanStyle(color = colors.keyword)) { append("null") }
-                i += 4
-            }
-            else -> {
-                val plainStart = i
-                i++
-                while (i < len && line[i] !in "\"{}[]:,-0123456789tfn") i++
-                withStyle(SpanStyle(color = colors.fallback)) { append(line, plainStart, i) }
+    for (token in netCaptureHighlighter.highlightLine(line, "sse").tokens) {
+        when (token) {
+            is HighlightToken.Plain -> append(token.content)
+            is HighlightToken.Styled -> withStyle(codeSpanStyleFor(token.type, colors)) {
+                append(token.content)
             }
         }
     }
 }
-
-private fun scanJsonStringEnd(line: String, openQuote: Int): Int {
-    var i = openQuote + 1
-    val len = line.length
-    while (i < len) {
-        when (line[i]) {
-            '\\' -> i += 2
-            '"' -> return i + 1
-            else -> i++
-        }
-    }
-    return len
-}
-
-private fun isWordBoundary(line: String, index: Int): Boolean =
-    index >= line.length || (!line[index].isLetterOrDigit() && line[index] != '_')

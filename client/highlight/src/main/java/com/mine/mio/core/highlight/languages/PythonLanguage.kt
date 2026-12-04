@@ -9,8 +9,22 @@ import com.mine.mio.core.highlight.core.syntax
 // → 内建 → 装饰器 → 类型 → 函数名 → 多字符操作符，规则顺序即优先级。
 internal val PYTHON: Syntax = syntax("python", setOf("py", "gyp", "ipython")) {
     rule("""#[^\n]*""", "comment")
-    rule("""(?:[fFrRbB]{0,3})["]{3}[\s\S]*?["]{3}""", "string")
-    rule("""(?:[fFrRbB]{0,3})[']{3}[\s\S]*?[']{3}""", "string")
+    multilineRule(
+        id = "triple-dq",
+        fullPattern = """(?:[fFrRbB]{0,3})["]{3}[\s\S]*?["]{3}""",
+        openPattern = """(?:[fFrRbB]{0,3})["]{3}""",
+        closePattern = """["]{3}""",
+        scope = "string",
+        allowEscapeInClose = true,
+    )
+    multilineRule(
+        id = "triple-sq",
+        fullPattern = """(?:[fFrRbB]{0,3})[']{3}[\s\S]*?[']{3}""",
+        openPattern = """(?:[fFrRbB]{0,3})[']{3}""",
+        closePattern = """[']{3}""",
+        scope = "string",
+        allowEscapeInClose = true,
+    )
     rule(
         """([fF]["])((?:[^"\\\n]|\\.)*)(["])""",
         scoped("string"), sub("python-fstring", "string"), scoped("string"),
