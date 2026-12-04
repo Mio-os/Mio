@@ -271,4 +271,55 @@ class TopStageAnchorTest {
         controller.pinUserMessageEnabled = false
         assertFalse(controller.canFollow)
     }
+
+    @Test
+    fun `regenerate swap keeps stage height invariant when old reply disappears and new reply enters`() {
+        val anchor = TopStageAnchor()
+        val baseBottom = 200f
+        // 容器高 1000，顶留白 100，底留白 200 ⇒ 净可视舞台高 V = 700
+        anchor.beginPin("u10", 700, viewportEndOffsetPx = 900)
+        anchor.finishProgrammaticScroll("u10", userReleased = false)
+
+        // 首轮回复 a11 入列（u10 高 80 + 间距 12 ⇒ otherHeight = 92，末行最小高 = 608）
+        anchor.lastRowNaturalHeightPx = 60
+        val recenter1 = anchor.onLayout(
+            layout = fakeLayout(
+                1000,
+                listOf(FakeItem(10, offset = 0, size = 80), FakeItem(11, offset = 92, size = 608)),
+                totalCount = 12,
+                beforePadding = 100,
+                afterPadding = 200,
+            ),
+            baseBottomPaddingPx = baseBottom,
+            anchorRowIndex = 10,
+            peekMaxPx = 240,
+        )
+        assertNull(recenter1)
+        assertEquals(608, anchor.lastRowMinHeightPx)
+        assertEquals(608, anchor.minHeightForLastRow("a11"))
+
+        // 点击重试瞬间：旧回复 a11 消失，u10 临时成为末行 ⇒ 当帧尚未跑 onLayout 就必须立刻给满整屏 700，绝不缩回 608
+        assertEquals("重试切走旧回复同帧，锚点末行应直接给满整屏舞台高度", 700, anchor.minHeightForLastRow("u10"))
+
+        // 仅剩 u10 期间执行 onLayout：必须保留 cachedOtherHeightPx=92，不能清零
+        anchor.lastRowNaturalHeightPx = 80
+        val recenter2 = anchor.onLayout(
+            layout = fakeLayout(
+                1000,
+                listOf(FakeItem(10, offset = 0, size = 700)),
+                totalCount = 11,
+                beforePadding = 100,
+                afterPadding = 200,
+            ),
+            baseBottomPaddingPx = baseBottom,
+            anchorRowIndex = 10,
+            peekMaxPx = 240,
+        )
+        assertNull(recenter2)
+        assertTrue(anchor.pinned)
+        assertEquals(700, anchor.lastRowMinHeightPx)
+
+        // 新回复 a12 首包入列瞬间：尚未跑 onLayout 即可用保留的 cachedOtherHeightPx=92 同帧精确算出 608
+        assertEquals("新回复入列同帧应立刻扣除保留的 otherHeight", 608, anchor.minHeightForLastRow("a12"))
+    }
 }

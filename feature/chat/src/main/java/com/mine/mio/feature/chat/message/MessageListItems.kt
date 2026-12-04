@@ -78,7 +78,11 @@ internal fun LazyListScope.messageItems(
         val section = row.slice?.section
         val gap = if (section == null || section == ReadSlice.Tail) Dimens.spacingM else 0.dp
         val spacing = if (isLast || gap == 0.dp) Modifier else Modifier.padding(bottom = gap)
-        val rowModifier = if (isLast) spacing.topStageMinHeight(topStage) else spacing
+        val rowModifier = if (isLast && config.pinUserMessage) {
+            spacing.topStageMinHeight(topStage, message.id)
+        } else {
+            spacing
+        }
         if (row.history == null && pages != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
             val earlier = section == ReadSlice.LoadBefore
             BodyLoadMoreRow(
