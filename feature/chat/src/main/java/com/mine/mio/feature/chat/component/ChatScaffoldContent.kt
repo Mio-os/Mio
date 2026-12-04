@@ -206,6 +206,7 @@ internal fun ChatScaffoldContent(
                     }
                     // 简洁形态顶栏：叠在内容之上（零布局高度），命中区为侧栏按钮与右侧胶囊
                     ChatTopBar(
+                        sessionId = uiState.sessionId,
                         view = view, select = { view = it },
                         composer = composer,
                         effectiveConfig = effectiveConfig,

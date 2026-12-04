@@ -23,24 +23,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppPopover
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.component.FocuslessScrimDialog
-import org.koin.androidx.compose.koinViewModel
 
 // 子代理列表：侧边栏行式——单行「会话名（左） + 运行中小圆点（右）」，点行进子代理会话页。
-// 长按只留「删除」（先弹确认）：不再堆第二行状态与短 id，行高与侧边栏会话行同档。
+// 长按只留「删除」（先弹确认）：严格只展示当前会话的直属子代理（含本会话派生的自动化子代理）。
 @Composable
 internal fun BackgroundSubagentsDialog(
+    children: List<ChatSession>,
+    runningIds: Set<String>,
     onOpen: (String) -> Unit,
+    onDelete: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val viewModel: BackgroundCenterViewModel = koinViewModel()
-    val children by viewModel.children.collectAsStateWithLifecycle()
-    val runningIds by viewModel.runningSubagentIds.collectAsStateWithLifecycle()
-    val automationRuns by viewModel.activeAutomationRuns.collectAsStateWithLifecycle()
     // 长按菜单目标 / 待确认删除目标
     var menuTarget by remember { mutableStateOf<ChatSession?>(null) }
     var deleteTarget by remember { mutableStateOf<ChatSession?>(null) }
@@ -49,24 +46,9 @@ internal fun BackgroundSubagentsDialog(
         title = stringResource(R.string.chat_subagent_title),
         onDismiss = onDismiss,
     ) {
-        if (children.isEmpty() && automationRuns.isEmpty()) {
+        if (children.isEmpty()) {
             EmptyLine(text = stringResource(R.string.chat_subagent_empty))
         } else {
-            if (automationRuns.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.chat_background_automation_section),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                automationRuns.forEach { run ->
-                    BackgroundWorkRow(
-                        title = run.title,
-                        status = stringResource(R.string.chat_background_automation_running),
-                        running = true,
-                        onClick = { onDismiss(); onOpen(run.sessionId) },
-                    )
-                }
-            }
             children.forEach { session ->
                 SubagentRow(
                     session = session,
@@ -115,7 +97,7 @@ internal fun BackgroundSubagentsDialog(
                         }
                         TextButton(
                             onClick = {
-                                viewModel.deleteSubagent(target.id)
+                                onDelete(target.id)
                                 deleteTarget = null
                             },
                         ) {
