@@ -5,7 +5,7 @@ import com.mine.mio.core.highlight.core.syntax
 
 // SQL 词法：块/行注释 → 单引号串 → 反引号/双引号标识符 → 大小写不敏感关键字 → 聚合/常用函数 → 数据类型 → 数字 → 操作符。
 internal val SQL: Syntax = syntax("sql", setOf("sqlite", "postgres", "postgresql", "mysql")) {
-    rule("""/\*[\s\S]*?\*/""", "comment")
+    multilineRule("block-comment", """/\*[\s\S]*?\*/""", """/\*""", """\*/""", "comment")
     rule("""--[^\n]*""", "comment")
     rule("""'(?:[^']|'')*'""", "string")
     rule("""`[^`\n]*`|"(?:[^"\\\n]|\\.)*"""", "attr")

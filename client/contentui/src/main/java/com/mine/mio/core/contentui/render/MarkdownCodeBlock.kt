@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -32,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -71,7 +74,10 @@ fun MarkdownCodeBlock(
     hazeState: HazeState? = null,
     copyText: String = code,
 ) {
-    val source = remember(code, language) { MarkdownCodeSource(language, code) }
+    val previousRef = remember { arrayOfNulls<MarkdownCodeSource>(1) }
+    val source = remember(code, language) {
+        MarkdownCodeSource(language, code, previous = previousRef[0]).also { previousRef[0] = it }
+    }
     MarkdownCodeBlock(source, modifier, hazeState, copyText)
 }
 
@@ -158,40 +164,72 @@ private fun FloatingExpandAction(
     }
 }
 
-// 代码正文：等宽字体、横向滚动、不换行；按 language 语法着色，未收录/超长退化为纯文本。
-// 2026-11-08 预览方案（用户拍板 + ChatGPT 背书）：>50 行只渲染前 50 行 + 底部「查看完整代码」
-// → 点开全屏查看器；聊天流里高度恒定无跳感、回屏只量 50 行（探针实测 ≤2.5ms）。
-// 流式同样受 50 行预览窗口约束；完整来源一直保留，查看器持有打开时的完整可读稿。
+// 代码正文：等宽字体、横向滚动、不换行；由 MarkdownCodeSource 后台单轨增量分词驱动，
+// 按 8 行冻结行组分叶渲染：前序冻结组直接复用引用 + graphicsLayer 隔离（零重组/零重排），
+// 流式追加仅重算最后 1~8 行活动尾组；>50 行继续保留预览折叠 + 全屏查看器。
 @Composable
 private fun CodeBody(source: MarkdownCodeSource) {
     val colors = MaterialTheme.codeHighlightColors
     val needsPreview = source.exceedsPreview
-    val previewCode = if (needsPreview) source.preview else source.code
+    val groups = rememberHighlightedLineGroups(source.previewLines, colors)
+    val primaryColor = MaterialTheme.textColors.primary
     var viewerCode by remember { mutableStateOf<String?>(null) }
-    val highlighted = rememberHighlightedAsync(code = previewCode, language = source.language, colors = colors,
-        cacheable = LocalCacheableContent.current || needsPreview)
     Column {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = CodeBodyPaddingHorizontal, vertical = CodeBodyPaddingVertical),
+                .padding(horizontal = CodeBodyPaddingHorizontal, vertical = CodeBodyPaddingVertical)
+                .horizontalScroll(rememberScrollState()),
         ) {
-            val selection = inlineSelectionText(highlighted.value)
-            Text(
-                text = selection?.text ?: highlighted.value,
-                fontFamily = FontFamily.Monospace,
-                fontSize = CodeFontSize,
-                lineHeight = CodeLineHeight,
-                color = MaterialTheme.textColors.primary,
-                modifier = Modifier.horizontalScroll(rememberScrollState()).then(selection?.modifier ?: Modifier),
-                onTextLayout = selection?.onTextLayout ?: {},
-            )
+            if (groups.isEmpty()) {
+                Text(
+                    text = "",
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = CodeFontSize,
+                    lineHeight = CodeLineHeight,
+                    softWrap = false,
+                    color = primaryColor,
+                )
+            } else {
+                Column {
+                    groups.forEachIndexed { index, group ->
+                        val isFrozen = index < groups.lastIndex || needsPreview
+                        key(group.startLine) {
+                            CodeLineGroupText(
+                                group = group,
+                                frozen = isFrozen,
+                                color = primaryColor,
+                            )
+                        }
+                    }
+                }
+            }
         }
         if (needsPreview) {
             DisableSelection { CodePreviewFooter(totalLines = source.totalLines, onClick = { viewerCode = source.code }) }
         }
     }
     viewerCode?.let { CodeViewerScreen(code = it, language = source.language, onDismiss = { viewerCode = null }) }
+}
+
+@Composable
+private fun CodeLineGroupText(
+    group: HighlightedLineGroup,
+    frozen: Boolean,
+    color: Color,
+) {
+    val selection = inlineSelectionText(group.text)
+    val layerModifier = if (frozen) Modifier.graphicsLayer() else Modifier
+    Text(
+        text = selection?.text ?: group.text,
+        fontFamily = FontFamily.Monospace,
+        fontSize = CodeFontSize,
+        lineHeight = CodeLineHeight,
+        softWrap = false,
+        color = color,
+        modifier = layerModifier.then(selection?.modifier ?: Modifier),
+        onTextLayout = selection?.onTextLayout ?: {},
+    )
 }
 
 // 预览行数 = 一屏代码（探针实测 50 行 ≤2.5ms，回屏预算内）

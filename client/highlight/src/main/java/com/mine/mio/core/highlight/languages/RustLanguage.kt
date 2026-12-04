@@ -6,10 +6,20 @@ import com.mine.mio.core.highlight.core.syntax
 
 // Rust 词法：注释 → 属性宏 #[…] → 原始串/普通串/字符 → 生命周期 → 宏调用 → 数字 → 字面量 → 类型声明头 → 关键字 → 基础类型 → 函数名 → 操作符。
 internal val RUST: Syntax = syntax("rust", setOf("rs")) {
-    rule("""/\*[\s\S]*?\*/""", "comment")
+    multilineRule("block-comment", """/\*[\s\S]*?\*/""", """/\*""", """\*/""", "comment")
     rule("""//[^\n]*""", "comment")
     rule("""#!?\[[^\]]*\]""", "meta")
-    rule("""r#*"[\s\S]*?"#*""", "string")
+    multilineRule(
+        id = "raw-string",
+        fullPattern = """r#*"[\s\S]*?"#*""",
+        openPattern = """r#*"""",
+        closePattern = """"""",
+        scope = "string",
+        dynamicCloseRegexFor = { open ->
+            val hashes = (open.length - 2).coerceAtLeast(0)
+            "\"" + "#".repeat(hashes)
+        },
+    )
     rule("""b?["](?:[^"\\\n]|\\.)*["]""", "string")
     rule("""b?['](?:[^'\\\n]|\\.)[']""", "string")
     rule("""'[A-Za-z_]\w*\b""", "symbol")

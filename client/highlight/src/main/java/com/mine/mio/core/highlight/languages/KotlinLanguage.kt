@@ -8,9 +8,9 @@ import com.mine.mio.core.highlight.core.syntax
 // Kotlin 词法：注释 → 字符串（$ 插值内文走内部语法）→ 字符/数字/字面量 → 类声明头
 // → 关键字 → 注解 → 类型 → 函数名 → 多字符操作符，规则顺序即优先级。
 internal val KOTLIN: Syntax = syntax("kotlin", setOf("kt", "kts")) {
-    rule("""/\*[\s\S]*?\*/""", "comment")
+    multilineRule("block-comment", """/\*[\s\S]*?\*/""", """/\*""", """\*/""", "comment")
     rule("""//[^\n]*""", "comment")
-    rule("""["]{3}[\s\S]*?["]{3}""", "string")
+    multilineRule("raw-string", """["]{3}[\s\S]*?["]{3}""", """["]{3}""", """["]{3}""", "string")
     rule(
         """(["])((?:[^"\\\n]|\\.)*)(["])""",
         scoped("string"), sub("kotlin-template", "string"), scoped("string"),

@@ -1,6 +1,7 @@
 package com.mine.mio.core.contentui.render
 
 import com.mine.mio.core.contentui.document.DocumentBlock
+import com.mine.mio.core.highlight.HighlightedCodeLines
 import org.jsoup.nodes.Element
 
 // 裸围栏内容嗅探：文档头是 DOCTYPE/html 即视为 html（剥 BOM/前导注释/空白后截窗，大小写不敏感）。
@@ -39,6 +40,13 @@ class MarkdownCodeSource(val language: String, val code: String, val rawCode: St
         buildCodePreview(code, CodePreviewLines, CodePreviewMaxChars)
     } else {
         code
+    }
+    // 单轨后台增量分词：随 MarkdownBlockPreparation 在后台线程直接产出前 50 行高亮快照；
+    // 超过预览窗后复用旧快照引用（零重扫），预览窗内仅重扫新增/变化尾行（O(delta)）。
+    val previewLines: HighlightedCodeLines = if (append && previous!!.exceedsPreview) {
+        previous.previewLines
+    } else {
+        sharedCodeHighlighter.updateLines(previous?.previewLines, preview, language)
     }
     override fun equals(other: Any?): Boolean = this === other || other is MarkdownCodeSource &&
         language == other.language && code == other.code && rawCode == other.rawCode

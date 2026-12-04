@@ -6,7 +6,7 @@ import com.mine.mio.core.highlight.core.syntax
 
 // CSS / SCSS 词法：注释 → 字符串 → @规则 → !important → 变量 → 颜色与带单位数值 → 属性名 → 伪类/类/ID 选择器 → 函数 → 标点。
 internal val CSS: Syntax = syntax("css", setOf("scss", "less")) {
-    rule("""/\*[\s\S]*?\*/""", "comment")
+    multilineRule("block-comment", """/\*[\s\S]*?\*/""", """/\*""", """\*/""", "comment")
     rule("""//[^\n]*""", "comment")
     rule("""["](?:[^"\\\n]|\\.)*["]|['](?:[^'\\\n]|\\.)*[']""", "string")
     rule("""@[A-Za-z-]+""", "keyword")
