@@ -82,6 +82,15 @@ internal fun MessageListBody(
     }
     val latexEnvironment = rememberLatexEnvironment()
     val contentViewport = remember { com.mine.mio.core.contentui.render.ContentViewport() }
+    val aboveViewportScrollAdjust: (Int) -> Unit = remember(scroll, listState) {
+        { deltaPx ->
+            // 仅在非自动跟底态补偿视口上方估算修正，避免干扰程序自动跟底或顶部舞台；
+            // dispatchRawDelta(+delta) 推进偏移量并上移内容，抵消上方块增高带来的视觉下推。
+            if (deltaPx != 0 && !scroll.follow.isFollowing) {
+                listState.dispatchRawDelta(deltaPx.toFloat())
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     val streamPlacement = remember(scroll, scope) {
         StreamTailPlacement(scroll, scope)
@@ -107,6 +116,7 @@ internal fun MessageListBody(
             LocalLatexMeasurer provides latexEnvironment.measurer,
             LocalLatexEnvironment provides latexEnvironment,
             com.mine.mio.core.contentui.render.LocalContentViewport provides contentViewport,
+            com.mine.mio.core.contentui.render.LocalAboveViewportScrollAdjust provides aboveViewportScrollAdjust,
             LocalMessageInteraction provides interaction,
             LocalListAnchor provides listAnchor,
             LocalReadPositions provides positions,
