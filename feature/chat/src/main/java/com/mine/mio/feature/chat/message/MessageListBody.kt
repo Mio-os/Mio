@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -18,6 +19,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -31,6 +34,9 @@ import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.mio.core.renderengine.latex.rememberLatexEnvironment
 import com.mine.mio.core.renderengine.latex.LocalLatexEnvironment
+
+// 流式落屏滑动退让回调：用户主动拖动或惯性滑行期间暂缓流式高度变更，停手立刻补齐（仅响应用户滚动，不拦程序自动跟底）。
+internal val LocalStreamScrollPause = staticCompositionLocalOf<((Boolean) -> Unit)?> { null }
 
 // 列表壳：公式测量器 + 读位通道下发 + 触摸标志 + 正向 LazyColumn（新内容在底，锚定边 = 首可见项顶边）+ 右下角回底 FAB。
 // contentPadding 物理上下语义：top = 视觉顶（滚动可穿入），bottom = 输入栏上方留白（底锚线，与 Effects 读数同源）；
@@ -79,6 +85,19 @@ internal fun MessageListBody(
     val scope = rememberCoroutineScope()
     val streamPlacement = remember(scroll, scope) {
         StreamTailPlacement(scroll, scope)
+    }
+    // 滑动期流式退让：仅在用户手势拖动 / 惯性 Fling（scroll.userScrolling）期间暂缓流式刷新，
+    // 程序自动跟底（maintainTail）不触发暂停；离场时无条件复位防滞留。
+    val onStreamScrollPause = LocalStreamScrollPause.current
+    if (onStreamScrollPause != null) {
+        LaunchedEffect(scroll, onStreamScrollPause) {
+            snapshotFlow { scroll.userScrolling }
+                .distinctUntilChanged()
+                .collect { active -> onStreamScrollPause(active) }
+        }
+        DisposableEffect(onStreamScrollPause) {
+            onDispose { onStreamScrollPause(false) }
+        }
     }
     // 取证（随全局 ProbeGate）：jank 心跳 + Body 重组标记（判「content lambda 是否换新实例」）
     ChatScrollJankTickerHost(probeSlot)

@@ -45,8 +45,12 @@ internal data class ObservedTurn(
 // - 发送瞬间只追用户行 + 置 PendingSend（零假助手占位气泡），首事件/首帧到达时原地建立真实助手消息。
 internal class ChatTimelineStore(
     internal val _uiState: MutableStateFlow<ChatUiState>,
-    scheduleFlush: (block: () -> Unit) -> Unit,
+    scheduleFlushDelayed: (delayMs: Long, block: () -> Unit) -> Unit,
 ) {
+    constructor(
+        _uiState: MutableStateFlow<ChatUiState>,
+        scheduleFlush: (block: () -> Unit) -> Unit,
+    ) : this(_uiState, { _, block -> scheduleFlush(block) })
     private class ActiveReply(
         val replyId: String,
         val replacedId: String? = null,
@@ -101,7 +105,9 @@ internal class ChatTimelineStore(
 
     private val sessions = HashMap<String, SessionTimeline>()
     private val replyToSession = HashMap<String, String>()
-    private val coalescer = StreamFrameCoalescer(scheduleFlush = scheduleFlush, onFlush = ::applyCoalescedFrame)
+    private val coalescer = StreamFrameCoalescer(scheduleFlushDelayed = scheduleFlushDelayed, onFlush = ::applyCoalescedFrame)
+
+    fun setScrollPaused(paused: Boolean) = coalescer.setScrollPaused(paused)
 
     fun isGenerating(sessionId: String?): Boolean {
         val key = keyOf(sessionId)

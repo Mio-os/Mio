@@ -63,6 +63,33 @@ class RenderWeightReductionTest {
     }
 
     @Test
+    fun streamingShortTextStaysOnLightweightPathWithoutLockingSubcomposeLayout() {
+        val measured = mutableListOf<Int>()
+        val observer = object : TextWorkObserver {
+            override fun measured(start: Int) { measured += start }
+            override fun recorded(start: Int) {}
+        }
+        var text by mutableStateOf("流式短列表项")
+        compose.setContent {
+            MioTheme {
+                CompositionLocalProvider(
+                    LocalTextWorkObserver provides observer,
+                    LocalCacheableContent provides false,
+                ) {
+                    Box(Modifier.width(320.dp)) {
+                        StableText(AnnotatedString(text), TextStyle(fontSize = 14.sp, lineHeight = 20.sp), cacheable = false)
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { text = "流式短列表项继续追加几个字" }
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText("流式短列表项继续追加几个字").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(measured.all { it == 0 })
+    }
+
+    @Test
     fun settledLongTextLayoutIsCachedAcrossRecycle() {
         lateinit var measurer: TextMeasurer
         compose.setContent {

@@ -94,7 +94,7 @@ internal class ChatGenerationHost(
     // 单源消息时间线 Store（彻底取代旧 _live + 四流 combine + withLive 叠加层）。
     internal val store = ChatTimelineStore(
         _uiState = _uiState,
-        scheduleFlush = { block -> scope.launch { delay(STREAM_COALESCE_MS); block() } },
+        scheduleFlushDelayed = { delayMs, block -> scope.launch { delay(delayMs); block() } },
     )
     val uiState: StateFlow<ChatUiState> = store.uiState
 

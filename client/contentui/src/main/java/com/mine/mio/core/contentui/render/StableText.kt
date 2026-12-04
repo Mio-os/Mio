@@ -43,11 +43,11 @@ internal fun StableText(
     overflow: TextOverflow = TextOverflow.Visible,
     cacheable: Boolean = LocalCacheableContent.current,
 ) {
-    // 仅定稿短文本（cacheable && <= Lookahead）走轻路径 ShortTextContent；
-    // 流式在途（!cacheable）或已跨过 Lookahead 的实例单调锁在分段路径，绝不在流式增长中途跨 2048 阈值切分支，
-    // 防止销毁重建外部 animateContentSize 与 BoxWithConstraints 子组合造成单帧暴增或字符帧回退。
-    val segmented = remember { mutableStateOf(!cacheable || text.length > StableTextLayout.Lookahead) }
-    if (!segmented.value && (!cacheable || text.length > StableTextLayout.Lookahead)) {
+    // 仅真正超过 Lookahead（2,048 字）的超长单段才切入分段冻结路径并单调锁定；
+    // 常规短段落与列表项（无论是否处于流式态）一律走轻量 ShortTextContent，
+    // 彻底避免流式期间为几百个短块各建 BoxWithConstraints（SubcomposeLayout）、TextMeasurer 与独立硬件层。
+    val segmented = remember { mutableStateOf(text.length > StableTextLayout.Lookahead) }
+    if (!segmented.value && text.length > StableTextLayout.Lookahead) {
         segmented.value = true
     }
     if (!segmented.value) {

@@ -179,4 +179,6 @@ class ChatViewModel internal constructor(
     fun onNewChat() = host.onNewChat()
 
     fun onCancelGenerate() = host.onCancelGenerate()
+
+    internal fun setStreamScrollPaused(paused: Boolean) = host.store.setScrollPaused(paused)
 }

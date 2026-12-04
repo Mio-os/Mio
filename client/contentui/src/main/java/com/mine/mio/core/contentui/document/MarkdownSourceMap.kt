@@ -222,11 +222,22 @@ private fun mergeRelation(a: SpanRelation, b: SpanRelation, middle: SpanRelation
     combineRelation(combineRelation(a, b), middle)
 
 // 完整四坐标映射容器：串联 S0→S1→S2→S3，支持任意相邻或跨层区间换算。
-data class MarkdownSourceMap(
+// s2ToS3 支持按需懒构建：流式编译期零选区遍历开销，仅在长按选字或坐标换算访问时按不可变块快照精确求值。
+class MarkdownSourceMap private constructor(
     val s0ToS1: PiecewiseIntervalMap,
     val s1ToS2: PiecewiseIntervalMap,
-    val s2ToS3: PiecewiseIntervalMap,
+    private val s2ToS3Lazy: Lazy<PiecewiseIntervalMap>,
 ) {
+    constructor(
+        s0ToS1: PiecewiseIntervalMap,
+        s1ToS2: PiecewiseIntervalMap,
+        s2ToS3: PiecewiseIntervalMap,
+    ) : this(s0ToS1, s1ToS2, lazyOf(s2ToS3))
+
+    val s2ToS3: PiecewiseIntervalMap by s2ToS3Lazy
+
+    internal val isSelectionMapBuilt: Boolean get() = s2ToS3Lazy.isInitialized()
+
     fun s2ToS1(span: SourceSpan, affinity: EndpointAffinity = EndpointAffinity.LEADING): MappedSpan =
         s1ToS2.mapBackward(span, affinity)
 
@@ -251,7 +262,31 @@ data class MarkdownSourceMap(
         return MappedSpan(s3.span, combineRelation(s2.relation, s3.relation), s3.affinity)
     }
 
+    override fun equals(other: Any?): Boolean = this === other || (
+        other is MarkdownSourceMap &&
+            s0ToS1 == other.s0ToS1 &&
+            s1ToS2 == other.s1ToS2 &&
+            s2ToS3 == other.s2ToS3
+        )
+
+    override fun hashCode(): Int {
+        var result = s0ToS1.hashCode()
+        result = 31 * result + s1ToS2.hashCode()
+        result = 31 * result + s2ToS3.hashCode()
+        return result
+    }
+
     companion object {
+        fun lazy(
+            s0ToS1: PiecewiseIntervalMap,
+            s1ToS2: PiecewiseIntervalMap,
+            buildS2ToS3: () -> PiecewiseIntervalMap,
+        ): MarkdownSourceMap = MarkdownSourceMap(
+            s0ToS1 = s0ToS1,
+            s1ToS2 = s1ToS2,
+            s2ToS3Lazy = kotlin.lazy(LazyThreadSafetyMode.PUBLICATION, buildS2ToS3),
+        )
+
         fun identity(length: Int): MarkdownSourceMap {
             val id = PiecewiseIntervalMap.identity(length)
             return MarkdownSourceMap(id, id, id)
