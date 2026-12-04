@@ -244,6 +244,10 @@ class MioApp : Application() {
             val gate = koin.get<HttpCaptureGate>()
             koin.get<SettingsRepository>().preferenceSettings.collect { gate.set(it.httpBody) }
         }
+        // L0 外链 Markdown 图片宽高比持久化镜像：后台 IO 预热内存快照（零主线程 IO，首帧即占准真高）
+        appScope.launch(Dispatchers.IO) {
+            RichContentMemoryGate.installImageAspectCache(cacheDir)
+        }
         // 昼夜时钟预热与冷启动活跃统计：首帧提交后再跑，零阻塞冷启关键路径
         launchAfterFirstFrame {
             GlobalContext.get().get<DaylightRepository>().refreshIfNeeded(force = false)

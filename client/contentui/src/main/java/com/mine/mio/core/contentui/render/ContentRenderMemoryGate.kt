@@ -19,7 +19,7 @@ object ContentRenderMemoryGate {
                 HighlightCache.clear()
                 MarkdownParseCache.clear()
                 JsonContentCompiler.clear()
-                MarkdownImageAspectCache.clear()
+                // MarkdownImageAspectCache 仅占几十 KB 且有磁盘镜像，保留在内存以免返前景图片二次重排。
             }
             level >= TRIM_UI_HIDDEN -> {
                 TablePreparation.trimToFraction(UI_HIDDEN_KEEP_FRACTION)

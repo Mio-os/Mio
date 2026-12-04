@@ -211,7 +211,7 @@ private fun McpAppSandboxSurface(
         createWebView = { appContext, onCrashed ->
             val client = SandboxWebViewClient(
                 virtualHosts = setOf(McpAppProtocol.HOST_DOMAIN, McpAppProtocol.GUEST_DOMAIN),
-                networkPolicy = if (allowedHosts.isEmpty()) SandboxNetworkPolicy.Offline else SandboxNetworkPolicy.AllowHttpsHosts(allowedHosts),
+                networkPolicy = if (allowedHosts.isEmpty()) SandboxNetworkPolicy.AllowAllExternal else SandboxNetworkPolicy.AllowHttpsHosts(allowedHosts),
                 interceptRequest = { req -> interceptMcpAppRequest(req, hostHtml, guestHtml) },
                 openExternal = { uri -> openUrl(uri.toString()) },
                 processGone = { onCrashed(); true },

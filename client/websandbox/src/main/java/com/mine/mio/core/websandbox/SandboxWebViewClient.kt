@@ -10,13 +10,18 @@ import androidx.webkit.WebViewClientCompat
 import com.mine.mio.core.model.log.MineLog
 import java.io.ByteArrayInputStream
 
-// 外网请求策略：默认全断离线（适合聊天富内容与插件独立页）；MCP Apps 可按资源声明的 CSP 域名精确放行 HTTPS。
+// 外网请求策略：默认 AllowAllExternal 开放标准 http/https 子资源渲染（Three.js / ECharts / 外链媒体等）；
+// 安全隔离由独立 MioSandbox Profile、禁本地文件访问、无通用原生桥与主帧外链确认承担。
+// 如需严格限制（如声明了 CSP 白名单的 MCP Apps），可使用 AllowHttpsHosts 或 Offline。
 sealed interface SandboxNetworkPolicy {
     data object Offline : SandboxNetworkPolicy
+    data object AllowAllExternal : SandboxNetworkPolicy
     data class AllowHttpsHosts(val hosts: Set<String>) : SandboxNetworkPolicy
 
     fun allowsExternal(scheme: String?, host: String?): Boolean = when (this) {
         Offline -> false
+        AllowAllExternal -> !host.isNullOrBlank() &&
+            (scheme.equals("https", ignoreCase = true) || scheme.equals("http", ignoreCase = true))
         is AllowHttpsHosts -> scheme.equals("https", ignoreCase = true) &&
             !host.isNullOrBlank() &&
             hosts.any { it.equals(host, ignoreCase = true) }
@@ -27,7 +32,7 @@ sealed interface SandboxNetworkPolicy {
 class SandboxWebViewClient(
     private val virtualHosts: Set<String>,
     private val interceptRequest: (WebResourceRequest) -> WebResourceResponse? = { null },
-    private val networkPolicy: SandboxNetworkPolicy = SandboxNetworkPolicy.Offline,
+    private val networkPolicy: SandboxNetworkPolicy = SandboxNetworkPolicy.AllowAllExternal,
     private val openExternal: (Uri) -> Unit = {},
     private val pageFinished: (String) -> Unit = {},
     private val pageError: (String) -> Unit = {},

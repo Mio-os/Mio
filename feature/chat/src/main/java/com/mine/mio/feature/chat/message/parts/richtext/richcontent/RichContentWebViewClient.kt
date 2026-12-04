@@ -9,11 +9,11 @@ import androidx.webkit.WebViewClientCompat
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.websandbox.SandboxNetworkPolicy
 import com.mine.mio.core.websandbox.SandboxWebViewClient
-import com.mine.mio.core.websandbox.emptySandboxResponse
 import com.mine.mio.core.websandbox.memoryHtmlResponse
 import com.mine.mio.core.websandbox.withMimeAndCors
 
-// 聊天富内容 WebViewClient 薄适配：复用 core:websandbox 的离线外网门控/外链/崩溃骨架，只保留双虚拟域与已知 CDN 本地资产映射。
+// 聊天富内容 WebViewClient 薄适配：复用 core:websandbox 的外网放行/外链/崩溃骨架；
+// 常用 CDN（Tailwind / js-yaml / Font Awesome）优先命中 APK 本地资产（离线秒开），未命中则正常联网加载。
 internal fun createRichContentWebViewClient(
     panelSource: () -> String?,
     assetLoader: WebViewAssetLoader,
@@ -27,7 +27,7 @@ internal fun createRichContentWebViewClient(
     cardHost: String,
 ): WebViewClientCompat = SandboxWebViewClient(
     virtualHosts = setOf(assetHost, cardHost),
-    networkPolicy = SandboxNetworkPolicy.Offline,
+    networkPolicy = SandboxNetworkPolicy.AllowAllExternal,
     openExternal = openExternal,
     pageFinished = pageFinished,
     pageError = pageError,
@@ -56,13 +56,12 @@ private fun interceptRichRequest(
         val assetPath = RichContentAssetMap.assetPathOf(text)
         if (assetPath != null) {
             val local = Uri.parse(RichContentAssetMap.CARD_ORIGIN + RichContentAssetMap.ASSET_ROOT + assetPath)
-            return fixAssetMime(local.toString(), cardAssetLoader.shouldInterceptRequest(local))
-                ?: emptySandboxResponse().also { MineLog.w("RichRepro", "本地资产缺失（映射未命中文件）：$assetPath") }
+            val response = fixAssetMime(local.toString(), cardAssetLoader.shouldInterceptRequest(local))
+            if (response != null) return response
+            MineLog.w("RichRepro", "本地资产缺失，回退联网加载：$assetPath")
         }
-        if (RichContentAssetMap.isKnownUnmapped(text)) {
-            MineLog.w("RichRepro", "未本地化依赖拦死（回落系统形态）：${text.take(80)}")
-        }
-        return emptySandboxResponse()
+        // 未命中本地资产映射的外网资源（Three.js / ECharts / 外链图片 / 字体等）交还 WebView 正常联网加载。
+        return null
     }
     return null
 }
