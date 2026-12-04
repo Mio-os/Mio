@@ -136,14 +136,19 @@ private fun Route.installLogRoutes(services: MioServerServices, eventBus: Server
         get("/{id}/request-body") {
             val repo = services.networkLogs ?: return@get call.respondNotImplemented("networkLogs")
             val id = call.requirePathParam("id") ?: return@get
-            try {
+            val stream = try {
+                withContext(Dispatchers.IO) { repo.openRequestBody(id) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                return@get call.respondNotFound(e.message ?: "Request body not found")
+            }
+            stream.use { input ->
                 call.respondOutputStream(ContentType.Application.OctetStream) {
                     withContext(Dispatchers.IO) {
-                        repo.openRequestBody(id).use { it.copyTo(this@respondOutputStream) }
+                        input.copyTo(this@respondOutputStream)
                     }
                 }
-            } catch (e: Throwable) {
-                call.respondNotFound(e.message ?: "Request body not found")
             }
         }
         delete {

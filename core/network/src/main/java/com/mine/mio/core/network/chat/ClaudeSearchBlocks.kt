@@ -38,7 +38,7 @@ internal class ClaudeSearchBlocks {
     fun completed(): List<JsonObject> = blocks.values.filter { it.complete }.map { it.content() }
 
     fun citations(): List<WebCitation> = blocks.values.flatMap { block ->
-        block.content().objects("citations").mapNotNull { citation(it, quote = it.string("cited_text")) }
+        block.recordedCitations().mapNotNull { citation(it, quote = it.string("cited_text")) }
     }
 
     private class Block(private val raw: JsonObject) {
@@ -59,6 +59,8 @@ internal class ClaudeSearchBlocks {
             }
         }
 
+        fun recordedCitations(): List<JsonObject> = citations
+
         fun content(): JsonObject = JsonObject(raw.toMutableMap().apply {
             when (raw.string("type")) {
                 "text" -> {
@@ -70,7 +72,7 @@ internal class ClaudeSearchBlocks {
                     signature?.let { put("signature", JsonPrimitive(it)) }
                 }
                 "tool_use", "server_tool_use" -> if (input.isNotEmpty()) {
-                    put("input", streamJson.parseToJsonElement(input.toString()))
+                    runCatching { streamJson.parseToJsonElement(input.toString()) }.getOrNull()?.let { put("input", it) }
                 }
             }
         })

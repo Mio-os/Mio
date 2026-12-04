@@ -290,7 +290,9 @@ internal fun Route.installRuntimeRoutes(
                     heartbeat.cancel()
                 }
             } finally {
-                bridge.unwatch(sessionId)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    bridge.unwatch(sessionId)
+                }
             }
         }
     }

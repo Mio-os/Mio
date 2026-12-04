@@ -8,6 +8,8 @@ import com.mine.mio.core.model.PromptMessage
 import com.mine.mio.core.model.TokenUsage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import com.mine.mio.core.network.util.jsonObjectOrNull
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -23,21 +25,29 @@ interface ChatStreamFormat {
 
     // 按协议累积流式工具调用片段（流尾由 stream() 收齐发出）
     fun accumulateToolCalls(payload: String, acc: MutableMap<Int, ToolCallAcc>)
+    fun accumulateToolCalls(frame: JsonObject, acc: MutableMap<Int, ToolCallAcc>) = Unit
 
     // 按协议累积专有块片段（Claude thinking 块 / OpenAI Responses 加密 reasoning 项）
     fun accumulateNativeBlocks(payload: String, acc: MutableMap<Int, NativeBlockAcc>) = Unit
+    fun accumulateNativeBlocks(frame: JsonObject, acc: MutableMap<Int, NativeBlockAcc>) = Unit
 
     // 流尾将累积槽封为回传用 NativeBlock（无有效签名/密文返 null）
     fun buildNativeBlock(acc: NativeBlockAcc): NativeBlock? = null
 
     // 按协议累积内容块原始顺序（index → kind 映射；Claude 必须实现，块序不得重排）
     fun accumulateBlockOrder(payload: String, order: MutableMap<Int, BlockKind>) = Unit
+    fun accumulateBlockOrder(frame: JsonObject, order: MutableMap<Int, BlockKind>) = Unit
 
     // 单条 SSE data → 增量与协议终态：Done 只表示成功，截断/拒绝/错误必须 Failed。
     fun parseDelta(payload: String): List<ChatStreamEvent>
+    fun parseDelta(frame: JsonObject): List<ChatStreamEvent> = emptyList()
 
     // 单条 SSE data 片段 → token 用量（不回 usage 的 chunk 返回 null）
     fun parseUsage(payload: String): TokenUsage?
+    fun parseUsage(frame: JsonObject): TokenUsage? = null
+
+    // 热路径一次 JSON 解析入口：true 表示该格式已实现 JsonObject 重载，主循环每帧仅解析一次 JSON。
+    val supportsPreParsedFrame: Boolean get() = false
 
     // OpenAI / Gemini 成功终态之后仍可能携带独立用量帧；失败立即收流。
     val readsPastCompletion: Boolean get() = false

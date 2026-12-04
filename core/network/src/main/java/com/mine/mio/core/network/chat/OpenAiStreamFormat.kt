@@ -11,6 +11,7 @@ import com.mine.mio.core.network.util.withoutReservedKeys
 import com.mine.mio.core.network.util.jsonArrayOrNull
 import com.mine.mio.core.network.util.jsonObjectOrNull
 import com.mine.mio.core.network.util.jsonPrimitiveOrNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -115,10 +116,16 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
         })
     }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
 
+    override val supportsPreParsedFrame: Boolean get() = true
+
     // choices[0].delta.tool_calls[] 按 index 分片归并；兼容非标准网关（name 可分片/可顶层/分片可缺 index）
     override fun accumulateToolCalls(payload: String, acc: MutableMap<Int, ToolCallAcc>) {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return
-        val calls = obj["choices"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull
+        accumulateToolCalls(obj, acc)
+    }
+
+    override fun accumulateToolCalls(frame: JsonObject, acc: MutableMap<Int, ToolCallAcc>) {
+        val calls = frame["choices"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull
             ?.get("delta")?.jsonObjectOrNull?.get("tool_calls")?.jsonArrayOrNull ?: return
         calls.forEachIndexed { fallbackIndex, elem ->
             val e = elem.jsonObjectOrNull ?: return@forEachIndexed
@@ -126,7 +133,6 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
                 ?: if (calls.size == 1 && acc.size == 1) acc.keys.first() else fallbackIndex
             val slot = acc.getOrPut(index) { ToolCallAcc() }
             e["id"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.id = it }
-            // name：function 包装内优先，顶层兜底；空/null 分片跳过；已有名字时追加（分片流式 name）
             val fn = e["function"]?.jsonObjectOrNull
             val name = fn?.get("name")?.jsonPrimitiveOrNull?.contentOrNull
                 ?: e["name"]?.jsonPrimitiveOrNull?.contentOrNull
@@ -141,10 +147,14 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
     // choices[0].delta → 归一事件（内容路由唯一权威源在 DeltaContentParsers）
     override fun parseDelta(payload: String): List<ChatStreamEvent> {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return emptyList()
-        obj["error"]?.jsonObjectOrNull?.let { error ->
+        return parseDelta(obj)
+    }
+
+    override fun parseDelta(frame: JsonObject): List<ChatStreamEvent> {
+        frame["error"]?.jsonObjectOrNull?.let { error ->
             return listOf(ChatStreamEvent.Failed(error["message"]?.jsonPrimitiveOrNull?.contentOrNull ?: "生成失败"))
         }
-        val choice = obj["choices"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull ?: return emptyList()
+        val choice = frame["choices"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull ?: return emptyList()
         val delta = choice["delta"]?.jsonObjectOrNull
         val end = streamEnd(choice["finish_reason"]?.jsonPrimitiveOrNull?.contentOrNull, SuccessfulFinishReasons)
         val events = delta?.let(::openAiDeltaEvents).orEmpty()
@@ -154,7 +164,11 @@ internal object OpenAiStreamFormat : ChatStreamFormat {
     // usage 直接在 chunk 顶层（include_usage 开启后出现在流尾）
     override fun parseUsage(payload: String): TokenUsage? {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return null
-        val u = obj["usage"]?.jsonObjectOrNull ?: return null
+        return parseUsage(obj)
+    }
+
+    override fun parseUsage(frame: JsonObject): TokenUsage? {
+        val u = frame["usage"]?.jsonObjectOrNull ?: return null
         return com.mine.mio.core.model.ReportedTokens(
             input = u["prompt_tokens"]?.jsonPrimitiveOrNull?.intOrNull,
             output = u["completion_tokens"]?.jsonPrimitiveOrNull?.intOrNull,

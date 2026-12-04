@@ -22,6 +22,7 @@ internal class NativeSearchStream(private val channel: NativeWebSearch) {
     private val citations = linkedSetOf<WebCitation>()
     private val claude = if (channel == NativeWebSearch.CLAUDE) ClaudeSearchBlocks() else null
     private val geminiParts = mutableListOf<JsonObject>()
+    private var pendingGeminiText: StringBuilder? = null
     private var hasGeminiServerTool = false
     var hasSearchActivity = false
         private set
@@ -29,6 +30,10 @@ internal class NativeSearchStream(private val channel: NativeWebSearch) {
 
     fun accept(payload: String) {
         val frame = runCatching { streamJson.parseToJsonElement(payload).jsonObjectOrNull }.getOrNull() ?: return
+        accept(frame)
+    }
+
+    fun accept(frame: JsonObject) {
         if (frame.string("type")?.startsWith("response.web_search_call.") == true) hasSearchActivity = true
         when (channel) {
             NativeWebSearch.OPENAI -> acceptResponses(frame)
@@ -54,6 +59,7 @@ internal class NativeSearchStream(private val channel: NativeWebSearch) {
     fun nativeBlocks(): List<NativeBlock> = when (channel) {
         NativeWebSearch.CLAUDE -> claude?.completed().orEmpty().map { NativeBlock(ProviderType.Claude, it) }
         NativeWebSearch.GEMINI -> if (hasGeminiServerTool) {
+            flushPendingGeminiText()
             geminiParts.map { NativeBlock(ProviderType.Google, it) }
         } else {
             emptyList()
@@ -115,30 +121,36 @@ internal class NativeSearchStream(private val channel: NativeWebSearch) {
         }
     }
 
+    private fun flushPendingGeminiText() {
+        val pending = pendingGeminiText ?: return
+        pendingGeminiText = null
+        if (pending.isNotEmpty()) {
+            geminiParts += JsonObject(mapOf("text" to JsonPrimitive(pending.toString())))
+        }
+    }
+
     private fun recordGeminiPart(part: JsonObject) {
         if (isUnsignedGeminiThought(part)) return
         if (part.keys == setOf("text")) {
             val text = part.string("text").orEmpty()
             if (text.isEmpty()) return
-            val prev = geminiParts.lastOrNull()
-            if (prev != null && prev.keys == setOf("text")) {
-                geminiParts[geminiParts.lastIndex] = JsonObject(mapOf("text" to JsonPrimitive(prev.string("text").orEmpty() + text)))
-            } else {
-                geminiParts += part
-            }
+            val sb = pendingGeminiText ?: StringBuilder().also { pendingGeminiText = it }
+            sb.append(text)
             return
         }
         if (part.keys == setOf("text", "thoughtSignature")) {
-            val prev = geminiParts.lastOrNull()
-            if (prev != null && prev.keys == setOf("text")) {
-                val merged = prev.string("text").orEmpty() + part.string("text").orEmpty()
-                geminiParts[geminiParts.lastIndex] = JsonObject(mapOf(
-                    "text" to JsonPrimitive(merged),
+            val pending = pendingGeminiText
+            if (pending != null) {
+                pendingGeminiText = null
+                pending.append(part.string("text").orEmpty())
+                geminiParts += JsonObject(mapOf(
+                    "text" to JsonPrimitive(pending.toString()),
                     "thoughtSignature" to part.getValue("thoughtSignature"),
                 ))
                 return
             }
         }
+        flushPendingGeminiText()
         geminiParts += part
     }
 
