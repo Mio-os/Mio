@@ -28,6 +28,9 @@ import kotlin.math.floor
 internal const val GlassClampOverscanPx = 256
 internal const val GlassClampBucketPx = 128
 internal const val GlassClampHysteresisMarginPx = 64
+// Compose 64-bit Constraints bit-packing hard ceiling is (1 << 18) - 1 = 262,143px when width > 0.
+// Never pass an unclamped giant bubble height into Constraints.fixed(...).
+private const val SafeMaxBlurConstraintHeightPx = 16_384
 
 /**
  * Pure slice calculator for clamping a tall Glass backdrop strictly to the visible viewport
@@ -117,13 +120,28 @@ fun ViewportClampedGlassSurface(
     }
 
     val bubbleTopInWindow = remember { mutableFloatStateOf(Float.NaN) }
+    val lastSlice = remember { arrayOfNulls<IntRange>(1) }
     val elevation = if (style.elevation > 0.dp) Modifier.shadow(style.elevation, shape) else Modifier
     val stroke = style.stroke?.let {
         if (openTop || openBottom) Modifier.segmentStroke(it, shape, openTop, openBottom)
         else Modifier.border(it.width, it.color, shape)
     } ?: Modifier
 
-    Box(
+    // Direct 2-child Layout instead of Box + matchParentSize(): Box.matchParentSize() constructs
+    // Constraints.fixed(width, bubbleHeight), which crashes with IllegalArgumentException once
+    // a giant bubble exceeds Compose's 262,143px Constraints ceiling (~35k+ tokens).
+    Layout(
+        content = {
+            Box(Modifier.hazeBlur(HazeInput.Sources(hazeState), glassFill.hazeStyle))
+            Box {
+                CompositionLocalProvider(
+                    LocalContentColor provides contentColor,
+                    LocalInsideGlassSurface provides true,
+                ) {
+                    content()
+                }
+            }
+        },
         modifier = modifier
             .then(elevation)
             .clip(shape)
@@ -131,42 +149,14 @@ fun ViewportClampedGlassSurface(
             .onGloballyPositioned { coords ->
                 bubbleTopInWindow.floatValue = coords.positionInWindow().y
             },
-    ) {
-        ViewportClampedHazeLayer(
-            hazeState = hazeState,
-            glassFill = glassFill,
-            viewportBounds = viewportBounds,
-            bubbleTopInWindow = bubbleTopInWindow,
-            modifier = Modifier.matchParentSize(),
-        )
-        CompositionLocalProvider(
-            LocalContentColor provides contentColor,
-            LocalInsideGlassSurface provides true,
-        ) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun ViewportClampedHazeLayer(
-    hazeState: HazeState,
-    glassFill: SurfaceFill.Glass,
-    viewportBounds: () -> Rect?,
-    bubbleTopInWindow: androidx.compose.runtime.MutableFloatState,
-    modifier: Modifier = Modifier,
-) {
-    val lastSlice = remember { arrayOfNulls<IntRange>(1) }
-    Layout(
-        content = {
-            Box(Modifier.hazeBlur(HazeInput.Sources(hazeState), glassFill.hazeStyle))
-        },
-        modifier = modifier,
     ) { measurables, constraints ->
-        val bubbleW = constraints.maxWidth
-        val bubbleH = constraints.maxHeight
+        val contentPlaceable = measurables[1].measure(constraints)
+        val bubbleW = contentPlaceable.width
+        val bubbleH = contentPlaceable.height
         if (bubbleW <= 0 || bubbleH <= 0) {
-            return@Layout layout(bubbleW.coerceAtLeast(0), bubbleH.coerceAtLeast(0)) {}
+            return@Layout layout(bubbleW.coerceAtLeast(0), bubbleH.coerceAtLeast(0)) {
+                contentPlaceable.placeRelative(0, 0)
+            }
         }
         val vp = viewportBounds()
         // Short bubbles (<= 1 viewport + 2x overscan) avoid reading bubbleTopInWindow so
@@ -180,18 +170,20 @@ private fun ViewportClampedHazeLayer(
                 previous = lastSlice[0],
             )
         } else {
-            0..bubbleH
+            0..bubbleH.coerceAtMost(SafeMaxBlurConstraintHeightPx)
         }
         if (!isLookingAhead) {
             lastSlice[0] = slice
         }
-        val sliceH = (slice.last - slice.first).coerceAtLeast(0)
-        if (sliceH == 0) {
-            return@Layout layout(bubbleW, bubbleH) {}
+        val sliceH = (slice.last - slice.first).coerceIn(0, SafeMaxBlurConstraintHeightPx)
+        val hazePlaceable = if (sliceH > 0) {
+            measurables[0].measure(Constraints.fixed(bubbleW, sliceH))
+        } else {
+            null
         }
-        val placeable = measurables.first().measure(Constraints.fixed(bubbleW, sliceH))
         layout(bubbleW, bubbleH) {
-            placeable.place(0, slice.first)
+            hazePlaceable?.placeRelative(0, slice.first)
+            contentPlaceable.placeRelative(0, 0)
         }
     }
 }

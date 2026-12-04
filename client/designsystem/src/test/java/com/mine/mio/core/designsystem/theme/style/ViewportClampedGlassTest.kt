@@ -8,6 +8,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
@@ -126,5 +127,34 @@ class ViewportClampedGlassTest {
         compose.waitForIdle()
         assertTrue("ViewportClampedGlassSurface must set LocalInsideGlassSurface = true", insideGlassObserved)
         compose.onNodeWithText("Giant Glass Bubble Top").assertExists()
+    }
+
+    @Test
+    fun giantBubbleExceedingCompose262kConstraintsCeilingDoesNotCrash() {
+        val engine = SurfaceEngine(SurfaceStyleMode.Glass)
+        compose.setContent {
+            MioTheme {
+                val haze = rememberHazeState()
+                val style = engine.surface(SurfaceSlot.AssistantBubble, haze)
+                ViewportClampedGlassSurface(
+                    style = style,
+                    shape = RoundedCornerShape(16.dp),
+                    hazeState = haze,
+                    viewportBounds = { Rect(0f, 0f, 1080f, 1600f) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    // Emit a 400,000px child (> Compose Constraints max 262,143px) to verify
+                    // ViewportClampedGlassSurface never passes bubbleHeight into Constraints.fixed.
+                    Layout(content = { Text("Above 262k Ceiling") }) { measurables, constraints ->
+                        val p = measurables.first().measure(constraints)
+                        layout(constraints.maxWidth.coerceAtLeast(p.width), 400_000) {
+                            p.placeRelative(0, 0)
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Above 262k Ceiling").assertExists()
     }
 }
