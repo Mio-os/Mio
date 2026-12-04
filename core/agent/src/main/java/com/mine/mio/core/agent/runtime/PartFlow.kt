@@ -16,6 +16,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 // 生成管线的消息 part 流水：流式累积、思考段关口、收尾归一（顶层纯函数组）。
+// 生产默认空回调哨兵：RoundStreamApplier 识别此引用后跳过每 token 全量 snapshot 物化（O(delta) 零整串拷贝）。
+val NoopPartsDelta: (List<ChatMessagePart>) -> Unit = {}
 
 // 关闭末尾未结束的思考段（工具插队时手动关，否则 UI「分析中」永不落地）。
 fun closeOpenThinking(parts: MutableList<ChatMessagePart>) {

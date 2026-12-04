@@ -44,7 +44,7 @@ class AgentLiveUpdateCoordinator internal constructor(
         val sessionId: String,
         val startedAtMs: Long,
         var liveView: AgentLiveView? = null,
-        var parts: List<ChatMessagePart> = emptyList(),
+        val partBuffer: com.mine.mio.core.model.LivePartBuffer = com.mine.mio.core.model.LivePartBuffer(),
         var approvals: List<ToolApprovalRequest> = emptyList(),
         var questions: List<PendingQuestion> = emptyList(),
         var meta: LiveSessionMeta = LiveSessionMeta(),
@@ -60,7 +60,7 @@ class AgentLiveUpdateCoordinator internal constructor(
             sessionId = sessionId,
             startedAtMs = startedAtMs,
             liveView = liveView,
-            parts = parts,
+            parts = partBuffer.snapshot(),
             approvals = approvals,
             questions = questions,
             meta = meta,
@@ -184,7 +184,7 @@ class AgentLiveUpdateCoordinator internal constructor(
         when (event) {
             is AgentDisplayEvent.Started -> mutex.withLock {
                 val track = ensureTrackLocked(event.sessionId)
-                track.parts = emptyList()
+                track.partBuffer.clear()
                 dismissedByUser = false
                 if (enabled && sink.canNotify()) {
                     // 活跃即持引用（与前台 ChatPermissions 共用计数），消除 onPause→onStop 切换间隙误拒审批。
@@ -197,7 +197,18 @@ class AgentLiveUpdateCoordinator internal constructor(
             }
             is AgentDisplayEvent.Parts -> mutex.withLock {
                 val track = ensureTrackLocked(event.sessionId)
-                track.parts = event.parts
+                track.partBuffer.reset(event.parts)
+                if (enabled && !dismissedByUser && sink.canNotify()) {
+                    requestAttachInteractionLocked(track)
+                    if (!isForeground.value) {
+                        track.seenInBackground = true
+                        scheduleRenderLocked(forceImmediate = false)
+                    }
+                }
+            }
+            is AgentDisplayEvent.PartDeltas -> mutex.withLock {
+                val track = ensureTrackLocked(event.sessionId)
+                track.partBuffer.apply(event.deltas)
                 if (enabled && !dismissedByUser && sink.canNotify()) {
                     requestAttachInteractionLocked(track)
                     if (!isForeground.value) {
@@ -229,7 +240,7 @@ class AgentLiveUpdateCoordinator internal constructor(
                 track.seenInBackground &&
                 sink.canNotify()
             val payload = if (shouldPostDone) {
-                Triple(track.sessionId, track.meta, LiveUpdateDerivation.extractFinalPreview(track.parts))
+                Triple(track.sessionId, track.meta, LiveUpdateDerivation.extractFinalPreview(track.partBuffer.snapshot()))
             } else {
                 null
             }

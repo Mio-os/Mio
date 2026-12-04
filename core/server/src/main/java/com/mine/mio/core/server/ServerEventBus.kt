@@ -185,6 +185,10 @@ class ServerEventBus(
                             publish(display.toServerEvent())
                         }
                     }
+                    is AgentDisplayEvent.PartDeltas -> {
+                        val delta = deltaTracker.encodeDeltas(display.sessionId, display.replyId, display.deltas)
+                        if (delta != null) publish(delta)
+                    }
                     is AgentDisplayEvent.Ended -> {
                         deltaTracker.clear(display.sessionId, display.replyId)
                         publish(display.toServerEvent())
@@ -344,6 +348,13 @@ internal fun AgentDisplayEvent.toServerEvent(): ServerEvent = when (this) {
     is AgentDisplayEvent.Ended -> ServerEvent.DisplayEnded(sessionId = sessionId, replyId = replyId)
     is AgentDisplayEvent.Failed -> ServerEvent.DisplayFailed(sessionId = sessionId, message = message, runId = runId)
     is AgentDisplayEvent.Parts -> ServerEvent.DisplayParts(sessionId = sessionId, replyId = replyId, parts = parts)
+    is AgentDisplayEvent.PartDeltas -> ServerEvent.DisplayPartsDelta(
+        sessionId = sessionId,
+        replyId = replyId,
+        baseRev = 0L,
+        rev = 1L,
+        ops = PartPatchCodec.toPatches(deltas),
+    )
     is AgentDisplayEvent.Stats -> ServerEvent.DisplayStats(
         sessionId = sessionId,
         replyId = replyId,

@@ -53,7 +53,8 @@ class KernelDebugReceiver : BroadcastReceiver() {
                 is KernelEvent.ActivityEnded -> Log.i(TAG, "  🔌 [$sid] ACTIVITY_END ${event.hookId}/${event.stage}")
                 is KernelEvent.HookExecuted -> Log.i(TAG, "  🪝 [$sid] HOOK ${event.hookId} ${event.event} ${event.outcome} (${event.durationMs}ms)")
                 is KernelEvent.ModelChanged -> Log.i(TAG, "  🔁 [$sid] MODEL ${event.fromModelId.take(12)} → ${event.toModelId.take(12)}")
-                is KernelEvent.PartsSnapshot -> {} // 高频快照（每 delta 一次），不打日志防刷屏
+                is KernelEvent.PartsSnapshot -> {} // 高频快照，不打日志防刷屏
+                is KernelEvent.PartDeltas -> {} // 高频增量（每 delta 一次），不打日志防刷屏
                 is KernelEvent.LiveStats -> {} // 高频实时统计（每 delta 一次），同上不打
             }
         }

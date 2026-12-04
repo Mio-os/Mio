@@ -93,8 +93,8 @@ suspend fun ChatGenerationRunner.generateWithPresenter(
                 )
             }
         },
-        // 流式渲染走投影层（kernel.events → 表现层投影）
-        onDelta = { },
+        // 流式渲染走投影层（kernel.events → 表现层投影），传空哨兵免逐 token 物化全量快照
+        onDelta = com.mine.mio.core.agent.runtime.NoopPartsDelta,
         listener = listener,
         scope = scope,
         sessionModelId = modelId,

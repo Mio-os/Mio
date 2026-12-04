@@ -21,8 +21,14 @@ sealed class KernelEvent {
     data class ToolCallResult(override val sessionId: String, val name: String, val isError: Boolean, val result: String) : KernelEvent()
     // 失败身份由 RunProgress 提供，即使尚未 onTurnStart；null 仅供旧 wire 记录回读。
     data class TurnFailed(override val sessionId: String, val message: String, val runId: RunId? = null) : KernelEvent()
-    // 完整 parts 快照（投影层据此渲染流式内容）。
+    // 完整 parts 快照（结构变更 / 兼容 / 水合）。
     data class PartsSnapshot(override val sessionId: String, val parts: List<com.mine.mio.core.model.ChatMessagePart>, val replyId: String? = null) : KernelEvent()
+    // 原生流式增量（O(delta) 零整串拷贝主通道）。
+    data class PartDeltas(
+        override val sessionId: String,
+        val deltas: List<com.mine.mio.core.model.PartDelta>,
+        val replyId: String? = null,
+    ) : KernelEvent()
     // 流式期实时统计快照（表盘实时跳动）：usage 含当前轮输出估算，stats 模型用时含在飞轮活体段。
     data class LiveStats(override val sessionId: String, val usage: com.mine.mio.core.model.TokenUsage, val stats: com.mine.mio.core.model.GenerationStats, val replyId: String? = null) : KernelEvent()
     data class StepEnded(override val sessionId: String, val step: Int) : KernelEvent()
@@ -76,6 +82,7 @@ object KernelEventTypes {
     const val TOOL_CALL_RESULT = "tool/call-result"
     const val TURN_FAILED = "turn/failed"
     const val PARTS_SNAPSHOT = "parts/snapshot"
+    const val PART_DELTAS = "parts/deltas"
     const val LIVE_STATS = "live/stats"
     const val STEP_ENDED = "step/ended"
     const val NODE_STARTED = "node/started"

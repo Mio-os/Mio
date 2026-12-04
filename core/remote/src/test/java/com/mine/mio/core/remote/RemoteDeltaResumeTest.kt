@@ -29,13 +29,13 @@ class RemoteDeltaResumeTest {
             ServerEvent.DisplayPartsDelta("s1", "r1", 0L, 1L, listOf(PartPatch.Reset(listOf(ChatMessagePart.Text("你好"))))),
         )
         assertIs<RemotePartsReconstructor.DeltaResult.Applied>(r1)
-        assertEquals("你好", (r1.parts.single() as ChatMessagePart.Text).content)
+        assertEquals("你好", (recon.snapshot("s1", "r1")!!.single() as ChatMessagePart.Text).content)
 
         val r2 = recon.applyDelta(
             ServerEvent.DisplayPartsDelta("s1", "r1", 1L, 2L, listOf(PartPatch.AppendText(0, "世界"))),
         )
         assertIs<RemotePartsReconstructor.DeltaResult.Applied>(r2)
-        assertEquals("你好世界", (r2.parts.single() as ChatMessagePart.Text).content)
+        assertEquals("你好世界", (recon.snapshot("s1", "r1")!!.single() as ChatMessagePart.Text).content)
 
         // 重放重复帧幂等吞掉
         val dup = recon.applyDelta(
@@ -59,7 +59,7 @@ class RemoteDeltaResumeTest {
             ServerEvent.DisplayPartsDelta("s1", "r1", 5L, 6L, listOf(PartPatch.AppendText(0, "！"))),
         )
         assertIs<RemotePartsReconstructor.DeltaResult.Applied>(r6)
-        assertEquals("你好世界完整！", (r6.parts.single() as ChatMessagePart.Text).content)
+        assertEquals("你好世界完整！", (recon.snapshot("s1", "r1")!!.single() as ChatMessagePart.Text).content)
 
         assertEquals("你好世界完整！", (recon.consumeLatest("s1", "r1").single() as ChatMessagePart.Text).content)
     }
@@ -129,15 +129,29 @@ class RemoteDeltaResumeTest {
         val chatDone = CompletableDeferred<Unit>()
         val notifyDone = CompletableDeferred<Unit>()
 
+        val chatBuf = com.mine.mio.core.model.LivePartBuffer()
+        val notifyBuf = com.mine.mio.core.model.LivePartBuffer()
         val c1 = launch(start = CoroutineStart.UNDISPATCHED) {
             presentation.events.collect { ev ->
-                if (ev is AgentDisplayEvent.Parts) chatUiParts += ev.parts.size
+                if (ev is AgentDisplayEvent.PartDeltas) {
+                    chatBuf.apply(ev.deltas)
+                    chatUiParts += chatBuf.size
+                } else if (ev is AgentDisplayEvent.Parts) {
+                    chatBuf.reset(ev.parts)
+                    chatUiParts += chatBuf.size
+                }
                 if (ev is AgentDisplayEvent.Ended) chatDone.complete(Unit)
             }
         }
         val c2 = launch(start = CoroutineStart.UNDISPATCHED) {
             presentation.events.collect { ev ->
-                if (ev is AgentDisplayEvent.Parts) liveNotifyParts += ev.parts.size
+                if (ev is AgentDisplayEvent.PartDeltas) {
+                    notifyBuf.apply(ev.deltas)
+                    liveNotifyParts += notifyBuf.size
+                } else if (ev is AgentDisplayEvent.Parts) {
+                    notifyBuf.reset(ev.parts)
+                    liveNotifyParts += notifyBuf.size
+                }
                 if (ev is AgentDisplayEvent.Ended) notifyDone.complete(Unit)
             }
         }

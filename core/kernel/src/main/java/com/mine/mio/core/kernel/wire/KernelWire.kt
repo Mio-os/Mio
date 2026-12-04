@@ -61,6 +61,10 @@ object KernelWire {
             }
             is KernelEvent.TurnFailed -> obj { put("message", e.message); e.runId?.let { put("runId", it.value) } }
             is KernelEvent.PartsSnapshot -> obj { put("parts", encodeParts(e.parts)); e.replyId?.let { put("replyId", it) } }
+            is KernelEvent.PartDeltas -> obj {
+                put("deltas", encodePartDeltas(e.deltas))
+                e.replyId?.let { put("replyId", it) }
+            }
             is KernelEvent.LiveStats -> obj {
                 put("usage", KernelWireStatsCodec.encodeUsage(e.usage))
                 put("stats", KernelWireStatsCodec.encodeStats(e.stats))
@@ -120,6 +124,7 @@ object KernelWire {
                 is KernelEvent.ToolCallResult -> KernelEventTypes.TOOL_CALL_RESULT
                 is KernelEvent.TurnFailed -> KernelEventTypes.TURN_FAILED
                 is KernelEvent.PartsSnapshot -> KernelEventTypes.PARTS_SNAPSHOT
+                is KernelEvent.PartDeltas -> KernelEventTypes.PART_DELTAS
                 is KernelEvent.LiveStats -> KernelEventTypes.LIVE_STATS
                 is KernelEvent.StepEnded -> KernelEventTypes.STEP_ENDED
                 is KernelEvent.NodeStarted -> KernelEventTypes.NODE_STARTED
@@ -149,6 +154,7 @@ object KernelWire {
                 env.sessionId, str(p, "message"), (opt(p, "runId") ?: env.runId)?.let(::RunId),
             )
             KernelEventTypes.PARTS_SNAPSHOT -> KernelEvent.PartsSnapshot(env.sessionId, decodeParts(p["parts"]), opt(p, "replyId"))
+            KernelEventTypes.PART_DELTAS -> KernelEvent.PartDeltas(env.sessionId, decodePartDeltas(p["deltas"]), opt(p, "replyId"))
             KernelEventTypes.LIVE_STATS -> KernelEvent.LiveStats(
                 env.sessionId,
                 KernelWireStatsCodec.decodeUsage(p["usage"]) ?: com.mine.mio.core.model.TokenUsage(),

@@ -58,6 +58,11 @@ sealed interface AgentDisplayEvent {
         val runId: String? = null,
     ) : AgentDisplayEvent
     data class Parts(override val sessionId: String, val replyId: String?, val parts: List<ChatMessagePart>) : AgentDisplayEvent
+    data class PartDeltas(
+        override val sessionId: String,
+        val replyId: String?,
+        val deltas: List<com.mine.mio.core.model.PartDelta>,
+    ) : AgentDisplayEvent
     data class Stats(
         override val sessionId: String, val replyId: String?, val usage: TokenUsage, val stats: GenerationStats,
     ) : AgentDisplayEvent

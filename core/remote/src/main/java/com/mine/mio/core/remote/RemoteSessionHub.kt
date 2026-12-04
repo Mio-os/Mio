@@ -97,7 +97,7 @@ internal class RemoteSessionHub(
                         box(ev.sessionId).running.value = true
                         when (val r = partsReconstructor.applyDelta(ev)) {
                             is RemotePartsReconstructor.DeltaResult.Applied ->
-                                broadcastDisplay(AgentDisplayEvent.Parts(ev.sessionId, ev.replyId, r.parts))
+                                broadcastDisplay(AgentDisplayEvent.PartDeltas(ev.sessionId, ev.replyId, r.deltas))
                             RemotePartsReconstructor.DeltaResult.Duplicate -> Unit
                             RemotePartsReconstructor.DeltaResult.NeedSnapshot -> {
                                 stream.scope.launch { refreshSnapshot(ev.sessionId) }
