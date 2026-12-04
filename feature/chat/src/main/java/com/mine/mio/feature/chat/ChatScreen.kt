@@ -216,6 +216,9 @@ fun ChatScreen(
                 }
             },
         ) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.mine.mio.feature.chat.message.LocalStreamScrollPause provides viewModel::setStreamScrollPaused,
+            ) {
             ChatScaffoldContent(
                 uiState = uiState, composer = composer,
                 effectiveConfig = effectiveConfig, configOwner = configOwner,
@@ -254,6 +257,7 @@ fun ChatScreen(
                 },
                 configMenuController = configMenuController,
             )
+            }
         }
     }
 }

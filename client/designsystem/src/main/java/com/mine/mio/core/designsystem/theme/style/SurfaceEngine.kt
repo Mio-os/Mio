@@ -131,10 +131,15 @@ class SurfaceEngine(
         return surfaceSpecPack(resolved)[slot]
     }
 
-    // 槽位解析：只解析本槽，不再整包重建
+    // 槽位解析：只解析本槽，不再整包重建；若当前已处于外层毛玻璃气泡内，嵌套槽位降级为轻量半透明玻璃底色，
+    // 消除气泡内几十个代码块/详情卡各自重复做实时 hazeBlur 采样导致的滚动 GPU 掉帧。
     @Composable
-    fun surface(slot: SurfaceSlot, hazeState: HazeState?): SurfaceStyle =
-        resolveSurfaceStyle(specFor(slot, hasGlassBackdrop = hazeState != null))
+    fun surface(slot: SurfaceSlot, hazeState: HazeState?): SurfaceStyle {
+        val base = resolveSurfaceStyle(specFor(slot, hasGlassBackdrop = hazeState != null))
+        if (!LocalInsideGlassSurface.current) return base
+        val glass = base.fill as? SurfaceFill.Glass ?: return base
+        return base.copy(fill = SurfaceFill.Solid(glass.tint.copy(alpha = NestedGlassTintAlpha)))
+    }
 
     // 槽位解析（环境采样源，D15）：取最近祖先 Backdrop，各作用域各采各的；
     // 深度超 D16 预算的作用域玻璃自动降质感
@@ -156,6 +161,11 @@ fun solidColor(slot: SchemeColorSlot): Color =
 
 // 默认引擎 = 质感档（@Preview / 未注入页面保持噪点颗粒 + 描边观感）
 private val DefaultEngine = SurfaceEngine(mode = SurfaceStyleMode.Texture)
+
+// 嵌套玻璃作用域标识：外层气泡已对壁纸执行一次 hazeBlur 时为 true，内部嵌套卡改走半透明底色 + 发丝描边免二次模糊。
+val LocalInsideGlassSurface = staticCompositionLocalOf { false }
+
+private const val NestedGlassTintAlpha = 0.48f
 
 val LocalSurfaceEngine = staticCompositionLocalOf { DefaultEngine }
 

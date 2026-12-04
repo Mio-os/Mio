@@ -24,7 +24,6 @@ internal class ChatDocumentCompiler {
     )
 
     private var session: SessionState? = null
-    private val selectionMap = SelectionMapPreparation()
     private val activeTail = ActiveTailPreparation()
 
     internal var lastCompileStats: CompileStats = CompileStats()
@@ -79,8 +78,9 @@ internal class ChatDocumentCompiler {
                 val s1ToS2 = prepared.s1ToS2 ?: PiecewiseIntervalMap(oldMap.edits, s1Source.length,
                     oldMap.toLength + s1Source.length - prev.s1.length)
                 val s2Length = s1ToS2.toLength
-                val map = MarkdownSourceMap(s0ToS1, s1ToS2,
-                    buildS2ToS3Map(blocks, s2Length, selectionMap))
+                val map = MarkdownSourceMap.lazy(s0ToS1, s1ToS2) {
+                    buildS2ToS3Map(blocks, s2Length)
+                }
                 val doc = prev.doc.copy(stamp = stamp, s1Source = s1Source, blocks = blocks, sourceMap = map)
                 session = prev.copy(s1 = s1Source, mode = stamp.completionMode, doc = doc)
                 lastCompileStats = CompileStats(prepared.preparedChars, false, prev.stablePrefix.blocks.size)
@@ -162,11 +162,12 @@ internal class ChatDocumentCompiler {
         }
         val combinedS1ToS2 = combinePrefixAndTailMap(prefix.s1ToS2Edits, prefix.s1CutOffset, prefix.s2CutOffset, tailPrep.s1ToS2)
         val totalS2Length = prefix.s2CutOffset + tailPrep.s2Text.length
-        val sourceMap = MarkdownSourceMap(
+        val sourceMap = MarkdownSourceMap.lazy(
             s0ToS1 = s0ToS1,
             s1ToS2 = combinedS1ToS2,
-            s2ToS3 = buildS2ToS3Map(blocks, totalS2Length, selectionMap),
-        )
+        ) {
+            buildS2ToS3Map(blocks, totalS2Length)
+        }
         val nextPrefix = advanceStablePrefix(
             prefix = prefix,
             tailS1 = tailS1,
@@ -222,11 +223,13 @@ internal class ChatDocumentCompiler {
         val reconciled = reconcileStableBlockSlots(prev?.doc?.blocks, fresh)
         val blocks = assignDocumentCodeOrdinals(reconciled)
 
-        val sourceMap = MarkdownSourceMap(
+        val s2Len = prep.s2Text.length
+        val sourceMap = MarkdownSourceMap.lazy(
             s0ToS1 = s0ToS1,
             s1ToS2 = prep.s1ToS2,
-            s2ToS3 = buildS2ToS3Map(blocks, prep.s2Text.length, selectionMap),
-        )
+        ) {
+            buildS2ToS3Map(blocks, s2Len)
+        }
         val stablePrefix = advanceStablePrefix(
             prefix = StablePrefixSnapshot(),
             tailS1 = s1Source,

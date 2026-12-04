@@ -22,7 +22,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.style.LocalInsideGlassSurface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
@@ -133,25 +135,29 @@ internal fun BubbleParts(
         ),
     ) {
         // 垂直内边距在气泡首次生成时一起长出，后续新块不再动已有块的几何。
-        Column(Modifier.padding(horizontal = Dimens.spacingM)) {
-            if (section == null || section == ReadSlice.Head) BubbleVerticalInset()
-            val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
-            if (slice?.partGap == true) Spacer(Modifier.height(BubbleBlockSpacing))
-            val docKeys = remember(messageId, renderParts) { contentDocumentKeys(messageId, renderParts) }
-            AssistantBlocks(visibleBlocks, config, messageId, a2uiHost, a2uiOrdinals, docKeys)
-            if (history != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
-                Spacer(Modifier.height(MarkdownBlockGap))
-                val earlier = section == ReadSlice.LoadBefore
-                BodyLoadMoreRow(
-                    if (earlier) history.remainingBefore else history.remaining,
-                    autoPrefetch = true, earlier = earlier,
-                    messageId = messageId,
-                    onLoad = if (earlier) history::loadPrevious else history::loadNext,
-                )
-            }
-            if (section == null || section == ReadSlice.Tail) {
-                InlineNonBodyContent { ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing) }
-                BubbleVerticalInset()
+        // 外层气泡已对背景墙纸执行一次毛玻璃模糊，内部嵌套代码块/详情卡改走轻量半透明玻璃底免二次模糊。
+        val insideGlass = style.fill is SurfaceFill.Glass && haze != null
+        CompositionLocalProvider(LocalInsideGlassSurface provides insideGlass) {
+            Column(Modifier.padding(horizontal = Dimens.spacingM)) {
+                if (section == null || section == ReadSlice.Head) BubbleVerticalInset()
+                val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
+                if (slice?.partGap == true) Spacer(Modifier.height(BubbleBlockSpacing))
+                val docKeys = remember(messageId, renderParts) { contentDocumentKeys(messageId, renderParts) }
+                AssistantBlocks(visibleBlocks, config, messageId, a2uiHost, a2uiOrdinals, docKeys)
+                if (history != null && (section == ReadSlice.LoadBefore || section == ReadSlice.LoadAfter)) {
+                    Spacer(Modifier.height(MarkdownBlockGap))
+                    val earlier = section == ReadSlice.LoadBefore
+                    BodyLoadMoreRow(
+                        if (earlier) history.remainingBefore else history.remaining,
+                        autoPrefetch = true, earlier = earlier,
+                        messageId = messageId,
+                        onLoad = if (earlier) history::loadPrevious else history::loadNext,
+                    )
+                }
+                if (section == null || section == ReadSlice.Tail) {
+                    InlineNonBodyContent { ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing) }
+                    BubbleVerticalInset()
+                }
             }
         }
     }

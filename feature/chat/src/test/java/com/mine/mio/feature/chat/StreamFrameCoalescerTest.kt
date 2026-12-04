@@ -147,4 +147,47 @@ class StreamFrameCoalescerTest {
         advance()
         assertEquals(1, flushes.size)
     }
+
+    @Test
+    fun `思考流式使用 50ms 合并窗而正文流式维持 16ms 窗口`() {
+        val delays = mutableListOf<Long>()
+        val tasks = mutableListOf<() -> Unit>()
+        val c = StreamFrameCoalescer(
+            scheduleFlushDelayed = { delayMs, block ->
+                delays += delayMs
+                tasks += block
+            },
+            onFlush = { key, parts, usage, stats -> flushes += Flush(key, parts, usage, stats) },
+        )
+
+        c.submitParts("r1", listOf(ChatMessagePart.Thinking("正在推理……", finishedAt = null)))
+        assertEquals(listOf(THINKING_STREAM_COALESCE_MS), delays)
+        tasks.removeFirst().invoke()
+
+        c.submitParts("r1", listOf(ChatMessagePart.Thinking("推理完成", finishedAt = 2L), ChatMessagePart.Text("正文")))
+        assertEquals(listOf(THINKING_STREAM_COALESCE_MS, STREAM_COALESCE_MS), delays)
+    }
+
+    @Test
+    fun `滑动期间暂缓落屏且停手立刻补发最新帧，flushNow 始终穿透`() {
+        val c = coalescer()
+        c.setScrollPaused(true)
+        c.submitParts("r1", text("第一段"))
+        c.submitParts("r1", text("第一段+第二段"))
+        assertTrue(scheduled.isEmpty(), "滑动暂停期不应空排定时器")
+        assertTrue(flushes.isEmpty(), "滑动暂停期不得向 UI 刷出帧")
+
+        // 停手瞬间立即同步落屏最新合并结果
+        c.setScrollPaused(false)
+        assertEquals(1, flushes.size)
+        assertEquals("第一段+第二段", (flushes[0].parts[0] as ChatMessagePart.Text).content)
+
+        // 滑动期收到收尾 flushNow 必须穿透放行，绝不丢尾字
+        c.setScrollPaused(true)
+        c.submitParts("r1", text("终态全文"))
+        assertEquals(1, flushes.size)
+        c.flushNow("r1")
+        assertEquals(2, flushes.size)
+        assertEquals("终态全文", (flushes[1].parts[0] as ChatMessagePart.Text).content)
+    }
 }
