@@ -142,12 +142,6 @@ internal fun rememberComposerTaskBarState(
     }
 }
 
-@Composable
-internal fun ComposerTaskBar(sessionId: String, viewModel: ChatViewModel, activeRunId: String?, canPromote: Boolean) {
-    val state = rememberComposerTaskBarState(sessionId, viewModel, activeRunId, canPromote) ?: return
-    ComposerTaskBarContent(state.sessionId, state.tasks, state.expandedKey, state.onSelect)
-}
-
 internal data class TaskItem(
     val key: String,
     val title: String,

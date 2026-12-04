@@ -69,7 +69,7 @@ internal fun findFirstUnclosedConstructOffset(text: String, latexEnabled: Boolea
             continue
         }
 
-        val marker = fenceMarkerRun(trimmed)
+        val marker = fenceMarker(trimmed)
         if (fenceLen > 0) {
             if (marker != null && marker[0] == fenceChar && marker.length >= fenceLen && trimmed.trimEnd() == marker) {
                 fenceLen = 0
@@ -109,27 +109,27 @@ internal fun findFirstUnclosedConstructOffset(text: String, latexEnabled: Boolea
                     continue
                 }
                 if (mathKind == 0) {
-                    if (c == '$' && i + 1 < line.length && line[i + 1] == '$' && !isOddBackslashBefore(line, i)) {
+                    if (c == '$' && i + 1 < line.length && line[i + 1] == '$' && !isOddBackslashes(line, i)) {
                         mathKind = 1
                         mathStart = lineStart + i
                         i += 2
                         continue
                     }
-                    if (c == '\\' && i + 1 < line.length && line[i + 1] == '[' && !isOddBackslashBefore(line, i)) {
+                    if (c == '\\' && i + 1 < line.length && line[i + 1] == '[' && !isOddBackslashes(line, i)) {
                         mathKind = 2
                         mathStart = lineStart + i
                         i += 2
                         continue
                     }
                 } else if (mathKind == 1) {
-                    if (c == '$' && i + 1 < line.length && line[i + 1] == '$' && !isOddBackslashBefore(line, i)) {
+                    if (c == '$' && i + 1 < line.length && line[i + 1] == '$' && !isOddBackslashes(line, i)) {
                         mathKind = 0
                         mathStart = -1
                         i += 2
                         continue
                     }
                 } else if (mathKind == 2) {
-                    if (c == '\\' && i + 1 < line.length && line[i + 1] == ']' && !isOddBackslashBefore(line, i)) {
+                    if (c == '\\' && i + 1 < line.length && line[i + 1] == ']' && !isOddBackslashes(line, i)) {
                         mathKind = 0
                         mathStart = -1
                         i += 2
@@ -148,16 +148,6 @@ internal fun findFirstUnclosedConstructOffset(text: String, latexEnabled: Boolea
     if (rawTagStart >= 0 && rawTagStart < limit) limit = rawTagStart
     if (mathStart >= 0 && mathStart < limit) limit = mathStart
     return limit
-}
-
-private fun fenceMarkerRun(trimmed: String): String? {
-    val ch = trimmed.firstOrNull() ?: return null
-    if (ch != '`' && ch != '~') return null
-    val n = trimmed.takeWhile { it == ch }.length
-    if (n < 3) return null
-    val info = trimmed.substring(n)
-    if (ch == '`' && info.contains('`')) return null
-    return trimmed.substring(0, n)
 }
 
 private fun openRawTagName(trimmed: String): String? {
@@ -186,16 +176,6 @@ private fun findClosingBackticks(s: String, from: Int, ticks: Int): Int {
         }
     }
     return -1
-}
-
-private fun isOddBackslashBefore(s: String, idx: Int): Boolean {
-    var i = idx - 1
-    var count = 0
-    while (i >= 0 && s[i] == '\\') {
-        count++
-        i--
-    }
-    return count % 2 == 1
 }
 
 private data class TopAstGroup(

@@ -26,6 +26,7 @@ import com.mine.mio.core.server.api.SendChatResponseDto
 import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.ServerEventEnvelope
 import com.mine.mio.core.server.api.ServerProtocol
+import com.mine.mio.core.server.api.sessionIdOrNull
 import com.mine.mio.core.server.api.StopAndSendPendingDto
 import com.mine.mio.core.server.api.SubmitCardDto
 import com.mine.mio.core.server.api.SubmitExternalDto
@@ -337,22 +338,4 @@ internal fun Route.installRuntimeRoutes(
             call.respond(BoolResponseDto(cmds.cancelRun(runId)))
         }
     }
-}
-
-private fun ServerEvent.sessionIdOrNull(): String? = when (this) {
-    is ServerEvent.DisplayStarted -> sessionId
-    is ServerEvent.DisplayEnded -> sessionId
-    is ServerEvent.DisplayFailed -> sessionId
-    is ServerEvent.DisplayParts -> sessionId
-    is ServerEvent.DisplayPartsDelta -> sessionId
-    is ServerEvent.DisplayStats -> sessionId
-    is ServerEvent.Terminal -> sessionId
-    is ServerEvent.LiveState -> sessionId
-    is ServerEvent.InteractionsSnapshot -> sessionId
-    is ServerEvent.PermissionState -> sessionId
-    is ServerEvent.PendingQueueState -> sessionId
-    is ServerEvent.TodoState -> sessionId
-    is ServerEvent.SessionSnapshot -> snapshot.sessionId
-    is ServerEvent.HookExecuted -> sessionId
-    is ServerEvent.Heartbeat, is ServerEvent.Invalidate -> null
 }

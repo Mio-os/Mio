@@ -1,20 +1,15 @@
 package com.mine.mio.core.contentui.render
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import com.mine.mio.core.contentui.ContentPreparationDispatcher
 import com.mine.mio.core.designsystem.format.codeSpanStyleFor
 import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.highlight.CodeHighlighter
 import com.mine.mio.core.highlight.HighlightToken
 import com.mine.mio.core.highlight.HighlightedCodeLines
-import kotlinx.coroutines.withContext
 
 // 高亮引擎单例（不走 Koin；引擎无共享可变状态，并发共用安全）。
 internal val sharedCodeHighlighter by lazy { CodeHighlighter() }
@@ -167,62 +162,4 @@ private fun AnnotatedString.Builder.appendLineTokens(
             }
         }
     }
-}
-
-// 整段源码按行级状态机着色为单份 AnnotatedString（供单测与缓存预热共用）。
-internal fun buildHighlightedString(
-    code: String,
-    language: String,
-    colors: CodeHighlightColors,
-): AnnotatedString {
-    if (code.isEmpty()) return AnnotatedString("")
-    val lines = sharedCodeHighlighter.highlightLines(code, language)
-    return buildLineAnnotatedString(lines, 0, lines.lineCount, colors)
-}
-
-internal suspend fun prepareHighlighted(
-    code: String,
-    language: String,
-    colors: CodeHighlightColors,
-    cacheable: Boolean,
-): AnnotatedString = if (cacheable) {
-    HighlightCache.prepare(code, language, colors) {
-        buildHighlightedString(code, language, colors)
-    }
-} else {
-    withContext(ContentPreparationDispatcher) { buildHighlightedString(code, language, colors) }
-}
-
-// 单轨直出兼容入口（短文本首帧同步着色零闪烁，超长全文异步计算并经 HighlightCache 复用）。
-internal const val SyncHighlightMaxChars = 8_000
-
-@Composable
-internal fun rememberHighlightedAsync(
-    code: String,
-    language: String,
-    colors: CodeHighlightColors,
-    cacheable: Boolean = LocalCacheableContent.current,
-): State<AnnotatedString> {
-    val state = remember(code, language, colors, cacheable) {
-        val initial = when {
-            code.isEmpty() -> AnnotatedString("")
-            else -> HighlightCache.get(code, language, colors) ?: if (code.length <= SyncHighlightMaxChars) {
-                buildHighlightedString(code, language, colors).also {
-                    if (cacheable) HighlightCache.put(code, language, colors, it)
-                }
-            } else {
-                AnnotatedString(code)
-            }
-        }
-        mutableStateOf(initial)
-    }
-    LaunchedEffect(code, language, colors, cacheable) {
-        if (code.isEmpty() || code.length <= SyncHighlightMaxChars) return@LaunchedEffect
-        HighlightCache.get(code, language, colors)?.let {
-            state.value = it
-            return@LaunchedEffect
-        }
-        state.value = prepareHighlighted(code, language, colors, cacheable)
-    }
-    return state
 }

@@ -20,7 +20,7 @@ object ContentRenderMemoryGate {
             level >= TRIM_BACKGROUND -> {
                 TablePreparation.clear()
                 RichInlineCache.clear()
-                HighlightCache.clear()
+                HighlightLinesCache.clear()
                 MarkdownParseCache.clear()
                 MarkdownDocumentOwners.clear()
                 JsonContentCompiler.clear()
@@ -34,7 +34,7 @@ object ContentRenderMemoryGate {
             level >= TRIM_UI_HIDDEN -> {
                 TablePreparation.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
                 RichInlineCache.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
-                HighlightCache.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
+                HighlightLinesCache.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
                 MarkdownParseCache.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
                 MarkdownDocumentOwners.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
                 JsonContentCompiler.trimToFraction(UI_HIDDEN_KEEP_FRACTION)

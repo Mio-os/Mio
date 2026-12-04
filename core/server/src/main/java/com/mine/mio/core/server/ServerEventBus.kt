@@ -5,9 +5,9 @@ import com.mine.mio.core.domain.session.AgentPresentation
 import com.mine.mio.core.domain.session.AgentTerminalEvent
 import com.mine.mio.core.domain.session.RuntimeTimelineUpdates
 import com.mine.mio.core.server.api.InvalidateScopes
-import com.mine.mio.core.server.api.PartPatchCodec
 import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.ServerEventEnvelope
+import com.mine.mio.core.server.api.coalesceServerEventTail
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -34,7 +34,7 @@ class ServerEventBus(
             synchronized(lock) {
                 if (evicted) return
                 for (env in envelopes) {
-                    if (!coalesceTailLocked(queue, env)) {
+                    if (!coalesceServerEventTail(queue, env)) {
                         if (queue.size >= MAX_SUBSCRIBER_QUEUE) {
                             evicted = true
                             queue.clear()
@@ -51,7 +51,7 @@ class ServerEventBus(
             var shouldClose = false
             synchronized(lock) {
                 if (evicted) return
-                if (!coalesceTailLocked(queue, envelope)) {
+                if (!coalesceServerEventTail(queue, envelope)) {
                     if (queue.size >= MAX_SUBSCRIBER_QUEUE) {
                         evicted = true
                         queue.clear()
@@ -261,86 +261,7 @@ class ServerEventBus(
     private companion object {
         const val MAX_SUBSCRIBER_QUEUE = 2048
         const val DEFAULT_REPLAY_CAPACITY = 1024
-
-        fun coalesceTailLocked(queue: ArrayDeque<ServerEventEnvelope>, incoming: ServerEventEnvelope): Boolean {
-            val ev = incoming.event
-            if (ev !is ServerEvent.DisplayParts &&
-                ev !is ServerEvent.DisplayPartsDelta &&
-                ev !is ServerEvent.DisplayStats
-            ) {
-                return false
-            }
-            val sessionId = ev.sessionIdOrNull() ?: return false
-            val replyId = ev.replyIdOrNull()
-            for (i in queue.lastIndex downTo 0) {
-                val existing = queue[i].event
-                if (existing.sessionIdOrNull() != sessionId) continue
-                if (existing.isLifecycleBarrier()) return false
-                when {
-                    ev is ServerEvent.DisplayPartsDelta &&
-                        existing is ServerEvent.DisplayPartsDelta &&
-                        existing.replyId == replyId &&
-                        existing.rev == ev.baseRev -> {
-                        queue[i] = incoming.copy(
-                            event = ServerEvent.DisplayPartsDelta(
-                                sessionId = sessionId,
-                                replyId = replyId,
-                                baseRev = existing.baseRev,
-                                rev = ev.rev,
-                                ops = PartPatchCodec.merge(existing.ops, ev.ops),
-                            ),
-                        )
-                        return true
-                    }
-                    ev is ServerEvent.DisplayParts &&
-                        existing is ServerEvent.DisplayParts &&
-                        existing.replyId == replyId -> {
-                        queue[i] = incoming
-                        return true
-                    }
-                    ev is ServerEvent.DisplayStats &&
-                        existing is ServerEvent.DisplayStats &&
-                        existing.replyId == replyId -> {
-                        queue[i] = incoming
-                        return true
-                    }
-                }
-            }
-            return false
-        }
     }
-}
-
-private fun ServerEvent.sessionIdOrNull(): String? = when (this) {
-    is ServerEvent.DisplayStarted -> sessionId
-    is ServerEvent.DisplayEnded -> sessionId
-    is ServerEvent.DisplayFailed -> sessionId
-    is ServerEvent.DisplayParts -> sessionId
-    is ServerEvent.DisplayPartsDelta -> sessionId
-    is ServerEvent.DisplayStats -> sessionId
-    is ServerEvent.Terminal -> sessionId
-    is ServerEvent.LiveState -> sessionId
-    is ServerEvent.HookExecuted -> sessionId
-    is ServerEvent.Invalidate -> id
-    else -> null
-}
-
-private fun ServerEvent.replyIdOrNull(): String? = when (this) {
-    is ServerEvent.DisplayParts -> replyId
-    is ServerEvent.DisplayPartsDelta -> replyId
-    is ServerEvent.DisplayStats -> replyId
-    else -> null
-}
-
-private fun ServerEvent.isLifecycleBarrier(): Boolean = when (this) {
-    is ServerEvent.DisplayStarted,
-    is ServerEvent.DisplayEnded,
-    is ServerEvent.DisplayFailed,
-    is ServerEvent.Terminal,
-    is ServerEvent.Invalidate,
-    is ServerEvent.SessionSnapshot,
-    -> true
-    else -> false
 }
 
 internal fun AgentDisplayEvent.toServerEvent(): ServerEvent = when (this) {
@@ -348,13 +269,7 @@ internal fun AgentDisplayEvent.toServerEvent(): ServerEvent = when (this) {
     is AgentDisplayEvent.Ended -> ServerEvent.DisplayEnded(sessionId = sessionId, replyId = replyId)
     is AgentDisplayEvent.Failed -> ServerEvent.DisplayFailed(sessionId = sessionId, message = message, runId = runId)
     is AgentDisplayEvent.Parts -> ServerEvent.DisplayParts(sessionId = sessionId, replyId = replyId, parts = parts)
-    is AgentDisplayEvent.PartDeltas -> ServerEvent.DisplayPartsDelta(
-        sessionId = sessionId,
-        replyId = replyId,
-        baseRev = 0L,
-        rev = 1L,
-        ops = PartPatchCodec.toPatches(deltas),
-    )
+    is AgentDisplayEvent.PartDeltas -> error("AgentDisplayEvent.PartDeltas must be encoded via ServerPartsDeltaTracker.encodeDeltas")
     is AgentDisplayEvent.Stats -> ServerEvent.DisplayStats(
         sessionId = sessionId,
         replyId = replyId,

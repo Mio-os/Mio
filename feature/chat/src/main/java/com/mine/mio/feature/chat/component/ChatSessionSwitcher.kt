@@ -59,9 +59,6 @@ private const val sessionContentRevealMillis = 140
 private const val sessionSkeletonDelayMillis = 120L
 private val sessionEnterShift = 8.dp
 
-// 转场快照缓存容量：AnimatedContent 最多 2 槽（新 + 退出中的旧），4 = 2 槽 + 连点余量
-internal const val contentCacheMax = 4
-
 // 会话切换：旧槽读 contentCache 快照干脆淡出，新槽优先命中 preparedCache 首帧直出；
 // 冷会话加载超过阈值才显骨架，避免快载时一闪而过。冷启动恢复直接落位。
 @Composable
