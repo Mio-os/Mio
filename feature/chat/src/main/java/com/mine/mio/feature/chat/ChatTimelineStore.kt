@@ -105,7 +105,7 @@ internal class ChatTimelineStore(
 
     private val sessions = HashMap<String, SessionTimeline>()
     private val replyToSession = HashMap<String, String>()
-    private val coalescer = StreamFrameCoalescer(scheduleFlushDelayed = scheduleFlushDelayed, onFlush = ::applyCoalescedFrame)
+    private val coalescer = AdaptiveDeltaDepot(scheduleFlushDelayed = scheduleFlushDelayed, onFlush = ::applyCoalescedFrame)
 
     fun setScrollPaused(paused: Boolean) = coalescer.setScrollPaused(paused)
 
@@ -264,6 +264,16 @@ internal class ChatTimelineStore(
     fun submitParts(sessionId: String, replyId: String?, parts: List<ChatMessagePart>) {
         val rid = ensureActiveForFrame(sessionId, replyId) ?: return
         coalescer.submitParts(rid, parts)
+    }
+
+    fun submitPartDeltas(
+        sessionId: String,
+        replyId: String?,
+        deltas: List<com.mine.mio.core.model.PartDelta>,
+    ) {
+        if (deltas.isEmpty()) return
+        val rid = ensureActiveForFrame(sessionId, replyId) ?: return
+        coalescer.submitPartDeltas(rid, deltas)
     }
 
     fun submitStats(sessionId: String, replyId: String?, usage: TokenUsage, stats: GenerationStats) {

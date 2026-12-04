@@ -8,6 +8,7 @@ import com.mine.mio.core.kernel.RunId
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.PartDelta
 import com.mine.mio.core.model.RunSource
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -92,6 +93,19 @@ class KernelWireTest {
     }
 
     @Test
+    fun `PartDeltas 五型增量往返`() {
+        val deltas = listOf(
+            PartDelta.Reset(listOf(ChatMessagePart.Text("init"))),
+            PartDelta.AppendPart(ChatMessagePart.Thinking("t", createdAt = 10L)),
+            PartDelta.AppendThinking(index = 1, delta = "++", finishedAt = 25L),
+            PartDelta.AppendPart(ChatMessagePart.Text("hi")),
+            PartDelta.AppendText(index = 2, delta = " world"),
+            PartDelta.ReplacePart(index = 0, part = ChatMessagePart.Text("replaced")),
+        )
+        assertRoundtrip(KernelEvent.PartDeltas(sid, deltas, replyId = "r-delta"))
+    }
+
+    @Test
     fun `未知事件 type 容忍为 null`() {
         val env = WireEnvelope(seq = 1, ts = 2, sessionId = sid, runId = null, type = "future/unknown", payload = buildJsonObject { put("x", 1) })
         assertNull(KernelWire.decode(env))
@@ -166,11 +180,12 @@ class KernelWireTest {
         val types = setOf(
             KernelEventTypes.TURN_STARTED, KernelEventTypes.STEP_STARTED, KernelEventTypes.TEXT_DELTA,
             KernelEventTypes.THINKING_DELTA, KernelEventTypes.TOOL_CALL_STARTED, KernelEventTypes.TOOL_CALL_RESULT,
-            KernelEventTypes.TURN_FAILED, KernelEventTypes.PARTS_SNAPSHOT, KernelEventTypes.LIVE_STATS,
+            KernelEventTypes.TURN_FAILED, KernelEventTypes.PARTS_SNAPSHOT, KernelEventTypes.PART_DELTAS,
+            KernelEventTypes.LIVE_STATS,
             KernelEventTypes.STEP_ENDED, KernelEventTypes.NODE_STARTED, KernelEventTypes.NODE_ENDED,
             KernelEventTypes.MODEL_CHANGED, KernelEventTypes.TURN_ENDED, KernelEventTypes.OUTPUT_READY,
         )
-        assertEquals(15, types.size)
-        assertEquals(15, types.distinct().size)
+        assertEquals(16, types.size)
+        assertEquals(16, types.distinct().size)
     }
 }

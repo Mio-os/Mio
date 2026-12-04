@@ -139,4 +139,24 @@ object PartPatchCodec {
     }
 
     private const val MAX_INPLACE_PATCHES = 3
+
+    fun toPatches(deltas: List<com.mine.mio.core.model.PartDelta>): List<PartPatch> = deltas.map { op ->
+        when (op) {
+            is com.mine.mio.core.model.PartDelta.Reset -> PartPatch.Reset(op.parts)
+            is com.mine.mio.core.model.PartDelta.AppendPart -> PartPatch.AppendPart(op.part)
+            is com.mine.mio.core.model.PartDelta.ReplacePart -> PartPatch.ReplacePart(op.index, op.part)
+            is com.mine.mio.core.model.PartDelta.AppendText -> PartPatch.AppendText(op.index, op.delta)
+            is com.mine.mio.core.model.PartDelta.AppendThinking -> PartPatch.AppendThinking(op.index, op.delta, op.finishedAt)
+        }
+    }
+
+    fun toDeltas(ops: List<PartPatch>): List<com.mine.mio.core.model.PartDelta> = ops.map { op ->
+        when (op) {
+            is PartPatch.Reset -> com.mine.mio.core.model.PartDelta.Reset(op.parts)
+            is PartPatch.AppendPart -> com.mine.mio.core.model.PartDelta.AppendPart(op.part)
+            is PartPatch.ReplacePart -> com.mine.mio.core.model.PartDelta.ReplacePart(op.index, op.part)
+            is PartPatch.AppendText -> com.mine.mio.core.model.PartDelta.AppendText(op.index, op.delta)
+            is PartPatch.AppendThinking -> com.mine.mio.core.model.PartDelta.AppendThinking(op.index, op.delta, op.finishedAt)
+        }
+    }
 }

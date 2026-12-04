@@ -54,6 +54,10 @@ interface AgentLoopListener {
     // 完整 parts 快照（投影层据此渲染流式内容）。
     fun onPartsSnapshot(parts: List<com.mine.mio.core.model.ChatMessagePart>) {}
 
+    // 原生流式增量（O(delta) 零整串拷贝）：支持增量的监听器（如 RunProgress）置 true，热路径直推 PartDelta。
+    val supportsPartDeltas: Boolean get() = false
+    fun onPartDeltas(deltas: List<com.mine.mio.core.model.PartDelta>) {}
+
     // 流式期实时统计快照（req 数 / token 估算 / 活体耗时）：表盘实时跳动的事实源，不落库。
     fun onLiveStats(usage: com.mine.mio.core.model.TokenUsage, stats: com.mine.mio.core.model.GenerationStats) {}
 

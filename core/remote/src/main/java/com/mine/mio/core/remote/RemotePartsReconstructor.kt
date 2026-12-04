@@ -1,25 +1,26 @@
 package com.mine.mio.core.remote
 
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.LivePartBuffer
+import com.mine.mio.core.model.PartDelta
 import com.mine.mio.core.server.api.PartPatch
 import com.mine.mio.core.server.api.PartPatchCodec
 import com.mine.mio.core.server.api.ServerEvent
 
-// 远端客户端流式分片重建器：
-// - O(1) 应用 DisplayPartsDelta 并校验 baseRev == localRev 连续性；
-// - 幂等吞掉断点续传重复帧（rev <= localRev）；
-// - 遇 Reset 无条件重置，遇跳号或索引异常返回 NeedSnapshot 触发快照自愈；
-// - 同步支持旧版全量 DisplayParts 与 SessionSnapshotDto 中途水合。
+// 远端客户端流式分片重建器（LivePartBuffer StringBuilder 零整串拷贝）：
+// - O(delta) 将 DisplayPartsDelta 原地追加到 StringBuilder 并透传 PartDelta，不再每包 existing.content + delta 拷整串；
+// - 校验 baseRev == localRev 连续性，幂等吞掉断点续传重复帧（rev <= localRev）；
+// - 遇 Reset 无条件重置，遇跳号或索引异常返回 NeedSnapshot 触发快照自愈。
 internal class RemotePartsReconstructor {
 
     sealed interface DeltaResult {
-        data class Applied(val parts: List<ChatMessagePart>) : DeltaResult
+        data class Applied(val deltas: List<PartDelta>) : DeltaResult
         data object Duplicate : DeltaResult
         data object NeedSnapshot : DeltaResult
     }
 
     private class Entry(
-        var parts: List<ChatMessagePart>,
+        val buffer: LivePartBuffer,
         var rev: Long,
     )
 
@@ -31,9 +32,9 @@ internal class RemotePartsReconstructor {
         synchronized(lock) {
             val cur = byKey[key]
             if (cur == null) {
-                byKey[key] = Entry(parts, rev = 0L)
+                byKey[key] = Entry(LivePartBuffer(parts), rev = 0L)
             } else {
-                cur.parts = parts
+                cur.buffer.reset(parts)
             }
         }
         return parts
@@ -51,15 +52,18 @@ internal class RemotePartsReconstructor {
             if (!startsWithReset && delta.baseRev != localRev) {
                 return DeltaResult.NeedSnapshot
             }
-            val base = if (startsWithReset) emptyList() else cur?.parts.orEmpty()
-            val next = PartPatchCodec.apply(base, delta.ops) ?: return DeltaResult.NeedSnapshot
-            if (cur == null) {
-                byKey[key] = Entry(next, delta.rev)
+            val deltas = PartPatchCodec.toDeltas(delta.ops)
+            val entry = if (cur == null) {
+                Entry(LivePartBuffer(), rev = 0L).also { byKey[key] = it }
             } else {
-                cur.parts = next
-                cur.rev = delta.rev
+                if (startsWithReset) cur.buffer.clear()
+                cur
             }
-            return DeltaResult.Applied(next)
+            if (!entry.buffer.apply(deltas)) {
+                return DeltaResult.NeedSnapshot
+            }
+            entry.rev = delta.rev
+            return DeltaResult.Applied(deltas)
         }
     }
 
@@ -67,30 +71,39 @@ internal class RemotePartsReconstructor {
         val key = keyOf(sessionId, replyId)
         synchronized(lock) {
             val cur = byKey[key]
-            if (cur != null && rev > 0L && cur.rev >= rev) {
+            if (cur != null && cur.rev >= rev) {
                 return null
             }
-            byKey[key] = Entry(parts, rev)
+            if (cur == null) {
+                byKey[key] = Entry(LivePartBuffer(parts), rev)
+            } else {
+                cur.buffer.reset(parts)
+                cur.rev = rev
+            }
             return parts
         }
     }
 
-    fun consumeLatest(sessionId: String, replyId: String?): List<ChatMessagePart> {
-        val key = keyOf(sessionId, replyId)
-        return synchronized(lock) { byKey.remove(key)?.parts.orEmpty() }
+    fun snapshot(sessionId: String, replyId: String?): List<ChatMessagePart>? = synchronized(lock) {
+        byKey[keyOf(sessionId, replyId)]?.buffer?.snapshot()
+    }
+
+    fun consumeLatest(sessionId: String, replyId: String?): List<ChatMessagePart> = synchronized(lock) {
+        byKey.remove(keyOf(sessionId, replyId))?.buffer?.snapshot().orEmpty()
     }
 
     fun clear(sessionId: String, replyId: String?) {
-        val key = keyOf(sessionId, replyId)
-        synchronized(lock) { byKey.remove(key) }
+        synchronized(lock) { byKey.remove(keyOf(sessionId, replyId)) }
     }
 
     fun clearSession(sessionId: String) {
-        val prefix = "$sessionId:"
-        synchronized(lock) {
-            byKey.keys.removeAll { it.startsWith(prefix) }
-        }
+        val prefix = "$sessionId|"
+        synchronized(lock) { byKey.keys.removeAll { it.startsWith(prefix) } }
     }
 
-    private fun keyOf(sessionId: String, replyId: String?): String = "$sessionId:${replyId.orEmpty()}"
+    fun clearAll() {
+        synchronized(lock) { byKey.clear() }
+    }
+
+    private fun keyOf(sessionId: String, replyId: String?): String = "$sessionId|${replyId.orEmpty()}"
 }

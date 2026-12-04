@@ -209,6 +209,13 @@ internal class RunProgress(
         emit(KernelEvent.PartsSnapshot(sessionId, parts, replyAnchor))
     }
 
+    override val supportsPartDeltas: Boolean = true
+
+    override fun onPartDeltas(deltas: List<com.mine.mio.core.model.PartDelta>) {
+        if (deltas.isEmpty()) return
+        emit(KernelEvent.PartDeltas(sessionId, deltas, replyAnchor))
+    }
+
     override fun onLiveStats(usage: com.mine.mio.core.model.TokenUsage, stats: com.mine.mio.core.model.GenerationStats) {
         lastUsage = usage
         emit(KernelEvent.LiveStats(sessionId, usage, stats, replyAnchor))

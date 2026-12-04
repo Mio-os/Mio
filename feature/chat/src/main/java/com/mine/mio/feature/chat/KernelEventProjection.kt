@@ -30,6 +30,7 @@ internal class KernelEventProjection(
                             onEnded(event.sessionId, event.replyId)
                         }
                         is AgentDisplayEvent.Parts -> store.submitParts(event.sessionId, event.replyId, event.parts)
+                        is AgentDisplayEvent.PartDeltas -> store.submitPartDeltas(event.sessionId, event.replyId, event.deltas)
                         is AgentDisplayEvent.Stats -> store.submitStats(event.sessionId, event.replyId, event.usage, event.stats)
                         is AgentDisplayEvent.Failed -> if (event.runId == null) errorEvents.tryEmit(event.message)
                         is AgentDisplayEvent.HookExecuted -> Unit

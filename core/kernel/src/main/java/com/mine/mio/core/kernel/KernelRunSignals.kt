@@ -88,23 +88,37 @@ internal class KernelRunSignals(scope: CoroutineScope) {
         is KernelEvent.TurnEnded,
         is KernelEvent.TurnFailed,
         is KernelEvent.PartsSnapshot,
+        is KernelEvent.PartDeltas,
         is KernelEvent.LiveStats,
         -> true
         else -> false
     }
 
-    // 仅在队列尾部同一生命周期段内就地合并高频快照（绝不跨过 TurnStarted/TurnEnded/TurnFailed/OutputReady）。
+    // 仅在队列尾部同一生命周期段内就地合并高频快照与增量（绝不跨过 TurnStarted/TurnEnded/TurnFailed/OutputReady）。
     private fun coalesceInTailLocked(incoming: KernelEvent): Boolean {
-        if (incoming !is KernelEvent.PartsSnapshot && incoming !is KernelEvent.LiveStats) return false
+        if (incoming !is KernelEvent.PartsSnapshot &&
+            incoming !is KernelEvent.PartDeltas &&
+            incoming !is KernelEvent.LiveStats
+        ) return false
         for (i in pendingEvents.lastIndex downTo 0) {
             val existing = pendingEvents[i]
             if (existing.sessionId != incoming.sessionId) continue
             if (isLifecycleBarrier(existing)) return false
-            if (incoming is KernelEvent.PartsSnapshot && existing is KernelEvent.PartsSnapshot &&
-                existing.replyId == incoming.replyId
-            ) {
-                pendingEvents[i] = incoming
-                return true
+            if (incoming is KernelEvent.PartDeltas) {
+                if (existing is KernelEvent.PartsSnapshot && existing.replyId == incoming.replyId) return false
+                if (existing is KernelEvent.PartDeltas && existing.replyId == incoming.replyId) {
+                    pendingEvents[i] = existing.copy(
+                        deltas = com.mine.mio.core.model.PartDeltaMerge.merge(existing.deltas, incoming.deltas),
+                    )
+                    return true
+                }
+            }
+            if (incoming is KernelEvent.PartsSnapshot) {
+                if (existing is KernelEvent.PartDeltas && existing.replyId == incoming.replyId) return false
+                if (existing is KernelEvent.PartsSnapshot && existing.replyId == incoming.replyId) {
+                    pendingEvents[i] = incoming
+                    return true
+                }
             }
             if (incoming is KernelEvent.LiveStats && existing is KernelEvent.LiveStats &&
                 existing.replyId == incoming.replyId

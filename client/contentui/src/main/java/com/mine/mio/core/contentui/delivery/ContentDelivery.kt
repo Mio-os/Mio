@@ -21,6 +21,9 @@ const val LiveTextCatchUpMs = 100L
 // 后端流已闭合时的排空（Drain）追赶时长：顺滑加速落地最后几行/表格，杜绝 1 帧砸出或拖尾过慢。
 const val DrainTextCatchUpMs = 70L
 const val MaxLiveTextCharsPerFrame = 160
+// 大文本保护阈值：超过此长度禁止在主线程每 VSYNC 帧做全串 text.substring(0, count) 拷贝，
+// 由上游增量中转站 AdaptiveDeltaDepot 负责平滑发货。
+private const val MaxTypewriterFullCopyChars = 4_096
 
 // 当前正文是否仍在本地打字机排空中（shown.length < text.length）：
 // 供下游 Markdown 编译（保持 sourceFinished=false 防 epoch 颠簸）与气泡级 Drain 追踪共用。
@@ -65,6 +68,21 @@ fun ContentDelivery(
 ) {
     val observation = remember(ownerKey) { TextSourceObservation(baseline ?: LiveTextBaseline(), foreground) }
     val state = observation.baseline
+    if (text.length > MaxTypewriterFullCopyChars) {
+        SideEffect {
+            observation.source = text
+            observation.epoch = foreground
+            observation.writer = null
+            observation.motion = false
+            observation.liveForeground = foreground != null && allowNew
+            state.source = text
+            state.presented = text.length
+        }
+        CompositionLocalProvider(LocalTextDelivering provides false) {
+            render(text, Modifier)
+        }
+        return
+    }
     val writer = remember(text, foreground, entryKey, paceRecovery, allowNew) {
         val before = observation.source
         val appended = before == null || (text.length > before.length && text.startsWith(before))

@@ -1,6 +1,7 @@
 package com.mine.mio.core.kernel.wire
 
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.PartDelta
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -17,6 +18,54 @@ fun KernelWire.encodeParts(parts: List<ChatMessagePart>): JsonArray =
 
 fun KernelWire.decodeParts(element: kotlinx.serialization.json.JsonElement?): List<ChatMessagePart> =
     element?.jsonArray?.mapNotNull { runCatching { decodePart(it.jsonObject) }.getOrNull() }.orEmpty()
+
+fun KernelWire.encodePartDeltas(deltas: List<PartDelta>): JsonArray =
+    buildJsonArray { deltas.forEach { add(encodePartDelta(it)) } }
+
+fun KernelWire.decodePartDeltas(element: kotlinx.serialization.json.JsonElement?): List<PartDelta> =
+    element?.jsonArray?.mapNotNull { runCatching { decodePartDelta(it.jsonObject) }.getOrNull() }.orEmpty()
+
+private fun KernelWire.encodePartDelta(delta: PartDelta): JsonObject = when (delta) {
+    is PartDelta.Reset -> obj {
+        put("op", "reset")
+        put("parts", encodeParts(delta.parts))
+    }
+    is PartDelta.AppendPart -> obj {
+        put("op", "append_part")
+        put("part", encodePart(delta.part))
+    }
+    is PartDelta.ReplacePart -> obj {
+        put("op", "replace_part")
+        put("index", delta.index)
+        put("part", encodePart(delta.part))
+    }
+    is PartDelta.AppendText -> obj {
+        put("op", "append_text")
+        put("index", delta.index)
+        put("delta", delta.delta)
+    }
+    is PartDelta.AppendThinking -> obj {
+        put("op", "append_thinking")
+        put("index", delta.index)
+        put("delta", delta.delta)
+        delta.finishedAt?.let { put("finishedAt", it) }
+    }
+}
+
+private fun KernelWire.decodePartDelta(json: JsonObject): PartDelta? = when (str(json, "op")) {
+    "reset" -> PartDelta.Reset(decodeParts(json["parts"]))
+    "append_part" -> json["part"]?.jsonObject?.let { decodePart(it) }?.let { PartDelta.AppendPart(it) }
+    "replace_part" -> json["part"]?.jsonObject?.let { decodePart(it) }?.let {
+        PartDelta.ReplacePart(int(json, "index"), it)
+    }
+    "append_text" -> PartDelta.AppendText(int(json, "index"), str(json, "delta"))
+    "append_thinking" -> PartDelta.AppendThinking(
+        index = int(json, "index"),
+        delta = str(json, "delta"),
+        finishedAt = optLong(json, "finishedAt"),
+    )
+    else -> null
+}
 
 private fun KernelWire.encodePart(part: ChatMessagePart): JsonObject = when (part) {
     is ChatMessagePart.Thinking -> obj {

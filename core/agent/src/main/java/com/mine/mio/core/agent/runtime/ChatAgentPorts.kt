@@ -271,12 +271,17 @@ class ChatAgentPorts(
         check(identity.workspace?.files?.isCurrent() != false) { "工作目录或授权已变更，请重新发起运行。" }
         stats.onRoundStart(System.currentTimeMillis())
         emitLiveStats(stats, streamListener)
-        chatStreamRepo.stream(request).collect { event ->
-            applier.apply(event)
-            if (event is com.mine.mio.core.model.ChatStreamEvent.Done) {
-                lastRoundUsage = event.usage
-                replyBudget.record(replyBeforeRequest, parts, event.usage)
+        try {
+            chatStreamRepo.stream(request).collect { event ->
+                applier.apply(event)
+                if (event is com.mine.mio.core.model.ChatStreamEvent.Done) {
+                    lastRoundUsage = event.usage
+                    replyBudget.record(replyBeforeRequest, parts, event.usage)
+                }
             }
+        } finally {
+            // 取消/异常/正常收尾均先将 StringBuilder 热缓冲回填共享 parts 表，确保 persistPartial 零丢字。
+            applier.flushToParts()
         }
         stats.onRoundEnd(System.currentTimeMillis())
         return AgentStepResult(
