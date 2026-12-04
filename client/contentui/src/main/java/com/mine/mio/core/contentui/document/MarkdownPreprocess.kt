@@ -176,7 +176,7 @@ private fun isEscapedDollarMatch(content: String, match: MatchResult): Boolean {
     return isOddBackslashes(content, match.range.first) || isOddBackslashes(content, match.range.last)
 }
 
-private fun isOddBackslashes(content: String, idx: Int): Boolean {
+internal fun isOddBackslashes(content: String, idx: Int): Boolean {
     var i = idx - 1
     var count = 0
     while (i >= 0 && content[i] == '\\') {
@@ -274,7 +274,7 @@ private fun repairTableSeparators(content: String): Pair<String, List<IntervalEd
     return out.toString() to edits
 }
 
-private fun fenceMarker(trimmed: String): String? {
+internal fun fenceMarker(trimmed: String): String? {
     val ch = trimmed.firstOrNull() ?: return null
     if (ch != '`' && ch != '~') return null
     val n = trimmed.takeWhile { it == ch }.length

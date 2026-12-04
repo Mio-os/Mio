@@ -1,9 +1,7 @@
 package com.mine.mio.core.designsystem.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenuItem
@@ -12,13 +10,9 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
-import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
@@ -27,9 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
@@ -157,37 +149,6 @@ fun EditorTextField(
     }
 }
 
-// 开关行：surfaceContainerHigh 圆角底 + 左文字右 Switch
-@Composable
-fun EditorToggleField(
-    label: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(EditorFieldShape)
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), EditorFieldShape)
-            .padding(horizontal = Dimens.editorFieldPaddingH, vertical = Dimens.editorFieldPaddingV),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            colors = editorSwitchColors(),
-        )
-    }
-}
-
 // 只读下拉行：ExposedDropdownMenuBox，options 为 (值, 显示文案) 对
 @Composable
 fun EditorDropdownField(
@@ -244,7 +205,6 @@ private fun EditorFieldsPreview() {
         ) {
             EditorTextField(label = "标题", value = "示例条目", onValueChange = {})
             EditorTextField(label = "内容", value = "多行文本", onValueChange = {}, minLines = 4)
-            EditorToggleField(label = "始终激活", checked = true, onCheckedChange = {})
             EditorDropdownField(
                 label = "注入位置",
                 valueKey = "1",

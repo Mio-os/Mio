@@ -190,9 +190,7 @@ internal class ChatSessionManager(
     }
 
     // 同一视口内的重载保留已载两端；按会话串行合并 latest-wins，任何并发触发只让最新快照胜出（C4）。
-    suspend fun reload(sessionId: String) = reload(sessionId, retryIfWindowChanged = true)
-
-    suspend fun reload(sessionId: String, @Suppress("UNUSED_PARAMETER") retryIfWindowChanged: Boolean) {
+    suspend fun reload(sessionId: String) {
         if (_uiState.value.sessionId == sessionId) cancelPage()
         val waiter = CompletableDeferred<Unit>()
         reloadDirty.add(sessionId)

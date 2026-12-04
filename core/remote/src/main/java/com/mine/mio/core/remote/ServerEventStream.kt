@@ -2,10 +2,10 @@ package com.mine.mio.core.remote
 
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.server.api.InvalidateScopes
-import com.mine.mio.core.server.api.PartPatchCodec
 import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.ServerEventEnvelope
 import com.mine.mio.core.server.api.ServerProtocol
+import com.mine.mio.core.server.api.coalesceServerEventTail
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -46,7 +46,7 @@ class ServerEventStream(
         fun enqueue(envelope: ServerEventEnvelope) {
             synchronized(lock) {
                 if (closed) return
-                if (!coalesceTailLocked(queue, envelope)) {
+                if (!coalesceServerEventTail(queue, envelope)) {
                     if (queue.size >= MAX_SUBSCRIBER_QUEUE) {
                         // 慢订阅者超限时折叠为 Invalidate(ALL) 防止无界堆增长。
                         queue.clear()
@@ -234,85 +234,6 @@ class ServerEventStream(
     companion object {
         private const val TAG = "ServerEventStream"
         private const val MAX_SUBSCRIBER_QUEUE = 2048
-
-        private fun coalesceTailLocked(queue: ArrayDeque<ServerEventEnvelope>, incoming: ServerEventEnvelope): Boolean {
-            val ev = incoming.event
-            if (ev !is ServerEvent.DisplayParts &&
-                ev !is ServerEvent.DisplayPartsDelta &&
-                ev !is ServerEvent.DisplayStats
-            ) {
-                return false
-            }
-            val sessionId = ev.sessionIdOrNull() ?: return false
-            val replyId = ev.replyIdOrNull()
-            for (i in queue.lastIndex downTo 0) {
-                val existing = queue[i].event
-                if (existing.sessionIdOrNull() != sessionId) continue
-                if (existing.isLifecycleBarrier()) return false
-                when {
-                    ev is ServerEvent.DisplayPartsDelta &&
-                        existing is ServerEvent.DisplayPartsDelta &&
-                        existing.replyId == replyId &&
-                        existing.rev == ev.baseRev -> {
-                        queue[i] = incoming.copy(
-                            event = ServerEvent.DisplayPartsDelta(
-                                sessionId = sessionId,
-                                replyId = replyId,
-                                baseRev = existing.baseRev,
-                                rev = ev.rev,
-                                ops = PartPatchCodec.merge(existing.ops, ev.ops),
-                            ),
-                        )
-                        return true
-                    }
-                    ev is ServerEvent.DisplayParts &&
-                        existing is ServerEvent.DisplayParts &&
-                        existing.replyId == replyId -> {
-                        queue[i] = incoming
-                        return true
-                    }
-                    ev is ServerEvent.DisplayStats &&
-                        existing is ServerEvent.DisplayStats &&
-                        existing.replyId == replyId -> {
-                        queue[i] = incoming
-                        return true
-                    }
-                }
-            }
-            return false
-        }
-
-        private fun ServerEvent.sessionIdOrNull(): String? = when (this) {
-            is ServerEvent.DisplayStarted -> sessionId
-            is ServerEvent.DisplayEnded -> sessionId
-            is ServerEvent.DisplayFailed -> sessionId
-            is ServerEvent.DisplayParts -> sessionId
-            is ServerEvent.DisplayPartsDelta -> sessionId
-            is ServerEvent.DisplayStats -> sessionId
-            is ServerEvent.HookExecuted -> sessionId
-            is ServerEvent.Terminal -> sessionId
-            is ServerEvent.LiveState -> sessionId
-            is ServerEvent.Invalidate -> id
-            else -> null
-        }
-
-        private fun ServerEvent.replyIdOrNull(): String? = when (this) {
-            is ServerEvent.DisplayParts -> replyId
-            is ServerEvent.DisplayPartsDelta -> replyId
-            is ServerEvent.DisplayStats -> replyId
-            else -> null
-        }
-
-        private fun ServerEvent.isLifecycleBarrier(): Boolean = when (this) {
-            is ServerEvent.DisplayStarted,
-            is ServerEvent.DisplayEnded,
-            is ServerEvent.DisplayFailed,
-            is ServerEvent.Terminal,
-            is ServerEvent.Invalidate,
-            is ServerEvent.SessionSnapshot,
-            -> true
-            else -> false
-        }
 
         // 直读 Okio BufferedSource，绕过 Java InputStreamReader/BufferedReader 双层 8KB 缓冲，实现逐帧零延迟投递
         private suspend fun readSseLines(source: BufferedSource, onData: suspend (String) -> Unit) {

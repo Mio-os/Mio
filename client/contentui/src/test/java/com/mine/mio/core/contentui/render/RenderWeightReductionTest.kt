@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -200,8 +201,9 @@ class RenderWeightReductionTest {
         compose.setContent {
             MioTheme {
                 val colors = MaterialTheme.codeHighlightColors
-                val state = rememberHighlightedAsync(code = htmlSnippet, language = lang, colors = colors, cacheable = false)
-                SideEffect { observedSpanCounts += state.value.spanStyles.size }
+                val lines = remember(htmlSnippet, lang) { sharedCodeHighlighter.highlightLines(htmlSnippet, lang) }
+                val groups = rememberHighlightedLineGroups(lines = lines, colors = colors)
+                SideEffect { observedSpanCounts += groups.sumOf { it.text.spanStyles.size } }
             }
         }
         compose.waitForIdle()
