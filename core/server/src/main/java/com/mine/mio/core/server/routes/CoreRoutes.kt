@@ -68,34 +68,35 @@ internal fun Route.installCoreRoutes(
         val afterSeq = call.request.headers["Last-Event-ID"]?.trim()?.toLongOrNull()
             ?: call.request.queryParameters["afterSeq"]?.trim()?.toLongOrNull()
         sessionBridge?.onSseClientConnected()
-        // 建连后立即冲刷首帧，消除代理/移动网络缓冲延迟并显式通告 Last-Event-ID 续传协商结果。
-        pushFrame(
-            event = "heartbeat",
-            envelope = ServerEventEnvelope(
-                seq = 0L,
-                timestampMs = System.currentTimeMillis(),
-                event = ServerEvent.Heartbeat(System.currentTimeMillis(), resumed = afterSeq != null && afterSeq > 0L),
-            ),
-        )
-        val heartbeat = launch {
-            while (true) {
-                delay(15_000L)
-                pushFrame(
-                    event = "heartbeat",
-                    envelope = ServerEventEnvelope(
-                        seq = 0L,
-                        timestampMs = System.currentTimeMillis(),
-                        event = ServerEvent.Heartbeat(System.currentTimeMillis()),
-                    ),
-                )
-            }
-        }
+        var heartbeat: kotlinx.coroutines.Job? = null
         try {
+            // 建连后立即冲刷首帧，消除代理/移动网络缓冲延迟并显式通告 Last-Event-ID 续传协商结果。
+            pushFrame(
+                event = "heartbeat",
+                envelope = ServerEventEnvelope(
+                    seq = 0L,
+                    timestampMs = System.currentTimeMillis(),
+                    event = ServerEvent.Heartbeat(System.currentTimeMillis(), resumed = afterSeq != null && afterSeq > 0L),
+                ),
+            )
+            heartbeat = launch {
+                while (true) {
+                    delay(15_000L)
+                    pushFrame(
+                        event = "heartbeat",
+                        envelope = ServerEventEnvelope(
+                            seq = 0L,
+                            timestampMs = System.currentTimeMillis(),
+                            event = ServerEvent.Heartbeat(System.currentTimeMillis()),
+                        ),
+                    )
+                }
+            }
             eventBus.events(afterSeq).collect { envelope ->
                 pushFrame(event = "event", envelope = envelope, id = envelope.seq.toString())
             }
         } finally {
-            heartbeat.cancel()
+            heartbeat?.cancel()
             sessionBridge?.onSseClientDisconnected()
         }
     }

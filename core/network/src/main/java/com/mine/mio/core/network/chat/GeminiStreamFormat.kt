@@ -14,6 +14,7 @@ import com.mine.mio.core.network.util.withoutReservedKeys
 import com.mine.mio.core.network.util.jsonArrayOrNull
 import com.mine.mio.core.network.util.jsonObjectOrNull
 import com.mine.mio.core.network.util.jsonPrimitiveOrNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -240,12 +241,17 @@ internal object GeminiStreamFormat : ChatStreamFormat {
         })
     }.deepMerge(request.extraBody?.withoutReservedKeys()).toString()
 
+    override val supportsPreParsedFrame: Boolean get() = true
+
     // 收 functionCall（无 id，用 name 关联）并同步收 thoughtSignature；签名可能在空 text 部件里，两遍扫描防错配
     override fun accumulateToolCalls(payload: String, acc: MutableMap<Int, ToolCallAcc>) {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return
-        val parts = obj["candidates"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull
+        accumulateToolCalls(obj, acc)
+    }
+
+    override fun accumulateToolCalls(frame: JsonObject, acc: MutableMap<Int, ToolCallAcc>) {
+        val parts = frame["candidates"]?.jsonArrayOrNull?.firstOrNull()?.jsonObjectOrNull
             ?.get("content")?.jsonObjectOrNull?.get("parts")?.jsonArrayOrNull ?: return
-        // ① 孤儿签名：出现在不含 functionCall / 服务端 toolCall / toolResponse 的部件上
         var orphanSignature: String? = null
         for (part in parts) {
             val p = part.jsonObjectOrNull ?: continue
@@ -255,7 +261,6 @@ internal object GeminiStreamFormat : ChatStreamFormat {
             ) continue
             p["thoughtSignature"]?.jsonPrimitiveOrNull?.contentOrNull?.let { orphanSignature = it }
         }
-        // ② FC 槽位：只收客户端 functionCall（服务端 toolCall 留由 Gemini 自执行）；保留 3+ 返回的 id
         var inlineSignatureSeen = false
         for (part in parts) {
             val p = part.jsonObjectOrNull ?: continue
@@ -279,12 +284,16 @@ internal object GeminiStreamFormat : ChatStreamFormat {
     // candidates[0].content.parts[] → part 级事件（thought/text 路由唯一权威源在 DeltaContentParsers）
     override fun parseDelta(payload: String): List<ChatStreamEvent> {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return emptyList()
-        val blockReason = obj["promptFeedback"]?.jsonObjectOrNull?.get("blockReason")?.jsonPrimitiveOrNull?.contentOrNull
+        return parseDelta(obj)
+    }
+
+    override fun parseDelta(frame: JsonObject): List<ChatStreamEvent> {
+        val blockReason = frame["promptFeedback"]?.jsonObjectOrNull?.get("blockReason")?.jsonPrimitiveOrNull?.contentOrNull
         if (blockReason != null) return listOf(ChatStreamEvent.Failed("内容被拦截：$blockReason"))
-        obj["error"]?.jsonObjectOrNull?.let { error ->
+        frame["error"]?.jsonObjectOrNull?.let { error ->
             return listOf(ChatStreamEvent.Failed(error["message"]?.jsonPrimitiveOrNull?.contentOrNull ?: "生成失败"))
         }
-        val candidates = obj["candidates"]?.jsonArrayOrNull ?: return emptyList()
+        val candidates = frame["candidates"]?.jsonArrayOrNull ?: return emptyList()
         if (candidates.isEmpty()) return emptyList()
         val candidate = candidates.first().jsonObjectOrNull ?: return emptyList()
         val parts = candidate["content"]?.jsonObjectOrNull?.get("parts")?.jsonArrayOrNull
@@ -296,7 +305,11 @@ internal object GeminiStreamFormat : ChatStreamFormat {
     // usageMetadata 直接挂在 chunk 顶层
     override fun parseUsage(payload: String): TokenUsage? {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return null
-        val u = obj["usageMetadata"]?.jsonObjectOrNull ?: return null
+        return parseUsage(obj)
+    }
+
+    override fun parseUsage(frame: JsonObject): TokenUsage? {
+        val u = frame["usageMetadata"]?.jsonObjectOrNull ?: return null
         return com.mine.mio.core.model.ReportedTokens(
             input = u["promptTokenCount"]?.jsonPrimitiveOrNull?.intOrNull,
             output = u["candidatesTokenCount"]?.jsonPrimitiveOrNull?.intOrNull,

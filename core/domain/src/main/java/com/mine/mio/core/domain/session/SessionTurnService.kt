@@ -22,6 +22,9 @@ interface SessionTurnService {
     fun cancel(sessionId: String)
 }
 
+// 默认空增量回调哨兵：与 RoundStreamApplier 共享同一引用以跳过无观察者子代理的每 token 全量 snapshot 物化。
+val NoopTurnDelta: (List<ChatMessagePart>) -> Unit = {}
+
 // 一轮无头生成的入参：新 user 消息 parts + 可选模型覆盖 + 各阶段回调（后台线程发出）。
 data class SessionTurnRequest(
     val sessionId: String,
@@ -29,7 +32,7 @@ data class SessionTurnRequest(
     val modelId: String? = null,
     val onFirstToken: () -> Unit = {},
     val onRoundAwaiting: () -> Unit = {},
-    val onDelta: (List<ChatMessagePart>) -> Unit = {},
+    val onDelta: (List<ChatMessagePart>) -> Unit = NoopTurnDelta,
     val onFinished: suspend (SessionTurnResult) -> Unit = {},
     val context: com.mine.mio.core.model.RunContext = com.mine.mio.core.model.RunContext(),
     val parentContinuation: com.mine.mio.core.model.RunContext = com.mine.mio.core.model.RunContext(),

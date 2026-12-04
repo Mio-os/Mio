@@ -134,7 +134,11 @@ class PluginSystemApiImpl(
             val proc = ProcessBuilder("logcat", "-d", "-t", limit.toString(), "-v", "time")
                 .redirectErrorStream(true)
                 .start()
-            proc.inputStream.bufferedReader().useLines { it.take(limit).toList() }
+            try {
+                proc.inputStream.bufferedReader().useLines { it.take(limit).toList() }
+            } finally {
+                proc.destroy()
+            }
         }.getOrDefault(emptyList())
     }
 }

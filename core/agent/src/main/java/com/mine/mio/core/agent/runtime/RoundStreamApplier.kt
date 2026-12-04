@@ -37,8 +37,11 @@ internal class RoundStreamApplier(
 
     private val buffer = LivePartBuffer(parts)
     private val a2ui = A2uiStreamSplitter()
+    private var activeA2uiIndex: Int = -1
+    private val activeA2uiRaw = StringBuilder()
     private var searchPlaceholder: Int? = null
     private val groundedText = StringBuilder()
+    private var lastGroundingEmitMs: Long = 0L
     private val hasExternalDeltaObserver = onDelta !== NoopPartsDelta
 
     fun apply(event: ChatStreamEvent) {
@@ -56,12 +59,13 @@ internal class RoundStreamApplier(
                 onContent()
                 if (geminiGrounding) {
                     groundedText.append(event.text)
-                    flushToParts()
-                    updateGeminiReport(
-                        NativeSearchReport(NativeWebSearch.GEMINI, used = false, running = true),
-                    )
-                    buffer.reset(parts)
-                    emitSnapshot()
+                    val now = System.currentTimeMillis()
+                    val first = searchPlaceholder == null
+                    if (first || now - lastGroundingEmitMs >= 50L) {
+                        lastGroundingEmitMs = now
+                        val ops = updateGeminiRunningIncremental(now)
+                        emitIncremental(ops)
+                    }
                 } else {
                     texts.add(event.text)
                     val ops = applyA2ui(a2ui.feed(event.text))
@@ -158,6 +162,21 @@ internal class RoundStreamApplier(
         streamListener.onPartsSnapshot(snap)
     }
 
+    private fun updateGeminiRunningIncremental(nowMs: Long): List<PartDelta> {
+        val ops = ArrayList<PartDelta>(2)
+        val report = NativeSearchReport(NativeWebSearch.GEMINI, used = false, running = true, answer = groundedText.toString())
+        val part = ChatMessagePart.WebSearch(report)
+        val existing = searchPlaceholder
+        if (existing == null) {
+            buffer.closeOpenThinking(nowMs)?.let(ops::add)
+            searchPlaceholder = buffer.size
+            ops.add(buffer.appendPart(part))
+        } else {
+            buffer.replacePart(existing, part)?.let(ops::add)
+        }
+        return ops
+    }
+
     private fun updateGeminiReport(report: NativeSearchReport) {
         if (!report.running && !report.used && report.error == null) {
             val idx = searchPlaceholder
@@ -195,17 +214,27 @@ internal class RoundStreamApplier(
         val ops = ArrayList<PartDelta>(events.size * 2)
         val now = System.currentTimeMillis()
         for (event in events) when (event) {
-            is A2uiSplitEvent.Prose -> ops.addAll(buffer.appendText(event.text, now))
+            is A2uiSplitEvent.Prose -> {
+                activeA2uiIndex = -1
+                activeA2uiRaw.setLength(0)
+                ops.addAll(buffer.appendText(event.text, now))
+            }
             A2uiSplitEvent.BlockOpened -> {
                 buffer.closeOpenThinking(now)?.let(ops::add)
+                activeA2uiIndex = buffer.size
+                activeA2uiRaw.setLength(0)
+                activeA2uiRaw.append(A2uiProtocol.OPEN_TAG)
                 ops.add(buffer.appendPart(ChatMessagePart.A2ui(A2uiProtocol.OPEN_TAG)))
             }
             is A2uiSplitEvent.BlockAppended -> {
-                val snap = buffer.snapshot()
-                val last = snap.lastOrNull() as? ChatMessagePart.A2ui ?: continue
-                buffer.replacePart(snap.lastIndex, last.copy(raw = last.raw + event.text))?.let(ops::add)
+                if (activeA2uiIndex < 0) continue
+                activeA2uiRaw.append(event.text)
+                buffer.replacePart(activeA2uiIndex, ChatMessagePart.A2ui(activeA2uiRaw.toString()))?.let(ops::add)
             }
-            A2uiSplitEvent.BlockClosed -> Unit
+            A2uiSplitEvent.BlockClosed -> {
+                activeA2uiIndex = -1
+                activeA2uiRaw.setLength(0)
+            }
         }
         return ops
     }

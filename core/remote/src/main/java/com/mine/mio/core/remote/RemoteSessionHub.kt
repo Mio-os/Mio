@@ -79,6 +79,7 @@ internal class RemoteSessionHub(
     }
 
     private val boxes = ConcurrentHashMap<String, SessionBox>()
+    private val inFlightSnapshots = ConcurrentHashMap.newKeySet<String>()
 
     init {
         stream.scope.launch {
@@ -100,7 +101,15 @@ internal class RemoteSessionHub(
                                 broadcastDisplay(AgentDisplayEvent.PartDeltas(ev.sessionId, ev.replyId, r.deltas))
                             RemotePartsReconstructor.DeltaResult.Duplicate -> Unit
                             RemotePartsReconstructor.DeltaResult.NeedSnapshot -> {
-                                stream.scope.launch { refreshSnapshot(ev.sessionId) }
+                                if (inFlightSnapshots.add(ev.sessionId)) {
+                                    stream.scope.launch {
+                                        try {
+                                            refreshSnapshot(ev.sessionId)
+                                        } finally {
+                                            inFlightSnapshots.remove(ev.sessionId)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -158,6 +167,11 @@ internal class RemoteSessionHub(
                         if (ev.scope == InvalidateScopes.ALL) {
                             boxes.values.forEach { it.hydrated.set(false) }
                             reconcileWatchedSessions()
+                        } else if (ev.scope == InvalidateScopes.SESSIONS && !ev.id.isNullOrBlank()) {
+                            val b = boxes[ev.id]
+                            if (b != null && b.refs.get() <= 0 && !b.running.value) {
+                                boxes.remove(ev.id, b)
+                            }
                         }
                     }
                     is ServerEvent.Heartbeat -> Unit
@@ -241,8 +255,10 @@ internal class RemoteSessionHub(
                 }
             }
         }
+        val released = AtomicBoolean(false)
         return AutoCloseable {
-            val left = b.refs.decrementAndGet().coerceAtLeast(0)
+            if (!released.compareAndSet(false, true)) return@AutoCloseable
+            val left = b.refs.updateAndGet { cur -> (cur - 1).coerceAtLeast(0) }
             if (left == 0) {
                 stream.scope.launch {
                     runCatching { client.postEmpty<BoolResponseDto>("/sessions/${enc(sessionId)}/unwatch") }

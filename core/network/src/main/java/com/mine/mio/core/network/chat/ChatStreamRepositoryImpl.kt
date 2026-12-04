@@ -12,6 +12,7 @@ import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.core.model.nativeWebSearch
 import com.mine.mio.core.network.codec.stream.SseFrame
 import com.mine.mio.core.network.codec.stream.SseFrameDecoder
+import com.mine.mio.core.network.util.jsonObjectOrNull
 import com.mine.mio.core.network.http.HttpClients
 import com.mine.mio.core.network.transport.HttpFailure
 import kotlinx.coroutines.CancellationException
@@ -146,26 +147,39 @@ class ChatStreamRepositoryImpl(
                             SseFrame.Done -> { terminal = terminal ?: ChatStreamEvent.Done(); break }
                             is SseFrame.Data -> frame.payload
                         }
+                        // 每帧 SSE 仅解析一次 JSON（消除 Claude 5-6 次 / OpenAI & Gemini 3-4 次重复反序列化）
+                        val frameObj = if (format.supportsPreParsedFrame) {
+                            runCatching { streamJson.parseToJsonElement(payload).jsonObjectOrNull }.getOrNull()
+                        } else null
                         // 先积累用量（一般在流的最后一个 chunk），再解析增量
-                        runCatching { format.parseUsage(payload) }.getOrNull()?.let { next ->
+                        runCatching {
+                            if (frameObj != null) format.parseUsage(frameObj) else format.parseUsage(payload)
+                        }.getOrNull()?.let { next ->
                             usage = next.reported?.let { usage?.reported?.merge(it)?.usage() } ?: next
                             timing?.usage(usage?.reported)
                         }
                         // tool_calls 按 index 分片归并；工具名一到先发 ToolCallStart
                         val previousArgs = if (timing == null) 0 else toolCallsAcc.values.sumOf { it.arguments.length }
-                        format.accumulateToolCalls(payload, toolCallsAcc)
+                        if (frameObj != null) format.accumulateToolCalls(frameObj, toolCallsAcc)
+                        else format.accumulateToolCalls(payload, toolCallsAcc)
                         if (timing != null && toolCallsAcc.values.sumOf { it.arguments.length } > previousArgs) timing.content("arguments")
                         // 协议专有块同步累积，流尾封块回传
-                        search?.accept(payload)
+                        if (frameObj != null) search?.accept(frameObj) else search?.accept(payload)
                         if (!searchStarted && native != null && search?.hasSearchActivity == true) {
                             searchStarted = true
                             deliver(ChatStreamEvent.SearchReport(NativeSearchReport(native, used = true, running = true)))
                         }
-                        if (!suppressNative) format.accumulateNativeBlocks(payload, nativeBlocksAcc)
-                        // 块序列（交错顺序须原样回传）
-                        if (!suppressNative) format.accumulateBlockOrder(payload, blockOrder)
+                        if (!suppressNative) {
+                            if (frameObj != null) format.accumulateNativeBlocks(frameObj, nativeBlocksAcc)
+                            else format.accumulateNativeBlocks(payload, nativeBlocksAcc)
+                            // 块序列（交错顺序须原样回传）
+                            if (frameObj != null) format.accumulateBlockOrder(frameObj, blockOrder)
+                            else format.accumulateBlockOrder(payload, blockOrder)
+                        }
                         // 单事件解析失败不打断整条流
-                        val events = runCatching { format.parseDelta(payload) }.getOrDefault(emptyList())
+                        val events = runCatching {
+                            if (frameObj != null) format.parseDelta(frameObj) else format.parseDelta(payload)
+                        }.getOrDefault(emptyList())
                         // 已知名字的工具调用先发 ToolCallStart（每个只发一次），UI 立即渲染执行中行
                         toolCallsAcc.values.forEach { acc ->
                             val name = acc.name

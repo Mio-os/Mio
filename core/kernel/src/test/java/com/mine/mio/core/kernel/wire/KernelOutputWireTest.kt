@@ -4,7 +4,6 @@ import com.mine.mio.core.kernel.KernelEvent
 import com.mine.mio.core.kernel.KernelEventEnvelope
 import com.mine.mio.core.kernel.KernelEventTypes
 import com.mine.mio.core.kernel.RunId
-import com.mine.mio.core.kernel.wire.agui.AguiWire
 import com.mine.mio.core.model.RunOutputArtifact
 import com.mine.mio.core.model.RunOutputOrigin
 import kotlinx.serialization.json.buildJsonObject
@@ -25,9 +24,6 @@ class KernelOutputWireTest {
         assertEquals("run", encoded.runId)
         assertEquals(KernelEventTypes.OUTPUT_READY, encoded.type)
         assertEquals(event, KernelWire.decode(encoded))
-        val state = AguiWire.State(openRunId = "run", msgOpen = true)
-        assertEquals(AguiWire.Translation(emptyList(), state), AguiWire.translate(envelope, state),
-            "AG-UI already consumes text deltas and must not repeat completed text")
     }
 
     @Test

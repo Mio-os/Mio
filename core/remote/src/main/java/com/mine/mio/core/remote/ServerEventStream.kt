@@ -47,7 +47,19 @@ class ServerEventStream(
             synchronized(lock) {
                 if (closed) return
                 if (!coalesceTailLocked(queue, envelope)) {
-                    queue.addLast(envelope)
+                    if (queue.size >= MAX_SUBSCRIBER_QUEUE) {
+                        // 慢订阅者超限时折叠为 Invalidate(ALL) 防止无界堆增长。
+                        queue.clear()
+                        queue.addLast(
+                            ServerEventEnvelope(
+                                seq = envelope.seq,
+                                timestampMs = envelope.timestampMs,
+                                event = ServerEvent.Invalidate(InvalidateScopes.ALL),
+                            ),
+                        )
+                    } else {
+                        queue.addLast(envelope)
+                    }
                 }
             }
             signal.trySend(Unit)
@@ -221,6 +233,7 @@ class ServerEventStream(
 
     companion object {
         private const val TAG = "ServerEventStream"
+        private const val MAX_SUBSCRIBER_QUEUE = 2048
 
         private fun coalesceTailLocked(queue: ArrayDeque<ServerEventEnvelope>, incoming: ServerEventEnvelope): Boolean {
             val ev = incoming.event
@@ -276,6 +289,7 @@ class ServerEventStream(
             is ServerEvent.DisplayParts -> sessionId
             is ServerEvent.DisplayPartsDelta -> sessionId
             is ServerEvent.DisplayStats -> sessionId
+            is ServerEvent.HookExecuted -> sessionId
             is ServerEvent.Terminal -> sessionId
             is ServerEvent.LiveState -> sessionId
             is ServerEvent.Invalidate -> id

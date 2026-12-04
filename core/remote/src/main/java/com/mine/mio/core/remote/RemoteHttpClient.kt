@@ -9,6 +9,8 @@ import java.io.IOException
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
@@ -49,9 +51,8 @@ class RemoteHttpClient(
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    // SSE 独立轻量客户端：不挂载 NetworkDebugInterceptor（避免长挂流每 250ms 写盘抓包），
-    // 不与普通 REST 共享 5 连接池；服务端每 15s 发心跳，45s 读超时确保 HTTP/1.1 移动网络半开断链自动判死重连。
-    val sseClient: OkHttpClient = OkHttpClient.Builder()
+    // SSE / 长流客户端与进程共享轻量根池（经 newBuilder() 派生，免挂调试拦截器且杜绝每次构造/probe() 泄漏线程池与连接池）。
+    val sseClient: OkHttpClient = sharedStreamRootClient.newBuilder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .writeTimeout(15, TimeUnit.SECONDS)
@@ -59,8 +60,8 @@ class RemoteHttpClient(
         .retryOnConnectionFailure(true)
         .build()
 
-    // 长传输流客户端（整机备份导出/导入大 zip）：10 分钟读写超时，同样不走抓包拦截器防 OOM。
-    val streamClient: OkHttpClient = OkHttpClient.Builder()
+    // 长传输流客户端（整机备份导出/导入大 zip）：10 分钟读写超时，共享根池且不走抓包拦截器防 OOM。
+    val streamClient: OkHttpClient = sharedStreamRootClient.newBuilder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.MINUTES)
         .writeTimeout(10, TimeUnit.MINUTES)
@@ -263,6 +264,7 @@ class RemoteHttpClient(
     fun executeChunkFlow(request: Request): kotlinx.coroutines.flow.Flow<ByteArray> =
         kotlinx.coroutines.flow.flow {
             val call = streamClient.newCall(request)
+            val cancelHook = currentCoroutineContext().job.invokeOnCompletion { if (it != null) call.cancel() }
             try {
                 val resp = withContext(Dispatchers.IO) { call.awaitResponse() }
                 resp.use {
@@ -278,6 +280,8 @@ class RemoteHttpClient(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 call.cancel()
                 throw e
+            } finally {
+                cancelHook.dispose()
             }
         }
 
@@ -333,10 +337,18 @@ class RemoteHttpClient(
     }
 
     companion object {
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .build()
+        private val sharedDefaultClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .build()
+        }
+
+        private val sharedStreamRootClient: OkHttpClient by lazy {
+            OkHttpClient.Builder().build()
+        }
+
+        fun defaultClient(): OkHttpClient = sharedDefaultClient
 
         internal suspend fun Call.awaitResponse(): Response = suspendCancellableCoroutine { cont ->
             cont.invokeOnCancellation { cancel() }

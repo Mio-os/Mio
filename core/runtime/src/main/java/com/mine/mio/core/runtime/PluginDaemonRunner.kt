@@ -44,7 +44,9 @@ class PluginDaemonRunner(
     private val eventQueues = ConcurrentHashMap<String, Pair<Channel<PluginRuntimeEvent>, Job>>()
     private val latestDescriptors = ConcurrentHashMap<String, PluginRuntimeDescriptor>()
     private val runOrigins = ConcurrentHashMap<String, String>()
+    private val runOriginOrder = ArrayDeque<String>()
     private val emittedTurnErrorRuns = ConcurrentHashMap<String, Long>()
+    private val emittedTurnErrorOrder = ArrayDeque<String>()
     private val signalSeq = AtomicLong(0L)
     private val outputs = PluginOutputDelivery(::emitSignal)
     private val descriptorsReady = CompletableDeferred<Unit>()
@@ -67,8 +69,11 @@ class PluginDaemonRunner(
 
     fun registerPluginRun(runId: String, sessionId: String, pluginId: String) {
         runOrigins[runId] = pluginId
-        if (runOrigins.size > MAX_TRACKED_RUNS) {
-            runOrigins.keys.take(runOrigins.size - MAX_TRACKED_RUNS).forEach { runOrigins.remove(it) }
+        synchronized(runOriginOrder) {
+            runOriginOrder.addLast(runId)
+            while (runOrigins.size > MAX_TRACKED_RUNS && runOriginOrder.isNotEmpty()) {
+                runOrigins.remove(runOriginOrder.removeFirst())
+            }
         }
     }
 
@@ -127,9 +132,10 @@ class PluginDaemonRunner(
         val key = runId?.takeIf { it.isNotBlank() } ?: return true
         val now = System.currentTimeMillis()
         if (emittedTurnErrorRuns.putIfAbsent(key, now) != null) return false
-        if (emittedTurnErrorRuns.size > MAX_TRACKED_RUNS) {
-            emittedTurnErrorRuns.keys.take(emittedTurnErrorRuns.size - MAX_TRACKED_RUNS).forEach {
-                emittedTurnErrorRuns.remove(it)
+        synchronized(emittedTurnErrorOrder) {
+            emittedTurnErrorOrder.addLast(key)
+            while (emittedTurnErrorRuns.size > MAX_TRACKED_RUNS && emittedTurnErrorOrder.isNotEmpty()) {
+                emittedTurnErrorRuns.remove(emittedTurnErrorOrder.removeFirst())
             }
         }
         return true

@@ -129,14 +129,20 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
         put("content", text)
     }
 
+    override val supportsPreParsedFrame: Boolean get() = true
+
     // 工具调用累积：output_item.added 给 id/name，arguments 分片拼参数，done 事件给权威整串；槽位用 output_index
     override fun accumulateToolCalls(payload: String, acc: MutableMap<Int, ToolCallAcc>) {
         val obj = parse(payload) ?: return
-        val type = obj.string("type") ?: return
-        val index = obj["output_index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
+        accumulateToolCalls(obj, acc)
+    }
+
+    override fun accumulateToolCalls(frame: JsonObject, acc: MutableMap<Int, ToolCallAcc>) {
+        val type = frame.string("type") ?: return
+        val index = frame["output_index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
         when (type) {
             "response.output_item.added" -> {
-                val item = obj["item"]?.jsonObjectOrNull ?: return
+                val item = frame["item"]?.jsonObjectOrNull ?: return
                 if (item.string("type") != "function_call") return
                 val slot = acc.getOrPut(index) { ToolCallAcc() }
                 item.string("call_id")?.let { slot.id = it }
@@ -145,23 +151,22 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
             }
 
             "response.output_item.done" -> {
-                val item = obj["item"]?.jsonObjectOrNull ?: return
+                val item = frame["item"]?.jsonObjectOrNull ?: return
                 if (item.string("type") != "function_call") return
                 val slot = acc.getOrPut(index) { ToolCallAcc() }
                 item.string("call_id")?.let { slot.id = it }
                 item.string("name")?.let { slot.name = it }
-                // 整串权威值：覆盖分片累积
                 item.string("arguments")?.takeIf { it.isNotEmpty() }?.let { slot.arguments.clear(); slot.arguments.append(it) }
             }
 
             "response.function_call_arguments.delta" -> {
                 val slot = acc.getOrPut(index) { ToolCallAcc() }
-                obj.string("delta")?.let { slot.arguments.append(it) }
+                frame.string("delta")?.let { slot.arguments.append(it) }
             }
 
             "response.function_call_arguments.done" -> {
                 val slot = acc.getOrPut(index) { ToolCallAcc() }
-                obj.string("arguments")?.takeIf { it.isNotEmpty() }?.let { slot.arguments.clear(); slot.arguments.append(it) }
+                frame.string("arguments")?.takeIf { it.isNotEmpty() }?.let { slot.arguments.clear(); slot.arguments.append(it) }
             }
         }
     }
@@ -169,9 +174,13 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
     // 无状态推理项收集：捕获 response.output_item.done 中含 encrypted_content 的 reasoning 项
     override fun accumulateNativeBlocks(payload: String, acc: MutableMap<Int, NativeBlockAcc>) {
         val obj = parse(payload) ?: return
-        if (obj.string("type") != "response.output_item.done") return
-        val index = obj["output_index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
-        val item = obj["item"]?.jsonObjectOrNull ?: return
+        accumulateNativeBlocks(obj, acc)
+    }
+
+    override fun accumulateNativeBlocks(frame: JsonObject, acc: MutableMap<Int, NativeBlockAcc>) {
+        if (frame.string("type") != "response.output_item.done") return
+        val index = frame["output_index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
+        val item = frame["item"]?.jsonObjectOrNull ?: return
         if (item.string("type") != "reasoning") return
         val encrypted = item.string("encrypted_content")?.takeIf { it.isNotBlank() } ?: return
         val slot = acc.getOrPut(index) { NativeBlockAcc() }
@@ -194,21 +203,24 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
     // 语义事件 → 归一增量：思考事件先走 DeltaContentParsers，其余在此分派
     override fun parseDelta(payload: String): List<ChatStreamEvent> {
         val obj = parse(payload) ?: return emptyList()
-        openAiResponsesThinkingDelta(obj)?.let { return it }
-        return when (obj.string("type")) {
-            "response.output_text.delta" ->
-                obj.string("delta")?.takeIf { it.isNotEmpty() }?.let { listOf(ChatStreamEvent.TextDelta(it)) }.orEmpty()
+        return parseDelta(obj)
+    }
 
-            // 无 [DONE] 哨兵：completed 就是本轮结束信号
+    override fun parseDelta(frame: JsonObject): List<ChatStreamEvent> {
+        openAiResponsesThinkingDelta(frame)?.let { return it }
+        return when (frame.string("type")) {
+            "response.output_text.delta" ->
+                frame.string("delta")?.takeIf { it.isNotEmpty() }?.let { listOf(ChatStreamEvent.TextDelta(it)) }.orEmpty()
+
             "response.completed" -> listOf(ChatStreamEvent.Done())
             "response.incomplete" -> listOf(incompleteStream(
-                obj["response"]?.jsonObjectOrNull?.get("incomplete_details")?.jsonObjectOrNull?.string("reason")
+                frame["response"]?.jsonObjectOrNull?.get("incomplete_details")?.jsonObjectOrNull?.string("reason")
                     ?: "response.incomplete",
             ))
 
-            "response.failed" -> listOf(ChatStreamEvent.Failed(failureMessage(obj) ?: "生成失败"))
+            "response.failed" -> listOf(ChatStreamEvent.Failed(failureMessage(frame) ?: "生成失败"))
 
-            "error" -> listOf(ChatStreamEvent.Failed(failureMessage(obj) ?: "生成失败"))
+            "error" -> listOf(ChatStreamEvent.Failed(failureMessage(frame) ?: "生成失败"))
 
             else -> emptyList()
         }
@@ -217,8 +229,12 @@ internal object OpenAiResponsesStreamFormat : ChatStreamFormat {
     // response.usage（input_tokens / output_tokens / cached_tokens）
     override fun parseUsage(payload: String): TokenUsage? {
         val obj = parse(payload) ?: return null
-        val usage = obj["response"]?.jsonObjectOrNull?.get("usage")?.jsonObjectOrNull
-            ?: obj["usage"]?.jsonObjectOrNull
+        return parseUsage(obj)
+    }
+
+    override fun parseUsage(frame: JsonObject): TokenUsage? {
+        val usage = frame["response"]?.jsonObjectOrNull?.get("usage")?.jsonObjectOrNull
+            ?: frame["usage"]?.jsonObjectOrNull
             ?: return null
         return com.mine.mio.core.model.ReportedTokens(
             input = usage["input_tokens"]?.jsonPrimitiveOrNull?.intOrNull,

@@ -205,12 +205,18 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
         }
     }
 
+    override val supportsPreParsedFrame: Boolean get() = true
+
     // 记录内容块原始顺序：content_block_start 的 index 即块位次（Claude 块序不得重排）
     override fun accumulateBlockOrder(payload: String, order: MutableMap<Int, BlockKind>) {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return
-        if (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull != "content_block_start") return
-        val index = obj["index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
-        val block = obj["content_block"]?.jsonObjectOrNull ?: return
+        accumulateBlockOrder(obj, order)
+    }
+
+    override fun accumulateBlockOrder(frame: JsonObject, order: MutableMap<Int, BlockKind>) {
+        if (frame["type"]?.jsonPrimitiveOrNull?.contentOrNull != "content_block_start") return
+        val index = frame["index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
+        val block = frame["content_block"]?.jsonObjectOrNull ?: return
         when (block["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
             "thinking", "redacted_thinking" -> order[index] = BlockKind.NATIVE
             "tool_use" -> order[index] = BlockKind.TOOL
@@ -221,18 +227,21 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
     // content_block_start(tool_use 给 id/name) + content_block_delta(input_json_delta 拼 arguments)
     override fun accumulateToolCalls(payload: String, acc: MutableMap<Int, ToolCallAcc>) {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return
-        val index = obj["index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
-        when (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+        accumulateToolCalls(obj, acc)
+    }
+
+    override fun accumulateToolCalls(frame: JsonObject, acc: MutableMap<Int, ToolCallAcc>) {
+        val index = frame["index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
+        when (frame["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
             "content_block_start" -> {
-                val block = obj["content_block"]?.jsonObjectOrNull ?: return
+                val block = frame["content_block"]?.jsonObjectOrNull ?: return
                 if (block["type"]?.jsonPrimitiveOrNull?.contentOrNull != "tool_use") return
                 val slot = acc.getOrPut(index) { ToolCallAcc() }
                 block["id"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.id = it }
-                // 空名不覆盖，异常流不冲掉已收到的值
                 block["name"]?.jsonPrimitiveOrNull?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { slot.name = it }
             }
             "content_block_delta" -> {
-                val delta = obj["delta"]?.jsonObjectOrNull ?: return
+                val delta = frame["delta"]?.jsonObjectOrNull ?: return
                 if (delta["type"]?.jsonPrimitiveOrNull?.contentOrNull != "input_json_delta") return
                 val slot = acc.getOrPut(index) { ToolCallAcc() }
                 delta["partial_json"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.arguments.append(it) }
@@ -243,22 +252,24 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
     // Claude thinking 块三段式累积（start 起块 → thinking_delta 拼文本 → signature_delta 给签名），流尾封块回传
     override fun accumulateNativeBlocks(payload: String, acc: MutableMap<Int, NativeBlockAcc>) {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return
-        val index = obj["index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
-        when (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+        accumulateNativeBlocks(obj, acc)
+    }
+
+    override fun accumulateNativeBlocks(frame: JsonObject, acc: MutableMap<Int, NativeBlockAcc>) {
+        val index = frame["index"]?.jsonPrimitiveOrNull?.intOrNull ?: return
+        when (frame["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
             "content_block_start" -> {
-                val block = obj["content_block"]?.jsonObjectOrNull ?: return
+                val block = frame["content_block"]?.jsonObjectOrNull ?: return
                 val type = block["type"]?.jsonPrimitiveOrNull?.contentOrNull ?: return
                 if (type != "thinking" && type != "redacted_thinking") return
                 val slot = acc.getOrPut(index) { NativeBlockAcc() }
                 slot.type = type
-                // redacted_thinking 的密文在 start 事件里一次性给全
                 block["data"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.signature = it }
                 block["thinking"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.text.append(it) }
                 block["signature"]?.jsonPrimitiveOrNull?.contentOrNull?.let { slot.signature = it }
             }
             "content_block_delta" -> {
-                val delta = obj["delta"]?.jsonObjectOrNull ?: return
-                // 先判类型再 getOrPut，只在思考类 delta 时才落槽
+                val delta = frame["delta"]?.jsonObjectOrNull ?: return
                 val dt = delta["type"]?.jsonPrimitiveOrNull?.contentOrNull
                 if (dt != "thinking_delta" && dt != "signature_delta") return
                 val slot = acc.getOrPut(index) { NativeBlockAcc() }
@@ -275,9 +286,13 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
     // message_delta 先判截断/拒绝；成功原因等待 message_stop，不把 EOF 当正常收口。
     override fun parseDelta(payload: String): List<ChatStreamEvent> {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return emptyList()
-        return when (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+        return parseDelta(obj)
+    }
+
+    override fun parseDelta(frame: JsonObject): List<ChatStreamEvent> {
+        return when (frame["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
             "content_block_delta" -> {
-                val delta = obj["delta"]?.jsonObjectOrNull ?: return emptyList()
+                val delta = frame["delta"]?.jsonObjectOrNull ?: return emptyList()
                 when (delta["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
                     "text_delta" -> delta["text"]?.jsonPrimitiveOrNull?.contentOrNull
                         ?.let { listOf(ChatStreamEvent.TextDelta(it)) } ?: emptyList()
@@ -288,13 +303,13 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
                 }
             }
             "message_delta" -> listOfNotNull(
-                streamEnd(obj["delta"]?.jsonObjectOrNull?.get("stop_reason")?.jsonPrimitiveOrNull?.contentOrNull,
+                streamEnd(frame["delta"]?.jsonObjectOrNull?.get("stop_reason")?.jsonPrimitiveOrNull?.contentOrNull,
                     SuccessfulStopReasons) as? ChatStreamEvent.Failed,
             )
             "message_stop" -> listOf(ChatStreamEvent.Done())
             "error" -> listOf(
                 ChatStreamEvent.Failed(
-                    obj["error"]?.jsonObjectOrNull?.get("message")?.jsonPrimitiveOrNull?.contentOrNull ?: "Claude 流式错误",
+                    frame["error"]?.jsonObjectOrNull?.get("message")?.jsonPrimitiveOrNull?.contentOrNull ?: "Claude 流式错误",
                 ),
             )
             else -> emptyList()
@@ -304,9 +319,13 @@ internal object ClaudeStreamFormat : ChatStreamFormat {
     // usage 只在 message_delta 事件里携带
     override fun parseUsage(payload: String): TokenUsage? {
         val obj = runCatching { streamJson.parseToJsonElement(payload) }.getOrNull()?.jsonObjectOrNull ?: return null
-        val u = when (obj["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
-            "message_start" -> obj["message"]?.jsonObjectOrNull?.get("usage")
-            "message_delta" -> obj["usage"]
+        return parseUsage(obj)
+    }
+
+    override fun parseUsage(frame: JsonObject): TokenUsage? {
+        val u = when (frame["type"]?.jsonPrimitiveOrNull?.contentOrNull) {
+            "message_start" -> frame["message"]?.jsonObjectOrNull?.get("usage")
+            "message_delta" -> frame["usage"]
             else -> null
         }?.jsonObjectOrNull ?: return null
         return com.mine.mio.core.model.ReportedTokens(

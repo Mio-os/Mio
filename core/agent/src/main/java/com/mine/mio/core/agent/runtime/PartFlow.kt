@@ -17,31 +17,13 @@ import kotlinx.serialization.json.jsonPrimitive
 
 // 生成管线的消息 part 流水：流式累积、思考段关口、收尾归一（顶层纯函数组）。
 // 生产默认空回调哨兵：RoundStreamApplier 识别此引用后跳过每 token 全量 snapshot 物化（O(delta) 零整串拷贝）。
-val NoopPartsDelta: (List<ChatMessagePart>) -> Unit = {}
+val NoopPartsDelta: (List<ChatMessagePart>) -> Unit = com.mine.mio.core.domain.session.NoopTurnDelta
 
 // 关闭末尾未结束的思考段（工具插队时手动关，否则 UI「分析中」永不落地）。
 fun closeOpenThinking(parts: MutableList<ChatMessagePart>) {
     val last = parts.lastOrNull()
     if (last is ChatMessagePart.Thinking && last.finishedAt == null) {
         parts[parts.lastIndex] = last.copy(finishedAt = System.currentTimeMillis())
-    }
-}
-
-// 追加 part：同类型连续段合并，穿插保持原始顺序；离开思考态时结算上一段思考的结束时间。
-fun appendPart(parts: MutableList<ChatMessagePart>, next: ChatMessagePart) {
-    val last = parts.lastOrNull()
-    when {
-        next is ChatMessagePart.Thinking && last is ChatMessagePart.Thinking -> {
-            parts[parts.lastIndex] = last.copy(content = last.content + next.content)
-        }
-        next is ChatMessagePart.Text && last is ChatMessagePart.Thinking -> {
-            if (last.finishedAt == null) parts[parts.lastIndex] = last.copy(finishedAt = System.currentTimeMillis())
-            parts.add(next)
-        }
-        next is ChatMessagePart.Text && last is ChatMessagePart.Text -> {
-            parts[parts.lastIndex] = last.copy(content = last.content + next.content)
-        }
-        else -> parts.add(next)
     }
 }
 

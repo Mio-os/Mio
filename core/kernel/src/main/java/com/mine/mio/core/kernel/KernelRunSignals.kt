@@ -35,13 +35,15 @@ internal class KernelRunSignals(scope: CoroutineScope) {
                 while (true) {
                     val next = synchronized(queueLock) { pendingEvents.removeFirstOrNull() } ?: break
                     local.emit(next)
-                    wire.emit(
-                        KernelEventEnvelope(
-                            seq = sequences.getOrPut(next.sessionId) { AtomicLong() }.incrementAndGet(),
-                            ts = System.currentTimeMillis(),
-                            event = next,
-                        ),
-                    )
+                    if (wire.subscriptionCount.value > 0) {
+                        wire.emit(
+                            KernelEventEnvelope(
+                                seq = sequences.getOrPut(next.sessionId) { AtomicLong() }.incrementAndGet(),
+                                ts = System.currentTimeMillis(),
+                                event = next,
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -72,13 +74,15 @@ internal class KernelRunSignals(scope: CoroutineScope) {
 
     private fun emitDirectLocked(event: KernelEvent): Boolean {
         if (!local.tryEmit(event)) return false
-        wire.tryEmit(
-            KernelEventEnvelope(
-                seq = sequences.getOrPut(event.sessionId) { AtomicLong() }.incrementAndGet(),
-                ts = System.currentTimeMillis(),
-                event = event,
-            ),
-        )
+        if (wire.subscriptionCount.value > 0) {
+            wire.tryEmit(
+                KernelEventEnvelope(
+                    seq = sequences.getOrPut(event.sessionId) { AtomicLong() }.incrementAndGet(),
+                    ts = System.currentTimeMillis(),
+                    event = event,
+                ),
+            )
+        }
         return true
     }
 

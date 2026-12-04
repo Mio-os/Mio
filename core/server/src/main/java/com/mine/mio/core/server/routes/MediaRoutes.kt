@@ -21,7 +21,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
-import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondOutputStream
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -126,16 +126,31 @@ internal fun Route.installMediaRoutes(
                     return@get
                 }
                 val (start, end) = range
-                val length = (end - start + 1).toInt()
-                val slice = ByteArray(length)
-                RandomAccessFile(file, "r").use { raf ->
-                    raf.seek(start)
-                    raf.readFully(slice)
-                }
+                val length = end - start + 1
                 call.response.header(HttpHeaders.ContentRange, "bytes $start-$end/$totalLen")
-                call.respondBytes(slice, contentType, HttpStatusCode.PartialContent)
+                call.response.header(HttpHeaders.ContentLength, length.toString())
+                call.respondOutputStream(contentType, HttpStatusCode.PartialContent) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        RandomAccessFile(file, "r").use { raf ->
+                            raf.seek(start)
+                            val buf = ByteArray(16 * 1024)
+                            var remaining = length
+                            while (remaining > 0L) {
+                                val read = raf.read(buf, 0, minOf(buf.size.toLong(), remaining).toInt())
+                                if (read <= 0) break
+                                write(buf, 0, read)
+                                remaining -= read
+                            }
+                        }
+                    }
+                }
             } else {
-                call.respondBytes(file.readBytes(), contentType, HttpStatusCode.OK)
+                call.response.header(HttpHeaders.ContentLength, totalLen.toString())
+                call.respondOutputStream(contentType, HttpStatusCode.OK) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        file.inputStream().use { it.copyTo(this@respondOutputStream, 16 * 1024) }
+                    }
+                }
             }
         }
     }
