@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test
 class Stage1And2LifecycleTest {
 
     @Test
-    fun `MessagePhase 三态解析与 BubbleDrainTracker 排空归零保证`() {
+    fun `MessagePhase 三态解析保证`() {
         val pendingUser = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("hi")), createdAt = 0L)
         val settledUser = pendingUser.copy(createdAt = 1000L)
         val emptyAssistant = ChatMessage("a1", ChatRole.Assistant, emptyList(), createdAt = 1000L)
@@ -42,13 +42,6 @@ class Stage1And2LifecycleTest {
 
         assertEquals(MessagePhase.Settled, resolveMessagePhase(streamingAssistant, isLast = true, generating = false))
         assertFalse(MessagePhase.Settled.isActive)
-
-        val tracker = com.mine.mio.feature.chat.message.parts.BubbleDrainTracker()
-        assertFalse(tracker.draining)
-        val lease = tracker.acquire()
-        assertTrue(tracker.draining)
-        lease.close()
-        assertFalse(tracker.draining)
     }
 
     @Test

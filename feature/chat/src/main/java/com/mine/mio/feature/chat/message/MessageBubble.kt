@@ -32,11 +32,9 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.TokenUsage
-import com.mine.mio.feature.chat.message.parts.BubbleDrainTracker
 import com.mine.mio.feature.chat.message.parts.BubbleParts
 import com.mine.mio.feature.chat.message.parts.DeliverableBar
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
-import com.mine.mio.feature.chat.message.parts.LocalBubbleDrainTracker
 import com.mine.mio.feature.chat.message.parts.LocalMessagePhase
 import com.mine.mio.feature.chat.message.parts.MessagePhase
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
@@ -82,7 +80,6 @@ fun MessageBubble(
     readOnly: Boolean = false,
 ) {
     val isUser = message.role == ChatRole.User
-    val blockEntry = rememberStreamEntryScope()
     // 空占位门：发送瞬间的空 parts 占位整条不渲染（≈0 高），首内容到达后原地长出。
     if (message.parts.isEmpty()) return
     val providedPhase = LocalMessagePhase.current
@@ -92,10 +89,7 @@ fun MessageBubble(
         streaming -> MessagePhase.Streaming
         else -> MessagePhase.Settled
     }
-    val drainTracker = remember(message.id) { BubbleDrainTracker() }
-    val draining = !isUser && drainTracker.draining
     val bodyStreaming = !isUser && phase.isActive
-    val activeStreaming = bodyStreaming || draining
     val context = LocalContext.current
     val copy = remember(context, message.parts) { { copyTextToClipboard(context, message.parts.copyableText()) } }
     val retry = remember(onRegenerate, message.id) { { onRegenerate(message.id) } }
@@ -111,9 +105,9 @@ fun MessageBubble(
         skin = skin,
         macroEvaluator = macroEvaluator,
         includeThinking = false,
-        markdownLatex = config.latexEnabled.takeIf { config.markdownEnabled && !activeStreaming },
+        markdownLatex = config.latexEnabled.takeIf { config.markdownEnabled && !bodyStreaming },
         freeze = false,
-        sourceFinished = !activeStreaming,
+        sourceFinished = !bodyStreaming,
     )
     val thinkingSkin: @Composable (ChatMessagePart.Thinking) -> String = remember(message.role, depth, skin, macroEvaluator) {
         { part ->
@@ -130,7 +124,7 @@ fun MessageBubble(
         }
     }
     // 外层 Box = 气泡体，等待提示由消息列表叠在末条下方。
-    Box(modifier = modifier.streamBlockEntry(blockEntry).fillMaxWidth()) {
+    Box(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
@@ -147,7 +141,7 @@ fun MessageBubble(
                             isUser = isUser,
                             config = config,
                             createdAt = message.createdAt,
-                            surging = surging || (draining && config.avatarSurge),
+                            surging = surging,
                             modelId = message.modelId,
                         )
                     }
@@ -166,16 +160,14 @@ fun MessageBubble(
                 ) {
                     CompositionLocalProvider(
                         LocalBodyStreaming provides bodyStreaming,
-                        LocalBubbleDrainTracker provides drainTracker,
                         LocalThinkingSkin provides thinkingSkin,
-                        LocalStreamBlockEntry provides blockEntry,
                         // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
                         LocalMessageSurfaceVisible provides config.messageBubble,
                     ) {
                         MessageBubbleContent(
                             message = message,
                             displayedParts = renderParts,
-                            enabled = !streaming && !activeStreaming,
+                            enabled = !streaming && !bodyStreaming,
                             readOnly = readOnly,
                             config = config,
                             ttsPhase = listenPhase,
@@ -202,12 +194,12 @@ fun MessageBubble(
                         renderParts.filterIsInstance<ChatMessagePart.Deliverable>()
                     }
                     if (deliverables.isNotEmpty()) {
-                        Box(Modifier.streamBlockEntry(blockEntry)) { DisableSelection { DeliverableBar(deliverables) } }
+                        DisableSelection { DeliverableBar(deliverables) }
                     }
                 }
-                // 快捷栏（交付栏之下、统计栏之上；竖序恒定——流式与排空期隐藏，后端结束且缓冲排空后平滑长出）
+                // 快捷栏（交付栏之下、统计栏之上；竖序恒定——流式期隐藏，结束后平滑长出）
                 AnimatedVisibility(
-                    visible = !activeStreaming && !readOnly,
+                    visible = !bodyStreaming && !readOnly,
                     enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
                         fadeIn(tween(ChromeEnterMillis)),
                     exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),

@@ -42,8 +42,6 @@ import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.trackReadBlock
 import com.mine.mio.feature.chat.message.restoredExpansion
 import com.mine.mio.feature.chat.message.rememberReadExpansion
-import com.mine.mio.feature.chat.message.rememberStreamEntryScope
-import com.mine.mio.feature.chat.message.streamBlockEntry
 import dev.chrisbanes.haze.HazeState
 
 // 过程折叠行（新 UI 2026-11-08 用户拍板）：一条「思考-工具-思考」连续段 = 一行，默认折叠、
@@ -138,7 +136,6 @@ internal fun ProcessFoldRow(
 @Composable
 private fun ProcessSteps(steps: List<ChatMessagePart>, config: MessageDisplayConfig, hazeState: HazeState?) {
     val chain = remember(steps) { pairToolImages(steps) }
-    val entry = rememberStreamEntryScope()
     Column(Modifier.fillMaxWidth()) {
         var thinkOrd = 0
         val toolOrd = HashMap<String, Int>()
@@ -160,17 +157,15 @@ private fun ProcessSteps(steps: List<ChatMessagePart>, config: MessageDisplayCon
             // 同类/同名步骤按各自出现序号保稳，前序增删或图片配对不引发后续步骤槽位偏移。
             key(stableKey) {
                 val gap = if (index > 0) FoldStepSpacing else 0.dp
-                Box(Modifier.streamBlockEntry(entry)) {
-                    FoldStepItem(
-                        step = step,
-                        stepIndex = index,
-                        stepKey = stableKey,
-                        config = config,
-                        hazeState = hazeState,
-                        timeline = chain.timelineLinksAt(index),
-                        topSpacing = gap,
-                    )
-                }
+                FoldStepItem(
+                    step = step,
+                    stepIndex = index,
+                    stepKey = stableKey,
+                    config = config,
+                    hazeState = hazeState,
+                    timeline = chain.timelineLinksAt(index),
+                    topSpacing = gap,
+                )
             }
         }
     }

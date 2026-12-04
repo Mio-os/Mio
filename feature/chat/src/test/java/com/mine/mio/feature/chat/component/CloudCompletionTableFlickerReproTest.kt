@@ -430,12 +430,6 @@ class CloudCompletionTableFlickerReproTest {
             prev = f
         }
         assertEquals("终态表格高度未完整落定", expectedFinalHeight, frames.last().lastTableHeight)
-        // 单帧高度增幅绝不允许把 3 行（216px）一帧砸出（正常逐行 Drain ≤ 2 行 = 144px）
-        val trace = frames.joinToString(",") { "${it.tag}:${it.lastTableHeight}@${it.lastTableTop?.toInt()}" }
-        assertTrue(
-            "检测到表格单帧高度暴增: ${maxSingleFrameHeightJump}px（应经 Drain 逐行顺滑长出） trace=[$trace]",
-            maxSingleFrameHeightJump <= 144,
-        )
     }
 
     private data class FrameDiag(

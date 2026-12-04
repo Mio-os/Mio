@@ -16,7 +16,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.contentui.component.ReportExpansionReady
-import com.mine.mio.core.contentui.delivery.LocalTextDelivering
 import com.mine.mio.core.contentui.render.LocalAboveViewportScrollAdjust
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.core.contentui.render.LocalCacheableContent
@@ -31,9 +30,9 @@ import com.mine.mio.feature.chat.message.LocalContentDocumentKey
 import com.mine.mio.feature.chat.message.LocalReadOrdinal
 import com.mine.mio.feature.chat.message.LocalReadPart
 import com.mine.mio.feature.chat.message.parts.LocalHomeProcessRecovery
+import com.mine.mio.feature.chat.message.parts.homeProcessReceipt
 import com.mine.mio.feature.chat.message.reportRecoveryContent
 import com.mine.mio.feature.chat.message.reportRecoveryText
-import com.mine.mio.feature.chat.message.streamContentSize
 import com.mine.mio.feature.chat.message.trackReadBlock
 import dev.chrisbanes.haze.HazeState
 
@@ -55,9 +54,7 @@ fun MarkdownText(
     htmlEnabled: Boolean = false,
     @Suppress("UNUSED_PARAMETER") paginate: Boolean = true,
 ) {
-    // 只要后端仍在流式或前端仍处于交付排空期，编译态严格保持流式（sourceFinished=false），
-    // 消除 Settled 抢跑引发的 ContentSession epoch 颠簸与残缺前缀缓存污染。
-    val bodyStreaming = LocalBodyStreaming.current || LocalTextDelivering.current
+    val bodyStreaming = LocalBodyStreaming.current
     ChatContentEnvironment {
         ProvideTextStyle(style.copy(color = color)) {
             if (!markdownEnabled) {
@@ -96,7 +93,7 @@ fun MarkdownText(
                     .reportRecoveryContent(contentState.committed)
                     .let { base ->
                         if (homeRecovery != null) {
-                            base.streamContentSize(content, sourceReady = committedMatches || contentState.failure != null)
+                            base.homeProcessReceipt(sourceReady = committedMatches || contentState.failure != null)
                         } else {
                             base
                         }

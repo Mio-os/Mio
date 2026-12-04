@@ -110,9 +110,6 @@ internal fun LazyListScope.messageItems(
                 LocalRestoredReadBlock provides restoredBlock.takeIf { message.id == restoredAnchorId },
                 LocalPreparedMarkdown provides prepared,
                 LocalMessagePhase provides phase,
-                LocalStreamTailKey provides message.id.takeIf {
-                    phase.isActive && isLast && message.role == ChatRole.Assistant
-                },
             ) {
                 MessageBubble(
                     message = message,

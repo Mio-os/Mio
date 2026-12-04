@@ -78,23 +78,21 @@ class BackgroundBubbleResumeTest {
         setLifecycle(owner, Lifecycle.State.RESUMED)
         compose.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                CompositionLocalProvider(LocalStreamForeground provides rememberStreamForeground()) {
-                    val state by if (collectInBackground) producer.collectAsState() else producer.collectAsStateWithLifecycle()
-                    MioTheme {
-                        Column(Modifier.width(360.dp).height(720.dp).verticalScroll(rememberScrollState())) {
-                            MessageBubble(
-                                message = state.message,
-                                versions = null,
-                                onRegenerate = {},
-                                onSwipeVersion = { _, _ -> },
-                                onDelete = {},
-                                onEdit = { _, _ -> },
-                                modifier = Modifier.testTag(Bubble),
-                                config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false),
-                                streaming = state.running,
-                                readOnly = true,
-                            )
-                        }
+                val state by if (collectInBackground) producer.collectAsState() else producer.collectAsStateWithLifecycle()
+                MioTheme {
+                    Column(Modifier.width(360.dp).height(720.dp).verticalScroll(rememberScrollState())) {
+                        MessageBubble(
+                            message = state.message,
+                            versions = null,
+                            onRegenerate = {},
+                            onSwipeVersion = { _, _ -> },
+                            onDelete = {},
+                            onEdit = { _, _ -> },
+                            modifier = Modifier.testTag(Bubble),
+                            config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false),
+                            streaming = state.running,
+                            readOnly = true,
+                        )
                     }
                 }
             }
@@ -211,7 +209,8 @@ class BackgroundBubbleResumeTest {
             if (!detached) {
                 compose.waitUntil(15_000) {
                     frame()
-                    compose.runOnUiThread { placedSemantics(root).textEvidence(End).fullyWithinClip }
+                    scroll.location == SavedScroll.Bottom &&
+                        compose.runOnUiThread { placedSemantics(root).textEvidence(End).fullyWithinClip }
                 }
                 assertEquals(SavedScroll.Bottom, scroll.location)
                 compose.runOnUiThread {

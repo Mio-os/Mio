@@ -34,7 +34,6 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.feature.chat.ChatUiState
 import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.message.DisplaySkinHandle
-import com.mine.mio.feature.chat.message.LocalHomeReturnPresentation
 import com.mine.mio.feature.chat.message.LocalHomeTextRecovery
 import com.mine.mio.feature.chat.message.LocalMainTailId
 import com.mine.mio.feature.chat.message.LocalPendingTail
@@ -170,7 +169,6 @@ internal fun ChatSessionSwitcher(
                         LocalPendingTail provides (recovery?.pending(prepared.messages.lastOrNull()) == true),
                         LocalHomeChatWindow provides homeWindow.takeIf { active },
                         LocalDepartureRead provides read,
-                        LocalHomeReturnPresentation provides (returning != null && sid == returning.session && LocalNavForeground.current),
                         LocalPreparedMarkdownWindow provides prepared.bodies,
                         LocalSentImageSizes provides prepared.sentImageSizes,
                     ) {

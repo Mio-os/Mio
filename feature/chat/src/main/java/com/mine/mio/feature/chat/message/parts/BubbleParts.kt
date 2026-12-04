@@ -30,7 +30,6 @@ import com.mine.mio.feature.chat.message.ReadPart
 import com.mine.mio.feature.chat.message.trackReadBlock
 import com.mine.mio.feature.chat.message.UserBodyBubble
 import com.mine.mio.feature.chat.message.ReadTailText
-import com.mine.mio.feature.chat.message.streamBlockEntry
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
 import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
 import com.mine.mio.core.contentui.render.LocalContentViewport
@@ -147,7 +146,7 @@ private fun AssistantBlocks(
         blocks.forEachIndexed { index, block ->
             key(block::class, block.entryKey) {
                 val gap = if (index > 0) BubbleBlockSpacing else 0.dp
-                Box(Modifier.streamBlockEntry().padding(top = gap)) {
+                Box(Modifier.padding(top = gap)) {
                     CompositionLocalProvider(
                         LocalReadPart provides ReadPart(messageId, block.readPartIndex),
                         LocalContentDocumentKey provides contentKeys.getOrNull(block.readPartIndex),
