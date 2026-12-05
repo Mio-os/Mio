@@ -248,4 +248,73 @@ class VirtualizedMarkdownColumnTest {
             reportedDeltas.any { it > 0 },
         )
     }
+
+    @Test
+    fun scrollingUpTargetsTailOnFirstFrameAndHeightCacheSurvivesRemount() {
+        VirtualizedBlockHeightCache.clear()
+        val blocks = makeParagraphBlocks(120)
+        val viewport = ContentViewport().apply {
+            updateBounds(androidx.compose.ui.geometry.Rect(0f, 0f, 786f, 1600f))
+            recordScrollDelta(-200f) // scrolling up toward history -> tail enters first
+        }
+        val firstComposedIndices = mutableListOf<Int>()
+        val show = androidx.compose.runtime.mutableStateOf(true)
+
+        compose.setContent {
+            MioTheme {
+                if (show.value) {
+                    VirtualizedMarkdownColumn(
+                        blocks = blocks,
+                        visibleCount = blocks.size,
+                        gap = 8.dp,
+                        viewport = viewport,
+                        overscanPx = 400f,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { index, _ ->
+                        androidx.compose.runtime.SideEffect {
+                            firstComposedIndices.add(index)
+                        }
+                        Box(Modifier.fillMaxWidth().height(90.dp)) {
+                            Text("TailFirst $index")
+                        }
+                    }
+                }
+            }
+        }
+
+        compose.waitForIdle()
+        // First subcompose pass (when originY is NaN and scrollDirection < 0) must target the tail, not index 0!
+        assertTrue(
+            "Upward entry must compose tail blocks (119) on first frame, got ${firstComposedIndices.take(15)}",
+            firstComposedIndices.take(40).any { it == 119 },
+        )
+        // Verify L0 height cache captured real measured heights and survives unmount/remount
+        val cachedBeforeUnmount = VirtualizedBlockHeightCache.get(
+            VirtualizedBlockHeightCache.keyOf(blocks, blocks.size, 786, 16, Density(2f, 1f)),
+        )
+        assertTrue("Height cache should be populated after first layout", cachedBeforeUnmount != null)
+        assertTrue(
+            "Measured height of block 119 should be 180px (90dp @ xhdpi), was ${cachedBeforeUnmount?.heights?.get(119)}",
+            cachedBeforeUnmount?.heights?.get(119) == 180,
+        )
+
+        // Unmount and remount — height cache persists, and clears on TRIM_MEMORY_BACKGROUND
+        compose.runOnUiThread { show.value = false }
+        compose.waitForIdle()
+        compose.runOnUiThread { show.value = true }
+        compose.waitForIdle()
+        assertTrue(
+            "Height cache should still hold entry after remount",
+            VirtualizedBlockHeightCache.get(
+                VirtualizedBlockHeightCache.keyOf(blocks, blocks.size, 786, 16, Density(2f, 1f)),
+            ) != null,
+        )
+        ContentRenderMemoryGate.onTrimMemory(40)
+        assertTrue(
+            "Background trim must clear VirtualizedBlockHeightCache",
+            VirtualizedBlockHeightCache.get(
+                VirtualizedBlockHeightCache.keyOf(blocks, blocks.size, 786, 16, Density(2f, 1f)),
+            ) == null,
+        )
+    }
 }

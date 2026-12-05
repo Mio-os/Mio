@@ -48,6 +48,7 @@ private class VirtualizedBlockRegistry {
     var lastWindow: IntRange = IntRange.EMPTY
     var lastBlocks: List<StableMarkdownBlock> = emptyList()
     var lastCount: Int = 0
+    var cacheEntry: VirtualizedBlockHeightCache.Entry? = null
     val fenwick = FenwickHeightIndex()
     val measured = HashMap<String, MeasuredBlockHeight>()
 }
@@ -278,6 +279,7 @@ fun VirtualizedMarkdownColumn(
     val registry = remember { VirtualizedBlockRegistry() }
     val originY = remember { mutableFloatStateOf(Float.NaN) }
     val coroutineScope = rememberCoroutineScope()
+    val cacheableContent = LocalCacheableContent.current && !LocalBodyStreaming.current
 
     SubcomposeLayout(
         modifier = modifier.onGloballyPositioned { coords ->
@@ -301,12 +303,33 @@ fun VirtualizedMarkdownColumn(
                 ?: estimateMarkdownBlockHeightPx(block, widthPx, this)
 
         val fenwick = registry.fenwick
+        val cacheable = cacheableContent && !isLookingAhead && widthPx > 0
         if (widthChanged || gapChanged || fenwick.size == 0) {
-            val initHeights = IntArray(count) { resolveHeight(blocks[it]) }
-            fenwick.reset(initHeights, count, gapPx)
+            val cacheKey = if (cacheable) {
+                VirtualizedBlockHeightCache.keyOf(blocks, count, widthPx, gapPx, this)
+            } else null
+            val cached = cacheKey?.let(VirtualizedBlockHeightCache::get)
+            if (cached != null && cached.heights.size == count) {
+                fenwick.reset(cached.heights, count, gapPx)
+                registry.cacheEntry = cached
+            } else {
+                val initHeights = IntArray(count) { resolveHeight(blocks[it]) }
+                fenwick.reset(initHeights, count, gapPx)
+                if (cacheKey != null) {
+                    val entry = VirtualizedBlockHeightCache.Entry(
+                        heights = initHeights,
+                        measuredSignatures = arrayOfNulls(count),
+                    )
+                    VirtualizedBlockHeightCache.put(cacheKey, entry)
+                    registry.cacheEntry = entry
+                } else {
+                    registry.cacheEntry = null
+                }
+            }
             registry.lastBlocks = blocks
             registry.lastCount = count
         } else if (blocks !== registry.lastBlocks || count != registry.lastCount) {
+            registry.cacheEntry = null
             val prevBlocks = registry.lastBlocks
             val prevCount = fenwick.size
             val shared = minOf(prevCount, count)
@@ -326,8 +349,21 @@ fun VirtualizedMarkdownColumn(
         val window = viewport.boundsInWindow()
         val oy = originY.floatValue
         val vpHeight = window?.height?.takeIf { it > 0f } ?: DefaultFallbackViewportPx
-        val localTop = if (window == null || oy.isNaN()) 0f else window.top - oy
-        val localBottom = if (window == null || oy.isNaN()) vpHeight else window.bottom - oy
+        // 首帧尚未拿到 onGloballyPositioned 真实坐标（oy = NaN，含预取帧与刚入屏帧）时，
+        // 按外层滚动方向直接命中将要露出的那一端：向上滑回历史 → 命中消息尾端；向下滑 → 命中顶端，
+        // 彻底消除“先盲目 subcompose 屏外顶端 20 块再整批扔掉重画尾端”的双倍首帧尖峰。
+        val enteringFromTop = oy.isNaN() && viewport.scrollDirection < 0
+        val totalHeightBeforeSubcompose = fenwick.totalHeight.toFloat()
+        val localTop = when {
+            window == null -> 0f
+            oy.isNaN() -> if (enteringFromTop) (totalHeightBeforeSubcompose - vpHeight).coerceAtLeast(0f) else 0f
+            else -> window.top - oy
+        }
+        val localBottom = when {
+            window == null -> vpHeight
+            oy.isNaN() -> if (enteringFromTop) totalHeightBeforeSubcompose else vpHeight
+            else -> window.bottom - oy
+        }
         val effectiveOverscan = if (overscanPx.isFinite()) {
             overscanPx.coerceAtLeast(0f)
         } else {
@@ -377,6 +413,11 @@ fun VirtualizedMarkdownColumn(
                 }
                 if (!isLookingAhead) {
                     registry.measured[block.stableKey] = MeasuredBlockHeight(block.signature, measuredHeight)
+                    val entry = registry.cacheEntry
+                    if (entry != null && idx in entry.heights.indices) {
+                        entry.heights[idx] = measuredHeight
+                        entry.measuredSignatures[idx] = block.signature
+                    }
                 }
             }
         }

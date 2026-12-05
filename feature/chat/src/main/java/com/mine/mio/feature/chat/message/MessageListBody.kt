@@ -81,6 +81,25 @@ internal fun MessageListBody(
     }
     val latexEnvironment = rememberLatexEnvironment()
     val contentViewport = remember { com.mine.mio.core.contentui.render.ContentViewport() }
+    // 滚动方向先于 LazyColumn measure 上报给 ContentViewport，使长消息入屏首帧直接命中将露出的那一端。
+    val viewportDirectionObserver = remember(contentViewport) {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(
+                available: androidx.compose.ui.geometry.Offset,
+                source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
+            ): androidx.compose.ui.geometry.Offset {
+                if (available.y != 0f) contentViewport.recordScrollDelta(-available.y)
+                return androidx.compose.ui.geometry.Offset.Zero
+            }
+
+            override suspend fun onPreFling(
+                available: androidx.compose.ui.unit.Velocity,
+            ): androidx.compose.ui.unit.Velocity {
+                if (available.y != 0f) contentViewport.recordScrollDelta(-available.y)
+                return androidx.compose.ui.unit.Velocity.Zero
+            }
+        }
+    }
     val aboveViewportScrollAdjust: (Int) -> Unit = remember(scroll, listState) {
         { deltaPx ->
             // 仅在非自动跟底态补偿视口上方估算修正，避免干扰程序自动跟底或顶部舞台；
@@ -129,6 +148,7 @@ internal fun MessageListBody(
                     modifier = Modifier
                         .fillMaxSize()
                         .homeRecoveryLayout(rawTail)
+                        .nestedScroll(viewportDirectionObserver)
                         .nestedScroll(paging)
                         .then(scrollInput)
                         .padding(top = innerPadding.calculateTopPadding())

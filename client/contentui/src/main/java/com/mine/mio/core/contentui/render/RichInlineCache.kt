@@ -63,9 +63,9 @@ internal class InlineCacheKey(
 // 独立于组合槽生存，表格测量和列表回收重挂都可复用。
 internal object RichInlineCache {
 
-    private const val MAX_ENTRIES = 512
+    private const val MAX_ENTRIES = 4_096
 
-    private val store = WeightedLruCache<InlineCacheKey, RenderedParagraph>(MAX_ENTRIES, 8L * 1024 * 1024) { key, value ->
+    private val store = WeightedLruCache<InlineCacheKey, RenderedParagraph>(MAX_ENTRIES, 16L * 1024 * 1024) { key, value ->
         2L * (key.contentSignature.length + value.text.length) + value.text.spanStyles.size * 48L + value.inlineContents.size * 256L
     }
     private val preparation = com.mine.mio.core.contentui.SharedPreparation(store)

@@ -85,7 +85,8 @@ class FinalMarkdownCacheTest {
     @Test
     fun admissionCountsBlockRoundingIndexReserveAndStagingBeforeWriting() {
         val dir = folder.newFolder()
-        val store = FinalMarkdownDiskStore(dir)
+        val testBudget = 16L * 1024 * 1024
+        val store = FinalMarkdownDiskStore(dir, budget = testBudget)
         val active = FinalMarkdownKey.of("active", "reply", 0, true, "body")
         val other = FinalMarkdownKey.of("other", "reply", 0, true, "body")
         val replacement = FinalMarkdownKey.of("active", "reply", 1, true, "body")
@@ -100,7 +101,7 @@ class FinalMarkdownCacheTest {
         assertTrue(store.write(max, ByteArray(FinalMarkdownMaxEntry.toInt())))
         val usage = store.usage(active.session)
         assertEquals(FinalMarkdownMaxEntry, usage.sessionBytes)
-        assertEquals(FinalMarkdownDiskBudget, usage.charged)
-        assertEquals(FinalMarkdownDiskBudget, usage.peakCharged)
+        assertEquals(testBudget, usage.charged)
+        assertEquals(testBudget, usage.peakCharged)
     }
 }
