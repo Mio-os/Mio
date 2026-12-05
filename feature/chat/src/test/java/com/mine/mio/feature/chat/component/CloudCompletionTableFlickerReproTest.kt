@@ -70,7 +70,6 @@ class CloudCompletionTableFlickerReproTest {
     @get:Rule val files = TemporaryFolder()
 
     private var state by mutableStateOf(ChatUiState())
-    private val home = HomeChatWindow()
     private val padding = PaddingValues(bottom = 80.dp)
     private lateinit var root: RootForTest
 
@@ -182,7 +181,7 @@ class CloudCompletionTableFlickerReproTest {
                             skin = null, skinReady = true, macroEvaluator = null, savedScroll = scroll,
                             onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDeleteMessage = {},
                             onEditMessage = { _, _ -> }, onLoadPage = {}, onWarmPages = {},
-                            onJumpToLatest = {}, innerPadding = padding, homeWindow = home,
+                            onJumpToLatest = {}, innerPadding = padding,
                         )
                     }
                 }

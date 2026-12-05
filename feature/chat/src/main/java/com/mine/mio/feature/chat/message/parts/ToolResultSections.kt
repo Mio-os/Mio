@@ -64,7 +64,6 @@ internal fun ToolJsonSection(
         ReportExpansionReady(identity = body, ready = ready || state.failure != null)
         CodeContent(
             state = state,
-            modifier = Modifier.homeProcessReceipt(sourceReady = ready || state.failure != null),
             unavailable = { pending ->
                 if (pending.failure != null) {
                     CompositionLocalProvider(LocalBodyStreaming provides false) {

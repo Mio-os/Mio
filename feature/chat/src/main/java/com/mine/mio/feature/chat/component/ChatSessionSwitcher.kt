@@ -36,10 +36,6 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.feature.chat.ChatUiState
 import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.message.DisplaySkinHandle
-import com.mine.mio.feature.chat.message.LocalHomeTextRecovery
-import com.mine.mio.feature.chat.message.LocalMainTailId
-import com.mine.mio.feature.chat.message.LocalPendingTail
-import com.mine.mio.feature.chat.message.LocalTailChange
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageGenerationState
 import com.mine.mio.feature.chat.message.MessageList
@@ -50,7 +46,6 @@ import com.mine.mio.feature.chat.message.SessionLoadingSkeleton
 import com.mine.mio.feature.chat.message.parts.LocalSentImageSizes
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
-import com.mine.mio.feature.chat.message.rememberTailChange
 import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
 
@@ -84,8 +79,6 @@ internal fun ChatSessionSwitcher(
     innerPadding: PaddingValues,
     // 悬浮顶栏内衬（只推首项起点，见 MessageListBody KDoc）
     contentTopInset: Dp = 0.dp,
-    homeWindow: HomeChatWindow? = null,
-    returning: HomeChatWindow.Window? = null,
     pipeline: ChatPresentationPipeline? = null,
 ) {
     val currentSid = uiState.sessionId.orEmpty()
@@ -139,11 +132,7 @@ internal fun ChatSessionSwitcher(
                 onDispose { finalMarkdown.hide(sid, inputs) }
             }
         }
-        val read = returning?.takeIf { it.session == sid }?.read
-        val recovery = (returning ?: homeWindow?.returnSource)?.takeIf { it.session == sid }?.recovery
-        val sentBeforeReturn = remember(sid, read) { uiState.sentMessageId.takeIf { read != null } }
-        val homeRead = remember(sid, read) { read?.resolve(cached.messages) }
-        val savedAnchor = if (read == null) sid?.let { savedScroll?.get(it) } else homeRead
+        val savedAnchor = sid?.let { savedScroll?.get(it) }
         val slotKey = sid.orEmpty()
         val liveSlotPage = preparedPages[slotKey]
         val prepared = if (active) {
@@ -158,8 +147,6 @@ internal fun ChatSessionSwitcher(
                     loading = loading || !skinReady,
                     hasOlder = uiState.hasOlder,
                     newerCount = uiState.newerCount,
-                    homeWindow = homeWindow,
-                    returning = returning,
                 ),
             ) ?: liveSlotPage
         } else {
@@ -189,15 +176,7 @@ internal fun ChatSessionSwitcher(
                 SessionSlotStage.Blank -> Box(Modifier.fillMaxSize())
                 SessionSlotStage.Skeleton -> SessionLoadingSkeleton(innerPadding = innerPadding, contentTopInset = contentTopInset)
                 SessionSlotStage.Ready -> if (prepared != null) {
-                    recovery?.observePublication(prepared.messages)
                     CompositionLocalProvider(
-                        LocalMainTailId provides prepared.messages.lastOrNull()?.id?.takeIf { active && homeWindow != null && prepared.newerCount == 0 },
-                        LocalTailChange provides (if (active && homeWindow != null && prepared.newerCount == 0)
-                            rememberTailChange(sid, prepared.messages.lastOrNull()) else null),
-                        LocalHomeTextRecovery provides recovery,
-                        LocalPendingTail provides (recovery?.pending(prepared.messages.lastOrNull()) == true),
-                        LocalHomeChatWindow provides homeWindow.takeIf { active },
-                        LocalDepartureRead provides read,
                         LocalSentImageSizes provides prepared.sentImageSizes,
                     ) {
                         val generation = remember(
@@ -259,9 +238,9 @@ internal fun ChatSessionSwitcher(
                             config = displayConfig,
                             sessionId = sid,
                             savedScroll = savedScroll,
-                            restoreCold = slot.coldRestore || returning != null && sid == returning.session,
+                            restoreCold = slot.coldRestore,
                             contentTopInset = contentTopInset,
-                            sentMessageId = uiState.sentMessageId?.takeIf { active && it != sentBeforeReturn },
+                            sentMessageId = uiState.sentMessageId?.takeIf { active },
                         )
                     }
                 }

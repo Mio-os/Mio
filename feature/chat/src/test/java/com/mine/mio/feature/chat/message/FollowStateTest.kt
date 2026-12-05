@@ -12,28 +12,16 @@ class FollowStateTest {
 
     private fun state() = FollowState(detachBandPx = 72f, attachBandPx = 36f)
 
-    @Test fun restoredReaderNeedsAnExplicitReturnToTheTail() {
+    @Test fun explicitHoldReadNeedsUserReturnOrExplicitFollow() {
         val s = state()
-        s.restoreRead(true)
-        assertTrue(s.resolveReturn(500f))
+        s.holdRead("selection")
         s.onLayout(0f)
         assertFalse(s.isFollowing)
         s.follow() // The existing jump-to-bottom and send actions.
         assertTrue(s.isFollowing)
-        s.holdRead()
+        s.holdRead("reading")
         s.onUserScroll(20f, away = false)
         assertTrue(s.isFollowing)
-    }
-
-    @Test fun unchangedFollowerResumesAndDetachedHistoryKeepsItsIntent() {
-        val s = state()
-        s.restoreRead(true)
-        assertTrue(s.resolveReturn(55f))
-        assertTrue(s.isFollowing)
-        s.restoreRead(false)
-        assertFalse(s.resolveReturn(0f))
-        s.onLayout(0f)
-        assertFalse(s.isFollowing)
     }
 
     @Test

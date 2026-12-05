@@ -26,11 +26,6 @@ class ScrollPhaseStateMachineTest {
             ScrollPhase.Blocked(ScrollBlockReason.PendingRows),
             resolveScrollPhase(ScrollEnvironment(foreground = true, hasNewer = false, rowsPending = true), f, true, true, true, true, true),
         )
-        val restoring = FollowState(24f, 12f).apply { restoreRead(wasFollowing = true) }
-        assertEquals(
-            ScrollPhase.Blocked(ScrollBlockReason.HomeRecovery),
-            resolveScrollPhase(ScrollEnvironment(pendingTail = true), restoring, true, true, true, true, true),
-        )
     }
 
     @Test

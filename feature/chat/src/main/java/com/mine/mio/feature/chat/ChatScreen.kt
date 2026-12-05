@@ -58,10 +58,6 @@ fun ChatScreen(
     // 进程级接线（定时唤醒/事件喂回）懒启动：首个聊天页进场才构造宿主整张图，冷启动不再付。
     LaunchedEffect(Unit) { ChatWiring.ensureStarted() }
     val foreground = LocalNavForeground.current
-    val returning = remember(viewModel, uiState.sessionId, foreground) {
-        if (foreground) viewModel.captureHomeReturn() else null
-    }
-    LaunchedEffect(foreground) { if (foreground) viewModel.finishHomeReturn() }
 
     // 毛玻璃采样源：标在独立背景层 AssistantBackground 上（[ChatScreenFrame] 内），供输入框 / 气泡的 hazeBlur 采样
     val hazeState = rememberHazeState()
@@ -104,7 +100,6 @@ fun ChatScreen(
         onError = { snackbarState.show(it, AppSnackbarType.Error) },
         onReloadSession = viewModel::reloadDisplayed,
     )
-    val onHome = remember(viewModel, onHomeClick) { { viewModel.openHome(onHomeClick) } }
     val composer = rememberComposerBindings(
         viewModel = viewModel,
         notifyGate = notifyGate,
@@ -115,7 +110,7 @@ fun ChatScreen(
         hazeState = hazeState,
         effectSettings = shell.effectSettings,
         sessionId = configOwner.sessionId.orEmpty(),
-        onHomeClick = onHome,
+        onHomeClick = onHomeClick,
         chatModels = shell.chatModels,
         currentModelId = shell.currentModelId,
         onModelSelect = viewModel::onModelSelect,
@@ -190,8 +185,6 @@ fun ChatScreen(
                     displayConfig = displayConfig,
                     skin = shell.displaySkin,
                     skinReady = shell.skinReady,
-                    homeWindow = viewModel.homeWindow,
-                    returning = returning,
                     macroEvaluator = viewModel.macroEvaluator,
                     savedScroll = viewModel.sessionScrolls,
                     scaffoldCaches = viewModel.scaffoldCaches,

@@ -41,8 +41,6 @@ internal data class PresentationRequest(
     val loading: Boolean,
     val hasOlder: Boolean,
     val newerCount: Int,
-    val homeWindow: HomeChatWindow? = null,
-    val returning: HomeChatWindow.Window? = null,
 )
 
 /**
@@ -66,8 +64,6 @@ internal class ChatPresentationPipeline(
 
     fun submit(request: PresentationRequest): PreparedChatContent? {
         val key = request.sessionId.orEmpty()
-        var pendingHomeReport: (() -> Unit)? = null
-        val result: PreparedChatContent?
         synchronized(lock) {
             val slot = slots.getOrPut(key) { SessionSlot(key) }
             trimSlotsLocked(keepKey = key)
@@ -87,23 +83,12 @@ internal class ChatPresentationPipeline(
                 val published = buildPublishedLocked(slot, direct, request.content, null, request.inputs).also { it.second }
                 slot.published = published.first
                 publishPagesLocked()
-                if (!request.loading && request.sessionId != null) {
-                    val home = request.homeWindow
-                    val sid = request.sessionId
-                    pendingHomeReport = { home?.displayed(sid, direct, false, request.inputs, media) }
-                }
-                result = published.first
+                return published.first
             } else {
                 val live = source.lastOrNull()?.takeIf { it.id == request.content.liveReplyId && request.newerCount == 0 }
                 val settled = if (live == null) source else source.dropLast(1)
                 if (!request.loading) {
-                    val returning = request.returning?.takeIf { it.session == request.sessionId }
-                    if (returning != null && slot.lastReturning !== returning) {
-                        slot.lastReturning = returning
-                        returning.restore(
-                            request.content, request.inputs, useMarkdownCache, request.saved, request.hasOlder, request.newerCount,
-                        )?.let { slot.settled = it }
-                    } else if (slot.settled == null) {
+                    if (slot.settled == null) {
                         restoreFromMemory(
                             settled, request.content.versions, request.inputs, request.saved,
                             request.hasOlder, request.newerCount,
@@ -117,30 +102,18 @@ internal class ChatPresentationPipeline(
                         slot.settledJob = scope.launch { runSettledWorker(slot, request, settled, live != null, useMarkdownCache, hasSkin) }
                     }
                 }
-                val page = slot.settled
-                if (page == null) {
-                    result = null
-                } else {
-                    val rawShown = page.withPresentedTail(
-                        request.content, live?.id, slot.livePresentedIds, waitForSentImages = media != null,
-                    )
-                    updateLivePresentedIdsLocked(slot, page, rawShown, request.content, live?.id)
-                    val (shown, needsTailWork) = buildPublishedLocked(slot, rawShown, request.content, live?.id, request.inputs)
-                    slot.published = shown
-                    publishPagesLocked()
-                    if (needsTailWork) ensureTailWorkerLocked(slot, request)
-                    if (!request.loading && request.sessionId != null) {
-                        val home = request.homeWindow
-                        val sid = request.sessionId
-                        val tail = shown.messages.lastOrNull()
-                        pendingHomeReport = { home?.displayed(sid, page, useMarkdownCache, request.inputs, media, tail) }
-                    }
-                    result = shown
-                }
+                val page = slot.settled ?: return null
+                val rawShown = page.withPresentedTail(
+                    request.content, live?.id, slot.livePresentedIds, waitForSentImages = media != null,
+                )
+                updateLivePresentedIdsLocked(slot, page, rawShown, request.content, live?.id)
+                val (shown, needsTailWork) = buildPublishedLocked(slot, rawShown, request.content, live?.id, request.inputs)
+                slot.published = shown
+                publishPagesLocked()
+                if (needsTailWork) ensureTailWorkerLocked(slot, request)
+                return shown
             }
         }
-        pendingHomeReport?.invoke()
-        return result
     }
 
     fun clear() {
@@ -196,7 +169,7 @@ internal class ChatPresentationPipeline(
                 canLoadNewer = pendingNewer == 0, tailReady = pendingNewer == 0,
                 sentImageSizes = imageSizes.toMap(),
             )
-            commitSettled(slot, initial, useMarkdownCache)
+            commitSettled(slot, initial)
             ChatScrollProbe.ev("markdown ready") {
                 "sid=${cacheSession.takeLast(6)} messages=${firstRange.count()} ms=${android.os.SystemClock.elapsedRealtime() - started}"
             }
@@ -210,14 +183,13 @@ internal class ChatPresentationPipeline(
             settled, request.content.versions, ready.toMap(), request.hasOlder, request.newerCount,
             sentImageSizes = imageSizes.toMap(),
         )
-        commitSettled(slot, full, useMarkdownCache)
+        commitSettled(slot, full)
         if (useMarkdownCache && cacheSession.isNotBlank()) {
             cache?.reportDiskUsage(cacheSession, if (firstRange != null) "restore" else "window")
         }
     }
 
-    private fun commitSettled(slot: SessionSlot, page: PreparedChatContent, useMarkdownCache: Boolean) {
-        var homeReport: (() -> Unit)? = null
+    private fun commitSettled(slot: SessionSlot, page: PreparedChatContent) {
         synchronized(lock) {
             if (slots[slot.key] !== slot) return
             slot.settled = page
@@ -230,14 +202,7 @@ internal class ChatPresentationPipeline(
             slot.published = shown
             publishPagesLocked()
             if (needsTailWork) ensureTailWorkerLocked(slot, req)
-            if (!req.loading && req.sessionId != null) {
-                val home = req.homeWindow
-                val sid = req.sessionId
-                val tail = shown.messages.lastOrNull()
-                homeReport = { home?.displayed(sid, page, useMarkdownCache, req.inputs, media, tail) }
-            }
         }
-        homeReport?.invoke()
     }
 
     private fun ensureTailWorkerLocked(slot: SessionSlot, request: PresentationRequest) {
@@ -535,7 +500,6 @@ internal class ChatPresentationPipeline(
         var published: PreparedChatContent? = null
         var lastRequest: PresentationRequest? = null
         var lastSettledSignature: SettledSignature? = null
-        var lastReturning: HomeChatWindow.Window? = null
         var settledJob: Job? = null
         var tailJob: Job? = null
         val tailChannel = Channel<PresentationRequest>(Channel.CONFLATED)

@@ -23,14 +23,12 @@ internal data class ScrollEnvironment(
     val foreground: Boolean = true,
     val hasNewer: Boolean = false,
     val rowsPending: Boolean = false,
-    val pendingTail: Boolean = false,
-    val recovery: HomeTextRecovery? = null,
     val bottomPaddingPx: Float = 0f,
     val autoScrollEnabled: Boolean = true,
     val pinUserMessageEnabled: Boolean = false,
 )
 
-internal enum class ScrollBlockReason { Background, NewerPages, PendingRows, HomeRecovery }
+internal enum class ScrollBlockReason { Background, NewerPages, PendingRows }
 
 // 列表滚动唯一权威状态机（单一真源，彻底替代多处各自拼接 8 个布尔条件）。
 internal sealed interface ScrollPhase {
@@ -54,8 +52,6 @@ internal fun resolveScrollPhase(
     !env.foreground -> ScrollPhase.Blocked(ScrollBlockReason.Background)
     env.hasNewer -> ScrollPhase.Blocked(ScrollBlockReason.NewerPages)
     env.rowsPending -> ScrollPhase.Blocked(ScrollBlockReason.PendingRows)
-    follow.protectsHomeRead && (env.pendingTail || env.recovery?.ready != true) ->
-        ScrollPhase.Blocked(ScrollBlockReason.HomeRecovery)
     touching || userScrolling -> ScrollPhase.UserDragging
     expanding || programmaticPinning -> ScrollPhase.Transitioning
     requestedBottom -> ScrollPhase.JumpingToBottom
@@ -89,12 +85,6 @@ internal class MessageScrollController(
     var rowsPending: Boolean
         get() = environment.rowsPending
         set(value) { environment = environment.copy(rowsPending = value) }
-    var recovery: HomeTextRecovery?
-        get() = environment.recovery
-        set(value) { environment = environment.copy(recovery = value) }
-    var pendingTail: Boolean
-        get() = environment.pendingTail
-        set(value) { environment = environment.copy(pendingTail = value) }
     var bottomPadding: Float
         get() = environment.bottomPaddingPx
         set(value) { environment = environment.copy(bottomPaddingPx = value) }
@@ -112,9 +102,6 @@ internal class MessageScrollController(
     private val collapses = mutableStateListOf<Collapse>()
     val expanding: Boolean get() = expansions.isNotEmpty() || collapses.isNotEmpty()
     val awaitingExpansion: Boolean get() = expansions.any { it.pendingContent }
-
-    val recoveringHome: Boolean
-        get() = follow.protectsHomeRead && (environment.pendingTail || environment.recovery?.ready != true)
 
     val phase: ScrollPhase
         get() = resolveScrollPhase(
@@ -144,7 +131,7 @@ internal class MessageScrollController(
         if (followAfter) follow.follow() else follow.startDetached("autoScrollOff")
         requestedBottom = true
         ChatScrollProbe.ev("ctrl requestBottom") {
-            "fg=$foreground newer=$hasNewer pend=$rowsPending rec=$recoveringHome uScr=$userScrolling prog=${list.isScrollInProgress} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset} tot=${list.layoutInfo.totalItemsCount}"
+            "fg=$foreground newer=$hasNewer pend=$rowsPending uScr=$userScrolling prog=${list.isScrollInProgress} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset} tot=${list.layoutInfo.totalItemsCount}"
         }
     }
 
@@ -154,9 +141,9 @@ internal class MessageScrollController(
     suspend fun jumpToBottom(followAfter: Boolean = autoScrollEnabled) {
         requestBottom(followAfter)
         if (!foreground) return
-        if (hasNewer || rowsPending || recoveringHome) {
+        if (hasNewer || rowsPending) {
             ChatScrollProbe.ev("ctrl jumpWait") {
-                "newer=$hasNewer pend=$rowsPending rec=$recoveringHome uScr=$userScrolling prog=${list.isScrollInProgress}"
+                "newer=$hasNewer pend=$rowsPending uScr=$userScrolling prog=${list.isScrollInProgress}"
             }
             stopActiveFling()
             return
@@ -279,15 +266,6 @@ internal class MessageScrollController(
         requestedBottom = false
         topStage.unpin()
         follow.holdRead("reading")
-    }
-
-    fun restoreRead(wasFollowing: Boolean) {
-        tailSpring.reset()
-        recovery = null
-        requestedBottom = false
-        topStage.clear()
-        clearTransitions()
-        follow.restoreRead(wasFollowing)
     }
 
     fun beginExpansion(): ExpansionHandle? {

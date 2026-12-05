@@ -100,7 +100,6 @@ fun SubagentChatScreen(
             speech = lazyOf(speech),
             profiles = voiceProfiles,
             displayScripts = displayScripts,
-            enableHomeWindow = false,
         )
     }
 
