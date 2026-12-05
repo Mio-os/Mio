@@ -59,12 +59,6 @@ class ThinkingExpandScrollLayoutTest {
                 Box(Modifier.width(393.dp).height(800.dp)) {
                     MessageList(
                         messages = messages,
-                        generating = false,
-                        versions = emptyMap(),
-                        onRegenerate = {},
-                        onSwipeVersion = { _, _ -> },
-                        onDelete = {},
-                        onEdit = { _, _ -> },
                         innerPadding = PaddingValues(bottom = 110.dp),
                         contentTopInset = 56.dp,
                         sessionId = "s-boundary",
@@ -151,12 +145,6 @@ class ThinkingExpandScrollLayoutTest {
                 Box(Modifier.width(393.dp).height(800.dp)) {
                     MessageList(
                         messages = messages,
-                        generating = false,
-                        versions = emptyMap(),
-                        onRegenerate = {},
-                        onSwipeVersion = { _, _ -> },
-                        onDelete = {},
-                        onEdit = { _, _ -> },
                         innerPadding = PaddingValues(bottom = bottomBarDp),
                         contentTopInset = 56.dp,
                         sessionId = "s-reattach",

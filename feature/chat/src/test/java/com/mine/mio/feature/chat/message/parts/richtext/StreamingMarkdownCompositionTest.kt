@@ -29,6 +29,7 @@ import com.mine.mio.feature.chat.component.PresentationRequest
 import com.mine.mio.feature.chat.message.DisplayRegexPartCache
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
+import com.mine.mio.feature.chat.message.MessageGenerationState
 import com.mine.mio.feature.chat.message.MessageList
 import com.mine.mio.feature.chat.message.displaySkinHandle
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
@@ -161,12 +162,7 @@ class StreamingMarkdownCompositionTest {
                 MessageList(
                     messages = page.messages,
                     preparedMessages = page.bodies,
-                    generating = true,
-                    versions = emptyMap(),
-                    onRegenerate = {},
-                    onSwipeVersion = { _, _ -> },
-                    onDelete = {},
-                    onEdit = { _, _ -> },
+                    generation = MessageGenerationState(generating = true),
                     sessionId = session,
                     config = MessageDisplayConfig(latexEnabled = false, avatarSurge = false),
                     readOnly = true,
@@ -231,12 +227,7 @@ class StreamingMarkdownCompositionTest {
                 MessageList(
                     messages = page.messages,
                     preparedMessages = page.bodies,
-                    generating = streaming,
-                    versions = emptyMap(),
-                    onRegenerate = {},
-                    onSwipeVersion = { _, _ -> },
-                    onDelete = {},
-                    onEdit = { _, _ -> },
+                    generation = MessageGenerationState(generating = streaming),
                     sessionId = session,
                     config = MessageDisplayConfig(latexEnabled = false, avatarSurge = false),
                     readOnly = true,

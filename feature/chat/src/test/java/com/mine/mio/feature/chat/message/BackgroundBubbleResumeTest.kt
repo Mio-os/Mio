@@ -167,9 +167,7 @@ class BackgroundBubbleResumeTest {
                 MioTheme {
                     MessageList(
                         messages = history + reply.message,
-                        generating = reply.running,
-                        versions = emptyMap(),
-                        onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
+                        generation = MessageGenerationState(generating = reply.running),
                         config = MessageDisplayConfig(latexEnabled = rich, avatarSurge = false),
                         innerPadding = PaddingValues(bottom = 64.dp),
                         sessionId = "resumed-chat", savedScroll = scroll,

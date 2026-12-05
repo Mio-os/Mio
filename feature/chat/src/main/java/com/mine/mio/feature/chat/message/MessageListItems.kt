@@ -31,11 +31,7 @@ internal fun LazyListScope.messageItems(
     versions: Map<String, List<String>>,
     generating: Boolean,
     config: MessageDisplayConfig,
-    onRegenerate: (String) -> Unit,
-    onSwipeVersion: (String, Int) -> Unit,
-    onDelete: (String) -> Unit,
-    onEdit: (String, String) -> Unit,
-    onExpandEdit: ((String, String) -> Unit)? = null,
+    actions: MessageListActions = MessageListActions(),
     // 完成折盒读位延后（仅作用末条）
     ttsController: TtsPlaybackController? = null,
     ttsState: TtsPlaybackState? = null,
@@ -123,11 +119,11 @@ internal fun LazyListScope.messageItems(
                     modifier = Modifier
                         .traceBubbleBounds(probeSlot, message.id)
                         .topStageAnchorMeasure(topStage, message.id),
-                    onRegenerate = onRegenerate,
-                    onSwipeVersion = onSwipeVersion,
-                    onDelete = onDelete,
-                    onEdit = onEdit,
-                    onExpandEdit = onExpandEdit,
+                    onRegenerate = actions.onRegenerate,
+                    onSwipeVersion = actions.onSwipeVersion,
+                    onDelete = actions.onDelete,
+                    onEdit = actions.onEdit,
+                    onExpandEdit = actions.onExpandEdit,
                     config = config,
                     surging = phase.isActive && config.avatarSurge &&
                         message.role == ChatRole.Assistant && message.id == lastMessageId,

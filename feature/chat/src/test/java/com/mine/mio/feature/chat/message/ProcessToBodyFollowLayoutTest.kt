@@ -137,8 +137,7 @@ class ProcessToBodyFollowLayoutTest {
                                 ChatMessage("reply", ChatRole.Assistant, listOf(thought) + tools +
                                     if (body.isEmpty()) emptyList() else listOf(ChatMessagePart.Text(body))),
                             ),
-                            generating = generating, versions = emptyMap(),
-                            onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
+                            generation = MessageGenerationState(generating = generating),
                             innerPadding = PaddingValues(bottom = 80.dp), sessionId = "process-to-body",
                             config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = mixedMarkdown,
                                 htmlEnabled = mixedMarkdown, avatarSurge = false),

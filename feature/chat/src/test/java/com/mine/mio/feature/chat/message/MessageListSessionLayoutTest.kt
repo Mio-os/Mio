@@ -55,8 +55,6 @@ class MessageListSessionLayoutTest {
                     MessageList(
                         messages = if (session == "A") listOf(ChatMessage("a", ChatRole.Assistant, listOf(summary)))
                             else listOf(ChatMessage("b", ChatRole.Assistant, listOf(ChatMessagePart.Text(text)))),
-                        generating = false, versions = emptyMap(),
-                        onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
                         innerPadding = PaddingValues(bottom = padding), sessionId = session, restoreCold = true,
                         config = MessageDisplayConfig(markdownEnabled = false, latexEnabled = false, avatarSurge = false),
                     )
@@ -106,10 +104,7 @@ class MessageListSessionLayoutTest {
                 Box(Modifier.width(393.dp).height(800.dp)) {
                     MessageList(
                         messages = messages,
-                        generating = true,
-                        awaitingFirstToken = awaiting,
-                        versions = emptyMap(),
-                        onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
+                        generation = MessageGenerationState(generating = true, awaitingFirstToken = awaiting),
                         innerPadding = PaddingValues(bottom = 80.dp), sessionId = "subagent-s",
                         config = MessageDisplayConfig(markdownEnabled = false, latexEnabled = false, avatarSurge = false),
                     )

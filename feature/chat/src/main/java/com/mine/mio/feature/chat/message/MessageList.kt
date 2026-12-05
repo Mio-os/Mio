@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
@@ -43,28 +44,45 @@ internal val listBottomSpacingAboveInput = 32.dp
 internal fun bottomAnchorPadding(inner: PaddingValues): Dp =
     Dimens.spacingL + listBottomSpacingAboveInput + inner.calculateBottomPadding()
 
+// 列表生成指示态（收口零散的 5 个流式/重试参数）。
+@Immutable
+internal data class MessageGenerationState(
+    val generating: Boolean = false,
+    val awaitingFirstToken: Boolean = false,
+    val flowNode: String? = null,
+    val activityLabel: String? = null,
+    val retrying: AgentRetry? = null,
+)
+
+// 列表历史分页窗口态与加载回调（收口零散的 6 个分页参数）。
+@Immutable
+internal data class MessagePagingState(
+    val hasOlder: Boolean = false,
+    val newerCount: Int = 0,
+    val loadingOlder: Boolean = false,
+    val onLoadPage: (Boolean) -> Unit = {},
+    val onWarmPages: (Boolean) -> Unit = {},
+    val onJumpToLatest: () -> Unit = {},
+)
+
+// 消息条目操作回调束（收口零散的 5 个气泡操作回调）。
+@Immutable
+internal data class MessageListActions(
+    val onRegenerate: (String) -> Unit = {},
+    val onSwipeVersion: (String, Int) -> Unit = { _, _ -> },
+    val onDelete: (String) -> Unit = {},
+    val onEdit: (String, String) -> Unit = { _, _ -> },
+    val onExpandEdit: ((String, String) -> Unit)? = null,
+)
+
 @Composable
 internal fun MessageList(
     messages: List<ChatMessage>,
-    generating: Boolean,
-    awaitingFirstToken: Boolean = false,
-    flowNode: String? = null,
-    activityLabel: String? = null,
-    // 瞬态重试态（内核 KernelLive.retry 直投）：转圈旁显「正在重试 n/m · 原因」
-    retrying: AgentRetry? = null,
-    hasOlder: Boolean = false,
-    newerCount: Int = 0,
-    loadingOlder: Boolean = false,
-    onLoadPage: (Boolean) -> Unit = {},
-    onWarmPages: (Boolean) -> Unit = {},
-    onJumpToLatest: () -> Unit = {},
-    versions: Map<String, List<String>>,
+    versions: Map<String, List<String>> = emptyMap(),
     preparedMessages: Map<String, PreparedMessage> = emptyMap(),
-    onRegenerate: (String) -> Unit,
-    onSwipeVersion: (String, Int) -> Unit,
-    onDelete: (String) -> Unit,
-    onEdit: (String, String) -> Unit,
-    onExpandEdit: ((String, String) -> Unit)? = null,
+    generation: MessageGenerationState = MessageGenerationState(),
+    paging: MessagePagingState = MessagePagingState(),
+    actions: MessageListActions = MessageListActions(),
     modifier: Modifier = Modifier,
     innerPadding: PaddingValues = PaddingValues(0.dp),
     config: MessageDisplayConfig = MessageDisplayConfig(),
@@ -75,6 +93,8 @@ internal fun MessageList(
     restoreCold: Boolean = false,
     sentMessageId: String? = null,
 ) = key(sessionId) {
+    val generating = generation.generating
+    val newerCount = paging.newerCount
     val density = LocalDensity.current
     val sid = sessionId.orEmpty()
     val interaction = remember(sid, readOnly) { if (readOnly) null else MessageInteractionState() }
@@ -161,16 +181,15 @@ internal fun MessageList(
     )
 
     // 等待指示器唯一真相：本轮模型请求在途尚未首响应，或处于钩子/自动化等内核活动阶段。
-    val awaiting = awaitingFirstToken || !activityLabel.isNullOrBlank()
-    val awaitingLabel = flowNode ?: activityLabel
-    val awaitingRetry = retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
+    val awaiting = generation.awaitingFirstToken || !generation.activityLabel.isNullOrBlank()
+    val awaitingLabel = generation.flowNode ?: generation.activityLabel
+    val awaitingRetry = generation.retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
 
     // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
     // 不再重建 itemProvider ⇒ 可见项零重组合；键判等同值即命中（值语义，compose_stability.conf 同口径）
     val listContent: LazyListScope.() -> Unit = remember(
         messages, preparedMessages, versions, generating, newerCount, rows, saved?.anchorId, restoreBlock,
-        config, ttsController, ttsState,
-        onRegenerate, onSwipeVersion, onDelete, onEdit, onExpandEdit,
+        config, ttsController, ttsState, actions,
         awaiting, awaitingLabel, awaitingRetry, probeSlot, readOnly,
     ) {
         {
@@ -179,8 +198,7 @@ internal fun MessageList(
                 generating = generating && newerCount == 0, newerCount = newerCount,
                 rows = rows, restoredAnchorId = saved?.anchorId, restoredBlock = restoreBlock,
                 config = config,
-                onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
-                onDelete = onDelete, onEdit = onEdit, onExpandEdit = onExpandEdit,
+                actions = actions,
                 ttsController = ttsController,
                 ttsState = ttsState,
                 awaiting = awaiting && newerCount == 0,
@@ -198,16 +216,17 @@ internal fun MessageList(
         innerPadding = innerPadding, contentTopInset = contentTopInset,
         listAnchor = listAnchor, probeSlot = probeSlot, positions = positions,
         rows = rows, coldTail = initialColdTail, pagePending = pageWindow.pending,
-        hasOlder = hasOlder, hasNewer = newerCount > 0, loadingOlder = loadingOlder, onLoadPage = onLoadPage,
-        onWarmPages = onWarmPages,
+        hasOlder = paging.hasOlder, hasNewer = newerCount > 0, loadingOlder = paging.loadingOlder,
+        onLoadPage = paging.onLoadPage,
+        onWarmPages = paging.onWarmPages,
         onJumpToBottom = {
             ChatScrollProbe.ev("fab onClick") {
-                "newer=$newerCount pend=${pageWindow.pending} req=${scroll.requestedBottom} mode=${scroll.follow.mode} uScr=${scroll.userScrolling} prog=${listState.isScrollInProgress} rows=${rows.size}/${plannedRows.size} msgs=${messages.size} idx=${listState.firstVisibleItemIndex} off=${listState.firstVisibleItemScrollOffset}"
+                "newer=$newerCount pend=${pageWindow.pending} req=${scroll.requestedBottom} phase=${scroll.phase} uScr=${scroll.userScrolling} prog=${listState.isScrollInProgress} rows=${rows.size}/${plannedRows.size} msgs=${messages.size} idx=${listState.firstVisibleItemIndex} off=${listState.firstVisibleItemScrollOffset}"
             }
             scope.launch { scroll.jumpToBottom() }
             if (newerCount > 0) {
                 ChatScrollProbe.ev("fab jumpToLatest") { "newer=$newerCount" }
-                onJumpToLatest()
+                paging.onJumpToLatest()
             }
         },
         modifier = modifier,
@@ -231,13 +250,8 @@ private fun MessageListPreview() {
                     ),
                 ),
             ),
-            generating = true,
-            awaitingFirstToken = true,
             versions = mapOf("a1" to listOf("a1", "a2", "a3")),
-            onRegenerate = {},
-            onSwipeVersion = { _, _ -> },
-            onDelete = {},
-            onEdit = { _, _ -> },
+            generation = MessageGenerationState(generating = true, awaitingFirstToken = true),
         )
     }
 }

@@ -41,7 +41,10 @@ import com.mine.mio.feature.chat.message.LocalMainTailId
 import com.mine.mio.feature.chat.message.LocalPendingTail
 import com.mine.mio.feature.chat.message.LocalTailChange
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
+import com.mine.mio.feature.chat.message.MessageGenerationState
 import com.mine.mio.feature.chat.message.MessageList
+import com.mine.mio.feature.chat.message.MessageListActions
+import com.mine.mio.feature.chat.message.MessagePagingState
 import com.mine.mio.feature.chat.message.SavedScrollStore
 import com.mine.mio.feature.chat.message.SessionLoadingSkeleton
 import com.mine.mio.feature.chat.message.parts.LocalSentImageSizes
@@ -197,36 +200,68 @@ internal fun ChatSessionSwitcher(
                         LocalDepartureRead provides read,
                         LocalSentImageSizes provides prepared.sentImageSizes,
                     ) {
+                        val generation = remember(
+                            active,
+                            uiState.generating,
+                            uiState.awaitingFirstToken,
+                            uiState.flowNode,
+                            uiState.activityLabel,
+                            uiState.retrying,
+                        ) {
+                            if (active) {
+                                MessageGenerationState(
+                                    generating = uiState.generating,
+                                    awaitingFirstToken = uiState.awaitingFirstToken,
+                                    flowNode = uiState.flowNode,
+                                    activityLabel = uiState.activityLabel,
+                                    retrying = uiState.retrying,
+                                )
+                            } else {
+                                MessageGenerationState()
+                            }
+                        }
+                        val paging = remember(
+                            active,
+                            prepared.hasOlder,
+                            prepared.newerCount,
+                            prepared.canLoadNewer,
+                            uiState.loadingOlder,
+                            onLoadPage,
+                            onWarmPages,
+                            onJumpToLatest,
+                        ) {
+                            MessagePagingState(
+                                hasOlder = active && prepared.hasOlder,
+                                newerCount = if (active) prepared.newerCount else 0,
+                                loadingOlder = active && uiState.loadingOlder,
+                                onLoadPage = { older -> if (active && (older || prepared.canLoadNewer)) onLoadPage(older) },
+                                onWarmPages = { older -> if (active) onWarmPages(older) },
+                                onJumpToLatest = onJumpToLatest,
+                            )
+                        }
+                        val actions = remember(onRegenerate, onSwipeVersion, onDeleteMessage, onEditMessage, onExpandEdit) {
+                            MessageListActions(
+                                onRegenerate = onRegenerate,
+                                onSwipeVersion = onSwipeVersion,
+                                onDelete = onDeleteMessage,
+                                onEdit = onEditMessage,
+                                onExpandEdit = onExpandEdit,
+                            )
+                        }
                         MessageList(
                             messages = prepared.messages,
-                            preparedMessages = prepared.bodies,
-                    sentMessageId = uiState.sentMessageId?.takeIf { active && it != sentBeforeReturn },
-                            generating = if (sid == uiState.sessionId) uiState.generating else false,
-                            awaitingFirstToken = if (sid == uiState.sessionId) uiState.awaitingFirstToken else false,
-                            // 节点进度与生命周期活动同款会话闸
-                            flowNode = if (sid == uiState.sessionId) uiState.flowNode else null,
-                            activityLabel = if (sid == uiState.sessionId) uiState.activityLabel else null,
-                            // 重试态同款会话闸：旧槽不吃当前会话的重试
-                            retrying = if (sid == uiState.sessionId) uiState.retrying else null,
                             versions = prepared.versions,
-                            onRegenerate = onRegenerate,
-                            onSwipeVersion = onSwipeVersion,
-                            onDelete = onDeleteMessage,
-                            onEdit = onEditMessage,
-                            onExpandEdit = onExpandEdit,
+                            preparedMessages = prepared.bodies,
+                            generation = generation,
+                            paging = paging,
+                            actions = actions,
                             innerPadding = innerPadding,
                             config = displayConfig,
                             sessionId = sid,
                             savedScroll = savedScroll,
-                            // 旧槽（淡出中的会话）不吃当前会话的分页态：同款会话闸
-                            hasOlder = active && prepared.hasOlder,
-                            newerCount = if (active) prepared.newerCount else 0,
-                            loadingOlder = sid == uiState.sessionId && uiState.loadingOlder,
                             restoreCold = slot.coldRestore || returning != null && sid == returning.session,
-                            onLoadPage = { older -> if (active && (older || prepared.canLoadNewer)) onLoadPage(older) },
-                            onWarmPages = { older -> if (sid == uiState.sessionId) onWarmPages(older) },
-                            onJumpToLatest = onJumpToLatest,
                             contentTopInset = contentTopInset,
+                            sentMessageId = uiState.sentMessageId?.takeIf { active && it != sentBeforeReturn },
                         )
                     }
                 }

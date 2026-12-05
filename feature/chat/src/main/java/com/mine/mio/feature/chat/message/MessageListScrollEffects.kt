@@ -107,14 +107,18 @@ internal fun MessageListScrollEffects(
     val pendingTail = LocalPendingTail.current
     val recovery = LocalHomeTextRecovery.current
     SideEffect {
-        scroll.foreground = foreground
-        scroll.hasNewer = hasNewer
-        scroll.rowsPending = rowsPending
-        scroll.pendingTail = pendingTail
-        scroll.recovery = recovery
-        scroll.bottomPadding = bottomPaddingPx
-        scroll.autoScrollEnabled = autoScroll
-        scroll.pinUserMessageEnabled = pinUserMessage
+        scroll.syncEnvironment(
+            ScrollEnvironment(
+                foreground = foreground,
+                hasNewer = hasNewer,
+                rowsPending = rowsPending,
+                pendingTail = pendingTail,
+                recovery = recovery,
+                bottomPaddingPx = bottomPaddingPx,
+                autoScrollEnabled = autoScroll,
+                pinUserMessageEnabled = pinUserMessage,
+            ),
+        )
         if (!pinUserMessage && scroll.topStage.isActive) {
             scroll.topStage.clear()
         } else if (scroll.topStage.isActive) {
