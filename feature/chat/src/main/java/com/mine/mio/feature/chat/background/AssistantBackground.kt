@@ -3,10 +3,15 @@ package com.mine.mio.feature.chat.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.PageBackdrop
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.StaticBlurredBackdropState
 import com.mine.mio.core.model.Assistant
 import dev.chrisbanes.haze.HazeState
 
@@ -16,11 +21,13 @@ fun AssistantBackground(
     assistant: Assistant?,
     hazeState: HazeState,
     modifier: Modifier = Modifier,
+    staticBackdrop: StaticBlurredBackdropState? = null,
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
     val imagePath = assistant?.takeUnless { it.useGradientBackground }
         ?.background?.takeIf { it.isNotBlank() }
     val motionPhotoPath = imagePath?.takeIf(::isLocalJpegBackground)
+    var liveVideoActive by remember(motionPhotoPath) { mutableStateOf(false) }
     PageBackdrop(
         hazeState = hazeState,
         baseColor = backgroundColor,
@@ -33,10 +40,18 @@ fun AssistantBackground(
         imageModel = imagePath,
         imageOpacity = assistant?.backgroundOpacity ?: 1f,
         imageContent = if (motionPhotoPath != null) {
-            { cover -> MotionPhotoBackground(motionPhotoPath, cover) }
+            { cover ->
+                MotionPhotoBackground(
+                    path = motionPhotoPath,
+                    cover = cover,
+                    onLiveVideoActive = { liveVideoActive = it },
+                )
+            }
         } else {
             null
         },
+        staticBackdrop = staticBackdrop,
+        dynamicVideoActive = liveVideoActive,
     )
 }
 

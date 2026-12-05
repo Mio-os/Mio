@@ -26,7 +26,11 @@ internal fun isLocalJpegBackground(path: String): Boolean {
 }
 
 @Composable
-internal fun MotionPhotoBackground(path: String, cover: @Composable () -> Unit) {
+internal fun MotionPhotoBackground(
+    path: String,
+    cover: @Composable () -> Unit,
+    onLiveVideoActive: (Boolean) -> Unit = {},
+) {
     val video = key(path) {
         val result by produceState<MotionPhotoVideo?>(null) {
             value = withContext(Dispatchers.IO) { readMotionPhotoVideo(File(path)) }
@@ -34,6 +38,7 @@ internal fun MotionPhotoBackground(path: String, cover: @Composable () -> Unit) 
         result
     }
     val hasFrame = video != null && MotionPhotoVideoLayer(path, video)
+    androidx.compose.runtime.LaunchedEffect(hasFrame) { onLiveVideoActive(hasFrame) }
     if (!hasFrame) cover()
 }
 

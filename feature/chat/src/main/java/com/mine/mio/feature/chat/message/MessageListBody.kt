@@ -74,7 +74,9 @@ internal fun MessageListBody(
     }
     val cacheEnabled = placed.value
     val cacheWindow = remember(cacheEnabled) {
-        LazyLayoutCacheWindow(aheadFraction = 2.0f, behindFraction = 2.0f, isNonScrollCachingEnabled = cacheEnabled)
+        // 放宽前后缓存窗（3.5 屏前 / 4.5 屏后）：定稿长消息 >= 12 块离屏后内块退回空窗零占位，
+        // 仅保留外壳与 Fenwick 索引，避免 8k–12k px 超长气泡上下回滑时反复触发 item首组合尖峰。
+        LazyLayoutCacheWindow(aheadFraction = 3.5f, behindFraction = 4.5f, isNonScrollCachingEnabled = cacheEnabled)
     }
     val latexEnvironment = rememberLatexEnvironment()
     val contentViewport = remember { com.mine.mio.core.contentui.render.ContentViewport() }

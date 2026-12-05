@@ -6,10 +6,12 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -104,6 +106,22 @@ fun ViewportClampedGlassSurface(
     content: @Composable () -> Unit,
 ) {
     val glassFill = style.fill as? SurfaceFill.Glass
+    val staticBackdrop = LocalStaticBlurredBackdrop.current
+    if (glassFill != null && staticBackdrop != null && staticBackdrop.mode != StaticBackdropMode.Dynamic) {
+        StaticPreBlurredGlassSurface(
+            style = style,
+            glassFill = glassFill,
+            backdrop = staticBackdrop,
+            shape = shape,
+            contentColor = contentColor,
+            viewportBounds = viewportBounds,
+            openTop = openTop,
+            openBottom = openBottom,
+            modifier = modifier,
+            content = content,
+        )
+        return
+    }
     if (glassFill == null || hazeState == null || viewportBounds == null) {
         Surface(
             shape = shape,
@@ -217,4 +235,69 @@ private class GlassSliceState {
     var topInWindow: Float = Float.NaN
     var bubbleH: Int = 0
     var slice: IntRange? = null
+}
+
+// 静态预模糊玻璃壳（零每帧 Haze 多遍模糊、零 192px 切片重测、零 Constraints 262k 上限）：
+// 内容层独立落 RenderNode（placeRelativeWithLayer），滚动期间仅 drawBehind 做一次 GPU 贴图 + tint。
+@Composable
+private fun StaticPreBlurredGlassSurface(
+    style: SurfaceStyle,
+    glassFill: SurfaceFill.Glass,
+    backdrop: StaticBlurredBackdropState,
+    shape: Shape,
+    contentColor: Color,
+    viewportBounds: (() -> Rect?)?,
+    openTop: Boolean,
+    openBottom: Boolean,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    val elevation = if (style.elevation > 0.dp) Modifier.shadow(style.elevation, shape) else Modifier
+    val stroke = style.stroke?.let {
+        if (openTop || openBottom) Modifier.segmentStroke(it, shape, openTop, openBottom)
+        else Modifier.border(it.width, it.color, shape)
+    } ?: Modifier
+    val needsWindowPos = backdrop.mode == StaticBackdropMode.PreBlurredImage
+    val originX = remember { mutableFloatStateOf(0f) }
+    val originY = remember { mutableFloatStateOf(0f) }
+    val posMod = if (needsWindowPos) {
+        Modifier.onGloballyPositioned { coords ->
+            val p = coords.positionInWindow()
+            if (p.x != originX.floatValue) originX.floatValue = p.x
+            if (p.y != originY.floatValue) originY.floatValue = p.y
+        }
+    } else {
+        Modifier
+    }
+    Layout(
+        content = {
+            Box {
+                CompositionLocalProvider(
+                    LocalContentColor provides contentColor,
+                    LocalInsideGlassSurface provides true,
+                ) {
+                    content()
+                }
+            }
+        },
+        modifier = modifier
+            .then(elevation)
+            .clip(shape)
+            .drawBehind {
+                drawStaticGlassBackdrop(
+                    backdrop = backdrop,
+                    tint = glassFill.tint,
+                    bubbleOriginX = if (needsWindowPos) originX.floatValue else 0f,
+                    bubbleOriginY = if (needsWindowPos) originY.floatValue else 0f,
+                    viewportBounds = viewportBounds?.invoke(),
+                )
+            }
+            .then(stroke)
+            .then(posMod),
+    ) { measurables, constraints ->
+        val contentPlaceable = measurables[0].measure(constraints)
+        layout(contentPlaceable.width, contentPlaceable.height) {
+            contentPlaceable.placeRelativeWithLayer(0, 0)
+        }
+    }
 }

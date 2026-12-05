@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -24,6 +25,7 @@ import com.mine.mio.core.contentui.render.PlainContentText
 import com.mine.mio.core.contentui.render.StableMarkdownBlock
 import com.mine.mio.core.contentui.render.StableMarkdownBlockContent
 import com.mine.mio.core.contentui.render.VirtualizeMinBlocks
+import com.mine.mio.core.contentui.render.VirtualizeMinBlocksSettled
 import com.mine.mio.core.contentui.render.VirtualizedMarkdownColumn
 import com.mine.mio.core.contentui.selection.isInlineSelectionActive
 import com.mine.mio.feature.chat.message.LocalContentDocumentKey
@@ -90,7 +92,13 @@ fun MarkdownText(
                     val viewport = LocalContentViewport.current
                     val selecting = isInlineSelectionActive()
                     val onAboveViewportAdjust = LocalAboveViewportScrollAdjust.current
-                    val shouldVirt = blocks.size >= VirtualizeMinBlocks && viewport != null && !selecting
+                    // 挂载后经历过流式的正文原位定稿时维持同一阈值，防止 bodyStreaming true→false 瞬间切换容器导致块节点销毁闪屏；
+                    // 纯历史定稿长回复冷滑入屏走低阈值虚拟化，避免 12~47 块长气泡整条首组合卡帧。
+                    val docKey = LocalContentDocumentKey.current ?: part
+                    val seenStreaming = remember(docKey) { BooleanArray(1) { bodyStreaming } }
+                    if (bodyStreaming) seenStreaming[0] = true
+                    val virtThreshold = if (seenStreaming[0]) VirtualizeMinBlocks else VirtualizeMinBlocksSettled
+                    val shouldVirt = blocks.size >= virtThreshold && viewport != null && !selecting
                     if (shouldVirt) {
                         VirtualizedMarkdownColumn(
                             blocks = blocks,
