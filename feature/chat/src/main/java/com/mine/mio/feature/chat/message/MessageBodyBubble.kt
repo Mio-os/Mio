@@ -3,20 +3,19 @@ package com.mine.mio.feature.chat.message
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.surface
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.feature.chat.message.parts.TextPart
+import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.respectMessageSurface
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.ViewportClampedGlassSurface
+import com.mine.mio.feature.chat.message.parts.TextPart
 
-// 用户消息正文容器（primaryContainer 气泡样式）；气泡关闭时透明。
-// 助手正文容器已随旧渲染路径退役（2026-11-09）——助手正文直排气泡内，见 BubbleParts。
+// 用户消息正文容器（primaryContainer 气泡样式）；复用 ViewportClampedGlassSurface 同步享受静态预模糊玻璃免每帧模糊。
 @Composable
 internal fun UserBodyBubble(
     content: String,
@@ -27,13 +26,15 @@ internal fun UserBodyBubble(
     val haze = config.hazeState
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.UserBubble, haze).respectMessageSurface()
     val shape = MaterialTheme.shapes.large
-    Surface(
+    val viewport = LocalContentViewport.current
+    val viewportBounds = remember(viewport) { viewport?.let { vp -> { vp.boundsInWindow() } } }
+    ViewportClampedGlassSurface(
+        style = style,
         shape = shape,
-        // 填充/描边全由 Modifier.surface 收口，Surface 只做壳
-        color = Color.Transparent,
-        // 显式 contentColor：透明壳时 contentColorFor 推导不出 onPrimaryContainer，正文会变黑
+        hazeState = haze,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = modifier.surface(style, shape, haze),
+        viewportBounds = viewportBounds,
+        modifier = modifier,
     ) {
         Column(modifier = Modifier.padding(Dimens.spacingM)) {
             TextPart(
