@@ -1,0 +1,263 @@
+package com.mine.mio.feature.chat
+
+import androidx.compose.runtime.Immutable
+import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
+import com.mine.mio.core.domain.task.TaskModelResolver
+import com.mine.mio.core.model.Assistant
+import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.EffectSettings
+import com.mine.mio.core.model.FontSettings
+import com.mine.mio.core.model.ModelInfo
+import com.mine.mio.core.model.PreferenceSettings
+import com.mine.mio.core.model.Provider
+import com.mine.mio.core.model.RegexScript
+import com.mine.mio.core.model.ThinkingConfig
+import com.mine.mio.core.model.UserProfile
+import com.mine.mio.core.model.chatSelectable
+import com.mine.mio.core.model.defaultThinking
+import com.mine.mio.core.model.providerTypeOf
+import com.mine.mio.core.domain.session.SessionConfigOwner
+import com.mine.mio.feature.chat.composer.ContextRingData
+import com.mine.mio.feature.chat.message.DisplaySkinHandle
+import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
+import com.mine.mio.feature.chat.message.MessageDisplayConfig
+import com.mine.mio.feature.chat.message.displaySkinHandle
+import com.mine.mio.feature.chat.message.messageModelIndex
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/**
+ * 聊天页外壳汇总状态（纯 Kotlin，由 ChatViewModel 统一生产、ChatScreen 只读消费）：
+ * 收口原散落于 ChatScreen / ChatScreenData 的 6 个仓库直连与派生计算，且不订阅流式 messages 文本（流式期间零重算）。
+ */
+@Immutable
+internal data class ChatScreenShellState(
+    val chatModels: List<ModelInfo>,
+    val currentModelId: String,
+    val modelName: String,
+    val thinking: ThinkingConfig,
+    val currentAssistant: Assistant?,
+    val currentAssistantId: String,
+    val effectSettings: EffectSettings,
+    val fontSettings: FontSettings,
+    val displayConfigBase: MessageDisplayConfig,
+    val displaySkin: DisplaySkinHandle,
+    val skinReady: Boolean,
+    val ringWindow: Int,
+    val configOwner: SessionConfigOwner,
+    val userName: String,
+    val persona: String,
+)
+
+internal fun computeContextRing(messages: List<ChatMessage>, ringWindow: Int): ContextRingData? {
+    if (ringWindow <= 0) return null
+    val ringUsage = messages.lastOrNull { it.role == ChatRole.Assistant && it.lastUsage != null }?.lastUsage
+    return ContextRingData(ringUsage?.promptTokens ?: 0, ringUsage?.completionTokens ?: 0, ringWindow)
+}
+
+internal fun buildChatScreenShellState(
+    models: List<ModelInfo>,
+    providers: List<Provider>,
+    currentModelId: String,
+    assistants: List<Assistant>,
+    currentAssistantId: String,
+    preferenceSettings: PreferenceSettings,
+    effectSettings: EffectSettings,
+    userProfile: UserProfile,
+    fontSettings: FontSettings,
+    sessionId: String?,
+    selectedSessionId: String?,
+    displayScripts: List<RegexScript>?,
+    skinStore: DisplaySkinSnapshotStore,
+): ChatScreenShellState {
+    val chatModels = models.chatSelectable()
+    val currentModel = models.firstOrNull { it.id == currentModelId }
+    val modelName = currentModel?.displayName.orEmpty()
+    val providerType = providerTypeOf(currentModelId, models, providers)
+    val thinking = currentModel?.thinking ?: providerType?.defaultThinking() ?: ThinkingConfig()
+    val currentAssistant = assistants.firstOrNull { it.id == currentAssistantId }
+    val modelIndex = messageModelIndex(models)
+    val displayConfigBase = MessageDisplayConfig(
+        hazeState = null,
+        markdownEnabled = preferenceSettings.markdown,
+        latexEnabled = preferenceSettings.latex,
+        htmlEnabled = preferenceSettings.html,
+        mermaidEnabled = preferenceSettings.mermaid,
+        avatarSurge = effectSettings.avatarSurge,
+        userAvatar = preferenceSettings.userAvatar,
+        messageBubble = preferenceSettings.messageBubble,
+        assistantHeader = preferenceSettings.assistantHeader,
+        dateTime = preferenceSettings.dateTime,
+        tokenStats = preferenceSettings.tokenStats,
+        autoScroll = preferenceSettings.autoScroll,
+        pinUserMessage = preferenceSettings.pinUserMessage,
+        userName = userProfile.name,
+        userAvatarImage = userProfile.avatar,
+        assistantName = currentAssistant?.name.orEmpty(),
+        assistantAvatarImage = currentAssistant?.avatar.orEmpty(),
+        modelName = modelName,
+        modelWireName = currentModel?.wireId.orEmpty(),
+        modelIndex = modelIndex,
+    )
+    val skinSessionKey = sessionId ?: DisplaySkinSnapshotStore.newChatSessionKey()
+    val displaySkin = displaySkinHandle(displayScripts.orEmpty(), skinSessionKey, skinStore)
+    val ringModelId = currentModelId.ifBlank { currentAssistant?.modelId.orEmpty() }
+    val ringWindow = TaskModelResolver.chatWindowTokens(models.firstOrNull { it.id == ringModelId })
+    val configOwner = SessionConfigOwner(sessionId ?: selectedSessionId, currentAssistantId)
+    return ChatScreenShellState(
+        chatModels = chatModels,
+        currentModelId = currentModelId,
+        modelName = modelName,
+        thinking = thinking,
+        currentAssistant = currentAssistant,
+        currentAssistantId = currentAssistantId,
+        effectSettings = effectSettings,
+        fontSettings = fontSettings,
+        displayConfigBase = displayConfigBase,
+        displaySkin = displaySkin,
+        skinReady = displayScripts != null,
+        ringWindow = ringWindow,
+        configOwner = configOwner,
+        userName = userProfile.name,
+        persona = userProfile.persona,
+    )
+}
+
+internal fun createChatScreenShellState(
+    host: ChatGenerationHost,
+    scope: CoroutineScope,
+    displayScripts: ChatDisplayScripts?,
+    uiState: StateFlow<ChatUiState>,
+): StateFlow<ChatScreenShellState> {
+    val initialModels = host.modelRepo.modelsSnapshot()
+    val initialAssistants = host.assistantRepo.assistantsSnapshot()
+    val initialPref = host.settingsRepo.preferenceSettingsSnapshot()
+    val initialEffect = host.settingsRepo.effectSettingsSnapshot()
+    val initialProfile = host.settingsRepo.userProfileSnapshot()
+    val initialFont = host.settingsRepo.fontSettingsSnapshot()
+    val initialSessionId = uiState.value.sessionId
+    val initialScripts = displayScripts?.cachedFor(initialSessionId) ?: if (displayScripts == null) emptyList() else null
+
+    val initial = buildChatScreenShellState(
+        models = initialModels,
+        providers = emptyList(),
+        currentModelId = host.selection.currentModelId.value,
+        assistants = initialAssistants,
+        currentAssistantId = host.selection.currentAssistantId.value,
+        preferenceSettings = initialPref,
+        effectSettings = initialEffect,
+        userProfile = initialProfile,
+        fontSettings = initialFont,
+        sessionId = initialSessionId,
+        selectedSessionId = host.selection.selectedSessionId.value,
+        displayScripts = initialScripts,
+        skinStore = host.skinSnapshots,
+    )
+
+    val providersFlow: Flow<List<Provider>> = flow {
+        emit(emptyList())
+        emitAll(host.providerRepo.value.providers)
+    }.distinctUntilChanged()
+
+    val modelsSlice = combine(
+        host.modelRepo.models.onStart { emit(initialModels) },
+        providersFlow,
+        host.selection.currentModelId,
+    ) { models, providers, currentModelId -> Triple(models, providers, currentModelId) }
+
+    val settingsSlice = combine(
+        host.settingsRepo.preferenceSettings.onStart { emit(initialPref) },
+        host.settingsRepo.effectSettings.onStart { emit(initialEffect) },
+        host.settingsRepo.userProfile.onStart { emit(initialProfile) },
+        host.settingsRepo.fontSettings.onStart { emit(initialFont) },
+    ) { pref, effect, profile, font -> SettingsSlice(pref, effect, profile, font) }
+
+    val sessionIdFlow = uiState.map { it.sessionId }.distinctUntilChanged()
+    val scriptsSnapshotFlow: Flow<DisplayScriptSnapshot?> =
+        displayScripts?.snapshots?.map<DisplayScriptSnapshot, DisplayScriptSnapshot?> { it }?.onStart { emit(null) }
+            ?: flowOf(null)
+
+    val identitySlice = combine(
+        host.assistantRepo.assistants.onStart { emit(initialAssistants) },
+        host.selection.currentAssistantId,
+        sessionIdFlow,
+        host.selection.selectedSessionId,
+        scriptsSnapshotFlow,
+    ) { assistants, assistantId, sid, selectedSid, liveSnap ->
+        val resolvedScripts = when {
+            displayScripts == null -> emptyList()
+            liveSnap != null && liveSnap.session == sid -> liveSnap.scripts
+            else -> displayScripts.cachedFor(sid)
+        }
+        IdentitySlice(assistants, assistantId, sid, selectedSid, resolvedScripts)
+    }
+
+    return combine(modelsSlice, settingsSlice, identitySlice) { (models, providers, modelId), settings, identity ->
+        buildChatScreenShellState(
+            models = models,
+            providers = providers,
+            currentModelId = modelId,
+            assistants = identity.assistants,
+            currentAssistantId = identity.assistantId,
+            preferenceSettings = settings.pref,
+            effectSettings = settings.effect,
+            userProfile = settings.profile,
+            fontSettings = settings.font,
+            sessionId = identity.sessionId,
+            selectedSessionId = identity.selectedSessionId,
+            displayScripts = identity.scripts,
+            skinStore = host.skinSnapshots,
+        )
+    }.stateIn(scope, SharingStarted.Eagerly, initial)
+}
+
+internal fun bindDisplayMacroEvaluator(
+    scope: CoroutineScope,
+    evaluator: DisplayMacroEvaluator,
+    shellState: StateFlow<ChatScreenShellState>,
+    uiState: StateFlow<ChatUiState>,
+) {
+    fun apply(shell: ChatScreenShellState, ui: ChatUiState) {
+        evaluator.update(
+            assistantName = shell.currentAssistant?.name.orEmpty(),
+            userName = shell.userName,
+            persona = shell.persona,
+            modelName = shell.modelName,
+            chatId = ui.sessionId.orEmpty(),
+            messages = ui.messages,
+        )
+    }
+    apply(shellState.value, uiState.value)
+    scope.launch(Dispatchers.Main.immediate) {
+        combine(shellState, uiState) { shell, ui -> shell to ui }
+            .collect { (shell, ui) -> apply(shell, ui) }
+    }
+}
+
+private data class SettingsSlice(
+    val pref: PreferenceSettings,
+    val effect: EffectSettings,
+    val profile: UserProfile,
+    val font: FontSettings,
+)
+
+private data class IdentitySlice(
+    val assistants: List<Assistant>,
+    val assistantId: String,
+    val sessionId: String?,
+    val selectedSessionId: String?,
+    val scripts: List<RegexScript>?,
+)

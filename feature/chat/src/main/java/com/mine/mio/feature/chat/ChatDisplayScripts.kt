@@ -1,7 +1,5 @@
 package com.mine.mio.feature.chat
 
-import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.prompt.pipeline.PromptRouteResolver
 import com.mine.mio.core.domain.repository.AssistantRepository
@@ -22,13 +20,6 @@ import kotlinx.coroutines.flow.onEach
 
 // 显示端正则脚本流：任一绑定脚本（助手私有 / 引用全局）编辑、增删、启停 → 流重发射 → 渲染端即时换肤。
 // 产物只喂显示通道（DisplayRegexTransformer），prompt 管线不消费。
-@Composable
-internal fun ChatDisplayScripts.currentFor(viewModel: ChatViewModel, session: String?): List<RegexScript>? {
-    val retained = viewModel.scriptSnapshot ?: return scripts.collectAsStateWithLifecycle(initialValue = null).value
-    val live = retained.collectAsStateWithLifecycle().value
-    return if (live != null && live.session == session) live.scripts else cachedFor(session)
-}
-
 internal data class DisplayScriptSnapshot(val session: String?, val scripts: List<RegexScript>)
 
 @OptIn(ExperimentalCoroutinesApi::class)
