@@ -21,7 +21,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -81,7 +83,7 @@ internal fun ChatSessionSwitcher(
     contentTopInset: Dp = 0.dp,
     homeWindow: HomeChatWindow? = null,
     returning: HomeChatWindow.Window? = null,
-    preparedCache: LruMap<String, CachedPreparedChat>? = null,
+    pipeline: ChatPresentationPipeline? = null,
 ) {
     val currentSid = uiState.sessionId.orEmpty()
     val previous = contentCache[currentSid]
@@ -96,6 +98,11 @@ internal fun ChatSessionSwitcher(
     val enterShiftPx = with(LocalDensity.current) { sessionEnterShift.roundToPx() }
     val finalMarkdown: FinalMarkdownCache = koinInject()
     val media: MediaRepository = koinInject()
+    val fallbackScope = rememberCoroutineScope()
+    val activePipeline = pipeline ?: remember(finalMarkdown, media, fallbackScope) {
+        ChatPresentationPipeline(scope = fallbackScope, cache = finalMarkdown, media = media)
+    }
+    val preparedPages by activePipeline.pages.collectAsStateWithLifecycle()
     AnimatedContent(
         targetState = targetSlot,
         transitionSpec = {
@@ -133,12 +140,28 @@ internal fun ChatSessionSwitcher(
         val recovery = (returning ?: homeWindow?.returnSource)?.takeIf { it.session == sid }?.recovery
         val sentBeforeReturn = remember(sid, read) { uiState.sentMessageId.takeIf { read != null } }
         val homeRead = remember(sid, read) { read?.resolve(cached.messages) }
-        val prepared = rememberPreparedChatContent(
-            finalMarkdown, sid, cached, inputs,
-            if (read == null) sid?.let { savedScroll?.get(it) } else homeRead, active && uiState.generating, slot.coldRestore, loading || !skinReady, active,
-            active && uiState.hasOlder, if (active) uiState.newerCount else 0,
-            media = media, homeWindow = homeWindow, returning = returning, preparedCache = preparedCache,
-        )
+        val savedAnchor = if (read == null) sid?.let { savedScroll?.get(it) } else homeRead
+        val slotKey = sid.orEmpty()
+        val liveSlotPage = preparedPages[slotKey]
+        val prepared = if (active) {
+            activePipeline.submit(
+                PresentationRequest(
+                    sessionId = sid,
+                    content = cached,
+                    inputs = inputs,
+                    saved = savedAnchor,
+                    generating = uiState.generating,
+                    cold = slot.coldRestore,
+                    loading = loading || !skinReady,
+                    hasOlder = uiState.hasOlder,
+                    newerCount = uiState.newerCount,
+                    homeWindow = homeWindow,
+                    returning = returning,
+                ),
+            ) ?: liveSlotPage
+        } else {
+            liveSlotPage
+        }
         val waiting = prepared == null || sid != null && loading && cached.messages.isEmpty()
         var showSkeleton by remember(sid) { mutableStateOf(false) }
         LaunchedEffect(sid, waiting) {

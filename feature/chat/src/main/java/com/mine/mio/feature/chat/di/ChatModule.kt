@@ -54,6 +54,7 @@ val chatModule = module {
             finalMarkdown = get(),
             providerRepo = lazy { koin.get() },
             commands = get(), sendCommands = get(), timelineUpdates = get(),
+            mediaRepo = get(),
         )
     }
     // 子代理页的会话作用域宿主工厂：主聊天宿主仍是进程单例，只在子代理入口按会话建一份；切节点时清场防泄漏。

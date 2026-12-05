@@ -58,6 +58,14 @@ internal class MarkdownContentCompiler(
 
     private fun compile(request: ContentRequest): MarkdownArtifact = compileLock.withLock {
         val prevReq = lastCompilation?.first
+        if (prevReq != null &&
+            prevReq.input.documentKey == request.input.documentKey &&
+            prevReq.input.sourceFinished == request.input.sourceFinished &&
+            (prevReq.input.text === request.input.text ||
+                (prevReq.input.text.length == request.input.text.length && prevReq.input.text == request.input.text))
+        ) {
+            return lastCompilation!!.second
+        }
         val monotonicVerified = prevReq != null &&
             prevReq.epoch == request.epoch &&
             prevReq.input.documentKey == request.input.documentKey &&
@@ -86,6 +94,30 @@ fun prepareTerminalMarkdownIfCurrent(
     content: String,
     latex: Boolean,
 ): MarkdownArtifact? = MarkdownDocumentOwners.prepareTerminalIfCurrent(documentKey, content, latex)
+
+/** 纯 Kotlin 增量流式 Markdown 编译入口（供 ViewModel / Pipeline 在 UI 之外编译在飞正文，绝不写 MarkdownParseCache）。 */
+suspend fun prepareStreamingMarkdownArtifact(
+    documentKey: String,
+    content: String,
+    latex: Boolean,
+    epoch: Long = 0L,
+): MarkdownArtifact {
+    val compiler = MarkdownDocumentOwners.get(documentKey, latex)
+    val stamp = MonotonicTextStamps.lookup(content)
+    val request = ContentRequest(
+        input = ContentInput(
+            documentKey = documentKey,
+            text = content,
+            sourceFinished = false,
+            configurationKey = "latex:$latex",
+            appendChainId = stamp?.chainId ?: 0L,
+            appendVersion = stamp?.version ?: 0L,
+        ),
+        epoch = epoch,
+        revision = stamp?.version ?: 0L,
+    )
+    return compiler.cached(request) ?: compiler.prepare(request)
+}
 
 @Composable
 fun rememberMarkdownContent(

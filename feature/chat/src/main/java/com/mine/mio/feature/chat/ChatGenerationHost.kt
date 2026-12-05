@@ -57,6 +57,7 @@ internal class ChatGenerationHost(
     internal val commands: com.mine.mio.core.domain.session.AgentCommands,
     private val sendCommands: com.mine.mio.core.domain.session.SessionSendCommands,
     private val timelineUpdates: com.mine.mio.core.domain.session.RuntimeTimelineUpdates,
+    mediaRepo: com.mine.mio.core.domain.repository.MediaRepository? = null,
     private val scopedSessionId: String? = null,
 ) {
 
@@ -79,7 +80,14 @@ internal class ChatGenerationHost(
         scope = scope,
         initialNodeId = initialNodeId,
     )
-    internal val scaffoldCaches = com.mine.mio.feature.chat.component.ChatScaffoldCaches()
+    internal val presentationPipeline = com.mine.mio.feature.chat.component.ChatPresentationPipeline(
+        scope = scope,
+        cache = finalMarkdown,
+        media = mediaRepo,
+    )
+    internal val scaffoldCaches = com.mine.mio.feature.chat.component.ChatScaffoldCaches(
+        onClear = presentationPipeline::clear,
+    )
     private val _uiState = MutableStateFlow(
         ChatUiState(
             sessionId = initialSessionId,

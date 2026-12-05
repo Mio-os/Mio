@@ -17,7 +17,13 @@ import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.message.parts.richtext.PreparedMessage
 import com.mine.mio.feature.chat.message.parts.richtext.cachedPreparedMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -148,6 +154,68 @@ class PreparedChatContentTest {
             assertTrue(mdPrepared.artifact(1, "revealed **body**", latex = false) != null)
             assertEquals(null, mdPrepared.artifacts[0])
         } finally {
+            DisplayRegexPartCache.clearForTest()
+            MarkdownParseCache.clearForTest()
+        }
+    }
+
+    @Test
+    fun pureKotlinPipelinePreparesSettledAndStreamingTailWithoutCompose() = runBlocking {
+        DisplayRegexPartCache.clearForTest()
+        MarkdownParseCache.clearForTest()
+        val pipelineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val store = DisplaySkinSnapshotStore(temp.newFolder())
+            val script = RegexScript(
+                id = "r-live",
+                name = "r-live",
+                findRegex = "/raw/g",
+                replaceString = "styled",
+                placement = listOf(RegexPlacement.AI_OUTPUT, RegexPlacement.REASONING),
+            )
+            val skin = displaySkinHandle(listOf(script), "s-pipe", store)
+            val cache = FinalMarkdownCache(FinalMarkdownDiskStore(temp.newFolder()))
+            val pipeline = ChatPresentationPipeline(scope = pipelineScope, cache = cache)
+            val inputs = MarkdownDisplayInputs(latex = false, skin = skin, macro = null, markdown = true)
+            val hist = ChatMessage("h1", ChatRole.Assistant, listOf(ChatMessagePart.Text("raw **history**")))
+            val liveMsg = ChatMessage(
+                "live-1",
+                ChatRole.Assistant,
+                listOf(
+                    ChatMessagePart.Thinking("raw thought", createdAt = 1L),
+                    ChatMessagePart.Text("raw **live**"),
+                ),
+            )
+            pipeline.submit(
+                PresentationRequest(
+                    sessionId = "s-pipe",
+                    content = CachedContent(listOf(hist, liveMsg), emptyMap(), liveReplyId = liveMsg.id),
+                    inputs = inputs,
+                    saved = null,
+                    generating = true,
+                    cold = false,
+                    loading = false,
+                    hasOlder = false,
+                    newerCount = 0,
+                ),
+            )
+            val ready = withTimeout(5_000) {
+                pipeline.pages.first { map ->
+                    val page = map["s-pipe"] ?: return@first false
+                    val h = page.bodies["h1"]
+                    val l = page.bodies["live-1"]
+                    h?.artifact(0, "styled **history**", false) != null &&
+                        (l?.parts?.getOrNull(0) as? ChatMessagePart.Thinking)?.content == "styled thought" &&
+                        l.artifact(1, "styled **live**", false) != null
+                }.getValue("s-pipe")
+            }
+            assertEquals("styled **history**", (ready.bodies.getValue("h1").parts[0] as ChatMessagePart.Text).content)
+            assertEquals("styled **live**", (ready.bodies.getValue("live-1").parts[1] as ChatMessagePart.Text).content)
+            // 定稿历史进 MarkdownParseCache，在飞流式草稿绝不污染 MarkdownParseCache。
+            assertTrue(MarkdownParseCache.get("styled **history**", false) != null)
+            assertEquals(null, MarkdownParseCache.get("styled **live**", false))
+        } finally {
+            pipelineScope.cancel()
             DisplayRegexPartCache.clearForTest()
             MarkdownParseCache.clearForTest()
         }
