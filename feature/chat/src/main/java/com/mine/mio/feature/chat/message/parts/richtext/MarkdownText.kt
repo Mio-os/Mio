@@ -68,20 +68,23 @@ fun MarkdownText(
             } else {
                 val part = LocalReadPart.current
                 val prepared = LocalPreparedMarkdown.current?.artifact(part?.part, content, latexEnabled)
-                val contentState = rememberChatMarkdownContent(content, latexEnabled, bodyStreaming, part, prepared)
-                val artifact = contentState.committed?.value
                 val homeRecovery = LocalHomeProcessRecovery.current
-                val committedMatches = contentState.committed?.request?.input?.text.let { committedText ->
+                // 定稿历史消息已随 LocalPreparedMarkdown 就绪时直通渲染，彻底跳过 ContentSession / CoroutineScope / StateFlow / 缓存加锁回写。
+                val directSettled = !bodyStreaming && prepared != null && homeRecovery == null
+                val contentState = if (directSettled) null else rememberChatMarkdownContent(content, latexEnabled, bodyStreaming, part, prepared)
+                val artifact = if (directSettled) prepared else contentState?.committed?.value
+                val committedMatches = if (directSettled) true else contentState?.committed?.request?.input?.text.let { committedText ->
                     committedText === content || committedText == content
                 }
+                val failure = contentState?.failure
                 ReportExpansionReady(
                     identity = if (homeRecovery != null) content else (LocalContentDocumentKey.current ?: part ?: "markdown"),
-                    ready = (artifact != null && (homeRecovery == null || committedMatches)) || contentState.failure != null,
+                    ready = (artifact != null && (homeRecovery == null || committedMatches)) || failure != null,
                 )
                 if (artifact == null) {
                     Text(
                         text = androidx.compose.ui.res.stringResource(
-                            if (contentState.failure == null) com.mine.mio.core.contentui.R.string.content_loading
+                            if (failure == null) com.mine.mio.core.contentui.R.string.content_loading
                             else com.mine.mio.core.contentui.R.string.content_failed,
                         ),
                         color = color,
@@ -89,15 +92,19 @@ fun MarkdownText(
                     )
                     return@ProvideTextStyle
                 }
-                val columnModifier = modifier
-                    .reportRecoveryContent(contentState.committed)
-                    .let { base ->
-                        if (homeRecovery != null) {
-                            base.homeProcessReceipt(sourceReady = committedMatches || contentState.failure != null)
-                        } else {
-                            base
+                val columnModifier = if (directSettled) {
+                    modifier
+                } else {
+                    modifier
+                        .reportRecoveryContent(contentState?.committed)
+                        .let { base ->
+                            if (homeRecovery != null) {
+                                base.homeProcessReceipt(sourceReady = committedMatches || failure != null)
+                            } else {
+                                base
+                            }
                         }
-                    }
+                }
                 Column(
                     modifier = columnModifier,
                     verticalArrangement = Arrangement.spacedBy(MarkdownBlockGap),
@@ -106,7 +113,8 @@ fun MarkdownText(
                     val viewport = LocalContentViewport.current
                     val selecting = isInlineSelectionActive()
                     val onAboveViewportAdjust = LocalAboveViewportScrollAdjust.current
-                    if (blocks.size >= VirtualizeMinBlocks && viewport != null && !selecting) {
+                    val shouldVirt = blocks.size >= VirtualizeMinBlocks && viewport != null && !selecting
+                    if (shouldVirt) {
                         VirtualizedMarkdownColumn(
                             blocks = blocks,
                             visibleCount = blocks.size,

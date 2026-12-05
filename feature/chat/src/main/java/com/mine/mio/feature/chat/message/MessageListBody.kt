@@ -77,7 +77,7 @@ internal fun MessageListBody(
     }
     val cacheEnabled = placed.value
     val cacheWindow = remember(cacheEnabled) {
-        LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.2f, isNonScrollCachingEnabled = cacheEnabled)
+        LazyLayoutCacheWindow(aheadFraction = 2.0f, behindFraction = 2.0f, isNonScrollCachingEnabled = cacheEnabled)
     }
     val latexEnvironment = rememberLatexEnvironment()
     val contentViewport = remember { com.mine.mio.core.contentui.render.ContentViewport() }

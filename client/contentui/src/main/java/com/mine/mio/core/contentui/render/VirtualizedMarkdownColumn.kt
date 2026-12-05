@@ -2,7 +2,7 @@ package com.mine.mio.core.contentui.render
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -48,6 +48,8 @@ private class VirtualizedBlockRegistry {
     var lastWindow: IntRange = IntRange.EMPTY
     var lastBlocks: List<StableMarkdownBlock> = emptyList()
     var lastCount: Int = 0
+    var originY: Float = Float.NaN
+    var lastOverscanPx: Float = MinOverscanPx
     var cacheEntry: VirtualizedBlockHeightCache.Entry? = null
     val fenwick = FenwickHeightIndex()
     val measured = HashMap<String, MeasuredBlockHeight>()
@@ -277,15 +279,32 @@ fun VirtualizedMarkdownColumn(
     }
 
     val registry = remember { VirtualizedBlockRegistry() }
-    val originY = remember { mutableFloatStateOf(Float.NaN) }
+    val windowRevision = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val coroutineScope = rememberCoroutineScope()
     val cacheableContent = LocalCacheableContent.current && !LocalBodyStreaming.current
 
     SubcomposeLayout(
         modifier = modifier.onGloballyPositioned { coords ->
-            originY.floatValue = coords.positionInWindow().y
+            val oy = coords.positionInWindow().y
+            if (oy == registry.originY) return@onGloballyPositioned
+            registry.originY = oy
+            val fw = registry.fenwick
+            if (fw.size > 0) {
+                val win = viewport.boundsInWindow()
+                val vpH = win?.height?.takeIf { it > 0f } ?: DefaultFallbackViewportPx
+                val lt = if (win == null) 0f else win.top - oy
+                val lb = if (win == null) vpH else win.bottom - oy
+                val nextWin = computeVirtualizedBlockWindow(fw, lt, lb, registry.lastOverscanPx, registry.lastWindow)
+                // 仅当可见+过扫滞回窗口真正切换时才推进版本号触发 SubcomposeLayout 重测，
+                // 稳态滚动期间（20~40 帧滞回带内）做到零重测、零子组合、零重绘失效。
+                if (nextWin != registry.lastWindow) {
+                    windowRevision.intValue++
+                }
+            }
         },
     ) { constraints ->
+        // 订阅窗口切换版本号（而非逐像素 originY），窗口未变时滚动不触发无效 measure。
+        windowRevision.intValue
         val gapPx = gap.roundToPx()
         val widthPx = constraints.maxWidth.takeIf { it != Constraints.Infinity && it > 0 } ?: constraints.minWidth
         val widthChanged = widthPx > 0 && registry.lastWidthPx != widthPx
@@ -347,7 +366,7 @@ fun VirtualizedMarkdownColumn(
         }
 
         val window = viewport.boundsInWindow()
-        val oy = originY.floatValue
+        val oy = registry.originY
         val vpHeight = window?.height?.takeIf { it > 0f } ?: DefaultFallbackViewportPx
         // 首帧尚未拿到 onGloballyPositioned 真实坐标（oy = NaN，含预取帧与刚入屏帧）时，
         // 按外层滚动方向直接命中将要露出的那一端：向上滑回历史 → 命中消息尾端；向下滑 → 命中顶端，
@@ -369,6 +388,7 @@ fun VirtualizedMarkdownColumn(
         } else {
             (vpHeight * OverscanViewportRatio).coerceIn(MinOverscanPx, MaxOverscanPx)
         }
+        registry.lastOverscanPx = effectiveOverscan
 
         val activeRange = computeVirtualizedBlockWindow(
             index = fenwick,

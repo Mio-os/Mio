@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -11,19 +12,30 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.isSpecified
 import com.mine.mio.core.contentui.selection.inlineSelectionText
+import com.mine.mio.core.contentui.selection.isInlineSelectionActive
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
 import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 private class TextLayoutSlot { var value = StableTextLayout.empty }
 
@@ -50,6 +62,11 @@ internal fun StableText(
     val segmented = remember { BooleanRef(!cacheable || text.length > StableTextLayout.Lookahead) }
     if (!segmented.value && (!cacheable || text.length > StableTextLayout.Lookahead)) {
         segmented.value = true
+    }
+    // 已定稿短块绝不会再增长跨过 2048 阈值，免去多余外层 Box 节点，把每条长气泡的 LayoutNode 数量直接减半。
+    if (!segmented.value && cacheable) {
+        ShortTextContent(text, style, modifier, textAlign, overflow, inlineContent, fonts, cacheable)
+        return
     }
     // 保持外层 modifier（含 animateContentSize / 坐标回执）跨轻重切换不卸载，避免超过 2048 字切换时弹簧复位跳高。
     Box(modifier) {
@@ -136,8 +153,53 @@ private fun ShortTextContent(
     cacheable: Boolean,
 ) {
     val styled = remember(text, fonts, cacheable) { fonts.applyTo(text, cacheable) }
-    val selection = inlineSelectionText(styled)
     val observer = LocalTextWorkObserver.current
+    val selecting = isInlineSelectionActive()
+    val viewport = LocalContentViewport.current
+    val canCanvasFastPath = cacheable &&
+        !selecting &&
+        viewport != null &&
+        observer == null &&
+        inlineContent.isEmpty() &&
+        overflow == TextOverflow.Visible &&
+        styled.isNotEmpty() &&
+        styled.getLinkAnnotations(0, styled.length).isEmpty()
+    if (canCanvasFastPath) {
+        val resolvedColor = style.color.takeOrElse { LocalContentColor.current }
+        val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
+        val fontResolver = LocalFontFamilyResolver.current
+        val holder = remember { CachedParagraphHolder() }
+        Layout(
+            modifier = modifier
+                .semantics { this.text = styled }
+                .drawBehind {
+                    holder.layout?.let { drawText(textLayoutResult = it, color = resolvedColor) }
+                },
+        ) { _, constraints ->
+            val measured = ParagraphLayoutCache.getOrMeasure(
+                text = styled,
+                style = style,
+                textAlign = align,
+                constraints = constraints,
+                density = density,
+                layoutDirection = layoutDirection,
+                fontFamilyResolver = fontResolver,
+            )
+            holder.layout = measured
+            val w = measured.size.width.coerceIn(constraints.minWidth, constraints.maxWidth)
+            val h = measured.size.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+            val firstBase = measured.firstBaseline.roundToInt()
+            val lastBase = measured.lastBaseline.roundToInt()
+            layout(
+                width = w,
+                height = h,
+                alignmentLines = mapOf(FirstBaseline to firstBase, LastBaseline to lastBase),
+            ) {}
+        }
+        return
+    }
+    val selection = inlineSelectionText(styled)
     val trace = if (observer == null) Modifier else Modifier.drawWithContent {
         observer.recorded(0)
         drawContent()
@@ -154,6 +216,10 @@ private fun ShortTextContent(
             observer?.measured(0)
         },
     )
+}
+
+private class CachedParagraphHolder {
+    var layout: TextLayoutResult? = null
 }
 
 internal interface TextWorkObserver {

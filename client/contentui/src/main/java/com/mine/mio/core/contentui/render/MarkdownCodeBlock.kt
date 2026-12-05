@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,12 +34,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +59,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.contentui.selection.inlineSelectionText
+import com.mine.mio.core.contentui.selection.isInlineSelectionActive
 import com.mine.mio.core.contentui.R
 import dev.chrisbanes.haze.HazeState
 
@@ -192,20 +201,61 @@ private fun CodeBody(source: MarkdownCodeSource) {
                     color = primaryColor,
                 )
             } else if (!streaming) {
-                val settledText = remember(source.previewLines, colors) {
-                    buildLineAnnotatedString(source.previewLines, 0, source.previewLines.lineCount, colors)
-                }
-                val selection = inlineSelectionText(settledText)
-                Text(
-                    text = selection?.text ?: settledText,
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = CodeFontSize,
-                    lineHeight = CodeLineHeight,
-                    softWrap = false,
-                    color = primaryColor,
-                    modifier = selection?.modifier ?: Modifier,
-                    onTextLayout = selection?.onTextLayout ?: {},
+                val selecting = isInlineSelectionActive()
+                val viewport = LocalContentViewport.current
+                val density = LocalDensity.current
+                val fontResolver = LocalFontFamilyResolver.current
+                val layoutDirection = LocalLayoutDirection.current
+                val layoutKey = CodeBlockLayoutKey(
+                    language = source.language,
+                    preview = source.preview,
+                    colors = colors,
+                    primaryColor = primaryColor,
+                    density = density.density,
+                    fontScale = density.fontScale,
+                    layoutDirection = layoutDirection,
+                    fontFamilyResolver = fontResolver,
                 )
+                if (!selecting && viewport != null) {
+                    val cached = remember(layoutKey, source.previewLines) {
+                        CodeBlockLayoutCache.getOrMeasure(
+                            key = layoutKey,
+                            lines = source.previewLines,
+                            fontSize = CodeFontSize,
+                            lineHeight = CodeLineHeight,
+                            density = density,
+                        )
+                    }
+                    val widthDp = with(density) { cached.layout.size.width.toDp() }
+                    val heightDp = with(density) { cached.layout.size.height.toDp() }
+                    Spacer(
+                        modifier = Modifier
+                            .size(widthDp, heightDp)
+                            .semantics { this.text = cached.text }
+                            .drawBehind {
+                                drawText(
+                                    textLayoutResult = cached.layout,
+                                    color = primaryColor,
+                                )
+                            },
+                    )
+                } else {
+                    val settledText = remember(layoutKey, source.previewLines) {
+                        CodeBlockLayoutCache.get(layoutKey)?.text
+                            ?: buildLineAnnotatedString(source.previewLines, 0, source.previewLines.lineCount, colors)
+                    }
+                    val selection = inlineSelectionText(settledText)
+                    Text(
+                        text = selection?.text ?: settledText,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = CodeFontSize,
+                        lineHeight = CodeLineHeight,
+                        softWrap = false,
+                        color = primaryColor,
+                        modifier = selection?.modifier ?: Modifier,
+                        onTextLayout = selection?.onTextLayout ?: {},
+                    )
+                }
             } else {
                 val groups = rememberHighlightedLineGroups(source.previewLines, colors)
                 Column {
