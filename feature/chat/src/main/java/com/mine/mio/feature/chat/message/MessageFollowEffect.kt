@@ -54,7 +54,7 @@ internal fun MessageFollowEffect(
             val status = follow.status
             // 滑动或按住期间（且非 Home 待裁决 / 非探针取证）不订阅 list.layoutInfo，
             // 消除 120Hz 静态滑动期间每帧无意义唤醒与 FollowFrame 分配；停稳瞬间立刻恢复一次完整检查。
-            if (!ProbeGate.ON && foreground && !newer && !pendingRows && !recoveringHome &&
+            if (!ProbeGate.scrollTraceOn && foreground && !newer && !pendingRows && !recoveringHome &&
                 status != FollowStatus.RestoringHome && (touching || userScrolling || scrolling)
             ) {
                 if (scrolling) FollowTick.ActiveScroll else FollowTick.ActiveTouch
@@ -97,7 +97,7 @@ internal fun MessageFollowEffect(
             if (follow.resolveReturn(overhang)) return@collect
             if (wasScrolling && !frame.scrolling) RichPerfProbe.flush("滚动停")
             wasScrolling = frame.scrolling
-            if (ProbeGate.ON) ChatScrollProbe.pass(probeSlot, list.firstVisibleItemIndex,
+            if (ProbeGate.scrollTraceOn) ChatScrollProbe.pass(probeSlot, list.firstVisibleItemIndex,
                 list.firstVisibleItemScrollOffset, layout.visibleItemsInfo.firstOrNull()?.offset ?: 0,
                 overhang, frame.touching, frame.scrolling, follow.isFollowing,
                 layout.visibleItemsInfo.size, layout.visibleItemsInfo.sumOf { it.size },

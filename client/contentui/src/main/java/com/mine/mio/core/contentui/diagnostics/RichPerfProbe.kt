@@ -23,7 +23,7 @@ object RichPerfProbe {
 
     // 记一个常量标签的耗时段（入参纳秒；标签勿拼明细）
     fun recordCostNs(label: String, nanos: Long) {
-        if (!ProbeGate.ON) return
+        if (!ProbeGate.uiPerfOn) return
         synchronized(lock) {
             if (count >= CAP) {
                 dropped++
@@ -39,7 +39,7 @@ object RichPerfProbe {
 
     // 量一段同步耗时（如位图解码）并记录；返回原值，调用点零改动。闸 = 全局 ProbeGate（关 = 直跑不计时）
     fun <T> cost(label: String, detail: String, block: () -> T): T {
-        if (!ProbeGate.ON) return block()
+        if (!ProbeGate.uiPerfOn) return block()
         val start = System.nanoTime()
         val result = block()
         val used = System.nanoTime() - start

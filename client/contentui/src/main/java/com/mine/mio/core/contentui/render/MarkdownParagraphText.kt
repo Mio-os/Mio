@@ -143,7 +143,7 @@ internal fun buildRenderedParagraph(
     latexMeasurer: LatexInlineMeasurer,
     contentColor: Color,
 ): RenderedParagraph {
-    val probeOn = com.mine.mio.core.model.log.ProbeGate.ON
+    val probeOn = com.mine.mio.core.model.log.ProbeGate.uiPerfOn
     val buildStart = if (probeOn) System.nanoTime() else 0L
     (nodes.singleOrNull() as? InlineNode.Text)?.let {
         if (probeOn) BodyBuildProbe.record(System.nanoTime() - buildStart, 1, 0, 0)

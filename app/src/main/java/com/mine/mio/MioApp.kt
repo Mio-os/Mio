@@ -26,8 +26,8 @@ import com.mine.mio.core.domain.repository.ClientActivityRepository
 import com.mine.mio.core.domain.repository.DaylightRepository
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.RestorePhase
+import com.mine.mio.core.designsystem.diagnostics.UiProbeController
 import com.mine.mio.core.model.log.MineLog
-import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.repository.di.repositoryModule
 import com.mine.mio.di.appModule
 import com.mine.mio.di.backendRouterModule
@@ -102,23 +102,24 @@ class MioApp : Application() {
         }
         // 日志汇点最先装配（须在 startKoin 之前），未装配时日志静默丢弃
         MineLog.install { level, tag, message, error ->
-            when (level) {
-                MineLog.Level.W ->
-                    if (error == null) Log.w(tag, message) else Log.w(tag, message, error)
-                MineLog.Level.E ->
-                    if (error == null) Log.e(tag, message) else Log.e(tag, message, error)
+            val toLogcat = UiProbeController.shouldEmitToLogcat(tag, message)
+            if (toLogcat) {
+                when (level) {
+                    MineLog.Level.W ->
+                        if (error == null) Log.w(tag, message) else Log.w(tag, message, error)
+                    MineLog.Level.E ->
+                        if (error == null) Log.e(tag, message) else Log.e(tag, message, error)
+                }
             }
-            sinkToFile(level, tag, message, error)
+            if (UiProbeController.isProbeTag(tag)) {
+                UiProbeController.append(level, tag, message, error)
+            }
+            if (toLogcat) {
+                sinkToFile(level, tag, message, error)
+            }
         }
-        // 取证探针发射闸：关闸时按标签静默取证探针全家（机械层由各探针内部判 ProbeGate.ON 自闸）
-        if (!ProbeGate.ON) {
-            listOf(
-                "RichRepro",  // 富内容卡 + 换版闪 + 点火 + 键换代 + B 系列 + Tailwind 标定……
-                "GeoProbe",   // 逐帧几何（含键盘窗）
-                "RichPerf",   // 正文构建/富内容测量（BodyBuildProbe 汇总行）
-                "ChatScroll", // 滚动链路取证（列表手势/脱离/回归 + Pin 指令 + 预览尾钉，随闸静默）
-            ).forEach(MineLog::silence)
-        }
+        // 运行期探针总控装配（默认全关零开销；设置→偏好→调试可即时翻转，高频明细落旁路文件）
+        UiProbeController.install(cacheDir)
         val runtimeMode = LocalNodeServerConfigStore.readModeFast(this)
         // 数据恢复对账：独立 Server 模式下归 :mio_server 进程独占对账，单进程模式在主进程开库前对账
         if (runtimeMode.isEmbedded) {

@@ -71,7 +71,7 @@ internal fun LazyListScope.messageItems(
         val index = row.index
         val message = messages[index]
         // 取证（随全局 ProbeGate）：条目首次进屏组合时刻（冷组合成本归属判据）
-        if (ProbeGate.ON) remember(row.key(messages)) {
+        if (ProbeGate.scrollTraceOn) remember(row.key(messages)) {
             ChatScrollProbe.ev("item首组合") { "idx=$index id=${message.id.takeLast(6)}" }
             true
         }

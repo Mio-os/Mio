@@ -112,7 +112,7 @@ internal fun rememberPreparedChatContent(
             firstPreparedRange(settled, saved).takeIf { !it.isEmpty() && (cold || it.count() < settled.size) }
         } else null
         if (firstRange != null) {
-            val started = if (ProbeGate.ON) android.os.SystemClock.elapsedRealtime() else 0L
+            val started = if (ProbeGate.scrollTraceOn) android.os.SystemClock.elapsedRealtime() else 0L
             prepare(firstRange.reversed())
             val pendingNewer = settled.lastIndex - firstRange.last
             val initialMessages = settled.subList(firstRange.first, firstRange.last + 1)

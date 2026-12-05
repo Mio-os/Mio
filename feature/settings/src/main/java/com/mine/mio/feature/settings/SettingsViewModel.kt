@@ -1,7 +1,11 @@
 package com.mine.mio.feature.settings
 
+import android.content.Context
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.designsystem.diagnostics.UiProbeController
+import com.mine.mio.core.designsystem.diagnostics.UiProbeState
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.CustomFontGroup
@@ -213,8 +217,30 @@ class SettingsViewModel(
         viewModelScope.launch { settingsRepository.setTokenStats(enabled) }
     }
 
+    val uiProbeState: StateFlow<UiProbeState> = UiProbeController.state
+
     fun onHttpBodyToggle(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setHttpBody(enabled) }
+    }
+
+    fun onUiPerfProbeToggle(enabled: Boolean) {
+        UiProbeController.setUiPerf(enabled)
+    }
+
+    fun onScrollTraceProbeToggle(enabled: Boolean) {
+        UiProbeController.setScrollTrace(enabled)
+    }
+
+    fun onAgentDebugProbeToggle(enabled: Boolean) {
+        UiProbeController.setAgentDebug(enabled)
+    }
+
+    fun onExportUiProbeLogs(context: Context, uri: Uri, onResult: (Boolean) -> Unit) {
+        UiProbeController.exportTo(context, uri, onResult)
+    }
+
+    fun onClearUiProbeLogs() {
+        UiProbeController.clear()
     }
 
     fun onDeleteCustomTheme(theme: CustomTheme) {

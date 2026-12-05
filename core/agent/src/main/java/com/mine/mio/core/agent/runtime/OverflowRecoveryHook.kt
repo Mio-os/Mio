@@ -29,7 +29,7 @@ internal class OverflowRecoveryHook(
             return RequestErrorDecision.Propagate
         }
         triggered = true
-        if (ProbeGate.ON) MineLog.w("Mio", "[工具循环预算] step=${context.step} 上下文超限 → 清旧+压缩后重试一次")
+        if (ProbeGate.agentDebugOn) MineLog.w("Mio", "[工具循环预算] step=${context.step} 上下文超限 → 清旧+压缩后重试一次")
         val cur = resolveTurn()
         val tailStart = (context.messages.size - context.keepTailMessages).coerceAtLeast(0)
         val recovered = compactor.recoverFromOverflow(

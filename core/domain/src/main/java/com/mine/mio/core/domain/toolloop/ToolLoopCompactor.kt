@@ -99,7 +99,7 @@ class ToolLoopCompactor(
                 onCompactError = onCompactError,
             )?.let { shrunk = it.toMutableList() }
         }
-        if (ProbeGate.ON) {
+        if (ProbeGate.agentDebugOn) {
             MineLog.w("Mio", "[工具循环预算] round=$round window=$windowTokens line=$line estimate=$estimate after=$after action=$action")
         }
         return shrunk

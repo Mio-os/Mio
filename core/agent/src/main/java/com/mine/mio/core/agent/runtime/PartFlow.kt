@@ -89,7 +89,7 @@ suspend fun runToolRound(
         parallelTools = parallelTools,
     ) { (call, result, elapsed) ->
         stats.onToolRun(elapsed)
-        if (ProbeGate.ON) {
+        if (ProbeGate.agentDebugOn) {
             MineLog.w("Mio", "[工具执行] round=$round name=${call.name} args=${call.arguments} result.len=${result.text.length} isError=${result.isError}")
         }
         val donePart = ChatMessagePart.Tool(

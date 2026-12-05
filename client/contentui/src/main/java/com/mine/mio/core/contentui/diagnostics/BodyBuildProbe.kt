@@ -21,7 +21,7 @@ internal object BodyBuildProbe {
 
     // 记一次正文构建；入参为纳秒（调用点不得提前截断精度）。
     fun record(nanos: Long, nodes: Int, spans: Int, inlineFormulas: Int) {
-        if (!ProbeGate.ON) return
+        if (!ProbeGate.uiPerfOn) return
         synchronized(lock) {
             count++
             totalNs += nanos
@@ -59,7 +59,7 @@ internal object BodyBuildProbe {
 
 // 大段 Text 测量计时：透传 layout 节点（行为零变），量 measure 全时长记入 RichPerfProbe；仅大段挂载。
 internal fun Modifier.traceLargeTextMeasure(): Modifier =
-    if (ProbeGate.ON) then( // 全局闸关 = 不挂测量节点（零开销零噪声）
+    if (ProbeGate.uiPerfOn) then( // 全局闸关 = 不挂测量节点（零开销零噪声）
         Modifier.layout { measurable, constraints ->
             val start = System.nanoTime()
             val placeable = measurable.measure(constraints)

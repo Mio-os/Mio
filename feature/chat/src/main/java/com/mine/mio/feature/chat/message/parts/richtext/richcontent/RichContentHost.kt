@@ -139,7 +139,7 @@ internal class RichContentHost(
         scope.launch {
             delay(400)
             val repair = evalWebViewJs(view, REPAIR_VH_JS)
-            if (ProbeGate.ON) {
+            if (ProbeGate.uiPerfOn) {
                 MineLog.w(TAG, "B修复: $repair")
                 delay(1_100)
                 val js = "JSON.stringify({iw:innerWidth,ih:innerHeight,sx:scrollX,sy:scrollY," +

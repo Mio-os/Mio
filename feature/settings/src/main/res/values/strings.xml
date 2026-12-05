@@ -41,6 +41,8 @@
     <string name="settings_sub_chat_behavior">聊天行为</string>
     <string name="settings_sub_startup">启动</string>
     <string name="settings_sub_network">网络</string>
+    <string name="settings_sub_ui_debug">界面与运行探针（重启自动关闭）</string>
+    <string name="settings_sub_probe_file">探针旁路日志</string>
 
     <!-- 视觉组 item -->
     <string name="settings_item_font_family">字体家族</string>
@@ -89,6 +91,16 @@
 
     <!-- 功能组 item -->
     <string name="settings_item_http_body">记录 HTTP 响应体</string>
+    <string name="settings_item_ui_perf_probe">界面性能探针</string>
+    <string name="settings_item_scroll_trace_probe">滚动逐帧追踪</string>
+    <string name="settings_item_agent_debug_probe">后台代理调试日志</string>
+    <string name="settings_item_probe_export">导出调试日志</string>
+    <string name="settings_item_probe_clear">清理调试日志</string>
+    <string name="settings_debug_probe_file_empty">暂无</string>
+    <string name="settings_debug_probe_file_status">已记录 %1$d 行 · %2$s</string>
+    <string name="settings_debug_probe_export_success">已导出调试日志</string>
+    <string name="settings_debug_probe_export_failed">导出失败</string>
+    <string name="settings_debug_probe_cleared">已清理调试日志</string>
 
     <!-- 字体粗细档位（中文常用叫法，顺序对应 FontSettings.FONT_WEIGHTS） -->
     <string name="font_weight_thin">极细</string>
@@ -364,6 +376,9 @@
     <string name="settings_item_datetime_desc">显示消息发送的日期和时间</string>
     <string name="settings_item_token_stats_desc">显示消息的 Token 用量统计</string>
     <string name="settings_item_http_body_desc">抓包页记录响应体（含流式每个 chunk），二进制响应不采集</string>
+    <string name="settings_item_ui_perf_probe_desc">采集渲染耗时与硬件帧率统计（摘要进 Logcat，明细入旁路文件）</string>
+    <string name="settings_item_scroll_trace_probe_desc">记录聊天列表逐帧坐标、卡帧与缓存命中（高频明细仅入旁路文件）</string>
+    <string name="settings_item_agent_debug_probe_desc">记录换模、重试、工具执行与上下文压缩日志</string>
 
     <!-- 材质编辑器（P5） -->
     <string name="settings_media_title">媒体中转</string>
