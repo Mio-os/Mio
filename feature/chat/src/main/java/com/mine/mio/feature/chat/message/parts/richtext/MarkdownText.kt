@@ -71,11 +71,12 @@ fun MarkdownText(
                 val part = LocalReadPart.current
                 val prepared = preparedArtifact
                 val homeRecovery = LocalHomeProcessRecovery.current
-                // 定稿历史消息已随显式 preparedArtifact 就绪时直通渲染，彻底跳过 ContentSession / CoroutineScope / StateFlow / 缓存加锁回写。
-                val directSettled = !bodyStreaming && prepared != null && homeRecovery == null
-                val contentState = if (directSettled) null else rememberChatMarkdownContent(content, latexEnabled, bodyStreaming, part, prepared)
-                val artifact = if (directSettled) prepared else contentState?.committed?.value
-                val committedMatches = if (directSettled) true else contentState?.committed?.request?.input?.text.let { committedText ->
+                // 上游纯 Kotlin ChatPresentationPipeline 已编出 MarkdownArtifact（定稿历史 + 在飞正文同源）时直通渲染，
+                // 彻底跳过组件内 ContentSession / CoroutineScope / StateFlow / 缓存加锁回写。
+                val directPrepared = prepared != null && homeRecovery == null
+                val contentState = if (directPrepared) null else rememberChatMarkdownContent(content, latexEnabled, bodyStreaming, part, prepared)
+                val artifact = if (directPrepared) prepared else contentState?.committed?.value
+                val committedMatches = if (directPrepared) true else contentState?.committed?.request?.input?.text.let { committedText ->
                     committedText === content || committedText == content
                 }
                 val failure = contentState?.failure
@@ -94,7 +95,7 @@ fun MarkdownText(
                     )
                     return@ProvideTextStyle
                 }
-                val columnModifier = if (directSettled) {
+                val columnModifier = if (directPrepared) {
                     modifier
                 } else {
                     modifier

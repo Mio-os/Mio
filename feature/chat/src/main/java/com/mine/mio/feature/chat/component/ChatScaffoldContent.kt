@@ -106,11 +106,11 @@ internal fun ChatScaffoldContent(
     homeWindow: HomeChatWindow? = null,
     returning: HomeChatWindow.Window? = null,
     scaffoldCaches: ChatScaffoldCaches = remember { ChatScaffoldCaches() },
+    presentationPipeline: ChatPresentationPipeline? = null,
 ) {
     // 转场快照：由进程级 ChatGenerationHost 寄存，跨 Nav3 压栈与视图切换保活，节点切换时自动清场
     var view by rememberSaveable(configOwner) { mutableStateOf(SessionView.Chat) }
     val contentCache = scaffoldCaches.contentCache
-    val preparedCache = scaffoldCaches.preparedCache
     val historyCache = scaffoldCaches.historyCache
 
     // 切离对话视图时收起键盘，避免输入法压在轨迹/统计列表上
@@ -181,7 +181,7 @@ internal fun ChatScaffoldContent(
                     ) { targetView ->
                         if (targetView == SessionView.Chat) ChatSessionSwitcher(
                             homeWindow = homeWindow, returning = returning,
-                            uiState = uiState, contentCache = contentCache, preparedCache = preparedCache,
+                            uiState = uiState, contentCache = contentCache, pipeline = presentationPipeline,
                             displayConfig = displayConfig,
                             skin = skin, skinReady = skinReady, macroEvaluator = macroEvaluator, savedScroll = savedScroll,
                             onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,

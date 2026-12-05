@@ -20,8 +20,12 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.RegexPlacement
 import com.mine.mio.core.model.RegexScript
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.feature.chat.component.CachedContent
-import com.mine.mio.feature.chat.component.rememberPreparedChatContent
+import com.mine.mio.feature.chat.component.ChatPresentationPipeline
+import com.mine.mio.feature.chat.component.PresentationRequest
 import com.mine.mio.feature.chat.message.DisplayRegexPartCache
 import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
@@ -136,20 +140,23 @@ class StreamingMarkdownCompositionTest {
         }
         val inputs = MarkdownDisplayInputs(latex = false, skin = skin, macro = null, markdown = true)
         compose.setContent {
+            val scope = rememberCoroutineScope()
+            val pipeline = remember(cache, scope) { ChatPresentationPipeline(scope = scope, cache = cache) }
+            val pages by pipeline.pages.collectAsStateWithLifecycle()
             val source = CachedContent(messages, emptyMap(), liveReplyId = messages.last().id)
-            val page = rememberPreparedChatContent(
-                cache = cache,
-                session = session,
-                content = source,
-                inputs = inputs,
-                saved = null,
-                generating = true,
-                cold = false,
-                loading = false,
-                active = true,
-                hasOlder = false,
-                newerCount = 0,
-            )
+            val page = pipeline.submit(
+                PresentationRequest(
+                    sessionId = session,
+                    content = source,
+                    inputs = inputs,
+                    saved = null,
+                    generating = true,
+                    cold = false,
+                    loading = false,
+                    hasOlder = false,
+                    newerCount = 0,
+                ),
+            ) ?: pages[session]
             if (page != null) {
                 MessageList(
                     messages = page.messages,
@@ -201,10 +208,24 @@ class StreamingMarkdownCompositionTest {
         val inputs = MarkdownDisplayInputs(false, null, null)
         var preparedArtifact: MarkdownArtifact? = null
         compose.setContent {
+            val scope = rememberCoroutineScope()
+            val pipeline = remember(cache, scope) { ChatPresentationPipeline(scope = scope, cache = cache) }
+            val pages by pipeline.pages.collectAsStateWithLifecycle()
             val message = ChatMessage("reply", ChatRole.Assistant, listOf(ChatMessagePart.Text(content)), createdAt = 1L)
             val source = CachedContent(listOf(message), emptyMap(), message.id.takeIf { streaming })
-            val page = rememberPreparedChatContent(cache, session, source, inputs, saved = null,
-                generating = streaming, cold = false, loading = false, active = true, hasOlder = false, newerCount = 0)
+            val page = pipeline.submit(
+                PresentationRequest(
+                    sessionId = session,
+                    content = source,
+                    inputs = inputs,
+                    saved = null,
+                    generating = streaming,
+                    cold = false,
+                    loading = false,
+                    hasOlder = false,
+                    newerCount = 0,
+                ),
+            ) ?: pages[session]
             if (page != null) {
                 SideEffect { preparedArtifact = page.bodies[message.id]?.artifacts?.get(0) }
                 MessageList(

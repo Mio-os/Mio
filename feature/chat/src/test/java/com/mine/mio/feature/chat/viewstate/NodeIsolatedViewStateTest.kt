@@ -80,11 +80,12 @@ class NodeIsolatedViewStateTest {
     }
 
     @Test
-    fun scaffoldCachesClearResetsAllThreeMaps() {
-        val caches = ChatScaffoldCaches(maxEntries = 4)
+    fun scaffoldCachesClearResetsMapsAndInvokesOnClear() {
+        var cleared = false
+        val caches = ChatScaffoldCaches(maxEntries = 4, onClear = { cleared = true })
         caches.clear()
         assertEquals(0, caches.contentCache.size)
-        assertEquals(0, caches.preparedCache.size)
         assertEquals(0, caches.historyCache.size)
+        assertEquals(true, cleared)
     }
 }

@@ -64,7 +64,9 @@ internal class ChatScopedHostFactory(private val koin: Koin) {
             skinSnapshots = koin.get<DisplaySkinSnapshotStore>(),
             finalMarkdown = koin.get(),
             providerRepo = lazy { koin.get<ProviderRepository>() },
-            commands = koin.get(), sendCommands = koin.get(), timelineUpdates = koin.get(), scopedSessionId = sessionId,
+            commands = koin.get(), sendCommands = koin.get(), timelineUpdates = koin.get(),
+            mediaRepo = koin.get(),
+            scopedSessionId = sessionId,
         )
     }
 

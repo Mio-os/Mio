@@ -100,6 +100,9 @@ class ChatViewModel internal constructor(
     // 跨导航压栈保活的主体转场热快照缓存（随节点切换自动清场）。
     internal val scaffoldCaches get() = host.scaffoldCaches
 
+    // 纯 Kotlin 内容加工管道（脱离 Compose 生命周期，切页/退桌面不断电，节点切换自动清场）。
+    internal val presentationPipeline get() = host.presentationPipeline
+
     // 生成通知器（进程级）：ChatScreen 只用它维护「页面在屏」——通知的收发判断全在通知器内，页面侧不写通知规则。
     internal val notifier: ChatGenerationNotifier get() = host.notifier
 
