@@ -68,13 +68,7 @@ class StreamThinkingExpandCollapseLayoutTest {
                 Box(Modifier.width(393.dp).height(600.dp)) {
                     MessageList(
                         messages = messages,
-                        generating = generating,
-                        awaitingFirstToken = false,
-                        versions = emptyMap(),
-                        onRegenerate = {},
-                        onSwipeVersion = { _, _ -> },
-                        onDelete = {},
-                        onEdit = { _, _ -> },
+                        generation = MessageGenerationState(generating = generating),
                         innerPadding = PaddingValues(bottom = 80.dp),
                         sessionId = "s1",
                         sentMessageId = "u1",
@@ -179,13 +173,7 @@ class StreamThinkingExpandCollapseLayoutTest {
                 Box(Modifier.width(393.dp).height(600.dp)) {
                     MessageList(
                         messages = messages,
-                        generating = generating,
-                        awaitingFirstToken = false,
-                        versions = emptyMap(),
-                        onRegenerate = {},
-                        onSwipeVersion = { _, _ -> },
-                        onDelete = {},
-                        onEdit = { _, _ -> },
+                        generation = MessageGenerationState(generating = generating),
                         innerPadding = PaddingValues(bottom = bottomInset),
                         sessionId = "s1",
                         sentMessageId = "u1",
@@ -264,13 +252,7 @@ class StreamThinkingExpandCollapseLayoutTest {
                     Box(Modifier.width(393.dp).height(600.dp)) {
                         MessageList(
                             messages = messages,
-                            generating = true,
-                            awaitingFirstToken = false,
-                            versions = emptyMap(),
-                            onRegenerate = {},
-                            onSwipeVersion = { _, _ -> },
-                            onDelete = {},
-                            onEdit = { _, _ -> },
+                            generation = MessageGenerationState(generating = true),
                             innerPadding = PaddingValues(bottom = 80.dp),
                             sessionId = "s1",
                             sentMessageId = "u1",
@@ -329,13 +311,7 @@ class StreamThinkingExpandCollapseLayoutTest {
                     Box(Modifier.width(393.dp).height(600.dp)) {
                         MessageList(
                             messages = messages,
-                            generating = sentId != null,
-                            awaitingFirstToken = false,
-                            versions = emptyMap(),
-                            onRegenerate = {},
-                            onSwipeVersion = { _, _ -> },
-                            onDelete = {},
-                            onEdit = { _, _ -> },
+                            generation = MessageGenerationState(generating = sentId != null),
                             innerPadding = PaddingValues(bottom = 80.dp),
                             sessionId = "s4",
                             sentMessageId = sentId,

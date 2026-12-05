@@ -154,11 +154,15 @@ class HomeProcessRecoveryLayoutTest {
                             LocalTailChange provides rememberTailChange("main", tail),
                             LocalMainTailId provides tail.id,
                         ) {
-                            MessageList(messages = messages, generating = true, versions = emptyMap(),
-                                onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
-                                innerPadding = PaddingValues(bottom = 80.dp), sessionId = "main", savedScroll = savedScroll,
+                            MessageList(
+                                messages = messages,
+                                generation = MessageGenerationState(generating = true),
+                                innerPadding = PaddingValues(bottom = 80.dp),
+                                sessionId = "main",
+                                savedScroll = savedScroll,
                                 restoreCold = returning != null,
-                                config = MessageDisplayConfig(markdownEnabled = markdown, latexEnabled = markdown, avatarSurge = false))
+                                config = MessageDisplayConfig(markdownEnabled = markdown, latexEnabled = markdown, avatarSurge = false),
+                            )
                         }
                     }
                 }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.lazy.LazyLayoutScrollScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -16,6 +17,52 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
+// 滚动环境唯一原子快照（取代原先散落 8 处的独立 mutableStateOf 布尔锁）。
+@Immutable
+internal data class ScrollEnvironment(
+    val foreground: Boolean = true,
+    val hasNewer: Boolean = false,
+    val rowsPending: Boolean = false,
+    val pendingTail: Boolean = false,
+    val recovery: HomeTextRecovery? = null,
+    val bottomPaddingPx: Float = 0f,
+    val autoScrollEnabled: Boolean = true,
+    val pinUserMessageEnabled: Boolean = false,
+)
+
+internal enum class ScrollBlockReason { Background, NewerPages, PendingRows, HomeRecovery }
+
+// 列表滚动唯一权威状态机（单一真源，彻底替代多处各自拼接 8 个布尔条件）。
+internal sealed interface ScrollPhase {
+    data class Blocked(val reason: ScrollBlockReason) : ScrollPhase
+    data object UserDragging : ScrollPhase
+    data object Transitioning : ScrollPhase
+    data object JumpingToBottom : ScrollPhase
+    data object Following : ScrollPhase
+    data object Reading : ScrollPhase
+}
+
+internal fun resolveScrollPhase(
+    env: ScrollEnvironment,
+    follow: FollowState,
+    touching: Boolean,
+    userScrolling: Boolean,
+    expanding: Boolean,
+    programmaticPinning: Boolean,
+    requestedBottom: Boolean,
+): ScrollPhase = when {
+    !env.foreground -> ScrollPhase.Blocked(ScrollBlockReason.Background)
+    env.hasNewer -> ScrollPhase.Blocked(ScrollBlockReason.NewerPages)
+    env.rowsPending -> ScrollPhase.Blocked(ScrollBlockReason.PendingRows)
+    follow.protectsHomeRead && (env.pendingTail || env.recovery?.ready != true) ->
+        ScrollPhase.Blocked(ScrollBlockReason.HomeRecovery)
+    touching || userScrolling -> ScrollPhase.UserDragging
+    expanding || programmaticPinning -> ScrollPhase.Transitioning
+    requestedBottom -> ScrollPhase.JumpingToBottom
+    env.autoScrollEnabled && follow.isFollowing -> ScrollPhase.Following
+    else -> ScrollPhase.Reading
+}
+
 // One owner for permission, explicit requests and scroll execution. Rendering reports geometry;
 // it never decides that a temporary gap means the reader has abandoned the tail.
 @Stable
@@ -26,14 +73,38 @@ internal class MessageScrollController(
     val topStage: TopStageAnchor = TopStageAnchor(),
     private val tailSpring: StickToBottomSpring = StickToBottomSpring(),
 ) {
-    var foreground by mutableStateOf(true)
-    var hasNewer by mutableStateOf(false)
-    var rowsPending by mutableStateOf(false)
-    var recovery by mutableStateOf<HomeTextRecovery?>(null)
-    var pendingTail by mutableStateOf(false)
-    var bottomPadding by mutableStateOf(0f)
-    var autoScrollEnabled by mutableStateOf(true)
-    var pinUserMessageEnabled by mutableStateOf(false)
+    var environment by mutableStateOf(ScrollEnvironment())
+        private set
+
+    fun syncEnvironment(next: ScrollEnvironment) {
+        if (environment != next) environment = next
+    }
+
+    var foreground: Boolean
+        get() = environment.foreground
+        set(value) { environment = environment.copy(foreground = value) }
+    var hasNewer: Boolean
+        get() = environment.hasNewer
+        set(value) { environment = environment.copy(hasNewer = value) }
+    var rowsPending: Boolean
+        get() = environment.rowsPending
+        set(value) { environment = environment.copy(rowsPending = value) }
+    var recovery: HomeTextRecovery?
+        get() = environment.recovery
+        set(value) { environment = environment.copy(recovery = value) }
+    var pendingTail: Boolean
+        get() = environment.pendingTail
+        set(value) { environment = environment.copy(pendingTail = value) }
+    var bottomPadding: Float
+        get() = environment.bottomPaddingPx
+        set(value) { environment = environment.copy(bottomPaddingPx = value) }
+    var autoScrollEnabled: Boolean
+        get() = environment.autoScrollEnabled
+        set(value) { environment = environment.copy(autoScrollEnabled = value) }
+    var pinUserMessageEnabled: Boolean
+        get() = environment.pinUserMessageEnabled
+        set(value) { environment = environment.copy(pinUserMessageEnabled = value) }
+
     var requestedBottom by mutableStateOf(false)
         private set
     val userScrolling: Boolean get() = input.userScrolling
@@ -42,17 +113,24 @@ internal class MessageScrollController(
     val expanding: Boolean get() = expansions.isNotEmpty() || collapses.isNotEmpty()
     val awaitingExpansion: Boolean get() = expansions.any { it.pendingContent }
 
-    private val environmentReady: Boolean
-        get() = foreground && !hasNewer && !rowsPending && !touch.touching && !userScrolling &&
-            !expanding && !recoveringHome
+    val recoveringHome: Boolean
+        get() = follow.protectsHomeRead && (environment.pendingTail || environment.recovery?.ready != true)
 
-    val canFollow: Boolean
-        get() = autoScrollEnabled && follow.isFollowing && environmentReady && !topStage.programmaticScrolling
+    val phase: ScrollPhase
+        get() = resolveScrollPhase(
+            env = environment,
+            follow = follow,
+            touching = touch.touching,
+            userScrolling = userScrolling,
+            expanding = expanding,
+            programmaticPinning = topStage.programmaticScrolling,
+            requestedBottom = requestedBottom,
+        )
+
+    val canFollow: Boolean get() = phase === ScrollPhase.Following
 
     val canMaintain: Boolean
-        get() = (canFollow || (requestedBottom && environmentReady && !topStage.programmaticScrolling))
-
-    val recoveringHome: Boolean get() = follow.protectsHomeRead && (pendingTail || recovery?.ready != true)
+        get() = phase === ScrollPhase.Following || phase === ScrollPhase.JumpingToBottom
 
     private fun clearTransitions() {
         expansions.clear()
