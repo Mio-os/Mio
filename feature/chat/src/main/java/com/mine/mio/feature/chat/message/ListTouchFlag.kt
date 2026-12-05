@@ -15,6 +15,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 internal class ListTouchFlag {
     var touching: Boolean by mutableStateOf(false)
         internal set
+    var dragged: Boolean = false
+        internal set
     var gestureSerial = 0
         internal set
 }
@@ -23,20 +25,27 @@ internal class ListTouchFlag {
 internal fun Modifier.trackListTouch(flag: ListTouchFlag): Modifier = pointerInput(flag) {
     try {
         awaitEachGesture {
-            awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
+            val down = awaitFirstDown(pass = PointerEventPass.Initial, requireUnconsumed = false)
+            val startPos = down.position
             flag.gestureSerial++
             flag.touching = true
+            flag.dragged = false
             ChatScrollProbe.ev("touch down")
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (!flag.dragged && event.changes.any { (it.position - startPos).getDistanceSquared() > 4f }) {
+                    flag.dragged = true
+                }
                 if (event.changes.none { it.pressed }) break
             }
             flag.touching = false
+            flag.dragged = false
             ChatScrollProbe.ev("touch up")
         }
     } finally {
         // 修饰符移除时若还有指针按着，不能让 touching 永久粘住
         flag.touching = false
+        flag.dragged = false
         ChatScrollProbe.ev("touch reset")
     }
 }

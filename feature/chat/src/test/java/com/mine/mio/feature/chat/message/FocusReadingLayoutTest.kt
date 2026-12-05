@@ -103,10 +103,10 @@ class FocusReadingLayoutTest {
             MaterialTheme {
                 LazyColumn(
                     state = list,
-                    userScrollEnabled = false, overscrollEffect = null,
+                    overscrollEffect = null,
                     contentPadding = PaddingValues(bottom = padding),
                     modifier = Modifier.width(360.dp).height(fixture.viewportHeight.dp)
-                        .nestedScroll(probe).then(rememberMessageScrollInputModifier(scroll.input)),
+                        .trackListTouch(touch).nestedScroll(probe).nestedScroll(scroll.userScrollConnection),
                 ) {
                     item("before") { Box(Modifier.fillMaxWidth().height(800.dp)) }
                     item("input") { ReadingInput(fixture, anchor, lines) }

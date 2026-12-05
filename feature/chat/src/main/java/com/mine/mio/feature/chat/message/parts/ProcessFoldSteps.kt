@@ -1,6 +1,5 @@
 package com.mine.mio.feature.chat.message.parts
 
-import com.mine.mio.core.contentui.component.ReportExpansionReady
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -183,7 +182,6 @@ private fun FoldToolRow(
         timeline = timeline,
         topSpacing = topSpacing,
         content = {
-            ReportExpansionReady(identity = part.arguments, ready = !isDiffTool(part.name) || diffResult != null)
             FoldToolDetail(part, diff, images, hazeState)
         },
     )

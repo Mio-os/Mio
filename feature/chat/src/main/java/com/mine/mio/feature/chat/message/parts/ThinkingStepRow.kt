@@ -73,10 +73,14 @@ internal fun ThinkingStepRow(
     topSpacing: Dp = 0.dp,
 ) {
     val hasContent = content != null
-    val expansion = rememberManualExpansion()
+    val anchor = com.mine.mio.feature.chat.message.LocalListAnchor.current
     // onClick 优先于展开/折叠：非空则整行点击触发外部动作，否则只有有内容才可点切换展开
     val clickTarget: (() -> Unit)? = onClick ?: if (hasContent) {
-        expansionClick(expansion, expanded, onExpandedChange)
+        {
+            val next = !expanded
+            if (next) anchor?.onManualExpand()
+            onExpandedChange(next)
+        }
     } else null
     val interactionSource = remember { MutableInteractionSource() }
     val lineColor = MaterialTheme.colorScheme.outlineVariant
@@ -134,7 +138,7 @@ internal fun ThinkingStepRow(
             ThinkingStepChevron(onClick = onClick, hasContent = hasContent, expanded = expanded)
         }
         // 内容显现/隐去交给 RevealBox（满尺寸测一次 + 裁剪揭示，两方向对称；不叠 fade）
-        RevealBox(visible = contentVisible && hasContent, releaseWhenClosed = releaseWhenClosed, expansion = expansion) {
+        RevealBox(visible = contentVisible && hasContent, releaseWhenClosed = releaseWhenClosed) {
             // 实测高挂 RevealBox 内侧：外侧读到的是插值后的裁剪高度，差额取样要的是内容满尺寸高
             val heightModifier = if (onContentHeight != null) {
                 Modifier.onGloballyPositioned { onContentHeight(it.size.height.toFloat()) }
@@ -149,11 +153,6 @@ internal fun ThinkingStepRow(
             )
         }
     }
-}
-
-private fun expansionClick(expansion: ManualExpansion, expanded: Boolean, onChange: (Boolean) -> Unit): () -> Unit = {
-    expansion.toggle(expanding = !expanded)
-    onChange(!expanded)
 }
 
 // 左图标槽：icon 非空居中安放，否则画小圆点。

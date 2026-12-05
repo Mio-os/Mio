@@ -107,9 +107,9 @@ internal fun MessageList(
     // 不复用 5 秒前的 SaveableState 旧偏移；切勿随 LocalNavForeground 在线切分支。
     val mountRestoreBottom = remember(sid) { restoreCold || (saved != null && saved.anchorId.isEmpty() && newerCount == 0) }
     val coldTail = mountRestoreBottom && newerCount == 0 && anchorDataIndex == null
-    val plannedRows = remember(messages.size) { List(messages.size) { MessageReadRow(it) } }
+    val rows = remember(messages.size) { List(messages.size) { MessageReadRow(it) } }
     val readIndex = anchorDataIndex
-    val initial = initialMessageListPosition(plannedRows.size, readIndex, readOffset, coldTail)
+    val initial = initialMessageListPosition(rows.size, readIndex, readOffset, coldTail)
     val listState = if (mountRestoreBottom) {
         remember(sid) { LazyListState(initial.index, initial.offset) }
     } else {
@@ -126,11 +126,6 @@ internal fun MessageList(
     }
     val touchFlag = remember { ListTouchFlag() }
     val scroll = remember(listState, followState) { MessageScrollController(listState, followState, touchFlag) }
-    val pageWindow = rememberPageRowWindow(
-        plannedRows, messages, listState, newerCount,
-        fastForward = (scroll.requestedBottom || scroll.topStage.programmaticScrolling || scroll.topStage.pinned) && newerCount == 0,
-    )
-    val rows = pageWindow.rows
     val ttsController = LocalTtsPlayback.current
     val ttsState = ttsController?.state?.collectAsStateWithLifecycle()?.value
 
@@ -151,8 +146,7 @@ internal fun MessageList(
     val listAnchor = remember(scroll) {
         ListAnchor(
             onRead = scroll::read,
-            onExpansionStart = scroll::beginExpansion,
-            onCollapseStart = scroll::beginCollapse,
+            onExpand = scroll::onManualExpand,
         )
     }
 
@@ -166,8 +160,8 @@ internal fun MessageList(
         sid = sid, savedScroll = savedScroll, probeSlot = probeSlot,
         bottomPaddingPx = bottomPaddingPx,
         sentMessageId = sentMessageId,
-        hasNewer = newerCount > 0, rowsPending = pageWindow.pending,
-        positions = positions, messages = messages, rows = rows, restoredPosition = saved,
+        hasNewer = newerCount > 0,
+        positions = positions, messages = messages, rows = rows,
         autoScroll = config.autoScroll,
         pinUserMessage = config.pinUserMessage,
         peekMaxPx = peekMaxPx,
@@ -208,13 +202,13 @@ internal fun MessageList(
         scroll = scroll,
         innerPadding = innerPadding, contentTopInset = contentTopInset,
         listAnchor = listAnchor, probeSlot = probeSlot, positions = positions,
-        rows = rows, coldTail = initialColdTail, pagePending = pageWindow.pending,
+        rows = rows, coldTail = initialColdTail,
         hasOlder = paging.hasOlder, hasNewer = newerCount > 0, loadingOlder = paging.loadingOlder,
         onLoadPage = paging.onLoadPage,
         onWarmPages = paging.onWarmPages,
         onJumpToBottom = {
             ChatScrollProbe.ev("fab onClick") {
-                "newer=$newerCount pend=${pageWindow.pending} req=${scroll.requestedBottom} phase=${scroll.phase} uScr=${scroll.userScrolling} prog=${listState.isScrollInProgress} rows=${rows.size}/${plannedRows.size} msgs=${messages.size} idx=${listState.firstVisibleItemIndex} off=${listState.firstVisibleItemScrollOffset}"
+                "newer=$newerCount req=${scroll.requestedBottom} phase=${scroll.phase} uScr=${scroll.userScrolling} prog=${listState.isScrollInProgress} rows=${rows.size} msgs=${messages.size} idx=${listState.firstVisibleItemIndex} off=${listState.firstVisibleItemScrollOffset}"
             }
             scope.launch { scroll.jumpToBottom() }
             if (newerCount > 0) {

@@ -47,12 +47,14 @@ class FollowStateTest {
     }
 
     @Test
-    fun manualExpansionDetachesOnlyBeyondTheBand() {
+    fun manualExpandDetachesUntilBackInViewportOrUserReturns() {
         val s = state()
-        s.onExpansion(72f)
-        assertTrue(s.isFollowing)
-        s.onExpansion(200f)
+        s.startDetached("expansion")
         assertFalse(s.isFollowing)
+        s.onLayout(200f)
+        assertFalse(s.isFollowing)
+        s.onLayout(0f)
+        assertTrue(s.isFollowing)
     }
 
     @Test
@@ -105,7 +107,7 @@ class FollowStateTest {
     @Test
     fun explicitFollowWins() {
         val s = state()
-        s.onExpansion(200f)
+        s.startDetached("expansion")
         s.follow()
         assertTrue(s.isFollowing)
     }
@@ -120,10 +122,10 @@ class FollowStateTest {
     }
 
     @Test
-    fun collapsingContentBackWithinAttachBandRestoresFollowingWithoutUserScroll() {
+    fun collapsingContentBackWithinViewportRestoresFollowingWithoutUserScroll() {
         val s = state()
-        // 模拟展开长思考把底边推出脱离带，再收起回到不足一屏（非手势滚动）
-        s.onExpansion(600f)
+        // 模拟手动展开长思考脱离跟随，再收起回到不足一屏（非手势滚动）
+        s.startDetached("expansion")
         assertFalse(s.isFollowing)
         // 收起中途 overhang 仍大于 0.5px（即使已落入 12dp 手势复跟带）绝不能提前复跟触发向下补滚
         s.onLayout(30f)
@@ -132,30 +134,6 @@ class FollowStateTest {
         assertFalse(s.isFollowing)
         s.onLayout(-200f)
         assertTrue(s.isFollowing)
-    }
-
-    @Test
-    fun collapseAfterExpansionRestoresFollowingEvenWhenContentOverflows() {
-        val s = state()
-        s.onExpansion(600f)
-        assertEquals(FollowStatus.PausedByExpansion, s.status)
-        assertFalse(s.isFollowing)
-        // 下方已有流式正文超出视口（onLayout 无法触发 <= 0.5f），折叠完成后仍应恢复跟随
-        s.onLayout(300f)
-        assertFalse(s.isFollowing)
-        s.onCollapse()
-        assertTrue(s.isFollowing)
-    }
-
-    @Test
-    fun userScrollAwayDuringExpansionUpgradesToDetachedSoCollapseDoesNotHijackRead() {
-        val s = state()
-        s.onExpansion(600f)
-        assertEquals(FollowStatus.PausedByExpansion, s.status)
-        s.onUserScroll(500f, away = true)
-        assertEquals(FollowStatus.Detached(explicit = false), s.status)
-        s.onCollapse()
-        assertFalse(s.isFollowing)
     }
 
     @Test

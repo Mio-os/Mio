@@ -52,7 +52,6 @@ internal fun MessageListBody(
     contentTopInset: Dp = 0.dp,
     positions: BodyReadPositions,
     rows: List<MessageReadRow>,
-    pagePending: Boolean,
     coldTail: Boolean,
     hasOlder: Boolean = false,
     hasNewer: Boolean = false,
@@ -64,8 +63,7 @@ internal fun MessageListBody(
 ) {
     val listState = scroll.list
     val touchFlag = scroll.touch
-    val scrollInput = rememberMessageScrollInputModifier(scroll.input)
-    val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, scroll.input, pagePending, interaction)
+    val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, scroll)
     val placed = remember(listState) { mutableStateOf(false) }
     LaunchedEffect(listState) {
         if (!placed.value) {
@@ -133,20 +131,19 @@ internal fun MessageListBody(
             LocalMessageInteraction provides interaction,
             LocalListAnchor provides listAnchor,
             LocalReadPositions provides positions,
-            LocalMessageScrollInput provides scroll.input,
             LocalTopStageAnchor provides scroll.topStage,
         ) {
             NativeMessageSelection(interaction) {
                 LazyColumn(
                     state = listState,
                     cacheWindow = cacheWindow,
-                    userScrollEnabled = false,
                     overscrollEffect = null,
                     modifier = Modifier
                         .fillMaxSize()
+                        .trackListTouch(touchFlag)
                         .nestedScroll(viewportDirectionObserver)
+                        .nestedScroll(scroll.userScrollConnection)
                         .nestedScroll(paging)
-                        .then(scrollInput)
                         .padding(top = innerPadding.calculateTopPadding())
                         .layout { measurable, constraints ->
                             // Let the actual first measure resolve the oversized tail offset. In the
@@ -209,7 +206,7 @@ private fun FollowFab(
 ) {
     val canScrollDown by remember(listState) { derivedStateOf { listState.canScrollForward } }
     JumpToBottomFab(
-        visible = (!scroll.follow.isFollowing || !scroll.autoScrollEnabled || scroll.awaitingExpansion) && canScrollDown,
+        visible = (!scroll.follow.isFollowing || !scroll.autoScrollEnabled) && canScrollDown,
         onClick = onClick,
         modifier = modifier,
     )

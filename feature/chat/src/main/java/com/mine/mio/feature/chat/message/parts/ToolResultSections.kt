@@ -1,6 +1,5 @@
 package com.mine.mio.feature.chat.message.parts
 
-import com.mine.mio.core.contentui.component.ReportExpansionReady
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,8 +59,6 @@ internal fun ToolJsonSection(
             com.mine.mio.core.contentui.LoadedCodeCompiler(load)
         }
         val state = rememberContentState(input, compiler)
-        val ready = state.committed?.request?.input == input
-        ReportExpansionReady(identity = body, ready = ready || state.failure != null)
         CodeContent(
             state = state,
             unavailable = { pending ->

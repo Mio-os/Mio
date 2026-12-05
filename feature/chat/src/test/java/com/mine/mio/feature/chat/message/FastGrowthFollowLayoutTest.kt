@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -67,7 +68,7 @@ class FastGrowthFollowLayoutTest {
                     savedScroll = null, probeSlot = 0, bottomPaddingPx = 0f,
                     sentMessageId = null, hasNewer = false, positions = positions, messages = messages, rows = rows,
                 )
-                LazyColumn(Modifier.width(360.dp).height(500.dp).then(rememberMessageScrollInputModifier(scroll.input)), state = listState, userScrollEnabled = false, overscrollEffect = null) {
+                LazyColumn(Modifier.width(360.dp).height(500.dp).trackListTouch(touchFlag).nestedScroll(scroll.userScrollConnection), state = listState, overscrollEffect = null) {
                     items(messages.size, key = { messages[it].id }) { index ->
                         val h = if (index == messages.lastIndex) tailHeightDp else 180
                         Box(Modifier.fillMaxWidth().height(h.dp))
@@ -127,7 +128,7 @@ class FastGrowthFollowLayoutTest {
                     savedScroll = null, probeSlot = 0, bottomPaddingPx = 0f,
                     sentMessageId = null, hasNewer = false, positions = positions, messages = messages, rows = rows,
                 )
-                LazyColumn(Modifier.width(360.dp).height(500.dp).then(rememberMessageScrollInputModifier(scroll.input)), state = listState, userScrollEnabled = false, overscrollEffect = null) {
+                LazyColumn(Modifier.width(360.dp).height(500.dp).trackListTouch(touchFlag).nestedScroll(scroll.userScrollConnection), state = listState, overscrollEffect = null) {
                     items(messages.size, key = { messages[it].id }) { index ->
                         val h = if (index == 2) middleHeightDp else 160
                         Box(Modifier.fillMaxWidth().height(h.dp))
@@ -184,7 +185,7 @@ class FastGrowthFollowLayoutTest {
                     sentMessageId = null, hasNewer = false, positions = positions, messages = messages, rows = rows,
                 )
                 LazyColumn(Modifier.width(360.dp).height(400.dp).testTag("list")
-                    .then(rememberMessageScrollInputModifier(scroll.input)), state = listState, userScrollEnabled = false, overscrollEffect = null) {
+                    .trackListTouch(touchFlag).nestedScroll(scroll.userScrollConnection), state = listState, overscrollEffect = null) {
                     items(messages.size, key = { messages[it].id }) {
                         Box(Modifier.fillMaxWidth().height(160.dp))
                     }

@@ -8,22 +8,19 @@ import androidx.compose.runtime.setValue
 // 跟随是用户意图，内容产生的暂时离底不能改写它。
 internal enum class FollowMode { Following, Detached }
 
-// 唯一跟随状态机（拍平旧 FollowMode × ReadPhase，杜绝非法组合）。
+// 极简两态跟随状态机：Following（跟底）与 Detached（阅读/暂停跟底）。
 internal sealed interface FollowStatus {
     /** 正常跟随尾部 */
     data object Following : FollowStatus
 
-    /** 因手动展开超出视口而暂停跟随（未发生手动滑离）；折叠完成后可恢复 Following */
-    data object PausedByExpansion : FollowStatus
-
-    /** 脱离跟随；explicit 为 true 表示显式读位（阅读/选中），布局收缩不自动恢复 */
-    data class Detached(val explicit: Boolean = false) : FollowStatus
+    /** 脱离跟随；explicit 为 true 表示显式读位（选字/阅读），布局收缩不自动恢复；
+     *  awaitingGrowth 为 true 表示刚点击手动展开、卡片尚未撑开超出视口，避免首帧 overhang<=0.5px 提前复跟。 */
+    data class Detached(val explicit: Boolean = false, val awaitingGrowth: Boolean = false) : FollowStatus
 }
 
-// 外层真实滚动、手动展开/折叠和显式读位分别进入；布局只允许在带内恢复，永不因增长脱跟。
 @Stable
 internal class FollowState(
-    // 用户滑离或手动展开的脱离带；自动布局增长不使用它取消跟随。
+    // 用户滑离的脱离带；自动布局增长不使用它取消跟随。
     private val detachBandPx: Float,
     // 复跟带：探出小于此值才算回到带内（滞回防边界抖动）
     private val attachBandPx: Float,
@@ -40,11 +37,14 @@ internal class FollowState(
     }
 
     fun onLayout(overhangPx: Float) {
-        // 布局自身收缩（非显式读位）在末项底边已回到锚线以内（<= 0.5px）时静默复跟；
-        // 不得在 overhang 仍为正的 attachBand 内提前复跟，否则收起中途触发 scrollBy(+overhang) 形成跳动。
-        val canAutoReattach = status is FollowStatus.PausedByExpansion ||
-            (status as? FollowStatus.Detached)?.explicit == false
-        if (canAutoReattach && overhangPx <= 0.5f) {
+        val detached = status as? FollowStatus.Detached ?: return
+        if (detached.explicit) return
+        if (detached.awaitingGrowth) {
+            if (overhangPx > 0.5f) status = FollowStatus.Detached(explicit = false, awaitingGrowth = false)
+            return
+        }
+        // 布局收缩（非显式读位）且末项底边已回到锚线以内（<= 0.5px）时静默复跟，不触发向下补滚。
+        if (overhangPx <= 0.5f) {
             set(FollowStatus.Following, overhangPx)
         }
     }
@@ -53,21 +53,7 @@ internal class FollowState(
         if (overhangPx <= attachBandPx) {
             set(FollowStatus.Following, overhangPx)
         } else if (away && overhangPx > detachBandPx) {
-            // 用户主动滑离后升级为 Detached，后续折叠不再抢回读位
             set(FollowStatus.Detached(explicit = false), overhangPx, "user")
-        }
-    }
-
-    fun onExpansion(overhangPx: Float) {
-        if (isFollowing && overhangPx > detachBandPx) {
-            set(FollowStatus.PausedByExpansion, overhangPx, "expansion")
-        }
-    }
-
-    // 与 onExpansion 对称：折叠完成且期间未发生用户滑离时，恢复自动跟随。
-    fun onCollapse() {
-        if (status == FollowStatus.PausedByExpansion) {
-            set(FollowStatus.Following, Float.NaN, "collapse")
         }
     }
 
@@ -76,20 +62,23 @@ internal class FollowState(
         set(FollowStatus.Following, Float.NaN, "follow")
     }
 
-    // 显式脱离（恢复历史中段或非折叠类阅读入口）
+    // 手动展开思考/工具卡片暂停跟底：等卡片撑高后再允许收起自然复跟，避免点击首帧立刻被 onLayout(0) 复跟。
+    fun pauseForExpansion() {
+        if (isFollowing) set(FollowStatus.Detached(explicit = false, awaitingGrowth = true), Float.NaN, "expansion")
+    }
+
+    // 脱离跟底（恢复历史中段 / 关闭自动滚动）
     fun startDetached(reason: String = "history") {
         set(FollowStatus.Detached(explicit = false), Float.NaN, reason)
     }
 
-    // 态不变也照写（快照同值写不失效）；取证只在可见模式真翻转时记一行
     private fun set(target: FollowStatus, overhangPx: Float, reason: String = "position") {
         val prevMode = mode
         status = target
         val nextMode = mode
-        if (prevMode == nextMode) return
-        ChatScrollProbe.ev("mode") {
-            val change = "${prevMode.name}→${nextMode.name}"
-            if (overhangPx.isNaN()) "$change reason=$reason" else "$change reason=$reason ov=${overhangPx.toInt()}"
+        if (prevMode != nextMode) {
+            val tag = if (nextMode == FollowMode.Following) "FOLLOW" else "DETACH"
+            ChatScrollProbe.ev("mode→$tag") { "ov=${if (overhangPx.isFinite()) overhangPx.toInt() else -1} $reason" }
         }
     }
 }

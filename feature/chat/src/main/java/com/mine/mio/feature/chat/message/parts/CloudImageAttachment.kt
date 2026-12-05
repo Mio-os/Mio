@@ -51,8 +51,6 @@ internal fun CloudImageAttachment(
     val presentation = rememberImagePresentation(reference)
     val aspect = size?.aspectRatio ?: presentation.decodedAspect ?: 1f
     val displayAspect by rememberImageAspect(aspect, animate = userAttachment && savedSize == null)
-    presentation.ReportExpansion(reference, hasDimensions = size != null,
-        failed = image.failed || loadFailed, geometrySettled = displayAspect == aspect)
     val corner = if (userAttachment) AttachmentThumbnailCorner else CloudImageCorner
     val imageSize = if (userAttachment) {
         Modifier.userImageSize { displayAspect }
