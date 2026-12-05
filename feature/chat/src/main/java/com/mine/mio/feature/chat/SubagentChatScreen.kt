@@ -91,17 +91,21 @@ fun SubagentChatScreen(
     // 宿主是进程级缓存（按会话 getOrPut）：外派轮落库后重进本页仍是旧快照，进场补读一次时间线
     LaunchedEffect(current.id) { host.reloadDisplayed() }
     val activeSelection = scopedHost.selection
-    val viewModel = remember(host, speech, voiceProfiles) {
-        ChatViewModel(host, speech = lazyOf(speech), profiles = voiceProfiles)
-    }
     val displayScripts = remember(activeSelection) {
         ChatDisplayScripts(activeSelection, assistantRepo, regexRepo, sessions)
+    }
+    val viewModel = remember(host, speech, voiceProfiles, displayScripts) {
+        ChatViewModel(
+            host = host,
+            speech = lazyOf(speech),
+            profiles = voiceProfiles,
+            displayScripts = displayScripts,
+            enableHomeWindow = false,
+        )
     }
 
     ChatScreen(
         viewModel = viewModel,
-        selection = activeSelection,
-        chatDisplayScripts = displayScripts,
         onHomeClick = onHomeClick,
         onOpenSessionConfig = onOpenSessionConfig,
         onOpenSessionMemory = onOpenSessionMemory,

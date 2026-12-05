@@ -22,17 +22,13 @@ import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichCon
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentActivationLayer
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
 import com.mine.mio.feature.chat.voice.LocalTtsPlayback
-import kotlinx.coroutines.flow.Flow
 import org.koin.compose.koinInject
 
 @Composable
 internal fun ChatScreenMounts(
-    uiState: ChatUiState,
     viewModel: ChatViewModel,
-    displayConfig: MessageDisplayConfig,
     snackbarState: AppSnackbarState,
-    fontSettings: Flow<FontSettings>,
-    fontSettingsSnapshot: () -> FontSettings = { FontSettings() },
+    fontSettings: FontSettings,
     keepScreenOn: Boolean = false,
     content: @Composable () -> Unit,
 ) {
@@ -50,9 +46,8 @@ internal fun ChatScreenMounts(
             viewModel.ttsPlayback.clearError()
         }
     }
-    val fonts by fontSettings.collectAsStateWithLifecycle(initialValue = remember { fontSettingsSnapshot() })
     CompositionLocalProvider(
-        LocalBodyFonts provides rememberSelectedTextFonts(fonts),
+        LocalBodyFonts provides rememberSelectedTextFonts(fontSettings),
         LocalRichContentActivator provides richHost::requestActivation,
         LocalTtsPlayback provides viewModel.ttsPlayback,
     ) {

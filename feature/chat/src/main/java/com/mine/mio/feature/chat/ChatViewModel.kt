@@ -11,10 +11,9 @@ import com.mine.mio.feature.chat.message.SavedScrollStore
 import com.mine.mio.feature.chat.notify.ChatGenerationNotifier
 import com.mine.mio.core.audio.VoiceInputController
 import com.mine.mio.core.audio.VoiceTranscriber
+import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
 import com.mine.mio.feature.chat.component.HomeChatWindow
 
 // 聊天页门面：按 nav entry 创建、随页面销毁，只做转发——全部状态与编排在进程级单例 [ChatGenerationHost]，
@@ -26,9 +25,21 @@ class ChatViewModel internal constructor(
     speech: Lazy<com.mine.mio.core.domain.voice.SpeechService>,
     profiles: com.mine.mio.core.domain.repository.VoiceProfilesRepository,
     private val displayScripts: ChatDisplayScripts? = null,
+    enableHomeWindow: Boolean = displayScripts != null,
 ) : ViewModel() {
-    internal val scriptSnapshot = displayScripts?.snapshots?.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-    internal val homeWindow = displayScripts?.let { HomeChatWindow() }
+    // 当前显示会话的 UI 状态（= 基底 ⊕ 该会话在飞生成叠加，派生处见 [ChatGenerationHost.uiState]）。
+    val uiState: StateFlow<ChatUiState> = host.uiState
+
+    // 页面外壳汇总态（纯 Kotlin，收口全部仓库订阅与派生计算，流式吐字期间零重算）。
+    internal val shellState: StateFlow<ChatScreenShellState> =
+        createChatScreenShellState(host, viewModelScope, displayScripts, uiState)
+
+    // 显示端正则宏求值器（身份稳定单实例，由 ViewModel 协程同步刷新，绝不在 Compose 组合期写入）。
+    internal val macroEvaluator = DisplayMacroEvaluator().also { evaluator ->
+        bindDisplayMacroEvaluator(viewModelScope, evaluator, shellState, uiState)
+    }
+
+    internal val homeWindow = if (enableHomeWindow) HomeChatWindow() else null
 
     internal val homeDeparture get() = homeWindow?.departure?.takeIf { it === host.sessions.homeDeparture }
 
@@ -74,9 +85,6 @@ class ChatViewModel internal constructor(
             scope = viewModelScope,
         )
     }
-
-    // 当前显示会话的 UI 状态（= 基底 ⊕ 该会话在飞生成叠加，派生处见 [ChatGenerationHost.uiState]）。
-    val uiState: StateFlow<ChatUiState> = host.uiState
 
     // 消息朗读编排（每条助手消息的「听」→ TTS → 分段播放）。lazy 同 [voiceInput]：首次点听才实例化。
     internal val ttsPlayback: com.mine.mio.core.audio.TtsPlaybackController by lazy {
