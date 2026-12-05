@@ -61,7 +61,11 @@ internal fun LazyListScope.messageItems(
         key = { _, row -> row.key(messages) },
         contentType = { _, row ->
             val message = messages[row.index]
-            if (message.role == ChatRole.User && message.source != MessageSource.USER) "trigger" else "message"
+            when {
+                message.role == ChatRole.User && message.source != MessageSource.USER -> "trigger"
+                message.role == ChatRole.User -> "user_message"
+                else -> "assistant_message"
+            }
         },
     ) { rowIndex, row ->
         val index = row.index

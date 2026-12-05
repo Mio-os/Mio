@@ -7,10 +7,10 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
-const val FinalMarkdownDiskBudget = 16L * 1024 * 1024
+const val FinalMarkdownDiskBudget = 96L * 1024 * 1024
 private const val MarkdownIndexReserve = 1024L * 1024
-const val FinalMarkdownMaxEntry = FinalMarkdownDiskBudget - MarkdownIndexReserve
-private const val MaxFiles = 2_048
+const val FinalMarkdownMaxEntry = 15L * 1024 * 1024
+private const val MaxFiles = 4_096
 
 data class FinalMarkdownKey(val session: String, val digest: String) {
     val fileName: String get() = "$session-$digest.mdpack"

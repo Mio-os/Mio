@@ -113,8 +113,8 @@ object MarkdownParseCache {
 
     private data class Key(val latex: Boolean, val content: String)
 
-    private val store = WeightedLruCache<Key, MarkdownArtifact>(MAX_ENTRIES, 24L * 1024 * 1024) { key, value ->
-        16L * key.content.length + value.stableBlocks.sumOf { 2L * it.signature.length + 128L } +
+    private val store = WeightedLruCache<Key, MarkdownArtifact>(MAX_ENTRIES, 48L * 1024 * 1024) { key, value ->
+        4L * key.content.length + value.stableBlocks.sumOf { 2L * it.signature.length + 128L } +
             value.codeSources.sumOf { 2L * it.code.length }
     }
 

@@ -164,15 +164,16 @@ private fun FloatingExpandAction(
     }
 }
 
-// 代码正文：等宽字体、横向滚动、不换行；由 MarkdownCodeSource 后台单轨增量分词驱动，
-// 按 8 行冻结行组分叶渲染：前序冻结组直接复用引用 + graphicsLayer 隔离（零重组/零重排），
-// 流式追加仅重算最后 1~8 行活动尾组；>50 行继续保留预览折叠 + 全屏查看器。
+// 代码正文：等宽字体、横向滚动、不换行；由 MarkdownCodeSource 后台单轨增量分词驱动。
+// - 流式生成态（LocalBodyStreaming=true）：按 8 行冻结行组分叶 + graphicsLayer 隔离，追加仅重排最后 1~8 行；
+// - 定稿态（历史/已落库消息）：直接收口为单组件 Text、零冗余 graphicsLayer，入屏节点数缩减 ~7 倍；
+// >50 行继续保留预览折叠 + 全屏查看器。
 @Composable
 private fun CodeBody(source: MarkdownCodeSource) {
     val colors = MaterialTheme.codeHighlightColors
     val needsPreview = source.exceedsPreview
-    val groups = rememberHighlightedLineGroups(source.previewLines, colors)
     val primaryColor = MaterialTheme.textColors.primary
+    val streaming = LocalBodyStreaming.current
     var viewerCode by remember { mutableStateOf<String?>(null) }
     Column {
         Box(
@@ -181,7 +182,7 @@ private fun CodeBody(source: MarkdownCodeSource) {
                 .padding(horizontal = CodeBodyPaddingHorizontal, vertical = CodeBodyPaddingVertical)
                 .horizontalScroll(rememberScrollState()),
         ) {
-            if (groups.isEmpty()) {
+            if (source.previewLines.lineCount == 0) {
                 Text(
                     text = "",
                     fontFamily = FontFamily.Monospace,
@@ -190,7 +191,23 @@ private fun CodeBody(source: MarkdownCodeSource) {
                     softWrap = false,
                     color = primaryColor,
                 )
+            } else if (!streaming) {
+                val settledText = remember(source.previewLines, colors) {
+                    buildLineAnnotatedString(source.previewLines, 0, source.previewLines.lineCount, colors)
+                }
+                val selection = inlineSelectionText(settledText)
+                Text(
+                    text = selection?.text ?: settledText,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = CodeFontSize,
+                    lineHeight = CodeLineHeight,
+                    softWrap = false,
+                    color = primaryColor,
+                    modifier = selection?.modifier ?: Modifier,
+                    onTextLayout = selection?.onTextLayout ?: {},
+                )
             } else {
+                val groups = rememberHighlightedLineGroups(source.previewLines, colors)
                 Column {
                     groups.forEachIndexed { index, group ->
                         val isFrozen = index < groups.lastIndex || needsPreview

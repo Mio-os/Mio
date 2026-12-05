@@ -9,9 +9,25 @@ import androidx.compose.ui.layout.boundsInWindow
 /** The outer reading surface owns scrolling. Large children share its visible window. */
 class ContentViewport {
     internal val bounds = mutableStateOf<Rect?>(null)
+
+    /**
+     * Last outer scroll direction (non-reactive so pixel scrolls never trigger recomposition):
+     * `< 0` = scrolling up toward older history (new items enter from top edge -> tail visible first),
+     * `> 0` = scrolling down toward newer tail (new items enter from bottom edge -> head visible first),
+     * `0` = neutral / initial top-down layout.
+     */
+    @Volatile
+    var scrollDirection: Int = 0
+        private set
+
     fun update(coordinates: LayoutCoordinates) { bounds.value = coordinates.boundsInWindow() }
     fun updateBounds(rect: Rect?) { bounds.value = rect }
     fun boundsInWindow(): Rect? = bounds.value
+
+    fun recordScrollDelta(deltaPx: Float) {
+        if (deltaPx < -0.5f) scrollDirection = -1
+        else if (deltaPx > 0.5f) scrollDirection = 1
+    }
 }
 val LocalContentViewport = compositionLocalOf<ContentViewport?> { null }
 
