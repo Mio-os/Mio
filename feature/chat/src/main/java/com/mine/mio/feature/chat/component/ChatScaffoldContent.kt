@@ -103,8 +103,6 @@ internal fun ChatScaffoldContent(
     browserPane: (@Composable (Modifier) -> Unit)? = null,
     effectiveConfig: SessionConfig? = null,
     configOwner: SessionConfigOwner? = null,
-    homeWindow: HomeChatWindow? = null,
-    returning: HomeChatWindow.Window? = null,
     scaffoldCaches: ChatScaffoldCaches = remember { ChatScaffoldCaches() },
     presentationPipeline: ChatPresentationPipeline? = null,
 ) {
@@ -180,7 +178,6 @@ internal fun ChatScaffoldContent(
                         label = "session-view-switch",
                     ) { targetView ->
                         if (targetView == SessionView.Chat) ChatSessionSwitcher(
-                            homeWindow = homeWindow, returning = returning,
                             uiState = uiState, contentCache = contentCache, pipeline = presentationPipeline,
                             displayConfig = displayConfig,
                             skin = skin, skinReady = skinReady, macroEvaluator = macroEvaluator, savedScroll = savedScroll,

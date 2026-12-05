@@ -63,7 +63,6 @@ internal fun MessageListBody(
     content: LazyListScope.() -> Unit,
 ) {
     val listState = scroll.list
-    val rawTail = LocalTailChange.current?.current
     val touchFlag = scroll.touch
     val scrollInput = rememberMessageScrollInputModifier(scroll.input)
     val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, scroll.input, pagePending, interaction)
@@ -109,7 +108,6 @@ internal fun MessageListBody(
             }
         }
     }
-    val finishHomeCatchUp: () -> Unit = remember(scroll) { { scroll.follow.finishHomeCatchUp() } }
     // 滑动期流式退让：仅在用户手势拖动 / 惯性 Fling（scroll.userScrolling）期间暂缓流式刷新，
     // 程序自动跟底（maintainTail）不触发暂停；离场时无条件复位防滞留。
     val onStreamScrollPause = LocalStreamScrollPause.current
@@ -136,7 +134,6 @@ internal fun MessageListBody(
             LocalListAnchor provides listAnchor,
             LocalReadPositions provides positions,
             LocalMessageScrollInput provides scroll.input,
-            LocalHomeCatchUpFinish provides finishHomeCatchUp,
             LocalTopStageAnchor provides scroll.topStage,
         ) {
             NativeMessageSelection(interaction) {
@@ -147,7 +144,6 @@ internal fun MessageListBody(
                     overscrollEffect = null,
                     modifier = Modifier
                         .fillMaxSize()
-                        .homeRecoveryLayout(rawTail)
                         .nestedScroll(viewportDirectionObserver)
                         .nestedScroll(paging)
                         .then(scrollInput)

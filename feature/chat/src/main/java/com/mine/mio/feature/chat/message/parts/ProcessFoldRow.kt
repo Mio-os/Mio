@@ -106,29 +106,27 @@ internal fun ProcessFoldRow(
     val imageTools = remember(steps) {
         steps.filterIsInstance<ChatMessagePart.Tool>().filter { it.name == "generate_image_advanced" && !it.running }
     }
-    HomeProcessContent { recovery ->
-        Column(modifier = modifier.fillMaxWidth().trackReadBlock(-1).then(recovery)) {
-            FoldHeader(
-                activity = activity,
-                expanded = expanded,
-                onToggle = {
-                    expansion.toggle(expanding = !expanded)
-                    expanded = !expanded
-                },
-            )
-            videoTools.forEachIndexed { idx, tool ->
-                key(tool.toolCallId?.takeIf(String::isNotBlank) ?: "video:$idx") {
-                    VideoTaskCard(tool.content)
-                }
+    Column(modifier = modifier.fillMaxWidth().trackReadBlock(-1)) {
+        FoldHeader(
+            activity = activity,
+            expanded = expanded,
+            onToggle = {
+                expansion.toggle(expanding = !expanded)
+                expanded = !expanded
+            },
+        )
+        videoTools.forEachIndexed { idx, tool ->
+            key(tool.toolCallId?.takeIf(String::isNotBlank) ?: "video:$idx") {
+                VideoTaskCard(tool.content)
             }
-            imageTools.forEachIndexed { idx, tool ->
-                key(tool.toolCallId?.takeIf(String::isNotBlank) ?: "image:$idx") {
-                    ComfyImageTaskCard(tool.content)
-                }
+        }
+        imageTools.forEachIndexed { idx, tool ->
+            key(tool.toolCallId?.takeIf(String::isNotBlank) ?: "image:$idx") {
+                ComfyImageTaskCard(tool.content)
             }
-            RevealBox(visible = expanded, releaseWhenClosed = true, expansion = expansion) {
-                ProcessSteps(steps, config, hazeState)
-            }
+        }
+        RevealBox(visible = expanded, releaseWhenClosed = true, expansion = expansion) {
+            ProcessSteps(steps, config, hazeState)
         }
     }
 }

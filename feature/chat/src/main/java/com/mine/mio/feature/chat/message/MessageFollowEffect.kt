@@ -39,13 +39,12 @@ internal fun MessageFollowEffect(
         snapshotFlow {
             val phase = scroll.phase
             val scrolling = list.isScrollInProgress
-            val status = follow.status
             if (phase is ScrollPhase.Blocked) {
                 FollowTick.Blocked(phase.reason, scroll.requestedBottom, follow.mode)
-            } else if (!ProbeGate.scrollTraceOn && status != FollowStatus.RestoringHome &&
+            } else if (!ProbeGate.scrollTraceOn &&
                 (phase === ScrollPhase.UserDragging || scrolling)
             ) {
-                // 滑动或按住期间（且非 Home 待裁决 / 非探针取证）不订阅 list.layoutInfo，
+                // 滑动或按住期间（且非探针取证）不订阅 list.layoutInfo，
                 // 消除 120Hz 静态滑动期间每帧无意义唤醒与对象分配；停稳瞬间立刻恢复一次完整检查。
                 if (scrolling) FollowTick.ActiveScroll else FollowTick.ActiveTouch
             } else {
@@ -78,7 +77,7 @@ internal fun MessageFollowEffect(
                             if (!tick.requested) follow.startDetached()
                             return@collect
                         }
-                        ScrollBlockReason.PendingRows, ScrollBlockReason.HomeRecovery -> {
+                        ScrollBlockReason.PendingRows -> {
                             ChatScrollProbe.ev("followHold", slot = probeSlot) {
                                 "reason=${tick.reason} req=${tick.requested} mode=${tick.mode} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
                             }
@@ -89,8 +88,6 @@ internal fun MessageFollowEffect(
                 is FollowTick.Ready -> {
                     val layout = tick.layout
                     val overhang = layout.lastItemOverhangPx(tick.padding) ?: return@collect
-                    // Home 返回后以首帧真实几何裁决一次（保留阅读位或复跟），绝不靠猜高度。
-                    if (follow.resolveReturn(overhang)) return@collect
                     if (wasScrolling && !tick.scrolling) RichPerfProbe.flush("滚动停")
                     wasScrolling = tick.scrolling
                     val dragging = tick.phase === ScrollPhase.UserDragging

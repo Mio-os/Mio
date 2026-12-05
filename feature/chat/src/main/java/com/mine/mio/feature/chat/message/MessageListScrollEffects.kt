@@ -7,8 +7,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import com.mine.mio.core.designsystem.component.LocalNavForeground
-import com.mine.mio.feature.chat.component.DepartureRead
-import com.mine.mio.feature.chat.component.LocalHomeChatWindow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,20 +98,15 @@ internal fun MessageListScrollEffects(
     val latestPadding by rememberUpdatedState(bottomPaddingPx)
     val latestHasNewer by rememberUpdatedState(hasNewer)
     val latestMessages by rememberUpdatedState(messages)
-    val latestSendId by rememberUpdatedState(sentMessageId)
     var handledSend by rememberSaveable(sid) { mutableStateOf<String?>(null) }
 
     val foreground = LocalNavForeground.current
-    val pendingTail = LocalPendingTail.current
-    val recovery = LocalHomeTextRecovery.current
     SideEffect {
         scroll.syncEnvironment(
             ScrollEnvironment(
                 foreground = foreground,
                 hasNewer = hasNewer,
                 rowsPending = rowsPending,
-                pendingTail = pendingTail,
-                recovery = recovery,
                 bottomPaddingPx = bottomPaddingPx,
                 autoScrollEnabled = autoScroll,
                 pinUserMessageEnabled = pinUserMessage,
@@ -127,7 +120,6 @@ internal fun MessageListScrollEffects(
     }
 
     val latestRows by rememberUpdatedState(rows)
-    val latestRestored by rememberUpdatedState(restoredPosition)
     fun capture(): SavedScroll? {
         val layout = listState.layoutInfo
         val firstIndex = listState.firstVisibleItemIndex
@@ -140,34 +132,14 @@ internal fun MessageListScrollEffects(
             layout.visibleItemsInfo.lastOrNull()?.let { messageIdForReadKey(it.key as String) },
             latestMessages.getOrNull(index - 1)?.id)
     }
-    val home = LocalHomeChatWindow.current
-    if (home != null) DisposableEffect(home, listState, sid) {
-        val reader: (String) -> DepartureRead? = { session ->
-            if (session != sid) null else capture()?.let { read ->
-                val restored = latestRestored
-                val position = when {
-                    read.block != null -> read
-                    restored?.anchorId == read.anchorId && restored.block != null -> restored
-                    else -> read
-                }
-                val key = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listState.firstVisibleItemIndex }?.key
-                val source = position.dataIndexOf(latestMessages)?.let(latestMessages::get) ?: return@let null
-                val following = latestFollow.isFollowing
-                latestSendId?.let { handledSend = it }
-                scroll.restoreRead(following)
-                DepartureRead(position, following, key as? String ?: read.anchorId, listState.firstVisibleItemScrollOffset, source)
-            }
-        }
-        home.onDeparture = reader
-        onDispose { if (home.onDeparture === reader) home.onDeparture = null }
-    }
 
-    // 1. 位置记录：贴底记哨兵，否则记首可见消息 id + 偏移；首帧布局前不记。
+    // 1. 位置记录：用户处于跟底态或贴底时记贴底哨兵，否则记首可见消息 id + 偏移；首帧布局前不记。
     // 仅在滚动停稳与离场时抓一次坐标，避免 120Hz 滑动每帧遍历块坐标并反复取消重建去抖协程。
     if (savedScroll != null) {
         fun snapshotPosition(): SavedScroll? {
             val layout = listState.layoutInfo
-            return if (!latestHasNewer && !scroll.rowsPending && layout.isAtBottom(latestPadding)) {
+            if (layout.visibleItemsInfo.isEmpty()) return null
+            return if (!latestHasNewer && !scroll.rowsPending && (latestFollow.isFollowing || layout.isAtBottom(latestPadding))) {
                 SavedScroll.Bottom
             } else {
                 capture()
@@ -201,7 +173,7 @@ internal fun MessageListScrollEffects(
         }
         DisposableEffect(savedScroll, listState, sid) {
             onDispose {
-                if (settledInitialized[0] && !scroll.rowsPending && !scroll.recoveringHome) {
+                if (!scroll.rowsPending) {
                     snapshotPosition()?.let { savedScroll[sid] = it }
                 }
             }

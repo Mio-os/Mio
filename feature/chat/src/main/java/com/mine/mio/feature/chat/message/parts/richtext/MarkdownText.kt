@@ -30,10 +30,6 @@ import com.mine.mio.core.contentui.selection.isInlineSelectionActive
 import com.mine.mio.feature.chat.message.LocalContentDocumentKey
 import com.mine.mio.feature.chat.message.LocalReadOrdinal
 import com.mine.mio.feature.chat.message.LocalReadPart
-import com.mine.mio.feature.chat.message.parts.LocalHomeProcessRecovery
-import com.mine.mio.feature.chat.message.parts.homeProcessReceipt
-import com.mine.mio.feature.chat.message.reportRecoveryContent
-import com.mine.mio.feature.chat.message.reportRecoveryText
 import com.mine.mio.feature.chat.message.trackReadBlock
 import dev.chrisbanes.haze.HazeState
 
@@ -65,24 +61,20 @@ fun MarkdownText(
                     style = style,
                     color = color,
                     overflow = TextOverflow.Visible,
-                    modifier = modifier.reportRecoveryText(content),
+                    modifier = modifier,
                 )
             } else {
                 val part = LocalReadPart.current
                 val prepared = preparedArtifact
-                val homeRecovery = LocalHomeProcessRecovery.current
                 // 上游纯 Kotlin ChatPresentationPipeline 已编出 MarkdownArtifact（定稿历史 + 在飞正文同源）时直通渲染，
                 // 彻底跳过组件内 ContentSession / CoroutineScope / StateFlow / 缓存加锁回写。
-                val directPrepared = prepared != null && homeRecovery == null
+                val directPrepared = prepared != null
                 val contentState = if (directPrepared) null else rememberChatMarkdownContent(content, latexEnabled, bodyStreaming, part, prepared)
                 val artifact = if (directPrepared) prepared else contentState?.committed?.value
-                val committedMatches = if (directPrepared) true else contentState?.committed?.request?.input?.text.let { committedText ->
-                    committedText === content || committedText == content
-                }
                 val failure = contentState?.failure
                 ReportExpansionReady(
-                    identity = if (homeRecovery != null) content else (LocalContentDocumentKey.current ?: part ?: "markdown"),
-                    ready = (artifact != null && (homeRecovery == null || committedMatches)) || failure != null,
+                    identity = LocalContentDocumentKey.current ?: part ?: "markdown",
+                    ready = artifact != null || failure != null,
                 )
                 if (artifact == null) {
                     Text(
@@ -95,21 +87,8 @@ fun MarkdownText(
                     )
                     return@ProvideTextStyle
                 }
-                val columnModifier = if (directPrepared) {
-                    modifier
-                } else {
-                    modifier
-                        .reportRecoveryContent(contentState?.committed)
-                        .let { base ->
-                            if (homeRecovery != null) {
-                                base.homeProcessReceipt(sourceReady = committedMatches || failure != null)
-                            } else {
-                                base
-                            }
-                        }
-                }
                 Column(
-                    modifier = columnModifier,
+                    modifier = modifier,
                     verticalArrangement = Arrangement.spacedBy(MarkdownBlockGap),
                 ) {
                     val blocks = artifact.stableBlocks

@@ -31,7 +31,6 @@ import com.mine.mio.feature.chat.message.LocalReadPart
 import com.mine.mio.feature.chat.message.ReadPart
 import com.mine.mio.feature.chat.message.trackReadBlock
 import com.mine.mio.feature.chat.message.UserBodyBubble
-import com.mine.mio.feature.chat.message.ReadTailText
 import com.mine.mio.feature.chat.message.parts.richtext.PreparedMessage
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
 import com.mine.mio.core.contentui.render.LocalContentViewport
@@ -195,18 +194,14 @@ private fun AssistantContentBlock(
         messageId, block.partIndex, config.mermaidEnabled,
     ) {
         when (val part = block.part) {
-            // 首次展示按自然尺寸，连续前台增量在正文容器内平滑。
-            is ChatMessagePart.Text -> ReadTailText(part.content) { text, size ->
-                TextPart(
-                    content = text,
-                    modifier = size,
-                    hazeState = config.hazeState,
-                    markdownEnabled = config.markdownEnabled,
-                    latexEnabled = config.latexEnabled,
-                    htmlEnabled = config.htmlEnabled,
-                    preparedArtifact = prepared.artifact(block.partIndex, text, config.latexEnabled),
-                )
-            }
+            is ChatMessagePart.Text -> TextPart(
+                content = part.content,
+                hazeState = config.hazeState,
+                markdownEnabled = config.markdownEnabled,
+                latexEnabled = config.latexEnabled,
+                htmlEnabled = config.htmlEnabled,
+                preparedArtifact = prepared.artifact(block.partIndex, part.content, config.latexEnabled),
+            )
             is ChatMessagePart.Image -> ImageAttachment(part.url)
             is ChatMessagePart.Document -> DocumentAttachment(part.url, part.fileName)
             is ChatMessagePart.Summary -> SummaryBlock(

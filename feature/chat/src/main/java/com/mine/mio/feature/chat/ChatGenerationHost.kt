@@ -152,10 +152,6 @@ internal class ChatGenerationHost(
     internal val modelThinkingOps = ChatModelThinkingOps(scope, selection, modelRepo, providerRepo)
     internal val ops = ChatMessageOps(scope, _uiState, selection, greetings, commands)
 
-    internal fun homeReturnSource(session: String): List<com.mine.mio.core.model.ChatMessage> {
-        check(_uiState.value.sessionId == session)
-        return store.snapshotMessages(session)
-    }
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
 
     init {

@@ -30,7 +30,6 @@ import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.chat.voice.LocalTtsPlayback
-import com.mine.mio.feature.chat.component.LocalDepartureRead
 import kotlinx.coroutines.launch
 
 // 消息列表（正向布局 + 跟随态机，2026-11-09 弃 reverseLayout 重写）：新内容在底、锚定边 = 首可见项顶边
@@ -99,24 +98,19 @@ internal fun MessageList(
     val sid = sessionId.orEmpty()
     val interaction = remember(sid, readOnly) { if (readOnly) null else MessageInteractionState() }
     if (interaction != null) KeepInlineSelectionOnCurrentMessage(interaction, messages)
-    val departure = LocalDepartureRead.current
-    val saved = remember(sid) { if (departure == null) savedScroll?.get(sid) else departure.resolve(messages) }
+    val saved = remember(sid) { savedScroll?.get(sid) }
     val anchorDataIndex = saved?.dataIndexOf(messages)
     val restoreBlock = saved?.block
     val readOffset = if (anchorDataIndex != null) saved.offset else 0
     val positions = remember { BodyReadPositions() }
-    // 首挂即锁定初始化模式：restoreCold 只决定初次挂载时是否绕过 SaveableStateHolder 构造新 LazyListState，
-    // 绝不能随 LocalNavForeground 离场翻转在线切换 if/else 分支，避免双击进 Home 首帧把在用 listState 换掉导致背景瞬移。
-    val mountRestoreCold = remember(sid) { restoreCold }
-    val coldTail = mountRestoreCold && newerCount == 0 && anchorDataIndex == null
+    // 首挂即锁定初始化模式：冷恢复或跟底离场返程（SavedScroll.Bottom）直接以最新底构造 LazyListState，
+    // 不复用 5 秒前的 SaveableState 旧偏移；切勿随 LocalNavForeground 在线切分支。
+    val mountRestoreBottom = remember(sid) { restoreCold || (saved != null && saved.anchorId.isEmpty() && newerCount == 0) }
+    val coldTail = mountRestoreBottom && newerCount == 0 && anchorDataIndex == null
     val plannedRows = remember(messages.size) { List(messages.size) { MessageReadRow(it) } }
     val readIndex = anchorDataIndex
-    val departedRow = remember(departure, plannedRows) {
-        departure?.takeIf { it.position.anchorId == saved?.anchorId }?.let { read -> plannedRows.indexOfFirst { it.key(messages) == read.rowKey } }?.takeIf { it >= 0 }
-    }
-    val initial = if (departedRow != null && departure != null) InitialMessageListPosition(departedRow, departure.rowOffset)
-        else initialMessageListPosition(plannedRows.size, readIndex, readOffset, coldTail)
-    val listState = if (mountRestoreCold) {
+    val initial = initialMessageListPosition(plannedRows.size, readIndex, readOffset, coldTail)
+    val listState = if (mountRestoreBottom) {
         remember(sid) { LazyListState(initial.index, initial.offset) }
     } else {
         rememberLazyListState(initial.index, initial.offset)
@@ -127,8 +121,7 @@ internal fun MessageList(
             detachBandPx = with(density) { FollowBandDp.toPx() },
             attachBandPx = with(density) { AttachBandDp.toPx() },
         ).also {
-            if (anchorDataIndex != null && departure != null) it.restoreRead(departure.following)
-            else if (anchorDataIndex != null) it.startDetached()
+            if (anchorDataIndex != null) it.startDetached()
         }
     }
     val touchFlag = remember { ListTouchFlag() }

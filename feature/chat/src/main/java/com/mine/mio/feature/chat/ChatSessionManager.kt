@@ -55,7 +55,6 @@ internal class ChatSessionManager(
     // 会话维度驻留快照（窗口 + 版本图 + 分页锚，见 SessionCache）：切换时用缓存占位立刻切壳、
     // 转场不等 DB 读，再异步读最新覆盖；LruMap 有界（帽见 sessionCacheMax）。
     internal val cacheBySession = LruMap<String, SessionCache>(sessionCacheMax)
-    internal var homeDeparture: com.mine.mio.feature.chat.component.HomeChatWindow.Window? = null
     private var pageJob: Job? = null
     private val adjacent = AdjacentSessionPages(scope, ::prepareAdjacent)
     // Per-session 单调版本号 + conflated 串行重载协调器：彻底消灭并发 reload 的 stale-wins 与 switchSession 覆盖（C4）。
@@ -82,7 +81,6 @@ internal class ChatSessionManager(
     }
     // 切换会话：立即切壳（sessionId + 用缓存占位），转场不等 DB 读；再异步读最新消息/版本覆盖。
     suspend fun switchSession(sid: String?, mainChat: Boolean) {
-        if (homeDeparture?.session != sid) homeDeparture = null
         cancelPage()
         // null 态 = 立即建行选中（新聊天从此是真会话）；助手未就绪（清库首启播种中）也必须清掉悬空旧 sessionId。
         if (sid.isNullOrBlank()) {
@@ -241,7 +239,6 @@ internal class ChatSessionManager(
 
     private suspend fun prepare(sid: String, cache: SessionCache) {
         skinSnapshots.promote(sid, cache.messages)
-        homeDeparture?.takeIf { it.session == sid }?.prepareTimeline(cache.messages, cache.newerCount, finalMarkdown, store.activeReplyMessage(sid))
     }
 
     // 单轨原位升格：收到服务端/内核权威终态消息时直接同步落入单源 Store 与窗口缓存，跳过收尾 HTTP reload，
@@ -256,9 +253,6 @@ internal class ChatSessionManager(
         val committed = store.commitReply(sessionId, message, slotVersions, baseCache = cacheBySession[sessionId])
             ?: return false
         cacheBySession[sessionId] = committed
-        homeDeparture?.takeIf { it.session == sessionId }?.let { departure ->
-            scope.launch { departure.prepareTimeline(committed.messages, committed.newerCount, finalMarkdown, store.activeReplyMessage(sessionId)) }
-        }
         return true
     }
 
@@ -346,7 +340,6 @@ internal class ChatSessionManager(
         scaffoldCaches?.clear()
         skinSnapshots.resetForNodeSwitch()
         deletedSessions.clear()
-        homeDeparture = null
         store.clearAll()
     }
 
