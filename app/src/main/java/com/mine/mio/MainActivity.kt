@@ -28,6 +28,7 @@ import com.mine.mio.core.domain.repository.ClientActivityRepository
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.designsystem.component.LocalColdStartReady
 import com.mine.mio.core.designsystem.component.LocalPageLayoutMode
+import com.mine.mio.core.designsystem.diagnostics.WindowFrameMetricsProbe
 import java.util.concurrent.atomic.AtomicBoolean
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
@@ -52,6 +53,7 @@ class MainActivity : ComponentActivity() {
     private val coldStartReady = AtomicBoolean(false)
     private val coldStartReadyState = mutableStateOf(false)
     private val fullyDrawnReported = AtomicBoolean(false)
+    private var frameMetricsProbe: WindowFrameMetricsProbe? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 启动屏交接（必须先于 super.onCreate）：保持启动屏直到首内容帧就绪（硬上限 600ms 防阻塞），
@@ -66,6 +68,7 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        frameMetricsProbe = WindowFrameMetricsProbe(window).also { it.attach() }
         // 冷启动即被通知点开：Intent 在 onCreate 就有值，首帧即落目标会话
         handleDeepLink(intent)
         val koin = getKoin()
@@ -198,6 +201,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        frameMetricsProbe?.detach()
+        frameMetricsProbe = null
         browser.destroy(this)
         super.onDestroy()
     }

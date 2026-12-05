@@ -6,6 +6,8 @@ import android.os.SystemClock
 import android.view.Choreographer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
@@ -53,7 +55,7 @@ internal object ChatScrollProbe {
 
     // 记一个点事件（slot = 来源槽位号，0 = 无槽位语义的行）
     inline fun ev(event: String, slot: Int = 0, detail: () -> String = { "" }) {
-        if (ProbeGate.ON) recordEvent(event, slot, detail())
+        if (ProbeGate.scrollTraceOn) recordEvent(event, slot, detail())
     }
 
     private fun recordEvent(event: String, slot: Int, text: String) {
@@ -83,7 +85,7 @@ internal object ChatScrollProbe {
         userScr: Boolean = false,
         tot: Int = 0,
     ) {
-        if (!ProbeGate.ON) return
+        if (!ProbeGate.scrollTraceOn) return
         append(
             "t=${SystemClock.elapsedRealtime()} s$slot pass idx=$idx off=$off fo=$fo ov=${ov.toInt()} " +
                 "touch=$touch prog=$prog uScr=$userScr mode=${if (following) "F" else "D"} " +
@@ -93,13 +95,13 @@ internal object ChatScrollProbe {
 
     // jank 帧（Choreographer 差分；slot = 心跳宿主槽位）
     fun jank(slot: Int, deltaMs: Long) {
-        if (!ProbeGate.ON) return
+        if (!ProbeGate.scrollTraceOn) return
         append("t=${SystemClock.elapsedRealtime()} s$slot jank Δ=${deltaMs}ms")
     }
 
     // 底锚线 padding 变化（输入栏高度晚定 → 锚线挪动 → 钉底补滚的经典现场）
     fun padding(px: Float) {
-        if (!ProbeGate.ON || px == lastPadPx) return
+        if (!ProbeGate.scrollTraceOn || px == lastPadPx) return
         lastPadPx = px
         ev("锚线padding") { "px=${px.toInt()}" }
     }
@@ -135,7 +137,7 @@ internal object ChatScrollProbe {
 // 坐标走 localToRoot（不取 boundsInRoot：后者按父级裁剪会误报，ListAnchor 同口径）；闸关不挂节点零开销。
 // composed 仅为节点号记忆（探针专用，闸关整链不挂）。
 internal fun Modifier.traceBubbleBounds(slot: Int, id: String): Modifier =
-    if (ProbeGate.ON) composed {
+    if (ProbeGate.scrollTraceOn) composed {
         val node = remember { ChatScrollProbe.nextNode() }
         onGloballyPositioned { coords ->
             val y = coords.localToRoot(Offset.Zero).y
@@ -168,13 +170,38 @@ internal class ChatScrollJankTicker(private val slot: Int) {
     fun stop() = choreographer.removeFrameCallback(callback)
 }
 
-// 组合期内挂 jank 心跳（闸关 = 零挂载零回调）
+// 仅在设置页手动翻转「滚动逐帧追踪」开关时变化（滑行期间零重组），供 MessageList 挂载/摘除探针槽与气泡坐标。
+@Composable
+internal fun rememberScrollTraceProbeEnabled(): State<Boolean> {
+    val state = remember { mutableStateOf(ProbeGate.scrollTraceOn) }
+    DisposableEffect(Unit) {
+        state.value = ProbeGate.scrollTraceOn
+        val unlisten = ProbeGate.addListener { state.value = ProbeGate.scrollTraceOn }
+        onDispose { unlisten() }
+    }
+    return state
+}
+
+// 组合期内挂 jank 心跳：支持运行期动态开关，关闭时立即撤除 Choreographer 回调（零每帧开销）。
 @Composable
 internal fun ChatScrollJankTickerHost(slot: Int) {
-    if (!ProbeGate.ON) return
     DisposableEffect(slot) {
-        val ticker = ChatScrollJankTicker(slot)
-        ticker.start()
-        onDispose { ticker.stop() }
+        var ticker: ChatScrollJankTicker? = null
+        fun sync() {
+            val active = ProbeGate.scrollTraceOn
+            if (active && ticker == null) {
+                ticker = ChatScrollJankTicker(slot).also { it.start() }
+            } else if (!active && ticker != null) {
+                ticker?.stop()
+                ticker = null
+            }
+        }
+        sync()
+        val unlisten = ProbeGate.addListener { sync() }
+        onDispose {
+            unlisten()
+            ticker?.stop()
+            ticker = null
+        }
     }
 }

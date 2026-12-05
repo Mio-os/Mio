@@ -127,8 +127,9 @@ fun MessageList(
     val ttsController = LocalTtsPlayback.current
     val ttsState = ttsController?.state?.collectAsStateWithLifecycle()?.value
 
-    val probeSlot = if (ProbeGate.ON) remember { ChatScrollProbe.nextSlot() } else 0
-    if (ProbeGate.ON) {
+    val scrollTraceOn = rememberScrollTraceProbeEnabled().value
+    val probeSlot = if (scrollTraceOn) remember { ChatScrollProbe.nextSlot() } else 0
+    if (scrollTraceOn) {
         ChatScrollProbe.ev("restore", slot = probeSlot) {
             "saved=${saved?.let { if (it.anchorId.isEmpty()) "Bottom" else "${it.anchorId.takeLast(6)}:${it.offset}" } ?: "null"} " +
                 "anchorIdx=$anchorDataIndex initIdx=${initial.index} initOff=${initial.offset} " +

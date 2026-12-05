@@ -173,7 +173,7 @@ class ChatAgentPorts(
                     prepared = null
                     val reason = hookRetry.reason ?: LlmRetryPolicy.reasonOf(e)
                     if (hookRetry.consumeTransientAttempt || hookRetry.delayMs > 0L || hookRetry.fallbackModelId != null) {
-                        if (ProbeGate.ON) {
+                        if (ProbeGate.agentDebugOn) {
                             MineLog.w("Mio", "[重试] step=$step 第 ${retries.coerceAtLeast(1)}/${LlmRetryPolicy.MAX_RETRIES.coerceAtLeast(retries)} 次（$reason），${hookRetry.delayMs}ms 后重试")
                         }
                         streamListener.onRetry(retries.coerceAtLeast(1), LlmRetryPolicy.MAX_RETRIES.coerceAtLeast(retries), reason, hookRetry.delayMs)
@@ -212,7 +212,7 @@ class ChatAgentPorts(
         var activeMessages = messages
         var activeRewritten = rewritten
         if (prevModel != null && prevModel != cur.model.id) {
-            if (ProbeGate.ON) MineLog.w("Mio", "[换模] step=$step $prevModel → ${cur.model.id}")
+            if (ProbeGate.agentDebugOn) MineLog.w("Mio", "[换模] step=$step $prevModel → ${cur.model.id}")
             streamListener.onModelChanged(prevModel, cur.model.id)
             val notifyCompactError: suspend (String) -> Unit = { err ->
                 hooks.notifyCompactError(

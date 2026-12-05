@@ -197,7 +197,7 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
     }
 
     suspend fun reportDiskUsage(session: String, stage: String, entryBytes: Int = 0) {
-        if (!ProbeGate.ON) return
+        if (!ProbeGate.scrollTraceOn) return
         withContext(Dispatchers.IO) {
             val usage = disk.usage(FinalMarkdownKey.sessionId(session))
             ChatScrollProbe.ev("markdown disk") {

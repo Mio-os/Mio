@@ -47,7 +47,7 @@ internal fun AnnotatedString.Builder.appendMathInline(
     } else {
         // 测量失败（空/非法 latex）→ 字面量降级，绝不静默吞公式（旧引擎此处为 0×0 占位不可见）
         // 留痕为取证面（接全局 ProbeGate；R8 不剥 android.util.Log——AGP 默认规则无剥离，此行必须自带闸）
-        if (ProbeGate.ON) {
+        if (ProbeGate.uiPerfOn) {
             Log.d(TAG, "======== INLINE: latex=[$latex] measure FAILED → literal fallback")
         }
         append(latex)

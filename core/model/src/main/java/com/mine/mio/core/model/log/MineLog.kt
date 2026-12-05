@@ -24,9 +24,18 @@ object MineLog {
         this.sink = sink
     }
 
-    // 整体静默一个标签（取证探针发射闸的收口机制）：按标签不按级别；app 壳拼装期调用
+    // 整体静默一个标签（取证探针发射闸的收口机制）：按标签不按级别；支持运行时动态开关
     fun silence(tag: String) {
         silenced.add(tag)
+    }
+
+    // 解除标签静默（配合设置页运行时调试开关即时生效）
+    fun unsilence(tag: String) {
+        silenced.remove(tag)
+    }
+
+    fun setSilenced(tag: String, silent: Boolean) {
+        if (silent) silenced.add(tag) else silenced.remove(tag)
     }
 
     // 恢复缺省空实现（单测隔离用）

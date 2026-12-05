@@ -302,7 +302,7 @@ internal fun AppNavDisplay(
     // 顶到 LIFO 栈顶接管系统返回——记到达日志 + 按 onBack 同款协议 pop。三态判读：
     // ①健康机（OPPO）有日志且能返回 = 探针自身工作正常；②故障机有日志且能返回 = 派发链活着，
     // 断点在 nav3 内部回调链；③故障机无日志无动作 = 返回派发根本没进 app 进程（桥接/OEM 层）。
-    BackHandler(enabled = ProbeGate.ON) {
+    BackHandler(enabled = ProbeGate.BACK_GESTURE_PROBE_ON) {
         MineLog.w("BackProbe", "system back arrived: dispatch chain alive (probe consumed)")
         if (backStack.size > 1) {
             zoomNav.value = backStack.last() is HomeRoute
