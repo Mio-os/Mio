@@ -33,18 +33,28 @@ private class LastPresentedTail(var message: ChatMessage?)
 /** 文本直出：上游 AdaptiveDeltaDepot 负责平滑发货，本层仅承接 Home 返回恢复回执（零本地切字延迟、零高度弹簧）。 */
 @Composable
 internal fun ReadTailText(text: String, render: @Composable (String, Modifier) -> Unit) {
-    val part = LocalReadPart.current
     val recovery = LocalHomeTextRecovery.current
+    if (recovery == null) {
+        if (LocalRecoveryTextDelivery.current == null) {
+            render(text, Modifier)
+        } else {
+            CompositionLocalProvider(LocalRecoveryTextDelivery provides null) {
+                render(text, Modifier)
+            }
+        }
+        return
+    }
+    val part = LocalReadPart.current
     val raw = LocalTailChange.current?.current
-    val source = raw?.takeIf { it.id == part?.message } ?: part?.let { recovery?.source(it.message) }
+    val source = raw?.takeIf { it.id == part?.message } ?: part?.let { recovery.source(it.message) }
     val finishHomeCatchUp = LocalHomeCatchUpFinish.current
     val delivery = remember(part, recovery) {
-        if (part != null && recovery?.includes(part) == true) recovery.begin() else null
+        if (part != null && recovery.includes(part)) recovery.begin() else null
     }
     DisposableEffect(delivery) { onDispose { delivery?.release() } }
-    if (delivery != null && part != null && recovery?.targetReached(part, source) == true) delivery.target(text)
+    if (delivery != null && part != null && recovery.targetReached(part, source)) delivery.target(text)
     LaunchedEffect(recovery, raw, finishHomeCatchUp) {
-        if (recovery != null && raw != null && !recovery.pending(raw) && !recovery.contains(raw)) {
+        if (raw != null && !recovery.pending(raw) && !recovery.contains(raw)) {
             snapshotFlow { recovery.ready }.first { it }
             finishHomeCatchUp?.invoke()
         }

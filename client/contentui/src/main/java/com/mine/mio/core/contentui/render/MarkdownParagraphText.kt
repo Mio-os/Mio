@@ -45,6 +45,28 @@ internal fun InlineParagraphText(
     htmlEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    // 纯单文本段（占常规段落/标题/列表项半数以上）直通 StableText，跳过环境对象分配与全局同步缓存锁。
+    val singleTextNode = nodes.singleOrNull() as? InlineNode.Text
+    if (singleTextNode != null) {
+        val raw = singleTextNode.value
+        if (raw.isNotEmpty()) {
+            val textStyle = LocalTextStyle.current
+            val bodyFonts = LocalBodyFonts.current
+            val cacheable = LocalCacheableContent.current || LocalInlineSignatureIndex.current?.settled(nodes) == true
+            val measureTrace = if (raw.length > 4096) Modifier.traceLargeTextMeasure() else Modifier
+            val annotated = remember(raw) { AnnotatedString(raw) }
+            StableText(
+                text = annotated,
+                style = textStyle,
+                overflow = TextOverflow.Visible,
+                textAlign = textAlign,
+                modifier = modifier.then(measureTrace),
+                fonts = bodyFonts,
+                cacheable = cacheable,
+            )
+        }
+        return
+    }
     val colorScheme = MaterialTheme.colorScheme
     val textStyle = LocalTextStyle.current
     val contentColor = LocalContentColor.current
@@ -79,13 +101,14 @@ internal fun InlineParagraphText(
             built
         }
     } else null
-    // 已同步命中成品仓、纯单文本或无公式富样式段落时当帧直返；含行内公式或超巨段落经统一 SWR 原语异步准备，绝不闪「加载中…」。
+    // 已同步命中成品仓、纯单文本或无公式富样式段落时当帧直返（跳过 rememberStablePrepared，零 LaunchedEffect 协程）；
+    // 仅含行内公式或超巨段落经统一 SWR 原语异步准备，绝不闪「加载中…」。
     val immediate = cachedHit ?: plainSingle ?: syncNoMath
-    val rendered = rememberStablePrepared(
+    val rendered = immediate ?: rememberStablePrepared<RenderedParagraph>(
         ownerKey = Unit,
         nodes, environment, cacheable,
         dispatcher = MarkdownDispatcher,
-        syncGet = { immediate },
+        syncGet = { null },
         prepare = {
             val preparedKey = key ?: environment.key(nodes)
             prepareParagraph(preparedKey, draft, cacheable) { environment.build(nodes) }

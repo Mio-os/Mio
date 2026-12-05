@@ -90,6 +90,9 @@ fun MessageBubble(
         else -> MessagePhase.Settled
     }
     val bodyStreaming = !isUser && phase.isActive
+    // 历史定稿气泡直出快捷栏与统计行（零 AnimatedVisibility / Transition 状态机），流式期进入的末条仍保留原地展开动效。
+    val animateChrome = remember(message.id) { ChromeAnimationFlag(bodyStreaming) }
+    if (bodyStreaming && !animateChrome.value) animateChrome.value = true
     val context = LocalContext.current
     val copy = remember(context, message.parts) { { copyTextToClipboard(context, message.parts.copyableText()) } }
     val retry = remember(onRegenerate, message.id) { { onRegenerate(message.id) } }
@@ -198,43 +201,68 @@ fun MessageBubble(
                     }
                 }
                 // 快捷栏（交付栏之下、统计栏之上；竖序恒定——流式期隐藏，结束后平滑长出）
-                AnimatedVisibility(
-                    visible = !bodyStreaming && !readOnly,
-                    enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
-                        fadeIn(tween(ChromeEnterMillis)),
-                    exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
-                ) {
-                    DisableSelection {
-                        MessageActions(
-                            messageId = message.id,
-                            message = message,
-                            versions = versions,
-                            onCopy = copy,
-                            onRegenerate = retry,
-                            onSwipeVersion = onSwipeVersion,
-                            ttsPhase = listenPhase,
-                            onListen = listen,
-                        )
+                if (!animateChrome.value) {
+                    if (!bodyStreaming && !readOnly) {
+                        DisableSelection {
+                            MessageActions(
+                                messageId = message.id,
+                                message = message,
+                                versions = versions,
+                                onCopy = copy,
+                                onRegenerate = retry,
+                                onSwipeVersion = onSwipeVersion,
+                                ttsPhase = listenPhase,
+                                onListen = listen,
+                            )
+                        }
+                    }
+                } else {
+                    AnimatedVisibility(
+                        visible = !bodyStreaming && !readOnly,
+                        enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
+                            fadeIn(tween(ChromeEnterMillis)),
+                        exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
+                    ) {
+                        DisableSelection {
+                            MessageActions(
+                                messageId = message.id,
+                                message = message,
+                                versions = versions,
+                                onCopy = copy,
+                                onRegenerate = retry,
+                                onSwipeVersion = onSwipeVersion,
+                                ttsPhase = listenPhase,
+                                onListen = listen,
+                            )
+                        }
                     }
                 }
                 // 统计栏（最底；竖序恒定）：流式期实时跳动，统计没到/无统计不占位——首现原地长出，重入不重播
                 if (config.tokenStats) {
                     val hasStats = message.usage != null || message.stats != null
-                    val statsVisibility = remember { MutableTransitionState(hasStats) }
-                    statsVisibility.targetState = hasStats
-                    AnimatedVisibility(
-                        visibleState = statsVisibility,
-                        enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
-                            fadeIn(tween(ChromeEnterMillis)),
-                        exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
-                    ) {
-                        DisableSelection { MessageStatsLine(message) }
+                    if (!animateChrome.value) {
+                        if (hasStats) {
+                            DisableSelection { MessageStatsLine(message) }
+                        }
+                    } else {
+                        val statsVisibility = remember { MutableTransitionState(hasStats) }
+                        statsVisibility.targetState = hasStats
+                        AnimatedVisibility(
+                            visibleState = statsVisibility,
+                            enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
+                                fadeIn(tween(ChromeEnterMillis)),
+                            exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
+                        ) {
+                            DisableSelection { MessageStatsLine(message) }
+                        }
                     }
                 }
             }
         }
     }
 }
+
+private class ChromeAnimationFlag(var value: Boolean)
 
 @Preview(showBackground = true)
 @Composable

@@ -29,6 +29,8 @@ object ContentRenderMemoryGate {
                 CodeLineIndexes.clear()
                 StableTextLayout.clearCache()
                 VirtualizedBlockHeightCache.clear()
+                CodeBlockLayoutCache.clear()
+                ParagraphLayoutCache.clear()
                 LatexRenderMemoryGate.clear()
                 // MarkdownImageAspectCache 仅占几十 KB 且有磁盘镜像，保留在内存以免返前景图片二次重排。
             }
@@ -44,6 +46,8 @@ object ContentRenderMemoryGate {
                 CodeLineIndexes.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
                 StableTextLayout.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
                 VirtualizedBlockHeightCache.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
+                CodeBlockLayoutCache.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
+                ParagraphLayoutCache.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
                 LatexRenderMemoryGate.trimToFraction(UI_HIDDEN_KEEP_FRACTION)
             }
         }

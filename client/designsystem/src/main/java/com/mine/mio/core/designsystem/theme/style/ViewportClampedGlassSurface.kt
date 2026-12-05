@@ -6,7 +6,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,8 +119,8 @@ fun ViewportClampedGlassSurface(
         return
     }
 
-    val bubbleTopInWindow = remember { mutableFloatStateOf(Float.NaN) }
-    val lastSlice = remember { arrayOfNulls<IntRange>(1) }
+    val sliceState = remember { GlassSliceState() }
+    val committedSlice = remember { androidx.compose.runtime.mutableStateOf<IntRange?>(null) }
     val elevation = if (style.elevation > 0.dp) Modifier.shadow(style.elevation, shape) else Modifier
     val stroke = style.stroke?.let {
         if (openTop || openBottom) Modifier.segmentStroke(it, shape, openTop, openBottom)
@@ -147,33 +147,57 @@ fun ViewportClampedGlassSurface(
             .clip(shape)
             .then(stroke)
             .onGloballyPositioned { coords ->
-                bubbleTopInWindow.floatValue = coords.positionInWindow().y
+                val topY = coords.positionInWindow().y
+                if (topY == sliceState.topInWindow) return@onGloballyPositioned
+                sliceState.topInWindow = topY
+                val bubbleH = sliceState.bubbleH
+                val vp = viewportBounds()
+                if (vp != null && bubbleH > vp.height.toInt() + GlassClampOverscanPx * 2) {
+                    val next = computeClampedGlassSlice(
+                        bubbleHeightPx = bubbleH,
+                        viewportTopPx = vp.top,
+                        viewportBottomPx = vp.bottom,
+                        bubbleTopInWindowPx = topY,
+                        previous = sliceState.slice,
+                    )
+                    // 仅在 128px 分桶 + 64px 迟滞切片真正换档时才触发重测，
+                    // 消除普通逐像素滑动期间每帧强行重测整气泡 + 重录 Draw（4–11ms）的根因。
+                    if (next != sliceState.slice) {
+                        sliceState.slice = next
+                        committedSlice.value = next
+                    }
+                }
             },
     ) { measurables, constraints ->
         val contentPlaceable = measurables[1].measure(constraints)
         val bubbleW = contentPlaceable.width
         val bubbleH = contentPlaceable.height
         if (bubbleW <= 0 || bubbleH <= 0) {
+            sliceState.bubbleH = 0
             return@Layout layout(bubbleW.coerceAtLeast(0), bubbleH.coerceAtLeast(0)) {
                 contentPlaceable.placeRelative(0, 0)
             }
         }
         val vp = viewportBounds()
-        // Short bubbles (<= 1 viewport + 2x overscan) avoid reading bubbleTopInWindow so
-        // scrolling ordinary messages never invalidates this Layout pass.
+        val stateSlice = committedSlice.value
         val slice = if (vp != null && bubbleH > vp.height.toInt() + GlassClampOverscanPx * 2) {
-            computeClampedGlassSlice(
-                bubbleHeightPx = bubbleH,
-                viewportTopPx = vp.top,
-                viewportBottomPx = vp.bottom,
-                bubbleTopInWindowPx = bubbleTopInWindow.floatValue,
-                previous = lastSlice[0],
-            )
+            if (stateSlice != null && bubbleH == sliceState.bubbleH && stateSlice.last <= bubbleH) {
+                stateSlice
+            } else {
+                computeClampedGlassSlice(
+                    bubbleHeightPx = bubbleH,
+                    viewportTopPx = vp.top,
+                    viewportBottomPx = vp.bottom,
+                    bubbleTopInWindowPx = sliceState.topInWindow,
+                    previous = sliceState.slice,
+                )
+            }
         } else {
             0..bubbleH.coerceAtMost(SafeMaxBlurConstraintHeightPx)
         }
         if (!isLookingAhead) {
-            lastSlice[0] = slice
+            sliceState.bubbleH = bubbleH
+            sliceState.slice = slice
         }
         val sliceH = (slice.last - slice.first).coerceIn(0, SafeMaxBlurConstraintHeightPx)
         val hazePlaceable = if (sliceH > 0) {
@@ -183,7 +207,14 @@ fun ViewportClampedGlassSurface(
         }
         layout(bubbleW, bubbleH) {
             hazePlaceable?.placeRelative(0, slice.first)
-            contentPlaceable.placeRelative(0, 0)
+            // 内容层落独立 DisplayList RenderNode（零离屏位图），背景模糊切片换档重排时不触发整气泡万像素正文重录。
+            contentPlaceable.placeRelativeWithLayer(0, 0)
         }
     }
+}
+
+private class GlassSliceState {
+    var topInWindow: Float = Float.NaN
+    var bubbleH: Int = 0
+    var slice: IntRange? = null
 }
