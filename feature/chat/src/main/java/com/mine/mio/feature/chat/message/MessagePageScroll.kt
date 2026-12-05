@@ -9,9 +9,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.unit.Velocity
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 
@@ -48,6 +45,7 @@ internal class PageScrollIntent {
     }
 }
 
+// 极简原生翻页预取：基于 NestedScrollConnection 监听用户拖动/惯性滑到顶部或底部边缘时触发历史分页。
 @Composable
 internal fun rememberPageScroll(
     state: LazyListState,
@@ -57,58 +55,40 @@ internal fun rememberPageScroll(
     onLoadPage: (Boolean) -> Unit,
     onWarmPages: (Boolean) -> Unit,
     touch: ListTouchFlag,
-    input: MessageScrollInput,
-    pagePending: Boolean,
-    interaction: MessageInteractionState? = null,
+    scroll: MessageScrollController,
 ): NestedScrollConnection {
     val older by rememberUpdatedState(hasOlder)
     val newer by rememberUpdatedState(hasNewer)
     val load by rememberUpdatedState(onLoadPage)
     val warm by rememberUpdatedState(onWarmPages)
     val latestRows by rememberUpdatedState(rows)
-    val pending by rememberUpdatedState(pagePending)
     val scope = rememberCoroutineScope()
-    return remember(state, touch, input, interaction) {
+    return remember(state, touch, scroll) {
         object : NestedScrollConnection {
             private val intent = PageScrollIntent()
             private var gesture = touch.gestureSerial
-            private var action = input.actionSerial
-            private val flings = mutableMapOf<Job, Pair<Int, Int>>()
-            private var indexBefore = 0
-            private var offsetBefore = 0
-
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                indexBefore = state.firstVisibleItemIndex
-                offsetBefore = state.firstVisibleItemScrollOffset
-                return Offset.Zero
-            }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                val moved = state.firstVisibleItemIndex != indexBefore || state.firstVisibleItemScrollOffset != offsetBefore
-                val userInput = input.userInputInPacket
-                val ownConsumed = if (userInput) input.consumedInPacket else if (moved) consumed.y else 0f
-                val delta = ownConsumed + available.y
+                val isUser = (touch.dragged && source == NestedScrollSource.UserInput) ||
+                    (scroll.userFlinging && source == NestedScrollSource.SideEffect)
+                if (!isUser) return Offset.Zero
+                val delta = consumed.y + available.y
                 if (delta == 0f) return Offset.Zero
-                if (!userInput) return Offset.Zero
-                if (gesture != touch.gestureSerial || action != input.actionSerial) {
+                if (gesture != touch.gestureSerial) {
                     gesture = touch.gestureSerial
-                    action = input.actionSerial
                     intent.stop()
                 }
                 intent.update(delta, userInput = true)
                 val direction = intent.direction
                 if (direction == 0) return Offset.Zero
                 val earlier = direction > 0
-                if (intent.warmOnce()) scope.launch {
-                    yield()
-                    warm(earlier)
-                }
-                if (pending) return Offset.Zero
+                if (intent.warmOnce()) scope.launch { yield(); warm(earlier) }
                 val layout = state.layoutInfo
                 val first = layout.visibleItemsInfo.firstOrNull() ?: return Offset.Zero
                 val last = layout.visibleItemsInfo.last()
                 val viewport = layout.viewportEndOffset - layout.viewportStartOffset
                 val shown = latestRows
+                if (shown.isEmpty()) return Offset.Zero
                 val firstMessage = shown.getOrNull(first.index)?.index ?: return Offset.Zero
                 val lastMessage = shown.getOrNull(last.index)?.index ?: return Offset.Zero
                 val nearStart = firstMessage in 1..PagePrefetchMessages ||
@@ -119,27 +99,9 @@ internal fun rememberPageScroll(
                 val sessionEdge = if (earlier) older && nearStart else newer && nearEnd
                 if (sessionEdge && intent.takePage()) {
                     ChatScrollProbe.ev("page") { "earlier=$earlier" }
-                    scope.launch {
-                        yield()
-                        load(earlier)
-                    }
+                    scope.launch { yield(); load(earlier) }
                 }
                 return Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                currentCoroutineContext()[Job]?.let { job ->
-                    val owner = gesture to action
-                    flings[job] = owner
-                    job.invokeOnCompletion { if (flings[job] === owner) flings.remove(job) }
-                }
-                return Velocity.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                val owner = currentCoroutineContext()[Job]?.let(flings::remove)
-                if (owner == (gesture to action) && !touch.touching) intent.stop()
-                return Velocity.Zero
             }
         }
     }

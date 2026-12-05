@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -108,7 +109,7 @@ class ProgrammaticReadScrollLayoutTest {
             val scope = rememberCoroutineScope()
             val inner = rememberScrollState(1_000)
             SideEffect {
-                scroll.rowsPending = true
+                scroll.foreground = false
                 scroll.bottomPadding = 112f
                 fixture.list = list
                 fixture.scroll = scroll
@@ -116,11 +117,12 @@ class ProgrammaticReadScrollLayoutTest {
                 fixture.inner = inner
             }
             MessageFollowEffect(scroll, probeSlot = 0)
-            val inputModifier = rememberMessageScrollInputModifier(scroll.input)
             LazyColumn(
                 state = list, contentPadding = PaddingValues(bottom = 112.dp),
-                userScrollEnabled = false, overscrollEffect = null,
-                modifier = Modifier.width(360.dp).height(500.dp).testTag("outer").then(inputModifier),
+                overscrollEffect = null,
+                modifier = Modifier.width(360.dp).height(500.dp).testTag("outer")
+                    .trackListTouch(touch)
+                    .nestedScroll(scroll.userScrollConnection),
             ) {
                 item("long-row") {
                     Column(Modifier.fillMaxWidth()) {

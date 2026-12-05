@@ -85,8 +85,6 @@ internal fun ImageAttachment(
     val presentation = rememberImagePresentation(reference)
     val aspect = size?.aspectRatio ?: presentation.decodedAspect ?: PlaceholderImageAspect
     val displayAspect by rememberImageAspect(aspect, animate = savedSize == null)
-    presentation.ReportExpansion(reference, hasDimensions = size != null,
-        failed = image?.failed == true, geometrySettled = displayAspect == aspect)
     var previewVisible by remember(url) { mutableStateOf(false) }
 
     val corner = if (userAttachment) AttachmentThumbnailCorner else ImageCorner

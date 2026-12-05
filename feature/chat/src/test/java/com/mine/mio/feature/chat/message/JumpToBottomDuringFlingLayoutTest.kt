@@ -82,11 +82,11 @@ class JumpToBottomDuringFlingLayoutTest {
                 Box(Modifier.width(393.dp).height(800.dp)) {
                     LazyColumn(
                         state = list,
-                        userScrollEnabled = false,
                         contentPadding = PaddingValues(bottom = 48.dp),
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(rememberMessageScrollInputModifier(controller.input)),
+                            .trackListTouch(touch)
+                            .nestedScroll(controller.userScrollConnection),
                     ) {
                         items(40) { idx ->
                             Box(Modifier.fillMaxWidth().height(120.dp))
@@ -108,7 +108,7 @@ class JumpToBottomDuringFlingLayoutTest {
         var flingCancelled = false
         val flingJob = scope.launch {
             try {
-                scroll.input.state.scroll(MutatePriority.UserInput) {
+                scroll.list.scroll(MutatePriority.UserInput) {
                     repeat(60) {
                         scrollBy(40f)
                         delay(50L)
@@ -122,7 +122,7 @@ class JumpToBottomDuringFlingLayoutTest {
         compose.mainClock.advanceTimeBy(160L)
         compose.runOnIdle {
             assertTrue("Fling should be active before tapping FAB", flingJob.isActive)
-            assertTrue("userScrolling should be true during active fling", scroll.userScrolling)
+            assertTrue("List should be actively scrolling during fling", listState.isScrollInProgress)
             assertFalse("Should still be far from bottom mid-fling", listState.layoutInfo.isAtBottom(48f))
         }
 
@@ -161,11 +161,11 @@ class JumpToBottomDuringFlingLayoutTest {
                 Box(Modifier.width(393.dp).height(800.dp)) {
                     LazyColumn(
                         state = list,
-                        userScrollEnabled = false,
                         contentPadding = PaddingValues(bottom = 48.dp),
                         modifier = Modifier
                             .fillMaxSize()
-                            .then(rememberMessageScrollInputModifier(controller.input)),
+                            .trackListTouch(touch)
+                            .nestedScroll(controller.userScrollConnection),
                     ) {
                         items(40) { Box(Modifier.fillMaxWidth().height(120.dp)) }
                     }
@@ -179,7 +179,7 @@ class JumpToBottomDuringFlingLayoutTest {
         var flingCancelled = false
         scope.launch {
             try {
-                scroll.input.state.scroll(MutatePriority.UserInput) {
+                scroll.list.scroll(MutatePriority.UserInput) {
                     repeat(60) {
                         scrollBy(40f)
                         delay(50L)
@@ -208,178 +208,6 @@ class JumpToBottomDuringFlingLayoutTest {
     }
 
     @Test
-    fun coldStartPrependFlingAndJumpToBottomDoesNotDeadlockOrFlashBack() {
-        val initialMessages = sampleMessages(100, 150)
-        val fullMessages = sampleMessages(0, 150)
-        var messages by mutableStateOf(initialMessages)
-        lateinit var listState: LazyListState
-        lateinit var scroll: MessageScrollController
-        lateinit var pageWindow: PageRowWindow
-
-        compose.setContent {
-            MioTheme {
-                val list = rememberLazyListState(initialMessages.lastIndex, TailScrollOffset)
-                val follow = remember { FollowState(24f, 12f) }
-                val touch = remember { ListTouchFlag() }
-                val controller = remember { MessageScrollController(list, follow, touch) }
-                val uiScope = rememberCoroutineScope()
-                val current = messages
-                val wanted = remember(current) { current.indices.map { MessageReadRow(it) } }
-                val window = rememberPageRowWindow(
-                    wanted = wanted,
-                    messages = current,
-                    state = list,
-                    newerCount = 0,
-                    fastForward = controller.requestedBottom,
-                )
-                val positions = remember { BodyReadPositions() }
-                val paging = rememberPageScroll(
-                    state = list, rows = window.rows, hasOlder = false, hasNewer = false,
-                    onLoadPage = {}, onWarmPages = {}, touch = touch, input = controller.input,
-                    pagePending = window.pending,
-                )
-                SideEffect {
-                    listState = list
-                    scroll = controller
-                    pageWindow = window
-                }
-                MessageListScrollEffects(
-                    scroll = controller, sid = "cold-start-fling", savedScroll = null, probeSlot = 0,
-                    bottomPaddingPx = 48f, sentMessageId = null, hasNewer = false,
-                    rowsPending = window.pending, positions = positions, messages = current, rows = window.rows,
-                )
-                Box(Modifier.width(393.dp).height(800.dp)) {
-                    LazyColumn(
-                        state = list,
-                        userScrollEnabled = false,
-                        overscrollEffect = null,
-                        contentPadding = PaddingValues(bottom = 48.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("list")
-                            .nestedScroll(paging)
-                            .then(rememberMessageScrollInputModifier(controller.input)),
-                    ) {
-                        items(window.rows.size, key = { window.rows[it].key(current) }) { index ->
-                            Box(Modifier.fillMaxWidth().height(100.dp))
-                        }
-                    }
-                    JumpToBottomFab(
-                        visible = !controller.follow.isFollowing && list.canScrollForward,
-                        onClick = { uiScope.launch { controller.jumpToBottom() } },
-                        modifier = Modifier.align(Alignment.BottomEnd),
-                    )
-                }
-            }
-        }
-        compose.waitForIdle()
-        assertTrue("Cold start should begin at bottom", listState.layoutInfo.isAtBottom(48f))
-
-        compose.mainClock.autoAdvance = false
-        try {
-            // 冷启动第二阶段前插 100 行旧历史，触发 32 行分批发布
-            compose.runOnUiThread { messages = fullMessages }
-            stepFrame()
-            assertTrue("Prepending 100 older rows must enter staged publication", pageWindow.pending)
-
-            // 连续 3 轮：快速上滑产生惯性 -> 惯性中瞬间点回到底部
-            repeat(3) { round ->
-                compose.onNodeWithTag("list").performTouchInput {
-                    swipe(start = Offset(width / 2f, height * 0.2f), end = Offset(width / 2f, height * 0.85f), durationMillis = 100L)
-                }
-                repeat(2) { stepFrame() }
-                assertFalse("Round $round: must have scrolled away from bottom during fling", listState.layoutInfo.isAtBottom(48f))
-
-                compose.onNodeWithContentDescription("回到底部").performClick()
-                repeat(6) { stepFrame() }
-                assertFalse("Round $round: PageRowWindow must not deadlock pending", pageWindow.pending)
-                assertFalse("Round $round: requestedBottom must clear after snap", scroll.requestedBottom)
-                assertTrue("Round $round: must land at bottom", listState.layoutInfo.isAtBottom(48f))
-                assertTrue("Round $round: follow must be active at bottom", scroll.follow.isFollowing)
-            }
-
-            // 第 4 次回底后再往上滑并静置 2.4 秒：必须稳定停在上方，绝不能延时回闪到底部
-            compose.onNodeWithTag("list").performTouchInput {
-                swipe(start = Offset(width / 2f, height * 0.2f), end = Offset(width / 2f, height * 0.85f), durationMillis = 100L)
-            }
-            repeat(150) { frameIndex ->
-                stepFrame()
-                assertFalse("Frame $frameIndex: must stay detached while reading above", scroll.follow.isFollowing)
-                assertFalse("Frame $frameIndex: must not retain requestedBottom", scroll.requestedBottom)
-                assertFalse("Frame $frameIndex: must not flash back to bottom", listState.layoutInfo.isAtBottom(48f))
-            }
-            assertEquals(fullMessages.size, listState.layoutInfo.totalItemsCount)
-        } finally {
-            compose.mainClock.autoAdvance = true
-        }
-    }
-
-    @Test
-    fun upwardFlingAndBrakeDuringPagePrependWithoutFastForwardStillCompletesStaging() {
-        val initialMessages = sampleMessages(100, 150)
-        val fullMessages = sampleMessages(0, 150)
-        var messages by mutableStateOf(initialMessages)
-        lateinit var listState: LazyListState
-        lateinit var scroll: MessageScrollController
-        lateinit var scope: CoroutineScope
-        lateinit var pageWindow: PageRowWindow
-
-        compose.setContent {
-            MioTheme {
-                val list = rememberLazyListState(initialMessages.lastIndex, TailScrollOffset)
-                val follow = remember { FollowState(24f, 12f) }
-                val touch = remember { ListTouchFlag() }
-                val controller = remember { MessageScrollController(list, follow, touch) }
-                val uiScope = rememberCoroutineScope()
-                val current = messages
-                val wanted = remember(current) { current.indices.map { MessageReadRow(it) } }
-                val window = rememberPageRowWindow(wanted, current, list, newerCount = 0, fastForward = false)
-                SideEffect {
-                    listState = list
-                    scroll = controller
-                    scope = uiScope
-                    pageWindow = window
-                }
-                LazyColumn(
-                    state = list,
-                    userScrollEnabled = false,
-                    overscrollEffect = null,
-                    modifier = Modifier
-                        .width(393.dp)
-                        .height(800.dp)
-                        .testTag("list")
-                        .then(rememberMessageScrollInputModifier(controller.input)),
-                ) {
-                    items(window.rows.size, key = { window.rows[it].key(current) }) { index ->
-                        Box(Modifier.fillMaxWidth().height(100.dp))
-                    }
-                }
-            }
-        }
-        compose.waitForIdle()
-
-        compose.mainClock.autoAdvance = false
-        try {
-            compose.runOnUiThread { messages = fullMessages }
-            stepFrame()
-            assertTrue("Staged prepend should be active", pageWindow.pending)
-
-            // 惯性上滑中途突然刹停：无 fastForward 时 PageRowWindow 也绝不能死锁
-            compose.onNodeWithTag("list").performTouchInput {
-                swipe(start = Offset(width / 2f, height * 0.2f), end = Offset(width / 2f, height * 0.85f), durationMillis = 100L)
-            }
-            repeat(2) { stepFrame() }
-            scope.launch { scroll.stopActiveFling() }
-            repeat(24) { stepFrame() }
-
-            assertFalse("PageRowWindow must finish all batches after fling brake", pageWindow.pending)
-            assertEquals(fullMessages.size, listState.layoutInfo.totalItemsCount)
-        } finally {
-            compose.mainClock.autoAdvance = true
-        }
-    }
-
-    @Test
     fun jumpToBottomInSharedTransitionLayoutClearsScrollBackAmountAndNeverSnapsBackOnScrollUp() {
         lateinit var listState: LazyListState
         lateinit var scroll: MessageScrollController
@@ -398,7 +226,6 @@ class JumpToBottomDuringFlingLayoutTest {
                     val controller = remember { MessageScrollController(list, follow, touch) }
                     val uiScope = rememberCoroutineScope()
                     val padding = remember { PaddingValues(top = 110.dp, bottom = 180.dp) }
-                    val inputMod = rememberMessageScrollInputModifier(controller.input)
                     val listContent: LazyListScope.() -> Unit = remember {
                         {
                             items(120, key = { "row-$it" }) { idx ->
@@ -431,10 +258,11 @@ class JumpToBottomDuringFlingLayoutTest {
                         LazyColumn(
                             state = list,
                             cacheWindow = cacheWindow,
-                            userScrollEnabled = false,
                             overscrollEffect = null,
                             contentPadding = padding,
-                            modifier = Modifier.fillMaxSize().testTag("list").then(inputMod),
+                            modifier = Modifier.fillMaxSize().testTag("list")
+                                .trackListTouch(touch)
+                                .nestedScroll(controller.userScrollConnection),
                             content = listContent,
                         )
                     }

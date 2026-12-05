@@ -8,33 +8,38 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
-// 滚动环境唯一原子快照（取代原先散落 8 处的独立 mutableStateOf 布尔锁）。
+// 滚动环境原子快照。
 @Immutable
 internal data class ScrollEnvironment(
     val foreground: Boolean = true,
     val hasNewer: Boolean = false,
-    val rowsPending: Boolean = false,
     val bottomPaddingPx: Float = 0f,
     val autoScrollEnabled: Boolean = true,
     val pinUserMessageEnabled: Boolean = false,
 )
 
-internal enum class ScrollBlockReason { Background, NewerPages, PendingRows }
+internal enum class ScrollBlockReason { Background, NewerPages }
 
-// 列表滚动唯一权威状态机（单一真源，彻底替代多处各自拼接 8 个布尔条件）。
+// 列表滚动唯一权威状态机。
 internal sealed interface ScrollPhase {
     data class Blocked(val reason: ScrollBlockReason) : ScrollPhase
     data object UserDragging : ScrollPhase
-    data object Transitioning : ScrollPhase
+    data object Pinning : ScrollPhase
     data object JumpingToBottom : ScrollPhase
     data object Following : ScrollPhase
     data object Reading : ScrollPhase
@@ -45,22 +50,20 @@ internal fun resolveScrollPhase(
     follow: FollowState,
     touching: Boolean,
     userScrolling: Boolean,
-    expanding: Boolean,
     programmaticPinning: Boolean,
     requestedBottom: Boolean,
 ): ScrollPhase = when {
     !env.foreground -> ScrollPhase.Blocked(ScrollBlockReason.Background)
     env.hasNewer -> ScrollPhase.Blocked(ScrollBlockReason.NewerPages)
-    env.rowsPending -> ScrollPhase.Blocked(ScrollBlockReason.PendingRows)
     touching || userScrolling -> ScrollPhase.UserDragging
-    expanding || programmaticPinning -> ScrollPhase.Transitioning
+    programmaticPinning -> ScrollPhase.Pinning
     requestedBottom -> ScrollPhase.JumpingToBottom
     env.autoScrollEnabled && follow.isFollowing -> ScrollPhase.Following
     else -> ScrollPhase.Reading
 }
 
-// One owner for permission, explicit requests and scroll execution. Rendering reports geometry;
-// it never decides that a temporary gap means the reader has abandoned the tail.
+// 聊天列表滚动控制器：依托 Compose 原生 LazyColumn 滚动与 NestedScrollConnection，
+// 统一管理跟底弹簧追赶、显式回底与可选的「发送后用户消息置顶」舞台（开关关闭时零介入）。
 @Stable
 internal class MessageScrollController(
     val list: LazyListState,
@@ -82,9 +85,6 @@ internal class MessageScrollController(
     var hasNewer: Boolean
         get() = environment.hasNewer
         set(value) { environment = environment.copy(hasNewer = value) }
-    var rowsPending: Boolean
-        get() = environment.rowsPending
-        set(value) { environment = environment.copy(rowsPending = value) }
     var bottomPadding: Float
         get() = environment.bottomPaddingPx
         set(value) { environment = environment.copy(bottomPaddingPx = value) }
@@ -97,11 +97,11 @@ internal class MessageScrollController(
 
     var requestedBottom by mutableStateOf(false)
         private set
-    val userScrolling: Boolean get() = input.userScrolling
-    private val expansions = mutableStateListOf<Expansion>()
-    private val collapses = mutableStateListOf<Collapse>()
-    val expanding: Boolean get() = expansions.isNotEmpty() || collapses.isNotEmpty()
-    val awaitingExpansion: Boolean get() = expansions.any { it.pendingContent }
+
+    private var activeFlingCount by mutableIntStateOf(0)
+    private val activeFlingJobs = mutableSetOf<Job>()
+    val userFlinging: Boolean get() = activeFlingCount > 0
+    val userScrolling: Boolean get() = userFlinging || (touch.touching && list.isScrollInProgress)
 
     val phase: ScrollPhase
         get() = resolveScrollPhase(
@@ -109,76 +109,92 @@ internal class MessageScrollController(
             follow = follow,
             touching = touch.touching,
             userScrolling = userScrolling,
-            expanding = expanding,
             programmaticPinning = topStage.programmaticScrolling,
             requestedBottom = requestedBottom,
         )
 
     val canFollow: Boolean get() = phase === ScrollPhase.Following
+    val canMaintain: Boolean get() = phase === ScrollPhase.Following || phase === ScrollPhase.JumpingToBottom
 
-    val canMaintain: Boolean
-        get() = phase === ScrollPhase.Following || phase === ScrollPhase.JumpingToBottom
+    // 原生 NestedScroll 观察器：仅当手指实际拖动（touch.dragged）或由其发起的惯性滑行（userFlinging）时才认定为人手滚动；
+    // 程序自动跟底与子控件 BringIntoView（即使静止手指按屏）均不误判为用户手势。
+    val userScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            val isUser = (touch.dragged && source == NestedScrollSource.UserInput) ||
+                (userFlinging && source == NestedScrollSource.SideEffect)
+            if (!isUser) return Offset.Zero
+            val delta = consumed.y
+            if (delta != 0f) onUserMove(away = delta > 0f)
+            return Offset.Zero
+        }
 
-    private fun clearTransitions() {
-        expansions.clear()
-        collapses.clear()
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            currentCoroutineContext()[Job]?.let { job ->
+                if (activeFlingJobs.add(job)) {
+                    activeFlingCount = activeFlingJobs.size
+                    job.invokeOnCompletion {
+                        if (activeFlingJobs.remove(job)) activeFlingCount = activeFlingJobs.size
+                    }
+                }
+            }
+            return Velocity.Zero
+        }
+
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+            currentCoroutineContext()[Job]?.let { job ->
+                if (activeFlingJobs.remove(job)) activeFlingCount = activeFlingJobs.size
+            }
+            return Velocity.Zero
+        }
+    }
+
+    internal fun onUserMove(away: Boolean) {
+        tailSpring.reset()
+        if (away) requestedBottom = false
+        if (topStage.isActive) topStage.unpin()
+        val ov = list.layoutInfo.lastItemOverhangPx(bottomPadding)
+        ov?.let { follow.onUserScroll(it, away) }
+        ChatScrollProbe.ev("ctrl userMove") {
+            "away=$away req=$requestedBottom mode=${follow.mode} ov=${ov?.toInt()} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
+        }
     }
 
     fun requestBottom(followAfter: Boolean = autoScrollEnabled) {
         tailSpring.reset()
         if (pinUserMessageEnabled) topStage.unpin() else topStage.clear()
-        clearTransitions()
         if (followAfter) follow.follow() else follow.startDetached("autoScrollOff")
         requestedBottom = true
         ChatScrollProbe.ev("ctrl requestBottom") {
-            "fg=$foreground newer=$hasNewer pend=$rowsPending uScr=$userScrolling prog=${list.isScrollInProgress} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset} tot=${list.layoutInfo.totalItemsCount}"
+            "fg=$foreground newer=$hasNewer uScr=$userScrolling prog=${list.isScrollInProgress} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset} tot=${list.layoutInfo.totalItemsCount}"
         }
     }
 
-    // 显式回底指令（点击回底 FAB / 发送新消息）：以同级 UserInput 抢占 LazyListState 互斥锁，
-    // 立即取消在途惯性 fling 并当场回底，避免惯性期间被 !userScrolling 拦下形成延时跳底与连点穿透。
+    // 显式回底指令（点击回底 FAB / 发送新消息）：以 UserInput 优先级抢占滚动锁，立即取消在途惯性 fling 并直达最新底。
     @OptIn(ExperimentalFoundationApi::class)
     suspend fun jumpToBottom(followAfter: Boolean = autoScrollEnabled) {
         requestBottom(followAfter)
         if (!foreground) return
-        if (hasNewer || rowsPending) {
-            ChatScrollProbe.ev("ctrl jumpWait") {
-                "newer=$hasNewer pend=$rowsPending uScr=$userScrolling prog=${list.isScrollInProgress}"
-            }
+        if (hasNewer) {
             stopActiveFling()
             return
-        }
-        ChatScrollProbe.ev("ctrl jumpEnter") {
-            "req=$requestedBottom uScr=$userScrolling prog=${list.isScrollInProgress} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
         }
         list.scrollOrYield {
             scroll(MutatePriority.UserInput) {
                 val layout = list.layoutInfo
-                ChatScrollProbe.ev("ctrl jumpSnap") {
-                    "tot=${layout.totalItemsCount} req=$requestedBottom idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
-                }
                 if (layout.totalItemsCount > 0 && requestedBottom) {
                     snapToTail(layout.totalItemsCount - 1)
                     requestedBottom = false
-                    ChatScrollProbe.ev("ctrl jumpDone") {
-                        "idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
-                    }
                 }
             }
         }
-        ChatScrollProbe.ev("ctrl jumpExit") {
-            "req=$requestedBottom uScr=$userScrolling prog=${list.isScrollInProgress} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
-        }
     }
 
-    // 发送后用户消息置顶：通过末行 layout 级 minHeight 撑足一屏行程，待末行完成测量后平滑顶至精确顶线
-    // （超长消息只露出底部 peekMaxPx）；回复长破一屏后自然溢出并按 autoScrollEnabled 交棒。
+    // 可选功能（设置开关「用户消息置顶」开启时才介入）：将刚发出的用户消息顶至屏幕顶部，下方留出回复生长空间。
     suspend fun pinMessageToTop(
         messageId: String,
         anchorRowIndex: () -> Int,
         peekMaxPx: Int,
     ) {
-        clearTransitions()
         requestedBottom = false
         if (autoScrollEnabled) follow.follow() else follow.startDetached("autoScrollOff")
         topStage.programmaticScrolling = true
@@ -195,7 +211,6 @@ internal class MessageScrollController(
                 stageHeight = (viewportEnd - bottomPadding.roundToInt()).coerceAtLeast(0)
             }
             topStage.beginPin(messageId, stageHeight, viewportEndOffsetPx = viewportEnd)
-            // 等目标行入列且末行（若当前已在屏内）完成 minHeight 测量后再滚，避免动画被旧滚动行程截断。
             withTimeoutOrNull(300L) {
                 snapshotFlow {
                     val info = list.layoutInfo
@@ -204,7 +219,7 @@ internal class MessageScrollController(
                     val tailReady = lastVisible == null ||
                         lastVisible.index != info.totalItemsCount - 1 ||
                         lastVisible.size >= topStage.lastRowMinHeightPx - 4
-                    idx in 0 until info.totalItemsCount && !rowsPending && tailReady
+                    idx in 0 until info.totalItemsCount && tailReady
                 }.first { it }
             }
             val targetIndex = anchorRowIndex()
@@ -215,34 +230,25 @@ internal class MessageScrollController(
             val lastIndex = list.layoutInfo.totalItemsCount - 1
             val fallbackSize = if (targetIndex != lastIndex) {
                 list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIndex }?.size ?: 0
-            } else {
-                0
-            }
+            } else 0
             val initialOffset = topStage.computeAnchorOffset(fallbackSize, peekMaxPx)
             if (list.firstVisibleItemIndex != targetIndex || list.firstVisibleItemScrollOffset != initialOffset) {
-                list.scrollOrYield {
-                    animateScrollToItem(targetIndex, initialOffset)
-                }
+                list.scrollOrYield { animateScrollToItem(targetIndex, initialOffset) }
             }
             if (touch.touching || userScrolling) {
                 userInterrupted = true
                 return
             }
-            // 目标项首次从屏外滚入后拿到真实自然高度（超长消息按 peekMaxPx 二次微调顶出偏移）。
             withFrameNanos {}
             val settledIndex = anchorRowIndex()
             if (settledIndex >= 0 && topStage.messageId == messageId) {
                 val settledLastIndex = list.layoutInfo.totalItemsCount - 1
                 val actualFallback = if (settledIndex != settledLastIndex) {
                     list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == settledIndex }?.size ?: 0
-                } else {
-                    0
-                }
+                } else 0
                 val finalOffset = topStage.computeAnchorOffset(actualFallback, peekMaxPx)
                 if (list.firstVisibleItemIndex != settledIndex || list.firstVisibleItemScrollOffset != finalOffset) {
-                    list.scrollOrYield {
-                        animateScrollToItem(settledIndex, finalOffset)
-                    }
+                    list.scrollOrYield { animateScrollToItem(settledIndex, finalOffset) }
                 }
             }
             if (touch.touching || userScrolling) userInterrupted = true
@@ -253,72 +259,20 @@ internal class MessageScrollController(
 
     suspend fun stopActiveFling() {
         if (!list.isScrollInProgress && !userScrolling) return
-        ChatScrollProbe.ev("ctrl stopFling") { "prog=${list.isScrollInProgress} uScr=$userScrolling" }
-        list.scrollOrYield {
-            scroll(MutatePriority.UserInput) {}
-        }
-        ChatScrollProbe.ev("ctrl stopFlingDone") { "prog=${list.isScrollInProgress} uScr=$userScrolling" }
+        list.scrollOrYield { scroll(MutatePriority.UserInput) {} }
     }
 
     fun read() {
         tailSpring.reset()
-        clearTransitions()
         requestedBottom = false
-        topStage.unpin()
+        if (topStage.isActive) topStage.unpin()
         follow.holdRead("reading")
     }
 
-    fun beginExpansion(): ExpansionHandle? {
+    // 手动展开思考/工具卡片时暂停跟底，让正向列表自然向下生长不拽回底部；收起缩回视口后 onLayout 自然复跟。
+    fun onManualExpand() {
         tailSpring.reset()
-        if (!follow.isFollowing) {
-            ChatScrollProbe.ev("ctrl expSkip") { "status=${follow.status}" }
-            return null
-        }
-        val before = list.layoutInfo.lastItemOverhangPx(bottomPadding) ?: return null
-        ChatScrollProbe.ev("ctrl expStart") { "before=${before.toInt()} cnt=${expansions.size + 1}" }
-        return Expansion(before).also(expansions::add)
-    }
-
-    fun beginCollapse(): CollapseHandle {
-        ChatScrollProbe.ev("ctrl colStart") { "status=${follow.status} cnt=${collapses.size + 1}" }
-        return Collapse().also(collapses::add)
-    }
-
-    private inner class Expansion(private val before: Float) : ExpansionHandle {
-        var pendingContent by mutableStateOf(false)
-            private set
-        override fun onPendingContent() { if (this in expansions) pendingContent = true }
-        override fun onMeasured(deltaPx: Float) {
-            if (this !in expansions) return
-            pendingContent = false
-            ChatScrollProbe.ev("ctrl expMeasure") { "before=${before.toInt()} delta=${deltaPx.toInt()} status=${follow.status}" }
-            follow.onExpansion(before + deltaPx)
-        }
-        override fun finish() { expansions.remove(this); ChatScrollProbe.ev("ctrl expFinish") { "left=${expansions.size}" } }
-        override fun cancel() { expansions.remove(this); ChatScrollProbe.ev("ctrl expCancel") { "left=${expansions.size}" } }
-    }
-
-    private inner class Collapse : CollapseHandle {
-        override fun finish() {
-            val removed = collapses.remove(this)
-            ChatScrollProbe.ev("ctrl colFinish") { "removed=$removed left=${collapses.size} status=${follow.status}" }
-            if (!removed) return
-            follow.onCollapse()
-        }
-        override fun cancel() { collapses.remove(this); ChatScrollProbe.ev("ctrl colCancel") { "left=${collapses.size}" } }
-    }
-
-    // The input adapter reports only actual list movement inside a user-owned transaction.
-    val input = MessageScrollInput(list, touch) { away ->
-        tailSpring.reset()
-        clearTransitions()
-        if (away) requestedBottom = false
-        topStage.unpin()
-        val ov = list.layoutInfo.lastItemOverhangPx(bottomPadding)
-        ov?.let { follow.onUserScroll(it, away) }
-        ChatScrollProbe.ev("ctrl userMove") {
-            "away=$away req=$requestedBottom mode=${follow.mode} ov=${ov?.toInt()} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
-        }
+        follow.pauseForExpansion()
     }
 
     private suspend fun mutate(allowRequestedOnly: Boolean = false, block: suspend ScrollScope.() -> Unit) {
@@ -336,16 +290,10 @@ internal class MessageScrollController(
     suspend fun maintainTail() {
         val distance = list.layoutInfo.lastItemOverhangPx(bottomPadding) ?: return
         if (!requestedBottom && (!canFollow || distance <= StickToBottomSpring.SettleThresholdPx)) return
-        ChatScrollProbe.ev("ctrl maintain") {
-            "req=$requestedBottom dist=${distance.toInt()} can=$canFollow prog=${list.isScrollInProgress} uScr=$userScrolling touch=${touch.touching} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset} tot=${list.layoutInfo.totalItemsCount}"
-        }
         mutate(allowRequestedOnly = requestedBottom) {
             val initialLayout = list.layoutInfo
             val initialOverhang = initialLayout.lastItemOverhangPx(bottomPadding) ?: return@mutate
             if (requestedBottom || !initialOverhang.isFinite()) {
-                ChatScrollProbe.ev("ctrl maintainSnap") {
-                    "req=$requestedBottom ov=${initialOverhang.toInt()} tot=${initialLayout.totalItemsCount}"
-                }
                 snapToTail(initialLayout.totalItemsCount - 1)
                 requestedBottom = false
                 tailSpring.reset()
@@ -355,8 +303,6 @@ internal class MessageScrollController(
         }
     }
 
-    // 速度惯性阻尼弹簧追底循环（对齐 use-stick-to-bottom）：
-    // 持久持有 Default 优先级滚动锁逐 VSYNC 丝滑追赶底边；用户触摸/拖动（UserInput）同毫秒抢占取消并清零动量。
     @OptIn(ExperimentalFoundationApi::class)
     private suspend fun ScrollScope.chaseTailWithSpring() {
         var lastFrameNs = 0L
@@ -392,9 +338,6 @@ internal class MessageScrollController(
         }
     }
 
-    // 先以超大偏移量出真实末底的精确 (index, offset)，再以该精确坐标立即重测一次将 scrollBackAmount 归零。
-    // 规避 Compose Foundation 1.13.0 在 SharedTransitionLayout (LookaheadScope) 下免重测快路径
-    // copyWithScrollDeltaWithoutRemeasure 原样拷贝旧 scrollBackAmount 导致 10^9 px 回弹弹簧锁死画面。
     @OptIn(ExperimentalFoundationApi::class)
     private fun ScrollScope.snapToTail(lastIndex: Int) {
         val scope = LazyLayoutScrollScope(list, this)

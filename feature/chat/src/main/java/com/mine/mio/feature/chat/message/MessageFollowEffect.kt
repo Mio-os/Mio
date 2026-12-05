@@ -24,7 +24,7 @@ private sealed interface FollowTick {
     ) : FollowTick
 }
 
-// 单一状态机驱动的跟随副作用：直接消费 scroll.phase（ScrollPhase），不再重复拼接 8 把布尔锁。
+// 单一状态机驱动的跟随副作用：消费 scroll.phase（ScrollPhase）。
 @Composable
 internal fun MessageFollowEffect(
     scroll: MessageScrollController,
@@ -41,11 +41,7 @@ internal fun MessageFollowEffect(
             val scrolling = list.isScrollInProgress
             if (phase is ScrollPhase.Blocked) {
                 FollowTick.Blocked(phase.reason, scroll.requestedBottom, follow.mode)
-            } else if (!ProbeGate.scrollTraceOn &&
-                (phase === ScrollPhase.UserDragging || scrolling)
-            ) {
-                // 滑动或按住期间（且非探针取证）不订阅 list.layoutInfo，
-                // 消除 120Hz 静态滑动期间每帧无意义唤醒与对象分配；停稳瞬间立刻恢复一次完整检查。
+            } else if (!ProbeGate.scrollTraceOn && (phase === ScrollPhase.UserDragging || scrolling)) {
                 if (scrolling) FollowTick.ActiveScroll else FollowTick.ActiveTouch
             } else {
                 FollowTick.Ready(
@@ -68,22 +64,10 @@ internal fun MessageFollowEffect(
                 }
                 FollowTick.ActiveTouch -> return@collect
                 is FollowTick.Blocked -> {
-                    when (tick.reason) {
-                        ScrollBlockReason.Background -> return@collect
-                        ScrollBlockReason.NewerPages -> {
-                            ChatScrollProbe.ev("followHold", slot = probeSlot) {
-                                "reason=NewerPages req=${tick.requested} mode=${tick.mode} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
-                            }
-                            if (!tick.requested) follow.startDetached()
-                            return@collect
-                        }
-                        ScrollBlockReason.PendingRows -> {
-                            ChatScrollProbe.ev("followHold", slot = probeSlot) {
-                                "reason=${tick.reason} req=${tick.requested} mode=${tick.mode} idx=${list.firstVisibleItemIndex} off=${list.firstVisibleItemScrollOffset}"
-                            }
-                            return@collect
-                        }
+                    if (tick.reason == ScrollBlockReason.NewerPages && !tick.requested) {
+                        follow.startDetached()
                     }
+                    return@collect
                 }
                 is FollowTick.Ready -> {
                     val layout = tick.layout
@@ -91,7 +75,7 @@ internal fun MessageFollowEffect(
                     if (wasScrolling && !tick.scrolling) RichPerfProbe.flush("滚动停")
                     wasScrolling = tick.scrolling
                     val dragging = tick.phase === ScrollPhase.UserDragging
-                    val transitioning = tick.phase === ScrollPhase.Transitioning
+                    val pinning = tick.phase === ScrollPhase.Pinning
                     if (ProbeGate.scrollTraceOn) ChatScrollProbe.pass(
                         probeSlot, list.firstVisibleItemIndex,
                         list.firstVisibleItemScrollOffset, layout.visibleItemsInfo.firstOrNull()?.offset ?: 0,
@@ -100,17 +84,17 @@ internal fun MessageFollowEffect(
                         req = tick.requested, can = tick.phase === ScrollPhase.Following,
                         userScr = scroll.userScrolling, tot = layout.totalItemsCount,
                     )
-                    // 置顶舞台几何同步：键盘收起或高度收缩把锚点挤偏顶线时，立刻按回精确顶线。
+                    // 可选置顶舞台几何同步（仅开关开启且处于置顶期才进入）。
                     if (tick.topStageActive) {
                         val anchorIdx = anchorRowIndex()
                         val recenterOffset = scroll.topStage.onLayout(layout, tick.padding, anchorIdx, peekMaxPx)
-                        if (recenterOffset != null && anchorIdx >= 0 && !dragging && !transitioning && !tick.scrolling) {
+                        if (recenterOffset != null && anchorIdx >= 0 && !dragging && !pinning && !tick.scrolling) {
                             list.requestScrollToItem(anchorIdx, recenterOffset)
                             return@collect
                         }
                     }
-                    val stageHolding = scroll.topStage.holdsTailInStage(layout, tick.padding)
-                    if (!dragging && !transitioning && !stageHolding && tick.autoScroll) {
+                    val stageHolding = tick.topStageActive && scroll.topStage.holdsTailInStage(layout, tick.padding)
+                    if (!dragging && !pinning && !stageHolding && tick.autoScroll) {
                         follow.onLayout(overhang)
                     }
                     if (scroll.canMaintain && (tick.requested || !stageHolding)) {

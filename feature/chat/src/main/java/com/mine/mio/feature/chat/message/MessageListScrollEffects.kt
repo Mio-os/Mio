@@ -83,11 +83,9 @@ internal fun MessageListScrollEffects(
     bottomPaddingPx: Float,
     sentMessageId: String?,
     hasNewer: Boolean,
-    rowsPending: Boolean = false,
     positions: BodyReadPositions,
     messages: List<ChatMessage>,
     rows: List<MessageReadRow>,
-    restoredPosition: SavedScroll? = null,
     autoScroll: Boolean = true,
     pinUserMessage: Boolean = false,
     peekMaxPx: Int = 0,
@@ -106,7 +104,6 @@ internal fun MessageListScrollEffects(
             ScrollEnvironment(
                 foreground = foreground,
                 hasNewer = hasNewer,
-                rowsPending = rowsPending,
                 bottomPaddingPx = bottomPaddingPx,
                 autoScrollEnabled = autoScroll,
                 pinUserMessageEnabled = pinUserMessage,
@@ -139,7 +136,7 @@ internal fun MessageListScrollEffects(
         fun snapshotPosition(): SavedScroll? {
             val layout = listState.layoutInfo
             if (layout.visibleItemsInfo.isEmpty()) return null
-            return if (!latestHasNewer && !scroll.rowsPending && (latestFollow.isFollowing || layout.isAtBottom(latestPadding))) {
+            return if (!latestHasNewer && (latestFollow.isFollowing || layout.isAtBottom(latestPadding))) {
                 SavedScroll.Bottom
             } else {
                 capture()
@@ -157,7 +154,7 @@ internal fun MessageListScrollEffects(
                         offset = listState.firstVisibleItemScrollOffset,
                         canScrollForward = listState.canScrollForward,
                         itemCount = listState.layoutInfo.totalItemsCount,
-                        atBottomEligible = !latestHasNewer && !scroll.rowsPending,
+                        atBottomEligible = !latestHasNewer,
                     )
                 }
             }
@@ -173,9 +170,7 @@ internal fun MessageListScrollEffects(
         }
         DisposableEffect(savedScroll, listState, sid) {
             onDispose {
-                if (!scroll.rowsPending) {
-                    snapshotPosition()?.let { savedScroll[sid] = it }
-                }
+                snapshotPosition()?.let { savedScroll[sid] = it }
             }
         }
     }

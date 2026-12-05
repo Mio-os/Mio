@@ -41,31 +41,6 @@ class ReadWindowTest {
     }
 
     @Test
-    fun anOlderPageOf120RowsIsPublishedIn32RowBatchesFromTheSeam() {
-        val target = List(125) { "row-$it" }
-        val existing = target.takeLast(5)
-        var shown = requireNotNull(retainedRowRange(target, existing))
-        val counts = mutableListOf<Int>()
-        while (shown != target.indices) {
-            val next = nextPageRowRange(shown, target.size)
-            assertEquals(shown.last, next.last)
-            counts += next.count() - shown.count()
-            shown = next
-        }
-        assertEquals(listOf(32, 32, 32, 24), counts)
-    }
-
-    @Test
-    fun rowAlignmentAcceptsMatchingKeysAndRejectsCountOrIndexMismatch() {
-        val keys = listOf("new", "old")
-        assertTrue(pageRowsAligned(2, listOf(1 to "old"), keys))
-        assertTrue(pageRowsAligned(2, listOf(0 to "new", 1 to "old"), keys))
-        assertFalse(pageRowsAligned(1, listOf(0 to "old"), keys))
-        assertFalse(pageRowsAligned(2, listOf(0 to "old"), keys))
-        assertFalse(pageRowsAligned(2, emptyList(), keys))
-    }
-
-    @Test
     fun aDragAndItsFlingShareOneAttachmentAcrossBothPageTypes() {
         val intent = PageScrollIntent()
         assertFalse(intent.takePage())

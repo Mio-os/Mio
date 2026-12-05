@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -27,7 +28,6 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.RevealBox
-import com.mine.mio.feature.chat.message.parts.rememberManualExpansion
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -86,21 +86,15 @@ class StreamFollowSettlingLayoutTest {
             repeat(60) { frame() }
             val before = compose.runOnUiThread { fixture.list.firstVisibleItemIndex to fixture.list.firstVisibleItemScrollOffset }
             val beforeHeight = compose.runOnUiThread { fixture.sample(0).height }
-            val expansion = compose.runOnUiThread {
-                checkNotNull(fixture.scroll.beginExpansion()).also {
-                    it.onMeasured(400 * fixture.pixelsPerDp)
-                    fixture.height += 400
-                    fixture.revision++
-                }
+            compose.runOnUiThread {
+                fixture.scroll.onManualExpand()
+                fixture.height += 400
+                fixture.revision++
             }
-            try {
-                repeat(70) { frame() }
-            } finally {
-                compose.runOnUiThread { expansion.finish() }
-            }
+            repeat(70) { frame() }
             frame()
             compose.runOnUiThread {
-                assertFalse("An explicit manual expansion beyond the band must detach", fixture.follow.isFollowing)
+                assertFalse("An explicit manual expansion must detach", fixture.follow.isFollowing)
                 assertTrue("The expanded height must actually be measured",
                     fixture.sample(0).height >= beforeHeight + 400 * fixture.pixelsPerDp - 2)
                 assertEquals("Manual expansion must preserve the reading anchor", before,
@@ -150,24 +144,23 @@ class StreamFollowSettlingLayoutTest {
                 list = rememberLazyListState()
                 follow = remember { FollowState(detachBand, attachBand) }
                 scroll = remember { MessageScrollController(list, follow, ListTouchFlag()) }
-                val anchor = remember(scroll) { ListAnchor(onRead = scroll::read, onExpansionStart = scroll::beginExpansion) }
+                val anchor = remember(scroll) { ListAnchor(onRead = scroll::read, onExpand = scroll::onManualExpand) }
                 MessageListScrollEffects(
                     scroll = scroll, sid = "collapse-no-jump", savedScroll = null, probeSlot = 0,
                     bottomPaddingPx = 0f, sentMessageId = null, hasNewer = false,
                     positions = remember { BodyReadPositions() }, messages = messages, rows = rows,
                 )
                 CompositionLocalProvider(LocalListAnchor provides anchor) {
-                    val expansion = rememberManualExpansion()
                     toggle = { next ->
-                        expansion.toggle(expanding = next)
+                        if (next) anchor.onManualExpand()
                         expanded = next
                     }
-                    LazyColumn(Modifier.width(360.dp).height(500.dp), state = list, userScrollEnabled = false, overscrollEffect = null) {
+                    LazyColumn(Modifier.width(360.dp).height(500.dp), state = list, overscrollEffect = null) {
                         item(key = "m0") {
                             Box(Modifier.width(360.dp)) {
                                 androidx.compose.foundation.layout.Column {
                                     Box(Modifier.width(360.dp).height(180.dp))
-                                    RevealBox(visible = expanded, releaseWhenClosed = true, expansion = expansion) {
+                                    RevealBox(visible = expanded, releaseWhenClosed = true) {
                                         Box(Modifier.width(360.dp).height(600.dp))
                                     }
                                 }
@@ -263,7 +256,7 @@ private class SettlingFixture {
             positions = positions, messages = messages, rows = rows)
         CompositionLocalProvider(LocalBodyStreaming provides generating) {
             LazyColumn(Modifier.width(360.dp).height(500.dp).testTag("settling-list")
-                .then(rememberMessageScrollInputModifier(scroll.input)), state = list, userScrollEnabled = false, overscrollEffect = null) {
+                .trackListTouch(touch).nestedScroll(scroll.userScrollConnection), state = list, overscrollEffect = null) {
                 items(messages.size, key = { messages[it].id }) { index ->
                     val tail = index == messages.lastIndex
                     Box(Modifier.width(360.dp).height((if (tail) height else 180).dp))

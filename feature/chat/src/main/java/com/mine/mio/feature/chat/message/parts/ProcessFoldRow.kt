@@ -98,7 +98,7 @@ internal fun ProcessFoldRow(
     val initialExpansion = restoredExpansion(-1) ?: false
     var expanded by rememberSaveable { mutableStateOf(initialExpansion) }
     rememberReadExpansion(-1, expanded)
-    val expansion = rememberManualExpansion()
+    val anchor = com.mine.mio.feature.chat.message.LocalListAnchor.current
     val activity = remember(steps) { segmentActivityOf(steps) }
     val videoTools = remember(steps) {
         steps.filterIsInstance<ChatMessagePart.Tool>().filter { it.name == "generate_video" && !it.running }
@@ -111,8 +111,9 @@ internal fun ProcessFoldRow(
             activity = activity,
             expanded = expanded,
             onToggle = {
-                expansion.toggle(expanding = !expanded)
-                expanded = !expanded
+                val next = !expanded
+                if (next) anchor?.onManualExpand()
+                expanded = next
             },
         )
         videoTools.forEachIndexed { idx, tool ->
@@ -125,7 +126,7 @@ internal fun ProcessFoldRow(
                 ComfyImageTaskCard(tool.content)
             }
         }
-        RevealBox(visible = expanded, releaseWhenClosed = true, expansion = expansion) {
+        RevealBox(visible = expanded, releaseWhenClosed = true) {
             ProcessSteps(steps, config, hazeState)
         }
     }

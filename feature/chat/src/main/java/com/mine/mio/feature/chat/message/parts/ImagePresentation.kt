@@ -1,6 +1,5 @@
 package com.mine.mio.feature.chat.message.parts
 
-import com.mine.mio.core.contentui.component.ReportExpansionReady
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,11 +23,6 @@ internal class ImagePresentation {
     }
 
     fun failed() { completed = true }
-
-    @Composable
-    fun ReportExpansion(identity: Any, hasDimensions: Boolean, failed: Boolean, geometrySettled: Boolean) {
-        ReportExpansionReady(identity, ready = (hasDimensions || completed || failed) && geometrySettled)
-    }
 }
 
 @Composable

@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.contentui.component.ReportExpansionReady
 import com.mine.mio.core.contentui.render.LocalAboveViewportScrollAdjust
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.core.contentui.render.LocalCacheableContent
@@ -72,10 +71,6 @@ fun MarkdownText(
                 val contentState = if (directPrepared) null else rememberChatMarkdownContent(content, latexEnabled, bodyStreaming, part, prepared)
                 val artifact = if (directPrepared) prepared else contentState?.committed?.value
                 val failure = contentState?.failure
-                ReportExpansionReady(
-                    identity = LocalContentDocumentKey.current ?: part ?: "markdown",
-                    ready = artifact != null || failure != null,
-                )
                 if (artifact == null) {
                     Text(
                         text = androidx.compose.ui.res.stringResource(
