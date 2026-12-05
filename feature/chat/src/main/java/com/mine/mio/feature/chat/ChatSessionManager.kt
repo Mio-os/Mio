@@ -180,10 +180,15 @@ internal class ChatSessionManager(
                 if (sid !in deletedSessions) cacheBySession[sid] = loaded
             }
         }
-        if (markdownEnabled && cache.messages.isNotEmpty()) {
+        if ((markdownEnabled || skin?.scripts?.isNotEmpty() == true) && cache.messages.isNotEmpty()) {
             val range = com.mine.mio.feature.chat.component.firstPreparedRange(cache.messages, saved)
             if (!range.isEmpty()) {
-                val inputs = com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs(latexEnabled, skin, null)
+                val inputs = com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs(
+                    latex = latexEnabled,
+                    skin = skin,
+                    macro = null,
+                    markdown = markdownEnabled,
+                )
                 finalMarkdown.warmWith(sid, cache.messages, range.reversed(), inputs, cache.newerCount)
             }
         }

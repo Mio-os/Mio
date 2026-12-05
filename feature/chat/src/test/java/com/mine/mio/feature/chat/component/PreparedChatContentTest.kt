@@ -9,9 +9,15 @@ import com.mine.mio.feature.chat.message.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.message.displaySkinHandle
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineNode
+import com.mine.mio.core.contentui.render.FinalMarkdownDiskStore
 import com.mine.mio.core.contentui.render.MarkdownArtifact
+import com.mine.mio.core.contentui.render.MarkdownParseCache
+import com.mine.mio.feature.chat.message.DisplayRegexPartCache
+import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
-import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
+import com.mine.mio.feature.chat.message.parts.richtext.PreparedMessage
+import com.mine.mio.feature.chat.message.parts.richtext.cachedPreparedMessage
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -47,7 +53,7 @@ class PreparedChatContentTest {
         assertTrue(promoted.messages.last().parts.text().length > 1_024)
 
         val artifact = MarkdownArtifact(emptyList(), listOf(DocumentBlock.Paragraph("p0", listOf(InlineNode.Text("Tail")))))
-        val body = PreparedMarkdown(finished, finished.parts, mapOf(0 to artifact), 0, MarkdownDisplayInputs(false, null, null))
+        val body = PreparedMessage(finished, finished.parts, mapOf(0 to artifact), 0, MarkdownDisplayInputs(false, null, null))
         val committed = page.copy(messages = completedContent.messages, bodies = mapOf(live.id to body))
             .withPresentedTail(completedContent, null, livePresentedIds = setOf(live.id))
         assertEquals(promoted.messages.map(ChatMessage::id), committed.messages.map(ChatMessage::id))
@@ -89,6 +95,62 @@ class PreparedChatContentTest {
             MarkdownDisplayInputs(false, skinA, null, "m1")
                 .sameRenderKey(MarkdownDisplayInputs(false, skinB, null, "m2")),
         )
+        assertFalse(
+            MarkdownDisplayInputs(false, skinA, null, "same", markdown = true)
+                .sameRenderKey(MarkdownDisplayInputs(false, skinB, null, "same", markdown = false)),
+        )
+    }
+
+    @Test
+    fun prepareMessageSkinsThinkingAndBodyAndHonorsPlainTextMode() = runBlocking {
+        DisplayRegexPartCache.clearForTest()
+        MarkdownParseCache.clearForTest()
+        try {
+            val store = DisplaySkinSnapshotStore(temp.newFolder())
+            val script = RegexScript(
+                id = "r-depth",
+                name = "r-depth",
+                findRegex = "/secret/g",
+                replaceString = "revealed",
+                placement = listOf(RegexPlacement.AI_OUTPUT, RegexPlacement.REASONING),
+                minDepth = 2,
+            )
+            val skin = displaySkinHandle(listOf(script), "s-deep", store)
+            val cache = FinalMarkdownCache(FinalMarkdownDiskStore(temp.newFolder()))
+            val msg = ChatMessage(
+                id = "m-deep",
+                role = ChatRole.Assistant,
+                parts = listOf(
+                    ChatMessagePart.Thinking("secret thought", createdAt = 1L, finishedAt = 2L),
+                    ChatMessagePart.Text("secret **body**"),
+                ),
+            )
+
+            // 纯文本模式（markdown = false）：思考与正文都在加工车间统一换肤，但跳过 Markdown AST 编译。
+            val plainInputs = MarkdownDisplayInputs(latex = false, skin = skin, macro = null, markdown = false)
+            val plainPrepared = cache.prepare("s-deep", msg, depth = 5, inputs = plainInputs)
+            assertEquals("revealed thought", (plainPrepared.parts[0] as ChatMessagePart.Thinking).content)
+            assertEquals("revealed **body**", (plainPrepared.parts[1] as ChatMessagePart.Text).content)
+            assertTrue(plainPrepared.artifacts.isEmpty())
+            assertEquals(null, MarkdownParseCache.get("revealed **body**", false))
+
+            // 同等价深度区间（minDepth = 2 ⇒ depth 5 与 depth 9 共用规范深度 2）：内存缓存重建必命中。
+            val cachedPlain = cachedPreparedMessage(msg, depth = 9, inputs = plainInputs)
+            assertTrue(cachedPlain != null)
+            assertEquals("revealed thought", (cachedPlain!!.parts[0] as ChatMessagePart.Thinking).content)
+            assertEquals("revealed **body**", (cachedPlain.parts[1] as ChatMessagePart.Text).content)
+
+            // Markdown 模式（markdown = true）：正文与思考同源换肤，同时产出正文 AST 成品（思考仍按需懒编）。
+            val mdInputs = MarkdownDisplayInputs(latex = false, skin = skin, macro = null, markdown = true)
+            val mdPrepared = cache.prepare("s-deep", msg, depth = 5, inputs = mdInputs)
+            assertEquals("revealed thought", (mdPrepared.parts[0] as ChatMessagePart.Thinking).content)
+            assertEquals("revealed **body**", (mdPrepared.parts[1] as ChatMessagePart.Text).content)
+            assertTrue(mdPrepared.artifact(1, "revealed **body**", latex = false) != null)
+            assertEquals(null, mdPrepared.artifacts[0])
+        } finally {
+            DisplayRegexPartCache.clearForTest()
+            MarkdownParseCache.clearForTest()
+        }
     }
 
     private fun List<ChatMessagePart>.text(): String = filterIsInstance<ChatMessagePart.Text>().single().content

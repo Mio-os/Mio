@@ -5,7 +5,7 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.SavedScroll
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
-import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
+import com.mine.mio.feature.chat.message.parts.richtext.PreparedMessage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -19,7 +19,7 @@ class HomeChatWindowTest {
     private val b = message("home-window-b")
     private val c = message("home-window-c")
     private val rows = listOf(a, b, c)
-    private val cached = rows.associate { it.id to PreparedMarkdown(it, it.parts, emptyMap(), 0, inputs) }
+    private val cached = rows.associate { it.id to PreparedMessage(it, it.parts, emptyMap(), 0, inputs) }
 
     @Test fun tripBelongsToItsSessionAndCanBePreviewedMoreThanOnce() {
         val home = HomeChatWindow()

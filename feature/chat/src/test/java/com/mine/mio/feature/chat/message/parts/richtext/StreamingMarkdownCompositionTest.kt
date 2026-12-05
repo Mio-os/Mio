@@ -120,6 +120,9 @@ class StreamingMarkdownCompositionTest {
     }
 
     @Test fun aWarmDisplayRegexOnReentryKeepsTheGeneratingTailOutOfHistoryCache() {
+        val session = "skin-reentry"
+        val disk = FinalMarkdownDiskStore(folder.newFolder())
+        val cache = FinalMarkdownCache(disk)
         val script = RegexScript("skin", "skin", findRegex = "raw", replaceString = "styled",
             placement = listOf(RegexPlacement.AI_OUTPUT))
         val dir = ApplicationProvider.getApplicationContext<Context>().cacheDir
@@ -131,19 +134,46 @@ class StreamingMarkdownCompositionTest {
         messages.forEachIndexed { index, message ->
             transformPartsCached(message.role, message.parts, messages.lastIndex - index, skin.scripts, skin.scriptsStamp, "")
         }
+        val inputs = MarkdownDisplayInputs(latex = false, skin = skin, macro = null, markdown = true)
         compose.setContent {
-            MessageList(messages = messages, generating = true, versions = emptyMap(), skin = skin,
-                onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
-                config = MessageDisplayConfig(latexEnabled = false, avatarSurge = false), readOnly = true)
+            val source = CachedContent(messages, emptyMap(), liveReplyId = messages.last().id)
+            val page = rememberPreparedChatContent(
+                cache = cache,
+                session = session,
+                content = source,
+                inputs = inputs,
+                saved = null,
+                generating = true,
+                cold = false,
+                loading = false,
+                active = true,
+                hasOlder = false,
+                newerCount = 0,
+            )
+            if (page != null) {
+                MessageList(
+                    messages = page.messages,
+                    preparedMessages = page.bodies,
+                    generating = true,
+                    versions = emptyMap(),
+                    onRegenerate = {},
+                    onSwipeVersion = { _, _ -> },
+                    onDelete = {},
+                    onEdit = { _, _ -> },
+                    sessionId = session,
+                    config = MessageDisplayConfig(latexEnabled = false, avatarSurge = false),
+                    readOnly = true,
+                )
+            }
         }
         awaitText("styled draft")
         compose.waitUntil(10_000) { MarkdownParseCache.get("styled history", false) != null }
-        // The window scans history before the tail on a background dispatcher.
+        // The preparation pipeline scans settled history before the live tail on a background dispatcher.
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1)
         compose.waitUntil(5_000) {
             MarkdownParseCache.get("styled draft", false) != null || System.nanoTime() >= deadline
         }
-        assertNull("Display-regex window cached the active draft", MarkdownParseCache.get("styled draft", false))
+        assertNull("Display-regex pipeline cached the active draft", MarkdownParseCache.get("styled draft", false))
     }
 
     @Test fun aDifferentFinalBodyReparsesWithItsLinkDefinition() {
@@ -177,12 +207,19 @@ class StreamingMarkdownCompositionTest {
                 generating = streaming, cold = false, loading = false, active = true, hasOlder = false, newerCount = 0)
             if (page != null) {
                 SideEffect { preparedArtifact = page.bodies[message.id]?.artifacts?.get(0) }
-                CompositionLocalProvider(LocalPreparedMarkdownWindow provides page.bodies) {
-                    MessageList(messages = page.messages, generating = streaming, versions = emptyMap(),
-                        onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDelete = {}, onEdit = { _, _ -> },
-                        sessionId = session, config = MessageDisplayConfig(latexEnabled = false, avatarSurge = false),
-                        readOnly = true)
-                }
+                MessageList(
+                    messages = page.messages,
+                    preparedMessages = page.bodies,
+                    generating = streaming,
+                    versions = emptyMap(),
+                    onRegenerate = {},
+                    onSwipeVersion = { _, _ -> },
+                    onDelete = {},
+                    onEdit = { _, _ -> },
+                    sessionId = session,
+                    config = MessageDisplayConfig(latexEnabled = false, avatarSurge = false),
+                    readOnly = true,
+                )
             }
         }
         awaitText(content)

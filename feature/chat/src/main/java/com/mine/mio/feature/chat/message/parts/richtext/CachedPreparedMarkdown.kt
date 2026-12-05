@@ -2,25 +2,47 @@ package com.mine.mio.feature.chat.message.parts.richtext
 
 import com.mine.mio.core.contentui.render.MarkdownParseCache
 import com.mine.mio.core.model.ChatMessage
-import com.mine.mio.core.model.ChatRole
-import com.mine.mio.feature.chat.message.parts.withInlineSearchCitations
 import com.mine.mio.feature.chat.message.skinnedPartsIfCached
+import com.mine.mio.feature.chat.message.transformPartsCached
+import kotlinx.coroutines.withContext
 
-/** Rebuilds a row only from render products already in memory. */
-internal fun cachedPreparedMarkdown(message: ChatMessage, depth: Int, inputs: MarkdownDisplayInputs): PreparedMarkdown? {
+/** Rebuilds a prepared message purely from render products already in memory. */
+internal fun cachedPreparedMessage(message: ChatMessage, depth: Int, inputs: MarkdownDisplayInputs): PreparedMessage? {
     val skin = inputs.skin
     val parts = if (skin == null || skin.scripts.isEmpty()) message.parts else {
-        val hit = skinnedPartsIfCached(message.role, message.parts, depth, skin.scriptsStamp, inputs.macroStamp,
-            includeThinking = false)
+        val effectiveDepth = skin.canonicalDepth(depth)
+        val hit = skinnedPartsIfCached(
+            message.role, message.parts, effectiveDepth, skin.scriptsStamp, inputs.macroStamp,
+            includeThinking = true,
+        )
         if (hit.missing != 0) return null
         hit.parts
     }
-    val displayed = if (message.role == ChatRole.Assistant) parts.withInlineSearchCitations() else parts
-    val artifacts = buildMap {
+    val displayed = displayedMessageParts(message.role, parts, inputs.markdown)
+    val artifacts = if (!inputs.markdown) emptyMap() else buildMap {
         displayed.forEachIndexed { index, part ->
             val text = part.markdownSource()?.takeIf(String::isNotBlank) ?: return@forEachIndexed
             put(index, MarkdownParseCache.get(text, inputs.latex) ?: return null)
         }
     }
-    return PreparedMarkdown(message, displayed, artifacts, depth, inputs)
+    return PreparedMessage(message, displayed, artifacts, depth, inputs)
+}
+
+/** Prepares a message without disk .mdpack persistence (e.g. plain-text mode with display regex skin). */
+internal suspend fun prepareMessageWithoutDisk(
+    message: ChatMessage,
+    depth: Int,
+    inputs: MarkdownDisplayInputs,
+): PreparedMessage = withContext(com.mine.mio.core.contentui.ContentPreparationDispatcher) {
+    val skin = inputs.skin
+    val transformed = if (skin == null || skin.scripts.isEmpty()) null else transformPartsCached(
+        message.role, message.parts, depth, skin.scripts, skin.scriptsStamp, inputs.macroStamp,
+        inputs.macro, includeThinking = true,
+    )
+    val skinned = transformed?.parts ?: message.parts
+    if (transformed != null && skin != null) {
+        skin.recordSettled(message.id, message.role, skin.canonicalDepth(depth), inputs.macroStamp, message.parts, transformed.fresh)
+    }
+    val displayed = displayedMessageParts(message.role, skinned, inputs.markdown)
+    PreparedMessage(message, displayed, emptyMap(), depth, inputs)
 }

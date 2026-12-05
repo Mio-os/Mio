@@ -17,11 +17,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
-import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
+import com.mine.mio.feature.chat.message.parts.richtext.PreparedMessage
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.domain.session.AgentRetry
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -45,7 +44,7 @@ internal fun bottomAnchorPadding(inner: PaddingValues): Dp =
     Dimens.spacingL + listBottomSpacingAboveInput + inner.calculateBottomPadding()
 
 @Composable
-fun MessageList(
+internal fun MessageList(
     messages: List<ChatMessage>,
     generating: Boolean,
     awaitingFirstToken: Boolean = false,
@@ -60,8 +59,7 @@ fun MessageList(
     onWarmPages: (Boolean) -> Unit = {},
     onJumpToLatest: () -> Unit = {},
     versions: Map<String, List<String>>,
-    skin: DisplaySkinHandle? = null,
-    macroEvaluator: DisplayMacroEvaluator? = null,
+    preparedMessages: Map<String, PreparedMessage> = emptyMap(),
     onRegenerate: (String) -> Unit,
     onSwipeVersion: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
@@ -81,7 +79,6 @@ fun MessageList(
     val sid = sessionId.orEmpty()
     val interaction = remember(sid, readOnly) { if (readOnly) null else MessageInteractionState() }
     if (interaction != null) KeepInlineSelectionOnCurrentMessage(interaction, messages)
-    val prepared = LocalPreparedMarkdownWindow.current
     val departure = LocalDepartureRead.current
     val saved = remember(sid) { if (departure == null) savedScroll?.get(sid) else departure.resolve(messages) }
     val anchorDataIndex = saved?.dataIndexOf(messages)
@@ -121,9 +118,6 @@ fun MessageList(
         fastForward = (scroll.requestedBottom || scroll.topStage.programmaticScrolling || scroll.topStage.pinned) && newerCount == 0,
     )
     val rows = pageWindow.rows
-    if (config.markdownEnabled && prepared.isEmpty()) {
-        PreheatSkinnedBodyWindow(listState, messages, rows, skin, macroEvaluator?.contextStamp.orEmpty(), config.latexEnabled, newerCount, generating)
-    }
     val ttsController = LocalTtsPlayback.current
     val ttsState = ttsController?.state?.collectAsStateWithLifecycle()?.value
 
@@ -174,17 +168,17 @@ fun MessageList(
     // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
     // 不再重建 itemProvider ⇒ 可见项零重组合；键判等同值即命中（值语义，compose_stability.conf 同口径）
     val listContent: LazyListScope.() -> Unit = remember(
-        messages, versions, generating, newerCount, rows, saved?.anchorId, restoreBlock,
-        config, skin, macroEvaluator, ttsController, ttsState,
+        messages, preparedMessages, versions, generating, newerCount, rows, saved?.anchorId, restoreBlock,
+        config, ttsController, ttsState,
         onRegenerate, onSwipeVersion, onDelete, onEdit, onExpandEdit,
         awaiting, awaitingLabel, awaitingRetry, probeSlot, readOnly,
     ) {
         {
             messageItems(
-                messages = messages, versions = versions,
+                messages = messages, preparedMessages = preparedMessages, versions = versions,
                 generating = generating && newerCount == 0, newerCount = newerCount,
                 rows = rows, restoredAnchorId = saved?.anchorId, restoredBlock = restoreBlock,
-                config = config, skin = skin, macroEvaluator = macroEvaluator,
+                config = config,
                 onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                 onDelete = onDelete, onEdit = onEdit, onExpandEdit = onExpandEdit,
                 ttsController = ttsController,

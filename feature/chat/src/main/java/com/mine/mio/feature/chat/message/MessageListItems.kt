@@ -10,14 +10,12 @@ import androidx.compose.runtime.remember
 import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.parts.LocalMessagePhase
 import com.mine.mio.feature.chat.message.parts.MessagePhase
 import com.mine.mio.feature.chat.message.parts.resolveMessagePhase
-import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
-import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
+import com.mine.mio.feature.chat.message.parts.richtext.PreparedMessage
 import com.mine.mio.core.model.MessageSource
 import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.audio.TtsPlaybackController
@@ -29,11 +27,10 @@ import com.mine.mio.core.audio.TtsPlaybackState
 // 等待指示器画在末条下面的留白，随末条滚动，显隐不改变列表结构。
 internal fun LazyListScope.messageItems(
     messages: List<ChatMessage>,
+    preparedMessages: Map<String, PreparedMessage> = emptyMap(),
     versions: Map<String, List<String>>,
     generating: Boolean,
     config: MessageDisplayConfig,
-    skin: DisplaySkinHandle?,
-    macroEvaluator: DisplayMacroEvaluator?,
     onRegenerate: (String) -> Unit,
     onSwipeVersion: (String, Int) -> Unit,
     onDelete: (String) -> Unit,
@@ -108,15 +105,20 @@ internal fun LazyListScope.messageItems(
             null
         }
         Column(rowModifier) {
-            val prepared = LocalPreparedMarkdownWindow.current[message.id]?.takeIf { it.message.parts == message.parts }
+            val depth = messages.size - 1 - index + newerCount
+            val prepared = preparedMessages[message.id]
+                ?.takeIf { it.matchesDisplay(message, config.markdownEnabled) }
+                ?: remember(message, config.markdownEnabled, config.latexEnabled, depth) {
+                    PreparedMessage.plain(message, config.markdownEnabled, config.latexEnabled, depth)
+                }
             val phase = resolveMessagePhase(message, isLast, generating)
             CompositionLocalProvider(
                 LocalRestoredReadBlock provides restoredBlock.takeIf { message.id == restoredAnchorId },
-                LocalPreparedMarkdown provides prepared,
                 LocalMessagePhase provides phase,
             ) {
                 MessageBubble(
                     message = message,
+                    prepared = prepared,
                     versions = versions[message.id],
                     modifier = Modifier
                         .traceBubbleBounds(probeSlot, message.id)
@@ -127,10 +129,6 @@ internal fun LazyListScope.messageItems(
                     onEdit = onEdit,
                     onExpandEdit = onExpandEdit,
                     config = config,
-                    skin = skin,
-                    macroEvaluator = macroEvaluator,
-                    // 显示深度：从最新往回数，最新 = 0（ST script.js:1806）
-                    depth = messages.size - 1 - index + newerCount,
                     surging = phase.isActive && config.avatarSurge &&
                         message.role == ChatRole.Assistant && message.id == lastMessageId,
                     // 流式/交接中的末条：由 MessagePhase 统一收口快捷栏、头像与正文节奏

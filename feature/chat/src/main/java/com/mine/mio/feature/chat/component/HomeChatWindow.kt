@@ -10,8 +10,8 @@ import com.mine.mio.feature.chat.message.SavedScroll
 import com.mine.mio.feature.chat.message.HomeTextRecovery
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
-import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
-import com.mine.mio.feature.chat.message.parts.richtext.cachedPreparedMarkdown
+import com.mine.mio.feature.chat.message.parts.richtext.PreparedMessage
+import com.mine.mio.feature.chat.message.parts.richtext.cachedPreparedMessage
 
 internal val LocalHomeChatWindow = staticCompositionLocalOf<HomeChatWindow?> { null }
 internal val LocalDepartureRead = staticCompositionLocalOf<DepartureRead?> { null }
@@ -56,6 +56,7 @@ internal class HomeChatWindow {
     ) {
         val previous = visible
         if (previous != null && previous.session == session && previous.markdown == markdown &&
+            previous.display.markdown == inputs.markdown &&
             previous.display.skin?.scriptsStamp == inputs.skin?.scriptsStamp &&
             previous.display.macroStamp == inputs.macroStamp && previous.display.latex == inputs.latex
         ) {
@@ -102,8 +103,9 @@ internal class HomeChatWindow {
             val projected = if (newerCount == 0 && liveMessage != null) {
                 ChatTimelineStore.upsertMessage(messages, liveMessage)
             } else messages
-            val inputs = display.copy(macro = display.macro?.forMessages(projected))
-            val bodies = if (markdown) messages.mapIndexed { index, message ->
+            val inputs = display.copy(macro = display.macro?.forMessages(projected), markdown = markdown)
+            val needsBodies = markdown || inputs.skin?.scripts?.isNotEmpty() == true
+            val bodies = if (needsBodies) messages.mapIndexed { index, message ->
                 val depth = projected.lastIndex - index + newerCount
                 message.id to (previous.bodies[message.id]?.takeIf { it.matches(message, depth, inputs) }
                     ?: cache.prepare(session, message, depth, inputs))
@@ -125,16 +127,17 @@ internal class HomeChatWindow {
             val settled = if (newerCount == 0 && current.liveReplyId != null &&
                 source.lastOrNull()?.id == current.liveReplyId
             ) source.dropLast(1) else source
-            val bodies = mutableMapOf<String, PreparedMarkdown>()
+            val bodies = mutableMapOf<String, PreparedMessage>()
             val sizes = page.sentImageSizes
+            val needsBodies = useMarkdown || inputs.skin?.scripts?.isNotEmpty() == true
             // Never replay departed messages or an old version. Reuse only matching render products.
             fun ready(index: Int): Boolean {
                 val message = settled[index]
                 if (message.role == ChatRole.User && message.parts.any { it is ChatMessagePart.Image && it.url !in sizes }) return false
-                if (!useMarkdown) return true
+                if (!needsBodies) return true
                 val depth = source.lastIndex - index + newerCount
                 bodies[message.id] = page.bodies[message.id]?.takeIf { it.matches(message, depth, inputs) }
-                    ?: cachedPreparedMarkdown(message, depth, inputs) ?: return false
+                    ?: cachedPreparedMessage(message, depth, inputs) ?: return false
                 return true
             }
             var first = 0
