@@ -4,6 +4,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownText
 import dev.chrisbanes.haze.HazeState
@@ -19,6 +20,7 @@ fun TextPart(
     latexEnabled: Boolean = true,
     htmlEnabled: Boolean = false,
     paginate: Boolean = true,
+    preparedArtifact: MarkdownArtifact? = null,
 ) {
     MarkdownText(
         content = content,
@@ -29,6 +31,7 @@ fun TextPart(
         latexEnabled = latexEnabled,
         htmlEnabled = htmlEnabled,
         paginate = paginate,
+        preparedArtifact = preparedArtifact,
     )
 }
 

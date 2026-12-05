@@ -20,6 +20,7 @@ import com.mine.mio.core.contentui.render.LocalAboveViewportScrollAdjust
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.core.contentui.render.LocalCacheableContent
 import com.mine.mio.core.contentui.render.LocalContentViewport
+import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.PlainContentText
 import com.mine.mio.core.contentui.render.StableMarkdownBlock
 import com.mine.mio.core.contentui.render.StableMarkdownBlockContent
@@ -53,6 +54,7 @@ fun MarkdownText(
     latexEnabled: Boolean = true,
     htmlEnabled: Boolean = false,
     @Suppress("UNUSED_PARAMETER") paginate: Boolean = true,
+    preparedArtifact: MarkdownArtifact? = null,
 ) {
     val bodyStreaming = LocalBodyStreaming.current
     ChatContentEnvironment {
@@ -67,9 +69,9 @@ fun MarkdownText(
                 )
             } else {
                 val part = LocalReadPart.current
-                val prepared = LocalPreparedMarkdown.current?.artifact(part?.part, content, latexEnabled)
+                val prepared = preparedArtifact
                 val homeRecovery = LocalHomeProcessRecovery.current
-                // 定稿历史消息已随 LocalPreparedMarkdown 就绪时直通渲染，彻底跳过 ContentSession / CoroutineScope / StateFlow / 缓存加锁回写。
+                // 定稿历史消息已随显式 preparedArtifact 就绪时直通渲染，彻底跳过 ContentSession / CoroutineScope / StateFlow / 缓存加锁回写。
                 val directSettled = !bodyStreaming && prepared != null && homeRecovery == null
                 val contentState = if (directSettled) null else rememberChatMarkdownContent(content, latexEnabled, bodyStreaming, part, prepared)
                 val artifact = if (directSettled) prepared else contentState?.committed?.value

@@ -8,7 +8,7 @@ import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.MarkdownParseCache
 import com.mine.mio.core.contentui.render.loadMarkdownArtifact
 import com.mine.mio.core.contentui.render.prepareTerminalMarkdownIfCurrent
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.Immutable
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -34,9 +34,11 @@ internal data class MarkdownDisplayInputs(
     val skin: DisplaySkinHandle?,
     val macro: DisplayMacroEvaluator?,
     val macroStamp: String = macro?.contextStamp.orEmpty(),
+    val markdown: Boolean = true,
 ) {
     fun sameRenderKey(other: MarkdownDisplayInputs): Boolean {
-        if (latex != other.latex) return false
+        if (markdown != other.markdown) return false
+        if (markdown && latex != other.latex) return false
         val stamp = skin?.takeIf { it.scripts.isNotEmpty() }?.scriptsStamp
         val otherStamp = other.skin?.takeIf { it.scripts.isNotEmpty() }?.scriptsStamp
         if (stamp != otherStamp) return false
@@ -44,37 +46,69 @@ internal data class MarkdownDisplayInputs(
     }
 }
 
-// The visible row owns this value, regardless of what the volatile LRU and disk store evict.
-internal class PreparedMarkdown(
+// 统一内容加工成品（位于纯展示 UI 之上）：已含正文+思考的显示正则换肤、助手内联引用改写、
+// 块分组与可选 Markdown AST 编译产物；展示层只消费本对象，不再自行跑正则或做二次拼装。
+@Immutable
+internal class PreparedMessage(
     val message: ChatMessage,
     val parts: List<ChatMessagePart>,
     val artifacts: Map<Int, MarkdownArtifact>,
     val depth: Int,
     inputs: MarkdownDisplayInputs,
 ) {
+    internal val markdownEnabled = inputs.markdown
     private val latexEnabled = inputs.latex
     private val scriptsStamp = inputs.skin?.takeIf { it.scripts.isNotEmpty() }?.scriptsStamp
     private val effectiveDepth = inputs.skin?.canonicalDepth(depth) ?: depth
     private val macroStamp = inputs.macroStamp.takeIf { scriptsStamp != null }
 
     fun matches(current: ChatMessage, currentDepth: Int, display: MarkdownDisplayInputs): Boolean =
-        message.role == current.role && message.parts == current.parts && latexEnabled == display.latex &&
+        message.role == current.role && message.parts == current.parts &&
+            markdownEnabled == display.markdown &&
+            (!markdownEnabled || latexEnabled == display.latex) &&
             scriptsStamp == display.skin?.takeIf { it.scripts.isNotEmpty() }?.scriptsStamp &&
             (scriptsStamp == null ||
                 effectiveDepth == (display.skin?.canonicalDepth(currentDepth) ?: currentDepth) &&
                 macroStamp == display.macroStamp)
 
+    fun matchesDisplay(current: ChatMessage, markdown: Boolean): Boolean =
+        message.role == current.role && message.parts == current.parts && markdownEnabled == markdown
+
     val blocks = parts.groupMessageParts()
 
     fun artifact(part: Int?, text: String, latex: Boolean): MarkdownArtifact? {
-        if (latex != latexEnabled) return null
+        if (!markdownEnabled || latex != latexEnabled) return null
         val index = part ?: artifacts.keys.firstOrNull { parts[it].markdownSource() == text } ?: return null
         return artifacts[index]?.takeIf { parts[index].markdownSource() == text }
     }
+
+    companion object {
+        fun plain(
+            message: ChatMessage,
+            markdownEnabled: Boolean = true,
+            latexEnabled: Boolean = true,
+            depth: Int = 0,
+        ): PreparedMessage = PreparedMessage(
+            message = message,
+            parts = displayedMessageParts(message.role, message.parts, markdownEnabled),
+            artifacts = emptyMap(),
+            depth = depth,
+            inputs = MarkdownDisplayInputs(
+                latex = latexEnabled,
+                skin = null,
+                macro = null,
+                markdown = markdownEnabled,
+            ),
+        )
+    }
 }
 
-internal val LocalPreparedMarkdownWindow = compositionLocalOf<Map<String, PreparedMarkdown>> { emptyMap() }
-internal val LocalPreparedMarkdown = compositionLocalOf<PreparedMarkdown?> { null }
+internal fun displayedMessageParts(
+    role: ChatRole,
+    skinnedParts: List<ChatMessagePart>,
+    markdownEnabled: Boolean,
+): List<ChatMessagePart> =
+    if (markdownEnabled && role == ChatRole.Assistant) skinnedParts.withInlineSearchCitations() else skinnedParts
 
 internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
     private data class Write(val key: FinalMarkdownKey, val artifact: MarkdownArtifact, val session: String)
@@ -144,27 +178,29 @@ internal class FinalMarkdownCache(private val disk: FinalMarkdownDiskStore) {
         message: ChatMessage,
         depth: Int,
         inputs: MarkdownDisplayInputs,
-    ): PreparedMarkdown = withContext(prepareDispatcher) {
+    ): PreparedMessage = withContext(prepareDispatcher) {
         val skin = inputs.skin
         val transformed = if (skin == null || skin.scripts.isEmpty()) null else transformPartsCached(
             message.role, message.parts, depth, skin.scripts, skin.scriptsStamp, inputs.macroStamp,
-            inputs.macro, includeThinking = false,
+            inputs.macro, includeThinking = true,
         )
         val skinned = transformed?.parts ?: message.parts
-        if (transformed != null) {
-            skin?.recordSettled(message.id, message.role, depth, inputs.macroStamp, message.parts, transformed.fresh)
+        if (transformed != null && skin != null) {
+            skin.recordSettled(message.id, message.role, skin.canonicalDepth(depth), inputs.macroStamp, message.parts, transformed.fresh)
         }
-        val displayed = if (message.role == ChatRole.Assistant) skinned.withInlineSearchCitations() else skinned
-        val contentKeys = com.mine.mio.feature.chat.message.contentDocumentKeys(message.id, displayed)
-        val artifacts = buildMap {
-            displayed.forEachIndexed { index, part ->
-                val text = part.markdownSource()?.takeIf(String::isNotBlank) ?: return@forEachIndexed
-                val cacheable = transformed?.fresh?.none { it.index == index && !it.cacheable } != false
-                val artifact = loadFinal(session, message.id, index, contentKeys[index], text, inputs.latex, cacheable)
-                put(index, artifact)
+        val displayed = displayedMessageParts(message.role, skinned, inputs.markdown)
+        val artifacts = if (!inputs.markdown) emptyMap() else {
+            val contentKeys = com.mine.mio.feature.chat.message.contentDocumentKeys(message.id, displayed)
+            buildMap {
+                displayed.forEachIndexed { index, part ->
+                    val text = part.markdownSource()?.takeIf(String::isNotBlank) ?: return@forEachIndexed
+                    val cacheable = transformed?.fresh?.none { it.index == index && !it.cacheable } != false
+                    val artifact = loadFinal(session, message.id, index, contentKeys[index], text, inputs.latex, cacheable)
+                    put(index, artifact)
+                }
             }
         }
-        PreparedMarkdown(message, displayed, artifacts, depth, inputs)
+        PreparedMessage(message, displayed, artifacts, depth, inputs)
     }
 
     private suspend fun loadFinal(

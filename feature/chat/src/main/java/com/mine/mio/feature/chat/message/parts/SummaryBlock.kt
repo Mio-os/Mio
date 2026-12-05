@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message.parts
 
+import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.respectMessageSurface
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
@@ -53,6 +54,7 @@ internal fun SummaryBlock(
     part: ChatMessagePart.Summary,
     config: MessageDisplayConfig,
     modifier: Modifier = Modifier,
+    preparedArtifact: MarkdownArtifact? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val anchor = LocalListAnchor.current
@@ -88,6 +90,7 @@ internal fun SummaryBlock(
                     markdownEnabled = config.markdownEnabled,
                     latexEnabled = config.latexEnabled,
                     htmlEnabled = config.htmlEnabled,
+                    preparedArtifact = preparedArtifact,
                 )
             }
         }

@@ -8,6 +8,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import com.mine.mio.core.contentui.component.LocalExpansionReadiness
+import com.mine.mio.core.contentui.component.ReportExpansionReady
 import com.mine.mio.core.contentui.rememberStablePrepared
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -114,6 +116,12 @@ internal fun InlineParagraphText(
             prepareParagraph(preparedKey, draft, cacheable) { environment.build(nodes) }
         },
     )
+    if (LocalExpansionReadiness.current.isNotEmpty()) {
+        ReportExpansionReady(
+            identity = key ?: nodes,
+            ready = immediate != null || (key == null && rendered != null),
+        )
+    }
     if (rendered == null) {
         Text(androidx.compose.ui.res.stringResource(com.mine.mio.core.contentui.R.string.content_loading), modifier, style = textStyle)
         return

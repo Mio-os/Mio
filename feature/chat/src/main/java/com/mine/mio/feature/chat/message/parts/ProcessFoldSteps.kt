@@ -34,9 +34,7 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.ListTouchFlag
 import com.mine.mio.feature.chat.message.LocalContentDocumentKey
-import com.mine.mio.feature.chat.message.LocalThinkingSkin
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
-import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -129,10 +127,9 @@ private fun FoldThinkRow(
             CompositionLocalProvider(
                 LocalContentDocumentKey provides thinkDocKey,
                 LocalBodyStreaming provides loading,
-                LocalPreparedMarkdown provides null,
             ) {
                 ReasoningContent(
-                    content = LocalThinkingSkin.current(part),
+                    content = part.content,
                     config = config,
                     hazeState = hazeState,
                 )

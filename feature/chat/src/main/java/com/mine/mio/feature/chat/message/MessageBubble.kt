@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
@@ -37,7 +36,7 @@ import com.mine.mio.feature.chat.message.parts.DeliverableBar
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.feature.chat.message.parts.LocalMessagePhase
 import com.mine.mio.feature.chat.message.parts.MessagePhase
-import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
+import com.mine.mio.feature.chat.message.parts.richtext.PreparedMessage
 import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -55,9 +54,9 @@ private const val ChromeExitMillis = 300
 // 单条消息气泡：用户靠右、助手靠左（头部行 + 正文 + 交付栏 + 快捷栏 + 统计栏——**竖序恒定**，
 // 显隐只是显隐：流式期快捷栏整个隐藏（不留占位），生成结束原地长出；统计栏流式期实时跳动），
 // 随内容收窄。各区块显隐由 MessageDisplayConfig 开关控制；等待转圈 = ghost 悬挂层（零布局高度）；
-// skin+depth 供显示端正则换肤。
+// 渲染只消费上游内容加工车间产出的 PreparedMessage（已含换肤、引用与分块），气泡层零文本处理。
 @Composable
-fun MessageBubble(
+internal fun MessageBubble(
     message: ChatMessage,
     versions: List<String>?,
     onRegenerate: (String) -> Unit,
@@ -67,9 +66,9 @@ fun MessageBubble(
     onExpandEdit: ((String, String) -> Unit)? = null,
     modifier: Modifier = Modifier,
     config: MessageDisplayConfig = MessageDisplayConfig(),
-    skin: DisplaySkinHandle? = null,
-    depth: Int = 0,
-    macroEvaluator: DisplayMacroEvaluator? = null,
+    prepared: PreparedMessage = remember(message, config.markdownEnabled, config.latexEnabled) {
+        PreparedMessage.plain(message, config.markdownEnabled, config.latexEnabled)
+    },
     surging: Boolean = false,
     streaming: Boolean = false,
     // 完成折盒被读位延后（D2）：true 时按流式态直显，等读位结束后再折
@@ -98,34 +97,8 @@ fun MessageBubble(
     val retry = remember(onRegenerate, message.id) { { onRegenerate(message.id) } }
     val listenPhase = ttsPhase?.takeIf { message.parts.any { part -> part.hasCopyableText() } }
     val listen = remember(onListen, message.parts) { onListen?.let { play -> { play(message.parts.copyableText()) } } }
-    // 显示正则临时皮肤：键含脚本指纹、深度与宏指纹，任一变即全列重换肤；
-    // 组合期不跑正则，走 rememberDisplaySkinnedParts 异步入口，现算收尾 settle 记账落磁盘仓。
-    val renderParts = LocalPreparedMarkdown.current?.parts ?: rememberDisplaySkinnedParts(
-        messageId = message.id,
-        role = message.role,
-        parts = message.parts,
-        depth = depth,
-        skin = skin,
-        macroEvaluator = macroEvaluator,
-        includeThinking = false,
-        markdownLatex = config.latexEnabled.takeIf { config.markdownEnabled && !bodyStreaming },
-        freeze = false,
-        sourceFinished = !bodyStreaming,
-    )
-    val thinkingSkin: @Composable (ChatMessagePart.Thinking) -> String = remember(message.role, depth, skin, macroEvaluator) {
-        { part ->
-            val rendered = rememberDisplaySkinnedParts(
-                messageId = "",
-                role = message.role,
-                parts = remember(part) { listOf(part) },
-                depth = depth,
-                skin = skin,
-                macroEvaluator = macroEvaluator,
-                sourceFinished = part.finishedAt != null,
-            )
-            (rendered.single() as ChatMessagePart.Thinking).content
-        }
-    }
+    // 纯展示输入：上游内容加工车间已统一产出换肤（含思考）、内联引用与块分组。
+    val renderParts = prepared.parts
     // 外层 Box = 气泡体，等待提示由消息列表叠在末条下方。
     Box(modifier = modifier.fillMaxWidth()) {
         Column(
@@ -163,7 +136,6 @@ fun MessageBubble(
                 ) {
                     CompositionLocalProvider(
                         LocalBodyStreaming provides bodyStreaming,
-                        LocalThinkingSkin provides thinkingSkin,
                         // 消息内容表面显隐门：气泡/代码块/图片框等全部内部表面随「显示消息气泡」同开同关。
                         LocalMessageSurfaceVisible provides config.messageBubble,
                     ) {
@@ -187,7 +159,7 @@ fun MessageBubble(
                                 horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                             ) {
                                 BubbleParts(
-                                    renderParts = renderParts, isUser = isUser, config = config, messageId = message.id,
+                                    prepared = prepared, isUser = isUser, config = config, messageId = message.id,
                                 )
                             }
                         }

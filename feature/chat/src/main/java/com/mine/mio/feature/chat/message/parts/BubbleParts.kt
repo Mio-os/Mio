@@ -22,7 +22,9 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.ViewportClampedGlassSurface
+import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.InlineNonBodyContent
 import com.mine.mio.feature.chat.message.LocalReadPart
@@ -30,8 +32,8 @@ import com.mine.mio.feature.chat.message.ReadPart
 import com.mine.mio.feature.chat.message.trackReadBlock
 import com.mine.mio.feature.chat.message.UserBodyBubble
 import com.mine.mio.feature.chat.message.ReadTailText
+import com.mine.mio.feature.chat.message.parts.richtext.PreparedMessage
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
-import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdown
 import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.contentui.render.respectMessageSurface
 import org.koin.compose.koinInject
@@ -47,17 +49,14 @@ private val BubbleBlockSpacing = 6.dp
 
 @Composable
 internal fun BubbleParts(
-    renderParts: List<ChatMessagePart>,
+    prepared: PreparedMessage,
     isUser: Boolean,
     config: MessageDisplayConfig,
     messageId: String,
     modifier: Modifier = Modifier,
 ) {
-    val prepared = LocalPreparedMarkdown.current
-    val blocks = prepared?.blocks ?: remember(renderParts, config.markdownEnabled, isUser) {
-        val parts = if (config.markdownEnabled && !isUser) renderParts.withInlineSearchCitations() else renderParts
-        parts.groupMessageParts()
-    }
+    val renderParts = prepared.parts
+    val blocks = prepared.blocks
     // 卡序号表（partIndex → 消息内第几张卡）：宿主账本的稳定身份——落库收尾丢空白 Text 分片会让
     // 绝对下标前移，卡序号不受影响（M2.5 修复：回 home/退出重进后卡消失的根因）
     val a2uiOrdinals = remember(renderParts) { renderParts.a2uiOrdinals() }
@@ -71,10 +70,18 @@ internal fun BubbleParts(
                         messageId, content.partIndex, config.mermaidEnabled,
                     ) {
                         when (val part = content.part) {
-                            is ChatMessagePart.Text -> UserBodyBubble(part.content, config)
+                            is ChatMessagePart.Text -> UserBodyBubble(
+                                content = part.content,
+                                config = config,
+                                preparedArtifact = prepared.artifact(content.partIndex, part.content, config.latexEnabled),
+                            )
                             is ChatMessagePart.Image -> InlineNonBodyContent { ImageAttachment(part.url, userAttachment = true) }
                             is ChatMessagePart.Document -> InlineNonBodyContent { DocumentAttachment(part.url, part.fileName) }
-                            is ChatMessagePart.Summary -> SummaryBlock(part, config)
+                            is ChatMessagePart.Summary -> SummaryBlock(
+                                part = part,
+                                config = config,
+                                preparedArtifact = prepared.artifact(content.partIndex, part.content, config.latexEnabled),
+                            )
                             else -> Unit
                         }
                     }
@@ -116,7 +123,7 @@ internal fun BubbleParts(
             BubbleVerticalInset()
             val replyImage = renderParts.lastOrNull { it is ChatMessagePart.Image && it.isReplyImage() } as? ChatMessagePart.Image
             val docKeys = remember(messageId, renderParts) { contentDocumentKeys(messageId, renderParts) }
-            AssistantBlocks(visibleBlocks, config, messageId, a2uiHost, a2uiOrdinals, docKeys)
+            AssistantBlocks(visibleBlocks, prepared, config, messageId, a2uiHost, a2uiOrdinals, docKeys)
             InlineNonBodyContent { ReplyImageAttachment(replyImage, topSpacing = BubbleBlockSpacing) }
             BubbleVerticalInset()
         }
@@ -136,6 +143,7 @@ internal fun MessagePartBlock.isVisibleAssistantBlock(): Boolean {
 @Composable
 private fun AssistantBlocks(
     blocks: List<MessagePartBlock>,
+    prepared: PreparedMessage,
     config: MessageDisplayConfig,
     messageId: String,
     a2uiHost: A2uiCardHost?,
@@ -157,7 +165,7 @@ private fun AssistantBlocks(
                             }
                             is MessagePartBlock.ContentBlock -> {
                                 val render: @Composable () -> Unit = {
-                                    AssistantContentBlock(block, config, messageId, a2uiHost, a2uiOrdinals[block.partIndex] ?: 0)
+                                    AssistantContentBlock(block, prepared, config, messageId, a2uiHost, a2uiOrdinals[block.partIndex] ?: 0)
                                 }
                                 if (block.part is ChatMessagePart.Text && config.markdownEnabled) render()
                                 else Box(Modifier.trackReadBlock(-1)) {
@@ -177,6 +185,7 @@ private fun AssistantBlocks(
 @Composable
 private fun AssistantContentBlock(
     block: MessagePartBlock.ContentBlock,
+    prepared: PreparedMessage,
     config: MessageDisplayConfig,
     messageId: String,
     a2uiHost: A2uiCardHost?,
@@ -188,12 +197,23 @@ private fun AssistantContentBlock(
         when (val part = block.part) {
             // 首次展示按自然尺寸，连续前台增量在正文容器内平滑。
             is ChatMessagePart.Text -> ReadTailText(part.content) { text, size ->
-                TextPart(text, modifier = size, hazeState = config.hazeState, markdownEnabled = config.markdownEnabled,
-                    latexEnabled = config.latexEnabled, htmlEnabled = config.htmlEnabled)
+                TextPart(
+                    content = text,
+                    modifier = size,
+                    hazeState = config.hazeState,
+                    markdownEnabled = config.markdownEnabled,
+                    latexEnabled = config.latexEnabled,
+                    htmlEnabled = config.htmlEnabled,
+                    preparedArtifact = prepared.artifact(block.partIndex, text, config.latexEnabled),
+                )
             }
             is ChatMessagePart.Image -> ImageAttachment(part.url)
             is ChatMessagePart.Document -> DocumentAttachment(part.url, part.fileName)
-            is ChatMessagePart.Summary -> SummaryBlock(part, config)
+            is ChatMessagePart.Summary -> SummaryBlock(
+                part = part,
+                config = config,
+                preparedArtifact = prepared.artifact(block.partIndex, part.content, config.latexEnabled),
+            )
             is ChatMessagePart.WebSearch -> NativeSearchSources(part.report)
             is ChatMessagePart.Deliverable -> Unit
             is ChatMessagePart.McpApp -> McpAppCard(part)
@@ -210,8 +230,10 @@ private fun AssistantContentBlock(
 private fun BubblePartsPreview() {
     MaterialTheme {
         Column(Modifier.padding(12.dp)) {
-            BubbleParts(
-                renderParts = listOf(
+            val previewMessage = ChatMessage(
+                id = "a1",
+                role = ChatRole.Assistant,
+                parts = listOf(
                     ChatMessagePart.Thinking("先拆解一下……", createdAt = 1_700_000_000_000L, finishedAt = 1_700_000_004_500L),
                     ChatMessagePart.Tool("web_search", "搜索结果……"),
                     ChatMessagePart.Text("这段代码主要有**一个空指针风险**。"),
@@ -220,6 +242,9 @@ private fun BubblePartsPreview() {
                         description = "本周统计报表",
                     ),
                 ),
+            )
+            BubbleParts(
+                prepared = PreparedMessage.plain(previewMessage),
                 isUser = false,
                 config = MessageDisplayConfig(),
                 messageId = "a1",

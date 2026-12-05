@@ -16,17 +16,19 @@ import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.message.ChatScrollProbe
 import com.mine.mio.feature.chat.message.SavedScroll
+import com.mine.mio.feature.chat.message.rememberPreparedTailBodies
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
-import com.mine.mio.feature.chat.message.parts.richtext.PreparedMarkdown
-import com.mine.mio.feature.chat.message.parts.richtext.cachedPreparedMarkdown
+import com.mine.mio.feature.chat.message.parts.richtext.PreparedMessage
+import com.mine.mio.feature.chat.message.parts.richtext.cachedPreparedMessage
 import com.mine.mio.feature.chat.message.parts.richtext.preheatWindowIndices
+import com.mine.mio.feature.chat.message.parts.richtext.prepareMessageWithoutDisk
 import kotlinx.coroutines.yield
 
 internal data class PreparedChatContent(
     val messages: List<ChatMessage>,
     val versions: Map<String, List<String>>,
-    val bodies: Map<String, PreparedMarkdown>,
+    val bodies: Map<String, PreparedMessage>,
     val hasOlder: Boolean,
     val newerCount: Int,
     val canLoadNewer: Boolean = true,
@@ -58,25 +60,31 @@ internal fun rememberPreparedChatContent(
     preparedCache: LruMap<String, CachedPreparedChat>? = null,
 ): PreparedChatContent? {
     val source = content.messages
-    val needsImageSizes = cache == null && media != null &&
+    val hasSkin = inputs.skin?.scripts?.isNotEmpty() == true
+    val useMarkdownCache = cache != null && inputs.markdown
+    val needsImageSizes = !useMarkdownCache && media != null &&
         remember(source) { source.any { it.hasUnpreparedSentImage(emptyMap()) } }
-    if (session == null || cache == null && !needsImageSizes) {
+    val needsSettledPipeline = useMarkdownCache || hasSkin || needsImageSizes
+    if (!needsSettledPipeline) {
         val direct = PreparedChatContent(content.messages, content.versions, emptyMap(), hasOlder, newerCount)
         if (active && !loading && session != null) SideEffect { homeWindow?.displayed(session, direct, false, inputs, media) }
-        return direct
+        return rememberPreparedTailBodies(direct, content.liveReplyId, inputs, session.orEmpty())
     }
     val live = source.lastOrNull()?.takeIf { it.id == content.liveReplyId && newerCount == 0 }
     val settled = if (live == null) source else source.dropLast(1)
     fun restoreImmediate(): PreparedChatContent? = when {
         !active || loading -> null
-        returning?.session == session -> returning.restore(content, inputs, cache != null, saved, hasOlder, newerCount)
-        else -> preparedCache?.get(session)?.takeIf {
-            it.inputs.sameRenderKey(inputs) &&
-                it.prepared.messages == settled &&
-                it.prepared.versions == content.versions &&
-                it.prepared.hasOlder == hasOlder &&
-                it.prepared.newerCount == newerCount
-        }?.prepared ?: restoreFromMemory(
+        session != null && returning?.session == session ->
+            returning.restore(content, inputs, useMarkdownCache, saved, hasOlder, newerCount)
+        else -> session?.let { sid ->
+            preparedCache?.get(sid)?.takeIf {
+                it.inputs.sameRenderKey(inputs) &&
+                    it.prepared.messages == settled &&
+                    it.prepared.versions == content.versions &&
+                    it.prepared.hasOlder == hasOlder &&
+                    it.prepared.newerCount == newerCount
+            }?.prepared
+        } ?: restoreFromMemory(
             settled, content.versions, inputs, saved, hasOlder, newerCount,
             liveOffset = if (live != null) 1 else 0, waitForSentImages = media != null,
         )
@@ -88,6 +96,7 @@ internal fun rememberPreparedChatContent(
     // 记录本会话已在前台流式挂载过的回复 ID：原位升格成终态时直接直通最新内容，
     // 绝不冻结旧快照或等待 FinalMarkdownCache 重编才放行（历史冷消息仍走预准备）。
     val livePresentedIds = remember(session) { mutableSetOf<String>() }
+    val cacheSession = session.orEmpty()
     LaunchedEffect(cache, media, session, settled, content.versions, inputs, hasOlder, newerCount, loading, active, live != null) {
         if (loading || !active) return@LaunchedEffect
         val ready = committed?.bodies.orEmpty().toMutableMap()
@@ -99,16 +108,20 @@ internal fun rememberPreparedChatContent(
                 val references = sentImageReferences(settled, indices, lookedUpImages)
                 if (references.isNotEmpty()) imageSizes.putAll(media.savedImageSizes(references))
             }
-            if (cache == null) return
+            if (!useMarkdownCache && !hasSkin) return
             for (index in indices) {
                 val message = settled[index]
                 val depth = settled.lastIndex - index + newerCount + if (live != null) 1 else 0
                 val old = ready[message.id]
                 if (old?.matches(message, depth, inputs) == true) continue
-                ready[message.id] = cache.prepare(session, message, depth, inputs)
+                ready[message.id] = if (cache != null) {
+                    cache.prepare(cacheSession, message, depth, inputs)
+                } else {
+                    prepareMessageWithoutDisk(message, depth, inputs)
+                }
             }
         }
-        val firstRange = if (cache != null && committed?.messages.isNullOrEmpty() && settled.isNotEmpty()) {
+        val firstRange = if ((useMarkdownCache || hasSkin) && committed?.messages.isNullOrEmpty() && settled.isNotEmpty()) {
             firstPreparedRange(settled, saved).takeIf { !it.isEmpty() && (cold || it.count() < settled.size) }
         } else null
         if (firstRange != null) {
@@ -123,7 +136,7 @@ internal fun rememberPreparedChatContent(
                 canLoadNewer = pendingNewer == 0, tailReady = pendingNewer == 0,
                 sentImageSizes = imageSizes.toMap(),
             )
-            ChatScrollProbe.ev("markdown ready") { "sid=${session.takeLast(6)} messages=${firstRange.count()} ms=${android.os.SystemClock.elapsedRealtime() - started}" }
+            ChatScrollProbe.ev("markdown ready") { "sid=${cacheSession.takeLast(6)} messages=${firstRange.count()} ms=${android.os.SystemClock.elapsedRealtime() - started}" }
             yield()
             prepare(settled.lastIndex downTo (firstRange.last + 1))
             prepare((firstRange.first - 1) downTo 0)
@@ -133,13 +146,16 @@ internal fun rememberPreparedChatContent(
         val bodies = ready.toMap()
         committed = PreparedChatContent(settled, content.versions, bodies, hasOlder, newerCount,
             sentImageSizes = imageSizes.toMap())
-        cache?.reportDiskUsage(session, if (firstRange != null) "restore" else "window")
+        if (useMarkdownCache && cacheSession.isNotBlank()) {
+            cache.reportDiskUsage(cacheSession, if (firstRange != null) "restore" else "window")
+        }
     }
     val page = committed ?: return null
-    val shown = page.withPresentedTail(content, live?.id, livePresentedIds, waitForSentImages = media != null)
+    val rawShown = page.withPresentedTail(content, live?.id, livePresentedIds, waitForSentImages = media != null)
+    val shown = rememberPreparedTailBodies(rawShown, live?.id, inputs, cacheSession)
     SideEffect {
-        if (active && !loading) {
-            homeWindow?.displayed(session, page, cache != null, inputs, media, shown.messages.lastOrNull())
+        if (active && !loading && session != null) {
+            homeWindow?.displayed(session, page, useMarkdownCache, inputs, media, shown.messages.lastOrNull())
             if (page.tailReady) preparedCache?.set(session, CachedPreparedChat(inputs, page))
         }
         val displayedLive = shown.messages.lastOrNull()?.takeIf { it.id == live?.id && it.parts.isNotEmpty() }
@@ -218,12 +234,12 @@ private fun restoreFromMemory(
     if (settled.isEmpty()) return PreparedChatContent(emptyList(), versions, emptyMap(), hasOlder, newerCount)
     val range = firstPreparedRange(settled, saved)
     if (range.isEmpty()) return null
-    val bodies = HashMap<String, PreparedMarkdown>(range.count())
+    val bodies = HashMap<String, PreparedMessage>(range.count())
     for (index in range) {
         val message = settled[index]
         if (waitForSentImages && message.hasUnpreparedSentImage(emptyMap())) return null
         val depth = settled.lastIndex - index + newerCount + liveOffset
-        bodies[message.id] = cachedPreparedMarkdown(message, depth, inputs) ?: return null
+        bodies[message.id] = cachedPreparedMessage(message, depth, inputs) ?: return null
     }
     val pendingNewer = settled.lastIndex - range.last
     return PreparedChatContent(

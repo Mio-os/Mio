@@ -44,7 +44,6 @@ import com.mine.mio.feature.chat.message.SavedScrollStore
 import com.mine.mio.feature.chat.message.SessionLoadingSkeleton
 import com.mine.mio.feature.chat.message.parts.LocalSentImageSizes
 import com.mine.mio.feature.chat.message.parts.richtext.FinalMarkdownCache
-import com.mine.mio.feature.chat.message.parts.richtext.LocalPreparedMarkdownWindow
 import com.mine.mio.feature.chat.message.parts.richtext.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.message.rememberTailChange
 import kotlinx.coroutines.delay
@@ -118,12 +117,16 @@ internal fun ChatSessionSwitcher(
         val cached = contentCache[sid.orEmpty()] ?: CachedContent(uiState.messages, uiState.versions, uiState.liveReplyId)
         val active = sid == uiState.sessionId
         val loading = active && uiState.sessionLoading
-        val markdownCache = finalMarkdown.takeIf { displayConfig.markdownEnabled }
-        val inputs = MarkdownDisplayInputs(displayConfig.latexEnabled, skin, macroEvaluator)
-        if (markdownCache != null && sid != null && active) {
-            DisposableEffect(markdownCache, sid, inputs) {
-                markdownCache.show(sid, inputs)
-                onDispose { markdownCache.hide(sid, inputs) }
+        val inputs = MarkdownDisplayInputs(
+            latex = displayConfig.latexEnabled,
+            skin = skin,
+            macro = macroEvaluator,
+            markdown = displayConfig.markdownEnabled,
+        )
+        if (displayConfig.markdownEnabled && sid != null && active) {
+            DisposableEffect(finalMarkdown, sid, inputs) {
+                finalMarkdown.show(sid, inputs)
+                onDispose { finalMarkdown.hide(sid, inputs) }
             }
         }
         val read = returning?.takeIf { it.session == sid }?.read
@@ -131,7 +134,7 @@ internal fun ChatSessionSwitcher(
         val sentBeforeReturn = remember(sid, read) { uiState.sentMessageId.takeIf { read != null } }
         val homeRead = remember(sid, read) { read?.resolve(cached.messages) }
         val prepared = rememberPreparedChatContent(
-            markdownCache, sid, cached, inputs,
+            finalMarkdown, sid, cached, inputs,
             if (read == null) sid?.let { savedScroll?.get(it) } else homeRead, active && uiState.generating, slot.coldRestore, loading || !skinReady, active,
             active && uiState.hasOlder, if (active) uiState.newerCount else 0,
             media = media, homeWindow = homeWindow, returning = returning, preparedCache = preparedCache,
@@ -169,11 +172,11 @@ internal fun ChatSessionSwitcher(
                         LocalPendingTail provides (recovery?.pending(prepared.messages.lastOrNull()) == true),
                         LocalHomeChatWindow provides homeWindow.takeIf { active },
                         LocalDepartureRead provides read,
-                        LocalPreparedMarkdownWindow provides prepared.bodies,
                         LocalSentImageSizes provides prepared.sentImageSizes,
                     ) {
                         MessageList(
                             messages = prepared.messages,
+                            preparedMessages = prepared.bodies,
                     sentMessageId = uiState.sentMessageId?.takeIf { active && it != sentBeforeReturn },
                             generating = if (sid == uiState.sessionId) uiState.generating else false,
                             awaitingFirstToken = if (sid == uiState.sessionId) uiState.awaitingFirstToken else false,
@@ -183,8 +186,6 @@ internal fun ChatSessionSwitcher(
                             // 重试态同款会话闸：旧槽不吃当前会话的重试
                             retrying = if (sid == uiState.sessionId) uiState.retrying else null,
                             versions = prepared.versions,
-                            skin = skin,
-                            macroEvaluator = macroEvaluator,
                             onRegenerate = onRegenerate,
                             onSwipeVersion = onSwipeVersion,
                             onDelete = onDeleteMessage,
